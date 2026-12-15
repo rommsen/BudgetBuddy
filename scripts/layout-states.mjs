@@ -1454,6 +1454,17 @@ export const STATES = [
       else await openLedger(page);
       if (width >= 1024) await page.getByTestId("overview-fetch").filter({ visible: true }).waitFor();
       else await page.getByTestId("ledger-header-handy").filter({ visible: true }).waitFor();
+      // Bei 1288 px misst der Sweep erst, wenn auch der Knopf zu den Gelöschten und eine Zeile „<Konto> weicht ab“ stehen:
+      // beide laden mit eigenen Antworten (Liste, Bankvergleich) und fehlten sonst je nach Reihenfolge in der Messung.
+      if (width === 1288) {
+        await page.getByTestId("overview-deleted-toggle").filter({ visible: true }).waitFor();
+        await page
+          .getByTestId("overview-needs-you")
+          .filter({ visible: true })
+          .getByRole("button", { name: /weicht ab/ })
+          .first()
+          .waitFor();
+      }
     },
   },
   // Die Navbar ist `h-16` (4rem): bei 20 px Grundschrift wächst sie, Filterleiste, Tabellenkopf und Konten-Spalte haften

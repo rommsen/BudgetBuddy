@@ -1191,7 +1191,7 @@ let ledgerApi : LedgerApi = {
     getLedgerAccountBalances = fun () -> Ledger.QueryHandlers.getLedgerAccountBalances ()
     getBankComparison = fun () -> Ledger.QueryHandlers.getBankComparison ()
 
-    getLedgerMonthFlow = fun query -> Ledger.QueryHandlers.ledgerMonthFlow query
+    getLedgerMonthFlow = Ledger.QueryHandlers.getLedgerMonthFlow
 
     getEntriesNotInYnab = fun () -> async {
         let! active = ynabTargetActive ()

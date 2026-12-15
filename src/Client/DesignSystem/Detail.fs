@@ -80,8 +80,17 @@ let overviewBalance (amount: decimal) (currency: string) : ReactElement =
         prop.text (Money.formatAmountText false true amount currency)
     ]
 
+/// Platzhalter an der Stelle des Stands, solange die Kontostände laden: so hoch wie eine Zeile von `overviewBalance`
+/// (`FontSizes.overviewBalanceHeight`), damit der Kopf beim Laden nicht springt.
+let overviewBalancePlaceholder () : ReactElement =
+    Html.div [
+        prop.custom ("data-testid", "overview-balance-placeholder")
+        prop.className $"mt-0.5 flex items-center {FontSizes.overviewBalanceHeight}"
+        prop.children [ Loading.amountSkeleton () ]
+    ]
+
 /// Der Kopf der Übersicht: Kontoname oder „Alle Konten“ 12 px `text-secondary`, darunter der Stand (`overviewBalance`,
-/// ein Platzhalter oder nichts), darunter `note` 12 px `text-muted` („Keine Buchung gewählt“).
+/// `overviewBalancePlaceholder` oder nichts), darunter `note` 12 px `text-muted` („Keine Buchung gewählt“).
 let overviewHead (account: string) (balance: ReactElement option) (note: string) : ReactElement =
     Html.div [
         prop.custom ("data-testid", "overview-head")
@@ -149,8 +158,8 @@ type OverviewCheck =
     | CheckDone of text: string
     | CheckOpen of count: int
 
-/// Der Text eines offenen Falls: „<n> offen ›“.
-let overviewOpenText (count: int) : string = $"{Money.formatCount count} offen ›"
+/// Der Text eines offenen Falls: „<n> offen“; dahinter steht in der Zeile „›“ als Zeichen ohne Namen (`aria-hidden`).
+let overviewOpenText (count: int) : string = $"{Money.formatCount count} offen"
 
 let private overviewRowShape = $"flex w-full items-center justify-between gap-3 border-b {Borders.subtle}"
 
@@ -170,7 +179,10 @@ let overviewCheckRow (testId: string) (label: string) (state: OverviewCheck) (on
                 labelElement
                 Html.span [
                     prop.className $"shrink-0 whitespace-nowrap {FontSizes.compact} {Colors.attention}"
-                    prop.text (overviewOpenText count)
+                    prop.children [
+                        Html.text $"{overviewOpenText count} "
+                        Html.span [ prop.ariaHidden true; prop.text "›" ]
+                    ]
                 ]
             ]
         ]

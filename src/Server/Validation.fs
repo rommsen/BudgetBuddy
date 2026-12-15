@@ -395,7 +395,7 @@ let validateCategoryMonthQuery (query: Shared.Domain.CategoryMonthQuery) : Resul
 let validateLedgerMonthFlowQuery
     (knownAccounts: Set<Guid>)
     (query: Shared.Domain.LedgerMonthFlowQuery)
-    : Result<Guid option * DateTime, string list> =
+    : Result<Ledger.Events.LedgerAccountId option * DateTime, string list> =
     let month = tryParseMonthKey query.Month
     let errors =
         [ if month.IsNone then
@@ -404,7 +404,7 @@ let validateLedgerMonthFlowQuery
           | Some id when not (knownAccounts.Contains id) -> $"Unbekanntes Konto: {id}."
           | _ -> () ]
     match month with
-    | Some firstDay when errors.IsEmpty -> Ok (query.AccountId, firstDay)
+    | Some firstDay when errors.IsEmpty -> Ok (query.AccountId |> Option.map Ledger.Events.LedgerAccountId, firstDay)
     | _ -> Error errors
 
 /// Prüft den Zeitraum des Reports „Einnahmen und Ausgaben“ (budgeting-t5ke3): beide Monate als Monatserste, der erste

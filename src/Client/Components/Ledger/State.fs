@@ -106,6 +106,16 @@ let monthFlowQuery (filter: AccountFilter) (today: DateTime) : LedgerMonthFlowQu
         | OneAccount id -> Some id
       Month = Client.BerlinDate.monthKey today }
 
+/// Startet `LoadMonthFlow` mit dem Berliner Kalendertag. Die Uhr liest der Effekt beim Ausführen, nicht `update`; der
+/// Monat der Anfrage hängt so nur an der Nachricht (`LoadMonthFlow today`).
+let loadMonthFlowCmd : Cmd<Msg> =
+    Cmd.ofEffect (fun dispatch -> dispatch (LoadMonthFlow (Client.BerlinDate.today ())))
+
+/// Die Monatssummen nach einer Wahl des Filters (Review ledger-rd7gb): bleibt das Konto dasselbe, steht der geladene
+/// Stand bis zur Antwort; bei einem anderen Konto `Loading`, sonst stünden unter dem neuen Konto die Summen des alten.
+let monthFlowAfterSelect (filter: AccountFilter) (model: Model) : RemoteData<LedgerMonthFlow> =
+    if model.SelectedFilter = Some filter then model.MonthFlow else Loading
+
 /// Ein frisches, leeres Kassenbuch. Geladen wird beim Betreten der Seite
 /// (`UrlChanged` im Haupt-State), nicht beim Start der App: das Kassenbuch soll
 /// keine Abfrage ausloesen, solange niemand hineinschaut.
@@ -2234,10 +2244,10 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // Kommen die Konten nach der Vorbelegung (Deep Link), wird das Konto des Formulars nachgesetzt.
         let model' = withCaptureDefaultAccount { model with Accounts = Success accounts; SelectedFilter = filter }
         match filter with
-        | Some _ ->
-            let rebuilt, cmd = rebuildEntries model'
+        | Some chosen ->
+            let rebuilt, cmd = rebuildEntries { model' with MonthFlow = monthFlowAfterSelect chosen model }
             // Die Monatssummen brauchen das Konto (ledger-rd7gb); `LoadBalances` beim Betreten kennt es noch nicht.
-            rebuilt, Cmd.batch [ cmd; Cmd.ofMsg LoadMonthFlow ], NoOp
+            rebuilt, Cmd.batch [ cmd; loadMonthFlowCmd ], NoOp
         | None -> { resetEntries model' with Entries = NotAsked }, Cmd.none, NoOp
 
     | AccountsLoaded (_, Error message) ->
@@ -2292,7 +2302,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // mit dem Kassenbuch, nach „Abrufen“, nach „Jetzt spiegeln“ und nach jeder Änderung einer Buchung. Ebenso die
         // Monatssummen und die Abrufläufe der Übersicht im Panel (ledger-rd7gb).
         { model with Balances = balances; BalancesGeneration = generation },
-        Cmd.batch [ cmd; Cmd.ofMsg LoadBankComparison; Cmd.ofMsg LoadMonthFlow; Cmd.ofMsg LoadSyncHistory ],
+        Cmd.batch [ cmd; Cmd.ofMsg LoadBankComparison; loadMonthFlowCmd; Cmd.ofMsg LoadSyncHistory ],
         NoOp
 
     | LoadBankComparison ->
@@ -2320,19 +2330,20 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // Still: ohne Vergleich fehlt nur die Anzeige im Kopf und in der Seitenleiste (ledger-j7ke3).
         { model with BankComparison = Failure message }, Cmd.none, NoOp
 
-    | LoadMonthFlow ->
+    | LoadMonthFlow today ->
         match model.SelectedFilter with
         | None -> model, Cmd.none, NoOp
         | Some filter ->
             let generation = model.MonthFlowGeneration + 1
-            let query : LedgerMonthFlowQuery = monthFlowQuery filter (Client.BerlinDate.today ())
+            let query : LedgerMonthFlowQuery = monthFlowQuery filter today
             let cmd =
                 Cmd.OfAsync.either
                     (fun () -> Retry.reading Api.ledger.getLedgerMonthFlow query)
                     ()
                     (fun result -> MonthFlowLoaded (generation, result))
                     (fun ex -> MonthFlowLoaded (generation, Error ex.Message))
-            // Geladene Summen bleiben bis zur Antwort stehen, auch beim Kontowechsel: kein Flackern der Kacheln.
+            // Geladene Summen bleiben bis zur Antwort stehen: kein Flackern der Kacheln beim Nachladen. Beim Kontowechsel
+            // stehen sie schon auf `Loading` (`monthFlowAfterSelect`).
             let flow =
                 match model.MonthFlow with
                 | Success _ -> model.MonthFlow
@@ -2405,9 +2416,10 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 { closeDetail model with
                     SelectedFilter = Some filter
                     RememberedFilter = Some filter
-                    AccountSheetOpen = false }
+                    AccountSheetOpen = false
+                    MonthFlow = monthFlowAfterSelect filter model }
         // Die Monatssummen gehören zum Konto (ledger-rd7gb): sie laden mit dem Wechsel neu.
-        rebuilt, Cmd.batch [ load; Cmd.ofMsg LoadMonthFlow; Cmd.ofEffect (fun _ -> writeRememberedFilter filter) ], NoOp
+        rebuilt, Cmd.batch [ load; loadMonthFlowCmd; Cmd.ofEffect (fun _ -> writeRememberedFilter filter) ], NoOp
 
     | PresetFilter filter ->
         { closeDetail (resetEntries model) with
