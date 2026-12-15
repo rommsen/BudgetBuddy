@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-15 01:34 -- Review-Lauf: 2f6bc739..dc146e2d (budgeting-xq9zb, ledger-rd7gb)
+
+**Type:** Review / Review-Lauf
+**Bereich:** 2f6bc739..dc146e2d, budgeting-xq9zb und ledger-rd7gb
+**Agents:** review-backend, review-frontend, review-design, review-tests
+**Funde:** behoben 21, verworfen 1, Rückfrage 1 (Prüfliste, Owner offline), Ticket 0, Kann-Sammlung ledger 3, design-system 1
+**Commits:** cff24627 (Kacheln beim Kontowechsel mit Regressionstest, LoadMonthFlow mit Tag, Platzhalter und Zeilenhöhe des Stands, Tests Braucht dich, IncludeDeleted, SyncHistory, Sweep 1288, LedgerAccountId ab der Prüfung, monthFlowOf, Konten nur mit Konto), be0aecb5 (toBeBudgetedBlockLocked mit Test statt des gelöschten Regressionstests, distributeAction mit Nachricht, Invariante 13 auf den Block, Button.figureAmount, alertFigure mit Aufforderung, Styleguide §2 Grün, quietMutedText, Pfeil aria-hidden, Hover ab md); Kann-Zeilen 5e3847bb
+**Verworfen:** Währung in monthFlow (nur EUR, wie ledgerBalancesByAccount)
+**Rückfrage:** „Gelöschte zeigen“ am PC mit gewählter Buchung, als Frage in der Prüfliste
+**Verifikation:** VERIFY: PASS (dotnet 7388 grün, node 469 grün, dotnet build, npm run build, guard:classes, guard:tokens grün), Sweeps 57/57 im Fix-Worktree
+
+---
+
 ## 2026-12-15 00:49 -- Modeling / Promoted: ledger-dxxj7 - Kassenbuch Rückweg aus dem Detail („‹ Übersicht“, zweiter Klick wählt ab), kurze Tastenleiste mit „Alle Kürzel“, Gesamtvergleich mit der Skizze
 
 **Type:** Modeling / Promote
