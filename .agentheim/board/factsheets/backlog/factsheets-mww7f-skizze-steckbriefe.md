@@ -66,3 +66,4 @@ wird sie festgehalten und die Exploration für diesen Teil beendet (record it an
   Logo-Bild, „läuft auf“ mit einer Person.
 - Die Daten der Skizze passen zum Lesemodell aus factsheets-bzan0 (Steckbrief mit Kategorie, Target, Terminen).
 - Vor der Freigabe gilt die Regel aus CLAUDE.md: Abgleich Funktion für Funktion, Touch bei 412 px.
+- Roman, 2026-12-15: Die Karten bekommen am PC einen Hover-Effekt („die Karte wird ein bisschen dicker“). In der Skizze (https://claude.ai/artifact/6i7bi28thGbaACxkyKgtCW): vergrößern um 2,5 % mit Schatten, 150 ms `ease-out` (`Transitions.fast`), beim Klick kurz einsinken, mit `prefers-reduced-motion` ohne Bewegung, am Handy ohne Hover. Wird beim Verfeinern von factsheets-rxszj ein Kriterium und eine neue Regel für Karten in Styleguide §6.
