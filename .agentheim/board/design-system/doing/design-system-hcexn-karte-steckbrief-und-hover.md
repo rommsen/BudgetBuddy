@@ -1,7 +1,7 @@
 ---
 id: design-system-hcexn
 title: "DS-Varianten für Steckbriefe: Karte mit Kachel, Sammeltopf mit gemeinsamem Betrag, Hover „anheben“ für Karten am PC als Regel in §6, Demo auf /styleguide"
-status: todo
+status: doing
 type: feature
 context: design-system
 created: 2026-12-15
