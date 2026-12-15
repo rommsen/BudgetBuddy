@@ -1,5 +1,7 @@
 ---
-paths: src/Client/**, standards/frontend/styleguide.md
+paths:
+  - "src/Client/**"
+  - "standards/frontend/styleguide.md"
 ---
 
 # Abgleich mit der Skizze und Einträge im Styleguide

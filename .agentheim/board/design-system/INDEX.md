@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 2
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 56
+- **Doing:** 0
+- **Done:** 57
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **design-system-n7q3d** — „Braucht dich“ in Budget und Kassenbuch gleich, Abschnittskopf wie im Budget, Erledigtes grün wie im Kassenbuch (chore) — `doing/design-system-n7q3d-braucht-dich-einheitlich.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **design-system-n7q3d** — „Braucht dich“ in Budget und Kassenbuch gleich, Abschnittskopf wie im Budget, Erledigtes grün wie im Kassenbuch (chore) — `done/design-system-n7q3d-braucht-dich-einheitlich.md`
 - **design-system-hcexn** — "DS-Varianten für Steckbriefe: Karte mit Kachel, Sammeltopf mit gemeinsamem Betrag, Hover „anheben“ für Karten am PC als Regel in §6, Demo auf /styleguide" (feature) — `done/design-system-hcexn-karte-steckbrief-und-hover.md`
 - **design-system-y63wj** — Gedämpftes Grün als Token und Bausteine für Budget und Kassenbuch (Pille Verfügbar, Knopf in Grün, Rückweg im Panel, Summen-Kachel) (feature) — `done/design-system-y63wj-gedaempftes-gruen-und-panel-bausteine.md`
 - **design-system-bh4kx** — "Laufender Aufruf hält Fokus und Tastatur: IsBusy und ReadOnly statt disabled" (chore) — `done/design-system-bh4kx-laufender-aufruf-haelt-fokus-und-tastatur.md`

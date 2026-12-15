@@ -3666,7 +3666,7 @@ let private multiSelectSection =
         ]
 
         // budgeting-me13q: die Übersicht im Budget-Panel ohne gewählte Kategorie, jede Art Zeile in „Braucht dich“.
-        card "components-detail-budget-overview" "Budget: Übersicht im Panel" "Ohne gewählte Kategorie: Monat (Display 18 px), vier Summen-Kacheln, Braucht dich (überzogen, fehlt, Alle mit Fehlbetrag, Targets prüfen mit „3 offen“; leer „✓ Nichts offen“), gebaut aus denselben Zeilen wie im Kassenbuch (Detail.overviewPickRow, Detail.overviewCheckRowWith) mit dem Aussehen des Budgets (Detail.BudgetOverview) und der Hinweis unten (Skizze „Auge führen“, Budget am PC, nichts gewählt)" [
+        card "components-detail-budget-overview" "Budget: Übersicht im Panel" "Ohne gewählte Kategorie: Monat (Display 18 px), vier Summen-Kacheln, Braucht dich (überzogen, fehlt, Alle mit Fehlbetrag, Targets prüfen mit „3 offen“; leer „✓ Nichts offen“), gebaut aus denselben Zeilen wie im Kassenbuch (Detail.overviewPickRow, Detail.overviewCheckRowWith) mit Höhe und Einzug der Zeilen des Budgets (Detail.BudgetOverview); Kopf als Gruppenkopf und „✓ Nichts offen“ in success-soft wie im Kassenbuch. Dazu der Hinweis unten (Skizze „Auge führen“, Budget am PC, nichts gewählt)" [
             Html.div [
                 prop.className "relative h-[640px] max-w-md overflow-hidden border border-border-default transform-gpu"
                 prop.children [
@@ -3702,7 +3702,7 @@ let private multiSelectSection =
         ]
 
         // ledger-rd7gb: die Übersicht im Panel des Kassenbuchs ohne gewählte Buchung, jeder Baustein in jedem Zustand.
-        card "components-detail-overview-panel" "Kassenbuch: Übersicht im Panel" "Ohne gewählte Buchung: Konto und Stand (28 px), die Kacheln Eingänge und Ausgaben im Monat (17 px), Braucht dich (erledigt, offen, Konto weicht ab), Abruf je Bank und der Knopf zu den Gelöschten (Skizze „Kassenbuch am PC“, Abweichung (j): Abschnittsköpfe wie „Konten“ der Seitenleiste)" [
+        card "components-detail-overview-panel" "Kassenbuch: Übersicht im Panel" "Ohne gewählte Buchung: Konto und Stand (28 px), die Kacheln Eingänge und Ausgaben im Monat (17 px), Braucht dich (erledigt, offen, Konto weicht ab), Abruf je Bank und der Knopf zu den Gelöschten (Skizze „Kassenbuch am PC“; Abschnittsköpfe wie im Budget als Gruppenkopf, Mono 10 px halbfett, erledigt in success-soft wie im Budget)" [
             Html.div [
                 prop.className "relative h-[620px] overflow-hidden transform-gpu"
                 prop.children [
@@ -3712,12 +3712,12 @@ let private multiSelectSection =
                             Detail.overviewTile "styleguide-overview-inflow" "Eingänge im Dezember" (Detail.overviewTileAmount 835.90m "EUR")
                             Detail.overviewTile "styleguide-overview-outflow" "Ausgaben im Dezember" (Detail.overviewTileAmount -6862.99m "EUR")
                         ]
-                        Detail.overviewSection Detail.LedgerOverview "styleguide-overview-needs-you" "Braucht dich" [
+                        Detail.overviewSection "styleguide-overview-needs-you" "Braucht dich" [
                             Detail.overviewCheckRow "styleguide-overview-done" "Zu prüfen" (Detail.CheckDone "✓ alles geprüft") ignore
                             Detail.overviewCheckRow "styleguide-overview-open" "Ohne Kategorie" (Detail.CheckOpen 4) ignore
                             Detail.overviewAccountRow "Tagesgeld" ignore
                         ]
-                        Detail.overviewSection Detail.LedgerOverview "styleguide-overview-fetch" "Abruf" [
+                        Detail.overviewSection "styleguide-overview-fetch" "Abruf" [
                             Detail.overviewFetchRow "Comdirect" "heute 16:42"
                             Detail.overviewFetchRow "ING" "heute 16:42"
                         ]
@@ -3737,7 +3737,7 @@ let private multiSelectSection =
                         Detail.overviewTile "styleguide-overview-inflow-loading" "Eingänge im Dezember" (Detail.overviewTilePlaceholder ())
                         Detail.overviewTile "styleguide-overview-outflow-loading" "Ausgaben im Dezember" (Detail.overviewTilePlaceholder ())
                     ]
-                    Detail.overviewSection Detail.LedgerOverview "styleguide-overview-needs-you-loading" "Braucht dich" [
+                    Detail.overviewSection "styleguide-overview-needs-you-loading" "Braucht dich" [
                         Detail.overviewCheckRow "styleguide-overview-pending" "Zu prüfen" Detail.CheckPending ignore
                         Detail.overviewCheckRow "styleguide-overview-pending-category" "Ohne Kategorie" Detail.CheckPending ignore
                     ]

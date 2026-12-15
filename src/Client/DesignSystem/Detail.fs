@@ -142,19 +142,15 @@ let overviewTiles (tiles: ReactElement list) : ReactElement =
 // „Braucht dich“ und die Abschnitte der Übersicht (Kassenbuch ledger-rd7gb, Budget budgeting-me13q)
 // ============================================
 
-/// Die Seite, deren Übersicht einen Abschnitt oder eine Zeile von „Braucht dich“ zeigt. Kopf, Einzug der Zeilen und die
-/// Farbe des Erledigt-Stands stehen je Seite noch verschieden da; Roman vereinheitlicht sie später.
+/// Die Seite, deren Übersicht eine Zeile von „Braucht dich“ zeigt. Sie bestimmt nur Höhe und Einzug der Zeilen
+/// (`overviewRowExtra`); Kopf und Erledigt-Farbe sind auf beiden Seiten gleich (design-system-n7q3d).
 type OverviewPage =
     | LedgerOverview
     | BudgetOverview
 
-/// Kopf eines Abschnitts. Kassenbuch: wie der Abschnitt „Konten“ der Seitenleiste (`Navigation.sidebar`, Abweichung (j)
-/// der Skizze), Mono 11 px, Großbuchstaben, gesperrt, `text-muted`. Budget: wie ein Gruppenkopf der ruhigen Liste
-/// (`ListRoles.groupHeader`, Mono 10 px).
-let private overviewHeadClass (page: OverviewPage) : string =
-    match page with
-    | LedgerOverview -> $"{Fonts.mono} {FontSizes.microPlus} uppercase tracking-[0.14em] {Colors.textMuted}"
-    | BudgetOverview -> ListRoles.groupHeader
+/// Kopf jedes Abschnitts der Übersicht, im Budget wie im Kassenbuch („Braucht dich“, „Abruf“): wie ein Gruppenkopf der
+/// ruhigen Liste (`ListRoles.groupHeader`, Mono 10 px halbfett).
+let overviewHeadClass : string = ListRoles.groupHeader
 
 /// Was eine Zeile je Seite dazu trägt: im Budget 4 px Einzug und Übergang beim Darüberfahren, im Kassenbuch nichts.
 let private overviewRowExtra (page: OverviewPage) : string =
@@ -162,19 +158,16 @@ let private overviewRowExtra (page: OverviewPage) : string =
     | LedgerOverview -> ""
     | BudgetOverview -> "px-1 transition-colors"
 
-/// Farbe des Erledigt-Stands („✓ alles geprüft“, „✓ Nichts offen“): Kassenbuch `success-soft`, Budget `text-secondary`.
-let private overviewDoneClass (page: OverviewPage) : string =
-    match page with
-    | LedgerOverview -> Colors.successSoft
-    | BudgetOverview -> Colors.textSecondary
+/// Farbe des Erledigt-Stands („✓ alles geprüft“, „✓ Nichts offen“), im Budget wie im Kassenbuch: `success-soft`.
+let overviewDoneClass : string = Colors.successSoft
 
-/// Ein Abschnitt der Übersicht mit Kopf im Stil der Seite, 8 px Abstand darunter.
-let overviewSection (page: OverviewPage) (testId: string) (title: string) (children: ReactElement list) : ReactElement =
+/// Ein Abschnitt der Übersicht mit Kopf (`overviewHeadClass`), 8 px Abstand darunter.
+let overviewSection (testId: string) (title: string) (children: ReactElement list) : ReactElement =
     Html.section [
         prop.custom ("data-testid", testId)
         prop.ariaLabel title
         prop.children [
-            Html.div [ prop.className $"pb-2 {overviewHeadClass page}"; prop.text title ]
+            Html.div [ prop.className $"pb-2 {overviewHeadClass}"; prop.text title ]
             yield! children
         ]
     ]
@@ -277,7 +270,7 @@ type OverviewCheck =
 let overviewOpenText (count: int) : string = $"{Money.formatCount count} offen"
 
 /// Eine Prüfzeile in „Braucht dich“ mit Linie `border-subtle`: links das Wort 14 px `text-primary`, rechts der Stand
-/// 13 px. Erledigt in der Farbe der Seite (`overviewDoneClass`) ohne Knopf; offen „<n> offen ›“ in Gelb, die ganze Zeile ist
+/// 13 px. Erledigt in `success-soft` (`overviewDoneClass`) ohne Knopf; offen „<n> offen ›“ in Gelb, die ganze Zeile ist
 /// dann ein Knopf (`onOpen`); solange die Liste lädt, ein Platzhalter an der Stelle der Zahl. Gelb steht nie ohne Wort
 /// (§2).
 let overviewCheckRowWith
@@ -307,7 +300,7 @@ let overviewCheckRowWith
             prop.className $"{overviewRowShape} {overviewRowHeightClass height} {overviewRowExtra page}"
             prop.children [
                 labelElement
-                Html.span [ prop.className $"shrink-0 whitespace-nowrap {FontSizes.compact} {overviewDoneClass page}"; prop.text text ]
+                Html.span [ prop.className $"shrink-0 whitespace-nowrap {FontSizes.compact} {overviewDoneClass}"; prop.text text ]
             ]
         ]
     | CheckPending ->
@@ -362,9 +355,9 @@ let budgetOverviewHead (month: string) (note: string) : ReactElement =
         ]
     ]
 
-/// Abschnitt „Braucht dich“ der Budget-Übersicht, Kopf wie ein Gruppenkopf der ruhigen Liste (`BudgetOverview`).
+/// Abschnitt „Braucht dich“ der Budget-Übersicht, Kopf wie ein Gruppenkopf der ruhigen Liste (`overviewSection`).
 let needsYouSection (children: ReactElement list) : ReactElement =
-    overviewSection BudgetOverview "budget-needs-you" "Braucht dich" children
+    overviewSection "budget-needs-you" "Braucht dich" children
 
 /// Eine Kategorie-Zeile in „Braucht dich“ des Budgets: Name, `word` im Ton („überzogen“, „fehlt“), rechts `value` in
 /// Mono im Ton mit „ ›“; die Zeile wählt die Kategorie.
@@ -388,12 +381,12 @@ let needsYouAllRow (text: string) (onClick: unit -> unit) : ReactElement =
         ]
     ]
 
-/// Nichts offen in „Braucht dich“: der Satz 14 px in der Erledigt-Farbe des Budgets unter dem Kopf, ohne Linie und ohne
+/// Nichts offen in „Braucht dich“: der Satz 14 px in `success-soft` (`overviewDoneClass`) unter dem Kopf, ohne Linie und ohne
 /// Knopf.
 let needsYouNothing (text: string) : ReactElement =
     Html.div [
         prop.custom ("data-testid", "needs-you-nothing")
-        prop.className $"py-1 {FontSizes.sm} {overviewDoneClass BudgetOverview}"
+        prop.className $"py-1 {FontSizes.sm} {overviewDoneClass}"
         prop.text text
     ]
 

@@ -4314,7 +4314,7 @@ let private overviewPanelView (dispatch: Msg -> unit) (overview: PanelOverview) 
             tiles
                 (Detail.overviewTileAmount flow.Inflow.Amount flow.Inflow.Currency)
                 (Detail.overviewTileAmount flow.Outflow.Amount flow.Outflow.Currency)
-        Detail.overviewSection Detail.LedgerOverview "overview-needs-you" "Braucht dich" [
+        Detail.overviewSection "overview-needs-you" "Braucht dich" [
             Detail.overviewCheckRow "overview-needs-review" "Zu prüfen" overview.NeedsReview (fun () -> dispatch ShowOnlyNeedsReview)
             Detail.overviewCheckRow
                 "overview-without-category"
@@ -4328,7 +4328,7 @@ let private overviewPanelView (dispatch: Msg -> unit) (overview: PanelOverview) 
                 ]
         ]
         if not (List.isEmpty overview.Fetches) then
-            Detail.overviewSection Detail.LedgerOverview "overview-fetch" "Abruf" [
+            Detail.overviewSection "overview-fetch" "Abruf" [
                 for bank, at in overview.Fetches do
                     Html.div [ prop.key bank; prop.children [ Detail.overviewFetchRow bank at ] ]
             ]
