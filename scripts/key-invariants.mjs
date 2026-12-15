@@ -655,7 +655,9 @@ export async function runList(browser, baseUrl, list, width, { initScript = null
       if (rows.length < 3) throw new Error(`${list.name}: zu wenig Zeilen (${rows.length})`);
       const first = await press(page, "ArrowDown");
       if (first !== rows[0]) report("T1", "ArrowDown", `ohne Auswahl ${JSON.stringify(first)} statt der ersten Zeile ${JSON.stringify(rows[0])}`);
-      await list.click(page, rows[1]);
+      // Ein Klick auf die schon gewählte Zeile wählt im Budget ab (budgeting-me13q). Steht sie schon (etwa nach einem
+      // Doppelschritt im Gegenbeweis T2), bleibt der Klick weg, damit der folgende Schritt dasselbe misst.
+      if (first !== rows[1]) await list.click(page, rows[1]);
       await after(page, list.current, first);
       await page.evaluate(() => document.activeElement?.blur());
       const next = await press(page, "ArrowDown");

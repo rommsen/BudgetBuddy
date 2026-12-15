@@ -646,8 +646,14 @@ type Msg =
     | MoveRetried of applicationId: string * Result<ApplyReport, string>
     /// „Rückgängig“ an der Zeile im Sheet (budgeting-y1kkr, ADR 0099): die Verschiebung der Zeile in die Gegenrichtung.
     | UndoMove
-    /// Tipp auf eine Zeile.
+    /// Eine Kategorie wählen: Pfeiltasten, Rückweg aus dem Kassenbuch, „Überzogene decken“. Dieselbe Id ändert nichts.
     | SelectCategory of System.Guid
+    /// Klick auf eine Zeile der Liste (budgeting-me13q): eine andere Zeile wählt sie, die schon gewählte wählt ab und
+    /// geht denselben Weg wie `CloseInspector` (`Inspector.rowClickMsg`).
+    | CategoryRowClicked of System.Guid
+    /// Klick auf eine Kategorie in „Braucht dich“ im Panel ohne Auswahl (budgeting-me13q,
+    /// `PanelOverview.selectNeedsYouCategory`).
+    | NeedsYouCategoryClicked of System.Guid
     /// `˄ ˅` im Sheet.
     | StepCategory of Direction
     /// Pfeiltaste am PC, seitenweit.

@@ -56,6 +56,13 @@ let selectCategory (categoryId: System.Guid) (model: Model) : Model =
             { model with Selected = Some { CategoryId = categoryId; Entries = NotAsked; History = NotAsked; ReturnPending = false } }
     | _ -> model
 
+/// Was ein Klick auf eine Zeile der Liste bedeutet (budgeting-me13q): auf die schon gewählte Zeile wählt er ab wie
+/// `CloseInspector`, sonst wählt er die Zeile wie `SelectCategory`. `update` übersetzt `CategoryRowClicked` damit,
+/// bevor die Nachricht ihren Weg nimmt.
+let rowClickMsg (categoryId: System.Guid) (model: Model) : Msg =
+    if model.Selected |> Option.exists (fun s -> s.CategoryId = categoryId) then CloseInspector
+    else SelectCategory categoryId
+
 /// Die nächste sichtbare Zeile ab der Position von `current` in der vollen Reihenfolge. Am Rand
 /// `None`. So läuft auch eine Kategorie, die aus dem Filter gefallen ist, von ihrem Platz aus weiter.
 let stepCategory

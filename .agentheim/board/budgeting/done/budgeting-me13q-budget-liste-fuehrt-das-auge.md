@@ -1,7 +1,7 @@
 ---
 id: budgeting-me13q
 title: Budget-Panel ohne Auswahl mit Monatsübersicht und „Braucht dich“, Rückweg aus dem Detail, Gesamtvergleich mit der Skizze
-status: doing
+status: done
 type: feature
 context: budgeting
 created: 2026-12-14
@@ -165,3 +165,89 @@ Von Roman entschieden (14.12.2026):
   `~/my_apps/budgetbuddy-dev/skizzen/auge-fuehren/` (`Main.png`, `Handy.png`, `KassenbuchPc.png`,
   `KassenbuchPcDetail.png`, `KassenbuchHandy.png`, je 2x, dazu die `.dc.html`). Das ersetzt frühere Sätze, die
   Screenshots fehlten. Außerhalb des Repos, weil die Skizze echte Buchungen zeigt; nichts davon ins Repo kopieren.
+
+## Outcome
+
+Das Budget-Panel zeigt ab 1024 px ohne gewählte Kategorie die Übersicht des Monats statt „Kategorie wählen“. Mit Auswahl steht über dem Kopf des Details der Rückweg „‹ <Monat>“ mit ✕. Ein zweiter Klick auf die gewählte Zeile wählt sie ab. `./verify.sh`: VERIFY: PASS (dotnet 7408, node 469). `npm run test:sweeps`: 57 von 57 grün.
+
+**Reine Regeln**
+- `monthTotals : BudgetMonth -> MonthTotals` in `src/Client/Components/Budget/Month.fs`: Zugewiesen, Aktivität und Verfügbar über alle Kategorien des Monats. Targets im Monat ist die Summe von `monthlyValue` aller Targets, die weder pausiert noch deaktiviert sind. Ungerundet summiert.
+- Neue Datei `src/Client/Components/Budget/PanelOverview.fs` (nach `MonthStart.fs`, wegen `CheckHints`):
+  - `NeedsYouRow` (`NeedsOverdrawn`, `NeedsMissing`, `NeedsAllMissing n`, `NeedsTargetCheck n`), `needsYou kind hints month`, `needsYouOf model`.
+  - `selectNeedsYouCategory`: wählt mit Tab Geld im Modus Zuweisen und klappt die Gruppe auf (`expandGroupOf`, hat damit seinen Aufrufer). Der Filter bleibt. Während eines Monatswechsels tut die Funktion nichts, wie `coverOverdrawn`.
+- `Inspector.rowClickMsg`: ein Klick auf die gewählte Zeile ergibt `CloseInspector`, sonst `SelectCategory`.
+
+**Nachrichten**
+- `CategoryRowClicked of Guid`: `update` übersetzt sie vor allem anderen über `rowClickMsg`, damit Modell und Route genau denen von `CloseInspector` bzw. `SelectCategory` gleichen.
+- `NeedsYouCategoryClicked of Guid`: Route `Leaves`, schließt „Minus ausgleichen“ wie `SelectCategory`.
+- `SelectCategory` und `selectCategory` bleiben unverändert (Pfeiltasten, Rückweg, `coverOverdrawn`).
+- „Targets prüfen“ dispatcht `OpenTargetCheck`, „Alle …“ dispatcht `SelectFilter MissingOnly`.
+
+**View**
+- `InspectorView.emptyPanel` hat jetzt `PanelOverview of BudgetMonth` statt `PanelHint`: ohne Auswahl mit Monat (auch beim Monatswechsel gedimmt über `monthChangeClass`). Ohne Monat oder nach einem Fehler gilt `PanelBlank`, beim Laden mit Auswahl das Skeleton.
+- `overviewView`: Hülle und `aria-label` „Kategorie“ bleiben.
+- `Detail.backRow (monthLabel month.Month) "Detail schließen"` steht über Name, „Gruppe · Monat“ und Pin. Beide Knöpfe dispatchen `CloseInspector`.
+- `MonthView.fs`: die PC-Zeile (`tr`) und die Zeilen wie am Handy dispatchen `CategoryRowClicked`. Der Namensknopf `Button.listName` in der PC-Zeile dispatcht nichts mehr, sein Klick (auch per Enter) steigt zur Zeile auf. Sonst hätte ein Klick auf den Namen zweimal geschaltet.
+- Am Handy hat das Sheet keinen Rückweg.
+
+**DS**
+- `src/Client/DesignSystem/Detail.fs`: `budgetOverview`, `budgetOverviewHead`, `panelFigures`, `needsYouSection`, `NeedsYouTone`, `needsYouCategoryRow`, `needsYouCheckRow`, `needsYouAllRow`, `needsYouNothing`.
+- `src/Client/DesignSystem/Money.fs`: `panelFigureValue` (neutral), `availableFigureClass` und `availableFigure` (über 0 `success`, 0 `text-muted`, unter 0 `error`, Ton aus `availableTone`). Damit ist die offene Kann-Notiz zu `Stats.panelFigure` (roher Inhalt) entschieden.
+- `/styleguide`: die Karte Stats zeigt `panelFigure` mit den neuen Money-Bausteinen in drei Tönen. Neue Karte „Budget: Übersicht im Panel“ (`components-detail-budget-overview`).
+
+**Styleguide** `standards/frontend/styleguide.md`:
+- §7.6 Satz zum Budget wie in der Task.
+- §7.12 nennt das Budget-Panel als Ausnahme.
+- §7.14 Ausnahme im Wortlaut der Task.
+- §5 Zeilen Detail, Money und Stats nennen die neuen Bausteine.
+
+**Tests**
+- `src/Tests/BudgetPanelOverviewTests.fs`, 20 neue Tests:
+  - Summen: ungerundet, pausiert, deaktiviert, ein Drittel bei 3 Monaten, Art ohne Monatswert, Filter/Suche/Einklappen ändern nichts, leer.
+  - „Braucht dich“: Reihenfolge, überzogen statt fehlt, pausiert ohne Minus fehlt, Grenze fünf mit „Alle 6“ samt Zahl des Filters, genau fünf ohne „Alle“, sechs überzogene alle, Targets prüfen nur mit bekannter Zahl über 0 und nicht im vergangenen Monat, leer.
+  - Klicks über das echte `update`: Zeile wählt mit Tab Geld und Zuweisen und klappt auf, Filter bleibt, nichts im Monatswechsel, `OpenTargetCheck` und Filter Fehlt.
+  - `emptyPanel` in jedem Zustand.
+  - Zweiter Klick: zweimal dieselbe Zeile, A dann B, mit offener Eingabe im Tab Geld dasselbe Modell und dieselbe Meldung wie `CloseInspector`, gespeicherte Eingabe.
+- Angepasst: `BudgetPageTests` („Das Panel zeigt ohne Auswahl die Übersicht …“).
+- Keine neuen Browser-Tests.
+
+**Sweeps** ohne neuen Zustand (63 bleiben), `scripts/layout-states.mjs`:
+- Die Fixture gibt Kategorie 25 bis 30 einen Fehlbetrag.
+- `budget` wartet ab 1024 px auf die Summe „14.245,67 €“ und „Alle 7 mit Fehlbetrag“ im Panel.
+- `budget-buchungen` wartet am PC auf „‹ November 2026“.
+- Kommentare nennen budgeting-me13q.
+
+`scripts/key-invariants.mjs`, T1/T2: der Klick auf die zweite Zeile entfällt, wenn sie schon gewählt ist. Sonst wählte der Klick im Gegenbeweis T2 (Doppelschritt) jetzt ab, und der Gegenbeweis schlug falsch an. Der Tasten-Sweep deckt Esc und den Fokus nach dem Schließen weiter. „budget @ 900“: das Warten auf das Panel gilt erst ab 1024 px.
+
+**Hinweis zum Gate:** Im ersten Lauf von `./verify.sh` war ein fremder Test rot („Der Saldo zum Monatsende zählt alle Konten …“, Kassenbuch SQLite). Einzeln ist er grün, und im zweiten vollen Lauf war er auch grün. Vermutlich ein Flake in der geteilten In-Memory-DB, nicht von dieser Task berührt.
+
+**Vergleich mit der Skizze** (`~/my_apps/budgetbuddy-dev/skizzen/auge-fuehren/Main.png`, `Handy.png`, `KassenbuchPcDetail.png`). BB-Screenshots, 2x:
+- PC 1440 ohne Auswahl: /private/tmp/claude-501/s/247924101962/scratchpad/budgeting-me13q/bb-pc-1440-nichts-gewaehlt.png
+- PC 1440 mit gewählter Kategorie (Rückweg): /private/tmp/claude-501/s/247924101962/scratchpad/budgeting-me13q/bb-pc-1440-kategorie-gewaehlt.png
+- PC 1440 nach dem zweiten Klick auf „Urlaub“: /private/tmp/claude-501/s/247924101962/scratchpad/budgeting-me13q/bb-pc-1440-zweiter-klick.png
+- Handy 390: /private/tmp/claude-501/s/247924101962/scratchpad/budgeting-me13q/bb-handy-390.png
+- Handy 412: /private/tmp/claude-501/s/247924101962/scratchpad/budgeting-me13q/bb-handy-412.png
+
+Abweichungen je Ansicht:
+- PC ohne Auswahl:
+  - Hülle und Breite des Panels: Task Abweichung 1.
+  - Zeile „Alle 7 mit Fehlbetrag ›“ (hier mit den Daten der Fixture), „✓ Nichts offen“ nur auf `/styleguide`: Task Abweichung 2.
+  - Targets im Monat nach `monthlyValue`: Task Abweichung 4.
+  - „Targets prüfen“ fehlt in diesem Bild, weil die Fixture „✓ Targets geprüft“ hat; die Zeile zeigt `/styleguide`. Das sind Daten.
+  - Ein langer Name kürzt mit Ellipse und `title` vor „fehlt“. Die Skizze hat nur kurze Namen.
+  - Kopf und Liste: Abweichungen aus budgeting-c9z7h und budgeting-xq9zb (Kopf rechts mit Icon-Knöpfen nach px4n7, Leiste Monatserster mit „Ausblenden“, Gruppenname gekürzt). Monat, Kacheln, Kopf „BRAUCHT DICH“, Zeilen und Hinweis stehen wie in der Skizze.
+- PC mit Auswahl neben `KassenbuchPcDetail.png`: „‹ November 2026“ statt „‹ Übersicht“ (Task Abweichung 3). Form wie im Kassenbuch (36 px, Rand, Akzent, ✕ rechts). Die übrige Panel-Ordnung (Name, „Gruppe · Monat“, Pin, Tabs) bleibt nach „Gilt weiter“.
+- Handy 390 und 412 neben `Handy.png`: von dieser Task unverändert. Abweichungen nur aus budgeting-c9z7h und budgeting-xq9zb (Kurzform des Kopfs, Block als eigene Zeile, Liste randlos).
+
+**Prüfliste (b), vom Worker entschieden** (Bild: Skizze `Main.png` neben `bb-pc-1440-nichts-gewaehlt.png`):
+1. Wert in `Stats.panelFigure`. Vorher roh. Jetzt `Money.panelFigureValue` (neutral) und `Money.availableFigure` (Ton aus `availableTone`: `success` / `text-muted` / `error`). Grund: offene DS-Notiz und Farbe aus §2 an einer Stelle.
+2. Kopf „BRAUCHT DICH“ 10 px über `ListRoles.groupHeader` (600, 0,16 em). Die Skizze zeigt 0,12 em ohne Gewicht, das Kassenbuch hat 11 px (b1 in ledger-rd7gb). Grund: die Task nennt „wie `ListRoles.groupHeader`“.
+3. Betrag rechts in einer Zeile 14 px Mono (die Skizze gibt keine Größe an, Grundschrift 14 px).
+4. Eine Zeile in „Braucht dich“ tut während eines Monatswechsels nichts (wie „Überzogene decken“). Grund: sie stammt aus dem alten Monat.
+5. „Targets prüfen“ steht ohne bekannte Monatsart nicht da (nur „nicht vergangen“ war vorgegeben).
+6. Der Monat in der Übersicht ist kein Heading (`h2` bleibt der Name der Kategorie). Grund: Tasten-Sweep und Screenreader lesen das `h2` als gezeigte Kategorie.
+7. Der Namensknopf in der PC-Zeile dispatcht nicht mehr selbst. Grund: Name und Zeile hätten sonst zweimal geschaltet.
+
+[human-eye] bleibt für Roman (Prüfliste (a)): Übersicht beim Öffnen der Seite, Länge von „Braucht dich“ mit echten Daten (PC 1440, Monatsanfang und Monatsmitte).
+
+**README_DELTA**: `npm run check:readme-delta -- --bc budgeting --delta <datei>` endet mit Exit 0. Prüfung 7 ohne Treffer („Kategorie wählen“ stand nicht in der README). Ganz nachlesen: keine Einträge. Ersetzt: **Budget-Seite** (Panel ohne Auswahl, zweiter Klick, `expandGroupOf` angeschlossen) und **Inspektor** (Esc, Rückweg). Keine Handänderungen.

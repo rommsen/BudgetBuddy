@@ -240,6 +240,27 @@ let availablePill (amount: decimal) (currency: string) =
         prop.text (formatAmountText false true amount currency)
     ]
 
+/// Wert einer Summen-Kachel (`Stats.panelFigure`, budgeting-me13q): nur Text mit Währung, ohne „+“. Schrift, Gewicht und
+/// `text-primary` stellt die Kachel; dieser Baustein färbt nicht.
+let panelFigureValue (amount: decimal) (currency: string) =
+    Html.span [ prop.text (formatAmountText false true amount currency) ]
+
+/// Farbe von Verfügbar in einer Summen-Kachel als Einzelbetrag (§2 „Praktische Konsequenzen“): über 0 `success`, 0
+/// `text-muted`, unter 0 `error`. Der Ton kommt aus `availableTone` wie bei der Pille.
+let availableFigureClass (tone: AvailableTone) : string =
+    match tone with
+    | HasMoney -> Colors.success
+    | Zero -> Colors.textMuted
+    | Minus -> Colors.error
+
+/// Verfügbar in einer Summen-Kachel (`Stats.panelFigure`, budgeting-me13q): Text mit Währung, ohne „+“, gefärbt nach
+/// `availableFigureClass`. Gewicht 600 und Mono stellt die Kachel.
+let availableFigure (amount: decimal) (currency: string) =
+    Html.span [
+        prop.className (availableFigureClass (availableTone amount))
+        prop.text (formatAmountText false true amount currency)
+    ]
+
 /// "Verfügbar danach": fett, rot unter 0, grün bei genau 0, sonst neutral.
 let afterAmount (amount: decimal) (currency: string) =
     let color =
