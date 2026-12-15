@@ -266,6 +266,12 @@ module Radius =
     let keyHint = "rounded-[6px]"
     /// 10px: Kacheln (Report-Kacheln im Sheet einer Zeile, budgeting-rp097).
     let tile = "rounded-[10px]"
+    /// 8px: kleine Kachel (32 px) eines Steckbriefs im Sammeltopf am Handy (Skizze der Steckbriefe, design-system-hcexn).
+    /// Ein eigener Wert, weil styles.css `--radius-sm` (8 px) nur in `:root` setzt, nicht im Tailwind-Theme.
+    let tileSmall = "rounded-[8px]"
+    /// Steckbrief im Sammeltopf: 8 px am Handy (`tileSmall`), 10 px am PC (`tile`). Steht als ganzes Literal, weil
+    /// Tailwind nur vollständige Klassennamen im Quelltext findet (`md:{tile}` erzeugte keine Klasse).
+    let groupMember = "rounded-[8px] md:rounded-[10px]"
     let lg = "rounded-xl"   // 24px - Cards
     let xl = "rounded-2xl"  // 16px (Tailwind-Vorgabe, styles.css setzt `--radius-2xl` nicht) - Modals
     let full = "rounded-full" // Pills, circles
