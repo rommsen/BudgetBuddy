@@ -1,7 +1,7 @@
 ---
 id: budgeting-v7r2k
 title: Zu verteilen wie YNAB, eine Überziehung im laufenden Monat geht erst im Folgemonat ab, dazu ein Hinweis unter „Zu verteilen“
-status: todo
+status: doing
 type: bug
 context: budgeting
 created: 2026-12-15
