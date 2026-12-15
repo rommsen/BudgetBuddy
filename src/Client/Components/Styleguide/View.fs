@@ -675,6 +675,51 @@ let private cardSection =
                         ]
                     ]
                 ]
+                // Steckbriefe (design-system-hcexn, Skizze der Steckbriefe): Karte mit Kachel und Sammeltopf mit
+                // gemeinsamem Betrag. Am PC heben sich die Karten beim Hover (§6), am Handy nicht. Ausgedachte Daten.
+                subTitle "Card.factsheet / Card.factsheetGroup"
+                note "Steckbriefe: Karte mit Termin bald (Gelb mit „in N Tagen“), gekündigt, ohne Target (rechts kein Betrag), gewählt; Sammeltopf mit dem Betrag einmal für zwei Steckbriefe. Am PC heben sich die Karten beim Hover."
+                Html.div [
+                    prop.className "grid grid-cols-1 gap-2.5 md:grid-cols-2"
+                    prop.children [
+                        Html.div [
+                            prop.className "md:col-span-2"
+                            prop.children [
+                                Card.factsheetGroup {
+                                    TestId = "styleguide-factsheet-group"
+                                    Category = "Handy"
+                                    Group = "Alltag"
+                                    Amount = "49,98 €"
+                                    Rhythm = "im Monat"
+                                    Members = [
+                                        { TestId = "styleguide-factsheet-group-a"; Provider = "Wellenfunk Mobil"; Person = "Roman"
+                                          State = Card.FactsheetState.Running; Due = "Kündigung bis 02.03.2027"; DaysUntilDue = Some 77
+                                          Selected = false; OnSelect = ignore }
+                                        { TestId = "styleguide-factsheet-group-b"; Provider = "Funkfeld"; Person = "Lena"
+                                          State = Card.FactsheetState.Running; Due = "Kündigung bis 19.08.2027"; DaysUntilDue = Some 247
+                                          Selected = false; OnSelect = ignore }
+                                    ]
+                                }
+                            ]
+                        ]
+                        Card.factsheet {
+                            TestId = "styleguide-factsheet-soon"; Provider = "Lindwurm Versicherung"; Category = "Haftpflicht"
+                            Kind = "Versicherung"; Amount = Some "118,00 €"; Rhythm = "im Jahr"; State = Card.FactsheetState.Running
+                            Due = "Kündigung bis 31.12.2026"; DaysUntilDue = Some 16; Selected = false; OnSelect = ignore }
+                        Card.factsheet {
+                            TestId = "styleguide-factsheet-selected"; Provider = "Kinoflux"; Category = "Streaming"; Kind = "Abo"
+                            Amount = Some "12,99 €"; Rhythm = "im Monat"; State = Card.FactsheetState.Running
+                            Due = "jederzeit kündbar · frühestens 15.01.2027"; DaysUntilDue = None; Selected = true; OnSelect = ignore }
+                        Card.factsheet {
+                            TestId = "styleguide-factsheet-cancelled"; Provider = "Glasnetz Süd"; Category = "Internet"
+                            Kind = "sonstiger Vertrag"; Amount = Some "49,99 €"; Rhythm = "im Monat"; State = Card.FactsheetState.Cancelled
+                            Due = "endet am 31.01.2027"; DaysUntilDue = None; Selected = false; OnSelect = ignore }
+                        Card.factsheet {
+                            TestId = "styleguide-factsheet-no-target"; Provider = "Bücherei Nord"; Category = "Bildung"; Kind = "frei"
+                            Amount = None; Rhythm = ""; State = Card.FactsheetState.Running; Due = "kein Termin"
+                            DaysUntilDue = None; Selected = false; OnSelect = ignore }
+                    ]
+                ]
             ]
         ]
     ]

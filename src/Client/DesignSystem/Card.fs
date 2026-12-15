@@ -395,3 +395,276 @@ let bankDeviation (testId: string) (extraClass: string) (headline: string) (rows
             ]
         ]
     ]
+
+// ============================================
+// Steckbriefe (design-system-hcexn, Skizze der Steckbriefe, ADR 0116)
+// ============================================
+
+/// Zustand eines Steckbriefs auf seiner Karte. Eigener Typ im DS, damit die Karte nicht von `Shared` abhängt.
+[<RequireQualifiedAccess>]
+type FactsheetState =
+    | Running
+    | Cancelled
+    | Ended
+
+/// Das Wort auf der Plakette.
+let factsheetStateLabel (state: FactsheetState) =
+    match state with
+    | FactsheetState.Running -> "läuft"
+    | FactsheetState.Cancelled -> "gekündigt"
+    | FactsheetState.Ended -> "beendet"
+
+/// Bis wie viele Tage ein Termin als bald gilt und in Gelb steht.
+let private dueSoonDays = 30
+
+/// Der Termin einer Karte und ob er bald ist: liegt er in den nächsten 30 Tagen (heute eingeschlossen), hängt
+/// „in N Tagen“ an (an einem Tag „in 1 Tag“, am selben Tag „heute“) und die Karte zeigt ihn in Gelb (braucht dich, §2).
+/// Ein vergangener Termin oder keiner bleibt wie er ist.
+let factsheetDue (due: string) (daysUntil: int option) : string * bool =
+    match daysUntil with
+    | Some 0 -> $"{due} · heute", true
+    | Some 1 -> $"{due} · in 1 Tag", true
+    | Some days when days > 1 && days <= dueSoonDays -> $"{due} · in {days} Tagen", true
+    | _ -> due, false
+
+/// Der Anfangsbuchstabe des Anbieters für die Kachel, groß.
+let factsheetInitial (provider: string) =
+    let trimmed = provider.Trim()
+    if trimmed = "" then "" else trimmed.Substring(0, 1).ToUpperInvariant()
+
+/// Plakette des Zustands, 12 px ohne Rand: läuft und beendet grau auf `bg-elevated`, gekündigt in Gelb getönt.
+let private factsheetStatePill (state: FactsheetState) =
+    let tone =
+        match state with
+        | FactsheetState.Cancelled -> $"{Backgrounds.attentionSubtle} {Colors.attention}"
+        | FactsheetState.Running | FactsheetState.Ended -> $"{Backgrounds.surface} {Colors.textSecondary}"
+    Html.span [
+        prop.className $"shrink-0 {Radius.full} px-2 py-0.5 {FontSizes.xs} {tone}"
+        prop.text (factsheetStateLabel state)
+    ]
+
+/// Zeile 2 einer Karte: Plakette und Termin 12 px, ein Termin in den nächsten 30 Tagen in Gelb.
+let private factsheetStateLine (state: FactsheetState) (due: string) (daysUntil: int option) =
+    let text, soon = factsheetDue due daysUntil
+    Html.span [
+        prop.className $"flex min-w-0 items-center gap-2 {FontSizes.xs}"
+        prop.children [
+            factsheetStatePill state
+            Html.span [
+                prop.className $"""min-w-0 truncate {(if soon then Colors.attention else Colors.textSecondary)}"""
+                prop.title text
+                prop.text text
+            ]
+        ]
+    ]
+
+/// Kachel mit dem Anfangsbuchstaben: Fläche `bg-hover`, Display-Schrift halbfett.
+let private factsheetTile (sizeClass: string) (provider: string) =
+    Html.span [
+        prop.ariaHidden true
+        prop.className $"grid shrink-0 place-items-center {sizeClass} bg-surface-hover {Fonts.display} {FontWeights.semibold} {Colors.textPrimary}"
+        prop.text (factsheetInitial provider)
+    ]
+
+/// Rand und Fläche einer Karte: gewählt mit Rand im Akzent und der Fläche der gewählten Zeile im Kassenbuch
+/// (`ListRoles.selectedFill`, 7 % Akzent, hier als Verlauf über der Kartenfläche, damit die Karte nicht dunkler wird
+/// als ihre Nachbarn).
+let private factsheetSurface (selected: bool) =
+    if selected then $"{Borders.accent} {Backgrounds.dark} bg-linear-to-r from-accent/[0.07] to-accent/[0.07]"
+    else $"{Borders.subtle} {Backgrounds.dark}"
+
+/// Am Handy steht ein Steckbrief im Sammeltopf ohne Rand (Skizze), gewählt behält er den Rand im Akzent.
+let private groupMemberMobileBorder (selected: bool) =
+    if selected then "" else "max-md:border-transparent"
+
+/// Die Werte einer Karte eines Steckbriefs. `Amount` ist der fertig formatierte Betrag aus dem Target, `None` ohne
+/// Target (dann steht rechts nichts). `Due` ist der Termin als Satz („Kündigung bis 31.12.2026“), `DaysUntilDue` die
+/// Tage bis dahin.
+type FactsheetCard = {
+    TestId: string
+    Provider: string
+    Category: string
+    Kind: string
+    Amount: string option
+    Rhythm: string
+    State: FactsheetState
+    Due: string
+    DaysUntilDue: int option
+    Selected: bool
+    OnSelect: unit -> unit
+}
+
+/// Karte eines Steckbriefs (Skizze der Steckbriefe): ein `button` über die ganze Karte. Zeile 1 Kachel 40 px mit dem
+/// Anfangsbuchstaben, Anbieter halbfett mit Ellipse, darunter „Kategorie · Art“ 12 px, rechts Betrag Mono halbfett und
+/// Rhythmus 12 px. Zeile 2 Plakette und Termin. Gewählt mit Rand im Akzent (`aria-current`). Am PC hebt sie sich beim
+/// Hover und schrumpft beim Drücken (`Lift.card`, §6). Innenabstand 12 px am Handy, 14 px am PC.
+let factsheet (card: FactsheetCard) =
+    Html.button [
+        prop.type'.button
+        prop.custom ("data-testid", card.TestId)
+        if card.Selected then prop.custom ("aria-current", "true")
+        prop.onClick (fun _ -> card.OnSelect ())
+        prop.className
+            $"flex w-full flex-col gap-2 md:gap-2.5 {Radius.sm} border p-3 md:p-3.5 text-left {Colors.textPrimary} {factsheetSurface card.Selected} {Lift.card}"
+        prop.children [
+            Html.span [
+                prop.className "flex w-full items-center gap-3"
+                prop.children [
+                    factsheetTile $"h-10 w-10 {Radius.tile} {FontSizes.tileInitial}" card.Provider
+                    Html.span [
+                        prop.className "min-w-0 flex-1"
+                        prop.children [
+                            Html.span [
+                                prop.className $"block truncate {ListRoles.primarySize} {FontWeights.semibold}"
+                                prop.title card.Provider
+                                prop.text card.Provider
+                            ]
+                            Html.span [
+                                prop.className $"block truncate {FontSizes.xs} {Colors.textSecondary}"
+                                prop.text $"{card.Category} · {card.Kind}"
+                            ]
+                        ]
+                    ]
+                    match card.Amount with
+                    | Some amount ->
+                        Html.span [
+                            prop.className "shrink-0 text-right"
+                            prop.children [
+                                Html.span [
+                                    prop.className $"block whitespace-nowrap {ListRoles.primarySize} {Presets.monoNumber}"
+                                    prop.text amount
+                                ]
+                                Html.span [ prop.className $"block {FontSizes.xs} {Colors.textSecondary}"; prop.text card.Rhythm ]
+                            ]
+                        ]
+                    | None -> Html.none
+                ]
+            ]
+            factsheetStateLine card.State card.Due card.DaysUntilDue
+        ]
+    ]
+
+/// Ein Steckbrief im Sammeltopf: ohne eigenen Betrag, dafür die Person, auf die er läuft.
+type FactsheetGroupMember = {
+    TestId: string
+    Provider: string
+    Person: string
+    State: FactsheetState
+    Due: string
+    DaysUntilDue: int option
+    Selected: bool
+    OnSelect: unit -> unit
+}
+
+/// Die Werte eines Sammeltopfs: eine Kategorie, deren Betrag einmal für mehrere Steckbriefe gilt.
+type FactsheetGroup = {
+    TestId: string
+    Category: string
+    Group: string
+    Amount: string
+    Rhythm: string
+    Members: FactsheetGroupMember list
+}
+
+/// Ein Steckbrief im Sammeltopf, ein `button`. Am PC eine kleine Karte (Kachel 36 px, Anbieter, „läuft auf Person“,
+/// darunter Plakette und Termin), am Handy eine kompakte Zeile ohne Rand (Kachel 32 px, Anbieter, „Person · Termin“).
+/// Ihre Höhe (gemessen 54 px) ergibt sich aus den zwei Textzeilen (14 und 12 px), die höher sind als die Kachel, plus
+/// 8 px Innenabstand oben und unten und dem Rand.
+let private factsheetGroupMember (m: FactsheetGroupMember) =
+    let dueText, soon = factsheetDue m.Due m.DaysUntilDue
+    Html.button [
+        prop.key m.TestId
+        prop.type'.button
+        prop.custom ("data-testid", m.TestId)
+        if m.Selected then prop.custom ("aria-current", "true")
+        prop.onClick (fun _ -> m.OnSelect ())
+        prop.className
+            $"flex w-full min-w-0 rounded-[8px] md:rounded-[10px] border px-1.5 py-2 md:p-3 text-left {Colors.textPrimary} {factsheetSurface m.Selected} {groupMemberMobileBorder m.Selected} {Lift.card}"
+        prop.children [
+            // Handy: kompakte Zeile.
+            Html.span [
+                prop.className "flex w-full min-w-0 items-center gap-2.5 md:hidden"
+                prop.children [
+                    factsheetTile $"h-8 w-8 rounded-[8px] {FontSizes.sm}" m.Provider
+                    Html.span [
+                        prop.className "min-w-0 flex-1"
+                        prop.children [
+                            Html.span [
+                                prop.className $"block truncate {FontSizes.sm} {FontWeights.semibold}"
+                                prop.title m.Provider
+                                prop.text m.Provider
+                            ]
+                            Html.span [
+                                prop.className $"block truncate {FontSizes.xs} {Colors.textSecondary}"
+                                prop.title $"{m.Person} · {dueText}"
+                                prop.children [
+                                    Html.text $"{m.Person} · "
+                                    Html.span [ prop.className (if soon then Colors.attention else ""); prop.text dueText ]
+                                ]
+                            ]
+                        ]
+                    ]
+                ]
+            ]
+            // PC: kleine Karte.
+            Html.span [
+                prop.className "hidden w-full min-w-0 flex-col gap-2 md:flex"
+                prop.children [
+                    Html.span [
+                        prop.className "flex w-full min-w-0 items-center gap-2.5"
+                        prop.children [
+                            factsheetTile $"h-9 w-9 {Radius.tile} {FontSizes.sm}" m.Provider
+                            Html.span [
+                                prop.className "min-w-0 flex-1"
+                                prop.children [
+                                    Html.span [
+                                        prop.className $"block truncate {FontSizes.sm} {FontWeights.semibold}"
+                                        prop.title m.Provider
+                                        prop.text m.Provider
+                                    ]
+                                    Html.span [
+                                        prop.className $"block truncate {FontSizes.xs} {Colors.textSecondary}"
+                                        prop.text $"läuft auf {m.Person}"
+                                    ]
+                                ]
+                            ]
+                        ]
+                    ]
+                    factsheetStateLine m.State m.Due m.DaysUntilDue
+                ]
+            ]
+        ]
+    ]
+
+/// Sammeltopf (Skizze der Steckbriefe): gestrichelter Rand `border-strong`, Radius 12 px. Kopf mit der Kategorie
+/// halbfett, „Gruppe · N Steckbriefe“ 12 px (am Handy ohne Gruppe, wie die Skizze) und rechts der Betrag einmal mit
+/// „Rhythmus, gemeinsam“. Darin die Steckbriefe ohne eigenen Betrag, am PC in zwei Spalten, am Handy untereinander.
+let factsheetGroup (group: FactsheetGroup) =
+    let count = List.length group.Members
+    let countText = if count = 1 then "1 Steckbrief" else $"{count} Steckbriefe"
+    Html.div [
+        prop.custom ("data-testid", group.TestId)
+        prop.className $"flex flex-col gap-1.5 md:gap-2 {Radius.sm} border border-dashed {Borders.strong} p-2.5"
+        prop.children [
+            Html.div [
+                prop.className "flex flex-wrap items-baseline gap-x-2 md:gap-x-2.5 gap-y-0.5 px-0.5 md:px-1"
+                prop.children [
+                    Html.span [ prop.className $"{ListRoles.primarySize} {FontWeights.semibold}"; prop.text group.Category ]
+                    Html.span [
+                        prop.className $"{FontSizes.xs} {Colors.textSecondary}"
+                        prop.children [
+                            Html.span [ prop.className "hidden md:inline"; prop.text $"{group.Group} · " ]
+                            Html.text countText
+                        ]
+                    ]
+                    Html.span [ prop.className "flex-1" ]
+                    Html.span [ prop.className $"whitespace-nowrap {ListRoles.primarySize} {Presets.monoNumber}"; prop.text group.Amount ]
+                    Html.span [ prop.className $"{FontSizes.xs} {Colors.textSecondary}"; prop.text $"{group.Rhythm}, gemeinsam" ]
+                ]
+            ]
+            Html.div [
+                prop.className "flex flex-col gap-1.5 md:grid md:grid-cols-2 md:gap-2"
+                prop.children (group.Members |> List.map factsheetGroupMember)
+            ]
+        ]
+    ]

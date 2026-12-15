@@ -124,6 +124,7 @@ module FontSizes =
     let drillAmount = "text-[22px]"      // 22 px: Betrag einer Zelle groß im Panel eines Reports, Mono (Skizze budgeting-rp097, Board B)
     let fieldFigure = "text-[17px]"      // 17 px: Stand im Auswahlfeld mit Betrag (`Input.selectFieldWithAmount`, Feld „Konto“ am Handy), Mono 600 (Skizze „Kassenbuch am Handy“, ledger-gssdy), Betrag einer Kachel der Übersicht im Panel (`Detail.overviewTile`, ledger-rd7gb)
     let fieldName = "text-[15px]"        // 15 px: Wert im Auswahlfeld mit Betrag (`Input.selectFieldWithAmount`, Kontoname im Feld „Konto“, ledger-gssdy)
+    let tileInitial = "text-[17px]"      // 17 px: Anfangsbuchstabe in der Kachel 40 px der Karte eines Steckbriefs (`Card.factsheet`), Display-Schrift 600 (Skizze der Steckbriefe, design-system-hcexn)
 
 /// Typografie-Rollen für ruhige Listen (ADR 0049, Styleguide §2 "Ruhige Listen").
 /// Arbiträre Größen (`text-[15px]`, `text-[10px]`) stehen nur hier, nicht in Views.
@@ -327,6 +328,14 @@ module Transitions =
     let normal = "transition-all duration-200 ease-out"
     let slow = "transition-all duration-300 ease-out"
     let spring = "transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)]"
+
+/// Karten heben sich beim Hover (§6, design-system-hcexn): nur mit Maus (Tailwinds `hover:` gilt erst unter
+/// `@media (hover: hover)`, am Handy also nie), 3 px nach oben mit dem Schatten `card-lift`, Übergang `Transitions.fast`.
+/// Beim Drücken schrumpft die Karte auf 99 % (Skizze `.kt:active{transform:scale(.99)}`), auch ohne Hover, also auch am
+/// Handy; am PC geht sie dabei zugleich auf die Fläche zurück. Mit `prefers-reduced-motion: reduce` keine Bewegung, nur
+/// der Schatten.
+module Lift =
+    let card = "transition-all duration-150 ease-out hover:shadow-card-lift motion-safe:hover:-translate-y-[3px] motion-safe:active:translate-y-0 motion-safe:active:scale-[0.99]"
 
 // ============================================
 // Responsive Breakpoints (for reference)
