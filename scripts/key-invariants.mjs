@@ -70,7 +70,7 @@ async function focusInLayer(page, layer) {
 /// Eine Liste mit Panel: `state` aus `layout-states.mjs` (Route und Mocks), `rows(page)` die sichtbaren Zeilen in
 /// Reihenfolge, `current(page)` die gewählte Zeile (oder null), `click(page, name)` ein Mausklick auf die Zeile,
 /// `panelShows(page)` was das Panel zeigt (null ohne Ding). Optional: `search` (Selektor des Suchfelds),
-/// `typesIntoSearch`, `textField` (öffnet ein Feld, in dem die Pfeile dem Cursor gehören), `tabs` (Tab-Leiste im
+/// `typesIntoSearch`, `overviewShown` (T6: steht nach dem Esc die Übersicht im Panel), `textField` (öffnet ein Feld, in dem die Pfeile dem Cursor gehören), `tabs` (Tab-Leiste im
 /// Panel), `layer` (öffnet einen Picker, liefert den Auslöser), `selection` (Mehrfachauswahl: wählt eine Zeile per
 /// Kästchen, zählt die gewählten), `arrows: false` (die Liste belegt die Pfeile nicht, F5).
 export const LISTS = [
@@ -98,6 +98,8 @@ export const LISTS = [
         const label = panel?.getAttribute("aria-label") ?? "";
         return label.startsWith("Detail ") ? label.slice("Detail ".length) : null;
       }),
+    // ledger-dxxj7: nach dem Esc, das das Detail schließt, zeigt das Panel die Übersicht (ledger-rd7gb).
+    overviewShown: (page) => page.getByTestId("ledger-panel-overview").filter({ visible: true }).count().then((n) => n > 0),
     // Ohne offenes Detail markiert ↓ nur die Zeile, das Panel folgt erst einem geöffneten Detail (ADR 0096).
     panelFollowsArrows: "after-click",
     search: '[data-testid="ledger-search"] input',
@@ -852,6 +854,7 @@ export async function runList(browser, baseUrl, list, width, { initScript = null
       if ((await list.panelShows(page)) === null) throw new Error(`${list.name}: das Panel zeigt nach dem Klick nichts`);
       const shown = await press(page, "Escape", list.panelShows);
       if (shown !== null) report("T6", "Escape", `das Panel zeigt weiter ${JSON.stringify(shown)}`);
+      else if (list.overviewShown && !(await list.overviewShown(page))) report("T6", "Escape", "das Panel zeigt danach nicht die Übersicht");
       if (list.selection) {
         if ((await list.selection.count(page)) !== 1) report("T6", "Escape", "das erste Esc hob die Auswahl auf, das Panel kommt zuerst (ADR 0096)");
         await page.keyboard.press("Escape");

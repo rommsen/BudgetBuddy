@@ -2109,6 +2109,10 @@ type Model = {
     /// Die Ansicht meldet es mit `ListInteractionChanged`; der Fußzeilen-Hinweis liest nur dieses Feld.
     ListInteraction: ListInteraction
 
+    /// Steht die zweite Zeile der Tastenleiste offen („Alle Kürzel“, ledger-dxxj7)? Gilt nur für die Sitzung:
+    /// nach dem Neuladen ist sie zu, gespeichert wird nichts.
+    KeyHintsExpanded: bool
+
     /// Die Historie der offenen Buchung.
     History: RemoteData<LedgerHistoryLine list>
 
@@ -3187,6 +3191,8 @@ type Msg =
     | SplitsWithAmountSaved of Guid * TransactionSplit list * Money * Result<CategoryChangeOutcome, string>
     /// Die Ansicht meldet, wie die Liste bei Breite und Eingabegerät bedient wird (ledger-m6zpd).
     | ListInteractionChanged of ListInteraction
+    /// „Alle Kürzel“ in der Tastenleiste klappt die zweite Zeile auf oder zu (ledger-dxxj7).
+    | ToggleKeyHints
     | LoadHistory of Guid
     /// Die Historie der Buchung `Guid` mit der Lade-Nummer beim Start (`historyAnswer`). Kommt sie nach
     /// einem Wechsel der Buchung oder nach einem neueren Laden an, gilt sie nicht mehr.

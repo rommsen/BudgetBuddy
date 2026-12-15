@@ -1116,3 +1116,25 @@ let fab (testId: string) (text: string) (ariaLabel: string) (quiet: bool) (onCli
             Html.span [ prop.text text ]
         ]
     ]
+
+/// Der Knopf am Ende einer Tastenleiste, der die übrigen Kürzel in einer zweiten Zeile aufklappt (ledger-dxxj7, Skizze
+/// „Kassenbuch am PC“): „<label> ▾“, offen „<label> ▴“, ab `md` 28 px hoch, seitlich 10 px, Radius 6 px, Rand `border`
+/// ohne Fläche, 12 px in `text-secondary`, Hover `bg-surface-hover`. Das Dreieck ist nur Bild (`aria-hidden`), den Stand
+/// sagt `aria-expanded`; `ariaLabel` enthält den sichtbaren Text („Alle Kürzel zeigen“). Kein Popover, kein Fokusfang.
+let keyHintToggle (testId: string) (label: string) (ariaLabel: string) (expanded: bool) (onClick: unit -> unit) =
+    Html.button [
+        prop.type' "button"
+        prop.custom ("data-testid", testId)
+        prop.ariaLabel ariaLabel
+        prop.ariaExpanded expanded
+        prop.className (
+            $"inline-flex shrink-0 items-center gap-1 {TouchTargets.mobileMinHeight} md:min-h-0 md:h-7 px-2.5 rounded-md border " +
+            $"{Borders.default'} text-xs {Colors.textSecondary} whitespace-nowrap cursor-pointer transition-colors " +
+            "touch-manipulation hover:bg-surface-hover hover:text-text-primary"
+        )
+        prop.onClick (fun _ -> onClick ())
+        prop.children [
+            Html.span [ prop.text label ]
+            Html.span [ prop.ariaHidden true; prop.text (if expanded then "▴" else "▾") ]
+        ]
+    ]

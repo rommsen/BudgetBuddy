@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-15 02:27 -- Task verified and completed: ledger-dxxj7 - Kassenbuch Rückweg aus dem Detail („‹ Übersicht“, zweiter Klick wählt ab), kurze Tastenleiste mit „Alle Kürzel“, Gesamtvergleich mit der Skizze
+
+**Type:** Work / Task completion
+**Task:** ledger-dxxj7 - Kassenbuch Rückweg aus dem Detail („‹ Übersicht“, zweiter Klick wählt ab), kurze Tastenleiste mit „Alle Kürzel“, Gesamtvergleich mit der Skizze
+**Summary:** Kassenbuch Rückweg aus dem Detail („‹ Übersicht“, zweiter Klick schließt), kurze Tastenleiste mit „Alle Kürzel“, Gesamtvergleich mit der Skizze
+**Duration:** 1h03m
+**Verification:** PASS (iteration 2, nur RESULT-Block geändert)
+**Files changed:** 10
+**Tests added:** 6
+**ADRs written:** none
+
+---
+
+## 2026-12-15 02:23 -- Verification failed: ledger-dxxj7 - Kassenbuch Rückweg aus dem Detail, kurze Tastenleiste mit „Alle Kürzel“, Gesamtvergleich mit der Skizze
+
+**Type:** Work / Verification failure
+**Task:** ledger-dxxj7 - Kassenbuch Rückweg aus dem Detail, kurze Tastenleiste mit „Alle Kürzel“, Gesamtvergleich mit der Skizze
+**Iteration:** 1 of 3
+**Reasons:** README_DELTA sagt, das Regel-Formular behalte den Kopf mit Schließen; es hat „Zurück“
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker (nur RESULT-Block)
+
+---
+
 ## 2026-12-15 02:20 -- Task verified and completed: budgeting-me13q - Budget-Panel ohne Auswahl mit Monatsübersicht und „Braucht dich“, Rückweg aus dem Detail, Gesamtvergleich mit der Skizze
 
 **Type:** Work / Task completion

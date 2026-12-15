@@ -159,6 +159,7 @@ let init () : Model * Cmd<Msg> =
         PayeeChoices = NotAsked
         PayeeChoicesGeneration = 0
         ListInteraction = TableRows
+        KeyHintsExpanded = false
         History = NotAsked
         HistoryGeneration = 0
         HistoryOpenFor = None
@@ -2634,6 +2635,9 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
 
     | ListInteractionChanged interaction ->
         { model with ListInteraction = interaction }, Cmd.none, NoOp
+
+    | ToggleKeyHints ->
+        { model with KeyHintsExpanded = not model.KeyHintsExpanded }, Cmd.none, NoOp
 
     // Nachladen derselben Buchung lässt die gezeigte Historie stehen, bis die Antwort da ist; das Öffnen
     // einer Buchung setzt vorher `Loading` (`showDetail`, `ReviewShowDetails`). Ohne offenes Detail der

@@ -124,10 +124,53 @@ let selectionTests =
 
         testCase "ein Klick ohne Taste öffnet das Detail, Strg/Cmd und Umschalt wählen" <| fun () ->
             let e = entry 2 -20m
-            Expect.equal (rowClickMsg e { CtrlOrMeta = false; Shift = false }) (OpenDetail e) "ohne Taste"
-            Expect.equal (rowClickMsg e { CtrlOrMeta = true; Shift = false }) (ClickRowWithModifier (e.Id, ToggleRow)) "Strg/Cmd"
-            Expect.equal (rowClickMsg e { CtrlOrMeta = false; Shift = true }) (ClickRowWithModifier (e.Id, RangeToRow)) "Umschalt"
-            Expect.equal (rowClickMsg e { CtrlOrMeta = true; Shift = true }) (ClickRowWithModifier (e.Id, ToggleRow)) "beide: Strg gewinnt"
+            let click = rowClickMsg None false (fun _ -> CloseDetail) e
+            Expect.equal (click { CtrlOrMeta = false; Shift = false }) (OpenDetail e) "ohne Taste"
+            Expect.equal (click { CtrlOrMeta = true; Shift = false }) (ClickRowWithModifier (e.Id, ToggleRow)) "Strg/Cmd"
+            Expect.equal (click { CtrlOrMeta = false; Shift = true }) (ClickRowWithModifier (e.Id, RangeToRow)) "Umschalt"
+            Expect.equal (click { CtrlOrMeta = true; Shift = true }) (ClickRowWithModifier (e.Id, ToggleRow)) "beide: Strg gewinnt"
+
+        // ledger-dxxj7: ein zweiter Klick ohne Taste auf die Zeile, deren Detail im Panel offen ist, schickt den
+        // Schließschritt wie „‹ Übersicht“ und ✕.
+        testCase "Klick auf die offene Zeile schließt, eine andere öffnet, Strg/Cmd und Umschalt wählen weiter" <| fun () ->
+            let e = entry 2 -20m
+            let other = entry 3 -30m
+            let closeStep (x: LedgerEntryView) = if x.Id = e.Id then CancelMemoEdit else OpenDetail x
+            let plain = ({ CtrlOrMeta = false; Shift = false }: Client.DesignSystem.Table.RowClickKeys)
+            Expect.equal (rowClickMsg (Some e.Id) false closeStep e plain) CancelMemoEdit "offene Zeile: der Schließschritt"
+            Expect.equal (rowClickMsg (Some e.Id) false closeStep other plain) (OpenDetail other) "andere Zeile öffnet"
+            Expect.equal
+                (rowClickMsg (Some e.Id) false closeStep e { CtrlOrMeta = true; Shift = false })
+                (ClickRowWithModifier (e.Id, ToggleRow))
+                "Strg/Cmd wählt"
+            Expect.equal
+                (rowClickMsg (Some e.Id) false closeStep e { CtrlOrMeta = false; Shift = true })
+                (ClickRowWithModifier (e.Id, RangeToRow))
+                "Umschalt wählt"
+            Expect.equal (rowClickMsg (Some e.Id) true closeStep e plain) (OpenDetail e) "bei laufender Auswahl kein Schließen"
+
+        testCase "rowClickFor: zweiter Klick auf die offene Zeile schließt das Detail, das Panel zeigt die Übersicht" <| fun () ->
+            let model = modelWith (rows 3) |> asPanel |> step (OpenDetail (entry 2 -20m))
+            Expect.equal (model.DetailFor |> Option.map (fun d -> d.Id)) (Some (idOf 2)) "offen"
+            let plain = ({ CtrlOrMeta = false; Shift = false }: Client.DesignSystem.Table.RowClickKeys)
+            let msg = rowClickFor model (entry 2 -20m) plain
+            Expect.equal msg CloseDetail "der Schließschritt"
+            let closed = step msg model
+            Expect.isNone closed.DetailFor "zu"
+            Expect.equal (panelContentFor closed) PanelEmpty "Übersicht im Panel"
+            // Mit offenem Memo ist der erste Schritt das Memo, wie beim ✕.
+            let memo = { model with MemoEdit = Some { MemoEntryId = idOf 2; MemoDraft = "" } }
+            Expect.equal (rowClickFor memo (entry 2 -20m) plain) CancelMemoEdit "erst das Memo"
+            // Im Sheet (Kompaktliste ohne Panel) bleibt es beim Öffnen.
+            Expect.equal (rowClickFor { model with DetailForm = DetailSheet } (entry 2 -20m) plain) (OpenDetail (entry 2 -20m)) "Sheet"
+            // Bei laufender Auswahl setzt der Klick nur die Fokuszeile.
+            let selecting = { model with Selection = picked [ 3 ] }
+            Expect.equal (rowClickFor selecting (entry 2 -20m) plain) (OpenDetail (entry 2 -20m)) "Auswahl"
+
+        testCase "Enter auf der offenen Zeile lässt das Detail offen" <| fun () ->
+            let model = { (modelWith (rows 3) |> asPanel |> step (OpenDetail (entry 2 -20m))) with FocusedRow = Some (idOf 2) }
+            let after = step OpenFocusedDetail model
+            Expect.equal (after.DetailFor |> Option.map (fun d -> d.Id)) (Some (idOf 2)) "bleibt offen"
 
         testCase "Strg-Klick nimmt eine Zeile in die Auswahl und wieder heraus" <| fun () ->
             let one = modelWith (rows 4) |> step (ClickRowWithModifier (idOf 2, ToggleRow))

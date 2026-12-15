@@ -528,6 +528,15 @@ let private buttonSection =
                             prop.className "flex flex-col max-w-sm"
                             prop.children [ Button.quietMutedLink "styleguide-quiet-muted-link" "31 gelöschte Buchungen zeigen" ignore ]
                         ]
+                        // ledger-dxxj7: der Knopf am Ende der Tastenleiste des Kassenbuchs, zu und offen.
+                        note "keyHintToggle: Knopf am Ende einer Tastenleiste, 28 px hoch, Rand border, 12 px text-secondary, klappt eine zweite Zeile auf (Alle Kürzel, Tastenleiste des Kassenbuchs); den Stand sagen ▾/▴ und aria-expanded."
+                        Html.div [
+                            prop.className "flex flex-wrap items-center gap-x-2.5"
+                            prop.children [
+                                Button.keyHintToggle "styleguide-key-hint-toggle" "Alle Kürzel" "Alle Kürzel zeigen" false ignore
+                                Button.keyHintToggle "styleguide-key-hint-toggle-open" "Alle Kürzel" "Alle Kürzel zeigen" true ignore
+                            ]
+                        ]
                         // disclosureSectionHead: Kopf eines eingeklappten Abschnitts ("Deaktiviert (n)", Seite Kategorien).
                         Button.disclosureSectionHead "styleguide-section-head" "styleguide-section-block" "Deaktiviert (2)" false ignore
                         // orderNameRow: Zeile mit Pfeilen für die Reihenfolge (Seite Kategorien, budgeting-sn2sn), als erste Zeile mit
