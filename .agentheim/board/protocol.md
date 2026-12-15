@@ -5,6 +5,16 @@ Newest entries on top.
 
 ---
 
+## 2026-12-15 09:24 -- Modeling / Refined: budgeting-v7r2k - Zu verteilen wie YNAB, Überziehung geht erst im Folgemonat ab
+
+**Type:** Modeling / Refine
+**BC:** budgeting
+**Status after:** todo
+**Summary:** Geschlossenes Modell über den Orchestrator (tactical-modeler): Deckel K = C(L) − O(H), nur die offene Überziehung des laufenden Monats fällt heraus; Folgemonat zeigt den Abzug sofort; zwei Hinweiszeilen (geht im Folgemonat ab, aus Vormonat abgezogen); zwei optionale Felder in BudgetMonth; Decken nach dem Ersten als Kriterien. Roman hat beide Empfehlungen am 2026-12-15 angenommen.
+**ADRs written:** 0107 (Nachtrag 2026-12-15 ersetzt)
+
+---
+
 ## 2026-12-15 08:10 -- Modeling / Captured: budgeting-v7r2k - Zu verteilen wie YNAB, eine Überziehung im laufenden Monat geht erst im Folgemonat ab, dazu ein Hinweis unter „Zu verteilen“
 
 **Type:** Modeling / Capture

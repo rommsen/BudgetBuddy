@@ -298,13 +298,29 @@ zeigt bis zur Umschaltung die Werte nach ADR 0101“), Punkt 6 und Punkt 4 des N
 Offen für Roman nach dem Deploy: Dezember zeigt BBs Wert; nach dem Kategorisieren der PayPal-Buchung vom 09.12. steht
 kein „YNAB: x“ mehr da.
 
-## Nachtrag 2026-12-15, Überziehung des laufenden Monats wie YNAB (budgeting-v7r2k)
-Löst Punkt 6 des Nachtrags Stufe 2 („Lesart bleibt“, 2026-12-10) ab. Entschieden (Roman, 2026-12-15): Eine Überziehung
-und ein Minus ohne Kategorie im laufenden Monat senken Zu verteilen dieses Monats nicht. Sie gehen wie in YNAB erst im
-Folgemonat ab, und der Folgemonat zeigt sein Minus. Für die Deckelung gemeldet(M) = min(C(M), max(0, K)) gilt
-K = C(L) ohne die Abzüge der Überziehungen ab dem laufenden Monat. Die Kette C, Startwerte, Kontrollsumme und die
-Rücktests gegen YNAB bleiben unverändert. Unter „Zu verteilen“ des laufenden Monats nennt eine Zeile die Summe der
-Überziehungen und den Monat, in dem sie abgeht.
-Anlass: Am 15.12. stand der Dezember auf 0, obwohl 78,70 € frei waren; die Überziehungen des Dezembers (−215,91 €)
-steckten über das Kettenende Januar schon in der Deckelung. Damit ist auch Punkt 5 der Probe für den laufenden Monat
-beantwortet: YNAB rechnet die Überziehung des laufenden Monats nicht in die Deckelung ein.
+## Nachtrag 2026-12-15, Überziehung des laufenden Monats geht erst im Folgemonat ab (budgeting-v7r2k)
+Löst Punkt 6 des Nachtrags Stufe 2 („Lesart bleibt“, 2026-12-10) ab. Anlass: Am 15.12. stand der Dezember auf 0,
+obwohl 78,70 € frei waren; die Überziehungen des Dezembers (−215,91 €, davon −152,91 € ohne Kategorie) steckten über
+das Kettenende Januar schon in der Deckelung.
+
+1. **Regel (Roman, 2026-12-15).** BBs Zu verteilen eines Monats nach dem Anker ist
+   min(C(M), max(0, C(L) − O(H))). O(H) ist die **offene Überziehung**, die Summe aller Verfügbar unter 0 im
+   laufenden Monat H samt „Uncategorized“ und ausgeblendeten Kategorien. C(L) − O(H) heißt **Deckel**. Nur O(H)
+   fällt aus dem Deckel: Ein Minus in einem künftigen Monat stammt aus einer Zuweisung unter den Vortrag und gäbe
+   sonst Geld frei, das es nie gab. Ist O(H) = 0, ist es genau YNABs Lesart.
+2. **Monatswechsel.** Ab 00:00 Europe/Berlin am Ersten ist O des alten Monats Überziehung des Vormonats und zählt
+   voll. Ein abgeschlossener Monat zeigt dann wieder YNABs Lesart der Kette; ein Monat, dessen freies Geld von
+   seiner eigenen Überziehung verbraucht ist, springt dabei auf 0. Decken im Vormonat danach folgt der Kette:
+   Verschieben aus einer Kategorie mit Geld oder Kategorisieren einer Buchung ohne Kategorie hebt Zu verteilen im
+   laufenden Monat um den Betrag, Zuweisen aus Zu verteilen des Vormonats lässt ihn gleich.
+3. **Folgemonat (Roman, 2026-12-15).** Er zeigt den Abzug sofort (C(H+1), im Fall oben −137,21 €), wie YNABs API
+   in Stand 6 und 7. Verworfen: Folgemonat bis zum Ersten ohne den Abzug (versteckte Schuld, zwei Sprünge am Ersten).
+4. **Unverändert.** Kette C, Kettenende BB, Startwerte, Kontrollsumme und die Vergleiche mit YNAB.
+5. **Abweichung von der gemessenen API.** Höchstens |O(H)| in Monaten bis H. Probe Punkt 5 hat das nicht isoliert;
+   die Regel folgt Romans Erfahrung mit YNABs Oberfläche (Ready to Assign bleibt stehen).
+6. **Befehle.** Kein Befehl ohne YNAB-Ziel sperrt eine Zuweisung über Zu verteilen; sie lesen den Wert nur für
+   Vorschau, Bericht und Veraltet-Prüfung.
+7. **Anzeige (Roman, 2026-12-15: beide Zeilen).** Unter „Zu verteilen“ des laufenden Monats steht
+   „<O(H)> überzogen, geht im <Folgemonat> ab“; im laufenden Monat (für den Vormonat) und im Folgemonat steht
+   „<Betrag> Überziehung aus <Monat> abgezogen“. Die Summen kommen vom Server, weil „Uncategorized“ und ausgeblendete
+   Kategorien im Monat des Clients fehlen.
