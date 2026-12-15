@@ -82,7 +82,7 @@ let deadlineTests =
             Expect.equal (at (day 2028 3 1)) (CancelBy (day 2029 2 28, day 2029 2 28)) "2029"
             Expect.equal (at (day 2031 3 1)) (CancelBy (day 2032 2 29, day 2032 2 29)) "2032 wieder am 29."
 
-        testCase "Frist in Tagen, Wochen und Monaten" <| fun () ->
+        testCase "die Frist zählt in Tagen, Wochen und Monaten vom Ende der Periode zurück" <| fun () ->
             let until = Some (day 2027 1 31)
             Expect.equal (running until (Some 12) (days 30)) (CancelBy (day 2027 1 31, day 2027 1 1)) "30 Tage"
             Expect.equal (running until (Some 12) (weeks 6)) (CancelBy (day 2027 1 31, day 2026 12 20)) "6 Wochen"
