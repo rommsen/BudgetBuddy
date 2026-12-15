@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-15 12:25. Zuletzt deployt am 2026-12-15 10:45 auf Romans Auftrag (Stand 098b11e1,
+Zuletzt aktualisiert: 2026-12-15 16:05. Zuletzt deployt am 2026-12-15 10:45 auf Romans Auftrag (Stand 098b11e1,
 über `scripts/deploy.sh`, Sweeps grün): budgeting-v7r2k samt Review-Fixes. Vorher die Messzeilen `Budget-Ladezeit:`
 gesichert (29 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261215-1036.log`). Alle Container healthy, Egress
 des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Davor am 2026-12-15 (Stand 28f8ae65,
@@ -18,6 +18,25 @@ ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestand
 gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. Sweeps grün (fail 0), alle Container
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
+
+- **2026-12-15 nachmittags (Steckbriefe: Keiner nötig, Karte, Personen):** Skizze factsheets-mww7f von Roman
+  freigegeben (fbae22d2), factsheets-rxszj und factsheets-zpdet verfeinert, Karte und Personen als eigene Tasks
+  abgespalten. Eine Welle mit drei Tasks: factsheets-aa7y2 (d839694c, „Keiner nötig“ im Server, Tabelle
+  `factsheet_not_needed`, Lesemodell mit Liste `NoFactsheetNeeded`; PASS Iteration 1), design-system-hcexn
+  (aabfe322, `Card.factsheet`, `Card.factsheetGroup`, `Lift.card` mit Anheben und Schrumpfen beim Drücken, nur auf
+  /styleguide; FAIL Iteration 1 Klick-Zustand der Skizze, Höhe im Inventar, README-Satz; PASS Iteration 2) und
+  factsheets-pqk6h (2b0294ce, Karte „Personen“ in den Einstellungen, erster Aufrufer von `FactsheetApi` in der
+  Produktion; vor dem Verifier `main` in den Branch gemerged; FAIL Iteration 1 Knopf und Label gegen das CSS der Skizze,
+  FAIL Iteration 2 verschobener Eintrag im Styleguide-Inventar, PASS Iteration 3). Review-Lauf mit allen vier Agents
+  (8c171821): 31 Funde behoben in 680428fb, e2c68226 (Server und Tests), 849f7fec (Karte, Styleguide §2 und §5),
+  738c4eac (Karte Personen: verlorene Eingabe während des Speicherns, zwei kritische Funde von review-frontend; Versionen
+  der Leseantworten, Sperren je Schreibweg, Fokus, Live-Region), 4 verworfen, eine Kann-Zeile factsheets, Notiz in
+  factsheets-rxszj. Gate auf `main`: VERIFY: PASS (dotnet 7548, node 469, BB_VERIFY_FULL=1), Sweeps 58/58 in den
+  Fix-Worktrees. 6 Punkte in der Prüfliste (Gruppe „Steckbriefe, gebaut 15.12. nachmittags“), darunter die Fragen
+  Schriftgrößen der Karte Personen (§7.14) und Löschen ohne „Rückgängig“. Nicht deployt, nicht gepusht.
+  **Nächster Schritt:** `learn`-Vorschlag zu den Skizzen-FAILs (Worker vergleicht gegen das CSS der Skizze, nicht nur
+  gegen den Screenshot) vorlegen, auf Romans Wunsch. Danach, wenn Roman will, factsheets-rxszj (Seite Steckbriefe,
+  hängt an aa7y2 und hcexn, beide erledigt) nach todo und bauen, dann factsheets-zpdet (Verzahnung).
 
 - **2026-12-15 mittags (Steckbriefe begonnen):** Auf Romans Auftrag zwei Stränge nebeneinander. factsheets-bzan0
   (Steckbriefe im Server) promotet und gebaut (2ae89661): Tabellen `factsheets` und `factsheet_persons`, Vertrag

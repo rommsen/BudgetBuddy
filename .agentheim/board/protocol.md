@@ -5,6 +5,26 @@ Newest entries on top.
 
 ---
 
+## 2026-12-15 15:46 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** 3h20m
+**Completed:** 3 (first-try PASS: 1, re-dispatched: 2, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** aa7y2: 1, hcexn: 2, pqk6h: 3
+**Commits:** 8 (3 Integrationen, 4 Review-Fixes, 1 Review-Lauf) plus dieser
+**Vision-conformance:** none — batch aligns with vision
+**Carry-over:** none — working tree clean
+**Review-Lauf:** review-backend, review-frontend, review-design, review-tests über d839694c^..2b0294ce: 31 behoben (680428fb, e2c68226, 849f7fec, 738c4eac), 4 verworfen, Kann-Zeile factsheets; VERIFY: PASS (dotnet 7548, node 469)
+**Prüfliste:** 6 Punkte, Gruppe „Steckbriefe, gebaut 15.12. nachmittags“
+**Lernen:** drei Verifier-FAILs wegen Abweichungen vom CSS der Skizze; learn-Vorschlag folgt auf Romans Wunsch
+
+---
+
 ## 2026-12-15 15:44 -- Review-Lauf: d839694c^..2b0294ce (factsheets-aa7y2, design-system-hcexn, factsheets-pqk6h)
 
 **Type:** Review / Review-Lauf
