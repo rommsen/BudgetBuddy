@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-15 03:17 -- Review-Lauf: 870bb4da..c5733f1c (budgeting-me13q, ledger-dxxj7)
+
+**Type:** Review / Review-Lauf
+**Bereich:** 870bb4da..c5733f1c, budgeting-me13q und ledger-dxxj7
+**Agents:** review-frontend, review-design, review-tests
+**Funde:** behoben 22, verworfen 0, Rückfrage 3 (Prüfliste, Owner offline), Ticket 0, Kann-Sammlung ledger 1
+**Commits:** 11f68e16 (Ursache des wackeligen Gate-Tests: Bobs Test-Barbuchung an Zufallstag in geteilter DB, jetzt 2070 bis 2078 und InMemoryDb-Gruppe), 60f40bfb (needsYouRowMsg mit Tests und prop.key, „Targets prüfen“ mit „<n> offen“, EntryRowClicked über update mit Fall Durchgehen, KeyHintsToggleClicked, ReviewCard.keyHintBar im DS, Radius.keyHint 6 px, „Alle Kürzel“ als Name, gemeinsames DS-Muster für „Braucht dich“ ohne sichtbare Änderung, Sweep-Gegenbeweis T6); Kann-Zeile ba084be7
+**Verworfen:** keine
+**Rückfrage:** Memo-Entwurf beim zweiten Klick, „Braucht dich“ einheitlich (Kopf, Farbe erledigt), Tastenleiste ohne Kästchen als Hausstil; als Fragen in der Prüfliste
+**Verifikation:** VERIFY: PASS im Fix-Worktree (dotnet 7416, node 469, Sweeps 58/58, Expecto dreimal ohne Rot); auf main VERIFY: PASS (dotnet 7416, node 398, Browser-Tests außer [fable] nach Gate-Scope übersprungen, Code identisch per Fast-Forward)
+
+---
+
 ## 2026-12-15 02:27 -- Task verified and completed: ledger-dxxj7 - Kassenbuch Rückweg aus dem Detail („‹ Übersicht“, zweiter Klick wählt ab), kurze Tastenleiste mit „Alle Kürzel“, Gesamtvergleich mit der Skizze
 
 **Type:** Work / Task completion
