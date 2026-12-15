@@ -6,7 +6,7 @@ type: feature
 context: factsheets
 created: 2026-12-14
 completed:
-depends_on: [design-system-001-styleguide, factsheets-mww7f, factsheets-bzan0]
+depends_on: [design-system-001-styleguide, factsheets-mww7f, factsheets-bzan0, factsheets-aa7y2]
 blocks: [factsheets-zpdet]
 tags: [steckbrief, frontend, navigation, client, skizze]
 related_adrs: [0116, 0115, 0087]
