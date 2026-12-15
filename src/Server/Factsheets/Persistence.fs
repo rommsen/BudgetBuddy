@@ -283,10 +283,7 @@ let markNoFactsheetNeededOn (conn: SqliteConnection) (categoryId: Guid) (at: Dat
     )
     |> ignore
 
-/// Hebt die Markierung „Keiner nötig“ einer Kategorie auf. Ohne Markierung geschieht nichts.
-let unmarkNoFactsheetNeededOn (conn: SqliteConnection) (categoryId: Guid) : unit =
-    conn.Execute("DELETE FROM factsheet_not_needed WHERE category_id = @id", {| id = string categoryId |}) |> ignore
-
-/// Hebt die Markierung „Keiner nötig“ in der Transaktion `tx` auf, beim Speichern eines Steckbriefs an der Kategorie.
-let unmarkNoFactsheetNeededInTransaction (conn: SqliteConnection) (tx: SqliteTransaction) (categoryId: Guid) : unit =
+/// Hebt die Markierung „Keiner nötig“ einer Kategorie in der Transaktion `tx` auf (`null` ohne Transaktion), auch beim
+/// Speichern eines Steckbriefs an der Kategorie. Ohne Markierung geschieht nichts.
+let unmarkNoFactsheetNeededOn (conn: SqliteConnection) (tx: SqliteTransaction) (categoryId: Guid) : unit =
     conn.Execute("DELETE FROM factsheet_not_needed WHERE category_id = @id", {| id = string categoryId |}, tx) |> ignore

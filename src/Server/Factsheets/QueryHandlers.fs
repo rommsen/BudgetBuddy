@@ -10,15 +10,24 @@ open Shared.Budgeting
 open Shared.Factsheets
 open Server.Budgeting.CategoryList
 
-/// Die Kategorien, an die ein Steckbrief darf: Art `Normal`, nicht in YNAB gelöscht. Deaktivierte bleiben erlaubt,
-/// damit ein Steckbrief an einer deaktivierten Kategorie bearbeitbar bleibt.
-let anchorCategoryIds (list: CategoryList) : Set<Guid> =
+/// Alle Kategorien der Liste in ihrer Folge: erst die der Gruppen, dann die ohne Gruppe.
+let listedCategories (list: CategoryList) : ListedCategory list =
     (list.Groups |> List.collect (fun g -> g.Categories)) @ list.Ungrouped
-    |> List.filter (fun c -> c.Kind = Normal && not c.DeletedInYnab)
+
+let private idsOf (categories: ListedCategory list) : Set<Guid> =
+    categories
     |> List.map (fun c ->
         let (Shared.Domain.YnabCategoryId id) = c.Id
         id)
     |> Set.ofList
+
+/// Die Ids aller Kategorien der Liste, gleich welcher Art und ob gelöscht.
+let listedCategoryIds (list: CategoryList) : Set<Guid> = idsOf (listedCategories list)
+
+/// Die Kategorien, an die ein Steckbrief darf: Art `Normal`, nicht in YNAB gelöscht. Deaktivierte bleiben erlaubt,
+/// damit ein Steckbrief an einer deaktivierten Kategorie bearbeitbar bleibt.
+let anchorCategoryIds (list: CategoryList) : Set<Guid> =
+    listedCategories list |> List.filter (fun c -> c.Kind = Normal && not c.DeletedInYnab) |> idsOf
 
 /// Was das Lesemodell braucht, alles schon gelesen.
 type OverviewSource = {
@@ -38,8 +47,7 @@ type OverviewSource = {
 /// markierten; die markierten stehen in `NoFactsheetNeeded` (factsheets-aa7y2).
 let overviewOf (today: DateTime) (source: OverviewSource) : FactsheetOverview =
     let groupsById = source.List.Groups |> List.map (fun g -> g.Group.Id, g.Group) |> Map.ofList
-    let ordered =
-        (source.List.Groups |> List.collect (fun g -> g.Categories)) @ source.List.Ungrouped
+    let ordered = listedCategories source.List
     let categories =
         ordered
         |> List.mapi (fun i c ->
