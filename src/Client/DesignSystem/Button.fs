@@ -625,6 +625,9 @@ type RowIconState =
     | RowIconBusy
     /// Ein anderer Aufruf sperrt: `aria-disabled`, ein Tipp tut nichts, ohne Dämpfung.
     | RowIconLocked
+    /// Gesperrt mit Grund: gedämpft und `aria-disabled`, ein Tipp ruft trotzdem `onClick`, damit der Aufrufer den Grund
+    /// zeigt (Löschen einer Person mit Steckbriefen in den Einstellungen, factsheets-pqk6h).
+    | RowIconBlocked
 
 /// Ein randloses Symbol am Ende einer Listenzeile, das sofort wirkt (Pause-Symbol in der Vorschau Targets anwenden,
 /// budgeting-z3we7, Skizze `docs/ux/budget/skizze-pausieren/`). Am Handy 48×48 mit Radius 12, ab md 32×32 mit Radius 8,
@@ -637,6 +640,7 @@ let rowIconAction (testId: string) (ariaLabel: string) (state: RowIconState) (ic
         | RowIconIdle -> "cursor-pointer hover:bg-surface-hover"
         | RowIconBusy -> "cursor-wait"
         | RowIconLocked -> "cursor-not-allowed"
+        | RowIconBlocked -> "opacity-40 cursor-pointer"
     Html.button [
         prop.type' "button"
         prop.custom ("data-testid", testId)
@@ -647,17 +651,19 @@ let rowIconAction (testId: string) (ariaLabel: string) (state: RowIconState) (ic
         | RowIconBusy ->
             prop.custom ("aria-busy", true)
             prop.ariaDisabled true
-        | RowIconLocked -> prop.ariaDisabled true
+        | RowIconLocked
+        | RowIconBlocked -> prop.ariaDisabled true
         prop.className (
             $"row-icon-action inline-flex shrink-0 items-center justify-center w-12 h-12 {Radius.lg} md:w-8 md:h-8 md:rounded-lg "
             + $"{Colors.textSecondary} touch-manipulation {stateClass}"
         )
-        prop.onClick (fun _ -> if state = RowIconIdle then onClick ())
+        prop.onClick (fun _ -> if state = RowIconIdle || state = RowIconBlocked then onClick ())
         prop.children [
             match state with
             | RowIconBusy -> Icons.spinnerArc Icons.Row Icons.Inherit
             | RowIconIdle
-            | RowIconLocked -> icon
+            | RowIconLocked
+            | RowIconBlocked -> icon
         ]
     ]
 

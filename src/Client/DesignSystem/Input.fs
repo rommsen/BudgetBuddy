@@ -626,17 +626,28 @@ type InputGroupProps = {
 /// Die Id des Fehlertexts unter einem Feld mit dieser Id (`groupFor`), für `DescribedBy` am Feld.
 let fieldErrorId (fieldId: string) : string = $"{fieldId}-error"
 
+/// Größe des Labels einer Feldgruppe.
+type private GroupLabel =
+    /// 14 px halbfett, 6 px Abstand zum Feld (Vorgabe).
+    | LabelRegular
+    /// 12 px normal wie ein Erklärsatz, 4 px Abstand zum Feld (Skizze „Personen in den Einstellungen“, factsheets-pqk6h).
+    | LabelSmall
+
 /// Feldgruppe; mit `fieldId` zeigt das Label per `htmlFor` auf das Feld und der Fehlertext trägt `fieldErrorId`.
-let private groupWith (fieldId: string option) (props: InputGroupProps) =
+let private groupWithLabel (labelSize: GroupLabel) (fieldId: string option) (props: InputGroupProps) =
     Html.div [
-        prop.className "space-y-1.5"
+        prop.className (match labelSize with LabelRegular -> "space-y-1.5" | LabelSmall -> "space-y-1")
         prop.children [
             // Label
             Html.label [
                 match fieldId with
                 | Some id -> prop.htmlFor id
                 | None -> ()
-                prop.className "block text-sm font-medium text-text-secondary"
+                prop.className (
+                    match labelSize with
+                    | LabelRegular -> "block text-sm font-medium text-text-secondary"
+                    | LabelSmall -> "block text-xs text-text-secondary"
+                )
                 prop.children [
                     Html.text props.Label
                     if props.Required then
@@ -671,6 +682,8 @@ let private groupWith (fieldId: string option) (props: InputGroupProps) =
         ]
     ]
 
+let private groupWith (fieldId: string option) (props: InputGroupProps) = groupWithLabel LabelRegular fieldId props
+
 /// Input group with label, input, and optional error
 let group (props: InputGroupProps) = groupWith None props
 
@@ -678,6 +691,17 @@ let group (props: InputGroupProps) = groupWith None props
 /// Id `fieldErrorId fieldId`, die das Feld als `DescribedBy` trägt (Karte ING, Review zu banking-import-n4z2a).
 let groupFor (fieldId: string) (label: string) (error: string option) (children: ReactElement) =
     groupWith (Some fieldId) {
+        Label = label
+        Required = false
+        Error = error
+        HelpText = None
+        Children = children
+    }
+
+/// Wie `groupFor`, das Label aber 12 px normal in `text-secondary` und 4 px über dem Feld: ein Feld unter einer Liste,
+/// dessen Label so klein ist wie der Erklärsatz darüber (Feld „Neue Person“ in der Karte Personen, factsheets-pqk6h).
+let groupForSmallLabel (fieldId: string) (label: string) (error: string option) (children: ReactElement) =
+    groupWithLabel LabelSmall (Some fieldId) {
         Label = label
         Required = false
         Error = error

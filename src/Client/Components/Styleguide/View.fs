@@ -544,7 +544,7 @@ let private buttonSection =
                         Button.orderNameRow "styleguide-order-row" "styleguide-order-row" "Drogerie bearbeiten" "Drogerie" ignore ignore false true ignore ignore
                         // budgeting-z3we7: das Pause-Symbol am Ende einer Zeile der Vorschau Targets anwenden.
                         subTitle "Symbol am Ende einer Zeile"
-                        note "rowIconAction: randlos, am Handy 48×48 (Radius 12), ab md 32×32 (Radius 8), Hover nur die Fläche, Fokusrand nach innen. Idle, Busy (dreht, aria-busy und aria-disabled, Label „<Name> wird pausiert“) und Locked (aria-disabled, ohne Dämpfung). Daneben Input.checkboxNativeWhen: gesperrt, solange die Pause der Zeile läuft."
+                        note "rowIconAction: randlos, am Handy 48×48 (Radius 12), ab md 32×32 (Radius 8), Hover nur die Fläche, Fokusrand nach innen. Idle, Busy (dreht, aria-busy und aria-disabled, Label „<Name> wird pausiert“) und Locked (aria-disabled, ohne Dämpfung), Blocked (gedämpft, aria-disabled, ein Tipp zeigt den Grund). Daneben Input.checkboxNativeWhen: gesperrt, solange die Pause der Zeile läuft."
                         Html.div [
                             prop.className "flex items-center gap-2 max-w-sm"
                             prop.children [
@@ -553,6 +553,7 @@ let private buttonSection =
                                 Button.rowIconAction "styleguide-row-icon-idle" "Lebensmittel für Dezember pausieren" Button.RowIconIdle (Icons.pause Icons.Row Icons.Inherit) ignore
                                 Button.rowIconAction "styleguide-row-icon-busy" "Kleidung wird pausiert" Button.RowIconBusy (Icons.pause Icons.Row Icons.Inherit) ignore
                                 Button.rowIconAction "styleguide-row-icon-locked" "Urlaub für Dezember pausieren" Button.RowIconLocked (Icons.pause Icons.Row Icons.Inherit) ignore
+                                Button.rowIconAction "styleguide-row-icon-blocked" "Max Beispiel löschen" Button.RowIconBlocked (Icons.x Icons.Row Icons.Inherit) ignore
                             ]
                         ]
                         // budgeting-w9yt4: „Bearbeiten“ im Kopf des Blocks Angepinnt, Pin-Knopf im Kategorie-Detail (beide Stände),
@@ -1426,6 +1427,8 @@ let private errorSection =
                 ErrorDisplay.inline' "Ungültige E-Mail-Adresse"
                 // Gelb am Ort: der Ausgang ist unsicher, die Antwort fehlt (banking-import-gjm4f).
                 ErrorDisplay.inlineAttention "Antwort auf das Speichern fehlt. BB liest den gespeicherten Stand neu."
+                // Grund einer gesperrten Aktion unter einer Liste (Karte Personen, factsheets-pqk6h).
+                ErrorDisplay.attentionNote "Max Beispiel steht an 3 Steckbriefen. Erst dort eine andere Person wählen, dann löschen."
                 ErrorDisplay.cardCompact "Einstellungen konnten nicht geladen werden" (Some ignore)
                 ErrorDisplay.warning "Diese Aktion kann nicht rückgängig gemacht werden." None
                 ErrorDisplay.notice "Stand hat sich geändert, es wurde nichts geschrieben."
@@ -1590,6 +1593,14 @@ let private InputDemo () =
                             State = Input.Error "Das Passwort hat mindestens 5 Zeichen."
                             AriaInvalid = true
                             DescribedBy = Some (Input.fieldErrorId "styleguide-input-invalid")
+                            ClassName = Some "w-full"
+                    })
+                // Label in 12 px wie der Erklärsatz darüber: „Neue Person“ in der Karte Personen (factsheets-pqk6h).
+                Input.groupForSmallLabel "styleguide-input-small-label" "Neue Person" None (
+                    Input.text {
+                        Input.textInputDefaults with
+                            Id = Some "styleguide-input-small-label"
+                            Placeholder = "Name"
                             ClassName = Some "w-full"
                     })
                 // Kontowahl mit Saldo rechts (§7.5), negativ Rot (§2), Namen mit „: “ bleiben ganz; Karte ING (banking-import-n4z2a).

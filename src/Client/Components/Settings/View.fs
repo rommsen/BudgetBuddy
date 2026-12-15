@@ -1502,6 +1502,16 @@ let view (back: ReactElement) (model: Model) (dispatch: Msg -> unit) =
                             prop.style [ style.custom ("animationDelay", "225ms") ]
                             prop.children [ lenaFlagCard model dispatch ]
                         ]
+                        Html.div [
+                            prop.className "animate-slide-up"
+                            prop.style [ style.custom ("animationDelay", "245ms") ]
+                            prop.children [
+                                Card.standard [
+                                    cardHead "Personen" None None
+                                    PersonsView.body model.Persons (PersonsMsg >> dispatch)
+                                ]
+                            ]
+                        ]
                         // Discreet entry point to the living Styleguide gallery.
                         // Uses a plain hash-router anchor so Settings stays free of
                         // new Msg cases — navigation is a root concern handled by

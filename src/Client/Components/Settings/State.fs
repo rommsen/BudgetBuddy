@@ -7,6 +7,8 @@ open Components.Settings.Types
 open Types
 open Shared.Domain
 
+module Persons = Components.Settings.Persons
+
 module DateField = Client.DesignSystem.DateField
 
 /// Der Vorgang eines Datenbankfehlers als Wort nach „beim“. Unbekannte Vorgänge heißen „Speichern“: die Seite
@@ -72,6 +74,7 @@ let init () : Model * Cmd<Msg> =
         IngFaults = []
         IngYnabAccounts = NotAsked
         EditingSection = None
+        Persons = Persons.init
     }
     model, Cmd.batch [ Cmd.ofMsg LoadSettings; Cmd.ofMsg LoadLenaFlagSettings ]
 
@@ -1034,6 +1037,10 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
     | IngAccountsSaved _ ->
         let next, cmd = ingStep ports msg model
         next, cmd, NoOp
+
+    | PersonsMsg personsMsg ->
+        let persons, cmd = Persons.update personsMsg model.Persons
+        { model with Persons = persons }, Cmd.map PersonsMsg cmd, NoOp
 
 /// Jede Aktion des Nutzers nimmt die Rückmeldung weg (R3), dann gilt die Nachricht.
 let updateWith (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =

@@ -180,6 +180,7 @@
     <Compile Include="SettingsComdirectLockTests.fs" />
     <Compile Include="SettingsLeaveYnabTests.fs" />
     <Compile Include="SettingsIngCardTests.fs" />
+    <Compile Include="SettingsPersonsTests.fs" />
     <Compile Include="LedgerVisibleColumnsTests.fs" />
     <Compile Include="LedgerFilterButtonTests.fs" />
     <Compile Include="LedgerPagingTests.fs" />

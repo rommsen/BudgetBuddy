@@ -21,3 +21,5 @@ Sammelstelle für Befunde, die stimmen, aber die Schwelle der Backlog-Disziplin 
 
 1. **Reihenfolge der Personen** (Worker factsheets-bzan0, 2026-12-15): Die Reihenfolge lässt sich nicht ändern, neue Personen kommen ans Ende. Einen Endpoint zum Umsortieren gibt es erst, wenn die Seite ihn braucht.
 2. **Eindeutiger Index auf den Personennamen** (review-backend factsheets-bzan0, 2026-12-15): `factsheet_persons.name` hat keine Eindeutigkeit in der Datenbank, die einzige Sperre ist `validatePersonName`. Ein `UNIQUE INDEX … (name COLLATE NOCASE)` wäre eine zweite Sperre. Dafür müssen NOCASE und `ToLowerInvariant` bei Nicht-ASCII-Zeichen zusammenpassen.
+3. **Zahl der Steckbriefe je Person** (Worker factsheets-pqk6h, 2026-12-15): Die Karte „Personen“ liest das ganze Lesemodell der Steckbriefe (Kategorien, Targets, Termine), nur um je Person zu zählen. Wird das zu teuer, wäre eine Zahl in `getPersons` billiger (Vertragsänderung).
+4. **Umbenennen ohne Änderung** (Worker factsheets-pqk6h, 2026-12-15): „Speichern“ beim Umbenennen einer Person schickt auch einen unveränderten Namen an den Server.

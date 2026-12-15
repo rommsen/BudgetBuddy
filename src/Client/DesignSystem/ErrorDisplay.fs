@@ -350,6 +350,16 @@ module ErrorDisplay =
             ]
         ]
 
+    /// Hinweis in Gelb ohne Symbol, Text in `attention` 13 px auf getönter Fläche mit kräftigerem Rand: der Grund, warum
+    /// eine Aktion an einer Zeile gesperrt ist, unter der Liste (Skizze „Personen in den Einstellungen“, factsheets-pqk6h:
+    /// „Lena steht an 3 Steckbriefen. …“). Braucht dich, kein Fehler (ADR 0087 Punkt 3).
+    let attentionNote (message: string) =
+        Html.p [
+            prop.role "status"
+            prop.className $"{Radius.tile} bg-attention/10 border border-attention/40 px-3 py-2.5 {FontSizes.compact} text-attention"
+            prop.text message
+        ]
+
     /// Hinweis in Gelb wie `notice`, mit fettem Anfang (Prototyp Version 17, Sheet „Abrufen“: „**Push-TAN
     /// bestätigen.** Öffne die Comdirect-App …“, banking-import-d0fey).
     let noticeWithLead (lead: string) (message: string) =

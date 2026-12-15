@@ -89,6 +89,9 @@ async function mockAll(page, calls) {
     "BudgetApi/getRecentMoveCategories": { Ok: [] },
     "BudgetApi/getBudgetHistory": { Ok: [] },
     "CategoryApi/getCategoryGroups": { Ok: categoryGroups },
+    // factsheets-pqk6h: die Karte „Personen“ der Einstellungen liest Personen und Lesemodell der Steckbriefe.
+    "FactsheetApi/getPersons": { Ok: [{ Id: guid(951), Name: "Erika Beispiel", Position: 1 }] },
+    "FactsheetApi/getFactsheetOverview": { Ok: { Factsheets: [], CategoriesWithoutFactsheet: [], NoFactsheetNeeded: [] } },
     "YnabApi/getCategories": { Ok: buildCategoriesFixture() },
     "LedgerApi/getLedgerAccounts": accounts,
     "LedgerApi/getLedgerAccountBalances": buildBalancesFixture(accounts.Accounts),
