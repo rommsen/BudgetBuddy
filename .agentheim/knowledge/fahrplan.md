@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-15 07:02. Zuletzt deployt am 2026-12-15 auf Romans Auftrag (Stand 28f8ae65 = `main`,
+Zuletzt aktualisiert: 2026-12-15 10:35. Zuletzt deployt am 2026-12-15 auf Romans Auftrag (Stand 28f8ae65 = `main`,
 über `scripts/deploy.sh`, Sweeps 58/58 grün): alles seit dem 14.12. 10:28, also budgeting-px4n7, budgeting-j0n8b (die
 Messung `Budget-Ladezeit:` läuft ab jetzt), design-system-y63wj und die ganze Reihe „Auge führen“ (budgeting-c9z7h,
 ledger-gssdy, ledger-rd7gb, budgeting-xq9zb, budgeting-me13q, ledger-dxxj7), jeweils samt Review-Fixes. Alle Container
@@ -15,6 +15,17 @@ ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestand
 gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. Sweeps grün (fail 0), alle Container
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
+
+- **2026-12-15 vormittags (Zu verteilen bei Überziehung):** budgeting-v7r2k (8200ad50, Bug vom 15.12.: Zu verteilen
+  stand im Dezember auf 0, obwohl 78,70 € frei waren). Jetzt mit Deckel K = C(L) − O(H): die offene Überziehung des
+  laufenden Monats geht erst im Folgemonat ab, der Folgemonat zeigt den Abzug sofort, unter „Zu verteilen“ bis zu zwei
+  Zeilen zur Überziehung (Summen vom Server). PASS Iteration 1. Review-Lauf mit allen vier Agents: 15 behoben, darunter
+  ein Geldfehler (der Deckel ohne O(H) gab auch nach H Geld frei; Roman entschied „nur bis H“, a7b1c18e, ADR 0107
+  Nachtrag Punkt 1 ergänzt), Qualität 04b230a7, Kann-Zeile budgeting. Zwei Punkte in der Prüfliste (Gruppe „Zu
+  verteilen bei Überziehung“): Hinweiszeilen ansehen, Höhe des festen Kopfs am PC. Gate auf `main` grün
+  (dotnet 7431, node 469, Sweeps 58/58). Nicht deployt, nicht gepusht.
+  **Nächster Schritt:** Deploy auf Romans Auftrag (`scripts/deploy.sh`, vorher den Auszug `Budget-Ladezeit:` sichern),
+  dann die zwei Prüfliste-Punkte mit echter Überziehung.
 
 - **2026-12-14 nachts bis 15.12. früh (Reihe „Auge führen“ komplett):** Auf Romans Auftrag selbständig promotet und
   in drei Wellen gebaut, alle sechs Tasks der Skizze integriert. Welle 1: budgeting-c9z7h (35b3decc, Budget-Liste mit
