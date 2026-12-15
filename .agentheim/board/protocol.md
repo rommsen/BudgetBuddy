@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-15 12:46 -- Modeling / Captured: factsheets-aa7y2 - "„Keiner nötig“ im Server: Kategorien aus dem Eingangskorb nehmen und zurückholen, Lesemodell ohne sie plus Liste der ausgeblendeten"
+
+**Type:** Modeling / Capture
+**BC:** factsheets
+**Filed to:** todo
+**Summary:** „Keiner nötig“ je Kategorie im Server, Entscheidung Roman in der Skizze factsheets-mww7f
+
+---
+
 ## 2026-12-15 12:18 -- Work session ended
 
 **Type:** Work / Session end
