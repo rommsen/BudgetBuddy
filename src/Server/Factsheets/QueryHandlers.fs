@@ -123,7 +123,10 @@ let loadOverviewWith (connect: unit -> SqliteConnection) (today: DateTime) : Asy
 /// Die Personen in ihrer Reihenfolge.
 let loadPersonsWith (connect: unit -> SqliteConnection) : Async<Result<Person list, string>> =
     async {
-        match! loadOwnWith connect with
-        | Ok (_, persons) -> return Ok persons
-        | Error e -> return Error e
+        try
+            use conn = connect ()
+            return Ok (Persistence.loadPersonsOn conn)
+        with ex ->
+            eprintfn "Personen lesen gescheitert (%s)" (ex.GetType().Name)
+            return Error FactsheetsUnreadableText
     }

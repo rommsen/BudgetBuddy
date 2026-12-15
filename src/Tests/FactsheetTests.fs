@@ -233,6 +233,7 @@ let factsheetTests =
             Expect.equal (api.addPerson "kim" |> run) (Error [ PersonNameTakenText ]) "doppelt"
             Expect.equal (api.renamePerson { Id = kim; Name = "Kim B." } |> run) (Ok ()) "umbenannt"
             Expect.equal (api.renamePerson { Id = Guid.NewGuid(); Name = "" } |> run) (Error [ FactsheetPersonUnknownText; PersonNameLengthText ]) "unbekannt und leer"
+            Expect.equal (api.renamePerson { Id = Guid.NewGuid(); Name = "Jo" } |> run) (Error [ FactsheetPersonUnknownText ]) "unbekannt"
             Expect.equal
                 (api.getPersons () |> run |> ok "Personen" |> List.map (fun p -> p.Name, p.Position))
                 [ "Kim B.", 0; "Alex", 1 ]
