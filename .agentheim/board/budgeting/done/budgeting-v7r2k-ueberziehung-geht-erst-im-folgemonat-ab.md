@@ -1,7 +1,7 @@
 ---
 id: budgeting-v7r2k
 title: Zu verteilen wie YNAB, eine Überziehung im laufenden Monat geht erst im Folgemonat ab, dazu ein Hinweis unter „Zu verteilen“
-status: doing
+status: done
 type: bug
 context: budgeting
 created: 2026-12-15
@@ -129,3 +129,29 @@ Veraltet-Prüfung (`chosenLinesIfCurrent`). Im Client nutzen `Moves.missingActio
   (00:00 Europe/Berlin) und zählt bis dahin nicht im **Deckel**. **Deckel**: K = C(L) − O(H); kein Monat mit
   C(M) ≥ 0 zeigt mehr Zu verteilen als max(0, K). Die Rücktests behalten YNABs Lesart mit C(L).
 - Nach dem work-Lauf ein Punkt in die Prüfliste: Hinweiszeilen am Handy und am PC mit echter Überziehung ansehen.
+
+## Outcome
+
+BBs Zu verteilen eines Monats nach dem Anker ist jetzt min(C(M), max(0, K)) mit dem Deckel K = C(L) − O(H) (ADR 0107, Nachtrag 2026-12-15). Die offene Überziehung des laufenden Monats H zählt bis zum Ersten nicht im Deckel, Überziehungen späterer Monate zählen weiter. Kette C, Kettenende BB, Startwerte und Kontrollsumme sind unverändert.
+
+**Code**
+- `src/Server/Budgeting/Domain.fs`: `RunningChain.CurrentMonth` (neu, aus `runningChain`), `openOverspent` (privat, O(H) aus dem Stand von H oder dem Ankermonat, 0 vor dem Anker), `toBeBudgetedByBb` mit `atEnd - openOverspent chain`, neu `overspentByBb` (O(M), O(M−1)), Doc-Kommentar von `monthOfChain` nachgezogen („senken … schon im laufenden Monat“ ersetzt).
+- `src/Server/Budgeting/QueryHandlers.fs`: `bbMonthWith` liefert `BbChainMonth` (`ChainMonth`, `MonthOverspent`, `PreviousMonthOverspent`); `withOverspent` trägt beide Werte in den Monat der Seite (`pageWithYnab`, `budgetMonthWithoutYnab`).
+- `src/Shared/Budgeting.fs`: `BudgetMonth.MonthOverspent` und `PreviousMonthOverspent` (beide `Money option`, `None` bis einschließlich Ankermonat und ohne Kette); `monthNameOf` öffentlich.
+- `src/Client/Components/Budget/Month.fs`: reine Funktion `toBeBudgetedNotes currentMonth month` (höchstens zwei Zeilen, Betrag ohne Vorzeichen über `moneyText`, Monatsname ohne Jahr, Jahreswechsel über `shiftedMonth`). `MonthView.assignFigure` rendert sie als `budget-to-be-budgeted-note` in `ListRoles.secondary` über „YNAB: x“.
+- Fixtures: alle `BudgetMonth`-Fixtures in `scripts/*.test.mjs` und `src/Tests/*.fs` mit den zwei neuen Feldern; `scripts/layout-states.mjs` erweitert den bestehenden Zustand `budget-kopf-bb-rechnet` um beide Zeilen (kein neuer Zustand).
+
+**Tests** (Regressionstest rot vor dem Fix gezeigt: Domain-Rechnung auf `atEnd` zurückgesetzt, dann waren „Überziehung im laufenden Monat …“ und „… 50 € im Folgemonat …“ in `BudgetRunningComparisonTests` und die drei Handler-Tests in `BudgetWithoutYnabTests` rot, die Intakt-Fälle grün)
+- `src/Tests/BudgetRunningComparisonTests.fs` (Domain): Regression 78,70 € / −137,21 € samt `overspentByBb`; 50 € im Folgemonat (28,70 € / −187,21 €); ohne Überziehung 100/100 und 40/40; am Ersten 0 / −137,21 €; Decken nach dem Ersten (1) −74,21 € und Vortrag 137 €, (2) 15,70 € und Vortrag 47,09 €, (3) −137,21 €; Probe-Stand 8 (218,50 / −231,50 / 218,50); Minus aus Zuweisung unter den Vortrag (20 €). Der bestehende Fall „Überzieht K im laufenden Dezember um 150 …“ hielt die alte Regel fest (November 0); er ist auf die neue Regel umgestellt (November 100 €, mit Soll im Januar 70 €).
+- `src/Tests/BudgetWithoutYnabTests.fs` (Handler): `bbMonthWith` im Fall oben (Dezember 78,70 € und −215,91 €, Januar −137,21 € und Vormonat −215,91 €, dazu die Felder auf der Seite); Befehl über `CommandHandlers.OnlyInBb`: 70 € auf eine nicht überzogene Kategorie ergibt 8,70 €, 80 € gehen ebenfalls durch und ergeben −1,30 €. Der Fall „Kriterium 9 (Lesart bleibt)“ ist auf die neue Regel umgestellt (laufender Monat 100 €, Folgemonat 92,05 €).
+- `src/Tests/BudgetMonthSyncClientTests.fs` (Client unter .NET): fünf Fälle für `toBeBudgetedNotes` (offene Überziehung, Vormonat im laufenden und im Folgemonat, beide Zeilen in Reihenfolge, keine Zeile ohne Überziehung / abgeschlossen / H+2 / `None`, Jahreswechsel Dezember/Januar).
+- Kontrollsumme, Ein-Schritt- und Ketten-Rücktest und laufender Vergleich: bestehende Tests unverändert grün. `toBeBudgetedRow` und `chainMonthRows` bleiben bei YNABs Lesart mit C(L).
+
+**Aufrufstellen**
+- `toBeBudgetedByBb`: einziger Produktionsaufrufer `Domain.monthOfChain` (neuer Wert). Sonst nur Tests.
+- `monthOfChain`: einziger Aufrufer `QueryHandlers.bbMonthWith`. Darüber bekommen den neuen Wert: `bbMonthOrStandWith` (alle Befehle ohne YNAB-Ziel über `CommandHandlers.OnlyInBb`: `planAssign`, `planMove`, `planAssignMany`, Vorschau `planTargetApplication`, Bericht `reportOf`, Veraltet-Prüfung `chosenLinesIfCurrent`; dazu Targets prüfen über `bbTargetCheckPortWith`), `pageWithYnab` (Lesen `budgetMonthWithChain` und Nachziehen), `budgetMonthWithoutYnab`, `pickerFiguresWith` (Kategorie-Picker, Deaktivieren, Umschalten auf „ohne YNAB“; alle drei Aufrufer in `Api.fs` geben den Berliner laufenden Monat als `CurrentMonth`). Im Client lesen Budget-Seite, Monatsübersicht/„Braucht dich“, Block „Zu verteilen“ mit „Verteilen“ (`distributeAction`), `Moves.missingAction`, Ausgleichen und Übersicht „Zu tun“ `BudgetMonth.ToBeBudgeted`, also den neuen Wert.
+- `RunningChain.ChainEndToBeBudgeted`: `toBeBudgetedByBb` (neuer Wert, minus O(H)) und `runningComparison` → `chainMonthRows` (bleibt bewusst bei YNABs Lesart mit C(L), Vergleich mit YNAB). `AnchorDerivation.ChainEndToBeBudgeted` ist nicht berührt.
+
+**Anzeige**: Screenshots von `budget-kopf-bb-rechnet` bei 412, 1024 und 1440 px (`/private/tmp/claude-501/s/303066063834/scratchpad/shots/kopf-412.png`, `kopf-1024.png`, `kopf-1440.png`): beide Zeilen stehen unter dem Block über „YNAB: x“, „Verteilen“ bleibt an seiner Stelle und wird nicht abgeschnitten. Ob die Zeilen ruhig genug wirken, bleibt Romans Urteil (human-eye, Punkt für die Prüfliste).
+
+**Gate**: `./verify.sh` endet mit `VERIFY: PASS` (dotnet 7430 grün, node 469 grün). `npm run test:sweeps` grün (58/58). `npm run check:readme-delta -- --bc budgeting` mit dem README_DELTA endet mit Exit 0, „Ganz nachlesen: keine Einträge“.

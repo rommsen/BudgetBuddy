@@ -25,7 +25,7 @@ let private category (id: Guid) (name: string) (activity: decimal) (available: d
       Underfunded = None; Target = None; Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverInYnab = None; ActivityInYnab = None }
 
 let private month (groups: (string * BudgetCategory list) list) : BudgetMonth =
-    { Month = "2026-11-01"; ToBeBudgeted = eur 0m; ToBeBudgetedInYnab = None; CopiedAt = None; Groups = groups |> List.map (fun (n, cs) -> { Name = n; Categories = cs }) }
+    { Month = "2026-11-01"; ToBeBudgeted = eur 0m; ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; CopiedAt = None; Groups = groups |> List.map (fun (n, cs) -> { Name = n; Categories = cs }) }
 
 let private november =
     month

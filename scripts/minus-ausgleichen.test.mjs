@@ -38,7 +38,7 @@ const MONTH = "2026-11-01";
 const month = {
   Month: MONTH,
   ToBeBudgeted: eur(-182.9),
-  CopiedAt: null, ToBeBudgetedInYnab: null,
+  CopiedAt: null, ToBeBudgetedInYnab: null, MonthOverspent: null, PreviousMonthOverspent: null,
   Groups: [
     { Name: "Lebenshaltung", Categories: [category(501, "Lebensmittel", 187.7), category(502, "Restaurant", 92)] },
     { Name: "Rücklagen", Categories: [category(503, "Urlaub", 1240)] },

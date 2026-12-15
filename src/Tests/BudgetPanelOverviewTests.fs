@@ -30,7 +30,7 @@ let private cat (name: string) (available: decimal) (underfunded: decimal option
       Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverInYnab = None; ActivityInYnab = None }
 
 let private monthOf (groups: BudgetGroup list) : BudgetMonth =
-    { Month = "2026-11-01"; ToBeBudgeted = eur 0m; ToBeBudgetedInYnab = None; CopiedAt = None; Groups = groups }
+    { Month = "2026-11-01"; ToBeBudgeted = eur 0m; ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; CopiedAt = None; Groups = groups }
 
 let private frame : BudgetFrame =
     { CurrentMonth = "2026-11-01"; Months = [ "2026-10-01"; "2026-11-01"; "2026-12-01" ]; CategoryOrder = []; MonthStartHidden = [] }

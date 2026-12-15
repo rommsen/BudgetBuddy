@@ -129,6 +129,11 @@ let private ledgerOf (entries: (Guid option * string * int64) list) : QueryHandl
       FirstEntryDate = fun () -> async { return first () } },
     { LoadMonthlyActivity = activity; LoadFirstEntryDate = fun () -> async { return first () } }
 
+/// Die Buchungen des Dezembers aus budgeting-v7r2k im Jahr der Buchungen: Essen −58 €, Miete −5 €, ohne Kategorie
+/// −152,91 €.
+let private overspentDecemberIn (y: int) : (Guid option * string * int64) list =
+    [ Some food, $"{y}-12-03", -58000L; Some rent, $"{y}-12-04", -5000L; None, $"{y}-12-05", -152910L ]
+
 let private sourceOf connect (ledger: QueryHandlers.LedgerInputPort) (currentMonth: string) : QueryHandlers.RunningChainSource =
     { Port = QueryHandlers.runningChainPortWith connect ledger; CurrentMonth = currentMonth }
 
@@ -208,7 +213,7 @@ let private domainTests =
             let category id : BudgetCategory =
                 { Id = id; Name = "K"; Assigned = eur 0L; Activity = eur 0L; Available = eur 0L; Underfunded = None; Target = None
                   Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; ActivityInYnab = None; CarryoverInYnab = None }
-            let month = { Month = "2031-11-01"; ToBeBudgeted = eur 1000L; Groups = [ { Name = "G"; Categories = [ category food; category rent ] } ]; CopiedAt = None; ToBeBudgetedInYnab = None }
+            let month = { Month = "2031-11-01"; ToBeBudgeted = eur 1000L; Groups = [ { Name = "G"; Categories = [ category food; category rent ] } ]; CopiedAt = None; ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None }
             let ynab = { Month = "2031-11-01"; ToBeBudgeted = eur 5000L; Categories = [ { listed food "Essen" false with Assigned = eur 2000L; Activity = eur -1000L; Available = eur 4000L } ] }
             let compared = withYnabComparison ynab month
             Expect.equal compared.ToBeBudgetedInYnab (Some (eur 5000L)) "Zu verteilen"
@@ -319,18 +324,45 @@ let private readTests =
             Expect.isNone (categoryIn after food).OpenWriteBack "nichts offen"
             Expect.equal (eventTypes conn |> List.filter (fun t -> t <> "BudgetAnchoredFromYnab")) [ "AssignmentChangedInBb" ] "nur die Entscheidung"
 
-        // Kriterium 9 (Lesart bleibt): Ein Minus ohne Kategorie und eine Überziehung im laufenden Monat senken Zu
-        // verteilen sofort, über das Kettenende.
-        testCase "Ein Minus ohne Kategorie und eine Überziehung im laufenden Monat senken Zu verteilen sofort" <| fun () ->
+        // budgeting-v7r2k (löst Kriterium 9 „Lesart bleibt“ ab): Ein Minus ohne Kategorie und eine Überziehung im
+        // laufenden Monat senken Zu verteilen erst im Folgemonat, der den Abzug sofort zeigt.
+        testCase "Ein Minus ohne Kategorie und eine Überziehung im laufenden Monat senken Zu verteilen erst im Folgemonat" <| fun () ->
             let y = freshYear ()
-            let october, november = $"{y}-10-01", $"{y}-11-01"
+            let october, november, december = $"{y}-10-01", $"{y}-11-01", $"{y}-12-01"
             let conn, connect = bbDb (Some (anchorOf october 100000L [ food, 10000L ]))
             use _ = conn
             let input, ledger = ledgerOf [ None, $"{y}-11-09", -5950L; Some food, $"{y}-11-10", -12000L ]
             let month = readWithout (sourceOf connect input november) ledger connect november
-            // C(L) = 100 − 5,95 − 2 (Essen 10 − 12) = 92,05; min(C(Nov) = 100, 92,05).
-            Expect.equal month.ToBeBudgeted (eur 92050L) "sofort gesenkt"
+            // C(Nov) = 100, O(Nov) = −5,95 − 2 (Essen 10 − 12); Deckel C(Dez) − O(Nov) = 92,05 + 7,95 = 100.
+            Expect.equal month.ToBeBudgeted (eur 100000L) "laufender Monat ungesenkt"
             Expect.equal (categoryIn month food).Available (eur -2000L) "Essen überzogen"
+            let next = readWithout (sourceOf connect input november) ledger connect december
+            Expect.equal next.ToBeBudgeted (eur 92050L) "der Folgemonat zeigt den Abzug"
+
+        // budgeting-v7r2k, Fall vom 15.12. mit erfundenen Namen: C(Dezember) = 78,70 €, Überziehungen −215,91 € (Essen
+        // −58 €, Miete −5 €, ohne Kategorie −152,91 €), Januar ohne Eingaben. Vor dem Fix zeigte der Dezember 0.
+        testCase "bbMonthWith liefert im laufenden Monat das freie Geld und die Überziehung, im Folgemonat den Abzug und die Überziehung des Vormonats" <| fun () ->
+            let y = freshYear ()
+            let november, december, january = $"{y}-11-01", $"{y}-12-01", $"{y + 1}-01-01"
+            let conn, connect = bbDb (Some (anchorOf november 78700L [ food, 0L; rent, 0L ]))
+            use _ = conn
+            let input, ledger = ledgerOf (overspentDecemberIn y)
+            let source = sourceOf connect input december
+            let chainMonth month =
+                match QueryHandlers.bbMonthWith source connect None month |> run with
+                | Ok (Some found) -> found
+                | other -> failtest $"BBs Monat erwartet: {other}"
+            let inDecember = chainMonth december
+            Expect.equal inDecember.ChainMonth.ToBeBudgeted (eur 78700L) "laufender Monat 78,70 €"
+            Expect.equal inDecember.MonthOverspent -215910L "Überziehung −215,91 €"
+            let inJanuary = chainMonth january
+            Expect.equal inJanuary.ChainMonth.ToBeBudgeted (eur -137210L) "Folgemonat −137,21 €"
+            Expect.equal inJanuary.PreviousMonthOverspent -215910L "Überziehung des Vormonats −215,91 €"
+            // Die Seite trägt beide Werte (`withOverspent`).
+            let page = readWithout source ledger connect january
+            Expect.equal (page.MonthOverspent, page.PreviousMonthOverspent) (Some (eur 0L), Some (eur -215910L)) "Seite Januar"
+            let decemberPage = readWithout source ledger connect december
+            Expect.equal decemberPage.MonthOverspent (Some (eur -215910L)) "Seite Dezember"
 
         // Review budgeting-mz7gg: bis einschließlich des Ankermonats liest der Weg ohne Ziel den gespeicherten YNAB-Stand.
         // Gegenprobe: in `budgetMonthWithoutYnab` der Zweig `None, Some snapshot` gibt `NoBbMonthText` zurück, dann ist
@@ -471,6 +503,25 @@ let private commandTests =
             Expect.equal ((categoryIn month rent).Assigned, (categoryIn month rent).OpenWriteBack) (eur 40000L, None) "Soll in BB, nichts offen"
             Expect.equal month.ToBeBudgeted (eur 60000L) "Zu verteilen 100 − 40"
             expectNoYnabEvents conn
+
+        // budgeting-v7r2k: Im Fall vom 15.12. (C 78,70 €, Überziehungen −215,91 €) sieht ein Befehl ohne YNAB-Ziel die
+        // 78,70 € und sperrt auch darüber nicht.
+        testCase "Bei offener Überziehung gehen 70 € und 80 € auf eine nicht überzogene Kategorie durch, danach 8,70 € und −1,30 €" <| fun () ->
+            let y = freshYear ()
+            let november, december = $"{y}-11-01", $"{y}-12-01"
+            let conn, connect = bbDb (Some (anchorOf november 78700L [ food, 0L; rent, 0L ]))
+            use _ = conn
+            let input, ledger = ledgerOf (overspentDecemberIn y)
+            let source = sourceOf connect input december
+            let target = CommandHandlers.OnlyInBb (QueryHandlers.bbMonthOrStandWith source connect)
+            let assign amount =
+                CommandHandlers.assignMoneyIn connect target t0 december december { CategoryId = onlyInList; Assigned = eur amount; CommandId = None }
+                |> run |> reportOf |> allWritten
+            Expect.equal (readWithout source ledger connect december).ToBeBudgeted (eur 78700L) "vorher 78,70 €"
+            assign 70000L
+            Expect.equal (readWithout source ledger connect december).ToBeBudgeted (eur 8700L) "nach 70 €"
+            assign 80000L
+            Expect.equal (readWithout source ledger connect december).ToBeBudgeted (eur -1300L) "nach 80 €: −1,30 €"
 
         testCase "Mehrfach-Zuweisen schreibt nur in BB, nichts offen" <| fun () ->
             let conn, connect, source, ledger, target, november = commandSetup ()

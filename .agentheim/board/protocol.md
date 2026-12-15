@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-15 10:03 -- Task verified and completed: budgeting-v7r2k - Zu verteilen wie YNAB, eine Überziehung im laufenden Monat geht erst im Folgemonat ab, dazu ein Hinweis unter „Zu verteilen“
+
+**Type:** Work / Task completion
+**Task:** budgeting-v7r2k - Zu verteilen wie YNAB, eine Überziehung im laufenden Monat geht erst im Folgemonat ab, dazu ein Hinweis unter „Zu verteilen“
+**Summary:** Zu verteilen mit Deckel ohne offene Überziehung, Abzug im Folgemonat, zwei Hinweiszeilen
+**Duration:** 37m
+**Verification:** PASS (iteration 1)
+**Files changed:** 43
+**Tests added:** 14
+**ADRs written:** none
+
+---
+
 ## 2026-12-15 09:26 -- Batch started: [budgeting-v7r2k]
 
 **Type:** Work / Batch start

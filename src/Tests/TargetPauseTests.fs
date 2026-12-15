@@ -89,7 +89,7 @@ let private domainTests =
         test "Targets anwenden überspringt eine in BB pausierte Kategorie mit Fehlbetrag" {
             let paused = budgetCategory 0m (Some 50m) (Some PausedInBb)
             let open' = { budgetCategory 0m (Some 20m) None with Id = Guid.NewGuid(); Name = "Essen" }
-            let month = { Month = "2026-11-01"; ToBeBudgeted = eur 500m; ToBeBudgetedInYnab = None; CopiedAt = None; Groups = [ { Name = "Alltag"; Categories = [ paused; open' ] } ] }
+            let month = { Month = "2026-11-01"; ToBeBudgeted = eur 500m; ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; CopiedAt = None; Groups = [ { Name = "Alltag"; Categories = [ paused; open' ] } ] }
             match Domain.planTargetApplication month with
             | Ok preview ->
                 Expect.equal (preview.Lines |> List.map (fun l -> l.CategoryId)) [ open'.Id ] "nicht in den Zeilen"

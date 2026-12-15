@@ -77,7 +77,7 @@ let private budgetCategory (id: Guid) (name: string) (activity: decimal) (availa
       Underfunded = None; Target = None; Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverInYnab = None; ActivityInYnab = None }
 
 let private monthOf (groups: (string * BudgetCategory list) list) : BudgetMonth =
-    { Month = november; ToBeBudgeted = eur 0m; ToBeBudgetedInYnab = None; CopiedAt = None; Groups = groups |> List.map (fun (name, cs) -> { Name = name; Categories = cs }) }
+    { Month = november; ToBeBudgeted = eur 0m; ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; CopiedAt = None; Groups = groups |> List.map (fun (name, cs) -> { Name = name; Categories = cs }) }
 
 let private shownIds (month: BudgetMonth) =
     month.Groups |> List.collect (fun g -> g.Categories |> List.map (fun c -> c.Id))

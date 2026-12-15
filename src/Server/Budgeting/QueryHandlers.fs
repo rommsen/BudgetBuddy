@@ -282,16 +282,33 @@ let private monthCategoriesWith
         | Error message, None -> return Error message
     }
 
+/// BBs Monat nach dem Ankermonat aus der Kette (`bbMonthWith`): der Monat in der Form eines YNAB-Monats, dazu die
+/// Überziehung des Monats O(M) und des Vormonats O(M−1) aus der Kette (budgeting-v7r2k, `overspentByBb`), je in
+/// Milliunits, negativ oder 0.
+type BbChainMonth = {
+    ChainMonth: YnabMonth
+    MonthOverspent: int64
+    PreviousMonthOverspent: int64
+}
+
+/// Trägt die Überziehungen aus BBs Kette in den Monat der Seite ein (budgeting-v7r2k), für die Zeilen unter
+/// „Zu verteilen“. Rein.
+let private withOverspent (found: BbChainMonth) (month: BudgetMonth) : BudgetMonth =
+    { month with
+        MonthOverspent = Some (euroOfMilliunits found.MonthOverspent)
+        PreviousMonthOverspent = Some (euroOfMilliunits found.PreviousMonthOverspent) }
+
 /// BBs Monat nach dem Ankermonat (budgeting-mz7gg, ADR 0107 Nachtrag Stufe 2): Kategorien aus BBs Kategorienliste
 /// (`monthCategoriesWith`, sonst aus `fallback`), Zugewiesen, Aktivität, Vortrag und Zu verteilen aus BBs Kette ab
-/// dem Anker (`monthOfChain`). `Ok None` ohne Anker und für einen Monat bis einschließlich des Ankermonats. Liest nur
-/// die Datenbank, ruft YNAB nicht und schreibt nichts. Ein Fehler kommt als `Error` mit dem Grund für das Server-Log.
+/// dem Anker (`monthOfChain`), dazu die Überziehungen des Monats und des Vormonats (`overspentByBb`). `Ok None` ohne
+/// Anker und für einen Monat bis einschließlich des Ankermonats. Liest nur die Datenbank, ruft YNAB nicht und
+/// schreibt nichts. Ein Fehler kommt als `Error` mit dem Grund für das Server-Log.
 let bbMonthWith
     (source: RunningChainSource)
     (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection)
     (fallback: YnabMonth option)
     (monthKey: string)
-    : Async<Result<YnabMonth option, string>> =
+    : Async<Result<BbChainMonth option, string>> =
     async {
         match! monthCategoriesWith connect fallback with
         | Error cause -> return Error cause
@@ -301,9 +318,10 @@ let bbMonthWith
             | Error cause -> return Error cause
             | Ok None -> return Ok None
             | Ok (Some (chain, _)) ->
-                match monthOfChain chain monthKey categories with
-                | Some month -> return Ok (Some month)
-                | None -> return Error $"Zu verteilen {monthKey} in BBs Kette nicht gerechnet"
+                match monthOfChain chain monthKey categories, overspentByBb chain monthKey with
+                | Some month, Some (overspent, before) ->
+                    return Ok (Some { ChainMonth = month; MonthOverspent = overspent; PreviousMonthOverspent = before })
+                | _ -> return Error $"Zu verteilen {monthKey} in BBs Kette nicht gerechnet"
     }
 
 /// Die Meldung, wenn BBs Zahlen eines Monats nicht lesbar sind. Die Ursache steht im Server-Log.
@@ -328,7 +346,7 @@ let bbMonthOrStandWith
         | Error cause ->
             Budgeting.Persistence.logBestEffortFailure $"BBs Monat {monthKey} lesen" cause
             return Error (YnabError.LocalReadFailed BbMonthUnreadableText)
-        | Ok (Some month) -> return Ok month
+        | Ok (Some found) -> return Ok found.ChainMonth
         | Ok None ->
             match! Budgeting.Persistence.loadYnabMonthSnapshotWith connect monthKey with
             | Error message -> return Error (YnabError.LocalReadFailed message)
@@ -411,7 +429,9 @@ let private pageWithYnab
                         return None
             }
         match fromChain with
-        | Some bbRaw -> return! pageMonthOf ledger connect bbRaw copiedAt assignments targets (Some raw) (Some raw)
+        | Some found ->
+            let! page = pageMonthOf ledger connect found.ChainMonth copiedAt assignments targets (Some raw) (Some raw)
+            return page |> Result.map (withOverspent found)
         | None -> return! pageMonthOf ledger connect raw copiedAt assignments targets (Some raw) None
     }
 
@@ -501,7 +521,9 @@ let budgetMonthWithoutYnab
                         foldForPage connect monthKey
                         |> Option.map (fun categories -> (Assignments.withoutOpenWriteBacks { Categories = categories }).Categories)
                     match found, stand with
-                    | Some bbRaw, _ -> return! pageMonthOf ledger connect bbRaw None assignments targets None None
+                    | Some found, _ ->
+                        let! page = pageMonthOf ledger connect found.ChainMonth None assignments targets None None
+                        return page |> Result.map (withOverspent found)
                     | None, Some snapshot ->
                         return! pageMonthOf ledger connect snapshot.Raw (Some snapshot.FetchedAt) assignments targets None None
                     | None, None -> return Error (YnabError.RefusedByBb NoBbMonthText)
@@ -531,7 +553,7 @@ let pickerFiguresWith
                     | None -> return None
                     | Some source ->
                         match! bbMonthWith source connect None monthKey with
-                        | Ok found -> return found
+                        | Ok found -> return found |> Option.map (fun f -> f.ChainMonth)
                         | Error cause ->
                             Budgeting.Persistence.logBestEffortFailure $"BBs Monat {monthKey} für die Kategorie-Picker lesen" cause
                             return None

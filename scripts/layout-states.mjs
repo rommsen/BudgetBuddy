@@ -109,7 +109,7 @@ const category = (n, name, assigned, activity, available, extra = {}) => ({
 const budgetMonth = (key) => ({
   Month: key,
   ToBeBudgeted: eur(-12345.67),
-  CopiedAt: null, ToBeBudgetedInYnab: null,
+  CopiedAt: null, ToBeBudgetedInYnab: null, MonthOverspent: null, PreviousMonthOverspent: null,
   Groups: [
     {
       Name: "Alltag",
@@ -244,6 +244,9 @@ const budgetMonthByBb = (key) => {
     ...month,
     ToBeBudgeted: eur(12345.67),
     ToBeBudgetedInYnab: eur(-12000),
+    // budgeting-v7r2k: Überziehung im laufenden Monat und im Vormonat, beide Zeilen unter „Zu verteilen“.
+    MonthOverspent: eur(-1234.56),
+    PreviousMonthOverspent: eur(-215.91),
     Groups: month.Groups.map((g) => ({ ...g, Categories: g.Categories.map((c) => (c.Id === guid(1) ? { ...c, CarryoverInYnab: eur(0) } : c)) })),
   };
 };
@@ -1173,7 +1176,8 @@ export const STATES = [
   // budgeting-mz7gg: YNABs Zu verteilen weicht ab, unter dem Block Zu verteilen steht „YNAB: x“. Der Kopf bleibt eine
   // Zeile, der Hinweis wird nicht abgeschnitten (budgeting-q8m4z, bis infrastructure-s4w7k der Zustand
   // `budget-kopf-minus-gross`). budgeting-xq9zb: ein positives fünfstelliges Zu verteilen, der grüne Block mit
-  // „Verteilen“; am Handy als eigene Zeile unter dem Kopf, ab 1024 px mit dem Kopf in einer Zeile.
+  // „Verteilen“; am Handy als eigene Zeile unter dem Kopf, ab 1024 px mit dem Kopf in einer Zeile. budgeting-v7r2k:
+  // darunter die zwei Zeilen zur Überziehung (Vormonat, offene Überziehung) über „YNAB: x“.
   {
     name: "budget-kopf-bb-rechnet",
     route: "/budget",
@@ -1183,6 +1187,7 @@ export const STATES = [
       await openBudget(page);
       await page.locator('[data-testid="budget-distribute"]:visible').waitFor();
       await page.locator('[data-testid="budget-to-be-budgeted-in-ynab"]:visible').waitFor();
+      await page.locator('[data-testid="budget-to-be-budgeted-note"]:visible').nth(1).waitFor();
     },
     oneRow: budgetHeadRow,
   },

@@ -142,12 +142,16 @@ let private toBeBudgetedBlockView (compact: bool) (model: Model) (dispatch: Msg 
             (toBeBudgetedFigure compact block)
             "Ausgleichen"
 
-/// Der Block Zu verteilen samt „YNAB: x“ darunter (bei Abweichung, `ynabToBeBudgetedHint`, budgeting-mz7gg), solange der
-/// Monat steht. Beim Monatswechsel bleibt der Block des alten Monats gedimmt. Am PC steht er im Kopf direkt rechts neben
+/// Der Block Zu verteilen samt den Zeilen zur Überziehung darunter (`toBeBudgetedNotes`, budgeting-v7r2k) und
+/// „YNAB: x“ (bei Abweichung, `ynabToBeBudgetedHint`, budgeting-mz7gg), solange der Monat steht. Beim Monatswechsel bleibt der Block des alten Monats gedimmt. Am PC steht er im Kopf direkt rechts neben
 /// `‹ Monat ›`, am Handy (`compact`) als eigene Zeile unter dem Kopf über die volle Breite; dort scrollt er mit.
 let assignFigure (compact: bool) (model: Model) (dispatch: Msg -> unit) =
     match model.Month with
-    | Success _ ->
+    | Success month ->
+        let notes =
+            match model.Frame with
+            | Success frame -> toBeBudgetedNotes frame.CurrentMonth month
+            | _ -> []
         Html.div [
             prop.className (
                 (if compact then "flex flex-col items-stretch gap-1" else "flex flex-col items-start gap-1 shrink-0 ml-2")
@@ -155,6 +159,14 @@ let assignFigure (compact: bool) (model: Model) (dispatch: Msg -> unit) =
             )
             prop.children [
                 toBeBudgetedBlockView compact model dispatch
+                // Überziehung des laufenden Monats und des Vormonats (budgeting-v7r2k): gedämpft wie „YNAB: x“, ohne
+                // Rollenfarbe und ohne Aktion.
+                for note in notes do
+                    Html.p [
+                        prop.custom ("data-testid", "budget-to-be-budgeted-note")
+                        prop.className $"{ListRoles.secondary} whitespace-nowrap"
+                        prop.text note
+                    ]
                 // YNABs Zu verteilen, nur bei Abweichung (budgeting-mz7gg): Text in der sekundären Stufe wie der
                 // Hinweis „Kassenbuch: x, YNAB: y“ im Detail, ohne Rollenfarbe und ohne Aktion.
                 match ynabToBeBudgetedHint model with
