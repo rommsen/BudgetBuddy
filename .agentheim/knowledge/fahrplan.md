@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-15 10:48. Zuletzt deployt am 2026-12-15 10:45 auf Romans Auftrag (Stand 098b11e1 = `main`,
+Zuletzt aktualisiert: 2026-12-15 12:25. Zuletzt deployt am 2026-12-15 10:45 auf Romans Auftrag (Stand 098b11e1,
 über `scripts/deploy.sh`, Sweeps grün): budgeting-v7r2k samt Review-Fixes. Vorher die Messzeilen `Budget-Ladezeit:`
 gesichert (29 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261215-1036.log`). Alle Container healthy, Egress
 des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Davor am 2026-12-15 (Stand 28f8ae65,
@@ -18,6 +18,22 @@ ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestand
 gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. Sweeps grün (fail 0), alle Container
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
+
+- **2026-12-15 mittags (Steckbriefe begonnen):** Auf Romans Auftrag zwei Stränge nebeneinander. factsheets-bzan0
+  (Steckbriefe im Server) promotet und gebaut (2ae89661): Tabellen `factsheets` und `factsheet_persons`, Vertrag
+  `FactsheetApi`, Terminregel `Shared.Factsheets.deadlineOf`, Lesemodell mit Eingangskorb, ohne Aufrufer in der
+  Produktion bis factsheets-rxszj. FAIL Iteration 1 nur im README_DELTA (zwei Sätze ohne „ohne Aufrufer“), PASS
+  Iteration 2 ohne Codeänderung. Review-Lauf mit review-backend und review-tests: 14 Funde behoben (1eccaab8 Löschen
+  und Speichern atomar, 06259903 `AnchorState` statt Bool, 6d37e31c, 15c3d815 fehlende Tests mit Mutantenliste), 2
+  verworfen, Kann-Sammlung factsheets angelegt (factsheets-y7vwa), Notiz in factsheets-rxszj (f8e828a1). Gate auf
+  `main`: VERIFY: PASS (dotnet 7479, node 469). 1 Punkt in der Prüfliste (Gruppe „Steckbriefe, Server (15.12.)“, sechs
+  vom Worker entschiedene Punkte). Parallel die Skizze factsheets-mww7f gebaut:
+  https://claude.ai/artifact/6i7bi28thGbaACxkyKgtCW (PC-Übersicht klickbar, Handy mit Detail und Bearbeiten,
+  Navigation heute neben fünf Orten, Budget-Inspektor mit Sprung, Personen). Nicht deployt, nicht gepusht.
+  **Nächster Schritt:** Roman beantwortet die drei Fragen der Skizze (Eingangskorb mit „Keiner nötig“, Name des
+  fünften Orts, Zähler) und gibt sie frei. Bei „Keiner nötig“ kommt ein Nachtrag zum Server dazu. Danach
+  factsheets-rxszj und factsheets-zpdet aus der Skizze verfeinern (Dateien unter
+  `/private/tmp/claude-501/s/523154514984/scratchpad/skizze-steckbriefe/`, nach einem Neustart aus dem Artifact lesen).
 
 - **2026-12-15 vormittags (Zu verteilen bei Überziehung):** budgeting-v7r2k (8200ad50, Bug vom 15.12.: Zu verteilen
   stand im Dezember auf 0, obwohl 78,70 € frei waren). Jetzt mit Deckel K = C(L) − O(H): die offene Überziehung des
@@ -1685,8 +1701,8 @@ jede Arbeit bremst.
 ## Danach, bei Bedarf
 - Steckbriefe (Roman, 2026-12-14, ADR 0116, Kontext `factsheets`): Übersicht aller Verträge und Finanzdinge an der
   Kategorie, fünfter Ort. Erste Version in Wochenendgröße, Umfang in der Vision. Ob vor, neben oder nach Etappe 4, ist
-  offen (Vision, Open questions). Vier Tasks im Backlog von `factsheets` (Skizze factsheets-mww7f, Server factsheets-bzan0,
-  Seite factsheets-rxszj, Verzahnung factsheets-zpdet), keine in `todo`.
+  offen (Vision, Open questions). Server factsheets-bzan0 erledigt (15.12.), Skizze factsheets-mww7f wartet auf Freigabe,
+  Seite factsheets-rxszj und Verzahnung factsheets-zpdet danach.
 - Weitere Reports (Roman, 2026-12-04): die Aufteilung der Ausgaben als Anteile (YNABs „Spending Breakdown“) nutzt er
   selten, also erst, wenn sie fehlt. Vermögen über die Zeit („Net Worth“) erst mit der Depot-Vermögenssicht, wenn
   Depots und Immobilienkredit geführt werden. Der eine Report, den er braucht, steht in Etappe 4 Punkt 6.
