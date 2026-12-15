@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-15 11:47 -- Task verified and completed: factsheets-bzan0 - "Steckbriefe im Server: Tabelle und Endpoints zum Anlegen, Bearbeiten und Löschen mit Validierung, Personenliste für „läuft auf“, Terminrechnung als reine Regel in Shared, Lesemodell mit Kategorie, Target und Eingangskorb"
+
+**Type:** Work / Task completion
+**Task:** factsheets-bzan0 - "Steckbriefe im Server: Tabelle und Endpoints zum Anlegen, Bearbeiten und Löschen mit Validierung, Personenliste für „läuft auf“, Terminrechnung als reine Regel in Shared, Lesemodell mit Kategorie, Target und Eingangskorb"
+**Summary:** Steckbriefe im Server: Tabellen, FactsheetApi, Terminregel in Shared, Lesemodell
+**Duration:** 31m
+**Verification:** PASS (iteration 2)
+**Files changed:** 16
+**Tests added:** 41
+**ADRs written:** none
+
+---
+
+## 2026-12-15 11:44 -- Verification failed: factsheets-bzan0 - Steckbriefe im Server
+
+**Type:** Work / Verification failure
+**Task:** factsheets-bzan0 - Steckbriefe im Server
+**Iteration:** 1 of 3
+**Reasons:** README_DELTA: Aggregates-Bullet Steckbrief und Bullet Kategorien ohne Steckbrief beschreiben nicht angeschlossenes Verhalten ohne „ohne Aufrufer in der Produktion“
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-15 11:18 -- Batch started: [factsheets-bzan0]
 
 **Type:** Work / Batch start

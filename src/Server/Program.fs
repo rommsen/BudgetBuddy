@@ -90,6 +90,7 @@ let main args =
     EventStore.initializeSchema()
     Ledger.Persistence.initializeLedgerSchema()
     Budgeting.Persistence.initializeBudgetingSchema()
+    Server.Factsheets.Persistence.initializeFactsheetsSchema()
     printfn "✅ Database initialized"
 
     if app.Environment.IsDevelopment() then

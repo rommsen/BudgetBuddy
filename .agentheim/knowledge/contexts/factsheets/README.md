@@ -5,7 +5,7 @@ Die **Steckbriefe**: an einem Ort sehen, welche Verträge und Finanzdinge es gib
 Laufzeit, Kündigungsfrist und dem Weg ins Portal. Der Kontext besitzt nur den Steckbrief. Kategorie und Target liest
 er aus `budgeting`, Buchungen aus `ledger` (ADR 0116).
 
-Stand 2026-12-14: Kontext angelegt, nichts gebaut, vier Tasks im Backlog.
+Stand 2026-12-15: Tabellen, Vertrag `FactsheetApi`, Terminregel und Lesemodell gebaut (factsheets-bzan0), ohne Aufrufer in der Produktion, angeschlossen erst mit factsheets-rxszj.
 
 ## Classification
 supporting
@@ -19,36 +19,59 @@ Die Steckbriefe hängen am Budget und am Kassenbuch und kommen ohne sie nicht au
 - Später: ein Agent, der Steckbriefe vorschlägt (Roman bestätigt), und Bob mit Abfragen.
 
 ## Ubiquitous language
-- **Steckbrief**: die Beschreibung eines Vertrags oder Finanzdings an einer Kategorie. Felder der ersten Version:
-  Art, Anbieter, Kunden- oder Vertragsnummer, Laufzeit, Kündigungsfrist, Portal-Link, Kündigungslink, Notiz,
-  „läuft auf“.
-- **Person**: jemand, auf den ein Vertrag läuft (Roman, Lena, ein Kind), gewählt im Feld „läuft auf“ aus einer
-  kleinen Liste in den Einstellungen. Nicht dasselbe wie ein Nutzer: Die Kinder sind Personen, öffnen BB aber nie.
-  Kommen später Nutzer dazu, wird eine Person zusätzlich Nutzer. Wem die Liste der Personen gehört (diesem Kontext
-  oder den Einstellungen), klärt das Modeling.
+- **Steckbrief**: die Beschreibung eines Vertrags oder Finanzdings an einer Kategorie. Felder: Art, Zustand, Anbieter,
+  Kunden- oder Vertragsnummer, „läuft bis“ (Datum), „verlängert sich um“ (Monate), Kündigungsfrist (Zahl und Einheit
+  Tage, Wochen oder Monate), Portal-Link, Kündigungslink, Notiz, „läuft auf“. Beim Speichern über `saveFactsheet`
+  (ohne Aufrufer in der Produktion, angeschlossen erst mit factsheets-rxszj) dürfen alle Felder außer Art und Kategorie fehlen, bei den
+  vertragsartigen Arten ist der Anbieter Pflicht, und Links gelten nur als absolute `http`- oder `https`-Adresse
+  (`Server.Validation.validateFactsheet`).
+- **Person**: jemand, auf den ein Vertrag läuft (Roman, Lena, ein Kind), gewählt im Feld „läuft auf“. Die Liste (Name,
+  Reihenfolge) gehört dem Kontext `factsheets` (Tabelle `factsheet_persons`). Anlegen, umbenennen und löschen gehen
+  über `FactsheetApi` (ohne Aufrufer in der Produktion, angeschlossen erst mit factsheets-rxszj), der Name hat dort 1 bis 80 Zeichen
+  und ist eindeutig, und das Löschen lehnt BB ab, solange Steckbriefe auf die Person zeigen, mit deren Zahl. Nicht
+  dasselbe wie ein Nutzer: Die Kinder sind Personen, öffnen BB aber nie. Kommen später Nutzer dazu, wird eine Person
+  zusätzlich Nutzer.
 - **Art**: Versicherung, Abo, sonstiger Vertrag oder frei. Die vertragsartigen tragen das Ganze. Der freie Steckbrief
   ist Beiwerk, im Grenzfall nur eine Notiz, warum es den Topf gibt.
 - **Zustand**: läuft, gekündigt oder beendet. Jeder Steckbrief hat seinen eigenen. Ein beendeter bleibt erhalten
   (Anbieterwechsel: die Kategorie „Strom“ bleibt, der Vertrag dahinter wechselt).
 - **Anker**: die Kategorie, an der ein Steckbrief hängt. Eine Kategorie kann mehrere tragen (Sammeltopf „AI“ mit
   mehreren Abos), der Normalfall ist einer.
-- **Frühester Kündigungstermin**: berechnet aus Laufzeit und Kündigungsfrist, nicht eingegeben.
+- **Frühester Kündigungstermin**: berechnet, nicht eingegeben, von der reinen Terminregel `Shared.Factsheets.deadlineOf`
+  mit dem Berliner Kalendertag als „heute“, aufgerufen nur vom Lesemodell (ohne Aufrufer in der Produktion, angeschlossen erst mit factsheets-rxszj).
+  Bei läuft: Stichtag ist „läuft bis“ minus Frist (ohne Frist das Ende selbst); ist er verpasst, zählt die erste
+  Periode „läuft bis“ plus n mal Verlängerung, deren Stichtag heute oder später liegt, immer vom gespeicherten Datum
+  aus gerechnet. Der Stichtag heute zählt noch. Ohne Verlängerung „endet am“ oder „abgelaufen am“, ohne „läuft bis“
+  mit Frist jederzeit kündbar zu heute plus Frist, ohne beides kein Termin. Bei gekündigt ist „läuft bis“ das Ende,
+  bei beendet gibt es keinen Termin. Das gespeicherte „läuft bis“ ändert die Regel nie.
 - **Kosten und Rhythmus**: kommen aus dem Target der Kategorie. Der Steckbrief pflegt sie nicht.
 - **Übersicht der Steckbriefe**: Karten mit Logo, Betrag und Rhythmus, nach Art filterbar. Ein Klick zeigt die
   Details. Vorbild für das Bild im Kopf ist Wallos.
-- **Kategorien ohne Steckbrief**: der Eingangskorb. Eine Erkennung wiederkehrender Abbuchungen gibt es nicht.
+- **Kategorien ohne Steckbrief**: der Eingangskorb, im Lesemodell (ohne Aufrufer in der Produktion, angeschlossen erst mit factsheets-rxszj)
+  die Kategorien der Seite Kategorien ohne die in BB deaktivierten und ohne die mit Steckbrief. Eine Erkennung
+  wiederkehrender Abbuchungen gibt es nicht.
 - **Vertrag**: immer die Fachseite (der Handyvertrag). Für Absprachen zwischen Diensten heißt es „Schnittstelle“. Im
   Code ist „Vertrag“ für JSON-Verträge belegt.
+- **Lesemodell der Steckbriefe**: `FactsheetApi.getFactsheetOverview` (ohne Aufrufer in der Produktion, angeschlossen erst mit factsheets-rxszj)
+  liefert alle Steckbriefe mit Name und Gruppe der Kategorie, dem Target der Kategorie im laufenden Monat (Betrag,
+  Rhythmus, Monatswert über `monthlyValue`, ohne Target kein Betrag), dem Namen der Person, dem Kündigungstermin für
+  heute und der Zahl der Steckbriefe an derselben Kategorie, dazu die Kategorien ohne Steckbrief, und Steckbriefe
+  einer deaktivierten Kategorie tragen dort das Merkmal deaktiviert.
 
 ## Aggregates
 - **Steckbrief**: gehört zu genau einer Kategorie und hat genau eine Art und einen Zustand. Zustand und kein Ereignis
-  (ADR 0083). Die innere Form klärt das Modeling.
+  (ADR 0083): eine Zeile in der Tabelle `factsheets` mit Anlage- und Änderungszeitpunkt. Anlegen, als Ganzes
+  bearbeiten (kein Feld-Patch) und löschen gehen über `saveFactsheet` und `deleteFactsheet` (ohne Aufrufer in der Produktion, angeschlossen erst mit factsheets-rxszj),
+  und zwar nur an eine Kategorie aus BBs Kategorienliste mit Art `Normal`, die in YNAB nicht gelöscht ist. Das Ende
+  eines Vertrags ist der Zustand beendet. Eine abgelehnte Eingabe meldet alle Gründe auf einmal und speichert nichts
+  (ohne Aufrufer in der Produktion, angeschlossen erst mit factsheets-rxszj). `factsheets` schreibt in keine Tabelle von `budgeting` oder `ledger`
+  und hängt nichts an `events`.
 
 ## Key events
 Keine. Ein Steckbrief bewegt kein Geld (ADR 0083).
 
 ## Key commands
-Noch keine. Erste Version: Steckbrief anlegen und bearbeiten.
+Im Vertrag `FactsheetApi` (factsheets-bzan0), ohne Aufrufer in der Produktion, angeschlossen erst mit factsheets-rxszj: `saveFactsheet` (anlegen ohne Id oder als Ganzes bearbeiten), `deleteFactsheet`, `addPerson`, `renamePerson`, `removePerson`.
 
 ## Relationships with other contexts
 - **Liest `budgeting`**: Kategorienliste und Target (Betrag, Rhythmus). Schreibt dort nichts.
@@ -88,4 +111,4 @@ in Code noch in Tests, Fixtures, Doku oder Commits.
   ihn als gemeinsamen Betrag. Braucht der einzelne Steckbrief einen eigenen Betrag (weicht das Nicht-Ziel auf), oder
   teilt man dann die Kategorie? (open since 2026-12-14)
 - Nutzt Lena die Übersicht mit? Befund 2026-12-14: Sie nutzt BB heute gar nicht. (open since 2026-12-14)
-- Was passiert mit den Steckbriefen einer deaktivierten Kategorie? (open since 2026-12-14)
+- Steckbriefe einer deaktivierten Kategorie bleiben lesbar und tragen im Lesemodell das Merkmal deaktiviert (Lesemodell ohne Aufrufer in der Produktion, angeschlossen erst mit factsheets-rxszj). Wie die Seite sie zeigt, legt die Task der Seite fest.

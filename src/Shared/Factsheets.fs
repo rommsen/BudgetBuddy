@@ -1,0 +1,223 @@
+/// Die Steckbriefe (Context `factsheets`, ADR 0116, factsheets-bzan0): Typen, Remoting-Formen und die reine
+/// Terminregel für den Kündigungstermin. Ein Steckbrief ist Zustand, kein Ereignis (ADR 0083): Er beschreibt einen
+/// Vertrag und bewegt kein Geld. Kategorie und Target liest der Kontext aus `budgeting`, er schreibt dort nichts.
+module Shared.Factsheets
+
+open System
+open Shared.Domain
+open Shared.Budgeting
+
+// ============================================
+// Steckbrief
+// ============================================
+
+/// Die Art eines Steckbriefs. In dieser Version haben alle Arten dieselben Felder. Bei den vertragsartigen
+/// (alle außer `Free`) ist der Anbieter Pflicht.
+type FactsheetKind =
+    | Insurance
+    | Subscription
+    | OtherContract
+    | Free
+
+/// Ist die Art vertragsartig (Versicherung, Abo, sonstiger Vertrag)? Dann ist der Anbieter Pflicht.
+let isContractLike (kind: FactsheetKind) : bool =
+    match kind with
+    | Insurance
+    | Subscription
+    | OtherContract -> true
+    | Free -> false
+
+/// Der Zustand eines Steckbriefs, von Hand gesetzt. Beim Anlegen ist die Vorgabe `Running` (`newFactsheetSave`).
+type FactsheetState =
+    | Running
+    | Cancelled
+    | Ended
+
+/// Die Einheit der Kündigungsfrist.
+type NoticeUnit =
+    | NoticeDays
+    | NoticeWeeks
+    | NoticeMonths
+
+/// Die Kündigungsfrist: Zahl und Einheit.
+type NoticePeriod = { Count: int; Unit: NoticeUnit }
+
+/// Ein gespeicherter Steckbrief. Alle Felder außer Art und Kategorie dürfen fehlen. „Läuft bis“ ist ein
+/// Kalendertag ohne Uhrzeit.
+type Factsheet = {
+    Id: Guid
+    /// Der Anker: die Kategorie aus BBs Kategorienliste (ADR 0111). Eine Kategorie kann mehrere Steckbriefe tragen.
+    CategoryId: Guid
+    Kind: FactsheetKind
+    State: FactsheetState
+    Provider: string option
+    /// Kunden- oder Vertragsnummer.
+    CustomerNumber: string option
+    /// „Läuft bis“: das Ende der gespeicherten Periode. Die Terminregel verändert es nie.
+    RunsUntil: DateTime option
+    /// „Verlängert sich um“ in Monaten.
+    RenewsByMonths: int option
+    NoticePeriod: NoticePeriod option
+    PortalUrl: string option
+    CancellationUrl: string option
+    Note: string option
+    /// „Läuft auf“: die Person aus der Personenliste des Kontexts.
+    PersonId: Guid option
+    CreatedAt: DateTime
+    ChangedAt: DateTime
+}
+
+/// Anlegen (`Id = None`) oder Bearbeiten eines ganzen Steckbriefs (kein Feld-Patch).
+type FactsheetSave = {
+    Id: Guid option
+    CategoryId: Guid
+    Kind: FactsheetKind
+    State: FactsheetState
+    Provider: string option
+    CustomerNumber: string option
+    RunsUntil: DateTime option
+    RenewsByMonths: int option
+    NoticePeriod: NoticePeriod option
+    PortalUrl: string option
+    CancellationUrl: string option
+    Note: string option
+    PersonId: Guid option
+}
+
+/// Ein neuer, leerer Steckbrief an `categoryId`: Zustand läuft, alle freien Felder leer.
+let newFactsheetSave (categoryId: Guid) (kind: FactsheetKind) : FactsheetSave =
+    { Id = None
+      CategoryId = categoryId
+      Kind = kind
+      State = Running
+      Provider = None
+      CustomerNumber = None
+      RunsUntil = None
+      RenewsByMonths = None
+      NoticePeriod = None
+      PortalUrl = None
+      CancellationUrl = None
+      Note = None
+      PersonId = None }
+
+// ============================================
+// Personen
+// ============================================
+
+/// Eine Person, auf die ein Vertrag läuft. Kein Nutzer: Die Liste hat nichts mit der Anmeldung zu tun.
+type Person = { Id: Guid; Name: string; Position: int }
+
+/// Eine Person umbenennen.
+type PersonRename = { Id: Guid; Name: string }
+
+// ============================================
+// Terminregel
+// ============================================
+
+/// Das Ergebnis der Terminregel für einen Steckbrief an einem Tag.
+type Deadline =
+    /// Kündbar bis `lastDay` (der Tag selbst zählt noch), dann endet der Vertrag am `periodEnd`.
+    | CancelBy of periodEnd: DateTime * lastDay: DateTime
+    /// Ohne „läuft bis“, mit Frist: jederzeit kündbar, frühestes Ende heute plus Frist.
+    | CancelAnytime of earliestEnd: DateTime
+    /// Endet von selbst oder ist gekündigt: endet an diesem Tag.
+    | EndsOn of DateTime
+    /// Das Ende liegt vor heute.
+    | ExpiredOn of DateTime
+    /// Kein Termin (beendet, oder weder „läuft bis“ noch Frist).
+    | NoDeadline
+
+/// Das Ende der Periode `n` (0 ist die gespeicherte): immer vom gespeicherten Datum aus mit n mal der Verlängerung,
+/// damit der Tag am Monatsende nicht wandert (31.01. plus ein Monat ist der letzte Tag im Februar, plus zwei Monate
+/// der 31.03.).
+let periodEnd (runsUntil: DateTime) (renewsByMonths: int) (n: int) : DateTime =
+    runsUntil.Date.AddMonths(n * renewsByMonths)
+
+/// Der letzte Tag für die Kündigung zum Ende `periodEnd`: das Ende minus Frist, ohne Frist das Ende selbst.
+let lastCancellationDay (periodEnd: DateTime) (notice: NoticePeriod option) : DateTime =
+    match notice with
+    | None -> periodEnd.Date
+    | Some { Count = count; Unit = NoticeDays } -> periodEnd.Date.AddDays(float -count)
+    | Some { Count = count; Unit = NoticeWeeks } -> periodEnd.Date.AddDays(float (-7 * count))
+    | Some { Count = count; Unit = NoticeMonths } -> periodEnd.Date.AddMonths(-count)
+
+/// Heute plus Frist: das früheste Ende eines jederzeit kündbaren Vertrags.
+let private plusNotice (today: DateTime) (notice: NoticePeriod) : DateTime =
+    match notice.Unit with
+    | NoticeDays -> today.AddDays(float notice.Count)
+    | NoticeWeeks -> today.AddDays(float (7 * notice.Count))
+    | NoticeMonths -> today.AddMonths(notice.Count)
+
+/// Die Terminregel für einen laufenden Vertrag, rein, `today` als Parameter (Kalendertag in Europe/Berlin):
+/// - mit „läuft bis“ und Verlängerung: die erste Periode, deren letzter Kündigungstag heute oder später liegt;
+/// - mit „läuft bis“ ohne Verlängerung: endet am Datum, liegt es vor heute, abgelaufen;
+/// - ohne „läuft bis“, mit Frist: jederzeit kündbar zu heute plus Frist;
+/// - ohne beides: kein Termin.
+let runningDeadline
+    (today: DateTime)
+    (runsUntil: DateTime option)
+    (renewsByMonths: int option)
+    (notice: NoticePeriod option)
+    : Deadline =
+    let today = today.Date
+    match runsUntil, renewsByMonths, notice with
+    | Some until, Some months, _ when months > 0 ->
+        let until = until.Date
+        // Alle Perioden, deren Ende vor dem laufenden Monat liegt, haben ihren Stichtag sicher verpasst: dort beginnt
+        // die Suche, damit ein altes Datum keine lange Schleife braucht.
+        let monthsBefore = (today.Year - until.Year) * 12 + today.Month - until.Month
+        let start = if monthsBefore > 1 then (monthsBefore - 1) / months else 0
+        let rec find (n: int) =
+            let ending = periodEnd until months n
+            let lastDay = lastCancellationDay ending notice
+            if lastDay >= today then CancelBy (ending, lastDay) else find (n + 1)
+        find start
+    | Some until, _, _ -> if until.Date >= today then EndsOn until.Date else ExpiredOn until.Date
+    | None, _, Some period -> CancelAnytime (plusNotice today period)
+    | None, _, None -> NoDeadline
+
+/// Die Terminregel nach Zustand: läuft nach `runningDeadline`; gekündigt endet am „läuft bis“ (vor heute:
+/// abgelaufen, ohne Datum kein Termin); beendet hat keinen Termin. Das gespeicherte „läuft bis“ bleibt unverändert.
+let deadlineOf (today: DateTime) (factsheet: Factsheet) : Deadline =
+    match factsheet.State with
+    | Running -> runningDeadline today factsheet.RunsUntil factsheet.RenewsByMonths factsheet.NoticePeriod
+    | Cancelled ->
+        match factsheet.RunsUntil with
+        | Some until when until.Date >= today.Date -> EndsOn until.Date
+        | Some until -> ExpiredOn until.Date
+        | None -> NoDeadline
+    | Ended -> NoDeadline
+
+// ============================================
+// Lesemodell
+// ============================================
+
+/// Das Target der Kategorie, wie die Seite es zeigt: Betrag, Rhythmus und Monatswert (`monthlyValue`). Der Kontext
+/// speichert keinen Betrag.
+type FactsheetTarget = { Goal: Money; Rhythm: TargetRhythm; MonthlyValue: Money option }
+
+/// Ein Steckbrief für die Seite.
+type FactsheetView = {
+    Factsheet: Factsheet
+    CategoryName: string
+    GroupName: string option
+    /// Die Kategorie ist in BB deaktiviert (selbst oder über ihre Gruppe), in YNAB gelöscht oder steht nicht mehr in
+    /// BBs Liste. Der Steckbrief bleibt lesbar.
+    CategoryDeactivated: bool
+    /// Das Target der Kategorie im laufenden Monat, `None` ohne Target.
+    Target: FactsheetTarget option
+    PersonName: string option
+    /// Das Ergebnis der Terminregel für heute (Europe/Berlin).
+    Deadline: Deadline
+    /// Wie viele Steckbriefe an derselben Kategorie hängen (Sammeltopf), mindestens 1.
+    FactsheetsOnCategory: int
+}
+
+/// Eine aktive Kategorie ohne Steckbrief: der Eingangskorb.
+type CategoryWithoutFactsheet = { CategoryId: Guid; CategoryName: string; GroupName: string }
+
+/// Das Lesemodell der Seite Steckbriefe.
+type FactsheetOverview = {
+    Factsheets: FactsheetView list
+    CategoriesWithoutFactsheet: CategoryWithoutFactsheet list
+}

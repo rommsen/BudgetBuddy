@@ -56,6 +56,8 @@ let private pipelineCalls : Map<string, HttpMethod * string * string option> =
         "BudgetApi", (HttpMethod.Post, "/api/BudgetApi/getBudgetMonth", Some "[\"kein-monat\"]")
         // budgeting-pscgb: ein leerer Name wird an der Grenze abgelehnt, ohne Settings und YNAB.
         "CategoryApi", (HttpMethod.Post, "/api/CategoryApi/saveCategoryGroup", Some "[{\"GroupId\":null,\"Name\":\"\"}]")
+        // factsheets-bzan0: die Personenliste der Steckbriefe, ohne Einrichtung lesbar.
+        "FactsheetApi", (HttpMethod.Post, "/api/FactsheetApi/getPersons", Some "[]")
     ]
 
 let private withTestHost (body: HttpClient -> unit) =
@@ -63,6 +65,7 @@ let private withTestHost (body: HttpClient -> unit) =
     EventStore.initializeSchema ()
     Ledger.Persistence.initializeLedgerSchema ()
     Budgeting.Persistence.initializeBudgetingSchema ()
+    Server.Factsheets.Persistence.initializeFactsheetsSchema ()
     let builder = WebApplication.CreateBuilder()
     builder.WebHost.UseTestServer() |> ignore
     builder.Services.AddGiraffe() |> ignore

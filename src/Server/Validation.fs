@@ -1086,3 +1086,116 @@ let validatePinnedCategories (known: Set<Guid>) (categoryIds: Guid list) : Resul
               if categoryId <> Guid.Empty && not (Set.contains categoryId known) then
                   pinnedCategoryUnknownText categoryId ]
     if errors.IsEmpty then Ok () else Error errors
+
+// ============================================
+// Steckbriefe (factsheets-bzan0, ADR 0116)
+// ============================================
+
+open Shared.Factsheets
+
+let FactsheetProviderMaxLength = 200
+let FactsheetCustomerNumberMaxLength = 200
+let FactsheetUrlMaxLength = 2000
+let FactsheetNoteMaxLength = 4000
+let PersonNameMaxLength = 80
+let RenewsByMonthsMax = 120
+
+let FactsheetCategoryUnknownText = "Die Kategorie gibt es in BBs Kategorienliste nicht."
+let FactsheetPersonUnknownText = "Die Person gibt es nicht mehr."
+let FactsheetProviderRequiredText = "Bei Versicherung, Abo und sonstigem Vertrag ist der Anbieter Pflicht."
+let FactsheetProviderTooLongText = $"Der Anbieter hat höchstens {FactsheetProviderMaxLength} Zeichen."
+let FactsheetCustomerNumberTooLongText = $"Die Kunden- oder Vertragsnummer hat höchstens {FactsheetCustomerNumberMaxLength} Zeichen."
+let FactsheetNoteTooLongText = $"Die Notiz hat höchstens {FactsheetNoteMaxLength} Zeichen."
+let FactsheetPortalUrlInvalidText = "Der Portal-Link muss eine vollständige Adresse mit http:// oder https:// sein."
+let FactsheetCancellationUrlInvalidText = "Der Kündigungslink muss eine vollständige Adresse mit http:// oder https:// sein."
+let FactsheetPortalUrlTooLongText = $"Der Portal-Link hat höchstens {FactsheetUrlMaxLength} Zeichen."
+let FactsheetCancellationUrlTooLongText = $"Der Kündigungslink hat höchstens {FactsheetUrlMaxLength} Zeichen."
+let FactsheetRenewsByMonthsText = $"„Verlängert sich um“ liegt zwischen 1 und {RenewsByMonthsMax} Monaten."
+let FactsheetNoticeNotPositiveText = "Die Kündigungsfrist muss größer als 0 sein."
+let FactsheetNoticeTooLongText = "Die Kündigungsfrist ist höchstens 24 Monate, 104 Wochen oder 730 Tage."
+let FactsheetRunsUntilOutOfRangeText = "„Läuft bis“ liegt zwischen dem Jahr 1900 und dem Jahr 2999."
+let PersonNameLengthText = $"Der Name einer Person hat 1 bis {PersonNameMaxLength} Zeichen."
+let PersonNameTakenText = "Diesen Namen hat schon eine andere Person."
+
+/// Ein leerer oder nur aus Leerzeichen bestehender Text gilt als nicht gesetzt, sonst ohne Rand.
+let private trimmedText (text: string option) : string option =
+    text
+    |> Option.bind (fun t -> if String.IsNullOrWhiteSpace t then None else Some (t.Trim()))
+
+/// Texte ohne Rand, leere als nicht gesetzt, „läuft bis“ ohne Uhrzeit.
+let normalizeFactsheetSave (save: FactsheetSave) : FactsheetSave =
+    { save with
+        Provider = trimmedText save.Provider
+        CustomerNumber = trimmedText save.CustomerNumber
+        RunsUntil = save.RunsUntil |> Option.map (fun d -> d.Date)
+        PortalUrl = trimmedText save.PortalUrl
+        CancellationUrl = trimmedText save.CancellationUrl
+        Note = trimmedText save.Note }
+
+/// Nur absolute `http`- und `https`-Adressen mit Host. `javascript:`, `data:` und alles andere fallen durch, damit nie
+/// ein solcher Link in die Oberfläche kommt.
+let isWebUrl (text: string) : bool =
+    match Uri.TryCreate(text, UriKind.Absolute) with
+    | true, uri ->
+        (uri.Scheme = Uri.UriSchemeHttp || uri.Scheme = Uri.UriSchemeHttps)
+        && not (String.IsNullOrEmpty uri.Host)
+    | _ -> false
+
+let private urlErrors (invalidText: string) (tooLongText: string) (url: string option) : string list =
+    match url with
+    | None -> []
+    | Some u when u.Length > FactsheetUrlMaxLength -> [ tooLongText ]
+    | Some u when not (isWebUrl u) -> [ invalidText ]
+    | Some _ -> []
+
+let private noticeErrors (notice: NoticePeriod option) : string list =
+    match notice with
+    | None -> []
+    | Some period when period.Count <= 0 -> [ FactsheetNoticeNotPositiveText ]
+    | Some period ->
+        let max =
+            match period.Unit with
+            | NoticeDays -> 730
+            | NoticeWeeks -> 104
+            | NoticeMonths -> 24
+        if period.Count > max then [ FactsheetNoticeTooLongText ] else []
+
+/// Prüft einen Steckbrief an der API-Grenze und sammelt alle Fehler. `knownCategories` sind die Kategorien aus BBs
+/// Kategorienliste, an die ein Steckbrief darf, `knownPersons` die Personen des Kontexts. Ok trägt den normalisierten
+/// Steckbrief (`normalizeFactsheetSave`).
+let validateFactsheet (knownCategories: Set<Guid>) (knownPersons: Set<Guid>) (raw: FactsheetSave) : Result<FactsheetSave, string list> =
+    let save = normalizeFactsheetSave raw
+    let tooLong (max: int) (text: string) (value: string option) =
+        match value with
+        | Some v when v.Length > max -> [ text ]
+        | _ -> []
+    let errors =
+        [ if not (knownCategories.Contains save.CategoryId) then FactsheetCategoryUnknownText
+          match save.PersonId with
+          | Some person when not (knownPersons.Contains person) -> FactsheetPersonUnknownText
+          | _ -> ()
+          if isContractLike save.Kind && save.Provider.IsNone then FactsheetProviderRequiredText
+          yield! tooLong FactsheetProviderMaxLength FactsheetProviderTooLongText save.Provider
+          yield! tooLong FactsheetCustomerNumberMaxLength FactsheetCustomerNumberTooLongText save.CustomerNumber
+          match save.RunsUntil with
+          | Some date when date.Year < 1900 || date.Year > 2999 -> FactsheetRunsUntilOutOfRangeText
+          | _ -> ()
+          match save.RenewsByMonths with
+          | Some months when months < 1 || months > RenewsByMonthsMax -> FactsheetRenewsByMonthsText
+          | _ -> ()
+          yield! noticeErrors save.NoticePeriod
+          yield! urlErrors FactsheetPortalUrlInvalidText FactsheetPortalUrlTooLongText save.PortalUrl
+          yield! urlErrors FactsheetCancellationUrlInvalidText FactsheetCancellationUrlTooLongText save.CancellationUrl
+          yield! tooLong FactsheetNoteMaxLength FactsheetNoteTooLongText save.Note ]
+    if errors.IsEmpty then Ok save else Error errors
+
+/// Prüft den Namen einer Person: ohne Rand 1 bis 80 Zeichen, eindeutig ohne Rücksicht auf Groß- und Kleinschreibung.
+/// `otherNames` sind die Namen der übrigen Personen. Ok trägt den Namen ohne Rand.
+let validatePersonName (otherNames: string list) (raw: string) : Result<string, string list> =
+    let name = (raw |> Option.ofObj |> Option.defaultValue "").Trim()
+    let folded = name.ToLowerInvariant()
+    let errors =
+        [ if name.Length < 1 || name.Length > PersonNameMaxLength then PersonNameLengthText
+          if name.Length > 0 && otherNames |> List.exists (fun other -> other.Trim().ToLowerInvariant() = folded) then
+              PersonNameTakenText ]
+    if errors.IsEmpty then Ok name else Error errors
