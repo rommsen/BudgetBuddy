@@ -55,8 +55,10 @@ Die Steckbriefe hängen am Budget und am Kassenbuch und kommen ohne sie nicht au
 - **Lesemodell der Steckbriefe**: `FactsheetApi.getFactsheetOverview` (ohne Aufrufer in der Produktion, angeschlossen erst mit factsheets-rxszj)
   liefert alle Steckbriefe mit Name und Gruppe der Kategorie, dem Target der Kategorie im laufenden Monat (Betrag,
   Rhythmus, Monatswert über `monthlyValue`, ohne Target kein Betrag), dem Namen der Person, dem Kündigungstermin für
-  heute und der Zahl der Steckbriefe an derselben Kategorie, dazu die Kategorien ohne Steckbrief, und Steckbriefe
-  einer deaktivierten Kategorie tragen dort das Merkmal deaktiviert.
+  heute und der Zahl der Steckbriefe an derselben Kategorie, dazu die Kategorien ohne Steckbrief. Jeder Steckbrief
+  trägt dort den Zustand seiner Kategorie (`AnchorState`: aktiv, in BB deaktiviert, in YNAB gelöscht, nicht in BBs
+  Liste; ohne Aufrufer in der Produktion, angeschlossen erst mit factsheets-rxszj), und ohne Eintrag in BBs Liste fehlt
+  der Name der Kategorie.
 
 ## Aggregates
 - **Steckbrief**: gehört zu genau einer Kategorie und hat genau eine Art und einen Zustand. Zustand und kein Ereignis
@@ -111,4 +113,4 @@ in Code noch in Tests, Fixtures, Doku oder Commits.
   ihn als gemeinsamen Betrag. Braucht der einzelne Steckbrief einen eigenen Betrag (weicht das Nicht-Ziel auf), oder
   teilt man dann die Kategorie? (open since 2026-12-14)
 - Nutzt Lena die Übersicht mit? Befund 2026-12-14: Sie nutzt BB heute gar nicht. (open since 2026-12-14)
-- Steckbriefe einer deaktivierten Kategorie bleiben lesbar und tragen im Lesemodell das Merkmal deaktiviert (Lesemodell ohne Aufrufer in der Produktion, angeschlossen erst mit factsheets-rxszj). Wie die Seite sie zeigt, legt die Task der Seite fest.
+- Steckbriefe einer deaktivierten, in YNAB gelöschten oder nicht mehr gelisteten Kategorie bleiben lesbar und tragen im Lesemodell den Zustand der Kategorie (`AnchorState`; Lesemodell ohne Aufrufer in der Produktion, angeschlossen erst mit factsheets-rxszj). Wie die Seite sie zeigt, legt die Task der Seite fest.

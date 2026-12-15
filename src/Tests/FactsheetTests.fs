@@ -142,11 +142,11 @@ let factsheetTests =
                   CreatedAt = FactsheetFixture.now
                   ChangedAt = FactsheetFixture.now }
                 "alle Felder"
-            Expect.equal view.CategoryName "Hausrat" "Kategorie"
+            Expect.equal view.CategoryName (Some "Hausrat") "Kategorie"
             Expect.equal view.GroupName (Some "Verträge") "Gruppe"
             Expect.equal view.PersonName (Some "Kim") "Person"
             Expect.equal view.Deadline (EndsOn (DateTime(2027, 6, 30))) "gekündigt: endet am"
-            Expect.isFalse view.CategoryDeactivated "aktiv"
+            Expect.equal view.Anchor Active "aktiv"
 
         testCase "ein Steckbrief mit jedem optionalen Feld leer kommt leer aus der Datenbank zurück" <| fun () ->
             let anchor, connect = FactsheetFixture.isolated ()
@@ -281,8 +281,8 @@ let factsheetTests =
             api.saveFactsheet { newFactsheetSave category Subscription with Provider = Some "Beispiel Verlag" } |> run |> ok "anlegen" |> ignore
             Budgeting.Persistence.setCategoryGroupActiveOn anchor group false FactsheetFixture.now
             let view = (overview api).Factsheets |> List.exactlyOne
-            Expect.isTrue view.CategoryDeactivated "über die Gruppe deaktiviert"
-            Expect.equal view.CategoryName "Zeitung" "lesbar"
+            Expect.equal view.Anchor DeactivatedInBb "über die Gruppe deaktiviert"
+            Expect.equal view.CategoryName (Some "Zeitung") "lesbar"
             let edited = { newFactsheetSave view.Factsheet.CategoryId Free with Id = Some view.Factsheet.Id }
             Expect.equal
                 (api.saveFactsheet edited |> run)
