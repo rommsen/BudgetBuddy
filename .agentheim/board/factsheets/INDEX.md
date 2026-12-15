@@ -11,18 +11,18 @@ Catalog of this bounded context's tasks by status.
 
 <!-- task-counts:start -->
 - **Backlog:** 2
-- **Todo:** 1
-- **Doing:** 0
+- **Todo:** 0
+- **Doing:** 1
 - **Done:** 4
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **factsheets-rxszj** — "Seite Steckbriefe als fünfter Ort „Steckbrief“: Karten nach Kategorie oder nächster Kündigung, Filter nach Art, Sammeltopf, Eingangskorb mit „Keiner nötig“, Panel und BottomSheet zum Lesen, Anlegen, Bearbeiten und Löschen, nach der freigegebenen Skizze" (feature) — `todo/factsheets-rxszj-seite-steckbriefe.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **factsheets-rxszj** — "Seite Steckbriefe als fünfter Ort „Steckbrief“: Karten nach Kategorie oder nächster Kündigung, Filter nach Art, Sammeltopf, Eingangskorb mit „Keiner nötig“, Panel und BottomSheet zum Lesen, Anlegen, Bearbeiten und Löschen, nach der freigegebenen Skizze" (feature) — `doing/factsheets-rxszj-seite-steckbriefe.md`
 <!-- doing-list:end -->
 
 ### Done (most recent first; older entries kept for prior-art search)
