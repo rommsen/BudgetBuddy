@@ -1,7 +1,7 @@
 ---
 id: factsheets-bzan0
 title: "Steckbriefe im Server: Tabelle und Endpoints zum Anlegen, Bearbeiten und Löschen mit Validierung, Personenliste für „läuft auf“, Terminrechnung als reine Regel in Shared, Lesemodell mit Kategorie, Target und Eingangskorb"
-status: backlog
+status: todo
 type: feature
 context: factsheets
 created: 2026-12-14

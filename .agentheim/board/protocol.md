@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-15 11:18 -- Modeling / Promoted: factsheets-bzan0 - "Steckbriefe im Server: Tabelle und Endpoints zum Anlegen, Bearbeiten und Löschen mit Validierung, Personenliste für „läuft auf“, Terminrechnung als reine Regel in Shared, Lesemodell mit Kategorie, Target und Eingangskorb"
+
+**Type:** Modeling / Promote
+**BC:** factsheets
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-15 10:32 -- Work session ended
 
 **Type:** Work / Session end
