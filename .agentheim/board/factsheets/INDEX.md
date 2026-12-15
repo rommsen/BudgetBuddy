@@ -10,14 +10,15 @@ Catalog of this bounded context's tasks by status.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 3
-- **Todo:** 0
+- **Backlog:** 2
+- **Todo:** 1
 - **Doing:** 0
 - **Done:** 4
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **factsheets-rxszj** — "Seite Steckbriefe als fünfter Ort „Steckbrief“: Karten nach Kategorie oder nächster Kündigung, Filter nach Art, Sammeltopf, Eingangskorb mit „Keiner nötig“, Panel und BottomSheet zum Lesen, Anlegen, Bearbeiten und Löschen, nach der freigegebenen Skizze" (feature) — `todo/factsheets-rxszj-seite-steckbriefe.md`
 <!-- todo-list:end -->
 
 ### Doing
@@ -48,7 +49,6 @@ prior-art matcher additionally checks `done-archive/` when present.
 <!-- backlog-list:start -->
 - **factsheets-y7vwa** — "Kann-Sammlung factsheets" (chore) — `backlog/factsheets-y7vwa-kann-sammlung-factsheets.md`
 - **factsheets-zpdet** — "Steckbriefe verzahnen: vom Inspektor der Budget-Seite zum Steckbrief der Kategorie und vom Steckbrief zur Kategorie im Budget und zu ihren Buchungen" (feature) — `backlog/factsheets-zpdet-verzahnung-budget-und-kassenbuch.md`
-- **factsheets-rxszj** — "Seite Steckbriefe als fünfter Ort: Karten mit Filter nach Art, Eingangskorb „Kategorien ohne Steckbrief“, Panel zum Anlegen und Bearbeiten, Personen in den Einstellungen, nach der freigegebenen Skizze" (feature) — `backlog/factsheets-rxszj-seite-steckbriefe.md`
 <!-- backlog-list:end -->
 
 ## Pointers
