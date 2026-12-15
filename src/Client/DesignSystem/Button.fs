@@ -709,6 +709,38 @@ let figureBlock (testId: string) (compact: bool) (tone: FigureBlockTone) (childr
         prop.children children
     ]
 
+/// Die Farbe des Betrags im Block: Grün über 0 (`success`), gedämpft bei 0 (`text-muted`), Rot unter 0 (`error`).
+type FigureAmountTone =
+    | FigurePositive
+    | FigureZero
+    | FigureNegative
+
+/// Ein Pfeil „›“ hinter einem Text, der weiterführt: nur Zeichen, kein Teil des Namens (`aria-hidden`).
+let private forwardMark () = Html.span [ prop.ariaHidden true; prop.text "›" ]
+
+/// Betrag und Bezeichnung im Block Zu verteilen (budgeting-xq9zb): der Betrag Mono 600 in der Farbe von `tone`,
+/// Zeilenhöhe rund 1,1 auf ganze Pixel (am PC 22 px auf 24 px, am Handy (`compact`) 24 px auf 26 px; mit 1,1 genau wäre
+/// der haftende Kopf 66,19 px hoch und eine Zeile am unteren Rand stünde nach dem Scrollen um einen Bruchteil eines
+/// Pixels aus dem Bild, Tasten-Sweep T7); darunter `label` 12 px in `text-primary`. `amountText` ist schon formatiert
+/// (mit €).
+let figureAmount (compact: bool) (tone: FigureAmountTone) (amountText: string) (label: string) =
+    let size = if compact then "text-2xl leading-[26px]" else $"{FontSizes.drillAmount} leading-6"
+    let color =
+        match tone with
+        | FigurePositive -> Colors.success
+        | FigureZero -> Colors.textMuted
+        | FigureNegative -> Colors.error
+    Html.span [
+        prop.className "flex flex-col items-start"
+        prop.children [
+            Html.span [
+                prop.className $"font-mono font-semibold tabular-nums whitespace-nowrap {size} {color}"
+                prop.text amountText
+            ]
+            Html.span [ prop.className $"{FontSizes.xs} {Colors.textPrimary} whitespace-nowrap"; prop.text label ]
+        ]
+    ]
+
 /// Der Knopf im grünen Block („Verteilen“): gefüllt Grün wie `SuccessFill`, am PC 36 px hoch, 14 px seitlich, Radius
 /// 8 px, am Handy (`compact`) 48 px hoch, 18 px seitlich, Radius 10 px. `disabled`: gesperrt (`disabled`, gedämpft, ohne
 /// Hover), etwa während eines Monatswechsels.
@@ -726,9 +758,10 @@ let figureAction (testId: string) (compact: bool) (text: string) (disabled: bool
 
 /// Eine Kennzahl mit Aufforderung (budgeting-q8m4z, als Block seit budgeting-xq9zb): Zu verteilen im Minus im Kopf der
 /// Budget-Seite, der ganze Block ist ein Knopf. Form wie `figureBlock` (`compact` am Handy), rote Kante auf rot getöntem
-/// Grund, beim Darüberfahren kräftiger getönt wie `Danger` (`bg-error/20`), Inhalt vom Aufrufer; gesperrt ohne Wirkung
-/// und ohne Hover.
-let alertFigure (testId: string) (ariaLabel: string) (compact: bool) (disabled: bool) (onClick: unit -> unit) (children: ReactElement list) =
+/// Grund, beim Darüberfahren kräftiger getönt wie `Danger` (`bg-error/20`); gesperrt ohne Wirkung und ohne Hover. Links
+/// `figure` (`figureAmount`), rechts die Aufforderung `prompt` 12 px `text-primary` mit „›“ („Ausgleichen ›“); den Namen
+/// trägt `ariaLabel` („Zu verteilen -182,90 €, ausgleichen“).
+let alertFigure (testId: string) (ariaLabel: string) (compact: bool) (disabled: bool) (onClick: unit -> unit) (figure: ReactElement) (prompt: string) =
     Html.button [
         prop.type' "button"
         prop.custom ("data-testid", testId)
@@ -736,7 +769,13 @@ let alertFigure (testId: string) (ariaLabel: string) (compact: bool) (disabled: 
         prop.disabled disabled
         prop.className $"{figureBlockShape compact} text-left border {Borders.error} {Backgrounds.errorSubtle} enabled:hover:bg-error/20 transition-colors cursor-pointer touch-manipulation disabled:cursor-default"
         prop.onClick (fun _ -> onClick ())
-        prop.children children
+        prop.children [
+            figure
+            Html.span [
+                prop.className $"{FontSizes.xs} {Colors.textPrimary} whitespace-nowrap"
+                prop.children [ Html.text $"{prompt} "; forwardMark () ]
+            ]
+        ]
     ]
 
 /// Die Klassen einer Zeile `von` oder `nach`, wählbar oder fest: Text und Betrag brechen um.
@@ -797,13 +836,15 @@ let private dueFaceClass (state: DueState) (compact: bool) =
     match state, compact with
     | DueActive, _ -> "h-[30px] rounded-[15px] border px-3 bg-accent/12 border-accent text-accent group-hover:bg-accent/20"
     | DueOpen, false -> "h-[30px] rounded-[15px] border px-3 bg-attention/14 border-attention/50 text-attention group-hover:bg-attention/20"
-    | DueOpen, true -> "text-attention group-hover:text-text-primary"
+    // Am Handy kein Hover-Wechsel: nach dem Tippen bliebe `text-primary` stehen, bis woanders getippt wird.
+    | DueOpen, true -> "text-attention md:group-hover:text-text-primary"
 
 /// Ein Eintrag der Zeile Monatserster, der etwas zu tun hat („28 Targets prüfen“). Am PC eine Pille 30 px hoch, Radius
 /// 15 px, 12 px seitlich, 13 px Schrift: offen Fläche `attention` 14 %, Rand `attention` 50 %, Schrift `attention`;
 /// aktiv Fläche `accent` 12 %, Rand und Schrift `accent`. Am Handy (`compact`) offen ein Textknopf 13 px in `attention`
 /// ohne Fläche, aktiv dieselbe Pille wie am PC; die Trefferfläche ist dort 48 px hoch. `title`: ein Tooltip, etwa die
-/// Meldung, wenn die Zahl nicht lesbar ist; `ariaLabel`: der Name, wenn der sichtbare Text nicht reicht.
+/// Meldung, wenn die Zahl nicht lesbar ist; `ariaLabel`: der Name, wenn der sichtbare Text nicht reicht. Endet `text` auf
+/// „ ›“ (die Kurzform am Handy), steht der Pfeil als eigenes Zeichen mit `aria-hidden`: der Name bleibt der Text ohne Pfeil.
 let dueEntry
     (testId: string)
     (compact: bool)
@@ -831,7 +872,14 @@ let dueEntry
         prop.children [
             Html.span [
                 prop.className $"inline-flex items-center whitespace-nowrap {FontSizes.compact} transition-colors {dueFaceClass state compact}"
-                prop.text text
+                prop.children [
+                    if text.EndsWith " ›" then
+                        Html.text (text.Substring(0, text.Length - 2))
+                        // In `inline-flex` fiele ein Leerzeichen am Textende weg; der Abstand kommt als Rand.
+                        Html.span [ prop.ariaHidden true; prop.className "ml-1"; prop.text "›" ]
+                    else
+                        Html.text text
+                ]
             ]
         ]
     ]
@@ -898,8 +946,10 @@ let quietText (testId: string) (text: string) (onClick: unit -> unit) = textButt
 /// den der Aufrufer nach dem Stand setzt, ohne `aria-expanded` und `aria-pressed` (wie `pinToggle`).
 let quietToggle (testId: string) (text: string) (onClick: unit -> unit) = textButton true testId None text onClick
 
-/// `quietText` noch leiser in `text-muted`: „Ausblenden“ der Zeile Monatserster am PC (budgeting-xq9zb, Skizze).
-let quietTextMuted (testId: string) (text: string) (onClick: unit -> unit) =
+/// `quietText` noch leiser in `text-muted`: „Ausblenden“ der Zeile Monatserster am PC (budgeting-xq9zb, Skizze). Das
+/// Paar zu `quietMutedLink`: `quietMutedText` ist ein Knopf am Ende einer Zeile, zentriert, ohne Unterstreichung;
+/// `quietMutedLink` ein Link unten in einem Panel, links ausgerichtet und unterstrichen.
+let quietMutedText (testId: string) (text: string) (onClick: unit -> unit) =
     textButtonIn true false testId None text onClick
 
 /// Ein leiser Textknopf im Akzent, 12 px, ohne Rand und Fläche: „Bearbeiten“ im Kopf des Blocks „Angepinnt“

@@ -403,23 +403,27 @@ let private buttonSection =
                             ]
                         ]
                         subTitle "Block Zu verteilen"
-                        note "figureBlock, figureAction und alertFigure (budgeting-xq9zb, Skizze Auge führen): der Block Zu verteilen im Kopf der Budget-Seite. Geld da grün mit „Verteilen“ (figureAction, gefüllt Grün, die einzige Ausnahme zur Hauptaktion im Akzent), 0 grau ohne Knopf, Minus rot als ein Knopf mit „Ausgleichen ›“ (alertFigure). compact: am Handy über die volle Breite, Knopf 48 px."
-                        let eur (amount: decimal) : Shared.Domain.Money = { Amount = amount; Currency = "EUR" }
-                        let figure block = Components.Budget.MonthView.toBeBudgetedFigure false block
+                        note "figureBlock, figureAmount, figureAction und alertFigure (budgeting-xq9zb, Skizze Auge führen): der Block Zu verteilen im Kopf der Budget-Seite. figureAmount: Betrag Mono 600 in der Farbe des Blocks (grün über 0, gedämpft bei 0, rot unter 0), darunter die Bezeichnung. Geld da grün mit „Verteilen“ (figureAction, gefüllt Grün, die einzige Ausnahme zur Hauptaktion im Akzent), 0 grau ohne Knopf, Minus rot als ein Knopf mit „Ausgleichen ›“ (alertFigure, der Pfeil ohne Namen). compact: am Handy über die volle Breite, Knopf 48 px."
                         Html.div [
                             prop.className "flex flex-col items-start gap-3 max-w-sm"
                             prop.children [
                                 Button.figureBlock "styleguide-figure-block" false Button.FigureMoneyLeft [
-                                    figure (Components.Budget.Month.MoneyLeft (eur 1650m))
+                                    Button.figureAmount false Button.FigurePositive "1.650,00 €" "Zu verteilen"
                                     Button.figureAction "styleguide-figure-action" false "Verteilen" false ignore
                                 ]
-                                Button.figureBlock "styleguide-figure-block-empty" false Button.FigureEmpty [ figure (Components.Budget.Month.NothingLeft (eur 0m)) ]
-                                Button.alertFigure "styleguide-alert-figure" (Components.Budget.Balance.toBeBudgetedButtonLabel ({ Amount = -182.90m; Currency = "EUR" } : Shared.Domain.Money)) false false ignore [
-                                    figure (Components.Budget.Month.MinusLeft (eur -182.90m))
-                                    Html.span [ prop.className $"{Tokens.FontSizes.xs} {Tokens.Colors.textPrimary}"; prop.text "Ausgleichen ›" ]
+                                Button.figureBlock "styleguide-figure-block-empty" false Button.FigureEmpty [
+                                    Button.figureAmount false Button.FigureZero "0,00 €" "Zu verteilen"
                                 ]
+                                Button.alertFigure
+                                    "styleguide-alert-figure"
+                                    "Zu verteilen -182,90 €, ausgleichen"
+                                    false
+                                    false
+                                    ignore
+                                    (Button.figureAmount false Button.FigureNegative "-182,90 €" "Zu verteilen")
+                                    "Ausgleichen"
                                 Button.figureBlock "styleguide-figure-block-compact" true Button.FigureMoneyLeft [
-                                    Components.Budget.MonthView.toBeBudgetedFigure true (Components.Budget.Month.MoneyLeft (eur 1650m))
+                                    Button.figureAmount true Button.FigurePositive "1.650,00 €" "Zu verteilen"
                                     Button.figureAction "styleguide-figure-action-compact" true "Verteilen" false ignore
                                 ]
                             ]
@@ -498,14 +502,14 @@ let private buttonSection =
                             prop.children [ Button.viewBlock { Button.defaultProps with Text = "142,00 € zurücknehmen"; OnClick = ignore } ]
                         ]
                         subTitle "Zeile Monatserster und leiser Textknopf"
-                        note "dueEntry: Eintrag mit etwas zu tun, am PC Pille 30 px in Gelb (offen) oder im Akzent (aktiv), am Handy (compact) offen ein Textknopf in Gelb mit „›“. dueDone: erledigt „✓ …“ in text-secondary, kein Knopf. hideIcon: ✕ 48 px in text-muted, „Monatserster ausblenden“ am Handy. quietTextMuted: „Ausblenden“ am PC. Zeile Monatserster der Budget-Seite (budgeting-xq9zb). quietText: leiser Textknopf. quietTextFor: dasselbe mit aria-label, wenn der Text mehrfach steht (Umbenennen je Gruppe, Seite Kategorien). quietToggle: dasselbe als Schalter, der Text sagt den Stand, bricht nicht um (Alle Gruppen aufklappen, Karte Report). disclosureSectionHead: Kopf eines eingeklappten Abschnitts. orderNameRow: Name mit Pfeilen für die Reihenfolge."
+                        note "dueEntry: Eintrag mit etwas zu tun, am PC Pille 30 px in Gelb (offen) oder im Akzent (aktiv), am Handy (compact) offen ein Textknopf in Gelb mit „›“. dueDone: erledigt „✓ …“ in text-secondary, kein Knopf. hideIcon: ✕ 48 px in text-muted, „Monatserster ausblenden“ am Handy. quietMutedText: „Ausblenden“ am PC, ein Knopf am Zeilenende, zentriert; quietMutedLink ist dagegen ein Link unten im Panel, links und unterstrichen. Zeile Monatserster der Budget-Seite (budgeting-xq9zb). quietText: leiser Textknopf. quietTextFor: dasselbe mit aria-label, wenn der Text mehrfach steht (Umbenennen je Gruppe, Seite Kategorien). quietToggle: dasselbe als Schalter, der Text sagt den Stand, bricht nicht um (Alle Gruppen aufklappen, Karte Report). disclosureSectionHead: Kopf eines eingeklappten Abschnitts. orderNameRow: Name mit Pfeilen für die Reihenfolge."
                         Html.div [
                             prop.className "flex flex-wrap items-center gap-x-2.5"
                             prop.children [
                                 Button.dueEntry "styleguide-due-open" false None None Button.DueOpen "28 Targets prüfen" ignore
                                 Button.dueEntry "styleguide-due-active" false None None Button.DueActive "1 Überzogene decken" ignore
                                 Button.dueDone "styleguide-due-done" false None "✓ Targets angewendet"
-                                Button.quietTextMuted "styleguide-quiet-text-muted" "Ausblenden" ignore
+                                Button.quietMutedText "styleguide-quiet-muted-text" "Ausblenden" ignore
                             ]
                         ]
                         Html.div [
@@ -3624,11 +3628,12 @@ let private multiSelectSection =
             ]
         ]
 
-        card "components-detail-overview-loading" "Kassenbuch: Übersicht beim Laden" "Stand, Kacheln und die Zahlen in Braucht dich als Platzhalter; der Stand negativ in Rot" [
+        card "components-detail-overview-loading" "Kassenbuch: Übersicht beim Laden" "Stand, Kacheln und die Zahlen in Braucht dich als Platzhalter (der des Stands so hoch wie der Stand); der Stand negativ in Rot" [
             Html.div [
                 prop.className "flex flex-col gap-5 max-w-md"
                 prop.children [
                     Detail.overviewHead "Girokonto" (Some (Detail.overviewBalance -312.40m "EUR")) "Keine Buchung gewählt"
+                    Detail.overviewHead "Tagesgeld" (Some (Detail.overviewBalancePlaceholder ())) "Keine Buchung gewählt"
                     Detail.overviewTiles
                         (Detail.overviewTile "styleguide-overview-inflow-loading" "Eingänge im Dezember" (Detail.overviewTilePlaceholder ()))
                         (Detail.overviewTile "styleguide-overview-outflow-loading" "Ausgaben im Dezember" (Detail.overviewTilePlaceholder ()))
