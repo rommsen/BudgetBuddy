@@ -53,19 +53,18 @@ let overviewOf (today: DateTime) (source: OverviewSource) : FactsheetOverview =
             let listed = categories |> Map.tryFind f.CategoryId
             let group =
                 listed |> Option.bind (fun (_, c) -> c.GroupId) |> Option.bind (fun g -> groupsById |> Map.tryFind g)
-            let categoryDeactivated =
+            let anchor =
                 match listed with
-                | None -> true
-                | Some (_, c) ->
-                    c.DeletedInYnab
-                    || deactivated.Contains f.CategoryId
-                    || (group |> Option.exists (fun g -> g.DeletedInYnab))
+                | None -> NotInCategoryList
+                | Some (_, c) when c.DeletedInYnab || (group |> Option.exists (fun g -> g.DeletedInYnab)) -> DeletedInYnab
+                | Some _ when deactivated.Contains f.CategoryId -> DeactivatedInBb
+                | Some _ -> Active
             let order = listed |> Option.map fst |> Option.defaultValue Int32.MaxValue
             order,
             { Factsheet = f
-              CategoryName = listed |> Option.map (fun (_, c) -> c.Name) |> Option.defaultValue ""
+              CategoryName = listed |> Option.map (fun (_, c) -> c.Name)
               GroupName = group |> Option.map (fun g -> g.Name)
-              CategoryDeactivated = categoryDeactivated
+              Anchor = anchor
               Target =
                 source.Targets
                 |> Map.tryFind f.CategoryId

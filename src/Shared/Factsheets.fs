@@ -196,14 +196,23 @@ let deadlineOf (today: DateTime) (factsheet: Factsheet) : Deadline =
 /// speichert keinen Betrag.
 type FactsheetTarget = { Goal: Money; Rhythm: TargetRhythm; MonthlyValue: Money option }
 
+/// Der Zustand der Kategorie, an der ein Steckbrief hängt. Der Steckbrief bleibt in jedem Zustand lesbar.
+type AnchorState =
+    | Active
+    /// In BB deaktiviert, selbst oder über ihre Gruppe.
+    | DeactivatedInBb
+    /// In YNAB gelöscht, selbst oder über ihre Gruppe.
+    | DeletedInYnab
+    /// Steht nicht in BBs Kategorienliste.
+    | NotInCategoryList
+
 /// Ein Steckbrief für die Seite.
 type FactsheetView = {
     Factsheet: Factsheet
-    CategoryName: string
+    /// Der Name der Kategorie, `None`, wenn sie nicht in BBs Liste steht.
+    CategoryName: string option
     GroupName: string option
-    /// Die Kategorie ist in BB deaktiviert (selbst oder über ihre Gruppe), in YNAB gelöscht oder steht nicht mehr in
-    /// BBs Liste. Der Steckbrief bleibt lesbar.
-    CategoryDeactivated: bool
+    Anchor: AnchorState
     /// Das Target der Kategorie im laufenden Monat, `None` ohne Target.
     Target: FactsheetTarget option
     PersonName: string option
