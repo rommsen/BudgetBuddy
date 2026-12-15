@@ -4,8 +4,12 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-15 03:20. Zuletzt deployt am 2026-12-14 10:28 auf Romans Auftrag (Stand 5208de19 =
-`main`): categorization-enp54 samt Review-Fixes; um 16:30 alle Container healthy, App ohne Neustart durch Docker. Davor am
+Zuletzt aktualisiert: 2026-12-15 07:02. Zuletzt deployt am 2026-12-15 auf Romans Auftrag (Stand 28f8ae65 = `main`,
+über `scripts/deploy.sh`, Sweeps 58/58 grün): alles seit dem 14.12. 10:28, also budgeting-px4n7, budgeting-j0n8b (die
+Messung `Budget-Ladezeit:` läuft ab jetzt), design-system-y63wj und die ganze Reihe „Auge führen“ (budgeting-c9z7h,
+ledger-gssdy, ledger-rd7gb, budgeting-xq9zb, budgeting-me13q, ledger-dxxj7), jeweils samt Review-Fixes. Alle Container
+healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Davor am 2026-12-14 10:28 (Stand
+5208de19): categorization-enp54 samt Review-Fixes. Davor am
 13.12. spät (Stand 9c2f4e1c, über `scripts/deploy.sh`, Sweeps 57/57 grün): ledger-s5ytq samt Review-Fix. Davor am 13.12. abends (Stand 829e9810): alles seit dem Deploy vom 11.12., also die Kette „ohne YNAB“ (banking-import-m7b3z, ynab-sync-t62zr,
 ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestandsreview banking-import (t76d4, zm271,
 gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. Sweeps grün (fail 0), alle Container
@@ -30,10 +34,11 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   Nachträge zu ADR 0049 (zweimal) und 0075. Kann-Zeilen ledger und design-system. 14 Punkte in der Prüfliste (Gruppe
   „Gebaut 14.12. nachts“), darunter drei Fragen: „Gelöschte zeigen“ mit gewählter Buchung, „Braucht dich“ in Budget
   und Kassenbuch gleich machen (Kopf, Farbe von erledigt), zweiter Klick bei offenem Memo-Entwurf; dazu Tastenleiste ohne
-  Kästchen als Hausstil in einer Sichtprüfung. Gate auf `main` grün. Nicht deployt, nicht gepusht.
-  **Nächster Schritt:** Prüfliste durchgehen (die drei Fragen entscheiden), dann deployen (auf Romans Auftrag, über
-  `scripts/deploy.sh` mit Sweeps), damit auch die Messung aus budgeting-j0n8b läuft; vor weiteren Deploys in den
-  Messtagen den Auszug sichern. Nach ein paar Tagen budgeting-c0kty (Ladezeit auswerten). Vorschlag:
+  Kästchen als Hausstil in einer Sichtprüfung. Gate auf `main` grün. Am 15.12. deployt (28f8ae65), nicht gepusht.
+  **Nächster Schritt:** Prüfliste am echten Bestand durchgehen (die drei Fragen entscheiden). Die Messung aus
+  budgeting-j0n8b läuft seit diesem Deploy; vor jedem weiteren Deploy in den Messtagen den Auszug sichern
+  (`ssh docker-host "docker logs budgetbuddy-app 2>&1 | grep 'Budget-Ladezeit:'"`). Nach ein paar Tagen
+  budgeting-c0kty (Ladezeit auswerten). Vorschlag:
   `/architecture-review budgeting` (18 erledigte Tasks seit dem letzten Bestandsreview) und `modeling` CONSOLIDATE für
   die README ledger (über 900 Zeilen).
 
