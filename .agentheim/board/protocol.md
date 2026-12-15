@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-15 17:16 -- Modeling / Refined: budgeting-hv4t8 - Budget-Kopf nach der Prüfliste vom 15.12.
+
+**Type:** Modeling / Refine
+**BC:** budgeting
+**Status after:** backlog
+**Summary:** Skizze https://claude.ai/artifact/DcQy5QPTvgFrDMFLyst8mk von Roman freigegeben (Überziehung neben dem Block, Verteilen getönt, Knopf decken, Zeile ohne Kategorie in Braucht dich). Jedes sichtbare Element als Kriterium, fünf Festlegungen des Conductors (F1 bis F5) für Lagen, die die Skizze nicht zeigt.
+
+---
+
 ## 2026-12-15 17:10 -- Modeling / Promoted: factsheets-rxszj - "Seite Steckbriefe als fünfter Ort „Steckbrief“: Karten nach Kategorie oder nächster Kündigung, Filter nach Art, Sammeltopf, Eingangskorb mit „Keiner nötig“, Panel und BottomSheet zum Lesen, Anlegen, Bearbeiten und Löschen, nach der freigegebenen Skizze"
 
 **Type:** Modeling / Promote
