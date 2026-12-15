@@ -521,6 +521,7 @@ let factsheet (card: FactsheetCard) =
                             ]
                             Html.span [
                                 prop.className $"block truncate {FontSizes.xs} {Colors.textSecondary}"
+                                prop.title $"{card.Category} · {card.Kind}"
                                 prop.text $"{card.Category} · {card.Kind}"
                             ]
                         ]
@@ -579,13 +580,13 @@ let private factsheetGroupMember (m: FactsheetGroupMember) =
         if m.Selected then prop.custom ("aria-current", "true")
         prop.onClick (fun _ -> m.OnSelect ())
         prop.className
-            $"flex w-full min-w-0 rounded-[8px] md:rounded-[10px] border px-1.5 py-2 md:p-3 text-left {Colors.textPrimary} {factsheetSurface m.Selected} {groupMemberMobileBorder m.Selected} {Lift.card}"
+            $"flex w-full min-w-0 {Radius.groupMember} border px-1.5 py-2 md:p-3 text-left {Colors.textPrimary} {factsheetSurface m.Selected} {groupMemberMobileBorder m.Selected} {Lift.card}"
         prop.children [
             // Handy: kompakte Zeile.
             Html.span [
                 prop.className "flex w-full min-w-0 items-center gap-2.5 md:hidden"
                 prop.children [
-                    factsheetTile $"h-8 w-8 rounded-[8px] {FontSizes.sm}" m.Provider
+                    factsheetTile $"h-8 w-8 {Radius.tileSmall} {FontSizes.sm}" m.Provider
                     Html.span [
                         prop.className "min-w-0 flex-1"
                         prop.children [
@@ -624,6 +625,7 @@ let private factsheetGroupMember (m: FactsheetGroupMember) =
                                     ]
                                     Html.span [
                                         prop.className $"block truncate {FontSizes.xs} {Colors.textSecondary}"
+                                        prop.title $"läuft auf {m.Person}"
                                         prop.text $"läuft auf {m.Person}"
                                     ]
                                 ]
@@ -636,12 +638,15 @@ let private factsheetGroupMember (m: FactsheetGroupMember) =
         ]
     ]
 
+/// Die Zahl im Kopf eines Sammeltopfs: „1 Steckbrief“, sonst „N Steckbriefe“ (auch bei 0).
+let factsheetCountLabel (count: int) =
+    if count = 1 then "1 Steckbrief" else $"{count} Steckbriefe"
+
 /// Sammeltopf (Skizze der Steckbriefe): gestrichelter Rand `border-strong`, Radius 12 px. Kopf mit der Kategorie
 /// halbfett, „Gruppe · N Steckbriefe“ 12 px (am Handy ohne Gruppe, wie die Skizze) und rechts der Betrag einmal mit
 /// „Rhythmus, gemeinsam“. Darin die Steckbriefe ohne eigenen Betrag, am PC in zwei Spalten, am Handy untereinander.
 let factsheetGroup (group: FactsheetGroup) =
-    let count = List.length group.Members
-    let countText = if count = 1 then "1 Steckbrief" else $"{count} Steckbriefe"
+    let countText = factsheetCountLabel (List.length group.Members)
     Html.div [
         prop.custom ("data-testid", group.TestId)
         prop.className $"flex flex-col gap-1.5 md:gap-2 {Radius.sm} border border-dashed {Borders.strong} p-2.5"
