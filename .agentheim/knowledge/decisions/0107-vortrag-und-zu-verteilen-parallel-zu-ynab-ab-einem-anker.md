@@ -4,7 +4,7 @@ title: BB rechnet Vortrag und Zu verteilen parallel zu YNAB, ab einem Anker aus 
 scope: budgeting
 status: accepted
 date: 2026-12-04
-related_tasks: [ledger-w3n8d, budgeting-r6c4t, budgeting-f9m2x, budgeting-j5v7a, budgeting-q2h9k, budgeting-n4k8s, budgeting-t6w3b, budgeting-mz7gg]
+related_tasks: [ledger-w3n8d, budgeting-r6c4t, budgeting-f9m2x, budgeting-j5v7a, budgeting-q2h9k, budgeting-n4k8s, budgeting-t6w3b, budgeting-mz7gg, budgeting-v7r2k]
 related_adrs: [0016, 0083, 0084, 0101, 0106, 0111, 0112]
 ---
 
@@ -297,3 +297,14 @@ zeigt bis zur Umschaltung die Werte nach ADR 0101“), Punkt 6 und Punkt 4 des N
 
 Offen für Roman nach dem Deploy: Dezember zeigt BBs Wert; nach dem Kategorisieren der PayPal-Buchung vom 09.12. steht
 kein „YNAB: x“ mehr da.
+
+## Nachtrag 2026-12-15, Überziehung des laufenden Monats wie YNAB (budgeting-v7r2k)
+Löst Punkt 6 des Nachtrags Stufe 2 („Lesart bleibt“, 2026-12-10) ab. Entschieden (Roman, 2026-12-15): Eine Überziehung
+und ein Minus ohne Kategorie im laufenden Monat senken Zu verteilen dieses Monats nicht. Sie gehen wie in YNAB erst im
+Folgemonat ab, und der Folgemonat zeigt sein Minus. Für die Deckelung gemeldet(M) = min(C(M), max(0, K)) gilt
+K = C(L) ohne die Abzüge der Überziehungen ab dem laufenden Monat. Die Kette C, Startwerte, Kontrollsumme und die
+Rücktests gegen YNAB bleiben unverändert. Unter „Zu verteilen“ des laufenden Monats nennt eine Zeile die Summe der
+Überziehungen und den Monat, in dem sie abgeht.
+Anlass: Am 15.12. stand der Dezember auf 0, obwohl 78,70 € frei waren; die Überziehungen des Dezembers (−215,91 €)
+steckten über das Kettenende Januar schon in der Deckelung. Damit ist auch Punkt 5 der Probe für den laufenden Monat
+beantwortet: YNAB rechnet die Überziehung des laufenden Monats nicht in die Deckelung ein.

@@ -11,13 +11,14 @@ Catalog of this bounded context's tasks by status.
 
 <!-- task-counts:start -->
 - **Backlog:** 4
-- **Todo:** 0
+- **Todo:** 1
 - **Doing:** 0
 - **Done:** 107
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **budgeting-v7r2k** — Zu verteilen wie YNAB, eine Überziehung im laufenden Monat geht erst im Folgemonat ab, dazu ein Hinweis unter „Zu verteilen“ (bug) — `todo/budgeting-v7r2k-ueberziehung-geht-erst-im-folgemonat-ab.md`
 <!-- todo-list:end -->
 
 ### Doing

@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-15 08:10 -- Modeling / Captured: budgeting-v7r2k - Zu verteilen wie YNAB, eine Überziehung im laufenden Monat geht erst im Folgemonat ab, dazu ein Hinweis unter „Zu verteilen“
+
+**Type:** Modeling / Capture
+**BC:** budgeting
+**Filed to:** todo
+**Summary:** Bug: Überziehung im laufenden Monat drückte Zu verteilen über das Kettenende auf 0. Neu wie YNAB: Abzug erst im Folgemonat, Hinweis unter Zu verteilen. ADR 0107 Nachtrag 2026-12-15 löst Punkt 6 ab.
+
+---
+
 ## 2026-12-15 03:17 -- Work session ended
 
 **Type:** Work / Session end
