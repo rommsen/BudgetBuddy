@@ -87,15 +87,14 @@ let addPersonWith (connect: unit -> SqliteConnection) (newId: unit -> Guid) (nam
 let renamePersonWith (connect: unit -> SqliteConnection) (rename: PersonRename) : Async<Result<unit, string list>> =
     writeWith connect "Person umbenennen" (fun conn ->
         let persons = Persistence.loadPersonsOn conn
-        let known = persons |> List.exists (fun p -> p.Id = rename.Id)
         let others = persons |> List.filter (fun p -> p.Id <> rename.Id) |> List.map (fun p -> p.Name)
-        let unknown = if known then [] else [ Server.Validation.FactsheetPersonUnknownText ]
         match Server.Validation.validatePersonName others rename.Name with
-        | Ok valid when known ->
-            Persistence.renamePersonOn conn rename.Id valid |> ignore
-            Ok ()
-        | Ok _ -> Error unknown
-        | Error errors -> Error (unknown @ errors))
+        | Ok valid ->
+            if Persistence.renamePersonOn conn rename.Id valid then Ok ()
+            else Error [ Server.Validation.FactsheetPersonUnknownText ]
+        | Error errors ->
+            let known = persons |> List.exists (fun p -> p.Id = rename.Id)
+            Error ((if known then [] else [ Server.Validation.FactsheetPersonUnknownText ]) @ errors))
         [ FactsheetsNotSavedText ]
 
 /// Löscht eine Person. Zeigt noch ein Steckbrief auf sie, lehnt BB mit der Zahl der Steckbriefe ab. Prüfen und Löschen
