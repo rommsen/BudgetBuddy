@@ -107,6 +107,8 @@ type SettingsPorts = {
     SaveIngCredentials: IngCredentials -> Async<SettingsResult<unit>>
     TestIngConnection: unit -> Async<SettingsResult<IngBankAccount list>>
     SaveIngImportAccounts: IngImportAccountChoice list -> Async<SettingsResult<unit>>
+    /// Karte „Personen“ (factsheets-pqk6h): Lesen, Anlegen, Umbenennen, Löschen und Fokus.
+    Persons: Persons.PersonsPorts
 }
 
 let livePorts : SettingsPorts = {
@@ -121,6 +123,7 @@ let livePorts : SettingsPorts = {
     SaveIngCredentials = fun credentials -> async { return! Api.settings.saveIngCredentials credentials }
     TestIngConnection = fun () -> async { return! Api.settings.testIngConnection () }
     SaveIngImportAccounts = fun choices -> async { return! Api.settings.saveIngImportAccounts choices }
+    Persons = Persons.livePorts
 }
 
 /// Das Umschalten schreibt und wird nie wiederholt. Geht die Antwort verloren, ist das `LeaveFailure.AnswerMissing`:
@@ -1039,7 +1042,7 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
         next, cmd, NoOp
 
     | PersonsMsg personsMsg ->
-        let persons, cmd = Persons.update personsMsg model.Persons
+        let persons, cmd = Persons.updateWith ports.Persons personsMsg model.Persons
         { model with Persons = persons }, Cmd.map PersonsMsg cmd, NoOp
 
 /// Jede Aktion des Nutzers nimmt die Rückmeldung weg (R3), dann gilt die Nachricht.
