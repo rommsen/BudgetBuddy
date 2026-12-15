@@ -224,6 +224,9 @@ type Model = {
 
     // Edit mode: None = read-only, Some X = editing that section
     EditingSection: SettingsSection option
+
+    /// Karte „Personen“ für „läuft auf“ im Steckbrief (factsheets-pqk6h).
+    Persons: Components.Settings.Persons.Model
 }
 
 /// Settings-specific messages
@@ -321,6 +324,8 @@ type Msg =
     /// Die Antwort auf „Konten speichern“ mit den Entwürfen und der Wahl vom Start: die Liste kann beim Eintreffen schon
     /// zu sein (Abbrechen, „Bearbeiten“ einer anderen Karte), die gespeicherten Konten kommen darum nicht aus dem Modell.
     | IngAccountsSaved of IngAccountDraft list * IngImportAccountChoice list * Result<unit, SaveFailure>
+    // Karte „Personen“ (factsheets-pqk6h)
+    | PersonsMsg of Components.Settings.Persons.Msg
 
 /// Nachricht an die Wurzel. Die Einstellungen melden alles am Ort (Regel R3, ADR 0098), deshalb gibt es nur `NoOp`.
 type ExternalMsg =
@@ -370,6 +375,7 @@ let isNextAction (msg: Msg) : bool =
     | SetIngAccountYnab _
     | SetIngAccountStartDate _
     | SaveIngAccounts -> true
+    | PersonsMsg personsMsg -> Components.Settings.Persons.isUserAction personsMsg
     // Rollen ist keine Aktion: eine Rückmeldung bleibt stehen.
     | RevealIngCardRequested
     | RereadSettings

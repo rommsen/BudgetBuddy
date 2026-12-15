@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-15 15:09 -- Task verified and completed: factsheets-pqk6h - "Personen in den Einstellungen: Liste für „läuft auf“ mit Anzahl der Steckbriefe, anlegen, umbenennen, löschen mit Sperre, nach der freigegebenen Skizze"
+
+**Type:** Work / Task completion
+**Task:** factsheets-pqk6h - "Personen in den Einstellungen: Liste für „läuft auf“ mit Anzahl der Steckbriefe, anlegen, umbenennen, löschen mit Sperre, nach der freigegebenen Skizze"
+**Summary:** Die Einstellungen haben eine Karte „Personen“ nach der Skizze: Liste mit der Zahl der Steckbriefe je Person, anlegen, in der Zeile umbenennen und löschen über FactsheetApi, gesperrtes Löschen mit gelbem Hinweis, Fehler am Feld. Server und Vertrag sind unverändert, die Zahl kommt aus getFactsheetOverview.
+**Duration:** (unknown)
+**Verification:** PASS (iteration 3)
+**Files changed:** 0
+**Tests added:** 0
+**ADRs written:** none
+
+---
+
 ## 2026-12-15 14:00 -- Task verified and completed: design-system-hcexn - "DS-Varianten für Steckbriefe: Karte mit Kachel, Sammeltopf mit gemeinsamem Betrag, Hover „anheben“ für Karten am PC als Regel in §6, Demo auf /styleguide"
 
 **Type:** Work / Task completion

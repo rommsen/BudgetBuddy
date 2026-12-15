@@ -724,6 +724,34 @@ async function mockSettings(page) {
       Ing: { HasUser: false, HasPin: false, Accounts: [], LoginBlock: null, SidecarConfigured: false },
     })
   );
+  // factsheets-pqk6h: die Karte „Personen“ mit einem langen Namen (Invariante 4), einer Person mit Steckbriefen
+  // (Löschen gesperrt) und einer ohne. Die Zahl kommt aus dem Lesemodell der Steckbriefe.
+  await page.route("**/api/FactsheetApi/getPersons", (r) =>
+    json(r, {
+      Ok: [
+        { Id: guid(9501), Name: "Erika Mustermann mit einem sehr langen Namen für die Zeile in den Einstellungen", Position: 1 },
+        { Id: guid(9502), Name: "Max Beispiel", Position: 2 },
+      ],
+    })
+  );
+  await page.route("**/api/FactsheetApi/getFactsheetOverview", (r) =>
+    json(r, {
+      Ok: {
+        Factsheets: [1, 2].map((n) => ({
+          Factsheet: {
+            Id: guid(9600 + n), CategoryId: guid(9700), Kind: "Insurance", State: "Running", Provider: "Ausgedachte Versicherung",
+            CustomerNumber: null, RunsUntil: null, RenewsByMonths: null, NoticePeriod: null, PortalUrl: null, CancellationUrl: null,
+            Note: null, PersonId: guid(9501), CreatedAt: "2026-12-01T00:00:00", ChangedAt: "2026-12-01T00:00:00",
+          },
+          CategoryName: "Versicherungen", GroupName: "Fixkosten", Anchor: "Active", Target: null, PersonName: null,
+          Deadline: "NoDeadline", FactsheetsOnCategory: 2,
+        })),
+        CategoriesWithoutFactsheet: [],
+        // factsheets-aa7y2 (parallel auf main): die Liste „Keiner nötig“; ein Feld zu viel liest der heutige Client nicht.
+        NoFactsheetNeeded: [],
+      },
+    })
+  );
   // ynab-sync-f21nv: das Umschalten auf „ohne YNAB“ scheitert am letzten Abgleich mit YNAB (`LastMirrorFailed`).
   await page.route("**/api/SettingsApi/leaveYnab", (r) =>
     json(r, { Error: W("LastMirrorFailed", "Letzter Abgleich mit YNAB gescheitert, nicht umgeschaltet: YNAB antwortet nicht") })
@@ -2023,6 +2051,15 @@ export const STATES = [
     widths: [HANDY_WIDTH, PC_WIDTH],
     mock: mockSettings,
     open: async (page) => {
+      // factsheets-pqk6h: erweitert statt eines neuen Zustands (`MAX_LAYOUT_STATES`): in der Karte „Personen“ steht der
+      // gelbe Hinweis zum gesperrten Löschen, und eine Zeile ist im Umbenennen (Feld, „Speichern“, „Abbrechen“).
+      await openSettings(page);
+      const persons = page.getByTestId("settings-persons");
+      await persons.getByRole("button", { name: "Max Beispiel umbenennen" }).click();
+      await persons.getByRole("textbox", { name: "Max Beispiel umbenennen" }).waitFor();
+      // Der gesperrte Knopf trägt `aria-disabled`, Playwright klickt ihn deshalb nur mit `force` (ein Tipp zeigt den Grund).
+      await persons.getByRole("button", { name: "Erika Mustermann mit einem sehr langen Namen für die Zeile in den Einstellungen löschen" }).click({ force: true });
+      await persons.getByText("an 2 Steckbriefen. Erst dort eine andere Person wählen, dann löschen.").waitFor();
       await failLeaveYnab(page);
       await page.getByText("Letzter Abgleich mit YNAB gescheitert, nicht umgeschaltet: YNAB antwortet nicht").waitFor();
       await leaveYnabButton(page).click();

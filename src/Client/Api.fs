@@ -44,3 +44,9 @@ let categories : CategoryApi =
     Remoting.createApi()
     |> Remoting.withRouteBuilder (fun typeName methodName -> $"/api/{typeName}/{methodName}")
     |> Remoting.buildProxy<CategoryApi>
+
+/// Fable.Remoting proxy for Factsheet API (Steckbriefe und Personen, factsheets-pqk6h)
+let factsheets : FactsheetApi =
+    Remoting.createApi()
+    |> Remoting.withRouteBuilder (fun typeName methodName -> $"/api/{typeName}/{methodName}")
+    |> Remoting.buildProxy<FactsheetApi>

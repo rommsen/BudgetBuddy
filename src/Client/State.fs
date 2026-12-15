@@ -202,7 +202,11 @@ let rec pageLoadCmd (page: Page) : Cmd<Msg> =
             Cmd.map RulesMsg (Cmd.ofMsg Components.Rules.Types.LoadCategories)
         ]
     | Settings ->
-        Cmd.map SettingsMsg (Cmd.ofMsg Components.Settings.Types.LoadSettings)
+        Cmd.batch [
+            Cmd.map SettingsMsg (Cmd.ofMsg Components.Settings.Types.LoadSettings)
+            // Die Karte „Personen“ liest nur, wenn die Einstellungen offen sind, nicht beim Start der App (factsheets-pqk6h).
+            Cmd.map SettingsMsg (Cmd.ofMsg (Components.Settings.Types.PersonsMsg Components.Settings.Persons.Load))
+        ]
     | Styleguide ->
         // Presentational gallery — no data to load.
         Cmd.none
