@@ -130,29 +130,144 @@ let overviewTile (testId: string) (label: string) (value: ReactElement) : ReactE
         ]
     ]
 
-/// Zwei Kacheln nebeneinander, gleich breit, 12 px Abstand.
-let overviewTiles (left: ReactElement) (right: ReactElement) : ReactElement =
+/// Kacheln der Übersicht in zwei gleich breiten Spalten, 12 px Abstand: im Kassenbuch Eingänge und Ausgaben
+/// (`overviewTile`), im Budget die vier Summen (`Stats.panelFigure`).
+let overviewTiles (tiles: ReactElement list) : ReactElement =
     Html.div [
         prop.className "grid grid-cols-2 gap-3"
-        prop.children [ left; right ]
+        prop.children tiles
     ]
 
-/// Ein Abschnitt der Übersicht mit Kopf im Stil des Abschnitts „Konten“ der Seitenleiste (`Navigation.sidebar`,
-/// Abweichung (j) der Skizze): Mono, Großbuchstaben, gesperrt, `text-muted`, 8 px Abstand darunter.
-let overviewSection (testId: string) (title: string) (children: ReactElement list) : ReactElement =
+// ============================================
+// „Braucht dich“ und die Abschnitte der Übersicht (Kassenbuch ledger-rd7gb, Budget budgeting-me13q)
+// ============================================
+
+/// Die Seite, deren Übersicht einen Abschnitt oder eine Zeile von „Braucht dich“ zeigt. Kopf, Einzug der Zeilen und die
+/// Farbe des Erledigt-Stands stehen je Seite noch verschieden da; Roman vereinheitlicht sie später.
+type OverviewPage =
+    | LedgerOverview
+    | BudgetOverview
+
+/// Kopf eines Abschnitts. Kassenbuch: wie der Abschnitt „Konten“ der Seitenleiste (`Navigation.sidebar`, Abweichung (j)
+/// der Skizze), Mono 11 px, Großbuchstaben, gesperrt, `text-muted`. Budget: wie ein Gruppenkopf der ruhigen Liste
+/// (`ListRoles.groupHeader`, Mono 10 px).
+let private overviewHeadClass (page: OverviewPage) : string =
+    match page with
+    | LedgerOverview -> $"{Fonts.mono} {FontSizes.microPlus} uppercase tracking-[0.14em] {Colors.textMuted}"
+    | BudgetOverview -> ListRoles.groupHeader
+
+/// Was eine Zeile je Seite dazu trägt: im Budget 4 px Einzug und Übergang beim Darüberfahren, im Kassenbuch nichts.
+let private overviewRowExtra (page: OverviewPage) : string =
+    match page with
+    | LedgerOverview -> ""
+    | BudgetOverview -> "px-1 transition-colors"
+
+/// Farbe des Erledigt-Stands („✓ alles geprüft“, „✓ Nichts offen“): Kassenbuch `success-soft`, Budget `text-secondary`.
+let private overviewDoneClass (page: OverviewPage) : string =
+    match page with
+    | LedgerOverview -> Colors.successSoft
+    | BudgetOverview -> Colors.textSecondary
+
+/// Ein Abschnitt der Übersicht mit Kopf im Stil der Seite, 8 px Abstand darunter.
+let overviewSection (page: OverviewPage) (testId: string) (title: string) (children: ReactElement list) : ReactElement =
     Html.section [
         prop.custom ("data-testid", testId)
         prop.ariaLabel title
         prop.children [
-            Html.div [
-                prop.className $"pb-2 {Fonts.mono} {FontSizes.microPlus} uppercase tracking-[0.14em] {Colors.textMuted}"
-                prop.text title
-            ]
+            Html.div [ prop.className $"pb-2 {overviewHeadClass page}"; prop.text title ]
             yield! children
         ]
     ]
 
-/// Der Stand einer Zeile in „Braucht dich“: lädt noch, erledigt mit Satz („✓ alles geprüft“) oder offen mit Zahl.
+/// Höhe einer Zeile in „Braucht dich“: 48 px (Kategorie- und Kontozeilen, Budget) oder 44 px (Prüfzeilen des Kassenbuchs).
+type OverviewRowHeight =
+    | RowTall
+    | RowShort
+
+/// Farbe einer Zeile in „Braucht dich“: überzogen in `error`, sonst (fehlt, weicht ab, offen) in `attention`.
+type NeedsYouTone =
+    | NeedsError
+    | NeedsAttention
+
+let private needsYouToneClass (tone: NeedsYouTone) : string =
+    match tone with
+    | NeedsError -> Colors.error
+    | NeedsAttention -> Colors.attention
+
+let private overviewRowHeightClass (height: OverviewRowHeight) : string =
+    match height with
+    | RowTall -> "h-12"
+    | RowShort -> "h-11"
+
+/// Form jeder Zeile in „Braucht dich“: Linie `border-subtle` unten, links und rechts an den Enden; dazu die Höhe
+/// (`overviewRowHeightClass`) und was die Seite trägt (`overviewRowExtra`).
+let private overviewRowShape = $"flex w-full items-center justify-between gap-3 border-b {Borders.subtle}"
+
+/// Klassen eines Knopfs in „Braucht dich“; `quiet` setzt die ganze Zeile 14 px in `text-secondary` („Alle …“).
+let private overviewRowButtonText (quiet: bool) : string =
+    if quiet then $"{FontSizes.sm} {Colors.textSecondary}" else ""
+
+/// Eine Zeile in „Braucht dich“ als Knopf über die ganze Breite.
+let private overviewRowButton
+    (page: OverviewPage)
+    (height: OverviewRowHeight)
+    (testId: string)
+    (quiet: bool)
+    (ariaLabel: string option)
+    (onClick: unit -> unit)
+    (children: ReactElement list)
+    : ReactElement =
+    Html.button [
+        prop.type' "button"
+        prop.custom ("data-testid", testId)
+        match ariaLabel with
+        | Some label -> prop.ariaLabel label
+        | None -> ()
+        prop.className (
+            $"{overviewRowShape} {overviewRowHeightClass height} {overviewRowExtra page} text-left cursor-pointer " +
+            $"touch-manipulation hover:bg-surface-hover {overviewRowButtonText quiet}"
+        )
+        prop.onClick (fun _ -> onClick ())
+        prop.children children
+    ]
+
+/// Eine Zeile in „Braucht dich“, die ein Ding wählt (Kategorie, Konto), 48 px hoch: links der Name 14 px
+/// `text-primary`, dahinter `word` 12 px im Ton („überzogen“, „fehlt“, „weicht ab“), rechts `value` in Mono 14 px im
+/// Ton mit „ ›“, ohne `value` nur „›“ im Ton. Die ganze Zeile ist ein Knopf, der Name sagt Name, Wort, Wert und
+/// `action` („Kategorie wählen“).
+let overviewPickRow
+    (page: OverviewPage)
+    (testId: string)
+    (action: string)
+    (name: string)
+    (word: string)
+    (tone: NeedsYouTone)
+    (value: string option)
+    (onClick: unit -> unit)
+    : ReactElement =
+    let toneClass = needsYouToneClass tone
+    let valueText = value |> Option.map (fun v -> $" {v}") |> Option.defaultValue ""
+    overviewRowButton page RowTall testId false (Some $"{name} {word}{valueText}, {action}") onClick [
+        Html.span [
+            prop.className "flex min-w-0 items-baseline gap-1.5"
+            prop.children [
+                Html.span [ prop.className $"truncate {FontSizes.sm} {Colors.textPrimary}"; prop.title name; prop.text name ]
+                Html.span [ prop.className $"shrink-0 whitespace-nowrap {FontSizes.xs} {toneClass}"; prop.text word ]
+            ]
+        ]
+        match value with
+        | Some v ->
+            Html.span [
+                prop.className $"shrink-0 whitespace-nowrap {Fonts.mono} tabular-nums {FontSizes.sm} {toneClass}"
+                prop.children [
+                    Html.text $"{v} "
+                    Html.span [ prop.ariaHidden true; prop.text "›" ]
+                ]
+            ]
+        | None -> Html.span [ prop.className $"shrink-0 {toneClass}"; prop.text "›" ]
+    ]
+
+/// Der Stand einer Prüfzeile in „Braucht dich“: lädt noch, erledigt mit Satz („✓ alles geprüft“) oder offen mit Zahl.
 type OverviewCheck =
     | CheckPending
     | CheckDone of text: string
@@ -161,67 +276,54 @@ type OverviewCheck =
 /// Der Text eines offenen Falls: „<n> offen“; dahinter steht in der Zeile „›“ als Zeichen ohne Namen (`aria-hidden`).
 let overviewOpenText (count: int) : string = $"{Money.formatCount count} offen"
 
-let private overviewRowShape = $"flex w-full items-center justify-between gap-3 border-b {Borders.subtle}"
-
-/// Eine Zeile in „Braucht dich“, 44 px hoch mit Linie `border-subtle`: links das Wort 14 px `text-primary`, rechts der
-/// Stand 13 px. Erledigt in `success-soft` ohne Knopf; offen „<n> offen ›“ in Gelb, die ganze Zeile ist dann ein Knopf
-/// (`onOpen`); solange die Liste lädt, ein Platzhalter an der Stelle der Zahl. Gelb steht nie ohne Wort (§2).
-let overviewCheckRow (testId: string) (label: string) (state: OverviewCheck) (onOpen: unit -> unit) : ReactElement =
+/// Eine Prüfzeile in „Braucht dich“ mit Linie `border-subtle`: links das Wort 14 px `text-primary`, rechts der Stand
+/// 13 px. Erledigt in der Farbe der Seite (`overviewDoneClass`) ohne Knopf; offen „<n> offen ›“ in Gelb, die ganze Zeile ist
+/// dann ein Knopf (`onOpen`); solange die Liste lädt, ein Platzhalter an der Stelle der Zahl. Gelb steht nie ohne Wort
+/// (§2).
+let overviewCheckRowWith
+    (page: OverviewPage)
+    (height: OverviewRowHeight)
+    (testId: string)
+    (label: string)
+    (state: OverviewCheck)
+    (onOpen: unit -> unit)
+    : ReactElement =
     let labelElement = Html.span [ prop.className $"truncate {FontSizes.sm} {Colors.textPrimary}"; prop.text label ]
     match state with
     | CheckOpen count ->
-        Html.button [
-            prop.type' "button"
-            prop.custom ("data-testid", testId)
-            prop.className $"{overviewRowShape} h-11 text-left cursor-pointer touch-manipulation hover:bg-surface-hover"
-            prop.onClick (fun _ -> onOpen ())
-            prop.children [
-                labelElement
-                Html.span [
-                    prop.className $"shrink-0 whitespace-nowrap {FontSizes.compact} {Colors.attention}"
-                    prop.children [
-                        Html.text $"{overviewOpenText count} "
-                        Html.span [ prop.ariaHidden true; prop.text "›" ]
-                    ]
+        overviewRowButton page height testId false None onOpen [
+            labelElement
+            Html.span [
+                prop.className $"shrink-0 whitespace-nowrap {FontSizes.compact} {Colors.attention}"
+                prop.children [
+                    Html.text $"{overviewOpenText count} "
+                    Html.span [ prop.ariaHidden true; prop.text "›" ]
                 ]
             ]
         ]
     | CheckDone text ->
         Html.div [
             prop.custom ("data-testid", testId)
-            prop.className $"{overviewRowShape} h-11"
+            prop.className $"{overviewRowShape} {overviewRowHeightClass height} {overviewRowExtra page}"
             prop.children [
                 labelElement
-                Html.span [ prop.className $"shrink-0 whitespace-nowrap {FontSizes.compact} {Colors.successSoft}"; prop.text text ]
+                Html.span [ prop.className $"shrink-0 whitespace-nowrap {FontSizes.compact} {overviewDoneClass page}"; prop.text text ]
             ]
         ]
     | CheckPending ->
         Html.div [
             prop.custom ("data-testid", testId)
-            prop.className $"{overviewRowShape} h-11"
+            prop.className $"{overviewRowShape} {overviewRowHeightClass height} {overviewRowExtra page}"
             prop.children [ labelElement; Loading.amountSkeleton () ]
         ]
 
-/// Eine Kontozeile in „Braucht dich“, 48 px hoch: Name 14 px `text-primary`, dahinter „weicht ab“ 12 px in Gelb, rechts
-/// „›“ in Gelb. Die ganze Zeile ist ein Knopf (`onClick` wählt das Konto).
+/// Eine Prüfzeile in „Braucht dich“ des Kassenbuchs, 44 px hoch („Zu prüfen“, „Ohne Kategorie“).
+let overviewCheckRow (testId: string) (label: string) (state: OverviewCheck) (onOpen: unit -> unit) : ReactElement =
+    overviewCheckRowWith LedgerOverview RowShort testId label state onOpen
+
+/// Eine Kontozeile in „Braucht dich“ des Kassenbuchs: „<Konto> weicht ab ›“ in Gelb, die Zeile wählt das Konto.
 let overviewAccountRow (name: string) (onClick: unit -> unit) : ReactElement =
-    Html.button [
-        prop.type' "button"
-        prop.custom ("data-testid", "overview-deviating-account")
-        prop.ariaLabel $"{name} weicht ab, Konto wählen"
-        prop.className $"{overviewRowShape} h-12 text-left cursor-pointer touch-manipulation hover:bg-surface-hover"
-        prop.onClick (fun _ -> onClick ())
-        prop.children [
-            Html.span [
-                prop.className "flex min-w-0 items-baseline gap-1.5"
-                prop.children [
-                    Html.span [ prop.className $"truncate {FontSizes.sm} {Colors.textPrimary}"; prop.title name; prop.text name ]
-                    Html.span [ prop.className $"shrink-0 whitespace-nowrap {FontSizes.xs} {Colors.attention}"; prop.text "weicht ab" ]
-                ]
-            ]
-            Html.span [ prop.className $"shrink-0 {Colors.attention}"; prop.text "›" ]
-        ]
-    ]
+    overviewPickRow LedgerOverview "overview-deviating-account" "Konto wählen" name "weicht ab" NeedsAttention None onClick
 
 /// Eine Bankzeile im Abschnitt „Abruf“, 32 px hoch, 13 px: links der Name `text-secondary`, rechts die Zeit
 /// `text-primary`.
@@ -248,120 +350,58 @@ let budgetOverview (children: ReactElement list) : ReactElement =
         prop.children children
     ]
 
-/// Kopf der Budget-Übersicht: der gezeigte Monat in der Display-Schrift 600, 18 px, darunter `note` 12 px `text-muted`
-/// („Keine Kategorie gewählt“). Kein Heading: der Name der Kategorie bleibt das einzige `h2` im Panel.
+/// Kopf der Budget-Übersicht: der gezeigte Monat in der Display-Schrift 600, 18 px (`FontSizes.resultTitle`), darunter
+/// `note` 12 px `text-muted` („Keine Kategorie gewählt“). Kein Heading: der Name der Kategorie bleibt das einzige `h2`
+/// im Panel.
 let budgetOverviewHead (month: string) (note: string) : ReactElement =
     Html.div [
         prop.custom ("data-testid", "budget-overview-head")
         prop.children [
-            Html.div [ prop.className $"{Fonts.display} text-lg font-semibold {Colors.textPrimary}"; prop.text month ]
+            Html.div [ prop.className $"{Fonts.display} {FontSizes.resultTitle} font-semibold {Colors.textPrimary}"; prop.text month ]
             Html.div [ prop.className $"{FontSizes.xs} {Colors.textMuted}"; prop.text note ]
         ]
     ]
 
-/// Summen-Kacheln (`Stats.panelFigure`) in zwei gleich breiten Spalten, 12 px Abstand.
-let panelFigures (figures: ReactElement list) : ReactElement =
-    Html.div [
-        prop.custom ("data-testid", "budget-overview-figures")
-        prop.className "grid grid-cols-2 gap-3"
-        prop.children figures
-    ]
-
-/// Abschnitt „Braucht dich“ der Budget-Übersicht: Kopf Mono 10 px, gesperrt, `text-muted` wie ein Gruppenkopf der ruhigen
-/// Liste (`ListRoles.groupHeader`), 8 px darunter die Zeilen.
+/// Abschnitt „Braucht dich“ der Budget-Übersicht, Kopf wie ein Gruppenkopf der ruhigen Liste (`BudgetOverview`).
 let needsYouSection (children: ReactElement list) : ReactElement =
-    Html.section [
-        prop.custom ("data-testid", "budget-needs-you")
-        prop.ariaLabel "Braucht dich"
-        prop.children [
-            Html.div [ prop.className $"pb-2 {ListRoles.groupHeader}"; prop.text "Braucht dich" ]
-            yield! children
-        ]
-    ]
+    overviewSection BudgetOverview "budget-needs-you" "Braucht dich" children
 
-/// Farbe einer Zeile in „Braucht dich“: überzogen in `error`, fehlt und Targets prüfen in `attention`.
-type NeedsYouTone =
-    | NeedsError
-    | NeedsAttention
-
-let private needsYouToneClass (tone: NeedsYouTone) : string =
-    match tone with
-    | NeedsError -> Colors.error
-    | NeedsAttention -> Colors.attention
-
-let private needsYouRowShape =
-    $"flex h-12 w-full items-center justify-between gap-3 border-b {Borders.subtle} px-1 text-left " +
-    "cursor-pointer touch-manipulation transition-colors hover:bg-surface-hover"
-
-let private needsYouValue (tone: NeedsYouTone) (value: string) : ReactElement =
-    Html.span [
-        prop.className $"shrink-0 whitespace-nowrap {Fonts.mono} tabular-nums {FontSizes.sm} {needsYouToneClass tone}"
-        prop.children [
-            Html.text $"{value} "
-            Html.span [ prop.ariaHidden true; prop.text "›" ]
-        ]
-    ]
-
-/// Eine Kategorie-Zeile in „Braucht dich“, 48 px hoch mit Linie `border-subtle`: links der Name 14 px `text-primary`,
-/// dahinter `word` 12 px im Ton („überzogen“, „fehlt“), rechts `value` in Mono im Ton mit „ ›“. Die ganze Zeile ist ein
-/// Knopf.
+/// Eine Kategorie-Zeile in „Braucht dich“ des Budgets: Name, `word` im Ton („überzogen“, „fehlt“), rechts `value` in
+/// Mono im Ton mit „ ›“; die Zeile wählt die Kategorie.
 let needsYouCategoryRow (name: string) (word: string) (tone: NeedsYouTone) (value: string) (onClick: unit -> unit) : ReactElement =
-    Html.button [
-        prop.type' "button"
-        prop.custom ("data-testid", "needs-you-category")
-        prop.ariaLabel $"{name} {word} {value}, Kategorie wählen"
-        prop.className needsYouRowShape
-        prop.onClick (fun _ -> onClick ())
-        prop.children [
-            Html.span [
-                prop.className "flex min-w-0 items-baseline gap-1.5"
-                prop.children [
-                    Html.span [ prop.className $"truncate {FontSizes.sm} {Colors.textPrimary}"; prop.title name; prop.text name ]
-                    Html.span [ prop.className $"shrink-0 whitespace-nowrap {FontSizes.xs} {needsYouToneClass tone}"; prop.text word ]
-                ]
-            ]
-            needsYouValue tone value
-        ]
-    ]
+    overviewPickRow BudgetOverview "needs-you-category" "Kategorie wählen" name word tone (Some value) onClick
 
-/// „Targets prüfen“ in „Braucht dich“: wie eine Kategorie-Zeile ohne Wort, rechts „<n> ›“ in `attention`.
-let needsYouCheckRow (label: string) (count: string) (onClick: unit -> unit) : ReactElement =
-    Html.button [
-        prop.type' "button"
-        prop.custom ("data-testid", "needs-you-check")
-        prop.ariaLabel $"{count} {label}"
-        prop.className needsYouRowShape
-        prop.onClick (fun _ -> onClick ())
-        prop.children [
-            Html.span [ prop.className $"truncate {FontSizes.sm} {Colors.textPrimary}"; prop.text label ]
-            needsYouValue NeedsAttention count
-        ]
-    ]
+/// „Targets prüfen“ in „Braucht dich“ des Budgets, 48 px hoch: rechts „<n> offen ›“ in `attention` wie die Prüfzeilen
+/// des Kassenbuchs (Gelb nie ohne Wort, §2).
+let needsYouCheckRow (label: string) (count: int) (onClick: unit -> unit) : ReactElement =
+    overviewCheckRowWith BudgetOverview RowTall "needs-you-check" label (CheckOpen count) onClick
 
 /// „Alle <n> mit Fehlbetrag ›“ in „Braucht dich“: Textzeile 14 px in `text-secondary` ohne Betrag, 48 px hoch, ein Knopf.
 let needsYouAllRow (text: string) (onClick: unit -> unit) : ReactElement =
-    Html.button [
-        prop.type' "button"
-        prop.custom ("data-testid", "needs-you-all")
-        prop.className $"{needsYouRowShape} {FontSizes.sm} {Colors.textSecondary}"
-        prop.onClick (fun _ -> onClick ())
-        prop.children [
-            Html.span [
-                prop.className "truncate"
-                prop.children [
-                    Html.text $"{text} "
-                    Html.span [ prop.ariaHidden true; prop.text "›" ]
-                ]
+    overviewRowButton BudgetOverview RowTall "needs-you-all" true None onClick [
+        Html.span [
+            prop.className "truncate"
+            prop.children [
+                Html.text $"{text} "
+                Html.span [ prop.ariaHidden true; prop.text "›" ]
             ]
         ]
     ]
 
-/// Nichts offen in „Braucht dich“: der Satz 14 px in `text-secondary` unter dem Kopf, ohne Linie und ohne Knopf.
+/// Nichts offen in „Braucht dich“: der Satz 14 px in der Erledigt-Farbe des Budgets unter dem Kopf, ohne Linie und ohne
+/// Knopf.
 let needsYouNothing (text: string) : ReactElement =
     Html.div [
         prop.custom ("data-testid", "needs-you-nothing")
-        prop.className $"py-1 {FontSizes.sm} {Colors.textSecondary}"
+        prop.className $"py-1 {FontSizes.sm} {overviewDoneClass BudgetOverview}"
         prop.text text
+    ]
+
+/// Der Hinweis unten in der Budget-Übersicht: ein Satz 12 px `text-muted`.
+let budgetOverviewHint () : ReactElement =
+    Html.p [
+        prop.className ListRoles.muted
+        prop.text "Eine Kategorie in der Liste wählen, um Geld, Buchungen, Historie und Target zu sehen."
     ]
 
 /// Der scrollende Bereich unter dem Kopf (Hinweisleiste, Felder, Historie).

@@ -155,7 +155,16 @@ export const LISTS = [
         const row = [...document.querySelectorAll('[data-testid="budget-category-row"][aria-current="true"]')].find((el) => el.offsetParent !== null);
         return row?.querySelector('[data-testid="budget-category-name"]')?.textContent.replace(/\s+/g, " ").trim() ?? null;
       }),
-    click: (page, name) => page.locator('[data-testid="budget-category-row"]:visible').filter({ has: page.locator('[data-testid="budget-category-name"]', { hasText: name }) }).first().click(),
+    // Der Klick trifft den Namensknopf in der Zeile: schaltete der Name selbst noch einmal um (zweiter
+    // `CategoryRowClicked`, budgeting-me13q), wählte der Klick sofort wieder ab, und T1 meldet die fehlende Auswahl.
+    click: (page, name) =>
+      page
+        .locator('[data-testid="budget-category-row"]:visible [data-testid="budget-category-name"]')
+        .filter({ hasText: name })
+        .first()
+        .click(),
+    // budgeting-me13q: nach dem Esc, das die Auswahl aufhebt, zeigt das Panel die Übersicht des Monats.
+    overviewShown: (page) => page.getByTestId("budget-panel-overview").filter({ visible: true }).count().then((n) => n > 0),
     panelShows: (page) => page.locator('aside[data-testid="budget-inspector"] h2').first().textContent({ timeout: 300 }).catch(() => null).then((t) => t?.trim() ?? null),
     panelFollowsArrows: "always",
     search: '[data-testid="budget-category-search"] input',

@@ -257,12 +257,16 @@ module Margin =
 // ============================================
 
 module Radius =
-    let sm = "rounded-md"   // 6px - Small elements
-    let md = "rounded-lg"   // 8px - Buttons, inputs
+    // Die Stufen `rounded-md`, `rounded-lg` und `rounded-xl` setzt styles.css (`--radius-md` 12 px, `--radius-lg` 16 px,
+    // `--radius-xl` 24 px), nicht die Tailwind-Vorgabe.
+    let sm = "rounded-md"   // 12px - Small elements
+    let md = "rounded-lg"   // 16px - Buttons, inputs
+    /// 6px: Knopf „Alle Kürzel“ am Ende der Tastenleiste (`Button.keyHintToggle`, Skizze „Kassenbuch am PC“, ledger-dxxj7).
+    let keyHint = "rounded-[6px]"
     /// 10px: Kacheln (Report-Kacheln im Sheet einer Zeile, budgeting-rp097).
     let tile = "rounded-[10px]"
-    let lg = "rounded-xl"   // 12px - Cards
-    let xl = "rounded-2xl"  // 16px - Modals
+    let lg = "rounded-xl"   // 24px - Cards
+    let xl = "rounded-2xl"  // 16px (Tailwind-Vorgabe, styles.css setzt `--radius-2xl` nicht) - Modals
     let full = "rounded-full" // Pills, circles
 
 // ============================================

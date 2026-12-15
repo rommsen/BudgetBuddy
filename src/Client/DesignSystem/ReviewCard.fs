@@ -816,6 +816,99 @@ let keyBar (keys: (string * string) list) : ReactElement =
         ]
     ]
 
+/// Ein Teil eines Eintrags der Tastenleiste ohne Kästchen (`keyHintBar`): eine Taste oder ein Wort.
+type KeyHintPart =
+    | HintKey of string
+    | HintWord of string
+
+/// Ein Eintrag als Klartext (für Tests und den Vorleser): Tasten und Wörter mit Leerzeichen, „+“ ohne („⇧+G“).
+let keyHintText (item: KeyHintPart list) : string =
+    item
+    |> List.map (function HintKey k -> k | HintWord w -> w)
+    |> String.concat " "
+    |> fun text -> text.Replace(" + ", "+")
+
+/// Ein Eintrag der Tastenleiste ohne Kästchen (Skizze „Kassenbuch am PC“, ledger-dxxj7): Tasten in Mono
+/// `text-secondary` (`kbd` ohne Rand), Wörter in der Farbe der Leiste (`text-muted`). Aufeinanderfolgende Tasten samt
+/// „+“ stehen als ein `kbd` („↑ ↓ J K“, „⇧+G“). Mit Kästchen (`kbd`) passte die kurze Zeile des Kassenbuchs bei 1440 px
+/// nicht in eine Zeile.
+let keyHintPlain (item: KeyHintPart list) : ReactElement =
+    Html.span [
+        prop.key (keyHintText item)
+        prop.className "inline-flex items-center gap-1 whitespace-nowrap"
+        prop.children [
+            let isKeyPart part = match part with HintKey _ | HintWord "+" -> true | HintWord _ -> false
+            let groups =
+                (item, [])
+                ||> List.foldBack (fun part acc ->
+                    match acc with
+                    | (true, run) :: rest when isKeyPart part -> (true, part :: run) :: rest
+                    | _ -> (isKeyPart part, [ part ]) :: acc)
+            for keys, parts in groups ->
+                if keys then
+                    Html.kbd [ prop.className $"{Fonts.mono} {Colors.textSecondary}"; prop.text (keyHintText parts) ]
+                else
+                    Html.span [ prop.text (keyHintText parts) ]
+        ]
+    ]
+
+/// Wo eine Tastenleiste ohne Kästchen steht.
+type KeyHintPlacement =
+    /// Fest am unteren Rand ab `md`, von der Navigation (`NavWidths.fixedLeft`) bis zum Panel
+    /// (`PanelWidths.fixedRight`), unter `md` nicht da (Kassenbuch am PC).
+    | KeyHintsAtPageBottom
+    /// Im Fluss, immer sichtbar (`/styleguide`).
+    | KeyHintsInline
+
+let private keyHintPlacementClass (placement: KeyHintPlacement) : string =
+    match placement with
+    | KeyHintsAtPageBottom -> $"hidden md:flex fixed bottom-0 left-0 {NavWidths.fixedLeft} right-0 {PanelWidths.fixedRight} z-30"
+    | KeyHintsInline -> "flex"
+
+/// Die Tastenleiste am PC ohne Kästchen (ledger-dxxj7, Skizze „Kassenbuch am PC“): Fläche `surface`, Linie oben, 12 px
+/// in `text-muted`, Einträge aus `keyHintPlain` mit 14 px Abstand. Oben die kurze Zeile `short`, am Ende rechts der
+/// Knopf `Button.keyHintToggle` mit `toggleLabel`; ist `expanded`, steht darunter eine zweite Zeile mit `more`. Wird die
+/// erste Zeile zu schmal, bricht sie um und der Knopf bleibt am Ende rechts. Lage und Sichtbarkeit über `placement`.
+/// Test-Ids: `testId`, `<testId>-short`, `<testId>-more`, `<testId>-toggle`.
+let keyHintBar
+    (testId: string)
+    (placement: KeyHintPlacement)
+    (toggleLabel: string)
+    (expanded: bool)
+    (onToggle: unit -> unit)
+    (short: KeyHintPart list list)
+    (more: KeyHintPart list list)
+    : ReactElement =
+    Html.div [
+        prop.custom ("data-testid", testId)
+        prop.className (
+            $"{keyHintPlacementClass placement} flex-col gap-y-1.5 {Backgrounds.surface} border-t {Borders.subtle} px-5 py-1.5 " +
+            $"{FontSizes.xs} {Colors.textMuted}"
+        )
+        prop.children [
+            Html.div [
+                prop.custom ("data-testid", $"{testId}-short")
+                prop.className "flex flex-wrap items-center gap-x-3.5 gap-y-1.5"
+                prop.children [
+                    for item in short do
+                        keyHintPlain item
+                    Html.div [
+                        prop.className "ml-auto"
+                        prop.children [
+                            Client.DesignSystem.Button.keyHintToggle $"{testId}-toggle" toggleLabel expanded onToggle
+                        ]
+                    ]
+                ]
+            ]
+            if expanded then
+                Html.div [
+                    prop.custom ("data-testid", $"{testId}-more")
+                    prop.className "flex flex-wrap items-center gap-x-3.5 gap-y-1.5 pb-1"
+                    prop.children [ for item in more -> keyHintPlain item ]
+                ]
+        ]
+    ]
+
 let private skeletonBar = $"block {Radius.sm} {Backgrounds.surface} animate-pulse"
 
 /// Platzhalter der Seite, solange Schlange oder Karte laden (§6, Skeleton statt Spinner): Fortschritt ohne

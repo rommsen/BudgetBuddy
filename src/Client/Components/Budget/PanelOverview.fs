@@ -75,3 +75,13 @@ let selectNeedsYouCategory (categoryId: System.Guid) (model: Model) : Model =
         selectCategory categoryId { expandGroupOf categoryId model with Tab = MoneyTab }
         |> syncMoneyTab
         |> switchMode AssignMode
+
+/// Was ein Klick auf eine Zeile in „Braucht dich“ schickt: eine Kategorie-Zeile (überzogen oder fehlt) wählt die
+/// Kategorie (`selectNeedsYouCategory`), „Alle <n> mit Fehlbetrag“ setzt den Filter Fehlt, „Targets prüfen“ öffnet die
+/// Seite der Prüfung. Die View ruft nur das auf.
+let needsYouRowMsg (row: NeedsYouRow) : Msg =
+    match row with
+    | NeedsOverdrawn c -> NeedsYouCategoryClicked c.Id
+    | NeedsMissing (c, _) -> NeedsYouCategoryClicked c.Id
+    | NeedsAllMissing _ -> SelectFilter MissingOnly
+    | NeedsTargetCheck _ -> OpenTargetCheck

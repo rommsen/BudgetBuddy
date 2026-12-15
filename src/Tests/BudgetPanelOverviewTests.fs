@@ -187,10 +187,16 @@ let private actionTests =
             Expect.isTrue (monthChanging changing) "der Wechsel läuft"
             Expect.isNone (selectedId (changing |> step (NeedsYouCategoryClicked essen.Id))) "keine Auswahl aus dem alten Monat"
         }
+        test "Jede Zeile schickt ihre Nachricht: Kategorie wählen, Filter Fehlt, Seite der Prüfung" {
+            Expect.equal (needsYouRowMsg (NeedsOverdrawn essen)) (NeedsYouCategoryClicked essen.Id) "überzogen"
+            Expect.equal (needsYouRowMsg (NeedsMissing (kino, eur 20m))) (NeedsYouCategoryClicked kino.Id) "fehlt"
+            Expect.equal (needsYouRowMsg (NeedsAllMissing 7)) (SelectFilter MissingOnly) "Alle"
+            Expect.equal (needsYouRowMsg (NeedsTargetCheck 3)) OpenTargetCheck "Targets prüfen"
+        }
         test "Targets prüfen öffnet die Seite, Alle setzt den Filter Fehlt" {
-            let _, external = update OpenTargetCheck model
+            let _, external = update (needsYouRowMsg (NeedsTargetCheck 3)) model
             Expect.equal external ShowTargetCheck "Targets prüfen"
-            Expect.equal (model |> step (SelectFilter MissingOnly)).Filter MissingOnly "Filter Fehlt"
+            Expect.equal (model |> step (needsYouRowMsg (NeedsAllMissing 1))).Filter MissingOnly "Filter Fehlt"
         }
         test "Ohne Auswahl mit Monat die Übersicht, ohne Monat leer, beim Laden mit Auswahl das Skeleton" {
             Expect.equal (emptyPanel model) (PanelOverview month) "Übersicht"
@@ -248,4 +254,4 @@ let private secondClickTests =
 
 [<Tests>]
 let tests =
-    testList "Budget-Panel ohne Auswahl (me13q)" [ totalsTests; needsYouTests; actionTests; secondClickTests ]
+    testList "Budget-Panel ohne Auswahl" [ totalsTests; needsYouTests; actionTests; secondClickTests ]

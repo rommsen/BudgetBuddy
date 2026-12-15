@@ -1080,8 +1080,8 @@ let private pageViewTests =
             Expect.equal (targetUnderfunded (targetCategory target (Some 12m) false)) (Some (eur 12m)) "offen"
             Expect.equal (targetUnderfunded (targetCategory target (Some 12m) true)) None "pausiert"
         }
-        test "Das Panel zeigt ohne Auswahl die Übersicht, beim Laden das Skeleton, nach einem Fehler nichts" {
-            Expect.isTrue (match emptyPanel withMonth with PanelOverview _ -> true | _ -> false) "ohne Auswahl die Übersicht (budgeting-me13q)"
+        // Ohne Auswahl die Übersicht prüft `BudgetPanelOverviewTests` (budgeting-me13q).
+        test "Das Panel zeigt beim Laden das Skeleton, nach einem Fehler nichts" {
             let changing = update (SelectMonth "2026-09-01") opened
             let failed = update (Loaded (changing.MonthGeneration, Error "Monat kaputt")) changing
             Expect.equal failed.Month (Failure "Monat kaputt") "Fehlerkarte"
