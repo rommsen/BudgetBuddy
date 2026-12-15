@@ -4,13 +4,38 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-14 20:12. Zuletzt deployt am 2026-12-14 10:28 auf Romans Auftrag (Stand 5208de19 =
+Zuletzt aktualisiert: 2026-12-15 03:20. Zuletzt deployt am 2026-12-14 10:28 auf Romans Auftrag (Stand 5208de19 =
 `main`): categorization-enp54 samt Review-Fixes; um 16:30 alle Container healthy, App ohne Neustart durch Docker. Davor am
 13.12. spät (Stand 9c2f4e1c, über `scripts/deploy.sh`, Sweeps 57/57 grün): ledger-s5ytq samt Review-Fix. Davor am 13.12. abends (Stand 829e9810): alles seit dem Deploy vom 11.12., also die Kette „ohne YNAB“ (banking-import-m7b3z, ynab-sync-t62zr,
 ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestandsreview banking-import (t76d4, zm271,
 gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. Sweeps grün (fail 0), alle Container
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
+
+- **2026-12-14 nachts bis 15.12. früh (Reihe „Auge führen“ komplett):** Auf Romans Auftrag selbständig promotet und
+  in drei Wellen gebaut, alle sechs Tasks der Skizze integriert. Welle 1: budgeting-c9z7h (35b3decc, Budget-Liste mit
+  Verfügbar als Pille, „überzogen“ in Rot, Fehlt ohne überzogene, Gruppenkopf mit Summen zum Einklappen; PASS Iteration
+  1) und ledger-gssdy (11960628, Eingänge grün in allen Buchungslisten über `Money.entryTone`, Chips ohne 0, Kategorie
+  vor Memo am Handy, Stand groß im Feld „Konto“; FAIL Iteration 1 Gewicht der Ausgabe, PASS Iteration 2, danach
+  Merge-Konflikt im Token-Wächter, erneut PASS). Welle 2: ledger-rd7gb (39acfe2a, Kassenbuch-Panel ohne Auswahl mit
+  Übersicht, neue Lesesicht `getLedgerMonthFlow`; PASS Iteration 1) und budgeting-xq9zb (dc146e2d, Budget-Kopf mit
+  Block Zu verteilen und „Verteilen“, Monatserster als eine Zeile; FAIL Iteration 1 und 2 wegen gelöschter
+  Styleguide-Beispiele und eines veralteten Verweises, PASS Iteration 3, Merge-Konflikt im Styleguide, erneut PASS).
+  Welle 3: budgeting-me13q (79d11b00, Budget-Panel ohne Auswahl mit Monatsübersicht und „Braucht dich“, Rückweg,
+  zweiter Klick wählt ab; PASS Iteration 1) und ledger-dxxj7 (c5733f1c, Rückweg „‹ Übersicht“, kurze Tastenleiste
+  ohne Kästchen mit „Alle Kürzel“; FAIL Iteration 1 nur README-Satz, PASS Iteration 2). Nach jeder Welle Review-Lauf
+  mit Fixes: Welle 1 ef31e724, 989671e3, 29bf88c9 (u. a. „zu prüfen“ bei 320 px); Welle 2 cff24627, be0aecb5 (u. a.
+  Kacheln beim Kontowechsel); Welle 3 11f68e16, 60f40bfb (u. a. Ursache des wackeligen Gate-Tests gefunden: Bobs
+  Test-Barbuchung an einem Zufallstag in der geteilten DB, jetzt eigenes Jahrzehnt; „Braucht dich“ als ein DS-Muster).
+  Nachträge zu ADR 0049 (zweimal) und 0075. Kann-Zeilen ledger und design-system. 14 Punkte in der Prüfliste (Gruppe
+  „Gebaut 14.12. nachts“), darunter drei Fragen: „Gelöschte zeigen“ mit gewählter Buchung, „Braucht dich“ in Budget
+  und Kassenbuch gleich machen (Kopf, Farbe von erledigt), zweiter Klick bei offenem Memo-Entwurf; dazu Tastenleiste ohne
+  Kästchen als Hausstil in einer Sichtprüfung. Gate auf `main` grün. Nicht deployt, nicht gepusht.
+  **Nächster Schritt:** Prüfliste durchgehen (die drei Fragen entscheiden), dann deployen (auf Romans Auftrag, über
+  `scripts/deploy.sh` mit Sweeps), damit auch die Messung aus budgeting-j0n8b läuft; vor weiteren Deploys in den
+  Messtagen den Auszug sichern. Nach ein paar Tagen budgeting-c0kty (Ladezeit auswerten). Vorschlag:
+  `/architecture-review budgeting` (18 erledigte Tasks seit dem letzten Bestandsreview) und `modeling` CONSOLIDATE für
+  die README ledger (über 900 Zeilen).
 
 - **2026-12-14 spät (Ladezeit messen, Bausteine in gedämpftem Grün):** Zwei Tasks gebaut und integriert.
   budgeting-j0n8b (6fe5e1d9, Verifier FAIL in Iteration 1 wegen eines Rennens auf umgeleitetem stderr,
