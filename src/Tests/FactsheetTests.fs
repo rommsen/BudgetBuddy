@@ -86,7 +86,7 @@ let validationTests =
                 Expect.equal (errorsOf { valid with NoticePeriod = Some { Count = max + 1; Unit = unit } }) [ FactsheetNoticeTooLongText ] $"{unit} zu lang"
                 Expect.equal (errorsOf { valid with NoticePeriod = Some { Count = 0; Unit = unit } }) [ FactsheetNoticeNotPositiveText ] $"{unit} 0"
 
-        testCase "Längen von Anbieter, Nummer, Links und Notiz" <| fun () ->
+        testCase "Anbieter, Nummer, Links und Notiz werden über ihrer Höchstlänge abgelehnt" <| fun () ->
             let url n = "https://example.org/" + String('a', n - 20)
             Expect.isEmpty (errorsOf { valid with Provider = Some (String('a', 200)); CustomerNumber = Some (String('1', 200)); PortalUrl = Some (url 2000); CancellationUrl = Some (url 2000); Note = Some (String('n', 4000)) }) "an der Grenze"
             Expect.equal
@@ -101,8 +101,31 @@ let validationTests =
                 "beide"
 
         testCase "„läuft bis“ liegt zwischen den Jahren 1900 und 2999" <| fun () ->
-            Expect.equal (errorsOf { valid with RunsUntil = Some DateTime.MinValue }) [ FactsheetRunsUntilOutOfRangeText ] "Jahr 1"
+            Expect.equal (errorsOf { valid with RunsUntil = Some (DateTime(1899, 12, 31)) }) [ FactsheetRunsUntilOutOfRangeText ] "1899"
             Expect.isEmpty (errorsOf { valid with RunsUntil = Some (DateTime(1900, 1, 1)) }) "1900"
+            Expect.isEmpty (errorsOf { valid with RunsUntil = Some (DateTime(2999, 12, 31)) }) "2999"
+            Expect.equal (errorsOf { valid with RunsUntil = Some (DateTime(3000, 1, 1)) }) [ FactsheetRunsUntilOutOfRangeText ] "3000"
+
+        testCase "die Prüfung liefert Texte ohne Rand und „läuft bis“ ohne Uhrzeit" <| fun () ->
+            let raw =
+                { valid with
+                    Provider = Some "  Beispiel GmbH  "
+                    CustomerNumber = Some " KN-1 "
+                    RunsUntil = Some (DateTime(2027, 6, 30, 14, 30, 0))
+                    PortalUrl = Some " https://example.org/a "
+                    CancellationUrl = Some "https://example.org/b  "
+                    Note = Some "  Notiz " }
+            Expect.equal
+                (validateFactsheet known Set.empty raw)
+                (Ok
+                    { raw with
+                        Provider = Some "Beispiel GmbH"
+                        CustomerNumber = Some "KN-1"
+                        RunsUntil = Some (DateTime(2027, 6, 30))
+                        PortalUrl = Some "https://example.org/a"
+                        CancellationUrl = Some "https://example.org/b"
+                        Note = Some "Notiz" })
+                "normalisiert"
 
         testCase "der Name einer Person hat 1 bis 80 Zeichen und ist eindeutig ohne Rücksicht auf Groß- und Kleinschreibung" <| fun () ->
             Expect.equal (validatePersonName [] "  Kim  ") (Ok "Kim") "ohne Rand"
@@ -110,6 +133,95 @@ let validationTests =
             Expect.equal (validatePersonName [] (String('k', 81))) (Error [ PersonNameLengthText ]) "81"
             Expect.equal (validatePersonName [] "   ") (Error [ PersonNameLengthText ]) "leer"
             Expect.equal (validatePersonName [ "Kim" ] "kim") (Error [ PersonNameTakenText ]) "doppelt"
+    ]
+
+let private listed (group: Guid option) (name: string) : Server.Budgeting.CategoryList.ListedCategory =
+    { Id = YnabCategoryId (Guid.NewGuid()); GroupId = group; Name = name; Kind = Server.Budgeting.CategoryList.Normal
+      Position = 0; HiddenInYnab = false; DeletedInYnab = false }
+
+let private listedGroup (name: string) : Server.Budgeting.CategoryList.ListedGroup =
+    { Id = Guid.NewGuid(); Name = name; Position = 0; HiddenInYnab = false; DeletedInYnab = false }
+
+let private idOf (c: Server.Budgeting.CategoryList.ListedCategory) =
+    let (YnabCategoryId id) = c.Id
+    id
+
+let private sheetOn (categoryId: Guid) : Factsheet =
+    { Id = Guid.NewGuid(); CategoryId = categoryId; Kind = Free; State = Running; Provider = None; CustomerNumber = None
+      RunsUntil = None; RenewsByMonths = None; NoticePeriod = None; PortalUrl = None; CancellationUrl = None; Note = None
+      PersonId = None; CreatedAt = FactsheetFixture.now; ChangedAt = FactsheetFixture.now }
+
+let private emptyLayout : CategoryLayout = { Deactivated = Set.empty; DeactivatedGroups = Set.empty; Orders = Map.empty }
+
+let private overviewOfList (list: Server.Budgeting.CategoryList.CategoryList) (layout: CategoryLayout) (factsheets: Factsheet list) =
+    Server.Factsheets.QueryHandlers.overviewOf
+        (DateTime(2026, 12, 15))
+        { List = list; Layout = layout; Targets = Map.empty; Factsheets = factsheets; Persons = [] }
+
+[<Tests>]
+let pureOverviewTests =
+    testList "Lesemodell pur" [
+        testCase "ein Steckbrief trägt den Zustand seiner Kategorie, ohne Eintrag in der Liste auch ohne Namen" <| fun () ->
+            let open', gone = listedGroup "Verträge", { listedGroup "Alt" with DeletedInYnab = true }
+            let active = listed (Some open'.Id) "Strom"
+            let off = listed (Some open'.Id) "Zeitung"
+            let deleted = { listed (Some open'.Id) "Handy" with DeletedInYnab = true }
+            let inDeletedGroup = listed (Some gone.Id) "Verein"
+            // Gelöscht in YNAB geht vor deaktiviert in BB.
+            let deletedAndOff = { listed (Some open'.Id) "Kabel" with DeletedInYnab = true }
+            let list : Server.Budgeting.CategoryList.CategoryList =
+                { Groups =
+                    [ { Group = open'; Categories = [ active; off; deleted; deletedAndOff ] }
+                      { Group = gone; Categories = [ inDeletedGroup ] } ]
+                  Ungrouped = [] }
+            let layout = { emptyLayout with Deactivated = Set.ofList [ idOf off; idOf deletedAndOff ] }
+            let missing = Guid.NewGuid()
+            let states =
+                overviewOfList list layout (([ active; off; deleted; deletedAndOff; inDeletedGroup ] |> List.map (idOf >> sheetOn)) @ [ sheetOn missing ])
+                |> fun o -> o.Factsheets |> List.map (fun v -> v.CategoryName, v.Anchor)
+            Expect.equal
+                states
+                [ Some "Strom", Active
+                  Some "Zeitung", DeactivatedInBb
+                  Some "Handy", DeletedInYnab
+                  Some "Kabel", DeletedInYnab
+                  Some "Verein", DeletedInYnab
+                  None, NotInCategoryList ]
+                "Zustände in der Folge der Liste, die fehlende am Ende"
+
+        testCase "der Eingangskorb lässt in YNAB ausgeblendete, Kreditkarten-Zahlungen und interne Kategorien weg" <| fun () ->
+            let visible = listedGroup "Verträge"
+            let hiddenGroup = { listedGroup "Versteckt" with HiddenInYnab = true }
+            let cards = listedGroup Server.YnabClient.CreditCardPaymentsGroupName
+            let internalGroup = listedGroup internalMasterGroupName
+            let shown = listed (Some visible.Id) "Internet"
+            let hidden = { listed (Some visible.Id) "Ausgeblendet" with HiddenInYnab = true }
+            let other = { listed (Some visible.Id) "Sonstiges intern" with Kind = Server.Budgeting.CategoryList.OtherInternal }
+            let list : Server.Budgeting.CategoryList.CategoryList =
+                { Groups =
+                    [ { Group = visible; Categories = [ shown; hidden; other ] }
+                      { Group = hiddenGroup; Categories = [ listed (Some hiddenGroup.Id) "In versteckter Gruppe" ] }
+                      { Group = cards; Categories = [ listed (Some cards.Id) "Beispielkarte" ] }
+                      { Group = internalGroup; Categories = [ listed (Some internalGroup.Id) "Inflow: Ready to Assign" ] } ]
+                  Ungrouped = [] }
+            Expect.equal
+                ((overviewOfList list emptyLayout []).CategoriesWithoutFactsheet |> List.map (fun c -> c.CategoryName))
+                [ "Internet" ]
+                "nur die sichtbare normale Kategorie"
+
+        testCase "anheften darf man nur an Kategorien der Art Normal, die in YNAB nicht gelöscht sind" <| fun () ->
+            let g = listedGroup "Verträge"
+            let normal = listed (Some g.Id) "Strom"
+            let internalOne = { listed (Some g.Id) "Intern" with Kind = Server.Budgeting.CategoryList.OtherInternal }
+            let toAssign = { listed (Some g.Id) "Zuweisen" with Kind = Server.Budgeting.CategoryList.ReadyToAssign }
+            let deleted = { listed (Some g.Id) "Gelöscht" with DeletedInYnab = true }
+            let ungrouped = listed None "Ohne Gruppe"
+            let list : Server.Budgeting.CategoryList.CategoryList =
+                { Groups = [ { Group = g; Categories = [ normal; internalOne; toAssign; deleted ] } ]; Ungrouped = [ ungrouped ] }
+            Expect.equal
+                (Server.Factsheets.QueryHandlers.anchorCategoryIds list)
+                (Set.ofList [ idOf normal; idOf ungrouped ])
+                "Normal und nicht gelöscht"
     ]
 
 [<Tests>]
@@ -147,6 +259,47 @@ let factsheetTests =
             Expect.equal view.PersonName (Some "Kim") "Person"
             Expect.equal view.Deadline (EndsOn (DateTime(2027, 6, 30))) "gekündigt: endet am"
             Expect.equal view.Anchor Active "aktiv"
+
+        testCase "jede Art, jeder Zustand und jede Einheit der Frist kommen unverändert aus der Datenbank zurück" <| fun () ->
+            let anchor, connect = FactsheetFixture.isolated ()
+            use _ = anchor
+            let api = FactsheetFixture.api connect
+            let category = withCategories connect [ "Sammeltopf" ] |> List.head
+            let cases =
+                [ Insurance, Running, NoticeDays
+                  Subscription, Cancelled, NoticeWeeks
+                  OtherContract, Ended, NoticeMonths
+                  Free, Running, NoticeWeeks ]
+            let saved =
+                cases
+                |> List.map (fun (kind, state, unit) ->
+                    let save =
+                        { newFactsheetSave category kind with
+                            State = state
+                            Provider = Some "Beispiel Anbieter"
+                            NoticePeriod = Some { Count = 2; Unit = unit } }
+                    api.saveFactsheet save |> run |> ok $"{kind}", (kind, state, unit))
+                |> Map.ofList
+            let read =
+                (overview api).Factsheets
+                |> List.map (fun v ->
+                    v.Factsheet.Id, (v.Factsheet.Kind, v.Factsheet.State, (Option.get v.Factsheet.NoticePeriod).Unit))
+                |> Map.ofList
+            Expect.equal read saved "alle Fälle"
+
+        testCase "Texte ohne Rand und „läuft bis“ ohne Uhrzeit sind das, was gespeichert wird" <| fun () ->
+            let anchor, connect = FactsheetFixture.isolated ()
+            use _ = anchor
+            let api = FactsheetFixture.api connect
+            let category = withCategories connect [ "Bahn" ] |> List.head
+            api.saveFactsheet
+                { newFactsheetSave category Subscription with
+                    Provider = Some "  Beispiel Bahn  "
+                    Note = Some " Jahresabo "
+                    RunsUntil = Some (DateTime(2027, 3, 31, 18, 45, 0)) }
+            |> run |> ok "anlegen" |> ignore
+            let stored = ((overview api).Factsheets |> List.exactlyOne).Factsheet
+            Expect.equal (stored.Provider, stored.Note, stored.RunsUntil) (Some "Beispiel Bahn", Some "Jahresabo", Some (DateTime(2027, 3, 31))) "normalisiert gespeichert"
 
         testCase "ein Steckbrief mit jedem optionalen Feld leer kommt leer aus der Datenbank zurück" <| fun () ->
             let anchor, connect = FactsheetFixture.isolated ()
@@ -231,6 +384,7 @@ let factsheetTests =
             let kim = api.addPerson "Kim" |> run |> ok "Kim"
             let alex = api.addPerson "Alex" |> run |> ok "Alex"
             Expect.equal (api.addPerson "kim" |> run) (Error [ PersonNameTakenText ]) "doppelt"
+            Expect.equal (api.renamePerson { Id = kim; Name = "KIM" } |> run) (Ok ()) "eigener Name in anderer Schreibung"
             Expect.equal (api.renamePerson { Id = kim; Name = "Kim B." } |> run) (Ok ()) "umbenannt"
             Expect.equal (api.renamePerson { Id = Guid.NewGuid(); Name = "" } |> run) (Error [ FactsheetPersonUnknownText; PersonNameLengthText ]) "unbekannt und leer"
             Expect.equal (api.renamePerson { Id = Guid.NewGuid(); Name = "Jo" } |> run) (Error [ FactsheetPersonUnknownText ]) "unbekannt"
