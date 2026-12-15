@@ -10,10 +10,10 @@ Catalog of this bounded context's tasks by status.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 3
+- **Backlog:** 4
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 0
+- **Doing:** 0
+- **Done:** 1
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ Catalog of this bounded context's tasks by status.
 
 ### Doing
 <!-- doing-list:start -->
-- **factsheets-bzan0** — "Steckbriefe im Server: Tabelle und Endpoints zum Anlegen, Bearbeiten und Löschen mit Validierung, Personenliste für „läuft auf“, Terminrechnung als reine Regel in Shared, Lesemodell mit Kategorie, Target und Eingangskorb" (feature) — `doing/factsheets-bzan0-server-steckbrief-und-terminregel.md`
 <!-- doing-list:end -->
 
 ### Done (most recent first; older entries kept for prior-art search)
 <!-- done-list:start -->
+- **factsheets-bzan0** — "Steckbriefe im Server: Tabelle und Endpoints zum Anlegen, Bearbeiten und Löschen mit Validierung, Personenliste für „läuft auf“, Terminrechnung als reine Regel in Shared, Lesemodell mit Kategorie, Target und Eingangskorb" (feature) — `done/factsheets-bzan0-server-steckbrief-und-terminregel.md`
 <!-- done-list:end -->
 
 Current-month entries stay live in full — the nominal ~30-entry figure
@@ -43,6 +43,7 @@ prior-art matcher additionally checks `done-archive/` when present.
 
 ### Backlog
 <!-- backlog-list:start -->
+- **factsheets-y7vwa** — "Kann-Sammlung factsheets" (chore) — `backlog/factsheets-y7vwa-kann-sammlung-factsheets.md`
 - **factsheets-zpdet** — "Steckbriefe verzahnen: vom Inspektor der Budget-Seite zum Steckbrief der Kategorie und vom Steckbrief zur Kategorie im Budget und zu ihren Buchungen" (feature) — `backlog/factsheets-zpdet-verzahnung-budget-und-kassenbuch.md`
 - **factsheets-rxszj** — "Seite Steckbriefe als fünfter Ort: Karten mit Filter nach Art, Eingangskorb „Kategorien ohne Steckbrief“, Panel zum Anlegen und Bearbeiten, Personen in den Einstellungen, nach der freigegebenen Skizze" (feature) — `backlog/factsheets-rxszj-seite-steckbriefe.md`
 - **factsheets-mww7f** — "Skizze Steckbriefe: Übersicht mit Karten und Eingangskorb, Steckbrief mit Panel zum Bearbeiten, fünfter Ort in der Navigation, bei 412 px und am PC, zur Freigabe durch Roman" (spike) — `backlog/factsheets-mww7f-skizze-steckbriefe.md`

@@ -1,0 +1,130 @@
+/// Das Lesemodell der Steckbriefe (Context `factsheets`, ADR 0116, factsheets-bzan0): alle Steckbriefe mit Kategorie,
+/// Target, Person, Terminregel und der Zahl der Steckbriefe je Kategorie, dazu der Eingangskorb „Kategorien ohne
+/// Steckbrief“. Kategorie, Deaktivieren und Target liest der Kontext aus `budgeting` (BBs Kategorienliste, ADR 0111),
+/// er schreibt dort nichts.
+module Server.Factsheets.QueryHandlers
+
+open System
+open Microsoft.Data.Sqlite
+open Shared.Budgeting
+open Shared.Factsheets
+open Server.Budgeting.CategoryList
+
+/// Die Kategorien, an die ein Steckbrief darf: Art `Normal`, nicht in YNAB gelöscht. Deaktivierte bleiben erlaubt,
+/// damit ein Steckbrief an einer deaktivierten Kategorie bearbeitbar bleibt.
+let anchorCategoryIds (list: CategoryList) : Set<Guid> =
+    (list.Groups |> List.collect (fun g -> g.Categories)) @ list.Ungrouped
+    |> List.filter (fun c -> c.Kind = Normal && not c.DeletedInYnab)
+    |> List.map (fun c ->
+        let (Shared.Domain.YnabCategoryId id) = c.Id
+        id)
+    |> Set.ofList
+
+/// Was das Lesemodell braucht, alles schon gelesen.
+type OverviewSource = {
+    List: CategoryList
+    Layout: CategoryLayout
+    /// BBs Targets im laufenden Monat je Kategorie.
+    Targets: Map<Guid, Target>
+    Factsheets: Factsheet list
+    Persons: Person list
+}
+
+/// Das Lesemodell, rein, `today` ist der Kalendertag in Europe/Berlin. Steckbriefe in der Folge der Liste (Gruppe,
+/// Kategorie), an derselben Kategorie nach Anbieter. Der Eingangskorb enthält die Kategorien der Seite Kategorien
+/// (`categoryPageGroups`) ohne die in BB deaktivierten und ohne die mit Steckbrief.
+let overviewOf (today: DateTime) (source: OverviewSource) : FactsheetOverview =
+    let groupsById = source.List.Groups |> List.map (fun g -> g.Group.Id, g.Group) |> Map.ofList
+    let ordered =
+        (source.List.Groups |> List.collect (fun g -> g.Categories)) @ source.List.Ungrouped
+    let categories =
+        ordered
+        |> List.mapi (fun i c ->
+            let (Shared.Domain.YnabCategoryId id) = c.Id
+            id, (i, c))
+        |> Map.ofList
+    let placements = ordered |> List.choose (fun c -> c.GroupId |> Option.map (fun g -> g, (let (Shared.Domain.YnabCategoryId id) = c.Id in id)))
+    let deactivated = effectiveDeactivated source.Layout placements
+    let personNames = source.Persons |> List.map (fun p -> p.Id, p.Name) |> Map.ofList
+    let perCategory = source.Factsheets |> List.countBy (fun f -> f.CategoryId) |> Map.ofList
+    let views =
+        source.Factsheets
+        |> List.map (fun f ->
+            let listed = categories |> Map.tryFind f.CategoryId
+            let group =
+                listed |> Option.bind (fun (_, c) -> c.GroupId) |> Option.bind (fun g -> groupsById |> Map.tryFind g)
+            let categoryDeactivated =
+                match listed with
+                | None -> true
+                | Some (_, c) ->
+                    c.DeletedInYnab
+                    || deactivated.Contains f.CategoryId
+                    || (group |> Option.exists (fun g -> g.DeletedInYnab))
+            let order = listed |> Option.map fst |> Option.defaultValue Int32.MaxValue
+            order,
+            { Factsheet = f
+              CategoryName = listed |> Option.map (fun (_, c) -> c.Name) |> Option.defaultValue ""
+              GroupName = group |> Option.map (fun g -> g.Name)
+              CategoryDeactivated = categoryDeactivated
+              Target =
+                source.Targets
+                |> Map.tryFind f.CategoryId
+                |> Option.map (fun t -> { Goal = t.Goal; Rhythm = t.Rhythm; MonthlyValue = monthlyValue t })
+              PersonName = f.PersonId |> Option.bind (fun p -> personNames |> Map.tryFind p)
+              Deadline = deadlineOf today f
+              FactsheetsOnCategory = perCategory |> Map.tryFind f.CategoryId |> Option.defaultValue 1 })
+        |> List.sortBy (fun (order, v) -> order, v.Factsheet.Provider |> Option.defaultValue "", v.Factsheet.CreatedAt)
+        |> List.map snd
+    let inbox =
+        categoryPageGroups source.List
+        |> List.collect (fun g ->
+            g.Categories
+            |> List.filter (fun c -> not (deactivated.Contains c.Id) && not (perCategory.ContainsKey c.Id))
+            |> List.map (fun c -> { CategoryId = c.Id; CategoryName = c.Name; GroupName = g.Name }))
+    { Factsheets = views; CategoriesWithoutFactsheet = inbox }
+
+/// Die Meldung, wenn sich die Steckbriefe nicht lesen lassen. Die Ursache steht im Server-Log.
+[<Literal>]
+let FactsheetsUnreadableText = "Steckbriefe nicht lesbar."
+
+/// Steckbriefe und Personen aus den eigenen Tabellen.
+let private loadOwnWith (connect: unit -> SqliteConnection) : Async<Result<Factsheet list * Person list, string>> =
+    async {
+        try
+            use conn = connect ()
+            return Ok (Persistence.loadFactsheetsOn conn, Persistence.loadPersonsOn conn)
+        with ex ->
+            eprintfn "Steckbriefe lesen gescheitert (%s)" (ex.GetType().Name)
+            return Error FactsheetsUnreadableText
+    }
+
+/// Das Lesemodell über `connect`: BBs Kategorienliste, Deaktivieren, die Targets im Monat von `today` und die eigenen
+/// Tabellen. Ein Lesefehler kommt als Satz.
+let loadOverviewWith (connect: unit -> SqliteConnection) (today: DateTime) : Async<Result<FactsheetOverview, string>> =
+    async {
+        let monthKey = Server.Budgeting.Domain.currentMonthKey (DateOnly.FromDateTime today)
+        let! list = loadWith connect
+        let! layout = Budgeting.Persistence.loadCategoryLayoutWith connect
+        let! targets = Budgeting.Persistence.loadTargetRulesWith connect monthKey
+        let! own = loadOwnWith connect
+        match list, layout, targets, own with
+        | Ok list, Ok layout, Ok targets, Ok (factsheets, persons) ->
+            return
+                Ok (
+                    overviewOf
+                        today
+                        { List = list; Layout = layout; Targets = targets; Factsheets = factsheets; Persons = persons }
+                )
+        | Error e, _, _, _
+        | _, Error e, _, _
+        | _, _, Error e, _
+        | _, _, _, Error e -> return Error e
+    }
+
+/// Die Personen in ihrer Reihenfolge.
+let loadPersonsWith (connect: unit -> SqliteConnection) : Async<Result<Person list, string>> =
+    async {
+        match! loadOwnWith connect with
+        | Ok (_, persons) -> return Ok persons
+        | Error e -> return Error e
+    }

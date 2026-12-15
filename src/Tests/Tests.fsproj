@@ -139,6 +139,7 @@
     <Compile Include="BotDomainTests.fs" />
     <Compile Include="BotApiTests.fs" />
     <Compile Include="CategoryLayoutFixture.fs" />
+    <Compile Include="FactsheetFixture.fs" />
     <Compile Include="YnabTargetTests.fs" />
     <Compile Include="WithoutYnabSwitchTests.fs" />
     <Compile Include="CategoryAdminTests.fs" />
@@ -260,6 +261,8 @@
     <Compile Include="ClientCommandTests.fs" />
     <Compile Include="ConsoleDeadlockTests.fs" />
     <Compile Include="WithoutYnabSurfaceTests.fs" />
+    <Compile Include="FactsheetDeadlineTests.fs" />
+    <Compile Include="FactsheetTests.fs" />
     <Compile Include="Main.fs" />
   </ItemGroup>
 

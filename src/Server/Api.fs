@@ -2286,6 +2286,32 @@ let settingsApi (berlinZone: TimeZoneInfo) : SettingsApi = {
 }
 
 
+// ============================================
+// Steckbriefe (factsheets-bzan0, ADR 0116)
+// ============================================
+
+/// Die Steckbriefe auf `connect`, mit Ids aus `newId` und der Uhr `utcNow`. „Heute“ für die Terminregel und der Monat
+/// der Targets sind der Berliner Kalendertag (`berlinZone`).
+let factsheetApiWith
+    (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection)
+    (newId: unit -> Guid)
+    (utcNow: unit -> DateTime)
+    (berlinZone: TimeZoneInfo)
+    : FactsheetApi =
+    let today () =
+        (Server.Budgeting.Domain.berlinToday berlinZone (utcNow ())).ToDateTime TimeOnly.MinValue
+    { getFactsheetOverview = fun () -> Server.Factsheets.QueryHandlers.loadOverviewWith connect (today ())
+      saveFactsheet = fun save -> Server.Factsheets.CommandHandlers.saveFactsheetWith connect newId (utcNow ()) save
+      deleteFactsheet = Server.Factsheets.CommandHandlers.deleteFactsheetWith connect
+      getPersons = fun () -> Server.Factsheets.QueryHandlers.loadPersonsWith connect
+      addPerson = Server.Factsheets.CommandHandlers.addPersonWith connect newId
+      renamePerson = Server.Factsheets.CommandHandlers.renamePersonWith connect
+      removePerson = Server.Factsheets.CommandHandlers.removePersonWith connect }
+
+/// Die Steckbriefe der laufenden App.
+let factsheetApi (berlinZone: TimeZoneInfo) : FactsheetApi =
+    factsheetApiWith Persistence.getConnection Guid.NewGuid (fun () -> DateTime.UtcNow) berlinZone
+
 /// `berlinZone` ist die beim Start aufgelöste Zeitzone Europe/Berlin (Bob-Tagesgrenze).
 let webApp (berlinZone: System.TimeZoneInfo) =
     // Die Bot-Schnittstelle (ADR 0066) steht vor Fable.Remoting; Pfade außerhalb von
@@ -2335,5 +2361,11 @@ let webApp (berlinZone: System.TimeZoneInfo) =
         |> Remoting.withRouteBuilder routeBuilder
         |> Remoting.withErrorHandler errorHandler
         |> Remoting.fromValue (categoryApi berlinZone)
+        |> Remoting.buildHttpHandler
+
+        Remoting.createApi()
+        |> Remoting.withRouteBuilder routeBuilder
+        |> Remoting.withErrorHandler errorHandler
+        |> Remoting.fromValue (factsheetApi berlinZone)
         |> Remoting.buildHttpHandler
     ]

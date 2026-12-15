@@ -683,3 +683,31 @@ type CategoryApi = {
     /// oder in einem künftigen Monat Zugewiesenes hat. Aktivieren prüft nichts.
     setCategoryGroupActive: Shared.Budgeting.CategoryGroupActiveSave -> Async<Result<unit, string>>
 }
+
+/// Die Steckbriefe (Context `factsheets`, ADR 0116, factsheets-bzan0): Steckbriefe als Zustand an einer Kategorie aus
+/// BBs Kategorienliste, dazu die Personen für „läuft auf“. Kein Ereignis (ADR 0083). Ohne Aufrufer im Client bis
+/// factsheets-rxszj.
+type FactsheetApi = {
+    /// Das Lesemodell der Seite: alle Steckbriefe mit Kategorie, Target, Person, Kündigungstermin für heute
+    /// (Europe/Berlin) und Zahl je Kategorie, dazu die aktiven Kategorien ohne Steckbrief.
+    getFactsheetOverview: unit -> Async<Result<Shared.Factsheets.FactsheetOverview, string>>
+
+    /// Steckbrief anlegen (`Id = None`) oder als Ganzes bearbeiten. Error nennt alle Gründe, dann ist nichts
+    /// gespeichert. Ok trägt die Id.
+    saveFactsheet: Shared.Factsheets.FactsheetSave -> Async<Result<System.Guid, string list>>
+
+    /// Steckbrief löschen. Error bei unbekannter Id.
+    deleteFactsheet: System.Guid -> Async<Result<unit, string>>
+
+    /// Die Personen in ihrer Reihenfolge.
+    getPersons: unit -> Async<Result<Shared.Factsheets.Person list, string>>
+
+    /// Person anlegen (Name 1 bis 80 Zeichen, eindeutig). Ok trägt die Id.
+    addPerson: string -> Async<Result<System.Guid, string list>>
+
+    /// Person umbenennen.
+    renamePerson: Shared.Factsheets.PersonRename -> Async<Result<unit, string list>>
+
+    /// Person löschen. Abgelehnt mit der Zahl, solange Steckbriefe auf sie zeigen.
+    removePerson: System.Guid -> Async<Result<unit, string>>
+}
