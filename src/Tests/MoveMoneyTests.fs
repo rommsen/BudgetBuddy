@@ -32,7 +32,7 @@ let private budgetCategory name (assigned: int64) : BudgetCategory =
 let private monthWith (cats: BudgetCategory list) : BudgetMonth =
     { Month = "2026-11-01"
       ToBeBudgeted = eur 100000L
-      ToBeBudgetedInYnab = None; CopiedAt = None
+      ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; CopiedAt = None
       Groups = [ { Name = "Alltag"; Categories = cats } ] }
 
 let private request source target (amount: int64) : MoveRequest =

@@ -113,7 +113,7 @@ let private foldTests =
                 "Filter"
         }
         test "Nach dem Leeren von Suche und Filter gilt der gespeicherte Zustand wieder" {
-            let model = { init () with Month = Success { Month = "2026-11-01"; ToBeBudgeted = eur 0m; ToBeBudgetedInYnab = None; CopiedAt = None; Groups = statusGroups } }
+            let model = { init () with Month = Success { Month = "2026-11-01"; ToBeBudgeted = eur 0m; ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; CopiedAt = None; Groups = statusGroups } }
             let step msg m =
                 let next, _, _ = Components.Budget.State.update msg m
                 next
@@ -145,7 +145,7 @@ let private selectionTests =
         [ { Name = "Alltag"; Categories = [ essen; kino ] }
           { Name = "Wohnen"; Categories = [ strom; gas ] }
           { Name = "Freizeit"; Categories = [ sport ] } ]
-    let month = { Month = "2026-11-01"; ToBeBudgeted = eur 0m; ToBeBudgetedInYnab = None; CopiedAt = None; Groups = groups }
+    let month = { Month = "2026-11-01"; ToBeBudgeted = eur 0m; ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; CopiedAt = None; Groups = groups }
     let model = { init () with Month = Success month }
     let step msg m =
         let next, _, _ = Components.Budget.State.update msg m

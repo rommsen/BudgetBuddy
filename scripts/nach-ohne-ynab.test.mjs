@@ -54,7 +54,7 @@ const category = (n, name) => ({
   Underfunded: null, Target: null, Pause: null, OpenWriteBack: null, CarryoverInYnab: null, ActivityInYnab: null,
 });
 const budgetMonth = (key) => ({
-  Month: key, ToBeBudgeted: eur(250), CopiedAt: null, ToBeBudgetedInYnab: null,
+  Month: key, ToBeBudgeted: eur(250), CopiedAt: null, ToBeBudgetedInYnab: null, MonthOverspent: null, PreviousMonthOverspent: null,
   Groups: [{ Name: "Alltag", Categories: [category(1, "Essen"), category(2, "Kleidung")] }],
 });
 const categoryGroups = [

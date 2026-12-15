@@ -198,6 +198,15 @@ let private inputsOf (month: string) (categories: (Guid * int64 * int64) list) :
       Inflow = Ok 0L
       Uncategorized = 0L }
 
+let private a = Guid.Parse "00000000-0000-0000-0000-0000000c0003"
+let private b = Guid.Parse "00000000-0000-0000-0000-0000000c0004"
+let private funded = Guid.Parse "00000000-0000-0000-0000-0000000c0005"
+
+/// Der Dezember aus budgeting-v7r2k: zwei Kategorien um 58 € und 5 € überzogen, eine Buchung ohne Kategorie über
+/// −152,91 €, keine Zuweisung. Mit C(November) = 78,70 € ist C(Dezember) = 78,70 € und C(Januar) = −137,21 €.
+let private overspentDecember : MonthInputs =
+    { inputsOf "2031-12-01" [ a, 0L, -58000L; b, 0L, -5000L ] with Uncategorized = -152910L }
+
 let private domainTests =
     testList "Kette ab dem Anker (Domain)" [
         testCase "Das Kettenende BB liegt einen Monat nach dem laufenden Monat, nach Eingaben später einen nach dem letzten Monat mit Eingaben" <| fun () ->
@@ -209,20 +218,82 @@ let private domainTests =
             Expect.equal (bbChainEnd "2031-12-01" [ { inputsOf "2032-02-01" [] with Uncategorized = -5000L } ]) "2032-03-01" "Unkategorisiertes im Februar"
             Expect.equal (bbChainEnd "2031-12-01" [ inputsOf "2032-02-01" [ k, 0L, 0L ] ]) "2032-01-01" "eine Kategorie ohne Beträge ist keine Eingabe"
 
-        // Gegenprobe: ein Kettenende im laufenden Monat (Dezember) ergäbe C(Dezember) = 100 und damit 100.
-        testCase "Überzieht K im laufenden Dezember um 150, ist Zu verteilen des Novembers in YNABs Lesart 0, auch mit Soll im Januar" <| fun () ->
+        // Bis budgeting-v7r2k zeigte der November hier 0: Die Überziehung des laufenden Dezembers zählte über das
+        // Kettenende schon im Deckel. Jetzt fällt die offene Überziehung aus dem Deckel, Überziehungen späterer Monate nicht.
+        testCase "Überzieht K im laufenden Dezember um 150, ist der Deckel C(L) ohne die offene Überziehung, auch mit Soll im Januar" <| fun () ->
             let start = startOf "2031-10-01" 100000L
             let december = inputsOf "2031-12-01" [ k, 0L, -150000L ]
             let chain = runningChain "2031-12-01" "2031-11-01" start [ inputsOf "2031-11-01" []; december ]
             Expect.equal chain.ChainEnd "2032-01-01" "Kettenende Januar"
             Expect.equal chain.ChainEndToBeBudgeted (BudgetFigure.Computed -50000L) "Kettenende −50"
-            Expect.equal (toBeBudgetedByBb chain "2031-11-01") (Some 0L) "November 0"
+            Expect.equal (toBeBudgetedByBb chain "2031-11-01") (Some 100000L) "November: Deckel −50 + 150"
+            Expect.equal (toBeBudgetedByBb chain "2031-12-01") (Some 100000L) "der laufende Dezember zeigt sein freies Geld"
             Expect.equal (toBeBudgetedByBb chain "2032-01-01") (Some -50000L) "das Kettenende zeigt sein Minus"
 
             let withJanuary = runningChain "2031-12-01" "2031-11-01" start [ inputsOf "2031-11-01" []; december; inputsOf "2032-01-01" [ j, 30000L, 0L ] ]
             Expect.equal withJanuary.ChainEnd "2032-02-01" "Kettenende Februar"
             Expect.equal withJanuary.ChainEndToBeBudgeted (BudgetFigure.Computed -80000L) "Kettenende −80"
-            Expect.equal (toBeBudgetedByBb withJanuary "2031-11-01") (Some 0L) "November bleibt 0"
+            Expect.equal (toBeBudgetedByBb withJanuary "2031-11-01") (Some 70000L) "November: Deckel −80 + 150"
+
+        // Regression budgeting-v7r2k: Die Überziehung des laufenden Monats (−215,91 €, davon −152,91 € ohne Kategorie)
+        // steckte über das Kettenende Januar schon in der Deckelung und drückte Zu verteilen des laufenden Dezembers auf
+        // 0, obwohl 78,70 € frei waren. Vor dem Fix: Dezember 0.
+        testCase "Überziehung im laufenden Monat: Zu verteilen zeigt das freie Geld, der Folgemonat den Abzug" <| fun () ->
+            let chain = runningChain "2031-12-01" "2031-12-01" (startOf "2031-11-01" 78700L) [ overspentDecember ]
+            Expect.equal (toBeBudgetedByBb chain "2031-12-01") (Some 78700L) "laufender Monat 78,70 €"
+            Expect.equal (toBeBudgetedByBb chain "2032-01-01") (Some -137210L) "Folgemonat −137,21 €"
+            Expect.equal (overspentByBb chain "2031-12-01") (Some (-215910L, 0L)) "Überziehung des Dezembers"
+            Expect.equal (overspentByBb chain "2032-01-01") (Some (0L, -215910L)) "Überziehung des Vormonats im Januar"
+            Expect.isNone (overspentByBb chain "2031-11-01") "Ankermonat ohne Werte"
+
+        testCase "Überziehung im laufenden Monat und 50 € im Folgemonat zugewiesen: laufend 28,70 €, Folgemonat −187,21 €" <| fun () ->
+            let chain =
+                runningChain "2031-12-01" "2031-12-01" (startOf "2031-11-01" 78700L) [ overspentDecember; inputsOf "2032-01-01" [ funded, 50000L, 0L ] ]
+            Expect.equal (toBeBudgetedByBb chain "2031-12-01") (Some 28700L) "laufender Monat"
+            Expect.equal (toBeBudgetedByBb chain "2032-01-01") (Some -187210L) "Folgemonat"
+
+        testCase "Ohne Überziehung zeigen laufender und leerer Folgemonat 100 €, mit 60 € im Folgemonat beide 40 €" <| fun () ->
+            let empty = runningChain "2031-12-01" "2031-12-01" (startOf "2031-11-01" 100000L) []
+            Expect.equal (toBeBudgetedByBb empty "2031-12-01", toBeBudgetedByBb empty "2032-01-01") (Some 100000L, Some 100000L) "beide 100 €"
+            let assigned = runningChain "2031-12-01" "2031-12-01" (startOf "2031-11-01" 100000L) [ inputsOf "2032-01-01" [ funded, 60000L, 0L ] ]
+            Expect.equal (toBeBudgetedByBb assigned "2031-12-01", toBeBudgetedByBb assigned "2032-01-01") (Some 40000L, Some 40000L) "beide 40 €"
+
+        testCase "Am Ersten des Folgemonats zählt die Überziehung des Vormonats voll: Vormonat 0, laufender Monat −137,21 €" <| fun () ->
+            let chain = runningChain "2032-01-01" "2032-01-01" (startOf "2031-11-01" 78700L) [ overspentDecember ]
+            Expect.equal (toBeBudgetedByBb chain "2031-12-01") (Some 0L) "Vormonat"
+            Expect.equal (toBeBudgetedByBb chain "2032-01-01") (Some -137210L) "laufender Monat"
+
+        testCase "Decken im Vormonat nach dem Ersten folgt der Kette" <| fun () ->
+            let start = startOf "2031-11-01" 78700L
+            // Im Dezember zusätzlich S mit 200 € Verfügbar, gedeckt durch einen Zufluss von 200 €: C(Dezember) bleibt 78,70 €.
+            let december (categories: (Guid * int64 * int64) list) (uncategorized: int64) =
+                { inputsOf "2031-12-01" categories with Inflow = Ok 200000L; Uncategorized = uncategorized }
+            let chainOf decemberInputs = runningChain "2032-01-01" "2032-01-01" start [ decemberInputs ]
+            let before = chainOf (december [ funded, 200000L, 0L; a, 0L, -58000L; b, 0L, -5000L ] -152910L)
+            Expect.equal (toBeBudgetedByBb before "2032-01-01") (Some -137210L) "vor dem Decken"
+            let moved = chainOf (december [ funded, 137000L, 0L; a, 58000L, -58000L; b, 5000L, -5000L ] -152910L)
+            Expect.equal (toBeBudgetedByBb moved "2032-01-01") (Some -74210L) "(1) 63 € verschoben: +63"
+            Expect.equal (carryoverByBb moved "2032-01-01" |> Option.bind (Map.tryFind funded)) (Some 137000L) "(1) Vortrag 137 €"
+            let categorized = chainOf (december [ funded, 200000L, -152910L; a, 0L, -58000L; b, 0L, -5000L ] 0L)
+            Expect.equal (toBeBudgetedByBb categorized "2032-01-01") (Some 15700L) "(2) kategorisiert: 15,70 €"
+            Expect.equal (carryoverByBb categorized "2032-01-01" |> Option.bind (Map.tryFind funded)) (Some 47090L) "(2) Vortrag 47,09 €"
+            let assigned = chainOf (december [ funded, 200000L, 0L; a, 58000L, -58000L; b, 5000L, -5000L ] -152910L)
+            Expect.equal (toBeBudgetedByBb assigned "2032-01-01") (Some -137210L) "(3) aus Zu verteilen zugewiesen: gleich"
+
+        testCase "Probe-Stand 8: Minus im laufenden Monat durch Zuweisung, Plus im Folgemonat" <| fun () ->
+            let chain =
+                runningChain "2031-12-01" "2031-12-01" (startOf "2031-10-01" 300000L)
+                    [ inputsOf "2031-11-01" []
+                      inputsOf "2031-12-01" [ k, 531500L, 0L ]
+                      { inputsOf "2032-01-01" [] with Inflow = Ok 450000L } ]
+            Expect.equal (toBeBudgetedByBb chain "2031-11-01") (Some 218500L) "Vormonat"
+            Expect.equal (toBeBudgetedByBb chain "2031-12-01") (Some -231500L) "laufend"
+            Expect.equal (toBeBudgetedByBb chain "2032-01-01") (Some 218500L) "Folgemonat"
+
+        testCase "Ein Minus im Folgemonat aus einer Zuweisung unter den Vortrag erhöht den Deckel nicht" <| fun () ->
+            let start = { startOf "2031-11-01" 0L with Available = Map.ofList [ k, 20000L ] }
+            let chain = runningChain "2031-12-01" "2032-01-01" start [ inputsOf "2032-01-01" [ k, -100000L, 0L ] ]
+            Expect.equal (toBeBudgetedByBb chain "2032-01-01") (Some 20000L) "Folgemonat 20 €"
 
         testCase "Ohne Überziehung ist Zu verteilen des Novembers durch das Kettenende gedeckelt" <| fun () ->
             let start = startOf "2031-10-01" 300000L
@@ -381,6 +452,8 @@ let private handlerTests =
             let withoutBb (month: BudgetMonth) =
                 { month with
                     ToBeBudgetedInYnab = None
+                    MonthOverspent = None
+                    PreviousMonthOverspent = None
                     Groups = month.Groups |> List.map (fun g -> { g with Categories = g.Categories |> List.map (fun c -> { c with CarryoverInYnab = None }) }) }
             Expect.equal (changed noChain) (withoutBb (changed intact)) "werfender Anker: derselbe Monat ohne BBs Werte"
 

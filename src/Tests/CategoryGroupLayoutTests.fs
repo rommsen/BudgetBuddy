@@ -112,7 +112,7 @@ let pageListTests =
     testList "Budget-Liste: Kategorien einer deaktivierten Gruppe" [
         testCase "ohne Aktivität und Verfügbares fehlt die Gruppe, sonst steht sie nur mit diesen Kategorien da" <| fun () ->
             let month : BudgetMonth =
-                { Month = november; ToBeBudgeted = eur 0m; ToBeBudgetedInYnab = None; CopiedAt = None
+                { Month = november; ToBeBudgeted = eur 0m; ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; CopiedAt = None
                   Groups =
                     [ { Name = "Wohnen"; Categories = [ budgetCategory miete "Miete" 0m 0m; budgetCategory strom "Strom" -30m 0m ] }
                       { Name = "Freizeit"; Categories = [ budgetCategory kino "Kino" 0m 0m; budgetCategory sportverein "Sportverein" 0m 0m ] }

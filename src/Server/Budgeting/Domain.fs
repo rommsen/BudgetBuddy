@@ -812,7 +812,9 @@ let toBudgetMonthWith
       ToBeBudgeted = month.ToBeBudgeted
       Groups = groups
       CopiedAt = None
-      ToBeBudgetedInYnab = None }
+      ToBeBudgetedInYnab = None
+      MonthOverspent = None
+      PreviousMonthOverspent = None }
 
 /// Der Monat mit YNABs Zugewiesen, ohne BBs Faltung und ohne Ausgaben der Periode (Targets prüfen, das den
 /// Fehlbetrag nicht nutzt). Ein Target, das Periodenmonate braucht, bleibt hier ohne Fehlbetrag.
@@ -1852,12 +1854,14 @@ let bbChainEnd (currentMonth: string) (inputs: MonthInputs list) : string =
 
 /// BBs Kette ab dem Anker: `Start` ist der Stand des Ankermonats (`balanceOfAnchor`), `Months` je Monat ab A+1 die
 /// Eingaben und der Stand, ältester zuerst, bis zum späteren von Kettenende und dem gezeigten Monat. `ChainEnd` ist der
-/// Monat des Kettenendes BB, `ChainEndToBeBudgeted` dessen Stand am Monatsende C_BB(L).
+/// Monat des Kettenendes BB, `ChainEndToBeBudgeted` dessen Stand am Monatsende C_BB(L). `CurrentMonth` ist der
+/// laufende Monat H (Berliner Kalendermonat), dessen offene Überziehung nicht im Deckel zählt (budgeting-v7r2k).
 type RunningChain = {
     Start: MonthBalance
     Months: (MonthInputs * MonthBalance) list
     ChainEnd: string
     ChainEndToBeBudgeted: BudgetFigure
+    CurrentMonth: string
 }
 
 /// Rechnet BBs Kette (budgeting-q2h9k): ab `start` mit `chainMonths` über `inputs` (ab A+1 lückenlos, ältester
@@ -1876,6 +1880,7 @@ let runningChain (currentMonth: string) (shownMonth: string) (start: MonthBalanc
     { Start = start
       Months = paired
       ChainEnd = chainEnd
+      CurrentMonth = currentMonth
       ChainEndToBeBudgeted =
         paired
         |> List.tryFind (fun (i, _) -> i.Month = chainEnd)
@@ -1891,15 +1896,36 @@ let private chainStepOf (chain: RunningChain) (month: string) : (MonthBalance * 
         let inputs, balance = chain.Months[index]
         previousOf index, inputs, balance)
 
-/// BBs Zu verteilen des Monats in YNABs Lesart (`toBeBudgetedAsReported` mit C_BB(L) und C_BB(M)). `None`, wenn der
+/// Die offene Überziehung O(H) der Kette (budgeting-v7r2k, ADR 0107 Nachtrag 2026-12-15): die Summe aller Verfügbar
+/// unter 0 im laufenden Monat H (`overspentOf`, negativ oder 0), aus dem Stand von H in der Kette oder dem Ankermonat.
+/// Liegt H vor dem Ankermonat, ist sie 0: dort rechnet BB nichts.
+let private openOverspent (chain: RunningChain) : int64 =
+    if chain.Start.Month = chain.CurrentMonth then
+        overspentOf chain.Start
+    else
+        chain.Months
+        |> List.tryFind (fun (i, _) -> i.Month = chain.CurrentMonth)
+        |> Option.map (fun (_, b) -> overspentOf b)
+        |> Option.defaultValue 0L
+
+/// BBs Zu verteilen des Monats (budgeting-v7r2k, ADR 0107 Nachtrag 2026-12-15): min(C_BB(M), max(0, K)) mit dem
+/// Deckel K = C_BB(L) − O(H). Die offene Überziehung O(H) des laufenden Monats geht erst am Ersten des Folgemonats ab
+/// und zählt bis dahin nicht im Deckel; Überziehungen späterer Monate zählen (ein Minus dort stammt aus einer Zuweisung
+/// unter den Vortrag). Ist O(H) = 0, ist es YNABs Lesart (`toBeBudgetedAsReported` mit C_BB(L)). `None`, wenn der
 /// Monat nicht nach dem Anker liegt oder einer der beiden Werte nicht gerechnet ist.
 let toBeBudgetedByBb (chain: RunningChain) (month: string) : int64 option =
     match chainStepOf chain month, chain.ChainEndToBeBudgeted with
     | Some (_, _, balance), BudgetFigure.Computed atEnd ->
         match balance.EndOfMonthToBeBudgeted with
-        | BudgetFigure.Computed endOfMonth -> Some (toBeBudgetedAsReported atEnd endOfMonth)
+        | BudgetFigure.Computed endOfMonth -> Some (toBeBudgetedAsReported (atEnd - openOverspent chain) endOfMonth)
         | BudgetFigure.NotComputed _ -> None
     | _ -> None
+
+/// Die Überziehung des Monats O(M) und die des Vormonats O(M−1) aus der Kette (budgeting-v7r2k), je negativ oder 0,
+/// mit „Uncategorized“, ausgeblendeten und gelöschten Kategorien. Für den Monat nach dem Anker ist der Vormonat der
+/// Ankermonat. `None` für den Ankermonat und davor.
+let overspentByBb (chain: RunningChain) (month: string) : (int64 * int64) option =
+    chainStepOf chain month |> Option.map (fun (previous, _, balance) -> overspentOf balance, overspentOf previous)
 
 /// BBs Vortrag je Kategorie im Monat aus der Kette, `None` für den Ankermonat und davor. Eine Kategorie ohne Eintrag
 /// hat Vortrag 0.
@@ -1911,8 +1937,9 @@ let carryoverByBb (chain: RunningChain) (month: string) : Map<Guid, int64> optio
 /// verarbeiten. `categories` liefert Name, Gruppe und Merkmale (aus BBs Kategorienliste), ihre Beträge zählen nicht. Je
 /// Kategorie Zugewiesen und Aktivität aus BBs Eingaben des Monats und Verfügbar = Vortrag aus der Kette + Zugewiesen +
 /// Aktivität; „Uncategorized“ mit seinem Vortrag und der Aktivität ohne Kategorie, „Inflow: Ready to Assign“ mit den
-/// Zuflüssen. Zu verteilen ist BBs Wert in YNABs Lesart (`toBeBudgetedByBb`), also senken ein Minus ohne Kategorie
-/// und eine Überziehung es schon im laufenden Monat. Kein Goal. Eine Kategorie, die nur in der Kette steht, fehlt.
+/// Zuflüssen. Zu verteilen ist BBs Wert mit dem Deckel (`toBeBudgetedByBb`): Ein Minus ohne Kategorie und eine
+/// Überziehung im laufenden Monat senken es dort nicht, erst im Folgemonat, der den Abzug sofort zeigt (budgeting-v7r2k).
+/// Kein Goal. Eine Kategorie, die nur in der Kette steht, fehlt.
 /// `None` für den Ankermonat und davor oder wenn Zu verteilen oder die Zuflüsse nicht gerechnet sind. Rein.
 let monthOfChain (chain: RunningChain) (month: string) (categories: YnabMonthCategory list) : YnabMonth option =
     match chainStepOf chain month, toBeBudgetedByBb chain month with

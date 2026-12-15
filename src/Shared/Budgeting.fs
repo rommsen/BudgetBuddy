@@ -219,6 +219,13 @@ type BudgetMonth = {
     /// „YNAB: x“ unter „Zu verteilen“. Nach dem Ankermonat ist `ToBeBudgeted` BBs Wert aus der Kette. `None` ohne
     /// YNAB-Ziel, für Monate bis einschließlich des Ankermonats und bei einem älteren Server.
     ToBeBudgetedInYnab: Money option
+    /// Die Überziehung des Monats O(M) aus BBs Kette (budgeting-v7r2k, ADR 0107 Nachtrag 2026-12-15): die Summe aller
+    /// Verfügbar unter 0, negativ oder 0, samt „Uncategorized“, ausgeblendeten und gelöschten Kategorien, die im Monat
+    /// fehlen. Für die Zeilen unter „Zu verteilen“ (`toBeBudgetedNotes`). `None` bis einschließlich des Ankermonats,
+    /// ohne Kette und bei einem älteren Server.
+    MonthOverspent: Money option
+    /// Die Überziehung des Vormonats O(M−1) aus BBs Kette, wie `MonthOverspent`. `None` wie dort.
+    PreviousMonthOverspent: Money option
 }
 
 /// Die Antwort des Nachziehens eines Monats (`syncBudgetMonth`, budgeting-ffjk9, ADR 0101 Punkt 6).
@@ -817,8 +824,9 @@ let private monthNames =
     [| "Januar"; "Februar"; "März"; "April"; "Mai"; "Juni"
        "Juli"; "August"; "September"; "Oktober"; "November"; "Dezember" |]
 
-/// Der Name des Monats aus "2026-10-01" ("Oktober"), `None` bei einem unlesbaren Wert.
-let private monthNameOf (month: string) : string option =
+/// Der Name des Monats aus "2026-10-01" ("Oktober"), `None` bei einem unlesbaren Wert. Öffentlich für die Zeilen unter
+/// „Zu verteilen“ (budgeting-v7r2k).
+let monthNameOf (month: string) : string option =
     match month.Split '-' with
     | [| _; mm; _ |] ->
         match System.Int32.TryParse mm with

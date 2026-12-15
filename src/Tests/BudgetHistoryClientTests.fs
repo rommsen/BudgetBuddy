@@ -32,7 +32,7 @@ let private budgetCategory (id: Guid) (name: string) : BudgetCategory =
 let private october : BudgetMonth =
     { Month = "2026-10-01"
       ToBeBudgeted = eur 0m
-      ToBeBudgetedInYnab = None; CopiedAt = None
+      ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; CopiedAt = None
       Groups = [ { Name = "Alltag"; Categories = [ budgetCategory categoryA "Lebensmittel"; budgetCategory categoryB "Urlaub" ] } ] }
 
 let private frame : BudgetFrame =

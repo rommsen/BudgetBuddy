@@ -32,7 +32,7 @@ let private category name (assigned: int64) (under: int64 option) (snoozed: bool
 let private monthOf (tbb: int64) (cats: BudgetCategory list) : BudgetMonth =
     { Month = "2026-11-01"
       ToBeBudgeted = eur tbb
-      ToBeBudgetedInYnab = None; CopiedAt = None
+      ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; CopiedAt = None
       Groups = [ { Name = "Alltag"; Categories = cats } ] }
 
 let private planOk month =

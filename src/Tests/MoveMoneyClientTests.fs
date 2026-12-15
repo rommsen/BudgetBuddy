@@ -34,7 +34,7 @@ let private monthKey = "2026-11-01"
 let private monthOf (toBeBudgeted: decimal) (cats: BudgetCategory list) : BudgetMonth =
     { Month = monthKey
       ToBeBudgeted = eur toBeBudgeted
-      ToBeBudgetedInYnab = None; CopiedAt = None
+      ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; CopiedAt = None
       Groups = [ { Name = "Alltag"; Categories = cats } ] }
 let private month = monthOf 100m [ food; trip; clothes ]
 let private frame : BudgetFrame =

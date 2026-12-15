@@ -36,7 +36,7 @@ const jumpedEntry = buildEntryFixture(SECOND_ACCOUNT, 77, { Payee: "Sprung m1bce
 const month = {
   Month: "2026-11-01",
   ToBeBudgeted: eur(35.45),
-  CopiedAt: null, ToBeBudgetedInYnab: null,
+  CopiedAt: null, ToBeBudgetedInYnab: null, MonthOverspent: null, PreviousMonthOverspent: null,
   Groups: [
     {
       Name: "Alltag m1bce",

@@ -33,12 +33,12 @@ let private today = DateTime(2026, 11, 21)
 
 /// Der Monat, wie das sofortige Lesen ihn bringt (Zugewiesen 900), und wie das Nachziehen ihn bringt (950).
 let private readMonth (key: string) : BudgetMonth =
-    { Month = key; ToBeBudgeted = eur 100m; ToBeBudgetedInYnab = None; CopiedAt = Some copiedAt; Groups = [ { Name = "Alltag"; Categories = [ food ] } ] }
+    { Month = key; ToBeBudgeted = eur 100m; ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; CopiedAt = Some copiedAt; Groups = [ { Name = "Alltag"; Categories = [ food ] } ] }
 
 let private syncedMonth (key: string) : BudgetMonth =
     { readMonth key with
         ToBeBudgeted = eur 50m
-        ToBeBudgetedInYnab = None; CopiedAt = Some (copiedAt.AddMinutes 1.)
+        ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; CopiedAt = Some (copiedAt.AddMinutes 1.)
         Groups = [ { Name = "Alltag"; Categories = [ { food with Assigned = eur 950m; Available = eur 130m } ] } ] }
 
 let private frame : BudgetFrame =
@@ -362,5 +362,37 @@ let private ynabHintTests =
                 "beide Beträge"
     ]
 
+// budgeting-v7r2k (ADR 0107 Nachtrag 2026-12-15): die Zeilen zur Überziehung unter „Zu verteilen“. Die Summen kommen vom
+// Server, der Client wählt nur Zeilen und Monatsnamen.
+let private notesTests =
+    let monthWith (key: string) (overspent: decimal option) (before: decimal option) =
+        { readMonth key with MonthOverspent = overspent |> Option.map eur; PreviousMonthOverspent = before |> Option.map eur }
+    testList "Zeilen zur Überziehung unter „Zu verteilen“" [
+        testCase "Offene Überziehung im laufenden Monat: „… überzogen, geht im <Folgemonat> ab“" <| fun () ->
+            Expect.equal (toBeBudgetedNotes november (monthWith november (Some -215.91m) (Some 0m))) [ "215,91 € überzogen, geht im Dezember ab" ] "November"
+
+        testCase "Überziehung des Vormonats: im laufenden und im Folgemonat „… Überziehung aus <Monat> abgezogen“" <| fun () ->
+            Expect.equal (toBeBudgetedNotes november (monthWith november (Some 0m) (Some -40m))) [ "40,00 € Überziehung aus Oktober abgezogen" ] "laufender Monat"
+            Expect.equal (toBeBudgetedNotes november (monthWith december (Some 0m) (Some -215.91m))) [ "215,91 € Überziehung aus November abgezogen" ] "Folgemonat"
+
+        testCase "Beides zusammen: zwei Zeilen, erst der Vormonat, dann die offene Überziehung" <| fun () ->
+            Expect.equal
+                (toBeBudgetedNotes november (monthWith november (Some -5m) (Some -1234.5m)))
+                [ "1.234,50 € Überziehung aus Oktober abgezogen"; "5,00 € überzogen, geht im Dezember ab" ]
+                "zwei Zeilen"
+
+        testCase "Ohne Überziehung, im abgeschlossenen Monat, ab H+2 und ohne Werte keine Zeile" <| fun () ->
+            Expect.isEmpty (toBeBudgetedNotes november (monthWith november (Some 0m) (Some 0m))) "ohne Überziehung"
+            Expect.isEmpty (toBeBudgetedNotes december (monthWith november (Some -50m) (Some -50m))) "abgeschlossener Monat"
+            Expect.isEmpty (toBeBudgetedNotes november (monthWith "2027-01-01" (Some -50m) (Some -50m))) "H+2"
+            Expect.isEmpty (toBeBudgetedNotes november (monthWith november None None)) "None im laufenden Monat"
+            Expect.isEmpty (toBeBudgetedNotes november (monthWith december None None)) "None im Folgemonat"
+
+        testCase "Über den Jahreswechsel: im Dezember „Januar“, im Januar „aus Dezember“" <| fun () ->
+            Expect.equal (toBeBudgetedNotes december (monthWith december (Some -10m) (Some 0m))) [ "10,00 € überzogen, geht im Januar ab" ] "Dezember"
+            Expect.equal (toBeBudgetedNotes december (monthWith "2027-01-01" (Some 0m) (Some -10m))) [ "10,00 € Überziehung aus Dezember abgezogen" ] "Januar als Folgemonat"
+            Expect.equal (toBeBudgetedNotes "2027-01-01" (monthWith "2027-01-01" (Some 0m) (Some -10m))) [ "10,00 € Überziehung aus Dezember abgezogen" ] "Januar als laufender Monat"
+    ]
+
 [<Tests>]
-let tests = testList "Nachziehen der Budget-Seite (Client)" [ startTests; hintTests; orderTests; ynabHintTests ]
+let tests = testList "Nachziehen der Budget-Seite (Client)" [ startTests; hintTests; orderTests; ynabHintTests; notesTests ]

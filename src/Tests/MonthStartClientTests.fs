@@ -29,7 +29,7 @@ let private category (id: Guid) (name: string) (available: decimal) (underfunded
 
 /// Lebensmittel und Drogerie sind überzogen, Kleidung nicht. Fehlbeträge 900 und 80.
 let private monthOf (key: string) (toBeBudgeted: decimal) (categories: BudgetCategory list) : BudgetMonth =
-    { Month = key; ToBeBudgeted = eur toBeBudgeted; ToBeBudgetedInYnab = None; CopiedAt = None; Groups = [ { Name = "Laufend"; Categories = categories } ] }
+    { Month = key; ToBeBudgeted = eur toBeBudgeted; ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; CopiedAt = None; Groups = [ { Name = "Laufend"; Categories = categories } ] }
 
 let private openMonth (key: string) =
     monthOf key 1650m
