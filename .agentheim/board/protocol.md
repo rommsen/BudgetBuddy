@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-15 12:17 -- Review-Lauf: 2ae89661 (factsheets-bzan0)
+
+**Type:** Review / Review-Lauf
+**Bereich:** 2ae89661, factsheets-bzan0
+**Agents:** review-backend, review-tests
+**Funde:** behoben 14, verworfen 2, Rückfrage 0, Ticket 0, Kann-Sammlung 1, Notiz für factsheets-rxszj 1
+**Commits:** 1eccaab8, 06259903, 6d37e31c, 15c3d815, f8e828a1
+**Verworfen:** saveFactsheet umbenennen (für Zustand vertretbar, README nennt den Namen); Eigenschaftstest vereinfachen (kein Handlungsbedarf, feste Fälle fangen die Monatsrechnung)
+**Verifikation:** VERIFY: PASS (dotnet 7479 grün, node 469 grün)
+
+---
+
 ## 2026-12-15 11:47 -- Task verified and completed: factsheets-bzan0 - "Steckbriefe im Server: Tabelle und Endpoints zum Anlegen, Bearbeiten und Löschen mit Validierung, Personenliste für „läuft auf“, Terminrechnung als reine Regel in Shared, Lesemodell mit Kategorie, Target und Eingangskorb"
 
 **Type:** Work / Task completion
