@@ -1,7 +1,7 @@
 ---
 id: factsheets-mww7f
 title: "Skizze Steckbriefe: Übersicht mit Karten und Eingangskorb, Steckbrief mit Panel zum Bearbeiten, fünfter Ort in der Navigation, bei 412 px und am PC, zur Freigabe durch Roman"
-status: backlog
+status: done
 type: spike
 context: factsheets
 created: 2026-12-14
@@ -68,3 +68,21 @@ wird sie festgehalten und die Exploration für diesen Teil beendet (record it an
 - Vor der Freigabe gilt die Regel aus CLAUDE.md: Abgleich Funktion für Funktion, Touch bei 412 px.
 - Roman, 2026-12-15: Die Karten bekommen am PC einen Hover-Effekt („die Karte wird ein bisschen dicker“). In der Skizze (https://claude.ai/artifact/6i7bi28thGbaACxkyKgtCW): vergrößern um 2,5 % mit Schatten, 150 ms `ease-out` (`Transitions.fast`), beim Klick kurz einsinken, mit `prefers-reduced-motion` ohne Bewegung, am Handy ohne Hover. Wird beim Verfeinern von factsheets-rxszj ein Kriterium und eine neue Regel für Karten in Styleguide §6.
 - Roman, 2026-12-15, Antworten auf die drei Fragen der Skizze: Der fünfte Ort heißt „Steckbrief“ (12 px wie die übrigen, Symbol Ausweis, Route `#/steckbriefe`, Kopf der Seite „Steckbriefe“). Eingangskorb mit „Keiner nötig“ je Kategorie (Server: factsheets-aa7y2). Kein Zähler in der Navigation. Sortierung standardmäßig nach Kategoriegruppe, umschaltbar auf „nächste Kündigung“. Hover in der Skizze selbst auf „anheben“ gestellt (3 px, Schatten).
+
+## Outcome
+
+Skizze vom Conductor gebaut und am 2026-12-15 von Roman freigegeben: https://claude.ai/artifact/6i7bi28thGbaACxkyKgtCW.
+Artboards: Steckbriefe am PC (klickbar: Karte, Bearbeiten, Filter, Sortierung, Eingangskorb), Steckbriefe am Handy,
+Steckbrief am Handy (BottomSheet), Bearbeiten am Handy, Navigation (Screenshots von BB heute neben fünf Orten),
+Budget-Inspektor mit Sprung, Personen in den Einstellungen. Dateien und Screenshots je Ansicht unter
+`/private/tmp/claude-501/s/523154514984/scratchpad/skizze-steckbriefe/` (lokal gerendert mit
+`/private/tmp/claude-501/s/523154514984/scratchpad/render-dc.mjs`, der Browser war bei claude.ai nicht angemeldet).
+
+Entscheidungen Romans: fünfter Ort „Steckbrief“ (12 px, Symbol Ausweis, Route `#/steckbriefe`), Eingangskorb mit
+„Keiner nötig“ (Server factsheets-aa7y2), kein Zähler, Sortierung nach Kategorie mit Umschalter „nächste Kündigung“,
+Hover „anheben“, die Punkte der orangen Notiz freigegeben. Abgleich mit BB heute: keine Funktion fällt weg.
+
+Verfeinert daraus: factsheets-rxszj (Seite), factsheets-zpdet (Verzahnung), neu design-system-hcexn (Karte, Sammeltopf,
+Hover) und factsheets-pqk6h (Personen in den Einstellungen). Offene Punkte der Kriterien: keine; das Kriterium
+„Eingaben mit Touch geprüft“ ist in der Skizze beschrieben (48 px, inputmode, enterkeyhint) und wird in
+factsheets-rxszj am echten Gerät geprüft.
