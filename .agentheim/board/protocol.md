@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-15 12:48 -- Batch started: [factsheets-aa7y2]
+
+**Type:** Work / Batch start
+**Tasks:** factsheets-aa7y2 - "„Keiner nötig“ im Server: Kategorien aus dem Eingangskorb nehmen und zurückholen, Lesemodell ohne sie plus Liste der ausgeblendeten"
+**Parallel:** scoped — Roman nannte factsheets-aa7y2; parallel verfeinert der Conductor factsheets-rxszj und factsheets-zpdet aus der freigegebenen Skizze
+
+---
+
 ## 2026-12-15 12:46 -- Modeling / Captured: factsheets-aa7y2 - "„Keiner nötig“ im Server: Kategorien aus dem Eingangskorb nehmen und zurückholen, Lesemodell ohne sie plus Liste der ausgeblendeten"
 
 **Type:** Modeling / Capture
