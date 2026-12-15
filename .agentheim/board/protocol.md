@@ -5,6 +5,77 @@ Newest entries on top.
 
 ---
 
+## 2026-12-15 12:52 -- Modeling / Promoted: factsheets-pqk6h - "Personen in den Einstellungen: Liste für „läuft auf“ mit Anzahl der Steckbriefe, anlegen, umbenennen, löschen mit Sperre, nach der freigegebenen Skizze"
+
+**Type:** Modeling / Promote
+**BC:** factsheets
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-15 12:52 -- Modeling / Promoted: design-system-hcexn - "DS-Varianten für Steckbriefe: Karte mit Kachel, Sammeltopf mit gemeinsamem Betrag, Hover „anheben“ für Karten am PC als Regel in §6, Demo auf /styleguide"
+
+**Type:** Modeling / Promote
+**BC:** design-system
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-15 12:52 -- Modeling / Refined: factsheets-rxszj, factsheets-zpdet aus der freigegebenen Skizze
+
+**Type:** Modeling / Refine
+**BC:** factsheets
+**Status after:** backlog
+**Summary:** Jedes sichtbare Element der Skizze factsheets-mww7f als Kriterium, fünf Abweichungen mit Grund in factsheets-rxszj, Ziel der Buchungen (Kassenbuch über alle Monate) in factsheets-zpdet entschieden.
+**Split into:** design-system-hcexn (Karte, Sammeltopf, Hover), factsheets-pqk6h (Personen in den Einstellungen)
+
+---
+
+## 2026-12-15 12:52 -- Task completed (verification skipped): factsheets-mww7f - "Skizze Steckbriefe: Übersicht mit Karten und Eingangskorb, Steckbrief mit Panel zum Bearbeiten, fünfter Ort in der Navigation, bei 412 px und am PC, zur Freigabe durch Roman"
+
+**Type:** Work / Task completion
+**Task:** factsheets-mww7f - "Skizze Steckbriefe: Übersicht mit Karten und Eingangskorb, Steckbrief mit Panel zum Bearbeiten, fünfter Ort in der Navigation, bei 412 px und am PC, zur Freigabe durch Roman"
+**Summary:** Skizze Steckbriefe freigegeben, Seite und Verzahnung verfeinert
+**Duration:** 2h
+**Verification:** SKIPPED — Skizze vom Conductor, Freigabe durch Roman
+**Files changed:** 0
+
+---
+
+## 2026-12-15 12:52 -- Batch started: [factsheets-mww7f]
+
+**Type:** Work / Batch start
+**Tasks:** factsheets-mww7f - "Skizze Steckbriefe: Übersicht mit Karten und Eingangskorb, Steckbrief mit Panel zum Bearbeiten, fünfter Ort in der Navigation, bei 412 px und am PC, zur Freigabe durch Roman"
+**Parallel:** Skizze vom Conductor gebaut und von Roman freigegeben, nur Abschluss
+
+---
+
+## 2026-12-15 12:52 -- Modeling / Promoted: factsheets-mww7f - "Skizze Steckbriefe: Übersicht mit Karten und Eingangskorb, Steckbrief mit Panel zum Bearbeiten, fünfter Ort in der Navigation, bei 412 px und am PC, zur Freigabe durch Roman"
+
+**Type:** Modeling / Promote
+**BC:** factsheets
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-15 12:52 -- Modeling / Captured: factsheets-pqk6h - "Personen in den Einstellungen: Liste für „läuft auf“ mit Anzahl der Steckbriefe, anlegen, umbenennen, löschen mit Sperre, nach der freigegebenen Skizze"
+
+**Type:** Modeling / Capture
+**BC:** factsheets
+**Filed to:** backlog
+**Summary:** Personen in den Einstellungen, abgespalten aus factsheets-rxszj
+
+---
+
+## 2026-12-15 12:52 -- Modeling / Captured: design-system-hcexn - "DS-Varianten für Steckbriefe: Karte mit Kachel, Sammeltopf mit gemeinsamem Betrag, Hover „anheben“ für Karten am PC als Regel in §6, Demo auf /styleguide"
+
+**Type:** Modeling / Capture
+**BC:** design-system
+**Filed to:** backlog
+**Summary:** DS-Varianten Karte und Sammeltopf mit Hover, aus der Skizze factsheets-mww7f
+
+---
+
 ## 2026-12-15 12:48 -- Batch started: [factsheets-aa7y2]
 
 **Type:** Work / Batch start

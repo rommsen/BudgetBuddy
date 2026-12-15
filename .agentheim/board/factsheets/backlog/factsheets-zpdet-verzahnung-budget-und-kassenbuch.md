@@ -1,6 +1,6 @@
 ---
 id: factsheets-zpdet
-title: "Steckbriefe verzahnen: vom Inspektor der Budget-Seite zum Steckbrief der Kategorie und vom Steckbrief zur Kategorie im Budget und zu ihren Buchungen"
+title: "Steckbriefe verzahnen: Zeile im Budget-Inspektor zum Steckbrief (einer, mehrere, keiner), vom Steckbrief zur Kategorie im Budget und zu ihren Buchungen im Kassenbuch, Rückweg an den Ausgangspunkt"
 status: backlog
 type: feature
 context: factsheets
@@ -20,35 +20,53 @@ Ohne die Sprünge ist die Übersicht eine Insel, und im Budget sieht man nicht, 
 Steckbrief gibt.
 
 ## What
-Wird nach der Freigabe der Skizze (factsheets-mww7f) verfeinert. Umriss:
+**Vorlage ist die freigegebene Skizze** (Roman 2026-12-15): https://claude.ai/artifact/6i7bi28thGbaACxkyKgtCW, Artboard
+„Budget-Inspektor“. Datei `/private/tmp/claude-501/s/523154514984/scratchpad/skizze-steckbriefe/project/Inspektor.dc.html`,
+Screenshot `/private/tmp/claude-501/s/523154514984/scratchpad/skizze-steckbriefe/screenshots/Inspektor.png`. Für die
+Gegenrichtung `Main-steckbrief-gewaehlt.png` und `HandyDetail.png` (die beiden Zeilen unter den Feldern).
 
-- **Budget zum Steckbrief:** Im Inspektor der Budget-Seite steht bei einer Kategorie mit Steckbrief ein Sprung zum
-  Steckbrief (bei mehreren zur Übersicht, gefiltert auf die Kategorie), bei einer Kategorie ohne Steckbrief „Steckbrief
-  anlegen“ mit vorbelegter Kategorie. Stelle und Form nach der Skizze.
-- **Steckbrief zur Kategorie:** Sprung zur Kategorie auf der Budget-Seite, der Inspektor öffnet sich auf ihr.
-- **Steckbrief zu den Buchungen:** Sprung zu den Buchungen der Kategorie. Beim Verfeinern wird geklärt, wohin: der Tab
-  Buchungen im Inspektor (zeigt den gewählten Monat) oder das Kassenbuch gefiltert auf die Kategorie über alle Monate.
-  Für die Frage „wird das noch abgebucht“ zählt der Blick über mehrere Monate.
-- **Zurück:** Der Rückweg führt dorthin, woher man kam (vorhandenes Muster der Rückweg-Namen in `Navigation`).
+### Budget zum Steckbrief (Inspektor, PC-Panel und Handy-BottomSheet)
+- Eine Zeile zwischen Kopf (Name, „<Gruppe> · <Monat>“, Anpinnen) und Tabs, kein fünfter Tab. Die Tabs und die feste
+  Höhe des Panels bleiben, der Inhalt unter den Tabs wird um die Zeile kürzer.
+- Genau ein Steckbrief: Ausweis-Symbol 16 px, Anbieter, rechts der Termin kurz („kündigen bis 31.12.“, bald in
+  `warning`), „›“. Führt zum Steckbrief, gewählt im Panel der Seite Steckbriefe.
+- Mehrere: „N Steckbriefe: <Anbieter>, <Anbieter>“ und „›“. Führt zur Übersicht, gefiltert auf die Kategorie.
+- Keiner: „+ Steckbrief anlegen“ (gestrichelter Rand, Akzent). Öffnet „Neuer Steckbrief“ mit vorbelegter Kategorie.
+  Ist die Kategorie als „Keiner nötig“ markiert (factsheets-aa7y2), fehlt die Zeile.
+- Höhe der Zeile 40 px am PC, 48 px am Handy. Fläche wie `bg-card`, Radius 8.
 
-`budgeting` bekommt keine Abhängigkeit auf `factsheets` im Modell (Context Map): Der Inspektor fragt den Kontext
+### Steckbrief zur Kategorie und zu den Buchungen
+- „Kategorie „<Name>“ im Budget ›“: Budget-Seite im laufenden Monat, Inspektor offen auf der Kategorie.
+- „Buchungen der Kategorie ›“: das Kassenbuch, gefiltert auf die Kategorie (vorhandener Kategoriefilter,
+  `Filters.CategoryIds`), über alle Monate. Für die Frage „wird das noch abgebucht“ zählt der Blick über mehrere
+  Monate. Der Tab Buchungen im Inspektor zeigt nur einen Monat. **Entschieden beim Verfeinern** (die Skizze lässt es
+  offen), daher ein Punkt in der Prüfliste nach dem Bau.
+- Beide Zeilen 48 px am Handy, im Panel wie in der Skizze.
+
+### Rückweg
+- Nach jedem Sprung führt der Rückweg an den Ausgangspunkt, mit dem passenden Namen im Zurück-Knopf (vorhandenes
+  Muster der Rückweg-Namen in `Navigation`): „‹ Budget“, „‹ Steckbriefe“, „‹ Kassenbuch“.
+
+`budgeting` bekommt keine Abhängigkeit auf `factsheets` im Modell (Context Map). Der Inspektor fragt den Kontext
 `factsheets` nach den Steckbriefen der Kategorie, die Kategorie selbst kennt sie nicht.
 
 ## Acceptance criteria
-Vorläufig, bis die Skizze freigegeben ist:
-- [ ] Im Inspektor einer Kategorie mit genau einem Steckbrief führt ein Sprung zu diesem Steckbrief, bei mehreren zur
-      auf die Kategorie gefilterten Übersicht, ohne Steckbrief zum Anlegen mit vorbelegter Kategorie.
-- [ ] Vom Steckbrief führt ein Sprung zur Kategorie im Budget (Inspektor offen auf ihr) und einer zu ihren Buchungen.
-- [ ] Der Rückweg nach jedem der Sprünge führt an den Ausgangspunkt, mit dem passenden Namen im Zurück-Knopf.
+- [ ] Inspektor neben der Skizze verglichen (PC und 412 px), Abweichungen nur mit Grund im Outcome.
+- [ ] Die Zeile zeigt bei einem Steckbrief den Anbieter mit Termin, bei mehreren die Zahl mit Anbietern, ohne
+      Steckbrief „+ Steckbrief anlegen“. Bei „Keiner nötig“ fehlt sie. Die Auswahl des Falls ist eine reine Funktion mit
+      Tests unter .NET.
+- [ ] Jeder Sprung (Steckbrief, gefilterte Übersicht, Anlegen, Kategorie im Budget, Buchungen im Kassenbuch)
+      landet am richtigen Ziel, der Rückweg führt zurück, mit passendem Namen.
 - [ ] Der Inspektor lädt ohne Steckbrief-Daten genauso schnell wie heute: Ein Fehler oder eine Verzögerung des
-      Steckbrief-Lesens sperrt weder Tab noch Knöpfe des Inspektors.
-- [ ] Browser-Test für den Weg Budget, Steckbrief, Buchungen und zurück, unter der Kennung des Flows aus
-      factsheets-rxszj oder einer eigenen.
-- [ ] Seite neben der Skizze verglichen, Abweichungen nur die genannten (Screenshot-Vergleich im Outcome).
+      Steckbrief-Lesens sperrt weder Tabs noch Knöpfe, die Zeile fehlt dann.
+- [ ] Die Höhe des Inspektors bleibt fest, kein Springen beim Nachladen der Zeile (Sweep, Invariante „kein Sprung beim
+      Nachladen“).
+- [ ] Browser-Test für den Weg Budget, Steckbrief, Buchungen und zurück, unter der Kennung `[flow:steckbrief]` oder
+      einer eigenen in `FLOWS`.
 - [ ] `npm run test:sweeps` grün, `./verify.sh` endet mit `VERIFY: PASS`.
 
 ## Notes
-- Nicht nach `todo`, bevor factsheets-mww7f freigegeben und diese Task daraus verfeinert ist.
-- Der Inspektor hat heute die Tabs Geld, Buchungen, Historie und Target mit fester Höhe (budgeting-g8s3w). Ein fünfter
-  Tab ist nicht gemeint, eher eine Zeile oder ein Link, die Skizze entscheidet.
-- Nach dem Bau: ein Punkt in der Prüfliste (Budget am Handy und am PC, Kategorie mit und ohne Steckbrief).
+- Freigabe der Skizze: Roman 2026-12-15.
+- Der Inspektor hat heute die Tabs Geld, Buchungen, Historie und Target mit fester Höhe (budgeting-g8s3w).
+- Nach dem Bau Punkte in der Prüfliste: Budget am Handy und am PC, Kategorie mit einem, mehreren und keinem Steckbrief,
+  dazu die Entscheidung „Buchungen im Kassenbuch über alle Monate“ (Punkt b).
