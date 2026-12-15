@@ -1,7 +1,7 @@
 ---
 id: ledger-dxxj7
 title: Kassenbuch Rückweg aus dem Detail („‹ Übersicht“, zweiter Klick wählt ab), kurze Tastenleiste mit „Alle Kürzel“, Gesamtvergleich mit der Skizze
-status: doing
+status: done
 type: feature
 context: ledger
 created: 2026-12-14
@@ -165,3 +165,53 @@ ledger-rd7gb.
   `~/my_apps/budgetbuddy-dev/skizzen/auge-fuehren/` (`Main.png`, `Handy.png`, `KassenbuchPc.png`,
   `KassenbuchPcDetail.png`, `KassenbuchHandy.png`, je 2x, dazu die `.dc.html`). Das ersetzt frühere Sätze, die
   Screenshots fehlten. Außerhalb des Repos, weil die Skizze echte Buchungen zeigt; nichts davon ins Repo kopieren.
+
+## Verifier note (iteration 1)
+
+**REASONS**
+- Check 5 (README_DELTA passt nicht zum Code): Der Body „Buchungs-Detail“ sagt „Im Durchgehen, im Split-Editor und im Regel-Formular bleibt der Kopf mit Schließen“. Für das Regel-Formular falsch: im Panel rendert `detailPanelOrRuleForm` den `ruleFormHead` (src/Client/Components/Ledger/View.fs:1913, :2505) nur mit `PageHeader.backButtonFor (Some "Zurück zur Buchung")` und Titel, ohne Schließen; die README beschreibt es selbst als „Panel (mit „Zurück“)“ („Regel aus der Buchung“). Durchgehen und Split-Editor stimmen.
+- Sonst ohne Befund: `./verify.sh` VERIFY: PASS (dotnet 7394, node 469), `npm run test:sweeps` 57/57, check:readme-delta Exit 0, Kriterien belegt, Umfang sauber, key-invariants nur verschärft. (b1) Tasten ohne Kästchen trägt der Tasktext (Romans „eine Zeile“ und `oneRow` bei 1440 px gehen vor dem Standard des Conductors). Fund 1 (Suche bei 1440 px in zweiter Zeile) ist nicht von diesem Diff verursacht und als Fund gemeldet.
+
+**SUGGESTED_FIX**
+Im README_DELTA-Body „Buchungs-Detail“ den Satz korrigieren, etwa „…bleibt der bisherige Kopf (Durchgehen und Split-Editor mit Schließen, Regel-Formular mit „Zurück“)“, dann `npm run check:readme-delta -- --bc ledger` erneut. Code bleibt; Ausnahme „nur RESULT-Block geändert“ gilt.
+
+**ITERATION_HINT:** likely-fixable
+
+## Outcome
+
+Rückweg aus dem Detail und kurze Tastenleiste nach der Skizze „Auge führen“ gebaut, dazu der Gesamtvergleich des Kassenbuchs mit der Skizze.
+
+**Iteration 2 (Verifier-FAIL, README_DELTA-Satz Regel-Formular):** Geändert ist nur der RESULT-Block, kein Code. Im Delta zu **Buchungs-Detail** stand, das Regel-Formular behalte einen Kopf mit Schließen. Im Panel hat es aber nur „Zurück zur Buchung“ und den Titel (`ruleFormHead`). Der Satz heißt jetzt: „… bleibt der bisherige Kopf (Durchgehen und Split-Editor mit Schließen, Regel-Formular mit „Zurück zur Buchung“)“. Die übrigen Sätze des Deltas habe ich gegen den Code geprüft: Durchgehen und Split-Editor (`detailTitleHead`/`splitEditorHead` mit Schließen), Enter auf der offenen Zeile (`OpenFocusedDetail`), Klick bei laufender Auswahl (`OpenDetail` setzt die Fokuszeile) und Tasten in Mono ohne Kästchen stimmen. `npm run check:readme-delta -- --bc ledger` endet mit Exit 0. Das `VERIFY: PASS` aus Iteration 1 gilt weiter (Ausnahme „nur RESULT-Block geändert“).
+
+**Rückweg**
+- `detailPanelView` und `detailPanelOrRuleForm` (`src/Client/Components/Ledger/View.fs`) bekommen `backToOverview`. Im Tab „Buchungen“ steht oben `Detail.backRow "Übersicht" "Detail schließen"`, darunter `Detail.titleHead` ohne ✕. Im Durchgehen (`backToOverview = false`), im Split-Editor, im Regel-Formular, im Sheet und in „Neue Buchung“ bleibt der heutige Kopf. Beide Knöpfe schicken `detailCloseStep`. `Client.State` behandelt `CloseDetail` wie bisher als Schließen durch den Nutzer und verlässt die Route.
+- `rowClickMsg openInPanel selectionRunning closeStep entry keys` ist rein: Ein Klick ohne Taste auf die im Panel offene Zeile schickt den Schließschritt. Bei laufender Auswahl bleibt es bei `OpenDetail`, und das setzt nur die Fokuszeile. Strg/Cmd und Umschalt wählen wie bisher. `rowClickFor model` setzt die Eingaben aus dem Modell: offen zählt nur `detailPanelOpen` außerhalb des Durchgehens, Auswahl heißt `SelectionMode || hasSelection`. Der Parameter wird bis zur Tabellenzeile und zur Kompaktzeile mit Maus durchgereicht. `OpenFocusedDetail` (Enter) ist unverändert und lässt das Detail offen.
+
+**Tastenleiste**
+- `keyboardHintShort` (die sechs Einträge der Skizze) und `keyboardHintItemsFor expanded` ersetzen `keyboardHintItems`. Im Stand offen kommen dazu „⇧+G ungeprüft“, „⇧+↑ ⇧+↓ Auswahl erweitern“, „Pfeile wirken auch in der Suche“ und „Esc schließen“. Die Leiste (`keyboardHint dispatch expanded`) zeigt oben `ledger-keys-short` mit dem Knopf am Ende und, wenn offen, darunter `ledger-keys-more`. Die Höhe misst weiter `MeasuredBottomBar`.
+- Neues Feld `Model.KeyHintsExpanded` (Start `false`, nur für die Sitzung) und Nachricht `ToggleKeyHints` (`Types.fs`, `State.fs`).
+- Neuer DS-Knopf `Button.keyHintToggle` (28 px ab `md`, `px-2.5`, `rounded-md`, Rand `border`, 12 px `text-secondary`, „▾“/„▴“ mit `aria-hidden`, `aria-expanded`, Name „Alle Kürzel zeigen“). Dazu die Zeile **Button** im Styleguide und zwei Beispiele (zu, offen) auf `/styleguide`. §7.8 im Styleguide hat einen Absatz „Tastenleiste im Kassenbuch“ bekommen.
+
+**Sweeps**
+- `scripts/layout-states.mjs`: `kassenbuch` hat `oneRow` bei 1440 px über `[data-testid="ledger-keys-short"] > *`. Bei 1288 px bricht die Zeile um, „Alle Kürzel“ steht am Ende rechts. `kassenbuch-detail` wartet bei 1288 und 1440 px auf `detail-back` und klappt bei 1288 px die Tastenleiste auf. `openFilteredOut` schließt jetzt über `detail-back-close`. Es gibt keinen neuen Zustand.
+- `scripts/key-invariants.mjs`: Der Eintrag `kassenbuch` hat `overviewShown`. T6 meldet, wenn nach dem schließenden Esc die Übersicht nicht im Panel steht.
+
+**Tests** (unter .NET): In `src/Tests/LedgerPcOrderTests.fs` wurde der bisherige Test auf die neue Signatur umgestellt. Neu sind „Klick auf die offene Zeile schließt, eine andere öffnet, …“, „rowClickFor: zweiter Klick … Übersicht“ (auch: erst das Memo, im Sheet öffnet der Klick, bei Auswahl ebenso) und „Enter auf der offenen Zeile lässt das Detail offen“. In `src/Tests/LedgerKeyboardTests.fs` sind neu: die sechs Einträge im Stand zu, die vier zusätzlichen im Stand offen, das Orakel der belegten Tasten (↑ ↓ J K Enter G ⇧+G L Leertaste ⇧+↑ ⇧+↓ / Esc) und das Umschalten in `update`.
+
+**Gates**: `./verify.sh` endet mit `VERIFY: PASS` (dotnet 7394, node 469). `npm run test:sweeps` ist grün (57 von 57, Layout- und Tasten-Sweep samt Gegenbeweisen). `npm run check:readme-delta -- --bc ledger` endet mit Exit 0. Unter „ganz nachlesen“ nennt das Gate `## Ereignisse: EntryDetailsChangeObservedInYnab`: passt, der Abschnitt bleibt unverändert, der Begriff steht im Delta nur unverändert im Satz zur Historie.
+
+### Gesamtvergleich mit der Skizze
+Die Screenshots kommen aus den Mocks des Layout-Sweeps (keine echten Daten):
+- PC 1440 × 900, nichts gewählt: `/private/tmp/claude-501/s/247924101962/scratchpad/ledger-dxxj7/bb-pc-1440-nichts-gewaehlt.png` neben `KassenbuchPc.png`. Unterschiede: „Jetzt spiegeln“, „6 durchgehen“ und der Block „Weicht um … von der Bank ab“ (BB kann es heute, die Fixture läuft mit YNAB und weichendem Konto: Daten). „Abrufen“ und „+ Buchung“ mit Symbol (d). Chips mit Zahl (c, Daten). Ein Konto ist gewählt, deshalb fehlt die Spalte Konto (Daten). Keine Memo-Spalte bei 1440 px (h). Abschnittsköpfe im Panel (j). Tasten in Mono wie in der Skizze, Leiste fest unten bis zum Panel (b, Lage). **Fund 1**: Die Suche steht bei 1440 px in einer zweiten Zeile unter den Chips, in der Skizze steht sie rechts in derselben Zeile. Keiner Abweichung zuzuordnen, nicht behoben (Filterleiste aus ledger-cnaz3 und ledger-gssdy, außerhalb dieses Teils). Vorschlag: Zeile in der Kann-Sammlung ledger.
+- PC 1440 × 900, eine Buchung gewählt: `/private/tmp/claude-501/s/247924101962/scratchpad/ledger-dxxj7/bb-pc-1440-buchung-gewaehlt.png` neben `KassenbuchPcDetail.png`. Unterschiede: gewählte Zeile mit `ListRoles.selectedRow` (a). ✕ in der Größe von `Detail.backRow` (g). Betrag mit „›“, „alle zeigen“ an Kategorie und Payee und die Zeile „Bestellung bei Amazon“ (BB kann es heute, ledger-zfj78; Daten). Historie zu mit „(0)“ (Daten). „‹ Übersicht“, Payee, „<Tag> · <Konto>“, Prüfstand, Knopf „Als ungeprüft markieren“ und die Zeilenfolge entsprechen der Skizze.
+- PC 1440 × 900 mit aufgeklappter Leiste: `/private/tmp/claude-501/s/247924101962/scratchpad/ledger-dxxj7/bb-pc-1440-kuerzel-offen.png`. 1288 px: `/private/tmp/claude-501/s/247924101962/scratchpad/ledger-dxxj7/bb-pc-1288-nichts-gewaehlt.png` und `/private/tmp/claude-501/s/247924101962/scratchpad/ledger-dxxj7/bb-pc-1288-buchung-gewaehlt-kuerzel-offen.png` (kurze Zeile voll, „Alle Kürzel ▴“ auf der zweiten Zeile rechts, darunter die übrigen).
+- Handy 390 × 844: `/private/tmp/claude-501/s/247924101962/scratchpad/ledger-dxxj7/bb-handy-390.png` neben `KassenbuchHandy.png`. Unterschiede: „Abrufen“ als Symbolknopf (e). „Gespiegelt …“ und „Jetzt spiegeln“ (die Fixture läuft mit YNAB: Daten). Bankvergleich unter „Konto“, „+ Buchung“ als FAB, gelbe Kante und „zu prüfen“ an Zeilen, Navigation mit Symbolen (BB kann es heute, gilt weiter). Kategorie in `text-secondary` (f). Kurze Kategorienamen und Zahl der Zeilen (Daten).
+- Am Rand bemerkt, kein neuer Unterschied: Das Panel am PC beginnt auf Höhe der Filterleiste und hat rechts den Seitenrand. Die Skizze zeichnet es ab der Linie unter dem Kopf und ohne Rand. Das ist die Hülle seit ledger-cnaz3, sie wurde in ledger-rd7gb verglichen und nicht beanstandet.
+
+### Prüfliste (b), vom Worker entschieden
+- (b1) **Tasten in der Leiste ohne Kästchen.** Vorher (Abweichung (b) der Task): Tastenkästchen `ReviewCard.kbd` wie im Durchgehen. Nachher: Tasten in Mono `text-secondary`, Wörter `text-muted`, 14 px zwischen den Einträgen, aufeinanderfolgende Tasten als ein Text („↑ ↓ J K“, „⇧+G“) wie in der Skizze. Grund: Mit Kästchen ist die kurze Zeile samt Knopf bei 1440 px rund 797 px breit, Platz sind 712 px. Auch mit engeren Kästchen waren es noch 719 px, Invariante 13 meldete den Umbruch. Romans Entscheidung „eine Zeile mit den wichtigsten Kürzeln“ geht der Standardwahl des Conductors vor. Die Tastenleiste des Durchgehens behält ihre Kästchen. Bilder: `bb-pc-1440-nichts-gewaehlt.png` neben `KassenbuchPc.png`.
+- (b2) **Der Name des ✕ in der Zeile „‹ Übersicht“** ist „Detail schließen“ wie zuvor im Kopf (`data-testid` jetzt `detail-back-close`). Grund: gleicher Name wie bisher für Vorleser.
+- (b3) **Bei 1288 px rutscht „Alle Kürzel“ allein in die zweite Zeile, rechtsbündig**, die sechs Einträge bleiben oben. Grund: Die Task erlaubt den Umbruch, solange der Knopf am Ende sichtbar bleibt. Bild: `bb-pc-1288-nichts-gewaehlt.png`.
+- (b4) **Ein zweiter Klick schließt auch in der Kompaktliste mit Maus neben dem Panel** (Fenster zu schmal für eine Tabellenstufe), dort steht das Detail ebenfalls im Panel. Mit Sheet ändert sich nichts.
+
+Sichtprüfung für Romans Prüfliste: (a) und (h) wie in der Task. Bei (e) gilt das Symbol „Abrufen“ am Handy, Bild `bb-handy-390.png`. Für (b) gilt nicht mehr der Wortlaut der Task („Tastenleiste mit Tastenkästchen“), sondern (b1): Tastenleiste ohne Kästchen, Tasten in Mono wie in der Skizze, fest unten bis zum Panel, eingeklappt und aufgeklappt bei 1440 px und 1288 px (`bb-pc-1440-nichts-gewaehlt.png`, `bb-pc-1440-kuerzel-offen.png`, `bb-pc-1288-nichts-gewaehlt.png`, `bb-pc-1288-buchung-gewaehlt-kuerzel-offen.png`).

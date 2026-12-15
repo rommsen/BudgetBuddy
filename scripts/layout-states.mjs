@@ -627,7 +627,8 @@ const openFilteredOut = async (page, { mobile }) => {
   } else {
     // Ab 1024 px steht das Detail im Panel, das immer da ist (ledger-cnaz3): es schließt zum leeren Panel.
     await settle(page, { where: "ausgegraute Zeile, Detail offen" });
-    await page.getByTestId("detail-close").filter({ visible: true }).first().click();
+    // Seit ledger-dxxj7 trägt das Detail im Panel das ✕ in der Zeile „‹ Übersicht“.
+    await page.getByTestId("detail-back-close").filter({ visible: true }).first().click();
     await page.getByTestId("ledger-panel-overview").filter({ visible: true }).waitFor();
   }
 };
@@ -1462,11 +1463,14 @@ export const STATES = [
   // „Abgerufen …“ im Kopf. Dazu 1288 px: in Romans Screenshots bei rund 1288 px Fensterbreite wirkten „+ Buchung“ und
   // „geprüft“ abgeschnitten; bei dieser Breite öffnet der Zustand die Gesamtsicht, damit die Übersicht auch die Zeilen
   // „<Konto> weicht ab“ trägt, die nur dort stehen.
+  // ledger-dxxj7: bei 1440 px steht die kurze Tastenleiste samt „Alle Kürzel“ in einer Zeile (`oneRow`); bei 1288 px darf
+  // sie umbrechen, „Alle Kürzel“ bleibt am Ende im Bild.
   {
     name: "kassenbuch",
     route: "/ledger",
     widths: [NARROW_WIDTH, HANDY_WIDTH, 1288, PC_WIDTH],
     mock: mockLedger,
+    oneRow: (page, { width }) => (width === PC_WIDTH ? page.locator('[data-testid="ledger-keys-short"]:visible > *') : null),
     open: async (page) => {
       const width = page.viewportSize().width;
       if (width === NARROW_WIDTH || width === 1288) await openAllAccounts(page);
@@ -1625,6 +1629,8 @@ export const STATES = [
   // aufgeklappter Historie (§7.11), am Handy als Sheet, bei 1440 px im Panel.
   // ledger-rd7gb: dazu 1288 px mit der geprüften Buchung im Panel, ob „geprüft“ rechts im Bild bleibt (Romans Screenshots
   // bei rund 1288 px Fensterbreite).
+  // ledger-dxxj7: im Panel oben die Zeile „‹ Übersicht“ mit ✕ (1288 und 1440 px); bei 1288 px ist dazu die Tastenleiste mit
+  // „Alle Kürzel“ aufgeklappt (zweite Zeile, die Höhe misst `MeasuredBottomBar`).
   {
     name: "kassenbuch-detail",
     route: "/ledger",
@@ -1643,6 +1649,11 @@ export const STATES = [
         await page.locator("table tbody tr", { hasText: "AMAZON PAYMENTS" }).locator("visible=true").first().locator("td").nth(2).click();
         scope = page.locator('[data-testid="ledger-detail-panel"]');
         await scope.waitFor();
+        await scope.getByTestId("detail-back").waitFor();
+        if (page.viewportSize().width === 1288) {
+          await page.getByTestId("ledger-keys-toggle").filter({ visible: true }).click();
+          await page.getByTestId("ledger-keys-more").filter({ visible: true }).waitFor();
+        }
       }
       await scope.locator('[data-testid="detail-external-link"]').waitFor();
       await scope.getByRole("button", { name: "Historie (3)" }).click();
