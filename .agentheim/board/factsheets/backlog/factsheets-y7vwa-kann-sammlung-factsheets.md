@@ -20,3 +20,4 @@ Sammelstelle für Befunde, die stimmen, aber die Schwelle der Backlog-Disziplin 
 ## Kann
 
 1. **Reihenfolge der Personen** (Worker factsheets-bzan0, 2026-12-15): Die Reihenfolge lässt sich nicht ändern, neue Personen kommen ans Ende. Einen Endpoint zum Umsortieren gibt es erst, wenn die Seite ihn braucht.
+2. **Eindeutiger Index auf den Personennamen** (review-backend factsheets-bzan0, 2026-12-15): `factsheet_persons.name` hat keine Eindeutigkeit in der Datenbank, die einzige Sperre ist `validatePersonName`. Ein `UNIQUE INDEX … (name COLLATE NOCASE)` wäre eine zweite Sperre. Dafür müssen NOCASE und `ToLowerInvariant` bei Nicht-ASCII-Zeichen zusammenpassen.

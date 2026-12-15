@@ -63,3 +63,4 @@ Vorläufig, bis die Skizze freigegeben ist:
 - Nach dem Bau: ein Punkt in der Prüfliste je sichtbarer Änderung (Route, Gerät, was zu sehen sein soll).
 - Fable.Remoting: neue Pflichtfelder in Records aus `src/Shared/` brechen Fixtures erst zur Laufzeit, im selben
   Schritt mitziehen.
+- Aus dem Review von factsheets-bzan0 (2026-12-15): `RunsUntil` wird im Server nur mit `.Date` normalisiert, ohne festen `Kind`. Ein Test, der ein im Client gewähltes Datum (31.01.) als Rundlauf bis in die Spalte `runs_until` prüft, fängt eine Verschiebung um einen Tag durch die Zeitzone.
