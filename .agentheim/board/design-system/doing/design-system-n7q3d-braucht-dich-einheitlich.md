@@ -1,7 +1,7 @@
 ---
 id: design-system-n7q3d
 title: „Braucht dich“ in Budget und Kassenbuch gleich, Abschnittskopf wie im Budget, Erledigtes grün wie im Kassenbuch
-status: todo
+status: doing
 type: chore
 context: design-system
 created: 2026-12-15

@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-15 17:22 -- Batch started: [design-system-n7q3d, budgeting-hv4t8, factsheets-rxszj]
+
+**Type:** Work / Batch start
+**Tasks:** design-system-n7q3d - „Braucht dich“ in Budget und Kassenbuch gleich, Abschnittskopf wie im Budget, Erledigtes grün wie im Kassenbuch, budgeting-hv4t8 - Budget-Kopf nach der Prüfliste vom 15.12., Überziehung mit Grund und nächstem Schritt statt grauer Zeilen, „Verteilen“ gedämpfter, Historie und Monatserster am PC beschriftet, factsheets-rxszj - "Seite Steckbriefe als fünfter Ort „Steckbrief“: Karten nach Kategorie oder nächster Kündigung, Filter nach Art, Sammeltopf, Eingangskorb mit „Keiner nötig“, Panel und BottomSheet zum Lesen, Anlegen, Bearbeiten und Löschen, nach der freigegebenen Skizze"
+**Parallel:** yes (3 workers; Merge-Reihenfolge n7q3d, hv4t8, rxszj, alle drei fassen standards/frontend/styleguide.md und die Styleguide-Seite an, n7q3d und hv4t8 zusätzlich src/Client/DesignSystem/Detail.fs und die Übersicht im Panel)
+
+---
+
 ## 2026-12-15 17:20 -- Modeling / Promoted: design-system-n7q3d - „Braucht dich“ in Budget und Kassenbuch gleich, Abschnittskopf wie im Budget, Erledigtes grün wie im Kassenbuch
 
 **Type:** Modeling / Promote

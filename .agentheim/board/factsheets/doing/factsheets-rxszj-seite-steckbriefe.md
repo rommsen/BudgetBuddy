@@ -1,7 +1,7 @@
 ---
 id: factsheets-rxszj
 title: "Seite Steckbriefe als fünfter Ort „Steckbrief“: Karten nach Kategorie oder nächster Kündigung, Filter nach Art, Sammeltopf, Eingangskorb mit „Keiner nötig“, Panel und BottomSheet zum Lesen, Anlegen, Bearbeiten und Löschen, nach der freigegebenen Skizze"
-status: todo
+status: doing
 type: feature
 context: factsheets
 created: 2026-12-14
