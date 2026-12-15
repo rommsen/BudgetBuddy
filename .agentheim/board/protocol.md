@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-15 10:32 -- Review-Lauf: d9e3faf8..8200ad50 (budgeting-v7r2k)
+
+**Type:** Review / Review-Lauf
+**Bereich:** d9e3faf8..8200ad50, budgeting-v7r2k
+**Agents:** review-backend, review-frontend, review-design, review-tests
+**Funde:** behoben 15, verworfen 3, Rückfrage 2 (Deckel nach H: Roman entschied nur bis H; fester Kopf am PC: Prüfliste), Ticket 0, Kann-Sammlung budgeting 1
+**Commits:** a7b1c18e (Deckel ohne O(H) nur bis H mit Regressionstest rot vor dem Fix, Seite mit YNAB-Ziel trägt die Überziehungen, toter Anker-Zweig von openOverspent entfernt, ADR 0107 Nachtrag Punkt 1 und README nachgezogen), 04b230a7 (Monatsrechnung in Shared statt doppelt, Zeile ohne Monatsnamen entfällt, figureNote mit prop.key und tabular-nums, eigener Fehlertext in bbMonthWith, Styleguide §7.3, Sweep mit fünfstelligem Betrag, Testname, Folgemonat-Test), ad5263ee (Kann-Zeile)
+**Verworfen:** Helfer balanceOf (nach dem Fix ohne Bedarf), Record statt Tupel für overspentByBb (Nutzen trägt die Änderung nicht), aria-describedby an den Hinweiszeilen (keine Pflicht, kein klarer Nutzen)
+**Verifikation:** VERIFY: PASS (dotnet 7431 grün, node 469 grün), Sweeps 58/58
+
+---
+
 ## 2026-12-15 10:03 -- Task verified and completed: budgeting-v7r2k - Zu verteilen wie YNAB, eine Überziehung im laufenden Monat geht erst im Folgemonat ab, dazu ein Hinweis unter „Zu verteilen“
 
 **Type:** Work / Task completion
