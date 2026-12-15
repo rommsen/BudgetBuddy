@@ -519,12 +519,19 @@ let toBeBudgetedBlock (model: Model) : ToBeBudgetedBlock option =
 
 /// Steht der Knopf „Verteilen“ im grünen Block (budgeting-xq9zb, R1)? Nur bei Zu verteilen über 0, in einem Monat, der
 /// Targets erlaubt (`targetsAllowed`), und wenn Targets anwenden etwas zuweisen würde (`targetApplicationTotal` über 0).
-/// Er öffnet die Vorschau „Targets anwenden“ (`OpenTargets`); ohne Fehlbetrag hätte sie nichts zu zeigen.
-let distributeAction (model: Model) : bool =
+/// Er öffnet die Vorschau „Targets anwenden“ (`OpenTargets`); ohne Fehlbetrag hätte sie nichts zu zeigen. Liefert die
+/// Nachricht des Knopfs, `None` heißt: kein Knopf.
+let distributeAction (model: Model) : Msg option =
     match model.Month, displayedMonthKind model with
-    | Success month, Some kind ->
-        month.ToBeBudgeted.Amount > 0m && targetsAllowed kind && (targetApplicationTotal month).Amount > 0m
-    | _ -> false
+    | Success month, Some kind when
+        month.ToBeBudgeted.Amount > 0m && targetsAllowed kind && (targetApplicationTotal month).Amount > 0m ->
+        Some OpenTargets
+    | _ -> None
+
+/// Sind die Knöpfe im Block gesperrt („Verteilen“ im grünen, der ganze rote Block)? Während eines Monatswechsels steht
+/// noch der Betrag des alten Monats; ein Klick darauf soll nichts für einen Monat öffnen, der gerade geht (wie der
+/// frühere Kopf-Knopf, Review budgeting-baw01).
+let toBeBudgetedBlockLocked (model: Model) : bool = monthChanging model
 
 /// Der Rhythmus hinter dem Betrag: "/Monat", " alle 3 Monate", ohne Rhythmus nichts (budgeting-kjsht).
 let rhythmText (rhythm: TargetRhythm) : string =

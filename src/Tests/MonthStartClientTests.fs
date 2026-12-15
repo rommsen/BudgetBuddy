@@ -205,21 +205,41 @@ let private blockTests =
         }
         test "Verteilen steht nur über 0 mit Fehlbetrag in einem Monat, der Targets erlaubt" {
             let distribute = Components.Budget.Month.distributeAction
-            Expect.isTrue (distribute (pageWithToBeBudgeted current 1650m)) "laufender Monat, über 0, mit Fehlbetrag"
-            Expect.isTrue (distribute (pageWithToBeBudgeted next 1650m)) "kommender Monat"
-            Expect.isFalse (distribute (pageWithToBeBudgeted past 1650m)) "vergangener Monat"
-            Expect.isFalse (distribute (pageWithToBeBudgeted current 0m)) "genau 0"
-            Expect.isFalse (distribute (pageWithToBeBudgeted current -182.9m)) "Minus"
+            Expect.equal (distribute (pageWithToBeBudgeted current 1650m)) (Some OpenTargets) "laufender Monat, über 0, mit Fehlbetrag"
+            Expect.equal (distribute (pageWithToBeBudgeted next 1650m)) (Some OpenTargets) "kommender Monat"
+            Expect.isNone (distribute (pageWithToBeBudgeted past 1650m)) "vergangener Monat"
+            Expect.isNone (distribute (pageWithToBeBudgeted current 0m)) "genau 0"
+            Expect.isNone (distribute (pageWithToBeBudgeted current -182.9m)) "Minus"
             let noGap = pageWith (frameAt current) (settledMonth current) (checkData true)
-            Expect.isFalse (distribute noGap) "über 0 ohne Fehlbetrag"
-            Expect.isFalse (distribute { page with Month = Loading }) "ohne geladenen Monat"
+            Expect.isNone (distribute noGap) "über 0 ohne Fehlbetrag"
+            Expect.isNone (distribute { page with Month = Loading }) "ohne geladenen Monat"
         }
         test "Ein Klick auf Verteilen öffnet die Vorschau Targets anwenden über das echte update" {
             let model = pageWithToBeBudgeted current 1650m
-            Expect.isTrue (Components.Budget.Month.distributeAction model) "Vorbedingung: der Knopf steht"
-            let opened, cmd, _ = update OpenTargets model
-            Expect.equal opened.Targets PreviewLoading "die Vorschau lädt"
-            Expect.equal (List.length cmd) 1 "ein Aufruf (hinter einem Lambda, unter .NET nur gebaut)"
+            match Components.Budget.Month.distributeAction model with
+            | Some msg ->
+                let opened, cmd, _ = update msg model
+                Expect.equal opened.Targets PreviewLoading "die Vorschau lädt"
+                Expect.equal (List.length cmd) 1 "ein Aufruf (hinter einem Lambda, unter .NET nur gebaut)"
+            | None -> failtest "der Knopf Verteilen soll stehen"
+        }
+        test "Während eines Monatswechsels sind Verteilen und der rote Block gesperrt, sonst nicht" {
+            // Review budgeting-xq9zb: ersetzt den Test aus Review budgeting-baw01 („nur verteilen im Alarm gesperrt, wie
+            // der Kopf-Knopf“). Ohne die Sperre öffnete ein Klick auf den gedimmten Block des alten Monats etwas für
+            // einen Monat, der gerade geht.
+            let locked = Components.Budget.Month.toBeBudgetedBlockLocked
+            let green = pageWithToBeBudgeted current 1650m
+            let red = pageWithToBeBudgeted current -182.9m
+            Expect.isSome (Components.Budget.Month.distributeAction green) "Vorbedingung: grün mit Knopf"
+            Expect.equal (Components.Budget.Month.toBeBudgetedBlock red) (Some (Components.Budget.Month.MinusLeft (eur -182.9m))) "Vorbedingung: rot"
+            Expect.isFalse (locked green) "grün, kein Wechsel: Verteilen frei"
+            Expect.isFalse (locked red) "rot, kein Wechsel: Ausgleichen frei"
+            let greenChanging = step (SelectMonth next) green
+            let redChanging = step (SelectMonth next) red
+            Expect.isTrue (Components.Budget.Month.monthChanging greenChanging) "Vorbedingung: Wechsel läuft (grün)"
+            Expect.isSome (Components.Budget.Month.distributeAction greenChanging) "im Wechsel steht Verteilen weiter"
+            Expect.isTrue (locked greenChanging) "grün im Wechsel: Verteilen gesperrt"
+            Expect.isTrue (locked redChanging) "rot im Wechsel: Ausgleichen gesperrt"
         }
     ]
 

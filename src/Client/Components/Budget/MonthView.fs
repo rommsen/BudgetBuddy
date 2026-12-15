@@ -105,56 +105,42 @@ let monthStepper (compact: bool) (frame: BudgetFrame) (month: string) (dispatch:
         ]
     ]
 
-/// Die Farbe des Betrags im Block: Grün über 0, gedämpft bei 0, Rot unter 0.
-let private blockAmountColor (block: ToBeBudgetedBlock) =
-    match block with
-    | MoneyLeft _ -> Colors.success
-    | NothingLeft _ -> Colors.textMuted
-    | MinusLeft _ -> Colors.error
-
-/// Betrag und „Zu verteilen“ im Block: der Betrag Mono 600 mit €, Zeilenhöhe rund 1,1 auf ganze Pixel (am PC 22 px auf
-/// 24 px, am Handy (`compact`) 24 px auf 26 px; mit 1,1 genau wäre der haftende Kopf 66,19 px hoch und eine Zeile am
-/// unteren Rand stünde nach dem Scrollen um einen Bruchteil eines Pixels aus dem Bild, Tasten-Sweep T7), in der Farbe
-/// des Blocks; darunter „Zu verteilen“ 12 px in `text-primary`.
-let toBeBudgetedFigure (compact: bool) (block: ToBeBudgetedBlock) =
-    let size = if compact then "text-2xl leading-[26px]" else $"{FontSizes.drillAmount} leading-6"
-    let m =
+/// Betrag und „Zu verteilen“ im Block (`Button.figureAmount`): die Farbe folgt dem Block, grün über 0, gedämpft bei 0,
+/// rot unter 0.
+let private toBeBudgetedFigure (compact: bool) (block: ToBeBudgetedBlock) =
+    let tone, m =
         match block with
-        | MoneyLeft m
-        | NothingLeft m
-        | MinusLeft m -> m
-    Html.span [
-        prop.className "flex flex-col items-start"
-        prop.children [
-            Html.span [
-                prop.className $"font-mono font-semibold tabular-nums whitespace-nowrap {size} {blockAmountColor block}"
-                prop.text (moneyText m)
-            ]
-            Html.span [ prop.className $"{FontSizes.xs} {Colors.textPrimary} whitespace-nowrap"; prop.text "Zu verteilen" ]
-        ]
-    ]
+        | MoneyLeft m -> Button.FigurePositive, m
+        | NothingLeft m -> Button.FigureZero, m
+        | MinusLeft m -> Button.FigureNegative, m
+    Button.figureAmount compact tone (moneyText m) "Zu verteilen"
 
 /// Der Block Zu verteilen (budgeting-xq9zb, Skizze „Auge führen“, Stufe gedämpft): über 0 grün mit „Verteilen“, wenn
 /// `distributeAction` es erlaubt (öffnet die Vorschau „Targets anwenden“); genau 0 grau ohne Knopf; unter 0 rot, der
 /// ganze Block ist ein Knopf mit „Ausgleichen ›“ (budgeting-q8m4z, öffnet „Minus ausgleichen“). Beide Knöpfe sind während
 /// eines Monatswechsels gesperrt. Am Handy (`compact`) über die volle Breite.
 let private toBeBudgetedBlockView (compact: bool) (model: Model) (dispatch: Msg -> unit) =
-    let changing = monthChanging model
+    let locked = toBeBudgetedBlockLocked model
     match toBeBudgetedBlock model with
     | None -> Html.none
     | Some (MoneyLeft _ as block) ->
         Button.figureBlock "budget-to-be-budgeted" compact Button.FigureMoneyLeft [
             toBeBudgetedFigure compact block
-            if distributeAction model then
-                Button.figureAction "budget-distribute" compact "Verteilen" changing (fun () -> dispatch OpenTargets)
+            match distributeAction model with
+            | Some msg -> Button.figureAction "budget-distribute" compact "Verteilen" locked (fun () -> dispatch msg)
+            | None -> ()
         ]
     | Some (NothingLeft _ as block) ->
         Button.figureBlock "budget-to-be-budgeted" compact Button.FigureEmpty [ toBeBudgetedFigure compact block ]
     | Some (MinusLeft m as block) ->
-        Button.alertFigure "budget-to-be-budgeted" (Components.Budget.Balance.toBeBudgetedButtonLabel m) compact changing (fun () -> dispatch OpenBalance) [
-            toBeBudgetedFigure compact block
-            Html.span [ prop.className $"{FontSizes.xs} {Colors.textPrimary} whitespace-nowrap"; prop.text "Ausgleichen ›" ]
-        ]
+        Button.alertFigure
+            "budget-to-be-budgeted"
+            (Components.Budget.Balance.toBeBudgetedButtonLabel m)
+            compact
+            locked
+            (fun () -> dispatch OpenBalance)
+            (toBeBudgetedFigure compact block)
+            "Ausgleichen"
 
 /// Der Block Zu verteilen samt „YNAB: x“ darunter (bei Abweichung, `ynabToBeBudgetedHint`, budgeting-mz7gg), solange der
 /// Monat steht. Beim Monatswechsel bleibt der Block des alten Monats gedimmt. Am PC steht er im Kopf direkt rechts neben
@@ -669,7 +655,7 @@ let monthStartBarView (bar: MonthStartFieldView list option) (model: Model) (pan
                     prop.className "flex shrink-0 self-start"
                     prop.children [
                         if compact then Button.hideIcon "month-start-hide" "Monatserster ausblenden" (fun () -> dispatch HideMonthStart)
-                        else Button.quietTextMuted "month-start-hide" "Ausblenden" (fun () -> dispatch HideMonthStart)
+                        else Button.quietMutedText "month-start-hide" "Ausblenden" (fun () -> dispatch HideMonthStart)
                     ]
                 ]
             ]
