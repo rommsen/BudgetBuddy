@@ -525,7 +525,8 @@ Positionierung in `styles.css`. Sticky-Tabellenköpfe analog über `Table` (`Sti
 
 Der Kopf der Budget-Seite ist eine sticky Zeile wie die Skizze „Auge führen“ (budgeting-m3x7f, neu geordnet in
 budgeting-xq9zb): links `‹ Monat ›`, ab 768 px direkt daneben (20 px) der Block Zu verteilen (`Button.figureBlock`,
-`Button.alertFigure`, „YNAB: x“ darunter), nach freiem Raum rechts der Knopf Historie (Icon-Knopf `Icons.clock`,
+`Button.alertFigure`; darunter höchstens zwei Zeilen zur Überziehung, `toBeBudgetedNotes` in `ListRoles.secondary`
+mit `tabular-nums` (budgeting-v7r2k), und darunter „YNAB: x“), nach freiem Raum rechts der Knopf Historie (Icon-Knopf `Icons.clock`,
 `aria-label` "Historie"), mit YNAB das Menü ⋮ und ohne YNAB der Knopf „Kategorien verwalten“
 (`Button.ghostIconLabelFromMd` mit `Icons.tag`, am PC mit „Kategorien“) und der Knopf Monatserster (Icon-Knopf
 `Icons.calendar`, `aria-label` und `title` "Monatserster", `aria-expanded` sagt, ob die Zeile steht). Den Knopf

@@ -373,7 +373,8 @@ let private notesTests =
 
         testCase "Überziehung des Vormonats: im laufenden und im Folgemonat „… Überziehung aus <Monat> abgezogen“" <| fun () ->
             Expect.equal (toBeBudgetedNotes november (monthWith november (Some 0m) (Some -40m))) [ "40,00 € Überziehung aus Oktober abgezogen" ] "laufender Monat"
-            Expect.equal (toBeBudgetedNotes november (monthWith december (Some 0m) (Some -215.91m))) [ "215,91 € Überziehung aus November abgezogen" ] "Folgemonat"
+            // Eine eigene Überziehung des Folgemonats (−30 €) gibt dort keine Zeile.
+            Expect.equal (toBeBudgetedNotes november (monthWith december (Some -30m) (Some -215.91m))) [ "215,91 € Überziehung aus November abgezogen" ] "Folgemonat"
 
         testCase "Beides zusammen: zwei Zeilen, erst der Vormonat, dann die offene Überziehung" <| fun () ->
             Expect.equal
