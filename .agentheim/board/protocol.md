@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-15 12:53 -- Batch started: [design-system-hcexn, factsheets-pqk6h]
+
+**Type:** Work / Batch start
+**Tasks:** design-system-hcexn - "DS-Varianten für Steckbriefe: Karte mit Kachel, Sammeltopf mit gemeinsamem Betrag, Hover „anheben“ für Karten am PC als Regel in §6, Demo auf /styleguide", factsheets-pqk6h - "Personen in den Einstellungen: Liste für „läuft auf“ mit Anzahl der Steckbriefe, anlegen, umbenennen, löschen mit Sperre, nach der freigegebenen Skizze"
+**Parallel:** yes (2 workers, plus factsheets-aa7y2 aus der vorigen Welle noch laufend; scoped — Roman nannte beide)
+
+---
+
 ## 2026-12-15 12:52 -- Modeling / Promoted: factsheets-pqk6h - "Personen in den Einstellungen: Liste für „läuft auf“ mit Anzahl der Steckbriefe, anlegen, umbenennen, löschen mit Sperre, nach der freigegebenen Skizze"
 
 **Type:** Modeling / Promote

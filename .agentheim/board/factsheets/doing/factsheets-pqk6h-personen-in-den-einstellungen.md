@@ -1,7 +1,7 @@
 ---
 id: factsheets-pqk6h
 title: "Personen in den Einstellungen: Liste für „läuft auf“ mit Anzahl der Steckbriefe, anlegen, umbenennen, löschen mit Sperre, nach der freigegebenen Skizze"
-status: todo
+status: doing
 type: feature
 context: factsheets
 created: 2026-12-15
