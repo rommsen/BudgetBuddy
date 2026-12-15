@@ -97,5 +97,19 @@ let private lenaTests =
         }
     ]
 
+// design-system-n7q3d (Prüfliste f14d, Entscheid Roman 2026-12-15): „Braucht dich“ sieht in Budget und Kassenbuch
+// gleich aus. Kopf jedes Abschnitts der Übersicht wie ein Gruppenkopf (`ListRoles.groupHeader`), Erledigt in
+// `success-soft`. Vorher trug das Kassenbuch den Kopf der Seitenleiste und das Budget Erledigt in `text-secondary`.
+let private overviewTests =
+    testList "Farbrollen: Übersicht" [
+        test "Der Abschnittskopf der Übersicht ist für Kassenbuch und Budget der Gruppenkopf" {
+            Expect.equal Detail.overviewHeadClass ListRoles.groupHeader "Abschnittskopf"
+        }
+
+        test "Erledigt steht in der Übersicht für Kassenbuch und Budget in success-soft" {
+            Expect.equal Detail.overviewDoneClass Colors.successSoft "Erledigt"
+        }
+    ]
+
 [<Tests>]
-let allTests = testList "Farbrollen" [ tests; warningTests; lenaTests ]
+let allTests = testList "Farbrollen" [ tests; warningTests; lenaTests; overviewTests ]
