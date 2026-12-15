@@ -834,6 +834,21 @@ let monthNameOf (month: string) : string option =
         | _ -> None
     | _ -> None
 
+/// Der Monat aus "YYYY-MM-01" als fortlaufende Zahl (Jahr · 12 + Monat − 1), `None` bei einem unlesbaren Wert. Liegt in
+/// Shared, weil Reports und die Zeilen unter „Zu verteilen“ (budgeting-v7r2k) dieselbe Rechnung brauchen.
+let monthNumberOf (month: string) : int option =
+    match month.Split '-' with
+    | [| yyyy; mm; _ |] ->
+        match System.Int32.TryParse yyyy, System.Int32.TryParse mm with
+        | (true, year), (true, m) when m >= 1 && m <= 12 -> Some (year * 12 + m - 1)
+        | _ -> None
+    | _ -> None
+
+/// Der Monatserste als "YYYY-MM-01" aus der fortlaufenden Zahl, ohne Formatangabe wie `:D2` (Fable-Falle,
+/// `.claude/rules/fable-pitfalls.md`).
+let monthOfNumber (number: int) : string =
+    (string (number / 12)).PadLeft(4, '0') + "-" + (string (number % 12 + 1)).PadLeft(2, '0') + "-01"
+
 /// "2026-10-01" als "Oktober 2026". Ein unlesbarer Wert bleibt, wie er ist. Liegt in Shared, weil auch
 /// `fitsNoteText` den Monat ausschreibt (budgeting-k7r2w).
 let monthLabel (month: string) : string =

@@ -17,18 +17,11 @@ type MonthIndex = int
 /// Der Monat eines Kalendertags.
 let monthIndexOfDay (day: DateTime) : MonthIndex = day.Year * 12 + day.Month - 1
 
-/// Der Monat aus "YYYY-MM-01", `None` bei einem unlesbaren Wert.
-let tryMonthIndex (key: string) : MonthIndex option =
-    match key.Split '-' with
-    | [| yyyy; mm; _ |] ->
-        match Int32.TryParse yyyy, Int32.TryParse mm with
-        | (true, year), (true, month) when month >= 1 && month <= 12 -> Some (year * 12 + month - 1)
-        | _ -> None
-    | _ -> None
+/// Der Monat aus "YYYY-MM-01", `None` bei einem unlesbaren Wert (`monthNumberOf` in Shared).
+let tryMonthIndex (key: string) : MonthIndex option = monthNumberOf key
 
-/// Der Monatserste als "YYYY-MM-01", ohne Formatangabe wie `:D2` (Fable-Falle, `.claude/rules/fable-pitfalls.md`).
-let monthKeyOf (index: MonthIndex) : string =
-    (string (index / 12)).PadLeft(4, '0') + "-" + (string (index % 12 + 1)).PadLeft(2, '0') + "-01"
+/// Der Monatserste als "YYYY-MM-01" (`monthOfNumber` in Shared).
+let monthKeyOf (index: MonthIndex) : string = monthOfNumber index
 
 let private yearOf (index: MonthIndex) : int = index / 12
 

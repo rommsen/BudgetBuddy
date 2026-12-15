@@ -341,7 +341,7 @@ let private readTests =
 
         // budgeting-v7r2k, Fall vom 15.12. mit erfundenen Namen: C(Dezember) = 78,70 €, Überziehungen −215,91 € (Essen
         // −58 €, Miete −5 €, ohne Kategorie −152,91 €), Januar ohne Eingaben. Vor dem Fix zeigte der Dezember 0.
-        testCase "bbMonthWith liefert im laufenden Monat das freie Geld und die Überziehung, im Folgemonat den Abzug und die Überziehung des Vormonats" <| fun () ->
+        testCase "BBs Monat aus der Kette liefert im laufenden Monat das freie Geld und die Überziehung, im Folgemonat den Abzug und die Überziehung des Vormonats" <| fun () ->
             let y = freshYear ()
             let november, december, january = $"{y}-11-01", $"{y}-12-01", $"{y + 1}-01-01"
             let conn, connect = bbDb (Some (anchorOf november 78700L [ food, 0L; rent, 0L ]))

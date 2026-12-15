@@ -321,7 +321,8 @@ let bbMonthWith
                 match monthOfChain chain monthKey categories, overspentByBb chain monthKey with
                 | Some month, Some (overspent, before) ->
                     return Ok (Some { ChainMonth = month; MonthOverspent = overspent; PreviousMonthOverspent = before })
-                | _ -> return Error $"Zu verteilen {monthKey} in BBs Kette nicht gerechnet"
+                | None, _ -> return Error $"Zu verteilen {monthKey} in BBs Kette nicht gerechnet"
+                | Some _, None -> return Error $"Überziehung {monthKey} in BBs Kette nicht gerechnet"
     }
 
 /// Die Meldung, wenn BBs Zahlen eines Monats nicht lesbar sind. Die Ursache steht im Server-Log.

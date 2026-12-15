@@ -244,9 +244,11 @@ const budgetMonthByBb = (key) => {
     ...month,
     ToBeBudgeted: eur(12345.67),
     ToBeBudgetedInYnab: eur(-12000),
-    // budgeting-v7r2k: Überziehung im laufenden Monat und im Vormonat, beide Zeilen unter „Zu verteilen“.
-    MonthOverspent: eur(-1234.56),
-    PreviousMonthOverspent: eur(-215.91),
+    // budgeting-v7r2k: Überziehung im laufenden Monat und im Vormonat, beide Zeilen unter „Zu verteilen“, je mit
+    // fünfstelligem Betrag für den längsten Text. Der Monatsname folgt dem laufenden Monat (CURRENT, November), den
+    // teilen alle Zustände; „Dezember“ ist nur ein Zeichen kürzer als „September“.
+    MonthOverspent: eur(-12345.67),
+    PreviousMonthOverspent: eur(-23456.78),
     Groups: month.Groups.map((g) => ({ ...g, Categories: g.Categories.map((c) => (c.Id === guid(1) ? { ...c, CarryoverInYnab: eur(0) } : c)) })),
   };
 };
