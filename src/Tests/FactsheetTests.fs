@@ -237,12 +237,30 @@ let factsheetTests =
                 (api.getPersons () |> run |> ok "Personen" |> List.map (fun p -> p.Name, p.Position))
                 [ "Kim B.", 0; "Alex", 1 ]
                 "Reihenfolge der Anlage"
-            for _ in 1..2 do
-                api.saveFactsheet { newFactsheetSave category Free with PersonId = Some kim } |> run |> ok "Steckbrief" |> ignore
-            Expect.equal (api.removePerson kim |> run) (Error (Server.Factsheets.CommandHandlers.personInUseText 2)) "abgelehnt"
-            Expect.stringContains (Server.Factsheets.CommandHandlers.personInUseText 2) "2 Steckbriefe" "nennt die Zahl"
+            let refusal person =
+                match api.removePerson person |> run with
+                | Error message -> message
+                | Ok () -> failtest "Löschen abgelehnt erwartet"
+            api.saveFactsheet { newFactsheetSave category Free with PersonId = Some kim } |> run |> ok "Steckbrief" |> ignore
+            Expect.stringContains (refusal kim) "zeigt noch 1 Steckbrief." "nennt einen Steckbrief"
+            api.saveFactsheet { newFactsheetSave category Free with PersonId = Some kim } |> run |> ok "Steckbrief" |> ignore
+            Expect.stringContains (refusal kim) "zeigen noch 2 Steckbriefe" "nennt die Zahl"
             Expect.equal (api.removePerson alex |> run) (Ok ()) "ohne Steckbrief gelöscht"
+            Expect.equal (api.removePerson alex |> run) (Error FactsheetPersonUnknownText) "zweimal löschen"
             Expect.equal (api.getPersons () |> run |> ok "Personen" |> List.map (fun p -> p.Id)) [ kim ] "Kim bleibt"
+
+        testCase "ein Steckbrief mit einer gerade gelöschten Person wird abgelehnt, nichts ist gespeichert" <| fun () ->
+            let anchor, connect = FactsheetFixture.isolated ()
+            use _ = anchor
+            let api = FactsheetFixture.api connect
+            let category = withCategories connect [ "Musikschule" ] |> List.head
+            let gone = api.addPerson "Robin" |> run |> ok "Robin"
+            api.removePerson gone |> run |> ok "Robin löschen"
+            Expect.equal
+                (api.saveFactsheet { newFactsheetSave category Free with PersonId = Some gone } |> run)
+                (Error [ FactsheetPersonUnknownText ])
+                "Person unbekannt"
+            Expect.equal (countOf anchor "factsheets") 0L "nichts gespeichert"
 
         testCase "Kategorien ohne Steckbrief: aktive ja, deaktivierte nicht, mit Steckbrief verschwindet sie" <| fun () ->
             let anchor, connect = FactsheetFixture.isolated ()

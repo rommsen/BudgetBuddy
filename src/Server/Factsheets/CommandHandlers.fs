@@ -30,7 +30,8 @@ let private writeWith (connect: unit -> SqliteConnection) (what: string) (write:
     }
 
 /// Steckbrief anlegen (`Id = None`) oder als Ganzes ersetzen. Prüft gegen BBs Kategorienliste und die Personen und
-/// meldet alle Fehler auf einmal; dann ist nichts gespeichert. Ok trägt die Id des Steckbriefs.
+/// meldet alle Fehler auf einmal; dann ist nichts gespeichert. Personen lesen und Schreiben laufen auf einer Verbindung
+/// in einer Transaktion, damit keine gerade gelöschte Person durchrutscht. Ok trägt die Id des Steckbriefs.
 let saveFactsheetWith
     (connect: unit -> SqliteConnection)
     (newId: unit -> Guid)
@@ -41,24 +42,27 @@ let saveFactsheetWith
         match! loadWith connect with
         | Error e -> return Error [ e ]
         | Ok list ->
-            match! QueryHandlers.loadPersonsWith connect with
-            | Error e -> return Error [ e ]
-            | Ok persons ->
-                let knownPersons = persons |> List.map (fun p -> p.Id) |> Set.ofList
-                match Server.Validation.validateFactsheet (QueryHandlers.anchorCategoryIds list) knownPersons save with
-                | Error errors -> return Error errors
-                | Ok valid ->
-                    return!
-                        writeWith connect "Steckbrief speichern" (fun conn ->
+            let anchors = QueryHandlers.anchorCategoryIds list
+            return!
+                writeWith connect "Steckbrief speichern" (fun conn ->
+                    if conn.State <> Data.ConnectionState.Open then conn.Open()
+                    use tx = conn.BeginTransaction()
+                    let knownPersons = Persistence.personIdsOn conn tx
+                    match Server.Validation.validateFactsheet anchors knownPersons save with
+                    | Error errors -> Error errors
+                    | Ok valid ->
+                        let written =
                             match valid.Id with
                             | None ->
                                 let id = newId ()
-                                Persistence.insertFactsheetOn conn id valid now
+                                Persistence.insertFactsheetOn conn tx id valid now
                                 Ok id
                             | Some id ->
-                                if Persistence.updateFactsheetOn conn id valid now then Ok id
-                                else Error [ FactsheetUnknownText ])
-                            [ FactsheetsNotSavedText ]
+                                if Persistence.updateFactsheetOn conn tx id valid now then Ok id
+                                else Error [ FactsheetUnknownText ]
+                        if Result.isOk written then tx.Commit()
+                        written)
+                    [ FactsheetsNotSavedText ]
     }
 
 /// Löscht einen Steckbrief. Ein unbekannter ist ein Fehler.
@@ -94,11 +98,13 @@ let renamePersonWith (connect: unit -> SqliteConnection) (rename: PersonRename) 
         | Error errors -> Error (unknown @ errors))
         [ FactsheetsNotSavedText ]
 
-/// Löscht eine Person. Zeigt noch ein Steckbrief auf sie, lehnt BB mit der Zahl der Steckbriefe ab.
+/// Löscht eine Person. Zeigt noch ein Steckbrief auf sie, lehnt BB mit der Zahl der Steckbriefe ab. Prüfen und Löschen
+/// sind eine Anweisung; nur wenn nichts gelöscht wurde, liest BB die Zahl für die Meldung.
 let removePersonWith (connect: unit -> SqliteConnection) (id: Guid) : Async<Result<unit, string>> =
     writeWith connect "Person löschen" (fun conn ->
-        match Persistence.countFactsheetsOfPersonOn conn id with
-        | 0 ->
-            if Persistence.deletePersonOn conn id then Ok () else Error Server.Validation.FactsheetPersonUnknownText
-        | count -> Error (personInUseText count))
+        if Persistence.deleteUnusedPersonOn conn id then Ok ()
+        else
+            match Persistence.countFactsheetsOfPersonOn conn id with
+            | 0 -> Error Server.Validation.FactsheetPersonUnknownText
+            | count -> Error (personInUseText count))
         FactsheetsNotSavedText
