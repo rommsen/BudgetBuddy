@@ -63,7 +63,7 @@ let saveFactsheetWith
                                 if Persistence.updateFactsheetOn conn tx id valid now then Ok id
                                 else Error [ FactsheetUnknownText ]
                         if Result.isOk written then
-                            Persistence.unmarkNoFactsheetNeededInTransaction conn tx valid.CategoryId
+                            Persistence.unmarkNoFactsheetNeededOn conn tx valid.CategoryId
                             tx.Commit()
                         written)
                     [ FactsheetsNotSavedText ]
@@ -123,13 +123,7 @@ let markNoFactsheetNeededWith
         match! loadWith connect with
         | Error e -> return Error [ e ]
         | Ok list ->
-            let listed =
-                (list.Groups |> List.collect (fun g -> g.Categories)) @ list.Ungrouped
-                |> List.map (fun c ->
-                    let (Shared.Domain.YnabCategoryId id) = c.Id
-                    id)
-                |> Set.ofList
-            match Server.Validation.validateNoFactsheetNeeded listed (QueryHandlers.anchorCategoryIds list) categoryId with
+            match Server.Validation.validateNoFactsheetNeeded (QueryHandlers.listedCategoryIds list) (QueryHandlers.anchorCategoryIds list) categoryId with
             | Error errors -> return Error errors
             | Ok valid ->
                 return!
@@ -142,6 +136,6 @@ let markNoFactsheetNeededWith
 /// Hebt die Markierung „Keiner nötig“ auf (factsheets-aa7y2). Ohne Markierung, auch bei unbekannter Kategorie, Ok.
 let unmarkNoFactsheetNeededWith (connect: unit -> SqliteConnection) (categoryId: Guid) : Async<Result<unit, string>> =
     writeWith connect "Keiner nötig aufheben" (fun conn ->
-        Persistence.unmarkNoFactsheetNeededOn conn categoryId
+        Persistence.unmarkNoFactsheetNeededOn conn null categoryId
         Ok ())
         FactsheetsNotSavedText
