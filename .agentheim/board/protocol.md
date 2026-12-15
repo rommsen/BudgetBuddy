@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-15 15:44 -- Review-Lauf: d839694c^..2b0294ce (factsheets-aa7y2, design-system-hcexn, factsheets-pqk6h)
+
+**Type:** Review / Review-Lauf
+**Bereich:** d839694c^..2b0294ce, factsheets-aa7y2, design-system-hcexn, factsheets-pqk6h
+**Agents:** review-backend, review-frontend, review-design, review-tests
+**Funde:** behoben 31, verworfen 4, Rückfrage 0 (3 Punkte in die Prüfliste), Ticket 0, Kann-Sammlung 1 (plus eine Notiz in factsheets-rxszj)
+**Commits:** 680428fb, e2c68226, 849f7fec, 738c4eac
+**Behoben, wichtigste:** Karte Personen verlor Eingaben, die während eines laufenden Schreibens getippt wurden (zwei kritische Funde von review-frontend), Leseantworten ohne Version, WriteAnswerLost löste alle Sperren; Fokus nach Umbenennen und Löschen, Live-Region für den Grund der Sperre; Server: gelistete Kategorien an einer Stelle, eine Funktion zum Aufheben; fehlende Tests zu Umhängen und Rändern im Lesemodell; Karte mit title, Zahl als reine Funktion, Radius-Tokens; Styleguide §2 Gelb und §5 Outline.
+**Verworfen:** init ohne Cmd (Kindmodell ohne eigenen Start); Test „Knöpfe heißen nach der Person“ löschen (Task verlangt Texttests); gap-2 im Sammeltopf (Skizze hat 6 px, freigegeben); opacity-40 am gesperrten Knopf (Skizze, als Frage in die Prüfliste).
+**Verifikation:** VERIFY: PASS (dotnet 7548 grün, node 469 grün, BB_VERIFY_FULL=1); Sweeps grün in den Fix-Worktrees (58 von 58).
+
+---
+
 ## 2026-12-15 15:09 -- Task verified and completed: factsheets-pqk6h - "Personen in den Einstellungen: Liste für „läuft auf“ mit Anzahl der Steckbriefe, anlegen, umbenennen, löschen mit Sperre, nach der freigegebenen Skizze"
 
 **Type:** Work / Task completion
