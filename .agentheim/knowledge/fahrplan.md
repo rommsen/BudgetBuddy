@@ -4,7 +4,10 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-15 10:35. Zuletzt deployt am 2026-12-15 auf Romans Auftrag (Stand 28f8ae65 = `main`,
+Zuletzt aktualisiert: 2026-12-15 10:48. Zuletzt deployt am 2026-12-15 10:45 auf Romans Auftrag (Stand 098b11e1 = `main`,
+über `scripts/deploy.sh`, Sweeps grün): budgeting-v7r2k samt Review-Fixes. Vorher die Messzeilen `Budget-Ladezeit:`
+gesichert (29 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261215-1036.log`). Alle Container healthy, Egress
+des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Davor am 2026-12-15 (Stand 28f8ae65,
 über `scripts/deploy.sh`, Sweeps 58/58 grün): alles seit dem 14.12. 10:28, also budgeting-px4n7, budgeting-j0n8b (die
 Messung `Budget-Ladezeit:` läuft ab jetzt), design-system-y63wj und die ganze Reihe „Auge führen“ (budgeting-c9z7h,
 ledger-gssdy, ledger-rd7gb, budgeting-xq9zb, budgeting-me13q, ledger-dxxj7), jeweils samt Review-Fixes. Alle Container
@@ -23,9 +26,9 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   ein Geldfehler (der Deckel ohne O(H) gab auch nach H Geld frei; Roman entschied „nur bis H“, a7b1c18e, ADR 0107
   Nachtrag Punkt 1 ergänzt), Qualität 04b230a7, Kann-Zeile budgeting. Zwei Punkte in der Prüfliste (Gruppe „Zu
   verteilen bei Überziehung“): Hinweiszeilen ansehen, Höhe des festen Kopfs am PC. Gate auf `main` grün
-  (dotnet 7431, node 469, Sweeps 58/58). Nicht deployt, nicht gepusht.
-  **Nächster Schritt:** Deploy auf Romans Auftrag (`scripts/deploy.sh`, vorher den Auszug `Budget-Ladezeit:` sichern),
-  dann die zwei Prüfliste-Punkte mit echter Überziehung.
+  (dotnet 7431, node 469, Sweeps 58/58). Am 15.12. 10:45 deployt (098b11e1), nicht gepusht.
+  **Nächster Schritt:** die zwei Prüfliste-Punkte mit echter Überziehung. Messung `Budget-Ladezeit:` läuft weiter, vor
+  jedem Deploy den Auszug sichern (Ablage `~/my_apps/budgetbuddy-messung/`).
 
 - **2026-12-14 nachts bis 15.12. früh (Reihe „Auge führen“ komplett):** Auf Romans Auftrag selbständig promotet und
   in drei Wellen gebaut, alle sechs Tasks der Skizze integriert. Welle 1: budgeting-c9z7h (35b3decc, Budget-Liste mit
