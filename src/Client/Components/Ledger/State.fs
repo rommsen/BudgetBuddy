@@ -1822,6 +1822,31 @@ let detailCloseStep (model: Model) (entry: LedgerEntryView) : Msg =
     elif model.SplitEditor |> Option.exists (fun editor -> editor.EntryId = entry.Id) then CloseSplitEditor
     else CloseDetail
 
+/// Was ein Klick auf eine Zeile am PC auslöst (§7.7, ledger-cnaz3): Strg oder Cmd nimmt sie in die Auswahl oder
+/// heraus, Umschalt wählt den Bereich ab dem Anker, ein Klick ohne Taste öffnet das Detail. Ein Klick ohne Taste auf
+/// die Zeile, deren Detail im Panel offen ist (`openInPanel`), schickt den Schließschritt wie „‹ Übersicht“ und ✕
+/// (ledger-dxxj7); bei laufender Auswahl (`selectionRunning`) bleibt es bei `OpenDetail`, das dann nur die Fokuszeile
+/// setzt. Rein, damit die Wahl unter .NET prüfbar ist.
+let rowClickMsg
+    (openInPanel: Guid option)
+    (selectionRunning: bool)
+    (closeStep: LedgerEntryView -> Msg)
+    (entry: LedgerEntryView)
+    (keys: Client.DesignSystem.Table.RowClickKeys)
+    : Msg =
+    if keys.CtrlOrMeta then ClickRowWithModifier (entry.Id, ToggleRow)
+    elif keys.Shift then ClickRowWithModifier (entry.Id, RangeToRow)
+    elif not selectionRunning && openInPanel = Some entry.Id then closeStep entry
+    else OpenDetail entry
+
+/// `rowClickMsg` mit dem Stand des Modells, wie `update` einen `EntryRowClicked` übersetzt: offen im Panel zählt nur
+/// ein Detail in Panel-Form außerhalb des Durchgehens, laufende Auswahl ist eine nicht leere Auswahl oder der
+/// Auswahl-Modus, der Schließschritt ist der von ✕ (`detailCloseStep`).
+let rowClickFor (model: Model) (entry: LedgerEntryView) (keys: Client.DesignSystem.Table.RowClickKeys) : Msg =
+    let openInPanel =
+        if detailPanelOpen model && model.Review.IsNone then model.DetailFor |> Option.map (fun d -> d.Id) else None
+    rowClickMsg openInPanel (model.SelectionMode || hasSelection model) (detailCloseStep model) entry keys
+
 /// Öffnet „Neue Buchung“; `filterAccount` belegt das Konto vor (der Kassenbuch-Filter, `None` ohne Filter). Ein
 /// schon offenes Erfassen bleibt, wie es ist.
 let private openCapture (filterAccount: Guid option) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
@@ -2612,6 +2637,8 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     // ============================================
     // Historie einer Buchung
     // ============================================
+    | EntryRowClicked (entry, keys) -> updateCore (rowClickFor model entry keys) model
+
     | OpenDetail entry ->
         // Im Auswahl-Modus am Handy wählt der Tipp aus (ADR 0053 Punkt 7), er öffnet nichts.
         // Am PC öffnet bei laufender Auswahl ein Klick auf die Zeile ebenfalls kein Detail,
@@ -2636,7 +2663,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | ListInteractionChanged interaction ->
         { model with ListInteraction = interaction }, Cmd.none, NoOp
 
-    | ToggleKeyHints ->
+    | KeyHintsToggleClicked ->
         { model with KeyHintsExpanded = not model.KeyHintsExpanded }, Cmd.none, NoOp
 
     // Nachladen derselben Buchung lässt die gezeigte Historie stehen, bis die Antwort da ist; das Öffnen
@@ -6066,6 +6093,13 @@ let captureAnsweredOn (onLedgerPage: bool) (model: Model) : Model =
 /// deckt jeden Weg ab: Kästchen, Umschalt-Klick, Leertaste, Kopfzeile, "Alle" und das lange
 /// Drücken am Handy.
 let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
+    // Ein Klick auf eine Zeile wird zuerst zu dem, was er im aktuellen Modell tut (ledger-dxxj7): die Haken unten
+    // (gelöschte Zeile am Platz, überholter Sprung der Route) sehen dann `OpenDetail`, den Schließschritt oder die
+    // Strg- und Umschalt-Auswahl wie vorher.
+    let msg =
+        match msg with
+        | EntryRowClicked (entry, keys) -> rowClickFor model entry keys
+        | other -> other
     // Die Zeile am Platz einer gelöschten Buchung bleibt bis zur nächsten Aktion (ledger-k68sd).
     let model = if model.DeletedRow.IsSome && endsDeletedRow msg then { model with DeletedRow = None } else model
     let model', cmd, external = updateCore msg model

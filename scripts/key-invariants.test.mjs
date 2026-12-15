@@ -104,6 +104,18 @@ test("[tastatur] Gegenbeweis T5: ein Fokus, der nach Esc nicht zum Auslöser zur
   assert.ok(hits.some((v) => /Auslöser/.test(v.value)), hits.map(formatKeyViolation).join("\n"));
 });
 
+test("[tastatur] Gegenbeweis T6: eine Übersicht, die nach Esc nicht im Panel steht, meldet das leere Panel", async () => {
+  // So, als zeigte das Panel nach dem Schließen des Details nichts statt der Übersicht (ledger-dxxj7).
+  const hideOverviewAfterEsc = `window.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    const style = document.createElement("style");
+    style.textContent = '[data-testid="ledger-panel-overview"] { display: none !important; }';
+    document.head.appendChild(style);
+  }, true);`;
+  const hits = await brokenFinds("kassenbuch", 1440, "T6", hideOverviewAfterEsc);
+  assert.ok(hits.some((v) => /Übersicht/.test(v.value)), hits.map(formatKeyViolation).join("\n"));
+});
+
 test("[tastatur] Gegenbeweis T7: ohne Scrollen ins Bild meldet der Sweep die verdeckte Zeile", async () => {
   const noScroll = `Element.prototype.scrollIntoView = function () {};`;
   await brokenFinds("kassenbuch", 1440, "T7", noScroll);

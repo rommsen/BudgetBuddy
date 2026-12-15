@@ -529,12 +529,12 @@ let private buttonSection =
                             prop.children [ Button.quietMutedLink "styleguide-quiet-muted-link" "31 gelöschte Buchungen zeigen" ignore ]
                         ]
                         // ledger-dxxj7: der Knopf am Ende der Tastenleiste des Kassenbuchs, zu und offen.
-                        note "keyHintToggle: Knopf am Ende einer Tastenleiste, 28 px hoch, Rand border, 12 px text-secondary, klappt eine zweite Zeile auf (Alle Kürzel, Tastenleiste des Kassenbuchs); den Stand sagen ▾/▴ und aria-expanded."
+                        note "keyHintToggle: Knopf am Ende einer Tastenleiste, 28 px hoch, Radius 6 px, Rand border, 12 px text-secondary, klappt eine zweite Zeile auf (Alle Kürzel, Tastenleiste des Kassenbuchs); der Name ist der sichtbare Text, den Stand sagen ▾/▴ und aria-expanded."
                         Html.div [
                             prop.className "flex flex-wrap items-center gap-x-2.5"
                             prop.children [
-                                Button.keyHintToggle "styleguide-key-hint-toggle" "Alle Kürzel" "Alle Kürzel zeigen" false ignore
-                                Button.keyHintToggle "styleguide-key-hint-toggle-open" "Alle Kürzel" "Alle Kürzel zeigen" true ignore
+                                Button.keyHintToggle "styleguide-key-hint-toggle" "Alle Kürzel" false ignore
+                                Button.keyHintToggle "styleguide-key-hint-toggle-open" "Alle Kürzel" true ignore
                             ]
                         ]
                         // disclosureSectionHead: Kopf eines eingeklappten Abschnitts ("Deaktiviert (n)", Seite Kategorien).
@@ -3608,13 +3608,13 @@ let private multiSelectSection =
         ]
 
         // budgeting-me13q: die Übersicht im Budget-Panel ohne gewählte Kategorie, jede Art Zeile in „Braucht dich“.
-        card "components-detail-budget-overview" "Budget: Übersicht im Panel" "Ohne gewählte Kategorie: Monat (Display 18 px), vier Summen-Kacheln, Braucht dich (überzogen, fehlt, Alle mit Fehlbetrag, Targets prüfen; leer „✓ Nichts offen“) und der Hinweis unten (Skizze „Auge führen“, Budget am PC, nichts gewählt)" [
+        card "components-detail-budget-overview" "Budget: Übersicht im Panel" "Ohne gewählte Kategorie: Monat (Display 18 px), vier Summen-Kacheln, Braucht dich (überzogen, fehlt, Alle mit Fehlbetrag, Targets prüfen mit „3 offen“; leer „✓ Nichts offen“), gebaut aus denselben Zeilen wie im Kassenbuch (Detail.overviewPickRow, Detail.overviewCheckRowWith) mit dem Aussehen des Budgets (Detail.BudgetOverview) und der Hinweis unten (Skizze „Auge führen“, Budget am PC, nichts gewählt)" [
             Html.div [
                 prop.className "relative h-[640px] max-w-md overflow-hidden border border-border-default transform-gpu"
                 prop.children [
                     Detail.budgetOverview [
                         Detail.budgetOverviewHead "Dezember 2026" "Keine Kategorie gewählt"
-                        Detail.panelFigures [
+                        Detail.overviewTiles [
                             Stats.panelFigure "Zugewiesen" (Money.panelFigureValue 12480.00m "EUR")
                             Stats.panelFigure "Aktivität" (Money.panelFigureValue -8215.37m "EUR")
                             Stats.panelFigure "Verfügbar" (Money.availableFigure 4264.63m "EUR")
@@ -3624,12 +3624,9 @@ let private multiSelectSection =
                             Detail.needsYouCategoryRow "Essen" "überzogen" Detail.NeedsError "-38,20 €" ignore
                             Detail.needsYouCategoryRow "Kleidung" "fehlt" Detail.NeedsAttention "60,00 €" ignore
                             Detail.needsYouAllRow "Alle 7 mit Fehlbetrag" ignore
-                            Detail.needsYouCheckRow "Targets prüfen" "3" ignore
+                            Detail.needsYouCheckRow "Targets prüfen" 3 ignore
                         ]
-                        Html.p [
-                            prop.className Tokens.ListRoles.muted
-                            prop.text "Eine Kategorie in der Liste wählen, um Geld, Buchungen, Historie und Target zu sehen."
-                        ]
+                        Detail.budgetOverviewHint ()
                     ]
                 ]
             ]
@@ -3639,7 +3636,7 @@ let private multiSelectSection =
             ]
         ]
 
-        card "components-detail-empty-panel" "Panel ohne Auswahl" "Ab 1024 px steht das Panel immer; ohne Auswahl ein gedämpfter Satz ohne Aktion (§7.6, §7.12). Das Kassenbuch zeigt dort die Übersicht des Kontos (Karte darunter)." [
+        card "components-detail-empty-panel" "Panel ohne Auswahl" "Ab 1024 px steht das Panel immer; ohne Auswahl ein gedämpfter Satz ohne Aktion (§7.6, §7.12). Das Budget zeigt dort die Übersicht des Monats (Karte darüber), das Kassenbuch die Übersicht des Kontos (Karte darunter)." [
             Html.div [
                 prop.className "relative h-72 overflow-hidden transform-gpu"
                 prop.children [ Detail.emptyPanel "Regel wählen oder eine neue anlegen." ]
@@ -3653,15 +3650,16 @@ let private multiSelectSection =
                 prop.children [
                     Detail.overviewPanel [
                         Detail.overviewHead "Alle Konten" (Some (Detail.overviewBalance 27318.31m "EUR")) "Keine Buchung gewählt"
-                        Detail.overviewTiles
-                            (Detail.overviewTile "styleguide-overview-inflow" "Eingänge im Dezember" (Detail.overviewTileAmount 835.90m "EUR"))
-                            (Detail.overviewTile "styleguide-overview-outflow" "Ausgaben im Dezember" (Detail.overviewTileAmount -6862.99m "EUR"))
-                        Detail.overviewSection "styleguide-overview-needs-you" "Braucht dich" [
+                        Detail.overviewTiles [
+                            Detail.overviewTile "styleguide-overview-inflow" "Eingänge im Dezember" (Detail.overviewTileAmount 835.90m "EUR")
+                            Detail.overviewTile "styleguide-overview-outflow" "Ausgaben im Dezember" (Detail.overviewTileAmount -6862.99m "EUR")
+                        ]
+                        Detail.overviewSection Detail.LedgerOverview "styleguide-overview-needs-you" "Braucht dich" [
                             Detail.overviewCheckRow "styleguide-overview-done" "Zu prüfen" (Detail.CheckDone "✓ alles geprüft") ignore
                             Detail.overviewCheckRow "styleguide-overview-open" "Ohne Kategorie" (Detail.CheckOpen 4) ignore
                             Detail.overviewAccountRow "Tagesgeld" ignore
                         ]
-                        Detail.overviewSection "styleguide-overview-fetch" "Abruf" [
+                        Detail.overviewSection Detail.LedgerOverview "styleguide-overview-fetch" "Abruf" [
                             Detail.overviewFetchRow "Comdirect" "heute 16:42"
                             Detail.overviewFetchRow "ING" "heute 16:42"
                         ]
@@ -3677,10 +3675,11 @@ let private multiSelectSection =
                 prop.children [
                     Detail.overviewHead "Girokonto" (Some (Detail.overviewBalance -312.40m "EUR")) "Keine Buchung gewählt"
                     Detail.overviewHead "Tagesgeld" (Some (Detail.overviewBalancePlaceholder ())) "Keine Buchung gewählt"
-                    Detail.overviewTiles
-                        (Detail.overviewTile "styleguide-overview-inflow-loading" "Eingänge im Dezember" (Detail.overviewTilePlaceholder ()))
-                        (Detail.overviewTile "styleguide-overview-outflow-loading" "Ausgaben im Dezember" (Detail.overviewTilePlaceholder ()))
-                    Detail.overviewSection "styleguide-overview-needs-you-loading" "Braucht dich" [
+                    Detail.overviewTiles [
+                        Detail.overviewTile "styleguide-overview-inflow-loading" "Eingänge im Dezember" (Detail.overviewTilePlaceholder ())
+                        Detail.overviewTile "styleguide-overview-outflow-loading" "Ausgaben im Dezember" (Detail.overviewTilePlaceholder ())
+                    ]
+                    Detail.overviewSection Detail.LedgerOverview "styleguide-overview-needs-you-loading" "Braucht dich" [
                         Detail.overviewCheckRow "styleguide-overview-pending" "Zu prüfen" Detail.CheckPending ignore
                         Detail.overviewCheckRow "styleguide-overview-pending-category" "Ohne Kategorie" Detail.CheckPending ignore
                     ]
@@ -3901,6 +3900,23 @@ let private reviewCardSection =
         Html.div [
             prop.className "max-w-xl"
             prop.children [ ReviewCard.keyBar [ "Enter", "passt"; "S", "später"; "K", "Kategorie"; "L", "Lena"; "Esc", "zurück" ] ]
+        ]
+        // ledger-dxxj7: die Tastenleiste des Kassenbuchs ohne Kästchen, zu und offen.
+        subTitle "ReviewCard.keyHintBar"
+        note "Tastenleiste ohne Kästchen (Kassenbuch am PC): Tasten Mono text-secondary, Wörter text-muted, „⇧+G“ als ein kbd; am Ende „Alle Kürzel“ (Button.keyHintToggle), offen eine zweite Zeile."
+        let short =
+            [ [ ReviewCard.HintKey "↑"; ReviewCard.HintKey "↓"; ReviewCard.HintWord "bewegen" ]
+              [ ReviewCard.HintKey "Enter"; ReviewCard.HintWord "Detail" ]
+              [ ReviewCard.HintKey "/"; ReviewCard.HintWord "suchen" ] ]
+        let more =
+            [ [ ReviewCard.HintKey "⇧"; ReviewCard.HintWord "+"; ReviewCard.HintKey "G"; ReviewCard.HintWord "ungeprüft" ]
+              [ ReviewCard.HintKey "Esc"; ReviewCard.HintWord "schließen" ] ]
+        Html.div [
+            prop.className "flex max-w-xl flex-col gap-3"
+            prop.children [
+                ReviewCard.keyHintBar "styleguide-key-hints" ReviewCard.KeyHintsInline "Alle Kürzel" false ignore short more
+                ReviewCard.keyHintBar "styleguide-key-hints-open" ReviewCard.KeyHintsInline "Alle Kürzel" true ignore short more
+            ]
         ]
     ]
 

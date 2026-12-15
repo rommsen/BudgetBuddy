@@ -430,20 +430,21 @@ let emptyPanel (model: Model) : EmptyPanel =
     | None, Success month -> PanelOverview month
     | _ -> PanelBlank
 
-/// Eine Zeile von „Braucht dich“: Kategorien wählen mit Tab Geld, „Targets prüfen“ öffnet die Seite, „Alle …“ setzt den
-/// Filter Fehlt.
+/// Eine Zeile von „Braucht dich“; was ein Klick schickt, sagt `PanelOverview.needsYouRowMsg`. Der Schlüssel ist die
+/// Kategorie, „Alle …“ und „Targets prüfen“ haben feste Schlüssel.
 let private needsYouRowView (dispatch: Msg -> unit) (row: Components.Budget.PanelOverview.NeedsYouRow) =
-    match row with
-    | Components.Budget.PanelOverview.NeedsOverdrawn c ->
-        Detail.needsYouCategoryRow c.Name "überzogen" Detail.NeedsError (moneyText c.Available) (fun () ->
-            dispatch (NeedsYouCategoryClicked c.Id))
-    | Components.Budget.PanelOverview.NeedsMissing (c, missing) ->
-        Detail.needsYouCategoryRow c.Name "fehlt" Detail.NeedsAttention (moneyText missing) (fun () ->
-            dispatch (NeedsYouCategoryClicked c.Id))
-    | Components.Budget.PanelOverview.NeedsAllMissing n ->
-        Detail.needsYouAllRow $"Alle {n} mit Fehlbetrag" (fun () -> dispatch (SelectFilter MissingOnly))
-    | Components.Budget.PanelOverview.NeedsTargetCheck n ->
-        Detail.needsYouCheckRow "Targets prüfen" (string n) (fun () -> dispatch OpenTargetCheck)
+    let onClick () = dispatch (Components.Budget.PanelOverview.needsYouRowMsg row)
+    let key, element =
+        match row with
+        | Components.Budget.PanelOverview.NeedsOverdrawn c ->
+            string c.Id, Detail.needsYouCategoryRow c.Name "überzogen" Detail.NeedsError (moneyText c.Available) onClick
+        | Components.Budget.PanelOverview.NeedsMissing (c, missing) ->
+            string c.Id, Detail.needsYouCategoryRow c.Name "fehlt" Detail.NeedsAttention (moneyText missing) onClick
+        | Components.Budget.PanelOverview.NeedsAllMissing n ->
+            "all-missing", Detail.needsYouAllRow $"Alle {n} mit Fehlbetrag" onClick
+        | Components.Budget.PanelOverview.NeedsTargetCheck n ->
+            "target-check", Detail.needsYouCheckRow "Targets prüfen" n onClick
+    Html.div [ prop.key key; prop.children [ element ] ]
 
 /// Das Panel ohne Auswahl ab 1024 px (budgeting-me13q): Monat, vier Summen, „Braucht dich“ und der Hinweis unten.
 let private overviewView (model: Model) (month: BudgetMonth) (dispatch: Msg -> unit) =
@@ -452,7 +453,7 @@ let private overviewView (model: Model) (month: BudgetMonth) (dispatch: Msg -> u
     let rows = Components.Budget.PanelOverview.needsYouOf model
     Detail.budgetOverview [
         Detail.budgetOverviewHead (monthLabel month.Month) "Keine Kategorie gewählt"
-        Detail.panelFigures [
+        Detail.overviewTiles [
             figure "Zugewiesen" totals.Assigned
             figure "Aktivität" totals.Activity
             Stats.panelFigure "Verfügbar" (Money.availableFigure totals.Available.Amount totals.Available.Currency)
@@ -463,10 +464,7 @@ let private overviewView (model: Model) (month: BudgetMonth) (dispatch: Msg -> u
             | [] -> Detail.needsYouNothing "✓ Nichts offen"
             | rows -> yield! rows |> List.map (needsYouRowView dispatch)
         ]
-        Html.p [
-            prop.className ListRoles.muted
-            prop.text "Eine Kategorie in der Liste wählen, um Geld, Buchungen, Historie und Target zu sehen."
-        ]
+        Detail.budgetOverviewHint ()
     ]
 
 /// Das Sheet unter 1024 px. Immer gerendert, damit es ein- und ausfährt. Beim Ausfahren hält

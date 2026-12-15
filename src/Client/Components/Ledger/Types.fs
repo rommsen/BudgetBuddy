@@ -3106,6 +3106,10 @@ type Msg =
     /// Klick auf eine Zeile oder Tipp am Handy: markiert die Zeile (`FocusedRow`), öffnet das
     /// Detail für genau sie und lädt ihre Historie. Im Auswahl-Modus am Handy öffnet nichts.
     | OpenDetail of LedgerEntryView
+    /// Mausklick auf eine Zeile der Liste mit den gedrückten Tasten, wie ihn die Ansicht meldet. Was er tut (Detail
+    /// öffnen, Schließschritt, Strg- oder Umschalt-Auswahl), entscheidet `update` mit `rowClickFor` aus dem aktuellen
+    /// Modell (ledger-dxxj7).
+    | EntryRowClicked of LedgerEntryView * Client.DesignSystem.Table.RowClickKeys
     | CloseDetail
     /// Die Ansicht meldet, in welcher Form das Detail bei der gemessenen Breite aufgeht.
     | DetailFormChanged of DetailForm
@@ -3191,8 +3195,8 @@ type Msg =
     | SplitsWithAmountSaved of Guid * TransactionSplit list * Money * Result<CategoryChangeOutcome, string>
     /// Die Ansicht meldet, wie die Liste bei Breite und Eingabegerät bedient wird (ledger-m6zpd).
     | ListInteractionChanged of ListInteraction
-    /// „Alle Kürzel“ in der Tastenleiste klappt die zweite Zeile auf oder zu (ledger-dxxj7).
-    | ToggleKeyHints
+    /// Klick auf „Alle Kürzel“ in der Tastenleiste: klappt die zweite Zeile auf oder zu (ledger-dxxj7).
+    | KeyHintsToggleClicked
     | LoadHistory of Guid
     /// Die Historie der Buchung `Guid` mit der Lade-Nummer beim Start (`historyAnswer`). Kommt sie nach
     /// einem Wechsel der Buchung oder nach einem neueren Laden an, gilt sie nicht mehr.

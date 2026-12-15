@@ -540,30 +540,6 @@ let rowNeedsReviewText = "zu prüfen"
 let private rowAttentionWord (text: string) : ReactElement =
     Html.span [ prop.className $"{Tokens.FontSizes.xs} {Tokens.Colors.attention} whitespace-nowrap"; prop.text text ]
 
-/// Was ein Klick auf eine Zeile am PC auslöst (§7.7, ledger-cnaz3): Strg oder Cmd nimmt sie in die Auswahl oder
-/// heraus, Umschalt wählt den Bereich ab dem Anker, ein Klick ohne Taste öffnet das Detail. Ein Klick ohne Taste auf
-/// die Zeile, deren Detail im Panel offen ist (`openInPanel`), schickt den Schließschritt wie „‹ Übersicht“ und ✕
-/// (ledger-dxxj7); bei laufender Auswahl (`selectionRunning`) bleibt es bei `OpenDetail`, das dann nur die Fokuszeile
-/// setzt. Rein, damit die Wahl unter .NET prüfbar ist.
-let rowClickMsg
-    (openInPanel: Guid option)
-    (selectionRunning: bool)
-    (closeStep: LedgerEntryView -> Msg)
-    (entry: LedgerEntryView)
-    (keys: Table.RowClickKeys)
-    : Msg =
-    if keys.CtrlOrMeta then ClickRowWithModifier (entry.Id, ToggleRow)
-    elif keys.Shift then ClickRowWithModifier (entry.Id, RangeToRow)
-    elif not selectionRunning && openInPanel = Some entry.Id then closeStep entry
-    else OpenDetail entry
-
-/// `rowClickMsg` mit dem Stand des Modells: offen im Panel zählt nur ein Detail in Panel-Form außerhalb des
-/// Durchgehens, laufende Auswahl ist eine nicht leere Auswahl oder der Auswahl-Modus.
-let rowClickFor (model: Model) : LedgerEntryView -> Table.RowClickKeys -> Msg =
-    let openInPanel =
-        if detailPanelOpen model && model.Review.IsNone then model.DetailFor |> Option.map (fun d -> d.Id) else None
-    rowClickMsg openInPanel (model.SelectionMode || hasSelection model) (Components.Ledger.State.detailCloseStep model)
-
 /// Eine Zeile der Buchungsliste am Handy, zweizeilig (ADR 0049 Punkt 6): Zeile 1
 /// Payee und Betrag, Zeile 2 Kategorie und Memo mit den Kennzeichen. Beide Zeilen
 /// haben eine feste Höhe (`h-5`), damit der Abstand zwischen ihnen in jeder Zeile
@@ -658,7 +634,6 @@ let private entryRow
 
 let private entryRowWithReviewMark
     (dispatch: Msg -> unit)
-    (rowClick: LedgerEntryView -> Table.RowClickKeys -> Msg)
     (accountNameOf: (Guid -> string) option)
     (rowState: ReviewMarkRowState option)
     (selected: bool option)
@@ -718,7 +693,7 @@ let private entryRowWithReviewMark
                             | Some _, _ -> dispatch (ToggleRowSelected entry.Id)
                             // Mit Maus wie die Tabellenzeile: Strg/Cmd und Umschalt wählen (§7.7, ledger-cnaz3).
                             | None, Some _ ->
-                                dispatch (rowClick entry { CtrlOrMeta = e.ctrlKey || e.metaKey; Shift = e.shiftKey })
+                                dispatch (EntryRowClicked (entry, { CtrlOrMeta = e.ctrlKey || e.metaKey; Shift = e.shiftKey }))
                             | None, None -> dispatch (OpenDetail entry))
                         selected
                         mouse
@@ -878,7 +853,6 @@ let private payeeCell (accountAbbreviation: string option) (entry: LedgerEntryVi
 
 let private entryTableRow
     (dispatch: Msg -> unit)
-    (rowClick: LedgerEntryView -> Table.RowClickKeys -> Msg)
     (columns: LedgerColumn list)
     (isAllAccounts: bool)
     (accountAbbreviationOf: Guid -> string)
@@ -896,7 +870,7 @@ let private entryTableRow
     // die Zeile nicht mehr, auch nicht bei Hover oder Fokus (Roman, 2026-11-14).
     Table.row
         { Table.defaultRowProps with
-            OnClickWithKeys = Some (fun keys -> dispatch (rowClick entry keys))
+            OnClickWithKeys = Some (fun keys -> dispatch (EntryRowClicked (entry, keys)))
             IsFocused = isFocused
             // Ausgegraut in `text-muted` bei voller Deckkraft (`.filtered-out-text`, ledger-dn4vy).
             ClassName =
@@ -2597,111 +2571,39 @@ let private KeyboardNavigation (focusedRow: Guid option) (dispatch: Msg -> unit)
 
     Html.none
 
-/// Ein Teil eines Eintrags der Tastenleiste: eine Taste (als Tastenkästchen) oder ein Wort.
-type KeyHintPart =
-    | HintKey of string
-    | HintWord of string
-
 /// Die kurze Zeile der Tastenleiste am PC (ledger-dxxj7, Skizze „Kassenbuch am PC“): die sechs wichtigsten Kürzel.
-let keyboardHintShort : KeyHintPart list list =
-    [ [ HintKey "↑"; HintKey "↓"; HintKey "J"; HintKey "K"; HintWord "bewegen" ]
-      [ HintKey "Enter"; HintWord "Detail" ]
-      [ HintKey "G"; HintWord "geprüft" ]
-      [ HintKey "L"; HintWord "Lena fragen" ]
-      [ HintKey "Leertaste"; HintWord "auswählen" ]
-      [ HintKey "/"; HintWord "suchen" ] ]
+/// Tasten stehen ohne Kästchen (`ReviewCard.keyHintPlain`).
+let keyboardHintShort : ReviewCard.KeyHintPart list list =
+    [ [ ReviewCard.HintKey "↑"; ReviewCard.HintKey "↓"; ReviewCard.HintKey "J"; ReviewCard.HintKey "K"; ReviewCard.HintWord "bewegen" ]
+      [ ReviewCard.HintKey "Enter"; ReviewCard.HintWord "Detail" ]
+      [ ReviewCard.HintKey "G"; ReviewCard.HintWord "geprüft" ]
+      [ ReviewCard.HintKey "L"; ReviewCard.HintWord "Lena fragen" ]
+      [ ReviewCard.HintKey "Leertaste"; ReviewCard.HintWord "auswählen" ]
+      [ ReviewCard.HintKey "/"; ReviewCard.HintWord "suchen" ] ]
 
 /// Die zweite Zeile, die „Alle Kürzel“ aufklappt (ledger-dxxj7): die übrigen belegten Tasten.
-let private keyboardHintMore : KeyHintPart list list =
-    [ [ HintKey "⇧"; HintWord "+"; HintKey "G"; HintWord "ungeprüft" ]
-      [ HintKey "⇧"; HintWord "+"; HintKey "↑"; HintKey "⇧"; HintWord "+"; HintKey "↓"; HintWord "Auswahl erweitern" ]
-      [ HintWord "Pfeile wirken auch in der Suche" ]
-      [ HintKey "Esc"; HintWord "schließen" ] ]
+let keyboardHintMore : ReviewCard.KeyHintPart list list =
+    [ [ ReviewCard.HintKey "⇧"; ReviewCard.HintWord "+"; ReviewCard.HintKey "G"; ReviewCard.HintWord "ungeprüft" ]
+      [ ReviewCard.HintKey "⇧"; ReviewCard.HintWord "+"; ReviewCard.HintKey "↑"
+        ReviewCard.HintKey "⇧"; ReviewCard.HintWord "+"; ReviewCard.HintKey "↓"; ReviewCard.HintWord "Auswahl erweitern" ]
+      [ ReviewCard.HintWord "Pfeile wirken auch in der Suche" ]
+      [ ReviewCard.HintKey "Esc"; ReviewCard.HintWord "schließen" ] ]
 
-/// Die Einträge der Tastenleiste (ledger-dxxj7): zu nur die kurze Zeile, offen dazu die übrigen. Rein, damit die
-/// Liste unter .NET prüfbar ist; die Leiste zeigt die ersten `keyboardHintShort` in der ersten Zeile, den Rest in der
-/// zweiten.
-let keyboardHintItemsFor (expanded: bool) : KeyHintPart list list =
-    if expanded then keyboardHintShort @ keyboardHintMore else keyboardHintShort
-
-/// Beschriftung und Name des Knopfs am Ende der Tastenleiste (ledger-dxxj7, Abweichung (i)): der sichtbare Text steht im
-/// Namen.
+/// Beschriftung und Name des Knopfs am Ende der Tastenleiste (ledger-dxxj7, Abweichung (i)).
 let keyboardHintToggleLabel = "Alle Kürzel"
-let keyboardHintToggleName = "Alle Kürzel zeigen"
-
-/// Ein Eintrag als Klartext (für Tests und den Vorleser): Tasten und Wörter mit Leerzeichen, „+“ ohne.
-let keyboardHintItemText (item: KeyHintPart list) : string =
-    item
-    |> List.map (function HintKey k -> k | HintWord w -> w)
-    |> String.concat " "
-    |> fun text -> text.Replace(" + ", "+")
-
-/// Ein Eintrag der Tastenleiste wie in der Skizze: Tasten in Mono `text-secondary` (`kbd` ohne Kästchen), Wörter
-/// gedämpft. Mit Tastenkästchen (`ReviewCard.kbd`) passte die kurze Zeile bei 1440 px nicht in eine Zeile (ledger-dxxj7).
-let private keyboardHintEntry (item: KeyHintPart list) : ReactElement =
-    Html.span [
-        prop.key (keyboardHintItemText item)
-        prop.className "inline-flex items-center gap-1 whitespace-nowrap"
-        prop.children [
-            // Aufeinanderfolgende Tasten samt „+“ stehen als ein Mono-Text („↑ ↓ J K“, „⇧+G“ wie in der Skizze).
-            let isKeyPart part = match part with HintKey _ | HintWord "+" -> true | HintWord _ -> false
-            let groups =
-                (item, [])
-                ||> List.foldBack (fun part acc ->
-                    match acc with
-                    | (true, run) :: rest when isKeyPart part -> (true, part :: run) :: rest
-                    | _ -> (isKeyPart part, [ part ]) :: acc)
-            for keys, parts in groups ->
-                if keys then
-                    Html.kbd [
-                        prop.className $"{Tokens.Fonts.mono} {Tokens.Colors.textSecondary}"
-                        prop.text (keyboardHintItemText parts)
-                    ]
-                else
-                    Html.span [ prop.text (keyboardHintItemText parts) ]
-        ]
-    ]
 
 /// Die Leiste beginnt rechts von Rail (72 px) und Seitenleiste (232 px), design-system-k6kfw; ab 1024 px endet sie
-/// am Panel (Panelbreite und der rechte Seitenrand `px-6`, ledger-cnaz3). Oben die kurze Zeile, am Ende der Knopf
-/// „Alle Kürzel“ (Gap 14 px wie die Skizze); offen steht darunter eine zweite Zeile mit den übrigen Kürzeln (ledger-dxxj7). Wird die erste Zeile
-/// zu schmal, bricht sie um und der Knopf bleibt am Ende rechts.
+/// am Panel (Panelbreite und der rechte Seitenrand `px-6`, ledger-cnaz3). Aufbau, kurze Zeile, „Alle Kürzel“ und die
+/// zweite Zeile kommen aus `ReviewCard.keyHintBar` (ledger-dxxj7).
 let private keyboardHint (dispatch: Msg -> unit) (expanded: bool) : ReactElement =
-    let items = keyboardHintItemsFor expanded
-    Html.div [
-        prop.custom ("data-testid", "ledger-keys")
-        prop.className (
-            $"hidden md:flex flex-col fixed bottom-0 left-0 {Tokens.NavWidths.fixedLeft} right-0 {Tokens.PanelWidths.fixedRight} z-30 gap-y-1.5 " +
-            $"{Tokens.Backgrounds.surface} border-t {Tokens.Borders.subtle} px-5 py-1.5 {Tokens.FontSizes.xs} {Tokens.Colors.textMuted}"
-        )
-        prop.children [
-            Html.div [
-                prop.custom ("data-testid", "ledger-keys-short")
-                prop.className "flex flex-wrap items-center gap-x-3.5 gap-y-1.5"
-                prop.children [
-                    for item in List.truncate keyboardHintShort.Length items do
-                        keyboardHintEntry item
-                    Html.div [
-                        prop.className "ml-auto"
-                        prop.children [
-                            Button.keyHintToggle
-                                "ledger-keys-toggle"
-                                keyboardHintToggleLabel
-                                keyboardHintToggleName
-                                expanded
-                                (fun () -> dispatch ToggleKeyHints)
-                        ]
-                    ]
-                ]
-            ]
-            if expanded then
-                Html.div [
-                    prop.custom ("data-testid", "ledger-keys-more")
-                    prop.className "flex flex-wrap items-center gap-x-3.5 gap-y-1.5 pb-1"
-                    prop.children [ for item in List.skip keyboardHintShort.Length items -> keyboardHintEntry item ]
-                ]
-        ]
-    ]
+    ReviewCard.keyHintBar
+        "ledger-keys"
+        ReviewCard.KeyHintsAtPageBottom
+        keyboardHintToggleLabel
+        expanded
+        (fun () -> dispatch KeyHintsToggleClicked)
+        keyboardHintShort
+        keyboardHintMore
 
 // ============================================
 // Seite
@@ -2713,12 +2615,11 @@ let private keyboardHint (dispatch: Msg -> unit) (expanded: bool) : ReactElement
 /// bekommt keine Geste. Der barrierefreie Weg ist der Schalter im Detail.
 let private swipeableEntryRow
     (dispatch: Msg -> unit)
-    (rowClick: LedgerEntryView -> Table.RowClickKeys -> Msg)
     (accountNameOf: (Guid -> string) option)
     (rowState: ReviewMarkRowState option)
     (entry: LedgerEntryView)
     =
-    let row = entryRowWithReviewMark dispatch rowClick accountNameOf rowState None None entry
+    let row = entryRowWithReviewMark dispatch accountNameOf rowState None None entry
     if swipeAppliesTo entry then
         Html.div [
             prop.key (string entry.Id)
@@ -2888,7 +2789,6 @@ let private deletedEntryTableRow (dispatch: Msg -> unit) (columnCount: int) (mar
 
 let private mobileEntryRow
     (dispatch: Msg -> unit)
-    (rowClick: LedgerEntryView -> Table.RowClickKeys -> Msg)
     (accountNameOf: (Guid -> string) option)
     (selectionMode: bool)
     (selectionActive: bool)
@@ -2901,13 +2801,13 @@ let private mobileEntryRow
     let inner =
         match mobileRowMode selectionMode mouse.IsSome selectionActive with
         | MobileSelectionRow ->
-            entryRowWithReviewMark dispatch rowClick accountNameOf rowState (Some (isSelected selection entry.Id)) None entry
+            entryRowWithReviewMark dispatch accountNameOf rowState (Some (isSelected selection entry.Id)) None entry
         | MobileMouseRow ->
-            entryRowWithReviewMark dispatch rowClick accountNameOf rowState None mouse entry
+            entryRowWithReviewMark dispatch accountNameOf rowState None mouse entry
         | MobilePlainRow ->
-            entryRowWithReviewMark dispatch rowClick accountNameOf rowState None None entry
+            entryRowWithReviewMark dispatch accountNameOf rowState None None entry
         | MobileSwipeRow ->
-            swipeableEntryRow dispatch rowClick accountNameOf rowState entry
+            swipeableEntryRow dispatch accountNameOf rowState entry
     let row = LongPressRow (mobileRowLongPress selectionMode mouse.IsSome) (fun () -> dispatch (StartSelectionMode entry.Id)) inner
     React.KeyedFragment (
         string entry.Id,
@@ -2932,7 +2832,6 @@ let private mobileEntryRow
 
 let private entryListMobile
     (dispatch: Msg -> unit)
-    (rowClick: LedgerEntryView -> Table.RowClickKeys -> Msg)
     (accountNameOf: (Guid -> string) option)
     (deletedRow: DeletedEntryRow option)
     (reviewRows: Map<Guid, ReviewMarkRowState>)
@@ -2960,7 +2859,6 @@ let private entryListMobile
           | _ ->
             mobileEntryRow
                 dispatch
-                rowClick
                 accountNameOf
                 selectionMode
                 selectionActive
@@ -3116,7 +3014,6 @@ let private col (width: ColumnWidth) =
 
 let private entryListDesktop
     (dispatch: Msg -> unit)
-    (rowClick: LedgerEntryView -> Table.RowClickKeys -> Msg)
     (columns: (LedgerColumn * ColumnWidth) list)
     (isAllAccounts: bool)
     (accountAbbreviationOf: Guid -> string)
@@ -3145,7 +3042,6 @@ let private entryListDesktop
             string entry.Id,
             [ entryTableRow
                   dispatch
-                  rowClick
                   visible
                   isAllAccounts
                   accountAbbreviationOf
@@ -3300,7 +3196,6 @@ let private entryList
         Html.div [
             entryListMobile
                 dispatch
-                (rowClickFor model)
                 (if isAllAccounts then Some accountNameOf else None)
                 model.DeletedRow
                 model.ReviewMarkRows
@@ -3319,7 +3214,6 @@ let private entryList
             | Columns columns ->
                 entryListDesktop
                     dispatch
-                    (rowClickFor model)
                     columns
                     isAllAccounts
                     abbreviationOf
@@ -4405,9 +4299,10 @@ let private overviewPanelView (dispatch: Msg -> unit) (overview: PanelOverview) 
         | BalancePending -> Some (Detail.overviewBalancePlaceholder ())
         | BalanceUnavailable -> None
     let tiles inflow outflow =
-        Detail.overviewTiles
-            (Detail.overviewTile "overview-inflow" $"Eingänge im {overview.MonthName}" inflow)
-            (Detail.overviewTile "overview-outflow" $"Ausgaben im {overview.MonthName}" outflow)
+        Detail.overviewTiles [
+            Detail.overviewTile "overview-inflow" $"Eingänge im {overview.MonthName}" inflow
+            Detail.overviewTile "overview-outflow" $"Ausgaben im {overview.MonthName}" outflow
+        ]
     Detail.overviewPanel [
         Detail.overviewHead overview.Account balance overviewNoSelectionText
         match overview.Flow with
@@ -4419,7 +4314,7 @@ let private overviewPanelView (dispatch: Msg -> unit) (overview: PanelOverview) 
             tiles
                 (Detail.overviewTileAmount flow.Inflow.Amount flow.Inflow.Currency)
                 (Detail.overviewTileAmount flow.Outflow.Amount flow.Outflow.Currency)
-        Detail.overviewSection "overview-needs-you" "Braucht dich" [
+        Detail.overviewSection Detail.LedgerOverview "overview-needs-you" "Braucht dich" [
             Detail.overviewCheckRow "overview-needs-review" "Zu prüfen" overview.NeedsReview (fun () -> dispatch ShowOnlyNeedsReview)
             Detail.overviewCheckRow
                 "overview-without-category"
@@ -4433,7 +4328,7 @@ let private overviewPanelView (dispatch: Msg -> unit) (overview: PanelOverview) 
                 ]
         ]
         if not (List.isEmpty overview.Fetches) then
-            Detail.overviewSection "overview-fetch" "Abruf" [
+            Detail.overviewSection Detail.LedgerOverview "overview-fetch" "Abruf" [
                 for bank, at in overview.Fetches do
                     Html.div [ prop.key bank; prop.children [ Detail.overviewFetchRow bank at ] ]
             ]

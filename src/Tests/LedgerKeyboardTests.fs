@@ -497,11 +497,11 @@ let selectionRulesTests =
         testCase "Tastenleiste steht ohne Auswahl, mit Auswahl ist sie aus" <| fun () ->
             // ledger-cnaz3: Prototyp Version 17 `.keys`. Der Text eines Eintrags fasst „⇧ + G“ zu „⇧+G“ zusammen.
             let text =
-                Components.Ledger.View.keyboardHintItemText
-                    [ Components.Ledger.View.HintKey "⇧"
-                      Components.Ledger.View.HintWord "+"
-                      Components.Ledger.View.HintKey "G"
-                      Components.Ledger.View.HintWord "ungeprüft" ]
+                Client.DesignSystem.ReviewCard.keyHintText
+                    [ Client.DesignSystem.ReviewCard.HintKey "⇧"
+                      Client.DesignSystem.ReviewCard.HintWord "+"
+                      Client.DesignSystem.ReviewCard.HintKey "G"
+                      Client.DesignSystem.ReviewCard.HintWord "ungeprüft" ]
             Expect.equal text "⇧+G ungeprüft" "Taste mit Umschalt ohne Leerzeichen um das Plus"
             let model = modelWith (rows 2)
             Expect.isTrue (Components.Ledger.View.keyboardHintVisible model) "ohne Auswahl steht sie"
@@ -509,25 +509,23 @@ let selectionRulesTests =
             Expect.isFalse (Components.Ledger.View.keyboardHintVisible selecting) "mit Auswahl ersetzt die Leiste den Hinweis"
 
         // ledger-dxxj7 (Skizze „Kassenbuch am PC“): zu nur die kurze Zeile, „Alle Kürzel“ klappt die übrigen auf.
-        testCase "Tastenleiste: zu die sechs Kürzel der Skizze, offen dazu die vier übrigen" <| fun () ->
-            let texts expanded =
-                Components.Ledger.View.keyboardHintItemsFor expanded |> List.map Components.Ledger.View.keyboardHintItemText
+        testCase "Tastenleiste: die kurze Zeile hat die sechs Kürzel der Skizze, die zweite die vier übrigen" <| fun () ->
+            let texts items = items |> List.map Client.DesignSystem.ReviewCard.keyHintText
             Expect.equal
-                (texts false)
+                (texts Components.Ledger.View.keyboardHintShort)
                 [ "↑ ↓ J K bewegen"; "Enter Detail"; "G geprüft"; "L Lena fragen"; "Leertaste auswählen"; "/ suchen" ]
-                "zu: die kurze Zeile in dieser Folge"
+                "die kurze Zeile in dieser Folge"
             Expect.equal
-                (texts true)
-                (texts false
-                 @ [ "⇧+G ungeprüft"; "⇧+↑ ⇧+↓ Auswahl erweitern"; "Pfeile wirken auch in der Suche"; "Esc schließen" ])
-                "offen: dazu die übrigen"
+                (texts Components.Ledger.View.keyboardHintMore)
+                [ "⇧+G ungeprüft"; "⇧+↑ ⇧+↓ Auswahl erweitern"; "Pfeile wirken auch in der Suche"; "Esc schließen" ]
+                "die zweite Zeile"
 
         testCase "Tastenleiste offen nennt jede belegte Taste" <| fun () ->
             // Orakel: die in `ledgerOwnKey` und `keyCommandFor` belegten Tasten, hier von Hand gelistet.
             let bound = [ "↑"; "↓"; "J"; "K"; "Enter"; "G"; "⇧+G"; "L"; "Leertaste"; "⇧+↑"; "⇧+↓"; "/"; "Esc" ]
             let shown =
-                Components.Ledger.View.keyboardHintItemsFor true
-                |> List.collect (fun item -> (Components.Ledger.View.keyboardHintItemText item).Split(' ') |> List.ofArray)
+                Components.Ledger.View.keyboardHintShort @ Components.Ledger.View.keyboardHintMore
+                |> List.collect (fun item -> (Client.DesignSystem.ReviewCard.keyHintText item).Split(' ') |> List.ofArray)
                 |> Set.ofList
             for key in bound do
                 Expect.isTrue (shown.Contains key) $"{key} steht in der offenen Leiste"
@@ -535,9 +533,9 @@ let selectionRulesTests =
         testCase "„Alle Kürzel“ klappt die zweite Zeile auf und zu, nach dem Start ist sie zu" <| fun () ->
             let model = modelWith (rows 2)
             Expect.isFalse model.KeyHintsExpanded "zu nach dem Start"
-            let opened = step ToggleKeyHints model
+            let opened = step KeyHintsToggleClicked model
             Expect.isTrue opened.KeyHintsExpanded "auf"
-            Expect.isFalse (step ToggleKeyHints opened).KeyHintsExpanded "wieder zu"
+            Expect.isFalse (step KeyHintsToggleClicked opened).KeyHintsExpanded "wieder zu"
 
         testCase "Handy-Zeile: bei laufender Auswahl ohne Modus kein Wisch" <| fun () ->
             Expect.equal (Components.Ledger.View.mobileRowMode false false true) Components.Ledger.View.MobilePlainRow "kein Wisch bei Auswahl ohne Modus"
