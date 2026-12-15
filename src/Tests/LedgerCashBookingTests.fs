@@ -692,15 +692,21 @@ let botLiveTargetTests =
 
 [<Tests>]
 let botCashBookingTests =
-    testList "Bot Barbuchung (Commit)" [
+    // Geteilt: die In-Memory-DB (`TestGroups.InMemoryDb`), der Commit schreibt die Barbuchung in die gemeinsame DB.
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Bot Barbuchung (Commit)" [
         testCase "Bobs Commit pusht den Request der Barbuchung auf das YNAB-Konto der Vorschau" <| fun () ->
             initialize ()
             let ledgerAccount = freshAccount ()
             let ynabAccount = YnabAccountId (Guid.NewGuid())
             let category : YnabCategory =
                 { Id = YnabCategoryId (Guid.NewGuid()); Name = "Haushaltshilfe"; GroupName = "Haushalt"; Available = None; Hidden = false }
-            // Ein eigener, ferner Tag, damit keine Tagesgrenze eines anderen Tests zählt.
-            let today = DateTime(2040, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddDays(float (Random.Shared.Next(0, 3000)))
+            // Ein eigener, ferner Tag, damit keine Tagesgrenze eines anderen Tests zählt. Die Jahre 2070 bis 2078
+            // gehören nur diesem Test: der frühere Bereich 2040 bis 2048 traf Jahre, die andere Listen für sich
+            // beanspruchen (etwa 2043 und 2044 in `LedgerMonthSumsTests`, deren Saldo über alle Konten zählt), und
+            // machte sie zufällig rot. Bobs Grenze „höchstens 31 Tage zurück“ misst gegen `Now` (derselbe Tag), nicht
+            // gegen die echte Uhr.
+            let today = DateTime(2070, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddDays(float (Random.Shared.Next(0, 3000)))
             let pushes = ResizeArray<YnabAccountId * ManualTransactionRequest>()
             // Bobs echter Push (`BotApi.botPushOn`) gegen einen Fake-Handler (ledger-ay81j).
             let handler = new PostRecorder()
