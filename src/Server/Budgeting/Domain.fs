@@ -1855,7 +1855,8 @@ let bbChainEnd (currentMonth: string) (inputs: MonthInputs list) : string =
 /// BBs Kette ab dem Anker: `Start` ist der Stand des Ankermonats (`balanceOfAnchor`), `Months` je Monat ab A+1 die
 /// Eingaben und der Stand, ältester zuerst, bis zum späteren von Kettenende und dem gezeigten Monat. `ChainEnd` ist der
 /// Monat des Kettenendes BB, `ChainEndToBeBudgeted` dessen Stand am Monatsende C_BB(L). `CurrentMonth` ist der
-/// laufende Monat H (Berliner Kalendermonat), dessen offene Überziehung nicht im Deckel zählt (budgeting-v7r2k).
+/// laufende Monat H (Berliner Kalendermonat), dessen offene Überziehung im Deckel der Monate bis H nicht zählt
+/// (budgeting-v7r2k).
 type RunningChain = {
     Start: MonthBalance
     Months: (MonthInputs * MonthBalance) list
@@ -1897,27 +1898,29 @@ let private chainStepOf (chain: RunningChain) (month: string) : (MonthBalance * 
         previousOf index, inputs, balance)
 
 /// Die offene Überziehung O(H) der Kette (budgeting-v7r2k, ADR 0107 Nachtrag 2026-12-15): die Summe aller Verfügbar
-/// unter 0 im laufenden Monat H (`overspentOf`, negativ oder 0), aus dem Stand von H in der Kette oder dem Ankermonat.
-/// Liegt H vor dem Ankermonat, ist sie 0: dort rechnet BB nichts.
+/// unter 0 im laufenden Monat H (`overspentOf`, negativ oder 0), aus dem Stand von H in der Kette. Gebraucht wird sie
+/// nur für einen Kettenmonat M ≤ H, dann liegt H selbst in der Kette. Ist H der Ankermonat oder liegt davor, ist kein
+/// Kettenmonat ≤ H und O(H) zählt nie, deshalb liest sie den Ankermonat nicht.
 let private openOverspent (chain: RunningChain) : int64 =
-    if chain.Start.Month = chain.CurrentMonth then
-        overspentOf chain.Start
-    else
-        chain.Months
-        |> List.tryFind (fun (i, _) -> i.Month = chain.CurrentMonth)
-        |> Option.map (fun (_, b) -> overspentOf b)
-        |> Option.defaultValue 0L
+    chainStepOf chain chain.CurrentMonth
+    |> Option.map (fun (_, _, balance) -> overspentOf balance)
+    |> Option.defaultValue 0L
 
-/// BBs Zu verteilen des Monats (budgeting-v7r2k, ADR 0107 Nachtrag 2026-12-15): min(C_BB(M), max(0, K)) mit dem
-/// Deckel K = C_BB(L) − O(H). Die offene Überziehung O(H) des laufenden Monats geht erst am Ersten des Folgemonats ab
-/// und zählt bis dahin nicht im Deckel; Überziehungen späterer Monate zählen (ein Minus dort stammt aus einer Zuweisung
-/// unter den Vortrag). Ist O(H) = 0, ist es YNABs Lesart (`toBeBudgetedAsReported` mit C_BB(L)). `None`, wenn der
-/// Monat nicht nach dem Anker liegt oder einer der beiden Werte nicht gerechnet ist.
+/// BBs Zu verteilen des Monats (budgeting-v7r2k, ADR 0107 Nachtrag 2026-12-15): min(C_BB(M), max(0, K)). Bis zum
+/// laufenden Monat H (M ≤ H) ist der Deckel K = C_BB(L) − O(H): Die offene Überziehung O(H) geht erst am Ersten des
+/// Folgemonats ab und zählt bis dahin nicht im Deckel. Ab H+1 ist K = C_BB(L), YNABs Lesart
+/// (`toBeBudgetedAsReported`), denn dort steckt O(H) schon in C (der Folgemonat zieht die Überziehungen des Vormonats
+/// ab); mit dem Deckel ohne O(H) gäbe ein Monat nach H Geld frei, das verplant ist. Überziehungen nach H zählen immer
+/// (ein Minus dort stammt aus einer Zuweisung unter den Vortrag). `None`, wenn der Monat nicht nach dem Anker liegt
+/// oder einer der beiden Werte nicht gerechnet ist.
 let toBeBudgetedByBb (chain: RunningChain) (month: string) : int64 option =
     match chainStepOf chain month, chain.ChainEndToBeBudgeted with
     | Some (_, _, balance), BudgetFigure.Computed atEnd ->
         match balance.EndOfMonthToBeBudgeted with
-        | BudgetFigure.Computed endOfMonth -> Some (toBeBudgetedAsReported (atEnd - openOverspent chain) endOfMonth)
+        | BudgetFigure.Computed endOfMonth ->
+            // Monatsschlüssel "YYYY-MM-01" vergleichen sich als Text in Kalenderfolge.
+            let cap = if month <= chain.CurrentMonth then atEnd - openOverspent chain else atEnd
+            Some (toBeBudgetedAsReported cap endOfMonth)
         | BudgetFigure.NotComputed _ -> None
     | _ -> None
 

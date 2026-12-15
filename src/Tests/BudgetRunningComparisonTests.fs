@@ -235,6 +235,19 @@ let private domainTests =
             Expect.equal withJanuary.ChainEndToBeBudgeted (BudgetFigure.Computed -80000L) "Kettenende −80"
             Expect.equal (toBeBudgetedByBb withJanuary "2031-11-01") (Some 70000L) "November: Deckel −80 + 150"
 
+        // Regression (Review budgeting-v7r2k): Der Deckel ohne O(H) galt für jeden Monat. Ab H+1 steckt O(H) aber schon in
+        // C (der Folgemonat zieht die Überziehungen des Vormonats ab), so gab H+1 bis zu |O(H)| frei, das verplant ist.
+        // C(H) = 500 €, O(H) = −100 € (K überzogen), C(H+1) = 400 €, 300 € in H+2 zugewiesen, C(L) = 100 €.
+        // Vor dem Fix zeigte H+1 200 € statt 100 €.
+        testCase "Der Deckel ohne die offene Überziehung gilt nur bis zum laufenden Monat, der Folgemonat ist durch das Kettenende gedeckelt" <| fun () ->
+            let chain =
+                runningChain "2031-12-01" "2031-12-01" (startOf "2031-11-01" 500000L)
+                    [ inputsOf "2031-12-01" [ k, 0L, -100000L ]; inputsOf "2032-02-01" [ j, 300000L, 0L ] ]
+            Expect.equal chain.ChainEndToBeBudgeted (BudgetFigure.Computed 100000L) "Kettenende 100 €"
+            Expect.equal (toBeBudgetedByBb chain "2031-12-01") (Some 200000L) "laufender Monat: Deckel 100 + 100"
+            Expect.equal (toBeBudgetedByBb chain "2032-01-01") (Some 100000L) "Folgemonat: Deckel C(L) = 100 €"
+            Expect.equal (toBeBudgetedByBb chain "2032-02-01") (Some 100000L) "Monat mit der Zuweisung"
+
         // Regression budgeting-v7r2k: Die Überziehung des laufenden Monats (−215,91 €, davon −152,91 € ohne Kategorie)
         // steckte über das Kettenende Januar schon in der Deckelung und drückte Zu verteilen des laufenden Dezembers auf
         // 0, obwohl 78,70 € frei waren. Vor dem Fix: Dezember 0.
@@ -414,7 +427,7 @@ let private handlerTests =
             Expect.equal month.ToBeBudgeted (eur 50000L) "min(100, 50); mit Kettenende Dezember wären es 100"
             Expect.equal (rowColumn conn "cause" november (string k)) "gleich" "kein Fehler, die Zeile von K steht"
 
-        testCase "Ohne Anker tragen beide Felder None und es entsteht keine Zeile, ebenso im Ankermonat" <| fun () ->
+        testCase "Ohne Anker und im Ankermonat tragen die Vergleichsfelder None ohne Zeile, nach dem Anker trägt die Seite die Überziehungen" <| fun () ->
             let y = freshYear ()
             let november = $"{y}-11-01"
             let conn, connect = chainDb None
@@ -429,6 +442,17 @@ let private handlerTests =
             let inAnchorMonth = sync (Some (sourceOf connect2 (ledgerOf []) november)) connect2 port t0 november |> changed
             Expect.equal (inAnchorMonth.ToBeBudgetedInYnab, (categoryIn inAnchorMonth k).CarryoverInYnab) (None, None) "im Ankermonat"
             Expect.equal (runningRows conn2) 0L "keine Zeile im Ankermonat"
+            Expect.equal (inAnchorMonth.MonthOverspent, inAnchorMonth.PreviousMonthOverspent) (None, None) "Überziehungen im Ankermonat"
+
+            // Nach dem Anker trägt die Seite mit YNAB-Ziel die Überziehungen aus BBs Kette (budgeting-v7r2k): K im
+            // Oktober (Anker) −20 €, im November −30 € Aktivität ohne Vortrag. Gegenprobe: in `pageWithYnab` das
+            // Eintragen (`withOverspent`) gestrichen, beide Felder bleiben `None`.
+            let october = $"{y}-10-01"
+            let conn3, connect3 = chainDb (Some (anchorOf october 100000L -20000L 0L noAnchorTotals))
+            use _ = conn3
+            let ledger = ledgerOf [ Some k, $"{y}-11-10", -30000L ]
+            let afterAnchor = sync (Some (sourceOf connect3 ledger november)) connect3 port t0 november |> changed
+            Expect.equal (afterAnchor.MonthOverspent, afterAnchor.PreviousMonthOverspent) (Some (eur -30000L), Some (eur -20000L)) "nach dem Anker"
 
         testCase "Ein Fehler im Vergleich ändert die Antwort des Nachziehens nicht" <| fun () ->
             let y = freshYear ()

@@ -307,7 +307,9 @@ das Kettenende Januar schon in der Deckelung.
    min(C(M), max(0, C(L) − O(H))). O(H) ist die **offene Überziehung**, die Summe aller Verfügbar unter 0 im
    laufenden Monat H samt „Uncategorized“ und ausgeblendeten Kategorien. C(L) − O(H) heißt **Deckel**. Nur O(H)
    fällt aus dem Deckel: Ein Minus in einem künftigen Monat stammt aus einer Zuweisung unter den Vortrag und gäbe
-   sonst Geld frei, das es nie gab. Ist O(H) = 0, ist es genau YNABs Lesart.
+   sonst Geld frei, das es nie gab. Ist O(H) = 0, ist es genau YNABs Lesart. Der Deckel ohne O(H) gilt nur für
+   Monate bis H; ab H+1 ist O(H) in C(M) schon abgezogen, dort gilt min(C(M), max(0, C(L))) (Roman, 2026-12-15, nach
+   dem Review-Lauf zu budgeting-v7r2k: sonst gäbe H+1 bis zu |O(H)| frei, das verplant ist).
 2. **Monatswechsel.** Ab 00:00 Europe/Berlin am Ersten ist O des alten Monats Überziehung des Vormonats und zählt
    voll. Ein abgeschlossener Monat zeigt dann wieder YNABs Lesart der Kette; ein Monat, dessen freies Geld von
    seiner eigenen Überziehung verbraucht ist, springt dabei auf 0. Decken im Vormonat danach folgt der Kette:
