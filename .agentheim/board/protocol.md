@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-15 09:26 -- Batch started: [budgeting-v7r2k]
+
+**Type:** Work / Batch start
+**Tasks:** budgeting-v7r2k - Zu verteilen wie YNAB, eine Überziehung im laufenden Monat geht erst im Folgemonat ab, dazu ein Hinweis unter „Zu verteilen“
+**Parallel:** no (1 worker — einzige bereite Task)
+
+---
+
 ## 2026-12-15 09:24 -- Modeling / Refined: budgeting-v7r2k - Zu verteilen wie YNAB, Überziehung geht erst im Folgemonat ab
 
 **Type:** Modeling / Refine
