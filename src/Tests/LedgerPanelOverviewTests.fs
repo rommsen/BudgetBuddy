@@ -122,7 +122,7 @@ let overviewTests =
             let overview = panelOverview today accounts balances (loadedModel (OneAccount giro) 3 1)
             Expect.equal overview.NeedsReview (Detail.CheckOpen 3) "Zu prüfen"
             Expect.equal overview.WithoutCategory (Detail.CheckOpen 1) "Ohne Kategorie"
-            Expect.equal (Detail.overviewOpenText 1234) "1.234 offen ›" "Text des offenen Falls"
+            Expect.equal (Detail.overviewOpenText 1234) "1.234 offen" "Text des offenen Falls, „›“ steht ohne Namen daneben"
         }
 
         test "Solange die Liste nicht geladen ist, stehen Platzhalter statt der Zahlen" {
@@ -150,6 +150,9 @@ let overviewTests =
             let overview =
                 panelOverview today accounts balances { loadedModel (OneAccount giro) 0 0 with DeletedCount = 4 }
             Expect.equal overview.DeletedToggle (Some "4 gelöschte Buchungen zeigen") "aus dem Modell"
+            let shown =
+                panelOverview today accounts balances { loadedModel (OneAccount giro) 0 0 with DeletedCount = 4; IncludeDeleted = true }
+            Expect.equal shown.DeletedToggle (Some "4 gelöschte Buchungen ausblenden") "aus dem Modell, Gelöschte sichtbar"
         }
     ]
 
@@ -214,7 +217,10 @@ let clickTests =
 
         test "„Zu prüfen“ setzt den Chip, auch wenn er schon an ist" {
             let off = loadedModel (OneAccount giro) 3 0
-            Expect.isTrue (update ShowOnlyNeedsReview off).OnlyNeedsReview "von aus"
+            let fromOff, offCmd = updateWithCmd ShowOnlyNeedsReview off
+            Expect.isTrue fromOff.OnlyNeedsReview "von aus"
+            Expect.equal fromOff.Entries Loading "von aus: die Liste baut neu auf"
+            Expect.contains (dispatched offCmd) (RunLoadEntriesPage 0) "von aus: Seite 0 lädt"
             let on = { off with OnlyNeedsReview = true }
             let after, cmd = updateWithCmd ShowOnlyNeedsReview on
             Expect.isTrue after.OnlyNeedsReview "bleibt an"
@@ -224,18 +230,22 @@ let clickTests =
 
         test "„Ohne Kategorie“ setzt den Chip, auch wenn er schon an ist" {
             let off = loadedModel (OneAccount giro) 0 2
-            Expect.isTrue (update ShowWithoutCategory off).Filters.WithoutCategory "von aus"
+            let fromOff, offCmd = updateWithCmd ShowWithoutCategory off
+            Expect.isTrue fromOff.Filters.WithoutCategory "von aus"
+            Expect.equal fromOff.Entries Loading "von aus: die Liste baut neu auf"
+            Expect.contains (dispatched offCmd) (RunLoadEntriesPage 0) "von aus: Seite 0 lädt"
             let on = { off with Filters = { off.Filters with WithoutCategory = true } }
-            let after = update ShowWithoutCategory on
+            let after, cmd = updateWithCmd ShowWithoutCategory on
             Expect.isTrue after.Filters.WithoutCategory "bleibt an"
             Expect.equal after on "ohne Neuaufbau"
+            Expect.isEmpty (dispatched cmd) "kein Neuladen"
         }
 
         test "Die Kontozeile wählt das Konto und lädt seine Monatssummen" {
             let all = loadedModel AllAccounts 0 0
             let after, cmd = updateWithCmd (SelectFilter (OneAccount ing)) all
             Expect.equal after.SelectedFilter (Some (OneAccount ing)) "Konto gewählt"
-            Expect.contains (dispatched cmd) LoadMonthFlow "Monatssummen laden"
+            Expect.contains (dispatched cmd) (LoadMonthFlow (Client.BerlinDate.today ())) "Monatssummen laden"
         }
     ]
 
@@ -246,7 +256,7 @@ let loadTests =
         test "Mit den Kontoständen laden Monatssummen und Abrufläufe" {
             let _, cmd = updateWithCmd LoadBalances (fst (init ()))
             let sent = dispatched cmd
-            Expect.contains sent LoadMonthFlow "Monatssummen"
+            Expect.contains sent (LoadMonthFlow (Client.BerlinDate.today ())) "Monatssummen"
             Expect.contains sent LoadSyncHistory "Abrufläufe"
         }
 
@@ -257,7 +267,7 @@ let loadTests =
 
         test "Ohne gewähltes Konto fragt das Kassenbuch keine Monatssummen" {
             let model = fst (init ())
-            let after, cmd = updateWithCmd LoadMonthFlow model
+            let after, cmd = updateWithCmd (LoadMonthFlow today) model
             Expect.equal after model "unverändert"
             Expect.isEmpty cmd "kein Aufruf"
         }
@@ -266,21 +276,36 @@ let loadTests =
             let view = { Accounts = accounts; DefaultAccountId = Some giro }
             let started = update LoadAccounts (fst (init ()))
             let _, cmd = updateWithCmd (AccountsLoaded (started.AccountsGeneration, Ok view)) started
-            Expect.contains (dispatched cmd) LoadMonthFlow "Monatssummen"
+            Expect.contains (dispatched cmd) (LoadMonthFlow (Client.BerlinDate.today ())) "Monatssummen"
         }
 
         test "Geladene Summen bleiben bis zur Antwort stehen, eine Antwort auf einen älteren Start fällt weg" {
             let flowA = { Inflow = eur 1m; Outflow = eur -1m }
             let flowB = { Inflow = eur 2m; Outflow = eur -2m }
-            let first = update LoadMonthFlow (loadedModel (OneAccount giro) 0 0)
+            let first = update (LoadMonthFlow today) (loadedModel (OneAccount giro) 0 0)
             Expect.equal first.MonthFlow Loading "erster Start"
             let shown = update (MonthFlowLoaded (first.MonthFlowGeneration, Ok flowA)) first
-            let again = update LoadMonthFlow shown
+            let again = update (LoadMonthFlow today) shown
             Expect.equal again.MonthFlow (Success flowA) "bleibt stehen"
             let late = update (MonthFlowLoaded (first.MonthFlowGeneration, Ok flowB)) again
             Expect.equal late.MonthFlow (Success flowA) "alte Antwort fällt weg"
             let failed = update (MonthFlowLoaded (again.MonthFlowGeneration, Error "Http error (500)")) late
             Expect.equal failed.MonthFlow (Failure "Http error (500)") "Fehler der jüngsten Antwort"
+        }
+
+        test "Beim Kontowechsel zeigen die Kacheln bis zur Antwort nicht die Summen des alten Kontos" {
+            // Review ledger-rd7gb: `SelectFilter` ließ `MonthFlow = Success` des alten Kontos stehen, bis die Antwort
+            // kam, während der Kopf schon das neue Konto zeigte (Eingänge des Girokontos unter „Tagesgeld“).
+            // GIVEN die Summen des Girokontos stehen; WHEN Roman auf Tagesgeld wechselt; THEN Platzhalter bis zur Antwort.
+            let flowGiro = { Inflow = eur 1m; Outflow = eur -1m }
+            let shown = { loadedModel (OneAccount giro) 0 0 with MonthFlow = Success flowGiro }
+            let switched = update (SelectFilter (OneAccount ing)) shown
+            Expect.equal switched.MonthFlow Loading "Tagesgeld lädt, die Summen des Girokontos sind weg"
+            let toAll = update (SelectFilter AllAccounts) shown
+            Expect.equal toAll.MonthFlow Loading "auch beim Wechsel auf „Alle Konten“"
+            // intakt: dasselbe Konto noch einmal gewählt lädt nach und behält den Stand bis zur Antwort.
+            let same = update (SelectFilter (OneAccount giro)) shown
+            Expect.equal same.MonthFlow (Success flowGiro) "dasselbe Konto behält den Stand"
         }
 
         test "Scheitern die Abrufläufe, fehlt nur „Abruf“, eine ältere Antwort fällt weg" {
@@ -292,5 +317,17 @@ let loadTests =
             let failed = update (SyncHistoryLoaded (second.SyncHistoryGeneration, Error "Http error (500)")) stale
             Expect.isEmpty (fetchRows today failed.SyncHistory) "kein Abschnitt"
             Expect.isNone (handyFetchText today failed.SyncHistory) "kein „Abgerufen“"
+        }
+
+        test "Geladene Abrufläufe bleiben beim Nachladen bis zur Antwort stehen" {
+            let older = [ session (localAt 13 9 0) (Some (localAt 13 9 5)) [ ImportBank.Ing, ran ] ]
+            let newer = [ session (localAt 14 16 40) (Some (localAt 14 16 42)) [ ImportBank.Ing, ran ] ]
+            let first = update LoadSyncHistory (fst (init ()))
+            Expect.equal first.SyncHistory Loading "erster Start"
+            let shown = update (SyncHistoryLoaded (first.SyncHistoryGeneration, Ok older)) first
+            let again = update LoadSyncHistory shown
+            Expect.equal again.SyncHistory (Success older) "bleibt stehen"
+            let answered = update (SyncHistoryLoaded (again.SyncHistoryGeneration, Ok newer)) again
+            Expect.equal answered.SyncHistory (Success newer) "die neue Antwort ersetzt den Stand"
         }
     ]

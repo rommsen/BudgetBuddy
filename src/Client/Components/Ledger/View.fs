@@ -4306,27 +4306,23 @@ let private overviewPanelView (dispatch: Msg -> unit) (overview: PanelOverview) 
     let balance =
         match overview.Balance with
         | BalanceShown money -> Some (Detail.overviewBalance money.Amount money.Currency)
-        | BalancePending -> Some (Html.div [ prop.className "mt-1"; prop.children [ Loading.amountSkeleton () ] ])
+        | BalancePending -> Some (Detail.overviewBalancePlaceholder ())
         | BalanceUnavailable -> None
+    let tiles inflow outflow =
+        Detail.overviewTiles
+            (Detail.overviewTile "overview-inflow" $"Eingänge im {overview.MonthName}" inflow)
+            (Detail.overviewTile "overview-outflow" $"Ausgaben im {overview.MonthName}" outflow)
     Detail.overviewPanel [
         Detail.overviewHead overview.Account balance overviewNoSelectionText
         match overview.Flow with
         | FlowFailed ->
-            ErrorDisplay.cardCompactWith "Erneut versuchen" monthFlowFailedText (Some (fun () -> dispatch LoadMonthFlow))
+            ErrorDisplay.cardCompactWith "Erneut versuchen" monthFlowFailedText (Some (fun () -> dispatch (LoadMonthFlow (Client.BerlinDate.today ()))))
         | FlowPending ->
-            Detail.overviewTiles
-                (Detail.overviewTile "overview-inflow" $"Eingänge im {overview.MonthName}" (Detail.overviewTilePlaceholder ()))
-                (Detail.overviewTile "overview-outflow" $"Ausgaben im {overview.MonthName}" (Detail.overviewTilePlaceholder ()))
+            tiles (Detail.overviewTilePlaceholder ()) (Detail.overviewTilePlaceholder ())
         | FlowShown flow ->
-            Detail.overviewTiles
-                (Detail.overviewTile
-                    "overview-inflow"
-                    $"Eingänge im {overview.MonthName}"
-                    (Detail.overviewTileAmount flow.Inflow.Amount flow.Inflow.Currency))
-                (Detail.overviewTile
-                    "overview-outflow"
-                    $"Ausgaben im {overview.MonthName}"
-                    (Detail.overviewTileAmount flow.Outflow.Amount flow.Outflow.Currency))
+            tiles
+                (Detail.overviewTileAmount flow.Inflow.Amount flow.Inflow.Currency)
+                (Detail.overviewTileAmount flow.Outflow.Amount flow.Outflow.Currency)
         Detail.overviewSection "overview-needs-you" "Braucht dich" [
             Detail.overviewCheckRow "overview-needs-review" "Zu prüfen" overview.NeedsReview (fun () -> dispatch ShowOnlyNeedsReview)
             Detail.overviewCheckRow

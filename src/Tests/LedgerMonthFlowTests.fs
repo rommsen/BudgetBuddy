@@ -3,7 +3,7 @@ module Tests.LedgerMonthFlowTests
 // ledger-rd7gb: die Monatssummen des Kassenbuchs („Eingänge im …“, „Ausgaben im …“ im Panel ohne Auswahl).
 //  * reine Rechnung `Ledger.Domain.monthFlow`: je Anteil brutto, Überträge und gelöschte Buchungen zählen nie;
 //  * Prüfung an der Grenze (`Validation.validateLedgerMonthFlowQuery`): Monat und Konto, alle Fehler zugleich;
-//  * Abfrage gegen In-Memory-SQLite (`QueryHandlers.ledgerMonthFlow`): Monatsgrenzen, ein Konto und „Alle Konten“.
+//  * Abfrage gegen In-Memory-SQLite (`QueryHandlers.getLedgerMonthFlow`): Monatsgrenzen, ein Konto und „Alle Konten“.
 // Das Jahr 2061 gehört nur diesen Tests. Alle Zahlen und Namen sind erfunden.
 
 open System
@@ -122,7 +122,7 @@ let validationTests =
         test "Ein bekanntes Konto und ein Monatserster gehen durch" {
             Expect.equal
                 (Server.Validation.validateLedgerMonthFlowQuery (Set.ofList [ known ]) { AccountId = Some known; Month = "2061-03-01" })
-                (Ok (Some known, DateTime(2061, 3, 1)))
+                (Ok (Some (LedgerAccountId known), DateTime(2061, 3, 1)))
                 "gültig"
         }
 
@@ -168,17 +168,17 @@ let handlerTests =
             let (LedgerAccountId giroId) = giro
 
             Expect.equal
-                (Ledger.QueryHandlers.ledgerMonthFlow { AccountId = Some giroId; Month = "2061-07-01" } |> run)
+                (Ledger.QueryHandlers.getLedgerMonthFlow { AccountId = Some giroId; Month = "2061-07-01" } |> run)
                 (Ok (flow 300m -40m))
                 "ein Konto"
             Expect.equal
-                (Ledger.QueryHandlers.ledgerMonthFlow { AccountId = None; Month = "2061-07-01" } |> run)
+                (Ledger.QueryHandlers.getLedgerMonthFlow { AccountId = None; Month = "2061-07-01" } |> run)
                 (Ok (flow 311m -47m))
                 "alle Konten"
 
         testCase "Ein unbekanntes Konto ergibt einen Fehler, keine Summen" <| fun () ->
             freshAccount () |> ignore
-            match Ledger.QueryHandlers.ledgerMonthFlow { AccountId = Some (Guid.NewGuid()); Month = "2061-07-01" } |> run with
+            match Ledger.QueryHandlers.getLedgerMonthFlow { AccountId = Some (Guid.NewGuid()); Month = "2061-07-01" } |> run with
             | Error message -> Expect.stringContains message "Unbekanntes Konto" "Meldung"
             | Ok value -> failtest $"Fehler erwartet, war {value}"
     ]

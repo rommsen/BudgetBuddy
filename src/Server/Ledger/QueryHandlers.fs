@@ -1006,7 +1006,7 @@ let private lastDayOfMonth (first: DateTime) : DateTime =
 /// Die **Monatssummen** eines Kontos oder (`None`) aller Konten im Monat von `month` (ledger-rd7gb): eine Abfrage
 /// für die Buchungen vom Ersten bis zum letzten Tag, gerechnet in `Ledger.Domain.monthFlow`. Konto und Monat prüft
 /// der Aufrufer (`Validation.validateLedgerMonthFlowQuery`).
-let getLedgerMonthFlow (accountId: Guid option) (month: DateTime) : Async<LedgerMonthFlow> =
+let private monthFlowOf (accountId: LedgerAccountId option) (month: DateTime) : Async<LedgerMonthFlow> =
     async {
         let first = DateTime(month.Year, month.Month, 1)
         let! entries = Ledger.Persistence.loadEntriesBetween accountId first (lastDayOfMonth first)
@@ -1014,15 +1014,22 @@ let getLedgerMonthFlow (accountId: Guid option) (month: DateTime) : Async<Ledger
     }
 
 /// Der Endpoint `getLedgerMonthFlow`: Monat und Konto an der Grenze prüfen (`Server.Validation.validateLedgerMonthFlowQuery`,
-/// alle Fehler zugleich), dann lesen. Zwei Abfragen: die Konten und die Buchungen des Monats.
-let ledgerMonthFlow (query: LedgerMonthFlowQuery) : Async<Result<LedgerMonthFlow, string>> =
+/// alle Fehler zugleich), dann lesen. Die Konten liest er nur, wenn die Anfrage eines nennt; „Alle Konten“ braucht nur die
+/// Buchungen des Monats.
+let getLedgerMonthFlow (query: LedgerMonthFlowQuery) : Async<Result<LedgerMonthFlow, string>> =
     async {
-        let! accounts = Ledger.Persistence.loadAccounts ()
-        let known = accounts |> List.map (fun a -> let (LedgerAccountId id) = a.Id in id) |> Set.ofList
+        let! known =
+            match query.AccountId with
+            | Some _ ->
+                async {
+                    let! accounts = Ledger.Persistence.loadAccounts ()
+                    return accounts |> List.map (fun a -> let (LedgerAccountId id) = a.Id in id) |> Set.ofList
+                }
+            | None -> async { return Set.empty }
         match Server.Validation.validateLedgerMonthFlowQuery known query with
         | Error errors -> return Error (String.concat " " errors)
         | Ok (accountId, month) ->
-            let! flow = getLedgerMonthFlow accountId month
+            let! flow = monthFlowOf accountId month
             return Ok flow
     }
 

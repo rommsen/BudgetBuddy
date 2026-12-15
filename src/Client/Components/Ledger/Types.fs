@@ -3034,8 +3034,9 @@ type Msg =
     | LoadBankComparison
     /// Antwort auf `LoadBankComparison` mit der `BankComparisonGeneration` ihres Starts.
     | BankComparisonLoaded of int * Result<BankComparisonView list, string>
-    /// Lädt die Monatssummen des gewählten Kontos (ledger-rd7gb). Ohne gewähltes Konto geschieht nichts.
-    | LoadMonthFlow
+    /// Lädt die Monatssummen des gewählten Kontos (ledger-rd7gb) im Monat des Berliner Kalendertags `today`. Ohne
+    /// gewähltes Konto geschieht nichts. Den Tag reicht der Aufrufer (`loadMonthFlowCmd`, View), `update` liest keine Uhr.
+    | LoadMonthFlow of today: DateTime
     /// Antwort auf `LoadMonthFlow` mit der `MonthFlowGeneration` ihres Starts.
     | MonthFlowLoaded of int * Result<LedgerMonthFlow, string>
     /// Lädt die letzten Abrufläufe (ledger-rd7gb).
