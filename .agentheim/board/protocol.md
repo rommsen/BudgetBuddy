@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-15 11:18 -- Batch started: [factsheets-bzan0]
+
+**Type:** Work / Batch start
+**Tasks:** factsheets-bzan0 - "Steckbriefe im Server: Tabelle und Endpoints zum Anlegen, Bearbeiten und Löschen mit Validierung, Personenliste für „läuft auf“, Terminrechnung als reine Regel in Shared, Lesemodell mit Kategorie, Target und Eingangskorb"
+**Parallel:** scoped — Roman nannte factsheets-bzan0; keine anderen bereiten Tasks. Parallel baut der Conductor die Skizze factsheets-mww7f
+
+---
+
 ## 2026-12-15 11:18 -- Modeling / Promoted: factsheets-bzan0 - "Steckbriefe im Server: Tabelle und Endpoints zum Anlegen, Bearbeiten und Löschen mit Validierung, Personenliste für „läuft auf“, Terminrechnung als reine Regel in Shared, Lesemodell mit Kategorie, Target und Eingangskorb"
 
 **Type:** Modeling / Promote
