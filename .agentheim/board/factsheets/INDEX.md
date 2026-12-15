@@ -10,14 +10,15 @@ Catalog of this bounded context's tasks by status.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 4
-- **Todo:** 0
+- **Backlog:** 3
+- **Todo:** 1
 - **Doing:** 0
 - **Done:** 0
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **factsheets-bzan0** — "Steckbriefe im Server: Tabelle und Endpoints zum Anlegen, Bearbeiten und Löschen mit Validierung, Personenliste für „läuft auf“, Terminrechnung als reine Regel in Shared, Lesemodell mit Kategorie, Target und Eingangskorb" (feature) — `todo/factsheets-bzan0-server-steckbrief-und-terminregel.md`
 <!-- todo-list:end -->
 
 ### Doing
@@ -44,7 +45,6 @@ prior-art matcher additionally checks `done-archive/` when present.
 <!-- backlog-list:start -->
 - **factsheets-zpdet** — "Steckbriefe verzahnen: vom Inspektor der Budget-Seite zum Steckbrief der Kategorie und vom Steckbrief zur Kategorie im Budget und zu ihren Buchungen" (feature) — `backlog/factsheets-zpdet-verzahnung-budget-und-kassenbuch.md`
 - **factsheets-rxszj** — "Seite Steckbriefe als fünfter Ort: Karten mit Filter nach Art, Eingangskorb „Kategorien ohne Steckbrief“, Panel zum Anlegen und Bearbeiten, Personen in den Einstellungen, nach der freigegebenen Skizze" (feature) — `backlog/factsheets-rxszj-seite-steckbriefe.md`
-- **factsheets-bzan0** — "Steckbriefe im Server: Tabelle und Endpoints zum Anlegen, Bearbeiten und Löschen mit Validierung, Personenliste für „läuft auf“, Terminrechnung als reine Regel in Shared, Lesemodell mit Kategorie, Target und Eingangskorb" (feature) — `backlog/factsheets-bzan0-server-steckbrief-und-terminregel.md`
 - **factsheets-mww7f** — "Skizze Steckbriefe: Übersicht mit Karten und Eingangskorb, Steckbrief mit Panel zum Bearbeiten, fünfter Ort in der Navigation, bei 412 px und am PC, zur Freigabe durch Roman" (spike) — `backlog/factsheets-mww7f-skizze-steckbriefe.md`
 <!-- backlog-list:end -->
 
