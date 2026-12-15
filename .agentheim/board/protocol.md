@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-15 17:10 -- Modeling / Promoted: factsheets-rxszj - "Seite Steckbriefe als fünfter Ort „Steckbrief“: Karten nach Kategorie oder nächster Kündigung, Filter nach Art, Sammeltopf, Eingangskorb mit „Keiner nötig“, Panel und BottomSheet zum Lesen, Anlegen, Bearbeiten und Löschen, nach der freigegebenen Skizze"
+
+**Type:** Modeling / Promote
+**BC:** factsheets
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-15 15:46 -- Work session ended
 
 **Type:** Work / Session end
