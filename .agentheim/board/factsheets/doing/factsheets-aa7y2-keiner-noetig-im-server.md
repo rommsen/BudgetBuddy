@@ -1,7 +1,7 @@
 ---
 id: factsheets-aa7y2
 title: "„Keiner nötig“ im Server: Kategorien aus dem Eingangskorb nehmen und zurückholen, Lesemodell ohne sie plus Liste der ausgeblendeten"
-status: todo
+status: doing
 type: feature
 context: factsheets
 created: 2026-12-15
