@@ -60,7 +60,9 @@ Symbolen.
 - [ ] Man versteht ohne Vorwissen, warum etwas überzogen ist und was zu tun ist. [human-eye]
 
 ## Notes
-**Noch nicht bereit:** Es fehlt die freigegebene Skizze.
+**Noch nicht bereit:** Die Skizze wartet auf Romans Freigabe: https://claude.ai/artifact/DcQy5QPTvgFrDMFLyst8mk
+(Boards PC und Handy mit Tweaks Fall, Monat, Form, Verteilen; dazu „BB heute“ zum Vergleich. Offene Fragen stehen auf
+der orangen Notiz im Canvas.)
 
 Stand im Code (2026-12-15):
 - Zeilen: `toBeBudgetedNotes` in `src/Client/Components/Budget/Month.fs`, gezeigt von `assignFigure` in `MonthView.fs`.
