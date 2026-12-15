@@ -159,3 +159,4 @@ design-system-hcexn (samt Hover „anheben“).
 - Aus dem Review von factsheets-bzan0 (2026-12-15): `RunsUntil` wird im Server nur mit `.Date` normalisiert, ohne
   festen `Kind`. Ein Test, der ein im Client gewähltes Datum (31.01.) als Rundlauf bis in die Spalte `runs_until`
   prüft, fängt eine Verschiebung um einen Tag durch die Zeitzone.
+- Aus dem Review-Lauf vom 15.12. (review-frontend zu design-system-hcexn): `Card.factsheetDue` entscheidet heute im DS, ob ein Termin bald ist (30 Tage, „heute“, „in 1 Tag“). Beim Anschluss prüfen, ob die Seite die Tage und den Text aus `factsheets` liefert und die Karte nur färbt, damit die Terminregel nicht an zwei Orten getestet wird.
