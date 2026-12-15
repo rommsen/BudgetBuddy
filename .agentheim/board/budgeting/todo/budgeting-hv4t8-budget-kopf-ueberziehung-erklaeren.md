@@ -1,7 +1,7 @@
 ---
 id: budgeting-hv4t8
 title: Budget-Kopf nach der Prüfliste vom 15.12., Überziehung mit Grund und nächstem Schritt statt grauer Zeilen, „Verteilen“ gedämpfter, Historie und Monatserster am PC beschriftet
-status: backlog
+status: todo
 type: feature
 context: budgeting
 created: 2026-12-15

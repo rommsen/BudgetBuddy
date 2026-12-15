@@ -1,7 +1,7 @@
 ---
 id: design-system-n7q3d
 title: „Braucht dich“ in Budget und Kassenbuch gleich, Abschnittskopf wie im Budget, Erledigtes grün wie im Kassenbuch
-status: backlog
+status: todo
 type: chore
 context: design-system
 created: 2026-12-15
@@ -36,6 +36,5 @@ Höhe und Einzug der Zeilen waren nicht gefragt und bleiben je Seite, wie sie si
 - [ ] Beide Übersichten wirken nebeneinander gleich. [human-eye]
 
 ## Notes
-Fachlich bereit. Am 2026-12-15 im Backlog gelassen, weil ein work-Lauf mit drei Workern lief und `todo/` von selbst
-aufnimmt. design-system-hcexn und factsheets-pqk6h ändern zur selben Zeit `src/Client/DesignSystem/` und die
-Styleguide-Seite, danach promoten.
+Am 2026-12-15 auf Romans Auftrag nach todo/ geschoben, während der Lauf zu den Steckbriefen lief. design-system-hcexn
+hat `src/Client/DesignSystem/` und die Styleguide-Seite zuletzt geändert: vor dem Start vom aktuellen `main` aus bauen.

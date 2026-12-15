@@ -5,6 +5,22 @@ Newest entries on top.
 
 ---
 
+## 2026-12-15 17:20 -- Modeling / Promoted: design-system-n7q3d - „Braucht dich“ in Budget und Kassenbuch gleich, Abschnittskopf wie im Budget, Erledigtes grün wie im Kassenbuch
+
+**Type:** Modeling / Promote
+**BC:** design-system
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-15 17:20 -- Modeling / Promoted: budgeting-hv4t8 - Budget-Kopf nach der Prüfliste vom 15.12., Überziehung mit Grund und nächstem Schritt statt grauer Zeilen, „Verteilen“ gedämpfter, Historie und Monatserster am PC beschriftet
+
+**Type:** Modeling / Promote
+**BC:** budgeting
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-15 17:16 -- Modeling / Refined: budgeting-hv4t8 - Budget-Kopf nach der Prüfliste vom 15.12.
 
 **Type:** Modeling / Refine
