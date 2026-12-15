@@ -659,6 +659,35 @@ let groupTotals (group: BudgetGroup) : ListTotals =
       Activity = sum (fun c -> c.Activity)
       Available = sum (fun c -> c.Available) }
 
+/// Die vier Summen des Monats im Panel ohne Auswahl (budgeting-me13q).
+type MonthTotals =
+    { Assigned: Money
+      Activity: Money
+      Available: Money
+      /// Summe der Monatswerte (`monthlyValue`, ADR 0082) aller Targets, die weder pausiert noch deaktiviert sind.
+      TargetsMonthly: Money }
+
+/// Zugewiesen, Aktivität und Verfügbar über alle Kategorien des geladenen Monats, unabhängig von Suche, Filter und
+/// Einklappen. Targets im Monat zählt nur Kategorien mit Target, die weder pausiert noch deaktiviert sind; eine Art ohne
+/// Monatswert zählt nicht. Ungerundet summiert, gerundet wird nur in der Anzeige. Ohne Kategorie 0 in Euro.
+let monthTotals (month: BudgetMonth) : MonthTotals =
+    let categories = month.Groups |> List.collect (fun g -> g.Categories)
+    let currency =
+        categories |> List.tryHead |> Option.map (fun c -> c.Available.Currency) |> Option.defaultValue "EUR"
+    let money (amount: decimal) : Money = { Amount = amount; Currency = currency }
+    let sum (pick: BudgetCategory -> Money) : Money = money (categories |> List.sumBy (fun c -> (pick c).Amount))
+    let monthly (c: BudgetCategory) : decimal =
+        if isPaused c || isDeactivated c then 0m
+        else
+            c.Target
+            |> Option.bind monthlyValue
+            |> Option.map (fun m -> m.Amount)
+            |> Option.defaultValue 0m
+    { Assigned = sum (fun c -> c.Assigned)
+      Activity = sum (fun c -> c.Activity)
+      Available = sum (fun c -> c.Available)
+      TargetsMonthly = money (categories |> List.sumBy monthly) }
+
 /// Wie ein Gruppenkopf klappt: ohne Pfeil (Suche oder Filter steht), offen oder zu.
 type GroupFold =
     | Unfoldable
@@ -706,8 +735,8 @@ let toggleGroup (name: string) (model: Model) : Model =
         else model.CollapsedGroups.Add name
     { model with CollapsedGroups = collapsed }
 
-/// Klappt die Gruppe einer Kategorie auf, die übrigen bleiben, wie sie sind. Für „Braucht dich“ (budgeting-me13q),
-/// heute ohne Aufrufer in der Produktion. Eine unbekannte Kategorie ändert nichts.
+/// Klappt die Gruppe einer Kategorie auf, die übrigen bleiben, wie sie sind. Eine Zeile von „Braucht dich“ ruft es
+/// (budgeting-me13q). Eine unbekannte Kategorie ändert nichts.
 let expandGroupOf (categoryId: System.Guid) (model: Model) : Model =
     match model.Month with
     | Success month ->

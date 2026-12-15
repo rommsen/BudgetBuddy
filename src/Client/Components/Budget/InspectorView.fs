@@ -419,15 +419,55 @@ let pageRetries (isPanel: bool) (model: Model) : OpenMoveRetry list =
 /// Was das Panel ohne gezeigte Kategorie trägt.
 type EmptyPanel =
     | PanelLoading
-    /// Das Laden ist gescheitert: es kommt kein Inhalt nach.
+    /// Kein Monat geladen oder das Laden ist gescheitert: es kommt kein Inhalt nach.
     | PanelBlank
-    | PanelHint
+    /// Ohne Auswahl mit geladenem Monat: Monat, vier Summen und „Braucht dich“ (budgeting-me13q).
+    | PanelOverview of BudgetMonth
 
 let emptyPanel (model: Model) : EmptyPanel =
     match model.Selected, model.Month with
     | Some _, Loading -> PanelLoading
-    | Some _, _ -> PanelBlank
-    | None, _ -> PanelHint
+    | None, Success month -> PanelOverview month
+    | _ -> PanelBlank
+
+/// Eine Zeile von „Braucht dich“: Kategorien wählen mit Tab Geld, „Targets prüfen“ öffnet die Seite, „Alle …“ setzt den
+/// Filter Fehlt.
+let private needsYouRowView (dispatch: Msg -> unit) (row: Components.Budget.PanelOverview.NeedsYouRow) =
+    match row with
+    | Components.Budget.PanelOverview.NeedsOverdrawn c ->
+        Detail.needsYouCategoryRow c.Name "überzogen" Detail.NeedsError (moneyText c.Available) (fun () ->
+            dispatch (NeedsYouCategoryClicked c.Id))
+    | Components.Budget.PanelOverview.NeedsMissing (c, missing) ->
+        Detail.needsYouCategoryRow c.Name "fehlt" Detail.NeedsAttention (moneyText missing) (fun () ->
+            dispatch (NeedsYouCategoryClicked c.Id))
+    | Components.Budget.PanelOverview.NeedsAllMissing n ->
+        Detail.needsYouAllRow $"Alle {n} mit Fehlbetrag" (fun () -> dispatch (SelectFilter MissingOnly))
+    | Components.Budget.PanelOverview.NeedsTargetCheck n ->
+        Detail.needsYouCheckRow "Targets prüfen" (string n) (fun () -> dispatch OpenTargetCheck)
+
+/// Das Panel ohne Auswahl ab 1024 px (budgeting-me13q): Monat, vier Summen, „Braucht dich“ und der Hinweis unten.
+let private overviewView (model: Model) (month: BudgetMonth) (dispatch: Msg -> unit) =
+    let totals = monthTotals month
+    let figure label (m: Money) = Stats.panelFigure label (Money.panelFigureValue m.Amount m.Currency)
+    let rows = Components.Budget.PanelOverview.needsYouOf model
+    Detail.budgetOverview [
+        Detail.budgetOverviewHead (monthLabel month.Month) "Keine Kategorie gewählt"
+        Detail.panelFigures [
+            figure "Zugewiesen" totals.Assigned
+            figure "Aktivität" totals.Activity
+            Stats.panelFigure "Verfügbar" (Money.availableFigure totals.Available.Amount totals.Available.Currency)
+            figure "Targets im Monat" totals.TargetsMonthly
+        ]
+        Detail.needsYouSection [
+            match rows with
+            | [] -> Detail.needsYouNothing "✓ Nichts offen"
+            | rows -> yield! rows |> List.map (needsYouRowView dispatch)
+        ]
+        Html.p [
+            prop.className ListRoles.muted
+            prop.text "Eine Kategorie in der Liste wählen, um Geld, Buchungen, Historie und Target zu sehen."
+        ]
+    ]
 
 /// Das Sheet unter 1024 px. Immer gerendert, damit es ein- und ausfährt. Beim Ausfahren hält
 /// `BottomSheet.inspector` den letzten Inhalt.
@@ -484,9 +524,9 @@ let inspectorSheet (pin: InspectorPin option) (model: Model) (shown: BudgetGroup
               ] ]
     | None, _, _ -> BottomSheet.inspector (props "" None false) [] [] []
 
-/// Das Panel ab 1024 px. Der Hinweis steht ohne Auswahl da, die Höhe bleibt gleich. Beim Blättern
-/// bleibt der Inhalt stehen. Lädt der Monat bei bestehender Auswahl, steht ein Skeleton da. Scheitert
-/// das Laden, bleibt das Panel neben der Fehlerkarte leer: es kommt kein Inhalt nach.
+/// Das Panel ab 1024 px. Ohne Auswahl steht die Übersicht des Monats da (budgeting-me13q), mit Auswahl oben der
+/// Rückweg „‹ <Monat>“; die Höhe bleibt gleich. Beim Blättern bleibt der Inhalt stehen, gedimmt. Lädt der Monat bei
+/// bestehender Auswahl, steht ein Skeleton da. Ohne Monat oder nach einem Ladefehler bleibt das Panel leer.
 let inspectorPanel (pin: InspectorPin option) (model: Model) (dispatch: Msg -> unit) =
     // Die Hülle ist dieselbe wie im Kassenbuch (design-system-gcpws, §7.6): unter dem Seitenkopf, ohne Karte, 30 % breit.
     Detail.panelWith "budget-inspector" "Kategorie" [
@@ -495,6 +535,13 @@ let inspectorPanel (pin: InspectorPin option) (model: Model) (dispatch: Msg -> u
         prop.children [
             match sheetCategory model with
             | Some (selected, month, (category, groupName)) ->
+                // Rückweg zur Übersicht (budgeting-me13q): „‹ <Monat>“ und ✕ gehen beide den Weg von `CloseInspector`.
+                Html.div [
+                    prop.className "shrink-0"
+                    prop.children [
+                        Detail.backRow (monthLabel month.Month) "Detail schließen" (fun () -> dispatch CloseInspector)
+                    ]
+                ]
                 Html.div [
                     prop.className "flex items-start gap-2 p-4 shrink-0"
                     prop.children [
@@ -516,12 +563,8 @@ let inspectorPanel (pin: InspectorPin option) (model: Model) (dispatch: Msg -> u
             | None ->
                 match emptyPanel model with
                 | PanelLoading -> Loading.txListSkeleton 3
+                | PanelOverview month -> overviewView model month dispatch
                 | PanelBlank -> ()
-                | PanelHint ->
-                    Html.p [
-                        prop.className $"{ListRoles.muted} p-4 m-auto text-center"
-                        prop.text "Kategorie wählen"
-                    ]
         ]
       ]
     ]

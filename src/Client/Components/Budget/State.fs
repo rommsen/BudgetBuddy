@@ -527,6 +527,8 @@ let closesBalance (msg: Msg) : bool =
     match msg with
     | SelectMonth _
     | SelectCategory _
+    | CategoryRowClicked _
+    | NeedsYouCategoryClicked _
     | StepCategory _
     | PageLeft
     | CoverOverdrawn _
@@ -618,7 +620,11 @@ let private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMs
         // Der Monatswechsel liest den Monat ohnehin neu: der Hinweis „Beträge nicht neu gelesen“ gilt dem alten.
         | model', true -> { model' with StaleAmounts = None }, loadCmd model', NoOp
         | model', false -> model', Cmd.none, NoOp
-    | SelectCategory categoryId -> quiet (withTabData (selectCategory categoryId model))
+    // `CategoryRowClicked` kommt hier nicht an: `update` übersetzt ihn vorher (`rowClickMsg`).
+    | SelectCategory categoryId
+    | CategoryRowClicked categoryId -> quiet (withTabData (selectCategory categoryId model))
+    | NeedsYouCategoryClicked categoryId ->
+        quiet (withTabData (Components.Budget.PanelOverview.selectNeedsYouCategory categoryId model))
     | StepCategory direction -> quiet (withTabData (stepSelection direction model))
     | PageKeyPressed action -> quiet (withTabData (applyPageKey action model))
     | SelectInspectorTab tab -> quiet (withTabData { model with Tab = tab })
@@ -1000,8 +1006,10 @@ let private routeOf (msg: Msg) (model: Model) : MsgRoute =
     | ConfirmTransfer -> MsgRoute.StartsMove
     // Am PC wählt das Feld die erste überzogene Zeile, das verlässt den Inspektor.
     | CoverOverdrawn true
+    | NeedsYouCategoryClicked _
     | SelectMonth _
     | SelectCategory _
+    | CategoryRowClicked _
     | StepCategory _
     | SelectInspectorTab _
     | CloseInspector -> MsgRoute.Leaves
@@ -1187,6 +1195,8 @@ let endsSheetLine (msg: Msg) : bool =
     | RetryMove _
     | SetTargetPause _
     | SelectCategory _
+    | CategoryRowClicked _
+    | NeedsYouCategoryClicked _
     | StepCategory _
     | PageKeyPressed _
     | SelectMonth _
@@ -1261,6 +1271,11 @@ let targetFlashCmd (count: int) : Cmd<Msg> =
 /// Der Einstieg. Jede Nachricht geht ihren Weg (`routeOf`), danach folgt der Tab dem Schlüssel und die
 /// Schlange läuft weiter. Eine Meldung mit Ort geht an ihren Platz (`routeSheetLine`).
 let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
+    // Ein zweiter Klick auf die gewählte Zeile wählt ab und geht genau den Weg von `CloseInspector` (budgeting-me13q).
+    let msg =
+        match msg with
+        | CategoryRowClicked categoryId -> rowClickMsg categoryId model
+        | other -> other
     let model = if endsSheetLine msg then { model with SheetLine = None; TargetRetryFailed = None } else model
     let model = if closesBalance msg then { model with Balance = None } else model
     let model = if endsCheckNote msg then { model with TargetCheck = { model.TargetCheck with Note = None } } else model

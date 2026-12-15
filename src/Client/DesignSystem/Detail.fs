@@ -235,6 +235,135 @@ let overviewFetchRow (bank: string) (at: string) : ReactElement =
         ]
     ]
 
+// ============================================
+// Übersicht im Budget-Panel (budgeting-me13q, Skizze „Auge führen“, „Budget am PC, nichts gewählt“)
+// ============================================
+
+/// Inhalt des Budget-Panels ohne gewählte Kategorie, in der Hülle `panelWith` des Aufrufers: Innenabstand 20 × 24 px,
+/// zwischen den Blöcken 20 px, scrollt in sich.
+let budgetOverview (children: ReactElement list) : ReactElement =
+    Html.div [
+        prop.custom ("data-testid", "budget-panel-overview")
+        prop.className "flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-5"
+        prop.children children
+    ]
+
+/// Kopf der Budget-Übersicht: der gezeigte Monat in der Display-Schrift 600, 18 px, darunter `note` 12 px `text-muted`
+/// („Keine Kategorie gewählt“). Kein Heading: der Name der Kategorie bleibt das einzige `h2` im Panel.
+let budgetOverviewHead (month: string) (note: string) : ReactElement =
+    Html.div [
+        prop.custom ("data-testid", "budget-overview-head")
+        prop.children [
+            Html.div [ prop.className $"{Fonts.display} text-lg font-semibold {Colors.textPrimary}"; prop.text month ]
+            Html.div [ prop.className $"{FontSizes.xs} {Colors.textMuted}"; prop.text note ]
+        ]
+    ]
+
+/// Summen-Kacheln (`Stats.panelFigure`) in zwei gleich breiten Spalten, 12 px Abstand.
+let panelFigures (figures: ReactElement list) : ReactElement =
+    Html.div [
+        prop.custom ("data-testid", "budget-overview-figures")
+        prop.className "grid grid-cols-2 gap-3"
+        prop.children figures
+    ]
+
+/// Abschnitt „Braucht dich“ der Budget-Übersicht: Kopf Mono 10 px, gesperrt, `text-muted` wie ein Gruppenkopf der ruhigen
+/// Liste (`ListRoles.groupHeader`), 8 px darunter die Zeilen.
+let needsYouSection (children: ReactElement list) : ReactElement =
+    Html.section [
+        prop.custom ("data-testid", "budget-needs-you")
+        prop.ariaLabel "Braucht dich"
+        prop.children [
+            Html.div [ prop.className $"pb-2 {ListRoles.groupHeader}"; prop.text "Braucht dich" ]
+            yield! children
+        ]
+    ]
+
+/// Farbe einer Zeile in „Braucht dich“: überzogen in `error`, fehlt und Targets prüfen in `attention`.
+type NeedsYouTone =
+    | NeedsError
+    | NeedsAttention
+
+let private needsYouToneClass (tone: NeedsYouTone) : string =
+    match tone with
+    | NeedsError -> Colors.error
+    | NeedsAttention -> Colors.attention
+
+let private needsYouRowShape =
+    $"flex h-12 w-full items-center justify-between gap-3 border-b {Borders.subtle} px-1 text-left " +
+    "cursor-pointer touch-manipulation transition-colors hover:bg-surface-hover"
+
+let private needsYouValue (tone: NeedsYouTone) (value: string) : ReactElement =
+    Html.span [
+        prop.className $"shrink-0 whitespace-nowrap {Fonts.mono} tabular-nums {FontSizes.sm} {needsYouToneClass tone}"
+        prop.children [
+            Html.text $"{value} "
+            Html.span [ prop.ariaHidden true; prop.text "›" ]
+        ]
+    ]
+
+/// Eine Kategorie-Zeile in „Braucht dich“, 48 px hoch mit Linie `border-subtle`: links der Name 14 px `text-primary`,
+/// dahinter `word` 12 px im Ton („überzogen“, „fehlt“), rechts `value` in Mono im Ton mit „ ›“. Die ganze Zeile ist ein
+/// Knopf.
+let needsYouCategoryRow (name: string) (word: string) (tone: NeedsYouTone) (value: string) (onClick: unit -> unit) : ReactElement =
+    Html.button [
+        prop.type' "button"
+        prop.custom ("data-testid", "needs-you-category")
+        prop.ariaLabel $"{name} {word} {value}, Kategorie wählen"
+        prop.className needsYouRowShape
+        prop.onClick (fun _ -> onClick ())
+        prop.children [
+            Html.span [
+                prop.className "flex min-w-0 items-baseline gap-1.5"
+                prop.children [
+                    Html.span [ prop.className $"truncate {FontSizes.sm} {Colors.textPrimary}"; prop.title name; prop.text name ]
+                    Html.span [ prop.className $"shrink-0 whitespace-nowrap {FontSizes.xs} {needsYouToneClass tone}"; prop.text word ]
+                ]
+            ]
+            needsYouValue tone value
+        ]
+    ]
+
+/// „Targets prüfen“ in „Braucht dich“: wie eine Kategorie-Zeile ohne Wort, rechts „<n> ›“ in `attention`.
+let needsYouCheckRow (label: string) (count: string) (onClick: unit -> unit) : ReactElement =
+    Html.button [
+        prop.type' "button"
+        prop.custom ("data-testid", "needs-you-check")
+        prop.ariaLabel $"{count} {label}"
+        prop.className needsYouRowShape
+        prop.onClick (fun _ -> onClick ())
+        prop.children [
+            Html.span [ prop.className $"truncate {FontSizes.sm} {Colors.textPrimary}"; prop.text label ]
+            needsYouValue NeedsAttention count
+        ]
+    ]
+
+/// „Alle <n> mit Fehlbetrag ›“ in „Braucht dich“: Textzeile 14 px in `text-secondary` ohne Betrag, 48 px hoch, ein Knopf.
+let needsYouAllRow (text: string) (onClick: unit -> unit) : ReactElement =
+    Html.button [
+        prop.type' "button"
+        prop.custom ("data-testid", "needs-you-all")
+        prop.className $"{needsYouRowShape} {FontSizes.sm} {Colors.textSecondary}"
+        prop.onClick (fun _ -> onClick ())
+        prop.children [
+            Html.span [
+                prop.className "truncate"
+                prop.children [
+                    Html.text $"{text} "
+                    Html.span [ prop.ariaHidden true; prop.text "›" ]
+                ]
+            ]
+        ]
+    ]
+
+/// Nichts offen in „Braucht dich“: der Satz 14 px in `text-secondary` unter dem Kopf, ohne Linie und ohne Knopf.
+let needsYouNothing (text: string) : ReactElement =
+    Html.div [
+        prop.custom ("data-testid", "needs-you-nothing")
+        prop.className $"py-1 {FontSizes.sm} {Colors.textSecondary}"
+        prop.text text
+    ]
+
 /// Der scrollende Bereich unter dem Kopf (Hinweisleiste, Felder, Historie).
 let scrollBody (children: ReactElement list) : ReactElement =
     Html.div [

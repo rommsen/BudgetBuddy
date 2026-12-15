@@ -125,7 +125,14 @@ const budgetMonth = (key) => ({
         category(5, "Urlaub", 0, 0, 0),
       ],
     },
-    { Name: "Rücklagen mit einem langen Gruppennamen", Categories: Array.from({ length: 30 }, (_, i) => category(10 + i, `Kategorie ${i + 1}`, 10, 0, 10)) },
+    // budgeting-me13q: die letzten sechs Rücklagen mit Fehlbetrag, damit „Braucht dich“ im Panel ohne Auswahl über fünf
+    // Kategorien hinausgeht und die Zeile „Alle 7 mit Fehlbetrag“ steht.
+    {
+      Name: "Rücklagen mit einem langen Gruppennamen",
+      Categories: Array.from({ length: 30 }, (_, i) =>
+        category(10 + i, `Kategorie ${i + 1}`, 10, 0, 10, i >= 24 ? { Target: monthly(60), Underfunded: eur(50) } : {})
+      ),
+    },
   ],
 });
 const BUDGET_ORDER = budgetMonth(CURRENT).Groups.flatMap((g) => g.Categories.map((c) => c.Id));
@@ -1034,17 +1041,26 @@ export const STATES = [
   // Einträgen (Targets anwenden, Überzogene decken) und einem erledigten (Targets geprüft).
   // budgeting-c9z7h: Pillen Verfügbar in drei Tönen (Geld da, 0, Minus), „überzogen“ an Essen, „fehlt“ an der langen
   // Kategorie, Gruppenköpfe mit dem langen Gruppennamen und fünfstelligen Summen (Alltag), zum Einklappen.
+  // budgeting-me13q: am PC das Panel ohne Auswahl mit Monat, vier fünfstelligen Summen und „Braucht dich“ (überzogen,
+  // fehlt, „Alle 7 mit Fehlbetrag“).
   {
     name: "budget",
     route: "/budget",
     widths: [HANDY_WIDTH, PC_WIDTH],
     mock: mockBudget,
-    open: async (page) => {
+    open: async (page, { mobile, width }) => {
       await openBudget(page);
       await page.locator('[data-testid="budget-to-be-budgeted"]:visible').getByText("-12.345,67 €").waitFor();
       await page.locator('[data-testid="month-start-bar"]:visible [data-testid="month-start-apply"][data-state="open"]').waitFor();
       await page.locator('[data-testid="budget-overdrawn"]:visible').first().waitFor();
       await page.locator('[data-testid="budget-group-available"]:visible').getByText("13.933,17 €").waitFor();
+      // budgeting-me13q: am PC das Panel ohne Auswahl mit fünfstelligen Summen und „Braucht dich“ samt „Alle 7 mit Fehlbetrag“.
+      // Das Panel steht erst ab 1024 px (der Tasten-Sweep besucht den Zustand auch bei 900 px).
+      if (!mobile && width >= 1024) {
+        const overview = page.locator('[data-testid="budget-panel-overview"]');
+        await overview.getByText("14.245,67 €").first().waitFor();
+        await overview.locator('[data-testid="needs-you-all"]').getByText("Alle 7 mit Fehlbetrag").waitFor();
+      }
     },
   },
   // budgeting-q8m4z: Zu verteilen im Minus wird im Kopf zum Knopf „Ausgleichen ›“, der Kopf bleibt eine Zeile. Ein dreistelliges
@@ -1192,7 +1208,8 @@ export const STATES = [
     // Am PC hat das Popover einen Fuß, am Handy wählt ein Tipp im Sheet ohne Knopf.
     primary: (page, { mobile }) => (mobile ? null : page.locator('[data-testid="category-picker-footer-hint"]:visible')),
   },
-  // budgeting-m1bce: Buchungen im Sheet, ein großer Betrag überlappt bei schmaler Breite nicht.
+  // budgeting-m1bce: Buchungen im Sheet, ein großer Betrag überlappt bei schmaler Breite nicht. budgeting-me13q: am PC
+  // steht der Rückweg „‹ <Monat>“ mit ✕ über dem Kopf des Details.
   {
     name: "budget-buchungen",
     route: "/budget",
@@ -1206,6 +1223,8 @@ export const STATES = [
       await openInspector(page, mobile, "Essen", "Buchungen");
       await page.locator('[data-testid="detail-entry"]:visible').first().waitFor();
       if (!mobile) {
+        // budgeting-me13q: über dem Kopf des Details steht der Rückweg „‹ November 2026“ mit ✕.
+        await page.locator('[data-testid="budget-inspector"] [data-testid="detail-back"]').getByText("November 2026").waitFor();
         const table = await page.locator('[data-testid="budget-page"] table').filter({ visible: true }).count();
         if (table === 0) throw new Error(`Budget-Tabelle bei ${width} px nicht sichtbar`);
       }

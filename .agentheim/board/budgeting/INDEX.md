@@ -12,8 +12,8 @@ Catalog of this bounded context's tasks by status.
 <!-- task-counts:start -->
 - **Backlog:** 4
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 106
+- **Doing:** 0
+- **Done:** 107
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ Catalog of this bounded context's tasks by status.
 
 ### Doing
 <!-- doing-list:start -->
-- **budgeting-me13q** — Budget-Panel ohne Auswahl mit Monatsübersicht und „Braucht dich“, Rückweg aus dem Detail, Gesamtvergleich mit der Skizze (feature) — `doing/budgeting-me13q-budget-liste-fuehrt-das-auge.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **budgeting-me13q** — Budget-Panel ohne Auswahl mit Monatsübersicht und „Braucht dich“, Rückweg aus dem Detail, Gesamtvergleich mit der Skizze (feature) — `done/budgeting-me13q-budget-liste-fuehrt-das-auge.md`
 - **budgeting-xq9zb** — Budget-Kopf mit Block Zu verteilen und Knopf „Verteilen“, Monatserster als eine Zeile mit drei Feldern (feature) — `done/budgeting-xq9zb-budget-kopf-block-und-monatserster.md`
 - **budgeting-c9z7h** — Budget-Liste mit Verfügbar als Pille, „überzogen“ in Rot und Gruppenkopf mit Summen zum Einklappen (feature) — `done/budgeting-c9z7h-budget-liste-pille-und-gruppenkopf.md`
 - **budgeting-j0n8b** — Ladezeit des Budgets je Schritt ins Server-Log schreiben (Messung für die Entscheidung Readmodel) (chore) — `done/budgeting-j0n8b-ladezeit-budget-messen.md`

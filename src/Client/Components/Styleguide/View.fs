@@ -802,11 +802,13 @@ let private statsSection =
                 Html.div [
                     prop.className "grid max-w-md grid-cols-2 gap-3 mb-4"
                     prop.children [
-                        Stats.panelFigure "Zugewiesen" (Html.span [ prop.text "1.250,00 €" ])
-                        Stats.panelFigure "Verfügbar" (Html.span [ prop.className Tokens.Colors.successSoft; prop.text "830,40 €" ])
+                        Stats.panelFigure "Zugewiesen" (Money.panelFigureValue 1250.00m "EUR")
+                        Stats.panelFigure "Verfügbar" (Money.availableFigure 830.40m "EUR")
+                        Stats.panelFigure "Verfügbar" (Money.availableFigure 0m "EUR")
+                        Stats.panelFigure "Verfügbar" (Money.availableFigure -42.10m "EUR")
                     ]
                 ]
-                caption "Stats.panelFigure: Summen-Kachel im Panel ohne Auswahl, ohne Hover. Die Farbe des Werts setzt der Aufrufer, hier neutral und Geld da in success-soft (design-system-y63wj)"
+                caption "Stats.panelFigure: Summen-Kachel im Panel ohne Auswahl, ohne Hover (design-system-y63wj). Der Wert ist Money.panelFigureValue (neutral) oder Money.availableFigure (über 0 success, 0 text-muted, unter 0 error, budgeting-me13q)"
                 Stats.grid [
                     Stats.withIcon "Transaktionen" "1.234" (Icons.banknotes Icons.MD Icons.Default)
                     Stats.withTrend "Importe" "42" (Stats.Trend.Up 12.5m)
@@ -3594,6 +3596,38 @@ let private multiSelectSection =
         // aus dem geladenen Fenster geschoben hat; die Zahlen der Karte rechnen sie mit.
         card "components-multiselect-summary-panel-note" "Mehrfachauswahl: Zusammenfassung mit nicht geladenen" "Eine gewählte Buchung ist gerade nicht in der Liste: der Satz unter „Nach Kategorie“ nennt sie, Summe, Ausgaben, Einnahmen und Kategorien rechnen sie mit (ledger-fp4wn)" [
             summaryPanelDemo (Some "und 1 weitere, gerade nicht in der Liste")
+        ]
+
+        // budgeting-me13q: die Übersicht im Budget-Panel ohne gewählte Kategorie, jede Art Zeile in „Braucht dich“.
+        card "components-detail-budget-overview" "Budget: Übersicht im Panel" "Ohne gewählte Kategorie: Monat (Display 18 px), vier Summen-Kacheln, Braucht dich (überzogen, fehlt, Alle mit Fehlbetrag, Targets prüfen; leer „✓ Nichts offen“) und der Hinweis unten (Skizze „Auge führen“, Budget am PC, nichts gewählt)" [
+            Html.div [
+                prop.className "relative h-[640px] max-w-md overflow-hidden border border-border-default transform-gpu"
+                prop.children [
+                    Detail.budgetOverview [
+                        Detail.budgetOverviewHead "Dezember 2026" "Keine Kategorie gewählt"
+                        Detail.panelFigures [
+                            Stats.panelFigure "Zugewiesen" (Money.panelFigureValue 12480.00m "EUR")
+                            Stats.panelFigure "Aktivität" (Money.panelFigureValue -8215.37m "EUR")
+                            Stats.panelFigure "Verfügbar" (Money.availableFigure 4264.63m "EUR")
+                            Stats.panelFigure "Targets im Monat" (Money.panelFigureValue 11362.18m "EUR")
+                        ]
+                        Detail.needsYouSection [
+                            Detail.needsYouCategoryRow "Essen" "überzogen" Detail.NeedsError "-38,20 €" ignore
+                            Detail.needsYouCategoryRow "Kleidung" "fehlt" Detail.NeedsAttention "60,00 €" ignore
+                            Detail.needsYouAllRow "Alle 7 mit Fehlbetrag" ignore
+                            Detail.needsYouCheckRow "Targets prüfen" "3" ignore
+                        ]
+                        Html.p [
+                            prop.className Tokens.ListRoles.muted
+                            prop.text "Eine Kategorie in der Liste wählen, um Geld, Buchungen, Historie und Target zu sehen."
+                        ]
+                    ]
+                ]
+            ]
+            Html.div [
+                prop.className "mt-4 max-w-md"
+                prop.children [ Detail.needsYouSection [ Detail.needsYouNothing "✓ Nichts offen" ] ]
+            ]
         ]
 
         card "components-detail-empty-panel" "Panel ohne Auswahl" "Ab 1024 px steht das Panel immer; ohne Auswahl ein gedämpfter Satz ohne Aktion (§7.6, §7.12). Das Kassenbuch zeigt dort die Übersicht des Kontos (Karte darunter)." [

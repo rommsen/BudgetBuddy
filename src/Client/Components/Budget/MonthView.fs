@@ -345,7 +345,7 @@ let private mobileGroup (selectedId: System.Guid option) (dispatch: Msg -> unit)
                     "budget-category-row"
                     $"{c.Name} wählen"
                     (selectedId = Some c.Id)
-                    (fun () -> dispatch (SelectCategory c.Id))
+                    (fun () -> dispatch (CategoryRowClicked c.Id))
                     [ Html.span [
                           prop.className ListRoles.mobileLine1
                           prop.children [
@@ -400,7 +400,8 @@ let private desktopRow (selectedId: System.Guid option) (dispatch: Msg -> unit) 
         if isSelected then prop.custom ("aria-current", "true")
         // `budget-row-anchor`: die sticky Leisten verdecken sonst die Zeile, die per Pfeiltaste ins Bild rückt.
         prop.className $"{ListRoles.denseRowHeight} border-b border-border-subtle cursor-pointer budget-row-anchor {rowColor}"
-        prop.onClick (fun _ -> dispatch (SelectCategory c.Id))
+        // Ein Klick auf die gewählte Zeile wählt ab (budgeting-me13q).
+        prop.onClick (fun _ -> dispatch (CategoryRowClicked c.Id))
         prop.children [
             // max-w-0 und w-full: der Name nimmt den Restplatz und kürzt, statt die Tabelle aus
             // der Karte zu drücken (sonst fehlt Verfügbar neben dem Panel).
@@ -413,8 +414,9 @@ let private desktopRow (selectedId: System.Guid option) (dispatch: Msg -> unit) 
                         Html.div [
                             prop.className "flex grow basis-20 min-w-0"
                             prop.children [
-                                Button.listName "budget-category-name" $"{c.Name} wählen" false c.Name (fun () ->
-                                    dispatch (SelectCategory c.Id))
+                                // Der Klick (auch per Enter oder Leertaste) steigt zur Zeile auf, die ihn auswertet. Hier
+                                // nichts dispatchen: ein zweiter `CategoryRowClicked` wählte sofort wieder ab (budgeting-me13q).
+                                Button.listName "budget-category-name" $"{c.Name} wählen" false c.Name ignore
                             ]
                         ]
                         statusBadge c
