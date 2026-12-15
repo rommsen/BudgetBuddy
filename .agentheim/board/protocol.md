@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-15 01:34 -- Batch started: [budgeting-me13q, ledger-dxxj7]
+
+**Type:** Work / Batch start
+**Tasks:** budgeting-me13q - Budget-Panel ohne Auswahl mit Monatsübersicht und „Braucht dich“, Rückweg aus dem Detail, Gesamtvergleich mit der Skizze, ledger-dxxj7 - Kassenbuch Rückweg aus dem Detail („‹ Übersicht“, zweiter Klick wählt ab), kurze Tastenleiste mit „Alle Kürzel“, Gesamtvergleich mit der Skizze
+**Parallel:** yes (2 workers; beide berühren voraussichtlich styleguide.md, layout-states.mjs und Detail.fs, Integration nacheinander)
+
+---
+
 ## 2026-12-15 01:34 -- Review-Lauf: 2f6bc739..dc146e2d (budgeting-xq9zb, ledger-rd7gb)
 
 **Type:** Review / Review-Lauf

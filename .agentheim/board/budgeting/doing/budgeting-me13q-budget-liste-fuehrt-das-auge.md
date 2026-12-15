@@ -1,7 +1,7 @@
 ---
 id: budgeting-me13q
 title: Budget-Panel ohne Auswahl mit Monatsübersicht und „Braucht dich“, Rückweg aus dem Detail, Gesamtvergleich mit der Skizze
-status: todo
+status: doing
 type: feature
 context: budgeting
 created: 2026-12-14
