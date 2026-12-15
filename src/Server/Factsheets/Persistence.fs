@@ -185,27 +185,30 @@ let tryLoadFactsheetOn (conn: SqliteConnection) (id: Guid) : Factsheet option =
     |> Seq.tryHead
     |> Option.map factsheetOfRow
 
-/// Legt einen Steckbrief an, Anlage- und Änderungszeitpunkt sind `at`.
-let insertFactsheetOn (conn: SqliteConnection) (id: Guid) (save: FactsheetSave) (at: DateTime) : unit =
+/// Legt einen Steckbrief in der Transaktion `tx` an, Anlage- und Änderungszeitpunkt sind `at`.
+let insertFactsheetOn (conn: SqliteConnection) (tx: SqliteTransaction) (id: Guid) (save: FactsheetSave) (at: DateTime) : unit =
     conn.Execute(
         """INSERT INTO factsheets (factsheet_id, category_id, kind, state, provider, customer_number, runs_until, renews_months, notice_count,
                   notice_unit, portal_url, cancellation_url, note, person_id, created_at, changed_at)
            VALUES (@factsheet_id, @category_id, @kind, @state, @provider,
              @customer_number, @runs_until, @renews_months, @notice_count, @notice_unit, @portal_url, @cancellation_url,
              @note, @person_id, @created_at, @changed_at)""",
-        factsheetParameters id save at at
+        factsheetParameters id save at at,
+        tx
     )
     |> ignore
 
-/// Ersetzt alle Felder eines Steckbriefs, der Anlagezeitpunkt bleibt. `false`, wenn es ihn nicht gibt.
-let updateFactsheetOn (conn: SqliteConnection) (id: Guid) (save: FactsheetSave) (at: DateTime) : bool =
+/// Ersetzt in der Transaktion `tx` alle Felder eines Steckbriefs, der Anlagezeitpunkt bleibt. `false`, wenn es ihn
+/// nicht gibt.
+let updateFactsheetOn (conn: SqliteConnection) (tx: SqliteTransaction) (id: Guid) (save: FactsheetSave) (at: DateTime) : bool =
     conn.Execute(
         """UPDATE factsheets SET category_id = @category_id, kind = @kind, state = @state, provider = @provider,
                customer_number = @customer_number, runs_until = @runs_until, renews_months = @renews_months,
                notice_count = @notice_count, notice_unit = @notice_unit, portal_url = @portal_url,
                cancellation_url = @cancellation_url, note = @note, person_id = @person_id, changed_at = @changed_at
            WHERE factsheet_id = @factsheet_id""",
-        factsheetParameters id save at at
+        factsheetParameters id save at at,
+        tx
     ) = 1
 
 /// Löscht einen Steckbrief. `false`, wenn es ihn nicht gibt.
@@ -229,6 +232,12 @@ let loadPersonsOn (conn: SqliteConnection) : Person list =
     |> Seq.map (fun r -> { Id = Guid.Parse r.person_id; Name = r.name; Position = int r.position })
     |> List.ofSeq
 
+/// Die Ids aller Personen, gelesen in der Transaktion `tx`.
+let personIdsOn (conn: SqliteConnection) (tx: SqliteTransaction) : Set<Guid> =
+    conn.Query<string>("SELECT person_id FROM factsheet_persons", transaction = tx)
+    |> Seq.map Guid.Parse
+    |> Set.ofSeq
+
 /// Legt eine Person am Ende der Reihenfolge an.
 let insertPersonOn (conn: SqliteConnection) (id: Guid) (name: string) : unit =
     conn.Execute(
@@ -242,6 +251,11 @@ let insertPersonOn (conn: SqliteConnection) (id: Guid) (name: string) : unit =
 let renamePersonOn (conn: SqliteConnection) (id: Guid) (name: string) : bool =
     conn.Execute("UPDATE factsheet_persons SET name = @name WHERE person_id = @id", {| id = string id; name = name |}) = 1
 
-/// Löscht eine Person. `false`, wenn es sie nicht gibt.
-let deletePersonOn (conn: SqliteConnection) (id: Guid) : bool =
-    conn.Execute("DELETE FROM factsheet_persons WHERE person_id = @id", {| id = string id |}) = 1
+/// Löscht eine Person in einer Anweisung, nur wenn kein Steckbrief auf sie zeigt. `false`, wenn es sie nicht gibt oder
+/// noch ein Steckbrief auf sie zeigt.
+let deleteUnusedPersonOn (conn: SqliteConnection) (id: Guid) : bool =
+    conn.Execute(
+        """DELETE FROM factsheet_persons
+           WHERE person_id = @id AND NOT EXISTS (SELECT 1 FROM factsheets WHERE person_id = @id)""",
+        {| id = string id |}
+    ) = 1
