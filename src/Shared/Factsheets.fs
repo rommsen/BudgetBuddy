@@ -222,11 +222,14 @@ type FactsheetView = {
     FactsheetsOnCategory: int
 }
 
-/// Eine aktive Kategorie ohne Steckbrief: der Eingangskorb.
+/// Eine aktive Kategorie ohne Steckbrief: im Eingangskorb oder, wenn als „Keiner nötig“ markiert, in dieser Liste.
 type CategoryWithoutFactsheet = { CategoryId: Guid; CategoryName: string; GroupName: string }
 
 /// Das Lesemodell der Seite Steckbriefe.
 type FactsheetOverview = {
     Factsheets: FactsheetView list
+    /// Der Eingangskorb: aktive Kategorien ohne Steckbrief, die nicht als „Keiner nötig“ markiert sind.
     CategoriesWithoutFactsheet: CategoryWithoutFactsheet list
+    /// Aktive Kategorien ohne Steckbrief, die als „Keiner nötig“ markiert sind (factsheets-aa7y2), zum Zurückholen.
+    NoFactsheetNeeded: CategoryWithoutFactsheet list
 }

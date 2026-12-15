@@ -48,17 +48,27 @@ Die Steckbriefe hängen am Budget und am Kassenbuch und kommen ohne sie nicht au
 - **Übersicht der Steckbriefe**: Karten mit Logo, Betrag und Rhythmus, nach Art filterbar. Ein Klick zeigt die
   Details. Vorbild für das Bild im Kopf ist Wallos.
 - **Kategorien ohne Steckbrief**: der Eingangskorb, im Lesemodell (ohne Aufrufer in der Produktion, angeschlossen erst mit factsheets-rxszj)
-  die Kategorien der Seite Kategorien ohne die in BB deaktivierten und ohne die mit Steckbrief. Eine Erkennung
+  die Kategorien der Seite Kategorien ohne die in BB deaktivierten, ohne die mit Steckbrief und ohne die als
+  „Keiner nötig“ markierten. Die markierten stehen im Lesemodell in der eigenen Liste `NoFactsheetNeeded` (Id, Name,
+  Gruppe), damit die Seite sie zeigen und zurückholen kann (ohne Aufrufer in der Produktion, angeschlossen erst mit factsheets-rxszj). Eine Erkennung
   wiederkehrender Abbuchungen gibt es nicht.
 - **Vertrag**: immer die Fachseite (der Handyvertrag). Für Absprachen zwischen Diensten heißt es „Schnittstelle“. Im
   Code ist „Vertrag“ für JSON-Verträge belegt.
 - **Lesemodell der Steckbriefe**: `FactsheetApi.getFactsheetOverview` (ohne Aufrufer in der Produktion, angeschlossen erst mit factsheets-rxszj)
   liefert alle Steckbriefe mit Name und Gruppe der Kategorie, dem Target der Kategorie im laufenden Monat (Betrag,
   Rhythmus, Monatswert über `monthlyValue`, ohne Target kein Betrag), dem Namen der Person, dem Kündigungstermin für
-  heute und der Zahl der Steckbriefe an derselben Kategorie, dazu die Kategorien ohne Steckbrief. Jeder Steckbrief
+  heute und der Zahl der Steckbriefe an derselben Kategorie, dazu die Kategorien ohne Steckbrief und die als „Keiner nötig“
+  markierten. Jeder Steckbrief
   trägt dort den Zustand seiner Kategorie (`AnchorState`: aktiv, in BB deaktiviert, in YNAB gelöscht, nicht in BBs
   Liste; ohne Aufrufer in der Produktion, angeschlossen erst mit factsheets-rxszj), und ohne Eintrag in BBs Liste fehlt
   der Name der Kategorie.
+- **Keiner nötig**: die Markierung einer Kategorie, die nie einen Steckbrief braucht (Essen, Friseur), als Zustand in
+  der Tabelle `factsheet_not_needed` mit Kategorie-Id und Zeitpunkt der Markierung, ohne Aufrufer in der Produktion, angeschlossen erst mit factsheets-rxszj.
+  Markieren über `markNoFactsheetNeeded` geht nur an einer Kategorie, an die ein Steckbrief dürfte, und lehnt
+  unbekannte und nicht anheftbare Kategorien mit konkreter Meldung ab (`Server.Validation.validateNoFactsheetNeeded`,
+  ohne Aufrufer in der Produktion, angeschlossen erst mit factsheets-rxszj). Zweimal markieren und `unmarkNoFactsheetNeeded` an einer nicht
+  markierten Kategorie enden ohne Fehler (ohne Aufrufer in der Produktion, angeschlossen erst mit factsheets-rxszj). Wird an einer markierten
+  Kategorie ein Steckbrief gespeichert, entfällt die Markierung im selben Schreibvorgang (ohne Aufrufer in der Produktion, angeschlossen erst mit factsheets-rxszj).
 
 ## Aggregates
 - **Steckbrief**: gehört zu genau einer Kategorie und hat genau eine Art und einen Zustand. Zustand und kein Ereignis
@@ -68,12 +78,16 @@ Die Steckbriefe hängen am Budget und am Kassenbuch und kommen ohne sie nicht au
   eines Vertrags ist der Zustand beendet. Eine abgelehnte Eingabe meldet alle Gründe auf einmal und speichert nichts
   (ohne Aufrufer in der Produktion, angeschlossen erst mit factsheets-rxszj). `factsheets` schreibt in keine Tabelle von `budgeting` oder `ledger`
   und hängt nichts an `events`.
+- **Markierung Keiner nötig**: eine Zeile je Kategorie in `factsheet_not_needed`, Zustand und kein Ereignis
+  (ADR 0083), geschrieben über `markNoFactsheetNeeded`, `unmarkNoFactsheetNeeded` und `saveFactsheet`
+  (ohne Aufrufer in der Produktion, angeschlossen erst mit factsheets-rxszj). Auch diese Wege schreiben in keine Tabelle von `budgeting` oder
+  `ledger` und hängen nichts an `events` (ohne Aufrufer in der Produktion, angeschlossen erst mit factsheets-rxszj).
 
 ## Key events
 Keine. Ein Steckbrief bewegt kein Geld (ADR 0083).
 
 ## Key commands
-Im Vertrag `FactsheetApi` (factsheets-bzan0), ohne Aufrufer in der Produktion, angeschlossen erst mit factsheets-rxszj: `saveFactsheet` (anlegen ohne Id oder als Ganzes bearbeiten), `deleteFactsheet`, `addPerson`, `renamePerson`, `removePerson`.
+Im Vertrag `FactsheetApi` (factsheets-bzan0 und factsheets-aa7y2), ohne Aufrufer in der Produktion, angeschlossen erst mit factsheets-rxszj: `saveFactsheet` (anlegen ohne Id oder als Ganzes bearbeiten), `deleteFactsheet`, `addPerson`, `renamePerson`, `removePerson`, `markNoFactsheetNeeded` und `unmarkNoFactsheetNeeded`.
 
 ## Relationships with other contexts
 - **Liest `budgeting`**: Kategorienliste und Target (Betrag, Rhythmus). Schreibt dort nichts.

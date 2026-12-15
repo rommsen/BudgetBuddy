@@ -710,4 +710,11 @@ type FactsheetApi = {
 
     /// Person löschen. Abgelehnt mit der Zahl, solange Steckbriefe auf sie zeigen.
     removePerson: System.Guid -> Async<Result<unit, string>>
+
+    /// Kategorie als „Keiner nötig“ markieren (factsheets-aa7y2): sie verlässt den Eingangskorb. Nur an einer
+    /// Kategorie, an die ein Steckbrief dürfte; zweimal markieren ist kein Fehler.
+    markNoFactsheetNeeded: System.Guid -> Async<Result<unit, string list>>
+
+    /// Die Markierung „Keiner nötig“ aufheben: die Kategorie steht wieder im Eingangskorb. Ohne Markierung kein Fehler.
+    unmarkNoFactsheetNeeded: System.Guid -> Async<Result<unit, string>>
 }

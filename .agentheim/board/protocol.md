@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-15 13:12 -- Task verified and completed: factsheets-aa7y2 - "„Keiner nötig“ im Server: Kategorien aus dem Eingangskorb nehmen und zurückholen, Lesemodell ohne sie plus Liste der ausgeblendeten"
+
+**Type:** Work / Task completion
+**Task:** factsheets-aa7y2 - "„Keiner nötig“ im Server: Kategorien aus dem Eingangskorb nehmen und zurückholen, Lesemodell ohne sie plus Liste der ausgeblendeten"
+**Summary:** Kategorien lassen sich im Server als „Keiner nötig“ markieren und zurückholen (Zustand in factsheet_not_needed, kein Ereignis). Das Lesemodell lässt markierte Kategorien aus dem Eingangskorb weg und führt sie in der eigenen Liste NoFactsheetNeeded, ein gespeicherter Steckbrief hebt die Markierung im selben Schreibvorgang auf, ohne Aufrufer in der Produktion, angeschlossen erst mit factsheets-rxszj.
+**Duration:** (unknown)
+**Verification:** PASS (iteration 1)
+**Files changed:** 0
+**Tests added:** 0
+**ADRs written:** none
+
+---
+
 ## 2026-12-15 13:03 -- Modeling / Captured: design-system-n7q3d - „Braucht dich“ in Budget und Kassenbuch gleich, Abschnittskopf wie im Budget, Erledigtes grün wie im Kassenbuch
 
 **Type:** Modeling / Capture

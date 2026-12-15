@@ -1102,6 +1102,7 @@ let RenewsByMonthsMax = 120
 
 let FactsheetCategoryUnknownText = "Die Kategorie gibt es in BBs Kategorienliste nicht."
 let FactsheetPersonUnknownText = "Die Person gibt es nicht mehr."
+let FactsheetCategoryNotAnchorableText = "Diese Kategorie bekommt keinen Steckbrief (intern, „Zuweisen“ oder in YNAB gelöscht)."
 let FactsheetProviderRequiredText = "Bei Versicherung, Abo und sonstigem Vertrag ist der Anbieter Pflicht."
 let FactsheetProviderTooLongText = $"Der Anbieter hat höchstens {FactsheetProviderMaxLength} Zeichen."
 let FactsheetCustomerNumberTooLongText = $"Die Kunden- oder Vertragsnummer hat höchstens {FactsheetCustomerNumberMaxLength} Zeichen."
@@ -1188,6 +1189,13 @@ let validateFactsheet (knownCategories: Set<Guid>) (knownPersons: Set<Guid>) (ra
           yield! urlErrors FactsheetCancellationUrlInvalidText FactsheetCancellationUrlTooLongText save.CancellationUrl
           yield! tooLong FactsheetNoteMaxLength FactsheetNoteTooLongText save.Note ]
     if errors.IsEmpty then Ok save else Error errors
+
+/// Prüft das Markieren als „Keiner nötig“ (factsheets-aa7y2): `listedCategories` sind alle Kategorien in BBs
+/// Kategorienliste, `anchorCategories` die, an die ein Steckbrief dürfte. Ok trägt die Kategorie-Id.
+let validateNoFactsheetNeeded (listedCategories: Set<Guid>) (anchorCategories: Set<Guid>) (categoryId: Guid) : Result<Guid, string list> =
+    if anchorCategories.Contains categoryId then Ok categoryId
+    elif listedCategories.Contains categoryId then Error [ FactsheetCategoryNotAnchorableText ]
+    else Error [ FactsheetCategoryUnknownText ]
 
 /// Prüft den Namen einer Person: ohne Rand 1 bis 80 Zeichen, eindeutig ohne Rücksicht auf Groß- und Kleinschreibung.
 /// `otherNames` sind die Namen der übrigen Personen. Ok trägt den Namen ohne Rand.

@@ -133,6 +133,20 @@ let validationTests =
             Expect.equal (validatePersonName [] (String('k', 81))) (Error [ PersonNameLengthText ]) "81"
             Expect.equal (validatePersonName [] "   ") (Error [ PersonNameLengthText ]) "leer"
             Expect.equal (validatePersonName [ "Kim" ] "kim") (Error [ PersonNameTakenText ]) "doppelt"
+
+        // factsheets-aa7y2: „Keiner nötig“ nur an einer Kategorie, an die ein Steckbrief dürfte.
+        testCase "„Keiner nötig“ geht nur an einer anheftbaren Kategorie, sonst mit konkreter Meldung" <| fun () ->
+            let internalOne = Guid.NewGuid()
+            let listedIds = Set.ofList [ category; internalOne ]
+            Expect.equal (validateNoFactsheetNeeded listedIds known category) (Ok category) "anheftbar"
+            Expect.equal
+                (validateNoFactsheetNeeded listedIds known internalOne)
+                (Error [ FactsheetCategoryNotAnchorableText ])
+                "in der Liste, aber nicht anheftbar"
+            Expect.equal
+                (validateNoFactsheetNeeded listedIds known (Guid.NewGuid()))
+                (Error [ FactsheetCategoryUnknownText ])
+                "unbekannt"
     ]
 
 let private listed (group: Guid option) (name: string) : Server.Budgeting.CategoryList.ListedCategory =
@@ -156,7 +170,8 @@ let private emptyLayout : CategoryLayout = { Deactivated = Set.empty; Deactivate
 let private overviewOfList (list: Server.Budgeting.CategoryList.CategoryList) (layout: CategoryLayout) (factsheets: Factsheet list) =
     Server.Factsheets.QueryHandlers.overviewOf
         (DateTime(2026, 12, 15))
-        { List = list; Layout = layout; Targets = Map.empty; Factsheets = factsheets; Persons = [] }
+        { List = list; Layout = layout; Targets = Map.empty; Factsheets = factsheets; Persons = []
+          NoFactsheetNeeded = Set.empty }
 
 [<Tests>]
 let pureOverviewTests =
@@ -498,4 +513,91 @@ let factsheetTests =
                 ((overview api).Factsheets |> List.exactlyOne).Deadline
                 (CancelBy (DateTime(2027, 12, 15), DateTime(2027, 12, 14)))
                 "Berliner Tag"
+    ]
+
+/// Die Kategorien im Eingangskorb und in „Keiner nötig“ als (Id, Name, Gruppe).
+let private inboxAndNotNeeded (api: Shared.Api.FactsheetApi) =
+    let o = overview api
+    let rows (cs: CategoryWithoutFactsheet list) = cs |> List.map (fun c -> c.CategoryId, c.CategoryName, c.GroupName)
+    rows o.CategoriesWithoutFactsheet, rows o.NoFactsheetNeeded
+
+[<Tests>]
+let noFactsheetNeededTests =
+    testList "„Keiner nötig“ über FactsheetApi (factsheets-aa7y2)" [
+        testCase "eine markierte Kategorie verlässt den Eingangskorb und kommt nach dem Aufheben zurück" <| fun () ->
+            let anchor, connect = FactsheetFixture.isolated ()
+            use _ = anchor
+            let api = FactsheetFixture.api connect
+            let food, phone = match withCategories connect [ "Lebensmittel"; "Handy" ] with [ a; b ] -> a, b | _ -> failwith "zwei"
+            Expect.equal (api.markNoFactsheetNeeded food |> run) (Ok ()) "markiert"
+            Expect.equal
+                (inboxAndNotNeeded api)
+                ([ phone, "Handy", "Verträge" ], [ food, "Lebensmittel", "Verträge" ])
+                "nur noch in „Keiner nötig“"
+            Expect.equal (api.unmarkNoFactsheetNeeded food |> run) (Ok ()) "aufgehoben"
+            Expect.equal
+                (inboxAndNotNeeded api)
+                ([ food, "Lebensmittel", "Verträge"; phone, "Handy", "Verträge" ], [])
+                "wieder im Eingangskorb"
+
+        testCase "unbekannte und nicht anheftbare Kategorien werden mit konkreter Meldung abgelehnt, nichts gespeichert" <| fun () ->
+            let anchor, connect = FactsheetFixture.isolated ()
+            use _ = anchor
+            let api = FactsheetFixture.api connect
+            withCategories connect [ "Strom" ] |> ignore
+            let deleted : Server.Budgeting.CategoryList.ListedCategory =
+                { Id = YnabCategoryId (Guid.NewGuid()); GroupId = Some group; Name = "Altvertrag"
+                  Kind = Server.Budgeting.CategoryList.Normal; Position = 5; HiddenInYnab = false; DeletedInYnab = true }
+            Server.Budgeting.CategoryList.upsertOn anchor ([], [ deleted ])
+            Expect.equal (api.markNoFactsheetNeeded (Guid.NewGuid()) |> run) (Error [ FactsheetCategoryUnknownText ]) "unbekannt"
+            Expect.equal
+                (api.markNoFactsheetNeeded (idOf deleted) |> run)
+                (Error [ FactsheetCategoryNotAnchorableText ])
+                "in YNAB gelöscht"
+            Expect.equal (countOf anchor "factsheet_not_needed") 0L "nichts gespeichert"
+
+        testCase "zweimal markieren und aufheben ohne Markierung enden ohne Fehler" <| fun () ->
+            let anchor, connect = FactsheetFixture.isolated ()
+            use _ = anchor
+            let api = FactsheetFixture.api connect
+            let hair, gym = match withCategories connect [ "Friseur"; "Sport" ] with [ a; b ] -> a, b | _ -> failwith "zwei"
+            Expect.equal (api.markNoFactsheetNeeded hair |> run) (Ok ()) "erstes Mal"
+            Expect.equal (api.markNoFactsheetNeeded hair |> run) (Ok ()) "zweites Mal"
+            Expect.equal (countOf anchor "factsheet_not_needed") 1L "eine Markierung"
+            Expect.equal (api.unmarkNoFactsheetNeeded gym |> run) (Ok ()) "nie markiert"
+            Expect.equal (api.unmarkNoFactsheetNeeded (Guid.NewGuid()) |> run) (Ok ()) "unbekannt"
+            Expect.equal
+                (inboxAndNotNeeded api)
+                ([ gym, "Sport", "Verträge" ], [ hair, "Friseur", "Verträge" ])
+                "Zustand danach"
+
+        testCase "ein Steckbrief an einer markierten Kategorie hebt die Markierung auf, ein abgelehnter nicht" <| fun () ->
+            let anchor, connect = FactsheetFixture.isolated ()
+            use _ = anchor
+            let api = FactsheetFixture.api connect
+            let gym = withCategories connect [ "Sport" ] |> List.head
+            api.markNoFactsheetNeeded gym |> run |> ok "markiert"
+            Expect.equal
+                (api.saveFactsheet { newFactsheetSave gym Free with PortalUrl = Some "ftp://example.org" } |> run)
+                (Error [ FactsheetPortalUrlInvalidText ])
+                "abgelehnt"
+            Expect.equal (inboxAndNotNeeded api) ([], [ gym, "Sport", "Verträge" ]) "Markierung bleibt nach Ablehnung"
+            api.saveFactsheet { newFactsheetSave gym Subscription with Provider = Some "Beispiel Studio" } |> run |> ok "anlegen" |> ignore
+            Expect.equal (inboxAndNotNeeded api) ([], []) "weder im Eingangskorb noch in „Keiner nötig“"
+            Expect.equal (countOf anchor "factsheet_not_needed") 0L "Markierung gelöscht"
+            Expect.equal ((overview api).Factsheets |> List.map (fun v -> v.Factsheet.CategoryId)) [ gym ] "Steckbrief da"
+
+        testCase "Markieren, Aufheben und Anlegen an einer markierten Kategorie schreiben weder in events noch in budgeting oder ledger" <| fun () ->
+            let anchor, connect = FactsheetFixture.isolated ()
+            use _ = anchor
+            let api = FactsheetFixture.api connect
+            let category = withCategories connect [ "Kino" ] |> List.head
+            let tables = [ "events"; "budget_category_list_categories"; "budget_category_list_groups"; "budget_category_layout"; "ledger_entries"; "ledger_categories" ]
+            let snapshot () = tables |> List.map (fun t -> t, countOf anchor t)
+            let before = snapshot ()
+            api.markNoFactsheetNeeded category |> run |> ok "markieren"
+            api.unmarkNoFactsheetNeeded category |> run |> ok "aufheben"
+            api.markNoFactsheetNeeded category |> run |> ok "wieder markieren"
+            api.saveFactsheet { newFactsheetSave category Free with Note = Some "Kinokarte" } |> run |> ok "anlegen" |> ignore
+            Expect.equal (snapshot ()) before "keine Zeile in fremden Tabellen und kein Ereignis"
     ]
