@@ -167,11 +167,23 @@ let private sheetOn (categoryId: Guid) : Factsheet =
 
 let private emptyLayout : CategoryLayout = { Deactivated = Set.empty; DeactivatedGroups = Set.empty; Orders = Map.empty }
 
-let private overviewOfList (list: Server.Budgeting.CategoryList.CategoryList) (layout: CategoryLayout) (factsheets: Factsheet list) =
+let private overviewMarked
+    (list: Server.Budgeting.CategoryList.CategoryList)
+    (layout: CategoryLayout)
+    (factsheets: Factsheet list)
+    (marked: Set<Guid>)
+    =
     Server.Factsheets.QueryHandlers.overviewOf
         (DateTime(2026, 12, 15))
         { List = list; Layout = layout; Targets = Map.empty; Factsheets = factsheets; Persons = []
-          NoFactsheetNeeded = Set.empty }
+          NoFactsheetNeeded = marked }
+
+let private overviewOfList (list: Server.Budgeting.CategoryList.CategoryList) (layout: CategoryLayout) (factsheets: Factsheet list) =
+    overviewMarked list layout factsheets Set.empty
+
+/// Die Namen im Eingangskorb und in „Keiner nötig“.
+let private inboxAndNotNeededNames (o: FactsheetOverview) =
+    o.CategoriesWithoutFactsheet |> List.map (fun c -> c.CategoryName), o.NoFactsheetNeeded |> List.map (fun c -> c.CategoryName)
 
 [<Tests>]
 let pureOverviewTests =
@@ -237,6 +249,39 @@ let pureOverviewTests =
                 (Server.Factsheets.QueryHandlers.anchorCategoryIds list)
                 (Set.ofList [ idOf normal; idOf ungrouped ])
                 "Normal und nicht gelöscht"
+
+        // factsheets-aa7y2, vom Worker entschieden: Deaktivieren geht vor der Markierung.
+        testCase "eine markierte und deaktivierte Kategorie steht weder im Eingangskorb noch in „Keiner nötig“" <| fun () ->
+            let g = listedGroup "Verträge"
+            let off = listed (Some g.Id) "Zeitung"
+            let list : Server.Budgeting.CategoryList.CategoryList =
+                { Groups = [ { Group = g; Categories = [ off ] } ]; Ungrouped = [] }
+            let layout = { emptyLayout with Deactivated = Set.ofList [ idOf off ] }
+            Expect.equal (inboxAndNotNeededNames (overviewMarked list layout [] (Set.ofList [ idOf off ]))) ([], []) "in keiner Liste"
+
+        // factsheets-aa7y2, vom Worker entschieden: ein Steckbrief geht vor der Markierung.
+        testCase "eine markierte Kategorie mit Steckbrief steht in keiner der beiden Listen, ohne ihn in „Keiner nötig“" <| fun () ->
+            let g = listedGroup "Verträge"
+            let gym = listed (Some g.Id) "Sport"
+            let list : Server.Budgeting.CategoryList.CategoryList =
+                { Groups = [ { Group = g; Categories = [ gym ] } ]; Ungrouped = [] }
+            let marked = Set.ofList [ idOf gym ]
+            Expect.equal
+                (inboxAndNotNeededNames (overviewMarked list emptyLayout [ sheetOn (idOf gym) ] marked))
+                ([], [])
+                "mit Steckbrief in keiner Liste"
+            Expect.equal (inboxAndNotNeededNames (overviewMarked list emptyLayout [] marked)) ([], [ "Sport" ]) "ohne Steckbrief in „Keiner nötig“"
+
+        testCase "eine markierte, aktive Kategorie ohne Steckbrief steht in „Keiner nötig“ und nicht im Eingangskorb" <| fun () ->
+            let g = listedGroup "Verträge"
+            let food = listed (Some g.Id) "Lebensmittel"
+            let phone = listed (Some g.Id) "Handy"
+            let list : Server.Budgeting.CategoryList.CategoryList =
+                { Groups = [ { Group = g; Categories = [ food; phone ] } ]; Ungrouped = [] }
+            Expect.equal
+                (inboxAndNotNeededNames (overviewMarked list emptyLayout [] (Set.ofList [ idOf food ])))
+                ([ "Handy" ], [ "Lebensmittel" ])
+                "nur die markierte in „Keiner nötig“"
     ]
 
 [<Tests>]
@@ -521,9 +566,10 @@ let private inboxAndNotNeeded (api: Shared.Api.FactsheetApi) =
     let rows (cs: CategoryWithoutFactsheet list) = cs |> List.map (fun c -> c.CategoryId, c.CategoryName, c.GroupName)
     rows o.CategoriesWithoutFactsheet, rows o.NoFactsheetNeeded
 
+// factsheets-aa7y2
 [<Tests>]
 let noFactsheetNeededTests =
-    testList "„Keiner nötig“ über FactsheetApi (factsheets-aa7y2)" [
+    testList "„Keiner nötig“ über FactsheetApi" [
         testCase "eine markierte Kategorie verlässt den Eingangskorb und kommt nach dem Aufheben zurück" <| fun () ->
             let anchor, connect = FactsheetFixture.isolated ()
             use _ = anchor
@@ -586,6 +632,17 @@ let noFactsheetNeededTests =
             Expect.equal (inboxAndNotNeeded api) ([], []) "weder im Eingangskorb noch in „Keiner nötig“"
             Expect.equal (countOf anchor "factsheet_not_needed") 0L "Markierung gelöscht"
             Expect.equal ((overview api).Factsheets |> List.map (fun v -> v.Factsheet.CategoryId)) [ gym ] "Steckbrief da"
+
+        testCase "ein bestehender Steckbrief, an eine markierte Kategorie umgehängt, hebt deren Markierung auf" <| fun () ->
+            let anchor, connect = FactsheetFixture.isolated ()
+            use _ = anchor
+            let api = FactsheetFixture.api connect
+            let gym, cinema = match withCategories connect [ "Sport"; "Kino" ] with [ a; b ] -> a, b | _ -> failwith "zwei"
+            let id = api.saveFactsheet { newFactsheetSave gym Free with Note = Some "Karte" } |> run |> ok "anlegen"
+            api.markNoFactsheetNeeded cinema |> run |> ok "markiert"
+            api.saveFactsheet { newFactsheetSave cinema Free with Id = Some id; Note = Some "Karte" } |> run |> ok "umhängen" |> ignore
+            Expect.equal (inboxAndNotNeeded api) ([ gym, "Sport", "Verträge" ], []) "Kino in keiner Liste, Sport wieder im Eingangskorb"
+            Expect.equal (countOf anchor "factsheet_not_needed") 0L "Markierung gelöscht"
 
         testCase "Markieren, Aufheben und Anlegen an einer markierten Kategorie schreiben weder in events noch in budgeting oder ledger" <| fun () ->
             let anchor, connect = FactsheetFixture.isolated ()
