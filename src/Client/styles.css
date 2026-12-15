@@ -72,6 +72,9 @@
   --color-report-bar-running: #3a3a5e;
   /* Schatten der festen ersten Spalte am Handy, wenn die Monate darunter wischen (Skizze Board C). */
   --shadow-sticky-column: 4px 0 6px -4px rgba(0, 0, 0, 0.6);
+  /* Karte hebt sich beim Hover (§6, design-system-hcexn, Skizze der Steckbriefe „anheben“): weicher Schatten nach
+     unten und ein Ring 1 px in der Rahmenfarbe. */
+  --shadow-card-lift: 0 10px 24px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--color-border-default);
 
   /* Glow nur an der Hauptaktion und an Rückmeldungen (ADR 0087 Punkt 6). */
   --shadow-glow-accent: 0 0 20px color-mix(in srgb, var(--color-accent) 50%, transparent);

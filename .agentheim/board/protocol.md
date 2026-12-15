@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-15 14:00 -- Task verified and completed: design-system-hcexn - "DS-Varianten für Steckbriefe: Karte mit Kachel, Sammeltopf mit gemeinsamem Betrag, Hover „anheben“ für Karten am PC als Regel in §6, Demo auf /styleguide"
+
+**Type:** Work / Task completion
+**Task:** design-system-hcexn - "DS-Varianten für Steckbriefe: Karte mit Kachel, Sammeltopf mit gemeinsamem Betrag, Hover „anheben“ für Karten am PC als Regel in §6, Demo auf /styleguide"
+**Summary:** Neue DS-Varianten für Steckbriefe: `Card.factsheet` (Karte mit Kachel, Betrag, Plakette und Termin, Termin in den nächsten 30 Tagen gelb) und `Card.factsheetGroup` (Sammeltopf mit gemeinsamem Betrag), dazu Anheben beim Hover und Schrumpfen beim Drücken (`Lift.card`) als Regel in §6; beide stehen mit ausgedachten Daten auf /styleguide.
+**Duration:** (unknown)
+**Verification:** PASS (iteration 2)
+**Files changed:** 0
+**Tests added:** 0
+**ADRs written:** none
+
+---
+
 ## 2026-12-15 13:12 -- Task verified and completed: factsheets-aa7y2 - "„Keiner nötig“ im Server: Kategorien aus dem Eingangskorb nehmen und zurückholen, Lesemodell ohne sie plus Liste der ausgeblendeten"
 
 **Type:** Work / Task completion
