@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-16 13:02 -- Modeling / Captured: infrastructure-wva2t - Skizzen als HTML mit BBs gebautem CSS im Repo, damit der Worker sie nur noch nach Feliz überträgt und der Abgleich per Skript läuft
+
+**Type:** Modeling / Capture
+**BC:** infrastructure
+**Filed to:** backlog
+**Summary:** Skizzen als HTML mit BBs gebautem CSS unter design/skizzen/, DS-Bausteine per data-ds, Freigabe als Artifact, Worker überträgt 1:1, Vergleich per Skript. Ersetzt infrastructure-wqkpe.
+
+---
+
 ## 2026-12-16 12:55 -- Capture / Captured: infrastructure-wqkpe - Gemeinsames Messwerkzeug für den Abgleich mit einer Skizze (berechnete Stile je Breite)
 
 **Type:** Capture
