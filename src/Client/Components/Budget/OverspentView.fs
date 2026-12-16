@@ -13,7 +13,7 @@ open Components.Budget.Month
 open Components.Budget.MonthView
 open Client.DesignSystem
 
-/// Der Selektor des Knopfs: dorthin geht der Fokus, wenn die Erklärung schließt.
+/// Der Selektor des Knopfs: dorthin geht der Fokus, wenn Esc oder ✕ die Erklärung schließt.
 [<Literal>]
 let ButtonSelector = "[data-testid='budget-overspent']"
 
@@ -120,7 +120,8 @@ let overspentHead (compact: bool) (popover: bool) (model: Model) (dispatch: Msg 
                         trigger
                         match model.Explanation, explanation frame.CurrentMonth month with
                         | Some state, (first :: _ as all) ->
-                            Explanation.popover "budget-explanation" first.Title (close dispatch) [
+                            // Ein Klick daneben schließt, der Fokus bleibt dort (Entscheidung Roman, wie `FilterPopover`).
+                            Explanation.popover "budget-explanation" first.Title (close dispatch) (fun () -> dispatch CloseExplanation) [
                                 Explanation.popoverHead first.Title (close dispatch)
                                 yield! sections false month (explanationCoverMonth model).IsSome state all dispatch
                             ]
