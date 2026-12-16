@@ -60,7 +60,7 @@ App. Der Worker setzt dort um, statt zu übersetzen. Roman hat am 2026-12-16 zug
 
 ## Notes
 Ersetzt infrastructure-wqkpe (Messwerkzeug mit berechneten Stilen): das Vergleichsskript hier ist dieselbe Messung,
-nur einfacher, weil Skizze und BB dasselbe CSS nutzen. wqkpe wird verworfen, sobald Roman zustimmt.
+nur einfacher, weil Skizze und BB dasselbe CSS nutzen. wqkpe ist am 2026-12-16 verworfen.
 
 Offen für die Verfeinerung:
 - **Klassen, die nur in der Skizze stehen.** Tailwind 4 erzeugt nur Klassen, die es in seinen Quellen findet. Soll
