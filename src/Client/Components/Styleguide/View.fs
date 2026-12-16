@@ -561,6 +561,20 @@ let private buttonSection =
                         ]
                         // disclosureSectionHead: Kopf eines eingeklappten Abschnitts ("Deaktiviert (n)", Seite Kategorien).
                         Button.disclosureSectionHead "styleguide-section-head" "styleguide-section-block" "Deaktiviert (2)" false ignore
+                        // disclosureLead: Dreieck vorn wie in der Skizze der Steckbriefe (factsheets-rxszj), Gruppe des
+                        // Eingangskorbs mit Zahl und „Beendet (n)“ als Textzeile.
+                        Button.disclosureLead Button.LeadGroupRow "styleguide-lead-group" "styleguide-lead-group-block" "Versicherungen" (Some "3") true ignore
+                        Button.disclosureLead Button.LeadToggle "styleguide-lead-toggle" "styleguide-lead-toggle-block" "Beendet (1)" None false ignore
+                        // rowTextButton: Kleinknöpfe am Ende einer Zeile im Eingangskorb der Steckbriefe (32 px ab md).
+                        Html.div [
+                            prop.className "flex flex-wrap items-center gap-2"
+                            prop.children [
+                                Button.rowTextButton Button.RowMuted "styleguide-row-muted" "Essen: keiner nötig" false "Keiner nötig" ignore
+                                Button.rowTextButton Button.RowOutlinedAccent "styleguide-row-accent" "Essen: Steckbrief anlegen" false "+ Steckbrief" ignore
+                                Button.rowTextButton Button.RowSecondary "styleguide-row-secondary" "Essen zurückholen" false "Zurückholen" ignore
+                                Button.rowTextButton Button.RowSecondary "styleguide-row-busy" "Friseur zurückholen" true "Zurückholen" ignore
+                            ]
+                        ]
                         // orderNameRow: Zeile mit Pfeilen für die Reihenfolge (Seite Kategorien, budgeting-sn2sn), als erste Zeile mit
                         // gedämpftem Pfeil nach oben.
                         Button.orderNameRow "styleguide-order-row" "styleguide-order-row" "Drogerie bearbeiten" "Drogerie" ignore ignore false true ignore ignore
@@ -1658,6 +1672,30 @@ let private InputDemo () =
                           "karte", Money.balanceInline "styleguide-balance" true "" -312.40m "EUR" ])
                 // pickerField: Auswahlfeld als Knopf (Formular "Neue Buchung", ledger-at63w), leer, mit Wert, mit Saldo.
                 Input.pickerField "styleguide-picker-empty" "Kategorie" None "wählen" None false ignore
+                // pickerSelect: sieht aus wie Input.select, öffnet aber eine eigene Auswahl (Kategorie im Formular eines
+                // Steckbriefs, factsheets-rxszj); Label darüber, Fehler darunter.
+                Input.groupForFormLabel
+                    "styleguide-picker-select"
+                    "Kategorie"
+                    None
+                    (Input.pickerSelect
+                        { Id = "styleguide-picker-select"; TestId = "styleguide-picker-select"; Size = Input.Small
+                          Value = Some "Versicherungen · Hausrat"; Placeholder = "Kategorie wählen"; Invalid = false
+                          DescribedBy = None; IsOpen = false; Locked = false; OnClick = ignore })
+                // textarea mit Id und Size: das Label zeigt per htmlFor darauf; Small ab md 14 px (Notiz eines Steckbriefs).
+                Input.groupForFormLabel
+                    "styleguide-textarea-small"
+                    "Notiz"
+                    None
+                    (Input.textarea { Input.textareaDefaults with Id = Some "styleguide-textarea-small"; Size = Input.Small; Rows = 2; Value = "Selbstbeteiligung 150 €"; ClassName = Some "w-full" })
+                Input.groupForFormLabel
+                    "styleguide-picker-select-empty"
+                    "Kategorie"
+                    (Some "Bitte eine Kategorie wählen.")
+                    (Input.pickerSelect
+                        { Id = "styleguide-picker-select-empty"; TestId = "styleguide-picker-select-empty"; Size = Input.Medium
+                          Value = None; Placeholder = "Kategorie wählen"; Invalid = true
+                          DescribedBy = Some (Input.fieldErrorId "styleguide-picker-select-empty"); IsOpen = false; Locked = false; OnClick = ignore })
                 Input.pickerField "styleguide-picker-value" "Kategorie" (Some "Lebensmittel") "wählen" None false ignore
                 Input.pickerField "styleguide-picker-balance" "Konto" (Some "Girokonto") "wählen" (Some (Money.accountBalance 1250.40m "EUR")) false ignore
                 // selectField: Kontowahl im Kassenbuch unter 1024 px (ledger-d9z3n), Saldo neben dem Namen, Pfeil nach unten.
@@ -2147,6 +2185,15 @@ let private BottomSheetDemo () =
                         BottomSheet.headAction "styleguide-head-cancel" BottomSheet.Quiet "Abbrechen" false ignore
                         BottomSheet.headTitle "Steckbrief bearbeiten"
                         BottomSheet.headAction "styleguide-head-save" BottomSheet.Lead "Speichern" false ignore
+                    ]
+                ]
+                // Laufzustand: Spinner vor dem Text, aria-busy, ein Tipp tut nichts.
+                Html.div [
+                    prop.className "flex min-h-14 items-center gap-1 border-b border-border-subtle px-1 py-1"
+                    prop.children [
+                        BottomSheet.headAction "styleguide-head-cancel-busy" BottomSheet.Quiet "Abbrechen" false ignore
+                        BottomSheet.headTitle "Steckbrief bearbeiten"
+                        BottomSheet.headAction "styleguide-head-save-busy" BottomSheet.Lead "Speichern" true ignore
                     ]
                 ]
             ]
@@ -3318,14 +3365,25 @@ let private DetailDemo () =
             Detail.backRow "Übersicht" "Panel schließen" ignore
             // Leiser Rückweg im Panel der Steckbriefe (factsheets-rxszj): Textknopf ohne Rand in text-secondary.
             Detail.quietBackRow "Übersicht" "Panel schließen" ignore
-            // Knöpfe im Fuß des Panels der Steckbriefe (factsheets-rxszj): 38 px, Radius 8 px, ohne Glow.
+            // Kopf des Formulars im Panel der Steckbriefe (factsheets-rxszj): Display-Schrift 17 px, Schließen 36 px.
+            Detail.panelFormHead "Steckbrief bearbeiten" "Formular schließen" false ignore
+            Detail.panelFormHead "Neuer Steckbrief" "Formular schließen" true ignore
+            // Knöpfe im Fuß des Panels der Steckbriefe (factsheets-rxszj): 38 px, Radius 8 px, ohne Glow; „Löschen“ als
+            // Textknopf in error, die Handy-Form 48 px; beschäftigt mit Spinner.
             Html.div [
-                prop.className "flex gap-2 px-4"
+                prop.className "flex flex-wrap items-center gap-2 px-4"
                 prop.children [
                     Detail.panelButton Detail.PanelLead "Speichern" false false ignore
                     Detail.panelButton Detail.PanelPlain "Abbrechen" false false ignore
                     Detail.panelButton Detail.PageHeadLead "+ Steckbrief" false false ignore
+                    Detail.panelButton Detail.PanelDanger "Löschen" false false ignore
+                    Detail.panelButton Detail.PanelLead "Speichern" true false ignore
+                    Detail.panelButton Detail.PanelDanger "Löschen" true false ignore
                 ]
+            ]
+            Html.div [
+                prop.className "flex px-4"
+                prop.children [ Detail.panelButton Detail.SheetDanger "Steckbrief löschen" false false ignore ]
             ]
             Detail.amountRow (Detail.amountButton -48.12m "EUR" "Betrag bearbeiten" (Some ignore)) (Detail.reviewStatus (not reviewed))
             Detail.reviewButton

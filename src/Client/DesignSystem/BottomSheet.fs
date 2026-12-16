@@ -359,7 +359,8 @@ let withHead (props: BottomSheetProps) (head: ReactElement list) (children: Reac
           CustomHead = Some head }
 
 /// Ein Textknopf im Kopf von `withHead`, 48 px hoch: `Quiet` in `text-secondary` („‹ Übersicht“, „Abbrechen“), `Lead` im
-/// Akzent halbfett („Bearbeiten“, „Speichern“). `busy`: der Aufruf läuft, der Knopf trägt `aria-busy`, ein Tipp tut nichts.
+/// Akzent halbfett („Bearbeiten“, „Speichern“). `busy`: der Aufruf läuft, wie `Button.view` mit `IsBusy` (§5): Spinner vor
+/// dem Text, `aria-busy` und `aria-disabled`, ein Tipp tut nichts, der Fokus bleibt.
 type HeadActionTone =
     | Quiet
     | Lead
@@ -371,12 +372,16 @@ let headAction (testId: string) (tone: HeadActionTone) (label: string) (busy: bo
         if busy then prop.ariaBusy true
         if busy then prop.ariaDisabled true
         prop.className (
-            match tone with
-            | Quiet -> $"inline-flex min-h-[48px] shrink-0 items-center px-3 {FontSizes.body} {Colors.textSecondary} touch-manipulation"
-            | Lead -> $"inline-flex min-h-[48px] shrink-0 items-center px-3 {FontSizes.body} {Colors.accent} {FontWeights.semibold} touch-manipulation"
+            "inline-flex min-h-[48px] shrink-0 items-center gap-1.5 px-3 touch-manipulation aria-disabled:cursor-wait "
+            + match tone with
+              | Quiet -> $"{FontSizes.body} {Colors.textSecondary}"
+              | Lead -> $"{FontSizes.body} {Colors.accent} {FontWeights.semibold}"
         )
         prop.onClick (fun _ -> if not busy then onClick ())
-        prop.text label
+        prop.children [
+            if busy then Html.span [ prop.className "proto-spinner sm" ]
+            Html.span [ prop.text label ]
+        ]
     ]
 
 /// Der Titel in der Mitte des Kopfs von `withHead`: Display-Schrift halbfett, gekürzt mit `title`.
