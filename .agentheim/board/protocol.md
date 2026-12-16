@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-16 15:19 -- Modeling / Promoted: infrastructure-k7t3q - Skizzen dürfen die Arbitrary-Schriftgrößen der Typografie-Skala aus Tokens.fs tragen
+
+**Type:** Modeling / Promote
+**BC:** infrastructure
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-16 15:19 -- Modeling / Refined: infrastructure-k7t3q - Skizzen dürfen die Arbitrary-Schriftgrößen der Typografie-Skala tragen
 
 **Type:** Modeling / Refine
