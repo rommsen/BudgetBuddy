@@ -354,6 +354,155 @@ let private pageTests =
             Expect.equal after.ChosenMonth (Some december) "im Vormonat"
     ]
 
+
+// ============================================
+// decken über Schließen, Öffnen und Neulesen
+// ============================================
+
+// Review-Fund budgeting-hv4t8 (Geld): „decken“ konnte doppelt senden. `CloseExplanation` warf den Laufzustand weg, das
+// Wiederöffnen begann mit `CoverIdle`, und `coverPlan` rechnete aus dem noch nicht neu gelesenen Monat; auch ohne
+// Schließen deckte ein zweiter Klick nach der Antwort ein zweites Mal. Die Aufzählung geht jede Reihenfolge von Öffnen,
+// Schließen, decken, Rückgängig, Antwort, Ablehnung, Abbruch, später Antwort und Neulesen durch das echte
+// `Budget.State.update`. Das Orakel ist ein eigener Merker: der Stand in YNAB, die offenen Aufrufe und die Rückgängig je
+// Lauf, nicht die Felder des Modells.
+
+/// Der Monat, wie YNAB ihn nach `covered` geschriebenen Läufen liefert: 0 der Dezember vom 15.12., 1 gedeckt.
+let private monthAt (covered: int) : BudgetMonth =
+    match covered with
+    | 0 -> decemberBoth
+    | _ ->
+        { monthWith december 15.70m (Some -152.91m) (Some 0m) [ clothes; { food with Available = eur 0m }; { pocket with Available = eur 0m } ] with
+            MonthOverspentParts = Some (partsOf -152.91m 1 []) }
+
+type private CallKind =
+    | CoverCall
+    | UndoCall
+
+/// Wo die Aufzählung steht: Stand in YNAB (geschriebene Läufe netto), nächste Aufrufnummer, offene Aufrufe mit Art und
+/// geöffneter Erklärung, die Zahl der Öffnungen, ob der laufende Lauf schon zurückgenommen wurde, und der zuletzt
+/// beantwortete Aufruf (für eine späte zweite Antwort).
+type private CoverWalk =
+    { Covered: int
+      Next: int
+      Pending: (int * CallKind * int) list
+      Opened: int
+      Undone: bool
+      Done: (int * CallKind) option }
+
+type private Answer =
+    | Landed
+    | Refused
+    | Lost
+
+let private answerMsg (kind: CallKind) (answer: Answer) (call: int) : Components.Budget.Types.Msg =
+    let undone = report december [ food.Id, 158m, 100m, Written; pocket.Id, 50m, 45m, Written ]
+    match kind, answer with
+    | CoverCall, Landed -> ExplanationMsg (CoverAnswered (call, Ok written))
+    | CoverCall, Refused -> ExplanationMsg (CoverAnswered (call, Error "abgelehnt"))
+    | CoverCall, Lost -> ExplanationMsg (CoverCallLost call)
+    | UndoCall, Landed -> ExplanationMsg (UndoAnswered (call, Ok undone))
+    | UndoCall, Refused -> ExplanationMsg (UndoAnswered (call, Error "abgelehnt"))
+    | UndoCall, Lost -> ExplanationMsg (UndoLost call)
+
+/// Die Meldung einer Antwort, deren Erklärung zu ist oder einem anderen Aufruf gilt, mit eigenem Wortlaut.
+let private toastOf (kind: CallKind) (answer: Answer) : ExternalMsg =
+    match kind, answer with
+    | CoverCall, Landed -> ShowToast ("63,00 € in 2 Kategorien", ToastSuccess)
+    | CoverCall, Refused -> ShowToast ("Nicht gedeckt: abgelehnt", ToastError)
+    | UndoCall, Landed -> ShowToast ("Zurückgenommen: 63,00 € aus 2 Kategorien", ToastSuccess)
+    | UndoCall, Refused -> ShowToast ("Nicht zurückgenommen: abgelehnt", ToastError)
+    | _, Lost -> ShowToast (CoverLostText, ToastWarning)
+
+/// Alle Ereignisse in diesem Zustand mit der Antwort, die sie tragen (`None` für Klicks und Neulesen).
+let private coverEvents (model: Model) (walk: CoverWalk) : (string * Components.Budget.Types.Msg * (int * CallKind * Answer * bool) option) list =
+    [ if model.Explanation.IsSome then
+          "decken", ExplanationMsg Cover, None
+          "Rückgängig", ExplanationMsg UndoCover, None
+          "Schließen", CloseExplanation, None
+      else
+          "Öffnen", ToggleExplanation, None
+      for call, kind, _ in walk.Pending do
+          for answer in [ Landed; Refused; Lost ] do
+              $"%A{answer} {call}", answerMsg kind answer call, Some (call, kind, answer, false)
+      match walk.Done with
+      | Some (call, kind) -> $"späte Antwort {call}", answerMsg kind Landed call, Some (call, kind, Landed, true)
+      | None -> ()
+      "Neu gelesen", Reloaded (model.MonthGeneration, Ok (monthAt walk.Covered)), None ]
+
+/// Geht alle Folgen bis `depth` ab und prüft jeden Schritt. Gibt die Zahl der gesendeten Aufrufe zurück.
+let private walkCover (depth: int) : int =
+    let visited = Collections.Generic.Dictionary<Model * CoverWalk, int> HashIdentity.Structural
+    let mutable sends = 0
+    let rec go (left: int) (path: string list) (model: Model) (walk: CoverWalk) =
+        for name, msg, answer in coverEvents model walk do
+            let path' = name :: path
+            let shown = String.concat ", " (List.rev path')
+            let after, cmd, external = Components.Budget.State.update msg model
+            // Ein Klick auf decken oder Rückgängig bringt nur dann einen Cmd, wenn er sendet.
+            let sent = (name = "decken" || name = "Rückgängig") && not cmd.IsEmpty
+            Expect.equal after.CoverCalls (model.CoverCalls + (if sent then 1 else 0)) $"die Aufrufnummer steigt nur beim Senden: {shown}"
+            let walk' =
+                if sent then
+                    Expect.isEmpty walk.Pending $"kein zweiter Aufruf, solange einer läuft: {shown}"
+                    sends <- sends + 1
+                    let kind = if name = "decken" then CoverCall else UndoCall
+                    match kind with
+                    | CoverCall ->
+                        Expect.equal walk.Covered 0 $"decken nur, wenn in YNAB nichts gedeckt ist: {shown}"
+                        Expect.equal model.Freshness MonthRead $"decken nur aus einem neu gelesenen Monat: {shown}"
+                    | UndoCall -> Expect.isFalse walk.Undone $"Rückgängig nur einmal je Lauf: {shown}"
+                    { walk with
+                        Next = walk.Next + 1
+                        Pending = (walk.Next, kind, walk.Opened) :: walk.Pending
+                        // Ein neuer Lauf darf wieder einmal zurückgenommen werden.
+                        Undone = (kind = UndoCall) }
+                else
+                    match msg with
+                    | Components.Budget.Types.ToggleExplanation when model.Explanation.IsNone -> { walk with Opened = walk.Opened + 1 }
+                    | _ -> walk
+            Expect.equal after.CoverCalls (walk'.Next - 1) $"Aufrufnummer wie gezählt: {shown}"
+            let walk' =
+                match answer with
+                | Some (call, kind, kindAnswer, late) ->
+                    // Abgelehnt schreibt nichts; eine Antwort und ein Abbruch können geschrieben haben: der Monat wird
+                    // neu gelesen. Ein Abbruch gilt als angekommen.
+                    if kindAnswer = Refused then
+                        Expect.equal after.MonthGeneration model.MonthGeneration $"nach einer Ablehnung kein Neulesen: {shown}"
+                    else
+                        Expect.isGreaterThan after.MonthGeneration model.MonthGeneration $"Neulesen nach einer Antwort: {shown}"
+                    let mine =
+                        not late && model.Explanation.IsSome && walk.Pending |> List.exists (fun (c, _, opened) -> c = call && opened = walk.Opened)
+                    if mine then Expect.equal external NoOp $"die eigene Antwort steht in der Erklärung: {shown}"
+                    else Expect.equal external (toastOf kind kindAnswer) $"Meldung am nächsten Platz: {shown}"
+                    if late then
+                        walk'
+                    else
+                        let covered =
+                            match kind, kindAnswer with
+                            | _, Refused -> walk'.Covered
+                            | CoverCall, _ -> walk'.Covered + 1
+                            | UndoCall, _ -> walk'.Covered - 1
+                        Expect.isLessThanOrEqual covered 1 $"höchstens ein Lauf gedeckt: {shown}"
+                        Expect.isGreaterThanOrEqual covered 0 $"nicht mehr zurückgenommen als gedeckt: {shown}"
+                        { walk' with
+                            Covered = covered
+                            Pending = walk'.Pending |> List.filter (fun (c, _, _) -> c <> call)
+                            Done = Some (call, kind) }
+                | None -> walk'
+            let seen, deepest = visited.TryGetValue((after, walk'))
+            if left > 1 && not (seen && deepest >= left - 1) then
+                visited[(after, walk')] <- left - 1
+                go (left - 1) path' after walk'
+    go depth [] (loaded decemberBoth) { Covered = 0; Next = 1; Pending = []; Opened = 0; Undone = false; Done = None }
+    sends
+
+let private coverWalkTests =
+    testList "decken und Rückgängig über Schließen, Öffnen und Neulesen" [
+        testCase "Jede Reihenfolge deckt höchstens einmal je Lauf und nimmt höchstens einmal zurück" <| fun () ->
+            let sends = walkCover 10
+            Expect.isGreaterThan sends 50 "die Aufzählung sendet"
+    ]
+
 [<Tests>]
 let tests =
-    testList "Überziehung im Kopf der Budget-Seite (Client)" [ buttonTests; explanationTests; coverTests; runTests; pageTests ]
+    testList "Überziehung im Kopf der Budget-Seite (Client)" [ buttonTests; explanationTests; coverTests; runTests; pageTests; coverWalkTests ]

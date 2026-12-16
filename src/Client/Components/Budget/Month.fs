@@ -73,6 +73,16 @@ let rereadMonth (model: Model) : Model * MonthReread =
     | Success _ when not (monthChanging model) -> awaitFreshMonth model, QuietReread
     | _ -> awaitMonth model, FullReread
 
+/// Der Monat, aus dem „decken“ in der Erklärung zur Überziehung rechnen darf (`Overspent.coverPlan`): nur ein neu
+/// gelesener, ohne Wechsel und ohne laufenden Aufruf von „decken“ oder Rückgängig, auch keinen aus einer geschlossenen
+/// Erklärung. Sonst `None`, die Erklärung deckt dann nicht. Review-Fund budgeting-hv4t8: nach Schließen und Öffnen
+/// oder vor dem Neulesen nach einer Antwort rechnete „decken“ aus dem alten Stand und deckte ein zweites Mal (wie
+/// `Moves.canCover` für den Fehlbetrag-Knopf).
+let explanationCoverMonth (model: Model) : BudgetMonth option =
+    match model.Month with
+    | Success month when model.Freshness = MonthRead && model.CoverPending.IsNone && not (monthChanging model) -> Some month
+    | _ -> None
+
 /// Die Monatsart des Monats, den die Seite gerade darstellt. Während eines Wechsels ist das noch der
 /// alte: Kopfknopf und Leiste Monatserster springen nicht vor der Antwort.
 let displayedMonthKind (model: Model) : MonthKind option =

@@ -541,6 +541,9 @@ type Model = {
     Explanation: Components.Budget.Overspent.ExplanationState option
     /// Die Nummer des letzten Aufrufs von „decken“ und seinem Rückgängig, über Schließen und Öffnen hinweg.
     CoverCalls: int
+    /// Der laufende Aufruf von „decken“ oder seinem Rückgängig, über Schließen und Öffnen der Erklärung hinweg; `None`,
+    /// wenn keiner läuft. Solange einer läuft, deckt die Erklärung nicht (`Month.explanationCoverMonth`).
+    CoverPending: int option
     /// BB läuft ohne YNAB (ynab-sync-hvgyk): der Root setzt es aus seinen Einstellungen (`WithoutYnabSince`), vor dem
     /// Laden und nach einem Ladefehler `false`. Seite, Historie und Kategorien blenden damit ihre YNAB-Texte aus.
     WithoutYnab: bool
@@ -924,4 +927,5 @@ let init () : Model =
       BalanceCalls = 0
       Explanation = None
       CoverCalls = 0
+      CoverPending = None
       WithoutYnab = false }
