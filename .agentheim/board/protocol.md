@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-16 15:19 -- Modeling / Refined: infrastructure-k7t3q - Skizzen dürfen die Arbitrary-Schriftgrößen der Typografie-Skala tragen
+
+**Type:** Modeling / Refine
+**BC:** infrastructure
+**Status after:** todo
+**Summary:** Roman hat den Vorschlag angenommen. Erlaubte Klassen werden aus den String-Literalen in Tokens.fs gelesen; Kriterien für Kommentar-Treffer, unveränderten Feature-Code und Doku ergänzt.
+
+---
+
 ## 2026-12-16 15:06 -- Work session ended
 
 **Type:** Work / Session end
