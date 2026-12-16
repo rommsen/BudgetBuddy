@@ -10,14 +10,15 @@ Catalog of this bounded context's tasks by status.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 2
-- **Todo:** 0
+- **Backlog:** 1
+- **Todo:** 1
 - **Doing:** 0
 - **Done:** 5
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **factsheets-zpdet** — "Steckbriefe verzahnen: Zeile im Budget-Inspektor zum Steckbrief (einer, mehrere, keiner), vom Steckbrief zur Kategorie im Budget und zu ihren Buchungen im Kassenbuch, Rückweg an den Ausgangspunkt" (feature) — `todo/factsheets-zpdet-verzahnung-budget-und-kassenbuch.md`
 <!-- todo-list:end -->
 
 ### Doing
@@ -48,7 +49,6 @@ prior-art matcher additionally checks `done-archive/` when present.
 ### Backlog
 <!-- backlog-list:start -->
 - **factsheets-y7vwa** — "Kann-Sammlung factsheets" (chore) — `backlog/factsheets-y7vwa-kann-sammlung-factsheets.md`
-- **factsheets-zpdet** — "Steckbriefe verzahnen: vom Inspektor der Budget-Seite zum Steckbrief der Kategorie und vom Steckbrief zur Kategorie im Budget und zu ihren Buchungen" (feature) — `backlog/factsheets-zpdet-verzahnung-budget-und-kassenbuch.md`
 <!-- backlog-list:end -->
 
 ## Pointers

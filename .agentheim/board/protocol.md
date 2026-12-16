@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-16 15:52 -- Modeling / Promoted: factsheets-zpdet - "Steckbriefe verzahnen: Zeile im Budget-Inspektor zum Steckbrief (einer, mehrere, keiner), vom Steckbrief zur Kategorie im Budget und zu ihren Buchungen im Kassenbuch, Rückweg an den Ausgangspunkt"
+
+**Type:** Modeling / Promote
+**BC:** factsheets
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-16 15:52 -- Modeling / Refined: factsheets-zpdet - Steckbriefe verzahnen
 
 **Type:** Modeling / Refine

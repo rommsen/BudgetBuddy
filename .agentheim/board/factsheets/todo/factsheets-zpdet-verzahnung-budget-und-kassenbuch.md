@@ -1,7 +1,7 @@
 ---
 id: factsheets-zpdet
 title: "Steckbriefe verzahnen: Zeile im Budget-Inspektor zum Steckbrief (einer, mehrere, keiner), vom Steckbrief zur Kategorie im Budget und zu ihren Buchungen im Kassenbuch, Rückweg an den Ausgangspunkt"
-status: backlog
+status: todo
 type: feature
 context: factsheets
 created: 2026-12-14
