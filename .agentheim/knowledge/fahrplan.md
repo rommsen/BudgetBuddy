@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-16 15:55. Zuletzt deployt am 2026-12-15 10:45 auf Romans Auftrag (Stand 098b11e1,
+Zuletzt aktualisiert: 2026-12-16 18:30. Zuletzt deployt am 2026-12-15 10:45 auf Romans Auftrag (Stand 098b11e1,
 über `scripts/deploy.sh`, Sweeps grün): budgeting-v7r2k samt Review-Fixes. Vorher die Messzeilen `Budget-Ladezeit:`
 gesichert (29 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261215-1036.log`). Alle Container healthy, Egress
 des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Davor am 2026-12-15 (Stand 28f8ae65,
@@ -18,6 +18,21 @@ ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestand
 gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. Sweeps grün (fail 0), alle Container
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
+
+- **2026-12-16 abends (Steckbriefe mit Budget und Kassenbuch verzahnt):** factsheets-zpdet beim Verfeinern mit Roman
+  geklärt (Rückweg „Knopf und Geste“ als Stapel, „mehrere Steckbriefe“ rollt zum Sammeltopf statt eines neuen Filters),
+  dann eine Welle mit dieser einen Task. factsheets-zpdet (98dfd411, Zeile im Kategorie-Detail des Budgets für einen,
+  mehrere oder keinen Steckbrief, Sprung-Zeilen im Detail eines Steckbriefs ins Budget und ins Kassenbuch über alle
+  Monate, „‹ Budget“/„‹ Steckbriefe“ mit Geste und Browser-Zurück; FAIL in Iteration 1 (README-Sätze: Konten der
+  Seitenleiste leerten den Stapel nicht, deaktivierte Kategorie ohne Zeile nicht genannt), PASS in Iteration 2).
+  Review (review-frontend, review-design, review-tests): 17 Funde behoben in fb5db8c3, 9a08ffe8, 34fe6ea5, f14d3184,
+  darunter ein Fehler (nach zwei Sprüngen durchs Budget ging der Ausgangspunkt verloren) und der Fuß des Panels unter
+  dem Bildrand nach einem Sprung; neuer DS-Baustein `JumpRow`. 3 verworfen, 2 Kann-Zeilen (Formular wird beim Sprung
+  überschrieben; Fuß des Panels auf Budget und Kassenbuch schon ohne Sprung unter dem Bildrand, design-system). Gate auf
+  `main`: VERIFY: PASS (dotnet 7653, node 527), Sweeps 62/62. Vier Punkte in der Prüfliste (Zeile im Budget, Sprünge
+  und Rückweg, Entscheidungen, Filter-Chip im Kassenbuch). Nicht deployt, nicht gepusht.
+  **Nächster Schritt:** Prüfliste der Steckbrief-Punkte ansehen. `/architecture-review budgeting` bleibt fällig (mehr
+  als zehn erledigte Tasks seit dem Bestandsreview vom 5.12.). Deploy nur auf Auftrag.
 
 - **2026-12-16 nachmittags (Skizzen als HTML mit BBs CSS im Repo):** Auf Romans Vorschlag entstehen Skizzen künftig als
   HTML mit BBs eigenen Klassen, damit der Worker sie nur noch nach Feliz überträgt. Zwei Wellen mit je einer Task.
