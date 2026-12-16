@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-16 15:10. Zuletzt deployt am 2026-12-15 10:45 auf Romans Auftrag (Stand 098b11e1,
+Zuletzt aktualisiert: 2026-12-16 15:55. Zuletzt deployt am 2026-12-15 10:45 auf Romans Auftrag (Stand 098b11e1,
 über `scripts/deploy.sh`, Sweeps grün): budgeting-v7r2k samt Review-Fixes. Vorher die Messzeilen `Budget-Ladezeit:`
 gesichert (29 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261215-1036.log`). Alle Container healthy, Egress
 des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Davor am 2026-12-15 (Stand 28f8ae65,
@@ -29,12 +29,13 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   `data-testid` und Breite Klassen und berechnete Stile, `vergleich.mjs` je Skizze, zusätzlich `wurzel` und `seite`;
   PASS Iteration 1). Review (review-tests, 7daf7f48): 9 Funde behoben, darunter ein Fehler (deckende Farben mit Blau 0
   galten als durchsichtig). Gate auf `main`: VERIFY: PASS (dotnet 7623, node 522), Sweeps 62/62. Keine sichtbare
-  Änderung an BB, deshalb kein Punkt in der Prüfliste. Neu im Backlog: infrastructure-k7t3q (Arbitrary-Schriftgrößen
-  aus `Tokens.fs` in Skizzen erlauben; wartet auf Romans Entscheidung, weil wva2t sie ohne Ausnahme verbietet). Nicht
-  deployt, nicht gepusht.
-  **Nächster Schritt:** Über infrastructure-k7t3q entscheiden. `/architecture-review budgeting` ist fällig (mehr als
-  zehn erledigte Tasks seit dem Bestandsreview vom 5.12.). Danach factsheets-zpdet (Verzahnung mit dem Budget)
-  verfeinern, mit der ersten Skizze im Repo. Deploy nur auf Auftrag.
+  Änderung an BB, deshalb kein Punkt in der Prüfliste. Danach auf Romans Entscheidung infrastructure-k7t3q
+  (ab8237b5, Skizzen dürfen die Arbitrary-Schriftgrößen tragen, die als Literal in `Tokens.fs` stehen, aus der Datei
+  gelesen; PASS Iteration 1). Review (review-tests): 2 Funde behoben, 1 Kann-Zeile. Gate auf `main`: VERIFY: PASS
+  (dotnet 7623, node 525). Nicht deployt, nicht gepusht.
+  **Nächster Schritt:** `/architecture-review budgeting` ist fällig (mehr als zehn erledigte Tasks seit dem
+  Bestandsreview vom 5.12.). Danach factsheets-zpdet (Verzahnung mit dem Budget) verfeinern, mit der ersten Skizze im
+  Repo. Deploy nur auf Auftrag.
 
 - **2026-12-15 abends bis 2026-12-16 mittags (Budget-Kopf, „Braucht dich“ einheitlich, Seite Steckbriefe):** Eine
   Welle mit drei Tasks. design-system-n7q3d (b325be7d, „Braucht dich“ in Budget und Kassenbuch gleich; PASS Iteration
