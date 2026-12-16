@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-16 14:08 -- Modeling / Promoted: infrastructure-xwkss - Vergleich Skizze gegen BB per Skript, je data-testid und Breite Klassen und berechnete Stile, für Worker und Verifier
+
+**Type:** Modeling / Promote
+**BC:** infrastructure
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-16 14:08 -- Review-Lauf: infrastructure-wva2t
 
 **Type:** Review / Review-Lauf
