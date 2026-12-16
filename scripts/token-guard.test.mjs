@@ -396,3 +396,15 @@ test("Skizze: run meldet Treffer unter design/skizzen/ mit Pfad und Zeile, ohne 
   assert.equal(code, 1);
   assert.match(out, /design\/skizzen\/t\/liste\.html:6\s+\[palette-farbe\]\s+text-red-500/);
 });
+
+// Review zu infrastructure-wva2t: die Flag-Farbe ist in Skizzen ohne die Ausnahme für Badge.lenaMark verboten.
+test("Skizze: eine Flag-Farbe in einer Klasse ist ein Treffer", () => {
+  assert.deepEqual(hitsOf(skizze('<p class="text-flag-orange">x</p>')), [[6, "flag-farbe"]]);
+});
+
+// Review zu infrastructure-wva2t: der HTML-Leser darf Attribute in einfachen Anführungszeichen und Start-Tags über
+// mehrere Zeilen nicht übersehen, und die Zeile zeigt auf das Attribut.
+test("Skizze: class in einfachen Anführungszeichen und in einem Start-Tag über mehrere Zeilen wird geprüft", () => {
+  assert.deepEqual(hitsOf(skizze("<span class='text-red-500'>x</span>")), [[6, "palette-farbe"]]);
+  assert.deepEqual(hitsOf(skizze('<button\n  type="button"\n  class="p-2 text-red-500">x</button>')), [[8, "palette-farbe"]]);
+});
