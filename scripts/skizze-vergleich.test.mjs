@@ -13,6 +13,7 @@ import {
   BREITEN,
   compareMeasurements,
   formatDifference,
+  isTransparent,
   parseArgs,
   validateAnsichten,
 } from "./skizze-vergleich.mjs";
@@ -85,6 +86,11 @@ test("mehrfache data-testid werden paarweise bis zur kleineren Anzahl verglichen
   assert.deepEqual(compareMeasurements([el("zeile")], [el("zeile"), el("zeile")]), []);
 });
 
+test("bei einer Zeile in der Skizze und zwei in BB wird das erste Vorkommen verglichen, mit Nummer 1", () => {
+  const diffs = compareMeasurements([el("zeile")], [el("zeile", { style: { fontSize: "16px" } }), el("zeile")]);
+  assert.deepEqual(diffs.map((d) => [d.testid, d.index, d.eigenschaft, d.skizze, d.bb]), [["zeile", 1, "fontSize", "14px", "16px"]]);
+});
+
 test("eine data-testid nur auf einer Seite ist ein Unterschied", () => {
   const diffs = compareMeasurements([el("a"), el("nur-skizze", { tag: "h1" })], [el("a"), el("nur-bb", { tag: "div" })]);
   assert.deepEqual(diffs, [
@@ -126,13 +132,42 @@ test("die Meldung nennt Ansicht, Breite, data-testid, Tag und beide Werte", () =
     formatDifference({ ansicht: "liste", breite: 390, testid: "a", index: null, tag: { skizze: "p", bb: "p" }, art: "sichtbar", skizze: false, bb: true }),
     'liste @ 390 px, [data-testid="a"] (p): sichtbar: Skizze nein, BB ja'
   );
+  assert.equal(
+    formatDifference({ ansicht: "liste", breite: 768, testid: "a", index: null, tag: { skizze: "h1", bb: null }, art: "nur-skizze" }),
+    'liste @ 768 px, [data-testid="a"] (h1): nur in der Skizze'
+  );
+  assert.equal(
+    formatDifference({ ansicht: "liste", breite: 1024, testid: "a", index: 3, tag: { skizze: "span", bb: "span" }, art: "klassen", nurSkizze: [], nurBb: ["y", "z"] }),
+    'liste @ 1024 px, [data-testid="a"] #3 (span): Klassen nur in BB: y z'
+  );
 });
 
 test("die Breiten sind die aus .claude/rules/skizze-abgleich.md", () => {
   const rule = fs.readFileSync(path.join(repoRoot, ".claude", "rules", "skizze-abgleich.md"), "utf8");
-  const satz = /bei ((?:\d+, )+\d+ und \d+) px/.exec(rule);
-  assert.ok(satz, "Satz mit den Breiten in der Regel");
-  assert.deepEqual(satz[1].split(/, | und /).map(Number), BREITEN);
+  // Jeder Satz mit einer Breitenliste, auch über einen Zeilenumbruch hinweg.
+  const liste = /bei ((?:\d+,\s+)+\d+\s+und\s+\d+) px/g;
+  const treffer = [...rule.matchAll(liste)];
+  assert.ok(treffer.length > 0, "Satz mit den Breiten in der Regel");
+  for (const t of treffer) assert.deepEqual(t[1].split(/,\s+|\s+und\s+/).map(Number), BREITEN, t[0]);
+  const abschnitt = rule.slice(rule.indexOf("### Vergleich per Skript"), rule.indexOf("\n## ", rule.indexOf("### Vergleich per Skript")));
+  assert.ok([...abschnitt.matchAll(liste)].length > 0, "Satz mit den Breiten im Abschnitt „Vergleich per Skript“");
+});
+
+// Regressionstest: Die Prüfung auf eine durchsichtige Fläche hielt deckende Farben wie rgb(255, 0, 0) für durchsichtig
+// (die Regex sah „, 0)“ am Ende als Alpha 0), sodass „Fläche dahinter“ eine rote oder gelbe Fläche übersprang.
+test("nur eine Farbe mit Alpha 0 oder transparent gilt als durchsichtige Fläche", () => {
+  const faelle = [
+    ["rgb(255, 0, 0)", false],
+    ["rgb(250, 204, 0)", false],
+    ["rgba(0, 0, 0, 0.5)", false],
+    ["rgb(0 0 0 / 0.4)", false],
+    ["transparent", true],
+    ["rgba(0, 0, 0, 0)", true],
+    ["rgb(0 0 0 / 0)", true],
+  ];
+  for (const [farbe, durchsichtig] of faelle) assert.equal(isTransparent(farbe, "none"), durchsichtig, farbe);
+  // Mit Hintergrundbild ist die Fläche nie durchsichtig.
+  assert.equal(isTransparent("rgba(0, 0, 0, 0)", "linear-gradient(red, blue)"), false);
 });
 
 test("validateAnsichten meldet jede falsche Angabe in vergleich.mjs", () => {
@@ -149,6 +184,8 @@ test("validateAnsichten meldet jede falsche Angabe in vergleich.mjs", () => {
     route: { route: "a", mock: async () => {}, open: async () => {} },
     ausnahme: { seite: "x.html", ausnahmen: { a: { hoehe: "" }, b: { breite: "Grund" } } },
     wurzel: { seite: "x.html", wurzel: 3 },
+    ohneOpen: { route: "/a", mock: async () => {} },
+    seiteLeer: { seite: " " },
   });
   assert.deepEqual(errors, [
     "beides: genau eins von route (BB-Zustand) und seite (Testseite)",
@@ -158,6 +195,8 @@ test("validateAnsichten meldet jede falsche Angabe in vergleich.mjs", () => {
     "ausnahme: Ausnahme für a braucht einen Grund (hoehe: \"…\")",
     "ausnahme: Ausnahme für b: nur hoehe lässt sich ausnehmen, nicht breite",
     "wurzel: wurzel ist ein CSS-Selektor",
+    "ohneOpen: open(page, …) fehlt",
+    "seiteLeer: seite ist ein Pfad relativ zu vergleich.mjs",
   ]);
 });
 
@@ -206,6 +245,20 @@ test("fehlt vergleich.mjs, endet das Skript mit Exit 2 und nennt den Pfad", () =
     const r3 = run(["t1", "--skizzen", dir]);
     assert.equal(r3.status, 2, r3.stdout + r3.stderr);
     assert.ok(r3.stderr.includes(`Testseite fehlt: ${path.join(dir, "t1", "fehlt.html")}`), r3.stderr);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("ist vergleich.mjs ungültig, endet das Skript mit Exit 2 und nennt den Fehler", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "skizze-vergleich-"));
+  try {
+    fs.mkdirSync(path.join(dir, "t1"));
+    fs.writeFileSync(path.join(dir, "t1", "liste.html"), "<html><body></body></html>");
+    fs.writeFileSync(path.join(dir, "t1", "vergleich.mjs"), "export default { liste: {} };");
+    const r = run(["t1", "--skizzen", dir]);
+    assert.equal(r.status, 2, r.stdout + r.stderr);
+    assert.ok(r.stderr.includes("liste: genau eins von route (BB-Zustand) und seite (Testseite)"), r.stderr);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

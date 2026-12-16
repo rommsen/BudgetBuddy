@@ -174,12 +174,25 @@ export function parseArgs(argv) {
 // Messung im Browser
 // ============================================================
 
+/**
+ * Ob eine Fläche durchsichtig ist (berechnete `background-color` und `background-image`). Läuft in der Seite
+ * (`measureInPage` bekommt den Quelltext) und ist deshalb rein, ohne Bezug auf den Rest des Moduls.
+ */
+export function isTransparent(backgroundColor, backgroundImage) {
+  if (backgroundImage !== "none") return false;
+  if (backgroundColor === "transparent") return true;
+  // Alpha steht nur in rgba(…, a) oder in der Schreibweise mit „/ a“; rgb(255, 0, 0) ist deckend.
+  const alpha = /^rgba\(.*,\s*([\d.]+%?)\s*\)$/.exec(backgroundColor) ?? /\/\s*([\d.]+%?)\s*\)$/.exec(backgroundColor);
+  return alpha !== null && parseFloat(alpha[1]) === 0;
+}
+
 /// Läuft in der Seite: misst jedes Element mit `data-testid` unter `wurzel` (die Wurzel selbst eingeschlossen).
-function measureInPage(wurzel) {
+/// `isTransparent` kommt als Funktion mit, weil die Seite das Modul nicht kennt.
+function measureInPage(wurzel, isTransparent) {
   const root = document.querySelector(wurzel);
   if (!root) return { fehler: `Wurzel ${wurzel} nicht gefunden` };
   const els = [...(root.matches("[data-testid]") ? [root] : []), ...root.querySelectorAll("[data-testid]")];
-  const transparent = (s) => s.backgroundImage === "none" && /^(?:transparent|.*(?:,\s*0|\/\s*0)\))$/.test(s.backgroundColor);
+  const transparent = (s) => isTransparent(s.backgroundColor, s.backgroundImage);
   const surface = (s) => (s.backgroundImage === "none" ? s.backgroundColor : `${s.backgroundColor} ${s.backgroundImage}`);
   const behind = (el) => {
     for (let n = el.parentElement; n; n = n.parentElement) {
@@ -230,7 +243,8 @@ async function renderAndMeasure(browser, breite, { goto, prepare, wurzel = "body
     if (prepare) await prepare(page, { width: breite, mobile });
     await page.evaluate(() => document.fonts.ready);
     await settle(page, { where });
-    const result = await page.evaluate(measureInPage, wurzel);
+    // Als Ausdruck, damit `isTransparent` aus diesem Modul mitkommt (derselbe Code, den skizze-vergleich.test.mjs prüft).
+    const result = await page.evaluate(`(${measureInPage})(${JSON.stringify(wurzel)}, ${isTransparent})`);
     if (result.fehler) throw new Error(`${where}: ${result.fehler}`);
     return result;
   } finally {
