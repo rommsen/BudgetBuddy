@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-16 13:30 -- Batch started: [infrastructure-wva2t]
+
+**Type:** Work / Batch start
+**Tasks:** infrastructure-wva2t - Skizzen als HTML mit BBs gebautem CSS im Repo, damit der Worker sie nur noch nach Feliz überträgt und der Abgleich per Skript läuft
+**Parallel:** no (1 worker, einzige bereite Task)
+
+---
+
 ## 2026-12-16 13:29 -- Modeling / Promoted: infrastructure-wva2t - Skizzen als HTML mit BBs gebautem CSS im Repo, damit der Worker sie nur noch nach Feliz überträgt und der Abgleich per Skript läuft
 
 **Type:** Modeling / Promote
