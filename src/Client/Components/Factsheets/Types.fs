@@ -137,6 +137,24 @@ let isDueSoon (today: DateTime) (deadline: Deadline) : bool =
     let due, days = cardDue today deadline
     snd (Card.factsheetDue due days)
 
+/// Ein Tag kurz: im Kalenderjahr von `today` „31.12.“, sonst mit Jahr „02.03.2027“ (factsheets-zpdet).
+let shortDayText (today: DateTime) (day: DateTime) : string =
+    if day.Year = today.Year then sprintf "%02d.%02d." day.Day day.Month else dayText day
+
+/// Der kurze Termin rechts in der Zeile zum Steckbrief im Kategorie-Detail des Budgets (factsheets-zpdet). `Soon`: in
+/// `attention`, dieselbe Schwelle wie Karte und Detail der Seite (`isDueSoon`, 30 Tage).
+type ShortDeadline = { Text: string; Soon: bool }
+
+/// Der kurze Termin je Fall der Terminregel; ohne Termin `None` (die Zeile zeigt rechts nichts).
+let shortDeadline (today: DateTime) (deadline: Deadline) : ShortDeadline option =
+    match deadline with
+    | CancelBy (_, lastDay) ->
+        Some { Text = $"kündigen bis {shortDayText today lastDay}"; Soon = isDueSoon today deadline }
+    | CancelAnytime _ -> Some { Text = "jederzeit kündbar"; Soon = false }
+    | EndsOn day -> Some { Text = $"endet {shortDayText today day}"; Soon = false }
+    | ExpiredOn _ -> Some { Text = "abgelaufen"; Soon = false }
+    | NoDeadline -> None
+
 /// Der Termin-Block im Detail: Kopf, Datum groß, Zeile darunter.
 type DeadlineBlock = { Head: string; Big: string; Sub: string; Soon: bool }
 
@@ -628,8 +646,76 @@ let categoryChoices (overview: FactsheetOverview) : CategoryWithoutFactsheet lis
         |> List.sortBy (fun c -> c.CategoryName))
 
 // ============================================
+// Zeile im Kategorie-Detail des Budgets (factsheets-zpdet)
+// ============================================
+
+/// Die Zeile zwischen Kopf und Tabs im Kategorie-Detail des Budgets (Skizze „Budget-Inspektor“). Das Budget kennt die
+/// Steckbriefe nicht: die Wurzel rechnet die Zeile aus dem Lesemodell und reicht sie fertig hinein.
+type InspectorRow =
+    /// Das Lesemodell lädt: der Platz der Zeile bleibt frei (Skeleton in ihrer Höhe).
+    | RowLoading
+    /// Keine Zeile: Lesefehler, „Keiner nötig“ oder eine Kategorie, an die kein Steckbrief darf.
+    | NoRow
+    /// Genau ein nicht beendeter Steckbrief: Name und kurzer Termin, führt zu ihm.
+    | OneFactsheet of factsheetId: Guid * name: string * due: ShortDeadline option
+    /// Mehrere: „N Steckbriefe: A, B“, führt zum Sammeltopf der Übersicht.
+    | SeveralFactsheets of text: string
+    /// Keiner (oder nur beendete): „+ Steckbrief anlegen“.
+    | CreateFactsheet
+
+/// Darf an die Kategorie dieses Steckbriefs ein Steckbrief (Art `Normal`, nicht in YNAB gelöscht, in BBs Liste)? Das
+/// Lesemodell sagt es über den Anker; deaktivierte Kategorien bleiben erlaubt wie im Server (`anchorCategoryIds`).
+let private anchorable (view: FactsheetView) : bool =
+    match view.Anchor with
+    | Active
+    | DeactivatedInBb -> true
+    | DeletedInYnab
+    | NotInCategoryList -> false
+
+/// Die Zeile für eine Kategorie aus dem geladenen Lesemodell. Gezählt werden die nicht beendeten Steckbriefe; nur beendete
+/// zählen als keiner (Anbieterwechsel). Eine Kategorie ohne Steckbrief bekommt „+ Steckbrief anlegen“ nur, wenn sie im
+/// Eingangskorb steht (aktiv, `Normal`, nicht gelöscht, nicht „Keiner nötig“).
+let inspectorRowOf (today: DateTime) (overview: FactsheetOverview) (categoryId: Guid) : InspectorRow =
+    let onCategory = overview.Factsheets |> List.filter (fun v -> v.Factsheet.CategoryId = categoryId)
+    let notNeeded = overview.NoFactsheetNeeded |> List.exists (fun c -> c.CategoryId = categoryId)
+    let inInbox = overview.CategoriesWithoutFactsheet |> List.exists (fun c -> c.CategoryId = categoryId)
+    let running = onCategory |> List.filter (isEnded >> not)
+    if notNeeded || not (List.forall anchorable onCategory) then
+        NoRow
+    else
+        match running with
+        | [ one ] -> OneFactsheet (one.Factsheet.Id, displayName one, shortDeadline today one.Deadline)
+        | _ :: _ :: _ ->
+            let names = running |> List.map displayName |> String.concat ", "
+            SeveralFactsheets $"{factsheetCountText (List.length running)}: {names}"
+        | [] when inInbox || not (List.isEmpty onCategory) -> CreateFactsheet
+        | [] -> NoRow
+
+/// Die Zeile je Zustand des Lesemodells: lädt es (oder ist es noch nicht gefragt), steht der Platzhalter; scheitert es,
+/// fehlt die Zeile ohne Meldung.
+let inspectorRow (overview: RemoteData<FactsheetOverview>) (today: DateTime) (categoryId: Guid) : InspectorRow =
+    match overview with
+    | NotAsked
+    | Loading -> RowLoading
+    | Failure _ -> NoRow
+    | Success loaded -> inspectorRowOf today loaded categoryId
+
+// ============================================
 // Modell
 // ============================================
+
+/// Womit die Seite betreten wird, wenn ein Sprung aus dem Budget sie öffnet oder der Rückweg zu ihr führt
+/// (factsheets-zpdet). Das Betreten verbraucht es.
+type EntryTarget =
+    /// Der Steckbrief gewählt, im Panel (am Handy im Sheet).
+    | OpenFactsheet of factsheetId: Guid
+    /// Die Übersicht ohne Filter, nach Kategorie; sie rollt zum Sammeltopf der Kategorie und hebt ihn kurz hervor.
+    | ShowPot of categoryId: Guid
+    /// „Neuer Steckbrief“ mit vorbelegter Kategorie, wie „+ Steckbrief“ im Eingangskorb.
+    | NewFactsheetFor of categoryId: Guid
+    /// Zurück an den Ausgangspunkt: gewählter Steckbrief, Sortierung und Filter nach Art bleiben, das Lesemodell kommt
+    /// still neu.
+    | BackToPage
 
 /// Was das Panel rechts (am Handy das Sheet) zeigt.
 type Panel =
@@ -666,6 +752,10 @@ type Model = {
     FirstReadVersion: int option
     /// Das Feld „Kategorie“ des Formulars hat die Auswahl offen (`CategoryPicker`).
     CategoryPickerOpen: bool
+    /// Womit das nächste Betreten die Seite öffnet (factsheets-zpdet), `None` von vorn.
+    EntryTarget: EntryTarget option
+    /// Der Sammeltopf dieser Kategorie ist das Ziel eines Sprungs: die Seite rollt ihn ins Bild und hebt ihn kurz hervor.
+    HighlightPot: Guid option
 }
 
 let initAt (today: DateTime) : Model =
@@ -684,7 +774,9 @@ let initAt (today: DateTime) : Model =
       RereadError = None
       OverviewReadVersion = 0
       FirstReadVersion = None
-      CategoryPickerOpen = false }
+      CategoryPickerOpen = false
+      EntryTarget = None
+      HighlightPot = None }
 
 type Msg =
     /// Die Seite wird betreten: von vorn mit dem Berliner Tag, Lesemodell und Personen lesen. Ein offenes Formular
@@ -726,6 +818,15 @@ type Msg =
     | ToggleNotNeeded
     | OpenInboxSheet
     | CloseInboxSheet
+    /// Ein Sprung oder der Rückweg kündigt das nächste Betreten an (factsheets-zpdet).
+    | EnterWith of EntryTarget
+    /// Der Sammeltopf steht im Bild: die Hervorhebung endet nach kurzer Zeit.
+    | PotRevealed
+    | PotHighlightEnded
+    /// „Kategorie „X“ im Budget ›“ im Detail: die Wurzel öffnet das Budget im laufenden Monat auf der Kategorie.
+    | ShowCategoryInBudget of categoryId: Guid
+    /// „Buchungen der Kategorie ›“ im Detail: die Wurzel öffnet das Kassenbuch, alle Konten, nur diese Kategorie.
+    | ShowCategoryEntries of categoryId: Guid
 
 /// Der gewählte Steckbrief, wenn das Panel einen zeigt.
 let selectedView (model: Model) : FactsheetView option =

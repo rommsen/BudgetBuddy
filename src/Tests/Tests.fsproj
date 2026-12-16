@@ -267,6 +267,7 @@
     <Compile Include="FactsheetDeadlineTests.fs" />
     <Compile Include="FactsheetTests.fs" />
     <Compile Include="FactsheetsPageTests.fs" />
+    <Compile Include="FactsheetsLinkingTests.fs" />
     <Compile Include="Main.fs" />
   </ItemGroup>
 

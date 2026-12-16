@@ -11,6 +11,23 @@ open Feliz.Router
 // Model - Composed from child component models
 // ============================================
 
+/// Ein Sprung der Verzahnung von Budget, Steckbriefen und Kassenbuch (factsheets-zpdet): von `Origin` nach `Target`.
+/// Auf `Target` steht ein Zurück-Knopf mit dem Namen von `Origin`.
+type Jump = { Origin: Page; Target: Page }
+
+/// Die Verzahnung der Orte (factsheets-zpdet): der Stapel der Sprünge (der oberste vorn) und das Lesemodell der
+/// Steckbriefe für die Zeile im Kategorie-Detail des Budgets, gelesen beim Betreten der Budget-Seite.
+type Linking = {
+    Jumps: Jump list
+    Factsheets: RemoteData<Shared.Factsheets.FactsheetOverview>
+    /// Der Berliner Kalendertag des letzten Lesens: für den kurzen Termin der Zeile.
+    FactsheetsToday: DateTime
+    /// Die Nummer des jüngsten Lesens; eine Antwort mit anderer Nummer ist überholt.
+    FactsheetsVersion: int
+}
+
+let noLinking: Linking = { Jumps = []; Factsheets = NotAsked; FactsheetsToday = DateTime.MinValue; FactsheetsVersion = 0 }
+
 type Model = {
     // Navigation
     CurrentPage: Page
@@ -40,6 +57,9 @@ type Model = {
 
     // Wohin „Zurück“ aus den Einstellungen führt: die zuletzt offene Seite davor (design-system-k6kfw).
     SettingsReturn: Page
+
+    // Sprünge zwischen Budget, Steckbriefen und Kassenbuch samt Zeile im Kategorie-Detail (factsheets-zpdet).
+    Linking: Linking
 }
 
 // ============================================
@@ -102,6 +122,20 @@ type Msg =
     /// Der Pin-Knopf im Kategorie-Detail (budgeting-w9yt4): anpinnen oder lösen. Ohne Meldung: der Knopf zeigt den
     /// neuen Stand selbst (budgeting-p3sk0, ADR 0098).
     | TogglePinFromInspector of categoryId: System.Guid
+
+    // Verzahnung (factsheets-zpdet)
+    /// Ein Tipp in der Navigation (Seitenleiste, Leiste unten, Marke, Zahnrad): leert den Stapel der Sprünge, dann
+    /// `NavigateTo`.
+    | NavigateFromMenu of Page
+    /// Ein Konto in der Seitenleiste: leert den Stapel der Sprünge wie die Orte, dann `OpenLedgerAccount`.
+    | OpenLedgerAccountFromMenu of Components.Ledger.Types.AccountFilter
+    /// Die Zeile zum Steckbrief im Kategorie-Detail des Budgets: zur Seite Steckbriefe mit diesem Ziel.
+    | JumpFromInspector of Components.Factsheets.Types.EntryTarget
+    /// Der Zurück-Knopf nach einem Sprung: ein Schritt zurück im Browser-Verlauf, wie Geste und Browser-Zurück.
+    | JumpBack
+    /// Das Lesemodell der Steckbriefe für die Zeile im Kategorie-Detail lesen, mit dem Berliner Tag.
+    | LoadInspectorFactsheets of today: DateTime
+    | InspectorFactsheetsLoaded of version: int * Result<Shared.Factsheets.FactsheetOverview, string>
 
 // ============================================
 // Helper Functions
@@ -236,8 +270,12 @@ let rec pageLoadCmd (page: Page) : Cmd<Msg> =
         ]
     | Budget ->
         // Der Monat wird bei jedem Betreten live aus YNAB geholt (budgeting-k7wmd), die
-        // Kategorie-Suche beginnt dabei leer (budgeting-rxxb4).
-        Cmd.map BudgetMsg (Cmd.ofMsg Components.Budget.Types.PageEntered)
+        // Kategorie-Suche beginnt dabei leer (budgeting-rxxb4). Dazu das Lesemodell der Steckbriefe für die Zeile im
+        // Kategorie-Detail (factsheets-zpdet).
+        Cmd.batch [
+            Cmd.map BudgetMsg (Cmd.ofMsg Components.Budget.Types.PageEntered)
+            Cmd.ofMsg (LoadInspectorFactsheets (Client.BerlinDate.today ()))
+        ]
     | BudgetHistory ->
         // Die allgemeine Historie liest nur die Datenbank, kein YNAB (budgeting-h7q4v).
         Cmd.map BudgetMsg (Cmd.ofMsg Components.Budget.Types.GeneralHistoryEntered)
@@ -501,6 +539,7 @@ let init () : Model * Cmd<Msg> =
         Reports = Components.Reports.Types.initAt (Client.BerlinDate.today ())
         Factsheets = Components.Factsheets.Types.initAt (Client.BerlinDate.today ())
         SettingsReturn = Overview
+        Linking = noLinking
     }
 
     // Trigger page-specific load commands for the initial (deep-linked) page.
@@ -655,11 +694,52 @@ let fetchExternalCmd (model: Model) (external: Components.Fetch.Types.ExternalMs
                 Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.LoadBankComparison)
         ]
 
+// ============================================
+// Verzahnung (factsheets-zpdet)
+// ============================================
+
+/// Der Sprung, dessen Zurück-Knopf auf `current` steht: der oberste, wenn `current` sein Ziel ist.
+let jumpBackOn (current: Page) (jumps: Jump list) : Jump option =
+    match jumps with
+    | top :: _ when top.Target = current -> Some top
+    | _ -> None
+
+/// Der Name eines Ausgangspunkts im Zurück-Knopf („‹ Budget“, „‹ Steckbriefe“).
+let jumpOriginName (origin: Page) : string =
+    match origin with
+    | Budget -> "Budget"
+    | Factsheets -> "Steckbriefe"
+    | Ledger
+    | LedgerEntry _ -> "Kassenbuch"
+    | _ -> "Zurück"
+
+/// Nach einem Seitenwechsel auf `page`: Führt er vom Ziel des obersten Sprungs an dessen Ausgangspunkt (Knopf, Geste
+/// oder Browser-Zurück), fällt der Sprung vom Stapel (`true`); sonst bleibt der Stapel.
+let afterPageChange (current: Page) (page: Page) (jumps: Jump list) : Jump list * bool =
+    match jumps with
+    | top :: rest when top.Target = current && top.Origin = page -> rest, true
+    | _ -> jumps, false
+
+/// Ein Tipp in der Navigation (Orte, Konten der Seitenleiste, Marke, Zahnrad) leert den Stapel der Sprünge. Wartet das
+/// Budget noch auf die Rückkehr aus einem Sprung, gilt sie nicht mehr: das Budget beginnt beim nächsten Betreten von vorn.
+let private clearJumps (model: Model) : Model * Cmd<Msg> =
+    let budgetWaits =
+        model.CurrentPage <> Budget && model.Linking.Jumps |> List.exists (fun jump -> jump.Origin = Budget)
+    { model with Linking = { model.Linking with Jumps = [] } },
+    (if budgetWaits then Cmd.map BudgetMsg (Cmd.ofMsg Components.Budget.Types.ReturnAbandoned) else Cmd.none)
+
+/// Die Filter des Kassenbuchs für „Buchungen der Kategorie“: alle Konten, genau diese Kategorie, ohne Zeitraum (über alle
+/// Monate), die übrigen Filter leer.
+let categoryEntriesFilters (categoryId: Guid) : Components.Ledger.Types.Filters =
+    { Components.Ledger.Types.noFilters with CategoryIds = Set.singleton categoryId }
+
 /// Ausgehende Aufrufe des Root-`update` als Funktionswerte (Doktrin Punkt 1): unter .NET wirft
 /// der Remoting-Proxy im Typinitialisierer, Tests geben deshalb eigene Funktionen mit
 /// (ledger-r8h19). Der Live-Port steht in `livePorts`, `update` schließt ihn an.
 type UpdatePorts =
-    { GetCategories: unit -> Async<YnabResult<YnabCategory list>> }
+    { GetCategories: unit -> Async<YnabResult<YnabCategory list>>
+      /// Das Lesemodell der Steckbriefe für die Zeile im Kategorie-Detail des Budgets (factsheets-zpdet).
+      LoadFactsheetOverview: unit -> Async<Result<Shared.Factsheets.FactsheetOverview, string>> }
 
 let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> =
     match msg with
@@ -703,7 +783,16 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
             // Buchungs-Detail und Regeln sind dieselbe Seite (`pageKey`), dort bleibt sie.
             let left = pageKey page <> pageKey model.CurrentPage
             let model = if left then { noticeClosed model with Feedback = None } else model
+            // Zurück nach einem Sprung (factsheets-zpdet): der Sprung fällt vom Stapel, die Seite Steckbriefe steht
+            // wieder wie vorher. Das Budget stellt sich selbst wieder her (`ReturnPending`, gesetzt beim Sprung).
+            let jumps, returned = afterPageChange model.CurrentPage page model.Linking.Jumps
+            let factsheets =
+                if returned && page = Factsheets then
+                    { model.Factsheets with EntryTarget = Some Components.Factsheets.Types.BackToPage }
+                else model.Factsheets
             { model with
+                Linking = { model.Linking with Jumps = jumps }
+                Factsheets = factsheets
                 CurrentPage = page
                 SettingsReturn = settingsReturn model.CurrentPage page model.SettingsReturn
                 // Ein Seitenwechsel schließt das Regel-Formular aus einer Buchung (ledger-hg5m5).
@@ -1065,6 +1154,22 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
 
     | ReportsMsg (Components.Reports.Types.OpenDrillEntry entryId) -> model, Cmd.ofMsg (NavigateTo (LedgerEntry entryId))
 
+    // „Kategorie „X“ im Budget ›“ im Detail eines Steckbriefs (factsheets-zpdet): das Budget im laufenden Monat, Detail
+    // der Kategorie im Tab Geld. Die Seite Steckbriefe bleibt, wie sie ist, für den Rückweg.
+    | FactsheetsMsg (Components.Factsheets.Types.ShowCategoryInBudget categoryId) ->
+        let pushed = { model with Linking = { model.Linking with Jumps = { Origin = model.CurrentPage; Target = Budget } :: model.Linking.Jumps } }
+        let model', cmd =
+            updateWith ports (BudgetMsg (Components.Budget.Types.EnterWithAction (Components.Budget.Types.OpenFromFactsheet categoryId))) pushed
+        model', Cmd.batch [ cmd; Cmd.ofMsg (NavigateTo Budget) ]
+
+    // „Buchungen der Kategorie ›“: das Kassenbuch über alle Konten, nur diese Kategorie, über alle Monate. Weg wie
+    // „Im Kassenbuch zeigen“ im Report.
+    | FactsheetsMsg (Components.Factsheets.Types.ShowCategoryEntries categoryId) ->
+        let pushed = { model with Linking = { model.Linking with Jumps = { Origin = model.CurrentPage; Target = Ledger } :: model.Linking.Jumps } }
+        let model', cmd =
+            updateWith ports (LedgerMsg (Components.Ledger.Types.PresetFilters (categoryEntriesFilters categoryId))) pushed
+        model', Cmd.batch [ cmd; Cmd.ofMsg (NavigateTo Ledger) ]
+
     | FactsheetsMsg factsheetsMsg ->
         let factsheets', cmd = Components.Factsheets.State.update factsheetsMsg model.Factsheets
         { model with Factsheets = factsheets' }, Cmd.map FactsheetsMsg cmd
@@ -1077,6 +1182,49 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
         let model', cmd =
             updateWith ports (BudgetMsg (Components.Budget.Types.EnterWithAction (Components.Budget.Types.OpenPinnedFromOverview categoryId))) model
         model', Cmd.batch [ cmd; Cmd.ofMsg (NavigateTo Budget) ]
+
+    | NavigateFromMenu page ->
+        let cleared, clearCmd = clearJumps model
+        cleared, Cmd.batch [ clearCmd; Cmd.ofMsg (NavigateTo page) ]
+
+    | OpenLedgerAccountFromMenu filter ->
+        let cleared, clearCmd = clearJumps model
+        cleared, Cmd.batch [ clearCmd; Cmd.ofMsg (OpenLedgerAccount filter) ]
+
+    | JumpFromInspector target ->
+        // Das Budget wartet auf die Rückkehr: Monat, Kategorie und Tab stehen danach wieder da (`ReturnPending`).
+        { model with
+            Linking = { model.Linking with Jumps = { Origin = model.CurrentPage; Target = Factsheets } :: model.Linking.Jumps }
+            Budget = Components.Budget.Inspector.leaveForEntry model.Budget
+            Factsheets = { model.Factsheets with EntryTarget = Some target } },
+        Cmd.ofMsg (NavigateTo Factsheets)
+
+    | JumpBack -> model, Cmd.navigateBack ()
+
+    | LoadInspectorFactsheets today ->
+        let version = model.Linking.FactsheetsVersion + 1
+        let pending = ports.LoadFactsheetOverview ()
+        { model with
+            Linking =
+                { model.Linking with
+                    // Ein geladener Stand bleibt beim Nachlesen stehen, die Zeile springt nicht.
+                    Factsheets =
+                        match model.Linking.Factsheets with
+                        | Success _ as loaded -> loaded
+                        | _ -> Loading
+                    FactsheetsToday = today
+                    FactsheetsVersion = version } },
+        Cmd.OfAsync.either (fun () -> pending) () (fun result -> InspectorFactsheetsLoaded (version, result)) (fun ex ->
+            InspectorFactsheetsLoaded (version, Error ex.Message))
+
+    | InspectorFactsheetsLoaded (version, _) when version <> model.Linking.FactsheetsVersion -> model, Cmd.none
+    | InspectorFactsheetsLoaded (_, result) ->
+        // Scheitert das Lesen, fehlt die Zeile ohne Meldung; Tabs und Knöpfe bleiben bedienbar.
+        let read =
+            match result with
+            | Ok overview -> Success overview
+            | Error message -> Failure message
+        { model with Linking = { model.Linking with Factsheets = read } }, Cmd.none
 
     | TogglePinFromInspector categoryId ->
         match model.Overview.Pins with
@@ -1170,6 +1318,7 @@ let livePorts : UpdatePorts =
     { GetCategories =
         // Die Budget-Id liest der Server nicht mehr (budgeting-h5n8x): der Vertrag behält sie, damit ältere Clients und
         // die Fixtures gleich bleiben. Die Kategorien laden deshalb auch ohne YNAB-Budget (ynab-sync-t62zr).
-        fun () -> Retry.reading Api.ynab.getCategories (YnabBudgetId "") }
+        fun () -> Retry.reading Api.ynab.getCategories (YnabBudgetId "")
+      LoadFactsheetOverview = Components.Factsheets.State.livePorts.LoadOverview }
 
 let update (msg: Msg) (model: Model) : Model * Cmd<Msg> = updateWith livePorts msg model

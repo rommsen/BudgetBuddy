@@ -364,6 +364,8 @@ type EntryAction =
     | ApplyTargetsFromOverview
     /// Eine angepinnte Kategorie aus dem Block „Angepinnt“ (budgeting-w9yt4): ihr Detail im Tab Geld.
     | OpenPinnedFromOverview of categoryId: System.Guid
+    /// „Kategorie „X“ im Budget ›“ im Detail eines Steckbriefs (factsheets-zpdet): ihr Detail im Tab Geld wie aus Angepinnt.
+    | OpenFromFactsheet of categoryId: System.Guid
     /// Zu verteilen ist im Minus (budgeting-q8m4z): das Sheet „Minus ausgleichen“ im laufenden Monat.
     | BalanceFromOverview
 

@@ -2923,6 +2923,14 @@ let private navigationSection =
                 ]
                 subTitle "Kopf einer Unterseite"
                 PageHeader.top (Some (PageHeader.backButton ignore)) "Targets prüfen" None []
+                subTitle "Zurück mit Namen nach einem Sprung (backButtonNamed, über dem Kopf der Zielseite)"
+                Html.div [
+                    prop.className "flex items-center gap-4"
+                    prop.children [
+                        PageHeader.backButtonNamed "Budget" "Zurück zum Budget" ignore
+                        PageHeader.backButtonNamed "Steckbriefe" "Zurück zu den Steckbriefen" ignore
+                    ]
+                ]
             ]
         ]
     ]

@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-16 17:44 -- Task verified and completed: factsheets-zpdet - "Steckbriefe verzahnen: Zeile im Budget-Inspektor zum Steckbrief (einer, mehrere, keiner), vom Steckbrief zur Kategorie im Budget und zu ihren Buchungen im Kassenbuch, Rückweg an den Ausgangspunkt"
+
+**Type:** Work / Task completion
+**Task:** factsheets-zpdet - "Steckbriefe verzahnen: Zeile im Budget-Inspektor zum Steckbrief (einer, mehrere, keiner), vom Steckbrief zur Kategorie im Budget und zu ihren Buchungen im Kassenbuch, Rückweg an den Ausgangspunkt"
+**Summary:** Steckbriefe mit Budget und Kassenbuch verzahnt
+**Duration:** 1h40m
+**Verification:** PASS (iteration 2)
+**Files changed:** 38
+**Tests added:** 28
+**ADRs written:** none
+
+---
+
+## 2026-12-16 17:21 -- Verification failed: factsheets-zpdet - Steckbriefe verzahnen
+
+**Type:** Work / Verification failure
+**Task:** factsheets-zpdet - Steckbriefe verzahnen
+**Iteration:** 1 of 3
+**Reasons:** README-Satz „Navigation leert den Stapel“ falsch für die Konten der Seitenleiste (Task verlangt es), deaktivierte Kategorie ohne Steckbrief bekommt keine Zeile, README verspricht „+ Steckbrief anlegen“
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-16 16:17 -- Batch started: [factsheets-zpdet]
 
 **Type:** Work / Batch start

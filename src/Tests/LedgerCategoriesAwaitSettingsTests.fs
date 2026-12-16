@@ -32,7 +32,7 @@ let private baseModel (page: Page) : State.Model =
         Budget = Components.Budget.State.init ()
         Overview = Components.Overview.Types.init
         Reports = Components.Reports.Types.initAt (System.DateTime(2026, 12, 1))
-        Factsheets = Components.Factsheets.Types.initAt (System.DateTime(2026, 12, 1)); SettingsReturn = Types.Page.Overview
+        Factsheets = Components.Factsheets.Types.initAt (System.DateTime(2026, 12, 1)); SettingsReturn = Types.Page.Overview; Linking = State.noLinking
     }
 
 let private settingsWithBudget : AppSettingsView = {
@@ -115,7 +115,8 @@ let ledgerCategoriesAwaitSettingsTests =
             for label, settings in [ "mit Budget", settingsWithBudget; "ohne Budget", settingsWithoutBudget; "ohne YNAB", settingsWithoutYnab ] do
                 let calls = ref 0
                 let ports : UpdatePorts =
-                    { GetCategories = fun () -> async { System.Threading.Interlocked.Increment calls |> ignore; return Ok [ category ] } }
+                    { GetCategories = (fun () -> async { System.Threading.Interlocked.Increment calls |> ignore; return Ok [ category ] })
+                      LoadFactsheetOverview = fun () -> async { return Error "nicht gefragt" } }
                 let b = baseModel Ledger
                 let waiting = { b with Ledger = { b.Ledger with Categories = Loading; CategoriesAwaitSettings = true } }
                 let m, cmd = waiting |> withSettings (Success settings) |> State.updateWith ports loadCategoriesMsg
@@ -149,7 +150,8 @@ let ledgerCategoriesAwaitSettingsTests =
         test "Der Tab Regeln lädt seine Kategorien mit Settings ohne YNAB über getCategories" {
             let calls = ref 0
             let ports : UpdatePorts =
-                { GetCategories = fun () -> async { System.Threading.Interlocked.Increment calls |> ignore; return Ok [] } }
+                { GetCategories = (fun () -> async { System.Threading.Interlocked.Increment calls |> ignore; return Ok [] })
+                  LoadFactsheetOverview = fun () -> async { return Error "nicht gefragt" } }
             let m, cmd =
                 baseModel LedgerRules
                 |> withSettings (Success settingsWithoutYnab)

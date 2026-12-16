@@ -813,7 +813,7 @@ let private rootWith (settings: RemoteData<AppSettingsView>) : State.Model =
       Overview = Components.Overview.Types.init
       Reports = Components.Reports.Types.initAt (System.DateTime(2026, 12, 1))
       Factsheets = Components.Factsheets.Types.initAt (System.DateTime(2026, 12, 1))
-      SettingsReturn = Page.Overview }
+      SettingsReturn = Page.Overview; Linking = State.noLinking }
 
 let private settingsWithQuickAdd (account: YnabAccountId option) : AppSettingsView =
     { Comdirect = None

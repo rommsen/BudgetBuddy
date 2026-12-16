@@ -50,7 +50,7 @@ let private rootModel stamp page : State.Model =
       Budget = Components.Budget.State.init ()
       Overview = Components.Overview.Types.init
       Reports = Components.Reports.Types.initAt (System.DateTime(2026, 12, 1))
-      Factsheets = Components.Factsheets.Types.initAt (System.DateTime(2026, 12, 1)); SettingsReturn = Types.Page.Overview }
+      Factsheets = Components.Factsheets.Types.initAt (System.DateTime(2026, 12, 1)); SettingsReturn = Types.Page.Overview; Linking = State.noLinking }
 
 let private dispatched (cmd: Elmish.Cmd<State.Msg>) =
     let collected = ResizeArray<State.Msg>()
@@ -277,7 +277,8 @@ let private portsAnswering (answers: Result<YnabCategory list, YnabError> list) 
                 match queue.TryDequeue() with
                 | true, answer -> return answer
                 | _ -> return Error (YnabError.NetworkError "keine Antwort vorgesehen")
-            } }
+            }
+      LoadFactsheetOverview = fun () -> async { return Error "nicht gefragt" } }
 
 /// Startet einen Abruf über das Root-`update` und liefert das Modell samt der Antwort, die der Port bringt.
 let private startFetch (ports: State.UpdatePorts) (m: State.Model) : State.Model * State.Msg =

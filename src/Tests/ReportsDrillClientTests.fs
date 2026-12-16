@@ -491,7 +491,7 @@ let private rootModel (reports: Model) : State.Model =
       Overview = Components.Overview.Types.init
       Reports = reports
       Factsheets = Components.Factsheets.Types.initAt (System.DateTime(2026, 12, 1))
-      SettingsReturn = Overview }
+      SettingsReturn = Overview; Linking = State.noLinking }
 
 let private dispatched (cmd: Elmish.Cmd<State.Msg>) : State.Msg list =
     let collected = ResizeArray<State.Msg>()

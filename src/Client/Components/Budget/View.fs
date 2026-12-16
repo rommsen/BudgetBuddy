@@ -327,8 +327,9 @@ let private listArea (model: Model) (listGroups: ListGroup list) (wide: bool) (d
         ]
     ]
 
-/// `pin`: der Pin-Knopf im Kategorie-Detail (budgeting-w9yt4), `None` ohne geladene Pins.
-let view (pin: InspectorPin option) (model: Model) (dispatch: Msg -> unit) =
+/// `pin`: der Pin-Knopf im Kategorie-Detail (budgeting-w9yt4), `None` ohne geladene Pins. `factsheetRow`: die Zeile zum
+/// Steckbrief im Kategorie-Detail (factsheets-zpdet), von der Wurzel gebaut.
+let view (pin: InspectorPin option) (factsheetRow: System.Guid -> ReactElement option) (model: Model) (dispatch: Msg -> unit) =
     let isPanel = Viewport.isInspectorPanelViewport ()
     // ADR 0043: zur Renderzeit genau ein Kopf, ein Suchfeld kann nicht doppelt stehen.
     let wide = Viewport.isDesktopViewport ()
@@ -370,7 +371,7 @@ let view (pin: InspectorPin option) (model: Model) (dispatch: Msg -> unit) =
                             pageKeys model dispatch
                             // Ausgleichen (budgeting-q8m4z) steht an der Stelle des Inspektors.
                             if model.Balance.IsSome then Components.Budget.BalanceView.balancePanel model dispatch
-                            else inspectorPanel pin model dispatch
+                            else inspectorPanel pin factsheetRow model dispatch
                             Html.div [
                                 prop.className $"{Tokens.PanelWidths.columnInsetWide} min-h-[calc(100vh-7rem)]"
                                 prop.children [ listArea model listGroups wide dispatch ]
@@ -379,7 +380,7 @@ let view (pin: InspectorPin option) (model: Model) (dispatch: Msg -> unit) =
                     ]
                 else
                     listArea model listGroups wide dispatch
-                    inspectorSheet pin model shown dispatch
+                    inspectorSheet pin factsheetRow model shown dispatch
                     Components.Budget.BalanceView.balanceSheet model dispatch
                     if model.Explanation.IsSome then Components.Budget.OverspentView.explanationSheet model dispatch
             ]
