@@ -19,6 +19,7 @@ import {
   isPrintfFormatSpecifier,
   loadExceptions,
   checkCodebase,
+  findMonoOnInputField,
 } from "./tailwind-class-guard.mjs";
 
 // ============================================================================
@@ -334,4 +335,30 @@ test("checkCodebase: eine echte Phantom-Klasse ohne Ausnahmeliste-Eintrag wird a
   } finally {
     fs.rmSync(scratchClientDir, { recursive: true, force: true });
   }
+});
+
+// ============================================================================
+// findMonoOnInputField (Review-Lauf 16.12., factsheets-rxszj)
+// ============================================================================
+
+test("findMonoOnInputField: Fonts.mono als ClassName eines Textfelds wird gemeldet, input-mono nicht", () => {
+  const bad = [
+    "let a =",
+    "    Input.text",
+    "        { Input.textInputDefaults with",
+    "            Value = v",
+    "            ClassName = Some Fonts.mono }",
+  ].join("\n");
+  assert.deepEqual(findMonoOnInputField(bad), [5]);
+  assert.deepEqual(findMonoOnInputField(bad.replace("Some Fonts.mono", 'Some "input-mono"')), []);
+});
+
+test("findMonoOnInputField: font-mono neben input-field im selben prop.className wird gemeldet", () => {
+  assert.deepEqual(findMonoOnInputField('Html.input [ prop.className "input-field font-mono w-full" ]'), [1]);
+  assert.deepEqual(findMonoOnInputField('Html.span [ prop.className "font-mono" ]'), []);
+});
+
+test("findMonoOnInputField: Mono an einem anderen Record (Knopf) zählt nicht", () => {
+  const other = "Button.view { Button.defaultProps with ClassName = Some Fonts.mono }";
+  assert.deepEqual(findMonoOnInputField(other), []);
 });
