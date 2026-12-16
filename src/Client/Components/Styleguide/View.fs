@@ -3932,7 +3932,7 @@ let private ExplanationDemo () =
             prop.children [
                 Button.overspentAction "styleguide-explanation-trigger" false isOpen "" "63,00 €" "überzogen" "geht am 1. Dezember von Zu verteilen ab" (fun () -> setOpen (not isOpen))
                 if isOpen then
-                    Explanation.popover "styleguide-explanation" "63,00 € überzogen im November" (fun () -> setOpen false) [
+                    Explanation.popover "styleguide-explanation" "63,00 € überzogen im November" (fun () -> setOpen false) (fun () -> setOpen false) [
                         Explanation.popoverHead "63,00 € überzogen im November" (fun () -> setOpen false)
                         yield! explanationParts false ""
                     ]
