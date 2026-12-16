@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-16 18:20 -- Review-Lauf: d8f19470..98dfd411
+
+**Type:** Review / Review-Lauf
+**Bereich:** 98dfd411 [factsheets-zpdet]
+**Agents:** review-frontend, review-design, review-tests
+**Funde:** behoben 17, verworfen 3, Rückfrage 0, Ticket 0, Kann-Sammlung 2
+**Commits:** fb5db8c3, 9a08ffe8, 34fe6ea5, f14d3184
+**Verworfen:** Hover auf den Zeilen (Skizze hat keinen), Restzustand HighlightPot ohne Sammeltopf (harmlos), einheitliche Begriffe zum Termin (Zeile folgt der Skizze)
+**Kann-Sammlung:** Sprung überschreibt offenes Formular (factsheets), Fuß des Panels auf Budget und Kassenbuch schon ohne Sprung unter dem Bildrand (design-system, vorbestehend)
+**Verifikation:** VERIFY: PASS (dotnet 7653 grün, node 527 grün), test:sweeps 62/62
+
+---
+
 ## 2026-12-16 17:44 -- Task verified and completed: factsheets-zpdet - "Steckbriefe verzahnen: Zeile im Budget-Inspektor zum Steckbrief (einer, mehrere, keiner), vom Steckbrief zur Kategorie im Budget und zu ihren Buchungen im Kassenbuch, Rückweg an den Ausgangspunkt"
 
 **Type:** Work / Task completion
