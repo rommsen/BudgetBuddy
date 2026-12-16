@@ -147,6 +147,38 @@ let tests =
             Expect.isTrue (seen |> Seq.forall (fun (_, r) -> r.Direction = FromToBeBudgeted && r.Lines = request.Lines)) "Gegenrichtung, dieselben Zeilen"
         }
 
+        // Review-Fund budgeting-hv4t8: „decken“ in der Erklärung zur Überziehung hatte keinen Test für die Wiederholung
+        // nach Status 0. Ohne gesetzte Befehls-Id schriebe der zweite Versuch ein zweites Mal.
+        test "decken schickt beide Versuche mit derselben Befehls-Id und meldet die Antwort mit der Nummer des Aufrufs" {
+            let request : AssignManyRequest =
+                { Direction = FromToBeBudgeted; Lines = [ { CategoryId = Guid.NewGuid(); Amount = eur 58m } ]; CommandId = None }
+            let seen, call = flakyCall (Ok report)
+            let cmd = Elmish.Cmd.batch (explanationCmdsWith call [ Components.Budget.Overspent.SendCover (6, monthKey, request) ])
+            expectAfter 400 (ExplanationMsg (Components.Budget.Overspent.CoverAnswered (6, Ok report))) cmd
+            expectSameIdTwice seen (fun (r: AssignManyRequest) -> r.CommandId)
+            Expect.isTrue (seen |> Seq.forall (fun (_, r) -> r.Direction = FromToBeBudgeted && r.Lines = request.Lines)) "aus Zu verteilen, dieselben Zeilen"
+        }
+
+        test "Rückgängig von decken schickt beide Versuche mit derselben Befehls-Id in die Gegenrichtung" {
+            let request : AssignManyRequest =
+                { Direction = FromToBeBudgeted; Lines = [ { CategoryId = Guid.NewGuid(); Amount = eur 58m } ]; CommandId = Some (Guid.NewGuid()) }
+            let run : Components.Budget.Overspent.CoverRun = { Month = monthKey; Request = request; Report = report; Undo = None }
+            let seen, call = flakyCall (Ok report)
+            let cmd = Elmish.Cmd.batch (explanationCmdsWith call [ Components.Budget.Overspent.SendUndo (7, run) ])
+            expectAfter 400 (ExplanationMsg (Components.Budget.Overspent.UndoAnswered (7, Ok report))) cmd
+            expectSameIdTwice seen (fun (r: AssignManyRequest) -> r.CommandId)
+            Expect.notEqual (snd (Seq.head seen)).CommandId request.CommandId "eigene Id, nicht die des Laufs"
+            Expect.isTrue (seen |> Seq.forall (fun (_, r) -> r.Direction = ToToBeBudgeted && r.Lines = request.Lines)) "Gegenrichtung, dieselben Zeilen"
+        }
+
+        test "decken und sein Rückgängig melden einen Abbruch auch im zweiten Versuch als eigene Nachricht" {
+            let call (_: string) (_: AssignManyRequest) : Async<Result<ApplyReport, string>> = async { return raise (statusZero ()) }
+            let request : AssignManyRequest = { Direction = FromToBeBudgeted; Lines = []; CommandId = None }
+            let run : Components.Budget.Overspent.CoverRun = { Month = monthKey; Request = request; Report = report; Undo = None }
+            expectAfter 400 (ExplanationMsg (Components.Budget.Overspent.CoverCallLost 8)) (Elmish.Cmd.batch (explanationCmdsWith call [ Components.Budget.Overspent.SendCover (8, monthKey, request) ]))
+            expectAfter 400 (ExplanationMsg (Components.Budget.Overspent.UndoLost 9)) (Elmish.Cmd.batch (explanationCmdsWith call [ Components.Budget.Overspent.SendUndo (9, run) ]))
+        }
+
         // Review-Fund budgeting-q8m4z: ein Abbruch von Erneut senden kam als Ablehnung an und las den Monat nicht neu.
         test "Erneut senden im Sheet Ausgleichen meldet einen Abbruch als eigene Nachricht, nicht als Ablehnung" {
             let call (_: string) : Async<Result<ApplyReport, string>> = async { return raise (statusZero ()) }
