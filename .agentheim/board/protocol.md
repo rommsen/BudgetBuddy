@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-16 13:05 -- Modeling / Dismissed: infrastructure-wqkpe
+
+**Type:** Modeling / Dismiss
+**Dismissed:**
+- infrastructure-wqkpe - Gemeinsames Messwerkzeug für den Abgleich mit einer Skizze (berechnete Stile je Breite) (infrastructure)
+
+---
+
 ## 2026-12-16 13:02 -- Modeling / Captured: infrastructure-wva2t - Skizzen als HTML mit BBs gebautem CSS im Repo, damit der Worker sie nur noch nach Feliz überträgt und der Abgleich per Skript läuft
 
 **Type:** Modeling / Capture
