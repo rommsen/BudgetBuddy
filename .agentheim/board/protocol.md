@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-16 12:43 -- Review-Lauf: 434e69f2..7afef025 (design-system-n7q3d, budgeting-hv4t8, factsheets-rxszj)
+
+**Type:** Review / Review-Lauf
+**Bereich:** 434e69f2..7afef025, Tasks design-system-n7q3d, budgeting-hv4t8, factsheets-rxszj
+**Agents:** review-backend, review-frontend, review-design, review-tests; Fixes in vier Worktrees (budget-client, budget-server, factsheets, ds)
+**Funde:** behoben 38, verworfen 5, Rückfrage 4 (alle von Roman entschieden: Fokus bleibt beim Klick neben die Erklärung; ohne Kategorie Wort gelb, Betrag rot; Steckbriefe Gelb mit Wort, §2 erweitert; Kategorie über CategoryPicker), Ticket 0, Kann-Sammlung 3 (design-system 1, factsheets 2)
+**Commits:** 9e7009da 9d95cd45 8d0bd390 3c6e04fd f80bba41 5b603740 eb39efa5 30cc7f78 b45f2782 fca8a3a2 91cafdf1 8611a771 f01780cc 3e0403fa e326a77e 220f92e2 25ec3b17 
+**Verworfen:** gemeinsamer Lauf über die Kandidaten (Abwägung steht im Code); Überziehung als Summe der Teile (Umbau ohne Nutzen); countBy statt Filter je Monat (zwei Monate); Abschnittsköpfe im Steckbrief-Panel auf groupHeader (Skizze freigegeben); Begründung neuer Layout-Zustände in der erledigten Task (Tests bleiben)
+**Wichtig:** Geldfehler decken doppelt über Schließen und Öffnen behoben (8611a771, Aufzählung vor dem Fix rot); Befehle hingen am Zähler ohne Kategorie (25ec3b17); späte Ladeantwort auf der Seite Steckbriefe (f80bba41)
+**Verifikation:** VERIFY: PASS (dotnet 7623 grün, node 475 grün, BB_VERIFY_FULL=1), Sweeps 59/59
+
+---
+
 ## 2026-12-16 11:45 -- Task verified and completed: factsheets-rxszj - "Seite Steckbriefe als fünfter Ort „Steckbrief“: Karten nach Kategorie oder nächster Kündigung, Filter nach Art, Sammeltopf, Eingangskorb mit „Keiner nötig“, Panel und BottomSheet zum Lesen, Anlegen, Bearbeiten und Löschen, nach der freigegebenen Skizze"
 
 **Type:** Work / Task completion
