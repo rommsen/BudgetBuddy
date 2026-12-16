@@ -808,7 +808,7 @@ let private rows : Row list = [
           let save = { Shared.Factsheets.newFactsheetSave (Guid.NewGuid()) Shared.Factsheets.Free with PortalUrl = Some "data:text/html,x" }
           Expect.equal
               ((FactsheetFixture.api connect).saveFactsheet save |> run)
-              (Error [ Server.Validation.FactsheetCategoryUnknownText; Server.Validation.FactsheetPortalUrlInvalidText ])
+              (Error [ Shared.Factsheets.FactsheetCategoryUnknownText; Shared.Factsheets.FactsheetPortalUrlInvalidText ])
               "beide Gründe"
           Expect.equal (Dapper.SqlMapper.ExecuteScalar<int64>(anchor, "SELECT COUNT(*) FROM factsheets")) 0L "nichts gespeichert" }
     { Endpoint = "FactsheetApi.deleteFactsheet"; Case = "unbekannte Id: Fehler statt Ausnahme"
@@ -837,7 +837,7 @@ let private rows : Row list = [
           use _ = anchor
           Expect.equal
               ((FactsheetFixture.api connect).renamePerson { Id = Guid.NewGuid(); Name = "Kim" } |> run)
-              (Error [ Server.Validation.FactsheetPersonUnknownText ])
+              (Error [ Shared.Factsheets.FactsheetPersonUnknownText ])
               "unbekannt" }
     { Endpoint = "FactsheetApi.removePerson"; Case = "unbekannte Person: Fehler statt Ausnahme"
       Run = fun () ->
@@ -845,7 +845,7 @@ let private rows : Row list = [
           use _ = anchor
           Expect.equal
               ((FactsheetFixture.api connect).removePerson (Guid.NewGuid()) |> run)
-              (Error Server.Validation.FactsheetPersonUnknownText)
+              (Error Shared.Factsheets.FactsheetPersonUnknownText)
               "unbekannt" }
     // ---------------- FactsheetApi (factsheets-aa7y2) ----------------
     { Endpoint = "FactsheetApi.markNoFactsheetNeeded"; Case = "unbekannte Kategorie: Ablehnung, nichts gespeichert"
@@ -854,7 +854,7 @@ let private rows : Row list = [
           use _ = anchor
           Expect.equal
               ((FactsheetFixture.api connect).markNoFactsheetNeeded (Guid.NewGuid()) |> run)
-              (Error [ Server.Validation.FactsheetCategoryUnknownText ])
+              (Error [ Shared.Factsheets.FactsheetCategoryUnknownText ])
               "unbekannt"
           Expect.equal (Dapper.SqlMapper.ExecuteScalar<int64>(anchor, "SELECT COUNT(*) FROM factsheet_not_needed")) 0L "nichts gespeichert" }
     { Endpoint = "FactsheetApi.unmarkNoFactsheetNeeded"; Case = "nie markiert: Ok, nicht lesbare Datenbank: Fehler statt Ausnahme"

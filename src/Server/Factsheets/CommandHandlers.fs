@@ -95,10 +95,10 @@ let renamePersonWith (connect: unit -> SqliteConnection) (rename: PersonRename) 
         match Server.Validation.validatePersonName others rename.Name with
         | Ok valid ->
             if Persistence.renamePersonOn conn rename.Id valid then Ok ()
-            else Error [ Server.Validation.FactsheetPersonUnknownText ]
+            else Error [ Shared.Factsheets.FactsheetPersonUnknownText ]
         | Error errors ->
             let known = persons |> List.exists (fun p -> p.Id = rename.Id)
-            Error ((if known then [] else [ Server.Validation.FactsheetPersonUnknownText ]) @ errors))
+            Error ((if known then [] else [ Shared.Factsheets.FactsheetPersonUnknownText ]) @ errors))
         [ FactsheetsNotSavedText ]
 
 /// Löscht eine Person. Zeigt noch ein Steckbrief auf sie, lehnt BB mit der Zahl der Steckbriefe ab. Prüfen und Löschen
@@ -108,7 +108,7 @@ let removePersonWith (connect: unit -> SqliteConnection) (id: Guid) : Async<Resu
         if Persistence.deleteUnusedPersonOn conn id then Ok ()
         else
             match Persistence.countFactsheetsOfPersonOn conn id with
-            | 0 -> Error Server.Validation.FactsheetPersonUnknownText
+            | 0 -> Error Shared.Factsheets.FactsheetPersonUnknownText
             | count -> Error (personInUseText count))
         FactsheetsNotSavedText
 
