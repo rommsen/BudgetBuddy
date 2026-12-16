@@ -12,8 +12,9 @@ open Feliz.Router
 // ============================================
 
 /// Ein Sprung der Verzahnung von Budget, Steckbriefen und Kassenbuch (factsheets-zpdet): von `Origin` nach `Target`.
-/// Auf `Target` steht ein Zurück-Knopf mit dem Namen von `Origin`.
-type Jump = { Origin: Page; Target: Page }
+/// Auf `Target` steht ein Zurück-Knopf mit dem Namen von `Origin`. Verlässt der Sprung das Budget, hält `BudgetSpot`
+/// dessen Stand (Monat, Kategorie, Tab), der Rückweg stellt ihn wieder her.
+type Jump = { Origin: Page; Target: Page; BudgetSpot: Components.Budget.Inspector.ReturnSpot option }
 
 /// Die Verzahnung der Orte (factsheets-zpdet): der Stapel der Sprünge (der oberste vorn) und das Lesemodell der
 /// Steckbriefe für die Zeile im Kategorie-Detail des Budgets, gelesen beim Betreten der Budget-Seite.
@@ -714,19 +715,29 @@ let jumpOriginName (origin: Page) : string =
     | _ -> "Zurück"
 
 /// Nach einem Seitenwechsel auf `page`: Führt er vom Ziel des obersten Sprungs an dessen Ausgangspunkt (Knopf, Geste
-/// oder Browser-Zurück), fällt der Sprung vom Stapel (`true`); sonst bleibt der Stapel.
-let afterPageChange (current: Page) (page: Page) (jumps: Jump list) : Jump list * bool =
+/// oder Browser-Zurück), fällt der Sprung vom Stapel und kommt zurück; sonst bleibt der Stapel.
+let afterPageChange (current: Page) (page: Page) (jumps: Jump list) : Jump list * Jump option =
     match jumps with
-    | top :: rest when top.Target = current && top.Origin = page -> rest, true
-    | _ -> jumps, false
+    | top :: rest when top.Target = current && top.Origin = page -> rest, Some top
+    | _ -> jumps, None
 
 /// Ein Tipp in der Navigation (Orte, Konten der Seitenleiste, Marke, Zahnrad) leert den Stapel der Sprünge. Wartet das
 /// Budget noch auf die Rückkehr aus einem Sprung, gilt sie nicht mehr: das Budget beginnt beim nächsten Betreten von vorn.
 let private clearJumps (model: Model) : Model * Cmd<Msg> =
+    // Steht man schon im Budget, braucht es kein `ReturnAbandoned`: ein Tipp auf „Budget“ ändert die Seite nicht, und auf
+    // jeder anderen Seite gilt die Auswahl schon als zurückgekehrt (`enterPage` hat `ReturnPending` beim Betreten
+    // gelöscht).
     let budgetWaits =
         model.CurrentPage <> Budget && model.Linking.Jumps |> List.exists (fun jump -> jump.Origin = Budget)
     { model with Linking = { model.Linking with Jumps = [] } },
     (if budgetWaits then Cmd.map BudgetMsg (Cmd.ofMsg Components.Budget.Types.ReturnAbandoned) else Cmd.none)
+
+/// Ein Sprung von der aktuellen Seite nach `target` kommt oben auf den Stapel. Verlässt er das Budget, merkt er sich
+/// dessen Stand für den Rückweg.
+let private pushJump (target: Page) (model: Model) : Model =
+    let spot = if model.CurrentPage = Budget then Components.Budget.Inspector.returnSpot model.Budget else None
+    let jump = { Origin = model.CurrentPage; Target = target; BudgetSpot = spot }
+    { model with Linking = { model.Linking with Jumps = jump :: model.Linking.Jumps } }
 
 /// Die Filter des Kassenbuchs für „Buchungen der Kategorie“: alle Konten, genau diese Kategorie, ohne Zeitraum (über alle
 /// Monate), die übrigen Filter leer.
@@ -784,15 +795,22 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
             let left = pageKey page <> pageKey model.CurrentPage
             let model = if left then { noticeClosed model with Feedback = None } else model
             // Zurück nach einem Sprung (factsheets-zpdet): der Sprung fällt vom Stapel, die Seite Steckbriefe steht
-            // wieder wie vorher. Das Budget stellt sich selbst wieder her (`ReturnPending`, gesetzt beim Sprung).
+            // wieder wie vorher, das Budget bekommt den Stand zurück, den der Sprung sich gemerkt hat (Monat, Kategorie,
+            // Tab); ein späterer Sprung ins Budget hat ihn inzwischen überschrieben.
             let jumps, returned = afterPageChange model.CurrentPage page model.Linking.Jumps
             let factsheets =
-                if returned && page = Factsheets then
-                    { model.Factsheets with EntryTarget = Some Components.Factsheets.Types.BackToPage }
-                else model.Factsheets
+                match returned with
+                | Some _ when page = Factsheets ->
+                    fst (Components.Factsheets.State.update (Components.Factsheets.Types.EnterWith Components.Factsheets.Types.BackToPage) model.Factsheets)
+                | _ -> model.Factsheets
+            let budget =
+                match returned with
+                | Some { BudgetSpot = Some spot } when page = Budget -> Components.Budget.Inspector.restoreSpot spot model.Budget
+                | _ -> model.Budget
             { model with
                 Linking = { model.Linking with Jumps = jumps }
                 Factsheets = factsheets
+                Budget = budget
                 CurrentPage = page
                 SettingsReturn = settingsReturn model.CurrentPage page model.SettingsReturn
                 // Ein Seitenwechsel schließt das Regel-Formular aus einer Buchung (ledger-hg5m5).
@@ -1157,7 +1175,7 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
     // „Kategorie „X“ im Budget ›“ im Detail eines Steckbriefs (factsheets-zpdet): das Budget im laufenden Monat, Detail
     // der Kategorie im Tab Geld. Die Seite Steckbriefe bleibt, wie sie ist, für den Rückweg.
     | FactsheetsMsg (Components.Factsheets.Types.ShowCategoryInBudget categoryId) ->
-        let pushed = { model with Linking = { model.Linking with Jumps = { Origin = model.CurrentPage; Target = Budget } :: model.Linking.Jumps } }
+        let pushed = pushJump Budget model
         let model', cmd =
             updateWith ports (BudgetMsg (Components.Budget.Types.EnterWithAction (Components.Budget.Types.OpenFromFactsheet categoryId))) pushed
         model', Cmd.batch [ cmd; Cmd.ofMsg (NavigateTo Budget) ]
@@ -1165,7 +1183,7 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
     // „Buchungen der Kategorie ›“: das Kassenbuch über alle Konten, nur diese Kategorie, über alle Monate. Weg wie
     // „Im Kassenbuch zeigen“ im Report.
     | FactsheetsMsg (Components.Factsheets.Types.ShowCategoryEntries categoryId) ->
-        let pushed = { model with Linking = { model.Linking with Jumps = { Origin = model.CurrentPage; Target = Ledger } :: model.Linking.Jumps } }
+        let pushed = pushJump Ledger model
         let model', cmd =
             updateWith ports (LedgerMsg (Components.Ledger.Types.PresetFilters (categoryEntriesFilters categoryId))) pushed
         model', Cmd.batch [ cmd; Cmd.ofMsg (NavigateTo Ledger) ]
@@ -1193,10 +1211,11 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
 
     | JumpFromInspector target ->
         // Das Budget wartet auf die Rückkehr: Monat, Kategorie und Tab stehen danach wieder da (`ReturnPending`).
-        { model with
-            Linking = { model.Linking with Jumps = { Origin = model.CurrentPage; Target = Factsheets } :: model.Linking.Jumps }
-            Budget = Components.Budget.Inspector.leaveForEntry model.Budget
-            Factsheets = { model.Factsheets with EntryTarget = Some target } },
+        let pushed = pushJump Factsheets model
+        let factsheets, _ = Components.Factsheets.State.update (Components.Factsheets.Types.EnterWith target) pushed.Factsheets
+        { pushed with
+            Budget = Components.Budget.Inspector.leaveForEntry pushed.Budget
+            Factsheets = factsheets },
         Cmd.ofMsg (NavigateTo Factsheets)
 
     | JumpBack -> model, Cmd.navigateBack ()
@@ -1219,11 +1238,13 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
 
     | InspectorFactsheetsLoaded (version, _) when version <> model.Linking.FactsheetsVersion -> model, Cmd.none
     | InspectorFactsheetsLoaded (_, result) ->
-        // Scheitert das Lesen, fehlt die Zeile ohne Meldung; Tabs und Knöpfe bleiben bedienbar.
+        // Scheitert das Lesen, fehlt die Zeile ohne Meldung; Tabs und Knöpfe bleiben bedienbar. Scheitert ein Nachlesen,
+        // bleibt der geladene Stand mit seiner Zeile stehen, die Tabs springen nicht.
         let read =
-            match result with
-            | Ok overview -> Success overview
-            | Error message -> Failure message
+            match result, model.Linking.Factsheets with
+            | Ok overview, _ -> Success overview
+            | Error _, (Success _ as loaded) -> loaded
+            | Error message, _ -> Failure message
         { model with Linking = { model.Linking with Factsheets = read } }, Cmd.none
 
     | TogglePinFromInspector categoryId ->

@@ -407,6 +407,40 @@ let leaveForEntry (model: Model) : Model =
 let returnPending (model: Model) : bool =
     model.Selected |> Option.exists (fun s -> s.ReturnPending)
 
+/// Wo das Budget stand, als ein Sprung zu den Steckbriefen es verließ (factsheets-zpdet): Monat, Kategorie, Tab, Filter
+/// und Suche. Die Wurzel hält ihn je Sprung, weil ein späterer Sprung ins Budget (`EnterWithAction`) Monat und Auswahl
+/// überschreibt.
+type ReturnSpot = {
+    ChosenMonth: string option
+    CategoryId: System.Guid
+    Tab: InspectorTab
+    Filter: CategoryFilter
+    CategorySearch: string
+}
+
+/// Der Ausgangspunkt eines Sprungs aus dem offenen Kategorie-Detail; ohne Detail `None`.
+let returnSpot (model: Model) : ReturnSpot option =
+    model.Selected
+    |> Option.map (fun s ->
+        { ChosenMonth = model.ChosenMonth
+          CategoryId = s.CategoryId
+          Tab = model.Tab
+          Filter = model.Filter
+          CategorySearch = model.CategorySearch })
+
+/// Zurück an den Ausgangspunkt eines Sprungs: Monat, Kategorie, Tab, Filter und Suche wie beim Verlassen, die Auswahl
+/// wartet auf die Rückkehr, damit `enterPage` die Seite behält (`KeptPage`). Ein anderer Monat als der geladene gilt als
+/// Wechsel (`monthChanging`), das Betreten liest ihn dann neu.
+let restoreSpot (spot: ReturnSpot) (model: Model) : Model =
+    { model with
+        ChosenMonth = spot.ChosenMonth
+        Selected = Some { CategoryId = spot.CategoryId; Entries = NotAsked; History = NotAsked; ReturnPending = true }
+        Tab = spot.Tab
+        Filter = spot.Filter
+        CategorySearch = spot.CategorySearch
+        EntryAction = None
+        EntryFilter = None }
+
 /// Wie die Seite betreten wurde.
 type PageEntry =
     /// Neuer Seitenaufruf: Rahmen und Monat lesen.

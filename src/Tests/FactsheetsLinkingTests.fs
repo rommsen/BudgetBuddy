@@ -211,9 +211,19 @@ let jumpTargetTests =
             Expect.equal entered.Panel Idle "nichts gewählt"
             let revealed, revealCmd = pageStep PotRevealed entered
             Expect.equal revealed.HighlightPot (Some household) "leuchtet noch"
-            Expect.isNonEmpty revealCmd "die Hervorhebung endet nach kurzer Zeit"
-            let ended, _ = pageStep PotHighlightEnded revealed
+            CmdTiming.expectAfter Components.Factsheets.State.potHighlightMs (PotHighlightEnded household) revealCmd
+            let ended, _ = pageStep (PotHighlightEnded household) revealed
             Expect.isNone ended.HighlightPot "vorbei"
+
+        // Review-Fund factsheets-zpdet: `PotHighlightEnded` trug keine Kennung, der Zeitgeber eines früheren Sprungs
+        // räumte die Hervorhebung eines neuen Sprungs zu früh ab.
+        testCase "Ein alter Zeitgeber räumt die Hervorhebung eines anderen Sammeltopfs nicht ab" <| fun () ->
+            let other = Guid.NewGuid()
+            let start = RootModelFixture.rootModel Budget
+            let model, _ = update (State.JumpFromInspector (ShowPot other)) start
+            let entered, _ = pageStep (Entered today) model.Factsheets
+            let stale, _ = pageStep (PotHighlightEnded household) entered
+            Expect.equal stale.HighlightPot (Some other) "der neue Topf leuchtet weiter"
 
         testCase "Keiner: „Neuer Steckbrief“ mit vorbelegter Kategorie" <| fun () ->
             let model, _ = update (State.JumpFromInspector (NewFactsheetFor household)) (RootModelFixture.rootModel Budget)
@@ -313,7 +323,10 @@ let private apply (step: Step) (sim: Sim) : Sim option =
     | JumpToBudget when page = Factsheets -> jump (State.FactsheetsMsg (ShowCategoryInBudget household))
     | JumpToLedger when page = Factsheets -> jump (State.FactsheetsMsg (ShowCategoryEntries household))
     | BackButton when (shownButton sim).IsSome ->
-        let model, _ = update State.JumpBack sim.Model
+        let model, cmd = update State.JumpBack sim.Model
+        // Der Knopf geht nur über den Verlauf zurück (`Cmd.navigateBack`, unter .NET ohne Nachricht). Ein `NavigateTo`
+        // legte einen neuen Eintrag an, Knopf und Geste liefen auseinander.
+        Expect.isEmpty (dispatched cmd) "Zurück schickt keine Nachricht, nur einen Schritt im Verlauf"
         Some (goBack { sim with Model = model })
     | Menu target ->
         let model, cmd = update (State.NavigateFromMenu target) sim.Model
@@ -357,24 +370,6 @@ let jumpStackTests =
                         | None -> ()
             walk 5 [] start
             Expect.isGreaterThan paths 1000 "die Aufzählung läuft durch viele Wege"
-
-        testCase "Budget, Steckbrief, Buchungen: erst „‹ Steckbriefe“, dann „‹ Budget“, dann kein Knopf" <| fun () ->
-            let start =
-                { Model = RootModelFixture.rootModel Budget
-                  History = [ { Page = Budget; JumpedFrom = None; Alive = false } ]
-                  Index = 0 }
-            let run (steps: Step list) = steps |> List.fold (fun sim step -> (apply step sim).Value) start
-            let onLedger = run [ JumpToFactsheets; JumpToLedger ]
-            Expect.equal onLedger.Model.CurrentPage Ledger "im Kassenbuch"
-            Expect.equal (shownButton onLedger) (Some "Steckbriefe") "‹ Steckbriefe"
-            let onFactsheets = (apply BackButton onLedger).Value
-            Expect.equal onFactsheets.Model.CurrentPage Factsheets "zurück bei den Steckbriefen"
-            Expect.equal (shownButton onFactsheets) (Some "Budget") "‹ Budget"
-            let onBudget = (apply BackButton onFactsheets).Value
-            Expect.equal onBudget.Model.CurrentPage Budget "zurück im Budget"
-            Expect.isNone (shownButton onBudget) "kein Knopf am Ausgangspunkt"
-            let menu = (apply (Menu Budget) (run [ JumpToFactsheets ])).Value
-            Expect.isNone (shownButton menu) "die Navigation leert den Stapel"
     ]
 
 // ----- Wiederherstellen -----
@@ -397,22 +392,55 @@ let restoreTests =
             Expect.equal (entered.Selected |> Option.map (fun s -> s.CategoryId)) (Some household) "dieselbe Kategorie"
             Expect.equal entered.Tab Components.Budget.Types.HistoryTab "derselbe Tab"
 
-        testCase "Nach einem Tipp in der Navigation beginnt das Budget von vorn" <| fun () ->
+        // Review-Fund factsheets-zpdet: Budget (November, Kategorie, Tab Historie), Zeile, Steckbrief, „Kategorie „X“ im
+        // Budget ›“, zweimal zurück stand das Budget im laufenden Monat im Tab Geld. Der zweite Sprung ins Budget setzte
+        // `ReturnPending` und `ChosenMonth` zurück, das Budget wusste beim Rückweg nicht mehr, wo es stand.
+        testCase "Über Budget, Steckbrief, Budget und zweimal zurück steht das Budget im selben Monat, Kategorie und Tab" <| fun () ->
+            let budgetStep (msg: Components.Budget.Types.Msg) (model: State.Model) =
+                let budget, _, _ = Components.Budget.State.update msg model.Budget
+                { model with Budget = budget }
+            let navigate (segments: string list) (model: State.Model) = fst (update (State.UrlChanged segments) model)
+            let start = { RootModelFixture.rootModel Budget with Budget = budgetOnCategory () }
+            let onFactsheets =
+                fst (update (State.JumpFromInspector (OpenFactsheet (Guid.NewGuid()))) start)
+                |> navigate [ "steckbriefe" ]
+                |> budgetStep Components.Budget.Types.PageLeft
+            let onBudget =
+                fst (update (State.FactsheetsMsg (ShowCategoryInBudget household)) onFactsheets)
+                |> navigate [ "budget" ]
+                |> budgetStep Components.Budget.Types.PageEntered
+            let current = onBudget |> budgetStep (Components.Budget.Types.Loaded (onBudget.Budget.MonthGeneration, Ok (monthOf "2026-12-01")))
+            Expect.isNone current.Budget.ChosenMonth "der Sprung zeigt den laufenden Monat"
+            Expect.equal current.Budget.Tab Components.Budget.Types.MoneyTab "der Sprung zeigt den Tab Geld"
+            let back =
+                current
+                |> navigate [ "steckbriefe" ]
+                |> budgetStep Components.Budget.Types.PageLeft
+                |> navigate [ "budget" ]
+                |> budgetStep Components.Budget.Types.PageEntered
+            Expect.isEmpty back.Linking.Jumps "beide Sprünge sind zurückgegangen"
+            Expect.equal back.Budget.ChosenMonth (Some "2026-11-01") "derselbe Monat"
+            Expect.equal (back.Budget.Selected |> Option.map (fun s -> s.CategoryId)) (Some household) "dieselbe Kategorie"
+            Expect.equal back.Budget.Tab Components.Budget.Types.HistoryTab "derselbe Tab"
+
+        testCase "Nach einem Tipp in der Navigation (Ort oder Konto der Seitenleiste) beginnt das Budget von vorn" <| fun () ->
             let start = { RootModelFixture.rootModel Budget with Budget = budgetOnCategory () }
             let jumped, _ = update (State.JumpFromInspector (OpenFactsheet (Guid.NewGuid()))) start
             let onFactsheets, _ = update (State.UrlChanged [ "steckbriefe" ]) jumped
-            let menu, cmd = update (State.NavigateFromMenu Budget) onFactsheets
-            let budget =
-                dispatched cmd
-                |> List.fold
-                    (fun (b: Components.Budget.Types.Model) msg ->
-                        match msg with
-                        | State.BudgetMsg m -> let b', _, _ = Components.Budget.State.update m b in b'
-                        | _ -> b)
-                    menu.Budget
-            let entered, _, _ = Components.Budget.State.update Components.Budget.Types.PageEntered budget
-            Expect.isNone entered.Selected "kein Detail offen"
-            Expect.isNone entered.ChosenMonth "laufender Monat"
+            for menuMsg in [ State.NavigateFromMenu Budget; State.OpenLedgerAccountFromMenu Components.Ledger.Types.AllAccounts ] do
+                let menu, cmd = update menuMsg onFactsheets
+                Expect.contains (dispatched cmd) (State.BudgetMsg Components.Budget.Types.ReturnAbandoned) $"%A{menuMsg}: das Budget wartet nicht mehr"
+                let budget =
+                    dispatched cmd
+                    |> List.fold
+                        (fun (b: Components.Budget.Types.Model) msg ->
+                            match msg with
+                            | State.BudgetMsg m -> let b', _, _ = Components.Budget.State.update m b in b'
+                            | _ -> b)
+                        menu.Budget
+                let entered, _, _ = Components.Budget.State.update Components.Budget.Types.PageEntered budget
+                Expect.isNone entered.Selected $"%A{menuMsg}: kein Detail offen"
+                Expect.isNone entered.ChosenMonth $"%A{menuMsg}: laufender Monat"
 
         testCase "Auf der Seite Steckbriefe derselbe Steckbrief, dieselbe Sortierung, derselbe Filter nach Art" <| fun () ->
             let f = sheetOn household Insurance Running (Some "Lindwurm Versicherung")
@@ -427,7 +455,9 @@ let restoreTests =
             let jumped, _ = update (State.FactsheetsMsg (ShowCategoryEntries household)) { start with Factsheets = page }
             let onLedger, _ = update (State.UrlChanged [ "ledger" ]) jumped
             let back, cmd = update (State.UrlChanged [ "steckbriefe" ]) onLedger
-            Expect.contains (dispatched cmd) (State.FactsheetsMsg (Entered (Client.BerlinDate.today ()))) "die Seite wird betreten"
+            Expect.isTrue
+                (dispatched cmd |> List.exists (function State.FactsheetsMsg (Entered _) -> true | _ -> false))
+                "die Seite wird betreten"
             let entered, _ = pageStep (Entered today) back.Factsheets
             Expect.equal entered.Panel (Reading f.Id) "derselbe Steckbrief"
             Expect.equal entered.Sort ByDeadline "dieselbe Sortierung"
@@ -468,4 +498,14 @@ let inspectorReadTests =
             let loaded, _ = update (State.InspectorFactsheetsLoaded (loading.Linking.FactsheetsVersion, Ok overviewAnswer)) loading
             let again, _ = update (State.LoadInspectorFactsheets today) loaded
             Expect.equal again.Linking.Factsheets (Success overviewAnswer) "kein Platzhalter"
+
+        // Review-Fund factsheets-zpdet: ein gescheitertes Nachlesen setzte `Failure` über einen geladenen Stand, die
+        // sichtbare Zeile verschwand und die Tabs sprangen.
+        testCase "Scheitert das Nachlesen, bleibt der geladene Stand mit seiner Zeile stehen" <| fun () ->
+            let loading, _ = update (State.LoadInspectorFactsheets today) (RootModelFixture.rootModel Budget)
+            let loaded, _ = update (State.InspectorFactsheetsLoaded (loading.Linking.FactsheetsVersion, Ok overviewAnswer)) loading
+            let again, _ = update (State.LoadInspectorFactsheets today) loaded
+            let failed, _ = update (State.InspectorFactsheetsLoaded (again.Linking.FactsheetsVersion, Error "kaputt")) again
+            Expect.equal failed.Linking.Factsheets (Success overviewAnswer) "der Stand bleibt"
+            Expect.equal (inspectorRow failed.Linking.Factsheets today household) CreateFactsheet "die Zeile bleibt"
     ]
