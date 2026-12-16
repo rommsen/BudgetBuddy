@@ -11,14 +11,15 @@ open Client.DesignSystem.Tokens
 let popoverWidthClass = "w-[min(92vw,420px)]"
 
 [<ReactComponent>]
-let private PopoverShell (testId: string, title: string, onClose: unit -> unit, children: ReactElement list) =
+let private PopoverShell (testId: string, title: string, onClose: unit -> unit, onClickOutside: unit -> unit, children: ReactElement list) =
     let containerRef = React.useRef<Browser.Types.HTMLElement option> None
-    // Ein Klick daneben schließt (Muster `FilterPopover`). Der Knopf, der öffnet, hält seinen `mousedown` selbst zurück.
+    // Ein Klick daneben schließt (Muster `FilterPopover`), der Fokus bleibt, wo geklickt wurde (`onClickOutside`). Der
+    // Knopf, der öffnet, hält seinen `mousedown` selbst zurück.
     React.useEffect (
         (fun () ->
             let handle (e: Browser.Types.Event) =
                 match containerRef.current with
-                | Some container when not (container.contains (e.target :?> Browser.Types.Node)) -> onClose ()
+                | Some container when not (container.contains (e.target :?> Browser.Types.Node)) -> onClickOutside ()
                 | _ -> ()
             Browser.Dom.document.addEventListener ("mousedown", handle)
             { new System.IDisposable with
@@ -46,12 +47,13 @@ let private PopoverShell (testId: string, title: string, onClose: unit -> unit, 
     ]
 
 /// Das Popover am PC unter seinem Knopf: 420 px breit, Fläche `surface-elevated`, Rand `border`, Schatten, Radius 12 px,
-/// Innenabstand 18 px (unten 16 px), 12 px zwischen den Teilen, `role="dialog"` mit dem Titel als Namen. Esc, ✕ und
-/// ein Klick daneben rufen `onClose` (der Aufrufer setzt den Fokus zurück auf den Knopf). Höchstens so hoch
+/// Innenabstand 18 px (unten 16 px), 12 px zwischen den Teilen, `role="dialog"` mit dem Titel als Namen. Esc ruft
+/// `onClose` (der Aufrufer setzt den Fokus zurück auf den Knopf, ebenso beim ✕ in `popoverHead`), ein Klick daneben
+/// ruft `onClickOutside` (schließen ohne Fokuswechsel, der Fokus bleibt, wo geklickt wurde). Höchstens so hoch
 /// wie das Fenster abzüglich 12 rem, darüber scrollt der Inhalt (eine Erklärung mit zwei Abschnitten am PC bei 1024 px).
 /// Der Aufrufer stellt Knopf und Popover in eine Hülle mit `position:relative`.
-let popover (testId: string) (title: string) (onClose: unit -> unit) (children: ReactElement list) =
-    PopoverShell(testId, title, onClose, children)
+let popover (testId: string) (title: string) (onClose: unit -> unit) (onClickOutside: unit -> unit) (children: ReactElement list) =
+    PopoverShell(testId, title, onClose, onClickOutside, children)
 
 /// Esc schließt die Erklärung auch im Sheet (unter 1024 px): `BottomSheet.view` hört Esc nicht selbst, und die Tasten der
 /// Seite lassen Esc liegen, solange die Erklärung offen ist. Wie im Popover nur Esc und nur ungenommen.
