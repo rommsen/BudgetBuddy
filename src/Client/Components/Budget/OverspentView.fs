@@ -46,8 +46,9 @@ let private resultView (state: ExplanationState) (dispatch: Msg -> unit) =
 
 /// Was unter den Ursachen eines Abschnitts steht: „decken“ (nur mit `coverPlan`) samt Zeile darunter, oder „Zum
 /// <Vormonat> ›“. Nach einem Lauf steht die Ergebniszeile über dem Knopf; ist danach nichts mehr zu decken, bleibt sie
-/// allein.
-let private actionView (compact: bool) (month: BudgetMonth) (state: ExplanationState) (action: SectionAction) (dispatch: Msg -> unit) =
+/// allein. `ready`: „decken“ darf rechnen (`explanationCoverMonth`); sonst läuft ein Aufruf oder das Neulesen danach,
+/// der Knopf zeigt dann, dass er arbeitet.
+let private actionView (compact: bool) (month: BudgetMonth) (ready: bool) (state: ExplanationState) (action: SectionAction) (dispatch: Msg -> unit) =
     match action with
     | CoverAction ->
         Html.div [
@@ -63,7 +64,7 @@ let private actionView (compact: bool) (month: BudgetMonth) (state: ExplanationS
                                 { Button.defaultProps with
                                     Text = coverButtonText plan
                                     Variant = Button.Primary
-                                    IsBusy = (state.Call <> CoverIdle)
+                                    IsBusy = (state.Call <> CoverIdle || not ready)
                                     OnClick = fun () -> dispatch (ExplanationMsg Components.Budget.Overspent.Cover) }
                         ]
                     ]
@@ -86,16 +87,16 @@ let private actionView (compact: bool) (month: BudgetMonth) (state: ExplanationS
         ]
 
 /// Ein Abschnitt ohne Titel: Satz, Ursachen, Aktion. Den Titel setzt die Hülle (erster Abschnitt) oder `sectionTitle`.
-let private sectionBody (compact: bool) (month: BudgetMonth) (state: ExplanationState) (section: Section) (dispatch: Msg -> unit) =
+let private sectionBody (compact: bool) (month: BudgetMonth) (ready: bool) (state: ExplanationState) (section: Section) (dispatch: Msg -> unit) =
     [ Explanation.sentence compact section.Text
       Html.div [ prop.children (section.Causes |> List.map (causeView compact dispatch)) ]
-      actionView compact month state section.Action dispatch ]
+      actionView compact month ready state section.Action dispatch ]
 
-let private sections (compact: bool) (month: BudgetMonth) (state: ExplanationState) (all: Section list) (dispatch: Msg -> unit) =
+let private sections (compact: bool) (month: BudgetMonth) (ready: bool) (state: ExplanationState) (all: Section list) (dispatch: Msg -> unit) =
     all
     |> List.mapi (fun index section ->
         [ if index > 0 then Explanation.sectionTitle section.Title
-          yield! sectionBody compact month state section dispatch ])
+          yield! sectionBody compact month ready state section dispatch ])
     |> List.concat
 
 /// Der Knopf zur Überziehung (R1) in einer Hülle mit `position:relative`, am Handy (`compact`) über die volle Breite.
@@ -121,7 +122,7 @@ let overspentHead (compact: bool) (popover: bool) (model: Model) (dispatch: Msg 
                         | Some state, (first :: _ as all) ->
                             Explanation.popover "budget-explanation" first.Title (close dispatch) [
                                 Explanation.popoverHead first.Title (close dispatch)
-                                yield! sections false month state all dispatch
+                                yield! sections false month (explanationCoverMonth model).IsSome state all dispatch
                             ]
                         | _ -> ()
                     ]
@@ -142,7 +143,7 @@ let explanationSheet (model: Model) (dispatch: Msg -> unit) =
                   Html.div [
                       prop.custom ("data-testid", "budget-explanation")
                       prop.className "flex flex-col gap-3 pb-2"
-                      prop.children (sections true month state all dispatch)
+                      prop.children (sections true month (explanationCoverMonth model).IsSome state all dispatch)
                   ] ]
         | [] -> Html.none
     | _ -> Html.none

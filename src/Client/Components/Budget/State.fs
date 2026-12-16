@@ -1039,14 +1039,23 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     // Geschlossen hat schon `update` (`closesExplanation`).
     | CloseExplanation -> model, Cmd.none, NoOp
     | ExplanationMsg explanationMsg ->
-        let month =
-            match model.Month with
-            | Success month -> Some month
-            | _ -> None
         let next = model.CoverCalls + 1
-        let state, effects = Components.Budget.Overspent.update month next explanationMsg model.Explanation
+        let state, effects =
+            Components.Budget.Overspent.update (explanationCoverMonth model) next explanationMsg model.Explanation
         let sends = explanationCmdsWith (fun month request -> Api.budget.assignMany month request) effects
-        let answered = { model with Explanation = state; CoverCalls = (if sends.IsEmpty then model.CoverCalls else next) }
+        // Der laufende Aufruf endet mit seiner Antwort, auch wenn die Erklärung inzwischen zu ist.
+        let pending =
+            match explanationMsg with
+            | Components.Budget.Overspent.CoverAnswered (call, _)
+            | Components.Budget.Overspent.CoverCallLost call
+            | Components.Budget.Overspent.UndoAnswered (call, _)
+            | Components.Budget.Overspent.UndoLost call when model.CoverPending = Some call -> None
+            | _ -> model.CoverPending
+        let answered =
+            { model with
+                Explanation = state
+                CoverCalls = (if sends.IsEmpty then model.CoverCalls else next)
+                CoverPending = (if sends.IsEmpty then pending else Some next) }
         let external =
             effects
             |> List.tryPick (function Components.Budget.Overspent.LineAfterClose result -> Some (explanationLine result) | _ -> None)

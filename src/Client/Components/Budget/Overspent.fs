@@ -369,8 +369,9 @@ let private closedLine (msg: Msg) : Effect list =
         | UndoCover -> []
     stale @ (line |> Option.map LineAfterClose |> Option.toList)
 
-/// Ein Schritt. `month` ist der geladene Monat (ohne ihn oder in einem anderen Monat wirken nur Antworten),
-/// `nextCall` die Nummer für den nächsten Aufruf. `None` heißt: die Erklärung ist zu.
+/// Ein Schritt. `month` ist der Monat, aus dem „decken“ rechnen darf (`Month.explanationCoverMonth`: neu gelesen, kein
+/// Aufruf läuft); ohne ihn oder in einem anderen Monat wirken nur Antworten und Rückgängig. `nextCall` ist die Nummer
+/// für den nächsten Aufruf. `None` heißt: die Erklärung ist zu.
 let update
     (month: BudgetMonth option)
     (nextCall: int)
@@ -394,7 +395,9 @@ let update
         | CoverAnswered (call, Error reason), CoverSending (c, _), _ when c = call ->
             idle { state with Failure = Some (CoverRefused reason) }, []
         | CoverCallLost call, CoverSending (c, _), _ when c = call -> idle { state with Failure = Some CoverLost }, [ Reread ]
-        | UndoCover, CoverIdle, Some run when undoOffered run ->
+        // Rückgängig nur, solange die Zeile es anbietet (`result`): nach einer Ablehnung oder einem Abbruch des
+        // Rückgängig steht es nicht mehr da, ein zweites könnte doppelt zurücknehmen (Review-Fund budgeting-hv4t8).
+        | UndoCover, CoverIdle, Some run when undoOffered run && state.Failure.IsNone ->
             Some { state with Call = CoverUndoing nextCall; Failure = None }, [ SendUndo (nextCall, run) ]
         | UndoAnswered (call, Ok report), CoverUndoing c, Some run when c = call ->
             idle { state with Run = Some { run with Undo = Some report } }, written (Ok report)
