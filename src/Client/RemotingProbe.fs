@@ -101,6 +101,13 @@ let private categoryPageQuery (categoryId: string) : LedgerEntryPageQuery = {
     Sort = LedgerSort.defaultSort
 }
 
+/// Ein Steckbrief an `categoryId` mit „läuft bis“ aus dem Text, wie das Datumsfeld der Seite ihn liest
+/// (`DateField.parseGermanDate`, factsheets-rxszj): der Rundlauf des Datums bis in die Spalte `runs_until`.
+let private factsheetWithRunsUntil (categoryId: string) (runsUntil: string) : Shared.Factsheets.FactsheetSave =
+    { Shared.Factsheets.newFactsheetSave (Guid.Parse categoryId) Shared.Factsheets.Insurance with
+        Provider = Some "Probe Versicherung"
+        RunsUntil = Client.DesignSystem.DateField.parseGermanDate runsUntil }
+
 let private run (call: Async<'T>) : JS.Promise<obj> =
     call |> Async.StartAsPromise |> unbox
 
@@ -129,6 +136,8 @@ let private probe () : obj =
         "getLedgerEntry" ==> Func<string, P>(fun entryId -> run (Api.ledger.getLedgerEntry (Guid.Parse entryId)))
         "getLastMirrorRun" ==> Func<P>(fun () -> run (Api.ledger.getLastMirrorRun ()))
         "saveLenaFlagColor" ==> Func<string, P>(fun color -> run (Api.settings.saveLenaFlagColor (Option.ofObj color)))
+        "saveFactsheetRunsUntil" ==> Func<string, string, P>(fun categoryId runsUntil ->
+            run (Api.factsheets.saveFactsheet (factsheetWithRunsUntil categoryId runsUntil)))
     ]
 
 /// Hängt den Zugang an `window.__bbRemoting`, wenn der Schalter gesetzt ist. Sonst passiert nichts.

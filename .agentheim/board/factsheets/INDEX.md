@@ -12,8 +12,8 @@ Catalog of this bounded context's tasks by status.
 <!-- task-counts:start -->
 - **Backlog:** 2
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 4
+- **Doing:** 0
+- **Done:** 5
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ Catalog of this bounded context's tasks by status.
 
 ### Doing
 <!-- doing-list:start -->
-- **factsheets-rxszj** — "Seite Steckbriefe als fünfter Ort „Steckbrief“: Karten nach Kategorie oder nächster Kündigung, Filter nach Art, Sammeltopf, Eingangskorb mit „Keiner nötig“, Panel und BottomSheet zum Lesen, Anlegen, Bearbeiten und Löschen, nach der freigegebenen Skizze" (feature) — `doing/factsheets-rxszj-seite-steckbriefe.md`
 <!-- doing-list:end -->
 
 ### Done (most recent first; older entries kept for prior-art search)
 <!-- done-list:start -->
+- **factsheets-rxszj** — "Seite Steckbriefe als fünfter Ort „Steckbrief“: Karten nach Kategorie oder nächster Kündigung, Filter nach Art, Sammeltopf, Eingangskorb mit „Keiner nötig“, Panel und BottomSheet zum Lesen, Anlegen, Bearbeiten und Löschen, nach der freigegebenen Skizze" (feature) — `done/factsheets-rxszj-seite-steckbriefe.md`
 - **factsheets-pqk6h** — "Personen in den Einstellungen: Liste für „läuft auf“ mit Anzahl der Steckbriefe, anlegen, umbenennen, löschen mit Sperre, nach der freigegebenen Skizze" (feature) — `done/factsheets-pqk6h-personen-in-den-einstellungen.md`
 - **factsheets-aa7y2** — "„Keiner nötig“ im Server: Kategorien aus dem Eingangskorb nehmen und zurückholen, Lesemodell ohne sie plus Liste der ausgeblendeten" (feature) — `done/factsheets-aa7y2-keiner-noetig-im-server.md`
 - **factsheets-mww7f** — "Skizze Steckbriefe: Übersicht mit Karten und Eingangskorb, Steckbrief mit Panel zum Bearbeiten, fünfter Ort in der Navigation, bei 412 px und am PC, zur Freigabe durch Roman" (spike) — `done/factsheets-mww7f-skizze-steckbriefe.md`

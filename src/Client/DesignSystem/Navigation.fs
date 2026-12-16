@@ -8,7 +8,7 @@ open Client.DesignSystem.Icons
 // Orte (Styleguide §7.4, ADR 0087 Punkt 9, design-system-k6kfw)
 // ============================================
 //
-// Vier Orte: Übersicht, Kassenbuch, Budget und Reports (budgeting-jjy6p). Erfasst wird über „+ Buchung“ in Übersicht und Kassenbuch
+// Fünf Orte: Übersicht, Kassenbuch, Budget, Reports (budgeting-jjy6p) und Steckbrief (factsheets-rxszj, ADR 0116). Erfasst wird über „+ Buchung“ in Übersicht und Kassenbuch
 // (ledger-ea70s). Die Einstellungen liegen hinter dem Zahnrad.
 //   - unter 768 px: Leiste unten (Prototyp `nav`, `.nav`)
 //   - 768 bis 1023 px: schmale Rail links ohne Konten (Abweichung vom Prototyp, Roman 2026-11-11)
@@ -20,6 +20,7 @@ type NavPage =
     | Ledger
     | Budget
     | Reports
+    | Factsheets
 
 type NavItem = {
     Page: NavPage
@@ -32,6 +33,7 @@ let navItems: NavItem list = [
     { Page = Ledger; Label = "Kassenbuch"; Icon = book }
     { Page = Budget; Label = "Budget"; Icon = pie }
     { Page = Reports; Label = "Reports"; Icon = bars }
+    { Page = Factsheets; Label = "Steckbrief"; Icon = idCard }
 ]
 
 /// Der Stand einer Kontozeile der Seitenleiste.
@@ -100,11 +102,13 @@ let private bottomItem (props: Props) (item: NavItem) =
         prop.onClick (fun _ -> props.OnNavigate item.Page)
         prop.children [
             item.Icon Tab (if active then Accent else Muted)
-            Html.span [ prop.className "truncate max-w-full px-1"; prop.text item.Label ]
+            // Fünf Spalten (factsheets-rxszj): bei 412 px passt jede Beschriftung, bei 320 px kürzt „Kassenbuch“ mit
+            // Ellipse und `title` (Invariante 4). `block`, damit `truncate` am Span greift.
+            Html.span [ prop.className "block truncate max-w-full px-0.5"; prop.title item.Label; prop.text item.Label ]
         ]
     ]
 
-let private bottomBarClass = $"grid grid-cols-4 border-t border-border-default {Backgrounds.dark}"
+let private bottomBarClass = $"grid grid-cols-5 border-t border-border-default {Backgrounds.dark}"
 
 /// Leiste unten am Handy: gleich breite Spalten, Symbol 22 px über Beschriftung 12 px, 60 px plus Safe-Area.
 let bottomBar (props: Props) =

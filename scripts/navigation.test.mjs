@@ -1,6 +1,6 @@
 // scripts/navigation.test.mjs
 //
-// design-system-k6kfw: die Navigation mit drei Orten (seit budgeting-jjy6p vier, mit Reports) (Styleguide §7.4). Der eine Happy Path über alle drei Formen:
+// design-system-k6kfw: die Navigation mit drei Orten (seit budgeting-jjy6p vier, mit Reports, seit factsheets-rxszj fünf, mit Steckbrief) (Styleguide §7.4). Der eine Happy Path über alle drei Formen:
 // bei 412 px die Leiste unten, bei 900 px die Rail, bei 1280 px die Seitenleiste mit Konten. Welche Seite unter
 // welchem Ort hängt, wohin „Zurück“ führt und dass ein Konto aus der Seitenleiste den Filter setzt, prüfen die
 // .NET-Tests (`RoutingTests.fs`, `OverviewTests.fs`); Layout und Trefferflächen der Sweep (Zustand `uebersicht`).
@@ -44,15 +44,18 @@ const places = (page) => page.locator('nav[aria-label="Orte"]').filter({ visible
 const current = async (nav) => nav.locator('[aria-current="page"]').innerText();
 
 test("[flow:navigation] Leiste, Rail und Seitenleiste führen zu den Orten, ein Konto ins Kassenbuch, das Zahnrad in die Einstellungen", async () => {
-  // Handy 412 px: Leiste unten mit vier Einträgen (Quick Add entfiel mit ledger-ea70s, Reports kam mit budgeting-jjy6p),
-  // Übersicht markiert.
+  // Handy 412 px: Leiste unten mit fünf Einträgen (Quick Add entfiel mit ledger-ea70s, Reports kam mit budgeting-jjy6p,
+  // Steckbrief mit factsheets-rxszj), Übersicht markiert.
   {
     const { context, page } = await openAt(412, 915, true);
     try {
       const nav = places(page);
       assert.equal(await nav.count(), 1, "genau eine Navigation sichtbar");
-      assert.deepEqual((await nav.getByRole("button").allInnerTexts()).map((t) => t.trim()), ["Übersicht", "Kassenbuch", "Budget", "Reports"]);
+      assert.deepEqual((await nav.getByRole("button").allInnerTexts()).map((t) => t.trim()), ["Übersicht", "Kassenbuch", "Budget", "Reports", "Steckbrief"]);
       assert.equal((await current(nav)).trim(), "Übersicht");
+      await nav.getByRole("button", { name: "Steckbrief" }).click();
+      await page.waitForURL(/#\/steckbriefe$/);
+      assert.equal((await current(places(page))).trim(), "Steckbrief");
       await nav.getByRole("button", { name: "Budget" }).click();
       await page.waitForURL(/#\/budget$/);
       assert.equal((await current(places(page))).trim(), "Budget");

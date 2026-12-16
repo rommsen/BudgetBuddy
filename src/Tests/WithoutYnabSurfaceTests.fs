@@ -36,6 +36,7 @@ let private rootModel () : State.Model =
       Budget = Components.Budget.State.init ()
       Overview = Components.Overview.Types.init
       Reports = Components.Reports.Types.initAt (DateTime(2026, 12, 1))
+      Factsheets = Components.Factsheets.Types.initAt (System.DateTime(2026, 12, 1))
       SettingsReturn = Page.Overview }
 
 let private settingsMsg (msg: Components.Settings.Types.Msg) (model: State.Model) : State.Model =

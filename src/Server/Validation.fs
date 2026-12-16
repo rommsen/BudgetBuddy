@@ -1093,28 +1093,30 @@ let validatePinnedCategories (known: Set<Guid>) (categoryIds: Guid list) : Resul
 
 open Shared.Factsheets
 
-let FactsheetProviderMaxLength = 200
-let FactsheetCustomerNumberMaxLength = 200
-let FactsheetUrlMaxLength = 2000
-let FactsheetNoteMaxLength = 4000
+// Grenzen und Sätze der Steckbriefe stehen in `Shared.Factsheets`, damit die Seite jeden Satz seinem Feld zuordnet
+// (factsheets-rxszj). Hier dieselben Namen wie bisher.
+let FactsheetProviderMaxLength = Shared.Factsheets.FactsheetProviderMaxLength
+let FactsheetCustomerNumberMaxLength = Shared.Factsheets.FactsheetCustomerNumberMaxLength
+let FactsheetUrlMaxLength = Shared.Factsheets.FactsheetUrlMaxLength
+let FactsheetNoteMaxLength = Shared.Factsheets.FactsheetNoteMaxLength
+let RenewsByMonthsMax = Shared.Factsheets.RenewsByMonthsMax
+let FactsheetCategoryUnknownText = Shared.Factsheets.FactsheetCategoryUnknownText
+let FactsheetPersonUnknownText = Shared.Factsheets.FactsheetPersonUnknownText
+let FactsheetCategoryNotAnchorableText = Shared.Factsheets.FactsheetCategoryNotAnchorableText
+let FactsheetProviderRequiredText = Shared.Factsheets.FactsheetProviderRequiredText
+let FactsheetProviderTooLongText = Shared.Factsheets.FactsheetProviderTooLongText
+let FactsheetCustomerNumberTooLongText = Shared.Factsheets.FactsheetCustomerNumberTooLongText
+let FactsheetNoteTooLongText = Shared.Factsheets.FactsheetNoteTooLongText
+let FactsheetPortalUrlInvalidText = Shared.Factsheets.FactsheetPortalUrlInvalidText
+let FactsheetCancellationUrlInvalidText = Shared.Factsheets.FactsheetCancellationUrlInvalidText
+let FactsheetPortalUrlTooLongText = Shared.Factsheets.FactsheetPortalUrlTooLongText
+let FactsheetCancellationUrlTooLongText = Shared.Factsheets.FactsheetCancellationUrlTooLongText
+let FactsheetRenewsByMonthsText = Shared.Factsheets.FactsheetRenewsByMonthsText
+let FactsheetNoticeNotPositiveText = Shared.Factsheets.FactsheetNoticeNotPositiveText
+let FactsheetNoticeTooLongText = Shared.Factsheets.FactsheetNoticeTooLongText
+let FactsheetRunsUntilOutOfRangeText = Shared.Factsheets.FactsheetRunsUntilOutOfRangeText
 let PersonNameMaxLength = 80
-let RenewsByMonthsMax = 120
 
-let FactsheetCategoryUnknownText = "Die Kategorie gibt es in BBs Kategorienliste nicht."
-let FactsheetPersonUnknownText = "Die Person gibt es nicht mehr."
-let FactsheetCategoryNotAnchorableText = "Diese Kategorie bekommt keinen Steckbrief (intern, „Zuweisen“ oder in YNAB gelöscht)."
-let FactsheetProviderRequiredText = "Bei Versicherung, Abo und sonstigem Vertrag ist der Anbieter Pflicht."
-let FactsheetProviderTooLongText = $"Der Anbieter hat höchstens {FactsheetProviderMaxLength} Zeichen."
-let FactsheetCustomerNumberTooLongText = $"Die Kunden- oder Vertragsnummer hat höchstens {FactsheetCustomerNumberMaxLength} Zeichen."
-let FactsheetNoteTooLongText = $"Die Notiz hat höchstens {FactsheetNoteMaxLength} Zeichen."
-let FactsheetPortalUrlInvalidText = "Der Portal-Link muss eine vollständige Adresse mit http:// oder https:// sein."
-let FactsheetCancellationUrlInvalidText = "Der Kündigungslink muss eine vollständige Adresse mit http:// oder https:// sein."
-let FactsheetPortalUrlTooLongText = $"Der Portal-Link hat höchstens {FactsheetUrlMaxLength} Zeichen."
-let FactsheetCancellationUrlTooLongText = $"Der Kündigungslink hat höchstens {FactsheetUrlMaxLength} Zeichen."
-let FactsheetRenewsByMonthsText = $"„Verlängert sich um“ liegt zwischen 1 und {RenewsByMonthsMax} Monaten."
-let FactsheetNoticeNotPositiveText = "Die Kündigungsfrist muss größer als 0 sein."
-let FactsheetNoticeTooLongText = "Die Kündigungsfrist ist höchstens 24 Monate, 104 Wochen oder 730 Tage."
-let FactsheetRunsUntilOutOfRangeText = "„Läuft bis“ liegt zwischen dem Jahr 1900 und dem Jahr 2999."
 let PersonNameLengthText = $"Der Name einer Person hat 1 bis {PersonNameMaxLength} Zeichen."
 let PersonNameTakenText = "Diesen Namen hat schon eine andere Person."
 

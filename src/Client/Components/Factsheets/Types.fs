@@ -1,0 +1,711 @@
+/// Die Seite der Steckbriefe (Context `factsheets`, ADR 0116, factsheets-rxszj, freigegebene Skizze vom 15.12.2026):
+/// Karten nach Kategorie oder nächster Kündigung, Filter nach Art, Sammeltopf, Eingangskorb mit „Keiner nötig“, Panel
+/// und BottomSheet zum Lesen, Anlegen, Bearbeiten und Löschen. Hier stehen Modell, Nachrichten und die reinen Funktionen
+/// (Reihenfolge, Filter, Texte, Formular), getestet unter .NET.
+module Components.Factsheets.Types
+
+open System
+open Shared.Budgeting
+open Shared.Factsheets
+open Client.DesignSystem
+open Types
+
+// ============================================
+// Wörter
+// ============================================
+
+/// Die Art im Fließtext und an den Chips („sonstiger Vertrag“).
+let kindLabel (kind: FactsheetKind) : string =
+    match kind with
+    | Insurance -> "Versicherung"
+    | Subscription -> "Abo"
+    | OtherContract -> "sonstiger Vertrag"
+    | Free -> "frei"
+
+/// Die Art im Umschalter des Formulars, kurz wie in der Skizze („Vertrag“).
+let kindShortLabel (kind: FactsheetKind) : string =
+    match kind with
+    | OtherContract -> "Vertrag"
+    | other -> kindLabel other
+
+/// Alle Arten in der Folge der Chips und des Umschalters.
+let allKinds: FactsheetKind list = [ Insurance; Subscription; OtherContract; Free ]
+
+/// Der Zustand als Wort („läuft“, „gekündigt“, „beendet“).
+let stateLabel (state: FactsheetState) : string =
+    match state with
+    | Running -> "läuft"
+    | Cancelled -> "gekündigt"
+    | Ended -> "beendet"
+
+/// Der Zustand für die Plakette der Karte im DS.
+let cardState (state: FactsheetState) : Card.FactsheetState =
+    match state with
+    | Running -> Card.FactsheetState.Running
+    | Cancelled -> Card.FactsheetState.Cancelled
+    | Ended -> Card.FactsheetState.Ended
+
+/// Die Einheit der Kündigungsfrist im Umschalter.
+let noticeUnitLabel (unit: NoticeUnit) : string =
+    match unit with
+    | NoticeDays -> "Tage"
+    | NoticeWeeks -> "Wochen"
+    | NoticeMonths -> "Monate"
+
+/// Die Kündigungsfrist als Satzteil: „1 Monat“, „3 Monate“, „6 Wochen“, „14 Tage“.
+let noticeText (notice: NoticePeriod) : string =
+    let one, many =
+        match notice.Unit with
+        | NoticeDays -> "Tag", "Tage"
+        | NoticeWeeks -> "Woche", "Wochen"
+        | NoticeMonths -> "Monat", "Monate"
+    if notice.Count = 1 then $"1 {one}" else $"{notice.Count} {many}"
+
+/// „1 Monat“ oder „12 Monate“.
+let monthsText (months: int) : string =
+    if months = 1 then "1 Monat" else $"{months} Monate"
+
+/// Der Rhythmus des Targets: „im Monat“, „im Jahr“, „alle 3 Monate“, ohne Rhythmus nichts.
+let rhythmText (rhythm: TargetRhythm) : string =
+    match rhythm with
+    | Weeks 1 -> "in der Woche"
+    | Weeks n -> $"alle {n} Wochen"
+    | Months 1 -> "im Monat"
+    | Months n -> $"alle {n} Monate"
+    | Years 1 -> "im Jahr"
+    | Years n -> $"alle {n} Jahre"
+    | NoRhythm -> ""
+
+/// Ein Betrag des Targets: „118,00 €“.
+let amountText (goal: Shared.Domain.Money) : string =
+    Money.formatAmountText false true goal.Amount goal.Currency
+
+/// Ein Tag als „31.12.2026“.
+let dayText (day: DateTime) : string = DateField.formatGermanDate day
+
+/// „heute“, „in 1 Tag“, „in 16 Tagen“; vergangene Tage „vor N Tagen“.
+let daysText (days: int) : string =
+    if days = 0 then "heute"
+    elif days = 1 then "in 1 Tag"
+    elif days > 1 then $"in {days} Tagen"
+    elif days = -1 then "vor 1 Tag"
+    else $"vor {-days} Tagen"
+
+/// Tage von `today` bis `day`.
+let daysUntil (today: DateTime) (day: DateTime) : int = int (day.Date - today.Date).TotalDays
+
+/// Der Name eines Steckbriefs: der Anbieter, ein freier Steckbrief ohne Anbieter heißt wie seine Kategorie (Skizze,
+/// orange Notiz). Ohne beides „Steckbrief“.
+let displayName (view: FactsheetView) : string =
+    match view.Factsheet.Provider, view.CategoryName with
+    | Some provider, _ -> provider
+    | None, Some category -> category
+    | None, None -> "Steckbrief"
+
+/// Der Name der Kategorie; fehlt sie in BBs Liste, „Kategorie fehlt“.
+let categoryText (view: FactsheetView) : string =
+    view.CategoryName |> Option.defaultValue "Kategorie fehlt"
+
+/// Die Person, auf die der Vertrag läuft, sonst „niemand“.
+let personText (view: FactsheetView) : string = view.PersonName |> Option.defaultValue "niemand"
+
+// ============================================
+// Termin
+// ============================================
+
+/// Der Tag, nach dem „nächste Kündigung“ sortiert: Kündigungstag, frühestes Ende, Ende. Ohne Termin `None`.
+let deadlineDay (deadline: Deadline) : DateTime option =
+    match deadline with
+    | CancelBy (_, lastDay) -> Some lastDay
+    | CancelAnytime earliestEnd -> Some earliestEnd
+    | EndsOn day
+    | ExpiredOn day -> Some day
+    | NoDeadline -> None
+
+/// Der Termin auf der Karte und die Tage bis dahin. Nur ein Kündigungstag trägt Tage: nur er kann bald sein und in
+/// Gelb stehen (`Card.factsheetDue` entscheidet „bald“).
+let cardDue (today: DateTime) (deadline: Deadline) : string * int option =
+    match deadline with
+    | CancelBy (_, lastDay) -> $"Kündigung bis {dayText lastDay}", Some (daysUntil today lastDay)
+    | CancelAnytime earliestEnd -> $"jederzeit kündbar · frühestens {dayText earliestEnd}", None
+    | EndsOn day -> $"endet am {dayText day}", None
+    | ExpiredOn day -> $"abgelaufen am {dayText day}", None
+    | NoDeadline -> "kein Termin", None
+
+/// Ist der Termin bald (Kündigungstag in den nächsten 30 Tagen)? Dieselbe Regel wie die Karte (`Card.factsheetDue`).
+let isDueSoon (today: DateTime) (deadline: Deadline) : bool =
+    let due, days = cardDue today deadline
+    snd (Card.factsheetDue due days)
+
+/// Der Termin-Block im Detail: Kopf, Datum groß, Zeile darunter.
+type DeadlineBlock = { Head: string; Big: string; Sub: string; Soon: bool }
+
+/// Der Termin-Block eines Steckbriefs.
+let deadlineBlock (today: DateTime) (factsheet: Factsheet) (deadline: Deadline) : DeadlineBlock =
+    match deadline with
+    | CancelBy (periodEnd, lastDay) ->
+        let days = daysUntil today lastDay
+        let soon = isDueSoon today deadline
+        let sub =
+            match factsheet.RenewsByMonths with
+            | Some months when soon ->
+                $"{daysText days} · sonst verlängert bis {dayText (periodEnd.AddMonths months)}"
+            | _ -> $"Periode endet {dayText periodEnd}"
+        { Head = "Kündigen bis"; Big = dayText lastDay; Sub = sub; Soon = soon }
+    | CancelAnytime earliestEnd ->
+        let sub =
+            match factsheet.NoticePeriod with
+            | Some notice -> $"heute plus {noticeText notice} Frist"
+            | None -> ""
+        { Head = "Jederzeit kündbar, frühestes Ende"; Big = dayText earliestEnd; Sub = sub; Soon = false }
+    | EndsOn day when factsheet.State = Cancelled ->
+        { Head = "Gekündigt, endet am"; Big = dayText day; Sub = "danach Steckbrief auf „beendet“ setzen"; Soon = false }
+    | EndsOn day -> { Head = "Termin"; Big = dayText day; Sub = "endet, ohne Verlängerung"; Soon = false }
+    | ExpiredOn day -> { Head = "Termin"; Big = dayText day; Sub = "abgelaufen"; Soon = false }
+    | NoDeadline when factsheet.State = Ended -> { Head = "Termin"; Big = "kein Termin"; Sub = "beendet"; Soon = false }
+    | NoDeadline -> { Head = "Termin"; Big = "kein Termin"; Sub = "ohne „läuft bis“ und ohne Frist"; Soon = false }
+
+/// Die Zeile „Ergibt“ im Formular.
+let previewText (deadline: Deadline) : string =
+    match deadline with
+    | CancelBy (_, lastDay) -> $"kündigen bis {dayText lastDay}"
+    | CancelAnytime earliestEnd -> $"jederzeit kündbar, frühestens {dayText earliestEnd}"
+    | EndsOn day -> $"endet am {dayText day}"
+    | ExpiredOn day -> $"abgelaufen am {dayText day}"
+    | NoDeadline -> "noch kein Termin"
+
+// ============================================
+// Übersicht: Filter, Reihenfolge, Blöcke
+// ============================================
+
+/// Die Sortierung der Übersicht. Vorgabe nach Kategorie (Roman 2026-12-15).
+type SortOrder =
+    | ByCategory
+    | ByDeadline
+
+/// Der Filter nach Art.
+type KindFilter =
+    | AllKinds
+    | OnlyKind of FactsheetKind
+
+let isEnded (view: FactsheetView) : bool = view.Factsheet.State = Ended
+
+/// Die Steckbriefe, die nicht beendet sind, in der Folge des Lesemodells.
+let activeFactsheets (overview: FactsheetOverview) : FactsheetView list =
+    overview.Factsheets |> List.filter (isEnded >> not)
+
+/// Die beendeten Steckbriefe.
+let endedFactsheets (overview: FactsheetOverview) : FactsheetView list =
+    overview.Factsheets |> List.filter isEnded
+
+/// Passt der Steckbrief zum Filter?
+let matchesFilter (filter: KindFilter) (view: FactsheetView) : bool =
+    match filter with
+    | AllKinds -> true
+    | OnlyKind kind -> view.Factsheet.Kind = kind
+
+/// Ein Chip des Filters: Filter, Wort, Zahl.
+type KindChip = { Filter: KindFilter; Label: string; Count: int }
+
+/// Die Chips: „Alle“ mit der Zahl der nicht beendeten Steckbriefe, dann je Art mit Zahl. Eine Art mit 0 hat keinen
+/// Chip.
+let kindChips (overview: FactsheetOverview) : KindChip list =
+    let active = activeFactsheets overview
+    let byKind =
+        allKinds
+        |> List.map (fun kind ->
+            { Filter = OnlyKind kind
+              Label = kindLabel kind
+              Count = active |> List.filter (fun v -> v.Factsheet.Kind = kind) |> List.length })
+        |> List.filter (fun chip -> chip.Count > 0)
+    { Filter = AllKinds; Label = "Alle"; Count = List.length active } :: byKind
+
+/// Ein Block der Übersicht: eine Karte oder ein Sammeltopf (zwei oder mehr gezeigte Steckbriefe an einer Kategorie).
+type CardBlock =
+    | SingleCard of FactsheetView
+    | Pot of categoryId: Guid * members: FactsheetView list
+
+/// Die Blöcke einer Liste in ihrer Folge: ein Sammeltopf steht an der Stelle seines ersten Steckbriefs.
+let blocksOf (views: FactsheetView list) : CardBlock list =
+    let perCategory = views |> List.countBy (fun v -> v.Factsheet.CategoryId) |> Map.ofList
+    let folder (seen: Set<Guid>, blocks: CardBlock list) (view: FactsheetView) =
+        let categoryId = view.Factsheet.CategoryId
+        if perCategory.[categoryId] >= 2 then
+            if seen.Contains categoryId then seen, blocks
+            else
+                let members = views |> List.filter (fun v -> v.Factsheet.CategoryId = categoryId)
+                seen.Add categoryId, Pot (categoryId, members) :: blocks
+        else seen, SingleCard view :: blocks
+    views |> List.fold folder (Set.empty, []) |> snd |> List.rev
+
+/// Ein Abschnitt der Übersicht: nach Kategorie mit dem Namen der Gruppe als Kopf, nach Kündigung ohne Kopf.
+type Section = { Title: string option; Blocks: CardBlock list }
+
+/// Der Kopf eines Abschnitts nach Kategorie: die Gruppe, ohne Gruppe „Ohne Gruppe“.
+let groupTitle (view: FactsheetView) : string = view.GroupName |> Option.defaultValue "Ohne Gruppe"
+
+/// Nach Kategorie: Abschnitte je Kategoriegruppe in der Folge der Budget-Seite. Das Lesemodell liefert die Steckbriefe in
+/// der Folge von BBs Kategorienliste, also der Gruppen der Budget-Seite; die Gruppen kommen in der Folge ihres ersten
+/// Steckbriefs.
+let sectionsByCategory (views: FactsheetView list) : Section list =
+    let titles = views |> List.map groupTitle |> List.distinct
+    titles
+    |> List.map (fun title ->
+        { Title = Some title
+          Blocks = views |> List.filter (fun v -> groupTitle v = title) |> blocksOf })
+
+/// Nach nächster Kündigung: früheste zuerst, gekündigte nach „endet am“, ohne Termin am Ende. Gleiche Tage bleiben in
+/// der Folge des Lesemodells.
+let sortByDeadline (views: FactsheetView list) : FactsheetView list =
+    views
+    |> List.sortBy (fun v ->
+        match deadlineDay v.Deadline with
+        | Some day -> 0, day
+        | None -> 1, DateTime.MaxValue)
+
+/// Die Abschnitte der Übersicht für Filter und Sortierung (ohne beendete).
+let sectionsOf (sort: SortOrder) (filter: KindFilter) (overview: FactsheetOverview) : Section list =
+    let shown = activeFactsheets overview |> List.filter (matchesFilter filter)
+    if List.isEmpty shown then []
+    else
+        match sort with
+        | ByCategory -> sectionsByCategory shown
+        | ByDeadline -> [ { Title = None; Blocks = blocksOf (sortByDeadline shown) } ]
+
+/// Die beendeten Steckbriefe zum Filter.
+let endedShown (filter: KindFilter) (overview: FactsheetOverview) : FactsheetView list =
+    endedFactsheets overview |> List.filter (matchesFilter filter)
+
+/// Die drei nächsten Termine im Panel: Kündigungstag, frühestes Ende oder Ende ab heute, streng nach Datum
+/// (Abweichung 2 der Task: die Skizze zeigte den 15.01. nach dem 17.01.).
+let nextDeadlines (today: DateTime) (overview: FactsheetOverview) : (FactsheetView * DateTime) list =
+    activeFactsheets overview
+    |> List.choose (fun v ->
+        match v.Deadline with
+        | CancelBy (_, day)
+        | CancelAnytime day
+        | EndsOn day when day.Date >= today.Date -> Some (v, day)
+        | _ -> None)
+    |> List.sortBy snd
+    |> List.truncate 3
+
+/// „1 Steckbrief“ oder „N Steckbriefe“.
+let factsheetCountText (count: int) : string = Card.factsheetCountLabel count
+
+/// Die Zeile neben dem Kopf: „8 Steckbriefe an 7 Kategorien, 1 beendet“, ohne beendete ohne den letzten Teil.
+let countLine (overview: FactsheetOverview) : string =
+    let active = activeFactsheets overview
+    let categories = active |> List.map (fun v -> v.Factsheet.CategoryId) |> List.distinct |> List.length
+    let ended = endedFactsheets overview |> List.length
+    let categoryText = if categories = 1 then "1 Kategorie" else $"{categories} Kategorien"
+    let head = $"{factsheetCountText (List.length active)} an {categoryText}"
+    if ended > 0 then $"{head}, {ended} beendet" else head
+
+/// Wie viele nicht beendete Steckbriefe an der Kategorie hängen (für „gemeinsam für N Steckbriefe“).
+let activeOnCategory (overview: FactsheetOverview) (categoryId: Guid) : int =
+    activeFactsheets overview |> List.filter (fun v -> v.Factsheet.CategoryId = categoryId) |> List.length
+
+/// Die Kategorien des Eingangskorbs (oder von „Ausgeblendet“) je Gruppe, in der Folge des Lesemodells.
+let byGroup (categories: CategoryWithoutFactsheet list) : (string * CategoryWithoutFactsheet list) list =
+    categories
+    |> List.map (fun c -> c.GroupName)
+    |> List.distinct
+    |> List.map (fun g -> g, categories |> List.filter (fun c -> c.GroupName = g))
+
+// ============================================
+// Links
+// ============================================
+
+/// Ein Link wird nur gerendert, wenn er eine absolute `http`- oder `https`-Adresse ist. Der Server lehnt anderes ab,
+/// der Client prüft trotzdem (factsheets-rxszj).
+let safeLink (url: string option) : string option =
+    match url with
+    | Some text ->
+        let trimmed = text.Trim()
+        match Uri.TryCreate(trimmed, UriKind.Absolute) with
+        | true, uri when (uri.Scheme = "http" || uri.Scheme = "https") && uri.Host <> "" -> Some trimmed
+        | _ -> None
+    | None -> None
+
+/// Der Link ohne Schema für die Anzeige („portal.example.org/login“).
+let linkText (url: string) : string =
+    let withoutScheme =
+        if url.StartsWith "https://" then url.Substring 8
+        elif url.StartsWith "http://" then url.Substring 7
+        else url
+    withoutScheme.TrimEnd('/')
+
+// ============================================
+// Formular
+// ============================================
+
+/// Die Felder des Formulars, an denen eine Meldung stehen kann.
+type FormField =
+    | CategoryField
+    | ProviderField
+    | NumberField
+    | RunsUntilField
+    | RenewsField
+    | NoticeField
+    | PortalField
+    | CancellationField
+    | NoteField
+    | PersonField
+
+/// Was das Formular gerade tut.
+type FormStatus =
+    | Editing
+    | Saving
+    | ConfirmingDelete
+    | Deleting
+
+/// Das Formular zum Anlegen (`Id = None`) oder Bearbeiten. Die Zahlen stehen als Text, wie getippt.
+type FactsheetForm = {
+    Id: Guid option
+    Kind: FactsheetKind
+    State: FactsheetState
+    CategoryId: Guid option
+    Provider: string
+    CustomerNumber: string
+    RunsUntil: DateField.DateEntry
+    RenewsByMonths: string
+    NoticeCount: string
+    NoticeUnit: NoticeUnit
+    PortalUrl: string
+    CancellationUrl: string
+    Note: string
+    PersonId: Guid option
+    /// Meldungen am Feld, alle auf einmal.
+    Errors: Map<FormField, string list>
+    /// Meldungen, die zu keinem Feld gehören (etwa keine Antwort vom Server).
+    GeneralErrors: string list
+    Status: FormStatus
+}
+
+/// Ein neuer Steckbrief, die Kategorie aus dem Korb vorbelegt. Vorgabe Versicherung und läuft wie in der Skizze.
+let newForm (categoryId: Guid option) : FactsheetForm =
+    { Id = None
+      Kind = Insurance
+      State = Running
+      CategoryId = categoryId
+      Provider = ""
+      CustomerNumber = ""
+      RunsUntil = DateField.EmptyDate
+      RenewsByMonths = ""
+      NoticeCount = ""
+      NoticeUnit = NoticeMonths
+      PortalUrl = ""
+      CancellationUrl = ""
+      Note = ""
+      PersonId = None
+      Errors = Map.empty
+      GeneralErrors = []
+      Status = Editing }
+
+/// Das Formular eines gespeicherten Steckbriefs.
+let formOf (factsheet: Factsheet) : FactsheetForm =
+    let text (value: string option) = value |> Option.defaultValue ""
+    { Id = Some factsheet.Id
+      Kind = factsheet.Kind
+      State = factsheet.State
+      CategoryId = Some factsheet.CategoryId
+      Provider = text factsheet.Provider
+      CustomerNumber = text factsheet.CustomerNumber
+      RunsUntil =
+        match factsheet.RunsUntil with
+        | Some day -> DateField.ValidDate day.Date
+        | None -> DateField.EmptyDate
+      RenewsByMonths = factsheet.RenewsByMonths |> Option.map string |> Option.defaultValue ""
+      NoticeCount = factsheet.NoticePeriod |> Option.map (fun n -> string n.Count) |> Option.defaultValue ""
+      NoticeUnit = factsheet.NoticePeriod |> Option.map (fun n -> n.Unit) |> Option.defaultValue NoticeMonths
+      PortalUrl = text factsheet.PortalUrl
+      CancellationUrl = text factsheet.CancellationUrl
+      Note = text factsheet.Note
+      PersonId = factsheet.PersonId
+      Errors = Map.empty
+      GeneralErrors = []
+      Status = Editing }
+
+/// Die Meldung für eine Zahl, die keine ganze Zahl ohne Vorzeichen ist.
+let wholeNumberText = "Nur Ziffern, etwa 12."
+
+/// Die Meldung ohne gewählte Kategorie.
+let categoryMissingText = "Eine Kategorie wählen."
+
+let private optionalText (text: string) : string option =
+    if String.IsNullOrWhiteSpace text then None else Some (text.Trim())
+
+/// Eine ganze Zahl ohne Vorzeichen aus dem Feld: leer `Ok None`, Ziffern `Ok (Some n)`, sonst die Meldung.
+let parseWholeNumber (text: string) : Result<int option, string> =
+    let trimmed = text.Trim()
+    if trimmed = "" then Ok None
+    elif trimmed.Length <= 6 && trimmed |> Seq.forall Char.IsDigit then Ok (Some (int trimmed))
+    else Error wholeNumberText
+
+/// Die Werte, die die Terminregel braucht, soweit das Formular sie schon lesbar hat. Ein unlesbares Feld zählt als
+/// leer.
+let formDeadlineParts (form: FactsheetForm) : DateTime option * int option * NoticePeriod option =
+    let runsUntil =
+        match form.RunsUntil with
+        | DateField.ValidDate day -> Some day.Date
+        | _ -> None
+    let renews =
+        match parseWholeNumber form.RenewsByMonths with
+        | Ok (Some months) when months > 0 -> Some months
+        | _ -> None
+    let notice =
+        match parseWholeNumber form.NoticeCount with
+        | Ok (Some count) when count > 0 -> Some { Count = count; Unit = form.NoticeUnit }
+        | _ -> None
+    runsUntil, renews, notice
+
+/// Die Zeile „Ergibt“: dieselbe Terminregel wie das Lesemodell (`Shared.Factsheets.deadlineFor`), `today` ist der
+/// Berliner Kalendertag.
+let formPreview (today: DateTime) (form: FactsheetForm) : Deadline =
+    let runsUntil, renews, notice = formDeadlineParts form
+    deadlineFor today form.State runsUntil renews notice
+
+/// Das Feld zu einer Meldung des Servers (`Server.Validation.validateFactsheet`, Sätze aus `Shared.Factsheets`). Ein
+/// unbekannter Satz gehört zu keinem Feld.
+let fieldOfError (message: string) : FormField option =
+    if message = FactsheetCategoryUnknownText || message = FactsheetCategoryNotAnchorableText then Some CategoryField
+    elif message = FactsheetPersonUnknownText then Some PersonField
+    elif message = FactsheetProviderRequiredText || message = FactsheetProviderTooLongText then Some ProviderField
+    elif message = FactsheetCustomerNumberTooLongText then Some NumberField
+    elif message = FactsheetRunsUntilOutOfRangeText then Some RunsUntilField
+    elif message = FactsheetRenewsByMonthsText then Some RenewsField
+    elif message = FactsheetNoticeNotPositiveText || message = FactsheetNoticeTooLongText then Some NoticeField
+    elif message = FactsheetPortalUrlInvalidText || message = FactsheetPortalUrlTooLongText then Some PortalField
+    elif message = FactsheetCancellationUrlInvalidText || message = FactsheetCancellationUrlTooLongText then
+        Some CancellationField
+    elif message = FactsheetNoteTooLongText then Some NoteField
+    else None
+
+let private noticeMax (unit: NoticeUnit) : int =
+    match unit with
+    | NoticeMonths -> 24
+    | NoticeWeeks -> 104
+    | NoticeDays -> 730
+
+/// Prüft das Formular im Client, mit denselben Sätzen wie der Server, damit alle Meldungen auf einmal stehen. Ergebnis
+/// ist der Steckbrief zum Speichern oder alle Meldungen.
+let formToSave (form: FactsheetForm) : Result<FactsheetSave, string list> =
+    let provider = optionalText form.Provider
+    let customerNumber = optionalText form.CustomerNumber
+    let portal = optionalText form.PortalUrl
+    let cancellation = optionalText form.CancellationUrl
+    let note = optionalText form.Note
+    let renews = parseWholeNumber form.RenewsByMonths
+    let noticeCount = parseWholeNumber form.NoticeCount
+    let tooLong (max: int) (text: string) (value: string option) =
+        match value with
+        | Some v when v.Length > max -> [ text ]
+        | _ -> []
+    let urlErrors (invalidText: string) (tooLongText: string) (value: string option) =
+        match value with
+        | Some v when v.Length > FactsheetUrlMaxLength -> [ tooLongText ]
+        | Some _ when (safeLink value).IsNone -> [ invalidText ]
+        | _ -> []
+    let errors =
+        [ if form.CategoryId.IsNone then categoryMissingText
+          if isContractLike form.Kind && provider.IsNone then FactsheetProviderRequiredText
+          yield! tooLong FactsheetProviderMaxLength FactsheetProviderTooLongText provider
+          yield! tooLong FactsheetCustomerNumberMaxLength FactsheetCustomerNumberTooLongText customerNumber
+          match form.RunsUntil with
+          | DateField.InvalidDate _ -> DateField.invalidHint
+          | DateField.ValidDate day when day.Year < 1900 || day.Year > 2999 -> FactsheetRunsUntilOutOfRangeText
+          | _ -> ()
+          match renews with
+          | Error message -> $"„Verlängert sich um“: {message}"
+          | Ok (Some months) when months < 1 || months > RenewsByMonthsMax -> FactsheetRenewsByMonthsText
+          | Ok _ -> ()
+          match noticeCount with
+          | Error message -> $"Kündigungsfrist: {message}"
+          | Ok (Some count) when count <= 0 -> FactsheetNoticeNotPositiveText
+          | Ok (Some count) when count > noticeMax form.NoticeUnit -> FactsheetNoticeTooLongText
+          | Ok _ -> ()
+          yield! urlErrors FactsheetPortalUrlInvalidText FactsheetPortalUrlTooLongText portal
+          yield! urlErrors FactsheetCancellationUrlInvalidText FactsheetCancellationUrlTooLongText cancellation
+          yield! tooLong FactsheetNoteMaxLength FactsheetNoteTooLongText note ]
+    match errors, form.CategoryId, renews, noticeCount with
+    | [], Some categoryId, Ok renewsValue, Ok noticeValue ->
+        Ok
+            { Id = form.Id
+              CategoryId = categoryId
+              Kind = form.Kind
+              State = form.State
+              Provider = provider
+              CustomerNumber = customerNumber
+              RunsUntil =
+                match form.RunsUntil with
+                | DateField.ValidDate day -> Some day.Date
+                | _ -> None
+              RenewsByMonths = renewsValue
+              NoticePeriod = noticeValue |> Option.map (fun count -> { Count = count; Unit = form.NoticeUnit })
+              PortalUrl = portal
+              CancellationUrl = cancellation
+              Note = note
+              PersonId = form.PersonId }
+    | _ -> Error errors
+
+/// Die Meldungen des Clients, die nicht aus dem Server stammen, gehören auch an ihr Feld.
+let fieldOfClientError (message: string) : FormField option =
+    if message = categoryMissingText then Some CategoryField
+    elif message = DateField.invalidHint then Some RunsUntilField
+    elif message.StartsWith "„Verlängert sich um“: " then Some RenewsField
+    elif message.StartsWith "Kündigungsfrist: " then Some NoticeField
+    else fieldOfError message
+
+/// Verteilt Meldungen aus Client und Server auf ihre Felder.
+let withErrors (messages: string list) (form: FactsheetForm) : FactsheetForm =
+    let byField, general =
+        messages
+        |> List.fold
+            (fun (byField: Map<FormField, string list>, general) message ->
+                match fieldOfClientError message with
+                | Some field ->
+                    let existing = byField |> Map.tryFind field |> Option.defaultValue []
+                    byField.Add(field, existing @ [ message ]), general
+                | None -> byField, general @ [ message ])
+            (Map.empty, [])
+    { form with Errors = byField; GeneralErrors = general }
+
+/// Die Meldungen an einem Feld.
+let errorsAt (field: FormField) (form: FactsheetForm) : string list =
+    form.Errors |> Map.tryFind field |> Option.defaultValue []
+
+/// Eine Änderung im Formular.
+type FormChange =
+    | SetKind of FactsheetKind
+    | SetState of FactsheetState
+    | SetCategory of Guid option
+    | SetProvider of string
+    | SetCustomerNumber of string
+    | SetRunsUntil of DateField.DateEntry
+    | SetRenewsByMonths of string
+    | SetNoticeCount of string
+    | SetNoticeUnit of NoticeUnit
+    | SetPortalUrl of string
+    | SetCancellationUrl of string
+    | SetNote of string
+    | SetPerson of Guid option
+
+/// Wendet eine Änderung an. Die Meldungen bleiben stehen, bis zum nächsten Speichern.
+let applyChange (change: FormChange) (form: FactsheetForm) : FactsheetForm =
+    match change with
+    | SetKind kind -> { form with Kind = kind }
+    | SetState state -> { form with State = state }
+    | SetCategory categoryId -> { form with CategoryId = categoryId }
+    | SetProvider text -> { form with Provider = text }
+    | SetCustomerNumber text -> { form with CustomerNumber = text }
+    | SetRunsUntil entry -> { form with RunsUntil = entry }
+    | SetRenewsByMonths text -> { form with RenewsByMonths = text }
+    | SetNoticeCount text -> { form with NoticeCount = text }
+    | SetNoticeUnit unit -> { form with NoticeUnit = unit }
+    | SetPortalUrl text -> { form with PortalUrl = text }
+    | SetCancellationUrl text -> { form with CancellationUrl = text }
+    | SetNote text -> { form with Note = text }
+    | SetPerson personId -> { form with PersonId = personId }
+
+/// Die Kategorien, an die das Formular einen Steckbrief hängen kann: der Eingangskorb, die ausgeblendeten und die
+/// Kategorien vorhandener Steckbriefe (ein Sammeltopf bekommt so einen weiteren), je einmal, nach Gruppe und Name in
+/// der Folge des Lesemodells.
+let categoryChoices (overview: FactsheetOverview) : CategoryWithoutFactsheet list =
+    let fromFactsheets =
+        overview.Factsheets
+        |> List.choose (fun v ->
+            match v.CategoryName, v.Anchor with
+            | Some name, (Active | DeactivatedInBb) ->
+                Some { CategoryId = v.Factsheet.CategoryId; CategoryName = name; GroupName = groupTitle v }
+            | _ -> None)
+    let all = fromFactsheets @ overview.CategoriesWithoutFactsheet @ overview.NoFactsheetNeeded
+    let groups = all |> List.map (fun c -> c.GroupName) |> List.distinct
+    groups
+    |> List.collect (fun g ->
+        all
+        |> List.filter (fun c -> c.GroupName = g)
+        |> List.distinctBy (fun c -> c.CategoryId)
+        |> List.sortBy (fun c -> c.CategoryName))
+
+// ============================================
+// Modell
+// ============================================
+
+/// Was das Panel rechts (am Handy das Sheet) zeigt.
+type Panel =
+    | Idle
+    | Reading of factsheetId: Guid
+    | Form of FactsheetForm
+
+type Model = {
+    Overview: RemoteData<FactsheetOverview>
+    Persons: RemoteData<Person list>
+    /// Der Berliner Kalendertag beim Betreten.
+    Today: DateTime
+    Sort: SortOrder
+    Filter: KindFilter
+    Panel: Panel
+    EndedOpen: bool
+    /// Die aufgeklappten Gruppen des Eingangskorbs.
+    OpenInboxGroups: Set<string>
+    /// „Ausgeblendet (N)“ aufgeklappt.
+    NotNeededOpen: bool
+    /// Am Handy: der Korb als Sheet offen.
+    InboxSheetOpen: bool
+    /// Kategorien, für die „Keiner nötig“ oder „Zurückholen“ unterwegs ist.
+    Pending: Set<Guid>
+    /// Ein gescheitertes „Keiner nötig“, „Zurückholen“ oder Löschen, als Satz.
+    ActionError: string option
+}
+
+let initAt (today: DateTime) : Model =
+    { Overview = NotAsked
+      Persons = NotAsked
+      Today = today
+      Sort = ByCategory
+      Filter = AllKinds
+      Panel = Idle
+      EndedOpen = false
+      OpenInboxGroups = Set.empty
+      NotNeededOpen = false
+      InboxSheetOpen = false
+      Pending = Set.empty
+      ActionError = None }
+
+type Msg =
+    /// Die Seite wird betreten: von vorn mit dem Berliner Tag, Lesemodell und Personen lesen.
+    | Entered of today: DateTime
+    | Reload
+    | OverviewLoaded of Result<FactsheetOverview, string>
+    | PersonsLoaded of Result<Person list, string>
+    | SortChanged of SortOrder
+    | FilterChanged of KindFilter
+    /// Klick auf eine Karte: wählt sie, ein zweiter Klick wählt ab.
+    | CardClicked of Guid
+    /// Abwählen: „‹ Übersicht“, ✕ und Esc.
+    | CloseDetail
+    | StartNew of categoryId: Guid option
+    | StartEdit
+    | CancelForm
+    | FormChanged of FormChange
+    | Save
+    | Saved of Result<Guid, string list>
+    | AskDelete
+    | CancelDelete
+    | ConfirmDelete
+    | Deleted of Result<unit, string>
+    | MarkNotNeeded of categoryId: Guid
+    | Marked of categoryId: Guid * Result<unit, string list>
+    | Unmark of categoryId: Guid
+    | Unmarked of categoryId: Guid * Result<unit, string>
+    | ToggleEnded
+    | ToggleInboxGroup of string
+    | ToggleNotNeeded
+    | OpenInboxSheet
+    | CloseInboxSheet
+
+/// Der gewählte Steckbrief, wenn das Panel einen zeigt.
+let selectedView (model: Model) : FactsheetView option =
+    match model.Panel, model.Overview with
+    | Reading id, Success overview -> overview.Factsheets |> List.tryFind (fun v -> v.Factsheet.Id = id)
+    | _ -> None

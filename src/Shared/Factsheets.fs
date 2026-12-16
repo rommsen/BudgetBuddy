@@ -178,15 +178,27 @@ let runningDeadline
 
 /// Die Terminregel nach Zustand: läuft nach `runningDeadline`; gekündigt endet am „läuft bis“ (vor heute:
 /// abgelaufen, ohne Datum kein Termin); beendet hat keinen Termin. Das gespeicherte „läuft bis“ bleibt unverändert.
-let deadlineOf (today: DateTime) (factsheet: Factsheet) : Deadline =
-    match factsheet.State with
-    | Running -> runningDeadline today factsheet.RunsUntil factsheet.RenewsByMonths factsheet.NoticePeriod
+/// Sie nimmt nur die Felder, die sie braucht: `deadlineOf` ruft sie für einen gespeicherten Steckbrief, die Zeile
+/// „Ergibt“ im Formular der Seite (factsheets-rxszj) für die Eingaben beim Tippen. Beide zeigen denselben Termin.
+let deadlineFor
+    (today: DateTime)
+    (state: FactsheetState)
+    (runsUntil: DateTime option)
+    (renewsByMonths: int option)
+    (notice: NoticePeriod option)
+    : Deadline =
+    match state with
+    | Running -> runningDeadline today runsUntil renewsByMonths notice
     | Cancelled ->
-        match factsheet.RunsUntil with
+        match runsUntil with
         | Some until when until.Date >= today.Date -> EndsOn until.Date
         | Some until -> ExpiredOn until.Date
         | None -> NoDeadline
     | Ended -> NoDeadline
+
+/// Die Terminregel für einen gespeicherten Steckbrief.
+let deadlineOf (today: DateTime) (factsheet: Factsheet) : Deadline =
+    deadlineFor today factsheet.State factsheet.RunsUntil factsheet.RenewsByMonths factsheet.NoticePeriod
 
 // ============================================
 // Lesemodell
@@ -233,3 +245,31 @@ type FactsheetOverview = {
     /// Aktive Kategorien ohne Steckbrief, die als „Keiner nötig“ markiert sind (factsheets-aa7y2), zum Zurückholen.
     NoFactsheetNeeded: CategoryWithoutFactsheet list
 }
+
+// ============================================
+// Meldungen der Prüfung (factsheets-bzan0, geteilt seit factsheets-rxszj)
+// ============================================
+// Der Server prüft mit `Server.Validation.validateFactsheet` und meldet diese Sätze. Sie stehen hier, damit die Seite
+// jeden Satz seinem Feld zuordnen kann (Fehler am Feld, Styleguide §5).
+
+let FactsheetProviderMaxLength = 200
+let FactsheetCustomerNumberMaxLength = 200
+let FactsheetUrlMaxLength = 2000
+let FactsheetNoteMaxLength = 4000
+let RenewsByMonthsMax = 120
+
+let FactsheetCategoryUnknownText = "Die Kategorie gibt es in BBs Kategorienliste nicht."
+let FactsheetPersonUnknownText = "Die Person gibt es nicht mehr."
+let FactsheetCategoryNotAnchorableText = "Diese Kategorie bekommt keinen Steckbrief (intern, „Zuweisen“ oder in YNAB gelöscht)."
+let FactsheetProviderRequiredText = "Bei Versicherung, Abo und sonstigem Vertrag ist der Anbieter Pflicht."
+let FactsheetProviderTooLongText = $"Der Anbieter hat höchstens {FactsheetProviderMaxLength} Zeichen."
+let FactsheetCustomerNumberTooLongText = $"Die Kunden- oder Vertragsnummer hat höchstens {FactsheetCustomerNumberMaxLength} Zeichen."
+let FactsheetNoteTooLongText = $"Die Notiz hat höchstens {FactsheetNoteMaxLength} Zeichen."
+let FactsheetPortalUrlInvalidText = "Der Portal-Link muss eine vollständige Adresse mit http:// oder https:// sein."
+let FactsheetCancellationUrlInvalidText = "Der Kündigungslink muss eine vollständige Adresse mit http:// oder https:// sein."
+let FactsheetPortalUrlTooLongText = $"Der Portal-Link hat höchstens {FactsheetUrlMaxLength} Zeichen."
+let FactsheetCancellationUrlTooLongText = $"Der Kündigungslink hat höchstens {FactsheetUrlMaxLength} Zeichen."
+let FactsheetRenewsByMonthsText = $"„Verlängert sich um“ liegt zwischen 1 und {RenewsByMonthsMax} Monaten."
+let FactsheetNoticeNotPositiveText = "Die Kündigungsfrist muss größer als 0 sein."
+let FactsheetNoticeTooLongText = "Die Kündigungsfrist ist höchstens 24 Monate, 104 Wochen oder 730 Tage."
+let FactsheetRunsUntilOutOfRangeText = "„Läuft bis“ liegt zwischen dem Jahr 1900 und dem Jahr 2999."

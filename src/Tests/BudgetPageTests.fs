@@ -315,7 +315,8 @@ let private routingTests =
                   Ledger = ledgerModel
                   Budget = { Components.Budget.Types.init () with Month = month }
                   Overview = Components.Overview.Types.init
-                  Reports = Components.Reports.Types.initAt (System.DateTime(2026, 12, 1)); SettingsReturn = Types.Page.Overview }
+                  Reports = Components.Reports.Types.initAt (System.DateTime(2026, 12, 1))
+                  Factsheets = Components.Factsheets.Types.initAt (System.DateTime(2026, 12, 1)); SettingsReturn = Types.Page.Overview }
             Expect.isFalse (State.isPageReady (model Loading)) "lädt"
             Expect.isTrue (State.isPageReady (model (Success monthK7wmd))) "geladen"
             Expect.isTrue (State.isPageReady (model (Failure "x"))) "Fehler ist auch fertig"

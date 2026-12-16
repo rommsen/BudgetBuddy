@@ -450,3 +450,61 @@ test("[fable] Result mit Error, Option ganz außen in der Anfrage und int64 komm
   assert.deepEqual(run.Outcome.fields[0].ServerKnowledge, { int64: SERVER_KNOWLEDGE });
   assert.deepEqual(probeErrors, [], "kein Fehler im Kompilat");
 });
+
+// factsheets-rxszj (Hinweis aus dem Review von factsheets-bzan0): `RunsUntil` hat im Server keinen festen `Kind`. Ein im
+// Client gewählter Tag (31.01., gelesen wie im Datumsfeld der Seite) muss unverändert in der Spalte `runs_until`
+// ankommen, auch wenn der Browser in einer Zeitzone weit weg von der des Servers läuft. Ginge der Tag mit Uhrzeit und
+// Versatz über die Leitung und rechnete der Server in seine Zeitzone um, stünde dort der 30.01.
+test("[fable] Ein im Client gewählter Tag kommt im Rundlauf unverändert in runs_until an", async () => {
+  const categoryId = "6f1e0c2a-5b7d-4e3f-9a10-000000000501";
+  const groupId = "6f1e0c2a-5b7d-4e3f-9a10-000000000502";
+  const db = new DatabaseSync(path.join(dataDir, "budgetbuddy.db"));
+  try {
+    db.prepare(
+      "INSERT INTO budget_category_list_groups (group_id, name, position, hidden_in_ynab, deleted_in_ynab) VALUES (?, ?, 0, 0, 0)",
+    ).run(groupId, "Verträge Probe");
+    db.prepare(
+      `INSERT INTO budget_category_list_categories (category_id, group_id, name, kind, position, hidden_in_ynab, deleted_in_ynab)
+       VALUES (?, ?, ?, 'Normal', 0, 0, 0)`,
+    ).run(categoryId, groupId, "Haftpflicht Probe");
+  } finally {
+    db.close();
+  }
+  for (const timezoneId of ["Pacific/Auckland", "America/Los_Angeles", "Europe/Berlin"]) {
+    const context = await browser.newContext({ viewport: { width: 412, height: 915 }, timezoneId });
+    await context.addInitScript(() => {
+      window.__bbRemotingProbe = true;
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(15000);
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    try {
+      await page.route("**/api/**", async (route) => {
+        const url = new URL(route.request().url());
+        const response = await route.fetch({ url: `http://127.0.0.1:${backendPort}${url.pathname}` });
+        await route.fulfill({ response });
+      });
+      await page.goto(`http://127.0.0.1:${frontendPort}/#/settings`, { waitUntil: "load" });
+      await page.waitForFunction(() => window.__bbRemoting !== undefined);
+      const saved = await page.evaluate(
+        ([id]) => window.__bbRemoting.saveFactsheetRunsUntil(id, "31.01.2027").then((v) => JSON.parse(JSON.stringify(v))),
+        [categoryId],
+      );
+      // Result als [Fall, Wert] aus dem Kompilat.
+      assert.equal(saved[0], "Ok", `${timezoneId}: ${JSON.stringify(saved)}`);
+      const stored = (() => {
+        const read = new DatabaseSync(path.join(dataDir, "budgetbuddy.db"));
+        try {
+          return read.prepare("SELECT runs_until FROM factsheets WHERE factsheet_id = ?").get(saved[1])?.runs_until;
+        } finally {
+          read.close();
+        }
+      })();
+      assert.equal(stored, "2027-01-31", `${timezoneId}: runs_until`);
+      assert.deepEqual(errors, [], "kein Fehler im Kompilat");
+    } finally {
+      await context.close();
+    }
+  }
+});

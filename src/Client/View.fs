@@ -17,6 +17,7 @@ let private toNavPage (place: Place) : Navigation.NavPage =
     | LedgerPlace -> Navigation.Ledger
     | BudgetPlace -> Navigation.Budget
     | ReportsPlace -> Navigation.Reports
+    | FactsheetsPlace -> Navigation.Factsheets
 
 let private fromNavPage (navPage: Navigation.NavPage) : Page =
     match navPage with
@@ -24,6 +25,7 @@ let private fromNavPage (navPage: Navigation.NavPage) : Page =
     | Navigation.Ledger -> Ledger
     | Navigation.Budget -> Budget
     | Navigation.Reports -> Reports
+    | Navigation.Factsheets -> Factsheets
 
 /// Die Kontozeilen der Seitenleiste: „Alle Konten“ und jedes Konto, dieselben Karten wie im Kassenbuch.
 /// Markiert ist das gewählte Konto nur, solange das Kassenbuch offen ist. Laden, Fehler und leere Liste nach
@@ -208,7 +210,7 @@ let view (model: Model) (dispatch: Msg -> unit) =
         Components.Rules.View.entryForm model.Rules (RulesMsg >> dispatch)
     let pageShell =
         match model.CurrentPage with
-        | Overview | Ledger | LedgerEntry _ | LedgerRules | Budget | BudgetHistory | BudgetTargetCheck | BudgetCategories | Reports -> Navigation.pageContentFull
+        | Overview | Ledger | LedgerEntry _ | LedgerRules | Budget | BudgetHistory | BudgetTargetCheck | BudgetCategories | Reports | Factsheets -> Navigation.pageContentFull
         // Das Durchgehen blendet die Leiste unten aus und passt am Handy ohne Scrollen (ledger-s2cg3).
         | Review -> Navigation.pageContentFlush
         | _ -> Navigation.pageContent
@@ -312,6 +314,7 @@ let view (model: Model) (dispatch: Msg -> unit) =
                                     | Success categories -> Components.Reports.Types.incomeCategoryOf categories
                                     | _ -> None
                                 Components.Reports.View.view incomeCategory model.Reports (ReportsMsg >> dispatch)
+                            | Factsheets -> Components.Factsheets.View.view model.Factsheets (FactsheetsMsg >> dispatch)
                             | BudgetHistory ->
                                 Components.Budget.HistoryView.view
                                     model.Budget.WithoutYnab
