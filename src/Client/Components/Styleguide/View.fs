@@ -299,7 +299,7 @@ let private buttonSection =
                     Button.view { Button.defaultProps with Text = "Speichern"; Variant = Button.Primary; KeepsFocus = true }
                 ]
                 subTitle "Werkzeuge im Kopf: Symbol am Handy, Text ab md"
-                note "headTool (budgeting-hv4t8, Skizze Budget-Kopf): ab md 36 px hoch, Radius 8 px, ohne Fläche, Hover surface-hover, ab 1280 px Symbol in text-secondary und Text 14 px in text-primary mit 6 px Abstand, darunter nur das Symbol; am Handy nur das Symbol mit 48 × 48 px. Der Name (aria-label) enthält den sichtbaren Text, Monatserster trägt aria-expanded. Historie, „Kategorien verwalten“ (ohne YNAB) und Monatserster im Kopf der Budget-Seite."
+                note "headTool (budgeting-hv4t8, Skizze Budget-Kopf): ab md 36 px hoch, Radius 8 px, ohne Fläche, Hover surface-hover, ab 1280 px Symbol in text-secondary und Text 14 px in text-primary mit 6 px Abstand, darunter nur das Symbol; am Handy nur das Symbol mit 48 × 48 px. Der Name (aria-label) enthält den sichtbaren Text, title trägt ihn für die Maus, Monatserster trägt aria-expanded. Historie, „Kategorien verwalten“ (ohne YNAB) und Monatserster im Kopf der Budget-Seite."
                 row [
                     Html.div [
                         prop.custom ("data-testid", "styleguide-head-tools")

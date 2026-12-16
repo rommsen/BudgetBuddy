@@ -543,7 +543,7 @@ budgeting-m3x7f, budgeting-xq9zb): links `‹ Monat ›`, ab 768 px daneben (20 
 (`Button.overspentAction`, im laufenden Monat und im Folgemonat, solange es eine Überziehung gibt; seine Erklärung am PC
 als `Explanation.popover` darunter, am Handy als Sheet), nach freiem Raum rechts Historie (`Icons.clock`), mit YNAB das
 Menü ⋮ und ohne YNAB „Kategorien verwalten“ (`Icons.tag`, am PC „Kategorien“) und Monatserster (`Icons.calendar`,
-`aria-expanded` sagt, ob die Zeile steht), alle drei als `Button.headTool`, ab 1280 px mit Text, darunter nur mit Symbol. Den Knopf
+`aria-expanded` sagt, ob die Zeile steht), alle drei als `Button.headTool`, ab 1280 px mit Text, darunter nur mit Symbol und dem Text als `title`. Den Knopf
 Monatserster gibt es im laufenden und in kommenden Monaten, im vergangenen bleibt er `invisible`, der Kopf springt beim
 Blättern nicht. Ab 1440 px steht der Kopf in einer Zeile; von 768 bis 1439 px steht der Knopf zur Überziehung in einer
 zweiten Zeile unter dem Block, links bündig mit ihm, alles andere bleibt in der ersten (Raster; bis 1023 px mit 4 px

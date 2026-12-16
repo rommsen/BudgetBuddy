@@ -255,12 +255,14 @@ let ghostIcon icon onClick =
 /// seitlich, Radius 8 px, ohne Fläche, Hover `bg-surface-hover`, ab 1280 px (`xl`) Symbol `text-secondary` und Text 14 px
 /// `text-primary` mit 6 px Abstand, darunter nur das Symbol: von 1024 bis 1279 px muss die erste Zeile des Kopfs mit
 /// fünfstelligem Zu verteilen in die Breite passen (F3). Am Handy nur das Symbol, 48 × 48 px. Den Namen trägt `aria-label`, er enthält den sichtbaren Text.
+/// `title` trägt den sichtbaren Text: wo nur das Symbol steht, zeigt die Maus ihn beim Überfahren.
 /// `expanded`: `aria-expanded` für einen Knopf, der etwas aufklappt (Monatserster).
 let headTool (testId: string) (icon: Icons.IconColor -> ReactElement) (label: string) (ariaLabel: string) (expanded: bool option) (onClick: unit -> unit) =
     Html.button [
         prop.type' "button"
         prop.custom ("data-testid", testId)
         prop.ariaLabel ariaLabel
+        prop.title label
         match expanded with
         | Some open' -> prop.ariaExpanded open'
         | None -> ()
