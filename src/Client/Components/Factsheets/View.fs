@@ -78,7 +78,8 @@ let private potOf (model: Model) (dispatch: Msg -> unit) (members: FactsheetView
 
 /// Die Hülle eines Sammeltopfs. Ist er das Ziel eines Sprungs aus dem Budget (factsheets-zpdet), rollt er nach dem
 /// Rendern einmal in die Mitte des Bilds und leuchtet kurz (`Feedback.flash`), danach `onRevealed`. Im Effekt, nicht im
-/// Rendern (Vorbild `IngCardSection` der Einstellungen).
+/// Rendern (Vorbild `IngCardSection` der Einstellungen). Unter `prefers-reduced-motion` springt er ohne Rollen, sonst
+/// erbte `scrollIntoView` das weiche Rollen von `html`.
 [<ReactComponent>]
 let private PotTarget (categoryId: Guid) (highlighted: bool) (onRevealed: unit -> unit) (pot: ReactElement) =
     let element = React.useElementRef ()
@@ -86,7 +87,10 @@ let private PotTarget (categoryId: Guid) (highlighted: bool) (onRevealed: unit -
         (fun () ->
             if highlighted then
                 element.current
-                |> Option.iter (fun el -> el?scrollIntoView (Fable.Core.JsInterop.createObj [ "block" ==> "center" ]) |> ignore)
+                |> Option.iter (fun el ->
+                    let reduced: bool = Browser.Dom.window?matchMedia("(prefers-reduced-motion: reduce)")?matches
+                    let behavior = if reduced then "auto" else "smooth"
+                    el?scrollIntoView (Fable.Core.JsInterop.createObj [ "block" ==> "center"; "behavior" ==> behavior ]) |> ignore)
                 onRevealed ()),
         [| box highlighted |])
     Html.div [
@@ -94,7 +98,7 @@ let private PotTarget (categoryId: Guid) (highlighted: bool) (onRevealed: unit -
         prop.custom ("data-testid", "factsheet-pot-target")
         prop.custom ("data-category", string categoryId)
         prop.custom ("data-highlighted", highlighted)
-        prop.className ($"scroll-mt-20 {Radius.sm}" + (if highlighted then " " + Feedback.flash else ""))
+        prop.className (Radius.sm + (if highlighted then " " + Feedback.flash else ""))
         prop.children [ pot ]
     ]
 
@@ -488,30 +492,13 @@ let private linkButtons (factsheet: Factsheet) =
         prop.children [ button "Portal" factsheet.PortalUrl; button "Kündigen" factsheet.CancellationUrl ]
     ]
 
-/// Eine Sprung-Zeile unter den Feldern (factsheets-zpdet, Skizze `Main.dc.html` und `HandyDetail.dc.html`): Text in
-/// `text-primary`, rechts „›“, Linie darunter. Am PC 12 px Innenabstand oben und unten, am Handy 48 px hoch in 15 px.
-let private jumpRow (wide: bool) (testId: string) (label: string) (onClick: unit -> unit) =
-    Html.button [
-        prop.type'.button
-        prop.custom ("data-testid", testId)
-        prop.onClick (fun _ -> onClick ())
-        prop.className (
-            $"flex w-full items-center justify-between gap-3 border-b {Borders.subtle} text-left {Colors.textPrimary} "
-            + (if wide then "py-3" else $"{TouchTargets.alwaysMinHeight} {FontSizes.body}")
-        )
-        prop.children [
-            Html.span [ prop.className "min-w-0"; prop.text label ]
-            Html.span [ prop.ariaHidden true; prop.className $"shrink-0 {Colors.textSecondary}"; prop.text "›" ]
-        ]
-    ]
-
 /// Die beiden Sprung-Zeilen: zur Kategorie im Budget (fehlt, wenn die Kategorie nicht in BBs Liste steht) und zu ihren
 /// Buchungen im Kassenbuch. Am PC mit Linie darüber wie die Skizze.
 let private jumpRows (wide: bool) (view: FactsheetView) (dispatch: Msg -> unit) =
     Html.div [
         prop.custom ("data-testid", "factsheet-jumps")
         prop.className (if wide then $"flex flex-col border-t {Borders.subtle}" else "flex flex-col")
-        prop.children (jumpRowsOf view |> List.map (fun row -> jumpRow wide row.TestId row.Label (fun () -> dispatch row.Msg)))
+        prop.children (jumpRowsOf view |> List.map (fun row -> JumpRow.detail wide row.TestId row.Label (fun () -> dispatch row.Msg)))
     ]
 
 /// Der Inhalt des Details: Kopf, Termin-Block, Felder (am Handy dazu die Link-Knöpfe), darunter die Sprung-Zeilen zu
@@ -1163,60 +1150,15 @@ let view (model: Model) (dispatch: Msg -> unit) : ReactElement =
 // Zeile im Kategorie-Detail des Budgets (factsheets-zpdet)
 // ============================================
 
-/// Die Zeile zwischen Kopf und Tabs im Kategorie-Detail des Budgets (Skizze „Budget-Inspektor“): 40 px am PC, 48 px am
-/// Handy, Fläche wie `bg-card` auf dunklerem Grund, Radius 8, 13 px. Einer: Ausweis-Symbol 16 px, Name, rechts der kurze Termin und „›“. Mehrere:
-/// „N Steckbriefe: A, B ›“. Keiner: „+ Steckbrief anlegen“ mit gestricheltem Rand im Akzent. Während das Lesemodell lädt,
-/// hält ein Platzhalter derselben Höhe den Platz frei. Wohin ein Tipp führt, sagt `inspectorRowTarget`; die Wurzel
-/// schließt den Sprung über `onJump` an.
+/// Die Zeile zwischen Kopf und Tabs im Kategorie-Detail des Budgets (`JumpRow.inspector`). Während das Lesemodell lädt,
+/// hält ein Platzhalter derselben Höhe den Platz frei, ohne Zeile steht nichts. Wohin ein Tipp führt, sagt
+/// `inspectorRowTarget`; die Wurzel schließt den Sprung über `onJump` an.
 let inspectorRowView (categoryId: Guid) (row: InspectorRow) (onJump: EntryTarget -> unit) : ReactElement =
-    // Der Abstand liegt auf einer Hülle: ein Knopf nimmt sonst die Breite seines Inhalts an, ein langer Name ragte hinaus.
-    let place (child: ReactElement) = Html.div [ prop.className "mb-2.5 lg:mx-4"; prop.children [ child ] ]
-    let box = $"flex w-full min-w-0 {TouchTargets.alwaysMinHeight} lg:min-h-10 items-center gap-2.5 px-2.5 {Radius.tileSmall} {FontSizes.compact}"
-    // Die Fläche hebt sich von ihrem Grund ab wie `#111128` auf `#0c0c20` der Skizze: im Sheet (`bg-elevated`) `bg-card`,
-    // im Panel (selbst `bg-card`) eine Stufe heller, wie die Zeile „Ergibt“ der Seite Steckbriefe (factsheets-rxszj).
-    let surface = $"{Backgrounds.dark} lg:bg-surface-elevated"
-    let chevron = Html.span [ prop.ariaHidden true; prop.className $"shrink-0 {Colors.textSecondary}"; prop.text "›" ]
-    let jump () = inspectorRowTarget categoryId row |> Option.iter onJump
-    let button (testId: string) (className: string) (children: ReactElement list) =
-        place (
-            Html.button [
-                prop.type'.button
-                prop.custom ("data-testid", testId)
-                prop.onClick (fun _ -> jump ())
-                prop.className $"{box} text-left {className}"
-                prop.children children
-            ]
-        )
+    let onClick () = inspectorRowTarget categoryId row |> Option.iter onJump
     match row with
     | NoRow -> Html.none
-    | RowLoading ->
-        place (
-            Html.div [
-                prop.custom ("data-testid", "inspector-factsheet-pending")
-                prop.ariaHidden true
-                prop.className $"{box} {surface} animate-pulse"
-            ]
-        )
+    | RowLoading -> JumpRow.inspector JumpRow.Pending onClick
     | OneFactsheet (_, name, due) ->
-        button "inspector-factsheet" $"{surface} {Colors.textPrimary}" [
-            Icons.idCard Icons.XS Icons.Default
-            Html.span [ prop.className "min-w-0 flex-1 truncate"; prop.title name; prop.text name ]
-            match due with
-            | Some d ->
-                Html.span [
-                    prop.custom ("data-testid", "inspector-factsheet-due")
-                    prop.className $"""shrink-0 {(if d.Soon then Colors.attention else Colors.textSecondary)}"""
-                    prop.text d.Text
-                ]
-            | None -> Html.none
-            chevron
-        ]
-    | SeveralFactsheets text ->
-        button "inspector-factsheets" $"{surface} {Colors.textPrimary}" [
-            Html.span [ prop.className "min-w-0 flex-1 truncate"; prop.title text; prop.text text ]
-            chevron
-        ]
-    | CreateFactsheet ->
-        button "inspector-factsheet-create" $"border border-dashed {Borders.strong} {Colors.accent}" [
-            Html.text "+ Steckbrief anlegen"
-        ]
+        JumpRow.inspector (JumpRow.Single (name, due |> Option.map (fun d -> d.Text, d.Soon))) onClick
+    | SeveralFactsheets text -> JumpRow.inspector (JumpRow.Several text) onClick
+    | CreateFactsheet -> JumpRow.inspector JumpRow.Create onClick

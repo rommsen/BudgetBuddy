@@ -2931,6 +2931,36 @@ let private navigationSection =
                         PageHeader.backButtonNamed "Steckbriefe" "Zurück zu den Steckbriefen" ignore
                     ]
                 ]
+                // factsheets-zpdet: die echten Funktionen der Seite Steckbriefe (`inspectorRowView`, `JumpRow.detail`).
+                subTitle "Zeile zum Steckbrief im Kategorie-Detail (JumpRow.inspector): einer mit Termin, mehrere, keiner, Platzhalter; links im Panel, rechts im Sheet (die Fläche wechselt mit der Breite)"
+                let demoCategory = Guid.Parse "00000000-0000-0000-0000-000000002950"
+                let inspectorRows =
+                    [ Components.Factsheets.Types.OneFactsheet (Guid.Parse "00000000-0000-0000-0000-000000002951", "Lindwurm Versicherung", Some { Text = "kündigen bis 31.12."; Soon = true })
+                      Components.Factsheets.Types.SeveralFactsheets "2 Steckbriefe: Wellenfunk Mobil, Funkfeld"
+                      Components.Factsheets.Types.CreateFactsheet
+                      Components.Factsheets.Types.RowLoading ]
+                    |> List.map (fun row -> Components.Factsheets.View.inspectorRowView demoCategory row ignore)
+                Html.div [
+                    prop.className "grid gap-4 md:grid-cols-2"
+                    prop.children [
+                        Html.div [ prop.className $"{Tokens.Backgrounds.dark} {Tokens.Radius.sm} pt-4"; prop.children inspectorRows ]
+                        Html.div [ prop.className $"{Tokens.Backgrounds.surface} {Tokens.Radius.sm} p-4"; prop.children inspectorRows ]
+                    ]
+                ]
+                subTitle "Sprung-Zeilen unter den Feldern eines Steckbriefs (JumpRow.detail): links im Panel am PC, rechts im Sheet"
+                Html.div [
+                    prop.className "grid gap-4 md:grid-cols-2"
+                    prop.children [
+                        for wide in [ true; false ] do
+                            Html.div [
+                                prop.className $"flex flex-col {Tokens.Backgrounds.dark} {Tokens.Radius.sm} px-4"
+                                prop.children [
+                                    JumpRow.detail wide "styleguide-jump-budget" "Kategorie „Haftpflicht“ im Budget" ignore
+                                    JumpRow.detail wide "styleguide-jump-entries" "Buchungen der Kategorie" ignore
+                                ]
+                            ]
+                    ]
+                ]
             ]
         ]
     ]

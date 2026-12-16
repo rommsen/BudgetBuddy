@@ -1507,6 +1507,12 @@ button.filter-chip:focus-visible {
 .budget-page {
   --list-panel-top: calc(var(--budget-bar-bottom) + 8px);
 }
+/* Nach einem Sprung zwischen Budget, Steckbriefen und Kassenbuch steht „‹ <Ausgangspunkt>“ in einer eigenen Zeile über
+   dem Kopf (factsheets-zpdet, `.jump-back`, Knopf ab 768 px 2.75rem hoch). Sie schiebt das Panel um ihre Höhe nach
+   unten; solange sie steht, wird es um sie kürzer, sonst ragt sein Fuß („Bearbeiten“) unter den Bildrand. */
+body:has(.jump-back) .list-panel {
+  height: calc(100dvh - var(--list-panel-top, 4rem) - 3rem - 2.75rem);
+}
 
 /* ============================================================
    Design System: Table with sticky header below the fixed navbar

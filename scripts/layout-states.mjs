@@ -1507,19 +1507,27 @@ export const STATES = [
     },
   },
   // factsheets-rxszj: ein Steckbrief gewählt, am PC im Panel (Termin bald in Gelb, Links), am Handy als Sheet mit
-  // Portal und Kündigen als zwei Knöpfen.
+  // Portal und Kündigen als zwei Knöpfen. factsheets-zpdet (Review-Fund): gewählt über die Zeile im Kategorie-Detail des
+  // Budgets, so steht „‹ Budget“ über dem Kopf. Die Zeile schob die Seite nach unten, am PC rutschte der Fuß des Panels
+  // („Bearbeiten“) unter den Bildrand (Invariante 7).
   {
     name: "steckbriefe-gewaehlt",
-    route: "/steckbriefe",
+    route: "/budget",
     widths: [HANDY_WIDTH, PC_WIDTH],
     mock: async (page) => {
-      await mockApp(page);
-      await mockFactsheets(page);
+      await mockBudget(page);
+      await mockFactsheets(page, { firstOn: guid(1) });
     },
-    open: async (page) => {
-      await page.locator('[data-testid="factsheet-card"]', { hasText: "Lindwurm" }).click();
+    open: async (page, { mobile }) => {
+      const scope = await openInspector(page, mobile, "Essen");
+      await scope.locator('[data-testid="inspector-factsheet"]').click();
+      await page.locator('[data-testid="jump-back"]').waitFor();
       await page.locator('[data-testid="factsheet-detail"]').filter({ visible: true }).waitFor();
     },
+    primary: (page, { mobile }) =>
+      mobile ? null : page.locator('[data-testid="factsheet-panel"] button').filter({ hasText: "Bearbeiten" }),
+    // Das ganze Panel samt Fuß im Bild, nicht nur der Knopf an der Kante.
+    reach: (page, { mobile }) => (mobile ? null : page.locator('[data-testid="factsheet-panel"]')),
   },
   // factsheets-rxszj: das Formular „Steckbrief bearbeiten“ mit Fehlern am Feld (Anbieter leer, Link ohne http), am PC im
   // Panel mit Fuß, am Handy als Sheet mit „Speichern“ im Kopf (Felder 48 px, Schrift 16 px).
