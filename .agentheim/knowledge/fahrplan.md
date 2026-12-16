@@ -34,9 +34,9 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   erweitert, Kategorie über den CategoryPicker); 5 verworfen, 3 Kann-Zeilen. Gate auf `main`: VERIFY: PASS (dotnet
   7623, node 475, BB_VERIFY_FULL=1), Sweeps 59/59. 6 Punkte in der Prüfliste (Gruppe „Budget-Kopf, Braucht dich,
   Steckbriefe, gebaut 15./16.12.“). Nicht deployt, nicht gepusht.
-  **Nächster Schritt:** `learn`-Vorschlag zu den Skizzen-FAILs vorlegen (diesmal fünf Runden bei rxszj und vier bei
-  hv4t8 wegen Maßen, die nicht gegen das gerenderte CSS geprüft waren; Worker misst berechnete Stile im Browser, auch die
-  Fläche dahinter, und prüft alle Breiten). `/architecture-review budgeting` ist fällig (mehr als zehn erledigte Tasks
+  `learn` zu den Skizzen-FAILs von Roman übernommen: `.claude/rules/skizze-abgleich.md` geschärft (a2197ac0), Messwerkzeug
+  als infrastructure-wqkpe im Backlog.
+  **Nächster Schritt:** `/architecture-review budgeting` ist fällig (mehr als zehn erledigte Tasks
   seit dem Bestandsreview vom 5.12.). Danach factsheets-zpdet (Verzahnung mit dem Budget) verfeinern und promoten, wenn
   Roman will. Deploy nur auf Auftrag.
 
