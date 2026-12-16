@@ -21,9 +21,34 @@ Eine Skizze im Repo ist HTML mit BBs Klassen und BBs CSS (`npm run skizze:css`, 
 - Der Block `<style data-neu-token>@theme { … }</style>`: jedes Token unverändert (Name und Wert) nach
   `src/Client/styles.css`. Roman hat den Wert bei der Freigabe gesehen.
 Kleines JS in der Skizze (Umschalter) zeigt Zustände; in Feliz wird daraus Elmish-Zustand. Die Wächter
-(`guard:classes`, `guard:tokens`, `guard:skizze-ds`) prüfen die Skizze, ihre Ausnahmelisten gelten dort nicht. Den
-Vergleich Skizze gegen BB per Skript baut infrastructure-xwkss; bis dahin gelten die Messregeln unten auch für
-Skizzen im Repo.
+(`guard:classes`, `guard:tokens`, `guard:skizze-ds`) prüfen die Skizze, ihre Ausnahmelisten gelten dort nicht.
+
+### Vergleich per Skript (`npm run skizze:vergleich`)
+
+Ob BB aussieht wie die Skizze, prüft ein Skript (infrastructure-xwkss), nicht das Auge und nicht der F#-Code:
+- Der Worker legt `design/skizzen/<task-id>/vergleich.mjs` an. Der default-Export nennt je Ansicht (Dateiname der
+  Skizze ohne `.html`) den BB-Zustand im Format von `scripts/layout-states.mjs` (`route`, `mock(page)`,
+  `open(page, { width, mobile })`) mit den vorhandenen Fixtures, am einfachsten `...stateNamed("<zustand>")` mit
+  eigenen Feldern darüber. Optional: `wurzel` (CSS-Selektor, unter dem in BB gemessen wird, ohne Angabe `body`; so
+  zählen Navigation und Seitenleiste nicht mit) und `ausnahmen` (`{ "<data-testid>": { hoehe: "Grund" } }`, nur für
+  eine Höhe, die vom Inhalt abhängt). Die Datei zählt nicht zu `MAX_LAYOUT_STATES` und läuft nicht im Sweep. Vorlage:
+  `design/skizzen/beispiel/vergleich.mjs` (dort mit einer Testseite statt eines BB-Zustands).
+- `npm run skizze:vergleich -- <task-id> [<ansicht>]` rendert Skizze und BB-Zustand bei 390, 412, 768, 900, 1023,
+  1024, 1280, 1439 und 1440 px und vergleicht je `data-testid` die Klassen (als Menge), Schriftfamilie, Größe,
+  Gewicht, Farbe, Höhe, Innenabstand, Rand, Radius, Hintergrund, die erste nicht transparente Fläche dahinter und die
+  Sichtbarkeit. Mehrfache `data-testid` (Zeilen) vergleicht es paarweise bis zur kleineren Anzahl; Texte und Anzahlen
+  nicht. Eine `data-testid` nur auf einer Seite ist ein Unterschied. BB läuft aus dem gebauten Bundle
+  (`BB_GUARD_DIST` oder ein eigener `vite build`, rund 40 s), die API ist gemockt wie im Sweep.
+- Exit 0: keine Unterschiede. Exit 1: je Ansicht, Breite und `data-testid` eine Zeile mit Tag und beiden Werten.
+  Exit 2: das Skript kann nicht urteilen (Skizze, `vergleich.mjs` oder Testseite fehlt, Zustand lässt sich nicht
+  herstellen, Frontend startet nicht); die Meldung nennt den Pfad oder den Grund.
+- Bei einer Task mit Skizze im Repo endet der Worker erst mit Exit 0 des Vergleichs, oder er nennt jeden gemeldeten
+  Unterschied im OUTCOME als Abweichung, die in der Task steht (mit Grund). Der Verifier lässt den Vergleich selbst
+  laufen. Die Task trägt das Kriterium „`npm run skizze:vergleich -- <task-id>` endet mit Exit 0, Abweichungen nur die
+  genannten“. Im Gate läuft der Vergleich nicht: die Skizze bleibt als Beleg im Repo, der Vergleich gilt nur während
+  der Task.
+- Was das Skript nicht sieht (Zustände wie `:hover` und `:focus`, Verhalten, Kopf- und Panelaufbau ohne
+  `data-testid`), prüft der Worker weiter nach den Messregeln unten.
 
 ## Ältere Skizzen als claude.ai-Artifact
 

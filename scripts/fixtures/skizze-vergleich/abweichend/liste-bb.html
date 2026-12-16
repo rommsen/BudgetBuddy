@@ -1,0 +1,24 @@
+<!doctype html>
+<!--
+  "BB"-Seite des abweichenden Paars (infrastructure-xwkss). Gegenüber liste.html genau drei Unterschiede:
+  - v-klasse: andere Klasse (text-text-muted statt text-text-secondary),
+  - v-groesse: gleiche Klassen, die Schriftgröße kommt aus einer ungeschichteten Regel (gewinnt über Tailwind),
+  - v-flaeche: gleiche Klassen, die Fläche dahinter fehlt (der Abschnitt hat kein bg-surface-card).
+-->
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="../../../../design/skizzen/skizze.css">
+  <style>[data-testid="v-groesse"] { font-size: 20px; }</style>
+</head>
+<body class="bg-surface-app text-text-primary font-sans">
+  <main class="p-4 flex flex-col gap-4">
+    <span data-testid="v-klasse" class="text-sm text-text-muted">andere Klasse</span>
+    <span data-testid="v-groesse" class="text-sm text-text-secondary">andere Schriftgröße</span>
+    <section class="rounded-xl p-4">
+      <span data-testid="v-flaeche" class="text-sm text-text-secondary">andere Fläche</span>
+    </section>
+  </main>
+</body>
+</html>
