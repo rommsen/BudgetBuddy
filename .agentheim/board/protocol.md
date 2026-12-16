@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-16 15:52 -- Modeling / Refined: factsheets-zpdet - Steckbriefe verzahnen
+
+**Type:** Modeling / Refine
+**BC:** factsheets
+**Status after:** todo
+**Summary:** Am Code geprüft: Orte hatten kein Zurück, die Übersicht keinen Filter nach Kategorie. Roman entschied Rückweg als Knopf (Variante von PageHeader.backButtonFor, Stapel) plus Geste und Mehrere als Scrollen zum Sammeltopf. Datenweg über getFactsheetOverview in der Wurzel, Skeleton gegen Sprung, kurzer Termintext je Deadline-Fall, neuer Flow steckbrief-verzahnt, Kriterien auf .NET-Ebene verschoben.
+
+---
+
 ## 2026-12-16 15:43 -- Work session ended
 
 **Type:** Work / Session end
