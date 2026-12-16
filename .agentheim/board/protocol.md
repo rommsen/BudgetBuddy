@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-16 21:42 -- Modeling / Captured: factsheets-kc3gf - "Unterlagen-Link am Steckbrief: eigenes Feld für den Weg zu den Dokumenten (Paperless), neben Portal-Link und Kündigungslink"
+
+**Type:** Modeling / Capture
+**BC:** factsheets
+**Filed to:** backlog
+**Summary:** Drittes Link-Feld am Steckbrief für die Unterlagen (Paperless-Liste je Korrespondent), gespeichert, geprüft und angezeigt wie Portal- und Kündigungslink. Offen: Name, freie Adresse oder abgeleitet, Skizze.
+
+---
+
 ## 2026-12-16 18:22 -- Work session ended
 
 **Type:** Work / Session end
