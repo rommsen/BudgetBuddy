@@ -5,6 +5,25 @@ Newest entries on top.
 
 ---
 
+## 2026-12-16 18:22 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** 2h14m
+**Completed:** 1 (first-try PASS: 0, re-dispatched: 1, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** factsheets-zpdet: 2
+**Commits:** 8
+**Review-Läufe:** review-frontend, review-design, review-tests (17 behoben, 3 verworfen, 2 Kann-Zeilen)
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 100% product-facing (1 task)
+**Carry-over:** none — working tree clean
+
+---
+
 ## 2026-12-16 18:20 -- Review-Lauf: d8f19470..98dfd411
 
 **Type:** Review / Review-Lauf
