@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-16 13:10. Zuletzt deployt am 2026-12-15 10:45 auf Romans Auftrag (Stand 098b11e1,
+Zuletzt aktualisiert: 2026-12-16 15:10. Zuletzt deployt am 2026-12-15 10:45 auf Romans Auftrag (Stand 098b11e1,
 über `scripts/deploy.sh`, Sweeps grün): budgeting-v7r2k samt Review-Fixes. Vorher die Messzeilen `Budget-Ladezeit:`
 gesichert (29 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261215-1036.log`). Alle Container healthy, Egress
 des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Davor am 2026-12-15 (Stand 28f8ae65,
@@ -18,6 +18,23 @@ ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestand
 gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. Sweeps grün (fail 0), alle Container
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
+
+- **2026-12-16 nachmittags (Skizzen als HTML mit BBs CSS im Repo):** Auf Romans Vorschlag entstehen Skizzen künftig als
+  HTML mit BBs eigenen Klassen, damit der Worker sie nur noch nach Feliz überträgt. Zwei Wellen mit je einer Task.
+  infrastructure-wva2t (3e77ce3a, `design/skizzen/<task-id>/`, `npm run skizze:css`, `npm run skizze:artifact`,
+  `guard:classes` und `guard:tokens` auch für Skizzen, `data-ds`-Wächter, `@source not` für `design/`; Romans
+  Entscheidungen: Skizze bleibt als Beleg, Vergleich nur während der Task; neue Tokens nur im Block `data-neu-token`;
+  PASS Iteration 1). Review (review-tests, d8e9eed5): 7 Funde behoben, darunter der fehlende CLI-Test für Skizzen in
+  `guard:classes`. infrastructure-xwkss (cca7cea9, `npm run skizze:vergleich -- <task-id>` vergleicht je
+  `data-testid` und Breite Klassen und berechnete Stile, `vergleich.mjs` je Skizze, zusätzlich `wurzel` und `seite`;
+  PASS Iteration 1). Review (review-tests, 7daf7f48): 9 Funde behoben, darunter ein Fehler (deckende Farben mit Blau 0
+  galten als durchsichtig). Gate auf `main`: VERIFY: PASS (dotnet 7623, node 522), Sweeps 62/62. Keine sichtbare
+  Änderung an BB, deshalb kein Punkt in der Prüfliste. Neu im Backlog: infrastructure-k7t3q (Arbitrary-Schriftgrößen
+  aus `Tokens.fs` in Skizzen erlauben; wartet auf Romans Entscheidung, weil wva2t sie ohne Ausnahme verbietet). Nicht
+  deployt, nicht gepusht.
+  **Nächster Schritt:** Über infrastructure-k7t3q entscheiden. `/architecture-review budgeting` ist fällig (mehr als
+  zehn erledigte Tasks seit dem Bestandsreview vom 5.12.). Danach factsheets-zpdet (Verzahnung mit dem Budget)
+  verfeinern, mit der ersten Skizze im Repo. Deploy nur auf Auftrag.
 
 - **2026-12-15 abends bis 2026-12-16 mittags (Budget-Kopf, „Braucht dich“ einheitlich, Seite Steckbriefe):** Eine
   Welle mit drei Tasks. design-system-n7q3d (b325be7d, „Braucht dich“ in Budget und Kassenbuch gleich; PASS Iteration
@@ -35,11 +52,7 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   7623, node 475, BB_VERIFY_FULL=1), Sweeps 59/59. 6 Punkte in der Prüfliste (Gruppe „Budget-Kopf, Braucht dich,
   Steckbriefe, gebaut 15./16.12.“). Nicht deployt, nicht gepusht.
   `learn` zu den Skizzen-FAILs von Roman übernommen: `.claude/rules/skizze-abgleich.md` geschärft (a2197ac0), Messwerkzeug
-  infrastructure-wqkpe verworfen, ersetzt durch infrastructure-wva2t (Skizzen als HTML mit BB-CSS im Repo, Backlog,
-  vor factsheets-zpdet verfeinern, damit dessen Skizze schon den neuen Weg geht).
-  **Nächster Schritt:** `/architecture-review budgeting` ist fällig (mehr als zehn erledigte Tasks
-  seit dem Bestandsreview vom 5.12.). Danach factsheets-zpdet (Verzahnung mit dem Budget) verfeinern und promoten, wenn
-  Roman will. Deploy nur auf Auftrag.
+  infrastructure-wqkpe verworfen, ersetzt durch infrastructure-wva2t (siehe den Eintrag darüber).
 
 - **2026-12-15 nachmittags (Steckbriefe: Keiner nötig, Karte, Personen):** Skizze factsheets-mww7f von Roman
   freigegeben (fbae22d2), factsheets-rxszj und factsheets-zpdet verfeinert, Karte und Personen als eigene Tasks
