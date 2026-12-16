@@ -1,4 +1,7 @@
 @import "tailwindcss";
+/* Skizzen unter design/ bekommen ihr eigenes CSS (npm run skizze:css, infrastructure-wva2t); ihre Klassen gehören
+   nicht ins Produktions-CSS. Der Pfad ist relativ zu dieser Datei. */
+@source not "../../design";
 
 
 /* ============================================

@@ -2,9 +2,30 @@
 paths:
   - "src/Client/**"
   - "standards/frontend/styleguide.md"
+  - "design/skizzen/**"
 ---
 
 # Abgleich mit der Skizze und Einträge im Styleguide
+
+## Skizzen im Repo (`design/skizzen/<task-id>/`)
+
+Eine Skizze im Repo ist HTML mit BBs Klassen und BBs CSS (`npm run skizze:css`, infrastructure-wva2t). Der Worker
+übersetzt nichts, er überträgt:
+- Markup 1:1 nach Feliz: gleiche Klassen, gleiche Struktur, gleiche `data-testid`. Responsiv ist die Skizze über
+  dieselben Breakpoint-Klassen (`md:`, `lg:`), es gibt keine eigene Handy- und PC-Datei.
+- `data-ds="Modul.Baustein"`: dieser DS-Baustein, mit den Klassen aus der Skizze. Weicht der Baustein in einer Klasse
+  ab, gilt die Skizze; dann eine Variante oder die Abweichung mit Grund in die Task.
+- `data-ds="neu: Modul.Baustein"`: die Task legt diese DS-Variante an, mit den Klassen aus der Skizze, und trägt sie
+  im Styleguide ein.
+- `data-ds="frei"`: Markup ohne Baustein, Klassen wie in der Skizze.
+- Der Block `<style data-neu-token>@theme { … }</style>`: jedes Token unverändert (Name und Wert) nach
+  `src/Client/styles.css`. Roman hat den Wert bei der Freigabe gesehen.
+Kleines JS in der Skizze (Umschalter) zeigt Zustände; in Feliz wird daraus Elmish-Zustand. Die Wächter
+(`guard:classes`, `guard:tokens`, `guard:skizze-ds`) prüfen die Skizze, ihre Ausnahmelisten gelten dort nicht. Den
+Vergleich Skizze gegen BB per Skript baut infrastructure-xwkss; bis dahin gelten die Messregeln unten auch für
+Skizzen im Repo.
+
+## Ältere Skizzen als claude.ai-Artifact
 
 Die Werte im CSS einer Skizze werden mit dem nächsten Token gebaut, nie mit dem Hex- oder px-Wert der Skizze. Ein
 DS-Baustein mit anderen Maßen (Höhe, Schriftgröße, Gewicht, Radius, Trennlinien) ist kein nächstes Token: dann eine

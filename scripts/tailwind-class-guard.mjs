@@ -26,10 +26,15 @@
 // Bezeichner selbst definiert ist. Was sich so nicht auflösen lässt, muss in
 // scripts/tailwind-class-guard-exceptions.json stehen oder lässt den Lauf
 // scheitern (siehe Akzeptanzkriterien der Aufgabe).
+//
+// Skizzen (infrastructure-wva2t): jede Klasse in einem `class`-Attribut unter design/skizzen/**/*.html muss eine
+// Tailwind-Utility oder eine Klasse aus styles.css sein (`checkSkizzen`). Tokens aus dem `<style data-neu-token>`-
+// Block der Skizze gelten dabei als bekannt, die Ausnahmeliste gilt für Skizzen nicht.
 
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { classTokens, lineAt, listSkizzen, neuTokenCss } from "./skizze-html.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
@@ -431,9 +436,9 @@ export function isPrintfFormatSpecifier(token) {
  * angegebene Stylesheet und liefert eine synchrone `isValidUtility`-Prüfung
  * über `candidatesToCss`. Kein `npm run build`/`vite build` nötig.
  */
-export async function loadValidTailwindClasses({ stylesCssPath, base }) {
+export async function loadValidTailwindClasses({ stylesCssPath, base, extraCss = "" }) {
   const { __unstable__loadDesignSystem } = await import("@tailwindcss/node");
-  const css = fs.readFileSync(stylesCssPath, "utf8");
+  const css = fs.readFileSync(stylesCssPath, "utf8") + (extraCss ? `\n${extraCss}\n` : "");
   const designSystem = await __unstable__loadDesignSystem(css, { base });
 
   return {
@@ -1023,15 +1028,59 @@ export async function checkCodebase({ clientDir, stylesCssPath, tokensFsPath, ex
 }
 
 // ============================================================================
+// checkSkizzen: Klassen in design/skizzen/**/*.html (infrastructure-wva2t)
+// ============================================================================
+
+/**
+ * Prüft jede Klasse in einem `class`-Attribut der Skizzen unter `skizzenDir` gegen Tailwind und die Selektoren aus
+ * `stylesCssPath`. Der `data-neu-token`-Block einer Skizze kommt für deren Prüfung zum Stylesheet dazu, so sind
+ * Klassen zu neuen Tokens bekannt. Keine Ausnahmeliste. Gibt `[{ token, locations }]` zurück, Orte als
+ * `<pfad relativ zu relativeTo>:<zeile>`.
+ */
+export async function checkSkizzen({ skizzenDir, stylesCssPath, relativeTo = repoRoot }) {
+  const stylesheetClasses = extractStylesheetClassNames(fs.readFileSync(stylesCssPath, "utf8"));
+  const base = path.dirname(stylesCssPath);
+  const systems = new Map();
+  const systemFor = async (extraCss) => {
+    if (!systems.has(extraCss)) systems.set(extraCss, await loadValidTailwindClasses({ stylesCssPath, base, extraCss }));
+    return systems.get(extraCss);
+  };
+  const undefinedTokens = [];
+  for (const file of listSkizzen(skizzenDir)) {
+    const html = fs.readFileSync(file, "utf8");
+    const { isValidUtility } = await systemFor(neuTokenCss(html));
+    const line = lineAt(html);
+    const rel = path.relative(relativeTo, file).split(path.sep).join("/");
+    for (const { token, offset } of classTokens(html)) {
+      if (isKnownMarkerClass(token) || stylesheetClasses.has(token) || isValidUtility(token)) continue;
+      let entry = undefinedTokens.find((e) => e.token === token);
+      if (!entry) {
+        entry = { token, locations: [] };
+        undefinedTokens.push(entry);
+      }
+      entry.locations.push(`${rel}:${line(offset)}`);
+    }
+  }
+  return undefinedTokens;
+}
+
+// ============================================================================
 // CLI
 // ============================================================================
 
 function parseArgs(argv) {
-  const args = { clientDir: path.join(repoRoot, "src", "Client"), isDefaultClientDir: true };
+  const args = {
+    clientDir: path.join(repoRoot, "src", "Client"),
+    isDefaultClientDir: true,
+    skizzenDir: path.join(repoRoot, "design", "skizzen"),
+  };
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === "--client-dir" && argv[i + 1]) {
       args.clientDir = path.resolve(argv[i + 1]);
       args.isDefaultClientDir = false;
+      i += 1;
+    } else if (argv[i] === "--skizzen-dir" && argv[i + 1]) {
+      args.skizzenDir = path.resolve(argv[i + 1]);
       i += 1;
     }
   }
@@ -1039,7 +1088,7 @@ function parseArgs(argv) {
 }
 
 async function main() {
-  const { clientDir, isDefaultClientDir } = parseArgs(process.argv.slice(2));
+  const { clientDir, isDefaultClientDir, skizzenDir } = parseArgs(process.argv.slice(2));
   const stylesCssPath = path.join(repoRoot, "src", "Client", "styles.css");
   const tokensFsPath = path.join(repoRoot, "src", "Client", "DesignSystem", "Tokens.fs");
   // Die Ausnahmeliste gehört zum ECHTEN Client-Baum (jeder Eintrag wird gegen
@@ -1091,6 +1140,17 @@ async function main() {
     exitCode = 1;
     console.log(`\nMono per Klasse an einem Feld mit input-field (${monoOnInputField.length}), dort input-mono nehmen:`);
     for (const location of monoOnInputField) console.log(`  ${location}`);
+  }
+
+  const skizzenUndefined = await checkSkizzen({ skizzenDir, stylesCssPath });
+  console.log(`\nSkizzen: ${skizzenDir}`);
+  if (skizzenUndefined.length > 0) {
+    exitCode = 1;
+    console.log(`Undefinierte Klassen in Skizzen (${skizzenUndefined.length}):`);
+    for (const entry of skizzenUndefined) {
+      console.log(`  ${entry.token}`);
+      for (const location of entry.locations) console.log(`    ${location}`);
+    }
   }
 
   if (exitCode === 0) {

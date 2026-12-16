@@ -121,7 +121,20 @@ Fixture oder ein Test, läuft das volle Gate. Auf `main` läuft vor dem Integrie
 - Fortschritt und nächster Schritt: `.agentheim/knowledge/fahrplan.md`, Abschnitt „Stand“ (ADR 0086).
   Nach jedem work-Lauf mit Review dort abhaken und „Stand“ neu schreiben. Nach `/compact` zuerst lesen.
 - Features und Bugs: `/agentheim:modeling` (capture, refine, promote), dann `/agentheim:work`.
-- Skizzen (claude.ai-Artifact, von Roman freigegeben) sind die Vorlage für Form und Inhalt einer Seite.
+- Skizzen entstehen als HTML unter `design/skizzen/<task-id>/`, eine Datei je Ansicht (`<ansicht>.html`, responsiv
+  mit BBs Klassen), mit BBs CSS aus `npm run skizze:css` (`scripts/skizze.mjs`). Eigenes CSS gibt es nur im Block
+  `<style data-neu-token>@theme { … }</style>` für neue Tokens; jedes Element mit `data-testid` trägt
+  `data-ds="Modul.Baustein"`, `data-ds="neu: Modul.Baustein"` oder `data-ds="frei"`. `guard:classes`, `guard:tokens`
+  und `guard:skizze-ds` prüfen die Skizzen. Daten in Skizzen sind erfunden. Zur Freigabe exportiert der Conductor
+  die Ansicht mit `npm run skizze:artifact -- <task-id> <ansicht> --out <scratchpad>` und veröffentlicht die Datei
+  als Artifact; Änderungen aus der Abnahme macht er in der Repo-Datei und exportiert neu. Ob ein Baustein reicht und
+  welchen Wert ein neues Token hat, entscheidet Roman bei der Freigabe. Der Worker überträgt das Markup 1:1 nach
+  Feliz (gleiche Klassen, Struktur, `data-testid`, DS-Bausteine laut `data-ds`) und übernimmt neue Tokens
+  unverändert nach `src/Client/styles.css`. Die Skizze bleibt danach als Beleg im Repo; spätere Änderungen an der
+  Seite brauchen keine neue Skizze. Ältere Skizzen als claude.ai-Artifact gelten weiter, bis eine Seite neu
+  skizziert wird.
+- Skizzen (im Repo oder ältere als claude.ai-Artifact, von Roman freigegeben) sind die Vorlage für Form und Inhalt
+  einer Seite.
   Beim Verfeinern jedes sichtbare Element der Skizze als Kriterium übernehmen (Zeilenaufbau, Balken, Farben,
   Texte, Kopf, Panel). Jede Abweichung steht ausdrücklich in der Task, mit Grund, sonst gilt die Skizze. Ein
   Baustein aus dem DS ersetzt ein Element der Skizze nur, wenn er gleich aussieht. Sonst wird er eine neue
@@ -154,9 +167,9 @@ Fixture oder ein Test, läuft das volle Gate. Auf `main` läuft vor dem Integrie
   steht kurz in der Antwort und in „Stand“ im Fahrplan. Ebenfalls nicht hinein: was ein Test oder Verifier schon
   belegt. Nach jedem work-Lauf bekommt jede sichtbare Änderung und jede Entscheidung nach (b) einen Punkt; gibt es
   keine, kommt kein Punkt dazu.
-- Worker und Verifier können claude.ai-Artifacts nicht öffnen. Der Conductor liest die Skizze (`Artifact`
-  read), legt ihre Dateien und einen Screenshot je Ansicht in den Scratchpad und gibt Worker, Verifier und
-  `review-design` die Pfade mit. Die Task trägt ein Kriterium „Seite neben der Skizze verglichen, Abweichungen
+- Nur für ältere Skizzen als claude.ai-Artifact: Worker und Verifier können claude.ai-Artifacts nicht öffnen. Der
+  Conductor liest die Skizze (`Artifact` read), legt ihre Dateien und einen Screenshot je Ansicht in den
+  Scratchpad und gibt Worker, Verifier und `review-design` die Pfade mit. Die Task trägt ein Kriterium „Seite neben der Skizze verglichen, Abweichungen
   nur die genannten“ mit Screenshot-Vergleich im Outcome.
 - Worktrees unter `.worktrees/`: nach `git worktree add` `scripts/worktree-prep.sh`, Abbau nur
   über `scripts/worktree-teardown.sh` (sonst leert `git worktree remove --force` das echte

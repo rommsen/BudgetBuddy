@@ -10,10 +10,10 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 5
+- **Backlog:** 6
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 65
+- **Doing:** 0
+- **Done:** 66
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **infrastructure-wva2t** — Skizzen als HTML mit BBs gebautem CSS im Repo, damit der Worker sie nur noch nach Feliz überträgt und der Abgleich per Skript läuft (feature) — `doing/infrastructure-wva2t-skizzen-als-html-mit-bb-css.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **infrastructure-wva2t** — Skizzen als HTML mit BBs gebautem CSS im Repo, damit der Worker sie nur noch nach Feliz überträgt und der Abgleich per Skript läuft (feature) — `done/infrastructure-wva2t-skizzen-als-html-mit-bb-css.md`
 - **infrastructure-yr83a** — "Firefox-Worker bricht nach Proxy-Neustart POST-Anfragen ab, nur Abmelden hilft" (bug) — `done/infrastructure-yr83a-firefox-worker-bricht-post-nach-proxy-neustart-ab.md`
 - **infrastructure-w7x9j** — "check:readme-delta prüft Handänderungen und meldet Sätze zu einer noch nicht angeschlossenen Fähigkeit ohne Hinweis „ohne Aufrufer“" (feature) — `done/infrastructure-w7x9j-readme-delta-check-handaenderungen-ohne-aufrufer.md`
 - **infrastructure-b2d9t** — "Browser-Tests im Gate ausdünnen: es bleibt, was nur der Browser zeigen kann oder ein täglicher Ablauf ist" (chore) — `done/infrastructure-b2d9t-browser-tests-ausduennen.md`
@@ -60,6 +60,7 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
+- **infrastructure-k7t3q** — Skizzen dürfen die Arbitrary-Schriftgrößen der Typografie-Skala aus Tokens.fs tragen (feature) — `backlog/infrastructure-k7t3q-skizzen-schriftgroessen-aus-tokens.md`
 - **infrastructure-xwkss** — Vergleich Skizze gegen BB per Skript, je data-testid und Breite Klassen und berechnete Stile, für Worker und Verifier (feature) — `backlog/infrastructure-xwkss-skizzen-vergleich-per-skript.md`
 - **infrastructure-p4wa4** — README-Delta-Gate, Liste „ganz nachlesen“ über die ganze README (chore) — `backlog/infrastructure-p4wa4-readme-nachlesen-ganze-readme.md`
 - **infrastructure-hgbey** — "Kann-Sammlung infrastructure" (chore) — `backlog/infrastructure-hgbey-kann-sammlung-infrastructure.md`

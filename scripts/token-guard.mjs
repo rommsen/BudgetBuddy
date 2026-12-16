@@ -24,6 +24,12 @@
 //   - Flag-Farben (`text-flag-orange`, `--color-flag-red`, Muster `flag-farbe`, ADR 0087 Punkt 8) außer dort,
 //     wo das Flag-Symbol gezeichnet wird: `Badge.lenaMark` und die styles.css-Regeln für `[data-lena-flag]`
 //     und `.lena-flag-icon`.
+//   - in Skizzen unter design/skizzen/**/*.html (infrastructure-wva2t) dasselbe wie im Feature-Code: in
+//     `class`-Attributen die Muster oben (ohne `style.…`, das es nur in F# gibt), in `style`-Attributen
+//     Farbliterale und Inline-Farben und -Schriftgrößen (`inline-style`), dazu jeder `<style>`-Block außer dem
+//     einen `<style data-neu-token>` (`eigenes-css`). Literale sind nur in diesem Block erlaubt, der nur
+//     `@theme { --…: …; }` enthalten darf (`neu-token-form`, `neu-token-mehrfach`). Die Ausnahmeliste gilt für
+//     Skizzen nicht.
 //
 // Außerhalb von src/Client/DesignSystem/ gilt null Toleranz. Innerhalb (der
 // Definitionsschicht) sind Treffer nur erlaubt, wenn sie in
@@ -37,6 +43,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { attributeValues, lineAt as htmlLineAt, listSkizzen, styleBlocks } from "./skizze-html.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
@@ -165,7 +172,7 @@ const blank = (s) => s.replace(/[^\n]/g, " ");
  * Kommentare sind vorher zu leeren; Zeichenketten und Klammern trennen nicht.
  * @returns {{ prop: string|null, value: string, valueOffset: number, frames: string[] }[]}
  */
-function cssStatements(css) {
+export function cssStatements(css) {
   const out = [];
   const frames = [];
   let start = 0;
@@ -355,6 +362,72 @@ export function offlineTokenMismatches(html, css) {
   return hits;
 }
 
+// ============================================================================
+// Skizzen (design/skizzen/**/*.html, infrastructure-wva2t)
+// ============================================================================
+
+/// Die Muster für `class`-Attribute einer Skizze: alle aus dem Feature-Code außer `style.…` (nur F#), ohne die
+/// Ausnahme für `Badge.lenaMark`. Eine Skizze zeichnet kein Flag-Symbol mit eigenen Farben.
+export const SKIZZE_CLASS_PATTERNS = [
+  ...PATTERNS.filter((p) => p.name !== "inline-style"),
+  ...SCOPED_PATTERNS.map(({ name, re }) => ({ name, re })),
+];
+
+/// Eigenschaften, die in einem `style`-Attribut eine Farbe oder Schriftgröße setzen (wie `style.color`,
+/// `style.backgroundColor`, `style.borderColor`, `style.fontSize` im F#-Code).
+const INLINE_STYLE_PROP =
+  /^(?:color|background|background-color|border-color|border-(?:top|right|bottom|left|block|inline)-color|outline-color|fill|stroke|caret-color|text-decoration-color|font|font-size)$/i;
+
+const stripCssComments = (css) => css.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, blank);
+
+/**
+ * Treffer in einer Skizze: [{ line, pattern, match }], nach Zeile sortiert. Geprüft werden `class`- und
+ * `style`-Attribute und `<style>`-Blöcke; HTML-Kommentare und `<script>` zählen nicht. Literale sind nur im einen
+ * `<style data-neu-token>`-Block erlaubt, und der darf nur `@theme { --…: …; }` enthalten.
+ */
+export function findSkizzeViolations(html) {
+  const hits = [];
+  const line = htmlLineAt(html);
+
+  const classText = blank(html).split("");
+  for (const { value, offset } of attributeValues(html, "class")) {
+    for (let i = 0; i < value.length; i++) classText[offset + i] = value[i];
+  }
+  hits.push(...findViolations(classText.join(""), SKIZZE_CLASS_PATTERNS));
+
+  for (const { value, offset } of attributeValues(html, "style")) {
+    const css = `{${value}}`;
+    const at = (cssOffset) => line(offset + cssOffset - 1);
+    for (const st of cssStatements(stripCssComments(css))) {
+      if (st.prop !== null && INLINE_STYLE_PROP.test(st.prop)) {
+        hits.push({ line: at(st.valueOffset), pattern: "inline-style", match: `${st.prop}:${st.value.trim()}` });
+      }
+    }
+    for (const h of findCssColorLiterals(css)) hits.push({ ...h, line: line(offset) + h.line - 1 });
+  }
+
+  let neuTokenBlocks = 0;
+  for (const block of styleBlocks(html)) {
+    const at = (cssOffset) => line(block.offset + cssOffset);
+    if (!block.neuToken) {
+      hits.push({ line: at(0), pattern: "eigenes-css", match: "<style> ohne data-neu-token" });
+      for (const h of findCssColorLiterals(block.css)) hits.push({ ...h, line: at(0) + h.line - 1 });
+      continue;
+    }
+    neuTokenBlocks += 1;
+    if (neuTokenBlocks > 1) {
+      hits.push({ line: at(0), pattern: "neu-token-mehrfach", match: "mehr als ein <style data-neu-token>" });
+    }
+    for (const st of cssStatements(stripCssComments(block.css))) {
+      const inTheme = st.frames.length === 1 && /^@theme\b/.test(st.frames[0]);
+      if (!inTheme || st.prop === null || !st.prop.startsWith("--")) {
+        hits.push({ line: at(st.valueOffset), pattern: "neu-token-form", match: `${st.prop ?? ""}${st.prop ? ":" : ""}${st.value.trim()} (nur @theme { --…: …; })` });
+      }
+    }
+  }
+  return hits.sort((a, b) => a.line - b.line);
+}
+
 function listFsFiles(dir) {
   const out = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -406,7 +479,12 @@ export function loadExceptions(exceptionsPath) {
  * Prüft einen Client-Baum.
  * @returns {{violations: object[], staleExceptions: object[]}}
  */
-export function checkTree({ clientDir, exceptions, relativeTo = clientDir }) {
+export function checkTree({
+  clientDir,
+  exceptions,
+  relativeTo = clientDir,
+  skizzenDir = path.join(path.resolve(clientDir, "..", ".."), "design", "skizzen"),
+}) {
   if (!fs.existsSync(clientDir) || !fs.statSync(clientDir).isDirectory()) {
     throw new GuardError(`Client-Verzeichnis nicht gefunden: ${clientDir}`);
   }
@@ -442,6 +520,13 @@ export function checkTree({ clientDir, exceptions, relativeTo = clientDir }) {
     const html = fs.readFileSync(offlinePath, "utf8");
     const hits = [...findHtmlColorLiterals(html), ...(styles === null ? [] : offlineTokenMismatches(html, styles))];
     for (const hit of hits) violations.push({ file: relOf(offlinePath), ...hit, inDs: false });
+  }
+
+  // Skizzen (infrastructure-wva2t): dieselben Verbote, keine Ausnahmeliste.
+  for (const file of listSkizzen(skizzenDir)) {
+    for (const hit of findSkizzeViolations(fs.readFileSync(file, "utf8"))) {
+      violations.push({ file: relOf(file), ...hit, inDs: false });
+    }
   }
 
   const allowed = new Map(exceptions.map((e) => [`${e.file}|${e.pattern}`, e]));

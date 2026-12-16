@@ -1,7 +1,7 @@
 ---
 id: infrastructure-wva2t
 title: Skizzen als HTML mit BBs gebautem CSS im Repo, damit der Worker sie nur noch nach Feliz überträgt und der Abgleich per Skript läuft
-status: doing
+status: done
 type: feature
 context: infrastructure
 created: 2026-12-16
@@ -100,3 +100,19 @@ Hinweise für den Worker:
 - Tailwind 4 erkennt Quellen heute automatisch (kein `@source` in `styles.css`); deshalb ist der Ausschluss von
   `design/` nötig.
 - Die Ausnahmelisten der Wächter gelten für Skizzen nicht.
+
+## Outcome
+
+Skizzen liegen jetzt im Repo als HTML mit BBs eigenem CSS. Es gibt den CSS-Build, die Wächter, den Export als Artifact und die Doku. Der Vergleich Skizze gegen BB per Skript folgt mit infrastructure-xwkss.
+
+- **Ort und Beispiel:** `design/skizzen/beispiel/liste.html` ist eine responsive Ansicht mit erfundenen Daten. Sie enthält den vorhandenen Baustein `Button.primary` (Klassen wie in `Button.view`), `Card.view`, die neue Variante `neu: Badge.hinweisNeu`, das neue Token `--color-beispiel-neu: #5fc9b0` im Block `<style data-neu-token>`, zweimal `frei` und kleines JS für einen Umschalter.
+- **CSS-Build:** `scripts/skizze.mjs` (`npm run skizze:css`) kompiliert `src/Client/styles.css` mit allen `data-neu-token`-Blöcken über `@tailwindcss/node` (`compile`, danach `optimize`). Die Kandidaten liefert der Scanner aus `@tailwindcss/oxide` für `src/Client/**` und `design/skizzen/**/*.html`. Geschrieben wird `design/skizzen/skizze.css` (in `.gitignore`), die Schriften sind relativ eingebunden (`../../src/Client/public/fonts/…`).
+- **Ausschluss aus der Produktion:** `src/Client/styles.css` hat `@source not "../../design";`. Beim Prüfen hat sich gezeigt: Vite hat `root: ./src/Client`, Tailwind erreicht `design/` also heute ohnehin nicht. Der Ausschluss sichert den Fall ab, dass sich das ändert. `scripts/skizze.test.mjs` belegt beides: Das Bundle aus `BB_GUARD_DIST` enthält weder `grid-cols-[7rem_1fr_auto]` (nur in der Beispiel-Skizze) noch `beispiel-neu`, mit Gegenbeweis; die Quellensuche ab der Repo-Wurzel schließt die Skizze mit den `@source`-Angaben aus `styles.css` aus, ohne die Zeile ein.
+- **Token-Wächter:** `findSkizzeViolations` in `scripts/token-guard.mjs` läuft in `checkTree` über `design/skizzen/**/*.html`, ohne Ausnahmeliste. In `class` gelten die Feature-Muster (hex/rgb-arbitrary, Palette, Arbitrary-Schriftgröße, entfallene Farbe, Flag-Farbe), in `style` Farbliterale (`css-farbliteral`) und Inline-Farben und -Schriftgrößen (`inline-style`). Jeder `<style>` ohne `data-neu-token` ist `eigenes-css`. Der Block darf nur `@theme { --…: …; }` enthalten (`neu-token-form`) und höchstens einmal vorkommen (`neu-token-mehrfach`). Der HTML-Leser steht in `scripts/skizze-html.mjs`.
+- **Klassen-Wächter:** `checkSkizzen` in `scripts/tailwind-class-guard.mjs` prüft jede Klasse gegen Tailwinds Design-System und die Selektoren aus `styles.css`; der `data-neu-token`-Block einer Skizze kommt für diese Skizze dazu (`extraCss`). Ohne Ausnahmeliste, eigene Ausgabe „Undefinierte Klassen in Skizzen“.
+- **data-ds-Wächter:** `scripts/skizze-ds-guard.mjs` (`npm run guard:skizze-ds`) baut den Baustein-Katalog aus den öffentlichen `let`-Bindungen in `src/Client/DesignSystem/*.fs`, auch aus verschachtelten Modulen, und meldet ein `data-testid` ohne `data-ds`, eine falsche Form und einen unbekannten Baustein. Im Gate über den Live-Test in `scripts/skizze-ds-guard.test.mjs`.
+- **Export:** `npm run skizze:artifact -- beispiel liste --out <pfad>` schreibt `skizze-beispiel-liste.html` mit CSS als `<style>`, den drei Schriften als `data:font/woff2;base64`, eingebetteten lokalen Skripten und Bildern; lokale Links stehen auf `#`, eine externe Adresse bricht ab.
+- **Screenshots:** Repo-Skizze bei 1280 und 412 px, Export bei 1280 px (Scratchpad der Sitzung, `skizze-repo-1280.png`, `skizze-repo-412.png`, `skizze-artifact-1280.png`). Hintergrund `rgb(8, 8, 26)` (bg-app), Titel in Space Grotesk, Badge-Text aus dem neuen Token. Repo-Skizze und Export bei 1280 px sind byte-gleich.
+- **Doku:** CLAUDE.md, Abschnitt „Ablauf“: neuer Absatz zu Skizzen im Repo; der Scratchpad-Absatz gilt nur noch für ältere Artifact-Skizzen. `.claude/rules/skizze-abgleich.md`: Abschnitt „Skizzen im Repo“, `design/skizzen/**` in `paths`; die Messregeln gelten bis infrastructure-xwkss auch für Skizzen im Repo.
+- **Tests:** 28 neu, keiner braucht einen Browser. `./verify.sh`: `VERIFY: PASS` (dotnet 7623, node 503), vom Verifier bestätigt.
+- **Offen für den ersten Einsatz:** Die Typografie-Skala in `Tokens.fs` (`FontSizes`, `ListRoles`) nutzt Arbitrary-Schriftgrößen wie `text-[15px]`, im Feature-Code nur über die Ausnahmeliste erlaubt, die für Skizzen nicht gilt. Siehe infrastructure-k7t3q.
