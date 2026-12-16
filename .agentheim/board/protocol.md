@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-16 12:55 -- Capture / Captured: infrastructure-wqkpe - Gemeinsames Messwerkzeug für den Abgleich mit einer Skizze (berechnete Stile je Breite)
+
+**Type:** Capture
+**BC:** infrastructure
+**Filed to:** backlog
+**Summary:** Messwerkzeug scripts/skizze-vergleich.mjs für berechnete Stile je Breite gegen die Skizze (aus learn)
+
+---
+
 ## 2026-12-16 12:44 -- Work session ended
 
 **Type:** Work / Session end
