@@ -217,7 +217,24 @@ let private domainTests =
             | None -> failtest "Monat erwartet"
             Expect.isNone (monthOfChain chain "2031-10-01" categories) "Ankermonat"
 
-        testCase "overspentPartsOf: Ort aus der Liste, gelöschte und unbekannte am Ende, ohne Minus ohne Kategorie keine Zahl" <| fun () ->
+        // Review budgeting-hv4t8: fehlt für einen Monat mit Minus ohne Kategorie die Zahl der Buchungen, stand dort still 0.
+        testCase "Fehlt die Zahl der Buchungen ohne Kategorie für einen Monat mit Minus ohne Kategorie, sind die Teile der Überziehung ein Fehler" <| fun () ->
+            let start =
+                { Month = "2031-10-01"; Carryover = Map.empty; Available = Map.empty
+                  UncategorizedCarryover = 0L; UncategorizedAvailable = 0L; EndOfMonthToBeBudgeted = BudgetFigure.Computed 100000L }
+            let november : MonthInputs =
+                { Month = "2031-11-01"; Categories = []; Inflow = Ok 0L; Uncategorized = -4000L }
+            let chain = runningChain "2031-11-01" "2031-11-01" start [ november ]
+            let categories = [ listed uncategorizedId UncategorizedCategoryName true ]
+            Expect.equal (uncategorizedCountMonths chain "2031-11-01") [ "2031-11-01" ] "nur der November braucht die Zahl"
+            match overspentPartsByBb chain "2031-11-01" categories Map.empty with
+            | Some (Error cause) -> Expect.stringContains cause "2031-11-01" "der Monat steht im Grund"
+            | other -> failtest $"Fehler erwartet: {other}"
+            match overspentPartsByBb chain "2031-11-01" categories (Map.ofList [ "2031-11-01", 2 ]) with
+            | Some (Ok (parts, _)) -> Expect.equal (parts.Uncategorized, parts.UncategorizedCount) (eur -4000L, 2) "mit Eintrag die Zahl"
+            | other -> failtest $"Teile erwartet: {other}"
+
+        testCase "Überzogene Kategorien stehen in Listenfolge, gelöschte und unbekannte am Ende, ohne Minus ohne Kategorie keine Zahl" <| fun () ->
             let deletedId = Guid.Parse "00000000-0000-0000-0000-0000000d0007"
             let unknownId = Guid.Parse "00000000-0000-0000-0000-0000000d0008"
             let balance =
@@ -600,6 +617,28 @@ let private commandTests =
             Expect.equal (readWithout source ledger connect december).ToBeBudgeted (eur 8700L) "nach 70 €"
             assign 80000L
             Expect.equal (readWithout source ledger connect december).ToBeBudgeted (eur -1300L) "nach 80 €: −1,30 €"
+
+        // Review budgeting-hv4t8: Die Zahl der Buchungen ohne Kategorie braucht nur der Knopf zur Überziehung auf der
+        // Seite. Ist sie nicht lesbar, plant ein Befehl ohne YNAB-Ziel trotzdem auf BBs Monat, und die Kategorie-Picker
+        // zeigen BBs Zahlen. Vor dem Fix scheiterte das Zuweisen mit `LocalReadFailed`, der Picker kam ohne Zahlen.
+        testCase "Ist die Zahl der Buchungen ohne Kategorie nicht lesbar, gelingen Zuweisen und Kategorie-Picker trotzdem" <| fun () ->
+            let y = freshYear ()
+            let november, december = $"{y}-11-01", $"{y}-12-01"
+            let conn, connect = bbDb (Some (anchorOf november 78700L [ food, 0L; rent, 0L ]))
+            use _ = conn
+            let input, ledger = ledgerOf (overspentDecemberIn y)
+            let healthy = sourceOf connect input december
+            let source =
+                { healthy with
+                    Port = { healthy.Port with LoadUncategorizedCounts = fun _ -> async { return Error "Zählen gescheitert" } } }
+            let target = CommandHandlers.OnlyInBb (QueryHandlers.bbMonthOrStandWith source connect)
+            CommandHandlers.assignMoneyIn connect target t0 december december { CategoryId = onlyInList; Assigned = eur 70000L; CommandId = None }
+            |> run
+            |> reportOf
+            |> allWritten
+            match QueryHandlers.pickerFiguresWith (Some source) ledger connect december |> run with
+            | Some figures -> Expect.equal figures.ToBeBudgeted (eur 8700L) "Zu verteilen nach 70 € aus BBs Kette"
+            | None -> failtest "Zahlen der Picker erwartet"
 
         testCase "Mehrfach-Zuweisen schreibt nur in BB, nichts offen" <| fun () ->
             let conn, connect, source, ledger, target, november = commandSetup ()
