@@ -103,8 +103,12 @@ let updateWith (ports: FactsheetPorts) (msg: Msg) (model: Model) : Model * Cmd<M
     | EnterWith target -> { model with EntryTarget = Some target }, Cmd.none
     | PotRevealed ->
         // Die Hervorhebung (`Feedback.flash`, rund 0,7 s) darf auslaufen, dann nimmt die Seite die Klasse ab.
-        model, Cmd.OfAsync.perform (fun () -> Async.Sleep potHighlightMs) () (fun () -> PotHighlightEnded)
-    | PotHighlightEnded -> { model with HighlightPot = None }, Cmd.none
+        match model.HighlightPot with
+        | Some categoryId ->
+            model, Cmd.OfAsync.perform (fun () -> Async.Sleep potHighlightMs) () (fun () -> PotHighlightEnded categoryId)
+        | None -> model, Cmd.none
+    | PotHighlightEnded categoryId when model.HighlightPot = Some categoryId -> { model with HighlightPot = None }, Cmd.none
+    | PotHighlightEnded _ -> model, Cmd.none
     // Die Sprünge ins Budget und ins Kassenbuch führt die Wurzel aus (`State.fs`), die Seite bleibt, wie sie ist.
     | ShowCategoryInBudget _
     | ShowCategoryEntries _ -> model, Cmd.none

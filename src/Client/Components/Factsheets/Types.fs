@@ -822,7 +822,9 @@ type Msg =
     | EnterWith of EntryTarget
     /// Der Sammeltopf steht im Bild: die Hervorhebung endet nach kurzer Zeit.
     | PotRevealed
-    | PotHighlightEnded
+    /// Der Zeitgeber der Hervorhebung des Sammeltopfs dieser Kategorie ist abgelaufen. Gilt nur, solange noch dieser
+    /// Topf hervorgehoben ist: ein alter Zeitgeber räumt eine neue Hervorhebung nicht ab.
+    | PotHighlightEnded of categoryId: Guid
     /// „Kategorie „X“ im Budget ›“ im Detail: die Wurzel öffnet das Budget im laufenden Monat auf der Kategorie.
     | ShowCategoryInBudget of categoryId: Guid
     /// „Buchungen der Kategorie ›“ im Detail: die Wurzel öffnet das Kassenbuch, alle Konten, nur diese Kategorie.
