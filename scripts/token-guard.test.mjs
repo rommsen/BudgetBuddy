@@ -431,7 +431,8 @@ test("Skala: eine Größe, die in Tokens.fs nur in einem Kommentar steht, bleibt
     "    // let alt = \"text-[12px]\"",
     "    (* früher \"text-[11px]\" *)",
     '    let url = "https://x.example//a" // text-[9px]',
-    '    let triple = """text-[21px]"""',
+    // Ein Anführungszeichen im triple-quoted Literal: ohne eigenen Zweig für """ läse der Parser die Größe nicht.
+    '    let triple = """x " text-[21px]"""',
   ].join("\n");
   const scaleSizes = tokenScaleSizes(tokens);
   assert.deepEqual([...scaleSizes].sort(), ["text-[15px]", "text-[21px]"]);
@@ -450,7 +451,8 @@ test("Skala: run liest Tokens.fs, lässt eine Größe der Skala in der Skizze du
   const file = path.join(fx.root, "design", "skizzen", "t", "liste.html");
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, skizze('<p class="text-[15px]">x</p>'));
-  assert.equal(runGuard(fx).code, 0, runGuard(fx).out);
+  const sauber = runGuard(fx);
+  assert.equal(sauber.code, 0, sauber.out);
 
   fs.writeFileSync(file, skizze('<p class="text-[14px]">x</p>'));
   const { code, out } = runGuard(fx);
