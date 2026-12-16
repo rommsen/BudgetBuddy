@@ -565,27 +565,46 @@ type PanelButtonTone =
     | PanelPlain
     /// Wie `PanelLead`, aber 36 px hoch: Hauptknopf im Kopf der Seite Steckbriefe („+ Steckbrief“, Skizze `Main.dc.html`).
     | PageHeadLead
+    /// Textknopf ohne Rand und Fläche in `error`, 38 px hoch, unterstrichen beim Hover: „Löschen“ rechts im Fuß des
+    /// Formulars eines Steckbriefs (Skizze `Main.dc.html`, eine Rückfrage folgt).
+    | PanelDanger
+    /// Die Handy-Form von `PanelDanger` am Ende des Formulars im Sheet: 48 px hoch, 16 px, links ausgerichtet
+    /// („Steckbrief löschen“, Skizze `HandyBearbeiten.dc.html`).
+    | SheetDanger
 
 /// Knopf im Fuß des Panels der Steckbriefe (factsheets-rxszj, Skizze der Steckbriefe): 38 px hoch (`PageHeadLead` im
-/// Kopf der Seite 36 px), Radius 8 px, 14 px, ohne Glow. `busy`: der Aufruf läuft, `aria-busy`, ein Klick tut nichts; `disabled`: eine fremde Sperre. Nur im Panel
-/// ab 1024 px; am Handy stehen Speichern und Abbrechen im Kopf des Sheets (`BottomSheet.headAction`).
+/// Kopf der Seite 36 px, `SheetDanger` im Sheet 48 px), Radius 8 px, 14 px, ohne Glow. `busy`: der Aufruf läuft, wie
+/// `Button.view` mit `IsBusy` (§5): Spinner vor dem Text, `aria-busy` und `aria-disabled`, kein Hover, ein Klick tut
+/// nichts, der Fokus bleibt. `disabled`: eine fremde Sperre. Speichern und Abbrechen stehen nur im Panel ab 1024 px; am
+/// Handy im Kopf des Sheets (`BottomSheet.headAction`).
 let panelButton (tone: PanelButtonTone) (label: string) (busy: bool) (disabled: bool) (onClick: unit -> unit) : ReactElement =
     Html.button [
         prop.type'.button
         if busy then prop.ariaBusy true
         if busy then prop.ariaDisabled true
-        prop.disabled disabled
+        prop.disabled (disabled && not busy)
         prop.onClick (fun _ -> if not busy then onClick ())
         prop.className (
-            match tone with
-            | PanelLead ->
-                $"inline-flex h-[38px] items-center rounded-[8px] px-4 {FontSizes.sm} {FontWeights.semibold} {Backgrounds.accent} {Colors.onAccent} hover:brightness-110 disabled:opacity-50"
-            | PageHeadLead ->
-                $"inline-flex h-9 items-center rounded-[8px] px-3.5 {FontSizes.sm} {FontWeights.semibold} {Backgrounds.accent} {Colors.onAccent} hover:brightness-110 disabled:opacity-50"
-            | PanelPlain ->
-                $"inline-flex h-[38px] items-center rounded-[8px] border {Borders.strong} bg-transparent px-3.5 {FontSizes.sm} {FontWeights.regular} {Colors.textPrimary} hover:bg-surface-hover disabled:opacity-50"
+            "inline-flex items-center gap-1.5 aria-disabled:cursor-wait disabled:opacity-50 "
+            + (match tone with
+               | PanelLead -> $"h-[38px] rounded-[8px] px-4 {FontSizes.sm} {FontWeights.semibold} {Backgrounds.accent} {Colors.onAccent}"
+               | PageHeadLead -> $"h-9 rounded-[8px] px-3.5 {FontSizes.sm} {FontWeights.semibold} {Backgrounds.accent} {Colors.onAccent}"
+               | PanelPlain -> $"h-[38px] rounded-[8px] border {Borders.strong} bg-transparent px-3.5 {FontSizes.sm} {FontWeights.regular} {Colors.textPrimary}"
+               | PanelDanger -> $"h-[38px] px-2.5 {FontSizes.sm} {Colors.error}"
+               | SheetDanger -> $"{TouchTargets.alwaysMinHeight} self-start px-1 {FontSizes.body} {Colors.error}")
+            // Beschäftigt ohne Hover: ein Klick tut nichts, er soll nicht danach aussehen (wie `Button.variantClassFor`).
+            + (if busy then ""
+               else
+                   match tone with
+                   | PanelLead | PageHeadLead -> " hover:brightness-110"
+                   | PanelPlain -> " hover:bg-surface-hover"
+                   | PanelDanger -> " hover:underline"
+                   | SheetDanger -> "")
         )
-        prop.text label
+        prop.children [
+            if busy then Html.span [ prop.className "proto-spinner sm" ]
+            Html.span [ prop.text label ]
+        ]
     ]
 
 /// Leiser Rückweg oben im Panel (factsheets-rxszj, Skizze der Steckbriefe, Panel „Steckbrief gewählt“): links ein
@@ -681,6 +700,36 @@ let formHead (title: string) (closeLabel: string) (closing: bool) (onClose: unit
                 prop.text title
             ]
             closeButton closeLabel "capture-close" closing onClose
+        ]
+    ]
+
+/// Der Kopf eines Formulars im Panel der Steckbriefe (factsheets-rxszj, Skizze `Main.dc.html`, „Neuer Steckbrief“ und
+/// „Steckbrief bearbeiten“): Titel in der Display-Schrift 17 px halbfett wie der Kopf eines Sheets, rechts Schließen
+/// mit `Icons.x` 36 × 36 px in `text-secondary` wie bei `quietBackRow`, `closeLabel` als Name. `closing = true` (das
+/// Formular speichert oder löscht) setzt `aria-disabled` und dämpft den Knopf, ein Klick wirkt nicht. Nur im Panel ab
+/// 1024 px; am Handy stellt `BottomSheet.withHead` den Kopf.
+let panelFormHead (title: string) (closeLabel: string) (closing: bool) (onClose: unit -> unit) : ReactElement =
+    Html.div [
+        prop.className "flex items-center gap-3 pl-5 pr-3 pt-3.5 pb-1.5"
+        prop.children [
+            Html.h2 [
+                prop.className $"min-w-0 flex-1 truncate {Fonts.display} {FontSizes.sheetTitle} {FontWeights.semibold} {Colors.textPrimary}"
+                prop.title title
+                prop.text title
+            ]
+            Html.button [
+                prop.type'.button
+                prop.ariaLabel closeLabel
+                prop.title "Schließen"
+                prop.custom ("data-testid", "panel-form-close")
+                if closing then prop.ariaDisabled true
+                prop.className (
+                    $"inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg {Colors.textSecondary} transition-colors "
+                    + (if closing then "opacity-40 cursor-not-allowed" else "hover:bg-surface-hover hover:text-text-primary")
+                )
+                prop.onClick (fun _ -> if not closing then onClose ())
+                prop.children [ Icons.x Icons.SM Icons.Default ]
+            ]
         ]
     ]
 

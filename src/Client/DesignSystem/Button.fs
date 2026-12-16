@@ -548,6 +548,49 @@ let disclosureSectionHead (testId: string) (controlsId: string) (label: string) 
         testId testId controlsId isOpen onClick
         (Html.span [ prop.className "flex-1 min-w-0"; prop.text label ])
 
+/// Aussehen von `disclosureLead`.
+type DisclosureLeadLook =
+    /// Gruppe im Eingangskorb der Steckbriefe: volle Breite, Text `text-primary`, rechts die Zahl in Mono 12 px.
+    | LeadGroupRow
+    /// Ein Aufklapper als Textzeile („▶ Beendet (n)“ unter den Karten der Steckbriefe): 13 px `text-secondary`, so
+    /// breit wie der Text.
+    | LeadToggle
+
+/// Wie `disclosureListRow`, das Dreieck „▶“ aber vorn (Skizze der Steckbriefe, factsheets-rxszj: Gruppen des
+/// Eingangskorbs, „Ausgeblendet (n)“, „Beendet (n)“). Offen dreht es sich nach unten (`Transitions.fast`, aus unter
+/// `prefers-reduced-motion`). `aria-expanded` und `aria-controls` auf die Id des Blocks; der Block steht immer im DOM und
+/// ist zu `hidden`. Trefferfläche 48 px am Handy.
+let disclosureLead (look: DisclosureLeadLook) (testId: string) (controlsId: string) (label: string) (count: string option) (isOpen: bool) (onClick: unit -> unit) =
+    let turned = if isOpen then "rotate-90" else "rotate-0"
+    Html.button [
+        prop.type' "button"
+        prop.custom ("data-testid", testId)
+        prop.ariaExpanded isOpen
+        prop.ariaControls controlsId
+        prop.className (
+            match look with
+            | LeadGroupRow -> $"flex {TouchTargets.minHeight} w-full items-center gap-2 py-2.5 text-left {Colors.textPrimary} cursor-pointer touch-manipulation"
+            | LeadToggle -> $"inline-flex {TouchTargets.minHeight} self-start items-center gap-1.5 py-2 text-left {FontSizes.compact} {Colors.textSecondary} cursor-pointer touch-manipulation hover:text-text-primary"
+        )
+        prop.onClick (fun _ -> onClick ())
+        prop.children [
+            Html.span [
+                prop.ariaHidden true
+                prop.className (
+                    $"inline-block shrink-0 {Transitions.fast} motion-reduce:transition-none {turned} "
+                    + (match look with
+                       | LeadGroupRow -> $"{FontSizes.micro} {Colors.textSecondary}"
+                       | LeadToggle -> "")
+                )
+                prop.text "▶"
+            ]
+            Html.span [ prop.className "min-w-0 flex-1 truncate"; prop.title label; prop.text label ]
+            match count with
+            | Some n -> Html.span [ prop.className $"font-mono {FontSizes.xs} {Colors.textSecondary}"; prop.text n ]
+            | None -> ()
+        ]
+    ]
+
 /// Ein Pfeil zum Blättern (`‹ ›`): schlichter Knopf mit 48 px Trefferfläche am Handy.
 let stepArrow (testId: string) (ariaLabel: string) (arrow: string) (onClick: unit -> unit) =
     Html.button [
@@ -1035,6 +1078,41 @@ let quietToggle (testId: string) (text: string) (onClick: unit -> unit) = textBu
 /// `quietMutedLink` ein Link unten in einem Panel, links ausgerichtet und unterstrichen.
 let quietMutedText (testId: string) (text: string) (onClick: unit -> unit) =
     textButtonIn true false testId None text onClick
+
+/// Ton von `rowTextButton`.
+type RowTextTone =
+    /// `text-muted` ohne Rand („Keiner nötig“).
+    | RowMuted
+    /// `text-secondary` ohne Rand („Zurückholen“: der Akzent bleibt der Hauptaktion, §2).
+    | RowSecondary
+    /// Rand `border` mit Radius 8 px, Text im Akzent („+ Steckbrief“: legt an, die Hauptaktion der Zeile).
+    | RowOutlinedAccent
+
+/// Kleiner Textknopf am Ende einer Zeile im Eingangskorb der Steckbriefe (factsheets-rxszj, Skizze `Main.dc.html`:
+/// 32 px hoch ab `md`, 12 px, am Handy 48 px). `ariaLabel` nennt, worauf er wirkt, weil derselbe Text je Zeile steht.
+/// `busy`: der Aufruf läuft, `aria-busy` und `aria-disabled`, gedämpft, ohne Hover, ein Tipp tut nichts.
+let rowTextButton (tone: RowTextTone) (testId: string) (ariaLabel: string) (busy: bool) (text: string) (onClick: unit -> unit) =
+    Html.button [
+        prop.type' "button"
+        prop.custom ("data-testid", testId)
+        prop.ariaLabel ariaLabel
+        if busy then prop.ariaBusy true
+        if busy then prop.ariaDisabled true
+        prop.className (
+            $"inline-flex {TouchTargets.minHeight} shrink-0 items-center whitespace-nowrap md:h-8 {FontSizes.xs} touch-manipulation "
+            + (match tone with
+               | RowMuted -> $"px-2 {Colors.textMuted}"
+               | RowSecondary -> $"px-2 {Colors.textSecondary}"
+               | RowOutlinedAccent -> $"{Radius.tileSmall} border {Borders.default'} px-2.5 {Colors.accent}")
+            + (if busy then " opacity-50 cursor-wait"
+               else
+                   match tone with
+                   | RowMuted | RowSecondary -> " cursor-pointer hover:text-text-primary"
+                   | RowOutlinedAccent -> " cursor-pointer hover:bg-surface-hover")
+        )
+        prop.onClick (fun _ -> if not busy then onClick ())
+        prop.text text
+    ]
 
 /// Ein leiser Textknopf im Akzent, 12 px, ohne Rand und Fläche: „Bearbeiten“ im Kopf des Blocks „Angepinnt“
 /// (budgeting-w9yt4, Prototyp Version 17 `.xs.c-acc`). Er führt in die Auswahl, ist also Auswahl/Navigation (ADR 0087

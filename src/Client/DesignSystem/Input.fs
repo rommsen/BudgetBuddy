@@ -227,6 +227,13 @@ type TextareaProps = {
     State: InputState
     Disabled: bool
     ClassName: string option
+    /// Id des Felds, damit ein Label per `htmlFor` darauf zeigt (`groupForFormLabel`).
+    Id: string option
+    /// Id des Fehlertexts (`fieldErrorId`), als `aria-describedby`.
+    DescribedBy: string option
+    /// `Medium` (Vorgabe) 16 px; `Small` am Handy 16 px, ab `md` 14 px wie ein kompaktes Feld (Formular eines
+    /// Steckbriefs am PC, factsheets-rxszj). `Large` wie `Medium`.
+    Size: InputSize
 }
 
 let textareaDefaults = {
@@ -237,22 +244,37 @@ let textareaDefaults = {
     State = Normal
     Disabled = false
     ClassName = None
+    Id = None
+    DescribedBy = None
+    Size = Medium
 }
 
-/// Textarea field
+/// Textarea field. Die Schrift steht als Klasse, nie unter 16 px am Handy (kein Zoom beim Fokus).
 let textarea (props: TextareaProps) =
     let stateClass = stateToClass props.State
     let extraClass = props.ClassName |> Option.defaultValue ""
     let disabledClass = if props.Disabled then "opacity-50 cursor-not-allowed" else ""
+    let sizeClass =
+        match props.Size with
+        | Small -> $"{searchFieldTextClass} px-3 py-2"
+        | Medium | Large -> "text-base px-4 py-3"
 
     Html.textarea [
-        prop.className $"{baseInputClass} text-base px-4 py-3 resize-y {stateClass} {disabledClass} {extraClass}"
+        match props.Id with
+        | Some id -> prop.id id
+        | None -> ()
+        match props.DescribedBy with
+        | Some id -> prop.ariaDescribedBy id
+        | None -> ()
+        match props.State with
+        | Error _ -> prop.ariaInvalid true
+        | _ -> ()
+        prop.className $"{baseInputClass} {sizeClass} resize-y {stateClass} {disabledClass} {extraClass}"
         prop.value props.Value
         prop.onChange props.OnChange
         prop.placeholder props.Placeholder
         prop.rows props.Rows
         prop.disabled props.Disabled
-        prop.style [ style.fontSize 16 ]
     ]
 
 /// Simple textarea
@@ -416,6 +438,50 @@ let select (props: SelectProps) =
                     prop.disabled opt.Disabled
                     prop.text opt.Label
                 ]
+        ]
+    ]
+
+/// Ein Auswahlfeld, das wie `select` aussieht (Rand, Fläche, Pfeil, Größe), aber als Knopf eine eigene Auswahl öffnet
+/// (`CategoryPicker`): „Kategorie“ im Formular eines Steckbriefs (factsheets-rxszj, Entscheidung Roman im Review-Lauf
+/// 16.12.). Das Label steht darüber (`groupForFormLabel` mit `Id`), der Fehler darunter (`DescribedBy`, roter Rand mit
+/// `Invalid`). Ein Tipp nimmt einer offenen Tastatur den Fokus nicht weg (`preventDefault` auf `mousedown`, wie
+/// `pickerField`). `Locked`: `aria-disabled`, gedämpft, ein Klick wirkt nicht.
+type PickerSelectProps = {
+    Id: string
+    TestId: string
+    Size: InputSize
+    /// Der gewählte Wert als Text; `None` zeigt gedämpft `Placeholder`.
+    Value: string option
+    Placeholder: string
+    Invalid: bool
+    DescribedBy: string option
+    IsOpen: bool
+    Locked: bool
+    OnClick: unit -> unit
+}
+
+let pickerSelect (props: PickerSelectProps) : ReactElement =
+    Html.button [
+        prop.type' "button"
+        prop.id props.Id
+        prop.custom ("data-testid", props.TestId)
+        prop.custom ("aria-haspopup", "dialog")
+        prop.custom ("aria-expanded", (if props.IsOpen then "true" else "false"))
+        match props.DescribedBy with
+        | Some id -> prop.ariaDescribedBy id
+        | None -> ()
+        if props.Locked then prop.custom ("aria-disabled", "true")
+        prop.className (
+            $"select-field {sizeToClass props.Size} flex items-center pr-8 text-left touch-manipulation"
+            + (if props.Invalid then " select-invalid" else "")
+            + (if props.Locked then " opacity-50 cursor-default" else "")
+        )
+        prop.onMouseDown (fun e -> e.preventDefault ())
+        prop.onClick (fun _ -> if not props.Locked then props.OnClick ())
+        prop.children [
+            match props.Value with
+            | Some v -> Truncate.text Colors.textPrimary v
+            | None -> Html.span [ prop.className $"truncate {Colors.textMuted}"; prop.text props.Placeholder ]
         ]
     ]
 
