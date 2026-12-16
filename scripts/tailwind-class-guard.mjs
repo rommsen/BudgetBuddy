@@ -890,6 +890,51 @@ function walkFsFiles(dir) {
  * `{ undefinedTokens, staleExceptions, unresolvedDynamic }` zurück, siehe
  * Aufgabenbeschreibung.
  */
+// ============================================================================
+// Regel: keine Mono-Schrift per Klasse an einem Feld mit `input-field`
+// ============================================================================
+//
+// Review-Lauf 16.12. zu factsheets-rxszj: `.input-field` steht ohne Layer in styles.css und überstimmt `font-mono`. Ein
+// Feld, das in Mono stehen soll, trägt deshalb `input-mono` (styles.css). Verboten ist `Fonts.mono` oder `font-mono`
+// an einem Element mit `input-field`: als `ClassName` eines Feldes aus `Input.fs` (deren Builder setzen `input-field`)
+// oder in einem `prop.className` neben `input-field`. Der Gegenbeweis steht in tailwind-class-guard.test.mjs.
+
+const INPUT_FIELD_DEFAULTS_RE = /\b(textInputDefaults|textareaDefaults|searchableSelectDefaults|comboBoxDefaults)\s+with\b/g;
+const MONO_RE = /\bFonts\.mono\b|(?:^|[\s"{])font-mono(?=[\s"}]|$)/;
+
+/** Der Text vom Index bis zur schließenden `}` der umgebenden Record-Klammer. */
+function recordTail(source, from) {
+  let depth = 1;
+  let i = from;
+  while (i < source.length && depth > 0) {
+    const ch = source[i];
+    if (ch === '"') {
+      i = readAnyString(source, i).endIndex;
+      continue;
+    }
+    if (ch === "{") depth += 1;
+    else if (ch === "}") depth -= 1;
+    i += 1;
+  }
+  return source.slice(from, i);
+}
+
+/** Zeilennummern, an denen ein Feld mit `input-field` Mono per Klasse bekommt. */
+export function findMonoOnInputField(fsSource) {
+  const hits = [];
+  const lineOf = (index) => fsSource.slice(0, index).split("\n").length;
+  for (const match of fsSource.matchAll(INPUT_FIELD_DEFAULTS_RE)) {
+    const tail = recordTail(fsSource, match.index + match[0].length);
+    const classField = /\bClassName\s*=\s*([^\n]*)/.exec(tail);
+    if (classField && MONO_RE.test(classField[1])) hits.push(lineOf(match.index + match[0].length + classField.index));
+  }
+  for (const match of fsSource.matchAll(CLASSNAME_CALL_RE)) {
+    const line = fsSource.slice(match.index, fsSource.indexOf("\n", match.index) >>> 0);
+    if (/\binput-field\b/.test(line) && MONO_RE.test(line)) hits.push(lineOf(match.index));
+  }
+  return hits;
+}
+
 export async function checkCodebase({ clientDir, stylesCssPath, tokensFsPath, exceptionsPath }) {
   const tokensFsSource = fs.readFileSync(tokensFsPath, "utf8");
   const tokensLiteralMap = extractTokensModuleLiterals(tokensFsSource);
@@ -903,6 +948,7 @@ export async function checkCodebase({ clientDir, stylesCssPath, tokensFsPath, ex
 
   const undefinedTokens = [];
   const unresolvedDynamic = [];
+  const monoOnInputField = [];
 
   function findException(token) {
     return exceptions.find((e) => e.token === token);
@@ -936,6 +982,9 @@ export async function checkCodebase({ clientDir, stylesCssPath, tokensFsPath, ex
     const fileSource = fs.readFileSync(filePath, "utf8");
     const ctx = { tokensLiteralMap, fileSource, tokensFsSource };
     const tokens = extractClassNameTokens(fileSource);
+    for (const line of findMonoOnInputField(fileSource)) {
+      monoOnInputField.push(`${path.relative(repoRoot, filePath)}:${line}`);
+    }
 
     for (const token of tokens) {
       const location = path.relative(repoRoot, filePath);
@@ -970,7 +1019,7 @@ export async function checkCodebase({ clientDir, stylesCssPath, tokensFsPath, ex
 
   const staleExceptions = exceptions.filter((e) => !seenExceptionTokens.has(e.token));
 
-  return { undefinedTokens, staleExceptions, unresolvedDynamic };
+  return { undefinedTokens, staleExceptions, unresolvedDynamic, monoOnInputField };
 }
 
 // ============================================================================
@@ -1004,7 +1053,7 @@ async function main() {
     ? path.join(repoRoot, "scripts", "tailwind-class-guard-exceptions.json")
     : path.join(clientDir, "__tailwind-class-guard-no-exceptions-file-here__.json");
 
-  const { undefinedTokens, staleExceptions, unresolvedDynamic } = await checkCodebase({
+  const { undefinedTokens, staleExceptions, unresolvedDynamic, monoOnInputField } = await checkCodebase({
     clientDir,
     stylesCssPath,
     tokensFsPath,
@@ -1036,6 +1085,12 @@ async function main() {
     for (const entry of staleExceptions) {
       console.log(`  ${entry.token} (${entry.reason})`);
     }
+  }
+
+  if (monoOnInputField.length > 0) {
+    exitCode = 1;
+    console.log(`\nMono per Klasse an einem Feld mit input-field (${monoOnInputField.length}), dort input-mono nehmen:`);
+    for (const location of monoOnInputField) console.log(`  ${location}`);
   }
 
   if (exitCode === 0) {

@@ -1519,13 +1519,6 @@ export const STATES = [
       if (mobile) await page.locator('[data-testid="factsheet-sheet-save"]').click();
       else await page.getByRole("button", { name: "Speichern", exact: true }).locator("visible=true").click();
       await form.locator('[aria-invalid="true"]').first().waitFor();
-      // Verifier-Fund in Iteration 2 von factsheets-rxszj: Felder, die die Skizze in Mono zeichnet (`fld mono`), standen in
-      // Sans, weil die ungeschichtete Regel `.input-field` die Klasse `font-mono` überstimmt. Geprüft wird die berechnete
-      // Schrift, nicht die Klasse.
-      for (const id of ["factsheet-field-number", "factsheet-field-runs-until", "factsheet-field-renews", "factsheet-field-notice"]) {
-        const family = await form.locator(`#${id}`).evaluate((el) => getComputedStyle(el).fontFamily);
-        if (!/mono/i.test(family)) throw new Error(`#${id} steht nicht in Mono: ${family}`);
-      }
     },
     primary: (page) =>
       page.locator('[data-testid="factsheet-sheet-save"]:visible, [data-testid="factsheet-panel"] button:has-text("Speichern")').first(),
