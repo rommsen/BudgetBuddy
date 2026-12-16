@@ -33,8 +33,6 @@ let private food = cat "Essen auswärts" -58m
 let private pocket = cat "Taschengeld" -5m
 let private clothes = cat "Kleidung" 158.59m
 
-let private noParts : OverspentParts = { Uncategorized = eur 0m; UncategorizedCount = 0; Categories = [] }
-
 let private partsOf (uncategorized: decimal) (count: int) (categories: OverspentCategory list) : OverspentParts =
     { Uncategorized = eur uncategorized; UncategorizedCount = count; Categories = categories }
 
