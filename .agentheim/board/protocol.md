@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-16 14:08 -- Batch started: [infrastructure-xwkss]
+
+**Type:** Work / Batch start
+**Tasks:** infrastructure-xwkss - Vergleich Skizze gegen BB per Skript, je data-testid und Breite Klassen und berechnete Stile, für Worker und Verifier
+**Parallel:** no (1 worker, einzige bereite Task)
+
+---
+
 ## 2026-12-16 14:08 -- Modeling / Promoted: infrastructure-xwkss - Vergleich Skizze gegen BB per Skript, je data-testid und Breite Klassen und berechnete Stile, für Worker und Verifier
 
 **Type:** Modeling / Promote

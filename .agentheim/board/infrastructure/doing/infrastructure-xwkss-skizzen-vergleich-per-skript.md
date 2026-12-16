@@ -1,7 +1,7 @@
 ---
 id: infrastructure-xwkss
 title: Vergleich Skizze gegen BB per Skript, je data-testid und Breite Klassen und berechnete Stile, für Worker und Verifier
-status: todo
+status: doing
 type: feature
 context: infrastructure
 created: 2026-12-16
