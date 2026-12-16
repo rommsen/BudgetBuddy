@@ -18,6 +18,7 @@
     "guard:skizze-ds": "node scripts/skizze-ds-guard.mjs",
     "skizze:css": "node scripts/skizze.mjs css",
     "skizze:artifact": "node scripts/skizze.mjs artifact",
+    "skizze:vergleich": "node scripts/skizze-vergleich.mjs",
     "test:scripts": "node scripts/run-guards.mjs",
     "test:sweeps": "node scripts/run-guards.mjs --sweeps",
     "test:fints-sidecar": "docker build --target test fints-sidecar/"

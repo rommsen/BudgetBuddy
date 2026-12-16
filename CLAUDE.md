@@ -130,7 +130,12 @@ Fixture oder ein Test, läuft das volle Gate. Auf `main` läuft vor dem Integrie
   als Artifact; Änderungen aus der Abnahme macht er in der Repo-Datei und exportiert neu. Ob ein Baustein reicht und
   welchen Wert ein neues Token hat, entscheidet Roman bei der Freigabe. Der Worker überträgt das Markup 1:1 nach
   Feliz (gleiche Klassen, Struktur, `data-testid`, DS-Bausteine laut `data-ds`) und übernimmt neue Tokens
-  unverändert nach `src/Client/styles.css`. Die Skizze bleibt danach als Beleg im Repo; spätere Änderungen an der
+  unverändert nach `src/Client/styles.css`. Den Abgleich prüft `npm run skizze:vergleich -- <task-id>`
+  (`scripts/skizze-vergleich.mjs`, Zustände je Ansicht in `design/skizzen/<task-id>/vergleich.mjs`, Details in
+  `.claude/rules/skizze-abgleich.md`): Der Worker endet erst mit Exit 0 oder nennt jeden gemeldeten Unterschied im
+  OUTCOME als Abweichung aus der Task, der Verifier lässt den Vergleich laufen. Eine Task mit Skizze im Repo trägt
+  das Kriterium „`npm run skizze:vergleich -- <task-id>` endet mit Exit 0, Abweichungen nur die genannten“. Im Gate
+  läuft der Vergleich nicht. Die Skizze bleibt danach als Beleg im Repo; spätere Änderungen an der
   Seite brauchen keine neue Skizze. Ältere Skizzen als claude.ai-Artifact gelten weiter, bis eine Seite neu
   skizziert wird.
 - Skizzen (im Repo oder ältere als claude.ai-Artifact, von Roman freigegeben) sind die Vorlage für Form und Inhalt

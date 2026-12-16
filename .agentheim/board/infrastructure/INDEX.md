@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 5
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 66
+- **Doing:** 0
+- **Done:** 67
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **infrastructure-xwkss** — Vergleich Skizze gegen BB per Skript, je data-testid und Breite Klassen und berechnete Stile, für Worker und Verifier (feature) — `doing/infrastructure-xwkss-skizzen-vergleich-per-skript.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **infrastructure-xwkss** — Vergleich Skizze gegen BB per Skript, je data-testid und Breite Klassen und berechnete Stile, für Worker und Verifier (feature) — `done/infrastructure-xwkss-skizzen-vergleich-per-skript.md`
 - **infrastructure-wva2t** — Skizzen als HTML mit BBs gebautem CSS im Repo, damit der Worker sie nur noch nach Feliz überträgt und der Abgleich per Skript läuft (feature) — `done/infrastructure-wva2t-skizzen-als-html-mit-bb-css.md`
 - **infrastructure-yr83a** — "Firefox-Worker bricht nach Proxy-Neustart POST-Anfragen ab, nur Abmelden hilft" (bug) — `done/infrastructure-yr83a-firefox-worker-bricht-post-nach-proxy-neustart-ab.md`
 - **infrastructure-w7x9j** — "check:readme-delta prüft Handänderungen und meldet Sätze zu einer noch nicht angeschlossenen Fähigkeit ohne Hinweis „ohne Aufrufer“" (feature) — `done/infrastructure-w7x9j-readme-delta-check-handaenderungen-ohne-aufrufer.md`

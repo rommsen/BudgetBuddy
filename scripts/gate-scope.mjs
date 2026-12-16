@@ -16,7 +16,8 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
-/// Dateien des Sweep-Laufs: Layout-Sweep (`layout-invariants.test.mjs`) und Tasten-Sweep (`key-invariants.test.mjs`).
+/// Dateien des Sweep-Laufs: Layout-Sweep (`layout-invariants.test.mjs`), Tasten-Sweep (`key-invariants.test.mjs`) und der
+/// Skizzen-Vergleich im Browser (`skizze-vergleich-invariants.test.mjs`, infrastructure-xwkss).
 export const SWEEP_FILE_PATTERN = /-invariants\.test\.mjs$/;
 
 export const isSweepFile = (file) => SWEEP_FILE_PATTERN.test(path.basename(file));

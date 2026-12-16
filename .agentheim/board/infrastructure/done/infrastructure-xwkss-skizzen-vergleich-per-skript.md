@@ -1,7 +1,7 @@
 ---
 id: infrastructure-xwkss
 title: Vergleich Skizze gegen BB per Skript, je data-testid und Breite Klassen und berechnete Stile, für Worker und Verifier
-status: doing
+status: done
 type: feature
 context: infrastructure
 created: 2026-12-16
@@ -63,3 +63,17 @@ die Skizze bleibt als Beleg, der Vergleich gilt nur während der Task).
 ## Notes
 Teil der Ablösung von infrastructure-wqkpe (verworfen). Wiederverwendbar aus dem Bestand: `measure` und `settle` aus
 `scripts/layout-invariants.mjs`, Server-Start wie in den Sweeps.
+
+## Outcome
+
+Skizze und BB lassen sich jetzt per Skript vergleichen: `npm run skizze:vergleich -- <task-id> [<ansicht>]`.
+
+- **Skript:** `scripts/skizze-vergleich.mjs`. Je Ansicht rendert es die Skizze (`file://`, mit frisch gebautem `design/skizzen/skizze.css`) und den Zustand aus `design/skizzen/<task-id>/vergleich.mjs` bei den Breiten aus `.claude/rules/skizze-abgleich.md` (Viewport und Touch wie im Sweep, `settle` aus `layout-invariants.mjs`, vorher `document.fonts.ready`). Gemessen wird je `data-testid`: Klassen (Menge), Schriftfamilie, Größe, Gewicht, Farbe, Höhe, Innenabstand, Rand je Seite, Radius, Hintergrund, erste nicht transparente Fläche eines Vorfahren und Sichtbarkeit. Ausgabe je Unterschied eine Zeile, etwa `liste @ 412 px, [data-testid="v-groesse"] (span): Schriftgröße: Skizze 14px, BB 20px`. Exit 0/1/2 wie in der Task.
+- **vergleich.mjs:** default-Export Ansicht → Zustand: ein BB-Zustand im Format von `layout-states.mjs` (`route`, `mock`, `open`; am einfachsten `...stateNamed("…")`) oder eine Testseite (`seite`). Optional `wurzel` (Selektor, unter dem in BB gemessen wird, damit Navigation und Seitenleiste nicht als „nur in BB“ zählen) und `ausnahmen` (nur die Höhe, mit Grund, sonst Exit 2). `wurzel` und `seite` gehen über den Wortlaut der Task hinaus; der Verifier hält beide für begründet.
+- **BB-Seite:** BB-Zustände laufen gegen das gebaute Bundle (`BB_GUARD_DIST` oder ein eigener `vite build` in ein Temp-Verzeichnis), API gemockt wie im Layout-Sweep. Mit dem Vite-Dev-Server lief der Zustand `budget` in die Zeitgrenze. Probelauf Beispiel-Markup gegen `stateNamed("budget")` mit `wurzel: "main"`: Exit 1, 348 Unterschiede, rund 40 s samt Build (vom Verifier nachgestellt).
+- **Beispiel:** `design/skizzen/beispiel/vergleich.mjs` vergleicht die Beispiel-Skizze mit der Testseite `scripts/fixtures/skizze-vergleich/beispiel-liste.html` (gleiches Markup); `npm run skizze:vergleich -- beispiel` endet mit Exit 0.
+- **Abweichendes Paar:** `scripts/fixtures/skizze-vergleich/abweichend/`: andere Klasse, Schriftgröße über eine ungeschichtete `<style>`-Regel bei gleichen Klassen, gleiche Klassen ohne Fläche dahinter. Alle drei werden an jeder der neun Breiten gemeldet, Exit 1, 45 Zeilen.
+- **Tests:** `scripts/skizze-vergleich.test.mjs` (14, ohne Browser, im Gate); `scripts/skizze-vergleich-invariants.test.mjs` (2, `[layout]`, in `npm run test:sweeps`); `gate-scope.mjs` führt die neue Sweep-Datei.
+- **Einsatz:** `.claude/rules/skizze-abgleich.md`, Abschnitt „Vergleich per Skript“, und CLAUDE.md, Abschnitt „Ablauf“: Worker endet mit Exit 0 oder nennt jeden Unterschied als Abweichung aus der Task, der Verifier lässt den Vergleich laufen, Kriterium „`npm run skizze:vergleich -- <task-id>` endet mit Exit 0, Abweichungen nur die genannten“, nicht im Gate. Die Task-Vorlage des Agentheim-Plugins liegt außerhalb des Repos, deshalb steht das Kriterium in CLAUDE.md und der Regel.
+- **Läufe:** `./verify.sh`: `VERIFY: PASS` (dotnet 7623, node 519); `npm run test:sweeps`: 61 von 61. Beides vom Verifier bestätigt.
+- **Kann-Sammlung:** zwei Zeilen in infrastructure-hgbey (Testseite von Hand synchron halten; Fläche dahinter folgt DOM-Vorfahren statt Stapelung).

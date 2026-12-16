@@ -32,7 +32,7 @@ test("test:scripts wählt keinen Sweep-, Gegenbeweis- oder Werkzeug-Test, jede T
   assert.deepEqual(splitViolations(here), []);
   const gate = resolveTestFiles([], here);
   const sweeps = resolveTestFiles([], here, { sweeps: true });
-  assert.deepEqual(sweeps, ["scripts/key-invariants.test.mjs", "scripts/layout-invariants.test.mjs"]);
+  assert.deepEqual(sweeps, ["scripts/key-invariants.test.mjs", "scripts/layout-invariants.test.mjs", "scripts/skizze-vergleich-invariants.test.mjs"]);
   assert.equal(gate.filter((f) => sweeps.includes(f)).length, 0, "keine Datei in beiden Läufen");
   const all = fs.readdirSync(here).filter((f) => f.endsWith(".test.mjs")).map((f) => path.join("scripts", f)).sort();
   assert.deepEqual([...gate, ...sweeps].sort(), all, "jede Testdatei in einem Lauf");

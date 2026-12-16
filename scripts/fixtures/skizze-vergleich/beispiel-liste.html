@@ -1,0 +1,56 @@
+<!doctype html>
+<!--
+  Testseite zum Vergleich Skizze gegen BB (infrastructure-xwkss): gleiches Markup wie
+  design/skizzen/beispiel/liste.html, nur der Pfad zu skizze.css ist ein anderer. Der Vergleich
+  (npm run skizze:vergleich -- beispiel) endet damit mit Exit 0. Bei einer Änderung an der Beispiel-Skizze
+  diese Seite mitziehen.
+-->
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Skizze beispiel: Liste</title>
+  <link rel="stylesheet" href="../../../design/skizzen/skizze.css">
+  <style data-neu-token>@theme { --color-beispiel-neu: #5fc9b0; }</style>
+</head>
+<body class="bg-surface-app text-text-primary font-sans">
+  <main class="mx-auto max-w-3xl p-4 md:p-8 flex flex-col gap-4">
+    <header class="flex items-center justify-between gap-3">
+      <h1 data-testid="beispiel-titel" data-ds="frei" class="font-display text-xl md:text-4xl font-semibold">Haushalt</h1>
+      <button type="button" data-testid="beispiel-umschalter" data-ds="Button.primary"
+              class="inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition-all duration-200 bg-accent text-on-accent [&_svg]:text-on-accent border-none shadow-glow-accent hover:brightness-110 hover:-translate-y-0.5 active:scale-[0.98] text-sm px-[18px] py-2.5 min-h-[48px] md:min-h-0">
+        Details zeigen
+      </button>
+    </header>
+
+    <section data-testid="beispiel-liste" data-ds="Card.view"
+             class="rounded-xl bg-surface-card border border-border-default p-4 md:p-6 transition-all duration-200">
+      <div class="grid grid-cols-[7rem_1fr_auto] items-center gap-3 py-2 border-b border-border-subtle">
+        <span class="text-sm text-text-secondary">Lebensmittel</span>
+        <span class="text-xs text-text-muted">Wocheneinkauf</span>
+        <span class="font-mono text-sm text-success-soft">120,00 €</span>
+      </div>
+      <div class="grid grid-cols-[7rem_1fr_auto] items-center gap-3 py-2 border-b border-border-subtle">
+        <span class="text-sm text-text-secondary">Tanken</span>
+        <span class="text-xs text-text-muted">Fahrt zur Arbeit</span>
+        <span class="font-mono text-sm text-error">−15,50 €</span>
+      </div>
+      <div class="grid grid-cols-[7rem_1fr_auto] items-center gap-3 py-2">
+        <span class="text-sm text-text-secondary">Sparen</span>
+        <span data-testid="beispiel-hinweis" data-ds="neu: Badge.hinweisNeu"
+              class="justify-self-start inline-flex items-center gap-1 rounded-full border font-medium whitespace-nowrap text-xs px-2 py-0.5 bg-beispiel-neu/10 text-beispiel-neu border-beispiel-neu/30">neue Variante</span>
+        <span class="font-mono text-sm text-text-primary">50,00 €</span>
+      </div>
+    </section>
+
+    <p data-testid="beispiel-details" data-ds="frei" class="hidden text-sm text-text-secondary">
+      Erfundene Beispieldaten. Der Umschalter zeigt kleines JS für Skizzen.
+    </p>
+  </main>
+  <script>
+    document.querySelector('[data-testid="beispiel-umschalter"]').addEventListener("click", () => {
+      document.querySelector('[data-testid="beispiel-details"]').classList.toggle("hidden");
+    });
+  </script>
+</body>
+</html>
