@@ -4,7 +4,13 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-16 18:30. Zuletzt deployt am 2026-12-15 10:45 auf Romans Auftrag (Stand 098b11e1,
+Zuletzt aktualisiert: 2026-12-16 19:10. Zuletzt deployt am 2026-12-16 18:55 auf Romans Auftrag (Stand d976a668,
+über `scripts/deploy.sh`, Sweeps grün): alles seit dem 15.12. 10:45, also design-system-hcexn, design-system-n7q3d,
+budgeting-hv4t8, factsheets-bzan0, factsheets-aa7y2, factsheets-pqk6h, factsheets-rxszj, factsheets-zpdet,
+infrastructure-wqkpe, infrastructure-wva2t, infrastructure-xwkss und infrastructure-k7t3q, jeweils samt Review-Fixes. Die Messzeilen `Budget-Ladezeit:` erst nach Romans Nachfrage während
+des Baus gesichert (83 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261216-1853.log`; der Container lief
+nur seit etwa 4 Uhr, Zeilen davor fehlen). Seitdem sichert `scripts/deploy.sh` sie vor jedem Push selbst (learn).
+Alle Container healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Davor am 2026-12-15 10:45 (Stand 098b11e1,
 über `scripts/deploy.sh`, Sweeps grün): budgeting-v7r2k samt Review-Fixes. Vorher die Messzeilen `Budget-Ladezeit:`
 gesichert (29 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261215-1036.log`). Alle Container healthy, Egress
 des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Davor am 2026-12-15 (Stand 28f8ae65,
