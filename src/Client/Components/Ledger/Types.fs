@@ -115,6 +115,17 @@ let noFilters : Filters = {
     OnlyAskLena = false
 }
 
+/// Die Filter für „Ohne Kategorie“ eines Monats (Ursache und Zeile in „Braucht dich“ der Budget-Seite, budgeting-hv4t8):
+/// Chip „Ohne Kategorie“ und der Zeitraum vom Ersten bis zum letzten Tag des Monats "YYYY-MM-01", alle übrigen Filter
+/// leer. `None` für einen unlesbaren Monat.
+let uncategorizedInMonth (month: string) : Filters option =
+    Shared.Budgeting.monthNumberOf month
+    |> Option.map (fun number ->
+        let first = DateTime(number / 12, number % 12 + 1, 1)
+        { noFilters with
+            WithoutCategory = true
+            DateRange = Some { Quick = None; From = Some first; To = Some (first.AddMonths(1).AddDays(-1.0)) } })
+
 /// Was im Text eines Betrags-Suchfelds steht (ledger-dn4vy): nichts, ein lesbarer Betrag oder etwas
 /// Unlesbares. Die Unterscheidung braucht der Filter: leer nimmt ihn weg, unlesbar lässt ihn stehen.
 type AmountFilterText =

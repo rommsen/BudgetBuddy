@@ -346,6 +346,21 @@ let private pageTests =
             Expect.equal (selected.Selected |> Option.map (fun s -> s.CategoryId), selected.Tab) (Some food.Id, MoneyTab) "gewählt mit Tab Geld"
             Expect.isNone selected.Explanation "die Erklärung schließt"
 
+        // Review-Fund budgeting-hv4t8: die Monatsgrenzen standen inline im Root (`ShowUncategorizedInLedger`).
+        testCase "Ohne Kategorie im Kassenbuch: Chip und Zeitraum vom Ersten bis zum letzten Tag des Monats" <| fun () ->
+            let range month =
+                Components.Ledger.Types.uncategorizedInMonth month
+                |> Option.map (fun f -> f.WithoutCategory, f.DateRange |> Option.map (fun r -> r.Quick, r.From, r.To))
+            let span (fromDay: DateTime) (toDay: DateTime) = Some (true, Some (None, Some fromDay, Some toDay))
+            Expect.equal (range december) (span (DateTime(2026, 12, 1)) (DateTime(2026, 12, 31))) "Dezember bleibt im Jahr"
+            Expect.equal (range january) (span (DateTime(2027, 1, 1)) (DateTime(2027, 1, 31))) "Januar nach dem Jahreswechsel"
+            Expect.equal (range "2027-02-01") (span (DateTime(2027, 2, 1)) (DateTime(2027, 2, 28))) "Februar"
+            Expect.equal (range "2028-02-01") (span (DateTime(2028, 2, 1)) (DateTime(2028, 2, 29))) "Februar im Schaltjahr"
+            Expect.equal (range "2026-04-01") (span (DateTime(2026, 4, 1)) (DateTime(2026, 4, 30))) "Monat mit 30 Tagen"
+            Expect.isNone (range "kein Monat") "unlesbar"
+            let filters = Components.Ledger.Types.uncategorizedInMonth december |> Option.get
+            Expect.equal { filters with WithoutCategory = false; DateRange = None } Components.Ledger.Types.noFilters "übrige Filter leer"
+
         testCase "Eine Kategorie des Vormonats: erst gewählt, dann der Wechsel in den Vormonat" <| fun () ->
             let jan = { monthWith january -137.21m (Some 0m) (Some -215.91m) [ food ] with PreviousMonthOverspentParts = Some (partsOf 0m 0 [ listedPart food ]) }
             let model = { Components.Budget.State.init () with Frame = Success { frame with CurrentMonth = january; Months = [ december; january ] }; Month = Success jan }
