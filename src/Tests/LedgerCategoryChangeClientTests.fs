@@ -668,6 +668,7 @@ let viewTests =
                   Budget = Components.Budget.State.init ()
                   Overview = Components.Overview.Types.init
                   Reports = Components.Reports.Types.initAt (System.DateTime(2026, 12, 1))
+                  Factsheets = Components.Factsheets.Types.initAt (System.DateTime(2026, 12, 1))
                   SettingsReturn = Page.Overview }
             let model, _ = State.update (State.LedgerMsg LoadCategories) root
             Expect.equal model.Ledger.Categories Loading "der Abruf beginnt, der Picker zeigt den Ladehinweis"

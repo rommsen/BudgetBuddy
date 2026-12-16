@@ -632,11 +632,13 @@ type private GroupLabel =
     | LabelRegular
     /// 12 px normal wie ein Erklärsatz, 4 px Abstand zum Feld (Skizze „Personen in den Einstellungen“, factsheets-pqk6h).
     | LabelSmall
+    /// Am Handy 13 px, ab `md` 12 px, normal, 4 px Abstand zum Feld (Formular eines Steckbriefs, factsheets-rxszj).
+    | LabelForm
 
 /// Feldgruppe; mit `fieldId` zeigt das Label per `htmlFor` auf das Feld und der Fehlertext trägt `fieldErrorId`.
 let private groupWithLabel (labelSize: GroupLabel) (fieldId: string option) (props: InputGroupProps) =
     Html.div [
-        prop.className (match labelSize with LabelRegular -> "space-y-1.5" | LabelSmall -> "space-y-1")
+        prop.className (match labelSize with LabelRegular -> "space-y-1.5" | LabelSmall | LabelForm -> "space-y-1")
         prop.children [
             // Label
             Html.label [
@@ -647,6 +649,7 @@ let private groupWithLabel (labelSize: GroupLabel) (fieldId: string option) (pro
                     match labelSize with
                     | LabelRegular -> "block text-sm font-medium text-text-secondary"
                     | LabelSmall -> "block text-xs text-text-secondary"
+                    | LabelForm -> $"block {FontSizes.compact} md:text-xs text-text-secondary"
                 )
                 prop.children [
                     Html.text props.Label
@@ -702,6 +705,17 @@ let groupFor (fieldId: string) (label: string) (error: string option) (children:
 /// dessen Label so klein ist wie der Erklärsatz darüber (Feld „Neue Person“ in der Karte Personen, factsheets-pqk6h).
 let groupForSmallLabel (fieldId: string) (label: string) (error: string option) (children: ReactElement) =
     groupWithLabel LabelSmall (Some fieldId) {
+        Label = label
+        Required = false
+        Error = error
+        HelpText = None
+        Children = children
+    }
+
+/// Wie `groupForSmallLabel`, das Label am Handy aber 13 px und ab `md` 12 px (Skizze der Steckbriefe: Formular am
+/// Handy 13 px, am PC 12 px, factsheets-rxszj).
+let groupForFormLabel (fieldId: string) (label: string) (error: string option) (children: ReactElement) =
+    groupWithLabel LabelForm (Some fieldId) {
         Label = label
         Required = false
         Error = error

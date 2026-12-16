@@ -490,6 +490,7 @@ let private rootModel (reports: Model) : State.Model =
       Budget = Components.Budget.Types.init ()
       Overview = Components.Overview.Types.init
       Reports = reports
+      Factsheets = Components.Factsheets.Types.initAt (System.DateTime(2026, 12, 1))
       SettingsReturn = Overview }
 
 let private dispatched (cmd: Elmish.Cmd<State.Msg>) : State.Msg list =

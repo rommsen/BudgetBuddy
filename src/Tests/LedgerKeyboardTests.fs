@@ -272,6 +272,7 @@ let keyBindingTests =
                 |> Array.sort
             // design-system-m4e7q: `Modal` nimmt nur Esc, und nur, wenn kein Handler davor es genommen hat.
             // budgeting-rp097: die Reports hören nur bei offenem Panel und nehmen nur Esc (`drillEscapeTarget`).
+            // factsheets-rxszj: die Steckbriefe hören nur mit gewähltem Steckbrief oder offenem Formular und nehmen nur Esc.
             // budgeting-hv4t8: die Erklärung zur Überziehung hört nur, solange ihr Popover offen ist, und nimmt nur Esc, und
             // nur, wenn niemand die Taste schon genommen hat; die Budget-Seite lässt Esc dann liegen (`LayerOpen`).
             Expect.equal
@@ -279,6 +280,7 @@ let keyBindingTests =
                 [| "Components/Budget/CategoriesView.fs"
                    "Components/Budget/TargetCheckView.fs"
                    "Components/Budget/View.fs"
+                   "Components/Factsheets/View.fs"
                    "Components/Reports/View.fs"
                    "DesignSystem/Explanation.fs"
                    "DesignSystem/Modal.fs" |]

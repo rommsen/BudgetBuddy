@@ -26,7 +26,9 @@ let private routes : (Page * string list) list =
       BudgetTargetCheck, [ "budget"; "target-check" ]
       BudgetCategories, [ "budget"; "categories" ]
       // budgeting-jjy6p: die Reports als vierter Ort.
-      Reports, [ "reports" ] ]
+      Reports, [ "reports" ]
+      // factsheets-rxszj: die Steckbriefe als fünfter Ort.
+      Factsheets, [ "steckbriefe" ] ]
 
 let private caseName (page: Page) = (Microsoft.FSharp.Reflection.FSharpValue.GetUnionFields(page, typeof<Page>) |> fst).Name
 
@@ -78,13 +80,14 @@ let placeTests =
                   BudgetTargetCheck, Some BudgetPlace
                   BudgetCategories, Some BudgetPlace
                   Reports, Some ReportsPlace
+                  Factsheets, Some FactsheetsPlace
                   Settings, None
                   Styleguide, None ]
             for page, place in expected do
                 Expect.equal (placeOf page) place (caseName page)
 
         testCase "Ein Ort führt zu seiner Seite und markiert sich dort selbst" <| fun () ->
-            for place in [ OverviewPlace; LedgerPlace; BudgetPlace; ReportsPlace ] do
+            for place in [ OverviewPlace; LedgerPlace; BudgetPlace; ReportsPlace; FactsheetsPlace ] do
                 Expect.equal (placeOf (placePage place)) (Some place) (string place)
     ]
 

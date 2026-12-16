@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-16 11:45 -- Task verified and completed: factsheets-rxszj - "Seite Steckbriefe als fünfter Ort „Steckbrief“: Karten nach Kategorie oder nächster Kündigung, Filter nach Art, Sammeltopf, Eingangskorb mit „Keiner nötig“, Panel und BottomSheet zum Lesen, Anlegen, Bearbeiten und Löschen, nach der freigegebenen Skizze"
+
+**Type:** Work / Task completion
+**Task:** factsheets-rxszj - "Seite Steckbriefe als fünfter Ort „Steckbrief“: Karten nach Kategorie oder nächster Kündigung, Filter nach Art, Sammeltopf, Eingangskorb mit „Keiner nötig“, Panel und BottomSheet zum Lesen, Anlegen, Bearbeiten und Löschen, nach der freigegebenen Skizze"
+**Summary:** Seite Steckbriefe als fünfter Ort mit Karten, Filter, Sammeltopf, Eingangskorb und Bearbeiten nach der Skizze
+**Duration:** 19h (mit Eskalation)
+**Verification:** PASS (iteration 5)
+**Files changed:** 52
+**Tests added:** 27
+**ADRs written:** none
+
+---
+
 ## 2026-12-16 11:17 -- Task verified and completed: budgeting-hv4t8 - Budget-Kopf nach der Prüfliste vom 15.12., Überziehung mit Grund und nächstem Schritt statt grauer Zeilen, „Verteilen“ gedämpfter, Historie und Monatserster am PC beschriftet
 
 **Type:** Work / Task completion

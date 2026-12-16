@@ -148,7 +148,10 @@ export function changedPaths(cwd, git = (args) => execFileSync("git", args, { cw
 /// budgeting-jjy6p: die neue Seite Reports (Zustand `reports`) zeigte kein bestehender Zustand, keiner fiel dafür weg.
 /// 63 seit budgeting-rp097: Panel (PC) und Sheet (Handy) der Reports sind neue Ebenen einer Seite (Zustand
 /// `reports-buchungen`); `reports` misst schon das Popover am PC und die Tabelle am Handy, keiner fiel dafür weg.
-export const MAX_LAYOUT_STATES = 63;
+/// 66 seit factsheets-rxszj: die neue Seite Steckbriefe (Zustände `steckbriefe`, `steckbriefe-gewaehlt`,
+/// `steckbriefe-bearbeiten`: Übersicht mit Panel und Korb, Panel und Sheet gewählt, Formular mit Fehlern am Feld) zeigte
+/// kein bestehender Zustand, keiner fiel dafür weg.
+export const MAX_LAYOUT_STATES = 66;
 
 /// Meldung, wenn die Liste mehr Zustände hat als erlaubt, sonst null.
 export function stateLimitViolation(states, max = MAX_LAYOUT_STATES) {

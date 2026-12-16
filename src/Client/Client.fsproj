@@ -127,6 +127,9 @@
     <Compile Include="Components/Reports/Types.fs" />
     <Compile Include="Components/Reports/State.fs" />
     <Compile Include="Components/Reports/View.fs" />
+    <Compile Include="Components/Factsheets/Types.fs" />
+    <Compile Include="Components/Factsheets/State.fs" />
+    <Compile Include="Components/Factsheets/View.fs" />
     <Compile Include="Components/Styleguide/View.fs" />
 
     <!-- Main application -->

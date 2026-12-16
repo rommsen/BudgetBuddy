@@ -3,6 +3,7 @@ module Client.DesignSystem.BottomSheet
 open Feliz
 open Fable.Core
 open Fable.Core.JsInterop
+open Client.DesignSystem.Tokens
 
 [<Import("createPortal", from="react-dom")>]
 let private createPortal (element: ReactElement) (container: Browser.Types.Element) : ReactElement = jsNative
@@ -40,6 +41,8 @@ type private BottomSheetInternalProps = {
     Tall: bool
     /// Klein über dem Titel (`.sheet-overline`), etwa die Gruppe einer Kategorie (budgeting-rp097).
     Overline: string option
+    /// Ein eigener Kopf statt Titel und Schließen (`withHead`, factsheets-rxszj): links und rechts je ein Textknopf.
+    CustomHead: ReactElement list option
 }
 
 /// Eine Rückfrage im Sheet (budgeting-r3wq8): `confirmDanger` als Gegenstück zu `Modal.confirmDanger`,
@@ -169,46 +172,53 @@ let private BottomSheetInternal (input: BottomSheetInternalProps) =
                         ]
 
                         // Header
-                        Html.div [
-                            prop.className "sheet-header"
-                            prop.children [
-                                Html.div [
-                                    prop.children [
-                                        match input.Overline with
-                                        | Some overline ->
-                                            Html.span [
-                                                prop.className "sheet-overline"
-                                                prop.title overline
-                                                prop.text overline
-                                            ]
-                                        | None -> ()
-                                        // Ein langer Titel kürzt im festen Kopf, der title trägt ihn ganz.
-                                        Html.h3 [
-                                            prop.title props.Title
-                                            prop.text props.Title
-                                        ]
-                                        match props.Subtitle with
-                                        | Some sub ->
-                                            Html.p [
-                                                prop.title sub
-                                                prop.text sub
-                                            ]
-                                        | None -> ()
-                                    ]
-                                ]
-                                if not (List.isEmpty input.HeaderActions) then
+                        match input.CustomHead with
+                        | Some head ->
+                            Html.div [
+                                prop.className $"flex min-h-14 items-center gap-1 border-b {Borders.subtle} px-1 py-1"
+                                prop.children head
+                            ]
+                        | None ->
+                            Html.div [
+                                prop.className "sheet-header"
+                                prop.children [
                                     Html.div [
-                                        prop.className "sheet-header-actions"
-                                        prop.children input.HeaderActions
+                                        prop.children [
+                                            match input.Overline with
+                                            | Some overline ->
+                                                Html.span [
+                                                    prop.className "sheet-overline"
+                                                    prop.title overline
+                                                    prop.text overline
+                                                ]
+                                            | None -> ()
+                                            // Ein langer Titel kürzt im festen Kopf, der title trägt ihn ganz.
+                                            Html.h3 [
+                                                prop.title props.Title
+                                                prop.text props.Title
+                                            ]
+                                            match props.Subtitle with
+                                            | Some sub ->
+                                                Html.p [
+                                                    prop.title sub
+                                                    prop.text sub
+                                                ]
+                                            | None -> ()
+                                        ]
                                     ]
-                                Html.button [
-                                    prop.className "sheet-close"
-                                    prop.ariaLabel "Schließen"
-                                    prop.onClick (fun _ -> props.OnClose())
-                                    prop.children [ Client.DesignSystem.Icons.x Client.DesignSystem.Icons.XS Client.DesignSystem.Icons.Default ]
+                                    if not (List.isEmpty input.HeaderActions) then
+                                        Html.div [
+                                            prop.className "sheet-header-actions"
+                                            prop.children input.HeaderActions
+                                        ]
+                                    Html.button [
+                                        prop.className "sheet-close"
+                                        prop.ariaLabel "Schließen"
+                                        prop.onClick (fun _ -> props.OnClose())
+                                        prop.children [ Client.DesignSystem.Icons.x Client.DesignSystem.Icons.XS Client.DesignSystem.Icons.Default ]
+                                    ]
                                 ]
                             ]
-                        ]
 
                         if not (List.isEmpty input.Pinned) then
                             Html.div [
@@ -242,12 +252,12 @@ let private BottomSheetInternal (input: BottomSheetInternalProps) =
 /// Renders a bottom sheet with overlay, drag handle, header and scrollable body.
 /// The sheet and overlay are always in the DOM; visibility is toggled via the `.active` CSS class.
 let view (props: BottomSheetProps) (children: ReactElement list) : ReactElement =
-    BottomSheetInternal { Props = props; Children = children; FixedHeight = false; Held = false; HeaderActions = []; Pinned = []; BodyRef = None; Tall = false; Overline = None }
+    BottomSheetInternal { Props = props; Children = children; FixedHeight = false; Held = false; HeaderActions = []; Pinned = []; BodyRef = None; Tall = false; Overline = None; CustomHead = None }
 
 /// Wie `view`, `bodyRef` zeigt auf den scrollenden Inhalt (`.sheet-body`). Für ein Sheet, das seinen Inhalt wechselt
 /// und bei der Rückkehr die Stelle wieder setzt (Detail-Sheet im Kassenbuch, ledger-hme9k).
 let viewWithBody (bodyRef: IRefValue<Browser.Types.HTMLElement option>) (props: BottomSheetProps) (children: ReactElement list) : ReactElement =
-    BottomSheetInternal { Props = props; Children = children; FixedHeight = false; Held = false; HeaderActions = []; Pinned = []; BodyRef = Some bodyRef; Tall = false; Overline = None }
+    BottomSheetInternal { Props = props; Children = children; FixedHeight = false; Held = false; HeaderActions = []; Pinned = []; BodyRef = Some bodyRef; Tall = false; Overline = None; CustomHead = None }
 
 type private HeldContent = {
     Overline: string option
@@ -295,7 +305,8 @@ let private HeldSheet (props: BottomSheetProps, fixedHeight: bool, overline: str
           Pinned = shown.Pinned
           BodyRef = None
           Tall = false
-          Overline = shown.Overline }
+          Overline = shown.Overline
+          CustomHead = None }
 
 /// Das Sheet für den Inspektor (budgeting-g8s3w): feste Höhe, `headerActions` stehen im Kopf links
 /// neben Schließen, Titel und Unterzeile kürzen statt umzubrechen, `pinned` steht fest zwischen Kopf und
@@ -326,7 +337,58 @@ let tallInspector
           Pinned = pinned
           BodyRef = None
           Tall = true
-          Overline = None }
+          Overline = None
+          CustomHead = None }
+
+/// Sheet mit eigenem Kopf (factsheets-rxszj, Skizze der Steckbriefe am Handy): statt Titel und Schließen steht oben
+/// `head`, eine Zeile 56 px mit Linie `border-subtle` darunter, etwa „‹ Übersicht“ links und „Bearbeiten“ rechts oder
+/// „Abbrechen“, Titel und „Speichern“ (Bausteine `headAction`, `headTitle`). Fast über den ganzen Bildschirm wie
+/// `tallInspector`, der Inhalt scrollt. Nur offen gerendert. `Title` benennt das Sheet nur für den Screenreader.
+let withHead (props: BottomSheetProps) (head: ReactElement list) (children: ReactElement list) : ReactElement =
+    BottomSheetInternal
+        { Props = props
+          Children =
+            Html.h3 [ prop.className "sr-only"; prop.text props.Title ] :: children
+          FixedHeight = true
+          Held = false
+          HeaderActions = []
+          Pinned = []
+          BodyRef = None
+          Tall = true
+          Overline = None
+          CustomHead = Some head }
+
+/// Ein Textknopf im Kopf von `withHead`, 48 px hoch: `Quiet` in `text-secondary` („‹ Übersicht“, „Abbrechen“), `Lead` im
+/// Akzent halbfett („Bearbeiten“, „Speichern“). `busy`: der Aufruf läuft, der Knopf trägt `aria-busy`, ein Tipp tut nichts.
+type HeadActionTone =
+    | Quiet
+    | Lead
+
+let headAction (testId: string) (tone: HeadActionTone) (label: string) (busy: bool) (onClick: unit -> unit) : ReactElement =
+    Html.button [
+        prop.type'.button
+        prop.custom ("data-testid", testId)
+        if busy then prop.ariaBusy true
+        if busy then prop.ariaDisabled true
+        prop.className (
+            match tone with
+            | Quiet -> $"inline-flex min-h-[48px] shrink-0 items-center px-3 {FontSizes.body} {Colors.textSecondary} touch-manipulation"
+            | Lead -> $"inline-flex min-h-[48px] shrink-0 items-center px-3 {FontSizes.body} {Colors.accent} {FontWeights.semibold} touch-manipulation"
+        )
+        prop.onClick (fun _ -> if not busy then onClick ())
+        prop.text label
+    ]
+
+/// Der Titel in der Mitte des Kopfs von `withHead`: Display-Schrift halbfett, gekürzt mit `title`.
+let headTitle (title: string) : ReactElement =
+    Html.div [
+        prop.className $"min-w-0 flex-1 truncate text-center {FontSizes.body} {Fonts.display} {FontWeights.semibold}"
+        prop.title title
+        prop.text title
+    ]
+
+/// Leerer Platz im Kopf von `withHead`, der den Titel mittig hält oder die Knöpfe auseinander schiebt.
+let headSpacer () : ReactElement = Html.div [ prop.className "flex-1" ]
 
 /// Wie `view`, aber der letzte Inhalt samt Fuß bleibt stehen, solange das Sheet ausfährt, und zu ist es nicht
 /// bedienbar: für ein Sheet, dessen Inhalt am Zustand hängt, der beim Schließen wegfällt oder wechselt (Sheet

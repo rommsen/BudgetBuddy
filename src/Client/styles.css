@@ -982,6 +982,25 @@ nav a:focus-visible {
 .input-field.input-mono {
   font-family: var(--font-mono);
 }
+/* Ein Feld in Mono, dessen Baustein keine eigene Klasse annimmt (Datumsfeld „läuft bis“ im Formular eines Steckbriefs,
+   factsheets-rxszj): die Klasse steht am Rahmen um das Feld. */
+.field-mono .input-field {
+  font-family: var(--font-mono);
+}
+/* Kompakte Felder im Panel der Steckbriefe ab 1024 px (factsheets-rxszj, Skizze `.fld`: 38 px, Innenabstand 10 px):
+   ohne Layer wie `.input-field` und `.select-field`, sonst käme der Innenabstand nicht durch. Zusammen mit
+   `Input.Small` (14 px, 36 px Mindesthöhe) ergibt das 38 px. Die Notiz steht dort ebenfalls in 14 px. */
+@media (min-width: 1024px) {
+  .field-compact .input-field,
+  .field-compact .select-field {
+    padding: 8px 10px;
+  }
+  /* Die Notiz bringt aus `Input.textarea` 16 px als Inline-Stil mit (gegen den Zoom am Handy); im kompakten Formular am
+     PC 14 px wie die übrigen Felder. Gegen einen Inline-Stil hilft nur `!important`, die Regel gilt erst ab 1024 px. */
+  .field-compact textarea.input-field {
+    font-size: 14px !important;
+  }
+}
 /* Der große Betrag im Formular "Neue Buchung" (ledger-at63w, Prototyp Version 17): Mono, rechtsbündig,
    ohne Layer wie `.input-field`, damit die Größe von `Input.Large` (`text-lg`) sie nicht überstimmt. */
 .input-field.input-amount-hero {

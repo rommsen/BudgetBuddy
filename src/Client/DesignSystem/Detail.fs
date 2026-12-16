@@ -533,6 +533,66 @@ let backRow (label: string) (closeLabel: string) (onBack: unit -> unit) : ReactE
         ]
     ]
 
+
+/// Ton eines Knopfs im Fuß eines Panels (`panelButton`).
+type PanelButtonTone =
+    /// Gefüllt im Akzent, Text dunkel und halbfett („Speichern“).
+    | PanelLead
+    /// Rand `border-strong` ohne Fläche, Text `text-primary` normal („Abbrechen“, „Bearbeiten“).
+    | PanelPlain
+    /// Wie `PanelLead`, aber 36 px hoch: Hauptknopf im Kopf der Seite Steckbriefe („+ Steckbrief“, Skizze `Main.dc.html`).
+    | PageHeadLead
+
+/// Knopf im Fuß des Panels der Steckbriefe (factsheets-rxszj, Skizze der Steckbriefe): 38 px hoch (`PageHeadLead` im
+/// Kopf der Seite 36 px), Radius 8 px, 14 px, ohne Glow. `busy`: der Aufruf läuft, `aria-busy`, ein Klick tut nichts; `disabled`: eine fremde Sperre. Nur im Panel
+/// ab 1024 px; am Handy stehen Speichern und Abbrechen im Kopf des Sheets (`BottomSheet.headAction`).
+let panelButton (tone: PanelButtonTone) (label: string) (busy: bool) (disabled: bool) (onClick: unit -> unit) : ReactElement =
+    Html.button [
+        prop.type'.button
+        if busy then prop.ariaBusy true
+        if busy then prop.ariaDisabled true
+        prop.disabled disabled
+        prop.onClick (fun _ -> if not busy then onClick ())
+        prop.className (
+            match tone with
+            | PanelLead ->
+                $"inline-flex h-[38px] items-center rounded-[8px] px-4 {FontSizes.sm} {FontWeights.semibold} {Backgrounds.accent} {Colors.onAccent} hover:brightness-110 disabled:opacity-50"
+            | PageHeadLead ->
+                $"inline-flex h-9 items-center rounded-[8px] px-3.5 {FontSizes.sm} {FontWeights.semibold} {Backgrounds.accent} {Colors.onAccent} hover:brightness-110 disabled:opacity-50"
+            | PanelPlain ->
+                $"inline-flex h-[38px] items-center rounded-[8px] border {Borders.strong} bg-transparent px-3.5 {FontSizes.sm} {FontWeights.regular} {Colors.textPrimary} hover:bg-surface-hover disabled:opacity-50"
+        )
+        prop.text label
+    ]
+
+/// Leiser Rückweg oben im Panel (factsheets-rxszj, Skizze der Steckbriefe, Panel „Steckbrief gewählt“): links ein
+/// Textknopf „‹ <label>“ ohne Rand, 36 px hoch, 14 px in `text-secondary`, rechts Schließen mit `Icons.x` (36 × 36 px,
+/// `closeLabel` als Name). Beide rufen `onBack`. Nur im Panel ab 1024 px; am Handy schließt das Sheet.
+let quietBackRow (label: string) (closeLabel: string) (onBack: unit -> unit) : ReactElement =
+    Html.div [
+        prop.className "flex items-center justify-between gap-3 pl-2 pr-3 pt-2.5"
+        prop.children [
+            Html.button [
+                prop.type'.button
+                prop.custom ("data-testid", "detail-back")
+                prop.className $"inline-flex h-9 items-center gap-1 rounded-lg px-2 {FontSizes.sm} {Colors.textSecondary} whitespace-nowrap transition-colors hover:text-text-primary"
+                prop.onClick (fun _ -> onBack ())
+                prop.children [
+                    Html.span [ prop.ariaHidden true; prop.text "‹" ]
+                    Html.span [ prop.text label ]
+                ]
+            ]
+            Html.button [
+                prop.type'.button
+                prop.ariaLabel closeLabel
+                prop.title "Schließen"
+                prop.custom ("data-testid", "detail-back-close")
+                prop.className $"inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg {Colors.textSecondary} transition-colors hover:bg-surface-hover hover:text-text-primary"
+                prop.onClick (fun _ -> onBack ())
+                prop.children [ Icons.x Icons.SM Icons.Default ]
+            ]
+        ]
+    ]
 /// Der Kopf des Details im Panel (ledger-zfj78, Prototyp Version 17 `sh-head`): der Payee als Titel (17 px
 /// halbfett, gedämpft ohne Payee), darunter „<Tag> · <Konto>“ gedämpft, rechts Schließen. Im Sheet stellt
 /// `BottomSheet.view` denselben Kopf (Titel und Unterzeile). Der Titel trägt `data-testid="detail-title"`.

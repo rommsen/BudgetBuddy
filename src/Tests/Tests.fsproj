@@ -266,6 +266,7 @@
     <Compile Include="WithoutYnabSurfaceTests.fs" />
     <Compile Include="FactsheetDeadlineTests.fs" />
     <Compile Include="FactsheetTests.fs" />
+    <Compile Include="FactsheetsPageTests.fs" />
     <Compile Include="Main.fs" />
   </ItemGroup>
 

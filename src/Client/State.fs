@@ -35,6 +35,9 @@ type Model = {
     // Die Reports (budgeting-jjy6p).
     Reports: Components.Reports.Types.Model
 
+    // Die Steckbriefe (factsheets-rxszj).
+    Factsheets: Components.Factsheets.Types.Model
+
     // Wohin „Zurück“ aus den Einstellungen führt: die zuletzt offene Seite davor (design-system-k6kfw).
     SettingsReturn: Page
 }
@@ -81,6 +84,7 @@ type Msg =
     | BudgetMsg of Components.Budget.Types.Msg
     | OverviewMsg of Components.Overview.Types.Msg
     | ReportsMsg of Components.Reports.Types.Msg
+    | FactsheetsMsg of Components.Factsheets.Types.Msg
 
     // Übergänge aus Übersicht und Seitenleiste (design-system-k6kfw)
     /// Konto aus Seitenleiste oder Übersicht: das Kassenbuch öffnet mit diesem Konto.
@@ -250,6 +254,9 @@ let rec pageLoadCmd (page: Page) : Cmd<Msg> =
             Cmd.map ReportsMsg (Cmd.ofMsg (Components.Reports.Types.Entered (Client.BerlinDate.today ())))
             Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.EnsureCategoriesFresh)
         ]
+    | Factsheets ->
+        // Bei jedem Betreten von vorn mit dem Berliner Tag: Lesemodell und Personen (factsheets-rxszj).
+        Cmd.map FactsheetsMsg (Cmd.ofMsg (Components.Factsheets.Types.Entered (Client.BerlinDate.today ())))
     | Review ->
         // Die Schlange wird bei jedem Betreten neu gelesen (ledger-v6s7c).
         Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.ReviewOpened)
@@ -404,6 +411,7 @@ let isPageReady (model: Model) : bool =
     | BudgetTargetCheck -> notLoading model.Budget.TargetCheck.Data
     | BudgetCategories -> notLoading model.Budget.CategoryAdmin.Groups
     | Reports -> notLoading model.Reports.Report
+    | Factsheets -> notLoading model.Factsheets.Overview
     | Review ->
         match model.Ledger.Review with
         | Some review -> notLoading review.Queue && notLoading model.Ledger.Accounts
@@ -491,6 +499,7 @@ let init () : Model * Cmd<Msg> =
         Budget = Components.Budget.State.init ()
         Overview = Components.Overview.Types.init
         Reports = Components.Reports.Types.initAt (Client.BerlinDate.today ())
+        Factsheets = Components.Factsheets.Types.initAt (Client.BerlinDate.today ())
         SettingsReturn = Overview
     }
 
@@ -1055,6 +1064,10 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
         | None -> model, Cmd.none
 
     | ReportsMsg (Components.Reports.Types.OpenDrillEntry entryId) -> model, Cmd.ofMsg (NavigateTo (LedgerEntry entryId))
+
+    | FactsheetsMsg factsheetsMsg ->
+        let factsheets', cmd = Components.Factsheets.State.update factsheetsMsg model.Factsheets
+        { model with Factsheets = factsheets' }, Cmd.map FactsheetsMsg cmd
 
     | ReportsMsg reportsMsg ->
         let reports', cmd = Components.Reports.State.update reportsMsg model.Reports

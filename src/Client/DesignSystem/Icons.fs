@@ -189,6 +189,15 @@ let book (size: IconSize) (color: IconColor) =
 let pie (size: IconSize) (color: IconColor) =
     protoIcon size color [ Svg.path [ svg.d "M12 3v9h9" ]; Svg.circle [ svg.cx 12; svg.cy 12; svg.r 9 ] ]
 
+/// Ausweis: der Ort Steckbrief (factsheets-rxszj, Skizze der Steckbriefe): Rechteck mit Kopf und zwei Linien.
+let idCard (size: IconSize) (color: IconColor) =
+    protoIcon
+        size
+        color
+        [ Svg.rect [ svg.x 3; svg.y 5; svg.width 18; svg.height 14; svg.rx 2 ]
+          Svg.circle [ svg.cx 8.5; svg.cy 11; svg.r 2 ]
+          Svg.path [ svg.d "M5.5 16c.6-1.6 1.7-2.4 3-2.4s2.4.8 3 2.4M14 10h4M14 13h3" ] ]
+
 /// Balken: der Ort Reports (budgeting-jjy6p). Drei Balken auf einer Grundlinie, im Strich der übrigen Orte.
 let bars (size: IconSize) (color: IconColor) =
     protoIcon size color [ Svg.path [ svg.d "M4 20h16" ]; Svg.path [ svg.d "M7 16v-5M12 16V6M17 16v-8" ] ]

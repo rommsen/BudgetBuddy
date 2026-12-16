@@ -17,6 +17,7 @@
 import { HANDY_WIDTH, measure, PC_WIDTH, settle } from "./layout-invariants.mjs";
 import { mockCapture } from "./ledger-capture-fixture.mjs";
 import { mockReport } from "./report-fixture.mjs";
+import { mockFactsheets } from "./factsheet-fixture.mjs";
 import { buildAccountsFixture, buildBalancesFixture, buildCategoriesFixture, buildEntryFixture, CATEGORY_IDS, fixtureGuid, mockFilterBarApi, mockRunningMirror } from "./ledger-filter-bar.mjs";
 
 /// Die schmalste Breite, für die der Styleguide verlangt, dass alles im Bild bleibt (§2, Zeile 2 der Handy-Zeile).
@@ -1457,6 +1458,77 @@ export const STATES = [
         await page.locator(`[data-testid="${shell}"] [data-testid="report-drill-entry"]`).first().waitFor();
       }
     },
+  },
+  // factsheets-rxszj: die Seite Steckbriefe, neu ohne Wegfall (kein bestehender Zustand zeigt die Seite, ihr Panel oder
+  // ihre Sheets). Übersicht: am PC Karten in zwei Spalten mit Sammeltopf, Chips und Umschalter in einer Zeile, rechts das
+  // Panel mit „Nächste Termine“ und dem Korb (erste Gruppe „Versicherungen“ mit langem Namen offen, „Ausgeblendet“ auf),
+  // unten „Beendet“ auf; am Handy der Korb als Sheet mit derselben Gliederung.
+  {
+    name: "steckbriefe",
+    route: "/steckbriefe",
+    widths: [HANDY_WIDTH, PC_WIDTH],
+    mock: async (page) => {
+      await mockApp(page);
+      await mockFactsheets(page);
+    },
+    open: async (page, { mobile }) => {
+      await page.locator('[data-testid="factsheet-card"]').first().waitFor();
+      if (mobile) {
+        await page.locator('[data-testid="factsheet-inbox-entry"]').click();
+      } else {
+        await page.locator('[data-testid="factsheet-ended-toggle"]').click();
+      }
+      const inbox = page.locator('[data-testid="factsheet-inbox"]').filter({ visible: true });
+      // Die erste Gruppe („Versicherungen“) steht beim Betreten offen wie in der Skizze.
+      await inbox.locator('[data-testid="factsheet-inbox-row"]').first().waitFor();
+      await inbox.locator('[data-testid="factsheet-not-needed-toggle"]').click();
+      await inbox.locator('[data-testid="factsheet-unmark"]').first().waitFor();
+    },
+  },
+  // factsheets-rxszj: ein Steckbrief gewählt, am PC im Panel (Termin bald in Gelb, Links), am Handy als Sheet mit
+  // Portal und Kündigen als zwei Knöpfen.
+  {
+    name: "steckbriefe-gewaehlt",
+    route: "/steckbriefe",
+    widths: [HANDY_WIDTH, PC_WIDTH],
+    mock: async (page) => {
+      await mockApp(page);
+      await mockFactsheets(page);
+    },
+    open: async (page) => {
+      await page.locator('[data-testid="factsheet-card"]', { hasText: "Lindwurm" }).click();
+      await page.locator('[data-testid="factsheet-detail"]').filter({ visible: true }).waitFor();
+    },
+  },
+  // factsheets-rxszj: das Formular „Steckbrief bearbeiten“ mit Fehlern am Feld (Anbieter leer, Link ohne http), am PC im
+  // Panel mit Fuß, am Handy als Sheet mit „Speichern“ im Kopf (Felder 48 px, Schrift 16 px).
+  {
+    name: "steckbriefe-bearbeiten",
+    route: "/steckbriefe",
+    widths: [HANDY_WIDTH, PC_WIDTH],
+    mock: async (page) => {
+      await mockApp(page);
+      await mockFactsheets(page);
+    },
+    open: async (page, { mobile }) => {
+      await page.locator('[data-testid="factsheet-card"]', { hasText: "Lindwurm" }).click();
+      await page.getByRole("button", { name: "Bearbeiten", exact: true }).locator("visible=true").click();
+      const form = page.locator('[data-testid="factsheet-form"]').filter({ visible: true });
+      await form.getByLabel("Anbieter").fill("");
+      await form.getByLabel("Portal-Link").fill("portal.example");
+      if (mobile) await page.locator('[data-testid="factsheet-sheet-save"]').click();
+      else await page.getByRole("button", { name: "Speichern", exact: true }).locator("visible=true").click();
+      await form.locator('[aria-invalid="true"]').first().waitFor();
+      // Verifier-Fund in Iteration 2 von factsheets-rxszj: Felder, die die Skizze in Mono zeichnet (`fld mono`), standen in
+      // Sans, weil die ungeschichtete Regel `.input-field` die Klasse `font-mono` überstimmt. Geprüft wird die berechnete
+      // Schrift, nicht die Klasse.
+      for (const id of ["factsheet-field-number", "factsheet-field-runs-until", "factsheet-field-renews", "factsheet-field-notice"]) {
+        const family = await form.locator(`#${id}`).evaluate((el) => getComputedStyle(el).fontFamily);
+        if (!/mono/i.test(family)) throw new Error(`#${id} steht nicht in Mono: ${family}`);
+      }
+    },
+    primary: (page) =>
+      page.locator('[data-testid="factsheet-sheet-save"]:visible, [data-testid="factsheet-panel"] button:has-text("Speichern")').first(),
   },
   // budgeting-q4v8n, budgeting-c4ve4: die Seite Targets prüfen mit langen Namen, Knöpfen je Zeile und Mini-Balken.
   {

@@ -1,0 +1,71 @@
+// scripts/steckbriefe.test.mjs
+//
+// factsheets-rxszj: die Seite Steckbriefe. Der eine Happy Path im Browser am Handy (412 px, Touch): über die Leiste
+// unten hin, den Eingangskorb als Sheet öffnen, an einer Kategorie „+ Steckbrief“, Anbieter und Frist tippen, speichern,
+// die neue Karte steht in der Übersicht. Reihenfolge, Filter, Sammeltopf, Termin, Formular und Fehler am Feld prüft .NET
+// (`FactsheetsPageTests.fs`), das Layout der Sweep (Zustände `steckbriefe*`). Die API ist gemockt
+// (`factsheet-fixture.mjs`, erfundene Daten).
+//
+// Ausführen: npm run test:scripts -- scripts/steckbriefe.test.mjs
+
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+import { getFreePort, startFrontend, stopServer } from "./screenshot-route.mjs";
+import { stateNamed } from "./layout-states.mjs";
+import { mockFactsheets } from "./factsheet-fixture.mjs";
+
+let frontend;
+let port;
+let browser;
+
+before(async () => {
+  port = await getFreePort();
+  frontend = await startFrontend(port);
+  browser = await chromium.launch();
+});
+after(async () => {
+  if (browser) await browser.close();
+  await stopServer(frontend, port);
+});
+
+test("[flow:steckbrief] Aus dem Eingangskorb einen Steckbrief anlegen, die neue Karte steht in der Übersicht", async () => {
+  const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  page.setDefaultTimeout(20000);
+  try {
+    await page.route("**/api/**", (r) => r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"nicht gemockt"}' }));
+    await stateNamed("uebersicht").mock(page);
+    const state = await mockFactsheets(page);
+    await page.goto(`http://127.0.0.1:${port}/#/`, { waitUntil: "load" });
+    await page.locator('nav[aria-label="Orte"]').filter({ visible: true }).getByRole("button", { name: "Steckbrief" }).tap();
+    await page.waitForURL(/#\/steckbriefe$/);
+    await page.locator('[data-testid="factsheet-card"]').first().waitFor();
+
+    await page.locator('[data-testid="factsheet-inbox-entry"]').tap();
+    const inbox = page.locator('[data-testid="factsheet-inbox"]').filter({ visible: true });
+    // Die erste Gruppe („Versicherungen“) steht beim Betreten offen.
+    await inbox.getByRole("button", { name: "Hausrat: Steckbrief anlegen" }).tap();
+
+    const form = page.locator('[data-testid="factsheet-form"]').filter({ visible: true });
+    await form.waitFor();
+    assert.equal(await form.locator("#factsheet-field-category").inputValue(), state.inbox[0].CategoryId, "Kategorie vorbelegt");
+    await form.getByLabel("Anbieter").fill("Beispiel Hausrat AG");
+    const notice = form.locator("#factsheet-field-notice");
+    assert.equal(await notice.getAttribute("inputmode"), "numeric", "Zahlenfeld ohne Vorzeichen");
+    await notice.tap();
+    await notice.fill("3");
+    // Die Einheit der Frist nimmt dem Feld den Fokus nicht: die Tastatur bleibt offen.
+    await form.locator('[data-testid="factsheet-notice-unit"]', { hasText: "Wochen" }).tap();
+    assert.equal(await page.evaluate(() => document.activeElement?.id), "factsheet-field-notice", "Fokus bleibt im Feld");
+
+    await page.locator('[data-testid="factsheet-sheet-save"]').tap();
+    await page.locator('[data-testid="factsheet-detail"]').filter({ visible: true }).waitFor();
+    assert.equal(state.saves.length, 1, "einmal gespeichert");
+    assert.deepEqual(state.saves[0].NoticePeriod, { Count: 3, Unit: "NoticeWeeks" });
+    await page.locator('[data-testid="factsheet-sheet-back"]').tap();
+    await page.locator('[data-testid="factsheet-card"]', { hasText: "Beispiel Hausrat AG" }).waitFor();
+  } finally {
+    await context.close();
+  }
+});

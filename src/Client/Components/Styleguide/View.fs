@@ -2094,6 +2094,30 @@ let private BottomSheetDemo () =
                 BottomSheet.optionRow "Älteste zuerst" false ignore
             ]
         ]
+        subTitle "Kopf eines Sheets (BottomSheet.withHead)"
+        note "Sheet fast über den ganzen Bildschirm mit eigenem Kopf statt Titel und Schließen (factsheets-rxszj): Detail eines Steckbriefs mit „‹ Übersicht“ und „Bearbeiten“, Formular mit „Abbrechen“, Titel und „Speichern“. Hier nur die Kopfzeilen."
+        Html.div [
+            prop.custom ("data-ds-card-name", "BottomSheet.withHead")
+            prop.className "flex max-w-sm flex-col gap-2"
+            prop.children [
+                Html.div [
+                    prop.className "flex min-h-14 items-center gap-1 border-b border-border-subtle px-1 py-1"
+                    prop.children [
+                        BottomSheet.headAction "styleguide-head-back" BottomSheet.Quiet "‹ Übersicht" false ignore
+                        BottomSheet.headSpacer ()
+                        BottomSheet.headAction "styleguide-head-edit" BottomSheet.Lead "Bearbeiten" false ignore
+                    ]
+                ]
+                Html.div [
+                    prop.className "flex min-h-14 items-center gap-1 border-b border-border-subtle px-1 py-1"
+                    prop.children [
+                        BottomSheet.headAction "styleguide-head-cancel" BottomSheet.Quiet "Abbrechen" false ignore
+                        BottomSheet.headTitle "Steckbrief bearbeiten"
+                        BottomSheet.headAction "styleguide-head-save" BottomSheet.Lead "Speichern" false ignore
+                    ]
+                ]
+            ]
+        ]
         subTitle "Rückfrage im Sheet (BottomSheet.confirmDanger)"
         note "Vor einer zerstörenden Aktion am Handy, das Gegenstück zu Modal.confirmDanger. Steht als Block im Sheet, role alertdialog mit aria-labelledby, ohne aria-modal (im Fluss des Sheets, keine Fokusfalle). Beim Öffnen hat Abbrechen den Fokus, Escape bricht ab. Nach dem Schließen geht der Fokus auf den Knopf, der die Rückfrage geöffnet hat (ReturnFocus): nach Abbrechen ist er wieder bedienbar, nach dem Bestätigen dreht er mit dem laufenden Aufruf. Das nur, wenn der Fokus beim Schließen noch in der Rückfrage lag oder auf body gefallen ist; schließt sie, weil im Feld darüber getippt wurde, bleibt der Fokus im Feld. Höchstens eine Rückfrage zugleich. Beispiel: Target entfernen. Steht auch außerhalb eines Sheets im Fluss einer Karte: „Bank trennen“ der Karte Comdirect."
         Html.div [
@@ -2905,6 +2929,18 @@ let private SegmentedDemo () =
                         AriaLabel = Some "Betrag im Beispiel"
                         ClassName = Some (Input.amountFieldClass true false) }
                 caption "KeepsFocus: das Segment nimmt dem Betragsfeld den Fokus nicht (preventDefault auf mousedown), am Handy bleibt die Tastatur offen. Ausgabe oder Einnahme im Sheet Betrag und in Neue Buchung."
+                Segmented.viewCompact
+                    "demo-segmented-compact"
+                    "Sortieren"
+                    Segmented.Fit
+                    [ Segmented.segment "nach Kategorie" true ignore; Segmented.segment "nächste Kündigung" false ignore ]
+                Segmented.viewCompact
+                    "demo-segmented-compact-fill"
+                    "Art"
+                    Segmented.Fill
+                    [ for label in [ "Versicherung"; "Abo"; "Vertrag"; "frei" ] do
+                          Segmented.segment label (label = "Versicherung") ignore ]
+                caption "viewCompact: kompakte Leiste der Steckbriefe, am PC 32 px und normal, am Handy 48 px. Fit mit Trennlinie und 13 px für „Sortieren“ neben den Chips, Fill ohne Trennlinie und mit 12 px für Art, Zustand und Fristeinheit im Formular."
                 Html.div [
                     prop.className "grid grid-cols-6 gap-1"
                     prop.children [
@@ -2958,6 +2994,12 @@ let private chipBarSection =
                     ChipBar.chip { Label = "Filter löschen"; IsActive = false; OnClick = ignore; OnRemove = None }
                     Input.searchFieldCompact "styleguide-search-compact" "Buchungen durchsuchen" "Suchen…" "" ignore
                 ]
+                // chipCompact (factsheets-rxszj): Filter nach Art der Seite Steckbriefe, eine Zeile ohne Umbruch.
+                ChipBar.compactRow
+                    "styleguide-chips-compact"
+                    [ ChipBar.chipCompact (Some 8) { Label = "Alle"; IsActive = true; OnClick = ignore; OnRemove = None }
+                      ChipBar.chipCompact (Some 1) { Label = "Versicherung"; IsActive = false; OnClick = ignore; OnRemove = None }
+                      ChipBar.chipCompact (Some 4) { Label = "sonstiger Vertrag"; IsActive = false; OnClick = ignore; OnRemove = None } ]
             ]
         ]
     ]
@@ -3241,6 +3283,17 @@ let private DetailDemo () =
             // Rückweg oben im Panel (design-system-y63wj): zurück zur Monatsübersicht im Budget und zur Übersicht im Kassenbuch.
             Detail.backRow "Dezember 2026" "Panel schließen" ignore
             Detail.backRow "Übersicht" "Panel schließen" ignore
+            // Leiser Rückweg im Panel der Steckbriefe (factsheets-rxszj): Textknopf ohne Rand in text-secondary.
+            Detail.quietBackRow "Übersicht" "Panel schließen" ignore
+            // Knöpfe im Fuß des Panels der Steckbriefe (factsheets-rxszj): 38 px, Radius 8 px, ohne Glow.
+            Html.div [
+                prop.className "flex gap-2 px-4"
+                prop.children [
+                    Detail.panelButton Detail.PanelLead "Speichern" false false ignore
+                    Detail.panelButton Detail.PanelPlain "Abbrechen" false false ignore
+                    Detail.panelButton Detail.PageHeadLead "+ Steckbrief" false false ignore
+                ]
+            ]
             Detail.amountRow (Detail.amountButton -48.12m "EUR" "Betrag bearbeiten" (Some ignore)) (Detail.reviewStatus (not reviewed))
             Detail.reviewButton
                 (if reviewed then "Als ungeprüft markieren" else "Geprüft")

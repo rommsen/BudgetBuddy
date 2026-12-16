@@ -99,6 +99,42 @@ let clearAllButton (onClick: unit -> unit) : ReactElement =
         prop.text "Alle Filter löschen"
     ]
 
+/// Ein kompakter Filter-Chip nach der Skizze der Steckbriefe (factsheets-rxszj): eine Pille mit Rand, 14 px normal am
+/// PC (13 px am Handy), 32 px hoch am PC und 48 px Trefferfläche am Handy, `count` in Mono dahinter in derselben Farbe.
+/// Aktiv mit Rand und Text im Akzent auf 10 % Akzent, sonst Rand `border` und Text `text-primary`. Ohne Entfernen.
+let chipCompact (count: int option) (props: ChipProps) : ReactElement =
+    Html.button [
+        prop.type' "button"
+        prop.ariaPressed props.IsActive
+        prop.onClick (fun _ -> props.OnClick ())
+        prop.className (
+            if props.IsActive then
+                $"inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border min-h-[48px] md:min-h-0 md:h-8 px-3.5 {FontSizes.compact} md:text-sm {FontWeights.regular} {Backgrounds.accentSubtle} {Borders.accent} {Colors.accent}"
+            else
+                $"inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border min-h-[48px] md:min-h-0 md:h-8 px-3.5 {FontSizes.compact} md:text-sm {FontWeights.regular} bg-transparent {Borders.default'} {Colors.textPrimary} hover:bg-surface-hover"
+        )
+        prop.children [
+            Html.span [ prop.text props.Label ]
+            match count with
+            | Some n ->
+                Html.span [
+                    prop.custom ("data-testid", "chip-count")
+                    prop.className $"{Fonts.mono} opacity-80"
+                    prop.text (string n)
+                ]
+            | None -> ()
+        ]
+    ]
+
+/// Eine Zeile kompakter Chips (`chipCompact`) ohne Umbruch: am Handy waagrecht scrollbar, am PC in einer Zeile. Nicht
+/// sticky, anders als `bar`.
+let compactRow (testId: string) (children: ReactElement list) : ReactElement =
+    Html.div [
+        prop.custom ("data-testid", testId)
+        prop.className "flex items-center gap-2 overflow-x-auto py-1 -mx-1 px-1"
+        prop.children children
+    ]
+
 let private barClassName =
     "ledger-filter-bar flex items-center gap-2 overflow-x-auto md:flex-wrap md:overflow-visible py-1 -mx-1 px-1"
 
