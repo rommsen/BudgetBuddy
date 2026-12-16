@@ -10,7 +10,7 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 5
+- **Backlog:** 6
 - **Todo:** 0
 - **Doing:** 0
 - **Done:** 65
@@ -59,6 +59,7 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
+- **infrastructure-xwkss** — Vergleich Skizze gegen BB per Skript, je data-testid und Breite Klassen und berechnete Stile, für Worker und Verifier (feature) — `backlog/infrastructure-xwkss-skizzen-vergleich-per-skript.md`
 - **infrastructure-wva2t** — Skizzen als HTML mit BBs gebautem CSS im Repo, damit der Worker sie nur noch nach Feliz überträgt und der Abgleich per Skript läuft (feature) — `backlog/infrastructure-wva2t-skizzen-als-html-mit-bb-css.md`
 - **infrastructure-p4wa4** — README-Delta-Gate, Liste „ganz nachlesen“ über die ganze README (chore) — `backlog/infrastructure-p4wa4-readme-nachlesen-ganze-readme.md`
 - **infrastructure-hgbey** — "Kann-Sammlung infrastructure" (chore) — `backlog/infrastructure-hgbey-kann-sammlung-infrastructure.md`

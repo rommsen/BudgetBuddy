@@ -5,6 +5,25 @@ Newest entries on top.
 
 ---
 
+## 2026-12-16 13:29 -- Modeling / Refined: infrastructure-wva2t - Skizzen als HTML mit BBs gebautem CSS im Repo
+
+**Type:** Modeling / Refine
+**BC:** infrastructure
+**Status after:** todo
+**Summary:** Roman entschied: Skizze bleibt nach dem Bau als Beleg, Vergleich nur während der Task; neue Tokens als markierte Ausnahme im data-neu-token-Block. Festgelegt: eine Datei je Ansicht, eigener CSS-Build mit @source not design/ für die Produktion, Wächter auf HTML, data-ds-Wächter, Export als Artifact.
+**Split into:** infrastructure-xwkss (Vergleichsskript)
+
+---
+
+## 2026-12-16 13:29 -- Modeling / Captured: infrastructure-xwkss - Vergleich Skizze gegen BB per Skript, je data-testid und Breite Klassen und berechnete Stile, für Worker und Verifier
+
+**Type:** Modeling / Capture
+**BC:** infrastructure
+**Filed to:** backlog
+**Summary:** Vergleich Skizze gegen BB je data-testid und Breite per Skript, abgespalten aus infrastructure-wva2t.
+
+---
+
 ## 2026-12-16 13:05 -- Modeling / Dismissed: infrastructure-wqkpe
 
 **Type:** Modeling / Dismiss
