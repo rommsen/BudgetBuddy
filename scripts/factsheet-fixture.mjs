@@ -39,6 +39,17 @@ const sheet = (n, o) => ({
 
 const cancelBy = (lastDays, periodMonths) => ({ CancelBy: [day(lastDays, periodMonths), day(lastDays)] });
 
+/// Ein Steckbrief im Lesemodell an einer beliebigen Kategorie `categoryId` (factsheets-zpdet: Zeile im Kategorie-Detail
+/// des Budgets, dessen Kategorien andere Ids haben). `o` wie bei den Steckbriefen der Skizze.
+export const factsheetOn = (n, categoryId, o) => {
+  const view = sheet(n, o);
+  return { ...view, Factsheet: { ...view.Factsheet, CategoryId: categoryId } };
+};
+
+/// Kündigen bis in `lastDays` Tagen, Periode `periodMonths` Monate danach.
+export const cancelByIn = cancelBy;
+
+
 /// Die Steckbriefe der Skizze in der Folge von BBs Kategorienliste.
 const FACTSHEETS = () => [
   sheet(1, { category: "Haftpflicht", group: "Versicherungen", kind: "Insurance", provider: "Lindwurm Versicherung", amount: 118,

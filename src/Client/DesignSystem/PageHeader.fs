@@ -125,7 +125,7 @@ let calm (title: string) (subtitle: string option) (actions: ReactElement list) 
 
 /// „Zurück“ mit Pfeil nach links im Kopf einer Unterseite (Prototyp `.back`): Text 14 px in `text-secondary`,
 /// am Handy 48 px hoch (Styleguide §7.15), am PC 44 px. `ariaLabel` nennt das Ziel, etwa „Zurück zum Budget“.
-let backButtonFor (ariaLabel: string option) (onClick: unit -> unit) =
+let private backButtonWith (text: string) (ariaLabel: string option) (onClick: unit -> unit) =
     Html.button [
         prop.type' "button"
         prop.custom ("data-testid", "page-back")
@@ -139,9 +139,16 @@ let backButtonFor (ariaLabel: string option) (onClick: unit -> unit) =
         prop.onClick (fun _ -> onClick ())
         prop.children [
             Client.DesignSystem.Icons.arrowLeft Client.DesignSystem.Icons.SM Client.DesignSystem.Icons.Default
-            Html.span [ prop.text "Zurück" ]
+            Html.span [ prop.text text ]
         ]
     ]
+
+let backButtonFor (ariaLabel: string option) (onClick: unit -> unit) = backButtonWith "Zurück" ariaLabel onClick
+
+/// „Zurück“ mit dem Namen des Ausgangspunkts statt „Zurück“ („‹ Budget“, „‹ Steckbriefe“), sonst wie `backButtonFor`.
+/// Nach einem Sprung zwischen Budget, Steckbriefen und Kassenbuch (factsheets-zpdet); `ariaLabel` nennt das Ziel
+/// („Zurück zum Budget“, `Types.backLabel`).
+let backButtonNamed (name: string) (ariaLabel: string) (onClick: unit -> unit) = backButtonWith name (Some ariaLabel) onClick
 
 let backButton (onClick: unit -> unit) = backButtonFor None onClick
 

@@ -17,7 +17,7 @@
 import { HANDY_WIDTH, measure, PC_WIDTH, settle } from "./layout-invariants.mjs";
 import { mockCapture } from "./ledger-capture-fixture.mjs";
 import { mockReport } from "./report-fixture.mjs";
-import { mockFactsheets } from "./factsheet-fixture.mjs";
+import { cancelByIn, factsheetOn, mockFactsheets } from "./factsheet-fixture.mjs";
 import { buildAccountsFixture, buildBalancesFixture, buildCategoriesFixture, buildEntryFixture, CATEGORY_IDS, fixtureGuid, mockFilterBarApi, mockRunningMirror } from "./ledger-filter-bar.mjs";
 
 /// Die schmalste Breite, für die der Styleguide verlangt, dass alles im Bild bleibt (§2, Zeile 2 der Handy-Zeile).
@@ -55,6 +55,11 @@ async function mockApp(page) {
   await page.route("**/api/RulesApi/testRuleOnEntry", (r) => json(r, { Ok: true }));
   // budgeting-w9yt4: ohne Pins; der Pin-Knopf im Kategorie-Detail steht damit in jedem Zustand des Budgets.
   await page.route("**/api/BudgetApi/getPinnedCategories", (r) => json(r, { Ok: [] }));
+  // factsheets-zpdet: das Budget liest beim Betreten die Steckbriefe für die Zeile im Kategorie-Detail. Ohne Steckbrief
+  // und ohne Eingangskorb fehlt die Zeile; `budget-buchungen` zeigt sie.
+  await page.route("**/api/FactsheetApi/getFactsheetOverview", (r) =>
+    json(r, { Ok: { Factsheets: [], CategoriesWithoutFactsheet: [], NoFactsheetNeeded: [] } })
+  );
   // budgeting-ffjk9: das stille Nachziehen nach jedem gelesenen Monat (Budget-Seite und Übersicht).
   await page.route("**/api/BudgetApi/syncBudgetMonth", (r) => json(r, { Ok: "MonthUnchanged" }));
   await page.route("**/api/BudgetApi/getTargetCheck", (r) => json(r, { Ok: { Month: "2026-11-01", Today: "2026-11-06", Categories: [] } }));
@@ -1292,6 +1297,22 @@ export const STATES = [
         const table = await page.locator('[data-testid="budget-page"] table').filter({ visible: true }).count();
         if (table === 0) throw new Error(`Budget-Tabelle bei ${width} px nicht sichtbar`);
       }
+    },
+    // factsheets-zpdet: die Zeile zum Steckbrief zwischen Kopf und Tabs kommt erst mit dem Lesemodell der Steckbriefe.
+    // Bis dahin hält ein Platzhalter ihren Platz, Tabs und Inhalt springen beim Eintreffen nicht (Invariante 9).
+    deferred: {
+      api: "**/api/FactsheetApi/getFactsheetOverview",
+      body: {
+        Ok: {
+          Factsheets: [
+            factsheetOn(40, guid(1), { category: "Essen", group: "Alltag", kind: "Insurance", provider: "Lindwurm Versicherung mit einem sehr langen Namen",
+              deadline: cancelByIn(16, 3) }),
+          ],
+          CategoriesWithoutFactsheet: [],
+          NoFactsheetNeeded: [],
+        },
+      },
+      loaded: (page) => page.locator('[data-testid="inspector-factsheet"]').filter({ visible: true }),
     },
   },
   // budgeting-x4k7p, budgeting-v6m3z: Tab Historie mit langem Fehlgrund und Ausgaben-Balken. Am Handy ist der erste

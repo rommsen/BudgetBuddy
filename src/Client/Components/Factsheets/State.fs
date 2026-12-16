@@ -38,6 +38,10 @@ let unmarkNoAnswerText = "Keine Antwort vom Server. Ob „Zurückholen“ angeko
 let isNoAnswer (message: string) : bool =
     message = saveNoAnswerText || message = deleteNoAnswerText || message = markNoAnswerText || message = unmarkNoAnswerText
 
+/// Wie lange der Sammeltopf nach dem Sprung hervorgehoben bleibt, in ms: etwas länger als `Feedback.flash` (0,7 s).
+[<Literal>]
+let potHighlightMs = 1200
+
 let private loadOverviewCmd (ports: FactsheetPorts) (version: int) : Cmd<Msg> =
     let pending = ports.LoadOverview ()
     Cmd.OfAsync.either (fun () -> pending) () (fun r -> OverviewLoaded (version, r)) (fun ex ->
@@ -59,20 +63,51 @@ let private withForm (model: Model) (f: FactsheetForm -> FactsheetForm) : Model 
 
 let updateWith (ports: FactsheetPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> =
     match msg with
+    | Entered today when model.EntryTarget = Some BackToPage ->
+        // Zurück an den Ausgangspunkt (factsheets-zpdet): gewählter Steckbrief, Sortierung, Filter und Klappen bleiben,
+        // ein geladener Stand bleibt stehen und wird still neu gelesen.
+        let back =
+            { model with
+                Today = today
+                EntryTarget = None
+                HighlightPot = None
+                RereadError = None
+                Overview =
+                    match model.Overview with
+                    | Success _ as loaded -> loaded
+                    | _ -> Loading }
+        reread ports back
     | Entered today ->
-        // Ein offenes Formular bleibt beim Wiederbetreten mit seinen Eingaben stehen; alles andere beginnt von vorn.
+        // Ein offenes Formular bleibt beim Wiederbetreten mit seinen Eingaben stehen; alles andere beginnt von vorn. Ein
+        // Sprung aus dem Budget (factsheets-zpdet) wählt einen Steckbrief, öffnet „Neuer Steckbrief“ oder zielt auf einen
+        // Sammeltopf.
         let panel =
-            match model.Panel with
-            | Form _ as form -> form
+            match model.EntryTarget, model.Panel with
+            | Some (OpenFactsheet id), _ -> Reading id
+            | Some (NewFactsheetFor categoryId), _ -> Form (newForm (Some categoryId))
+            | Some (ShowPot _), _ -> Idle
+            | _, (Form _ as form) -> form
             | _ -> Idle
         let fresh =
             { initAt today with
                 Overview = Loading
                 Persons = Loading
                 Panel = panel
-                OverviewReadVersion = model.OverviewReadVersion }
+                OverviewReadVersion = model.OverviewReadVersion
+                HighlightPot =
+                    match model.EntryTarget with
+                    | Some (ShowPot categoryId) -> Some categoryId
+                    | _ -> None }
         let model, readCmd = reread ports fresh
         { model with FirstReadVersion = Some model.OverviewReadVersion }, Cmd.batch [ readCmd; loadPersonsCmd ports ]
+    | EnterWith target -> { model with EntryTarget = Some target }, Cmd.none
+    | PotRevealed ->
+        // Die Hervorhebung (`Feedback.flash`, rund 0,7 s) darf auslaufen, dann nimmt die Seite die Klasse ab.
+        model, Cmd.OfAsync.perform (fun () -> Async.Sleep potHighlightMs) () (fun () -> PotHighlightEnded)
+    | PotHighlightEnded -> { model with HighlightPot = None }, Cmd.none
+    // Die Sprünge ins Budget und ins Kassenbuch führt die Wurzel aus (`State.fs`), die Seite bleibt, wie sie ist.
+    | ShowCategoryInBudget _
+    | ShowCategoryEntries _ -> model, Cmd.none
     | Reload ->
         // Nach einem Ladefehler von vorn mit Skelett; nach einem gescheiterten Nachlesen bleibt der Stand stehen.
         let model =

@@ -316,7 +316,7 @@ let private routingTests =
                   Budget = { Components.Budget.Types.init () with Month = month }
                   Overview = Components.Overview.Types.init
                   Reports = Components.Reports.Types.initAt (System.DateTime(2026, 12, 1))
-                  Factsheets = Components.Factsheets.Types.initAt (System.DateTime(2026, 12, 1)); SettingsReturn = Types.Page.Overview }
+                  Factsheets = Components.Factsheets.Types.initAt (System.DateTime(2026, 12, 1)); SettingsReturn = Types.Page.Overview; Linking = State.noLinking }
             Expect.isFalse (State.isPageReady (model Loading)) "lädt"
             Expect.isTrue (State.isPageReady (model (Success monthK7wmd))) "geladen"
             Expect.isTrue (State.isPageReady (model (Failure "x"))) "Fehler ist auch fertig"
@@ -401,7 +401,9 @@ let private searchStateTests =
         test "Der Seitenaufruf läuft über das Betreten, nicht direkt über das Laden" {
             let mutable msgs = []
             State.pageLoadCmd Budget |> List.iter (fun sub -> sub (fun msg -> msgs <- msg :: msgs))
-            Expect.equal msgs [ State.BudgetMsg PageEntered ] "Suche wird beim Betreten geleert"
+            // Daneben liest die Wurzel die Steckbriefe für die Zeile im Kategorie-Detail (factsheets-zpdet).
+            let budgetMsgs = msgs |> List.filter (function State.BudgetMsg _ -> true | _ -> false)
+            Expect.equal budgetMsgs [ State.BudgetMsg PageEntered ] "Suche wird beim Betreten geleert"
         }
     ]
 

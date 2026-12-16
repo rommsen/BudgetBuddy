@@ -5,7 +5,7 @@ Die **Steckbriefe**: an einem Ort sehen, welche Verträge und Finanzdinge es gib
 Laufzeit, Kündigungsfrist und dem Weg ins Portal. Der Kontext besitzt nur den Steckbrief. Kategorie und Target liest
 er aus `budgeting`, Buchungen aus `ledger` (ADR 0116).
 
-Stand 2026-12-15: Tabellen, Vertrag `FactsheetApi`, Terminregel und Lesemodell gebaut (factsheets-bzan0, „Keiner nötig“ mit factsheets-aa7y2). In der Produktion rufen die Seite Steckbriefe, der fünfte Ort „Steckbrief“ (factsheets-rxszj), und die Karte „Personen“ der Einstellungen (factsheets-pqk6h) den Vertrag auf. Die Sprünge zur Kategorie im Budget und zu ihren Buchungen kommen erst mit factsheets-zpdet.
+Stand 2026-12-16: Tabellen, Vertrag `FactsheetApi`, Terminregel und Lesemodell gebaut (factsheets-bzan0, „Keiner nötig“ mit factsheets-aa7y2). In der Produktion rufen die Seite Steckbriefe, der fünfte Ort „Steckbrief“ (factsheets-rxszj), und die Karte „Personen“ der Einstellungen (factsheets-pqk6h) den Vertrag auf. Seit factsheets-zpdet führen die Zeile im Kategorie-Detail des Budgets zum Steckbrief und das Detail eines Steckbriefs zur Kategorie im Budget und zu ihren Buchungen im Kassenbuch.
 
 ## Classification
 supporting
@@ -61,7 +61,8 @@ Die Steckbriefe hängen am Budget und am Kassenbuch und kommen ohne sie nicht au
   nächster Kündigung (früheste zuerst, ohne Termin am Ende). Zwei oder mehr gezeigte Steckbriefe an einer Kategorie
   stehen als Sammeltopf mit dem Betrag einmal. Beendete stehen unten eingeklappt unter „Beendet (N)“. Ein Klick zeigt
   die Details im Panel (am Handy als Sheet), ein zweiter Klick oder Esc wählt ab; von dort „Bearbeiten“, Löschen fragt
-  nach. Die Sprünge zur Kategorie im Budget und zu ihren Buchungen kommen erst mit factsheets-zpdet.
+  nach. Unter den Feldern stehen „Kategorie „<Name>“ im Budget ›“ (fehlt ohne Namen der Kategorie) und „Buchungen der
+  Kategorie ›“ (factsheets-zpdet, siehe **Sprünge zwischen Budget, Steckbriefen und Kassenbuch**).
 - **Kategorien ohne Steckbrief**: der Eingangskorb, im Lesemodell die Kategorien der Seite Kategorien ohne die in BB
   deaktivierten, ohne die mit Steckbrief und ohne die als „Keiner nötig“ markierten. Die markierten stehen im Lesemodell
   in der eigenen Liste `NoFactsheetNeeded` (Id, Name, Gruppe), damit die Seite sie zeigen und zurückholen kann. Die Seite
@@ -76,8 +77,9 @@ Die Steckbriefe hängen am Budget und am Kassenbuch und kommen ohne sie nicht au
   heute und der Zahl der Steckbriefe an derselben Kategorie, dazu die Kategorien ohne Steckbrief und die als „Keiner nötig“
   markierten. Jeder Steckbrief
   trägt dort den Zustand seiner Kategorie (`AnchorState`: aktiv, in BB deaktiviert, in YNAB gelöscht, nicht in BBs
-  Liste), und ohne Eintrag in BBs Liste fehlt der Name der Kategorie. In der Produktion lesen es die Seite Steckbriefe (factsheets-rxszj) und die Karte
-  „Personen“ der Einstellungen (factsheets-pqk6h, dort nur für die Zahl der Steckbriefe je Person).
+  Liste), und ohne Eintrag in BBs Liste fehlt der Name der Kategorie. In der Produktion lesen es die Seite Steckbriefe (factsheets-rxszj), die Karte
+  „Personen“ der Einstellungen (factsheets-pqk6h, dort nur für die Zahl der Steckbriefe je Person) und die Wurzel der
+  App bei jedem Betreten der Budget-Seite für die Zeile im Kategorie-Detail (factsheets-zpdet).
 - **Keiner nötig**: die Markierung einer Kategorie, die nie einen Steckbrief braucht (Essen, Friseur), als Zustand in
   der Tabelle `factsheet_not_needed` mit Kategorie-Id und Zeitpunkt der Markierung. Gesetzt wird sie mit „Keiner nötig“
   im Eingangskorb der Seite Steckbriefe, zurückgenommen mit „Zurückholen“ (factsheets-rxszj).
@@ -85,6 +87,24 @@ Die Steckbriefe hängen am Budget und am Kassenbuch und kommen ohne sie nicht au
   unbekannte und nicht anheftbare Kategorien mit konkreter Meldung ab (`Server.Validation.validateNoFactsheetNeeded`).
   Zweimal markieren und `unmarkNoFactsheetNeeded` an einer nicht markierten Kategorie enden ohne Fehler. Wird an einer
   markierten Kategorie ein Steckbrief gespeichert, entfällt die Markierung im selben Schreibvorgang.
+- **Zeile im Kategorie-Detail**: im Budget zwischen Kopf und Tabs des Kategorie-Details (Panel am PC, Sheet am Handy,
+  factsheets-zpdet), kein eigener Tab. Gezählt werden die nicht beendeten Steckbriefe der Kategorie. Einer: Ausweis-Symbol,
+  Anbieter (ein freier ohne Anbieter heißt wie die Kategorie), rechts der kurze Termin (`shortDeadline`: „kündigen bis
+  31.12.“, in den nächsten 30 Tagen gelb, „jederzeit kündbar“, „endet 31.01.“, „abgelaufen“, ohne Termin nichts; das
+  Jahr nur außerhalb des laufenden Kalenderjahrs) und „›“, führt zum Steckbrief. Mehrere: „N Steckbriefe: A, B ›“, führt
+  zur Übersicht nach Kategorie ohne Filter, die zum Sammeltopf rollt und ihn kurz hervorhebt. Keiner, auch nur beendete:
+  „+ Steckbrief anlegen“, öffnet „Neuer Steckbrief“ mit vorbelegter Kategorie. Ohne Zeile: „Keiner nötig“, eine
+  Kategorie, an die kein Steckbrief darf, ein gescheitertes Lesen und eine in BB deaktivierte Kategorie ohne Steckbrief
+  (das Lesemodell führt sie nicht, sein Eingangskorb nennt nur aktive Kategorien). Solange das Lesemodell lädt, hält ein Platzhalter
+  ihren Platz. Rein gerechnet in `inspectorRowOf` und `inspectorRow` (`Components.Factsheets.Types`).
+- **Sprünge zwischen Budget, Steckbriefen und Kassenbuch**: die Zeile im Kategorie-Detail führt zu den Steckbriefen, das
+  Detail eines Steckbriefs ins Budget (laufender Monat, Kategorie-Detail im Tab Geld, `EntryAction` `OpenFromFactsheet`)
+  und ins Kassenbuch (factsheets-zpdet). Jeder Sprung legt einen Eintrag im Browser-Verlauf an und kommt auf einen
+  Stapel (`State.Linking`); über dem Kopf der Zielseite steht dann „‹ Budget“ oder „‹ Steckbriefe“
+  (`PageHeader.backButtonNamed`). Knopf, Zurück-Geste und Browser-Zurück gehen einen Schritt im Verlauf zurück und nehmen
+  den Sprung vom Stapel; der Ausgangspunkt steht wieder da (im Budget Monat, Kategorie und Tab, auf der Seite Steckbriefe
+  gewählter Steckbrief, Sortierung und Filter nach Art). Ein Tipp in der Navigation (Orte, Konten der Seitenleiste, Marke,
+  Zahnrad) leert den Stapel.
 
 ## Aggregates
 - **Steckbrief**: gehört zu genau einer Kategorie und hat genau eine Art und einen Zustand. Zustand und kein Ereignis
@@ -106,8 +126,11 @@ Keine. Ein Steckbrief bewegt kein Geld (ADR 0083).
 Im Vertrag `FactsheetApi` (factsheets-bzan0 und factsheets-aa7y2): `addPerson`, `renamePerson`, `removePerson`, aufgerufen von der Karte „Personen“ der Einstellungen (factsheets-pqk6h). `saveFactsheet` (anlegen ohne Id oder als Ganzes bearbeiten), `deleteFactsheet`, `markNoFactsheetNeeded` und `unmarkNoFactsheetNeeded`, aufgerufen von der Seite Steckbriefe (factsheets-rxszj).
 
 ## Relationships with other contexts
-- **Liest `budgeting`**: Kategorienliste und Target (Betrag, Rhythmus). Schreibt dort nichts.
-- **Liest `ledger`**: Sprung von der Kategorie zu den Buchungen. Schreibt dort nichts.
+- **Liest `budgeting`**: Kategorienliste und Target (Betrag, Rhythmus). Schreibt dort nichts. Die Zeile zum Steckbrief im
+  Kategorie-Detail des Budgets rechnet die Wurzel der App aus dem Lesemodell und reicht sie fertig hinein; das Budget
+  kennt die Steckbriefe nicht (factsheets-zpdet).
+- **Liest `ledger`**: Sprung von der Kategorie zu den Buchungen: „Buchungen der Kategorie ›“ öffnet das Kassenbuch über
+  alle Konten mit dem Filter auf genau diese Kategorie, ohne Zeitraum (factsheets-zpdet). Schreibt dort nichts.
 - **`design-system`**: Jede UI-Task hängt am Styleguide-Gate (`design-system-001`). Die Karte mit Logo gibt es im
   Design System noch nicht.
 - Details in `context-map.md`.

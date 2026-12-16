@@ -473,7 +473,15 @@ let private overviewView (model: Model) (month: BudgetMonth) (dispatch: Msg -> u
 
 /// Das Sheet unter 1024 px. Immer gerendert, damit es ein- und ausfährt. Beim Ausfahren hält
 /// `BottomSheet.inspector` den letzten Inhalt.
-let inspectorSheet (pin: InspectorPin option) (model: Model) (shown: BudgetGroup list) (dispatch: Msg -> unit) =
+/// `factsheetRow`: die Zeile zum Steckbrief zwischen Kopf und Tabs (factsheets-zpdet), `None` ohne Zeile. Die Wurzel baut
+/// sie aus dem Lesemodell der Steckbriefe, das Budget kennt die Steckbriefe nicht.
+let inspectorSheet
+    (pin: InspectorPin option)
+    (factsheetRow: System.Guid -> ReactElement option)
+    (model: Model)
+    (shown: BudgetGroup list)
+    (dispatch: Msg -> unit)
+    =
     let props title subtitle isOpen : BottomSheet.BottomSheetProps =
         { IsOpen = isOpen
           OnClose = fun () -> dispatch CloseInspector
@@ -516,7 +524,8 @@ let inspectorSheet (pin: InspectorPin option) (model: Model) (shown: BudgetGroup
             { props category.Name (Some $"{groupName} · {monthLabel month.Month}") true with
                 Footer = Components.Budget.TargetEditView.sheetFooter model category dispatch }
             (sheetStepper model shown dispatch @ [ pinButton pin category ])
-            [ sheetRetries model dispatch
+            [ factsheetRow category.Id |> Option.defaultValue Html.none
+              sheetRetries model dispatch
               inspectorTabBar model dispatch ]
             // `-mx-5` hebt den Rand von `.sheet-body` auf, die Zeilen tragen ihn selbst.
             [ Html.div [
@@ -529,7 +538,7 @@ let inspectorSheet (pin: InspectorPin option) (model: Model) (shown: BudgetGroup
 /// Das Panel ab 1024 px. Ohne Auswahl steht die Übersicht des Monats da (budgeting-me13q), mit Auswahl oben der
 /// Rückweg „‹ <Monat>“; die Höhe bleibt gleich. Beim Blättern bleibt der Inhalt stehen, gedimmt. Lädt der Monat bei
 /// bestehender Auswahl, steht ein Skeleton da. Ohne Monat oder nach einem Ladefehler bleibt das Panel leer.
-let inspectorPanel (pin: InspectorPin option) (model: Model) (dispatch: Msg -> unit) =
+let inspectorPanel (pin: InspectorPin option) (factsheetRow: System.Guid -> ReactElement option) (model: Model) (dispatch: Msg -> unit) =
     // Die Hülle ist dieselbe wie im Kassenbuch (design-system-gcpws, §7.6): unter dem Seitenkopf, ohne Karte, 30 % breit.
     Detail.panelWith "budget-inspector" "Kategorie" [
       Html.div [
@@ -537,6 +546,7 @@ let inspectorPanel (pin: InspectorPin option) (model: Model) (dispatch: Msg -> u
         prop.children [
             match sheetCategory model with
             | Some (selected, month, (category, groupName)) ->
+                let row = factsheetRow category.Id
                 // Rückweg zur Übersicht (budgeting-me13q): „‹ <Monat>“ und ✕ gehen beide den Weg von `CloseInspector`.
                 Html.div [
                     prop.className "shrink-0"
@@ -544,8 +554,9 @@ let inspectorPanel (pin: InspectorPin option) (model: Model) (dispatch: Msg -> u
                         Detail.backRow (monthLabel month.Month) "Detail schließen" (fun () -> dispatch CloseInspector)
                     ]
                 ]
+                // Mit der Zeile zum Steckbrief rückt sie 4 px näher an den Kopf (Skizze: unten 8 statt 12 px Innenabstand).
                 Html.div [
-                    prop.className "flex items-start gap-2 p-4 shrink-0"
+                    prop.className (if row.IsSome then "flex items-start gap-2 px-4 pt-4 pb-3 shrink-0" else "flex items-start gap-2 p-4 shrink-0")
                     prop.children [
                         Html.div [
                             prop.className "flex flex-col gap-1 flex-1 min-w-0"
@@ -557,6 +568,9 @@ let inspectorPanel (pin: InspectorPin option) (model: Model) (dispatch: Msg -> u
                         pinButton pin category
                     ]
                 ]
+                match row with
+                | Some element -> Html.div [ prop.className "shrink-0"; prop.children [ element ] ]
+                | None -> Html.none
                 Html.div [ prop.className "shrink-0"; prop.children [ inspectorTabBar model dispatch ] ]
                 Html.div [
                     prop.className "flex-1 min-h-0 overflow-y-auto"

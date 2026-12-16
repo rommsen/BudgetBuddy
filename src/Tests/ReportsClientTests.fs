@@ -562,7 +562,7 @@ let menuTests =
                   Overview = Components.Overview.Types.init
                   Reports = { loaded with Report = report }
                   Factsheets = Components.Factsheets.Types.initAt (System.DateTime(2026, 12, 1))
-                  SettingsReturn = Page.Overview }
+                  SettingsReturn = Page.Overview; Linking = State.noLinking }
             Expect.isFalse (State.isPageReady (model Loading)) "lädt"
             Expect.isTrue (State.isPageReady (model (Success sample))) "geladen"
             Expect.isTrue (State.isPageReady (model (Failure "x"))) "Fehler ist auch fertig"

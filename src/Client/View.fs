@@ -55,7 +55,7 @@ let private sidebarAccounts (model: Model) (dispatch: Msg -> unit) : Navigation.
                 | Components.Ledger.View.BalanceUnavailable -> Navigation.AccountUnavailable
               IsActive = selected = Some card.Filter
               Hint = Components.Ledger.State.sidebarAccountHint deviating card.Filter
-              OnClick = fun () -> dispatch (OpenLedgerAccount card.Filter) }
+              OnClick = fun () -> dispatch (OpenLedgerAccountFromMenu card.Filter) }
         Components.Ledger.View.buildAccountCards accounts model.Overview.Balances
         |> List.map row
         |> Navigation.SidebarAccountsShown
@@ -193,6 +193,35 @@ let view (model: Model) (dispatch: Msg -> unit) =
         match backTarget model.CurrentPage model.SettingsReturn with
         | Some target -> PageHeader.backButtonFor (Some target.Label) (fun () -> dispatch (NavigateTo target.Target))
         | None -> Html.none
+    // Nach einem Sprung zwischen Budget, Steckbriefen und Kassenbuch (factsheets-zpdet) steht über dem Kopf der Zielseite
+    // „‹ <Ausgangspunkt>“; ein Tipp geht einen Schritt im Verlauf zurück wie Geste und Browser-Zurück.
+    let jumpBack =
+        match State.jumpBackOn model.CurrentPage model.Linking.Jumps with
+        | Some jump ->
+            Primitives.Container.full [
+                Html.div [
+                    prop.custom ("data-testid", "jump-back")
+                    prop.children [
+                        PageHeader.backButtonNamed (State.jumpOriginName jump.Origin) (backLabel jump.Origin) (fun () -> dispatch JumpBack)
+                    ]
+                ]
+            ]
+        | None -> Html.none
+    // Die Zeile zum Steckbrief im Kategorie-Detail des Budgets (factsheets-zpdet), aus dem Lesemodell der Wurzel.
+    let factsheetRow (categoryId: System.Guid) : ReactElement option =
+        let row =
+            Components.Factsheets.Types.inspectorRow model.Linking.Factsheets model.Linking.FactsheetsToday categoryId
+        match row with
+        | Components.Factsheets.Types.NoRow -> None
+        | _ ->
+            Some (
+                Components.Factsheets.View.inspectorRowView
+                    row
+                    { OpenFactsheet = fun id -> dispatch (JumpFromInspector (Components.Factsheets.Types.OpenFactsheet id))
+                      ShowPot = fun () -> dispatch (JumpFromInspector (Components.Factsheets.Types.ShowPot categoryId))
+                      CreateFactsheet =
+                        fun () -> dispatch (JumpFromInspector (Components.Factsheets.Types.NewFactsheetFor categoryId)) }
+            )
     // Kassenbuch (mit dem Tab Regeln) und Import prüfen füllen die Breite (ADR 0049 Punkt 9, ledger-n4vte,
     // ynab-sync-aj5tv): ihr Rahmen trägt keine `container`-Begrenzung (max. 1280px), die
     // Seite setzt ihre Ränder selbst.
@@ -235,10 +264,10 @@ let view (model: Model) (dispatch: Msg -> unit) =
                 // Navigation: Leiste unten am Handy, Rail von 768 bis 1023 px, Seitenleiste ab 1024 px.
                 Navigation.navigation {
                     Current = placeOf model.CurrentPage |> Option.map toNavPage
-                    OnNavigate = fun navPage -> dispatch (NavigateTo (fromNavPage navPage))
+                    OnNavigate = fun navPage -> dispatch (NavigateFromMenu (fromNavPage navPage))
                     SettingsActive = (model.CurrentPage = Settings || model.CurrentPage = Styleguide)
-                    OnSettings = fun () -> dispatch (NavigateTo Settings)
-                    OnBrand = fun () -> dispatch (NavigateTo Overview)
+                    OnSettings = fun () -> dispatch (NavigateFromMenu Settings)
+                    OnBrand = fun () -> dispatch (NavigateFromMenu Overview)
                     Accounts = sidebarAccounts model dispatch
                     OverviewCount = Components.Overview.Types.reviewCount model.Overview
                     HideBottomBar = bottomNavHidden
@@ -251,6 +280,7 @@ let view (model: Model) (dispatch: Msg -> unit) =
                         prop.key (pageKey model.CurrentPage)
                         prop.className "animate-page-enter"
                         prop.children [
+                            jumpBack
                             match model.CurrentPage with
                             | Overview ->
                                 Components.Overview.View.view
@@ -306,6 +336,7 @@ let view (model: Model) (dispatch: Msg -> unit) =
                                              : Components.Budget.Types.InspectorPin
                                          )
                                      | _ -> None)
+                                    factsheetRow
                                     model.Budget
                                     (BudgetMsg >> dispatch)
                             | Reports ->

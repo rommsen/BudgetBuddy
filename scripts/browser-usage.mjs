@@ -97,6 +97,7 @@ export const FLOWS = {
   "report-gruppen": "Mit dem Schalter im Kopf alle Gruppen des Reports aufklappen und wieder zuklappen; der Knopf ist per Tastatur erreichbar und sagt seinen Stand über den Namen.",
   "report-buchungen": "Am PC einen Monatsbetrag im Report anklicken, die Buchungen im Panel sehen, eine andere Zelle wählen, mit „Im Kassenbuch zeigen“ das gefilterte Kassenbuch öffnen und mit Zurück auf die Reports kommen.",
   "steckbrief": "Auf der Seite Steckbriefe aus dem Eingangskorb mit „+ Steckbrief“ einen Steckbrief anlegen, speichern und die neue Karte in der Übersicht sehen.",
+  "steckbrief-verzahnt": "Am Handy vom Kategorie-Detail im Budget zum Steckbrief, von dort zu den Buchungen der Kategorie im Kassenbuch und zweimal zurück bis ins Budget.",
   "navigation": "Die fünf Orte über Leiste (Handy), Rail (Tablet) und Seitenleiste (PC) erreichen, ein Konto aus der Seitenleiste öffnen und über das Zahnrad in die Einstellungen.",
   "geld-zuweisen": "Am Handy eine Kategorie wählen, einen Betrag zuweisen und zur nächsten springen.",
   "minus-ausgleichen": "Am Handy über „Ausgleichen“ in Zu tun das Sheet Minus ausgleichen öffnen, eine Zeile per „Rest“ und eine per Eingabe mit „Weiter“ füllen, zurücknehmen und über „Rückgängig“ zurückholen.",
