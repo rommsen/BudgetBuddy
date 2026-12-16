@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import {
   findCssColorLiterals,
   findHtmlColorLiterals,
+  findSkizzeViolations,
   findViolations,
   offlineTokenMismatches,
   run,
@@ -320,4 +321,78 @@ test("obj/ und bin/ werden nicht geprüft", () => {
 test("live: der echte src/Client-Baum ist sauber (Exit 0)", () => {
   const res = spawnSync("node", [scriptPath], { encoding: "utf8" });
   assert.equal(res.status, 0, res.stdout + res.stderr);
+});
+
+// ============================================================================
+// Skizzen unter design/skizzen/ (infrastructure-wva2t)
+// ============================================================================
+
+/** Eine Skizze mit `body` im <body> und optional einem data-neu-token-Block. */
+function skizze(body, neuToken = "") {
+  return [
+    "<!doctype html>",
+    "<html><head>",
+    '<link rel="stylesheet" href="../skizze.css">',
+    neuToken ? `<style data-neu-token>${neuToken}</style>` : "",
+    "</head><body>",
+    body,
+    "</body></html>",
+  ].join("\n");
+}
+
+const hitsOf = (html) => findSkizzeViolations(html).map((h) => [h.line, h.pattern]);
+
+test("Skizze: ein Hex-Wert in einer Klasse ist ein Treffer, derselbe Wert im data-neu-token-Block nicht", () => {
+  assert.deepEqual(hitsOf(skizze('<div class="p-2 bg-[#5fc9b0]">x</div>')), [[6, "hex-arbitrary"]]);
+  assert.deepEqual(hitsOf(skizze('<div class="p-2 bg-skizze">x</div>', "@theme { --color-skizze: #5fc9b0; }")), []);
+});
+
+test("Skizze: eine Standard-Palette in einer Klasse ist ein Treffer, derselbe Farbname im Block nicht", () => {
+  assert.deepEqual(hitsOf(skizze('<span class="text-red-500">x</span>')), [[6, "palette-farbe"]]);
+  assert.deepEqual(hitsOf(skizze('<span class="text-skizze">x</span>', "@theme { --color-skizze: red; }")), []);
+});
+
+test("Skizze: eine Inline-Farbe ist ein Treffer, dasselbe Literal im Block nicht", () => {
+  assert.deepEqual(hitsOf(skizze('<p style="color: #5fc9b0">x</p>')), [
+    [6, "inline-style"],
+    [6, "css-farbliteral"],
+  ]);
+  assert.deepEqual(hitsOf(skizze('<p style="color: var(--color-accent)">x</p>')), [[6, "inline-style"]]);
+  assert.deepEqual(hitsOf(skizze("<p>x</p>", "@theme { --color-skizze: #5fc9b0; }")), []);
+});
+
+test("Skizze: eine Inline-Schriftgröße und eine Arbitrary-Schriftgröße sind Treffer", () => {
+  assert.deepEqual(hitsOf(skizze('<p style="font-size: 13px">x</p>')), [[6, "inline-style"]]);
+  assert.deepEqual(hitsOf(skizze('<p class="text-[13px]">x</p>')), [[6, "text-arbitrary-size"]]);
+});
+
+test("Skizze: eigenes CSS außerhalb des data-neu-token-Blocks ist ein Treffer, samt Literal darin", () => {
+  assert.deepEqual(hitsOf(skizze('<style>.x { color: #fff; }</style><p class="x">x</p>')), [
+    [6, "eigenes-css"],
+    [6, "css-farbliteral"],
+  ]);
+});
+
+test("Skizze: der Block darf nur @theme mit Custom Properties enthalten und nur einmal stehen", () => {
+  assert.deepEqual(hitsOf(skizze("<p>x</p>", ".x { color: #fff; }")), [[4, "neu-token-form"]]);
+  assert.deepEqual(hitsOf(skizze("<p>x</p>", "@theme { color: #fff; }")), [[4, "neu-token-form"]]);
+  const twice = skizze('<style data-neu-token>@theme { --color-b: #000; }</style>', "@theme { --color-a: #fff; }");
+  assert.deepEqual(hitsOf(twice), [[6, "neu-token-mehrfach"]]);
+});
+
+test("Skizze: Kommentare und Skripte zählen nicht", () => {
+  const html = skizze('<!-- <p class="text-red-500" style="color:#fff"> -->\n<script>el.className = "bg-[#fff]";</script>');
+  assert.deepEqual(hitsOf(html), []);
+});
+
+test("Skizze: run meldet Treffer unter design/skizzen/ mit Pfad und Zeile, ohne Ausnahmeliste", () => {
+  const fx = makeFixture({ "App.fs": "module App\n" }, [
+    { file: "design/skizzen/t/liste.html", pattern: "palette-farbe", count: 1, reason: "gilt nicht" },
+  ]);
+  const file = path.join(fx.root, "design", "skizzen", "t", "liste.html");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, skizze('<span class="text-red-500">x</span>'));
+  const { code, out } = runGuard(fx);
+  assert.equal(code, 1);
+  assert.match(out, /design\/skizzen\/t\/liste\.html:6\s+\[palette-farbe\]\s+text-red-500/);
 });

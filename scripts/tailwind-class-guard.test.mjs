@@ -19,6 +19,7 @@ import {
   isPrintfFormatSpecifier,
   loadExceptions,
   checkCodebase,
+  checkSkizzen,
   findMonoOnInputField,
 } from "./tailwind-class-guard.mjs";
 
@@ -361,4 +362,60 @@ test("findMonoOnInputField: font-mono neben input-field im selben prop.className
 test("findMonoOnInputField: Mono an einem anderen Record (Knopf) zählt nicht", () => {
   const other = "Button.view { Button.defaultProps with ClassName = Some Fonts.mono }";
   assert.deepEqual(findMonoOnInputField(other), []);
+});
+
+// ============================================================================
+// checkSkizzen: Klassen in design/skizzen/**/*.html (infrastructure-wva2t)
+// ============================================================================
+
+/** Legt Skizzen in einem temporären design/skizzen an und prüft sie gegen das echte styles.css. */
+async function checkSkizzenFixture(files) {
+  const repoRoot = path.resolve(import.meta.dirname, "..");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tailwind-guard-skizzen-"));
+  try {
+    const skizzenDir = path.join(root, "design", "skizzen");
+    for (const [rel, html] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(skizzenDir, rel)), { recursive: true });
+      fs.writeFileSync(path.join(skizzenDir, rel), html);
+    }
+    return await checkSkizzen({
+      skizzenDir,
+      stylesCssPath: path.join(repoRoot, "src", "Client", "styles.css"),
+      relativeTo: root,
+    });
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test("checkSkizzen: eine unbekannte Klasse in einer Skizze wird mit Pfad und Zeile gemeldet", async () => {
+  const undefinedTokens = await checkSkizzenFixture({
+    "t/liste.html": '<!doctype html>\n<body class="bg-surface-app">\n<div class="flex bb-phantom-skizze p-2"></div>\n</body>\n',
+  });
+  assert.deepEqual(undefinedTokens, [{ token: "bb-phantom-skizze", locations: ["design/skizzen/t/liste.html:3"] }]);
+});
+
+test("checkSkizzen: Klassen aus BBs styles.css (Utility, eigener Selektor, Token) sind bekannt", async () => {
+  const undefinedTokens = await checkSkizzenFixture({
+    "t/liste.html": '<div class="grid grid-cols-[7rem_1fr_auto] input-field text-text-primary bg-accent group"></div>\n',
+  });
+  assert.deepEqual(undefinedTokens, []);
+});
+
+test("checkSkizzen: Klassen zu einem Token aus dem data-neu-token-Block sind bekannt, ohne Block nicht", async () => {
+  const markup = '<span class="bg-skizze-neu/10 text-skizze-neu">x</span>\n';
+  const withBlock = await checkSkizzenFixture({
+    "t/liste.html": `<style data-neu-token>@theme { --color-skizze-neu: #5fc9b0; }</style>\n${markup}`,
+  });
+  assert.deepEqual(withBlock, []);
+  const withoutBlock = await checkSkizzenFixture({ "t/liste.html": markup });
+  assert.deepEqual(withoutBlock.map((e) => e.token), ["bg-skizze-neu/10", "text-skizze-neu"]);
+});
+
+test("checkSkizzen: der Block einer Skizze gilt nicht für eine andere", async () => {
+  const undefinedTokens = await checkSkizzenFixture({
+    "a/liste.html": '<style data-neu-token>@theme { --color-skizze-neu: #5fc9b0; }</style>\n<p class="text-skizze-neu"></p>\n',
+    "b/liste.html": '<p class="text-skizze-neu"></p>\n',
+  });
+  assert.deepEqual(undefinedTokens, [{ token: "text-skizze-neu", locations: ["design/skizzen/b/liste.html:1"] }]);
 });

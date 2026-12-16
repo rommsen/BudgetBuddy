@@ -23,3 +23,6 @@ data/
 # Diff-Salvage abgebrochener Worktrees (agentheim ADR-0063), Forensik für einen Lauf.
 .agentheim/salvage/
 .worktrees/
+
+# Skizzen-CSS, gebaut mit npm run skizze:css aus src/Client/styles.css (infrastructure-wva2t).
+design/skizzen/skizze.css
