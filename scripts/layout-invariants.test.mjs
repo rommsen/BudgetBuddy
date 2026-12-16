@@ -50,7 +50,7 @@ test("[layout] Sweep: eine Ausnahme nennt Breite, Invariante und Selektor und un
     for (const e of state.exceptions ?? []) {
       const label = `${state.name}: ${JSON.stringify(e)}`;
       assert.ok(state.widths.includes(e.width), `Breite des Zustands (${label})`);
-      assert.ok(Number.isInteger(e.inv) && e.inv >= 1 && e.inv <= 15, `Invariante 1 bis 15 (${label})`);
+      assert.ok(Number.isInteger(e.inv) && e.inv >= 1 && e.inv <= 16, `Invariante 1 bis 16 (${label})`);
       assert.ok(typeof e.selector === "string" && e.selector.trim() !== "", `Selektor nicht leer (${label})`);
     }
   }
@@ -465,6 +465,17 @@ test("[layout] Gegenbeweis Invariante 15: eine Suche, die mitscrollt, ohne Hinte
     const clean = await runState(browser, baseUrl, stateNamed(state), width, { checks: [15] });
     assert.deepEqual(clean.map(formatViolation), [], `${state}: ohne das CSS keine Meldung`);
   }
+});
+
+test("[layout] Gegenbeweis Invariante 16: ein Fokusring außen an einer Leiste mit overflow-hidden meldet den Schnitt", async () => {
+  // Review-Lauf über factsheets-rxszj: `Segmented.viewCompact` schneidet über `overflow-hidden` ab, der Ring des globalen
+  // `*:focus-visible` (2 px Abstand) war oben, unten und an den Enden weg. Das CSS hier stellt den Stand vor dem Fix her.
+  const hits = await brokenFinds("steckbriefe", PC_WIDTH, 16, ".segmented-compact button:focus-visible { outline-offset: 2px !important; }");
+  const report = hits.map(formatViolation).join("\n");
+  assert.ok(
+    hits.some((v) => v.selector.includes("factsheet-sort") && v.selector.includes("nach Kategorie") && /links, oben, unten abgeschnitten/.test(v.value)),
+    report
+  );
 });
 
 test("[layout] settle wartet nicht auf eine pausierte Animation", { timeout: 30000 }, async () => {

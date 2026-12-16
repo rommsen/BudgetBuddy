@@ -102,6 +102,7 @@ let clearAllButton (onClick: unit -> unit) : ReactElement =
 /// Ein kompakter Filter-Chip nach der Skizze der Steckbriefe (factsheets-rxszj): eine Pille mit Rand, 14 px normal am
 /// PC (13 px am Handy), 32 px hoch am PC und 48 px Trefferfläche am Handy, `count` in Mono dahinter in derselben Farbe.
 /// Aktiv mit Rand und Text im Akzent auf 10 % Akzent, sonst Rand `border` und Text `text-primary`. Ohne Entfernen.
+/// `filter-chip` legt den Fokusring ohne Abstand auf den Rand wie bei `chip` (`styles.css`).
 let chipCompact (count: int option) (props: ChipProps) : ReactElement =
     Html.button [
         prop.type' "button"
@@ -109,9 +110,9 @@ let chipCompact (count: int option) (props: ChipProps) : ReactElement =
         prop.onClick (fun _ -> props.OnClick ())
         prop.className (
             if props.IsActive then
-                $"inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border min-h-[48px] md:min-h-0 md:h-8 px-3.5 {FontSizes.compact} md:text-sm {FontWeights.regular} {Backgrounds.accentSubtle} {Borders.accent} {Colors.accent}"
+                $"filter-chip inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border min-h-[48px] md:min-h-0 md:h-8 px-3.5 {FontSizes.compact} md:text-sm {FontWeights.regular} {Backgrounds.accentSubtle} {Borders.accent} {Colors.accent}"
             else
-                $"inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border min-h-[48px] md:min-h-0 md:h-8 px-3.5 {FontSizes.compact} md:text-sm {FontWeights.regular} bg-transparent {Borders.default'} {Colors.textPrimary} hover:bg-surface-hover"
+                $"filter-chip inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border min-h-[48px] md:min-h-0 md:h-8 px-3.5 {FontSizes.compact} md:text-sm {FontWeights.regular} bg-transparent {Borders.default'} {Colors.textPrimary} hover:bg-surface-hover"
         )
         prop.children [
             Html.span [ prop.text props.Label ]
