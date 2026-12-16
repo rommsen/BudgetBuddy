@@ -213,15 +213,7 @@ let view (model: Model) (dispatch: Msg -> unit) =
             Components.Factsheets.Types.inspectorRow model.Linking.Factsheets model.Linking.FactsheetsToday categoryId
         match row with
         | Components.Factsheets.Types.NoRow -> None
-        | _ ->
-            Some (
-                Components.Factsheets.View.inspectorRowView
-                    row
-                    { OpenFactsheet = fun id -> dispatch (JumpFromInspector (Components.Factsheets.Types.OpenFactsheet id))
-                      ShowPot = fun () -> dispatch (JumpFromInspector (Components.Factsheets.Types.ShowPot categoryId))
-                      CreateFactsheet =
-                        fun () -> dispatch (JumpFromInspector (Components.Factsheets.Types.NewFactsheetFor categoryId)) }
-            )
+        | _ -> Some (Components.Factsheets.View.inspectorRowView categoryId row (JumpFromInspector >> dispatch))
     // Kassenbuch (mit dem Tab Regeln) und Import prüfen füllen die Breite (ADR 0049 Punkt 9, ledger-n4vte,
     // ynab-sync-aj5tv): ihr Rahmen trägt keine `container`-Begrenzung (max. 1280px), die
     // Seite setzt ihre Ränder selbst.

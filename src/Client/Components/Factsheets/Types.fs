@@ -717,6 +717,16 @@ type EntryTarget =
     /// still neu.
     | BackToPage
 
+/// Wohin ein Tipp auf die Zeile im Kategorie-Detail führt: einer zum Steckbrief, mehrere zum Sammeltopf der Kategorie,
+/// keiner zu „Neuer Steckbrief“ mit vorbelegter Kategorie. Platzhalter und keine Zeile führen nirgendwohin.
+let inspectorRowTarget (categoryId: Guid) (row: InspectorRow) : EntryTarget option =
+    match row with
+    | OneFactsheet (factsheetId, _, _) -> Some (OpenFactsheet factsheetId)
+    | SeveralFactsheets _ -> Some (ShowPot categoryId)
+    | CreateFactsheet -> Some (NewFactsheetFor categoryId)
+    | RowLoading
+    | NoRow -> None
+
 /// Was das Panel rechts (am Handy das Sheet) zeigt.
 type Panel =
     | Idle
@@ -829,6 +839,19 @@ type Msg =
     | ShowCategoryInBudget of categoryId: Guid
     /// „Buchungen der Kategorie ›“ im Detail: die Wurzel öffnet das Kassenbuch, alle Konten, nur diese Kategorie.
     | ShowCategoryEntries of categoryId: Guid
+
+/// Eine Sprung-Zeile unter den Feldern eines Steckbriefs: Kennung, Text und Nachricht.
+type JumpRow = { TestId: string; Label: string; Msg: Msg }
+
+/// Die Sprung-Zeilen im Detail eines Steckbriefs: zur Kategorie im Budget (fehlt, wenn die Kategorie nicht in BBs Liste
+/// steht, also ohne Namen) und zu ihren Buchungen im Kassenbuch.
+let jumpRowsOf (view: FactsheetView) : JumpRow list =
+    let categoryId = view.Factsheet.CategoryId
+    [ match view.CategoryName with
+      | Some name ->
+          { TestId = "factsheet-jump-budget"; Label = $"Kategorie „{name}“ im Budget"; Msg = ShowCategoryInBudget categoryId }
+      | None -> ()
+      { TestId = "factsheet-jump-entries"; Label = "Buchungen der Kategorie"; Msg = ShowCategoryEntries categoryId } ]
 
 /// Der gewählte Steckbrief, wenn das Panel einen zeigt.
 let selectedView (model: Model) : FactsheetView option =
