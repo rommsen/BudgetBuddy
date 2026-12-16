@@ -10,7 +10,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-import { buildArtifact, buildSkizzeCss, defaultPaths, isLocalRef } from "./skizze.mjs";
+import { buildArtifact, buildSkizzeCss, defaultPaths } from "./skizze.mjs";
 import { elements } from "./skizze-html.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -25,11 +25,15 @@ const NUR_SKIZZE_SELEKTOR = ".grid-cols-\\[7rem_1fr_auto\\]";
 const relFonts = path.relative(paths.skizzenDir, paths.fontsDir).split(path.sep).join("/");
 const repoCss = () => buildSkizzeCss({ ...paths, fontUrl: (name) => `${relFonts}/${name}` });
 
-/** Alle lokalen href/src-Verweise einer Seite. */
+/** Alle href/src-Werte einer Seite, die keine eingebettete Ressource (data:), kein Anker (#) und nicht leer sind.
+ *  Eigenes Orakel, unabhängig von isLocalRef im geprüften Code. */
 const localRefs = (html) =>
   elements(html)
     .flatMap((el) => ["href", "src"].map((a) => el.attrs.get(a)?.value))
-    .filter((v) => v !== undefined && isLocalRef(v));
+    .filter((v) => v !== undefined && v !== "" && !v.startsWith("data:") && !v.startsWith("#"));
+
+/** Klassenname als CSS-Selektor, wie Tailwind ihn maskiert (jedes Zeichen außer Buchstabe, Ziffer, _ und -). */
+const selectorOf = (cls) => "." + cls.replace(/[^a-zA-Z0-9_-]/g, (c) => `\\${c}`);
 
 function walkFiles(dir, out = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -46,7 +50,9 @@ test("skizze:css baut BBs Tokens, Schriften, die Klassen der Skizze und das neue
   assert.ok(css.includes("--color-beispiel-neu: #5fc9b0"), "neues Token aus dem data-neu-token-Block fehlt");
   assert.ok(css.includes(".bg-beispiel-neu\\/10"), "Klasse zum neuen Token fehlt");
   assert.ok(css.includes(NUR_SKIZZE_SELEKTOR), "Klasse aus der Skizze fehlt");
-  assert.ok(css.includes("--color-accent: #28d6df"), "Token aus styles.css fehlt");
+  const accent = /--color-accent:\s*([^;]+);/.exec(fs.readFileSync(paths.stylesCssPath, "utf8"))?.[1].trim();
+  assert.ok(accent, "--color-accent fehlt in styles.css");
+  assert.ok(css.includes(`--color-accent: ${accent}`), "Token aus styles.css fehlt");
   const fonts = [...css.matchAll(/url\('([^']*\.woff2)'\)/g)].map((m) => m[1]);
   assert.equal(fonts.length, 3, css.slice(0, 200));
   for (const font of fonts) {
@@ -66,8 +72,17 @@ test("das Produktions-CSS enthält keine Klasse, die nur in einer Skizze steht",
   const cssFiles = walkFiles(dist).filter((f) => f.endsWith(".css"));
   assert.ok(cssFiles.length > 0, `kein CSS in ${dist}`);
   const css = cssFiles.map((f) => fs.readFileSync(f, "utf8")).join("\n");
-  // Gegenbeweis: eine Arbitrary-Klasse aus dem Client steht in derselben Schreibweise im Bundle.
-  assert.ok(css.includes(".grid-cols-\\[52px_minmax\\(0\\,1fr\\)_auto\\]"), "Suche nach maskierten Selektoren greift nicht");
+  // Gegenbeweis: mindestens eine Arbitrary-Klasse aus prop.className unter src/Client/ steht in derselben
+  // maskierten Schreibweise im Bundle. Die Klassen werden zur Laufzeit gesucht, damit kein Umbau einer Seite den
+  // Test mit falscher Meldung rot macht.
+  const clientArbitrary = new Set(
+    walkFiles(paths.clientDir)
+      .filter((f) => f.endsWith(".fs"))
+      .flatMap((f) => [...fs.readFileSync(f, "utf8").matchAll(/prop\.className\s+"([^"]*)"/g)].flatMap((m) => m[1].split(/\s+/)))
+      .filter((c) => /^[a-z][a-z-]*-\[[^\]]+\]$/.test(c))
+  );
+  assert.ok(clientArbitrary.size > 0, "keine Arbitrary-Klasse in prop.className unter src/Client/ gefunden");
+  assert.ok([...clientArbitrary].some((c) => css.includes(selectorOf(c))), "Suche nach maskierten Selektoren greift nicht");
   assert.ok(!css.includes(NUR_SKIZZE_SELEKTOR), "Klasse aus design/skizzen/ steht im Produktions-CSS");
   assert.ok(!css.includes("beispiel-neu"), "Token aus der Skizze steht im Produktions-CSS");
 });

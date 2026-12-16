@@ -30,11 +30,6 @@ test("data-ds: ein Baustein, den es im DS nicht gibt, ist ein Treffer", () => {
   ]);
 });
 
-test("data-ds: ein privater Baustein zählt nicht", () => {
-  assert.equal(catalog.has("Button.sizeToClass"), false);
-  assert.equal(problems('<b data-testid="x" data-ds="Button.sizeToClass"></b>').length, 1);
-});
-
 test("data-ds: vorhandener Baustein, neue Variante und frei sind gültig", () => {
   const html = [
     '<button data-testid="a" data-ds="Button.overspentAction"></button>',

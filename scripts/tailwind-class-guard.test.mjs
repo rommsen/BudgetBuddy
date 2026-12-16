@@ -10,6 +10,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 import {
   extractClassNameTokens,
@@ -418,4 +420,34 @@ test("checkSkizzen: der Block einer Skizze gilt nicht für eine andere", async (
     "b/liste.html": '<p class="text-skizze-neu"></p>\n',
   });
   assert.deepEqual(undefinedTokens, [{ token: "text-skizze-neu", locations: ["design/skizzen/b/liste.html:1"] }]);
+});
+
+// Belegt die Verdrahtung von checkSkizzen in main(): ohne den Aufruf dort bliebe jede Funktions-Probe oben grün,
+// während guard:classes im Gate keine Skizze mehr prüft (Review zu infrastructure-wva2t).
+function runGuardCli(skizzen) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "class-guard-cli-"));
+  try {
+    const clientDir = path.join(root, "client");
+    fs.mkdirSync(clientDir);
+    fs.writeFileSync(path.join(clientDir, "View.fs"), 'module View\nlet v = Html.div [ prop.className "flex p-2" ]\n');
+    const skizzenDir = path.join(root, "skizzen");
+    for (const [rel, content] of Object.entries(skizzen)) {
+      fs.mkdirSync(path.dirname(path.join(skizzenDir, rel)), { recursive: true });
+      fs.writeFileSync(path.join(skizzenDir, rel), content);
+    }
+    const script = path.join(path.dirname(fileURLToPath(import.meta.url)), "tailwind-class-guard.mjs");
+    return spawnSync(process.execPath, [script, "--client-dir", clientDir, "--skizzen-dir", skizzenDir], { encoding: "utf8" });
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test("guard:classes prüft im echten Lauf auch die Skizzen und endet bei einer unbekannten Klasse mit Exit 1", () => {
+  const kaputt = runGuardCli({ "t/liste.html": '<!doctype html>\n<div class="flex bb-phantom-cli"></div>\n' });
+  assert.equal(kaputt.status, 1, kaputt.stdout + kaputt.stderr);
+  assert.match(kaputt.stdout, /Undefinierte Klassen in Skizzen \(1\)/);
+  assert.match(kaputt.stdout, /bb-phantom-cli\n\s+\S*t\/liste\.html:2/);
+  // Gegenbeweis: dieselbe Skizze ohne die unbekannte Klasse ist grün.
+  const sauber = runGuardCli({ "t/liste.html": '<!doctype html>\n<div class="flex p-2"></div>\n' });
+  assert.equal(sauber.status, 0, sauber.stdout + sauber.stderr);
 });
