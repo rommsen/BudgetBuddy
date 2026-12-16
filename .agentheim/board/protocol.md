@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-16 13:29 -- Modeling / Promoted: infrastructure-wva2t - Skizzen als HTML mit BBs gebautem CSS im Repo, damit der Worker sie nur noch nach Feliz überträgt und der Abgleich per Skript läuft
+
+**Type:** Modeling / Promote
+**BC:** infrastructure
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-16 13:29 -- Modeling / Refined: infrastructure-wva2t - Skizzen als HTML mit BBs gebautem CSS im Repo
 
 **Type:** Modeling / Refine
