@@ -507,18 +507,10 @@ let private jumpRow (wide: bool) (testId: string) (label: string) (onClick: unit
 /// Die beiden Sprung-Zeilen: zur Kategorie im Budget (fehlt, wenn die Kategorie nicht in BBs Liste steht) und zu ihren
 /// Buchungen im Kassenbuch. Am PC mit Linie darüber wie die Skizze.
 let private jumpRows (wide: bool) (view: FactsheetView) (dispatch: Msg -> unit) =
-    let categoryId = view.Factsheet.CategoryId
     Html.div [
         prop.custom ("data-testid", "factsheet-jumps")
         prop.className (if wide then $"flex flex-col border-t {Borders.subtle}" else "flex flex-col")
-        prop.children [
-            match view.CategoryName with
-            | Some name ->
-                jumpRow wide "factsheet-jump-budget" $"Kategorie „{name}“ im Budget" (fun () ->
-                    dispatch (ShowCategoryInBudget categoryId))
-            | None -> Html.none
-            jumpRow wide "factsheet-jump-entries" "Buchungen der Kategorie" (fun () -> dispatch (ShowCategoryEntries categoryId))
-        ]
+        prop.children (jumpRowsOf view |> List.map (fun row -> jumpRow wide row.TestId row.Label (fun () -> dispatch row.Msg)))
     ]
 
 /// Der Inhalt des Details: Kopf, Termin-Block, Felder (am Handy dazu die Link-Knöpfe), darunter die Sprung-Zeilen zu
@@ -1170,18 +1162,12 @@ let view (model: Model) (dispatch: Msg -> unit) : ReactElement =
 // Zeile im Kategorie-Detail des Budgets (factsheets-zpdet)
 // ============================================
 
-/// Was die Zeile im Kategorie-Detail tut. Die Wurzel schließt die Sprünge an.
-type InspectorRowActions = {
-    OpenFactsheet: Guid -> unit
-    ShowPot: unit -> unit
-    CreateFactsheet: unit -> unit
-}
-
 /// Die Zeile zwischen Kopf und Tabs im Kategorie-Detail des Budgets (Skizze „Budget-Inspektor“): 40 px am PC, 48 px am
 /// Handy, Fläche wie `bg-card` auf dunklerem Grund, Radius 8, 13 px. Einer: Ausweis-Symbol 16 px, Name, rechts der kurze Termin und „›“. Mehrere:
 /// „N Steckbriefe: A, B ›“. Keiner: „+ Steckbrief anlegen“ mit gestricheltem Rand im Akzent. Während das Lesemodell lädt,
-/// hält ein Platzhalter derselben Höhe den Platz frei.
-let inspectorRowView (row: InspectorRow) (actions: InspectorRowActions) : ReactElement =
+/// hält ein Platzhalter derselben Höhe den Platz frei. Wohin ein Tipp führt, sagt `inspectorRowTarget`; die Wurzel
+/// schließt den Sprung über `onJump` an.
+let inspectorRowView (categoryId: Guid) (row: InspectorRow) (onJump: EntryTarget -> unit) : ReactElement =
     // Der Abstand liegt auf einer Hülle: ein Knopf nimmt sonst die Breite seines Inhalts an, ein langer Name ragte hinaus.
     let place (child: ReactElement) = Html.div [ prop.className "mb-2.5 lg:mx-4"; prop.children [ child ] ]
     let box = $"flex w-full min-w-0 {TouchTargets.alwaysMinHeight} lg:min-h-10 items-center gap-2.5 px-2.5 {Radius.tileSmall} {FontSizes.compact}"
@@ -1189,12 +1175,13 @@ let inspectorRowView (row: InspectorRow) (actions: InspectorRowActions) : ReactE
     // im Panel (selbst `bg-card`) eine Stufe heller, wie die Zeile „Ergibt“ der Seite Steckbriefe (factsheets-rxszj).
     let surface = $"{Backgrounds.dark} lg:bg-surface-elevated"
     let chevron = Html.span [ prop.ariaHidden true; prop.className $"shrink-0 {Colors.textSecondary}"; prop.text "›" ]
-    let button (testId: string) (className: string) (onClick: unit -> unit) (children: ReactElement list) =
+    let jump () = inspectorRowTarget categoryId row |> Option.iter onJump
+    let button (testId: string) (className: string) (children: ReactElement list) =
         place (
             Html.button [
                 prop.type'.button
                 prop.custom ("data-testid", testId)
-                prop.onClick (fun _ -> onClick ())
+                prop.onClick (fun _ -> jump ())
                 prop.className $"{box} text-left {className}"
                 prop.children children
             ]
@@ -1209,8 +1196,8 @@ let inspectorRowView (row: InspectorRow) (actions: InspectorRowActions) : ReactE
                 prop.className $"{box} {surface} animate-pulse"
             ]
         )
-    | OneFactsheet (factsheetId, name, due) ->
-        button "inspector-factsheet" $"{surface} {Colors.textPrimary}" (fun () -> actions.OpenFactsheet factsheetId) [
+    | OneFactsheet (_, name, due) ->
+        button "inspector-factsheet" $"{surface} {Colors.textPrimary}" [
             Icons.idCard Icons.XS Icons.Default
             Html.span [ prop.className "min-w-0 flex-1 truncate"; prop.title name; prop.text name ]
             match due with
@@ -1224,11 +1211,11 @@ let inspectorRowView (row: InspectorRow) (actions: InspectorRowActions) : ReactE
             chevron
         ]
     | SeveralFactsheets text ->
-        button "inspector-factsheets" $"{surface} {Colors.textPrimary}" actions.ShowPot [
+        button "inspector-factsheets" $"{surface} {Colors.textPrimary}" [
             Html.span [ prop.className "min-w-0 flex-1 truncate"; prop.title text; prop.text text ]
             chevron
         ]
     | CreateFactsheet ->
-        button "inspector-factsheet-create" $"border border-dashed {Borders.strong} {Colors.accent}" actions.CreateFactsheet [
+        button "inspector-factsheet-create" $"border border-dashed {Borders.strong} {Colors.accent}" [
             Html.text "+ Steckbrief anlegen"
         ]

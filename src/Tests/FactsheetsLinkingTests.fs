@@ -192,6 +192,27 @@ let private budgetOnCategory () : Components.Budget.Types.Model =
 [<Tests>]
 let jumpTargetTests =
     testList "Steckbrief im Budget: jeder Sprung landet am Ziel" [
+        testCase "Ein Tipp auf die Zeile: einer zum Steckbrief, mehrere zum Sammeltopf, keiner zu „Neuer Steckbrief“, sonst nirgendwohin" <| fun () ->
+            let id = Guid.NewGuid()
+            Expect.equal (inspectorRowTarget household (OneFactsheet (id, "Lindwurm", None))) (Some (OpenFactsheet id)) "einer"
+            Expect.equal (inspectorRowTarget household (SeveralFactsheets "2 Steckbriefe: A, B")) (Some (ShowPot household)) "mehrere"
+            Expect.equal (inspectorRowTarget household CreateFactsheet) (Some (NewFactsheetFor household)) "keiner"
+            Expect.isNone (inspectorRowTarget household RowLoading) "Platzhalter"
+            Expect.isNone (inspectorRowTarget household NoRow) "keine Zeile"
+
+        testCase "Im Detail des Steckbriefs: zur Kategorie im Budget nur mit Namen, zu den Buchungen immer" <| fun () ->
+            let f = sheetOn household Insurance Running (Some "Lindwurm Versicherung")
+            let named = viewWith Active NoDeadline f
+            Expect.equal
+                (jumpRowsOf { named with CategoryName = Some "Hausrat" } |> List.map (fun r -> r.Label, r.Msg))
+                [ "Kategorie „Hausrat“ im Budget", ShowCategoryInBudget household
+                  "Buchungen der Kategorie", ShowCategoryEntries household ]
+                "mit Namen"
+            Expect.equal
+                (jumpRowsOf { named with CategoryName = None } |> List.map (fun r -> r.Label, r.Msg))
+                [ "Buchungen der Kategorie", ShowCategoryEntries household ]
+                "ohne Namen nicht in BBs Liste"
+
         testCase "Die Zeile mit einem Steckbrief wählt ihn auf der Seite Steckbriefe" <| fun () ->
             let id = Guid.NewGuid()
             let model, cmd = update (State.JumpFromInspector (OpenFactsheet id)) (RootModelFixture.rootModel Budget)
