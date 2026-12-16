@@ -654,8 +654,18 @@ type Model = {
     InboxSheetOpen: bool
     /// Kategorien, für die „Keiner nötig“ oder „Zurückholen“ unterwegs ist.
     Pending: Set<Guid>
-    /// Ein gescheitertes „Keiner nötig“, „Zurückholen“ oder Löschen, als Satz.
+    /// Ein gescheitertes oder unbeantwortetes „Keiner nötig“ oder „Zurückholen“, als Satz im Korb. Ein gescheitertes
+    /// Löschen steht im Formular (`GeneralErrors`), ein gescheitertes Nachlesen in `RereadError`.
     ActionError: string option
+    /// Ein gescheitertes stilles Nachlesen (nach Speichern, Löschen, „Keiner nötig“, „Zurückholen“), als Satz unter dem
+    /// Kopf der Seite. Der zuletzt gelesene Stand bleibt stehen.
+    RereadError: string option
+    /// Die Nummer des jüngsten Lesens des Lesemodells. Eine Antwort mit anderer Nummer ist überholt und wird verworfen.
+    OverviewReadVersion: int
+    /// Die Nummer des Lesens, das beim Betreten startete: nur dessen Antwort klappt die erste Gruppe des Korbs auf.
+    FirstReadVersion: int option
+    /// Das Feld „Kategorie“ des Formulars hat die Auswahl offen (`CategoryPicker`).
+    CategoryPickerOpen: bool
 }
 
 let initAt (today: DateTime) : Model =
@@ -670,14 +680,23 @@ let initAt (today: DateTime) : Model =
       NotNeededOpen = false
       InboxSheetOpen = false
       Pending = Set.empty
-      ActionError = None }
+      ActionError = None
+      RereadError = None
+      OverviewReadVersion = 0
+      FirstReadVersion = None
+      CategoryPickerOpen = false }
 
 type Msg =
-    /// Die Seite wird betreten: von vorn mit dem Berliner Tag, Lesemodell und Personen lesen.
+    /// Die Seite wird betreten: von vorn mit dem Berliner Tag, Lesemodell und Personen lesen. Ein offenes Formular
+    /// bleibt mit seinen Eingaben stehen.
     | Entered of today: DateTime
+    /// „Wiederholen“ nach einem Ladefehler oder einem gescheiterten Nachlesen.
     | Reload
-    | OverviewLoaded of Result<FactsheetOverview, string>
+    /// Die Antwort auf das Lesen mit der Nummer `version` (`OverviewReadVersion`).
+    | OverviewLoaded of version: int * Result<FactsheetOverview, string>
     | PersonsLoaded of Result<Person list, string>
+    /// „Nochmal laden“ am Feld „läuft auf“, nachdem die Personen nicht geladen werden konnten.
+    | ReloadPersons
     | SortChanged of SortOrder
     | FilterChanged of KindFilter
     /// Klick auf eine Karte: wählt sie, ein zweiter Klick wählt ab.
@@ -688,6 +707,10 @@ type Msg =
     | StartEdit
     | CancelForm
     | FormChanged of FormChange
+    | OpenCategoryPicker
+    | CloseCategoryPicker
+    /// Eine Kategorie aus der Auswahl im Formular: setzt das Feld und schließt die Auswahl.
+    | CategoryPicked of Guid
     | Save
     | Saved of Result<Guid, string list>
     | AskDelete
@@ -709,3 +732,24 @@ let selectedView (model: Model) : FactsheetView option =
     match model.Panel, model.Overview with
     | Reading id, Success overview -> overview.Factsheets |> List.tryFind (fun v -> v.Factsheet.Id = id)
     | _ -> None
+
+/// Wie das Feld „läuft auf“ im Formular steht. Ohne geladene Personen ist es gesperrt, damit es nicht „niemand“ zeigt,
+/// während der Steckbrief eine Person trägt und mit ihr gespeichert würde.
+type PersonFieldState =
+    | PersonsReady of Person list
+    | PersonsPending
+    | PersonsFailed of message: string
+
+let personFieldState (persons: RemoteData<Person list>) : PersonFieldState =
+    match persons with
+    | Success list -> PersonsReady list
+    | Failure message -> PersonsFailed $"Die Personen ließen sich nicht laden. {message}"
+    | NotAsked
+    | Loading -> PersonsPending
+
+/// Ist das Formular gerade unterwegs (Speichern oder Löschen)? Dann sind Schließen, Abbrechen und Löschen gesperrt.
+let formBusy (form: FactsheetForm) : bool =
+    match form.Status with
+    | Saving
+    | Deleting -> true
+    | _ -> false
