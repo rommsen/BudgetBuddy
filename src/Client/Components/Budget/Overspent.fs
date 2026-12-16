@@ -122,7 +122,8 @@ type SectionAction =
 /// Ein Abschnitt der Erklärung: Titel, Satz, Ursachen und die Aktion darunter.
 type Section = { Title: string; Text: string; Causes: Cause list; Action: SectionAction }
 
-let private bookingsText (n: int) = if n = 1 then "1 Buchung" else $"{n} Buchungen"
+/// „1 Buchung“, „2 Buchungen“: in der Ursache „Ohne Kategorie“ und in der Zeile in „Braucht dich“.
+let bookingsText (n: int) = if n = 1 then "1 Buchung" else $"{n} Buchungen"
 
 let private categoriesOfMonth (month: BudgetMonth) : BudgetCategory list =
     month.Groups |> List.collect (fun g -> g.Categories)

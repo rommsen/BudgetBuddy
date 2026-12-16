@@ -3771,8 +3771,9 @@ let private multiSelectSection =
                             Stats.panelFigure "Targets im Monat" (Money.panelFigureValue 11362.18m "EUR")
                         ]
                         Detail.needsYouSection [
-                            Detail.needsYouCategoryRow "Essen" "überzogen" Detail.NeedsError "-38,20 €" ignore
-                            Detail.needsYouCategoryRow "Kleidung" "fehlt" Detail.NeedsAttention "60,00 €" ignore
+                            Detail.needsYouCategoryRow "Essen" "überzogen" Detail.NeedsError Detail.NeedsError "-38,20 €" ignore
+                            Detail.needsYouCategoryRow "1 Buchung" "ohne Kategorie" Detail.NeedsAttention Detail.NeedsError "-152,91 €" ignore
+                            Detail.needsYouCategoryRow "Kleidung" "fehlt" Detail.NeedsAttention Detail.NeedsAttention "60,00 €" ignore
                             Detail.needsYouAllRow "Alle 7 mit Fehlbetrag" ignore
                             Detail.needsYouCheckRow "Targets prüfen" 3 ignore
                         ]

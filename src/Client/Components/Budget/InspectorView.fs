@@ -437,12 +437,13 @@ let private needsYouRowView (dispatch: Msg -> unit) (row: Components.Budget.Pane
     let key, element =
         match row with
         | Components.Budget.PanelOverview.NeedsOverdrawn c ->
-            string c.Id, Detail.needsYouCategoryRow c.Name "überzogen" Detail.NeedsError (moneyText c.Available) onClick
+            string c.Id, Detail.needsYouCategoryRow c.Name "überzogen" Detail.NeedsError Detail.NeedsError (moneyText c.Available) onClick
         | Components.Budget.PanelOverview.NeedsUncategorized (count, amount, _) ->
-            let bookings = if count = 1 then "1 Buchung" else $"{count} Buchungen"
-            "uncategorized", Detail.needsYouCategoryRow bookings "ohne Kategorie" Detail.NeedsError (moneyText amount) onClick
+            // „ohne Kategorie“ in Gelb, der Betrag in Rot: zwei Zustände in einer Zeile (§2, Entscheidung Roman).
+            let bookings = Components.Budget.Overspent.bookingsText count
+            "uncategorized", Detail.needsYouCategoryRow bookings "ohne Kategorie" Detail.NeedsAttention Detail.NeedsError (moneyText amount) onClick
         | Components.Budget.PanelOverview.NeedsMissing (c, missing) ->
-            string c.Id, Detail.needsYouCategoryRow c.Name "fehlt" Detail.NeedsAttention (moneyText missing) onClick
+            string c.Id, Detail.needsYouCategoryRow c.Name "fehlt" Detail.NeedsAttention Detail.NeedsAttention (moneyText missing) onClick
         | Components.Budget.PanelOverview.NeedsAllMissing n ->
             "all-missing", Detail.needsYouAllRow $"Alle {n} mit Fehlbetrag" onClick
         | Components.Budget.PanelOverview.NeedsTargetCheck n ->
