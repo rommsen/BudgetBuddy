@@ -409,7 +409,7 @@ let private buttonSection =
                             ]
                         ]
                         subTitle "Block Zu verteilen"
-                        note "figureBlock, figureAmount, figureAction und alertFigure (budgeting-xq9zb, Skizze Auge führen): der Block Zu verteilen im Kopf der Budget-Seite. figureAmount: Betrag Mono 600 in der Farbe des Blocks (grün über 0, gedämpft bei 0, rot unter 0), darunter die Bezeichnung. Geld da grün mit „Verteilen“ (figureAction, gefüllt Grün, die einzige Ausnahme zur Hauptaktion im Akzent), 0 grau ohne Knopf, Minus rot als ein Knopf mit „Ausgleichen ›“ (alertFigure, der Pfeil ohne Namen). compact: am Handy über die volle Breite, Knopf 48 px."
+                        note "figureBlock, figureAmount, figureAction und alertFigure (budgeting-xq9zb, Skizze Auge führen): der Block Zu verteilen im Kopf der Budget-Seite. figureAmount: Betrag Mono 600 in der Farbe des Blocks (grün über 0, gedämpft bei 0, rot unter 0), darunter die Bezeichnung. Geld da grün mit „Verteilen“ (figureAction, grün getönt mit SuccessTint, die einzige Ausnahme zur Hauptaktion im Akzent, budgeting-hv4t8), 0 grau ohne Knopf, Minus rot als ein Knopf mit „Ausgleichen ›“ (alertFigure, der Pfeil ohne Namen). compact: am Handy über die volle Breite, Knopf 48 px."
                         Html.div [
                             prop.className "flex flex-col items-start gap-3 max-w-sm"
                             prop.children [
@@ -432,6 +432,22 @@ let private buttonSection =
                                     Button.figureAmount true Button.FigurePositive "1.650,00 €" "Zu verteilen"
                                     Button.figureAction "styleguide-figure-action-compact" true "Verteilen" false ignore
                                 ]
+                            ]
+                        ]
+                        subTitle "Knopf zur Überziehung"
+                        note "overspentAction (budgeting-hv4t8, Skizze Budget-Kopf): neben dem Block Zu verteilen, Fläche surface-card, Rand border, offen am PC im Akzent. Erste Zeile mit dem Betrag Mono 600 in Rot, darunter 12 px text-secondary, rechts „›“. Am PC so hoch wie der Block (BudgetHead.rowMinHeight, 58 px); compact am Handy über die volle Breite, mindestens 56 px, der Rand bleibt bei offenem Sheet border. Öffnet die Erklärung (Abschnitt Erklärung)."
+                        Html.div [
+                            prop.className "flex flex-wrap items-start gap-3"
+                            prop.children [
+                                Button.overspentAction "styleguide-overspent" false false "" "63,00 €" "überzogen" "geht am 1. Dezember von Zu verteilen ab" ignore
+                                Button.overspentAction "styleguide-overspent-open" false true "darin " "20,00 €" "aus November" "bis 30.11. im November deckbar" ignore
+                            ]
+                        ]
+                        Html.div [
+                            prop.className "flex flex-col items-stretch gap-3 max-w-sm"
+                            prop.children [
+                                Button.overspentAction "styleguide-overspent-compact" true false "" "63,00 €" "überzogen" "geht am 1. Dezember von Zu verteilen ab" ignore
+                                Button.overspentAction "styleguide-overspent-compact-open" true true "" "63,00 €" "überzogen" "geht am 1. Dezember von Zu verteilen ab" ignore
                             ]
                         ]
                         subTitle "Pille neben einem Betragsfeld"
@@ -1484,12 +1500,14 @@ let private iconsSection =
                     Icons.pinSolid Icons.MD Icons.Accent
                     Icons.fetch Icons.MD Icons.Default
                     Icons.tag Icons.MD Icons.Default
+                    Icons.idCard Icons.MD Icons.Default
                 ]
                 row [ Icons.pause Icons.Row Icons.Default; Icons.spinnerArc Icons.Row Icons.Default ]
                 caption "Icons.pause und Icons.spinnerArc in der Größe Row (20 px am Handy, 16 px ab md): Pause-Symbol in der Vorschau Targets anwenden und sein Lauf (Button.rowIconAction)"
                 caption "Icons.sync (zwei Kreispfeile) heißt „Jetzt spiegeln“, Icons.fetch (Pfeil nach unten in eine Ablage) heißt „Abrufen“, der Comdirect-Abruf mit Push-TAN"
                 caption "Icons.pin (Umriss, nicht angepinnt) und Icons.pinSolid (gefüllt, angepinnt, im Akzent): Kategorie-Detail und Block „Angepinnt“"
                 caption "Icons.tag (Etikett) heißt „Kategorien“: Knopf „Kategorien verwalten“ im Kopf der Budget-Seite ohne YNAB"
+                caption "Icons.idCard (Ausweis) heißt „Steckbriefe“: groß über „Noch kein Steckbrief“ auf der leeren Seite"
             ]
         ]
     ]
@@ -1611,6 +1629,21 @@ let private InputDemo () =
                             Placeholder = "Name"
                             ClassName = Some "w-full"
                     })
+                // Label am Handy 13 px, ab md 12 px; unter `field-compact` am PC 38 px und 14 px wie im Formular eines
+                // Steckbriefs (factsheets-rxszj).
+                Html.div [
+                    prop.className "field-compact"
+                    prop.children [
+                        Input.groupForFormLabel "styleguide-input-form-label" "Anbieter" None (
+                            Input.text {
+                                Input.textInputDefaults with
+                                    Id = Some "styleguide-input-form-label"
+                                    Value = "Lindwurm Versicherung"
+                                    Size = Input.Small
+                                    ClassName = Some "w-full"
+                            })
+                    ]
+                ]
                 // Kontowahl mit Saldo rechts (§7.5), negativ Rot (§2), Namen mit „: “ bleiben ganz; Karte ING (banking-import-n4z2a).
                 Input.groupSimple "Searchable Select mit Saldo" (
                     Input.searchableSelectWithTrailing
@@ -3806,6 +3839,62 @@ let private multiSelectSection =
     ]
 
 // ============================================
+// 30. Erklärung (budgeting-hv4t8)
+// ============================================
+
+/// Die Teile einer Erklärung, wie sie im Popover und im Sheet stehen. `compact`: die Größen am Handy.
+let private explanationParts (compact: bool) (suffix: string) =
+    [ Explanation.sentence compact "Im November ist mehr ausgegeben als zugewiesen. Was offen bleibt, geht am 1. Dezember von Zu verteilen ab."
+      Html.div [
+          prop.children [
+              Explanation.cause compact $"styleguide-explanation-cause{suffix}" "Restaurant" "überzogen · Geld hineinlegen" "-43,00 €" (Some ignore)
+              Explanation.cause compact $"styleguide-explanation-cause-deleted{suffix}" "Gelöschte Kategorie" "2 Buchungen · ohne Wirkung" "-20,00 €" None
+          ]
+      ]
+      Html.div [
+          prop.className "flex flex-col gap-1.5"
+          prop.children [
+              Button.viewBlock { Button.defaultProps with Text = "63,00 € aus Zu verteilen decken"; Variant = Button.Primary; OnClick = ignore }
+              Explanation.afterNote "deckt 2 Kategorien, Zu verteilen danach 1.587,00 €"
+          ]
+      ]
+      Explanation.sectionTitle "20,00 € aus Oktober abgezogen"
+      Explanation.sentence compact "Im Oktober blieb eine Überziehung offen, sie ging am 1. November von Zu verteilen ab."
+      Button.viewBlock { Button.defaultProps with Text = "Zum Oktober ›"; Variant = Button.Outline; ClassName = Some "md:h-10 md:py-0"; OnClick = ignore } ]
+
+[<ReactComponent>]
+let private ExplanationDemo () =
+    let isOpen, setOpen = React.useState false
+    section "30. Erklärung (Explanation)" [
+        note "Die Erklärung zur Überziehung im Kopf der Budget-Seite (budgeting-hv4t8, Skizze „Budget-Kopf: Überziehung erklären“). Ab 1024 px popover unter dem Knopf (420 px, surface-elevated, Rand border, Radius 12 px) mit popoverHead (Titel Display 17 px, ✕ 32 px); darunter in BottomSheet.view mit demselben Inhalt. Teile: sentence (13 px, am Handy 14 px), cause mit Wirkung (Betrag Rot und „›“) und ohne Wirkung (ohne „›“, etwa eine gelöschte Kategorie), sectionTitle (zweiter Abschnitt mit Linie), Hauptknopf Button.viewBlock in Primary, afterNote (12 px mittig). Vier Größen nach der Skizze (§7.14)."
+        subTitle "popover (ab 1024 px)"
+        Html.div [
+            prop.className "relative inline-block"
+            prop.children [
+                Button.overspentAction "styleguide-explanation-trigger" false isOpen "" "63,00 €" "überzogen" "geht am 1. Dezember von Zu verteilen ab" (fun () -> setOpen (not isOpen))
+                if isOpen then
+                    Explanation.popover "styleguide-explanation" "63,00 € überzogen im November" (fun () -> setOpen false) [
+                        Explanation.popoverHead "63,00 € überzogen im November" (fun () -> setOpen false)
+                        yield! explanationParts false ""
+                    ]
+            ]
+        ]
+        subTitle "Inhalt am PC (ohne Hülle)"
+        Html.div [
+            prop.className $"flex max-w-[420px] flex-col gap-3 {Tokens.Radius.sm} border {Tokens.Borders.default'} bg-surface-elevated px-[18px] pt-[18px] pb-4"
+            prop.children [
+                Explanation.popoverHead "63,00 € überzogen im November" ignore
+                yield! explanationParts false "-static"
+            ]
+        ]
+        subTitle "Inhalt im Sheet (compact, unter 1024 px)"
+        Html.div [
+            prop.className "flex max-w-sm flex-col gap-3"
+            prop.children (explanationParts true "-compact")
+        ]
+    ]
+
+// ============================================
 // 29. Durchgehen (ledger-v6s7c)
 // ============================================
 
@@ -4098,6 +4187,7 @@ let view (back: ReactElement) =
                         CategoryMultiSelectDemo()
                         ReportDemo()
                         reviewCardSection
+                        ExplanationDemo()
                     ]
                     |> List.mapi (fun i sectionEl -> React.KeyedFragment (i, [ sectionEl ]))
                 )
