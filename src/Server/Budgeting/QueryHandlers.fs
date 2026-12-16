@@ -306,9 +306,49 @@ let private withOverspent (found: BbChainMonth) (month: BudgetMonth) : BudgetMon
         MonthOverspentParts = Some found.MonthParts
         PreviousMonthOverspentParts = Some found.PreviousParts }
 
-/// BBs Monat nach dem Ankermonat (budgeting-mz7gg, ADR 0107 Nachtrag Stufe 2): Kategorien aus BBs Kategorienliste
-/// (`monthCategoriesWith`, sonst aus `fallback`), Zugewiesen, Aktivität, Vortrag und Zu verteilen aus BBs Kette ab
-/// dem Anker (`monthOfChain`), dazu die Überziehungen des Monats und des Vormonats (`overspentByBb`). `Ok None` ohne
+/// BBs Kette ab dem Anker und BBs Kategorienliste für den Monat `monthKey` (budgeting-mz7gg): Kategorien aus
+/// `monthCategoriesWith` (sonst aus `fallback`), die Kette aus `loadRunningChain`. `Ok None` ohne Anker und für einen
+/// Monat bis einschließlich des Ankermonats. Liest nur die Datenbank.
+let private chainWith
+    (source: RunningChainSource)
+    (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection)
+    (fallback: YnabMonth option)
+    (monthKey: string)
+    : Async<Result<(RunningChain * YnabMonthCategory list) option, string>> =
+    async {
+        match! monthCategoriesWith connect fallback with
+        | Error cause -> return Error cause
+        | Ok categories ->
+            let skeleton = { Month = monthKey; ToBeBudgeted = euroOfMilliunits 0L; Categories = categories }
+            match! loadRunningChain source skeleton with
+            | Error cause -> return Error cause
+            | Ok None -> return Ok None
+            | Ok (Some (chain, _)) -> return Ok (Some (chain, categories))
+    }
+
+/// BBs Monat nach dem Ankermonat in der Form eines YNAB-Monats (budgeting-mz7gg, ADR 0107 Nachtrag Stufe 2), ohne
+/// Überziehung und ihre Teile: für die Befehle ohne YNAB-Ziel, Targets prüfen und die Kategorie-Picker
+/// (`bbMonthOrStandWith`, `pickerFiguresWith`). Zählt die Buchungen ohne Kategorie nicht, ein Fehler dort trifft diese
+/// Wege nicht (Review budgeting-hv4t8). `Ok None` ohne Anker und bis einschließlich des Ankermonats.
+let private bbPlanMonthWith
+    (source: RunningChainSource)
+    (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection)
+    (monthKey: string)
+    : Async<Result<YnabMonth option, string>> =
+    async {
+        match! chainWith source connect None monthKey with
+        | Error cause -> return Error cause
+        | Ok None -> return Ok None
+        | Ok (Some (chain, categories)) ->
+            match monthOfChain chain monthKey categories with
+            | Some month -> return Ok (Some month)
+            | None -> return Error $"Zu verteilen {monthKey} in BBs Kette nicht gerechnet"
+    }
+
+/// BBs Monat für die Budget-Seite nach dem Ankermonat (budgeting-mz7gg, ADR 0107 Nachtrag Stufe 2): Kategorien aus
+/// BBs Kategorienliste (`monthCategoriesWith`, sonst aus `fallback`), Zugewiesen, Aktivität, Vortrag und Zu verteilen
+/// aus BBs Kette ab dem Anker (`monthOfChain`), dazu die Überziehungen des Monats und des Vormonats (`overspentByBb`)
+/// und ihre Teile mit der Zahl der Buchungen ohne Kategorie (`overspentPartsByBb`, budgeting-hv4t8). `Ok None` ohne
 /// Anker und für einen Monat bis einschließlich des Ankermonats. Liest nur die Datenbank, ruft YNAB nicht und
 /// schreibt nichts. Ein Fehler kommt als `Error` mit dem Grund für das Server-Log.
 let bbMonthWith
@@ -318,36 +358,33 @@ let bbMonthWith
     (monthKey: string)
     : Async<Result<BbChainMonth option, string>> =
     async {
-        match! monthCategoriesWith connect fallback with
+        match! chainWith source connect fallback monthKey with
         | Error cause -> return Error cause
-        | Ok categories ->
-            let skeleton = { Month = monthKey; ToBeBudgeted = euroOfMilliunits 0L; Categories = categories }
-            match! loadRunningChain source skeleton with
+        | Ok None -> return Ok None
+        | Ok (Some (chain, categories)) ->
+            // Die Zahl der Buchungen ohne Kategorie nur für Monate mit einem Minus ohne Kategorie (budgeting-hv4t8):
+            // sonst kostet jedes Lesen eine Abfrage mehr.
+            let! counts =
+                match uncategorizedCountMonths chain monthKey with
+                | [] -> async.Return (Ok Map.empty)
+                | months -> source.Port.LoadUncategorizedCounts months
+            match counts with
             | Error cause -> return Error cause
-            | Ok None -> return Ok None
-            | Ok (Some (chain, _)) ->
-                // Die Zahl der Buchungen ohne Kategorie nur für Monate mit einem Minus ohne Kategorie (budgeting-hv4t8):
-                // sonst kostet jedes Lesen eine Abfrage mehr.
-                let! counts =
-                    match uncategorizedCountMonths chain monthKey with
-                    | [] -> async.Return (Ok Map.empty)
-                    | months -> source.Port.LoadUncategorizedCounts months
-                match counts with
-                | Error cause -> return Error cause
-                | Ok counts ->
-                    match monthOfChain chain monthKey categories, overspentByBb chain monthKey, overspentPartsByBb chain monthKey categories counts with
-                    | Some month, Some (overspent, before), Some (parts, partsBefore) ->
-                        return
-                            Ok (
-                                Some
-                                    { ChainMonth = month
-                                      MonthOverspent = overspent
-                                      PreviousMonthOverspent = before
-                                      MonthParts = parts
-                                      PreviousParts = partsBefore }
-                            )
-                    | None, _, _ -> return Error $"Zu verteilen {monthKey} in BBs Kette nicht gerechnet"
-                    | Some _, _, _ -> return Error $"Überziehung {monthKey} in BBs Kette nicht gerechnet"
+            | Ok counts ->
+                match monthOfChain chain monthKey categories, overspentByBb chain monthKey, overspentPartsByBb chain monthKey categories counts with
+                | Some month, Some (overspent, before), Some (Ok (parts, partsBefore)) ->
+                    return
+                        Ok (
+                            Some
+                                { ChainMonth = month
+                                  MonthOverspent = overspent
+                                  PreviousMonthOverspent = before
+                                  MonthParts = parts
+                                  PreviousParts = partsBefore }
+                        )
+                | None, _, _ -> return Error $"Zu verteilen {monthKey} in BBs Kette nicht gerechnet"
+                | Some _, _, Some (Error cause) -> return Error cause
+                | Some _, _, _ -> return Error $"Überziehung {monthKey} in BBs Kette nicht gerechnet"
     }
 
 /// Die Meldung, wenn BBs Zahlen eines Monats nicht lesbar sind. Die Ursache steht im Server-Log.
@@ -360,19 +397,19 @@ let BbMonthUnreadableText = "BBs Zahlen für diesen Monat sind nicht lesbar."
 let NoBbMonthText = "Für diesen Monat hat BB keine Zahlen: Es gibt keinen Anker vor ihm."
 
 /// Der Monat, auf dem ohne YNAB-Ziel geplant und gelesen wird (budgeting-mz7gg): nach dem Ankermonat BBs Monat
-/// (`bbMonthWith`), sonst der gespeicherte YNAB-Stand. Ohne beides `NoBbMonthText`. Ruft YNAB nicht. Die Befehle ohne
-/// YNAB-Ziel (`CommandHandlers.OnlyInBb`) und Targets prüfen nehmen ihn als Monat.
+/// (`bbPlanMonthWith`), sonst der gespeicherte YNAB-Stand. Ohne beides `NoBbMonthText`. Ruft YNAB nicht. Die Befehle
+/// ohne YNAB-Ziel (`CommandHandlers.OnlyInBb`) und Targets prüfen nehmen ihn als Monat.
 let bbMonthOrStandWith
     (source: RunningChainSource)
     (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection)
     (monthKey: string)
     : Async<YnabResult<YnabMonth>> =
     async {
-        match! bbMonthWith source connect None monthKey with
+        match! bbPlanMonthWith source connect monthKey with
         | Error cause ->
             Budgeting.Persistence.logBestEffortFailure $"BBs Monat {monthKey} lesen" cause
             return Error (YnabError.LocalReadFailed BbMonthUnreadableText)
-        | Ok (Some found) -> return Ok found.ChainMonth
+        | Ok (Some month) -> return Ok month
         | Ok None ->
             match! Budgeting.Persistence.loadYnabMonthSnapshotWith connect monthKey with
             | Error message -> return Error (YnabError.LocalReadFailed message)
@@ -560,7 +597,7 @@ type PickerFigures = { Available: Map<Guid, Money>; ToBeBudgeted: Money }
 
 /// Die Zahlen der Kategorie-Picker aus dem Lesepfad der Budget-Seite (budgeting-h5n8x): Verfügbar je Kategorie und
 /// Zu verteilen wie `budgetMonthWithChain` und `budgetMonthWithoutYnab`, abgeleitet mit BBs Faltung und der Aktivität
-/// aus dem Kassenbuch (`bbMonthOf`). Nach dem Ankermonat aus BBs Monat (`bbMonthWith`, budgeting-mz7gg), sonst aus dem
+/// aus dem Kassenbuch (`bbMonthOf`). Nach dem Ankermonat aus BBs Monat (`bbPlanMonthWith`, budgeting-mz7gg), sonst aus dem
 /// gespeicherten Stand des Monats. Jede Kategorie bekommt ihren Wert, auch eine ausgeblendete und eine in BB
 /// deaktivierte. Ohne beides kommt `None`: der Picker beobachtet nicht, ruft YNAB nicht und schreibt nichts. Ist der
 /// Stand nicht lesbar, ebenso `None`; das Server-Log nennt den Grund, bei einer Ausnahme nur ihren Typnamen. Ist BBs
@@ -578,8 +615,8 @@ let pickerFiguresWith
                     match chain with
                     | None -> return None
                     | Some source ->
-                        match! bbMonthWith source connect None monthKey with
-                        | Ok found -> return found |> Option.map (fun f -> f.ChainMonth)
+                        match! bbPlanMonthWith source connect monthKey with
+                        | Ok found -> return found
                         | Error cause ->
                             Budgeting.Persistence.logBestEffortFailure $"BBs Monat {monthKey} für die Kategorie-Picker lesen" cause
                             return None

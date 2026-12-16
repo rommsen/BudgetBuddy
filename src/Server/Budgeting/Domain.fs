@@ -1973,18 +1973,28 @@ let uncategorizedCountMonths (chain: RunningChain) (month: string) : string list
     | None -> []
 
 /// Die Teile der Überziehung des Monats und des Vormonats aus der Kette (budgeting-hv4t8, `overspentPartsOf`), passend
-/// zu `overspentByBb`. `counts` liefert die Buchungen ohne Kategorie je Monat (fehlt ein Monat, 0). `None` für den
-/// Ankermonat und davor. Rein.
+/// zu `overspentByBb`. `counts` liefert die Buchungen ohne Kategorie je Monat; für jeden Monat aus
+/// `uncategorizedCountMonths` muss ein Eintrag da sein, sonst `Error` mit dem Monat. `None` für den Ankermonat und
+/// davor. Rein.
 let overspentPartsByBb
     (chain: RunningChain)
     (month: string)
     (categories: YnabMonthCategory list)
     (counts: Map<string, int>)
-    : (OverspentParts * OverspentParts) option =
-    let countOf key = counts |> Map.tryFind key |> Option.defaultValue 0
+    : Result<OverspentParts * OverspentParts, string> option =
+    let countOf (balance: MonthBalance) =
+        if balance.UncategorizedAvailable >= 0L then Ok 0
+        else
+            match Map.tryFind balance.Month counts with
+            | Some count -> Ok count
+            | None -> Error $"Zahl der Buchungen ohne Kategorie für {balance.Month} fehlt"
     chainStepOf chain month
     |> Option.map (fun (previous, _, balance) ->
-        overspentPartsOf categories (countOf balance.Month) balance, overspentPartsOf categories (countOf previous.Month) previous)
+        match countOf balance, countOf previous with
+        | Ok count, Ok countBefore ->
+            Ok (overspentPartsOf categories count balance, overspentPartsOf categories countBefore previous)
+        | Error cause, _
+        | _, Error cause -> Error cause)
 
 /// BBs Vortrag je Kategorie im Monat aus der Kette, `None` für den Ankermonat und davor. Eine Kategorie ohne Eintrag
 /// hat Vortrag 0.
