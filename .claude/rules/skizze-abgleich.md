@@ -22,6 +22,10 @@ Eine Skizze im Repo ist HTML mit BBs Klassen und BBs CSS (`npm run skizze:css`, 
   `src/Client/styles.css`. Roman hat den Wert bei der Freigabe gesehen.
 Kleines JS in der Skizze (Umschalter) zeigt Zustände; in Feliz wird daraus Elmish-Zustand. Die Wächter
 (`guard:classes`, `guard:tokens`, `guard:skizze-ds`) prüfen die Skizze, ihre Ausnahmelisten gelten dort nicht.
+Arbitrary-Schriftgrößen sind in der Skizze verboten, außer den Klassen der Typografie-Skala: `guard:tokens` lässt
+`text-[15px]` durch, weil genau diese Klasse in einem String-Literal von `src/Client/DesignSystem/Tokens.fs` steht
+(`FontSizes.body`), und meldet `text-[14px]`. Ein Kommentar in Tokens.fs zählt nicht. Im Feliz-Code wird daraus der
+Token-Name (`FontSizes.body`), nicht die Klasse (infrastructure-k7t3q).
 
 ### Vergleich per Skript (`npm run skizze:vergleich`)
 

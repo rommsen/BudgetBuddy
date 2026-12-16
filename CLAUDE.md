@@ -125,7 +125,8 @@ Fixture oder ein Test, läuft das volle Gate. Auf `main` läuft vor dem Integrie
   mit BBs Klassen), mit BBs CSS aus `npm run skizze:css` (`scripts/skizze.mjs`). Eigenes CSS gibt es nur im Block
   `<style data-neu-token>@theme { … }</style>` für neue Tokens; jedes Element mit `data-testid` trägt
   `data-ds="Modul.Baustein"`, `data-ds="neu: Modul.Baustein"` oder `data-ds="frei"`. `guard:classes`, `guard:tokens`
-  und `guard:skizze-ds` prüfen die Skizzen. Daten in Skizzen sind erfunden. Zur Freigabe exportiert der Conductor
+  und `guard:skizze-ds` prüfen die Skizzen, ohne Ausnahmeliste. Eine Arbitrary-Schriftgröße (`text-[15px]`) ist nur
+  erlaubt, wenn genau diese Klasse in einem String-Literal von `src/Client/DesignSystem/Tokens.fs` steht. Daten in Skizzen sind erfunden. Zur Freigabe exportiert der Conductor
   die Ansicht mit `npm run skizze:artifact -- <task-id> <ansicht> --out <scratchpad>` und veröffentlicht die Datei
   als Artifact; Änderungen aus der Abnahme macht er in der Repo-Datei und exportiert neu. Ob ein Baustein reicht und
   welchen Wert ein neues Token hat, entscheidet Roman bei der Freigabe. Der Worker überträgt das Markup 1:1 nach
