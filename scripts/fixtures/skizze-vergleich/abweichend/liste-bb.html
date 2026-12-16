@@ -1,9 +1,12 @@
 <!doctype html>
 <!--
-  "BB"-Seite des abweichenden Paars (infrastructure-xwkss). Gegenüber liste.html genau drei Unterschiede:
+  "BB"-Seite des abweichenden Paars (infrastructure-xwkss). Gegenüber liste.html genau drei gemeldete Unterschiede:
   - v-klasse: andere Klasse (text-text-muted statt text-text-secondary),
   - v-groesse: gleiche Klassen, die Schriftgröße kommt aus einer ungeschichteten Regel (gewinnt über Tailwind),
   - v-flaeche: gleiche Klassen, die Fläche dahinter fehlt (der Abschnitt hat kein bg-surface-card).
+  Dazu zwei, die vergleich.mjs ausnimmt und die deshalb nicht gemeldet werden:
+  - v-aussen: steht nur hier und außerhalb der Wurzel (main),
+  - v-hoehe: zwei Zeilen statt einer, also andere Höhe (Ausnahme hoehe).
 -->
 <html lang="de">
 <head>
@@ -13,12 +16,14 @@
   <style>[data-testid="v-groesse"] { font-size: 20px; }</style>
 </head>
 <body class="bg-surface-app text-text-primary font-sans">
+  <header data-testid="v-aussen" class="p-4 text-sm text-text-secondary">außerhalb der Wurzel</header>
   <main class="p-4 flex flex-col gap-4">
     <span data-testid="v-klasse" class="text-sm text-text-muted">andere Klasse</span>
     <span data-testid="v-groesse" class="text-sm text-text-secondary">andere Schriftgröße</span>
     <section class="rounded-xl p-4">
       <span data-testid="v-flaeche" class="text-sm text-text-secondary">andere Fläche</span>
     </section>
+    <div data-testid="v-hoehe" class="text-sm text-text-secondary">erste Zeile<br>zweite Zeile</div>
   </main>
 </body>
 </html>
