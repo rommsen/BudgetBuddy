@@ -29,6 +29,11 @@ let private detailTile (name: string) =
         prop.text (Card.factsheetInitial name)
     ]
 
+/// Eine Meldung: ohne Antwort des Servers ist der Ausgang offen (Gelb, `inlineAttention`), sonst eine Ablehnung (Rot).
+let private messageView (message: string) =
+    if Components.Factsheets.State.isNoAnswer message then ErrorDisplay.inlineAttention message
+    else ErrorDisplay.inline' message
+
 // ============================================
 // Karten
 // ============================================
@@ -138,19 +143,21 @@ let private endedView (model: Model) (dispatch: Msg -> unit) (overview: Factshee
         Html.div [
             prop.className "flex flex-col"
             prop.children [
-                Html.button [
-                    prop.type'.button
-                    prop.custom ("data-testid", "factsheet-ended-toggle")
-                    prop.ariaExpanded model.EndedOpen
-                    prop.onClick (fun _ -> dispatch ToggleEnded)
-                    prop.className $"{TouchTargets.minHeight} self-start py-2 text-left {FontSizes.compact} {Colors.textSecondary} hover:text-text-primary"
-                    prop.text $"""{(if model.EndedOpen then "▼" else "▶")} Beendet ({List.length ended})"""
+                Button.disclosureLead
+                    Button.LeadToggle
+                    "factsheet-ended-toggle"
+                    "factsheet-ended-list"
+                    $"Beendet ({List.length ended})"
+                    None
+                    model.EndedOpen
+                    (fun () -> dispatch ToggleEnded)
+                // Der Block bleibt im DOM und ist zu `hidden` (`aria-controls` zeigt auf ihn).
+                Html.div [
+                    prop.id "factsheet-ended-list"
+                    prop.hidden (not model.EndedOpen)
+                    prop.className "grid grid-cols-1 gap-2 pt-1 lg:grid-cols-2 lg:gap-2.5"
+                    prop.children (ended |> List.map (endedRow dispatch))
                 ]
-                if model.EndedOpen then
-                    Html.div [
-                        prop.className "grid grid-cols-1 gap-2 pt-1 lg:grid-cols-2 lg:gap-2.5"
-                        prop.children (ended |> List.map (endedRow dispatch))
-                    ]
             ]
         ]
 
@@ -202,39 +209,20 @@ let private inboxCategoryRow (model: Model) (dispatch: Msg -> unit) (category: C
                 prop.title category.CategoryName
                 prop.text category.CategoryName
             ]
-            Html.button [
-                prop.type'.button
-                prop.custom ("data-testid", "factsheet-not-needed")
-                prop.ariaLabel $"{category.CategoryName}: keiner nötig"
-                if busy then prop.ariaBusy true
-                prop.onClick (fun _ -> dispatch (MarkNotNeeded category.CategoryId))
-                prop.className $"{TouchTargets.minHeight} shrink-0 px-2 md:h-8 {FontSizes.xs} {Colors.textMuted} hover:text-text-primary"
-                prop.text "Keiner nötig"
-            ]
-            Html.button [
-                prop.type'.button
-                prop.custom ("data-testid", "factsheet-inbox-create")
-                prop.ariaLabel $"{category.CategoryName}: Steckbrief anlegen"
-                prop.onClick (fun _ -> dispatch (StartNew (Some category.CategoryId)))
-                prop.className $"{TouchTargets.minHeight} shrink-0 {Radius.tileSmall} border {Borders.default'} px-2.5 md:h-8 {FontSizes.xs} {Colors.accent} hover:bg-surface-hover"
-                prop.text "+ Steckbrief"
-            ]
-        ]
-    ]
-
-let private groupToggle (testId: string) (name: string) (count: int option) (isOpen: bool) (onClick: unit -> unit) =
-    Html.button [
-        prop.type'.button
-        prop.custom ("data-testid", testId)
-        prop.ariaExpanded isOpen
-        prop.onClick (fun _ -> onClick ())
-        prop.className $"flex {TouchTargets.minHeight} w-full items-center gap-2 py-2.5 text-left {Colors.textPrimary}"
-        prop.children [
-            Html.span [ prop.ariaHidden true; prop.className $"{FontSizes.micro} {Colors.textSecondary}"; prop.text (if isOpen then "▼" else "▶") ]
-            Html.span [ prop.className "min-w-0 flex-1 truncate"; prop.title name; prop.text name ]
-            match count with
-            | Some n -> Html.span [ prop.className $"{Fonts.mono} {labelClass}"; prop.text (string n) ]
-            | None -> Html.none
+            Button.rowTextButton
+                Button.RowMuted
+                "factsheet-not-needed"
+                $"{category.CategoryName}: keiner nötig"
+                busy
+                "Keiner nötig"
+                (fun () -> dispatch (MarkNotNeeded category.CategoryId))
+            Button.rowTextButton
+                Button.RowOutlinedAccent
+                "factsheet-inbox-create"
+                $"{category.CategoryName}: Steckbrief anlegen"
+                false
+                "+ Steckbrief"
+                (fun () -> dispatch (StartNew (Some category.CategoryId)))
         ]
     ]
 
@@ -250,15 +238,13 @@ let private notNeededRow (model: Model) (dispatch: Msg -> unit) (category: Categ
                 prop.title $"{category.GroupName} · {category.CategoryName}"
                 prop.text $"{category.CategoryName} · {category.GroupName}"
             ]
-            Html.button [
-                prop.type'.button
-                prop.custom ("data-testid", "factsheet-unmark")
-                prop.ariaLabel $"{category.CategoryName} zurückholen"
-                if busy then prop.ariaBusy true
-                prop.onClick (fun _ -> dispatch (Unmark category.CategoryId))
-                prop.className $"{TouchTargets.minHeight} shrink-0 px-2 md:h-8 {FontSizes.xs} {Colors.accent} hover:bg-surface-hover"
-                prop.text "Zurückholen"
-            ]
+            Button.rowTextButton
+                Button.RowSecondary
+                "factsheet-unmark"
+                $"{category.CategoryName} zurückholen"
+                busy
+                "Zurückholen"
+                (fun () -> dispatch (Unmark category.CategoryId))
         ]
     ]
 
@@ -266,6 +252,8 @@ let private notNeededRow (model: Model) (dispatch: Msg -> unit) (category: Categ
 let private inboxView (showHead: bool) (model: Model) (dispatch: Msg -> unit) (overview: FactsheetOverview) =
     let inbox = overview.CategoriesWithoutFactsheet
     let notNeeded = overview.NoFactsheetNeeded
+    // Ids der aufklappbaren Blöcke, je Ort eigen (Panel ab 1024 px, Sheet darunter).
+    let idPrefix = if showHead then "factsheet-panel" else "factsheet-sheet"
     Html.div [
         prop.custom ("data-testid", "factsheet-inbox")
         prop.className "flex flex-col"
@@ -283,20 +271,29 @@ let private inboxView (showHead: bool) (model: Model) (dispatch: Msg -> unit) (o
                 prop.text "Aktive Kategorien ohne Steckbrief. „Keiner nötig“ nimmt eine Kategorie aus der Liste (Essen, Friseur haben keinen Vertrag)."
             ]
             match model.ActionError with
-            | Some message -> Html.div [ prop.className "pb-2"; prop.children [ ErrorDisplay.inline' message ] ]
+            | Some message -> Html.div [ prop.className "pb-2"; prop.children [ messageView message ] ]
             | None -> Html.none
-            for group, categories in byGroup inbox do
+            for index, (group, categories) in List.indexed (byGroup inbox) do
                 let isOpen = model.OpenInboxGroups.Contains group
+                let blockId = $"{idPrefix}-inbox-group-{index}"
                 Html.div [
                     prop.key group
                     prop.className $"border-b {Borders.subtle}"
                     prop.children [
-                        groupToggle "factsheet-inbox-group" group (Some (List.length categories)) isOpen (fun () -> dispatch (ToggleInboxGroup group))
-                        if isOpen then
-                            Html.div [
-                                prop.className "pb-2"
-                                prop.children (categories |> List.map (inboxCategoryRow model dispatch))
-                            ]
+                        Button.disclosureLead
+                            Button.LeadGroupRow
+                            "factsheet-inbox-group"
+                            blockId
+                            group
+                            (Some (string (List.length categories)))
+                            isOpen
+                            (fun () -> dispatch (ToggleInboxGroup group))
+                        Html.div [
+                            prop.id blockId
+                            prop.hidden (not isOpen)
+                            prop.className "pb-2"
+                            prop.children (categories |> List.map (inboxCategoryRow model dispatch))
+                        ]
                     ]
                 ]
             // Abweichung 1 der Task: ohne „Zurückholen“ wäre „Keiner nötig“ eine Einbahnstraße.
@@ -304,12 +301,20 @@ let private inboxView (showHead: bool) (model: Model) (dispatch: Msg -> unit) (o
                 Html.div [
                     prop.className "pt-2"
                     prop.children [
-                        groupToggle "factsheet-not-needed-toggle" $"Ausgeblendet ({List.length notNeeded})" None model.NotNeededOpen (fun () -> dispatch ToggleNotNeeded)
-                        if model.NotNeededOpen then
-                            Html.div [
-                                prop.className "pb-2"
-                                prop.children (notNeeded |> List.map (notNeededRow model dispatch))
-                            ]
+                        Button.disclosureLead
+                            Button.LeadGroupRow
+                            "factsheet-not-needed-toggle"
+                            $"{idPrefix}-not-needed-list"
+                            $"Ausgeblendet ({List.length notNeeded})"
+                            None
+                            model.NotNeededOpen
+                            (fun () -> dispatch ToggleNotNeeded)
+                        Html.div [
+                            prop.id $"{idPrefix}-not-needed-list"
+                            prop.hidden (not model.NotNeededOpen)
+                            prop.className "pb-2"
+                            prop.children (notNeeded |> List.map (notNeededRow model dispatch))
+                        ]
                     ]
                 ]
         ]
@@ -326,6 +331,8 @@ let private nextDeadlinesView (model: Model) (dispatch: Msg -> unit) (overview: 
                 Html.h2 [ prop.className $"pb-2 {panelHeadClass}"; prop.text "Nächste Termine" ]
                 for view, day in next do
                     let soon = isDueSoon model.Today view.Deadline
+                    // Gelb nie allein: neben dem nahen Datum steht, wie bald es ist (§2).
+                    let whenText = if soon then $"{dayText day} · {daysText (daysUntil model.Today day)}" else dayText day
                     Html.button [
                         prop.key (string view.Factsheet.Id)
                         prop.type'.button
@@ -335,7 +342,7 @@ let private nextDeadlinesView (model: Model) (dispatch: Msg -> unit) (overview: 
                             Html.span [ prop.className "min-w-0 truncate"; prop.title (displayName view); prop.text (displayName view) ]
                             Html.span [
                                 prop.className $"""shrink-0 {FontSizes.compact} {(if soon then Colors.attention else Colors.textSecondary)}"""
-                                prop.text (dayText day)
+                                prop.text whenText
                             ]
                         ]
                     ]
@@ -554,12 +561,34 @@ let private segmentedField (label: string) (testId: string) (segments: Segmented
         ]
     ]
 
+/// Die Props der Kategorie-Auswahl im Formular: die Kategorien aus `categoryChoices`, ohne „Ohne Kategorie“, ohne Konten.
+let private categoryPickerProps (form: FactsheetForm) (categories: CategoryWithoutFactsheet list) (dispatch: Msg -> unit) : CategoryPicker.CategoryPickerProps =
+    { Categories =
+        categories
+        |> List.map (fun c ->
+            ({ Id = Shared.Domain.YnabCategoryId c.CategoryId; Name = c.CategoryName; GroupName = c.GroupName; Available = None; Hidden = false }
+             : Shared.Domain.YnabCategory))
+      Current = form.CategoryId |> Option.map Shared.Domain.YnabCategoryId
+      Suggested = []
+      Recent = []
+      Accounts = []
+      AccountsLoad = CategoryPicker.PickerReady
+      CurrentAccount = None
+      OfferWithout = false
+      ToBeBudgeted = None
+      StandLabel = None
+      LoadState = CategoryPicker.PickerReady
+      OnRetry = ignore
+      OnSelect =
+        fun choice ->
+            match choice with
+            | CategoryPicker.ChoseCategory (Some (Shared.Domain.YnabCategoryId id)) -> dispatch (CategoryPicked id)
+            | _ -> dispatch CloseCategoryPicker
+      OnClose = fun () -> dispatch CloseCategoryPicker }
+
 let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (form: FactsheetForm) (dispatch: Msg -> unit) =
     let change c = dispatch (FormChanged c)
-    let persons =
-        match model.Persons with
-        | Success persons -> persons
-        | _ -> []
+    let personField = personFieldState model.Persons
     let categories = categoryChoices overview
     let target =
         form.CategoryId
@@ -589,19 +618,27 @@ let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (
                 (fieldId "category")
                 "Kategorie"
                 categoryError
-                (Input.select
-                    { Input.selectDefaults with
-                        Size = (if wide then Input.Small else Input.Medium)
-                        Id = Some (fieldId "category")
-                        TestId = Some "factsheet-category"
-                        Value = form.CategoryId |> Option.map string |> Option.defaultValue ""
-                        Placeholder = Some "Kategorie wählen"
-                        State = (match categoryError with Some e -> Input.Error e | None -> Input.Normal)
-                        DescribedBy = categoryError |> Option.map (fun _ -> Input.fieldErrorId (fieldId "category"))
-                        OnChange = fun v -> change (SetCategory (match Guid.TryParse v with | true, id -> Some id | _ -> None))
-                        Options =
-                          [ for c in categories ->
-                                ({ Value = string c.CategoryId; Label = $"{c.GroupName} · {c.CategoryName}"; Disabled = false } : Input.SelectOption) ] })
+                (Html.div [
+                    prop.className "relative"
+                    prop.children [
+                        Input.pickerSelect
+                            { Id = fieldId "category"
+                              TestId = "factsheet-category"
+                              Size = (if wide then Input.Small else Input.Medium)
+                              Value =
+                                form.CategoryId
+                                |> Option.bind (fun id -> categories |> List.tryFind (fun c -> c.CategoryId = id))
+                                |> Option.map (fun c -> $"{c.GroupName} · {c.CategoryName}")
+                              Placeholder = "Kategorie wählen"
+                              Invalid = categoryError.IsSome
+                              DescribedBy = categoryError |> Option.map (fun _ -> Input.fieldErrorId (fieldId "category"))
+                              IsOpen = model.CategoryPickerOpen
+                              Locked = formBusy form
+                              OnClick = fun () -> dispatch (if model.CategoryPickerOpen then CloseCategoryPicker else OpenCategoryPicker) }
+                        // Am PC als Popover unter dem Feld; am Handy ersetzt die Auswahl den Inhalt des Sheets (`sheets`).
+                        if wide then CategoryPicker.popoverInPanelRevealed model.CategoryPickerOpen (categoryPickerProps form categories dispatch)
+                    ]
+                ])
             textField wide form ProviderField "provider" "Anbieter" form.Provider false None (SetProvider >> change)
             textField wide form NumberField "number" "Kunden- oder Vertragsnummer" form.CustomerNumber true None (SetCustomerNumber >> change)
             Html.div [
@@ -725,23 +762,44 @@ let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (
                         Value = form.Note
                         OnChange = SetNote >> change
                         Rows = 2
+                        Id = Some (fieldId "note")
+                        Size = (if wide then Input.Small else Input.Medium)
+                        DescribedBy = errorText form NoteField |> Option.map (fun _ -> Input.fieldErrorId (fieldId "note"))
                         State = (match errorText form NoteField with Some e -> Input.Error e | None -> Input.Normal)
                         ClassName = Some "w-full" })
+            // „läuft auf“: ohne geladene Personen gesperrt, ein Ladefehler steht am Feld mit „Nochmal laden“.
+            let personMessage =
+                match personError, personField with
+                | Some e, _ -> Some e
+                | None, PersonsFailed message -> Some message
+                | None, _ -> None
             Input.groupForFormLabel
                 (fieldId "person")
                 "läuft auf"
-                personError
+                personMessage
                 (Input.select
                     { Input.selectDefaults with
                         Size = (if wide then Input.Small else Input.Medium)
                         Id = Some (fieldId "person")
                         TestId = Some "factsheet-person"
                         Value = form.PersonId |> Option.map string |> Option.defaultValue ""
-                        State = (match personError with Some e -> Input.Error e | None -> Input.Normal)
+                        Disabled = (match personField with PersonsReady _ -> false | _ -> true)
+                        State = (match personMessage with Some e -> Input.Error e | None -> Input.Normal)
+                        DescribedBy = personMessage |> Option.map (fun _ -> Input.fieldErrorId (fieldId "person"))
                         OnChange = fun v -> change (SetPerson (match Guid.TryParse v with | true, id -> Some id | _ -> None))
                         Options =
                           ({ Value = ""; Label = "niemand"; Disabled = false } : Input.SelectOption)
-                          :: [ for p in persons -> ({ Value = string p.Id; Label = p.Name; Disabled = false } : Input.SelectOption) ] })
+                          :: [ match personField with
+                               | PersonsReady persons ->
+                                   for p in persons -> ({ Value = string p.Id; Label = p.Name; Disabled = false } : Input.SelectOption)
+                               | _ -> () ] })
+            match personField with
+            | PersonsFailed _ ->
+                Html.div [
+                    prop.className "-mt-2 flex"
+                    prop.children [ Button.quietText "factsheet-persons-reload" "Nochmal laden" (fun () -> dispatch ReloadPersons) ]
+                ]
+            | _ -> Html.none
             Html.p [
                 prop.className labelClass
                 prop.children [
@@ -754,7 +812,7 @@ let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (
                 ]
             ]
             for message in form.GeneralErrors do
-                ErrorDisplay.inline' message
+                messageView message
             if not wide && form.Id.IsSome then
                 if form.Status = ConfirmingDelete then
                     BottomSheet.confirmDanger
@@ -765,13 +823,12 @@ let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (
                           OnCancel = fun () -> dispatch CancelDelete
                           ReturnFocus = None }
                 else
-                    Html.button [
-                        prop.type'.button
+                    Html.div [
                         prop.custom ("data-testid", "factsheet-delete")
-                        if form.Status = Deleting then prop.ariaBusy true
-                        prop.onClick (fun _ -> if form.Status = Editing then dispatch AskDelete)
-                        prop.className $"self-start min-h-[48px] px-1 {FontSizes.body} {Colors.error}"
-                        prop.text "Steckbrief löschen"
+                        prop.className "flex"
+                        prop.children [
+                            Detail.panelButton Detail.SheetDanger "Steckbrief löschen" (form.Status = Deleting) (form.Status = Saving) (fun () -> dispatch AskDelete)
+                        ]
                     ]
         ]
     ]
@@ -801,23 +858,7 @@ let private panelContent (model: Model) (overview: FactsheetOverview) (dispatch:
               ] ]
         | None -> []
     | Form form ->
-        [ Html.div [
-              prop.className "flex items-center px-5 pt-3.5 pb-1.5"
-              prop.children [
-                  Html.h2 [
-                      prop.className $"min-w-0 flex-1 truncate {Fonts.display} {FontSizes.sheetTitle} {FontWeights.semibold}"
-                      prop.text (formTitle form)
-                  ]
-                  Html.button [
-                      prop.type'.button
-                      prop.ariaLabel "Formular schließen"
-                      prop.title "Schließen"
-                      prop.onClick (fun _ -> dispatch CancelForm)
-                      prop.className $"inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg {Colors.textSecondary} hover:bg-surface-hover hover:text-text-primary"
-                      prop.children [ Icons.x Icons.SM Icons.Default ]
-                  ]
-              ]
-          ]
+        [ Detail.panelFormHead (formTitle form) "Formular schließen" (formBusy form) (fun () -> dispatch CancelForm)
           Html.div [
               prop.className $"min-h-0 flex-1 overflow-y-auto px-5 pt-1.5 pb-4 {FontSizes.sm}"
               prop.children [ formBody true model overview form dispatch ]
@@ -835,13 +876,12 @@ let private panelContent (model: Model) (overview: FactsheetOverview) (dispatch:
                   Html.div [ prop.className "flex-1" ]
                   if form.Id.IsSome then
                       // Wie in der Skizze: ohne Rand und Fläche, Text in `error` (eine Rückfrage folgt).
-                      Html.button [
-                          prop.type'.button
+                      Html.div [
                           prop.custom ("data-testid", "factsheet-delete")
-                          if form.Status = Deleting then prop.ariaBusy true
-                          prop.onClick (fun _ -> if form.Status = Editing then dispatch AskDelete)
-                          prop.className $"h-[38px] px-2.5 {FontSizes.sm} {Colors.error} hover:underline"
-                          prop.text "Löschen"
+                          prop.className "flex"
+                          prop.children [
+                              Detail.panelButton Detail.PanelDanger "Löschen" (form.Status = Deleting) (form.Status = Saving) (fun () -> dispatch AskDelete)
+                          ]
                       ]
               ]
           ]
@@ -891,6 +931,18 @@ let private sheets (model: Model) (overview: FactsheetOverview) (dispatch: Msg -
                       BottomSheet.headAction "factsheet-sheet-edit" BottomSheet.Lead "Bearbeiten" false (fun () -> dispatch StartEdit) ]
                     [ detailBody false model overview view ]
             | None -> Html.none
+        | Form form when model.CategoryPickerOpen ->
+            // Die Kategorie-Auswahl ersetzt den Inhalt des Formular-Sheets (§7.15, Sheets werden nicht gestapelt).
+            BottomSheet.withHead
+                { IsOpen = true
+                  OnClose = fun () -> dispatch CloseCategoryPicker
+                  Title = "Kategorie wählen"
+                  Subtitle = None
+                  Footer = None }
+                [ BottomSheet.headAction "factsheet-sheet-picker-back" BottomSheet.Quiet "‹ Zurück" false (fun () -> dispatch CloseCategoryPicker)
+                  BottomSheet.headTitle "Kategorie wählen"
+                  BottomSheet.headSpacer () ]
+                [ CategoryPicker.sheetContent (categoryPickerProps form (categoryChoices overview) dispatch) ]
         | Form form ->
             BottomSheet.withHead
                 { IsOpen = true
@@ -1024,6 +1076,14 @@ let view (model: Model) (dispatch: Msg -> unit) : ReactElement =
                 else
                     Html.none
                 header wide model dispatch
+                // Ein gescheitertes stilles Nachlesen steht seitenweit, der zuletzt gelesene Stand bleibt darunter.
+                match model.RereadError with
+                | Some message ->
+                    Html.div [
+                        prop.custom ("data-testid", "factsheet-reread-error")
+                        prop.children [ ErrorDisplay.cardCompact message (Some (fun () -> dispatch Reload)) ]
+                    ]
+                | None -> Html.none
                 match model.Overview with
                 | NotAsked
                 | Loading -> Loading.cardListSkeleton 4 2

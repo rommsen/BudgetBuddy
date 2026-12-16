@@ -49,7 +49,12 @@ test("[flow:steckbrief] Aus dem Eingangskorb einen Steckbrief anlegen, die neue 
 
     const form = page.locator('[data-testid="factsheet-form"]').filter({ visible: true });
     await form.waitFor();
-    assert.equal(await form.locator("#factsheet-field-category").inputValue(), state.inbox[0].CategoryId, "Kategorie vorbelegt");
+    const category = state.inbox[0];
+    assert.equal(
+      (await form.locator("#factsheet-field-category").innerText()).trim(),
+      `${category.GroupName} · ${category.CategoryName}`,
+      "Kategorie vorbelegt",
+    );
     await form.getByLabel("Anbieter").fill("Beispiel Hausrat AG");
     const notice = form.locator("#factsheet-field-notice");
     assert.equal(await notice.getAttribute("inputmode"), "numeric", "Zahlenfeld ohne Vorzeichen");
