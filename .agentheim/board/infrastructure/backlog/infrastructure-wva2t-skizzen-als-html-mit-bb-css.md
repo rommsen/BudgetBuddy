@@ -7,7 +7,7 @@ context: infrastructure
 created: 2026-12-16
 completed:
 depends_on: []
-blocks: []
+blocks: [infrastructure-xwkss]
 tags: [skizze, werkzeug, design-system, ablauf]
 related_adrs: []
 related_research: []
@@ -24,54 +24,79 @@ nachts, ob ein DS-Baustein reicht oder eine neue Variante nötig ist. Der Verifi
 In Souls wurden die HTML-Prototypen vor der Spec in den Style Guide überführt, mit denselben Tokens und Klassen wie die
 App. Der Worker setzt dort um, statt zu übersetzen. Roman hat am 2026-12-16 zugestimmt, das für BB so zu machen.
 
+Diese Task legt die Grundlage: Ort, CSS-Build, Wächter, Export als Artifact, Doku. Den Vergleich Skizze gegen BB per
+Skript baut infrastructure-xwkss.
+
 ## What
-1. **Skizze als HTML mit BBs CSS.** Eine Skizze liegt im Repo unter `design/skizzen/<task-id>/` und lädt das gebaute
-   CSS von BB (Tailwind 4 mit den Tokens aus `src/Client/styles.css`). Jede Klasse darin ist eine BB-Klasse. Hex- und
-   px-Werte gibt es dort nicht; `guard:tokens` und `guard:classes` laufen auch über `design/skizzen/**`.
-2. **DS-Bausteine im Markup benannt.** Jeder Teil trägt `data-ds="<Modul>.<Baustein>"` (etwa
-   `data-ds="Button.overspentAction"`) oder `data-ds="neu: <Modul>.<Baustein>"` für eine neue Variante. Ob ein
-   Baustein reicht, entscheidet Roman bei der Freigabe der Skizze.
-3. **Freigabe als Artifact.** Für die Abnahme am Handy wird dieselbe Datei mit eingebettetem CSS als claude.ai-Artifact
-   veröffentlicht (Kommentare und Tweaks bleiben möglich). Die Datei im Repo ist die Vorlage, das Artifact nur die
-   Ansicht. Änderungen aus der Abnahme fließen in die Repo-Datei zurück.
-4. **Worker überträgt 1:1** nach Feliz: gleiche Klassen, gleiche Struktur, gleiche `data-testid`. Die Task sagt dann
-   „Markup der Skizze nach Feliz, Abweichungen nur die genannten“.
-5. **Vergleich per Skript.** Ein Skript rendert Skizze und BB-Zustand im Browser und vergleicht je `data-testid` die
-   Klassen und die berechneten Stile (Schrift, Größe, Gewicht, Farbe, Höhe, Innenabstand, Rand, Radius, erste nicht
-   transparente Fläche dahinter) an den Breiten aus `.claude/rules/skizze-abgleich.md`. Worker und Verifier lassen es
-   laufen, statt selbst zu messen.
-6. **Doku nachziehen.** CLAUDE.md (Abschnitt „Ablauf“, Absätze zu Skizzen und zum Conductor, der Skizzen für Worker
-   und Verifier in den Scratchpad legt) und `.claude/rules/skizze-abgleich.md` beschreiben den neuen Weg.
+**Ort und Aufbau.** Eine Skizze liegt unter `design/skizzen/<task-id>/`, eine HTML-Datei je Ansicht
+(`<ansicht>.html`, etwa `liste.html`, `panel-offen.html`). Jede Ansicht ist responsiv mit denselben Klassen wie BB
+(`md:`, `lg:` usw.), es gibt keine eigene Handy- und PC-Datei. Die Datei bindet `../skizze.css` ein (gebaut, siehe
+unten) und enthält kein eigenes CSS außer dem Block für neue Tokens. Kleines JS für Umschalter ist erlaubt. Daten in
+Skizzen sind erfunden (das Repo ist öffentlich).
+
+**DS-Bausteine im Markup.** Jedes Element mit `data-testid` trägt `data-ds="<Modul>.<Baustein>"` (etwa
+`data-ds="Button.overspentAction"`), `data-ds="neu: <Modul>.<Baustein>"` für eine neue DS-Variante oder
+`data-ds="frei"` für Markup ohne Baustein. Ob ein Baustein reicht, entscheidet Roman bei der Freigabe.
+
+**Neue Tokens (Romans Entscheidung, markierte Ausnahme).** Braucht die Skizze einen Wert, den es als Token nicht gibt,
+definiert sie ihn in genau einem Block `<style data-neu-token>@theme { --color-…: …; }</style>`. Nur dort sind Literale
+erlaubt. Roman sieht den Wert bei der Freigabe; der Worker übernimmt ihn unverändert nach `src/Client/styles.css`.
+
+**CSS-Build.** Ein Skript (`npm run skizze:css`) baut `design/skizzen/skizze.css` aus `src/Client/styles.css` mit den
+Quellen `src/Client/**` und `design/skizzen/**` samt den `data-neu-token`-Blöcken, über Tailwinds eigenen Compiler.
+Das Produktions-CSS schließt `design/` aus (`@source not` in `styles.css`), damit Klassen aus Skizzen nicht im
+Produktions-CSS landen. `skizze.css` ist gitignored. Die Schriften aus `src/Client/public/fonts/` werden relativ
+eingebunden.
+
+**Wächter.** `guard:classes` und `guard:tokens` prüfen auch `design/skizzen/**/*.html`: `class="…"`-Attribute,
+`style`-Attribute und `<style>`-Blöcke. Verboten ist dasselbe wie im Feature-Code (Hex- und Farbliterale,
+Standard-Paletten, Arbitrary-Werte mit Farbe oder Schriftgröße, unbekannte Klassen, Inline-Farben und -Schriftgrößen),
+erlaubt sind Literale nur im `data-neu-token`-Block. Ein dritter Wächter prüft, dass jedes Element mit `data-testid`
+ein gültiges `data-ds` trägt und dass ein `data-ds="Modul.Baustein"` einen Baustein nennt, den es in
+`src/Client/DesignSystem/` gibt.
+
+**Export als Artifact.** `npm run skizze:artifact -- <task-id> <ansicht>` schreibt eine einzelne HTML-Datei mit
+eingebettetem CSS und Schriften (als data-URI) in den Scratchpad oder einen angegebenen Pfad. Diese Datei veröffentlicht
+der Conductor zur Freigabe. Änderungen aus der Abnahme macht er in der Repo-Datei und exportiert neu.
+
+**Nach dem Bau (Romans Entscheidung).** Die Skizze bleibt im Repo als Beleg. Der Vergleich läuft nur während der
+Task, nicht im Gate; spätere Änderungen an der Seite brauchen keine neue Skizze.
+
+**Doku.** CLAUDE.md, Abschnitt „Ablauf“: Skizzen entstehen als HTML unter `design/skizzen/<task-id>/` mit BBs CSS,
+Freigabe über den Export als Artifact, der Worker überträgt das Markup 1:1 nach Feliz (gleiche Klassen, Struktur,
+`data-testid`, DS-Bausteine laut `data-ds`). Der Absatz, nach dem der Conductor die Skizze für Worker und Verifier in
+den Scratchpad legt, gilt nur noch für ältere Skizzen als Artifact. `.claude/rules/skizze-abgleich.md` bekommt einen
+Abschnitt für Skizzen im Repo; die Messregeln für ältere Skizzen bleiben.
+
+Bestehende Skizzen als claude.ai-Artifact bleiben gültig, bis eine Seite neu skizziert wird.
 
 ## Acceptance criteria
-- [ ] `design/skizzen/<task-id>/index.html` lädt das gebaute BB-CSS; ein Beispiel liegt im Repo und rendert mit BBs
-      Tokens (Screenshot im Outcome).
-- [ ] `guard:tokens` und `guard:classes` prüfen `design/skizzen/**`; ein Test belegt, dass ein Hex-Wert und eine
-      unbekannte Klasse in einer Skizze rot werden.
-- [ ] Ein Skript erzeugt aus der Repo-Skizze eine einzelne HTML-Datei mit eingebettetem CSS zum Veröffentlichen als
-      Artifact.
-- [ ] Ein Wächter prüft, dass jedes sichtbare Element mit `data-testid` in einer Skizze ein `data-ds` trägt oder
-      ausdrücklich als freies Markup gekennzeichnet ist.
-- [ ] Das Vergleichsskript meldet je `data-testid` und Breite die Unterschiede in Klassen und berechneten Stilen und
-      endet bei Unterschieden mit Exit ungleich 0; ein Test mit absichtlich abweichendem Paar ist rot.
-- [ ] CLAUDE.md und `.claude/rules/skizze-abgleich.md` beschreiben den Weg: Skizze im Repo, Freigabe als Artifact,
-      Übertragung 1:1, Vergleich per Skript.
-- [ ] Erprobt an der nächsten Skizze (etwa für factsheets-zpdet, Verzahnung der Steckbriefe mit dem Budget). [human-eye]
+- [ ] `design/skizzen/beispiel/` enthält eine Ansicht mit mindestens einem vorhandenen DS-Baustein, einer markierten
+      neuen Variante und einem neuen Token; `npm run skizze:css` baut dafür `design/skizzen/skizze.css`, die Seite
+      rendert mit BBs Tokens und Schriften (Screenshot im Outcome).
+- [ ] Das Produktions-CSS (`npm run build`) enthält keine Klasse, die nur in `design/skizzen/**` vorkommt; ein Test
+      belegt das mit einer Klasse, die nur in der Beispiel-Skizze steht.
+- [ ] `guard:tokens` meldet in einer Skizze einen Hex-Wert, eine Standard-Palette und eine Inline-Farbe außerhalb des
+      `data-neu-token`-Blocks als Treffer und lässt dasselbe Literal im Block durch (je ein Test).
+- [ ] `guard:classes` meldet in einer Skizze eine unbekannte Klasse und kennt Klassen aus einem `data-neu-token`-Block
+      (je ein Test).
+- [ ] Der `data-ds`-Wächter meldet ein Element mit `data-testid` ohne `data-ds` und einen Baustein, den es im DS nicht
+      gibt (je ein Test); er läuft in `npm run test:scripts`.
+- [ ] `npm run skizze:artifact -- beispiel <ansicht>` schreibt eine Datei ohne externe Verweise (kein `href`/`src` auf
+      eine lokale Datei), die offline gleich aussieht wie die Repo-Skizze (Test prüft die fehlenden Verweise).
+- [ ] CLAUDE.md und `.claude/rules/skizze-abgleich.md` beschreiben den Weg wie unter „Doku“.
+- [ ] `./verify.sh` endet mit `VERIFY: PASS`.
 
 ## Notes
-Ersetzt infrastructure-wqkpe (Messwerkzeug mit berechneten Stilen): das Vergleichsskript hier ist dieselbe Messung,
-nur einfacher, weil Skizze und BB dasselbe CSS nutzen. wqkpe ist am 2026-12-16 verworfen.
+Ersetzt zusammen mit infrastructure-xwkss das verworfene infrastructure-wqkpe (Messwerkzeug mit berechneten Stilen).
 
-Offen für die Verfeinerung:
-- **Klassen, die nur in der Skizze stehen.** Tailwind 4 erzeugt nur Klassen, die es in seinen Quellen findet. Soll
-  `design/skizzen/**` eine `@source` in `styles.css` werden (dann landen Skizzen-Klassen im Produktions-CSS), oder
-  baut die Skizze ein eigenes CSS aus denselben Tokens? Folge für `guard:classes` klären.
-- **Zustände.** Wie bildet eine Skizze mehrere Ansichten ab (Handy, PC, Panel offen, leere Liste)? Eine Datei je
-  Ansicht oder ein Umschalter in der Seite; wie findet das Vergleichsskript den passenden BB-Zustand
-  (`scripts/layout-states.mjs`)?
-- **Verhältnis zu `/styleguide`.** Neue DS-Varianten (`data-ds="neu: …"`) entstehen erst beim Bau. Kommt die Variante
-  zuerst in `src/Client/DesignSystem/` und dann in die Skizze, oder umgekehrt?
-- **Bestehende Skizzen** (claude.ai-Artifacts) bleiben gültig, bis eine Seite neu skizziert wird; nur neue Skizzen
-  gehen den neuen Weg.
-- Werkzeug-Tests gehören laut CLAUDE.md zu den Sweeps oder ins Gate, je nachdem, ob sie einen Browser brauchen; Kennung
-  festlegen.
+Erprobt wird der Weg an der nächsten Skizze, etwa für factsheets-zpdet (Verzahnung der Steckbriefe mit dem Budget).
+Das ist kein Kriterium dieser Task, sondern der erste Einsatz danach.
+
+Hinweise für den Worker:
+- Die Wächter lesen heute nur F# (`prop.className`); für HTML genügt ein eigener Leser für `class`, `style` und
+  `<style>`. Die Prüflogik (Muster, Tailwinds Design-System über `@tailwindcss/node`) wird wiederverwendet, nicht
+  kopiert.
+- Tailwind 4 erkennt Quellen heute automatisch (kein `@source` in `styles.css`); deshalb ist der Ausschluss von
+  `design/` nötig.
+- Die Ausnahmelisten der Wächter gelten für Skizzen nicht.
