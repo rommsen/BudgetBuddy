@@ -1094,27 +1094,8 @@ let validatePinnedCategories (known: Set<Guid>) (categoryIds: Guid list) : Resul
 open Shared.Factsheets
 
 // Grenzen und Sätze der Steckbriefe stehen in `Shared.Factsheets`, damit die Seite jeden Satz seinem Feld zuordnet
-// (factsheets-rxszj). Hier dieselben Namen wie bisher.
-let FactsheetProviderMaxLength = Shared.Factsheets.FactsheetProviderMaxLength
-let FactsheetCustomerNumberMaxLength = Shared.Factsheets.FactsheetCustomerNumberMaxLength
-let FactsheetUrlMaxLength = Shared.Factsheets.FactsheetUrlMaxLength
-let FactsheetNoteMaxLength = Shared.Factsheets.FactsheetNoteMaxLength
-let RenewsByMonthsMax = Shared.Factsheets.RenewsByMonthsMax
-let FactsheetCategoryUnknownText = Shared.Factsheets.FactsheetCategoryUnknownText
-let FactsheetPersonUnknownText = Shared.Factsheets.FactsheetPersonUnknownText
-let FactsheetCategoryNotAnchorableText = Shared.Factsheets.FactsheetCategoryNotAnchorableText
-let FactsheetProviderRequiredText = Shared.Factsheets.FactsheetProviderRequiredText
-let FactsheetProviderTooLongText = Shared.Factsheets.FactsheetProviderTooLongText
-let FactsheetCustomerNumberTooLongText = Shared.Factsheets.FactsheetCustomerNumberTooLongText
-let FactsheetNoteTooLongText = Shared.Factsheets.FactsheetNoteTooLongText
-let FactsheetPortalUrlInvalidText = Shared.Factsheets.FactsheetPortalUrlInvalidText
-let FactsheetCancellationUrlInvalidText = Shared.Factsheets.FactsheetCancellationUrlInvalidText
-let FactsheetPortalUrlTooLongText = Shared.Factsheets.FactsheetPortalUrlTooLongText
-let FactsheetCancellationUrlTooLongText = Shared.Factsheets.FactsheetCancellationUrlTooLongText
-let FactsheetRenewsByMonthsText = Shared.Factsheets.FactsheetRenewsByMonthsText
-let FactsheetNoticeNotPositiveText = Shared.Factsheets.FactsheetNoticeNotPositiveText
-let FactsheetNoticeTooLongText = Shared.Factsheets.FactsheetNoticeTooLongText
-let FactsheetRunsUntilOutOfRangeText = Shared.Factsheets.FactsheetRunsUntilOutOfRangeText
+// (factsheets-rxszj).
+
 let PersonNameMaxLength = 80
 
 let PersonNameLengthText = $"Der Name einer Person hat 1 bis {PersonNameMaxLength} Zeichen."
