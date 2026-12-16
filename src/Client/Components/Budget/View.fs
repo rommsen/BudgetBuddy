@@ -57,24 +57,10 @@ let private pageKeys (model: Model) (dispatch: Msg -> unit) =
 // Seite
 // ============================================
 
-/// Der Knopf Historie: öffnet die allgemeine Historie `#/budget/history` (budgeting-h7q4v). Ein Icon-Knopf
-/// (budgeting-c6vn4, M1): am Handy steht er rechts im Kopf, 48 px, und nimmt der Suche keinen
-/// Platz; am PC hält er den Kopf ab 1024 px in einer Zeile.
+/// Der Knopf Historie: öffnet die allgemeine Historie `#/budget/history` (budgeting-h7q4v). Ab `md` Symbol und
+/// „Historie“, am Handy nur das Symbol mit 48 px (`Button.headTool`, budgeting-hv4t8).
 let private historyButton (dispatch: Msg -> unit) =
-    Html.div [
-        prop.custom ("data-testid", "budget-history-button")
-        prop.className "shrink-0"
-        prop.children [
-            Button.view
-                { Button.defaultProps with
-                    Variant = Button.Ghost
-                    Size = Button.Small
-                    Icon = Some (Icons.clock Icons.SM Icons.Default)
-                    OnClick = fun () -> dispatch OpenGeneralHistory
-                    Title = Some "Historie"
-                    AriaLabel = Some "Historie" }
-        ]
-    ]
+    Button.headTool "budget-history-button" (Icons.clock Icons.Row) "Historie" "Historie" None (fun () -> dispatch OpenGeneralHistory)
 
 /// Die Farbe eines Gruppenkopfs im Bericht: Rot Fehler, Gelb braucht dich, Grün gelungen (ADR 0087).
 type private ReportTone =
@@ -207,17 +193,11 @@ let private budgetMenu (entries: BudgetMenuEntry list) (model: Model) (dispatch:
         ]
     ]
 
-/// Ohne YNAB der Knopf „Kategorien verwalten“ an der Stelle des Menüs ⋮ (budgeting-px4n7): am Handy ein Symbolknopf
-/// wie Historie daneben, damit der Kopf einzeilig bleibt, am PC Symbol und „Kategorien“.
+/// Ohne YNAB der Knopf „Kategorien verwalten“ an der Stelle des Menüs ⋮ (budgeting-px4n7): ab `md` Symbol und
+/// „Kategorien“, am Handy nur das Symbol mit 48 px wie Historie daneben (`Button.headTool`, budgeting-hv4t8).
 let private manageCategoriesButton (dispatch: Msg -> unit) =
-    Html.div [
-        prop.custom ("data-testid", "budget-categories-button")
-        prop.className "shrink-0"
-        prop.children [
-            Button.ghostIconLabelFromMd (Icons.tag Icons.SM) "Kategorien" "Kategorien verwalten" (fun () ->
-                dispatch OpenCategoryAdmin)
-        ]
-    ]
+    Button.headTool "budget-categories-button" (Icons.tag Icons.Row) "Kategorien" "Kategorien verwalten" None (fun () ->
+        dispatch OpenCategoryAdmin)
 
 /// Zwischen Historie und Monatserster: mit YNAB das Menü ⋮, ohne YNAB der Knopf (`budgetHeadAction`).
 let private headAction (model: Model) (dispatch: Msg -> unit) =
@@ -225,24 +205,40 @@ let private headAction (model: Model) (dispatch: Msg -> unit) =
     | ManageCategoriesButton -> manageCategoriesButton dispatch
     | BudgetMenu entries -> budgetMenu entries model dispatch
 
-/// Der Kopf wie die Skizze „Auge führen“ (budgeting-xq9zb): links `‹ Monat ›`, am PC direkt daneben (20 px) der Block Zu
-/// verteilen, nach freiem Raum rechts Historie, „Kategorien verwalten“ (mit YNAB das Menü ⋮) und Monatserster in der Form
-/// aus budgeting-px4n7. Am Handy der kurze Monatsname und die drei Icon-Knöpfe, je 48 px; der Block steht dort als
-/// eigene Zeile darunter (`belowHead`) und scrollt mit, nur diese Kopfzeile haftet.
+/// Der Kopf nach der Skizze „Budget-Kopf“ (budgeting-hv4t8, vorher „Auge führen“, budgeting-xq9zb): links `‹ Monat ›`,
+/// am PC daneben der Block Zu verteilen, 16 px weiter der Knopf zur Überziehung (R1), nach freiem Raum rechts Historie,
+/// „Kategorien verwalten“ (mit YNAB das Menü ⋮) und Monatserster, je mit Text. Ab 1440 px eine Zeile; darunter steht der
+/// Knopf zur Überziehung in einer zweiten Zeile unter dem Block, links bündig mit ihm (F3), alles andere bleibt in der
+/// ersten, links bündig mit dem Block (beide 4 px eingerückt). Raster ab 768 px, die Spalten bis 1023 px mit 4 px Abstand,
+/// damit der Kopf mit fünfstelligem Zu verteilen bei 768 px nicht überläuft; die Werkzeuge rechts tragen erst ab 1280 px
+/// Text. Am Handy der kurze Monatsname und die drei Symbolknöpfe, je 48 px; Block und Überziehung stehen dort darunter
+/// (`belowHead`) und scrollen mit, nur diese Kopfzeile haftet.
 let private head (wide: bool) (barStands: bool) (model: Model) (dispatch: Msg -> unit) =
     headBar [
         prop.className (
-            if wide then "budget-month-bar flex flex-wrap items-start gap-x-3 gap-y-1 py-1 -mx-1 px-1"
+            if wide then
+                "budget-month-bar grid grid-cols-[auto_auto_1fr_auto] min-[1440px]:grid-cols-[auto_auto_auto_1fr_auto] items-start gap-x-1 lg:gap-x-4 gap-y-2 py-1 -mx-1 px-1"
             else "budget-month-bar flex flex-wrap items-center py-2 -mx-1 px-1"
         )
         prop.children [
-            // Am PC so hoch wie der Block (56 px): Monat und Knöpfe stehen auf seiner Mitte, auch wenn „YNAB: x“ darunter
+            // Am PC so hoch wie der Block (58 px, `BudgetHead.rowHeight`): Monat und Knöpfe stehen auf seiner Mitte, auch wenn „YNAB: x“ darunter
             // den Block höher macht.
-            if wide then Html.div [ prop.className "flex h-14 items-center"; prop.children [ headStepper false model dispatch ] ]
-            else headStepper true model dispatch
-            if wide then assignFigure false model dispatch
+            if wide then
+                Html.div [ prop.className $"col-start-1 row-start-1 flex {BudgetHead.rowHeight} items-center"; prop.children [ headStepper false model dispatch ] ]
+                Html.div [ prop.className "col-start-2 row-start-1"; prop.children [ assignFigure false model dispatch ] ]
+                Html.div [
+                    prop.className "col-start-2 row-start-2 ml-1 min-[1440px]:col-start-3 min-[1440px]:row-start-1 min-[1440px]:ml-0 empty:hidden"
+                    prop.custom ("data-head-second", true)
+                    prop.children [ Components.Budget.OverspentView.overspentHead false (Viewport.isInspectorPanelViewport ()) model dispatch ]
+                ]
+            else
+                headStepper true model dispatch
             Html.div [
-                prop.className (if wide then "ml-auto flex h-14 items-center gap-x-3" else "ml-auto flex items-center")
+                prop.className (
+                    if wide then
+                        $"col-start-4 row-start-1 min-[1440px]:col-start-5 flex {BudgetHead.rowHeight} items-center justify-end gap-x-1"
+                    else "ml-auto flex items-center"
+                )
                 prop.children [
                     historyButton dispatch
                     headAction model dispatch
@@ -298,7 +294,15 @@ let private belowHead (bar: Components.Budget.MonthStart.MonthStartFieldView lis
         Html.div [
             prop.className "flex flex-col gap-2.5"
             prop.children [
-                if not wide then assignFigure true model dispatch
+                // Am Handy der Block und 8 px darunter der Knopf zur Überziehung über die volle Breite (budgeting-hv4t8).
+                if not wide then
+                    Html.div [
+                        prop.className "flex flex-col gap-2"
+                        prop.children [
+                            assignFigure true model dispatch
+                            Components.Budget.OverspentView.overspentHead true false model dispatch
+                        ]
+                    ]
                 staleHintView model dispatch
                 ynabSyncHintView model dispatch
                 monthStartBarView bar model panel (not wide) dispatch
@@ -377,6 +381,7 @@ let view (pin: InspectorPin option) (model: Model) (dispatch: Msg -> unit) =
                     listArea model listGroups wide dispatch
                     inspectorSheet pin model shown dispatch
                     Components.Budget.BalanceView.balanceSheet model dispatch
+                    if model.Explanation.IsSome then Components.Budget.OverspentView.explanationSheet model dispatch
             ]
         ]
     ]

@@ -124,6 +124,7 @@ let private ledgerOf (entries: (Guid option * string * int64) list) : QueryHandl
                         |> List.sumBy (fun (_, _, v) -> v)
                         |> eur)
             }
+      UncategorizedCountByMonth = fun days -> async { return days |> List.map (fun d -> d, 0) }
       BalancesAtMonthEnds = fun _ -> async { return [] }
       FirstEntryDate =
         fun () -> async { return entries |> List.map (fun (_, day, _) -> dayOf day) |> function [] -> None | days -> Some (List.min days) } }
@@ -478,6 +479,8 @@ let private handlerTests =
                     ToBeBudgetedInYnab = None
                     MonthOverspent = None
                     PreviousMonthOverspent = None
+                    MonthOverspentParts = None
+                    PreviousMonthOverspentParts = None
                     Groups = month.Groups |> List.map (fun g -> { g with Categories = g.Categories |> List.map (fun c -> { c with CarryoverInYnab = None }) }) }
             Expect.equal (changed noChain) (withoutBb (changed intact)) "werfender Anker: derselbe Monat ohne BBs Werte"
 

@@ -55,8 +55,13 @@ module Backgrounds =
     /// Gefüllte Fläche der Hauptaktion (Text darauf `Colors.onAccent`)
     let accent = "bg-accent"
 
-    /// Grün gefüllt, Text darauf `Colors.onAccent`: nur der Knopf „Verteilen“ im Budget (`Button.SuccessFill`, design-system-y63wj).
+    /// Grün gefüllt. Seit budgeting-hv4t8 ohne Einsatz in einem Knopf („Verteilen“ ist getönt, `distributeFill`).
     let success = "bg-success"
+
+    /// Getönte Fläche des Knopfs „Verteilen“ im grünen Block Zu verteilen (budgeting-hv4t8, `Button.SuccessTint`): 20 %
+    /// `success` auf dem Block (13 % `success` auf `bg-app`), deckend gemischt, damit scripts/contrast-guard.test.mjs
+    /// `success-soft` darauf prüft. Schrift darauf nur `success-soft`.
+    let distributeFill = "bg-distribute-fill"
 
     // Abgeschwächte Rollenflächen
     let accentSubtle = "bg-accent/10"
@@ -425,6 +430,14 @@ module ZIndex =
 // ============================================
 // Touch Target Tokens
 // ============================================
+
+/// Die Kopfzeile der Budget-Seite am PC (budgeting-hv4t8, Skizze „Budget-Kopf“ `min-height: 58px`): eine Quelle für den Block
+/// Zu verteilen (`Button.figureBlock`, `Button.alertFigure`) und den Knopf zur Überziehung (`Button.overspentAction`), damit
+/// beide gleich hoch stehen; `rowHeight` für Monat und Werkzeuge daneben, die auf ihrer Mitte stehen. Am Handy gelten eigene
+/// Höhen (Block 70 px, Knopf 56 px wie in der Skizze).
+module BudgetHead =
+    let rowMinHeight = "min-h-[58px]"
+    let rowHeight = "h-[58px]"
 
 /// Minimum touch target size for mobile (48px)
 module TouchTargets =

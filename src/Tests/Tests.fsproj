@@ -232,6 +232,7 @@
     <Compile Include="MonthStartClientTests.fs" />
     <Compile Include="MoveMoneyClientTests.fs" />
     <Compile Include="BalanceClientTests.fs" />
+    <Compile Include="OverspentClientTests.fs" />
     <Compile Include="BudgetMonthSyncClientTests.fs" />
     <Compile Include="BudgetPageEntryClientTests.fs" />
     <Compile Include="TargetPauseClientTests.fs" />

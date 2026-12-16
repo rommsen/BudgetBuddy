@@ -142,8 +142,8 @@ let private toBeBudgetedBlockView (compact: bool) (model: Model) (dispatch: Msg 
             (toBeBudgetedFigure compact block)
             "Ausgleichen"
 
-/// Eine gedämpfte Zeile unter dem Block Zu verteilen (Überziehung, „YNAB: x“): sekundäre Stufe ohne Rollenfarbe und
-/// ohne Aktion, Ziffern gleich breit (Styleguide §4).
+/// Eine gedämpfte Zeile unter dem Block Zu verteilen („YNAB: x“): sekundäre Stufe ohne Rollenfarbe und ohne Aktion,
+/// Ziffern gleich breit (Styleguide §4).
 let private figureNote (testId: string) (text: string) =
     Html.p [
         prop.key text
@@ -152,28 +152,21 @@ let private figureNote (testId: string) (text: string) =
         prop.text text
     ]
 
-/// Der Block Zu verteilen samt den Zeilen zur Überziehung darunter (`toBeBudgetedNotes`, budgeting-v7r2k) und
-/// „YNAB: x“ (bei Abweichung, `ynabToBeBudgetedHint`, budgeting-mz7gg), solange der Monat steht. Beim Monatswechsel
-/// bleibt der Block des alten Monats gedimmt. Am PC steht er im Kopf direkt rechts neben
-/// `‹ Monat ›`, am Handy (`compact`) als eigene Zeile unter dem Kopf über die volle Breite; dort scrollt er mit.
+/// Der Block Zu verteilen samt „YNAB: x“ darunter (bei Abweichung, `ynabToBeBudgetedHint`, budgeting-mz7gg), solange
+/// der Monat steht. Die Überziehung steht seit budgeting-hv4t8 als eigener Knopf neben dem Block
+/// (`OverspentView.overspentHead`). Beim Monatswechsel bleibt der Block des alten Monats gedimmt. Am PC steht er im Kopf
+/// rechts neben `‹ Monat ›`, am Handy (`compact`) als eigene Zeile unter dem Kopf über die volle Breite; dort scrollt er
+/// mit.
 let assignFigure (compact: bool) (model: Model) (dispatch: Msg -> unit) =
     match model.Month with
-    | Success month ->
-        let notes =
-            match model.Frame with
-            | Success frame -> toBeBudgetedNotes frame.CurrentMonth month
-            | _ -> []
+    | Success _ ->
         Html.div [
             prop.className (
-                (if compact then "flex flex-col items-stretch gap-1" else "flex flex-col items-start gap-1 shrink-0 ml-2")
+                (if compact then "flex flex-col items-stretch gap-1" else "flex flex-col items-start gap-1 shrink-0 ml-1")
                 + $" {monthChangeClass model}"
             )
             prop.children [
                 toBeBudgetedBlockView compact model dispatch
-                // Überziehung des laufenden Monats und des Vormonats (budgeting-v7r2k): gedämpft wie „YNAB: x“, ohne
-                // Rollenfarbe und ohne Aktion.
-                for note in notes do
-                    figureNote "budget-to-be-budgeted-note" note
                 // YNABs Zu verteilen, nur bei Abweichung (budgeting-mz7gg): Text in der sekundären Stufe wie der
                 // Hinweis „Kassenbuch: x, YNAB: y“ im Detail, ohne Rollenfarbe und ohne Aktion.
                 match ynabToBeBudgetedHint model with
@@ -183,25 +176,18 @@ let assignFigure (compact: bool) (model: Model) (dispatch: Msg -> unit) =
         ]
     | _ -> Html.none
 
-/// Der Kopfknopf Monatserster (budgeting-m3x7f): ein Icon-Knopf wie Historie, öffnet und schließt die Leiste und schreibt
-/// nichts. Im vergangenen Monat unsichtbar statt weg: sonst änderte der Kopf beim Blättern seine Breite und die Liste sprang.
-/// `expanded`: die Leiste steht.
+/// Der Kopfknopf Monatserster (budgeting-m3x7f): öffnet und schließt die Leiste und schreibt nichts. Ab `md` Symbol und
+/// „Monatserster“, am Handy nur das Symbol mit 48 px (`Button.headTool`, budgeting-hv4t8). Im vergangenen Monat
+/// unsichtbar statt weg: sonst änderte der Kopf beim Blättern seine Breite und die Liste sprang. `expanded`: die Leiste
+/// steht.
 let monthStartButton (expanded: bool) (model: Model) (dispatch: Msg -> unit) =
     match model.Month with
     | Success _ ->
         Html.div [
-            prop.custom ("data-testid", "budget-month-start-button")
             prop.className (if monthStartButtonVisible model then "shrink-0" else "shrink-0 invisible")
             prop.children [
-                Button.view
-                    { Button.defaultProps with
-                        Variant = Button.Ghost
-                        Size = Button.Small
-                        Icon = Some (Icons.calendar Icons.SM Icons.Default)
-                        OnClick = fun () -> dispatch ToggleMonthStart
-                        Title = Some "Monatserster"
-                        AriaLabel = Some "Monatserster"
-                        AriaExpanded = Some expanded }
+                Button.headTool "budget-month-start-button" (Icons.calendar Icons.Row) "Monatserster" "Monatserster" (Some expanded) (fun () ->
+                    dispatch ToggleMonthStart)
             ]
         ]
     | _ -> Html.none

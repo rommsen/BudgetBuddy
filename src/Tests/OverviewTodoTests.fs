@@ -23,7 +23,7 @@ let private category (id: Guid) (name: string) (available: decimal) (underfunded
       Underfunded = underfunded |> Option.map eur; Target = None; Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverInYnab = None; ActivityInYnab = None }
 
 let private monthOf (toBeBudgeted: decimal) (categories: BudgetCategory list) : BudgetMonth =
-    { Month = "2026-11-01"; ToBeBudgeted = eur toBeBudgeted; ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; CopiedAt = None; Groups = [ { Name = "Laufend"; Categories = categories } ] }
+    { Month = "2026-11-01"; ToBeBudgeted = eur toBeBudgeted; ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None; Groups = [ { Name = "Laufend"; Categories = categories } ] }
 
 /// Ein Monat ohne Aufgabe: nichts im Minus, kein Fehlbetrag, nichts zu verteilen.
 let private quietMonth = monthOf 0m [ category clothesId "Kleidung" 143m None ]

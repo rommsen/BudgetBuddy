@@ -5,6 +5,96 @@ Newest entries on top.
 
 ---
 
+## 2026-12-16 11:17 -- Task verified and completed: budgeting-hv4t8 - Budget-Kopf nach der Prüfliste vom 15.12., Überziehung mit Grund und nächstem Schritt statt grauer Zeilen, „Verteilen“ gedämpfter, Historie und Monatserster am PC beschriftet
+
+**Type:** Work / Task completion
+**Task:** budgeting-hv4t8 - Budget-Kopf nach der Prüfliste vom 15.12., Überziehung mit Grund und nächstem Schritt statt grauer Zeilen, „Verteilen“ gedämpfter, Historie und Monatserster am PC beschriftet
+**Summary:** Überziehung als Knopf neben Zu verteilen mit Erklärung und decken, Verteilen getönt, Kopf beschriftet ab 1280 px
+**Duration:** 18h (mit Eskalation)
+**Verification:** PASS (iteration 4)
+**Files changed:** 72
+**Tests added:** 36
+**ADRs written:** none
+
+---
+
+## 2026-12-16 10:46 -- Verification failed: factsheets-rxszj - Seite Steckbriefe
+
+**Type:** Work / Verification failure
+**Task:** factsheets-rxszj - Seite Steckbriefe
+**Iteration:** 4 (Zusatzrunde nach Eskalation)
+**Reasons:** Box „Ergibt“ am Handy unsichtbar, Notiz am PC 16 statt 14 px, Farbe des Werts in „Ergibt“ am PC nicht wie die Skizze
+**Iteration hint:** likely-fixable
+**Next:** escalated to user
+
+---
+
+## 2026-12-16 10:33 -- Verification failed: budgeting-hv4t8 - Budget-Kopf, Überziehung erklären
+
+**Type:** Work / Verification failure
+**Task:** budgeting-hv4t8 - Budget-Kopf, Überziehung erklären
+**Iteration:** 3 of 3
+**Reasons:** Knopf zur Überziehung 56 px statt 58 px wie der Block (Task und Skizze), Abweichung 11 falsch begründet
+**Iteration hint:** likely-fixable
+**Next:** escalated to user
+
+---
+
+## 2026-12-15 19:28 -- Verification failed: factsheets-rxszj - Seite Steckbriefe
+
+**Type:** Work / Verification failure
+**Task:** factsheets-rxszj - Seite Steckbriefe
+**Iteration:** 3 of 3
+**Reasons:** Kopfknopf „+ Steckbrief“ klein und als Pille statt 36 px Radius 8, Korbknopf Radius 16 statt 8, „Ergibt“-Box unsichtbar auf dem Panel, Felder am PC 46 px statt nahe 38 px, Labels am Handy 12 statt 13 px
+**Iteration hint:** likely-fixable
+**Next:** escalated to user
+
+---
+
+## 2026-12-15 19:14 -- Verification failed: budgeting-hv4t8 - Budget-Kopf, Überziehung erklären
+
+**Type:** Work / Verification failure
+**Task:** budgeting-hv4t8 - Budget-Kopf, Überziehung erklären
+**Iteration:** 2 of 3
+**Reasons:** Kopf läuft bei 768 px über (neues Raster), Sheet der Erklärung schließt nicht mit Esc, Klick daneben ohne Fokus-Rückgabe gegen den Wortlaut der Task
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
+## 2026-12-15 18:55 -- Verification failed: factsheets-rxszj - Seite Steckbriefe
+
+**Type:** Work / Verification failure
+**Task:** factsheets-rxszj - Seite Steckbriefe
+**Iteration:** 2 of 3
+**Reasons:** Mono-Felder im Formular stehen in Sans (input-field überschreibt font-mono), Segmented compact Fill mit Trennlinien und 13 px statt ohne Linien und 12 px wie in der Skizze
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
+## 2026-12-15 18:43 -- Verification failed: budgeting-hv4t8 - Budget-Kopf, Überziehung erklären
+
+**Type:** Work / Verification failure
+**Task:** budgeting-hv4t8 - Budget-Kopf, Überziehung erklären
+**Iteration:** 1 of 3
+**Reasons:** Erklärung von 768 bis 1023 px doppelt (Popover und Sheet), kein Browser-Test für Esc/✕/Fokus zurück (T10), monthlyUncategorizedCount ohne Test
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
+## 2026-12-15 18:35 -- Verification failed: factsheets-rxszj - Seite Steckbriefe
+
+**Type:** Work / Verification failure
+**Task:** factsheets-rxszj - Seite Steckbriefe
+**Iteration:** 1 of 3
+**Reasons:** Chips brechen bei 1440 px um (nicht in der Task), Segmented und Chips größer als in der Skizze statt kompakter DS-Variante, erste Gruppe des Eingangskorbs nicht aufgeklappt
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-15 18:00 -- Task verified and completed: design-system-n7q3d - „Braucht dich“ in Budget und Kassenbuch gleich, Abschnittskopf wie im Budget, Erledigtes grün wie im Kassenbuch
 
 **Type:** Work / Task completion

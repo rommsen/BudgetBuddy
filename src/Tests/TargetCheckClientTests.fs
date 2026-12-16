@@ -63,7 +63,7 @@ let private budgetCategory (id: Guid) (name: string) (target: Target option) : B
 let private budgetMonth (month: string) : BudgetMonth =
     { Month = month
       ToBeBudgeted = eur 0m
-      ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; CopiedAt = None
+      ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None
       Groups =
         [ { Name = "Haushalt"
             Categories =

@@ -1,0 +1,359 @@
+module Tests.OverspentClientTests
+
+// budgeting-hv4t8 (Skizze „Budget-Kopf: Überziehung erklären“, freigegeben am 2026-12-15): der Knopf zur Überziehung im
+// Kopf der Budget-Seite, seine Erklärung, „decken“ aus Zu verteilen samt Rückgängig und die Zeile „ohne Kategorie“ in
+// „Braucht dich“. Reine Funktionen und das echte `update`; die Aufrufe hinter `update` liegen in Lambdas und laufen
+// unter .NET nie. Namen und Beträge sind erfunden, die Beträge folgen dem Fall vom 15.12.
+
+open System
+open Expecto
+open Shared.Domain
+open Shared.Budgeting
+open Types
+open Components.Budget.Types
+open Components.Budget.Overspent
+
+let private eur (amount: decimal) : Money = { Amount = amount; Currency = "EUR" }
+
+let private december = "2026-12-01"
+let private january = "2027-01-01"
+let private november = "2026-11-01"
+
+let private cat (name: string) (available: decimal) : BudgetCategory =
+    { Id = Guid.NewGuid()
+      Name = name
+      Assigned = eur 0m
+      Activity = eur 0m
+      Available = eur available
+      Underfunded = None
+      Target = None
+      Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverInYnab = None; ActivityInYnab = None }
+
+let private food = cat "Essen auswärts" -58m
+let private pocket = cat "Taschengeld" -5m
+let private clothes = cat "Kleidung" 158.59m
+
+let private noParts : OverspentParts = { Uncategorized = eur 0m; UncategorizedCount = 0; Categories = [] }
+
+let private partsOf (uncategorized: decimal) (count: int) (categories: OverspentCategory list) : OverspentParts =
+    { Uncategorized = eur uncategorized; UncategorizedCount = count; Categories = categories }
+
+let private listedPart (c: BudgetCategory) : OverspentCategory =
+    { Id = c.Id; Name = c.Name; Amount = c.Available; Place = OverspentListed }
+
+let private monthWith (key: string) (toBeBudgeted: decimal) (overspent: decimal option) (before: decimal option) (categories: BudgetCategory list) : BudgetMonth =
+    { Month = key
+      ToBeBudgeted = eur toBeBudgeted
+      Groups = [ { Name = "Alltag"; Categories = categories } ]
+      CopiedAt = None
+      ToBeBudgetedInYnab = None
+      MonthOverspent = overspent |> Option.map eur
+      PreviousMonthOverspent = before |> Option.map eur
+      MonthOverspentParts = None
+      PreviousMonthOverspentParts = None }
+
+/// Der Dezember vom 15.12.: 78,70 € zu verteilen, 215,91 € überzogen (ohne Kategorie 152,91 €, zwei Kategorien).
+let private decemberBoth =
+    { monthWith december 78.70m (Some -215.91m) (Some 0m) [ clothes; food; pocket ] with
+        MonthOverspentParts = Some (partsOf -152.91m 1 [ listedPart food; listedPart pocket ]) }
+
+let private lines (button: OverspentButton option) =
+    button |> Option.map (fun b -> buttonLine b, b.Sub)
+
+// ============================================
+// Knopf im Kopf
+// ============================================
+
+let private buttonTests =
+    testList "Texte des Knopfs zur Überziehung" [
+        testCase "Laufender Monat mit offener Überziehung: überzogen, geht am 1. des Folgemonats ab" <| fun () ->
+            Expect.equal
+                (lines (overspentButton december decemberBoth))
+                (Some ("215,91 € überzogen", "geht am 1. Januar von Zu verteilen ab"))
+                "Dezember"
+
+        testCase "Folgemonat: darin der Betrag aus dem laufenden Monat, bis zum letzten Tag dort deckbar" <| fun () ->
+            let jan = monthWith january -137.21m (Some -30m) (Some -215.91m) []
+            Expect.equal (lines (overspentButton december jan)) (Some ("darin 215,91 € aus Dezember", "bis 31.12. im Dezember deckbar")) "Januar als Folgemonat"
+            Expect.equal ((overspentButton december jan) |> Option.map (fun b -> b.Amount)) (Some "215,91 €") "Betrag ohne Vorzeichen"
+
+        testCase "Laufender Monat nur mit Abzug aus dem Vormonat: abgezogen, Vormonat überzogen geblieben" <| fun () ->
+            let jan = monthWith january -137.21m (Some 0m) (Some -215.91m) []
+            Expect.equal (lines (overspentButton january jan)) (Some ("215,91 € aus Dezember abgezogen", "Dezember überzogen geblieben")) "Januar nach dem Ersten"
+
+        testCase "Beides im laufenden Monat (F1): der Knopf nennt die offene Überziehung, die zweite Zeile den Abzug" <| fun () ->
+            let nov = monthWith november 10m (Some -5m) (Some -1234.5m) []
+            Expect.equal (lines (overspentButton november nov)) (Some ("5,00 € überzogen", "dazu 1.234,50 € aus Oktober abgezogen")) "November"
+
+        testCase "Ohne Überziehung, im abgeschlossenen Monat, ab H+2 und ohne Werte kein Knopf" <| fun () ->
+            Expect.isNone (overspentButton december (monthWith december 1m (Some 0m) (Some 0m) [])) "ohne Überziehung"
+            Expect.isNone (overspentButton december (monthWith november 1m (Some -50m) (Some -50m) [])) "abgeschlossener Monat"
+            Expect.isNone (overspentButton november (monthWith january 1m (Some -50m) (Some -50m) [])) "H+2"
+            Expect.isNone (overspentButton december (monthWith december 1m None None [])) "None im laufenden Monat"
+            Expect.isNone (overspentButton december (monthWith january 1m None None [])) "None im Folgemonat"
+            // Eine eigene Überziehung des Folgemonats ist kein Fall des Knopfs.
+            Expect.isNone (overspentButton december (monthWith january 1m (Some -30m) (Some 0m) [])) "nur eigene Überziehung in H+1"
+
+        testCase "Über den Jahreswechsel und im Februar: richtige Monatsnamen und letzter Tag" <| fun () ->
+            let nov = monthWith november 1m (Some -10m) (Some 0m) []
+            Expect.equal (lines (overspentButton november nov)) (Some ("10,00 € überzogen", "geht am 1. Dezember von Zu verteilen ab")) "November"
+            let feb = monthWith "2027-02-01" 1m (Some -10m) (Some 0m) []
+            Expect.equal (lines (overspentButton "2027-02-01" feb)) (Some ("10,00 € überzogen", "geht am 1. März von Zu verteilen ab")) "Februar"
+            let march = monthWith "2027-03-01" 1m (Some 0m) (Some -10m) []
+            Expect.equal (lines (overspentButton "2027-02-01" march)) (Some ("darin 10,00 € aus Februar", "bis 28.02. im Februar deckbar")) "März als Folgemonat"
+    ]
+
+// ============================================
+// Erklärung
+// ============================================
+
+let private explanationTests =
+    testList "Erklärung zur Überziehung" [
+        testCase "Laufender Monat: Titel, Satz mit erwartetem Stand des Folgemonats, decken als Aktion" <| fun () ->
+            match explanation december decemberBoth with
+            | [ section ] ->
+                Expect.equal section.Title "215,91 € überzogen im Dezember" "Titel"
+                Expect.equal
+                    section.Text
+                    "Das fehlt in Kategorien des Dezembers. Was bis 31. Dezember nicht gedeckt ist, geht am 1. Januar von Zu verteilen ab. Stand heute stehen im Januar dann -137,21 € zu verteilen."
+                    "Satz"
+                Expect.equal section.Action CoverAction "decken"
+            | other -> failtest $"ein Abschnitt erwartet: {other}"
+
+        testCase "Folgemonat und laufender Monat nach dem Ersten: Titel, Satz und „Zum Dezember“" <| fun () ->
+            let jan = monthWith january -137.21m (Some 0m) (Some -215.91m) []
+            match explanation december jan, explanation january jan with
+            | [ next ], [ after ] ->
+                Expect.equal next.Title "Darin 215,91 € aus Dezember" "Titel H+1"
+                Expect.equal
+                    next.Text
+                    "Im Dezember überzogen und hier schon abgezogen. Bis 31. Dezember deckst du es im Dezember: Setzt du die Buchung in eine Kategorie mit Rest oder holst Geld aus einer anderen Kategorie, steigt dieser Betrag."
+                    "Satz H+1"
+                Expect.equal next.Action (GoToMonth (december, "Dezember")) "Zum Dezember"
+                Expect.equal after.Title "215,91 € aus Dezember abgezogen" "Titel nach dem Ersten"
+                Expect.equal
+                    after.Text
+                    "Im Dezember überzogen geblieben und am 1. Januar abgezogen. Setzt du die Buchung dort in eine Kategorie mit Rest oder holst Geld aus einer anderen Kategorie, steigt Zu verteilen um diesen Betrag."
+                    "Satz nach dem Ersten"
+                Expect.equal after.Action (GoToMonth (december, "Dezember")) "Zum Dezember"
+            | other -> failtest $"je ein Abschnitt erwartet: {other}"
+
+        testCase "Beides im laufenden Monat (F1): zuerst die offene Überziehung, dann der Abzug, je mit eigenen Ursachen" <| fun () ->
+            let nov =
+                { monthWith november 100m (Some -58m) (Some -40m) [ food ] with
+                    MonthOverspentParts = Some (partsOf 0m 0 [ listedPart food ])
+                    PreviousMonthOverspentParts = Some (partsOf -40m 2 []) }
+            match explanation november nov with
+            | [ opened; deducted ] ->
+                Expect.equal (opened.Title, opened.Action) ("58,00 € überzogen im November", CoverAction) "erst offen"
+                Expect.equal (opened.Causes |> List.map (fun c -> c.Name)) [ "Essen auswärts" ] "Ursachen offen"
+                Expect.equal (deducted.Title, deducted.Action) ("40,00 € aus Oktober abgezogen", GoToMonth ("2026-10-01", "Oktober")) "dann der Abzug"
+                Expect.equal
+                    (deducted.Causes |> List.map (fun c -> c.Name, c.Meta, c.Target))
+                    [ "Ohne Kategorie", "2 Buchungen · im Kassenbuch Kategorie setzen", UncategorizedInLedger "2026-10-01" ]
+                    "Ursachen des Vormonats"
+            | other -> failtest $"zwei Abschnitte erwartet: {other}"
+
+        testCase "Ursachen: ohne Kategorie, Liste in Listenfolge, ausgeblendet, gelöscht, mit Ziel" <| fun () ->
+            let hidden = { Id = Guid.NewGuid(); Name = "Alter Vertrag"; Amount = eur -7m; Place = OverspentHidden }
+            let deleted = { Id = Guid.NewGuid(); Name = "Weg"; Amount = eur -1m; Place = OverspentDeleted }
+            // Die Teile nennen die Kategorien der Liste in anderer Folge: im gezeigten Monat gilt `Groups`.
+            let month = { decemberBoth with MonthOverspentParts = Some (partsOf -152.91m 1 [ deleted; listedPart pocket; hidden; listedPart food ]) }
+            Expect.equal
+                (causes month december true month.MonthOverspentParts |> List.map (fun c -> c.Name, c.Meta, c.Amount, c.Target))
+                [ "Ohne Kategorie", "1 Buchung · im Kassenbuch Kategorie setzen", eur -152.91m, UncategorizedInLedger december
+                  "Essen auswärts", "überzogen · Geld hineinlegen", eur -58m, CategoryInMonth (food.Id, december)
+                  "Taschengeld", "überzogen · Geld hineinlegen", eur -5m, CategoryInMonth (pocket.Id, december)
+                  "Alter Vertrag", "ausgeblendet · in Kategorien verwalten", eur -7m, HiddenCategory
+                  "Weg", "gelöscht", eur -1m, DeletedCategory ]
+                "Folge und Texte"
+
+        testCase "Ursachen des Vormonats: die Kategorien der Liste aus den Teilen, in der Folge der gezeigten Liste" <| fun () ->
+            let jan = { monthWith january 0m (Some 0m) (Some -63m) [ clothes; food; pocket ] with PreviousMonthOverspentParts = Some (partsOf 0m 0 [ listedPart pocket; listedPart food ]) }
+            Expect.equal
+                (causes jan december false jan.PreviousMonthOverspentParts |> List.map (fun c -> c.Name, c.Target))
+                [ "Essen auswärts", CategoryInMonth (food.Id, december); "Taschengeld", CategoryInMonth (pocket.Id, december) ]
+                "Folge der Liste, Ziel im Vormonat"
+    ]
+
+// ============================================
+// Decken aus Zu verteilen
+// ============================================
+
+let private coverTests =
+    testList "decken aus Zu verteilen" [
+        testCase "Genug Zu verteilen: je überzogener Kategorie der Liste eine Zeile über den Fehlbetrag" <| fun () ->
+            match coverPlan decemberBoth with
+            | Some plan ->
+                Expect.equal (plan.Lines |> List.map (fun l -> l.CategoryId, l.Amount)) [ food.Id, eur 58m; pocket.Id, eur 5m ] "Zeilen"
+                Expect.equal (coverButtonText plan) "63,00 € aus Zu verteilen decken" "Knopf"
+                Expect.equal (coverAfterText plan) "deckt 2 Kategorien, Zu verteilen danach 15,70 €" "Zeile darunter"
+            | None -> failtest "decken erwartet"
+
+        testCase "Genau so viel Zu verteilen wie überzogen: decken steht, danach 0" <| fun () ->
+            let exact = { decemberBoth with ToBeBudgeted = eur 63m }
+            Expect.equal (coverPlan exact |> Option.map (fun p -> p.After)) (Some (eur 0m)) "danach 0"
+
+        testCase "Zu wenig Zu verteilen: kein decken, kein Teildecken" <| fun () ->
+            Expect.isNone (coverPlan { decemberBoth with ToBeBudgeted = eur 62.99m }) "62,99 € reichen nicht"
+
+        testCase "Nur ausgeblendete überzogen oder keine Kategorie überzogen: kein decken" <| fun () ->
+            let onlyHidden =
+                { monthWith december 100m (Some -7m) (Some 0m) [ clothes ] with
+                    MonthOverspentParts = Some (partsOf 0m 0 [ { Id = Guid.NewGuid(); Name = "Alter Vertrag"; Amount = eur -7m; Place = OverspentHidden } ]) }
+            Expect.isNone (coverPlan onlyHidden) "nur ausgeblendete"
+            let onlyUncategorized = { monthWith december 500m (Some -152.91m) (Some 0m) [ clothes ] with MonthOverspentParts = Some (partsOf -152.91m 1 []) }
+            Expect.isNone (coverPlan onlyUncategorized) "keine Kategorie überzogen"
+    ]
+
+// ============================================
+// Lauf, Rückgängig, Antworten
+// ============================================
+
+let private report (month: string) (lines: (Guid * decimal * decimal * LineOutcome) list) : ApplyReport =
+    { ApplicationId = "app-1"
+      Month = month
+      Lines =
+        lines
+        |> List.map (fun (id, oldA, newA, outcome) ->
+            { CategoryId = id; CategoryName = "K"; OldAssigned = eur oldA; NewAssigned = eur newA; Outcome = outcome })
+      ActualToBeBudgeted = None }
+
+let private written = report december [ food.Id, 100m, 158m, Written; pocket.Id, 45m, 50m, Written ]
+
+let private runTests =
+    let opened = Some (openExplanation december)
+    let sent () =
+        match update (Some decemberBoth) 1 Cover opened with
+        | Some state, [ SendCover (1, month, request) ] -> state, month, request
+        | other -> failtest $"Auftrag erwartet: {other}"
+    testList "Lauf und Rückgängig in der Erklärung" [
+        testCase "decken schickt einen Auftrag aus Zu verteilen an den Monat der Erklärung" <| fun () ->
+            let _, month, request = sent ()
+            Expect.equal month december "Monat"
+            Expect.equal request.Direction FromToBeBudgeted "aus Zu verteilen"
+            Expect.equal (request.Lines |> List.map (fun l -> l.CategoryId, l.Amount)) [ food.Id, eur 58m; pocket.Id, eur 5m ] "Zeilen"
+
+        testCase "Nach dem Lauf: ✓ mit Betrag und Zahl, Rückgängig nimmt den ganzen Lauf zurück" <| fun () ->
+            let state, _, request = sent ()
+            match update (Some decemberBoth) 2 (CoverAnswered (1, Ok written)) (Some state) with
+            | Some after, effects ->
+                Expect.equal effects [ Reread ] "der Monat wird neu gelesen"
+                Expect.equal (result after) (Some (CoverDone ("63,00 € in 2 Kategorien", true))) "Zeile mit Rückgängig"
+                match update (Some decemberBoth) 2 UndoCover (Some after) with
+                | Some undoing, [ SendUndo (2, run) ] ->
+                    let month, undo = undoRequest (Guid.NewGuid()) run
+                    Expect.equal (month, undo.Direction, undo.Lines) (december, ToToBeBudgeted, request.Lines) "Gegenrichtung, dieselben Zeilen"
+                    let undone = report december [ food.Id, 158m, 100m, Written; pocket.Id, 50m, 45m, Written ]
+                    match update (Some decemberBoth) 3 (UndoAnswered (2, Ok undone)) (Some undoing) with
+                    | Some final, _ ->
+                        Expect.equal (result final) (Some (CoverDone ("Zurückgenommen: 63,00 € aus 2 Kategorien", false))) "Rückgängig fertig"
+                        Expect.equal (update (Some decemberBoth) 4 UndoCover (Some final) |> snd) [] "kein zweites Rückgängig"
+                    | other -> failtest $"Erklärung erwartet: {other}"
+                | other -> failtest $"Rückgängig erwartet: {other}"
+            | other -> failtest $"Erklärung erwartet: {other}"
+
+        testCase "Abgelehnt: rot „Nicht gedeckt: <Grund>“, nichts neu gelesen" <| fun () ->
+            let state, _, _ = sent ()
+            match update (Some decemberBoth) 2 (CoverAnswered (1, Error "Kategorie fehlt im Monat")) (Some state) with
+            | Some after, effects ->
+                Expect.equal effects [] "nichts geschrieben"
+                Expect.equal (result after) (Some (CoverRefusedLine "Nicht gedeckt: Kategorie fehlt im Monat")) "rot"
+            | other -> failtest $"Erklärung erwartet: {other}"
+
+        testCase "Antwort fehlt: gelb, der Monat wird neu gelesen" <| fun () ->
+            let state, _, _ = sent ()
+            match update (Some decemberBoth) 2 (CoverCallLost 1) (Some state) with
+            | Some after, effects ->
+                Expect.equal effects [ Reread ] "neu lesen"
+                Expect.equal (result after) (Some (CoverUnclear CoverLostText)) "gelb"
+            | other -> failtest $"Erklärung erwartet: {other}"
+
+        testCase "Während eines Aufrufs tut decken nichts, eine fremde Antwort ändert die Erklärung nicht" <| fun () ->
+            let state, _, _ = sent ()
+            Expect.equal (update (Some decemberBoth) 2 Cover (Some state)) (Some state, []) "zweiter Klick"
+            match update (Some decemberBoth) 2 (CoverAnswered (7, Ok written)) (Some state) with
+            | Some after, effects ->
+                Expect.equal after.Call state.Call "der Aufruf läuft weiter"
+                Expect.contains effects Reread "die fremde Antwort hat geschrieben"
+            | other -> failtest $"Erklärung erwartet: {other}"
+
+        testCase "Antwort bei geschlossener Erklärung: Meldung am nächsten Platz ohne Rückgängig" <| fun () ->
+            Expect.equal
+                (update (Some decemberBoth) 2 (CoverAnswered (1, Ok written)) None)
+                (None, [ Reread; LineAfterClose (CoverDone ("63,00 € in 2 Kategorien", false)) ])
+                "Meldung"
+
+        testCase "Ohne decken (zu wenig) oder im anderen Monat schickt decken nichts" <| fun () ->
+            Expect.equal (update (Some { decemberBoth with ToBeBudgeted = eur 10m }) 1 Cover opened |> snd) [] "zu wenig"
+            Expect.equal (update (Some { decemberBoth with Month = january }) 1 Cover opened |> snd) [] "anderer Monat"
+    ]
+
+// ============================================
+// „Braucht dich“ und die Seite
+// ============================================
+
+let private frame : BudgetFrame =
+    { CurrentMonth = december; Months = [ november; december; january ]; CategoryOrder = []; MonthStartHidden = [] }
+
+let private loaded (month: BudgetMonth) : Model =
+    { Components.Budget.State.init () with Frame = Success frame; Month = Success month; ChosenMonth = (if month.Month = december then None else Some month.Month) }
+
+let private pageTests =
+    testList "Seite: Erklärung und „Braucht dich“" [
+        testCase "„Braucht dich“ im laufenden Monat: nach den überzogenen die Buchungen ohne Kategorie" <| fun () ->
+            let rows = Components.Budget.PanelOverview.needsYou (Some CurrentMonth) Components.Budget.MonthStart.HintsPending decemberBoth
+            Expect.equal
+                (rows |> List.map (function
+                    | Components.Budget.PanelOverview.NeedsOverdrawn c -> c.Name
+                    | Components.Budget.PanelOverview.NeedsUncategorized (n, amount, _) -> $"{n} {amount.Amount}"
+                    | _ -> "anderes"))
+                [ "Essen auswärts"; "Taschengeld"; "1 -152.91" ]
+                "Folge"
+            Expect.equal
+                (Components.Budget.PanelOverview.needsYouRowMsg (Components.Budget.PanelOverview.NeedsUncategorized (1, eur -152.91m, december)))
+                (CauseClicked (UncategorizedInLedger december))
+                "Klick wie die Ursache"
+
+        testCase "„Braucht dich“ ohne Buchungen ohne Kategorie und im vergangenen Monat: keine Zeile ohne Kategorie" <| fun () ->
+            let isUncategorized = function Components.Budget.PanelOverview.NeedsUncategorized _ -> true | _ -> false
+            let without = { decemberBoth with MonthOverspentParts = Some (partsOf 0m 0 [ listedPart food ]) }
+            Expect.isFalse (Components.Budget.PanelOverview.needsYou (Some CurrentMonth) Components.Budget.MonthStart.HintsPending without |> List.exists isUncategorized) "ohne"
+            Expect.isFalse (Components.Budget.PanelOverview.needsYou (Some PastMonth) Components.Budget.MonthStart.HintsPending decemberBoth |> List.exists isUncategorized) "vergangen"
+            Expect.isFalse (Components.Budget.PanelOverview.needsYou (Some CurrentMonth) Components.Budget.MonthStart.HintsPending { decemberBoth with MonthOverspentParts = None } |> List.exists isUncategorized) "ohne Teile"
+
+        testCase "Der Knopf öffnet und schließt die Erklärung, ein Monatswechsel schließt sie" <| fun () ->
+            let step msg model = let next, _, _ = Components.Budget.State.update msg model in next
+            let opened = step ToggleExplanation (loaded decemberBoth)
+            Expect.equal (opened.Explanation |> Option.map (fun e -> e.Month)) (Some december) "offen"
+            Expect.isNone (step ToggleExplanation opened).Explanation "zweiter Klick schließt"
+            Expect.isNone (step CloseExplanation opened).Explanation "Esc, ✕ oder daneben"
+            Expect.isNone (step (SelectMonth january) opened).Explanation "Monatswechsel"
+
+        testCase "Bei offener Erklärung lassen die Tasten der Seite Esc liegen, die Erklärung nimmt es" <| fun () ->
+            let selected = Components.Budget.State.update (CauseClicked (CategoryInMonth (food.Id, december))) (loaded decemberBoth) |> fun (m, _, _) -> m
+            Expect.equal (Components.Budget.Inspector.pageListAction selected "Escape" OtherFocus false false false) Client.DesignSystem.ListKeys.ClosePanel "ohne Erklärung schließt Esc das Panel"
+            let opened = { selected with Explanation = Some (openExplanation december) }
+            Expect.equal (Components.Budget.Inspector.pageListAction opened "Escape" OtherFocus false false false) Client.DesignSystem.ListKeys.Leave "mit Erklärung nicht"
+
+        testCase "Ursachen: ohne Kategorie ins Kassenbuch, ausgeblendet zu Kategorien verwalten, Kategorie mit Tab Geld" <| fun () ->
+            let opened = { loaded decemberBoth with Explanation = Some (openExplanation december) }
+            let _, _, toLedger = Components.Budget.State.update (CauseClicked (UncategorizedInLedger december)) opened
+            Expect.equal toLedger (ShowUncategorizedInLedger december) "Kassenbuch"
+            let _, _, toAdmin = Components.Budget.State.update (CauseClicked HiddenCategory) opened
+            Expect.equal toAdmin ShowCategoryAdmin "Kategorien verwalten"
+            let selected, _, _ = Components.Budget.State.update (CauseClicked (CategoryInMonth (food.Id, december))) opened
+            Expect.equal (selected.Selected |> Option.map (fun s -> s.CategoryId), selected.Tab) (Some food.Id, MoneyTab) "gewählt mit Tab Geld"
+            Expect.isNone selected.Explanation "die Erklärung schließt"
+
+        testCase "Eine Kategorie des Vormonats: erst gewählt, dann der Wechsel in den Vormonat" <| fun () ->
+            let jan = { monthWith january -137.21m (Some 0m) (Some -215.91m) [ food ] with PreviousMonthOverspentParts = Some (partsOf 0m 0 [ listedPart food ]) }
+            let model = { Components.Budget.State.init () with Frame = Success { frame with CurrentMonth = january; Months = [ december; january ] }; Month = Success jan }
+            let after, _, _ = Components.Budget.State.update (CauseClicked (CategoryInMonth (food.Id, december))) model
+            Expect.equal (after.Selected |> Option.map (fun s -> s.CategoryId)) (Some food.Id) "gewählt"
+            Expect.equal after.ChosenMonth (Some december) "im Vormonat"
+    ]
+
+[<Tests>]
+let tests =
+    testList "Überziehung im Kopf der Budget-Seite (Client)" [ buttonTests; explanationTests; coverTests; runTests; pageTests ]

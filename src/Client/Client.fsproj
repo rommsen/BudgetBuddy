@@ -40,6 +40,7 @@
     <Compile Include="DesignSystem/Segmented.fs" />
     <Compile Include="DesignSystem/MultiSelect.fs" />
     <Compile Include="DesignSystem/FilterPopover.fs" />
+    <Compile Include="DesignSystem/Explanation.fs" />
     <Compile Include="DesignSystem/HistoryList.fs" />
     <Compile Include="DesignSystem/Detail.fs" />
     <Compile Include="DesignSystem/ReviewCard.fs" />
@@ -88,6 +89,7 @@
     <Compile Include="Components/Budget/TargetFormCore.fs" />
     <Compile Include="Components/Budget/Categories.fs" />
     <Compile Include="Components/Budget/Balance.fs" />
+    <Compile Include="Components/Budget/Overspent.fs" />
     <Compile Include="Components/Budget/Types.fs" />
     <Compile Include="Components/Budget/Month.fs" />
     <Compile Include="Components/Budget/Targets.fs" />
@@ -102,6 +104,7 @@
     <Compile Include="Components/Budget/PanelOverview.fs" />
     <Compile Include="Components/Budget/State.fs" />
     <Compile Include="Components/Budget/MonthView.fs" />
+    <Compile Include="Components/Budget/OverspentView.fs" />
     <Compile Include="Components/Budget/TargetsView.fs" />
     <Compile Include="Components/Budget/PauseView.fs" />
     <Compile Include="Components/Budget/MovesView.fs" />

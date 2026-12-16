@@ -34,7 +34,7 @@ const category = (n, name, assigned, activity, available) => ({
 const monthFixture = (month, toBeBudgeted) => ({
   Month: month,
   ToBeBudgeted: eur(toBeBudgeted),
-  CopiedAt: null, ToBeBudgetedInYnab: null, MonthOverspent: null, PreviousMonthOverspent: null,
+  CopiedAt: null, ToBeBudgetedInYnab: null, MonthOverspent: null, PreviousMonthOverspent: null, MonthOverspentParts: null, PreviousMonthOverspentParts: null,
   Groups: [
     {
       Name: "Alltag k7wmd",
@@ -61,7 +61,7 @@ const monthly = { Goal: eur(1600), Rhythm: { Months: 1 }, Kind: "Need", Date: nu
 const targetFixture = (month) => ({
   Month: month,
   ToBeBudgeted: eur(10),
-  CopiedAt: null, ToBeBudgetedInYnab: null, MonthOverspent: null, PreviousMonthOverspent: null,
+  CopiedAt: null, ToBeBudgetedInYnab: null, MonthOverspent: null, PreviousMonthOverspent: null, MonthOverspentParts: null, PreviousMonthOverspentParts: null,
   Groups: [
     {
       Name: "Alltag",
@@ -84,7 +84,7 @@ const targetFixture = (month) => ({
 const longFixture = (month) => ({
   Month: month,
   ToBeBudgeted: eur(10),
-  CopiedAt: null, ToBeBudgetedInYnab: null, MonthOverspent: null, PreviousMonthOverspent: null,
+  CopiedAt: null, ToBeBudgetedInYnab: null, MonthOverspent: null, PreviousMonthOverspent: null, MonthOverspentParts: null, PreviousMonthOverspentParts: null,
   Groups: [{ Name: "Alltag", Categories: Array.from({ length: 40 }, (_, i) => category(i + 1, `Kategorie ${i + 1}`, 10, 0, 10)) }],
 });
 
@@ -195,7 +195,7 @@ const previousArrow = (page) => page.locator('[data-testid="budget-month-previou
 const filterFixture = (month) => ({
   Month: month,
   ToBeBudgeted: eur(10),
-  CopiedAt: null, ToBeBudgetedInYnab: null, MonthOverspent: null, PreviousMonthOverspent: null,
+  CopiedAt: null, ToBeBudgetedInYnab: null, MonthOverspent: null, PreviousMonthOverspent: null, MonthOverspentParts: null, PreviousMonthOverspentParts: null,
   Groups: [
     {
       Name: "Alltag",

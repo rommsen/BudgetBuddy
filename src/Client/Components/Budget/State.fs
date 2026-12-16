@@ -204,6 +204,44 @@ let balanceCmdsWith
         | Components.Budget.Balance.MonthStale
         | Components.Budget.Balance.ReportAfterClose _ -> None)
 
+// „decken“ in der Erklärung zur Überziehung (budgeting-hv4t8, ADR 0104): ein Auftrag `assignMany` aus Zu verteilen mit der
+// Befehls-Id dieser Absicht, das Rückgängig in die Gegenrichtung mit eigener Id (`Overspent.undoRequest`).
+let explanationCmdsWith
+    (assignMany: string -> AssignManyRequest -> Async<Result<ApplyReport, string>>)
+    (effects: Components.Budget.Overspent.Effect list)
+    : Cmd<Msg> list =
+    effects
+    |> List.choose (fun effect ->
+        match effect with
+        | Components.Budget.Overspent.SendCover (callNo, month, request) ->
+            Some (
+                Cmd.OfAsync.either
+                    (fun () -> Retry.command (fun id -> assignMany month { request with CommandId = Some id }))
+                    ()
+                    (fun result -> ExplanationMsg (Components.Budget.Overspent.CoverAnswered (callNo, result)))
+                    (fun _ -> ExplanationMsg (Components.Budget.Overspent.CoverCallLost callNo))
+            )
+        | Components.Budget.Overspent.SendUndo (callNo, run) ->
+            Some (
+                Cmd.OfAsync.either
+                    (fun () ->
+                        Retry.command (fun id ->
+                            let month, request = Components.Budget.Overspent.undoRequest id run
+                            assignMany month request))
+                    ()
+                    (fun result -> ExplanationMsg (Components.Budget.Overspent.UndoAnswered (callNo, result)))
+                    (fun _ -> ExplanationMsg (Components.Budget.Overspent.UndoLost callNo))
+            )
+        | Components.Budget.Overspent.Reread
+        | Components.Budget.Overspent.LineAfterClose _ -> None)
+
+/// Eine Antwort von „decken“, deren Erklärung zu ist, als Meldung am nächsten Platz (am PC als Toast).
+let explanationLine (result: Components.Budget.Overspent.CoverResult) : ExternalMsg =
+    match result with
+    | Components.Budget.Overspent.CoverDone (text, _) -> lineOf LineOk text
+    | Components.Budget.Overspent.CoverRefusedLine text -> lineOf LineError text
+    | Components.Budget.Overspent.CoverUnclear text -> lineOf LineWarning text
+
 /// Die Antwort an ein geschlossenes Sheet „Minus ausgleichen“ als Meldung (budgeting-vk926): `routeSheetLine` setzt sie
 /// in den offenen Inspektor, sonst in die Leiste, am PC als Toast. Die Leiste teilt den Text am ersten „: “
 /// (`FeedbackSlot.splitText`): beim Teilfehler steht der Kopf oben („1 von 2 zurückgenommen, 92,00 €“ für den Lauf,
@@ -538,6 +576,36 @@ let closesBalance (msg: Msg) : bool =
     | EnterWithAction _ -> true
     | _ -> false
 
+/// Schließt die Nachricht die Erklärung zur Überziehung? Wie „Minus ausgleichen“ und dazu jeder Weg aus der Erklärung
+/// heraus (Ursache, „Zum <Vormonat> ›“) und das Öffnen von „Minus ausgleichen“.
+let closesExplanation (msg: Msg) : bool =
+    closesBalance msg
+    || (match msg with
+        | CloseExplanation
+        | CauseClicked _
+        | ExplanationGoToMonth _
+        | OpenBalance
+        | OpenCategoryAdmin -> true
+        | _ -> false)
+
+/// Ein Klick auf eine Ursache (budgeting-hv4t8): ohne Kategorie ins Kassenbuch, eine Kategorie der Liste wählen mit Tab
+/// Geld im Modus Zuweisen wie „Braucht dich“ (liegt sie im Vormonat, erst die Auswahl, dann der Monatswechsel; die Auswahl
+/// bleibt beim Wechsel stehen), eine ausgeblendete öffnet Kategorien verwalten, eine gelöschte tut nichts.
+let private causeClicked (target: Components.Budget.Overspent.CauseTarget) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
+    match target with
+    | Components.Budget.Overspent.UncategorizedInLedger month -> model, Cmd.none, ShowUncategorizedInLedger month
+    | Components.Budget.Overspent.HiddenCategory -> { model with MenuOpen = false }, Cmd.none, ShowCategoryAdmin
+    | Components.Budget.Overspent.DeletedCategory -> model, Cmd.none, NoOp
+    | Components.Budget.Overspent.CategoryInMonth (categoryId, month) ->
+        let selected = Components.Budget.PanelOverview.selectNeedsYouCategory categoryId model
+        if shownMonth model = Some month then
+            let model', cmd = withTabData selected
+            model', cmd, NoOp
+        else
+            match select month selected with
+            | model', true -> { model' with StaleAmounts = None }, loadCmd model', NoOp
+            | model', false -> model', Cmd.none, NoOp
+
 /// Ein Eintrag aus „Zu tun“ (ledger-s1weh) betritt die Seite von vorn, beim laufenden Monat: Eine anstehende Rückkehr
 /// (Kassenbuch, allgemeine Historie, Targets prüfen) gilt nicht mehr, so nimmt `enterPage` den Weg `FreshEntry`. Antworten
 /// auf Abfragen von vor dem Tipp zählen ab jetzt nicht mehr und verbrauchen den Eintrag nicht.
@@ -583,7 +651,7 @@ let private answerEntryAction (counts: bool) (model: Model) : Model * Cmd<Msg> =
     (if counts then { acted with EntryAction = None } else acted), cmd
 
 /// Ein einziges `match` ohne Sammelzweig: eine neue Nachricht ohne Zweig meldet der Compiler.
-let private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
+let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     let quiet (model': Model, cmd: Cmd<Msg>) = model', cmd, NoOp
     match msg with
     | PageEntered ->
@@ -962,6 +1030,39 @@ let private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMs
             afterMovement (rereading, Cmd.batch (rereadCmd how rereading :: frameRefreshCmd frameDue :: sends), external)
         else
             answered, Cmd.batch sends, external
+    | ToggleExplanation ->
+        match model.Explanation, model.Month with
+        | Some _, _ -> { model with Explanation = None }, Cmd.none, NoOp
+        | None, Success month when not (monthChanging model) ->
+            { model with Explanation = Some (Components.Budget.Overspent.openExplanation month.Month) }, Cmd.none, NoOp
+        | None, _ -> model, Cmd.none, NoOp
+    // Geschlossen hat schon `update` (`closesExplanation`).
+    | CloseExplanation -> model, Cmd.none, NoOp
+    | ExplanationMsg explanationMsg ->
+        let month =
+            match model.Month with
+            | Success month -> Some month
+            | _ -> None
+        let next = model.CoverCalls + 1
+        let state, effects = Components.Budget.Overspent.update month next explanationMsg model.Explanation
+        let sends = explanationCmdsWith (fun month request -> Api.budget.assignMany month request) effects
+        let answered = { model with Explanation = state; CoverCalls = (if sends.IsEmpty then model.CoverCalls else next) }
+        let external =
+            effects
+            |> List.tryPick (function Components.Budget.Overspent.LineAfterClose result -> Some (explanationLine result) | _ -> None)
+            |> Option.defaultValue NoOp
+        let frameDue =
+            match explanationMsg with
+            | Components.Budget.Overspent.CoverAnswered (_, result)
+            | Components.Budget.Overspent.UndoAnswered (_, result) -> frameDueAfterAnswer result model
+            | _ -> false
+        if effects |> List.contains Components.Budget.Overspent.Reread then
+            let rereading, how = rereadMonth answered
+            afterMovement (rereading, Cmd.batch (rereadCmd how rereading :: frameRefreshCmd frameDue :: sends), external)
+        else
+            answered, Cmd.batch sends, external
+    | CauseClicked target -> causeClicked target model
+    | ExplanationGoToMonth month -> transition (SelectMonth month) model
     | MoveAnswered result ->
         let model', external, reload = applyMoveAnswered result model
         afterMovementWhen reload (model', afterAnswer reload (frameDueAfterAnswer result model) model', external)
@@ -1007,6 +1108,8 @@ let private routeOf (msg: Msg) (model: Model) : MsgRoute =
     // Am PC wählt das Feld die erste überzogene Zeile, das verlässt den Inspektor.
     | CoverOverdrawn true
     | NeedsYouCategoryClicked _
+    | CauseClicked _
+    | ExplanationGoToMonth _
     | SelectMonth _
     | SelectCategory _
     | CategoryRowClicked _
@@ -1139,6 +1242,9 @@ let private routeOf (msg: Msg) (model: Model) : MsgRoute =
     | ConfirmRemoveCheckTarget
     | CancelRemoveCheckTarget
     | OpenEntryInLedger _
+    | ToggleExplanation
+    | CloseExplanation
+    | ExplanationMsg _
     | BalanceMsg _ -> MsgRoute.Free
     // Wie ein Kategoriewechsel: die offene Eingabe im Inspektor wird gespeichert, dann schließt er.
     | OpenBalance -> MsgRoute.Leaves
@@ -1278,6 +1384,7 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
         | other -> other
     let model = if endsSheetLine msg then { model with SheetLine = None; TargetRetryFailed = None } else model
     let model = if closesBalance msg then { model with Balance = None } else model
+    let model = if closesExplanation msg then { model with Explanation = None } else model
     let model = if endsCheckNote msg then { model with TargetCheck = { model.TargetCheck with Note = None } } else model
     let busy = inspectorBusy model
     let model', cmd, external =
@@ -1295,6 +1402,11 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     let flushed, sendCmd = flushAssign synced
     let routed, external'' = routeSheetLine model (flushed, external')
     let routed = closeBalanceOfOtherMonth routed
+    // Die Erklärung gilt nur dem gezeigten Monat, wie „Minus ausgleichen“.
+    let routed =
+        match routed.Explanation with
+        | Some state when shownMonth routed <> Some state.Month -> { routed with Explanation = None }
+        | _ -> routed
     let flashCmd =
         if routed.AvailableFlash.On && routed.AvailableFlash.Count <> model.AvailableFlash.Count then
             availableFlashCmd routed.AvailableFlash.Count

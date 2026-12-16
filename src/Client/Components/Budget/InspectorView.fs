@@ -438,6 +438,9 @@ let private needsYouRowView (dispatch: Msg -> unit) (row: Components.Budget.Pane
         match row with
         | Components.Budget.PanelOverview.NeedsOverdrawn c ->
             string c.Id, Detail.needsYouCategoryRow c.Name "überzogen" Detail.NeedsError (moneyText c.Available) onClick
+        | Components.Budget.PanelOverview.NeedsUncategorized (count, amount, _) ->
+            let bookings = if count = 1 then "1 Buchung" else $"{count} Buchungen"
+            "uncategorized", Detail.needsYouCategoryRow bookings "ohne Kategorie" Detail.NeedsError (moneyText amount) onClick
         | Components.Budget.PanelOverview.NeedsMissing (c, missing) ->
             string c.Id, Detail.needsYouCategoryRow c.Name "fehlt" Detail.NeedsAttention (moneyText missing) onClick
         | Components.Budget.PanelOverview.NeedsAllMissing n ->

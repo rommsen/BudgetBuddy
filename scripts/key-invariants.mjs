@@ -368,6 +368,27 @@ export const POPOVERS = [
     isOpen: (page) => page.locator('[data-testid="report-drill-panel"]').count().then((n) => n > 0),
     inside: (page) => page.locator('[data-testid="report-drill-title"]').click(),
   },
+  // budgeting-hv4t8: die Erklärung zur Überziehung im Kopf der Budget-Seite, ab 1024 px ein Popover unter dem Knopf.
+  // Esc schließt sie auch nach einem Klick auf ihren Titel (Fokus auf `body`), der Fokus geht zurück auf den Knopf.
+  {
+    name: "Budget: Erklärung zur Überziehung",
+    state: "budget-kopf-bb-rechnet",
+    ready: (page) => page.locator('[data-testid="budget-overspent"]').locator("visible=true").first().waitFor(),
+    trigger: (page) => page.locator('[data-testid="budget-overspent"]').locator("visible=true").first(),
+    isOpen: (page) => page.locator('[data-testid="budget-explanation"]').count().then((n) => n > 0),
+    inside: (page) => page.locator('[data-testid="budget-explanation"] h2').click(),
+  },
+  // Unter 1024 px steht dieselbe Erklärung als Sheet: Esc schließt auch sie, der Fokus geht zurück auf den Knopf
+  // (Verifier budgeting-hv4t8, Iteration 2: das Sheet hörte Esc nicht).
+  {
+    name: "Budget: Erklärung zur Überziehung als Sheet",
+    state: "budget-kopf-bb-rechnet",
+    widths: [900],
+    ready: (page) => page.locator('[data-testid="budget-overspent"]').locator("visible=true").first().waitFor(),
+    trigger: (page) => page.locator('[data-testid="budget-overspent"]').locator("visible=true").first(),
+    isOpen: (page) => page.locator('[data-testid="budget-explanation"]').count().then((n) => n > 0),
+    inside: (page) => page.locator('[data-testid="budget-explanation"] p').first().click(),
+  },
   // ynab-sync-f21nv: die beiden Rückfragen des Umschaltens auf „ohne YNAB“ im Fluss der Karte YNAB Verbindung
   // (`BottomSheet.confirmDanger`): beim Öffnen hat „Abbrechen“ den Fokus, Esc bricht ab, der Fokus geht auf den Knopf
   // der Karte zurück. „Klick hinein“ setzt den Fokus auf „Abbrechen“: ein Klick auf den Text ließe ihn auf `body` fallen,

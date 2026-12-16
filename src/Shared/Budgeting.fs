@@ -204,6 +204,33 @@ type BudgetGroup = {
     Categories: BudgetCategory list
 }
 
+/// Wo eine überzogene Kategorie steht (budgeting-hv4t8): in der Liste der Seite (`BudgetMonth.Groups`), in YNAB
+/// ausgeblendet oder gelöscht. Ausgeblendete und gelöschte fehlen in `Groups`.
+type OverspentPlace =
+    | OverspentListed
+    | OverspentHidden
+    | OverspentDeleted
+
+/// Eine Kategorie mit Verfügbar unter 0 in BBs Kette (budgeting-hv4t8). `Amount` ist negativ.
+type OverspentCategory = {
+    Id: Guid
+    Name: string
+    Amount: Money
+    Place: OverspentPlace
+}
+
+/// Woraus eine Überziehung besteht (budgeting-hv4t8): das Minus ohne Kategorie mit der Zahl der Buchungen ohne
+/// Kategorie im Monat und jede überzogene Kategorie mit ihrem Ort, in der Folge von BBs Kategorienliste. Zusammen
+/// ergeben sie die Überziehung des Monats (`MonthOverspent`). Die Kategorien der Liste stehen mit drin, weil der Client
+/// für den Vormonat keine `Groups` hat; für den gezeigten Monat liest er sie aus `Groups`.
+type OverspentParts = {
+    /// Verfügbar ohne Kategorie, wenn unter 0, sonst 0.
+    Uncategorized: Money
+    /// Die Buchungen ohne Kategorie im Monat (eine Buchung mit Split-Zeilen ohne Kategorie zählt einmal).
+    UncategorizedCount: int
+    Categories: OverspentCategory list
+}
+
 /// Der Monat, wie die Budget-Seite ihn zeigt.
 type BudgetMonth = {
     /// Erster des Monats als "YYYY-MM-01".
@@ -221,11 +248,16 @@ type BudgetMonth = {
     ToBeBudgetedInYnab: Money option
     /// Die Überziehung des Monats O(M) aus BBs Kette (budgeting-v7r2k, ADR 0107 Nachtrag 2026-12-15): die Summe aller
     /// Verfügbar unter 0, negativ oder 0, samt „Uncategorized“, ausgeblendeten und gelöschten Kategorien, die im Monat
-    /// fehlen. Für die Zeilen unter „Zu verteilen“ (`toBeBudgetedNotes`). `None` bis einschließlich des Ankermonats,
+    /// fehlen. Für den Knopf zur Überziehung im Kopf (`overspentButton`, budgeting-hv4t8). `None` bis einschließlich des Ankermonats,
     /// ohne Kette und bei einem älteren Server.
     MonthOverspent: Money option
     /// Die Überziehung des Vormonats O(M−1) aus BBs Kette, wie `MonthOverspent`. `None` wie dort.
     PreviousMonthOverspent: Money option
+    /// Die Teile von `MonthOverspent` (budgeting-hv4t8) für den Knopf zur Überziehung und seine Erklärung. `None` wie
+    /// bei `MonthOverspent`.
+    MonthOverspentParts: OverspentParts option
+    /// Die Teile von `PreviousMonthOverspent`, wie `MonthOverspentParts`.
+    PreviousMonthOverspentParts: OverspentParts option
 }
 
 /// Die Antwort des Nachziehens eines Monats (`syncBudgetMonth`, budgeting-ffjk9, ADR 0101 Punkt 6).
