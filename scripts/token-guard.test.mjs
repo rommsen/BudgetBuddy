@@ -16,6 +16,7 @@ import {
   findViolations,
   offlineTokenMismatches,
   run,
+  tokenScaleSizes,
 } from "./token-guard.mjs";
 
 const scriptPath = path.join(path.dirname(fileURLToPath(import.meta.url)), "token-guard.mjs");
@@ -407,4 +408,52 @@ test("Skizze: eine Flag-Farbe in einer Klasse ist ein Treffer", () => {
 test("Skizze: class in einfachen Anführungszeichen und in einem Start-Tag über mehrere Zeilen wird geprüft", () => {
   assert.deepEqual(hitsOf(skizze("<span class='text-red-500'>x</span>")), [[6, "palette-farbe"]]);
   assert.deepEqual(hitsOf(skizze('<button\n  type="button"\n  class="p-2 text-red-500">x</button>')), [[8, "palette-farbe"]]);
+});
+
+// ============================================================================
+// Skizzen: Schriftgrößen der Typografie-Skala aus Tokens.fs (infrastructure-k7t3q)
+// ============================================================================
+
+const REAL_TOKENS = path.join(path.dirname(scriptPath), "..", "src", "Client", "DesignSystem", "Tokens.fs");
+
+test("Skala: text-[15px] aus FontSizes.body ist in einer Skizze erlaubt, text-[14px] bleibt ein Treffer", () => {
+  const scaleSizes = tokenScaleSizes(fs.readFileSync(REAL_TOKENS, "utf8"));
+  const hits = (html) => findSkizzeViolations(html, { scaleSizes }).map((h) => [h.line, h.pattern, h.match]);
+  assert.deepEqual(hits(skizze('<p class="text-[15px] md:text-base">x</p>')), []);
+  assert.deepEqual(hits(skizze('<p class="text-[14px]">x</p>')), [[6, "text-arbitrary-size", "text-[14px]"]]);
+});
+
+test("Skala: eine Größe, die in Tokens.fs nur in einem Kommentar steht, bleibt in einer Skizze ein Treffer", () => {
+  const tokens = [
+    "module Tokens",
+    "module FontSizes =",
+    '    let body = "text-[15px] md:text-base" // nicht text-[14px], siehe Skizze',
+    "    // let alt = \"text-[12px]\"",
+    "    (* früher \"text-[11px]\" *)",
+    '    let url = "https://x.example//a" // text-[9px]',
+    '    let triple = """text-[21px]"""',
+  ].join("\n");
+  const scaleSizes = tokenScaleSizes(tokens);
+  assert.deepEqual([...scaleSizes].sort(), ["text-[15px]", "text-[21px]"]);
+  const hits = (html) => findSkizzeViolations(html, { scaleSizes }).map((h) => h.match);
+  assert.deepEqual(hits(skizze('<p class="text-[15px]">x</p>')), []);
+  for (const size of ["text-[14px]", "text-[12px]", "text-[11px]", "text-[9px]"]) {
+    assert.deepEqual(hits(skizze(`<p class="${size}">x</p>`)), [size]);
+  }
+});
+
+test("Skala: run liest Tokens.fs, lässt eine Größe der Skala in der Skizze durch und meldet eine andere", () => {
+  const tokens = 'module Tokens\n\nmodule FontSizes =\n    let body = "text-[15px] md:text-base"\n';
+  const fx = makeFixture({ "DesignSystem/Tokens.fs": tokens }, [
+    { file: "src/Client/DesignSystem/Tokens.fs", pattern: "text-arbitrary-size", count: 1, reason: "Skala im Test" },
+  ]);
+  const file = path.join(fx.root, "design", "skizzen", "t", "liste.html");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, skizze('<p class="text-[15px]">x</p>'));
+  assert.equal(runGuard(fx).code, 0, runGuard(fx).out);
+
+  fs.writeFileSync(file, skizze('<p class="text-[14px]">x</p>'));
+  const { code, out } = runGuard(fx);
+  assert.equal(code, 1);
+  assert.match(out, /design\/skizzen\/t\/liste\.html:6\s+\[text-arbitrary-size\]\s+text-\[14px\]/);
 });

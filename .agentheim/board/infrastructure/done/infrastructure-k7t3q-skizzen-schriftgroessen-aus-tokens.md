@@ -1,7 +1,7 @@
 ---
 id: infrastructure-k7t3q
 title: Skizzen dürfen die Arbitrary-Schriftgrößen der Typografie-Skala aus Tokens.fs tragen
-status: doing
+status: done
 type: feature
 context: infrastructure
 created: 2026-12-16
@@ -44,3 +44,13 @@ Verbot ohne Ausnahme nennt.
       bleiben grün).
 - [ ] CLAUDE.md, `.claude/rules/skizze-abgleich.md` und das README-Bullet „Skizzen im Repo“ nennen die Ausnahme.
 - [ ] `./verify.sh` endet mit `VERIFY: PASS`.
+
+## Outcome
+
+In Skizzen unter `design/skizzen/` lässt `guard:tokens` eine Arbitrary-Schriftgröße jetzt durch, wenn genau diese Klasse in einem Zeichenketten-Literal von `src/Client/DesignSystem/Tokens.fs` steht. Die Liste wird bei jedem Lauf aus der Datei gelesen, gepflegt wird nichts.
+
+- `scripts/token-guard.mjs`: `fsStringLiterals(source)` liefert die Zeichenketten-Literale einer F#-Quelle (normal und triple-quoted), ohne `//`- und `(* … *)`-Kommentare. `tokenScaleSizes(source)` sammelt daraus jede `text-[…px|rem]`-Klasse mit demselben Muster wie `text-arbitrary-size`. Mit der echten Datei sind das heute `text-[10px]`, `text-[11px]`, `text-[13px]`, `text-[15px]`, `text-[17px]`, `text-[22px]` und `text-[28px]` (vom Verifier per grep bestätigt). `findSkizzeViolations(html, { scaleSizes })` lässt einen `text-arbitrary-size`-Treffer in `class` aus, wenn er in der Menge steht; ohne Option bleibt alles verboten. `checkTree` reicht die Menge nur an die Skizzen weiter. Feature-Code und Ausnahmeliste bleiben unverändert.
+- Tests in `scripts/token-guard.test.mjs` (3): echte Tokens.fs (`text-[15px]` erlaubt, `text-[14px]` Treffer); Größen nur in Kommentaren bleiben Treffer (auch `//` in einer URL im Literal), triple-quoted zählt; `run` mit Fixture-Tokens.fs Exit 0 und 1 samt Pfad und Zeile. Gegenproben: leere Menge, ohne Überspringen der `//`-Kommentare, „alles erlauben, sobald die Skala nicht leer ist“, jeweils rot.
+- Doku: CLAUDE.md (Absatz zu Skizzen), `.claude/rules/skizze-abgleich.md` und das README-Bullet „Skizzen im Repo“ nennen die Ausnahme.
+- `./verify.sh`: `VERIFY: PASS` (dotnet 7623, node 525), vom Verifier bestätigt.
+- Kann-Sammlung: eine Zeile in infrastructure-hgbey (keine Verbatim-Strings und Char-Literale in `fsStringLiterals`).

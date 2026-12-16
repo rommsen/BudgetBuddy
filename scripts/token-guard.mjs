@@ -29,7 +29,8 @@
 //     Farbliterale und Inline-Farben und -Schriftgrößen (`inline-style`), dazu jeder `<style>`-Block außer dem
 //     einen `<style data-neu-token>` (`eigenes-css`). Literale sind nur in diesem Block erlaubt, der nur
 //     `@theme { --…: …; }` enthalten darf (`neu-token-form`, `neu-token-mehrfach`). Die Ausnahmeliste gilt für
-//     Skizzen nicht.
+//     Skizzen nicht. Eine Arbitrary-Schriftgröße (`text-[15px]`) ist in einer Skizze erlaubt, wenn genau diese
+//     Klasse in einem Zeichenketten-Literal von src/Client/DesignSystem/Tokens.fs steht (infrastructure-k7t3q).
 //
 // Außerhalb von src/Client/DesignSystem/ gilt null Toleranz. Innerhalb (der
 // Definitionsschicht) sind Treffer nur erlaubt, wenn sie in
@@ -380,12 +381,57 @@ const INLINE_STYLE_PROP =
 
 const stripCssComments = (css) => css.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, blank);
 
+/** Die Zeichenketten-Literale einer F#-Quelle (`"…"` und `"""…"""`), ohne `//`- und `(* … *)`-Kommentare. */
+export function fsStringLiterals(source) {
+  const out = [];
+  let i = 0;
+  while (i < source.length) {
+    if (source.startsWith('"""', i)) {
+      const end = source.indexOf('"""', i + 3);
+      out.push(source.slice(i + 3, end < 0 ? source.length : end));
+      i = end < 0 ? source.length : end + 3;
+    } else if (source[i] === '"') {
+      let j = i + 1;
+      let text = "";
+      while (j < source.length && source[j] !== '"') {
+        if (source[j] === "\\") j += 1;
+        text += source[j] ?? "";
+        j += 1;
+      }
+      out.push(text);
+      i = j + 1;
+    } else if (source.startsWith("//", i)) {
+      const end = source.indexOf("\n", i);
+      i = end < 0 ? source.length : end;
+    } else if (source.startsWith("(*", i) && source[i + 2] !== ")") {
+      const end = source.indexOf("*)", i + 2);
+      i = end < 0 ? source.length : end + 2;
+    } else {
+      i += 1;
+    }
+  }
+  return out;
+}
+
+/// Die Arbitrary-Schriftgrößen der Typografie-Skala (infrastructure-k7t3q): jede `text-[…px|rem]`-Klasse, die in
+/// einem Zeichenketten-Literal von `src/Client/DesignSystem/Tokens.fs` steht. Kommentare zählen nicht. In einer
+/// Skizze sind genau diese Klassen erlaubt, weil sie keinen Token-Namen schreiben kann, nur die Klasse.
+const TEXT_ARBITRARY_SIZE = PATTERNS.find((p) => p.name === "text-arbitrary-size").re;
+export function tokenScaleSizes(tokensSource) {
+  const sizes = new Set();
+  for (const literal of fsStringLiterals(tokensSource)) {
+    for (const m of literal.matchAll(new RegExp(TEXT_ARBITRARY_SIZE.source, "g"))) sizes.add(m[0]);
+  }
+  return sizes;
+}
+
 /**
  * Treffer in einer Skizze: [{ line, pattern, match }], nach Zeile sortiert. Geprüft werden `class`- und
  * `style`-Attribute und `<style>`-Blöcke; HTML-Kommentare und `<script>` zählen nicht. Literale sind nur im einen
- * `<style data-neu-token>`-Block erlaubt, und der darf nur `@theme { --…: …; }` enthalten.
+ * `<style data-neu-token>`-Block erlaubt, und der darf nur `@theme { --…: …; }` enthalten. Eine Arbitrary-Schriftgröße
+ * in `class` ist erlaubt, wenn sie in `scaleSizes` steht (`tokenScaleSizes`, die Skala aus Tokens.fs).
  */
-export function findSkizzeViolations(html) {
+export function findSkizzeViolations(html, { scaleSizes = new Set() } = {}) {
   const hits = [];
   const line = htmlLineAt(html);
 
@@ -393,7 +439,10 @@ export function findSkizzeViolations(html) {
   for (const { value, offset } of attributeValues(html, "class")) {
     for (let i = 0; i < value.length; i++) classText[offset + i] = value[i];
   }
-  hits.push(...findViolations(classText.join(""), SKIZZE_CLASS_PATTERNS));
+  for (const hit of findViolations(classText.join(""), SKIZZE_CLASS_PATTERNS)) {
+    if (hit.pattern === "text-arbitrary-size" && scaleSizes.has(hit.match)) continue;
+    hits.push(hit);
+  }
 
   for (const { value, offset } of attributeValues(html, "style")) {
     const css = `{${value}}`;
@@ -522,9 +571,12 @@ export function checkTree({
     for (const hit of hits) violations.push({ file: relOf(offlinePath), ...hit, inDs: false });
   }
 
-  // Skizzen (infrastructure-wva2t): dieselben Verbote, keine Ausnahmeliste.
+  // Skizzen (infrastructure-wva2t): dieselben Verbote, keine Ausnahmeliste. Arbitrary-Schriftgrößen der Skala aus
+  // Tokens.fs sind erlaubt (infrastructure-k7t3q), gelesen statt gepflegt.
+  const tokensPath = path.join(clientDir, "DesignSystem", "Tokens.fs");
+  const scaleSizes = fs.existsSync(tokensPath) ? tokenScaleSizes(fs.readFileSync(tokensPath, "utf8")) : new Set();
   for (const file of listSkizzen(skizzenDir)) {
-    for (const hit of findSkizzeViolations(fs.readFileSync(file, "utf8"))) {
+    for (const hit of findSkizzeViolations(fs.readFileSync(file, "utf8"), { scaleSizes })) {
       violations.push({ file: relOf(file), ...hit, inDs: false });
     }
   }
