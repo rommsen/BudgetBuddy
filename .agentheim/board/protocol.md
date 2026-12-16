@@ -5,6 +5,25 @@ Newest entries on top.
 
 ---
 
+## 2026-12-16 12:44 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** 20h40m (15.12. 16:30 bis 16.12. 13:10, mit Pause über Nacht und zwei Eskalationen)
+**Completed:** 3 (first-try PASS: 1, re-dispatched: 2, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 2 (budgeting-hv4t8 und factsheets-rxszj nach Iteration 3; Roman entschied je „Nachbessern“, danach PASS in Iteration 4 bzw. 5)
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** design-system-n7q3d: 1, budgeting-hv4t8: 4, factsheets-rxszj: 6 (davon eine Auflösung des Merge-Konflikts)
+**Commits:** 24
+**Review-Lauf:** review-backend, review-frontend, review-design, review-tests; 38 behoben, 5 verworfen, 4 Rückfragen entschieden, 0 Tickets, 3 Kann-Zeilen; VERIFY: PASS (dotnet 7623, node 475), Sweeps 59/59 (d7cb1613)
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 67% product-facing / 33% harness / 0% bookkeeping (3 tasks)
+**Carry-over:** none — working tree clean (11 stranded RESULT sidecars removed; Salvage-Patches unter .agentheim/salvage/ bleiben, gitignored)
+
+---
+
 ## 2026-12-16 12:43 -- Review-Lauf: 434e69f2..7afef025 (design-system-n7q3d, budgeting-hv4t8, factsheets-rxszj)
 
 **Type:** Review / Review-Lauf

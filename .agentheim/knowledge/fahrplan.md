@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-15 16:05. Zuletzt deployt am 2026-12-15 10:45 auf Romans Auftrag (Stand 098b11e1,
+Zuletzt aktualisiert: 2026-12-16 13:10. Zuletzt deployt am 2026-12-15 10:45 auf Romans Auftrag (Stand 098b11e1,
 über `scripts/deploy.sh`, Sweeps grün): budgeting-v7r2k samt Review-Fixes. Vorher die Messzeilen `Budget-Ladezeit:`
 gesichert (29 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261215-1036.log`). Alle Container healthy, Egress
 des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Davor am 2026-12-15 (Stand 28f8ae65,
@@ -18,6 +18,27 @@ ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestand
 gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. Sweeps grün (fail 0), alle Container
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
+
+- **2026-12-15 abends bis 2026-12-16 mittags (Budget-Kopf, „Braucht dich“ einheitlich, Seite Steckbriefe):** Eine
+  Welle mit drei Tasks. design-system-n7q3d (b325be7d, „Braucht dich“ in Budget und Kassenbuch gleich; PASS Iteration
+  1). budgeting-hv4t8 (07a737cf, Überziehung als Knopf neben Zu verteilen mit Erklärung, „decken“ mit Rückgängig,
+  „Verteilen“ getönt, Kopf-Werkzeuge mit Text ab 1280 px, „Braucht dich“ mit Buchungen ohne Kategorie; FAIL in
+  Iteration 1 bis 3 (doppelte Erklärung 768 bis 1023 px, fehlende Tests, Überlauf bei 768 px, Esc im Sheet, 2 px Höhe),
+  nach Eskalation auf Romans „Nachbessern“ PASS in Iteration 4). factsheets-rxszj (7afef025, Seite Steckbriefe als
+  fünfter Ort; FAIL in Iteration 1 bis 3 nur wegen Abweichungen von der Skizze, nach Eskalation zwei Zusatzrunden auf
+  Romans Auftrag, Felder am PC 14 px von Roman freigegeben, PASS in Iteration 5 nach Merge-Konflikt mit hv4t8).
+  Review-Lauf mit allen vier Agents (d7cb1613): 38 Funde behoben in vier Fix-Worktrees, darunter ein Geldfehler
+  („decken“ deckte nach Schließen und Öffnen ein zweites Mal, 8611a771), Befehle hingen am Zähler ohne Kategorie
+  (25ec3b17), späte Ladeantwort auf der Seite Steckbriefe (f80bba41); vier Rückfragen von Roman entschieden (Fokus bleibt
+  beim Klick neben die Erklärung, „ohne Kategorie“ Wort gelb und Betrag rot, Gelb der Steckbriefe mit Wort und §2
+  erweitert, Kategorie über den CategoryPicker); 5 verworfen, 3 Kann-Zeilen. Gate auf `main`: VERIFY: PASS (dotnet
+  7623, node 475, BB_VERIFY_FULL=1), Sweeps 59/59. 6 Punkte in der Prüfliste (Gruppe „Budget-Kopf, Braucht dich,
+  Steckbriefe, gebaut 15./16.12.“). Nicht deployt, nicht gepusht.
+  **Nächster Schritt:** `learn`-Vorschlag zu den Skizzen-FAILs vorlegen (diesmal fünf Runden bei rxszj und vier bei
+  hv4t8 wegen Maßen, die nicht gegen das gerenderte CSS geprüft waren; Worker misst berechnete Stile im Browser, auch die
+  Fläche dahinter, und prüft alle Breiten). `/architecture-review budgeting` ist fällig (mehr als zehn erledigte Tasks
+  seit dem Bestandsreview vom 5.12.). Danach factsheets-zpdet (Verzahnung mit dem Budget) verfeinern und promoten, wenn
+  Roman will. Deploy nur auf Auftrag.
 
 - **2026-12-15 nachmittags (Steckbriefe: Keiner nötig, Karte, Personen):** Skizze factsheets-mww7f von Roman
   freigegeben (fbae22d2), factsheets-rxszj und factsheets-zpdet verfeinert, Karte und Personen als eigene Tasks
