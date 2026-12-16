@@ -1,7 +1,7 @@
 ---
 id: infrastructure-wva2t
 title: Skizzen als HTML mit BBs gebautem CSS im Repo, damit der Worker sie nur noch nach Feliz überträgt und der Abgleich per Skript läuft
-status: todo
+status: doing
 type: feature
 context: infrastructure
 created: 2026-12-16
