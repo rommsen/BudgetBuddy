@@ -80,7 +80,7 @@ let private potOf (model: Model) (dispatch: Msg -> unit) (members: FactsheetView
 /// Rendern einmal in die Mitte des Bilds und leuchtet kurz (`Feedback.flash`), danach `onRevealed`. Im Effekt, nicht im
 /// Rendern (Vorbild `IngCardSection` der Einstellungen).
 [<ReactComponent>]
-let private PotTarget (highlighted: bool) (onRevealed: unit -> unit) (pot: ReactElement) =
+let private PotTarget (categoryId: Guid) (highlighted: bool) (onRevealed: unit -> unit) (pot: ReactElement) =
     let element = React.useElementRef ()
     React.useEffect (
         (fun () ->
@@ -92,6 +92,7 @@ let private PotTarget (highlighted: bool) (onRevealed: unit -> unit) (pot: React
     Html.div [
         prop.ref element
         prop.custom ("data-testid", "factsheet-pot-target")
+        prop.custom ("data-category", string categoryId)
         prop.custom ("data-highlighted", highlighted)
         prop.className ($"scroll-mt-20 {Radius.sm}" + (if highlighted then " " + Feedback.flash else ""))
         prop.children [ pot ]
@@ -107,7 +108,7 @@ let private blockView (model: Model) (dispatch: Msg -> unit) (block: CardBlock) 
             prop.key (string categoryId)
             prop.className "lg:col-span-2"
             prop.children [
-                PotTarget (model.HighlightPot = Some categoryId) (fun () -> dispatch PotRevealed) (potOf model dispatch members)
+                PotTarget categoryId (model.HighlightPot = Some categoryId) (fun () -> dispatch PotRevealed) (potOf model dispatch members)
             ]
         ]
 

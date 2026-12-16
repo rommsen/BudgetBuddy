@@ -92,7 +92,7 @@ test("[flow:steckbrief-verzahnt] Vom Budget zum Steckbrief, zu den Buchungen und
   }
 });
 
-test("[scroll] Mehrere Steckbriefe: die Übersicht rollt zum Sammeltopf der Kategorie und hebt ihn hervor", async () => {
+test("[scroll] Mehrere Steckbriefe: die Übersicht rollt zum Sammeltopf der Kategorie", async () => {
   const context = await mobileContext();
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
@@ -113,14 +113,15 @@ test("[scroll] Mehrere Steckbriefe: die Übersicht rollt zum Sammeltopf der Kate
     await row.tap();
 
     await page.waitForURL(/#\/steckbriefe$/);
-    const target = page.locator('[data-testid="factsheet-pot-target"]');
-    await target.waitFor();
-    await page.waitForFunction(() => {
-      const el = document.querySelector('[data-testid="factsheet-pot-target"]');
+    // Gezielt der Topf von „Essen“; die Hervorhebung selbst prüft `FactsheetsLinkingTests.fs` (`HighlightPot`).
+    const potSelector = `[data-testid="factsheet-pot-target"][data-category="${ESSEN}"]`;
+    await page.locator(potSelector).waitFor();
+    await page.waitForFunction((selector) => {
+      const el = document.querySelector(selector);
       if (!el) return false;
       const r = el.getBoundingClientRect();
       return r.top >= 0 && r.bottom <= window.innerHeight;
-    });
+    }, potSelector);
     assert.ok((await page.evaluate(() => window.scrollY)) > 0, "die Seite ist gerollt");
   } finally {
     await context.close();
