@@ -115,15 +115,16 @@ let private compactSegmentButton (width: CompactWidth) (testId: string) (segment
 /// Kompakte Leiste nach der Skizze der Steckbriefe (factsheets-rxszj): Rand `border` ohne Innenabstand, Radius 8 px am
 /// PC und 10 px am Handy, Knöpfe am PC 32 px hoch und normal, am Handy 48 px. `Fit` mit Trennlinie zwischen den Knöpfen
 /// und 13 px („Sortieren“), `Fill` ohne Trennlinie und mit 12 px am PC (Art, Zustand, Fristeinheit im Formular). Für eine
-/// Wahl neben Chips oder in einem dichten Formular, wo die 48 px hohe Leiste (`view`) zu laut wäre.
+/// Wahl neben Chips oder in einem dichten Formular, wo die 48 px hohe Leiste (`view`) zu laut wäre. Die Leiste schneidet
+/// über `overflow-hidden` ab, deshalb liegt der Fokusring ihrer Knöpfe nach innen (`.segmented-compact`, `styles.css`).
 let viewCompact (testId: string) (ariaLabel: string) (width: CompactWidth) (segments: Segment list) : ReactElement =
     Html.div [
         prop.role "group"
         prop.ariaLabel ariaLabel
         prop.className (
             match width with
-            | Fit -> $"inline-flex overflow-hidden rounded-[10px] md:rounded-[8px] border {Borders.default'} divide-x divide-border-default"
-            | Fill -> $"grid grid-flow-col auto-cols-fr overflow-hidden rounded-[10px] md:rounded-[8px] border {Borders.default'}"
+            | Fit -> $"segmented-compact inline-flex overflow-hidden rounded-[10px] md:rounded-[8px] border {Borders.default'} divide-x divide-border-default"
+            | Fill -> $"segmented-compact grid grid-flow-col auto-cols-fr overflow-hidden rounded-[10px] md:rounded-[8px] border {Borders.default'}"
         )
         prop.children (segments |> List.map (compactSegmentButton width testId))
     ]

@@ -326,14 +326,23 @@ nav a:focus-visible {
 
 /* Filter-Chip focus (DesignSystem/ChipBar.fs): der Ring liegt ohne Abstand auf dem Rand der Pille,
    am aktiven Chip wird so der Akzent-Rand eine dickere Linie statt zwei (design-system-w7c2h).
+   `chipCompact` ist selbst der Knopf mit Rand (factsheets-rxszj), daher die zweite Auswahl.
    Ungelayert, weil die Tailwind-Utilities gegen `*:focus-visible` verlieren. */
-.filter-chip button:focus-visible {
+.filter-chip button:focus-visible,
+button.filter-chip:focus-visible {
   outline-offset: 0;
 }
 
 /* Symbol am Ende einer Listenzeile (DesignSystem/Button.fs `rowIconAction`, budgeting-z3we7): der Fokusrand liegt
    nach innen, die Zeile daneben und die Kante des Dialogs schneiden ihn nicht. Ungelayert wie oben. */
 .row-icon-action:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Kompakte Segmentleiste (DesignSystem/Segmented.fs `viewCompact`, factsheets-rxszj): die Leiste schneidet über
+   `overflow-hidden` ab, ein Ring außen wäre oben, unten und an den Enden weg. Er liegt deshalb nach innen. Ungelayert wie
+   oben. */
+.segmented-compact button:focus-visible {
   outline-offset: -2px;
 }
 

@@ -61,6 +61,12 @@
 //     `stays.away` nennt (Kontowahl, Tabs), liegt nach dem Scrollen nicht mehr im Bild. Dasselbe gilt
 //     bei offener Tastatur mit dem Fokus in `stays.focus`. Scrollt die Seite gar nicht, meldet die Invariante das,
 //     statt still grün zu bleiben. Sie greift nur in Zuständen mit `stays`.
+//  16 kein abgeschnittener Fokusring (Review-Lauf über factsheets-rxszj): schneidet das Elternelement eines Bedienelements
+//     über `overflow` hidden oder clip ab (eine Leiste oder Gruppe um ihre eigenen Knöpfe, etwa `Segmented.viewCompact`),
+//     ragt der Ring mit Fokus per Tastatur an keiner Seite darüber hinaus, an der das Element selbst ganz im Behälter
+//     liegt. Gemessen wird der berechnete Ring (`outline-offset` plus `outline-width`) nach einem Fokus wie per Tab-Taste;
+//     ein Element ohne Ring (Tabs, §7.5) zählt nicht. Behälter weiter oben (Karte, Panel) und Scrollbereiche zählen nicht.
+//     Läuft nach Invariante 14, weil sie den Fokus setzt; danach steht der Fokus wieder wie vorher.
 //
 // Farbwerte selbst prüft der Sweep nicht: die entfallenen Farben verbietet der Token-Wächter überall unter
 // src/Client (`entfallene-farbe` in scripts/token-guard.mjs), den Kontrast der Token-Paare
@@ -770,6 +776,109 @@ export async function measureInvalidEdge(page) {
   });
 }
 
+/// Invariante 16: der Fokusring eines Bedienelements wird von seinem Elternelement nicht abgeschnitten. Setzt und nimmt den Fokus wie
+/// Invariante 14, deshalb ruft `runState` sie hinter allen anderen Messungen. Liefert Verletzungen als
+/// `{ inv: 16, selector, value }`.
+export async function measureFocusClip(page) {
+  // Der Fokus soll `:focus-visible` treffen wie nach der Tab-Taste: Chromium zeigt den Ring bei einem Fokus per Skript,
+  // wenn zuletzt eine Taste gedrückt wurde. Shift löst in der App nichts aus.
+  await page.keyboard.press("Shift");
+  return page.evaluate(async ({ tol }) => {
+    const out = [];
+    const vw = document.documentElement.clientWidth;
+    const vh = window.innerHeight;
+    const describe = (el) => {
+      const parts = [];
+      const own = el.getAttribute("data-testid");
+      const holder = own ? null : el.closest("[data-testid]");
+      if (holder) parts.push(`[data-testid="${holder.getAttribute("data-testid")}"]`);
+      let tag = el.tagName.toLowerCase();
+      if (own) tag += `[data-testid="${own}"]`;
+      parts.push(tag);
+      const name = (el.getAttribute("aria-label") || el.textContent || "").replace(/\s+/g, " ").trim();
+      if (name) parts.push(`"${name.length > 40 ? name.slice(0, 40) + "…" : name}"`);
+      return parts.join(" ");
+    };
+    const shown = (el) => {
+      if (el.closest('[inert], [aria-hidden="true"]')) return false;
+      if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    };
+    // Der Behälter, der abschneidet: das Elternelement mit `overflow` hidden oder clip an einer Achse, also eine Leiste oder
+    // Gruppe, die ihre eigenen Knöpfe beschneidet (etwa `Segmented.viewCompact`, factsheets-rxszj). Weiter oben liegende
+    // Behälter zählen nicht: dort schneidet heute an vielen Stellen eine Karte oder ein Panel den Ring einer Zeile am
+    // Rand ab, das ist ein eigener Fall. Ein Scrollbereich zählt ebenfalls nicht, dort ist der Ring am Rand eine Frage der
+    // Scrollposition.
+    const clippers = (el) => {
+      const node = el.parentElement;
+      if (!node || node === document.body) return [];
+      const s = getComputedStyle(node);
+      const x = s.overflowX === "hidden" || s.overflowX === "clip";
+      const y = s.overflowY === "hidden" || s.overflowY === "clip";
+      return x || y ? [{ node, x, y }] : [];
+    };
+    // Die Innenkante des Behälters (ohne Rand): bis dorthin malt der Ring eines Kinds.
+    const inner = (node) => {
+      const r = node.getBoundingClientRect();
+      const s = getComputedStyle(node);
+      return {
+        left: r.left + parseFloat(s.borderLeftWidth),
+        top: r.top + parseFloat(s.borderTopWidth),
+        right: r.right - parseFloat(s.borderRightWidth),
+        bottom: r.bottom - parseFloat(s.borderBottomWidth),
+      };
+    };
+    // Die Seiten, an denen ein Ring mit Reichweite `reach` über den Behälter hinausragt, obwohl das Element selbst an
+    // dieser Seite ganz im Behälter liegt.
+    const cutSides = (r, reach, clip) => {
+      const box = inner(clip.node);
+      const sides = [];
+      if (clip.x && r.left >= box.left - tol && r.left - reach < box.left - tol) sides.push("links");
+      if (clip.x && r.right <= box.right + tol && r.right + reach > box.right + tol) sides.push("rechts");
+      if (clip.y && r.top >= box.top - tol && r.top - reach < box.top - tol) sides.push("oben");
+      if (clip.y && r.bottom <= box.bottom + tol && r.bottom + reach > box.bottom + tol) sides.push("unten");
+      return sides;
+    };
+    // Vorauswahl ohne Fokus: der Ring der App reicht höchstens 4 px über das Element hinaus (`*:focus-visible` in
+    // styles.css, 2 px Breite und 2 px Abstand). Nur wo der so weit reichende Ring abgeschnitten würde, wird fokussiert.
+    const MAX_REACH = 4;
+    const selector = 'button, a[href], summary, [tabindex]:not([tabindex="-1"]), [role="tab"], [role="option"], [role="switch"], [role="checkbox"], [role="radio"]';
+    const candidates = [...document.querySelectorAll(selector)]
+      .filter((el) => !el.disabled && el.getAttribute("aria-disabled") !== "true" && shown(el))
+      .map((el) => ({ el, clips: clippers(el) }))
+      .filter(({ el, clips }) => {
+        const r = el.getBoundingClientRect();
+        if (r.bottom <= 0 || r.top >= vh || r.right <= 0 || r.left >= vw) return false;
+        return clips.some((c) => cutSides(r, MAX_REACH, c).length > 0);
+      });
+    const frame = () => new Promise((done) => requestAnimationFrame(done));
+    const before = document.activeElement;
+    for (const { el, clips } of candidates) {
+      if (!el.isConnected || !shown(el)) continue;
+      el.focus({ preventScroll: true });
+      await frame();
+      if (document.activeElement !== el || !el.matches(":focus-visible")) continue;
+      const s = getComputedStyle(el);
+      const width = parseFloat(s.outlineWidth);
+      if (s.outlineStyle === "none" || !(width > 0)) continue;
+      const reach = parseFloat(s.outlineOffset) + width;
+      if (reach <= 0) continue;
+      const r = el.getBoundingClientRect();
+      for (const clip of clips) {
+        const sides = cutSides(r, reach, clip);
+        if (sides.length === 0) continue;
+        const cls = typeof clip.node.className === "string" ? clip.node.className.split(/\s+/).find((c) => c.startsWith("overflow-")) : null;
+        out.push({ inv: 16, selector: describe(el), value: `Fokusring ${sides.join(", ")} abgeschnitten (Ring ${reach} px nach außen, Behälter ${clip.node.tagName.toLowerCase()}${cls ? "." + cls : ""})` });
+        break;
+      }
+    }
+    if (before && before !== document.body && before.isConnected) before.focus({ preventScroll: true });
+    else document.activeElement?.blur?.();
+    return out;
+  }, { tol: 1 });
+}
+
 /// Steht ein Sheet, Popover oder Dialog offen?
 export const hasOpenLayer = (page) =>
   page.evaluate(() => [...document.querySelectorAll(".bottom-sheet.active, [data-layer]")].some((el) => el.checkVisibility()));
@@ -1103,7 +1212,7 @@ export async function runState(browser, baseUrl, state, width, { inject = null, 
   page.setDefaultTimeout(20000);
   const found = [];
   const unmocked = new Set();
-  const want = (n) => (checks ?? state.checks ?? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]).includes(n);
+  const want = (n) => (checks ?? state.checks ?? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]).includes(n);
   try {
     // Was nicht gemockt ist, antwortet mit 500 und wird gemeldet: ein Fehler-Toast verfälschte die Messung.
     await page.route("**/api/**", (route) => {
@@ -1190,6 +1299,8 @@ export async function runState(browser, baseUrl, state, width, { inject = null, 
     // Zustand könnte über `OnBlur` etwas auslösen (etwa Speichern beim Verlassen in Zuweisen), das die Messungen davor
     // verfälschte.
     if (want(14)) found.push(...(await measureInvalidEdge(page)));
+    // Invariante 16 ganz am Ende: sie fokussiert Bedienelemente, ein Handler beim Fokus könnte die Seite ändern.
+    if (want(16)) found.push(...(await measureFocusClip(page)));
   } finally {
     await context.close();
   }
