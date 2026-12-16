@@ -228,24 +228,26 @@ let private overviewRowButton
 /// `text-primary`, dahinter `word` 12 px im Ton („überzogen“, „fehlt“, „weicht ab“), rechts `value` in Mono 14 px im
 /// Ton mit „ ›“, ohne `value` nur „›“ im Ton. Die ganze Zeile ist ein Knopf, der Name sagt Name, Wort, Wert und
 /// `action` („Kategorie wählen“).
-let overviewPickRow
+let overviewPickRowWith
     (page: OverviewPage)
     (testId: string)
     (action: string)
     (name: string)
     (word: string)
-    (tone: NeedsYouTone)
+    (wordTone: NeedsYouTone)
+    (valueTone: NeedsYouTone)
     (value: string option)
     (onClick: unit -> unit)
     : ReactElement =
-    let toneClass = needsYouToneClass tone
+    let wordClass = needsYouToneClass wordTone
+    let toneClass = needsYouToneClass valueTone
     let valueText = value |> Option.map (fun v -> $" {v}") |> Option.defaultValue ""
     overviewRowButton page RowTall testId false (Some $"{name} {word}{valueText}, {action}") onClick [
         Html.span [
             prop.className "flex min-w-0 items-baseline gap-1.5"
             prop.children [
                 Html.span [ prop.className $"truncate {FontSizes.sm} {Colors.textPrimary}"; prop.title name; prop.text name ]
-                Html.span [ prop.className $"shrink-0 whitespace-nowrap {FontSizes.xs} {toneClass}"; prop.text word ]
+                Html.span [ prop.className $"shrink-0 whitespace-nowrap {FontSizes.xs} {wordClass}"; prop.text word ]
             ]
         ]
         match value with
@@ -259,6 +261,19 @@ let overviewPickRow
             ]
         | None -> Html.span [ prop.className $"shrink-0 {toneClass}"; prop.text "›" ]
     ]
+
+/// `overviewPickRowWith` mit einem Ton für Wort und Wert.
+let overviewPickRow
+    (page: OverviewPage)
+    (testId: string)
+    (action: string)
+    (name: string)
+    (word: string)
+    (tone: NeedsYouTone)
+    (value: string option)
+    (onClick: unit -> unit)
+    : ReactElement =
+    overviewPickRowWith page testId action name word tone tone value onClick
 
 /// Der Stand einer Prüfzeile in „Braucht dich“: lädt noch, erledigt mit Satz („✓ alles geprüft“) oder offen mit Zahl.
 type OverviewCheck =
@@ -359,10 +374,18 @@ let budgetOverviewHead (month: string) (note: string) : ReactElement =
 let needsYouSection (children: ReactElement list) : ReactElement =
     overviewSection "budget-needs-you" "Braucht dich" children
 
-/// Eine Kategorie-Zeile in „Braucht dich“ des Budgets: Name, `word` im Ton („überzogen“, „fehlt“), rechts `value` in
-/// Mono im Ton mit „ ›“; die Zeile wählt die Kategorie.
-let needsYouCategoryRow (name: string) (word: string) (tone: NeedsYouTone) (value: string) (onClick: unit -> unit) : ReactElement =
-    overviewPickRow BudgetOverview "needs-you-category" "Kategorie wählen" name word tone (Some value) onClick
+/// Eine Kategorie-Zeile in „Braucht dich“ des Budgets: Name, `word` im Ton `wordTone` („überzogen“, „fehlt“), rechts
+/// `value` in Mono im Ton `valueTone` mit „ ›“; die Zeile wählt die Kategorie. Zwei Töne nur für zwei Zustände in einer
+/// Zeile (§2): „ohne Kategorie“ in `attention`, der Betrag in `error`.
+let needsYouCategoryRow
+    (name: string)
+    (word: string)
+    (wordTone: NeedsYouTone)
+    (valueTone: NeedsYouTone)
+    (value: string)
+    (onClick: unit -> unit)
+    : ReactElement =
+    overviewPickRowWith BudgetOverview "needs-you-category" "Kategorie wählen" name word wordTone valueTone (Some value) onClick
 
 /// „Targets prüfen“ in „Braucht dich“ des Budgets, 48 px hoch: rechts „<n> offen ›“ in `attention` wie die Prüfzeilen
 /// des Kassenbuchs (Gelb nie ohne Wort, §2).
