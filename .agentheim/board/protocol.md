@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-16 15:19 -- Batch started: [infrastructure-k7t3q]
+
+**Type:** Work / Batch start
+**Tasks:** infrastructure-k7t3q - Skizzen dürfen die Arbitrary-Schriftgrößen der Typografie-Skala aus Tokens.fs tragen
+**Parallel:** no (1 worker, einzige bereite Task)
+
+---
+
 ## 2026-12-16 15:19 -- Modeling / Promoted: infrastructure-k7t3q - Skizzen dürfen die Arbitrary-Schriftgrößen der Typografie-Skala aus Tokens.fs tragen
 
 **Type:** Modeling / Promote
