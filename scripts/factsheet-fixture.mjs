@@ -84,11 +84,14 @@ const INBOX = () => [
 
 const NOT_NEEDED = () => [cat(12, "Drogerie", "Alltag")];
 
-/// Mockt `FactsheetApi` mit eigenem Stand. `empty`: noch kein Steckbrief (Tweak „leer“ der Skizze). Gibt den Stand
-/// zurück (`state.saves` zählt die Speicheraufrufe).
-export async function mockFactsheets(page, { empty = false } = {}) {
+/// Mockt `FactsheetApi` mit eigenem Stand. `empty`: noch kein Steckbrief (Tweak „leer“ der Skizze). `firstOn`: die
+/// Kategorie-Id des ersten Steckbriefs („Lindwurm Versicherung“), damit ihn die Zeile im Kategorie-Detail einer
+/// Budget-Kategorie zeigt (factsheets-zpdet). Gibt den Stand zurück (`state.saves` zählt die Speicheraufrufe).
+export async function mockFactsheets(page, { empty = false, firstOn = null } = {}) {
+  const all = FACTSHEETS();
+  if (firstOn) all[0] = { ...all[0], Factsheet: { ...all[0].Factsheet, CategoryId: firstOn } };
   const state = {
-    factsheets: empty ? [] : FACTSHEETS(),
+    factsheets: empty ? [] : all,
     inbox: INBOX(),
     notNeeded: NOT_NEEDED(),
     saves: [],

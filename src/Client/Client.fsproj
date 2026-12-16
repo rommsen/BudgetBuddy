@@ -34,6 +34,7 @@
     <Compile Include="DesignSystem/BottomSheet.fs" />
     <Compile Include="DesignSystem/Navigation.fs" />
     <Compile Include="DesignSystem/PageHeader.fs" />
+    <Compile Include="DesignSystem/JumpRow.fs" />
     <Compile Include="DesignSystem/Form.fs" />
     <Compile Include="DesignSystem/ChipBar.fs" />
     <Compile Include="DesignSystem/Tabs.fs" />

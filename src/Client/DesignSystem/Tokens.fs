@@ -47,6 +47,9 @@ module Backgrounds =
     let void' = "bg-surface-app"
     let dark = "bg-surface-card"
     let surface = "bg-surface-elevated"
+    /// `surface` erst ab 1024 px: eine Fläche, die im Panel (selbst `dark`) eine Stufe heller steht und darunter im Sheet
+    /// bei `dark` bleibt (Zeile zum Steckbrief im Kategorie-Detail, factsheets-zpdet).
+    let surfaceFromLg = "lg:bg-surface-elevated"
     let elevated = "bg-surface-input"
     let subtle = "bg-surface-input"
     /// Eine Stufe heller als `surface-hover`, Text darauf nur in `text-primary` („Später“ eingerastet, ledger-s2cg3).

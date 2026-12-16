@@ -201,6 +201,8 @@ let view (model: Model) (dispatch: Msg -> unit) =
             Primitives.Container.full [
                 Html.div [
                     prop.custom ("data-testid", "jump-back")
+                    // `jump-back` kürzt das Panel neben der Liste um diese Zeile (styles.css).
+                    prop.className "jump-back"
                     prop.children [
                         PageHeader.backButtonNamed (State.jumpOriginName jump.Origin) (backLabel jump.Origin) (fun () -> dispatch JumpBack)
                     ]
