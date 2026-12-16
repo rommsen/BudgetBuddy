@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-16 16:17 -- Batch started: [factsheets-zpdet]
+
+**Type:** Work / Batch start
+**Tasks:** factsheets-zpdet - "Steckbriefe verzahnen: Zeile im Budget-Inspektor zum Steckbrief (einer, mehrere, keiner), vom Steckbrief zur Kategorie im Budget und zu ihren Buchungen im Kassenbuch, Rückweg an den Ausgangspunkt"
+**Parallel:** no (1 worker, einzige bereite Task)
+
+---
+
 ## 2026-12-16 15:52 -- Modeling / Promoted: factsheets-zpdet - "Steckbriefe verzahnen: Zeile im Budget-Inspektor zum Steckbrief (einer, mehrere, keiner), vom Steckbrief zur Kategorie im Budget und zu ihren Buchungen im Kassenbuch, Rückweg an den Ausgangspunkt"
 
 **Type:** Modeling / Promote
