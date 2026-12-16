@@ -220,3 +220,45 @@ let singleCallTests =
             Expect.equal (Ledger.QueryHandlers.getUncategorizedByMonthWith (fun a b -> unexpected (a, b)) [] |> run) [] "leer"
             Expect.equal (Ledger.QueryHandlers.getAccountBalancesAtMonthEndsWith unexpected [] |> run) [] "leer"
     ]
+
+// budgeting-hv4t8: die Zahl der Buchungen ohne Kategorie je Monat für die Ursache „Ohne Kategorie“ im Kopf der
+// Budget-Seite. Eine Buchung zählt einmal, auch mit mehreren Split-Zeilen ohne Kategorie; kategorisierte Buchungen und
+// Überträge zählen nicht; ein Monat ohne steht mit 0 drin.
+[<Tests>]
+let uncategorizedCountTests =
+    let entryOf (payload: EntryObservedInYnabPayload) : Entry =
+        let id = newEntryId ()
+        match replay [ observedEvent payload id ] with
+        | Some entry -> entry
+        | None -> failtest "Buchung erwartet"
+    let split (target: SplitTarget) (amount: decimal) = { Target = target; Amount = eur amount; Memo = None }
+    let food = category "Kategorie Hv4t8"
+    testList "Kassenbuch: Zahl der Buchungen ohne Kategorie je Monat" [
+        testCase "Ein Split mit zwei Zeilen ohne Kategorie zählt einmal, eine Buchung ohne Kategorie einmal" <| fun () ->
+            let splitEntry =
+                entryOf { observed (utc 2043 7 3) -10m with Splits = [ split Uncategorized -3m; split (ToCategory (food.CategoryId, food.CategoryName)) -5m; split Uncategorized -2m ] }
+            let plain = entryOf (observed (utc 2043 7 9) -4m)
+            Expect.equal (Ledger.QueryHandlers.monthlyUncategorizedCount [ month 2043 7 ] [ splitEntry; plain ]) [ month 2043 7, 2 ] "zwei Buchungen"
+
+        testCase "Kategorisierte Buchungen und Überträge zählen nicht, ein Monat ohne steht mit 0 drin" <| fun () ->
+            let categorized = entryOf { observed (utc 2043 7 3) -10m with Category = Some food }
+            let transfer = { entryOf (observed (utc 2043 7 4) -10m) with TransferEntryId = Some (newEntryId ()) }
+            let august = entryOf (observed (utc 2043 8 1) -1m)
+            Expect.equal
+                (Ledger.QueryHandlers.monthlyUncategorizedCount [ month 2043 8; month 2043 7; month 2043 9 ] [ categorized; transfer; august ])
+                [ month 2043 7, 0; month 2043 8, 1; month 2043 9, 0 ]
+                "Juli 0, August 1, September ohne Buchungen 0"
+
+        testCase "Die Zahl aller angefragten Monate kommt aus einem Ladeaufruf vom ersten bis zum letzten Tag" <| fun () ->
+            let calls = ResizeArray<DateTime * DateTime>()
+            let load first last =
+                async {
+                    calls.Add((first, last))
+                    return [ entryOf (observed (utc 2043 5 20) -1m) ]
+                }
+            let result = Ledger.QueryHandlers.getUncategorizedCountByMonthWith load [ month 2043 5; month 2043 4 ] |> run
+            Expect.equal (List.ofSeq calls) [ month 2043 4, DateTime(2043, 5, 31) ] "ein Aufruf über alle Monate"
+            Expect.equal result [ month 2043 4, 0; month 2043 5, 1 ] "je Monat eine Zeile"
+            let unexpected _ = failwith "kein Ladeaufruf erwartet"
+            Expect.equal (Ledger.QueryHandlers.getUncategorizedCountByMonthWith (fun a b -> unexpected (a, b)) [] |> run) [] "ohne Monat nichts"
+    ]

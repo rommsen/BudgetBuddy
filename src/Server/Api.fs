@@ -656,6 +656,7 @@ let liveLedgerInputPort : Server.Budgeting.QueryHandlers.LedgerInputPort =
       MonthlyActivity = Ledger.QueryHandlers.getMonthlyActivityByCategory
       EntriesNotInYnab = Ledger.Persistence.loadEntriesNotLinkedToYnab
       UncategorizedByMonth = Ledger.QueryHandlers.getUncategorizedByMonth
+      UncategorizedCountByMonth = Ledger.QueryHandlers.getUncategorizedCountByMonth
       BalancesAtMonthEnds = Ledger.QueryHandlers.getAccountBalancesAtMonthEnds
       FirstEntryDate = Ledger.Persistence.loadFirstEntryDate }
 

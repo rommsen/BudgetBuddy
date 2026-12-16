@@ -125,6 +125,14 @@ let private ledgerOf (entries: (Guid option * string * int64) list) : QueryHandl
                     |> List.map (fun month ->
                         month, entries |> List.filter (fun (c, day, _) -> c.IsNone && monthOf (dayOf day) = month) |> List.sumBy (fun (_, _, v) -> v) |> eur)
             }
+      UncategorizedCountByMonth =
+        fun days ->
+            async {
+                return
+                    days
+                    |> List.map (fun month ->
+                        month, entries |> List.filter (fun (c, day, _) -> c.IsNone && monthOf (dayOf day) = month) |> List.length)
+            }
       BalancesAtMonthEnds = fun _ -> async { return [] }
       FirstEntryDate = fun () -> async { return first () } },
     { LoadMonthlyActivity = activity; LoadFirstEntryDate = fun () -> async { return first () } }
@@ -209,11 +217,28 @@ let private domainTests =
             | None -> failtest "Monat erwartet"
             Expect.isNone (monthOfChain chain "2031-10-01" categories) "Ankermonat"
 
+        testCase "overspentPartsOf: Ort aus der Liste, gelöschte und unbekannte am Ende, ohne Minus ohne Kategorie keine Zahl" <| fun () ->
+            let deletedId = Guid.Parse "00000000-0000-0000-0000-0000000d0007"
+            let unknownId = Guid.Parse "00000000-0000-0000-0000-0000000d0008"
+            let balance =
+                { Month = "2031-11-01"; Carryover = Map.empty
+                  Available = Map.ofList [ unknownId, -1000L; deletedId, -2000L; rent, -3000L; food, 5000L ]
+                  UncategorizedCarryover = 0L; UncategorizedAvailable = 4000L; EndOfMonthToBeBudgeted = BudgetFigure.Computed 0L }
+            let categories =
+                [ listed food "Essen" false; listed rent "Miete" false
+                  { listed deletedId "Weg" false with Deleted = true }; listed uncategorizedId UncategorizedCategoryName true ]
+            let parts = overspentPartsOf categories 3 balance
+            Expect.equal
+                (parts.Categories |> List.map (fun c -> c.Name, c.Place))
+                [ "Miete", OverspentListed; "Weg", OverspentDeleted; UnknownOverspentCategoryName, OverspentDeleted ]
+                "Folge der Liste, die unbekannte am Ende"
+            Expect.equal (parts.Uncategorized, parts.UncategorizedCount) (eur 0L, 0) "Verfügbar ohne Kategorie über 0: kein Teil"
+
         testCase "withYnabComparison trägt YNABs Zu verteilen und Vortrag ein, eine Kategorie ohne Stand bekommt None" <| fun () ->
             let category id : BudgetCategory =
                 { Id = id; Name = "K"; Assigned = eur 0L; Activity = eur 0L; Available = eur 0L; Underfunded = None; Target = None
                   Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; ActivityInYnab = None; CarryoverInYnab = None }
-            let month = { Month = "2031-11-01"; ToBeBudgeted = eur 1000L; Groups = [ { Name = "G"; Categories = [ category food; category rent ] } ]; CopiedAt = None; ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None }
+            let month = { Month = "2031-11-01"; ToBeBudgeted = eur 1000L; Groups = [ { Name = "G"; Categories = [ category food; category rent ] } ]; CopiedAt = None; ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None }
             let ynab = { Month = "2031-11-01"; ToBeBudgeted = eur 5000L; Categories = [ { listed food "Essen" false with Assigned = eur 2000L; Activity = eur -1000L; Available = eur 4000L } ] }
             let compared = withYnabComparison ynab month
             Expect.equal compared.ToBeBudgetedInYnab (Some (eur 5000L)) "Zu verteilen"
@@ -363,6 +388,59 @@ let private readTests =
             Expect.equal (page.MonthOverspent, page.PreviousMonthOverspent) (Some (eur 0L), Some (eur -215910L)) "Seite Januar"
             let decemberPage = readWithout source ledger connect december
             Expect.equal decemberPage.MonthOverspent (Some (eur -215910L)) "Seite Dezember"
+
+        // budgeting-hv4t8, derselbe Fall: die Teile der Überziehung für den Knopf im Kopf. Eine Buchung ohne Kategorie
+        // −152,91 €, Essen −58 €, Miete −5 €; zusammen −215,91 € wie `MonthOverspent`.
+        testCase "Die Teile der Überziehung: ohne Kategorie mit Zahl der Buchungen, die Kategorien der Liste, Summe gleich der Überziehung" <| fun () ->
+            let y = freshYear ()
+            let november, december, january = $"{y}-11-01", $"{y}-12-01", $"{y + 1}-01-01"
+            let conn, connect = bbDb (Some (anchorOf november 78700L [ food, 0L; rent, 0L ]))
+            use _ = conn
+            let input, ledger = ledgerOf (overspentDecemberIn y)
+            let source = sourceOf connect input december
+            let chainMonth month =
+                match QueryHandlers.bbMonthWith source connect None month |> run with
+                | Ok (Some found) -> found
+                | other -> failtest $"BBs Monat erwartet: {other}"
+            let inDecember = chainMonth december
+            let parts = inDecember.MonthParts
+            Expect.equal (parts.Uncategorized, parts.UncategorizedCount) (eur -152910L, 1) "ohne Kategorie: eine Buchung"
+            Expect.equal
+                (parts.Categories |> List.map (fun c -> c.Id, c.Name, c.Amount, c.Place))
+                [ food, "Essen", eur -58000L, OverspentListed; rent, "Miete", eur -5000L, OverspentListed ]
+                "die Kategorien der Liste in Listenfolge"
+            let sum = parts.Uncategorized.Amount + (parts.Categories |> List.sumBy (fun c -> c.Amount.Amount))
+            Expect.equal (eur (int64 (sum * 1000m))) (eur inDecember.MonthOverspent) "Summe = Überziehung"
+            Expect.equal sum -215.91m "−215,91 €"
+            Expect.equal (chainMonth january).PreviousParts parts "im Januar die Teile des Vormonats"
+            Expect.equal (readWithout source ledger connect december).MonthOverspentParts (Some parts) "Seite Dezember"
+
+        // budgeting-hv4t8, F2: eine ausgeblendete Kategorie im Minus fehlt in der Liste der Seite, steht aber in den Teilen
+        // und zählt in der Überziehung.
+        testCase "Eine ausgeblendete Kategorie im Minus steht in den Teilen der Überziehung und zählt mit" <| fun () ->
+            let y = freshYear ()
+            let november, december = $"{y}-11-01", $"{y}-12-01"
+            let conn, connect = bbDb (Some (anchorOf november 78700L [ food, 0L ]))
+            use _ = conn
+            let hiddenId = Guid.Parse "00000000-0000-0000-0000-0000000d0009"
+            CategoryList.upsertOn
+                conn
+                ([ { Id = fixedCosts; Name = "Fixkosten"; Position = 2; HiddenInYnab = false; DeletedInYnab = false } ],
+                 [ { Id = YnabCategoryId hiddenId; GroupId = Some fixedCosts; Name = "Alter Vertrag"; Kind = CategoryList.Normal
+                     Position = 3; HiddenInYnab = true; DeletedInYnab = false } ])
+            let input, ledger = ledgerOf [ Some food, $"{y}-12-03", -58000L; Some hiddenId, $"{y}-12-04", -7000L ]
+            let source = sourceOf connect input december
+            match QueryHandlers.bbMonthWith source connect None december |> run with
+            | Ok (Some found) ->
+                Expect.equal found.MonthOverspent -65000L "die ausgeblendete zählt in der Überziehung"
+                Expect.equal
+                    (found.MonthParts.Categories |> List.map (fun c -> c.Name, c.Amount, c.Place))
+                    [ "Essen", eur -58000L, OverspentListed; "Alter Vertrag", eur -7000L, OverspentHidden ]
+                    "ausgeblendet in den Teilen"
+                Expect.equal (found.MonthParts.Uncategorized, found.MonthParts.UncategorizedCount) (eur 0L, 0) "nichts ohne Kategorie"
+            | other -> failtest $"BBs Monat erwartet: {other}"
+            let page = readWithout source ledger connect december
+            Expect.isFalse (page.Groups |> List.exists (fun g -> g.Categories |> List.exists (fun c -> c.Id = hiddenId))) "fehlt in der Liste der Seite"
 
         // Review budgeting-mz7gg: bis einschließlich des Ankermonats liest der Weg ohne Ziel den gespeicherten YNAB-Stand.
         // Gegenprobe: in `budgetMonthWithoutYnab` der Zweig `None, Some snapshot` gibt `NoBbMonthText` zurück, dann ist
@@ -962,6 +1040,7 @@ let private sharedTests =
                   MonthlyActivity = fun ids days -> clocked "kb_aktivitaet" (fun () -> input.MonthlyActivity ids days)
                   EntriesNotInYnab = fun () -> clocked "kb_nicht_in_ynab" input.EntriesNotInYnab
                   UncategorizedByMonth = fun days -> clocked "kb_unkategorisiert" (fun () -> input.UncategorizedByMonth days)
+                  UncategorizedCountByMonth = fun days -> clocked "kb_unkategorisiert_zahl" (fun () -> input.UncategorizedCountByMonth days)
                   BalancesAtMonthEnds = fun days -> clocked "kb_salden" (fun () -> input.BalancesAtMonthEnds days)
                   FirstEntryDate = fun () -> clocked "kb_erste_buchung" input.FirstEntryDate }
             let clockedConnect () =

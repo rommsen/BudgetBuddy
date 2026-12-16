@@ -537,6 +537,10 @@ type Model = {
     /// Die Nummer des letzten Aufrufs im Sheet „Minus ausgleichen“. Sie zählt über Schließen und Öffnen hinweg, so
     /// gilt eine Antwort nur ihrem Aufruf, nicht einem neuen Lauf im selben Monat.
     BalanceCalls: int
+    /// Die Erklärung zur Überziehung (budgeting-hv4t8), am PC ein Popover unter dem Knopf, am Handy ein Sheet. `None`: zu.
+    Explanation: Components.Budget.Overspent.ExplanationState option
+    /// Die Nummer des letzten Aufrufs von „decken“ und seinem Rückgängig, über Schließen und Öffnen hinweg.
+    CoverCalls: int
     /// BB läuft ohne YNAB (ynab-sync-hvgyk): der Root setzt es aus seinen Einstellungen (`WithoutYnabSince`), vor dem
     /// Laden und nach einem Ladefehler `false`. Seite, Historie und Kategorien blenden damit ihre YNAB-Texte aus.
     WithoutYnab: bool
@@ -802,6 +806,16 @@ type Msg =
     | OpenBalance
     /// Nachrichten des Sheets „Minus ausgleichen“.
     | BalanceMsg of Components.Budget.Balance.Msg
+    /// Der Knopf zur Überziehung im Kopf (budgeting-hv4t8): öffnet die Erklärung für den gezeigten Monat oder schließt sie.
+    | ToggleExplanation
+    /// Esc, ✕ oder ein Klick daneben schließt die Erklärung.
+    | CloseExplanation
+    /// „decken“ und sein Rückgängig in der Erklärung.
+    | ExplanationMsg of Components.Budget.Overspent.Msg
+    /// Ein Klick auf eine Ursache der Erklärung oder auf „<n> Buchungen ohne Kategorie“ in „Braucht dich“.
+    | CauseClicked of Components.Budget.Overspent.CauseTarget
+    /// „Zum <Vormonat> ›“ in der Erklärung: schließt sie und wechselt in den Monat.
+    | ExplanationGoToMonth of month: string
 
 /// Was die Seite an die App meldet (wie im Kassenbuch).
 type ExternalMsg =
@@ -825,6 +839,9 @@ type ExternalMsg =
     | StepBackToBudgetPage
     /// Zur Seite Kategorien `#/budget/categories` (budgeting-pscgb).
     | ShowCategoryAdmin
+    /// Ins Kassenbuch über alle Konten mit Chip „Ohne Kategorie“ und dem Monat "YYYY-MM-01" (budgeting-hv4t8), Weg wie
+    /// „Im Kassenbuch zeigen“ im Report.
+    | ShowUncategorizedInLedger of month: string
 
 /// Die Einträge des Menüs ⋮ im Seitenkopf (budgeting-pscgb).
 type BudgetMenuEntry =
@@ -905,4 +922,6 @@ let init () : Model =
       LocalSinceSync = NoLocalChange
       Balance = None
       BalanceCalls = 0
+      Explanation = None
+      CoverCalls = 0
       WithoutYnab = false }

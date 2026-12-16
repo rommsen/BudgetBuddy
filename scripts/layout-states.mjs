@@ -109,7 +109,7 @@ const category = (n, name, assigned, activity, available, extra = {}) => ({
 const budgetMonth = (key) => ({
   Month: key,
   ToBeBudgeted: eur(-12345.67),
-  CopiedAt: null, ToBeBudgetedInYnab: null, MonthOverspent: null, PreviousMonthOverspent: null,
+  CopiedAt: null, ToBeBudgetedInYnab: null, MonthOverspent: null, PreviousMonthOverspent: null, MonthOverspentParts: null, PreviousMonthOverspentParts: null,
   Groups: [
     {
       Name: "Alltag",
@@ -249,6 +249,21 @@ const budgetMonthByBb = (key) => {
     // teilen alle Zustände; „Dezember“ ist nur ein Zeichen kürzer als „September“.
     MonthOverspent: eur(-12345.67),
     PreviousMonthOverspent: eur(-23456.78),
+    // budgeting-hv4t8: die Teile für Knopf und Erklärung: ohne Kategorie, eine ausgeblendete mit langem Namen und eine
+    // gelöschte; im Vormonat eine Kategorie der Liste.
+    MonthOverspentParts: {
+      Uncategorized: eur(-10000),
+      UncategorizedCount: 12,
+      Categories: [
+        { Id: guid(90), Name: LONG_CATEGORY, Amount: eur(-1234.56), Place: "OverspentHidden" },
+        { Id: guid(91), Name: "Alte Kategorie", Amount: eur(-1111.11), Place: "OverspentDeleted" },
+      ],
+    },
+    PreviousMonthOverspentParts: {
+      Uncategorized: eur(-20000),
+      UncategorizedCount: 1,
+      Categories: [{ Id: guid(1), Name: "Essen", Amount: eur(-3456.78), Place: "OverspentListed" }],
+    },
     Groups: month.Groups.map((g) => ({ ...g, Categories: g.Categories.map((c) => (c.Id === guid(1) ? { ...c, CarryoverInYnab: eur(0) } : c)) })),
   };
 };
@@ -1059,7 +1074,14 @@ const balanceSubmit = (page) => page.locator('[data-testid="balance-submit"]:vis
 /// Der Kopf der Budget-Seite als eine Zeile (Invariante 13, budgeting-q8m4z, budgeting-xq9zb): am Handy die erste
 /// Kopfzeile (Monat und die drei Icon-Knöpfe), der Block Zu verteilen steht dort außerhalb des Kopfs als eigene Zeile und
 /// scrollt mit; ab 768 px die ganze Kopfzeile mit dem Block direkt neben dem Monat, auch mit fünfstelligem Betrag.
-const budgetHeadRow = (page) => page.locator('[data-testid="budget-month-switcher"]:visible > *');
+// budgeting-hv4t8, F3: unter 1440 px steht der Knopf zur Überziehung in einer zweiten Zeile unter dem Block; die erste
+// Zeile ohne ihn bleibt eine Zeile. Ab 1440 px steht alles in einer.
+const budgetHeadRow = (page, { width } = {}) =>
+  page.locator(
+    width >= PC_WIDTH
+      ? '[data-testid="budget-month-switcher"]:visible > *'
+      : '[data-testid="budget-month-switcher"]:visible > *:not([data-head-second])'
+  );
 
 // ============================================================
 // Die Zustände
@@ -1207,17 +1229,22 @@ export const STATES = [
   // Zeile, der Hinweis wird nicht abgeschnitten (budgeting-q8m4z, bis infrastructure-s4w7k der Zustand
   // `budget-kopf-minus-gross`). budgeting-xq9zb: ein positives fünfstelliges Zu verteilen, der grüne Block mit
   // „Verteilen“; am Handy als eigene Zeile unter dem Kopf, ab 1024 px mit dem Kopf in einer Zeile. budgeting-v7r2k:
-  // darunter die zwei Zeilen zur Überziehung (Vormonat, offene Überziehung) über „YNAB: x“.
+  // darunter die zwei Zeilen zur Überziehung (Vormonat, offene Überziehung) über „YNAB: x“. budgeting-hv4t8: statt der
+  // Zeilen der Knopf zur Überziehung neben dem Block (unter 1440 px in einer zweiten Zeile, am Handy unter dem Block)
+  // mit offener Erklärung: am PC das Popover, am Handy das Sheet, beide Abschnitte (offen und Abzug aus dem Vormonat) mit
+  // ohne Kategorie, ausgeblendeter, gelöschter und Kategorie der Liste.
   {
     name: "budget-kopf-bb-rechnet",
     route: "/budget",
-    widths: [390, HANDY_WIDTH, 1024, PC_WIDTH],
+    widths: [390, HANDY_WIDTH, 768, 900, 1024, PC_WIDTH],
     mock: mockBudgetByBb,
     open: async (page) => {
       await openBudget(page);
       await page.locator('[data-testid="budget-distribute"]:visible').waitFor();
       await page.locator('[data-testid="budget-to-be-budgeted-in-ynab"]:visible').waitFor();
-      await page.locator('[data-testid="budget-to-be-budgeted-note"]:visible').nth(1).waitFor();
+      await page.locator('[data-testid="budget-overspent"]:visible').click();
+      await page.locator('[data-testid="budget-explanation"]:visible').waitFor();
+      await page.locator('[data-testid="explanation-go-to-month"]:visible').waitFor();
     },
     oneRow: budgetHeadRow,
   },

@@ -656,6 +656,7 @@ let private ledgerOf
             }
       EntriesNotInYnab = fun () -> async { return [] }
       UncategorizedByMonth = fun _ -> async { return uncategorized |> List.map (fun (month, value) -> dayOf month, eur value) }
+      UncategorizedCountByMonth = fun days -> async { return days |> List.map (fun d -> d, 0) }
       BalancesAtMonthEnds = fun _ -> async { return balances |> List.map (fun (month, value) -> dayOf month, eur value) }
       FirstEntryDate = fun () -> async { return None } }
 

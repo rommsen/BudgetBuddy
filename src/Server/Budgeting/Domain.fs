@@ -814,7 +814,9 @@ let toBudgetMonthWith
       CopiedAt = None
       ToBeBudgetedInYnab = None
       MonthOverspent = None
-      PreviousMonthOverspent = None }
+      PreviousMonthOverspent = None
+      MonthOverspentParts = None
+      PreviousMonthOverspentParts = None }
 
 /// Der Monat mit YNABs Zugewiesen, ohne BBs Faltung und ohne Ausgaben der Periode (Targets prüfen, das den
 /// Fehlbetrag nicht nutzt). Ein Target, das Periodenmonate braucht, bleibt hier ohne Fehlbetrag.
@@ -1929,6 +1931,60 @@ let toBeBudgetedByBb (chain: RunningChain) (month: string) : int64 option =
 /// Ankermonat. `None` für den Ankermonat und davor.
 let overspentByBb (chain: RunningChain) (month: string) : (int64 * int64) option =
     chainStepOf chain month |> Option.map (fun (previous, _, balance) -> overspentOf balance, overspentOf previous)
+
+/// Der Name einer überzogenen Kategorie, die BBs Kategorienliste nicht kennt (budgeting-hv4t8).
+[<Literal>]
+let UnknownOverspentCategoryName = "Unbekannte Kategorie"
+
+/// Die Teile der Überziehung eines Monats (budgeting-hv4t8) aus seinem Stand `balance` in der Kette: Verfügbar ohne
+/// Kategorie unter 0 mit `uncategorizedCount` Buchungen ohne Kategorie und jede zählende Kategorie mit Verfügbar unter
+/// 0, mit Name und Ort aus `categories` (BBs Kategorienliste in der Form eines YNAB-Monats) und in deren Folge. Eine
+/// Kategorie, die `categories` nicht kennt, heißt `UnknownOverspentCategoryName` und gilt als gelöscht; sie steht am
+/// Ende. Die Summe aller Teile ist `overspentOf balance`. Rein.
+let overspentPartsOf (categories: YnabMonthCategory list) (uncategorizedCount: int) (balance: MonthBalance) : OverspentParts =
+    let known = categories |> List.filter (fun c -> not c.Internal)
+    let byId = known |> List.map (fun c -> c.Id, c) |> Map.ofList
+    let rank = known |> List.mapi (fun index c -> c.Id, index) |> Map.ofList
+    let placeOf (c: YnabMonthCategory) =
+        if c.Deleted then OverspentDeleted
+        elif c.Hidden then OverspentHidden
+        else OverspentListed
+    let overspent =
+        balance.Available
+        |> Map.toList
+        |> List.filter (fun (_, available) -> available < 0L)
+        |> List.sortBy (fun (id, _) -> rank |> Map.tryFind id |> Option.defaultValue Int32.MaxValue)
+        |> List.map (fun (id, available) ->
+            match byId.TryFind id with
+            | Some c -> { Id = id; Name = c.Name; Amount = euroOfMilliunits available; Place = placeOf c }
+            | None -> { Id = id; Name = UnknownOverspentCategoryName; Amount = euroOfMilliunits available; Place = OverspentDeleted })
+    let uncategorized = min 0L balance.UncategorizedAvailable
+    { Uncategorized = euroOfMilliunits uncategorized
+      UncategorizedCount = (if uncategorized < 0L then uncategorizedCount else 0)
+      Categories = overspent }
+
+/// Die Monate, für die `overspentPartsByBb` die Zahl der Buchungen ohne Kategorie braucht: der Monat und der Vormonat,
+/// je nur mit Verfügbar ohne Kategorie unter 0. Leer für den Ankermonat und davor. Rein.
+let uncategorizedCountMonths (chain: RunningChain) (month: string) : string list =
+    match chainStepOf chain month with
+    | Some (previous, _, balance) ->
+        [ if previous.UncategorizedAvailable < 0L then previous.Month
+          if balance.UncategorizedAvailable < 0L then balance.Month ]
+    | None -> []
+
+/// Die Teile der Überziehung des Monats und des Vormonats aus der Kette (budgeting-hv4t8, `overspentPartsOf`), passend
+/// zu `overspentByBb`. `counts` liefert die Buchungen ohne Kategorie je Monat (fehlt ein Monat, 0). `None` für den
+/// Ankermonat und davor. Rein.
+let overspentPartsByBb
+    (chain: RunningChain)
+    (month: string)
+    (categories: YnabMonthCategory list)
+    (counts: Map<string, int>)
+    : (OverspentParts * OverspentParts) option =
+    let countOf key = counts |> Map.tryFind key |> Option.defaultValue 0
+    chainStepOf chain month
+    |> Option.map (fun (previous, _, balance) ->
+        overspentPartsOf categories (countOf balance.Month) balance, overspentPartsOf categories (countOf previous.Month) previous)
 
 /// BBs Vortrag je Kategorie im Monat aus der Kette, `None` für den Ankermonat und davor. Eine Kategorie ohne Eintrag
 /// hat Vortrag 0.

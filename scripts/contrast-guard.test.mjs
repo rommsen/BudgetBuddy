@@ -158,6 +158,10 @@ const CLASSES = {
   flaechePilleRot: {
     tokens: { "--color-pill-error-fill": "Fläche nur für error: Pille Verfügbar im Minus (design-system-y63wj)" },
   },
+  // budgeting-hv4t8: „Verteilen“ getönt im grünen Block trägt auf seiner Fläche nur die Schrift success-soft.
+  flaecheVerteilen: {
+    tokens: { "--color-distribute-fill": "Fläche nur für success-soft: Knopf „Verteilen“ getönt (budgeting-hv4t8)" },
+  },
   rand: { tokens: { "--color-border-strong": "Rand eines Bedienelements (WCAG 1.4.11)" } },
   flag: { prefix: "--color-flag-" },
   ausgenommen: {
@@ -183,7 +187,7 @@ test("Jeder --color-* aus @theme steht in genau einer Klasse", () => {
   assert.deepEqual(ambiguous, [], `in mehr als einer Klasse: ${ambiguous.join(", ")}`);
   const stale = Object.values(CLASSES).flatMap((c) => Object.keys(c.tokens ?? {})).filter((t) => !themeTokens.includes(t));
   assert.deepEqual(stale, [], "in CLASSES, aber nicht in @theme");
-  for (const k of ["flaeche", "flaecheTextPrimary", "flaecheAusreisser", "flaechePilleGruen", "flaechePilleRot", "textRolle", "rand", "flag"]) assert.ok(byClass.get(k).length > 0, `Klasse ${k} ist leer`);
+  for (const k of ["flaeche", "flaecheTextPrimary", "flaecheAusreisser", "flaechePilleGruen", "flaechePilleRot", "flaecheVerteilen", "textRolle", "rand", "flag"]) assert.ok(byClass.get(k).length > 0, `Klasse ${k} ist leer`);
 });
 
 test("Jeder geprüfte Farbwert ist in styles.css genau einmal deklariert", () => {
@@ -209,6 +213,11 @@ test("attention-soft hat mindestens 4,5:1 auf der Zelle eines Ausreißers", () =
 
 test("success-soft hat mindestens 4,5:1 auf der Fläche der Pille mit Geld da", () => {
   const bad = failures(props, ["--color-success-soft"], byClass.get("flaechePilleGruen"), 4.5);
+  assert.deepEqual(bad, [], show(bad));
+});
+
+test("success-soft hat mindestens 4,5:1 auf der Fläche von „Verteilen“", () => {
+  const bad = failures(props, ["--color-success-soft"], byClass.get("flaecheVerteilen"), 4.5);
   assert.deepEqual(bad, [], show(bad));
 });
 

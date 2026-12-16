@@ -24,7 +24,7 @@ const guid = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
 const monthFixture = () => ({
   Month: "2026-11-01",
   ToBeBudgeted: eur(100),
-  CopiedAt: null, ToBeBudgetedInYnab: null, MonthOverspent: null, PreviousMonthOverspent: null,
+  CopiedAt: null, ToBeBudgetedInYnab: null, MonthOverspent: null, PreviousMonthOverspent: null, MonthOverspentParts: null, PreviousMonthOverspentParts: null,
   Groups: [
     {
       Name: "Alltag h2zfn",

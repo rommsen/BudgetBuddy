@@ -350,7 +350,8 @@ test("[layout] Gegenbeweis Invariante 13: ein Kopf, der umbricht oder aus dem Ra
   // `budget-to-be-budgeted` gefunden), und die Meldung muss den Block nennen („Zu verteilen“ im Text des Kinds), nicht
   // irgendein anderes Kind der Zeile (Review budgeting-xq9zb).
   const blockChild = '[data-testid="budget-month-switcher"] > :has([data-testid="budget-to-be-budgeted"])';
-  const wrapped = await brokenFinds("budget-kopf-minus", 1024, 13, `${blockChild} { flex-basis: 100%; order: 99; }`);
+  // budgeting-hv4t8: ab 1024 px ist der Kopf ein Raster; der Block rückt deshalb über `grid-row` in eine zweite Zeile.
+  const wrapped = await brokenFinds("budget-kopf-minus", 1024, 13, `${blockChild} { grid-row-start: 2; flex-basis: 100%; order: 99; }`);
   assert.ok(
     wrapped.some((v) => v.selector.includes("Zu verteilen") && v.value.startsWith("bricht um")),
     wrapped.map(formatViolation).join("\n")

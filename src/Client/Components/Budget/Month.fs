@@ -499,34 +499,6 @@ let ynabToBeBudgetedHint (model: Model) : string option =
             if abs (inYnab.Amount - month.ToBeBudgeted.Amount) >= ynabHintThreshold then Some $"YNAB: {moneyText inYnab}" else None)
     | _ -> None
 
-/// Der Monat `offset` Monate nach "YYYY-MM-01" (negativ: davor), `None` bei einem unlesbaren Wert.
-let private shiftedMonth (offset: int) (month: string) : string option =
-    monthNumberOf month |> Option.map (fun number -> monthOfNumber (number + offset))
-
-/// Die Zeilen unter „Zu verteilen“ (budgeting-v7r2k, ADR 0107 Nachtrag 2026-12-15), höchstens zwei, in dieser Folge:
-/// im laufenden Monat H die Überziehung des Vormonats („215,91 € Überziehung aus November abgezogen“) und die offene
-/// Überziehung („215,91 € überzogen, geht im Januar ab“), im Folgemonat H+1 die Überziehung von H („… Überziehung aus
-/// Dezember abgezogen“). Abgeschlossene Monate, Monate ab H+2 und ein Monat ohne Werte vom Server (`None`) haben keine.
-/// Beträge ohne Vorzeichen, Monatsnamen ohne Jahr. Rein.
-let toBeBudgetedNotes (currentMonth: string) (month: BudgetMonth) : string list =
-    let negative (value: Money option) =
-        value |> Option.filter (fun m -> m.Amount < 0m) |> Option.map (fun m -> moneyText { m with Amount = abs m.Amount })
-    // Ohne lesbaren Monatsnamen fällt die Zeile weg, statt „geht im  ab“ zu zeigen.
-    let name offset = shiftedMonth offset currentMonth |> Option.bind monthNameOf
-    let line (amount: string option) (nameOffset: int) (text: string -> string -> string) =
-        match amount, name nameOffset with
-        | Some amount, Some monthName -> Some (text amount monthName)
-        | _ -> None
-    if month.Month = currentMonth then
-        [ line (negative month.PreviousMonthOverspent) -1 (fun amount monthName -> $"{amount} Überziehung aus {monthName} abgezogen")
-          line (negative month.MonthOverspent) 1 (fun amount monthName -> $"{amount} überzogen, geht im {monthName} ab") ]
-        |> List.choose id
-    elif Some month.Month = shiftedMonth 1 currentMonth then
-        [ line (negative month.PreviousMonthOverspent) 0 (fun amount monthName -> $"{amount} Überziehung aus {monthName} abgezogen") ]
-        |> List.choose id
-    else
-        []
-
 /// Wie der Block Zu verteilen im Kopf steht (budgeting-xq9zb, Skizze „Auge führen“): über 0 grün („Geld da“), genau 0
 /// grau ohne Knopf, unter 0 rot als ein Knopf „Ausgleichen ›“. Der Betrag ist der des geladenen Monats; während eines
 /// Monatswechsels bleibt der alte, gedimmt.

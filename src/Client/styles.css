@@ -66,6 +66,10 @@
      4,5:1 fällt. */
   --color-pill-success-fill: #192831;
   --color-pill-error-fill: #2d1831;
+  /* Fläche des Knopfs „Verteilen“ (budgeting-hv4t8, Skizze „Budget-Kopf“, Verteilen getönt): 20 % success auf dem
+     grünen Block (13 % success auf bg-app), deckend gemischt (#214b37), damit scripts/contrast-guard.test.mjs
+     success-soft darauf prüft. Schrift darauf nur success-soft. */
+  --color-distribute-fill: #214b37;
   /* Balken je Monat im Sheet einer Zeile des Reports (budgeting-rp097, Skizze Board D): ein voller Monat, der laufende
      dunkler. Ein Ausreißer nimmt attention. */
   --color-report-bar: #4b5b8a;

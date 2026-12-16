@@ -142,6 +142,8 @@ type RunningChainPort = {
     LoadBbMonths: string list -> Guid list -> Async<Result<Map<string, BbMonth>, string>>
     /// Ersetzt die Vergleichszeilen eines Monats und einer Art (`Persistence.replaceBalanceComparisonsWith`).
     SaveComparisons: string -> string -> BalanceComparison list -> DateTime -> Async<Result<unit, string>>
+    /// Die Zahl der Buchungen ohne Kategorie je Monat (`LedgerInputPort.UncategorizedCountByMonth`, budgeting-hv4t8).
+    LoadUncategorizedCounts: string list -> Async<Result<Map<string, int>, string>>
 }
 
 /// Die Kette für das Lesen oder Nachziehen eines Monats: die Quellen und der laufende Monat ("YYYY-MM-01", Berliner
@@ -284,19 +286,25 @@ let private monthCategoriesWith
 
 /// BBs Monat nach dem Ankermonat aus der Kette (`bbMonthWith`): der Monat in der Form eines YNAB-Monats, dazu die
 /// Überziehung des Monats O(M) und des Vormonats O(M−1) aus der Kette (budgeting-v7r2k, `overspentByBb`), je in
-/// Milliunits, negativ oder 0.
+/// Milliunits, negativ oder 0, und ihre Teile (budgeting-hv4t8).
 type BbChainMonth = {
     ChainMonth: YnabMonth
     MonthOverspent: int64
     PreviousMonthOverspent: int64
+    /// Die Teile von `MonthOverspent` (budgeting-hv4t8, `overspentPartsByBb`).
+    MonthParts: OverspentParts
+    /// Die Teile von `PreviousMonthOverspent`.
+    PreviousParts: OverspentParts
 }
 
-/// Trägt die Überziehungen aus BBs Kette in den Monat der Seite ein (budgeting-v7r2k), für die Zeilen unter
-/// „Zu verteilen“. Rein.
+/// Trägt die Überziehungen aus BBs Kette und ihre Teile in den Monat der Seite ein (budgeting-v7r2k, budgeting-hv4t8),
+/// für den Knopf zur Überziehung im Kopf. Rein.
 let private withOverspent (found: BbChainMonth) (month: BudgetMonth) : BudgetMonth =
     { month with
         MonthOverspent = Some (euroOfMilliunits found.MonthOverspent)
-        PreviousMonthOverspent = Some (euroOfMilliunits found.PreviousMonthOverspent) }
+        PreviousMonthOverspent = Some (euroOfMilliunits found.PreviousMonthOverspent)
+        MonthOverspentParts = Some found.MonthParts
+        PreviousMonthOverspentParts = Some found.PreviousParts }
 
 /// BBs Monat nach dem Ankermonat (budgeting-mz7gg, ADR 0107 Nachtrag Stufe 2): Kategorien aus BBs Kategorienliste
 /// (`monthCategoriesWith`, sonst aus `fallback`), Zugewiesen, Aktivität, Vortrag und Zu verteilen aus BBs Kette ab
@@ -318,11 +326,28 @@ let bbMonthWith
             | Error cause -> return Error cause
             | Ok None -> return Ok None
             | Ok (Some (chain, _)) ->
-                match monthOfChain chain monthKey categories, overspentByBb chain monthKey with
-                | Some month, Some (overspent, before) ->
-                    return Ok (Some { ChainMonth = month; MonthOverspent = overspent; PreviousMonthOverspent = before })
-                | None, _ -> return Error $"Zu verteilen {monthKey} in BBs Kette nicht gerechnet"
-                | Some _, None -> return Error $"Überziehung {monthKey} in BBs Kette nicht gerechnet"
+                // Die Zahl der Buchungen ohne Kategorie nur für Monate mit einem Minus ohne Kategorie (budgeting-hv4t8):
+                // sonst kostet jedes Lesen eine Abfrage mehr.
+                let! counts =
+                    match uncategorizedCountMonths chain monthKey with
+                    | [] -> async.Return (Ok Map.empty)
+                    | months -> source.Port.LoadUncategorizedCounts months
+                match counts with
+                | Error cause -> return Error cause
+                | Ok counts ->
+                    match monthOfChain chain monthKey categories, overspentByBb chain monthKey, overspentPartsByBb chain monthKey categories counts with
+                    | Some month, Some (overspent, before), Some (parts, partsBefore) ->
+                        return
+                            Ok (
+                                Some
+                                    { ChainMonth = month
+                                      MonthOverspent = overspent
+                                      PreviousMonthOverspent = before
+                                      MonthParts = parts
+                                      PreviousParts = partsBefore }
+                            )
+                    | None, _, _ -> return Error $"Zu verteilen {monthKey} in BBs Kette nicht gerechnet"
+                    | Some _, _, _ -> return Error $"Überziehung {monthKey} in BBs Kette nicht gerechnet"
     }
 
 /// Die Meldung, wenn BBs Zahlen eines Monats nicht lesbar sind. Die Ursache steht im Server-Log.
@@ -1146,6 +1171,9 @@ type LedgerInputPort = {
     EntriesNotInYnab: unit -> Async<Ledger.Domain.Entry list>
     /// Das Unkategorisierte je Monat (`Ledger.QueryHandlers.getUncategorizedByMonth`).
     UncategorizedByMonth: DateTime list -> Async<(DateTime * Money) list>
+    /// Die Zahl der Buchungen ohne Kategorie je Monat (`Ledger.QueryHandlers.getUncategorizedCountByMonth`,
+    /// budgeting-hv4t8).
+    UncategorizedCountByMonth: DateTime list -> Async<(DateTime * int) list>
     /// Die Salden aller Konten je Monatsende (`Ledger.QueryHandlers.getAccountBalancesAtMonthEnds`).
     BalancesAtMonthEnds: DateTime list -> Async<(DateTime * Money) list>
     /// Der Tag der ersten Buchung im Kassenbuch (`Ledger.Persistence.loadFirstEntryDate`), Beginn der Bezugssummen
@@ -1166,6 +1194,7 @@ let timedLedgerInput (timer: ReadTiming.ReadTimer) (port: LedgerInputPort) : Led
                 return entries
             }
       UncategorizedByMonth = fun days -> timer.Time "kb_unkategorisiert" (fun () -> port.UncategorizedByMonth days)
+      UncategorizedCountByMonth = fun days -> timer.Time "kb_unkategorisiert_zahl" (fun () -> port.UncategorizedCountByMonth days)
       BalancesAtMonthEnds = fun days -> timer.Time "kb_salden" (fun () -> port.BalancesAtMonthEnds days)
       FirstEntryDate = fun () -> timer.Time "kb_erste_buchung" port.FirstEntryDate }
 
@@ -1346,7 +1375,17 @@ let runningChainPortTimedWith
                 timer.Count "kategorien" (List.length categoryIds)
                 return! timer.Time "monate" (fun () -> bbMonthsWith eventsOfMonths ledger months categoryIds)
             }
-      SaveComparisons = Budgeting.Persistence.replaceBalanceComparisonsWith connect }
+      SaveComparisons = Budgeting.Persistence.replaceBalanceComparisonsWith connect
+      LoadUncategorizedCounts =
+        fun months ->
+            async {
+                try
+                    let firstDays = months |> List.map (fun key -> DateTime.ParseExact(key, "yyyy-MM-dd", Globalization.CultureInfo.InvariantCulture))
+                    let! counts = ledger.UncategorizedCountByMonth firstDays
+                    return Ok (counts |> List.map (fun (day, count) -> monthKeyOf day, count) |> Map.ofList)
+                with ex ->
+                    return Error $"Buchungen ohne Kategorie zählen: {ex.Message}"
+            } }
 
 /// `runningChainPortTimedWith` ohne Messung.
 let runningChainPortWith (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection) (ledger: LedgerInputPort) : RunningChainPort =

@@ -260,10 +260,13 @@ let private buttonSection =
                     // OutlineSelected: der Knopf „Filter (n)“ im Kassenbuch bei gesetzten Filtern (ledger-d9z3n).
                     Button.view { Button.defaultProps with Text = "Filter (2)"; Variant = Button.OutlineSelected; Icon = Some (Icons.filter Icons.SM Icons.Default) }
                 ]
-                subTitle "Grün gefüllt"
-                note "SuccessFill: Fläche success, Schrift dunkel (on-accent), halbfett, ohne Glow. Einziger Einsatz ist „Verteilen“ im Budget, eine Ausnahme zur Hauptaktion im Akzent (design-system-y63wj)."
+                subTitle "Grün getönt"
+                note "SuccessTint (budgeting-hv4t8, vorher SuccessFill gefüllt): Fläche distribute-fill (20 % success auf dem grünen Block), Rand success 50 %, Schrift success-soft, halbfett, ohne Glow. Einziger Einsatz ist „Verteilen“ im Budget, eine Ausnahme zur Hauptaktion im Akzent. Steht hier im grünen Block, auf dessen Fläche der Ton gemischt ist."
                 row [
-                    Button.view { Button.defaultProps with Text = "Verteilen"; Variant = Button.SuccessFill }
+                    Button.figureBlock "styleguide-success-tint" false Button.FigureMoneyLeft [
+                        Button.figureAmount false Button.FigurePositive "78,70 €" "Zu verteilen"
+                        Button.figureAction "styleguide-success-tint-action" false "Verteilen" false ignore
+                    ]
                 ]
                 note "DangerOutline: Rand und Schrift in Rot ohne Fläche (Prototyp `.btn.danger`), „Buchung löschen“ ganz unten im Buchungs-Detail. Danger mit getönter Fläche bleibt überall, wo es heute steht."
                 row [
@@ -295,13 +298,16 @@ let private buttonSection =
                     ]
                     Button.view { Button.defaultProps with Text = "Speichern"; Variant = Button.Primary; KeepsFocus = true }
                 ]
-                subTitle "Symbol am Handy, Text ab md"
-                note "ghostIconLabelFromMd: Ghost in Small, am Handy nur das Symbol (48 × 48 px wie ein Knopf nur mit Symbol), ab md Symbol und kurzer Text. Der Name (aria-label) enthält den sichtbaren Text. „Kategorien verwalten“ im Kopf der Budget-Seite ohne YNAB."
+                subTitle "Werkzeuge im Kopf: Symbol am Handy, Text ab md"
+                note "headTool (budgeting-hv4t8, Skizze Budget-Kopf): ab md 36 px hoch, Radius 8 px, ohne Fläche, Hover surface-hover, ab 1280 px Symbol in text-secondary und Text 14 px in text-primary mit 6 px Abstand, darunter nur das Symbol; am Handy nur das Symbol mit 48 × 48 px. Der Name (aria-label) enthält den sichtbaren Text, Monatserster trägt aria-expanded. Historie, „Kategorien verwalten“ (ohne YNAB) und Monatserster im Kopf der Budget-Seite."
                 row [
                     Html.div [
-                        prop.custom ("data-testid", "styleguide-icon-label-from-md")
+                        prop.custom ("data-testid", "styleguide-head-tools")
+                        prop.className "flex items-center gap-1"
                         prop.children [
-                            Button.ghostIconLabelFromMd (Icons.tag Icons.SM) "Kategorien" "Kategorien verwalten" ignore
+                            Button.headTool "styleguide-head-history" (Icons.clock Icons.Row) "Historie" "Historie" None ignore
+                            Button.headTool "styleguide-head-categories" (Icons.tag Icons.Row) "Kategorien" "Kategorien verwalten" None ignore
+                            Button.headTool "styleguide-head-month-start" (Icons.calendar Icons.Row) "Monatserster" "Monatserster" (Some true) ignore
                         ]
                     ]
                 ]

@@ -1142,6 +1142,18 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
             | Components.Budget.Types.ShowBudgetPage -> Cmd.ofMsg (NavigateTo Budget)
             | Components.Budget.Types.StepBackToBudgetPage -> Cmd.navigateBack ()
             | Components.Budget.Types.ShowCategoryAdmin -> Cmd.ofMsg (NavigateTo BudgetCategories)
+            // Wie „Im Kassenbuch zeigen“ im Report (`ShowDrillInLedger`): Filter setzen, dann zum Kassenbuch.
+            | Components.Budget.Types.ShowUncategorizedInLedger month ->
+                match Shared.Budgeting.monthNumberOf month with
+                | Some number ->
+                    let first = DateTime(number / 12, number % 12 + 1, 1)
+                    let filters =
+                        { Components.Ledger.Types.noFilters with
+                            WithoutCategory = true
+                            DateRange =
+                                Some ({ Quick = None; From = Some first; To = Some (first.AddMonths(1).AddDays(-1.0)) } : Components.Ledger.Types.DateRangeFilter) }
+                    Cmd.batch [ Cmd.ofMsg (LedgerMsg (Components.Ledger.Types.PresetFilters filters)); Cmd.ofMsg (NavigateTo Ledger) ]
+                | None -> Cmd.none
 
         { model with Budget = budgetModel' }, Cmd.batch [ Cmd.map BudgetMsg budgetCmd; externalCmd ]
 

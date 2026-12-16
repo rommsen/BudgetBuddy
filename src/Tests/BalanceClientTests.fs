@@ -36,7 +36,7 @@ let private monthKey = "2026-11-01"
 let private monthOf (toBeBudgeted: decimal) : BudgetMonth =
     { Month = monthKey
       ToBeBudgeted = eur toBeBudgeted
-      ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; CopiedAt = None
+      ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None
       Groups =
         [ { Name = "Lebenshaltung"; Categories = [ food; drugstore; restaurant; overdrawn ] }
           { Name = "Rücklagen"; Categories = [ holiday; empty; off ] }

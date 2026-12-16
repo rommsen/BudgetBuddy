@@ -35,7 +35,7 @@ const category = (n, name, available) => ({
 const monthFixture = (food, trip, month = "2026-11-01") => ({
   Month: month,
   ToBeBudgeted: eur(35.45),
-  CopiedAt: null, ToBeBudgetedInYnab: null, MonthOverspent: null, PreviousMonthOverspent: null,
+  CopiedAt: null, ToBeBudgetedInYnab: null, MonthOverspent: null, PreviousMonthOverspent: null, MonthOverspentParts: null, PreviousMonthOverspentParts: null,
   Groups: [
     {
       Name: "Alltag afd8h",

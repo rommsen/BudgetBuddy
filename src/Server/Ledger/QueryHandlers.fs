@@ -1152,6 +1152,35 @@ let getUncategorizedByMonthWith
 let getUncategorizedByMonth (firstDays: DateTime list) : Async<(DateTime * Money) list> =
     getUncategorizedByMonthWith Ledger.Persistence.loadUncategorizedCandidates firstDays
 
+/// Je angefragtem Monat die Zahl der Buchungen mit einem unkategorisierten Anteil (`uncategorizedShare`), eine Buchung
+/// mit mehreren Split-Zeilen ohne Kategorie zählt einmal (budgeting-hv4t8). Ein Monat ohne steht mit 0 drin. Schlüssel
+/// ist der Monatserste, aufsteigend.
+let monthlyUncategorizedCount (firstDays: DateTime list) (entries: Entry list) : (DateTime * int) list =
+    let months =
+        entries
+        |> List.choose (fun entry ->
+            uncategorizedShare entry |> Option.map (fun _ -> DateTime(entry.Date.Year, entry.Date.Month, 1)))
+    monthFirsts firstDays
+    |> List.map (fun month -> month, months |> List.filter (fun m -> m = month) |> List.length)
+
+/// Wie `getUncategorizedByMonthWith`, aber die Zahl der Buchungen (`monthlyUncategorizedCount`).
+let getUncategorizedCountByMonthWith
+    (load: DateTime -> DateTime -> Async<Entry list>)
+    (firstDays: DateTime list)
+    : Async<(DateTime * int) list> =
+    async {
+        match monthFirsts firstDays with
+        | [] -> return []
+        | months ->
+            let! entries = load (List.head months) (lastDayOfMonth (List.last months))
+            return monthlyUncategorizedCount months entries
+    }
+
+/// `getUncategorizedCountByMonthWith` gegen das Kassenbuch. Aufrufer ist die Überziehung im Kopf der Budget-Seite
+/// (budgeting-hv4t8, `Api.liveLedgerInputPort`).
+let getUncategorizedCountByMonth (firstDays: DateTime list) : Async<(DateTime * int) list> =
+    getUncategorizedCountByMonthWith Ledger.Persistence.loadUncategorizedCandidates firstDays
+
 /// Je angefragtem Monat die Summe aller Buchungen bis einschließlich seines letzten Tags, also die Summe der
 /// Salden aller Konten zum Monatsende. Schlüssel ist der Monatserste, aufsteigend.
 let balancesAtMonthEnds (firstDays: DateTime list) (amounts: (DateTime * Money) list) : (DateTime * Money) list =

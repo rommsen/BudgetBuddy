@@ -21,6 +21,8 @@ let MaxCategoryRows = 5
 type NeedsYouRow =
     /// Überzogen: Verfügbar unter 0, rechts Verfügbar mit Minus in Rot.
     | NeedsOverdrawn of category: BudgetCategory
+    /// „<n> Buchung(en) ohne Kategorie“ im laufenden Monat (budgeting-hv4t8, R4): rechts das Minus ohne Kategorie in Rot.
+    | NeedsUncategorized of count: int * amount: Money * month: string
     /// Fehlt: Fehlbetrag zum Target ohne Minus (`listStatus`), rechts der Fehlbetrag in Gelb.
     | NeedsMissing of category: BudgetCategory * missing: Money
     /// „Alle <n> mit Fehlbetrag ›“: es bleiben Kategorien mit „fehlt“ übrig; n zählt wie der Filter Fehlt.
@@ -28,7 +30,8 @@ type NeedsYouRow =
     /// „Targets prüfen“ mit der Zahl der Hinweise.
     | NeedsTargetCheck of count: int
 
-/// Die Zeilen von „Braucht dich“ in der Reihenfolge der Liste: zuerst jede überzogene Kategorie, dann Kategorien mit
+/// Die Zeilen von „Braucht dich“ in der Reihenfolge der Liste: zuerst jede überzogene Kategorie, im laufenden Monat dann
+/// die Buchungen ohne Kategorie, wenn ihr Minus die Überziehung mitträgt (budgeting-hv4t8, R4), dann Kategorien mit
 /// „fehlt“, bis zusammen `MaxCategoryRows` Kategorie-Zeilen stehen; bleiben Kategorien mit „fehlt“ übrig, folgt
 /// „Alle <n> mit Fehlbetrag ›“. Zuletzt „Targets prüfen“, wenn die Zahl der Hinweise bekannt und über 0 ist und der Monat
 /// nicht vergangen ist (ohne bekannte Monatsart nicht). Ohne offenen Punkt `[]`.
@@ -56,7 +59,12 @@ let needsYou (kind: MonthKind option) (hints: CheckHints) (month: BudgetMonth) :
         match kind, hints with
         | Some kind, HintsKnown n when n > 0 && kind <> PastMonth -> [ NeedsTargetCheck n ]
         | _ -> []
-    overdrawn @ shownMissing @ allMissing @ check
+    let uncategorized =
+        match kind, month.MonthOverspentParts with
+        | Some CurrentMonth, Some parts when parts.Uncategorized.Amount < 0m ->
+            [ NeedsUncategorized (parts.UncategorizedCount, parts.Uncategorized, month.Month) ]
+        | _ -> []
+    overdrawn @ uncategorized @ shownMissing @ allMissing @ check
 
 /// „Braucht dich“ zum Zustand der Seite: geladener Monat, seine Art und die Hinweise der Prüfung, wie die Zeile
 /// Monatserster sie liest. Ohne geladenen Monat `[]`.
@@ -77,11 +85,13 @@ let selectNeedsYouCategory (categoryId: System.Guid) (model: Model) : Model =
         |> switchMode AssignMode
 
 /// Was ein Klick auf eine Zeile in „Braucht dich“ schickt: eine Kategorie-Zeile (überzogen oder fehlt) wählt die
-/// Kategorie (`selectNeedsYouCategory`), „Alle <n> mit Fehlbetrag“ setzt den Filter Fehlt, „Targets prüfen“ öffnet die
+/// Kategorie (`selectNeedsYouCategory`), die Buchungen ohne Kategorie öffnen das Kassenbuch mit Chip „Ohne Kategorie“ und
+/// dem Monat (wie die Ursache in der Erklärung), „Alle <n> mit Fehlbetrag“ setzt den Filter Fehlt, „Targets prüfen“ öffnet die
 /// Seite der Prüfung. Die View ruft nur das auf.
 let needsYouRowMsg (row: NeedsYouRow) : Msg =
     match row with
     | NeedsOverdrawn c -> NeedsYouCategoryClicked c.Id
+    | NeedsUncategorized (_, _, month) -> CauseClicked (Components.Budget.Overspent.UncategorizedInLedger month)
     | NeedsMissing (c, _) -> NeedsYouCategoryClicked c.Id
     | NeedsAllMissing _ -> SelectFilter MissingOnly
     | NeedsTargetCheck _ -> OpenTargetCheck

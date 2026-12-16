@@ -23,9 +23,11 @@ type ButtonVariant =
     /// Wie `Outline`, aber mit Rand und Schrift im Akzent (Auswahl, ADR 0087 Punkt 2): der Knopf „Filter (n)“ im
     /// Kassenbuch, solange Filter gesetzt sind (ledger-d9z3n, Prototyp Version 17).
     | OutlineSelected
-    /// Grün gefüllt, Schrift dunkel (`on-accent`), ohne Glow (design-system-y63wj, Skizze „Auge führen“). Einziger
-    /// Einsatz ist „Verteilen“ im Budget, eine Ausnahme zur Hauptaktion im Akzent (ADR 0087 Nachtrag 2026-12-14).
-    | SuccessFill
+    /// Grün getönt (budgeting-hv4t8, Skizze „Budget-Kopf“, Verteilen getönt; vorher gefüllt als `SuccessFill`): Fläche
+    /// `distribute-fill` (20 % `success` auf dem grünen Block), Rand 1 px `success` 50 %, Schrift `success-soft`, ohne
+    /// Glow. Einziger Einsatz ist „Verteilen“ im Budget, eine Ausnahme zur Hauptaktion im Akzent (ADR 0087 Nachtrag
+    /// 2026-12-14).
+    | SuccessTint
 
 /// Button size variants
 type ButtonSize =
@@ -127,8 +129,8 @@ let private variantToClass = function
         $"bg-transparent border {Borders.strong} text-text-primary hover:bg-surface-hover active:scale-[0.98]"
     | OutlineSelected ->
         $"bg-transparent border {Borders.accent} {Colors.accent} [&_svg]:text-accent hover:bg-surface-hover active:scale-[0.98]"
-    | SuccessFill ->
-        $"{Backgrounds.success} {Colors.onAccent} {Colors.onAccentSvg} border-none hover:brightness-110 hover:-translate-y-0.5 active:scale-[0.98]"
+    | SuccessTint ->
+        $"{Backgrounds.distributeFill} border border-success/50 {Colors.successSoft} hover:brightness-110 active:scale-[0.98]"
 
 /// Setzt der Aufrufer in `ClassName` eine eigene Anzeige-Klasse ohne Breakpoint (z. B. `hidden` in `hidden md:inline-flex`)?
 /// Dann entfällt das feste `inline-flex`: Tailwind 4 ordnet Utilities im erzeugten CSS,
@@ -249,21 +251,85 @@ let ghost text onClick =
 let ghostIcon icon onClick =
     view { defaultProps with OnClick = onClick; Variant = Ghost; Icon = Some icon }
 
-/// Symbolknopf am Handy, ab `md` Symbol und kurzer Text daneben (budgeting-px4n7): `Ghost` in `Small` wie ein Knopf nur
-/// mit Symbol, am Handy 48 × 48 px, damit ein Kopf einzeilig bleibt. Den Namen trägt `aria-label`; er enthält den
-/// sichtbaren Text („Kategorien verwalten“ zu „Kategorien“). Ohne `title`, der Text steht am PC daneben. Das Symbol
-/// bekommt die Farbe `Icons.Inherit`, damit Hover Symbol und Text gemeinsam aufhellt.
-let ghostIconLabelFromMd (icon: Icons.IconColor -> ReactElement) (label: string) (ariaLabel: string) (onClick: unit -> unit) =
-    view {
-        defaultProps with
-            Variant = Ghost
-            Size = Small
-            // Der Text hängt am Symbol: `Text` bliebe sonst auch am Handy sichtbar, und ohne `Text` gilt der Knopf als
-            // Knopf nur mit Symbol (48 px breit am Handy, `iconOnlyClass`).
-            Icon = Some (React.Fragment [ icon Icons.Inherit; Html.span [ prop.className "hidden md:inline"; prop.text label ] ])
-            AriaLabel = Some ariaLabel
-            OnClick = onClick
-    }
+/// Ein Werkzeug im Kopf der Budget-Seite (budgeting-hv4t8, Skizze „Budget-Kopf“ `.ghost`): ab `md` 36 px hoch, 10 px
+/// seitlich, Radius 8 px, ohne Fläche, Hover `bg-surface-hover`, ab 1280 px (`xl`) Symbol `text-secondary` und Text 14 px
+/// `text-primary` mit 6 px Abstand, darunter nur das Symbol: von 1024 bis 1279 px muss die erste Zeile des Kopfs mit
+/// fünfstelligem Zu verteilen in die Breite passen (F3). Am Handy nur das Symbol, 48 × 48 px. Den Namen trägt `aria-label`, er enthält den sichtbaren Text.
+/// `expanded`: `aria-expanded` für einen Knopf, der etwas aufklappt (Monatserster).
+let headTool (testId: string) (icon: Icons.IconColor -> ReactElement) (label: string) (ariaLabel: string) (expanded: bool option) (onClick: unit -> unit) =
+    Html.button [
+        prop.type' "button"
+        prop.custom ("data-testid", testId)
+        prop.ariaLabel ariaLabel
+        match expanded with
+        | Some open' -> prop.ariaExpanded open'
+        | None -> ()
+        prop.className
+            $"inline-flex shrink-0 items-center justify-center gap-1.5 {Radius.tileSmall} min-w-12 min-h-12 md:min-w-0 md:min-h-0 md:h-9 md:px-2.5 {FontSizes.sm} font-normal {Colors.textPrimary} [&_svg]:text-text-secondary hover:bg-surface-hover cursor-pointer touch-manipulation transition-colors"
+        prop.onClick (fun _ -> onClick ())
+        prop.children [
+            icon Icons.Inherit
+            Html.span [ prop.className "hidden xl:inline whitespace-nowrap"; prop.text label ]
+        ]
+    ]
+
+/// Der Knopf zur Überziehung neben dem Block Zu verteilen (budgeting-hv4t8, Skizze „Budget-Kopf“, Form „neben dem
+/// Block“): Fläche `surface-card`, Rand 1 px `border` (offen `accent`), erste Zeile `lead`, Betrag Mono 600 in `error`
+/// und `word` in `text-primary`, zweite Zeile `sub` 12 px `text-secondary`, rechts „›“ in `text-secondary`. Am PC Radius
+/// 10 px, mindestens 58 px hoch wie der Block, 8 px oben und unten, 14 px links, 12 px rechts, erste Zeile 14 px; am Handy (`compact`)
+/// über die volle Breite, Radius 12 px, mindestens 56 px, 16 px links, erste Zeile 15 px. Am PC so hoch wie der Block
+/// (`BudgetHead.rowMinHeight`, 58 px). `expanded`: `aria-expanded`.
+/// Ohne Wirkung auf `mousedown` nach außen: das Popover darunter wertet ihn sonst als Klick daneben.
+let overspentAction
+    (testId: string)
+    (compact: bool)
+    (expanded: bool)
+    (lead: string)
+    (amount: string)
+    (word: string)
+    (sub: string)
+    (onClick: unit -> unit)
+    =
+    let shape =
+        if compact then $"flex w-full gap-2.5 {Radius.sm} pl-4 pr-3"
+        else "inline-flex shrink-0 gap-3 rounded-[10px] pl-3.5 pr-3"
+    // Am Handy bleibt der Rand bei offenem Sheet `border` wie in der Skizze.
+    // Am PC so hoch wie der Block (eine Quelle), am Handy mindestens 56 px wie in der Skizze.
+    let rowHeight = if compact then "min-h-14" else BudgetHead.rowMinHeight
+    let edge = if expanded && not compact then Borders.accent else Borders.default'
+    let lineSize = if compact then FontSizes.fieldName else FontSizes.sm
+    let arrowSize = if compact then FontSizes.resultTitle else FontSizes.emphasis
+    Html.button [
+        prop.type' "button"
+        prop.custom ("data-testid", testId)
+        prop.ariaExpanded expanded
+        prop.ariaLabel $"{lead}{amount} {word}, {sub}"
+        prop.className
+            $"{shape} {rowHeight} items-center py-2 border {edge} bg-surface-card text-left {Colors.textPrimary} hover:bg-surface-hover cursor-pointer touch-manipulation transition-colors"
+        prop.onMouseDown (fun e -> e.stopPropagation ())
+        prop.onClick (fun _ -> onClick ())
+        prop.children [
+            Html.span [
+                prop.className (if compact then "flex min-w-0 flex-1 flex-col" else "flex flex-col")
+                prop.children [
+                    Html.span [
+                        prop.className $"{lineSize} whitespace-nowrap"
+                        prop.children [
+                            Html.text lead
+                            Html.span [ prop.className $"font-mono font-semibold tabular-nums {Colors.error}"; prop.text amount ]
+                            Html.text $" {word}"
+                        ]
+                    ]
+                    Html.span [ prop.className $"{FontSizes.xs} {Colors.textSecondary} whitespace-nowrap"; prop.text sub ]
+                ]
+            ]
+            Html.span [
+                prop.ariaHidden true
+                prop.className $"{arrowSize} {Colors.textSecondary}"
+                prop.text "›"
+            ]
+        ]
+    ]
 
 /// Danger button (red outline)
 let danger text onClick =
@@ -704,7 +770,7 @@ let pill (testId: string) (ariaLabel: string) (text: string) (onClick: unit -> u
 /// links, der Inhalt an den Enden. 16 px zwischen Text und Knopf.
 let private figureBlockShape (compact: bool) =
     if compact then "flex w-full items-center justify-between gap-4 rounded-[12px] py-2.5 pr-2.5 pl-4"
-    else "inline-flex items-center gap-4 rounded-[10px] py-2 pr-2 pl-4"
+    else $"inline-flex items-center gap-4 rounded-[10px] py-2 pr-2 pl-4 {BudgetHead.rowMinHeight}"
 
 /// Der Ton des Blocks ohne Aufforderung: Geld da (`success` 13 % Fläche, Rand `success` 45 %) oder leer (Fläche
 /// `surface-elevated`, Rand `border`).
@@ -757,17 +823,17 @@ let figureAmount (compact: bool) (tone: FigureAmountTone) (amountText: string) (
         ]
     ]
 
-/// Der Knopf im grünen Block („Verteilen“): gefüllt Grün wie `SuccessFill`, am PC 36 px hoch, 14 px seitlich, Radius
+/// Der Knopf im grünen Block („Verteilen“): getönt wie `SuccessTint` (budgeting-hv4t8), am PC 36 px hoch, 14 px seitlich, Radius
 /// 8 px, am Handy (`compact`) 48 px hoch, 18 px seitlich, Radius 10 px. `disabled`: gesperrt (`disabled`, gedämpft, ohne
 /// Hover), etwa während eines Monatswechsels.
 let figureAction (testId: string) (compact: bool) (text: string) (disabled: bool) (onClick: unit -> unit) =
-    let shape = if compact then "h-12 px-[18px] rounded-[10px] text-base" else "h-9 px-3.5 rounded-lg text-sm"
+    let shape = if compact then "h-12 px-[18px] rounded-[10px] text-base" else "h-9 px-3.5 rounded-[8px] text-sm"
     Html.button [
         prop.type' "button"
         prop.custom ("data-testid", testId)
         prop.disabled disabled
         prop.className
-            $"inline-flex shrink-0 items-center justify-center font-semibold whitespace-nowrap cursor-pointer touch-manipulation transition-all duration-200 {variantToClass SuccessFill} {shape} disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:hover:brightness-100"
+            $"inline-flex shrink-0 items-center justify-center font-semibold whitespace-nowrap cursor-pointer touch-manipulation transition-all duration-200 {variantToClass SuccessTint} {shape} disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:hover:brightness-100"
         prop.onClick (fun _ -> onClick ())
         prop.text text
     ]
