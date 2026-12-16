@@ -27,12 +27,26 @@ let livePorts: FactsheetPorts = {
     UnmarkNotNeeded = fun id -> async { return! Api.factsheets.unmarkNoFactsheetNeeded id }
 }
 
-/// Der Satz, wenn eine Antwort des Servers fehlt. Die Eingaben bleiben stehen.
-let noAnswerText = "Keine Antwort vom Server. Die Eingaben sind noch da, bitte noch einmal speichern."
+/// Die Sätze, wenn eine Antwort des Servers fehlt: je Aufruf ein eigener, weil der Ausgang offen ist. Nach Löschen,
+/// „Keiner nötig“ und „Zurückholen“ liest die Seite danach neu und zeigt so, was angekommen ist.
+let saveNoAnswerText = "Keine Antwort vom Server. Die Eingaben sind noch da, bitte noch einmal speichern."
+let deleteNoAnswerText = "Keine Antwort vom Server. Ob der Steckbrief gelöscht ist, zeigt der neu geladene Stand."
+let markNoAnswerText = "Keine Antwort vom Server. Ob „Keiner nötig“ angekommen ist, zeigt der neu geladene Stand."
+let unmarkNoAnswerText = "Keine Antwort vom Server. Ob „Zurückholen“ angekommen ist, zeigt der neu geladene Stand."
 
-let private loadOverviewCmd (ports: FactsheetPorts) : Cmd<Msg> =
+/// Ist der Satz einer, bei dem der Ausgang offen ist (Gelb statt Rot, `ErrorDisplay.inlineAttention`)?
+let isNoAnswer (message: string) : bool =
+    message = saveNoAnswerText || message = deleteNoAnswerText || message = markNoAnswerText || message = unmarkNoAnswerText
+
+let private loadOverviewCmd (ports: FactsheetPorts) (version: int) : Cmd<Msg> =
     let pending = ports.LoadOverview ()
-    Cmd.OfAsync.either (fun () -> pending) () OverviewLoaded (fun ex -> OverviewLoaded (Error ex.Message))
+    Cmd.OfAsync.either (fun () -> pending) () (fun r -> OverviewLoaded (version, r)) (fun ex ->
+        OverviewLoaded (version, Error ex.Message))
+
+/// Liest das Lesemodell mit einer neuen Nummer; jede ältere Antwort ist damit überholt.
+let private reread (ports: FactsheetPorts) (model: Model) : Model * Cmd<Msg> =
+    let version = model.OverviewReadVersion + 1
+    { model with OverviewReadVersion = version }, loadOverviewCmd ports version
 
 let private loadPersonsCmd (ports: FactsheetPorts) : Cmd<Msg> =
     let pending = ports.LoadPersons ()
@@ -46,28 +60,58 @@ let private withForm (model: Model) (f: FactsheetForm -> FactsheetForm) : Model 
 let updateWith (ports: FactsheetPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> =
     match msg with
     | Entered today ->
-        { initAt today with Overview = Loading; Persons = Loading },
-        Cmd.batch [ loadOverviewCmd ports; loadPersonsCmd ports ]
-    | Reload -> { model with Overview = Loading }, loadOverviewCmd ports
-    | OverviewLoaded (Ok overview) ->
+        // Ein offenes Formular bleibt beim Wiederbetreten mit seinen Eingaben stehen; alles andere beginnt von vorn.
+        let panel =
+            match model.Panel with
+            | Form _ as form -> form
+            | _ -> Idle
+        let fresh =
+            { initAt today with
+                Overview = Loading
+                Persons = Loading
+                Panel = panel
+                OverviewReadVersion = model.OverviewReadVersion }
+        let model, readCmd = reread ports fresh
+        { model with FirstReadVersion = Some model.OverviewReadVersion }, Cmd.batch [ readCmd; loadPersonsCmd ports ]
+    | Reload ->
+        // Nach einem Ladefehler von vorn mit Skelett; nach einem gescheiterten Nachlesen bleibt der Stand stehen.
+        let model =
+            match model.Overview with
+            | Success _ -> { model with RereadError = None }
+            | _ -> { model with Overview = Loading }
+        reread ports model
+    | OverviewLoaded (version, _) when version <> model.OverviewReadVersion -> model, Cmd.none
+    | OverviewLoaded (version, Ok overview) ->
         // Ein gewählter Steckbrief, den es nicht mehr gibt (gelöscht), wählt ab.
         let panel =
             match model.Panel with
             | Reading id when not (overview.Factsheets |> List.exists (fun v -> v.Factsheet.Id = id)) -> Idle
             | other -> other
-        // Beim ersten Lesen nach dem Betreten steht die erste Gruppe des Korbs offen (Skizze: `open: 'Versicherungen'`).
+        // Nur die Antwort auf das Lesen beim Betreten klappt die erste Gruppe des Korbs auf (Skizze:
+        // `open: 'Versicherungen'`); Wiederholen und stilles Nachlesen ändern das Klappen nicht.
         let openGroups =
-            match model.Overview, overview.CategoriesWithoutFactsheet with
-            | Loading, first :: _ when model.OpenInboxGroups.IsEmpty -> Set.singleton first.GroupName
+            match overview.CategoriesWithoutFactsheet with
+            | first :: _ when model.FirstReadVersion = Some version -> Set.singleton first.GroupName
             | _ -> model.OpenInboxGroups
-        { model with Overview = Success overview; Panel = panel; OpenInboxGroups = openGroups }, Cmd.none
-    | OverviewLoaded (Error message) ->
-        // Steht schon ein Stand da (stilles Nachlesen nach einem Schreiben), bleibt er; der Fehler steht als Satz.
+        { model with
+            Overview = Success overview
+            Panel = panel
+            OpenInboxGroups = openGroups
+            FirstReadVersion = None
+            RereadError = None },
+        Cmd.none
+    | OverviewLoaded (_, Error message) ->
+        // Steht schon ein Stand da (stilles Nachlesen nach einem Schreiben), bleibt er; der Fehler steht unter dem Kopf.
+        let model = { model with FirstReadVersion = None }
         match model.Overview with
-        | Success _ -> { model with ActionError = Some message }, Cmd.none
+        | Success _ -> { model with RereadError = Some $"Der neue Stand ließ sich nicht laden. {message}" }, Cmd.none
         | _ -> { model with Overview = Failure message }, Cmd.none
     | PersonsLoaded (Ok persons) -> { model with Persons = Success persons }, Cmd.none
     | PersonsLoaded (Error message) -> { model with Persons = Failure message }, Cmd.none
+    | ReloadPersons ->
+        match model.Persons with
+        | Loading -> model, Cmd.none
+        | _ -> { model with Persons = Loading }, loadPersonsCmd ports
     | SortChanged sort -> { model with Sort = sort }, Cmd.none
     | FilterChanged filter -> { model with Filter = filter }, Cmd.none
     | CardClicked id ->
@@ -76,23 +120,37 @@ let updateWith (ports: FactsheetPorts) (msg: Msg) (model: Model) : Model * Cmd<M
         | _ -> { model with Panel = Reading id; ActionError = None }, Cmd.none
     | CloseDetail ->
         match model.Panel with
+        // Esc bei offener Kategorie-Auswahl schließt nur die Auswahl.
+        | Form _ when model.CategoryPickerOpen -> { model with CategoryPickerOpen = false }, Cmd.none
         // Esc während der Rückfrage zum Löschen bricht nur die Rückfrage ab.
         | Form form when form.Status = ConfirmingDelete -> withForm model (fun f -> { f with Status = Editing }), Cmd.none
         | Form { Status = (Saving | Deleting) } -> model, Cmd.none
         | Form { Id = Some id } -> { model with Panel = Reading id }, Cmd.none
         | _ -> { model with Panel = Idle }, Cmd.none
     | StartNew categoryId ->
-        { model with Panel = Form (newForm categoryId); InboxSheetOpen = false; ActionError = None }, Cmd.none
+        { model with
+            Panel = Form (newForm categoryId)
+            InboxSheetOpen = false
+            ActionError = None
+            CategoryPickerOpen = false },
+        Cmd.none
     | StartEdit ->
         match selectedView model with
-        | Some view -> { model with Panel = Form (formOf view.Factsheet) }, Cmd.none
+        | Some view -> { model with Panel = Form (formOf view.Factsheet); CategoryPickerOpen = false }, Cmd.none
         | None -> model, Cmd.none
     | CancelForm ->
         match model.Panel with
         | Form { Status = (Saving | Deleting) } -> model, Cmd.none
-        | Form { Id = Some id } -> { model with Panel = Reading id }, Cmd.none
-        | _ -> { model with Panel = Idle }, Cmd.none
+        | Form { Id = Some id } -> { model with Panel = Reading id; CategoryPickerOpen = false }, Cmd.none
+        | _ -> { model with Panel = Idle; CategoryPickerOpen = false }, Cmd.none
     | FormChanged change -> withForm model (applyChange change), Cmd.none
+    | OpenCategoryPicker ->
+        match model.Panel with
+        | Form { Status = Editing } -> { model with CategoryPickerOpen = true }, Cmd.none
+        | _ -> model, Cmd.none
+    | CloseCategoryPicker -> { model with CategoryPickerOpen = false }, Cmd.none
+    | CategoryPicked categoryId ->
+        { withForm model (applyChange (SetCategory (Some categoryId))) with CategoryPickerOpen = false }, Cmd.none
     | Save ->
         match model.Panel with
         | Form ({ Status = Editing } as form) ->
@@ -100,12 +158,12 @@ let updateWith (ports: FactsheetPorts) (msg: Msg) (model: Model) : Model * Cmd<M
             | Ok save ->
                 let pending = ports.Save save
                 { model with Panel = Form { form with Status = Saving; Errors = Map.empty; GeneralErrors = [] } },
-                Cmd.OfAsync.either (fun () -> pending) () Saved (fun _ -> Saved (Error [ noAnswerText ]))
+                Cmd.OfAsync.either (fun () -> pending) () Saved (fun _ -> Saved (Error [ saveNoAnswerText ]))
             | Error messages -> { model with Panel = Form (withErrors messages form) }, Cmd.none
         | _ -> model, Cmd.none
     | Saved (Ok id) ->
         match model.Panel with
-        | Form { Status = Saving } -> { model with Panel = Reading id }, loadOverviewCmd ports
+        | Form { Status = Saving } -> reread ports { model with Panel = Reading id; CategoryPickerOpen = false }
         | _ -> model, Cmd.none
     | Saved (Error messages) ->
         withForm model (fun form -> withErrors messages { form with Status = Editing }), Cmd.none
@@ -116,36 +174,37 @@ let updateWith (ports: FactsheetPorts) (msg: Msg) (model: Model) : Model * Cmd<M
         | Form ({ Status = ConfirmingDelete; Id = Some id } as form) ->
             let pending = ports.Delete id
             { model with Panel = Form { form with Status = Deleting } },
-            Cmd.OfAsync.either (fun () -> pending) () Deleted (fun _ -> Deleted (Error noAnswerText))
+            Cmd.OfAsync.either (fun () -> pending) () Deleted (fun _ -> Deleted (Error deleteNoAnswerText))
         | _ -> model, Cmd.none
     | Deleted (Ok ()) ->
         match model.Panel with
-        | Form { Status = Deleting } -> { model with Panel = Idle; ActionError = None }, loadOverviewCmd ports
+        | Form { Status = Deleting } -> reread ports { model with Panel = Idle; CategoryPickerOpen = false }
         | _ -> model, Cmd.none
     | Deleted (Error message) ->
-        withForm model (fun form -> { form with Status = Editing; GeneralErrors = [ message ] }), Cmd.none
+        // Auch nach einer Ablehnung neu lesen: ohne Antwort ist offen, ob der Steckbrief noch da ist.
+        reread ports (withForm model (fun form -> { form with Status = Editing; GeneralErrors = [ message ] }))
     | MarkNotNeeded categoryId when not (model.Pending.Contains categoryId) ->
         let pending = ports.MarkNotNeeded categoryId
         { model with Pending = model.Pending.Add categoryId; ActionError = None },
         Cmd.OfAsync.either (fun () -> pending) () (fun r -> Marked (categoryId, r)) (fun _ ->
-            Marked (categoryId, Error [ noAnswerText ]))
+            Marked (categoryId, Error [ markNoAnswerText ]))
     | Unmark categoryId when not (model.Pending.Contains categoryId) ->
         let pending = ports.UnmarkNotNeeded categoryId
         { model with Pending = model.Pending.Add categoryId; ActionError = None },
         Cmd.OfAsync.either (fun () -> pending) () (fun r -> Unmarked (categoryId, r)) (fun _ ->
-            Unmarked (categoryId, Error noAnswerText))
+            Unmarked (categoryId, Error unmarkNoAnswerText))
     | MarkNotNeeded _
     | Unmark _ -> model, Cmd.none
     | Marked (categoryId, result) ->
         let model = { model with Pending = model.Pending.Remove categoryId }
         match result with
-        | Ok () -> model, loadOverviewCmd ports
-        | Error messages -> { model with ActionError = Some (String.Join(" ", messages)) }, loadOverviewCmd ports
+        | Ok () -> reread ports model
+        | Error messages -> reread ports { model with ActionError = Some (String.Join(" ", messages)) }
     | Unmarked (categoryId, result) ->
         let model = { model with Pending = model.Pending.Remove categoryId }
         match result with
-        | Ok () -> model, loadOverviewCmd ports
-        | Error message -> { model with ActionError = Some message }, loadOverviewCmd ports
+        | Ok () -> reread ports model
+        | Error message -> reread ports { model with ActionError = Some message }
     | ToggleEnded -> { model with EndedOpen = not model.EndedOpen }, Cmd.none
     | ToggleInboxGroup group ->
         let groups =
