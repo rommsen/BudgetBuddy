@@ -113,7 +113,7 @@ Ab zehn den Lauf `/architecture-review <bc>` vorschlagen, nicht selbst starten. 
 
 Sprache der Tasks und des Protokolls: Deutsch mit echten Umlauten, ohne Gedankenstriche.
 
-**BCs:** `banking-import`, `budgeting`, `categorization`, `design-system`, `infrastructure`, `ledger`, `ynab-sync`.
+**BCs:** `banking-import`, `budgeting`, `categorization`, `design-system`, `factsheets`, `infrastructure`, `ledger`, `ynab-sync`.
 
 **Code eines BC:** Es gibt keine CODE-MAP und die Ordner unter `src/` folgen den BCs nur teilweise. Die Dateiliste sind
 die heute vorhandenen Dateien unter `src/` und `scripts/`, die Commits der erledigten Tasks des BC geändert haben:

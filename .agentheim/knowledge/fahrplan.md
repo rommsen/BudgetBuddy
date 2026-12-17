@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-17 15:05. Zuletzt deployt am 2026-12-17 15:02 auf Romans Auftrag (Stand e720ce26, über
+Zuletzt aktualisiert: 2026-12-17 21:41. Zuletzt deployt am 2026-12-17 15:02 auf Romans Auftrag (Stand e720ce26, über
 `scripts/deploy.sh`, Sweeps 63/63 grün): design-system-mwbje und design-system-x1abn samt Review-Fixes; Messzeilen
 gesichert (6 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261217-1502.log`), alle Container healthy, Egress
 des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-17 10:05 (Stand c47150f4, über
@@ -30,6 +30,19 @@ ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestand
 gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. Sweeps grün (fail 0), alle Container
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
+
+- **2026-12-17 abends (Bestandsreview budgeting und factsheets):** `/architecture-review` über beide Kontexte, Stand
+  fb95c4c5, vier Agents. 54 Befunde (hoch 8, mittel 27, niedrig 19), kein Sicherheitsbefund, die hohen am Code nachgelesen.
+  Berichte: `reviews/2026-12-17-budgeting.md` und `reviews/2026-12-17-factsheets.md`. Roman hat sechs Gruppen zur Task
+  gewählt, alle im Backlog und noch nicht verfeinert: budgeting-tzvbs (Zugewiesen rechnet nach „Minus ausgleichen“ und
+  „decken“ mit dem alten Wert), budgeting-wjcqg (Regeln, die noch von der Übernahme aus YNAB ausgehen, etwa beim
+  Deaktivieren), budgeting-rfa0h (Regel-Formular zeigt alte Kategorien), factsheets-grmc9 (Eingaben im
+  Steckbrief-Formular gehen verloren), factsheets-n5b2z (Formular und Termin zeigen Falsches), factsheets-rrdhb (Sprünge
+  führen falsch zurück). Fünf Gruppen stehen als Zeilen in den Kann-Sammlungen. `factsheets` steht jetzt in der BC-Liste
+  des Commands.
+  **Nächster Schritt:** budgeting-tzvbs und budgeting-wjcqg mit `/agentheim:modeling` verfeinern (Geld zuerst; bei wjcqg
+  entscheidet Roman, ob ein leerer Monat als Zugewiesen 0 zählt), dann die drei Steckbrief-Tasks und budgeting-rfa0h.
+  Die Prüfliste vom 17.12. bleibt offen. Kein `/architecture-review budgeting` mehr fällig.
 
 - **2026-12-17 nachmittags (Buddy als Marke und Icon):** Eine Welle mit design-system-x1abn (ae1080ca: `npm run
   brand:icons` erzeugt alle Icons, `favicon.svg` und das Zeichen der Seitenleiste aus Romans Gemini-Mastern, nur
