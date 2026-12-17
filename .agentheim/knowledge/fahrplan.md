@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-17 22:00. Zuletzt deployt am 2026-12-17 15:02 auf Romans Auftrag (Stand e720ce26, über
+Zuletzt aktualisiert: 2026-12-17 22:04. Zuletzt deployt am 2026-12-17 15:02 auf Romans Auftrag (Stand e720ce26, über
 `scripts/deploy.sh`, Sweeps 63/63 grün): design-system-mwbje und design-system-x1abn samt Review-Fixes; Messzeilen
 gesichert (6 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261217-1502.log`), alle Container healthy, Egress
 des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-17 10:05 (Stand c47150f4, über
@@ -40,10 +40,11 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   Steckbrief-Formular gehen verloren), factsheets-n5b2z (Formular und Termin zeigen Falsches), factsheets-rrdhb (Sprünge
   führen falsch zurück). Fünf Gruppen stehen als Zeilen in den Kann-Sammlungen. `factsheets` steht jetzt in der BC-Liste
   des Commands.
-  Danach budgeting-tzvbs und budgeting-wjcqg verfeinert, beide in `todo/`. Roman hat entschieden: Ein leerer Monat nach
-  dem Anker zählt bei „Zurücklegen“ als Zugewiesen 0 (ADR 0084 Nachtrag 2026-12-17). Die anderen vier liegen im Backlog.
-  **Nächster Schritt:** `/agentheim:work` für budgeting-tzvbs und budgeting-wjcqg, dann die drei Steckbrief-Tasks und
-  budgeting-rfa0h verfeinern.
+  Danach alle sechs verfeinert und in `todo/`. Roman hat entschieden: Ein leerer Monat nach dem Anker zählt bei
+  „Zurücklegen“ als Zugewiesen 0 (ADR 0084 Nachtrag 2026-12-17), und das Steckbrief-Formular fragt auf jedem Weg
+  „Eingaben verwerfen?“, auch bei „Abbrechen“. Reihenfolge: factsheets-grmc9 nach budgeting-tzvbs, factsheets-n5b2z nach
+  factsheets-grmc9, die übrigen sind unabhängig.
+  **Nächster Schritt:** `/agentheim:work` über alle sechs.
   Die Prüfliste vom 17.12. bleibt offen. Kein `/architecture-review budgeting` mehr fällig.
 
 - **2026-12-17 nachmittags (Buddy als Marke und Icon):** Eine Welle mit design-system-x1abn (ae1080ca: `npm run
