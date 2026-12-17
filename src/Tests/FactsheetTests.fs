@@ -422,6 +422,11 @@ let factsheetTests =
             Expect.equal stored.Factsheet.Provider (Some "Beispiel Mobil") "Anbieter"
             Expect.equal stored.Factsheet.Note None "Notiz geleert, kein Feld-Patch"
             Expect.equal stored.Factsheet.RunsUntil None "Datum geleert"
+            // Review factsheets-kc3gf: ohne diese Prüfung blieb jeder Test grün, wenn das UPDATE einen Link nicht schrieb.
+            Expect.equal
+                (stored.Factsheet.PortalUrl, stored.Factsheet.CancellationUrl, stored.Factsheet.DocumentsUrl)
+                (None, None, None)
+                "Links geleert"
             Expect.equal stored.Factsheet.CreatedAt FactsheetFixture.now "Anlage bleibt"
             Expect.equal stored.Factsheet.ChangedAt later "Änderung neu"
             Expect.equal (api.saveFactsheet { changed with Id = Some (Guid.NewGuid()) } |> run) (Error [ Server.Factsheets.CommandHandlers.FactsheetUnknownText ]) "unbekannt"
