@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-17 23:22 -- Review-Lauf: c0ea2713..625814d9 (Welle 1: budgeting-tzvbs, budgeting-wjcqg, factsheets-rrdhb)
+
+**Type:** Review / Review-Lauf
+**Bereich:** c0ea2713..625814d9, budgeting-tzvbs, budgeting-wjcqg, factsheets-rrdhb
+**Agents:** review-backend, review-frontend, review-tests, review-design
+**Funde:** behoben 14, verworfen 3, Rückfrage 0, Ticket 0, Kann-Sammlung 3
+**Commits:** 931c4271 (Rückweg: Quick-Add-Pfad angekündigt, Ankündigung verbraucht), 98641350 (0-Regel nur ohne YNAB-Ziel, Abfrage begrenzt, Tests laufender Monat und mit YNAB-Ziel, README und ADR 0084), ee35404b (gelbe Sperrzeile in Sheet und Erklärung, auch bei offenem Bericht und Monatswechsel; unklar nur für den Monat des Aufrufs; Fälle ohne Sammelzweig; Test Pause bei unklarem Monat; Testname; Gegenbeweis des umgezogenen Tests in Balance.fs answer)
+**Verworfen:** Fensterprüfung nach QueryHandlers verschieben (die Task legt sie in Api.destinationWith fest, Strukturwächter); Anker nur bei leerem Monat lesen (bewusste Worker-Entscheidung, Kann-Sammlung); Wortwahl der Sperrzeile (Kann-Sammlung)
+**Kann-Sammlung:** unlesbares Fenster als LocalReadFailed; Wortwahl der Sperrzeile; Feld ohne Grund am Feld
+**Verifikation:** VERIFY: PASS (dotnet 7697 grün, node 539 grün, dotnet build, npm run build, guard:classes, guard:tokens grün), Sweeps 63/63 im Fix-Worktree
+
+---
+
 ## 2026-12-17 22:50 -- Task verified and completed: factsheets-rrdhb - "Sprünge zwischen Steckbrief, Budget und Kassenbuch führen an die falsche Stelle"
 
 **Type:** Work / Task completion
