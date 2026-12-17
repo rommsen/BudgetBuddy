@@ -500,6 +500,32 @@ let jumpStackTests =
                 |> walkAlong [ JumpToBudget; CategoryAdmin; LeaveCategoryAdmin; BrowserBack; BrowserForward ]
             let back = there |> walkAlong [ BackButton ]
             Expect.equal back.Model.CurrentPage Factsheets "Steckbriefe"
+
+        // Review zu factsheets-rrdhb: Der alte Pfad von Quick Add ersetzt die URL durch „/“, ohne es anzukündigen. Der
+        // Router meldet die ersetzte URL noch einmal, `trailAfter` las sie als Schritt im Verlauf.
+        testCase "Der alte Pfad von Quick Add kündigt das Ersetzen der URL an: der Verlauf bleibt danach bekannt" <| fun () ->
+            let start = RootModelFixture.rootModel Budget
+            let start =
+                { start with
+                    Linking = { start.Linking with Trail = { State.unknownTrail with Before = [ Overview ] } } }
+            let opened, _ = update (State.UrlChanged [ "quickadd" ]) start
+            // Der Router meldet die von `Cmd.navigate ("/", ReplaceState)` ersetzte URL.
+            let replaced, _ = update (State.UrlChanged []) opened
+            Expect.equal replaced.CurrentPage Overview "auf der Übersicht"
+            Expect.equal
+                replaced.Linking.Trail
+                { State.unknownTrail with After = [ Budget ] }
+                "das Ersetzen ändert den Verlauf nicht, die Ankündigung ist verbraucht"
+
+        // Review zu factsheets-rrdhb: Eine Ankündigung, deren Seite nicht kam, blieb stehen und machte einen späteren
+        // Browser-Schritt auf dieselbe Seite zu einem neuen Eintrag.
+        testCase "Eine Ankündigung gilt nur für den nächsten Seitenwechsel" <| fun () ->
+            let announced =
+                { State.unknownTrail with Announced = Some { Page = Budget; Replaces = false } }
+            let elsewhere = State.trailAfter Factsheets Ledger announced
+            Expect.isNone elsewhere.Announced "die Ankündigung ist verbraucht"
+            let browserStep = State.trailAfter Ledger Budget elsewhere
+            Expect.equal browserStep State.unknownTrail "der Browser-Schritt aufs Budget ist kein neuer Eintrag"
     ]
 
 // ----- Wiederherstellen -----
