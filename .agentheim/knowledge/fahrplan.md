@@ -40,11 +40,11 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   Steckbrief-Formular gehen verloren), factsheets-n5b2z (Formular und Termin zeigen Falsches), factsheets-rrdhb (Sprünge
   führen falsch zurück). Fünf Gruppen stehen als Zeilen in den Kann-Sammlungen. `factsheets` steht jetzt in der BC-Liste
   des Commands.
-  Danach alle sechs verfeinert und in `todo/`. Roman hat entschieden: Ein leerer Monat nach dem Anker zählt bei
+  Danach alle sechs verfeinert, fünf in `todo/`. Roman hat entschieden: Ein leerer Monat nach dem Anker zählt bei
   „Zurücklegen“ als Zugewiesen 0 (ADR 0084 Nachtrag 2026-12-17), und das Steckbrief-Formular fragt auf jedem Weg
-  „Eingaben verwerfen?“, auch bei „Abbrechen“. Reihenfolge: factsheets-grmc9 nach budgeting-tzvbs, factsheets-n5b2z nach
-  factsheets-grmc9, die übrigen sind unabhängig.
-  **Nächster Schritt:** `/agentheim:work` über alle sechs.
+  „Eingaben verwerfen?“, auch bei „Abbrechen“. factsheets-n5b2z hängt an factsheets-grmc9 und wartet im Backlog, bis
+  diese erledigt ist. factsheets-grmc9 und budgeting-tzvbs nicht in derselben Welle bauen (beide ändern `inputActive`).
+  **Nächster Schritt:** `/agentheim:work` über die fünf, danach factsheets-n5b2z nach `todo/` und bauen.
   Die Prüfliste vom 17.12. bleibt offen. Kein `/architecture-review budgeting` mehr fällig.
 
 - **2026-12-17 nachmittags (Buddy als Marke und Icon):** Eine Welle mit design-system-x1abn (ae1080ca: `npm run
