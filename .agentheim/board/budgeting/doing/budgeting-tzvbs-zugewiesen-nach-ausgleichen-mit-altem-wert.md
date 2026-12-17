@@ -1,7 +1,7 @@
 ---
 id: budgeting-tzvbs
 title: "Nach „Minus ausgleichen“ und „decken“ rechnet das Feld Zugewiesen mit dem alten Wert"
-status: todo
+status: doing
 type: bug
 context: budgeting
 created: 2026-12-17

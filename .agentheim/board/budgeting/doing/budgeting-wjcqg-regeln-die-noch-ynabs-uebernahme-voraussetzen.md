@@ -1,7 +1,7 @@
 ---
 id: budgeting-wjcqg
 title: "Regeln, die noch von der Übernahme aus YNAB ausgehen"
-status: todo
+status: doing
 type: bug
 context: budgeting
 created: 2026-12-17
