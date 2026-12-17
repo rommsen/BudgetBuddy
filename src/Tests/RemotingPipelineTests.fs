@@ -156,8 +156,8 @@ let pipelineTests =
         // fehlenden Einrichtung, nicht beim Deserialisieren.
         testCase "Zuweisen und Übernehmen ohne Befehls-Id im JSON erreichen den Handler" <| fun () ->
             withTestHost (fun client ->
-                // Mit Token erreichten die Aufrufe YNAB; der Fall läuft nur ohne. Ohne YNAB-Ziel liest BB seinen Monat,
-                // für 2099 gibt es keinen (budgeting-mz7gg).
+                // Mit Token erreichten die Aufrufe YNAB; der Fall läuft nur ohne. Ohne YNAB-Ziel liegt 2099
+                // außerhalb des Fensters, der Handler lehnt ab (budgeting-wjcqg).
                 Expect.isNone (Persistence.Settings.getSetting "ynab_token" |> Async.RunSynchronously) "kein Token in der Test-Datenbank"
                 let money = "{\"Amount\":\"10\",\"Currency\":\"EUR\"}"
                 let assign =
@@ -167,7 +167,7 @@ let pipelineTests =
                 for name, body in [ "assignMoney", assign; "applyTargets", preview ] do
                     let status, answer = send client (HttpMethod.Post, $"/api/BudgetApi/{name}", Some body)
                     Expect.equal status 200 $"{name}: Status, Antwort {answer}"
-                    Expect.stringContains answer "hat BB keine Zahlen" $"{name}: fachliche Meldung")
+                    Expect.stringContains answer "Monat nicht offen" $"{name}: fachliche Meldung")
 
         // infrastructure-vp308: der Fehlerhandler gab jede Ausnahme mit `Propagate ex` weiter, der Rumpf trug
         // Typ, Meldung und Stacktrace mit Dateipfaden des Servers. Ein Argument, das sich nicht in den

@@ -194,7 +194,8 @@ let databaseTests =
             Budgeting.Persistence.initializeBudgetingSchema ()
             Persistence.initializeDatabase ()
             let berlin = TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin"
-            let clock () = DateTime(2026, 12, 11, 9, 0, 0, DateTimeKind.Utc)
+            // `farMonth` ist der laufende Monat, sonst läge er außerhalb des Fensters (budgeting-wjcqg).
+            let clock () = DateTime(2098, 2, 11, 9, 0, 0, DateTimeKind.Utc)
             let apiOn (pairs: (string * string) list) =
                 Api.budgetApiWith (settingsFrom pairs) noYnab noYnab clock berlin
             let off, none = apiOn switched, apiOn []
@@ -206,7 +207,7 @@ let databaseTests =
             same "Nachziehen" (fun api -> api.syncBudgetMonth farMonth)
             same "Vorschau Targets" (fun api -> api.previewTargets farMonth)
             same "Erneut senden Targets" (fun api -> api.retryFailedTargets (Guid.NewGuid().ToString()))
-            // Targets anwenden mit Befehls-Id in einem künftigen Monat: die Validierung lässt es durch, das Schreibziel
+            // Targets anwenden mit Befehls-Id im laufenden Monat: die Validierung lässt es durch, das Schreibziel
             // entsteht (`destinationFor`); mit Ziel würde `portFor` werfen.
             let shown : TargetPreview =
                 { Month = farMonth

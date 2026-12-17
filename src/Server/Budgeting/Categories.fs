@@ -301,18 +301,18 @@ let saveCategoryGroup
 // ============================================
 
 /// Was BB in künftigen Monaten zugewiesen hat, für mehrere Kategorien zugleich (budgeting-nyx75: eine Gruppe ohne
-/// N+1): je Kategorie und übernommenem Monat nach `currentMonth` das Soll aus BBs Faltung (ADR 0084), nur Beträge
-/// ungleich 0. Liest nur die Datenbank, alle Monate in einer Abfrage, kein YNAB. Jede genannte Kategorie steht im
+/// N+1): je Kategorie und Monat nach `currentMonth` mit mindestens einem Ereignis das Soll aus BBs Faltung (ADR 0084),
+/// nur Beträge ungleich 0. Ein Monat ohne Übernahme aus YNAB zählt genauso (budgeting-wjcqg): ohne YNAB entsteht jeder
+/// neue Monat so. Liest nur die Datenbank, alle Monate in einer Abfrage, kein YNAB. Jede genannte Kategorie steht im
 /// Ergebnis, ohne Zuweisung mit leerer Liste.
 let futureAssignedForOn
     (conn: SqliteConnection)
     (currentMonth: string)
     (categoryIds: Guid list)
     : Result<Map<Guid, (string * Money) list>, string> =
-    match Budgeting.Persistence.queryTakenOverMonths conn with
+    match Budgeting.Persistence.queryMonthsWithEventsAfter conn currentMonth with
     | Error message -> Error message
-    | Ok months ->
-        let future = months |> Seq.filter (fun m -> m > currentMonth) |> Seq.sort |> Seq.toList
+    | Ok future ->
         Budgeting.Persistence.loadMonthsEventsOn conn future
         |> Result.map (fun eventsByMonth ->
             let folds =

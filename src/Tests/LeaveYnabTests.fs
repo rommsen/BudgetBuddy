@@ -319,6 +319,22 @@ let leaveYnabTests =
                 "Miete bleibt mit dem künftigen Monat"
             Expect.isFalse ((layout connect).Deactivated.Contains miete) "Miete nicht deaktiviert"
 
+        // Bug budgeting-wjcqg: Beim Umschalten zählten nur künftige Monate mit Übernahme aus YNAB.
+        testCase "eine ausgeblendete Kategorie mit BBs Soll in einem künftigen Monat ohne Übernahme bleibt aktiv" <| fun () ->
+            let anchor, connect = filledDb ()
+            use _ = anchor
+            let line : Budgeting.Persistence.PlannedLine = { CategoryId = miete; CategoryName = "Miete"; OldAssigned = 0L; NewAssigned = 30000L }
+            Budgeting.Persistence.recordDecisionWith connect None now "2027-02-01" MoneyAssigned [ line ] [] []
+            |> run
+            |> BudgetEventsFixture.recordedOrFail
+            |> ignore
+            let _, stayed = switched (leave connect (okMirror ()) withMoney false)
+            Expect.equal
+                (stayed |> List.tryFind (fun s -> s.Name = "Miete") |> Option.map (fun s -> s.Reason))
+                (Some "Miete hat im Februar 2027 30,00 € zugewiesen. Erst zurücknehmen, dann deaktivieren.")
+                "Miete bleibt mit dem künftigen Monat"
+            Expect.isFalse ((layout connect).Deactivated.Contains miete) "Miete nicht deaktiviert"
+
         // Review zu ynab-sync-f21nv (review-tests 2): eine ausgeblendete Gruppe prüft ihre Kategorien wie die Seite.
         // Gegenprobe: in `leaveYnabInListWith` die `checks` der Gruppe durch `[]` ersetzen.
         testCase "eine ausgeblendete Gruppe, in der eine Kategorie Geld hat, bleibt mit Grund aktiv" <| fun () ->

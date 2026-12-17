@@ -864,9 +864,10 @@ let private wiringTests =
             let setting key = async { return (if key = "ynab_token" then Some "das-token" else None) }
             let berlin = TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin"
             let api = Server.Api.liveBudgetApi setting berlin
-            // Ohne Budget gibt es kein YNAB-Ziel (budgeting-mz7gg): der Weg endet vor dem Netz bei BBs Monat.
+            // Ohne Budget gibt es kein YNAB-Ziel (budgeting-mz7gg): der Weg endet vor dem Netz, weil 2098 außerhalb
+            // des Fensters ohne YNAB liegt (budgeting-wjcqg).
             let result = api.assignMoney "2098-03-01" { CategoryId = Guid.NewGuid(); Assigned = eur 1000L; CommandId = None } |> run
-            Expect.equal result (Error Server.Budgeting.QueryHandlers.NoBbMonthText) "ohne YNAB-Ziel BBs Monat"
+            Expect.equal result (Error "Monat nicht offen") "ohne YNAB-Ziel BBs Fenster"
     ]
 
 

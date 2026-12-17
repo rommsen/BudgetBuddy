@@ -101,7 +101,9 @@ let loadPeriodActivity
 
 /// Das Zugewiesen der früheren Periodenmonate aller Targets mit „Zurücklegen“ und Fälligkeit (budgeting-m4r3z,
 /// `setAsideMonthsNeeded`): eine Abfrage über alle Monats-Streams dieser Monate (`loadMonthsEventsWith`), gefaltet je
-/// Monat (`periodAssignedOf`). Ohne solchen Monat kein Lesen. Ein Lesefehler kommt als `Error`, der Grund steht im Log.
+/// Monat (`periodAssignedOf`). Dazu der Monat des geltenden Ankers (`loadLatestAnchorWith`): ein Periodenmonat ohne
+/// Ereignis zählt nach ihm 0 (budgeting-wjcqg). Ohne solchen Monat kein Lesen. Sind Ereignisse oder Anker nicht lesbar,
+/// kommt ein `Error`, der Grund steht im Log.
 let loadPeriodAssigned
     (connect: unit -> SqliteConnection)
     (targets: Map<Guid, Target>)
@@ -111,8 +113,12 @@ let loadPeriodAssigned
         match setAsideMonthsNeeded targets monthKey with
         | [] -> return Ok Map.empty
         | months ->
-            let! events = loadMonthsEventsWith connect months
-            return events |> Result.map (periodAssignedOf (setAsideCategoriesNeeded targets monthKey))
+            match! loadLatestAnchorWith connect () with
+            | Error message -> return Error message
+            | Ok anchor ->
+                let! events = loadMonthsEventsWith connect months
+                let anchorMonth = anchor |> Option.map (fun a -> a.Month)
+                return events |> Result.map (periodAssignedOf anchorMonth (setAsideCategoriesNeeded targets monthKey))
     }
 
 /// Die Meldung, wenn vor der Vorschau oder Targets anwenden die Zuweisungen der Periode nicht lesbar sind

@@ -114,16 +114,20 @@ let foldMonth (events: (Guid * BudgetEvent) list) : MonthFold =
 
 /// Das Zugewiesen je Kategorie und früherem Periodenmonat für „Zurücklegen“ mit Fälligkeit (budgeting-m4r3z): je
 /// Monat ("YYYY-MM-01") mit mindestens einem Ereignis im Monats-Stream die Faltung (`foldMonth`, Verschiebungen sind
-/// eingerechnet), je Kategorie aus `categoryIds` ihr Soll in Euro, ohne Eintrag 0. Ein Monat ohne Ereignis fehlt, BB
-/// hat ihn nie gelesen oder übernommen; `underfunded` rechnet dann nicht (keine stille 0). Rein.
+/// eingerechnet), je Kategorie aus `categoryIds` ihr Soll in Euro, ohne Eintrag 0. Ein Monat ohne Ereignis zählt 0, wenn
+/// er nach dem Monat des geltenden Ankers liegt (`anchorMonth`, budgeting-wjcqg, ADR 0084 Nachtrag 2026-12-17): dort hat
+/// niemand etwas zugewiesen, wie in der Kette ab dem Anker. Bis einschließlich des Ankermonats und ohne Anker fehlt er,
+/// BB hat ihn dann vielleicht nie gelesen; `underfunded` rechnet nicht. Rein.
 let periodAssignedOf
+    (anchorMonth: string option)
     (categoryIds: Guid list)
     (eventsByMonth: Map<string, (Guid * BudgetEvent) list>)
     : Map<Guid, Map<string, Shared.Domain.Money>> =
     let folds =
         eventsByMonth
         |> Map.toList
-        |> List.filter (fun (_, events) -> not (List.isEmpty events))
+        |> List.filter (fun (month, events) ->
+            not (List.isEmpty events) || (anchorMonth |> Option.exists (fun anchor -> month > anchor)))
         |> List.map (fun (month, events) -> month, foldMonth events)
     categoryIds
     |> List.distinct

@@ -499,12 +499,12 @@ let private boundaryTests =
             Expect.isOk (Server.Validation.validateTargetPauseRequest current "2026-11-01" (request (Guid.NewGuid()))) "laufend"
         }
         test "Der Live-Anschluss liest Token und Budget für Pausieren aus den Settings" {
-            // Ohne Budget gibt es kein YNAB-Ziel (budgeting-mz7gg): der Weg endet vor dem Netz bei BBs Monat, den es
-            // für 2099 nicht gibt.
+            // Ohne Budget gibt es kein YNAB-Ziel (budgeting-mz7gg): der Weg endet vor dem Netz, weil 2099
+            // außerhalb des Fensters ohne YNAB liegt (budgeting-wjcqg).
             let setting key = async { return (if key = "ynab_token" then Some "das-token" else None) }
             let api = Server.Api.liveBudgetApi setting (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
             let result = api.setTargetPause "2099-01-01" (request (Guid.NewGuid())) |> run
-            Expect.equal result (Error QueryHandlers.NoBbMonthText) "ohne YNAB-Ziel BBs Monat"
+            Expect.equal result (Error "Monat nicht offen") "ohne YNAB-Ziel BBs Fenster"
         }
         test "Über die BudgetApi: pausieren mit Uhr und Monatsart aus Berlin" {
             Budgeting.Persistence.initializeBudgetingSchema ()

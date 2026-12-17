@@ -778,9 +778,27 @@ let frame (port: BudgetFramePort) (today: DateOnly) (now: DateTime) : Async<Ynab
             | Ok catalog -> return! frameOf port today window.Months catalog.Placements
     }
 
-/// Der Rahmen ohne YNAB-Ziel (budgeting-mz7gg, ADR 0107 Nachtrag Stufe 2): kein YNAB-Aufruf. Die Monate sind das
-/// gehaltene Fenster, erweitert um den laufenden und den nächsten Monat (`monthWindowWithoutYnab`); ist kein Fenster
-/// gehalten oder es nicht lesbar, nur diese beiden. Die Platzierung kommt aus BBs Kategorienliste (`loadList`, Gruppen
+/// Die ohne YNAB-Ziel offenen Monate (budgeting-mz7gg, budgeting-wjcqg): das gehaltene Fenster aus `loadWindow`, erweitert
+/// um den laufenden und den nächsten Monat (`monthWindowWithoutYnab`). Ist kein Fenster gehalten oder es nicht lesbar
+/// (Grund im Log), nur diese beiden. Eine Stelle für den Rahmen der Seite und die Befehle (`Api.destinationWith`).
+let openMonthsWithoutYnab
+    (loadWindow: unit -> Async<Result<YnabMonthWindow option, string>>)
+    (today: DateOnly)
+    : Async<string list> =
+    async {
+        let! held = loadWindow ()
+        let heldMonths =
+            match held with
+            | Ok (Some window) -> window.Months
+            | Ok None -> []
+            | Error message ->
+                Budgeting.Persistence.logBestEffortFailure "Ohne YNAB: Monatsfenster lesen" message
+                []
+        return monthWindowWithoutYnab heldMonths (currentMonthKey today)
+    }
+
+/// Der Rahmen ohne YNAB-Ziel (budgeting-mz7gg, ADR 0107 Nachtrag Stufe 2): kein YNAB-Aufruf. Die Monate kommen aus
+/// `openMonthsWithoutYnab`. Die Platzierung kommt aus BBs Kategorienliste (`loadList`, Gruppen
 /// und Kategorien in der Folge der Liste, ADR 0111 Punkt 5), BBs Reihenfolge und das Ausblenden der Leiste wie bei
 /// `frame`. Ist die Liste nicht lesbar, ist das Ergebnis dieser Fehler.
 let frameWithoutYnab
@@ -789,21 +807,14 @@ let frameWithoutYnab
     (today: DateOnly)
     : Async<YnabResult<BudgetFrame>> =
     async {
-        let! held = port.LoadMonthWindow ()
-        let heldMonths =
-            match held with
-            | Ok (Some window) -> window.Months
-            | Ok None -> []
-            | Error message ->
-                Budgeting.Persistence.logBestEffortFailure "Rahmen ohne YNAB: Monatsfenster lesen" message
-                []
+        let! months = openMonthsWithoutYnab port.LoadMonthWindow today
         match! loadList () with
         | Error message -> return Error (YnabError.LocalReadFailed message)
         | Ok list ->
             let placements =
                 list.Groups
                 |> List.collect (fun g -> g.Categories |> List.map (fun c -> let (YnabCategoryId id) = c.Id in g.Group.Id, id))
-            return! frameOf port today (monthWindowWithoutYnab heldMonths (currentMonthKey today)) placements
+            return! frameOf port today months placements
     }
 
 /// Liest einen Teil des Rahmens nach, wenn sein Stand fehlt, nicht lesbar oder älter als 5 min ist

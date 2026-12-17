@@ -1,7 +1,7 @@
 ---
 id: budgeting-wjcqg
 title: "Regeln, die noch von der Übernahme aus YNAB ausgehen"
-status: doing
+status: done
 type: bug
 context: budgeting
 created: 2026-12-17
@@ -76,3 +76,46 @@ Für den Worker:
 
 Welche Monate in der Produktion übernommen sind, ist ungeprüft; für den Fix spielt es keine Rolle, beide Fälle sind abgedeckt.
 Der Randfall aus budgeting-h9c3w (Zeile aus budgeting-sn2sn) ist mit dieser Task erledigt.
+
+## Outcome
+
+Die Regeln, die noch eine Übernahme aus YNAB voraussetzten, gelten jetzt auch für Monate ohne Übernahme. `./verify.sh` endet mit `VERIFY: PASS` (dotnet 7669 grün, node 539 grün). `check:readme-delta` endet mit Exit 0, „Ganz nachlesen: keine Einträge“.
+
+**Deaktivieren.** `Categories.futureAssignedForOn` faltet alle Monats-Streams nach dem laufenden Monat mit mindestens einem Ereignis (neu: `Persistence.queryMonthsWithEventsAfter`, eine Abfrage nur über `stream_id`). Das gilt für Kategorie, Gruppe und das Umschalten auf „ohne YNAB“. `queryTakenOverMonths` ist unverändert.
+
+**Leerer Monat zählt 0.** `Assignments.periodAssignedOf` bekommt den Monat des geltenden Ankers, `CommandHandlers.loadPeriodAssigned` liest ihn. Seite, Vorschau und Targets anwenden gehen darüber. `periodAssignedSum` bleibt streng.
+
+**Monatsfenster.** `QueryHandlers.openMonthsWithoutYnab` ist die gemeinsame Stelle für den Rahmen der Seite (`frameWithoutYnab`) und die Befehle. `Api.destinationWith` gibt im Zweig ohne Ziel außerhalb des Fensters `YnabError.MonthNotOpen` zurück. Mit YNAB-Ziel ändert sich nichts.
+
+**Hinweis am Target.** `TargetEdit.targetYnabHints` bekommt `Model.WithoutYnab`; ohne YNAB entfällt „In YNAB nicht gesnoozt“. `Components/Budget/State.fs` und `Moves.fs` sind nicht angefasst.
+
+**Rot vor dem Fix** (je Test eine Zeile):
+- `CategoryAdminTests`, „Geld in einem künftigen Monat ohne Übernahme hindert Kategorie und Gruppe am Deaktivieren“: erwartet die Ablehnung mit 30,00 €, kam `Ok ()`.
+- `CategoryAdminTests`, „Ein künftiger Monat mit Übernahme zählt neben einem ohne Übernahme weiter“: der Februar fehlte in der Meldung.
+- `LeaveYnabTests`, „eine ausgeblendete Kategorie mit BBs Soll in einem künftigen Monat ohne Übernahme bleibt aktiv“: Miete stand nicht unter den aktiv gebliebenen.
+- `BudgetWithoutYnabTests`, „Bei Zurücklegen zählt ein leerer Periodenmonat nach dem Anker 0, …“: erwartet 182,50 €, kam kein Fehlbetrag.
+- `BudgetAssignmentsTests`, „Ein Monat ohne Ereignis zählt nach dem Ankermonat als 0, …“: der Dezember fehlte.
+- `BudgetWithoutYnabTests`, „Ist der Anker nicht lesbar, …“: die Vorschau kam mit `Ok` statt `PeriodAssignedUnreadableText`.
+- `BudgetWithoutYnabTests`, „Ohne YNAB-Ziel lehnt jeder Befehl einen Monat außerhalb des Fensters …“: Zuweisen gelang.
+- `BudgetWithoutYnabTests`, „Ohne gehaltenes oder mit unlesbarem Fenster …“: Zuweisen im Vormonat gelang.
+- `TargetToYnabClientTests`, „Läuft BB ohne YNAB, steht an einem pausierten Target kein Hinweis zum Snooze in YNAB“: der Hinweis stand da.
+
+Dazu intakt: Deaktivieren ohne Geld in künftigen Monaten, leerer Ankermonat bleibt nicht gerechnet, pausiert mit YNAB zeigt den Hinweis.
+
+**Testlücken.** Zuweisen, Verschieben, Ausgleichen (`ToToBeBudgeted`) und Targets anwenden laufen ohne Ziel je zweimal mit derselben Befehls-Id. Alle vier waren sofort grün, kein Fix nötig.
+
+**Angepasste bestehende Tests.**
+- Monat jetzt außerhalb des Fensters, erwartet „Monat nicht offen“: `TargetPauseTests`, `TargetsApplyTests`, `RemotingPipelineTests` (je ein Fall, echte Uhr).
+- Uhr auf den geprüften Monat gestellt, Erwartung unverändert: `MoveMoneyTests` (zwei Fälle), `WithoutYnabSwitchTests`.
+- `BudgetWithoutYnabTests`, „… bis zum Kettenende …“: hält ein Fenster, das den Dezember des Folgejahrs enthält.
+- `UnderfundedTests`, „Zurücklegen ohne gefalteten früheren Periodenmonat …“: eigene Datenbank, sonst hinge das Ergebnis an Ankern anderer Tests.
+
+**Vom Worker entschieden.**
+- Der Anker wird gelesen, sobald ein Target Periodenmonate braucht, auch wenn keiner davon leer ist. Ist er unlesbar, lehnt BB also immer ab.
+- README: In **KategorieAktivSetzen** und **GruppeAktivSetzen** ist auch die Quelle von Verfügbar nachgezogen (nach dem Ankermonat aus der Kette, seit budgeting-mz7gg).
+
+**Einschränkung beim unlesbaren Anker.** Ohne YNAB-Ziel braucht schon der Monat selbst den Anker. Ist er unlesbar, melden Seite, Vorschau und Targets anwenden wie bisher vorher „BBs Zahlen für diesen Monat sind nicht lesbar.“ Die Ablehnung mit `PeriodAssignedUnreadableText` und die Seite ohne Fehlbetrag greifen nur, wenn der Monat aus YNAB oder dem gespeicherten Stand kommt. So prüft es auch der Test, mit dem Monat aus dem Stand.
+
+Kann: „Erneut senden“ ohne YNAB-Ziel liest Zu verteilen über denselben Weg. Liegt der Monat der Entscheidung außerhalb des Fensters, kommt der Bericht ohne Zu verteilen.
+
+Der Randfall aus budgeting-h9c3w (Zeile aus budgeting-sn2sn) ist erledigt.

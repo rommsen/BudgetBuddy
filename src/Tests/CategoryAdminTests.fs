@@ -730,3 +730,85 @@ let storedStateTests =
             Expect.equal (api.setCategoryActive { CategoryId = lebensmittel; Active = true } |> run) (Ok ()) "Aktivieren"
             Expect.equal (api.setCategoryGroupActive { GroupId = kinder; Active = true } |> run) (Ok ()) "Gruppe aktivieren"
     ]
+
+/// Eine eigene Datenbank mit Haushalt und Drogerie in BBs Liste und dem Anker im November 2026, ohne YNAB-Stand.
+let private chainDb () =
+    let household, shop = Guid.NewGuid(), Guid.NewGuid()
+    let anchorConn, connect = CategoryLayoutFixture.isolated ()
+    Budgeting.Persistence.createYnabReferenceSchemaOn anchorConn
+    CategoryLayoutFixture.fillList connect [ { Id = household; Name = "Haushalt"; Categories = [ { Id = shop; Name = "Drogerie" } ] } ]
+    Budgeting.Persistence.appendAnchorOn
+        anchorConn
+        { Month = "2026-11-01"
+          ReadAt = now
+          InflowCategoryId = Guid.NewGuid()
+          EndOfMonthToBeBudgeted = 100000L
+          Derivation = { ChainEnd = "2026-12-01"; ChainEndToBeBudgeted = 100000L; Inflow = 0L; Assigned = 0L; Overspent = 0L }
+          Categories = [ { Id = shop; Name = "Drogerie"; Available = 0L } ]
+          Uncategorized = 0L
+          Totals = Server.Budgeting.Domain.noAnchorTotals }
+    anchorConn, connect, household, shop
+
+/// BB weist Drogerie in `month` etwas zu, ohne Übernahme aus YNAB.
+let private assignIn connect (month: string) (shop: Guid) (newAssigned: int64) =
+    let line : Budgeting.Persistence.PlannedLine = { CategoryId = shop; CategoryName = "Drogerie"; OldAssigned = 0L; NewAssigned = newAssigned }
+    Budgeting.Persistence.recordDecisionWith connect None now month MoneyAssigned [ line ] [] [] |> run |> BudgetEventsFixture.recordedOrFail |> ignore
+
+let private expectRefused connect household shop (reason: string) =
+    let api = apiWith [] (okProbe ()).Port connect []
+    Expect.equal (api.setCategoryActive { CategoryId = shop; Active = false } |> run) (Error reason) "Kategorie"
+    Expect.equal (api.setCategoryGroupActive { GroupId = household; Active = false } |> run) (Error reason) "Gruppe"
+    match Budgeting.Persistence.loadCategoryLayoutWith connect |> run with
+    | Ok layout -> Expect.isTrue (layout.Deactivated.IsEmpty && layout.DeactivatedGroups.IsEmpty) "nichts geschrieben"
+    | Error message -> failtest message
+
+// budgeting-wjcqg: Ohne YNAB hat ein neuer Monat keine Übernahme und keinen YNAB-Stand, der laufende Monat kommt aus BBs
+// Kette ab dem Anker.
+[<Tests>]
+let withoutTakeoverTests =
+    // Geteilt: die In-Memory-DB, weil `categoryApiWith` die Kette über `liveLedgerInputPort` aus dem Kassenbuch der
+    // Anwendung speist. Isolation über neue Kategorie-Ids, Liste, Anker und Ereignisse liegen auf einer eigenen Datenbank.
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Kategorien verwalten: Deaktivieren mit Anker und ohne YNAB-Stand" [
+        let january, february = "2027-01-01", "2027-02-01"
+        // Bug budgeting-wjcqg: Geprüft wurden nur die Monate mit Übernahme aus YNAB, eine Kategorie mit Geld in einem neuen
+        // künftigen Monat ließ sich deaktivieren.
+        testCase "Geld in einem künftigen Monat ohne Übernahme hindert Kategorie und Gruppe am Deaktivieren" <| fun () ->
+            Ledger.Persistence.initializeLedgerSchema ()
+            let anchorConn, connect, household, shop = chainDb ()
+            use _ = anchorConn
+            assignIn connect january shop 30000L
+            expectRefused connect household shop "Drogerie hat im Januar 2027 30,00 € zugewiesen. Erst zurücknehmen, dann deaktivieren."
+
+        testCase "Ein künftiger Monat mit Übernahme zählt neben einem ohne Übernahme weiter" <| fun () ->
+            Ledger.Persistence.initializeLedgerSchema ()
+            let anchorConn, connect, household, shop = chainDb ()
+            use _ = anchorConn
+            let taken month assigned =
+                let id = match Budgeting.Events.monthIdOf month with Ok id -> id | Error e -> failtest e
+                Budgeting.Persistence.appendOn
+                    anchorConn
+                    (Budgeting.Events.MonthStream id)
+                    [ now, Budgeting.Events.BudgetEvent.BudgetTakenOverFromYnab { Month = id; Categories = [ { CategoryId = shop; CategoryName = "Drogerie"; Assigned = assigned } ] } ]
+                |> ignore
+            taken january 20000L
+            assignIn connect february shop 30000L
+            expectRefused
+                connect
+                household
+                shop
+                "Drogerie hat im Januar 2027 20,00 € zugewiesen. Erst zurücknehmen, dann deaktivieren. Drogerie hat im Februar 2027 30,00 € zugewiesen. Erst zurücknehmen, dann deaktivieren."
+
+        testCase "Ohne Geld in künftigen Monaten lassen sich Kategorie und Gruppe deaktivieren, auch nach Zurücknehmen" <| fun () ->
+            Ledger.Persistence.initializeLedgerSchema ()
+            let anchorConn, connect, household, shop = chainDb ()
+            use _ = anchorConn
+            assignIn connect january shop 30000L
+            assignIn connect january shop 0L
+            let api = apiWith [] (okProbe ()).Port connect []
+            Expect.equal (api.setCategoryActive { CategoryId = shop; Active = false } |> run) (Ok ()) "Kategorie"
+            Expect.equal (api.setCategoryGroupActive { GroupId = household; Active = false } |> run) (Ok ()) "Gruppe"
+            match Budgeting.Persistence.loadCategoryLayoutWith connect |> run with
+            | Ok layout -> Expect.equal (layout.Deactivated, layout.DeactivatedGroups) (Set.ofList [ shop ], Set.ofList [ household ]) "beide festgehalten"
+            | Error message -> failtest message
+    ]
