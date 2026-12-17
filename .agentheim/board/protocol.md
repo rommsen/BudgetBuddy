@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-17 21:40 -- Capture / Captured: factsheets-rrdhb - "Sprünge zwischen Steckbrief, Budget und Kassenbuch führen an die falsche Stelle"
+
+**Type:** Capture
+**BC:** factsheets
+**Filed to:** backlog
+**Summary:** Bestandsreview factsheets 2026-12-17, G3: Sprünge zwischen Steckbrief, Budget und Kassenbuch führen an die falsche Stelle
+
+---
+
 ## 2026-12-17 21:40 -- Capture / Captured: factsheets-n5b2z - "Steckbrief-Formular und Termin zeigen Falsches oder verstecken Fehler"
 
 **Type:** Capture
