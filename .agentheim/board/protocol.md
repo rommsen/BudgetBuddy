@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-17 13:53 -- Review-Lauf: design-system-mwbje
+
+**Type:** Review / Review-Lauf
+**Bereich:** 82f504a1 (design-system-mwbje)
+**Agents:** review-frontend, review-design, review-tests
+**Funde:** behoben 5, verworfen 1, Rückfrage 1, Ticket 0, Kann-Sammlung 1
+**Commits:** f8c85424, 7d9ff1bf, a8a58a88
+**Verworfen:** Motion-Token für den Übergang (Klasse vom Vorbild Detail.overviewRowExtra übernommen, kein passendes Token)
+**Rückfrage:** Cursor von rowIconAction Blocked (gesperrt mit Grund); Roman: Hand bleibt, Markierung data-blocked-reason
+**Prüfliste:** Hover im Panel deutlich genug, Einzug px-1 der Sprung-Zeile, Zeilen-Knöpfe ohne Hover
+**Verifikation:** VERIFY: PASS (dotnet 7654 grün, node 530 grün), Sweeps 63/63
+
+---
+
 ## 2026-12-17 11:55 -- Task verified and completed: design-system-mwbje - "Klickbares zeigt am PC den Hand-Cursor, Sprung-Zeilen (JumpRow) bekommen ein Hover wie die Zeilen in „Braucht dich“; ein Sweep-Invariant hält den Cursor für alle Seiten fest"
 
 **Type:** Work / Task completion
