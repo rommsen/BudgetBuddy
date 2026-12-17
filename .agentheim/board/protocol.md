@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-17 11:21 -- Modeling / Captured: design-system-mwbje - "Klickbares zeigt am PC den Hand-Cursor, Sprung-Zeilen (JumpRow) bekommen ein Hover wie die Zeilen in „Braucht dich“; ein Sweep-Invariant hält den Cursor für alle Seiten fest"
+
+**Type:** Modeling / Capture
+**BC:** design-system
+**Filed to:** todo
+**Summary:** Hand-Cursor global für Klickbares (Tailwind 4 setzt ihn nicht mehr), Hover an JumpRow wie in „Braucht dich“, neue Sweep-Invariante für den Cursor auf allen Seiten, Sichtung der Zeilen-Knöpfe ohne Hover.
+
+---
+
 ## 2026-12-17 09:28 -- Work session ended
 
 **Type:** Work / Session end
