@@ -5,6 +5,23 @@ Newest entries on top.
 
 ---
 
+## 2026-12-17 08:40 -- Modeling / Promoted: factsheets-kc3gf - "Unterlagen-Link am Steckbrief: eigenes Feld für den Weg zu den Dokumenten (Paperless), neben Portal-Link und Kündigungslink"
+
+**Type:** Modeling / Promote
+**BC:** factsheets
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-17 08:40 -- Modeling / Refined: factsheets-kc3gf - Unterlagen-Link am Steckbrief
+
+**Type:** Modeling / Refine
+**BC:** factsheets
+**Status after:** todo
+**Summary:** Romans Entscheidungen: Name „Unterlagen-Link“, freie Adresse, keine Skizze (die beiden Link-Felder sind die Vorlage). Kriterien für Vertrag, Prüfung, Migration, Formular, Detail am PC und Handy (drei Knöpfe), Fixtures und README geschärft.
+
+---
+
 ## 2026-12-16 21:42 -- Modeling / Captured: factsheets-kc3gf - "Unterlagen-Link am Steckbrief: eigenes Feld für den Weg zu den Dokumenten (Paperless), neben Portal-Link und Kündigungslink"
 
 **Type:** Modeling / Capture
