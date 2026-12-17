@@ -11,18 +11,18 @@ Catalog of this bounded context's tasks by status.
 
 <!-- task-counts:start -->
 - **Backlog:** 2
-- **Todo:** 1
-- **Doing:** 0
+- **Todo:** 0
+- **Doing:** 1
 - **Done:** 8
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **factsheets-grmc9** — "Eingaben und Antworten im Steckbrief-Formular gehen still verloren" (bug) — `todo/factsheets-grmc9-eingaben-im-formular-gehen-verloren.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **factsheets-grmc9** — "Eingaben und Antworten im Steckbrief-Formular gehen still verloren" (bug) — `doing/factsheets-grmc9-eingaben-im-formular-gehen-verloren.md`
 <!-- doing-list:end -->
 
 ### Done (most recent first; older entries kept for prior-art search)

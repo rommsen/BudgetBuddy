@@ -11,18 +11,18 @@ Catalog of this bounded context's tasks by status.
 
 <!-- task-counts:start -->
 - **Backlog:** 4
-- **Todo:** 1
-- **Doing:** 0
+- **Todo:** 0
+- **Doing:** 1
 - **Done:** 111
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **budgeting-rfa0h** — "Regel-Formular zeigt alte Kategorien bis zum Neuladen der App" (bug) — `todo/budgeting-rfa0h-regel-formular-zeigt-alte-kategorien.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **budgeting-rfa0h** — "Regel-Formular zeigt alte Kategorien bis zum Neuladen der App" (bug) — `doing/budgeting-rfa0h-regel-formular-zeigt-alte-kategorien.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
