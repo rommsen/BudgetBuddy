@@ -67,6 +67,11 @@
 //     liegt. Gemessen wird der berechnete Ring (`outline-offset` plus `outline-width`) nach einem Fokus wie per Tab-Taste;
 //     ein Element ohne Ring (Tabs, §7.5) zählt nicht. Behälter weiter oben (Karte, Panel) und Scrollbereiche zählen nicht.
 //     Läuft nach Invariante 14, weil sie den Fokus setzt; danach steht der Fokus wieder wie vorher.
+//  17 Hand-Cursor am PC (design-system-mwbje, Styleguide §4): kann der Zeiger schweben (`(hover: hover)`, im Sweep jede
+//     Breite ohne Touch), hat jedes sichtbare, nicht gesperrte `button`, `[role="button"]` und `a[href]` den berechneten
+//     `cursor: pointer`. Gesperrt heißt `:disabled` oder `aria-disabled="true"` am Element oder darüber; ein Element mit
+//     `pointer-events: none` nimmt keinen Zeiger an und zählt nicht. Anlass: Tailwind 4 setzt für `button` keinen
+//     Hand-Cursor mehr, die Sprung-Zeilen der Steckbriefe zeigten am PC den Pfeil.
 //
 // Farbwerte selbst prüft der Sweep nicht: die entfallenen Farben verbietet der Token-Wächter überall unter
 // src/Client (`entfallene-farbe` in scripts/token-guard.mjs), den Kontrast der Token-Paare
@@ -185,7 +190,7 @@ export async function mark(locator, attribute) {
   return count;
 }
 
-/// Die Messung im Browser für die Invarianten 1 bis 5, 7 (ohne Tastatur), 8, 10 bis 13. Liefert Verletzungen als
+/// Die Messung im Browser für die Invarianten 1 bis 5, 7 (ohne Tastatur), 8, 10 bis 13 und 17. Liefert Verletzungen als
 /// `{ inv, selector, value }`.
 function measureInPage({ mobile, narrow, touchMin, inputFontMin, contrastMin, checks, reachSelector }) {
   const out = [];
@@ -652,11 +657,22 @@ function measureInPage({ mobile, narrow, touchMin, inputFontMin, contrastMin, ch
     }
   }
 
+  // 17 Hand-Cursor auf allem Klickbaren, nur wo der Zeiger schweben kann (am Handy gibt es keinen Cursor).
+  if (want(17) && matchMedia("(hover: hover)").matches) {
+    for (const el of document.querySelectorAll('button, [role="button"], a[href]')) {
+      if (!shown(el) || parked(el)) continue;
+      if (el.matches(":disabled") || el.closest('[aria-disabled="true"]')) continue;
+      const s = getComputedStyle(el);
+      if (s.pointerEvents === "none") continue;
+      if (s.cursor !== "pointer") report(17, el, `cursor ${s.cursor}`);
+    }
+  }
+
   return out;
 }
 
-/// Invarianten 1 bis 5, 7, 8, 10 bis 13 im jetzigen Zustand.
-export async function measure(page, { width, checks = [1, 2, 3, 4, 5, 7, 8, 10, 11, 12, 13], reachSelector = "[data-sweep-primary], [data-sweep-reach]" }) {
+/// Invarianten 1 bis 5, 7, 8, 10 bis 13 und 17 im jetzigen Zustand.
+export async function measure(page, { width, checks = [1, 2, 3, 4, 5, 7, 8, 10, 11, 12, 13, 17], reachSelector = "[data-sweep-primary], [data-sweep-reach]" }) {
   return page.evaluate(measureInPage, {
     mobile: width < MOBILE_BELOW,
     narrow: width < TOAST_FROM,
@@ -1212,7 +1228,7 @@ export async function runState(browser, baseUrl, state, width, { inject = null, 
   page.setDefaultTimeout(20000);
   const found = [];
   const unmocked = new Set();
-  const want = (n) => (checks ?? state.checks ?? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]).includes(n);
+  const want = (n) => (checks ?? state.checks ?? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]).includes(n);
   try {
     // Was nicht gemockt ist, antwortet mit 500 und wird gemeldet: ein Fehler-Toast verfälschte die Messung.
     await page.route("**/api/**", (route) => {
@@ -1258,7 +1274,7 @@ export async function runState(browser, baseUrl, state, width, { inject = null, 
     // Invariante 13 nur mit `oneRow`: eine Zeile aus weniger als zwei Elementen prüfte sie stillschweigend nicht.
     const row = state.oneRow?.(page, { width, mobile });
     if (row && (await mark(row, "data-sweep-row")) < 2) throw new Error("oneRow nennt weniger als zwei Elemente");
-    found.push(...(await measure(page, { width, checks: [1, 2, 3, 4, 5, 7, 8, 10, 11, 12, 13].filter(want) })));
+    found.push(...(await measure(page, { width, checks: [1, 2, 3, 4, 5, 7, 8, 10, 11, 12, 13, 17].filter(want) })));
 
     // Mit offener Tastatur: das Feld hat den Fokus, der Viewport halbiert sich, was `keyboard.reach` nennt,
     // bleibt ohne Scrollen sichtbar.
