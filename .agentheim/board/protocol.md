@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-17 21:40 -- Capture / Captured: factsheets-n5b2z - "Steckbrief-Formular und Termin zeigen Falsches oder verstecken Fehler"
+
+**Type:** Capture
+**BC:** factsheets
+**Filed to:** backlog
+**Summary:** Bestandsreview factsheets 2026-12-17, G2: Steckbrief-Formular und Termin zeigen Falsches oder verstecken Fehler
+
+---
+
 ## 2026-12-17 21:40 -- Capture / Captured: factsheets-grmc9 - "Eingaben und Antworten im Steckbrief-Formular gehen still verloren"
 
 **Type:** Capture

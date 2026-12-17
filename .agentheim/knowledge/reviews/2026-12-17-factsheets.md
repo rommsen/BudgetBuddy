@@ -34,7 +34,7 @@ src/Tests/FactsheetsPageTests.fs:671 (dazu 520) | .claude/rules/test-doctrine.md
 
 ## G2 Das Formular und der Termin zeigen Falsches oder verstecken Fehler (hoch, 5 Befunde, factsheets)
 
-Task: offen
+Task: factsheets-n5b2z
 
 src/Client/Components/Factsheets/View.fs:706 (Value 701-704) | standards/frontend/styleguide.md §2 „Datumsfeld“ | hoch | `Invalid` aus `form.RunsUntil = InvalidDate _` ableiten wie in den Einstellungen.
   Ein gelöschtes Zeichen in einem gültigen „läuft bis“ leert das ganze Feld, im Formular bleibt die ungültige Eingabe. „Speichern“ meldet dann ein falsches Datum an einem leeren Feld. Mit Fehler steht der Hinweis doppelt.
