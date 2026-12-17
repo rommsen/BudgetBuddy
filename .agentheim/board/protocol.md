@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-17 22:05 -- Modeling / Promoted: factsheets-rrdhb - "Sprünge zwischen Steckbrief, Budget und Kassenbuch führen an die falsche Stelle"
+
+**Type:** Modeling / Promote
+**BC:** factsheets
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-17 22:05 -- Modeling / Refined: factsheets-rrdhb - Sprünge zwischen Steckbrief, Budget und Kassenbuch führen an die falsche Stelle
 
 **Type:** Modeling / Refine
