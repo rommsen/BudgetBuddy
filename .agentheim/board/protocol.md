@@ -5,6 +5,26 @@ Newest entries on top.
 
 ---
 
+## 2026-12-17 21:04 -- Bestandsreview: factsheets
+
+**Type:** Review / Bestandsreview
+**Befunde:** hoch 6, mittel 15, niedrig 13
+**Gruppen:** 6
+**Bericht:** .agentheim/knowledge/reviews/2026-12-17-factsheets.md
+**Tasks:** offen
+
+---
+
+## 2026-12-17 21:04 -- Bestandsreview: budgeting
+
+**Type:** Review / Bestandsreview
+**Befunde:** hoch 2, mittel 12, niedrig 6
+**Gruppen:** 5
+**Bericht:** .agentheim/knowledge/reviews/2026-12-17-budgeting.md
+**Tasks:** offen
+
+---
+
 ## 2026-12-17 14:56 -- Work session ended
 
 **Type:** Work / Session end
