@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-17 22:05 -- Modeling / Refined: factsheets-n5b2z - Steckbrief-Formular und Termin zeigen Falsches oder verstecken Fehler
+
+**Type:** Modeling / Refine
+**BC:** factsheets
+**Status after:** backlog
+**Summary:** Datum bleibt beim Tippen stehen, Target auch ohne Steckbrief, Fehler kommen ins Bild, Verlängerung nach der Terminregel. Wartet auf factsheets-grmc9.
+
+---
+
 ## 2026-12-17 22:05 -- Modeling / Promoted: factsheets-grmc9 - "Eingaben und Antworten im Steckbrief-Formular gehen still verloren"
 
 **Type:** Modeling / Promote
