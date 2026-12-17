@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-17 21:40 -- Capture / Captured: budgeting-wjcqg - "Regeln, die noch von der Übernahme aus YNAB ausgehen"
+
+**Type:** Capture
+**BC:** budgeting
+**Filed to:** backlog
+**Summary:** Bestandsreview budgeting 2026-12-17, G2: Regeln, die noch von der Übernahme aus YNAB ausgehen
+
+---
+
 ## 2026-12-17 21:40 -- Capture / Captured: budgeting-tzvbs - "Nach „Minus ausgleichen“ und „decken“ rechnet das Feld Zugewiesen mit dem alten Wert"
 
 **Type:** Capture
