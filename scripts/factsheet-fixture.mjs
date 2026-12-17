@@ -28,7 +28,8 @@ const sheet = (n, o) => ({
   Factsheet: {
     Id: guid(9900 + n), CategoryId: guid(9950 + (o.cat ?? n)), Kind: o.kind, State: o.state ?? "Running",
     Provider: o.provider ?? null, CustomerNumber: o.nr ?? null, RunsUntil: o.until ?? null, RenewsByMonths: o.renew ?? null,
-    NoticePeriod: o.notice ?? null, PortalUrl: o.portal ?? null, CancellationUrl: o.cancel ?? null, Note: o.note ?? null,
+    NoticePeriod: o.notice ?? null, PortalUrl: o.portal ?? null, CancellationUrl: o.cancel ?? null,
+    DocumentsUrl: o.docs ?? null, Note: o.note ?? null,
     PersonId: o.person ?? null, CreatedAt: "2026-12-01T00:00:00", ChangedAt: "2026-12-01T00:00:00",
   },
   CategoryName: o.category, GroupName: o.group, Anchor: "Active",
@@ -54,7 +55,8 @@ export const cancelByIn = cancelBy;
 const FACTSHEETS = () => [
   sheet(1, { category: "Haftpflicht", group: "Versicherungen", kind: "Insurance", provider: "Lindwurm Versicherung", amount: 118,
     rhythm: { Years: 1 }, until: day(16, 3), renew: 12, notice: { Count: 3, Unit: "NoticeMonths" }, nr: "HV-204-118-77",
-    portal: "https://portal.lindwurm.example", cancel: "https://lindwurm.example/kuendigen", note: "Familie, Deckung 10 Mio. €",
+    portal: "https://portal.lindwurm.example", cancel: "https://lindwurm.example/kuendigen",
+    docs: "https://paperless.example/documents?correspondent__id__in=16", note: "Familie, Deckung 10 Mio. €",
     person: PERSONS[0].Id, deadline: cancelBy(16, 3) }),
   sheet(2, { category: "Streaming", group: "Medien + Software", kind: "Subscription", provider: "Kinoflux", amount: 12.99,
     notice: { Count: 1, Unit: "NoticeMonths" }, person: PERSONS[0].Id, deadline: { CancelAnytime: day(31) } }),
@@ -86,10 +88,12 @@ const NOT_NEEDED = () => [cat(12, "Drogerie", "Alltag")];
 
 /// Mockt `FactsheetApi` mit eigenem Stand. `empty`: noch kein Steckbrief (Tweak „leer“ der Skizze). `firstOn`: die
 /// Kategorie-Id des ersten Steckbriefs („Lindwurm Versicherung“), damit ihn die Zeile im Kategorie-Detail einer
-/// Budget-Kategorie zeigt (factsheets-zpdet). Gibt den Stand zurück (`state.saves` zählt die Speicheraufrufe).
-export async function mockFactsheets(page, { empty = false, firstOn = null } = {}) {
+/// Budget-Kategorie zeigt (factsheets-zpdet). `documents: false`: der erste Steckbrief ohne Unterlagen-Link
+/// (factsheets-kc3gf). Gibt den Stand zurück (`state.saves` zählt die Speicheraufrufe).
+export async function mockFactsheets(page, { empty = false, firstOn = null, documents = true } = {}) {
   const all = FACTSHEETS();
   if (firstOn) all[0] = { ...all[0], Factsheet: { ...all[0].Factsheet, CategoryId: firstOn } };
+  if (!documents) all[0] = { ...all[0], Factsheet: { ...all[0].Factsheet, DocumentsUrl: null } };
   const state = {
     factsheets: empty ? [] : all,
     inbox: INBOX(),

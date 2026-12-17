@@ -60,6 +60,8 @@ type Factsheet = {
     NoticePeriod: NoticePeriod option
     PortalUrl: string option
     CancellationUrl: string option
+    /// Unterlagen-Link: der Weg zu den Dokumenten des Vertrags (etwa Paperless), freie Adresse.
+    DocumentsUrl: string option
     Note: string option
     /// „Läuft auf“: die Person aus der Personenliste des Kontexts.
     PersonId: Guid option
@@ -80,6 +82,8 @@ type FactsheetSave = {
     NoticePeriod: NoticePeriod option
     PortalUrl: string option
     CancellationUrl: string option
+    /// Unterlagen-Link: der Weg zu den Dokumenten des Vertrags (etwa Paperless), freie Adresse.
+    DocumentsUrl: string option
     Note: string option
     PersonId: Guid option
 }
@@ -97,6 +101,7 @@ let newFactsheetSave (categoryId: Guid) (kind: FactsheetKind) : FactsheetSave =
       NoticePeriod = None
       PortalUrl = None
       CancellationUrl = None
+      DocumentsUrl = None
       Note = None
       PersonId = None }
 
@@ -267,8 +272,10 @@ let FactsheetCustomerNumberTooLongText = $"Die Kunden- oder Vertragsnummer hat h
 let FactsheetNoteTooLongText = $"Die Notiz hat höchstens {FactsheetNoteMaxLength} Zeichen."
 let FactsheetPortalUrlInvalidText = "Der Portal-Link muss eine vollständige Adresse mit http:// oder https:// sein."
 let FactsheetCancellationUrlInvalidText = "Der Kündigungslink muss eine vollständige Adresse mit http:// oder https:// sein."
+let FactsheetDocumentsUrlInvalidText = "Der Unterlagen-Link muss eine vollständige Adresse mit http:// oder https:// sein."
 let FactsheetPortalUrlTooLongText = $"Der Portal-Link hat höchstens {FactsheetUrlMaxLength} Zeichen."
 let FactsheetCancellationUrlTooLongText = $"Der Kündigungslink hat höchstens {FactsheetUrlMaxLength} Zeichen."
+let FactsheetDocumentsUrlTooLongText = $"Der Unterlagen-Link hat höchstens {FactsheetUrlMaxLength} Zeichen."
 let FactsheetRenewsByMonthsText = $"„Verlängert sich um“ liegt zwischen 1 und {RenewsByMonthsMax} Monaten."
 let FactsheetNoticeNotPositiveText = "Die Kündigungsfrist muss größer als 0 sein."
 let FactsheetNoticeTooLongText = "Die Kündigungsfrist ist höchstens 24 Monate, 104 Wochen oder 730 Tage."

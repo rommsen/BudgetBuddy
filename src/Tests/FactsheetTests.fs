@@ -42,6 +42,7 @@ let private fullSave (categoryId: Guid) (personId: Guid option) : FactsheetSave 
       NoticePeriod = Some { Count = 3; Unit = NoticeMonths }
       PortalUrl = Some "https://portal.example.org/login"
       CancellationUrl = Some "https://example.org/kuendigen"
+      DocumentsUrl = Some "https://paperless.example/documents?correspondent__id__in=16"
       Note = Some "Selbstbeteiligung 150 €"
       PersonId = personId }
 
@@ -68,10 +69,11 @@ let validationTests =
 
         testCase "nur absolute http- und https-Adressen sind als Link erlaubt" <| fun () ->
             for good in [ "https://example.org"; "http://portal.example.org/a?b=c" ] do
-                Expect.isEmpty (errorsOf { valid with PortalUrl = Some good; CancellationUrl = Some good }) good
+                Expect.isEmpty (errorsOf { valid with PortalUrl = Some good; CancellationUrl = Some good; DocumentsUrl = Some good }) good
             for bad in [ "javascript:alert(1)"; "data:text/html,hallo"; "example.org"; "/relativ"; "ftp://example.org"; "mailto:a@example.org"; "https://" ] do
                 Expect.equal (errorsOf { valid with PortalUrl = Some bad }) [ FactsheetPortalUrlInvalidText ] $"Portal {bad}"
                 Expect.equal (errorsOf { valid with CancellationUrl = Some bad }) [ FactsheetCancellationUrlInvalidText ] $"Kündigung {bad}"
+                Expect.equal (errorsOf { valid with DocumentsUrl = Some bad }) [ FactsheetDocumentsUrlInvalidText ] $"Unterlagen {bad}"
 
         testCase "„verlängert sich um“ liegt zwischen 1 und 120 Monaten" <| fun () ->
             for months in [ 1; 120 ] do
@@ -88,10 +90,10 @@ let validationTests =
 
         testCase "Anbieter, Nummer, Links und Notiz werden über ihrer Höchstlänge abgelehnt" <| fun () ->
             let url n = "https://example.org/" + String('a', n - 20)
-            Expect.isEmpty (errorsOf { valid with Provider = Some (String('a', 200)); CustomerNumber = Some (String('1', 200)); PortalUrl = Some (url 2000); CancellationUrl = Some (url 2000); Note = Some (String('n', 4000)) }) "an der Grenze"
+            Expect.isEmpty (errorsOf { valid with Provider = Some (String('a', 200)); CustomerNumber = Some (String('1', 200)); PortalUrl = Some (url 2000); CancellationUrl = Some (url 2000); DocumentsUrl = Some (url 2000); Note = Some (String('n', 4000)) }) "an der Grenze"
             Expect.equal
-                (errorsOf { valid with Provider = Some (String('a', 201)); CustomerNumber = Some (String('1', 201)); PortalUrl = Some (url 2001); CancellationUrl = Some (url 2001); Note = Some (String('n', 4001)) })
-                [ FactsheetProviderTooLongText; FactsheetCustomerNumberTooLongText; FactsheetPortalUrlTooLongText; FactsheetCancellationUrlTooLongText; FactsheetNoteTooLongText ]
+                (errorsOf { valid with Provider = Some (String('a', 201)); CustomerNumber = Some (String('1', 201)); PortalUrl = Some (url 2001); CancellationUrl = Some (url 2001); DocumentsUrl = Some (url 2001); Note = Some (String('n', 4001)) })
+                [ FactsheetProviderTooLongText; FactsheetCustomerNumberTooLongText; FactsheetPortalUrlTooLongText; FactsheetCancellationUrlTooLongText; FactsheetDocumentsUrlTooLongText; FactsheetNoteTooLongText ]
                 "alle zu lang"
 
         testCase "unbekannte Kategorie und unbekannte Person werden gemeldet" <| fun () ->
@@ -114,6 +116,7 @@ let validationTests =
                     RunsUntil = Some (DateTime(2027, 6, 30, 14, 30, 0))
                     PortalUrl = Some " https://example.org/a "
                     CancellationUrl = Some "https://example.org/b  "
+                    DocumentsUrl = Some "  https://example.org/c "
                     Note = Some "  Notiz " }
             Expect.equal
                 (validateFactsheet known Set.empty raw)
@@ -124,6 +127,7 @@ let validationTests =
                         RunsUntil = Some (DateTime(2027, 6, 30))
                         PortalUrl = Some "https://example.org/a"
                         CancellationUrl = Some "https://example.org/b"
+                        DocumentsUrl = Some "https://example.org/c"
                         Note = Some "Notiz" })
                 "normalisiert"
 
@@ -162,8 +166,8 @@ let private idOf (c: Server.Budgeting.CategoryList.ListedCategory) =
 
 let private sheetOn (categoryId: Guid) : Factsheet =
     { Id = Guid.NewGuid(); CategoryId = categoryId; Kind = Free; State = Running; Provider = None; CustomerNumber = None
-      RunsUntil = None; RenewsByMonths = None; NoticePeriod = None; PortalUrl = None; CancellationUrl = None; Note = None
-      PersonId = None; CreatedAt = FactsheetFixture.now; ChangedAt = FactsheetFixture.now }
+      RunsUntil = None; RenewsByMonths = None; NoticePeriod = None; PortalUrl = None; CancellationUrl = None; DocumentsUrl = None
+      Note = None; PersonId = None; CreatedAt = FactsheetFixture.now; ChangedAt = FactsheetFixture.now }
 
 let private emptyLayout : CategoryLayout = { Deactivated = Set.empty; DeactivatedGroups = Set.empty; Orders = Map.empty }
 
@@ -309,6 +313,7 @@ let factsheetTests =
                   NoticePeriod = save.NoticePeriod
                   PortalUrl = save.PortalUrl
                   CancellationUrl = save.CancellationUrl
+                  DocumentsUrl = save.DocumentsUrl
                   Note = save.Note
                   PersonId = save.PersonId
                   CreatedAt = FactsheetFixture.now
@@ -372,10 +377,35 @@ let factsheetTests =
                 view.Factsheet
                 { Id = id; CategoryId = category; Kind = Free; State = Running; Provider = None; CustomerNumber = None
                   RunsUntil = None; RenewsByMonths = None; NoticePeriod = None; PortalUrl = None; CancellationUrl = None
-                  Note = None; PersonId = None; CreatedAt = FactsheetFixture.now; ChangedAt = FactsheetFixture.now }
+                  DocumentsUrl = None; Note = None; PersonId = None; CreatedAt = FactsheetFixture.now; ChangedAt = FactsheetFixture.now }
                 "alles leer"
             Expect.equal view.PersonName None "keine Person"
             Expect.equal view.Deadline NoDeadline "kein Termin"
+
+        testCase "eine Datenbank von vor dem Unterlagen-Link bekommt die Spalte, ihr Steckbrief kommt ohne Unterlagen-Link zurück" <| fun () ->
+            // factsheets-kc3gf: das Schema von factsheets-bzan0 ohne `documents_url`.
+            let anchor, _ = CategoryLayoutFixture.isolated ()
+            use _ = anchor
+            anchor.Execute(
+                """CREATE TABLE factsheets (
+                       factsheet_id TEXT NOT NULL PRIMARY KEY, category_id TEXT NOT NULL, kind TEXT NOT NULL,
+                       state TEXT NOT NULL, provider TEXT, customer_number TEXT, runs_until TEXT, renews_months INTEGER,
+                       notice_count INTEGER, notice_unit TEXT, portal_url TEXT, cancellation_url TEXT, note TEXT,
+                       person_id TEXT, created_at TEXT NOT NULL, changed_at TEXT NOT NULL)""")
+            |> ignore
+            let id = Guid.NewGuid()
+            let category = Guid.NewGuid()
+            anchor.Execute(
+                """INSERT INTO factsheets (factsheet_id, category_id, kind, state, provider, portal_url, created_at, changed_at)
+                   VALUES (@id, @category, 'free', 'running', 'Beispiel GmbH', 'https://portal.example.org',
+                           '2026-12-15T09:00:00.0000000Z', '2026-12-15T09:00:00.0000000Z')""",
+                {| id = string id; category = string category |})
+            |> ignore
+            Server.Factsheets.Persistence.createSchemaOn anchor
+            Server.Factsheets.Persistence.createSchemaOn anchor
+            let stored = Server.Factsheets.Persistence.loadFactsheetsOn anchor |> List.exactlyOne
+            Expect.equal (stored.Id, stored.Provider, stored.PortalUrl) (id, Some "Beispiel GmbH", Some "https://portal.example.org") "Bestand"
+            Expect.equal stored.DocumentsUrl None "ohne Unterlagen-Link"
 
         testCase "Bearbeiten ersetzt den ganzen Steckbrief und behält den Anlagezeitpunkt, Löschen entfernt ihn" <| fun () ->
             let anchor, connect = FactsheetFixture.isolated ()

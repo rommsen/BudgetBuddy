@@ -28,6 +28,7 @@ let createSchemaOn (conn: SqliteConnection) : unit =
                notice_unit      TEXT,
                portal_url       TEXT,
                cancellation_url TEXT,
+               documents_url    TEXT,
                note             TEXT,
                person_id        TEXT,
                created_at       TEXT    NOT NULL,
@@ -45,6 +46,12 @@ let createSchemaOn (conn: SqliteConnection) : unit =
            )"""
     )
     |> ignore
+    // factsheets-kc3gf: `documents_url` für Datenbanken von vor dem Unterlagen-Link. SQLite kennt kein
+    // „ADD COLUMN IF NOT EXISTS“; neue Datenbanken haben die Spalte schon aus dem CREATE TABLE.
+    try
+        conn.Execute("ALTER TABLE factsheets ADD COLUMN documents_url TEXT") |> ignore
+    with :? SqliteException as ex when ex.Message.Contains("duplicate column name") ->
+        ()
 
 /// `createSchemaOn` auf der Datenbank der Anwendung, beim Start (`Program.fs`).
 let initializeFactsheetsSchema () =
@@ -120,6 +127,7 @@ type private FactsheetRow = {
     notice_unit: string option
     portal_url: string option
     cancellation_url: string option
+    documents_url: string option
     note: string option
     person_id: string option
     created_at: string
@@ -141,6 +149,7 @@ let private factsheetOfRow (r: FactsheetRow) : Factsheet =
         | _ -> None
       PortalUrl = r.portal_url
       CancellationUrl = r.cancellation_url
+      DocumentsUrl = r.documents_url
       Note = r.note
       PersonId = r.person_id |> Option.map Guid.Parse
       CreatedAt = instantOfText r.created_at
@@ -160,6 +169,7 @@ let private factsheetParameters (id: Guid) (save: FactsheetSave) (createdAt: Dat
        notice_unit = save.NoticePeriod |> Option.map (fun n -> unitText n.Unit) |> Option.toObj
        portal_url = Option.toObj save.PortalUrl
        cancellation_url = Option.toObj save.CancellationUrl
+       documents_url = Option.toObj save.DocumentsUrl
        note = Option.toObj save.Note
        person_id = save.PersonId |> Option.map string |> Option.toObj
        created_at = instantText createdAt
@@ -173,7 +183,7 @@ let private factsheetParameters (id: Guid) (save: FactsheetSave) (createdAt: Dat
 let loadFactsheetsOn (conn: SqliteConnection) : Factsheet list =
     conn.Query<FactsheetRow>(
         """SELECT factsheet_id, category_id, kind, state, provider, customer_number, runs_until, renews_months, notice_count,
-                  notice_unit, portal_url, cancellation_url, note, person_id, created_at, changed_at
+                  notice_unit, portal_url, cancellation_url, documents_url, note, person_id, created_at, changed_at
            FROM factsheets"""
     )
     |> Seq.map factsheetOfRow
@@ -183,7 +193,7 @@ let loadFactsheetsOn (conn: SqliteConnection) : Factsheet list =
 let tryLoadFactsheetOn (conn: SqliteConnection) (id: Guid) : Factsheet option =
     conn.Query<FactsheetRow>(
         """SELECT factsheet_id, category_id, kind, state, provider, customer_number, runs_until, renews_months, notice_count,
-                  notice_unit, portal_url, cancellation_url, note, person_id, created_at, changed_at
+                  notice_unit, portal_url, cancellation_url, documents_url, note, person_id, created_at, changed_at
            FROM factsheets WHERE factsheet_id = @id""",
         {| id = string id |}
     )
@@ -194,10 +204,10 @@ let tryLoadFactsheetOn (conn: SqliteConnection) (id: Guid) : Factsheet option =
 let insertFactsheetOn (conn: SqliteConnection) (tx: SqliteTransaction) (id: Guid) (save: FactsheetSave) (at: DateTime) : unit =
     conn.Execute(
         """INSERT INTO factsheets (factsheet_id, category_id, kind, state, provider, customer_number, runs_until, renews_months, notice_count,
-                  notice_unit, portal_url, cancellation_url, note, person_id, created_at, changed_at)
+                  notice_unit, portal_url, cancellation_url, documents_url, note, person_id, created_at, changed_at)
            VALUES (@factsheet_id, @category_id, @kind, @state, @provider,
              @customer_number, @runs_until, @renews_months, @notice_count, @notice_unit, @portal_url, @cancellation_url,
-             @note, @person_id, @created_at, @changed_at)""",
+             @documents_url, @note, @person_id, @created_at, @changed_at)""",
         factsheetParameters id save at at,
         tx
     )
@@ -210,7 +220,7 @@ let updateFactsheetOn (conn: SqliteConnection) (tx: SqliteTransaction) (id: Guid
         """UPDATE factsheets SET category_id = @category_id, kind = @kind, state = @state, provider = @provider,
                customer_number = @customer_number, runs_until = @runs_until, renews_months = @renews_months,
                notice_count = @notice_count, notice_unit = @notice_unit, portal_url = @portal_url,
-               cancellation_url = @cancellation_url, note = @note, person_id = @person_id, changed_at = @changed_at
+               cancellation_url = @cancellation_url, documents_url = @documents_url, note = @note, person_id = @person_id, changed_at = @changed_at
            WHERE factsheet_id = @factsheet_id""",
         factsheetParameters id save at at,
         tx

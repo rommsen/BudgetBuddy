@@ -367,6 +367,7 @@ type FormField =
     | NoticeField
     | PortalField
     | CancellationField
+    | DocumentsField
     | NoteField
     | PersonField
 
@@ -391,6 +392,7 @@ type FactsheetForm = {
     NoticeUnit: NoticeUnit
     PortalUrl: string
     CancellationUrl: string
+    DocumentsUrl: string
     Note: string
     PersonId: Guid option
     /// Meldungen am Feld, alle auf einmal.
@@ -414,6 +416,7 @@ let newForm (categoryId: Guid option) : FactsheetForm =
       NoticeUnit = NoticeMonths
       PortalUrl = ""
       CancellationUrl = ""
+      DocumentsUrl = ""
       Note = ""
       PersonId = None
       Errors = Map.empty
@@ -438,6 +441,7 @@ let formOf (factsheet: Factsheet) : FactsheetForm =
       NoticeUnit = factsheet.NoticePeriod |> Option.map (fun n -> n.Unit) |> Option.defaultValue NoticeMonths
       PortalUrl = text factsheet.PortalUrl
       CancellationUrl = text factsheet.CancellationUrl
+      DocumentsUrl = text factsheet.DocumentsUrl
       Note = text factsheet.Note
       PersonId = factsheet.PersonId
       Errors = Map.empty
@@ -496,6 +500,7 @@ let fieldOfError (message: string) : FormField option =
     elif message = FactsheetPortalUrlInvalidText || message = FactsheetPortalUrlTooLongText then Some PortalField
     elif message = FactsheetCancellationUrlInvalidText || message = FactsheetCancellationUrlTooLongText then
         Some CancellationField
+    elif message = FactsheetDocumentsUrlInvalidText || message = FactsheetDocumentsUrlTooLongText then Some DocumentsField
     elif message = FactsheetNoteTooLongText then Some NoteField
     else None
 
@@ -512,6 +517,7 @@ let formToSave (form: FactsheetForm) : Result<FactsheetSave, string list> =
     let customerNumber = optionalText form.CustomerNumber
     let portal = optionalText form.PortalUrl
     let cancellation = optionalText form.CancellationUrl
+    let documents = optionalText form.DocumentsUrl
     let note = optionalText form.Note
     let renews = parseWholeNumber form.RenewsByMonths
     let noticeCount = parseWholeNumber form.NoticeCount
@@ -544,6 +550,7 @@ let formToSave (form: FactsheetForm) : Result<FactsheetSave, string list> =
           | Ok _ -> ()
           yield! urlErrors FactsheetPortalUrlInvalidText FactsheetPortalUrlTooLongText portal
           yield! urlErrors FactsheetCancellationUrlInvalidText FactsheetCancellationUrlTooLongText cancellation
+          yield! urlErrors FactsheetDocumentsUrlInvalidText FactsheetDocumentsUrlTooLongText documents
           yield! tooLong FactsheetNoteMaxLength FactsheetNoteTooLongText note ]
     match errors, form.CategoryId, renews, noticeCount with
     | [], Some categoryId, Ok renewsValue, Ok noticeValue ->
@@ -562,6 +569,7 @@ let formToSave (form: FactsheetForm) : Result<FactsheetSave, string list> =
               NoticePeriod = noticeValue |> Option.map (fun count -> { Count = count; Unit = form.NoticeUnit })
               PortalUrl = portal
               CancellationUrl = cancellation
+              DocumentsUrl = documents
               Note = note
               PersonId = form.PersonId }
     | _ -> Error errors
@@ -605,6 +613,7 @@ type FormChange =
     | SetNoticeUnit of NoticeUnit
     | SetPortalUrl of string
     | SetCancellationUrl of string
+    | SetDocumentsUrl of string
     | SetNote of string
     | SetPerson of Guid option
 
@@ -622,6 +631,7 @@ let applyChange (change: FormChange) (form: FactsheetForm) : FactsheetForm =
     | SetNoticeUnit unit -> { form with NoticeUnit = unit }
     | SetPortalUrl text -> { form with PortalUrl = text }
     | SetCancellationUrl text -> { form with CancellationUrl = text }
+    | SetDocumentsUrl text -> { form with DocumentsUrl = text }
     | SetNote text -> { form with Note = text }
     | SetPerson personId -> { form with PersonId = personId }
 

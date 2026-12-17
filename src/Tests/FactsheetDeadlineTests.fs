@@ -29,6 +29,7 @@ let private factsheet (state: FactsheetState) (until: DateTime option) : Factshe
       NoticePeriod = months 3
       PortalUrl = None
       CancellationUrl = None
+      DocumentsUrl = None
       Note = None
       PersonId = None
       CreatedAt = today

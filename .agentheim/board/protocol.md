@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-17 09:13 -- Task verified and completed: factsheets-kc3gf - "Unterlagen-Link am Steckbrief: eigenes Feld für den Weg zu den Dokumenten (Paperless), neben Portal-Link und Kündigungslink"
+
+**Type:** Work / Task completion
+**Task:** factsheets-kc3gf - "Unterlagen-Link am Steckbrief: eigenes Feld für den Weg zu den Dokumenten (Paperless), neben Portal-Link und Kündigungslink"
+**Summary:** Unterlagen-Link als drittes Link-Feld am Steckbrief
+**Duration:** 36m
+**Verification:** PASS (iteration 1)
+**Files changed:** 12
+**Tests added:** 1
+**ADRs written:** none
+
+---
+
 ## 2026-12-17 08:45 -- Batch started: [factsheets-kc3gf]
 
 **Type:** Work / Batch start

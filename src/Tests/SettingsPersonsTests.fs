@@ -35,6 +35,7 @@ let private factsheetFor (personId: Guid option) (n: int) : FactsheetView =
           NoticePeriod = None
           PortalUrl = None
           CancellationUrl = None
+          DocumentsUrl = None
           Note = None
           PersonId = personId
           CreatedAt = now

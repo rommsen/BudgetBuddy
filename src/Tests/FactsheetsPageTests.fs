@@ -25,7 +25,7 @@ let private ok (label: string) (result: Result<'T, 'E>) : 'T =
 let private sheet (categoryId: Guid) (kind: FactsheetKind) (state: FactsheetState) (provider: string) : Factsheet =
     { Id = Guid.NewGuid(); CategoryId = categoryId; Kind = kind; State = state; Provider = Some provider
       CustomerNumber = None; RunsUntil = None; RenewsByMonths = None; NoticePeriod = None; PortalUrl = None
-      CancellationUrl = None; Note = None; PersonId = None; CreatedAt = today; ChangedAt = today }
+      CancellationUrl = None; DocumentsUrl = None; Note = None; PersonId = None; CreatedAt = today; ChangedAt = today }
 
 let private viewOf (group: string) (deadline: Deadline) (f: Factsheet) : FactsheetView =
     { Factsheet = f; CategoryName = Some "Kategorie"; GroupName = Some group; Anchor = Active; Target = None
@@ -174,6 +174,7 @@ let private filledForm (categoryId: Guid) : FactsheetForm =
         NoticeUnit = NoticeMonths
         PortalUrl = "https://portal.example.org/login"
         CancellationUrl = "https://example.org/kuendigen"
+        DocumentsUrl = "https://paperless.example/documents?correspondent__id__in=16"
         Note = "Selbstbeteiligung 150 €" }
 
 [<Tests>]
@@ -195,6 +196,8 @@ let formTests =
                   FactsheetPortalUrlTooLongText, PortalField
                   FactsheetCancellationUrlInvalidText, CancellationField
                   FactsheetCancellationUrlTooLongText, CancellationField
+                  FactsheetDocumentsUrlInvalidText, DocumentsField
+                  FactsheetDocumentsUrlTooLongText, DocumentsField
                   FactsheetNoteTooLongText, NoteField ]
             for text, field in texts do
                 Expect.equal (fieldOfError text) (Some field) text
@@ -207,7 +210,8 @@ let formTests =
                     RunsUntil = DateField.InvalidDate "31.13.2027"
                     RenewsByMonths = "-1"
                     NoticeCount = "drei"
-                    PortalUrl = "javascript:alert(1)" }
+                    PortalUrl = "javascript:alert(1)"
+                    DocumentsUrl = "paperless.example/documents" }
             match formToSave form with
             | Ok _ -> failtest "Fehler erwartet"
             | Error messages ->
@@ -215,7 +219,7 @@ let formTests =
                 let fields = checkedForm.Errors |> Map.toList |> List.map fst |> Set.ofList
                 Expect.equal
                     fields
-                    (Set.ofList [ CategoryField; ProviderField; RunsUntilField; RenewsField; NoticeField; PortalField ])
+                    (Set.ofList [ CategoryField; ProviderField; RunsUntilField; RenewsField; NoticeField; PortalField; DocumentsField ])
                     "jedes Feld mit Fehler"
                 Expect.equal checkedForm.PortalUrl "javascript:alert(1)" "Eingabe bleibt"
                 Expect.equal checkedForm.NoticeCount "drei" "Eingabe bleibt"
@@ -252,6 +256,7 @@ let formTests =
                 { Id = Guid.NewGuid(); CategoryId = categoryId; Kind = save.Kind; State = save.State; Provider = save.Provider
                   CustomerNumber = save.CustomerNumber; RunsUntil = save.RunsUntil; RenewsByMonths = save.RenewsByMonths
                   NoticePeriod = save.NoticePeriod; PortalUrl = save.PortalUrl; CancellationUrl = save.CancellationUrl
+                  DocumentsUrl = save.DocumentsUrl
                   Note = save.Note; PersonId = save.PersonId; CreatedAt = today; ChangedAt = today }
             let again = formToSave (formOf stored) |> ok "wieder"
             Expect.equal again { save with Id = Some stored.Id } "Rundlauf über das Formular"
@@ -764,7 +769,10 @@ let boundaryTests =
                   "Portal 2000", ({ baseForm with PortalUrl = url 2000 }, { baseSave with PortalUrl = Some (url 2000) })
                   "Portal 2001", ({ baseForm with PortalUrl = url 2001 }, { baseSave with PortalUrl = Some (url 2001) })
                   "Kündigen 2000", ({ baseForm with CancellationUrl = url 2000 }, { baseSave with CancellationUrl = Some (url 2000) })
-                  "Kündigen 2001", ({ baseForm with CancellationUrl = url 2001 }, { baseSave with CancellationUrl = Some (url 2001) }) ]
+                  "Kündigen 2001", ({ baseForm with CancellationUrl = url 2001 }, { baseSave with CancellationUrl = Some (url 2001) })
+                  "Unterlagen 2000", ({ baseForm with DocumentsUrl = url 2000 }, { baseSave with DocumentsUrl = Some (url 2000) })
+                  "Unterlagen 2001", ({ baseForm with DocumentsUrl = url 2001 }, { baseSave with DocumentsUrl = Some (url 2001) })
+                  "Unterlagen ohne Schema", ({ baseForm with DocumentsUrl = "paperless.example" }, { baseSave with DocumentsUrl = Some "paperless.example" }) ]
             for label, (form, raw) in rows do
                 let server = Server.Validation.validateFactsheet (Set.singleton categoryId) Set.empty raw
                 match formToSave form, server with

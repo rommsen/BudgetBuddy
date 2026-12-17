@@ -1114,6 +1114,7 @@ let normalizeFactsheetSave (save: FactsheetSave) : FactsheetSave =
         RunsUntil = save.RunsUntil |> Option.map (fun d -> d.Date)
         PortalUrl = trimmedText save.PortalUrl
         CancellationUrl = trimmedText save.CancellationUrl
+        DocumentsUrl = trimmedText save.DocumentsUrl
         Note = trimmedText save.Note }
 
 /// Nur absolute `http`- und `https`-Adressen mit Host. `javascript:`, `data:` und alles andere fallen durch, damit nie
@@ -1170,6 +1171,7 @@ let validateFactsheet (knownCategories: Set<Guid>) (knownPersons: Set<Guid>) (ra
           yield! noticeErrors save.NoticePeriod
           yield! urlErrors FactsheetPortalUrlInvalidText FactsheetPortalUrlTooLongText save.PortalUrl
           yield! urlErrors FactsheetCancellationUrlInvalidText FactsheetCancellationUrlTooLongText save.CancellationUrl
+          yield! urlErrors FactsheetDocumentsUrlInvalidText FactsheetDocumentsUrlTooLongText save.DocumentsUrl
           yield! tooLong FactsheetNoteMaxLength FactsheetNoteTooLongText save.Note ]
     if errors.IsEmpty then Ok save else Error errors
 
