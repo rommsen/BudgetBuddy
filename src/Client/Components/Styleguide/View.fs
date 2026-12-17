@@ -2896,6 +2896,18 @@ let private navigationSection =
             prop.custom ("data-ds-group", "Components")
             prop.className "space-y-4"
             prop.children [
+                // design-system-x1abn: Buddys Kopf aus dem Master, als Kachel; die Marke mit Schriftzug steht in der Seitenleiste darunter.
+                subTitle "Zeichen der Marke (Navigation.brandMark): Buddys Kopf in 24, 30 und 64 px"
+                Html.div [
+                    prop.className "flex items-end gap-6"
+                    prop.children [
+                        for size, label in [ Navigation.MarkSmall, "24 px"; Navigation.MarkSide, "30 px, Seitenleiste"; Navigation.MarkLarge, "64 px" ] do
+                            Html.div [
+                                prop.className "flex flex-col items-start gap-2"
+                                prop.children [ Navigation.brandMark size; caption label ]
+                            ]
+                    ]
+                ]
                 subTitle "Seitenleiste (ab 1024 px)"
                 Navigation.sidebarPreview demoProps
                 subTitle "Rail (768 bis 1023 px)"

@@ -192,8 +192,36 @@ let rail (props: Props) =
 // Seitenleiste (ab 1024 px)
 // ============================================
 
-/// Die Marke: Zeichen 30 × 30 px mit Akzentrand, „BudgetBuddy“ in der Display-Schrift 17 px. Bis
-/// `design-system-x1abn` (Logo und Icon) steht das Zeichen „B“ statt des Buddy-Bilds.
+/// Größe des Zeichens: 24, 30 (Seitenleiste) oder 64 px. Unter 64 px steht nur der Kopf, nie die ganze Figur.
+type BrandMarkSize =
+    | MarkSmall
+    | MarkSide
+    | MarkLarge
+
+/// Das Zeichen der Marke: Buddys Kopf, eng zugeschnitten aus `buddy-kopf-2048.jpeg` (`npm run brand:icons`), als
+/// Kachel mit dem Grund der App und Akzentrand (ADR 0087, Nachtrag 2026-11-08). Das Bild wird nicht freigestellt
+/// oder umgefärbt; 64 px und 128 px liegen unter `public/brand/`, der Browser wählt nach Pixeldichte.
+let brandMark (size: BrandMarkSize) =
+    let sizeClass, displayPx =
+        match size with
+        | MarkSmall -> BrandMark.small, 24
+        | MarkSide -> BrandMark.side, 30
+        | MarkLarge -> BrandMark.large, 64
+    Html.span [
+        prop.ariaHidden true
+        prop.className $"{sizeClass} shrink-0 overflow-hidden {BrandMark.radius} border {Borders.accent} {Backgrounds.void'} flex"
+        prop.children [
+            Html.img [
+                prop.src "/brand/buddy-kopf-64.png"
+                prop.custom ("srcSet", "/brand/buddy-kopf-64.png 64w, /brand/buddy-kopf-128.png 128w")
+                prop.custom ("sizes", $"{displayPx}px")
+                prop.alt ""
+                prop.className "block w-full h-full"
+            ]
+        ]
+    ]
+
+/// Die Marke: Zeichen 30 × 30 px (`brandMark MarkSide`), „BudgetBuddy“ in der Display-Schrift 17 px, „Buddy“ im Akzent.
 let private brand (onClick: unit -> unit) =
     Html.button [
         prop.type' "button"
@@ -202,11 +230,7 @@ let private brand (onClick: unit -> unit) =
         prop.className $"flex items-center gap-2.5 px-2 pt-1 pb-[18px] text-left {Fonts.display} {FontWeights.semibold} {FontSizes.brand}"
         prop.onClick (fun _ -> onClick ())
         prop.children [
-            Html.span [
-                prop.ariaHidden true
-                prop.className $"w-[30px] h-[30px] shrink-0 rounded-sm border border-accent {Backgrounds.surface} flex items-center justify-center {Colors.accent}"
-                prop.text "B"
-            ]
+            brandMark MarkSide
             Html.span [
                 prop.className Colors.textPrimary
                 prop.children [ Html.text "Budget"; Html.span [ prop.className Colors.accent; prop.text "Buddy" ] ]

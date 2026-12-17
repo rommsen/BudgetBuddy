@@ -32,7 +32,6 @@ Geschnitten und priorisiert wird im Refinement.
 - PC-Statusspalte im Kassenbuch: „zu prüfen“ plus ein zweites Kennzeichen stößt an den Betrag (Zeilen „Rückfrage und Prüfung“, „Markiert und zu prüfen“ im Sweep-Zustand `kassenbuch` bei 1440); der Sweep meldet es nicht. Schon vorher so eng.
 - `Loading.neonPulse` und `Loading.progressBar` glühen noch; nach ADR 0087 Punkt 6 nur Hauptaktion und Rückmeldung.
 - Styleguide §1 („Glow … positive Beträge, fokussierte Karten“, „Neon-Akzente“) auf ADR 0087 bringen.
-- App-Icons (`src/Client/public/icon-master.svg`, `favicon.svg`, Raster unter `public/icons/`) tragen noch den alten Verlauf Teal→Grün→Orange.
 - `Detail.amount` und `MultiSelect.amountClassName` haben keinen eigenen Test auf die neutrale Betragsfarbe (Verifier dak16).
 
 ## Aus dem Review-Lauf nach design-system-dak16 (2026-11-08)
@@ -105,3 +104,6 @@ Geschnitten und priorisiert wird im Refinement.
 - Review-Lauf 2026-12-16 (factsheets-rxszj, Fix-Agent zur Invariante 16): Mit allen abschneidenden Vorfahren statt nur dem Elternelement meldet die neue Invariante 16 (`measureFocusClip`, Fokusring abgeschnitten) 115 ältere Fälle in rund 20 Zuständen: Karten oder Panels mit `overflow-hidden`/`clip` schneiden den Ring von Zeilen am Rand ab (Kategorien `categories-row-name`, `group-choice`; Regeln `rule-row`, `rule-move-up`; Budget-Inspektor `detail-entry`; Historie-Filter; `target-check-group-toggle`; `detail-external-link`). Nur Tastaturbedienung betroffen. Ring nach innen (`outline-offset` negativ) oder Abschneiden lösen, danach die Invariante auf alle Vorfahren ausweiten.
 - Review-Lauf 2026-12-16 (factsheets-zpdet, Fix-Agent): **Fuß des Panels neben der Liste unter dem Bildrand.** Auf Budget und Kassenbuch ragt das Panel am PC in Ruhelage unter den Bildrand (1440 × 900: Unterkante 956 px im Budget, 905 px im Kassenbuch, bei 1024 und 1280 px 921 px), erst nach dem Scrollen haftet es ganz im Bild. `.list-panel` rechnet mit `--list-panel-top`, das die Köpfe dieser Seiten nicht trifft. Messskripte `/private/tmp/claude-501/s/316614800071/scratchpad/rv/panel-base.mjs`, `ledger-base.mjs`.
 - Review-Lauf 2026-12-17 (design-system-mwbje, review-tests): Invariante 17 (Hand-Cursor) lässt Elemente mit `pointer-events: none` aus (`scripts/layout-invariants.mjs`, Block 17), ohne Gegenbeweis. Fällt die Auslassung weg, wird der Sweep nur rot, wenn ein Zustand zufällig so ein Element zeigt. Einen Teil im Gegenbeweis zu Invariante 17 ergänzen (Sprung-Zeile mit `pointer-events: none` und `cursor: default`, keine Meldung).
+
+## Aus design-system-x1abn (2026-12-17, Buddy als Marke)
+- README design-system: Überschrift „App-Mark / Branding (design-system-008, 2026-06-19)“ und der Satz zu `infra-002` im Bullet `theme_color` sind Historie, beim nächsten Bestandsreview straffen.
