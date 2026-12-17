@@ -4,7 +4,10 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-17 15:45. Zuletzt deployt am 2026-12-17 10:05 auf Romans Auftrag (Stand c47150f4, über
+Zuletzt aktualisiert: 2026-12-17 15:05. Zuletzt deployt am 2026-12-17 15:02 auf Romans Auftrag (Stand e720ce26, über
+`scripts/deploy.sh`, Sweeps 63/63 grün): design-system-mwbje und design-system-x1abn samt Review-Fixes; Messzeilen
+gesichert (6 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261217-1502.log`), alle Container healthy, Egress
+des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-17 10:05 (Stand c47150f4, über
 `scripts/deploy.sh`, Sweeps grün): factsheets-kc3gf samt Review-Fixes; alle Container healthy, Egress des Sidecars nur
 fints.ing.de:443, nicht nach GitHub gepusht. Danach den Paperless-Link im ersten Steckbrief ins Feld „Unterlagen-Link“
 verschoben. Davor am 2026-12-16 18:55 (Stand d976a668,
@@ -38,7 +41,8 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   1 Zeile in die Kann-Sammlung design-system. Gate auf `main`: VERIFY: PASS (dotnet 7654, node 539), Sweeps 63/63 im
   Verifier. Drei Punkte in der Prüfliste (Marke und App-Symbol am Gerät, Saum am Schein der Flamme, 24 px behalten?).
   Nicht deployt.
-  **Nächster Schritt:** Prüfliste ansehen (auch die Punkte vom Mittag), danach Deploy auf Auftrag.
+  Deployt um 15:02 (e720ce26).
+  **Nächster Schritt:** Prüfliste ansehen (auch die Punkte vom Mittag), Buddy am Handy als App-Symbol prüfen.
   `/architecture-review budgeting` bleibt fällig.
 
 - **2026-12-17 mittags (Hand-Cursor und Hover):** Romans Rückmeldung zu den Sprung-Zeilen ohne Hover als
