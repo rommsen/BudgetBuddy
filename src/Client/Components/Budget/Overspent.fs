@@ -334,6 +334,26 @@ type Msg =
     | UndoAnswered of call: int * Result<ApplyReport, string>
     | UndoLost of call: int
 
+/// Startet die Nachricht einen Aufruf? Dann wartet sie auf ruhendes Zuweisen (`Moves.moveGate`).
+let startsCall (msg: Msg) : bool =
+    match msg with
+    | Cover
+    | UndoCover -> true
+    | CoverAnswered _
+    | CoverCallLost _
+    | UndoAnswered _
+    | UndoLost _ -> false
+
+/// Welchen Aufruf die Nachricht beendet und womit; ohne Ergebnis brach er ab.
+let answeredCall (msg: Msg) : (int * Result<ApplyReport, string> option) option =
+    match msg with
+    | CoverAnswered (call, result)
+    | UndoAnswered (call, result) -> Some (call, Some result)
+    | CoverCallLost call
+    | UndoLost call -> Some (call, None)
+    | Cover
+    | UndoCover -> None
+
 /// Was die Seite nach `update` tun soll.
 type Effect =
     | SendCover of call: int * month: string * AssignManyRequest

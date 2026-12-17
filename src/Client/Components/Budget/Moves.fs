@@ -52,8 +52,13 @@ let entryDropped (before: Model) (after: Model) : bool =
     let entry (model: Model) = model.TabMoney |> Option.bind (fun tab -> tab.Entry)
     (entry before).IsSome && (entry after).IsNone
 
-/// Läuft gerade eine Bewegung, aus dem Tab, über "Erneut senden" oder über Targets anwenden?
-let moveRunning (model: Model) : bool =
+/// Läuft ein Aufruf über `assignMany`, aus „Minus ausgleichen“ oder „decken“, auch aus einem geschlossenen Sheet?
+let private assignManyRunning (model: Model) : bool =
+    model.BalancePending.IsSome || model.CoverPending.IsSome
+
+/// Läuft eine Bewegung, unter der der Inspektor stehen bleibt: aus dem Tab, über "Erneut senden" oder über Targets
+/// anwenden?
+let private holdingMoveRunning (model: Model) : bool =
     model.MoveInFlight <> NoMoveCall
     || (model.OpenRetries |> List.exists (fun r -> r.State = RetryRunning))
     || model.WriteBackRetry.IsSome
@@ -61,6 +66,10 @@ let moveRunning (model: Model) : bool =
         | Applying _ -> true
         | ApplyDone applied -> applied.Retrying
         | _ -> false)
+
+/// Läuft gerade irgendeine Bewegung?
+let moveRunning (model: Model) : bool =
+    holdingMoveRunning model || assignManyRunning model
 
 /// Warum gerade keine Bewegung startet.
 type MoveBlock =
@@ -82,9 +91,10 @@ type MoveGate =
     | Blocked of MoveBlock
 
 /// Der erste Grund zählt. Eine offene Eingabe wird auch unter einem offenen Bericht zuerst gespeichert,
-/// nur vor dem Monatswechsel gibt sie nach: In einen wechselnden Monat geht nichts hinaus.
-let moveGate (model: Model) : MoveGate =
-    if moveRunning model then
+/// nur vor dem Monatswechsel gibt sie nach: In einen wechselnden Monat geht nichts hinaus. `running`: welche laufenden
+/// Bewegungen zählen.
+let private gateWhile (running: Model -> bool) (model: Model) : MoveGate =
+    if running model then
         Blocked CallRunning
     elif not (List.isEmpty model.AssignQueue) then
         Blocked AssignQueued
@@ -97,6 +107,8 @@ let moveGate (model: Model) : MoveGate =
         | ApplyDone _
         | ApplyFailed _ -> Blocked ReportOpen
         | _ -> Free
+
+let moveGate (model: Model) : MoveGate = gateWhile moveRunning model
 
 /// Dürfen "Erneut senden" und der Dialog Targets starten? Sie schreiben nicht aus dem Tab: Weder der
 /// Monatswechsel noch ihr eigener Bericht hält sie auf, eine offene Eingabe speichert der Tipp.
@@ -116,9 +128,11 @@ let canSend (model: Model) : bool =
 /// Die gelbe Zeile im Sheet, wenn ein Tipp eine Bewegung nicht starten kann.
 let moveBlockedText = "Eine Verschiebung läuft noch. Gleich noch einmal versuchen."
 
-/// Bleibt der Inspektor stehen? Das Feld Zugewiesen und alle Wege hinaus warten dann.
+/// Bleibt der Inspektor stehen? Das Feld Zugewiesen und alle Wege hinaus warten dann. „Minus ausgleichen“ und „decken“
+/// zählen hier nicht: Monat, Kategorie und Seite lassen sich währenddessen wechseln (Entscheidung Roman 2026-12-05,
+/// budgeting-vk926), gesperrt sind nur Feld und andere Bewegungen (`moveGate`, budgeting-tzvbs).
 let inspectorBusy (model: Model) : bool =
-    match moveGate model with
+    match gateWhile holdingMoveRunning model with
     | Blocked CallRunning
     | Blocked ReportOpen -> true
     | _ -> false
@@ -141,6 +155,7 @@ let inputActive (model: Model) : bool =
         || tab.Transfer.Counterpart.IsSome
     (model.TabMoney |> Option.exists tabActive)
     || inspectorBusy model
+    || moveRunning model
     || not (List.isEmpty model.AssignQueue)
 
 // ============================================
@@ -191,7 +206,7 @@ let assignPreview (month: BudgetMonth) (category: BudgetCategory) (tab: MoneyTab
 
 let private editEntry (text: BudgetCategory -> AssignEntry option -> AssignText option) (model: Model) : Model =
     match model.TabMoney, model.Month with
-    | Some tab, Success month when not (monthChanging model) ->
+    | Some tab, Success month when not (monthChanging model) && model.Freshness <> MonthUnclear ->
         match findCategory month tab.CategoryId with
         | Some category ->
             match text category tab.Entry with
@@ -208,7 +223,7 @@ let private editEntry (text: BudgetCategory -> AssignEntry option -> AssignText 
         | None -> model
     | _ -> model
 
-/// Eingabe im Feld. Während eines Monatswechsels nimmt es keine an.
+/// Eingabe im Feld. Während eines Monatswechsels und auf einem unklaren Stand nimmt es keine an.
 let typeAssign (text: string) (model: Model) : Model =
     editEntry (fun _ _ -> Some (Typed text)) model
 
@@ -221,11 +236,15 @@ let stepAssign (delta: decimal) (model: Model) : Model =
             | Some current -> entryValue current |> Option.map (fun value -> Exact (value + delta)))
         model
 
-/// Nimmt das Feld gerade keine Eingabe an? Während eines Monatswechsels und solange der Inspektor
-/// stehen bleibt: Eine Zuweisung ist absolut und überschriebe die Bewegung (ADR 0078 Punkt 5). Eine
-/// laufende Schlange sperrt das Feld nicht.
+/// Wartet das Feld auf eine Bewegung? Eine Zuweisung ist absolut und überschriebe sie (ADR 0078 Punkt 5). Eine laufende
+/// Schlange sperrt das Feld nicht.
+let assignFieldWaits (model: Model) : bool =
+    inspectorBusy model || moveRunning model
+
+/// Nimmt das Feld gerade keine Eingabe an? Während einer Bewegung, während eines Monatswechsels und auf einem unklaren
+/// Stand (`MonthUnclear`).
 let assignFieldReadOnly (model: Model) : bool =
-    monthChanging model || inspectorBusy model
+    monthChanging model || model.Freshness = MonthUnclear || assignFieldWaits model
 
 /// Esc: das Feld zeigt wieder den Stand.
 let discardEntry (model: Model) : Model =

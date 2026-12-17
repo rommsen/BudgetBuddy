@@ -544,17 +544,18 @@ let private pageTests =
         }
         // Review-Fund budgeting-q8m4z: die Antwort war nur an den Monat gebunden. Senden, Schließen, im selben Monat neu
         // öffnen und wieder senden: die Antwort von Lauf 1 wurde der Bericht von Lauf 2, Rückgängig kehrte Lauf 2 um.
+        // Seit budgeting-tzvbs sendet die Seite keinen zweiten Lauf, solange einer läuft (`moveGate`). Die Nummer je Aufruf
+        // gilt weiter und steht hier am reinen `Balance.update`.
         test "Eine Antwort gilt nur ihrem Aufruf, auch wenn das Sheet im selben Monat wieder offen ist und neu sendet" {
-            let first = budgetRun [ openMsg; bm (TextChanged (restaurant.Id, "92")); bm Submit ] loaded
-            let firstCall = first.BalanceCalls
-            let second = budgetRun [ bm Close; openMsg; bm (TextChanged (holiday.Id, "40")); bm Submit ] first
-            Expect.notEqual second.BalanceCalls firstCall "eigene Nummer"
-            let late = budgetRun [ bm (Answered (firstCall, Ok (reportOf [ restaurant, 92m, Written ]))) ] second
-            Expect.isTrue (late.Balance |> Option.exists (fun s -> s.Run.IsNone && s.Call <> BalanceIdle)) "Lauf 2 wartet weiter"
-            Expect.equal late.Freshness Components.Budget.Types.MonthStale "die späte Antwort liest den Monat neu"
-            let own = budgetRun [ bm (Answered (second.BalanceCalls, Ok (reportOf [ holiday, 40m, Written ]))) ] late
+            let secondSheet = Some { openSheet monthKey with Texts = texts [ holiday, "40" ] }
+            let second, _ = stepsWith (ctxAt 2) [ Submit ] secondSheet
+            let late, effects = stepsWith (ctxAt 3) [ Answered (1, Ok (reportOf [ restaurant, 92m, Written ])) ] second
+            Expect.equal late second "Lauf 2 wartet weiter"
+            Expect.isTrue (late |> Option.exists (fun s -> s.Run.IsNone && s.Call <> BalanceIdle)) "ohne fremden Bericht"
+            Expect.isTrue (stale effects) "die späte Antwort liest den Monat neu"
+            let own, _ = stepsWith (ctxAt 3) [ Answered (2, Ok (reportOf [ holiday, 40m, Written ])) ] late
             Expect.equal
-                (own.Balance |> Option.bind (fun s -> s.Run) |> Option.map (fun r -> r.Request.Lines |> List.map (fun l -> l.CategoryId), r.Report.Lines |> List.map (fun l -> l.CategoryId)))
+                (own |> Option.bind (fun s -> s.Run) |> Option.map (fun r -> r.Request.Lines |> List.map (fun l -> l.CategoryId), r.Report.Lines |> List.map (fun l -> l.CategoryId)))
                 (Some ([ holiday.Id ], [ holiday.Id ]))
                 "Lauf 2 bekommt seinen Bericht"
         }
@@ -692,6 +693,144 @@ let private closedAnswerTests =
         }
     ]
 
+// budgeting-tzvbs (Geld): der Bericht stand erst nach dem Neu-Lesen im Monat, und das Feld Zugewiesen blieb während des
+// Aufrufs frei. „+10“ schickte „alt + 10“ absolut hinaus und nahm das Ausgleichen der Kategorie zurück.
+let private standTests =
+    let openMsg = Components.Budget.Types.OpenBalance
+    let bm m = Components.Budget.Types.BalanceMsg m
+    /// Restaurant mit Zugewiesen 100 € und Verfügbar 92 €.
+    let diner = { restaurant with Assigned = eur 100m }
+    let dinerMonth =
+        { month with
+            Groups = month.Groups |> List.map (fun g -> { g with Categories = g.Categories |> List.map (fun c -> if c.Id = diner.Id then diner else c) }) }
+    let takenMonth = Components.Budget.Month.withAssigned diner.Id (eur 8m) dinerMonth
+    let start = { loaded with Month = Success dinerMonth }
+    let lineOf (oldA: decimal) (newA: decimal) (outcome: LineOutcome) : ApplyLineResult =
+        { CategoryId = diner.Id; CategoryName = diner.Name; OldAssigned = eur oldA; NewAssigned = eur newA; Outcome = outcome }
+    let reportWith (lines: ApplyLineResult list) : ApplyReport =
+        { ApplicationId = "app-1"; Month = monthKey; Lines = lines; ActualToBeBudgeted = None }
+    let sending = budgetRun [ openMsg; bm (TextChanged (diner.Id, "92")); bm Submit ] start
+    let taken = bm (Answered (1, Ok (reportWith [ lineOf 100m 8m Written ])))
+    let plus10 =
+        [ Components.Budget.Types.SelectCategory diner.Id
+          Components.Budget.Types.AssignTextChanged "+10"
+          Components.Budget.Types.AssignFieldLeft ]
+    let queued (model: Components.Budget.Types.Model) = model.AssignQueue |> List.map (fun w -> w.CategoryId, w.Assigned.Amount)
+    let failedRead (model: Components.Budget.Types.Model) = Components.Budget.Types.Reloaded (model.MonthGeneration, Error "weg")
+    let assignedOf (model: Components.Budget.Types.Model) =
+        match model.Month with
+        | Success m -> m.Groups |> List.collect (fun g -> g.Categories) |> List.find (fun c -> c.Id = diner.Id) |> fun c -> c.Assigned.Amount
+        | _ -> failtest "Monat erwartet"
+    /// Nach der Antwort: sofort und nach einem gescheiterten Neu-Lesen rechnet „+10“ vom neuen Stand.
+    let expectPlus10 (name: string) (expected: decimal) (answered: Components.Budget.Types.Model) =
+        Expect.equal (queued (budgetRun plus10 answered)) [ diner.Id, expected ] $"{name}: vor dem Neu-Lesen"
+        Expect.equal (queued (budgetRun (failedRead answered :: plus10) answered)) [ diner.Id, expected ] $"{name}: Neu-Lesen gescheitert"
+    testList "Der Bericht steht sofort im Monat" [
+        test "100 € zugewiesen, 92 € zurückgenommen, dann „+10“: 18 €, nicht 110 €" {
+            expectPlus10 "Sheet offen" 18m (budgetRun [ taken ] sending)
+            expectPlus10 "Sheet zu" 18m (budgetRun [ bm Close; taken ] sending)
+        }
+        test "Nach dem Rückgängig rechnet „+10“ wieder von 100 €" {
+            // Das Neu-Lesen nach dem Lauf ist da: die Seite zeigt 8 €.
+            let answered = budgetRun [ taken ] sending
+            let undoing = budgetRun [ Components.Budget.Types.Reloaded (answered.MonthGeneration, Ok takenMonth); bm UndoRun ] answered
+            let undone = bm (UndoAnswered (2, Ok (reportWith [ lineOf 8m 100m Written ])))
+            expectPlus10 "Sheet offen" 110m (budgetRun [ undone ] undoing)
+            expectPlus10 "Sheet zu" 110m (budgetRun [ bm Close; undone ] undoing)
+        }
+        test "Nach „Erneut senden“ im Sheet rechnet „+10“ vom nachgereichten Stand" {
+            let failed = bm (Answered (1, Ok (reportWith [ lineOf 100m 8m (Failed "Rate-Limit") ])))
+            let partly = budgetRun [ failed ] sending
+            Expect.equal (assignedOf partly) 100m "eine gescheiterte Zeile ändert nichts"
+            let retrying = budgetRun [ bm RetryFailedLines ] partly
+            let retried = bm (Retried (2, Ok (reportWith [ lineOf 100m 8m Written ])))
+            expectPlus10 "Sheet offen" 18m (budgetRun [ retried ] retrying)
+            expectPlus10 "Sheet zu" 18m (budgetRun [ bm Close; retried ] retrying)
+        }
+        test "Ein Bericht für einen anderen Monat ändert die gezeigten Zahlen nicht" {
+            let moving = budgetRun [ Components.Budget.Types.SelectMonth "2026-12-01" ] sending
+            let inDecember = budgetRun [ Components.Budget.Types.Loaded (moving.MonthGeneration, Ok { dinerMonth with Month = "2026-12-01" }) ] moving
+            Expect.equal (assignedOf (budgetRun [ taken ] inDecember)) 100m "Dezember bleibt"
+        }
+        // Der Ausgang ist offen: 100 € oder 8 €. Eine Zuweisung von dort wäre geraten.
+        test "Bricht ein Aufruf ab, nimmt das Feld nichts an, bis das Neu-Lesen den Stand bringt" {
+            let undoing = budgetRun [ taken; bm UndoRun ] sending
+            for name, before, lost in
+                [ "Zurücknehmen", sending, CallLost (1, "weg")
+                  "Rückgängig", undoing, UndoLost (2, "weg") ] do
+                let unclear = budgetRun [ bm lost ] before
+                Expect.isSome unclear.Balance $"{name}: das Sheet bleibt mit der gelben Zeile stehen"
+                Expect.isEmpty (queued (budgetRun plus10 unclear)) $"{name}: gesperrt"
+                Expect.isTrue (Components.Budget.Moves.assignFieldReadOnly unclear) $"{name}: schreibgeschützt"
+                Expect.isEmpty (queued (budgetRun (failedRead unclear :: plus10) unclear)) $"{name}: auch nach gescheitertem Neu-Lesen"
+                let read = budgetRun [ Components.Budget.Types.Reloaded (unclear.MonthGeneration, Ok dinerMonth) ] unclear
+                Expect.equal (queued (budgetRun plus10 read)) [ diner.Id, 110m ] $"{name}: frei auf dem gelesenen Stand"
+        }
+    ]
+
+let private gateTests =
+    let openMsg = Components.Budget.Types.OpenBalance
+    let bm m = Components.Budget.Types.BalanceMsg m
+    let sendsFrom msg model =
+        let next, _, external = Components.Budget.State.update msg model
+        next.BalanceCalls - (model: Components.Budget.Types.Model).BalanceCalls, next, external
+    let blocked = Components.Budget.Types.ShowToast (Components.Budget.Moves.moveBlockedText, ToastWarning)
+    let typed = [ openMsg; bm (TextChanged (restaurant.Id, "92")) ]
+    // Eine Zuweisung wartet noch, wenn das Sheet schon offen ist.
+    let queue = [ Components.Budget.Types.SelectCategory food.Id; Components.Budget.Types.AssignTextChanged "+1"; Components.Budget.Types.AssignFieldLeft ]
+    testList "Start nur bei ruhendem Zuweisen" [
+        // budgeting-tzvbs: der Auftrag ging hinaus, während eine absolute Zuweisung unterwegs war (ADR 0078 Punkt 5).
+        test "Zurücknehmen, Rückgängig und Erneut senden warten auf die Schlange, die Eingaben bleiben stehen" {
+            let waiting = (budgetRun queue loaded).AssignQueue
+            let afterRun outcome = budgetRun (typed @ [ bm Submit; bm (Answered (1, Ok (reportOf [ restaurant, 92m, outcome ]))) ]) loaded
+            for name, start, model in
+                [ "Zurücknehmen", Submit, budgetRun typed loaded
+                  "Rückgängig", UndoRun, afterRun Written
+                  "Erneut senden", RetryFailedLines, afterRun (Failed "weg") ] do
+                let busy = { model with AssignQueue = waiting }
+                let sent, next, external = sendsFrom (bm start) busy
+                Expect.equal sent 0 $"{name}: kein Auftrag"
+                Expect.equal next.Balance busy.Balance $"{name}: das Sheet bleibt, wie es ist"
+                Expect.equal external blocked $"{name}: gelbe Zeile"
+                let sent, _, _ = sendsFrom (bm start) model
+                Expect.equal sent 1 $"{name}: bei Ruhe startet es"
+        }
+        test "Felder, Suche, Rest, Fertig und Schließen hängen nicht an der Schlange" {
+            let waiting = (budgetRun queue loaded).AssignQueue
+            let busy = { budgetRun typed loaded with AssignQueue = waiting }
+            let filled = budgetRun [ bm (TextChanged (holiday.Id, "40")); bm (SearchChanged "url"); bm (FillRest food.Id) ] busy
+            Expect.equal (filled.Balance |> Option.map (fun s -> s.Search, s.Texts.Count)) (Some ("url", 3)) "Eingaben"
+            Expect.isNone (budgetRun [ bm Close ] busy).Balance "Schließen"
+            let finished = { budgetRun (typed @ [ bm Submit; bm (Answered (1, Ok (reportOf [ restaurant, 92m, Written ]))) ]) loaded with AssignQueue = waiting }
+            let _, closed, external = sendsFrom (bm Submit) finished
+            Expect.equal (closed.Balance, external) (None, Components.Budget.Types.NoOp) "Fertig"
+        }
+        test "Ein zweiter Lauf startet nicht, solange der erste läuft, auch nach Schließen und Öffnen" {
+            let first = budgetRun (typed @ [ bm Submit; bm Close ] @ typed) loaded
+            let sent, _, external = sendsFrom (bm Submit) first
+            Expect.equal (sent, external) (0, blocked) "wartet"
+            let answered = budgetRun [ bm (Answered (1, Error "abgelehnt")) ] first
+            let sent, _, _ = sendsFrom (bm Submit) answered
+            Expect.equal sent 1 "nach der Antwort frei"
+        }
+        // Entscheidung Roman 2026-12-05 (budgeting-vk926): hinaus geht es auch während des Aufrufs.
+        test "Monat, Kategorie und Seite lassen sich während des Aufrufs wechseln, das Feld der Kategorie nimmt nichts an" {
+            let sending = budgetRun (typed @ [ bm Submit ]) loaded
+            Expect.equal (budgetRun [ Components.Budget.Types.SelectMonth "2026-12-01" ] sending).ChosenMonth (Some "2026-12-01") "Monat"
+            let onFood = budgetRun [ Components.Budget.Types.SelectCategory food.Id ] sending
+            Expect.equal (onFood.Selected |> Option.map (fun s -> s.CategoryId)) (Some food.Id) "Kategorie"
+            let tried = budgetRun [ Components.Budget.Types.AssignStepped 10m; Components.Budget.Types.AssignTextChanged "+5"; Components.Budget.Types.AssignFieldLeft ] onFood
+            Expect.isEmpty tried.AssignQueue "keine Zuweisung"
+            Expect.isTrue (Components.Budget.Moves.assignFieldReadOnly onFood) "schreibgeschützt"
+            Expect.isFalse (Components.Budget.Moves.canStartMove onFood) "keine andere Bewegung"
+            Expect.isNone (budgetRun [ Components.Budget.Types.CloseInspector ] onFood).Selected "Schließen"
+            let foreign = budgetRun [ bm (Answered (7, Error "fremd")) ] onFood
+            Expect.isTrue (Components.Budget.Moves.assignFieldReadOnly foreign) "eine fremde Antwort gibt nicht frei"
+            let answered = budgetRun [ bm (Answered (1, Error "abgelehnt")) ] onFood
+            Expect.isFalse (Components.Budget.Moves.assignFieldReadOnly answered) "die eigene Antwort gibt frei"
+        }
+    ]
+
 // budgeting-vk926: `RecentCounterpartsLoaded` trug keine Nummer, eine ältere Antwort überschrieb eine neuere.
 let private recentTests =
     testList "Zuletzt verwendet" [
@@ -719,4 +858,4 @@ let private recentTests =
 
 [<Tests>]
 let tests =
-    testList "Minus ausgleichen" [ rowTests; statusTests; restTests; submitTests; stepTests; undoTests; flowTests; wayTests; pageTests; monthTests; closedAnswerTests; recentTests ]
+    testList "Minus ausgleichen" [ rowTests; statusTests; restTests; submitTests; stepTests; undoTests; flowTests; wayTests; pageTests; monthTests; closedAnswerTests; standTests; gateTests; recentTests ]

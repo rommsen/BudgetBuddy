@@ -41,9 +41,9 @@ let pauseBusy (model: Model) : bool =
     | PauseRunning _ -> true
     | PauseIdle -> false
 
-/// Der Monat ist bis zur Antwort einer neuen Abfrage veraltet (`MonthFreshness`).
+/// Der Monat ist bis zur Antwort einer neuen Abfrage veraltet (`MonthFreshness`). Ein unklarer Stand bleibt unklar.
 let awaitFreshMonth (model: Model) : Model =
-    requestMonth { model with Freshness = MonthStale }
+    requestMonth { model with Freshness = (if model.Freshness = MonthUnclear then MonthUnclear else MonthStale) }
 
 /// Der alte Stand ist keine Rechengrundlage mehr. Bis zur Antwort steht `Loading`: Es gibt kein Feld
 /// und keinen Knopf. Scheitert sie, steht die Fehlerkarte mit Wiederholen. Ein Monatswechsel sperrt

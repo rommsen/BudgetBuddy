@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-17 22:49 -- Task verified and completed: budgeting-tzvbs - "Nach „Minus ausgleichen“ und „decken“ rechnet das Feld Zugewiesen mit dem alten Wert"
+
+**Type:** Work / Task completion
+**Task:** budgeting-tzvbs - "Nach „Minus ausgleichen“ und „decken“ rechnet das Feld Zugewiesen mit dem alten Wert"
+**Summary:** Berichte aus „Minus ausgleichen“ und „decken“ (samt Rückgängig und „Erneut senden“) stehen jetzt sofort im Monat, auch bei geschlossenem Sheet, sodass „+10“ im Feld Zugewiesen vom neuen Stand rechnet. Solange ein solcher Aufruf läuft, sind Feld und andere Bewegungen gesperrt, Verlassen bleibt frei; beide Wege starten nur bei ruhendem Zuweisen.
+**Duration:** 37m39s
+**Verification:** PASS (iteration 1)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 10
+**Tests added:** 16
+**ADRs written:** none
+
+---
+
 ## 2026-12-17 22:47 -- Task verified and completed: budgeting-wjcqg - "Regeln, die noch von der Übernahme aus YNAB ausgehen"
 
 **Type:** Work / Task completion

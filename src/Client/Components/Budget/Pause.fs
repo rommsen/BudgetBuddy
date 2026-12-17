@@ -185,7 +185,7 @@ let pauseStartGeneration (categoryId: System.Guid) (month: string) (model: Model
 
 /// Kann ein Lesen des Monats die Pause verpasst haben? Dann kennte seine Antwort sie nicht und nähme sie
 /// zurück: der Monat wird noch einmal gelesen. Das gilt, wenn der Monat gewählt ist und
-/// - ein Neu-Lesen läuft (`MonthStale`), auch eines, das vor dem Start begann,
+/// - ein Neu-Lesen läuft (`MonthStale`, `MonthUnclear`), auch eines, das vor dem Start begann,
 /// - seit dem Start ein Lesen begann (Generation, `requestMonth`), auch ein Wechsel hin und zurück
 ///   (budgeting-c6vn4, Q1, budgeting-m4v8t),
 /// - der Monat gerade nicht geladen ist (budgeting-r3wq8): ein schon laufendes Lesen scheiterte, die Pause
@@ -202,7 +202,7 @@ let pauseNeedsReread (month: string) (startGeneration: int option) (model: Model
         | Success _ -> false
         | _ -> true
     shownMonth model = Some month
-    && (model.Freshness = MonthStale || generationMoved || notLoaded)
+    && (model.Freshness <> MonthRead || generationMoved || notLoaded)
 
 /// Der Aufruf brach ab: ob die Pause gespeichert ist, ist unbekannt. Die Meldung steht in der Zeile wie eine
 /// Ablehnung, der Aufrufer liest den Monat still neu, wenn er ihn zeigt (Vorbild `applyMoveCallLost`).

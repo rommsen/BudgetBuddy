@@ -400,6 +400,26 @@ type Msg =
     | UndoLost of call: int * message: string
     | Close
 
+/// Startet die Nachricht einen Aufruf? „Fertig“ ist derselbe Knopf wie Zurücknehmen und startet keinen. Die Budget-Seite
+/// lässt nur diese Nachrichten auf ruhendes Zuweisen warten (`Moves.moveGate`).
+let startsCall (sheet: BalanceSheet option) (msg: Msg) : bool =
+    match msg with
+    | Submit -> sheet |> Option.exists (fun s -> s.Run.IsNone)
+    | RetryFailedLines
+    | UndoRun -> true
+    | _ -> false
+
+/// Welchen Aufruf die Nachricht beendet und womit; ohne Ergebnis brach er ab.
+let answeredCall (msg: Msg) : (int * Result<ApplyReport, string> option) option =
+    match msg with
+    | Answered (call, result)
+    | Retried (call, result)
+    | UndoAnswered (call, result) -> Some (call, Some result)
+    | CallLost (call, _)
+    | RetryLost (call, _)
+    | UndoLost (call, _) -> Some (call, None)
+    | _ -> None
+
 /// Was die Budget-Seite nach `update` tun soll. Jeder Aufruf trägt seine Nummer, die Antwort bringt sie zurück.
 type BalanceEffect =
     /// `assignMany` an den Monat; die Befehls-Id setzt der Aufruf (`Retry.command`).

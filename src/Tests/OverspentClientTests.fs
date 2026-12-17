@@ -368,6 +368,73 @@ let private pageTests =
     ]
 
 
+// budgeting-tzvbs (Geld): der Bericht stand erst nach dem Neu-Lesen im Monat. „+10“ im Feld Zugewiesen schickte
+// „alt + 10“ absolut hinaus und nahm das Decken der Kategorie zurück.
+let private standTests =
+    let run (msgs: Components.Budget.Types.Msg list) (model: Model) =
+        msgs |> List.fold (fun m msg -> let next, _, _ = Components.Budget.State.update msg m in next) model
+    let queued (model: Model) = model.AssignQueue |> List.map (fun w -> w.CategoryId, w.Assigned.Amount)
+    let plus10 = [ SelectCategory food.Id; AssignTextChanged "+10"; AssignFieldLeft ]
+    let failedRead (model: Model) = Reloaded (model.MonthGeneration, Error "weg")
+    let expectPlus10 (name: string) (expected: decimal) (answered: Model) =
+        Expect.equal (queued (run plus10 answered)) [ food.Id, expected ] $"{name}: vor dem Neu-Lesen"
+        Expect.equal (queued (run (failedRead answered :: plus10) answered)) [ food.Id, expected ] $"{name}: Neu-Lesen gescheitert"
+    let lines oldFood newFood oldPocket newPocket =
+        report december [ food.Id, oldFood, newFood, Written; pocket.Id, oldPocket, newPocket, Written ]
+    let sending = run [ ToggleExplanation; ExplanationMsg Cover ] (loaded decemberBoth)
+    let covered = ExplanationMsg (CoverAnswered (1, Ok (lines 0m 58m 0m 5m)))
+    testList "Der Bericht steht sofort im Monat" [
+        testCase "58 € gedeckt, dann „+10“: 68 €, nicht 10 €" <| fun () ->
+            expectPlus10 "Erklärung offen" 68m (run [ covered ] sending)
+            expectPlus10 "Erklärung zu" 68m (run [ CloseExplanation; covered ] sending)
+
+        testCase "Nach dem Rückgängig rechnet „+10“ wieder vom Stand vor dem Decken" <| fun () ->
+            // Das Neu-Lesen nach dem Decken ist da: die Seite zeigt 58 €.
+            let answered = run [ covered ] sending
+            let coveredMonth = decemberBoth |> Components.Budget.Month.withAssigned food.Id (eur 58m) |> Components.Budget.Month.withAssigned pocket.Id (eur 5m)
+            let undoing = run [ Reloaded (answered.MonthGeneration, Ok coveredMonth); ExplanationMsg UndoCover ] answered
+            let undone = ExplanationMsg (UndoAnswered (2, Ok (lines 58m 0m 5m 0m)))
+            expectPlus10 "Erklärung offen" 10m (run [ undone ] undoing)
+            expectPlus10 "Erklärung zu" 10m (run [ CloseExplanation; undone ] undoing)
+
+        testCase "Bricht ein Aufruf ab, nimmt das Feld nichts an, bis das Neu-Lesen den Stand bringt" <| fun () ->
+            let undoing = run [ covered; ExplanationMsg UndoCover ] sending
+            for name, before, lost in [ "decken", sending, CoverCallLost 1; "Rückgängig", undoing, UndoLost 2 ] do
+                let unclear = run [ ExplanationMsg lost ] before
+                Expect.isEmpty (queued (run plus10 unclear)) $"{name}: gesperrt"
+                Expect.isEmpty (queued (run (failedRead unclear :: plus10) unclear)) $"{name}: auch nach gescheitertem Neu-Lesen"
+                let read = run [ Reloaded (unclear.MonthGeneration, Ok decemberBoth) ] unclear
+                Expect.equal (queued (run plus10 read)) [ food.Id, 10m ] $"{name}: frei auf dem gelesenen Stand"
+
+        // ADR 0078 Punkt 5: eine wartende absolute Zuweisung nähme das Decken zurück.
+        testCase "decken und Rückgängig warten auf die Schlange, eine offene Eingabe wird zuerst gespeichert" <| fun () ->
+            let blocked = ShowToast (Components.Budget.Moves.moveBlockedText, ToastWarning)
+            let waiting = (run plus10 (loaded decemberBoth)).AssignQueue
+            let opened = run [ ToggleExplanation ] (loaded decemberBoth)
+            for name, start, model in
+                [ "decken", Cover, opened
+                  "Rückgängig", UndoCover, run [ covered ] sending ] do
+                let next, cmd, external = Components.Budget.State.update (ExplanationMsg start) { model with AssignQueue = waiting }
+                Expect.isTrue cmd.IsEmpty $"{name}: kein Auftrag"
+                Expect.equal (next.CoverPending, next.Explanation) (None, model.Explanation) $"{name}: die Erklärung bleibt, wie sie ist"
+                Expect.equal external blocked $"{name}: gelbe Zeile"
+            let editing = run [ SelectCategory food.Id; AssignTextChanged "+10"; ToggleExplanation ] (loaded decemberBoth)
+            let saved = run [ ExplanationMsg Cover ] editing
+            Expect.equal (queued saved, saved.CoverPending) ([ food.Id, 10m ], None) "gespeichert, nicht gedeckt"
+            let tapped = run [ ExplanationMsg Cover ] saved
+            Expect.equal (tapped.SheetLine |> Option.map (fun l -> l.Text)) (Some Components.Budget.Moves.moveBlockedText) "gelb im offenen Inspektor"
+            let written = run [ AssignAnswered (Ok (report december [])) ] tapped
+            let started = run [ Reloaded (written.MonthGeneration, Ok decemberBoth); ExplanationMsg Cover ] written
+            Expect.equal (started.CoverPending, started.SheetLine) (Some 1, None) "der nächste Tipp deckt und beendet die gelbe Zeile"
+
+        testCase "Monat und Kategorie lassen sich während des Deckens wechseln, „Minus ausgleichen“ startet nicht" <| fun () ->
+            Expect.equal (run [ SelectMonth january ] sending).ChosenMonth (Some january) "Monat"
+            Expect.equal ((run [ SelectCategory clothes.Id ] sending).Selected |> Option.map (fun s -> s.CategoryId)) (Some clothes.Id) "Kategorie"
+            let sheet = { Components.Budget.Balance.openSheet december with Texts = Map.ofList [ clothes.Id, "20" ] }
+            let other = run [ BalanceMsg Components.Budget.Balance.Submit ] { sending with Explanation = None; Balance = Some sheet }
+            Expect.equal (other.BalanceCalls, other.Balance) (0, Some sheet) "kein zweiter Auftrag"
+    ]
+
 // ============================================
 // decken über Schließen, Öffnen und Neulesen
 // ============================================
@@ -518,4 +585,4 @@ let private coverWalkTests =
 
 [<Tests>]
 let tests =
-    testList "Überziehung im Kopf der Budget-Seite (Client)" [ buttonTests; explanationTests; coverTests; runTests; pageTests; coverWalkTests ]
+    testList "Überziehung im Kopf der Budget-Seite (Client)" [ buttonTests; explanationTests; coverTests; runTests; pageTests; standTests; coverWalkTests ]

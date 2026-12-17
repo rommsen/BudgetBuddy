@@ -104,6 +104,9 @@ type MoveCall =
 type MonthFreshness =
     | MonthRead
     | MonthStale
+    /// Veraltet, und der Stand kann falsch sein: ein `assignMany` brach ab, ob er schrieb, ist offen (budgeting-tzvbs).
+    /// Dann nimmt auch das Feld Zugewiesen nichts an, bis ein Neu-Lesen gelingt.
+    | MonthUnclear
 
 /// Die drei Ansichten des Tabs Geld (budgeting-c5w2n).
 type MoneyMode =
@@ -459,7 +462,7 @@ type Model = {
     MoveInFlight: MoveCall
     /// Was dieser Aufruf ist, solange er läuft: eine Verschiebung mit ihrem Auftrag oder ein Rückgängig.
     TabSend: TabSend option
-    /// Sperrt den Fehlbetrag-Knopf, sonst nichts.
+    /// Sperrt den Fehlbetrag-Knopf, `MonthUnclear` auch das Feld Zugewiesen.
     Freshness: MonthFreshness
     /// "Zuletzt verwendet" im Picker der Gegenseite.
     RecentCounterparts: RemoteData<System.Guid list>
@@ -539,12 +542,16 @@ type Model = {
     /// Die Nummer des letzten Aufrufs im Sheet „Minus ausgleichen“. Sie zählt über Schließen und Öffnen hinweg, so
     /// gilt eine Antwort nur ihrem Aufruf, nicht einem neuen Lauf im selben Monat.
     BalanceCalls: int
+    /// Der laufende Aufruf des Sheets „Minus ausgleichen“ (Zurücknehmen, „Erneut senden“, Rückgängig), über Schließen und
+    /// Öffnen hinweg; `None`, wenn keiner läuft. Sperrt das Feld Zugewiesen und jede andere Bewegung (`Moves.moveGate`).
+    BalancePending: int option
     /// Die Erklärung zur Überziehung (budgeting-hv4t8), am PC ein Popover unter dem Knopf, am Handy ein Sheet. `None`: zu.
     Explanation: Components.Budget.Overspent.ExplanationState option
     /// Die Nummer des letzten Aufrufs von „decken“ und seinem Rückgängig, über Schließen und Öffnen hinweg.
     CoverCalls: int
     /// Der laufende Aufruf von „decken“ oder seinem Rückgängig, über Schließen und Öffnen der Erklärung hinweg; `None`,
-    /// wenn keiner läuft. Solange einer läuft, deckt die Erklärung nicht (`Month.explanationCoverMonth`).
+    /// wenn keiner läuft. Solange einer läuft, deckt die Erklärung nicht (`Month.explanationCoverMonth`), und Feld und andere
+    /// Bewegungen sind gesperrt wie bei `BalancePending`.
     CoverPending: int option
     /// BB läuft ohne YNAB (ynab-sync-hvgyk): der Root setzt es aus seinen Einstellungen (`WithoutYnabSince`), vor dem
     /// Laden und nach einem Ladefehler `false`. Seite, Historie und Kategorien blenden damit ihre YNAB-Texte aus.
@@ -927,6 +934,7 @@ let init () : Model =
       LocalSinceSync = NoLocalChange
       Balance = None
       BalanceCalls = 0
+      BalancePending = None
       Explanation = None
       CoverCalls = 0
       CoverPending = None
