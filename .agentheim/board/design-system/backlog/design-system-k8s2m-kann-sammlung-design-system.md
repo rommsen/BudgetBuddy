@@ -107,3 +107,4 @@ Geschnitten und priorisiert wird im Refinement.
 
 ## Aus design-system-x1abn (2026-12-17, Buddy als Marke)
 - README design-system: Überschrift „App-Mark / Branding (design-system-008, 2026-06-19)“ und der Satz zu `infra-002` im Bullet `theme_color` sind Historie, beim nächsten Bestandsreview straffen.
+- Review-Lauf 2026-12-17 (design-system-x1abn, review-design): Der Marken-Knopf der Seitenleiste zeigt „BudgetBuddy“, sein `aria-label` ist „Zur Übersicht“ (`Navigation.fs`, `brand`; WCAG 2.5.3, Label in Name). Mit Sprachsteuerung trifft „BudgetBuddy antippen“ ihn nicht. Vorschlag: `aria-label` „BudgetBuddy, zur Übersicht“. Schon vor x1abn so.
