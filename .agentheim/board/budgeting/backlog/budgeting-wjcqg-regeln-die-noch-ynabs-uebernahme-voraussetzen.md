@@ -6,12 +6,12 @@ type: bug
 context: budgeting
 created: 2026-12-17
 completed:
-depends_on: []
+depends_on: [design-system-001]
 blocks: []
-tags: [captured, bestandsreview]
-related_adrs: []
+tags: [bestandsreview, ohne-ynab]
+related_adrs: [0074, 0084, 0088, 0106, 0107, 0112]
 related_research: []
-prior_art: []
+prior_art: [budgeting-mz7gg, budgeting-m4r3z, budgeting-sn2sn, budgeting-nyx75, budgeting-w6s2a]
 ---
 
 ## Why
@@ -36,10 +36,43 @@ Tests setzen die Übernahme oder YNABs Antwort weiter voraus.
   Die Endpoint-Tests legen den laufenden Monat als YNAB-Stand an, den es für neue Monate nicht mehr gibt.
 
 ## Acceptance criteria
-- [ ] To be defined during refinement.
+
+Deaktivieren (`Categories.futureAssignedForOn`):
+
+- [ ] Geld in einem künftigen Monat hindert das Deaktivieren, auch wenn der Monat keine Übernahme aus YNAB hat: Geprüft werden alle Monats-Streams nach dem laufenden Monat mit mindestens einem Ereignis. Das gilt für Kategorie, Gruppe und das Umschalten auf „ohne YNAB“.
+- [ ] Regressionstest über `categoryApiWith`, vor dem Fix rot. GIVEN: Anker vorhanden, kein YNAB-Stand für den laufenden Monat, Drogerie hat im laufenden Monat 0 € verfügbar und im Folgemonat 30 € zugewiesen, ohne Übernahme. WHEN: Drogerie oder ihre Gruppe deaktivieren. THEN: abgelehnt mit der vorhandenen Meldung für künftige Monate, nichts geschrieben. Intakt: ohne Geld in künftigen Monaten gelingt beides; ein künftiger Monat mit Übernahme zählt weiter.
+
+Leerer Monat zählt 0 (Entscheidung Roman 2026-12-17, ADR 0084 Nachtrag 2026-12-17):
+
+- [ ] Bei „Zurücklegen“ mit Fälligkeit zählt ein Periodenmonat nach dem Ankermonat ohne Ereignis als Zugewiesen 0. Bis einschließlich des Ankermonats und ohne Anker bleibt er „nicht gerechnet“ mit `PeriodAssignedMissingText`.
+- [ ] Regressionstest, vor dem Fix rot. GIVEN: Target 365 € alle 3 Monate, fällig im März, Anker vor Januar, Periode ab Januar, im Januar kein Ereignis. WHEN: Februar gelesen, Vorschau und Targets anwenden. THEN: Fehlbetrag 182,50 € auf der Seite, in der Vorschau und im Bericht. Grenzfall: Ist der leere Monat der Ankermonat selbst, bleibt es bei „nicht gerechnet“.
+- [ ] Ist der Anker nicht lesbar, gilt dasselbe wie bei unlesbaren Zuweisungen: Vorschau und Targets anwenden lehnen mit `PeriodAssignedUnreadableText` ab, die Seite zeigt diese Targets als nicht gerechnet und lädt trotzdem.
+
+Monatsfenster ohne YNAB-Ziel:
+
+- [ ] Zuweisen, Verschieben, Ausgleichen, Vorschau, Targets anwenden und Pausieren lehnen ohne YNAB-Ziel einen Monat außerhalb des Fensters mit „Monat nicht offen“ ab und halten nichts fest. Das Fenster ist dasselbe wie im Rahmen der Seite (`monthWindowWithoutYnab` aus gehaltenem Fenster, laufendem und nächstem Monat), aus einer gemeinsamen Stelle; ein nicht lesbares gehaltenes Fenster wirkt wie im Rahmen. Test: übernächster Monat abgelehnt, nächster Monat und ältester Monat des Fensters gehen. Mit YNAB-Ziel ändert sich nichts.
+
+Hinweis am Target:
+
+- [ ] „In YNAB nicht gesnoozt“ erscheint an einem pausierten Target nur, wenn BB mit YNAB läuft (`Model.WithoutYnab` der Budget-Seite, entschieden in `targetYnabHints`). Regressionstest, vor dem Fix rot: pausiert und ohne YNAB, kein Hinweis. Intakt: pausiert mit YNAB zeigt ihn.
+
+Testlücken:
+
+- [ ] Zuweisen, Verschieben, Ausgleichen (`ToToBeBudgeted`) und Targets anwenden laufen ohne Ziel in `BudgetWithoutYnabTests.fs` je zweimal mit derselben Befehls-Id: genau ein Entscheidungsereignis, jede Zeile beide Male `Written`. Wird einer dieser Tests rot, gehört der Fix in diese Task.
+- [ ] `./verify.sh` endet mit `VERIFY: PASS`.
 
 ## Notes
-Captured via `quick-capture` on 2026-12-17, raw, unrefined. Needs a `modeling` refine pass before it can be promoted.
-Bugfix nur mit Regressionstest, der vor dem Fix rot ist (Test-Doktrin).
-Beim Verfeinern mit Roman klären: Zählt ein Monat nach dem Anker ohne Ereignis als Zugewiesen 0 (`Assignments.fs:126`)? ADR 0084 legt heute „nicht gerechnet“ fest.
-Das Deaktivieren steht als Randfall auch in budgeting-h9c3w (Kann-Sammlung budgeting), Zeile aus budgeting-sn2sn.
+Refinement 2026-12-17: Alle sechs Befunde am Code nachgelesen, sie gelten. Eine Task statt mehrerer, die Änderungen sind klein und haben dieselbe Ursache.
+
+Für den Worker:
+
+- `queryTakenOverMonths` nicht ändern: `TakeoverWorker` und die Bezugssummen des Ankers (`loadMonthEventsUntilWith`) brauchen genau die übernommenen Monate. Für das Deaktivieren eine eigene Abfrage über die Monats-Streams, ohne N+1.
+- Vortrag und Zu verteilen rechnen einen leeren Monat nach dem Anker schon als 0 (`bbMonthsWith` gibt `None`, `Domain.fs:1454` macht daraus eine leere Faltung). Die Änderung gleicht den Fehlbetrag daran an. Ort: `periodAssignedOf` bekommt den geltenden Ankermonat als Parameter, `loadPeriodAssigned` liest ihn. Seite und Befehle gehen beide darüber. `periodAssignedSum` bleibt streng.
+- Das Fenster gehört in `Api.destinationWith` (Zweig ohne Ziel), nicht in `Validation.fs`: Es braucht die Datenbank. Der Anschluss in `destinationFor` ist durch einen Strukturwächter festgelegt (`StructureGuardTests.fs:856`). Fehler: `YnabError.MonthNotOpen`.
+- Target ändern läuft nicht über ein Ziel (`changeCategoryTargetWith`) und bleibt, wie es ist. „Erneut senden“ liest ohne Ziel nur den Bericht und braucht keine Prüfung.
+- `figures` in `categoryApiWith` liest die Kette über `liveLedgerInputPort`; der Test braucht deshalb Anker und Kategorienliste auf der übergebenen Datenbank und kommt ohne YNAB-Stand aus.
+- Die Endpoint-Tests mit YNAB-Stand (`CategoryAdminTests.fs:687`, `CategoryGroupLayoutTests.fs:529`) bleiben für den Weg bis zum Ankermonat, der neue Test kommt dazu.
+- README beim Integrieren nachziehen: **Zurücklegen oder Auffüllen bis**, **KategorieAktivSetzen**, **GruppeAktivSetzen**, **Budget ohne YNAB-Ziel**, **Pausiert**; dazu der Kommentar an `PeriodAssignedMissingText`.
+
+Welche Monate in der Produktion übernommen sind, ist ungeprüft; für den Fix spielt es keine Rolle, beide Fälle sind abgedeckt.
+Der Randfall aus budgeting-h9c3w (Zeile aus budgeting-sn2sn) ist mit dieser Task erledigt.
