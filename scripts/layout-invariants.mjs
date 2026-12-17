@@ -657,14 +657,18 @@ function measureInPage({ mobile, narrow, touchMin, inputFontMin, contrastMin, ch
     }
   }
 
-  // 17 Hand-Cursor auf allem Klickbaren, nur wo der Zeiger schweben kann (am Handy gibt es keinen Cursor).
+  // 17 Hand-Cursor auf allem Klickbaren, nur wo der Zeiger schweben kann (am Handy gibt es keinen Cursor). Gesperrt
+  // heißt wie in der Regel in `styles.css`: `:disabled` oder `aria-disabled="true"` am Element selbst. Gesperrtes zeigt
+  // keinen Hand-Cursor (Styleguide §4), außer „gesperrt mit Grund“ (`data-blocked-reason`, `Button.rowIconAction`
+  // Blocked): ein Klick zeigt dort den Grund, der Knopf gilt als klickbar.
   if (want(17) && matchMedia("(hover: hover)").matches) {
     for (const el of document.querySelectorAll('button, [role="button"], a[href]')) {
       if (!shown(el) || parked(el)) continue;
-      if (el.matches(":disabled") || el.closest('[aria-disabled="true"]')) continue;
       const s = getComputedStyle(el);
       if (s.pointerEvents === "none") continue;
-      if (s.cursor !== "pointer") report(17, el, `cursor ${s.cursor}`);
+      const locked = el.matches(':disabled, [aria-disabled="true"]') && !el.hasAttribute("data-blocked-reason");
+      if (locked && s.cursor === "pointer") report(17, el, "gesperrt mit cursor pointer");
+      else if (!locked && s.cursor !== "pointer") report(17, el, `cursor ${s.cursor}`);
     }
   }
 
