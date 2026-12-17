@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-18 00:45 -- Review-Lauf: 9a106f20..006d2daa (Welle 2: budgeting-rfa0h, factsheets-grmc9)
+
+**Type:** Review / Review-Lauf
+**Bereich:** 9a106f20..006d2daa, budgeting-rfa0h, factsheets-grmc9
+**Agents:** review-backend, review-frontend, review-tests, review-design
+**Funde:** behoben 25, verworfen 1, Rückfrage 0, Ticket 0, Kann-Sammlung 2
+**Commits:** cf3af4bd (Regel-Kategorien nach Laden der Einstellungen neu gelesen; Kategorien verwalten vergleicht mit dem Stand beim Öffnen; Abrufnummer für die Reihenfolge im Sheet Angepinnt; Tests Bearbeiten und Gruppen-Formular), 5c303317 (Rückfrage am Ende des Sheets; Speichern beim Löschen gesperrt; eigener Fall für fehlende Antwort; Fokus zurück auf Abbrechen; gemeinsame Klassen der Kopfknöpfe; Textarea nur lesend im Styleguide; Orakel in beide Richtungen, fremde Formular-Id, Sprungziele, Schlussblock, leere Id auf Validierungsebene, scroll-Vorbedingung; Gegenbeweis f80bba41)
+**Verworfen:** FactsheetIdEmptyText mit Hinweis „Seite neu laden“ (nur bei kaputtem Client)
+**Kann-Sammlung:** NewFactsheet hängt einen vorhandenen Steckbrief bei fremder Kategorie um; Löschen nimmt eine stehende Ablehnung nicht weg
+**Rückfrage an Roman (Prüfliste):** zweimal „Abbrechen“ mit verschiedener Bedeutung in Formular und Rückfrage
+**Verifikation:** VERIFY: PASS (dotnet 7724 grün, node 541 grün, dotnet build, npm run build, guard:classes, guard:tokens grün), Sweeps 63/63 im Fix-Worktree
+
+---
+
 ## 2026-12-18 00:09 -- Modeling / Promoted: factsheets-n5b2z - "Steckbrief-Formular und Termin zeigen Falsches oder verstecken Fehler"
 
 **Type:** Modeling / Promote
