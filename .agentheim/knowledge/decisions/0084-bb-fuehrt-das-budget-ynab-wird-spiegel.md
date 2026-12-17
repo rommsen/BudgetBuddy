@@ -571,6 +571,7 @@ rechnet BB nicht und nennt den Grund“. Gebaut wird es mit budgeting-wjcqg.
 
 - Ein Periodenmonat nach dem Monat des geltenden Ankers ohne Ereignis zählt bei „Zurücklegen“ als Zugewiesen 0.
 - Bis einschließlich des Ankermonats und ohne Anker bleibt es bei „nicht gerechnet“.
+- Das gilt ohne YNAB-Ziel. Mit YNAB-Ziel bleibt ein leerer Monat „nicht gerechnet“: Dort kann er in YNAB Geld tragen, das BB noch nicht übernommen hat (Review-Lauf nach budgeting-wjcqg, 2026-12-17).
 
 Grund: Der alte Satz schützte vor Monaten, die BB nie aus YNAB gelesen hatte. Ohne YNAB (seit 2026-12-14) heißt ein leerer
 Monat nach dem Anker, dass nichts zugewiesen wurde; Vortrag und Zu verteilen rechnen ihn so schon heute (ADR 0107,

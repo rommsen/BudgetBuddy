@@ -961,7 +961,7 @@ let private applyTests =
                 conn.Open()
                 conn
             let targets = Map.ofList [ Guid.NewGuid(), { need 365m (Months 3) with Date = Some "2046-02-01"; NeedsWholeAmount = Some true } ]
-            let loaded, _ = stderrOf (fun () -> CommandHandlers.loadPeriodAssigned schemaless targets "2046-01-01" |> run)
+            let loaded, _ = stderrOf (fun () -> CommandHandlers.loadPeriodAssigned schemaless true targets "2046-01-01" |> run)
             Expect.isError loaded "nicht lesbar"
 
         testCase "Sind die Zuweisungen der Periode nicht lesbar, lehnen Vorschau und Targets anwenden mit Meldung ab und weisen nichts zu" <| fun () ->

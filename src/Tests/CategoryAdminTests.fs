@@ -799,6 +799,37 @@ let withoutTakeoverTests =
                 shop
                 "Drogerie hat im Januar 2027 20,00 € zugewiesen. Erst zurücknehmen, dann deaktivieren. Drogerie hat im Februar 2027 30,00 € zugewiesen. Erst zurücknehmen, dann deaktivieren."
 
+        // Review budgeting-wjcqg: Die Grenze zu den künftigen Monaten liegt nach dem laufenden Monat. Sein Zugewiesen zählt
+        // nicht als künftiges Geld, für ihn gilt nur Verfügbar. Drogerie hat im Dezember 30 € zugewiesen und 30 € ausgegeben.
+        testCase "Zugewiesen im laufenden Monat bei Verfügbar 0 hindert das Deaktivieren nicht" <| fun () ->
+            Ledger.Persistence.initializeLedgerSchema ()
+            let anchorConn, connect, household, shop = chainDb ()
+            use _ = anchorConn
+            assignIn connect "2026-12-01" shop 30000L
+            let spent : Server.Budgeting.CommandHandlers.LedgerActivityPort =
+                { LoadMonthlyActivity =
+                    fun ids months ->
+                        async {
+                            let december = DateTime(2026, 12, 1)
+                            return
+                                if List.contains shop ids && List.contains december months then
+                                    Map.ofList [ shop, [ december, { Amount = -30m; Currency = "EUR" } ] ]
+                                else
+                                    Map.empty
+                        }
+                  LoadFirstEntryDate = fun () -> async { return Some (DateTime(2026, 1, 1)) } }
+            let api =
+                Server.Api.categoryApiWith
+                    (fun _ -> async { return None })
+                    (fun _ _ -> (okProbe ()).Port)
+                    connect
+                    spent
+                    Guid.NewGuid
+                    (fun () -> now)
+                    TimeZoneInfo.Utc
+            Expect.equal (api.setCategoryActive { CategoryId = shop; Active = false } |> run) (Ok ()) "Kategorie"
+            Expect.equal (api.setCategoryGroupActive { GroupId = household; Active = false } |> run) (Ok ()) "Gruppe"
+
         testCase "Ohne Geld in künftigen Monaten lassen sich Kategorie und Gruppe deaktivieren, auch nach Zurücknehmen" <| fun () ->
             Ledger.Persistence.initializeLedgerSchema ()
             let anchorConn, connect, household, shop = chainDb ()

@@ -840,6 +840,37 @@ let private commandTests =
                 Expect.isNone (categoryIn month food).Underfunded "nicht gerechnet"
             | Error e -> failtest $"Monat erwartet: {ynabErrorText e}"
 
+        // Review budgeting-wjcqg: Die Regel „leerer Monat nach dem Anker zählt 0“ gilt nur ohne YNAB-Ziel. Mit Ziel schreibt
+        // das Lesen aus YNAB laufend einen Anker, ein Periodenmonat ohne Übernahme kann in YNAB Geld tragen. Vor dem Fix
+        // zählte der leere Januar auch mit YNAB-Ziel 0, Seite und Vorschau zeigten 182,50 €, Targets anwenden wies zu viel zu.
+        testCase "Mit YNAB-Ziel bleibt bei Zurücklegen ein leerer Periodenmonat nach dem Anker nicht gerechnet" <| fun () ->
+            let y = freshYear ()
+            let february = $"{y + 1}-02-01"
+            let conn, connect = bbDb (Some (anchorOf $"{y}-12-01" 900000L [ food, 0L; rent, 0L ]))
+            use _ = conn
+            setAsideTarget conn food (y + 1)
+            let stand = standOf february 500000L 0L
+            holdStand connect stand
+            let _, ledger = ledgerOf []
+            let port : CommandHandlers.YnabPort =
+                { FetchMonth = fun _ -> async { return Ok stand }
+                  SetAssigned = fun _ _ _ -> failwith "nichts zuzuweisen"
+                  WriteGoal = fun _ _ -> failwith "kein Goal"
+                  FetchCategoryGoals = fun () -> failwith "keine Target-Übernahme" }
+            match QueryHandlers.budgetMonthWithLedger ledger connect port t0 february february |> run with
+            | Ok month ->
+                Expect.isSome (categoryIn month food).Target "das Target steht"
+                Expect.isNone (categoryIn month food).Underfunded "Seite: nicht gerechnet"
+            | Error e -> failtest $"Monat erwartet: {ynabErrorText e}"
+            let destination = CommandHandlers.WithYnab port
+            let preview = previewOf ledger connect destination february
+            Expect.isEmpty preview.Lines "Vorschau ohne Zeile"
+            // Ohne Zeile meldet Targets anwenden die frische Vorschau; eine Zeile für Essen hieße zu viel zugewiesen.
+            match CommandHandlers.applyIn ledger connect destination t0 february february preview |> run with
+            | Ok (Applied report) -> Expect.isEmpty report.Lines "Targets anwenden weist nichts zu"
+            | Ok (PreviewChanged fresh) -> Expect.isEmpty fresh.Lines "Targets anwenden plant nichts"
+            | Error e -> failtest $"Targets anwenden ohne Zeile erwartet: {ynabErrorText e}"
+
         // budgeting-wjcqg: Ohne YNAB zog niemand mehr die Grenze des Monatsfensters (früher YNABs 404), ein direkter Aufruf
         // schrieb in jeden Monat.
         testCase "Ohne YNAB-Ziel lehnt jeder Befehl einen Monat außerhalb des Fensters mit „Monat nicht offen“ ab und hält nichts fest" <| fun () ->
@@ -866,6 +897,32 @@ let private commandTests =
             |> run
             |> reportOf
             |> allWritten
+
+        // Review budgeting-wjcqg: Das Fenster prüft BB nur ohne YNAB-Ziel. Mit Ziel zieht YNAB die Grenze (404), BB fragt
+        // YNAB und lehnt nicht selbst ab.
+        testCase "Mit YNAB-Ziel lehnt BB einen Monat außerhalb des Fensters nicht selbst ab, der Befehl fragt YNAB" <| fun () ->
+            let y = freshYear ()
+            let december, february = $"{y}-12-01", $"{y + 1}-02-01"
+            let conn, connect = bbDb (Some (anchorOf $"{y}-08-01" 900000L [ food, 0L; rent, 0L ]))
+            use _ = conn
+            Budgeting.Persistence.holdMonthWindowOn conn { Months = [ $"{y}-10-01"; $"{y}-11-01" ]; FetchedAt = t0 }
+            let input, ledger = ledgerOf []
+            let fetched = Collections.Concurrent.ConcurrentBag<string>()
+            let port : CommandHandlers.YnabPort =
+                { FetchMonth = fun month -> async { fetched.Add month; return Error (YnabError.NetworkError "kein Netz im Test") }
+                  SetAssigned = fun _ _ _ -> failwith "nichts zuzuweisen"
+                  WriteGoal = fun _ _ -> failwith "kein Goal"
+                  FetchCategoryGoals = fun () -> failwith "keine Target-Übernahme" }
+            let destination =
+                Server.Api.destinationWith
+                    (QueryHandlers.runningChainPortWith connect input)
+                    connect
+                    (Some { Token = "erfunden"; Budget = YnabBudgetId "budget" })
+                    (fun _ _ -> port)
+                    (DateOnly(y, 12, 20))
+            for name, result in commandsIn ledger connect destination december february do
+                Expect.notEqual result (Error "Monat nicht offen") $"{name}: keine Ablehnung durch BB"
+            Expect.contains fetched february "YNAB gefragt"
 
         testCase "Ohne gehaltenes oder mit unlesbarem Fenster sind ohne YNAB-Ziel nur der laufende und der nächste Monat offen" <| fun () ->
             for unreadable in [ false; true ] do

@@ -45,16 +45,18 @@ let private periodActivityForPage
                 return Some Map.empty
     }
 
-/// Das Zugewiesen der Periodenmonate für „Zurücklegen“ beim Lesen eines Monats (budgeting-m4r3z). Scheitert das
-/// Lesen, steht der Grund im Server-Log und es kommt `Map.empty`: diese Targets sind dann "nicht gerechnet"
-/// (`PeriodAssignedMissingText`), alle anderen rechnen weiter; das Lesen scheitert nicht. Wie `periodActivityForPage`.
+/// Das Zugewiesen der Periodenmonate für „Zurücklegen“ beim Lesen eines Monats (budgeting-m4r3z), der Anker zählt nur
+/// ohne YNAB-Ziel (`withoutYnab`, `CommandHandlers.loadPeriodAssigned`). Scheitert das Lesen, steht der Grund im
+/// Server-Log und es kommt `Map.empty`: diese Targets sind dann "nicht gerechnet" (`PeriodAssignedMissingText`), alle
+/// anderen rechnen weiter; das Lesen scheitert nicht. Wie `periodActivityForPage`.
 let private periodAssignedForPage
     (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection)
+    (withoutYnab: bool)
     (targets: Map<Guid, Target>)
     (monthKey: string)
     : Async<Map<Guid, Map<string, Money>>> =
     async {
-        match! CommandHandlers.loadPeriodAssigned connect targets monthKey with
+        match! CommandHandlers.loadPeriodAssigned connect withoutYnab targets monthKey with
         | Ok assigned -> return assigned
         | Error reason ->
             Budgeting.Persistence.logBestEffortFailure $"Zuweisungen der Periode {monthKey} lesen" reason
@@ -441,7 +443,7 @@ let private pageMonthOf
         | Ok paused ->
             let! first = firstEntryForPage ledger
             let! periodActivity = periodActivityForPage ledger first targets monthKey
-            let! periodAssigned = periodAssignedForPage connect targets monthKey
+            let! periodAssigned = periodAssignedForPage connect (Option.isNone ynab) targets monthKey
             let! activity = monthActivityForPage ledger first raw
             let! deactivated = deactivatedForPage connect raw
             // Erst deaktivieren (budgeting-sn2sn), dann den Stand gegenüber YNAB eintragen: beide ändern nur ihr
