@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-17 14:00. Zuletzt deployt am 2026-12-17 10:05 auf Romans Auftrag (Stand c47150f4, über
+Zuletzt aktualisiert: 2026-12-17 15:45. Zuletzt deployt am 2026-12-17 10:05 auf Romans Auftrag (Stand c47150f4, über
 `scripts/deploy.sh`, Sweeps grün): factsheets-kc3gf samt Review-Fixes; alle Container healthy, Egress des Sidecars nur
 fints.ing.de:443, nicht nach GitHub gepusht. Danach den Paperless-Link im ersten Steckbrief ins Feld „Unterlagen-Link“
 verschoben. Davor am 2026-12-16 18:55 (Stand d976a668,
@@ -28,6 +28,19 @@ gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. 
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
 
+- **2026-12-17 nachmittags (Buddy als Marke und Icon):** Eine Welle mit design-system-x1abn (ae1080ca: `npm run
+  brand:icons` erzeugt alle Icons, `favicon.svg` und das Zeichen der Seitenleiste aus Romans Gemini-Mastern, nur
+  Zuschnitt und Skalierung; `Navigation.brandMark` ersetzt das „B“; Vektorentwürfe und alte SVGs entfernt). Verifier
+  FAIL in Iteration 1 nur auf ADR 0059 (Marken-Regeln ohne Vermerk „prose-only“), Iteration 2 nur Vermerk im OUTCOME,
+  PASS. Vorher den INDEX von design-system nachgezogen (der Promote-Commit 19fa5145 hatte die Zeile unter Backlog
+  gelassen). Review (review-frontend, review-design, review-tests): 6 Funde behoben in da75d407 und ca23677d (Doku von
+  `BrandMark`, Pixelgrößen an einer Stelle, drei Tests für PNG-Kodierer, `favicon.svg` und JPEG-Kopf), 1 verworfen,
+  1 Zeile in die Kann-Sammlung design-system. Gate auf `main`: VERIFY: PASS (dotnet 7654, node 539), Sweeps 63/63 im
+  Verifier. Drei Punkte in der Prüfliste (Marke und App-Symbol am Gerät, Saum am Schein der Flamme, 24 px behalten?).
+  Nicht deployt.
+  **Nächster Schritt:** Prüfliste ansehen (auch die Punkte vom Mittag), danach Deploy auf Auftrag.
+  `/architecture-review budgeting` bleibt fällig.
+
 - **2026-12-17 mittags (Hand-Cursor und Hover):** Romans Rückmeldung zu den Sprung-Zeilen ohne Hover als
   design-system-mwbje erfasst, dann eine Welle mit dieser einen Task. design-system-mwbje (82f504a1, globale Regel für
   den Hand-Cursor im Layer `base`, weil Tailwind 4 ihn nicht mehr setzt; Hover an `JumpRow` wie in „Braucht dich“;
@@ -37,7 +50,6 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   `touch-manipulation` an `JumpRow`), 1 verworfen, 1 Zeile in die Kann-Sammlung design-system. Gate auf `main`:
   VERIFY: PASS (dotnet 7654, node 530), Sweeps 63/63. Zwei Punkte in der Prüfliste (Hover im Panel deutlich genug,
   Einzug; Zeilen ohne Hover). Nicht deployt.
-  **Nächster Schritt:** Prüfliste ansehen, danach Deploy auf Auftrag. `/architecture-review budgeting` bleibt fällig.
 
 - **2026-12-17 morgens (Unterlagen-Link am Steckbrief):** Roman befüllt die Steckbriefe mit Claude über
   `FactsheetApi` (erster Steckbrief: Wohngebäudeversicherung, direkt in der Produktion, Link zu Paperless in der Notiz).
@@ -1614,7 +1626,7 @@ Baut ein Schnitt eine Seite um, gilt die Zeile „Browser-Tests beim Umbau“ al
 9. ✓ `design-system-gcpws` Liste mit Panel überall, generischer Tastentest (86ceeb32, 2026-11-15)
 10. Budget angleichen, geteilt (Roman, 2026-11-18): `budgeting-ht88a` Targets prüfen (Gelb), `budgeting-h2brj` Wochentag als
     Auswahlfeld, `budgeting-yarty` Budget-Historie, alle drei in todo; `budgeting-wnkgj` Budget-Seite (Teil D) wartet auf w07
-11. `design-system-x1abn` Logo und Icon
+11. ✓ `design-system-x1abn` Logo und Icon (ae1080ca, 2026-12-17)
 
 Eigenständig bleiben `banking-import-q7vd2` (confirmTan-Fehlerzweig) und `ledger-nb4tv` (ETF-Konto).
 Die Zeilen darunter sind die Quelle der Schnitte.
