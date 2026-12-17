@@ -64,7 +64,8 @@ Die Steckbriefe hängen am Budget und am Kassenbuch und kommen ohne sie nicht au
   nächster Kündigung (früheste zuerst, ohne Termin am Ende). Zwei oder mehr gezeigte Steckbriefe an einer Kategorie
   stehen als Sammeltopf mit dem Betrag einmal. Beendete stehen unten eingeklappt unter „Beendet (N)“. Ein Klick zeigt
   die Details im Panel (am Handy als Sheet), ein zweiter Klick oder Esc wählt ab; von dort „Bearbeiten“, Löschen fragt
-  nach. Unter den Feldern stehen „Kategorie „<Name>“ im Budget ›“ (fehlt ohne Namen der Kategorie) und „Buchungen der
+  nach. Unter den Feldern stehen „Kategorie „<Name>“ im Budget ›“ (nur bei einer aktiven Kategorie, sie fehlt bei
+  einer in BB deaktivierten, in YNAB gelöschten oder in BBs Liste fehlenden, factsheets-rrdhb) und „Buchungen der
   Kategorie ›“ (factsheets-zpdet, siehe **Sprünge zwischen Budget, Steckbriefen und Kassenbuch**).
 - **Kategorien ohne Steckbrief**: der Eingangskorb, im Lesemodell die Kategorien der Seite Kategorien ohne die in BB
   deaktivierten, ohne die mit Steckbrief und ohne die als „Keiner nötig“ markierten. Die markierten stehen im Lesemodell
@@ -104,7 +105,11 @@ Die Steckbriefe hängen am Budget und am Kassenbuch und kommen ohne sie nicht au
   Detail eines Steckbriefs ins Budget (laufender Monat, Kategorie-Detail im Tab Geld, `EntryAction` `OpenFromFactsheet`)
   und ins Kassenbuch (factsheets-zpdet). Jeder Sprung legt einen Eintrag im Browser-Verlauf an und kommt auf einen
   Stapel (`State.Linking`); über dem Kopf der Zielseite steht dann „‹ Budget“ oder „‹ Steckbriefe“
-  (`PageHeader.backButtonNamed`). Knopf, Zurück-Geste und Browser-Zurück gehen einen Schritt im Verlauf zurück und nehmen
+  (`PageHeader.backButtonNamed`). Der Knopf führt auf die Seite, die er nennt, auch nach einem Umweg (factsheets-rrdhb): liegt
+  sie im Verlauf direkt davor, mit einem Schritt zurück, nach Umwegen (Tab „Regeln“, „Kategorien verwalten“) mit einem neuen
+  Eintrag. Dafür führt die App die Seiten vor und hinter dem aktuellen Eintrag mit (`HistoryTrail`, `trailAfter`); ist die
+  Stelle nach Browser-Zurück oder Vorwärts nicht eindeutig, nimmt der Knopf den neuen Eintrag. Zurück-Geste und
+  Browser-Zurück gehen immer einen Schritt im Verlauf. Wer so oder mit dem Knopf vom Ziel an den Ausgangspunkt kommt, nimmt
   den Sprung vom Stapel; der Ausgangspunkt steht wieder da (im Budget Monat, Kategorie und Tab, auf der Seite Steckbriefe
   gewählter Steckbrief, Sortierung und Filter nach Art). Ein Tipp in der Navigation (Orte, Konten der Seitenleiste, Marke,
   Zahnrad) leert den Stapel.

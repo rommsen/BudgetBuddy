@@ -1,7 +1,7 @@
 ---
 id: factsheets-rrdhb
 title: "Sprünge zwischen Steckbrief, Budget und Kassenbuch führen an die falsche Stelle"
-status: doing
+status: done
 type: bug
 context: factsheets
 created: 2026-12-17
@@ -49,3 +49,22 @@ Refinement 2026-12-17: Beide Befunde am Code nachgelesen, sie gelten.
 - Eine deaktivierte Kategorie mit Geld zeigt das Budget noch an, die Zeile fehlt am Steckbrief trotzdem. Das ist hingenommen: Deaktivieren geht nur ohne Geld, der Fall ist selten.
 - Keine Skizze nötig, der Knopf sieht aus wie heute.
 - README beim Integrieren nachziehen: **Sprünge zwischen Budget, Steckbriefen und Kassenbuch**, **Übersicht der Steckbriefe** („fehlt ohne Namen der Kategorie“).
+
+## Outcome
+
+`./verify.sh` endet mit `VERIFY: PASS (dotnet 7657 grün, node 539 grün, dotnet build, npm run build, guard:classes, guard:tokens grün)`. Das README_DELTA besteht `npm run check:readme-delta -- --bc factsheets` mit Exit 0 („ganz nachlesen“: keine Einträge).
+
+**Zurück-Knopf** (`src/Client/State.fs`)
+- Ursache wie im Refinement: `JumpBack` ging blind einen Schritt im Verlauf zurück, nach einem Umweg auf den Umweg.
+- Die Wurzel führt mit, was sie über den Browser-Verlauf weiß: `HistoryTrail` in `State.Linking` (Seiten davor und dahinter, angekündigter Wechsel). `NavigateTo` kündigt jeden Wechsel an (Eintrag dazu oder ersetzt, aus `routeNavigation`), `UrlChanged` rechnet den Verlauf über die reine Funktion `trailAfter` nach. Ein Wechsel ohne Ankündigung ist ein Schritt zurück oder vorwärts; passt keins oder ist die Richtung nicht zu erkennen (dieselbe Seite davor und dahinter), gilt nichts als bekannt.
+- `JumpBack`: Steht der Ausgangspunkt des obersten Sprungs sicher direkt davor, `Cmd.navigateBack` wie bisher, sonst `NavigateTo` zum Ausgangspunkt (neuer Eintrag). `afterPageChange` nimmt den Sprung in beiden Fällen vom Stapel und stellt den Stand wieder her (unverändert). Nach dem Rückweg mit neuem Eintrag liegt davor der Umweg, also gehen die Sprünge darunter ebenfalls mit neuem Eintrag. Geste und Browser-Zurück sind unverändert.
+- Vom Worker entschieden: statt des Vorschlags im Refinement (Sprung merkt sich „verlassen“) der nachgerechnete Verlauf. Grund: mit der Markierung hätte der Knopf auch nach Umweg und anschließendem Browser-Zurück (oder nach „‹ Budget“ aus einer Buchung, Budget-Historie, Target-Check) einen neuen Eintrag angelegt, obwohl der Ausgangspunkt direkt davor liegt; Kriterium 2 verlangt dort den Schritt.
+
+**„Kategorie im Budget ›“** (`src/Client/Components/Factsheets/Types.fs`, `jumpRowsOf`): nur bei `AnchorState.Active` mit Namen. „Buchungen der Kategorie ›“ bleibt immer.
+
+**Tests** (`src/Tests/FactsheetsLinkingTests.fs`)
+- `jumpStackTests` mit neuen Schritten „Regeln“, „Buchungen“, „Kategorien verwalten“, zurück zum Budget und Browser-Vorwärts. Orakel ist der nachgebaute Verlauf (jeder `NavigateTo` legt einen Eintrag an, auch auf dieselbe Seite, wie Feliz.Router): der Knopf führt auf die Seite, die er nennt; direkt davor ein Schritt, sonst ein neuer Eintrag; ist die Richtung eines Browser-Schritts nicht zu erkennen, darf der Knopf statt des Schritts einen neuen Eintrag anlegen, nie aber auf eine andere Seite gehen. Zwei Läufe: mit Navigation Tiefe 5, ohne Navigation Tiefe 7 (ein Umweg samt beiden Rückwegen braucht 6).
+- Regressionstests, vor dem Fix rot: „Nach einem Umweg über „Regeln“ oder „Kategorien verwalten“ führt „‹ Steckbriefe“ zum gewählten Steckbrief“ (rot: landete auf `LedgerRules` statt `Factsheets`); „Budget, Steckbrief, Buchungen, „Regeln“, „Buchungen“, „‹ Steckbriefe“, „‹ Budget“ endet im Budget …“ (rot: nach dem ersten Zurück stand man auf „Regeln“ ohne Knopf); „Ist die Stelle im Verlauf nicht eindeutig, führt der Knopf trotzdem auf die genannte Seite“ (rot: `BudgetCategories` statt `Factsheets`); die Aufzählung (rot: Knopf-Schritt auf den Umweg). „Im Detail des Steckbriefs: zur Kategorie im Budget nur bei aktiver Kategorie, zu den Buchungen immer“ war rot für „in BB deaktiviert“ (und gelöscht).
+- Gegenprobe in `trailAfter`, je Mutant rot: Zweig „dieselbe Seite davor und dahinter“ entfernt; Zweig „vorwärts“ entfernt; bei Mehrdeutigkeit den Rest der Seiten behalten statt nur der verlassenen Seite.
+
+Kann: Ein Sprung über mehrere Einträge auf einmal (langes Drücken auf Browser-Zurück) oder eine von Hand getippte URL kann der App eine falsche Stelle im Verlauf vortäuschen, wenn dieselbe Seite mehrfach im Verlauf steht; der Knopf ginge dann einen Schritt auf eine andere Seite. Heute ebenso, sehr selten, in der PWA ohne Browser-Leiste kaum erreichbar.

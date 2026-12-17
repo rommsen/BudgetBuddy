@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-17 22:50 -- Task verified and completed: factsheets-rrdhb - "Sprünge zwischen Steckbrief, Budget und Kassenbuch führen an die falsche Stelle"
+
+**Type:** Work / Task completion
+**Task:** factsheets-rrdhb - "Sprünge zwischen Steckbrief, Budget und Kassenbuch führen an die falsche Stelle"
+**Summary:** Der Zurück-Knopf nach einem Sprung führt auf die Seite, die er nennt: direkt davor im Verlauf mit einem Schritt zurück, nach einem Umweg (Tab „Regeln“, „Kategorien verwalten“) mit einem neuen Eintrag. „Kategorie im Budget ›“ steht nur noch an einem Steckbrief mit aktiver Kategorie.
+**Duration:** 38m39s
+**Verification:** PASS (iteration 1)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 4
+**Tests added:** 3
+**ADRs written:** none
+
+---
+
 ## 2026-12-17 22:49 -- Task verified and completed: budgeting-tzvbs - "Nach „Minus ausgleichen“ und „decken“ rechnet das Feld Zugewiesen mit dem alten Wert"
 
 **Type:** Work / Task completion

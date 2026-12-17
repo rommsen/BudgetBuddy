@@ -194,7 +194,7 @@ let view (model: Model) (dispatch: Msg -> unit) =
         | Some target -> PageHeader.backButtonFor (Some target.Label) (fun () -> dispatch (NavigateTo target.Target))
         | None -> Html.none
     // Nach einem Sprung zwischen Budget, Steckbriefen und Kassenbuch (factsheets-zpdet) steht über dem Kopf der Zielseite
-    // „‹ <Ausgangspunkt>“; ein Tipp geht einen Schritt im Verlauf zurück wie Geste und Browser-Zurück.
+    // „‹ <Ausgangspunkt>“; ein Tipp führt dorthin (`JumpBack`).
     let jumpBack =
         match State.jumpBackOn model.CurrentPage model.Linking.Jumps with
         | Some jump ->

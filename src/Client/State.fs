@@ -16,10 +16,26 @@ open Feliz.Router
 /// dessen Stand (Monat, Kategorie, Tab), der Rückweg stellt ihn wieder her.
 type Jump = { Origin: Page; Target: Page; BudgetSpot: Components.Budget.Inspector.ReturnSpot option }
 
+/// Ein angekündigter Seitenwechsel der App: `Replaces` ersetzt den Eintrag im Browser-Verlauf, sonst kommt einer dazu.
+type AnnouncedPage = { Page: Page; Replaces: bool }
+
+/// Was die App über den Browser-Verlauf weiß (factsheets-rrdhb): die Seiten vor und hinter dem aktuellen Eintrag, die
+/// nächste vorn. Der Browser meldet nur die neue URL, nicht ob es zurück oder vorwärts ging. Ist die Stelle nicht
+/// eindeutig, sind beide Listen leer: „nichts bekannt“.
+type HistoryTrail = {
+    Before: Page list
+    After: Page list
+    /// Von `NavigateTo` angekündigt; ein Wechsel ohne Ankündigung kommt vom Browser.
+    Announced: AnnouncedPage option
+}
+
+let unknownTrail: HistoryTrail = { Before = []; After = []; Announced = None }
+
 /// Die Verzahnung der Orte (factsheets-zpdet): der Stapel der Sprünge (der oberste vorn) und das Lesemodell der
 /// Steckbriefe für die Zeile im Kategorie-Detail des Budgets, gelesen beim Betreten der Budget-Seite.
 type Linking = {
     Jumps: Jump list
+    Trail: HistoryTrail
     Factsheets: RemoteData<Shared.Factsheets.FactsheetOverview>
     /// Der Berliner Kalendertag des letzten Lesens: für den kurzen Termin der Zeile.
     FactsheetsToday: DateTime
@@ -27,7 +43,7 @@ type Linking = {
     FactsheetsVersion: int
 }
 
-let noLinking: Linking = { Jumps = []; Factsheets = NotAsked; FactsheetsToday = DateTime.MinValue; FactsheetsVersion = 0 }
+let noLinking: Linking = { Jumps = []; Trail = unknownTrail; Factsheets = NotAsked; FactsheetsToday = DateTime.MinValue; FactsheetsVersion = 0 }
 
 type Model = {
     // Navigation
@@ -132,7 +148,8 @@ type Msg =
     | OpenLedgerAccountFromMenu of Components.Ledger.Types.AccountFilter
     /// Die Zeile zum Steckbrief im Kategorie-Detail des Budgets: zur Seite Steckbriefe mit diesem Ziel.
     | JumpFromInspector of Components.Factsheets.Types.EntryTarget
-    /// Der Zurück-Knopf nach einem Sprung: ein Schritt zurück im Browser-Verlauf, wie Geste und Browser-Zurück.
+    /// Der Zurück-Knopf nach einem Sprung: auf die Seite, die er nennt. Liegt sie im Browser-Verlauf direkt davor, ist das
+    /// ein Schritt zurück wie Geste und Browser-Zurück, sonst ein neuer Eintrag.
     | JumpBack
     /// Das Lesemodell der Steckbriefe für die Zeile im Kategorie-Detail lesen, mit dem Berliner Tag.
     | LoadInspectorFactsheets of today: DateTime
@@ -721,6 +738,27 @@ let afterPageChange (current: Page) (page: Page) (jumps: Jump list) : Jump list 
     | top :: rest when top.Target = current && top.Origin = page -> rest, Some top
     | _ -> jumps, None
 
+/// Der Browser-Verlauf nach einer gemeldeten URL: ein angekündigter Wechsel legt einen Eintrag an oder ersetzt den
+/// aktuellen, einer ohne Ankündigung ist ein Schritt zurück oder vorwärts. Passt keines von beiden, ist nichts mehr
+/// bekannt.
+let trailAfter (current: Page) (page: Page) (trail: HistoryTrail) : HistoryTrail =
+    match trail.Announced with
+    | Some announced when announced.Page = page ->
+        if announced.Replaces then
+            { trail with Announced = None }
+        else
+            { Before = current :: trail.Before; After = []; Announced = None }
+    | _ ->
+        match trail.Before, trail.After with
+        // Dieselbe Seite liegt davor und dahinter. Bekannt bleibt nur, was bei beiden Richtungen davor läge: vorwärts die
+        // Seite, die gerade verlassen wird.
+        | before :: rest, after :: _ when before = page && after = page ->
+            { Before = (if List.tryHead rest = Some current then [ current ] else []); After = []; Announced = trail.Announced }
+        | before :: rest, _ when before = page -> { trail with Before = rest; After = current :: trail.After }
+        // Ohne bekannte Seite davor könnte es auch zurück gegangen sein.
+        | _ :: _, after :: rest when after = page -> { trail with Before = current :: trail.Before; After = rest }
+        | _ -> { unknownTrail with Announced = trail.Announced }
+
 /// Ein Tipp in der Navigation (Orte, Konten der Seitenleiste, Marke, Zahnrad) leert den Stapel der Sprünge. Wartet das
 /// Budget noch auf die Rückkehr aus einem Sprung, gilt sie nicht mehr: das Budget beginnt beim nächsten Betreten von vorn.
 let private clearJumps (model: Model) : Model * Cmd<Msg> =
@@ -768,8 +806,9 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
                 Cmd.navigate("/" + String.concat "/" segments, HistoryMode.ReplaceState)
             else
                 Cmd.navigate(segments |> List.toArray)
+        let announced = { Page = page; Replaces = navigation.ReplacesHistory }
         // Zuerst der Abbruch: `PageEntered` der Budget-Seite darf das Detail nicht mehr vorfinden.
-        model,
+        { model with Linking = { model.Linking with Trail = { model.Linking.Trail with Announced = Some announced } } },
         Cmd.batch [
             if navigation.AbandonsReturn then
                 Cmd.map BudgetMsg (Cmd.ofMsg Components.Budget.Types.ReturnAbandoned)
@@ -786,6 +825,7 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
 
     | UrlChanged segments ->
         let page = Routing.parseUrl segments
+        let model = { model with Linking = { model.Linking with Trail = trailAfter model.CurrentPage page model.Linking.Trail } }
         // Only update if page actually changed (avoids unnecessary re-renders)
         if page = model.CurrentPage then
             model, Cmd.none
@@ -1218,7 +1258,12 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
             Factsheets = factsheets },
         Cmd.ofMsg (NavigateTo Factsheets)
 
-    | JumpBack -> model, Cmd.navigateBack ()
+    | JumpBack ->
+        match jumpBackOn model.CurrentPage model.Linking.Jumps with
+        // Nach einem Umweg (Tab „Regeln“, „Kategorien verwalten“) führte ein Schritt zurück auf den Umweg
+        // (factsheets-rrdhb). `afterPageChange` nimmt den Sprung in beiden Fällen vom Stapel.
+        | Some jump when List.tryHead model.Linking.Trail.Before <> Some jump.Origin -> model, Cmd.ofMsg (NavigateTo jump.Origin)
+        | _ -> model, Cmd.navigateBack ()
 
     | LoadInspectorFactsheets today ->
         let version = model.Linking.FactsheetsVersion + 1
