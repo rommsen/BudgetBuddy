@@ -6,7 +6,7 @@ status: accepted
 date: 2026-11-05
 supersedes: []
 superseded_by: []
-related_tasks: [budgeting-zkbbd, budgeting-v7kfw, budgeting-hyn77, budgeting-qm5x9, budgeting-dgrp7, budgeting-dkjc5, budgeting-eh8xe, budgeting-e2z7v, budgeting-m5pqn, budgeting-pb4wf, budgeting-ejezq, budgeting-m4r3z]
+related_tasks: [budgeting-zkbbd, budgeting-v7kfw, budgeting-hyn77, budgeting-qm5x9, budgeting-dgrp7, budgeting-dkjc5, budgeting-eh8xe, budgeting-e2z7v, budgeting-m5pqn, budgeting-pb4wf, budgeting-ejezq, budgeting-m4r3z, budgeting-wjcqg]
 related_adrs: [0012, 0013, 0065, 0072, 0074, 0079, 0080, 0082, 0083, 0090]
 related_research: []
 ---
@@ -564,3 +564,15 @@ Grund: YNAB zählt bei „Set Aside Another“ nur die Zuweisungen der Periode. 
   YNAB schon für den neuen.
 - `goalGaps` vergleicht das Flag nicht (ADR 0072: eine Lücke nur für Felder, die BB nicht schreiben kann);
   `planGoalWrite` schreibt es bei gleicher Art und gleichem Rhythmus ohne `goal_frequency`.
+
+## Nachtrag 2026-12-17 (Roman, budgeting-wjcqg): Ein leerer Monat nach dem Anker zählt 0
+Ändert im Nachtrag 2026-12-11 (budgeting-m4r3z) den Satz „Hat ein Periodenmonat keine Faltung (kein Ereignis im Stream),
+rechnet BB nicht und nennt den Grund“. Gebaut wird es mit budgeting-wjcqg.
+
+- Ein Periodenmonat nach dem Monat des geltenden Ankers ohne Ereignis zählt bei „Zurücklegen“ als Zugewiesen 0.
+- Bis einschließlich des Ankermonats und ohne Anker bleibt es bei „nicht gerechnet“.
+
+Grund: Der alte Satz schützte vor Monaten, die BB nie aus YNAB gelesen hatte. Ohne YNAB (seit 2026-12-14) heißt ein leerer
+Monat nach dem Anker, dass nichts zugewiesen wurde; Vortrag und Zu verteilen rechnen ihn so schon heute (ADR 0107,
+Nachtrag 2026-12-11 Punkt 4). Sonst zeigte „Zurücklegen“ bis zum Ende der Periode keinen Fehlbetrag, sobald ein Monat leer
+blieb. Beispiel: 365 € alle 3 Monate, fällig im März, Januar leer: Im Februar fehlen 182,50 €.
