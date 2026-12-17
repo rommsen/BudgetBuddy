@@ -10,14 +10,15 @@ Catalog of this bounded context's tasks by status.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 5
-- **Todo:** 2
+- **Backlog:** 4
+- **Todo:** 3
 - **Doing:** 0
 - **Done:** 109
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **budgeting-rfa0h** — "Regel-Formular zeigt alte Kategorien bis zum Neuladen der App" (bug) — `todo/budgeting-rfa0h-regel-formular-zeigt-alte-kategorien.md`
 - **budgeting-wjcqg** — "Regeln, die noch von der Übernahme aus YNAB ausgehen" (bug) — `todo/budgeting-wjcqg-regeln-die-noch-ynabs-uebernahme-voraussetzen.md`
 - **budgeting-tzvbs** — "Nach „Minus ausgleichen“ und „decken“ rechnet das Feld Zugewiesen mit dem alten Wert" (bug) — `todo/budgeting-tzvbs-zugewiesen-nach-ausgleichen-mit-altem-wert.md`
 <!-- todo-list:end -->
@@ -75,7 +76,6 @@ prior-art matcher additionally checks `done-archive/` when present.
 
 ### Backlog
 <!-- backlog-list:start -->
-- **budgeting-rfa0h** — "Regel-Formular zeigt alte Kategorien bis zum Neuladen der App" (bug) — `backlog/budgeting-rfa0h-regel-formular-zeigt-alte-kategorien.md`
 - **budgeting-c0kty** — Ladezeit des Budgets auswerten und entscheiden, was sie senkt (Monat im Client aufheben, eine Anfrage, Readmodel) (spike) — `backlog/budgeting-c0kty-ladezeit-budget-auswerten.md`
 - **budgeting-wnkgj** — "Budget-Seite angleichen (Teil D): Kopf, Gruppensummen, Panel am PC, Kategorie-Detail, Dialog „Targets anwenden“, Leerflächen am PC" (feature) — `backlog/budgeting-wnkgj-budget-angleichen.md`
 - **budgeting-h9c3w** — "Kann-Sammlung budgeting" (chore) — `backlog/budgeting-h9c3w-review-befunde-sammlung.md`
