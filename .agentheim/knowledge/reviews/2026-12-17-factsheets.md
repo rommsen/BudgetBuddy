@@ -56,7 +56,7 @@ src/Client/Components/Factsheets/Types.fs:858 (Wirkung Budget/State.fs:634-636) 
 
 ## G4 Rückmeldung und Zustände der Seite (mittel, 9 Befunde, factsheets)
 
-Task: offen
+Task: keine, Kann-Sammlung factsheets (factsheets-y7vwa)
 
 src/Client/Components/Factsheets/View.fs:1126 | standards/frontend/styleguide.md §7.13, ADR 0098 | mittel | Gescheitertes Neulesen als `Feedback.stateHint` mit „Neu laden“ zeigen wie im Budget.
 src/Client/Components/Factsheets/View.fs:302 (State.fs:241, 246) | standards/frontend/styleguide.md §7.13 | mittel | Fehler bei „Keiner nötig“ und „Zurückholen“ per `Feedback.rowFailure` an der betroffenen Zeile zeigen.
@@ -70,7 +70,7 @@ src/Client/Components/Factsheets/View.fs:846 | standards/frontend/styleguide.md 
 
 ## G5 Tests und doppelte Zählweise (mittel, 3 Befunde, factsheets)
 
-Task: offen
+Task: keine, Kann-Sammlung factsheets (factsheets-y7vwa)
 
 src/Tests/FactsheetTests.fs:410 | .claude/rules/test-doctrine.md Punkt 6 | mittel | Beim Bearbeiten jedes Feld auf einen anderen Wert setzen und den ganzen Record vergleichen; heute prüft der Test Verlängerung, Kündigungsfrist und Person nicht, die Links nur auf leer.
 src/Client/Components/Factsheets/Types.fs:641 (dazu 294, 323, 327; Shared/Factsheets.fs:239; FactsheetTests.fs:437) | .claude/rules/test-doctrine.md Punkt 1 und 4 | mittel | `categoryChoices`, `activeOnCategory` und `endedShown` testen, `FactsheetsOnCategory` entfernen oder nutzen: außer Tests liest es niemand, und es zählt beendete mit.
@@ -78,7 +78,7 @@ src/Tests/FactsheetTests.fs:542 | README factsheets „Lesemodell der Steckbrief
 
 ## G6 Kleinkram (niedrig, 8 Befunde, factsheets)
 
-Task: offen
+Task: keine, Kann-Sammlung factsheets (factsheets-y7vwa)
 
 src/Server/Factsheets/CommandHandlers.fs:81 (auch 91) | README factsheets „Person“ | niedrig | Namen einer Person in einer Transaktion prüfen und schreiben (verwandt: factsheets-y7vwa Punkt 2, eindeutiger Index).
 src/Server/Factsheets/Persistence.fs:193 | .claude/rules/semantic-messaging.md, sinngemäß | niedrig | `tryLoadFactsheetOn` löschen, kein Aufrufer.
