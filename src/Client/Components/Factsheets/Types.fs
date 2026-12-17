@@ -885,6 +885,12 @@ let initAt (today: DateTime) : Model =
       Leaving = None
       AfterWrite = None }
 
+/// Warum ein Speichern nicht durchging: der Server hat abgelehnt (mit seinen Sätzen) oder es kam keine Antwort, dann
+/// ist der Ausgang offen und die Seite liest neu.
+type SaveFailure =
+    | Rejected of string list
+    | NoAnswer
+
 type Msg =
     /// Die Seite wird betreten: von vorn mit dem Berliner Tag, Lesemodell und Personen lesen. Ein offenes Formular
     /// bleibt mit seinen Eingaben stehen.
@@ -912,7 +918,7 @@ type Msg =
     | CategoryPicked of Guid
     | Save
     /// Die Antwort auf das Speichern des Formulars mit dieser Id (`saveTargetId`).
-    | Saved of formId: Guid * Result<Guid, string list>
+    | Saved of formId: Guid * Result<Guid, SaveFailure>
     | AskDelete
     | CancelDelete
     | ConfirmDelete

@@ -60,6 +60,12 @@ let validationTests =
         | Ok _ -> []
         | Error errors -> errors
     testList "Prüfung eines Steckbriefs an der Grenze" [
+        // factsheets-grmc9: Die Id kommt aus dem Client; eine leere wird an der Grenze abgelehnt.
+        testCase "eine leere Id lehnt die Grenze ab, beim Anlegen wie beim Bearbeiten" <| fun () ->
+            for target in [ NewFactsheet Guid.Empty; ExistingFactsheet Guid.Empty ] do
+                Expect.equal (errorsOf { valid with Target = target }) [ FactsheetIdEmptyText ] $"{target}"
+            Expect.isEmpty (errorsOf { valid with Target = ExistingFactsheet (Guid.NewGuid()) }) "eine Id beim Bearbeiten"
+
         testCase "ein freier Steckbrief ohne Anbieter ist gültig, ein vertragsartiger nicht" <| fun () ->
             Expect.isEmpty (errorsOf valid) "frei"
             for kind in [ Insurance; Subscription; OtherContract ] do
@@ -451,18 +457,6 @@ let factsheetTests =
             Expect.equal stored.Factsheet.Provider (Some "Beispiel Funk") "der neue Anbieter"
             Expect.equal stored.Factsheet.CreatedAt FactsheetFixture.now "Anlage bleibt"
             Expect.equal stored.Factsheet.ChangedAt later "Änderung neu"
-
-        testCase "eine leere Id lehnt die Grenze ab, beim Anlegen wie beim Bearbeiten, nichts gespeichert" <| fun () ->
-            let anchor, connect = FactsheetFixture.isolated ()
-            use _ = anchor
-            let api = FactsheetFixture.api connect
-            let category = withCategories connect [ "Handy" ] |> List.head
-            for target in [ NewFactsheet Guid.Empty; ExistingFactsheet Guid.Empty ] do
-                Expect.equal
-                    (api.saveFactsheet (newFactsheetSave target category Free) |> run)
-                    (Error [ FactsheetIdEmptyText ])
-                    $"{target}"
-            Expect.equal (countOf anchor "factsheets") 0L "nichts gespeichert"
 
         testCase "Bearbeiten eines gelöschten Steckbriefs legt ihn nicht neu an" <| fun () ->
             let anchor, connect = FactsheetFixture.isolated ()

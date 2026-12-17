@@ -639,14 +639,24 @@ let private discardTitle = "Eingaben verwerfen?"
 let private discardMessage = "Was du geändert hast, ist danach weg."
 let private discardConfirmText = "Verwerfen"
 
-let private discardConfirmSheet (dispatch: Msg -> unit) =
+/// Der Knopf, der die Rückfrage am Handy ausgelöst hat, für `ReturnFocus`: „Abbrechen“ im Kopf des Sheets beim
+/// Schließen. Die übrigen Wege haben im Sheet keinen eindeutigen Knopf (Esc, Wischen, Sprung aus dem Budget, eine Karte
+/// oder „+ Steckbrief“ hinter dem Sheet).
+let private discardReturnFocus (way: FormLeave) : string option =
+    match way with
+    | ToClosed -> Some "[data-testid='factsheet-sheet-cancel']"
+    | ToCard _
+    | ToNewForm _
+    | ToEntry _ -> None
+
+let private discardConfirmSheet (way: FormLeave) (dispatch: Msg -> unit) =
     BottomSheet.confirmDanger
         { Title = discardTitle
           Message = discardMessage
           ConfirmText = discardConfirmText
           OnConfirm = fun () -> dispatch DiscardChanges
           OnCancel = fun () -> dispatch KeepChanges
-          ReturnFocus = None }
+          ReturnFocus = discardReturnFocus way }
 
 let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (form: FactsheetForm) (dispatch: Msg -> unit) =
     let change c = dispatch (FormChanged c)
@@ -670,9 +680,6 @@ let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (
         prop.custom ("data-testid", "factsheet-form")
         prop.className (if wide then "field-compact flex flex-col gap-3" else "flex flex-col gap-3")
         prop.children [
-            // Am Handy steht die Rückfrage im Sheet über dem Formular; beim Öffnen fokussiert sie „Abbrechen“ und rollt so
-            // ins Bild, auch wenn das Formular nach oben gerollt ist. Am PC steht sie als Dialog (`panelContent`).
-            if not wide && model.Leaving.IsSome then discardConfirmSheet dispatch
             segmentedField
                 "Art"
                 "factsheet-kind"
@@ -902,6 +909,12 @@ let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (
                             Detail.panelButton Detail.SheetDanger "Steckbrief löschen" (form.Status = Deleting) (form.Status = Saving) (fun () -> dispatch AskDelete)
                         ]
                     ]
+            // Am Handy steht die Rückfrage am Ende des scrollenden Inhalts wie „Steckbrief löschen?“ (Styleguide,
+            // BottomSheet); beim Öffnen fokussiert sie „Abbrechen“ und rollt so ins Bild, wo auch immer das Formular
+            // gerade steht. Am PC steht sie als Dialog (`panelContent`).
+            match model.Leaving with
+            | Some way when not wide -> discardConfirmSheet way dispatch
+            | _ -> Html.none
         ]
     ]
 
@@ -1032,7 +1045,11 @@ let private sheets (model: Model) (overview: FactsheetOverview) (dispatch: Msg -
                 // „Abbrechen“ ist gedämpft, solange Speichern oder Löschen läuft (factsheets-grmc9).
                 [ BottomSheet.headActionLocked "factsheet-sheet-cancel" BottomSheet.Quiet "Abbrechen" (formBusy form) (fun () -> dispatch CancelForm)
                   BottomSheet.headTitle (formTitle form)
-                  BottomSheet.headAction "factsheet-sheet-save" BottomSheet.Lead "Speichern" (form.Status = Saving) (fun () -> dispatch Save) ]
+                  // Beim Speichern dreht der Spinner, beim Löschen ist „Speichern“ gesperrt wie „Abbrechen“.
+                  if form.Status = Deleting then
+                      BottomSheet.headActionLocked "factsheet-sheet-save" BottomSheet.Lead "Speichern" true (fun () -> dispatch Save)
+                  else
+                      BottomSheet.headAction "factsheet-sheet-save" BottomSheet.Lead "Speichern" (form.Status = Saving) (fun () -> dispatch Save) ]
                 [ formBody false model overview form dispatch ]
         | Idle -> Html.none
     ]

@@ -1688,6 +1688,13 @@ let private InputDemo () =
                     "Notiz"
                     None
                     (Input.textarea { Input.textareaDefaults with Id = Some "styleguide-textarea-small"; Size = Input.Small; Rows = 2; Value = "Selbstbeteiligung 150 €"; ClassName = Some "w-full" })
+                // textarea mit ReadOnly: schreibgeschützt und gedämpft, solange das Formular eines Steckbriefs speichert
+                // (factsheets-grmc9), wie die Reihe „Nur lesend“ beim Datumsfeld.
+                Input.groupForFormLabel
+                    "styleguide-textarea-readonly"
+                    "Notiz, nur lesend"
+                    None
+                    (Input.textarea { Input.textareaDefaults with Id = Some "styleguide-textarea-readonly"; Size = Input.Small; Rows = 2; Value = "Selbstbeteiligung 150 €"; ReadOnly = true; ClassName = Some "w-full" })
                 Input.groupForFormLabel
                     "styleguide-picker-select-empty"
                     "Kategorie"
