@@ -746,3 +746,51 @@ let groupDeactivationTests =
                 [ drogerie ]
                 "Sheet: nur Drogerie"
     ]
+
+[<Tests>]
+let inputChangedTests =
+    // factsheets-grmc9 (ADR 0057 Punkt 3): Ein geändertes oder speicherndes Formular unter „Kategorien verwalten“ zählt
+    // als Eingabe, die ein Neuladen der App verlöre. Gemessen wird am Stand beim Öffnen, die Liste darf sich dazwischen
+    // ändern (Review-Fund: verglichen wurde mit der aktuellen Liste).
+    let changed msgs = inputChanged (run loaded msgs)
+    let renamed : ManagedCategoryGroup list =
+        [ { Id = alltag; Name = "Haushalt"; Active = false; Categories = [ { Id = drogerie; Name = "Bad"; Active = true } ] }
+          { Id = kinder; Name = "Familie"; Active = true; Categories = [] } ]
+    /// Die Liste liest still neu, während das Formular offen ist (nach Speichern, Deaktivieren, auf einem anderen Gerät).
+    let reread (model: Model) = model' (update (Reloaded (model.Generation, Ok renamed)) model)
+    testList "Kategorien verwalten: geändertes Formular" [
+        testCase "Kategorie bearbeiten: unverändert nicht, geändert ja, zurückgetippt nicht" <| fun () ->
+            Expect.isFalse (changed [ EditCategory drogerie ]) "offen, unverändert"
+            Expect.isTrue (changed [ EditCategory drogerie; NameChanged "Bad" ]) "Name"
+            Expect.isFalse (changed [ EditCategory drogerie; NameChanged "Bad"; NameChanged "Drogerie" ]) "zurückgetippt"
+            Expect.isTrue (changed [ EditCategory drogerie; GroupChosen (string kinder) ]) "Gruppe"
+            Expect.isTrue (changed [ EditCategory drogerie; ActiveToggled false ]) "Aktiv"
+
+        testCase "Gruppen-Formular neu und bearbeiten" <| fun () ->
+            Expect.isFalse (changed [ NewGroup ]) "neu, leer"
+            Expect.isTrue (changed [ NewGroup; NameChanged "Tiere" ]) "neu, mit Namen"
+            Expect.isFalse (changed [ EditGroup kinder ]) "bearbeiten, unverändert"
+            Expect.isTrue (changed [ EditGroup kinder; NameChanged "Familie" ]) "bearbeiten, Name"
+            Expect.isFalse (changed [ EditGroup kinder; NameChanged "Familie"; NameChanged "Kinder" ]) "zurückgetippt"
+            Expect.isTrue (changed [ EditGroup kinder; ActiveToggled false ]) "bearbeiten, Aktiv"
+
+        testCase "Gruppen-Formular aus „Neue Gruppe“ zählt samt dem Kategorie-Formular dahinter" <| fun () ->
+            Expect.isFalse (changed [ EditCategory drogerie; GroupChosen NewGroupChoice ]) "beides unverändert"
+            Expect.isTrue (changed [ EditCategory drogerie; GroupChosen NewGroupChoice; NameChanged "Tiere" ]) "Gruppe mit Namen"
+            Expect.isTrue (changed [ EditCategory drogerie; NameChanged "Bad"; GroupChosen NewGroupChoice ]) "Kategorie dahinter geändert"
+            Expect.isTrue (changed [ NewCategory; NameChanged "Hund"; GroupChosen NewGroupChoice ]) "neue Kategorie dahinter mit Namen"
+            Expect.isTrue
+                (changed [ EditCategory drogerie; NameChanged "Bad"; GroupChosen NewGroupChoice; CloseForm ])
+                "zurück im Kategorie-Formular bleibt die Änderung"
+            Expect.isTrue
+                (changed [ EditCategory drogerie; GroupChosen NewGroupChoice; NameChanged "Tiere"; Save; GroupSaved ("Tiere", Ok tiere) ])
+                "zurück mit der neuen Gruppe im Feld Gruppe"
+
+        testCase "Liest die Liste neu, bleibt ein unverändertes Formular unverändert" <| fun () ->
+            let open' msgs = reread (run loaded msgs)
+            Expect.isFalse (inputChanged (open' [ EditCategory drogerie ])) "Kategorie bearbeiten"
+            Expect.isFalse (inputChanged (open' [ NewCategory ])) "neue Kategorie, erste aktive Gruppe änderte sich"
+            Expect.isFalse (inputChanged (open' [ EditGroup kinder ])) "Gruppe bearbeiten"
+            Expect.isFalse (inputChanged (open' [ EditCategory drogerie; GroupChosen NewGroupChoice ])) "Neue Gruppe aus Kategorie"
+            Expect.isTrue (inputChanged (open' [ EditCategory drogerie; NameChanged "Pflege" ])) "eine Änderung bleibt"
+    ]

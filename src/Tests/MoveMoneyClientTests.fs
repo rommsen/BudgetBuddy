@@ -1073,10 +1073,10 @@ let private activeTests =
             Expect.isFalse (inputActive { onFood with Balance = Some sheet }) "Sheet offen, leer"
             Expect.isTrue (inputActive { onFood with Balance = Some { sheet with Texts = Map.ofList [ food.Id, "5" ] } }) "Betrag"
             let admin = onFood.CategoryAdmin
-            let form (editor: Components.Budget.Categories.Editor) saving : Components.Budget.Categories.Form =
-                { Editor = editor; Saving = saving; Error = None; FailedCall = None; Deactivated = false; GroupChoiceOpen = false }
             let newCategory name : Components.Budget.Categories.Editor =
                 Components.Budget.Categories.EditingCategory { CategoryId = None; Name = name; GroupId = None; Active = true; WasActive = true }
+            let form (editor: Components.Budget.Categories.Editor) saving : Components.Budget.Categories.Form =
+                { Editor = editor; Saving = saving; Error = None; FailedCall = None; Deactivated = false; GroupChoiceOpen = false; Opened = newCategory "" }
             let withForm f = { onFood with CategoryAdmin = { admin with Form = Some f } }
             Expect.isFalse (inputActive (withForm (form (newCategory "") None))) "neu, unverändert"
             Expect.isTrue (inputActive (withForm (form (newCategory "Haustier") None))) "neu, mit Namen"

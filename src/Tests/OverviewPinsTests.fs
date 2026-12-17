@@ -290,10 +290,11 @@ let sheetTests =
         testCase "Öffnen setzt Suche und Markierung zurück und holt BBs Reihenfolge" <| fun () ->
             let opened, effect = step PinSheetOpened (loaded [ food ])
             Expect.equal opened.PinSheet (Some { Query = ""; Marked = 0 }) "offen"
-            Expect.equal effect LoadCategoryOrder "Reihenfolge holen"
+            Expect.equal effect (LoadCategoryOrder opened.CategoryOrderRead) "Reihenfolge holen"
             let withOrder, _ =
                 step
-                    (CategoryOrderLoaded (Ok { CurrentMonth = "2026-11-01"; Months = []; CategoryOrder = [ drugstore; food ]; MonthStartHidden = [] }))
+                    (CategoryOrderLoaded
+                        (opened.CategoryOrderRead, Ok { CurrentMonth = "2026-11-01"; Months = []; CategoryOrder = [ drugstore; food ]; MonthStartHidden = [] }))
                     opened
             Expect.equal
                 (pinSheetRows withOrder.CategoryOrder "" november |> List.take 2 |> List.map (fun c -> c.Name))
@@ -305,18 +306,28 @@ let sheetTests =
         testCase "Jedes Öffnen liest die Reihenfolge neu, bis zur Antwort und nach einem Fehler gilt die zuletzt gelesene" <| fun () ->
             let frame order = { CurrentMonth = "2026-11-01"; Months = []; CategoryOrder = order; MonthStartHidden = [] }
             let opened, _ = step PinSheetOpened (loaded [])
-            let first, _ = step (CategoryOrderLoaded (Ok (frame [ drugstore; food ]))) opened
+            let first, _ = step (CategoryOrderLoaded (opened.CategoryOrderRead, Ok (frame [ drugstore; food ]))) opened
             let reopened, again = step PinSheetOpened (fst (step PinSheetClosed first))
-            Expect.equal again LoadCategoryOrder "zweites Öffnen liest neu"
+            Expect.equal again (LoadCategoryOrder reopened.CategoryOrderRead) "zweites Öffnen liest neu"
             Expect.equal reopened.CategoryOrder (Some [ drugstore; food ]) "bis zur Antwort die zuletzt gelesene"
-            let failed, _ = step (CategoryOrderLoaded (Error "weg")) reopened
+            let failed, _ = step (CategoryOrderLoaded (reopened.CategoryOrderRead, Error "weg")) reopened
             Expect.equal failed.CategoryOrder (Some [ drugstore; food ]) "nach einem Fehler die zuletzt gelesene"
             let third, _ = step PinSheetOpened (fst (step PinSheetClosed failed))
-            let changed, _ = step (CategoryOrderLoaded (Ok (frame [ food; drugstore ]))) third
+            let changed, _ = step (CategoryOrderLoaded (third.CategoryOrderRead, Ok (frame [ food; drugstore ]))) third
             Expect.equal
                 (pinSheetRows changed.CategoryOrder "" november |> List.take 2 |> List.map (fun c -> c.Name))
                 [ "Lebensmittel"; "Drogerie" ]
                 "die Liste folgt der neuen Reihenfolge"
+
+        // Review-Fund zu budgeting-rfa0h: Jedes Öffnen startet ein Lesen, die Antworten trugen keine Nummer. Kam die
+        // Antwort eines älteren Öffnens zuletzt, ersetzte sie die neuere Reihenfolge.
+        testCase "Nur die Antwort auf das zuletzt gestartete Lesen zählt" <| fun () ->
+            let frame order = { CurrentMonth = "2026-11-01"; Months = []; CategoryOrder = order; MonthStartHidden = [] }
+            let first, _ = step PinSheetOpened (loaded [])
+            let second, _ = step PinSheetOpened (fst (step PinSheetClosed first))
+            let fresh, _ = step (CategoryOrderLoaded (second.CategoryOrderRead, Ok (frame [ food; drugstore ]))) second
+            let stale, _ = step (CategoryOrderLoaded (first.CategoryOrderRead, Ok (frame [ drugstore; food ]))) fresh
+            Expect.equal stale.CategoryOrder (Some [ food; drugstore ]) "die ältere Antwort ersetzt die neuere nicht"
 
         testCase "Ohne Suchbegriff steht der Abschnitt Angepinnt, mit Suchbegriff nicht und die Liste filtert" <| fun () ->
             Expect.equal (pinSheetPinnedSection "" [ restaurant; food ] november |> List.map (fun c -> c.Id)) [ restaurant; food ] "Folge"

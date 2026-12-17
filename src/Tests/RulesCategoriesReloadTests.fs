@@ -194,4 +194,30 @@ let rulesCategoriesReloadTests =
             Expect.equal after.Rules.Categories (Success [ essen ]) "alter Stand"
             Expect.contains (dispatched cmd) (SettingsMsg Components.Settings.Types.LoadSettings) "Settings neu"
         }
+
+        // Review-Fund zu budgeting-rfa0h: Laden die Einstellungen noch oder sind sie gescheitert, während schon
+        // Kategorien da sind, merkte sich `LoadCategories` nichts, und `SettingsLoaded` holte das Lesen nicht nach.
+        test "Laden die Einstellungen noch, liest ihre Ankunft die vorhandenen Kategorien neu" {
+            let start = rootModel LedgerRules [ essen ]
+            let waiting = { start with Settings = { start.Settings with Settings = Loading } }
+            let ports = portsAnswering [ [ lebensmittel ] ]
+            let requested, cmd = State.updateWith ports (RulesMsg Components.Rules.Types.LoadCategories) waiting
+            Expect.isEmpty (dispatched cmd) "ohne Einstellungen kein Abruf"
+            let arrived, cmd =
+                State.updateWith ports (SettingsMsg (Components.Settings.Types.SettingsLoaded (Ok settings))) requested
+            Expect.exists (dispatched cmd) isLoadCategories "die Ankunft der Einstellungen liest die Kategorien"
+            let loading, answer = startLoad ports arrived
+            let after, _ = State.updateWith ports answer loading
+            Expect.equal (names after) [ "Lebensmittel" ] "der neue Name"
+        }
+
+        test "Sind die Einstellungen gescheitert, liest ihr nächstes Laden die vorhandenen Kategorien neu" {
+            let start = rootModel LedgerRules [ essen ]
+            let failed = { start with Settings = { start.Settings with Settings = Failure "x" } }
+            let ports = portsAnswering []
+            let requested, _ = State.updateWith ports (RulesMsg Components.Rules.Types.LoadCategories) failed
+            let _, cmd =
+                State.updateWith ports (SettingsMsg (Components.Settings.Types.SettingsLoaded (Ok settings))) requested
+            Expect.exists (dispatched cmd) isLoadCategories "die Ankunft der Einstellungen liest die Kategorien"
+        }
     ]

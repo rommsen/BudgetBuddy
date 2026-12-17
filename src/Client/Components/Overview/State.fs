@@ -207,8 +207,8 @@ type PinEffect =
     | NoPinEffect
     /// Die ganze Liste speichern.
     | SavePins of pins: Guid list
-    /// BBs Reihenfolge der Kategorien holen (erstes Öffnen des Sheets).
-    | LoadCategoryOrder
+    /// BBs Reihenfolge der Kategorien holen (jedes Öffnen des Sheets), mit der Nummer des Lesens.
+    | LoadCategoryOrder of read: int
 
 /// Speichert die angezeigte Liste, wenn kein Speichern läuft und sie vom bestätigten Stand abweicht. Läuft eines, geht
 /// die Liste nach dessen Antwort hinterher.
@@ -285,8 +285,11 @@ let pinStep (msg: Msg) (model: Model) : Model * PinEffect =
                 NoPinEffect
             | Error _ -> saveShown { model with PinsSaving = None }
     // Jedes Öffnen liest BBs Reihenfolge neu (budgeting-rfa0h): eine unter „Kategorien verwalten“ geänderte Folge galt
-    // sonst erst nach dem Neuladen der App. Bis zur Antwort gilt die zuletzt gelesene.
-    | PinSheetOpened -> { model with PinSheet = Some { Query = ""; Marked = 0 } }, LoadCategoryOrder
+    // sonst erst nach dem Neuladen der App. Bis zur Antwort gilt die zuletzt gelesene. Jedes Lesen bekommt eine neue
+    // Nummer, die Antwort eines älteren fällt weg.
+    | PinSheetOpened ->
+        let read = model.CategoryOrderRead + 1
+        { model with PinSheet = Some { Query = ""; Marked = 0 }; CategoryOrderRead = read }, LoadCategoryOrder read
     // Nach dem Schließen leuchtet, was im Sheet neu angepinnt wurde.
     | PinSheetClosed -> notePinsShown { model with PinSheet = None }, NoPinEffect
     | PinSearchChanged query ->
@@ -302,9 +305,10 @@ let pinStep (msg: Msg) (model: Model) : Model * PinEffect =
         match pinSheetMarked model with
         | Some category -> changePins (togglePin category.Id) model
         | None -> model, NoPinEffect
-    | CategoryOrderLoaded (Ok frame) -> { model with CategoryOrder = Some frame.CategoryOrder }, NoPinEffect
+    | CategoryOrderLoaded (read, _) when read <> model.CategoryOrderRead -> model, NoPinEffect
+    | CategoryOrderLoaded (_, Ok frame) -> { model with CategoryOrder = Some frame.CategoryOrder }, NoPinEffect
     // Ein Fehler lässt die zuletzt gelesene Reihenfolge stehen, ohne eine gilt die Folge des Monats.
-    | CategoryOrderLoaded (Error _) -> model, NoPinEffect
+    | CategoryOrderLoaded (_, Error _) -> model, NoPinEffect
     | PinFlashEnded count when count = model.PinFlash.Count -> { model with PinFlash = { model.PinFlash with Ids = Set.empty } }, NoPinEffect
     | PinFlashEnded _ -> model, NoPinEffect
     | _ -> applyAnswer msg model, NoPinEffect
@@ -326,12 +330,12 @@ let private pinEffectCmd (effect: PinEffect) : Cmd<Msg> =
             pins
             PinsSaved
             (fun ex -> PinsSaved (Error ex.Message))
-    | LoadCategoryOrder ->
+    | LoadCategoryOrder read ->
         Cmd.OfAsync.either
             (Retry.reading Api.budget.getBudgetFrame)
             ()
-            CategoryOrderLoaded
-            (fun ex -> CategoryOrderLoaded (Error ex.Message))
+            (fun result -> CategoryOrderLoaded (read, result))
+            (fun ex -> CategoryOrderLoaded (read, Error ex.Message))
 
 /// Wie lange neu angepinnte Zeilen leuchten: 0,7 s Animation (`.feedback-flash`), danach nimmt die App die Klasse ab.
 /// Mit `prefers-reduced-motion` steht der Ring so lange ohne Bewegung.

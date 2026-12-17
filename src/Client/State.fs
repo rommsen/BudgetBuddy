@@ -593,7 +593,9 @@ let init () : Model * Cmd<Msg> =
 // ============================================
 
 /// Holt `SettingsLoaded` die Kategorien des Tabs „Regeln“ nach? Nur, wenn sie weder da sind noch laden: dann wartete
-/// ihr `LoadCategories` auf die Einstellungen. Betreten und „Regel anlegen“ lesen unabhängig davon immer neu.
+/// ihr `LoadCategories` auf die Einstellungen. Betreten und „Regel anlegen“ lesen unabhängig davon immer neu; kamen sie
+/// vor den Einstellungen, merkt sich das `CategoriesAwaitSettings`, und `SettingsLoaded` liest auch einen vorhandenen
+/// Stand nach.
 let rulesCategoriesDue (categories: RemoteData<YnabCategory list>) : bool =
     match categories with
     | NotAsked
@@ -986,7 +988,10 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
                        || (isLedgerPage model.CurrentPage && model.Ledger.Categories = NotAsked) then
                         Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.LoadCategories)
                     // Derselbe Fall beim Direktaufruf des Tabs „Regeln“: die Auswahl der Kategorie wartete sonst.
-                    if model.CurrentPage = LedgerRules && rulesCategoriesDue model.Rules.Categories then
+                    // Wartet ein `LoadCategories` der Regeln ausdrücklich auf die Settings, startet es hier auch über
+                    // einem vorhandenen Stand, sonst bliebe der alte Stand bis zum nächsten Betreten.
+                    if model.Rules.CategoriesAwaitSettings
+                       || (model.CurrentPage = LedgerRules && rulesCategoriesDue model.Rules.Categories) then
                         Cmd.map RulesMsg (Cmd.ofMsg Components.Rules.Types.LoadCategories)
                 ]
             | _ -> Cmd.none
@@ -1030,8 +1035,13 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
             // sind (budgeting-rfa0h): eine unter „Kategorien verwalten“ neu angelegte oder umbenannte Kategorie fehlte
             // sonst bis zum Neuladen der App. Ein vorhandener Stand bleibt bis zur Antwort stehen, ohne Ladezustand.
             // Jeder Start bekommt eine neue Nummer, die Antwort eines ersetzten Abrufs fällt weg.
-            let withCategories categories generation =
-                { model with Rules = { model.Rules with Categories = categories; CategoriesGeneration = generation } }
+            let withCategories categories generation awaitSettings =
+                { model with
+                    Rules =
+                        { model.Rules with
+                            Categories = categories
+                            CategoriesGeneration = generation
+                            CategoriesAwaitSettings = awaitSettings } }
             match model.Settings.Settings with
             | Success _ ->
                 let generation = model.Rules.CategoriesGeneration + 1
@@ -1046,17 +1056,18 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
                     match model.Rules.Categories with
                     | Success _ -> model.Rules.Categories
                     | _ -> Loading
-                withCategories categories generation, cmd
+                withCategories categories generation false, cmd
             | Failure _ ->
                 // Die Settings holen; sind sie da, lädt `SettingsLoaded` die Kategorien nach. Ein vorhandener Stand
                 // bleibt stehen.
                 withCategories
                     (RemoteData.lateFailure "Einstellungen konnten nicht geladen werden" model.Rules.Categories)
-                    model.Rules.CategoriesGeneration,
+                    model.Rules.CategoriesGeneration
+                    true,
                 Cmd.map SettingsMsg (Cmd.ofMsg Components.Settings.Types.LoadSettings)
-            // Die Settings laden noch: `SettingsLoaded` holt die Kategorien nach.
+            // Die Settings laden noch: `SettingsLoaded` holt die Kategorien nach, auch über einem vorhandenen Stand.
             | NotAsked
-            | Loading -> model, Cmd.none
+            | Loading -> withCategories model.Rules.Categories model.Rules.CategoriesGeneration true, Cmd.none
         | _ ->
             let rulesModel', rulesCmd, externalMsg = Components.Rules.State.update rulesMsg model.Rules
 
