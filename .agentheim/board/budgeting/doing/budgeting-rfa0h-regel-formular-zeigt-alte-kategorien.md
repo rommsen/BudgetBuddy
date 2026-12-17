@@ -1,7 +1,7 @@
 ---
 id: budgeting-rfa0h
 title: "Regel-Formular zeigt alte Kategorien bis zum Neuladen der App"
-status: todo
+status: doing
 type: bug
 context: budgeting
 created: 2026-12-17

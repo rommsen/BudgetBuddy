@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-17 23:22 -- Batch started: [budgeting-rfa0h, factsheets-grmc9]
+
+**Type:** Work / Batch start
+**Tasks:** budgeting-rfa0h - "Regel-Formular zeigt alte Kategorien bis zum Neuladen der App", factsheets-grmc9 - "Eingaben und Antworten im Steckbrief-Formular gehen still verloren"
+**Parallel:** yes (2 workers). Danach factsheets-n5b2z (hängt an factsheets-grmc9). budgeting-rfa0h und factsheets-grmc9 ändern beide src/Client/State.fs (Kategorien laden bzw. isInputActive), Merge nacheinander.
+
+---
+
 ## 2026-12-17 23:22 -- Review-Lauf: c0ea2713..625814d9 (Welle 1: budgeting-tzvbs, budgeting-wjcqg, factsheets-rrdhb)
 
 **Type:** Review / Review-Lauf
