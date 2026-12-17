@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-17 22:05 -- Modeling / Promoted: factsheets-grmc9 - "Eingaben und Antworten im Steckbrief-Formular gehen still verloren"
+
+**Type:** Modeling / Promote
+**BC:** factsheets
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-17 22:04 -- Modeling / Refined: factsheets-grmc9 - Eingaben und Antworten im Steckbrief-Formular gehen still verloren
 
 **Type:** Modeling / Refine
