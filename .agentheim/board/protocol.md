@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-17 22:04 -- Modeling / Refined: budgeting-rfa0h - Regel-Formular zeigt alte Kategorien bis zum Neuladen der App
+
+**Type:** Modeling / Refine
+**BC:** budgeting
+**Status after:** todo
+**Summary:** Kategorien der Regeln bei jedem Betreten und bei „Regel anlegen“ still neu lesen, Reihenfolge im Sheet „Angepinnt“ bei jedem Öffnen.
+
+---
+
 ## 2026-12-17 21:59 -- Modeling / Promoted: budgeting-wjcqg - "Regeln, die noch von der Übernahme aus YNAB ausgehen"
 
 **Type:** Modeling / Promote
