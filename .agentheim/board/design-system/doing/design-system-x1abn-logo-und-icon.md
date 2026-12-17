@@ -1,7 +1,7 @@
 ---
 id: design-system-x1abn
 title: "Logo und Icon: Buddy aus den Gemini-Mastern als Marke und PWA-Icon"
-status: todo
+status: doing
 type: feature
 context: design-system
 created: 2026-11-11
