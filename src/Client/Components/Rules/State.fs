@@ -13,6 +13,7 @@ let init () : Model * Cmd<Msg> =
     { Rules = NotAsked
       LoadVersion = 0
       Categories = NotAsked
+      CategoriesGeneration = 0
       Panel = None
       SaveRequests = 0
       Reorder = ReorderIdle
@@ -457,9 +458,13 @@ let updateWith (ports: RulesPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> 
     // Die Kategorien holt der Root (`State.fs`) mit dem konfigurierten Budget, er setzt auch `Loading`.
     | LoadCategories -> model, Cmd.none, NoOp
 
-    | CategoriesLoaded (Ok categories) -> { model with Categories = Success categories }, Cmd.none, NoOp
+    // Antwort auf einen inzwischen ersetzten Abruf: der neuere zählt.
+    | CategoriesLoaded (generation, _) when generation <> model.CategoriesGeneration -> model, Cmd.none, NoOp
 
-    | CategoriesLoaded (Error err) ->
+    | CategoriesLoaded (_, Ok categories) -> { model with Categories = Success categories }, Cmd.none, NoOp
+
+    // Ein gescheitertes Neu-Lesen lässt einen vorhandenen Stand ohne Meldung stehen (`lateFailure`).
+    | CategoriesLoaded (_, Error err) ->
         // Den Grund zeigt die Auswahl der Kategorie mit „Erneut versuchen“ (`categoryLoadState`), ohne Meldung.
         { model with Categories = RemoteData.lateFailure (ynabErrorText err) model.Categories }, Cmd.none, NoOp
 

@@ -199,8 +199,11 @@ type Model = {
     /// Zählt jedes Laden und jede Änderung an der Liste. Eine Ladeantwort mit älterer Version ist überholt und
     /// ersetzt die Liste nicht (Befund `State.fs:52` aus categorization-krscs).
     LoadVersion: int
-    /// Die Kategorien für die Auswahl. Sie lädt der Root mit dem konfigurierten Budget, einmal je Sitzung.
+    /// Die Kategorien für die Auswahl. Sie liest der Root bei jedem Betreten des Tabs und bei jedem „Regel anlegen“ an
+    /// einer Buchung neu (budgeting-rfa0h); ein vorhandener Stand bleibt bis zur Antwort stehen.
     Categories: RemoteData<YnabCategory list>
+    /// Nummer des zuletzt gestarteten Abrufs der Kategorien. Nur dessen Antwort zählt, eine ältere fällt weg.
+    CategoriesGeneration: int
     Panel: Panel option
     /// Zählt die Anfragen zum Speichern; die Nummer bindet die Antwort an ihr Formular.
     SaveRequests: int
@@ -221,7 +224,7 @@ type Msg =
     | LoadRules
     | RulesLoaded of version: int * Result<Rule list, string>
     | LoadCategories
-    | CategoriesLoaded of Result<YnabCategory list, YnabError>
+    | CategoriesLoaded of generation: int * Result<YnabCategory list, YnabError>
 
     // Liste
     | NewRuleRequested

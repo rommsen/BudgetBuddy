@@ -284,9 +284,9 @@ let pinStep (msg: Msg) (model: Model) : Model * PinEffect =
                     PinError = Some (pinsNotSavedText reason) },
                 NoPinEffect
             | Error _ -> saveShown { model with PinsSaving = None }
-    | PinSheetOpened ->
-        { model with PinSheet = Some { Query = ""; Marked = 0 } },
-        (if model.CategoryOrder.IsNone then LoadCategoryOrder else NoPinEffect)
+    // Jedes Öffnen liest BBs Reihenfolge neu (budgeting-rfa0h): eine unter „Kategorien verwalten“ geänderte Folge galt
+    // sonst erst nach dem Neuladen der App. Bis zur Antwort gilt die zuletzt gelesene.
+    | PinSheetOpened -> { model with PinSheet = Some { Query = ""; Marked = 0 } }, LoadCategoryOrder
     // Nach dem Schließen leuchtet, was im Sheet neu angepinnt wurde.
     | PinSheetClosed -> notePinsShown { model with PinSheet = None }, NoPinEffect
     | PinSearchChanged query ->
@@ -303,7 +303,7 @@ let pinStep (msg: Msg) (model: Model) : Model * PinEffect =
         | Some category -> changePins (togglePin category.Id) model
         | None -> model, NoPinEffect
     | CategoryOrderLoaded (Ok frame) -> { model with CategoryOrder = Some frame.CategoryOrder }, NoPinEffect
-    // Ohne BBs Reihenfolge gilt die Folge des Monats; beim nächsten Öffnen fragt das Sheet erneut.
+    // Ein Fehler lässt die zuletzt gelesene Reihenfolge stehen, ohne eine gilt die Folge des Monats.
     | CategoryOrderLoaded (Error _) -> model, NoPinEffect
     | PinFlashEnded count when count = model.PinFlash.Count -> { model with PinFlash = { model.PinFlash with Ids = Set.empty } }, NoPinEffect
     | PinFlashEnded _ -> model, NoPinEffect

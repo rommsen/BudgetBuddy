@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-17 23:42 -- Task verified and completed: budgeting-rfa0h - "Regel-Formular zeigt alte Kategorien bis zum Neuladen der App"
+
+**Type:** Work / Task completion
+**Task:** budgeting-rfa0h - "Regel-Formular zeigt alte Kategorien bis zum Neuladen der App"
+**Summary:** Das Regel-Formular liest die Kategorien bei jedem Betreten des Tabs „Regeln“ und bei jedem „Regel anlegen“ neu, mit Abrufnummer (nur die jüngste Antwort zählt) und ohne Ladezustand über einem vorhandenen Stand; das Sheet „Angepinnt“ liest BBs Reihenfolge bei jedem Öffnen neu.
+**Duration:** 20m5s
+**Verification:** PASS (iteration 1)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 9
+**Tests added:** 7
+**ADRs written:** none
+
+---
+
 ## 2026-12-17 23:22 -- Batch started: [budgeting-rfa0h, factsheets-grmc9]
 
 **Type:** Work / Batch start

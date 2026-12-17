@@ -12,8 +12,8 @@ Catalog of this bounded context's tasks by status.
 <!-- task-counts:start -->
 - **Backlog:** 4
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 111
+- **Doing:** 0
+- **Done:** 112
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ Catalog of this bounded context's tasks by status.
 
 ### Doing
 <!-- doing-list:start -->
-- **budgeting-rfa0h** — "Regel-Formular zeigt alte Kategorien bis zum Neuladen der App" (bug) — `doing/budgeting-rfa0h-regel-formular-zeigt-alte-kategorien.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **budgeting-rfa0h** — "Regel-Formular zeigt alte Kategorien bis zum Neuladen der App" (bug) — `done/budgeting-rfa0h-regel-formular-zeigt-alte-kategorien.md`
 - **budgeting-tzvbs** — "Nach „Minus ausgleichen“ und „decken“ rechnet das Feld Zugewiesen mit dem alten Wert" (bug) — `done/budgeting-tzvbs-zugewiesen-nach-ausgleichen-mit-altem-wert.md`
 - **budgeting-wjcqg** — "Regeln, die noch von der Übernahme aus YNAB ausgehen" (bug) — `done/budgeting-wjcqg-regeln-die-noch-ynabs-uebernahme-voraussetzen.md`
 - **budgeting-hv4t8** — Budget-Kopf nach der Prüfliste vom 15.12., Überziehung mit Grund und nächstem Schritt statt grauer Zeilen, „Verteilen“ gedämpfter, Historie und Monatserster am PC beschriftet (feature) — `done/budgeting-hv4t8-budget-kopf-ueberziehung-erklaeren.md`
