@@ -1635,14 +1635,16 @@ let internal queryTakenOverMonths (conn: SqliteConnection) : Result<Set<string>,
 
 /// Die Monate nach "YYYY-MM-01" `month` mit mindestens einem Ereignis im Monats-Stream, mit oder ohne Übernahme aus YNAB
 /// (budgeting-wjcqg), aufsteigend als "YYYY-MM-01". Eine Abfrage über `events`, gelesen wird nur `stream_id`: Die
-/// Stream-Id `budgeting:month:<YYYY-MM>` sortiert als Text wie der Monat, andere Streams fallen danach weg.
+/// Stream-Id `budgeting:month:<YYYY-MM>` sortiert als Text wie der Monat. Die obere Grenze `budgeting:month;` hält die
+/// Abfrage bei den Monats-Streams (";" folgt in der Zeichentabelle auf ":", Ziffern und "-" liegen davor), Target- und
+/// Anker-Streams liest sie nicht.
 let internal queryMonthsWithEventsAfter (conn: SqliteConnection) (month: string) : Result<string list, string> =
     match monthIdOf month with
     | Error message -> Error message
     | Ok monthId ->
         conn.Query<string>(
-            "SELECT DISTINCT stream_id FROM events WHERE context = @context AND stream_id > @stream_id ORDER BY stream_id",
-            {| context = Context; stream_id = streamIdOf (MonthStream monthId) |}
+            "SELECT DISTINCT stream_id FROM events WHERE context = @context AND stream_id > @stream_id AND stream_id < @after_month_streams ORDER BY stream_id",
+            {| context = Context; stream_id = streamIdOf (MonthStream monthId); after_month_streams = Context + ":month;" |}
         )
         |> Seq.choose monthOfMonthStream
         |> Seq.map monthKeyOfId

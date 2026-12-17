@@ -117,7 +117,8 @@ let foldMonth (events: (Guid * BudgetEvent) list) : MonthFold =
 /// eingerechnet), je Kategorie aus `categoryIds` ihr Soll in Euro, ohne Eintrag 0. Ein Monat ohne Ereignis zählt 0, wenn
 /// er nach dem Monat des geltenden Ankers liegt (`anchorMonth`, budgeting-wjcqg, ADR 0084 Nachtrag 2026-12-17): dort hat
 /// niemand etwas zugewiesen, wie in der Kette ab dem Anker. Bis einschließlich des Ankermonats und ohne Anker fehlt er,
-/// BB hat ihn dann vielleicht nie gelesen; `underfunded` rechnet nicht. Rein.
+/// BB hat ihn dann vielleicht nie gelesen; `underfunded` rechnet nicht. Mit YNAB-Ziel ist `anchorMonth` immer `None`
+/// (`CommandHandlers.loadPeriodAssigned`): Dort kann ein Monat ohne Übernahme in YNAB Geld tragen. Rein.
 let periodAssignedOf
     (anchorMonth: string option)
     (categoryIds: Guid list)
