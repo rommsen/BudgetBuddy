@@ -1,7 +1,7 @@
 ---
 id: factsheets-grmc9
 title: "Eingaben und Antworten im Steckbrief-Formular gehen still verloren"
-status: backlog
+status: todo
 type: bug
 context: factsheets
 created: 2026-12-17
