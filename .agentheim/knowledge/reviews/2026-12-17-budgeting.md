@@ -27,7 +27,7 @@ src/Client/Components/Budget/Moves.fs:56 (dazu State.fs:1257-1258) | ADR 0078 Pu
 
 ## G2 Regeln, die noch von der Übernahme aus YNAB ausgehen (hoch, 6 Befunde, budgeting)
 
-Task: offen
+Task: budgeting-wjcqg
 
 Ohne YNAB entsteht ein neuer Monat ohne `BudgetTakenOverFromYnab` (ADR 0107, Nachtrag 2026-12-11 Punkt 4). Einige Regeln und
 Tests setzen die Übernahme oder YNABs Antwort weiter voraus.
