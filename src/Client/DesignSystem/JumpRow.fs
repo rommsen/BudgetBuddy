@@ -6,9 +6,10 @@ module Client.DesignSystem.JumpRow
 open Feliz
 open Client.DesignSystem.Tokens
 
-/// Hover wie die Zeilen in „Braucht dich“ (`Detail.overviewRowButton`): Fläche `surface-hover`, Farbwechsel mit
-/// Übergang. Tailwinds `hover:` gilt nur unter `(hover: hover)`, am Handy also nie (design-system-mwbje).
-let private rowHover = "hover:bg-surface-hover transition-colors"
+/// Hover wie die Zeilen in „Braucht dich“ (`Detail.overviewRowButton`): Fläche `surface-hover`, Übergang wie in der
+/// Budget-Übersicht dort, `touch-manipulation` wie beim Vorbild (Styleguide §4). Tailwinds `hover:` gilt nur unter
+/// `(hover: hover)`, am Handy also nie (design-system-mwbje).
+let private rowHover = "touch-manipulation hover:bg-surface-hover transition-colors"
 
 /// Der Inhalt der Zeile im Kategorie-Detail.
 type Inspector =
