@@ -54,6 +54,10 @@ let private actionView (compact: bool) (month: BudgetMonth) (ready: bool) (state
         Html.div [
             prop.className "flex flex-col gap-1.5"
             prop.children [
+                // Auf dem Ergebnisplatz über dem Ergebnis, das mit „Rückgängig“ stehen bleibt: die gelbe Zeile eines
+                // gesperrten Starts (`Moves.markStartBlocked`).
+                if state.StartBlocked then
+                    Feedback.sheetLineWrapping { Tone = Feedback.Tone.Warning; Action = Components.Budget.Moves.moveBlockedText; Detail = None; Act = None }
                 resultView state dispatch
                 match coverPlan month with
                 | Some plan ->

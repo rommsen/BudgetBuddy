@@ -164,6 +164,20 @@ let private flowTests =
             Expect.isGreaterThan answered.MonthGeneration lost.MonthGeneration "neu gelesen"
             Expect.isNonEmpty cmd "der Monat wird gelesen"
         }
+        // Review-Fund budgeting-tzvbs: `pauseNeedsReread` prüft `Freshness <> MonthRead`, kein Test erreichte
+        // `MonthUnclear`. Ein abgebrochenes „Minus ausgleichen“ lässt den Monat unklar, das Neu-Lesen läuft schon.
+        test "GIVEN Minus ausgleichen brach ab, Neu-Lesen läuft, Pause startet WHEN die Pause-Antwort kommt vor dem Neu-Lesen THEN wird der Monat noch einmal gelesen" {
+            let sending = { onTrip with BalanceCalls = 1; BalancePending = Some { Number = 1; ForMonth = current } }
+            let lost = sending |> step (BalanceMsg (Components.Budget.Balance.CallLost (1, "weg")))
+            Expect.equal lost.Freshness MonthUnclear "Vorbedingung: der Monat ist unklar"
+            Expect.isGreaterThan lost.MonthGeneration sending.MonthGeneration "Vorbedingung: das Neu-Lesen läuft"
+            Expect.isTrue (match lost.Month with Success _ -> true | _ -> false) "Vorbedingung: der Monat bleibt geladen"
+            let running = lost |> step (SetTargetPause PauseTarget)
+            Expect.notEqual running.PauseCall PauseIdle "Vorbedingung: die Pause läuft"
+            let answered, cmd = update (TargetPauseAnswered (paused, current, Ok (Some PausedInBb))) running
+            Expect.isGreaterThan answered.MonthGeneration running.MonthGeneration "neu gelesen"
+            Expect.isNonEmpty cmd "der Monat wird gelesen"
+        }
         test "Während eines Wechsels in einen anderen Monat liest die Pause-Antwort nicht neu" {
             let running = { onTrip with Freshness = MonthStale } |> step (SetTargetPause PauseTarget)
             let changing = running |> step (SelectMonth next)

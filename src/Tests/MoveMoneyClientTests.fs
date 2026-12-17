@@ -51,14 +51,26 @@ let private update msg model =
 
 /// Ton und Text der Meldung einer Antwort, gleich an welchem Platz (budgeting-gtrgk): die Zeile im Sheet oder, bei
 /// geschlossenem Sheet, die Leiste. Wo sie steht, prüft `sheetLineRouteTests`.
+/// Die gelbe Zeile eines gesperrten Starts aus „Minus ausgleichen“ und „decken“ steht im Sheet bzw. in der Erklärung.
 let private notice (model: Model, external: ExternalMsg) : (SheetLineTone * string) option =
+    let blockedInPlace =
+        (model.Balance |> Option.exists (fun s -> s.StartBlocked))
+        || (model.Explanation |> Option.exists (fun e -> e.StartBlocked))
     match external, model.SheetLine with
     | ShowToast (text, ToastWarning), _ -> Some (LineWarning, text)
     | ShowToast (text, ToastError), _
     | ShowToastWithAction (text, ToastError, _), _ -> Some (LineError, text)
     | ShowToast (text, ToastSuccess), _ -> Some (LineOk, text)
     | NoOp, Some line -> Some (line.Tone, line.Text)
+    | NoOp, None when blockedInPlace -> Some (LineWarning, moveBlockedText)
     | _ -> None
+
+/// Das Modell ohne die Zeilen, die eine Meldung trägt (`notice`).
+let private withoutNotices (model: Model) : Model =
+    { model with
+        SheetLine = None
+        Balance = model.Balance |> Option.map (fun s -> { s with StartBlocked = false })
+        Explanation = model.Explanation |> Option.map (fun e -> { e with StartBlocked = false }) }
 
 /// Führt Nachrichten nacheinander aus und gibt das Modell zurück.
 let private run (msgs: Msg list) (model: Model) : Model =
@@ -709,11 +721,11 @@ let private settledTests =
             forEachWay (fun way ->
                 let busy = armedWith [ typed "+1"; AssignFieldLeft ] way
                 let model, external = update way.Start busy
-                Expect.equal { model with SheetLine = None } { busy with SheetLine = None } way.Name
+                Expect.equal (withoutNotices model) (withoutNotices busy) way.Name
                 Expect.equal (notice (model, external)) blocked $"{way.Name}: Schlange"
                 let running = run [ way.Start ] (armedWith [] way)
                 let again, repeated = update way.Start running
-                Expect.equal { again with SheetLine = None } { running with SheetLine = None } way.Name
+                Expect.equal (withoutNotices again) (withoutNotices running) way.Name
                 Expect.equal (notice (again, repeated)) blocked $"{way.Name}: Bewegung")
         }
         test "Wird die offene Eingabe gerade gespeichert, zeigt das der Knopf, kein Toast" {

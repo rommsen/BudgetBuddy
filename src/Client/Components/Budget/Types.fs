@@ -429,6 +429,10 @@ type SelectedCategory = {
     ReturnPending: bool
 }
 
+/// Ein laufender Aufruf über `assignMany` („Minus ausgleichen“, „decken“): seine Nummer und der Monat, an den er ging.
+/// Bricht er ab, ist nur dieser Monat unklar (`MonthUnclear`).
+type AssignManyCall = { Number: int; ForMonth: string }
+
 type Model = {
     /// Laufender Monat, Monatsfenster und Reihenfolge. Je Seitenaufruf gelesen.
     Frame: RemoteData<BudgetFrame>
@@ -544,7 +548,7 @@ type Model = {
     BalanceCalls: int
     /// Der laufende Aufruf des Sheets „Minus ausgleichen“ (Zurücknehmen, „Erneut senden“, Rückgängig), über Schließen und
     /// Öffnen hinweg; `None`, wenn keiner läuft. Sperrt das Feld Zugewiesen und jede andere Bewegung (`Moves.moveGate`).
-    BalancePending: int option
+    BalancePending: AssignManyCall option
     /// Die Erklärung zur Überziehung (budgeting-hv4t8), am PC ein Popover unter dem Knopf, am Handy ein Sheet. `None`: zu.
     Explanation: Components.Budget.Overspent.ExplanationState option
     /// Die Nummer des letzten Aufrufs von „decken“ und seinem Rückgängig, über Schließen und Öffnen hinweg.
@@ -552,7 +556,7 @@ type Model = {
     /// Der laufende Aufruf von „decken“ oder seinem Rückgängig, über Schließen und Öffnen der Erklärung hinweg; `None`,
     /// wenn keiner läuft. Solange einer läuft, deckt die Erklärung nicht (`Month.explanationCoverMonth`), und Feld und andere
     /// Bewegungen sind gesperrt wie bei `BalancePending`.
-    CoverPending: int option
+    CoverPending: AssignManyCall option
     /// BB läuft ohne YNAB (ynab-sync-hvgyk): der Root setzt es aus seinen Einstellungen (`WithoutYnabSince`), vor dem
     /// Laden und nach einem Ladefehler `false`. Seite, Historie und Kategorien blenden damit ihre YNAB-Texte aus.
     WithoutYnab: bool

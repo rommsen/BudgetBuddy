@@ -597,18 +597,31 @@ let private startsAssignMany (msg: Msg) (model: Model) : bool =
 
 /// Der laufende Aufruf nach einer Antwort: frei gibt ihn nur die Antwort mit seiner Nummer, auch wenn das Sheet
 /// inzwischen zu ist.
-let private pendingAfter (answer: (int * Result<ApplyReport, string> option) option) (pending: int option) : int option =
+let private pendingAfter (answer: (int * Result<ApplyReport, string> option) option) (pending: AssignManyCall option) : AssignManyCall option =
     match answer with
-    | Some (call, _) when pending = Some call -> None
+    | Some (call, _) when pending |> Option.exists (fun p -> p.Number = call) -> None
     | _ -> pending
+
+/// Der neue laufende Aufruf: an den Monat des Sheets oder der Erklärung, ohne sie an den gezeigten.
+let private sentCall (number: int) (sheetMonth: string option) (model: Model) : AssignManyCall =
+    { Number = number; ForMonth = sheetMonth |> Option.orElse (shownMonth model) |> Option.defaultValue "" }
 
 /// Was die Antwort eines `assignMany` sofort am Monat ändert (budgeting-tzvbs): ein Bericht steht mit seinen geschriebenen
 /// Zeilen da, bevor das Neu-Lesen startet, auch bei geschlossenem Sheet. Sonst nähme die nächste absolute Zuweisung ihn
-/// zurück (ADR 0078 Punkt 5). Nach einem Abbruch ist der Stand unklar.
-let private settleAssignMany (answer: (int * Result<ApplyReport, string> option) option) (model: Model) : Model =
+/// zurück (ADR 0078 Punkt 5). Nach einem Abbruch ist der Monat des Aufrufs unklar, ein anderer gezeigter Monat nicht
+/// (Review-Fund budgeting-tzvbs). `pending`: der laufende Aufruf vor der Antwort. Gehört die Antwort zu keinem
+/// laufenden Aufruf, gilt der gezeigte Monat als unklar.
+let private settleAssignMany
+    (answer: (int * Result<ApplyReport, string> option) option)
+    (pending: AssignManyCall option)
+    (model: Model)
+    : Model =
     match answer with
     | Some (_, Some (Ok report)) -> withReport report model
-    | Some (_, None) -> { model with Freshness = MonthUnclear }
+    | Some (call, None) ->
+        match pending with
+        | Some p when p.Number = call && shownMonth model <> Some p.ForMonth -> model
+        | _ -> { model with Freshness = MonthUnclear }
     | Some (_, Some (Error _))
     | None -> model
 
@@ -1032,9 +1045,6 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         match openBalance model with
         | opened, Some answer -> opened, recentCmd answer, NoOp
         | opened, None -> opened, Cmd.none, NoOp
-    // Wie Holen und Abgeben: kein Auftrag, solange der Bericht von Targets anwenden offen ist.
-    | BalanceMsg _
-    | ExplanationMsg _ when startsAssignMany msg model && not (canSend model) -> model, Cmd.none, NoOp
     | BalanceMsg balanceMsg ->
         let ctx = balanceContext model
         let sheet, effects = Components.Budget.Balance.update ctx balanceMsg model.Balance
@@ -1045,8 +1055,10 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             { model with
                 Balance = sheet
                 BalanceCalls = (if sends.IsEmpty then model.BalanceCalls else ctx.NextCall)
-                BalancePending = (if sends.IsEmpty then pendingAfter answer model.BalancePending else Some ctx.NextCall) }
-            |> settleAssignMany answer
+                BalancePending =
+                    (if sends.IsEmpty then pendingAfter answer model.BalancePending
+                     else Some (sentCall ctx.NextCall (sheet |> Option.map (fun s -> s.Month)) model)) }
+            |> settleAssignMany answer model.BalancePending
         // Eine Antwort, deren Sheet zu ist, steht als Meldung am nächsten Platz (budgeting-vk926).
         let external =
             effects
@@ -1080,8 +1092,10 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             { model with
                 Explanation = state
                 CoverCalls = (if sends.IsEmpty then model.CoverCalls else next)
-                CoverPending = (if sends.IsEmpty then pendingAfter answer model.CoverPending else Some next) }
-            |> settleAssignMany answer
+                CoverPending =
+                    (if sends.IsEmpty then pendingAfter answer model.CoverPending
+                     else Some (sentCall next (state |> Option.map (fun s -> s.Month)) model)) }
+            |> settleAssignMany answer model.CoverPending
         let external =
             effects
             |> List.tryPick (function Components.Budget.Overspent.LineAfterClose result -> Some (explanationLine result) | _ -> None)
@@ -1295,20 +1309,30 @@ let private leaveThen (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg
 /// neue Lage und tippt noch einmal. Fiel die Eingabe ohne Änderung weg und ruht Zuweisen, startet sie.
 /// Bleibt der Tipp ohne sichtbare Wirkung, nennt die gelbe Zeile die Sperre: "Erneut senden" an der Zeile oder in
 /// der Leiste hat keinen gesperrten Knopf.
+/// „Minus ausgleichen“ und „decken“ melden jeden gesperrten Tipp in ihrem Sheet bzw. ihrer Erklärung
+/// (`markStartBlocked`), auch einen unter offenem Bericht von Targets anwenden oder während des Monatswechsels und einen,
+/// der nur die offene Eingabe speicherte: Ihr Knopf zeigt keine dieser Sperren.
 let private startMove (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
-    let blocked = lineOf LineWarning moveBlockedText
+    let blocked (current: Model) =
+        match markStartBlocked msg current with
+        | Some marked -> marked, Cmd.none, NoOp
+        | None -> current, Cmd.none, lineOf LineWarning moveBlockedText
+    // Wie Holen und Abgeben: kein Auftrag, solange der Bericht von Targets anwenden offen ist (`canSend`).
+    let start (current: Model) =
+        if startsAssignMany msg current && not (canSend current) then blocked current else transition msg current
     match moveGate model with
-    | Blocked CallRunning -> model, Cmd.none, blocked
+    | Blocked CallRunning -> blocked model
     | Blocked AssignQueued
     | SaveFirst ->
         match leaveInspector model with
+        | left, Queued when startsAssignMany msg left -> blocked left
         | left, Queued -> left, Cmd.none, NoOp
         | left, DroppedInvalid -> left, Cmd.none, leaveLine DroppedInvalid
         | left, (NothingOpen | Unchanged) ->
-            if List.isEmpty left.AssignQueue then transition msg left else left, Cmd.none, blocked
+            if List.isEmpty left.AssignQueue then start left else blocked left
     | Blocked ReportOpen
     | Blocked MonthChanging
-    | Free -> transition msg model
+    | Free -> start model
 
 /// Die gelbe Zeile, wenn die gewählte Kategorie beim Neu-Lesen wegfiel.
 let private droppedEntryLine =

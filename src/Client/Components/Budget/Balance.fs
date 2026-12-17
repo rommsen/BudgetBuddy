@@ -173,6 +173,9 @@ type BalanceSheet = {
     Failure: CallFailure option
     /// Die Zeilen beim Senden. Bis zur nächsten Eingabe zeigt das Sheet sie, auch wenn der Monat neu gelesen ist.
     Frozen: BalanceRow list option
+    /// Ein Tipp auf Zurücknehmen, „Erneut senden“ oder Rückgängig durfte nicht starten (`Moves.markStartBlocked`): die gelbe
+    /// Zeile `Moves.moveBlockedText` steht auf dem Ergebnisplatz, bis zur nächsten Aktion im Sheet.
+    StartBlocked: bool
 }
 
 let openSheet (month: string) : BalanceSheet =
@@ -183,7 +186,8 @@ let openSheet (month: string) : BalanceSheet =
       Call = BalanceIdle
       Run = None
       Failure = None
-      Frozen = None }
+      Frozen = None
+      StartBlocked = false }
 
 /// Die Zeilen, die das Sheet gerade zeigt: beim Senden und nach dem Lauf die festgehaltenen, sonst die des Monats.
 let shownCandidates (month: BudgetMonth) (sheet: BalanceSheet) : BalanceRow list =
@@ -401,15 +405,27 @@ type Msg =
     | Close
 
 /// Startet die Nachricht einen Aufruf? „Fertig“ ist derselbe Knopf wie Zurücknehmen und startet keinen. Die Budget-Seite
-/// lässt nur diese Nachrichten auf ruhendes Zuweisen warten (`Moves.moveGate`).
+/// lässt nur diese Nachrichten auf ruhendes Zuweisen warten (`Moves.moveGate`). Ohne Sammelzweig: Eine neue Nachricht
+/// ordnet der Compiler hier ein.
 let startsCall (sheet: BalanceSheet option) (msg: Msg) : bool =
     match msg with
     | Submit -> sheet |> Option.exists (fun s -> s.Run.IsNone)
     | RetryFailedLines
     | UndoRun -> true
-    | _ -> false
+    | TextChanged _
+    | FieldFocused _
+    | Stepped _
+    | FillRest _
+    | SearchChanged _
+    | Answered _
+    | CallLost _
+    | Retried _
+    | RetryLost _
+    | UndoAnswered _
+    | UndoLost _
+    | Close -> false
 
-/// Welchen Aufruf die Nachricht beendet und womit; ohne Ergebnis brach er ab.
+/// Welchen Aufruf die Nachricht beendet und womit; ohne Ergebnis brach er ab. Ohne Sammelzweig wie `startsCall`.
 let answeredCall (msg: Msg) : (int * Result<ApplyReport, string> option) option =
     match msg with
     | Answered (call, result)
@@ -418,7 +434,35 @@ let answeredCall (msg: Msg) : (int * Result<ApplyReport, string> option) option 
     | CallLost (call, _)
     | RetryLost (call, _)
     | UndoLost (call, _) -> Some (call, None)
-    | _ -> None
+    | TextChanged _
+    | FieldFocused _
+    | Stepped _
+    | FillRest _
+    | SearchChanged _
+    | Submit
+    | RetryFailedLines
+    | UndoRun
+    | Close -> None
+
+/// Beendet die Nachricht die gelbe Zeile eines gesperrten Starts (`BalanceSheet.StartBlocked`)? Jede Aktion im Sheet,
+/// nicht der Fokus auf ein Feld und keine Antwort (Styleguide §7.13).
+let private endsStartBlocked (msg: Msg) : bool =
+    match msg with
+    | TextChanged _
+    | Stepped _
+    | FillRest _
+    | SearchChanged _
+    | Submit
+    | RetryFailedLines
+    | UndoRun
+    | Close -> true
+    | FieldFocused _
+    | Answered _
+    | CallLost _
+    | Retried _
+    | RetryLost _
+    | UndoAnswered _
+    | UndoLost _ -> false
 
 /// Was die Budget-Seite nach `update` tun soll. Jeder Aufruf trägt seine Nummer, die Antwort bringt sie zurück.
 type BalanceEffect =
@@ -595,6 +639,7 @@ let private input (ctx: BalanceContext) (month: BudgetMonth) (sheet: BalanceShee
 /// Aufruf (`answer`), Fokus und Suche gehen immer, jede andere Eingabe nur ohne laufenden Aufruf und mit geladenem
 /// Monat, der der Monat des Sheets ist (`input`).
 let update (ctx: BalanceContext) (msg: Msg) (sheet: BalanceSheet option) : BalanceSheet option * BalanceEffect list =
+    let sheet = if endsStartBlocked msg then sheet |> Option.map (fun s -> { s with StartBlocked = false }) else sheet
     match sheet, msg with
     | None, _ -> None, discarded msg
     | Some _, Close -> None, []

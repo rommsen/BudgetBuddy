@@ -766,6 +766,16 @@ let private standTests =
                 let read = budgetRun [ Components.Budget.Types.Reloaded (unclear.MonthGeneration, Ok dinerMonth) ] unclear
                 Expect.equal (queued (budgetRun plus10 read)) [ diner.Id, 110m ] $"{name}: frei auf dem gelesenen Stand"
         }
+        // Review-Fund budgeting-tzvbs: der Abbruch traf den gezeigten Monat statt den Monat des Aufrufs. Nach einem
+        // Monatswechsel sperrte er das Feld Zugewiesen im neuen Monat.
+        test "Bricht ein Aufruf nach dem Wechsel in einen anderen Monat ab, bleibt das Feld dort frei" {
+            let moving = budgetRun [ Components.Budget.Types.SelectMonth "2026-12-01" ] sending
+            let inDecember = budgetRun [ Components.Budget.Types.Loaded (moving.MonthGeneration, Ok { dinerMonth with Month = "2026-12-01" }) ] moving
+            let lost = budgetRun [ bm (CallLost (1, "weg")) ] inDecember
+            Expect.notEqual lost.Freshness Components.Budget.Types.MonthUnclear "der Dezember ist nicht unklar"
+            Expect.isFalse (Components.Budget.Moves.assignFieldReadOnly lost) "nicht schreibgeschützt"
+            Expect.equal (queued (budgetRun plus10 lost)) [ diner.Id, 110m ] "„+10“ geht hinaus"
+        }
     ]
 
 let private gateTests =
@@ -774,7 +784,11 @@ let private gateTests =
     let sendsFrom msg model =
         let next, _, external = Components.Budget.State.update msg model
         next.BalanceCalls - (model: Components.Budget.Types.Model).BalanceCalls, next, external
-    let blocked = Components.Budget.Types.ShowToast (Components.Budget.Moves.moveBlockedText, ToastWarning)
+    // Review-Fund budgeting-tzvbs: die gelbe Zeile ging in die Leiste, am Handy unter dem offenen Sheet. Sie steht jetzt im
+    // Sheet selbst, auf dem Ergebnisplatz.
+    let shownInSheet (model: Components.Budget.Types.Model) (external: Components.Budget.Types.ExternalMsg) =
+        external = Components.Budget.Types.NoOp && (model.Balance |> Option.exists (fun s -> s.StartBlocked))
+    let withoutNote (sheet: BalanceSheet option) = sheet |> Option.map (fun s -> { s with StartBlocked = false })
     let typed = [ openMsg; bm (TextChanged (restaurant.Id, "92")) ]
     // Eine Zuweisung wartet noch, wenn das Sheet schon offen ist.
     let queue = [ Components.Budget.Types.SelectCategory food.Id; Components.Budget.Types.AssignTextChanged "+1"; Components.Budget.Types.AssignFieldLeft ]
@@ -790,8 +804,8 @@ let private gateTests =
                 let busy = { model with AssignQueue = waiting }
                 let sent, next, external = sendsFrom (bm start) busy
                 Expect.equal sent 0 $"{name}: kein Auftrag"
-                Expect.equal next.Balance busy.Balance $"{name}: das Sheet bleibt, wie es ist"
-                Expect.equal external blocked $"{name}: gelbe Zeile"
+                Expect.equal (withoutNote next.Balance) busy.Balance $"{name}: das Sheet bleibt, wie es ist"
+                Expect.isTrue (shownInSheet next external) $"{name}: gelbe Zeile im Sheet"
                 let sent, _, _ = sendsFrom (bm start) model
                 Expect.equal sent 1 $"{name}: bei Ruhe startet es"
         }
@@ -807,11 +821,33 @@ let private gateTests =
         }
         test "Ein zweiter Lauf startet nicht, solange der erste läuft, auch nach Schließen und Öffnen" {
             let first = budgetRun (typed @ [ bm Submit; bm Close ] @ typed) loaded
-            let sent, _, external = sendsFrom (bm Submit) first
-            Expect.equal (sent, external) (0, blocked) "wartet"
+            let sent, waiting, external = sendsFrom (bm Submit) first
+            Expect.equal sent 0 "wartet"
+            Expect.isTrue (shownInSheet waiting external) "gelbe Zeile im Sheet"
             let answered = budgetRun [ bm (Answered (1, Error "abgelehnt")) ] first
             let sent, _, _ = sendsFrom (bm Submit) answered
             Expect.equal sent 1 "nach der Antwort frei"
+        }
+        // Review-Fund budgeting-tzvbs: ein offener Bericht von Targets anwenden verwarf den Tipp still, der Knopf sah aktiv aus.
+        test "Jeder gesperrte Start zeigt die gelbe Zeile im Sheet: laufender Aufruf, wartende Zuweisung, offener Bericht" {
+            let preview : TargetPreview =
+                { Month = monthKey; Lines = []; Skipped = []; Total = eur 0m; ToBeBudgeted = eur 0m; ToBeBudgetedAfter = eur 0m; CommandId = None }
+            let waiting = (budgetRun queue loaded).AssignQueue
+            let afterRun outcome = budgetRun (typed @ [ bm Submit; bm (Answered (1, Ok (reportOf [ restaurant, 92m, outcome ]))) ]) loaded
+            for name, start, model in
+                [ "Zurücknehmen", Submit, budgetRun typed loaded
+                  "Rückgängig", UndoRun, afterRun Written
+                  "Erneut senden", RetryFailedLines, afterRun (Failed "weg") ] do
+                for reason, busy in
+                    [ "laufender Aufruf", { model with CoverPending = Some { Number = 9; ForMonth = monthKey } }
+                      "wartende Zuweisung", { model with AssignQueue = waiting }
+                      "offener Bericht", { model with Targets = Components.Budget.Types.ApplyFailed (preview, Components.Budget.Types.ApplyLost) } ] do
+                    let sent, next, external = sendsFrom (bm start) busy
+                    Expect.equal sent 0 $"{name}, {reason}: kein Auftrag"
+                    Expect.equal (withoutNote next.Balance) busy.Balance $"{name}, {reason}: Eingaben bleiben stehen"
+                    Expect.isTrue (shownInSheet next external) $"{name}, {reason}: gelbe Zeile im Sheet"
+                    let typedOn = budgetRun [ bm (TextChanged (holiday.Id, "1")) ] next
+                    Expect.isFalse (typedOn.Balance |> Option.exists (fun s -> s.StartBlocked)) $"{name}, {reason}: endet mit der nächsten Aktion"
         }
         // Entscheidung Roman 2026-12-05 (budgeting-vk926): hinaus geht es auch während des Aufrufs.
         test "Monat, Kategorie und Seite lassen sich während des Aufrufs wechseln, das Feld der Kategorie nimmt nichts an" {
@@ -824,6 +860,10 @@ let private gateTests =
             Expect.isTrue (Components.Budget.Moves.assignFieldReadOnly onFood) "schreibgeschützt"
             Expect.isFalse (Components.Budget.Moves.canStartMove onFood) "keine andere Bewegung"
             Expect.isNone (budgetRun [ Components.Budget.Types.CloseInspector ] onFood).Selected "Schließen"
+            let away = budgetRun [ Components.Budget.Types.PageLeft ] sending
+            Expect.isNone away.Balance "Seite verlassen: das Sheet schließt"
+            let back = budgetRun [ Components.Budget.Types.PageEntered ] away
+            Expect.isFalse (Components.Budget.Moves.canStartMove back) "zurück auf der Seite: der Aufruf läuft weiter"
             let foreign = budgetRun [ bm (Answered (7, Error "fremd")) ] onFood
             Expect.isTrue (Components.Budget.Moves.assignFieldReadOnly foreign) "eine fremde Antwort gibt nicht frei"
             let answered = budgetRun [ bm (Answered (1, Error "abgelehnt")) ] onFood

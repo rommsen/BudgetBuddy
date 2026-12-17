@@ -383,6 +383,9 @@ let private standTests =
         report december [ food.Id, oldFood, newFood, Written; pocket.Id, oldPocket, newPocket, Written ]
     let sending = run [ ToggleExplanation; ExplanationMsg Cover ] (loaded decemberBoth)
     let covered = ExplanationMsg (CoverAnswered (1, Ok (lines 0m 58m 0m 5m)))
+    let shownInExplanation (model: Model) (external: ExternalMsg) =
+        external = NoOp && (model.Explanation |> Option.exists (fun e -> e.StartBlocked))
+    let withoutNote (state: ExplanationState option) = state |> Option.map (fun e -> { e with StartBlocked = false })
     testList "Der Bericht steht sofort im Monat" [
         testCase "58 € gedeckt, dann „+10“: 68 €, nicht 10 €" <| fun () ->
             expectPlus10 "Erklärung offen" 68m (run [ covered ] sending)
@@ -408,7 +411,6 @@ let private standTests =
 
         // ADR 0078 Punkt 5: eine wartende absolute Zuweisung nähme das Decken zurück.
         testCase "decken und Rückgängig warten auf die Schlange, eine offene Eingabe wird zuerst gespeichert" <| fun () ->
-            let blocked = ShowToast (Components.Budget.Moves.moveBlockedText, ToastWarning)
             let waiting = (run plus10 (loaded decemberBoth)).AssignQueue
             let opened = run [ ToggleExplanation ] (loaded decemberBoth)
             for name, start, model in
@@ -416,23 +418,46 @@ let private standTests =
                   "Rückgängig", UndoCover, run [ covered ] sending ] do
                 let next, cmd, external = Components.Budget.State.update (ExplanationMsg start) { model with AssignQueue = waiting }
                 Expect.isTrue cmd.IsEmpty $"{name}: kein Auftrag"
-                Expect.equal (next.CoverPending, next.Explanation) (None, model.Explanation) $"{name}: die Erklärung bleibt, wie sie ist"
-                Expect.equal external blocked $"{name}: gelbe Zeile"
+                Expect.equal (next.CoverPending, withoutNote next.Explanation) (None, model.Explanation) $"{name}: die Erklärung bleibt, wie sie ist"
+                Expect.isTrue (shownInExplanation next external) $"{name}: gelbe Zeile in der Erklärung"
             let editing = run [ SelectCategory food.Id; AssignTextChanged "+10"; ToggleExplanation ] (loaded decemberBoth)
             let saved = run [ ExplanationMsg Cover ] editing
             Expect.equal (queued saved, saved.CoverPending) ([ food.Id, 10m ], None) "gespeichert, nicht gedeckt"
-            let tapped = run [ ExplanationMsg Cover ] saved
-            Expect.equal (tapped.SheetLine |> Option.map (fun l -> l.Text)) (Some Components.Budget.Moves.moveBlockedText) "gelb im offenen Inspektor"
+            let tapped, _, external = Components.Budget.State.update (ExplanationMsg Cover) saved
+            Expect.isTrue (shownInExplanation tapped external) "gelb in der Erklärung"
+            Expect.isNone tapped.SheetLine "nicht im Inspektor"
             let written = run [ AssignAnswered (Ok (report december [])) ] tapped
             let started = run [ Reloaded (written.MonthGeneration, Ok decemberBoth); ExplanationMsg Cover ] written
-            Expect.equal (started.CoverPending, started.SheetLine) (Some 1, None) "der nächste Tipp deckt und beendet die gelbe Zeile"
+            Expect.equal
+                (started.CoverPending |> Option.map (fun p -> p.Number), started.Explanation |> Option.map (fun e -> e.StartBlocked))
+                (Some 1, Some false)
+                "der nächste Tipp deckt und beendet die gelbe Zeile"
+
+        // Review-Fund budgeting-tzvbs: die gelbe Zeile ging in die Leiste, am Handy unter dem Sheet der Erklärung; ein offener
+        // Bericht von Targets anwenden verwarf den Tipp still, der Knopf sah aktiv aus.
+        testCase "Jeder gesperrte Start zeigt die gelbe Zeile in der Erklärung: laufender Aufruf, wartende Zuweisung, offener Bericht" <| fun () ->
+            let preview : TargetPreview =
+                { Month = december; Lines = []; Skipped = []; Total = eur 0m; ToBeBudgeted = eur 0m; ToBeBudgetedAfter = eur 0m; CommandId = None }
+            let waiting = (run plus10 (loaded decemberBoth)).AssignQueue
+            let opened = run [ ToggleExplanation ] (loaded decemberBoth)
+            for name, start, model in
+                [ "decken", Cover, opened
+                  "Rückgängig", UndoCover, run [ covered ] sending ] do
+                for reason, busy in
+                    [ "laufender Aufruf", { model with BalancePending = Some { Number = 9; ForMonth = december } }
+                      "wartende Zuweisung", { model with AssignQueue = waiting }
+                      "offener Bericht", { model with Targets = ApplyFailed (preview, ApplyLost) } ] do
+                    let next, cmd, external = Components.Budget.State.update (ExplanationMsg start) busy
+                    Expect.isTrue cmd.IsEmpty $"{name}, {reason}: kein Auftrag"
+                    Expect.equal (withoutNote next.Explanation) busy.Explanation $"{name}, {reason}: die Erklärung bleibt, wie sie ist"
+                    Expect.isTrue (shownInExplanation next external) $"{name}, {reason}: gelbe Zeile in der Erklärung"
 
         testCase "Monat und Kategorie lassen sich während des Deckens wechseln, „Minus ausgleichen“ startet nicht" <| fun () ->
             Expect.equal (run [ SelectMonth january ] sending).ChosenMonth (Some january) "Monat"
             Expect.equal ((run [ SelectCategory clothes.Id ] sending).Selected |> Option.map (fun s -> s.CategoryId)) (Some clothes.Id) "Kategorie"
             let sheet = { Components.Budget.Balance.openSheet december with Texts = Map.ofList [ clothes.Id, "20" ] }
             let other = run [ BalanceMsg Components.Budget.Balance.Submit ] { sending with Explanation = None; Balance = Some sheet }
-            Expect.equal (other.BalanceCalls, other.Balance) (0, Some sheet) "kein zweiter Auftrag"
+            Expect.equal (other.BalanceCalls, other.Balance |> Option.map (fun s -> { s with StartBlocked = false })) (0, Some sheet) "kein zweiter Auftrag"
     ]
 
 // ============================================
