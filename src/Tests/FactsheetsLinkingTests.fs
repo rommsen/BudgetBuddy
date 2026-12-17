@@ -200,18 +200,20 @@ let jumpTargetTests =
             Expect.isNone (inspectorRowTarget household RowLoading) "Platzhalter"
             Expect.isNone (inspectorRowTarget household NoRow) "keine Zeile"
 
-        testCase "Im Detail des Steckbriefs: zur Kategorie im Budget nur mit Namen, zu den Buchungen immer" <| fun () ->
+        // factsheets-rrdhb: Die Zeile hing nur am Namen und stand auch an einer deaktivierten oder gelöschten Kategorie, die
+        // das Budget gar nicht zeigt.
+        testCase "Im Detail des Steckbriefs: zur Kategorie im Budget nur bei aktiver Kategorie, zu den Buchungen immer" <| fun () ->
             let f = sheetOn household Insurance Running (Some "Lindwurm Versicherung")
-            let named = viewWith Active NoDeadline f
+            let rowsAt (anchor: AnchorState) (name: string option) =
+                jumpRowsOf { viewWith anchor NoDeadline f with CategoryName = name } |> List.map (fun r -> r.Label, r.Msg)
+            let entries = "Buchungen der Kategorie", ShowCategoryEntries household
             Expect.equal
-                (jumpRowsOf { named with CategoryName = Some "Hausrat" } |> List.map (fun r -> r.Label, r.Msg))
-                [ "Kategorie „Hausrat“ im Budget", ShowCategoryInBudget household
-                  "Buchungen der Kategorie", ShowCategoryEntries household ]
-                "mit Namen"
-            Expect.equal
-                (jumpRowsOf { named with CategoryName = None } |> List.map (fun r -> r.Label, r.Msg))
-                [ "Buchungen der Kategorie", ShowCategoryEntries household ]
-                "ohne Namen nicht in BBs Liste"
+                (rowsAt Active (Some "Hausrat"))
+                [ "Kategorie „Hausrat“ im Budget", ShowCategoryInBudget household; entries ]
+                "aktiv"
+            Expect.equal (rowsAt DeactivatedInBb (Some "Hausrat")) [ entries ] "in BB deaktiviert"
+            Expect.equal (rowsAt DeletedInYnab (Some "Hausrat")) [ entries ] "in YNAB gelöscht"
+            Expect.equal (rowsAt NotInCategoryList None) [ entries ] "nicht in BBs Liste"
 
         testCase "Die Zeile mit einem Steckbrief wählt ihn auf der Seite Steckbriefe" <| fun () ->
             let id = Guid.NewGuid()
@@ -282,121 +284,225 @@ type private Step =
     | JumpToFactsheets
     | JumpToBudget
     | JumpToLedger
+    /// Die Tabs des Kassenbuchs.
+    | RulesTab
+    | BookingsTab
+    /// „Kategorien verwalten“ im Budget und von dort zurück zum Budget.
+    | CategoryAdmin
+    | LeaveCategoryAdmin
     | BackButton
     | Menu of Page
     /// Ein Konto in der Seitenleiste.
     | Account
     | BrowserBack
+    | BrowserForward
 
-/// Ein Eintrag im nachgebauten Browser-Verlauf: die Seite und, wenn ein Sprung sie geöffnet hat, sein Ausgangspunkt.
-/// `Alive` endet mit einem Tipp in der Navigation.
-type private Entry = { Page: Page; JumpedFrom: Page option; Alive: bool }
+/// Ein Sprung im Orakel, an seiner Nummer zu erkennen.
+type private SimJump = { Number: int; From: Page; To: Page }
 
-type private Sim = { Model: State.Model; History: Entry list; Index: int }
+/// Ein Eintrag im nachgebauten Browser-Verlauf: die Seite und die Sprünge, über die man dorthin kam (der letzte vorn).
+type private Entry = { Page: Page; Via: SimJump list }
+
+/// `Done`: Sprünge, die zurückgegangen sind oder die ein Tipp in der Navigation beendet hat.
+/// `Unclear`: Der Browser ging von einem Eintrag, vor und hinter dem dieselbe Seite steht; die App erfährt nur die Seite,
+/// nicht die Richtung. Das gilt bis zum nächsten neuen Eintrag.
+type private Sim =
+    { Model: State.Model; History: Entry list; Index: int; Done: Set<int>; NextNumber: int; Unclear: bool }
+
+let private simAt (model: State.Model) : Sim =
+    { Model = model; History = [ { Page = model.CurrentPage; Via = [] } ]; Index = 0; Done = Set.empty; NextNumber = 0; Unclear = false }
 
 let private currentEntry (sim: Sim) = sim.History.[sim.Index]
 
-/// Das Orakel: der Knopf zeigt den Namen der Seite davor im Verlauf, wenn ein noch gültiger Sprung die aktuelle Seite
-/// geöffnet hat. Es kennt nur den Verlauf, nicht den Stapel des echten Codes.
+/// Der jüngste noch offene Sprung aus `via`, wenn er auf die aktuelle Seite führte.
+let private openJump (via: SimJump list) (sim: Sim) : SimJump option =
+    via
+    |> List.tryFind (fun jump -> not (sim.Done.Contains jump.Number))
+    |> Option.filter (fun jump -> jump.To = (currentEntry sim).Page)
+
+/// Das Orakel: der Sprung, dessen Zurück-Knopf auf dem aktuellen Eintrag steht. Es kennt nur den Verlauf, nicht den Stapel
+/// des echten Codes.
+let private expectedJump (sim: Sim) : SimJump option = openJump (currentEntry sim).Via sim
+
 let private expectedButton (sim: Sim) : string option =
-    let entry = currentEntry sim
-    match entry.JumpedFrom with
-    | Some origin when entry.Alive && sim.Index > 0 && sim.History.[sim.Index - 1].Page = origin ->
-        Some (match origin with Budget -> "Budget" | Factsheets -> "Steckbriefe" | _ -> "?")
-    | _ -> None
+    expectedJump sim |> Option.map (fun jump -> match jump.From with Budget -> "Budget" | Factsheets -> "Steckbriefe" | _ -> "?")
+
+/// Steht der Ausgangspunkt des Sprungs im Verlauf direkt davor?
+let private originDirectlyBefore (sim: Sim) (jump: SimJump) : bool =
+    sim.Index > 0 && sim.History.[sim.Index - 1].Page = jump.From
 
 let private shownButton (sim: Sim) : string option =
     State.jumpBackOn sim.Model.CurrentPage sim.Model.Linking.Jumps |> Option.map (fun j -> State.jumpOriginName j.Origin)
 
-/// Der Browser: `NavigateTo` legt einen Eintrag an (ohne `replace`), danach meldet der Router die URL.
-let rec private follow (jumpedFrom: Page option) (msgs: State.Msg list) (sim: Sim) : Sim =
+/// Ein Seitenwechsel auf `page`: führt er vom Ziel eines Sprungs an dessen Ausgangspunkt, ist der Sprung zurückgegangen. Ein
+/// neuer Sprung steht in `via` schon vorn und beendet den darunter nicht.
+let private arrive (via: SimJump list) (page: Page) (sim: Sim) : Sim =
+    let finished =
+        match openJump via sim with
+        | Some jump when jump.From = page -> sim.Done.Add jump.Number
+        | _ -> sim.Done
+    let model, _ = update (State.UrlChanged (Routing.toUrlSegments page)) sim.Model
+    { sim with Model = model; Done = finished }
+
+/// Der Browser: jedes `NavigateTo` legt einen Eintrag an (die Schritte hier ersetzen keinen), danach meldet der Router die
+/// URL. `via` sind die Sprünge, über die man zum neuen Eintrag kommt.
+let rec private follow (via: SimJump list) (msgs: State.Msg list) (sim: Sim) : Sim =
     match msgs with
     | [] -> sim
     | State.NavigateTo page :: rest ->
         let model, _ = update (State.NavigateTo page) sim.Model
-        let changed = page <> model.CurrentPage
-        let model, _ = update (State.UrlChanged (Routing.toUrlSegments page)) model
-        if changed then
-            let history = (sim.History |> List.truncate (sim.Index + 1)) @ [ { Page = page; JumpedFrom = jumpedFrom; Alive = true } ]
-            follow jumpedFrom rest { Model = model; History = history; Index = List.length history - 1 }
-        else
-            follow jumpedFrom rest { sim with Model = model }
+        let arrived = arrive via page { sim with Model = model }
+        let history = (sim.History |> List.truncate (sim.Index + 1)) @ [ { Page = page; Via = via } ]
+        follow via rest { arrived with History = history; Index = List.length history - 1; Unclear = false }
     | (State.OpenLedgerAccount _ as msg) :: rest ->
         let model, cmd = update msg sim.Model
-        follow jumpedFrom (dispatched cmd @ rest) { sim with Model = model }
+        follow via (dispatched cmd @ rest) { sim with Model = model }
     | (State.BudgetMsg _ as msg) :: rest ->
         let model, _ = update msg sim.Model
-        follow jumpedFrom rest { sim with Model = model }
-    | _ :: rest -> follow jumpedFrom rest sim
+        follow via rest { sim with Model = model }
+    | _ :: rest -> follow via rest sim
 
-let private goBack (sim: Sim) : Sim =
-    let index = sim.Index - 1
-    let model, _ = update (State.UrlChanged (Routing.toUrlSegments sim.History.[index].Page)) sim.Model
-    { sim with Model = model; Index = index }
+let private goInHistory (offset: int) (sim: Sim) : Sim =
+    let index = sim.Index + offset
+    let sameAround =
+        sim.Index > 0
+        && sim.Index < sim.History.Length - 1
+        && sim.History.[sim.Index - 1].Page = sim.History.[sim.Index + 1].Page
+    { arrive (currentEntry sim).Via sim.History.[index].Page sim with Index = index; Unclear = sim.Unclear || sameAround }
 
 let private apply (step: Step) (sim: Sim) : Sim option =
     let page = sim.Model.CurrentPage
-    let jump msg =
+    let via = (currentEntry sim).Via
+    let jump target msg =
         let model, cmd = update msg sim.Model
-        Some (follow (Some page) (dispatched cmd) { sim with Model = model })
+        let number = sim.NextNumber
+        Some (follow ({ Number = number; From = page; To = target } :: via) (dispatched cmd) { sim with Model = model; NextNumber = number + 1 })
+    let menu msg =
+        let model, cmd = update msg sim.Model
+        Some (follow [] (dispatched cmd) { sim with Model = model; Done = Set.ofList [ 0 .. sim.NextNumber - 1 ] })
     match step with
-    | JumpToFactsheets when page = Budget -> jump (State.JumpFromInspector (OpenFactsheet household))
-    | JumpToBudget when page = Factsheets -> jump (State.FactsheetsMsg (ShowCategoryInBudget household))
-    | JumpToLedger when page = Factsheets -> jump (State.FactsheetsMsg (ShowCategoryEntries household))
+    | JumpToFactsheets when page = Budget -> jump Factsheets (State.JumpFromInspector (OpenFactsheet household))
+    | JumpToBudget when page = Factsheets -> jump Budget (State.FactsheetsMsg (ShowCategoryInBudget household))
+    | JumpToLedger when page = Factsheets -> jump Ledger (State.FactsheetsMsg (ShowCategoryEntries household))
+    | RulesTab when page = Ledger -> Some (follow via [ State.NavigateTo LedgerRules ] sim)
+    | BookingsTab when page = LedgerRules -> Some (follow via [ State.NavigateTo Ledger ] sim)
+    | CategoryAdmin when page = Budget -> Some (follow via [ State.NavigateTo BudgetCategories ] sim)
+    | LeaveCategoryAdmin when page = BudgetCategories -> Some (follow via [ State.NavigateTo Budget ] sim)
     | BackButton when (shownButton sim).IsSome ->
         let model, cmd = update State.JumpBack sim.Model
-        // Der Knopf geht nur über den Verlauf zurück (`Cmd.navigateBack`, unter .NET ohne Nachricht). Ein `NavigateTo`
-        // legte einen neuen Eintrag an, Knopf und Geste liefen auseinander.
-        Expect.isEmpty (dispatched cmd) "Zurück schickt keine Nachricht, nur einen Schritt im Verlauf"
-        Some (goBack { sim with Model = model })
-    | Menu target ->
-        let model, cmd = update (State.NavigateFromMenu target) sim.Model
-        let dead = { sim with Model = model; History = sim.History |> List.map (fun e -> { e with Alive = false }) }
-        Some (follow None (dispatched cmd) dead)
-    | Account ->
-        let model, cmd = update (State.OpenLedgerAccountFromMenu Components.Ledger.Types.AllAccounts) sim.Model
-        let dead = { sim with Model = model; History = sim.History |> List.map (fun e -> { e with Alive = false }) }
-        Some (follow None (dispatched cmd) dead)
-    | BrowserBack when sim.Index > 0 -> Some (goBack sim)
+        let pressed = { sim with Model = model }
+        // Ohne Nachricht geht der Knopf einen Schritt im Verlauf zurück (`Cmd.navigateBack`, unter .NET ohne Nachricht).
+        match dispatched cmd with
+        | [] -> Some (goInHistory -1 pressed)
+        | msgs -> Some (follow via msgs pressed)
+    | Menu target -> menu (State.NavigateFromMenu target)
+    | Account -> menu (State.OpenLedgerAccountFromMenu Components.Ledger.Types.AllAccounts)
+    | BrowserBack when sim.Index > 0 -> Some (goInHistory -1 sim)
+    | BrowserForward when sim.Index < sim.History.Length - 1 -> Some (goInHistory 1 sim)
     | _ -> None
 
-let private steps =
-    [ JumpToFactsheets; JumpToBudget; JumpToLedger; BackButton; Menu Budget; Menu Factsheets; Menu Ledger; Account; BrowserBack ]
+/// Alle Schritte nacheinander; jeder muss an seiner Stelle möglich sein.
+let private walkAlong (steps: Step list) (sim: Sim) : Sim =
+    steps
+    |> List.fold
+        (fun sim step ->
+            match apply step sim with
+            | Some next -> next
+            | None -> failtestf "%A ist auf %A nicht möglich" step sim.Model.CurrentPage)
+        sim
+
+let private jumpSteps =
+    [ JumpToFactsheets; JumpToBudget; JumpToLedger; RulesTab; BookingsTab; CategoryAdmin; LeaveCategoryAdmin; BackButton; BrowserBack
+      BrowserForward ]
+
+let private menuSteps = [ Menu Budget; Menu Factsheets; Menu Ledger; Account ]
+
+/// Die Seite Steckbriefe mit gewähltem Steckbrief, sortiert nach Kündigung und gefiltert auf Versicherungen.
+let private readingFactsheet (f: Factsheet) : State.Model =
+    let start = RootModelFixture.rootModel Factsheets
+    { start with
+        Factsheets =
+            { start.Factsheets with
+                Overview = Success { empty with Factsheets = [ viewWith Active NoDeadline f ] }
+                Persons = Success []
+                Sort = ByDeadline
+                Filter = OnlyKind Insurance
+                Panel = Reading f.Id } }
 
 [<Tests>]
 let jumpStackTests =
     testList "Steckbrief im Budget: Stapel des Rückwegs" [
-        testCase "Jede Reihenfolge aus Sprung, Zurück, Navigation (Orte und Konten der Seitenleiste) und Browser-Zurück: Knopf und Ziel wie der Verlauf" <| fun () ->
-            let start =
-                { Model = RootModelFixture.rootModel Budget
-                  History = [ { Page = Budget; JumpedFrom = None; Alive = false } ]
-                  Index = 0 }
+        testCase "Jede Reihenfolge aus Sprung, Umweg (Regeln, Kategorien verwalten), Zurück, Navigation, Browser-Zurück und Vorwärts: Knopf und Ziel wie der Verlauf" <| fun () ->
             let mutable paths = 0
-            let rec walk (depth: int) (path: Step list) (sim: Sim) =
-                Expect.equal (shownButton sim) (expectedButton sim) $"Knopf nach %A{List.rev path}"
-                Expect.equal sim.Model.CurrentPage (currentEntry sim).Page $"Seite nach %A{List.rev path}"
+            let mutable detours = 0
+            let rec walk (steps: Step list) (depth: int) (path: Step list) (sim: Sim) =
+                // Die Meldung entsteht nur im Fehlerfall: die Aufzählung prüft sehr viele Wege.
+                let check (ok: bool) (what: string) = if not ok then failtestf "%s nach %A" what (List.rev path)
+                check (shownButton sim = expectedButton sim) $"Knopf %A{shownButton sim} statt %A{expectedButton sim}"
+                check (sim.Model.CurrentPage = (currentEntry sim).Page) "Seite"
                 if depth > 0 then
                     for step in steps do
                         match apply step sim with
                         | Some next ->
                             paths <- paths + 1
-                            if step = BackButton then
-                                // Zurück führt an die Seite davor im Verlauf, das ist der Ausgangspunkt des Sprungs.
-                                Expect.equal next.Model.CurrentPage sim.History.[sim.Index - 1].Page $"Ziel von Zurück nach %A{List.rev path}"
-                            match step with
-                            | Menu _
-                            | Account -> Expect.isEmpty next.Model.Linking.Jumps $"Stapel leer nach Navigation, %A{List.rev path}"
+                            match step, expectedJump sim with
+                            | BackButton, Some jump ->
+                                check (next.Model.CurrentPage = jump.From) $"Zurück führt auf %A{next.Model.CurrentPage} statt %A{jump.From}"
+                                let direct = originDirectlyBefore sim jump
+                                if not direct then detours <- detours + 1
+                                // Direkt davor: ein Schritt im Verlauf, kein neuer Eintrag. Sonst ein neuer Eintrag, auch wenn
+                                // die Stelle im Verlauf nicht eindeutig ist: nie ein Schritt auf eine andere Seite.
+                                let stepped = next.Index = sim.Index - 1
+                                check (if sim.Unclear then not stepped || direct else stepped = direct) $"Schritt im Verlauf: {stepped}, direkt davor: {direct}"
+                            | (Menu _ | Account), _ -> check next.Model.Linking.Jumps.IsEmpty $"Stapel nicht leer mit %A{step}"
                             | _ -> ()
-                            walk (depth - 1) (step :: path) next
+                            walk steps (depth - 1) (step :: path) next
                         | None -> ()
-            walk 5 [] start
+            let start = simAt (RootModelFixture.rootModel Budget)
+            walk (jumpSteps @ menuSteps) 5 [] start
+            // Ein Umweg samt beiden Rückwegen braucht sechs Schritte. Die Navigation leert den Stapel und bleibt hier außen vor.
+            walk jumpSteps 7 [] start
             Expect.isGreaterThan paths 1000 "die Aufzählung läuft durch viele Wege"
+            Expect.isGreaterThan detours 10 "darunter Rückwege nach einem Umweg"
+
+        // factsheets-rrdhb: „‹ Steckbriefe“ ging immer einen Schritt im Verlauf zurück und führte nach dem Umweg auf „Regeln“
+        // oder „Kategorien verwalten“.
+        testCase "Nach einem Umweg über „Regeln“ oder „Kategorien verwalten“ führt „‹ Steckbriefe“ zum gewählten Steckbrief" <| fun () ->
+            let f = sheetOn household Insurance Running (Some "Lindwurm Versicherung")
+            for detour in [ [ JumpToLedger; RulesTab; BookingsTab ]; [ JumpToBudget; CategoryAdmin; LeaveCategoryAdmin ] ] do
+                let there = simAt (readingFactsheet f) |> walkAlong detour
+                Expect.equal (shownButton there) (Some "Steckbriefe") $"%A{detour}: der Knopf nennt die Steckbriefe"
+                let back = there |> walkAlong [ BackButton ]
+                Expect.equal back.Model.CurrentPage Factsheets $"%A{detour}: auf der Seite Steckbriefe"
+                Expect.isEmpty back.Model.Linking.Jumps $"%A{detour}: der Sprung ist vom Stapel"
+                let entered, _ = pageStep (Entered today) back.Model.Factsheets
+                Expect.equal entered.Panel (Reading f.Id) $"%A{detour}: derselbe Steckbrief"
+                Expect.equal entered.Sort ByDeadline $"%A{detour}: dieselbe Sortierung"
+                Expect.equal entered.Filter (OnlyKind Insurance) $"%A{detour}: derselbe Filter"
+
+        testCase "Budget, Steckbrief, Buchungen, „Regeln“, „Buchungen“, „‹ Steckbriefe“, „‹ Budget“ endet im Budget mit Monat, Kategorie und Tab" <| fun () ->
+            let start = { RootModelFixture.rootModel Budget with Budget = budgetOnCategory () }
+            let back =
+                simAt start
+                |> walkAlong [ JumpToFactsheets; JumpToLedger; RulesTab; BookingsTab; BackButton; BackButton ]
+            Expect.equal back.Model.CurrentPage Budget "im Budget"
+            Expect.isEmpty back.Model.Linking.Jumps "beide Sprünge sind vom Stapel"
+            let entered, _, _ = Components.Budget.State.update Components.Budget.Types.PageEntered back.Model.Budget
+            Expect.equal entered.ChosenMonth (Some "2026-11-01") "derselbe Monat"
+            Expect.equal (entered.Selected |> Option.map (fun s -> s.CategoryId)) (Some household) "dieselbe Kategorie"
+            Expect.equal entered.Tab Components.Budget.Types.HistoryTab "derselbe Tab"
+
+        // Im Verlauf steht die Seite Budget vor und hinter „Kategorien verwalten“. Wechselt der Browser von dort aufs
+        // Budget, ist nicht zu erkennen, ob zurück oder vorwärts. Der Knopf darf dann nicht blind zurückgehen.
+        testCase "Ist die Stelle im Verlauf nicht eindeutig, führt der Knopf trotzdem auf die genannte Seite" <| fun () ->
+            let there =
+                simAt (RootModelFixture.rootModel Factsheets)
+                |> walkAlong [ JumpToBudget; CategoryAdmin; LeaveCategoryAdmin; BrowserBack; BrowserForward ]
+            let back = there |> walkAlong [ BackButton ]
+            Expect.equal back.Model.CurrentPage Factsheets "Steckbriefe"
     ]
 
 // ----- Wiederherstellen -----
-
-let private factsheetsOverview (f: Factsheet) : FactsheetOverview =
-    { empty with Factsheets = [ viewWith Active NoDeadline f ] }
 
 [<Tests>]
 let restoreTests =
@@ -465,15 +571,9 @@ let restoreTests =
 
         testCase "Auf der Seite Steckbriefe derselbe Steckbrief, dieselbe Sortierung, derselbe Filter nach Art" <| fun () ->
             let f = sheetOn household Insurance Running (Some "Lindwurm Versicherung")
-            let start = RootModelFixture.rootModel Factsheets
-            let page =
-                { start.Factsheets with
-                    Overview = Success (factsheetsOverview f)
-                    Persons = Success []
-                    Sort = ByDeadline
-                    Filter = OnlyKind Insurance
-                    Panel = Reading f.Id }
-            let jumped, _ = update (State.FactsheetsMsg (ShowCategoryEntries household)) { start with Factsheets = page }
+            let start = readingFactsheet f
+            let page = start.Factsheets
+            let jumped, _ = update (State.FactsheetsMsg (ShowCategoryEntries household)) start
             let onLedger, _ = update (State.UrlChanged [ "ledger" ]) jumped
             let back, cmd = update (State.UrlChanged [ "steckbriefe" ]) onLedger
             Expect.isTrue
@@ -483,7 +583,7 @@ let restoreTests =
             Expect.equal entered.Panel (Reading f.Id) "derselbe Steckbrief"
             Expect.equal entered.Sort ByDeadline "dieselbe Sortierung"
             Expect.equal entered.Filter (OnlyKind Insurance) "derselbe Filter"
-            Expect.equal entered.Overview (Success (factsheetsOverview f)) "der Stand bleibt stehen, kein Skeleton"
+            Expect.equal entered.Overview page.Overview "der Stand bleibt stehen, kein Skeleton"
             // Gegenprobe: über die Navigation beginnt die Seite von vorn.
             let fresh, _ = pageStep (Entered today) page
             Expect.equal fresh.Panel Idle "von vorn"

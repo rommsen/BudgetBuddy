@@ -12,8 +12,8 @@ Catalog of this bounded context's tasks by status.
 <!-- task-counts:start -->
 - **Backlog:** 2
 - **Todo:** 1
-- **Doing:** 1
-- **Done:** 7
+- **Doing:** 0
+- **Done:** 8
 <!-- task-counts:end -->
 
 ### Todo
@@ -23,11 +23,11 @@ Catalog of this bounded context's tasks by status.
 
 ### Doing
 <!-- doing-list:start -->
-- **factsheets-rrdhb** — "Sprünge zwischen Steckbrief, Budget und Kassenbuch führen an die falsche Stelle" (bug) — `doing/factsheets-rrdhb-spruenge-fuehren-an-die-falsche-stelle.md`
 <!-- doing-list:end -->
 
 ### Done (most recent first; older entries kept for prior-art search)
 <!-- done-list:start -->
+- **factsheets-rrdhb** — "Sprünge zwischen Steckbrief, Budget und Kassenbuch führen an die falsche Stelle" (bug) — `done/factsheets-rrdhb-spruenge-fuehren-an-die-falsche-stelle.md`
 - **factsheets-kc3gf** — "Unterlagen-Link am Steckbrief: eigenes Feld für den Weg zu den Dokumenten (Paperless), neben Portal-Link und Kündigungslink" (feature) — `done/factsheets-kc3gf-unterlagen-link.md`
 - **factsheets-zpdet** — "Steckbriefe verzahnen: Zeile im Budget-Inspektor zum Steckbrief (einer, mehrere, keiner), vom Steckbrief zur Kategorie im Budget und zu ihren Buchungen im Kassenbuch, Rückweg an den Ausgangspunkt" (feature) — `done/factsheets-zpdet-verzahnung-budget-und-kassenbuch.md`
 - **factsheets-rxszj** — "Seite Steckbriefe als fünfter Ort „Steckbrief“: Karten nach Kategorie oder nächster Kündigung, Filter nach Art, Sammeltopf, Eingangskorb mit „Keiner nötig“, Panel und BottomSheet zum Lesen, Anlegen, Bearbeiten und Löschen, nach der freigegebenen Skizze" (feature) — `done/factsheets-rxszj-seite-steckbriefe.md`

@@ -853,14 +853,14 @@ type Msg =
 /// Eine Sprung-Zeile unter den Feldern eines Steckbriefs: Kennung, Text und Nachricht.
 type JumpRow = { TestId: string; Label: string; Msg: Msg }
 
-/// Die Sprung-Zeilen im Detail eines Steckbriefs: zur Kategorie im Budget (fehlt, wenn die Kategorie nicht in BBs Liste
-/// steht, also ohne Namen) und zu ihren Buchungen im Kassenbuch.
+/// Die Sprung-Zeilen im Detail eines Steckbriefs: zur Kategorie im Budget (nur bei einer aktiven Kategorie, das Budget
+/// zeigt die anderen nicht) und zu ihren Buchungen im Kassenbuch.
 let jumpRowsOf (view: FactsheetView) : JumpRow list =
     let categoryId = view.Factsheet.CategoryId
-    [ match view.CategoryName with
-      | Some name ->
+    [ match view.Anchor, view.CategoryName with
+      | AnchorState.Active, Some name ->
           { TestId = "factsheet-jump-budget"; Label = $"Kategorie „{name}“ im Budget"; Msg = ShowCategoryInBudget categoryId }
-      | None -> ()
+      | _ -> ()
       { TestId = "factsheet-jump-entries"; Label = "Buchungen der Kategorie"; Msg = ShowCategoryEntries categoryId } ]
 
 /// Der gewählte Steckbrief, wenn das Panel einen zeigt.
