@@ -6,7 +6,7 @@ type: bug
 context: factsheets
 created: 2026-12-17
 completed:
-depends_on: [design-system-001, budgeting-tzvbs]
+depends_on: [design-system-001]
 blocks: []
 tags: [bestandsreview, client, formular]
 related_adrs: [0057, 0083, 0116]
@@ -73,7 +73,7 @@ Refinement 2026-12-17: Alle Befunde am Code nachgelesen, sie gelten.
 - Der Stand beim Öffnen gehört ins Formular, nicht aus dem Lesemodell abgeleitet: Das liest während des Bearbeitens neu.
 - Das Anlegen der Id liegt hinter den Ports (Doktrin Punkt 17).
 - `BottomSheet.headAction` kennt nur beschäftigt (mit Spinner), nicht gesperrt. Für „Abbrechen“ braucht es eine gesperrte Variante ohne Spinner, mit Eintrag im Styleguide.
-- Hängt an budgeting-tzvbs (Zugewiesen nach „Minus ausgleichen“), weil beide `Moves.inputActive` ändern.
+- Nicht in derselben Welle wie budgeting-tzvbs (Zugewiesen nach „Minus ausgleichen“) bauen: Beide ändern `Moves.inputActive`. Eine fachliche Abhängigkeit gibt es nicht.
 - Keine Skizze nötig: nur vorhandene Bausteine, Texte wie oben.
 - Erledigt factsheets-y7vwa (Kann-Sammlung) Punkt 11.
 - README beim Integrieren nachziehen: **Steckbrief**, **Sprünge zwischen Budget, Steckbriefen und Kassenbuch**, Aggregat **Steckbrief**, Key commands (`saveFactsheet`).
