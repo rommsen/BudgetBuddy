@@ -726,13 +726,13 @@ let private boundaryTests =
             | Ok report -> failtest $"Fehler erwartet: {report}"
 
         // budgeting-mz7gg: Ohne Token oder Budget gibt es kein YNAB-Ziel, BB baut keinen Port und liest seinen eigenen
-        // Monat. Ein Monat ohne Anker und ohne YNAB-Stand (2098) endet mit dem Satz dazu, nichts ist geschrieben.
+        // Monat. Ein Monat ohne Anker und ohne YNAB-Stand (2098, laufend laut Uhr) endet mit dem Satz dazu, nichts ist geschrieben.
         testCase "Ohne Token oder ohne Budget fragt Verschieben YNAB nicht und liest BBs Monat" <| fun () ->
             let _, a, b = fake ()
             let req = request (CategorySide a) (CategorySide b) 30000L
             let noPort = fun (_: string) (_: YnabBudgetId) -> failwith "ohne YNAB-Ziel kein Port"
             for token, budget in [ None, Some "b"; Some "t", None; Some " ", Some "b" ] do
-                let result = Server.Api.moveMoneyWith (Server.YnabTarget.explain token budget None |> Result.toOption) noPort (DateOnly.FromDateTime now) now "2098-02-01" req |> run
+                let result = Server.Api.moveMoneyWith (Server.YnabTarget.explain token budget None |> Result.toOption) noPort (DateOnly(2098, 2, 10)) now "2098-02-01" req |> run
                 Expect.equal result (Error Server.Budgeting.QueryHandlers.NoBbMonthText) $"{token} {budget}"
 
         testCase "Jeder YNAB-Fehler hat einen deutschen Satz" <| fun () ->
@@ -999,7 +999,7 @@ let private assignBoundaryTests =
             let req = assign a 120000L
             let noPort = fun (_: string) (_: YnabBudgetId) -> failwith "ohne YNAB-Ziel kein Port"
             for token, budget in [ None, Some "b"; Some "t", None; Some " ", Some "b" ] do
-                let result = Server.Api.assignMoneyWith (Server.YnabTarget.explain token budget None |> Result.toOption) noPort (DateOnly.FromDateTime now) now "2098-02-01" req |> run
+                let result = Server.Api.assignMoneyWith (Server.YnabTarget.explain token budget None |> Result.toOption) noPort (DateOnly(2098, 2, 10)) now "2098-02-01" req |> run
                 Expect.equal result (Error Server.Budgeting.QueryHandlers.NoBbMonthText) $"{token} {budget}"
     ]
 

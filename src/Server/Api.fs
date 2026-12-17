@@ -1543,7 +1543,9 @@ let budgetFrameFor
 /// Wohin ein Budget-Befehl schreibt (ADR 0112 Punkt 1, budgeting-mz7gg): mit YNAB-Ziel (`YnabTarget.readWith`) der
 /// YNAB-Port aus `portFor`, ohne Ziel BBs Monat aus der Kette ab dem Anker mit den Quellen
 /// `chainPort` auf der Datenbank hinter `connect` (`QueryHandlers.bbMonthOrStandWith`, laufender Monat aus dem Berliner
-/// Tag `today`).
+/// Tag `today`). Ohne Ziel zieht BB die Grenze, die sonst YNABs 404 zieht (budgeting-wjcqg, ADR 0074 Punkt 3): Ein Monat
+/// außerhalb des Fensters der Seite (`QueryHandlers.openMonthsWithoutYnab`) ist `MonthNotOpen`, der Befehl hält nichts
+/// fest.
 let destinationWith
     (chainPort: Server.Budgeting.QueryHandlers.RunningChainPort)
     (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection)
@@ -1554,7 +1556,15 @@ let destinationWith
     match target with
     | Some ynab -> Server.Budgeting.CommandHandlers.WithYnab (portFor ynab.Token ynab.Budget)
     | None ->
-        Server.Budgeting.CommandHandlers.OnlyInBb (Server.Budgeting.QueryHandlers.bbMonthOrStandWith (bbChainSourceWith chainPort today) connect)
+        Server.Budgeting.CommandHandlers.OnlyInBb (fun monthKey ->
+            async {
+                let! openMonths =
+                    Server.Budgeting.QueryHandlers.openMonthsWithoutYnab (Budgeting.Persistence.loadMonthWindowWith connect) today
+                if List.contains monthKey openMonths then
+                    return! Server.Budgeting.QueryHandlers.bbMonthOrStandWith (bbChainSourceWith chainPort today) connect monthKey
+                else
+                    return Error (YnabError.MonthNotOpen monthKey)
+            })
 
 /// `destinationWith` auf der Datenbank der Anwendung mit den Quellen aus `liveRunningChainPort`.
 let destinationFor

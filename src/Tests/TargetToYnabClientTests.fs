@@ -58,24 +58,31 @@ let private sends (msg: Msg) (model: Model) : bool =
 let private hintTests =
     testList "Targets nach YNAB im Client: Hinweise am Target" [
         testCase "Nicht in YNAB steht mit Grund aus dem Zustand der Kategorie" <| fun () ->
-            let hints = targetYnabHints (category tripId notInYnab)
+            let hints = targetYnabHints false (category tripId notInYnab)
             Expect.equal hints.NotInYnab (Some "Rate-Limit") "Grund"
             Expect.isEmpty hints.Gaps "keine Lücken"
 
         testCase "In YNAB ohne Wochentag erscheint aus den Lücken" <| fun () ->
-            let hints = targetYnabHints (category tripId (Some { NotInYnab = None; Gaps = [ WeekdayMissing ] }))
+            let hints = targetYnabHints false (category tripId (Some { NotInYnab = None; Gaps = [ WeekdayMissing ] }))
             Expect.equal hints.Gaps [ "In YNAB ohne Wochentag" ] "Lücke"
             Expect.isNone hints.NotInYnab "in YNAB"
 
         testCase "In YNAB nicht gesnoozt erscheint nur an einem pausierten Target" <| fun () ->
             let paused = { category tripId None with Pause = Some PausedInBb }
-            Expect.isTrue (targetYnabHints paused).NotSnoozed "pausiert"
-            Expect.isFalse (targetYnabHints (category tripId None)).NotSnoozed "nicht pausiert"
-            Expect.isFalse (targetYnabHints { paused with Target = None }).NotSnoozed "ohne Target"
+            Expect.isTrue (targetYnabHints false paused).NotSnoozed "pausiert"
+            Expect.isFalse (targetYnabHints false (category tripId None)).NotSnoozed "nicht pausiert"
+            Expect.isFalse (targetYnabHints false { paused with Target = None }).NotSnoozed "ohne Target"
             Expect.equal TargetNotSnoozedText "In YNAB nicht gesnoozt" "Wortlaut"
 
+        // Bug budgeting-wjcqg: Der Hinweis hing nur an Target und Pause und stand deshalb auch ohne YNAB an jedem
+        // pausierten Target.
+        testCase "Läuft BB ohne YNAB, steht an einem pausierten Target kein Hinweis zum Snooze in YNAB" <| fun () ->
+            let paused = { category tripId None with Pause = Some PausedInBb }
+            Expect.isFalse (targetYnabHints true paused).NotSnoozed "ohne YNAB"
+            Expect.isTrue (targetYnabHints false paused).NotSnoozed "mit YNAB"
+
         testCase "Ohne Zustand gibt es keinen Hinweis" <| fun () ->
-            let hints = targetYnabHints (category tripId None)
+            let hints = targetYnabHints false (category tripId None)
             Expect.equal (hints.NotInYnab, hints.Gaps, hints.NotSnoozed) (None, [], false) "nichts"
     ]
 

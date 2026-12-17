@@ -334,7 +334,7 @@ let applyTargetCallLost (categoryId: System.Guid) (month: string) (message: stri
 // ============================================
 
 /// Was am Target über YNAB steht: gelb "Nicht in YNAB" mit Grund und "Erneut senden", die Lücken als Sätze und
-/// "In YNAB nicht gesnoozt" an einem pausierten Target.
+/// "In YNAB nicht gesnoozt" an einem pausierten Target, nur wenn BB mit YNAB läuft.
 type TargetYnabHints = {
     /// Der Grund, wenn die letzte Target-Entscheidung nicht in YNAB ist.
     NotInYnab: string option
@@ -342,12 +342,13 @@ type TargetYnabHints = {
     NotSnoozed: bool
 }
 
-/// Die Hinweise aus dem Zustand der Kategorie (`BudgetCategory.TargetInYnab`, `Pause`). Rein.
-let targetYnabHints (category: BudgetCategory) : TargetYnabHints =
+/// Die Hinweise aus dem Zustand der Kategorie (`BudgetCategory.TargetInYnab`, `Pause`). Läuft BB ohne YNAB
+/// (`withoutYnab`, `Model.WithoutYnab`), entfällt der Hinweis zum Snooze (budgeting-wjcqg). Rein.
+let targetYnabHints (withoutYnab: bool) (category: BudgetCategory) : TargetYnabHints =
     let state = category.TargetInYnab
     { NotInYnab = state |> Option.bind (fun s -> s.NotInYnab)
       Gaps = state |> Option.map (fun s -> s.Gaps |> List.map ynabGoalGapText) |> Option.defaultValue []
-      NotSnoozed = category.Target.IsSome && isPaused category }
+      NotSnoozed = not withoutYnab && category.Target.IsSome && isPaused category }
 
 /// Läuft "Erneut senden" am Target dieser Kategorie? Dann ist der Knopf gesperrt.
 let targetRetryRunning (categoryId: System.Guid) (model: Model) : bool =
@@ -359,7 +360,7 @@ let startTargetRetry (categoryId: System.Guid) (model: Model) : Model * bool =
     let notInYnab =
         match model.Month with
         | Success month ->
-            categoriesOf month |> List.exists (fun c -> c.Id = categoryId && (targetYnabHints c).NotInYnab.IsSome)
+            categoriesOf month |> List.exists (fun c -> c.Id = categoryId && (targetYnabHints model.WithoutYnab c).NotInYnab.IsSome)
         | _ -> false
     if model.TargetYnabRetry.IsNone && notInYnab then
         { model with TargetYnabRetry = Some categoryId; TargetRetryFailed = None }, true

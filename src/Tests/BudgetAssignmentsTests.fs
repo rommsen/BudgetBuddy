@@ -541,12 +541,29 @@ let private periodAssignedTests =
                       "2026-12-01", withIds [ takeover [ a, 0L; b, 0L ]; assigned a 0L 100000L; move a 100000L b 0L 30000L ] ]
             let money (amount: decimal) : Money = { Amount = amount; Currency = "EUR" }
             Expect.equal
-                (periodAssignedOf [ a; b; a ] events)
+                (periodAssignedOf None [ a; b; a ] events)
                 (Map.ofList
                     [ a, Map.ofList [ "2026-11-01", money 0m; "2026-12-01", money 70m ]
                       b, Map.ofList [ "2026-11-01", money 50m; "2026-12-01", money 30m ] ])
                 "a: 100 − 30 verschoben, b: 30 hereingeschoben; Oktober fehlt, eine fremde Kategorie steht nicht drin"
-            Expect.isFalse ((periodAssignedOf [ other ] events).[other] |> Map.containsKey "2026-10-01") "ohne Ereignis kein Eintrag"
+            Expect.isFalse ((periodAssignedOf None [ other ] events).[other] |> Map.containsKey "2026-10-01") "ohne Ereignis kein Eintrag"
+        }
+
+        // Bug budgeting-wjcqg: ein leerer Monat nach dem Anker fehlte, „Zurücklegen“ rechnete dann bis zum Ende der Periode
+        // keinen Fehlbetrag.
+        test "Ein Monat ohne Ereignis zählt nach dem Ankermonat als 0, bis einschließlich des Ankermonats fehlt er" {
+            let a = Guid.NewGuid()
+            let events =
+                Map.ofList
+                    [ "2026-10-01", []
+                      "2026-11-01", []
+                      "2026-12-01", []
+                      "2027-01-01", withIds [ assigned a 0L 50000L ] ]
+            let money (amount: decimal) : Money = { Amount = amount; Currency = "EUR" }
+            Expect.equal
+                (periodAssignedOf (Some "2026-11-01") [ a ] events)
+                (Map.ofList [ a, Map.ofList [ "2026-12-01", money 0m; "2027-01-01", money 50m ] ])
+                "Oktober und der Ankermonat November fehlen, der Dezember zählt 0"
         }
     ]
 

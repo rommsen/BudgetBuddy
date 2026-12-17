@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-17 22:47 -- Task verified and completed: budgeting-wjcqg - "Regeln, die noch von der Übernahme aus YNAB ausgehen"
+
+**Type:** Work / Task completion
+**Task:** budgeting-wjcqg - "Regeln, die noch von der Übernahme aus YNAB ausgehen"
+**Summary:** Ohne YNAB hindert Geld in jedem künftigen Monat das Deaktivieren, ein leerer Monat nach dem Anker zählt bei „Zurücklegen“ 0, Budget-Befehle lehnen Monate außerhalb des Fensters mit „Monat nicht offen“ ab, und „In YNAB nicht gesnoozt“ entfällt.
+**Duration:** 36m7s
+**Verification:** PASS (iteration 1)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 20
+**Tests added:** 15
+**ADRs written:** none
+
+---
+
 ## 2026-12-17 22:11 -- Batch started: [budgeting-tzvbs, budgeting-wjcqg, factsheets-rrdhb]
 
 **Type:** Work / Batch start

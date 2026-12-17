@@ -568,8 +568,9 @@ let setAsideMonthsOf (target: Target) (month: string) : string list =
 [<Literal>]
 let PeriodActivityMissingText = "Aktivität der Periode fehlt"
 
-/// Der Grund, wenn für einen Monat der laufenden Periode keine Faltung vorliegt (budgeting-m4r3z): der Monats-Stream
-/// hat kein Ereignis, BB hat den Monat nie gelesen oder übernommen.
+/// Der Grund, wenn für einen Monat der laufenden Periode keine Zuweisungen vorliegen (budgeting-m4r3z): der Monats-Stream
+/// hat kein Ereignis, und der Monat liegt nicht nach dem Monat des geltenden Ankers, BB hat ihn also vielleicht nie
+/// gelesen. Ein leerer Monat nach dem Anker zählt 0 (budgeting-wjcqg, ADR 0084 Nachtrag 2026-12-17).
 [<Literal>]
 let PeriodAssignedMissingText = "Zuweisungen der Periode fehlen"
 
@@ -583,7 +584,7 @@ let private periodSpending (months: string list) (earlierActivity: Map<string, M
         Ok (max 0m (-(found |> List.sumBy (fun a -> a.Amount))))
 
 /// Die Zuweisungen der Periode: die Summe des Zugewiesen in `months`. `earlierAssigned` ist das Zugewiesen der
-/// Kategorie je gefaltetem Monat ("YYYY-MM-01"). Fehlt ein Monat: `Error`, keine stille 0 (budgeting-m4r3z).
+/// Kategorie je Monat ("YYYY-MM-01") aus `Assignments.periodAssignedOf`. Fehlt ein Monat: `Error` (budgeting-m4r3z).
 let private periodAssignedSum (months: string list) (earlierAssigned: Map<string, Money>) : Result<decimal, string> =
     let found = months |> List.choose (fun m -> earlierAssigned |> Map.tryFind m)
     if found.Length < months.Length then
@@ -616,7 +617,7 @@ let private ceilingToCent (amount: decimal) : decimal =
 /// von YNAB, ADR 0084 Nachtrag 2026-12-04). Fehlt dafür ein Monat, ist das Ergebnis nicht gerechnet. Bei
 /// „Zurücklegen“ (`SetAsideDueRule`, budgeting-m4r3z) zählen statt Übertrag und Ausgaben nur die Zuweisungen der
 /// Periodenmonate vor dem gelesenen Monat (`earlierAssigned`, Zugewiesen je Monat aus BBs Faltung, `setAsideMonthsOf`);
-/// fehlt die Faltung eines Monats, ist das Ergebnis nicht gerechnet (`PeriodAssignedMissingText`).
+/// fehlt ein Monat, ist das Ergebnis nicht gerechnet (`PeriodAssignedMissingText`).
 /// `movedAway` ist das Weggeschoben des Monats (budgeting-pb4wf): bei Monatlich und Wöchentlich zählt es, nicht unter 0,
 /// zum Zugewiesen, weil verschobenes Geld verwendet ist wie eine Ausgabe. Hier weicht BB bewusst von YNAB ab.
 let underfunded

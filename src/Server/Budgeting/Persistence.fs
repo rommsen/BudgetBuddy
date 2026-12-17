@@ -1633,6 +1633,22 @@ let internal queryTakenOverMonths (conn: SqliteConnection) : Result<Set<string>,
     |> Set.ofSeq
     |> Ok
 
+/// Die Monate nach "YYYY-MM-01" `month` mit mindestens einem Ereignis im Monats-Stream, mit oder ohne Übernahme aus YNAB
+/// (budgeting-wjcqg), aufsteigend als "YYYY-MM-01". Eine Abfrage über `events`, gelesen wird nur `stream_id`: Die
+/// Stream-Id `budgeting:month:<YYYY-MM>` sortiert als Text wie der Monat, andere Streams fallen danach weg.
+let internal queryMonthsWithEventsAfter (conn: SqliteConnection) (month: string) : Result<string list, string> =
+    match monthIdOf month with
+    | Error message -> Error message
+    | Ok monthId ->
+        conn.Query<string>(
+            "SELECT DISTINCT stream_id FROM events WHERE context = @context AND stream_id > @stream_id ORDER BY stream_id",
+            {| context = Context; stream_id = streamIdOf (MonthStream monthId) |}
+        )
+        |> Seq.choose monthOfMonthStream
+        |> Seq.map monthKeyOfId
+        |> List.ofSeq
+        |> Ok
+
 /// Liegt im Monats-Stream zu "YYYY-MM-01" schon ein `BudgetTakenOverFromYnab`? Eine gezielte Abfrage über
 /// `events`, ohne Payload: ein nicht dekodierbares Ereignis im selben Stream stört die Antwort nicht.
 let internal queryMonthTakenOver (conn: SqliteConnection) (monthKey: string) : Result<bool, string> =
@@ -2035,8 +2051,7 @@ let AnchorNotHeldText = "Anker aus YNAB nicht festgehalten"
 let loadLatestAnchorOfMonthWith (connect: unit -> SqliteConnection) (month: string) : Async<Result<BudgetAnchor option, string>> =
     readWith connect "Anker des Monats lesen" AnchorUnreadableText (fun conn -> queryLatestAnchorOfMonthOn conn month)
 
-/// `queryLatestAnchorOn` über `connect`. Aufrufer in der Produktion gibt es erst mit dem laufenden Vergleich
-/// (budgeting-q2h9k).
+/// `queryLatestAnchorOn` über `connect`.
 let loadLatestAnchorWith (connect: unit -> SqliteConnection) () : Async<Result<BudgetAnchor option, string>> =
     readWith connect "Geltenden Anker lesen" AnchorUnreadableText queryLatestAnchorOn
 

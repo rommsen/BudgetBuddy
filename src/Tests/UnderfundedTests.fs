@@ -934,8 +934,12 @@ let private applyTests =
             Expect.equal (List.ofSeq writes) [ id, 121670L ] "zugewiesen"
 
         testCase "Zurücklegen ohne gefalteten früheren Periodenmonat trägt auf der Seite keinen Fehlbetrag" <| fun () ->
-            // budgeting-m4r3z: Dezember 2047 wurde nie gelesen, sein Monats-Stream hat kein Ereignis. Keine stille 0.
+            // budgeting-m4r3z: Dezember 2047 wurde nie gelesen, sein Monats-Stream hat kein Ereignis, und es gibt keinen
+            // Anker. Keine stille 0. Eigene Datenbank: ein Anker aus einem anderen Test ließe den Dezember 0 zählen
+            // (budgeting-wjcqg).
             initializeWithLedger ()
+            let anchorConn, connect = BudgetEventsFixture.isolatedDb ()
+            use _ = anchorConn
             let id = Guid.NewGuid()
             let raw =
                 let month = annualMonth id "2048-01-01" 0m 0m 300m
@@ -945,7 +949,7 @@ let private applyTests =
                         |> List.map (fun c -> { c with Target = Some { need 365m (Months 3) with Date = Some "2048-02-01"; NeedsWholeAmount = Some true } }) }
             let port, _, _ = countingPort (fun _ -> raw)
 
-            let row = QueryHandlers.budgetMonthWith global.Persistence.getConnection port readAt (Server.Budgeting.Domain.monthKeyOf readAt) "2048-01-01" |> run |> pageRow
+            let row = QueryHandlers.budgetMonthWith connect port readAt (Server.Budgeting.Domain.monthKeyOf readAt) "2048-01-01" |> run |> pageRow
 
             Expect.equal row.Underfunded None "nicht gerechnet"
             Expect.isSome row.Target "das Target steht"

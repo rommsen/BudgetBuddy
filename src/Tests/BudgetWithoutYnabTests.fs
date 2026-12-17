@@ -539,6 +539,100 @@ let private allWritten (report: ApplyReport) =
     Expect.isNonEmpty report.Lines "Zeilen"
     Expect.isTrue (report.Lines |> List.forall (fun l -> l.Outcome = Written)) $"jede Zeile in BB geschrieben, keine „nicht gesendet“: {report.Lines}"
 
+/// Ein Target in BB anlegen, ohne Ereignis im Monats-Stream.
+let private writeTarget connect (category: Guid) (month: string) (wanted: TargetDraft) =
+    match CommandHandlers.changeTargetIn connect None t0 month month { CategoryId = category; Shown = None; Wanted = Some wanted; CommandId = None } |> run with
+    | Ok (Ok (TargetWritten (Some _))) -> ()
+    | other -> failtest $"Target erwartet: {other}"
+
+let private monthlyTarget connect category month =
+    writeTarget connect category month { NewGoal = eur 50000L; NewDate = None; NewRhythm = SetRhythm Monthly; NewDay = None; NewNeedsWholeAmount = None }
+
+/// „Zurücklegen“ 365 € alle 3 Monate, fällig am 1. März des Jahres `dueYear`, gültig ab Januar. Als Ereignis, weil das
+/// Formular „alle 3 Monate“ nicht anlegt.
+let private setAsideTarget (conn: SqliteConnection) (category: Guid) (dueYear: int) =
+    let rule : Target =
+        { Goal = eur 365000L; Rhythm = Months 3; Kind = Need; Date = Some $"{dueYear}-03-01"; NeedsWholeAmount = Some true; Day = None; CreatedIn = None }
+    Budgeting.Persistence.appendOn
+        conn
+        (Budgeting.Events.TargetStream category)
+        [ t0, Budgeting.Events.BudgetEvent.TargetSet { Rule = rule; EffectiveFrom = $"{dueYear}-01" } ]
+    |> ignore
+
+/// Das Ziel ohne YNAB, wie der Server es baut, für den Berliner Tag `today`.
+let private destinationOn connect input (today: DateOnly) : CommandHandlers.WriteDestination =
+    Server.Api.destinationWith
+        (QueryHandlers.runningChainPortWith connect input)
+        connect
+        None
+        (fun (_: string) (_: YnabBudgetId) -> failwith "ohne YNAB-Ziel kein Port")
+        today
+
+/// Anker im Monat `anchorMonth y`, Miete mit „Zurücklegen“ fällig im März, der Januar ohne Ereignis, laufend ist der
+/// Februar. Die erste Verbindung bleibt offen, sie hält die Datenbank.
+let private emptyJanuary (anchorMonth: int -> string) =
+    let y = freshYear ()
+    let february = $"{y + 1}-02-01"
+    let conn, connect = bbDb (Some (anchorOf (anchorMonth y) 900000L [ food, 0L; rent, 0L ]))
+    setAsideTarget conn rent (y + 1)
+    let input, ledger = ledgerOf []
+    conn, connect, february, sourceOf connect input february, ledger, destinationOn connect input (DateOnly(y + 1, 2, 10))
+
+let private previewOf ledger connect destination (month: string) : TargetPreview =
+    match CommandHandlers.previewIn ledger connect destination t0 month month |> run with
+    | Ok preview -> preview
+    | Error e -> failtest $"Vorschau erwartet: {ynabErrorText e}"
+
+let private emptyPreview (month: string) : TargetPreview =
+    { Month = month; Lines = []; Skipped = []; Total = eur 0L; ToBeBudgeted = eur 0L; ToBeBudgetedAfter = eur 0L; CommandId = Some (Guid.NewGuid()) }
+
+/// Die sechs Befehle, die auf einem Monat planen, nacheinander in `month`: je Name `Ok` oder der Satz der Ablehnung.
+let private commandsIn ledger connect destination (currentMonth: string) (month: string) : (string * Result<unit, string>) list =
+    let flat (result: Result<Result<'a, string>, YnabError>) =
+        match result with
+        | Ok inner -> inner |> Result.map ignore
+        | Error e -> Error (ynabErrorText e)
+    let assign = CommandHandlers.assignMoneyIn connect destination t0 currentMonth month { CategoryId = rent; Assigned = eur 20000L; CommandId = None } |> run |> flat
+    let move =
+        CommandHandlers.moveMoneyIn connect destination t0 currentMonth month { Source = CategorySide rent; Target = CategorySide food; Amount = eur 5000L; CommandId = None }
+        |> run
+        |> flat
+    let balance =
+        CommandHandlers.assignManyIn connect destination t0 currentMonth month { Direction = ToToBeBudgeted; Lines = [ { CategoryId = rent; Amount = eur 5000L } ]; CommandId = None }
+        |> run
+        |> flat
+    let preview = CommandHandlers.previewIn ledger connect destination t0 currentMonth month |> run
+    let shown = preview |> Result.defaultValue (emptyPreview month)
+    let apply = CommandHandlers.applyIn ledger connect destination t0 currentMonth month shown |> run |> Result.map Ok |> flat
+    let pause =
+        CommandHandlers.setTargetPauseIn
+            connect
+            (Budgeting.Persistence.loadPausedCategoriesWith connect)
+            destination
+            t0
+            currentMonth
+            month
+            { CategoryId = rent; Intent = PauseTarget; CommandId = None }
+        |> run
+        |> flat
+    [ "Zuweisen", assign
+      "Verschieben", move
+      "Ausgleichen", balance
+      "Vorschau", preview |> Result.map Ok |> flat
+      "Targets anwenden", apply
+      "Pausieren", pause ]
+
+/// Führt `command` zweimal aus: beide Berichte gleich und jede Zeile `Written`, genau ein Ereignis `eventType`, nichts
+/// nach YNAB.
+let private twiceOnce (conn: SqliteConnection) (eventType: string) (command: unit -> ApplyReport) =
+    let first, second = command (), command ()
+    allWritten first
+    allWritten second
+    Expect.equal (second.ApplicationId, second.Lines) (first.ApplicationId, first.Lines) "dieselbe Entscheidung"
+    let decisions = eventTypes conn |> List.filter (set [ "AssignmentChangedInBb"; "MoneyMoved"; "TargetsApplied" ]).Contains
+    Expect.equal decisions [ eventType ] "genau ein Entscheidungsereignis"
+    expectNoYnabEvents conn
+
 let private commandTests =
     testList "Befehle ohne YNAB-Ziel (Handler)" [
         // Review budgeting-mz7gg: `Api.destinationWith` ohne Ziel plant auf BBs Monat aus der Kette mit dem laufenden
@@ -553,6 +647,8 @@ let private commandTests =
             let nextDecember = $"{y + 1}-12-01"
             let conn, connect = bbDb (Some (anchorOf october 100000L [ food, 20000L; rent, 0L ]))
             use _ = conn
+            // Der Dezember des Folgejahrs liegt im gehaltenen Fenster, sonst wäre er nicht offen (budgeting-wjcqg).
+            Budgeting.Persistence.holdMonthWindowOn conn { Months = [ october; nextDecember ]; FetchedAt = t0 }
             let input, _ = ledgerOf []
             let noPort = fun (_: string) (_: YnabBudgetId) -> failwith "ohne YNAB-Ziel kein Port"
             let destination =
@@ -692,6 +788,130 @@ let private commandTests =
                 Expect.equal (report.Lines |> List.map (fun l -> l.CategoryId, l.NewAssigned)) [ rent, eur 82500L ] "geschrieben: 82,50"
             | other -> failtest $"Angewendet erwartet: {other}"
             Expect.equal (categoryIn (readWithout (sourceOf connect input december) ledger connect december) rent).Assigned (eur 82500L) "Soll in BB"
+
+        // Bug budgeting-wjcqg (Entscheidung Roman 2026-12-17, ADR 0084 Nachtrag 2026-12-17): Blieb ein Monat der Periode leer,
+        // zeigte „Zurücklegen“ bis zum Ende der Periode keinen Fehlbetrag. Target 365 € alle 3 Monate, fällig 1.3.: Periode ab
+        // Januar, der Januar ohne Ereignis zählt 0, im Februar fehlen 365 / 2 = 182,50 €.
+        testCase "Bei Zurücklegen zählt ein leerer Periodenmonat nach dem Anker 0, auf der Seite, in der Vorschau und bei Targets anwenden" <| fun () ->
+            let conn, connect, february, source, ledger, destination = emptyJanuary (fun y -> $"{y}-12-01")
+            use _ = conn
+            let row = categoryIn (readWithout source ledger connect february) rent
+            Expect.equal row.Underfunded (Some (eur 182500L)) "Seite"
+            let preview = previewOf ledger connect destination february
+            Expect.equal (preview.Lines |> List.map (fun l -> l.CategoryId, l.Underfunded)) [ rent, eur 182500L ] "Vorschau"
+            match CommandHandlers.applyIn ledger connect destination t0 february february preview |> run with
+            | Ok (Applied report) ->
+                allWritten report
+                Expect.equal (report.Lines |> List.map (fun l -> l.CategoryId, l.NewAssigned)) [ rent, eur 182500L ] "Bericht"
+            | other -> failtest $"Angewendet erwartet: {other}"
+
+        testCase "Ist der leere Periodenmonat der Ankermonat, bleibt der Fehlbetrag nicht gerechnet" <| fun () ->
+            let conn, connect, february, source, ledger, destination = emptyJanuary (fun y -> $"{y + 1}-01-01")
+            use _ = conn
+            let row = categoryIn (readWithout source ledger connect february) rent
+            Expect.isSome row.Target "das Target steht"
+            Expect.isNone row.Underfunded "nicht gerechnet"
+            Expect.isEmpty (previewOf ledger connect destination february).Lines "Vorschau ohne Zeile"
+
+        // budgeting-wjcqg: Ob ein leerer Monat 0 zählt, hängt am Anker. Ist er nicht lesbar, darf BB nicht raten. Der Monat
+        // kommt hier aus dem YNAB-Stand, weil die Kette denselben Anker braucht.
+        testCase "Ist der Anker nicht lesbar, lehnen Vorschau und Targets anwenden ab, die Seite lädt ohne Fehlbetrag" <| fun () ->
+            let y = freshYear ()
+            let february = $"{y + 1}-02-01"
+            let conn, connect = bbDb None
+            use _ = conn
+            setAsideTarget conn food (y + 1)
+            BudgetEventsFixture.appendUnreadable conn (Budgeting.Events.AnchorStream $"{y}-12") "BudgetAnchoredFromYnab"
+            let stand = standOf february 500000L 0L
+            holdStand connect stand
+            let _, ledger = ledgerOf []
+            let destination = CommandHandlers.OnlyInBb (fun _ -> async { return Ok stand })
+            let unreadable = Error (YnabError.LocalReadFailed CommandHandlers.PeriodAssignedUnreadableText)
+            Expect.equal (CommandHandlers.previewIn ledger connect destination t0 february february |> run) unreadable "Vorschau"
+            Expect.equal (CommandHandlers.applyIn ledger connect destination t0 february february (emptyPreview february) |> run |> Result.map ignore) unreadable "Targets anwenden"
+            let noFetch : CommandHandlers.YnabPort =
+                { FetchMonth = fun _ -> failwith "kein YNAB"
+                  SetAssigned = fun _ _ _ -> failwith "kein YNAB"
+                  WriteGoal = fun _ _ -> failwith "kein YNAB"
+                  FetchCategoryGoals = fun () -> failwith "kein YNAB" }
+            match QueryHandlers.budgetMonthWithLedger ledger connect noFetch t0 february february |> run with
+            | Ok month ->
+                Expect.isSome (categoryIn month food).Target "das Target steht"
+                Expect.isNone (categoryIn month food).Underfunded "nicht gerechnet"
+            | Error e -> failtest $"Monat erwartet: {ynabErrorText e}"
+
+        // budgeting-wjcqg: Ohne YNAB zog niemand mehr die Grenze des Monatsfensters (früher YNABs 404), ein direkter Aufruf
+        // schrieb in jeden Monat.
+        testCase "Ohne YNAB-Ziel lehnt jeder Befehl einen Monat außerhalb des Fensters mit „Monat nicht offen“ ab und hält nichts fest" <| fun () ->
+            let y = freshYear ()
+            let september, october, november = $"{y}-09-01", $"{y}-10-01", $"{y}-11-01"
+            let december, january, february = $"{y}-12-01", $"{y + 1}-01-01", $"{y + 1}-02-01"
+            let conn, connect = bbDb (Some (anchorOf $"{y}-08-01" 900000L [ food, 0L; rent, 0L ]))
+            use _ = conn
+            Budgeting.Persistence.holdMonthWindowOn conn { Months = [ october; november ]; FetchedAt = t0 }
+            let input, ledger = ledgerOf []
+            let destination = destinationOn connect input (DateOnly(y, 12, 20))
+            monthlyTarget connect rent october
+            let before = eventTypes conn
+            for month in [ september; february ] do
+                for name, result in commandsIn ledger connect destination december month do
+                    // Pausieren lehnt vergangene Monate schon vor dem Lesen ab.
+                    if not (month = september && name = "Pausieren") then
+                        Expect.equal result (Error "Monat nicht offen") $"{name} in {month}"
+            Expect.equal (eventTypes conn) before "nichts festgehalten"
+            for month in [ december; january ] do
+                for name, result in commandsIn ledger connect destination december month do
+                    Expect.equal result (Ok ()) $"{name} in {month}"
+            CommandHandlers.assignMoneyIn connect destination t0 december october { CategoryId = rent; Assigned = eur 1000L; CommandId = None }
+            |> run
+            |> reportOf
+            |> allWritten
+
+        testCase "Ohne gehaltenes oder mit unlesbarem Fenster sind ohne YNAB-Ziel nur der laufende und der nächste Monat offen" <| fun () ->
+            for unreadable in [ false; true ] do
+                let y = freshYear ()
+                let conn, connect = bbDb (Some (anchorOf $"{y}-10-01" 100000L [ food, 0L; rent, 0L ]))
+                use _ = conn
+                if unreadable then conn.Execute "DROP TABLE ynab_month_window" |> ignore
+                let input, _ = ledgerOf []
+                let destination = destinationOn connect input (DateOnly(y, 12, 20))
+                let assign month =
+                    CommandHandlers.assignMoneyIn connect destination t0 $"{y}-12-01" month { CategoryId = rent; Assigned = eur 1000L; CommandId = None } |> run
+                Expect.equal (assign $"{y}-11-01") (Error (YnabError.MonthNotOpen $"{y}-11-01")) $"November, unlesbar: {unreadable}"
+                for month in [ $"{y}-12-01"; $"{y + 1}-01-01" ] do
+                    assign month |> reportOf |> allWritten
+
+        // budgeting-wjcqg, Test-Doktrin Punkt 4: Wiederholt der Client einen Befehl mit derselben Id, antwortet BB aus dem
+        // Ereignis: eine Entscheidung, jede Zeile beide Male `Written`.
+        testCase "Zuweisen mit derselben Befehls-Id entscheidet ohne YNAB-Ziel einmal und meldet beide Male geschrieben" <| fun () ->
+            let conn, connect, _, _, target, november = commandSetup ()
+            use _ = conn
+            let request = { CategoryId = rent; Assigned = eur 40000L; CommandId = Some (Guid.NewGuid()) }
+            twiceOnce conn "AssignmentChangedInBb" (fun () -> CommandHandlers.assignMoneyIn connect target t0 november november request |> run |> reportOf)
+
+        testCase "Verschieben mit derselben Befehls-Id entscheidet ohne YNAB-Ziel einmal und meldet beide Male geschrieben" <| fun () ->
+            let conn, connect, _, _, target, november = commandSetup ()
+            use _ = conn
+            let request = { Source = CategorySide food; Target = CategorySide rent; Amount = eur 8000L; CommandId = Some (Guid.NewGuid()) }
+            twiceOnce conn "MoneyMoved" (fun () -> CommandHandlers.moveMoneyIn connect target t0 november november request |> run |> reportOf)
+
+        testCase "Ausgleichen nach Zu verteilen mit derselben Befehls-Id entscheidet ohne YNAB-Ziel einmal und meldet beide Male geschrieben" <| fun () ->
+            let conn, connect, source, ledger, target, november = commandSetup ()
+            use _ = conn
+            let request = { Direction = ToToBeBudgeted; Lines = [ { CategoryId = food; Amount = eur 5000L } ]; CommandId = Some (Guid.NewGuid()) }
+            twiceOnce conn "AssignmentChangedInBb" (fun () -> CommandHandlers.assignManyIn connect target t0 november november request |> run |> reportOf)
+            let month = readWithout source ledger connect november
+            Expect.equal ((categoryIn month food).Available, month.ToBeBudgeted) (eur 15000L, eur 105000L) "Essen 20 − 5, Zu verteilen 100 + 5"
+
+        testCase "Targets anwenden mit derselben Befehls-Id entscheidet ohne YNAB-Ziel einmal und meldet beide Male geschrieben" <| fun () ->
+            let conn, connect, _, ledger, target, november = commandSetup ()
+            use _ = conn
+            monthlyTarget connect rent november
+            let preview = { previewOf ledger connect target november with CommandId = Some (Guid.NewGuid()) }
+            twiceOnce conn "TargetsApplied" (fun () ->
+                match CommandHandlers.applyIn ledger connect target t0 november november preview |> run with
+                | Ok (Applied report) -> report
+                | other -> failtest $"Angewendet erwartet: {other}")
 
         testCase "Target ändern, Pause, Targets anwenden und Erneut senden laufen nur in BB, ohne Markierung „nicht in YNAB“" <| fun () ->
             let conn, connect, source, ledger, target, november = commandSetup ()
