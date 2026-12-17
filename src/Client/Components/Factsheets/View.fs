@@ -442,10 +442,12 @@ let private detailFields (wide: bool) (overview: FactsheetOverview) (view: Facts
       { Label = "verlängert sich um"; Value = textOrDash (f.RenewsByMonths |> Option.map monthsText) false }
       { Label = "Kündigungsfrist"; Value = textOrDash (f.NoticePeriod |> Option.map noticeText) false }
       { Label = "läuft auf"; Value = textOrDash view.PersonName false }
-      // Am Handy stehen Portal und Kündigen als zwei Knöpfe unter den Feldern (Skizze, orange Notiz).
+      // Am Handy stehen Portal, Kündigen und Unterlagen als drei Knöpfe unter den Feldern (Skizze, orange Notiz;
+      // Unterlagen seit factsheets-kc3gf).
       if wide then
           { Label = "Portal"; Value = linkField f.PortalUrl }
           { Label = "Kündigen"; Value = linkField f.CancellationUrl }
+          { Label = "Unterlagen"; Value = linkField f.DocumentsUrl }
       { Label = "Notiz"; Value = textOrDash f.Note false } ]
 
 let private fieldsView (wide: bool) (fields: DetailField list) =
@@ -476,7 +478,7 @@ let private fieldsView (wide: bool) (fields: DetailField list) =
             ]
         ]
 
-/// Portal und Kündigen am Handy als zwei Knöpfe nebeneinander.
+/// Portal, Kündigen und Unterlagen am Handy als drei Knöpfe nebeneinander.
 let private linkButtons (factsheet: Factsheet) =
     let button (label: string) (url: string option) =
         match safeLink url with
@@ -488,8 +490,12 @@ let private linkButtons (factsheet: Factsheet) =
                 prop.text $"{label}: –"
             ]
     Html.div [
-        prop.className "grid grid-cols-2 gap-2"
-        prop.children [ button "Portal" factsheet.PortalUrl; button "Kündigen" factsheet.CancellationUrl ]
+        prop.className "grid grid-cols-3 gap-2"
+        prop.children [
+            button "Portal" factsheet.PortalUrl
+            button "Kündigen" factsheet.CancellationUrl
+            button "Unterlagen" factsheet.DocumentsUrl
+        ]
     ]
 
 /// Die beiden Sprung-Zeilen: zur Kategorie im Budget (fehlt, wenn die Kategorie nicht in BBs Liste steht) und zu ihren
@@ -792,6 +798,7 @@ let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (
             ]
             textField wide form PortalField "portal" "Portal-Link" form.PortalUrl false (Some "url") (SetPortalUrl >> change)
             textField wide form CancellationField "cancellation" "Kündigungslink" form.CancellationUrl false (Some "url") (SetCancellationUrl >> change)
+            textField wide form DocumentsField "documents" "Unterlagen-Link" form.DocumentsUrl false (Some "url") (SetDocumentsUrl >> change)
             Input.groupForFormLabel
                 (fieldId "note")
                 "Notiz"

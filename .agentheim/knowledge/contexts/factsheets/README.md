@@ -21,7 +21,10 @@ Die Steckbriefe hängen am Budget und am Kassenbuch und kommen ohne sie nicht au
 ## Ubiquitous language
 - **Steckbrief**: die Beschreibung eines Vertrags oder Finanzdings an einer Kategorie. Felder: Art, Zustand, Anbieter,
   Kunden- oder Vertragsnummer, „läuft bis“ (Datum), „verlängert sich um“ (Monate), Kündigungsfrist (Zahl und Einheit
-  Tage, Wochen oder Monate), Portal-Link, Kündigungslink, Notiz, „läuft auf“. Angelegt und bearbeitet wird er im Formular
+  Tage, Wochen oder Monate), Portal-Link, Kündigungslink, Unterlagen-Link, Notiz, „läuft auf“. Der Unterlagen-Link
+  (factsheets-kc3gf, `DocumentsUrl`) ist eine freie Adresse zu den Dokumenten des Vertrags, etwa die Ablage in Paperless;
+  im Detail steht er am PC als Zeile „Unterlagen“, am Handy als dritter Knopf „Unterlagen“ neben „Portal“ und „Kündigen“.
+  Angelegt und bearbeitet wird der Steckbrief im Formular
   der Seite Steckbriefe (factsheets-rxszj) über `saveFactsheet`: Alle Felder außer Art und Kategorie dürfen fehlen, bei
   den vertragsartigen Arten ist der Anbieter Pflicht, und Links gelten nur als absolute `http`- oder `https`-Adresse
   (`Server.Validation.validateFactsheet`). Die Sätze der Prüfung stehen in `Shared.Factsheets`, damit die Seite jeden an

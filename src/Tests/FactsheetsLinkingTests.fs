@@ -59,7 +59,7 @@ let private household = Guid.Parse "00000000-0000-0000-0000-00000000f001"
 let private sheetOn (categoryId: Guid) (kind: FactsheetKind) (state: FactsheetState) (provider: string option) : Factsheet =
     { Id = Guid.NewGuid(); CategoryId = categoryId; Kind = kind; State = state; Provider = provider
       CustomerNumber = None; RunsUntil = None; RenewsByMonths = None; NoticePeriod = None; PortalUrl = None
-      CancellationUrl = None; Note = None; PersonId = None; CreatedAt = today; ChangedAt = today }
+      CancellationUrl = None; DocumentsUrl = None; Note = None; PersonId = None; CreatedAt = today; ChangedAt = today }
 
 let private viewWith (anchor: AnchorState) (deadline: Deadline) (f: Factsheet) : FactsheetView =
     { Factsheet = f; CategoryName = Some "Hausrat"; GroupName = Some "Versicherungen"; Anchor = anchor; Target = None

@@ -762,7 +762,7 @@ async function mockSettings(page) {
           Factsheet: {
             Id: guid(9600 + n), CategoryId: guid(9700), Kind: "Insurance", State: "Running", Provider: "Ausgedachte Versicherung",
             CustomerNumber: null, RunsUntil: null, RenewsByMonths: null, NoticePeriod: null, PortalUrl: null, CancellationUrl: null,
-            Note: null, PersonId: guid(9501), CreatedAt: "2026-12-01T00:00:00", ChangedAt: "2026-12-01T00:00:00",
+            DocumentsUrl: null, Note: null, PersonId: guid(9501), CreatedAt: "2026-12-01T00:00:00", ChangedAt: "2026-12-01T00:00:00",
           },
           CategoryName: "Versicherungen", GroupName: "Fixkosten", Anchor: "Active", Target: null, PersonName: null,
           Deadline: "NoDeadline", FactsheetsOnCategory: 2,
@@ -1507,16 +1507,17 @@ export const STATES = [
     },
   },
   // factsheets-rxszj: ein Steckbrief gewählt, am PC im Panel (Termin bald in Gelb, Links), am Handy als Sheet mit
-  // Portal und Kündigen als zwei Knöpfen. factsheets-zpdet (Review-Fund): gewählt über die Zeile im Kategorie-Detail des
+  // Portal, Kündigen und Unterlagen als drei Knöpfen (factsheets-kc3gf: bei 390 px ohne Unterlagen-Link, also mit dem
+  // längsten Text „Unterlagen: –“, bei 412 px und am PC mit Link). factsheets-zpdet (Review-Fund): gewählt über die Zeile im Kategorie-Detail des
   // Budgets, so steht „‹ Budget“ über dem Kopf. Die Zeile schob die Seite nach unten, am PC rutschte der Fuß des Panels
   // („Bearbeiten“) unter den Bildrand (Invariante 7).
   {
     name: "steckbriefe-gewaehlt",
     route: "/budget",
-    widths: [HANDY_WIDTH, PC_WIDTH],
+    widths: [390, HANDY_WIDTH, PC_WIDTH],
     mock: async (page) => {
       await mockBudget(page);
-      await mockFactsheets(page, { firstOn: guid(1) });
+      await mockFactsheets(page, { firstOn: guid(1), documents: page.viewportSize().width !== 390 });
     },
     open: async (page, { mobile }) => {
       const scope = await openInspector(page, mobile, "Essen");
