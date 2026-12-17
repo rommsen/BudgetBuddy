@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-17 22:04 -- Modeling / Promoted: budgeting-rfa0h - "Regel-Formular zeigt alte Kategorien bis zum Neuladen der App"
+
+**Type:** Modeling / Promote
+**BC:** budgeting
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-17 22:04 -- Modeling / Refined: budgeting-rfa0h - Regel-Formular zeigt alte Kategorien bis zum Neuladen der App
 
 **Type:** Modeling / Refine
