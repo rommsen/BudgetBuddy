@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 1
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 58
+- **Doing:** 0
+- **Done:** 59
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **design-system-x1abn** — "Logo und Icon: Buddy aus den Gemini-Mastern als Marke und PWA-Icon" (feature) — `doing/design-system-x1abn-logo-und-icon.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **design-system-x1abn** — "Logo und Icon: Buddy aus den Gemini-Mastern als Marke und PWA-Icon" (feature) — `done/design-system-x1abn-logo-und-icon.md`
 - **design-system-mwbje** — "Klickbares zeigt am PC den Hand-Cursor, Sprung-Zeilen (JumpRow) bekommen ein Hover wie die Zeilen in „Braucht dich“; ein Sweep-Invariant hält den Cursor für alle Seiten fest" (bug) — `done/design-system-mwbje-klickbares-mit-hand-cursor-und-hover.md`
 - **design-system-n7q3d** — „Braucht dich“ in Budget und Kassenbuch gleich, Abschnittskopf wie im Budget, Erledigtes grün wie im Kassenbuch (chore) — `done/design-system-n7q3d-braucht-dich-einheitlich.md`
 - **design-system-hcexn** — "DS-Varianten für Steckbriefe: Karte mit Kachel, Sammeltopf mit gemeinsamem Betrag, Hover „anheben“ für Karten am PC als Regel in §6, Demo auf /styleguide" (feature) — `done/design-system-hcexn-karte-steckbrief-und-hover.md`

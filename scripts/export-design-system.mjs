@@ -466,13 +466,13 @@ async function copyBuiltCss(buildDir) {
 
 async function copyAssets() {
   const pairs = [
-    ["src/Client/public/icon-master.svg", "icon-master.svg"],
+    ["src/Client/public/icons/icon-512.png", "icon-512.png"],
     ["src/Client/public/favicon.svg", "favicon.svg"],
   ];
   for (const [from, to] of pairs) {
     await copyFile(path.join(ROOT, from), path.join(ASSETS_DIR, to));
   }
-  log("assets/ kopiert (icon-master.svg, favicon.svg).");
+  log("assets/ kopiert (icon-512.png, favicon.svg).");
 }
 
 /// Formatiert die erste Zeile jeder `preview/*.html`: den `@dsCard`-Marker mit
@@ -761,10 +761,10 @@ function buildTypeFontsHtml(tokens) {
 
 function buildBrandIconHtml() {
   return `<div class="flex items-center gap-6">
-  <img src="../assets/icon-master.svg" alt="BudgetBuddy App-Icon" class="w-24 h-24" />
+  <img src="../assets/icon-512.png" alt="BudgetBuddy App-Icon" class="w-24 h-24 rounded-xl" />
   <div class="space-y-1">
     <p class="font-display text-lg font-bold text-text-primary">BudgetBuddy App-Icon</p>
-    <p class="text-sm text-text-secondary">"B" im Sync-Ring, Signatur-Gradient (design-system-008).</p>
+    <p class="text-sm text-text-secondary">Buddy mit €-Münze aus dem Gemini-Master (design-system-x1abn).</p>
   </div>
 </div>`;
 }
@@ -795,7 +795,7 @@ async function writeTokenAndBrandPreviews(tokens) {
     "brand-icon",
     "Brand",
     "App-Icon",
-    "Das B im Sync-Ring mit Signatur-Gradient",
+    "Buddy, die ganze Figur aus dem Master",
     buildBrandIconHtml()
   );
 }

@@ -1,0 +1,376 @@
+#!/usr/bin/env node
+// scripts/brand-icons.mjs
+//
+// Erzeugt alle Icon-Dateien der Marke aus den Gemini-Mastern unter standards/frontend/brand/master/
+// (design-system-x1abn). Das Skript schneidet zu und skaliert, sonst nichts: kein Nachschärfen, kein
+// Umfärben, keine Formänderung. Die einzige Änderung an Pixeln betrifft den Grund: Pixel nah an `#08081a`,
+// die zusammenhängend mit dem Bildrand liegen, werden genau `#08081a`, damit auf dem Grund der App kein
+// Quadrat zu ahnen ist. Die Figur samt Schein der Flamme bleibt, wie sie ist.
+//
+// Werkzeug: Playwright-Chromium dekodiert nur die JPEG-Master (Canvas `getImageData`). Zuschnitt, Skalierung
+// (Flächenmittel), PNG- und ICO-Kodierung laufen hier in Node ohne weitere Abhängigkeit.
+//
+//   npm run brand:icons
+
+import { readFile, writeFile, mkdir } from "node:fs/promises";
+import path from "node:path";
+import zlib from "node:zlib";
+import { fileURLToPath } from "node:url";
+
+/// Grund der App (`--bg-app`) und Grund der Master.
+export const BACKGROUND = [0x08, 0x08, 0x1a];
+
+/// Kleinste Kantenlänge eines Masters.
+export const MIN_MASTER_SIZE = 2048;
+
+/// Höchste Abweichung je Farbkanal vom Grund, bis zu der ein randverbundenes Pixel genau Grund wird. Gemessen
+/// 2026-12-17: Das Rauschen der Master liegt meist bei höchstens 8, in der unteren rechten Ecke vereinzelt bis 16.
+export const BACKGROUND_TOLERANCE = 16;
+
+/// Bis zu dieser Abweichung läuft ein weicher Übergang: ein randverbundenes Pixel zwischen beiden Schwellen rückt
+/// anteilig zum Grund, damit der Schein der Flamme ohne sichtbare Kante in den Grund ausläuft. Der dunkle Rand der
+/// Figur liegt bei mindestens 31 und hält die Füllung von der Figur fern.
+export const FRINGE_TOLERANCE = 24;
+
+// ============================================
+// Prüfung der Master
+// ============================================
+
+/// Breite und Höhe aus dem Kopf einer JPEG- oder PNG-Datei, ohne das Bild zu dekodieren.
+export function readImageSize(buffer) {
+  if (buffer.length >= 24 && buffer.readUInt32BE(0) === 0x89504e47) {
+    return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
+  }
+  if (buffer.length >= 4 && buffer[0] === 0xff && buffer[1] === 0xd8) {
+    let offset = 2;
+    while (offset + 9 < buffer.length) {
+      if (buffer[offset] !== 0xff) { offset++; continue; }
+      const marker = buffer[offset + 1];
+      if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) { offset += 2; continue; }
+      const length = buffer.readUInt16BE(offset + 2);
+      const isFrame = marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
+      if (isFrame) return { width: buffer.readUInt16BE(offset + 7), height: buffer.readUInt16BE(offset + 5) };
+      offset += 2 + length;
+    }
+  }
+  return null;
+}
+
+/// Fehlermeldung für einen Master, der nicht quadratisch ist oder zu klein, sonst `null`.
+export function checkMaster(name, size) {
+  if (!size) return `${name}: kein lesbares JPEG oder PNG.`;
+  const { width, height } = size;
+  if (width !== height) return `${name}: nicht quadratisch (${width} × ${height} px).`;
+  if (width < MIN_MASTER_SIZE) return `${name}: zu klein (${width} × ${height} px, nötig mindestens ${MIN_MASTER_SIZE} px).`;
+  return null;
+}
+
+// ============================================
+// Grund und Zuschnitt
+// ============================================
+
+const deviation = (rgba, i) =>
+  Math.max(Math.abs(rgba[i] - BACKGROUND[0]), Math.abs(rgba[i + 1] - BACKGROUND[1]), Math.abs(rgba[i + 2] - BACKGROUND[2]));
+
+/// Gleicht den Grund an. Erfasst werden Pixel mit höchstens `fringe` Abweichung je Kanal, die über Nachbarn (vier
+/// Richtungen) mit dem Bildrand zusammenhängen. Bis `tolerance` werden sie genau der Grund, darüber rücken sie linear
+/// zum Grund (bei `fringe` unverändert). Alle werden deckend. Ändert `rgba` an Ort und Stelle und gibt die Maske der
+/// erfassten Pixel zurück (1 = Grund); was nicht erfasst ist, bleibt, wie es ist.
+export function flattenBackground(rgba, width, height, tolerance = BACKGROUND_TOLERANCE, fringe = FRINGE_TOLERANCE) {
+  const mask = new Uint8Array(width * height);
+  const stack = [];
+  const visit = (x, y) => {
+    const p = y * width + x;
+    if (mask[p] || deviation(rgba, p * 4) > fringe) return;
+    mask[p] = 1;
+    stack.push(p);
+  };
+  for (let x = 0; x < width; x++) { visit(x, 0); visit(x, height - 1); }
+  for (let y = 0; y < height; y++) { visit(0, y); visit(width - 1, y); }
+  while (stack.length) {
+    const p = stack.pop();
+    const x = p % width;
+    const y = (p - x) / width;
+    if (x > 0) visit(x - 1, y);
+    if (x < width - 1) visit(x + 1, y);
+    if (y > 0) visit(x, y - 1);
+    if (y < height - 1) visit(x, y + 1);
+  }
+  for (let p = 0; p < mask.length; p++) {
+    if (!mask[p]) continue;
+    const i = p * 4;
+    const dev = deviation(rgba, i);
+    const keep = dev <= tolerance ? 0 : (dev - tolerance) / (fringe - tolerance);
+    for (let c = 0; c < 3; c++) rgba[i + c] = Math.round(BACKGROUND[c] + (rgba[i + c] - BACKGROUND[c]) * keep);
+    rgba[i + 3] = 255;
+  }
+  return mask;
+}
+
+/// Begrenzung des Motivs: Zeilen und Spalten mit mindestens `minCount` Pixeln außerhalb des Grunds (Vorgabe ein
+/// halbes Prozent der Breite). Vereinzelte Ausreißer aus dem Rauschen des Grunds fallen so nicht ins Gewicht.
+export function contentBox(mask, width, height, minCount = Math.max(3, Math.ceil(width * 0.005))) {
+  const rows = new Uint32Array(height);
+  const cols = new Uint32Array(width);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (!mask[y * width + x]) { rows[y]++; cols[x]++; }
+    }
+  }
+  const first = (counts) => counts.findIndex((c) => c >= minCount);
+  const last = (counts) => counts.length - 1 - [...counts].reverse().findIndex((c) => c >= minCount);
+  const left = first(cols);
+  const top = first(rows);
+  if (left < 0 || top < 0) return null;
+  return { left, top, right: last(cols) + 1, bottom: last(rows) + 1 };
+}
+
+/// Quadrat (in Pixeln des Masters, auch über den Bildrand hinaus), in dem das Motiv mittig steht und mit seiner
+/// längeren Seite `fraction` der Kantenlänge einnimmt.
+export function squareAround(box, fraction) {
+  const w = box.right - box.left;
+  const h = box.bottom - box.top;
+  const side = Math.max(w, h) / fraction;
+  return { x: (box.left + box.right) / 2 - side / 2, y: (box.top + box.bottom) / 2 - side / 2, side };
+}
+
+/// Skaliert den Ausschnitt `square` des Bilds auf `size × size` per Flächenmittel (jedes Zielpixel ist der nach
+/// Fläche gewichtete Mittelwert der Quellpixel unter ihm). Außerhalb des Bilds gilt der Grund.
+export function resample(rgba, width, height, square, size) {
+  const out = new Uint8Array(size * size * 4);
+  const scale = square.side / size;
+  const spans = (start) => {
+    const result = [];
+    for (let d = 0; d < size; d++) {
+      const a = start + d * scale;
+      const b = a + scale;
+      const parts = [];
+      for (let s = Math.floor(a); s < Math.ceil(b); s++) {
+        const weight = Math.min(b, s + 1) - Math.max(a, s);
+        if (weight > 0) parts.push([s, weight]);
+      }
+      result.push(parts);
+    }
+    return result;
+  };
+  const xs = spans(square.x);
+  const ys = spans(square.y);
+  for (let dy = 0; dy < size; dy++) {
+    for (let dx = 0; dx < size; dx++) {
+      let r = 0, g = 0, b = 0, total = 0;
+      for (const [sy, wy] of ys[dy]) {
+        for (const [sx, wx] of xs[dx]) {
+          const weight = wy * wx;
+          if (sx >= 0 && sy >= 0 && sx < width && sy < height) {
+            const i = (sy * width + sx) * 4;
+            r += rgba[i] * weight; g += rgba[i + 1] * weight; b += rgba[i + 2] * weight;
+          } else {
+            r += BACKGROUND[0] * weight; g += BACKGROUND[1] * weight; b += BACKGROUND[2] * weight;
+          }
+          total += weight;
+        }
+      }
+      const o = (dy * size + dx) * 4;
+      out[o] = Math.round(r / total); out[o + 1] = Math.round(g / total); out[o + 2] = Math.round(b / total); out[o + 3] = 255;
+    }
+  }
+  return out;
+}
+
+// ============================================
+// PNG und ICO
+// ============================================
+
+const CRC_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+
+const crc32 = (bytes) => {
+  let c = 0xffffffff;
+  for (const byte of bytes) c = CRC_TABLE[(c ^ byte) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+};
+
+const chunk = (type, data) => {
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(data.length);
+  const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(body));
+  return Buffer.concat([length, body, crc]);
+};
+
+/// Kodiert deckende RGBA-Pixel als PNG (RGB, 8 Bit, ohne Filter).
+export function encodePng(rgba, width, height) {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8; header[9] = 2; header[10] = 0; header[11] = 0; header[12] = 0;
+  const raw = Buffer.alloc(height * (width * 3 + 1));
+  for (let y = 0; y < height; y++) {
+    const row = y * (width * 3 + 1);
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      raw[row + 1 + x * 3] = rgba[i]; raw[row + 2 + x * 3] = rgba[i + 1]; raw[row + 3 + x * 3] = rgba[i + 2];
+    }
+  }
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", header),
+    chunk("IDAT", zlib.deflateSync(raw, { level: 9 })),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+/// ICO mit eingebetteten PNGs (`[{ size, png }]`), wie es Browser seit Jahren lesen.
+export function buildIco(images) {
+  const header = Buffer.alloc(6);
+  header.writeUInt16LE(0, 0);
+  header.writeUInt16LE(1, 2);
+  header.writeUInt16LE(images.length, 4);
+  let offset = 6 + 16 * images.length;
+  const entries = images.map(({ size, png }) => {
+    const entry = Buffer.alloc(16);
+    entry[0] = size >= 256 ? 0 : size;
+    entry[1] = size >= 256 ? 0 : size;
+    entry.writeUInt16LE(1, 4);
+    entry.writeUInt16LE(32, 6);
+    entry.writeUInt32LE(png.length, 8);
+    entry.writeUInt32LE(offset, 12);
+    offset += png.length;
+    return entry;
+  });
+  return Buffer.concat([header, ...entries, ...images.map((i) => i.png)]);
+}
+
+/// `favicon.svg`: der Kopf als eingebettetes PNG, kein nachgezeichneter Vektor.
+export function embeddedPngSvg(png, size) {
+  const data = png.toString("base64");
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">`
+    + `<image width="${size}" height="${size}" href="data:image/png;base64,${data}"/></svg>\n`;
+}
+
+// ============================================
+// Ablauf
+// ============================================
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const MASTER_DIR = path.join(ROOT, "standards/frontend/brand/master");
+const PUBLIC_DIR = path.join(ROOT, "src/Client/public");
+
+const MASTERS = {
+  figur: "buddy-figur-2048.jpeg",
+  kopf: "buddy-kopf-2048.jpeg",
+  micro: "buddy-kopf-micro-2048.jpeg",
+};
+
+/// Anteil des Motivs an der Kantenlänge: Figur im App-Symbol, Figur in der sicheren Zone, Kopf eng.
+const FIGURE_FRACTION = 0.84;
+const MASKABLE_FRACTION = 0.76;
+const HEAD_FRACTION = 0.94;
+
+/// Jede Ausgabedatei: Master, Anteil, Kantenlänge, Ziel relativ zu `src/Client/public/`.
+const OUTPUTS = [
+  { master: "figur", fraction: FIGURE_FRACTION, size: 192, file: "icons/icon-192.png" },
+  { master: "figur", fraction: FIGURE_FRACTION, size: 512, file: "icons/icon-512.png" },
+  { master: "figur", fraction: FIGURE_FRACTION, size: 180, file: "icons/apple-touch-icon.png" },
+  { master: "figur", fraction: MASKABLE_FRACTION, size: 512, file: "icons/maskable-512.png" },
+  { master: "kopf", fraction: HEAD_FRACTION, size: 32, file: "icons/favicon-32.png" },
+  { master: "micro", fraction: HEAD_FRACTION, size: 16, file: "icons/favicon-16.png" },
+  { master: "kopf", fraction: HEAD_FRACTION, size: 64, file: "brand/buddy-kopf-64.png" },
+  { master: "kopf", fraction: HEAD_FRACTION, size: 128, file: "brand/buddy-kopf-128.png" },
+];
+
+async function decodeMasters(buffers) {
+  const { chromium } = await import("playwright");
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const decoded = {};
+    for (const [key, buffer] of Object.entries(buffers)) {
+      const base64 = await page.evaluate(async (src) => {
+        const image = new Image();
+        image.src = src;
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const context = canvas.getContext("2d", { colorSpace: "srgb" });
+        context.drawImage(image, 0, 0);
+        const bytes = context.getImageData(0, 0, canvas.width, canvas.height).data;
+        let binary = "";
+        for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        return btoa(binary);
+      }, `data:image/jpeg;base64,${buffer.toString("base64")}`);
+      decoded[key] = new Uint8Array(Buffer.from(base64, "base64"));
+    }
+    return decoded;
+  } finally {
+    await browser.close();
+  }
+}
+
+async function main() {
+  const buffers = {};
+  const sizes = {};
+  const errors = [];
+  for (const [key, name] of Object.entries(MASTERS)) {
+    const buffer = await readFile(path.join(MASTER_DIR, name));
+    const size = readImageSize(buffer);
+    const error = checkMaster(name, size);
+    if (error) errors.push(error);
+    buffers[key] = buffer;
+    sizes[key] = size;
+  }
+  if (errors.length) {
+    console.error(`brand:icons abgebrochen, Master in ${path.relative(ROOT, MASTER_DIR)} ungeeignet:\n  ${errors.join("\n  ")}`);
+    process.exit(1);
+  }
+
+  const pixels = await decodeMasters(buffers);
+  const boxes = {};
+  for (const key of Object.keys(MASTERS)) {
+    const { width, height } = sizes[key];
+    const mask = flattenBackground(pixels[key], width, height);
+    boxes[key] = contentBox(mask, width, height);
+    if (!boxes[key]) {
+      console.error(`brand:icons abgebrochen: ${MASTERS[key]} zeigt kein Motiv auf dem Grund.`);
+      process.exit(1);
+    }
+    const b = boxes[key];
+    console.log(`${MASTERS[key]}: Motiv ${b.right - b.left} × ${b.bottom - b.top} px ab (${b.left}, ${b.top})`);
+  }
+
+  const written = {};
+  for (const output of OUTPUTS) {
+    const { width, height } = sizes[output.master];
+    const square = squareAround(boxes[output.master], output.fraction);
+    const png = encodePng(resample(pixels[output.master], width, height, square, output.size), output.size, output.size);
+    const target = path.join(PUBLIC_DIR, output.file);
+    await mkdir(path.dirname(target), { recursive: true });
+    await writeFile(target, png);
+    written[output.file] = png;
+    console.log(`  ${output.file} (${output.size} px)`);
+  }
+
+  await writeFile(
+    path.join(PUBLIC_DIR, "icons/favicon.ico"),
+    buildIco([
+      { size: 16, png: written["icons/favicon-16.png"] },
+      { size: 32, png: written["icons/favicon-32.png"] },
+    ])
+  );
+  console.log("  icons/favicon.ico (16 und 32 px)");
+  await writeFile(path.join(PUBLIC_DIR, "favicon.svg"), embeddedPngSvg(written["brand/buddy-kopf-64.png"], 64));
+  console.log("  favicon.svg (Kopf 64 px als eingebettetes PNG)");
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await main();
+}

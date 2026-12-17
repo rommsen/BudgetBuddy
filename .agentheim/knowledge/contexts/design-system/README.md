@@ -115,19 +115,15 @@ Komponenten-Drift.**
   `Html.svg` → `Icons` → `design-system-007`. Bewusst NICHT gemega-refactored.
 
 ## App-Mark / Branding (design-system-008, 2026-06-19)
-Der **App-Mark** ("B im Sync-Ring") ist die Marken-Identität von BudgetBuddy fürs
+Der **App-Mark** (Buddy, seit design-system-x1abn) ist die Marken-Identität von BudgetBuddy fürs
 Home-Screen-/PWA-Icon — gehört dem Design-System, geht durchs Styleguide-Gate.
-- **Konzept:** fettes "B" (Identität) zentriert in einem **Sync-Ring** mit zwei
-  Pfeilköpfen (Funktion: Bank→YNAB; echot `Icons.sync`).
-- **Farbe:** Die Icon-Dateien tragen noch den alten Signatur-Gradient `135deg #00d4aa→#00ff88→#ff6b2c` mit Neon-Glow, Klein-Variante ≤32px solid `#00ff88` "B" ohne Ring/Gradient. In der App gilt seit ADR 0087 Palette 2: die CSS-Klasse `.gradient-text` gibt es nicht mehr, der Schriftzug in der Navigation ist hell mit „Buddy“ im Akzent, das „B“-Logo hat einen Akzent-Rand; `Presets.gradientText` ist ein Verlauf Akzent→Grün.
+- **Konzept:** seit design-system-x1abn ist Buddy die Marke, die Figur aus Romans Gemini-Mastern unter `standards/frontend/brand/master/` (ganze Figur mit €-Münze und Düse, Kopf, flacher Mikro-Kopf). BB zeichnet nichts nach: `npm run brand:icons` (`scripts/brand-icons.mjs`) prüft jeden Master (quadratisch, mindestens 2048 px), setzt den randverbundenen Grund auf genau `#08081a` (weicher Übergang bis Abweichung 24, damit der Schein der Flamme ohne Kante ausläuft), schneidet eng auf das Motiv zu und skaliert per Flächenmittel. Regeln in `standards/frontend/brand/README.md`.
+- **Farbe:** Die Figur behält Farben, Glanz und Verläufe des Masters, auch das Orange von Ohren, Gelenken und Düse. Ihre Farben sind keine UI-Farben (ADR 0087): kein Token aus der Figur, keine UI-Fläche in ihrem Grün oder Orange. Der Schriftzug folgt der App, „Budget“ in `text-primary`, „Buddy“ im Akzent; die CSS-Klasse `.gradient-text` gibt es seit ADR 0087 nicht mehr.
 - **`theme_color` = `background_color` = `#08081a`** (`--bg-app`, echte App-Surface). Löst
   das generische `#0f172a`-Slate-Drift in `index.html` ab — die Verdrahtung (Manifest +
   Meta-Tags + Generator-Config) macht `infra-002`.
-- **Quell-SVGs (zwei, weil Generatoren uniform skalieren):**
-  `src/Client/public/icon-master.svg` (voller Hybrid), `…/favicon.svg` (vereinfacht),
-  `…/icon-maskable.svg` (Hybrid auf opakem `#08081a`, ≥20 % Safe-Zone).
-- **Raster-Set:** `src/Client/public/icons/` (192/512 transparent, maskable-512,
-  apple-touch-180 opak, favicon-16/32 + `favicon.ico`).
+- **Zeichen der Marke (`Navigation.brandMark`):** Buddys Kopf, eng zugeschnitten aus `buddy-kopf-2048.jpeg` (`public/brand/buddy-kopf-64.png` und `-128.png`, der Browser wählt per `srcSet`), als Kachel auf `bg-app` mit Akzentrand und Radius `BrandMark.radius`. Größen `MarkSmall` 24 px, `MarkSide` 30 px, `MarkLarge` 64 px (`Tokens.BrandMark`). In der App steht es heute nur in der Marke der Seitenleiste ab 1024 px, daneben der Schriftzug; Leiste unten und Rail haben keine Marke. `/styleguide` zeigt alle drei Größen.
+- **Raster-Set:** `src/Client/public/icons/` mit `icon-192.png`, `icon-512.png` und `apple-touch-icon.png` (ganze Figur auf 84 % der Kante), `maskable-512.png` (Figur auf 76 %), `favicon-32.png` (Kopf), `favicon-16.png` (flacher Kopf) und `favicon.ico` mit beiden; `favicon.svg` enthält den Kopf als eingebettetes PNG (64 px). Alle deckend auf `#08081a`, Dateinamen und Manifest wie zuvor. Unter 64 px steht nur der Kopf, nie die ganze Figur.
 
 ## Export-Bundle für Claude Design (design-system-t82sg, 2026-09-11)
 `npm run export:design-system` (`scripts/export-design-system.mjs`) erzeugt unter

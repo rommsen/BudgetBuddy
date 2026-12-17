@@ -1,40 +1,32 @@
 # Buddy: Maskottchen und Zeichen
 
-Entwurf vom 2026-11-07, mit Gemini erstellt und von Roman freigegeben als Vorlage für Etappe 3
-(Fahrplan, ADR 0086). Die Dateien sind Rasterbilder aus dem Entwurf, keine fertigen Assets.
+Buddy ist BBs Marke in der Navigation und das Symbol der PWA (design-system-x1abn). Die Figur stammt aus einem
+Gemini-Entwurf, den Roman freigegeben hat. BB zeichnet sie nicht nach: Alle Größen entstehen per Skript aus
+Raster-Mastern, nur durch Zuschneiden und Skalieren.
 
-| Datei | Inhalt | Verwendung |
+## Vorlage und Master
+
+`master/` enthält JPEGs mit 2048 × 2048 px auf dem Grund `#08081a` (gemessenes Rauschen bis etwa `#0a0b1d`).
+
+| Datei | Inhalt | Quelle für |
 |---|---|---|
-| `buddy-entwurf-2026-11-07.png` | ganzes Entwurfsblatt | Referenz, nicht ausliefern |
-| `buddy-app-symbol.png` | ganze Figur mit Münze und Düse | Vorlage für App-Symbol und PWA-Icon |
-| `buddy-kopf.png` | nur der Kopf | Vorlage für das Zeichen in der App (Seitenleiste, ab 24 px) |
+| `vorlage-tech-buddy.jpeg` | Entwurfsblatt „Der warmherzige Tech-Buddy“ | nur Referenz, nicht ausliefern |
+| `buddy-figur-2048.jpeg` | ganze Figur mit €-Münze und Düse, glänzend | App-Symbol, maskable |
+| `buddy-kopf-2048.jpeg` | nur der Kopf, glänzend | Seitenleiste, Favicon 32 px, `favicon.svg` |
+| `buddy-kopf-micro-2048.jpeg` | derselbe Kopf flach, ohne Glanz | Favicon 16 px |
 
-## Farben
-
-Die Figur nutzt Palette 2 aus der Skizze zu Etappe 1:
-
-- Grund `#08081a` (bg-app)
-- Körper Petrol `#1e5d6b`
-- Visier, Augen, Lächeln, Kanten Cyan `#28d6df` (Akzent)
-- Ohren und Münze Gold `#cdb27a` (calm-yellow)
+`npm run brand:icons` (`scripts/brand-icons.mjs`) erzeugt daraus alle Dateien unter `src/Client/public/`. Welche
+das sind, steht in `src/Client/public/icons/README.md`. Ein neuer Master muss quadratisch sein und mindestens
+2048 px haben, sonst bricht das Skript mit einer Meldung ab.
 
 ## Regeln
 
-- In der App erscheint nur der Kopf. Die ganze Figur ist unter 64 px nicht lesbar.
-- Das App-Symbol steht außerhalb der App und darf die ganze Figur zeigen.
-- Der Schriftzug folgt der App, nicht dem Entwurf: „Budget“ in `text-primary`, „Buddy“ im Akzent.
-  Das Grün und das Gold des Entwurfs-Schriftzugs gehören nicht zur Palette.
-- Die Düse ist im Entwurf noch orange. Orange gibt es in Palette 2 nicht mehr; für das fertige
-  Symbol wird sie gold oder entfällt.
-
-## Vektorfassung (Entwurf 2026-11-15)
-
-`vektor/` enthält Kopf und Figur als flaches SVG, nachgezeichnet nach dem Entwurf (Euro statt Dollar,
-kein Glanz): `kopf.svg`, `kopf-klein.svg` (16 px), `figur-mit-duese.svg`, `figur-ohne-duese.svg` und die
-`maskable-*.svg` (Figur auf 76 %). `zeichnen.mjs` erzeugt alle Dateien neu (`node zeichnen.mjs` im Ordner).
-Welche Fassung gilt, entscheidet Roman in design-system-x1abn (Logo und Icon).
-
-## Offen
-
-- Saubere Vektor-Fassung (SVG) von Kopf und Figur, ohne Hintergrundraster des Entwurfsblatts.
-- PWA-Icons in den nötigen Größen (192, 512, maskable) aus dieser Fassung.
+- In der App erscheint nur der Kopf, als Kachel auf `#08081a` mit Akzentrand (`Navigation.brandMark`). Unter 64 px
+  nie die ganze Figur.
+- Die ganze Figur steht nur im App-Symbol (PWA-Icon, Apple-Touch-Icon, maskable).
+- Der Schriftzug folgt der App: „Budget“ in `text-primary`, „Buddy“ im Akzent. Grün und Gold aus dem Schriftzug der
+  Vorlage kommen nicht in die App.
+- Die Figur wird nie umgefärbt, nachgezeichnet oder nachgeschärft. Sie behält Farben, Glanz und Verläufe des
+  Masters, auch die orangen Ohren, Gelenke und die Düse.
+- Ihre Farben sind keine UI-Farben (ADR 0087, eine Farbe, eine Bedeutung): Grün heißt in BB „gelungen“ und „Geld
+  da“, Orange gibt es nur als Flag-Farbe. Kein Token aus der Figur, keine UI-Fläche in ihrem Grün oder Orange.
