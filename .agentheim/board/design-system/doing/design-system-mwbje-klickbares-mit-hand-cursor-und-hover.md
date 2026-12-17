@@ -1,7 +1,7 @@
 ---
 id: design-system-mwbje
 title: "Klickbares zeigt am PC den Hand-Cursor, Sprung-Zeilen (JumpRow) bekommen ein Hover wie die Zeilen in „Braucht dich“; ein Sweep-Invariant hält den Cursor für alle Seiten fest"
-status: todo
+status: doing
 type: bug
 context: design-system
 created: 2026-12-17
