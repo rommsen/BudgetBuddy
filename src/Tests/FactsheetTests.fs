@@ -31,7 +31,7 @@ let private withCategories (connect: unit -> Microsoft.Data.Sqlite.SqliteConnect
 let private overview (api: Shared.Api.FactsheetApi) = api.getFactsheetOverview () |> run |> ok "Lesemodell"
 
 let private fullSave (categoryId: Guid) (personId: Guid option) : FactsheetSave =
-    { Id = None
+    { Target = NewFactsheet (Guid.NewGuid())
       CategoryId = categoryId
       Kind = Insurance
       State = Cancelled
@@ -54,7 +54,7 @@ let private countOf (anchor: Microsoft.Data.Sqlite.SqliteConnection) (table: str
 let validationTests =
     let category = Guid.NewGuid()
     let known = Set.ofList [ category ]
-    let valid = { newFactsheetSave category Free with Provider = None }
+    let valid = { newFactsheetSave (NewFactsheet (Guid.NewGuid())) category Free with Provider = None }
     let errorsOf save =
         match validateFactsheet known Set.empty save with
         | Ok _ -> []
@@ -339,7 +339,7 @@ let factsheetTests =
                 cases
                 |> List.map (fun (kind, state, unit) ->
                     let save =
-                        { newFactsheetSave category kind with
+                        { newFactsheetSave (NewFactsheet (Guid.NewGuid())) category kind with
                             State = state
                             Provider = Some "Beispiel Anbieter"
                             NoticePeriod = Some { Count = 2; Unit = unit } }
@@ -358,7 +358,7 @@ let factsheetTests =
             let api = FactsheetFixture.api connect
             let category = withCategories connect [ "Bahn" ] |> List.head
             api.saveFactsheet
-                { newFactsheetSave category Subscription with
+                { newFactsheetSave (NewFactsheet (Guid.NewGuid())) category Subscription with
                     Provider = Some "  Beispiel Bahn  "
                     Note = Some " Jahresabo "
                     RunsUntil = Some (DateTime(2027, 3, 31, 18, 45, 0)) }
@@ -371,7 +371,7 @@ let factsheetTests =
             use _ = anchor
             let api = FactsheetFixture.api connect
             let category = withCategories connect [ "Notizen" ] |> List.head
-            let id = api.saveFactsheet (newFactsheetSave category Free) |> run |> ok "anlegen"
+            let id = api.saveFactsheet (newFactsheetSave (NewFactsheet (Guid.NewGuid())) category Free) |> run |> ok "anlegen"
             let view = (overview api).Factsheets |> List.exactlyOne
             Expect.equal
                 view.Factsheet
@@ -414,7 +414,7 @@ let factsheetTests =
             let category = withCategories connect [ "Handy" ] |> List.head
             let id = (FactsheetFixture.api connect).saveFactsheet (fullSave category None) |> run |> ok "anlegen"
             let api = FactsheetFixture.apiAt connect (fun () -> later)
-            let changed = { newFactsheetSave category Subscription with Id = Some id; Provider = Some "Beispiel Mobil" }
+            let changed = { newFactsheetSave (NewFactsheet (Guid.NewGuid())) category Subscription with Target = ExistingFactsheet id; Provider = Some "Beispiel Mobil" }
             Expect.equal (api.saveFactsheet changed |> run) (Ok id) "bearbeitet"
             let stored = (overview api).Factsheets |> List.exactlyOne
             Expect.equal stored.Factsheet.Kind Subscription "Art"
@@ -429,10 +429,54 @@ let factsheetTests =
                 "Links geleert"
             Expect.equal stored.Factsheet.CreatedAt FactsheetFixture.now "Anlage bleibt"
             Expect.equal stored.Factsheet.ChangedAt later "Änderung neu"
-            Expect.equal (api.saveFactsheet { changed with Id = Some (Guid.NewGuid()) } |> run) (Error [ Server.Factsheets.CommandHandlers.FactsheetUnknownText ]) "unbekannt"
+            Expect.equal (api.saveFactsheet { changed with Target = ExistingFactsheet (Guid.NewGuid()) } |> run) (Error [ Server.Factsheets.CommandHandlers.FactsheetUnknownText ]) "unbekannt"
             Expect.equal (api.deleteFactsheet id |> run) (Ok ()) "gelöscht"
             Expect.isEmpty (overview api).Factsheets "weg"
             Expect.equal (api.deleteFactsheet id |> run) (Error Server.Factsheets.CommandHandlers.FactsheetUnknownText) "zweimal löschen"
+
+        // factsheets-grmc9: Ging nur die Antwort auf das Anlegen verloren, riet BB zum erneuten Speichern, und der Server
+        // legte einen zweiten Steckbrief an. Die Id kommt jetzt aus dem Client; dasselbe Anlegen zweimal ergibt eine Zeile.
+        testCase "denselben neuen Steckbrief zweimal speichern ergibt eine Zeile mit den Werten des zweiten Speicherns" <| fun () ->
+            let anchor, connect = FactsheetFixture.isolated ()
+            use _ = anchor
+            let later = FactsheetFixture.now.AddDays 1.
+            let category = withCategories connect [ "Handy" ] |> List.head
+            let id = Guid.NewGuid()
+            let first = { newFactsheetSave (NewFactsheet id) category Subscription with Provider = Some "Beispiel Mobil" }
+            Expect.equal ((FactsheetFixture.api connect).saveFactsheet first |> run) (Ok id) "erstes Speichern unter der Id des Clients"
+            let api = FactsheetFixture.apiAt connect (fun () -> later)
+            Expect.equal (api.saveFactsheet { first with Provider = Some "Beispiel Funk" } |> run) (Ok id) "zweites Speichern, dieselbe Id"
+            Expect.equal (countOf anchor "factsheets") 1L "eine Zeile"
+            let stored = (overview api).Factsheets |> List.exactlyOne
+            Expect.equal stored.Factsheet.Provider (Some "Beispiel Funk") "der neue Anbieter"
+            Expect.equal stored.Factsheet.CreatedAt FactsheetFixture.now "Anlage bleibt"
+            Expect.equal stored.Factsheet.ChangedAt later "Änderung neu"
+
+        testCase "eine leere Id lehnt die Grenze ab, beim Anlegen wie beim Bearbeiten, nichts gespeichert" <| fun () ->
+            let anchor, connect = FactsheetFixture.isolated ()
+            use _ = anchor
+            let api = FactsheetFixture.api connect
+            let category = withCategories connect [ "Handy" ] |> List.head
+            for target in [ NewFactsheet Guid.Empty; ExistingFactsheet Guid.Empty ] do
+                Expect.equal
+                    (api.saveFactsheet (newFactsheetSave target category Free) |> run)
+                    (Error [ FactsheetIdEmptyText ])
+                    $"{target}"
+            Expect.equal (countOf anchor "factsheets") 0L "nichts gespeichert"
+
+        testCase "Bearbeiten eines gelöschten Steckbriefs legt ihn nicht neu an" <| fun () ->
+            let anchor, connect = FactsheetFixture.isolated ()
+            use _ = anchor
+            let api = FactsheetFixture.api connect
+            let category = withCategories connect [ "Handy" ] |> List.head
+            let id = Guid.NewGuid()
+            api.saveFactsheet (newFactsheetSave (NewFactsheet id) category Free) |> run |> ok "anlegen" |> ignore
+            api.deleteFactsheet id |> run |> ok "löschen"
+            Expect.equal
+                (api.saveFactsheet (newFactsheetSave (ExistingFactsheet id) category Free) |> run)
+                (Error [ Server.Factsheets.CommandHandlers.FactsheetUnknownText ])
+                "unbekannt"
+            Expect.equal (countOf anchor "factsheets") 0L "keine Zeile"
 
         testCase "zwei Steckbriefe an derselben Kategorie tragen beide die Zahl 2" <| fun () ->
             let anchor, connect = FactsheetFixture.isolated ()
@@ -440,8 +484,8 @@ let factsheetTests =
             let api = FactsheetFixture.api connect
             let ai, single = match withCategories connect [ "AI"; "Strom" ] with [ a; b ] -> a, b | _ -> failwith "zwei"
             for provider in [ "Beispiel KI Eins"; "Beispiel KI Zwei" ] do
-                api.saveFactsheet { newFactsheetSave ai Subscription with Provider = Some provider } |> run |> ok provider |> ignore
-            api.saveFactsheet { newFactsheetSave single OtherContract with Provider = Some "Beispiel Strom" } |> run |> ok "Strom" |> ignore
+                api.saveFactsheet { newFactsheetSave (NewFactsheet (Guid.NewGuid())) ai Subscription with Provider = Some provider } |> run |> ok provider |> ignore
+            api.saveFactsheet { newFactsheetSave (NewFactsheet (Guid.NewGuid())) single OtherContract with Provider = Some "Beispiel Strom" } |> run |> ok "Strom" |> ignore
             let counts = (overview api).Factsheets |> List.map (fun v -> v.Factsheet.Provider, v.FactsheetsOnCategory)
             Expect.equal
                 counts
@@ -468,8 +512,8 @@ let factsheetTests =
             use _ = anchor
             let api = FactsheetFixture.api connect
             let category = withCategories connect [ "Verein" ] |> List.head
-            Expect.equal (api.saveFactsheet (newFactsheetSave category Insurance) |> run) (Error [ FactsheetProviderRequiredText ]) "Versicherung"
-            api.saveFactsheet (newFactsheetSave category Free) |> run |> ok "frei" |> ignore
+            Expect.equal (api.saveFactsheet (newFactsheetSave (NewFactsheet (Guid.NewGuid())) category Insurance) |> run) (Error [ FactsheetProviderRequiredText ]) "Versicherung"
+            api.saveFactsheet (newFactsheetSave (NewFactsheet (Guid.NewGuid())) category Free) |> run |> ok "frei" |> ignore
 
         testCase "Personen anlegen, umbenennen und löschen; mit Steckbrief wird das Löschen mit der Zahl abgelehnt" <| fun () ->
             let anchor, connect = FactsheetFixture.isolated ()
@@ -491,9 +535,9 @@ let factsheetTests =
                 match api.removePerson person |> run with
                 | Error message -> message
                 | Ok () -> failtest "Löschen abgelehnt erwartet"
-            api.saveFactsheet { newFactsheetSave category Free with PersonId = Some kim } |> run |> ok "Steckbrief" |> ignore
+            api.saveFactsheet { newFactsheetSave (NewFactsheet (Guid.NewGuid())) category Free with PersonId = Some kim } |> run |> ok "Steckbrief" |> ignore
             Expect.stringContains (refusal kim) "zeigt noch 1 Steckbrief." "nennt einen Steckbrief"
-            api.saveFactsheet { newFactsheetSave category Free with PersonId = Some kim } |> run |> ok "Steckbrief" |> ignore
+            api.saveFactsheet { newFactsheetSave (NewFactsheet (Guid.NewGuid())) category Free with PersonId = Some kim } |> run |> ok "Steckbrief" |> ignore
             Expect.stringContains (refusal kim) "zeigen noch 2 Steckbriefe" "nennt die Zahl"
             Expect.equal (api.removePerson alex |> run) (Ok ()) "ohne Steckbrief gelöscht"
             Expect.equal (api.removePerson alex |> run) (Error FactsheetPersonUnknownText) "zweimal löschen"
@@ -507,7 +551,7 @@ let factsheetTests =
             let gone = api.addPerson "Robin" |> run |> ok "Robin"
             api.removePerson gone |> run |> ok "Robin löschen"
             Expect.equal
-                (api.saveFactsheet { newFactsheetSave category Free with PersonId = Some gone } |> run)
+                (api.saveFactsheet { newFactsheetSave (NewFactsheet (Guid.NewGuid())) category Free with PersonId = Some gone } |> run)
                 (Error [ FactsheetPersonUnknownText ])
                 "Person unbekannt"
             Expect.equal (countOf anchor "factsheets") 0L "nichts gespeichert"
@@ -520,7 +564,7 @@ let factsheetTests =
             Budgeting.Persistence.setCategoryActiveOn anchor off false FactsheetFixture.now
             let inbox () = (overview api).CategoriesWithoutFactsheet |> List.map (fun c -> c.CategoryId, c.CategoryName, c.GroupName)
             Expect.equal (inbox ()) [ active, "Internet", "Verträge" ] "nur die aktive"
-            api.saveFactsheet { newFactsheetSave active Subscription with Provider = Some "Beispiel Netz" } |> run |> ok "anlegen" |> ignore
+            api.saveFactsheet { newFactsheetSave (NewFactsheet (Guid.NewGuid())) active Subscription with Provider = Some "Beispiel Netz" } |> run |> ok "anlegen" |> ignore
             Expect.isEmpty (inbox ()) "verschwunden"
 
         testCase "Steckbriefe einer deaktivierten Kategorie bleiben lesbar und tragen das Merkmal" <| fun () ->
@@ -528,12 +572,12 @@ let factsheetTests =
             use _ = anchor
             let api = FactsheetFixture.api connect
             let category = withCategories connect [ "Zeitung" ] |> List.head
-            api.saveFactsheet { newFactsheetSave category Subscription with Provider = Some "Beispiel Verlag" } |> run |> ok "anlegen" |> ignore
+            api.saveFactsheet { newFactsheetSave (NewFactsheet (Guid.NewGuid())) category Subscription with Provider = Some "Beispiel Verlag" } |> run |> ok "anlegen" |> ignore
             Budgeting.Persistence.setCategoryGroupActiveOn anchor group false FactsheetFixture.now
             let view = (overview api).Factsheets |> List.exactlyOne
             Expect.equal view.Anchor DeactivatedInBb "über die Gruppe deaktiviert"
             Expect.equal view.CategoryName (Some "Zeitung") "lesbar"
-            let edited = { newFactsheetSave view.Factsheet.CategoryId Free with Id = Some view.Factsheet.Id }
+            let edited = { newFactsheetSave (NewFactsheet (Guid.NewGuid())) view.Factsheet.CategoryId Free with Target = ExistingFactsheet view.Factsheet.Id }
             Expect.equal
                 (api.saveFactsheet edited |> run)
                 (Ok view.Factsheet.Id)
@@ -552,7 +596,7 @@ let factsheetTests =
                 (DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc))
                 [ withTarget, BudgetEvent.TargetTakenOverFromYnab { CategoryName = "Kfz-Versicherung"; Rule = rule; YnabGoalType = goalTypeText Need } ]
             for c in [ withTarget; without ] do
-                api.saveFactsheet { newFactsheetSave c Insurance with Provider = Some "Beispiel Assekuranz" } |> run |> ok "anlegen" |> ignore
+                api.saveFactsheet { newFactsheetSave (NewFactsheet (Guid.NewGuid())) c Insurance with Provider = Some "Beispiel Assekuranz" } |> run |> ok "anlegen" |> ignore
             let targets = (overview api).Factsheets |> List.map (fun v -> v.Factsheet.CategoryId, v.Target) |> Map.ofList
             Expect.equal
                 targets[withTarget]
@@ -569,8 +613,8 @@ let factsheetTests =
             let snapshot () = tables |> List.map (fun t -> t, countOf anchor t)
             let before = snapshot ()
             let person = api.addPerson "Sam" |> run |> ok "Person"
-            let id = api.saveFactsheet { newFactsheetSave category Subscription with Provider = Some "Beispiel Studio"; PersonId = Some person } |> run |> ok "anlegen"
-            api.saveFactsheet { newFactsheetSave category Free with Id = Some id } |> run |> ok "bearbeiten" |> ignore
+            let id = api.saveFactsheet { newFactsheetSave (NewFactsheet (Guid.NewGuid())) category Subscription with Provider = Some "Beispiel Studio"; PersonId = Some person } |> run |> ok "anlegen"
+            api.saveFactsheet { newFactsheetSave (NewFactsheet (Guid.NewGuid())) category Free with Target = ExistingFactsheet id } |> run |> ok "bearbeiten" |> ignore
             api.deleteFactsheet id |> run |> ok "löschen"
             api.removePerson person |> run |> ok "Person löschen"
             Expect.equal (snapshot ()) before "keine Zeile in fremden Tabellen und kein Ereignis"
@@ -583,7 +627,7 @@ let factsheetTests =
             let api = FactsheetFixture.apiAt connect (fun () -> DateTime(2026, 12, 14, 23, 30, 0, DateTimeKind.Utc))
             let category = withCategories connect [ "Strom" ] |> List.head
             api.saveFactsheet
-                { newFactsheetSave category OtherContract with
+                { newFactsheetSave (NewFactsheet (Guid.NewGuid())) category OtherContract with
                     Provider = Some "Beispiel Energie"
                     RunsUntil = Some (DateTime(2026, 12, 15))
                     RenewsByMonths = Some 12
@@ -659,11 +703,11 @@ let noFactsheetNeededTests =
             let gym = withCategories connect [ "Sport" ] |> List.head
             api.markNoFactsheetNeeded gym |> run |> ok "markiert"
             Expect.equal
-                (api.saveFactsheet { newFactsheetSave gym Free with PortalUrl = Some "ftp://example.org" } |> run)
+                (api.saveFactsheet { newFactsheetSave (NewFactsheet (Guid.NewGuid())) gym Free with PortalUrl = Some "ftp://example.org" } |> run)
                 (Error [ FactsheetPortalUrlInvalidText ])
                 "abgelehnt"
             Expect.equal (inboxAndNotNeeded api) ([], [ gym, "Sport", "Verträge" ]) "Markierung bleibt nach Ablehnung"
-            api.saveFactsheet { newFactsheetSave gym Subscription with Provider = Some "Beispiel Studio" } |> run |> ok "anlegen" |> ignore
+            api.saveFactsheet { newFactsheetSave (NewFactsheet (Guid.NewGuid())) gym Subscription with Provider = Some "Beispiel Studio" } |> run |> ok "anlegen" |> ignore
             Expect.equal (inboxAndNotNeeded api) ([], []) "weder im Eingangskorb noch in „Keiner nötig“"
             Expect.equal (countOf anchor "factsheet_not_needed") 0L "Markierung gelöscht"
             Expect.equal ((overview api).Factsheets |> List.map (fun v -> v.Factsheet.CategoryId)) [ gym ] "Steckbrief da"
@@ -673,9 +717,9 @@ let noFactsheetNeededTests =
             use _ = anchor
             let api = FactsheetFixture.api connect
             let gym, cinema = match withCategories connect [ "Sport"; "Kino" ] with [ a; b ] -> a, b | _ -> failwith "zwei"
-            let id = api.saveFactsheet { newFactsheetSave gym Free with Note = Some "Karte" } |> run |> ok "anlegen"
+            let id = api.saveFactsheet { newFactsheetSave (NewFactsheet (Guid.NewGuid())) gym Free with Note = Some "Karte" } |> run |> ok "anlegen"
             api.markNoFactsheetNeeded cinema |> run |> ok "markiert"
-            api.saveFactsheet { newFactsheetSave cinema Free with Id = Some id; Note = Some "Karte" } |> run |> ok "umhängen" |> ignore
+            api.saveFactsheet { newFactsheetSave (NewFactsheet (Guid.NewGuid())) cinema Free with Target = ExistingFactsheet id; Note = Some "Karte" } |> run |> ok "umhängen" |> ignore
             Expect.equal (inboxAndNotNeeded api) ([ gym, "Sport", "Verträge" ], []) "Kino in keiner Liste, Sport wieder im Eingangskorb"
             Expect.equal (countOf anchor "factsheet_not_needed") 0L "Markierung gelöscht"
 
@@ -690,6 +734,6 @@ let noFactsheetNeededTests =
             api.markNoFactsheetNeeded category |> run |> ok "markieren"
             api.unmarkNoFactsheetNeeded category |> run |> ok "aufheben"
             api.markNoFactsheetNeeded category |> run |> ok "wieder markieren"
-            api.saveFactsheet { newFactsheetSave category Free with Note = Some "Kinokarte" } |> run |> ok "anlegen" |> ignore
+            api.saveFactsheet { newFactsheetSave (NewFactsheet (Guid.NewGuid())) category Free with Note = Some "Kinokarte" } |> run |> ok "anlegen" |> ignore
             Expect.equal (snapshot ()) before "keine Zeile in fremden Tabellen und kein Ereignis"
     ]

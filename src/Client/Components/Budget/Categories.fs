@@ -319,6 +319,35 @@ let private categoryEditorOf (group: ManagedCategoryGroup) (category: ManagedCat
       Active = category.Active
       WasActive = category.Active }
 
+/// Hat das offene Formular etwas, das ein Neuladen der App verlöre (factsheets-grmc9, ADR 0057 Punkt 3)? Ein laufendes
+/// Speichern oder ein Feld, das vom Stand beim Öffnen abweicht: bearbeiten gegenüber der Liste, neu gegenüber der
+/// Vorbelegung (leerer Name, erste aktive Gruppe, aktiv). Ein offenes, unverändertes Formular zählt nicht.
+let inputChanged (model: Model) : bool =
+    let groups = groupsOf model
+    let categoryChanged (editor: CategoryEditor) =
+        match editor.CategoryId with
+        | Some id ->
+            groups
+            |> List.exists (fun g -> g.Categories |> List.exists (fun c -> c.Id = id && categoryEditorOf g c = editor))
+            |> not
+        | None ->
+            let first = activeGroups groups |> List.tryHead |> Option.map (fun g -> g.Id)
+            editor.Name.Trim() <> "" || editor.GroupId <> first || not editor.Active
+    let groupChanged (editor: GroupEditor) =
+        let own =
+            match editor.GroupId with
+            | Some id ->
+                match groups |> List.tryFind (fun g -> g.Id = id) with
+                | Some group -> group.Name <> editor.Name || group.Active <> editor.Active
+                | None -> true
+            | None -> editor.Name.Trim() <> "" || not editor.Active
+        own || editor.ReturnTo |> Option.exists categoryChanged
+    match model.Form with
+    | None -> false
+    | Some form when form.IsSaving -> true
+    | Some { Editor = EditingCategory editor } -> categoryChanged editor
+    | Some { Editor = EditingGroup editor } -> groupChanged editor
+
 /// Darf ↑↓ zur nächsten Kategorie wechseln? Ohne Formular ja. Mit Formular nur, wenn es eine bestehende Kategorie
 /// unverändert zeigt und nicht speichert: sonst ginge die Eingabe verloren, und aus „Neue Kategorie“ und dem
 /// Gruppen-Formular öffnete ↓ die erste Kategorie.

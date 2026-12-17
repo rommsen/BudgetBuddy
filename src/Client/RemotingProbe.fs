@@ -104,7 +104,7 @@ let private categoryPageQuery (categoryId: string) : LedgerEntryPageQuery = {
 /// Ein Steckbrief an `categoryId` mit „läuft bis“ aus dem Text, wie das Datumsfeld der Seite ihn liest
 /// (`DateField.parseGermanDate`, factsheets-rxszj): der Rundlauf des Datums bis in die Spalte `runs_until`.
 let private factsheetWithRunsUntil (categoryId: string) (runsUntil: string) : Shared.Factsheets.FactsheetSave =
-    { Shared.Factsheets.newFactsheetSave (Guid.Parse categoryId) Shared.Factsheets.Insurance with
+    { Shared.Factsheets.newFactsheetSave (Shared.Factsheets.NewFactsheet (Guid.NewGuid())) (Guid.Parse categoryId) Shared.Factsheets.Insurance with
         Provider = Some "Probe Versicherung"
         RunsUntil = Client.DesignSystem.DateField.parseGermanDate runsUntil }
 

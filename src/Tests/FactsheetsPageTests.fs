@@ -165,7 +165,7 @@ let linkTests =
 
 /// Ein Formular mit allen Feldern, an der Kategorie `categoryId`.
 let private filledForm (categoryId: Guid) : FactsheetForm =
-    { newForm (Some categoryId) with
+    { newForm (Guid.NewGuid()) (Some categoryId) with
         Provider = "Beispiel Versicherung AG"
         CustomerNumber = "KN-0000-1234"
         RunsUntil = DateField.ValidDate (DateTime(2027, 3, 31))
@@ -205,7 +205,7 @@ let formTests =
 
         testCase "Alle Fehler stehen auf einmal am Feld, die Eingaben bleiben" <| fun () ->
             let form =
-                { newForm None with
+                { newForm (Guid.NewGuid()) None with
                     Kind = Subscription
                     RunsUntil = DateField.InvalidDate "31.13.2027"
                     RenewsByMonths = "-1"
@@ -227,8 +227,9 @@ let formTests =
 
         testCase "Ein freier Steckbrief braucht keinen Anbieter, leere Felder gehen als nicht gesetzt" <| fun () ->
             let categoryId = Guid.NewGuid()
-            let save = formToSave { newForm (Some categoryId) with Kind = Free; Provider = "  " } |> ok "frei"
-            Expect.equal save { newFactsheetSave categoryId Free with Provider = None } "leer"
+            let id = Guid.NewGuid()
+            let save = formToSave { newForm id (Some categoryId) with Kind = Free; Provider = "  " } |> ok "frei"
+            Expect.equal save { newFactsheetSave (NewFactsheet id) categoryId Free with Provider = None } "leer"
 
         testCase "Die Zeile Ergibt zeigt beim Tippen denselben Termin wie das Lesemodell nach dem Speichern" <| fun () ->
             // Beide aus `Shared.Factsheets.deadlineFor`; der Tag ist der Berliner Tag des Servers (`FactsheetFixture.now`).
@@ -259,7 +260,7 @@ let formTests =
                   DocumentsUrl = save.DocumentsUrl
                   Note = save.Note; PersonId = save.PersonId; CreatedAt = today; ChangedAt = today }
             let again = formToSave (formOf stored) |> ok "wieder"
-            Expect.equal again { save with Id = Some stored.Id } "Rundlauf über das Formular"
+            Expect.equal again { save with Target = ExistingFactsheet stored.Id } "Rundlauf über das Formular"
     ]
 
 // ============================================
@@ -274,7 +275,8 @@ let private fakePorts (calls: Calls) (overview: unit -> FactsheetOverview) : Com
       Save = fun save -> calls.Saves <- calls.Saves @ [ save ]; async { return Ok (Guid.NewGuid()) }
       Delete = fun id -> calls.Deletes <- calls.Deletes @ [ id ]; async { return Ok () }
       MarkNotNeeded = fun id -> calls.Marks <- calls.Marks @ [ id ]; async { return Ok () }
-      UnmarkNotNeeded = fun id -> calls.Unmarks <- calls.Unmarks @ [ id ]; async { return Ok () } }
+      UnmarkNotNeeded = fun id -> calls.Unmarks <- calls.Unmarks @ [ id ]; async { return Ok () }
+      NewId = Guid.NewGuid }
 
 let private newCalls () = { Saves = []; Deletes = []; Marks = []; Unmarks = []; Loads = 0; PersonLoads = 0 }
 
@@ -283,6 +285,12 @@ let private loaded (overview: FactsheetOverview) : Model =
 
 let private step (ports: Components.Factsheets.State.FactsheetPorts) (model: Model) (msg: Msg) =
     Components.Factsheets.State.updateWith ports msg model |> fst
+
+/// Die Id des offenen Formulars, an die seine Antworten gebunden sind.
+let private formIdOf (model: Model) : Guid =
+    match model.Panel with
+    | Form form -> saveTargetId form.Target
+    | other -> failtestf "Formular erwartet, bekam %A" other
 
 [<Tests>]
 let updateTests =
@@ -330,7 +338,7 @@ let updateTests =
             let saving = step ports model Save
             Expect.equal calls.Saves.Length 1 "ein Aufruf"
             Expect.equal (step ports saving Save) saving "zweites Speichern wartet"
-            let answered = step ports saving (Saved (Error [ FactsheetCategoryNotAnchorableText; "Etwas anderes." ]))
+            let answered = step ports saving (Saved (formIdOf saving, Error [ FactsheetCategoryNotAnchorableText; "Etwas anderes." ]))
             match answered.Panel with
             | Form form ->
                 Expect.equal (errorsAt CategoryField form) [ FactsheetCategoryNotAnchorableText ] "am Feld"
@@ -363,7 +371,7 @@ let updateTests =
             let deleting = step ports asked ConfirmDelete
             let deleting = step ports deleting ConfirmDelete
             Expect.equal calls.Deletes [ v.Factsheet.Id ] "einmal"
-            Expect.equal (step ports deleting (Deleted (Ok ()))).Panel Idle "danach die Übersicht"
+            Expect.equal (step ports deleting (Deleted (v.Factsheet.Id, Ok ()))).Panel Idle "danach die Übersicht"
     ]
 
 /// Die Ports auf `FactsheetApi` einer eigenen Datenbank.
@@ -373,7 +381,8 @@ let private apiPorts (api: Shared.Api.FactsheetApi) : Components.Factsheets.Stat
       Save = api.saveFactsheet
       Delete = api.deleteFactsheet
       MarkNotNeeded = api.markNoFactsheetNeeded
-      UnmarkNotNeeded = api.unmarkNoFactsheetNeeded }
+      UnmarkNotNeeded = api.unmarkNoFactsheetNeeded
+      NewId = Guid.NewGuid }
 
 /// Führt `msg` aus und danach jede Antwort der Cmds, bis keine mehr kommt (Remoting-Aufrufe laufen hier gegen die
 /// In-Memory-Datenbank, nicht über `Client.Api`).
@@ -478,7 +487,7 @@ let readOrderTests =
             let m = step ports m (FormChanged (SetProvider "Beispiel AG"))
             let m = step ports m Save
             let newId = Guid.NewGuid()
-            let m = step ports m (Saved (Ok newId))
+            let m = step ports m (Saved (formIdOf m, Ok newId))
             let m = step ports m (OverviewLoaded (old, Ok (overviewOf [])))
             Expect.equal m.Panel (Reading newId) "bleibt gewählt"
             let created = viewOf "G" NoDeadline { sheet categoryId Insurance Running "Beispiel AG" with Id = newId }
@@ -595,7 +604,7 @@ let noAnswerTests =
             let m = step throwing m AskDelete
             let m, cmd = state throwing ConfirmDelete m
             let answer = firstAnswer cmd
-            Expect.equal answer (Deleted (Error Components.Factsheets.State.deleteNoAnswerText)) "Löschen"
+            Expect.equal answer (Deleted (v.Factsheet.Id, Error Components.Factsheets.State.deleteNoAnswerText)) "Löschen"
             let loads = calls.Loads
             let m = step throwing m answer
             Expect.equal calls.Loads (loads + 1) "liest nach dem Löschen neu"
@@ -668,44 +677,6 @@ let lockTests =
                     Expect.equal (model.Pending.Contains c) outstanding $"Sperre {label}"
                     Expect.equal model.ActionError (if expectedError then Some "abgelehnt" else None) $"Satz {label}"
 
-        testCase "Schließen und Abbrechen während des Speicherns wirken nicht, erst die Antwort entscheidet" <| fun () ->
-            let order (xs: 'a list) =
-                let rec perms = function
-                    | [] -> [ [] ]
-                    | items -> [ for x in items do for rest in perms (List.filter ((<>) x) items) -> x :: rest ]
-                perms xs
-            for answerOk in [ true; false ] do
-                let newId = Guid.NewGuid()
-                let answer = if answerOk then Saved (Ok newId) else Saved (Error [ "abgelehnt" ])
-                for events in order [ CancelForm; CloseDetail; answer ] do
-                    let calls = newCalls ()
-                    let ports = fakePorts calls (fun () -> overviewOf [])
-                    let m = step ports (loaded (overviewOf [])) (StartNew (Some (Guid.NewGuid())))
-                    let m = step ports m (FormChanged (SetProvider "Beispiel AG"))
-                    let m = step ports m Save
-                    // Orakel: vor der Antwort bleibt das Formular beim Speichern; danach wählt Ok den neuen Steckbrief,
-                    // ein Fehler macht das Formular wieder bearbeitbar; jedes Schließen danach führt zur Übersicht.
-                    let mutable expected = "saving"
-                    let mutable model = m
-                    for e in events do
-                        model <- step ports model e
-                        expected <-
-                            match expected, e with
-                            | "saving", Saved (Ok _) -> "reading"
-                            | "saving", Saved (Error _) -> "editing"
-                            | "saving", _ -> "saving"
-                            | ("reading" | "editing"), (CancelForm | CloseDetail) -> "idle"
-                            | other, _ -> other
-                    let actual =
-                        match model.Panel with
-                        | Form { Status = Saving } -> "saving"
-                        | Form { Status = Editing } -> "editing"
-                        | Reading id when id = newId -> "reading"
-                        | Idle -> "idle"
-                        | other -> $"%A{other}"
-                    Expect.equal actual expected $"%A{events}"
-                    Expect.equal calls.Saves.Length 1 "einmal gespeichert"
-
         testCase "Löschen bleibt gesperrt, bis die Antwort da ist, und ist danach wieder frei" <| fun () ->
             let calls = newCalls ()
             let v = viewOf "G" NoDeadline (sheet (Guid.NewGuid()) Free Running "Topf")
@@ -716,7 +687,7 @@ let lockTests =
             let deleting = step ports m ConfirmDelete
             for msg in [ AskDelete; ConfirmDelete; CancelForm; CloseDetail; Save ] do
                 Expect.equal (step ports deleting msg).Panel deleting.Panel $"%A{msg} während des Löschens"
-            let failed = step ports deleting (Deleted (Error "abgelehnt"))
+            let failed = step ports deleting (Deleted (v.Factsheet.Id, Error "abgelehnt"))
             Expect.isTrue (match failed.Panel with Form f -> f.Status = Editing && f.GeneralErrors = [ "abgelehnt" ] | _ -> false) "frei mit Satz"
             let again = step ports (step ports failed AskDelete) ConfirmDelete
             Expect.equal calls.Deletes [ v.Factsheet.Id; v.Factsheet.Id ] "zweiter Versuch geht"
@@ -732,8 +703,9 @@ let boundaryTests =
     testList "Steckbriefe: Formular und Server sind sich an den Grenzen einig" [
         testCase "Jede Grenze ist im Formular so gültig oder ungültig wie in Server.Validation.validateFactsheet" <| fun () ->
             let categoryId = Guid.NewGuid()
-            let baseForm = { newForm (Some categoryId) with Provider = "Beispiel AG" }
-            let baseSave = { newFactsheetSave categoryId Insurance with Provider = Some "Beispiel AG" }
+            let id = Guid.NewGuid()
+            let baseForm = { newForm id (Some categoryId) with Provider = "Beispiel AG" }
+            let baseSave = { newFactsheetSave (NewFactsheet id) categoryId Insurance with Provider = Some "Beispiel AG" }
             let notice count unit =
                 { baseForm with NoticeCount = string count; NoticeUnit = unit },
                 { baseSave with NoticePeriod = Some { Count = count; Unit = unit } }
@@ -779,4 +751,291 @@ let boundaryTests =
                 | Ok save, Ok _ -> Expect.equal save raw $"{label}: dasselbe"
                 | Error client, Error expected -> Expect.equal client expected $"{label}: dieselben Sätze"
                 | client, _ -> failtestf "%s: Formular %A, Server %A" label client server
+    ]
+
+// ============================================
+// Eingaben gehen nicht still verloren (factsheets-grmc9, Doktrin Punkt 20)
+// ============================================
+
+/// Ein Schritt eines Nutzers oder eine Antwort des Servers.
+type private FormEvent =
+    /// Tippt einen neuen Anbieter.
+    | TypeNew
+    /// Tippt den Anbieter beim Öffnen zurück.
+    | TypeBack
+    /// Klickt die andere Karte.
+    | ClickOther
+    /// „+ Steckbrief“.
+    | PlusNew
+    /// Sprung aus dem Budget zur anderen Karte.
+    | JumpOther
+    /// Seitenwechsel und zurück, ohne Sprungziel.
+    | Reenter
+    /// „Abbrechen“, ✕ oder Wischen.
+    | Cancel
+    | Esc
+    /// „Verwerfen“ in der Rückfrage.
+    | Discard
+    /// „Abbrechen“ in der Rückfrage.
+    | Keep
+    | SaveForm
+    /// „Löschen“ und die Rückfrage bestätigen.
+    | DeleteForm
+    | AnswerGood
+    | AnswerRejected
+    | AnswerMissing
+
+/// Das Orakel: was die Task verlangt, ohne den getesteten Code.
+type private OStatus =
+    | OEdit
+    | OSave
+    | ODel
+
+type private OPanel =
+    | OIdle
+    | ORead of Guid
+    /// Formular: bearbeitet `existing` (sonst neu unter `newId`), Anbieter beim Öffnen, Anbieter jetzt, Status.
+    | OForm of existing: Guid option * newId: Guid option * opened: string * text: string * status: OStatus
+
+type private OLeave =
+    | OToCard
+    | OToNew
+    | OToJump
+    | OToClosed
+
+type private Oracle = { Panel: OPanel; Asking: OLeave option; Waiting: bool; Saves: int; Deletes: int; Loads: int; Error: bool }
+
+let private allFormEvents =
+    [ TypeNew; TypeBack; ClickOther; PlusNew; JumpOther; Reenter; Cancel; Esc; Discard; Keep; SaveForm; DeleteForm
+      AnswerGood; AnswerRejected; AnswerMissing ]
+
+/// Prüft ohne teuren Text, solange alles stimmt; erst bei einem Fehler entsteht die Meldung.
+let private expectSame (actual: 'T) (expected: 'T) (what: string) (label: unit -> string) =
+    if actual <> expected then failtestf "%s: %A erwartet, bekam %A (%s)" what expected actual (label ())
+
+let rec private formSequences (n: int) : FormEvent list list =
+    if n = 0 then [ [] ]
+    else [ for rest in formSequences (n - 1) do for e in allFormEvents -> e :: rest ]
+
+[<Tests>]
+let discardTests =
+    testList "Steckbriefe: Eingaben gehen nicht still verloren" [
+        // Bug factsheets-grmc9: Eine andere Karte, „+ Steckbrief“ und der Sprung aus dem Budget ersetzten ein geändertes
+        // Formular ohne Nachfrage; eine Antwort nach einem Wechsel fand ihr Formular nicht mehr (kein Neu-Lesen, Fehler weg
+        // oder im neuen Formular).
+        testCase "In jeder Folge verschwindet eine Eingabe nur nach „Verwerfen“ oder nach gelungenem Speichern oder Löschen" <| fun () ->
+            let a = { sheet (Guid.NewGuid()) Free Running "Anbieter A" with Id = Guid.NewGuid() }
+            let b = sheet (Guid.NewGuid()) Free Running "Anbieter B"
+            let overview = overviewOf [ viewOf "G" NoDeadline a; viewOf "G" NoDeadline b ]
+            let starts = [ "A unverändert", false, false; "A getippt", false, true; "neu getippt", true, true ]
+            for name, startNew, typed in starts do
+                for events in formSequences 4 do
+                    let calls = newCalls ()
+                    let ports = fakePorts calls (fun () -> overview)
+                    let mutable model =
+                        let m = loaded overview
+                        if startNew then step ports m (StartNew (Some a.CategoryId))
+                        else step ports (step ports m (CardClicked a.Id)) StartEdit
+                    let startId = formIdOf model
+                    let mutable oracle =
+                        { Panel =
+                            if startNew then OForm (None, Some startId, "", "", OEdit)
+                            else OForm (Some a.Id, None, "Anbieter A", "Anbieter A", OEdit)
+                          Asking = None; Waiting = false; Saves = 0; Deletes = 0; Loads = 0; Error = false }
+                    if typed then
+                        model <- step ports model (FormChanged (SetProvider "Start"))
+                        oracle <- { oracle with Panel = (match oracle.Panel with OForm (e, n, o, _, s) -> OForm (e, n, o, "Start", s) | p -> p) }
+                    let formChangedNow () =
+                        match oracle.Panel with
+                        | OForm (_, _, opened, text, _) -> opened <> text
+                        | _ -> false
+                    let busy () =
+                        match oracle.Panel with
+                        | OForm (_, _, _, _, (OSave | ODel)) -> true
+                        | _ -> false
+                    let closedPanel () =
+                        match oracle.Panel with
+                        | OForm (Some id, _, _, _, _) -> ORead id
+                        | _ -> OIdle
+                    // Ein Weg aus dem Formular: gesperrt beim Schreiben, Rückfrage bei Änderung, sonst sofort.
+                    let tryLeave (way: OLeave) (go: unit -> OPanel) =
+                        match oracle.Panel with
+                        | OForm _ when busy () -> ()
+                        | OForm _ when formChangedNow () -> oracle <- { oracle with Asking = Some way }
+                        | _ -> oracle <- { oracle with Panel = go (); Asking = None; Error = false }
+                    let mutable newForms = 0
+                    let openNew () =
+                        newForms <- newForms + 1
+                        OForm (None, None, "", "", OEdit)
+                    for i, e in List.indexed events do
+                        let label () = $"{name}, %A{events}, Schritt {i}"
+                        match e with
+                        | TypeNew | TypeBack ->
+                            match oracle.Panel with
+                            | OForm (ex, n, opened, _, OEdit) ->
+                                let text = if e = TypeNew then $"Getippt {i}" else opened
+                                oracle <- { oracle with Panel = OForm (ex, n, opened, text, OEdit) }
+                            | _ -> ()
+                            let text = match oracle.Panel with OForm (_, _, opened, _, _) when e = TypeBack -> opened | _ -> $"Getippt {i}"
+                            model <- step ports model (FormChanged (SetProvider text))
+                        | ClickOther ->
+                            match oracle.Panel with
+                            | ORead id when id = b.Id -> oracle <- { oracle with Panel = OIdle }
+                            | _ -> tryLeave OToCard (fun () -> ORead b.Id)
+                            model <- step ports model (CardClicked b.Id)
+                        | PlusNew ->
+                            tryLeave OToNew openNew
+                            model <- step ports model (StartNew None)
+                        | JumpOther ->
+                            oracle <- { oracle with Loads = oracle.Loads + 1; Asking = None }
+                            if busy () then oracle <- { oracle with Waiting = true }
+                            else tryLeave OToJump (fun () -> ORead b.Id)
+                            model <- step ports (step ports model (EnterWith (OpenFactsheet b.Id))) (Entered today)
+                        | Reenter ->
+                            oracle <-
+                                { oracle with
+                                    Loads = oracle.Loads + 1
+                                    Asking = None
+                                    Panel = (match oracle.Panel with OForm _ as f -> f | _ -> OIdle) }
+                            model <- step ports model (Entered today)
+                        | Cancel ->
+                            match oracle.Panel with
+                            | OForm _ -> tryLeave OToClosed closedPanel
+                            | _ -> oracle <- { oracle with Panel = OIdle }
+                            model <- step ports model CancelForm
+                        | Esc ->
+                            match oracle.Panel, oracle.Asking with
+                            | OForm _, Some _ -> oracle <- { oracle with Asking = None }
+                            | OForm _, None -> tryLeave OToClosed closedPanel
+                            | _ -> oracle <- { oracle with Panel = OIdle }
+                            model <- step ports model CloseDetail
+                        | Discard ->
+                            match oracle.Asking with
+                            | Some OToCard -> oracle <- { oracle with Panel = ORead b.Id; Asking = None; Error = false }
+                            | Some OToNew -> oracle <- { oracle with Panel = openNew (); Asking = None; Error = false }
+                            | Some OToJump -> oracle <- { oracle with Panel = ORead b.Id; Asking = None; Error = false }
+                            | Some OToClosed -> oracle <- { oracle with Panel = closedPanel (); Asking = None; Error = false }
+                            | None -> ()
+                            model <- step ports model DiscardChanges
+                        | Keep ->
+                            oracle <- { oracle with Asking = None }
+                            model <- step ports model KeepChanges
+                        | SaveForm ->
+                            match oracle.Panel with
+                            | OForm (ex, n, opened, text, OEdit) ->
+                                // Gültig: der bearbeitete freie Steckbrief immer, ein neuer (Versicherung) nur mit Anbieter
+                                // und Kategorie; das neue Formular aus „+ Steckbrief“ im Kopf hat keine.
+                                let valid = ex.IsSome || (n.IsSome && text.Trim() <> "")
+                                oracle <- { oracle with Asking = None }
+                                if valid then
+                                    oracle <- { oracle with Panel = OForm (ex, n, opened, text, OSave); Saves = oracle.Saves + 1; Error = false }
+                            | _ -> ()
+                            model <- step ports model Save
+                        | DeleteForm ->
+                            match oracle.Panel with
+                            | OForm (Some id, n, opened, text, OEdit) ->
+                                oracle <- { oracle with Panel = OForm (Some id, n, opened, text, ODel); Asking = None; Deletes = oracle.Deletes + 1; Error = false }
+                            | _ -> ()
+                            model <- step ports (step ports model AskDelete) ConfirmDelete
+                        | AnswerGood | AnswerRejected | AnswerMissing ->
+                            match oracle.Panel with
+                            | OForm (ex, n, opened, text, OSave) ->
+                                let formId = formIdOf model
+                                let msg =
+                                    match e with
+                                    | AnswerGood -> Saved (formId, Ok formId)
+                                    | AnswerRejected -> Saved (formId, Error [ "abgelehnt" ])
+                                    | _ -> Saved (formId, Error [ Components.Factsheets.State.saveNoAnswerText ])
+                                oracle <-
+                                    match e with
+                                    | AnswerGood ->
+                                        { oracle with Panel = (if oracle.Waiting then ORead b.Id else ORead formId); Waiting = false; Loads = oracle.Loads + 1 }
+                                    | AnswerRejected -> { oracle with Panel = OForm (ex, n, opened, text, OEdit); Waiting = false; Error = true }
+                                    | _ -> { oracle with Panel = OForm (ex, n, opened, text, OEdit); Waiting = false; Error = true; Loads = oracle.Loads + 1 }
+                                model <- step ports model msg
+                            | OForm (Some id, n, opened, text, ODel) ->
+                                let msg =
+                                    match e with
+                                    | AnswerGood -> Deleted (id, Ok ())
+                                    | AnswerRejected -> Deleted (id, Error "abgelehnt")
+                                    | _ -> Deleted (id, Error Components.Factsheets.State.deleteNoAnswerText)
+                                oracle <-
+                                    match e with
+                                    | AnswerGood -> { oracle with Panel = (if oracle.Waiting then ORead b.Id else OIdle); Waiting = false; Loads = oracle.Loads + 1 }
+                                    | _ -> { oracle with Panel = OForm (Some id, n, opened, text, OEdit); Waiting = false; Error = true; Loads = oracle.Loads + 1 }
+                                model <- step ports model msg
+                            | _ -> ()
+                        // Nach jedem Schritt: Panel, Eingabe, Rückfrage, Aufrufe und Neu-Lesen wie im Orakel.
+                        match oracle.Panel, model.Panel with
+                        | OIdle, Idle -> ()
+                        | ORead expected, Reading actual -> expectSame actual expected "gewählt" label
+                        | OForm (ex, n, _, text, status), Form form ->
+                            expectSame form.Provider text "Eingabe" label
+                            expectSame (existingId form) ex "bearbeitet" label
+                            n |> Option.iter (fun id -> expectSame (saveTargetId form.Target) id "Id des neuen Formulars" label)
+                            let actualStatus =
+                                match form.Status with
+                                | Saving -> OSave
+                                | Deleting -> ODel
+                                | Editing
+                                | ConfirmingDelete -> OEdit
+                            expectSame actualStatus status "Status" label
+                            if oracle.Error && List.isEmpty form.GeneralErrors && Map.isEmpty form.Errors then
+                                failtestf "Fehler im Formular erwartet (%s)" (label ())
+                        | expected, actual -> failtestf "Panel %A erwartet, bekam %A: %s" expected actual (label ())
+                        expectSame model.Leaving.IsSome oracle.Asking.IsSome "Rückfrage" label
+                        expectSame calls.Saves.Length oracle.Saves "Speichern" label
+                        expectSame calls.Deletes.Length oracle.Deletes "Löschen" label
+                        expectSame calls.Loads oracle.Loads "Neu-Lesen" label
+                    // Jedes Speichern desselben neuen Formulars schickt dieselbe Id.
+                    if startNew then
+                        for save in calls.Saves |> List.filter (fun s -> s.Target = NewFactsheet startId |> not) do
+                            match save.Target with
+                            | NewFactsheet other -> Expect.notEqual other startId "neue Id nur für ein neues Formular"
+                            | ExistingFactsheet _ -> failtest "ein neues Formular speichert als neu"
+                    ignore newForms
+
+        testCase "Ein geändertes Formular fragt vor jedem Weg, ein unverändertes nie" <| fun () ->
+            let a = sheet (Guid.NewGuid()) Free Running "Anbieter A"
+            let b = sheet (Guid.NewGuid()) Free Running "Anbieter B"
+            let overview = overviewOf [ viewOf "G" NoDeadline a; viewOf "G" NoDeadline b ]
+            let ports = fakePorts (newCalls ()) (fun () -> overview)
+            let editing = step ports (step ports (loaded overview) (CardClicked a.Id)) StartEdit
+            let changed = step ports editing (FormChanged (SetNote "neu"))
+            let jump target m = step ports (step ports m (EnterWith target)) (Entered today)
+            let ways =
+                [ "Karte", step ports, CardClicked b.Id
+                  "Plus", step ports, StartNew None
+                  "Plus im Korb", step ports, StartNew (Some b.CategoryId)
+                  "Abbrechen", step ports, CancelForm
+                  "Esc", step ports, CloseDetail ]
+            for name, run, msg in ways do
+                Expect.isSome (run changed msg).Leaving $"{name}: fragt"
+                Expect.isNone (run editing msg).Leaving $"{name}: ohne Änderung keine Frage"
+            for name, target in [ "Steckbrief", OpenFactsheet b.Id; "Sammeltopf", ShowPot b.CategoryId; "Anlegen", NewFactsheetFor b.CategoryId ] do
+                let asked = jump target changed
+                Expect.equal asked.Leaving (Some (ToEntry target)) $"{name}: fragt"
+                Expect.isNone asked.HighlightPot $"{name}: noch nicht hervorgehoben"
+                let discarded = step ports asked DiscardChanges
+                match target, discarded.Panel with
+                | OpenFactsheet id, Reading shown -> Expect.equal shown id name
+                | ShowPot c, Idle -> Expect.equal discarded.HighlightPot (Some c) name
+                | NewFactsheetFor c, Form form -> Expect.equal form.CategoryId (Some c) name
+                | _, other -> failtestf "%s: %A" name other
+                Expect.isNone (jump target editing).Leaving $"{name}: ohne Änderung keine Frage"
+            // Zurückgetippt zählt nicht als Änderung.
+            let back = step ports changed (FormChanged (SetNote ""))
+            Expect.isFalse (match back.Panel with Form f -> formChanged f | _ -> true) "zurückgetippt"
+            Expect.isNone (step ports back CancelForm).Leaving "zurückgetippt fragt nicht"
+
+        testCase "Während Speichern oder Löschen ändert update kein Feld" <| fun () ->
+            let a = sheet (Guid.NewGuid()) Free Running "Anbieter A"
+            let overview = overviewOf [ viewOf "G" NoDeadline a ]
+            let ports = fakePorts (newCalls ()) (fun () -> overview)
+            let editing = step ports (step ports (loaded overview) (CardClicked a.Id)) StartEdit
+            let saving = step ports editing Save
+            let deleting = step ports (step ports editing AskDelete) ConfirmDelete
+            for busy in [ saving; deleting ] do
+                for msg in [ FormChanged (SetProvider "x"); FormChanged (SetKind Insurance); FormChanged (SetNote "x"); CategoryPicked (Guid.NewGuid()) ] do
+                    Expect.equal (step ports busy msg).Panel busy.Panel $"%A{msg}"
     ]

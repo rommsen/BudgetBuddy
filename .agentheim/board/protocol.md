@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-18 00:09 -- Task verified and completed: factsheets-grmc9 - "Eingaben und Antworten im Steckbrief-Formular gehen still verloren"
+
+**Type:** Work / Task completion
+**Task:** factsheets-grmc9 - "Eingaben und Antworten im Steckbrief-Formular gehen still verloren"
+**Summary:** Ein geändertes Steckbrief-Formular fragt jetzt auf jedem Weg „Eingaben verwerfen?“, ist während Speichern und Löschen gesperrt, und jede Antwort landet in ihrem Formular samt Neu-Lesen. Die Id eines neuen Steckbriefs kommt aus dem Client, ein zweites Speichern legt keinen zweiten an. Formular und Budget-Entwürfe zählen beim Neuladen der App als Eingabe.
+**Duration:** 46m45s
+**Verification:** PASS (iteration 1)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 26
+**Tests added:** 13
+**ADRs written:** none
+
+---
+
 ## 2026-12-17 23:42 -- Task verified and completed: budgeting-rfa0h - "Regel-Formular zeigt alte Kategorien bis zum Neuladen der App"
 
 **Type:** Work / Task completion

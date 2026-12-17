@@ -384,6 +384,24 @@ let headAction (testId: string) (tone: HeadActionTone) (label: string) (busy: bo
         ]
     ]
 
+/// Wie `headAction`, aber gesperrt statt beschäftigt (factsheets-grmc9: „Abbrechen“, solange das Formular speichert oder
+/// löscht): `locked` dämpft den Knopf wie `Detail.panelButton` (`disabled`, `opacity-50`), ohne Spinner, ein Tipp tut
+/// nichts.
+let headActionLocked (testId: string) (tone: HeadActionTone) (label: string) (locked: bool) (onClick: unit -> unit) : ReactElement =
+    Html.button [
+        prop.type'.button
+        prop.custom ("data-testid", testId)
+        prop.disabled locked
+        prop.className (
+            "inline-flex min-h-[48px] shrink-0 items-center gap-1.5 px-3 touch-manipulation disabled:opacity-50 "
+            + match tone with
+              | Quiet -> $"{FontSizes.body} {Colors.textSecondary}"
+              | Lead -> $"{FontSizes.body} {Colors.accent} {FontWeights.semibold}"
+        )
+        prop.onClick (fun _ -> if not locked then onClick ())
+        prop.children [ Html.span [ prop.text label ] ]
+    ]
+
 /// Der Titel in der Mitte des Kopfs von `withHead`: Display-Schrift halbfett, gekürzt mit `title`.
 let headTitle (title: string) : ReactElement =
     Html.div [

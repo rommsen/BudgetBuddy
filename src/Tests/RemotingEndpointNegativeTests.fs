@@ -801,15 +801,20 @@ let private rows : Row list = [
           | Ok overview -> Expect.isEmpty overview.Factsheets "keine Steckbriefe"
           | Error e -> failtestf "leeres Lesemodell erwartet: %s" e
           expectError "nicht lesbar" ((FactsheetFixture.api (fun () -> failwith "kaputt")).getFactsheetOverview () |> run) }
-    { Endpoint = "FactsheetApi.saveFactsheet"; Case = "unbekannte Kategorie und ungültiger Link: alle Gründe, nichts gespeichert"
+    { Endpoint = "FactsheetApi.saveFactsheet"; Case = "unbekannte Kategorie, ungültiger Link, leere Id: alle Gründe, nichts gespeichert"
       Run = fun () ->
           let anchor, connect = FactsheetFixture.isolated ()
           use _ = anchor
-          let save = { Shared.Factsheets.newFactsheetSave (Guid.NewGuid()) Shared.Factsheets.Free with PortalUrl = Some "data:text/html,x" }
+          let save = { Shared.Factsheets.newFactsheetSave (Shared.Factsheets.NewFactsheet (Guid.NewGuid())) (Guid.NewGuid()) Shared.Factsheets.Free with PortalUrl = Some "data:text/html,x" }
           Expect.equal
               ((FactsheetFixture.api connect).saveFactsheet save |> run)
               (Error [ Shared.Factsheets.FactsheetCategoryUnknownText; Shared.Factsheets.FactsheetPortalUrlInvalidText ])
               "beide Gründe"
+          // factsheets-grmc9: Die Id eines neuen Steckbriefs kommt aus dem Client; eine leere lehnt die Grenze ab.
+          Expect.equal
+              ((FactsheetFixture.api connect).saveFactsheet { save with Target = Shared.Factsheets.ExistingFactsheet Guid.Empty } |> run)
+              (Error [ Shared.Factsheets.FactsheetIdEmptyText; Shared.Factsheets.FactsheetCategoryUnknownText; Shared.Factsheets.FactsheetPortalUrlInvalidText ])
+              "leere Id"
           Expect.equal (Dapper.SqlMapper.ExecuteScalar<int64>(anchor, "SELECT COUNT(*) FROM factsheets")) 0L "nichts gespeichert" }
     { Endpoint = "FactsheetApi.deleteFactsheet"; Case = "unbekannte Id: Fehler statt Ausnahme"
       Run = fun () ->

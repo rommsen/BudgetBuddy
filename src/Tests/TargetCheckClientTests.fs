@@ -432,6 +432,10 @@ let private takeTests =
 // Anpassen … (Panel)
 // ============================================
 
+/// Der Tab Target der Kategorie "mehr" im laufenden Monat mit der Eingabe 60.
+let private tabTyped () : Model =
+    { page with Tab = TargetTab } |> step (SelectCategory moreId) |> step (TargetAmountChanged "60") |> checkedPage
+
 let private panelTests =
     testList "Targets prüfen: Anpassen" [
         // Review zu budgeting-c4ve4: hinterlegt war die Zeile auch, wenn das Panel zu einem anderen Monat gehörte.
@@ -450,6 +454,19 @@ let private panelTests =
             Expect.equal (panelOf (loaded () |> step (AdjustTarget neverId))) (emptyTargetForm neverId current) "nie: ohne Eingabe"
             Expect.equal (panelOf (loaded () |> step (AdjustTarget fitsId))) (emptyTargetForm fitsId current) "Passt: ohne Eingabe"
             Expect.isNone (loaded ()).TargetCheck.Panel "ohne Anpassen zu"
+        }
+        // factsheets-grmc9 (ADR 0057 Punkt 3): Entwürfe im Tab Target und in „Anpassen …“ zählten nicht als Eingabe, ein
+        // Neuladen der App nahm sie mit.
+        test "Ein gegenüber der Vorbelegung geändertes Anpassen und eine Eingabe im Tab Target zählen als Eingabe" {
+            let opened = loaded () |> step (AdjustTarget moreId)
+            Expect.isFalse (Components.Budget.Moves.inputActive opened) "Vorbelegung"
+            Expect.isTrue (Components.Budget.Moves.inputActive (opened |> step (CheckAmountChanged "170"))) "geändert"
+            Expect.isFalse (Components.Budget.Moves.inputActive (opened |> step (CheckAmountChanged "150,00"))) "zurückgetippt"
+            Expect.isFalse (Components.Budget.Moves.inputActive (loaded () |> step (AdjustTarget neverId))) "ohne Vorschlag, offen"
+            Expect.isTrue (Components.Budget.Moves.inputActive (tabTyped ())) "Tab Target"
+            Expect.isFalse
+                (Components.Budget.Moves.inputActive ({ page with Tab = TargetTab } |> step (SelectCategory moreId) |> checkedPage))
+                "Tab Target ohne Eingabe"
         }
         test "Abbrechen schließt ohne Aufruf, Anpassen einer anderen Zeile ersetzt den Inhalt" {
             let typed = loaded () |> step (AdjustTarget moreId) |> step (CheckAmountChanged "170")
@@ -533,10 +550,6 @@ let private panelTests =
 // ============================================
 // Herkunft
 // ============================================
-
-/// Der Tab Target der Kategorie "mehr" im laufenden Monat mit der Eingabe 60.
-let private tabTyped () : Model =
-    { page with Tab = TargetTab } |> step (SelectCategory moreId) |> step (TargetAmountChanged "60") |> checkedPage
 
 let private originTests =
     testList "Targets prüfen: Herkunft" [

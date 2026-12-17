@@ -1066,6 +1066,22 @@ let private activeTests =
             Expect.isTrue (inputActive (sending ())) "Aufruf"
             Expect.isTrue (inputActive (run [ typed "+1"; AssignFieldLeft ] onFood)) "Schlange"
         }
+        // factsheets-grmc9 (ADR 0057 Punkt 3): Ein Betrag im Sheet „Minus ausgleichen“ und ein Formular unter „Kategorien
+        // verwalten“ zählten nicht als Eingabe, ein Neuladen der App nahm sie mit.
+        test "Ein Betrag in Minus ausgleichen und ein geändertes oder speicherndes Kategorie-Formular zählen, offen und leer nicht" {
+            let sheet = Components.Budget.Balance.openSheet "2026-11-01"
+            Expect.isFalse (inputActive { onFood with Balance = Some sheet }) "Sheet offen, leer"
+            Expect.isTrue (inputActive { onFood with Balance = Some { sheet with Texts = Map.ofList [ food.Id, "5" ] } }) "Betrag"
+            let admin = onFood.CategoryAdmin
+            let form (editor: Components.Budget.Categories.Editor) saving : Components.Budget.Categories.Form =
+                { Editor = editor; Saving = saving; Error = None; FailedCall = None; Deactivated = false; GroupChoiceOpen = false }
+            let newCategory name : Components.Budget.Categories.Editor =
+                Components.Budget.Categories.EditingCategory { CategoryId = None; Name = name; GroupId = None; Active = true; WasActive = true }
+            let withForm f = { onFood with CategoryAdmin = { admin with Form = Some f } }
+            Expect.isFalse (inputActive (withForm (form (newCategory "") None))) "neu, unverändert"
+            Expect.isTrue (inputActive (withForm (form (newCategory "Haustier") None))) "neu, mit Namen"
+            Expect.isTrue (inputActive (withForm (form (newCategory "") (Some Components.Budget.Categories.SavingCategory)))) "speichert"
+        }
         // budgeting-tzvbs: „decken“ und „Minus ausgleichen“ zählten nicht, die App lud mitten im Aufruf neu.
         test "Jede laufende Bewegung zählt, auch bei geschlossenem Sheet, bis zu ihrer Antwort" {
             for way in moveWays do

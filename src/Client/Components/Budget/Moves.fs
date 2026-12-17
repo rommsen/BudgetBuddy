@@ -157,13 +157,30 @@ let switchMode (mode: MoneyMode) (model: Model) : Model =
 let pickerOpen (model: Model) : bool =
     model.TabMoney |> Option.exists (fun tab -> tab.Transfer.PickerOpen)
 
-/// Gibt es etwas, das ein Neuladen der App zerstörte? Die bloße Vorbelegung zählt nicht.
+/// Gibt es etwas, das ein Neuladen der App zerstörte? Die bloße Vorbelegung zählt nicht, ein offenes, unverändertes
+/// Formular auch nicht. Dazu zählen die Entwürfe (factsheets-grmc9): eine Eingabe im Tab Target, ein gegenüber der
+/// Vorbelegung geändertes „Anpassen …“ auf Targets prüfen, ein geändertes oder speicherndes Formular unter „Kategorien
+/// verwalten“ und ein Betrag im Sheet „Minus ausgleichen“.
 let inputActive (model: Model) : bool =
     let tabActive (tab: MoneyTabState) =
         tab.Entry.IsSome
         || tab.Transfer.AmountInput.IsSome
         || tab.Transfer.Counterpart.IsSome
+    let checkPanelChanged =
+        match model.TargetCheck.Data, model.TargetCheck.Panel with
+        | Success data, Some form ->
+            match TargetFormCore.checkRowOf data form.CategoryId with
+            | Some row -> not (TargetFormCore.sameInput (TargetFormCore.panelForm data row) form)
+            | None -> TargetFormCore.hasInput form
+        | _, Some form -> TargetFormCore.hasInput form
+        | _, None -> false
+    let balanceTyped =
+        model.Balance |> Option.exists (fun sheet -> sheet.Texts |> Map.exists (fun _ text -> text.Trim() <> ""))
     (model.TabMoney |> Option.exists tabActive)
+    || (model.TargetForm |> Option.exists TargetFormCore.hasInput)
+    || checkPanelChanged
+    || Components.Budget.Categories.inputChanged model.CategoryAdmin
+    || balanceTyped
     || inspectorBusy model
     || moveRunning model
     || not (List.isEmpty model.AssignQueue)

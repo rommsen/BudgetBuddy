@@ -74,3 +74,36 @@ test("[flow:steckbrief] Aus dem Eingangskorb einen Steckbrief anlegen, die neue 
     await context.close();
   }
 });
+
+// factsheets-grmc9: Die Rückfrage „Eingaben verwerfen?“ steht im Sheet über dem Formular. Hat man nach unten gerollt
+// (Notiz), muss sie nach dem Öffnen trotzdem im Bild stehen: das Fokussieren von „Abbrechen“ rollt sie hinein.
+test("[scroll] Die Rückfrage Eingaben verwerfen steht am Handy im Bild, auch nach dem Rollen ans Ende des Formulars", async () => {
+  const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  page.setDefaultTimeout(20000);
+  try {
+    await page.route("**/api/**", (r) => r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"nicht gemockt"}' }));
+    await stateNamed("uebersicht").mock(page);
+    await mockFactsheets(page);
+    await page.goto(`http://127.0.0.1:${port}/#/steckbriefe`, { waitUntil: "load" });
+    await page.locator('[data-testid="factsheet-card"]', { hasText: "Lindwurm" }).tap();
+    await page.locator('[data-testid="factsheet-sheet-edit"]').tap();
+    const form = page.locator('[data-testid="factsheet-form"]').filter({ visible: true });
+    const note = form.getByLabel("Notiz");
+    await note.scrollIntoViewIfNeeded();
+    await note.fill("geändert");
+    await page.locator('[data-testid="factsheet-sheet-cancel"]').tap();
+    const confirm = page.getByRole("alertdialog", { name: "Eingaben verwerfen?" });
+    await confirm.waitFor();
+    await page.waitForFunction(() => {
+      const dialog = document.querySelector('[role="alertdialog"]');
+      if (!dialog) return false;
+      const box = dialog.getBoundingClientRect();
+      return box.top >= 0 && box.bottom <= window.innerHeight;
+    });
+    const box = await confirm.boundingBox();
+    assert.ok(box && box.y >= 0 && box.y + box.height <= 915, `im Bild: ${JSON.stringify(box)}`);
+  } finally {
+    await context.close();
+  }
+});

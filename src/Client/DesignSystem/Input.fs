@@ -226,6 +226,9 @@ type TextareaProps = {
     Rows: int
     State: InputState
     Disabled: bool
+    /// Schreibgeschützt wie `Input.text` mit `ReadOnly` (factsheets-grmc9, solange das Formular eines Steckbriefs
+    /// speichert): `readOnly`, gedämpft, der Fokus bleibt.
+    ReadOnly: bool
     ClassName: string option
     /// Id des Felds, damit ein Label per `htmlFor` darauf zeigt (`groupForFormLabel`).
     Id: string option
@@ -243,6 +246,7 @@ let textareaDefaults = {
     Rows = 3
     State = Normal
     Disabled = false
+    ReadOnly = false
     ClassName = None
     Id = None
     DescribedBy = None
@@ -254,6 +258,7 @@ let textarea (props: TextareaProps) =
     let stateClass = stateToClass props.State
     let extraClass = props.ClassName |> Option.defaultValue ""
     let disabledClass = if props.Disabled then "opacity-50 cursor-not-allowed" else ""
+    let readOnlyClass = if props.ReadOnly then "opacity-60 cursor-default" else ""
     let sizeClass =
         match props.Size with
         | Small -> $"{searchFieldTextClass} px-3 py-2"
@@ -269,12 +274,13 @@ let textarea (props: TextareaProps) =
         match props.State with
         | Error _ -> prop.ariaInvalid true
         | _ -> ()
-        prop.className $"{baseInputClass} {sizeClass} resize-y {stateClass} {disabledClass} {extraClass}"
+        prop.className $"{baseInputClass} {sizeClass} resize-y {stateClass} {disabledClass} {readOnlyClass} {extraClass}"
         prop.value props.Value
         prop.onChange props.OnChange
         prop.placeholder props.Placeholder
         prop.rows props.Rows
         prop.disabled props.Disabled
+        if props.ReadOnly then prop.readOnly true
     ]
 
 /// Simple textarea

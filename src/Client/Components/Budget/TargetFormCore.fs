@@ -627,3 +627,39 @@ let refillText (target: Target) : string option =
     | Some false -> Some "Auffüllen bis"
     | Some true
     | None -> None
+
+// ============================================
+// Targets prüfen: Vorbelegung von „Anpassen …“ (budgeting-q4v8n)
+// ============================================
+
+/// Die eingeordnete Zeile einer Kategorie auf der Seite Targets prüfen.
+let checkRowOf (data: TargetCheckData) (categoryId: System.Guid) : TargetCheckRow option =
+    data.Categories
+    |> List.tryFind (fun c -> c.CategoryId = categoryId)
+    |> Option.map (targetCheckRow data.Today)
+
+/// Das Formular des Panels für eine Zeile: mit Vorschlag vorbelegt (Betrag im Rhythmus, Rhythmus und Datum wie
+/// gelesen, ohne Target monatlich), sonst mit dem gelesenen Target ohne Eingabe.
+let panelForm (data: TargetCheckData) (row: TargetCheckRow) : TargetForm =
+    match row.Suggestion with
+    | Some s ->
+        let frequency = if row.Target.IsNone then Some Monthly else None
+        prefilledTargetForm row.CategoryId data.Month s.InRhythm.Amount frequency
+    | None -> emptyTargetForm row.CategoryId data.Month
+
+/// Trägt das Formular eine Eingabe (Betrag, Datum, Rhythmus, Wochentag, „Ansparen“)? Ohne Eingabe gilt das gelesene
+/// Target.
+let hasInput (form: TargetForm) : bool =
+    form.AmountInput.IsSome
+    || form.DateInput.IsSome
+    || form.RhythmInput.IsSome
+    || form.WeekdayInput.IsSome
+    || form.SetAsideInput.IsSome
+
+/// Tragen beide Formulare dieselben Eingaben? Hinweise, offene Rückfragen und Auswahl zählen nicht.
+let sameInput (a: TargetForm) (b: TargetForm) : bool =
+    a.AmountInput = b.AmountInput
+    && a.DateInput = b.DateInput
+    && a.RhythmInput = b.RhythmInput
+    && a.WeekdayInput = b.WeekdayInput
+    && a.SetAsideInput = b.SetAsideInput

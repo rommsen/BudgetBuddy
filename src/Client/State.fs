@@ -512,6 +512,8 @@ let isInputActive (model: Model) : bool =
         model.Fetch.IsOpen || Components.Fetch.Types.fetchInFlight model.Fetch.Phase
     ledgerActive || rulesActive || settingsActive || captureActive || fetchActive
     || Components.Budget.Moves.inputActive model.Budget
+    // Ein geändertes Steckbrief-Formular oder ein laufendes Speichern oder Löschen (factsheets-grmc9).
+    || Components.Factsheets.Types.inputActive model.Factsheets
 
 /// Der Hinweis "Neue Version, neu laden": eine Info-Meldung mit Aktion im einen Platz, ohne Zeitlimit auch am PC.
 /// Er geht durch ✕ am PC, Klick, eine neue Meldung oder einen Seitenwechsel.

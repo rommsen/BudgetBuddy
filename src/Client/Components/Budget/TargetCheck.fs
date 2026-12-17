@@ -129,12 +129,6 @@ let nothingToCheck (groups: (CheckGroup * TargetCheckRow list) list) : bool =
 [<Literal>]
 let NothingToCheckText = "Nichts zu prüfen."
 
-/// Die eingeordnete Zeile einer Kategorie.
-let private rowOf (data: TargetCheckData) (categoryId: System.Guid) : TargetCheckRow option =
-    data.Categories
-    |> List.tryFind (fun c -> c.CategoryId = categoryId)
-    |> Option.map (targetCheckRow data.Today)
-
 /// Die Zähler im Kopf: Zeilen außerhalb von "Passt" (Hinweise) und in "Passt".
 type CheckCounts = { Hints: int; Fits: int }
 
@@ -306,7 +300,7 @@ let takeButton (model: Model) (data: TargetCheckData) (row: TargetCheckRow) : Ta
 let startTake (categoryId: System.Guid) (model: Model) : Model * (string * TargetChangeRequest) option =
     match model.TargetCheck.Data with
     | Success data when not (takeBlocked model categoryId) ->
-        match rowOf data categoryId |> Option.bind (takeRequest data) with
+        match checkRowOf data categoryId |> Option.bind (takeRequest data) with
         | Some (month, request) ->
             { model with TargetCall = TargetSaving (categoryId, month, SavingTarget, FromCheckRow) }, Some (month, request)
         | None -> model, None
@@ -316,20 +310,11 @@ let startTake (categoryId: System.Guid) (model: Model) : Model * (string * Targe
 // Anpassen … (Panel)
 // ============================================
 
-/// Das Formular des Panels für eine Zeile: mit Vorschlag vorbelegt (Betrag im Rhythmus, Rhythmus und Datum wie
-/// gelesen, ohne Target monatlich), sonst mit dem gelesenen Target ohne Eingabe.
-let panelForm (data: TargetCheckData) (row: TargetCheckRow) : TargetForm =
-    match row.Suggestion with
-    | Some s ->
-        let frequency = if row.Target.IsNone then Some Monthly else None
-        prefilledTargetForm row.CategoryId data.Month s.InRhythm.Amount frequency
-    | None -> emptyTargetForm row.CategoryId data.Month
-
 /// "Anpassen …": öffnet das Panel für die Zeile. Eine offene Eingabe einer anderen Zeile ist verworfen.
 let openPanel (categoryId: System.Guid) (model: Model) : Model =
     match model.TargetCheck.Data with
     | Success data ->
-        match rowOf data categoryId with
+        match checkRowOf data categoryId with
         | Some row -> withCheck model (fun c -> { c with Panel = Some (panelForm data row) })
         | None -> model
     | _ -> model
@@ -342,7 +327,7 @@ let closePanel (model: Model) : Model =
 let panelRow (model: Model) : (TargetCheckRow * TargetForm) option =
     match model.TargetCheck.Data, model.TargetCheck.Panel with
     | Success data, Some form when form.Month = data.Month ->
-        rowOf data form.CategoryId |> Option.map (fun row -> row, form)
+        checkRowOf data form.CategoryId |> Option.map (fun row -> row, form)
     | _ -> None
 
 /// Was die Liste von Targets prüfen kann (§7.8): keine Mehrfachauswahl, keine Tabs, keine Suche.

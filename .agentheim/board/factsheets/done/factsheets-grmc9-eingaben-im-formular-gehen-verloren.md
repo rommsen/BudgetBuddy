@@ -1,7 +1,7 @@
 ---
 id: factsheets-grmc9
 title: "Eingaben und Antworten im Steckbrief-Formular gehen still verloren"
-status: doing
+status: done
 type: bug
 context: factsheets
 created: 2026-12-17
@@ -77,3 +77,37 @@ Refinement 2026-12-17: Alle Befunde am Code nachgelesen, sie gelten.
 - Keine Skizze nötig: nur vorhandene Bausteine, Texte wie oben.
 - Erledigt factsheets-y7vwa (Kann-Sammlung) Punkt 11.
 - README beim Integrieren nachziehen: **Steckbrief**, **Sprünge zwischen Budget, Steckbriefen und Kassenbuch**, Aggregat **Steckbrief**, Key commands (`saveFactsheet`).
+
+## Outcome
+
+Gebaut nach den Kriterien der Task und Romans Entscheidung (Rückfrage auf jedem Weg, auch bei „Abbrechen“, nur nach einer Änderung). `./verify.sh` endet mit `VERIFY: PASS (dotnet 7708 grün, node 540 grün, dotnet build, npm run build, guard:classes, guard:tokens grün)`. Das README_DELTA samt Handänderung besteht `npm run check:readme-delta -- --bc factsheets --delta … --hand …` mit Exit 0, „Ganz nachlesen“: keine Einträge. `npm run test:sweeps` läuft der Verifier.
+
+**Kein doppelter Steckbrief (Vertrag und Server)**
+- `Shared.Factsheets.FactsheetSaveTarget` mit `NewFactsheet of Guid` und `ExistingFactsheet of Guid` ersetzt `FactsheetSave.Id: Guid option` (Feld `Target`), dazu `saveTargetId` und `FactsheetIdEmptyText`. `newFactsheetSave` nimmt das Ziel als ersten Parameter.
+- `Server.Factsheets.CommandHandlers.saveFactsheetWith` (ohne `newId`): `NewFactsheet id` ersetzt per `updateFactsheetOn`, wenn es die Id schon gibt (Anlagezeitpunkt bleibt), sonst `insertFactsheetOn`; `ExistingFactsheet` lehnt einen unbekannten mit `FactsheetUnknownText` ab. `Server.Validation.validateFactsheet` lehnt eine leere Id ab. `Server.Api.factsheetApiWith` angepasst.
+- Regressionstests in `src/Tests/FactsheetTests.fs`, vor dem Fix rot: „denselben neuen Steckbrief zweimal speichern ergibt eine Zeile mit den Werten des zweiten Speicherns“ (rot: „erstes Speichern unter der Id des Clients“, der Server vergab eine eigene Id), „eine leere Id lehnt die Grenze ab, beim Anlegen wie beim Bearbeiten, nichts gespeichert“ (rot: `Ok` statt `Error ["Der Steckbrief hat keine Id."]`), intakt „Bearbeiten eines gelöschten Steckbriefs legt ihn nicht neu an“. Zeile `FactsheetApi.saveFactsheet` in `RemotingEndpointNegativeTests.fs` um die leere Id erweitert. Fixture `scripts/factsheet-fixture.mjs` liest die Id aus `Target`; `RemotingProbe` (Rundlauf in `remoting-roundtrip.test.mjs`) schickt `NewFactsheet`.
+
+**Formular (Client)**
+- `Components/Factsheets/Types.fs`: `FormValues` und im Formular `Opened` (Stand beim Öffnen) und `Target`; `formChanged`, `existingId`, `newForm id categoryId`, `formOf`. Modell: `Leaving: FormLeave option` (`ToCard`, `ToNewForm`, `ToEntry`, `ToClosed`) und `AfterWrite: EntryTarget option`; Nachrichten `DiscardChanges`, `KeepChanges`, `Saved (formId, …)`, `Deleted (formId, …)`; `inputActive`.
+- `Components/Factsheets/State.fs`: Port `NewId` (Doktrin Punkt 17), `tryLeave` (gesperrt beim Schreiben, Rückfrage bei Änderung, sonst sofort) für Karte, „+ Steckbrief“, „Abbrechen“/✕/Wischen und Esc, `Entered` mit Sprungziel fragt bei Änderung und wartet beim Schreiben (`AfterWrite`). `Saved` und `Deleted` gelten nur ihrem Formular (`isWaiting`), sonst nur Neu-Lesen; ein `Saved` ohne Antwort liest jetzt auch neu. `FormChanged` und `CategoryPicked` ändern während Speichern oder Löschen nichts.
+- `Components/Factsheets/View.fs`: Rückfrage am PC `Modal.confirmDanger`, am Handy `BottomSheet.confirmDanger` oben im Formular-Sheet; Felder während des Schreibens `ReadOnly`, Umschalter `Disabled`, Auswahl `Locked`, „läuft auf“ gesperrt; „Abbrechen“ im Kopf des Sheets über das neue `BottomSheet.headActionLocked`.
+- DS: `BottomSheet.headActionLocked` (gesperrt ohne Spinner, `disabled:opacity-50`), `Input.TextareaProps.ReadOnly`; beide im Styleguide-Inventar (Zeilen BottomSheet und Input) und auf der Route `/styleguide` (Kopfzeile im Laufzustand zeigt „Abbrechen“ gesperrt). Geprüft mit `git diff --word-diff -- standards/frontend/styleguide.md`.
+- `src/Client/State.fs`: `isInputActive` zählt `Components.Factsheets.Types.inputActive`.
+
+**Budget-Entwürfe (`Moves.inputActive`)**: eine Eingabe im Tab Target (`TargetFormCore.hasInput`), „Anpassen …“ geändert gegenüber der Vorbelegung (`sameInput` gegen `panelForm`), `Categories.inputChanged` (speichernd oder gegenüber Liste bzw. Vorbelegung geändert), ein Betrag im Sheet „Minus ausgleichen“. `panelForm` und die Zeile (`checkRowOf`) liegen dafür jetzt in `TargetFormCore.fs` (vor `Moves.fs` kompiliert), `TargetCheck.fs` nutzt sie von dort.
+
+**Tests**
+- `FactsheetsPageTests.fs`, Liste „Steckbriefe: Eingaben gehen nicht still verloren“: Aufzählung aller Folgen der Länge 4 über 15 Ereignisse (Tippen, Zurücktippen, Karte, „+ Steckbrief“, Sprung, erneutes Betreten, Abbrechen, Esc, Verwerfen, Rückfrage abbrechen, Speichern, Löschen, Antwort gut, abgelehnt, keine) aus drei Startständen, mit eigenem Orakel (Panel, Eingabe, Status, Rückfrage, Fehler im Formular, Zahl der Speicher-, Lösch- und Leseaufrufe, gleiche Id je neuem Formular). Dazu „Ein geändertes Formular fragt vor jedem Weg, ein unverändertes nie“ (alle drei Sprungziele, zurückgetippt) und „Während Speichern oder Löschen ändert update kein Feld“. Rot vor dem Fix gezeigt, indem die Rückfrage in `tryLeave` ausgeschaltet wurde: „In jeder Folge …“ meldet „Panel OForm … erwartet, bekam Reading …: A unverändert, [TypeNew; ClickOther; …], Schritt 1“, „Ein geändertes Formular fragt …“ ebenfalls rot. Weitere Gegenproben, jede rot: kein Neu-Lesen nach `Saved` ohne Antwort, `FormChanged` beim Speichern erlaubt, Sprung beim Speichern wartet nicht, Speichern lässt die Rückfrage offen. Der alte Test „Schließen und Abbrechen während des Speicherns …“ ist in der Aufzählung aufgegangen und entfernt.
+- `PwaTests.fs`: geändertes, speicherndes, löschendes Steckbrief-Formular zählt, unverändertes nicht (vor dem Fix drei rot: „isInputActive ist true bei: ein geändertes Steckbrief-Formular“ u. a.). `TargetCheckClientTests.fs`: „Ein gegenüber der Vorbelegung geändertes Anpassen und eine Eingabe im Tab Target zählen als Eingabe“, `MoveMoneyClientTests.fs`: „Ein Betrag in Minus ausgleichen und ein geändertes oder speicherndes Kategorie-Formular zählen, offen und leer nicht“; beide mit `Moves.fs` vom Stand vor der Task rot.
+- `scripts/steckbriefe.test.mjs`: „[scroll] Die Rückfrage Eingaben verwerfen steht am Handy im Bild, auch nach dem Rollen ans Ende des Formulars“ (412 px, Touch).
+
+Vom Worker entschieden, weil die Task es offen ließ (Kandidaten für die Prüfliste, Punkt b):
+- Am Handy steht die Rückfrage oben im Formular-Sheet; das Fokussieren von „Abbrechen“ beim Öffnen rollt sie ins Bild. Am PC ist sie ein Dialog über dem Panel.
+- „Speichern“ und „Löschen“ ersetzen eine offene Rückfrage (höchstens eine Rückfrage zugleich, am Handy bleiben beide Knöpfe neben der Rückfrage bedienbar). Ein erneutes Betreten der Seite ohne Sprungziel schließt eine offene Rückfrage, das Formular bleibt.
+- Eine Antwort auf Speichern oder Löschen, deren Formular nicht mehr offen ist, liest nur neu. Wegen der Sperren kann das heute nicht eintreten.
+- Im Tab Target zählt jede Eingabe als Entwurf, auch wenn sie dem gelesenen Wert gleicht. Unter „Kategorien verwalten“ wird ein neues Formular gegen die Vorbelegung verglichen (leerer Name, erste aktive Gruppe, aktiv).
+- `BottomSheet.headActionLocked` als eigene Funktion statt eines dritten Zustands in `headAction`, damit die übrigen Aufrufer unverändert bleiben.
+
+Handänderungen:
+- ALT: `saveFactsheet` (anlegen ohne Id oder als Ganzes bearbeiten)
+  NEU: `saveFactsheet` (anlegen unter der Id aus dem Client, `NewFactsheet`, oder als Ganzes bearbeiten, `ExistingFactsheet`, factsheets-grmc9)

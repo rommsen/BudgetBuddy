@@ -2187,11 +2187,12 @@ let private BottomSheetDemo () =
                         BottomSheet.headAction "styleguide-head-save" BottomSheet.Lead "Speichern" false ignore
                     ]
                 ]
-                // Laufzustand: Spinner vor dem Text, aria-busy, ein Tipp tut nichts.
+                // Laufzustand: Spinner vor dem Text, aria-busy, ein Tipp tut nichts. „Abbrechen“ ist derweil gesperrt
+                // (`headActionLocked`, gedämpft ohne Spinner, factsheets-grmc9).
                 Html.div [
                     prop.className "flex min-h-14 items-center gap-1 border-b border-border-subtle px-1 py-1"
                     prop.children [
-                        BottomSheet.headAction "styleguide-head-cancel-busy" BottomSheet.Quiet "Abbrechen" false ignore
+                        BottomSheet.headActionLocked "styleguide-head-cancel-busy" BottomSheet.Quiet "Abbrechen" true ignore
                         BottomSheet.headTitle "Steckbrief bearbeiten"
                         BottomSheet.headAction "styleguide-head-save-busy" BottomSheet.Lead "Speichern" true ignore
                     ]

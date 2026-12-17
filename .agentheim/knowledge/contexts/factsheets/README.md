@@ -112,7 +112,22 @@ Die Steckbriefe hängen am Budget und am Kassenbuch und kommen ohne sie nicht au
   Browser-Zurück gehen immer einen Schritt im Verlauf. Wer so oder mit dem Knopf vom Ziel an den Ausgangspunkt kommt, nimmt
   den Sprung vom Stapel; der Ausgangspunkt steht wieder da (im Budget Monat, Kategorie und Tab, auf der Seite Steckbriefe
   gewählter Steckbrief, Sortierung und Filter nach Art). Ein Tipp in der Navigation (Orte, Konten der Seitenleiste, Marke,
-  Zahnrad) leert den Stapel.
+  Zahnrad) leert den Stapel. Trifft ein Sprung aus dem Budget auf der Seite Steckbriefe
+  ein geändertes Formular, fragt BB erst (**Eingaben verwerfen?**); läuft dort Speichern oder Löschen, wartet der Sprung auf
+  die Antwort und öffnet sein Ziel nur, wenn sie gelingt (factsheets-grmc9).
+- **Eingaben verwerfen?**: die Rückfrage, bevor BB ein geändertes Formular eines Steckbriefs ersetzt oder schließt
+  (factsheets-grmc9): andere Karte, „+ Steckbrief“ (Kopf und Eingangskorb), Sprung aus dem Budget (ein Steckbrief,
+  Sammeltopf, „+ Steckbrief anlegen“), „Abbrechen“, ✕, Esc und Wischen. Geändert heißt: ein Feld weicht vom Stand beim
+  Öffnen ab (neu leer mit vorbelegter Kategorie, bearbeiten der gespeicherte Steckbrief); zurückgetippte Werte zählen
+  nicht. Text „Was du geändert hast, ist danach weg.“, Knöpfe „Abbrechen“ und „Verwerfen“, am PC als Dialog
+  (`Modal.confirmDanger`), am Handy im Sheet über dem Formular (`BottomSheet.confirmDanger`). „Verwerfen“ führt genau
+  den angefragten Weg aus, „Abbrechen“ und Esc lassen das Formular mit allen Eingaben stehen; „Speichern“ und „Löschen“
+  ersetzen eine offene Rückfrage. Ohne Änderung fragt BB nie, ein Seitenwechsel ohne Sprungziel lässt das Formular stehen.
+  Solange Speichern oder Löschen läuft, sind alle Felder nur lesend, Karte, „+ Steckbrief“ und Schließen tun nichts und
+  „Abbrechen“ im Kopf des Sheets ist gedämpft (`BottomSheet.headActionLocked`). Jede Antwort gehört zu ihrem Formular:
+  ihr Fehler steht dort, und hat sie etwas geschrieben oder ist der Ausgang offen, liest die Seite neu. Ein geändertes
+  Formular und ein laufendes Speichern oder Löschen zählen beim Neuladen der App als Eingabe (`State.isInputActive`,
+  ADR 0057 Punkt 3).
 
 ## Aggregates
 - **Steckbrief**: gehört zu genau einer Kategorie und hat genau eine Art und einen Zustand. Zustand und kein Ereignis
@@ -122,6 +137,12 @@ Die Steckbriefe hängen am Budget und am Kassenbuch und kommen ohne sie nicht au
   eines Vertrags ist der Zustand beendet. Eine abgelehnte Eingabe meldet alle Gründe auf einmal und speichert nichts;
   die Seite stellt jeden Grund an sein Feld. `factsheets` schreibt in keine Tabelle von `budgeting` oder `ledger`
   und hängt nichts an `events`.
+  Die Id eines neuen Steckbriefs vergibt die Seite beim Öffnen des Formulars (`FactsheetSaveTarget.NewFactsheet`,
+  factsheets-grmc9), jedes Speichern dieses Formulars schickt sie mit; gibt es sie schon, ersetzt der Server den
+  Steckbrief mit den geschickten Werten und antwortet mit derselben Id, der Anlagezeitpunkt bleibt. So legt ein zweites
+  Speichern nach einer verlorenen Antwort keinen zweiten Steckbrief an. Bearbeiten (`ExistingFactsheet`) eines Steckbriefs,
+  den es nicht mehr gibt, lehnt der Server ab, statt ihn neu anzulegen; eine leere Id lehnt die Grenze ab
+  (`FactsheetIdEmptyText`).
 - **Markierung Keiner nötig**: eine Zeile je Kategorie in `factsheet_not_needed`, Zustand und kein Ereignis
   (ADR 0083), geschrieben über `markNoFactsheetNeeded`, `unmarkNoFactsheetNeeded` und `saveFactsheet`, aufgerufen von „Keiner nötig“, „Zurückholen“ und
   dem Formular der Seite Steckbriefe (factsheets-rxszj). Auch diese Wege schreiben in keine Tabelle von `budgeting` oder
@@ -131,7 +152,7 @@ Die Steckbriefe hängen am Budget und am Kassenbuch und kommen ohne sie nicht au
 Keine. Ein Steckbrief bewegt kein Geld (ADR 0083).
 
 ## Key commands
-Im Vertrag `FactsheetApi` (factsheets-bzan0 und factsheets-aa7y2): `addPerson`, `renamePerson`, `removePerson`, aufgerufen von der Karte „Personen“ der Einstellungen (factsheets-pqk6h). `saveFactsheet` (anlegen ohne Id oder als Ganzes bearbeiten), `deleteFactsheet`, `markNoFactsheetNeeded` und `unmarkNoFactsheetNeeded`, aufgerufen von der Seite Steckbriefe (factsheets-rxszj).
+Im Vertrag `FactsheetApi` (factsheets-bzan0 und factsheets-aa7y2): `addPerson`, `renamePerson`, `removePerson`, aufgerufen von der Karte „Personen“ der Einstellungen (factsheets-pqk6h). `saveFactsheet` (anlegen unter der Id aus dem Client, `NewFactsheet`, oder als Ganzes bearbeiten, `ExistingFactsheet`, factsheets-grmc9), `deleteFactsheet`, `markNoFactsheetNeeded` und `unmarkNoFactsheetNeeded`, aufgerufen von der Seite Steckbriefe (factsheets-rxszj).
 
 ## Relationships with other contexts
 - **Liest `budgeting`**: Kategorienliste und Target (Betrag, Rhythmus). Schreibt dort nichts. Die Zeile zum Steckbrief im

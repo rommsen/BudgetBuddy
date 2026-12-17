@@ -108,9 +108,12 @@ export async function mockFactsheets(page, { empty = false, firstOn = null, docu
     const [save] = JSON.parse(r.request().postData() ?? "[]");
     state.saves.push(save);
     const known = state.inbox.find((c) => c.CategoryId === save.CategoryId);
-    const id = save.Id ?? guid(state.next++);
+    // `Target` ist `{ NewFactsheet: id }` oder `{ ExistingFactsheet: id }`: die Id kommt immer aus dem Client
+    // (factsheets-grmc9).
+    const { Target: target, ...fields } = save;
+    const id = target?.NewFactsheet ?? target?.ExistingFactsheet ?? guid(state.next++);
     const view = {
-      Factsheet: { ...save, Id: id, CreatedAt: "2026-12-15T00:00:00", ChangedAt: "2026-12-15T00:00:00" },
+      Factsheet: { ...fields, Id: id, CreatedAt: "2026-12-15T00:00:00", ChangedAt: "2026-12-15T00:00:00" },
       CategoryName: known?.CategoryName ?? "Kategorie", GroupName: known?.GroupName ?? "Gruppe", Anchor: "Active", Target: null,
       PersonName: null, Deadline: "NoDeadline", FactsheetsOnCategory: 1,
     };
