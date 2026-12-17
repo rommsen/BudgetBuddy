@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-17 11:24 -- Batch started: [design-system-mwbje]
+
+**Type:** Work / Batch start
+**Tasks:** design-system-mwbje - "Klickbares zeigt am PC den Hand-Cursor, Sprung-Zeilen (JumpRow) bekommen ein Hover wie die Zeilen in „Braucht dich“; ein Sweep-Invariant hält den Cursor für alle Seiten fest"
+**Parallel:** no (1 worker, einzige bereite Task)
+
+---
+
 ## 2026-12-17 11:21 -- Modeling / Captured: design-system-mwbje - "Klickbares zeigt am PC den Hand-Cursor, Sprung-Zeilen (JumpRow) bekommen ein Hover wie die Zeilen in „Braucht dich“; ein Sweep-Invariant hält den Cursor für alle Seiten fest"
 
 **Type:** Modeling / Capture
