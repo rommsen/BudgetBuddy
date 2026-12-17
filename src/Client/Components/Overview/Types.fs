@@ -76,9 +76,11 @@ type Model = {
     PinsSaving: Guid list option
     /// Das Sheet „Angepinnt“, `None` solange es zu ist.
     PinSheet: PinSheet option
-    /// BBs Reihenfolge der Kategorien (ADR 0088) für die Liste im Sheet, geholt beim ersten Öffnen. Ohne sie gilt
+    /// BBs Reihenfolge der Kategorien (ADR 0088) für die Liste im Sheet, gelesen bei jedem Öffnen. Ohne sie gilt
     /// die Folge des Monats.
     CategoryOrder: Guid list option
+    /// Nummer des zuletzt gestarteten Lesens der Reihenfolge. Nur dessen Antwort zählt, eine ältere fällt weg.
+    CategoryOrderRead: int
     /// Die Pins, wie die Übersicht sie zuletzt gezeigt hat (beim Betreten oder beim Schließen des Sheets). `None`, bis
     /// sie einmal geladen sind: ohne Vergleich leuchtet nichts.
     PinsSeen: Guid list option
@@ -113,6 +115,7 @@ let init : Model =
       PinsSaving = None
       PinSheet = None
       CategoryOrder = None
+      CategoryOrderRead = 0
       PinsSeen = None
       PinFlash = { Ids = Set.empty; Count = 0 }
       PinError = None }
@@ -167,7 +170,8 @@ type Msg =
     | PinMarkMoved of delta: int
     /// Enter aus der Suche: die markierte Zeile umschalten.
     | PinMarkedToggled
-    | CategoryOrderLoaded of Result<BudgetFrame, string>
+    /// Die Antwort auf das Lesen der Reihenfolge, mit der Nummer seines Starts (`CategoryOrderRead`).
+    | CategoryOrderLoaded of read: int * Result<BudgetFrame, string>
     /// Das Leuchten neu angepinnter Zeilen endet, mit seiner Zählung.
     | PinFlashEnded of count: int
 

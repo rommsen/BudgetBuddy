@@ -204,6 +204,9 @@ type Model = {
     Categories: RemoteData<YnabCategory list>
     /// Nummer des zuletzt gestarteten Abrufs der Kategorien. Nur dessen Antwort zählt, eine ältere fällt weg.
     CategoriesGeneration: int
+    /// Ein `LoadCategories` kam, während die Einstellungen luden oder gescheitert waren: `SettingsLoaded` liest die
+    /// Kategorien nach, auch wenn schon ein Stand da ist.
+    CategoriesAwaitSettings: bool
     Panel: Panel option
     /// Zählt die Anfragen zum Speichern; die Nummer bindet die Antwort an ihr Formular.
     SaveRequests: int

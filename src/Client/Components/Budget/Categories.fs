@@ -51,7 +51,10 @@ type Form =
       /// Welcher Aufruf abgelehnt wurde: Name und Gruppe stehen am Feld Name, Aktiv am Schalter.
       FailedCall: SaveCall option
       Deactivated: bool
-      GroupChoiceOpen: bool }
+      GroupChoiceOpen: bool
+      /// Der Stand beim Öffnen, für `inputChanged`: das Kategorie-Formular, auch während daraus „Neue Gruppe“ offen ist
+      /// (`ReturnTo`), sonst das Gruppen-Formular. Ein gelungenes Umschalten von „Aktiv“ gilt als gespeichert.
+      Opened: Editor }
     member form.IsSaving = form.Saving.IsSome
 
 /// Der Aufruf für die Reihenfolge einer Gruppe, der gerade läuft. `Next`: die zuletzt gewünschte Reihenfolge, die
@@ -200,7 +203,18 @@ let private groupsOf (model: Model) : ManagedCategoryGroup list =
     | _ -> []
 
 let private opened (editor: Editor) : Form option =
-    Some { Editor = editor; Saving = None; Error = None; FailedCall = None; Deactivated = false; GroupChoiceOpen = false }
+    Some { Editor = editor; Saving = None; Error = None; FailedCall = None; Deactivated = false; GroupChoiceOpen = false; Opened = editor }
+
+/// Der Stand beim Öffnen nach einem gelungenen Umschalten von „Aktiv“: der Schalter ist gespeichert, er zählt nicht mehr
+/// als Änderung.
+let private activeSettled (active: bool) (opened: Editor) : Editor =
+    match opened with
+    | EditingCategory editor -> EditingCategory { editor with Active = active; WasActive = active }
+    | EditingGroup editor -> EditingGroup { editor with Active = active; WasActive = active }
+
+/// Zurück im Kategorie-Formular aus „Neue Gruppe“: wie frisch geöffnet, aber mit dem Stand beim ersten Öffnen.
+let private returnedTo (form: Form) (editor: CategoryEditor) : Form option =
+    opened (EditingCategory editor) |> Option.map (fun f -> { f with Opened = form.Opened })
 
 /// Die zweite Zeile einer Gruppe in der Auswahl (Prototyp `cegroup`): die Zahl ihrer aktiven Kategorien.
 let categoryCountText (count: int) : string =
@@ -319,34 +333,41 @@ let private categoryEditorOf (group: ManagedCategoryGroup) (category: ManagedCat
       Active = category.Active
       WasActive = category.Active }
 
-/// Hat das offene Formular etwas, das ein Neuladen der App verlöre (factsheets-grmc9, ADR 0057 Punkt 3)? Ein laufendes
-/// Speichern oder ein Feld, das vom Stand beim Öffnen abweicht: bearbeiten gegenüber der Liste, neu gegenüber der
-/// Vorbelegung (leerer Name, erste aktive Gruppe, aktiv). Ein offenes, unverändertes Formular zählt nicht.
-let inputChanged (model: Model) : bool =
-    let groups = groupsOf model
-    let categoryChanged (editor: CategoryEditor) =
-        match editor.CategoryId with
-        | Some id ->
-            groups
-            |> List.exists (fun g -> g.Categories |> List.exists (fun c -> c.Id = id && categoryEditorOf g c = editor))
-            |> not
-        | None ->
-            let first = activeGroups groups |> List.tryHead |> Option.map (fun g -> g.Id)
-            editor.Name.Trim() <> "" || editor.GroupId <> first || not editor.Active
-    let groupChanged (editor: GroupEditor) =
+/// Weicht das Kategorie-Formular vom Stand beim Öffnen ab? Ein Name aus Leerzeichen zählt bei einer neuen Kategorie
+/// nicht.
+let private categoryChanged (opened: CategoryEditor) (editor: CategoryEditor) : bool =
+    match editor.CategoryId with
+    | Some _ -> editor <> opened
+    | None ->
+        editor.Name.Trim() <> opened.Name.Trim() || editor.GroupId <> opened.GroupId || editor.Active <> opened.Active
+
+/// Weicht das Formular vom Stand beim Öffnen ab? Gemessen am Schnappschuss `Opened`, nicht an der Liste: liest die Seite
+/// die Liste neu, während das Formular offen ist, bleibt ein unverändertes Formular unverändert.
+let private formChanged (form: Form) : bool =
+    match form.Editor, form.Opened with
+    | EditingCategory editor, EditingCategory opened -> categoryChanged opened editor
+    | EditingGroup editor, opened ->
         let own =
-            match editor.GroupId with
-            | Some id ->
-                match groups |> List.tryFind (fun g -> g.Id = id) with
-                | Some group -> group.Name <> editor.Name || group.Active <> editor.Active
-                | None -> true
-            | None -> editor.Name.Trim() <> "" || not editor.Active
-        own || editor.ReturnTo |> Option.exists categoryChanged
+            match editor.GroupId, opened with
+            | Some _, EditingGroup opened -> editor.Name <> opened.Name || editor.Active <> opened.Active
+            | Some _, EditingCategory _ -> true
+            | None, _ -> editor.Name.Trim() <> "" || not editor.Active
+        let behind =
+            match editor.ReturnTo, opened with
+            | Some returnTo, EditingCategory opened -> categoryChanged opened returnTo
+            | Some _, EditingGroup _ -> true
+            | None, _ -> false
+        own || behind
+    | EditingCategory _, EditingGroup _ -> true
+
+/// Hat das offene Formular etwas, das ein Neuladen der App verlöre (factsheets-grmc9, ADR 0057 Punkt 3)? Ein laufendes
+/// Speichern oder ein Feld, das vom Stand beim Öffnen abweicht (`formChanged`). Ein offenes, unverändertes Formular
+/// zählt nicht.
+let inputChanged (model: Model) : bool =
     match model.Form with
     | None -> false
     | Some form when form.IsSaving -> true
-    | Some { Editor = EditingCategory editor } -> categoryChanged editor
-    | Some { Editor = EditingGroup editor } -> groupChanged editor
+    | Some form -> formChanged form
 
 /// Darf ↑↓ zur nächsten Kategorie wechseln? Ohne Formular ja. Mit Formular nur, wenn es eine bestehende Kategorie
 /// unverändert zeigt und nicht speichert: sonst ginge die Eingabe verloren, und aus „Neue Kategorie“ und dem
@@ -354,10 +375,7 @@ let inputChanged (model: Model) : bool =
 let private canLeaveForm (model: Model) : bool =
     match model.Form with
     | None -> true
-    | Some form when form.IsSaving -> false
-    | Some { Editor = EditingCategory ({ CategoryId = Some id } as editor) } ->
-        groupsOf model
-        |> List.exists (fun g -> g.Categories |> List.exists (fun c -> c.Id = id && categoryEditorOf g c = editor))
+    | Some ({ Editor = EditingCategory { CategoryId = Some _ } } as form) -> not form.IsSaving && not (formChanged form)
     | Some _ -> false
 
 /// Die Tasten am PC über die gemeinsame Regel (`ListKeys.actionFor`, design-system-gcpws, F5): ↓ ohne offene
@@ -670,8 +688,8 @@ let private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMs
         // Während der Aufruf läuft, bleibt das Formular offen: sonst gingen ein Fehler oder nach dem Deaktivieren
         // Name und Gruppe verloren.
         | Some form when form.IsSaving -> model, Cmd.none, NoOp
-        | Some { Editor = EditingGroup { ReturnTo = Some editor } } ->
-            { model with Form = opened (EditingCategory editor) }, Cmd.none, NoOp
+        | Some ({ Editor = EditingGroup { ReturnTo = Some editor } } as form) ->
+            { model with Form = returnedTo form editor }, Cmd.none, NoOp
         | _ -> { model with Form = None }, Cmd.none, NoOp
     | CategorySaved result ->
         let isOwn =
@@ -693,12 +711,12 @@ let private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMs
     | GroupSaved (name, result) ->
         let own =
             match model.Form with
-            | Some { Editor = EditingGroup editor; Saving = Some SavingGroup } -> Some editor
+            | Some ({ Editor = EditingGroup editor; Saving = Some SavingGroup } as form) -> Some (form, editor)
             | _ -> None
         match result, own with
-        | Ok id, Some { ReturnTo = Some editor } ->
+        | Ok id, Some (form, { ReturnTo = Some editor }) ->
             // Zurück im Kategorie-Formular steht die neue Gruppe im Feld Gruppe, das Feld leuchtet kurz.
-            let back = withGroup id name { model with Form = opened (EditingCategory { editor with GroupId = Some id }) }
+            let back = withGroup id name { model with Form = returnedTo form { editor with GroupId = Some id } }
             let lit, flashCmd = marked GroupFieldLit back
             let reloaded, cmd = reload lit
             reloaded, Cmd.batch [ cmd; flashCmd ], NoOp
@@ -732,7 +750,11 @@ let private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMs
                     | Some id -> withActive id editor.Active model
                     | None -> model
                 let form' =
-                    { form with Editor = EditingCategory settled; Deactivated = not editor.Active; Saving = Some SavingCategory }
+                    { form with
+                        Editor = EditingCategory settled
+                        Deactivated = not editor.Active
+                        Saving = Some SavingCategory
+                        Opened = activeSettled editor.Active form.Opened }
                 match settled.GroupId, editor.CategoryId with
                 | Some groupId, _ when fieldsChanged (groupsOf model) settled ->
                     { changed with Form = Some form' },
@@ -812,7 +834,12 @@ let private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMs
                 let changed = withGroupActive id editor.Active model
                 if groupNameChanged (groupsOf model) settled then
                     // Der Schalter ging zuerst an BB, der Name geht danach nach YNAB.
-                    let form' = { form with Editor = EditingGroup settled; Deactivated = not editor.Active; Saving = Some SavingGroup }
+                    let form' =
+                        { form with
+                            Editor = EditingGroup settled
+                            Deactivated = not editor.Active
+                            Saving = Some SavingGroup
+                            Opened = activeSettled editor.Active form.Opened }
                     { changed with Form = Some form' }, saveGroupCmd { GroupId = Some id; Name = settled.Name }, NoOp
                 else
                     // Deaktiviert: der Eintrag steht im Bereich Deaktiviert; aktiviert: die Gruppe wieder an ihrer Stelle.

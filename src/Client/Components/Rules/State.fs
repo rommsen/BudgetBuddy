@@ -14,6 +14,7 @@ let init () : Model * Cmd<Msg> =
       LoadVersion = 0
       Categories = NotAsked
       CategoriesGeneration = 0
+      CategoriesAwaitSettings = false
       Panel = None
       SaveRequests = 0
       Reorder = ReorderIdle
