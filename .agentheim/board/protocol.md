@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-17 22:11 -- Batch started: [budgeting-tzvbs, budgeting-wjcqg, factsheets-rrdhb]
+
+**Type:** Work / Batch start
+**Tasks:** budgeting-tzvbs - "Nach „Minus ausgleichen“ und „decken“ rechnet das Feld Zugewiesen mit dem alten Wert", budgeting-wjcqg - "Regeln, die noch von der Übernahme aus YNAB ausgehen", factsheets-rrdhb - "Sprünge zwischen Steckbrief, Budget und Kassenbuch führen an die falsche Stelle"
+**Parallel:** yes (3 workers). budgeting-rfa0h und factsheets-grmc9 in der nächsten Welle (MAX_PARALLEL 3; beide ändern src/Client/State.fs wie factsheets-rrdhb, factsheets-grmc9 dazu inputActive wie budgeting-tzvbs). Danach factsheets-n5b2z.
+
+---
+
 ## 2026-12-17 22:05 -- Modeling / Promoted: factsheets-rrdhb - "Sprünge zwischen Steckbrief, Budget und Kassenbuch führen an die falsche Stelle"
 
 **Type:** Modeling / Promote
