@@ -173,6 +173,10 @@ Fixture oder ein Test, läuft das volle Gate. Auf `main` läuft vor dem Integrie
   steht kurz in der Antwort und in „Stand“ im Fahrplan. Ebenfalls nicht hinein: was ein Test oder Verifier schon
   belegt. Nach jedem work-Lauf bekommt jede sichtbare Änderung und jede Entscheidung nach (b) einen Punkt; gibt es
   keine, kommt kein Punkt dazu.
+  Jede Aussage eines Punkts über das heutige Verhalten von BB („zeigt X statt Y“) prüft der Conductor vorher am Code.
+  Ein Screenshot aus Sweep oder Fixtures zeigt die Testdaten: fehlt dort etwas (Kategorie nicht in der gemockten
+  Liste, Namen nicht geladen), sieht BB mit echten Daten anders aus. Der Punkt nennt dann den Code-Weg, nicht das Bild
+  (factsheets-zpdet: Kategorie-Chip zeigte im Fixture „Kategorie: 1“, in BB steht der Name).
 - Nur für ältere Skizzen als claude.ai-Artifact: Worker und Verifier können claude.ai-Artifacts nicht öffnen. Der
   Conductor liest die Skizze (`Artifact` read), legt ihre Dateien und einen Screenshot je Ansicht in den
   Scratchpad und gibt Worker, Verifier und `review-design` die Pfade mit. Die Task trägt ein Kriterium „Seite neben der Skizze verglichen, Abweichungen
