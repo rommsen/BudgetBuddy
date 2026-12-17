@@ -461,19 +461,34 @@ let private unclearTests =
         }
     ]
 
-/// Ein Weg, der eine Bewegung startet: Der Bericht hebt Miete um 12,30 gegenüber dem Stand in YNAB.
+/// Was in YNAB steht, wie die Aufzählung es kennt.
+type private Stand = { Rent: decimal; Food: decimal }
+
+/// Der Stand, mit dem jeder Weg beginnt.
+let private startStand : Stand = { Rent = 900m; Food = 900m }
+
+/// Ein Weg, der eine Bewegung startet: Der Bericht hebt Miete um 12,30 gegenüber dem Stand in YNAB (`rentFilled`), nur
+/// „Minus ausgleichen“ senkt Lebensmittel. Antwort und Abbruch tragen bei den Wegen über `assignMany` die Nummer des
+/// Aufrufs, sie kommt aus dem Modell nach dem Start.
 type private MoveWay =
     { Name: string
       Base: Model
       /// Macht den Start möglich. Der Dialog deckt das Feld ab, eine Eingabe entsteht davor.
       Arm: Model -> Model
       Start: Msg
-      Landed: decimal -> Msg
-      Lost: Msg }
+      /// Der Stand, nachdem die Bewegung geschrieben ist.
+      Moved: Stand -> Stand
+      Landed: Model -> Stand -> Msg
+      Lost: Model -> Msg
+      /// Was nur auf diesem Weg dazukommt, etwa Schließen und Öffnen seines Sheets.
+      Extra: Model -> (string * Msg) list }
+
+let private rentFilled (stand: Stand) : Stand = { stand with Rent = stand.Rent + 12.3m }
+let private noExtra (_: Model) : (string * Msg) list = []
 
 let private moveWays : MoveWay list =
-    let reportFrom (stand: decimal) : ApplyReport =
-        { ApplicationId = "app-2"; Month = monthKey; Lines = [ line rent stand (stand + 12.3m) Written ]; ActualToBeBudgeted = None }
+    let reportFrom (stand: Stand) : ApplyReport =
+        { ApplicationId = "app-2"; Month = monthKey; Lines = [ line rent stand.Rent (stand.Rent + 12.3m) Written ]; ActualToBeBudgeted = None }
     let targetLine : TargetLine =
         { CategoryId = rent.Id
           CategoryName = rent.Name
@@ -484,32 +499,40 @@ let private moveWays : MoveWay list =
           Target = None }
     let preview : TargetPreview =
         { Month = monthKey; Lines = [ targetLine ]; Skipped = []; Total = eur 12.3m; ToBeBudgeted = eur 100m; ToBeBudgetedAfter = eur 87.7m; CommandId = None }
-    let failedReport = { reportFrom 900m with Lines = [ line rent 900m 912.3m (Failed "weg") ] }
+    let failedReport = { reportFrom startStand with Lines = [ line rent 900m 912.3m (Failed "weg") ] }
     // Zwei Zeilen: Eine Verschiebung bleibt offen, wenn dieselbe Kategorie neu zugewiesen wird (E1).
     [ { Name = "Erneut senden"
         Base = run [ CoverMissing; answered [ line food 900m 900m Written; line rent 900m 912.3m (Failed "weg") ] ] onRent
         Arm = id
         Start = RetryMove "app-2"
-        Landed = fun stand -> MoveRetried ("app-2", Ok (reportFrom stand))
-        Lost = MoveRetried ("app-2", Error "weg") }
+        Moved = rentFilled
+        Landed = fun _ stand -> MoveRetried ("app-2", Ok (reportFrom stand))
+        Lost = fun _ -> MoveRetried ("app-2", Error "weg")
+        Extra = noExtra }
       { Name = "Übernehmen"
         Base = onRent
         Arm = fun model -> { model with Targets = PreviewReady (Components.Budget.Targets.previewShownOf preview) }
         Start = ConfirmTargets
-        Landed = fun stand -> TargetsApplied (Ok (Applied (reportFrom stand)))
-        Lost = TargetsApplyLost "weg" }
+        Moved = rentFilled
+        Landed = fun _ stand -> TargetsApplied (Ok (Applied (reportFrom stand)))
+        Lost = fun _ -> TargetsApplyLost "weg"
+        Extra = noExtra }
       { Name = "Fehlgeschlagene erneut senden"
         Base = onRent
         Arm = fun model -> { model with Targets = ApplyDone { Sent = preview; Report = failedReport; Retrying = false; RetryError = None } }
         Start = RetryFailed
-        Landed = fun stand -> TargetsRetried (Ok (reportFrom stand))
-        Lost = TargetsRetried (Error "weg") }
+        Moved = rentFilled
+        Landed = fun _ stand -> TargetsRetried (Ok (reportFrom stand))
+        Lost = fun _ -> TargetsRetried (Error "weg")
+        Extra = noExtra }
       { Name = "Holen"
         Base = run [ SwitchMoneyMode TakeMode; TransferAmountChanged "12,30"; PickCounterpart ToBeBudgetedSide ] onRent
         Arm = id
         Start = ConfirmTransfer
-        Landed = fun stand -> MoveAnswered (Ok (reportFrom stand))
-        Lost = MoveCallLost "weg" }
+        Moved = rentFilled
+        Landed = fun _ stand -> MoveAnswered (Ok (reportFrom stand))
+        Lost = fun _ -> MoveCallLost "weg"
+        Extra = noExtra }
       // budgeting-dgrp7, Review-Fund: "Erneut senden" an der Markierung "noch nicht in YNAB" lief ohne
       // Laufzustand. Zuweisen, Verschieben und Fehlbetrag blieben während des Aufrufs offen (ADR 0078 Punkt 5),
       // ein Doppeltipp sendete zweimal.
@@ -517,8 +540,32 @@ let private moveWays : MoveWay list =
         Base = markedRent
         Arm = id
         Start = RetryMove markedId
-        Landed = fun stand -> MoveRetried (markedId, Ok { reportFrom stand with ApplicationId = markedId })
-        Lost = MoveRetried (markedId, Error "weg") } ]
+        Moved = rentFilled
+        Landed = fun _ stand -> MoveRetried (markedId, Ok { reportFrom stand with ApplicationId = markedId })
+        Lost = fun _ -> MoveRetried (markedId, Error "weg")
+        Extra = noExtra }
+      // budgeting-tzvbs: die Wege über `assignMany` sperrten weder das Feld noch andere Bewegungen, und ihr Bericht stand
+      // erst nach dem Neu-Lesen im Monat.
+      { Name = "decken"
+        Base = onRent
+        Arm = fun model -> { model with Explanation = Some (Components.Budget.Overspent.openExplanation monthKey) }
+        Start = ExplanationMsg Components.Budget.Overspent.Cover
+        Moved = rentFilled
+        Landed = fun model stand -> ExplanationMsg (Components.Budget.Overspent.CoverAnswered (model.CoverCalls, Ok (reportFrom stand)))
+        Lost = fun model -> ExplanationMsg (Components.Budget.Overspent.CoverCallLost model.CoverCalls)
+        Extra = fun model -> [ (if model.Explanation.IsSome then "Erklärung zu" else "Erklärung auf"), ToggleExplanation ] }
+      { Name = "Minus ausgleichen"
+        Base = onRent
+        Arm = fun model ->
+            { model with
+                Balance = Some { Components.Budget.Balance.openSheet monthKey with Texts = Map.ofList [ food.Id, "12,30" ] } }
+        Start = BalanceMsg Components.Budget.Balance.Submit
+        Moved = fun stand -> { stand with Food = stand.Food - 12.3m }
+        Landed = fun model stand ->
+            let report = { reportFrom stand with Lines = [ line food stand.Food (stand.Food - 12.3m) Written ] }
+            BalanceMsg (Components.Budget.Balance.Answered (model.BalanceCalls, Ok report))
+        Lost = fun model -> BalanceMsg (Components.Budget.Balance.CallLost (model.BalanceCalls, "weg"))
+        Extra = fun model -> if model.Balance.IsSome then [ "Sheet zu", BalanceMsg Components.Budget.Balance.Close ] else [] } ]
 
 /// Der Stand in YNAB als Monat.
 let private monthWith (stand: decimal) : BudgetMonth =
@@ -531,9 +578,11 @@ let private coverWay : MoveWay =
       Base = onRent
       Arm = id
       Start = CoverMissing
-      Landed = fun stand ->
-        MoveAnswered (Ok { ApplicationId = "app-2"; Month = monthKey; Lines = [ line rent stand (stand + 12.3m) Written ]; ActualToBeBudgeted = None })
-      Lost = MoveCallLost "weg" }
+      Moved = rentFilled
+      Landed = fun _ stand ->
+        MoveAnswered (Ok { ApplicationId = "app-2"; Month = monthKey; Lines = [ line rent stand.Rent (stand.Rent + 12.3m) Written ]; ActualToBeBudgeted = None })
+      Lost = fun _ -> MoveCallLost "weg"
+      Extra = noExtra }
 
 let private assignDone (_: Model) : Msg =
     AssignAnswered (Ok { ApplicationId = "a"; Month = monthKey; Lines = []; ActualToBeBudgeted = None })
@@ -545,10 +594,9 @@ let private moveWalks : (MoveWay * int * int) list =
       moveWays[1], 7, 60
       moveWays[2], 7, 60
       moveWays[3], 6, 400
-      moveWays[4], 6, 400 ]
-
-/// Was in YNAB steht, wie die Aufzählung es kennt.
-type private Stand = { Rent: decimal; Food: decimal }
+      moveWays[4], 6, 400
+      moveWays[5], 6, 400
+      moveWays[6], 6, 400 ]
 
 /// Wo die Aufzählung steht: Stand in YNAB und ob eine Bewegung auf ihre Antwort wartet. Der Merker ist
 /// eigen: Der Test soll nicht dem Prädikat glauben, das er prüft.
@@ -562,7 +610,7 @@ let private monthAt (stand: Stand) : BudgetMonth =
 /// Alle Ereignisse, die in diesem Zustand kommen können, mit dem Stand danach.
 let private events (way: MoveWay) (model: Model) (state: WalkState) : (string * Msg * Stand) list =
     let stand = state.Stand
-    let landed = { stand with Rent = stand.Rent + 12.3m }
+    let landed = way.Moved stand
     let withoutRent = monthOf 100m [ { food with Assigned = eur stand.Food }; trip ]
     [ "Schritt", AssignStepped 10m, stand
       "Tippen", typed "+5", stand
@@ -581,9 +629,11 @@ let private events (way: MoveWay) (model: Model) (state: WalkState) : (string * 
       if model.Targets <> TargetsClosed then
           "Dialog zu", CloseTargets, stand
       if state.Pending then
-          "Antwort", way.Landed stand.Rent, landed
+          "Antwort", way.Landed model stand, landed
           // Ein abgebrochener Aufruf gilt als angekommen.
-          "Abbruch", way.Lost, landed
+          "Abbruch", way.Lost model, landed
+      for name, msg in way.Extra model do
+          name, msg, stand
       match model.AssignQueue with
       | head :: _ ->
           let written =
@@ -629,7 +679,7 @@ let private walk (way: MoveWay) (depth: int) : int =
                 visited[key] <- left - 1
                 go (left - 1) path' after state' moved'
     let start = way.Arm way.Base
-    go depth [] start { Stand = { Rent = 900m; Food = 900m }; Pending = false } false
+    go depth [] start { Stand = startStand; Pending = false } false
     writes
 
 let private settledTests =
@@ -646,7 +696,9 @@ let private settledTests =
                 Expect.isNone (tabOf saved).Entry way.Name
                 Expect.isFalse (canStartMove saved) $"{way.Name}: Knopf gesperrt"
                 Expect.isFalse (moveRunning (run [ way.Start ] saved)) $"{way.Name}: zweiter Tipp"
-                let idle = run [ assignDone saved ] saved
+                let written = run [ assignDone saved ] saved
+                // „decken“ rechnet nur aus einem neu gelesenen Monat.
+                let idle = run [ Reloaded (written.MonthGeneration, Ok (monthOfModel saved)) ] written
                 Expect.isTrue (canStartMove idle) $"{way.Name}: Knopf frei"
                 Expect.isFalse (moveRunning idle) $"{way.Name}: kein Nachholen"
                 Expect.isTrue (moveRunning (run [ way.Start ] idle)) $"{way.Name}: startet")
@@ -726,10 +778,10 @@ let private settledTests =
                 Expect.isTrue (moveRunning away) $"{way.Name}: läuft weiter"
                 let tried = run [ SelectCategory rent.Id; AssignStepped 10m; AssignFieldLeft ] away
                 Expect.isEmpty tried.AssignQueue way.Name
-                Expect.isFalse (moveRunning (run [ way.Landed 900m ] tried)) $"{way.Name}: Antwort")
+                Expect.isFalse (moveRunning (run [ way.Landed tried startStand ] tried)) $"{way.Name}: Antwort")
             let covered = run [ CoverMissing; PageLeft; PageEntered; SelectCategory rent.Id; AssignStepped 10m; AssignFieldLeft ] onRent
             Expect.isEmpty covered.AssignQueue "Fehlbetrag"
-            let model, external = update (coverWay.Landed 900m) covered
+            let model, external = update (coverWay.Landed covered startStand) covered
             Expect.isFalse (moveRunning model) "beendet"
             // Die Auswahl wartete auf das Ende des Aufrufs, das Sheet ist zu: die Leiste nennt beide Seiten.
             Expect.equal (model.SheetLine, external) (None, ShowToast ("12,30 € von Zu verteilen nach Miete", ToastSuccess)) "Leiste"
@@ -745,6 +797,13 @@ let private settledTests =
             let back = run [ Reloaded (gone.MonthGeneration, Ok rentMonth); SelectCategory rent.Id; AssignStepped 10m; AssignFieldLeft ] gone
             Expect.isEmpty back.AssignQueue "nichts geschrieben"
             Expect.isFalse (moveRunning (run [ answered [ line rent 900m 912.3m Written ] ] back)) "die Antwort beendet ihn"
+        }
+        // Wie Holen und Abgeben: der gezeigte Stand gilt erst wieder, wenn der Dialog mit dem Bericht zu ist.
+        test "Solange der Bericht von Targets anwenden offen ist, starten decken und Minus ausgleichen nicht" {
+            for way in moveWays |> List.skip 5 do
+                let reportOpen = { way.Arm way.Base with Targets = (moveWays[2].Arm onRent).Targets }
+                Expect.isFalse (moveRunning (run [ way.Start ] reportOpen)) way.Name
+                Expect.isTrue (moveRunning (run [ way.Start ] (way.Arm way.Base))) $"{way.Name}: ohne Dialog"
         }
         test "Ohne laufenden Aufruf beginnt die Seite beim Betreten neu" {
             let model = run [ PageEntered ] onRent
@@ -994,6 +1053,16 @@ let private activeTests =
             Expect.isTrue (inputActive (run [ SwitchMoneyMode TakeMode; PickCounterpart ToBeBudgetedSide ] onFood)) "Gegenseite"
             Expect.isTrue (inputActive (sending ())) "Aufruf"
             Expect.isTrue (inputActive (run [ typed "+1"; AssignFieldLeft ] onFood)) "Schlange"
+        }
+        // budgeting-tzvbs: „decken“ und „Minus ausgleichen“ zählten nicht, die App lud mitten im Aufruf neu.
+        test "Jede laufende Bewegung zählt, auch bei geschlossenem Sheet, bis zu ihrer Antwort" {
+            for way in moveWays do
+                let running = run [ way.Start; CloseInspector; CloseExplanation; BalanceMsg Components.Budget.Balance.Close ] (way.Arm way.Base)
+                Expect.isTrue (inputActive running) $"{way.Name}: läuft"
+            for way in moveWays |> List.skip 5 do
+                let running = run [ way.Start; CloseInspector; CloseExplanation; BalanceMsg Components.Budget.Balance.Close ] (way.Arm way.Base)
+                Expect.isFalse (inputActive (run [ way.Landed running startStand ] running)) $"{way.Name}: Antwort"
+                Expect.isFalse (inputActive (run [ way.Lost running ] running)) $"{way.Name}: Abbruch"
         }
     ]
 

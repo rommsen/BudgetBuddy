@@ -588,6 +588,30 @@ let closesExplanation (msg: Msg) : bool =
         | OpenCategoryAdmin -> true
         | _ -> false)
 
+/// Startet die Nachricht einen Aufruf von `assignMany` (oder sein „Erneut senden“)?
+let private startsAssignMany (msg: Msg) (model: Model) : bool =
+    match msg with
+    | BalanceMsg inner -> Components.Budget.Balance.startsCall model.Balance inner
+    | ExplanationMsg inner -> Components.Budget.Overspent.startsCall inner
+    | _ -> false
+
+/// Der laufende Aufruf nach einer Antwort: frei gibt ihn nur die Antwort mit seiner Nummer, auch wenn das Sheet
+/// inzwischen zu ist.
+let private pendingAfter (answer: (int * Result<ApplyReport, string> option) option) (pending: int option) : int option =
+    match answer with
+    | Some (call, _) when pending = Some call -> None
+    | _ -> pending
+
+/// Was die Antwort eines `assignMany` sofort am Monat ändert (budgeting-tzvbs): ein Bericht steht mit seinen geschriebenen
+/// Zeilen da, bevor das Neu-Lesen startet, auch bei geschlossenem Sheet. Sonst nähme die nächste absolute Zuweisung ihn
+/// zurück (ADR 0078 Punkt 5). Nach einem Abbruch ist der Stand unklar.
+let private settleAssignMany (answer: (int * Result<ApplyReport, string> option) option) (model: Model) : Model =
+    match answer with
+    | Some (_, Some (Ok report)) -> withReport report model
+    | Some (_, None) -> { model with Freshness = MonthUnclear }
+    | Some (_, Some (Error _))
+    | None -> model
+
 /// Ein Klick auf eine Ursache (budgeting-hv4t8): ohne Kategorie ins Kassenbuch, eine Kategorie der Liste wählen mit Tab
 /// Geld im Modus Zuweisen wie „Braucht dich“ (liegt sie im Vormonat, erst die Auswahl, dann der Monatswechsel; die Auswahl
 /// bleibt beim Wechsel stehen), eine ausgeblendete öffnet Kategorien verwalten, eine gelöschte tut nichts.
@@ -1008,12 +1032,21 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         match openBalance model with
         | opened, Some answer -> opened, recentCmd answer, NoOp
         | opened, None -> opened, Cmd.none, NoOp
+    // Wie Holen und Abgeben: kein Auftrag, solange der Bericht von Targets anwenden offen ist.
+    | BalanceMsg _
+    | ExplanationMsg _ when startsAssignMany msg model && not (canSend model) -> model, Cmd.none, NoOp
     | BalanceMsg balanceMsg ->
         let ctx = balanceContext model
         let sheet, effects = Components.Budget.Balance.update ctx balanceMsg model.Balance
         let sends =
             balanceCmdsWith (fun month request -> Api.budget.assignMany month request) (fun id -> Api.budget.retryFailedTargets id) effects
-        let answered = { model with Balance = sheet; BalanceCalls = (if sends.IsEmpty then model.BalanceCalls else ctx.NextCall) }
+        let answer = Components.Budget.Balance.answeredCall balanceMsg
+        let answered =
+            { model with
+                Balance = sheet
+                BalanceCalls = (if sends.IsEmpty then model.BalanceCalls else ctx.NextCall)
+                BalancePending = (if sends.IsEmpty then pendingAfter answer model.BalancePending else Some ctx.NextCall) }
+            |> settleAssignMany answer
         // Eine Antwort, deren Sheet zu ist, steht als Meldung am nächsten Platz (budgeting-vk926).
         let external =
             effects
@@ -1021,10 +1054,8 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             |> Option.defaultValue NoOp
         // Ein Bericht mit geschriebener Zeile im letzten Monat kann das Fenster geöffnet haben (ADR 0074).
         let frameDue =
-            match balanceMsg with
-            | Components.Budget.Balance.Answered (_, result)
-            | Components.Budget.Balance.Retried (_, result)
-            | Components.Budget.Balance.UndoAnswered (_, result) -> frameDueAfterAnswer result model
+            match answer with
+            | Some (_, Some result) -> frameDueAfterAnswer result model
             | _ -> false
         if effects |> List.contains Components.Budget.Balance.MonthStale then
             let rereading, how = rereadMonth answered
@@ -1044,27 +1075,20 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         let state, effects =
             Components.Budget.Overspent.update (explanationCoverMonth model) next explanationMsg model.Explanation
         let sends = explanationCmdsWith (fun month request -> Api.budget.assignMany month request) effects
-        // Der laufende Aufruf endet mit seiner Antwort, auch wenn die Erklärung inzwischen zu ist.
-        let pending =
-            match explanationMsg with
-            | Components.Budget.Overspent.CoverAnswered (call, _)
-            | Components.Budget.Overspent.CoverCallLost call
-            | Components.Budget.Overspent.UndoAnswered (call, _)
-            | Components.Budget.Overspent.UndoLost call when model.CoverPending = Some call -> None
-            | _ -> model.CoverPending
+        let answer = Components.Budget.Overspent.answeredCall explanationMsg
         let answered =
             { model with
                 Explanation = state
                 CoverCalls = (if sends.IsEmpty then model.CoverCalls else next)
-                CoverPending = (if sends.IsEmpty then pending else Some next) }
+                CoverPending = (if sends.IsEmpty then pendingAfter answer model.CoverPending else Some next) }
+            |> settleAssignMany answer
         let external =
             effects
             |> List.tryPick (function Components.Budget.Overspent.LineAfterClose result -> Some (explanationLine result) | _ -> None)
             |> Option.defaultValue NoOp
         let frameDue =
-            match explanationMsg with
-            | Components.Budget.Overspent.CoverAnswered (_, result)
-            | Components.Budget.Overspent.UndoAnswered (_, result) -> frameDueAfterAnswer result model
+            match answer with
+            | Some (_, Some result) -> frameDueAfterAnswer result model
             | _ -> false
         if effects |> List.contains Components.Budget.Overspent.Reread then
             let rereading, how = rereadMonth answered
@@ -1103,7 +1127,7 @@ type MsgRoute =
     | Leaves
     /// Der Inspektor ist schon verlassen: speichert vorher, lässt sich aber nicht aufhalten.
     | Left
-    /// Ändert das Feld Zugewiesen: wartet auf einen laufenden Aufruf.
+    /// Ändert das Feld Zugewiesen: wartet auf jede laufende Bewegung, auch auf „Minus ausgleichen“ und „decken“.
     | TouchesField
     | Free
 
@@ -1115,6 +1139,9 @@ let private routeOf (msg: Msg) (model: Model) : MsgRoute =
     | RetryFailed
     | UndoMove
     | ConfirmTransfer -> MsgRoute.StartsMove
+    // Nur die startenden Nachrichten: Felder, Suche, „Rest“, „Fertig“, Schließen und Antworten hängen nicht daran.
+    | BalanceMsg _
+    | ExplanationMsg _ -> if startsAssignMany msg model then MsgRoute.StartsMove else MsgRoute.Free
     // Am PC wählt das Feld die erste überzogene Zeile, das verlässt den Inspektor.
     | CoverOverdrawn true
     | NeedsYouCategoryClicked _
@@ -1253,9 +1280,7 @@ let private routeOf (msg: Msg) (model: Model) : MsgRoute =
     | CancelRemoveCheckTarget
     | OpenEntryInLedger _
     | ToggleExplanation
-    | CloseExplanation
-    | ExplanationMsg _
-    | BalanceMsg _ -> MsgRoute.Free
+    | CloseExplanation -> MsgRoute.Free
     // Wie ein Kategoriewechsel: die offene Eingabe im Inspektor wird gespeichert, dann schließt er.
     | OpenBalance -> MsgRoute.Leaves
 
@@ -1331,6 +1356,8 @@ let endsSheetLine (msg: Msg) : bool =
     | SaveTarget
     | AskRemoveTarget
     | ConfirmRemoveTarget -> true
+    // „decken“ steht am PC neben dem offenen Inspektor: eine gelbe Zeile aus einem gesperrten Tipp endet mit dem nächsten.
+    | ExplanationMsg inner -> Components.Budget.Overspent.startsCall inner
     | _ -> false
 
 /// Steht das Sheet (am PC das Panel) offen? Die Auswahl wartet nicht auf eine Rückkehr von einer anderen Seite.
@@ -1401,8 +1428,8 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
         match routeOf msg model with
         | MsgRoute.StartsMove -> startMove msg model
         | MsgRoute.Left when busy -> transition msg model
-        | MsgRoute.Leaves
-        | MsgRoute.TouchesField when busy -> model, Cmd.none, NoOp
+        | MsgRoute.Leaves when busy -> model, Cmd.none, NoOp
+        | MsgRoute.TouchesField when assignFieldWaits model -> model, Cmd.none, NoOp
         | MsgRoute.Leaves
         | MsgRoute.Left -> leaveThen msg model
         | MsgRoute.TouchesField

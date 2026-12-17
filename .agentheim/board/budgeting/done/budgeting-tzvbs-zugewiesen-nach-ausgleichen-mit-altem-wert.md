@@ -1,7 +1,7 @@
 ---
 id: budgeting-tzvbs
 title: "Nach „Minus ausgleichen“ und „decken“ rechnet das Feld Zugewiesen mit dem alten Wert"
-status: doing
+status: done
 type: bug
 context: budgeting
 created: 2026-12-17
@@ -53,3 +53,47 @@ Refinement 2026-12-17: Beide Befunde am Code nachgelesen, sie gelten.
 - Keine neue Meldung, kein neuer Text, keine Skizze nötig. Der Server bleibt unverändert.
 - README beim Integrieren nachziehen: **Veralteter Monat** (`withReport` gilt auch für `assignMany`), **Ausgleichen**, **Decken aus Zu verteilen**.
 - Wie oft die Reihenfolge am Server heute so ausfällt, dass das Decken verloren geht, ist ungeprüft.
+
+## Outcome
+
+Beide Befunde aus G1 sind behoben. Der Server ist unverändert, es gibt keinen neuen Text, keine neue Meldung und keine Skizze. `./verify.sh` im Worktree auf dem Endstand: `VERIFY: PASS (dotnet 7670 grün, node 539 grün, dotnet build, npm run build, guard:classes, guard:tokens grün)`. README_DELTA: `npm run check:readme-delta -- --bc budgeting` endet mit Exit 0, „Ganz nachlesen: keine Einträge“.
+
+**Bericht sofort im Monat** (`src/Client/Components/Budget/State.fs`)
+- `settleAssignMany` trägt jeden Bericht aus `BalanceMsg` und `ExplanationMsg` (Zurücknehmen, „Erneut senden“ im Sheet, beide Rückgängig, Decken) mit `withReport` in den Monat ein, bevor `rereadMonth` startet. Das gilt auch bei geschlossenem Sheet oder geschlossener Erklärung. Ein Bericht für einen anderen Monat ändert nichts (`withReport` prüft den Monat).
+- Welcher Aufruf mit welchem Ergebnis endet, liefern die reinen Funktionen `Balance.answeredCall` und `Overspent.answeredCall`. Daraus kommen auch `frameDue` und die Freigabe des laufenden Aufrufs (`pendingAfter`).
+
+**Sperre während des Aufrufs** (`Moves.fs`, `Types.fs`, `State.fs`)
+- Neues Feld `BalancePending` nach dem Vorbild von `CoverPending`: der laufende Aufruf des Sheets, der auch das Schließen überdauert. Frei gibt ihn nur die Antwort mit seiner Nummer.
+- `moveRunning` zählt jetzt auch `BalancePending` und `CoverPending`. Darüber sperren `moveGate`, `canStartMove`, `canSend` und `canCover` alle anderen Bewegungen: Holen, Abgeben, Fehlbetrag, Targets anwenden, Erneut senden und den jeweils anderen `assignMany`-Weg. Auch `inputActive` zählt sie, die App lädt also nicht neu.
+- `inspectorBusy` rechnet über `gateWhile holdingMoveRunning`, ohne die beiden `assignMany`-Wege. Wie die Notes verlangen, bleiben Monat, Kategorie, Schließen und Seite also frei (budgeting-vk926). Das Feld sperrt die neue Funktion `assignFieldWaits` (Route `TouchesField` in `update`) zusammen mit `assignFieldReadOnly`.
+- `routeOf`: Nur die startenden Nachrichten laufen auf `StartsMove`, also `Balance.startsCall` (Submit vor dem Lauf, RetryFailedLines, UndoRun) und `Overspent.startsCall` (Cover, UndoCover). Damit gilt für sie `startMove`: Eine offene Eingabe wird zuerst gespeichert. Wartet die Schlange, geht nichts hinaus und `moveBlockedText` erscheint gelb. „Fertig“, Schließen, Suche, Felder, „Rest“ und Antworten bleiben `Free`. Ist der Bericht von Targets anwenden offen, startet kein `assignMany` (`canSend`, wie bei Holen). `endsSheetLine` beendet die gelbe Zeile mit dem nächsten Tipp auf „decken“.
+
+**Abbruch eines `assignMany`**: Ein Abbruch setzt `Freshness = MonthUnclear` (neuer Fall in `MonthFreshness`). Bis ein Neu-Lesen gelingt, ist das Feld Zugewiesen schreibgeschützt (`editEntry`, `assignFieldReadOnly`). `awaitFreshMonth` hält den unklaren Stand, und `pauseNeedsReread` prüft jetzt `<> MonthRead`.
+
+**Tests**
+- `src/Tests/BalanceClientTests.fs`, neue Listen „Der Bericht steht sofort im Monat“ und „Start nur bei ruhendem Zuweisen“.
+- `src/Tests/OverspentClientTests.fs`, neue Liste „Der Bericht steht sofort im Monat“.
+- `src/Tests/MoveMoneyClientTests.fs`: `moveWays` hat die Wege „decken“ und „Minus ausgleichen“ mit dem vorhandenen Orakel. `MoveWay` trägt dafür `Moved`, ein `Landed`/`Lost` mit Modell (Nummer des Aufrufs) und `Extra` (Sheet zu und auf). Neu sind außerdem ein Test zu `inputActive` und einer zum offenen Bericht von Targets anwenden.
+- Der Test „Eine Antwort gilt nur ihrem Aufruf …“ (`BalanceClientTests.fs`) prüft die Nummer je Aufruf jetzt am reinen `Balance.update`, wie die Notes verlangen.
+
+**Rot vor dem Fix** (Lauf mit den neuen Tests, ohne Produktionsänderung, 22 rot):
+- „100 € zugewiesen, 92 € zurückgenommen, dann „+10“: 18 €, nicht 110 €“: expected 18M, actual 110M.
+- „58 € gedeckt, dann „+10“: 68 €, nicht 10 €“: expected 68M, actual 10M.
+- Beide Rückgängig: expected 110M, actual 18M bzw. expected 10M, actual 68M.
+- „Keine Reihenfolge schreibt einen Wert, der von einem Stand vor der Bewegung rechnet“ für „decken“: „Eingabe beim Start: Schritt, …, Start“.
+- Dazu die Sperr- und Gate-Tests („kein Auftrag“, „Ein zweiter Lauf startet nicht …“, „Jede laufende Bewegung zählt …“).
+
+**Gegenprobe** (je Mutant zurückgedreht und neu gebaut, alle getötet):
+- `withReport` entfernt: 6 rot.
+- `canSend`-Guard entfernt: 1 rot.
+- `inspectorBusy` mit `moveRunning`: 5 rot, darunter die Intakt-Tests aus budgeting-vk926.
+- `inputActive` ohne `moveRunning`: 1 rot.
+- Feld wartet nicht auf `assignMany`: 3 rot.
+
+**Vom Worker entschieden**
+- Abbruch eines `assignMany`: Liste und Sheet bleiben stehen, der Monat ist `MonthUnclear`, das Feld ist bis zum Neu-Lesen schreibgeschützt. Die Task ließ offen, ob statt dessen wie bei anderen Abbrüchen `Loading` kommt. Mit `Loading` verschwände das Sheet samt gelber Zeile „Unklar, ob …“ und käme erst nach dem Neu-Lesen wieder, bei Netzausfall stünde die Fehlerkarte. Die Task verlangt „die Antwort steht danach am nächsten Platz wie heute“. Im README unter **Veralteter Monat** als Ausnahme festgehalten. Holen und Abgeben (relativ) sind nach dem Abbruch frei, der Fehlbetrag-Knopf nicht (`MonthRead`).
+- Die gelbe Sperrmeldung aus Sheet und Erklärung geht wie bei jeder Bewegung über `lineOf` an den nächsten Platz: im offenen Inspektor als Zeile, sonst in der Leiste, am PC als Toast.
+
+**Kann:**
+- Am Handy liegt die Leiste unter dem Sheet „Minus ausgleichen“ und unter dem Sheet der Erklärung (styles.css: Sheets z 60). Die gelbe Sperrmeldung nach einem Tipp bei wartender Zuweisung ist dort erst nach dem Schließen zu sehen. Selten, weil die Schlange beim Öffnen meist leer ist.
+- Nach einem abgebrochenen „Zurücknehmen“ ist der Knopf im Sheet bis zum Neu-Lesen wieder frei, ein zweiter Tipp nähme relativ ein zweites Mal zurück. Das war schon vor dieser Task so.
