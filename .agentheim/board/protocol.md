@@ -5,6 +5,25 @@ Newest entries on top.
 
 ---
 
+## 2026-12-17 21:59 -- Modeling / Refined: budgeting-wjcqg - Regeln, die noch von der Übernahme aus YNAB ausgehen
+
+**Type:** Modeling / Refine
+**BC:** budgeting
+**Status after:** todo
+**Summary:** Kriterien für alle sechs Befunde. Roman hat entschieden: Ein leerer Monat nach dem Anker zählt bei „Zurücklegen“ als Zugewiesen 0.
+**ADRs written:** 0084 Nachtrag 2026-12-17
+
+---
+
+## 2026-12-17 21:59 -- Modeling / Refined: budgeting-tzvbs - Nach „Minus ausgleichen“ und „decken“ rechnet das Feld Zugewiesen mit dem alten Wert
+
+**Type:** Modeling / Refine
+**BC:** budgeting
+**Status after:** todo
+**Summary:** Kriterien für Bericht sofort im Monat und Sperre während des Aufrufs. Monatswechsel und Schließen bleiben dabei möglich (budgeting-vk926), deshalb nicht einfach `moveRunning` erweitern.
+
+---
+
 ## 2026-12-17 21:40 -- Capture / Captured: factsheets-rrdhb - "Sprünge zwischen Steckbrief, Budget und Kassenbuch führen an die falsche Stelle"
 
 **Type:** Capture
