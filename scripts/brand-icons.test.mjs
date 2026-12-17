@@ -8,11 +8,14 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import zlib from "node:zlib";
 import {
   BACKGROUND,
   buildIco,
   checkMaster,
   contentBox,
+  embeddedPngSvg,
+  encodePng,
   flattenBackground,
   readImageSize,
   resample,
@@ -45,10 +48,12 @@ test("ein Master unter 2048 px oder nicht quadratisch wird mit Name und Maßen a
 });
 
 test("die Maße kommen aus dem Kopf von JPEG und PNG", () => {
-  // JPEG: SOI, ein APP0-Segment, dann SOF0 mit Höhe 300 und Breite 200.
+  // JPEG: SOI, ein APP0- und ein DHT-Segment (DHT liegt im Bereich der Frame-Marker, ist aber keiner), dann SOF0
+  // mit Höhe 300 und Breite 200.
   const jpeg = Buffer.from([
     0xff, 0xd8,
     0xff, 0xe0, 0x00, 0x04, 0x00, 0x00,
+    0xff, 0xc4, 0x00, 0x06, 0x00, 0x09, 0x00, 0x07,
     0xff, 0xc0, 0x00, 0x0b, 0x08, 0x01, 0x2c, 0x00, 0xc8, 0x03, 0x00, 0x00, 0x00,
   ]);
   assert.deepEqual(readImageSize(jpeg), { width: 200, height: 300 });
@@ -122,4 +127,30 @@ test("das ICO verweist auf jedes eingebettete PNG mit Größe, Länge und Versat
   assert.deepEqual([ico[6], ico[7], ico.readUInt32LE(6 + 8), ico.readUInt32LE(6 + 12)], [16, 16, 3, 38]);
   assert.deepEqual([ico[22], ico[23], ico.readUInt32LE(22 + 8), ico.readUInt32LE(22 + 12)], [32, 32, 5, 41]);
   assert.deepEqual([...ico.subarray(38)], [1, 2, 3, 4, 5, 6, 7, 8]);
+});
+
+test("das PNG trägt Maße und Pixel unverändert, jeder Chunk hat seine CRC", () => {
+  const rgba = image(3, 2, (x, y) => [x * 40, y * 90, 200 + x]);
+  const png = encodePng(rgba, 3, 2);
+  assert.deepEqual(readImageSize(png), { width: 3, height: 2 });
+  // IHDR: 8 Bit, Farbtyp 2 (RGB), passend zum Rohstrom mit drei Bytes je Pixel.
+  assert.deepEqual([...png.subarray(24, 26)], [8, 2]);
+  const idatLength = png.readUInt32BE(33);
+  assert.equal(png.toString("ascii", 37, 41), "IDAT");
+  const raw = zlib.inflateSync(png.subarray(41, 41 + idatLength));
+  // Je Zeile ein Filterbyte 0, dann RGB.
+  assert.deepEqual([...raw], [0, 0, 0, 200, 40, 0, 201, 80, 0, 202, 0, 0, 90, 200, 40, 90, 201, 80, 90, 202]);
+  // IEND hat die bekannte CRC 0xAE426082.
+  assert.equal(png.readUInt32BE(png.length - 4), 0xae426082);
+});
+
+test("favicon.svg enthält das PNG als einziges eingebettetes Bild, ohne Vektorpfad", () => {
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+  const svg = embeddedPngSvg(png, 64);
+  assert.equal(svg.match(/<image /g)?.length, 1);
+  assert.doesNotMatch(svg, /<path|<circle|<rect|<polygon/);
+  const href = svg.match(/href="data:image\/png;base64,([^"]+)"/);
+  assert.ok(href, "href mit PNG-Data-URI fehlt");
+  assert.deepEqual(Buffer.from(href[1], "base64"), png);
+  assert.match(svg, /viewBox="0 0 64 64"/);
 });
