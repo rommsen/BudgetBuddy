@@ -2903,6 +2903,7 @@ let private navigationSection =
                     prop.children [
                         for size, label in [ Navigation.MarkSmall, "24 px"; Navigation.MarkSide, "30 px, Seitenleiste"; Navigation.MarkLarge, "64 px" ] do
                             Html.div [
+                                prop.key label
                                 prop.className "flex flex-col items-start gap-2"
                                 prop.children [ Navigation.brandMark size; caption label ]
                             ]

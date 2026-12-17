@@ -204,9 +204,9 @@ type BrandMarkSize =
 let brandMark (size: BrandMarkSize) =
     let sizeClass, displayPx =
         match size with
-        | MarkSmall -> BrandMark.small, 24
-        | MarkSide -> BrandMark.side, 30
-        | MarkLarge -> BrandMark.large, 64
+        | MarkSmall -> BrandMark.small, BrandMark.smallPx
+        | MarkSide -> BrandMark.side, BrandMark.sidePx
+        | MarkLarge -> BrandMark.large, BrandMark.largePx
     Html.span [
         prop.ariaHidden true
         prop.className $"{sizeClass} shrink-0 overflow-hidden {BrandMark.radius} border {Borders.accent} {Backgrounds.void'} flex"

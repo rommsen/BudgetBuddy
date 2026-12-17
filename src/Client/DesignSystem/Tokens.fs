@@ -372,17 +372,21 @@ module Breakpoints =
 // Navigation links (design-system-k6kfw)
 // ============================================
 
-/// Breite von Rail (768 bis 1023 px, 72 px) und Seitenleiste (ab 1024 px, 232 px) und der Abstand, den Inhalt und
-/// feste Leisten unten davon halten. Wörtliche Klassen, weil Tailwind nur Literale findet.
 /// Zeichen der Marke: Buddys Kopf als Kachel auf dem Grund der App (design-system-x1abn, Styleguide §1). Das Bild
-/// bleibt unverändert, Rand und Grund kommen aus `Borders.accent` und `Backgrounds.void'`.
+/// bleibt unverändert, Rand und Grund kommen aus `Borders.accent` und `Backgrounds.void'`. Je Größe die Klasse und
+/// die Anzeigegröße in px (für `sizes` am Bild), damit beide an einer Stelle stehen.
 module BrandMark =
-    let small = "w-6 h-6"              // 24 px
-    let side = "w-[30px] h-[30px]"     // 30 px, Seitenleiste
-    let large = "w-16 h-16"            // 64 px
+    let small = "w-6 h-6"
+    let smallPx = 24
+    let side = "w-[30px] h-[30px]"     // Seitenleiste
+    let sidePx = 30
+    let large = "w-16 h-16"
+    let largePx = 64
     /// Die runden Ecken des früheren Felds „B“ (`rounded-sm`, 8 px aus `--radius-sm` in styles.css).
     let radius = "rounded-sm"
 
+/// Breite von Rail (768 bis 1023 px, 72 px) und Seitenleiste (ab 1024 px, 232 px) und der Abstand, den Inhalt und
+/// feste Leisten unten davon halten. Wörtliche Klassen, weil Tailwind nur Literale findet.
 module NavWidths =
     let rail = "w-[72px]"
     let sidebar = "w-[232px]"
