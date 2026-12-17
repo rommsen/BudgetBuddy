@@ -120,11 +120,11 @@ Die Steckbriefe hängen am Budget und am Kassenbuch und kommen ohne sie nicht au
   Sammeltopf, „+ Steckbrief anlegen“), „Abbrechen“, ✕, Esc und Wischen. Geändert heißt: ein Feld weicht vom Stand beim
   Öffnen ab (neu leer mit vorbelegter Kategorie, bearbeiten der gespeicherte Steckbrief); zurückgetippte Werte zählen
   nicht. Text „Was du geändert hast, ist danach weg.“, Knöpfe „Abbrechen“ und „Verwerfen“, am PC als Dialog
-  (`Modal.confirmDanger`), am Handy im Sheet über dem Formular (`BottomSheet.confirmDanger`). „Verwerfen“ führt genau
+  (`Modal.confirmDanger`), am Handy im Sheet am Ende des Formulars wie „Steckbrief löschen?“ (`BottomSheet.confirmDanger`); nach „Abbrechen“, ✕, Esc oder Wischen steht der Fokus nach „Abbrechen“ in der Rückfrage wieder auf „Abbrechen“ im Kopf des Sheets. „Verwerfen“ führt genau
   den angefragten Weg aus, „Abbrechen“ und Esc lassen das Formular mit allen Eingaben stehen; „Speichern“ und „Löschen“
   ersetzen eine offene Rückfrage. Ohne Änderung fragt BB nie, ein Seitenwechsel ohne Sprungziel lässt das Formular stehen.
   Solange Speichern oder Löschen läuft, sind alle Felder nur lesend, Karte, „+ Steckbrief“ und Schließen tun nichts und
-  „Abbrechen“ im Kopf des Sheets ist gedämpft (`BottomSheet.headActionLocked`). Jede Antwort gehört zu ihrem Formular:
+  „Abbrechen“ im Kopf des Sheets ist gedämpft (`BottomSheet.headActionLocked`), beim Löschen auch „Speichern“. Jede Antwort gehört zu ihrem Formular:
   ihr Fehler steht dort, und hat sie etwas geschrieben oder ist der Ausgang offen, liest die Seite neu. Ein geändertes
   Formular und ein laufendes Speichern oder Löschen zählen beim Neuladen der App als Eingabe (`State.isInputActive`,
   ADR 0057 Punkt 3).

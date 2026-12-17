@@ -85,6 +85,10 @@ let private openEntry (ports: FactsheetPorts) (target: EntryTarget) (model: Mode
     | ShowPot categoryId -> { model with Panel = Idle; HighlightPot = Some categoryId }
     | BackToPage -> model
 
+/// Eine offene Rückfrage zum Löschen weicht der Rückfrage „Eingaben verwerfen?“.
+let private withoutDeleteQuestion (form: FactsheetForm) : FactsheetForm =
+    if form.Status = ConfirmingDelete then { form with Status = Editing } else form
+
 /// Führt einen Weg aus dem Formular aus (nach „Verwerfen“ oder ohne Änderung direkt).
 let private leave (ports: FactsheetPorts) (way: FormLeave) (model: Model) : Model =
     let model = { model with Leaving = None; CategoryPickerOpen = false }
@@ -106,10 +110,20 @@ let private tryLeave (ports: FactsheetPorts) (way: FormLeave) (model: Model) : M
     | Form form when formChanged form ->
         { model with
             Leaving = Some way
-            Panel = Form (if form.Status = ConfirmingDelete then { form with Status = Editing } else form)
+            Panel = Form (withoutDeleteQuestion form)
             CategoryPickerOpen = false
             InboxSheetOpen = false }
     | _ -> leave ports way model
+
+/// Nach einem gelungenen Speichern oder Löschen: zeigt `panel`, öffnet ein wartendes Sprungziel (`AfterWrite`) und
+/// liest neu.
+let private afterWrite (ports: FactsheetPorts) (panel: Panel) (model: Model) : Model * Cmd<Msg> =
+    let written = { model with Panel = panel; CategoryPickerOpen = false; AfterWrite = None }
+    let opened =
+        match model.AfterWrite with
+        | Some target -> openEntry ports target written
+        | None -> written
+    reread ports opened
 
 /// Ist das Formular dieses Panels das mit der Id `formId` und wartet es auf die Antwort `status`?
 let private isWaiting (status: FormStatus) (formId: Guid) (model: Model) : FactsheetForm option =
@@ -147,12 +161,14 @@ let updateWith (ports: FactsheetPorts) (msg: Msg) (model: Model) : Model * Cmd<M
         let fresh =
             match model.EntryTarget, model.Panel with
             | target, Form form when formBusy form ->
-                { fresh with Panel = Form form; AfterWrite = (match target with Some t -> Some t | None -> model.AfterWrite) }
+                { fresh with Panel = Form form; AfterWrite = Option.orElse model.AfterWrite target }
             | Some target, Form form when formChanged form ->
                 { fresh with
-                    Panel = Form (if form.Status = ConfirmingDelete then { form with Status = Editing } else form)
+                    Panel = Form (withoutDeleteQuestion form)
                     Leaving = Some (ToEntry target) }
             | Some target, _ -> openEntry ports target fresh
+            // Ohne Sprung bleibt das Formular mit seinen Eingaben stehen. Eine offene Rückfrage „Eingaben verwerfen?“ geht
+            // dabei zu (`fresh` hat kein `Leaving`): ihr Weg galt der Seite vor dem Verlassen.
             | None, (Form _ as form) -> { fresh with Panel = form }
             | None, _ -> fresh
         let model, readCmd = reread ports fresh
@@ -252,29 +268,29 @@ let updateWith (ports: FactsheetPorts) (msg: Msg) (model: Model) : Model * Cmd<M
                 let pending = ports.Save save
                 // Speichern beantwortet auch eine offene Rückfrage „Eingaben verwerfen?“: die Eingaben gehen hinaus.
                 { model with Panel = Form { form with Status = Saving; Errors = Map.empty; GeneralErrors = [] }; Leaving = None },
-                Cmd.OfAsync.either (fun () -> pending) () (fun r -> Saved (formId, r)) (fun _ ->
-                    Saved (formId, Error [ saveNoAnswerText ]))
+                Cmd.OfAsync.either (fun () -> pending) () (fun r -> Saved (formId, Result.mapError Rejected r)) (fun _ ->
+                    Saved (formId, Error NoAnswer))
             | Error messages -> { model with Panel = Form (withErrors messages form); Leaving = None }, Cmd.none
         | _ -> model, Cmd.none
     // Jede Antwort gehört zu ihrem Formular (factsheets-grmc9). Neu gelesen wird, wenn etwas geschrieben ist oder der
     // Ausgang offen ist, auch wenn das Panel inzwischen etwas anderes zeigt.
     | Saved (formId, Ok id) ->
         match isWaiting Saving formId model with
-        | Some _ ->
-            let saved = { model with Panel = Reading id; CategoryPickerOpen = false; AfterWrite = None }
-            let opened =
-                match model.AfterWrite with
-                | Some target -> openEntry ports target saved
-                | None -> saved
-            reread ports opened
+        | Some _ -> afterWrite ports (Reading id) model
         | None -> reread ports model
-    | Saved (formId, Error messages) ->
-        let outcomeOpen = messages = [ saveNoAnswerText ]
+    | Saved (formId, Error failure) ->
+        let messages =
+            match failure with
+            | Rejected messages -> messages
+            | NoAnswer -> [ saveNoAnswerText ]
         let model =
             match isWaiting Saving formId model with
             | Some form -> { model with Panel = Form (withErrors messages { form with Status = Editing }); AfterWrite = None }
             | None -> model
-        if outcomeOpen then reread ports model else model, Cmd.none
+        // Ohne Antwort ist offen, ob gespeichert ist: neu lesen. Eine Ablehnung hat nichts geschrieben.
+        match failure with
+        | NoAnswer -> reread ports model
+        | Rejected _ -> model, Cmd.none
     | AskDelete ->
         match model.Panel with
         // Höchstens eine Rückfrage zugleich: „Löschen“ ersetzt eine offene „Eingaben verwerfen?“.
@@ -292,13 +308,7 @@ let updateWith (ports: FactsheetPorts) (msg: Msg) (model: Model) : Model * Cmd<M
         | _ -> model, Cmd.none
     | Deleted (formId, Ok ()) ->
         match isWaiting Deleting formId model with
-        | Some _ ->
-            let deleted = { model with Panel = Idle; CategoryPickerOpen = false; AfterWrite = None }
-            let opened =
-                match model.AfterWrite with
-                | Some target -> openEntry ports target deleted
-                | None -> deleted
-            reread ports opened
+        | Some _ -> afterWrite ports Idle model
         | None -> reread ports model
     | Deleted (formId, Error message) ->
         // Auch nach einer Ablehnung neu lesen: ohne Antwort ist offen, ob der Steckbrief noch da ist.

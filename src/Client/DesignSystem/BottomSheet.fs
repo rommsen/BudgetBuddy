@@ -358,25 +358,29 @@ let withHead (props: BottomSheetProps) (head: ReactElement list) (children: Reac
           Overline = None
           CustomHead = Some head }
 
-/// Ein Textknopf im Kopf von `withHead`, 48 px hoch: `Quiet` in `text-secondary` („‹ Übersicht“, „Abbrechen“), `Lead` im
-/// Akzent halbfett („Bearbeiten“, „Speichern“). `busy`: der Aufruf läuft, wie `Button.view` mit `IsBusy` (§5): Spinner vor
-/// dem Text, `aria-busy` und `aria-disabled`, ein Tipp tut nichts, der Fokus bleibt.
+/// Der Ton eines Knopfs im Kopf von `withHead` (`headAction`, `headActionLocked`).
 type HeadActionTone =
     | Quiet
     | Lead
 
+/// Grundklasse und Ton der Knöpfe im Kopf von `withHead`; `stateClass` ist die Klasse für den beschäftigten oder
+/// gesperrten Zustand.
+let private headActionClass (stateClass: string) (tone: HeadActionTone) : string =
+    $"inline-flex min-h-[48px] shrink-0 items-center gap-1.5 px-3 touch-manipulation {stateClass} "
+    + match tone with
+      | Quiet -> $"{FontSizes.body} {Colors.textSecondary}"
+      | Lead -> $"{FontSizes.body} {Colors.accent} {FontWeights.semibold}"
+
+/// Ein Textknopf im Kopf von `withHead`, 48 px hoch: `Quiet` in `text-secondary` („‹ Übersicht“, „Abbrechen“), `Lead` im
+/// Akzent halbfett („Bearbeiten“, „Speichern“). `busy`: der Aufruf läuft, wie `Button.view` mit `IsBusy` (§5): Spinner vor
+/// dem Text, `aria-busy` und `aria-disabled`, ein Tipp tut nichts, der Fokus bleibt.
 let headAction (testId: string) (tone: HeadActionTone) (label: string) (busy: bool) (onClick: unit -> unit) : ReactElement =
     Html.button [
         prop.type'.button
         prop.custom ("data-testid", testId)
         if busy then prop.ariaBusy true
         if busy then prop.ariaDisabled true
-        prop.className (
-            "inline-flex min-h-[48px] shrink-0 items-center gap-1.5 px-3 touch-manipulation aria-disabled:cursor-wait "
-            + match tone with
-              | Quiet -> $"{FontSizes.body} {Colors.textSecondary}"
-              | Lead -> $"{FontSizes.body} {Colors.accent} {FontWeights.semibold}"
-        )
+        prop.className (headActionClass "aria-disabled:cursor-wait" tone)
         prop.onClick (fun _ -> if not busy then onClick ())
         prop.children [
             if busy then Html.span [ prop.className "proto-spinner sm" ]
@@ -392,12 +396,7 @@ let headActionLocked (testId: string) (tone: HeadActionTone) (label: string) (lo
         prop.type'.button
         prop.custom ("data-testid", testId)
         prop.disabled locked
-        prop.className (
-            "inline-flex min-h-[48px] shrink-0 items-center gap-1.5 px-3 touch-manipulation disabled:opacity-50 "
-            + match tone with
-              | Quiet -> $"{FontSizes.body} {Colors.textSecondary}"
-              | Lead -> $"{FontSizes.body} {Colors.accent} {FontWeights.semibold}"
-        )
+        prop.className (headActionClass "disabled:opacity-50" tone)
         prop.onClick (fun _ -> if not locked then onClick ())
         prop.children [ Html.span [ prop.text label ] ]
     ]
