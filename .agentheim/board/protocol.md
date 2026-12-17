@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-17 08:45 -- Batch started: [factsheets-kc3gf]
+
+**Type:** Work / Batch start
+**Tasks:** factsheets-kc3gf - "Unterlagen-Link am Steckbrief: eigenes Feld für den Weg zu den Dokumenten (Paperless), neben Portal-Link und Kündigungslink"
+**Parallel:** no (1 worker — einzige bereite Task)
+
+---
+
 ## 2026-12-17 08:40 -- Modeling / Promoted: factsheets-kc3gf - "Unterlagen-Link am Steckbrief: eigenes Feld für den Weg zu den Dokumenten (Paperless), neben Portal-Link und Kündigungslink"
 
 **Type:** Modeling / Promote

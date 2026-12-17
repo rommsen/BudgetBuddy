@@ -1,7 +1,7 @@
 ---
 id: factsheets-kc3gf
 title: "Unterlagen-Link am Steckbrief: eigenes Feld für den Weg zu den Dokumenten (Paperless), neben Portal-Link und Kündigungslink"
-status: todo
+status: doing
 type: feature
 context: factsheets
 created: 2026-12-16
