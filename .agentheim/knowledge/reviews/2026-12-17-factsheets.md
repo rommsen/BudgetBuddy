@@ -15,7 +15,7 @@ Security: kein Befund. Die drei Links nehmen nur absolute http- und https-Adress
 
 ## G1 Eingaben und Antworten im Formular gehen still verloren (hoch, 7 Befunde, factsheets, budgeting)
 
-Task: offen
+Task: factsheets-grmc9
 
 Das Formular ist nur gegen „Abbrechen“ und Schließen geschützt. Andere Wege ersetzen es, und eine Antwort, die danach kommt,
 findet ihr Formular nicht mehr.
