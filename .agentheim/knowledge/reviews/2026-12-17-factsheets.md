@@ -48,7 +48,7 @@ src/Server/Validation.fs:1158 | README factsheets, Aggregat Steckbrief | niedrig
 
 ## G3 Sprünge zwischen Steckbrief, Budget und Kassenbuch (hoch, 2 Befunde, factsheets)
 
-Task: offen
+Task: factsheets-rrdhb
 
 src/Client/State.fs:703 und 1221 (Auslöser View.fs:225 und 229, State.fs:1324) | README factsheets „Sprünge zwischen Budget, Steckbriefen und Kassenbuch“ | hoch | Den Sprung an die Stelle im Verlauf binden oder Rückwege von Unterseiten als Schritt zurück ausführen.
   Steckbrief, „Buchungen der Kategorie“, Tab „Regeln“, Tab „Buchungen“: „‹ Steckbriefe“ führt zu „Regeln“. Ebenso über „Kategorien verwalten“ im Budget.
