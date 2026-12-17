@@ -1,7 +1,7 @@
 ---
 id: factsheets-rrdhb
 title: "Sprünge zwischen Steckbrief, Budget und Kassenbuch führen an die falsche Stelle"
-status: backlog
+status: todo
 type: bug
 context: factsheets
 created: 2026-12-17
