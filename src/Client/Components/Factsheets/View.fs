@@ -592,6 +592,8 @@ let private textField (wide: bool) (form: FactsheetForm) (field: FormField) (id:
                 Id = Some (fieldId id)
                 InputMode = inputMode
                 EnterKeyHint = Some "next"
+                // Während Speichern oder Löschen nur lesend (factsheets-grmc9).
+                ReadOnly = formBusy form
                 ClassName = if mono then Some "input-mono" else None
                 State = (match error with Some e -> Input.Error e | None -> Input.Normal)
                 AriaInvalid = error.IsSome
@@ -631,8 +633,26 @@ let private categoryPickerProps (form: FactsheetForm) (categories: CategoryWitho
             | _ -> dispatch CloseCategoryPicker
       OnClose = fun () -> dispatch CloseCategoryPicker }
 
+/// Die Rückfrage, bevor ein geändertes Formular ersetzt oder geschlossen wird (factsheets-grmc9). Texte wie
+/// „Steckbrief löschen?“ aufgebaut.
+let private discardTitle = "Eingaben verwerfen?"
+let private discardMessage = "Was du geändert hast, ist danach weg."
+let private discardConfirmText = "Verwerfen"
+
+let private discardConfirmSheet (dispatch: Msg -> unit) =
+    BottomSheet.confirmDanger
+        { Title = discardTitle
+          Message = discardMessage
+          ConfirmText = discardConfirmText
+          OnConfirm = fun () -> dispatch DiscardChanges
+          OnCancel = fun () -> dispatch KeepChanges
+          ReturnFocus = None }
+
 let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (form: FactsheetForm) (dispatch: Msg -> unit) =
     let change c = dispatch (FormChanged c)
+    // Während Speichern oder Löschen sind alle Felder nur lesend, Umschalter und Auswahl gesperrt (factsheets-grmc9).
+    let busy = formBusy form
+    let lockable (segment: Segmented.Segment) = { segment with Disabled = busy }
     let personField = personFieldState model.Persons
     let categories = categoryChoices overview
     let target =
@@ -650,15 +670,18 @@ let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (
         prop.custom ("data-testid", "factsheet-form")
         prop.className (if wide then "field-compact flex flex-col gap-3" else "flex flex-col gap-3")
         prop.children [
+            // Am Handy steht die Rückfrage im Sheet über dem Formular; beim Öffnen fokussiert sie „Abbrechen“ und rollt so
+            // ins Bild, auch wenn das Formular nach oben gerollt ist. Am PC steht sie als Dialog (`panelContent`).
+            if not wide && model.Leaving.IsSome then discardConfirmSheet dispatch
             segmentedField
                 "Art"
                 "factsheet-kind"
-                [ for kind in allKinds -> Segmented.segment (kindShortLabel kind) (form.Kind = kind) (fun () -> change (SetKind kind)) ]
+                [ for kind in allKinds -> lockable (Segmented.segment (kindShortLabel kind) (form.Kind = kind) (fun () -> change (SetKind kind))) ]
             segmentedField
                 "Zustand"
                 "factsheet-state"
                 [ for state in [ Running; Cancelled; Ended ] ->
-                      Segmented.segment (stateLabel state) (form.State = state) (fun () -> change (SetState state)) ]
+                      lockable (Segmented.segment (stateLabel state) (form.State = state) (fun () -> change (SetState state))) ]
             Input.groupForFormLabel
                 (fieldId "category")
                 "Kategorie"
@@ -705,7 +728,7 @@ let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (
                               OnChange = SetRunsUntil >> change
                               Invalid = runsError.IsSome
                               Disabled = false
-                              ReadOnly = false
+                              ReadOnly = busy
                               Label = "läuft bis"
                               Id = Some (fieldId "runs-until") }
                           ]
@@ -728,6 +751,7 @@ let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (
                                                 Size = (if wide then Input.Small else Input.Medium)
                                                 InputMode = Some "numeric"
                                                 EnterKeyHint = Some "next"
+                                                ReadOnly = busy
                                                 ClassName = Some "input-mono"
                                                 State = (match renewsError with Some e -> Input.Error e | None -> Input.Normal)
                                                 AriaInvalid = renewsError.IsSome
@@ -761,6 +785,7 @@ let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (
                                         Size = (if wide then Input.Small else Input.Medium)
                                         InputMode = Some "numeric"
                                         EnterKeyHint = Some "next"
+                                        ReadOnly = busy
                                         ClassName = Some "input-mono"
                                         State = (match noticeError with Some e -> Input.Error e | None -> Input.Normal)
                                         AriaInvalid = noticeError.IsSome
@@ -775,7 +800,7 @@ let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (
                                     "Einheit der Frist"
                                     Segmented.Fill
                                     [ for unit in [ NoticeDays; NoticeWeeks; NoticeMonths ] ->
-                                          { Segmented.segment (noticeUnitLabel unit) (form.NoticeUnit = unit) (fun () -> change (SetNoticeUnit unit)) with
+                                          { lockable (Segmented.segment (noticeUnitLabel unit) (form.NoticeUnit = unit) (fun () -> change (SetNoticeUnit unit))) with
                                               KeepsFocus = true } ]
                             ]
                         ]
@@ -808,6 +833,7 @@ let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (
                         Value = form.Note
                         OnChange = SetNote >> change
                         Rows = 2
+                        ReadOnly = busy
                         Id = Some (fieldId "note")
                         Size = (if wide then Input.Small else Input.Medium)
                         DescribedBy = errorText form NoteField |> Option.map (fun _ -> Input.fieldErrorId (fieldId "note"))
@@ -829,7 +855,7 @@ let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (
                         Id = Some (fieldId "person")
                         TestId = Some "factsheet-person"
                         Value = form.PersonId |> Option.map string |> Option.defaultValue ""
-                        Disabled = (match personField with PersonsReady _ -> false | _ -> true)
+                        Disabled = busy || (match personField with PersonsReady _ -> false | _ -> true)
                         State = (match personMessage with Some e -> Input.Error e | None -> Input.Normal)
                         DescribedBy = personMessage |> Option.map (fun _ -> Input.fieldErrorId (fieldId "person"))
                         OnChange = fun v -> change (SetPerson (match Guid.TryParse v with | true, id -> Some id | _ -> None))
@@ -859,7 +885,7 @@ let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (
             ]
             for message in form.GeneralErrors do
                 messageView message
-            if not wide && form.Id.IsSome then
+            if not wide && (existingId form).IsSome then
                 if form.Status = ConfirmingDelete then
                     BottomSheet.confirmDanger
                         { Title = "Steckbrief löschen?"
@@ -880,7 +906,7 @@ let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (
     ]
 
 let private formTitle (form: FactsheetForm) =
-    if form.Id.IsSome then "Steckbrief bearbeiten" else "Neuer Steckbrief"
+    if (existingId form).IsSome then "Steckbrief bearbeiten" else "Neuer Steckbrief"
 
 // ============================================
 // Panel (ab 1024 px)
@@ -920,7 +946,7 @@ let private panelContent (model: Model) (overview: FactsheetOverview) (dispatch:
                       (form.Status = Saving || form.Status = Deleting)
                       (fun () -> dispatch CancelForm)
                   Html.div [ prop.className "flex-1" ]
-                  if form.Id.IsSome then
+                  if (existingId form).IsSome then
                       // Wie in der Skizze: ohne Rand und Fläche, Text in `error` (eine Rückfrage folgt).
                       Html.div [
                           prop.custom ("data-testid", "factsheet-delete")
@@ -937,7 +963,14 @@ let private panelContent (model: Model) (overview: FactsheetOverview) (dispatch:
               "Der Steckbrief ist danach weg. Die Kategorie bleibt."
               "Löschen"
               (fun () -> dispatch ConfirmDelete)
-              (fun () -> dispatch CancelDelete) ]
+              (fun () -> dispatch CancelDelete)
+          Modal.confirmDanger
+              model.Leaving.IsSome
+              discardTitle
+              discardMessage
+              discardConfirmText
+              (fun () -> dispatch DiscardChanges)
+              (fun () -> dispatch KeepChanges) ]
     | Idle ->
         [ Html.div [
               prop.custom ("data-testid", "factsheet-panel-idle")
@@ -996,7 +1029,8 @@ let private sheets (model: Model) (overview: FactsheetOverview) (dispatch: Msg -
                   Title = formTitle form
                   Subtitle = None
                   Footer = None }
-                [ BottomSheet.headAction "factsheet-sheet-cancel" BottomSheet.Quiet "Abbrechen" false (fun () -> dispatch CancelForm)
+                // „Abbrechen“ ist gedämpft, solange Speichern oder Löschen läuft (factsheets-grmc9).
+                [ BottomSheet.headActionLocked "factsheet-sheet-cancel" BottomSheet.Quiet "Abbrechen" (formBusy form) (fun () -> dispatch CancelForm)
                   BottomSheet.headTitle (formTitle form)
                   BottomSheet.headAction "factsheet-sheet-save" BottomSheet.Lead "Speichern" (form.Status = Saving) (fun () -> dispatch Save) ]
                 [ formBody false model overview form dispatch ]

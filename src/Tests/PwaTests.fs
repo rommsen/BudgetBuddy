@@ -252,6 +252,16 @@ let inputActiveTests =
                   Assigned = { Amount = 1m; Currency = "EUR" }
                   State = Components.Budget.Types.WriteWaiting }
             { m with Budget = { m.Budget with AssignQueue = [ write ] } })
+        // factsheets-grmc9 (ADR 0057 Punkt 3): Das Formular eines Steckbriefs zählte nicht als Eingabe, ein Neuladen beim
+        // Zurückkehren in die App nahm halb ausgefüllte Felder und ein laufendes Speichern mit.
+        let factsheetForm (status: Components.Factsheets.Types.FormStatus) (provider: string) (m: State.Model) =
+            let form = Components.Factsheets.Types.newForm (Guid.NewGuid()) (Some (Guid.NewGuid()))
+            { m with Factsheets = { m.Factsheets with Panel = Components.Factsheets.Types.Form { form with Provider = provider; Status = status } } }
+        active "ein geändertes Steckbrief-Formular" (factsheetForm Components.Factsheets.Types.Editing "Beispiel AG")
+        active "ein Steckbrief-Formular, das speichert" (factsheetForm Components.Factsheets.Types.Saving "")
+        active "ein Steckbrief-Formular, das löscht" (factsheetForm Components.Factsheets.Types.Deleting "")
+        testCase "ein unverändertes Steckbrief-Formular ist keine Eingabe" <| fun () ->
+            Expect.isFalse (State.isInputActive (factsheetForm Components.Factsheets.Types.Editing "" (baseModel ()))) "offen, unverändert"
         testCase "frisch initialisiertes Modell: keine Eingabe" <| fun () ->
             Expect.isFalse (State.isInputActive (baseModel ())) "ruhig"
         testCase "nur MirrorRunning und geladene Daten: keine Eingabe" <| fun () ->

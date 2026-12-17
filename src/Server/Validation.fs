@@ -1155,7 +1155,8 @@ let validateFactsheet (knownCategories: Set<Guid>) (knownPersons: Set<Guid>) (ra
         | Some v when v.Length > max -> [ text ]
         | _ -> []
     let errors =
-        [ if not (knownCategories.Contains save.CategoryId) then FactsheetCategoryUnknownText
+        [ if saveTargetId save.Target = Guid.Empty then FactsheetIdEmptyText
+          if not (knownCategories.Contains save.CategoryId) then FactsheetCategoryUnknownText
           match save.PersonId with
           | Some person when not (knownPersons.Contains person) -> FactsheetPersonUnknownText
           | _ -> ()

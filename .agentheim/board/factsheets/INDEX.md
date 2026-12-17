@@ -12,8 +12,8 @@ Catalog of this bounded context's tasks by status.
 <!-- task-counts:start -->
 - **Backlog:** 2
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 8
+- **Doing:** 0
+- **Done:** 9
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ Catalog of this bounded context's tasks by status.
 
 ### Doing
 <!-- doing-list:start -->
-- **factsheets-grmc9** — "Eingaben und Antworten im Steckbrief-Formular gehen still verloren" (bug) — `doing/factsheets-grmc9-eingaben-im-formular-gehen-verloren.md`
 <!-- doing-list:end -->
 
 ### Done (most recent first; older entries kept for prior-art search)
 <!-- done-list:start -->
+- **factsheets-grmc9** — "Eingaben und Antworten im Steckbrief-Formular gehen still verloren" (bug) — `done/factsheets-grmc9-eingaben-im-formular-gehen-verloren.md`
 - **factsheets-rrdhb** — "Sprünge zwischen Steckbrief, Budget und Kassenbuch führen an die falsche Stelle" (bug) — `done/factsheets-rrdhb-spruenge-fuehren-an-die-falsche-stelle.md`
 - **factsheets-kc3gf** — "Unterlagen-Link am Steckbrief: eigenes Feld für den Weg zu den Dokumenten (Paperless), neben Portal-Link und Kündigungslink" (feature) — `done/factsheets-kc3gf-unterlagen-link.md`
 - **factsheets-zpdet** — "Steckbriefe verzahnen: Zeile im Budget-Inspektor zum Steckbrief (einer, mehrere, keiner), vom Steckbrief zur Kategorie im Budget und zu ihren Buchungen im Kassenbuch, Rückweg an den Ausgangspunkt" (feature) — `done/factsheets-zpdet-verzahnung-budget-und-kassenbuch.md`

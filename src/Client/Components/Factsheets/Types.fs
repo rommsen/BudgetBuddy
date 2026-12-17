@@ -378,9 +378,9 @@ type FormStatus =
     | ConfirmingDelete
     | Deleting
 
-/// Das Formular zum Anlegen (`Id = None`) oder Bearbeiten. Die Zahlen stehen als Text, wie getippt.
-type FactsheetForm = {
-    Id: Guid option
+/// Die Werte, die im Formular stehen, ohne Meldungen und Status. Damit vergleicht BB, ob das Formular gegenüber dem
+/// Öffnen geändert ist (factsheets-grmc9).
+type FormValues = {
     Kind: FactsheetKind
     State: FactsheetState
     CategoryId: Guid option
@@ -395,6 +395,29 @@ type FactsheetForm = {
     DocumentsUrl: string
     Note: string
     PersonId: Guid option
+}
+
+/// Das Formular zum Anlegen oder Bearbeiten. Die Zahlen stehen als Text, wie getippt. `Target` trägt die Id: bei einem
+/// neuen Steckbrief vergeben beim Öffnen (factsheets-grmc9), jedes Speichern dieses Formulars schickt sie mit.
+type FactsheetForm = {
+    Target: FactsheetSaveTarget
+    Kind: FactsheetKind
+    State: FactsheetState
+    CategoryId: Guid option
+    Provider: string
+    CustomerNumber: string
+    RunsUntil: DateField.DateEntry
+    RenewsByMonths: string
+    NoticeCount: string
+    NoticeUnit: NoticeUnit
+    PortalUrl: string
+    CancellationUrl: string
+    DocumentsUrl: string
+    Note: string
+    PersonId: Guid option
+    /// Die Werte beim Öffnen: neu leer mit vorbelegter Kategorie, bearbeiten der gespeicherte Steckbrief. Gehört ins
+    /// Formular, weil das Lesemodell während des Bearbeitens neu gelesen wird.
+    Opened: FormValues
     /// Meldungen am Feld, alle auf einmal.
     Errors: Map<FormField, string list>
     /// Meldungen, die zu keinem Feld gehören (etwa keine Antwort vom Server).
@@ -402,51 +425,96 @@ type FactsheetForm = {
     Status: FormStatus
 }
 
-/// Ein neuer Steckbrief, die Kategorie aus dem Korb vorbelegt. Vorgabe Versicherung und läuft wie in der Skizze.
-let newForm (categoryId: Guid option) : FactsheetForm =
-    { Id = None
-      Kind = Insurance
-      State = Running
-      CategoryId = categoryId
-      Provider = ""
-      CustomerNumber = ""
-      RunsUntil = DateField.EmptyDate
-      RenewsByMonths = ""
-      NoticeCount = ""
-      NoticeUnit = NoticeMonths
-      PortalUrl = ""
-      CancellationUrl = ""
-      DocumentsUrl = ""
-      Note = ""
-      PersonId = None
+/// Die Werte, die gerade im Formular stehen.
+let formValues (form: FactsheetForm) : FormValues =
+    { Kind = form.Kind
+      State = form.State
+      CategoryId = form.CategoryId
+      Provider = form.Provider
+      CustomerNumber = form.CustomerNumber
+      RunsUntil = form.RunsUntil
+      RenewsByMonths = form.RenewsByMonths
+      NoticeCount = form.NoticeCount
+      NoticeUnit = form.NoticeUnit
+      PortalUrl = form.PortalUrl
+      CancellationUrl = form.CancellationUrl
+      DocumentsUrl = form.DocumentsUrl
+      Note = form.Note
+      PersonId = form.PersonId }
+
+/// Ein Formular mit diesen Werten, frisch geöffnet: die Werte sind zugleich der Stand beim Öffnen.
+let private openedWith (target: FactsheetSaveTarget) (values: FormValues) : FactsheetForm =
+    { Target = target
+      Kind = values.Kind
+      State = values.State
+      CategoryId = values.CategoryId
+      Provider = values.Provider
+      CustomerNumber = values.CustomerNumber
+      RunsUntil = values.RunsUntil
+      RenewsByMonths = values.RenewsByMonths
+      NoticeCount = values.NoticeCount
+      NoticeUnit = values.NoticeUnit
+      PortalUrl = values.PortalUrl
+      CancellationUrl = values.CancellationUrl
+      DocumentsUrl = values.DocumentsUrl
+      Note = values.Note
+      PersonId = values.PersonId
+      Opened = values
       Errors = Map.empty
       GeneralErrors = []
       Status = Editing }
 
+/// Weicht ein Feld vom Stand beim Öffnen ab? Ein zurückgetippter Wert zählt nicht als Änderung.
+let formChanged (form: FactsheetForm) : bool = formValues form <> form.Opened
+
+/// Die Id eines gespeicherten Steckbriefs, den das Formular bearbeitet; `None` beim Anlegen.
+let existingId (form: FactsheetForm) : Guid option =
+    match form.Target with
+    | ExistingFactsheet id -> Some id
+    | NewFactsheet _ -> None
+
+/// Ein neuer Steckbrief unter `id` (beim Öffnen vergeben), die Kategorie aus dem Korb vorbelegt. Vorgabe Versicherung
+/// und läuft wie in der Skizze.
+let newForm (id: Guid) (categoryId: Guid option) : FactsheetForm =
+    openedWith
+        (NewFactsheet id)
+        { Kind = Insurance
+          State = Running
+          CategoryId = categoryId
+          Provider = ""
+          CustomerNumber = ""
+          RunsUntil = DateField.EmptyDate
+          RenewsByMonths = ""
+          NoticeCount = ""
+          NoticeUnit = NoticeMonths
+          PortalUrl = ""
+          CancellationUrl = ""
+          DocumentsUrl = ""
+          Note = ""
+          PersonId = None }
+
 /// Das Formular eines gespeicherten Steckbriefs.
 let formOf (factsheet: Factsheet) : FactsheetForm =
     let text (value: string option) = value |> Option.defaultValue ""
-    { Id = Some factsheet.Id
-      Kind = factsheet.Kind
-      State = factsheet.State
-      CategoryId = Some factsheet.CategoryId
-      Provider = text factsheet.Provider
-      CustomerNumber = text factsheet.CustomerNumber
-      RunsUntil =
-        match factsheet.RunsUntil with
-        | Some day -> DateField.ValidDate day.Date
-        | None -> DateField.EmptyDate
-      RenewsByMonths = factsheet.RenewsByMonths |> Option.map string |> Option.defaultValue ""
-      NoticeCount = factsheet.NoticePeriod |> Option.map (fun n -> string n.Count) |> Option.defaultValue ""
-      NoticeUnit = factsheet.NoticePeriod |> Option.map (fun n -> n.Unit) |> Option.defaultValue NoticeMonths
-      PortalUrl = text factsheet.PortalUrl
-      CancellationUrl = text factsheet.CancellationUrl
-      DocumentsUrl = text factsheet.DocumentsUrl
-      Note = text factsheet.Note
-      PersonId = factsheet.PersonId
-      Errors = Map.empty
-      GeneralErrors = []
-      Status = Editing }
+    openedWith
+        (ExistingFactsheet factsheet.Id)
+        { Kind = factsheet.Kind
+          State = factsheet.State
+          CategoryId = Some factsheet.CategoryId
+          Provider = text factsheet.Provider
+          CustomerNumber = text factsheet.CustomerNumber
+          RunsUntil =
+            match factsheet.RunsUntil with
+            | Some day -> DateField.ValidDate day.Date
+            | None -> DateField.EmptyDate
+          RenewsByMonths = factsheet.RenewsByMonths |> Option.map string |> Option.defaultValue ""
+          NoticeCount = factsheet.NoticePeriod |> Option.map (fun n -> string n.Count) |> Option.defaultValue ""
+          NoticeUnit = factsheet.NoticePeriod |> Option.map (fun n -> n.Unit) |> Option.defaultValue NoticeMonths
+          PortalUrl = text factsheet.PortalUrl
+          CancellationUrl = text factsheet.CancellationUrl
+          DocumentsUrl = text factsheet.DocumentsUrl
+          Note = text factsheet.Note
+          PersonId = factsheet.PersonId }
 
 /// Die Meldung für eine Zahl, die keine ganze Zahl ohne Vorzeichen ist.
 let wholeNumberText = "Nur Ziffern, etwa 12."
@@ -555,7 +623,7 @@ let formToSave (form: FactsheetForm) : Result<FactsheetSave, string list> =
     match errors, form.CategoryId, renews, noticeCount with
     | [], Some categoryId, Ok renewsValue, Ok noticeValue ->
         Ok
-            { Id = form.Id
+            { Target = form.Target
               CategoryId = categoryId
               Kind = form.Kind
               State = form.State
@@ -737,6 +805,18 @@ let inspectorRowTarget (categoryId: Guid) (row: InspectorRow) : EntryTarget opti
     | RowLoading
     | NoRow -> None
 
+/// Wohin ein Weg das geänderte Formular verlassen will, solange die Rückfrage „Eingaben verwerfen?“ steht
+/// (factsheets-grmc9). „Verwerfen“ führt genau das aus.
+type FormLeave =
+    /// Eine andere Karte wählen.
+    | ToCard of factsheetId: Guid
+    /// „+ Steckbrief“ im Kopf oder im Eingangskorb, mit der vorbelegten Kategorie.
+    | ToNewForm of categoryId: Guid option
+    /// Ein Sprung aus dem Budget (ein Steckbrief, Sammeltopf, „+ Steckbrief anlegen“).
+    | ToEntry of EntryTarget
+    /// Schließen: „Abbrechen“, ✕, Esc und Wischen.
+    | ToClosed
+
 /// Was das Panel rechts (am Handy das Sheet) zeigt.
 type Panel =
     | Idle
@@ -776,6 +856,11 @@ type Model = {
     EntryTarget: EntryTarget option
     /// Der Sammeltopf dieser Kategorie ist das Ziel eines Sprungs: die Seite rollt ihn ins Bild und hebt ihn kurz hervor.
     HighlightPot: Guid option
+    /// Die Rückfrage „Eingaben verwerfen?“ steht, mit dem Weg, den „Verwerfen“ ausführt (factsheets-grmc9).
+    Leaving: FormLeave option
+    /// Ein Sprung aus dem Budget kam, während Speichern oder Löschen lief: er wartet auf die Antwort. Gelingt sie, öffnet
+    /// sich das Ziel; scheitert sie, verfällt es (factsheets-grmc9).
+    AfterWrite: EntryTarget option
 }
 
 let initAt (today: DateTime) : Model =
@@ -796,7 +881,9 @@ let initAt (today: DateTime) : Model =
       FirstReadVersion = None
       CategoryPickerOpen = false
       EntryTarget = None
-      HighlightPot = None }
+      HighlightPot = None
+      Leaving = None
+      AfterWrite = None }
 
 type Msg =
     /// Die Seite wird betreten: von vorn mit dem Berliner Tag, Lesemodell und Personen lesen. Ein offenes Formular
@@ -824,11 +911,17 @@ type Msg =
     /// Eine Kategorie aus der Auswahl im Formular: setzt das Feld und schließt die Auswahl.
     | CategoryPicked of Guid
     | Save
-    | Saved of Result<Guid, string list>
+    /// Die Antwort auf das Speichern des Formulars mit dieser Id (`saveTargetId`).
+    | Saved of formId: Guid * Result<Guid, string list>
     | AskDelete
     | CancelDelete
     | ConfirmDelete
-    | Deleted of Result<unit, string>
+    /// Die Antwort auf das Löschen des Steckbriefs, den dieses Formular zeigt.
+    | Deleted of formId: Guid * Result<unit, string>
+    /// „Verwerfen“ in der Rückfrage „Eingaben verwerfen?“: führt den angefragten Weg aus.
+    | DiscardChanges
+    /// „Abbrechen“ oder Esc in der Rückfrage: das Formular bleibt mit allen Eingaben, der Weg verfällt.
+    | KeepChanges
     | MarkNotNeeded of categoryId: Guid
     | Marked of categoryId: Guid * Result<unit, string list>
     | Unmark of categoryId: Guid
@@ -889,3 +982,11 @@ let formBusy (form: FactsheetForm) : bool =
     | Saving
     | Deleting -> true
     | _ -> false
+
+/// Läuft im Formular eine Eingabe, die ein Neuladen der App verlöre (ADR 0057 Punkt 3, factsheets-grmc9)? Ein
+/// geändertes Formular und ein laufendes Speichern oder Löschen; ein unverändertes Formular nicht.
+let inputActive (model: Model) : bool =
+    match model.Panel with
+    | Form form -> formBusy form || formChanged form
+    | Reading _
+    | Idle -> false

@@ -30,13 +30,13 @@ let private writeWith (connect: unit -> SqliteConnection) (what: string) (write:
             return Error failed
     }
 
-/// Steckbrief anlegen (`Id = None`) oder als Ganzes ersetzen. Prüft gegen BBs Kategorienliste und die Personen und
+/// Steckbrief anlegen (`NewFactsheet` mit der Id aus dem Client, gibt es sie schon, wird ersetzt) oder als Ganzes
+/// ersetzen (`ExistingFactsheet`, unbekannt ist ein Fehler). Prüft gegen BBs Kategorienliste und die Personen und
 /// meldet alle Fehler auf einmal; dann ist nichts gespeichert. Personen lesen und Schreiben laufen auf einer Verbindung
 /// in einer Transaktion, damit keine gerade gelöschte Person durchrutscht. In derselben Transaktion entfällt die
 /// Markierung „Keiner nötig“ der Kategorie (factsheets-aa7y2). Ok trägt die Id des Steckbriefs.
 let saveFactsheetWith
     (connect: unit -> SqliteConnection)
-    (newId: unit -> Guid)
     (now: DateTime)
     (save: FactsheetSave)
     : Async<Result<Guid, string list>> =
@@ -54,12 +54,14 @@ let saveFactsheetWith
                     | Error errors -> Error errors
                     | Ok valid ->
                         let written =
-                            match valid.Id with
-                            | None ->
-                                let id = newId ()
-                                Persistence.insertFactsheetOn conn tx id valid now
+                            match valid.Target with
+                            | NewFactsheet id ->
+                                // Gibt es die Id schon, ging die erste Antwort verloren: ersetzen statt doppelt anlegen,
+                                // der Zeitpunkt der Anlage bleibt (factsheets-grmc9).
+                                if not (Persistence.updateFactsheetOn conn tx id valid now) then
+                                    Persistence.insertFactsheetOn conn tx id valid now
                                 Ok id
-                            | Some id ->
+                            | ExistingFactsheet id ->
                                 if Persistence.updateFactsheetOn conn tx id valid now then Ok id
                                 else Error [ FactsheetUnknownText ]
                         if Result.isOk written then

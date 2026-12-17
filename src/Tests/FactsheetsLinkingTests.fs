@@ -154,7 +154,8 @@ let private pagePorts: Components.Factsheets.State.FactsheetPorts =
       Save = fun _ -> async { return Ok (Guid.NewGuid()) }
       Delete = fun _ -> async { return Ok () }
       MarkNotNeeded = fun _ -> async { return Ok () }
-      UnmarkNotNeeded = fun _ -> async { return Ok () } }
+      UnmarkNotNeeded = fun _ -> async { return Ok () }
+      NewId = Guid.NewGuid }
 
 let private pageStep (msg: Msg) (model: Model) = Components.Factsheets.State.updateWith pagePorts msg model
 
@@ -254,7 +255,7 @@ let jumpTargetTests =
             match entered.Panel with
             | Form form ->
                 Expect.equal form.CategoryId (Some household) "vorbelegt"
-                Expect.isNone form.Id "neu"
+                Expect.isNone (existingId form) "neu"
             | other -> failtestf "Formular erwartet, bekam %A" other
 
         testCase "Zur Kategorie im Budget: laufender Monat, Detail offen auf der Kategorie im Tab Geld" <| fun () ->

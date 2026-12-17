@@ -69,9 +69,25 @@ type Factsheet = {
     ChangedAt: DateTime
 }
 
-/// Anlegen (`Id = None`) oder Bearbeiten eines ganzen Steckbriefs (kein Feld-Patch).
+/// Welcher Steckbrief gespeichert wird (factsheets-grmc9). Die Id eines neuen Steckbriefs vergibt der Client beim Öffnen
+/// des Formulars, so legt ein zweites Speichern nach einer verlorenen Antwort keinen zweiten an.
+type FactsheetSaveTarget =
+    /// Anlegen unter dieser Id. Gibt es sie schon (die erste Antwort ging verloren), ersetzt der Server den Steckbrief
+    /// mit den geschickten Werten; der Zeitpunkt der Anlage bleibt.
+    | NewFactsheet of Guid
+    /// Einen vorhandenen Steckbrief als Ganzes ersetzen. Gibt es ihn nicht mehr, lehnt der Server ab, statt ihn still
+    /// neu anzulegen.
+    | ExistingFactsheet of Guid
+
+/// Die Id hinter dem Ziel, ob neu oder vorhanden.
+let saveTargetId (target: FactsheetSaveTarget) : Guid =
+    match target with
+    | NewFactsheet id
+    | ExistingFactsheet id -> id
+
+/// Anlegen oder Bearbeiten eines ganzen Steckbriefs (kein Feld-Patch), `Target` sagt welches.
 type FactsheetSave = {
-    Id: Guid option
+    Target: FactsheetSaveTarget
     CategoryId: Guid
     Kind: FactsheetKind
     State: FactsheetState
@@ -88,9 +104,9 @@ type FactsheetSave = {
     PersonId: Guid option
 }
 
-/// Ein neuer, leerer Steckbrief an `categoryId`: Zustand läuft, alle freien Felder leer.
-let newFactsheetSave (categoryId: Guid) (kind: FactsheetKind) : FactsheetSave =
-    { Id = None
+/// Ein leerer Steckbrief an `categoryId` mit dem Ziel `target`: Zustand läuft, alle freien Felder leer.
+let newFactsheetSave (target: FactsheetSaveTarget) (categoryId: Guid) (kind: FactsheetKind) : FactsheetSave =
+    { Target = target
       CategoryId = categoryId
       Kind = kind
       State = Running
@@ -279,4 +295,5 @@ let FactsheetDocumentsUrlTooLongText = $"Der Unterlagen-Link hat höchstens {Fac
 let FactsheetRenewsByMonthsText = $"„Verlängert sich um“ liegt zwischen 1 und {RenewsByMonthsMax} Monaten."
 let FactsheetNoticeNotPositiveText = "Die Kündigungsfrist muss größer als 0 sein."
 let FactsheetNoticeTooLongText = "Die Kündigungsfrist ist höchstens 24 Monate, 104 Wochen oder 730 Tage."
+let FactsheetIdEmptyText = "Der Steckbrief hat keine Id."
 let FactsheetRunsUntilOutOfRangeText = "„Läuft bis“ liegt zwischen dem Jahr 1900 und dem Jahr 2999."

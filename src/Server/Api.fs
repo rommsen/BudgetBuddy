@@ -2312,7 +2312,7 @@ let factsheetApiWith
     let today () =
         (Server.Budgeting.Domain.berlinToday berlinZone (utcNow ())).ToDateTime TimeOnly.MinValue
     { getFactsheetOverview = fun () -> Server.Factsheets.QueryHandlers.loadOverviewWith connect (today ())
-      saveFactsheet = fun save -> Server.Factsheets.CommandHandlers.saveFactsheetWith connect newId (utcNow ()) save
+      saveFactsheet = fun save -> Server.Factsheets.CommandHandlers.saveFactsheetWith connect (utcNow ()) save
       deleteFactsheet = Server.Factsheets.CommandHandlers.deleteFactsheetWith connect
       getPersons = fun () -> Server.Factsheets.QueryHandlers.loadPersonsWith connect
       addPerson = Server.Factsheets.CommandHandlers.addPersonWith connect newId
