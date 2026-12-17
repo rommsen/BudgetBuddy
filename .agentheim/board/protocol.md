@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-17 21:59 -- Modeling / Promoted: budgeting-tzvbs - "Nach „Minus ausgleichen“ und „decken“ rechnet das Feld Zugewiesen mit dem alten Wert"
+
+**Type:** Modeling / Promote
+**BC:** budgeting
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-17 21:59 -- Modeling / Refined: budgeting-wjcqg - Regeln, die noch von der Übernahme aus YNAB ausgehen
 
 **Type:** Modeling / Refine
