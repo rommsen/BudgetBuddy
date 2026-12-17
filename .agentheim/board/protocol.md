@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-17 21:40 -- Capture / Captured: factsheets-grmc9 - "Eingaben und Antworten im Steckbrief-Formular gehen still verloren"
+
+**Type:** Capture
+**BC:** factsheets
+**Filed to:** backlog
+**Summary:** Bestandsreview factsheets 2026-12-17, G1: Eingaben und Antworten im Steckbrief-Formular gehen still verloren
+
+---
+
 ## 2026-12-17 21:40 -- Capture / Captured: budgeting-rfa0h - "Regel-Formular zeigt alte Kategorien bis zum Neuladen der App"
 
 **Type:** Capture
