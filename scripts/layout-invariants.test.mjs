@@ -478,6 +478,23 @@ test("[layout] Gegenbeweis Invariante 16: ein Fokusring außen an einer Leiste m
   );
 });
 
+test("[layout] Gegenbeweis Invariante 17: eine Sprung-Zeile mit Pfeil-Cursor meldet den Cursor, gesperrt zählt sie nicht", async () => {
+  // design-system-mwbje: Tailwind 4 setzt für `button` keinen Hand-Cursor mehr, die Sprung-Zeilen im Steckbrief
+  // („Kategorie „X“ im Budget ›“) zeigten am PC den Pfeil. Das CSS hier stellt den Stand vor der globalen Regel her.
+  const css = '[data-testid="factsheet-jump-budget"] { cursor: default !important; }';
+  const jump = (v) => v.selector.includes("factsheet-jump-budget");
+  const hits = await brokenFinds("steckbriefe-gewaehlt", PC_WIDTH, 17, css);
+  assert.ok(hits.some((v) => jump(v) && v.value === "cursor default"), hits.map(formatViolation).join("\n"));
+  // Gesperrt behält ein Knopf seinen Cursor (Styleguide §4): dasselbe CSS mit `aria-disabled` meldet nichts.
+  const locked = await brokenRun("steckbriefe-gewaehlt", PC_WIDTH, 17, css, (page) =>
+    page.locator('[data-testid="factsheet-jump-budget"]').evaluateAll((els) => els.forEach((el) => el.setAttribute("aria-disabled", "true")))
+  );
+  assert.deepEqual(locked.filter(jump).map(formatViolation), []);
+  // Am Handy gibt es keinen Cursor: dieselbe kaputte Seite meldet dort nichts.
+  const handy = await brokenRun("steckbriefe-gewaehlt", HANDY_WIDTH, 17, css);
+  assert.deepEqual(handy.map(formatViolation), []);
+});
+
 test("[layout] settle wartet nicht auf eine pausierte Animation", { timeout: 30000 }, async () => {
   const css = '[data-testid="budget-page"] { animation: sweep-paused 1s paused; } @keyframes sweep-paused { to { opacity: 0.5; } }';
   assert.deepEqual(await brokenRun("budget", HANDY_WIDTH, 1, css), []);

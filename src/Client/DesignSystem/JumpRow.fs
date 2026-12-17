@@ -6,6 +6,10 @@ module Client.DesignSystem.JumpRow
 open Feliz
 open Client.DesignSystem.Tokens
 
+/// Hover wie die Zeilen in „Braucht dich“ (`Detail.overviewRowButton`): Fläche `surface-hover`, Farbwechsel mit
+/// Übergang. Tailwinds `hover:` gilt nur unter `(hover: hover)`, am Handy also nie (design-system-mwbje).
+let private rowHover = "hover:bg-surface-hover transition-colors"
+
 /// Der Inhalt der Zeile im Kategorie-Detail.
 type Inspector =
     /// Das Lesemodell lädt: ein Platzhalter in der Höhe der Zeile hält den Platz frei.
@@ -19,7 +23,8 @@ type Inspector =
 
 /// Die Zeile im Kategorie-Detail: 40 px am PC, 48 px am Handy, Radius 8, 13 px. Die Fläche hebt sich von ihrem Grund ab
 /// wie `#111128` auf `#0c0c20` der Skizze: im Sheet (`bg-elevated`) `bg-card`, im Panel (selbst `bg-card`) eine Stufe
-/// heller, wie die Zeile „Ergibt“ der Seite Steckbriefe (factsheets-rxszj).
+/// heller, wie die Zeile „Ergibt“ der Seite Steckbriefe (factsheets-rxszj). Am PC hebt sich die Fläche beim Darüberfahren
+/// wie eine Zeile in „Braucht dich“ (`rowHover`, design-system-mwbje).
 let inspector (row: Inspector) (onClick: unit -> unit) : ReactElement =
     // Der Abstand liegt auf einer Hülle: ein Knopf nimmt sonst die Breite seines Inhalts an, ein langer Name ragte hinaus.
     let place (child: ReactElement) = Html.div [ prop.className "mb-2.5 lg:mx-4"; prop.children [ child ] ]
@@ -32,7 +37,7 @@ let inspector (row: Inspector) (onClick: unit -> unit) : ReactElement =
                 prop.type'.button
                 prop.custom ("data-testid", testId)
                 prop.onClick (fun _ -> onClick ())
-                prop.className $"{box} text-left {className}"
+                prop.className $"{box} text-left {rowHover} {className}"
                 prop.children children
             ]
         )
@@ -79,14 +84,14 @@ let inspector (row: Inspector) (onClick: unit -> unit) : ReactElement =
 
 /// Eine Sprung-Zeile unter den Feldern eines Steckbriefs (Skizze `Main.dc.html` und `HandyDetail.dc.html`): Text in
 /// `text-primary`, rechts „›“, Linie darunter. `wide` im Panel am PC mit 12 px Innenabstand oben und unten, sonst
-/// (Sheet) 48 px hoch in 15 px.
+/// (Sheet) 48 px hoch in 15 px. Am PC Hover wie in „Braucht dich“ (`rowHover`).
 let detail (wide: bool) (testId: string) (label: string) (onClick: unit -> unit) : ReactElement =
     Html.button [
         prop.type'.button
         prop.custom ("data-testid", testId)
         prop.onClick (fun _ -> onClick ())
         prop.className (
-            $"flex w-full items-center justify-between gap-3 border-b {Borders.subtle} text-left {Colors.textPrimary} "
+            $"flex w-full items-center justify-between gap-3 border-b {Borders.subtle} text-left {Colors.textPrimary} {rowHover} "
             + (if wide then "py-3" else $"{TouchTargets.alwaysMinHeight} {FontSizes.body}")
         )
         prop.children [

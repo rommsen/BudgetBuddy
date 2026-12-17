@@ -246,6 +246,18 @@ body {
   color: var(--text-primary);
 }
 
+/* Hand-Cursor für alles Klickbare (design-system-mwbje, Styleguide §4). Tailwind 4 setzt ihn im Preflight für `button`
+   nicht mehr, ohne diese Regel zeigte jeder Knopf ohne eigenes `cursor-pointer` am PC den Pfeil. Gesperrte Knöpfe
+   behalten ihren Cursor. Im Layer `base`, damit `cursor-not-allowed` und `cursor-default` der Bausteine gewinnen.
+   Invariante 17 des Layout-Sweeps hält das fest. */
+@layer base {
+  button:not(:disabled):not([aria-disabled="true"]),
+  [role="button"]:not([aria-disabled="true"]),
+  a[href]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+}
+
 /* ============================================
    Typography Enhancements
    ============================================ */

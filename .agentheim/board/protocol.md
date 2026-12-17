@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-17 11:55 -- Task verified and completed: design-system-mwbje - "Klickbares zeigt am PC den Hand-Cursor, Sprung-Zeilen (JumpRow) bekommen ein Hover wie die Zeilen in „Braucht dich“; ein Sweep-Invariant hält den Cursor für alle Seiten fest"
+
+**Type:** Work / Task completion
+**Task:** design-system-mwbje - "Klickbares zeigt am PC den Hand-Cursor, Sprung-Zeilen (JumpRow) bekommen ein Hover wie die Zeilen in „Braucht dich“; ein Sweep-Invariant hält den Cursor für alle Seiten fest"
+**Summary:** Hand-Cursor für Klickbares global, Hover an JumpRow, Invariante 17 im Layout-Sweep
+**Duration:** 30m
+**Verification:** PASS (iteration 1)
+**Files changed:** 5
+**Tests added:** 1
+**ADRs written:** none
+
+---
+
 ## 2026-12-17 11:24 -- Batch started: [design-system-mwbje]
 
 **Type:** Work / Batch start
