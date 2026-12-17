@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-17 22:05 -- Modeling / Refined: factsheets-rrdhb - Sprünge zwischen Steckbrief, Budget und Kassenbuch führen an die falsche Stelle
+
+**Type:** Modeling / Refine
+**BC:** factsheets
+**Status after:** todo
+**Summary:** Zurück-Knopf führt immer auf die genannte Seite, ein Schritt im Verlauf nur, wenn sie direkt davor liegt. „Kategorie im Budget ›“ nur bei aktiver Kategorie.
+
+---
+
 ## 2026-12-17 22:05 -- Modeling / Refined: factsheets-n5b2z - Steckbrief-Formular und Termin zeigen Falsches oder verstecken Fehler
 
 **Type:** Modeling / Refine
