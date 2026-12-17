@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-17 21:40 -- Capture / Captured: budgeting-rfa0h - "Regel-Formular zeigt alte Kategorien bis zum Neuladen der App"
+
+**Type:** Capture
+**BC:** budgeting
+**Filed to:** backlog
+**Summary:** Bestandsreview budgeting 2026-12-17, G3: Regel-Formular zeigt alte Kategorien bis zum Neuladen der App
+
+---
+
 ## 2026-12-17 21:40 -- Capture / Captured: budgeting-wjcqg - "Regeln, die noch von der Übernahme aus YNAB ausgehen"
 
 **Type:** Capture

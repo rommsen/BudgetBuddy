@@ -47,7 +47,7 @@ src/Tests/CategoryAdminTests.fs:687 (dazu 718, CategoryGroupLayoutTests.fs:529) 
 
 ## G3 Regel-Formular zeigt alte Kategorien (mittel, 1 Befund, budgeting, categorization)
 
-Task: offen
+Task: budgeting-rfa0h
 
 src/Client/State.fs:577 (dazu 984-985; Overview/State.fs:289) | .claude/rules/elmish-state.md „RouteChanged Data-Loading“ | mittel | Die Kategorien der Regeln nach einer Änderung unter „Kategorien verwalten“ als veraltet markieren oder beim Betreten still neu lesen.
   Geladen wird einmal je App-Sitzung. Eine neu angelegte oder umbenannte Kategorie fehlt im Regel-Formular bis zum Neuladen der App. Gleiche Ursache bei der Reihenfolge im Sheet „Angepinnt“.
