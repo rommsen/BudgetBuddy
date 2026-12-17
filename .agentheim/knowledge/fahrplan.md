@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-17 10:10. Zuletzt deployt am 2026-12-17 10:05 auf Romans Auftrag (Stand c47150f4, über
+Zuletzt aktualisiert: 2026-12-17 14:00. Zuletzt deployt am 2026-12-17 10:05 auf Romans Auftrag (Stand c47150f4, über
 `scripts/deploy.sh`, Sweeps grün): factsheets-kc3gf samt Review-Fixes; alle Container healthy, Egress des Sidecars nur
 fints.ing.de:443, nicht nach GitHub gepusht. Danach den Paperless-Link im ersten Steckbrief ins Feld „Unterlagen-Link“
 verschoben. Davor am 2026-12-16 18:55 (Stand d976a668,
@@ -27,6 +27,17 @@ ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestand
 gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. Sweeps grün (fail 0), alle Container
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
+
+- **2026-12-17 mittags (Hand-Cursor und Hover):** Romans Rückmeldung zu den Sprung-Zeilen ohne Hover als
+  design-system-mwbje erfasst, dann eine Welle mit dieser einen Task. design-system-mwbje (82f504a1, globale Regel für
+  den Hand-Cursor im Layer `base`, weil Tailwind 4 ihn nicht mehr setzt; Hover an `JumpRow` wie in „Braucht dich“;
+  Invariante 17 im Layout-Sweep mit Gegenbeweis; PASS Iteration 1). Review (review-frontend, review-design,
+  review-tests): 5 Funde behoben in f8c85424 und 7d9ff1bf (Invariante 17 prüft auch Gesperrtes ohne Hand-Cursor, das
+  fand „Person entfernen“; Rückfrage: „gesperrt mit Grund“ behält die Hand, markiert mit `data-blocked-reason`;
+  `touch-manipulation` an `JumpRow`), 1 verworfen, 1 Zeile in die Kann-Sammlung design-system. Gate auf `main`:
+  VERIFY: PASS (dotnet 7654, node 530), Sweeps 63/63. Zwei Punkte in der Prüfliste (Hover im Panel deutlich genug,
+  Einzug; Zeilen ohne Hover). Nicht deployt.
+  **Nächster Schritt:** Prüfliste ansehen, danach Deploy auf Auftrag. `/architecture-review budgeting` bleibt fällig.
 
 - **2026-12-17 morgens (Unterlagen-Link am Steckbrief):** Roman befüllt die Steckbriefe mit Claude über
   `FactsheetApi` (erster Steckbrief: Wohngebäudeversicherung, direkt in der Produktion, Link zu Paperless in der Notiz).
