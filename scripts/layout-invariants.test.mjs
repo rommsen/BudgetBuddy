@@ -478,20 +478,36 @@ test("[layout] Gegenbeweis Invariante 16: ein Fokusring außen an einer Leiste m
   );
 });
 
-test("[layout] Gegenbeweis Invariante 17: eine Sprung-Zeile mit Pfeil-Cursor meldet den Cursor, gesperrt zählt sie nicht", async () => {
+test("[layout] Gegenbeweis Invariante 17: eine Sprung-Zeile mit Pfeil-Cursor meldet den Cursor, gesperrt mit Hand-Cursor auch", async () => {
   // design-system-mwbje: Tailwind 4 setzt für `button` keinen Hand-Cursor mehr, die Sprung-Zeilen im Steckbrief
   // („Kategorie „X“ im Budget ›“) zeigten am PC den Pfeil. Das CSS hier stellt den Stand vor der globalen Regel her.
   const css = '[data-testid="factsheet-jump-budget"] { cursor: default !important; }';
   const jump = (v) => v.selector.includes("factsheet-jump-budget");
+  const lock = (page) =>
+    page.locator('[data-testid="factsheet-jump-budget"]').evaluateAll((els) => els.forEach((el) => el.setAttribute("aria-disabled", "true")));
   const hits = await brokenFinds("steckbriefe-gewaehlt", PC_WIDTH, 17, css);
   assert.ok(hits.some((v) => jump(v) && v.value === "cursor default"), hits.map(formatViolation).join("\n"));
   // Gesperrt behält ein Knopf seinen Cursor (Styleguide §4): dasselbe CSS mit `aria-disabled` meldet nichts.
-  const locked = await brokenRun("steckbriefe-gewaehlt", PC_WIDTH, 17, css, (page) =>
-    page.locator('[data-testid="factsheet-jump-budget"]').evaluateAll((els) => els.forEach((el) => el.setAttribute("aria-disabled", "true")))
-  );
+  const locked = await brokenRun("steckbriefe-gewaehlt", PC_WIDTH, 17, css, lock);
   assert.deepEqual(locked.filter(jump).map(formatViolation), []);
-  // Am Handy gibt es keinen Cursor: dieselbe kaputte Seite meldet dort nichts.
-  const handy = await brokenRun("steckbriefe-gewaehlt", HANDY_WIDTH, 17, css);
+  // Die Gegenrichtung (Review-Lauf über design-system-mwbje): ein gesperrter Knopf mit Hand-Cursor wird gemeldet, so
+  // fällt auf, wenn die Ausschlüsse der Regel in `styles.css` fehlen.
+  const pointer = '[data-testid="factsheet-jump-budget"] { cursor: pointer !important; }';
+  const lockedPointer = await brokenRun("steckbriefe-gewaehlt", PC_WIDTH, 17, pointer, lock);
+  assert.ok(lockedPointer.some((v) => jump(v) && v.value === "gesperrt mit cursor pointer"), lockedPointer.map(formatViolation).join("\n"));
+  // „Gesperrt mit Grund“ (`data-blocked-reason`, `Button.rowIconAction` Blocked) zeigt den Grund beim Klick und behält die
+  // Hand (Roman, 2026-12-17): derselbe gesperrte Knopf mit dem Attribut meldet nichts.
+  const reason = await brokenRun("steckbriefe-gewaehlt", PC_WIDTH, 17, pointer, (page) =>
+    page.locator('[data-testid="factsheet-jump-budget"]').evaluateAll((els) =>
+      els.forEach((el) => { el.setAttribute("aria-disabled", "true"); el.setAttribute("data-blocked-reason", ""); })
+    )
+  );
+  assert.deepEqual(reason.filter(jump).map(formatViolation), []);
+  // Am Handy gibt es keinen Cursor: dieselbe kaputte Seite meldet dort nichts. Die Zeile muss dabei sichtbar sein,
+  // sonst prüfte der Teil nichts.
+  const handy = await brokenRun("steckbriefe-gewaehlt", HANDY_WIDTH, 17, css, (page) =>
+    page.locator('[data-testid="factsheet-jump-budget"]').filter({ visible: true }).first().waitFor()
+  );
   assert.deepEqual(handy.map(formatViolation), []);
 });
 

@@ -766,6 +766,9 @@ let rowIconAction (testId: string) (ariaLabel: string) (state: RowIconState) (ic
         | RowIconLocked -> prop.ariaDisabled true
         | RowIconBlocked describedBy ->
             prop.ariaDisabled true
+            // Gesperrt, aber ein Klick zeigt den Grund: deshalb Hand-Cursor. Das Attribut sagt das Invariante 17 des
+            // Layout-Sweeps, die Gesperrtes sonst ohne Hand-Cursor verlangt (Roman, 2026-12-17, design-system-mwbje).
+            prop.custom ("data-blocked-reason", "")
             match describedBy with
             | Some id -> prop.ariaDescribedBy id
             | None -> ()
