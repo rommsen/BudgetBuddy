@@ -398,7 +398,7 @@ let private linkTo (url: string) (children: ReactElement list) (look: LinkLook) 
             match look with
             | InlineLink -> $"break-all {Colors.accent} hover:underline"
             | ButtonLink ->
-                $"flex {TouchTargets.alwaysMinHeight} items-center justify-center {Radius.tile} border {Borders.default'} {FontSizes.body} {Colors.accent}"
+                $"flex {TouchTargets.alwaysMinHeight} touch-manipulation items-center justify-center {Radius.tile} border {Borders.default'} {FontSizes.body} {Colors.accent}"
         )
         prop.children children
     ]
@@ -434,6 +434,12 @@ let private linkField (url: string option) =
         linkTo link [ Html.text $"{linkText link} ↗" ] InlineLink
     | None -> textOrDash None false
 
+/// Die Links eines Steckbriefs mit ihrem Label, in der Reihenfolge der Zeilen am PC und der Knöpfe am Handy.
+let private linkEntries (factsheet: Factsheet) : (string * string option) list =
+    [ "Portal", factsheet.PortalUrl
+      "Kündigen", factsheet.CancellationUrl
+      "Unterlagen", factsheet.DocumentsUrl ]
+
 let private detailFields (wide: bool) (overview: FactsheetOverview) (view: FactsheetView) : DetailField list =
     let f = view.Factsheet
     [ { Label = "Betrag"; Value = amountLine overview view }
@@ -442,12 +448,10 @@ let private detailFields (wide: bool) (overview: FactsheetOverview) (view: Facts
       { Label = "verlängert sich um"; Value = textOrDash (f.RenewsByMonths |> Option.map monthsText) false }
       { Label = "Kündigungsfrist"; Value = textOrDash (f.NoticePeriod |> Option.map noticeText) false }
       { Label = "läuft auf"; Value = textOrDash view.PersonName false }
-      // Am Handy stehen Portal, Kündigen und Unterlagen als drei Knöpfe unter den Feldern (Skizze, orange Notiz;
-      // Unterlagen seit factsheets-kc3gf).
+      // Am Handy stehen die Links als Knöpfe unter den Feldern (Skizze, orange Notiz).
       if wide then
-          { Label = "Portal"; Value = linkField f.PortalUrl }
-          { Label = "Kündigen"; Value = linkField f.CancellationUrl }
-          { Label = "Unterlagen"; Value = linkField f.DocumentsUrl }
+          for label, url in linkEntries f do
+              { Label = label; Value = linkField url }
       { Label = "Notiz"; Value = textOrDash f.Note false } ]
 
 let private fieldsView (wide: bool) (fields: DetailField list) =
@@ -486,16 +490,12 @@ let private linkButtons (factsheet: Factsheet) =
             linkTo link [ Html.text $"{label} ↗" ] ButtonLink
         | None ->
             Html.span [
-                prop.className $"flex {TouchTargets.alwaysMinHeight} items-center justify-center {Radius.tile} border {Borders.subtle} {Colors.textMuted}"
+                prop.className $"flex {TouchTargets.alwaysMinHeight} items-center justify-center {Radius.tile} border {Borders.subtle} {FontSizes.body} {Colors.textMuted}"
                 prop.text $"{label}: –"
             ]
     Html.div [
         prop.className "grid grid-cols-3 gap-2"
-        prop.children [
-            button "Portal" factsheet.PortalUrl
-            button "Kündigen" factsheet.CancellationUrl
-            button "Unterlagen" factsheet.DocumentsUrl
-        ]
+        prop.children [ for label, url in linkEntries factsheet -> button label url ]
     ]
 
 /// Die beiden Sprung-Zeilen: zur Kategorie im Budget (fehlt, wenn die Kategorie nicht in BBs Liste steht) und zu ihren
