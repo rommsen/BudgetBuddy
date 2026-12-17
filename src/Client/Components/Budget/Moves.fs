@@ -128,6 +128,16 @@ let canSend (model: Model) : bool =
 /// Die gelbe Zeile im Sheet, wenn ein Tipp eine Bewegung nicht starten kann.
 let moveBlockedText = "Eine Verschiebung läuft noch. Gleich noch einmal versuchen."
 
+/// Ein gesperrter Start aus „Minus ausgleichen“ oder „decken“ (Zurücknehmen, „Erneut senden“, Rückgängig, „decken“ und
+/// sein Rückgängig): Die gelbe Zeile steht im offenen Sheet bzw. in der offenen Erklärung selbst, auf dem Ergebnisplatz,
+/// am Handy wie am PC. Die Leiste läge am Handy unter dem Sheet (Review-Fund budgeting-tzvbs). `None`: Sheet oder
+/// Erklärung sind zu, die Zeile geht an den nächsten Platz.
+let markStartBlocked (msg: Msg) (model: Model) : Model option =
+    match msg, model.Balance, model.Explanation with
+    | BalanceMsg _, Some sheet, _ -> Some { model with Balance = Some { sheet with StartBlocked = true } }
+    | ExplanationMsg _, _, Some state -> Some { model with Explanation = Some { state with StartBlocked = true } }
+    | _ -> None
+
 /// Bleibt der Inspektor stehen? Das Feld Zugewiesen und alle Wege hinaus warten dann. „Minus ausgleichen“ und „decken“
 /// zählen hier nicht: Monat, Kategorie und Seite lassen sich währenddessen wechseln (Entscheidung Roman 2026-12-05,
 /// budgeting-vk926), gesperrt sind nur Feld und andere Bewegungen (`moveGate`, budgeting-tzvbs).

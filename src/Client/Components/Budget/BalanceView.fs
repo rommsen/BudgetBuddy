@@ -215,6 +215,10 @@ let private footer (month: BudgetMonth) (sheet: BalanceSheet) (dispatch: Msg -> 
         prop.custom ("data-testid", "balance-footer")
         prop.className "flex min-w-0 flex-1 flex-col gap-2.5"
         prop.children [
+            // Auf dem Ergebnisplatz über dem Ergebnis, das mit „Rückgängig“ oder „Erneut senden“ stehen bleibt: die gelbe
+            // Zeile eines gesperrten Starts (`Moves.markStartBlocked`).
+            if sheet.StartBlocked then
+                Feedback.sheetLineWrapping { Tone = Feedback.Tone.Warning; Action = Components.Budget.Moves.moveBlockedText; Detail = None; Act = None }
             resultView sheet dispatch
             match submitHint month sheet with
             | Some hint -> Html.p [ prop.className $"{FontSizes.xs} {Colors.textMuted}"; prop.text hint ]

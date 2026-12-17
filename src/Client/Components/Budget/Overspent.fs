@@ -264,10 +264,13 @@ type ExplanationState = {
     Call: CoverCall
     Run: CoverRun option
     Failure: CoverFailure option
+    /// Ein Tipp auf „decken“ oder sein Rückgängig durfte nicht starten (`Moves.markStartBlocked`): die gelbe Zeile
+    /// `Moves.moveBlockedText` steht auf dem Ergebnisplatz, bis zur nächsten Aktion in der Erklärung.
+    StartBlocked: bool
 }
 
 let openExplanation (month: string) : ExplanationState =
-    { Month = month; Call = CoverIdle; Run = None; Failure = None }
+    { Month = month; Call = CoverIdle; Run = None; Failure = None; StartBlocked = false }
 
 let private allWritten (report: ApplyReport) =
     not report.Lines.IsEmpty && report.Lines |> List.forall (fun l -> l.Outcome = Written)
@@ -402,6 +405,8 @@ let update
     match state with
     | None -> None, closedLine msg
     | Some state ->
+        // Die gelbe Zeile eines gesperrten Starts endet mit der nächsten Aktion, nicht mit einer Antwort (§7.13).
+        let state = if startsCall msg then { state with StartBlocked = false } else state
         let idle next = Some { next with Call = CoverIdle }
         match msg, state.Call, state.Run with
         | Cover, CoverIdle, _ ->
