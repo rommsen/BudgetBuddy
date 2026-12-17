@@ -54,7 +54,7 @@ src/Client/State.fs:577 (dazu 984-985; Overview/State.fs:289) | .claude/rules/el
 
 ## G4 Budget-Ansichten uneinheitlich (mittel, 6 Befunde, budgeting)
 
-Task: offen
+Task: keine, Kann-Sammlung budgeting (budgeting-h9c3w)
 
 Überwiegend schon bekannt: „Abbrechen“, Köpfe und „Ohne Empfänger“ stehen in budgeting-h9c3w (G4 vom 2026-12-05), der
 Unterseiten-Kopf dort auch einzeln, die Suche mit Lupe und die Zahl am Chip in budgeting-wnkgj. Neu sind die Befunde zum Feld
@@ -69,7 +69,7 @@ src/Client/Components/Budget/MonthView.fs:498 (auch 526) | standards/frontend/st
 
 ## G5 Kleinkram: Tests und Meldungen (mittel, 5 Befunde, budgeting)
 
-Task: offen
+Task: keine, Kann-Sammlung budgeting (budgeting-h9c3w)
 
 scripts/layout-states.mjs:1243 (dazu 1134) | .claude/rules/test-doctrine.md Punkt 5 und 8 | mittel | `budget-kopf-bb-rechnet` auf den Betrieb ohne YNAB umstellen; den heutigen Kopf bei 1440 px mit Überziehung misst kein Zustand.
 scripts/reports.test.mjs:138 | .claude/rules/test-doctrine.md Punkt 2 und 5 | mittel | `[flow:report-gruppen]` löschen, das Verhalten prüft `ReportsClientTests.fs:279` schon durch `update`.
