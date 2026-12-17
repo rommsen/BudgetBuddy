@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-16 19:10. Zuletzt deployt am 2026-12-16 18:55 auf Romans Auftrag (Stand d976a668,
+Zuletzt aktualisiert: 2026-12-17 09:55. Zuletzt deployt am 2026-12-16 18:55 auf Romans Auftrag (Stand d976a668,
 über `scripts/deploy.sh`, Sweeps grün): alles seit dem 15.12. 10:45, also design-system-hcexn, design-system-n7q3d,
 budgeting-hv4t8, factsheets-bzan0, factsheets-aa7y2, factsheets-pqk6h, factsheets-rxszj, factsheets-zpdet,
 infrastructure-wqkpe, infrastructure-wva2t, infrastructure-xwkss und infrastructure-k7t3q, jeweils samt Review-Fixes. Die Messzeilen `Budget-Ladezeit:` erst nach Romans Nachfrage während
@@ -24,6 +24,19 @@ ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestand
 gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. Sweeps grün (fail 0), alle Container
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
+
+- **2026-12-17 morgens (Unterlagen-Link am Steckbrief):** Roman befüllt die Steckbriefe mit Claude über
+  `FactsheetApi` (erster Steckbrief: Wohngebäudeversicherung, direkt in der Produktion, Link zu Paperless in der Notiz).
+  Daraus factsheets-kc3gf erfasst und mit Roman verfeinert (Name „Unterlagen-Link“, freie Adresse, keine Skizze), dann
+  eine Welle mit dieser einen Task. factsheets-kc3gf (b356f31f, drittes Link-Feld `DocumentsUrl` wie Portal- und
+  Kündigungslink: Prüfung, Migration der Spalte, Formularfeld, Zeile am PC, dritter Knopf am Handy; PASS Iteration 1).
+  Review (review-backend, review-frontend, review-design, review-tests): 5 Funde behoben in b41f062e und 362356ac
+  (Bearbeiten-Test für alle drei Links, Links an einer Stelle, leerer Knopf in Grundschrift, `touch-manipulation`),
+  2 verworfen. Gate auf `main`: VERIFY: PASS (dotnet 7654, node 530), Sweeps 62/62. Ein Punkt in der Prüfliste.
+  Nicht deployt, nicht gepusht.
+  **Nächster Schritt:** Deploy auf Romans Auftrag; danach den Paperless-Link im ersten Steckbrief aus der Notiz ins neue
+  Feld umziehen (beim `saveFactsheet` immer `DocumentsUrl` mitschicken, sonst wird es geleert) und weiter Steckbriefe
+  befüllen. `/architecture-review budgeting` bleibt fällig.
 
 - **2026-12-16 abends (Steckbriefe mit Budget und Kassenbuch verzahnt):** factsheets-zpdet beim Verfeinern mit Roman
   geklärt (Rückweg „Knopf und Geste“ als Stapel, „mehrere Steckbriefe“ rollt zum Sammeltopf statt eines neuen Filters),
