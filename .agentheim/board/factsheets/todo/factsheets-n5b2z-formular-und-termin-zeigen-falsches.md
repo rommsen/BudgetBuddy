@@ -1,7 +1,7 @@
 ---
 id: factsheets-n5b2z
 title: "Steckbrief-Formular und Termin zeigen Falsches oder verstecken Fehler"
-status: backlog
+status: todo
 type: bug
 context: factsheets
 created: 2026-12-17

@@ -10,14 +10,15 @@ Catalog of this bounded context's tasks by status.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 2
-- **Todo:** 0
+- **Backlog:** 1
+- **Todo:** 1
 - **Doing:** 0
 - **Done:** 9
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **factsheets-n5b2z** — "Steckbrief-Formular und Termin zeigen Falsches oder verstecken Fehler" (bug) — `todo/factsheets-n5b2z-formular-und-termin-zeigen-falsches.md`
 <!-- todo-list:end -->
 
 ### Doing
@@ -51,7 +52,6 @@ prior-art matcher additionally checks `done-archive/` when present.
 
 ### Backlog
 <!-- backlog-list:start -->
-- **factsheets-n5b2z** — "Steckbrief-Formular und Termin zeigen Falsches oder verstecken Fehler" (bug) — `backlog/factsheets-n5b2z-formular-und-termin-zeigen-falsches.md`
 - **factsheets-y7vwa** — "Kann-Sammlung factsheets" (chore) — `backlog/factsheets-y7vwa-kann-sammlung-factsheets.md`
 <!-- backlog-list:end -->
 
