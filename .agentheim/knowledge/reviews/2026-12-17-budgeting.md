@@ -15,7 +15,7 @@ Security: kein Befund. Bobs Grenzen, die Drosselung vor dem Token und `skipPipel
 
 ## G1 Nach „Minus ausgleichen“ und „decken“ rechnet das Feld Zugewiesen mit dem alten Wert (hoch, 2 Befunde, budgeting)
 
-Task: offen
+Task: budgeting-tzvbs
 
 Verschieben, Erneut senden und Targets anwenden tragen ihren Bericht sofort in den Monat ein, die beiden Wege über `assignMany`
 nicht. Die Zuweisung geht absolut hinaus und nennt den gesehenen Stand nicht, der Server kann den Fehler also nicht erkennen.
