@@ -6,12 +6,12 @@ type: bug
 context: factsheets
 created: 2026-12-17
 completed:
-depends_on: []
+depends_on: [design-system-001, budgeting-tzvbs]
 blocks: []
-tags: [captured, bestandsreview]
-related_adrs: []
+tags: [bestandsreview, client, formular]
+related_adrs: [0057, 0083, 0116]
 related_research: []
-prior_art: []
+prior_art: [factsheets-rxszj, factsheets-zpdet, factsheets-bzan0]
 ---
 
 ## Why
@@ -35,10 +35,45 @@ findet ihr Formular nicht mehr.
 - src/Tests/FactsheetsPageTests.fs:671 (dazu 520) | .claude/rules/test-doctrine.md Punkt 20 | mittel | Die Aufzählung um das erneute Betreten während Bearbeiten, Speichern und Löschen erweitern.
 
 ## Acceptance criteria
-- [ ] To be defined during refinement.
+
+Rückfrage „Eingaben verwerfen?“ (Entscheidung Roman 2026-12-17: auf jedem Weg, auch bei „Abbrechen“):
+
+- [ ] Ein Formular gilt als geändert, wenn ein Feld vom Stand beim Öffnen abweicht (neu: leer mit vorbelegter Kategorie; bearbeiten: der gespeicherte Steckbrief beim Öffnen). Zurückgetippte Werte zählen nicht als Änderung.
+- [ ] Bei geändertem Formular fragt BB, bevor es ersetzt oder geschlossen wird: andere Karte, „+ Steckbrief“ (Kopf und Eingangskorb), Sprung aus dem Budget (ein Steckbrief, Sammeltopf, „+ Steckbrief anlegen“), „Abbrechen“, ✕, Esc und Wischen. Titel „Eingaben verwerfen?“, Text „Was du geändert hast, ist danach weg.“, Knöpfe „Abbrechen“ und „Verwerfen“.
+- [ ] „Verwerfen“ führt genau das aus, was angefragt war (die Karte, das neue Formular, das Sprungziel oder Schließen). „Abbrechen“ und Esc in der Rückfrage lassen das Formular mit allen Eingaben stehen, das Ziel verfällt.
+- [ ] Ohne Änderung fragt BB nie. Ein Seitenwechsel ohne Sprungziel fragt nicht, das Formular bleibt wie heute stehen.
+- [ ] Die Rückfrage nutzt die vorhandenen Bausteine wie „Steckbrief löschen?“: am PC `Modal.confirmDanger`, im Sheet `BottomSheet.confirmDanger`. Sie steht am Handy nach dem Öffnen im Bild, auch wenn das Formular nach oben gerollt ist.
+
+Speichern und Löschen:
+
+- [ ] Solange ein Speichern oder Löschen läuft, bleibt das Formular stehen: Karte, „+ Steckbrief“ und Schließen tun nichts. Ein Sprung aus dem Budget wartet auf die Antwort: gelingt sie, öffnet sich das Sprungziel; scheitert sie, bleibt das Formular mit Eingaben und Fehler stehen und das Ziel verfällt.
+- [ ] Jede Antwort auf Speichern und Löschen führt zum Neu-Lesen, wenn sie etwas geschrieben hat oder der Ausgang offen ist, und jeder Fehler steht in dem Formular, das ihn ausgelöst hat.
+- [ ] Während Speichern oder Löschen läuft, sind alle Felder nur lesend (`Input.ReadOnly`, `DateField.ReadOnly`, Umschalter und Auswahl gesperrt), `update` ändert in dieser Zeit kein Feld, und „Abbrechen“ im Kopf des Sheets ist gedämpft.
+
+Kein doppelter Steckbrief:
+
+- [ ] Die Id eines neuen Steckbriefs entsteht beim Öffnen des Formulars im Client und geht mit jedem Speichern dieses Formulars hinaus. Der Server legt unter dieser Id an; gibt es sie schon, ersetzt er den Steckbrief mit den geschickten Werten und antwortet mit derselben Id. Der Zeitpunkt der Anlage bleibt dabei stehen.
+- [ ] Regressionstest am Handler, vor dem Fix rot: denselben neuen Steckbrief zweimal speichern ergibt eine Zeile; beim zweiten Mal mit geändertem Anbieter steht der neue Anbieter. Eine leere Id lehnt die Grenze ab. Intakt: Bearbeiten eines gelöschten Steckbriefs meldet weiter `FactsheetUnknownText`.
+
+Neuladen der App (ADR 0057 Punkt 3):
+
+- [ ] Ein geändertes Steckbrief-Formular und ein laufendes Speichern oder Löschen zählen als Eingabe (`State.isInputActive`), ein unverändertes nicht. Je ein Fall in `PwaTests`.
+- [ ] Ebenso zählen im Budget (`Moves.inputActive`): eine Eingabe im Tab Target, ein gegenüber der Vorbelegung geändertes „Anpassen …“ auf Targets prüfen, ein geändertes oder speicherndes Formular unter „Kategorien verwalten“ und ein Betrag im Sheet „Minus ausgleichen“. Die bloße Vorbelegung und ein offenes, unverändertes Formular zählen nicht.
+
+Tests:
+
+- [ ] Aufzählung aller Reihenfolgen nach Doktrin Punkt 20 in `FactsheetsPageTests.fs`: Tippen, Karte, „+ Steckbrief“, Sprung, Schließen, Rückfrage annehmen und ablehnen, Speichern, Löschen, Antworten (gut, abgelehnt, keine), erneutes Betreten. Orakel: Eine getippte Eingabe verschwindet nur nach „Verwerfen“ oder nach gelungenem Speichern oder Löschen. Vor dem Fix rot.
+- [ ] `npm run test:sweeps` ist grün, `./verify.sh` endet mit `VERIFY: PASS`.
 
 ## Notes
-Captured via `quick-capture` on 2026-12-17, raw, unrefined. Needs a `modeling` refine pass before it can be promoted.
-Bugfix nur mit Regressionstest, der vor dem Fix rot ist (Test-Doktrin).
-Enthält einen Befund zu den Budget-Formularen (`Moves.fs:137`), gleiche Ursache beim App-Update.
-Der Sprung aus dem Budget steht auch in factsheets-y7vwa (Kann-Sammlung factsheets) Punkt 11.
+Refinement 2026-12-17: Alle Befunde am Code nachgelesen, sie gelten.
+
+- Vertrag: `FactsheetSave.Id` unterscheidet heute mit `None` und `Some` zwischen Anlegen und Bearbeiten. Mit der Id aus dem Client braucht es diese Unterscheidung ausdrücklich, sonst würde ein gelöschter Steckbrief beim Bearbeiten still neu angelegt. Vorschlag: ein DU mit den Fällen neu und vorhanden, je mit Id. Fixtures in `scripts/` (`factsheet-fixture.mjs`, `remoting-roundtrip.test.mjs`) und `RemotingEndpointNegativeTests.fs` im selben Schritt mitziehen.
+- `CancelForm` kommt heute von „Abbrechen“, ✕ und Wischen, `CloseDetail` von Esc. Esc bei offener Kategorie-Auswahl schließt weiter nur die Auswahl.
+- Der Stand beim Öffnen gehört ins Formular, nicht aus dem Lesemodell abgeleitet: Das liest während des Bearbeitens neu.
+- Das Anlegen der Id liegt hinter den Ports (Doktrin Punkt 17).
+- `BottomSheet.headAction` kennt nur beschäftigt (mit Spinner), nicht gesperrt. Für „Abbrechen“ braucht es eine gesperrte Variante ohne Spinner, mit Eintrag im Styleguide.
+- Hängt an budgeting-tzvbs (Zugewiesen nach „Minus ausgleichen“), weil beide `Moves.inputActive` ändern.
+- Keine Skizze nötig: nur vorhandene Bausteine, Texte wie oben.
+- Erledigt factsheets-y7vwa (Kann-Sammlung) Punkt 11.
+- README beim Integrieren nachziehen: **Steckbrief**, **Sprünge zwischen Budget, Steckbriefen und Kassenbuch**, Aggregat **Steckbrief**, Key commands (`saveFactsheet`).
