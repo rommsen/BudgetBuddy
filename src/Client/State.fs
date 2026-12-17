@@ -740,7 +740,8 @@ let afterPageChange (current: Page) (page: Page) (jumps: Jump list) : Jump list 
 
 /// Der Browser-Verlauf nach einer gemeldeten URL: ein angekündigter Wechsel legt einen Eintrag an oder ersetzt den
 /// aktuellen, einer ohne Ankündigung ist ein Schritt zurück oder vorwärts. Passt keines von beiden, ist nichts mehr
-/// bekannt.
+/// bekannt. Eine Ankündigung gilt nur für die nächste gemeldete URL: kam ihre Seite nicht, würde sie sonst einen
+/// späteren Browser-Schritt auf diese Seite als neuen Eintrag lesen.
 let trailAfter (current: Page) (page: Page) (trail: HistoryTrail) : HistoryTrail =
     match trail.Announced with
     | Some announced when announced.Page = page ->
@@ -753,11 +754,11 @@ let trailAfter (current: Page) (page: Page) (trail: HistoryTrail) : HistoryTrail
         // Dieselbe Seite liegt davor und dahinter. Bekannt bleibt nur, was bei beiden Richtungen davor läge: vorwärts die
         // Seite, die gerade verlassen wird.
         | before :: rest, after :: _ when before = page && after = page ->
-            { Before = (if List.tryHead rest = Some current then [ current ] else []); After = []; Announced = trail.Announced }
-        | before :: rest, _ when before = page -> { trail with Before = rest; After = current :: trail.After }
+            { Before = (if List.tryHead rest = Some current then [ current ] else []); After = []; Announced = None }
+        | before :: rest, _ when before = page -> { Before = rest; After = current :: trail.After; Announced = None }
         // Ohne bekannte Seite davor könnte es auch zurück gegangen sein.
-        | _ :: _, after :: rest when after = page -> { trail with Before = current :: trail.Before; After = rest }
-        | _ -> { unknownTrail with Announced = trail.Announced }
+        | _ :: _, after :: rest when after = page -> { Before = current :: trail.Before; After = rest; Announced = None }
+        | _ -> unknownTrail
 
 /// Ein Tipp in der Navigation (Orte, Konten der Seitenleiste, Marke, Zahnrad) leert den Stapel der Sprünge. Wartet das
 /// Budget noch auf die Rückkehr aus einem Sprung, gilt sie nicht mehr: das Budget beginnt beim nächsten Betreten von vorn.
@@ -818,10 +819,14 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
     // UrlChanged is the single place where page state actually changes
     // Der alte Pfad von Quick Add (ledger-ea70s): die Übersicht mit offener Neuen Buchung, die URL wird ersetzt,
     // damit „Zurück“ nicht wieder hierher führt.
+    // Das Ersetzen ist angekündigt wie bei `NavigateTo`: der Router meldet „/“ noch einmal, und ohne Ankündigung läse
+    // `trailAfter` das als Schritt im Verlauf.
     | UrlChanged segments when Routing.opensCapture segments ->
         let onOverview, pageCmd = updateWith ports (UrlChanged []) model
         let withCapture, captureCmd = updateWith ports CaptureFromOverview onOverview
-        withCapture, Cmd.batch [ pageCmd; captureCmd; Cmd.navigate ("/", HistoryMode.ReplaceState) ]
+        let trail = { withCapture.Linking.Trail with Announced = Some { Page = Overview; Replaces = true } }
+        { withCapture with Linking = { withCapture.Linking with Trail = trail } },
+        Cmd.batch [ pageCmd; captureCmd; Cmd.navigate ("/", HistoryMode.ReplaceState) ]
 
     | UrlChanged segments ->
         let page = Routing.parseUrl segments
