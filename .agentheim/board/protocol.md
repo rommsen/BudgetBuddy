@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-17 22:04 -- Modeling / Refined: factsheets-grmc9 - Eingaben und Antworten im Steckbrief-Formular gehen still verloren
+
+**Type:** Modeling / Refine
+**BC:** factsheets
+**Status after:** todo
+**Summary:** Roman hat entschieden: „Eingaben verwerfen?“ auf jedem Weg, auch bei „Abbrechen“. Dazu Id aus dem Client gegen doppelte Steckbriefe, Sperre während des Speicherns, Entwürfe zählen beim App-Update.
+
+---
+
 ## 2026-12-17 22:04 -- Modeling / Promoted: budgeting-rfa0h - "Regel-Formular zeigt alte Kategorien bis zum Neuladen der App"
 
 **Type:** Modeling / Promote
