@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-18 00:45 -- Batch started: [factsheets-n5b2z]
+
+**Type:** Work / Batch start
+**Tasks:** factsheets-n5b2z - "Steckbrief-Formular und Termin zeigen Falsches oder verstecken Fehler"
+**Parallel:** no (1 worker, letzte Welle)
+
+---
+
 ## 2026-12-18 00:45 -- Review-Lauf: 9a106f20..006d2daa (Welle 2: budgeting-rfa0h, factsheets-grmc9)
 
 **Type:** Review / Review-Lauf
