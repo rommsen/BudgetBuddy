@@ -4,7 +4,10 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-17 09:55. Zuletzt deployt am 2026-12-16 18:55 auf Romans Auftrag (Stand d976a668,
+Zuletzt aktualisiert: 2026-12-17 10:10. Zuletzt deployt am 2026-12-17 10:05 auf Romans Auftrag (Stand c47150f4, über
+`scripts/deploy.sh`, Sweeps grün): factsheets-kc3gf samt Review-Fixes; alle Container healthy, Egress des Sidecars nur
+fints.ing.de:443, nicht nach GitHub gepusht. Danach den Paperless-Link im ersten Steckbrief ins Feld „Unterlagen-Link“
+verschoben. Davor am 2026-12-16 18:55 (Stand d976a668,
 über `scripts/deploy.sh`, Sweeps grün): alles seit dem 15.12. 10:45, also design-system-hcexn, design-system-n7q3d,
 budgeting-hv4t8, factsheets-bzan0, factsheets-aa7y2, factsheets-pqk6h, factsheets-rxszj, factsheets-zpdet,
 infrastructure-wqkpe, infrastructure-wva2t, infrastructure-xwkss und infrastructure-k7t3q, jeweils samt Review-Fixes. Die Messzeilen `Budget-Ladezeit:` erst nach Romans Nachfrage während
@@ -33,10 +36,9 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   Review (review-backend, review-frontend, review-design, review-tests): 5 Funde behoben in b41f062e und 362356ac
   (Bearbeiten-Test für alle drei Links, Links an einer Stelle, leerer Knopf in Grundschrift, `touch-manipulation`),
   2 verworfen. Gate auf `main`: VERIFY: PASS (dotnet 7654, node 530), Sweeps 62/62. Ein Punkt in der Prüfliste.
-  Nicht deployt, nicht gepusht.
-  **Nächster Schritt:** Deploy auf Romans Auftrag; danach den Paperless-Link im ersten Steckbrief aus der Notiz ins neue
-  Feld umziehen (beim `saveFactsheet` immer `DocumentsUrl` mitschicken, sonst wird es geleert) und weiter Steckbriefe
-  befüllen. `/architecture-review budgeting` bleibt fällig.
+  Am 17.12. deployt, Link umgezogen.
+  **Nächster Schritt:** Prüfliste ansehen, weiter Steckbriefe befüllen (beim `saveFactsheet` immer `DocumentsUrl`
+  mitschicken, sonst wird es geleert). `/architecture-review budgeting` bleibt fällig.
 
 - **2026-12-16 abends (Steckbriefe mit Budget und Kassenbuch verzahnt):** factsheets-zpdet beim Verfeinern mit Roman
   geklärt (Rückweg „Knopf und Geste“ als Stapel, „mehrere Steckbriefe“ rollt zum Sammeltopf statt eines neuen Filters),
