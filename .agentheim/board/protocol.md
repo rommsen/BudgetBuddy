@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-18 00:09 -- Modeling / Promoted: factsheets-n5b2z - "Steckbrief-Formular und Termin zeigen Falsches oder verstecken Fehler"
+
+**Type:** Modeling / Promote
+**BC:** factsheets
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-18 00:09 -- Task verified and completed: factsheets-grmc9 - "Eingaben und Antworten im Steckbrief-Formular gehen still verloren"
 
 **Type:** Work / Task completion
