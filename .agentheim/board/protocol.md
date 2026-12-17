@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-17 21:40 -- Capture / Captured: budgeting-tzvbs - "Nach „Minus ausgleichen“ und „decken“ rechnet das Feld Zugewiesen mit dem alten Wert"
+
+**Type:** Capture
+**BC:** budgeting
+**Filed to:** backlog
+**Summary:** Bestandsreview budgeting 2026-12-17, G1: Nach „Minus ausgleichen“ und „decken“ rechnet das Feld Zugewiesen mit dem alten Wert
+
+---
+
 ## 2026-12-17 21:04 -- Bestandsreview: factsheets
 
 **Type:** Review / Bestandsreview
