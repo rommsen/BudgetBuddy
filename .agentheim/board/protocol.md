@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-17 09:25 -- Review-Lauf: factsheets-kc3gf
+
+**Type:** Review / Review-Lauf
+**Bereich:** b356f31f (factsheets-kc3gf)
+**Agents:** review-backend, review-frontend, review-design, review-tests
+**Funde:** behoben 5, verworfen 2, Rückfrage 0, Ticket 0
+**Commits:** b41f062e, 362356ac
+**Verworfen:** ganzer Steckbrief wird beim Speichern ersetzt (gewolltes Muster wie bei den anderen Links, Hinweis für Befüllen per API beachtet); Helfer für ADD COLUMN (Task verlangt das bestehende Muster, Umbau über fünf Dateien außerhalb des Rahmens)
+**Verifikation:** VERIFY: PASS (dotnet 7654 grün, node 530 grün), Sweeps 62/62
+
+---
+
 ## 2026-12-17 09:13 -- Task verified and completed: factsheets-kc3gf - "Unterlagen-Link am Steckbrief: eigenes Feld für den Weg zu den Dokumenten (Paperless), neben Portal-Link und Kündigungslink"
 
 **Type:** Work / Task completion
