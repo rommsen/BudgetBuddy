@@ -672,7 +672,7 @@ let categoryTests =
         // Vorher hieß eine leere Liste lädt, gescheitert und kein Budget zugleich: nach einem Fehler zeigte die
         // Auswahl ewig „Kategorien werden geladen“, „Erneut versuchen“ tat nichts.
         test "Ein Ladefehler steht als Fehler in der Auswahl, nicht als Laden" {
-            let failed, _, ext = update (CategoriesLoaded (Error (YnabError.NetworkError "weg"))) { shown with Categories = Loading }
+            let failed, _, ext = update (CategoriesLoaded (0, Error (YnabError.NetworkError "weg"))) { shown with Categories = Loading }
             Expect.isTrue (RemoteData.isFailure failed.Categories) "Fehler"
             // categorization-t6j00: der Toast entfällt, den Grund zeigt die Auswahl mit „Erneut versuchen“.
             Expect.equal ext NoOp "keine Meldung"
@@ -683,7 +683,7 @@ let categoryTests =
             Expect.equal (categoryLoadState (Success [])) Client.DesignSystem.CategoryPicker.PickerReady "da"
         }
         test "Ein spätes Scheitern ersetzt geladene Kategorien nicht" {
-            let kept, _, _ = update (CategoriesLoaded (Error (YnabError.NetworkError "weg"))) { shown with Categories = Success [] }
+            let kept, _, _ = update (CategoriesLoaded (0, Error (YnabError.NetworkError "weg"))) { shown with Categories = Success [] }
             Expect.equal kept.Categories (Success []) "bleiben"
         }
     ]
@@ -742,10 +742,10 @@ let rootTests =
             let _, cmd = State.update (State.UrlChanged [ "ledger" ]) (rootModel LedgerRules)
             Expect.contains (dispatched cmd) (State.LedgerMsg Components.Ledger.Types.LoadAccounts) "lädt"
         }
-        // Review-Fund: die Kategorien luden bei jedem Wechsel auf den Tab neu, und nach einem Fehler gab es kein
-        // Neuladen. Jetzt einmal; nach einem Fehler lädt „Erneut versuchen“ (dieselbe Nachricht) neu.
+        // Review-Fund: nach einem Fehler gab es kein Neuladen; „Erneut versuchen“ (dieselbe Nachricht) lädt neu.
         // ynab-sync-t62zr: ohne YNAB stand vorher ein Fehler mit Grund da, jetzt laden die Kategorien aus BB.
-        test "Die Kategorien laden einmal, nach einem Fehler noch einmal, auch ohne YNAB" {
+        // budgeting-rfa0h: jedes Laden liest neu, ein vorhandener Stand bleibt dabei stehen (statt einmal je Sitzung).
+        test "Die Kategorien laden bei jedem Aufruf neu, ein vorhandener Stand bleibt stehen, auch ohne YNAB" {
             let withBudget =
                 { HasToken = true; DefaultBudgetId = Some (YnabBudgetId "budget"); DefaultAccountId = None; QuickAddAccountId = None }
             let settingsOf ynab : AppSettingsView =
@@ -758,11 +758,12 @@ let rootTests =
                 let loading, cmd = load (onRules (Success (settingsOf (Some withBudget))) categories)
                 Expect.equal loading.Rules.Categories Loading $"lädt aus %A{categories}"
                 Expect.isNonEmpty cmd "Aufruf"
-            for categories in [ Loading; Success [] ] do
+            for categories, shownWhileLoading in [ Loading, Loading; Success [], Success [] ] do
                 let model = onRules (Success (settingsOf (Some withBudget))) categories
-                let same, cmd = load model
-                Expect.equal same.Rules.Categories categories $"kein zweites Laden aus %A{categories}"
-                Expect.isEmpty cmd "kein Aufruf"
+                let again, cmd = load model
+                Expect.equal again.Rules.Categories shownWhileLoading $"Anzeige beim Neu-Lesen aus %A{categories}"
+                Expect.equal again.Rules.CategoriesGeneration (model.Rules.CategoriesGeneration + 1) "neuer Abruf"
+                Expect.isNonEmpty cmd "Aufruf"
             let noYnab, cmd = load (onRules (Success (settingsOf None)) NotAsked)
             // Dass dabei getCategories genau einmal läuft, prüft LedgerCategoriesAwaitSettingsTests.
             Expect.equal noYnab.Rules.Categories Loading "ohne YNAB lädt es"

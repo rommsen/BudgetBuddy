@@ -158,7 +158,7 @@ let ledgerCategoriesAwaitSettingsTests =
                 |> State.updateWith ports (RulesMsg Components.Rules.Types.LoadCategories)
             Expect.equal m.Rules.Categories Loading "Kategorien laden"
             let msg, _ = Tests.CmdTiming.firstDispatchedAfter 3000 cmd
-            Expect.equal msg (RulesMsg (Components.Rules.Types.CategoriesLoaded (Ok []))) "die Antwort kommt an"
+            Expect.equal msg (RulesMsg (Components.Rules.Types.CategoriesLoaded (1, Ok []))) "die Antwort kommt an"
             Expect.equal calls.Value 1 "getCategories genau einmal"
         }
 

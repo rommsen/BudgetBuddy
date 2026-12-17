@@ -590,7 +590,8 @@ let init () : Model * Cmd<Msg> =
 // Update - Delegates to child components
 // ============================================
 
-/// Sind die Kategorien des Tabs „Regeln“ zu laden? Nur, wenn sie weder da sind noch laden.
+/// Holt `SettingsLoaded` die Kategorien des Tabs „Regeln“ nach? Nur, wenn sie weder da sind noch laden: dann wartete
+/// ihr `LoadCategories` auf die Einstellungen. Betreten und „Regel anlegen“ lesen unabhängig davon immer neu.
 let rulesCategoriesDue (categories: RemoteData<YnabCategory list>) : bool =
     match categories with
     | NotAsked
@@ -1023,28 +1024,37 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
         match rulesMsg with
         | Components.Rules.Types.LoadCategories ->
             // Die Auswahl der Kategorie kommt aus BBs Kategorienliste, ohne YNAB und ohne Budget (ynab-sync-t62zr).
-            // Geladen wird einmal: stehen die Kategorien schon da oder laden sie, nichts; nach einem Fehler lädt
-            // „Erneut versuchen“ neu.
-            let withCategories categories = { model with Rules = { model.Rules with Categories = categories } }
-            if not (rulesCategoriesDue model.Rules.Categories) then
-                model, Cmd.none
-            else
-                match model.Settings.Settings with
-                | Success _ ->
-                    let cmd =
-                        Cmd.OfAsync.either
-                            ports.GetCategories
-                            ()
-                            (fun result -> RulesMsg (Components.Rules.Types.CategoriesLoaded result))
-                            (fun ex -> RulesMsg (Components.Rules.Types.CategoriesLoaded (Error (YnabError.NetworkError ex.Message))))
-                    withCategories Loading, cmd
-                | Failure _ ->
-                    // Die Settings holen; sind sie da, lädt `SettingsLoaded` die Kategorien nach.
-                    withCategories (Failure "Einstellungen konnten nicht geladen werden"),
-                    Cmd.map SettingsMsg (Cmd.ofMsg Components.Settings.Types.LoadSettings)
-                // Die Settings laden noch: `SettingsLoaded` holt die Kategorien nach.
-                | NotAsked
-                | Loading -> model, Cmd.none
+            // Gelesen wird bei jedem Betreten des Tabs und bei jedem „Regel anlegen“, auch wenn schon Kategorien da
+            // sind (budgeting-rfa0h): eine unter „Kategorien verwalten“ neu angelegte oder umbenannte Kategorie fehlte
+            // sonst bis zum Neuladen der App. Ein vorhandener Stand bleibt bis zur Antwort stehen, ohne Ladezustand.
+            // Jeder Start bekommt eine neue Nummer, die Antwort eines ersetzten Abrufs fällt weg.
+            let withCategories categories generation =
+                { model with Rules = { model.Rules with Categories = categories; CategoriesGeneration = generation } }
+            match model.Settings.Settings with
+            | Success _ ->
+                let generation = model.Rules.CategoriesGeneration + 1
+                let cmd =
+                    Cmd.OfAsync.either
+                        ports.GetCategories
+                        ()
+                        (fun result -> RulesMsg (Components.Rules.Types.CategoriesLoaded (generation, result)))
+                        (fun ex ->
+                            RulesMsg (Components.Rules.Types.CategoriesLoaded (generation, Error (YnabError.NetworkError ex.Message))))
+                let categories =
+                    match model.Rules.Categories with
+                    | Success _ -> model.Rules.Categories
+                    | _ -> Loading
+                withCategories categories generation, cmd
+            | Failure _ ->
+                // Die Settings holen; sind sie da, lädt `SettingsLoaded` die Kategorien nach. Ein vorhandener Stand
+                // bleibt stehen.
+                withCategories
+                    (RemoteData.lateFailure "Einstellungen konnten nicht geladen werden" model.Rules.Categories)
+                    model.Rules.CategoriesGeneration,
+                Cmd.map SettingsMsg (Cmd.ofMsg Components.Settings.Types.LoadSettings)
+            // Die Settings laden noch: `SettingsLoaded` holt die Kategorien nach.
+            | NotAsked
+            | Loading -> model, Cmd.none
         | _ ->
             let rulesModel', rulesCmd, externalMsg = Components.Rules.State.update rulesMsg model.Rules
 
