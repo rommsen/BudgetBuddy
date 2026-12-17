@@ -10,7 +10,7 @@ Catalog of this bounded context's tasks by status.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 2
+- **Backlog:** 3
 - **Todo:** 0
 - **Doing:** 0
 - **Done:** 7
@@ -49,6 +49,7 @@ prior-art matcher additionally checks `done-archive/` when present.
 
 ### Backlog
 <!-- backlog-list:start -->
+- **factsheets-n5b2z** — "Steckbrief-Formular und Termin zeigen Falsches oder verstecken Fehler" (bug) — `backlog/factsheets-n5b2z-formular-und-termin-zeigen-falsches.md`
 - **factsheets-grmc9** — "Eingaben und Antworten im Steckbrief-Formular gehen still verloren" (bug) — `backlog/factsheets-grmc9-eingaben-im-formular-gehen-verloren.md`
 - **factsheets-y7vwa** — "Kann-Sammlung factsheets" (chore) — `backlog/factsheets-y7vwa-kann-sammlung-factsheets.md`
 <!-- backlog-list:end -->
