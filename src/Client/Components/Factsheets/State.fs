@@ -35,7 +35,7 @@ let livePorts: FactsheetPorts = {
 
 /// Die Sätze, wenn eine Antwort des Servers fehlt: je Aufruf ein eigener, weil der Ausgang offen ist. Nach Löschen,
 /// „Keiner nötig“ und „Zurückholen“ liest die Seite danach neu und zeigt so, was angekommen ist.
-let saveNoAnswerText = "Keine Antwort vom Server. Die Eingaben sind noch da, bitte noch einmal speichern."
+let saveNoAnswerText = "Keine Antwort vom Server. Die Eingaben sind noch da. Noch einmal speichern."
 let deleteNoAnswerText = "Keine Antwort vom Server. Ob der Steckbrief gelöscht ist, zeigt der neu geladene Stand."
 let markNoAnswerText = "Keine Antwort vom Server. Ob „Keiner nötig“ angekommen ist, zeigt der neu geladene Stand."
 let unmarkNoAnswerText = "Keine Antwort vom Server. Ob „Zurückholen“ angekommen ist, zeigt der neu geladene Stand."

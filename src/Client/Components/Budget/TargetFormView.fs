@@ -458,7 +458,9 @@ let view (props: TargetFormProps) =
                                       ReadOnly = formFieldsLocked props.Locks
                                       Label = targetDateAriaLabel (targetRhythmValue shown form)
                                       Id = None
-                                      Text = None }
+                                      Text = None
+                                      Flagged = false
+                                      DescribedBy = None }
                                 match targetDateHint shown form with
                                 | Some text ->
                                     Html.p [

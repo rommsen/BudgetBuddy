@@ -1532,6 +1532,9 @@ export const STATES = [
   },
   // factsheets-rxszj: das Formular „Steckbrief bearbeiten“ mit Fehlern am Feld (Anbieter leer, Link ohne http), am PC im
   // Panel mit Fuß, am Handy als Sheet mit „Speichern“ im Kopf (Felder 48 px, Schrift 16 px).
+  // factsheets-n5b2z: Der Server lehnt ab, mit Sätzen an Anbieter und Portal-Link und einem Satz ohne Feld. Die Meldungen
+  // ohne Feld (`factsheet-general-errors`) stehen außerhalb des rollenden Inhalts; nach dem Rollen ans Ende liegen sie im
+  // Bild (`reach`, Invariante 7). Standen sie im rollenden Inhalt, waren sie dort am Ende nicht mehr zu sehen.
   {
     name: "steckbriefe-bearbeiten",
     route: "/steckbriefe",
@@ -1539,19 +1542,44 @@ export const STATES = [
     mock: async (page) => {
       await mockApp(page);
       await mockFactsheets(page);
+      // Nach `mockFactsheets` gesetzt, geht diese Antwort vor (Playwright prüft die Routen von der letzten aus).
+      await page.route("**/api/FactsheetApi/saveFactsheet", (r) =>
+        r.fulfill({
+          contentType: "application/json",
+          body: JSON.stringify({
+            Error: [
+              "Bei Versicherung, Abo und sonstigem Vertrag ist der Anbieter Pflicht.",
+              "Der Portal-Link muss eine vollständige Adresse mit http:// oder https:// sein.",
+              "Der Steckbrief ließ sich gerade nicht speichern.",
+            ],
+          }),
+        })
+      );
     },
     open: async (page, { mobile }) => {
       await page.locator('[data-testid="factsheet-card"]', { hasText: "Lindwurm" }).click();
       await page.getByRole("button", { name: "Bearbeiten", exact: true }).locator("visible=true").click();
       const form = page.locator('[data-testid="factsheet-form"]').filter({ visible: true });
-      await form.getByLabel("Anbieter").fill("");
-      await form.getByLabel("Portal-Link").fill("portal.example");
       if (mobile) await page.locator('[data-testid="factsheet-sheet-save"]').click();
       else await page.getByRole("button", { name: "Speichern", exact: true }).locator("visible=true").click();
       await form.locator('[aria-invalid="true"]').first().waitFor();
+      await page.locator('[data-testid="factsheet-general-errors"]').filter({ visible: true }).waitFor();
+      // Erst nach dem Ansteuern des Felds (`Viewport.focusAndReveal` rollt im nächsten Frame) ans Ende rollen.
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      await form.evaluate((el) => {
+        for (let p = el.parentElement; p; p = p.parentElement) {
+          const overflow = getComputedStyle(p).overflowY;
+          if ((overflow === "auto" || overflow === "scroll") && p.scrollHeight > p.clientHeight) {
+            p.scrollTop = p.scrollHeight;
+            return;
+          }
+        }
+        throw new Error("Das Formular rollt nicht: der Zustand prüfte die Lage der Meldungen nicht.");
+      });
     },
     primary: (page) =>
       page.locator('[data-testid="factsheet-sheet-save"]:visible, [data-testid="factsheet-panel"] button:has-text("Speichern")').first(),
+    reach: (page) => page.locator('[data-testid="factsheet-general-errors"]:visible'),
   },
   // budgeting-q4v8n, budgeting-c4ve4: die Seite Targets prüfen mit langen Namen, Knöpfen je Zeile und Mini-Balken.
   {

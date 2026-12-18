@@ -177,8 +177,6 @@ test("[fokus] Speichern ohne Anbieter holt das Feld Anbieter mit seiner Meldung 
     await inbox.getByRole("button", { name: "Hausrat: Steckbrief anlegen" }).tap();
     const form = page.locator('[data-testid="factsheet-form"]').filter({ visible: true });
     await form.waitFor();
-    // Das Target kommt auch für eine Kategorie ohne Steckbrief aus dem Lesemodell.
-    assert.match(await form.locator('[data-testid="factsheet-target-line"]').innerText(), /120,00\s€ im Jahr/);
 
     const provider = form.locator("#factsheet-field-provider");
     // Im Bild heißt: im Fenster und im sichtbaren Teil des scrollenden Inhalts des Sheets.

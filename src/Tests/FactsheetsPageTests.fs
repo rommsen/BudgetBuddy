@@ -784,6 +784,8 @@ type private FormEvent =
     /// „Löschen“ und die Rückfrage bestätigen.
     | DeleteForm
     | AnswerGood
+    /// Ablehnung: beim Speichern mit einem Satz am Feld Anbieter, beim Löschen ohne Feld. Wartet kein Formular, kommt sie
+    /// verspätet für das offene Formular (oder ein längst geschlossenes) und ändert nichts.
     | AnswerRejected
     | AnswerMissing
 
@@ -805,7 +807,8 @@ type private OLeave =
     | OToJump
     | OToClosed
 
-type private Oracle = { Panel: OPanel; Asking: OLeave option; Waiting: bool; Saves: int; Deletes: int; Loads: int; Error: bool }
+/// `Reveals`: wie oft nach einer Ablehnung ein Feld angesteuert wurde (`RevealField`, factsheets-n5b2z).
+type private Oracle = { Panel: OPanel; Asking: OLeave option; Waiting: bool; Saves: int; Deletes: int; Loads: int; Error: bool; Reveals: int }
 
 let private allFormEvents =
     [ TypeNew; TypeBack; ClickOther; PlusNew; JumpOther; Reenter; Cancel; Esc; Discard; Keep; SaveForm; DeleteForm
@@ -833,7 +836,14 @@ let discardTests =
             for name, startNew, typed in starts do
                 for events in formSequences 4 do
                     let calls = newCalls ()
-                    let ports = fakePorts calls (fun () -> overview)
+                    let revealed = ResizeArray<string>()
+                    let ports = { fakePorts calls (fun () -> overview) with RevealField = fun selector _ -> revealed.Add selector }
+                    // Wie `step`, führt aber die Cmds aus, damit `RevealField` ankommt (die übrigen Ports laufen schon beim
+                    // Bauen des Cmd).
+                    let step (ports: Components.Factsheets.State.FactsheetPorts) (model: Model) (msg: Msg) =
+                        let next, cmd = Components.Factsheets.State.updateWith ports msg model
+                        cmd |> List.iter (fun effect -> effect ignore)
+                        next
                     let mutable model =
                         let m = loaded overview
                         if startNew then step ports m (StartNew (Some a.CategoryId))
@@ -843,7 +853,7 @@ let discardTests =
                         { Panel =
                             if startNew then OForm (None, Some startId, "", "", OEdit)
                             else OForm (Some a.Id, None, "Anbieter A", "Anbieter A", OEdit)
-                          Asking = None; Waiting = false; Saves = 0; Deletes = 0; Loads = 0; Error = false }
+                          Asking = None; Waiting = false; Saves = 0; Deletes = 0; Loads = 0; Error = false; Reveals = 0 }
                     if typed then
                         model <- step ports model (FormChanged (SetProvider "Start"))
                         oracle <- { oracle with Panel = (match oracle.Panel with OForm (e, n, o, _, s) -> OForm (e, n, o, "Start", s) | p -> p) }
@@ -937,6 +947,9 @@ let discardTests =
                                 if valid then
                                     oracle <- { oracle with Panel = OForm (ex, n, opened, text, OSave); Saves = oracle.Saves + 1; Error = false }
                                     sentFrom <- sentFrom @ [ currentForm ]
+                                else
+                                    // Der Client lehnt ab: Anbieter oder Kategorie fehlt, das Feld wird angesteuert.
+                                    oracle <- { oracle with Reveals = oracle.Reveals + 1 }
                             | _ -> ()
                             model <- step ports model Save
                         | DeleteForm ->
@@ -953,13 +966,18 @@ let discardTests =
                                 let msg =
                                     match e with
                                     | AnswerGood -> Saved (formId, Ok formId)
-                                    | AnswerRejected -> Saved (formId, Error (Rejected [ "abgelehnt" ]))
+                                    | AnswerRejected -> Saved (formId, Error (Rejected [ FactsheetProviderRequiredText ]))
                                     | _ -> Saved (formId, Error NoAnswer)
                                 oracle <-
                                     match e with
                                     | AnswerGood ->
                                         { oracle with Panel = (if oracle.Waiting then ORead b.Id else ORead formId); Waiting = false; Loads = oracle.Loads + 1 }
-                                    | AnswerRejected -> { oracle with Panel = OForm (ex, n, opened, text, OEdit); Waiting = false; Error = true }
+                                    | AnswerRejected ->
+                                        { oracle with
+                                            Panel = OForm (ex, n, opened, text, OEdit)
+                                            Waiting = false
+                                            Error = true
+                                            Reveals = oracle.Reveals + 1 }
                                     | _ -> { oracle with Panel = OForm (ex, n, opened, text, OEdit); Waiting = false; Error = true; Loads = oracle.Loads + 1 }
                                 model <- step ports model msg
                             | OForm (Some id, n, opened, text, ODel) ->
@@ -973,6 +991,10 @@ let discardTests =
                                     | AnswerGood -> { oracle with Panel = (if oracle.Waiting then ORead b.Id else OIdle); Waiting = false; Loads = oracle.Loads + 1 }
                                     | _ -> { oracle with Panel = OForm (Some id, n, opened, text, OEdit); Waiting = false; Error = true; Loads = oracle.Loads + 1 }
                                 model <- step ports model msg
+                            | _ when e = AnswerRejected ->
+                                // Verspätet: gehört zu keinem wartenden Formular, ändert nichts und steuert nichts an.
+                                let formId = match model.Panel with Form form -> saveTargetId form.Target | _ -> Guid.NewGuid()
+                                model <- step ports model (Saved (formId, Error (Rejected [ FactsheetProviderRequiredText ])))
                             | _ -> ()
                         // Nach jedem Schritt: Panel, Eingabe, Rückfrage, Aufrufe und Neu-Lesen wie im Orakel.
                         match oracle.Panel, model.Panel with
@@ -998,6 +1020,7 @@ let discardTests =
                         expectSame calls.Saves.Length oracle.Saves "Speichern" label
                         expectSame calls.Deletes.Length oracle.Deletes "Löschen" label
                         expectSame calls.Loads oracle.Loads "Neu-Lesen" label
+                        expectSame revealed.Count oracle.Reveals "Feld angesteuert" label
                     // Jedes Speichern desselben neuen Formulars schickt dieselbe Id, zwei neue Formulare schicken verschiedene;
                     // ein bearbeiteter Steckbrief speichert unter seiner Id.
                     let label () = $"{name}, %A{events}"
@@ -1147,6 +1170,35 @@ let wrongOrHiddenTests =
             Expect.equal outOfRange.GroupError (Some FactsheetRunsUntilOutOfRangeText) "nur sein Satz"
             Expect.isNone outOfRange.Text "ein gültiges Datum braucht keinen getippten Text"
 
+        // Bug: Ein Jahr außerhalb 1900 bis 2999 zeigte die rote Meldung an der Gruppe, das Feld „läuft bis“ blieb ohne roten
+        // Rand, ohne `aria-invalid` und ohne `aria-describedby` auf die Meldung.
+        testCase "Eine Meldung an der Gruppe färbt „läuft bis“ rot und hängt an seinem aria-describedby" <| fun () ->
+            let checkedForm (entry: DateField.DateEntry) =
+                let form = { newForm (Guid.NewGuid()) (Some (Guid.NewGuid())) with Kind = Free; RunsUntil = entry }
+                match formToSave form with
+                | Error messages -> withErrors messages form
+                | Ok _ -> failtest "Fehler erwartet"
+            let outOfRange = runsUntilInput (checkedForm (DateField.ValidDate (DateTime(3000, 1, 1))))
+            Expect.isTrue outOfRange.Flagged "rot ohne eigenen Hinweis"
+            Expect.equal outOfRange.DescribedBy (Some (Input.fieldErrorId (formFieldId RunsUntilField))) "verweist auf die Meldung der Gruppe"
+            let marks = DateField.fieldMarks (Some "datum") outOfRange.Invalid outOfRange.Flagged outOfRange.DescribedBy
+            Expect.equal
+                marks
+                { Error = true; ShowsHint = false; DescribedBy = Some "factsheet-field-runs-until-error" }
+                "roter Rand und aria-invalid, kein Hinweis „Datum als TT.MM.JJJJ“"
+            let invalid = runsUntilInput (checkedForm (DateField.InvalidDate "31.12.202"))
+            Expect.isFalse invalid.Flagged "ohne Meldung an der Gruppe"
+            Expect.isNone invalid.DescribedBy "keine Meldung der Gruppe"
+            Expect.equal
+                (DateField.fieldMarks (Some "datum") invalid.Invalid invalid.Flagged invalid.DescribedBy)
+                { Error = true; ShowsHint = true; DescribedBy = Some (DateField.hintId "datum") }
+                "der eigene Hinweis genau einmal, mit Id am Feld"
+            let fine = runsUntilInput { newForm (Guid.NewGuid()) None with RunsUntil = DateField.ValidDate (DateTime(2027, 1, 31)) }
+            Expect.equal
+                (DateField.fieldMarks (Some "datum") fine.Invalid fine.Flagged fine.DescribedBy)
+                { Error = false; ShowsHint = false; DescribedBy = None }
+                "ohne Fehler nichts"
+
         // Bug: Der Satz las das Target nur aus vorhandenen Steckbriefen.
         testCase "Der Satz zum Target nennt Betrag und Rhythmus auch bei einer Kategorie ohne Steckbrief" <| fun () ->
             let categoryId = Guid.NewGuid()
@@ -1162,18 +1214,40 @@ let wrongOrHiddenTests =
             let model = step ports (loaded overview) (StartNew (Some categoryId))
             match model.Panel with
             | Form form ->
-                match targetSentence overview form with
+                match targetSentence (categoryChoices overview) overview form with
                 | CategoryTarget t ->
                     Expect.equal (amountText t.Goal) "120,00 €" "Betrag"
                     Expect.equal (rhythmText t.Rhythm) "im Jahr" "Rhythmus"
                 | other -> failtestf "Target erwartet, bekam %A" other
-                Expect.equal (targetSentence overview { form with CategoryId = Some marked }) (CategoryTarget target) "„Keiner nötig“"
+                Expect.equal (targetSentence (categoryChoices overview) overview { form with CategoryId = Some marked }) (CategoryTarget target) "„Keiner nötig“"
                 Expect.equal
-                    (targetSentence overview { form with CategoryId = Some overview.CategoriesWithoutFactsheet.[1].CategoryId })
+                    (targetSentence (categoryChoices overview) overview { form with CategoryId = Some overview.CategoriesWithoutFactsheet.[1].CategoryId })
                     CategoryWithoutTarget
                     "ohne Target"
-                Expect.equal (targetSentence overview { form with CategoryId = None }) NoCategoryChosen "ohne Kategorie kein Satz"
+                Expect.equal (targetSentence (categoryChoices overview) overview { form with CategoryId = None }) NoCategoryChosen "ohne Kategorie kein Satz"
             | other -> failtestf "Formular erwartet, bekam %A" other
+
+        testCase "Der Satz zum Target kommt für eine Kategorie mit Steckbrief aus der Auswahl, sonst aus dem Steckbrief" <| fun () ->
+            let target = { Goal = { Amount = 60m; Currency = "EUR" }; Rhythm = Months 1; MonthlyValue = Some { Amount = 60m; Currency = "EUR" } }
+            let listedId, goneId = Guid.NewGuid(), Guid.NewGuid()
+            let listed = { viewOf "G" NoDeadline (sheet listedId Subscription Running "Kino") with Target = Some target }
+            let gone =
+                { viewOf "G" NoDeadline (sheet goneId Subscription Running "Altvertrag") with
+                    Anchor = NotInCategoryList
+                    CategoryName = None
+                    Target = Some target }
+            let overview = overviewOf [ listed; gone ]
+            let categories = categoryChoices overview
+            let form id = { newForm (Guid.NewGuid()) (Some id) with Kind = Subscription }
+            // Fall a: die Kategorie steht in der Auswahl und trägt das Target ihres Steckbriefs.
+            Expect.equal
+                (categories |> List.tryFind (fun c -> c.CategoryId = listedId) |> Option.bind (fun c -> c.Target))
+                (Some target)
+                "die Auswahl trägt das Target"
+            Expect.equal (targetSentence categories overview (form listedId)) (CategoryTarget target) "Kategorie mit Steckbrief"
+            // Fall b: nicht mehr in BBs Liste, also nicht in der Auswahl; der Satz liest das Target aus dem Steckbrief.
+            Expect.isFalse (categories |> List.exists (fun c -> c.CategoryId = goneId)) "nicht in der Auswahl"
+            Expect.equal (targetSentence categories overview (form goneId)) (CategoryTarget target) "Kategorie nicht mehr in BBs Liste"
 
         // Bug: Nach einer Ablehnung passierte am Handy sichtbar nichts, wenn das Feld außerhalb des Bilds lag.
         testCase "Lehnt der Client ab, kommt das erste Feld mit Fehler in den Fokus" <| fun () ->
@@ -1227,11 +1301,21 @@ let wrongOrHiddenTests =
             runEffects bothCmd
             Expect.equal (List.ofSeq revealed) [ "#factsheet-field-provider", "factsheet-field-provider-error" ] "Fokus beim Feld"
 
-        testCase "Eine ungültige Eingabe in „läuft bis“ rollt die Hülle mit dem Hinweis ins Bild" <| fun () ->
-            let form = { newForm (Guid.NewGuid()) (Some (Guid.NewGuid())) with Kind = Free; RunsUntil = DateField.InvalidDate "31.12.202" }
-            let checkedForm = match formToSave form with Error m -> withErrors m form | Ok _ -> failtest "Fehler erwartet"
-            Expect.equal (firstErrorField checkedForm) (Some RunsUntilField) "läuft bis"
-            Expect.equal (errorTarget checkedForm RunsUntilField) ("#factsheet-field-runs-until", runsUntilBoxId) "Hülle"
+        // Der Hinweis „Datum als TT.MM.JJJJ“ steht im Datumsfeld, nicht an der Gruppe: angesteuert wird die Hülle darum.
+        testCase "Bei ungültigem „läuft bis“ wird die Hülle statt der Meldung angesteuert" <| fun () ->
+            let revealed = ResizeArray()
+            let overview = overviewOf []
+            let ports = revealingPorts revealed overview
+            let opened = step ports (loaded overview) (StartNew (Some (Guid.NewGuid())))
+            let typed =
+                [ FormChanged (SetKind Free); FormChanged (SetRunsUntil (DateField.classifyDateText "31.12.202")) ]
+                |> List.fold (step ports) opened
+            let model, cmd = Components.Factsheets.State.updateWith ports Save typed
+            runEffects cmd
+            Expect.equal (List.ofSeq revealed) [ "#factsheet-field-runs-until", runsUntilBoxId ] "Fokus ins Feld, die Hülle ins Bild"
+            match model.Panel with
+            | Form form -> Expect.equal (firstErrorField form) (Some RunsUntilField) "läuft bis"
+            | other -> failtestf "Formular erwartet, bekam %A" other
 
         // Bug: „sonst verlängert bis“ rechnete vom Ende der laufenden Periode weiter, nicht vom gespeicherten Datum.
         testCase "„sonst verlängert bis“ rechnet vom gespeicherten „läuft bis“ aus" <| fun () ->
@@ -1243,4 +1327,14 @@ let wrongOrHiddenTests =
             let deadline = deadlineOf day f
             Expect.equal deadline (CancelBy (DateTime(2027, 2, 28), DateTime(2027, 2, 28))) "Periode bis 28.02.2027"
             Expect.equal (deadlineBlock day f deadline).Sub "in 18 Tagen · sonst verlängert bis 31.03.2027" "nächste Periode nach der Terminregel"
+
+        testCase "„sonst verlängert bis“ zählt die Perioden vom gespeicherten „läuft bis“ auch über mehrere Verlängerungen" <| fun () ->
+            let f =
+                { sheet (Guid.NewGuid()) OtherContract Running "Strom" with
+                    RunsUntil = Some (DateTime(2025, 1, 31))
+                    RenewsByMonths = Some 3 }
+            let day = DateTime(2027, 1, 10)
+            let deadline = deadlineOf day f
+            Expect.equal deadline (CancelBy (DateTime(2027, 1, 31), DateTime(2027, 1, 31))) "aktuelle Periode bis 31.01.2027"
+            Expect.equal (deadlineBlock day f deadline).Sub "in 21 Tagen · sonst verlängert bis 30.04.2027" "neun Verlängerungen ab 31.01.2025"
     ]

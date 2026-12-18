@@ -1145,6 +1145,13 @@ let private noticeErrors (notice: NoticePeriod option) : string list =
             | NoticeMonths -> 24
         if period.Count > max then [ FactsheetNoticeTooLongText ] else []
 
+/// Darf an die Kategorie ein Steckbrief (oder „Keiner nötig“)? `anchorCategories` sind die, an die er darf, sonst
+/// meldet eine aus BBs Liste (`listedCategories`) „bekommt keinen Steckbrief“ und eine unbekannte „gibt es nicht“.
+let private categoryAnchorErrors (listedCategories: Set<Guid>) (anchorCategories: Set<Guid>) (categoryId: Guid) : string list =
+    if anchorCategories.Contains categoryId then []
+    elif listedCategories.Contains categoryId then [ FactsheetCategoryNotAnchorableText ]
+    else [ FactsheetCategoryUnknownText ]
+
 /// Prüft einen Steckbrief an der API-Grenze und sammelt alle Fehler. `listedCategories` sind alle Kategorien aus BBs
 /// Kategorienliste, `anchorCategories` die davon, an die ein Steckbrief darf, `knownPersons` die Personen des Kontexts.
 /// Ok trägt den normalisierten Steckbrief (`normalizeFactsheetSave`).
@@ -1161,9 +1168,7 @@ let validateFactsheet
         | _ -> []
     let errors =
         [ if saveTargetId save.Target = Guid.Empty then FactsheetIdEmptyText
-          if anchorCategories.Contains save.CategoryId then ()
-          elif listedCategories.Contains save.CategoryId then FactsheetCategoryNotAnchorableText
-          else FactsheetCategoryUnknownText
+          yield! categoryAnchorErrors listedCategories anchorCategories save.CategoryId
           match save.PersonId with
           | Some person when not (knownPersons.Contains person) -> FactsheetPersonUnknownText
           | _ -> ()
@@ -1186,9 +1191,9 @@ let validateFactsheet
 /// Prüft das Markieren als „Keiner nötig“ (factsheets-aa7y2): `listedCategories` sind alle Kategorien in BBs
 /// Kategorienliste, `anchorCategories` die, an die ein Steckbrief dürfte. Ok trägt die Kategorie-Id.
 let validateNoFactsheetNeeded (listedCategories: Set<Guid>) (anchorCategories: Set<Guid>) (categoryId: Guid) : Result<Guid, string list> =
-    if anchorCategories.Contains categoryId then Ok categoryId
-    elif listedCategories.Contains categoryId then Error [ FactsheetCategoryNotAnchorableText ]
-    else Error [ FactsheetCategoryUnknownText ]
+    match categoryAnchorErrors listedCategories anchorCategories categoryId with
+    | [] -> Ok categoryId
+    | errors -> Error errors
 
 /// Prüft den Namen einer Person: ohne Rand 1 bis 80 Zeichen, eindeutig ohne Rücksicht auf Groß- und Kleinschreibung.
 /// `otherNames` sind die Namen der übrigen Personen. Ok trägt den Namen ohne Rand.

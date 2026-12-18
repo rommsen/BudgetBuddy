@@ -38,6 +38,28 @@ module ErrorDisplay =
             ]
         ]
 
+    /// Wo `pinnedMessages` steht.
+    type PinnedPlace =
+        /// Am Handy im festen Bereich unter dem Kopf eines Sheets (`BottomSheet.withHeadPinned`, `.sheet-pinned` gibt den
+        /// Rand links und rechts): 12 px oben, 4 px unten.
+        | UnderSheetHead
+        /// Am PC zwischen rollendem Inhalt und Knopfleiste eines Panels: 20 px Rand wie das Panel, 12 px oben und unten.
+        | AboveButtonBar
+
+    /// Die Hülle der Meldungen ohne Feld beim Hauptknopf (Styleguide §7.13 Platz 2, factsheets-n5b2z): außerhalb des
+    /// rollenden Inhalts und damit immer sichtbar, je Meldung ein `inline'` (Ablehnung) oder `inlineAttention` (Antwort
+    /// fehlt), 8 px dazwischen. Formular eines Steckbriefs. Gibt es keine Meldung, ruft der Aufrufer sie nicht.
+    let pinnedMessages (place: PinnedPlace) (testId: string) (messages: ReactElement list) =
+        Html.div [
+            prop.custom ("data-testid", testId)
+            prop.className (
+                match place with
+                | UnderSheetHead -> "flex flex-col gap-2 pt-3 pb-1"
+                | AboveButtonBar -> "flex flex-col gap-2 px-5 py-3"
+            )
+            prop.children messages
+        ]
+
     /// Inline error with custom icon
     let inlineWithIcon (icon: ReactElement) (message: string) =
         Html.div [

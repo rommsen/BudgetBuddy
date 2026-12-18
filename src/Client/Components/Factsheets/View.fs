@@ -570,17 +570,15 @@ let private detailBody (wide: bool) (model: Model) (overview: FactsheetOverview)
 // Formular
 // ============================================
 
-let private fieldId (field: string) = $"factsheet-field-{field}"
-
 let private errorText (form: FactsheetForm) (field: FormField) : string option =
     match errorsAt field form with
     | [] -> None
     | messages -> Some (String.Join(" ", messages))
 
-let private textField (wide: bool) (form: FactsheetForm) (field: FormField) (id: string) (label: string) (value: string) (mono: bool) (inputMode: string option) (onChange: string -> unit) =
+let private textField (wide: bool) (form: FactsheetForm) (field: FormField) (label: string) (value: string) (mono: bool) (inputMode: string option) (onChange: string -> unit) =
     let error = errorText form field
     Input.groupForFormLabel
-        (fieldId id)
+        (formFieldId field)
         label
         error
         (Input.text
@@ -589,7 +587,7 @@ let private textField (wide: bool) (form: FactsheetForm) (field: FormField) (id:
                 OnChange = onChange
                 // Am PC kompakt wie die Skizze (`field-compact` am Formular, 38 px, 14 px), am Handy 48 px und 16 px.
                 Size = (if wide then Input.Small else Input.Medium)
-                Id = Some (fieldId id)
+                Id = Some (formFieldId field)
                 InputMode = inputMode
                 EnterKeyHint = Some "next"
                 // Während Speichern oder Löschen nur lesend (factsheets-grmc9).
@@ -597,7 +595,7 @@ let private textField (wide: bool) (form: FactsheetForm) (field: FormField) (id:
                 ClassName = if mono then Some "input-mono" else None
                 State = (match error with Some e -> Input.Error e | None -> Input.Normal)
                 AriaInvalid = error.IsSome
-                DescribedBy = error |> Option.map (fun _ -> Input.fieldErrorId (fieldId id)) })
+                DescribedBy = error |> Option.map (fun _ -> Input.fieldErrorId (formFieldId field)) })
 
 let private segmentedField (label: string) (testId: string) (segments: Segmented.Segment list) =
     Html.div [
@@ -658,6 +656,24 @@ let private discardConfirmSheet (way: FormLeave) (dispatch: Msg -> unit) =
           OnCancel = fun () -> dispatch KeepChanges
           ReturnFocus = discardReturnFocus way }
 
+/// Der Satz „Betrag und Rhythmus kommen aus dem Target der Kategorie“; ohne gewählte Kategorie fehlt er
+/// (factsheets-n5b2z).
+let private targetLine (target: TargetSentence) =
+    let line (rest: ReactElement list) =
+        Html.p [
+            prop.custom ("data-testid", "factsheet-target-line")
+            prop.className labelClass
+            prop.children (Html.text "Betrag und Rhythmus kommen aus dem Target der Kategorie: " :: rest)
+        ]
+    match target with
+    | NoCategoryChosen -> Html.none
+    | CategoryWithoutTarget -> line [ Html.text "Kategorie ohne Target" ]
+    | CategoryTarget t ->
+        line [
+            Html.span [ prop.className $"{Fonts.mono} {Colors.textPrimary}"; prop.text (amountText t.Goal) ]
+            Html.text $" {rhythmText t.Rhythm}"
+        ]
+
 let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (form: FactsheetForm) (dispatch: Msg -> unit) =
     let change c = dispatch (FormChanged c)
     // Während Speichern oder Löschen sind alle Felder nur lesend, Umschalter und Auswahl gesperrt (factsheets-grmc9).
@@ -665,7 +681,7 @@ let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (
     let lockable (segment: Segmented.Segment) = { segment with Disabled = busy }
     let personField = personFieldState model.Persons
     let categories = categoryChoices overview
-    let target = targetSentence overview form
+    let target = targetSentence categories overview form
     let preview = formPreview model.Today form
     let previewSoon = isDueSoon model.Today preview
     let categoryError = errorText form CategoryField
@@ -687,14 +703,14 @@ let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (
                 [ for state in [ Running; Cancelled; Ended ] ->
                       lockable (Segmented.segment (stateLabel state) (form.State = state) (fun () -> change (SetState state))) ]
             Input.groupForFormLabel
-                (fieldId "category")
+                (formFieldId CategoryField)
                 "Kategorie"
                 categoryError
                 (Html.div [
                     prop.className "relative"
                     prop.children [
                         Input.pickerSelect
-                            { Id = fieldId "category"
+                            { Id = formFieldId CategoryField
                               TestId = "factsheet-category"
                               Size = (if wide then Input.Small else Input.Medium)
                               Value =
@@ -703,7 +719,7 @@ let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (
                                 |> Option.map (fun c -> $"{c.GroupName} · {c.CategoryName}")
                               Placeholder = "Kategorie wählen"
                               Invalid = categoryError.IsSome
-                              DescribedBy = categoryError |> Option.map (fun _ -> Input.fieldErrorId (fieldId "category"))
+                              DescribedBy = categoryError |> Option.map (fun _ -> Input.fieldErrorId (formFieldId CategoryField))
                               IsOpen = model.CategoryPickerOpen
                               Locked = formBusy form
                               OnClick = fun () -> dispatch (if model.CategoryPickerOpen then CloseCategoryPicker else OpenCategoryPicker) }
@@ -711,15 +727,15 @@ let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (
                         if wide then CategoryPicker.popoverInPanelRevealed model.CategoryPickerOpen (categoryPickerProps form categories dispatch)
                     ]
                 ])
-            textField wide form ProviderField "provider" "Anbieter" form.Provider false None (SetProvider >> change)
-            textField wide form NumberField "number" "Kunden- oder Vertragsnummer" form.CustomerNumber true None (SetCustomerNumber >> change)
+            textField wide form ProviderField "Anbieter" form.Provider false None (SetProvider >> change)
+            textField wide form NumberField "Kunden- oder Vertragsnummer" form.CustomerNumber true None (SetCustomerNumber >> change)
             Html.div [
                 prop.className "grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-2.5"
                 prop.children [
                     // „Datum als TT.MM.JJJJ“ steht im Datumsfeld selbst (Styleguide §2), die Gruppe zeigt nur die übrigen
                     // Meldungen (`runsUntilInput`, factsheets-n5b2z).
                     Input.groupForFormLabel
-                        (fieldId "runs-until")
+                        (formFieldId RunsUntilField)
                         "läuft bis"
                         runsUntil.GroupError
                         (Html.div [
@@ -734,12 +750,14 @@ let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (
                               Disabled = false
                               ReadOnly = busy
                               Label = "läuft bis"
-                              Id = Some (fieldId "runs-until")
-                              Text = runsUntil.Text }
+                              Id = Some (formFieldId RunsUntilField)
+                              Text = runsUntil.Text
+                              Flagged = runsUntil.Flagged
+                              DescribedBy = runsUntil.DescribedBy }
                           ]
                         ])
                     Input.groupForFormLabel
-                        (fieldId "renews")
+                        (formFieldId RenewsField)
                         "verlängert sich um"
                         renewsError
                         (Html.div [
@@ -752,7 +770,7 @@ let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (
                                             { Input.textInputDefaults with
                                                 Value = form.RenewsByMonths
                                                 OnChange = SetRenewsByMonths >> change
-                                                Id = Some (fieldId "renews")
+                                                Id = Some (formFieldId RenewsField)
                                                 Size = (if wide then Input.Small else Input.Medium)
                                                 InputMode = Some "numeric"
                                                 EnterKeyHint = Some "next"
@@ -760,7 +778,7 @@ let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (
                                                 ClassName = Some "input-mono"
                                                 State = (match renewsError with Some e -> Input.Error e | None -> Input.Normal)
                                                 AriaInvalid = renewsError.IsSome
-                                                DescribedBy = renewsError |> Option.map (fun _ -> Input.fieldErrorId (fieldId "renews")) }
+                                                DescribedBy = renewsError |> Option.map (fun _ -> Input.fieldErrorId (formFieldId RenewsField)) }
                                     ]
                                 ]
                                 // Wie in der Skizze: am PC so klein wie das Label (12 px), am Handy 13 px hell.
@@ -773,7 +791,7 @@ let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (
                 ]
             ]
             Input.groupForFormLabel
-                (fieldId "notice")
+                (formFieldId NoticeField)
                 "Kündigungsfrist"
                 noticeError
                 (Html.div [
@@ -786,7 +804,7 @@ let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (
                                     { Input.textInputDefaults with
                                         Value = form.NoticeCount
                                         OnChange = SetNoticeCount >> change
-                                        Id = Some (fieldId "notice")
+                                        Id = Some (formFieldId NoticeField)
                                         Size = (if wide then Input.Small else Input.Medium)
                                         InputMode = Some "numeric"
                                         EnterKeyHint = Some "next"
@@ -794,7 +812,7 @@ let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (
                                         ClassName = Some "input-mono"
                                         State = (match noticeError with Some e -> Input.Error e | None -> Input.Normal)
                                         AriaInvalid = noticeError.IsSome
-                                        DescribedBy = noticeError |> Option.map (fun _ -> Input.fieldErrorId (fieldId "notice")) }
+                                        DescribedBy = noticeError |> Option.map (fun _ -> Input.fieldErrorId (formFieldId NoticeField)) }
                             ]
                         ]
                         Html.div [
@@ -826,11 +844,11 @@ let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (
                     ]
                 ]
             ]
-            textField wide form PortalField "portal" "Portal-Link" form.PortalUrl false (Some "url") (SetPortalUrl >> change)
-            textField wide form CancellationField "cancellation" "Kündigungslink" form.CancellationUrl false (Some "url") (SetCancellationUrl >> change)
-            textField wide form DocumentsField "documents" "Unterlagen-Link" form.DocumentsUrl false (Some "url") (SetDocumentsUrl >> change)
+            textField wide form PortalField "Portal-Link" form.PortalUrl false (Some "url") (SetPortalUrl >> change)
+            textField wide form CancellationField "Kündigungslink" form.CancellationUrl false (Some "url") (SetCancellationUrl >> change)
+            textField wide form DocumentsField "Unterlagen-Link" form.DocumentsUrl false (Some "url") (SetDocumentsUrl >> change)
             Input.groupForFormLabel
-                (fieldId "note")
+                (formFieldId NoteField)
                 "Notiz"
                 (errorText form NoteField)
                 (Input.textarea
@@ -839,9 +857,9 @@ let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (
                         OnChange = SetNote >> change
                         Rows = 2
                         ReadOnly = busy
-                        Id = Some (fieldId "note")
+                        Id = Some (formFieldId NoteField)
                         Size = (if wide then Input.Small else Input.Medium)
-                        DescribedBy = errorText form NoteField |> Option.map (fun _ -> Input.fieldErrorId (fieldId "note"))
+                        DescribedBy = errorText form NoteField |> Option.map (fun _ -> Input.fieldErrorId (formFieldId NoteField))
                         State = (match errorText form NoteField with Some e -> Input.Error e | None -> Input.Normal)
                         ClassName = Some "w-full" })
             // „läuft auf“: ohne geladene Personen gesperrt, ein Ladefehler steht am Feld mit „Nochmal laden“.
@@ -851,18 +869,18 @@ let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (
                 | None, PersonsFailed message -> Some message
                 | None, _ -> None
             Input.groupForFormLabel
-                (fieldId "person")
+                (formFieldId PersonField)
                 "läuft auf"
                 personMessage
                 (Input.select
                     { Input.selectDefaults with
                         Size = (if wide then Input.Small else Input.Medium)
-                        Id = Some (fieldId "person")
+                        Id = Some (formFieldId PersonField)
                         TestId = Some "factsheet-person"
                         Value = form.PersonId |> Option.map string |> Option.defaultValue ""
                         Disabled = busy || (match personField with PersonsReady _ -> false | _ -> true)
                         State = (match personMessage with Some e -> Input.Error e | None -> Input.Normal)
-                        DescribedBy = personMessage |> Option.map (fun _ -> Input.fieldErrorId (fieldId "person"))
+                        DescribedBy = personMessage |> Option.map (fun _ -> Input.fieldErrorId (formFieldId PersonField))
                         OnChange = fun v -> change (SetPerson (match Guid.TryParse v with | true, id -> Some id | _ -> None))
                         Options =
                           ({ Value = ""; Label = "niemand"; Disabled = false } : Input.SelectOption)
@@ -877,23 +895,7 @@ let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (
                     prop.children [ Button.quietText "factsheet-persons-reload" "Nochmal laden" (fun () -> dispatch ReloadPersons) ]
                 ]
             | _ -> Html.none
-            // Ohne gewählte Kategorie fehlt der Satz (factsheets-n5b2z).
-            match target with
-            | NoCategoryChosen -> Html.none
-            | CategoryWithoutTarget
-            | CategoryTarget _ ->
-                Html.p [
-                    prop.custom ("data-testid", "factsheet-target-line")
-                    prop.className labelClass
-                    prop.children [
-                        Html.text "Betrag und Rhythmus kommen aus dem Target der Kategorie: "
-                        match target with
-                        | CategoryTarget t ->
-                            Html.span [ prop.className $"{Fonts.mono} {Colors.textPrimary}"; prop.text (amountText t.Goal) ]
-                            Html.text $" {rhythmText t.Rhythm}"
-                        | _ -> Html.text "Kategorie ohne Target"
-                    ]
-                ]
+            targetLine target
             if not wide && (existingId form).IsSome then
                 if form.Status = ConfirmingDelete then
                     BottomSheet.confirmDanger
@@ -923,14 +925,14 @@ let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (
 /// Meldungen ohne Feld (keine Antwort, gescheitertes Löschen, ein unbekannter Satz des Servers) stehen beim Speichern-Knopf
 /// (Styleguide §7.13 Platz 2), außerhalb des rollenden Inhalts und damit immer sichtbar: am Handy als erste Zeile unter
 /// dem Kopf des Sheets (dort steht „Speichern“), am PC über der Knopfleiste (factsheets-n5b2z).
-let private generalMessages (wide: bool) (form: FactsheetForm) =
-    if List.isEmpty form.GeneralErrors then Html.none
+/// Leer ohne Meldung, damit Panel und Sheet die Hülle nur mit Inhalt zeigen.
+let private generalMessages (wide: bool) (form: FactsheetForm) : ReactElement list =
+    if List.isEmpty form.GeneralErrors then []
     else
-        Html.div [
-            prop.custom ("data-testid", "factsheet-general-errors")
-            prop.className (if wide then "flex flex-col gap-2 px-5 pt-3" else "flex flex-col gap-2 pt-3 pb-1")
-            prop.children [ for message in form.GeneralErrors -> messageView message ]
-        ]
+        [ ErrorDisplay.pinnedMessages
+              (if wide then ErrorDisplay.AboveButtonBar else ErrorDisplay.UnderSheetHead)
+              "factsheet-general-errors"
+              [ for message in form.GeneralErrors -> messageView message ] ]
 
 let private formTitle (form: FactsheetForm) =
     if (existingId form).IsSome then "Steckbrief bearbeiten" else "Neuer Steckbrief"
@@ -962,7 +964,7 @@ let private panelContent (model: Model) (overview: FactsheetOverview) (dispatch:
               prop.className $"min-h-0 flex-1 overflow-y-auto px-5 pt-1.5 pb-4 {FontSizes.sm}"
               prop.children [ formBody true model overview form dispatch ]
           ]
-          generalMessages true form
+          yield! generalMessages true form
           Html.div [
               prop.className $"flex items-center gap-2 border-t {Borders.subtle} px-5 py-3"
               prop.children [
@@ -1065,7 +1067,7 @@ let private sheets (model: Model) (overview: FactsheetOverview) (dispatch: Msg -
                       BottomSheet.headActionLocked "factsheet-sheet-save" BottomSheet.Lead "Speichern" true (fun () -> dispatch Save)
                   else
                       BottomSheet.headAction "factsheet-sheet-save" BottomSheet.Lead "Speichern" (form.Status = Saving) (fun () -> dispatch Save) ]
-                (if List.isEmpty form.GeneralErrors then [] else [ generalMessages false form ])
+                (generalMessages false form)
                 [ formBody false model overview form dispatch ]
         | Idle -> Html.none
     ]

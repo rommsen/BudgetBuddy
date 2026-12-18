@@ -158,22 +158,6 @@ let shortDeadline (today: DateTime) (deadline: Deadline) : ShortDeadline option 
 /// Der Termin-Block im Detail: Kopf, Datum groß, Zeile darunter.
 type DeadlineBlock = { Head: string; Big: string; Sub: string; Soon: bool }
 
-/// Das Ende der Periode nach `currentEnd` nach der Terminregel: vom gespeicherten „läuft bis“ aus gerechnet
-/// (`Shared.Factsheets.periodEnd`), damit der Tag am Monatsende nicht wandert (läuft bis 31.01., ein Monat: nach dem
-/// 28.02. der 31.03.). Ohne gespeichertes Datum vom Ende der Periode aus.
-let private nextPeriodEnd (runsUntil: DateTime option) (months: int) (currentEnd: DateTime) : DateTime =
-    match runsUntil with
-    | Some until ->
-        let until = until.Date
-        let monthsBetween = (currentEnd.Year - until.Year) * 12 + currentEnd.Month - until.Month
-        let guess = max 0 (monthsBetween / months)
-        [ guess; guess + 1; guess - 1 ]
-        |> List.filter (fun n -> n >= 0)
-        |> List.tryFind (fun n -> periodEnd until months n = currentEnd.Date)
-        |> Option.map (fun n -> periodEnd until months (n + 1))
-        |> Option.defaultValue (currentEnd.Date.AddMonths months)
-    | None -> currentEnd.Date.AddMonths months
-
 /// Der Termin-Block eines Steckbriefs.
 let deadlineBlock (today: DateTime) (factsheet: Factsheet) (deadline: Deadline) : DeadlineBlock =
     match deadline with
@@ -183,7 +167,9 @@ let deadlineBlock (today: DateTime) (factsheet: Factsheet) (deadline: Deadline) 
         let sub =
             match factsheet.RenewsByMonths with
             | Some months when soon ->
-                $"{daysText days} · sonst verlängert bis {dayText (nextPeriodEnd factsheet.RunsUntil months periodEnd)}"
+                // Ohne gespeichertes „läuft bis“ zählt das Ende der Periode als Anfang (`Shared.Factsheets.nextPeriodEnd`).
+                let next = nextPeriodEnd (factsheet.RunsUntil |> Option.defaultValue periodEnd) months periodEnd
+                $"{daysText days} · sonst verlängert bis {dayText next}"
             | _ -> $"Periode endet {dayText periodEnd}"
         { Head = "Kündigen bis"; Big = dayText lastDay; Sub = sub; Soon = soon }
     | CancelAnytime earliestEnd ->
@@ -727,21 +713,30 @@ let errorTarget (form: FactsheetForm) (field: FormField) : string * string =
 /// Eingabe: dann hält das Feld den getippten Text (`DateField.syncedText`) und zeigt „Datum als TT.MM.JJJJ“ selbst.
 /// `Text` ist die getippte Eingabe, mit der das Feld beim neuen Zeichnen beginnt. `GroupError` sind die übrigen
 /// Meldungen am Feld (etwa ein Jahr außerhalb 1900 bis 2999); der Hinweis des Datumsfelds steht dort nie ein zweites
-/// Mal.
-type RunsUntilInput = { Value: DateTime option; Invalid: bool; Text: string option; GroupError: string option }
+/// Mal. Steht an der Gruppe eine Meldung, ist auch das Feld rot (`Flagged`) und verweist über `DescribedBy` auf sie.
+type RunsUntilInput =
+    { Value: DateTime option
+      Invalid: bool
+      Text: string option
+      GroupError: string option
+      Flagged: bool
+      DescribedBy: string option }
 
 let runsUntilInput (form: FactsheetForm) : RunsUntilInput =
     let errors = errorsAt RunsUntilField form
+    let groupError =
+        match errors |> List.filter (fun message -> message <> DateField.invalidHint) with
+        | [] -> None
+        | messages -> Some (String.Join(" ", messages))
     { Value =
         match form.RunsUntil with
         | DateField.ValidDate day -> Some day
         | _ -> None
       Invalid = (match form.RunsUntil with DateField.InvalidDate _ -> true | _ -> false)
       Text = (match form.RunsUntil with DateField.InvalidDate text -> Some text | _ -> None)
-      GroupError =
-        match errors |> List.filter (fun message -> message <> DateField.invalidHint) with
-        | [] -> None
-        | messages -> Some (String.Join(" ", messages)) }
+      GroupError = groupError
+      Flagged = groupError.IsSome
+      DescribedBy = groupError |> Option.map (fun _ -> Input.fieldErrorId (formFieldId RunsUntilField)) }
 
 /// Eine Änderung im Formular.
 type FormChange =
@@ -1080,13 +1075,13 @@ type TargetSentence =
     | CategoryWithoutTarget
     | CategoryTarget of FactsheetTarget
 
-/// Das Target der gewählten Kategorie, aus den Kategorien des Formulars (`categoryChoices`): auch für eine Kategorie
-/// ohne Steckbrief und eine mit „Keiner nötig“.
-let targetSentence (overview: FactsheetOverview) (form: FactsheetForm) : TargetSentence =
+/// Das Target der gewählten Kategorie, aus den Kategorien des Formulars (`categories`, die schon berechneten
+/// `categoryChoices overview`): auch für eine Kategorie ohne Steckbrief und eine mit „Keiner nötig“.
+let targetSentence (categories: CategoryWithoutFactsheet list) (overview: FactsheetOverview) (form: FactsheetForm) : TargetSentence =
     match form.CategoryId with
     | None -> NoCategoryChosen
     | Some id ->
-        let fromChoices = categoryChoices overview |> List.tryFind (fun c -> c.CategoryId = id) |> Option.bind (fun c -> c.Target)
+        let fromChoices = categories |> List.tryFind (fun c -> c.CategoryId = id) |> Option.bind (fun c -> c.Target)
         // Eine Kategorie, die nicht mehr in BBs Liste steht, fehlt in der Auswahl; ihr Steckbrief trägt das Target.
         let fromFactsheets () =
             overview.Factsheets |> List.tryFind (fun v -> v.Factsheet.CategoryId = id) |> Option.bind (fun v -> v.Target)
