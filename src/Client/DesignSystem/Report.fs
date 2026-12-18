@@ -355,12 +355,13 @@ let private rowHeader (layout: Layout) (row: Row) : ReactElement =
         | Section (_, onToggle)
         | Group (_, onToggle) -> Some onToggle
         | _ -> None
+    let headCell = $"{sticky} {background} border-b border-border-subtle"
     Html.th [
         prop.scope "row"
         prop.className (
             match foldToggle with
-            | Some _ -> $"{sticky} {background} border-b border-border-subtle cursor-pointer {RowHover.row}"
-            | None -> $"{sticky} {background} border-b border-border-subtle"
+            | Some _ -> $"{headCell} cursor-pointer {RowHover.row}"
+            | None -> headCell
         )
         match foldToggle with
         | Some onToggle -> prop.onClick (fun _ -> onToggle ())
