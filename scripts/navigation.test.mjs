@@ -51,11 +51,11 @@ test("[flow:navigation] Leiste, Rail und Seitenleiste führen zu den Orten, ein 
     try {
       const nav = places(page);
       assert.equal(await nav.count(), 1, "genau eine Navigation sichtbar");
-      assert.deepEqual((await nav.getByRole("button").allInnerTexts()).map((t) => t.trim()), ["Übersicht", "Kassenbuch", "Budget", "Reports", "Steckbrief"]);
+      assert.deepEqual((await nav.getByRole("button").allInnerTexts()).map((t) => t.trim()), ["Übersicht", "Kassenbuch", "Budget", "Reports", "Steckbriefe"]);
       assert.equal((await current(nav)).trim(), "Übersicht");
-      await nav.getByRole("button", { name: "Steckbrief" }).click();
+      await nav.getByRole("button", { name: "Steckbriefe" }).click();
       await page.waitForURL(/#\/steckbriefe$/);
-      assert.equal((await current(places(page))).trim(), "Steckbrief");
+      assert.equal((await current(places(page))).trim(), "Steckbriefe");
       await nav.getByRole("button", { name: "Budget" }).click();
       await page.waitForURL(/#\/budget$/);
       assert.equal((await current(places(page))).trim(), "Budget");

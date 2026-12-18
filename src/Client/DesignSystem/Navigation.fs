@@ -33,7 +33,7 @@ let navItems: NavItem list = [
     { Page = Ledger; Label = "Kassenbuch"; Icon = book }
     { Page = Budget; Label = "Budget"; Icon = pie }
     { Page = Reports; Label = "Reports"; Icon = bars }
-    { Page = Factsheets; Label = "Steckbrief"; Icon = idCard }
+    { Page = Factsheets; Label = "Steckbriefe"; Icon = idCard }
 ]
 
 /// Der Stand einer Kontozeile der Seitenleiste.
