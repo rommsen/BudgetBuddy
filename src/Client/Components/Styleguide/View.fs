@@ -1408,12 +1408,13 @@ let private calmListSection =
                         Html.div [
                             prop.className "space-y-2"
                             prop.children [
-                                DateField.view { Value = None; OnChange = ignore; Invalid = false; Disabled = false; ReadOnly = false; Label = "Leer"; Id = None; Text = None }
-                                DateField.view { Value = Some (System.DateTime(2026, 10, 7)); OnChange = ignore; Invalid = false; Disabled = false; ReadOnly = false; Label = "Gefüllt"; Id = None; Text = None }
-                                DateField.view { Value = None; OnChange = ignore; Invalid = true; Disabled = false; ReadOnly = false; Label = "Fehler"; Id = None; Text = None }
-                                DateField.view { Value = Some (System.DateTime(2027, 6, 1)); OnChange = ignore; Invalid = false; Disabled = false; ReadOnly = true; Label = "Nur lesend"; Id = None; Text = None }
-                                DateField.view { Value = None; OnChange = ignore; Invalid = false; Disabled = true; ReadOnly = false; Label = "Gesperrt"; Id = None; Text = None }
-                                caption "Datumsfeld: leer, gefüllt, Fehler (Hinweis, Übernehmen gesperrt), nur lesend (readOnly und aria-disabled, Fokus bleibt, etwa während ein Speichern läuft), gesperrt (disabled, gedämpft, kein Hover)"
+                                DateField.view { Value = None; OnChange = ignore; Invalid = false; Disabled = false; ReadOnly = false; Label = "Leer"; Id = None; Text = None; Flagged = false; DescribedBy = None }
+                                DateField.view { Value = Some (System.DateTime(2026, 10, 7)); OnChange = ignore; Invalid = false; Disabled = false; ReadOnly = false; Label = "Gefüllt"; Id = None; Text = None; Flagged = false; DescribedBy = None }
+                                DateField.view { Value = None; OnChange = ignore; Invalid = true; Disabled = false; ReadOnly = false; Label = "Fehler"; Id = None; Text = None; Flagged = false; DescribedBy = None }
+                                DateField.view { Value = Some (System.DateTime(3000, 1, 1)); OnChange = ignore; Invalid = false; Disabled = false; ReadOnly = false; Label = "Fehler beim Aufrufer"; Id = None; Text = None; Flagged = true; DescribedBy = None }
+                                DateField.view { Value = Some (System.DateTime(2027, 6, 1)); OnChange = ignore; Invalid = false; Disabled = false; ReadOnly = true; Label = "Nur lesend"; Id = None; Text = None; Flagged = false; DescribedBy = None }
+                                DateField.view { Value = None; OnChange = ignore; Invalid = false; Disabled = true; ReadOnly = false; Label = "Gesperrt"; Id = None; Text = None; Flagged = false; DescribedBy = None }
+                                caption "Datumsfeld: leer, gefüllt, Fehler (Hinweis, Übernehmen gesperrt), Fehler beim Aufrufer (Flagged: roter Rand und aria-invalid ohne eigenen Hinweis, die Meldung steht an der Feldgruppe), nur lesend (readOnly und aria-disabled, Fokus bleibt, etwa während ein Speichern läuft), gesperrt (disabled, gedämpft, kein Hover)"
                             ]
                         ]
                         caption "Picker-Bausteine: Name 14/15px 500, Betrag neutral (Rot nur negativ), Übernehmen ohne Glow"
@@ -2179,7 +2180,7 @@ let private BottomSheetDemo () =
             prop.className "flex max-w-sm flex-col gap-2"
             prop.children [
                 Html.div [
-                    prop.className "flex min-h-14 items-center gap-1 border-b border-border-subtle px-1 py-1"
+                    prop.className $"flex min-h-14 items-center gap-1 border-b {Tokens.Borders.subtle} px-1 py-1"
                     prop.children [
                         BottomSheet.headAction "styleguide-head-back" BottomSheet.Quiet "‹ Übersicht" false ignore
                         BottomSheet.headSpacer ()
@@ -2187,7 +2188,7 @@ let private BottomSheetDemo () =
                     ]
                 ]
                 Html.div [
-                    prop.className "flex min-h-14 items-center gap-1 border-b border-border-subtle px-1 py-1"
+                    prop.className $"flex min-h-14 items-center gap-1 border-b {Tokens.Borders.subtle} px-1 py-1"
                     prop.children [
                         BottomSheet.headAction "styleguide-head-cancel" BottomSheet.Quiet "Abbrechen" false ignore
                         BottomSheet.headTitle "Steckbrief bearbeiten"
@@ -2197,7 +2198,7 @@ let private BottomSheetDemo () =
                 // Laufzustand: Spinner vor dem Text, aria-busy, ein Tipp tut nichts. „Abbrechen“ ist derweil gesperrt
                 // (`headActionLocked`, gedämpft ohne Spinner, factsheets-grmc9).
                 Html.div [
-                    prop.className "flex min-h-14 items-center gap-1 border-b border-border-subtle px-1 py-1"
+                    prop.className $"flex min-h-14 items-center gap-1 border-b {Tokens.Borders.subtle} px-1 py-1"
                     prop.children [
                         BottomSheet.headActionLocked "styleguide-head-cancel-busy" BottomSheet.Quiet "Abbrechen" true ignore
                         BottomSheet.headTitle "Steckbrief bearbeiten"
@@ -2213,7 +2214,7 @@ let private BottomSheetDemo () =
             prop.className "flex max-w-sm flex-col"
             prop.children [
                 Html.div [
-                    prop.className "flex min-h-14 items-center gap-1 border-b border-border-subtle px-1 py-1"
+                    prop.className $"flex min-h-14 items-center gap-1 border-b {Tokens.Borders.subtle} px-1 py-1"
                     prop.children [
                         BottomSheet.headAction "styleguide-pinned-cancel" BottomSheet.Quiet "Abbrechen" false ignore
                         BottomSheet.headTitle "Neuer Steckbrief"
@@ -2223,12 +2224,31 @@ let private BottomSheetDemo () =
                 Html.div [
                     prop.className "sheet-pinned"
                     prop.children [
-                        Html.div [
-                            prop.className "flex flex-col gap-2 pt-3 pb-1"
-                            prop.children [
-                                ErrorDisplay.inlineAttention "Keine Antwort vom Server. Die Eingaben sind noch da, bitte noch einmal speichern."
-                            ]
-                        ]
+                        ErrorDisplay.pinnedMessages
+                            ErrorDisplay.UnderSheetHead
+                            "styleguide-pinned-messages"
+                            [ ErrorDisplay.inlineAttention "Keine Antwort vom Server. Die Eingaben sind noch da. Noch einmal speichern."
+                              ErrorDisplay.inline' "Der Steckbrief ließ sich nicht löschen." ]
+                    ]
+                ]
+            ]
+        ]
+        subTitle "Meldungen beim Hauptknopf (ErrorDisplay.pinnedMessages)"
+        note "Die Hülle der Meldungen ohne Feld, außerhalb des rollenden Inhalts (§7.13 Platz 2, factsheets-n5b2z). Am Handy UnderSheetHead im festen Bereich von withHeadPinned (oben), am PC AboveButtonBar zwischen rollendem Inhalt und Knopfleiste eines Panels (hier). Ohne Antwort gelb (inlineAttention), eine Ablehnung rot (inline'). Ohne Meldung keine Hülle."
+        Html.div [
+            prop.custom ("data-ds-card-name", "ErrorDisplay.pinnedMessages")
+            prop.className $"flex max-w-md flex-col {Tokens.Radius.sm} border {Tokens.Borders.subtle}"
+            prop.children [
+                ErrorDisplay.pinnedMessages
+                    ErrorDisplay.AboveButtonBar
+                    "styleguide-pinned-messages-panel"
+                    [ ErrorDisplay.inlineAttention "Keine Antwort vom Server. Die Eingaben sind noch da. Noch einmal speichern."
+                      ErrorDisplay.inline' "Der Steckbrief ließ sich nicht löschen." ]
+                Html.div [
+                    prop.className $"flex items-center gap-2 border-t {Tokens.Borders.subtle} px-5 py-3"
+                    prop.children [
+                        Detail.panelButton Detail.PanelLead "Speichern" false false ignore
+                        Detail.panelButton Detail.PanelPlain "Abbrechen" false false ignore
                     ]
                 ]
             ]

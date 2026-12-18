@@ -32,9 +32,10 @@ Die Steckbriefe hängen am Budget und am Kassenbuch und kommen ohne sie nicht au
   Lehnt der Client oder der Server das Speichern ab, bekommt das erste Feld mit Meldung in der Folge des Formulars den
   Fokus, und seine Meldung kommt ins Bild (`Viewport.focusAndReveal`, factsheets-n5b2z). Meldungen ohne Feld (keine
   Antwort, gescheitertes Löschen) stehen beim Speichern-Knopf, außerhalb des rollenden Inhalts: am Handy als erste Zeile
-  unter dem Kopf des Sheets, am PC über der Knopfleiste; ohne Antwort gelb, sonst rot. Im Feld „läuft bis“ bleibt eine
-  ungültige Eingabe stehen, auch wenn das Formular neu gezeichnet wird, und der Hinweis „Datum als TT.MM.JJJJ“ steht
-  nur einmal, im Datumsfeld selbst. Ein
+  unter dem Kopf des Sheets, am PC über der Knopfleiste; ohne Antwort gelb, sonst rot. Im Feld „läuft bis“ bleibt eine ungültige Eingabe stehen, auch wenn das Formular neu gezeichnet wird, und der Hinweis
+  „Datum als TT.MM.JJJJ“ steht nur einmal, im Datumsfeld selbst. Steht an der Gruppe eine andere Meldung (ein Jahr
+  außerhalb 1900 bis 2999), ist das Feld trotzdem rot und verweist per `aria-describedby` auf sie (`DateField.Flagged`).
+  Die Meldungen ohne Feld stehen in `ErrorDisplay.pinnedMessages`. Ein
   freier Steckbrief ohne Anbieter heißt wie seine Kategorie.
 - **Person**: jemand, auf den ein Vertrag läuft (Roman, Lena, ein Kind), gewählt im Feld „läuft auf“ des Formulars der Seite
   Steckbriefe (factsheets-rxszj, Auswahl der Personen und „niemand“). Die Liste (Name, Reihenfolge) gehört dem Kontext
@@ -59,8 +60,8 @@ Die Steckbriefe hängen am Budget und am Kassenbuch und kommen ohne sie nicht au
   Tippen mit derselben Regel aus den Feldern (`deadlineFor`), beide zeigen denselben Termin. Die Seite zeigt ihn auf der
   Karte, unter „Nächste Termine“ und im Detail; ein Kündigungstag in den nächsten 30 Tagen steht gelb. Im Detail nennt
   er dazu „sonst verlängert bis“ mit dem Ende der nächsten Periode nach derselben Regel, vom gespeicherten „läuft bis“
-  aus gerechnet (`periodEnd`: läuft bis 31.01., Verlängerung ein Monat, nach der Periode bis 28.02. der 31.03.,
-  factsheets-n5b2z).
+  aus gerechnet über die Nummer der Periode (`Shared.Factsheets.nextPeriodEnd`: läuft bis 31.01., Verlängerung ein Monat,
+  nach der Periode bis 28.02. der 31.03., factsheets-n5b2z).
   Bei läuft: Stichtag ist „läuft bis“ minus Frist (ohne Frist das Ende selbst); ist er verpasst, zählt die erste
   Periode „läuft bis“ plus n mal Verlängerung, deren Stichtag heute oder später liegt, immer vom gespeicherten Datum
   aus gerechnet. Der Stichtag heute zählt noch. Ohne Verlängerung „endet am“ oder „abgelaufen am“, ohne „läuft bis“

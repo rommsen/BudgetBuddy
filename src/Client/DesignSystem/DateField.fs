@@ -100,6 +100,25 @@ let syncedText (value: DateTime option) (invalid: bool) (current: string) : stri
         | None, EmptyDate -> current
         | None, _ -> ""
 
+/// Die Id des Hinweises „Datum als TT.MM.JJJJ“ unter dem Textfeld mit der Id `fieldId`.
+let hintId (fieldId: string) : string = $"{fieldId}-hint"
+
+/// Wie das Textfeld seinen Fehler zeigt (factsheets-n5b2z): `Error` ist der rote Rand samt `aria-invalid`, `ShowsHint` der
+/// eigene Hinweis darunter, `DescribedBy` die Ids für `aria-describedby` (der eigene Hinweis, dann die Meldung des
+/// Aufrufers).
+type FieldMarks = { Error: bool; ShowsHint: bool; DescribedBy: string option }
+
+/// Die Fehlerzeichen aus `Invalid` (ungültige Eingabe, mit eigenem Hinweis), `Flagged` (Meldung beim Aufrufer, ohne
+/// eigenen Hinweis) und `DescribedBy` des Aufrufers. Der eigene Hinweis trägt nur mit einer Id des Felds eine Id.
+let fieldMarks (fieldId: string option) (invalid: bool) (flagged: bool) (describedBy: string option) : FieldMarks =
+    let ownHint = if invalid then fieldId |> Option.map hintId else None
+    { Error = invalid || flagged
+      ShowsHint = invalid
+      DescribedBy =
+        match List.choose id [ ownHint; describedBy ] with
+        | [] -> None
+        | ids -> Some (String.Join(" ", ids)) }
+
 // ============================================
 // Baustein
 // ============================================
@@ -123,6 +142,11 @@ type DateFieldProps = {
     /// Der getippte Text, den der Aufrufer für eine ungültige Eingabe hält: Damit beginnt das Feld, wenn es neu entsteht
     /// (`initialText`, factsheets-n5b2z). `None`: das Feld beginnt mit dem Text des Werts.
     Text: string option
+    /// Fehlerzustand ohne eigenen Hinweis (factsheets-n5b2z): roter Rand und `aria-invalid`, die Meldung steht beim
+    /// Aufrufer (etwa an der Feldgruppe, ein Jahr außerhalb 1900 bis 2999) und hängt über `DescribedBy` am Feld.
+    Flagged: bool
+    /// Die Id einer Meldung des Aufrufers für `aria-describedby`, wie `Input.TextInputProps.DescribedBy`. `None`: keine.
+    DescribedBy: string option
 }
 
 /// Öffnet den nativen Kalender; ohne `showPicker()` (ältere Browser) greift das Feld
@@ -168,7 +192,8 @@ let view (props: DateFieldProps) =
             setText german
             props.OnChange (classifyDateText german)
 
-    let state = if props.Invalid then Input.Error invalidHint else Input.Normal
+    let marks = fieldMarks props.Id props.Invalid props.Flagged props.DescribedBy
+    let state = if marks.Error then Input.Error invalidHint else Input.Normal
 
     Html.div [
         prop.className "relative space-y-1"
@@ -186,6 +211,8 @@ let view (props: DateFieldProps) =
                                             Placeholder = "TT.MM.JJJJ"
                                             Size = Input.Small
                                             State = state
+                                            AriaInvalid = marks.Error
+                                            DescribedBy = marks.DescribedBy
                                             Disabled = props.Disabled
                                             ReadOnly = props.ReadOnly
                                             ClassName = Some "w-full" }
@@ -215,8 +242,11 @@ let view (props: DateFieldProps) =
                 prop.value (isoForValue props.Value)
                 prop.onChange (fun (iso: string) -> if not props.ReadOnly then handleNative iso)
             ]
-            if props.Invalid then
+            if marks.ShowsHint then
                 Html.div [
+                    match props.Id with
+                    | Some fieldId -> prop.id (hintId fieldId)
+                    | None -> ()
                     prop.className $"{FontSizes.xs} {Colors.error}"
                     prop.text invalidHint
                 ]

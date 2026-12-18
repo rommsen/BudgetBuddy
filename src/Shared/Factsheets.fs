@@ -154,6 +154,21 @@ type Deadline =
 let periodEnd (runsUntil: DateTime) (renewsByMonths: int) (n: int) : DateTime =
     runsUntil.Date.AddMonths(n * renewsByMonths)
 
+/// Die Nummer der ersten Periode, die am Tag `day` oder später endet (0, wenn `day` nicht nach dem gespeicherten Datum
+/// liegt). Jede Periode, die mindestens einen ganzen Monat vor dem Monat von `day` endet, liegt sicher davor: dort
+/// beginnt die Suche, damit ein altes Datum keine lange Schleife braucht.
+let periodEndingFrom (runsUntil: DateTime) (renewsByMonths: int) (day: DateTime) : int =
+    let monthsBefore = (day.Year - runsUntil.Year) * 12 + day.Month - runsUntil.Month
+    let rec find (n: int) =
+        if periodEnd runsUntil renewsByMonths n >= day.Date then n else find (n + 1)
+    find (if monthsBefore > 1 then (monthsBefore - 1) / renewsByMonths else 0)
+
+/// Das Ende der Periode nach der, die am `currentEnd` endet: vom gespeicherten „läuft bis“ aus über die Nummer der
+/// Periode (`periodEnd`), damit der Tag am Monatsende nicht wandert (läuft bis 31.01., ein Monat: nach dem 28.02. der
+/// 31.03.). „sonst verlängert bis“ im Detail der Seite Steckbriefe.
+let nextPeriodEnd (runsUntil: DateTime) (renewsByMonths: int) (currentEnd: DateTime) : DateTime =
+    periodEnd runsUntil renewsByMonths (periodEndingFrom runsUntil renewsByMonths currentEnd + 1)
+
 /// Der letzte Tag für die Kündigung zum Ende `periodEnd`: das Ende minus Frist, ohne Frist das Ende selbst.
 let lastCancellationDay (periodEnd: DateTime) (notice: NoticePeriod option) : DateTime =
     match notice with
@@ -184,15 +199,13 @@ let runningDeadline
     match runsUntil, renewsByMonths, notice with
     | Some until, Some months, _ when months > 0 ->
         let until = until.Date
-        // Alle Perioden, deren Ende vor dem laufenden Monat liegt, haben ihren Stichtag sicher verpasst: dort beginnt
-        // die Suche, damit ein altes Datum keine lange Schleife braucht.
-        let monthsBefore = (today.Year - until.Year) * 12 + today.Month - until.Month
-        let start = if monthsBefore > 1 then (monthsBefore - 1) / months else 0
+        // Eine Periode, die vor heute endet, hat ihren Stichtag sicher verpasst: die Suche beginnt bei der ersten, die
+        // heute oder später endet.
         let rec find (n: int) =
             let ending = periodEnd until months n
             let lastDay = lastCancellationDay ending notice
             if lastDay >= today then CancelBy (ending, lastDay) else find (n + 1)
-        find start
+        find (periodEndingFrom until months today)
     | Some until, _, _ -> if until.Date >= today then EndsOn until.Date else ExpiredOn until.Date
     | None, _, Some period -> CancelAnytime (plusNotice today period)
     | None, _, None -> NoDeadline

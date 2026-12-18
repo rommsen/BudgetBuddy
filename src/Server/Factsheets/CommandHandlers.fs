@@ -44,13 +44,14 @@ let saveFactsheetWith
         match! loadWith connect with
         | Error e -> return Error [ e ]
         | Ok list ->
+            let listed = QueryHandlers.listedCategoryIds list
             let anchors = QueryHandlers.anchorCategoryIds list
             return!
                 writeWith connect "Steckbrief speichern" (fun conn ->
                     if conn.State <> Data.ConnectionState.Open then conn.Open()
                     use tx = conn.BeginTransaction()
                     let knownPersons = Persistence.personIdsOn conn tx
-                    match Server.Validation.validateFactsheet (QueryHandlers.listedCategoryIds list) anchors knownPersons save with
+                    match Server.Validation.validateFactsheet listed anchors knownPersons save with
                     | Error errors -> Error errors
                     | Ok valid ->
                         let written =

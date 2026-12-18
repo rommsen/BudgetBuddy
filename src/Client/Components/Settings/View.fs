@@ -1096,6 +1096,8 @@ let private ingDraftBlock (model: Model) (ynabOptions: (string * string) list) (
                         Label = $"Ab (Stichtag) für {label}"
                         Id = Some startDateId
                         Text = None
+                        Flagged = false
+                        DescribedBy = None
                     })
             for message in faults do
                 ErrorDisplay.inline' message

@@ -717,6 +717,23 @@ let noFactsheetNeededTests =
                 "in YNAB gelöscht"
             Expect.equal (countOf anchor "factsheet_not_needed") 0L "nichts gespeichert"
 
+        // Der Handler muss `validateFactsheet` BBs ganze Kategorienliste geben: mit den anheftbaren Kategorien an ihrer
+        // Stelle hieße eine in YNAB gelöschte Kategorie „gibt es nicht“ (factsheets-n5b2z).
+        testCase "ein Steckbrief an einer in YNAB gelöschten Kategorie meldet „bekommt keinen Steckbrief“, nichts gespeichert" <| fun () ->
+            let anchor, connect = FactsheetFixture.isolated ()
+            use _ = anchor
+            let api = FactsheetFixture.api connect
+            withCategories connect [ "Strom" ] |> ignore
+            let deleted : Server.Budgeting.CategoryList.ListedCategory =
+                { Id = YnabCategoryId (Guid.NewGuid()); GroupId = Some group; Name = "Altvertrag"
+                  Kind = Server.Budgeting.CategoryList.Normal; Position = 5; HiddenInYnab = false; DeletedInYnab = true }
+            Server.Budgeting.CategoryList.upsertOn anchor ([], [ deleted ])
+            Expect.equal
+                (api.saveFactsheet { newFactsheetSave (NewFactsheet (Guid.NewGuid())) (idOf deleted) Free with Note = Some "Karte" } |> run)
+                (Error [ FactsheetCategoryNotAnchorableText ])
+                "in YNAB gelöscht"
+            Expect.equal (countOf anchor "factsheets") 0L "nichts gespeichert"
+
         testCase "zweimal markieren und aufheben ohne Markierung enden ohne Fehler" <| fun () ->
             let anchor, connect = FactsheetFixture.isolated ()
             use _ = anchor
