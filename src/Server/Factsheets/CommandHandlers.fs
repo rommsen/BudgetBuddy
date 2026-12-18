@@ -50,7 +50,7 @@ let saveFactsheetWith
                     if conn.State <> Data.ConnectionState.Open then conn.Open()
                     use tx = conn.BeginTransaction()
                     let knownPersons = Persistence.personIdsOn conn tx
-                    match Server.Validation.validateFactsheet anchors knownPersons save with
+                    match Server.Validation.validateFactsheet (QueryHandlers.listedCategoryIds list) anchors knownPersons save with
                     | Error errors -> Error errors
                     | Ok valid ->
                         let written =

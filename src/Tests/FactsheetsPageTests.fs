@@ -276,7 +276,8 @@ let private fakePorts (calls: Calls) (overview: unit -> FactsheetOverview) : Com
       Delete = fun id -> calls.Deletes <- calls.Deletes @ [ id ]; async { return Ok () }
       MarkNotNeeded = fun id -> calls.Marks <- calls.Marks @ [ id ]; async { return Ok () }
       UnmarkNotNeeded = fun id -> calls.Unmarks <- calls.Unmarks @ [ id ]; async { return Ok () }
-      NewId = Guid.NewGuid }
+      NewId = Guid.NewGuid
+      RevealField = fun _ _ -> () }
 
 let private newCalls () = { Saves = []; Deletes = []; Marks = []; Unmarks = []; Loads = 0; PersonLoads = 0 }
 
@@ -308,8 +309,8 @@ let updateTests =
             let inbox =
                 { overviewOf [] with
                     CategoriesWithoutFactsheet =
-                        [ { CategoryId = Guid.NewGuid(); CategoryName = "Hausrat"; GroupName = "Versicherungen" }
-                          { CategoryId = Guid.NewGuid(); CategoryName = "Friseur"; GroupName = "Alltag" } ] }
+                        [ { CategoryId = Guid.NewGuid(); CategoryName = "Hausrat"; GroupName = "Versicherungen"; Target = None }
+                          { CategoryId = Guid.NewGuid(); CategoryName = "Friseur"; GroupName = "Alltag"; Target = None } ] }
             let ports = fakePorts (newCalls ()) (fun () -> inbox)
             let entered = step ports (initAt today) (Entered today)
             let shown = step ports entered (OverviewLoaded (entered.OverviewReadVersion, Ok inbox))
@@ -382,7 +383,8 @@ let private apiPorts (api: Shared.Api.FactsheetApi) : Components.Factsheets.Stat
       Delete = api.deleteFactsheet
       MarkNotNeeded = api.markNoFactsheetNeeded
       UnmarkNotNeeded = api.unmarkNoFactsheetNeeded
-      NewId = Guid.NewGuid }
+      NewId = Guid.NewGuid
+      RevealField = fun _ _ -> () }
 
 /// Führt `msg` aus und danach jede Antwort der Cmds, bis keine mehr kommt (Remoting-Aufrufe laufen hier gegen die
 /// In-Memory-Datenbank, nicht über `Client.Api`).
@@ -452,7 +454,7 @@ let flowTests =
 // Review-Lauf 16.12. (factsheets-rxszj): Lesenummer, Wiederbetreten, Fehlerorte, Sperren
 // ============================================
 
-let private cat (id: Guid) (name: string) : CategoryWithoutFactsheet = { CategoryId = id; CategoryName = name; GroupName = "G" }
+let private cat (id: Guid) (name: string) : CategoryWithoutFactsheet = { CategoryId = id; CategoryName = name; GroupName = "G"; Target = None }
 
 let private state = Components.Factsheets.State.updateWith
 
@@ -746,7 +748,7 @@ let boundaryTests =
                   "Unterlagen 2001", ({ baseForm with DocumentsUrl = url 2001 }, { baseSave with DocumentsUrl = Some (url 2001) })
                   "Unterlagen ohne Schema", ({ baseForm with DocumentsUrl = "paperless.example" }, { baseSave with DocumentsUrl = Some "paperless.example" }) ]
             for label, (form, raw) in rows do
-                let server = Server.Validation.validateFactsheet (Set.singleton categoryId) Set.empty raw
+                let server = Server.Validation.validateFactsheet (Set.singleton categoryId) (Set.singleton categoryId) Set.empty raw
                 match formToSave form, server with
                 | Ok save, Ok _ -> Expect.equal save raw $"{label}: dasselbe"
                 | Error client, Error expected -> Expect.equal client expected $"{label}: dieselben Sätze"
@@ -1105,4 +1107,140 @@ let discardTests =
                     Expect.isNone (existingId form) $"{name}: ein neues Formular"
                 | _, other -> failtestf "%s: %A" name other
                 Expect.isNone saved.AfterWrite $"{name}: Sprungziel verbraucht"
+    ]
+
+// ============================================
+// factsheets-n5b2z: Formular und Termin zeigen Falsches oder verstecken Fehler
+// ============================================
+
+/// Ports, die jedes Ansteuern eines Felds nach einer Ablehnung festhalten (Selektor, Id der Meldung).
+let private revealingPorts (revealed: ResizeArray<string * string>) (overview: FactsheetOverview) =
+    { fakePorts (newCalls ()) (fun () -> overview) with RevealField = fun selector revealId -> revealed.Add((selector, revealId)) }
+
+/// Führt die Cmds aus, ohne auf Antworten zu warten (die Effekte rufen die Ports sofort).
+let private runEffects (cmd: Elmish.Cmd<Msg>) = cmd |> List.iter (fun effect -> effect ignore)
+
+[<Tests>]
+let wrongOrHiddenTests =
+    testList "Steckbriefe: Formular und Termin zeigen Richtiges" [
+        // Bug: Das Formular gab dem Datumsfeld bei einer ungültigen Eingabe `Invalid = false` und keinen Wert; über
+        // `syncedText` leerte das Feld sich nach einem gelöschten Zeichen.
+        testCase "Ein gelöschtes Zeichen in „läuft bis“ lässt den getippten Text stehen" <| fun () ->
+            let form = { newForm (Guid.NewGuid()) None with RunsUntil = DateField.classifyDateText "31.12.202" }
+            let input = runsUntilInput form
+            Expect.equal (DateField.syncedText input.Value input.Invalid "31.12.202") "31.12.202" "Text bleibt"
+            Expect.equal input.Text (Some "31.12.202") "Text für das neue Zeichnen"
+            Expect.equal (DateField.initialText input.Value input.Text) "31.12.202" "neu gezeichnet mit dem getippten Text"
+            Expect.isNone input.GroupError "kein zweiter Hinweis"
+
+        testCase "Nach „Speichern“ steht „Datum als TT.MM.JJJJ“ nur im Datumsfeld, ein Jahr außerhalb nur mit seinem Satz" <| fun () ->
+            let checkedForm (entry: DateField.DateEntry) =
+                let form = { newForm (Guid.NewGuid()) (Some (Guid.NewGuid())) with Kind = Free; RunsUntil = entry }
+                match formToSave form with
+                | Error messages -> withErrors messages form
+                | Ok _ -> failtest "Fehler erwartet"
+            let invalid = runsUntilInput (checkedForm (DateField.InvalidDate "31.12.202"))
+            Expect.isTrue invalid.Invalid "das Datumsfeld zeigt den Hinweis"
+            Expect.isNone invalid.GroupError "die Gruppe nicht noch einmal"
+            let outOfRange = runsUntilInput (checkedForm (DateField.ValidDate (DateTime(1899, 12, 31))))
+            Expect.isFalse outOfRange.Invalid "kein Hinweis „Datum als TT.MM.JJJJ“"
+            Expect.equal outOfRange.GroupError (Some FactsheetRunsUntilOutOfRangeText) "nur sein Satz"
+            Expect.isNone outOfRange.Text "ein gültiges Datum braucht keinen getippten Text"
+
+        // Bug: Der Satz las das Target nur aus vorhandenen Steckbriefen.
+        testCase "Der Satz zum Target nennt Betrag und Rhythmus auch bei einer Kategorie ohne Steckbrief" <| fun () ->
+            let categoryId = Guid.NewGuid()
+            let target = { Goal = { Amount = 120m; Currency = "EUR" }; Rhythm = Years 1; MonthlyValue = Some { Amount = 10m; Currency = "EUR" } }
+            let marked = Guid.NewGuid()
+            let overview =
+                { overviewOf [] with
+                    CategoriesWithoutFactsheet =
+                        [ { CategoryId = categoryId; CategoryName = "Hausrat"; GroupName = "Versicherungen"; Target = Some target }
+                          { CategoryId = Guid.NewGuid(); CategoryName = "Rechtsschutz"; GroupName = "Versicherungen"; Target = None } ]
+                    NoFactsheetNeeded = [ { CategoryId = marked; CategoryName = "Rundfunk"; GroupName = "Wohnen"; Target = Some target } ] }
+            let ports = fakePorts (newCalls ()) (fun () -> overview)
+            let model = step ports (loaded overview) (StartNew (Some categoryId))
+            match model.Panel with
+            | Form form ->
+                match targetSentence overview form with
+                | CategoryTarget t ->
+                    Expect.equal (amountText t.Goal) "120,00 €" "Betrag"
+                    Expect.equal (rhythmText t.Rhythm) "im Jahr" "Rhythmus"
+                | other -> failtestf "Target erwartet, bekam %A" other
+                Expect.equal (targetSentence overview { form with CategoryId = Some marked }) (CategoryTarget target) "„Keiner nötig“"
+                Expect.equal
+                    (targetSentence overview { form with CategoryId = Some overview.CategoriesWithoutFactsheet.[1].CategoryId })
+                    CategoryWithoutTarget
+                    "ohne Target"
+                Expect.equal (targetSentence overview { form with CategoryId = None }) NoCategoryChosen "ohne Kategorie kein Satz"
+            | other -> failtestf "Formular erwartet, bekam %A" other
+
+        // Bug: Nach einer Ablehnung passierte am Handy sichtbar nichts, wenn das Feld außerhalb des Bilds lag.
+        testCase "Lehnt der Client ab, kommt das erste Feld mit Fehler in den Fokus" <| fun () ->
+            let revealed = ResizeArray()
+            let overview = overviewOf []
+            let ports = revealingPorts revealed overview
+            let opened = step ports (loaded overview) (StartNew (Some (Guid.NewGuid())))
+            let model, cmd = Components.Factsheets.State.updateWith ports Save opened
+            runEffects cmd
+            Expect.equal (List.ofSeq revealed) [ "#factsheet-field-provider", "factsheet-field-provider-error" ] "Anbieter fehlt"
+            match model.Panel with
+            | Form form -> Expect.equal (firstErrorField form) (Some ProviderField) "Anbieter"
+            | other -> failtestf "Formular erwartet, bekam %A" other
+
+        testCase "Lehnt der Server ab, zählt die Folge des Formulars, nicht die der Meldungen" <| fun () ->
+            let revealed = ResizeArray()
+            let overview = overviewOf []
+            let ports = revealingPorts revealed overview
+            let opened = step ports (loaded overview) (StartNew (Some (Guid.NewGuid())))
+            let saving = step ports (step ports opened (FormChanged (SetProvider "Beispiel AG"))) Save
+            let rejected = Rejected [ FactsheetPortalUrlInvalidText; FactsheetCategoryNotAnchorableText ]
+            let model, cmd = Components.Factsheets.State.updateWith ports (Saved (formIdOf saving, Error rejected)) saving
+            runEffects cmd
+            Expect.equal (List.ofSeq revealed) [ "#factsheet-field-category", "factsheet-field-category-error" ] "Kategorie vor Portal-Link"
+            match model.Panel with
+            | Form form -> Expect.equal (firstErrorField form) (Some CategoryField) "Kategorie"
+            | other -> failtestf "Formular erwartet, bekam %A" other
+
+        testCase "Nur eine Meldung ohne Feld steuert kein Feld an, eine Meldung mit Feld behält den Fokus beim Feld" <| fun () ->
+            let revealed = ResizeArray()
+            let overview = overviewOf []
+            let ports = revealingPorts revealed overview
+            let opened = step ports (loaded overview) (StartNew (Some (Guid.NewGuid())))
+            let saving = step ports (step ports opened (FormChanged (SetProvider "Beispiel AG"))) Save
+            let _, noAnswer = Components.Factsheets.State.updateWith ports (Saved (formIdOf saving, Error NoAnswer)) saving
+            runEffects noAnswer
+            let general, generalCmd =
+                Components.Factsheets.State.updateWith ports (Saved (formIdOf saving, Error (Rejected [ "Etwas anderes." ]))) saving
+            runEffects generalCmd
+            Expect.isEmpty revealed "keine Meldung am Feld, kein Fokus"
+            match general.Panel with
+            | Form form ->
+                Expect.isNone (firstErrorField form) "kein Feld"
+                Expect.equal form.GeneralErrors [ "Etwas anderes." ] "allgemeine Meldung"
+            | other -> failtestf "Formular erwartet, bekam %A" other
+            let _, bothCmd =
+                Components.Factsheets.State.updateWith
+                    ports
+                    (Saved (formIdOf saving, Error (Rejected [ "Etwas anderes."; FactsheetProviderTooLongText ])))
+                    saving
+            runEffects bothCmd
+            Expect.equal (List.ofSeq revealed) [ "#factsheet-field-provider", "factsheet-field-provider-error" ] "Fokus beim Feld"
+
+        testCase "Eine ungültige Eingabe in „läuft bis“ rollt die Hülle mit dem Hinweis ins Bild" <| fun () ->
+            let form = { newForm (Guid.NewGuid()) (Some (Guid.NewGuid())) with Kind = Free; RunsUntil = DateField.InvalidDate "31.12.202" }
+            let checkedForm = match formToSave form with Error m -> withErrors m form | Ok _ -> failtest "Fehler erwartet"
+            Expect.equal (firstErrorField checkedForm) (Some RunsUntilField) "läuft bis"
+            Expect.equal (errorTarget checkedForm RunsUntilField) ("#factsheet-field-runs-until", runsUntilBoxId) "Hülle"
+
+        // Bug: „sonst verlängert bis“ rechnete vom Ende der laufenden Periode weiter, nicht vom gespeicherten Datum.
+        testCase "„sonst verlängert bis“ rechnet vom gespeicherten „läuft bis“ aus" <| fun () ->
+            let f =
+                { sheet (Guid.NewGuid()) OtherContract Running "Strom" with
+                    RunsUntil = Some (DateTime(2027, 1, 31))
+                    RenewsByMonths = Some 1 }
+            let day = DateTime(2027, 2, 10)
+            let deadline = deadlineOf day f
+            Expect.equal deadline (CancelBy (DateTime(2027, 2, 28), DateTime(2027, 2, 28))) "Periode bis 28.02.2027"
+            Expect.equal (deadlineBlock day f deadline).Sub "in 18 Tagen · sonst verlängert bis 31.03.2027" "nächste Periode nach der Terminregel"
     ]

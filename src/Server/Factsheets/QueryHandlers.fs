@@ -58,6 +58,10 @@ let overviewOf (today: DateTime) (source: OverviewSource) : FactsheetOverview =
     let deactivated = effectiveDeactivated source.Layout placements
     let personNames = source.Persons |> List.map (fun p -> p.Id, p.Name) |> Map.ofList
     let perCategory = source.Factsheets |> List.countBy (fun f -> f.CategoryId) |> Map.ofList
+    let targetOf (categoryId: Guid) =
+        source.Targets
+        |> Map.tryFind categoryId
+        |> Option.map (fun t -> { Goal = t.Goal; Rhythm = t.Rhythm; MonthlyValue = monthlyValue t })
     let views =
         source.Factsheets
         |> List.map (fun f ->
@@ -76,10 +80,7 @@ let overviewOf (today: DateTime) (source: OverviewSource) : FactsheetOverview =
               CategoryName = listed |> Option.map (fun (_, c) -> c.Name)
               GroupName = group |> Option.map (fun g -> g.Name)
               Anchor = anchor
-              Target =
-                source.Targets
-                |> Map.tryFind f.CategoryId
-                |> Option.map (fun t -> { Goal = t.Goal; Rhythm = t.Rhythm; MonthlyValue = monthlyValue t })
+              Target = targetOf f.CategoryId
               PersonName = f.PersonId |> Option.bind (fun p -> personNames |> Map.tryFind p)
               Deadline = deadlineOf today f
               FactsheetsOnCategory = perCategory |> Map.tryFind f.CategoryId |> Option.defaultValue 1 })
@@ -90,7 +91,7 @@ let overviewOf (today: DateTime) (source: OverviewSource) : FactsheetOverview =
         |> List.collect (fun g ->
             g.Categories
             |> List.filter (fun c -> not (deactivated.Contains c.Id) && not (perCategory.ContainsKey c.Id))
-            |> List.map (fun c -> { CategoryId = c.Id; CategoryName = c.Name; GroupName = g.Name }))
+            |> List.map (fun c -> { CategoryId = c.Id; CategoryName = c.Name; GroupName = g.Name; Target = targetOf c.Id }))
     let notNeeded, inbox =
         withoutFactsheet |> List.partition (fun c -> source.NoFactsheetNeeded.Contains c.CategoryId)
     { Factsheets = views; CategoriesWithoutFactsheet = inbox; NoFactsheetNeeded = notNeeded }

@@ -18,6 +18,8 @@ type FactsheetPorts = {
     UnmarkNotNeeded: Guid -> Async<Result<unit, string>>
     /// Die Id eines neuen Steckbriefs, vergeben beim Öffnen des Formulars (factsheets-grmc9, Doktrin Punkt 17).
     NewId: unit -> Guid
+    /// Nach einer Ablehnung: Fokus in das Feld (Selektor) und dessen Meldung (Id) ins Bild (factsheets-n5b2z).
+    RevealField: string -> string -> unit
 }
 
 let livePorts: FactsheetPorts = {
@@ -28,6 +30,7 @@ let livePorts: FactsheetPorts = {
     MarkNotNeeded = fun id -> async { return! Api.factsheets.markNoFactsheetNeeded id }
     UnmarkNotNeeded = fun id -> async { return! Api.factsheets.unmarkNoFactsheetNeeded id }
     NewId = Guid.NewGuid
+    RevealField = Client.DesignSystem.Viewport.focusAndReveal
 }
 
 /// Die Sätze, wenn eine Antwort des Servers fehlt: je Aufruf ein eigener, weil der Ausgang offen ist. Nach Löschen,
@@ -130,6 +133,16 @@ let private isWaiting (status: FormStatus) (formId: Guid) (model: Model) : Facts
     match model.Panel with
     | Form form when form.Status = status && saveTargetId form.Target = formId -> Some form
     | _ -> None
+
+/// Nach einer Ablehnung: das erste Feld mit Meldung in der Folge des Formulars bekommt den Fokus, seine Meldung kommt
+/// ins Bild (Styleguide §5, `Viewport.focusAndReveal`). Nur Meldungen ohne Feld steuern nichts an, sie stehen beim
+/// Speichern-Knopf (factsheets-n5b2z).
+let private revealFirstError (ports: FactsheetPorts) (form: FactsheetForm) : Cmd<Msg> =
+    match firstErrorField form with
+    | Some field ->
+        let selector, revealId = errorTarget form field
+        Cmd.ofEffect (fun _ -> ports.RevealField selector revealId)
+    | None -> Cmd.none
 
 let updateWith (ports: FactsheetPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> =
     match msg with
@@ -270,7 +283,9 @@ let updateWith (ports: FactsheetPorts) (msg: Msg) (model: Model) : Model * Cmd<M
                 { model with Panel = Form { form with Status = Saving; Errors = Map.empty; GeneralErrors = [] }; Leaving = None },
                 Cmd.OfAsync.either (fun () -> pending) () (fun r -> Saved (formId, Result.mapError Rejected r)) (fun _ ->
                     Saved (formId, Error NoAnswer))
-            | Error messages -> { model with Panel = Form (withErrors messages form); Leaving = None }, Cmd.none
+            | Error messages ->
+                let checkedForm = withErrors messages form
+                { model with Panel = Form checkedForm; Leaving = None }, revealFirstError ports checkedForm
         | _ -> model, Cmd.none
     // Jede Antwort gehört zu ihrem Formular (factsheets-grmc9). Neu gelesen wird, wenn etwas geschrieben ist oder der
     // Ausgang offen ist, auch wenn das Panel inzwischen etwas anderes zeigt.
@@ -283,14 +298,18 @@ let updateWith (ports: FactsheetPorts) (msg: Msg) (model: Model) : Model * Cmd<M
             match failure with
             | Rejected messages -> messages
             | NoAnswer -> [ saveNoAnswerText ]
-        let model =
+        let model, reveal =
             match isWaiting Saving formId model with
-            | Some form -> { model with Panel = Form (withErrors messages { form with Status = Editing }); AfterWrite = None }
-            | None -> model
+            | Some form ->
+                let checkedForm = withErrors messages { form with Status = Editing }
+                { model with Panel = Form checkedForm; AfterWrite = None }, revealFirstError ports checkedForm
+            | None -> model, Cmd.none
         // Ohne Antwort ist offen, ob gespeichert ist: neu lesen. Eine Ablehnung hat nichts geschrieben.
         match failure with
-        | NoAnswer -> reread ports model
-        | Rejected _ -> model, Cmd.none
+        | NoAnswer ->
+            let model, readCmd = reread ports model
+            model, Cmd.batch [ reveal; readCmd ]
+        | Rejected _ -> model, reveal
     | AskDelete ->
         match model.Panel with
         // Höchstens eine Rückfrage zugleich: „Löschen“ ersetzt eine offene „Eingaben verwerfen?“.

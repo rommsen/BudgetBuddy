@@ -3295,7 +3295,7 @@ let private dateDraftInput
     (onChange: DateField.DateEntry -> unit)
     =
     fieldLabel label (
-        DateField.view { Value = value; OnChange = onChange; Invalid = invalid; Disabled = false; ReadOnly = false; Label = label; Id = None }
+        DateField.view { Value = value; OnChange = onChange; Invalid = invalid; Disabled = false; ReadOnly = false; Label = label; Id = None; Text = None }
     )
 
 /// Die Zeitraum-Auswahl (AC: Schnellwahl trägt Von/Bis sichtbar ein).
@@ -4836,7 +4836,8 @@ let private captureFields (dispatch: Msg -> unit) (model: Model) (capture: Captu
                               Disabled = false
                               ReadOnly = false
                               Label = "Datum"
-                              Id = None }
+                              Id = None
+                              Text = None }
                     ]
                 ]
                 Html.label [

@@ -160,3 +160,54 @@ test("[fokus] Nach Abbrechen in der Rückfrage Eingaben verwerfen steht der Foku
     await context.close();
   }
 });
+
+// factsheets-n5b2z: Am Handy steht „Speichern“ fest im Kopf. Lag das Feld mit Fehler außerhalb des Bilds, passierte nach
+// dem Tippen sichtbar nichts. Jetzt bekommt das erste Feld mit Fehler den Fokus, seine Meldung steht im Bild.
+test("[fokus] Speichern ohne Anbieter holt das Feld Anbieter mit seiner Meldung ins Bild", async () => {
+  const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  page.setDefaultTimeout(20000);
+  try {
+    await page.route("**/api/**", (r) => r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"nicht gemockt"}' }));
+    await stateNamed("uebersicht").mock(page);
+    const state = await mockFactsheets(page);
+    await page.goto(`http://127.0.0.1:${port}/#/steckbriefe`, { waitUntil: "load" });
+    await page.locator('[data-testid="factsheet-inbox-entry"]').tap();
+    const inbox = page.locator('[data-testid="factsheet-inbox"]').filter({ visible: true });
+    await inbox.getByRole("button", { name: "Hausrat: Steckbrief anlegen" }).tap();
+    const form = page.locator('[data-testid="factsheet-form"]').filter({ visible: true });
+    await form.waitFor();
+    // Das Target kommt auch für eine Kategorie ohne Steckbrief aus dem Lesemodell.
+    assert.match(await form.locator('[data-testid="factsheet-target-line"]').innerText(), /120,00\s€ im Jahr/);
+
+    const provider = form.locator("#factsheet-field-provider");
+    // Im Bild heißt: im Fenster und im sichtbaren Teil des scrollenden Inhalts des Sheets.
+    const inViewInPage = (elementId) => {
+      const el = document.getElementById(elementId);
+      if (!el || el.getClientRects().length === 0) return false;
+      const box = el.getBoundingClientRect();
+      let top = 0;
+      let bottom = window.innerHeight;
+      for (let p = el.parentElement; p; p = p.parentElement) {
+        if (p.scrollHeight > p.clientHeight && ["auto", "scroll"].includes(getComputedStyle(p).overflowY)) {
+          const r = p.getBoundingClientRect();
+          top = Math.max(top, r.top);
+          bottom = Math.min(bottom, r.bottom);
+        }
+      }
+      return box.top >= top && box.bottom <= bottom;
+    };
+    const note = form.getByLabel("Notiz");
+    await note.scrollIntoViewIfNeeded();
+    assert.equal(await page.evaluate(inViewInPage, "factsheet-field-provider"), false, "Vorbedingung: Anbieter liegt außerhalb des Bilds");
+
+    await page.locator('[data-testid="factsheet-sheet-save"]').tap();
+    await page.waitForFunction(() => document.activeElement?.id === "factsheet-field-provider");
+    // Die Meldung rollt im nächsten Frame ins Bild (`Viewport.focusAndReveal`).
+    await page.waitForFunction(inViewInPage, "factsheet-field-provider-error");
+    assert.equal(await provider.getAttribute("aria-invalid"), "true", "Anbieter als fehlerhaft markiert");
+    assert.equal(state.saves.length, 0, "nichts gesendet");
+  } finally {
+    await context.close();
+  }
+});

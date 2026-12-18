@@ -1408,11 +1408,11 @@ let private calmListSection =
                         Html.div [
                             prop.className "space-y-2"
                             prop.children [
-                                DateField.view { Value = None; OnChange = ignore; Invalid = false; Disabled = false; ReadOnly = false; Label = "Leer"; Id = None }
-                                DateField.view { Value = Some (System.DateTime(2026, 10, 7)); OnChange = ignore; Invalid = false; Disabled = false; ReadOnly = false; Label = "Gefüllt"; Id = None }
-                                DateField.view { Value = None; OnChange = ignore; Invalid = true; Disabled = false; ReadOnly = false; Label = "Fehler"; Id = None }
-                                DateField.view { Value = Some (System.DateTime(2027, 6, 1)); OnChange = ignore; Invalid = false; Disabled = false; ReadOnly = true; Label = "Nur lesend"; Id = None }
-                                DateField.view { Value = None; OnChange = ignore; Invalid = false; Disabled = true; ReadOnly = false; Label = "Gesperrt"; Id = None }
+                                DateField.view { Value = None; OnChange = ignore; Invalid = false; Disabled = false; ReadOnly = false; Label = "Leer"; Id = None; Text = None }
+                                DateField.view { Value = Some (System.DateTime(2026, 10, 7)); OnChange = ignore; Invalid = false; Disabled = false; ReadOnly = false; Label = "Gefüllt"; Id = None; Text = None }
+                                DateField.view { Value = None; OnChange = ignore; Invalid = true; Disabled = false; ReadOnly = false; Label = "Fehler"; Id = None; Text = None }
+                                DateField.view { Value = Some (System.DateTime(2027, 6, 1)); OnChange = ignore; Invalid = false; Disabled = false; ReadOnly = true; Label = "Nur lesend"; Id = None; Text = None }
+                                DateField.view { Value = None; OnChange = ignore; Invalid = false; Disabled = true; ReadOnly = false; Label = "Gesperrt"; Id = None; Text = None }
                                 caption "Datumsfeld: leer, gefüllt, Fehler (Hinweis, Übernehmen gesperrt), nur lesend (readOnly und aria-disabled, Fokus bleibt, etwa während ein Speichern läuft), gesperrt (disabled, gedämpft, kein Hover)"
                             ]
                         ]
@@ -2202,6 +2202,33 @@ let private BottomSheetDemo () =
                         BottomSheet.headActionLocked "styleguide-head-cancel-busy" BottomSheet.Quiet "Abbrechen" true ignore
                         BottomSheet.headTitle "Steckbrief bearbeiten"
                         BottomSheet.headAction "styleguide-head-save-busy" BottomSheet.Lead "Speichern" true ignore
+                    ]
+                ]
+            ]
+        ]
+        subTitle "Fester Bereich unter dem Kopf (BottomSheet.withHeadPinned)"
+        note "Wie withHead, dazu ein fester Bereich zwischen Kopf und rollendem Inhalt (.sheet-pinned, factsheets-n5b2z). Für Meldungen, die zum Hauptknopf im Kopf gehören und immer sichtbar bleiben müssen (§7.13 Platz 2): Meldungen ohne Feld im Formular eines Steckbriefs, ohne Antwort gelb, eine Ablehnung rot. Nicht für Fehler zu einer Eingabe, die stehen am Feld. Hier Kopf und fester Bereich."
+        Html.div [
+            prop.custom ("data-ds-card-name", "BottomSheet.withHeadPinned")
+            prop.className "flex max-w-sm flex-col"
+            prop.children [
+                Html.div [
+                    prop.className "flex min-h-14 items-center gap-1 border-b border-border-subtle px-1 py-1"
+                    prop.children [
+                        BottomSheet.headAction "styleguide-pinned-cancel" BottomSheet.Quiet "Abbrechen" false ignore
+                        BottomSheet.headTitle "Neuer Steckbrief"
+                        BottomSheet.headAction "styleguide-pinned-save" BottomSheet.Lead "Speichern" false ignore
+                    ]
+                ]
+                Html.div [
+                    prop.className "sheet-pinned"
+                    prop.children [
+                        Html.div [
+                            prop.className "flex flex-col gap-2 pt-3 pb-1"
+                            prop.children [
+                                ErrorDisplay.inlineAttention "Keine Antwort vom Server. Die Eingaben sind noch da, bitte noch einmal speichern."
+                            ]
+                        ]
                     ]
                 ]
             ]

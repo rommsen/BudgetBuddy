@@ -665,17 +665,14 @@ let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (
     let lockable (segment: Segmented.Segment) = { segment with Disabled = busy }
     let personField = personFieldState model.Persons
     let categories = categoryChoices overview
-    let target =
-        form.CategoryId
-        |> Option.bind (fun id -> overview.Factsheets |> List.tryFind (fun v -> v.Factsheet.CategoryId = id))
-        |> Option.bind (fun v -> v.Target)
+    let target = targetSentence overview form
     let preview = formPreview model.Today form
     let previewSoon = isDueSoon model.Today preview
     let categoryError = errorText form CategoryField
     let personError = errorText form PersonField
     let renewsError = errorText form RenewsField
     let noticeError = errorText form NoticeField
-    let runsError = errorText form RunsUntilField
+    let runsUntil = runsUntilInput form
     Html.div [
         prop.custom ("data-testid", "factsheet-form")
         prop.className (if wide then "field-compact flex flex-col gap-3" else "flex flex-col gap-3")
@@ -719,25 +716,26 @@ let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (
             Html.div [
                 prop.className "grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-2.5"
                 prop.children [
+                    // „Datum als TT.MM.JJJJ“ steht im Datumsfeld selbst (Styleguide §2), die Gruppe zeigt nur die übrigen
+                    // Meldungen (`runsUntilInput`, factsheets-n5b2z).
                     Input.groupForFormLabel
                         (fieldId "runs-until")
                         "läuft bis"
-                        runsError
+                        runsUntil.GroupError
                         (Html.div [
+                          prop.id runsUntilBoxId
                           // `.field-mono` setzt das Feld in Mono (styles.css), `font-mono` käme gegen `.input-field` nicht an.
                           prop.className "field-mono"
                           prop.children [
                            DateField.view
-                            { Value =
-                                match form.RunsUntil with
-                                | DateField.ValidDate day -> Some day
-                                | _ -> None
+                            { Value = runsUntil.Value
                               OnChange = SetRunsUntil >> change
-                              Invalid = runsError.IsSome
+                              Invalid = runsUntil.Invalid
                               Disabled = false
                               ReadOnly = busy
                               Label = "läuft bis"
-                              Id = Some (fieldId "runs-until") }
+                              Id = Some (fieldId "runs-until")
+                              Text = runsUntil.Text }
                           ]
                         ])
                     Input.groupForFormLabel
@@ -879,19 +877,23 @@ let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (
                     prop.children [ Button.quietText "factsheet-persons-reload" "Nochmal laden" (fun () -> dispatch ReloadPersons) ]
                 ]
             | _ -> Html.none
-            Html.p [
-                prop.className labelClass
-                prop.children [
-                    Html.text "Betrag und Rhythmus kommen aus dem Target der Kategorie: "
-                    match target with
-                    | Some t ->
-                        Html.span [ prop.className $"{Fonts.mono} {Colors.textPrimary}"; prop.text (amountText t.Goal) ]
-                        Html.text $" {rhythmText t.Rhythm}"
-                    | None -> Html.text "Kategorie ohne Target"
+            // Ohne gewählte Kategorie fehlt der Satz (factsheets-n5b2z).
+            match target with
+            | NoCategoryChosen -> Html.none
+            | CategoryWithoutTarget
+            | CategoryTarget _ ->
+                Html.p [
+                    prop.custom ("data-testid", "factsheet-target-line")
+                    prop.className labelClass
+                    prop.children [
+                        Html.text "Betrag und Rhythmus kommen aus dem Target der Kategorie: "
+                        match target with
+                        | CategoryTarget t ->
+                            Html.span [ prop.className $"{Fonts.mono} {Colors.textPrimary}"; prop.text (amountText t.Goal) ]
+                            Html.text $" {rhythmText t.Rhythm}"
+                        | _ -> Html.text "Kategorie ohne Target"
+                    ]
                 ]
-            ]
-            for message in form.GeneralErrors do
-                messageView message
             if not wide && (existingId form).IsSome then
                 if form.Status = ConfirmingDelete then
                     BottomSheet.confirmDanger
@@ -917,6 +919,18 @@ let private formBody (wide: bool) (model: Model) (overview: FactsheetOverview) (
             | _ -> Html.none
         ]
     ]
+
+/// Meldungen ohne Feld (keine Antwort, gescheitertes Löschen, ein unbekannter Satz des Servers) stehen beim Speichern-Knopf
+/// (Styleguide §7.13 Platz 2), außerhalb des rollenden Inhalts und damit immer sichtbar: am Handy als erste Zeile unter
+/// dem Kopf des Sheets (dort steht „Speichern“), am PC über der Knopfleiste (factsheets-n5b2z).
+let private generalMessages (wide: bool) (form: FactsheetForm) =
+    if List.isEmpty form.GeneralErrors then Html.none
+    else
+        Html.div [
+            prop.custom ("data-testid", "factsheet-general-errors")
+            prop.className (if wide then "flex flex-col gap-2 px-5 pt-3" else "flex flex-col gap-2 pt-3 pb-1")
+            prop.children [ for message in form.GeneralErrors -> messageView message ]
+        ]
 
 let private formTitle (form: FactsheetForm) =
     if (existingId form).IsSome then "Steckbrief bearbeiten" else "Neuer Steckbrief"
@@ -948,6 +962,7 @@ let private panelContent (model: Model) (overview: FactsheetOverview) (dispatch:
               prop.className $"min-h-0 flex-1 overflow-y-auto px-5 pt-1.5 pb-4 {FontSizes.sm}"
               prop.children [ formBody true model overview form dispatch ]
           ]
+          generalMessages true form
           Html.div [
               prop.className $"flex items-center gap-2 border-t {Borders.subtle} px-5 py-3"
               prop.children [
@@ -1036,7 +1051,7 @@ let private sheets (model: Model) (overview: FactsheetOverview) (dispatch: Msg -
                   BottomSheet.headSpacer () ]
                 [ CategoryPicker.sheetContent (categoryPickerProps form (categoryChoices overview) dispatch) ]
         | Form form ->
-            BottomSheet.withHead
+            BottomSheet.withHeadPinned
                 { IsOpen = true
                   OnClose = fun () -> dispatch CancelForm
                   Title = formTitle form
@@ -1050,6 +1065,7 @@ let private sheets (model: Model) (overview: FactsheetOverview) (dispatch: Msg -
                       BottomSheet.headActionLocked "factsheet-sheet-save" BottomSheet.Lead "Speichern" true (fun () -> dispatch Save)
                   else
                       BottomSheet.headAction "factsheet-sheet-save" BottomSheet.Lead "Speichern" (form.Status = Saving) (fun () -> dispatch Save) ]
+                (if List.isEmpty form.GeneralErrors then [] else [ generalMessages false form ])
                 [ formBody false model overview form dispatch ]
         | Idle -> Html.none
     ]

@@ -74,10 +74,14 @@ const FACTSHEETS = () => [
   sheet(9, { category: "Fitness", group: "Sport", kind: "Subscription", state: "Ended", provider: "Kraftraum 24" }),
 ];
 
-const cat = (n, name, group) => ({ CategoryId: guid(9700 + n), CategoryName: name, GroupName: group });
+/// Eine Kategorie ohne Steckbrief; `target` wie im Lesemodell (factsheets-n5b2z), ohne Angabe ohne Target.
+const cat = (n, name, group, target = null) => ({ CategoryId: guid(9700 + n), CategoryName: name, GroupName: group, Target: target });
+
+/// Das Target von „Hausrat“ im Eingangskorb: 120 € im Jahr.
+export const HAUSRAT_TARGET = { Goal: eur(120), Rhythm: { Years: 1 }, MonthlyValue: eur(10) };
 
 const INBOX = () => [
-  cat(1, "Hausrat", "Versicherungen"), cat(2, "Kfz-Versicherung", "Versicherungen"), cat(3, "Rechtsschutz", "Versicherungen"),
+  cat(1, "Hausrat", "Versicherungen", HAUSRAT_TARGET), cat(2, "Kfz-Versicherung", "Versicherungen"), cat(3, "Rechtsschutz", "Versicherungen"),
   cat(4, LONG_FACTSHEET_CATEGORY, "Versicherungen"), cat(5, "Zahnzusatz", "Versicherungen"),
   cat(6, "Zeitung digital", "Medien + Software"), cat(7, "Cloud-Speicher", "Medien + Software"),
   cat(8, "Rundfunkbeitrag", "Wohnen"), cat(9, "Essen/Einkaufen", "Alltag"), cat(10, "Friseur", "Alltag"),
@@ -114,7 +118,7 @@ export async function mockFactsheets(page, { empty = false, firstOn = null, docu
     const id = target?.NewFactsheet ?? target?.ExistingFactsheet ?? guid(state.next++);
     const view = {
       Factsheet: { ...fields, Id: id, CreatedAt: "2026-12-15T00:00:00", ChangedAt: "2026-12-15T00:00:00" },
-      CategoryName: known?.CategoryName ?? "Kategorie", GroupName: known?.GroupName ?? "Gruppe", Anchor: "Active", Target: null,
+      CategoryName: known?.CategoryName ?? "Kategorie", GroupName: known?.GroupName ?? "Gruppe", Anchor: "Active", Target: known?.Target ?? null,
       PersonName: null, Deadline: "NoDeadline", FactsheetsOnCategory: 1,
     };
     state.factsheets = [...state.factsheets.filter((v) => v.Factsheet.Id !== id), view];
