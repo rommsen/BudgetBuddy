@@ -21,7 +21,7 @@ das sind, steht in `src/Client/public/icons/README.md`. Ein neuer Master muss qu
 
 ## Regeln
 
-- In der App erscheint nur der Kopf, als Kachel auf `#08081a` mit Akzentrand (`Navigation.brandMark`). Unter 64 px
+- In der App erscheint nur der Kopf, als Kachel auf `#08081a` ohne Rand (`Navigation.brandMark`). Unter 64 px
   nie die ganze Figur.
 - Die ganze Figur steht nur im App-Symbol (PWA-Icon, Apple-Touch-Icon, maskable).
 - Der Schriftzug folgt der App: „Budget“ in `text-primary`, „Buddy“ im Akzent. Grün und Gold aus dem Schriftzug der

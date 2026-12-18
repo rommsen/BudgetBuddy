@@ -199,8 +199,9 @@ type BrandMarkSize =
     | MarkLarge
 
 /// Das Zeichen der Marke: Buddys Kopf, eng zugeschnitten aus `buddy-kopf-2048.jpeg` (`npm run brand:icons`), als
-/// Kachel mit dem Grund der App und Akzentrand (ADR 0087, Nachtrag 2026-11-08). Das Bild wird nicht freigestellt
-/// oder umgefärbt; 64 px und 128 px liegen unter `public/brand/`, der Browser wählt nach Pixeldichte.
+/// Kachel mit dem Grund der App, ohne Rand (ADR 0087, Nachtrag 2026-12-18: der Akzent steht als Marke nur im
+/// Schriftzug „Buddy“). Das Bild wird nicht freigestellt oder umgefärbt; 64 px und 128 px liegen unter
+/// `public/brand/`, der Browser wählt nach Pixeldichte.
 let brandMark (size: BrandMarkSize) =
     let sizeClass, displayPx =
         match size with
@@ -209,7 +210,7 @@ let brandMark (size: BrandMarkSize) =
         | MarkLarge -> BrandMark.large, BrandMark.largePx
     Html.span [
         prop.ariaHidden true
-        prop.className $"{sizeClass} shrink-0 overflow-hidden {BrandMark.radius} border {Borders.accent} {Backgrounds.void'} flex"
+        prop.className $"{sizeClass} shrink-0 overflow-hidden {BrandMark.radius} {Backgrounds.void'} flex"
         prop.children [
             Html.img [
                 prop.src "/brand/buddy-kopf-64.png"
