@@ -45,6 +45,7 @@
 ## Research touching this BC
 
 <!-- research-local:start -->
+- **depots-neben-budget-2026-12-18** — Depots neben einem Budget (YNAB, Actual, Firefly III, Lunch Money, Monarch, Portfolio Performance, Beancount/hledger) und Geldmarkt-ETF als Tagesgeld-Ersatz — `../../research/depots-neben-budget-2026-12-18.md`
 <!-- research-local:end -->
 
 ## Concepts (opt-in synthesis pages)

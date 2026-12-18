@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-18 16:45 -- Research: Depots neben einem Budget und Geldmarkt-ETF als Tagesgeld
+
+**Type:** Research
+**Requested by:** user
+**Report:** knowledge/research/depots-neben-budget-2026-12-18.md
+**Review:** PASS (iteration 1)
+**Summary:**
+- Budget-Werkzeuge führen ein Depot als Konto mit Saldo, Wertänderung als Abgleichsbuchung; Depot- und Buchhaltungswerkzeuge führen Positionen, Marktwert und unrealisierter Gewinn werden berechnet, nicht gebucht.
+- In allen Envelope-Werkzeugen liegt das Depot außerhalb des Budgets, Kauf ist ein kategorisierter Übertrag.
+- Geldmarkt-ETF im Budget: nur Nutzermuster aus Foren, keine Herstellerdoku; Trennung von Geldmarkt- und Aktienteil im selben Depot beschreibt keine Quelle.
+
+---
+
 ## 2026-12-18 16:14 -- Modeling / Captured: ledger-d3p7v - "Spike: Depots in BB modellieren (Budget-Geld im Geldmarkt-ETF und Vermögen im selben Depot, Bewertung, Darstellung, Skizzen), mit Research vorab"
 
 **Type:** Modeling / Capture
