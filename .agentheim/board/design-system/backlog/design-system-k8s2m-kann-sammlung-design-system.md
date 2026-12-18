@@ -108,3 +108,6 @@ Geschnitten und priorisiert wird im Refinement.
 ## Aus design-system-x1abn (2026-12-17, Buddy als Marke)
 - README design-system: Überschrift „App-Mark / Branding (design-system-008, 2026-06-19)“ und der Satz zu `infra-002` im Bullet `theme_color` sind Historie, beim nächsten Bestandsreview straffen.
 - Review-Lauf 2026-12-17 (design-system-x1abn, review-design): Der Marken-Knopf der Seitenleiste zeigt „BudgetBuddy“, sein `aria-label` ist „Zur Übersicht“ (`Navigation.fs`, `brand`; WCAG 2.5.3, Label in Name). Mit Sprachsteuerung trifft „BudgetBuddy antippen“ ihn nicht. Vorschlag: `aria-label` „BudgetBuddy, zur Übersicht“. Schon vor x1abn so.
+
+## Aus design-system-r7e1m (2026-12-18, Hover ganzer Zeilen)
+- Review-Lauf 2026-12-18 (design-system-r7e1m, review-design): `Input.valueRow` und die Kopfzeile „Versteckt (n)“ in `CategoryPicker` und `CategoryMultiSelect` haben keinen seitlichen Innenabstand, die Hover-Fläche endet bündig am Text. Die Vorbilder (`Detail.overviewRowButton`, `PickerParts.shortChoiceRow`) lassen Luft. Vorschlag: `-mx-2 px-2` an der Zeile, im Sheet am Handy vorher seitliches Scrollen ausschließen (Sweep).

@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-18 17:06 -- Review-Lauf: f25a818f..654f5b5e (design-system-r7e1m, design-system-f7pe3, factsheets-f5rb3)
+
+**Type:** Review / Review-Lauf
+**Bereich:** f25a818f..654f5b5e, design-system-r7e1m, design-system-f7pe3, factsheets-f5rb3
+**Agents:** review-frontend, review-design
+**Funde:** behoben 3, verworfen 4, Rückfrage 2, Ticket 0, Kann-Sammlung 1
+**Commits:** 4d307354 (Kontrastwächter und §2 lassen den Pfeil in text-secondary auf surface-hover-strong zu; Button Blocked nennt attentionNoteSlotXs), 03e04a17 (Report-Kopfzelle bindet Basisklassen einmal)
+**Verworfen:** Größe als Parameter in ErrorDisplay und Settings (guard:classes braucht auflösbare Bindungen, bewusst so gebaut); Report-Zeile ganz heben (Task verlangt die th, kein Fund); CardTitleSize nach Card.header (heute eine Karte, reicht lokal)
+**Rückfrage an Roman (Prüfliste):** Hover im Kategorie-Picker auf surface-elevated kaum sichtbar (w18b-picker-hover); zählen Fehler und Knopftexte zu den drei Größen der Karte Personen (w18b-personen-groessen)
+**Kann-Sammlung:** design-system (seitlicher Innenabstand der Hover-Fläche bei valueRow und Versteckt)
+**Verifikation:** VERIFY: PASS (dotnet 7738 grün, node 542 grün, dotnet build, npm run build, guard:classes, guard:tokens grün)
+
+---
+
 ## 2026-12-18 16:55 -- Task verified and completed: factsheets-f5rb3 - Karte „Personen“ mit höchstens drei Schriftgrößen
 
 **Type:** Work / Task completion
