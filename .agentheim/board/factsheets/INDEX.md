@@ -12,8 +12,8 @@ Catalog of this bounded context's tasks by status.
 <!-- task-counts:start -->
 - **Backlog:** 1
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 10
+- **Doing:** 0
+- **Done:** 11
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ Catalog of this bounded context's tasks by status.
 
 ### Doing
 <!-- doing-list:start -->
-- **factsheets-f5rb3** — Karte „Personen“ mit höchstens drei Schriftgrößen (feature) — `doing/factsheets-f5rb3-karte-personen-drei-schriftgroessen.md`
 <!-- doing-list:end -->
 
 ### Done (most recent first; older entries kept for prior-art search)
 <!-- done-list:start -->
+- **factsheets-f5rb3** — Karte „Personen“ mit höchstens drei Schriftgrößen (feature) — `done/factsheets-f5rb3-karte-personen-drei-schriftgroessen.md`
 - **factsheets-n5b2z** — "Steckbrief-Formular und Termin zeigen Falsches oder verstecken Fehler" (bug) — `done/factsheets-n5b2z-formular-und-termin-zeigen-falsches.md`
 - **factsheets-grmc9** — "Eingaben und Antworten im Steckbrief-Formular gehen still verloren" (bug) — `done/factsheets-grmc9-eingaben-im-formular-gehen-verloren.md`
 - **factsheets-rrdhb** — "Sprünge zwischen Steckbrief, Budget und Kassenbuch führen an die falsche Stelle" (bug) — `done/factsheets-rrdhb-spruenge-fuehren-an-die-falsche-stelle.md`

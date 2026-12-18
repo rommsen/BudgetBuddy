@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-18 16:55 -- Task verified and completed: factsheets-f5rb3 - Karte „Personen“ mit höchstens drei Schriftgrößen
+
+**Type:** Work / Task completion
+**Task:** factsheets-f5rb3 - Karte „Personen“ mit höchstens drei Schriftgrößen
+**Summary:** Karte „Personen“ mit höchstens drei Schriftgrößen (Hinweis 12 px über attentionNoteSlotXs, Kopf wie die Namen)
+**Duration:** 50m
+**Verification:** PASS (iteration 1)
+**Files changed:** 5
+**Tests added:** 0
+**ADRs written:** none
+
+---
+
 ## 2026-12-18 16:48 -- Task verified and completed: design-system-f7pe3 - Buddy-Marke ohne Akzentrand
 
 **Type:** Work / Task completion

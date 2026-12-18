@@ -190,7 +190,7 @@ let body (model: Model) (dispatch: Msg -> unit) =
                 ErrorDisplay.cardCompact $"Personen konnten nicht geladen werden: {reason}" (Some (fun () -> dispatch Load))
             | Success rows -> rowsView model rows dispatch
             // Der Platz des gelben Hinweises steht immer da (leere Live-Region), damit auch der Screenreader den Grund hört.
-            ErrorDisplay.attentionNoteSlot
+            ErrorDisplay.attentionNoteSlotXs
                 hintSlotId
                 (match hintView model with
                  | Some (HintAttention text) -> Some text

@@ -1468,6 +1468,8 @@ let private errorSection =
                 ErrorDisplay.attentionNote "Max Beispiel steht an 3 Steckbriefen. Erst dort eine andere Person wählen, dann löschen."
                 // Derselbe Hinweis auf seinem festen Platz: leere Live-Region, gefüllt erst beim Tipp (Karte Personen).
                 ErrorDisplay.attentionNoteSlot "styleguide-attention-slot" (Some "Max Beispiel steht an 3 Steckbriefen. Erst dort eine andere Person wählen, dann löschen.")
+                // Derselbe Platz mit Text in 12 px, damit die Karte Personen bei drei Schriftgrößen bleibt (factsheets-f5rb3).
+                ErrorDisplay.attentionNoteSlotXs "styleguide-attention-slot-xs" (Some "Max Beispiel steht an 3 Steckbriefen. Erst dort eine andere Person wählen, dann löschen.")
                 ErrorDisplay.cardCompact "Einstellungen konnten nicht geladen werden" (Some ignore)
                 ErrorDisplay.warning "Diese Aktion kann nicht rückgängig gemacht werden." None
                 ErrorDisplay.notice "Stand hat sich geändert, es wurde nichts geschrieben."

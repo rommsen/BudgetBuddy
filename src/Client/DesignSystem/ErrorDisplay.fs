@@ -376,6 +376,10 @@ module ErrorDisplay =
     let private attentionNoteClass =
         $"{Radius.tile} bg-attention/10 border border-attention/40 px-3 py-2.5 {FontSizes.compact} text-attention"
 
+    /// Wie `attentionNoteClass`, Text in 12 px (`attentionNoteSlotXs`).
+    let private attentionNoteClassXs =
+        $"{Radius.tile} bg-attention/10 border border-attention/40 px-3 py-2.5 {FontSizes.xs} text-attention"
+
     /// Hinweis in Gelb ohne Symbol, Text in `attention` 13 px auf getönter Fläche mit kräftigerem Rand: der Grund, warum
     /// eine Aktion an einer Zeile gesperrt ist, unter der Liste (Skizze „Personen in den Einstellungen“, factsheets-pqk6h:
     /// „Lena steht an 3 Steckbriefen. …“). Braucht dich, kein Fehler (ADR 0087 Punkt 3).
@@ -391,7 +395,7 @@ module ErrorDisplay =
     /// Screenreader den Grund; ein erst eingefügter Hinweis wird oft nicht angesagt. Der gesperrte Knopf zeigt per
     /// `aria-describedby` auf `slotId`, solange der Hinweis steht (`Button.RowIconBlocked`). Leer nimmt der Platz in einem
     /// Stapel (`space-y-*`) keinen Abstand ein (Karte Personen, factsheets-pqk6h).
-    let attentionNoteSlot (slotId: string) (message: string option) =
+    let private attentionNoteSlotWith (small: bool) (slotId: string) (message: string option) =
         Html.div [
             prop.id slotId
             prop.custom ("data-testid", slotId)
@@ -399,10 +403,20 @@ module ErrorDisplay =
             prop.className "empty:mb-0 empty:mt-0"
             prop.children [
                 match message with
+                | Some text when small -> Html.p [ prop.className attentionNoteClassXs; prop.text text ]
                 | Some text -> Html.p [ prop.className attentionNoteClass; prop.text text ]
                 | None -> Html.none
             ]
         ]
+
+    let attentionNoteSlot (slotId: string) (message: string option) =
+        attentionNoteSlotWith false slotId message
+
+    /// `attentionNoteSlot` mit Text in 12 px (`FontSizes.xs`); Fläche, Rand, Farbe, Live-Region und Ziel von
+    /// `aria-describedby` bleiben gleich. Für eine Karte, die sonst über die drei Schriftgrößen je Ansicht käme (§7.14):
+    /// Karte Personen in den Einstellungen (factsheets-f5rb3).
+    let attentionNoteSlotXs (slotId: string) (message: string option) =
+        attentionNoteSlotWith true slotId message
 
     /// Hinweis in Gelb wie `notice`, mit fettem Anfang (Prototyp Version 17, Sheet „Abrufen“: „**Push-TAN
     /// bestätigen.** Öffne die Comdirect-App …“, banking-import-d0fey).
