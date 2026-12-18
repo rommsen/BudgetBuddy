@@ -794,13 +794,23 @@ let categoryMonthEntries
               Amount = amount
               IsSplitShare = isSplitShare }))
 
-/// Die Buchungen einer Kategorie in dem Monat, der am Tag `firstDay` beginnt (budgeting-m1bce).
+/// Die Buchungen ohne die auf einem Konto außerhalb des Budgets (Budget-Achse, ADR 0117 Punkt 1). Ein Konto ohne Zeile
+/// in `accounts` zählt wie eines im Budget. Gemeinsame Grundlage aller Lesewege der Aktivität je Kategorie
+/// (`getCategoryMonthEntries`, `getCategoryMonthlyActivity`, `getMonthlyActivityByCategory`). Rein.
+let inBudgetEntries (accounts: LedgerAccount list) (entries: Entry list) : Entry list =
+    let outsideBudget =
+        accounts |> List.filter (fun a -> a.BudgetAxis = OutsideBudget) |> List.map (fun a -> a.Id) |> Set.ofList
+    entries |> List.filter (fun e -> not (Set.contains e.AccountId outsideBudget))
+
+/// Die Buchungen einer Kategorie in dem Monat, der am Tag `firstDay` beginnt (budgeting-m1bce). Buchungen auf einem
+/// Konto außerhalb des Budgets fehlen (`inBudgetEntries`).
 let getCategoryMonthEntries (categoryId: YnabCategoryId) (firstDay: DateTime) : Async<CategoryMonthEntry list> =
     async {
         // Nicht `AddMonths(1)`: für den Dezember 9999 gibt es keinen Folgemonat.
         let lastDay = DateTime(firstDay.Year, firstDay.Month, DateTime.DaysInMonth(firstDay.Year, firstDay.Month))
-        let! entries = Ledger.Persistence.loadCategoryEntries categoryId firstDay lastDay
+        let! loaded = Ledger.Persistence.loadCategoryEntries categoryId firstDay lastDay
         let! accounts = Ledger.Persistence.loadAccounts ()
+        let entries = inBudgetEntries accounts loaded
         let accountNames =
             accounts
             |> List.map (fun a ->
@@ -1058,7 +1068,8 @@ let monthlyActivity (categoryId: YnabCategoryId) (entries: Entry list) : (DateTi
     |> List.sortBy fst
 
 /// Die Netto-Aktivität einer Kategorie in den Monaten ab `firstDays` (aufsteigend), in einer Abfrage
-/// vom ersten bis zum letzten Tag des letzten Monats. Gelöschte Buchungen fehlen schon beim Laden.
+/// vom ersten bis zum letzten Tag des letzten Monats. Gelöschte Buchungen fehlen schon beim Laden, Buchungen auf einem
+/// Konto außerhalb des Budgets fehlen über `inBudgetEntries`.
 let getCategoryMonthlyActivity (categoryId: YnabCategoryId) (firstDays: DateTime list) : Async<(DateTime * Money) list> =
     async {
         match firstDays with
@@ -1067,14 +1078,15 @@ let getCategoryMonthlyActivity (categoryId: YnabCategoryId) (firstDays: DateTime
             let first = List.min firstDays
             let last = List.max firstDays
             let lastDay = DateTime(last.Year, last.Month, DateTime.DaysInMonth(last.Year, last.Month))
-            let! entries = Ledger.Persistence.loadCategoryEntries categoryId first lastDay
-            return monthlyActivity categoryId entries
+            let! loaded = Ledger.Persistence.loadCategoryEntries categoryId first lastDay
+            let! accounts = Ledger.Persistence.loadAccounts ()
+            return monthlyActivity categoryId (inBudgetEntries accounts loaded)
     }
 
 /// Die Netto-Aktivität mehrerer Kategorien in den Monaten ab `firstDays` (aufsteigend), in einer Abfrage für
 /// alle (budgeting-p2zr6, Targets prüfen). Je Kategorie wie `monthlyActivity`, also mit Split-Anteil und ohne
 /// Überträge. Eine Kategorie ohne Buchung fehlt in der Map. Buchungen auf einem Konto außerhalb des Budgets (Budget-Achse,
-/// ADR 0117 Punkt 1) zählen nicht; ein Konto ohne Zeile in `ledger_accounts` zählt wie eines im Budget.
+/// ADR 0117 Punkt 1) zählen nicht (`inBudgetEntries`); ein Konto ohne Zeile in `ledger_accounts` zählt wie eines im Budget.
 let getMonthlyActivityByCategory (categoryIds: Guid list) (firstDays: DateTime list) : Async<Map<Guid, (DateTime * Money) list>> =
     async {
         match firstDays, categoryIds with
@@ -1086,9 +1098,7 @@ let getMonthlyActivityByCategory (categoryIds: Guid list) (firstDays: DateTime l
             let lastDay = DateTime(last.Year, last.Month, DateTime.DaysInMonth(last.Year, last.Month))
             let! loaded = Ledger.Persistence.loadCategoriesEntries categoryIds first lastDay
             let! accounts = Ledger.Persistence.loadAccounts ()
-            let outsideBudget =
-                accounts |> List.filter (fun a -> a.BudgetAxis = OutsideBudget) |> List.map (fun a -> a.Id) |> Set.ofList
-            let entries = loaded |> List.filter (fun e -> not (Set.contains e.AccountId outsideBudget))
+            let entries = inBudgetEntries accounts loaded
             return
                 categoryIds
                 |> List.distinct
