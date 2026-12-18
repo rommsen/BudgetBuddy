@@ -5,6 +5,33 @@ Newest entries on top.
 
 ---
 
+## 2026-12-18 16:05 -- Capture / Captured: factsheets-f5rb3 - Karte „Personen“ mit höchstens drei Schriftgrößen
+
+**Type:** Capture
+**BC:** factsheets
+**Filed to:** backlog
+**Summary:** Karte Personen auf drei Schriftgrößen, Option B (Prüfliste s15b-personen-schriftgroessen)
+
+---
+
+## 2026-12-18 16:05 -- Capture / Captured: design-system-f7pe3 - Buddy-Marke in der Seitenleiste mit mehr Luft zum Rand
+
+**Type:** Capture
+**BC:** design-system
+**Filed to:** backlog
+**Summary:** Buddy-Marke ohne Akzentrand oder mit mehr Luft (Prüfliste w17-x1abn-marke)
+
+---
+
+## 2026-12-18 16:05 -- Capture / Captured: design-system-r7e1m - Hover aus „Braucht dich“ für alle ganz klickbaren Zeilen ohne Hover
+
+**Type:** Capture
+**BC:** design-system
+**Filed to:** backlog
+**Summary:** Hover aus „Braucht dich“ für alle ganz klickbaren Zeilen (Prüfliste w17-mwbje-ohne-hover)
+
+---
+
 ## 2026-12-18 02:30 -- Work session ended
 
 **Type:** Work / Session end
