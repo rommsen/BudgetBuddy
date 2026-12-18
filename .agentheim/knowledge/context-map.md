@@ -45,7 +45,7 @@ Buchungen aus `ledger` und besitzen nur den Steckbrief.
 - **Classification:** core — das Kassenbuch ist das Gedächtnis, das BB zum führenden
   System macht.
 - **Key actors:** Roman (liest, bearbeitet nach), Frau (liest), YNAB (Spiegel-Quelle und
-  Projektionsziel), Kursquelle (Bewertung).
+  Projektionsziel), `banking-import` (Depotbestand für die Bewertung, ADR 0117).
 
 ### budgeting *(neu, 2026-10-25)*
 - **Purpose:** Das **Budget**: Geld auf Kategorien zuweisen, zwischen Kategorien
@@ -99,10 +99,10 @@ Buchungen aus `ledger` und besitzen nur den Steckbrief.
 - **Key actors:** Roman (reviewt das Gate, baut UI), alle fachlichen BCs (Konsumenten).
 
 ### Künftige Contexts (Seeds, nicht angelegt)
-- **wealth** (Vermögen): Depots ING und Consors als Vermögenssicht, kein Budget-Geld.
-  Nicht v1/v2. Wird angelegt, wenn das Kassenbuch steht. Steckbriefe für Dinge ohne Kategorie (Depots,
-  Hauskredit) berühren diesen Seed: ob sie dann an `wealth` hängen oder ohne Anker in `factsheets` bleiben,
-  entscheidet sich, wenn es so weit ist.
+- ~~**wealth** (Vermögen)~~: entfällt (ADR 0117, 2026-12-18). Depots sind Wertpapierkonten im Kassenbuch (`ledger`),
+  das Direkt-Depot außerhalb des Budgets, der Geldmarkt-ETF im Budget; der Bestand kommt aus `banking-import`.
+  Offen bleibt, ob Steckbriefe für Dinge ohne Kategorie (Depot, Hauskredit) ein Konto als Anker bekommen
+  (`factsheets`).
 
 ## Relationships
 
@@ -120,8 +120,9 @@ Buchungen aus `ledger` und besitzen nur den Steckbrief.
   Quelle (Spiegel) und Ziel (Push).
 - **banking-import → Comdirect (extern):** **Anticorruption layer** — die rohe
   Comdirect-JSON (`RawData`) wird in das saubere `BankTransaction`-Modell übersetzt.
-- **ledger → Kursquelle (extern):** Anticorruption layer, klein: ein Kurs pro Papier,
-  monatlich, für die Bewertung des Wertpapierkontos mit Budget-Geld.
+- **banking-import → ledger: Depotbestand** (ADR 0117): `banking-import` holt per HKWPD den Bestand eines Depots
+  (rohes MT535 aus dem Sidecar, gelesen in F#) und übergibt ihn per Befehl ans Kassenbuch; Kurse kommen nur aus
+  diesem Abruf, eine externe Kursquelle gibt es nicht.
 - **Zwei Duplikat-Welten:** `banking-import` besitzt das *Vor-Import*-Urteil
   (DuplicateStatus); `ynab-sync` besitzt YNABs *eigenes* Dedup (ImportId →
   RejectedByYnab DuplicateImportId). Die **ImportId** ist der Shared-Kernel-Begriff,

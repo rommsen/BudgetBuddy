@@ -11,14 +11,13 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 10
-- **Todo:** 1
+- **Todo:** 0
 - **Doing:** 0
-- **Done:** 200
+- **Done:** 201
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **ledger-d3p7v** — "Depots in BB modellieren: ADR 0117 nachziehen (Nachträge zu ADR 0016, 0102, 0103, 0114, Vision, Context-Map, READMEs, Fahrplan); Bau in 13 Tasks" (chore) — `todo/ledger-d3p7v-depots-in-bb-modellieren.md`
 <!-- todo-list:end -->
 
 ### Doing
@@ -27,6 +26,7 @@ research touching this BC, and concept synthesis pages.
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **ledger-d3p7v** — "Depots in BB modellieren: ADR 0117 nachziehen (Nachträge zu ADR 0016, 0102, 0103, 0114, Vision, Context-Map, READMEs, Fahrplan); Bau in 13 Tasks" (chore) — `done/ledger-d3p7v-depots-in-bb-modellieren.md`
 - **ledger-r1w23** — "Budget-Achse am Konto (im Budget oder außerhalb) und Kontoart Wertpapierkonto ohne „mit Budget-Geld“" (feature) — `done/ledger-r1w23-budget-achse-am-konto.md`
 - **ledger-dxxj7** — Kassenbuch Rückweg aus dem Detail („‹ Übersicht“, zweiter Klick wählt ab), kurze Tastenleiste mit „Alle Kürzel“, Gesamtvergleich mit der Skizze (feature) — `done/ledger-dxxj7-kassenbuch-fuehrt-das-auge.md`
 - **ledger-rd7gb** — Kassenbuch-Panel ohne Auswahl zeigt die Übersicht des Kontos (Stand, Eingänge und Ausgaben im Monat, Braucht dich, letzter Abruf, Gelöschte), „Abgerufen“ am Handy, rechter Rand bei 1288 px (feature) — `done/ledger-rd7gb-kassenbuch-uebersicht-im-panel.md`

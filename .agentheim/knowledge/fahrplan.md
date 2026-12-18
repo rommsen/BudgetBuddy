@@ -1875,8 +1875,8 @@ jede Arbeit bremst.
   offen (Vision, Open questions). Server factsheets-bzan0 erledigt (15.12.), Skizze factsheets-mww7f wartet auf Freigabe,
   Seite factsheets-rxszj und Verzahnung factsheets-zpdet danach.
 - Weitere Reports (Roman, 2026-12-04): die Aufteilung der Ausgaben als Anteile (YNABs „Spending Breakdown“) nutzt er
-  selten, also erst, wenn sie fehlt. Vermögen über die Zeit („Net Worth“) erst mit der Depot-Vermögenssicht, wenn
-  Depots und Immobilienkredit geführt werden. Der eine Report, den er braucht, steht in Etappe 4 Punkt 6.
+  selten, also erst, wenn sie fehlt. Vermögen über die Zeit („Net Worth“) kommt mit den Depots
+  (`ledger-xk67j`, ADR 0117), der Immobilienkredit später. Der eine Report, den er braucht, steht in Etappe 4 Punkt 6.
 - Budget-Stufe 3: erwartete Einnahme, Leihen, Entwurf, Targets mit Deckel.
   Die erwartete Einnahme braucht Betrag und Datum (Kindergeld am 15.). YNABs „Expected Income“ ist nach den Quellen
   nur ein Monatswert neben der Summe der Targets und ändert Zu verteilen vermutlich nicht.
@@ -1889,8 +1889,12 @@ jede Arbeit bremst.
     (Toolkit for YNAB „Pacing“).
   - Summe aller Targets des Monats als eine Zahl, zusammen mit der erwarteten Einnahme (YNAB „Cost to Be Me“).
 - ETF-Bewertung. ING-Import ist nach „Laufend“ gerückt (2026-11-20).
-- ING-Depot per FinTS: Bestände kommen ohne TAN (HKWPD, Befund banking-import-y7m4r). Gehört zur Depot-Vermögenssicht,
-  bis dahin kein Ticket (Roman, 2026-11-22).
+- Depots (ADR 0117, Roman 2026-12-18, `ledger-d3p7v`): ING-Direkt-Depot als zwei Konten (Geldmarkt-ETF im Budget,
+  Direkt-Depot außerhalb), Bestand per HKWPD, Bewertung einmal im Monat. Kette: `banking-import-vypb5` (erledigt),
+  `ledger-r1w23` (erledigt), `ledger-fb961` (aufteilen, Entscheidung Roman steht), `banking-import-g8j9q`,
+  `budgeting-wbvzn`, `ledger-k4v9p`, `ledger-zjh7n`, dann `banking-import-h6qw5`, `banking-import-rrvwj`,
+  `ledger-nwd34`, `ledger-tfcyr` (Glattziehen mit Roman), `ledger-qj7tk` und `ledger-xk67j` (Skizzen). Consors erst
+  nach der Sonde `banking-import-krjey`.
 - Benachrichtigungen: `infrastructure-jsys4`, `banking-import-r9tfx`, `ledger-g47hp`
 - `budgeting-bk6tq` Spike Vortrag ab dem ersten Tag
 - `infrastructure-phadg` Altlasten Test-Doktrin

@@ -5,6 +5,25 @@ Newest entries on top.
 
 ---
 
+## 2026-12-19 00:00 -- Task completed (verification skipped): ledger-d3p7v - "Depots in BB modellieren: ADR 0117 nachziehen (Nachträge zu ADR 0016, 0102, 0103, 0114, Vision, Context-Map, READMEs, Fahrplan); Bau in 13 Tasks"
+
+**Type:** Work / Task completion
+**Task:** ledger-d3p7v - "Depots in BB modellieren: ADR 0117 nachziehen (Nachträge zu ADR 0016, 0102, 0103, 0114, Vision, Context-Map, READMEs, Fahrplan); Bau in 13 Tasks"
+**Summary:** ADR 0117 in ADRs, Vision, Context-Map, ledger-README und Fahrplan nachgezogen
+**Duration:** 20m
+**Verification:** SKIPPED — reine .agentheim-Texte vom Conductor, kein Code
+**Files changed:** 0
+
+---
+
+## 2026-12-19 00:00 -- Batch started: [ledger-d3p7v]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-d3p7v - "Depots in BB modellieren: ADR 0117 nachziehen (Nachträge zu ADR 0016, 0102, 0103, 0114, Vision, Context-Map, READMEs, Fahrplan); Bau in 13 Tasks"
+**Parallel:** no (Conductor selbst, reine .agentheim-Texte)
+
+---
+
 ## 2026-12-18 23:58 -- Task verified and completed: ledger-r1w23 - "Budget-Achse am Konto (im Budget oder außerhalb) und Kontoart Wertpapierkonto ohne „mit Budget-Geld“"
 
 **Type:** Work / Task completion

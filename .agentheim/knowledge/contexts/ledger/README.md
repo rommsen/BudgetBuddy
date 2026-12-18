@@ -4,7 +4,7 @@
 BudgetBuddys eigenes, dauerhaftes **Kassenbuch** über alle Konten. Hier bleibt jede
 Buchung, mit ihrer Herkunft und ihrer vollständigen, auditierbaren Historie. Das
 Kassenbuch zeigt Buchungen und Stände pro Konto und in der Gesamtsicht, auch für Konten,
-die YNAB nicht führen kann (Wertpapierkonto mit Budget-Geld). Es ist das Gedächtnis, das
+die YNAB nicht führen kann (Wertpapierkonten, ADR 0117). Es ist das Gedächtnis, das
 BB zum führenden System macht (ADR 0012), und wird schrittweise der Ort, an dem Buchungen
 nachbearbeitet werden.
 
@@ -16,11 +16,11 @@ Was hier **nicht** passiert: Bank-Abruf (`banking-import`), Regel-Matching
 Vision-Stufen v1 und v2 spielen fast vollständig hier.
 
 ## Actors
-- **Roman** — liest pro Konto und gesamt, bearbeitet Buchungen nach (v2), pflegt die
-  Stückzahl des Wertpapierkontos.
+- **Roman** — liest pro Konto und gesamt, bearbeitet Buchungen nach (v2), ordnet Käufe und
+  Verkäufe von Wertpapieren als Übertrag zu (ADR 0117 Punkt 8).
 - **Frau** — liest mit (gemeinsames Konto, keine eigene Identität).
 - **YNAB** — über `ynab-sync`: Quelle des Spiegels und Ziel des Pushs.
-- **Kursquelle** — liefert den Kurs für die Bewertung (monatlich reicht).
+- **Depotbestand aus `banking-import`** — liefert Stückzahl, Kurs und Kurszeitpunkt für die Bewertung (ADR 0117 Punkt 4 und 6); eine externe Kursquelle gibt es nicht. Übergeben wird er erst mit banking-import-rrvwj, heute kommt noch kein Depotbestand an.
 - **Bob** (ledger-b0b7q): Hermes-Agent auf einer Hetzner-VM. Legt über die `/bot/`-Schnittstelle Barbuchungen auf dem Quick-Add-Konto an, ohne Lesezugriff auf Kassenbuch oder Salden (ADR 0066). Eigener Actor `Bob`, Herkunft `AddedByBob`, Anzeigename "Bob".
 
 ## Ubiquitous language
@@ -47,8 +47,8 @@ Vision-Stufen v1 und v2 spielen fast vollständig hier.
   Budgetieren. v2 holt die Nachbearbeitung nach BB.
 - **Übertrag** — zwei Buchungen auf zwei Konten, die eine Bewegung sind (Comdirect 1000
   raus, ING 1000 rein). Keine Budget-Wirkung. Heute erkennt YNAB das; v2 soll es BB können.
-- **Bewertung** — Wert eines Wertpapierkontos mit Budget-Geld: **Stückzahl mal Kurs**.
-  Stückzahl wird von Hand gepflegt (v1), Kurs kommt von der Kursquelle. Eine
+- **Bewertung** — Wert eines Wertpapierkontos: **Stückzahl mal Kurs** aus dem Depotbestand des Bankabrufs.
+  Einmal im Monat gleicht eine Bewertungsbuchung den Kontostand an (ADR 0117 Punkt 5); geschrieben erst mit ledger-nwd34. Eine
   Bewertungsänderung wird als Buchung (Kursgewinn/-verlust) sichtbar, damit der Kontostand
   stimmt und die Historie vollständig bleibt.
 - **Kontostand** — Summe der Buchungen eines Kontos (bei Wertpapierkonten: inkl.
@@ -428,8 +428,8 @@ Historie-Technik in der Decision-Task des Architekten.
   mit `Failed` und meldet den Fehler (`Ledger.CommandHandlers.summarizeLedgerWriteFailures`).
 - *BuchungÄndern* (v2): Kategorie / Split in BB ändern, Push folgt. Das Memo ist gebaut (`setEntryMemo`, ADR 0062).
 - *ÜbertragVerbinden*: kein eigener Befehl; ohne YNAB-Ziel verbindet `setEntryTransfer` eine passende Buchung im Kassenbuch-Konto des Ziels als andere Seite (**Übertrag in BB setzen**, ledger-g4d0b, ohne Aufrufer in der Produktion bis zum Schalter „ohne YNAB“).
-- *KontoBewerten* — Kurs holen, Bewertungs-Buchung schreiben.
-- *StückzahlPflegen* — Stückzahl eines Wertpapierkontos setzen.
+- *KontoBewerten* — Bewertungsbuchung aus dem Depotbestand schreiben, einmal im Monat (ADR 0117 Punkt 5); den Befehl gibt es erst mit ledger-nwd34.
+- *StückzahlPflegen* — entfällt (ADR 0117 Punkt 6): die Stückzahl kommt aus dem Depotbestand des Bankabrufs.
 - *MirrorYnabBudget*: ein Spiegel-Lauf über das ganze Budget. Drei Auslöser (manuell,
   Frische-Kriterium, Lauf nach Push), ein Einzel-Flug-Schutz gegen doppelte Läufe (ADR
   0014, `ledger-h4p6c`, siehe **Spiegel-Lauf** oben).
@@ -461,7 +461,7 @@ Historie-Technik in der Decision-Task des Architekten.
   Sync-Durchlauf werden hier dauerhaft).
 - **Partnership mit:** `ynab-sync` in beide Richtungen (Push BB-geführter Entscheidungen
   hinaus, Spiegel YNAB-geführter Änderungen herein). Abweichung entsteht an dieser Naht.
-- **Anticorruption layer zu:** Kursquelle (extern, klein).
+- **Downstream of (Depotbestand):** `banking-import` liest das MT535 der Bank und übergibt den Bestand per Befehl (ADR 0117 Punkt 4), erst ab banking-import-rrvwj.
 - **Upstream of (künftig):** Reports, `budgeting` (ohne eigenen Context für Vermögen: Depots als Vermögen werden Wertpapierkonten außerhalb des Budgets im Kassenbuch, ADR 0117 Punkt 1). An `budgeting` liefert das Kassenbuch schon heute `getCategoryMonthEntries` (Buchungen und Split-Anteile einer Kategorie im Monat, budgeting-m1bce).
 - **Customer of:** `design-system`. **Styleguide-Gate:** jede UI-Task in diesem Context
   hängt an `design-system-001` (`depends_on`), gemessen an `standards/frontend/styleguide.md`.
@@ -880,7 +880,7 @@ kein Schalter.
   Löschen, 429 bricht den Lauf ab und steht im Lauf-Status. Konten werden je Lauf
   vollständig geholt (ADR 0018). Alle drei Auslöser (manuell, Frische-Kriterium, Lauf
   nach Push) und der serverseitige Einzel-Flug-Schutz stehen (`ledger-h4p6c`).
-- **Kursquelle** — *gelöst (ADR 0016, ledger-zm0zx):* Schnittstelle mit Handeingabe und späterem automatischem Abruf, konkrete Quelle als Research-Spike im Backlog.
+- **Kursquelle** — *gelöst (ADR 0117 Punkt 6, ersetzt ADR 0016):* keine externe Kursquelle, Kurse nur aus dem ING-Abruf (HKWPD).
 - **Bar- und Quick-Add-Konto** — *gelöst (ADR 0016):* ein Konto "Bar", Quick Add ist Herkunft.
 - **Quick Add** direkt ins Kassenbuch? *Gelöst (ADR 0021, 2026-09-11):* erst Kassenbuch, dann Push, dann Verknüpfung (`ledger-tdnpk`).
 - **Identität der Buchung** — *gelöst (ADR 0015, ledger-z5vw6):* eigene Id

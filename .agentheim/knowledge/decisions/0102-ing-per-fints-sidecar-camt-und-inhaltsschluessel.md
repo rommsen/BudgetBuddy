@@ -269,3 +269,9 @@ Sidecar und ING.
 
 Verworfen: eine Regel in `DOCKER-USER` auf dem Host. Sie arbeitet mit IP-Adressen, die die ING ändern kann, braucht root
 und Pflege außerhalb des Repos. Mit dem Proxy liegt der ganze Deploy weiter im Repo (`scripts/deploy-build.sh`).
+
+## Nachtrag 2026-12-18 (ADR 0117, banking-import-vypb5): Endpunkt `/v1/holdings` (zu Punkt 2)
+Der Sidecar hat einen zweiten Endpunkt `POST /v1/holdings` (`userId`, `pin`, `depotNumber`). Er holt per HKWPD ohne
+TAN den Bestand eines Depots und gibt das rohe MT535 je HIWPD-Segment als Base64 zurück; BB liest es selbst (Muster
+wie CAMT, Punkt 3). Bankziel, Fehler, Status und Log-Regeln wie bei `/v1/statements`. Ein Aufrufer in BB kommt erst
+mit banking-import-rrvwj.

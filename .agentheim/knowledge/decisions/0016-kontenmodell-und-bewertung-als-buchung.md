@@ -134,3 +134,15 @@ gesetzten Übertrags legt BB selbst im Kassenbuch-Konto des Ziels an (`TransferC
 `ledger_accounts` auf (Konto mit `YnabMirrored` auf das Ziel). Ziel wechseln verschiebt die andere Seite in das Kassenbuch-Konto
 des neuen Ziels (`TransferCounterpartMovedInBb`); eine Buchung wechselt damit erstmals durch eine Entscheidung in BB das Konto,
 bisher nur durch eine Beobachtung aus YNAB. Ein BB-eigenes Konto ist weiter kein Übertragsziel.
+
+## Nachtrag 2026-12-18 (ADR 0117, ledger-d3p7v)
+ADR 0117 ersetzt Teile dieser Entscheidung:
+- Kontenmodell: Arten Bankkonto, Bar, Wertpapierkonto; die Art „Wertpapierkonto mit Budget-Geld“ fällt weg. Neu und
+  orthogonal die Budget-Achse (im Budget oder außerhalb, gebaut mit ledger-r1w23). Der Satz „Depots als Vermögen sind
+  kein Konto im Kassenbuch“ gilt nicht mehr: Depots sind Wertpapierkonten außerhalb des Budgets, der Seed `wealth`
+  entfällt.
+- Bewertung: weiter als Buchung (`ValuationRecorded`), aber einmal im Monat aus dem Depotbestand des ING-Abrufs
+  (HKWPD). Die Kursquelle in zwei Formen (Eingabe von Hand, Abruf per API) und das Pflegen der Stückzahl von Hand
+  entfallen.
+- Der Nachtrag vom 2026-12-06 („BbOwned bekommt bis 2. Februar 2027 keine Instanz“) ist aufgehoben. Die Regel „ein
+  BB-eigenes Konto wird nie gepusht“ bleibt.
