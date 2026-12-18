@@ -10,7 +10,7 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 1
+- **Backlog:** 3
 - **Todo:** 0
 - **Doing:** 0
 - **Done:** 59
@@ -49,6 +49,8 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
+- **design-system-f7pe3** — Buddy-Marke in der Seitenleiste mit mehr Luft zum Rand (feature) — `backlog/design-system-f7pe3-buddy-marke-mehr-luft.md`
+- **design-system-r7e1m** — Hover aus „Braucht dich“ für alle ganz klickbaren Zeilen ohne Hover (feature) — `backlog/design-system-r7e1m-hover-fuer-ganze-zeilen.md`
 - **design-system-k8s2m** — "Kann-Sammlung design-system" (chore) — `backlog/design-system-k8s2m-kann-sammlung-design-system.md`
 <!-- backlog-list:end -->
 
