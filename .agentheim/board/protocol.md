@@ -5,6 +5,134 @@ Newest entries on top.
 
 ---
 
+## 2026-12-18 23:09 -- Modeling / Refined: ledger-d3p7v - Depots in BB modellieren
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** todo
+**Summary:** Mit Roman entschieden: alle vier Zwecke, Ertrag des Geldmarkt-ETF wie Zinsen, zwei Konten (Geldmarkt-ETF im Budget, Direkt-Depot außerhalb), Kurse nur beim ING-Abruf, Bewertung einmal im Monat, Käufe als Übertrag mit freier Kategorie, Consors erst nach Sonde, Junior-Depots nicht. d3p7v zieht nur noch die Texte nach.
+**Split into:** banking-import-vypb5, banking-import-g8j9q, ledger-fb961, ledger-r1w23, budgeting-wbvzn, ledger-zjh7n, banking-import-h6qw5, banking-import-rrvwj, ledger-nwd34, ledger-tfcyr, ledger-qj7tk, ledger-xk67j, banking-import-krjey
+**ADRs written:** 0117
+
+---
+
+## 2026-12-18 23:08 -- Modeling / Captured: banking-import-krjey - "Spike: Consors-Depot-Sonde mit Roman und der Consors-App klärt, ob die Consorsbank HKWPD und HKWDU anbietet und wie oft eine TAN nötig ist"
+
+**Type:** Modeling / Capture
+**BC:** banking-import
+**Filed to:** backlog
+**Summary:** Bau-Task aus dem Spike ledger-d3p7v (Depots in BB, ADR 0117).
+
+---
+
+## 2026-12-18 23:08 -- Modeling / Captured: ledger-xk67j - "Vermögen gesamt und Verlauf: Summe aller Konten getrennt nach im Budget und außerhalb, Verlauf je Monatsende aus Kontoständen und Depotbeständen"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Bau-Task aus dem Spike ledger-d3p7v (Depots in BB, ADR 0117).
+
+---
+
+## 2026-12-18 23:08 -- Modeling / Captured: ledger-qj7tk - "Depot-Ansicht im Kassenbuch: Positionen eines Wertpapierkontos mit Stückzahl, Kurs und Kurszeitpunkt, Wert, Einstand, Gewinn oder Verlust, Marke „neu“ und Position umhängen"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Bau-Task aus dem Spike ledger-d3p7v (Depots in BB, ADR 0117).
+
+---
+
+## 2026-12-18 23:08 -- Modeling / Captured: ledger-tfcyr - "Geldmarkt-ETF und Direkt-Depot glattziehen: Einstand vom Extra-Konto übertragen, Anfangsbuchung des Direkt-Depots, erste Bewertung, danach stimmt der Bankvergleich aller drei Konten"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Bau-Task aus dem Spike ledger-d3p7v (Depots in BB, ADR 0117).
+
+---
+
+## 2026-12-18 23:08 -- Modeling / Captured: ledger-nwd34 - "Bewertungsbuchung einmal im Monat: der Kontostand der Depot-Konten folgt dem Marktwert, im Budget wirkt sie wie Zinsen, ein nicht zugeordneter Kauf bucht nur den Kurseffekt"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Bau-Task aus dem Spike ledger-d3p7v (Depots in BB, ADR 0117).
+
+---
+
+## 2026-12-18 23:08 -- Modeling / Captured: banking-import-rrvwj - "Depotabruf im Abruflauf: nach den ING-Konten je gewähltem Depot HKWPD, Depotbestand je Tag an das Kassenbuch, Summe der Positionswerte als Bankstand der Depot-Konten"
+
+**Type:** Modeling / Capture
+**BC:** banking-import
+**Filed to:** backlog
+**Summary:** Bau-Task aus dem Spike ledger-d3p7v (Depots in BB, ADR 0117).
+
+---
+
+## 2026-12-18 23:08 -- Modeling / Captured: banking-import-h6qw5 - "Depot in der Karte ING der Einstellungen wählen: Block „Depots“ mit den Depots aus der Kontenliste, Depotnummer maskiert"
+
+**Type:** Modeling / Capture
+**BC:** banking-import
+**Filed to:** backlog
+**Summary:** Bau-Task aus dem Spike ledger-d3p7v (Depots in BB, ADR 0117).
+
+---
+
+## 2026-12-18 23:08 -- Modeling / Captured: ledger-zjh7n - "Depot einrichten und Positionen zuordnen: Depot als Zustand mit seinen Wertpapierkonten, Zuordnung ISIN zu Konto, Auffangkonto für unbekannte ISIN, Position umhängen"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Bau-Task aus dem Spike ledger-d3p7v (Depots in BB, ADR 0117).
+
+---
+
+## 2026-12-18 23:08 -- Modeling / Captured: budgeting-wbvzn - "Ein Übertrag über die Budget-Grenze wirkt im Budget: ins Konto außerhalb ist eine Ausgabe mit frei wählbarer Kategorie, zurück eine Einnahme nach „Zu verteilen“"
+
+**Type:** Modeling / Capture
+**BC:** budgeting
+**Filed to:** backlog
+**Summary:** Bau-Task aus dem Spike ledger-d3p7v (Depots in BB, ADR 0117).
+
+---
+
+## 2026-12-18 23:08 -- Modeling / Captured: ledger-r1w23 - "Budget-Achse am Konto (im Budget oder außerhalb) und Kontoart Wertpapierkonto ohne „mit Budget-Geld“"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Bau-Task aus dem Spike ledger-d3p7v (Depots in BB, ADR 0117).
+
+---
+
+## 2026-12-18 23:08 -- Modeling / Captured: ledger-fb961 - "Ein BB-eigenes Konto kann Übertragsziel sein: Zielschlüssel von Übertrag, Split-Übertragszeile und Gegenbuchung wird die Kassenbuch-Konto-Id"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Bau-Task aus dem Spike ledger-d3p7v (Depots in BB, ADR 0117).
+
+---
+
+## 2026-12-18 23:08 -- Modeling / Captured: banking-import-g8j9q - "MT535 lesen: Depotbestand (Positionen mit ISIN, Stückzahl, Kurs, Kurszeitpunkt, Wert, Einstand) aus dem rohen Dokument der Bank"
+
+**Type:** Modeling / Capture
+**BC:** banking-import
+**Filed to:** backlog
+**Summary:** Bau-Task aus dem Spike ledger-d3p7v (Depots in BB, ADR 0117).
+
+---
+
+## 2026-12-18 23:08 -- Modeling / Captured: banking-import-vypb5 - "FinTS-Sidecar: Depotbestand per HKWPD als rohes MT535 über einen eigenen Endpunkt /v1/holdings"
+
+**Type:** Modeling / Capture
+**BC:** banking-import
+**Filed to:** backlog
+**Summary:** Bau-Task aus dem Spike ledger-d3p7v (Depots in BB, ADR 0117).
+
+---
+
 ## 2026-12-18 17:06 -- Work session ended
 
 **Type:** Work / Session end
