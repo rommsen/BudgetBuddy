@@ -16,7 +16,7 @@ Newest entries on top.
 **Lost-result re-dispatches:** 0
 **Lost-result escalations:** 0
 **Dispatches:** budgeting-tzvbs: 1, budgeting-wjcqg: 1, factsheets-rrdhb: 1, budgeting-rfa0h: 1, factsheets-grmc9: 1, factsheets-n5b2z: 2
-**Commits:** 46
+**Commits:** 23 (seit dem ersten Batch-Start c2fa158d, dieser Eintrag eingeschlossen)
 **Review-Läufe:** nach jeder der drei Wellen mit review-backend, review-frontend, review-tests, review-design; 60 Funde behoben, Gate auf dem Endstand VERIFY: PASS (dotnet 7738, node 542)
 **Vision-conformance:** none — batch aligns with vision
 **Batch mix:** 100% product-facing / 0% harness / 0% bookkeeping (6 tasks)
