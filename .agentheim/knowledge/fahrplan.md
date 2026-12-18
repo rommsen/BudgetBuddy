@@ -4,7 +4,11 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-18 abends. Zuletzt deployt am 2026-12-18 von Roman (Stand 11f4f618): die sechs Tasks
+Zuletzt aktualisiert: 2026-12-18 abends. Zuletzt deployt am 2026-12-18 17:21 auf Romans Auftrag (Stand 7f059f3c, über
+`scripts/deploy.sh`, Sweeps 63/63 grün): design-system-r7e1m, design-system-f7pe3, factsheets-f5rb3 samt Review-Fixes und
+das Label „Steckbriefe“ (fd898965); Messzeilen gesichert (27 Zeilen,
+`~/my_apps/budgetbuddy-messung/budget-ladezeit-20261218-1721.log`), alle Container healthy, Egress des Sidecars nur
+fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-18 von Roman (Stand 11f4f618): die sechs Tasks
 aus dem Bestandsreview samt Review-Fixes (Eintrag „2026-12-18 nachts“). Davor am 2026-12-17 15:02 auf Romans Auftrag (Stand e720ce26, über
 `scripts/deploy.sh`, Sweeps 63/63 grün): design-system-mwbje und design-system-x1abn samt Review-Fixes; Messzeilen
 gesichert (6 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261217-1502.log`), alle Container healthy, Egress
@@ -38,11 +42,10 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   höchstens drei Schriftgrößen, `ErrorDisplay.attentionNoteSlotXs`). Review-Lauf mit review-frontend und review-design:
   3 behoben (Kontrastwächter und §2 für den Pfeil auf `surface-hover-strong`, Button Blocked nennt
   `attentionNoteSlotXs`, Report-Kopfzelle), 4 verworfen, 1 Zeile Kann-Sammlung design-system, Gate VERIFY: PASS
-  (dotnet 7738, node 542). Prüfliste: Gruppe „Zeilen-Hover, Marke, Karte Personen, gebaut 18.12.“ mit drei
+  (dotnet 7738, node 542). Prüfliste: Gruppe „Zeilen-Hover, Marke, Karte Personen, gebaut 18.12. (deployt 18.12.)“ mit drei
   Sichtprüfungen und zwei Fragen (Hover im Kategorie-Picker auf `surface-elevated`, zählen Fehler und Knopftexte zu
-  §7.14). Nicht deployt: das Label „Steckbriefe“ (fd898965) und die drei Tasks.
-  **Nächster Schritt:** Deploy auf Romans Auftrag (`scripts/deploy.sh`, mit Sweeps), danach die neue Gruppe der
-  Prüfliste.
+  §7.14). Deployt am 18.12. um 17:21 (Stand 7f059f3c) samt Label „Steckbriefe“.
+  **Nächster Schritt:** Roman sieht die neue Gruppe der Prüfliste durch.
 
 - **2026-12-18 nachmittags (Prüfliste durchgesehen):** Stand 11f4f618 ist deployt (von Roman). Alle 8 Punkte der Gruppe
   „Bestandsreview-Fixes“ ok ohne Anmerkung, die offenen Fragen bleiben wie gebaut. Aus älteren Gruppen drei Tasks in den
