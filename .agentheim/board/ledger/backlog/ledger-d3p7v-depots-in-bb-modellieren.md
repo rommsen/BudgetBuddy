@@ -67,6 +67,8 @@ Spike endet.
       freigegeben.
 - [ ] Entscheidung zu Bewertung und Abruftakt als ADR (ersetzt oder ergänzt ADR 0016 und die Open question
       „Kursquelle für den Geldmarkt-ETF“ in der Vision).
+- [ ] Weg zum Glattziehen des Extra-Kontos entschieden (Ursache der Abweichung geklärt, Startpunkt oder Ausgleich), als
+      Bau-Task angelegt.
 - [ ] Entscheidung, ob ein Depot ein Konto mit eigener Art ist oder ein eigenes Ding, mit mehreren Depots bei ING
       und Consorsbank als Ausgangslage.
 - [ ] Entscheidung, ob `wealth` als eigener Kontext angelegt wird; Context-Map nachgezogen.
