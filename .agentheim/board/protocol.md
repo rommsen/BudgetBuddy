@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-18 23:54 -- Task verified and completed: banking-import-vypb5 - "FinTS-Sidecar: Depotbestand per HKWPD als rohes MT535 über einen eigenen Endpunkt /v1/holdings"
+
+**Type:** Work / Task completion
+**Task:** banking-import-vypb5 - "FinTS-Sidecar: Depotbestand per HKWPD als rohes MT535 über einen eigenen Endpunkt /v1/holdings"
+**Summary:** FinTS-Sidecar liefert den Depotbestand per HKWPD als rohes MT535 über /v1/holdings
+**Duration:** 38m
+**Verification:** PASS (iteration 1)
+**Files changed:** 15
+**Tests added:** 19
+**ADRs written:** none
+
+---
+
+## 2026-12-18 23:53 -- Verification failed: ledger-r1w23 - Budget-Achse am Konto
+
+**Type:** Work / Verification failure
+**Task:** ledger-r1w23 - Budget-Achse am Konto
+**Iteration:** 1 of 3
+**Reasons:** README-Delta mit --keep "wealth" unbegründet, ADR 0117 hat wealth gestrichen; Code und Gate grün
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-18 23:36 -- Task bounced: ledger-fb961 - "Ein BB-eigenes Konto kann Übertragsziel sein: Zielschlüssel von Übertrag, Split-Übertragszeile und Gegenbuchung wird die Kassenbuch-Konto-Id"
 
 **Type:** Work / Task bounced

@@ -1,0 +1,34 @@
+{
+  "dialog": [
+    {
+      "code": "0010",
+      "text": "Nachricht entgegengenommen.",
+      "stage": "init"
+    },
+    {
+      "code": "0020",
+      "text": "Dialoginitialisierung erfolgreich.",
+      "stage": "init"
+    },
+    {
+      "code": "0100",
+      "text": "Dialog beendet.",
+      "stage": "end"
+    }
+  ],
+  "order": [
+    {
+      "code": "3040",
+      "text": "Es liegen weitere Informationen vor."
+    },
+    {
+      "code": "0020",
+      "text": "Auftrag ausgeführt."
+    }
+  ],
+  "depotFound": true,
+  "parts": [
+    "DQo6MTZSOkdFTkwNCjoyOEU6MS9NT1JFDQo6MTNBOjpTVEFULy81MzUNCjo5OEM6OlNUQVQvLzIwMjYxMjE4MTIwMDAwDQo6MTZTOkdFTkwNCjoxNlI6RklODQo6MzVCOklTSU4gWFgwMDAwMDAwMDEwDQovWFgvVEVTVDAxDQpFUkZVTkRFTkVSIEdFTERNQVJLVEZPTkRTIMQNCjo5MEI6Ok1SS1QvL0FDVFUvRVVSMTAxLDIzDQo6OThDOjpQUklDLy8yMDI2MTIxODE3MzAwMA0KOjkzQjo6QUdHUi8vVU5JVC8xMiwzNDUNCjoxOUE6OkhPTEQvL0VVUjEyNDksNjgNCjo3MEU6OkhPTEQvLzFTVEsrKysrMjAyNjEyMDErDQoyMTAwLDUrRVVSDQo6MTZTOkZJTg0K",
+    "DQo6MTZSOkdFTkwNCjoyOEU6Mi9MQVNUDQo6MTNBOjpTVEFULy81MzUNCjoxNlM6R0VOTA0KOjE2UjpGSU4NCjozNUI6SVNJTiBYWDAwMDAwMDAwMjgNCi9YWC9URVNUMDINCkVSRlVOREVORVIgV0VMVEZPTkRTDQo6OTBCOjpNUktULy9BQ1RVL0VVUjk4LDc2DQo6OThDOjpQUklDLy8yMDI2MTIxODE3MzAwMA0KOjkzQjo6QUdHUi8vVU5JVC8zDQo6MTlBOjpIT0xELy9FVVIyOTYsMjgNCjoxNlM6RklODQo6MTZSOkFERElORk8NCjoxOUE6OkhPTFAvL0VVUjE1NDUsOTYNCjoxNlM6QURESU5GTw0KLQ=="
+  ]
+}

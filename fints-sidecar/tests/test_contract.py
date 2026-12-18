@@ -5,11 +5,12 @@ import unittest
 from decimal import Decimal
 
 import contract
-from contract import AccountsRequest, Balance, Invalid, StatementsRequest, StatementsResult
-from tests.helpers import TEST_IBAN, TEST_PIN, TEST_USER, accounts_body, statements_body
+from contract import AccountsRequest, Balance, HoldingsRequest, Invalid, StatementsRequest, StatementsResult
+from tests.helpers import TEST_DEPOT, TEST_IBAN, TEST_PIN, TEST_USER, accounts_body, holdings_body, statements_body
 
 parse_accounts = contract.parse_accounts_request
 parse_statements = contract.parse_statements_request
+parse_holdings = contract.parse_holdings_request
 
 
 def without(body: dict, key: str) -> dict:
@@ -37,6 +38,15 @@ class ProblemCodeTests(unittest.TestCase):
         (parse_statements, statements_body(to="30.11.2026"), ("to-invalid",)),
         (parse_statements, statements_body(pin="1234", iban=""), ("pin-too-short", "iban-missing")),
         (parse_statements, "kein Objekt", ("body-not-object",)),
+        (parse_holdings, without(holdings_body(), "depotNumber"), ("depot-missing",)),
+        (parse_holdings, holdings_body(depotNumber=""), ("depot-missing",)),
+        (parse_holdings, holdings_body(depotNumber=9900012345), ("depot-invalid",)),
+        (parse_holdings, holdings_body(depotNumber="99 000"), ("depot-invalid",)),
+        (parse_holdings, holdings_body(depotNumber="9" * 31), ("depot-invalid",)),
+        (parse_holdings, holdings_body(iban=TEST_IBAN), ("unknown-field",)),
+        (parse_holdings, holdings_body(blz="12345678"), ("unknown-field",)),
+        (parse_holdings, holdings_body(pin="1234", depotNumber=None), ("pin-too-short", "depot-missing")),
+        (parse_holdings, None, ("body-not-object",)),
     ]
 
     def test_each_invalid_request_names_its_problems_in_order(self):
@@ -64,6 +74,11 @@ class ValidRequestTests(unittest.TestCase):
             StatementsRequest(TEST_USER, TEST_PIN, TEST_IBAN, datetime.date(2026, 9, 1), datetime.date(2026, 11, 30)),
         )
 
+
+    def test_holdings_request_carries_the_depot_number(self):
+        self.assertEqual(parse_holdings(holdings_body()), HoldingsRequest(TEST_USER, TEST_PIN, TEST_DEPOT))
+        self.assertEqual(parse_holdings(holdings_body(depotNumber="9" * 30)),
+                         HoldingsRequest(TEST_USER, TEST_PIN, "9" * 30))
 
 
 class StatementsResponseTests(unittest.TestCase):

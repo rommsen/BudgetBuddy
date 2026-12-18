@@ -6,10 +6,12 @@ from decimal import Decimal
 from types import SimpleNamespace
 
 import requests
+from fints.client import NeedTANResponse
 from fints.exceptions import FinTSClientError, FinTSClientPINError, FinTSConnectionError, FinTSUnsupportedOperation
-from fints.formals import SynchronizationMode
+from fints.formals import Response, SynchronizationMode
 from fints.message import MessageDirection
 from fints.models import SEPAAccount
+from fints.segments.depot import HIWPD6
 from fints.segments.dialog import HIRMG2, HIRMS2, HKEND1, HKSYN3
 from fints.types import SegmentSequence
 from mt940.models import Balance as Mt940Balance
@@ -18,7 +20,10 @@ import bank
 from bank import BankDialogFailed, BankTimeout, BankUnreachable, FeedbackRecorder, FintsBank, RecordingPinTanClient
 from contract import Balance, Feedback
 from logsetup import LOGGER_NAME
-from tests.helpers import SECOND_IBAN, TEST_IBAN, TEST_PIN, TEST_PRODUCT_ID, TEST_USER, camt_document
+from tests.helpers import (
+    MT535_PART_1, MT535_PART_2, OTHER_DEPOT, SECOND_IBAN, TEST_DEPOT, TEST_IBAN, TEST_ISIN, TEST_PIN, TEST_PRODUCT_ID,
+    TEST_USER, camt_document,
+)
 
 
 def response(code, text):
@@ -28,9 +33,10 @@ def response(code, text):
 class FakeMessage:
     """Bankantwort mit Rückmeldungen auf Nachrichten- (HIRMG) und Segmentebene (HIRMS)."""
 
-    def __init__(self, hirmg=(), hirms=()):
+    def __init__(self, hirmg=(), hirms=(), hiwpd=()):
         self._segments = {HIRMG2: [SimpleNamespace(responses=list(hirmg))] if hirmg else [],
-                          HIRMS2: [SimpleNamespace(responses=list(hirms))] if hirms else []}
+                          HIRMS2: [SimpleNamespace(responses=list(hirms))] if hirms else [],
+                          "HIWPD": [SimpleNamespace(holdings=part) for part in hiwpd]}
 
     def find_segments(self, segment_type, *args, **kwargs):
         return self._segments.get(segment_type, [])
@@ -50,6 +56,13 @@ END_REJECTED = FakeMessage(hirmg=[response("9800", "Dialog abgebrochen.")],
 SAL_OK = FakeMessage(hirms=[response("0020", "Auftrag ausgeführt.")])
 SAL_REJECTED = FakeMessage(hirms=[response("9210", "Auftrag abgelehnt, erfundener Testtext.")])
 PENDING_DOCUMENT = b"<Document>erfundene Vormerkung</Document>"
+# Antworten auf HKWPD: der erste Teil mit Aufsetzpunkt (3040), der zweite ohne.
+WPD_PART_1 = FakeMessage(hirms=[response("3040", "Es liegen weitere Informationen vor.")], hiwpd=[MT535_PART_1])
+WPD_PART_2 = FakeMessage(hirms=[response("0020", "Auftrag ausgeführt.")], hiwpd=[MT535_PART_2])
+WPD_REJECTED = FakeMessage(hirms=[response("9210", "Auftrag abgelehnt, erfundener Testtext.")])
+WPD_EMPTY = FakeMessage(hirms=[response("0020", "Auftrag ausgeführt.")])
+# Ein Depot hat keine IBAN; gewählt wird es über die Kontonummer.
+DEPOT_ACCOUNT = SEPAAccount(None, "TESTDEXXXXX", TEST_DEPOT, None, "50010517")
 # Erfundener Saldo, wie python-fints ihn aus HISAL baut (`Balance2.as_mt940_Balance`).
 SALDO_DAY = datetime.date(2026, 11, 30)
 BANK_BALANCE = Mt940Balance("D", "87.65", SALDO_DAY, currency="EUR")
@@ -106,6 +119,7 @@ class StubClient:
         self.bpd = FakeBpd(self.scenario.get("formats", ["urn:iso:std:iso:20022:tech:xsd:camt.052.001.02"]))
         self.transactions_calls = []
         self.balance_calls = []
+        self.holdings_calls = []
         self.order_of_calls = []
         StubClient.instances.append(self)
 
@@ -126,7 +140,23 @@ class StubClient:
         return False
 
     def get_sepa_accounts(self):
-        return [SEPAAccount(TEST_IBAN, "TESTDEXXXXX", "0000202051", None, "50010517")]
+        return [SEPAAccount(TEST_IBAN, "TESTDEXXXXX", "0000202051", None, "50010517"), DEPOT_ACCOUNT]
+
+    def get_holdings(self, account):
+        """HKWPD wie python-fints: erst alle Aufsetzpunkte holen (jede Antwort geht an den Recorder), dann parsen.
+
+        `wpd` sind die Antworten der Bank. `wpd_error` wirft nach dem Sammeln (Dekodieren, Miniparser),
+        `wpd_fail_after` wirft nach so vielen Antworten (etwa die Verbindung bricht vor dem zweiten Teil).
+        """
+        self.holdings_calls.append(account.accountnumber)
+        for index, answer in enumerate(self.scenario.get("wpd", (WPD_PART_1, WPD_PART_2))):
+            if self.scenario.get("wpd_fail_after") == index:
+                raise self.scenario["wpd_fail_error"]
+            self.recorder.record(answer, internal_send=False)
+        error = self.scenario.get("wpd_error")
+        if error is not None:
+            raise error
+        return self.scenario.get("positions", [SimpleNamespace(ISIN="erfunden")])
 
     def get_transactions_xml(self, account, start_date, end_date, supported_camt_messages=None):
         self.transactions_calls.append((account.iban, start_date, end_date, supported_camt_messages))
@@ -354,6 +384,86 @@ class FintsBankTests(unittest.TestCase):
         self.assertEqual(str(caught.exception), "")
 
 
+def fetch_holdings(depot=TEST_DEPOT, **scenario):
+    return make_bank(**scenario).holdings(TEST_USER, TEST_PIN, depot)
+
+
+class HoldingsTests(unittest.TestCase):
+    def test_two_parts_come_back_raw_in_order_from_one_dialog(self):
+        result = fetch_holdings()
+        self.assertTrue(result.depot_found)
+        self.assertEqual(result.parts, (MT535_PART_1, MT535_PART_2))
+        self.assertEqual(len(StubClient.instances), 1)
+        self.assertEqual(StubClient.instances[0].holdings_calls, [TEST_DEPOT])
+        self.assertEqual([f.code for f in result.order], ["3040", "0020"])
+        self.assertEqual([(f.code, f.stage) for f in result.dialog], [("0010", "sync"), ("0020", "sync"), ("0100", "end")])
+
+    def test_unknown_depot_number_is_not_found_without_hkwpd(self):
+        result = fetch_holdings(depot=OTHER_DEPOT)
+        self.assertFalse(result.depot_found)
+        self.assertEqual(result.parts, ())
+        self.assertEqual(StubClient.instances[0].holdings_calls, [])
+
+    def test_an_iban_is_no_depot_number(self):
+        # Gewählt wird über die Kontonummer; die Kontonummer des Girokontos ist kein Depot, die IBAN erst recht nicht.
+        self.assertFalse(fetch_holdings(depot="DE02120300000000202051").depot_found)
+
+    def test_library_failing_after_collecting_keeps_the_raw_parts(self):
+        # python-fints dekodiert das MT535 als UTF-8 und parst es mit dem Miniparser, beides nach dem Sammeln.
+        for name, error in (("Dekodieren", UnicodeDecodeError("utf-8", MT535_PART_1, 0, 1, "invalid " + TEST_ISIN)),
+                            ("Miniparser", IndexError("list index out of range " + TEST_DEPOT))):
+            with self.subTest(name):
+                with self.assertLogs(LOGGER_NAME, level="WARNING") as logs:
+                    result = fetch_holdings(wpd_error=error)
+                self.assertTrue(result.depot_found)
+                self.assertEqual(result.parts, (MT535_PART_1, MT535_PART_2))
+                line = "\n".join(logs.output)
+                self.assertIn("failure=" + type(error).__name__, line)
+                self.assertIn("parts=2", line)
+                for secret in (TEST_ISIN, TEST_DEPOT, TEST_PIN, TEST_USER):
+                    self.assertNotIn(secret, line)
+
+    def test_a_missing_part_is_no_holdings(self):
+        # Nach dem ersten Teil steht noch ein Aufsetzpunkt aus; ein Fehler dann heißt, dass ein Teil fehlt.
+        with self.assertRaises(BankDialogFailed) as caught:
+            fetch_holdings(wpd=(WPD_PART_1,), wpd_error=ValueError("kaputt"))
+        self.assertIn("3040", caught.exception.codes)
+
+    def test_a_broken_connection_after_collecting_is_still_a_transport_failure(self):
+        with self.assertRaises(BankTimeout):
+            fetch_holdings(wpd_fail_after=1, wpd_fail_error=wrapped(requests.ReadTimeout("read timed out")))
+        with self.assertRaises(BankUnreachable):
+            fetch_holdings(wpd_error=FinTSConnectionError("weg"))
+
+    def test_a_rejected_hkwpd_returns_feedback_without_parts(self):
+        result = fetch_holdings(wpd=(WPD_REJECTED,), wpd_error=FinTSClientError("abgelehnt"))
+        self.assertFalse(result.depot_found)
+        self.assertEqual(result.parts, ())
+        self.assertEqual([f.code for f in result.order], ["9210"])
+
+    def test_an_empty_depot_is_found_without_parts(self):
+        result = fetch_holdings(wpd=(WPD_EMPTY,), positions=[])
+        self.assertTrue(result.depot_found)
+        self.assertEqual(result.parts, ())
+
+    def test_a_tan_demand_is_a_failed_dialog(self):
+        # Ohne Konstruktor: der parst eine echte TAN-Anforderung, hier zählt nur der Typ.
+        tan = NeedTANResponse.__new__(NeedTANResponse)
+        with self.assertRaises(BankDialogFailed):
+            fetch_holdings(wpd=(), positions=tan)
+
+    def test_login_rejection_returns_dialog_feedback_without_parts(self):
+        result = fetch_holdings(init=INIT_REJECTED, enter_error=FinTSClientPINError("PIN wrong?"))
+        self.assertFalse(result.depot_found)
+        self.assertEqual([f.code for f in result.dialog], ["9800", "9942"])
+        self.assertEqual(len(StubClient.instances), 1)
+
+    def test_rejection_only_at_dialog_end_keeps_the_parts(self):
+        result = fetch_holdings(end=END_REJECTED, exit_error=FinTSClientPINError("PIN wrong?"))
+        self.assertTrue(result.depot_found)
+        self.assertEqual(result.parts, (MT535_PART_1, MT535_PART_2))
+
+
 class FeedbackRecorderTests(unittest.TestCase):
     def test_dialog_and_order_level_are_separated_and_a_message_counts_once(self):
         recorder = FeedbackRecorder()
@@ -392,6 +502,37 @@ class BalanceSectionTests(unittest.TestCase):
                 raise FinTSClientError("abgelehnt")
         recorder.record(CAZ_PARTIAL, internal_send=False)
         self.assertEqual([f.code for f in recorder.order], ["3010", "3997"])
+
+
+class HoldingsSectionTests(unittest.TestCase):
+    """Der Haken für das rohe MT535 an echten Segmenten von python-fints."""
+
+    @staticmethod
+    def _message(code, *parts):
+        return SegmentSequence([HIRMS2(responses=[Response(code=code, text="erfunden")])]
+                               + [HIWPD6(holdings=part) for part in parts])
+
+    def test_hiwpd_is_collected_only_inside_the_section_and_only_from_order_answers(self):
+        recorder = FeedbackRecorder()
+        recorder.record(self._message("0020", b"vorher"), internal_send=False)
+        with recorder.holdings_section():
+            recorder.record(self._message("0020", b"dialog"), internal_send=True)
+            first = self._message("3040", MT535_PART_1)
+            recorder.record(first, internal_send=False)
+            recorder.record(first, internal_send=False)
+            self.assertFalse(recorder.holdings_complete)
+            recorder.record(self._message("0020", MT535_PART_2), internal_send=False)
+        recorder.record(self._message("0020", b"nachher"), internal_send=False)
+        self.assertEqual(recorder.holdings_parts, [MT535_PART_1, MT535_PART_2])
+        self.assertTrue(recorder.holdings_complete)
+
+    def test_the_recording_client_hands_hiwpd_to_the_recorder(self):
+        recorder = FeedbackRecorder()
+        client = RecordingPinTanClient(bank_identifier=bank.ING_BLZ, user_id=TEST_USER, pin=TEST_PIN,
+                                       server=bank.ING_URL, product_id=TEST_PRODUCT_ID, recorder=recorder)
+        with recorder.holdings_section():
+            client.process_response_message(sent_dialog(), self._message("0020", MT535_PART_1), internal_send=False)
+        self.assertEqual(recorder.holdings_parts, [MT535_PART_1])
 
 
 class RecordingClientTests(unittest.TestCase):

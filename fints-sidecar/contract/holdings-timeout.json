@@ -1,0 +1,4 @@
+{
+  "error": "bank-timeout",
+  "message": "Die ING hat nicht rechtzeitig geantwortet. Ob die Anmeldung angekommen ist, ist unklar."
+}

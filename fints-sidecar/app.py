@@ -3,8 +3,8 @@
 Standardbibliothek statt Web-Framework. `ThreadingHTTPServer`, damit `/health` antwortet, während ein langer Abruf
 läuft; die Bankaufrufe selbst laufen hinter einer Sperre nacheinander.
 
-`build_server` bekommt eine Fabrik `bank_factory(url=..., blz=..., product_id=...)`, die eine Bank mit `accounts` und
-`statements` liefert. Die Produktion setzt `bank.make_ing_bank` ein, Tests eine Fake-Bank. URL und BLZ kommen immer aus
+`build_server` bekommt eine Fabrik `bank_factory(url=..., blz=..., product_id=...)`, die eine Bank mit `accounts`,
+`statements` und `holdings` liefert. Die Produktion setzt `bank.make_ing_bank` ein, Tests eine Fake-Bank. URL und BLZ kommen immer aus
 den Konstanten in `bank.py`, nie aus der Anfrage.
 """
 
@@ -25,7 +25,8 @@ DEFAULT_PORT = 8080
 PATH_HEALTH = "/health"
 PATH_ACCOUNTS = "/v1/accounts"
 PATH_STATEMENTS = "/v1/statements"
-KNOWN_PATHS = (PATH_HEALTH, PATH_ACCOUNTS, PATH_STATEMENTS)
+PATH_HOLDINGS = "/v1/holdings"
+KNOWN_PATHS = (PATH_HEALTH, PATH_ACCOUNTS, PATH_STATEMENTS, PATH_HOLDINGS)
 
 
 def read_product_id(environ) -> str | None:
@@ -85,6 +86,8 @@ def build_server(product_id: str | None, bank_factory, host: str = "0.0.0.0", po
                     self._handle(started, contract.parse_accounts_request, self._accounts)
                 elif path == PATH_STATEMENTS:
                     self._handle(started, contract.parse_statements_request, self._statements)
+                elif path == PATH_HOLDINGS:
+                    self._handle(started, contract.parse_holdings_request, self._holdings)
                 else:
                     self._finish(started, 404, contract.not_found_response())
             except Exception as error:  # noqa: BLE001 - nie Ausnahmetext nach außen
@@ -143,6 +146,12 @@ def build_server(product_id: str | None, bank_factory, host: str = "0.0.0.0", po
             )
             return 200, contract.statements_response(result), contract.feedback_codes(result), {
                 "documents": len(result.documents)
+            }
+
+        def _holdings(self, request: contract.HoldingsRequest):
+            result = call_bank(lambda bank: bank.holdings(request.user_id, request.pin, request.depot_number))
+            return 200, contract.holdings_response(result), contract.feedback_codes(result), {
+                "parts": len(result.parts)
             }
 
     class Server(ThreadingHTTPServer):

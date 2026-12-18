@@ -8,13 +8,16 @@ import unittest
 import logsetup
 from bank import BankDialogFailed, BankUnreachable
 from contract import AccountsResult, StatementsResult
+from contract import HoldingsResult
 from tests.helpers import (
-    REJECTED_9942, TEST_IBAN, TEST_PIN, TEST_PRODUCT_ID, TEST_USER, FakeBank, FakeFactory, RunningSidecar,
-    accounts_body, statements_body,
+    REJECTED_9942, SECOND_ISIN, TEST_DEPOT, TEST_IBAN, TEST_ISIN, TEST_PIN, TEST_PRODUCT_ID, TEST_USER, FakeBank,
+    FakeFactory, RunningSidecar, accounts_body, holdings_body, statements_body,
 )
 
 CAMT_SNIPPET = "Brötchen, erfundene Testbuchung"
-SECRETS = (TEST_USER, TEST_PIN, TEST_PRODUCT_ID, TEST_IBAN, CAMT_SNIPPET)
+# Bestand aus dem erfundenen MT535 (Stückzahl, Positionswert, Name) und die Depotnummer.
+HOLDINGS_SNIPPETS = ("12,345", "EUR1249,68", "ERFUNDENER GELDMARKTFONDS", TEST_ISIN, SECOND_ISIN, TEST_DEPOT)
+SECRETS = (TEST_USER, TEST_PIN, TEST_PRODUCT_ID, TEST_IBAN, CAMT_SNIPPET) + HOLDINGS_SNIPPETS
 # Rückmeldetexte der Bank gehören nicht ins Log, nur ihre Codes.
 FEEDBACK_TEXTS = ("Teilweise ausgeführt, erfundener Testtext", "Log-in fehlgeschlagen, erfundener Testtext")
 FORBIDDEN = SECRETS + FEEDBACK_TEXTS
@@ -89,6 +92,11 @@ class SecretsNotLoggedTests(LoggingStateMixin, unittest.TestCase):
         yield "500", ChattyBank(error=RuntimeError(" ".join(SECRETS))), "/v1/statements", statements_body()
         yield "400", ChattyBank(), "/v1/statements", statements_body(pin="1234", url=TEST_IBAN, extra=TEST_USER)
         yield "400-iban", ChattyBank(), "/v1/statements", statements_body(iban=TEST_IBAN + "?" + TEST_PIN)
+        yield "holdings-ok", ChattyBank(), "/v1/holdings", holdings_body()
+        yield "holdings-rejected", ChattyBank(holdings_result=HoldingsResult(dialog=REJECTED_9942, order=())), "/v1/holdings", holdings_body()
+        yield "holdings-502", ChattyBank(error=BankUnreachable()), "/v1/holdings", holdings_body()
+        yield "holdings-500", ChattyBank(error=RuntimeError(" ".join(SECRETS))), "/v1/holdings", holdings_body()
+        yield "holdings-400", ChattyBank(), "/v1/holdings", holdings_body(depotNumber=TEST_DEPOT + "?" + TEST_ISIN, isin=TEST_ISIN)
 
     def test_no_secret_in_any_log_record_or_error_body(self):
         error_bodies = []
@@ -118,6 +126,16 @@ class SecretsNotLoggedTests(LoggingStateMixin, unittest.TestCase):
         for text in error_bodies:
             for secret in SECRETS:
                 self.assertNotIn(secret, text)
+
+    def test_holdings_line_counts_parts_without_their_content(self):
+        with RunningSidecar(FakeFactory(FakeBank())) as sidecar:
+            sidecar.post("/v1/holdings", holdings_body())
+        lines = [r.getMessage() for r in self.capture.records if r.name == "sidecar"]
+        self.assertEqual(len(lines), 1)
+        self.assertIn("path=/v1/holdings", lines[0])
+        self.assertIn("status=200", lines[0])
+        self.assertIn("codes=0010,0020,0100,3040,0020", lines[0])
+        self.assertIn("parts=2", lines[0])
 
     def test_request_line_has_path_status_codes_and_counts(self):
         fake = FakeBank(accounts_result=AccountsResult(dialog=REJECTED_9942, order=()))

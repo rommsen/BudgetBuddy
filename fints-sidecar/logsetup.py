@@ -1,7 +1,7 @@
 """Logging des Sidecars (ADR 0102 Punkt 2, Logs).
 
 Eine Zeile je Anfrage mit Pfad, Status, Dauer, Rückmelde-Codes und Zählungen. Nie Anfrage- oder Antwortrumpf, nie
-Benutzerkennung, PIN, Produktnummer, IBAN oder CAMT-Inhalt.
+Benutzerkennung, PIN, Produktnummer, IBAN, Depotnummer, CAMT- oder MT535-Inhalt.
 
 python-fints schreibt auf DEBUG ganze Nachrichten samt Signatur (HNSHA mit PIN) und jede Rückmeldung der Bank samt
 Text und Parametern (`FinTS3Client._log_response`: 3xxx auf WARNING, 9xxx auf ERROR). Deshalb ist der Logger `fints`

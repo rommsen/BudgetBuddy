@@ -54,7 +54,10 @@ let private handledFiles =
     Set.ofList [
         yield! judgedByAccounts |> List.map (fun (name, _, _) -> name)
         "statements-ok.json"; "statements-3010-mit-daten.json"; "statements-mit-saldo.json"; "login-rejected-9xxx.json"
-        "health-ok.json"; "health-503.json" ]
+        "health-ok.json"; "health-503.json"
+        // Depotbestand (`/v1/holdings`, banking-import-vypb5): BB liest diese Dateien erst mit dem MT535-Leser aus
+        // banking-import-g8j9q, der sein Urteil dann hier einträgt.
+        "holdings-ok.json"; "holdings-depot-unbekannt.json"; "holdings-login-rejected.json"; "holdings-timeout.json" ]
 
 /// Ein Handler, der jede Anfrage mit `status` und `body` beantwortet und sie festhält.
 type private FakeSidecar(status: HttpStatusCode, body: string) =
