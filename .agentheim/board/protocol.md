@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-18 02:30 -- Review-Lauf: b71cb225..13e33752 (Welle 3: factsheets-n5b2z)
+
+**Type:** Review / Review-Lauf
+**Bereich:** b71cb225..13e33752, factsheets-n5b2z
+**Agents:** review-backend, review-frontend, review-tests, review-design
+**Funde:** behoben 21, verworfen 0, Rückfrage 0, Ticket 0, Kann-Sammlung 0
+**Commits:** e54221c1 (Datumsfeld rot und aria-invalid auch bei Meldung an der Gruppe, DateField.Flagged und DescribedBy; Feld-Ids aus formFieldId; ErrorDisplay.pinnedMessages als DS-Baustein mit Demo in beiden Tönen, Abstand am PC; nextPeriodEnd in Shared; targetLine, Liste der Kategorien einmal; Satz ohne Antwort nach §8; categoryAnchorErrors; Tests Handler gelöschte Kategorie, Satz zum Target, Sweep-Zustand steckbriefe-bearbeiten, mehrere Perioden, Aufzählung mit RevealField)
+**Verworfen:** keine
+**Rückfrage an Roman (Prüfliste):** Platz der Meldung nach Löschen ohne Antwort
+**Verifikation:** VERIFY: PASS (dotnet 7738 grün, node 542 grün, dotnet build, npm run build, guard:classes, guard:tokens grün), Sweeps 63/63 im Fix-Worktree
+
+---
+
 ## 2026-12-18 01:52 -- Task verified and completed: factsheets-n5b2z - "Steckbrief-Formular und Termin zeigen Falsches oder verstecken Fehler"
 
 **Type:** Work / Task completion
