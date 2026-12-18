@@ -5,6 +5,16 @@ Newest entries on top.
 
 ---
 
+## 2026-12-18 16:10 -- Modeling / Refined: design-system-r7e1m, design-system-f7pe3, factsheets-f5rb3
+
+**Type:** Modeling / Refine
+**BC:** design-system, factsheets
+**Status after:** todo (nach Promote)
+**Summary:** Drei Punkte aus der Prüfliste vom 18.12. verfeinert. r7e1m: Hover aus „Braucht dich“ für fünf ganz klickbare Zeilen, Budget-Gruppenköpfe mit surface-hover-strong, orderNameRow hat schon Hover. f7pe3: Roman wählt „Akzentrand weg“ für alle Größen von brandMark. f5rb3: Hinweis 12 px über eine neue ErrorDisplay-Variante, Kopf nur der Karte Personen wie die Namen (Roman).
+**ADRs written:** Nachtrag 2026-12-18 in ADR 0087
+
+---
+
 ## 2026-12-18 16:05 -- Capture / Captured: factsheets-f5rb3 - Karte „Personen“ mit höchstens drei Schriftgrößen
 
 **Type:** Capture
