@@ -1,7 +1,7 @@
 ---
 id: ledger-fb961
 title: "Ein BB-eigenes Konto kann Übertragsziel sein: Zielschlüssel von Übertrag, Split-Übertragszeile und Gegenbuchung wird die Kassenbuch-Konto-Id"
-status: backlog
+status: todo
 type: feature
 context: ledger
 created: 2026-12-18

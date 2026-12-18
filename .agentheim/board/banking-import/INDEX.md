@@ -10,14 +10,15 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 8
-- **Todo:** 0
+- **Backlog:** 7
+- **Todo:** 1
 - **Doing:** 0
 - **Done:** 41
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **banking-import-vypb5** — "FinTS-Sidecar: Depotbestand per HKWPD als rohes MT535 über einen eigenen Endpunkt /v1/holdings" (feature) — `todo/banking-import-vypb5-sidecar-depotbestand-per-hkwpd.md`
 <!-- todo-list:end -->
 
 ### Doing
@@ -61,7 +62,6 @@ research touching this BC, and concept synthesis pages.
 - **banking-import-rrvwj** — "Depotabruf im Abruflauf: nach den ING-Konten je gewähltem Depot HKWPD, Depotbestand je Tag an das Kassenbuch, Summe der Positionswerte als Bankstand der Depot-Konten" (feature) — `backlog/banking-import-rrvwj-depotabruf-im-abruflauf.md`
 - **banking-import-h6qw5** — "Depot in der Karte ING der Einstellungen wählen: Block „Depots“ mit den Depots aus der Kontenliste, Depotnummer maskiert" (feature) — `backlog/banking-import-h6qw5-depot-in-den-ing-einstellungen.md`
 - **banking-import-g8j9q** — "MT535 lesen: Depotbestand (Positionen mit ISIN, Stückzahl, Kurs, Kurszeitpunkt, Wert, Einstand) aus dem rohen Dokument der Bank" (feature) — `backlog/banking-import-g8j9q-mt535-leser-depotbestand.md`
-- **banking-import-vypb5** — "FinTS-Sidecar: Depotbestand per HKWPD als rohes MT535 über einen eigenen Endpunkt /v1/holdings" (feature) — `backlog/banking-import-vypb5-sidecar-depotbestand-per-hkwpd.md`
 - **banking-import-tjdjg** — "Recherche: Comdirect per FinTS statt REST-API? Liefert FinTS dieselbe Reference wie die REST-API, und wie oft verlangt Comdirect per FinTS eine TAN?" (spike) — `backlog/banking-import-tjdjg-comdirect-per-fints-recherche.md`
 - **banking-import-asr13** — "Kann-Sammlung banking-import" (chore) — `backlog/banking-import-asr13-kann-sammlung-banking-import.md`
 - **banking-import-r9tfx** — "Verlust der Bankverbindung per Web-Push melden" (feature) — `backlog/banking-import-r9tfx-verlust-der-bankverbindung-per-web-push-melden.md`

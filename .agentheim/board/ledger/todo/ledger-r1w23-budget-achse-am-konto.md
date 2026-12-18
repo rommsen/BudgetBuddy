@@ -1,7 +1,7 @@
 ---
 id: ledger-r1w23
 title: "Budget-Achse am Konto (im Budget oder außerhalb) und Kontoart Wertpapierkonto ohne „mit Budget-Geld“"
-status: backlog
+status: todo
 type: feature
 context: ledger
 created: 2026-12-18
