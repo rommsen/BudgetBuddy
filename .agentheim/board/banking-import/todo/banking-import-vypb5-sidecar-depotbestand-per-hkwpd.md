@@ -1,7 +1,7 @@
 ---
 id: banking-import-vypb5
 title: "FinTS-Sidecar: Depotbestand per HKWPD als rohes MT535 über einen eigenen Endpunkt /v1/holdings"
-status: backlog
+status: todo
 type: feature
 context: banking-import
 created: 2026-12-18

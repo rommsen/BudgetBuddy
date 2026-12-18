@@ -1,7 +1,7 @@
 ---
 id: ledger-d3p7v
 title: "Depots in BB modellieren: ADR 0117 nachziehen (Nachträge zu ADR 0016, 0102, 0103, 0114, Vision, Context-Map, READMEs, Fahrplan); Bau in 13 Tasks"
-status: backlog
+status: todo
 type: chore
 context: ledger
 created: 2026-12-18

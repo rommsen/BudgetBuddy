@@ -5,6 +5,38 @@ Newest entries on top.
 
 ---
 
+## 2026-12-18 23:09 -- Modeling / Promoted: ledger-r1w23 - "Budget-Achse am Konto (im Budget oder außerhalb) und Kontoart Wertpapierkonto ohne „mit Budget-Geld“"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-18 23:09 -- Modeling / Promoted: ledger-fb961 - "Ein BB-eigenes Konto kann Übertragsziel sein: Zielschlüssel von Übertrag, Split-Übertragszeile und Gegenbuchung wird die Kassenbuch-Konto-Id"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-18 23:09 -- Modeling / Promoted: banking-import-vypb5 - "FinTS-Sidecar: Depotbestand per HKWPD als rohes MT535 über einen eigenen Endpunkt /v1/holdings"
+
+**Type:** Modeling / Promote
+**BC:** banking-import
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-18 23:09 -- Modeling / Promoted: ledger-d3p7v - "Depots in BB modellieren: ADR 0117 nachziehen (Nachträge zu ADR 0016, 0102, 0103, 0114, Vision, Context-Map, READMEs, Fahrplan); Bau in 13 Tasks"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-18 23:09 -- Modeling / Refined: ledger-d3p7v - Depots in BB modellieren
 
 **Type:** Modeling / Refine
