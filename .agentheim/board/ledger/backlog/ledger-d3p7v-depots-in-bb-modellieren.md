@@ -10,7 +10,7 @@ depends_on: []
 blocks: []
 tags: [depot, wertpapier, geldmarkt-etf, bewertung, vermoegen, fints, skizze, research]
 related_adrs: [0016, 0063]
-related_research: [ing-fints-anbindung-2026-11-06]
+related_research: [ing-fints-anbindung-2026-11-06, depots-neben-budget-2026-12-18]
 prior_art: [ledger-zm0zx]
 ---
 
@@ -95,6 +95,12 @@ den Cent Stückzahl × Einstandskurs des Geldmarkt-ETF. Das Konto im Kassenbuch 
 Extra-Konto plus ETF zum Kaufpreis; der Kauf wurde nie als Abgang gebucht. Kein Fehler im Kassenbuch, kein Neuaufsetzen
 nötig: Glattziehen ist ein Übertrag in Höhe des Einstands ins ETF- oder Depot-Konto (Ziel je nach Punkt 2), danach eine
 Bewertungsänderung auf den Kurswert. Punkt 5b ist damit im Kern beantwortet.
+
+**Research Depots neben einem Budget** (`research/depots-neben-budget-2026-12-18.md`, Review PASS): Budget-Werkzeuge
+führen ein Depot als Konto mit Saldo und buchen die Wertänderung als Abgleich; Depot- und Buchhaltungswerkzeuge führen
+Positionen und berechnen Marktwert und unrealisierten Gewinn, gebucht wird erst der realisierte Gewinn. In Envelope-
+Werkzeugen liegt das Depot außerhalb des Budgets, ein Kauf ist ein kategorisierter Übertrag. Wie Geldmarkt- und
+Aktienteil im selben Depot getrennt werden, beschreibt keine Quelle.
 
 **YNAB:** nur Tracking-Konten mit von Hand nachgeführtem Saldo, ohne Positionen und Kurse
 (`research/ynab-funktionen-katalog-2026-12-11.md`).
