@@ -90,6 +90,12 @@ außerhalb des Repos unter `<DATA_DIR>/fints-probe/`, Ergänzung zu `banking-imp
 - python-fints übernimmt den Kurszeitpunkt nicht (`valuation_date` leer), er steht im rohen MT535 (`:98C::PRIC`).
   Der Einstandskurs steht in `:70E::HOLD` mit führendem Kennzeichen.
 
+**Befund Extra-Konto (2026-12-18):** Der Bankvergleich des Extra-Kontos weicht ab, und die Abweichung entspricht auf
+den Cent Stückzahl × Einstandskurs des Geldmarkt-ETF. Das Konto im Kassenbuch (aus YNAB gespiegelt) enthält also
+Extra-Konto plus ETF zum Kaufpreis; der Kauf wurde nie als Abgang gebucht. Kein Fehler im Kassenbuch, kein Neuaufsetzen
+nötig: Glattziehen ist ein Übertrag in Höhe des Einstands ins ETF- oder Depot-Konto (Ziel je nach Punkt 2), danach eine
+Bewertungsänderung auf den Kurswert. Punkt 5b ist damit im Kern beantwortet.
+
 **YNAB:** nur Tracking-Konten mit von Hand nachgeführtem Saldo, ohne Positionen und Kurse
 (`research/ynab-funktionen-katalog-2026-12-11.md`).
 
