@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-18 23:31 -- Batch started: [banking-import-vypb5, ledger-fb961, ledger-r1w23]
+
+**Type:** Work / Batch start
+**Tasks:** banking-import-vypb5 - "FinTS-Sidecar: Depotbestand per HKWPD als rohes MT535 über einen eigenen Endpunkt /v1/holdings", ledger-fb961 - "Ein BB-eigenes Konto kann Übertragsziel sein: Zielschlüssel von Übertrag, Split-Übertragszeile und Gegenbuchung wird die Kassenbuch-Konto-Id", ledger-r1w23 - "Budget-Achse am Konto (im Budget oder außerhalb) und Kontoart Wertpapierkonto ohne „mit Budget-Geld“"
+**Parallel:** yes (3 workers; ledger-d3p7v held: reine .agentheim-Texte, die ein Worker nicht schreiben darf, macht der Conductor nach der Welle; ledger-fb961 und ledger-r1w23 nacheinander integrieren, beide Domain.fs)
+
+---
+
 ## 2026-12-18 23:09 -- Modeling / Promoted: ledger-r1w23 - "Budget-Achse am Konto (im Budget oder außerhalb) und Kontoart Wertpapierkonto ohne „mit Budget-Geld“"
 
 **Type:** Modeling / Promote
