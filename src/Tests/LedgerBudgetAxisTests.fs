@@ -1,0 +1,173 @@
+module Tests.LedgerBudgetAxisTests
+
+// ledger-r1w23, ADR 0117 Punkt 1: die Budget-Achse am Konto (im Budget oder außerhalb). Migration der Spalte
+// `on_budget`, Rundlauf über `ledger_accounts`, Kontostand und Bankvergleich unverändert, ein Konto außerhalb fehlt in
+// der Aktivität je Kategorie, die Lesesichten tragen die Achse. Die Jahre 2061 und 2062 gehören nur diesen Tests.
+// Alle Zahlen und Namen sind erfunden.
+
+open System
+
+// CRITICAL: Testmodus setzen, BEVOR das Persistence-Modul initialisiert wird.
+do Environment.SetEnvironmentVariable("USE_MEMORY_DB", "true")
+
+open Expecto
+open Dapper
+open Shared.Domain
+open Ledger.Events
+open Ledger.Domain
+open Ledger.Persistence
+
+let private eur (amount: decimal) : Money = { Amount = amount; Currency = "EUR" }
+let private run (a: Async<'T>) = Async.RunSynchronously a
+let private utc (y: int) (m: int) (d: int) = DateTime(y, m, d, 0, 0, 0, DateTimeKind.Utc)
+
+let private initialize () =
+    Persistence.initializeDatabase ()
+    Ledger.Persistence.initializeLedgerSchema ()
+
+let private account (axis: BudgetAxis) : LedgerAccount =
+    { Id = LedgerAccountId (Guid.NewGuid())
+      Name = $"Konto r1w23 {Guid.NewGuid()}"
+      Kind = SecuritiesAccount
+      BudgetAxis = axis
+      Link = BbOwned
+      Closed = false }
+
+let private observed (accountId: LedgerAccountId) (date: DateTime) (amount: decimal) (category: CategoryRef option)
+    : EntryObservedInYnabPayload =
+    { AccountId = accountId
+      YnabTransactionId = $"ynab-r1w23-{Guid.NewGuid()}"
+      ImportId = None
+      Date = date
+      Amount = eur amount
+      Payee = Some "Empfänger R1w23"
+      Memo = None
+      Category = category
+      Splits = []
+      Cleared = Cleared
+      TransferAccountId = None
+      TransferYnabTransactionId = None
+      Approved = true
+      FlagColor = None
+      FlagName = None }
+
+let private seedObserved (payload: EntryObservedInYnabPayload) : EntryId =
+    let id = newEntryId ()
+    appendAndApply [ { EntryId = id; OccurredAt = utc 2062 1 1; Actor = YnabMirror; Body = EntryObservedInYnab payload } ]
+    |> run
+    id
+
+let private balanceOf (accountId: LedgerAccountId) : Money option =
+    let (LedgerAccountId id) = accountId
+    Ledger.QueryHandlers.getLedgerAccountBalances ()
+    |> run
+    |> List.tryFind (fun b -> b.AccountId = id)
+    |> Option.map (fun b -> b.Balance)
+
+[<CLIMutable>]
+type private OnBudgetRow = { name: string; on_budget: int64 }
+
+[<Tests>]
+let migrationTests =
+    testList "Budget-Achse: Migration der Kontentabelle" [
+        testCase "eine bestehende Kontentabelle bekommt on_budget, jedes bestehende Konto steht im Budget, zweimal angelegt ohne Fehler" <| fun () ->
+            let anchor, _ = BudgetEventsFixture.isolatedDb ()
+            use _anchor = anchor
+            anchor.Execute(
+                """CREATE TABLE ledger_accounts (id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL,
+                       link_kind TEXT NOT NULL, ynab_account_id TEXT, closed INTEGER NOT NULL DEFAULT 0);
+                   INSERT INTO ledger_accounts (id, name, kind, link_kind, ynab_account_id, closed)
+                   VALUES ('konto-alt-1', 'Konto A erfunden', 'BankAccount', 'YnabMirrored', 'ynab-erfunden-1', 0),
+                          ('konto-alt-2', 'Konto B erfunden', 'CashAccount', 'BbOwned', NULL, 1)""")
+            |> ignore
+
+            Ledger.Persistence.createLedgerSchemaOn anchor
+            Ledger.Persistence.createLedgerSchemaOn anchor
+
+            Expect.equal
+                (anchor.Query<OnBudgetRow>("SELECT name, on_budget FROM ledger_accounts ORDER BY name") |> List.ofSeq)
+                [ { name = "Konto A erfunden"; on_budget = 1L }; { name = "Konto B erfunden"; on_budget = 1L } ]
+                "beide Konten im Budget"
+    ]
+
+[<Tests>]
+let storedAxisTests =
+    // Geteilt: die In-Memory-DB (`TestGroups.InMemoryDb`); Isolation über frische Konto-Ids und die Jahre 2061/2062.
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Budget-Achse: Konto im Kassenbuch (SQLite)" [
+        testCase "ein Konto außerhalb und eines im Budget kommen mit ihrer Achse zurück" <| fun () ->
+            initialize ()
+            let outside = account OutsideBudget
+            let inside = account InBudget
+            saveAccount outside |> run
+            saveAccount inside |> run
+
+            let loaded = loadAccounts () |> run
+            let axisOf (a: LedgerAccount) = loaded |> List.tryFind (fun l -> l.Id = a.Id) |> Option.map (fun l -> l.BudgetAxis)
+            Expect.equal (axisOf outside) (Some OutsideBudget) "außerhalb bleibt außerhalb"
+            Expect.equal (axisOf inside) (Some InBudget) "im Budget bleibt im Budget"
+
+        testCase "Kontostand und Bankvergleich eines Kontos außerhalb rechnen wie im Budget" <| fun () ->
+            initialize ()
+            let outside = account OutsideBudget
+            let inside = account InBudget
+            saveAccount outside |> run
+            saveAccount inside |> run
+            for a in [ outside; inside ] do
+                seedObserved (observed a.Id (utc 2061 3 4) 120m None) |> ignore
+                seedObserved (observed a.Id (utc 2061 3 9) -20.5m None) |> ignore
+                saveBankBalance a.Id { Amount = eur 110m; ObservedAt = utc 2061 3 10 } |> run
+
+            Expect.equal (balanceOf outside.Id) (Some (eur 99.5m)) "Stand außerhalb ist die Summe der Buchungen"
+            Expect.equal (balanceOf inside.Id) (Some (eur 99.5m)) "Stand im Budget ist die Summe der Buchungen"
+
+            let comparison = Ledger.QueryHandlers.getBankComparison () |> run
+            let rowOf (a: LedgerAccount) =
+                let (LedgerAccountId id) = a.Id
+                comparison
+                |> List.tryFind (fun c -> c.AccountId = id)
+                |> Option.map (fun c -> c.ConfirmedBalance, c.BankBalance, c.Difference)
+            Expect.equal (rowOf outside) (Some (eur 99.5m, eur 110m, eur 10.5m)) "Bankvergleich außerhalb"
+            Expect.equal (rowOf outside) (rowOf inside) "gleich wie im Budget"
+
+        testCase "eine Buchung auf einem Konto außerhalb fehlt in der Aktivität je Kategorie" <| fun () ->
+            initialize ()
+            let outside = account OutsideBudget
+            let inside = account InBudget
+            saveAccount outside |> run
+            saveAccount inside |> run
+            let categoryId = Guid.NewGuid()
+            let category = Some { CategoryId = YnabCategoryId categoryId; CategoryName = "Kategorie R1w23" }
+            seedObserved (observed inside.Id (utc 2061 5 6) -30m category) |> ignore
+            seedObserved (observed outside.Id (utc 2061 5 7) -500m category) |> ignore
+            // Ein Konto ohne Zeile in `ledger_accounts` zählt wie bisher mit.
+            seedObserved (observed (LedgerAccountId (Guid.NewGuid())) (utc 2061 5 8) -4m category) |> ignore
+
+            let activity =
+                Ledger.QueryHandlers.getMonthlyActivityByCategory [ categoryId ] [ DateTime(2061, 5, 1) ] |> run
+            Expect.equal
+                (Map.tryFind categoryId activity)
+                (Some [ DateTime(2061, 5, 1), eur -34m ])
+                "nur die Buchungen im Budget"
+    ]
+
+[<Tests>]
+let viewTests =
+    testList "Budget-Achse: Lesesichten" [
+        testCase "die Kontosicht trägt die Achse" <| fun () ->
+            Expect.isFalse (Ledger.QueryHandlers.ReadModel.toAccountView (account OutsideBudget)).OnBudget "außerhalb"
+            Expect.isTrue (Ledger.QueryHandlers.ReadModel.toAccountView (account InBudget)).OnBudget "im Budget"
+
+        testCase "die Kontenwahl übernimmt die Achse statt fest „im Budget“" <| fun () ->
+            let mirrored axis =
+                { account axis with Link = YnabMirrored (YnabAccountId (Guid.NewGuid())); Kind = BankAccount }
+            let outside = mirrored OutsideBudget
+            let inside = mirrored InBudget
+            let result = Ledger.QueryHandlers.ReadModel.budgetAccountsOf [ outside; inside ] Map.empty Map.empty
+            let onBudgetOf (a: LedgerAccount) =
+                match a.Link with
+                | YnabMirrored ynabId -> result |> List.tryFind (fun r -> r.Id = ynabId) |> Option.map (fun r -> r.OnBudget)
+                | BbOwned -> None
+            Expect.equal (onBudgetOf outside) (Some false) "außerhalb"
+            Expect.equal (onBudgetOf inside) (Some true) "im Budget"
+    ]

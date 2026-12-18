@@ -40,6 +40,7 @@ export function buildAccountsFixture(count = 40) {
     Kind: "LedgerBankAccount",
     YnabAccountId: null,
     Closed: false,
+    OnBudget: true,
   }));
   return { Accounts: accounts, DefaultAccountId: accounts[0].Id };
 }

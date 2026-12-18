@@ -104,7 +104,7 @@ let private freshAccount () : LedgerAccountId =
     global.Persistence.initializeDatabase ()
     initializeLedgerSchema ()
     let account = LedgerAccountId (Guid.NewGuid())
-    saveAccount { Id = account; Name = "Bargeld"; Kind = BankAccount; Link = BbOwned; Closed = false } |> run
+    saveAccount { Id = account; Name = "Bargeld"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false } |> run
     account
 
 let private seedRemoved (bodies: LedgerEventBody list) : EntryId =

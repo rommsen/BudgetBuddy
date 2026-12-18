@@ -84,9 +84,9 @@ let private observed (tag: int) (memo: string) (s: Spec) : LedgerEvent =
 
 let private ensureSchema () =
     initializeLedgerSchema ()
-    saveAccount { Id = accountA; Name = "Alpha R72"; Kind = BankAccount; Link = BbOwned; Closed = false }
+    saveAccount { Id = accountA; Name = "Alpha R72"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
     |> Async.RunSynchronously
-    saveAccount { Id = accountC; Name = "charlie R72"; Kind = BankAccount; Link = BbOwned; Closed = false }
+    saveAccount { Id = accountC; Name = "charlie R72"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
     |> Async.RunSynchronously
 
 let private seed (tag: int) (specs: Spec list) =

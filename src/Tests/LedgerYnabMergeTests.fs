@@ -564,7 +564,7 @@ let private incident () : Incident =
     let suffix = Guid.NewGuid().ToString("N").Substring(0, 8)
     let ynabAccount = YnabAccountId (Guid.NewGuid())
     let account = newLedgerAccountId ()
-    saveAccount { Id = account; Name = "Girokonto"; Kind = BankAccount; Link = YnabMirrored ynabAccount; Closed = false }
+    saveAccount { Id = account; Name = "Girokonto"; Kind = BankAccount; BudgetAxis = InBudget; Link = YnabMirrored ynabAccount; Closed = false }
     |> Async.RunSynchronously
     let budget = YnabBudgetId $"budget-nkwqb-{suffix}"
     let a =
@@ -604,7 +604,7 @@ let private cashIncident () : Incident =
     let suffix = Guid.NewGuid().ToString("N").Substring(0, 8)
     let ynabAccount = YnabAccountId (Guid.NewGuid())
     let account = newLedgerAccountId ()
-    saveAccount { Id = account; Name = "Bargeld"; Kind = BankAccount; Link = YnabMirrored ynabAccount; Closed = false }
+    saveAccount { Id = account; Name = "Bargeld"; Kind = BankAccount; BudgetAxis = InBudget; Link = YnabMirrored ynabAccount; Closed = false }
     |> Async.RunSynchronously
     let budget = YnabBudgetId $"budget-nnd2f-{suffix}"
     let a =
@@ -633,7 +633,7 @@ let private ingIncident () : Incident =
     let suffix = Guid.NewGuid().ToString("N").Substring(0, 8)
     let ynabAccount = YnabAccountId (Guid.NewGuid())
     let account = newLedgerAccountId ()
-    saveAccount { Id = account; Name = "Girokonto ING"; Kind = BankAccount; Link = YnabMirrored ynabAccount; Closed = false }
+    saveAccount { Id = account; Name = "Girokonto ING"; Kind = BankAccount; BudgetAxis = InBudget; Link = YnabMirrored ynabAccount; Closed = false }
     |> Async.RunSynchronously
     let budget = YnabBudgetId $"budget-jebte-{suffix}"
     let a =

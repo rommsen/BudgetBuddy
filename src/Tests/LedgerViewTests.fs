@@ -73,6 +73,7 @@ let private accountView (n: int) (name: string) : LedgerAccountView = {
     Id = accountId n
     Name = name
     Kind = LedgerBankAccount
+    OnBudget = true
     YnabAccountId = None
     Closed = false
 }

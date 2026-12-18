@@ -51,7 +51,7 @@ type private Accounts = {
 }
 
 let private saveMirrored (ledger: LedgerAccountId) (acc: YnabAccountId) (name: string) (closed: bool) (payee: string option) =
-    saveMirroredAccount { Id = ledger; Name = name; Kind = BankAccount; Link = YnabMirrored acc; Closed = closed } payee None
+    saveMirroredAccount { Id = ledger; Name = name; Kind = BankAccount; BudgetAxis = InBudget; Link = YnabMirrored acc; Closed = closed } payee None
     |> Async.RunSynchronously
 
 let private freshAccounts () : Accounts =

@@ -215,7 +215,7 @@ let retryPushWriteGuardTests =
 let private mirroredAccount () : Ledger.Domain.LedgerAccount * YnabAccountId =
     let ynab = YnabAccountId (Guid.NewGuid())
     let account : Ledger.Domain.LedgerAccount =
-        { Id = LedgerAccountId (Guid.NewGuid()); Name = $"Bar-{Guid.NewGuid()}"; Kind = Ledger.Domain.CashAccount
+        { Id = LedgerAccountId (Guid.NewGuid()); Name = $"Bar-{Guid.NewGuid()}"; Kind = Ledger.Domain.CashAccount; BudgetAxis = Ledger.Domain.InBudget
           Link = Ledger.Domain.YnabMirrored ynab; Closed = false }
     saveAccount account |> Async.RunSynchronously
     account, ynab

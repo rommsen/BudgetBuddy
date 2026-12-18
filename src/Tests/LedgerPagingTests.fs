@@ -183,7 +183,7 @@ let serverTests =
 
         testCase "LocallyRemoved verschiebt den Versatz der Seite nach vorn" <| fun () ->
             initializeLedgerSchema ()
-            saveAccount { Id = account; Name = "Konto Pg"; Kind = BankAccount; Link = BbOwned; Closed = false }
+            saveAccount { Id = account; Name = "Konto Pg"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
             |> Async.RunSynchronously
             // Neueste zuerst: 5, 4, 3, 2, 1.
             for n in 1..5 do

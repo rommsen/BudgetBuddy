@@ -94,7 +94,7 @@ let private withoutCategoryIds (acc: LedgerAccountId) (query: LedgerEntryPageQue
 
 let private freshAccount (n: int) : LedgerAccountId =
     let acc = accountOf n
-    saveAccount { Id = acc; Name = $"Konto {n} Sqk"; Kind = BankAccount; Link = BbOwned; Closed = false }
+    saveAccount { Id = acc; Name = $"Konto {n} Sqk"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
     |> Async.RunSynchronously
     acc
 

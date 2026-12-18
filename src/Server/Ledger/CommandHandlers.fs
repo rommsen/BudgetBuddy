@@ -207,6 +207,7 @@ let private syncAccounts
                         // v1 spiegelt ausschliesslich Bankkonten (ADR 0016); Bar und
                         // Wertpapierkonto entstehen nicht aus dem Spiegel.
                         Kind = BankAccount
+                        BudgetAxis = InBudget
                         Link = YnabMirrored observed.AccountId
                         Closed = observed.Closed || observed.Deleted
                     }

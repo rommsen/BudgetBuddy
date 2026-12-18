@@ -395,8 +395,8 @@ let headerTests =
 
         testCase "die Zeile unter dem Titel: Konto oder Alle Konten, Saldo, Stand des Spiegels" <| fun () ->
             let accounts: LedgerAccountView list =
-                [ { Id = Guid.Parse "0195e900-0000-7000-8000-000000000001"; Name = "Girokonto"; YnabAccountId = None; Closed = false; Kind = LedgerBankAccount }
-                  { Id = Guid.Parse "0195e900-0000-7000-8000-000000000002"; Name = "Bar"; YnabAccountId = None; Closed = false; Kind = LedgerBankAccount } ]
+                [ { Id = Guid.Parse "0195e900-0000-7000-8000-000000000001"; Name = "Girokonto"; YnabAccountId = None; Closed = false; Kind = LedgerBankAccount; OnBudget = true }
+                  { Id = Guid.Parse "0195e900-0000-7000-8000-000000000002"; Name = "Bar"; YnabAccountId = None; Closed = false; Kind = LedgerBankAccount; OnBudget = true } ]
             let balances =
                 Success [
                     { AccountId = accounts.[0].Id; Balance = eur 2418.07m }

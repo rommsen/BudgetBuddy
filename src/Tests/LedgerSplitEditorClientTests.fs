@@ -293,6 +293,7 @@ let transferTargetTests =
                     [ { Id = (entryOf 1).AccountId
                         Name = "Girokonto"
                         Kind = LedgerBankAccount
+                        OnBudget = true
                         YnabAccountId = Some own.Id
                         Closed = false } ]
                   DefaultAccountId = None }

@@ -116,7 +116,7 @@ let private ev (entryId: EntryId) (actor: Actor) (body: LedgerEventBody) : Ledge
 
 let private freshAccount (name: string) : LedgerAccountId =
     let id = LedgerAccountId (Guid.NewGuid())
-    saveAccount { Id = id; Name = name; Kind = BankAccount; Link = BbOwned; Closed = false } |> run
+    saveAccount { Id = id; Name = name; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false } |> run
     id
 
 let private comdirectImport (account: LedgerAccountId) (amount: decimal) : LedgerEvent list =

@@ -651,8 +651,8 @@ let regressions =
             let outcome = { amountOutcome -42.80m -80m with CounterpartEntryId = Some (Guid.NewGuid ()) }
             let accounts : LedgerAccountsView =
                 { Accounts =
-                    [ { Id = account; Name = "Giro"; Kind = LedgerBankAccount; YnabAccountId = None; Closed = false }
-                      { Id = otherAccount; Name = "Tagesgeld"; Kind = LedgerBankAccount; YnabAccountId = Some (YnabAccountId transferYnabAccount); Closed = false } ]
+                    [ { Id = account; Name = "Giro"; Kind = LedgerBankAccount; OnBudget = true; YnabAccountId = None; Closed = false }
+                      { Id = otherAccount; Name = "Tagesgeld"; Kind = LedgerBankAccount; OnBudget = true; YnabAccountId = Some (YnabAccountId transferYnabAccount); Closed = false } ]
                   DefaultAccountId = None }
             let _, sent =
                 single transfer (AmountSet (rowA.Id, Ok outcome)) (fun m ->

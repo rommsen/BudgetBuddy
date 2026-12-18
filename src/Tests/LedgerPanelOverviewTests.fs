@@ -21,8 +21,8 @@ let private giro = Guid.Parse "0195cc00-0000-7000-8000-00000000b001"
 let private ing = Guid.Parse "0195cc00-0000-7000-8000-00000000b002"
 
 let private accounts : LedgerAccountView list =
-    [ { Id = giro; Name = "Girokonto"; Kind = LedgerBankAccount; YnabAccountId = None; Closed = false }
-      { Id = ing; Name = "Tagesgeld"; Kind = LedgerBankAccount; YnabAccountId = None; Closed = false } ]
+    [ { Id = giro; Name = "Girokonto"; Kind = LedgerBankAccount; OnBudget = true; YnabAccountId = None; Closed = false }
+      { Id = ing; Name = "Tagesgeld"; Kind = LedgerBankAccount; OnBudget = true; YnabAccountId = None; Closed = false } ]
 
 let private balances = Success [ { AccountId = giro; Balance = eur -12.5m }; { AccountId = ing; Balance = eur 1000m } ]
 

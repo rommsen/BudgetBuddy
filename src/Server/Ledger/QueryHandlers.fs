@@ -76,6 +76,7 @@ module ReadModel =
                 | YnabMirrored ynabId -> Some ynabId
                 | BbOwned -> None
             Closed = account.Closed
+            OnBudget = account.BudgetAxis = InBudget
         }
 
     /// Welches Konto die Seite ohne Zutun zeigt: das gespiegelte YNAB-Standardkonto,
@@ -222,7 +223,7 @@ module ReadModel =
     /// Die Kontenwahl (`getBudgetAccounts`, ledger-a7k4t, ADR 0111 Punkt 11): die offenen gespiegelten Konten des
     /// Kassenbuchs in der Folge von YNABs Kontenliste beim letzten Spiegel-Lauf (`positions`), Konten ohne Stelle
     /// (seit dem Bau noch nicht gespiegelt) dahinter in der Folge von `accounts` (nach Name). Mit dem Stand aus dem
-    /// Kassenbuch. Jedes Konto gilt als Budget-Konto (ADR 0107 Nachtrag Punkt 2). Ein BB-eigenes Konto hat keine
+    /// Kassenbuch. `OnBudget` kommt aus der Budget-Achse des Kontos (ADR 0117 Punkt 1). Ein BB-eigenes Konto hat keine
     /// YNAB-Konto-Id und fehlt. Rein.
     let budgetAccountsOf
         (accounts: LedgerAccount list)
@@ -244,7 +245,7 @@ module ReadModel =
                     Id = ynabId
                     Name = a.Name
                     Balance = balances |> Map.tryFind id |> Option.defaultValue { Amount = 0m; Currency = "EUR" }
-                    OnBudget = true
+                    OnBudget = a.BudgetAxis = InBudget
                     Closed = false
                 }
             | BbOwned -> None)
@@ -1072,7 +1073,8 @@ let getCategoryMonthlyActivity (categoryId: YnabCategoryId) (firstDays: DateTime
 
 /// Die Netto-Aktivität mehrerer Kategorien in den Monaten ab `firstDays` (aufsteigend), in einer Abfrage für
 /// alle (budgeting-p2zr6, Targets prüfen). Je Kategorie wie `monthlyActivity`, also mit Split-Anteil und ohne
-/// Überträge. Eine Kategorie ohne Buchung fehlt in der Map.
+/// Überträge. Eine Kategorie ohne Buchung fehlt in der Map. Buchungen auf einem Konto außerhalb des Budgets (Budget-Achse,
+/// ADR 0117 Punkt 1) zählen nicht; ein Konto ohne Zeile in `ledger_accounts` zählt wie eines im Budget.
 let getMonthlyActivityByCategory (categoryIds: Guid list) (firstDays: DateTime list) : Async<Map<Guid, (DateTime * Money) list>> =
     async {
         match firstDays, categoryIds with
@@ -1082,7 +1084,11 @@ let getMonthlyActivityByCategory (categoryIds: Guid list) (firstDays: DateTime l
             let first = List.min firstDays
             let last = List.max firstDays
             let lastDay = DateTime(last.Year, last.Month, DateTime.DaysInMonth(last.Year, last.Month))
-            let! entries = Ledger.Persistence.loadCategoriesEntries categoryIds first lastDay
+            let! loaded = Ledger.Persistence.loadCategoriesEntries categoryIds first lastDay
+            let! accounts = Ledger.Persistence.loadAccounts ()
+            let outsideBudget =
+                accounts |> List.filter (fun a -> a.BudgetAxis = OutsideBudget) |> List.map (fun a -> a.Id) |> Set.ofList
+            let entries = loaded |> List.filter (fun e -> not (Set.contains e.AccountId outsideBudget))
             return
                 categoryIds
                 |> List.distinct

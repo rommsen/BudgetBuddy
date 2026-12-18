@@ -570,7 +570,7 @@ let routeEntryTests =
     let detailId (model: Model) = model.DetailFor |> Option.map (fun e -> e.Id)
     let otherAccount = Guid.NewGuid()
     let accountView (id: Guid) (name: string) : LedgerAccountView =
-        { Id = id; Name = name; Kind = LedgerBankAccount; YnabAccountId = None; Closed = false }
+        { Id = id; Name = name; Kind = LedgerBankAccount; OnBudget = true; YnabAccountId = None; Closed = false }
     let accounts : LedgerAccountsView =
         { Accounts = [ accountView (entry 7).AccountId "Konto A"; accountView otherAccount "Konto B" ]
           DefaultAccountId = Some otherAccount }

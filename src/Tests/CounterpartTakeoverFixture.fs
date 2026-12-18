@@ -19,7 +19,7 @@ type SeededPair = {
 /// Legt ein Kassenbuch-Konto mit YNAB-Konto und Namen an, damit Historie und Übertrags-Ziel einen Namen finden.
 let saveAccount (id: LedgerAccountId) (ynab: YnabAccountId) (name: string) : unit =
     Ledger.Persistence.initializeLedgerSchema ()
-    Ledger.Persistence.saveMirroredAccount { Id = id; Name = name; Kind = BankAccount; Link = YnabMirrored ynab; Closed = false } None None
+    Ledger.Persistence.saveMirroredAccount { Id = id; Name = name; Kind = BankAccount; BudgetAxis = InBudget; Link = YnabMirrored ynab; Closed = false } None None
     |> run
 
 /// Schreibt den Übertrag in einem Anhängen: Entstehung der Partnerseite als ING-Import über `amount` am `day`, dann

@@ -20,7 +20,7 @@ let private categoryOf (n: int) = YnabCategoryId (Guid.Parse $"5f0a0a0a-0000-700
 
 let private freshAccount (n: int) : LedgerAccountId =
     let acc = LedgerAccountId (accountGuid n)
-    saveAccount { Id = acc; Name = $"Konto {n} Spc"; Kind = BankAccount; Link = BbOwned; Closed = false }
+    saveAccount { Id = acc; Name = $"Konto {n} Spc"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
     |> Async.RunSynchronously
     acc
 

@@ -128,6 +128,7 @@ let queryTests =
                 { Id = named
                   Name = "Giro M1bce"
                   Kind = BankAccount
+                  BudgetAxis = InBudget
                   Link = BbOwned
                   Closed = false }
             |> Async.RunSynchronously

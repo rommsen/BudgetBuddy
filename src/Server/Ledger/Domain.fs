@@ -17,12 +17,19 @@ open Server.PayeeFormatting
 // Konto (reiner Zustand, keine Historie in v1)
 // ============================================
 
-/// Die Art eines Kontos (ADR 0016). Orthogonal zur Verknuepfung; in v1 wird nur
-/// `BankAccount` benutzt, die anderen Arten sind modelliert, aber ohne Instanz.
+/// Die Art eines Kontos (ADR 0016, ADR 0117 Punkt 1): Bankkonto, Bar, Wertpapierkonto. Orthogonal zur Verknuepfung
+/// und zur Budget-Achse; ein Wertpapierkonto kann im Budget oder außerhalb liegen, eine eigene Art „mit Budget-Geld“
+/// gibt es nicht. Der Spiegel legt nur `BankAccount` an.
 type AccountKind =
     | BankAccount
     | CashAccount
     | SecuritiesAccount
+
+/// Die Budget-Achse eines Kontos (ADR 0117 Punkt 1), orthogonal zu Art und Verknüpfung: im Budget oder außerhalb.
+/// Ein Konto außerhalb des Budgets (etwa ein Depot als Vermögen) zählt nicht in die Aktivität der Kategorien.
+type BudgetAxis =
+    | InBudget
+    | OutsideBudget
 
 /// Die Verknuepfung eines Kontos (ADR 0016): gespiegelt aus YNAB oder BB-eigen.
 /// "BB-eigen" hat in v1 keine Instanz, bleibt aber Teil des Modells.
@@ -36,6 +43,7 @@ type LedgerAccount = {
     Id: LedgerAccountId
     Name: string
     Kind: AccountKind
+    BudgetAxis: BudgetAxis
     Link: AccountLink
     Closed: bool
 }
