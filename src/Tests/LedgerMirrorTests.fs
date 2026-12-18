@@ -688,6 +688,23 @@ let mirrorRunTests =
                 afterFirst.Length
                 "die Erstbefuellung ist idempotent (ADR 0015)"
 
+        // Review-Fund zu ledger-r1w23 (ADR 0117 Punkt 1): `saveMirroredAccount` schreibt `on_budget` bei jedem Lauf neu.
+        // Der Lauf muss die Budget-Achse eines bestehenden Kontos übernehmen, nie auf „im Budget“ zurücksetzen.
+        testCase "ein Spiegel-Lauf lässt ein bestehendes Konto außerhalb des Budgets außerhalb" <| fun () ->
+            let budgetId = Run.budget "budget-achse-bleibt"
+            let ynabAcc = YnabAccountId (Guid.NewGuid())
+            let obs = { observation "budget-achse-bleibt-1" with AccountId = ynabAcc }
+
+            Run.run 4 budgetId (Run.fetchers 20L [ obs ]) |> Run.expectOk |> ignore
+            let created = findAccountByYnabAccountId ynabAcc |> Async.RunSynchronously |> Option.get
+            Expect.equal created.BudgetAxis InBudget "ein neues gespiegeltes Konto steht im Budget"
+            saveAccount { created with BudgetAxis = OutsideBudget } |> Async.RunSynchronously
+
+            Run.run 5 budgetId (Run.fetchers 21L [ obs ]) |> Run.expectOk |> ignore
+
+            let after = findAccountByYnabAccountId ynabAcc |> Async.RunSynchronously |> Option.get
+            Expect.equal after.BudgetAxis OutsideBudget "die Achse bleibt nach dem Lauf außerhalb"
+
         // ============================================
         // Kategorie-Stammdaten-Abruf (ADR 0039): bestes Bemühen, kein Zähler
         // ============================================

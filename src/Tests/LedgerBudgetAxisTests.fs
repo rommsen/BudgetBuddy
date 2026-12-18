@@ -64,6 +64,21 @@ let private balanceOf (accountId: LedgerAccountId) : Money option =
     |> List.tryFind (fun b -> b.AccountId = id)
     |> Option.map (fun b -> b.Balance)
 
+/// Drei Buchungen derselben neuen Kategorie ab `day`: -30 im Budget, -500 außerhalb, -4 auf einem Konto ohne Zeile in
+/// `ledger_accounts`. Liefert Kategorie, das Konto im Budget und das Konto ohne Zeile.
+let private seedThreeBookings (day: DateTime) : Guid * LedgerAccount * LedgerAccountId =
+    let outside = account OutsideBudget
+    let inside = account InBudget
+    saveAccount outside |> run
+    saveAccount inside |> run
+    let categoryId = Guid.NewGuid()
+    let category = Some { CategoryId = YnabCategoryId categoryId; CategoryName = "Kategorie R1w23" }
+    let unknownAccount = LedgerAccountId (Guid.NewGuid())
+    seedObserved (observed inside.Id day -30m category) |> ignore
+    seedObserved (observed outside.Id (day.AddDays 1.0) -500m category) |> ignore
+    seedObserved (observed unknownAccount (day.AddDays 2.0) -4m category) |> ignore
+    categoryId, inside, unknownAccount
+
 [<CLIMutable>]
 type private OnBudgetRow = { name: string; on_budget: int64 }
 
@@ -149,6 +164,39 @@ let storedAxisTests =
                 (Map.tryFind categoryId activity)
                 (Some [ DateTime(2061, 5, 1), eur -34m ])
                 "nur die Buchungen im Budget"
+
+        // Review-Fund zu ledger-r1w23: die Verlaufs-Aktivität einer Kategorie (Budgeting, `LoadMonthlyActivity`) und
+        // das Kategorie-Detail zählten Buchungen auf einem Konto außerhalb des Budgets noch mit.
+        testCase "eine Buchung auf einem Konto außerhalb fehlt in der Monats-Aktivität einer Kategorie" <| fun () ->
+            initialize ()
+            let categoryId, _, _ = seedThreeBookings (utc 2061 6 6)
+
+            let activity =
+                Ledger.QueryHandlers.getCategoryMonthlyActivity (YnabCategoryId categoryId) [ DateTime(2061, 6, 1) ]
+                |> run
+            Expect.equal activity [ DateTime(2061, 6, 1), eur -34m ] "nur die Buchungen im Budget"
+
+        testCase "eine Buchung auf einem Konto außerhalb fehlt im Kategorie-Detail" <| fun () ->
+            initialize ()
+            let categoryId, inside, unknownAccount = seedThreeBookings (utc 2061 7 6)
+
+            let rows =
+                Ledger.QueryHandlers.getCategoryMonthEntries (YnabCategoryId categoryId) (DateTime(2061, 7, 1)) |> run
+            let (LedgerAccountId insideId) = inside.Id
+            let (LedgerAccountId unknownId) = unknownAccount
+            Expect.equal
+                (rows |> List.map (fun r -> r.AccountId, r.Amount) |> List.sortBy (fun (_, a) -> a.Amount))
+                [ insideId, eur -30m; unknownId, eur -4m ]
+                "nur die Buchungen im Budget, das Konto ohne Zeile bleibt drin"
+    ]
+
+[<Tests>]
+let columnTests =
+    testList "Budget-Achse: Spalte on_budget" [
+        testCase "1 ist im Budget, 0 außerhalb, ein anderer Wert scheitert laut statt still im Budget" <| fun () ->
+            Expect.equal (budgetAxisFromInt 1L) InBudget "1"
+            Expect.equal (budgetAxisFromInt 0L) OutsideBudget "0"
+            Expect.throws (fun () -> budgetAxisFromInt 2L |> ignore) "2 wird nicht geraten"
     ]
 
 [<Tests>]

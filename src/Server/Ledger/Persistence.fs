@@ -69,6 +69,18 @@ let private accountKindFromText =
     | "SecuritiesAccount" -> SecuritiesAccount
     | other -> failwith $"Unbekannte Kontoart: {other}"
 
+/// Die Budget-Achse in der Spalte `on_budget` (ADR 0117 Punkt 1): 1 im Budget, 0 außerhalb.
+let private budgetAxisToInt =
+    function
+    | InBudget -> 1L
+    | OutsideBudget -> 0L
+
+let internal budgetAxisFromInt =
+    function
+    | 1L -> InBudget
+    | 0L -> OutsideBudget
+    | other -> failwith $"Unbekannte Budget-Achse in on_budget: {other}"
+
 // ============================================
 // Schema
 // ============================================
@@ -884,7 +896,7 @@ let private rowToAccount (row: AccountRow) : LedgerAccount =
         Id = LedgerAccountId (Guid.Parse row.id)
         Name = row.name
         Kind = accountKindFromText row.kind
-        BudgetAxis = if row.on_budget = 0L then OutsideBudget else InBudget
+        BudgetAxis = budgetAxisFromInt row.on_budget
         Link =
             match row.link_kind, toOption row.ynab_account_id with
             | "YnabMirrored", Some id -> YnabMirrored (YnabAccountId (Guid.Parse id))
@@ -3052,7 +3064,7 @@ let saveMirroredAccount (account: LedgerAccount) (transferPayeeId: string option
                     link_kind = linkKind
                     ynab_account_id = ynabAccountId
                     closed = (if account.Closed then 1 else 0)
-                    on_budget = (match account.BudgetAxis with InBudget -> 1 | OutsideBudget -> 0)
+                    on_budget = budgetAxisToInt account.BudgetAxis
                     transfer_payee_id = Option.toObj transferPayeeId
                     ynab_position = ynabPosition |> Option.map int64 |> Option.toNullable
                 |}
