@@ -59,6 +59,8 @@ PENDING_DOCUMENT = b"<Document>erfundene Vormerkung</Document>"
 # Antworten auf HKWPD: der erste Teil mit Aufsetzpunkt (3040), der zweite ohne.
 WPD_PART_1 = FakeMessage(hirms=[response("3040", "Es liegen weitere Informationen vor.")], hiwpd=[MT535_PART_1])
 WPD_PART_2 = FakeMessage(hirms=[response("0020", "Auftrag ausgeführt.")], hiwpd=[MT535_PART_2])
+WPD_PART_2_REJECTED = FakeMessage(hirms=[response("9210", "Auftrag abgelehnt, erfundener Testtext.")],
+                                  hiwpd=[MT535_PART_2])
 WPD_REJECTED = FakeMessage(hirms=[response("9210", "Auftrag abgelehnt, erfundener Testtext.")])
 WPD_EMPTY = FakeMessage(hirms=[response("0020", "Auftrag ausgeführt.")])
 # Ein Depot hat keine IBAN; gewählt wird es über die Kontonummer.
@@ -441,6 +443,14 @@ class HoldingsTests(unittest.TestCase):
         self.assertEqual(result.parts, ())
         self.assertEqual([f.code for f in result.order], ["9210"])
 
+    def test_a_rejection_after_all_parts_is_a_rejection_not_holdings(self):
+        # Alle Teile sind da, aber die Bank lehnt ab (9xxx); dann wirft python-fints, und das darf nicht geschluckt werden.
+        with self.assertNoLogs(LOGGER_NAME, level="WARNING"):
+            result = fetch_holdings(wpd=(WPD_PART_1, WPD_PART_2_REJECTED), wpd_error=FinTSClientError("abgelehnt"))
+        self.assertFalse(result.depot_found)
+        self.assertEqual(result.parts, ())
+        self.assertEqual([f.code for f in result.order], ["3040", "9210"])
+
     def test_an_empty_depot_is_found_without_parts(self):
         result = fetch_holdings(wpd=(WPD_EMPTY,), positions=[])
         self.assertTrue(result.depot_found)
@@ -525,6 +535,15 @@ class HoldingsSectionTests(unittest.TestCase):
         recorder.record(self._message("0020", b"nachher"), internal_send=False)
         self.assertEqual(recorder.holdings_parts, [MT535_PART_1, MT535_PART_2])
         self.assertTrue(recorder.holdings_complete)
+
+    def test_an_answer_without_hiwpd_leaves_completeness_unchanged(self):
+        # Nach einem Teil mit Aufsetzpunkt steht noch etwas aus; eine Antwort ohne HIWPD ändert daran nichts.
+        recorder = FeedbackRecorder()
+        with recorder.holdings_section():
+            recorder.record(self._message("3040", MT535_PART_1), internal_send=False)
+            recorder.record(self._message("0020"), internal_send=False)
+        self.assertEqual(recorder.holdings_parts, [MT535_PART_1])
+        self.assertFalse(recorder.holdings_complete)
 
     def test_the_recording_client_hands_hiwpd_to_the_recorder(self):
         recorder = FeedbackRecorder()

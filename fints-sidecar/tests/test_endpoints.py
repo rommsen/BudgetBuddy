@@ -89,6 +89,16 @@ class HoldingsTests(unittest.TestCase):
         self.assertEqual(body, load_contract("holdings-depot-unbekannt.json"))
         self.assertEqual(fake.calls, [("holdings", TEST_USER, TEST_PIN, OTHER_DEPOT)])
 
+    def test_rejected_hkwpd_matches_contract_as_rejection_not_unknown_depot(self):
+        # `depotFound` ist `false` wie beim unbekannten Depot; die 9210 in `order` macht es zur Ablehnung.
+        rejected = HoldingsResult(dialog=DIALOG_OK, order=(Feedback("9210", "Auftrag abgelehnt, erfundener Testtext."),))
+        fake = FakeBank(holdings_result=rejected)
+        with RunningSidecar(FakeFactory(fake)) as sidecar:
+            status, body, _ = sidecar.post("/v1/holdings", holdings_body())
+        self.assertEqual(status, 200)
+        self.assertEqual(body, load_contract("holdings-abgelehnt.json"))
+        self.assertEqual(fake.logins, 1)
+
     def test_login_rejection_matches_contract_with_one_login(self):
         fake = FakeBank(holdings_result=HoldingsResult(dialog=REJECTED_9942, order=()))
         with RunningSidecar(FakeFactory(fake)) as sidecar:

@@ -17,7 +17,10 @@ Vorzeichen als Text, Währung und Buchungsdatum des Saldos. Eine Antwort ohne `b
 
 `/v1/holdings` (ADR 0117 Punkt 4) liefert den Depotbestand aus HKWPD als rohes MT535: je Antwortsegment HIWPD ein
 Teil in `parts`, unverändert als Base64, in der Reihenfolge der Aufsetzpunkte. Das Depot hat keine IBAN, die Anfrage
-nennt es per Depotnummer. `depotFound` ist `false`, wenn die Bank kein Konto mit dieser Nummer kennt.
+nennt es per Depotnummer. `depotFound` ist `false` und `parts` leer, wenn die Bank kein Konto mit dieser Nummer kennt
+oder den Abruf vor dem Dialogende ablehnt (wie `accountFound` bei `/v1/statements`). Beides unterscheidet erst der
+Blick in die Rückmeldungen: eine 9xxx in `order` (etwa 9210 auf HKWPD) oder bei `sync`/`init` in `dialog` ist eine
+Ablehnung, kein unbekanntes Depot.
 
 Ein Fehlerrumpf trägt nur einen Code, einen festen Satz und Codes, nie Werte aus der Anfrage oder Text einer Ausnahme.
 """

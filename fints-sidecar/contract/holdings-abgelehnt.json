@@ -1,0 +1,27 @@
+{
+  "dialog": [
+    {
+      "code": "0010",
+      "text": "Nachricht entgegengenommen.",
+      "stage": "init"
+    },
+    {
+      "code": "0020",
+      "text": "Dialoginitialisierung erfolgreich.",
+      "stage": "init"
+    },
+    {
+      "code": "0100",
+      "text": "Dialog beendet.",
+      "stage": "end"
+    }
+  ],
+  "order": [
+    {
+      "code": "9210",
+      "text": "Auftrag abgelehnt, erfundener Testtext."
+    }
+  ],
+  "depotFound": false,
+  "parts": []
+}
