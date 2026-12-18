@@ -351,6 +351,15 @@ module Transitions =
 module Lift =
     let card = "transition-all duration-150 ease-out hover:shadow-card-lift motion-safe:hover:-translate-y-[3px] motion-safe:active:translate-y-0 motion-safe:active:scale-[0.99]"
 
+/// Hover einer Zeile, die als Ganzes klickbar ist, wie die Zeilen in „Braucht dich“ (`Detail.overviewRowButton`,
+/// design-system-r7e1m): Fläche `surface-hover`, Übergang der Farbe. Tailwinds `hover:` gilt nur unter
+/// `@media (hover: hover)`, am Handy bleibt die Zeile, wie sie ist.
+module RowHover =
+    let row = "touch-manipulation hover:bg-surface-hover transition-colors"
+    /// Für eine Zeile, die selbst schon auf `surface-hover` steht (Gruppenkopf des Budgets, `ListRoles.budgetGroupHead`):
+    /// eine Stufe weiter auf `surface-hover-strong`, sonst sähe man das Hover nicht.
+    let onHoverSurface = "touch-manipulation hover:bg-surface-hover-strong transition-colors"
+
 // ============================================
 // Responsive Breakpoints (for reference)
 // ============================================

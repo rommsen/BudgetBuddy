@@ -338,15 +338,33 @@ let private rowHeader (layout: Layout) (row: Row) : ReactElement =
                 else
                     $"flex w-full min-w-0 items-center gap-1.5 min-h-[48px] md:min-h-0 text-left cursor-pointer touch-manipulation {FontSizes.compact} font-semibold text-text-primary"
             )
-            prop.onClick (fun _ -> onToggle ())
+            // Die Kopfzelle klappt selbst auch (Innenabstand neben dem Knopf); der Klick auf den Knopf zählt nur einmal.
+            prop.onClick (fun e ->
+                e.stopPropagation ()
+                onToggle ())
             prop.children [
                 foldChevron isOpen
                 Html.span [ prop.className "min-w-0 truncate"; prop.text row.Label ]
             ]
         ]
+    // Kopf eines Abschnitts oder einer Gruppe: die ganze Zelle klappt und hebt sich am PC wie eine Zeile in „Braucht
+    // dich“, auch der Innenabstand neben dem Knopf (design-system-r7e1m). `surface-hover` ist deckend, die feste
+    // Spalte bleibt beim seitlichen Scrollen zu.
+    let foldToggle =
+        match row.Kind with
+        | Section (_, onToggle)
+        | Group (_, onToggle) -> Some onToggle
+        | _ -> None
     Html.th [
         prop.scope "row"
-        prop.className $"{sticky} {background} border-b border-border-subtle"
+        prop.className (
+            match foldToggle with
+            | Some _ -> $"{sticky} {background} border-b border-border-subtle cursor-pointer {RowHover.row}"
+            | None -> $"{sticky} {background} border-b border-border-subtle"
+        )
+        match foldToggle with
+        | Some onToggle -> prop.onClick (fun _ -> onToggle ())
+        | None -> ()
         prop.children [
             match row.Kind with
             | Section (isOpen, onToggle) -> toggle isOpen onToggle true

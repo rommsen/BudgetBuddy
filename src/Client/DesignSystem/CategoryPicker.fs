@@ -684,8 +684,9 @@ let private Content (input: ContentProps) =
                             prop.children [
                                 Html.button [
                                     prop.type' "button"
-                                    // Am Handy 48 px Trefferfläche wie jede Zeile im Sheet (§4, ledger-ea70s), ab md kompakt.
-                                    prop.className $"w-full flex items-center justify-between py-2 {TouchTargets.mobileMinHeight} md:min-h-0 {Colors.textSecondary} {FontSizes.xs} font-semibold"
+                                    // Am Handy 48 px Trefferfläche wie jede Zeile im Sheet (§4, ledger-ea70s), ab md kompakt. Am PC Hover wie in
+                                    // „Braucht dich“ (design-system-r7e1m).
+                                    prop.className $"w-full flex items-center justify-between py-2 {TouchTargets.mobileMinHeight} md:min-h-0 {Colors.textSecondary} {FontSizes.xs} font-semibold {RowHover.row}"
                                     prop.onMouseDown (fun e -> e.preventDefault ())
                                     prop.onClick (fun _ -> setHiddenExpanded (not hiddenExpanded))
                                     prop.children [
