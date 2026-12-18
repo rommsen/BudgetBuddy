@@ -54,3 +54,8 @@ erfasste Barbuchung trägt `BB:<EntryId>`, dazu jede gespiegelte YNAB-Buchung mi
 `Cleared`/`Reconciled`; eine `importid` allein zählt nicht. Comdirect- und ING-Importe tragen immer ihre eigene
 Verknüpfung. Folge: Eine alte Bankbuchung, die vor dem BB-Import nur über YNAB kam, zählt als bestätigt, wenn sie in YNAB
 `Cleared` oder `Reconciled` ist. Die Task erlaubte diese Einengung ausdrücklich; Roman sieht sie in der Prüfliste.
+
+## Nachtrag 2026-12-18 (ADR 0117): Depot-Konten mit Bankstand (zu Punkt 1)
+Für Wertpapierkonten ist der Bankstand die Summe der Positionswerte des jüngsten Depotbestands, der auf das Konto
+entfällt. Damit zeigt der Bankvergleich auch Depot-Konten; zwischen zwei monatlichen Bewertungen zeigt er die Lücke
+zum Kurswert. Gebaut wird das mit banking-import-rrvwj.

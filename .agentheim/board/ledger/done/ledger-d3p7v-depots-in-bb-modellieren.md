@@ -1,7 +1,7 @@
 ---
 id: ledger-d3p7v
 title: "Depots in BB modellieren: ADR 0117 nachziehen (Nachträge zu ADR 0016, 0102, 0103, 0114, Vision, Context-Map, READMEs, Fahrplan); Bau in 13 Tasks"
-status: todo
+status: done
 type: chore
 context: ledger
 created: 2026-12-18
@@ -60,11 +60,11 @@ Nachzuziehen:
 - [x] Weg zum Glattziehen des Extra-Kontos entschieden, Bau-Task `ledger-tfcyr`.
 - [x] Bau-Tasks angelegt (13, siehe oben). Die Skizzen gehören in die Bau-Tasks `banking-import-h6qw5`,
       `ledger-qj7tk` und `ledger-xk67j` (Ablage unter deren Id), nicht in diese Task.
-- [ ] Nachträge in ADR 0016, 0102, 0103 und 0114 mit Verweis auf ADR 0117.
-- [ ] Vision und Context-Map wie unter „Nachzuziehen“ 3 und 4.
-- [ ] README `ledger` per README_DELTA, `npm run check:readme-delta -- --bc ledger --delta <datei>` endet mit Exit 0.
-- [ ] Fahrplan-Zeile ersetzt, `grep -n "bis dahin kein Ticket" .agentheim/knowledge/fahrplan.md` findet die alte Zeile nicht mehr.
-- [ ] `grep -rn "Depots als Vermögen sind kein Konto" .agentheim/knowledge` trifft nur noch ADR 0016 mit Nachtrag.
+- [x] Nachträge in ADR 0016, 0102, 0103 und 0114 mit Verweis auf ADR 0117.
+- [x] Vision und Context-Map wie unter „Nachzuziehen“ 3 und 4.
+- [x] README `ledger` per README_DELTA, `npm run check:readme-delta -- --bc ledger --delta <datei>` endet mit Exit 0.
+- [x] Fahrplan-Zeile ersetzt, `grep -n "bis dahin kein Ticket" .agentheim/knowledge/fahrplan.md` findet die alte Zeile nicht mehr.
+- [x] `grep -rn "Depots als Vermögen sind kein Konto" .agentheim/knowledge` trifft nur noch ADR 0016 mit Nachtrag.
 
 ## Notes
 **Ursprünglicher Spike** (bis 2026-12-18): Research, Struktur, Bewertung, Glattziehen, mehrere Depots, Ort im Kontextmodell und Skizzen. Die Fragen sind beantwortet, siehe ADR 0117 und die Befunde unten.
@@ -108,3 +108,40 @@ EODHD persönlich 19,99 € im Monat. Für ING-Positionen liefert HKWPD den Kurs
 Context-Map-Seed `wealth`, Fahrplan „Etappe 4 Punkt 5“ (Abgleich und ETF) und „Net Worth“.
 
 Keine echten Bestände, ISINs oder Beträge ins Repo (öffentlich).
+
+## Outcome
+
+Erledigt 2026-12-19 vom Conductor (reine `.agentheim/`-Texte, kein Code, kein Worker).
+- Nachträge mit Verweis auf ADR 0117 in ADR 0016 (Kontenmodell, Bewertung, Nachtrag 2026-12-06 aufgehoben), 0102
+  (Endpunkt `/v1/holdings`), 0103 (Reihenfolge Konten, Depots, Comdirect) und 0114 (Depot-Konten mit Bankstand).
+- Vision: Non-goal „Depot-Vermögenssicht“ gestrichen und als Ziel vermerkt; Open question Kursquelle gelöst; neue Open
+  question „Consors-Depot“ (Sonde banking-import-krjey).
+- Context-Map: Seed `wealth` gestrichen; „ledger → Kursquelle (extern)“ ersetzt durch „banking-import → ledger:
+  Depotbestand“; Actor Kursquelle beim Kassenbuch ersetzt.
+- README `ledger`: Konto-Eintrag und „Upstream of“ schon mit ledger-r1w23; hier zehn Handänderungen (Purpose, Actors,
+  Bewertung, KontoBewerten, StückzahlPflegen, Beziehung zu banking-import, Open question Kursquelle).
+  `node scripts/readme-delta-check.mjs --bc ledger --delta [] --hand <pairs>` endet mit Exit 0, „Ganz nachlesen“ ohne Einträge.
+- Fahrplan: Zeile „ING-Depot per FinTS … bis dahin kein Ticket“ ersetzt durch die Kette der Bau-Tasks; Net-Worth-Zeile
+  verweist auf ledger-xk67j.
+
+Handänderungen:
+- ALT: die YNAB nicht führen kann (Wertpapierkonto mit Budget-Geld). Es ist das Gedächtnis, das
+  NEU: die YNAB nicht führen kann (Wertpapierkonten, ADR 0117). Es ist das Gedächtnis, das
+- ALT: - **Roman** — liest pro Konto und gesamt, bearbeitet Buchungen nach (v2), pflegt die
+  NEU: - **Roman** — liest pro Konto und gesamt, bearbeitet Buchungen nach (v2), ordnet Käufe und
+- ALT:   Stückzahl des Wertpapierkontos.
+  NEU:   Verkäufe von Wertpapieren als Übertrag zu (ADR 0117 Punkt 8).
+- ALT: - **Kursquelle** — liefert den Kurs für die Bewertung (monatlich reicht).
+  NEU: - **Depotbestand aus `banking-import`** — liefert Stückzahl, Kurs und Kurszeitpunkt für die Bewertung (ADR 0117 Punkt 4 und 6); eine externe Kursquelle gibt es nicht. Übergeben wird er erst mit banking-import-rrvwj, heute kommt noch kein Depotbestand an.
+- ALT: - **Bewertung** — Wert eines Wertpapierkontos mit Budget-Geld: **Stückzahl mal Kurs**.
+  NEU: - **Bewertung** — Wert eines Wertpapierkontos: **Stückzahl mal Kurs** aus dem Depotbestand des Bankabrufs.
+- ALT:   Stückzahl wird von Hand gepflegt (v1), Kurs kommt von der Kursquelle. Eine
+  NEU:   Einmal im Monat gleicht eine Bewertungsbuchung den Kontostand an (ADR 0117 Punkt 5); geschrieben erst mit ledger-nwd34. Eine
+- ALT: - *KontoBewerten* — Kurs holen, Bewertungs-Buchung schreiben.
+  NEU: - *KontoBewerten* — Bewertungsbuchung aus dem Depotbestand schreiben, einmal im Monat (ADR 0117 Punkt 5); den Befehl gibt es erst mit ledger-nwd34.
+- ALT: - *StückzahlPflegen* — Stückzahl eines Wertpapierkontos setzen.
+  NEU: - *StückzahlPflegen* — entfällt (ADR 0117 Punkt 6): die Stückzahl kommt aus dem Depotbestand des Bankabrufs.
+- ALT: - **Anticorruption layer zu:** Kursquelle (extern, klein).
+  NEU: - **Downstream of (Depotbestand):** `banking-import` liest das MT535 der Bank und übergibt den Bestand per Befehl (ADR 0117 Punkt 4), erst ab banking-import-rrvwj.
+- ALT: - **Kursquelle** — *gelöst (ADR 0016, ledger-zm0zx):* Schnittstelle mit Handeingabe und späterem automatischem Abruf, konkrete Quelle als Research-Spike im Backlog.
+  NEU: - **Kursquelle** — *gelöst (ADR 0117 Punkt 6, ersetzt ADR 0016):* keine externe Kursquelle, Kurse nur aus dem ING-Abruf (HKWPD).

@@ -43,3 +43,8 @@ schlug eine Quelle in `sync_sessions` vor. Heute ist eine `SyncSession` ein Comd
   `FetchCounts` unverändert. Verworfen, weil „ein Ergebnis“ dann aus mehreren Sitzungen zusammengesucht werden müsste und
   `startSync` für die ING-Sitzung keinen Rückgabeweg hat (sie stünde nur in der Historie).
 - **Eigener Takt für die ING.** Von Roman ausgeschlossen.
+
+## Nachtrag 2026-12-18 (ADR 0117): Depots im Abruflauf
+Im Abruflauf laufen erst die ING-Konten, dann die gewählten ING-Depots (HKWPD, nur nach einer im selben Lauf belegt
+gelungenen Anmeldung), dann Comdirect. Scheitert das Depot, gelten die Konten; das Ergebnis des Depots steht im
+`BankFetch` der ING. Gebaut wird das mit banking-import-rrvwj.

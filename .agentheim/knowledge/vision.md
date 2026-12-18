@@ -194,8 +194,9 @@ dass Roman ein Portal oder Check24 öffnet.
 - **Prognosen, Cashflow-Vorschau.** Die erwartete Einnahme ist eine einzelne Ankündigung,
   kein Forecast-Modul.
 - **Lena-Sicht** im Budget als eigenes Feature.
-- **Depot-Vermögenssicht** (ING-Depot, Consors): Vermögen, kein Budget-Geld. Kommt als
-  eigene Sicht, wenn sie gebraucht wird.
+- ~~**Depot-Vermögenssicht** (ING-Depot, Consors): Vermögen, kein Budget-Geld. Kommt als
+  eigene Sicht, wenn sie gebraucht wird.~~ Seit 2026-12-18 Ziel (ADR 0117, `ledger-d3p7v`): Depots als
+  Wertpapierkonten im Kassenbuch, das ING-Direkt-Depot zuerst, ohne Junior-Depots, Consors erst nach einer Sonde.
 - ~~**ING-Bankadapter:** ING-Buchungen kommen weiter über den YNAB-Spiegel.~~ Seit 2026-11-20 Ziel:
   Girokonto und Extra-Konto per FinTS (banking-import-r28hx), zuerst der Spike banking-import-y7m4r.
 - **Amazon-Auslesen, lokale LLMs, Finanz-Vorschläge** bleiben geparkt.
@@ -316,8 +317,11 @@ Kassenbuch-Begriffe gelten unverändert; verbindliche Definitionen in den BC-REA
   (open since 2026-12-14)
 - **Bankverbindung ohne Roman:** zweiter Zugang je Nutzer, oder FinTS für Comdirect? Ob FinTS dort ohne
   regelmäßige TAN auskommt, ist ungeprüft. (open since 2026-12-14)
-- **Kursquelle für den Geldmarkt-ETF:** vertagt (ADR 0016, Research-Spike `ledger-c7j8e`),
-  durch ADR 0063 weiter nach hinten gerückt. (open since 2026-09-06)
+- ~~**Kursquelle für den Geldmarkt-ETF:** vertagt (ADR 0016, Research-Spike `ledger-c7j8e`),
+  durch ADR 0063 weiter nach hinten gerückt. (open since 2026-09-06)~~ Gelöst 2026-12-18 (ADR 0117 Punkt 6): Kurse nur
+  aus dem ING-Abruf (HKWPD), keine externe Kursquelle.
+- **Consors-Depot:** Liefert die Consorsbank den Bestand per FinTS, und wie oft verlangt sie eine TAN? Klärt die Sonde
+  `banking-import-krjey`; bis dahin steht Consors nicht in BB. (open since 2026-12-18)
 - **Wann ist v2 "bewährt"?** Abbruchkriterium aus `docs/idea-ynab-replacement.md`
   (unerklärte Abweichung an 3 Tagen in Folge → Stop) als Vorschlag. (open since 2026-09-06)
 - **ING-Adapter:** eigener Adapter in `banking-import` oder Comdirect-Muster
