@@ -1,15 +1,15 @@
 ---
 id: ledger-d3p7v
-title: "Spike: Depots in BB modellieren (Budget-Geld im Geldmarkt-ETF und Vermögen im selben Depot, Bewertung, Darstellung, Skizzen), mit Research vorab"
+title: "Depots in BB modellieren: ADR 0117 nachziehen (Nachträge zu ADR 0016, 0102, 0103, 0114, Vision, Context-Map, READMEs, Fahrplan); Bau in 13 Tasks"
 status: backlog
-type: spike
+type: chore
 context: ledger
 created: 2026-12-18
 completed:
 depends_on: []
-blocks: []
+blocks: [banking-import-vypb5, banking-import-g8j9q, ledger-fb961, ledger-r1w23, budgeting-wbvzn, ledger-zjh7n, banking-import-h6qw5, banking-import-rrvwj, ledger-nwd34, ledger-tfcyr, ledger-qj7tk, ledger-xk67j, banking-import-krjey]
 tags: [depot, wertpapier, geldmarkt-etf, bewertung, vermoegen, fints, skizze, research]
-related_adrs: [0016, 0063]
+related_adrs: [0117, 0016, 0063, 0102, 0103, 0114]
 related_research: [ing-fints-anbindung-2026-11-06, depots-neben-budget-2026-12-18, consors-depot-und-kursquellen-2026-12-18]
 prior_art: [ledger-zm0zx]
 ---
@@ -24,59 +24,51 @@ Roman (2026-12-18): Ein Depot ist eine neue Kategorie in BB, das braucht tiefere
 ist, wie die Informationen sinnvoll dargestellt werden und was man damit überhaupt tun können soll.
 
 ## What
-Ein Spike, der vor jedem Bau klärt:
+Verfeinert am 2026-12-18 mit Roman: Research (zwei Berichte, Review PASS), Entscheidungen in ADR 0117 (Depots als
+Wertpapierkonten im Kassenbuch, Bestand aus dem Bankabruf, Bewertung einmal im Monat als Buchung), Bau in 13 Tasks.
+Diese Task zieht nur noch die Texte nach, damit kein Dokument dem ADR widerspricht. Kein Code.
 
-1. **Research vorab** (`/agentheim:research`): Wie lösen andere Werkzeuge Depots neben einem Budget (YNAB, Finanzguru,
-   Portfolio Performance und vergleichbare)? Wie wird Geld in einem Geldmarkt-ETF als Tagesgeld-Ersatz geführt
-   (Budget-Geld oder Vermögen, Bewertung, Kursschwankung im Budget)?
-2. **Budget-Geld und Vermögen im selben Depot:** Der Geldmarkt-ETF ist Budget-Geld, Aktien und Aktien-ETFs sind
-   Vermögen. Wie trennt BB das (Art je Position, je ISIN festgelegt von Hand)? Was zeigt dann das Extra-Konto oder ein
-   eigenes ETF-Konto?
-3. **Bewertung:** Zeigt BB immer den aktuellen Wert (Kurs, Einstand, Gewinn oder Verlust)? Wie oft wird abgerufen?
-   Wie verhält sich eine Kursänderung beim Geldmarkt-ETF zum Budget (ADR 0016: Bewertung als Buchung)?
-4. **Käufe, Verkäufe, Ausschüttungen als Buchungen** (Roman, 2026-12-18: „Buchung brauche ich doch auch“): Die
-   Geldseite kommt als Buchung auf Giro- oder Extra-Konto, die Depotseite nur als geänderter Bestand. Vorschlag zum
-   Prüfen: Die Giro-Buchung wird ein Übertrag ins Depot-Konto, der Abruf liefert den Bestand, die Differenz wird eine
-   Bewertungsänderung (ADR 0016). Ungeprüft: ob der Verwendungszweck einer Wertpapier-Buchung bei der ING Papier und
-   Stückzahl nennt.
-5. **Was man damit tun können soll:** nur ansehen, Verlauf über die Zeit (eigene Schnappschüsse, weil die ING keine
-   Depotumsätze liefert), Vermögen gesamt („Net Worth“, Fahrplan), Zusammenhang mit Käufen und Sparplänen auf
-   Giro- und Extra-Konto.
-5b. **Extra-Konto glattziehen** (Roman, 2026-12-18): Roman wickelt bei der ING alles über das Extra-Konto ab, und
-   dessen Wert stimmt für ihn nicht. Zuerst klären, ob der Kontostand in BB vom Bankstand abweicht (Bankvergleich,
-   `ledger-j7ke3`) oder ob er stimmt und nur der Geldmarkt-ETF fehlt. Im ersten Fall einen neuen Startpunkt
-   modellieren: Ereignisse werden nicht gelöscht (ADR 0083), Überträge vom Girokonto sind verknüpfte Paare; denkbar
-   ist eine Ausgleichsbuchung auf den Bankstand zum Stichtag, ab dem der ING-Abruf alles liefert. Gehört zum Ergebnis
-   des Spikes: Am Ende zeigt das Extra-Konto (samt Depot-Anteil, wie in Punkt 2 entschieden) den tatsächlichen Wert.
-6. **Mehrere Depots bei mehreren Banken:** heute drei ING-Direkt-Depots und ein Depot bei der Consorsbank (Roman,
-   2026-12-18). Ist ein Depot ein Konto mit einer Art „Depot“, oder etwas eigenes neben den Konten? ADR 0016 kennt
-   heute die Art „Wertpapierkonto mit Budget-Geld“ und sagt: „Depots als Vermögen sind kein Konto im Kassenbuch“.
-   Wie Consors die Bestände liefert (FinTS, CSV, von Hand), klärt der Research mit.
-7. **Wo es lebt:** in `ledger` (Kontenmodell, ETF-Konto) oder im Seed `wealth` der Context-Map. Ereignis oder Zustand
-   (ADR 0083): Ein Depotbestand ist voraussichtlich Zustand.
-8. **Skizzen** unter `design/skizzen/ledger-d3p7v/` zur Freigabe durch Roman, erst nach den Punkten 1 bis 7.
+Bau-Tasks (Reihenfolge: A und B parallel, dann C, dann D; die Consors-Sonde läuft unabhängig):
+- A: `banking-import-vypb5` (Sidecar HKWPD), `banking-import-g8j9q` (MT535 lesen)
+- B: `ledger-fb961` (BB-eigenes Konto als Übertragsziel), `ledger-r1w23` (Budget-Achse am Konto),
+  `budgeting-wbvzn` (Übertrag über die Budget-Grenze), `ledger-zjh7n` (Depot einrichten und Positionen zuordnen)
+- C: `banking-import-h6qw5` (Depot in den ING-Einstellungen, Skizze), `banking-import-rrvwj` (Depotabruf im
+  Abruflauf), `ledger-nwd34` (Bewertungsbuchung einmal im Monat)
+- D: `ledger-tfcyr` (Glattziehen mit Roman), `ledger-qj7tk` (Depot-Ansicht, Skizze), `ledger-xk67j` (Vermögen und
+  Verlauf, Skizze)
+- unabhängig: `banking-import-krjey` (Consors-Sonde)
 
-Ergebnis sind ADRs und verfeinerte Bau-Tasks, kein Code.
-
-Stop-Loss: Zeigt sich mitten im Spike, dass die Lösung schon bekannt und günstig ist, wird sie festgehalten und der
-Spike endet.
+Nachzuziehen:
+1. ADR 0016: Nachtrag mit Verweis auf ADR 0117 (Art „Wertpapierkonto mit Budget-Geld“ fällt weg, Budget-Achse,
+   Kursquelle und `StückzahlPflegen` entfallen, Nachtrag 2026-12-06 zu `BbOwned` aufgehoben).
+2. ADR 0102 Punkt 2: Endpunkt `/v1/holdings`. ADR 0103: Reihenfolge Konten, Depots, Comdirect. ADR 0114 Punkt 1:
+   Depot-Konten mit Bankstand. Je ein datierter Nachtrag mit Verweis.
+3. Vision: Non-goal „Depot-Vermögenssicht“ wird Ziel (ohne Junior-Depots, Consors erst nach Sonde); Open question
+   „Kursquelle für den Geldmarkt-ETF“ gelöst (nur HKWPD); neu „Consors-Depot: Sonde offen“.
+4. Context-Map: Seed `wealth` streichen; „ledger → Kursquelle (extern)“ ersetzen durch „banking-import → ledger:
+   Depotbestand“; Zweck von `banking-import` um Depotbestände (ING HKWPD) ergänzen.
+5. README `ledger`: Eintrag „Konto“ mit Arten Bankkonto, Bar, Wertpapierkonto und der Budget-Achse; Actor
+   „Kursquelle“ und „Roman pflegt die Stückzahl“ fallen weg (per README_DELTA, mit `npm run check:readme-delta`).
+6. Fahrplan: Zeile „ING-Depot per FinTS … bis dahin kein Ticket“ ersetzen durch die Kette oben; „Stand“ nachziehen.
 
 ## Acceptance criteria
-- [ ] Research-Bericht unter `.agentheim/knowledge/research/` mit Review, verlinkt in dieser Task.
-- [ ] Entscheidung, wie Budget-Geld (Geldmarkt-ETF) und Vermögen im selben Depot getrennt werden, als ADR, von Roman
-      freigegeben.
-- [ ] Entscheidung zu Bewertung und Abruftakt als ADR (ersetzt oder ergänzt ADR 0016 und die Open question
-      „Kursquelle für den Geldmarkt-ETF“ in der Vision).
-- [ ] Weg zum Glattziehen des Extra-Kontos entschieden (Ursache der Abweichung geklärt, Startpunkt oder Ausgleich), als
-      Bau-Task angelegt.
-- [ ] Entscheidung, ob ein Depot ein Konto mit eigener Art ist oder ein eigenes Ding, mit mehreren Depots bei ING
-      und Consorsbank als Ausgangslage.
-- [ ] Entscheidung, ob `wealth` als eigener Kontext angelegt wird; Context-Map nachgezogen.
-- [ ] Skizzen je Ansicht unter `design/skizzen/ledger-d3p7v/`, von Roman freigegeben. [human-eye]
-- [ ] Bau-Tasks angelegt; Fahrplan-Zeile „ING-Depot per FinTS … bis dahin kein Ticket“ und Vision-Non-goal
-      „Depot-Vermögenssicht“ nachgezogen.
+- [x] Research-Bericht unter `.agentheim/knowledge/research/` mit Review, verlinkt in dieser Task.
+- [x] Entscheidung, wie Budget-Geld (Geldmarkt-ETF) und Vermögen im selben Depot getrennt werden: ADR 0117 Punkt 1 bis 3.
+- [x] Entscheidung zu Bewertung und Abruftakt: ADR 0117 Punkt 5 und 6.
+- [x] Entscheidung, ob ein Depot ein Konto ist: Wertpapierkonto, ADR 0117 Punkt 1 und 2.
+- [x] Entscheidung zu `wealth`: entfällt, alles in `ledger` und `banking-import`.
+- [x] Weg zum Glattziehen des Extra-Kontos entschieden, Bau-Task `ledger-tfcyr`.
+- [x] Bau-Tasks angelegt (13, siehe oben). Die Skizzen gehören in die Bau-Tasks `banking-import-h6qw5`,
+      `ledger-qj7tk` und `ledger-xk67j` (Ablage unter deren Id), nicht in diese Task.
+- [ ] Nachträge in ADR 0016, 0102, 0103 und 0114 mit Verweis auf ADR 0117.
+- [ ] Vision und Context-Map wie unter „Nachzuziehen“ 3 und 4.
+- [ ] README `ledger` per README_DELTA, `npm run check:readme-delta -- --bc ledger --delta <datei>` endet mit Exit 0.
+- [ ] Fahrplan-Zeile ersetzt, `grep -n "bis dahin kein Ticket" .agentheim/knowledge/fahrplan.md` findet die alte Zeile nicht mehr.
+- [ ] `grep -rn "Depots als Vermögen sind kein Konto" .agentheim/knowledge` trifft nur noch ADR 0016 mit Nachtrag.
 
 ## Notes
+**Ursprünglicher Spike** (bis 2026-12-18): Research, Struktur, Bewertung, Glattziehen, mehrere Depots, Ort im Kontextmodell und Skizzen. Die Fragen sind beantwortet, siehe ADR 0117 und die Befunde unten.
+
 **Befund der Depot-Sonde vom 2026-12-18** (HKWPD, python-fints 5.0.1, eine Anmeldung, ohne TAN; Sonde und Rohdaten
 außerhalb des Repos unter `<DATA_DIR>/fints-probe/`, Ergänzung zu `banking-import-y7m4r`):
 - Drei Direkt-Depots (Roman und zwei Junior-Depots; dass beide Junior-Depots denselben Bestand haben, ist richtig).

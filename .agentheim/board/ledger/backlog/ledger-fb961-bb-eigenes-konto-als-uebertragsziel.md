@@ -1,0 +1,31 @@
+---
+id: ledger-fb961
+title: "Ein BB-eigenes Konto kann Übertragsziel sein: Zielschlüssel von Übertrag, Split-Übertragszeile und Gegenbuchung wird die Kassenbuch-Konto-Id"
+status: backlog
+type: feature
+context: ledger
+created: 2026-12-18
+completed:
+depends_on: []
+blocks: []
+tags: [kassenbuch, uebertrag, bb-eigen, konto, backend]
+related_adrs: [0117, 0016]
+related_research: [depots-neben-budget-2026-12-18, consors-depot-und-kursquellen-2026-12-18]
+prior_art: [ledger-d3p7v]
+---
+
+## Why
+Käufe und das Glattziehen sind Überträge in BB-eigene Depot-Konten. Heute sucht `Validation.checkTransferTargetInLedger` das Ziel über `YnabMirrored`, Erfassen auf `BbOwned` lehnt `resolveLedgerBookingAccounts` ab (ADR 0117 Punkt 8).
+
+## What
+Der Zielschlüssel von Übertrag, Split-Übertragszeile, `TransferCounterpartAddedInBb` und `TransferCounterpartMovedInBb` wird die Kassenbuch-Konto-Id. BB-eigene offene Konten stehen in der Kontenwahl für Überträge.
+
+## Acceptance criteria
+- [ ] Übertrag setzen, Ziel wechseln und eine Split-Übertragszeile auf ein `BbOwned`-Konto erzeugen die Gegenbuchung dort.
+- [ ] Gespiegelte Ziele verhalten sich wie bisher (Regressionstests).
+- [ ] Replay-Test grün, gespeicherte Ereignisse alter Versionen bleiben lesbar.
+- [ ] Fixtures in `scripts/*.test.mjs` im selben Schritt mitgezogen.
+- [ ] `./verify.sh` endet mit `VERIFY: PASS`.
+
+## Notes
+Grundlage: ADR 0117 (Depots als Wertpapierkonten), Spike `ledger-d3p7v`. Keine echten Bestände, ISINs, Depotnummern oder Beträge in Code, Tests, Fixtures oder Doku (Repo öffentlich).
