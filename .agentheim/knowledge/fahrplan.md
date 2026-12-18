@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-17 22:04. Zuletzt deployt am 2026-12-17 15:02 auf Romans Auftrag (Stand e720ce26, über
+Zuletzt aktualisiert: 2026-12-18 02:30. Zuletzt deployt am 2026-12-17 15:02 auf Romans Auftrag (Stand e720ce26, über
 `scripts/deploy.sh`, Sweeps 63/63 grün): design-system-mwbje und design-system-x1abn samt Review-Fixes; Messzeilen
 gesichert (6 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261217-1502.log`), alle Container healthy, Egress
 des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-17 10:05 (Stand c47150f4, über
@@ -30,6 +30,18 @@ ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestand
 gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. Sweeps grün (fail 0), alle Container
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
+
+- **2026-12-18 nachts (Work-Lauf zu den Tasks aus dem Bestandsreview, Roman nicht am Rechner):** Drei Wellen, alle sechs
+  Tasks auf `main`: budgeting-tzvbs (Zugewiesen nach „Minus ausgleichen“ und „decken“), budgeting-wjcqg (Regeln ohne
+  YNAB-Übernahme, leerer Monat zählt bei „Zurücklegen“ 0, nur ohne YNAB-Ziel), factsheets-rrdhb (Zurück nach Umweg),
+  budgeting-rfa0h (Regel-Kategorien neu lesen), factsheets-grmc9 („Eingaben verwerfen?“, Id aus dem Client),
+  factsheets-n5b2z (Datum, Target, Fehler ins Bild). Fünf im ersten Durchgang PASS, n5b2z in Iteration 2 (nur Styleguide-
+  Einträge fehlten). Nach jeder Welle `/review-agents` mit allen vier Agents: 60 Funde behoben, Kann-Zeilen in
+  budgeting-h9c3w und factsheets-y7vwa. Endstand `VERIFY: PASS` (dotnet 7738, node 542), Sweeps grün in den Worktrees.
+  Nicht deployt, nicht gepusht. Vertrag `FactsheetSave` und `CategoryWithoutFactsheet` geändert: nach dem Deploy die
+  offene App einmal neu laden, bevor ein Steckbrief gespeichert wird. Prüfliste: Gruppe „Bestandsreview-Fixes, gebaut
+  17./18.12.“ mit 8 Punkten, darunter zwei Fragen (zweimal „Abbrechen“, Platz der Meldung nach Löschen ohne Antwort).
+  **Nächster Schritt:** Roman sieht die Prüfliste durch, danach Deploy über `scripts/deploy.sh` (auf Auftrag).
 
 - **2026-12-17 abends (Bestandsreview budgeting und factsheets):** `/architecture-review` über beide Kontexte, Stand
   fb95c4c5, vier Agents. 54 Befunde (hoch 8, mittel 27, niedrig 19), kein Sicherheitsbefund, die hohen am Code nachgelesen.
