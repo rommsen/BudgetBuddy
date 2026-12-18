@@ -11,18 +11,18 @@ Catalog of this bounded context's tasks by status.
 
 <!-- task-counts:start -->
 - **Backlog:** 1
-- **Todo:** 1
-- **Doing:** 0
+- **Todo:** 0
+- **Doing:** 1
 - **Done:** 10
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **factsheets-f5rb3** — Karte „Personen“ mit höchstens drei Schriftgrößen (feature) — `todo/factsheets-f5rb3-karte-personen-drei-schriftgroessen.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **factsheets-f5rb3** — Karte „Personen“ mit höchstens drei Schriftgrößen (feature) — `doing/factsheets-f5rb3-karte-personen-drei-schriftgroessen.md`
 <!-- doing-list:end -->
 
 ### Done (most recent first; older entries kept for prior-art search)

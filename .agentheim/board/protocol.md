@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-18 16:13 -- Batch started: [design-system-r7e1m, design-system-f7pe3, factsheets-f5rb3]
+
+**Type:** Work / Batch start
+**Tasks:** design-system-r7e1m - Hover aus „Braucht dich“ für alle ganz klickbaren Zeilen ohne Hover, design-system-f7pe3 - Buddy-Marke ohne Akzentrand, factsheets-f5rb3 - Karte „Personen“ mit höchstens drei Schriftgrößen
+**Parallel:** yes (3 workers; alle drei ändern standards/frontend/styleguide.md, Integration nacheinander in dieser Reihenfolge)
+
+---
+
 ## 2026-12-18 16:10 -- Modeling / Promoted: factsheets-f5rb3 - Karte „Personen“ mit höchstens drei Schriftgrößen
 
 **Type:** Modeling / Promote
