@@ -135,6 +135,7 @@ let private mirroredAccount () : Ledger.Domain.LedgerAccount * Guid =
         { Id = Ledger.Events.LedgerAccountId (Guid.NewGuid())
           Name = $"Konto-{Guid.NewGuid()}"
           Kind = Ledger.Domain.CashAccount
+          BudgetAxis = Ledger.Domain.InBudget
           Link = Ledger.Domain.YnabMirrored (YnabAccountId ynabId)
           Closed = false }
     Ledger.Persistence.saveAccount account |> run

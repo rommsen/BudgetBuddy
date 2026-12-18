@@ -1100,6 +1100,8 @@ type LedgerAccountView = {
     /// `None` bei BB-eigenen Konten.
     YnabAccountId: YnabAccountId option
     Closed: bool
+    /// Die Budget-Achse (ADR 0117 Punkt 1): `true` im Budget, `false` außerhalb (etwa ein Depot als Vermögen).
+    OnBudget: bool
 }
 
 /// Die Konten des Kassenbuchs samt der Vorauswahl der Seite.

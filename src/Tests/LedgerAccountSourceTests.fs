@@ -24,7 +24,7 @@ let private observed (account: YnabAccountId) (name: string) (closed: bool) : Yn
     { AccountId = account; Name = name; Closed = closed; Deleted = false; TransferPayeeId = None }
 
 let private mirrored (account: YnabAccountId) (name: string) (closed: bool) : LedgerAccount =
-    { Id = LedgerAccountId (Guid.NewGuid()); Name = name; Kind = BankAccount; Link = YnabMirrored account; Closed = closed }
+    { Id = LedgerAccountId (Guid.NewGuid()); Name = name; Kind = BankAccount; BudgetAxis = InBudget; Link = YnabMirrored account; Closed = closed }
 
 let private guidOf (YnabAccountId g) = g
 

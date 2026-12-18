@@ -40,9 +40,9 @@ export async function mockCapture(page, { catchAll = true } = {}) {
   }
   const accountsFixture = {
     Accounts: [
-      { Id: GIRO, Name: "Girokonto", Kind: "LedgerBankAccount", YnabAccountId: ynab(GIRO_Y), Closed: false },
-      { Id: BAR, Name: "Bar", Kind: "LedgerCashAccount", YnabAccountId: ynab(BAR_Y), Closed: false },
-      { Id: TAGESGELD, Name: "Tagesgeld ING", Kind: "LedgerBankAccount", YnabAccountId: ynab(TAGESGELD_Y), Closed: false },
+      { Id: GIRO, Name: "Girokonto", Kind: "LedgerBankAccount", YnabAccountId: ynab(GIRO_Y), Closed: false, OnBudget: true },
+      { Id: BAR, Name: "Bar", Kind: "LedgerCashAccount", YnabAccountId: ynab(BAR_Y), Closed: false, OnBudget: true },
+      { Id: TAGESGELD, Name: "Tagesgeld ING", Kind: "LedgerBankAccount", YnabAccountId: ynab(TAGESGELD_Y), Closed: false, OnBudget: true },
     ],
     DefaultAccountId: GIRO,
   };

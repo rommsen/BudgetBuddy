@@ -1259,6 +1259,7 @@ let mirrorRunTests =
                 Id = ledgerAccountId
                 Name = "Bar"
                 Kind = CashAccount
+                BudgetAxis = InBudget
                 Link = YnabMirrored quickAddYnabAccount
                 Closed = false
             }
@@ -1318,6 +1319,7 @@ let mirrorRunTests =
                 Id = ledgerAccountId
                 Name = "Comdirect Giro"
                 Kind = BankAccount
+                BudgetAxis = InBudget
                 Link = YnabMirrored comdirectYnabAccount
                 Closed = false
             }

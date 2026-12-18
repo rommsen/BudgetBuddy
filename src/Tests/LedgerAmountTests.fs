@@ -56,6 +56,7 @@ let private freshAccountOn (ynab: YnabAccountId) : LedgerAccountId =
         Id = id
         Name = "Girokonto m7mye"
         Kind = BankAccount
+        BudgetAxis = InBudget
         Link = YnabMirrored ynab
         Closed = false
     }

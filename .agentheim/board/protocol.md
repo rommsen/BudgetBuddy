@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-18 23:58 -- Task verified and completed: ledger-r1w23 - "Budget-Achse am Konto (im Budget oder außerhalb) und Kontoart Wertpapierkonto ohne „mit Budget-Geld“"
+
+**Type:** Work / Task completion
+**Task:** ledger-r1w23 - "Budget-Achse am Konto (im Budget oder außerhalb) und Kontoart Wertpapierkonto ohne „mit Budget-Geld“"
+**Summary:** Budget-Achse am Konto (im Budget oder außerhalb), Wertpapierkonto ohne „mit Budget-Geld“
+**Duration:** 1h05m
+**Verification:** PASS (iteration 2)
+**Files changed:** 50
+**Tests added:** 6
+**ADRs written:** none
+
+---
+
 ## 2026-12-18 23:54 -- Task verified and completed: banking-import-vypb5 - "FinTS-Sidecar: Depotbestand per HKWPD als rohes MT535 über einen eigenen Endpunkt /v1/holdings"
 
 **Type:** Work / Task completion

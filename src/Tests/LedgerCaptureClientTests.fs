@@ -28,7 +28,7 @@ let private defaults : LedgerBookingDefaults =
     { Today = today; ImportAccountId = Some giro; LastUsedAccountId = Some tagesgeld; QuickAddAccountId = None; Recent = [ template ] }
 
 let private account id name ynab : LedgerAccountView =
-    { Id = id; Name = name; Kind = LedgerBankAccount; YnabAccountId = Some ynab; Closed = false }
+    { Id = id; Name = name; Kind = LedgerBankAccount; OnBudget = true; YnabAccountId = Some ynab; Closed = false }
 
 let private budget : YnabAccount list =
     [ for id, name in [ barY, "Bar"; tagesgeldY, "Tagesgeld ING"; giroY, "Girokonto" ] ->

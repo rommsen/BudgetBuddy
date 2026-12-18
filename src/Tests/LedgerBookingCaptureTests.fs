@@ -54,7 +54,7 @@ let private freshAccounts () : Accounts =
     let barY, tagY, impY, closedY = ynab (), ynab (), ynab (), ynab ()
     let bar, tag, imp, closed, own = ledger (), ledger (), ledger (), ledger (), ledger ()
     let account id name link isClosed : LedgerAccount =
-        { Id = id; Name = name; Kind = BankAccount; Link = link; Closed = isClosed }
+        { Id = id; Name = name; Kind = BankAccount; BudgetAxis = InBudget; Link = link; Closed = isClosed }
     let ledgerAccounts = [
         account bar "Bar" (YnabMirrored barY) false, Some "payee-bar"
         account tag "Tagesgeld ING" (YnabMirrored tagY) false, Some "payee-tagesgeld"
@@ -204,7 +204,7 @@ let resolveTests =
     let barY, tagY, impY = ynab (), ynab (), ynab ()
     let bar = LedgerAccountId (Guid.NewGuid())
     let ledgerAccounts : LedgerAccount list =
-        [ { Id = bar; Name = "Bar"; Kind = BankAccount; Link = YnabMirrored barY; Closed = false } ]
+        [ { Id = bar; Name = "Bar"; Kind = BankAccount; BudgetAxis = InBudget; Link = YnabMirrored barY; Closed = false } ]
     let budget : TransferAccount list =
         [ { Id = barY; Name = "Bar"; OnBudget = true; Closed = false; TransferPayeeId = Some "p-bar" }
           { Id = tagY; Name = "Tagesgeld"; OnBudget = true; Closed = false; TransferPayeeId = None }
@@ -215,7 +215,7 @@ let resolveTests =
         // ynab-sync-hvgyk: Wortlaut ohne YNAB.
         testCase "ein Konto nur in BB: mit YNAB-Ziel „nicht mit YNAB verbunden“, ohne Ziel ein Satz ohne YNAB" <| fun () ->
             let own = LedgerAccountId (Guid.NewGuid())
-            let accounts = { Id = own; Name = "Sparschwein"; Kind = BankAccount; Link = BbOwned; Closed = false } :: ledgerAccounts
+            let accounts = { Id = own; Name = "Sparschwein"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false } :: ledgerAccounts
             let resolveOwn onlyInBb =
                 Server.Validation.resolveLedgerBookingAccounts onlyInBb accounts budget (Some impY) { request own with Target = None }
             Expect.equal (resolveOwn false) (Error "Das Konto ist nicht mit YNAB verbunden.") "mit YNAB-Ziel wie bisher"
@@ -365,7 +365,7 @@ let commandTests =
             let accounts = freshAccounts ()
             let target, targetPayee = YnabAccountId (Guid.NewGuid()), Guid.NewGuid()
             saveMirroredAccount
-                { Id = LedgerAccountId (Guid.NewGuid()); Name = "Ohne Payee erfunden"; Kind = BankAccount; Link = YnabMirrored target; Closed = false }
+                { Id = LedgerAccountId (Guid.NewGuid()); Name = "Ohne Payee erfunden"; Kind = BankAccount; BudgetAxis = InBudget; Link = YnabMirrored target; Closed = false }
                 None
                 None
             |> Async.RunSynchronously
@@ -388,7 +388,7 @@ let commandTests =
             let accounts = freshAccounts ()
             let target = YnabAccountId (Guid.NewGuid())
             saveMirroredAccount
-                { Id = LedgerAccountId (Guid.NewGuid()); Name = "Ohne Payee erfunden"; Kind = BankAccount; Link = YnabMirrored target; Closed = false }
+                { Id = LedgerAccountId (Guid.NewGuid()); Name = "Ohne Payee erfunden"; Kind = BankAccount; BudgetAxis = InBudget; Link = YnabMirrored target; Closed = false }
                 None
                 None
             |> Async.RunSynchronously
@@ -1160,7 +1160,7 @@ let defaultsTests =
             let y () = YnabAccountId (Guid.NewGuid())
             let barY, impY, trackY, closedY = y (), y (), y (), y ()
             let view id name ynab closed : LedgerAccountView =
-                { Id = id; Name = name; Kind = LedgerBankAccount; YnabAccountId = ynab; Closed = closed }
+                { Id = id; Name = name; Kind = LedgerBankAccount; OnBudget = true; YnabAccountId = ynab; Closed = closed }
             let closedId, trackId, ownId = Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()
             let accounts =
                 [ view bar "Bar" (Some barY) false

@@ -58,7 +58,7 @@ let private freshAccounts () : Accounts =
     let a, b, c, closed = ynab (), ynab (), ynab (), ynab ()
     let la, lb, lc = ledger (), ledger (), ledger ()
     let save id acc name isClosed =
-        saveMirroredAccount { Id = id; Name = name; Kind = BankAccount; Link = YnabMirrored acc; Closed = isClosed } None None
+        saveMirroredAccount { Id = id; Name = name; Kind = BankAccount; BudgetAxis = InBudget; Link = YnabMirrored acc; Closed = isClosed } None None
         |> run
     save la a $"Giro {suffix}" false
     save lb b $"Bar {suffix}" false

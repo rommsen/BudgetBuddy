@@ -15,7 +15,7 @@ let private idB = Guid.Parse "0195e900-0000-7000-8000-00000000ab02"
 let private idGone = Guid.Parse "0195e900-0000-7000-8000-00000000ab99"
 
 let private account (id: Guid) (name: string) : LedgerAccountView =
-    { Id = id; Name = name; Kind = LedgerBankAccount; YnabAccountId = None; Closed = false }
+    { Id = id; Name = name; Kind = LedgerBankAccount; OnBudget = true; YnabAccountId = None; Closed = false }
 
 let private accountsView : LedgerAccountsView =
     { Accounts = [ account idA "Konto ybmqc A"; account idB "Konto ybmqc B" ]

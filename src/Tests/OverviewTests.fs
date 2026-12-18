@@ -99,7 +99,7 @@ let transitionTests =
             Expect.equal model.Ledger.RememberedFilter (Some (Components.Ledger.Types.OneAccount accountId)) "gemerkt"
             // Das Betreten lädt die Konten; deren Antwort behält die Wahl (resolveInitialFilter).
             let accounts : LedgerAccountsView =
-                { Accounts = [ { Id = accountId; Name = "Giro"; Kind = LedgerBankAccount; YnabAccountId = None; Closed = false } ]
+                { Accounts = [ { Id = accountId; Name = "Giro"; Kind = LedgerBankAccount; OnBudget = true; YnabAccountId = None; Closed = false } ]
                   DefaultAccountId = Some (Guid.NewGuid()) }
             let entered, _ = State.update (State.LedgerMsg (Components.Ledger.Types.AccountsLoaded (0, Ok accounts))) { model with CurrentPage = Ledger }
             Expect.equal entered.Ledger.SelectedFilter (Some (Components.Ledger.Types.OneAccount accountId)) "nicht das Standardkonto"
@@ -277,7 +277,7 @@ let transitionTests =
 
         // Review-Fund: bei einem Ladefehler stand unter „Konten“ nichts, ohne Konto ebenso.
         testCase "Die Konten zeigen Laden, Fehler, einen leeren Zustand oder die Liste" <| fun () ->
-            let giro : LedgerAccountView = { Id = accountId; Name = "Giro"; Kind = LedgerBankAccount; YnabAccountId = None; Closed = false }
+            let giro : LedgerAccountView = { Id = accountId; Name = "Giro"; Kind = LedgerBankAccount; OnBudget = true; YnabAccountId = None; Closed = false }
             Expect.equal (accountsListState NotAsked) AccountsListLoading "noch nicht angefragt"
             Expect.equal (accountsListState Loading) AccountsListLoading "lädt"
             Expect.equal (accountsListState (Failure "weg")) (AccountsListFailed "weg") "Fehler"

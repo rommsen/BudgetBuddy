@@ -322,6 +322,7 @@ let private seedAccount () =
         Id = accountId
         Name = "Girokonto"
         Kind = BankAccount
+        BudgetAxis = InBudget
         Link = YnabMirrored ynabAccount
         Closed = false
     }
@@ -1397,7 +1398,7 @@ let private seedUnlinkedOn (account: LedgerAccountId) : EntryId =
 /// Ein BB-eigenes Konto ohne YNAB-Konto (`BbOwned`), je Aufruf neu.
 let private seedBbOwnedAccount () : LedgerAccountId =
     let id = LedgerAccountId (Guid.NewGuid())
-    saveAccount { Id = id; Name = "Haushaltskasse"; Kind = BankAccount; Link = BbOwned; Closed = false }
+    saveAccount { Id = id; Name = "Haushaltskasse"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
     |> Async.RunSynchronously
     id
 

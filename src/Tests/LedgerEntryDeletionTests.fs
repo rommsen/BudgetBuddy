@@ -47,7 +47,7 @@ type private Account = { Ledger: LedgerAccountId; Ynab: YnabAccountId }
 
 let private freshAccount () : Account =
     let account = { Ledger = LedgerAccountId (Guid.NewGuid()); Ynab = YnabAccountId (Guid.NewGuid()) }
-    saveAccount { Id = account.Ledger; Name = "Girokonto"; Kind = BankAccount; Link = YnabMirrored account.Ynab; Closed = false }
+    saveAccount { Id = account.Ledger; Name = "Girokonto"; Kind = BankAccount; BudgetAxis = InBudget; Link = YnabMirrored account.Ynab; Closed = false }
     |> Async.RunSynchronously
     account
 
@@ -966,7 +966,7 @@ let withoutTargetCommandTests =
         testCase "ohne YNAB-Ziel gehen Verwerfen, Löschen und Wiederherstellen auch auf einem Konto ohne YNAB-Konto" <| fun () ->
             // Das künftige Normalkonto (`BbOwned`): BB fragt nach keinem YNAB-Konto.
             let ledger = LedgerAccountId (Guid.NewGuid())
-            saveAccount { Id = ledger; Name = "Haushaltskasse"; Kind = BankAccount; Link = BbOwned; Closed = false }
+            saveAccount { Id = ledger; Name = "Haushaltskasse"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
             |> Async.RunSynchronously
             // In BB erfasst, wie `addLedgerBooking` ohne Ziel schreibt (das Erfassen selbst verlangt heute ein Konto mit
             // YNAB-Konto, `resolveLedgerBookingAccounts`).

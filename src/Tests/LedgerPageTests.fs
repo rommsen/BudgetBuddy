@@ -43,6 +43,7 @@ let private ledgerAccount (n: int) (name: string) (link: AccountLink) : LedgerAc
     Id = LedgerAccountId (accountGuid n)
     Name = name
     Kind = BankAccount
+    BudgetAxis = InBudget
     Link = link
     Closed = false
 }
@@ -1824,40 +1825,40 @@ let private seedEntryFgt (n: int) (amount: decimal) (reviewed: bool) (deleted: b
 
 let private seedAccounts () : Async<unit> =
     async {
-        do! saveAccount { Id = pageTestAccountA; Name = "Konto A"; Kind = BankAccount; Link = BbOwned; Closed = false }
-        do! saveAccount { Id = pageTestAccountB; Name = "Konto B"; Kind = BankAccount; Link = BbOwned; Closed = false }
-        do! saveAccount { Id = pageTestAccountC; Name = "Konto C"; Kind = BankAccount; Link = BbOwned; Closed = false }
-        do! saveAccount { Id = pageTestAccountD; Name = "Konto D"; Kind = BankAccount; Link = BbOwned; Closed = false }
-        do! saveAccount { Id = pageTestAccountE; Name = "Konto E"; Kind = BankAccount; Link = BbOwned; Closed = false }
-        do! saveAccount { Id = pageTestAccountF; Name = "Konto F"; Kind = BankAccount; Link = BbOwned; Closed = false }
-        do! saveAccount { Id = pageTestAccountG; Name = "Konto G"; Kind = BankAccount; Link = BbOwned; Closed = false }
-        do! saveAccount { Id = pageTestAccountH; Name = "Konto H"; Kind = BankAccount; Link = BbOwned; Closed = false }
-        do! saveAccount { Id = pageTestAccountI; Name = "Konto I"; Kind = BankAccount; Link = BbOwned; Closed = false }
-        do! saveAccount { Id = pageTestAccountJ; Name = "Konto J"; Kind = BankAccount; Link = BbOwned; Closed = false }
-        do! saveAccount { Id = pageTestAccountK; Name = "Konto K"; Kind = BankAccount; Link = BbOwned; Closed = false }
-        do! saveAccount { Id = pageTestAccountL; Name = "Konto L"; Kind = BankAccount; Link = BbOwned; Closed = false }
-        do! saveAccount { Id = pageTestAccountM; Name = "Konto M"; Kind = BankAccount; Link = BbOwned; Closed = false }
-        do! saveAccount { Id = pageTestAccountN; Name = "Konto N"; Kind = BankAccount; Link = BbOwned; Closed = false }
-        do! saveAccount { Id = pageTestAccountO; Name = "Konto O"; Kind = BankAccount; Link = BbOwned; Closed = false }
-        do! saveAccount { Id = pageTestAccountP; Name = "Konto P"; Kind = BankAccount; Link = BbOwned; Closed = false }
-        do! saveAccount { Id = pageTestAccountQ; Name = "Konto Q"; Kind = BankAccount; Link = BbOwned; Closed = false }
-        do! saveAccount { Id = pageTestAccountR; Name = "Konto R"; Kind = BankAccount; Link = BbOwned; Closed = false }
-        do! saveAccount { Id = pageTestAccountS; Name = "Konto S"; Kind = BankAccount; Link = BbOwned; Closed = false }
-        do! saveAccount { Id = pageTestAccountT; Name = "Konto T"; Kind = BankAccount; Link = BbOwned; Closed = false }
-        do! saveAccount { Id = pageTestAccountU; Name = "Konto U"; Kind = BankAccount; Link = BbOwned; Closed = false }
-        do! saveAccount { Id = pageTestAccountV; Name = "Konto V"; Kind = BankAccount; Link = BbOwned; Closed = false }
-        do! saveAccount { Id = pageTestAccountW; Name = "Konto W"; Kind = BankAccount; Link = BbOwned; Closed = false }
-        do! saveAccount { Id = pageTestAccountX; Name = "Konto X"; Kind = BankAccount; Link = BbOwned; Closed = false }
-        do! saveAccount { Id = pageTestAccountY; Name = "Konto Y"; Kind = BankAccount; Link = BbOwned; Closed = false }
-        do! saveAccount { Id = pageTestAccountZ; Name = "Konto Z"; Kind = BankAccount; Link = BbOwned; Closed = false }
-        do! saveAccount { Id = pageTestAccountAA; Name = "Konto AA"; Kind = BankAccount; Link = BbOwned; Closed = false }
-        do! saveAccount { Id = pageTestAccountAB; Name = "Konto AB"; Kind = BankAccount; Link = BbOwned; Closed = false }
-        do! saveAccount { Id = pageTestAccountAC; Name = "Konto AC"; Kind = BankAccount; Link = BbOwned; Closed = false }
-        do! saveAccount { Id = pageTestAccountAD; Name = "Konto AD"; Kind = BankAccount; Link = BbOwned; Closed = false }
-        do! saveAccount { Id = pageTestAccountAE; Name = "Konto AE"; Kind = BankAccount; Link = BbOwned; Closed = false }
-        do! saveAccount { Id = pageTestAccountAF; Name = "Konto AF"; Kind = BankAccount; Link = BbOwned; Closed = false }
-        do! saveAccount { Id = pageTestAccountAG; Name = "Konto AG"; Kind = BankAccount; Link = BbOwned; Closed = false }
-        do! saveAccount { Id = pageTestAccountAK; Name = "Konto AK"; Kind = BankAccount; Link = BbOwned; Closed = false }
+        do! saveAccount { Id = pageTestAccountA; Name = "Konto A"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
+        do! saveAccount { Id = pageTestAccountB; Name = "Konto B"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
+        do! saveAccount { Id = pageTestAccountC; Name = "Konto C"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
+        do! saveAccount { Id = pageTestAccountD; Name = "Konto D"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
+        do! saveAccount { Id = pageTestAccountE; Name = "Konto E"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
+        do! saveAccount { Id = pageTestAccountF; Name = "Konto F"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
+        do! saveAccount { Id = pageTestAccountG; Name = "Konto G"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
+        do! saveAccount { Id = pageTestAccountH; Name = "Konto H"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
+        do! saveAccount { Id = pageTestAccountI; Name = "Konto I"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
+        do! saveAccount { Id = pageTestAccountJ; Name = "Konto J"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
+        do! saveAccount { Id = pageTestAccountK; Name = "Konto K"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
+        do! saveAccount { Id = pageTestAccountL; Name = "Konto L"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
+        do! saveAccount { Id = pageTestAccountM; Name = "Konto M"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
+        do! saveAccount { Id = pageTestAccountN; Name = "Konto N"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
+        do! saveAccount { Id = pageTestAccountO; Name = "Konto O"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
+        do! saveAccount { Id = pageTestAccountP; Name = "Konto P"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
+        do! saveAccount { Id = pageTestAccountQ; Name = "Konto Q"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
+        do! saveAccount { Id = pageTestAccountR; Name = "Konto R"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
+        do! saveAccount { Id = pageTestAccountS; Name = "Konto S"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
+        do! saveAccount { Id = pageTestAccountT; Name = "Konto T"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
+        do! saveAccount { Id = pageTestAccountU; Name = "Konto U"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
+        do! saveAccount { Id = pageTestAccountV; Name = "Konto V"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
+        do! saveAccount { Id = pageTestAccountW; Name = "Konto W"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
+        do! saveAccount { Id = pageTestAccountX; Name = "Konto X"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
+        do! saveAccount { Id = pageTestAccountY; Name = "Konto Y"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
+        do! saveAccount { Id = pageTestAccountZ; Name = "Konto Z"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
+        do! saveAccount { Id = pageTestAccountAA; Name = "Konto AA"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
+        do! saveAccount { Id = pageTestAccountAB; Name = "Konto AB"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
+        do! saveAccount { Id = pageTestAccountAC; Name = "Konto AC"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
+        do! saveAccount { Id = pageTestAccountAD; Name = "Konto AD"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
+        do! saveAccount { Id = pageTestAccountAE; Name = "Konto AE"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
+        do! saveAccount { Id = pageTestAccountAF; Name = "Konto AF"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
+        do! saveAccount { Id = pageTestAccountAG; Name = "Konto AG"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
+        do! saveAccount { Id = pageTestAccountAK; Name = "Konto AK"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
     }
 
 /// Wie `seedEntry`, aber mit voller Kontrolle ueber Payee, Memo, Kategorie und Datum
@@ -2088,7 +2089,7 @@ let ledgerPagingTests =
                 g
             // Konto B trägt -5 und -6, darauf baut der Kontostand im nächsten Fall; das zweite Konto ist frisch.
             let other = LedgerAccountId (Guid.NewGuid())
-            saveAccount { Id = other; Name = "Konto Gesamtsicht"; Kind = BankAccount; Link = BbOwned; Closed = false }
+            saveAccount { Id = other; Name = "Konto Gesamtsicht"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
             |> Async.RunSynchronously
             let onB1 = seedOn pageTestAccountB -5m
             let onB2 = seedOn pageTestAccountB -6m
@@ -2457,7 +2458,7 @@ let ledgerPagingTests =
         // die Richtung trennt Ausgaben und Einnahmen und wirkt auch ohne Betrag. Alle Zählwege ziehen mit.
         testCase "Betragsfilter: „von 5 bis 50“ trifft Ausgabe und Einnahme über 12,00 €, die Richtung trennt sie" <| fun () ->
             let account = LedgerAccountId (Guid.Parse "0195bb00-0000-7000-8000-000000000030")
-            saveAccount { Id = account; Name = "Konto Betrag"; Kind = BankAccount; Link = BbOwned; Closed = false }
+            saveAccount { Id = account; Name = "Konto Betrag"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
             |> Async.RunSynchronously
             let day n = DateTime(2026, 6, n)
             seedEntryFull account 910 -12m (day 1) (Some "Bäcker") None None |> Async.RunSynchronously
@@ -2508,7 +2509,7 @@ let ledgerPagingTests =
         // WithoutCategory = true }`), wäre die Zahl mit gesetzter Suche, Betrag oder Richtung 0 und der Test rot.
         testCase "Ohne Kategorie: die Zahl zählt Buchungen ohne Ziel und bleibt bei Suche, Betrag und Richtung gleich" <| fun () ->
             let account = LedgerAccountId (Guid.Parse "0195bb00-0000-7000-8000-000000000033")
-            saveAccount { Id = account; Name = "Konto Ohne Kategorie"; Kind = BankAccount; Link = BbOwned; Closed = false }
+            saveAccount { Id = account; Name = "Konto Ohne Kategorie"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
             |> Async.RunSynchronously
             let day n = DateTime(2026, 6, n)
             seedEntryFull account 940 -10m (day 1) (Some "Mit Kategorie") None (Some { CategoryId = catId 1; CategoryName = "Kat" })
@@ -2550,7 +2551,7 @@ let ledgerPagingTests =
         // wie Sort ohne Wert (LedgerSortTests).
         testCase "Anfrage ohne AmountDirection (alter Client aus dem PWA-Cache) gilt als beide Richtungen statt 500" <| fun () ->
             let account = LedgerAccountId (Guid.Parse "0195bb00-0000-7000-8000-000000000032")
-            saveAccount { Id = account; Name = "Konto alte Anfrage"; Kind = BankAccount; Link = BbOwned; Closed = false }
+            saveAccount { Id = account; Name = "Konto alte Anfrage"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
             |> Async.RunSynchronously
             let day n = DateTime(2026, 6, n)
             seedEntryFull account 930 -12m (day 1) (Some "Bäcker") None None |> Async.RunSynchronously
@@ -2579,7 +2580,7 @@ let ledgerPagingTests =
         // Buchungen aus, solange „Gelöschte zeigen“ aus ist.
         testCase "Suche: Treffer in Payee, Memo und Kategoriename, ohne Groß-/Kleinschreibung, ohne gelöschte Zeile" <| fun () ->
             let account = LedgerAccountId (Guid.Parse "0195bb00-0000-7000-8000-00000000002f")
-            saveAccount { Id = account; Name = "Konto Suche"; Kind = BankAccount; Link = BbOwned; Closed = false }
+            saveAccount { Id = account; Name = "Konto Suche"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
             |> Async.RunSynchronously
             let renamed = Guid.Parse "0195d9a0-0000-7000-8000-000000000001"
             let splitCategory = Guid.Parse "0195d9a0-0000-7000-8000-000000000002"
@@ -2624,7 +2625,7 @@ let ledgerPagingTests =
         // „PAYPALXEUROPE“, und ein Suchtext „%“ fand jede Zeile.
         testCase "Suche: % und _ im Suchtext sind Zeichen, keine LIKE-Platzhalter" <| fun () ->
             let account = LedgerAccountId (Guid.Parse "0195bb00-0000-7000-8000-000000000031")
-            saveAccount { Id = account; Name = "Konto Platzhalter"; Kind = BankAccount; Link = BbOwned; Closed = false }
+            saveAccount { Id = account; Name = "Konto Platzhalter"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
             |> Async.RunSynchronously
             let day n = DateTime(2026, 6, n)
             seedEntryFull account 920 -1m (day 1) (Some "50% Rabatt") None None |> Async.RunSynchronously

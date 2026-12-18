@@ -152,6 +152,7 @@ let splitLocksViewTests =
                 Id = accountId
                 Name = "Girokonto Pafkp"
                 Kind = BankAccount
+                BudgetAxis = InBudget
                 Link = YnabMirrored ynabAccountPafkp
                 Closed = false
             }

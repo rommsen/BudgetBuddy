@@ -52,7 +52,7 @@ let private freshAccount () : LedgerAccountId * YnabAccountId =
     initializeLedgerSchema ()
     let account = LedgerAccountId (Guid.NewGuid())
     let ynab = YnabAccountId (Guid.NewGuid())
-    saveAccount { Id = account; Name = "Girokonto"; Kind = BankAccount; Link = YnabMirrored ynab; Closed = false } |> run
+    saveAccount { Id = account; Name = "Girokonto"; Kind = BankAccount; BudgetAxis = InBudget; Link = YnabMirrored ynab; Closed = false } |> run
     account, ynab
 
 /// Legt eine importierte Buchung an, `more` hängt weitere Ereignisse an. Liefert Konto, Reference und Id.

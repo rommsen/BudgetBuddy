@@ -694,7 +694,7 @@ let private budgetAccounts : YnabAccount list =
 let private withTargets (model: Model) : Model =
     let ledgerAccounts : LedgerAccountsView =
         { Accounts =
-            [ { Id = (entryOf 1).AccountId; Name = "Girokonto"; Kind = LedgerBankAccount
+            [ { Id = (entryOf 1).AccountId; Name = "Girokonto"; Kind = LedgerBankAccount; OnBudget = true
                 YnabAccountId = Some (YnabAccountId ownYnabId); Closed = false } ]
           DefaultAccountId = Some (entryOf 1).AccountId }
     { model with TransferTargets = Success budgetAccounts; Accounts = Success ledgerAccounts }

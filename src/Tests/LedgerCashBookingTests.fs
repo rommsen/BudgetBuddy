@@ -96,6 +96,7 @@ let private mirroredAccount () : LedgerAccount =
         Id = freshAccount ()
         Name = $"Bar-{Guid.NewGuid()}"
         Kind = CashAccount
+        BudgetAxis = InBudget
         Link = YnabMirrored (YnabAccountId (Guid.NewGuid()))
         Closed = false
     }
@@ -149,8 +150,8 @@ let private linkedYnabId = YnabAccountId (Guid.Parse "0195c000-0000-7000-8000-00
 let private ownAccountId = LedgerAccountId (Guid.Parse "0195c000-0000-7000-8000-00000000bc03")
 
 let private accounts : LedgerAccount list = [
-    { Id = linkedAccountId; Name = "Bar"; Kind = CashAccount; Link = YnabMirrored linkedYnabId; Closed = false }
-    { Id = ownAccountId; Name = "Eigen"; Kind = CashAccount; Link = BbOwned; Closed = false }
+    { Id = linkedAccountId; Name = "Bar"; Kind = CashAccount; BudgetAxis = InBudget; Link = YnabMirrored linkedYnabId; Closed = false }
+    { Id = ownAccountId; Name = "Eigen"; Kind = CashAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
 ]
 
 let private planOk (links: EntryLink list) (e: Entry) : EntryPushPlan =

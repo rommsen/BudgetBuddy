@@ -500,7 +500,8 @@ let internal createLedgerSchemaOn (conn: SqliteConnection) =
             ynab_account_id TEXT,
             closed INTEGER NOT NULL DEFAULT 0,
             transfer_payee_id TEXT,
-            ynab_position INTEGER
+            ynab_position INTEGER,
+            on_budget INTEGER NOT NULL DEFAULT 1
         );
 
         CREATE UNIQUE INDEX IF NOT EXISTS idx_ledger_accounts_ynab
@@ -613,8 +614,11 @@ let internal createLedgerSchemaOn (conn: SqliteConnection) =
     // dieser Spalte; SQLite kennt kein "ADD COLUMN IF NOT EXISTS".
     // Ebenso `ynab_position`: die Stelle des Kontos in YNABs Kontenliste beim letzten Spiegel-Lauf, nach der die
     // Kontenwahl sortiert (ledger-a7k4t, Iteration 2). NULL heißt: seit dieser Spalte noch nicht gespiegelt.
+    // ledger-r1w23 (ADR 0117 Punkt 1): die Budget-Achse, 1 im Budget, 0 außerhalb. Der Standard 1 setzt jedes
+    // bestehende Konto auf „im Budget“.
     for sql in [ "ALTER TABLE ledger_accounts ADD COLUMN transfer_payee_id TEXT NULL"
-                 "ALTER TABLE ledger_accounts ADD COLUMN ynab_position INTEGER NULL" ] do
+                 "ALTER TABLE ledger_accounts ADD COLUMN ynab_position INTEGER NULL"
+                 "ALTER TABLE ledger_accounts ADD COLUMN on_budget INTEGER NOT NULL DEFAULT 1" ] do
         try
             use migrateCmd = new SqliteCommand(sql, conn)
             migrateCmd.ExecuteNonQuery() |> ignore
@@ -677,6 +681,7 @@ type private AccountRow = {
     ynab_account_id: string
     closed: int64
     transfer_payee_id: string
+    on_budget: int64
 }
 
 [<CLIMutable>]
@@ -879,6 +884,7 @@ let private rowToAccount (row: AccountRow) : LedgerAccount =
         Id = LedgerAccountId (Guid.Parse row.id)
         Name = row.name
         Kind = accountKindFromText row.kind
+        BudgetAxis = if row.on_budget = 0L then OutsideBudget else InBudget
         Link =
             match row.link_kind, toOption row.ynab_account_id with
             | "YnabMirrored", Some id -> YnabMirrored (YnabAccountId (Guid.Parse id))
@@ -3028,11 +3034,12 @@ let saveMirroredAccount (account: LedgerAccount) (transferPayeeId: string option
         use conn = Core.getConnection ()
         do!
             conn.ExecuteAsync(
-                """INSERT INTO ledger_accounts (id, name, kind, link_kind, ynab_account_id, closed, transfer_payee_id, ynab_position)
-                   VALUES (@id, @name, @kind, @link_kind, @ynab_account_id, @closed, @transfer_payee_id, @ynab_position)
+                """INSERT INTO ledger_accounts (id, name, kind, link_kind, ynab_account_id, closed, transfer_payee_id, ynab_position, on_budget)
+                   VALUES (@id, @name, @kind, @link_kind, @ynab_account_id, @closed, @transfer_payee_id, @ynab_position, @on_budget)
                    ON CONFLICT(id) DO UPDATE SET
                      name = excluded.name,
                      kind = excluded.kind,
+                     on_budget = excluded.on_budget,
                      link_kind = excluded.link_kind,
                      ynab_account_id = excluded.ynab_account_id,
                      closed = excluded.closed,
@@ -3045,6 +3052,7 @@ let saveMirroredAccount (account: LedgerAccount) (transferPayeeId: string option
                     link_kind = linkKind
                     ynab_account_id = ynabAccountId
                     closed = (if account.Closed then 1 else 0)
+                    on_budget = (match account.BudgetAxis with InBudget -> 1 | OutsideBudget -> 0)
                     transfer_payee_id = Option.toObj transferPayeeId
                     ynab_position = ynabPosition |> Option.map int64 |> Option.toNullable
                 |}

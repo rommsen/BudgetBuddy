@@ -62,7 +62,7 @@ let private freshAccount () : LedgerAccountId =
     global.Persistence.initializeDatabase ()
     initializeLedgerSchema ()
     let account = LedgerAccountId (Guid.NewGuid())
-    saveAccount { Id = account; Name = "Konto Rd7gb"; Kind = BankAccount; Link = BbOwned; Closed = false } |> run
+    saveAccount { Id = account; Name = "Konto Rd7gb"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false } |> run
     account
 
 let private seedObserved (payload: EntryObservedInYnabPayload) : unit =

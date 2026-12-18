@@ -42,7 +42,7 @@ let private accountGuid = Guid.Parse "0195e600-0000-7000-8000-0000000000a1"
 
 /// Konten, an deren Namen man erkennt, aus welcher Antwort sie stammen.
 let private accountsNamed (name: string) : LedgerAccountsView =
-    { Accounts = [ { Id = accountGuid; Name = name; Kind = LedgerBankAccount; YnabAccountId = None; Closed = false } ]
+    { Accounts = [ { Id = accountGuid; Name = name; Kind = LedgerBankAccount; OnBudget = true; YnabAccountId = None; Closed = false } ]
       DefaultAccountId = None }
 
 let private balancesOf (amount: decimal) : LedgerAccountBalanceView list =

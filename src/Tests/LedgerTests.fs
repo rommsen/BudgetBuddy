@@ -1672,6 +1672,7 @@ let ledgerPersistenceTests =
                 { Id = newLedgerAccountId ()
                   Name = "ING Girokonto (Test)"
                   Kind = BankAccount
+                  BudgetAxis = InBudget
                   Link = YnabMirrored (YnabAccountId mirrored)
                   Closed = false }
             |> Async.RunSynchronously
@@ -1687,6 +1688,7 @@ let ledgerPersistenceTests =
                 Id = accountId
                 Name = "Comdirect Giro"
                 Kind = BankAccount
+                BudgetAxis = InBudget
                 Link = YnabMirrored ynabAccountId
                 Closed = false
             }
@@ -2398,6 +2400,7 @@ let ledgerImportPushCommandTests =
                 Id = LedgerAccountId (Guid.NewGuid())
                 Name = $"Giro-{Guid.NewGuid()}"
                 Kind = BankAccount
+                BudgetAxis = InBudget
                 Link = YnabMirrored ynabAccount
                 Closed = false
             }

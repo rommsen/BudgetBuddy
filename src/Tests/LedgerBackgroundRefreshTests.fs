@@ -21,8 +21,8 @@ let private otherAccountId = Guid.Parse "0195ac70-0000-7000-8000-000000000002"
 
 let private accountsView : LedgerAccountsView = {
     Accounts =
-        [ { Id = accountId; Name = "Giro"; Kind = LedgerBankAccount; YnabAccountId = None; Closed = false }
-          { Id = otherAccountId; Name = "Tagesgeld"; Kind = LedgerBankAccount; YnabAccountId = None; Closed = false } ]
+        [ { Id = accountId; Name = "Giro"; Kind = LedgerBankAccount; OnBudget = true; YnabAccountId = None; Closed = false }
+          { Id = otherAccountId; Name = "Tagesgeld"; Kind = LedgerBankAccount; OnBudget = true; YnabAccountId = None; Closed = false } ]
     DefaultAccountId = Some otherAccountId
 }
 
