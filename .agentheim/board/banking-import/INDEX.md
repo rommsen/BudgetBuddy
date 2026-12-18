@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 7
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 41
+- **Doing:** 0
+- **Done:** 42
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **banking-import-vypb5** — "FinTS-Sidecar: Depotbestand per HKWPD als rohes MT535 über einen eigenen Endpunkt /v1/holdings" (feature) — `doing/banking-import-vypb5-sidecar-depotbestand-per-hkwpd.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **banking-import-vypb5** — "FinTS-Sidecar: Depotbestand per HKWPD als rohes MT535 über einen eigenen Endpunkt /v1/holdings" (feature) — `done/banking-import-vypb5-sidecar-depotbestand-per-hkwpd.md`
 - **banking-import-fw53m** — "Karten Comdirect und ING: Stand nach dem Speichern nachlesen, verlorene Antworten gelb statt rot" (bug) — `done/banking-import-fw53m-bankkarten-stand-nach-speichern-und-verlorene-antworten.md`
 - **banking-import-w70sb** — "Abruf im Server: Sitzungsende nach „Trennen“ in der Historie, Fehlernamen nach Fachbegriff, keine stillen Defaults" (bug) — `done/banking-import-w70sb-sitzungsende-nach-trennen-und-stille-defaults.md`
 - **banking-import-gc66m** — "Karte ING: ungültiger Stichtag zeigt den Fehlerzustand, Formularfelder einheitlich und zugänglich" (bug) — `done/banking-import-gc66m-stichtag-ing-fehlerzustand-und-formularfelder.md`

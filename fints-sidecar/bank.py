@@ -16,12 +16,12 @@ import re
 from decimal import Decimal
 
 import requests
-from fints.client import FinTS3PinTanClient
+from fints.client import FinTS3PinTanClient, NeedTANResponse
 from fints.exceptions import FinTSConnectionError
 from fints.message import MessageDirection
 from fints.segments.dialog import HIRMG2, HIRMS2, HKEND1, HKSYN3
 
-from contract import Account, AccountsResult, Balance, Feedback, StatementsResult
+from contract import Account, AccountsResult, Balance, Feedback, HoldingsResult, StatementsResult
 from logsetup import LOGGER_NAME
 
 ING_URL = "https://fints.ing.de/fints/"
@@ -31,6 +31,10 @@ ING_BLZ = "50010517"
 PRODUCT_VERSION = "1.0"
 
 CAMT_052_FORMAT = "camt.052.001.02"
+
+HOLDINGS_SEGMENT = "HIWPD"
+# Rückmeldung „Es liegen weitere Informationen vor“: die Bank schickt den Rest nach einem Aufsetzpunkt.
+TOUCHDOWN_CODE = "3040"
 
 # Ohne Zeitlimit hielte eine hängende Verbindung die Sperre in app.py für immer. requests nimmt das Tupel als
 # (Verbindungsaufbau, Lesen). Die 60 Sekunden gelten je Lesevorgang auf dem Socket, nicht für die ganze Anfrage: eine
@@ -94,14 +98,22 @@ class FeedbackRecorder:
 
     Rückmeldungen auf Geschäftsvorfälle innerhalb von `balance_section` (der Saldoabruf) landen in `balance_feedback`.
     Sie zählen weder als Ablehnung noch als Code des Dialogs: ein abgelehnter Saldo lehnt die Umsätze nicht ab.
+
+    Innerhalb von `holdings_section` (der Depotabruf, HKWPD) sammelt er aus jeder Antwort auf einen Geschäftsvorfall
+    den rohen Inhalt jedes HIWPD-Segments (`holdings_parts`, Bytes unverändert). `holdings_complete` sagt, ob die
+    letzte dieser Antworten ohne Aufsetzpunkt (3040) kam, also nichts mehr aussteht. Das ist der Haken für das rohe
+    MT535: python-fints gibt aus `get_holdings` nur geparste Positionen zurück, ohne Kurszeitpunkt (ADR 0117 Punkt 4).
     """
 
     def __init__(self):
         self.dialog: list[Feedback] = []
         self.order: list[Feedback] = []
         self.balance_feedback: list[Feedback] = []
+        self.holdings_parts: list[bytes] = []
+        self.holdings_complete = False
         self._seen: list = []
         self._in_balance = False
+        self._in_holdings = False
 
     @contextlib.contextmanager
     def balance_section(self):
@@ -110,6 +122,14 @@ class FeedbackRecorder:
             yield
         finally:
             self._in_balance = False
+
+    @contextlib.contextmanager
+    def holdings_section(self):
+        self._in_holdings = True
+        try:
+            yield
+        finally:
+            self._in_holdings = False
 
     def record(self, message, internal_send: bool, stage: str = STAGE_INIT) -> None:
         if any(seen is message for seen in self._seen):
@@ -120,10 +140,21 @@ class FeedbackRecorder:
         else:
             target = self.balance_feedback if self._in_balance else self.order
         item_stage = stage if internal_send else None
+        codes = []
         for segment_type in (HIRMG2, HIRMS2):
             for segment in message.find_segments(segment_type):
                 for response in segment.responses:
+                    codes.append(str(response.code))
                     target.append(Feedback(code=str(response.code), text=str(response.text or ""), stage=item_stage))
+        if self._in_holdings and not internal_send:
+            self._record_holdings(message, codes)
+
+    def _record_holdings(self, message, codes) -> None:
+        segments = list(message.find_segments(HOLDINGS_SEGMENT))
+        for segment in segments:
+            self.holdings_parts.append(_raw_holdings(segment.holdings))
+        if segments:
+            self.holdings_complete = TOUCHDOWN_CODE not in codes
 
     def any_code(self) -> bool:
         return bool(self.dialog or self.order)
@@ -231,6 +262,42 @@ def _fetch_balance(client, account, recorder: "FeedbackRecorder") -> tuple[Balan
     return balance, transport_failed
 
 
+def _raw_holdings(value) -> bytes:
+    """Das Binärfeld eines HIWPD-Segments als Bytes. python-fints liefert Bytes; Text kommt als Latin-1 zurück,
+    der Zeichensatz von MT535 in FinTS."""
+    if isinstance(value, (bytes, bytearray)):
+        return bytes(value)
+    return str(value or "").encode("iso-8859-1")
+
+
+def _fetch_holdings(client, account, recorder: "FeedbackRecorder") -> tuple[bytes, ...]:
+    """HKWPD im offenen Dialog, die rohen MT535-Teile über alle Aufsetzpunkte.
+
+    `get_holdings` ist die öffentliche API von python-fints 5.0.1. Sie holt alle Aufsetzpunkte und parst danach mit
+    `MT535_Miniparser`, vorher dekodiert sie die Bytes als UTF-8. Die rohen Teile sammelt der Recorder schon beim
+    Eintreffen (`holdings_section`). Wirft die Bibliothek erst danach (Dekodieren, Miniparser) und sind alle Teile da,
+    gilt der Bestand; BB liest das MT535 selbst. Ein Fehler der Verbindung, eine Ablehnung oder ein fehlender Teil
+    geht weiter an `_raise_or_reject`. Verlangt die Bank eine TAN, ist das ein abgebrochener Dialog.
+    """
+    with recorder.holdings_section():
+        try:
+            answer = client.get_holdings(account)
+        except Exception as error:  # noqa: BLE001 - nur nach vollständigem Sammeln geschluckt
+            collected = recorder.holdings_parts and recorder.holdings_complete
+            if not collected or _is_transport_error(error) or recorder.rejected():
+                raise
+            logging.getLogger(LOGGER_NAME).warning(
+                "Depotabruf: python-fints scheiterte nach dem Sammeln, rohe Teile gelten: failure=%s parts=%d",
+                type(error).__name__,
+                len(recorder.holdings_parts),
+            )
+            answer = None
+    if isinstance(answer, NeedTANResponse):
+        raise BankDialogFailed(recorder.codes())
+    # Ein leeres Depot schickt kein HIWPD, dann gibt es keinen Teil.
+    return tuple(recorder.holdings_parts)
+
+
 def _camt_052_formats(bpd) -> list[str]:
     parameters = bpd.find_segment_first("HICAZS")
     if not parameters:
@@ -317,6 +384,31 @@ class FintsBank:
             account_found=documents is not None,
             documents=documents or (),
             balance=balance,
+        )
+
+    def holdings(self, user_id: str, pin: str, depot_number: str) -> HoldingsResult:
+        """Depotbestand per HKWPD. Ein Depot hat keine IBAN: es wird über die Kontonummer aus HISPA gewählt
+        (`SEPAAccount.accountnumber`); die ING führt ihre Depots dort (Depot-Sonde 2026-12-18)."""
+        recorder = FeedbackRecorder()
+        parts = None
+        fetched = False
+        try:
+            client = self._client(user_id, pin, recorder)
+            with client:
+                sepa_accounts = client.get_sepa_accounts()
+                account = next((a for a in sepa_accounts if a.accountnumber == depot_number), None)
+                if account is not None:
+                    parts = _fetch_holdings(client, account, recorder)
+                fetched = True
+        except Exception as error:  # noqa: BLE001 - jede Ausnahme wird ohne Text übersetzt
+            _raise_or_reject(error, recorder)
+            if not fetched or not recorder.rejected_only_at_end():
+                return HoldingsResult(dialog=tuple(recorder.dialog), order=tuple(recorder.order))
+        return HoldingsResult(
+            dialog=tuple(recorder.dialog),
+            order=tuple(recorder.order),
+            depot_found=parts is not None,
+            parts=parts or (),
         )
 
 

@@ -15,6 +15,10 @@ Rückmeldungen der Bank gehen als Liste aus Code und Text zurück, getrennt nach
 `/v1/statements` trägt `balance` nur, wenn die Bank im selben Dialog einen Saldo geliefert hat (ADR 0114): Betrag mit
 Vorzeichen als Text, Währung und Buchungsdatum des Saldos. Eine Antwort ohne `balance` bleibt gültig.
 
+`/v1/holdings` (ADR 0117 Punkt 4) liefert den Depotbestand aus HKWPD als rohes MT535: je Antwortsegment HIWPD ein
+Teil in `parts`, unverändert als Base64, in der Reihenfolge der Aufsetzpunkte. Das Depot hat keine IBAN, die Anfrage
+nennt es per Depotnummer. `depotFound` ist `false`, wenn die Bank kein Konto mit dieser Nummer kennt.
+
 Ein Fehlerrumpf trägt nur einen Code, einen festen Satz und Codes, nie Werte aus der Anfrage oder Text einer Ausnahme.
 """
 
@@ -29,10 +33,13 @@ PIN_MAX_LENGTH = 64
 USER_MAX_LENGTH = 64
 
 IBAN_PATTERN = re.compile(r"^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$")
+# Kontonummer im FinTS-Sinn (Account2/Account3, höchstens 30 Zeichen).
+DEPOT_NUMBER_PATTERN = re.compile(r"^[A-Za-z0-9]{1,30}$")
 DATE_PATTERN = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 
 ACCOUNTS_FIELDS = frozenset({"userId", "pin"})
 STATEMENTS_FIELDS = frozenset({"userId", "pin", "iban", "from", "to"})
+HOLDINGS_FIELDS = frozenset({"userId", "pin", "depotNumber"})
 
 MESSAGE_INVALID_REQUEST = "Ungültige Anfrage."
 MESSAGE_BANK_UNREACHABLE = "Die ING ist nicht erreichbar."
@@ -88,6 +95,16 @@ class StatementsResult:
 
 
 @dataclass(frozen=True)
+class HoldingsResult:
+    """Depotbestand aus HKWPD: je HIWPD-Segment ein MT535-Teil, unverändert, über alle Aufsetzpunkte gesammelt."""
+
+    dialog: tuple[Feedback, ...]
+    order: tuple[Feedback, ...]
+    depot_found: bool = False
+    parts: tuple[bytes, ...] = ()
+
+
+@dataclass(frozen=True)
 class AccountsRequest:
     user_id: str
     pin: str
@@ -100,6 +117,13 @@ class StatementsRequest:
     iban: str
     date_from: datetime.date
     date_to: datetime.date
+
+
+@dataclass(frozen=True)
+class HoldingsRequest:
+    user_id: str
+    pin: str
+    depot_number: str
 
 
 @dataclass(frozen=True)
@@ -183,6 +207,24 @@ def parse_statements_request(body) -> StatementsRequest | Invalid:
     )
 
 
+def parse_holdings_request(body) -> HoldingsRequest | Invalid:
+    if not isinstance(body, dict):
+        return Invalid(("body-not-object",))
+    problems: list[str] = []
+    _check_unknown_fields(body, HOLDINGS_FIELDS, problems)
+    _check_credentials(body, problems)
+
+    depot_number = body.get("depotNumber")
+    if depot_number is None or depot_number == "":
+        problems.append("depot-missing")
+    elif not isinstance(depot_number, str) or not DEPOT_NUMBER_PATTERN.match(depot_number):
+        problems.append("depot-invalid")
+
+    if problems:
+        return Invalid(tuple(problems))
+    return HoldingsRequest(user_id=body["userId"], pin=body["pin"], depot_number=depot_number)
+
+
 def _feedback_list(items) -> list[dict]:
     return [{"code": item.code, "text": item.text} for item in items]
 
@@ -222,6 +264,15 @@ def statements_response(result: StatementsResult) -> dict:
             "date": result.balance.date.isoformat(),
         }
     return response
+
+
+def holdings_response(result: HoldingsResult) -> dict:
+    return {
+        "dialog": _dialog_list(result.dialog),
+        "order": _feedback_list(result.order),
+        "depotFound": result.depot_found,
+        "parts": [base64.b64encode(part).decode("ascii") for part in result.parts],
+    }
 
 
 def invalid_request_response(invalid: Invalid) -> dict:

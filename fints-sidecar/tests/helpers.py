@@ -12,7 +12,7 @@ import urllib.error
 import urllib.request
 
 import app
-from contract import Account, AccountsResult, Feedback, StatementsResult
+from contract import Account, AccountsResult, Feedback, HoldingsResult, StatementsResult
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONTRACT_DIR = os.path.join(os.path.dirname(HERE), "contract")
@@ -22,6 +22,25 @@ TEST_PIN = "Test?Pin+4:2'@x"
 TEST_PRODUCT_ID = "TESTPRODUKT0815XYZ"
 TEST_IBAN = "DE02120300000000202051"
 SECOND_IBAN = "DE02100100109307118603"
+TEST_DEPOT = "9900012345"
+OTHER_DEPOT = "9900054321"
+TEST_ISIN = "XX0000000010"
+SECOND_ISIN = "XX0000000028"
+# Erfundene ISINs mit gültiger Prüfziffer (das Länderkürzel XX gibt es nicht). Erfundenes MT535 in zwei Teilen (zwei
+# Aufsetzpunkte), Latin-1 wie in FinTS. Das Ä im Namen ist kein gültiges UTF-8: python-fints dekodiert mit `.decode()`
+# und scheitert daran, der Sidecar gibt die Bytes unverändert weiter.
+MT535_PART_1 = (
+    b"\r\n:16R:GENL\r\n:28E:1/MORE\r\n:13A::STAT//535\r\n:98C::STAT//20261218120000\r\n:16S:GENL\r\n"
+    b":16R:FIN\r\n:35B:ISIN " + TEST_ISIN.encode("ascii") + b"\r\n/XX/TEST01\r\nERFUNDENER GELDMARKTFONDS \xc4\r\n"
+    b":90B::MRKT//ACTU/EUR101,23\r\n:98C::PRIC//20261218173000\r\n:93B::AGGR//UNIT/12,345\r\n"
+    b":19A::HOLD//EUR1249,68\r\n:70E::HOLD//1STK++++20261201+\r\n2100,5+EUR\r\n:16S:FIN\r\n"
+)
+MT535_PART_2 = (
+    b"\r\n:16R:GENL\r\n:28E:2/LAST\r\n:13A::STAT//535\r\n:16S:GENL\r\n"
+    b":16R:FIN\r\n:35B:ISIN " + SECOND_ISIN.encode("ascii") + b"\r\n/XX/TEST02\r\nERFUNDENER WELTFONDS\r\n"
+    b":90B::MRKT//ACTU/EUR98,76\r\n:98C::PRIC//20261218173000\r\n:93B::AGGR//UNIT/3\r\n"
+    b":19A::HOLD//EUR296,28\r\n:16S:FIN\r\n:16R:ADDINFO\r\n:19A::HOLP//EUR1545,96\r\n:16S:ADDINFO\r\n-"
+)
 
 DIALOG_OK = (
     Feedback("0010", "Nachricht entgegengenommen.", "init"),
@@ -55,11 +74,18 @@ def two_accounts() -> tuple[Account, ...]:
 class FakeBank:
     """Zählt Anmeldungen. Ein Aufruf von `accounts` oder `statements` ist eine Anmeldung."""
 
-    def __init__(self, accounts_result=None, statements_result=None, error=None, release=None, entered=None):
+    def __init__(self, accounts_result=None, statements_result=None, error=None, release=None, entered=None,
+                 holdings_result=None):
         self.accounts_result = accounts_result or AccountsResult(dialog=DIALOG_OK, order=(), accounts=two_accounts())
         self.statements_result = statements_result or StatementsResult(
             dialog=DIALOG_OK, order=(Feedback("0020", "Auftrag ausgeführt."),), account_found=True,
             documents=(camt_document(),),
+        )
+        self.holdings_result = holdings_result or HoldingsResult(
+            dialog=DIALOG_OK,
+            order=(Feedback("3040", "Es liegen weitere Informationen vor."), Feedback("0020", "Auftrag ausgeführt.")),
+            depot_found=True,
+            parts=(MT535_PART_1, MT535_PART_2),
         )
         self.error = error
         self.release = release
@@ -84,6 +110,10 @@ class FakeBank:
     def statements(self, user_id, pin, iban, date_from, date_to):
         self._login(("statements", user_id, pin, iban, date_from, date_to))
         return self.statements_result
+
+    def holdings(self, user_id, pin, depot_number):
+        self._login(("holdings", user_id, pin, depot_number))
+        return self.holdings_result
 
 
 class FakeFactory:
@@ -163,6 +193,12 @@ def accounts_body(**overrides):
 
 def statements_body(**overrides):
     body = {"userId": TEST_USER, "pin": TEST_PIN, "iban": TEST_IBAN, "from": "2026-09-01", "to": "2026-11-30"}
+    body.update(overrides)
+    return body
+
+
+def holdings_body(**overrides):
+    body = {"userId": TEST_USER, "pin": TEST_PIN, "depotNumber": TEST_DEPOT}
     body.update(overrides)
     return body
 

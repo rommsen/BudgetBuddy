@@ -8,10 +8,11 @@ from decimal import Decimal
 
 import app
 from bank import BankDialogFailed, BankTimeout, BankUnreachable
-from contract import AccountsResult, Balance, Feedback, StatementsResult
+from contract import AccountsResult, Balance, Feedback, HoldingsResult, StatementsResult
 from tests.helpers import (
-    DIALOG_OK, REJECTED_9942, TEST_IBAN, TEST_PIN, TEST_USER, FakeBank, FakeFactory, RunningSidecar, accounts_body,
-    b64decode, camt_document, load_contract, statements_body,
+    DIALOG_OK, MT535_PART_1, MT535_PART_2, OTHER_DEPOT, REJECTED_9942, TEST_DEPOT, TEST_IBAN, TEST_PIN, TEST_USER,
+    FakeBank, FakeFactory, RunningSidecar, accounts_body, b64decode, camt_document, holdings_body, load_contract,
+    statements_body,
 )
 
 
@@ -70,6 +71,42 @@ class StatementsTests(unittest.TestCase):
         self.assertEqual(b64decode(body["documents"][0]), document)
 
 
+class HoldingsTests(unittest.TestCase):
+    def test_two_raw_parts_match_contract_and_decode_unchanged(self):
+        factory = FakeFactory()
+        with RunningSidecar(factory) as sidecar:
+            status, body, _ = sidecar.post("/v1/holdings", holdings_body())
+        self.assertEqual(status, 200)
+        self.assertEqual(body, load_contract("holdings-ok.json"))
+        self.assertEqual([b64decode(part) for part in body["parts"]], [MT535_PART_1, MT535_PART_2])
+        self.assertEqual(factory.bank.calls, [("holdings", TEST_USER, TEST_PIN, TEST_DEPOT)])
+
+    def test_unknown_depot_matches_contract(self):
+        fake = FakeBank(holdings_result=HoldingsResult(dialog=DIALOG_OK, order=(), depot_found=False))
+        with RunningSidecar(FakeFactory(fake)) as sidecar:
+            status, body, _ = sidecar.post("/v1/holdings", holdings_body(depotNumber=OTHER_DEPOT))
+        self.assertEqual(status, 200)
+        self.assertEqual(body, load_contract("holdings-depot-unbekannt.json"))
+        self.assertEqual(fake.calls, [("holdings", TEST_USER, TEST_PIN, OTHER_DEPOT)])
+
+    def test_login_rejection_matches_contract_with_one_login(self):
+        fake = FakeBank(holdings_result=HoldingsResult(dialog=REJECTED_9942, order=()))
+        with RunningSidecar(FakeFactory(fake)) as sidecar:
+            status, body, _ = sidecar.post("/v1/holdings", holdings_body())
+        self.assertEqual(status, 200)
+        self.assertEqual(body, load_contract("holdings-login-rejected.json"))
+        self.assertEqual(fake.logins, 1)
+
+    def test_timeout_is_502_bank_timeout_matching_contract(self):
+        fake = FakeBank(error=BankTimeout())
+        with RunningSidecar(FakeFactory(fake)) as sidecar:
+            status, body, _ = sidecar.post("/v1/holdings", holdings_body())
+        self.assertEqual(status, 502)
+        self.assertEqual(body, load_contract("holdings-timeout.json"))
+        self.assertEqual(body, load_contract("error-502-timeout.json"))
+        self.assertEqual(fake.logins, 1)
+
+
 class LoginRejectedTests(unittest.TestCase):
     def test_accounts_9942_and_9800_in_dialog_level_without_data_and_one_login(self):
         fake = FakeBank(accounts_result=AccountsResult(dialog=REJECTED_9942, order=()))
@@ -104,7 +141,8 @@ class LoginRejectedTests(unittest.TestCase):
 
 class BankFailureTests(unittest.TestCase):
     def test_unreachable_bank_is_502_with_fixed_sentence_on_both_endpoints(self):
-        for path, body in (("/v1/accounts", accounts_body()), ("/v1/statements", statements_body())):
+        for path, body in (("/v1/accounts", accounts_body()), ("/v1/statements", statements_body()),
+                           ("/v1/holdings", holdings_body())):
             with self.subTest(path=path):
                 fake = FakeBank(error=BankUnreachable())
                 with RunningSidecar(FakeFactory(fake)) as sidecar:
@@ -144,7 +182,8 @@ class InvalidRequestTests(unittest.TestCase):
     # Die Problem-Codes im Einzelnen prüft tests/test_contract.py; hier nur, dass eine ungültige Anfrage die Bank nie
     # erreicht.
     def test_invalid_requests_are_400_without_bank_contact(self):
-        for path, body in (("/v1/accounts", accounts_body(pin="1234")), ("/v1/statements", statements_body(iban=""))):
+        for path, body in (("/v1/accounts", accounts_body(pin="1234")), ("/v1/statements", statements_body(iban="")),
+                           ("/v1/holdings", holdings_body(depotNumber=""))):
             with self.subTest(path=path):
                 factory = FakeFactory()
                 with RunningSidecar(factory) as sidecar:
@@ -199,24 +238,30 @@ class InvalidRequestTests(unittest.TestCase):
 
 class BankTargetTests(unittest.TestCase):
     def test_url_or_blz_fields_in_the_request_are_rejected(self):
-        for extra in ({"url": "https://boese.example/fints"}, {"blz": "12345678"}, {"server": "https://x.example"}):
-            with self.subTest(extra=list(extra)):
-                factory = FakeFactory()
-                with RunningSidecar(factory) as sidecar:
-                    status, response, text = sidecar.post("/v1/statements", statements_body(**extra))
-                self.assertEqual(status, 400)
-                self.assertEqual(response["problems"], ["unknown-field"])
-                self.assertNotIn("boese", text)
-                self.assertEqual(factory.calls, [])
+        extras = ({"url": "https://boese.example/fints"}, {"blz": "12345678"}, {"server": "https://x.example"})
+        for path, make_body in (("/v1/statements", statements_body), ("/v1/holdings", holdings_body)):
+            for extra in extras:
+                with self.subTest(path=path, extra=list(extra)):
+                    self._assert_rejected(path, make_body(**extra))
+
+    def _assert_rejected(self, path, body):
+        factory = FakeFactory()
+        with RunningSidecar(factory) as sidecar:
+            status, response, text = sidecar.post(path, body)
+        self.assertEqual(status, 400)
+        self.assertEqual(response["problems"], ["unknown-field"])
+        self.assertNotIn("boese", text)
+        self.assertEqual(factory.calls, [])
 
     def test_factory_always_gets_the_ing_constants(self):
         factory = FakeFactory()
         with RunningSidecar(factory) as sidecar:
             sidecar.post("/v1/accounts", accounts_body())
             sidecar.post("/v1/statements", statements_body())
+            sidecar.post("/v1/holdings", holdings_body())
         self.assertEqual(
             factory.calls,
-            [{"url": "https://fints.ing.de/fints/", "blz": "50010517", "product_id": "TESTPRODUKT0815XYZ"}] * 2,
+            [{"url": "https://fints.ing.de/fints/", "blz": "50010517", "product_id": "TESTPRODUKT0815XYZ"}] * 3,
         )
 
 
