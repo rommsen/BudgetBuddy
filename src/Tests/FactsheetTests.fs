@@ -56,7 +56,7 @@ let validationTests =
     let known = Set.ofList [ category ]
     let valid = { newFactsheetSave (NewFactsheet (Guid.NewGuid())) category Free with Provider = None }
     let errorsOf save =
-        match validateFactsheet known Set.empty save with
+        match validateFactsheet known known Set.empty save with
         | Ok _ -> []
         | Error errors -> errors
     testList "Prüfung eines Steckbriefs an der Grenze" [
@@ -114,6 +114,18 @@ let validationTests =
             Expect.isEmpty (errorsOf { valid with RunsUntil = Some (DateTime(2999, 12, 31)) }) "2999"
             Expect.equal (errorsOf { valid with RunsUntil = Some (DateTime(3000, 1, 1)) }) [ FactsheetRunsUntilOutOfRangeText ] "3000"
 
+        // factsheets-n5b2z: Eine Kategorie aus BBs Liste, an die kein Steckbrief darf, hieß „gibt es nicht“.
+        testCase "eine Kategorie aus BBs Liste ohne Steckbrief meldet „bekommt keinen Steckbrief“, nur eine unbekannte „gibt es nicht“" <| fun () ->
+            let internalOne = Guid.NewGuid()
+            let listedIds = Set.ofList [ category; internalOne ]
+            let errorsAt categoryId =
+                match validateFactsheet listedIds known Set.empty { valid with CategoryId = categoryId } with
+                | Ok _ -> []
+                | Error errors -> errors
+            Expect.equal (errorsAt internalOne) [ FactsheetCategoryNotAnchorableText ] "in der Liste, aber nicht anheftbar"
+            Expect.equal (errorsAt (Guid.NewGuid())) [ FactsheetCategoryUnknownText ] "unbekannt"
+            Expect.isEmpty (errorsAt category) "anheftbar"
+
         testCase "die Prüfung liefert Texte ohne Rand und „läuft bis“ ohne Uhrzeit" <| fun () ->
             let raw =
                 { valid with
@@ -125,7 +137,7 @@ let validationTests =
                     DocumentsUrl = Some "  https://example.org/c "
                     Note = Some "  Notiz " }
             Expect.equal
-                (validateFactsheet known Set.empty raw)
+                (validateFactsheet known known Set.empty raw)
                 (Ok
                     { raw with
                         Provider = Some "Beispiel GmbH"
@@ -597,6 +609,36 @@ let factsheetTests =
                 (Some { Goal = { Amount = 600m; Currency = "EUR" }; Rhythm = Years 1; MonthlyValue = Some { Amount = 50m; Currency = "EUR" } })
                 "aus dem Target"
             Expect.equal targets[without] None "ohne Target kein Betrag"
+
+        // factsheets-n5b2z: Beim ersten Steckbrief einer Kategorie stand im Formular immer „Kategorie ohne Target“.
+        testCase "Kategorien ohne Steckbrief und in „Keiner nötig“ tragen das Target der Kategorie" <| fun () ->
+            let anchor, connect = FactsheetFixture.isolated ()
+            use _ = anchor
+            let api = FactsheetFixture.api connect
+            let inInbox, marked, without =
+                match withCategories connect [ "Hausrat"; "Rundfunk"; "Rechtsschutz" ] with
+                | [ a; b; c ] -> a, b, c
+                | _ -> failwith "drei"
+            let rule (amount: decimal) (rhythm: TargetRhythm) : Target =
+                { Goal = { Amount = amount; Currency = "EUR" }; Rhythm = rhythm; Kind = Need; Date = None
+                  NeedsWholeAmount = None; Day = None; CreatedIn = None }
+            Budgeting.Persistence.appendTargetTakeoverOn
+                anchor
+                (DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc))
+                [ inInbox, BudgetEvent.TargetTakenOverFromYnab { CategoryName = "Hausrat"; Rule = rule 120m (Years 1); YnabGoalType = goalTypeText Need }
+                  marked, BudgetEvent.TargetTakenOverFromYnab { CategoryName = "Rundfunk"; Rule = rule 55.08m (Months 3); YnabGoalType = goalTypeText Need } ]
+            api.markNoFactsheetNeeded marked |> run |> ok "markieren"
+            let o = overview api
+            let targetsOf (cs: CategoryWithoutFactsheet list) = cs |> List.map (fun c -> c.CategoryId, c.Target)
+            Expect.equal
+                (targetsOf o.CategoriesWithoutFactsheet)
+                [ inInbox, Some { Goal = { Amount = 120m; Currency = "EUR" }; Rhythm = Years 1; MonthlyValue = Some { Amount = 10m; Currency = "EUR" } }
+                  without, None ]
+                "Eingangskorb"
+            Expect.equal
+                (targetsOf o.NoFactsheetNeeded)
+                [ marked, Some { Goal = { Amount = 55.08m; Currency = "EUR" }; Rhythm = Months 3; MonthlyValue = Some { Amount = 18.36m; Currency = "EUR" } } ]
+                "„Keiner nötig“"
 
         testCase "Anlegen, Bearbeiten und Löschen schreiben weder in events noch in Tabellen von budgeting oder ledger" <| fun () ->
             let anchor, connect = FactsheetFixture.isolated ()

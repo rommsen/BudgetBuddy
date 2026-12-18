@@ -158,6 +158,22 @@ let shortDeadline (today: DateTime) (deadline: Deadline) : ShortDeadline option 
 /// Der Termin-Block im Detail: Kopf, Datum groß, Zeile darunter.
 type DeadlineBlock = { Head: string; Big: string; Sub: string; Soon: bool }
 
+/// Das Ende der Periode nach `currentEnd` nach der Terminregel: vom gespeicherten „läuft bis“ aus gerechnet
+/// (`Shared.Factsheets.periodEnd`), damit der Tag am Monatsende nicht wandert (läuft bis 31.01., ein Monat: nach dem
+/// 28.02. der 31.03.). Ohne gespeichertes Datum vom Ende der Periode aus.
+let private nextPeriodEnd (runsUntil: DateTime option) (months: int) (currentEnd: DateTime) : DateTime =
+    match runsUntil with
+    | Some until ->
+        let until = until.Date
+        let monthsBetween = (currentEnd.Year - until.Year) * 12 + currentEnd.Month - until.Month
+        let guess = max 0 (monthsBetween / months)
+        [ guess; guess + 1; guess - 1 ]
+        |> List.filter (fun n -> n >= 0)
+        |> List.tryFind (fun n -> periodEnd until months n = currentEnd.Date)
+        |> Option.map (fun n -> periodEnd until months (n + 1))
+        |> Option.defaultValue (currentEnd.Date.AddMonths months)
+    | None -> currentEnd.Date.AddMonths months
+
 /// Der Termin-Block eines Steckbriefs.
 let deadlineBlock (today: DateTime) (factsheet: Factsheet) (deadline: Deadline) : DeadlineBlock =
     match deadline with
@@ -167,7 +183,7 @@ let deadlineBlock (today: DateTime) (factsheet: Factsheet) (deadline: Deadline) 
         let sub =
             match factsheet.RenewsByMonths with
             | Some months when soon ->
-                $"{daysText days} · sonst verlängert bis {dayText (periodEnd.AddMonths months)}"
+                $"{daysText days} · sonst verlängert bis {dayText (nextPeriodEnd factsheet.RunsUntil months periodEnd)}"
             | _ -> $"Periode endet {dayText periodEnd}"
         { Head = "Kündigen bis"; Big = dayText lastDay; Sub = sub; Soon = soon }
     | CancelAnytime earliestEnd ->
@@ -668,6 +684,65 @@ let withErrors (messages: string list) (form: FactsheetForm) : FactsheetForm =
 let errorsAt (field: FormField) (form: FactsheetForm) : string list =
     form.Errors |> Map.tryFind field |> Option.defaultValue []
 
+/// Die Felder in der Folge des Formulars, von oben nach unten.
+let formFieldOrder: FormField list =
+    [ CategoryField; ProviderField; NumberField; RunsUntilField; RenewsField; NoticeField; PortalField; CancellationField
+      DocumentsField; NoteField; PersonField ]
+
+/// Die Id eines Felds im DOM; das Label zeigt per `for` darauf, die Meldung darunter trägt `Input.fieldErrorId`.
+let formFieldId (field: FormField) : string =
+    let name =
+        match field with
+        | CategoryField -> "category"
+        | ProviderField -> "provider"
+        | NumberField -> "number"
+        | RunsUntilField -> "runs-until"
+        | RenewsField -> "renews"
+        | NoticeField -> "notice"
+        | PortalField -> "portal"
+        | CancellationField -> "cancellation"
+        | DocumentsField -> "documents"
+        | NoteField -> "note"
+        | PersonField -> "person"
+    $"factsheet-field-{name}"
+
+/// Die Id der Hülle um das Datumsfeld „läuft bis“: Bei einer ungültigen Eingabe steht der Hinweis im Datumsfeld selbst
+/// (`DateField`), diese Hülle wird dann ins Bild gerollt.
+let runsUntilBoxId = "factsheet-field-runs-until-box"
+
+/// Das erste Feld mit Meldung in der Folge des Formulars (factsheets-n5b2z); `None`, wenn nur Meldungen ohne Feld
+/// stehen.
+let firstErrorField (form: FactsheetForm) : FormField option =
+    formFieldOrder |> List.tryFind (fun field -> not (List.isEmpty (errorsAt field form)))
+
+/// Was nach einer Ablehnung ins Bild kommt: das Feld bekommt den Fokus (Selektor), die Meldung (Id) wird gerollt.
+let errorTarget (form: FactsheetForm) (field: FormField) : string * string =
+    let reveal =
+        match field, form.RunsUntil with
+        | RunsUntilField, DateField.InvalidDate _ -> runsUntilBoxId
+        | _ -> Input.fieldErrorId (formFieldId field)
+    $"#{formFieldId field}", reveal
+
+/// Was das Formular dem Datumsfeld „läuft bis“ übergibt (factsheets-n5b2z). `Invalid` hängt nur an einer ungültigen
+/// Eingabe: dann hält das Feld den getippten Text (`DateField.syncedText`) und zeigt „Datum als TT.MM.JJJJ“ selbst.
+/// `Text` ist die getippte Eingabe, mit der das Feld beim neuen Zeichnen beginnt. `GroupError` sind die übrigen
+/// Meldungen am Feld (etwa ein Jahr außerhalb 1900 bis 2999); der Hinweis des Datumsfelds steht dort nie ein zweites
+/// Mal.
+type RunsUntilInput = { Value: DateTime option; Invalid: bool; Text: string option; GroupError: string option }
+
+let runsUntilInput (form: FactsheetForm) : RunsUntilInput =
+    let errors = errorsAt RunsUntilField form
+    { Value =
+        match form.RunsUntil with
+        | DateField.ValidDate day -> Some day
+        | _ -> None
+      Invalid = (match form.RunsUntil with DateField.InvalidDate _ -> true | _ -> false)
+      Text = (match form.RunsUntil with DateField.InvalidDate text -> Some text | _ -> None)
+      GroupError =
+        match errors |> List.filter (fun message -> message <> DateField.invalidHint) with
+        | [] -> None
+        | messages -> Some (String.Join(" ", messages)) }
+
 /// Eine Änderung im Formular.
 type FormChange =
     | SetKind of FactsheetKind
@@ -712,7 +787,7 @@ let categoryChoices (overview: FactsheetOverview) : CategoryWithoutFactsheet lis
         |> List.choose (fun v ->
             match v.CategoryName, v.Anchor with
             | Some name, (Active | DeactivatedInBb) ->
-                Some { CategoryId = v.Factsheet.CategoryId; CategoryName = name; GroupName = groupTitle v }
+                Some { CategoryId = v.Factsheet.CategoryId; CategoryName = name; GroupName = groupTitle v; Target = v.Target }
             | _ -> None)
     let all = fromFactsheets @ overview.CategoriesWithoutFactsheet @ overview.NoFactsheetNeeded
     let groups = all |> List.map (fun c -> c.GroupName) |> List.distinct
@@ -996,3 +1071,25 @@ let inputActive (model: Model) : bool =
     | Form form -> formBusy form || formChanged form
     | Reading _
     | Idle -> false
+
+/// Der Satz „Betrag und Rhythmus kommen aus dem Target der Kategorie“ im Formular (factsheets-n5b2z).
+type TargetSentence =
+    /// Ohne gewählte Kategorie fehlt der Satz.
+    | NoCategoryChosen
+    /// „Kategorie ohne Target“: im laufenden Monat hat die Kategorie keines.
+    | CategoryWithoutTarget
+    | CategoryTarget of FactsheetTarget
+
+/// Das Target der gewählten Kategorie, aus den Kategorien des Formulars (`categoryChoices`): auch für eine Kategorie
+/// ohne Steckbrief und eine mit „Keiner nötig“.
+let targetSentence (overview: FactsheetOverview) (form: FactsheetForm) : TargetSentence =
+    match form.CategoryId with
+    | None -> NoCategoryChosen
+    | Some id ->
+        let fromChoices = categoryChoices overview |> List.tryFind (fun c -> c.CategoryId = id) |> Option.bind (fun c -> c.Target)
+        // Eine Kategorie, die nicht mehr in BBs Liste steht, fehlt in der Auswahl; ihr Steckbrief trägt das Target.
+        let fromFactsheets () =
+            overview.Factsheets |> List.tryFind (fun v -> v.Factsheet.CategoryId = id) |> Option.bind (fun v -> v.Target)
+        match fromChoices |> Option.orElseWith fromFactsheets with
+        | Some target -> CategoryTarget target
+        | None -> CategoryWithoutTarget

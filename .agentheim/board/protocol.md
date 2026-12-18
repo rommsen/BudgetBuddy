@@ -5,6 +5,31 @@ Newest entries on top.
 
 ---
 
+## 2026-12-18 01:52 -- Task verified and completed: factsheets-n5b2z - "Steckbrief-Formular und Termin zeigen Falsches oder verstecken Fehler"
+
+**Type:** Work / Task completion
+**Task:** factsheets-n5b2z - "Steckbrief-Formular und Termin zeigen Falsches oder verstecken Fehler"
+**Summary:** Im Steckbrief-Formular bleibt eine ungültige Eingabe in „läuft bis“ stehen (Hinweis nur einmal), der Satz zum Target nennt Betrag und Rhythmus auch für Kategorien ohne Steckbrief, nach einer Ablehnung bekommt das erste Feld mit Fehler den Fokus und Meldungen ohne Feld stehen immer sichtbar beim Speichern-Knopf. „sonst verlängert bis“ rechnet vom gespeicherten „läuft bis“ aus, und der Server trennt unbekannte von nicht anheftbaren Kategorien.
+**Duration:** 66m29s
+**Verification:** PASS (iteration 2)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 19
+**Tests added:** 11
+**ADRs written:** none
+
+---
+
+## 2026-12-18 01:26 -- Verification failed: factsheets-n5b2z - Steckbrief-Formular und Termin zeigen Falsches oder verstecken Fehler
+
+**Type:** Work / Verification failure
+**Task:** factsheets-n5b2z - Steckbrief-Formular und Termin zeigen Falsches oder verstecken Fehler
+**Iteration:** 1 of 3
+**Reasons:** withHeadPinned fehlt im Styleguide-Inventar und auf /styleguide, Ausnahme zu §7.13 Platz 2 nicht im Styleguide, DateField Text fehlt im Absatz Datumsfeld
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-18 00:45 -- Batch started: [factsheets-n5b2z]
 
 **Type:** Work / Batch start

@@ -1095,6 +1095,7 @@ let private ingDraftBlock (model: Model) (ynabOptions: (string * string) list) (
                         ReadOnly = model.IngCall.IsSome
                         Label = $"Ab (Stichtag) für {label}"
                         Id = Some startDateId
+                        Text = None
                     })
             for message in faults do
                 ErrorDisplay.inline' message

@@ -340,11 +340,9 @@ let tallInspector
           Overline = None
           CustomHead = None }
 
-/// Sheet mit eigenem Kopf (factsheets-rxszj, Skizze der Steckbriefe am Handy): statt Titel und Schließen steht oben
-/// `head`, eine Zeile 56 px mit Linie `border-subtle` darunter, etwa „‹ Übersicht“ links und „Bearbeiten“ rechts oder
-/// „Abbrechen“, Titel und „Speichern“ (Bausteine `headAction`, `headTitle`). Fast über den ganzen Bildschirm wie
-/// `tallInspector`, der Inhalt scrollt. Nur offen gerendert. `Title` benennt das Sheet nur für den Screenreader.
-let withHead (props: BottomSheetProps) (head: ReactElement list) (children: ReactElement list) : ReactElement =
+/// Wie `withHead`, `pinned` steht fest zwischen Kopf und scrollendem Inhalt (`.sheet-pinned`), etwa die Meldungen beim
+/// „Speichern“ im Kopf (factsheets-n5b2z): sie bleiben sichtbar, wo auch immer der Inhalt gerade steht.
+let withHeadPinned (props: BottomSheetProps) (head: ReactElement list) (pinned: ReactElement list) (children: ReactElement list) : ReactElement =
     BottomSheetInternal
         { Props = props
           Children =
@@ -352,11 +350,18 @@ let withHead (props: BottomSheetProps) (head: ReactElement list) (children: Reac
           FixedHeight = true
           Held = false
           HeaderActions = []
-          Pinned = []
+          Pinned = pinned
           BodyRef = None
           Tall = true
           Overline = None
           CustomHead = Some head }
+
+/// Sheet mit eigenem Kopf (factsheets-rxszj, Skizze der Steckbriefe am Handy): statt Titel und Schließen steht oben
+/// `head`, eine Zeile 56 px mit Linie `border-subtle` darunter, etwa „‹ Übersicht“ links und „Bearbeiten“ rechts oder
+/// „Abbrechen“, Titel und „Speichern“ (Bausteine `headAction`, `headTitle`). Fast über den ganzen Bildschirm wie
+/// `tallInspector`, der Inhalt scrollt. Nur offen gerendert. `Title` benennt das Sheet nur für den Screenreader.
+let withHead (props: BottomSheetProps) (head: ReactElement list) (children: ReactElement list) : ReactElement =
+    withHeadPinned props head [] children
 
 /// Der Ton eines Knopfs im Kopf von `withHead` (`headAction`, `headActionLocked`).
 type HeadActionTone =

@@ -256,7 +256,9 @@ type FactsheetView = {
 }
 
 /// Eine aktive Kategorie ohne Steckbrief: im Eingangskorb oder, wenn als „Keiner nötig“ markiert, in dieser Liste.
-type CategoryWithoutFactsheet = { CategoryId: Guid; CategoryName: string; GroupName: string }
+/// `Target`: das Target der Kategorie im laufenden Monat, `None` ohne Target (factsheets-n5b2z, für den Satz „Betrag
+/// und Rhythmus kommen aus dem Target der Kategorie“ im Formular).
+type CategoryWithoutFactsheet = { CategoryId: Guid; CategoryName: string; GroupName: string; Target: FactsheetTarget option }
 
 /// Das Lesemodell der Seite Steckbriefe.
 type FactsheetOverview = {

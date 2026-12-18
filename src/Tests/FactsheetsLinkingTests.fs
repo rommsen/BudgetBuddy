@@ -68,7 +68,7 @@ let private viewWith (anchor: AnchorState) (deadline: Deadline) (f: Factsheet) :
 let private empty: FactsheetOverview = { Factsheets = []; CategoriesWithoutFactsheet = []; NoFactsheetNeeded = [] }
 
 let private inbox (categoryId: Guid) : CategoryWithoutFactsheet =
-    { CategoryId = categoryId; CategoryName = "Hausrat"; GroupName = "Versicherungen" }
+    { CategoryId = categoryId; CategoryName = "Hausrat"; GroupName = "Versicherungen"; Target = None }
 
 [<Tests>]
 let inspectorRowTests =
@@ -155,7 +155,8 @@ let private pagePorts: Components.Factsheets.State.FactsheetPorts =
       Delete = fun _ -> async { return Ok () }
       MarkNotNeeded = fun _ -> async { return Ok () }
       UnmarkNotNeeded = fun _ -> async { return Ok () }
-      NewId = Guid.NewGuid }
+      NewId = Guid.NewGuid
+      RevealField = fun _ _ -> () }
 
 let private pageStep (msg: Msg) (model: Model) = Components.Factsheets.State.updateWith pagePorts msg model
 

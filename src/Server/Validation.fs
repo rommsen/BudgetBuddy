@@ -1145,10 +1145,15 @@ let private noticeErrors (notice: NoticePeriod option) : string list =
             | NoticeMonths -> 24
         if period.Count > max then [ FactsheetNoticeTooLongText ] else []
 
-/// Prüft einen Steckbrief an der API-Grenze und sammelt alle Fehler. `knownCategories` sind die Kategorien aus BBs
-/// Kategorienliste, an die ein Steckbrief darf, `knownPersons` die Personen des Kontexts. Ok trägt den normalisierten
-/// Steckbrief (`normalizeFactsheetSave`).
-let validateFactsheet (knownCategories: Set<Guid>) (knownPersons: Set<Guid>) (raw: FactsheetSave) : Result<FactsheetSave, string list> =
+/// Prüft einen Steckbrief an der API-Grenze und sammelt alle Fehler. `listedCategories` sind alle Kategorien aus BBs
+/// Kategorienliste, `anchorCategories` die davon, an die ein Steckbrief darf, `knownPersons` die Personen des Kontexts.
+/// Ok trägt den normalisierten Steckbrief (`normalizeFactsheetSave`).
+let validateFactsheet
+    (listedCategories: Set<Guid>)
+    (anchorCategories: Set<Guid>)
+    (knownPersons: Set<Guid>)
+    (raw: FactsheetSave)
+    : Result<FactsheetSave, string list> =
     let save = normalizeFactsheetSave raw
     let tooLong (max: int) (text: string) (value: string option) =
         match value with
@@ -1156,7 +1161,9 @@ let validateFactsheet (knownCategories: Set<Guid>) (knownPersons: Set<Guid>) (ra
         | _ -> []
     let errors =
         [ if saveTargetId save.Target = Guid.Empty then FactsheetIdEmptyText
-          if not (knownCategories.Contains save.CategoryId) then FactsheetCategoryUnknownText
+          if anchorCategories.Contains save.CategoryId then ()
+          elif listedCategories.Contains save.CategoryId then FactsheetCategoryNotAnchorableText
+          else FactsheetCategoryUnknownText
           match save.PersonId with
           | Some person when not (knownPersons.Contains person) -> FactsheetPersonUnknownText
           | _ -> ()

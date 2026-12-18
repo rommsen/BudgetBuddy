@@ -82,6 +82,11 @@ let isoForValue (value: DateTime option) : string =
 let textForValue (value: DateTime option) : string =
     value |> Option.map formatGermanDate |> Option.defaultValue ""
 
+/// Der Text, mit dem das Feld beginnt: der getippte Text des Aufrufers (`DateFieldProps.Text`), sonst der Text des
+/// Werts. Hält der Aufrufer eine ungültige Eingabe, steht sie nach dem neuen Zeichnen wieder im Feld.
+let initialText (value: DateTime option) (text: string option) : string =
+    text |> Option.defaultValue (textForValue value)
+
 /// Soll der Text dem Eingangswert nachziehen? Eigene Tippschritte bleiben stehen:
 /// solange die Eingabe als ungültig gemeldet ist (`invalid`), ändert der Eingangswert
 /// den Text nicht. Sonst zieht der Text nach, wenn er nicht zum Wert passt (Schnellwahl,
@@ -115,6 +120,9 @@ type DateFieldProps = {
     Label: string
     /// Die Id des Textfelds, damit ein Label per `for` darauf zeigt (`Input.groupFor`, Styleguide §5). `None`: ohne Id.
     Id: string option
+    /// Der getippte Text, den der Aufrufer für eine ungültige Eingabe hält: Damit beginnt das Feld, wenn es neu entsteht
+    /// (`initialText`, factsheets-n5b2z). `None`: das Feld beginnt mit dem Text des Werts.
+    Text: string option
 }
 
 /// Öffnet den nativen Kalender; ohne `showPicker()` (ältere Browser) greift das Feld
@@ -138,7 +146,7 @@ let calendarButtonClass (disabled: bool) (readOnly: bool) : string =
 
 [<ReactComponent>]
 let view (props: DateFieldProps) =
-    let text, setText = React.useState (textForValue props.Value)
+    let text, setText = React.useState (initialText props.Value props.Text)
     let nativeRef = React.useRef<Browser.Types.HTMLInputElement option> None
     let valueKey = textForValue props.Value
 

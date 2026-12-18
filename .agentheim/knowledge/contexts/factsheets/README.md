@@ -28,7 +28,13 @@ Die Steckbriefe hängen am Budget und am Kassenbuch und kommen ohne sie nicht au
   der Seite Steckbriefe (factsheets-rxszj) über `saveFactsheet`: Alle Felder außer Art und Kategorie dürfen fehlen, bei
   den vertragsartigen Arten ist der Anbieter Pflicht, und Links gelten nur als absolute `http`- oder `https`-Adresse
   (`Server.Validation.validateFactsheet`). Die Sätze der Prüfung stehen in `Shared.Factsheets`, damit die Seite jeden an
-  sein Feld stellt; das Formular prüft dieselben Regeln vorab und zeigt alle Fehler auf einmal, die Eingaben bleiben. Ein
+  sein Feld stellt; das Formular prüft dieselben Regeln vorab und zeigt alle Fehler auf einmal, die Eingaben bleiben.
+  Lehnt der Client oder der Server das Speichern ab, bekommt das erste Feld mit Meldung in der Folge des Formulars den
+  Fokus, und seine Meldung kommt ins Bild (`Viewport.focusAndReveal`, factsheets-n5b2z). Meldungen ohne Feld (keine
+  Antwort, gescheitertes Löschen) stehen beim Speichern-Knopf, außerhalb des rollenden Inhalts: am Handy als erste Zeile
+  unter dem Kopf des Sheets, am PC über der Knopfleiste; ohne Antwort gelb, sonst rot. Im Feld „läuft bis“ bleibt eine
+  ungültige Eingabe stehen, auch wenn das Formular neu gezeichnet wird, und der Hinweis „Datum als TT.MM.JJJJ“ steht
+  nur einmal, im Datumsfeld selbst. Ein
   freier Steckbrief ohne Anbieter heißt wie seine Kategorie.
 - **Person**: jemand, auf den ein Vertrag läuft (Roman, Lena, ein Kind), gewählt im Feld „läuft auf“ des Formulars der Seite
   Steckbriefe (factsheets-rxszj, Auswahl der Personen und „niemand“). Die Liste (Name, Reihenfolge) gehört dem Kontext
@@ -51,13 +57,19 @@ Die Steckbriefe hängen am Budget und am Kassenbuch und kommen ohne sie nicht au
 - **Frühester Kündigungstermin**: berechnet, nicht eingegeben, von der reinen Terminregel `Shared.Factsheets.deadlineOf`
   mit dem Berliner Kalendertag als „heute“, aufgerufen vom Lesemodell. Die Zeile „Ergibt“ im Formular der Seite Steckbriefe (factsheets-rxszj) rechnet beim
   Tippen mit derselben Regel aus den Feldern (`deadlineFor`), beide zeigen denselben Termin. Die Seite zeigt ihn auf der
-  Karte, unter „Nächste Termine“ und im Detail; ein Kündigungstag in den nächsten 30 Tagen steht gelb.
+  Karte, unter „Nächste Termine“ und im Detail; ein Kündigungstag in den nächsten 30 Tagen steht gelb. Im Detail nennt
+  er dazu „sonst verlängert bis“ mit dem Ende der nächsten Periode nach derselben Regel, vom gespeicherten „läuft bis“
+  aus gerechnet (`periodEnd`: läuft bis 31.01., Verlängerung ein Monat, nach der Periode bis 28.02. der 31.03.,
+  factsheets-n5b2z).
   Bei läuft: Stichtag ist „läuft bis“ minus Frist (ohne Frist das Ende selbst); ist er verpasst, zählt die erste
   Periode „läuft bis“ plus n mal Verlängerung, deren Stichtag heute oder später liegt, immer vom gespeicherten Datum
   aus gerechnet. Der Stichtag heute zählt noch. Ohne Verlängerung „endet am“ oder „abgelaufen am“, ohne „läuft bis“
   mit Frist jederzeit kündbar zu heute plus Frist, ohne beides kein Termin. Bei gekündigt ist „läuft bis“ das Ende,
   bei beendet gibt es keinen Termin. Das gespeicherte „läuft bis“ ändert die Regel nie.
-- **Kosten und Rhythmus**: kommen aus dem Target der Kategorie. Der Steckbrief pflegt sie nicht.
+- **Kosten und Rhythmus**: kommen aus dem Target der Kategorie. Der Steckbrief pflegt sie nicht. Das Formular nennt sie
+  für die gewählte Kategorie im Satz „Betrag und Rhythmus kommen aus dem Target der Kategorie“, auch für eine Kategorie
+  ohne Steckbrief und eine mit „Keiner nötig“ (`targetSentence`, factsheets-n5b2z). „Kategorie ohne Target“ steht nur,
+  wenn sie im laufenden Monat keines hat; ohne gewählte Kategorie fehlt der Satz.
 - **Übersicht der Steckbriefe**: der fünfte Ort „Steckbrief“ (`#/steckbriefe`, ADR 0116, factsheets-rxszj). Karten mit
   Kachel, Anbieter, „Kategorie · Art“, Betrag und Rhythmus aus dem Target, Zustand und Termin, nach Art filterbar (Chips
   mit Zahl, ohne Chip mit 0) und sortiert nach Kategorie (Vorgabe, Gruppen in der Folge der Budget-Seite) oder nach
@@ -69,7 +81,9 @@ Die Steckbriefe hängen am Budget und am Kassenbuch und kommen ohne sie nicht au
   Kategorie ›“ (factsheets-zpdet, siehe **Sprünge zwischen Budget, Steckbriefen und Kassenbuch**).
 - **Kategorien ohne Steckbrief**: der Eingangskorb, im Lesemodell die Kategorien der Seite Kategorien ohne die in BB
   deaktivierten, ohne die mit Steckbrief und ohne die als „Keiner nötig“ markierten. Die markierten stehen im Lesemodell
-  in der eigenen Liste `NoFactsheetNeeded` (Id, Name, Gruppe), damit die Seite sie zeigen und zurückholen kann. Die Seite
+  in der eigenen Liste `NoFactsheetNeeded` (Id, Name, Gruppe, Target), damit die Seite sie zeigen und zurückholen kann.
+  Auch jede Kategorie im Eingangskorb trägt das Target der Kategorie im laufenden Monat (`CategoryWithoutFactsheet.Target`,
+  ohne Target leer, factsheets-n5b2z). Die Seite
   Steckbriefe zeigt den Korb im Panel (am Handy als Sheet über die Zeile „Kategorien ohne Steckbrief“) je Gruppe
   einklappbar mit „Keiner nötig“ und „+ Steckbrief“ (öffnet „Neuer Steckbrief“ mit vorbelegter Kategorie), darunter
   „Ausgeblendet (N)“ mit „Zurückholen“ (factsheets-rxszj). Eine Erkennung
@@ -79,7 +93,7 @@ Die Steckbriefe hängen am Budget und am Kassenbuch und kommen ohne sie nicht au
 - **Lesemodell der Steckbriefe**: `FactsheetApi.getFactsheetOverview` liefert alle Steckbriefe mit Name und Gruppe der Kategorie, dem Target der Kategorie im laufenden Monat (Betrag,
   Rhythmus, Monatswert über `monthlyValue`, ohne Target kein Betrag), dem Namen der Person, dem Kündigungstermin für
   heute und der Zahl der Steckbriefe an derselben Kategorie, dazu die Kategorien ohne Steckbrief und die als „Keiner nötig“
-  markierten. Jeder Steckbrief
+  markierten, je mit dem Target der Kategorie (factsheets-n5b2z). Jeder Steckbrief
   trägt dort den Zustand seiner Kategorie (`AnchorState`: aktiv, in BB deaktiviert, in YNAB gelöscht, nicht in BBs
   Liste), und ohne Eintrag in BBs Liste fehlt der Name der Kategorie. In der Produktion lesen es die Seite Steckbriefe (factsheets-rxszj), die Karte
   „Personen“ der Einstellungen (factsheets-pqk6h, dort nur für die Zahl der Steckbriefe je Person) und die Wurzel der
@@ -133,7 +147,9 @@ Die Steckbriefe hängen am Budget und am Kassenbuch und kommen ohne sie nicht au
 - **Steckbrief**: gehört zu genau einer Kategorie und hat genau eine Art und einen Zustand. Zustand und kein Ereignis
   (ADR 0083): eine Zeile in der Tabelle `factsheets` mit Anlage- und Änderungszeitpunkt. Anlegen, als Ganzes
   bearbeiten (kein Feld-Patch) und löschen gehen über `saveFactsheet` und `deleteFactsheet`, aufgerufen von der Seite Steckbriefe (factsheets-rxszj),
-  und zwar nur an eine Kategorie aus BBs Kategorienliste mit Art `Normal`, die in YNAB nicht gelöscht ist. Das Ende
+  und zwar nur an eine Kategorie aus BBs Kategorienliste mit Art `Normal`, die in YNAB nicht gelöscht ist. Eine Kategorie aus BBs Liste, an die kein Steckbrief darf,
+  lehnt der Server mit `FactsheetCategoryNotAnchorableText` ab, nur eine unbekannte mit `FactsheetCategoryUnknownText`,
+  wie bei „Keiner nötig“ (factsheets-n5b2z); beide stehen am Feld Kategorie. Das Ende
   eines Vertrags ist der Zustand beendet. Eine abgelehnte Eingabe meldet alle Gründe auf einmal und speichert nichts;
   die Seite stellt jeden Grund an sein Feld. `factsheets` schreibt in keine Tabelle von `budgeting` oder `ledger`
   und hängt nichts an `events`.
