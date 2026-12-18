@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-18 16:14 -- Modeling / Captured: ledger-d3p7v - "Spike: Depots in BB modellieren (Budget-Geld im Geldmarkt-ETF und Vermögen im selben Depot, Bewertung, Darstellung, Skizzen), mit Research vorab"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Spike: Depots in BB modellieren, Geldmarkt-ETF als Budget-Geld neben Vermögen im selben Depot, Bewertung, Darstellung und Skizzen, mit Research vorab. Enthält den Befund der Depot-Sonde vom 2026-12-18.
+
+---
+
 ## 2026-12-18 16:13 -- Batch started: [design-system-r7e1m, design-system-f7pe3, factsheets-f5rb3]
 
 **Type:** Work / Batch start
