@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-18 16:10 -- Modeling / Promoted: factsheets-f5rb3 - Karte „Personen“ mit höchstens drei Schriftgrößen
+
+**Type:** Modeling / Promote
+**BC:** factsheets
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-18 16:10 -- Modeling / Promoted: design-system-f7pe3 - Buddy-Marke ohne Akzentrand
+
+**Type:** Modeling / Promote
+**BC:** design-system
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-18 16:10 -- Modeling / Promoted: design-system-r7e1m - Hover aus „Braucht dich“ für alle ganz klickbaren Zeilen ohne Hover
+
+**Type:** Modeling / Promote
+**BC:** design-system
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-18 16:10 -- Modeling / Refined: design-system-r7e1m, design-system-f7pe3, factsheets-f5rb3
 
 **Type:** Modeling / Refine

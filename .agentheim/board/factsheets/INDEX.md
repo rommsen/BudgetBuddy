@@ -10,14 +10,15 @@ Catalog of this bounded context's tasks by status.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 2
-- **Todo:** 0
+- **Backlog:** 1
+- **Todo:** 1
 - **Doing:** 0
 - **Done:** 10
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **factsheets-f5rb3** — Karte „Personen“ mit höchstens drei Schriftgrößen (feature) — `todo/factsheets-f5rb3-karte-personen-drei-schriftgroessen.md`
 <!-- todo-list:end -->
 
 ### Doing
@@ -52,7 +53,6 @@ prior-art matcher additionally checks `done-archive/` when present.
 
 ### Backlog
 <!-- backlog-list:start -->
-- **factsheets-f5rb3** — Karte „Personen“ mit höchstens drei Schriftgrößen (feature) — `backlog/factsheets-f5rb3-karte-personen-drei-schriftgroessen.md`
 - **factsheets-y7vwa** — "Kann-Sammlung factsheets" (chore) — `backlog/factsheets-y7vwa-kann-sammlung-factsheets.md`
 <!-- backlog-list:end -->
 
