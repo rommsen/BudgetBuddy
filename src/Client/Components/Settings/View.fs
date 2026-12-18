@@ -23,10 +23,20 @@ let private statusPill (attrs: IReactProperty list) (ok: bool) (text: string) =
         ]
     ]
 
+/// Schriftgröße des Titels im Kopf einer Karte: `CardTitleSmall` 14 px in allen Karten außer „Personen“, deren Kopf so
+/// groß ist wie die Namen der Liste (`CardTitleBody`, `FontSizes.body`, §7.14, factsheets-f5rb3).
+type private CardTitleSize =
+    | CardTitleSmall
+    | CardTitleBody
+
+// Der Fokus-Zusatz wirkt nur bei einem Titel mit `tabIndex -1` (Karte ING), an den übrigen ändert er nichts.
+let private cardTitleSmallClass = $"{Tokens.FontSizes.sm} font-semibold font-display [&:focus:not(:focus-visible)]:outline-none"
+let private cardTitleBodyClass = $"{Tokens.FontSizes.body} font-semibold font-display [&:focus:not(:focus-visible)]:outline-none"
+
 /// Kopf einer Karte mit einer eigenen Statusanzeige rechts (`trailing`). `focusId`: der Titel bekommt diese Id und
 /// `tabIndex -1`, damit ein Sprung von außen den Fokus darauf setzen kann (Karte ING); ohne Klick-Rahmen, mit Fokusring
 /// bei Tastatur (Styleguide §2).
-let private cardHeadWith (focusId: string option) (title: string) (trailing: ReactElement option) =
+let private cardHeadWith (titleSize: CardTitleSize) (focusId: string option) (title: string) (trailing: ReactElement option) =
     Html.div [
         prop.className "flex items-center justify-between gap-3 p-4 border-b border-border-subtle"
         prop.children [
@@ -35,8 +45,10 @@ let private cardHeadWith (focusId: string option) (title: string) (trailing: Rea
                 | Some id ->
                     prop.id id
                     prop.tabIndex -1
-                    prop.className "text-sm font-semibold font-display [&:focus:not(:focus-visible)]:outline-none"
-                | None -> prop.className "text-sm font-semibold font-display"
+                | None -> ()
+                match titleSize with
+                | CardTitleSmall -> prop.className cardTitleSmallClass
+                | CardTitleBody -> prop.className cardTitleBodyClass
                 prop.text title
             ]
             match trailing with
@@ -49,7 +61,7 @@ let private cardHeadWith (focusId: string option) (title: string) (trailing: Rea
 /// Aktion (Regel R3, Skizze `.mk-saved`). `status`: das Wort für „eingerichtet“ (grün) und ob die Karte es ist; sonst
 /// steht gelb „Nicht eingerichtet“, Wort und Punkt in derselben Farbe (Styleguide §2). `None`: nur der Titel.
 let private cardHead (title: string) (status: (string * bool) option) (saved: string option) =
-    cardHeadWith None title (
+    cardHeadWith CardTitleSmall None title (
         match saved, status with
         | Some text, _ -> Some (Feedback.saved text)
         | None, Some (configuredLabel, isConfigured) ->
@@ -947,7 +959,7 @@ let private ingCardHeadId = "ing-verbindung-kopf"
 /// Ohne FinTS-Dienst steht nur der Titel.
 let private ingCardHeader (status: IngStatus option) =
     // Fokusziel mit `tabIndex -1`: „ING-Abruf gesperrt“ in „Zu tun“ setzt den Fokus hierher (`IngCardSection`).
-    cardHeadWith (Some ingCardHeadId) "ING-Verbindung" (
+    cardHeadWith CardTitleSmall (Some ingCardHeadId) "ING-Verbindung" (
         status |> Option.map (fun s -> statusPill [ prop.custom ("data-testid", "settings-ing-status") ] (s = IngReady) (ingStatusText s)))
 
 /// Ein gespeichertes Importkonto im Lesen: „Girokonto …4711“, darunter „nach <YNAB-Konto> · ab <Stichtag>“. Am PC
@@ -1510,7 +1522,7 @@ let view (back: ReactElement) (model: Model) (dispatch: Msg -> unit) =
                             prop.style [ style.custom ("animationDelay", "245ms") ]
                             prop.children [
                                 Card.standard [
-                                    cardHead "Personen" None None
+                                    cardHeadWith CardTitleBody None "Personen" None
                                     PersonsView.body model.Persons (PersonsMsg >> dispatch)
                                 ]
                             ]
