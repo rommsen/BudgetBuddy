@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-19 00:15 -- Review-Lauf: banking-import-vypb5, ledger-r1w23
+
+**Type:** Review / Review-Lauf
+**Bereich:** 02424d5 (banking-import-vypb5), bf9e3e4 (ledger-r1w23)
+**Agents:** review-backend, review-tests
+**Funde:** behoben 9, verworfen 3, Rückfrage 0, Ticket 0
+**Commits:** cfb0d75, 66cb72a, 114cf46
+**Verworfen:** Test der Kontosicht als Feldkopie (bleibt, bis ein Client-Leser kommt); Shared-DU statt Bool an LedgerAccountView (nur Ja/Nein nötig); zweite Kontenabfrage je Aufruf (klein, jetzt im gemeinsamen Helfer)
+**Verifikation:** VERIFY: PASS (dotnet 7748 grün, node 542 grün)
+
+---
+
 ## 2026-12-19 00:00 -- Task completed (verification skipped): ledger-d3p7v - "Depots in BB modellieren: ADR 0117 nachziehen (Nachträge zu ADR 0016, 0102, 0103, 0114, Vision, Context-Map, READMEs, Fahrplan); Bau in 13 Tasks"
 
 **Type:** Work / Task completion
