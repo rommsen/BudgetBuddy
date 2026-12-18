@@ -263,11 +263,10 @@ def _fetch_balance(client, account, recorder: "FeedbackRecorder") -> tuple[Balan
 
 
 def _raw_holdings(value) -> bytes:
-    """Das Binärfeld eines HIWPD-Segments als Bytes. python-fints liefert Bytes; Text kommt als Latin-1 zurück,
-    der Zeichensatz von MT535 in FinTS."""
-    if isinstance(value, (bytes, bytearray)):
-        return bytes(value)
-    return str(value or "").encode("iso-8859-1")
+    """Das Binärfeld eines HIWPD-Segments als Bytes. In python-fints 5.0.1 ist `holdings` ein `BinaryField`
+    (`type='bin'`), das jeden Wert per `bytes(value)` setzt; Text kommt dort nie an, ein `str` scheitert schon beim
+    Setzen. Ein leeres Feld (`None`) gibt einen leeren Teil."""
+    return bytes(value or b"")
 
 
 def _fetch_holdings(client, account, recorder: "FeedbackRecorder") -> tuple[bytes, ...]:
@@ -283,6 +282,11 @@ def _fetch_holdings(client, account, recorder: "FeedbackRecorder") -> tuple[byte
         try:
             answer = client.get_holdings(account)
         except Exception as error:  # noqa: BLE001 - nur nach vollständigem Sammeln geschluckt
+            # Bewusst breit: nach dem Sammeln wirft python-fints 5.0.1 je nach Inhalt ganz verschiedene Klassen,
+            # `.decode()` einen UnicodeDecodeError (Latin-1 als UTF-8), `del mt535_lines[0]` einen IndexError,
+            # der MT535_Miniparser ValueError (`float`, `strptime`) oder UnboundLocalError (`total_value` ohne
+            # `:19A:`). Eine engere Liste würde bei einer nicht bedachten Klasse den ganzen Bestand kosten. Die
+            # Grenze zieht der Recorder: geschluckt wird nur bei allen Teilen, ohne Verbindungsfehler und ohne 9xxx.
             collected = recorder.holdings_parts and recorder.holdings_complete
             if not collected or _is_transport_error(error) or recorder.rejected():
                 raise

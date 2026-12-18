@@ -57,7 +57,8 @@ let private handledFiles =
         "health-ok.json"; "health-503.json"
         // Depotbestand (`/v1/holdings`, banking-import-vypb5): BB liest diese Dateien erst mit dem MT535-Leser aus
         // banking-import-g8j9q, der sein Urteil dann hier einträgt.
-        "holdings-ok.json"; "holdings-depot-unbekannt.json"; "holdings-login-rejected.json"; "holdings-timeout.json" ]
+        "holdings-ok.json"; "holdings-depot-unbekannt.json"; "holdings-abgelehnt.json"; "holdings-login-rejected.json"
+        "holdings-timeout.json" ]
 
 /// Ein Handler, der jede Anfrage mit `status` und `body` beantwortet und sie festhält.
 type private FakeSidecar(status: HttpStatusCode, body: string) =

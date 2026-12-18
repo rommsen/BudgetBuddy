@@ -50,7 +50,9 @@ python-fints nicht übernimmt). Die Teile sammelt der Recorder beim Eintreffen j
 `bank.py`), über die öffentliche API `get_holdings`. Scheitert python-fints erst danach beim Dekodieren (es nimmt UTF-8,
 MT535 ist Latin-1) oder im Miniparser, gelten die vollständig gesammelten Teile; im Log steht nur der Typ der Ausnahme
 und die Zahl der Teile. Fehlt noch ein Teil, ist es `bank-dialog-failed`. Kennt die Bank die Depotnummer nicht, ist
-`depotFound` `false` und `parts` leer. Verlangt die Bank eine TAN, ist es `bank-dialog-failed`.
+`depotFound` `false` und `parts` leer. Dasselbe gilt, wenn die Bank vor dem Dialogende ablehnt (9xxx), auch nachdem
+schon alle Teile da waren: `depotFound` `false` mit einer 9xxx in `order` (etwa 9210 auf HKWPD) oder bei `sync`/`init`
+in `dialog` ist eine Ablehnung, kein unbekanntes Depot. Verlangt die Bank eine TAN, ist es `bank-dialog-failed`.
 
 Status: 200, wenn die Bank geantwortet hat (auch bei Ablehnung); 400 bei ungültiger Anfrage (unbekannte Felder wie
 `url` oder `blz` eingeschlossen); 404 bei unbekanntem Pfad; 500 bei einem Fehler im Sidecar; 502, wenn die ING nicht
@@ -76,6 +78,7 @@ vergleichen die erzeugten Antworten damit; BB prüft seine Decoder an denselben 
 | `statements-mit-saldo.json` | `/v1/statements` | 200 (mit `balance`) |
 | `holdings-ok.json` | `/v1/holdings` | 200 (zwei Teile) |
 | `holdings-depot-unbekannt.json` | `/v1/holdings` | 200 (`depotFound` `false`) |
+| `holdings-abgelehnt.json` | `/v1/holdings` | 200 (9210 in `order`, `depotFound` `false`) |
 | `holdings-login-rejected.json` | `/v1/holdings` | 200 (Ablehnung bei `sync`) |
 | `holdings-timeout.json` | `/v1/holdings` | 502 `bank-timeout` |
 | `login-rejected-9942.json` | `/v1/accounts` | 200 (Ablehnung bei `sync`) |
