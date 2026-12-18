@@ -25,6 +25,7 @@ Nach den ING-Konten je gewähltem Depot ein Aufruf `/v1/holdings`, nur nach eine
 - [ ] Der Bankvergleich zeigt die Depot-Konten.
 - [ ] Live nur hinter `RUN_INTEGRATION_TESTS`.
 - [ ] Kein Bestand im Log.
+- [ ] `depotFound=false` mit einem 9xxx in `order` ist eine Ablehnung der Bank, kein unbekanntes Depot: BB meldet beides verschieden (Review-Fund zu banking-import-vypb5, Vertragsdatei `holdings-abgelehnt.json`).
 - [ ] `./verify.sh` endet mit `VERIFY: PASS`.
 
 ## Notes
