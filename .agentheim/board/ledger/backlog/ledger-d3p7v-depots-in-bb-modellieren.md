@@ -34,16 +34,21 @@ Ein Spike, der vor jedem Bau klärt:
    eigenes ETF-Konto?
 3. **Bewertung:** Zeigt BB immer den aktuellen Wert (Kurs, Einstand, Gewinn oder Verlust)? Wie oft wird abgerufen?
    Wie verhält sich eine Kursänderung beim Geldmarkt-ETF zum Budget (ADR 0016: Bewertung als Buchung)?
-4. **Was man damit tun können soll:** nur ansehen, Verlauf über die Zeit (eigene Schnappschüsse, weil die ING keine
+4. **Käufe, Verkäufe, Ausschüttungen als Buchungen** (Roman, 2026-12-18: „Buchung brauche ich doch auch“): Die
+   Geldseite kommt als Buchung auf Giro- oder Extra-Konto, die Depotseite nur als geänderter Bestand. Vorschlag zum
+   Prüfen: Die Giro-Buchung wird ein Übertrag ins Depot-Konto, der Abruf liefert den Bestand, die Differenz wird eine
+   Bewertungsänderung (ADR 0016). Ungeprüft: ob der Verwendungszweck einer Wertpapier-Buchung bei der ING Papier und
+   Stückzahl nennt.
+5. **Was man damit tun können soll:** nur ansehen, Verlauf über die Zeit (eigene Schnappschüsse, weil die ING keine
    Depotumsätze liefert), Vermögen gesamt („Net Worth“, Fahrplan), Zusammenhang mit Käufen und Sparplänen auf
    Giro- und Extra-Konto.
-5. **Mehrere Depots bei mehreren Banken:** heute drei ING-Direkt-Depots und ein Depot bei der Consorsbank (Roman,
+6. **Mehrere Depots bei mehreren Banken:** heute drei ING-Direkt-Depots und ein Depot bei der Consorsbank (Roman,
    2026-12-18). Ist ein Depot ein Konto mit einer Art „Depot“, oder etwas eigenes neben den Konten? ADR 0016 kennt
    heute die Art „Wertpapierkonto mit Budget-Geld“ und sagt: „Depots als Vermögen sind kein Konto im Kassenbuch“.
    Wie Consors die Bestände liefert (FinTS, CSV, von Hand), klärt der Research mit.
-6. **Wo es lebt:** in `ledger` (Kontenmodell, ETF-Konto) oder im Seed `wealth` der Context-Map. Ereignis oder Zustand
+7. **Wo es lebt:** in `ledger` (Kontenmodell, ETF-Konto) oder im Seed `wealth` der Context-Map. Ereignis oder Zustand
    (ADR 0083): Ein Depotbestand ist voraussichtlich Zustand.
-7. **Skizzen** unter `design/skizzen/ledger-d3p7v/` zur Freigabe durch Roman, erst nach den Punkten 1 bis 6.
+8. **Skizzen** unter `design/skizzen/ledger-d3p7v/` zur Freigabe durch Roman, erst nach den Punkten 1 bis 7.
 
 Ergebnis sind ADRs und verfeinerte Bau-Tasks, kein Code.
 
