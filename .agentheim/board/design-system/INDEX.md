@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 1
 - **Todo:** 0
-- **Doing:** 2
-- **Done:** 59
+- **Doing:** 1
+- **Done:** 60
 <!-- task-counts:end -->
 
 ### Todo
@@ -23,11 +23,11 @@ research touching this BC, and concept synthesis pages.
 ### Doing
 <!-- doing-list:start -->
 - **design-system-f7pe3** — Buddy-Marke ohne Akzentrand (feature) — `doing/design-system-f7pe3-buddy-marke-mehr-luft.md`
-- **design-system-r7e1m** — Hover aus „Braucht dich“ für alle ganz klickbaren Zeilen ohne Hover (feature) — `doing/design-system-r7e1m-hover-fuer-ganze-zeilen.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **design-system-r7e1m** — Hover aus „Braucht dich“ für alle ganz klickbaren Zeilen ohne Hover (feature) — `done/design-system-r7e1m-hover-fuer-ganze-zeilen.md`
 - **design-system-x1abn** — "Logo und Icon: Buddy aus den Gemini-Mastern als Marke und PWA-Icon" (feature) — `done/design-system-x1abn-logo-und-icon.md`
 - **design-system-mwbje** — "Klickbares zeigt am PC den Hand-Cursor, Sprung-Zeilen (JumpRow) bekommen ein Hover wie die Zeilen in „Braucht dich“; ein Sweep-Invariant hält den Cursor für alle Seiten fest" (bug) — `done/design-system-mwbje-klickbares-mit-hand-cursor-und-hover.md`
 - **design-system-n7q3d** — „Braucht dich“ in Budget und Kassenbuch gleich, Abschnittskopf wie im Budget, Erledigtes grün wie im Kassenbuch (chore) — `done/design-system-n7q3d-braucht-dich-einheitlich.md`

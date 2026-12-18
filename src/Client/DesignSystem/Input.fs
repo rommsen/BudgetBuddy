@@ -1105,14 +1105,14 @@ let countSwitchRow (testId: string) (title: string) (count: int option) (isOn: b
 
 /// Eine Zeile mit Bezeichnung links und Wert rechts, die eine Auswahl öffnet (ledger-d9z3n, Prototyp `.kv`
 /// mit Pfeil, Filter-Sheet im Kassenbuch: „Kategorie  alle ›“). Ein gesetzter Wert steht im Akzent, sonst
-/// gedämpft.
+/// gedämpft. Am PC Hover wie in „Braucht dich“ (`RowHover.row`, design-system-r7e1m).
 let valueRow (testId: string) (label: string) (value: string) (isSet: bool) (onClick: unit -> unit) =
     Html.button [
         prop.type' "button"
         prop.custom ("data-testid", testId)
         prop.custom ("aria-haspopup", "dialog")
         prop.className
-            "flex w-full min-h-[52px] items-center justify-between gap-3 py-2 text-left border-b border-border-subtle touch-manipulation"
+            $"flex w-full min-h-[52px] items-center justify-between gap-3 py-2 text-left border-b border-border-subtle {RowHover.row}"
         prop.onClick (fun _ -> onClick ())
         prop.children [
             Html.span [ prop.className $"shrink-0 text-base md:text-sm {Colors.textPrimary}"; prop.text label ]

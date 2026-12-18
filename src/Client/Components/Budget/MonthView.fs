@@ -460,7 +460,7 @@ let private desktopGroupHead (dispatch: Msg -> unit) (group: ListGroup) =
         prop.key $"group-{group.Name}"
         prop.custom ("data-testid", "budget-group-head")
         prop.className (
-            if foldable then $"h-10 cursor-pointer {ListRoles.budgetGroupHead}"
+            if foldable then $"h-10 cursor-pointer {ListRoles.budgetGroupHead} {RowHover.onHoverSurface}"
             else $"h-10 {ListRoles.budgetGroupHead}"
         )
         if foldable then prop.onClick (fun _ -> toggle ())

@@ -1,7 +1,7 @@
 ---
 id: design-system-r7e1m
 title: Hover aus „Braucht dich“ für alle ganz klickbaren Zeilen ohne Hover
-status: doing
+status: done
 type: feature
 context: design-system
 created: 2026-12-18
@@ -66,3 +66,24 @@ umgebenden Zeile (`hover:bg-surface-hover` seit f5501a3e).
 - Sichtbare Änderung: nach dem work-Lauf ein Punkt in der Prüfliste (PC, je Ort einmal darüberfahren).
 - Quelle: OUTCOME von design-system-mwbje (Abschnitt „Gesichtete Zeilen-Knöpfe ohne Hover“), Prüfpunkt
   w17-mwbje-ohne-hover.
+
+## Outcome
+
+Die ganz klickbaren Zeilen aus der Liste von design-system-mwbje heben sich am PC beim Darüberfahren wie die Zeilen in „Braucht dich“. Tailwinds `hover:` gilt nur unter `(hover: hover)`, am Handy bleibt alles wie vorher.
+
+**DS-Baustein** `src/Client/DesignSystem/Tokens.fs:357` neues Modul `RowHover`: `row = "touch-manipulation hover:bg-surface-hover transition-colors"` (wie `JumpRow.rowHover` und `Detail.overviewRowButton`), `onHoverSurface = "touch-manipulation hover:bg-surface-hover-strong transition-colors"` für Zeilen, die schon auf `surface-hover` stehen.
+
+**Beleg je Baustein:**
+1. `src/Client/DesignSystem/Button.fs:475` `budgetGroupHead`: `{RowHover.onHoverSurface}` (`hover:bg-surface-hover-strong`). `budgetGroupHeadStatic` (Zeile 482 ff.) unverändert, ohne Hover.
+2. `src/Client/Components/Budget/MonthView.fs:463` `desktopGroupHead`: die ganze `tr` trägt bei `foldable` `{RowHover.onHoverSurface}`; der nicht klappbare Kopf (Suche oder Filter, Zweig `else`) bleibt ohne Hover. Die Klasse kommt aus dem DS, kein freier String in MonthView.
+3. `src/Client/DesignSystem/Input.fs:1115` `valueRow`: `{RowHover.row}` (`hover:bg-surface-hover`), gilt für alle Aufrufer.
+4. `src/Client/DesignSystem/Report.fs:362` `rowHeader`: bei `Section` und `Group` trägt die ganze Kopfzelle `th` `cursor-pointer {RowHover.row}` und klappt selbst per `onClick`, damit der gehobene Innenabstand neben dem Knopf auch wirkt; der Knopf `report-fold` ruft `stopPropagation`, der Klick zählt einmal (dasselbe Muster wie `desktopGroupHead` und `Button.budgetGroupToggle`). Fokus und Tastatur bleiben am Knopf. `surface-hover` (#1e1e3c) ist deckend, die feste Spalte bleibt beim seitlichen Scrollen zu. `Item`- und `Total`-Köpfe unverändert.
+5. `src/Client/DesignSystem/CategoryMultiSelect.fs:182` und `src/Client/DesignSystem/CategoryPicker.fs:689` Kopfzeile „Versteckt (n)“: `{RowHover.row}`.
+
+**Styleguide** (`standards/frontend/styleguide.md`, Komponenten-Inventar, mit `git diff --word-diff` geprüft, jede Einfügung am Ende des betroffenen Eintrags): Button, Eintrag `budgetGroupHead`/`budgetGroupHeadStatic` (Hover auf `surface-hover-strong` mit Grund: Fläche schon `surface-hover`; statischer Kopf ohne Hover); Input, Eintrag `valueRow`; Report, Eintrag `Group` (Kopf von `Section` und `Group` über die ganze Zelle, deckend in der festen Spalte); CategoryPicker, Satz nach „Ein Klick übernimmt sofort (§7.1)“, der `CategoryMultiSelect` mitnennt. Abweichung: `CategoryMultiSelect` hat im Inventar keine eigene Zeile (Absatz über dem Inventar nennt es unter „noch keine eigene Zeile“), deshalb steht das Hover dort in der Zeile CategoryPicker statt in einer neuen Zeile.
+
+`/styleguide` zeigt die Bausteine weiter über die bestehenden Karten (Budget-Liste mit `budgetGroupHead`, Report, Picker), keine neue Karte.
+
+**Ergebnisse**: `./verify.sh` im Worktree: `VERIFY: PASS (dotnet 7738 grün, node 542 grün, dotnet build, npm run build, guard:classes, guard:tokens grün)`. `npm run test:sweeps`: 63/63 grün (layout 42, fokus 4, tastatur 17), der Sweep `reports` ohne Verletzung.
+
+Offen für Romans Blick (Prüfliste, PC): je Ort einmal darüberfahren; ob sich die Gruppenköpfe des Budgets auf `surface-hover-strong` von einer überfahrenen Kategorie-Zeile genug abheben ([human-eye]-Kriterium).

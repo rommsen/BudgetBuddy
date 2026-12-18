@@ -178,7 +178,8 @@ let private MultiSelectContent (props: CategoryMultiSelectProps) =
                             prop.children [
                                 Html.button [
                                     prop.type' "button"
-                                    prop.className $"w-full flex items-center justify-between py-2 {Tokens.TouchTargets.minHeight} {Tokens.Colors.textSecondary} {Tokens.FontSizes.xs} font-semibold"
+                                    // Am PC Hover wie in „Braucht dich“ (design-system-r7e1m).
+                                    prop.className $"w-full flex items-center justify-between py-2 {Tokens.TouchTargets.minHeight} {Tokens.Colors.textSecondary} {Tokens.FontSizes.xs} font-semibold {Tokens.RowHover.row}"
                                     prop.onClick (fun _ -> props.OnToggleHiddenExpanded ())
                                     prop.children [
                                         Html.span [ prop.text $"Versteckt ({List.length hidden})" ]

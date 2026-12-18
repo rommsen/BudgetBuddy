@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-18 16:47 -- Task verified and completed: design-system-r7e1m - Hover aus „Braucht dich“ für alle ganz klickbaren Zeilen ohne Hover
+
+**Type:** Work / Task completion
+**Task:** design-system-r7e1m - Hover aus „Braucht dich“ für alle ganz klickbaren Zeilen ohne Hover
+**Summary:** Hover aus „Braucht dich“ für alle ganz klickbaren Zeilen über Tokens.RowHover
+**Duration:** 33m
+**Verification:** PASS (iteration 1)
+**Files changed:** 8
+**Tests added:** 0
+**ADRs written:** none
+
+---
+
 ## 2026-12-18 16:46 -- Research: Consorsbank-Depot und Kursquellen
 
 **Type:** Research

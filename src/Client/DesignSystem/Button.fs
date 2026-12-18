@@ -466,13 +466,13 @@ let private budgetGroupHeadShape = $"flex w-full h-12 items-center gap-2 px-4 {L
 
 /// Gruppenkopf der Budget-Liste am Handy als Knopf (budgeting-c9z7h, Skizze „Auge führen“): Form aus
 /// `budgetGroupHeadShape`, `aria-expanded`. Ein Tipp klappt die Gruppe zu oder auf. Pfeil, Name und Summen gibt der
-/// Aufrufer als `span`.
+/// Aufrufer als `span`. Am PC Hover auf `surface-hover-strong` (`RowHover.onHoverSurface`, design-system-r7e1m).
 let budgetGroupHead (isOpen: bool) (onClick: unit -> unit) (children: ReactElement list) =
     Html.button [
         prop.type' "button"
         prop.custom ("data-testid", "budget-group-head")
         prop.ariaExpanded isOpen
-        prop.className $"{budgetGroupHeadShape} text-left cursor-pointer touch-manipulation"
+        prop.className $"{budgetGroupHeadShape} text-left cursor-pointer {RowHover.onHoverSurface}"
         prop.onClick (fun _ -> onClick ())
         prop.children children
     ]
