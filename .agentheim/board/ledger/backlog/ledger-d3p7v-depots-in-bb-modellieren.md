@@ -42,6 +42,12 @@ Ein Spike, der vor jedem Bau klärt:
 5. **Was man damit tun können soll:** nur ansehen, Verlauf über die Zeit (eigene Schnappschüsse, weil die ING keine
    Depotumsätze liefert), Vermögen gesamt („Net Worth“, Fahrplan), Zusammenhang mit Käufen und Sparplänen auf
    Giro- und Extra-Konto.
+5b. **Extra-Konto glattziehen** (Roman, 2026-12-18): Roman wickelt bei der ING alles über das Extra-Konto ab, und
+   dessen Wert stimmt für ihn nicht. Zuerst klären, ob der Kontostand in BB vom Bankstand abweicht (Bankvergleich,
+   `ledger-j7ke3`) oder ob er stimmt und nur der Geldmarkt-ETF fehlt. Im ersten Fall einen neuen Startpunkt
+   modellieren: Ereignisse werden nicht gelöscht (ADR 0083), Überträge vom Girokonto sind verknüpfte Paare; denkbar
+   ist eine Ausgleichsbuchung auf den Bankstand zum Stichtag, ab dem der ING-Abruf alles liefert. Gehört zum Ergebnis
+   des Spikes: Am Ende zeigt das Extra-Konto (samt Depot-Anteil, wie in Punkt 2 entschieden) den tatsächlichen Wert.
 6. **Mehrere Depots bei mehreren Banken:** heute drei ING-Direkt-Depots und ein Depot bei der Consorsbank (Roman,
    2026-12-18). Ist ein Depot ein Konto mit einer Art „Depot“, oder etwas eigenes neben den Konten? ADR 0016 kennt
    heute die Art „Wertpapierkonto mit Budget-Geld“ und sagt: „Depots als Vermögen sind kein Konto im Kassenbuch“.
