@@ -4,7 +4,8 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-18 02:30. Zuletzt deployt am 2026-12-17 15:02 auf Romans Auftrag (Stand e720ce26, über
+Zuletzt aktualisiert: 2026-12-18 nachmittags. Zuletzt deployt am 2026-12-18 von Roman (Stand 11f4f618): die sechs Tasks
+aus dem Bestandsreview samt Review-Fixes (Eintrag „2026-12-18 nachts“). Davor am 2026-12-17 15:02 auf Romans Auftrag (Stand e720ce26, über
 `scripts/deploy.sh`, Sweeps 63/63 grün): design-system-mwbje und design-system-x1abn samt Review-Fixes; Messzeilen
 gesichert (6 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261217-1502.log`), alle Container healthy, Egress
 des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-17 10:05 (Stand c47150f4, über
@@ -30,6 +31,15 @@ ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestand
 gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. Sweeps grün (fail 0), alle Container
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
+
+- **2026-12-18 nachmittags (Prüfliste durchgesehen):** Stand 11f4f618 ist deployt (von Roman). Alle 8 Punkte der Gruppe
+  „Bestandsreview-Fixes“ ok ohne Anmerkung, die offenen Fragen bleiben wie gebaut. Aus älteren Gruppen drei Tasks in den
+  Backlog: design-system-r7e1m (Hover für alle ganz klickbaren Zeilen), design-system-f7pe3 (Buddy-Marke mit mehr Luft,
+  eventuell ohne Akzentrand), factsheets-f5rb3 (Karte „Personen“ mit drei Schriftgrößen, Option B). Navigation zeigt
+  „Steckbriefe“ statt „Steckbrief“ (Romans Feedback), auf `main`, nicht deployt.
+  Die drei Tasks sind verfeinert und in `todo/` (Roman: Akzentrand weg, Nachtrag 2026-12-18 in ADR 0087; nur der Kopf
+  der Karte Personen wächst).
+  **Nächster Schritt:** Work-Lauf über die drei Tasks; Deploy des Labels und der Tasks auf Romans Auftrag.
 
 - **2026-12-18 nachts (Work-Lauf zu den Tasks aus dem Bestandsreview, Roman nicht am Rechner):** Drei Wellen, alle sechs
   Tasks auf `main`: budgeting-tzvbs (Zugewiesen nach „Minus ausgleichen“ und „decken“), budgeting-wjcqg (Regeln ohne

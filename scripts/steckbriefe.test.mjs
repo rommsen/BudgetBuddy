@@ -38,7 +38,7 @@ test("[flow:steckbrief] Aus dem Eingangskorb einen Steckbrief anlegen, die neue 
     await stateNamed("uebersicht").mock(page);
     const state = await mockFactsheets(page);
     await page.goto(`http://127.0.0.1:${port}/#/`, { waitUntil: "load" });
-    await page.locator('nav[aria-label="Orte"]').filter({ visible: true }).getByRole("button", { name: "Steckbrief" }).tap();
+    await page.locator('nav[aria-label="Orte"]').filter({ visible: true }).getByRole("button", { name: "Steckbriefe" }).tap();
     await page.waitForURL(/#\/steckbriefe$/);
     await page.locator('[data-testid="factsheet-card"]').first().waitFor();
 

@@ -595,7 +595,7 @@ gemessen (`ResizeObserver`, `--budget-month-bar-height`), weil er umbricht. Ein 
 
 ### 7.4 Fünf Orte und Navigation
 
-**Regel:** BB hat fünf Orte: Übersicht, Kassenbuch, Budget, Reports (ADR 0115, budgeting-jjy6p) und Steckbrief
+**Regel:** BB hat fünf Orte: Übersicht, Kassenbuch, Budget, Reports (ADR 0115, budgeting-jjy6p) und Steckbriefe
 (ADR 0116, factsheets-rxszj, Symbol Ausweis, Route `#/steckbriefe`, ohne Zähler). Die Leiste unten am Handy und die
 Seitenleiste links am PC zeigen nur diese Orte, keine Aktionen; ein Ort darf einen Zähler tragen
 (offene Buchungen an der Übersicht). Die Einstellungen liegen hinter einem Symbol (Zahnrad). Regeln
