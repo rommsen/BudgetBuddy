@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-18 abends. Zuletzt deployt am 2026-12-18 17:21 auf Romans Auftrag (Stand 7f059f3c, über
+Zuletzt aktualisiert: 2026-12-19 früh. Zuletzt deployt am 2026-12-18 17:21 auf Romans Auftrag (Stand 7f059f3c, über
 `scripts/deploy.sh`, Sweeps 63/63 grün): design-system-r7e1m, design-system-f7pe3, factsheets-f5rb3 samt Review-Fixes und
 das Label „Steckbriefe“ (fd898965); Messzeilen gesichert (27 Zeilen,
 `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261218-1721.log`), alle Container healthy, Egress des Sidecars nur
@@ -35,6 +35,20 @@ ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestand
 gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. Sweeps grün (fail 0), alle Container
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
+
+- **2026-12-19 früh (Depots: Spike, ADR 0117, erste Welle):** Depot-Sonde gegen die ING (HKWPD ohne TAN, Rohdaten nur
+  unter `<DATA_DIR>/fints-probe/`), zwei Research-Berichte (Review PASS), mit Roman `ledger-d3p7v` verfeinert: ADR 0117
+  (Depots als Wertpapierkonten, Geldmarkt-ETF im Budget, Direkt-Depot außerhalb, Bewertung einmal im Monat, Käufe als
+  Übertrag, Consors erst nach Sonde, `wealth` entfällt) und 13 Bau-Tasks. Befund: die Abweichung des Extra-Kontos ist
+  genau der Einstand des Geldmarkt-ETF (Glattziehen in `ledger-tfcyr`). Work-Lauf, eine Welle: banking-import-vypb5
+  (Sidecar `/v1/holdings`, PASS Iteration 1) und ledger-r1w23 (Budget-Achse am Konto, PASS Iteration 2 nach README-Fund)
+  auf `main`; ledger-fb961 (BB-eigenes Konto als Übertragsziel) zurück ins Backlog, Romans Entscheidung steht in der
+  Task (Kassenbuch-Id in Schritten); ledger-d3p7v vom Conductor erledigt (ADR-Nachträge, Vision, Context-Map, README,
+  Fahrplan). Neu im Backlog: ledger-k4v9p (Kontrollsumme ohne Konten außerhalb). Review-Lauf (review-backend,
+  review-tests): 9 Funde behoben (cfb0d75, 66cb72a, 114cf46), 3 verworfen, VERIFY: PASS (dotnet 7748, node 542). Nicht
+  deployt, nicht gepusht. Für Roman sichtbar ändert sich nichts (keine UI).
+  **Nächster Schritt:** ledger-fb961 in drei Schritte teilen (Modeling mit Architect), banking-import-g8j9q,
+  budgeting-wbvzn und ledger-k4v9p nach `todo/` und bauen; parallel die erste Skizze (ledger-qj7tk Depot-Ansicht).
 
 - **2026-12-18 abends (Work-Lauf zu den drei Tasks aus der Prüfliste):** Eine Welle, alle drei auf `main`, je PASS in
   Iteration 1: design-system-r7e1m (Hover für ganz klickbare Zeilen, `Tokens.RowHover`, Budget-Gruppenköpfe auf
