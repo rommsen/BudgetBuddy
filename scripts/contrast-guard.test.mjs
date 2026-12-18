@@ -133,7 +133,10 @@ export function failures(props, foregrounds, backgrounds, min) {
 const CLASSES = {
   flaeche: { prefix: "--color-surface-", exclude: ["--color-surface-hover-strong", "--color-surface-report-outlier"] },
   flaecheTextPrimary: {
-    tokens: { "--color-surface-hover-strong": "„Später“ eingerastet unter der Karte, Text darauf nur in text-primary (ledger-s2cg3)" },
+    tokens: {
+      "--color-surface-hover-strong":
+        "„Später“ eingerastet unter der Karte, Text darauf nur in text-primary (ledger-s2cg3); beim Hover eines Budget-Gruppenkopfs dazu der Pfeil in text-secondary (design-system-r7e1m)",
+    },
   },
   textRolle: {
     prefix: "--color-text-",
@@ -201,8 +204,10 @@ test("Text- und Rollenfarben haben mindestens 4,5:1 gegen jede Fläche", () => {
   assert.deepEqual(bad, [], show(bad));
 });
 
-test("text-primary hat mindestens 4,5:1 auf den Flächen nur für text-primary", () => {
-  const bad = failures(props, ["--color-text-primary"], byClass.get("flaecheTextPrimary"), 4.5);
+// design-system-r7e1m: der Gruppenkopf des Budgets hebt sich beim Hover auf surface-hover-strong, sein Pfeil bleibt
+// text-secondary. Name und Summen stehen in text-primary.
+test("text-primary und text-secondary haben mindestens 4,5:1 auf den Flächen nur für text-primary", () => {
+  const bad = failures(props, ["--color-text-primary", "--color-text-secondary"], byClass.get("flaecheTextPrimary"), 4.5);
   assert.deepEqual(bad, [], show(bad));
 });
 
