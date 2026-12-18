@@ -1,7 +1,7 @@
 ---
 id: design-system-f7pe3
 title: Buddy-Marke ohne Akzentrand
-status: todo
+status: doing
 type: feature
 context: design-system
 created: 2026-12-18

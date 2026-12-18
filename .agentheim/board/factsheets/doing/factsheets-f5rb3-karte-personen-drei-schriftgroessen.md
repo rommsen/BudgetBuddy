@@ -1,7 +1,7 @@
 ---
 id: factsheets-f5rb3
 title: Karte „Personen“ mit höchstens drei Schriftgrößen
-status: todo
+status: doing
 type: feature
 context: factsheets
 created: 2026-12-18

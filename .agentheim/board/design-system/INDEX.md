@@ -11,19 +11,19 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 1
-- **Todo:** 2
-- **Doing:** 0
+- **Todo:** 0
+- **Doing:** 2
 - **Done:** 59
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **design-system-f7pe3** — Buddy-Marke ohne Akzentrand (feature) — `todo/design-system-f7pe3-buddy-marke-mehr-luft.md`
-- **design-system-r7e1m** — Hover aus „Braucht dich“ für alle ganz klickbaren Zeilen ohne Hover (feature) — `todo/design-system-r7e1m-hover-fuer-ganze-zeilen.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **design-system-f7pe3** — Buddy-Marke ohne Akzentrand (feature) — `doing/design-system-f7pe3-buddy-marke-mehr-luft.md`
+- **design-system-r7e1m** — Hover aus „Braucht dich“ für alle ganz klickbaren Zeilen ohne Hover (feature) — `doing/design-system-r7e1m-hover-fuer-ganze-zeilen.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)

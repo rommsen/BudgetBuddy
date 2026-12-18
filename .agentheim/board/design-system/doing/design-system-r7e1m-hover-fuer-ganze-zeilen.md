@@ -1,7 +1,7 @@
 ---
 id: design-system-r7e1m
 title: Hover aus „Braucht dich“ für alle ganz klickbaren Zeilen ohne Hover
-status: todo
+status: doing
 type: feature
 context: design-system
 created: 2026-12-18
