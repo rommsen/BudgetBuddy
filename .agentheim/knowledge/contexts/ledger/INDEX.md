@@ -45,6 +45,7 @@
 ## Research touching this BC
 
 <!-- research-local:start -->
+- **consors-depot-und-kursquellen-2026-12-18** — Consorsbank-Depot per FinTS (TAN beim Log-in, BPD offen), Export und API, Kursquellen per ISIN für eine private App — `../../research/consors-depot-und-kursquellen-2026-12-18.md`
 - **depots-neben-budget-2026-12-18** — Depots neben einem Budget (YNAB, Actual, Firefly III, Lunch Money, Monarch, Portfolio Performance, Beancount/hledger) und Geldmarkt-ETF als Tagesgeld-Ersatz — `../../research/depots-neben-budget-2026-12-18.md`
 <!-- research-local:end -->
 

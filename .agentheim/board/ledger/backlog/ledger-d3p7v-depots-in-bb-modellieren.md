@@ -10,7 +10,7 @@ depends_on: []
 blocks: []
 tags: [depot, wertpapier, geldmarkt-etf, bewertung, vermoegen, fints, skizze, research]
 related_adrs: [0016, 0063]
-related_research: [ing-fints-anbindung-2026-11-06, depots-neben-budget-2026-12-18]
+related_research: [ing-fints-anbindung-2026-11-06, depots-neben-budget-2026-12-18, consors-depot-und-kursquellen-2026-12-18]
 prior_art: [ledger-zm0zx]
 ---
 
@@ -101,6 +101,12 @@ führen ein Depot als Konto mit Saldo und buchen die Wertänderung als Abgleich;
 Positionen und berechnen Marktwert und unrealisierten Gewinn, gebucht wird erst der realisierte Gewinn. In Envelope-
 Werkzeugen liegt das Depot außerhalb des Budgets, ein Kauf ist ein kategorisierter Übertrag. Wie Geldmarkt- und
 Aktienteil im selben Depot getrennt werden, beschreibt keine Quelle.
+
+**Research Consorsbank und Kursquellen** (`research/consors-depot-und-kursquellen-2026-12-18.md`, Review PASS): Die
+Consorsbank verlangt beim FinTS-Log-in eine TAN aus der App, ein Abruf ohne Roman wie bei der ING geht damit nach den
+Quellen nicht. Ob sie HKWPD und HKWDU anbietet, zeigt nur ein eigener Dialog-Init (Roman mit der App zur Hand). Keine
+Depot-API, XS2A deckt keine Depots ab. Keine kostenlose Kursquelle mit klaren Bedingungen für europäische ETFs per ISIN;
+EODHD persönlich 19,99 € im Monat. Für ING-Positionen liefert HKWPD den Kurs mit.
 
 **YNAB:** nur Tracking-Konten mit von Hand nachgeführtem Saldo, ohne Positionen und Kurse
 (`research/ynab-funktionen-katalog-2026-12-11.md`).

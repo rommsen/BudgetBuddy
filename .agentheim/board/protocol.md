@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-18 16:46 -- Research: Consorsbank-Depot und Kursquellen
+
+**Type:** Research
+**Requested by:** user
+**Report:** knowledge/research/consors-depot-und-kursquellen-2026-12-18.md
+**Review:** PASS (iteration 1)
+**Summary:**
+- Consorsbank erlaubt FinTS, verlangt aber beim Log-in eine TAN aus der App; ob HKWPD und HKWDU angeboten werden, klärt nur ein eigener Dialog-Init.
+- Keine Depot-API für Privatkunden, XS2A deckt keine Depots ab; CSV nur teilweise, Abrechnungen als PDF.
+- Keine kostenlose Kursquelle mit klaren Bedingungen für europäische ETFs per ISIN; EODHD persönlich 19,99 €/Monat; für die ING liefert HKWPD den Kurs mit.
+
+---
+
 ## 2026-12-18 16:45 -- Research: Depots neben einem Budget und Geldmarkt-ETF als Tagesgeld
 
 **Type:** Research
