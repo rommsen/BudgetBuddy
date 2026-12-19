@@ -1124,14 +1124,14 @@ type CashExpenseInput = {
 }
 
 /// Wie der Versand einer Buchung an YNAB ausging (ledger-xqqnv), gleich für die Barbuchung,
-/// „Erneut senden“, „Ist neu“ und den Import-Sammelpush.
+/// „Erneut senden“ und „Ist neu“ (der Import-Sammelpush entfiel mit banking-import-h71zn).
 type PushArrival =
     /// YNAB hat die Buchung angelegt, die Antwort nennt ihre YNAB-Id.
     | ArrivedLinked of ynabTransactionId: string
     /// YNAB kennt die `import_id` schon: ein früherer Versand kam an, nur seine Antwort nicht
     /// (ledger-p3vq8). Keine YNAB-Id; ob die Buchung dort noch lebt, klärt der Spiegel, der sie
-    /// über die `import_id` verknüpft (ADR 0058 Probelauf 3). Seit ledger-ay81j nur noch für
-    /// Comdirect-Importe sowie Ersatz und Wiederherstellen mit Ersatz-`import_id`: der erste Push und
+    /// über die `import_id` verknüpft (ADR 0058 Probelauf 3). Seit ledger-ay81j und banking-import-h71zn nur noch
+    /// für Ersatz und Wiederherstellen mit Ersatz-`import_id`: der erste Push und
     /// das Erneut senden einer in BB erfassten Buchung gehen ohne `import_id` hinaus und bekommen
     /// kein 409.
     | ArrivedWithoutId
@@ -1145,22 +1145,6 @@ let singlePushArrival (result: YnabResult<string>) : PushArrival =
     | Ok ynabTransactionId -> ArrivedLinked ynabTransactionId
     | Error ImportIdAlreadyInYnab -> ArrivedWithoutId
     | Error err -> PushFailedBecause (ynabErrorText err)
-
-/// Der Ausgang einer Buchung im Sammel-Post: ihre Id in `Created` ist verknüpft, ihre
-/// `import_id` in `DuplicateImportIds` angekommen ohne Id (YNAB antwortet dann mit 201, nicht
-/// 409), sonst gescheitert (nicht angelegt, nicht auswertbar oder Sende-Fehler). Rein.
-let batchPushArrival
-    (prepared: Ynab.PreparedTransaction)
-    (sendResult: YnabResult<Ynab.TransactionCreateResult>)
-    : PushArrival =
-    match sendResult with
-    | Error err -> PushFailedBecause (ynabErrorText err)
-    | Ok created ->
-        match created.Created |> List.tryFind (fun c -> c.TransactionId = prepared.TransactionId) with
-        | Some c -> ArrivedLinked c.YnabTransactionId
-        | None when created.ResponseUnparseable -> PushFailedBecause "Die Antwort von YNAB war nicht auswertbar"
-        | None when created.DuplicateImportIds |> List.contains prepared.ImportId -> ArrivedWithoutId
-        | None -> PushFailedBecause "YNAB hat die Buchung nicht angelegt"
 
 /// Das Ereignis nach einem Versand: verknüpft `EntryLinkedToYnab`, angekommen ohne Id keins,
 /// gescheitert `EntryPushToYnabFailed` mit Grund. Rein.
@@ -1645,23 +1629,21 @@ let revokeCounterpartTakeover (now: DateTime) (entryId: EntryId) : Async<Result<
     )
 
 // ============================================
-// Import-Push: Kassenbuch zuerst, dann YNAB, dann Verknüpfung (ADR 0021, Teil 2)
+// Import: Kassenbuch-Schreibpfad einer Bank (ADR 0021, ADR 0112 Punkt 3, ADR 0119)
 // ============================================
 
-/// Eine zu importierende Bank-Buchung, wie sie für den Kassenbuch-Schreibpfad vor
-/// dem Push nötig ist: das vorbereitete YNAB-Request-Objekt (`Ynab.prepareTransactions`,
-/// trägt TransactionId und ImportId) plus Herkunft, Rohdaten und Review-Spur, aus denen
-/// `recordImportPush` die Ereignisfolge baut.
+/// Eine zu importierende Bank-Buchung, wie sie der Kassenbuch-Schreibpfad braucht: der vorbereitete Umsatz
+/// (`ImportPreparation.prepareImport`, trägt TransactionId, ImportId, Payee und Memo) plus Herkunft, Rohdaten und
+/// Review-Spur, aus denen `recordImportPush` die Ereignisfolge baut.
 type ImportCandidate = {
-    Prepared: Ynab.PreparedTransaction
+    Prepared: Server.ImportPreparation.PreparedImport
     /// Woher die Buchung kommt (`FromComdirect reference` oder `FromIng`). Bestimmt das Entstehungs-Ereignis und den Actor
-    /// (`importActorOf`) von Entstehung, Wartemarke, Verknüpfung und Push-Fehlschlag; die Ereignisse der
-    /// Review-Schritte behalten ihren eigenen Actor (`Rule`, `UserInBb`, `OrderIdMatch`).
+    /// (`importActorOf`) von Entstehung und Wartemarke; die Ereignisse der Review-Schritte behalten ihren eigenen Actor
+    /// (`Rule`, `UserInBb`, `OrderIdMatch`).
     Origin: ImportOrigin
     Date: DateTime
     Amount: Money
-    /// Wie im tatsächlich gesendeten Request (`Prepared.Request.PayeeName`), also mit
-    /// einem zu diesem Zeitpunkt schon aktiven Override.
+    /// Wie vorbereitet (`Prepared.PayeeName`), also mit einem zu diesem Zeitpunkt schon aktiven Override.
     Payee: string option
     /// Der rohe, von der Bank gelieferte Payee (`BankTransaction.Payee`), unabhängig
     /// von jedem Override. Fallback in `recordImportPush`, wenn ein Review-Schritt
@@ -1670,120 +1652,47 @@ type ImportCandidate = {
     Memo: string option
     ReviewSteps: ReviewStep list
     /// Gesetzt, wenn der Abruf die neue Buchung als unsicheres Duplikat zurückhält (ADR 0093
-    /// Punkt 3): dann folgt der Entstehung `EntryHeldAsPossibleDuplicate` statt des Pushs.
+    /// Punkt 3): dann folgt der Entstehung `EntryHeldAsPossibleDuplicate`.
     Hold: EntryHeldAsPossibleDuplicatePayload option
-    /// Darf die neue Buchung ohne YNAB-Ziel eine offene Gegenbuchung im Konto ersetzen (ledger-xbgv2)? Der Abruf setzt es
+    /// Darf die neue Buchung eine offene Gegenbuchung im Konto ersetzen (ledger-xbgv2)? Der Abruf setzt es
     /// für jeden Umsatz ohne Wartemarke aus der Prüfung seiner Quelle (bei der ING „Bei der ING geändert?“); eine
     /// Wartemarke der Duplikatprüfung schließt es nicht aus, das Ersetzen geht ihr vor.
     MayReplaceCounterpart: bool
 }
 
-/// Wie eine einzelne Buchung aus einem Push-Versuch hervorgegangen ist.
+/// Wie eine einzelne Buchung aus dem Import hervorgegangen ist.
 type ImportPushOutcome =
-    /// Kassenbuch geschrieben, an YNAB gesendet und über die Push-Antwort verknüpft.
-    | Linked of EntryId * ynabTransactionId: string
-    /// Kassenbuch geschrieben und gesendet, aber (noch) nicht verknüpft: Push
-    /// fehlgeschlagen (mit `EntryPushToYnabFailed`), die Antwort war nicht auswertbar
-    /// (ebenso), oder YNAB kannte die `import_id` schon (`duplicate_import_ids`, ohne
-    /// Ereignis: angekommen, der Spiegel verknüpft, ledger-xqqnv). ADR 0021 Punkt 2, kein
-    /// Rollback.
-    | WrittenNotLinked of EntryId
-    /// Ohne YNAB-Ziel (kein Push, ADR 0112 Punkt 3 und 8, banking-import-m7b3z): nur ins Kassenbuch geschrieben, nicht
-    /// gesendet, kein Ereignis außer der Entstehung. Zählt als gebucht, nicht als „noch nicht in YNAB“.
+    /// Neu ins Kassenbuch geschrieben, ohne Wartemarke (ADR 0112 Punkt 3): kein Ereignis außer der Entstehung samt
+    /// Review-Schritten.
     | BookedInBbOnly of EntryId
-    /// Schon eine mit YNAB verknüpfte Buchung für diese ImportId (ADR 0021 Punkt 3):
-    /// kein zweites Entstehen, diese Buchung wurde nicht erneut gesendet. Eine Buchung
-    /// mit dieser ImportId, aber noch OHNE `ynab`-Verknüpfung (vorheriger Push-Versuch
-    /// gescheitert, bevor verknüpft wurde) ist hier NICHT gemeint: die läuft als
-    /// `Linked`/`WrittenNotLinked` über dieselbe Buchungs-Id erneut durch Senden und
-    /// Verknüpfen (kein zweites Entstehen, aber ein erneuter Versand).
+    /// Schon eine verknüpfte Buchung für diese ImportId (ADR 0021 Punkt 3): kein zweites Entstehen. Kommt nur bei einer
+    /// Buchung aus der Zeit vor ADR 0119 vor, die mit YNAB verknüpft wurde.
     | AlreadyImported of EntryId
-    /// Das Kassenbuch-Schreiben ist gescheitert: nicht gesendet (Task-Notes, Schritt 7b).
+    /// Das Kassenbuch-Schreiben ist gescheitert (Task-Notes, Schritt 7b).
     | LedgerWriteFailed of string
-    /// Neu gebucht und als unsicheres Duplikat zurückgehalten, nicht gesendet (ADR 0093 Punkt 3).
+    /// Neu gebucht und als unsicheres Duplikat zurückgehalten (ADR 0093 Punkt 3).
     | HeldAsPossibleDuplicate of EntryId
-    /// Ohne YNAB-Ziel neu gebucht als andere Seite eines Übertrags, an der Stelle der offenen Gegenbuchung, die BB beim
+    /// Neu gebucht als andere Seite eines Übertrags, an der Stelle der offenen Gegenbuchung, die BB beim
     /// Setzen angelegt hatte (ledger-xbgv2). Zählt als gebucht, nicht als „Vielleicht doppelt“.
     | ReplacedTransferCounterpart of EntryId
-    /// Schon im Kassenbuch und wartend oder verworfen: kein Ereignis, nicht gesendet (ADR 0093
-    /// Punkt 7, `knownImportDecision`). Ohne YNAB-Ziel auch eine schon gebuchte, nicht verknüpfte
-    /// Buchung, die mit Ziel erneut ginge (banking-import-m7b3z).
+    /// Schon im Kassenbuch (wartend, verworfen oder gebucht und nicht verknüpft): kein Ereignis (ADR 0093 Punkt 7,
+    /// `knownImportDecision`).
     | SkippedKnownImport of EntryId
 
-/// Ergebnis eines Import-Push-Versuchs: die Herkunft je Buchung, plus das rohe
-/// Sende-Ergebnis (`None`, wenn nichts zu senden war). Der Aufrufer (`Server.Api`)
-/// braucht `SendResult` zusätzlich zu `Outcomes`, um z. B. einen Netzwerkfehler oder
-/// eine nicht auswertbare Antwort als eigenen API-Fehler zu melden, obwohl die
-/// Kassenbuch-Buchungen unverändert stehen bleiben (ADR 0021 Punkt 2).
+/// Ergebnis eines Imports: der Ausgang je Buchung.
 type ImportPushResult = {
     Outcomes: Map<TransactionId, ImportPushOutcome>
-    SendResult: YnabResult<Ynab.TransactionCreateResult> option
 }
 
-/// Der Grund, wenn ein erneuter Abruf eine schon gebuchte Buchung nicht im Sammel-Push senden
-/// kann: ein in BB gesetzter Übertrag braucht die Übertrags-Payee, die nur „Erneut senden“ kennt.
-let importResendTransferReason =
-    "Die Buchung ist ein Übertrag. Über „Erneut senden“ geht sie nach YNAB."
-
-/// Der Request für eine schon gebuchte, noch nicht verknüpfte Bank-Buchung, die ein erneuter
-/// Abruf wieder sendet (ADR 0093 Punkt 7): BBs Stand aus dem Kassenbuch (Datum, Betrag, Payee, Memo,
-/// Kategorie oder Splits, Flag-Farbe wie `planEntryPush`), nicht die frisch klassifizierten Bankdaten.
-/// Konto und `import_id` bleiben die des vorbereiteten Requests. Ein in BB gesetzter Übertrag, auch als
-/// Split-Zeile, ist `importResendTransferReason`. Rein.
-let importResendRequest (request: Ynab.YnabTransactionRequest) (entry: Entry) : Result<Ynab.YnabTransactionRequest, string> =
-    let fromLedger =
-        { request with
-            Date = entry.Date.ToString("yyyy-MM-dd")
-            Amount = int (entry.Amount.Amount * 1000m)
-            PayeeName = entry.Payee |> Option.defaultValue ""
-            Memo = entry.Memo |> Option.defaultValue ""
-            CategoryId = None
-            Subtransactions = None
-            FlagColor = pushFlagColorOf entry }
-    match entry.Splits with
-    | splits when splits.Length >= 2 ->
-        match Ynab.resolveSplits Map.empty splits with
-        | Ok subtransactions -> Ok { fromLedger with Subtransactions = Some subtransactions }
-        | Error _ -> Error importResendTransferReason
-    | _ ->
-        match entry.Category, entry.TransferAccountId with
-        | Some category, _ ->
-            let (YnabCategoryId categoryId) = category.CategoryId
-            Ok { fromLedger with CategoryId = Some (categoryId.ToString()) }
-        | None, Some _ -> Error importResendTransferReason
-        | None, None -> Ok fromLedger
-
-/// Was das Schreiben je Kandidat ergab: nicht zu senden (mit Ausgang), zu senden oder gescheitert.
-type private ImportWrite =
-    | NotToSend of ImportPushOutcome
-    /// Geschrieben oder wiedergefunden; `Some entry` bei einer schon gebuchten Buchung, die erneut
-    /// geht (ihr Request kommt dann aus dem Kassenbuch, `importResendRequest`).
-    | ToSend of EntryId * Entry option
-    | WriteFailed of string
-
-/// Schreibt `events` und meldet eine Ausnahme als `false` mit Log-Zeile, statt sie zu werfen: eine
-/// Buchung, deren Verknüpfung scheitert, nimmt den übrigen Buchungen des Abrufs ihren Ausgang nicht.
-let private appendSafely (what: string) (events: LedgerEvent list) : Async<bool> =
-    async {
-        try
-            do! Ledger.Persistence.appendAndApply events
-            return true
-        with ex ->
-            eprintfn "Import-Push: %s nicht geschrieben: %s" what ex.Message
-            return false
-    }
-
-/// Die offenen Gegenbuchungen, die neue Umsätze ohne YNAB-Ziel ersetzen (ledger-xbgv2, `assignCounterpartTakeovers`):
+/// Die offenen Gegenbuchungen, die neue Umsätze ersetzen (ledger-xbgv2, `assignCounterpartTakeovers`):
 /// je `import_id` die Gegenbuchung, ihre Partnerseite und der Name des Kontos der Partnerseite. Fehlt dieses Konto im
-/// Kassenbuch, ersetzt der Umsatz nicht und läuft durch die Duplikatprüfung. Mit YNAB-Ziel (`withoutTarget = false`) oder
-/// ohne Kandidaten leer, ohne Abfrage.
+/// Kassenbuch, ersetzt der Umsatz nicht und läuft durch die Duplikatprüfung. Ohne Kandidaten leer, ohne Abfrage.
 let private counterpartTakeoversOf
-    (withoutTarget: bool)
     (accountId: LedgerAccountId)
     (candidates: ImportCandidate list)
     : Async<Map<string, Entry * Entry * string>> =
     async {
-        if not withoutTarget || candidates.IsEmpty then
+        if candidates.IsEmpty then
             return Map.empty
         else
             let! counterparts = Ledger.Persistence.loadCounterpartCandidates accountId
@@ -1803,251 +1712,118 @@ let private counterpartTakeoversOf
                     |> Map.ofList
     }
 
-/// Kassenbuch zuerst, dann Push, dann Verknüpfung (ADR 0021), für den Import-Push
-/// einer Bank. Entstehung, Wartemarke, Verknüpfung und Push-Fehlschlag tragen den Actor der Herkunft
-/// (`importActorOf`), die Ereignisse der Review-Schritte ihren eigenen. `push` postet genau die übergebene, vorbereitete Liste
-/// (`Ynab.sendPrepared`) und ist injiziert, damit der Ablauf ohne Netz testbar ist
-/// (Muster wie `addCashExpense`/`MirrorFetchers`).
+/// Schreibt die Buchungen eines Bank-Imports ins Kassenbuch (ADR 0021, ADR 0112 Punkt 3, seit banking-import-h71zn ohne
+/// Push, ADR 0119). Entstehung und Wartemarke tragen den Actor der Herkunft (`importActorOf`), die Ereignisse der
+/// Review-Schritte ihren eigenen.
 ///
-/// Je Buchung: existiert schon eine Buchung mit ihrer ImportId, entscheidet
-/// `knownImportDecision` (ADR 0093 Punkt 7): wartend oder verworfen nie senden
-/// (`SkippedKnownImport`), verknüpft nicht (`AlreadyImported`), sonst erneut senden, mit
-/// BBs Stand aus dem Kassenbuch (`importResendRequest`). Existiert noch keine Buchung,
-/// schreibt `appendAndApply` die Ereignisfolge aus `recordImportPush`. Gesendet wird nur,
-/// was geschrieben (oder wiedergefunden) wurde (Task-Notes, Schritt 8). Den Ausgang je
-/// Buchung ordnet `batchPushArrival` ein: eine angelegte Buchung wird mit `EntryLinkedToYnab`
-/// verknüpft; eine `import_id` in `duplicate_import_ids` heißt angekommen (ein früherer
-/// Versand kam an, nur die Antwort nicht, ledger-xqqnv) und schreibt kein Ereignis; ein
-/// Push-Fehler, eine nicht angelegte Buchung oder eine nicht auswertbare Antwort schreiben
-/// `EntryPushToYnabFailed` mit Grund. Unverknüpfte Buchungen bleiben stehen (kein Rollback). Scheitert das
-/// Schreiben einer Verknüpfung, bleibt diese eine Buchung `WrittenNotLinked` (der Spiegel
-/// verknüpft sie über die `import_id`), die übrigen behalten ihren Ausgang.
+/// Je Buchung: existiert schon eine Buchung mit ihrer ImportId, entsteht keine zweite; `knownImportDecision` (ADR 0093
+/// Punkt 7) unterscheidet verknüpft (`AlreadyImported`) von allem anderen (`SkippedKnownImport`), beides ohne
+/// Ereignis. Sonst ersetzt der Umsatz eine offene Gegenbuchung im Konto (ledger-xbgv2, `ReplacedTransferCounterpart`),
+/// oder `appendAndApply` schreibt die Ereignisfolge aus `recordImportPush`, mit Wartemarke
+/// (`HeldAsPossibleDuplicate`) oder ohne (`BookedInBbOnly`). Scheitert das Schreiben, ist die Buchung
+/// `LedgerWriteFailed`, die übrigen behalten ihren Ausgang.
 ///
-/// Schreiben, Push und Verknüpfung laufen unter der Schreib-Sperre (`WriteGuard`, wie
-/// `addCashExpense`): ein Spiegel-Lauf zwischen Push und `EntryLinkedToYnab` hängte sonst die
-/// Verknüpfung über die `import_id` an, und das Verknüpfen hier scheiterte an der schon
-/// bestehenden (Review-Fund zu banking-import-d0fey).
-///
-/// `triggerMirror` stößt den Spiegel an (ADR 0014 Punkt 2), wenn mindestens eine gesendete
-/// Buchung ankam (verknüpft oder angekommen ohne Id), erst nach der Freigabe der Sperre (der
-/// Lauf nimmt dieselbe). Ohne Sendung (nichts Neues, alles schon `AlreadyImported`) oder wenn
-/// keine Buchung ankam (Sende-Fehler, nicht angelegt, nicht auswertbar) bleibt der Auslöser
-/// aus: der nächste Spiegel-Lauf (Frische-Kriterium oder ein erneuter Push) holt das nach.
-///
-/// Ohne Push (`None`, kein YNAB-Ziel, ADR 0112 Punkt 3 und 8, banking-import-m7b3z) schreibt der Befehl neue
-/// Buchungen samt Wartemarke wie oben, sendet nichts, schreibt kein `EntryPushToYnabFailed` und löst den Spiegel
-/// nicht aus. Eine neue Buchung ist `BookedInBbOnly`, eine schon gebuchte, nicht verknüpfte `SkippedKnownImport`.
+/// Alles läuft unter der Schreib-Sperre (`WriteGuard`): kein Befehl ändert eine Gegenbuchung zwischen Lesen und
+/// Ersetzen.
 let pushBankImports
     (now: DateTime)
-    (push: (Ynab.PreparedTransaction list -> Async<YnabResult<Ynab.TransactionCreateResult>>) option)
-    (triggerMirror: unit -> unit)
     (accountId: LedgerAccountId)
     (candidates: ImportCandidate list)
     : Async<ImportPushResult> =
-    async {
-        let! result =
-            WriteGuard.exclusive (
-                async {
-                    // Kategorie-Namen-Resolver (ledger-jkb0f): einmal vorab geladen (Muster wie
-                    // `loadCategoryGroups`, ADR 0039), damit `recordImportPush` einen frischeren
-                    // Namen liefern kann als der Review-Schritt selbst kennt, ohne je Buchung
-                    // erneut nachzuschlagen.
-                    let! categoryNames = Ledger.Persistence.loadCategoryNames ()
-                    let resolveCategoryName (YnabCategoryId id) = Map.tryFind id categoryNames
+    WriteGuard.exclusive (
+        async {
+            // Kategorie-Namen-Resolver (ledger-jkb0f): einmal vorab geladen (Muster wie
+            // `loadCategoryGroups`, ADR 0039), damit `recordImportPush` einen frischeren
+            // Namen liefern kann als der Review-Schritt selbst kennt, ohne je Buchung
+            // erneut nachzuschlagen.
+            let! categoryNames = Ledger.Persistence.loadCategoryNames ()
+            let resolveCategoryName (YnabCategoryId id) = Map.tryFind id categoryNames
 
-                    // Dieselbe ImportId zweimal in einem Aufruf entstünde sonst zweimal.
-                    let candidates = candidates |> List.distinctBy (fun c -> c.Prepared.ImportId)
+            // Dieselbe ImportId zweimal in einem Aufruf entstünde sonst zweimal.
+            let candidates = candidates |> List.distinctBy (fun c -> c.Prepared.ImportId)
 
-                    // Die schon gebuchten Buchungen gebündelt, nicht je Kandidat (Review-Fund, N+1).
-                    let! knownIds =
-                        Ledger.Persistence.findEntriesByLinks ImportIdSystem (candidates |> List.map (fun c -> c.Prepared.ImportId))
-                    let! knownEntries = Ledger.Persistence.loadEntries (knownIds |> Map.toList |> List.map snd)
+            // Die schon gebuchten Buchungen gebündelt, nicht je Kandidat (Review-Fund, N+1).
+            let! knownIds =
+                Ledger.Persistence.findEntriesByLinks ImportIdSystem (candidates |> List.map (fun c -> c.Prepared.ImportId))
+            let! knownEntries = Ledger.Persistence.loadEntries (knownIds |> Map.toList |> List.map snd)
 
-                    // Ohne YNAB-Ziel ersetzt ein neuer Umsatz die offene Gegenbuchung eines Übertrags im Konto (ledger-xbgv2),
-                    // unter derselben Sperre wie das Schreiben: kein Befehl ändert die Gegenbuchung dazwischen.
-                    let! takeovers =
-                        counterpartTakeoversOf
-                            (push.IsNone)
-                            accountId
-                            (candidates |> List.filter (fun c -> c.MayReplaceCounterpart && not (knownIds.ContainsKey c.Prepared.ImportId)))
+            // Ein neuer Umsatz ersetzt die offene Gegenbuchung eines Übertrags im Konto (ledger-xbgv2), unter derselben
+            // Sperre wie das Schreiben: kein Befehl ändert die Gegenbuchung dazwischen.
+            let! takeovers =
+                counterpartTakeoversOf
+                    accountId
+                    (candidates |> List.filter (fun c -> c.MayReplaceCounterpart && not (knownIds.ContainsKey c.Prepared.ImportId)))
 
-                    let! writeResults =
-                        candidates
-                        |> List.map (fun candidate ->
-                            async {
-                                let prepared = candidate.Prepared
+            let! outcomes =
+                candidates
+                |> List.map (fun candidate ->
+                    async {
+                        let prepared = candidate.Prepared
 
-                                match Map.tryFind prepared.ImportId knownIds with
-                                | Some entryId ->
-                                    // Schon eine Buchung für diese ImportId (ADR 0021 Punkt 3): kein
-                                    // zweites Entstehen. Ob sie erneut gesendet wird, entscheidet
-                                    // `knownImportDecision` (ADR 0093 Punkt 7): wartend oder verworfen nie,
-                                    // verknüpft nicht, sonst ja (ein vorheriger Versuch scheiterte vor der
-                                    // Verknüpfung, ohne zweiten Versand erreichte die Buchung YNAB nie).
-                                    match Map.tryFind entryId knownEntries with
-                                    | Some entry ->
-                                        match knownImportDecision entry with
-                                        | SkipKnownImport -> return candidate, NotToSend (SkippedKnownImport entryId)
-                                        | AlreadyLinkedImport -> return candidate, NotToSend (AlreadyImported entryId)
-                                        | SendImportAgain -> return candidate, ToSend (entryId, Some entry)
-                                    | None -> return candidate, WriteFailed "Buchung zur ImportId nicht lesbar"
-                                | None ->
-                                    let entryId = newEntryId ()
-                                    let takeover = Map.tryFind prepared.ImportId takeovers
-                                    let creation =
-                                        recordImportPush resolveCategoryName {
-                                            EntryId = entryId
-                                            AccountId = accountId
-                                            ImportId = prepared.ImportId
-                                            Origin = candidate.Origin
-                                            Date = candidate.Date
-                                            Amount = candidate.Amount
-                                            // Als andere Seite eines Übertrags (ledger-xbgv2) der Payee der Bank ohne
-                                            // Regel-Override, und keine Regel: ein Übertrag hat keine Kategorie.
-                                            Payee =
-                                                match takeover with
-                                                | Some _ -> Some (Server.PayeeFormatting.resolvePayeeName None candidate.RawPayee)
-                                                | None -> candidate.Payee
-                                            RawPayee = candidate.RawPayee
-                                            Memo = candidate.Memo
-                                            PushedAt = now
-                                            ReviewSteps = if takeover.IsSome then [] else candidate.ReviewSteps
-                                            // Kein Flag beim Import: "Lena fragen" geht im Kassenbuch (ADR 0093).
-                                            LenaFlagColor = None
-                                        }
-                                    let hold =
-                                        match takeover with
-                                        | Some (counterpart, partner, partnerAccountName) ->
-                                            counterpartTakeoverEvents
-                                                now (importActorOf candidate.Origin) entryId counterpart partner partnerAccountName
-                                        | None ->
-                                            candidate.Hold
-                                            |> Option.map (fun payload ->
-                                                { EntryId = entryId
-                                                  OccurredAt = now
-                                                  Actor = importActorOf candidate.Origin
-                                                  Body = EntryHeldAsPossibleDuplicate payload })
-                                            |> Option.toList
-
-                                    try
-                                        do! Ledger.Persistence.appendAndApply (creation @ hold)
-                                        if takeover.IsSome then
-                                            return candidate, NotToSend (ReplacedTransferCounterpart entryId)
-                                        elif candidate.Hold.IsSome then
-                                            return candidate, NotToSend (HeldAsPossibleDuplicate entryId)
-                                        else
-                                            return candidate, ToSend (entryId, None)
-                                    with ex ->
-                                        return candidate, WriteFailed ex.Message
-                            })
-                        |> Async.Sequential
-
-                    // Ohne YNAB-Ziel geht nichts hinaus: neu Geschriebenes steht nur in BB, eine schon gebuchte
-                    // Buchung bleibt ohne Ereignis, wie sie ist.
-                    let writeResults =
-                        match push with
-                        | Some _ -> writeResults
+                        match Map.tryFind prepared.ImportId knownIds with
+                        | Some entryId ->
+                            // Schon eine Buchung für diese ImportId (ADR 0021 Punkt 3): kein zweites Entstehen.
+                            match Map.tryFind entryId knownEntries with
+                            | Some entry ->
+                                match knownImportDecision entry with
+                                | AlreadyLinkedImport -> return prepared.TransactionId, AlreadyImported entryId
+                                | SkipKnownImport
+                                | SendImportAgain -> return prepared.TransactionId, SkippedKnownImport entryId
+                            | None -> return prepared.TransactionId, LedgerWriteFailed "Buchung zur ImportId nicht lesbar"
                         | None ->
-                            writeResults
-                            |> Array.map (function
-                                | candidate, ToSend (entryId, None) -> candidate, NotToSend (BookedInBbOnly entryId)
-                                | candidate, ToSend (entryId, Some _) -> candidate, NotToSend (SkippedKnownImport entryId)
-                                | other -> other)
+                            let entryId = newEntryId ()
+                            let takeover = Map.tryFind prepared.ImportId takeovers
+                            let creation =
+                                recordImportPush resolveCategoryName {
+                                    EntryId = entryId
+                                    AccountId = accountId
+                                    ImportId = prepared.ImportId
+                                    Origin = candidate.Origin
+                                    Date = candidate.Date
+                                    Amount = candidate.Amount
+                                    // Als andere Seite eines Übertrags (ledger-xbgv2) der Payee der Bank ohne
+                                    // Regel-Override, und keine Regel: ein Übertrag hat keine Kategorie.
+                                    Payee =
+                                        match takeover with
+                                        | Some _ -> Some (Server.PayeeFormatting.resolvePayeeName None candidate.RawPayee)
+                                        | None -> candidate.Payee
+                                    RawPayee = candidate.RawPayee
+                                    Memo = candidate.Memo
+                                    PushedAt = now
+                                    ReviewSteps = if takeover.IsSome then [] else candidate.ReviewSteps
+                                    // Kein Flag beim Import: "Lena fragen" geht im Kassenbuch (ADR 0093).
+                                    LenaFlagColor = None
+                                }
+                            let hold =
+                                match takeover with
+                                | Some (counterpart, partner, partnerAccountName) ->
+                                    counterpartTakeoverEvents
+                                        now (importActorOf candidate.Origin) entryId counterpart partner partnerAccountName
+                                | None ->
+                                    candidate.Hold
+                                    |> Option.map (fun payload ->
+                                        { EntryId = entryId
+                                          OccurredAt = now
+                                          Actor = importActorOf candidate.Origin
+                                          Body = EntryHeldAsPossibleDuplicate payload })
+                                    |> Option.toList
 
-                    let pushFailed actor entryId reason =
-                        { EntryId = entryId
-                          OccurredAt = now
-                          Actor = actor
-                          Body = EntryPushToYnabFailed { Reason = reason } }
+                            try
+                                do! Ledger.Persistence.appendAndApply (creation @ hold)
+                                if takeover.IsSome then
+                                    return prepared.TransactionId, ReplacedTransferCounterpart entryId
+                                elif candidate.Hold.IsSome then
+                                    return prepared.TransactionId, HeldAsPossibleDuplicate entryId
+                                else
+                                    return prepared.TransactionId, BookedInBbOnly entryId
+                            with ex ->
+                                return prepared.TransactionId, LedgerWriteFailed ex.Message
+                    })
+                |> Async.Sequential
 
-                    // Der Request je zu sendender Buchung; eine erneut gesendete trägt BBs Stand.
-                    let toSend, unsendable =
-                        writeResults
-                        |> Array.choose (function
-                            | candidate, ToSend (entryId, known) ->
-                                let request =
-                                    match known with
-                                    | Some entry -> importResendRequest candidate.Prepared.Request entry
-                                    | None -> Ok candidate.Prepared.Request
-                                Some (candidate.Prepared, (entryId, importActorOf candidate.Origin), request)
-                            | _ -> None)
-                        |> Array.toList
-                        |> List.partition (fun (_, _, request) -> Result.isOk request)
-                    let toSend =
-                        toSend
-                        |> List.choose (fun (prepared, written, request) ->
-                            match request with
-                            | Ok request -> Some ({ prepared with Request = request }, written)
-                            | Error _ -> None)
-
-                    let! unsendableOutcomes =
-                        unsendable
-                        |> List.map (fun (prepared, (entryId, actor), request) ->
-                            async {
-                                let reason = match request with Error reason -> reason | Ok _ -> ""
-                                let! _ = appendSafely "Fehlschlag" [ pushFailed actor entryId reason ]
-                                return prepared.TransactionId, WrittenNotLinked entryId
-                            })
-                        |> Async.Sequential
-
-                    let! sendResultOpt =
-                        match push with
-                        | Some push when not toSend.IsEmpty -> async { let! r = push (toSend |> List.map fst) in return Some r }
-                        | _ -> async.Return None
-                    let sendResult = sendResultOpt |> Option.defaultValue (Ok Ynab.emptyCreateResult)
-
-                    // Je gesendeter Buchung derselbe Ausgang wie beim Einzel-Post (`batchPushArrival`):
-                    // verknüpft schreibt `EntryLinkedToYnab`, angekommen ohne Id (`import_id` schon in
-                    // YNAB) nichts, gescheitert `EntryPushToYnabFailed` mit Grund (ADR 0021 Punkt 2,
-                    // kein Rollback, ledger-rynk5).
-                    let! sentOutcomes =
-                        toSend
-                        |> List.map (fun (prepared, (entryId, actor)) ->
-                            async {
-                                let txId = prepared.TransactionId
-                                let arrival = batchPushArrival prepared sendResult
-                                let event =
-                                    arrivalEvent arrival
-                                    |> Option.map (fun body -> { EntryId = entryId; OccurredAt = now; Actor = actor; Body = body })
-                                match arrival, event with
-                                | ArrivedLinked ynabId, Some linked ->
-                                    match! appendSafely "Verknüpfung" [ linked ] with
-                                    | true -> return arrival, (txId, Linked (entryId, ynabId))
-                                    | false -> return arrival, (txId, WrittenNotLinked entryId)
-                                | _, Some failed ->
-                                    let! _ = appendSafely "Fehlschlag" [ failed ]
-                                    return arrival, (txId, WrittenNotLinked entryId)
-                                | _, None -> return arrival, (txId, WrittenNotLinked entryId)
-                            })
-                        |> Async.Sequential
-                    let anyArrived = sentOutcomes |> Array.exists (fst >> arrivalTriggersMirror)
-                    let sentOutcomes = sentOutcomes |> Array.map snd
-
-                    let outcomeMap =
-                        [
-                            yield!
-                                writeResults
-                                |> Array.choose (function
-                                    | candidate, NotToSend outcome -> Some (candidate.Prepared.TransactionId, outcome)
-                                    | candidate, WriteFailed msg -> Some (candidate.Prepared.TransactionId, LedgerWriteFailed msg)
-                                    | _, ToSend _ -> None)
-                            yield! unsendableOutcomes
-                            yield! sentOutcomes
-                        ]
-                        |> Map.ofList
-
-                    return { Outcomes = outcomeMap; SendResult = sendResultOpt }, anyArrived
-                }
-            )
-
-        // Nach dem Push (ADR 0014 Punkt 2) und nach der Freigabe der Sperre: nur wenn
-        // mindestens eine Buchung ankam (verknüpft oder mit schon bekannter `import_id`), nicht
-        // bei einem leeren Versuch, einem Sende-Fehler oder einer nicht auswertbaren Antwort.
-        let result, anyArrived = result
-        if anyArrived then triggerMirror ()
-
-        return result
-    }
+            return { Outcomes = Map.ofArray outcomes }
+        }
+    )
 
 /// Fasst die `LedgerWriteFailed`-Fälle aus einem Push-Ergebnis zusammen: Anzahl und eine
 /// zusammengefasste Fehlermeldung. `None`, wenn keine Buchung gescheitert ist. Pure,

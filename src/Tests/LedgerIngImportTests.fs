@@ -19,8 +19,6 @@ open Server.YnabClient
 
 let private eur (amount: decimal) = { Amount = amount; Currency = "EUR" }
 
-let private noTrigger () = ()
-
 let private account = LedgerAccountId (Guid.Parse "0195f000-0000-7000-8000-00000000a001")
 
 let private at (hour: int) = DateTime(2026, 11, 20, hour, 0, 0, DateTimeKind.Utc)
@@ -170,21 +168,8 @@ let pureTests =
 // ============================================
 
 module private Push =
-    let request (importId: string) : YnabTransactionRequest = {
-        AccountId = "11111111-1111-1111-1111-111111111111"
-        Date = "2026-11-19"
-        Amount = -23450
-        PayeeName = "Beispielmarkt"
-        Memo = "Einkauf Beispiel"
-        Cleared = "uncleared"
-        ImportId = importId
-        CategoryId = None
-        Subtransactions = None
-        FlagColor = None
-    }
-
     let candidate (txId: string) (key: string) (reviewSteps: ReviewStep list) (hold: EntryHeldAsPossibleDuplicatePayload option) : ImportCandidate = {
-        Prepared = { TransactionId = TransactionId txId; ImportId = key; Request = request key }
+        Prepared = { TransactionId = TransactionId txId; ImportId = key; PayeeName = "Beispielmarkt"; Memo = "Einkauf Beispiel" }
         Origin = FromIng
         Date = DateTime(2026, 11, 19, 0, 0, 0, DateTimeKind.Utc)
         Amount = eur -23.45m
@@ -195,18 +180,8 @@ module private Push =
         Hold = hold; MayReplaceCounterpart = false
     }
 
-    let run (push: PreparedTransaction list -> Async<YnabResult<TransactionCreateResult>>) (cand: ImportCandidate) =
-        pushBankImports (at 12) (Some push) noTrigger account [ cand ] |> Async.RunSynchronously
-
-    let succeeds (ynabTxId: string) (prepared: PreparedTransaction list) : Async<YnabResult<TransactionCreateResult>> =
-        async.Return (
-            Ok {
-                emptyCreateResult with
-                    Created =
-                        prepared
-                        |> List.map (fun p ->
-                            ({ TransactionId = p.TransactionId; ImportId = p.ImportId; YnabTransactionId = ynabTxId }
-                                : CreatedTransactionResult)) })
+    let run (cand: ImportCandidate) =
+        pushBankImports (at 12) account [ cand ] |> Async.RunSynchronously
 
     let logOf (entryId: EntryId) =
         loadEventsForEntry entryId |> Async.RunSynchronously |> List.map (fun r -> r.EventType, r.Event.Actor)
@@ -238,7 +213,7 @@ let commandTests =
             Expect.equal known (Map [ key, AlreadyLinkedImport ]) "verknüpft gefunden, der fremde Schlüssel fehlt"
             Expect.equal (findEntryByLink IngSystem key |> Async.RunSynchronously) (Some entryId) "ing-Verknüpfung gespeichert"
 
-        testCase "Import-Push mit FromIng: Entstehung, Regel, Korrektur und Verknüpfung, Herkunft je Ereignis" <| fun () ->
+        testCase "Import mit FromIng: Entstehung, Regel und Korrektur, Herkunft je Ereignis" <| fun () ->
             let key = freshIngKey ()
             let ruleId = RuleId (Guid.NewGuid())
             let steps : ReviewStep list = [
@@ -247,44 +222,18 @@ let commandTests =
                 { At = at 10; By = ByUser; Category = Some household.CategoryId
                   CategoryName = Some household.CategoryName; Splits = None; PayeeOverride = None } ]
             let txId = $"tx-{key}"
-            let result = Push.run (Push.succeeds $"ynab-{key}") (Push.candidate txId key steps None)
+            let result = Push.run (Push.candidate txId key steps None)
             match Map.tryFind (TransactionId txId) result.Outcomes with
-            | Some (Linked (entryId, ynabTxId)) ->
-                Expect.equal ynabTxId $"ynab-{key}" "Verknüpfung über die Push-Antwort"
+            | Some (BookedInBbOnly entryId) ->
                 Expect.equal
                     (Push.logOf entryId)
                     [ "EntryImportedFromIng", IngImport
                       "EntryCategorizedByRule", Rule ruleId
-                      "EntryRecategorized", UserInBb
-                      "EntryLinkedToYnab", IngImport ]
+                      "EntryRecategorized", UserInBb ]
                     "Herkunft je Ereignis"
-            | other -> failtest $"erwartete Linked, war {other}"
+            | other -> failtest $"erwartete BookedInBbOnly, war {other}"
 
-        testCase "Import-Push mit FromIng: ein Push-Fehler schreibt EntryPushToYnabFailed mit IngImport" <| fun () ->
-            let key = freshIngKey ()
-            let txId = $"tx-{key}"
-            let push (_: PreparedTransaction list) = async.Return (Error (YnabError.NetworkError "Timeout"))
-            let result = Push.run push (Push.candidate txId key [] None)
-            match Map.tryFind (TransactionId txId) result.Outcomes with
-            | Some (WrittenNotLinked entryId) ->
-                Expect.equal
-                    (Push.logOf entryId)
-                    [ "EntryImportedFromIng", IngImport; "EntryPushToYnabFailed", IngImport ]
-                    "Entstehung und Fehlschlag, kein Rollback"
-            | other -> failtest $"erwartete WrittenNotLinked, war {other}"
-
-        testCase "Import-Push mit FromIng: kennt YNAB die import_id schon, bleibt es bei der Entstehung" <| fun () ->
-            let key = freshIngKey ()
-            let txId = $"tx-{key}"
-            let push (_: PreparedTransaction list) =
-                async.Return (Ok { emptyCreateResult with DuplicateImportIds = [ key ] })
-            let result = Push.run push (Push.candidate txId key [] None)
-            match Map.tryFind (TransactionId txId) result.Outcomes with
-            | Some (WrittenNotLinked entryId) ->
-                Expect.equal (Push.logOf entryId) [ "EntryImportedFromIng", IngImport ] "angekommen, kein Fehlschlag"
-            | other -> failtest $"erwartete WrittenNotLinked, war {other}"
-
-        testCase "Import-Push mit FromIng: ein unsicheres Duplikat wartet mit IngImport und geht nicht hinaus" <| fun () ->
+        testCase "Import mit FromIng: ein unsicheres Duplikat wartet mit IngImport" <| fun () ->
             let key = freshIngKey ()
             let txId = $"tx-{key}"
             let held : EntryHeldAsPossibleDuplicatePayload = {
@@ -292,18 +241,13 @@ let commandTests =
                 MatchYnabTransactionId = "ynab-treffer"
                 MatchEntryId = None
                 Match = { Date = DateTime(2026, 11, 19); Amount = eur -23.45m; Payee = Some "Beispielmarkt"; CategoryName = None } }
-            let mutable pushed = 0
-            let push (prepared: PreparedTransaction list) =
-                pushed <- pushed + prepared.Length
-                Push.succeeds "ynab-nie" prepared
-            let result = Push.run push (Push.candidate txId key [] (Some held))
+            let result = Push.run (Push.candidate txId key [] (Some held))
             match Map.tryFind (TransactionId txId) result.Outcomes with
             | Some (HeldAsPossibleDuplicate entryId) ->
                 Expect.equal
                     (Push.logOf entryId)
                     [ "EntryImportedFromIng", IngImport; "EntryHeldAsPossibleDuplicate", IngImport ]
-                    "wartet statt Push"
-                Expect.equal pushed 0 "nichts an YNAB gesendet"
+                    "wartet"
             | other -> failtest $"erwartete HeldAsPossibleDuplicate, war {other}"
 
         testCase "die Herkunft im Detail einer ING-Buchung heißt ING-Import" <| fun () ->

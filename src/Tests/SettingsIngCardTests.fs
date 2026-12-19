@@ -246,11 +246,11 @@ let ingCardTests =
                 let sent = ingChoicesOf saving.IngPick.Value
                 let error =
                     SettingsError.IngSettingsInvalid
-                        [ "Konto 2: das YNAB-Konto ist schon das Importkonto der Comdirect."
+                        [ "Konto 2: das Konto ist schon das Importkonto der Comdirect."
                           "Konto 1: der Stichtag fehlt."
                           "Höchstens 2 ING-Konten, gewählt sind 3." ]
                 let rejected, _, _ = run (IngAccountsSaved (saving.IngPick.Value, sent, Error (SaveFailure.Refused error))) saving
-                Expect.equal (ingFaultsAt (IngAccountChoice ibanExtra) rejected) [ "Das YNAB-Konto ist schon das Importkonto der Comdirect." ] "am Extra-Konto"
+                Expect.equal (ingFaultsAt (IngAccountChoice ibanExtra) rejected) [ "Das Konto ist schon das Importkonto der Comdirect." ] "am Extra-Konto"
                 Expect.equal (ingFaultsAt (IngAccountChoice ibanGiro) rejected) [ "Der Stichtag fehlt." ] "am Girokonto"
                 Expect.equal (ingFaultsAt IngAccountsForm rejected) [ "Höchstens 2 ING-Konten, gewählt sind 3." ] "über dem Knopf"
                 Expect.isSome rejected.IngPick "die Liste bleibt offen"
@@ -261,11 +261,11 @@ let ingCardTests =
                 let choices : IngImportAccountChoice list =
                     [ { Iban = ibanGiro; YnabAccountId = string ynabA; StartDate = Some today }
                       { Iban = ibanExtra; YnabAccountId = "keine-guid"; StartDate = None } ]
-                match Server.Validation.validateIngImportAccounts false known None (Set.ofList [ ynabA ]) choices with
+                match Server.Validation.validateIngImportAccounts known None (Set.ofList [ ynabA ]) choices with
                 | Error messages ->
                     let faults = SettingsState.ingAccountFaults choices (SettingsError.IngSettingsInvalid messages)
                     Expect.equal faults
-                        [ IngAccountChoice ibanExtra, "Das YNAB-Konto fehlt oder ist keine gültige Id."
+                        [ IngAccountChoice ibanExtra, "Das Konto fehlt oder ist keine gültige Id."
                           IngAccountChoice ibanExtra, "Der Stichtag fehlt." ]
                         "beide Gründe am Extra-Konto, je als eigener Satz"
                 | Ok _ -> failtest "abgelehnt erwartet"

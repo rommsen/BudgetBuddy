@@ -837,27 +837,18 @@ let mirrorRunTests =
 
             Expect.isFalse (typesOf i.E2 |> List.exists (fun t -> t.StartsWith "EntryMerged")) "kein Merge-Ereignis"
 
-        testCase "ein erneuter Abruf derselben Reference bucht nichts und sendet nichts" <| fun () ->
+        testCase "ein erneuter Abruf derselben Reference bucht nichts" <| fun () ->
             let i = incident ()
             Run.run 8 i.Budget (Run.fetchers 20L (matchedBatch i)) |> ignore
             let before = incidentEventCount i, entriesOnAccount i
-            let mutable pushes = 0
-            let push (_: PreparedTransaction list) : Async<YnabResult<TransactionCreateResult>> =
-                pushes <- pushes + 1
-                async.Return (Ok emptyCreateResult)
-            let request : YnabTransactionRequest = {
-                AccountId = "irrelevant"; Date = "2026-10-06"; Amount = -250000; PayeeName = "Sparplan Beispielbank"
-                Memo = $"Ref: {i.Reference}"; Cleared = "uncleared"; ImportId = $"BB:{i.Reference}"; CategoryId = None
-                Subtransactions = None; FlagColor = None }
             let candidate : ImportCandidate = {
-                Prepared = { TransactionId = TransactionId "tx-nkwqb"; ImportId = $"BB:{i.Reference}"; Request = request }
+                Prepared = { TransactionId = TransactionId "tx-nkwqb"; ImportId = $"BB:{i.Reference}"; PayeeName = "Sparplan Beispielbank"; Memo = $"Ref: {i.Reference}" }
                 Origin = FromComdirect i.Reference; Date = day 6; Amount = eur -250.00m; Payee = Some "Sparplan Beispielbank"
                 RawPayee = Some "Sparplan Beispielbank"; Memo = None; ReviewSteps = []; Hold = None; MayReplaceCounterpart = false }
 
-            let result = pushBankImports (at 9) (Some push) ignore i.Account [ candidate ] |> Async.RunSynchronously
+            let result = pushBankImports (at 9) i.Account [ candidate ] |> Async.RunSynchronously
 
             Expect.equal (Map.tryFind (TransactionId "tx-nkwqb") result.Outcomes) (Some (SkippedKnownImport i.E2)) "übersprungen"
-            Expect.equal pushes 0 "nichts gesendet"
             Expect.equal (incidentEventCount i, entriesOnAccount i) before "nichts gebucht"
 
         testCase "Löschen und Wiederherstellen lehnen eine aufgenommene Buchung ohne YNAB-Aufruf ab" <| fun () ->

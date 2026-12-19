@@ -2,8 +2,7 @@
 
 ## Purpose
 Vermittelt in **beide Richtungen** zwischen Kassenbuch (`ledger`) und YNAB (seit ADR 0012,
-2026-09-06). **Push:** kategorisierte Transaktionen und BB-geführte Entscheidungen nach
-YNAB, mit Respekt vor YNABs eigenem Import-ID-Dedup. **Spiegel:** YNABs Zustand (Konten,
+2026-09-06). **Push:** BB-geführte Entscheidungen nach YNAB, mit Respekt vor YNABs eigenem Import-ID-Dedup (den Push kategorisierter Transaktionen aus dem Bank-Import gibt es seit banking-import-h71zn nicht mehr). **Spiegel:** YNABs Zustand (Konten,
 Buchungen, Änderungen) laufend ins Kassenbuch holen, damit es vollständig bleibt, solange
 YNAB Eingabeort ist. Stellt außerdem YNAB-Strukturen (Budgets/Accounts/Categories/Payees)
 zum Auswählen bereit. Die Spiegel-*Mechanik* (Delta, Intervall, Rate-Limit) lebt hier; das
@@ -18,12 +17,9 @@ Spiegel-*Ergebnis* und die Abweichung gehören dem `ledger`.
 - **YNAB** — externes Upstream/Downstream-System (über Personal Access Token; in der Produktion liegt seit ynab-sync-km6rx keiner mehr in den Einstellungen).
 
 ## Ubiquitous language
-- **ImportId** — BBs Dedup-Schlüssel, aus der TransactionId erzeugt (fester Prefix); YNAB
-  nutzt ihn, um wiederholte Importe derselben Buchung zu erkennen. Die **Brücke** zwischen
-  BBs Vor-Import-Dedup (`banking-import`) und YNABs eigenem Dedup.
-- **YnabImportStatus** — Ergebnis des Push-Versuchs: `NotAttempted | YnabImported |
-  RejectedByYnab`. Streng zu trennen vom `DuplicateStatus` (Vor-Import) im banking-import.
-- **YnabRejectionReason** — warum YNAB ablehnte: `DuplicateImportId | UnknownRejection`.
+- **ImportId** — BBs Dedup-Schlüssel, aus der TransactionId erzeugt (fester Prefix); bis banking-import-h71zn nutzte YNAB ihn, um wiederholte Importe derselben Buchung zu erkennen (die **Brücke** zwischen BBs Vor-Import-Dedup in `banking-import` und YNABs eigenem Dedup); seitdem geht er nur ins Kassenbuch (`import_id`-Verknüpfung).
+- **YnabImportStatus** — historisch: das Ergebnis des Import-Pushs (`NotAttempted | YnabImported | RejectedByYnab`), streng getrennt vom `DuplicateStatus` (Vor-Import) im banking-import; Typ und Push entfielen bis banking-import-h71zn.
+- **YnabRejectionReason** — historisch: warum YNAB eine Buchung des Import-Pushs ablehnte (`DuplicateImportId | UnknownRejection`); entfallen mit dem Import-Push bis banking-import-h71zn.
 - **YnabTransaction** — die an YNAB gesendete/gespiegelte Buchung (Amount als Integer-
   Milliunits, Date, Payee, Memo, CategoryId, ImportId).
 - **Splits / TransactionSplit** — Aufteilung einer Buchung in mehrere Zeilen
@@ -47,10 +43,7 @@ Spiegel-*Ergebnis* und die Abweichung gehören dem `ledger`.
 - **Payee / PayeeOverride** — der an YNAB gemeldete Zahlungsempfänger; optional überschrieben.
 - **Transfer-Payee** — YNABs auto-erzeugte "Transfer : <Konto>"-Payee. Ein Transfer wird
   bei YNAB **ausschließlich** über deren `payee_id` kodiert (kein `transfer_account_id`).
-  BB spiegelt Payees nicht; die `YnabAccountId → payee_id`-Auflösung passiert **beim Push**
-  (einmal pro Batch via `GET /payees`, Join auf `TransferAccountId`). Fehlt die
-  Transfer-Payee fürs Ziel-Konto, wird die Transaktion `RejectedByYnab (UnknownRejection)`
-  und aus dem Request-Body ausgeschlossen (ADR 0006). *Für Split-Transfer-Zeilen
+  BB spiegelt Payees nicht; die `YnabAccountId → payee_id`-Auflösung passiert **beim Push** eines Splits oder einer Neuanlage (Join auf `TransferAccountId`, README ledger **Kontenwahl (aus dem Kassenbuch)**). Den Batch-Weg des Comdirect-Imports (einmal pro Batch via `GET /payees`, eine Buchung ohne Transfer-Payee `RejectedByYnab (UnknownRejection)` und aus dem Request-Body ausgeschlossen, ADR 0006) gibt es seit banking-import-h71zn nicht mehr. *Für Split-Transfer-Zeilen
   implementiert (Push-Fundament, ynab-001); Review-UI offen (ynab-002).*
 - **YnabBudget / YnabAccount / YnabCategory / YnabPayee** — gespiegelte YNAB-Strukturen
   zur Auswahl. `YnabAccount` trägt `OnBudget`/`Closed` (aus YNABs `on_budget`/`closed`),
@@ -68,15 +61,7 @@ Spiegel-*Ergebnis* und die Abweichung gehören dem `ledger`.
   (ADR 0004). Payee optional. Scope-Herkunft: ADR 0003 (Phase-0-Experiment).
 - **Quick-Add-Konto** — konfigurierbares Ziel-Konto für manuelle Einträge
   (`ynab_quickadd_account_id`), strikt getrennt vom Standard-/Import-Konto.
-- **Quick-Add-Vorlage (Template)** — eine wiederverwendbare, aus den jüngsten Buchungen
-  des Quick-Add-Kontos destillierte Vorlage (`QuickAddTemplate`, `src/Shared/Domain.fs`).
-  Dedup-Schlüssel **Payee + Betrag + Kategorie**: wiederkehrende Bar-Buchungen kollabieren
-  zu *einer* Vorlage; bis zu 5 verschiedene erscheinen (most-recent-first). Trägt **kein
-  Datum** — eine vorausgefüllte Vorlage ist immer auf *heute* datiert, nie auf das
-  Original-Datum. Nur *kategorisierte* Buchungen werden Vorlagen (schließt Transfers/Splits
-  aus). Quelle ist der bestehende `getAccountTransactions`-Read (kein neuer YNAB-Pfad);
-  die Dedup/Projektion ist pur (`recentQuickAddTemplates`). Tippen füllt das
-  Quick-Add-Formular vor — gebucht wird nichts automatisch (ynab-t4n8p).
+- **Quick-Add-Vorlage (Template)** — historisch: die Vorlage der früheren Seite Quick Add (`QuickAddTemplate`, aus YNABs Buchungen des Quick-Add-Kontos über `getAccountTransactions`, `recentQuickAddTemplates`, ynab-t4n8p); Seite, Typ und Abruf gibt es nicht mehr (ledger-ea70s). Die Zuletzt-Chips von „Neue Buchung“ kommen aus dem Kassenbuch: die letzten Buchungen je Konto, gleiche nach Konto, Payee, Ziel, Betrag und Richtung zusammengefasst (`Shared.Domain.recentBookingTemplates` in `Ledger.QueryHandlers.bookingDefaultsOf`).
 - **Beobachtung (`YnabObservation`)** — der Contract, den `ynab-sync` an das Kassenbuch
   abgibt (ADR 0014): eine gesehene YNAB-Buchung als reine Daten — YNAB-Transaction-Id,
   Konto, ImportId, Datum, Betrag, Payee-Name, Memo, Kategorie **mit Namen**, Split-Zeilen,
@@ -86,8 +71,7 @@ Spiegel-*Ergebnis* und die Abweichung gehören dem `ledger`.
 - **server_knowledge** — YNABs Delta-Marke. Der Spiegel schickt sie als
   `last_knowledge_of_server` mit (`getTransactionsDelta`) und merkt sich die Marke der
   Antwort je Budget; ohne Marke ist es die Erstbefüllung (Vollabruf). Ein Lauf kostet zwei
-  Requests. Die bestehenden `since_date`-Abrufe (Duplikat-Erkennung, Quick-Add-Vorlagen)
-  bleiben davon unberührt.
+  Requests. Weitere `since_date`-Abrufe gibt es nicht mehr: die Duplikaterkennung gegen YNAB entfiel mit banking-import-rw1j5, ihr Code mit banking-import-h71zn, und die Vorlagen von „Neue Buchung“ (früher Quick Add) kommen aus dem Kassenbuch (`recentBookingTemplates`).
 - **Unkategorisierte Split-Zeile** — eine Subtransaction ohne `category_id` und ohne
   `transfer_account_id`. Beim Lesen kommt sie als `SplitTarget.Uncategorized` an und zählt
   beim Betrag voll mit; beim Push wird sie als Subtransaction mit `amount` (und `memo`)
@@ -100,18 +84,18 @@ Spiegel-*Ergebnis* und die Abweichung gehören dem `ledger`.
 - **Gegenbuchung beim Übertrags-Push** (ledger-g6x1m, ADR 0113, ADR 0112 Punkt 5): ein PUT oder POST mit Übertrags-Payee geht nur für die Seite hinaus, an der Roman in BB handelt; die andere Seite legt YNAB selbst an (Gegenbetrag, Datum und Memo der Quelle, Payee „Transfer : <Konto>“, `uncleared`, `approved`, ohne Flag und ohne `import_id`, Probelauf ledger-q5p0v). BB hat sie im Kassenbuch schon angelegt und pusht sie nie; der Spiegel verknüpft YNABs Gegenbuchung über `transfer_transaction_id` mit ihr (Stufe „Gegenbuchung aus BB“ im `ledger`). Ein Zielwechsel per PUT verschiebt die andere Seite in YNAB mit derselben Id ins neue Konto, Aufheben (PUT mit `category_id`) und DELETE nehmen sie mit; BB schickt an die andere Seite keinen zweiten Aufruf (YNAB antwortet 404). Ein Memo-PUT an einer Seite ändert in YNAB beide Seiten.
 - **Ohne YNAB (Schalter)** (ynab-sync-t62zr, ynab-sync-km6rx, ADR 0112 Nachtrag 2026-12-11, ADR 0119): die Einstellung `without_ynab_since` (Zeitpunkt des Umschaltens in UTC, Zustand nach ADR 0083) in `settings`; jeder Wert, der nicht leer ist, gilt als gesetzt. Gesetzt hat sie das Umschalten in den Einstellungen am 14.12.2026; seit ynab-sync-km6rx schreibt sie keine Stelle mehr, Client und `src/Shared` kennen sie nicht, der Server liest sie bis ynab-sync-h9s8f weiter. Sie ist der dritte Wert der einen Entscheidung **YNAB-Ziel** (`YnabTarget.explain`, mit Grund, gelesen über `YnabTarget.resolveWith` und `YnabTarget.readWith`): ist sie gesetzt, gibt es kein Ziel. Gesetzt, ruft keine Stelle YNAB: der Spiegel (`Ledger.CommandHandlers.mirrorYnabBudgetWith`) startet keinen Lauf und meldet „BB läuft ohne YNAB.“ ohne Lauf-Status, „Erneut senden“ (`Api.retryPushToYnabWith`) antwortet mit demselben Satz ohne Push und Spiegel, die Übernahme im Hintergrund, die YNAB-Referenz und der Anker stehen still (`TakeoverOutcome.WithoutYnab`, keine Log-Zeile, neue Prüfung nach 6 Stunden). Budget-Seite, Kategorien, Import-Ziel, Bob und die Schreibwege des Kassenbuchs lesen dasselbe Ziel und verhalten sich wie ohne YNAB-Ziel. YNAB-Token und Standard-Budget löscht der Serverstart einmal hinter der Marke `remove-ynab-token-and-budget` in der Tabelle `settings_migrations` (`Persistence.Settings.removeYnabSecretsOn`, ADR 0119 Punkt 4); ein weiterer Start ändert nichts. Ohne Token und Budget gibt `YnabTarget.explain` auch ohne den Schalter kein Ziel.
 - **Umschalten auf „ohne YNAB“** (ynab-sync-f21nv, entfallen mit ynab-sync-km6rx, ADR 0119): Knopf, Rückfrage und Endpoint gibt es nicht mehr; die Produktion hat am 14.12.2026 umgeschaltet. Was das Umschalten damals geschrieben hat, bleibt: die in YNAB ausgeblendeten Kategorien und Gruppen stehen in BB als deaktiviert oder, mit Geld, als aktiv, YNABs Merkmal „ausgeblendet“ steht in der Kategorienliste überall auf 0, und `without_ynab_since` trägt den Zeitpunkt. Ein Spiegel-Lauf prüft vor seinem Schreiben in die Kategorienliste in derselben Transaktion `without_ynab_since` und schreibt dann nichts (`CategoryList.upsertUnlessWithoutYnabOn`), so schreibt niemand das Merkmal wieder.
-- **Oberfläche ohne YNAB** (ynab-sync-hvgyk, ynab-sync-km6rx, ADR 0119): Client und `src/Shared` kennen keinen Schalter „ohne YNAB“, jede Seite zeigt den Stand ohne YNAB. In den Einstellungen steht oben immer die Karte „Konten“ mit den Auswahlfeldern „Konto für den Comdirect-Import“ und „Konto für Neue Buchung“, die beim Ändern speichern (`BookingSettingsApi.setDefaultAccount`, `BookingSettingsApi.setQuickAddAccount`); die Konten lädt die Seite beim Lesen der Einstellungen aus dem Kassenbuch (`getBudgetAccounts`), gespeichert wird weiter die YNAB-Konto-Id (ADR 0118 Punkt 3), und `AppSettingsView` nennt beide auch ohne jedes Secret (`DefaultAccountId`, `QuickAddAccountId`). Die Optionen der Kategorie-Picker kommen über `BookingSettingsApi.getCategories` aus BBs Kategorienliste. Eine Karte „YNAB Verbindung“, Token, Budget, „Verbindung testen“ und eine Zeile „Ohne YNAB seit …“ gibt es nicht. Die Karte ING nennt das Zielkonto „Konto“ (`ingTargetWords`) und unter den Konten nur „Buchungen vor dem Stichtag holt BB nicht.“, die Karte Lena „Die Flag-Farbe für „Lena fragen““. Das Kassenbuch hat kein „Jetzt spiegeln“ (`headerActionsFor`), fragt keinen Spiegel-Stand und stößt keinen Spiegel-Lauf an, auch nicht beim Öffnen oder im PWA-Vordergrund; die Kopfzeile nennt Konto und Saldo, am Handy „Abgerufen …“. Das Sheet „Betrag“ sagt nur „Bei einer importierten Buchung bleibt die Bank-Referenz erhalten.“, der Toast nach dem Verwerfen außerhalb des Durchgehens „Verworfen“, und ein offener Ersatz heißt im Detail „Die Aufteilung ist nicht abgeschlossen. Verwerfen, Löschen und Wiederherstellen gehen deshalb nicht.“ (in den Ablehnungen des Servers `replacementPendingReasonFor`, der den Schalter je Befehl liest). Die Abruf-Karte sagt „1 vielleicht doppelt, wartet auf dich“ ohne „nach YNAB“. Die Übersicht fragt `getEntriesNotInYnab` nicht, „Zu tun“ hat keinen Eintrag „Buchung nicht in YNAB“. Im Budget steht im Kopf der Knopf „Kategorien verwalten“ statt eines Menüs ⋮, Menüpunkt und Dialog „Targets nach YNAB schreiben“ gibt es nicht, „Targets anwenden“ zeigt beim Schreiben „Wird angewendet …“, ein Monat ohne sichtbare Kategorie „Für diesen Monat gibt es keine sichtbaren Kategorien.“, und an einem pausierten Target steht kein „In YNAB nicht gesnoozt“; die Historie nennt im Leertext keine Änderungen aus YNAB und zeigt die Filter „In YNAB zugewiesen“ und „Aus YNAB übernommen“ nur, wenn die geladene Historie Einträge dieser Art hat (`runFiltersFor`); das Kategorien-Formular zeigt keine Hinweise zur Übertragung nach YNAB, die Schalter „Aktiv“ enden ohne „Nur in BB, YNAB bleibt unverändert.“, unter einer deaktivierten Zeile steht kein Satz. Ohne YNAB-Ziel (in der Produktion seit dem Umschalten) sagt der Server bei einem Betrag neben dem Raster „Der Betrag für <Kategorie> hat mehr als zwei Nachkommastellen, deshalb wird nichts verschoben.“ (oder „geändert“, `Domain.offGridText`) und bei „Neue Buchung“ auf einem Konto nur in BB „Auf einem Konto, das nur in BB steht, erfasst BB noch nicht.“ (`bookingAccountBbOwnedText`); die ING-Validierung nennt mit gesetztem Schalter „Konto“ statt „YNAB-Konto“ und ohne Kassenbuch-Konto „zum Konto gibt es kein Kassenbuch-Konto.“ ohne den Hinweis auf „Jetzt spiegeln“. Die Sätze zu fehlendem oder ungültigem Import- und Quick-Add-Konto heißen „… in den Einstellungen …“ ohne „unter YNAB“, und `NoBbMonthText` endet mit „Es gibt keinen Anker vor ihm.“. Was nur vor dem 14.12.2026 entstehen konnte (Fehlschläge beim Zurückschreiben, „noch nicht in YNAB“, Herkunft aus YNAB in Historien), bleibt stehen.
+- **Oberfläche ohne YNAB** (ynab-sync-hvgyk, ynab-sync-km6rx, ADR 0119): Client und `src/Shared` kennen keinen Schalter „ohne YNAB“, jede Seite zeigt den Stand ohne YNAB. In den Einstellungen steht oben immer die Karte „Konten“ mit den Auswahlfeldern „Konto für den Comdirect-Import“ und „Konto für Neue Buchung“, die beim Ändern speichern (`BookingSettingsApi.setDefaultAccount`, `BookingSettingsApi.setQuickAddAccount`); die Konten lädt die Seite beim Lesen der Einstellungen aus dem Kassenbuch (`getBudgetAccounts`), gespeichert wird weiter die YNAB-Konto-Id (ADR 0118 Punkt 3), und `AppSettingsView` nennt beide auch ohne jedes Secret (`DefaultAccountId`, `QuickAddAccountId`). Die Optionen der Kategorie-Picker kommen über `BookingSettingsApi.getCategories` aus BBs Kategorienliste. Eine Karte „YNAB Verbindung“, Token, Budget, „Verbindung testen“ und eine Zeile „Ohne YNAB seit …“ gibt es nicht. Die Karte ING nennt das Zielkonto „Konto“ (`ingTargetWords`) und unter den Konten nur „Buchungen vor dem Stichtag holt BB nicht.“, die Karte Lena „Die Flag-Farbe für „Lena fragen““. Das Kassenbuch hat kein „Jetzt spiegeln“ (`headerActionsFor`), fragt keinen Spiegel-Stand und stößt keinen Spiegel-Lauf an, auch nicht beim Öffnen oder im PWA-Vordergrund; die Kopfzeile nennt Konto und Saldo, am Handy „Abgerufen …“. Das Sheet „Betrag“ sagt nur „Bei einer importierten Buchung bleibt die Bank-Referenz erhalten.“, der Toast nach dem Verwerfen außerhalb des Durchgehens „Verworfen“, und ein offener Ersatz heißt im Detail „Die Aufteilung ist nicht abgeschlossen. Verwerfen, Löschen und Wiederherstellen gehen deshalb nicht.“ (in den Ablehnungen des Servers `replacementPendingReasonFor`, der den Schalter je Befehl liest). Die Abruf-Karte sagt „1 vielleicht doppelt, wartet auf dich“ ohne „nach YNAB“. Die Übersicht fragt `getEntriesNotInYnab` nicht, „Zu tun“ hat keinen Eintrag „Buchung nicht in YNAB“. Im Budget steht im Kopf der Knopf „Kategorien verwalten“ statt eines Menüs ⋮, Menüpunkt und Dialog „Targets nach YNAB schreiben“ gibt es nicht, „Targets anwenden“ zeigt beim Schreiben „Wird angewendet …“, ein Monat ohne sichtbare Kategorie „Für diesen Monat gibt es keine sichtbaren Kategorien.“, und an einem pausierten Target steht kein „In YNAB nicht gesnoozt“; die Historie nennt im Leertext keine Änderungen aus YNAB und zeigt die Filter „In YNAB zugewiesen“ und „Aus YNAB übernommen“ nur, wenn die geladene Historie Einträge dieser Art hat (`runFiltersFor`); das Kategorien-Formular zeigt keine Hinweise zur Übertragung nach YNAB, die Schalter „Aktiv“ enden ohne „Nur in BB, YNAB bleibt unverändert.“, unter einer deaktivierten Zeile steht kein Satz. Ohne YNAB-Ziel (in der Produktion seit dem Umschalten) sagt der Server bei einem Betrag neben dem Raster „Der Betrag für <Kategorie> hat mehr als zwei Nachkommastellen, deshalb wird nichts verschoben.“ (oder „geändert“, `Domain.offGridText`) und bei „Neue Buchung“ auf einem Konto nur in BB „Auf einem Konto, das nur in BB steht, erfasst BB noch nicht.“ (`bookingAccountBbOwnedText`); die ING-Validierung nennt seit banking-import-h71zn immer „Konto“ (der Parameter `withoutYnab` von `validateIngImportAccounts` entfiel) und ohne Kassenbuch-Konto „zum Konto gibt es kein Kassenbuch-Konto.“ ohne den Hinweis auf „Jetzt spiegeln“. Die Sätze zu fehlendem oder ungültigem Import- und Quick-Add-Konto heißen „… in den Einstellungen …“ ohne „unter YNAB“, und `NoBbMonthText` endet mit „Es gibt keinen Anker vor ihm.“. Was nur vor dem 14.12.2026 entstehen konnte (Fehlschläge beim Zurückschreiben, „noch nicht in YNAB“, Herkunft aus YNAB in Historien), bleibt stehen.
 
 ## Aggregates
 - **YnabTransaction** — Invariante: gültige ImportId; bei Splits Summe == Amount und ≥2 Teile.
-- **YnabImportBatch** (implizit) — ein Push-Vorgang; trackt pro Transaktion den YnabImportStatus.
+- **YnabImportBatch** (implizit) — ein Push-Vorgang des Bank-Imports, entfallen mit banking-import-h71zn (historisch).
 
 ## Key events
-- *TransactionImportedToYnab* — Push erfolgreich.
-- *YnabImportRejected* — YNAB lehnte ab (mit YnabRejectionReason).
+- *TransactionImportedToYnab* — Push erfolgreich (historisch, den Push des Bank-Imports gibt es seit banking-import-h71zn nicht mehr).
+- *YnabImportRejected* — YNAB lehnte eine Buchung des Import-Pushs ab (historisch, mit YnabRejectionReason; mit dem Push des Bank-Imports entfallen seit banking-import-h71zn).
 
 ## Key commands
-- *PushToYnab* (Batch kategorisierter SyncTransactions).
+- *PushToYnab* (Batch kategorisierter SyncTransactions): entfallen mit banking-import-h71zn (`sendPrepared` ist gelöscht, der Abruf bucht nur ins Kassenbuch).
 - *RefreshYnabStructures* (Budgets/Accounts/Categories/Payees laden).
 - *AddManualTransaction* (Quick Add: einzelne manuelle Buchung aufs Quick-Add-Konto).
 - *MirrorYnabBudget* (Spiegel-Lauf: Konten- und Transaktions-Abruf, Beobachtungen ans
@@ -120,11 +104,9 @@ Spiegel-*Ergebnis* und die Abweichung gehören dem `ledger`.
 
 ## Relationships with other contexts
 - **Downstream of:** `ledger` für den Push (ADR 0021): gepusht wird, was vorher ins
-  Kassenbuch geschrieben wurde. Die kategorisierten SyncTransactions kommen weiter aus
-  `categorization`.
+  Kassenbuch geschrieben wurde. Kategorisierte SyncTransactions aus `categorization` gehen seit banking-import-h71zn nicht mehr nach YNAB.
 - **Conformist zu:** YNAB-API (Datenmodell, Dedup, Cleared-/Transfer-Semantik).
-- **Shared kernel:** ImportId teilt sich der Context konzeptionell mit `banking-import`s
-  Duplikat-Erkennung.
+- **Shared kernel:** historisch: die ImportId teilte sich der Context bis banking-import-h71zn konzeptionell mit `banking-import`s Duplikat-Erkennung; seitdem geht sie nicht mehr nach YNAB.
 - Voller Kontext-Überblick: `../../context-map.md`.
 
 ## Szenarien und Tests

@@ -64,7 +64,7 @@ Diese Tests müssen bestehen und werden bei Änderungen am Bereich mitgezogen:
 
 ## Property-Tests
 
-18. Keine Pflicht. FsCheck über Expectos `testProperty` nur bei einem benannten Invariant, etwa Rundläufe und Grenzen (Vorbild `src/Tests/YnabClientTests.fs`: "milliunits conversion roundtrip", "memo with reference respects 300 char limit").
+18. Keine Pflicht. FsCheck über Expectos `testProperty` nur bei einem benannten Invariant, etwa Rundläufe und Grenzen (Vorbild `src/Tests/YnabClientTests.fs`: "milliunits conversion roundtrip"; `src/Tests/ImportPreparationTests.fs`: das Memo hält die 300 Zeichen ein).
 
 ## Stil
 

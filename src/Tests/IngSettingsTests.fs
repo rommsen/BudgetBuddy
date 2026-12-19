@@ -282,7 +282,7 @@ let private choice iban (ynab: Guid) : IngImportAccountChoice =
     { Iban = iban; YnabAccountId = string ynab; StartDate = Some (DateTime(2026, 12, 1)) }
 
 let private validate choices =
-    Server.Validation.validateIngImportAccounts false known (Some ynabComdirect) (Set.ofList [ ynabA; ynabB; ynabComdirect ]) choices
+    Server.Validation.validateIngImportAccounts known (Some ynabComdirect) (Set.ofList [ ynabA; ynabB; ynabComdirect ]) choices
 
 let private errorsOf result =
     match result with
@@ -341,22 +341,24 @@ let validationTests =
 
         test "Das Comdirect-Importkonto als Ziel wird abgelehnt" {
             Expect.equal (errorsOf (validate [ choice giroIban ynabComdirect ]))
-                [ "Konto 1: das YNAB-Konto ist schon das Importkonto der Comdirect." ] "Comdirect-Ziel"
+                [ "Konto 1: das Konto ist schon das Importkonto der Comdirect." ] "Comdirect-Ziel"
         }
 
         test "Zwei Konten mit demselben YNAB-Ziel werden abgelehnt" {
             Expect.equal (errorsOf (validate [ choice giroIban ynabA; choice extraIban ynabA ]))
-                [ "Konto 2: dieses YNAB-Konto ist schon Ziel eines anderen ING-Kontos." ] "gleiches Ziel"
+                [ "Konto 2: dieses Konto ist schon Ziel eines anderen ING-Kontos." ] "gleiches Ziel"
         }
 
-        test "Ein YNAB-Konto ohne Kassenbuch-Konto wird abgelehnt" {
+        // ynab-sync-hvgyk, seit banking-import-h71zn der einzige Wortlaut: das Ziel heißt „Konto“, kein Hinweis auf den
+        // Spiegel.
+        test "Ein Konto ohne Kassenbuch-Konto wird abgelehnt" {
             Expect.equal (errorsOf (validate [ choice giroIban (Guid "dddddddd-0000-0000-0000-000000000004") ]))
-                [ "Konto 1: zum YNAB-Konto gibt es kein gespiegeltes Kassenbuch-Konto. Einmal „Jetzt spiegeln“ ausführen." ] "ohne Spiegel"
+                [ "Konto 1: zum Konto gibt es kein Kassenbuch-Konto." ] "ohne Kassenbuch-Konto"
         }
 
-        test "Ein YNAB-Konto, das keine Guid ist, wird abgelehnt" {
+        test "Ein Konto, das keine Guid ist, wird abgelehnt" {
             Expect.equal (errorsOf (validate [ { choice giroIban ynabA with YnabAccountId = "kein-konto" } ]))
-                [ "Konto 1: das YNAB-Konto fehlt oder ist keine gültige Id." ] "keine Guid"
+                [ "Konto 1: das Konto fehlt oder ist keine gültige Id." ] "keine Guid"
         }
 
         test "Ein fehlender Stichtag wird abgelehnt" {
@@ -364,24 +366,11 @@ let validationTests =
                 [ "Konto 1: der Stichtag fehlt." ] "Stichtag"
         }
 
-        // ynab-sync-hvgyk: Wortlaut ohne YNAB.
-        test "Ohne YNAB heißt das Ziel „Konto“, der Hinweis auf den Spiegel entfällt" {
-            let validateWithout choices =
-                errorsOf (Server.Validation.validateIngImportAccounts true known (Some ynabComdirect) (Set.ofList [ ynabA; ynabB; ynabComdirect ]) choices)
-            Expect.equal (validateWithout [ choice giroIban ynabComdirect ]) [ "Konto 1: das Konto ist schon das Importkonto der Comdirect." ] "Comdirect-Ziel"
-            Expect.equal (validateWithout [ choice giroIban ynabA; choice extraIban ynabA ]) [ "Konto 2: dieses Konto ist schon Ziel eines anderen ING-Kontos." ] "gleiches Ziel"
-            Expect.equal
-                (validateWithout [ choice giroIban (Guid "dddddddd-0000-0000-0000-000000000004") ])
-                [ "Konto 1: zum Konto gibt es kein Kassenbuch-Konto." ]
-                "ohne Kassenbuch-Konto"
-            Expect.equal (validateWithout [ { choice giroIban ynabA with YnabAccountId = "kein-konto" } ]) [ "Konto 1: das Konto fehlt oder ist keine gültige Id." ] "keine Guid"
-        }
-
         test "Mehrere Fehler werden zusammen gemeldet" {
             Expect.equal
                 (errorsOf (validate [ { choice "DE75512108001245126199" ynabComdirect with StartDate = None } ]))
                 [ "Konto 1: das Konto steht nicht in der Kontenliste der ING. Erst „Verbindung testen“, dann wählen."
-                  "Konto 1: das YNAB-Konto ist schon das Importkonto der Comdirect."
+                  "Konto 1: das Konto ist schon das Importkonto der Comdirect."
                   "Konto 1: der Stichtag fehlt." ]
                 "unbekannte IBAN, Comdirect-Ziel und Stichtag"
         }
@@ -396,7 +385,7 @@ let validationTests =
                 [ "Höchstens 2 ING-Konten, gewählt sind 3."
                   "Konto 1: das Konto steht nicht in der Kontenliste der ING. Erst „Verbindung testen“, dann wählen."
                   "Konto 1: der Stichtag fehlt."
-                  "Konto 2: das YNAB-Konto fehlt oder ist keine gültige Id." ]
+                  "Konto 2: das Konto fehlt oder ist keine gültige Id." ]
                 "Höchstzahl, dann Konto 1, dann Konto 2"
         }
     ]

@@ -504,8 +504,7 @@ type YnabTransaction = {
 type SyncSessionStatus =
     | AwaitingBankAuth      // Need to start Comdirect OAuth
     | AwaitingTan           // Waiting for user to confirm TAN
-    | FetchingTransactions  // Fetching from bank
-    | ImportingToYnab       // Buchen ins Kassenbuch und Push nach YNAB (ADR 0093)
+    | FetchingTransactions  // Abruf bei der Bank und Buchen ins Kassenbuch (bis banking-import-h71zn hieß das Buchen ImportingToYnab)
     | Completed             // Done
     | Failed of string      // Error occurred
 
@@ -517,10 +516,8 @@ type SyncTrigger =
 
 /// Die Zahlen eines Abrufs mit Buchen (ADR 0093 Punkt 10). `NewEntries` zählt jede neu ins
 /// Kassenbuch gebuchte Buchung, auch die wartenden; `ByRule`, `ByOrderId` und
-/// `WithoutCategory` teilen sie auf. `NotInYnab` zählt die Buchungen dieses Abrufs, deren
-/// Push gescheitert ist (auch erneut gesendete). `FutureDated` zählt die abgerufenen Umsätze mit
-/// einem Buchungsdatum nach dem Berliner Tag: YNAB nimmt sie noch nicht an, der Abruf bucht sie erst,
-/// wenn ihr Tag da ist. `VanishedKeys` zählt bei der ING die Schlüssel gebuchter Buchungen im Prüfbereich, die im
+/// `WithoutCategory` teilen sie auf. `FutureDated` zählt die abgerufenen Umsätze mit
+/// einem Buchungsdatum nach dem Berliner Tag: der Abruf bucht sie erst, wenn ihr Tag da ist. `VanishedKeys` zählt bei der ING die Schlüssel gebuchter Buchungen im Prüfbereich, die im
 /// Abruf fehlen (ADR 0102 Punkt 4, banking-import-qyasr); bei Comdirect immer 0. Es steht nicht im Ergebnissatz. Das
 /// ist der Bestand je Lauf, nicht die neu verschwundenen: ein Schlüssel zählt in jedem Lauf wieder, bis sein Tag den
 /// Prüfbereich verlässt.
@@ -531,7 +528,6 @@ type FetchCounts = {
     WithoutCategory: int
     SafeDuplicatesSkipped: int
     Held: int
-    NotInYnab: int
     FutureDated: int
     VanishedKeys: int
 }
@@ -543,7 +539,6 @@ let emptyFetchCounts : FetchCounts = {
     WithoutCategory = 0
     SafeDuplicatesSkipped = 0
     Held = 0
-    NotInYnab = 0
     FutureDated = 0
     VanishedKeys = 0
 }
@@ -556,7 +551,6 @@ let addFetchCounts (a: FetchCounts) (b: FetchCounts) : FetchCounts = {
     WithoutCategory = a.WithoutCategory + b.WithoutCategory
     SafeDuplicatesSkipped = a.SafeDuplicatesSkipped + b.SafeDuplicatesSkipped
     Held = a.Held + b.Held
-    NotInYnab = a.NotInYnab + b.NotInYnab
     FutureDated = a.FutureDated + b.FutureDated
     VanishedKeys = a.VanishedKeys + b.VanishedKeys
 }

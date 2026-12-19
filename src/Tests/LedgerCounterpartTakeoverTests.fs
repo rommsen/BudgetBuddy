@@ -1,14 +1,13 @@
 module LedgerCounterpartTakeoverTests
 
 // Der Import der anderen Seite ersetzt beim Abruf die Gegenbuchung, die BB für einen Übertrag angelegt hat (ledger-xbgv2,
-// ADR 0113 Nachtrag ledger-xbgv2, ohne YNAB-Ziel).
+// ADR 0113 Nachtrag ledger-xbgv2).
 //
 //  * reine Domäne: die Treffer-Funktion (`counterpartFor`, `assignCounterpartTakeovers`) je Grenze;
-//  * Befehle gegen In-Memory-SQLite: `pushBankImports` ohne Push ersetzt, `revokeCounterpartTakeover` stellt den Stand
+//  * Befehle gegen In-Memory-SQLite: `pushBankImports` ersetzt, `revokeCounterpartTakeover` stellt den Stand
 //    davor her oder lehnt ab, Aufheben löst die Verbindung, wenn beide Seiten Bankimporte sind (an BBs eigener
 //    Gegenbuchung gilt R1, `LedgerTransferPairWithoutYnabTests`);
 //  * Lesesichten: Bankvergleich, Tag der ersetzten Gegenbuchung in allen vier Lesern, Historie.
-// Dass der Abruf mit YNAB-Ziel nie ersetzt, prüft der Comdirect-Abruf in `BankImportTests`.
 // Den Abruf von Comdirect und ING samt Zählern prüfen `BankImportTests` und `IngImportTests`.
 // Alle Namen, Beträge und Ids sind künstlich.
 
@@ -115,7 +114,7 @@ let matchTests =
 // ============================================
 
 /// Ein Übertrag aus einem ING-Konto ins Comdirect-Konto, beide gespeichert, dazu ein Comdirect-Umsatz, der BBs
-/// Gegenbuchung ersetzt hat (über das echte `pushBankImports` ohne Push).
+/// Gegenbuchung ersetzt hat (über das echte `pushBankImports`).
 type private Scene = {
     Pair: SeededPair
     Imported: EntryId
@@ -130,10 +129,8 @@ let private importCandidate (reference: string) (amount: decimal) (date: DateTim
     { Prepared =
         { TransactionId = TransactionId reference
           ImportId = importId
-          Request =
-            { AccountId = Guid.NewGuid().ToString(); Date = date.ToString("yyyy-MM-dd"); Amount = int (amount * 1000m)
-              PayeeName = "Max Beispiel (Regel)"; Memo = "Umbuchung Ref: x"; Cleared = "uncleared"; ImportId = importId
-              CategoryId = None; Subtransactions = None; FlagColor = None } }
+          PayeeName = "Max Beispiel (Regel)"
+          Memo = "Umbuchung Ref: x" }
       Origin = FromComdirect reference
       Date = date
       Amount = eur amount
@@ -154,7 +151,7 @@ let private sceneWith (saveComdirect: bool) : Scene * ImportPushResult =
     if saveComdirect then saveAccount comdirect comdirectYnab comdirectName
     let pair = seedPair ing ingYnab ingName comdirect comdirectYnab comdirectName day -100m
     let reference = $"xbgv2-{Guid.NewGuid():N}"
-    let result = pushBankImports at None ignore comdirect [ importCandidate reference 100m (day.AddDays 1.0) ] |> run
+    let result = pushBankImports at comdirect [ importCandidate reference 100m (day.AddDays 1.0) ] |> run
     let imported = findEntryByLink ImportIdSystem $"BB:{reference}" |> run |> Option.get
     { Pair = pair; Imported = imported; Ing = ing; Comdirect = comdirect; IngName = ingName; ComdirectName = comdirectName }, result
 
@@ -199,7 +196,7 @@ let handlerTests =
                   MatchEntryId = Some pair.Counterpart
                   Match = { Date = day; Amount = eur 100m; Payee = None; CategoryName = None } }
             let candidate = { importCandidate reference 100m (day.AddDays 1.0) with Hold = Some hold }
-            let result = pushBankImports at None ignore comdirect [ candidate ] |> run
+            let result = pushBankImports at comdirect [ candidate ] |> run
             let imported = findEntryByLink ImportIdSystem $"BB:{reference}" |> run |> Option.get
             Expect.equal (result.Outcomes |> Map.toList |> List.map snd) [ HeldAsPossibleDuplicate imported ] "wartet"
             Expect.equal (eventTypesOf imported) [ "EntryImportedFromComdirect"; "EntryHeldAsPossibleDuplicate" ] "kein Ersetzen"

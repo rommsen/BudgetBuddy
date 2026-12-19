@@ -82,11 +82,10 @@ let normalizeIban (iban: string) : string =
 /// Die Art eines ING-Kontos aus seiner Produktbezeichnung, die eine Regel aus Shared (`Shared.Domain.ingAccountKindOf`).
 let ingAccountKindOf (productName: string) : IngAccountKind = Shared.Domain.ingAccountKindOf productName
 
-/// Prüft die Wahl der ING-Importkonten gegen die zuletzt gelieferte Kontenliste (`known`), das YNAB-Importkonto
-/// der Comdirect und die YNAB-Konten mit gespiegeltem Kassenbuch-Konto (`mirrored`). Alle Fehler gesammelt, je
+/// Prüft die Wahl der ING-Importkonten gegen die zuletzt gelieferte Kontenliste (`known`), das Importkonto
+/// der Comdirect und die Konten mit Kassenbuch-Konto (`mirrored`, gespeichert als YNAB-Konto-Id, ADR 0118 Punkt 3). Alle Fehler gesammelt, je
 /// Konto mit seiner Position; die IBAN steht in keiner Meldung. Ein Stichtag in der Zukunft ist erlaubt.
 let validateIngImportAccounts
-    (withoutYnab: bool)
     (known: IngBankAccount list)
     (comdirectImportAccount: Guid option)
     (mirrored: Set<Guid>)
@@ -94,8 +93,8 @@ let validateIngImportAccounts
     : Result<IngImportAccount list, string list> =
     let indexed = choices |> List.mapi (fun i choice -> i + 1, choice)
     let ynabGuid (choice: IngImportAccountChoice) = parseYnabAccountId choice.YnabAccountId
-    // Ohne YNAB (ynab-sync-hvgyk) heißt das Zielkonto „Konto“, und der Hinweis auf den Spiegel entfällt.
-    let target = if withoutYnab then "Konto" else "YNAB-Konto"
+    // Das Zielkonto heißt „Konto“ (ynab-sync-hvgyk, seit banking-import-h71zn der einzige Wortlaut).
+    let target = "Konto"
     let countErrors =
         if List.length choices > ingMaxImportAccounts then
             [ $"Höchstens {ingMaxImportAccounts} ING-Konten, gewählt sind {List.length choices}." ]
@@ -127,9 +126,7 @@ let validateIngImportAccounts
                 // Konten über der Höchstzahl fragt der Server nicht beim Kassenbuch nach (`saveIngImportAccountsWith`),
                 // sie sind schon mit „Höchstens …“ abgelehnt.
                 if position <= ingMaxImportAccounts && not (mirrored.Contains guid) then
-                    yield
-                        if withoutYnab then $"{prefix}zum Konto gibt es kein Kassenbuch-Konto."
-                        else $"{prefix}zum YNAB-Konto gibt es kein gespiegeltes Kassenbuch-Konto. Einmal „Jetzt spiegeln“ ausführen."
+                    yield $"{prefix}zum Konto gibt es kein Kassenbuch-Konto."
             if choice.StartDate.IsNone then
                 yield $"{prefix}der Stichtag fehlt." ]
         match errors, knownAccount, guid, choice.StartDate with

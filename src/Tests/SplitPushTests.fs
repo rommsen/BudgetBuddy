@@ -4,8 +4,7 @@ module Tests.SplitPushTests
 // - Server.YnabClient.encodeSubtransaction        (JSON contract: key presence/absence, amount)
 // - Server.YnabClient.transferPayeeByAccount      (join on TransferAccountId, never name)
 // - Server.YnabClient.resolveSubtransaction       (pure resolution against a payee Map)
-// - Server.YnabClient.resolveSplits / buildTransactionRequest (per-transaction reject)
-// - Server.YnabClient.batchHasTransferLine        (fetch-at-most-once gate)
+// - Server.YnabClient.resolveSplits               (per-transaction reject)
 //
 // The Fable.Remoting proxy is not .NET-testable, so we assert directly on the
 // encoder/builder output (mirrors QuickAddTests' encoder idiom).
@@ -34,28 +33,6 @@ let private encodeToString (sub: YnabSubtransactionRequest) : string =
     encodeSubtransaction sub |> Encode.toString 0
 
 let private eur (amount: decimal) : Money = { Amount = amount; Currency = "EUR" }
-
-let private bankTx (id: string) (amount: decimal) : BankTransaction =
-    { Id = TransactionId id
-      BookingDate = DateTime.Today
-      Amount = eur amount
-      Payee = Some "Edeka"
-      Memo = "Einkauf"
-      Reference = $"REF-{id}"
-      RawData = "{}" }
-
-let private splitTx (id: string) (amount: decimal) (splits: TransactionSplit list) : SyncTransaction =
-    { Transaction = bankTx id amount
-      Status = ManualCategorized
-      CategoryId = None
-      CategoryName = None
-      MatchedRuleId = None
-      PayeeOverride = None
-      ExternalLinks = []
-      DuplicateStatus = NotDuplicate (emptyDetectionDetails $"REF-{id}")
-      Splits = Some splits
-      SuggestedByOrderId = None
-      ReviewSteps = [] }
 
 let private categorySplit (amount: decimal) : TransactionSplit =
     { Target = ToCategory (YnabCategoryId (Guid.NewGuid()), "Groceries")
@@ -196,50 +173,5 @@ let resolutionTests =
             match resolveSplits Map.empty splits with
             | Error acc -> Expect.equal acc cashAccount "Should report the unresolvable account"
             | Ok _ -> failtest "Expected rejection"
-        }
-    ]
-
-// ============================================
-// buildTransactionRequest — per-transaction reject + batch gate
-// ============================================
-
-[<Tests>]
-let buildRequestTests =
-    testList "buildTransactionRequest / batchHasTransferLine" [
-        test "a split tx with an unresolvable transfer is rejected (Error txAccount)" {
-            // The rejected transaction is excluded from the body and reported back so
-            // the caller marks it RejectedByYnab (UnknownRejection ...).
-            let cashAccount = YnabAccountId (Guid.NewGuid())
-            let importAccount = YnabAccountId (Guid.NewGuid())
-            let tx = splitTx "tx-cb" -217.00m [ categorySplit -17.00m; transferSplit cashAccount -200.00m ]
-            match buildTransactionRequest importAccount Map.empty "BB:tx-cb" "" tx with
-            | Error acc -> Expect.equal acc cashAccount "Should report the unresolvable transfer account"
-            | Ok _ -> failtest "Expected the transaction to be rejected"
-        }
-
-        test "a split tx with a resolvable transfer builds subtransactions, no parent category_id" {
-            let cashAccount = YnabAccountId (Guid.NewGuid())
-            let importAccount = YnabAccountId (Guid.NewGuid())
-            let map = Map.ofList [ cashAccount, YnabPayeeId (Guid.NewGuid()) ]
-            let tx = splitTx "tx-ok" -217.00m [ categorySplit -17.00m; transferSplit cashAccount -200.00m ]
-            match buildTransactionRequest importAccount map "BB:tx-ok" "" tx with
-            | Ok request ->
-                Expect.isNone request.CategoryId "Parent of a split has no category_id"
-                match request.Subtransactions with
-                | Some subs -> Expect.equal subs.Length 2 "Should carry two subtransactions"
-                | None -> failtest "Expected subtransactions"
-            | Error _ -> failtest "Expected the transaction to build"
-        }
-
-        test "batchHasTransferLine is false for category-only batches (skips payee fetch)" {
-            let catOnly = splitTx "tx-cat" -100.00m [ categorySplit -60.00m; categorySplit -40.00m ]
-            Expect.isFalse (batchHasTransferLine [ catOnly ]) "Category-only batch needs no payee fetch"
-        }
-
-        test "batchHasTransferLine is true when any transaction has a transfer line" {
-            let cashAccount = YnabAccountId (Guid.NewGuid())
-            let catOnly = splitTx "tx-cat" -100.00m [ categorySplit -60.00m; categorySplit -40.00m ]
-            let withTransfer = splitTx "tx-cb" -217.00m [ categorySplit -17.00m; transferSplit cashAccount -200.00m ]
-            Expect.isTrue (batchHasTransferLine [ catOnly; withTransfer ]) "A batch with any transfer line needs the payee fetch"
         }
     ]

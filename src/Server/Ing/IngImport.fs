@@ -111,8 +111,8 @@ let kindName (kind: IngAccountKind) =
 // ============================================
 
 /// Das Schema der ING (ADR 0102 Punkt 4 und 7): Die `TransactionId` ist schon der Schlüssel (`ING:` plus 28 Hex) und
-/// damit die `import_id`. Die ING liefert keine Referenz, also kein Abgleich übers Memo. Das Memo an YNAB ist der
-/// Verwendungszweck ohne `, Ref:`, auf die YNAB-Grenze gekürzt (`MemoFormatting.truncateMemo`); es gehört nicht zum
+/// damit die `import_id`. Die ING liefert keine Referenz, also kein Abgleich übers Memo. Das Memo der Buchung ist
+/// der Verwendungszweck ohne `, Ref:`, auf 300 Zeichen gekürzt (`MemoFormatting.truncateMemo`); es gehört nicht zum
 /// Schlüssel.
 let ingScheme : ImportScheme = {
     ImportIdOf = fun (TransactionId key) -> key
@@ -130,7 +130,7 @@ let ingScheme : ImportScheme = {
 type IngImportPorts = {
     Import: ImportPorts
     Settings: IngSettingsPorts
-    /// Das Ziel eines Importkontos: Name und, nach den Regeln aufgelöst, Kassenbuch-Konto, YNAB-Konto und Push.
+    /// Das Ziel eines Importkontos: Name und, nach den Regeln aufgelöst, das Kassenbuch-Konto.
     TargetOf: IngImportAccount -> ImportTarget
     /// Die ING-Buchungen eines Kassenbuch-Kontos im Prüfbereich, wie importiert (live
     /// `Ledger.Persistence.loadIngBookedEntries`). Je Konto und Lauf ein Aufruf.
@@ -147,7 +147,7 @@ type IngAccountFailure =
     | ServiceFailed of SidecarError
     /// Der Kontoauszug ließ sich nicht lesen.
     | Unreadable of Camt052.CamtReadError
-    /// Abgerufen, aber nicht gebucht (Regeln, YNAB, Ziel oder Kassenbuch-Schreiben).
+    /// Abgerufen, aber nicht gebucht (Regeln, Ziel oder Kassenbuch-Schreiben).
     | NotBooked of FetchFailure
     /// Eine Ausnahme beendete den Abruf des Kontos, nur ihr Typname.
     | Aborted of typeName: string

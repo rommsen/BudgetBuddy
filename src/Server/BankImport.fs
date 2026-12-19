@@ -9,13 +9,12 @@ open Server.RulesEngine
 open Ledger.Events
 open Ledger.Domain
 
-module Ynab = Server.YnabClient
 module LedgerCommands = Ledger.CommandHandlers
 
-// Der Weg von der Bank ins Kassenbuch (ADR 0071 Punkt 5 und 6, ADR 0093). Der Server entscheidet über
+// Der Weg von der Bank ins Kassenbuch (ADR 0071 Punkt 5 und 6, ADR 0093, ADR 0119). Der Server entscheidet über
 // die TAN: bei aktiver Bankverbindung laufen Abruf und Buchen direkt in `startSyncWith`. Eine
 // Prüfsitzung gibt es nicht mehr, jede neue Buchung steht nach dem Abruf als „zu prüfen“ im
-// Kassenbuch und in YNAB, ein unsicheres Duplikat wartet im Kassenbuch.
+// Kassenbuch, ein unsicheres Duplikat wartet dort.
 
 // ============================================
 // Ports
@@ -27,13 +26,9 @@ type FetchSources = {
     LoadRules: unit -> Async<Rule list>
 }
 
-/// Das aufgelöste Ziel: das Kassenbuch-Konto, das YNAB-Konto und der Push (`Ynab.sendPrepared` mit
-/// Token und Budget). Ohne YNAB-Ziel (`YnabTarget.readWith`, ADR 0112 Punkt 1 und 8) ist der Push `None`: der Abruf
-/// schreibt dann nur ins Kassenbuch (banking-import-m7b3z).
+/// Das aufgelöste Ziel: das Kassenbuch-Konto, in das der Abruf bucht (seit banking-import-h71zn ohne Push, ADR 0119).
 type ResolvedTarget = {
     LedgerAccountId: LedgerAccountId
-    YnabAccountId: YnabAccountId
-    Push: (Ynab.PreparedTransaction list -> Async<YnabResult<Ynab.TransactionCreateResult>>) option
 }
 
 /// Wohin ein Abruf bucht, je Quelle und Konto ein eigenes Ziel (die ING hat zwei Zielkonten, ADR 0102
@@ -41,14 +36,14 @@ type ResolvedTarget = {
 type ImportTarget = {
     /// Der Name des Ziels im Log: `Comdirect`, `ING Girokonto` oder `ING Extra-Konto`.
     Name: string
-    /// Kassenbuch-Konto, YNAB-Konto und Push, oder ein Satz, warum es fehlt. Gefragt nach den Regeln, vor den
+    /// Das Kassenbuch-Konto, oder ein Satz, warum es fehlt. Gefragt nach den Regeln, vor den
     /// Kandidaten der Duplikatprüfung.
     Resolve: unit -> Async<Result<ResolvedTarget, string>>
 }
 
 /// Wie eine Quelle ihre Buchungen kennzeichnet (ADR 0102 Punkt 7): die `import_id` aus der
-/// TransactionId, das Memo an YNAB, die Reference, die dieses Memo trägt, und die Herkunft im Kassenbuch (sie
-/// bestimmt das Entstehungs-Ereignis und den Actor von Entstehung, Wartemarke, Verknüpfung und Push-Fehlschlag).
+/// TransactionId, das Memo der Kassenbuch-Buchung, die Reference, die dieses Memo trägt, und die Herkunft im Kassenbuch
+/// (sie bestimmt das Entstehungs-Ereignis und den Actor von Entstehung und Wartemarke).
 type ImportScheme = {
     ImportIdOf: TransactionId -> string
     MemoOf: BankTransaction -> string
@@ -63,7 +58,7 @@ type ImportScheme = {
 /// `FromComdirect reference`.
 let comdirectScheme : ImportScheme = {
     ImportIdOf = generateImportId
-    MemoOf = fun tx -> Ynab.buildMemoWithReference tx.Memo tx.Reference
+    MemoOf = fun tx -> Server.ImportPreparation.buildMemoWithReference tx.Memo tx.Reference
     ReferenceOf = fun tx -> Some tx.Reference
     OriginOf = fun tx -> FromComdirect tx.Reference
 }
@@ -135,16 +130,11 @@ type ImportPorts = {
     Ing: IngFetchPort
     Sessions: SyncSessions
     LoadSettings: unit -> Async<ImportSettings>
-    /// Das Ziel des Comdirect-Abrufs (live das YNAB-Import-Konto unter `Ledger.QueryHandlers.importAccountSettingKey`).
+    /// Das Ziel des Comdirect-Abrufs (live das Import-Konto unter `Ledger.QueryHandlers.importAccountSettingKey`).
     Target: ImportTarget
-    /// Stößt nach einem gelungenen Push den Spiegel an (ADR 0014 Punkt 2).
-    TriggerMirror: unit -> unit
-    /// Kassenbuch zuerst, dann Push, dann Verknüpfung (ADR 0021); live
-    /// `Ledger.CommandHandlers.pushBankImports`. Ohne Push (`None`, kein YNAB-Ziel) nur das Kassenbuch.
+    /// Schreibt die Buchungen ins Kassenbuch (ADR 0021, ADR 0112 Punkt 3); live `Ledger.CommandHandlers.pushBankImports`.
     BookImports:
         DateTime
-            -> (Ynab.PreparedTransaction list -> Async<YnabResult<Ynab.TransactionCreateResult>>) option
-            -> (unit -> unit)
             -> LedgerAccountId
             -> LedgerCommands.ImportCandidate list
             -> Async<LedgerCommands.ImportPushResult>
@@ -190,10 +180,8 @@ let possibleDuplicateReason (matched: Ledger.Persistence.DuplicateCandidate) : s
 /// Was der Abruf mit den abgerufenen Umsätzen tut, bevor gebucht wird.
 type ImportPlan = {
     /// Neue Umsätze, kategorisiert und mit Order-ID-Vorschlag; ein unsicheres Duplikat trägt
-    /// `PossibleDuplicate`.
+    /// `PossibleDuplicate`. Schon gebuchte Umsätze (über die `import_id` gefunden) stehen nicht darin.
     ToBook: SyncTransaction list
-    /// Schon im Kassenbuch, unverknüpft, nicht wartend und nicht verworfen: erneut senden.
-    ToSendAgain: SyncTransaction list
     /// Im Kassenbuch über Reference oder `import_id` gefunden: übersprungen, keine Buchung.
     SafeDuplicatesSkipped: int
     /// Die unsicheren Duplikate unter `ToBook` mit der Kassenbuch-Buchung, die das Urteil trägt.
@@ -213,7 +201,6 @@ let planImport
     : ImportPlan =
     let decisionOf (tx: SyncTransaction) = Map.tryFind (scheme.ImportIdOf tx.Transaction.Id) known
     let fresh = classified |> List.filter (fun tx -> (decisionOf tx).IsNone)
-    let sendAgain = classified |> List.filter (fun tx -> decisionOf tx = Some SendImportAgain)
     let marked = DuplicateDetection.markDuplicates scheme.ReferenceOf scheme.ImportIdOf candidates fresh
     let isSafeDuplicate (tx: SyncTransaction) =
         match tx.DuplicateStatus with
@@ -224,7 +211,7 @@ let planImport
         |> List.choose (fun (tx, hit) ->
             match tx.DuplicateStatus, hit with
             | PossibleDuplicate _, Some matched -> Some (tx.Transaction.Id, matched)
-            // Ohne Treffer gäbe es keine Wartemarke, und der Umsatz ginge still nach YNAB (Review-Fund zu
+            // Ohne Treffer gäbe es keine Wartemarke, und der Umsatz stünde still als gebucht da (Review-Fund zu
             // banking-import-d0fey). `judge` liefert das nie; kommt es doch, endet der Abruf sichtbar.
             | PossibleDuplicate _, None ->
                 failwith $"Unsicheres Duplikat ohne Treffer im Kassenbuch: {tx.Transaction.Id}"
@@ -238,7 +225,6 @@ let planImport
         |> OrderIdMatcher.applySuggestions now (OrderIdMatcher.buildOrderIdMap candidates)
     {
         ToBook = toBook
-        ToSendAgain = sendAgain
         SafeDuplicatesSkipped = marked |> List.filter (fst >> isSafeDuplicate) |> List.length
         PossibleDuplicates = possibleDuplicates
     }
@@ -257,47 +243,48 @@ let holdOf (matched: Ledger.Persistence.DuplicateCandidate) : EntryHeldAsPossibl
           CategoryName = matched.CategoryName
       } }
 
-/// Baut aus dem vorbereiteten Push die Kassenbuch-Kandidaten. Payee und Memo kommen aus dem
-/// tatsächlich vorbereiteten Request (`p.Request`), sonst sähe der nächste Spiegel-Lauf ein falsches
-/// Kopfdaten-Ereignis (ledger-qvt84); die Herkunft (bei Comdirect die rohe Reference) kommt aus dem
-/// Schema der Quelle. Ohne Wartemarke aus der Prüfung der Quelle (`sourceHolds`) darf ein Umsatz eine offene Gegenbuchung
+/// Baut aus den vorbereiteten Umsätzen (`ImportPreparation.prepareImport`) die Kassenbuch-Kandidaten. Payee und Memo
+/// kommen aus der Vorbereitung (Regel-Payee, Memo nach dem Schema der Quelle); die Herkunft (bei Comdirect die rohe
+/// Reference) kommt aus dem Schema der Quelle. Ohne Wartemarke aus der Prüfung der Quelle (`sourceHolds`) darf ein Umsatz eine offene Gegenbuchung
 /// ersetzen (ledger-xbgv2, `MayReplaceCounterpart`). Rein.
 let candidatesOf
     (scheme: ImportScheme)
     (holds: Map<TransactionId, EntryHeldAsPossibleDuplicatePayload>)
     (sourceHolds: Map<TransactionId, EntryHeldAsPossibleDuplicatePayload>)
     (transactions: SyncTransaction list)
-    (prepared: Ynab.PrepareResult)
+    (prepared: Server.ImportPreparation.PrepareResult)
     : LedgerCommands.ImportCandidate list =
     let byTransactionId = transactions |> List.map (fun tx -> tx.Transaction.Id, tx) |> Map.ofList
-    prepared.ToSend
-    |> List.map (fun p ->
-        let tx = Map.find p.TransactionId byTransactionId
-        ({
-            Prepared = p
-            Origin = scheme.OriginOf tx.Transaction
-            Date = tx.Transaction.BookingDate
-            Amount = tx.Transaction.Amount
-            Payee = Some p.Request.PayeeName
-            // Der rohe Bank-Payee, unabhängig von einem Override (ledger-jkb0f).
-            RawPayee = tx.Transaction.Payee
-            Memo = Some p.Request.Memo
-            ReviewSteps = tx.ReviewSteps
-            Hold = Map.tryFind p.TransactionId holds
-            MayReplaceCounterpart = not (Map.containsKey p.TransactionId sourceHolds)
-        } : LedgerCommands.ImportCandidate))
+    prepared.ToBook
+    |> List.choose (fun p ->
+        // `prepareImport` liefert nur Umsätze aus `transactions`; fehlt einer doch, wird er nicht gebucht.
+        Map.tryFind p.TransactionId byTransactionId
+        |> Option.map (fun tx ->
+            ({
+                Prepared = p
+                Origin = scheme.OriginOf tx.Transaction
+                Date = tx.Transaction.BookingDate
+                Amount = tx.Transaction.Amount
+                Payee = Some p.PayeeName
+                // Der rohe Bank-Payee, unabhängig von einem Override (ledger-jkb0f).
+                RawPayee = tx.Transaction.Payee
+                Memo = Some p.Memo
+                ReviewSteps = tx.ReviewSteps
+                Hold = Map.tryFind p.TransactionId holds
+                MayReplaceCounterpart = not (Map.containsKey p.TransactionId sourceHolds)
+            } : LedgerCommands.ImportCandidate)))
 
-/// Die Zahlen des Abrufs aus Plan, Vorbereitung und Push-Ergebnis (ADR 0093 Punkt 10). Rein.
+/// Die Zahlen des Abrufs aus Plan, Vorbereitung und Ausgang je Buchung (ADR 0093 Punkt 10). Rein.
 let countsOf
     (plan: ImportPlan)
-    (prepared: Ynab.PrepareResult)
+    (prepared: Server.ImportPreparation.PrepareResult)
     (outcomes: Map<TransactionId, LedgerCommands.ImportPushOutcome>)
     : FetchCounts =
     let booked =
         plan.ToBook
         |> List.filter (fun tx ->
             match Map.tryFind tx.Transaction.Id outcomes with
-            | Some (LedgerCommands.Linked _ | LedgerCommands.WrittenNotLinked _ | LedgerCommands.BookedInBbOnly _) -> true
+            | Some (LedgerCommands.BookedInBbOnly _) -> true
             | Some (LedgerCommands.HeldAsPossibleDuplicate _ | LedgerCommands.ReplacedTransferCounterpart _) -> true
             | _ -> false)
     // Ein Umsatz, der die Gegenbuchung eines Übertrags ersetzt hat (ledger-xbgv2), ist gebucht, aber ohne Regel,
@@ -316,7 +303,6 @@ let countsOf
         WithoutCategory = categorized |> List.filter (fun tx -> tx.CategoryId.IsNone) |> List.length
         SafeDuplicatesSkipped = plan.SafeDuplicatesSkipped
         Held = countOutcomes (function LedgerCommands.HeldAsPossibleDuplicate _ -> true | _ -> false)
-        NotInYnab = countOutcomes (function LedgerCommands.WrittenNotLinked _ -> true | _ -> false)
         FutureDated = prepared.FutureDatedTransactionIds.Length
         VanishedKeys = 0
     }
@@ -384,21 +370,13 @@ let private bookFetchedInto
                         plan.PossibleDuplicates
                         |> Map.map (fun _ matched -> holdOf matched)
                         |> fun duplicateHolds -> Map.fold (fun acc id hold -> Map.add id hold acc) duplicateHolds check.Holds
-                    let toPush = plan.ToBook @ plan.ToSendAgain
-                    // Ein Umsatz nach dem Berliner Tag geht noch nicht nach YNAB und nicht ins Kassenbuch,
-                    // auch kein unsicheres Duplikat: YNAB nähme ihn nicht an, und beim Abruf an seinem Tag
-                    // läuft die Duplikatprüfung mit dem dann aktuellen Stand des Kassenbuchs. `FutureDated` zählt ihn.
-                    // Abgelehnte Übertrags-Splits gibt es hier nicht: die Regeln setzen keine Splits.
+                    // Ein Umsatz nach dem Berliner Tag kommt noch nicht ins Kassenbuch, auch kein unsicheres Duplikat:
+                    // beim Abruf an seinem Tag läuft die Duplikatprüfung mit dem dann aktuellen Stand des Kassenbuchs.
+                    // `FutureDated` zählt ihn.
                     let prepared =
-                        Ynab.prepareTransactions scheme.ImportIdOf scheme.MemoOf request.Today resolved.YnabAccountId Map.empty toPush
-                    let candidates = candidatesOf scheme holds check.Holds toPush prepared
-                    let! result =
-                        ports.BookImports
-                            request.Now
-                            resolved.Push
-                            ports.TriggerMirror
-                            resolved.LedgerAccountId
-                            candidates
+                        Server.ImportPreparation.prepareImport scheme.ImportIdOf scheme.MemoOf request.Today plan.ToBook
+                    let candidates = candidatesOf scheme holds check.Holds plan.ToBook prepared
+                    let! result = ports.BookImports request.Now resolved.LedgerAccountId candidates
                     match LedgerCommands.summarizeLedgerWriteFailures result with
                     | Some (count, message) -> return Some (Error (BookingFailed (count, message))), Some resolved.LedgerAccountId
                     | None ->
@@ -408,10 +386,10 @@ let private bookFetchedInto
     }
 
 /// Bucht abgerufene Umsätze in ein Ziel (ADR 0093 Punkt 1 bis 7, ADR 0110 Punkt 3): Regeln, Ziel auflösen, Kandidaten
-/// aus dem Kassenbuch-Konto des Ziels, Kassenbuch-Abgleich über die `import_id`, Duplikate, Order-ID, dann Kassenbuch
-/// zuerst, Push, Verknüpfung (ADR 0021). YNAB wird dabei nicht gelesen, nur der Push geht dorthin.
+/// aus dem Kassenbuch-Konto des Ziels, Kassenbuch-Abgleich über die `import_id`, Duplikate, Order-ID, dann das
+/// Kassenbuch (ADR 0021, seit banking-import-h71zn ohne Push, ADR 0119).
 /// `import_id`, Memo und Herkunft kommen aus dem Schema der Quelle. Ein unsicheres Duplikat bekommt
-/// `EntryHeldAsPossibleDuplicate` statt des Pushs. `checkLedger` prüft die neuen Umsätze gegen das Kassenbuch-Konto
+/// `EntryHeldAsPossibleDuplicate`. `checkLedger` prüft die neuen Umsätze gegen das Kassenbuch-Konto
 /// des Ziels; ihre Wartemarken gehen einem Treffer der Duplikatprüfung vor, ihre Zahl steht in `VanishedKeys`.
 /// `beforeBooking` läuft nach der Duplikatprüfung, bevor gebucht wird; liefert es `false` (Sitzung abgebrochen), bucht
 /// der Abruf nichts.
@@ -666,7 +644,7 @@ let private fetchIntoSession (ports: ImportPorts) (settings: ImportSettings) (se
                 Today = ports.Today ()
             }
             let beforeBooking () =
-                isCurrent ports sessionId && (ports.Sessions.SetStatus ImportingToYnab; true)
+                isCurrent ports sessionId
             match! fetchAndBook ports (comdirectSource ports) request beforeBooking with
             | None -> return SessionGone
             | Some (Error failure) -> return FetchFailed failure
@@ -781,7 +759,7 @@ let private fetchOrRequireTan (ports: ImportPorts) (settings: ImportSettings) (c
 let private isSettled (status: SyncSessionStatus) : bool =
     match status with
     | Completed | Failed _ | AwaitingTan -> true
-    | AwaitingBankAuth | FetchingTransactions | ImportingToYnab -> false
+    | AwaitingBankAuth | FetchingTransactions -> false
 
 /// Das Ergebnis des Abrufs, auf den ein zweiter Start am Gate gewartet hat. `before` ist die Sitzung
 /// beim Ankommen am Gate. War sie schon fertig und ist sie noch die aktuelle, hat der Abruf am Gate

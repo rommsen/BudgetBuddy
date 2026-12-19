@@ -462,7 +462,7 @@ let adapterTests =
             | other -> failtest $"Ziel erwartet, war: {other}"
             match (Server.Api.liveImportTargetWith setting "ynab_ing_account_id").Resolve () |> Async.RunSynchronously with
             | Ok resolved ->
-                Expect.equal (resolved.YnabAccountId, resolved.LedgerAccountId) (ynabIdOf account, account.Id) "das Ziel des Abrufs"
+                Expect.equal resolved.LedgerAccountId account.Id "das Ziel des Abrufs"
             | Error reason -> failtest $"Ziel erwartet, war: {reason}"
 
         testCase "ist nur das Comdirect-Import-Konto gesetzt, fehlt das Ziel unter einem anderen Schlüssel" <| fun () ->
@@ -494,16 +494,15 @@ let adapterTests =
                   YnabAccountId = ynabIdOf ingAccount; StartDate = DateTime(2026, 12, 1) }
             match (Server.Api.liveIngImportTargetWith setting importAccount).Resolve () |> Async.RunSynchronously with
             | Ok resolved ->
-                Expect.equal (resolved.YnabAccountId, resolved.LedgerAccountId) (ynabIdOf ingAccount, ingAccount.Id) "das Konto des Importkontos"
-                Expect.isSome resolved.Push "mit YNAB-Ziel mit Push"
+                Expect.equal resolved.LedgerAccountId ingAccount.Id "das Konto des Importkontos"
             | Error reason -> failtest $"Ziel erwartet, war: {reason}"
 
-        // banking-import-m7b3z (ADR 0112 Punkt 8): ohne YNAB-Ziel löst das Ziel des Abrufs trotzdem auf, nur der Push fehlt.
+        // banking-import-m7b3z (ADR 0112 Punkt 8): ohne YNAB-Ziel löst das Ziel des Abrufs trotzdem auf.
         // Leerer Token, fehlendes Budget und beides fehlend gelten gleich (`YnabTarget.readWith`).
         for label, ynab in [ "leerer Token", [ "ynab_token", ""; "ynab_default_budget_id", "budget-kuenstlich" ]
                              "ohne Budget", [ "ynab_token", "token-kuenstlich" ]
                              "ohne Token und Budget", [] ] do
-            testCase $"ohne YNAB-Ziel ({label}): Comdirect und ING lösen ins Kassenbuch-Konto auf, ohne Push" <| fun () ->
+            testCase $"ohne YNAB-Ziel ({label}): Comdirect und ING lösen ins Kassenbuch-Konto auf" <| fun () ->
                 let comdirectAccount = mirroredAccount ()
                 let ingAccount = mirroredAccount ()
                 let (YnabAccountId comdirectGuid) = ynabIdOf comdirectAccount
@@ -514,16 +513,14 @@ let adapterTests =
                 | other -> failtest $"Ziel erwartet, war: {other}"
                 match (Server.Api.liveImportTargetWith setting importAccountSettingKey).Resolve () |> Async.RunSynchronously with
                 | Ok resolved ->
-                    Expect.equal (resolved.YnabAccountId, resolved.LedgerAccountId) (ynabIdOf comdirectAccount, comdirectAccount.Id) "Comdirect"
-                    Expect.isNone resolved.Push "Comdirect ohne Push"
+                    Expect.equal resolved.LedgerAccountId comdirectAccount.Id "Comdirect"
                 | Error reason -> failtest $"Ziel erwartet, war: {reason}"
                 let importAccount : IngImportAccount =
                     { Iban = "DE02120300000000202051"; Label = "Girokonto"; Kind = IngGiro
                       YnabAccountId = ynabIdOf ingAccount; StartDate = DateTime(2026, 12, 1) }
                 match (Server.Api.liveIngImportTargetWith setting importAccount).Resolve () |> Async.RunSynchronously with
                 | Ok resolved ->
-                    Expect.equal (resolved.YnabAccountId, resolved.LedgerAccountId) (ynabIdOf ingAccount, ingAccount.Id) "ING"
-                    Expect.isNone resolved.Push "ING ohne Push"
+                    Expect.equal resolved.LedgerAccountId ingAccount.Id "ING"
                 | Error reason -> failtest $"Ziel erwartet, war: {reason}"
 
         testCase "ohne YNAB-Ziel und ohne Import-Konto: der Satz nennt nur das Konto, nicht Token und Budget" <| fun () ->

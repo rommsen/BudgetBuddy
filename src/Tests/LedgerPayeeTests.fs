@@ -597,19 +597,7 @@ let commandTests =
 // ============================================
 
 let private importCandidate (txId: string) (importId: string) (reference: string) : ImportCandidate =
-    let request : YnabTransactionRequest = {
-        AccountId = "11111111-1111-1111-1111-111111111111"
-        Date = "2026-11-01"
-        Amount = -23400
-        PayeeName = bankPayee
-        Memo = ""
-        Cleared = "uncleared"
-        ImportId = importId
-        CategoryId = None
-        Subtransactions = None
-        FlagColor = None
-    }
-    { Prepared = { TransactionId = TransactionId txId; ImportId = importId; Request = request }
+    { Prepared = { TransactionId = TransactionId txId; ImportId = importId; PayeeName = bankPayee; Memo = "" }
       Origin = FromComdirect reference
       Date = DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc)
       Amount = eur -23.40m
@@ -633,33 +621,24 @@ let importTests =
             let txId = $"tx-fxt09-{suffix}"
             let importId = $"BB:fxt09-{suffix}"
             let reference = $"ref-fxt09-{suffix}"
-            let ynabId = $"ynab-fxt09-{suffix}"
             let candidate = importCandidate txId importId reference
-            let created : YnabResult<TransactionCreateResult> =
-                Ok { emptyCreateResult with Created = [ { TransactionId = TransactionId txId; ImportId = importId; YnabTransactionId = ynabId } ] }
-            let first = pushBankImports at (Some (fun _ -> async.Return created)) ignore account [ candidate ] |> Async.RunSynchronously
+            let first = pushBankImports at account [ candidate ] |> Async.RunSynchronously
             let entryId =
                 match Map.tryFind (TransactionId txId) first.Outcomes with
-                | Some (Linked (entryId, _)) -> entryId
-                | other -> failtest $"erwartet Linked, war {other}"
+                | Some (BookedInBbOnly entryId) -> entryId
+                | other -> failtest $"erwartet BookedInBbOnly, war {other}"
             let linksBefore = linksForEntry entryId |> Async.RunSynchronously
 
-            let probe = okProbe ()
-            setPayee probe.Push entryId "Rewe" |> unwrap |> ignore
-            Expect.equal probe.Calls [ ynabId, Some "Rewe" ] "Update an die verknüpfte YNAB-Buchung"
+            setEntryPayee at None entryId (Some "Rewe") |> Async.RunSynchronously |> unwrap |> ignore
             let links = linksForEntry entryId |> Async.RunSynchronously
             Expect.equal (Set.ofList links) (Set.ofList linksBefore) "Verknüpfungen unverändert"
             Expect.isTrue (links |> List.exists (fun l -> l.System = ImportIdSystem && l.Value = importId)) "import_id bleibt"
             Expect.isTrue (links |> List.exists (fun l -> l.System = ComdirectSystem && l.Value = reference)) "Bank-Referenz bleibt"
 
-            let mutable sent = 0
-            let second =
-                pushBankImports at (Some (fun txs -> sent <- sent + List.length txs; async.Return created)) ignore account [ candidate ]
-                |> Async.RunSynchronously
+            let second = pushBankImports at account [ candidate ] |> Async.RunSynchronously
             match Map.tryFind (TransactionId txId) second.Outcomes with
-            | Some (AlreadyImported again) -> Expect.equal again entryId "dieselbe Buchung"
-            | other -> failtest $"erwartet AlreadyImported, war {other}"
-            Expect.equal sent 0 "nichts erneut gesendet"
+            | Some (SkippedKnownImport again) -> Expect.equal again entryId "dieselbe Buchung"
+            | other -> failtest $"erwartet SkippedKnownImport, war {other}"
             Expect.equal (findEntryByLink ComdirectSystem reference |> Async.RunSynchronously) (Some entryId) "eine Buchung je Reference"
             Expect.equal (entryOf entryId).Payee (Some "Rewe") "der Payee in BB bleibt der geänderte"
     ]

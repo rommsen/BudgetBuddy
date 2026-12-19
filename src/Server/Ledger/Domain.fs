@@ -2066,7 +2066,7 @@ type ImportPushInput = {
     Origin: ImportOrigin
     Date: DateTime
     Amount: Money
-    /// Der Payee, wie er tatsächlich im YNAB-Request steht (`PreparedTransaction.Request.PayeeName`,
+    /// Der Payee, wie ihn der Import vorbereitet hat (`ImportPreparation.PreparedImport.PayeeName`,
     /// also mit einem zu diesem Zeitpunkt schon aktiven Override, falls einer gesetzt
     /// war). Das ist die Entstehung, kein roher Bankwert (ledger-jkb0f: dieser
     /// Kommentar behauptete das bisher fälschlich, siehe `RawPayee` für den echten
@@ -2102,7 +2102,7 @@ type ImportPushInput = {
 /// `Old*`-Felder der Recategorized-Ereignisse verfolgen den Stand des jeweils
 /// vorherigen Schritts (leer/`None` für den ersten); `NewPayee` kommt aus
 /// `Server.PayeeFormatting.resolvePayeeName`, derselben Funktion, die
-/// `YnabClient.buildTransactionRequest` für `PayeeName` benutzt: `PayeeOverride`,
+/// `ImportPreparation.prepareImport` für `PayeeName` benutzt: `PayeeOverride`,
 /// sonst der rohe Bank-Payee (`input.RawPayee`), sonst der feste YNAB-Text "Unknown",
 /// nie der Override des vorherigen Schritts (ledger-jkb0f: sonst bliebe ein entfernter
 /// Override fälschlich stehen, statt auf die Bankangabe zurückzufallen, und ohne den
@@ -2112,7 +2112,7 @@ type ImportPushInput = {
 /// (`Server.MemoFormatting.truncateSplitMemo`), die `YnabClient` beim Senden
 /// tatsächlich anwendet, sonst zeigt das Ereignis ein ungekürztes Memo, das YNAB nie
 /// bekommen hat. Kategorie-Namen kommen zuerst vom injizierten `resolveCategoryName`
-/// (Muster wie der injizierte `push`-Parameter in `pushBankImports`), erst wenn
+/// (Muster wie die injizierten Ports der Befehle), erst wenn
 /// der keinen Namen kennt, fällt `categoryRefOf` auf `step.CategoryName` zurück; so
 /// bekommt eine Buchung auch dann eine vollständige `CategoryRef`, wenn der
 /// Review-Schritt selbst keinen (mehr aktuellen) Namen trägt.
@@ -2175,7 +2175,7 @@ let recordImportPush
     // "Aufgeteilt" eine Kategorie wählen; `categorizeTransaction` setzt dann `CategoryId`,
     // lässt `Splits` aber stehen (`src/Server/Api.fs`). Ein Review-Schritt kann also
     // Kategorie UND mindestens zwei Split-Zeilen zugleich tragen. `buildTransactionRequest`
-    // (`YnabClient.fs`) sendet in diesem Fall nur die Splits, nie eine `category_id` auf
+    // (bis banking-import-h71zn in `YnabClient.fs`) sandte in diesem Fall nur die Splits, nie eine `category_id` auf
     // der Buchung selbst. Dieselbe Regel gilt hier: die Kassenbuch-Ereignisse müssen zu
     // dem passen, was YNAB tatsächlich bekommt, sonst lehnt `apply`s Kategorie/Splits-
     // Ausschluss (ADR 0006/0019) das Ereignis ab, obwohl genau dieser Zustand gepusht
@@ -2189,7 +2189,7 @@ let recordImportPush
             |> Option.defaultValue []
             |> List.map (fun split -> { split with Memo = split.Memo |> Option.map truncateSplitMemo })
         let category, splits = resolveCategoryVsSplits (categoryRefOf step) rawSplits
-        // Dieselbe Auflösung wie `YnabClient.buildTransactionRequest` (`Server.PayeeFormatting.resolvePayeeName`),
+        // Dieselbe Auflösung wie `ImportPreparation.prepareImport` (`Server.PayeeFormatting.resolvePayeeName`),
         // nicht auf `prevPayee`: `step.PayeeOverride = None` heißt, DIESER Schritt hat
         // (mehr) keinen Override, nicht "unverändert gegenüber dem letzten Schritt"
         // (ledger-jkb0f). Der gemeinsame Resolver liefert auch den Fallback auf den

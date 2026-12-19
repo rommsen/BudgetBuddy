@@ -890,7 +890,6 @@ module SyncSessions =
         | AwaitingBankAuth -> "AwaitingBankAuth"
         | AwaitingTan -> "AwaitingTan"
         | FetchingTransactions -> "FetchingTransactions"
-        | ImportingToYnab -> "ImportingToYnab"
         | Completed -> "Completed"
         | Failed msg -> $"Failed:{msg}"
 
@@ -904,7 +903,10 @@ module SyncSessions =
             | "FetchingTransactions" -> FetchingTransactions
             // Eine Prüfsitzung von vor ADR 0093 lebte nur im Speicher, ihr Stand ist vergangen.
             | "ReviewingTransactions" -> Failed "Prüfsitzung von vor dem Umbau"
-            | "ImportingToYnab" -> ImportingToYnab
+            // Bis banking-import-h71zn hieß das Buchen nach der Duplikatprüfung `ImportingToYnab`; seitdem bleibt die
+            // Sitzung dabei in `FetchingTransactions`. Eine alte Zeile liest sich so, wie eine Sitzung heute in diesem
+            // Schritt aussieht.
+            | "ImportingToYnab" -> FetchingTransactions
             | "Completed" -> Completed
             | other -> failwith $"Unbekannter Sitzungsstatus: {other}"
 
@@ -944,7 +946,6 @@ module SyncSessions =
         WithoutCategory = int row.without_category_count
         SafeDuplicatesSkipped = int row.safe_duplicate_count
         Held = int row.held_count
-        NotInYnab = int row.not_in_ynab_count
         FutureDated = int row.future_dated_count
         VanishedKeys = int row.vanished_key_count
     }
@@ -975,7 +976,6 @@ module SyncSessions =
             WithoutCategory = int row.without_category_count
             SafeDuplicatesSkipped = int row.safe_duplicate_count
             Held = int row.held_count
-            NotInYnab = int row.not_in_ynab_count
             FutureDated = int row.future_dated_count
             VanishedKeys = 0
         }
@@ -1015,7 +1015,8 @@ module SyncSessions =
             without_category_count = session.Counts.WithoutCategory
             safe_duplicate_count = session.Counts.SafeDuplicatesSkipped
             held_count = session.Counts.Held
-            not_in_ynab_count = session.Counts.NotInYnab
+            // Der Zähler „nicht in YNAB“ entfiel mit banking-import-h71zn, die Spalte bleibt (ADR 0119 Punkt 7).
+            not_in_ynab_count = 0
             future_dated_count = session.Counts.FutureDated
         |}
 
@@ -1036,7 +1037,7 @@ module SyncSessions =
             without_category_count = counts.WithoutCategory
             safe_duplicate_count = counts.SafeDuplicatesSkipped
             held_count = counts.Held
-            not_in_ynab_count = counts.NotInYnab
+            not_in_ynab_count = 0
             future_dated_count = counts.FutureDated
             vanished_key_count = counts.VanishedKeys
         |}

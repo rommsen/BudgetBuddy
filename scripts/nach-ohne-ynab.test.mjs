@@ -64,7 +64,7 @@ const syncSession = {
   CompletedAt: today,
   Status: "Completed",
   Trigger: "Manual",
-  Counts: { NewEntries: 3, ByRule: 1, ByOrderId: 0, WithoutCategory: 1, SafeDuplicatesSkipped: 0, Held: 1, NotInYnab: 0, FutureDated: 0, VanishedKeys: 0 },
+  Counts: { NewEntries: 3, ByRule: 1, ByOrderId: 0, WithoutCategory: 1, SafeDuplicatesSkipped: 0, Held: 1, FutureDated: 0, VanishedKeys: 0 },
   Banks: [{ Bank: "Ing", Outcome: { BankSkipped: "NotSetUp" } }],
 };
 

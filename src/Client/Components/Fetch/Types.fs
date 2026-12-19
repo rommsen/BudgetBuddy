@@ -4,7 +4,7 @@ open Shared.Domain
 open Types
 
 // „Abrufen“ (banking-import-d0fey, ADR 0093): ein Sheet über der aktuellen Seite. Ein Abruf bucht neue
-// Umsätze sofort ins Kassenbuch und mit YNAB-Ziel nach YNAB; das Sheet zeigt Push-TAN, Abruf und Ergebnis.
+// Umsätze sofort ins Kassenbuch (seit banking-import-h71zn ohne Push nach YNAB); das Sheet zeigt Push-TAN, Abruf und Ergebnis.
 
 /// Warum das Sheet nachliest.
 type RecoveryCause =
@@ -246,7 +246,7 @@ let sheetScreen (model: Model) : SheetScreen =
     | Success (Some session) ->
         match session.Status with
         | AwaitingTan -> TanScreen
-        | AwaitingBankAuth | FetchingTransactions | ImportingToYnab -> RunningScreen
+        | AwaitingBankAuth | FetchingTransactions -> RunningScreen
         | Completed -> DoneScreen (session.Counts, session.Banks)
         | Failed message -> ErrorScreen message
 
@@ -337,10 +337,7 @@ let resultSentence (banks: BankFetch list) (counts: FetchCounts) : string =
                 part counts.Held (
                     if counts.Held = 1 then "vielleicht doppelt, wartet auf dich" else "vielleicht doppelt, warten auf dich")
             ]
-        let third =
-            if counts.NotInYnab > 0 then Some $"{counts.NotInYnab} noch nicht in YNAB, sie stehen unter Zu tun."
-            else None
-        [ first; second; third; later ] |> List.choose id |> String.concat " "
+        [ first; second; later ] |> List.choose id |> String.concat " "
 
 /// Der Erklärsatz unter dem TAN-Hinweis.
 let tanExplanation (daysToFetch: int) : string =

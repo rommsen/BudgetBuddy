@@ -33,8 +33,7 @@ schwaches Payee-basiertes Auto-Matching.
   (`ReviewActor`: `ByRule` mit Regel-Id/-Name, `ByUser`, oder `ByOrderIdMatch` mit der
   Amazon-Order-ID). Eine Wiederholung mit unverändertem Stand erzeugt keinen neuen
   Eintrag. Trägt fest, wie eine Buchung durch Regel-Vorschlag und Romans Korrektur
-  gelaufen ist, bevor die Kassenbuch-Buchung beim Push entsteht (ADR 0021);
-  `ledger-qvt84` liest die Spur beim Push und übersetzt sie in
+  gelaufen ist, bevor die Kassenbuch-Buchung beim Buchen des Abrufs entsteht (ADR 0021); `ledger-qvt84` liest die Spur dort (`recordImportPush`) und übersetzt sie in
   `EntryCategorizedByRule`/`EntryRecategorized`-Ereignisse mit den Original-Zeitpunkten
   (categorization-gdrx8). Seit dem Abruf mit Buchen (ADR 0093) hängen zwei Schreibpfade
   einen Schritt an, beide zur Abrufzeit:
@@ -69,8 +68,7 @@ schwaches Payee-basiertes Auto-Matching.
 - **Downstream of:** `banking-import` — erhält geholte BankTransactions.
 - **Upstream of:** `ledger` (beim Abruf mit Buchen, ADR 0021 und ADR 0093). Die
   SyncTransaction trägt ihre Review-Spur (`ReviewSteps`, categorization-gdrx8) vom Abruf bis
-  zum Buchen; `recordImportPush` übersetzt sie in eine Ereignisfolge im Kassenbuch,
-  danach pusht `ynab-sync`.
+  zum Buchen; `recordImportPush` übersetzt sie in eine Ereignisfolge im Kassenbuch (einen Push nach YNAB gibt es seit banking-import-h71zn nicht mehr).
 - Voller Kontext-Überblick: `../../context-map.md`.
 
 ## Szenarien und Tests

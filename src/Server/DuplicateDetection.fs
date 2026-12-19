@@ -5,14 +5,14 @@ open System.Text.RegularExpressions
 open Shared.Domain
 
 // ============================================
-// Reference Extraction (from YNAB memo)
+// Reference im Memo
 // ============================================
 
-/// Regex to extract reference from YNAB memo format: "..., Ref: <reference>"
+/// Die Reference im Memo der Form "..., Ref: <reference>" (`ImportPreparation.buildMemoWithReference`).
 let private referenceRegex = new Regex(@"Ref:\s*(.+)$", RegexOptions.Compiled)
 
-/// Extracts the reference ID from a YNAB transaction memo
-/// The legacy code stores references as "..., Ref: <reference>" in the memo field
+/// Die Reference aus einem Memo der Form "..., Ref: <reference>", wie der Comdirect-Import sie ins Memo der
+/// Kassenbuch-Buchung schreibt.
 let extractReference (memo: string option) : string option =
     match memo with
     | None -> None
@@ -43,13 +43,6 @@ let defaultConfig = {
     AmountTolerancePercent = 0.01m  // 1% tolerance
 }
 
-/// Ob das Memo einer YNAB-Buchung (`, Ref: <reference>`) diese Reference trägt. Welche Reference eine
-/// Bank-Buchung hat, sagt das Schema der Quelle (`referenceOf`, Comdirect: `Some tx.Reference`).
-let matchesByReference (reference: string) (ynabTx: YnabTransaction) : bool =
-    match extractReference ynabTx.Memo with
-    | Some ynabRef -> ynabRef = reference
-    | None -> false
-
 /// Ob zwei Tage höchstens `DateToleranceDays` auseinander liegen.
 let private withinDays (config: DuplicateMatchConfig) (bankDate: DateTime) (otherDate: DateTime) : bool =
     abs (bankDate.Date - otherDate.Date).Days <= config.DateToleranceDays
@@ -64,37 +57,9 @@ let private payeesMatch (bankPayee: string option) (otherPayee: string option) :
         bankNormalized.Contains(otherNormalized) || otherNormalized.Contains(bankNormalized)
     | _, _ -> false
 
-/// Checks if a bank transaction might match a YNAB transaction by date/amount/payee
-/// This is a fuzzy match for cases where reference is not available
-let matchesByDateAmountPayee (config: DuplicateMatchConfig) (bankTx: BankTransaction) (ynabTx: YnabTransaction) : bool =
-    withinDays config bankTx.BookingDate ynabTx.Date
-    && bankTx.Amount.Amount = ynabTx.Amount.Amount
-    && payeesMatch bankTx.Payee ynabTx.Payee
-
-/// Ein Übertrag in YNAB (`transfer_account_id` gesetzt) mit gleichem Betrag am Tag ±1 trifft, egal welcher
-/// Payee: YNAB trägt „Transfer : <Konto>“ statt des Bank-Payees und legte die gesendete Buchung sonst still
-/// mit dem Übertrag zusammen (ADR 0093 Nachtrag, banking-import-pknvp). Die YNAB-Liste stammt schon vom
-/// Importkonto.
-let matchesTransferByDateAmount (config: DuplicateMatchConfig) (bankTx: BankTransaction) (ynabTx: YnabTransaction) : bool =
-    ynabTx.TransferAccountId.IsSome
-    && withinDays config bankTx.BookingDate ynabTx.Date
-    && bankTx.Amount.Amount = ynabTx.Amount.Amount
-
-/// Das Prädikat für ein unsicheres Duplikat in `detectDuplicate`.
-let matchesPossibly (config: DuplicateMatchConfig) (bankTx: BankTransaction) (ynabTx: YnabTransaction) : bool =
-    matchesByDateAmountPayee config bankTx ynabTx || matchesTransferByDateAmount config bankTx ynabTx
-
-/// Ob eine YNAB-Buchung über ihre import_id zu dieser Bank-Buchung gehört. Die import_id bildet das
-/// Schema der Quelle (`importIdOf`, Comdirect: `generateImportId`, `BB:` plus Reference). Geprüft wird
-/// per Präfix, damit auch eine Ersatz-import_id (`:r<n>`, ADR 0058) als importiert gilt.
-let matchesByImportId (importIdOf: TransactionId -> string) (bankTx: BankTransaction) (ynabTx: YnabTransaction) : bool =
-    match ynabTx.ImportId with
-    | None -> false
-    | Some importId -> importId.StartsWith(importIdOf bankTx.Id, StringComparison.Ordinal)
-
-/// Die Rangfolge der Stufen, gemeinsam für YNAB und Kassenbuch: Reference vor `import_id` vor unscharf. Liefert das
+/// Die Rangfolge der Stufen: Reference vor `import_id` vor unscharf. Liefert das
 /// Urteil und den Treffer der entscheidenden Stufe. `fuzzyOf` liest Tag, Betrag und Payee eines unscharfen Treffers
-/// für die Details. Die Details heißen `…FoundInYnab`, gelten beim Kassenbuch für dessen Treffer.
+/// für die Details. Die Details heißen `…FoundInYnab` (Name aus der Zeit vor ADR 0110), gelten für den Treffer im Kassenbuch.
 let private judge
     (bankTx: BankTransaction)
     (referenceHit: 'c option)
@@ -117,26 +82,6 @@ let private judge
     | None, None, Some hit -> PossibleDuplicate details, Some hit
     | None, None, None -> NotDuplicate details, None
 
-/// Das Urteil über einen Umsatz gegen YNAB-Buchungen. Seit banking-import-rw1j5 (ADR 0110 Punkt 3) urteilt der Abruf
-/// gegen das Kassenbuch (`detectDuplicateInLedger`); diese Fassung hat in der Produktion keinen Aufrufer mehr.
-/// `referenceOf` und `importIdOf` kommen aus dem Schema der Quelle (`ImportScheme`): eine Quelle ohne
-/// Reference im YNAB-Memo (`referenceOf` liefert `None`) wird nie über ein `Ref:` im Memo erkannt.
-let detectDuplicate
-    (config: DuplicateMatchConfig)
-    (referenceOf: BankTransaction -> string option)
-    (importIdOf: TransactionId -> string)
-    (ynabTransactions: YnabTransaction list)
-    (bankTx: BankTransaction)
-    : DuplicateStatus =
-    let referenceMatch =
-        match referenceOf bankTx with
-        | Some reference -> ynabTransactions |> List.tryFind (matchesByReference reference)
-        | None -> None
-    let importIdMatch = ynabTransactions |> List.tryFind (matchesByImportId importIdOf bankTx)
-    // Unsicheres Duplikat: Betrag, Tag ±1 und Payee, oder ein Übertrag mit Betrag und Tag ±1
-    let fuzzyMatch = ynabTransactions |> List.tryFind (matchesPossibly config bankTx)
-    judge bankTx referenceMatch importIdMatch fuzzyMatch (fun tx -> tx.Date, tx.Amount.Amount, tx.Payee) |> fst
-
 // ============================================
 // Duplikatprüfung gegen das Kassenbuch (ADR 0110, banking-import-sw1zc, banking-import-rw1j5)
 // ============================================
@@ -156,7 +101,7 @@ let private candidateMatchesByImportId
     candidate.ImportIds |> List.exists (fun id -> id.StartsWith(importId, StringComparison.Ordinal))
 
 /// Unsicheres Duplikat im Kassenbuch: Betrag, Tag ±1 und Payee, oder ein Übertrag (Gegenkonto oder Gegenbuchung
-/// gesetzt) mit Betrag und Tag ±1, egal welcher Payee. Dieselbe Regel wie `matchesPossibly`.
+/// gesetzt) mit Betrag und Tag ±1, egal welcher Payee (ADR 0093 Nachtrag, banking-import-pknvp).
 let private candidateMatchesPossibly
     (config: DuplicateMatchConfig)
     (bankTx: BankTransaction)
@@ -167,8 +112,8 @@ let private candidateMatchesPossibly
     let isTransfer = candidate.TransferAccountId.IsSome || candidate.TransferEntryId.IsSome
     dateAndAmount && (payeesMatch bankTx.Payee candidate.Payee || isTransfer)
 
-/// Das Urteil über einen Umsatz gegen die Buchungen des Kassenbuch-Kontos (ADR 0110 Punkt 1): dieselben Stufen und
-/// dieselbe Rangfolge wie `detectDuplicate`, dazu die Buchung, die das Urteil trägt. Passen mehrere Buchungen, trägt
+/// Das Urteil über einen Umsatz gegen die Buchungen des Kassenbuch-Kontos (ADR 0110 Punkt 1): die Stufen in der
+/// Rangfolge von `judge`, dazu die Buchung, die das Urteil trägt. Passen mehrere Buchungen, trägt
 /// die erste der Liste das Urteil; `loadDuplicateCandidates` liefert sie nach Datum und Id sortiert. Rein.
 let detectDuplicateInLedger
     (config: DuplicateMatchConfig)
