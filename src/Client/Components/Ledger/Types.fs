@@ -3736,9 +3736,6 @@ type ExternalMsg =
     | ShowToastWithAction of string * ToastType * ToastAction
     /// Eine Meldung mit getrennter Aktion und Detail für den einen Meldungsplatz (ledger-gwr9j, ADR 0098).
     | PostFeedback of FeedbackNote
-    /// Dieselbe Meldung, aber nur, wenn der Platz frei ist oder seine Meldung keinen Knopf trägt: für Meldungen ohne
-    /// Aktion des Nutzers (Spiegel im Hintergrund). Eine Meldung mit „Rückgängig“ bleibt bis zur nächsten Aktion.
-    | PostFeedbackIfFree of FeedbackNote
     /// Das Durchgehen ist zu Ende oder wird verlassen: zurück zur Übersicht (ledger-v6s7c).
     | LeaveReview
     /// Das Regel-Formular für diese Buchung öffnen, vorbelegt mit Payee und Kategorie (ledger-hg5m5). Das Memo braucht
