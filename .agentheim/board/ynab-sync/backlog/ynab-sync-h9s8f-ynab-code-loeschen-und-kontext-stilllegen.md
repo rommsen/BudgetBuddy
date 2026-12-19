@@ -30,6 +30,7 @@ Nach den Rückbau-Tasks 1 bis 4 hat `YnabClient.fs` (2815 Zeilen) keinen Aufrufe
 - [ ] SettingsSecretsTests, RemotingPipelineTests und RemotingEndpointNegativeTests grün und nicht gelöscht.
 - [ ] Nach dem Start fehlt `without_ynab_since` in `settings`, ein zweiter Start ändert nichts.
 - [ ] Keine README, keine Regel und kein Standard beschreibt YNAB als laufendes System; Herkunft „YNAB-Spiegel“ und „Roman in YNAB“ ist als Historie beschrieben.
+- [ ] Abschluss-Suche über die READMEs aller BCs, nicht nur die berührten Bullets: kein Satz beschreibt eine mit dieser Task entfallene Fähigkeit als heutigen Zustand. Mindestens gesucht: YNAB, `YnabClient`, `YnabTarget`, Token, `without_ynab_since`, Spiegel, auch in `context-map.md`, `vision.md` und `standards/`. Jeder Treffer steht im OUTCOME mit „historisch“, „Server-Code ohne Aufrufer bis <task-id>“ oder „nachgezogen“. (Prüfung 7 sieht nur seltene Begriffe ersetzter Bullets; ynab-sync-km6rx brauchte drei Iterationen.)
 - [ ] CLAUDE.md nur mit dem von Roman freigegebenen Diff geändert. [human-eye]
 - [ ] `./verify.sh` endet mit `VERIFY: PASS`; `npm run test:sweeps` grün.
 
