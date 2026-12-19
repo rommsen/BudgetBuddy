@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-19 13:48 -- Task verified and completed: infrastructure-gc8t7 - Rule für partielle Zugriffe, auf die review-backend und review-frontend verweisen, damit Worker sie vermeiden und Reviews sie melden
+
+**Type:** Work / Task completion
+**Task:** infrastructure-gc8t7 - Rule für partielle Zugriffe, auf die review-backend und review-frontend verweisen, damit Worker sie vermeiden und Reviews sie melden
+**Summary:** Rule für partielle Zugriffe, review-backend und review-frontend verweisen darauf
+**Duration:** ca. 20m
+**Verification:** PASS (iteration 1)
+**Files changed:** 3
+**Tests added:** 0
+**ADRs written:** none
+
+---
+
 ## 2026-12-19 13:32 -- Batch started: [infrastructure-hmg3f, infrastructure-wjwqv, infrastructure-gc8t7]
 
 **Type:** Work / Batch start
