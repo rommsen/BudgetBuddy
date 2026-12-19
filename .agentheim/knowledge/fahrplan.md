@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-19 vormittags. Zuletzt deployt am 2026-12-18 17:21 auf Romans Auftrag (Stand 7f059f3c, über
+Zuletzt aktualisiert: 2026-12-19 nachmittags. Zuletzt deployt am 2026-12-18 17:21 auf Romans Auftrag (Stand 7f059f3c, über
 `scripts/deploy.sh`, Sweeps 63/63 grün): design-system-r7e1m, design-system-f7pe3, factsheets-f5rb3 samt Review-Fixes und
 das Label „Steckbriefe“ (fd898965); Messzeilen gesichert (27 Zeilen,
 `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261218-1721.log`), alle Container healthy, Egress des Sidecars nur
@@ -35,6 +35,17 @@ ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestand
 gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. Sweeps grün (fail 0), alle Container
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
+
+- **2026-12-19 nachmittags (partielle Zugriffe):** Aus einer inquire-Bestandsaufnahme (`Option.get`, `.Value` auf
+  Optionen, `List.find`, `List.head` mit Guard an anderer Stelle) drei Tasks, eine Welle, alle PASS in Iteration 1, auf
+  `main`, nicht deployt, nicht gepusht, für Roman nichts sichtbar. infrastructure-hmg3f (Server: Split-Push ohne
+  `Option.get`, bei fehlender Buchung `CategoryNotSent` nach Romans Entscheidung; ING-Kontenwahl in einem Durchgang;
+  `RecordedDecision` trägt die ApplicationId), infrastructure-wjwqv (Client: fünf Stellen per Pattern Matching),
+  infrastructure-gc8t7 (Rule `.claude/rules/partielle-zugriffe.md`, review-backend und review-frontend verweisen darauf;
+  Gegenprobe traf alle acht Stellen und keine sichere). Review-Lauf (review-backend, review-frontend, review-tests): 5
+  behoben (133efb93, f376854d, 73b88504, ceafd9f4), 1 verworfen. Gate VERIFY: PASS (dotnet 7825, node 542). Neu in der
+  Kann-Sammlung infrastructure: `SyncSessionManager.fs` wirft ohne Sitzung.
+  **Nächster Schritt:** unverändert wie im Eintrag „vormittags“ (Skizze ledger-qj7tk, Prüfliste „Depot-Grundlagen“).
 
 - **2026-12-19 vormittags (Depots, Welle 2 und 3):** Vier Tasks auf `main`, nicht deployt, nicht gepusht, für Roman
   nichts sichtbar (keine UI). Welle 2: banking-import-g8j9q (MT535-Leser und `judgeHoldings`, PASS Iteration 1, ohne
