@@ -1,7 +1,7 @@
 ---
 id: banking-import-g8j9q
 title: "MT535 lesen: Depotbestand (Positionen mit ISIN, Stückzahl, Kurs, Kurszeitpunkt, Wert, Einstand) aus dem rohen Dokument der Bank"
-status: backlog
+status: todo
 type: feature
 context: banking-import
 created: 2026-12-18

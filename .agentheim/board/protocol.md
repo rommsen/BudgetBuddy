@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-19 07:17 -- Modeling / Promoted: ledger-k4v9p - "Salden je Monatsende (Kontrollsumme) ohne Konten außerhalb des Budgets"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-19 07:17 -- Modeling / Promoted: budgeting-wbvzn - "Ein Übertrag über die Budget-Grenze wirkt im Budget: ins Konto außerhalb ist eine Ausgabe mit frei wählbarer Kategorie, zurück eine Einnahme nach „Zu verteilen“"
+
+**Type:** Modeling / Promote
+**BC:** budgeting
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-19 07:17 -- Modeling / Promoted: banking-import-g8j9q - "MT535 lesen: Depotbestand (Positionen mit ISIN, Stückzahl, Kurs, Kurszeitpunkt, Wert, Einstand) aus dem rohen Dokument der Bank"
+
+**Type:** Modeling / Promote
+**BC:** banking-import
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-19 00:15 -- Work session ended
 
 **Type:** Work / Session end
