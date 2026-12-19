@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-19 nachmittags. Zuletzt deployt am 2026-12-18 17:21 auf Romans Auftrag (Stand 7f059f3c, über
+Zuletzt aktualisiert: 2026-12-19 spät. Zuletzt deployt am 2026-12-18 17:21 auf Romans Auftrag (Stand 7f059f3c, über
 `scripts/deploy.sh`, Sweeps 63/63 grün): design-system-r7e1m, design-system-f7pe3, factsheets-f5rb3 samt Review-Fixes und
 das Label „Steckbriefe“ (fd898965); Messzeilen gesichert (27 Zeilen,
 `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261218-1721.log`), alle Container healthy, Egress des Sidecars nur
@@ -35,6 +35,21 @@ ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestand
 gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. Sweeps grün (fail 0), alle Container
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
+
+- **2026-12-19 spät (YNAB-Rückbau 1 von 5, ADR 0119):** Skizze ledger-qj7tk (Depot-Ansicht) von Roman freigegeben
+  (8d0890f4). ADR 0119 angenommen, fünf Rückbau-Tasks als Kette angelegt, Zählung der Produktion ohne Altlasten.
+  ynab-sync-km6rx (Einstellungen und Client ohne YNAB) integriert (a1f9ebac), Verifier PASS erst in Iteration 3 (1 und 2
+  FAIL nur wegen veralteter README-Sätze, Code und Gate von Anfang an grün). Neu: `BookingSettingsApi`, Karte „Konten“
+  immer oben, kein Schalter „ohne YNAB“ im Client, der erste Serverstart löscht `ynab_token` und
+  `ynab_default_budget_id` hinter einer Marke. Review-Lauf (review-backend, review-frontend, review-design,
+  review-tests): 22 behoben (40e528c4, 391eadda, a98a5363, 7df1b4ba), 5 in Kann-Sammlungen, 3 verworfen. Gate VERIFY: PASS
+  (dotnet 7717, node 540; weniger als vorher, weil die Tests nur für YNAB-Wege mit der Task gefallen sind). learn-Lauf
+  (von Roman freigegeben): die vier offenen Rückbau-Tasks tragen ein Kriterium „Abschluss-Suche über alle READMEs“
+  (9a6a8e89), der Wächter dafür ist infrastructure-p8pt8 im Backlog. Prüfliste: Gruppe „YNAB-Rückbau 1 von 5“, zwei
+  Punkte. Nicht deployt, nicht gepusht. Vor dem Deploy `scripts/backup-db.sh backup` (löscht Zeilen aus `settings`);
+  Hinweis aus dem Review: das YNAB-Token in YNAB selbst zu widerrufen, entscheidet Roman.
+  **Nächster Schritt:** banking-import-h71zn (Import-Teile aus YnabClient in ein BB-Modul) nach `todo/` und bauen,
+  danach ledger-cmd1j, budgeting-tehy1, ynab-sync-h9s8f, je mit Review-Lauf.
 
 - **2026-12-19 nachmittags (partielle Zugriffe):** Aus einer inquire-Bestandsaufnahme (`Option.get`, `.Value` auf
   Optionen, `List.find`, `List.head` mit Guard an anderer Stelle) drei Tasks, eine Welle, alle PASS in Iteration 1, auf
