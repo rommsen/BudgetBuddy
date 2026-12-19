@@ -107,3 +107,6 @@ related_research: [depots-neben-budget-2026-12-18, consors-depot-und-kursquellen
 - `research/depots-neben-budget-2026-12-18.md`, `research/consors-depot-und-kursquellen-2026-12-18.md`.
 - Nachträge im selben Zug (umgesetzt mit `ledger-d3p7v`): ADR 0016 (Punkt 1, 6, 11), ADR 0102 Punkt 2 (Endpunkt
   `/v1/holdings`), ADR 0103 (Reihenfolge Konten, Depots, Comdirect), ADR 0114 Punkt 1 (Depot-Konten mit Bankstand).
+
+## Nachtrag 2026-12-19 (ADR 0118)
+Punkt 8: der Zielschlüssel eines Übertrags ist die Kassenbuch-Konto-Id (ADR 0118); ein Übertrag auf ein BB-eigenes Konto geht nur ohne YNAB-Ziel. Ob ein Übertrag aus dem Budget in ein Konto außerhalb eine Kategorie bekommt und wie, ist offen (Roman 2026-12-19: später entscheiden, vermerkt in ledger-zjh7n).
