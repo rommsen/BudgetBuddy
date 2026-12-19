@@ -42,6 +42,8 @@ type SidecarError =
     | IngOrderRejected of codes: string list
     /// Der Umsatzabruf fand das Konto nicht (`accountFound: false`).
     | IngAccountNotFound
+    /// Der Depotabruf fand das Depot nicht (`depotFound: false` ohne Ablehnung im Auftrag).
+    | IngDepotNotFound
     /// Der Dienst selbst war nicht erreichbar (Verbindung abgelehnt, Name unbekannt).
     | SidecarUnreachable
     /// Antwort nicht lesbar oder unerwarteter Status (404, 500, andere). Die Seite sieht nur den Status;
@@ -191,6 +193,22 @@ let judgeStatements (status: int) (body: string) : Result<IngStatements, Sidecar
         try Ok { Documents = documents |> List.map Convert.FromBase64String; Balance = balance }
         with :? FormatException -> Error (unreadable status)
 
+let private holdingsPayload : Decoder<bool * string list> =
+    Decode.object (fun get ->
+        get.Required.Field "depotFound" Decode.bool, get.Required.Field "parts" (Decode.list Decode.string))
+
+/// Urteil über eine Antwort von `POST /v1/holdings` (ADR 0117 Punkt 4): die MT535-Teile als Bytes aus Base64,
+/// unverändert und in Reihenfolge; `Mt535.readParts` liest sie als Latin-1. Eine 9xxx im Auftrag ist eine Ablehnung
+/// (`IngOrderRejected`), auch wenn `depotFound` dann `false` ist; nur ohne Ablehnung heißt `false`, dass die ING das
+/// Depot unter diesen Zugangsdaten nicht kennt. Ein Aufrufer kommt erst mit banking-import-rrvwj.
+let judgeHoldings (status: int) (body: string) : Result<byte[] list, SidecarError> =
+    match judgeAnswer status body holdingsPayload with
+    | Error error -> Error error
+    | Ok (false, _) -> Error IngDepotNotFound
+    | Ok (true, parts) ->
+        try Ok (parts |> List.map Convert.FromBase64String)
+        with :? FormatException -> Error (unreadable status)
+
 /// Bereitschaft des Dienstes (`GET /health`), ohne Bankkontakt.
 type SidecarHealth =
     | SidecarReady
@@ -294,6 +312,7 @@ let sidecarErrorText (error: SidecarError) : string =
     | IngProductIdMissing -> "Dem FinTS-Dienst fehlt die Produktnummer. Sie gehört in die .env des Servers."
     | IngOrderRejected codes -> $"Die ING hat den Auftrag abgelehnt (Code {joinCodes codes})."
     | IngAccountNotFound -> "Die ING kennt das Konto unter diesen Zugangsdaten nicht."
+    | IngDepotNotFound -> "Die ING kennt das Depot unter diesen Zugangsdaten nicht."
     | SidecarUnreachable -> "Der FinTS-Dienst auf dem Server antwortet nicht."
     | IngResponseInvalid (status, None) -> $"Antwort des FinTS-Dienstes nicht lesbar (HTTP {status})."
     | IngResponseInvalid (status, Some _) -> $"Der FinTS-Dienst meldet einen Fehler (HTTP {status})."

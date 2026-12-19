@@ -40,6 +40,7 @@
     <Compile Include="Budgeting/CategoryList.fs" />
     <Compile Include="ComdirectClient.fs" />
     <Compile Include="Ing/Camt052.fs" />
+    <Compile Include="Ing/Mt535.fs" />
     <Compile Include="Ing/IngImportKey.fs" />
     <Compile Include="BankConnectionStore.fs" />
     <Compile Include="BankConnection.fs" />
