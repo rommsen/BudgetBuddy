@@ -262,8 +262,7 @@ let private targetStatus (category: BudgetCategory) =
     ]
 
 /// Das Target gegenüber YNAB (budgeting-e2z7v): gelb "Nicht in YNAB" mit Grund und "Erneut senden" (ADR 0087
-/// Nachtrag), darunter gedämpft, was YNAB nicht zeigt, und an einem pausierten Target "In YNAB nicht gesnoozt"
-/// (nicht, wenn BB ohne YNAB läuft).
+/// Nachtrag), darunter gedämpft, was YNAB nicht zeigt.
 /// Was erscheint, sagt `targetYnabHints`.
 let private targetYnabView (model: Model) (category: BudgetCategory) (dispatch: Msg -> unit) =
     let hints = Components.Budget.TargetEdit.targetYnabHints category
