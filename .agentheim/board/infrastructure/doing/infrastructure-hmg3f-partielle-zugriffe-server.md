@@ -1,7 +1,7 @@
 ---
 id: infrastructure-hmg3f
 title: Partielle Zugriffe im Server durch Pattern Matching ersetzen, wo der Guard nicht am Zugriff steht
-status: todo
+status: doing
 type: chore
 context: infrastructure
 created: 2026-12-19
