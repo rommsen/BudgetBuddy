@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 4
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 70
+- **Doing:** 0
+- **Done:** 71
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **infrastructure-wjwqv** — "`IsSome` plus `.Value` und ausgelagerte Guards im Client durch Pattern Matching ersetzen" (chore) — `doing/infrastructure-wjwqv-partielle-zugriffe-client.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **infrastructure-wjwqv** — "`IsSome` plus `.Value` und ausgelagerte Guards im Client durch Pattern Matching ersetzen" (chore) — `done/infrastructure-wjwqv-partielle-zugriffe-client.md`
 - **infrastructure-hmg3f** — Partielle Zugriffe im Server durch Pattern Matching ersetzen, wo der Guard nicht am Zugriff steht (chore) — `done/infrastructure-hmg3f-partielle-zugriffe-server.md`
 - **infrastructure-gc8t7** — Rule für partielle Zugriffe, auf die review-backend und review-frontend verweisen, damit Worker sie vermeiden und Reviews sie melden (chore) — `done/infrastructure-gc8t7-review-agents-partielle-zugriffe.md`
 - **infrastructure-k7t3q** — Skizzen dürfen die Arbitrary-Schriftgrößen der Typografie-Skala aus Tokens.fs tragen (feature) — `done/infrastructure-k7t3q-skizzen-schriftgroessen-aus-tokens.md`

@@ -452,6 +452,7 @@ let private payeeLabelTests =
             let entry = entryView (accountId 1) (DateTime(2026, 3, 10)) "Rewe"
             Expect.equal (payeeLabel entry) "Rewe" "Name"
             Expect.equal (payeeLabel { entry with Payee = None }) "ohne Payee" "Platzhalter"
+            Expect.equal (payeeLabel { entry with Payee = Some "" }) "ohne Payee" "Leer zeigt den Platzhalter"
         }
     ]
 

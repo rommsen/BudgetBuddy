@@ -3935,7 +3935,8 @@ let categoryChangeHint
         |> Option.map (fun before ->
             let label = $"{before.GroupName}: {before.Name}"
             if sameMonth entryDate today then
-                let after = shifted |> List.find (fun c -> c.Id = before.Id)
+                // `shiftAvailable` arbeitet per `List.map`, die Kategorie fehlt dort nie; sonst gilt der alte Stand.
+                let after = shifted |> List.tryFind (fun c -> c.Id = before.Id) |> Option.defaultValue before
                 { Label = label; OldText = before.Available |> Option.map text; NewText = after.Available |> Option.map text }
             else
                 { Label = label; OldText = None; NewText = None })

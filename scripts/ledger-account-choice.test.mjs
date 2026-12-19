@@ -65,6 +65,12 @@ test("[flow:konto-wechseln] Handy: Feld zeigt Konto und Saldo, Sheet listet alle
   const { context, page } = await openPage(412, 915);
   const field = page.getByTestId("ledger-account-field");
   await field.waitFor();
+  // `Button.view` mit `AriaExpanded`, ohne `Title` und `AriaLabel` (infrastructure-wjwqv; den Gegenfall prüft
+  // `budget-page.test.mjs` am Knopf „Suche leeren“).
+  const filterButton = page.getByTestId("ledger-handy-filters").getByRole("button", { name: "Filter", exact: true });
+  assert.equal(await filterButton.getAttribute("aria-expanded"), "false");
+  assert.equal(await filterButton.getAttribute("title"), null, "kein title");
+  assert.equal(await filterButton.getAttribute("aria-label"), null, "kein aria-label");
   assert.match(await field.innerText(), /Konto/);
   assert.match(await field.innerText(), new RegExp(accountsFixture.Accounts[0].Name));
   await page.getByTestId("ledger-account-field-balance").waitFor();
