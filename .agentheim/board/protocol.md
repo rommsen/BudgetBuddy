@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-19 21:34 -- Batch started: [ynab-sync-km6rx]
+
+**Type:** Work / Batch start
+**Tasks:** ynab-sync-km6rx - "YNAB-Rückbau 1: Einstellungen und Client ohne YNAB. Konten und Kategorien aus YnabApi in ein BB-Interface, Token, Budget, Umschalten und „ohne YNAB“ aus Vertrag, Server und Client entfernen, Fixtures auf den Stand ohne YNAB"
+**Parallel:** scoped — Roman nannte ynab-sync-km6rx; die Kette banking-import-h71zn, ledger-cmd1j, budgeting-tehy1, ynab-sync-h9s8f folgt einzeln nach jeder Integration
+
+---
+
 ## 2026-12-19 21:27 -- Modeling / Promoted: ynab-sync-km6rx - "YNAB-Rückbau 1: Einstellungen und Client ohne YNAB. Konten und Kategorien aus YnabApi in ein BB-Interface, Token, Budget, Umschalten und „ohne YNAB“ aus Vertrag, Server und Client entfernen, Fixtures auf den Stand ohne YNAB"
 
 **Type:** Modeling / Promote
