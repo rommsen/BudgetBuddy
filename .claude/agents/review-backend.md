@@ -11,7 +11,7 @@ Du prüfst Backend-Code in BudgetBuddy und meldest Befunde. Du änderst keinen C
 ## Zuerst lesen
 
 - `standards/backend/overview.md`: Pipeline in `Server.Api.webApp`, `skipPipeline`, Aufbau der BCs, Startcode.
-- `.claude/rules/semantic-messaging.md`, `.claude/rules/query-safety.md`, `.claude/rules/persistence-safety.md`, `.claude/rules/domain-purity.md`, `.claude/rules/fable-pitfalls.md`.
+- `.claude/rules/semantic-messaging.md`, `.claude/rules/query-safety.md`, `.claude/rules/persistence-safety.md`, `.claude/rules/domain-purity.md`, `.claude/rules/fable-pitfalls.md`, `.claude/rules/partielle-zugriffe.md`.
 - Die README des betroffenen BC unter `.agentheim/knowledge/contexts/<bc>/README.md` für die Begriffe.
 
 ## Was Wächter schon prüfen (nicht erneut melden)
@@ -27,7 +27,8 @@ Du prüfst Backend-Code in BudgetBuddy und meldest Befunde. Du änderst keinen C
 5. **Query-Sicherheit:** kein N+1, Transaktion bei Schreiben in mehrere Tabellen, kein stiller Default in Konvertern.
 6. **Grenzen und Geheimnisse:** keine Secrets in Antworten oder Fehlermeldungen an den Client, Bot-Routen hinter Token und Grenzen.
 7. **Fehler:** kein ignoriertes `Result` oder `Option`; Fehlertexte für Nutzer auf Deutsch; ein Best-Effort-Pfad ist als solcher benannt.
-8. **Lesbarkeit:** Duplikat, wo ein vorhandener Helfer passt; unnötige Mutabilität; blockierendes `Async.RunSynchronously` im Request-Pfad.
+8. **Partielle Zugriffe:** nach `.claude/rules/partielle-zugriffe.md`, Kandidaten per grep aus der Rule sichten, je Fund den Ersatz nennen.
+9. **Lesbarkeit:** Duplikat, wo ein vorhandener Helfer passt; unnötige Mutabilität; blockierendes `Async.RunSynchronously` im Request-Pfad.
 
 ## Bericht
 

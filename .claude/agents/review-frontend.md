@@ -11,7 +11,7 @@ Du prüfst Frontend-Code in BudgetBuddy und meldest Befunde. Du änderst keinen 
 ## Zuerst lesen
 
 - Die README des betroffenen BC unter `.agentheim/knowledge/contexts/<bc>/README.md` für die Begriffe.
-- `.claude/rules/elmish-state.md`, `.claude/rules/fable-pitfalls.md`, `.claude/rules/css-animation-safety.md`.
+- `.claude/rules/elmish-state.md`, `.claude/rules/fable-pitfalls.md`, `.claude/rules/css-animation-safety.md`, `.claude/rules/partielle-zugriffe.md`.
 - `standards/frontend/styleguide.md` Abschnitt 7 (projektweite Interaktionsmuster).
 - Aufbau: `src/Client/State.fs` und `src/Client/View.fs` als Wurzel, je Seite `src/Client/Components/<Seite>/` mit `Types.fs`, `State.fs`, `View.fs`. `RemoteData` und seine Helfer in `src/Client/Types.fs`, Wiederholung in `src/Client/Retry.fs`.
 
@@ -27,7 +27,8 @@ Du prüfst Frontend-Code in BudgetBuddy und meldest Befunde. Du änderst keinen 
 4. **Ladeantwort-Bindung:** eine späte Antwort darf keinen neueren Zustand überschreiben. Wo Eingaben schnell aufeinander folgen, prüft die Antwort ihre Version oder Anfrage-Id (Vorbild `SessionReadVersion` in `src/Client/Components/Fetch/State.fs`).
 5. **Komponenten:** UI aus `src/Client/DesignSystem/`, kein Inline-Nachbau vorhandener Komponenten. Listenelemente mit `prop.key`.
 6. **Fable-Fallen:** `int64` und Formatierung wie in `.claude/rules/fable-pitfalls.md`.
-7. **Lesbarkeit:** lange `update`-Zweige in Helfer ziehen, wiederholte View-Teile in Funktionen, keine toten `Msg`-Fälle.
+7. **Partielle Zugriffe:** nach `.claude/rules/partielle-zugriffe.md`, Kandidaten per grep aus der Rule sichten, je Fund den Ersatz nennen.
+8. **Lesbarkeit:** lange `update`-Zweige in Helfer ziehen, wiederholte View-Teile in Funktionen, keine toten `Msg`-Fälle.
 
 ## Bericht
 

@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 4
 - **Todo:** 0
-- **Doing:** 3
-- **Done:** 68
+- **Doing:** 2
+- **Done:** 69
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,13 +22,13 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **infrastructure-gc8t7** — Rule für partielle Zugriffe, auf die review-backend und review-frontend verweisen, damit Worker sie vermeiden und Reviews sie melden (chore) — `doing/infrastructure-gc8t7-review-agents-partielle-zugriffe.md`
 - **infrastructure-wjwqv** — "`IsSome` plus `.Value` und ausgelagerte Guards im Client durch Pattern Matching ersetzen" (chore) — `doing/infrastructure-wjwqv-partielle-zugriffe-client.md`
 - **infrastructure-hmg3f** — Partielle Zugriffe im Server durch Pattern Matching ersetzen, wo der Guard nicht am Zugriff steht (chore) — `doing/infrastructure-hmg3f-partielle-zugriffe-server.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **infrastructure-gc8t7** — Rule für partielle Zugriffe, auf die review-backend und review-frontend verweisen, damit Worker sie vermeiden und Reviews sie melden (chore) — `done/infrastructure-gc8t7-review-agents-partielle-zugriffe.md`
 - **infrastructure-k7t3q** — Skizzen dürfen die Arbitrary-Schriftgrößen der Typografie-Skala aus Tokens.fs tragen (feature) — `done/infrastructure-k7t3q-skizzen-schriftgroessen-aus-tokens.md`
 - **infrastructure-xwkss** — Vergleich Skizze gegen BB per Skript, je data-testid und Breite Klassen und berechnete Stile, für Worker und Verifier (feature) — `done/infrastructure-xwkss-skizzen-vergleich-per-skript.md`
 - **infrastructure-wva2t** — Skizzen als HTML mit BBs gebautem CSS im Repo, damit der Worker sie nur noch nach Feliz überträgt und der Abgleich per Skript läuft (feature) — `done/infrastructure-wva2t-skizzen-als-html-mit-bb-css.md`
