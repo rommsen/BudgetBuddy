@@ -202,7 +202,6 @@ test("[flow:nach-ohne-ynab] Auf keiner Seite steht YNAB, die Konten bleiben änd
   const card = page.locator('[data-testid="settings-accounts-card"]');
   // Die Felder stehen in der Folge Import-Konto, Konto für Neue Buchung.
   await card.getByText("Konto für Neue Buchung", { exact: true }).waitFor();
-  assert.equal(await page.locator("[data-without-ynab]").count(), 0, "keine Zeile „Ohne YNAB seit …“");
   const quickAddSelect = card.locator("select").nth(1);
   await expectNoYnab(page, "Einstellungen");
   assert.equal(await quickAddSelect.inputValue(), CASH_ACCOUNT, "gespeichertes Konto vorgewählt");

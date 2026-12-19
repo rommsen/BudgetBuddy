@@ -1860,3 +1860,32 @@ let comdirectIdentityEncryptionWiringTests =
             Expect.isFalse (isComdirectIdentityEncryptionWired $"{init}\n{run}\n{call}") "nach app.Run"
             Expect.isFalse (isComdirectIdentityEncryptionWired $"{init}\n// {call}\n{run}") "nur im Kommentar"
     ]
+
+// ============================================================================
+// YNAB-Token und Standard-Budget beim Start löschen (ynab-sync-km6rx)
+// ============================================================================
+
+/// `Program.fs` löscht nach `Persistence.initializeDatabase` und vor `app.Run` einmal YNAB-Token und Standard-Budget
+/// aus `settings`. Das Verhalten (Marke, zweiter Start) prüft `SettingsSecretsTests.fs`, hier nur der Anschluss.
+let isYnabSecretsRemovalWired (program: string) : bool =
+    Regex.IsMatch(
+        fst (lex program),
+        @"Persistence\.initializeDatabase\s*\(\s*\)[\s\S]*?Persistence\.Settings\.removeStoredYnabSecrets\s*\(\s*\)[\s\S]*?app\.Run\s*\(")
+
+[<Tests>]
+let ynabSecretsRemovalWiringTests =
+    testList "Struktur-Wächter: der Serverstart löscht YNAB-Token und Standard-Budget (ynab-sync-km6rx)" [
+        testCase "Program.fs löscht die YNAB-Einstellungen nach dem Anlegen der Datenbank" <| fun () ->
+            let program = serverSources "Program.fs" |> List.exactlyOne |> snd
+            Expect.isTrue (isYnabSecretsRemovalWired program) "sonst bleibt das YNAB-Token in der Datenbank liegen"
+
+        testCase "Gegenbeweis: fehlender, zu früher, zu später oder auskommentierter Aufruf wird erkannt" <| fun () ->
+            let init = "Persistence.initializeDatabase()"
+            let call = "Persistence.Settings.removeStoredYnabSecrets ()"
+            let run = "app.Run()"
+            Expect.isTrue (isYnabSecretsRemovalWired $"{init}\n{call}\n{run}") "richtig"
+            Expect.isFalse (isYnabSecretsRemovalWired $"{init}\n{run}") "fehlt"
+            Expect.isFalse (isYnabSecretsRemovalWired $"{call}\n{init}\n{run}") "vor dem Anlegen der Datenbank"
+            Expect.isFalse (isYnabSecretsRemovalWired $"{init}\n{run}\n{call}") "nach app.Run"
+            Expect.isFalse (isYnabSecretsRemovalWired $"{init}\n// {call}\n{run}") "nur im Kommentar"
+    ]

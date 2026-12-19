@@ -84,13 +84,18 @@ let ledgerCategoriesAwaitSettingsTests =
             Expect.isEmpty (dispatched cmd) "Die laufende Abfrage wird nicht verdoppelt"
         }
 
-        test "Nach dem Warten löst SettingsLoaded (Ok) mit Budget ein LoadCategories aus, auch wenn Categories Loading ist" {
-            let waiting, _ = requestCategories (Failure "x")
-            let _, cmd = State.update (SettingsMsg (Components.Settings.Types.SettingsLoaded (Ok loadedSettings))) waiting
-            Expect.contains (dispatched cmd) loadCategoriesMsg "LoadCategories startet"
+        // ynab-sync-t62zr: kamen die Settings ohne YNAB oder ohne Standard-Budget an, während die Kategorien warteten,
+        // endete das Warten in einem Fehler (ledger-vq2g8). Die Einstellungen kennen kein YNAB mehr (ynab-sync-km6rx):
+        // jede gelesene Einstellung startet `LoadCategories`, aus jedem Ausgangszustand des Wartens.
+        test "Nach dem Warten lösen gelesene Settings ein LoadCategories aus, ohne Fehler" {
+            for label, before in [ "nach einem Fehler", Failure "x"; "noch nicht gefragt", NotAsked ] do
+                let waiting, _ = requestCategories before
+                let m, cmd = State.update (SettingsMsg (Components.Settings.Types.SettingsLoaded (Ok loadedSettings))) waiting
+                Expect.contains (dispatched cmd) loadCategoriesMsg $"{label}: LoadCategories startet"
+                Expect.equal m.Ledger.Categories Loading $"{label}: kein Fehler"
         }
 
-        test "Mit Settings Success führt LoadCategories zum Abruf getCategories und beendet das Warten, mit und ohne YNAB-Budget" {
+        test "Mit Settings Success führt LoadCategories zum Abruf getCategories und beendet das Warten" {
             // ledger-r8h19: vorher am Quelltext von State.fs geprüft. Jetzt über den Port
             // `GetCategories` (Cmd über Lambda, Doktrin Punkt 1).
             // ynab-sync-t62zr: die Kategorien kommen aus BBs Kategorienliste; ohne YNAB oder ohne Standard-Budget
@@ -101,19 +106,18 @@ let ledgerCategoriesAwaitSettingsTests =
                   GroupName = "Alltag"
                   Available = None
                   Hidden = false }
-            for label, settings in [ "geladen", loadedSettings ] do
-                let calls = ref 0
-                let ports : UpdatePorts =
-                    { GetCategories = (fun () -> async { System.Threading.Interlocked.Increment calls |> ignore; return Ok [ category ] })
-                      LoadFactsheetOverview = fun () -> async { return Error "nicht gefragt" } }
-                let b = baseModel Ledger
-                let waiting = { b with Ledger = { b.Ledger with Categories = Loading; CategoriesAwaitSettings = true } }
-                let m, cmd = waiting |> withSettings (Success settings) |> State.updateWith ports loadCategoriesMsg
-                Expect.isFalse m.Ledger.CategoriesAwaitSettings $"{label}: Warten endet mit dem Abruf"
-                Expect.equal m.Ledger.Categories Loading $"{label}: Kategorien laden"
-                let msg, _ = Tests.CmdTiming.firstDispatchedAfter 3000 cmd
-                Expect.equal msg (LedgerMsg (Components.Ledger.Types.CategoriesLoaded (1, Ok [ category ]))) $"{label}: die Antwort des Abrufs kommt an"
-                Expect.equal calls.Value 1 $"{label}: getCategories genau einmal"
+            let calls = ref 0
+            let ports : UpdatePorts =
+                { GetCategories = (fun () -> async { System.Threading.Interlocked.Increment calls |> ignore; return Ok [ category ] })
+                  LoadFactsheetOverview = fun () -> async { return Error "nicht gefragt" } }
+            let b = baseModel Ledger
+            let waiting = { b with Ledger = { b.Ledger with Categories = Loading; CategoriesAwaitSettings = true } }
+            let m, cmd = waiting |> withSettings (Success loadedSettings) |> State.updateWith ports loadCategoriesMsg
+            Expect.isFalse m.Ledger.CategoriesAwaitSettings "Warten endet mit dem Abruf"
+            Expect.equal m.Ledger.Categories Loading "Kategorien laden"
+            let msg, _ = Tests.CmdTiming.firstDispatchedAfter 3000 cmd
+            Expect.equal msg (LedgerMsg (Components.Ledger.Types.CategoriesLoaded (1, Ok [ category ]))) "die Antwort des Abrufs kommt an"
+            Expect.equal calls.Value 1 "getCategories genau einmal"
         }
 
         test "Nach dem Warten setzt SettingsLoaded (Error) die Kategorien auf Failure" {
@@ -123,17 +127,6 @@ let ledgerCategoriesAwaitSettingsTests =
             | Failure text -> Expect.stringContains text "Einstellungen konnten nicht geladen werden" "Fehlertext"
             | other -> failtestf "Failure erwartet, war %A" other
             Expect.isFalse m.Ledger.CategoriesAwaitSettings "Warten beendet"
-        }
-
-        // ynab-sync-t62zr: kamen die Settings ohne YNAB oder ohne Standard-Budget an, während die Kategorien warteten,
-        // endete das Warten in einem Fehler (ledger-vq2g8). Die Einstellungen kennen kein YNAB mehr (ynab-sync-km6rx):
-        // jede gelesene Einstellung startet `LoadCategories`.
-        test "Nach dem Warten lösen gelesene Settings ein LoadCategories aus, ohne Fehler" {
-            for label, settings in [ "geladen", loadedSettings ] do
-                let waiting, _ = requestCategories NotAsked
-                let m, cmd = State.update (SettingsMsg (Components.Settings.Types.SettingsLoaded (Ok settings))) waiting
-                Expect.contains (dispatched cmd) loadCategoriesMsg $"{label}: LoadCategories startet"
-                Expect.equal m.Ledger.Categories Loading $"{label}: kein Fehler"
         }
 
         test "Der Tab Regeln lädt seine Kategorien mit gelesenen Settings über getCategories" {
