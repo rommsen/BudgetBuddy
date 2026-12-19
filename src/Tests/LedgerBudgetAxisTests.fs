@@ -2,7 +2,7 @@ module Tests.LedgerBudgetAxisTests
 
 // ledger-r1w23, ADR 0117 Punkt 1: die Budget-Achse am Konto (im Budget oder außerhalb). Migration der Spalte
 // `on_budget`, Rundlauf über `ledger_accounts`, Kontostand und Bankvergleich unverändert, ein Konto außerhalb fehlt in
-// der Aktivität je Kategorie, die Lesesichten tragen die Achse. Die Jahre 2061 und 2062 gehören nur diesen Tests.
+// der Aktivität je Kategorie, die Lesesichten tragen die Achse. Die Jahre 2062 und 2064 gehören nur diesen Tests (2061 gehört LedgerMonthFlowTests).
 // Alle Zahlen und Namen sind erfunden.
 
 open System
@@ -107,7 +107,7 @@ let migrationTests =
 
 [<Tests>]
 let storedAxisTests =
-    // Geteilt: die In-Memory-DB (`TestGroups.InMemoryDb`); Isolation über frische Konto-Ids und die Jahre 2061/2062.
+    // Geteilt: die In-Memory-DB (`TestGroups.InMemoryDb`); Isolation über frische Konto-Ids und die Jahre 2062/2064.
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Budget-Achse: Konto im Kassenbuch (SQLite)" [
         testCase "ein Konto außerhalb und eines im Budget kommen mit ihrer Achse zurück" <| fun () ->
@@ -129,9 +129,9 @@ let storedAxisTests =
             saveAccount outside |> run
             saveAccount inside |> run
             for a in [ outside; inside ] do
-                seedObserved (observed a.Id (utc 2061 3 4) 120m None) |> ignore
-                seedObserved (observed a.Id (utc 2061 3 9) -20.5m None) |> ignore
-                saveBankBalance a.Id { Amount = eur 110m; ObservedAt = utc 2061 3 10 } |> run
+                seedObserved (observed a.Id (utc 2064 3 4) 120m None) |> ignore
+                seedObserved (observed a.Id (utc 2064 3 9) -20.5m None) |> ignore
+                saveBankBalance a.Id { Amount = eur 110m; ObservedAt = utc 2064 3 10 } |> run
 
             Expect.equal (balanceOf outside.Id) (Some (eur 99.5m)) "Stand außerhalb ist die Summe der Buchungen"
             Expect.equal (balanceOf inside.Id) (Some (eur 99.5m)) "Stand im Budget ist die Summe der Buchungen"
@@ -153,35 +153,35 @@ let storedAxisTests =
             saveAccount inside |> run
             let categoryId = Guid.NewGuid()
             let category = Some { CategoryId = YnabCategoryId categoryId; CategoryName = "Kategorie R1w23" }
-            seedObserved (observed inside.Id (utc 2061 5 6) -30m category) |> ignore
-            seedObserved (observed outside.Id (utc 2061 5 7) -500m category) |> ignore
+            seedObserved (observed inside.Id (utc 2064 5 6) -30m category) |> ignore
+            seedObserved (observed outside.Id (utc 2064 5 7) -500m category) |> ignore
             // Ein Konto ohne Zeile in `ledger_accounts` zählt wie bisher mit.
-            seedObserved (observed (LedgerAccountId (Guid.NewGuid())) (utc 2061 5 8) -4m category) |> ignore
+            seedObserved (observed (LedgerAccountId (Guid.NewGuid())) (utc 2064 5 8) -4m category) |> ignore
 
             let activity =
-                Ledger.QueryHandlers.getMonthlyActivityByCategory [ categoryId ] [ DateTime(2061, 5, 1) ] |> run
+                Ledger.QueryHandlers.getMonthlyActivityByCategory [ categoryId ] [ DateTime(2064, 5, 1) ] |> run
             Expect.equal
                 (Map.tryFind categoryId activity)
-                (Some [ DateTime(2061, 5, 1), eur -34m ])
+                (Some [ DateTime(2064, 5, 1), eur -34m ])
                 "nur die Buchungen im Budget"
 
         // Review-Fund zu ledger-r1w23: die Verlaufs-Aktivität einer Kategorie (Budgeting, `LoadMonthlyActivity`) und
         // das Kategorie-Detail zählten Buchungen auf einem Konto außerhalb des Budgets noch mit.
         testCase "eine Buchung auf einem Konto außerhalb fehlt in der Monats-Aktivität einer Kategorie" <| fun () ->
             initialize ()
-            let categoryId, _, _ = seedThreeBookings (utc 2061 6 6)
+            let categoryId, _, _ = seedThreeBookings (utc 2064 6 6)
 
             let activity =
-                Ledger.QueryHandlers.getCategoryMonthlyActivity (YnabCategoryId categoryId) [ DateTime(2061, 6, 1) ]
+                Ledger.QueryHandlers.getCategoryMonthlyActivity (YnabCategoryId categoryId) [ DateTime(2064, 6, 1) ]
                 |> run
-            Expect.equal activity [ DateTime(2061, 6, 1), eur -34m ] "nur die Buchungen im Budget"
+            Expect.equal activity [ DateTime(2064, 6, 1), eur -34m ] "nur die Buchungen im Budget"
 
         testCase "eine Buchung auf einem Konto außerhalb fehlt im Kategorie-Detail" <| fun () ->
             initialize ()
-            let categoryId, inside, unknownAccount = seedThreeBookings (utc 2061 7 6)
+            let categoryId, inside, unknownAccount = seedThreeBookings (utc 2064 7 6)
 
             let rows =
-                Ledger.QueryHandlers.getCategoryMonthEntries (YnabCategoryId categoryId) (DateTime(2061, 7, 1)) |> run
+                Ledger.QueryHandlers.getCategoryMonthEntries (YnabCategoryId categoryId) (DateTime(2064, 7, 1)) |> run
             let (LedgerAccountId insideId) = inside.Id
             let (LedgerAccountId unknownId) = unknownAccount
             Expect.equal

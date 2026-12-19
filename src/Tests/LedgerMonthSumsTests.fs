@@ -79,6 +79,21 @@ let ledgerMonthSumsTests =
             let result = Ledger.QueryHandlers.getUncategorizedByMonth [ month 2043 3; month 2043 4 ] |> run
             Expect.equal result [ month 2043 3, eur -10m; month 2043 4, eur 0m ] "nur die unkategorisierte Buchung"
 
+        // Review-Fund nach budgeting-wbvzn: die Kandidaten luden jeden Übertrag ohne Kategorie, auch ohne Konto außerhalb
+        // des Budgets, wo er nie zählt. Ohne Schalter bleibt die Abfrage wie vor wbvzn.
+        testCase "Ein Übertrag ohne Kategorie ist nur mit dem Schalter für Überträge ein Kandidat des Unkategorisierten" <| fun () ->
+            initialize ()
+            let plain = seedObserved (observed (utc 2043 2 10) -10m)
+            let transfer =
+                seedObserved
+                    { observed (utc 2043 2 12) -200m with
+                        TransferAccountId = Some (YnabAccountId (Guid.NewGuid()))
+                        TransferYnabTransactionId = Some "gegenbuchung-w3n8d-kandidat" }
+            let candidates withTransfers =
+                loadUncategorizedCandidates withTransfers (utc 2043 2 1) (utc 2043 2 28) |> run |> List.map (fun e -> e.Id) |> Set.ofList
+            Expect.equal (candidates false) (Set.ofList [ plain ]) "ohne Schalter nur die Buchung ohne Kategorie"
+            Expect.equal (candidates true) (Set.ofList [ plain; transfer ]) "mit Schalter auch der Übertrag"
+
         testCase "Eine unkategorisierte Split-Zeile zählt mit ihrem Anteil, eine in YNAB gelöschte Buchung nicht" <| fun () ->
             initialize ()
             let food = category "Kategorie B W3n8d"
@@ -195,7 +210,7 @@ let singleCallTests =
             let load first last =
                 async {
                     calls.Add((first, last))
-                    return []
+                    return BudgetBoundary.empty, []
                 }
             let result =
                 Ledger.QueryHandlers.getUncategorizedByMonthWith load [ DateTime(2043, 6, 15); month 2043 4; month 2043 5 ]
@@ -239,14 +254,14 @@ let uncategorizedCountTests =
             let splitEntry =
                 entryOf { observed (utc 2043 7 3) -10m with Splits = [ split Uncategorized -3m; split (ToCategory (food.CategoryId, food.CategoryName)) -5m; split Uncategorized -2m ] }
             let plain = entryOf (observed (utc 2043 7 9) -4m)
-            Expect.equal (Ledger.QueryHandlers.monthlyUncategorizedCount [ month 2043 7 ] [ splitEntry; plain ]) [ month 2043 7, 2 ] "zwei Buchungen"
+            Expect.equal (Ledger.QueryHandlers.monthlyUncategorizedCount BudgetBoundary.empty [ month 2043 7 ] [ splitEntry; plain ]) [ month 2043 7, 2 ] "zwei Buchungen"
 
         testCase "Kategorisierte Buchungen und Überträge zählen nicht, ein Monat ohne steht mit 0 drin" <| fun () ->
             let categorized = entryOf { observed (utc 2043 7 3) -10m with Category = Some food }
             let transfer = { entryOf (observed (utc 2043 7 4) -10m) with TransferEntryId = Some (newEntryId ()) }
             let august = entryOf (observed (utc 2043 8 1) -1m)
             Expect.equal
-                (Ledger.QueryHandlers.monthlyUncategorizedCount [ month 2043 8; month 2043 7; month 2043 9 ] [ categorized; transfer; august ])
+                (Ledger.QueryHandlers.monthlyUncategorizedCount BudgetBoundary.empty [ month 2043 8; month 2043 7; month 2043 9 ] [ categorized; transfer; august ])
                 [ month 2043 7, 0; month 2043 8, 1; month 2043 9, 0 ]
                 "Juli 0, August 1, September ohne Buchungen 0"
 
@@ -255,7 +270,7 @@ let uncategorizedCountTests =
             let load first last =
                 async {
                     calls.Add((first, last))
-                    return [ entryOf (observed (utc 2043 5 20) -1m) ]
+                    return BudgetBoundary.empty, [ entryOf (observed (utc 2043 5 20) -1m) ]
                 }
             let result = Ledger.QueryHandlers.getUncategorizedCountByMonthWith load [ month 2043 5; month 2043 4 ] |> run
             Expect.equal (List.ofSeq calls) [ month 2043 4, DateTime(2043, 5, 31) ] "ein Aufruf über alle Monate"

@@ -1999,11 +1999,12 @@ let loadCategoryEntries (YnabCategoryId categoryId) (firstDay: DateTime) (lastDa
     loadCategoriesEntries [ categoryId ] firstDay lastDay
 
 /// Die Buchungen zwischen zwei Kalendertagen (beide einschließlich, ohne in YNAB gelöschte), die einen
-/// unkategorisierten Anteil haben können, in einer Abfrage (ledger-w3n8d): ohne Kategorie, auch ein Übertrag (er zählt,
-/// wenn er das Budget verlässt, budgeting-wbvzn), oder mit Split. Ob eine Split-Zeile unkategorisiert ist, steht nur im
-/// JSON der Splits, das SQL nicht lesen darf (ADR 0013, Punkt 8). Die Auswahl der Zeilen trifft deshalb
+/// unkategorisierten Anteil haben können, in einer Abfrage (ledger-w3n8d): ohne Kategorie und ohne Übertrag, oder mit
+/// Split. Mit `withTransfers` auch ein Übertrag ohne Kategorie (er zählt, wenn er das Budget verlässt, budgeting-wbvzn);
+/// ohne Konto außerhalb des Budgets zählt er nie und bleibt ungeladen. Ob eine Split-Zeile unkategorisiert ist, steht nur
+/// im JSON der Splits, das SQL nicht lesen darf (ADR 0013, Punkt 8). Die Auswahl der Zeilen trifft deshalb
 /// `Ledger.Domain.budgetUncategorizedShare`.
-let loadUncategorizedCandidates (firstDay: DateTime) (lastDay: DateTime) : Async<Entry list> =
+let loadUncategorizedCandidates (withTransfers: bool) (firstDay: DateTime) (lastDay: DateTime) : Async<Entry list> =
     async {
         use conn = Core.getConnection ()
         let! rows =
@@ -2011,9 +2012,12 @@ let loadUncategorizedCandidates (firstDay: DateTime) (lastDay: DateTime) : Async
                 """SELECT * FROM ledger_entries
                    WHERE removed = 0
                      AND substr(date, 1, 10) >= @dateFrom AND substr(date, 1, 10) <= @dateTo
-                     AND (category_id IS NULL OR splits <> '[]')""",
+                     AND ((category_id IS NULL
+                           AND (@withTransfers = 1 OR (transfer_account_id IS NULL AND transfer_entry_id IS NULL)))
+                          OR splits <> '[]')""",
                 {| dateFrom = firstDay.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-                   dateTo = lastDay.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) |}
+                   dateTo = lastDay.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                   withTransfers = (if withTransfers then 1 else 0) |}
             )
             |> Async.AwaitTask
         return rows |> Seq.map rowToEntry |> Seq.toList
