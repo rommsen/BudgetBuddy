@@ -5,6 +5,52 @@ Newest entries on top.
 
 ---
 
+## 2026-12-19 07:30 -- Modeling / Promoted: ledger-bvrw9 - "Einzelübertrag intern auf Kassenbuch-Konto-Id: neue Ereignisversionen, Upcaster für alte, einmalige Umschlüsselung von transfer_account_id, Platzhalter für verwaiste YNAB-Ziele, Spiegel schlüsselt beim Beobachten um"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-19 07:30 -- Modeling / Refined: ledger-fb961 - BB-eigenes Konto als Übertragsziel
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** backlog
+**Summary:** Mit Roman: vier Schritte statt drei (Zustand und Ereignisse nur gemeinsam), Upcaster beim Laden, YNAB ist aus (Übertrag auf BB-eigenes Konto nur ohne YNAB-Ziel), Übertrag mit Kategorie später. Zählung Produktion (nur lesend): kein Übertragsziel ohne Konto. ledger-tfcyr hängt jetzt an ledger-zhcmq.
+**Split into:** ledger-bvrw9, ledger-pjqs6, ledger-zhcmq (ledger-fb961 wird Schritt 3)
+**ADRs written:** 0118
+
+---
+
+## 2026-12-19 07:30 -- Modeling / Captured: ledger-zhcmq - "Kontenwahl für Überträge zeigt offene BB-eigene Konten im Budget: neue Lesesicht aus den Kassenbuch-Konten für Detail-Picker, Split-Editor und Neue Buchung, gespiegelte Konten in unveränderter Reihenfolge"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Schritt aus dem Zuschnitt von ledger-fb961 (ADR 0118).
+
+---
+
+## 2026-12-19 07:30 -- Modeling / Captured: ledger-pjqs6 - "Split-Übertragszeile auf Kassenbuch-Konto-Id: neuer Diskriminator ledgerTransfer, alte Form transfer per Upcaster, Umschlüsselung der Split-JSON und des Split-Index, eigener YNAB-Split-Typ für banking-import"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Schritt aus dem Zuschnitt von ledger-fb961 (ADR 0118).
+
+---
+
+## 2026-12-19 07:30 -- Modeling / Captured: ledger-bvrw9 - "Einzelübertrag intern auf Kassenbuch-Konto-Id: neue Ereignisversionen, Upcaster für alte, einmalige Umschlüsselung von transfer_account_id, Platzhalter für verwaiste YNAB-Ziele, Spiegel schlüsselt beim Beobachten um"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Schritt aus dem Zuschnitt von ledger-fb961 (ADR 0118).
+
+---
+
 ## 2026-12-19 07:17 -- Batch started: [banking-import-g8j9q, budgeting-wbvzn, ledger-k4v9p]
 
 **Type:** Work / Batch start

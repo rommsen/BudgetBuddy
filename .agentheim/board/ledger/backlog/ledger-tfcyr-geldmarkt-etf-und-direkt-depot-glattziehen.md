@@ -6,7 +6,7 @@ type: chore
 context: ledger
 created: 2026-12-18
 completed:
-depends_on: [ledger-fb961, banking-import-rrvwj, ledger-nwd34]
+depends_on: [ledger-zhcmq, banking-import-rrvwj, ledger-nwd34]
 blocks: []
 tags: [kassenbuch, depot, glattziehen, extra-konto]
 related_adrs: [0117, 0016]

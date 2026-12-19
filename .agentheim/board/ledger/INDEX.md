@@ -10,14 +10,15 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 9
-- **Todo:** 0
+- **Backlog:** 11
+- **Todo:** 1
 - **Doing:** 1
 - **Done:** 201
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **ledger-bvrw9** — "Einzelübertrag intern auf Kassenbuch-Konto-Id: neue Ereignisversionen, Upcaster für alte, einmalige Umschlüsselung von transfer_account_id, Platzhalter für verwaiste YNAB-Ziele, Spiegel schlüsselt beim Beobachten um" (refactor) — `todo/ledger-bvrw9-einzeluebertrag-auf-kassenbuch-konto-id.md`
 <!-- todo-list:end -->
 
 ### Doing
@@ -67,6 +68,8 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
+- **ledger-zhcmq** — "Kontenwahl für Überträge zeigt offene BB-eigene Konten im Budget: neue Lesesicht aus den Kassenbuch-Konten für Detail-Picker, Split-Editor und Neue Buchung, gespiegelte Konten in unveränderter Reihenfolge" (feature) — `backlog/ledger-zhcmq-kontenwahl-zeigt-bb-eigene-konten.md`
+- **ledger-pjqs6** — "Split-Übertragszeile auf Kassenbuch-Konto-Id: neuer Diskriminator ledgerTransfer, alte Form transfer per Upcaster, Umschlüsselung der Split-JSON und des Split-Index, eigener YNAB-Split-Typ für banking-import" (refactor) — `backlog/ledger-pjqs6-split-uebertragszeile-auf-kassenbuch-konto-id.md`
 - **ledger-fb961** — "Ein BB-eigenes Konto kann Übertragsziel sein: Zielschlüssel von Übertrag, Split-Übertragszeile und Gegenbuchung wird die Kassenbuch-Konto-Id" (feature) — `backlog/ledger-fb961-bb-eigenes-konto-als-uebertragsziel.md`
 - **ledger-xk67j** — "Vermögen gesamt und Verlauf: Summe aller Konten getrennt nach im Budget und außerhalb, Verlauf je Monatsende aus Kontoständen und Depotbeständen" (feature) — `backlog/ledger-xk67j-vermoegen-gesamt-und-verlauf.md`
 - **ledger-qj7tk** — "Depot-Ansicht im Kassenbuch: Positionen eines Wertpapierkontos mit Stückzahl, Kurs und Kurszeitpunkt, Wert, Einstand, Gewinn oder Verlust, Marke „neu“ und Position umhängen" (feature) — `backlog/ledger-qj7tk-depot-ansicht-mit-positionen.md`

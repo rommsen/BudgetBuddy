@@ -28,3 +28,5 @@ Zustand Depot (Bank, Depotnummer maskiert, Name), seine Wertpapierkonten (BB-eig
 
 ## Notes
 Grundlage: ADR 0117 (Depots als Wertpapierkonten), Spike `ledger-d3p7v`. Keine echten Bestände, ISINs, Depotnummern oder Beträge in Code, Tests, Fixtures oder Doku (Repo öffentlich).
+
+Offene Frage (Roman 2026-12-19: später entscheiden): Käufe ins Direkt-Depot (außerhalb des Budgets) brauchen einen Übertrag mit Kategorie (ADR 0117 Punkt 8); das gibt es weder im Befehl noch in der Oberfläche, und keine Task baut es. Vor dem Bau von Käufen als Übertrag entscheiden, ob dafür eine eigene Task mit Skizze entsteht.

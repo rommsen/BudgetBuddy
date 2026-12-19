@@ -1,15 +1,15 @@
 ---
 id: ledger-fb961
-title: "Ein BB-eigenes Konto kann Übertragsziel sein: Zielschlüssel von Übertrag, Split-Übertragszeile und Gegenbuchung wird die Kassenbuch-Konto-Id"
+title: "Ein BB-eigenes Konto kann Übertragsziel sein: Befehle und Remoting auf Kassenbuch-Konto-Id, Prüfung über die Id, Gegenbuchung auf BbOwned ohne Push, mit aktivem YNAB-Ziel abgelehnt"
 status: backlog
 type: feature
 context: ledger
 created: 2026-12-18
 completed:
-depends_on: []
+depends_on: [ledger-pjqs6]
 blocks: []
 tags: [kassenbuch, uebertrag, bb-eigen, konto, backend]
-related_adrs: [0117, 0016]
+related_adrs: [0118, 0117, 0016]
 related_research: [depots-neben-budget-2026-12-18, consors-depot-und-kursquellen-2026-12-18]
 prior_art: [ledger-d3p7v]
 ---
@@ -18,13 +18,31 @@ prior_art: [ledger-d3p7v]
 Käufe und das Glattziehen sind Überträge in BB-eigene Depot-Konten. Heute sucht `Validation.checkTransferTargetInLedger` das Ziel über `YnabMirrored`, Erfassen auf `BbOwned` lehnt `resolveLedgerBookingAccounts` ab (ADR 0117 Punkt 8).
 
 ## What
-Der Zielschlüssel von Übertrag, Split-Übertragszeile, `TransferCounterpartAddedInBb` und `TransferCounterpartMovedInBb` wird die Kassenbuch-Konto-Id. BB-eigene offene Konten stehen in der Kontenwahl für Überträge.
+Schritt 3 von 4 aus ADR 0118 (Schnitt mit Roman 2026-12-19; Schritt 1 `ledger-bvrw9`, Schritt 2 `ledger-pjqs6`,
+Schritt 4 `ledger-zhcmq`). Nach Schritt 1 und 2 tragen Zustand und Ereignisse schon die Kassenbuch-Id; hier ziehen
+Befehle und Remoting nach, und `BbOwned` wird zulässig.
+- `setEntryTransfer`, `BookAsTransfer`, `PreviousTransferAccountId` und `LedgerEntryView.TransferAccountId` auf
+  `LedgerAccountId`.
+- `checkTransferTargetInLedger` sucht über die Id; `resolveLedgerBookingAccounts` und `transferAccountsOf` lassen
+  `BbOwned` zu.
+- Eine Gegenbuchung auf `BbOwned` bekommt nie eine YNAB-Verknüpfung, wird nie gepusht und gilt nie als offene
+  Erfassung.
+- Mit aktivem YNAB-Ziel lehnt BB einen Übertrag auf ein `BbOwned`-Konto ab (ADR 0118 Punkt 7; YNAB ist aus, Roman
+  2026-12-19). Keine YNAB-Projektion.
+- Die Kontenwahl im Client wechselt nur die Quelle; sichtbar ist die Liste unverändert (BB-eigene Konten zeigt erst
+  `ledger-zhcmq`).
 
 ## Acceptance criteria
-- [ ] Übertrag setzen, Ziel wechseln und eine Split-Übertragszeile auf ein `BbOwned`-Konto erzeugen die Gegenbuchung dort.
-- [ ] Gespiegelte Ziele verhalten sich wie bisher (Regressionstests).
-- [ ] Replay-Test grün, gespeicherte Ereignisse alter Versionen bleiben lesbar.
-- [ ] Fixtures in `scripts/*.test.mjs` im selben Schritt mitgezogen.
+- [ ] Übertrag setzen, Ziel wechseln und eine Split-Übertragszeile auf ein `BbOwned`-Konto erzeugen ohne YNAB-Ziel die
+      Gegenbuchung dort; diese Seite wird nie gepusht (Handler-Test mit Ports).
+- [ ] Mit aktivem YNAB-Ziel wird ein Übertrag auf ein `BbOwned`-Konto mit eigener Meldung abgelehnt.
+- [ ] Ablehnung je Regel mit eigenem Fall: eigenes Konto, geschlossen, unbekannt; Fehler gesammelt.
+- [ ] Der Wechsel gespiegelt, dann `BbOwned`, dann gespiegelt hält das Paar konsistent und lässt keine als gelöscht
+      markierte Gegenbuchung zurück.
+- [ ] Regressionstests gespiegelter Ziele grün; Rückgängig nach einem Zielwechsel stellt das alte Ziel per
+      Kassenbuch-Id wieder her (Client-`update` unter .NET).
+- [ ] Fable.Remoting-Fixtures mitgezogen (alle, die `TransferAccountId` und `PreviousTransferAccountId` tragen);
+      `settings-secrets.test.mjs` (ING-Kontenauswahl) unverändert grün.
 - [ ] `./verify.sh` endet mit `VERIFY: PASS`.
 
 ## Notes
@@ -41,3 +59,9 @@ Offen ist das Modell hinter dem Zielschlüssel. (1) Entry.TransferAccountId und 
 - Kontenwahl für Überträge (auch Split-Editor, Rückgängig) aus den Kassenbuch-Konten. Bei aktivem YNAB-Ziel geht ein
   Übertrag auf ein BB-eigenes Konto in BB durch; YNAB sieht nur die Seite auf dem gespiegelten Konto als normale
   Buchung (BB-eigene Konten werden nie gepusht, ADR 0016).
+
+## Neuer Zuschnitt (2026-12-19)
+Romans Dreiteilung (Zustand und Migration, Befehle und Ereignisse, Kontenwahl) ging nicht, weil `apply` rein ist und
+keine Abbildung kennt; Zustand und Ereignisse ziehen gemeinsam um (Schritt 1 und 2). Roman hat den Schnitt in vier
+Schritte am 2026-12-19 freigegeben, ADR 0118. Korrektur am alten What-Text: `TransferCounterpartMovedInBb` trägt schon
+die Kassenbuch-Id.
