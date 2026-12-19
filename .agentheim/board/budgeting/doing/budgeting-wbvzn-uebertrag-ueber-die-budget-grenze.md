@@ -1,7 +1,7 @@
 ---
 id: budgeting-wbvzn
 title: "Ein Übertrag über die Budget-Grenze wirkt im Budget: ins Konto außerhalb ist eine Ausgabe mit frei wählbarer Kategorie, zurück eine Einnahme nach „Zu verteilen“"
-status: todo
+status: doing
 type: feature
 context: budgeting
 created: 2026-12-18

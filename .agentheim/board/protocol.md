@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-19 07:17 -- Batch started: [banking-import-g8j9q, budgeting-wbvzn, ledger-k4v9p]
+
+**Type:** Work / Batch start
+**Tasks:** banking-import-g8j9q - "MT535 lesen: Depotbestand (Positionen mit ISIN, Stückzahl, Kurs, Kurszeitpunkt, Wert, Einstand) aus dem rohen Dokument der Bank", budgeting-wbvzn - "Ein Übertrag über die Budget-Grenze wirkt im Budget: ins Konto außerhalb ist eine Ausgabe mit frei wählbarer Kategorie, zurück eine Einnahme nach „Zu verteilen“", ledger-k4v9p - "Salden je Monatsende (Kontrollsumme) ohne Konten außerhalb des Budgets"
+**Parallel:** yes (3 workers; budgeting-wbvzn und ledger-k4v9p nacheinander integrieren, beide Budget-Grenze/Salden)
+
+---
+
 ## 2026-12-19 07:17 -- Modeling / Promoted: ledger-k4v9p - "Salden je Monatsende (Kontrollsumme) ohne Konten außerhalb des Budgets"
 
 **Type:** Modeling / Promote
