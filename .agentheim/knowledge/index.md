@@ -24,7 +24,7 @@ For BC-scoped artifacts, see each BC's `INDEX.md`.
 ## Global ADRs (scope: global)
 
 <!-- adr-global:start -->
-- **0119** — YNAB wird aus dem Code entfernt (vorgeschlagen): Wege ohne YNAB-Ziel bleiben allein, YNAB-Ereignisse und -Tabellen bleiben als Historie lesbar, fünf Rückbau-Tasks vor ledger-pjqs6 — 2026-12-19 — `knowledge/decisions/0119-ynab-wird-aus-dem-code-entfernt.md`
+- **0119** — YNAB wird aus dem Code entfernt: Wege ohne YNAB-Ziel bleiben allein, YNAB-Ereignisse und -Tabellen bleiben als Historie lesbar, fünf Rückbau-Tasks vor ledger-pjqs6 — 2026-12-19 — `knowledge/decisions/0119-ynab-wird-aus-dem-code-entfernt.md`
 - **0117** — Depots als Wertpapierkonten im Kassenbuch (Budget-Achse am Konto, Geldmarkt-ETF im Budget, Direkt-Depot außerhalb, Zuordnung je ISIN), Bestand aus dem ING-Abruf (HKWPD), Bewertung einmal im Monat als Buchung, Käufe als Übertrag; `wealth` entfällt — 2026-12-18 — `knowledge/decisions/0117-depots-als-wertpapierkonten-bestand-aus-dem-bankabruf.md`
 - **0116** — Steckbriefe als eigener Kontext `factsheets` (Anker ist die Kategorie, Kosten und Rhythmus aus dem Target, Zustand und kein Ereignis) und fünfter Ort der Navigation; ein sechster Ort braucht wieder eine ADR — 2026-12-14 — `knowledge/decisions/0116-steckbriefe-eigener-kontext-und-fuenfter-ort.md`
 - **0115** — Reports ist der vierte Ort der Navigation (`#/reports`) nach Übersicht, Kassenbuch und Budget; bis zu einem zweiten Report öffnet er direkt „Einnahmen und Ausgaben“, ein fünfter Ort braucht wieder eine ADR — 2026-12-10 — `knowledge/decisions/0115-reports-als-vierter-ort.md`

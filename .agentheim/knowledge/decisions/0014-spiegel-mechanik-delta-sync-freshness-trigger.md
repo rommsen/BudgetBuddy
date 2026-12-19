@@ -2,10 +2,10 @@
 id: 0014
 title: Spiegel YNAB → Kassenbuch per Delta-Sync mit server_knowledge, Freshness-Trigger statt Server-Timer
 scope: ynab-sync
-status: accepted
+status: superseded
 date: 2026-09-06
 supersedes: []
-superseded_by: []
+superseded_by: [0119]
 related_tasks: [ynab-czk34, ledger-nkwqb]
 related_research: []
 ---
@@ -101,3 +101,6 @@ gelungenen Lauf geschrieben. Das ist sicher, weil `observe` idempotent ist und o
 Gelöschte Buchungen kommen nur im Delta, ihr Fehlen im Vollabruf bedeutet nichts. Vor jeder erhöhten Generation läuft ein
 Probelauf gegen eine Kopie der Produktion, gezählt nach Ereignisart. Generation 1 holt die Abgleiche nach, die vor
 ledger-nkwqb unbemerkt blieben; sie läuft automatisch beim ersten Lauf nach dem Deploy (Roman, 2026-11-13).
+
+## Nachtrag 2026-12-19
+Abgelöst durch ADR 0119: YNAB wird aus dem Code entfernt. Der beschriebene YNAB-Weg entfällt mit den Rückbau-Tasks; gespeicherte Ereignisse daraus bleiben lesbar.

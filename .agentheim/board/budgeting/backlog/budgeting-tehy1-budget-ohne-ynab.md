@@ -21,7 +21,7 @@ In der Produktion läuft nur `WriteDestination.OnlyInBb`. `TakeoverWorker` und `
 - Targets nach YNAB (`sendGoalCalls`, `writeDecision`, `sendOpenDecision`, `retryTargetWriteWith`, `writeAllTargetsWith`, YNAB-Teile in `TargetRules.fs`), die Target-Übernahme, `anchorFromYnabWith`.
 - `TakeoverWorker` und `ReferenceWorker` samt Registrierung in `Program.fs`.
 - `Categories.ynabTarget`/`CategoryPort`/`liveCategoryAdminPort`, `leaveYnabInListWith`, der Filter `HiddenInYnab` auf der Liste (`CategoryList.fs:245-256`, `Categories.fs:660`, `Bot/Domain.fs:103`), `category_list_comparison*`, `seedOn`.
-- Endpoints weg: `syncBudgetMonth`, `retryTargetToYnab`, `writeAllTargetsToYnab`; `retryFailedTargets` nach Romans Antwort zu alten Fehlschlägen.
+- Endpoints weg: `syncBudgetMonth`, `retryTargetToYnab`, `writeAllTargetsToYnab`; `retryFailedTargets` (in der Produktion gibt es keinen `TargetWriteToYnabFailed`, Zählung 2026-12-19).
 - Shared-Felder `*InYnab`, `TargetYnabState`, `YnabGoalGap` weg.
 - Bleibt und wird weiter gelesen: `ynab_month_snapshot*` mit `isVisible` (`Budgeting/Domain.fs:61`), `ynab_month_window*`, `BudgetAnchoredFromYnab`, `TargetTakenOverFromYnab` als Startregel, `DeletedInYnab` als BBs „gelöscht“. Deren Schreiber fallen weg.
 - `foldMonth` liefert für alte Streams dasselbe Soll wie heute `foldMonth >> withoutOpenWriteBacks` (`Assignments.fs:141`).
@@ -38,7 +38,7 @@ In der Produktion läuft nur `WriteDestination.OnlyInBb`. `TakeoverWorker` und `
 
 ## Notes
 Fachlich hängt die Task nur an Rückbau 1; `depends_on` auf Rückbau 3 wegen gemeinsamer Dateien (`Api.fs`).
-Offene Frage an Roman (Frage 1 im Rückbau): Lücken im Budget-Stand bis zum Ankermonat und offene Budget-Rückschreibungen vorher lesend zählen.
+Produktion (Zählung 2026-12-19, ADR 0119): kein `AssignmentWriteBackFailed`; 98 Übernahmen decken das Monatsfenster, Stand lückenlos 2026-05 bis 2027-01, Ankermonat 2026-11.
 
 ## Grundsatz (gilt für alle fünf Rückbau-Tasks)
 Der Rückbau ändert kein Verhalten außer dem Wegfall von YNAB-Wörtern und toten Knöpfen: Seit dem 14.12. gibt `YnabTarget.explain` nie ein Ziel (`src/Server/YnabTarget.fs:49`), jeder Weg mit YNAB-Ziel ist in der Produktion tot. Memo-Kürzung, Zukunftsfilter des Imports, Sortierung der Konten, Bob-Vertrag und Bob-Grenzen (ADR 0068) bleiben. Gespeicherte Ereignisse bleiben dekodier- und anwendbar (ADR 0013 Punkt 7), Tabellen und Spalten bleiben (kein Drop), Typ- und Tabellennamen mit `Ynab` werden nicht umbenannt (ADR 0119 Punkt 7). Tests, die nur den YNAB-Weg prüfen, fallen im selben Schritt; gemischte Tests verlieren ihren Teil „mit Ziel“; Pflichttests (RemotingPipelineTests, RemotingEndpointNegativeTests, NetworkCallGuardTests, SettingsSecretsTests) werden angepasst, nicht gelöscht. Die fünf Tasks laufen nacheinander (`Api.fs` und `Ledger/CommandHandlers.fs` stecken in mehreren). Quelle: Bestandsaufnahme des Orchestrators vom 2026-12-19 (Fundstellen mit Zeilen dort und unten).

@@ -88,3 +88,6 @@ jeder Aufruf.
 - **Erst abschalten, dann Lücken schließen.** Verworfen: Ohne YNAB lässt sich die eigene Rechnung von Vortrag und Zu
   verteilen nicht prüfen, und der Import bucht nichts.
 - **Mit den Stammdaten beginnen.** Verworfen: Sie brauchen YNAB nicht als Vergleich und können nach Punkt 1 kommen.
+
+## Nachtrag 2026-12-19 (ADR 0119)
+Punkt 5 entfällt bis auf den Rückweg, den es seit dem Schalter „Ohne YNAB weiter“ (2026-12-14) nicht mehr gibt: kein Beobachten am 1. Februar, kein letzter voller Spiegel-Lauf, kein Export aus YNAB (Roman braucht die Notizen nicht). YNAB wird aus dem Code entfernt (ADR 0119).

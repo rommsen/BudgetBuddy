@@ -2,10 +2,10 @@
 id: 0021
 title: BB-geführte Buchungen entstehen zuerst im Kassenbuch, der YNAB-Push folgt; die Verknüpfung ist ein eigenes Ereignis
 scope: ledger
-status: accepted
+status: superseded
 date: 2026-09-11
 supersedes: []
-superseded_by: []
+superseded_by: [0119]
 related_tasks: [ledger-cscw1, categorization-gdrx8, ledger-qvt84, ledger-tdnpk, ledger-r6wn3, ledger-at63w, ledger-xqqnv, ledger-ay81j]
 related_adrs: [0004, 0013, 0015, 0091]
 related_research: []
@@ -126,3 +126,6 @@ Fehlschlag im Log; das Restrisiko einer gleichen, am selben Tag von Hand in YNAB
 „Erneut senden“ lässt für sie zuerst den Spiegel laufen und sendet nur, wenn sie danach noch offen ist. Kann BB YNAB nicht
 abfragen, sendet es nicht. Der Nachtrag vom 2026-11-12 (409 heißt angekommen) gilt weiter für Comdirect und für offene
 Ersatzbuchungen mit `import_id`.
+
+## Nachtrag 2026-12-19
+Abgelöst durch ADR 0119: YNAB wird aus dem Code entfernt. Der beschriebene YNAB-Weg entfällt mit den Rückbau-Tasks; gespeicherte Ereignisse daraus bleiben lesbar.

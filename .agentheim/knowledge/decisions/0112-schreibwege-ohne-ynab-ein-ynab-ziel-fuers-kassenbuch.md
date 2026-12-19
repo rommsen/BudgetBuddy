@@ -2,7 +2,8 @@
 id: ADR-0112
 title: Schreibwege ohne YNAB; eine Entscheidung „YNAB-Ziel“ fürs Kassenbuch, ohne Ziel schreibt nur BB, die Gegenbuchung eines Übertrags legt BB ab sofort selbst an
 scope: global
-status: accepted
+status: superseded
+superseded_by: [0119]
 date: 2026-12-06
 related_tasks: [ledger-p4n7c, ledger-t8k2h, ledger-w3r9d, ledger-g6x1m, ledger-s2f8v, ledger-c9j4q, banking-import-m7b3z, ledger-n2c7d, ledger-w4r8t, ynab-sync-t62zr, ynab-sync-f21nv]
 related_adrs: ["0106", "0111", "0021", "0091", "0016", "0066", "0068", "0088"]
@@ -198,3 +199,6 @@ Verworfen: das Merkmal stehen lassen und erst beim Rückbau entfernen (eine ausg
 dahin unsichtbar); Deaktivieren über `setCategoryActiveWith` (sucht nur unter den Kategorien der Seite, die ausgeblendete
 gerade herausfiltert); die Deaktivierung in der Sperre der Kategorie-Befehle verschachteln (die Sperre ist nicht
 wiedereintrittsfähig, deshalb eine eigene äußere Sperre).
+
+## Nachtrag 2026-12-19
+Abgelöst durch ADR 0119: YNAB wird aus dem Code entfernt. Der beschriebene YNAB-Weg entfällt mit den Rückbau-Tasks; gespeicherte Ereignisse daraus bleiben lesbar.

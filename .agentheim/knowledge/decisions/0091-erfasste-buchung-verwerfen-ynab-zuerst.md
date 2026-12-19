@@ -2,10 +2,10 @@
 id: 0091
 title: Erfasste Buchung verwerfen, YNAB zuerst, dann Kassenbuch (EntryDiscardedInBb), nur verknüpft
 scope: ledger
-status: accepted
+status: superseded
 date: 2026-11-08
 supersedes: []
-superseded_by: []
+superseded_by: [0119]
 related_tasks: [ledger-at63w, ledger-t8k2h]
 related_adrs: [0004, 0013, 0021, 0058, 0087]
 related_research: []
@@ -45,3 +45,6 @@ Minted provisionally as ADR-0090 in its worker worktree. A sibling task's ADR al
 
 ## Nachtrag 2026-12-07 (ledger-t8k2h)
 Ohne YNAB-Ziel (ADR 0112 Punkte 3 und 4) gilt „YNAB zuerst“ nicht: „Rückgängig“ nach dem Erfassen schreibt `EntryDiscardedInBb` ohne YNAB-Id (Schema-Version 2, `YnabTransactionId = None`), ohne DELETE, ohne Verknüpfungszwang und ohne Spiegel-Auslöser. Gesperrt bleiben abgeglichen, gelöscht, wartend und „nur in BB erfasst“, dazu ein offener Ersatz („Der Ersatz ist in YNAB noch nicht bestätigt. Das geht erst wieder mit YNAB.“) und jede Buchung mit Übertrag, ganz oder als Zeile einer Aufteilung („Eine Buchung mit Übertrag lässt sich ohne YNAB noch nicht verwerfen.“, bis ledger-g6x1m die Gegenbuchung in BB nachführt). Mit YNAB-Ziel bleibt alles wie oben. Rückweg: YNAB erfährt vom Verwerfen ohne Ziel nichts. Schaltet Roman zurück, steht eine so verworfene, verknüpfte Buchung in YNAB weiter, in BB bleibt sie gelöscht (der Spiegel hebt ein Löschen nicht auf), und die Salden weichen ab, bis Roman sie in YNAB löscht. In der Produktion hat der Fall ohne YNAB-Ziel bis Etappe 4 Punkt 7 (Schalter „ohne YNAB“) keinen Aufrufer.
+
+## Nachtrag 2026-12-19
+Abgelöst durch ADR 0119: YNAB wird aus dem Code entfernt. Der beschriebene YNAB-Weg entfällt mit den Rückbau-Tasks; gespeicherte Ereignisse daraus bleiben lesbar.

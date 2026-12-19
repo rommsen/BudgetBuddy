@@ -2,7 +2,7 @@
 id: ADR-0119
 title: YNAB wird aus dem Code entfernt; gespeicherte YNAB-Ereignisse und YNAB-Tabellen bleiben als Historie lesbar
 scope: global
-status: proposed
+status: accepted
 date: 2026-12-19
 supersedes: [0014, 0018, 0021, 0090, 0091, 0112]
 superseded_by: []
@@ -12,9 +12,6 @@ related_adrs: [0013, 0066, 0068, 0106, 0112, 0114, 0118]
 related_research: []
 ---
 # ADR-0119: YNAB wird aus dem Code entfernt
-
-Status `proposed`: Romans Grundsatzentscheidung steht (2026-12-19), offen sind die Fragen unten. Mit den Antworten
-wird der Status `accepted`, und die abgelösten ADRs bekommen `superseded_by`.
 
 ## Context
 - Seit dem 2026-12-14 ist der Schalter „Ohne YNAB weiter“ gesetzt (ADR 0112), ohne Rückweg. `YnabTarget.explain` gibt
@@ -47,14 +44,18 @@ wird der Status `accepted`, und die abgelösten ADRs bekommen `superseded_by`.
    (Kassenbuch), budgeting-tehy1 (Budget), ynab-sync-h9s8f (Code löschen, Doku). ledger-pjqs6 und ledger-fb961 folgen
    danach, ohne Übersetzung an einer YNAB-Grenze.
 
-## Offene Fragen (Roman)
-- Alte Fehlschläge aus der Zeit vor dem 14.12. (`*_write_back_failure`, `push_failure_reason`, `pending_replacement`,
-  `awaits_counterpart_link`, offene Budget-Rückschreibungen) und Lücken im Budget-Stand bis zum Ankermonat: vor
-  ledger-cmd1j und budgeting-tehy1 lesend in der Produktion zählen oder ohne Zählung ausblenden.
-- ADR 0106 Punkt 5 (am 1. Februar beobachten, letzter voller Spiegel-Lauf): streichen. Vorschlag des Conductors, weil
-  YNAB seit dem 14.12. keine Buchungen mehr bekommt.
-- Notizen aus YNAB (Kategorien, Konten, Monate): Sicherung von Hand bis zum 1. Februar oder einmaliges Skript außerhalb
-  des Repos vor ynab-sync-h9s8f.
+## Entscheidungen Roman (2026-12-19)
+- Alte Fehlschläge aus der Zeit vor dem 14.12.: Zählung auf einer Kopie der Produktions-DB am 2026-12-19 (nur lesend,
+  auf Romans Auftrag). In `ledger_entries` (14626 Zeilen) ist kein `*_write_back_failure`, kein `push_failure_reason`
+  und kein `pending_replacement` gesetzt. `awaits_counterpart_link` steht bei 2 Buchungen (vom 14. und 15.12., eine
+  davon gelöscht); das Merkmal wirkt nur auf YNAB-Wege (`AwaitsYnab`, `getEntriesNotInYnab`, Spiegel-Abgleich,
+  „Erneut senden“) und verliert mit dem Rückbau jede Wirkung. In `events` gibt es kein `AssignmentWriteBackFailed`
+  und kein `TargetWriteToYnabFailed`. Budget: 98 `BudgetTakenOverFromYnab` decken die 98 Monate des Monatsfensters,
+  der Stand `ynab_month_snapshot` liegt lückenlos von 2026-05 bis 2027-01, Ankermonat ist 2026-11. Die Lesesicht
+  zeigt Fehlschläge nicht mehr, Sperren, die nur aus ihnen folgen, entfallen; der Zustand bleibt für den Replay.
+- ADR 0106 Punkt 5 entfällt: kein Beobachten am 1. Februar, kein letzter Spiegel-Lauf.
+- Notizen aus YNAB werden nicht gesichert, Roman braucht sie nicht.
+- CLAUDE.md und Test-Doktrin ändert ynab-sync-h9s8f mit einem Diff, den Roman dort freigibt.
 
 ## Consequences
 ### Positive
@@ -63,7 +64,7 @@ wird der Status `accepted`, und die abgelösten ADRs bekommen `superseded_by`.
 - Kein Secret von YNAB liegt mehr in der Datenbank; zwei leere Hintergrunddienste und ein Rücktest bei jedem Start
   entfallen.
 ### Negative
-- Kein Weg mehr, Daten per API aus YNAB zu holen. Was BB bis zum 14.12. nicht gespiegelt hat, bleibt draußen.
+- Kein Weg mehr, Daten per API aus YNAB zu holen. Was BB bis zum 14.12. nicht gespiegelt hat, bleibt draußen; Notizen aus YNAB gehen bewusst verloren.
 - Namen wie `YnabCategoryId` und `ynab_month_snapshot` bleiben vorerst und bezeichnen BB-Daten.
 - Fünf Tasks fassen `Api.fs`, `Ledger/CommandHandlers.fs` und viele Fixtures an; sie laufen nacheinander.
 

@@ -28,7 +28,7 @@ In der Produktion laufen nur noch die `…WithoutYnab`-Zweige (ADR 0112). Der Re
   - Lesesicht: `AwaitsYnab` QH:184, `amountNotChangeableReason`/`payeeNotChangeableReason` (YNAB-Teile), `getEntriesNotInYnab` QH:761, Parameter `ynabTargetActive`/`withoutYnab`.
 - Endpoints weg: `mirrorYnabBudget`, `getLastMirrorRun`, `retryPushToYnab`, `getEntriesNotInYnab`, die sechs `retry…WriteBack`. `LedgerEntryView` verliert `AwaitsYnab`, `LinkedToYnab`, `PushToYnabFailure`, `*WriteBackFailure`; der Client die Hinweise mit „Erneut senden“.
 - Die `…WithoutYnab`-Zweige behalten ihre Logik und dürfen den Namenszusatz verlieren.
-- Alte Fehlschläge und `PendingReplacement` aus der Zeit vor dem 14.12.: Behandlung nach Romans Antwort (offene Frage unten). Der Zustand bleibt für den Replay.
+- Alte Fehlschläge und `PendingReplacement`: In der Produktion gibt es keine (Zählung 2026-12-19, ADR 0119). Die Lesesicht zeigt sie nicht mehr, Sperren, die nur aus ihnen folgen, entfallen; der Zustand bleibt für den Replay. `AwaitsCounterpartLink` (2 Buchungen) verliert jede Wirkung und bleibt nur im Zustand.
 - Bob: `pushed_to_ynab` konstant `false`, `push_error` `null`; `botPushOn`, `getYnabPushState` und das Lesen des Ziels fallen weg. ADR 0066 und 0068 unverändert.
 - Bleibt: alle Ereignisse mit YNAB-Herkunft oder -Rückschreibung als „nur Lesen“ (Decoder, Upcaster, `apply`; Liste in ADR 0119 und in der ledger-README), Upcaster `YnabAccountResolution` (Events:34, Persistence.fs:127-142), Spalte `ynab_account_id` samt eindeutigem Index, `LedgerAccountLink.YnabMirrored`, Reconciled-Sperren (ADR 0114), `ynab_position` als eingefrorener Sortierschlüssel von `getBudgetAccounts`.
 
@@ -37,7 +37,7 @@ In der Produktion laufen nur noch die `…WithoutYnab`-Zweige (ADR 0112). Der Re
 - [ ] Replay-Test: ein Log mit jedem Ereignistyp der Liste „nur Lesen“ (alle Schema-Versionen) ergibt denselben Zustand wie vorher.
 - [ ] Alle Befehle verhalten sich wie heute ohne YNAB-Ziel (die Tests „ohne Ziel“ bleiben grün; `WithoutYnabFixture` entfällt, weil der Normalfall dasselbe ist).
 - [ ] Bob-Commit antwortet mit `pushed_to_ynab: false` und `push_error: null`; Grenzen aus ADR 0068 unverändert (BotApiTests, Pflicht 13).
-- [ ] Alte Fehlschläge nach Romans Entscheidung, je Fall ein Test.
+- [ ] Eine Buchung mit altem Fehlschlag oder `PendingReplacement` im Zustand zeigt keinen Hinweis und sperrt weder Split noch Löschen (je Fall ein Test).
 - [ ] Reihenfolge der Konten in `getBudgetAccounts` unverändert (Regressionstest).
 - [ ] RemotingEndpointNegativeTests und RemotingPipelineTests ohne die entfernten Endpoints; StructureGuardTests ohne die Wächter für Spiegel-Ziel und `botPushOn`, mit einem Wächter samt Gegenbeweis, dass `src/Server/Ledger/**` keinen `YnabClient` referenziert.
 - [ ] Fixtures mitgezogen (Entry-View-Felder, gemockte Spiegel- und NotInYnab-Endpoints, darunter ledger-mirror, ledger-background-refresh, remoting-roundtrip). Die beiden `[scroll]`-Tests „nach dem Spiegel-Lauf“ bekommen einen anderen Auslöser oder entfallen mit Grund im Outcome.
@@ -46,7 +46,6 @@ In der Produktion laufen nur noch die `…WithoutYnab`-Zweige (ADR 0112). Der Re
 
 ## Notes
 Größte der fünf Tasks (rund 980 YNAB-Stellen in CH, etwa 40 gemischte Testdateien). Wird sie beim Verfeinern geteilt, dann an der Grenze „Spiegel und Bob“ gegen „Push, Rückschreibung, Weichen und Lesesicht“; beide Hälften halten das Gate grün.
-Offene Frage an Roman (Frage 1 im Rückbau): vor dieser Task lesend zählen, ob es in der Produktion Buchungen mit offenem Fehlschlag, `pending_replacement` oder `awaits_counterpart_link` gibt.
 
 ## Grundsatz (gilt für alle fünf Rückbau-Tasks)
 Der Rückbau ändert kein Verhalten außer dem Wegfall von YNAB-Wörtern und toten Knöpfen: Seit dem 14.12. gibt `YnabTarget.explain` nie ein Ziel (`src/Server/YnabTarget.fs:49`), jeder Weg mit YNAB-Ziel ist in der Produktion tot. Memo-Kürzung, Zukunftsfilter des Imports, Sortierung der Konten, Bob-Vertrag und Bob-Grenzen (ADR 0068) bleiben. Gespeicherte Ereignisse bleiben dekodier- und anwendbar (ADR 0013 Punkt 7), Tabellen und Spalten bleiben (kein Drop), Typ- und Tabellennamen mit `Ynab` werden nicht umbenannt (ADR 0119 Punkt 7). Tests, die nur den YNAB-Weg prüfen, fallen im selben Schritt; gemischte Tests verlieren ihren Teil „mit Ziel“; Pflichttests (RemotingPipelineTests, RemotingEndpointNegativeTests, NetworkCallGuardTests, SettingsSecretsTests) werden angepasst, nicht gelöscht. Die fünf Tasks laufen nacheinander (`Api.fs` und `Ledger/CommandHandlers.fs` stecken in mehreren). Quelle: Bestandsaufnahme des Orchestrators vom 2026-12-19 (Fundstellen mit Zeilen dort und unten).
