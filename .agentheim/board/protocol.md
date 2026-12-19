@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-19 23:43 -- Batch started: [banking-import-h71zn]
+
+**Type:** Work / Batch start
+**Tasks:** banking-import-h71zn - "YNAB-Rückbau 2: Import ohne YNAB-Code. ImportId, Memo mit Referenz, Payee und Zukunftsfilter aus YnabClient in ein BB-Modul, Push, ImportingToYnab und NotInYnab aus dem Abruf entfernen, tote YNAB-Duplikatprüfung löschen"
+**Parallel:** no (1 worker)
+
+---
+
 ## 2026-12-19 23:43 -- Modeling / Promoted: banking-import-h71zn - "YNAB-Rückbau 2: Import ohne YNAB-Code. ImportId, Memo mit Referenz, Payee und Zukunftsfilter aus YnabClient in ein BB-Modul, Push, ImportingToYnab und NotInYnab aus dem Abruf entfernen, tote YNAB-Duplikatprüfung löschen"
 
 **Type:** Modeling / Promote

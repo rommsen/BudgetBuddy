@@ -1,7 +1,7 @@
 ---
 id: banking-import-h71zn
 title: "YNAB-Rückbau 2: Import ohne YNAB-Code. ImportId, Memo mit Referenz, Payee und Zukunftsfilter aus YnabClient in ein BB-Modul, Push, ImportingToYnab und NotInYnab aus dem Abruf entfernen, tote YNAB-Duplikatprüfung löschen"
-status: todo
+status: doing
 type: refactor
 context: banking-import
 created: 2026-12-19
