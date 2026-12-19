@@ -1,7 +1,7 @@
 ---
 id: ledger-bvrw9
 title: "Einzelübertrag intern auf Kassenbuch-Konto-Id: neue Ereignisversionen, Upcaster für alte, einmalige Umschlüsselung von transfer_account_id, Platzhalter für verwaiste YNAB-Ziele, Spiegel schlüsselt beim Beobachten um"
-status: todo
+status: doing
 type: refactor
 context: ledger
 created: 2026-12-19
