@@ -157,6 +157,7 @@
     <Compile Include="LedgerAmountTests.fs" />
     <Compile Include="LedgerMonthSumsTests.fs" />
     <Compile Include="LedgerBudgetAxisTests.fs" />
+    <Compile Include="BudgetBoundaryTransferTests.fs" />
     <Compile Include="LedgerMonthFlowTests.fs" />
     <Compile Include="IncomeExpenseReportTests.fs" />
     <Compile Include="LedgerPayeeTests.fs" />

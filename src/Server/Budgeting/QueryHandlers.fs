@@ -1224,6 +1224,9 @@ type LedgerInputPort = {
     /// Die Zahl der Buchungen ohne Kategorie je Monat (`Ledger.QueryHandlers.getUncategorizedCountByMonth`,
     /// budgeting-hv4t8).
     UncategorizedCountByMonth: DateTime list -> Async<(DateTime * int) list>
+    /// Die Überträge von außerhalb ins Budget je Monat (`Ledger.QueryHandlers.getInflowFromOutsideByMonth`,
+    /// budgeting-wbvzn): Zufluss nach Zu verteilen.
+    InflowFromOutsideByMonth: DateTime list -> Async<(DateTime * Money) list>
     /// Die Salden aller Konten je Monatsende (`Ledger.QueryHandlers.getAccountBalancesAtMonthEnds`).
     BalancesAtMonthEnds: DateTime list -> Async<(DateTime * Money) list>
     /// Der Tag der ersten Buchung im Kassenbuch (`Ledger.Persistence.loadFirstEntryDate`), Beginn der Bezugssummen
@@ -1245,6 +1248,7 @@ let timedLedgerInput (timer: ReadTiming.ReadTimer) (port: LedgerInputPort) : Led
             }
       UncategorizedByMonth = fun days -> timer.Time "kb_unkategorisiert" (fun () -> port.UncategorizedByMonth days)
       UncategorizedCountByMonth = fun days -> timer.Time "kb_unkategorisiert_zahl" (fun () -> port.UncategorizedCountByMonth days)
+      InflowFromOutsideByMonth = fun days -> timer.Time "kb_zufluss_von_außerhalb" (fun () -> port.InflowFromOutsideByMonth days)
       BalancesAtMonthEnds = fun days -> timer.Time "kb_salden" (fun () -> port.BalancesAtMonthEnds days)
       FirstEntryDate = fun () -> timer.Time "kb_erste_buchung" port.FirstEntryDate }
 
@@ -1286,6 +1290,7 @@ let bbMonthsWith
                 let! activity = ledger.MonthlyActivity ids firstDays
                 let! notLinked = ledger.EntriesNotInYnab ()
                 let! uncategorized = ledger.UncategorizedByMonth firstDays
+                let! inflowFromOutside = ledger.InflowFromOutsideByMonth firstDays
                 let! balances =
                     async {
                         try
@@ -1305,6 +1310,7 @@ let bbMonthsWith
                     |> List.map (fun id -> id, byMonth (Ledger.QueryHandlers.monthlyActivity (YnabCategoryId id) notLinked))
                     |> Map.ofList
                 let uncategorizedByMonth = byMonth uncategorized
+                let inflowFromOutsideByMonth = byMonth inflowFromOutside
                 let inMonth (key: string) (sums: Map<Guid, Map<string, int64>>) =
                     sums |> Map.toList |> List.choose (fun (id, monthly) -> monthly |> Map.tryFind key |> Option.map (fun v -> id, v)) |> Map.ofList
                 return
@@ -1316,6 +1322,7 @@ let bbMonthsWith
                           Activity = inMonth key activityByCategory
                           NotInYnab = inMonth key notLinkedByCategory |> Map.filter (fun _ v -> v <> 0L)
                           Uncategorized = uncategorizedByMonth |> Map.tryFind key |> Option.defaultValue 0L
+                          InflowFromOutside = inflowFromOutsideByMonth |> Map.tryFind key |> Option.defaultValue 0L
                           AccountBalances =
                             balances
                             |> Result.bind (fun read ->
@@ -1336,7 +1343,8 @@ let AnchorTotalsUnreadableText = "Summen bis zum Ankermonat nicht lesbar"
 
 /// Die Summen aus BBs Daten über alle Monate bis einschließlich `month` ("YYYY-MM-01") in der Form der Bezugssummen
 /// eines Ankers (`AnchorTotals`): je Kategorie das Soll aus der Faltung jedes übernommenen Monats-Streams und die
-/// Kassenbuch-Aktivität ab der ersten Buchung, die Zuflüsse als Aktivität der Kategorie `inflowId` und das
+/// Kassenbuch-Aktivität ab der ersten Buchung, die Zuflüsse als Aktivität der Kategorie `inflowId` samt den Überträgen
+/// von außerhalb ins Budget (budgeting-wbvzn) und das
 /// Unkategorisierte (Abfrage aus ledger-w3n8d). Abgefragt werden die Kategorien aus `categoryIds`, aus dem Soll und
 /// die, die das Kassenbuch kennt; `internalIds` zählen nicht als Kategorie. Der Anker-Lauf hält damit die
 /// Bezugssummen fest; dieselbe Funktion liefert später die heutigen Summen für `balanceOfAnchor`. Ein Fehler ist ein
@@ -1376,6 +1384,7 @@ let anchorTotalsWith
                     | None -> []
                 let! activity = ledger.MonthlyActivity (inflowId :: ids) months
                 let! uncategorized = ledger.UncategorizedByMonth months
+                let! inflowFromOutside = ledger.InflowFromOutsideByMonth months
                 let total (sums: (DateTime * Money) list) =
                     sums |> List.filter (fun (day, _) -> day <= last) |> List.sumBy (fun (_, money) -> toMilliunits money)
                 return
@@ -1385,7 +1394,9 @@ let anchorTotalsWith
                             |> Map.filter (fun id _ -> counting id)
                             |> Map.map (fun _ sums -> total sums)
                           Assigned = assigned
-                          Inflow = activity |> Map.tryFind inflowId |> Option.map total |> Option.defaultValue 0L
+                          Inflow =
+                            (activity |> Map.tryFind inflowId |> Option.map total |> Option.defaultValue 0L)
+                            + total inflowFromOutside
                           Uncategorized = total uncategorized }
             with ex ->
                 logReadFailure "Summen bis zum Ankermonat lesen" ex

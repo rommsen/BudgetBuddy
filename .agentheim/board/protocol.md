@@ -5,6 +5,41 @@ Newest entries on top.
 
 ---
 
+## 2026-12-19 08:01 -- Task verified and completed: budgeting-wbvzn - "Ein Übertrag über die Budget-Grenze wirkt im Budget: ins Konto außerhalb ist eine Ausgabe mit frei wählbarer Kategorie, zurück eine Einnahme nach „Zu verteilen“"
+
+**Type:** Work / Task completion
+**Task:** budgeting-wbvzn - "Ein Übertrag über die Budget-Grenze wirkt im Budget: ins Konto außerhalb ist eine Ausgabe mit frei wählbarer Kategorie, zurück eine Einnahme nach „Zu verteilen“"
+**Summary:** Übertrag über die Budget-Grenze wirkt im Budget: Abgang als Ausgabe in seiner Kategorie oder ohne Kategorie, Zugang nach Zu verteilen, Übertrag im Budget neutral; wirksam erst mit einem Konto außerhalb (ledger-zjh7n)
+**Duration:** ca. 55m
+**Verification:** PASS (iteration 3)
+**Files changed:** 14
+**Tests added:** 12
+**ADRs written:** none
+
+---
+
+## 2026-12-19 07:50 -- Verification failed: budgeting-wbvzn - Übertrag über die Budget-Grenze
+
+**Type:** Work / Verification failure
+**Task:** budgeting-wbvzn - Übertrag über die Budget-Grenze
+**Iteration:** 2 of 3
+**Reasons:** Report „Einnahmen und Ausgaben“ zählt einen Zugang von außerhalb über getPayeeSharesByMonth doch als Einnahme, README-Satz widerspricht dem Code
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker (Codeänderung, volles Gate)
+
+---
+
+## 2026-12-19 07:45 -- Verification failed: budgeting-wbvzn - Übertrag über die Budget-Grenze
+
+**Type:** Work / Verification failure
+**Task:** budgeting-wbvzn - Übertrag über die Budget-Grenze
+**Iteration:** 1 of 3
+**Reasons:** ledger-README ohne Delta (Unkategorisiertes je Monat, Budget-Achse, neue Ledger-Begriffe), Liste der Leser im budgeting-Delta unvollständig
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-19 07:43 -- Task verified and completed: banking-import-g8j9q - "MT535 lesen: Depotbestand (Positionen mit ISIN, Stückzahl, Kurs, Kurszeitpunkt, Wert, Einstand) aus dem rohen Dokument der Bank"
 
 **Type:** Work / Task completion

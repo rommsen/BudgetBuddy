@@ -10,10 +10,10 @@ Catalog of this bounded context's tasks by status.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 4
+- **Backlog:** 5
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 112
+- **Doing:** 0
+- **Done:** 113
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ Catalog of this bounded context's tasks by status.
 
 ### Doing
 <!-- doing-list:start -->
-- **budgeting-wbvzn** — "Ein Übertrag über die Budget-Grenze wirkt im Budget: ins Konto außerhalb ist eine Ausgabe mit frei wählbarer Kategorie, zurück eine Einnahme nach „Zu verteilen“" (feature) — `doing/budgeting-wbvzn-uebertrag-ueber-die-budget-grenze.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **budgeting-wbvzn** — "Ein Übertrag über die Budget-Grenze wirkt im Budget: ins Konto außerhalb ist eine Ausgabe mit frei wählbarer Kategorie, zurück eine Einnahme nach „Zu verteilen“" (feature) — `done/budgeting-wbvzn-uebertrag-ueber-die-budget-grenze.md`
 - **budgeting-rfa0h** — "Regel-Formular zeigt alte Kategorien bis zum Neuladen der App" (bug) — `done/budgeting-rfa0h-regel-formular-zeigt-alte-kategorien.md`
 - **budgeting-tzvbs** — "Nach „Minus ausgleichen“ und „decken“ rechnet das Feld Zugewiesen mit dem alten Wert" (bug) — `done/budgeting-tzvbs-zugewiesen-nach-ausgleichen-mit-altem-wert.md`
 - **budgeting-wjcqg** — "Regeln, die noch von der Übernahme aus YNAB ausgehen" (bug) — `done/budgeting-wjcqg-regeln-die-noch-ynabs-uebernahme-voraussetzen.md`
@@ -77,6 +77,7 @@ prior-art matcher additionally checks `done-archive/` when present.
 
 ### Backlog
 <!-- backlog-list:start -->
+- **budgeting-r7m2x** — "Übertrags-Zeile eines Splits über die Budget-Grenze wirkt im Budget" (feature) — `backlog/budgeting-r7m2x-split-uebertrag-ueber-die-budget-grenze.md`
 - **budgeting-c0kty** — Ladezeit des Budgets auswerten und entscheiden, was sie senkt (Monat im Client aufheben, eine Anfrage, Readmodel) (spike) — `backlog/budgeting-c0kty-ladezeit-budget-auswerten.md`
 - **budgeting-wnkgj** — "Budget-Seite angleichen (Teil D): Kopf, Gruppensummen, Panel am PC, Kategorie-Detail, Dialog „Targets anwenden“, Leerflächen am PC" (feature) — `backlog/budgeting-wnkgj-budget-angleichen.md`
 - **budgeting-h9c3w** — "Kann-Sammlung budgeting" (chore) — `backlog/budgeting-h9c3w-review-befunde-sammlung.md`

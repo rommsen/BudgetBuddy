@@ -133,6 +133,7 @@ let private ledgerOf (entries: (Guid option * string * int64) list) : QueryHandl
                     |> List.map (fun month ->
                         month, entries |> List.filter (fun (c, day, _) -> c.IsNone && monthOf (dayOf day) = month) |> List.length)
             }
+      InflowFromOutsideByMonth = fun _ -> async { return [] }
       BalancesAtMonthEnds = fun _ -> async { return [] }
       FirstEntryDate = fun () -> async { return first () } },
     { LoadMonthlyActivity = activity; LoadFirstEntryDate = fun () -> async { return first () } }
@@ -1357,6 +1358,7 @@ let private sharedTests =
                   EntriesNotInYnab = fun () -> clocked "kb_nicht_in_ynab" input.EntriesNotInYnab
                   UncategorizedByMonth = fun days -> clocked "kb_unkategorisiert" (fun () -> input.UncategorizedByMonth days)
                   UncategorizedCountByMonth = fun days -> clocked "kb_unkategorisiert_zahl" (fun () -> input.UncategorizedCountByMonth days)
+                  InflowFromOutsideByMonth = input.InflowFromOutsideByMonth
                   BalancesAtMonthEnds = fun days -> clocked "kb_salden" (fun () -> input.BalancesAtMonthEnds days)
                   FirstEntryDate = fun () -> clocked "kb_erste_buchung" input.FirstEntryDate }
             let clockedConnect () =

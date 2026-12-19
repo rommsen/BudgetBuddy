@@ -125,6 +125,7 @@ let private ledgerOf (entries: (Guid option * string * int64) list) : QueryHandl
                         |> eur)
             }
       UncategorizedCountByMonth = fun days -> async { return days |> List.map (fun d -> d, 0) }
+      InflowFromOutsideByMonth = fun _ -> async { return [] }
       BalancesAtMonthEnds = fun _ -> async { return [] }
       FirstEntryDate =
         fun () -> async { return entries |> List.map (fun (_, day, _) -> dayOf day) |> function [] -> None | days -> Some (List.min days) } }
@@ -336,6 +337,7 @@ let private domainTests =
                   Activity = Map.empty
                   NotInYnab = Map.empty
                   Uncategorized = 0L
+                  InflowFromOutside = 0L
                   AccountBalances = Error "keine Salden" }
             let inputs = inputsOfBbMonthFor inflowId Set.empty bbDecember
             let chain = runningChain "2031-12-01" "2031-12-01" start [ inputsOf "2031-11-01" [ k, 10000L, 0L ]; inputs ]
@@ -349,7 +351,7 @@ let private domainTests =
         testCase "Der Vergleich für den Ankermonat ist leer" <| fun () ->
             let chain = runningChain "2031-11-01" "2031-11-01" (startOf "2031-10-01" 1000L) []
             let bb : BbMonth =
-                { Month = "2031-10-01"; Assignments = None; Activity = Map.empty; NotInYnab = Map.empty; Uncategorized = 0L; AccountBalances = Error "x" }
+                { Month = "2031-10-01"; Assignments = None; Activity = Map.empty; NotInYnab = Map.empty; Uncategorized = 0L; InflowFromOutside = 0L; AccountBalances = Error "x" }
             Expect.isEmpty (runningComparison chain bb (ynabMonth "2031-10-01" 0L 0L 0L 0L)) "keine Zeile"
     ]
 

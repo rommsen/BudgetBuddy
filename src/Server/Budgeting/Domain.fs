@@ -1442,12 +1442,15 @@ type BbMonth = {
     NotInYnab: Map<Guid, int64>
     /// Die Aktivität ohne Kategorie aus dem Kassenbuch.
     Uncategorized: int64
+    /// Die Überträge von außerhalb ins Budget (budgeting-wbvzn, ADR 0117 Punkt 8): Zufluss nach Zu verteilen wie die
+    /// Aktivität der Inflow-Kategorie.
+    InflowFromOutside: int64
     /// Die Salden aller Konten bis Monatsende, ein `Error` mit Grund, wenn sie nicht lesbar waren.
     AccountBalances: Result<int64, string>
 }
 
 /// BBs Eingaben eines Monats für `stepMonth`: je Kategorie das Soll und die Aktivität aus dem Kassenbuch, die Zuflüsse
-/// als Aktivität der Inflow-Kategorie `inflowId`, das Unkategorisierte aus dem Kassenbuch. `inflowId` und
+/// als Aktivität der Inflow-Kategorie `inflowId` plus die Überträge von außerhalb ins Budget, das Unkategorisierte aus dem Kassenbuch. `inflowId` und
 /// `internalIds` zählen nicht als Kategorie. Die Kette ab dem Anker (budgeting-q2h9k) nimmt `inflowId` aus dem Anker
 /// und `internalIds` aus dem YNAB-Stand des gezeigten Monats.
 let inputsOfBbMonthFor (inflowId: Guid) (internalIds: Set<Guid>) (bb: BbMonth) : MonthInputs =
@@ -1466,7 +1469,7 @@ let inputsOfBbMonthFor (inflowId: Guid) (internalIds: Set<Guid>) (bb: BbMonth) :
             { Id = id
               Assigned = (assignments |> Map.tryFind id |> Option.defaultValue unassigned).Assigned
               Activity = activityOf id })
-      Inflow = Ok (activityOf inflowId)
+      Inflow = Ok (activityOf inflowId + bb.InflowFromOutside)
       Uncategorized = bb.Uncategorized }
 
 /// BBs Eingaben eines Monats für den Ketten-Rücktest: wie `inputsOfBbMonthFor`, die Inflow-Kategorie (Id aus der
@@ -1597,6 +1600,7 @@ let private bbMonthIn (bbMonths: Map<string, BbMonth>) (month: string) : BbMonth
           Activity = Map.empty
           NotInYnab = Map.empty
           Uncategorized = 0L
+          InflowFromOutside = 0L
           AccountBalances = Error $"Kontosalden für {month} nicht geladen" }
 
 /// Der Ketten-Rücktest (ADR 0107 Punkt 3): Startwert ist der älteste Referenzmonat mit gerechnetem Stand am

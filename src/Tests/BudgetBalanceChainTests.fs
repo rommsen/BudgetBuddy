@@ -338,6 +338,7 @@ let private matchingBbMonth (balances: int64) (month: YnabMonth) : BbMonth =
         |> Map.ofList
       NotInYnab = Map.empty
       Uncategorized = month.Categories |> List.filter isUncategorizedCategory |> List.sumBy (fun c -> milli c.Activity)
+      InflowFromOutside = 0L
       AccountBalances = Ok balances }
 
 /// Die Monate, deren Zeile `to-be-budgeted` im Ein-Schritt-Rücktest nicht gleich ist.
@@ -517,6 +518,7 @@ let private endOfMonthTests =
                   Activity = Map.ofList [ k, activity ]
                   NotInYnab = Map.ofList [ k, notInYnab ]
                   Uncategorized = 0L
+                  InflowFromOutside = 0L
                   AccountBalances = Ok 0L }
             let causeOfK activity notInYnab =
                 let result = chainBacktest (referenceOf [ october; november ]) (Map.ofList [ "2031-11-01", bbMonth activity notInYnab ])
@@ -657,6 +659,7 @@ let private ledgerOf
       EntriesNotInYnab = fun () -> async { return [] }
       UncategorizedByMonth = fun _ -> async { return uncategorized |> List.map (fun (month, value) -> dayOf month, eur value) }
       UncategorizedCountByMonth = fun days -> async { return days |> List.map (fun d -> d, 0) }
+      InflowFromOutsideByMonth = fun _ -> async { return [] }
       BalancesAtMonthEnds = fun _ -> async { return balances |> List.map (fun (month, value) -> dayOf month, eur value) }
       FirstEntryDate = fun () -> async { return None } }
 

@@ -504,6 +504,83 @@ let uncategorizedShare (entry: Entry) : Money option =
         else
             Some { entry.Amount with Amount = lines |> List.sumBy (fun s -> s.Amount.Amount) }
 
+// ============================================
+// Übertrag über die Budget-Grenze (budgeting-wbvzn, ADR 0117 Punkt 8)
+// ============================================
+
+/// Die Budget-Grenze, wie sie eine Lesesicht der Aktivität braucht: welche Konten außerhalb des Budgets liegen und wie
+/// das Konto auf der anderen Seite eines Übertrags gefunden wird. Zuerst über die aufgelöste Gegenbuchung
+/// (`PartnerAccounts`, nach Buchungs-Id), sonst über YNABs Übertragskonto (`MirroredAccounts`, YNAB-Konto-Id zum Konto
+/// im Kassenbuch). Ein Konto, das keine der beiden Tabellen kennt, gilt als im Budget.
+type BudgetBoundary = {
+    Outside: Set<LedgerAccountId>
+    MirroredAccounts: Map<YnabAccountId, LedgerAccountId>
+    PartnerAccounts: Map<EntryId, LedgerAccountId>
+}
+
+module BudgetBoundary =
+    /// Ohne Konto außerhalb: jeder Übertrag bleibt neutral, wie vor ADR 0117.
+    let empty : BudgetBoundary = { Outside = Set.empty; MirroredAccounts = Map.empty; PartnerAccounts = Map.empty }
+
+    /// Die Grenze aus den Konten des Kassenbuchs und den Konten der aufgelösten Gegenbuchungen.
+    let ofAccounts (accounts: LedgerAccount list) (partnerAccounts: Map<EntryId, LedgerAccountId>) : BudgetBoundary =
+        { Outside = accounts |> List.filter (fun a -> a.BudgetAxis = OutsideBudget) |> List.map (fun a -> a.Id) |> Set.ofList
+          MirroredAccounts =
+            accounts
+            |> List.choose (fun a ->
+                match a.Link with
+                | YnabMirrored ynabId -> Some (ynabId, a.Id)
+                | BbOwned -> None)
+            |> Map.ofList
+          PartnerAccounts = partnerAccounts }
+
+/// Wie eine Buchung auf einem Konto im Budget die Budget-Grenze kreuzt (ADR 0117 Punkt 8).
+type BoundaryCrossing =
+    /// Kein Übertrag, ein Übertrag zwischen zwei Budget-Konten oder eine Buchung auf einem Konto außerhalb.
+    | WithinBudget
+    /// Übertrag auf ein Konto außerhalb: eine Ausgabe in der Kategorie der Buchung, ohne Kategorie „ohne Kategorie“.
+    | LeavesBudget
+    /// Übertrag von einem Konto außerhalb: eine Einnahme nach „Zu verteilen“, die Kategorie der Buchung zählt nicht.
+    | EntersBudget
+
+/// Das Konto auf der anderen Seite eines Übertrags (ganze Buchung), `None` ohne Übertrag oder wenn es unbekannt ist.
+let private counterpartAccount (boundary: BudgetBoundary) (entry: Entry) : LedgerAccountId option =
+    entry.TransferEntryId
+    |> Option.bind (fun id -> Map.tryFind id boundary.PartnerAccounts)
+    |> Option.orElse (entry.TransferAccountId |> Option.bind (fun id -> Map.tryFind id boundary.MirroredAccounts))
+
+/// Wie die Buchung die Budget-Grenze kreuzt. Nur ein Übertrag der ganzen Buchung von einem Konto im Budget auf eines
+/// außerhalb kreuzt sie: ein Abgang (Betrag unter 0) verlässt das Budget, ein Zugang kommt hinein. Übertrags-Zeilen
+/// eines Splits bleiben neutral. Rein.
+let boundaryCrossing (boundary: BudgetBoundary) (entry: Entry) : BoundaryCrossing =
+    if boundary.Outside.Contains entry.AccountId || not entry.Splits.IsEmpty then
+        WithinBudget
+    else
+        match counterpartAccount boundary entry with
+        | Some other when boundary.Outside.Contains other ->
+            if entry.Amount.Amount < 0m then LeavesBudget else EntersBudget
+        | _ -> WithinBudget
+
+/// Der unkategorisierte Anteil einer Buchung im Budget: wie `uncategorizedShare`, dazu ein Übertrag aus dem Budget
+/// hinaus ohne Kategorie mit seinem ganzen Betrag. Eine Buchung auf einem Konto außerhalb hat keinen Anteil.
+let budgetUncategorizedShare (boundary: BudgetBoundary) (entry: Entry) : Money option =
+    if boundary.Outside.Contains entry.AccountId then
+        None
+    else
+        match boundaryCrossing boundary entry with
+        | LeavesBudget when entry.Category.IsNone -> Some entry.Amount
+        | LeavesBudget
+        | EntersBudget
+        | WithinBudget -> uncategorizedShare entry
+
+/// Der Zufluss einer Buchung nach „Zu verteilen“ über die Budget-Grenze: ein Übertrag von außerhalb ins Budget mit
+/// seinem ganzen Betrag, sonst `None`.
+let inflowFromOutsideShare (boundary: BudgetBoundary) (entry: Entry) : Money option =
+    match boundaryCrossing boundary entry with
+    | EntersBudget -> Some entry.Amount
+    | LeavesBudget
+    | WithinBudget -> None
+
 /// Die verschiedenen Konten, auf die die `ToTransfer`-Zeilen einer Buchung zeigen
 /// (ADR 0048): Schwesterfunktion zu `splitCategoryIds`, entdoppelt. Grundlage der
 /// abgeleiteten Indextabelle `ledger_entry_split_transfers`.
