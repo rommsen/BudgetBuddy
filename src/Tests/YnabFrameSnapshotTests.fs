@@ -159,7 +159,7 @@ let private handlerTests =
             let recorded =
                 Budgeting.Persistence.recordDecisionWith connect None now last MoneyAssigned [ line 50_000L ] [] []
                 |> run
-                |> BudgetEventsFixture.recordedOrFail
+                |> BudgetEventsFixture.recordedOrFail |> _.Movements
             let port, calls = countingPortOn connect [] []
 
             Budgeting.Persistence.recordWriteBackWith connect recorded.Head now (Budgeting.Events.WriteBackFailed "Rate-Limit") |> run
@@ -178,7 +178,7 @@ let private handlerTests =
             let recorded =
                 Budgeting.Persistence.recordDecisionWith connect None now last MoneyAssigned [ line ] [] []
                 |> run
-                |> BudgetEventsFixture.recordedOrFail
+                |> BudgetEventsFixture.recordedOrFail |> _.Movements
 
             Budgeting.Persistence.recordWriteBackWith connect recorded.Head now Budgeting.Events.WrittenBack |> run
 

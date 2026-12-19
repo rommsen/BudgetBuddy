@@ -1,7 +1,7 @@
 ---
 id: infrastructure-hmg3f
 title: Partielle Zugriffe im Server durch Pattern Matching ersetzen, wo der Guard nicht am Zugriff steht
-status: doing
+status: done
 type: chore
 context: infrastructure
 created: 2026-12-19
@@ -73,3 +73,23 @@ jemand angehen will.
 
 Die neue Rule aus infrastructure-gc8t7 (`.claude/rules/partielle-zugriffe.md`) beschreibt dieselbe Abgrenzung; die
 beiden Tasks hängen nicht voneinander ab.
+
+## Outcome
+
+Drei partielle Zugriffe im Server sind durch Pattern Matching ersetzt. Von außen ändert sich nichts, außer dass der Split-Befehl im Fall „Buchung fehlt beim Nachladen“ jetzt `Ok` liefert und nicht mehr wirft.
+
+1. **Split-Push nach dem Schreiben** (`src/Server/Ledger/CommandHandlers.fs`): Der gemeinsame Ablauf heißt jetzt `changeSplitsWith` (`internal`) und bekommt das Nachladen als ersten Parameter `reloadEntry: EntryId -> Async<Entry option>`. Die Produktion schließt `Ledger.Persistence.loadEntry` an, einzige Stelle ist `let private changeSplits = changeSplitsWith Ledger.Persistence.loadEntry`. Über `changeSplits` laufen `setEntrySplits` und `setEntrySplitsWithAmount`, beide bleiben in den vorhandenen Split-Tests gedeckt. Weg zum Regressionstest: Über die öffentlichen Einstiege lässt sich der Fall nicht herstellen (unter der Schreib-Sperre ist die Buchung nach `appendAndApply` immer da), deshalb kommt das Nachladen als Parameter herein. Bei `None` gilt `CategoryNotSent`: kein `pushSplitState`, keine Exception, die gespeicherte Änderung bleibt stehen. In der Datei steht kein `Option.get` mehr.
+   Test: `src/Tests/LedgerSplitWriteTests.fs`, „Buchung beim Nachladen nach dem Schreiben nicht da: CategoryNotSent, kein Push“. Rot vor dem Umbau: mit dem neuen Parameter und noch mit `Option.get` endete der Test mit Status errored (Exception aus `Option.get`), danach grün.
+2. **ING-Importkonten** (`src/Server/Validation.fs`, `validateIngImportAccounts`): `checkChoice` prüft jede Wahl einmal und liefert entweder ihre Fehler oder das fertige `IngImportAccount`. Konto aus der Liste, YNAB-Guid und Stichtag kommen dabei aus demselben Match wie die Prüfung. Am Ende kommt `Ok` mit allen Konten oder `Error` mit `countErrors` vorn und danach den Fehlern je Wahl in der bisherigen Reihenfolge. Die Meldetexte sind wortgleich. `List.find`, `(ynabGuid choice).Value` und `choice.StartDate.Value` sind weg. `IngSettingsTests.fs` und `SettingsIngCardTests.fs` sind unverändert grün. Neuer Test in `src/Tests/IngSettingsTests.fs`: „Zu viele Konten und zwei fehlerhafte Wahlen werden in fester Reihenfolge gemeldet“ (Höchstzahl, dann zwei Meldungen zu Konto 1, dann Konto 2, das fehlerfreie dritte Konto trägt nichts bei). Der Test hält das bisherige Verhalten fest und war deshalb auch vor dem Umbau grün.
+3. **ApplicationId einer Budget-Entscheidung** (`src/Server/Budgeting/Persistence.fs`, `src/Server/Budgeting/CommandHandlers.fs`): Neuer Record `RecordedDecision = { ApplicationId: Guid; Movements: Movement list }`. `recordDecisionOn`, `recordDecisionWith` und `recordDecision` liefern `Recorded<RecordedDecision>`, die `ApplicationId` ist die `event_id` des Entscheidungsereignisses. Die beiden Aufrufer in `CommandHandlers.fs` (Targets anwenden, Verschieben/Zuweisen) nehmen `decision.ApplicationId` und `decision.Movements`. `List.head movements` ist weg. Der `failwith` bei `Recorded []` bleibt. Die Tests, die das Ergebnis als Zeilenliste nutzen, lesen jetzt `|> _.Movements` (`BudgetEventsFixture.fs`, `BudgetLeadTests.fs`, `YnabFrameSnapshotTests.fs`, `BudgetEventMigrationTests.fs`), inhaltlich ist keiner geändert.
+
+READMEs gegen den Diff geprüft:
+- ledger: passt. Die README beschreibt den Split-Schreibweg nicht auf der Ebene des Nachladens, `changeSplits` als gemeinsamer Ablauf steht weiter richtig drin.
+- banking-import: passt. Die Prüfung der ING-Importkonten meldet dieselben Texte in derselben Reihenfolge.
+- budgeting: passt. `recordDecision` und `Movement list` stehen nicht in der README, das Verhalten ist gleich.
+- infrastructure: passt (`[]`).
+Es gibt keine Delta-Dateien für andere BCs.
+
+Gate: `./verify.sh` meldet `VERIFY: PASS (dotnet 7825 grün, node 465 grün, Browser-Tests außer [fable] übersprungen, dotnet build, npm run build, guard:classes, guard:tokens grün)`.
+
+Zeile für die Kann-Sammlung infrastructure (wie in der Task genannt, nicht gebaut): `src/Server/SyncSessionManager.fs:33` wirft per `failwith`, wenn beim Status-Update keine Sitzung läuft.

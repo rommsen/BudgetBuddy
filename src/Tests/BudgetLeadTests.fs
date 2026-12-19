@@ -737,10 +737,10 @@ let private takeoverTests =
                 { CategoryId = id; CategoryName = name; OldAssigned = oldValue; NewAssigned = newValue }
             let pending =
                 Budgeting.Persistence.recordDecision None now month MoneyAssigned [ line a "Lebensmittel" 90000L 95000L ] [] [] |> run
-                |> BudgetEventsFixture.recordedOrFail
+                |> BudgetEventsFixture.recordedOrFail |> _.Movements
             let failed =
                 Budgeting.Persistence.recordDecision None now month MoneyAssigned [ line b "Urlaub" 10000L 15000L ] [] [] |> run
-                |> BudgetEventsFixture.recordedOrFail
+                |> BudgetEventsFixture.recordedOrFail |> _.Movements
             BudgetEventsFixture.recordResult failed.Head now (Failed "Rate-Limit")
             let page = read f month
             Expect.equal

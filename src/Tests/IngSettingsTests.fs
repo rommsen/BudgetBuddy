@@ -385,6 +385,20 @@ let validationTests =
                   "Konto 1: der Stichtag fehlt." ]
                 "unbekannte IBAN, Comdirect-Ziel und Stichtag"
         }
+
+        // infrastructure-hmg3f: die Prüfung läuft je Wahl; die Höchstzahl steht vorn, danach die Fehler je Konto in
+        // der Reihenfolge der Wahl, ein fehlerfreies Konto trägt nichts bei.
+        test "Zu viele Konten und zwei fehlerhafte Wahlen werden in fester Reihenfolge gemeldet" {
+            Expect.equal
+                (errorsOf (validate [ { choice "DE75512108001245126199" ynabA with StartDate = None }
+                                      { choice giroIban ynabA with YnabAccountId = "kein-konto" }
+                                      choice extraIban ynabB ]))
+                [ "Höchstens 2 ING-Konten, gewählt sind 3."
+                  "Konto 1: das Konto steht nicht in der Kontenliste der ING. Erst „Verbindung testen“, dann wählen."
+                  "Konto 1: der Stichtag fehlt."
+                  "Konto 2: das YNAB-Konto fehlt oder ist keine gültige Id." ]
+                "Höchstzahl, dann Konto 1, dann Konto 2"
+        }
     ]
 
 [<Tests>]

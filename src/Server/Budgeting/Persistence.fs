@@ -1420,6 +1420,13 @@ type Recorded<'T> =
     /// Aufrufer die festgehaltene Antwort ohne Umweg über ein `Guid option` sucht.
     | CommandAlreadyProcessed of commandId: Guid * firstPosition: int64
 
+/// Eine festgehaltene Entscheidung: die `event_id` des Entscheidungsereignisses (die `ApplicationId` jeder Zeile) und
+/// die Zeilen. Die Id steht für sich, damit der Aufrufer sie auch ohne Zeilen hat (infrastructure-hmg3f).
+type RecordedDecision = {
+    ApplicationId: Guid
+    Movements: Movement list
+}
+
 /// Hängt Ereignisse an einen Stream an, eine Transaktion (ADR 0083 Punkt 3). Die Zeitpunkte müssen UTC
 /// sein. Mit Befehls-Id prüft der Event Store in derselben Transaktion `processed_commands`.
 let private appendCommandOn
@@ -1500,7 +1507,7 @@ let internal decisionEvent
     | _ -> invalidArg "lines" $"{originText origin}: {lines.Length} Zeilen passen nicht zur Herkunft"
 
 /// Hält eine Entscheidung als ein Ereignis im Monats-Stream fest (ADR 0084 Punkt 4). Erst danach darf der
-/// erste PATCH nach YNAB gehen (ADR 0050). Liefert die Zeilen, ihre Gruppen-Id ist die `event_id`. Das
+/// erste PATCH nach YNAB gehen (ADR 0050). Liefert die `event_id` als `ApplicationId` und die Zeilen. Das
 /// Ereignis trägt die Befehls-Id; ist sie schon festgehalten, entsteht nichts. `withdrawn` sind die offenen
 /// Rückschreibungen, die die Entscheidung ersetzt (budgeting-dgrp7): je eine `AssignmentWriteBackWithdrawn`
 /// im selben Append hinter der Entscheidung, damit `first_position` der Befehls-Id auf die Entscheidung zeigt.
@@ -1513,20 +1520,21 @@ let internal recordDecisionOn
     (lines: PlannedLine list)
     (skippedPaused: SkippedPausedLine list)
     (withdrawn: WriteBackRef list)
-    : Recorded<Movement list> =
+    : Recorded<RecordedDecision> =
     let monthId, stream = monthStreamOrFail monthKey
     let event = decisionEvent monthId origin lines skippedPaused
     let withdrawals = withdrawn |> List.map (fun r -> at, BudgetEvent.AssignmentWriteBackWithdrawn r)
     match appendCommandOn conn commandId stream ((at, event) :: withdrawals) with
     | Recorded (recorded :: _) ->
-        Recorded (
-            movementsOf
-                { EventId = recorded.EventId
-                  StreamId = recorded.StreamId
-                  StreamVersion = recorded.StreamVersion
-                  OccurredAt = at
-                  Event = event }
-        )
+        Recorded
+            { ApplicationId = recorded.EventId
+              Movements =
+                movementsOf
+                    { EventId = recorded.EventId
+                      StreamId = recorded.StreamId
+                      StreamVersion = recorded.StreamVersion
+                      OccurredAt = at
+                      Event = event } }
     | Recorded [] -> failwith "Ein Entscheidungsereignis erwartet, keins gespeichert"
     | CommandAlreadyProcessed (id, firstPosition) -> CommandAlreadyProcessed (id, firstPosition)
 
@@ -1540,7 +1548,7 @@ let recordDecisionWith
     (lines: PlannedLine list)
     (skippedPaused: SkippedPausedLine list)
     (withdrawn: WriteBackRef list)
-    : Async<Recorded<Movement list>> =
+    : Async<Recorded<RecordedDecision>> =
     async {
         use conn = connect ()
         return recordDecisionOn conn commandId at monthKey origin lines skippedPaused withdrawn
@@ -1555,7 +1563,7 @@ let recordDecision
     (lines: PlannedLine list)
     (skippedPaused: SkippedPausedLine list)
     (withdrawn: WriteBackRef list)
-    : Async<Recorded<Movement list>> =
+    : Async<Recorded<RecordedDecision>> =
     recordDecisionWith Core.getConnection commandId at monthKey origin lines skippedPaused withdrawn
 
 /// Hängt den Ausgang einer Zeile als Ergebnis-Ereignis an den Monats-Stream ihrer Entscheidung. Danach öffnet eine

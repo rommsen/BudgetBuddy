@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-19 13:50 -- Task verified and completed: infrastructure-hmg3f - Partielle Zugriffe im Server durch Pattern Matching ersetzen, wo der Guard nicht am Zugriff steht
+
+**Type:** Work / Task completion
+**Task:** infrastructure-hmg3f - Partielle Zugriffe im Server durch Pattern Matching ersetzen, wo der Guard nicht am Zugriff steht
+**Summary:** Partielle Zugriffe im Server durch Pattern Matching ersetzt: Split-Push, ING-Importkonten, ApplicationId einer Budget-Entscheidung
+**Duration:** ca. 25m
+**Verification:** PASS (iteration 1)
+**Files changed:** 10
+**Tests added:** 2
+**ADRs written:** none
+
+---
+
 ## 2026-12-19 13:48 -- Task verified and completed: infrastructure-gc8t7 - Rule für partielle Zugriffe, auf die review-backend und review-frontend verweisen, damit Worker sie vermeiden und Reviews sie melden
 
 **Type:** Work / Task completion
