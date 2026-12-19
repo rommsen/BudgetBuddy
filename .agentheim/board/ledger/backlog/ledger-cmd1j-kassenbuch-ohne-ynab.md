@@ -42,6 +42,7 @@ In der Produktion laufen nur noch die `…WithoutYnab`-Zweige (ADR 0112). Der Re
 - [ ] RemotingEndpointNegativeTests und RemotingPipelineTests ohne die entfernten Endpoints; StructureGuardTests ohne die Wächter für Spiegel-Ziel und `botPushOn`, mit einem Wächter samt Gegenbeweis, dass `src/Server/Ledger/**` keinen `YnabClient` referenziert.
 - [ ] Fixtures mitgezogen (Entry-View-Felder, gemockte Spiegel- und NotInYnab-Endpoints, darunter ledger-mirror, ledger-background-refresh, remoting-roundtrip). Die beiden `[scroll]`-Tests „nach dem Spiegel-Lauf“ bekommen einen anderen Auslöser oder entfallen mit Grund im Outcome.
 - [ ] ledger-README: Spiegel, Push, Rückschreibung und „wartet auf YNAB“ entfallen, die Ereignisse `…InYnab` stehen als historisch (Delta und Handänderungen durch `npm run check:readme-delta`).
+- [ ] Abschluss-Suche über die READMEs aller BCs, nicht nur die berührten Bullets: kein Satz beschreibt eine mit dieser Task entfallene Fähigkeit als heutigen Zustand. Mindestens gesucht: Spiegel, „Jetzt spiegeln“, Push, Rückschreibung, „wartet auf YNAB“, `awaits_counterpart_link`, „Erneut senden“, „mit YNAB-Ziel“, `YnabTarget`. Jeder Treffer steht im OUTCOME mit „historisch“, „Server-Code ohne Aufrufer bis <task-id>“ oder „nachgezogen“. (Prüfung 7 sieht nur seltene Begriffe ersetzter Bullets; ynab-sync-km6rx brauchte drei Iterationen.)
 - [ ] `./verify.sh` endet mit `VERIFY: PASS`.
 
 ## Notes

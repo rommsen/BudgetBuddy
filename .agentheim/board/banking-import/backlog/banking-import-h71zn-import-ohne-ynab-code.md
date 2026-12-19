@@ -30,6 +30,7 @@ Der Import baut auch ohne YNAB über YNAB-Code: `Ynab.prepareTransactions` (`src
 - [ ] Alte `sync_sessions` mit dem Zustand `ImportingToYnab` und alte `review_steps` bleiben lesbar (Test mit Altzeile).
 - [ ] Fixtures mit `NotInYnab` mitgezogen (`scripts/layout-states.mjs:466, 880, 893`, Abruf-Fixtures).
 - [ ] banking-import-README ohne Push nach YNAB, ohne `NotInYnab` und `ImportingToYnab`; README-Deltas für jeden betroffenen BC durch `npm run check:readme-delta`.
+- [ ] Abschluss-Suche über die READMEs aller BCs, nicht nur die berührten Bullets: kein Satz beschreibt eine mit dieser Task entfallene Fähigkeit als heutigen Zustand. Mindestens gesucht: Push, `NotInYnab`, `ImportingToYnab`, „noch nicht in YNAB“, „nach YNAB“, „Erneut senden“, `YnabTarget`. Jeder Treffer steht im OUTCOME mit „historisch“, „Server-Code ohne Aufrufer bis <task-id>“ oder „nachgezogen“. (Prüfung 7 sieht nur seltene Begriffe ersetzter Bullets; ynab-sync-km6rx brauchte drei Iterationen.)
 - [ ] `./verify.sh` endet mit `VERIFY: PASS`.
 
 ## Grundsatz (gilt für alle fünf Rückbau-Tasks)

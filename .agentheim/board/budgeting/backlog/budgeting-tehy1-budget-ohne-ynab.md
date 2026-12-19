@@ -34,6 +34,7 @@ In der Produktion läuft nur `WriteDestination.OnlyInBb`. `TakeoverWorker` und `
 - [ ] Shared ohne `*InYnab`; die Budget-Fixtures mitgezogen (budget-money-tab, budget-page, category-detail, layout-states, minus-ausgleichen, move-money, nach-ohne-ynab, target-change, target-check, targets-apply).
 - [ ] Strukturtests angepasst: Takeover- und Referenz-Wächter entfallen, ein neuer Wächter samt Gegenbeweis „Budgeting ohne YnabClient“.
 - [ ] budgeting- und categorization-README nachgezogen (Deltas durch `npm run check:readme-delta`).
+- [ ] Abschluss-Suche über die READMEs aller BCs, nicht nur die berührten Bullets: kein Satz beschreibt eine mit dieser Task entfallene Fähigkeit als heutigen Zustand. Mindestens gesucht: `TakeoverWorker`, `ReferenceWorker`, Übernahme, „Nicht in YNAB“, `TargetInYnab`, „YNAB: x“, „nach YNAB“, „mit YNAB-Ziel“. Jeder Treffer steht im OUTCOME mit „historisch“, „Server-Code ohne Aufrufer bis <task-id>“ oder „nachgezogen“. (Prüfung 7 sieht nur seltene Begriffe ersetzter Bullets; ynab-sync-km6rx brauchte drei Iterationen.)
 - [ ] `./verify.sh` endet mit `VERIFY: PASS`.
 
 ## Notes
