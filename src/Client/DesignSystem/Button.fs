@@ -196,9 +196,15 @@ let view (props: ButtonProps) =
         if state.AriaBusy then prop.ariaBusy true
         if props.KeepsFocus then prop.onMouseDown (fun e -> e.preventDefault ())
         prop.onClick (fun _ -> if not state.AriaDisabled then props.OnClick())
-        if props.Title.IsSome then prop.title props.Title.Value
-        if props.AriaLabel.IsSome then prop.ariaLabel props.AriaLabel.Value
-        if props.AriaExpanded.IsSome then prop.ariaExpanded props.AriaExpanded.Value
+        match props.Title with
+        | Some title -> prop.title title
+        | None -> ()
+        match props.AriaLabel with
+        | Some label -> prop.ariaLabel label
+        | None -> ()
+        match props.AriaExpanded with
+        | Some expanded -> prop.ariaExpanded expanded
+        | None -> ()
         prop.children [
             // Loading spinner
             if state.ShowsSpinner then

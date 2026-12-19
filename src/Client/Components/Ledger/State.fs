@@ -5533,14 +5533,16 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // geprüft: sie wird nicht übersprungen und behält ihren Stand, bis die Antwort ihn setzt.
         if rowBusy ReviewMarkLock model entryId then
             model, Cmd.none, NoOp
-        elif reviewSkipsEntry fresh then
-            let model', cmd = advanceReview model
-            model', cmd, NoOp
         else
-            // Summe und Filter wie bei einer Einzeländerung (ledger-mmh7k).
-            match basis with
-            | Some before -> changeEntry before fresh.Value model, Cmd.none, NoOp
-            | None -> replaceEntry fresh.Value model, Cmd.none, NoOp
+            match fresh with
+            | Some entry when not (reviewSkipsEntry fresh) ->
+                // Summe und Filter wie bei einer Einzeländerung (ledger-mmh7k).
+                match basis with
+                | Some before -> changeEntry before entry model, Cmd.none, NoOp
+                | None -> replaceEntry entry model, Cmd.none, NoOp
+            | _ ->
+                let model', cmd = advanceReview model
+                model', cmd, NoOp
 
     // Absichtlich still: eine Antwort für eine andere oder inzwischen geänderte Karte ist veraltet, und
     // scheitert das Neulesen (`Error`), bleibt die Karte mit dem bekannten Stand stehen. „Passt“ und die

@@ -384,7 +384,9 @@ let payeeMissing (entry: LedgerEntryView) : bool =
     entry.Payee |> Option.forall String.IsNullOrWhiteSpace
 
 let payeeLabel (entry: LedgerEntryView) : string =
-    if payeeMissing entry then "ohne Payee" else entry.Payee.Value
+    match entry.Payee with
+    | Some payee when not (String.IsNullOrWhiteSpace payee) -> payee
+    | _ -> "ohne Payee"
 
 /// Die Beschriftung des Menüeintrags "Nach <Payee> filtern" (ledger-rfq5p). `None`, wenn
 /// es nichts zu filtern gibt: Buchung ohne Payee (leer oder nur Leerzeichen).
@@ -2423,33 +2425,33 @@ let private DetailBottomSheet (today: DateTime, dispatch: Msg -> unit, model: Mo
              | Some e, None -> Some (detailSubtitleFor today (accountNameOf model e) e)
              | _ -> None)
           Footer =
-            (match entry, amountEdit, editor with
-             | _ when rule.IsSome -> rule.Value.Footer
+            (match rule, entry, amountEdit, editor with
+             | Some form, _, _, _ -> form.Footer
              | _ when categoryPicker.IsSome -> None
              | _ when payeeEdit.IsSome -> None
              | _ when memoEdit.IsSome -> None
-             | Some e, Some _, _ -> Some [ amountFooter dispatch model e ]
-             | _, None, Some ed ->
+             | _, Some e, Some _, _ -> Some [ amountFooter dispatch model e ]
+             | _, _, None, Some ed ->
                  let saving = isSavingSplit model ed
                  Some [ SplitUi.sheetFooter ed.SaveError (SplitLogic.canSave ed) saving (fun () -> dispatch StartSaveSplits) ]
              | _ -> None) }
         // Der Inhalt steht nur im DOM, solange das Sheet offen ist: ein geschlossenes Sheet bliebe
         // sonst als verstecktes Doppel neben dem Panel stehen.
-        [ match entry, amountEdit, editor, categoryPicker with
-          | Some _, _, _, _ when rule.IsSome -> yield! rule.Value.Body
-          | Some _, _, _, Some picker when open' -> CategoryPicker.sheetContent picker
-          | Some entry, _, _, _ when open' && payeeEdit.IsSome ->
-              PayeePicker.view (payeePickerProps dispatch model entry payeeEdit.Value (Viewport.isFinePointer ()))
-          | Some entry, None, _, _ when open' && memoEdit.IsSome ->
-              memoEditorFor dispatch (model.MemoRows |> Map.tryFind entry.Id) entry memoEdit.Value
-          | Some entry, Some edit, _, _ when open' ->
+        [ match rule, entry, amountEdit, editor, categoryPicker, payeeEdit, memoEdit with
+          | Some form, Some _, _, _, _, _, _ -> yield! form.Body
+          | _, Some _, _, _, Some picker, _, _ when open' -> CategoryPicker.sheetContent picker
+          | _, Some entry, _, _, _, Some edit, _ when open' ->
+              PayeePicker.view (payeePickerProps dispatch model entry edit (Viewport.isFinePointer ()))
+          | _, Some entry, None, _, _, _, Some edit when open' ->
+              memoEditorFor dispatch (model.MemoRows |> Map.tryFind entry.Id) entry edit
+          | _, Some entry, Some edit, _, _, _, _ when open' ->
               Html.div [
                   prop.custom ("data-testid", "amount-form")
                   prop.className "flex flex-col gap-4"
                   prop.children (amountFormBody dispatch model.WithoutYnab entry edit)
               ]
-          | Some entry, None, Some ed, _ when open' -> yield! splitEditorBody dispatch model entry ed
-          | Some entry, None, None, _ when open' -> yield! detailContent dispatch model entry
+          | _, Some entry, None, Some ed, _, _, _ when open' -> yield! splitEditorBody dispatch model entry ed
+          | _, Some entry, None, None, _, _, _ when open' -> yield! detailContent dispatch model entry
           | _ -> () ]
 
 /// Das Detail-Sheet am Handy; `ruleForm` füllt es mit dem Regel-Formular, solange es offen ist (ledger-hg5m5).

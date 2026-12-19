@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-19 13:55 -- Task verified and completed: infrastructure-wjwqv - "`IsSome` plus `.Value` und ausgelagerte Guards im Client durch Pattern Matching ersetzen"
+
+**Type:** Work / Task completion
+**Task:** infrastructure-wjwqv - "`IsSome` plus `.Value` und ausgelagerte Guards im Client durch Pattern Matching ersetzen"
+**Summary:** IsSome plus .Value und ausgelagerte Guards im Client durch Pattern Matching ersetzt, ohne sichtbare Änderung
+**Duration:** ca. 35m
+**Verification:** PASS (iteration 1)
+**Files changed:** 7
+**Tests added:** 3
+**ADRs written:** none
+
+---
+
 ## 2026-12-19 13:50 -- Task verified and completed: infrastructure-hmg3f - Partielle Zugriffe im Server durch Pattern Matching ersetzen, wo der Guard nicht am Zugriff steht
 
 **Type:** Work / Task completion

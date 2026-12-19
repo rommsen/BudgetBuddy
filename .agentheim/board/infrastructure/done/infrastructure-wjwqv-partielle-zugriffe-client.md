@@ -1,7 +1,7 @@
 ---
 id: infrastructure-wjwqv
 title: "`IsSome` plus `.Value` und ausgelagerte Guards im Client durch Pattern Matching ersetzen"
-status: doing
+status: done
 type: chore
 context: infrastructure
 created: 2026-12-19
@@ -55,3 +55,20 @@ Keine Skizze nötig, keine sichtbare Änderung, kein Punkt für die Prüfliste. 
 
 Nach infrastructure-gc8t7 gilt `.claude/rules/partielle-zugriffe.md` auch für `src/Client/**`; die Tasks hängen nicht
 voneinander ab.
+
+## Outcome
+
+Die fünf Stellen aus der Bestandsaufnahme tragen den Guard jetzt im Pattern, kein `.Value` auf einer Option und kein `List.find` mehr:
+
+1. `src/Client/Components/Ledger/View.fs`, Detail-Sheet: `Footer` matcht `rule, entry, amountEdit, editor` (`Some form -> form.Footer`), der Inhalt matcht `rule, entry, amountEdit, editor, categoryPicker, payeeEdit, memoEdit` und bindet Regel-Formular, Payee- und Memo-Editor direkt. Reihenfolge der Zweige unverändert (Regel vor Kategorie vor Payee vor Memo vor Betrag vor Split vor Detail).
+2. `src/Client/DesignSystem/Button.fs`, `view`: `Title`, `AriaLabel`, `AriaExpanded` per `match … | Some x -> prop.… x | None -> ()`.
+3. `View.fs`, `payeeLabel`: `match entry.Payee with Some p when not (String.IsNullOrWhiteSpace p) -> p | _ -> "ohne Payee"`. `payeeMissing` bleibt für die übrigen Aufrufer.
+4. `src/Client/Components/Ledger/State.fs`, `ReviewEntryRefreshed`: nach der `rowBusy`-Prüfung `match fresh with Some entry when not (reviewSkipsEntry fresh) -> changeEntry/replaceEntry … entry | _ -> advanceReview`. Da `reviewSkipsEntry None = true`, ist das Verhalten gleich.
+5. `src/Client/Components/Ledger/Types.fs`, Verfügbar-Vorschau: `List.tryFind … |> Option.defaultValue before`, mit Kommentar.
+
+Tests:
+- `src/Tests/LedgerViewTests.fs` (`payeeLabel (ledger-n3pqw)`): zusätzlich `Some ""`; `None` und `Some "Rewe"` standen schon da, `Some "  "` prüft `LedgerPayeeClientTests.fs`.
+- Button gesetzt und nicht gesetzt, im Browser gegen das Fable-Kompilat: `scripts/budget-page.test.mjs` ("[tastatur] Barrierefreiheit", Knopf „Suche leeren“: `title` und `aria-label` gesetzt, kein `aria-expanded`) und `scripts/ledger-account-choice.test.mjs` ("[flow:konto-wechseln]", Handy-Filter-Knopf: `aria-expanded="false"`, kein `title`, kein `aria-label`). Vorher deckte kein Test das ab. Gegenprobe: mit verfälschtem `title` und weggelassenem `aria-expanded` in `Button.fs` schlugen beide Tests fehl.
+- Die Tests zu Review-Aktualisierung und Verfügbar-Vorschau laufen unverändert grün.
+
+Klassen, Struktur und `data-testid` sind unverändert. `./verify.sh`: `VERIFY: PASS` (dotnet 7823 grün, node 542 grün, guard:classes, guard:tokens grün). Kein README-Delta: reine Umformung, keine neue Sprache in ledger, design-system oder infrastructure.
