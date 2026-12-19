@@ -199,6 +199,7 @@
     <Compile Include="RulesCategoriesReloadTests.fs" />
     <Compile Include="LedgerSplitEditorClientTests.fs" />
     <Compile Include="LedgerWithoutCategoryTests.fs" />
+    <Compile Include="LedgerTransferTargetLedgerIdTests.fs" />
     <Compile Include="LedgerReviewStateTests.fs" />
     <Compile Include="LedgerSelectionTests.fs" />
     <Compile Include="LedgerBackgroundRefreshTests.fs" />

@@ -192,7 +192,7 @@ let reviewMarkDomainTests =
             ]
             for body in bodies do
                 Expect.equal (schemaVersion body) 1 $"Version von {eventTypeName body}"
-                let decoded = decodePayload (eventTypeName body) 1 (encodePayload body)
+                let decoded = decodePayload noYnabAccountResolution (eventTypeName body) 1 (encodePayload body)
                 Expect.equal decoded (Ok body) $"Rundreise {eventTypeName body}"
 
         testCase "Ereignis-Namen sind die in ADR 0050 vereinbarten" <| fun () ->
@@ -231,6 +231,7 @@ let private observationOf (entry: Entry) (approved: bool) (cleared: ClearedState
 let private contextOf (entry: Entry) : ObservationContext = {
     EntryId = entry.Id
     AccountId = entry.AccountId
+    TransferAccountId = entry.TransferAccountId
     ObservedAt = at
 }
 

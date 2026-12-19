@@ -108,7 +108,7 @@ let splitLocksRuleTests =
 
         testCase "Übertrag zwischen Budget-Konten sperrt Aufteilen und Ändern" <| fun () ->
             let entry =
-                entryFrom { observedPayload (freshYnabId ()) None with TransferAccountId = Some (YnabAccountId cashAccountPafkp) }
+                entryFrom { observedPayload (freshYnabId ()) None with TransferAccountId = Some (Ledger.Events.LedgerAccountId cashAccountPafkp) }
             let locks = splitLocksOf false false None entry
             Expect.isSome (blockedSplit locks) "Aufteilen gesperrt"
             Expect.isSome (blockedChange locks) "Ändern gesperrt"
@@ -176,7 +176,7 @@ let splitLocksViewTests =
 
         testCase "Übertrag zwischen Budget-Konten" <| fun () ->
             let entryId =
-                seed { observedPayload (freshYnabId ()) None with TransferAccountId = Some (YnabAccountId cashAccountPafkp) }
+                seed { observedPayload (freshYnabId ()) None with TransferAccountId = Some (Ledger.Events.LedgerAccountId cashAccountPafkp) }
             Expect.isSome (blockedSplit (locksOf entryId)) "Aufteilen gesperrt"
 
         testCase "in YNAB gelöscht" <| fun () ->

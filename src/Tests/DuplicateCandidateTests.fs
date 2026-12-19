@@ -79,7 +79,7 @@ let candidateTests =
             let account = newLedgerAccountId ()
             let entryId = newEntryId ()
             let counterpart = newEntryId ()
-            let transferAccount = YnabAccountId (Guid.NewGuid())
+            let transferAccount = LedgerAccountId (Guid.NewGuid())
             let ynabId = $"ynab-{Guid.NewGuid():N}"
             appendOn anchor entryId YnabMirror (
                 EntryObservedInYnab

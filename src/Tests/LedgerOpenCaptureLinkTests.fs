@@ -17,7 +17,9 @@ let private ynabAccount = YnabAccountId (Guid.Parse "0195c000-0000-7000-8000-000
 let private otherLedgerAccount = LedgerAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000a8103")
 let private otherYnabAccount = YnabAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000a8104")
 let private target = YnabAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000a8105")
-let private resolution = Map [ ynabAccount, ledgerAccount; otherYnabAccount, otherLedgerAccount ]
+/// Das Kassenbuch-Konto des Übertragsziels `target` (ADR 0118).
+let private targetLedger = LedgerAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000a8106")
+let private resolution = Map [ ynabAccount, ledgerAccount; otherYnabAccount, otherLedgerAccount; target, targetLedger ]
 let private day = DateTime(2026, 11, 12, 0, 0, 0, DateTimeKind.Utc)
 
 let private capture (payee: string option) : Entry = {
@@ -112,7 +114,7 @@ let openCaptureLinkTests =
                 "ohne Vergleich der Währung"
 
         testCase "Übertrag: das Zielkonto zählt statt des Payees" <| fun () ->
-            let entry = { capture (Some "Transfer : Tagesgeld") with TransferAccountId = Some target }
+            let entry = { capture (Some "Transfer : Tagesgeld") with TransferAccountId = Some targetLedger }
             let obs = { observation "y-1" (Some "Transfer : Sparen") with TransferAccountId = Some target }
             Expect.equal (linksOf [ obs ] [ entry ]) (Map [ "y-1", entry.Id ]) "gleiches Ziel, Payee egal"
             expectNoLink "anderes Ziel" { obs with TransferAccountId = Some otherYnabAccount } entry

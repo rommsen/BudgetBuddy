@@ -194,8 +194,9 @@ type CategorizationWriteBackFailure = {
     /// Beim Ersetzen einer Split-Buchung (ADR 0058, Punkt 3): das DELETE ist gelungen, das
     /// POST nicht. Die gelöschte YNAB-Id; "Erneut senden" führt dann nur das POST aus.
     YnabDeletedTransactionId: string option
-    /// Das Übertrags-Ziel, das YNAB vermutlich noch hat (ledger-qvjvs), `None` ohne Übertrag.
-    BaselineTransferAccountId: YnabAccountId option
+    /// Das Übertrags-Ziel, das YNAB vermutlich noch hat (ledger-qvjvs), als Kassenbuch-Konto (ADR 0118), `None` ohne
+    /// Übertrag.
+    BaselineTransferAccountId: LedgerAccountId option
 }
 
 /// Der offene Fehlschlag beim Zurückschreiben des Flags nach YNAB (ADR 0056, Punkt 5 und
@@ -297,11 +298,11 @@ type Entry = {
     /// leer: der Spiegel sieht nur YNABs `transfer_transaction_id`, das Aufloesen zur
     /// eigenen Buchungs-Id ist Arbeit eines spaeteren Slices.
     TransferEntryId: EntryId option
-    /// YNABs `transfer_account_id`, roh aus `EntryObservedInYnab` (ADR 0048): gesetzt,
-    /// sobald YNAB die Buchung als Übertrag liefert, auch wenn die Gegenbuchung nicht
-    /// aufgelöst ist (`TransferEntryId` bleibt dann `None`). Grundlage des Chips
-    /// "Ohne Kategorie" im Lesepfad.
-    TransferAccountId: YnabAccountId option
+    /// Das Übertragsziel als Kassenbuch-Konto (ADR 0118): aus `EntryObservedInYnab` (YNABs `transfer_account_id`,
+    /// vom Spiegel umgeschlüsselt, ADR 0048) oder aus BBs eigenen Übertrags-Ereignissen. Gesetzt, auch wenn die
+    /// Gegenbuchung nicht aufgelöst ist (`TransferEntryId` bleibt dann `None`). Grundlage des Chips "Ohne Kategorie"
+    /// im Lesepfad.
+    TransferAccountId: LedgerAccountId option
     /// Gegenbuchungen der Übertrags-Split-Zeilen, Schlüssel ist YNABs Subtransaction-Id
     /// (ADR 0046) oder, von BB ohne YNAB-Ziel angelegt, `bb:` und die Id der Gegenbuchung
     /// (`bbSplitCounterpartKey`, ledger-s2f8v). Kardinalität 0..n, unabhängig von `TransferEntryId`.
@@ -516,31 +517,21 @@ let outsideBudgetAccountIds (accounts: LedgerAccount list) : Set<LedgerAccountId
 
 /// Die Budget-Grenze, wie sie eine Lesesicht der Aktivität braucht: welche Konten außerhalb des Budgets liegen und wie
 /// das Konto auf der anderen Seite eines Übertrags gefunden wird. Zuerst über die aufgelöste Gegenbuchung
-/// (`PartnerAccounts`, nach Buchungs-Id), sonst über YNABs Übertragskonto (`MirroredAccounts`, YNAB-Konto-Id zum Konto
-/// im Kassenbuch). `loadBudgetBoundary` füllt `PartnerAccounts` nur für Überträge, deren YNAB-Übertragskonto kein
-/// gespiegeltes Konto ist; für die übrigen entscheidet damit `MirroredAccounts`. Ein Konto, das keine der beiden Tabellen
-/// kennt, gilt als im Budget.
+/// (`PartnerAccounts`, nach Buchungs-Id), sonst über das Übertragsziel der Buchung (`TransferAccountId`, seit ADR 0118 das
+/// Kassenbuch-Konto). `loadBudgetBoundary` füllt `PartnerAccounts` nur für Überträge ohne Übertragsziel. Ein Konto, das
+/// keiner der beiden Wege kennt, gilt als im Budget.
 type BudgetBoundary = {
     Outside: Set<LedgerAccountId>
-    MirroredAccounts: Map<YnabAccountId, LedgerAccountId>
     PartnerAccounts: Map<EntryId, LedgerAccountId>
 }
 
 module BudgetBoundary =
     /// Ohne Konto außerhalb: jeder Übertrag bleibt neutral, wie vor ADR 0117.
-    let empty : BudgetBoundary = { Outside = Set.empty; MirroredAccounts = Map.empty; PartnerAccounts = Map.empty }
+    let empty : BudgetBoundary = { Outside = Set.empty; PartnerAccounts = Map.empty }
 
     /// Die Grenze aus den Konten des Kassenbuchs und den Konten der aufgelösten Gegenbuchungen.
     let ofAccounts (accounts: LedgerAccount list) (partnerAccounts: Map<EntryId, LedgerAccountId>) : BudgetBoundary =
-        { Outside = outsideBudgetAccountIds accounts
-          MirroredAccounts =
-            accounts
-            |> List.choose (fun a ->
-                match a.Link with
-                | YnabMirrored ynabId -> Some (ynabId, a.Id)
-                | BbOwned -> None)
-            |> Map.ofList
-          PartnerAccounts = partnerAccounts }
+        { Outside = outsideBudgetAccountIds accounts; PartnerAccounts = partnerAccounts }
 
 /// Wie eine Buchung auf einem Konto im Budget die Budget-Grenze kreuzt (ADR 0117 Punkt 8).
 type BoundaryCrossing =
@@ -552,12 +543,12 @@ type BoundaryCrossing =
     | EntersBudget
 
 /// Das Konto auf der anderen Seite eines Übertrags (ganze Buchung), `None` ohne Übertrag oder wenn es unbekannt ist.
-/// Kennt die Grenze die Gegenbuchung, gilt deren Konto, sonst YNABs Übertragskonto. Aus `loadBudgetBoundary` kennt sie
-/// eine Gegenbuchung nur, wenn das Übertragskonto nicht gespiegelt ist, die beiden Wege überschneiden sich dort also nicht.
+/// Kennt die Grenze die Gegenbuchung, gilt deren Konto, sonst das Übertragsziel der Buchung. Aus `loadBudgetBoundary`
+/// kennt sie eine Gegenbuchung nur für Überträge ohne Übertragsziel, die beiden Wege überschneiden sich dort also nicht.
 let private counterpartAccount (boundary: BudgetBoundary) (entry: Entry) : LedgerAccountId option =
     entry.TransferEntryId
     |> Option.bind (fun id -> Map.tryFind id boundary.PartnerAccounts)
-    |> Option.orElse (entry.TransferAccountId |> Option.bind (fun id -> Map.tryFind id boundary.MirroredAccounts))
+    |> Option.orElse entry.TransferAccountId
 
 /// Wie die Buchung die Budget-Grenze kreuzt. Nur ein Übertrag der ganzen Buchung von einem Konto im Budget auf eines
 /// außerhalb kreuzt sie: ein Abgang (Betrag unter 0) verlässt das Budget, ein Zugang kommt hinein. Übertrags-Zeilen
@@ -1197,7 +1188,7 @@ let apply (existing: Entry option) (event: LedgerEvent) : Entry =
             Splits = []
             Cleared = p.Cleared
             TransferEntryId = Some p.PartnerEntryId
-            TransferAccountId = p.PartnerYnabAccountId
+            TransferAccountId = p.PartnerAccountId
             SplitTransferCounterparts = Map.empty
             Removal = None
             Approved = p.Approved
@@ -1244,7 +1235,7 @@ let apply (existing: Entry option) (event: LedgerEvent) : Entry =
             Category = None
             Splits = []
             TransferEntryId = Some p.PartnerEntryId
-            TransferAccountId = p.PartnerYnabAccountId
+            TransferAccountId = p.PartnerAccountId
             PayeeBeforeTransfer = e.Payee }
 
     | TransferCounterpartReplacedOnImport p ->
@@ -1286,7 +1277,7 @@ let apply (existing: Entry option) (event: LedgerEvent) : Entry =
             Category = None
             Splits = []
             TransferEntryId = Some p.PartnerEntryId
-            TransferAccountId = p.PartnerYnabAccountId
+            TransferAccountId = p.PartnerAccountId
             PayeeBeforeTransfer = e.Payee }
 
     | EntryTransferTargetClearedInBb p ->
@@ -1415,12 +1406,13 @@ let isBankImport (links: EntryLink list) : bool =
 
 /// Was eine Handlung an einer Seite eines Übertrags an der anderen Seite ändert (ledger-g6x1m).
 type TransferPairChange =
-    /// Übertrag gesetzt: BB legt die Gegenbuchung neu an, im Kassenbuch-Konto des Ziels. Dazu das YNAB-Konto und der
-    /// Name des Kontos der Seite, an der Roman handelt.
+    /// Übertrag gesetzt: BB legt die Gegenbuchung neu an, im Kassenbuch-Konto des Ziels. Dazu das Übertragsziel der
+    /// Gegenbuchung (das Kassenbuch-Konto der Seite, an der Roman handelt, `None`, wenn es nicht gespiegelt ist) und der
+    /// Name dieses Kontos.
     | CounterpartAdded of
         counterpartId: EntryId *
         account: LedgerAccountId *
-        partnerYnabAccount: YnabAccountId option *
+        partnerAccount: LedgerAccountId option *
         partnerAccountName: string
     /// Ziel gewechselt: die andere Seite zieht ins Kassenbuch-Konto des neuen Ziels.
     | CounterpartMoved of account: LedgerAccountId * accountName: string
@@ -1432,9 +1424,9 @@ type TransferPairChange =
     /// bleibt, wie sie ist.
     | CounterpartRestored
     /// Übertrag ohne YNAB-Ziel gesetzt, und im Kassenbuch-Konto des Ziels steht schon eine passende Buchung
-    /// (`transferLinkFor`, ledger-g4d0b): sie wird die andere Seite. Dazu das YNAB-Konto und der Name des Kontos der Seite,
-    /// an der Roman handelt.
-    | CounterpartLinked of partnerYnabAccount: YnabAccountId option * partnerAccountName: string
+    /// (`transferLinkFor`, ledger-g4d0b): sie wird die andere Seite. Dazu das Übertragsziel der anderen Seite (wie bei
+    /// `CounterpartAdded`) und der Name des Kontos der Seite, an der Roman handelt.
+    | CounterpartLinked of partnerAccount: LedgerAccountId option * partnerAccountName: string
     /// Aufgehoben, und die andere Seite bleibt als normale Buchung stehen (ledger-xbgv2, ledger-g4d0b): mit dem Namen
     /// des Kontos der Seite, an der Roman handelt, und der Kategorie, die die andere Seite danach trägt.
     | CounterpartUnlinked of partnerAccountName: string * newCategory: CategoryRef option
@@ -1448,12 +1440,12 @@ let transferPairEvents (now: DateTime) (side: Entry) (other: Entry option) (chan
     let on (entryId: EntryId) (body: LedgerEventBody) =
         { EntryId = entryId; OccurredAt = now; Actor = UserInBb; Body = body }
     match change, other with
-    | CounterpartAdded (counterpartId, account, partnerYnabAccount, partnerAccountName), _ ->
+    | CounterpartAdded (counterpartId, account, partnerAccount, partnerAccountName), _ ->
         [ on counterpartId (
               TransferCounterpartAddedInBb {
                   AccountId = account
                   PartnerEntryId = side.Id
-                  PartnerYnabAccountId = partnerYnabAccount
+                  PartnerAccountId = partnerAccount
                   PartnerAccountName = partnerAccountName
                   Date = side.Date
                   Amount = { side.Amount with Amount = -side.Amount.Amount }
@@ -1477,11 +1469,11 @@ let transferPairEvents (now: DateTime) (side: Entry) (other: Entry option) (chan
         [ on o.Id (EntryMemoChangedInBb { OldMemo = o.Memo; NewMemo = memo }) ]
     | CounterpartRestored, Some o when o.Removal.IsSome ->
         [ on o.Id (TransferCounterpartRestoredInBb { PartnerEntryId = side.Id }) ]
-    | CounterpartLinked (partnerYnabAccount, partnerAccountName), Some o ->
+    | CounterpartLinked (partnerAccount, partnerAccountName), Some o ->
         [ on o.Id (
               TransferCounterpartLinkedInBb {
                   PartnerEntryId = side.Id
-                  PartnerYnabAccountId = partnerYnabAccount
+                  PartnerAccountId = partnerAccount
                   PartnerAccountName = partnerAccountName
                   PreviousCategory = o.Category
               }) ]
@@ -1712,6 +1704,17 @@ let assignCounterpartTakeovers
 let ledgerAccountNameIn (accounts: LedgerAccount list) (accountId: LedgerAccountId) : string option =
     accounts |> List.tryFind (fun a -> a.Id = accountId) |> Option.map (fun a -> a.Name)
 
+/// Die YNAB-Konto-Id je gespiegeltem Kassenbuch-Konto (ADR 0118): an der Remoting-Grenze trägt ein Übertragsziel bis
+/// ledger-fb961 noch die YNAB-Konto-Id, die Lesesicht rechnet das Kassenbuch-Konto damit zurück. Ein BB-eigenes Konto
+/// fehlt. Rein.
+let ynabAccountIdsOf (accounts: LedgerAccount list) : Map<LedgerAccountId, YnabAccountId> =
+    accounts
+    |> List.choose (fun a ->
+        match a.Link with
+        | YnabMirrored ynabId -> Some (a.Id, ynabId)
+        | BbOwned -> None)
+    |> Map.ofList
+
 /// Der Satz, wenn Aufheben die Verbindung zu einem Bankimport lösen soll, das Konto der handelnden Seite aber nicht im
 /// Kassenbuch steht (ledger-xbgv2): ohne den Namen fehlt der Historie der anderen Seite das Konto.
 let transferUnlinkAccountUnknownText =
@@ -1747,7 +1750,7 @@ let counterpartTakeoverEvents
     [ on importId (
           EntryTookOverTransferCounterpartOnImport {
               PartnerEntryId = partner.Id
-              PartnerYnabAccountId = counterpart.TransferAccountId
+              PartnerAccountId = counterpart.TransferAccountId
               PartnerAccountName = partnerAccountName
               ReplacedCounterpartEntryId = counterpart.Id
               ReplacedCounterpartDate = counterpart.Date
@@ -1855,15 +1858,15 @@ let splitCounterpartMemo (split: Entry) (line: TransactionSplit) : string option
 /// (`TransferCounterpartMovedInBb`), Betrag (`EntryAmountChangedInBb`) und Memo (`EntryMemoChangedInBb`), nur wenn sie
 /// abweichen.
 ///
-/// `split`: die aufgeteilte Buchung (Id, Datum, Memo). `ownYnabAccount` und `ownAccountName`: ihr Konto, für Payee und
-/// Gegenkonto einer neuen Gegenbuchung. `counterparts`: die lebenden Gegenbuchungen, die BB zu ihr kennt, mit Schlüssel,
+/// `split`: die aufgeteilte Buchung (Id, Datum, Memo). `ownTransferAccount` und `ownAccountName`: ihr Konto, für Payee und
+/// Gegenkonto einer neuen Gegenbuchung (das Kassenbuch-Konto, `None`, wenn es nicht gespiegelt ist). `counterparts`: die lebenden Gegenbuchungen, die BB zu ihr kennt, mit Schlüssel,
 /// in der Reihenfolge der Schlüssel. `lines`: die neuen Zeilen. `targets`: das Kassenbuch-Konto jedes Zeilenziels (vom
 /// Befehl geprüft, `Validation.checkTransferTargetInLedger`). `newIds`: frische Ids, mindestens eine je Übertragszeile.
 /// Actor `UserInBb`. Rein.
 let splitCounterpartEvents
     (now: DateTime)
     (split: Entry)
-    (ownYnabAccount: YnabAccountId option)
+    (ownTransferAccount: LedgerAccountId option)
     (ownAccountName: string)
     (counterparts: (string * Entry) list)
     (lines: TransactionSplit list)
@@ -1915,7 +1918,7 @@ let splitCounterpartEvents
     let addEvents ((target: SplitLineTarget, line: TransactionSplit), counterpartId: EntryId) =
         // Wie beim ganzen Übertrag (`CounterpartAdded`), mit Betrag und Memo der Zeile statt der Buchung.
         let side = { split with Amount = line.Amount; Memo = splitCounterpartMemo split line }
-        transferPairEvents now side None (CounterpartAdded (counterpartId, target.Account, ownYnabAccount, ownAccountName))
+        transferPairEvents now side None (CounterpartAdded (counterpartId, target.Account, ownTransferAccount, ownAccountName))
 
     let removeEvents (_, cp: Entry) = transferPairEvents now split (Some cp) (CounterpartRemoved TransferCleared)
 
@@ -2450,10 +2453,16 @@ let isOpenCaptureLinkCandidate (knownYnabIds: Set<string>) (obs: YnabObservation
 
 /// Passt eine offene Erfassung zu einer Beobachtung? Konto, Tag und Betrag (ohne Währung) gleich,
 /// dazu der Payee über `payeeKey`, wenn keine von beiden ein Übertrag ist, bei einem Übertrag
-/// stattdessen dasselbe Zielkonto. Kategorie und Memo zählen nicht. Rein.
-let matchesOpenCapture (observedAccount: LedgerAccountId) (obs: YnabObservation) (entry: Entry) : bool =
+/// stattdessen dasselbe Zielkonto (`observedTransfer`, YNABs Ziel als Kassenbuch-Konto). Kategorie und Memo zählen
+/// nicht. Rein.
+let matchesOpenCapture
+    (observedAccount: LedgerAccountId)
+    (observedTransfer: LedgerAccountId option)
+    (obs: YnabObservation)
+    (entry: Entry)
+    : bool =
     let counterpartMatches =
-        match entry.TransferAccountId, obs.TransferAccountId with
+        match entry.TransferAccountId, observedTransfer with
         | None, None -> payeeKey entry.Payee = payeeKey obs.Payee
         | Some ours, Some theirs -> ours = theirs
         | _ -> false
@@ -2481,7 +2490,8 @@ module OpenCaptureLinkPlan =
 /// zulässiger Beobachtung (`isOpenCaptureLinkCandidate`) die offenen Erfassungen, die passen
 /// (`matchesOpenCapture`). Verknüpft wird nur ein eindeutiges Paar: die Beobachtung hat genau eine
 /// Kandidatin, und die Buchung passt zu genau einer Beobachtung des Laufs. `resolution` löst das
-/// YNAB-Konto auf, eine Beobachtung auf einem unbekannten Konto bleibt außen vor. `openCaptures`
+/// YNAB-Konto und das Übertragsziel auf, eine Beobachtung auf einem unbekannten Konto oder mit unbekanntem Ziel bleibt
+/// außen vor. `openCaptures`
 /// sind schon gefiltert (`isCapturedInBb`, `isOpenCapture`). Rein.
 let planOpenCaptureLinks
     (observations: YnabObservation list)
@@ -2497,10 +2507,19 @@ let planOpenCaptureLinks
             |> List.filter (isOpenCaptureLinkCandidate knownYnabIds)
             |> List.distinctBy (fun obs -> obs.YnabTransactionId)
             |> List.choose (fun obs ->
-                Map.tryFind obs.AccountId resolution
-                |> Option.map (fun account ->
-                    obs.YnabTransactionId,
-                    openCaptures |> List.filter (matchesOpenCapture account obs) |> List.map (fun e -> e.Id)))
+                let transfer =
+                    match obs.TransferAccountId with
+                    | None -> Some None
+                    | Some target -> Map.tryFind target resolution |> Option.map Some
+                match Map.tryFind obs.AccountId resolution, transfer with
+                | Some account, Some observedTransfer ->
+                    Some (
+                        obs.YnabTransactionId,
+                        openCaptures
+                        |> List.filter (matchesOpenCapture account observedTransfer obs)
+                        |> List.map (fun e -> e.Id)
+                    )
+                | _ -> None)
             |> List.filter (fun (_, candidates) -> not (List.isEmpty candidates))
         let observationsPerCapture =
             candidatesOf
@@ -2530,12 +2549,14 @@ let planOpenCaptureLinks
 // ============================================
 
 /// Was der Spiegel dem reinen Vergleich mitgeben muss: welche Buchung gemeint ist,
-/// auf welchem Kassenbuch-Konto sie liegt und wann beobachtet wurde. Das Suchen der
-/// Buchung (Fremd-Id, ADR 0015), das Aufloesen des Kontos und die Uhr sind Arbeit des
-/// Spiegel-Laufs; `observe` selbst bleibt rein.
+/// auf welchem Kassenbuch-Konto sie liegt, welches Kassenbuch-Konto das Übertragsziel ist und wann beobachtet wurde.
+/// Das Suchen der Buchung (Fremd-Id, ADR 0015), das Aufloesen der Konten (auch YNABs `transfer_account_id`, ADR 0118)
+/// und die Uhr sind Arbeit des Spiegel-Laufs; `observe` selbst bleibt rein.
 type ObservationContext = {
     EntryId: EntryId
     AccountId: LedgerAccountId
+    /// YNABs `transfer_account_id` der Beobachtung, umgeschlüsselt aufs Kassenbuch-Konto; `None` ohne Übertrag.
+    TransferAccountId: LedgerAccountId option
     ObservedAt: DateTime
 }
 
@@ -2590,7 +2611,7 @@ let observe (ctx: ObservationContext) (existing: Entry option) (obs: YnabObserva
                     Category = obs.Category
                     Splits = obs.Splits
                     Cleared = obs.Cleared
-                    TransferAccountId = obs.TransferAccountId
+                    TransferAccountId = ctx.TransferAccountId
                     TransferYnabTransactionId = obs.TransferYnabTransactionId
                     Approved = obs.Approved
                     FlagColor = obs.FlagColor
@@ -2670,8 +2691,8 @@ let observe (ctx: ObservationContext) (existing: Entry option) (obs: YnabObserva
                 // (`categorizationFailureConcernsTransfer`, dieselbe Frage wie „Erneut senden“). Sonst
                 // (etwa ein Übertrag ins Tracking-Konto mit Kategorie) bleibt es beim Kategorie-Vergleich.
                 let withTransfer = categorizationFailureConcernsTransfer failure entry
-                let transferOf (account: YnabAccountId option) = if withTransfer then account else None
-                let observedFull = observed, transferOf obs.TransferAccountId
+                let transferOf (account: LedgerAccountId option) = if withTransfer then account else None
+                let observedFull = observed, transferOf ctx.TransferAccountId
                 let baseline =
                     categorizationIdentity failure.BaselineCategory failure.BaselineSplits,
                     transferOf failure.BaselineTransferAccountId

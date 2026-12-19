@@ -119,7 +119,7 @@ let private transferCandidate (day: DateTime) (amount: decimal) : Ledger.Persist
       CategoryId = None
       CategoryName = None
       ImportIds = []
-      TransferAccountId = Some (YnabAccountId (Guid.NewGuid()))
+      TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.NewGuid()))
       TransferEntryId = None
       YnabTransactionId = None }
 

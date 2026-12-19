@@ -60,6 +60,7 @@ let private observation (ynabTxId: string) : YnabObservation = {
 let private context (entryId: EntryId) : ObservationContext = {
     EntryId = entryId
     AccountId = ledgerAccount
+    TransferAccountId = None
     ObservedAt = DateTime(2026, 2, 4, 7, 0, 0, DateTimeKind.Utc)
 }
 
@@ -353,9 +354,11 @@ let observeTests =
                     TransferAccountId = Some gegenkonto
                     TransferYnabTransactionId = Some "ynab-uebertrag-b" }
 
-            match observe (context entryId) None obs with
+            // ADR 0118: der Spiegel-Lauf schlüsselt YNABs Ziel aufs Kassenbuch-Konto um, `observe` übernimmt es.
+            let gegenkontoImKassenbuch = LedgerAccountId (Guid.Parse "0195d000-0000-7000-8000-0000000000b2")
+            match observe { context entryId with TransferAccountId = Some gegenkontoImKassenbuch } None obs with
             | [ { Body = EntryObservedInYnab payload } ] ->
-                Expect.equal payload.TransferAccountId (Some gegenkonto) "Gegenkonto mitgefuehrt"
+                Expect.equal payload.TransferAccountId (Some gegenkontoImKassenbuch) "Gegenkonto mitgefuehrt"
                 Expect.equal
                     payload.TransferYnabTransactionId
                     (Some "ynab-uebertrag-b")
@@ -577,9 +580,10 @@ let decoderTests =
 // ============================================
 
 module private Run =
+    // YNABs Kontenliste enthält jedes Konto, auch jedes Übertragsziel (ADR 0118: der Spiegel schlüsselt es um).
     let private accountsOf (observations: YnabObservation list) =
         observations
-        |> List.map (fun o -> o.AccountId)
+        |> List.collect (fun o -> o.AccountId :: Option.toList o.TransferAccountId)
         |> List.distinct
         |> List.mapi (fun i accountId -> {
             AccountId = accountId
@@ -906,7 +910,8 @@ let mirrorRunTests =
             match loadEventsForEntry entryHin |> Async.RunSynchronously with
             | [ { Event = { Body = EntryObservedInYnab payload } }
                 { Event = { Body = EntryTransferCounterpartObservedInYnab link; Actor = actor } } ] ->
-                Expect.equal payload.TransferAccountId (Some kontoB) "Gegenkonto mitgefuehrt"
+                let kontoBImKassenbuch = (findAccountByYnabAccountId kontoB |> Async.RunSynchronously |> Option.get).Id
+                Expect.equal payload.TransferAccountId (Some kontoBImKassenbuch) "Gegenkonto als Kassenbuch-Konto (ADR 0118)"
                 Expect.equal
                     payload.TransferYnabTransactionId
                     (Some "uebertrag-her")
@@ -959,6 +964,28 @@ let mirrorRunTests =
                 (loadEventsForEntry entryHer |> Async.RunSynchronously |> List.length)
                 herEventsAfterFirst.Length
                 "kein weiteres Verknuepfungs-Ereignis auf B, keine neue laufende Nummer"
+
+        // ADR 0118: der Spiegel schlüsselt YNABs Übertragsziel nach dem Nachziehen der Konten aufs Kassenbuch-Konto um.
+        // Ein Ziel, das der Konten-Abruf nicht kennt, beendet den Lauf wie ein unbekanntes Konto, ohne stillen Ersatz.
+        testCase "ein Übertrag auf ein YNAB-Konto, das der Konten-Abruf nicht kennt, beendet den Lauf ohne Buchung" <| fun () ->
+            let budgetId = Run.budget "uebertrag-unbekannt"
+            let konto = YnabAccountId (Guid.NewGuid())
+            let obs =
+                { observation "uebertrag-unbekannt" with
+                    AccountId = konto
+                    Category = None
+                    TransferAccountId = Some (YnabAccountId (Guid.NewGuid())) }
+            let onlyOwnAccount =
+                [ { AccountId = konto; Name = "Konto"; Closed = false; Deleted = false; TransferPayeeId = None } ]
+            let fetchers =
+                { Run.fetchers 1L [ obs ] with
+                    FetchAccounts = fun _ -> async.Return (Ok { Accounts = onlyOwnAccount; ServerKnowledge = 1L }) }
+            match Run.run 4 budgetId fetchers with
+            | Error reason -> Expect.stringContains reason "das der Konten-Abruf nicht kennt" "Grund nennt das unbekannte Ziel"
+            | Ok _ -> failtest "Lauf sollte scheitern"
+            Expect.isNone
+                (findEntryByLink YnabSystem "uebertrag-unbekannt" |> Async.RunSynchronously)
+                "keine Buchung mit erfundenem Ziel"
 
         testCase "kommt die Gegenseite erst im zweiten Lauf, wird die Verknuepfung dort auf beiden Seiten nachgetragen" <| fun () ->
             // AC7 (ledger-t7v2q): der halbseitige Fall heilt, auch wenn die schon

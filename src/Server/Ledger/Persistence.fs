@@ -117,6 +117,37 @@ type private StoredEventRow = EventStore.StoredEventRow
 [<CLIMutable>]
 type private ObservedPayloadRow = { stream_id: string; schema_version: int64; payload: string }
 
+/// Ein gespiegeltes Konto als Paar aus Kassenbuch-Konto und YNAB-Konto-Id (ADR 0118).
+[<CLIMutable>]
+type private YnabAccountMappingRow = { id: string; ynab_account_id: string }
+
+/// Die Abbildung YNAB-Konto zu Kassenbuch-Konto aus `ledger_accounts` (ADR 0118 Punkt 2), mit der der Decoder die
+/// Übertragsziele alter Schema-Versionen auflöst. Gelesen höchstens einmal je Ladevorgang, und erst, wenn ein altes
+/// Übertragsziel sie braucht. Die Abbildung wächst nur (Punkt 3), ein Ladevorgang sieht deshalb nie eine veraltete.
+let private readYnabAccountMapping (conn: SqliteConnection) (tx: SqliteTransaction) : Map<YnabAccountId, LedgerAccountId> =
+    conn.Query<YnabAccountMappingRow>(
+        "SELECT id, ynab_account_id FROM ledger_accounts WHERE ynab_account_id IS NOT NULL",
+        transaction = tx
+    )
+    |> Seq.map (fun r -> YnabAccountId (Guid.Parse r.ynab_account_id), LedgerAccountId (Guid.Parse r.id))
+    |> Map.ofSeq
+
+let private ynabAccountResolutionOn (conn: SqliteConnection) (tx: SqliteTransaction) : YnabAccountResolution =
+    let mapping = lazy (readYnabAccountMapping conn tx)
+    fun ynabAccount -> Map.tryFind ynabAccount mapping.Value
+
+/// Wie `ynabAccountResolutionOn`, für Ladevorgänge ohne eigene Connection: liest die Abbildung bei Bedarf über eine
+/// frische Standard-Verbindung.
+let private ynabAccountResolution () : YnabAccountResolution =
+    let mapping =
+        lazy (
+            use conn = Core.getConnection ()
+            conn.Open()
+            readYnabAccountMapping conn null
+        )
+
+    fun ynabAccount -> Map.tryFind ynabAccount mapping.Value
+
 /// Der Grund, warum eine Buchung nicht mehr zählt, als Text der Spalte `removal_reason` (ledger-k2p9w).
 let internal removalToText (removal: EntryRemoval) : string =
     match removal with
@@ -155,6 +186,7 @@ let private backfillRemovalReason (conn: SqliteConnection) =
         Convert.ToInt64(cmd.ExecuteScalar()) > 0L
 
     let readRemovals () =
+        let resolve = ynabAccountResolutionOn conn null
         conn.Query<StoredEventRow>(
             """SELECT position, event_id, context, stream_id, stream_version, occurred_at, actor_kind,
                       actor_ref, event_type, schema_version, payload, command_id
@@ -174,7 +206,7 @@ let private backfillRemovalReason (conn: SqliteConnection) =
                             | Ok a -> a
                             | Error e -> failwith $"Actor von Ereignis {entryGuid} nicht lesbar beim Backfill: {e}"
                         let body =
-                            match decodePayload r.EventType r.SchemaVersion r.Payload with
+                            match decodePayload resolve r.EventType r.SchemaVersion r.Payload with
                             | Ok b -> b
                             | Error e -> failwith $"Ereignis {entryGuid} nicht lesbar beim Backfill: {e}"
                         Some (apply state { EntryId = EntryId entryGuid; OccurredAt = r.OccurredAt; Actor = actor; Body = body }))
@@ -200,7 +232,7 @@ let private backfillRemovalReason (conn: SqliteConnection) =
 
 /// Einmaliger Backfill von `ledger_entries.transfer_account_id` (ADR 0048, Punkt 5):
 /// liest jedes `EntryObservedInYnab`-Ereignis über den bestehenden Decoder und trägt
-/// das rohe `TransferAccountId` in die Zustandszeile ein. Es ändert sich nach der
+/// sein `TransferAccountId` (seit ADR 0118 das Kassenbuch-Konto) in die Zustandszeile ein. Es ändert sich nach der
 /// Entstehung nie, ein Entstehungs-Ereignis je Buchung reicht als Quelle. Liest das
 /// Kassenbuch-Log in `events` (ledger-k9tm2); beim Start läuft er nach der Migration.
 let private backfillTransferAccountId (conn: SqliteConnection) =
@@ -212,6 +244,7 @@ let private backfillTransferAccountId (conn: SqliteConnection) =
 
     // Ohne Ereignis-Log (nur in isolierten Teil-Schemata denkbar) gibt es nichts nachzutragen.
     let readPairs () =
+        let resolve = ynabAccountResolutionOn conn null
         conn.Query<ObservedPayloadRow>(
             "SELECT stream_id, schema_version, payload FROM events WHERE context = @context AND event_type = 'EntryObservedInYnab'",
             {| context = ledgerContext |}
@@ -219,10 +252,10 @@ let private backfillTransferAccountId (conn: SqliteConnection) =
         |> Seq.choose (fun row ->
             let entryId = (entryGuidOfStream row.stream_id).ToString()
 
-            match decodePayload "EntryObservedInYnab" (int row.schema_version) row.payload with
+            match decodePayload resolve "EntryObservedInYnab" (int row.schema_version) row.payload with
             | Ok (EntryObservedInYnab p) ->
                 match p.TransferAccountId with
-                | Some (YnabAccountId a) -> Some (entryId, a.ToString())
+                | Some (LedgerAccountId a) -> Some (entryId, a.ToString())
                 | None -> None
             | Ok _ -> None
             | Error e -> failwith $"Ereignis {entryId} nicht lesbar beim Backfill: {e}")
@@ -492,6 +525,239 @@ let internal migrateLedgerEventsOn (conn: SqliteConnection) : int =
             tx.Commit()
             rows.Length
 
+// ============================================
+// Übertragsziel auf Kassenbuch-Konto-Id (ADR 0118, ledger-bvrw9)
+// ============================================
+
+/// Die Marke der einmaligen Umschlüsselung in `ledger_migrations`.
+let internal transferTargetMigrationName = "transfer-target-ledger-account-id"
+
+/// Der Name eines Platzhalter-Kontos, wenn das Log für das YNAB-Ziel keinen Namen kennt (ADR 0118 Punkt 4).
+let internal unknownYnabAccountName = "Unbekanntes YNAB-Konto"
+
+// Reiht gleichzeitige Läufe im Prozess ein (parallele Tests auf der geteilten In-Memory-DB), wie bei
+// `rebuildSplitIndexes`.
+let private transferTargetMigrationGate = obj ()
+
+[<CLIMutable>]
+type private TransferTargetRow = { id: string; transfer_account_id: string }
+
+[<CLIMutable>]
+type private CategorizationFailureRow = { id: string; categorization_write_back_failure: string }
+
+/// Die YNAB-Konto-Ids, die alte Schema-Versionen im Log als Übertragsziel tragen, je mit dem Kontonamen aus dem Log,
+/// falls eines der Ereignisse ihn nennt (ADR 0118 Punkt 4). Liest jedes Ereignis mit einer Abbildung, die jede
+/// angefragte YNAB-Konto-Id festhält und als gleichnamige Konto-Id zurückgibt; so stehen Id und Name im selben Ereignis
+/// beieinander. Neue Schema-Versionen fragen die Abbildung nie und tragen nichts bei.
+let private legacyTransferTargetsOf (rows: StoredEventRow list) : Map<Guid, string option> =
+    let named = Collections.Generic.Dictionary<Guid, string option>()
+    for row in rows do
+        let requested = Collections.Generic.HashSet<Guid>()
+        let collect (YnabAccountId id) =
+            requested.Add id |> ignore
+            Some (LedgerAccountId id)
+        let body =
+            match decodePayload collect row.event_type (int row.schema_version) row.payload with
+            | Ok b -> b
+            | Error e -> failwith $"Ereignis {row.stream_id}/{row.stream_version} nicht lesbar bei der Umschlüsselung: {e}"
+        let nameOf =
+            match body with
+            | EntryTransferTargetSetInBb p -> Some (p.NewTransferAccountId, p.NewTransferAccountName)
+            | TransferCounterpartAddedInBb p -> p.PartnerAccountId |> Option.map (fun a -> a, p.PartnerAccountName)
+            | TransferCounterpartLinkedInBb p -> p.PartnerAccountId |> Option.map (fun a -> a, p.PartnerAccountName)
+            | EntryTookOverTransferCounterpartOnImport p -> p.PartnerAccountId |> Option.map (fun a -> a, p.PartnerAccountName)
+            | _ -> None
+        for id in requested do
+            let name =
+                match nameOf with
+                | Some (LedgerAccountId named', name) when named' = id && not (String.IsNullOrWhiteSpace name) -> Some name
+                | _ -> None
+            match named.TryGetValue id with
+            | true, Some _ -> ()
+            | _ -> named[id] <- name
+    named |> Seq.map (fun kv -> kv.Key, kv.Value) |> Map.ofSeq
+
+/// Einmalige Umschlüsselung der Übertragsziele auf das Kassenbuch-Konto (ADR 0118 Punkt 4 und 5), beim Start hinter der
+/// Marke `transferTargetMigrationName` in `ledger_migrations`, alles in einer Transaktion:
+/// 1. Jedes YNAB-Ziel aus alten Ereignissen, aus `ledger_entries.transfer_account_id` und aus dem offenen
+///    Kategorie-Fehlschlag, das kein Kassenbuch-Konto trägt, bekommt ein geschlossenes gespiegeltes Platzhalter-Konto
+///    (Name aus dem Log, sonst `unknownYnabAccountName`).
+/// 2. `transfer_account_id` trägt danach die Kassenbuch-Konto-Id (per Join über `ynab_account_id`), der offene
+///    Kategorie-Fehlschlag ebenso (in F# gelesen und neu geschrieben). Ein Wert, der schon ein Kassenbuch-Konto ist,
+///    bleibt.
+/// 3. Steht danach ein Ziel ohne Kassenbuch-Konto in der Spalte, bricht der Start laut ab.
+/// Das Log wird nur gelesen (ADR 0013 Punkt 7). Die Split-Zeilen bleiben bis ledger-pjqs6 bei der YNAB-Konto-Id. Fehlt
+/// eine der Spalten (sehr alte Tabelle), legt `migrateLedgerEntryColumns` sie danach an; ihr Backfill liest das Log dann
+/// schon mit der Abbildung. Liefert die Zahl der angelegten Platzhalter-Konten, ohne Lauf 0.
+let internal migrateTransferTargetsOn (conn: SqliteConnection) : int =
+    if conn.State <> System.Data.ConnectionState.Open then
+        conn.Open()
+
+    conn.Execute(
+        "CREATE TABLE IF NOT EXISTS ledger_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL)"
+    )
+    |> ignore
+
+    let isDone (tx: SqliteTransaction) =
+        conn.ExecuteScalar<int64>(
+            "SELECT COUNT(*) FROM ledger_migrations WHERE name = @name",
+            {| name = transferTargetMigrationName |},
+            tx
+        ) > 0L
+
+    // Erst ohne Transaktion nachsehen: nach dem ersten Lauf ist das der Normalfall.
+    if isDone null then
+        0
+    else
+      lock transferTargetMigrationGate (fun () ->
+        use tx = conn.BeginTransaction()
+
+        if isDone tx then
+            0
+        else
+            let hasColumn (name: string) =
+                conn.ExecuteScalar<int64>(
+                    "SELECT COUNT(*) FROM pragma_table_info('ledger_entries') WHERE name = @name",
+                    {| name = name |},
+                    tx
+                ) > 0L
+
+            let hasTransferColumn = hasColumn "transfer_account_id"
+            let hasFailureColumn = hasColumn "categorization_write_back_failure"
+
+            // Als Text verglichen, wie die Spalten ihn tragen (`Guid.ToString()`).
+            let ledgerAccountIds = conn.Query<string>("SELECT id FROM ledger_accounts", transaction = tx) |> Set.ofSeq
+
+            let readMapping () =
+                conn.Query<YnabAccountMappingRow>(
+                    "SELECT id, ynab_account_id FROM ledger_accounts WHERE ynab_account_id IS NOT NULL",
+                    transaction = tx
+                )
+                |> Seq.map (fun r -> r.ynab_account_id, r.id)
+                |> Map.ofSeq
+
+            let fromLog =
+                conn.Query<StoredEventRow>(
+                    """SELECT position, event_id, context, stream_id, stream_version, occurred_at, actor_kind,
+                              actor_ref, event_type, schema_version, payload, command_id
+                       FROM events WHERE context = @context ORDER BY position""",
+                    {| context = ledgerContext |},
+                    tx
+                )
+                |> Seq.toList
+                |> legacyTransferTargetsOf
+
+            let transferRows =
+                if hasTransferColumn then
+                    conn.Query<TransferTargetRow>(
+                        "SELECT id, transfer_account_id FROM ledger_entries WHERE transfer_account_id IS NOT NULL",
+                        transaction = tx
+                    )
+                    |> Seq.toList
+                else
+                    []
+
+            let failureRows =
+                if hasFailureColumn then
+                    conn.Query<CategorizationFailureRow>(
+                        "SELECT id, categorization_write_back_failure FROM ledger_entries WHERE categorization_write_back_failure IS NOT NULL",
+                        transaction = tx
+                    )
+                    |> Seq.toList
+                else
+                    []
+
+            // Ein Wert im Zustand, der schon ein Kassenbuch-Konto ist, bleibt; alles andere ist eine YNAB-Konto-Id.
+            let asLedgerOrYnab (mapping: Map<string, string>) : YnabAccountResolution =
+                fun (YnabAccountId id) ->
+                    if ledgerAccountIds.Contains (id.ToString()) then Some (LedgerAccountId id)
+                    else Map.tryFind (id.ToString()) mapping |> Option.map (Guid.Parse >> LedgerAccountId)
+
+            let failureTargets =
+                failureRows
+                |> List.choose (fun row ->
+                    let collect (YnabAccountId id) = Some (LedgerAccountId id)
+                    match Thoth.Json.Net.Decode.fromString (Codec.decodeCategorizationWriteBackFailedV1 collect) row.categorization_write_back_failure with
+                    | Ok p -> p.BaselineTransferAccountId |> Option.map (fun (LedgerAccountId id) -> id.ToString())
+                    | Error e -> failwith $"Kategorie-Fehlschlag der Buchung {row.id} nicht lesbar bei der Umschlüsselung: {e}")
+
+            let stateTargets =
+                (transferRows |> List.map (fun r -> r.transfer_account_id)) @ failureTargets
+                |> List.filter (fun id -> not (ledgerAccountIds.Contains id))
+
+            let mappingBefore = readMapping ()
+
+            let orphans =
+                ((Map.toList fromLog |> List.map (fun (id, name) -> id.ToString(), name))
+                 @ (stateTargets |> List.map (fun id -> id, None)))
+                |> List.filter (fun (id, _) -> not (mappingBefore.ContainsKey id))
+                |> List.groupBy fst
+                |> List.map (fun (id, named) -> id, named |> List.tryPick snd)
+                |> List.sortBy fst
+
+            for ynabId, name in orphans do
+                let (LedgerAccountId placeholder) = newLedgerAccountId ()
+                conn.Execute(
+                    """INSERT INTO ledger_accounts (id, name, kind, link_kind, ynab_account_id, closed, on_budget)
+                       VALUES (@id, @name, @kind, 'YnabMirrored', @ynab_account_id, 1, @on_budget)""",
+                    {| id = placeholder.ToString()
+                       name = name |> Option.defaultValue unknownYnabAccountName
+                       kind = accountKindToText BankAccount
+                       ynab_account_id = ynabId
+                       on_budget = budgetAxisToInt InBudget |},
+                    tx
+                )
+                |> ignore
+
+            let resolve = asLedgerOrYnab (readMapping ())
+
+            if hasTransferColumn then
+                conn.Execute(
+                    """UPDATE ledger_entries
+                       SET transfer_account_id =
+                           (SELECT a.id FROM ledger_accounts a WHERE a.ynab_account_id = ledger_entries.transfer_account_id)
+                       WHERE transfer_account_id IN
+                           (SELECT ynab_account_id FROM ledger_accounts WHERE ynab_account_id IS NOT NULL)""",
+                    transaction = tx
+                )
+                |> ignore
+
+                let unresolved =
+                    conn.Query<string>(
+                        """SELECT id FROM ledger_entries
+                           WHERE transfer_account_id IS NOT NULL
+                             AND transfer_account_id NOT IN (SELECT id FROM ledger_accounts)
+                           ORDER BY id""",
+                        transaction = tx
+                    )
+                    |> Seq.toList
+
+                if not (List.isEmpty unresolved) then
+                    let joined = String.Join(", ", unresolved)
+                    failwith $"Übertragsziel ohne Kassenbuch-Konto nach der Umschlüsselung (ADR 0118): {joined}"
+
+            for row in failureRows do
+                match Thoth.Json.Net.Decode.fromString (Codec.decodeCategorizationWriteBackFailedV1 resolve) row.categorization_write_back_failure with
+                | Ok p when p.BaselineTransferAccountId.IsSome ->
+                    conn.Execute(
+                        "UPDATE ledger_entries SET categorization_write_back_failure = @json WHERE id = @id",
+                        {| json = Thoth.Json.Net.Encode.toString 0 (Codec.encodeCategorizationWriteBackFailed p); id = row.id |},
+                        tx
+                    )
+                    |> ignore
+                | Ok _ -> ()
+                | Error e -> failwith $"Kategorie-Fehlschlag der Buchung {row.id} ohne Kassenbuch-Konto (ADR 0118): {e}"
+
+            conn.Execute(
+                "INSERT INTO ledger_migrations (name, applied_at) VALUES (@name, @at)",
+                {| name = transferTargetMigrationName; at = dateToText DateTime.UtcNow |},
+                tx
+            )
+            |> ignore
+
+            tx.Commit()
+            List.length orphans)
+
 /// Legt die Kassenbuch-Tabellen an, auf der übergebenen Connection. Bestehende
 /// Tabellen bleiben unangetastet (`CREATE TABLE IF NOT EXISTS`); der Aufruf ist
 /// idempotent, auch auf einer bestehenden Datenbank, die einzelne dieser Tabellen
@@ -638,9 +904,13 @@ let internal createLedgerSchemaOn (conn: SqliteConnection) =
             ()
 
     // Das Kassenbuch-Log liegt in `events` (ADR 0083). Reihenfolge: Schema, Migration des
-    // früheren Logs, dann die Spalten-Migrationen mit ihren Backfills, die das Log lesen.
+    // früheren Logs, Umschlüsselung der Übertragsziele, dann die Spalten-Migrationen mit ihren Backfills, die das Log
+    // lesen.
     EventStore.createSchemaOn conn
     migrateLedgerEventsOn conn |> ignore
+    // ADR 0118: vor den Backfills, die das Log lesen; sie brauchen für alte Übertragsziele die Abbildung samt
+    // Platzhalter-Konten.
+    migrateTransferTargetsOn conn |> ignore
     migrateLedgerEntryColumns conn
 
 // ============================================
@@ -711,6 +981,7 @@ type private CategoryRow = {
 /// Decoder des Kassenbuchs. Unlesbares wird gemeldet. Gemeinsam für `events` und die Probe
 /// über das alte Log.
 let private recordedLedgerEventOf
+    (resolve: YnabAccountResolution)
     (entryGuid: Guid)
     (sequence: int)
     (occurredAt: DateTime)
@@ -726,7 +997,7 @@ let private recordedLedgerEventOf
         | Error e -> failwith e
 
     let body =
-        match decodePayload eventType schemaVersion payload with
+        match decodePayload resolve eventType schemaVersion payload with
         | Ok b -> b
         | Error e -> failwith $"Ereignis {entryGuid}/{sequence} nicht lesbar: {e}"
 
@@ -738,8 +1009,9 @@ let private recordedLedgerEventOf
     }
 
 /// Ein gespeichertes Kassenbuch-Ereignis aus `events`. `Sequence` ist die `stream_version`.
-let private toRecordedLedgerEvent (recorded: EventStore.RecordedEvent) : RecordedLedgerEvent =
+let private toRecordedLedgerEvent (resolve: YnabAccountResolution) (recorded: EventStore.RecordedEvent) : RecordedLedgerEvent =
     recordedLedgerEventOf
+        resolve
         (entryGuidOfStream recorded.StreamId)
         (int recorded.StreamVersion)
         recorded.OccurredAt
@@ -749,8 +1021,8 @@ let private toRecordedLedgerEvent (recorded: EventStore.RecordedEvent) : Recorde
         recorded.SchemaVersion
         recorded.Payload
 
-let private rowToRecordedEvent (row: StoredEventRow) : RecordedLedgerEvent =
-    toRecordedLedgerEvent (EventStore.toRecordedEvent row)
+let private rowToRecordedEvent (resolve: YnabAccountResolution) (row: StoredEventRow) : RecordedLedgerEvent =
+    toRecordedLedgerEvent resolve (EventStore.toRecordedEvent row)
 
 /// Die Split-Übertrags-Verknüpfungen (ADR 0046) als JSON-Liste von
 /// `{ ynabSubtransactionId, counterpartEntryId }`.
@@ -873,7 +1145,7 @@ let private rowToEntry (row: EntryRow) : Entry =
             toOption row.push_failure_reason
             |> Option.map (fun reason ->
                 { Reason = reason; FailedAt = dateFromText row.push_failure_at })
-        TransferAccountId = toOption row.transfer_account_id |> Option.map (Guid.Parse >> YnabAccountId)
+        TransferAccountId = toOption row.transfer_account_id |> Option.map (Guid.Parse >> LedgerAccountId)
         PayeeBeforeTransfer = toOption row.payee_before_transfer
         PossibleDuplicate =
             toOption row.possible_duplicate
@@ -1017,7 +1289,7 @@ let private entryParams (entry: Entry) =
         awaits_counterpart_link = (if entry.AwaitsCounterpartLink then 1 else 0)
         transfer_account_id =
             match entry.TransferAccountId with
-            | Some (YnabAccountId a) -> box (a.ToString())
+            | Some (LedgerAccountId a) -> box (a.ToString())
             | None -> null
         split_transfer_counterparts =
             if Map.isEmpty entry.SplitTransferCounterparts then null
@@ -1152,9 +1424,10 @@ let private applyLedgerReadModels : EventStore.ApplyReadModels =
         // Zustand je betroffener Buchung nur einmal laden; mehrere Ereignisse in einem
         // Aufruf falten aufeinander auf.
         let mutable states : Map<Guid, Entry option> = Map.empty
+        let resolve = ynabAccountResolutionOn conn tx
 
         for stored in recorded do
-            let event = (toRecordedLedgerEvent stored).Event
+            let event = (toRecordedLedgerEvent resolve stored).Event
             let (EntryId entryGuid) = event.EntryId
             let entryIdText = entryGuid.ToString()
 
@@ -1236,6 +1509,7 @@ let appendAndApply (events: LedgerEvent list) : Async<unit> =
 /// Das gesamte Kassenbuch-Log auf der übergebenen Connection, je Buchung nach
 /// `stream_version`.
 let internal loadAllEventsOn (conn: SqliteConnection) (tx: SqliteTransaction) : RecordedLedgerEvent list =
+    let resolve = ynabAccountResolutionOn conn tx
     conn.Query<StoredEventRow>(
         """SELECT position, event_id, context, stream_id, stream_version, occurred_at, actor_kind,
                   actor_ref, event_type, schema_version, payload, command_id
@@ -1243,7 +1517,7 @@ let internal loadAllEventsOn (conn: SqliteConnection) (tx: SqliteTransaction) : 
         {| context = ledgerContext |},
         tx
     )
-    |> Seq.map rowToRecordedEvent
+    |> Seq.map (rowToRecordedEvent resolve)
     |> Seq.toList
 
 // Reiht gleichzeitige Neuaufbauten im Prozess ein (ledger-cy1j8), siehe rebuildSplitIndexes.
@@ -1329,7 +1603,7 @@ let loadEventsForEntry (entryId: EntryId) : Async<RecordedLedgerEvent list> =
     async {
         let (EntryId id) = entryId
         let! recorded = EventStore.loadStream ledgerContext entryAggregate (EventStore.GuidId id)
-        return recorded |> List.map toRecordedLedgerEvent
+        return recorded |> List.map (toRecordedLedgerEvent (ynabAccountResolution ()))
     }
 
 /// Das gesamte Kassenbuch-Log, je Buchung nach `stream_version`.
@@ -1354,7 +1628,7 @@ let internal loadBobBookedAmountsBetweenOn (conn: SqliteConnection) (fromUtc: Da
              AND occurred_at >= @fromAt AND occurred_at < @toAt""",
         {| context = ledgerContext; fromAt = dateToText fromUtc; toAt = dateToText toUtc |}
     )
-    |> Seq.map rowToRecordedEvent
+    |> Seq.map (rowToRecordedEvent (ynabAccountResolutionOn conn null))
     |> Seq.choose (fun r ->
         match r.Event.Body with
         | CashExpenseAdded p -> Some p.Amount
@@ -1508,7 +1782,7 @@ let internal loadIngBookedEntriesOn
            superseded = linkSystemToString YnabSupersededSystem |}
     )
     |> Seq.choose (fun row ->
-        match decodePayload "EntryImportedFromIng" (int row.schema_version) row.payload with
+        match decodePayload noYnabAccountResolution "EntryImportedFromIng" (int row.schema_version) row.payload with
         | Ok (EntryImportedFromIng p) when p.Date.Date >= fromDay.Date && p.Date.Date <= toDay.Date ->
             Some
                 { EntryId = EntryId (Guid.Parse row.entry_id)
@@ -1542,7 +1816,7 @@ type DuplicateCandidate = {
     CategoryId: string option
     CategoryName: string option
     ImportIds: string list
-    TransferAccountId: YnabAccountId option
+    TransferAccountId: LedgerAccountId option
     TransferEntryId: EntryId option
     /// Die YNAB-Id der Buchung (`ynab`-Verknüpfung, nicht abgelöst), `None` ohne Verknüpfung.
     YnabTransactionId: string option
@@ -1610,7 +1884,7 @@ let internal loadDuplicateCandidatesOn
             match toOption row.import_ids with
             | Some text -> text.Split('\n') |> List.ofArray
             | None -> []
-          TransferAccountId = toOption row.transfer_account_id |> Option.map (Guid.Parse >> YnabAccountId)
+          TransferAccountId = toOption row.transfer_account_id |> Option.map (Guid.Parse >> LedgerAccountId)
           TransferEntryId = toOption row.transfer_entry_id |> Option.map (Guid.Parse >> EntryId)
           YnabTransactionId = toOption row.ynab_transaction_id })
     |> Seq.toList
@@ -2586,7 +2860,8 @@ let loadEntryOrigin (entryId: EntryId) : Async<(Actor * LedgerEventBody) option>
                 {| context = ledgerContext; streamId = entryStreamId id |}
             )
             |> Async.AwaitTask
-        return rows |> Seq.map (fun row -> (rowToRecordedEvent row).Event) |> Seq.toList |> Ledger.Domain.originOf
+        let resolve = ynabAccountResolutionOn conn null
+        return rows |> Seq.map (fun row -> (rowToRecordedEvent resolve row).Event) |> Seq.toList |> Ledger.Domain.originOf
     }
 
 [<CLIMutable>]
@@ -2789,6 +3064,7 @@ let loadTransferLinkCandidates (accountId: LedgerAccountId) (day: DateTime) : As
 let loadOpenCounterpartTakeovers () : Async<Map<EntryId, DateTime>> =
     async {
         use conn = Core.getConnection ()
+        let resolve = ynabAccountResolutionOn conn null
         let latestOf (eventType: string) =
             conn.Query<StoredEventRow>(
                 """SELECT position, event_id, context, stream_id, stream_version, occurred_at, actor_kind,
@@ -2799,7 +3075,7 @@ let loadOpenCounterpartTakeovers () : Async<Map<EntryId, DateTime>> =
                          (SELECT MAX(later.stream_version) FROM events later WHERE later.stream_id = ev.stream_id)""",
                 {| context = ledgerContext; eventType = eventType |}
             )
-            |> Seq.map rowToRecordedEvent
+            |> Seq.map (rowToRecordedEvent resolve)
             |> Seq.toList
         let takeovers =
             latestOf "EntryTookOverTransferCounterpartOnImport"
@@ -2905,6 +3181,19 @@ let replayAll () : Async<Entry list> =
         return replayRecorded recorded
     }
 
+/// Der Zustand aller Buchungen aus `ledger_entries` auf der übergebenen Connection, nach Id sortiert wie `replayRecorded`:
+/// die Gegenprobe zum Replay auf einer isolierten Verbindung (ADR 0118, Umschlüsselung der Übertragsziele).
+let internal loadAllEntriesOn (conn: SqliteConnection) : Entry list =
+    conn.Query<EntryRow>("SELECT * FROM ledger_entries")
+    |> Seq.map rowToEntry
+    |> Seq.sortBy (fun e ->
+        let (EntryId id) = e.Id
+        id.ToString())
+    |> Seq.toList
+
+/// `replayAll` auf der übergebenen Connection.
+let internal replayAllOn (conn: SqliteConnection) : Entry list = replayRecorded (loadAllEventsOn conn null)
+
 // ============================================
 // Probe der Startmigration (ledger-k9tm2)
 // ============================================
@@ -2955,10 +3244,13 @@ let internal probeLedgerEventMigrationOn (conn: SqliteConnection) : LedgerEventM
 
     let legacy = if hasLegacyEventLog conn null then loadLegacyEventsOn conn null else []
 
+    let resolve = ynabAccountResolutionOn conn null
+
     let legacyRecorded =
         legacy
         |> List.map (fun row ->
             recordedLedgerEventOf
+                resolve
                 (Guid.Parse row.entry_id)
                 (int row.sequence)
                 (dateFromText row.occurred_at)

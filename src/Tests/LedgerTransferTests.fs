@@ -46,8 +46,11 @@ type private Accounts = {
     Target: YnabAccountId
     TargetLedger: LedgerAccountId
     Second: YnabAccountId
+    /// Das Kassenbuch-Konto zu `Second` (ADR 0118: Übertragsziele sind Kassenbuch-Konten).
+    SecondLedger: LedgerAccountId
     Closed: YnabAccountId
     NoPayee: YnabAccountId
+    NoPayeeLedger: LedgerAccountId
 }
 
 let private saveMirrored (ledger: LedgerAccountId) (acc: YnabAccountId) (name: string) (closed: bool) (payee: string option) =
@@ -58,12 +61,14 @@ let private freshAccounts () : Accounts =
     let id () = YnabAccountId (Guid.NewGuid())
     let own, target, second, closed, noPayee = id (), id (), id (), id (), id ()
     let ledger, targetLedger = LedgerAccountId (Guid.NewGuid()), LedgerAccountId (Guid.NewGuid())
+    let secondLedger, noPayeeLedger = LedgerAccountId (Guid.NewGuid()), LedgerAccountId (Guid.NewGuid())
     saveMirrored ledger own "Girokonto" false (Some "payee-own")
     saveMirrored targetLedger target "Tagesgeld ING" false (Some "payee-tagesgeld")
-    saveMirrored (LedgerAccountId (Guid.NewGuid())) second "Bar" false (Some "payee-bar")
+    saveMirrored secondLedger second "Bar" false (Some "payee-bar")
     saveMirrored (LedgerAccountId (Guid.NewGuid())) closed "Altes Konto" true (Some "payee-alt")
-    saveMirrored (LedgerAccountId (Guid.NewGuid())) noPayee "Ohne Payee" false None
-    { Own = own; Ledger = ledger; Target = target; TargetLedger = targetLedger; Second = second; Closed = closed; NoPayee = noPayee }
+    saveMirrored noPayeeLedger noPayee "Ohne Payee" false None
+    { Own = own; Ledger = ledger; Target = target; TargetLedger = targetLedger; Second = second; SecondLedger = secondLedger
+      Closed = closed; NoPayee = noPayee; NoPayeeLedger = noPayeeLedger }
 
 let private observedPayload (accounts: Accounts) (ynabTxId: string) : EntryObservedInYnabPayload = {
     AccountId = accounts.Ledger
@@ -155,13 +160,14 @@ let private setCategory (probe: TransferProbe) (entryId: EntryId) (target: Categ
 let private freshAccountsPure () : Accounts =
     let id () = YnabAccountId (Guid.NewGuid())
     { Own = id (); Ledger = LedgerAccountId (Guid.NewGuid()); Target = id (); TargetLedger = LedgerAccountId (Guid.NewGuid())
-      Second = id (); Closed = id (); NoPayee = id () }
+      Second = id (); SecondLedger = LedgerAccountId (Guid.NewGuid()); Closed = id (); NoPayee = id ()
+      NoPayeeLedger = LedgerAccountId (Guid.NewGuid()) }
 
 let private baseEntry () : Entry =
     let entryId = newEntryId ()
     apply None (eventOn entryId YnabMirror (EntryObservedInYnab (observedPayload (freshAccountsPure ()) "ynab-pure")))
 
-let private setBody (oldTarget: YnabAccountId option) (target: YnabAccountId) (name: string) (oldPayee: string option) =
+let private setBody (oldTarget: LedgerAccountId option) (target: LedgerAccountId) (name: string) (oldPayee: string option) =
     EntryTransferTargetSetInBb {
         OldCategory = None
         OldPayee = oldPayee
@@ -179,7 +185,7 @@ let transferDomainTests =
 
         testCase "zum Übertrag: ohne Kategorie, mit Ziel, Payee wie YNAB, der Payee davor bleibt gemerkt" <| fun () ->
             let entry = baseEntry ()
-            let target = YnabAccountId (Guid.NewGuid())
+            let target = LedgerAccountId (Guid.NewGuid())
             let after = apply (Some entry) (eventOn entry.Id UserInBb (setBody None target "Tagesgeld ING" entry.Payee))
             Expect.isNone after.Category "keine Kategorie"
             Expect.equal after.TransferAccountId (Some target) "Ziel"
@@ -188,7 +194,7 @@ let transferDomainTests =
 
         testCase "ein Zielwechsel behält den Payee vor dem ersten Übertrag" <| fun () ->
             let entry = baseEntry ()
-            let a, b = YnabAccountId (Guid.NewGuid()), YnabAccountId (Guid.NewGuid())
+            let a, b = LedgerAccountId (Guid.NewGuid()), LedgerAccountId (Guid.NewGuid())
             let first = apply (Some entry) (eventOn entry.Id UserInBb (setBody None a "A" entry.Payee))
             let second = apply (Some first) (eventOn entry.Id UserInBb (setBody (Some a) b "B" first.Payee))
             Expect.equal second.TransferAccountId (Some b) "neues Ziel"
@@ -196,7 +202,7 @@ let transferDomainTests =
 
         testCase "zurück: Kategorie und Payee aus BB, kein Ziel, keine Gegenbuchung" <| fun () ->
             let entry = baseEntry ()
-            let a = YnabAccountId (Guid.NewGuid())
+            let a = LedgerAccountId (Guid.NewGuid())
             let transfer = apply (Some entry) (eventOn entry.Id UserInBb (setBody None a "A" entry.Payee))
             let linked = { transfer with TransferEntryId = Some (newEntryId ()) }
             let back =
@@ -215,28 +221,28 @@ let transferDomainTests =
             Expect.isNone back.PayeeBeforeTransfer "nichts mehr gemerkt"
 
         testCase "beide Ereignisse überstehen Codec und Typnamen" <| fun () ->
-            let a = YnabAccountId (Guid.NewGuid())
+            let a = LedgerAccountId (Guid.NewGuid())
             let bodies = [
                 setBody (Some a) a "Tagesgeld ING" (Some "Rewe")
                 EntryTransferTargetClearedInBb { OldTransferAccountId = a; NewCategory = None; OldPayee = Some "Transfer : X"; NewPayee = Some "Rewe" }
             ]
             for body in bodies do
-                let decoded = decodePayload (eventTypeName body) (schemaVersion body) (encodePayload body)
+                let decoded = decodePayload noYnabAccountResolution (eventTypeName body) (schemaVersion body) (encodePayload body)
                 Expect.equal decoded (Ok body) (eventTypeName body)
 
         testCase "die Baseline des Fehlschlags trägt das Ziel, ältere Ereignisse ohne Feld lesen sich als None" <| fun () ->
-            let a = YnabAccountId (Guid.NewGuid())
+            let a = LedgerAccountId (Guid.NewGuid())
             let body =
                 EntryCategorizationWriteBackFailed
                     { Reason = "weg"; BaselineCategory = None; BaselineSplits = []; YnabDeletedTransactionId = None; BaselineTransferAccountId = Some a }
-            Expect.equal (decodePayload (eventTypeName body) 1 (encodePayload body)) (Ok body) "mit Ziel"
-            match decodePayload "EntryCategorizationWriteBackFailed" 1 """{"reason":"alt","baselineCategory":null,"baselineSplits":[]}""" with
+            Expect.equal (decodePayload noYnabAccountResolution (eventTypeName body) (schemaVersion body) (encodePayload body)) (Ok body) "mit Ziel"
+            match decodePayload noYnabAccountResolution "EntryCategorizationWriteBackFailed" 1 """{"reason":"alt","baselineCategory":null,"baselineSplits":[]}""" with
             | Ok (EntryCategorizationWriteBackFailed p) -> Expect.isNone p.BaselineTransferAccountId "alt: None"
             | other -> failtest $"{other}"
 
         testCase "observe bei offenem Fehlschlag eines Zielwechsels: YNAB zeigt noch das alte Ziel, kein Ereignis" <| fun () ->
             let entry = baseEntry ()
-            let a, b = YnabAccountId (Guid.NewGuid()), YnabAccountId (Guid.NewGuid())
+            let a, b = LedgerAccountId (Guid.NewGuid()), LedgerAccountId (Guid.NewGuid())
             let onA = apply (Some entry) (eventOn entry.Id UserInBb (setBody None a "A" entry.Payee))
             let onB = apply (Some onA) (eventOn entry.Id UserInBb (setBody (Some a) b "B" onA.Payee))
             let failed =
@@ -244,15 +250,17 @@ let transferDomainTests =
                     eventOn entry.Id UserInBb (
                         EntryCategorizationWriteBackFailed
                             { Reason = "weg"; BaselineCategory = None; BaselineSplits = []; YnabDeletedTransactionId = None; BaselineTransferAccountId = Some a }))
-            let ctx = { EntryId = entry.Id; AccountId = entry.AccountId; ObservedAt = at }
-            let obs (target: YnabAccountId) (payee: string) : YnabObservation = {
+            // ADR 0118: der Spiegel-Lauf gibt YNABs Ziel umgeschlüsselt im Kontext mit.
+            let ctx (target: LedgerAccountId) =
+                { EntryId = entry.Id; AccountId = entry.AccountId; TransferAccountId = Some target; ObservedAt = at }
+            let obs (LedgerAccountId target) (payee: string) : YnabObservation = {
                 YnabTransactionId = "ynab-pure"; AccountId = YnabAccountId (Guid.NewGuid()); ImportId = None
                 Date = entry.Date; Amount = entry.Amount; Payee = Some payee; Memo = entry.Memo; Category = None
-                Splits = []; MatchedYnabTransactionId = None; SplitTransfers = []; Cleared = entry.Cleared; TransferAccountId = Some target
+                Splits = []; MatchedYnabTransactionId = None; SplitTransfers = []; Cleared = entry.Cleared; TransferAccountId = Some (YnabAccountId target)
                 TransferYnabTransactionId = None; Deleted = false; Approved = true; FlagColor = None; FlagName = None }
-            let stillA = observe ctx (Some failed) (obs a "Transfer : B")
+            let stillA = observe (ctx a) (Some failed) (obs a "Transfer : B")
             Expect.isEmpty stillA "YNAB hat den Push nie gesehen, Fehlschlag bleibt"
-            let arrived = observe ctx (Some failed) (obs b "Transfer : B")
+            let arrived = observe (ctx b) (Some failed) (obs b "Transfer : B")
             Expect.equal (arrived |> List.map (fun e -> eventTypeName e.Body)) [ "EntryCategorizationWrittenBackToYnab" ] "angekommen"
 
         // Regressionstest (Review nach ledger-g6x1m): Ein in BB gesetzter Übertrag an einer Buchung ohne Payee hat weder
@@ -260,7 +268,7 @@ let transferDomainTests =
         // Beobachtung ohne Kategorie und ohne Ziel als „angekommen“, obwohl YNAB keinen Übertrag hat.
         testCase "observe bei offenem Fehlschlag eines Übertrags ohne Payee: eine Beobachtung ohne Ziel gilt nicht als geschrieben" <| fun () ->
             let entry = { baseEntry () with Payee = None }
-            let b = YnabAccountId (Guid.NewGuid())
+            let b = LedgerAccountId (Guid.NewGuid())
             let onB = apply (Some entry) (eventOn entry.Id UserInBb (setBody None b "B" None))
             let failed =
                 apply (Some onB) (
@@ -268,34 +276,37 @@ let transferDomainTests =
                         EntryCategorizationWriteBackFailed
                             { Reason = "weg"; BaselineCategory = Some catA; BaselineSplits = []; YnabDeletedTransactionId = None; BaselineTransferAccountId = None }))
             Expect.isNone failed.PayeeBeforeTransfer "ohne Payee davor"
-            let ctx = { EntryId = entry.Id; AccountId = entry.AccountId; ObservedAt = at }
-            let obs (category: CategoryRef option) (target: YnabAccountId option) : YnabObservation = {
+            let ctx (target: LedgerAccountId option) =
+                { EntryId = entry.Id; AccountId = entry.AccountId; TransferAccountId = target; ObservedAt = at }
+            let obs (category: CategoryRef option) (target: LedgerAccountId option) : YnabObservation = {
                 YnabTransactionId = "ynab-pure"; AccountId = YnabAccountId (Guid.NewGuid()); ImportId = None
                 Date = entry.Date; Amount = entry.Amount; Payee = failed.Payee; Memo = entry.Memo; Category = category
-                Splits = []; MatchedYnabTransactionId = None; SplitTransfers = []; Cleared = entry.Cleared; TransferAccountId = target
+                Splits = []; MatchedYnabTransactionId = None; SplitTransfers = []; Cleared = entry.Cleared
+                TransferAccountId = target |> Option.map (fun (LedgerAccountId g) -> YnabAccountId g)
                 TransferYnabTransactionId = None; Deleted = false; Approved = true; FlagColor = None; FlagName = None }
             let types events = events |> List.map (fun (e: LedgerEvent) -> eventTypeName e.Body)
             Expect.isFalse
-                (types (observe ctx (Some failed) (obs None None)) |> List.contains "EntryCategorizationWrittenBackToYnab")
+                (types (observe (ctx None) (Some failed) (obs None None)) |> List.contains "EntryCategorizationWrittenBackToYnab")
                 "ohne Kategorie und ohne Ziel ist der Übertrag nicht angekommen"
-            Expect.isEmpty (observe ctx (Some failed) (obs (Some catA) None)) "Baseline: YNAB hat den Push nie gesehen"
-            Expect.equal (types (observe ctx (Some failed) (obs None (Some b)))) [ "EntryCategorizationWrittenBackToYnab" ] "mit Ziel angekommen"
+            Expect.isEmpty (observe (ctx None) (Some failed) (obs (Some catA) None)) "Baseline: YNAB hat den Push nie gesehen"
+            Expect.equal (types (observe (ctx (Some b)) (Some failed) (obs None (Some b)))) [ "EntryCategorizationWrittenBackToYnab" ] "mit Ziel angekommen"
 
         // Die bewusste Ausnahme in `observe`: ein Übertrag ins Tracking-Konto trägt eine Kategorie. Sein offener
         // Kategorie-Fehlschlag vergleicht nur die Kategorie; das Ziel, das YNAB unverändert zeigt, zählt nicht.
         testCase "observe bei offenem Kategorie-Fehlschlag eines Übertrags mit Kategorie: nur die Kategorie zählt" <| fun () ->
-            let tracking = YnabAccountId (Guid.NewGuid())
+            let tracking = LedgerAccountId (Guid.NewGuid())
             let entry = { baseEntry () with TransferAccountId = Some tracking }
             let failed =
                 apply (Some { entry with Category = Some catB }) (
                     eventOn entry.Id UserInBb (
                         EntryCategorizationWriteBackFailed
                             { Reason = "weg"; BaselineCategory = Some catA; BaselineSplits = []; YnabDeletedTransactionId = None; BaselineTransferAccountId = None }))
-            let ctx = { EntryId = entry.Id; AccountId = entry.AccountId; ObservedAt = at }
+            let ctx = { EntryId = entry.Id; AccountId = entry.AccountId; TransferAccountId = Some tracking; ObservedAt = at }
             let obs (category: CategoryRef) : YnabObservation = {
                 YnabTransactionId = "ynab-pure"; AccountId = YnabAccountId (Guid.NewGuid()); ImportId = None
                 Date = entry.Date; Amount = entry.Amount; Payee = entry.Payee; Memo = entry.Memo; Category = Some category
-                Splits = []; MatchedYnabTransactionId = None; SplitTransfers = []; Cleared = entry.Cleared; TransferAccountId = Some tracking
+                Splits = []; MatchedYnabTransactionId = None; SplitTransfers = []; Cleared = entry.Cleared
+                TransferAccountId = (let (LedgerAccountId g) = tracking in Some (YnabAccountId g))
                 TransferYnabTransactionId = None; Deleted = false; Approved = true; FlagColor = None; FlagName = None }
             Expect.isEmpty (observe ctx (Some failed) (obs catA)) "Baseline: kein Ereignis, Fehlschlag bleibt"
             Expect.equal
@@ -341,12 +352,12 @@ let transferCommandTests =
             Expect.equal recorded.Event.Actor UserInBb "Actor"
             match recorded.Event.Body with
             | EntryTransferTargetSetInBb p ->
-                Expect.equal p.NewTransferAccountId accounts.Target "Ziel"
+                Expect.equal p.NewTransferAccountId accounts.TargetLedger "Ziel als Kassenbuch-Konto (ADR 0118)"
                 Expect.equal p.TransferPayeeId (Some "payee-tagesgeld") "Payee-Id"
                 Expect.equal p.OldCategory (Some catA) "alte Kategorie"
             | other -> failtest $"{other}"
             let entry = entryOf entryId
-            Expect.equal entry.TransferAccountId (Some accounts.Target) "Zustand: Ziel"
+            Expect.equal entry.TransferAccountId (Some accounts.TargetLedger) "Zustand: Ziel als Kassenbuch-Konto"
             Expect.isNone entry.Category "Zustand: ohne Kategorie"
             let view = Ledger.QueryHandlers.getLedgerEntry true false (let (EntryId g) = entryId in g) |> Async.RunSynchronously |> Option.get
             Expect.isTrue view.IsTransfer "die Liste zeigt einen Übertrag"
@@ -549,7 +560,7 @@ let transferCommandTests =
                 { observedPayload accounts ynabId with
                     Category = None
                     Payee = Some "Transfer : Bar"
-                    TransferAccountId = Some accounts.Second }
+                    TransferAccountId = Some accounts.SecondLedger }
             appendAndApply [ eventOn entryId YnabMirror (EntryObservedInYnab payload) ] |> Async.RunSynchronously
             let probe = TransferProbe(Ok ())
             Expect.equal (setCategory probe entryId (Some catB)) (Error transferUnknownPayeeReason) "abgelehnt"
@@ -584,11 +595,13 @@ let transferCommandTests =
             ]
             |> Async.RunSynchronously
             for entryId, name in [ linked, "verknüpft"; unlinked, "nicht verknüpft" ] do
-                for target, targetName in [ accounts.Target, "mit Übertrags-Payee"; accounts.NoPayee, "ohne Übertrags-Payee" ] do
+                for target, targetLedger, targetName in
+                    [ accounts.Target, accounts.TargetLedger, "mit Übertrags-Payee"
+                      accounts.NoPayee, accounts.NoPayeeLedger, "ohne Übertrags-Payee" ] do
                     let outcome = setEntryTransfer at None ignore entryId target |> Async.RunSynchronously |> unwrap
                     Expect.equal outcome.WriteBack CategoryNotSent $"{name}, {targetName}: nicht gesendet"
                     let entry = entryOf entryId
-                    Expect.equal entry.TransferAccountId (Some target) $"{name}, {targetName}: Übertrag gesetzt"
+                    Expect.equal entry.TransferAccountId (Some targetLedger) $"{name}, {targetName}: Übertrag gesetzt"
                     Expect.isNone entry.CategorizationWriteBackFailure $"{name}, {targetName}: kein Fehlschlag"
                     Expect.isFalse
                         (eventTypesOf entryId |> List.exists (fun t -> t = "EntryCategorizationWriteBackFailed"))

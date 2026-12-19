@@ -298,7 +298,7 @@ let commandTests =
                 [ "CashExpenseAdded"; "EntryTransferTargetSetInBb"; "EntryLinkedToYnab" ]
                 "Übertrag vor dem Push im Log"
             let entry = entryOf entryId
-            Expect.equal entry.TransferAccountId (Some accounts.TagesgeldYnab) "Übertrags-Ziel"
+            Expect.equal entry.TransferAccountId (Some accounts.Tagesgeld) "Übertrags-Ziel als Kassenbuch-Konto (ADR 0118)"
             Expect.isNone entry.Category "ohne Kategorie"
             Expect.equal entry.Payee (Some "Transfer : Tagesgeld ING") "Payee wie YNAB ihn nennt"
             Expect.equal entry.PayeeBeforeTransfer (Some "Bäckerei Lange") "Payee davor bleibt"
@@ -364,12 +364,12 @@ let commandTests =
             setup ()
             let accounts = freshAccounts ()
             let target, targetPayee = YnabAccountId (Guid.NewGuid()), Guid.NewGuid()
-            saveMirroredAccount
-                { Id = LedgerAccountId (Guid.NewGuid()); Name = "Ohne Payee erfunden"; Kind = BankAccount; BudgetAxis = InBudget; Link = YnabMirrored target; Closed = false }
-                None
-                None
-            |> Async.RunSynchronously
-            let probe = BookingProbe(accounts, Ok "ynab-a7k4t-fallback")
+            let targetLedger = LedgerAccountId (Guid.NewGuid())
+            let targetAccount =
+                { Id = targetLedger; Name = "Ohne Payee erfunden"; Kind = BankAccount; BudgetAxis = InBudget; Link = YnabMirrored target; Closed = false }
+            saveMirroredAccount targetAccount None None |> Async.RunSynchronously
+            // Kassenbuch-Konten und Übertrags-Ziele kommen in der Produktion aus derselben Tabelle.
+            let probe = BookingProbe({ accounts with Ledger = accounts.Ledger @ [ targetAccount ] }, Ok "ynab-a7k4t-fallback")
             probe.PayeesResult <-
                 Ok [ { Id = YnabPayeeId (Guid.NewGuid()); Name = "Transfer : Tagesgeld ING"; TransferAccountId = Some accounts.TagesgeldYnab }
                      { Id = YnabPayeeId targetPayee; Name = "Transfer : Ohne Payee erfunden"; TransferAccountId = Some target } ]
@@ -378,7 +378,7 @@ let commandTests =
             | Ok _ -> ()
             | Error e -> failtest $"Buchung erwartet: {e}"
             Expect.equal probe.PayeeCalls 1 "YNABs Payee-Liste genau einmal"
-            Expect.equal (entryOf entryId).TransferAccountId (Some target) "Übertrag im Kassenbuch"
+            Expect.equal (entryOf entryId).TransferAccountId (Some targetLedger) "Übertrag im Kassenbuch"
             match probe.Pushes with
             | [ _, transferPayee, _ ] -> Expect.equal transferPayee (Some (string targetPayee)) "die Übertrags-Payee aus YNAB"
             | other -> failtest $"genau ein Push erwartet: {other}"
@@ -1184,7 +1184,7 @@ let defaultsTests =
                   entryWith bar "Kiosk" -2m None
                   entryWith tag "Wochenmarkt" -23m None ]
             let captured = [ entryWith tag "Wochenmarkt" -23m None ]
-            let defaults = Ledger.QueryHandlers.bookingDefaultsOf today (Some imp) (Some tag) captured newestFirst
+            let defaults = Ledger.QueryHandlers.bookingDefaultsOf today (Some imp) (Some tag) Map.empty captured newestFirst
             Expect.equal
                 (defaults.Recent |> List.map (fun t -> t.Payee, t.Amount, t.IsOutflow))
                 [ "Bäckerei Lange", 8.60m, true; "Tankstelle", 60m, true; "Kiosk", 2m, true; "Wochenmarkt", 23m, true ]
@@ -1196,12 +1196,15 @@ let defaultsTests =
             Expect.equal defaults.QuickAddAccountId (Some tag) "Quick-Add-Konto"
 
         testCase "ein Übertrag im Chip trägt das Zielkonto und den Payee davor" <| fun () ->
+            // ADR 0118: im Kassenbuch das Kassenbuch-Konto, im Chip bis ledger-fb961 seine YNAB-Konto-Id.
             let target = YnabAccountId (Guid.NewGuid())
+            let targetLedger = Ledger.Events.LedgerAccountId (Guid.NewGuid())
             let transfer =
                 { entryWith bar "Transfer : Tagesgeld" -100m None with
-                    TransferAccountId = Some target
+                    TransferAccountId = Some targetLedger
                     PayeeBeforeTransfer = Some "Sparen" }
-            let defaults = Ledger.QueryHandlers.bookingDefaultsOf today None None [] [ transfer ]
+            let defaults =
+                Ledger.QueryHandlers.bookingDefaultsOf today None None (Map [ targetLedger, target ]) [] [ transfer ]
             Expect.equal
                 (defaults.Recent |> List.map (fun t -> t.Payee, t.Target))
                 [ "Sparen", Some (BookAsTransfer target) ]
@@ -1318,9 +1321,9 @@ let recentPerAccountPureTests =
 
         testCase "ein leeres Memo wird keins" <| fun () ->
             let entry = { entryWith bar "Kiosk" -2m None with Memo = Some "   " }
-            Expect.equal (Ledger.QueryHandlers.bookingTemplateOf entry |> Option.map (fun t -> t.Memo)) (Some None) "kein Memo"
+            Expect.equal (Ledger.QueryHandlers.bookingTemplateOf Map.empty entry |> Option.map (fun t -> t.Memo)) (Some None) "kein Memo"
             let withMemo = { entryWith bar "Kiosk" -2m None with Memo = Some "Zeitung" }
-            Expect.equal (Ledger.QueryHandlers.bookingTemplateOf withMemo |> Option.map (fun t -> t.Memo)) (Some (Some "Zeitung")) "Memo"
+            Expect.equal (Ledger.QueryHandlers.bookingTemplateOf Map.empty withMemo |> Option.map (fun t -> t.Memo)) (Some (Some "Zeitung")) "Memo"
     ]
 
 [<Tests>]

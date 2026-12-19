@@ -158,16 +158,16 @@ let eventTests =
                   EntryMemoWrittenBackToYnab, "EntryMemoWrittenBackToYnab" ] do
                 Expect.equal (eventTypeName body) name "Typname"
                 Expect.equal (schemaVersion body) 1 $"Version von {name}"
-                Expect.equal (decodePayload name 1 (encodePayload body)) (Ok body) $"Rundreise {name}"
+                Expect.equal (decodePayload noYnabAccountResolution name 1 (encodePayload body)) (Ok body) $"Rundreise {name}"
 
         testCase "leere Werte laufen heil durch den Codec (kein Memo als Alt und Neu, keine Baseline)" <| fun () ->
             let empty = EntryMemoChangedInBb { OldMemo = None; NewMemo = None }
-            Expect.equal (decodePayload "EntryMemoChangedInBb" 1 (encodePayload empty)) (Ok empty) "Rundreise leer"
+            Expect.equal (decodePayload noYnabAccountResolution "EntryMemoChangedInBb" 1 (encodePayload empty)) (Ok empty) "Rundreise leer"
             let noBaseline = EntryMemoWriteBackFailed { Reason = "x"; BaselineMemo = None }
-            Expect.equal (decodePayload "EntryMemoWriteBackFailed" 1 (encodePayload noBaseline)) (Ok noBaseline) "ohne Baseline"
+            Expect.equal (decodePayload noYnabAccountResolution "EntryMemoWriteBackFailed" 1 (encodePayload noBaseline)) (Ok noBaseline) "ohne Baseline"
 
         testCase "eine unbekannte Version bleibt ein Fehler" <| fun () ->
-            match decodePayload "EntryMemoChangedInBb" 2 "{}" with
+            match decodePayload noYnabAccountResolution "EntryMemoChangedInBb" 2 "{}" with
             | Error _ -> ()
             | Ok _ -> failtest "Version 2 gibt es nicht"
     ]
@@ -487,7 +487,7 @@ let private observationOf (entry: Entry) (memo: string option) : YnabObservation
 }
 
 let private contextOf (entry: Entry) : ObservationContext =
-    { EntryId = entry.Id; AccountId = entry.AccountId; ObservedAt = at }
+    { EntryId = entry.Id; AccountId = entry.AccountId; TransferAccountId = entry.TransferAccountId; ObservedAt = at }
 
 /// BB hat das Memo auf "neu" gesetzt, der Push ist gescheitert (Baseline: "alt").
 let private entryWithOpenFailure () : Entry =

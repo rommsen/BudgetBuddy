@@ -1721,7 +1721,7 @@ let holdTests =
                 { ledgerCandidate "" -12.34m None with
                     Date = DateTime(2026, 10, 31)
                     Payee = Some "Transfer : Tagesgeld"
-                    TransferAccountId = Some (YnabAccountId (Guid.Parse "11111111-2222-3333-4444-555555555555")) }
+                    TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.Parse "11111111-2222-3333-4444-555555555555")) }
             let viaEntry = { viaAccount with TransferAccountId = None; TransferEntryId = Some (Ledger.Events.newEntryId ()) }
             for matched in [ viaAccount; viaEntry ] do
                 let payload = holdOf matched

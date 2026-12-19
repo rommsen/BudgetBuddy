@@ -218,9 +218,9 @@ let planEntryPushTests =
 
         // ledger-at63w: der Übertrag geht mit der Übertrags-Payee aus dem Log (vorher in Api.entryPushWith).
         testCase "ein Übertrag geht mit der Übertrags-Payee des letzten gesetzten Ziels, mit Kategorie keiner" <| fun () ->
-            let target, other = YnabAccountId (Guid.NewGuid()), YnabAccountId (Guid.NewGuid())
+            let target, other = LedgerAccountId (Guid.NewGuid()), LedgerAccountId (Guid.NewGuid())
             let e = { entry linkedAccountId -5m with TransferAccountId = Some target }
-            let setTo (account: YnabAccountId) (payeeId: string) : LedgerEvent =
+            let setTo (account: LedgerAccountId) (payeeId: string) : LedgerEvent =
                 { EntryId = e.Id; OccurredAt = at; Actor = UserInBb
                   Body =
                     EntryTransferTargetSetInBb {

@@ -184,7 +184,7 @@ let private legacyBobAmounts (conn: SqliteConnection) (fromUtc: DateTime) (toUtc
     use reader = cmd.ExecuteReader()
     [
         while reader.Read() do
-            match decodePayload (reader.GetString 0) (int (reader.GetInt64 1)) (reader.GetString 2) with
+            match decodePayload noYnabAccountResolution (reader.GetString 0) (int (reader.GetInt64 1)) (reader.GetString 2) with
             | Ok (CashExpenseAdded p) -> yield p.Amount
             | other -> failtest $"unerwartet: {other}"
     ]

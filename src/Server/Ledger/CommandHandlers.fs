@@ -832,20 +832,29 @@ let runMirrorWith
 
                     for obs in batch.Observations do
                         if failure.IsNone then
-                            match Map.tryFind obs.AccountId resolution with
-                            | None ->
+                            // ADR 0118: YNABs Übertragsziel wird nach `syncAccounts` aufs Kassenbuch-Konto umgeschlüsselt.
+                            // Ein Ziel, das der Konten-Abruf nicht kennt, beendet den Lauf wie ein unbekanntes Konto.
+                            let transferTarget =
+                                obs.TransferAccountId |> Option.map (fun target -> target, Map.tryFind target resolution)
+                            match Map.tryFind obs.AccountId resolution, transferTarget with
+                            | None, _ ->
                                 let (YnabAccountId accountId) = obs.AccountId
                                 failure <-
                                     Some
                                         $"Buchung {obs.YnabTransactionId} zeigt auf das YNAB-Konto {accountId}, das der Konten-Abruf nicht kennt"
-                            | Some _ when isHiddenByMerge state absorbedYnabIds obs ->
+                            | Some _, Some (YnabAccountId targetId, None) ->
+                                failure <-
+                                    Some
+                                        $"Buchung {obs.YnabTransactionId} ist ein Übertrag auf das YNAB-Konto {targetId}, das der Konten-Abruf nicht kennt"
+                            | Some _, _ when isHiddenByMerge state absorbedYnabIds obs ->
                                 // ledger-nkwqb: die Buchung ist in YNAB zusammengelegt oder wird es in
                                 // diesem Batch. Ihre YNAB-Id ist verdeckt, kein `observe` (es prüft
                                 // `Removal` bei ungelöschten Beobachtungen nicht).
                                 printfn
                                     "Beobachtung übersprungen: YNAB-Buchung %s ist in YNAB mit einer anderen zusammengelegt"
                                     obs.YnabTransactionId
-                            | Some ledgerAccountId ->
+                            | Some ledgerAccountId, _ ->
+                                let ledgerTransferTarget = transferTarget |> Option.bind snd
                                 let entryMatch = resolveEntry state obs
 
                                 // Treffer über die ImportId: die YNAB-Verknüpfung geht als
@@ -901,7 +910,10 @@ let runMirrorWith
                                     if supersededDeletion then []
                                     else
                                         observe
-                                            { EntryId = entryId; AccountId = ledgerAccountId; ObservedAt = now }
+                                            { EntryId = entryId
+                                              AccountId = ledgerAccountId
+                                              TransferAccountId = ledgerTransferTarget
+                                              ObservedAt = now }
                                             existing
                                             obs
 
@@ -2796,7 +2808,7 @@ let private pushTransfer
     (now: DateTime)
     (tools: TransferWriteTools)
     (entryId: EntryId)
-    (baseline: CategoryRef option * TransactionSplit list * YnabAccountId option)
+    (baseline: CategoryRef option * TransactionSplit list * LedgerAccountId option)
     (hadOpenFailure: bool)
     (write: Ynab.TransferWrite)
     : Async<CategoryWriteBack> =
@@ -2898,6 +2910,24 @@ let private partnerIsBankImport (partner: Entry option) : Async<bool> =
 let private ledgerAccountOfYnab (accounts: LedgerAccount list) (ynabAccount: YnabAccountId) : LedgerAccount option =
     accounts |> List.tryFind (fun a -> a.Link = YnabMirrored ynabAccount)
 
+/// Das YNAB-Konto eines Übertragsziels (ADR 0118): an der Remoting-Grenze trägt `PreviousTransferAccountId` bis
+/// ledger-fb961 noch die YNAB-Konto-Id. Jedes Übertragsziel ist in diesem Schritt ein gespiegeltes Konto (auch ein
+/// Platzhalter-Konto trägt seine YNAB-Konto-Id); ein Ziel ohne YNAB-Konto-Id hat keine, deshalb `None`.
+let private ynabTransferTargetOf (accounts: LedgerAccount list) (target: LedgerAccountId option) : YnabAccountId option =
+    target
+    |> Option.bind (fun id -> accounts |> List.tryFind (fun a -> a.Id = id))
+    |> Option.bind (fun a ->
+        match a.Link with
+        | YnabMirrored ynabId -> Some ynabId
+        | BbOwned -> None)
+
+/// Das Übertragsziel, das die andere Seite eines Übertrags von `own` bekommt (ADR 0118): das Kassenbuch-Konto, wenn es
+/// gespiegelt ist, sonst keines (wie vor ADR 0118, als dort YNABs Konto-Id stand).
+let private counterpartTransferTargetOf (own: LedgerAccount) : LedgerAccountId option =
+    match own.Link with
+    | YnabMirrored _ -> Some own.Id
+    | BbOwned -> None
+
 /// Die Ereignisse an der anderen Seite beim Setzen oder Wechseln eines Ziels (ledger-g6x1m) und die andere Seite, auf
 /// die das Ereignis an `entry` zeigt: Kennt BB die andere Seite, zieht sie ins Konto des neuen Ziels; ist `entry` noch
 /// kein Übertrag, legt BB im Konto des Ziels eine neue an (`newCounterpartId`). Ein Übertrag, dessen andere Seite BB
@@ -2907,20 +2937,20 @@ let private targetPairEvents
     (accounts: LedgerAccount list)
     (entry: Entry)
     (partner: Entry option)
-    (target: YnabAccountId)
+    (target: LedgerAccountId)
     (newCounterpartId: EntryId)
     : EntryId option * LedgerEvent list =
     let isTransfer = entry.TransferAccountId.IsSome || entry.TransferEntryId.IsSome
-    match partner, ledgerAccountOfYnab accounts target, accounts |> List.tryFind (fun a -> a.Id = entry.AccountId) with
+    match partner, accounts |> List.tryFind (fun a -> a.Id = target), accounts |> List.tryFind (fun a -> a.Id = entry.AccountId) with
     | Some p, Some targetAccount, _ ->
         Some p.Id, transferPairEvents now entry (Some p) (CounterpartMoved (targetAccount.Id, targetAccount.Name))
     | None, Some targetAccount, Some own when not isTransfer ->
-        let ownYnab =
-            match own.Link with
-            | YnabMirrored id -> Some id
-            | BbOwned -> None
         Some newCounterpartId,
-        transferPairEvents now entry None (CounterpartAdded (newCounterpartId, targetAccount.Id, ownYnab, own.Name))
+        transferPairEvents
+            now
+            entry
+            None
+            (CounterpartAdded (newCounterpartId, targetAccount.Id, counterpartTransferTargetOf own, own.Name))
     // Ein Übertrag, dessen andere Seite BB nicht kennt: wie vor ledger-g6x1m. Fehlt dagegen das Kassenbuch-Konto des
     // Ziels oder der Buchung, entstünde ein halb verknüpftes Paar; das ist nicht erreichbar. `setEntryTransfer` ruft die
     // Funktion erst, nachdem `resolveTransferTarget` das Ziel gegen `loadTransferAccounts` geprüft hat, und die kennt nur
@@ -3019,13 +3049,13 @@ let private setTransferWithoutYnab
         | Error reason -> return Error reason
         | Ok targetAccount ->
             let isTransfer = entry.TransferAccountId.IsSome || entry.TransferEntryId.IsSome
-            let unchanged = entry.TransferAccountId = Some target && isBudgetTransfer entry
+            let unchanged = entry.TransferAccountId = Some targetAccount.Id && isBudgetTransfer entry
             let! names = Ledger.Persistence.loadCategoryNames ()
             let outcome change (linked: Entry option) =
                 { Previous = entry.Category |> Option.map (categoryChoiceOf names)
                   Change = change
                   WriteBack = CategoryNotSent
-                  PreviousTransferAccountId = entry.TransferAccountId
+                  PreviousTransferAccountId = ynabTransferTargetOf accounts entry.TransferAccountId
                   LinkedCounterpartDate = linked |> Option.map (fun e -> e.Date)
                   OtherSideEntryId = linked |> Option.map (fun e -> let (EntryId g) = e.Id in g) }
             if unchanged then
@@ -3072,13 +3102,14 @@ let private setTransferWithoutYnab
                     let counterpartId, pairEvents =
                         match linked, own with
                         | Some other, Some own ->
-                            let ownYnab =
-                                match own.Link with
-                                | YnabMirrored id -> Some id
-                                | BbOwned -> None
-                            Some other.Id, transferPairEvents now entry (Some other) (CounterpartLinked (ownYnab, own.Name))
+                            Some other.Id,
+                            transferPairEvents
+                                now
+                                entry
+                                (Some other)
+                                (CounterpartLinked (counterpartTransferTargetOf own, own.Name))
                         // Ohne Treffer anlegen oder mitziehen; ein Treffer ohne eigenes Konto ist oben abgelehnt.
-                        | _ -> targetPairEvents now accounts entry partner target (newEntryId ())
+                        | _ -> targetPairEvents now accounts entry partner targetAccount.Id (newEntryId ())
                     do!
                         Ledger.Persistence.appendAndApply (
                             reviewMarkEvent entry.Id now UserInBb (
@@ -3086,7 +3117,7 @@ let private setTransferWithoutYnab
                                     OldCategory = entry.Category
                                     OldPayee = entry.Payee
                                     OldTransferAccountId = entry.TransferAccountId
-                                    NewTransferAccountId = target
+                                    NewTransferAccountId = targetAccount.Id
                                     NewTransferAccountName = targetAccount.Name
                                     TransferPayeeId = None
                                     NewPayee = Some (transferPayeeName targetAccount.Name)
@@ -3132,7 +3163,13 @@ let setEntryTransfer
                           | None -> return! setTransferWithoutYnab now entry target
                           | Some tools ->
                             let! links = Ledger.Persistence.linksForEntry entryId
-                            let unchanged = entry.TransferAccountId = Some target && isBudgetTransfer entry
+                            // ADR 0118: an der Remoting-Grenze kommt das Ziel als YNAB-Konto-Id, im Kassenbuch ist es das
+                            // Kassenbuch-Konto. Ein Ziel ohne Kassenbuch-Konto lehnt `resolveTransferTarget` ab, es kennt
+                            // nur gespiegelte Kassenbuch-Konten (`loadTransferAccounts`).
+                            let! accounts = Ledger.Persistence.loadAccounts ()
+                            let targetAccount = ledgerAccountOfYnab accounts target |> Option.map (fun a -> a.Id)
+                            let unchanged =
+                                targetAccount.IsSome && entry.TransferAccountId = targetAccount && isBudgetTransfer entry
                             let! partner = loadPairPartner entry
                             let! partnerIsImport = if unchanged then async.Return false else partnerIsBankImport partner
                             if (currentYnabTransactionId links).IsNone then
@@ -3142,21 +3179,24 @@ let setEntryTransfer
                             else
                                 match! resolveTransferTarget tools.FetchPayees entry target with
                                 | Error reason -> return Error reason
+                                | Ok _ when targetAccount.IsNone -> return Error Server.Validation.transferTargetNotBudgetText
                                 | Ok (accountName, payeeId) ->
+                                    let targetAccount = Option.get targetAccount
                                     let! names = Ledger.Persistence.loadCategoryNames ()
                                     let previous = entry.Category |> Option.map (categoryChoiceOf names)
                                     let outcome change writeBack =
                                         { Previous = previous
                                           Change = change
                                           WriteBack = writeBack
-                                          PreviousTransferAccountId = entry.TransferAccountId; LinkedCounterpartDate = None; OtherSideEntryId = None }
+                                          PreviousTransferAccountId = ynabTransferTargetOf accounts entry.TransferAccountId
+                                          LinkedCounterpartDate = None
+                                          OtherSideEntryId = None }
                                     if unchanged then
                                         return Ok (outcome CategoryUnchanged CategoryNotSent)
                                     else
                                         let baseline = transferBaseline entry
-                                        let! accounts = Ledger.Persistence.loadAccounts ()
                                         let counterpartId, pairEvents =
-                                            targetPairEvents now accounts entry partner target (newEntryId ())
+                                            targetPairEvents now accounts entry partner targetAccount (newEntryId ())
                                         do!
                                             Ledger.Persistence.appendAndApply (
                                                 reviewMarkEvent entryId now UserInBb (
@@ -3164,7 +3204,7 @@ let setEntryTransfer
                                                         OldCategory = entry.Category
                                                         OldPayee = entry.Payee
                                                         OldTransferAccountId = entry.TransferAccountId
-                                                        NewTransferAccountId = target
+                                                        NewTransferAccountId = targetAccount
                                                         NewTransferAccountName = accountName
                                                         TransferPayeeId = Some payeeId
                                                         NewPayee = Some (transferPayeeName accountName)
@@ -3413,7 +3453,7 @@ let private addTransferBookingWithoutYnab
                       OldCategory = None
                       OldPayee = input.Payee
                       OldTransferAccountId = None
-                      NewTransferAccountId = target
+                      NewTransferAccountId = targetAccount.Id
                       NewTransferAccountName = targetAccount.Name
                       TransferPayeeId = None
                       NewPayee = Some (transferPayeeName targetAccount.Name)
@@ -3423,7 +3463,7 @@ let private addTransferBookingWithoutYnab
                     now
                     side
                     None
-                    (CounterpartAdded (counterpartId, targetAccount.Id, Some account.YnabAccountId, account.Name))
+                    (CounterpartAdded (counterpartId, targetAccount.Id, Some account.LedgerAccountId, account.Name))
             // Ohne Push liefert `addCashExpenseWith` heute immer `Ok`; ein `Error` meldete wie der Weg mit Ziel den Grund.
             let! result = addCashExpenseWith followUps pairEventsOf UserInBb now entryId None tools.TriggerMirror input
             let (EntryId id) = entryId
@@ -3484,6 +3524,13 @@ let addLedgerBooking
                     | _ -> async.Return (Ok None)
                 match category with
                 | Error reason -> return Error reason
+                // ADR 0118: das Ziel steht im Ereignis als Kassenbuch-Konto. `resolveLedgerBookingAccounts` prüft es gegen
+                // die Übertrags-Ziele aus `ledger_accounts`, ein Ziel ohne Kassenbuch-Konto kommt hier also nicht an.
+                | Ok _ when
+                    transfer
+                    |> Option.exists (fun t -> (ledgerAccountOfYnab ledgerAccounts t.TargetAccountId).IsNone)
+                    ->
+                    return Error Server.Validation.transferTargetNotBudgetText
                 | Ok category ->
                     let booking : CashBooking = {
                         AccountId = account.LedgerAccountId
@@ -3501,14 +3548,15 @@ let addLedgerBooking
                         |> Option.bind (fun t -> ledgerAccountOfYnab ledgerAccounts t.TargetAccountId)
                         |> Option.map (fun targetAccount -> newEntryId (), targetAccount)
                     let followUps =
-                        match transfer with
-                        | None -> []
-                        | Some t ->
+                        match transfer, counterpart with
+                        | None, _
+                        | _, None -> []
+                        | Some t, Some (_, targetAccount) ->
                             [ EntryTransferTargetSetInBb {
                                   OldCategory = None
                                   OldPayee = input.Payee
                                   OldTransferAccountId = None
-                                  NewTransferAccountId = t.TargetAccountId
+                                  NewTransferAccountId = targetAccount.Id
                                   NewTransferAccountName = t.TargetName
                                   TransferPayeeId = Some t.TransferPayeeId
                                   NewPayee = Some (transferPayeeName t.TargetName)
@@ -3520,7 +3568,7 @@ let addLedgerBooking
                                 now
                                 side
                                 None
-                                (CounterpartAdded (counterpartId, targetAccount.Id, Some account.YnabAccountId, account.Name))
+                                (CounterpartAdded (counterpartId, targetAccount.Id, Some account.LedgerAccountId, account.Name))
                         | None -> []
                     let transferPayee = transfer |> Option.map (fun t -> t.TransferPayeeId)
                     let push = tools.Push |> Option.map (fun push () -> push account.YnabAccountId transferPayee manualRequest)
@@ -3682,12 +3730,15 @@ let private clearTransfer
                 let write = Ynab.BackToCategory (newCategory |> Option.map (fun c -> c.CategoryId), payee)
                 let! writeBack =
                     pushTransfer now tools entry.Id baseline entry.CategorizationWriteBackFailure.IsSome write
+                let! accounts = Ledger.Persistence.loadAccounts ()
                 return
                     Ok
                         { Previous = entry.Category |> Option.map (categoryChoiceOf names)
                           Change = CategoryChanged
                           WriteBack = writeBack
-                          PreviousTransferAccountId = Some oldTarget; LinkedCounterpartDate = None; OtherSideEntryId = None }
+                          PreviousTransferAccountId = ynabTransferTargetOf accounts (Some oldTarget)
+                          LinkedCounterpartDate = None
+                          OtherSideEntryId = None }
     }
 
 /// Der Weg zurück ohne YNAB-Ziel (ledger-n2c7d, ADR 0112 Punkt 4), ein eigener Zweig neben `clearTransfer`: BB muss die
@@ -3713,9 +3764,9 @@ let private clearTransferWithoutYnab
         | Some oldTarget, Some p ->
             let! partnerIsImport = partnerIsBankImport partner
             let! linkedCategory = linkedPairCategory entry p
+            let! accounts = Ledger.Persistence.loadAccounts ()
             let unlink (newCategory: CategoryRef option) =
                 async {
-                    let! accounts = Ledger.Persistence.loadAccounts ()
                     match ledgerAccountNameIn accounts entry.AccountId with
                     | None -> return Error transferUnlinkAccountUnknownText
                     | Some ownName ->
@@ -3757,7 +3808,7 @@ let private clearTransferWithoutYnab
                         { Previous = entry.Category |> Option.map (categoryChoiceOf names)
                           Change = CategoryChanged
                           WriteBack = CategoryNotSent
-                          PreviousTransferAccountId = Some oldTarget
+                          PreviousTransferAccountId = ynabTransferTargetOf accounts (Some oldTarget)
                           LinkedCounterpartDate = None
                           OtherSideEntryId = unlinkedSide }
         | _ ->
@@ -4078,7 +4129,7 @@ type EntryPushPlan = {
 
 /// Die Übertrags-Payee eines in BB gesetzten Übertrags auf `target`: aus dem letzten
 /// `EntryTransferTargetSetInBb` mit diesem Ziel im Log der Buchung (ledger-at63w). Rein.
-let transferPayeeIdFor (events: LedgerEvent list) (target: YnabAccountId) : string option =
+let transferPayeeIdFor (events: LedgerEvent list) (target: LedgerAccountId) : string option =
     events
     |> List.choose (fun e ->
         match e.Body with
@@ -4682,7 +4733,8 @@ let private planSplitCounterpartsWithoutYnab
                         | Error _ -> None)
                     |> Map.ofList
                 let newIds = lines |> List.map (fun _ -> newEntryId ())
-                let plan = splitCounterpartEvents now entry ownYnab own.Name live lines targets newIds
+                let plan =
+                    splitCounterpartEvents now entry (counterpartTransferTargetOf own) own.Name live lines targets newIds
                 let touched = plan.Events |> List.map (fun e -> e.EntryId) |> Set.ofList
                 // `live` sind Gegenbuchungen, `entry` ist die aufgeteilte Buchung: der Zweig für `acting` in
                 // `groupMemberLockReason` ist unerreichbar, der Schalter „ohne YNAB“ spielt keine Rolle.
@@ -4950,8 +5002,11 @@ let retryCategorizationOrSplitWriteBack
                 // zurück mit Kategorie und Payee.
                 | Some failure when categorizationFailureConcernsTransfer failure entry ->
                     let baseline = transferBaseline entry
-                    match entry.TransferAccountId with
-                    | Some target when isBudgetTransfer entry ->
+                    let! accounts = Ledger.Persistence.loadAccounts ()
+                    // ADR 0118: nach YNAB geht das Ziel mit seiner YNAB-Konto-Id.
+                    match entry.TransferAccountId, ynabTransferTargetOf accounts entry.TransferAccountId with
+                    | Some _, None when isBudgetTransfer entry -> return Error Server.Validation.transferTargetNotBudgetText
+                    | Some _, Some target when isBudgetTransfer entry ->
                         match! resolveTransferTarget transfer.FetchPayees entry target with
                         | Error reason -> return Error reason
                         | Ok (_, payeeId) ->
@@ -5011,11 +5066,13 @@ let deletedInBbPayloadOf (entry: Entry) (ynabTransactionId: string option) (impo
 /// ohne `import_id` keine. Eine in BB erfasste Buchung (`capturedInBb`) ohne eigene rechnet vom
 /// Stamm `BB:<EntryId>` (`replacementBaseImportId`). Ein Übertrag ohne Split geht mit seinem Ziel
 /// (`payee_id` der Übertrags-Payee), eine aufgeteilte Buchung mit ihren Zeilen samt
-/// Übertrags-Zeilen. Rein.
+/// Übertrags-Zeilen. Das Ziel steht im Ereignis als Kassenbuch-Konto (ADR 0118), nach YNAB geht seine YNAB-Konto-Id
+/// (`ynabTransferTarget`, vom Aufrufer aus den Kassenbuch-Konten aufgelöst). Rein.
 let restoreRequestOf
     (capturedInBb: bool)
     (entryId: EntryId)
     (ynabAccount: YnabAccountId)
+    (ynabTransferTarget: YnabAccountId option)
     (deleted: EntryDeletedInBbPayload)
     : Ynab.SplitReplacement =
     { AccountId = ynabAccount
@@ -5030,7 +5087,7 @@ let restoreRequestOf
       CategoryId =
         if List.isEmpty deleted.Splits then deleted.Category |> Option.map (fun c -> c.CategoryId) else None
       Splits = deleted.Splits
-      TransferAccountId = if List.isEmpty deleted.Splits then deleted.TransferAccountId else None }
+      TransferAccountId = if List.isEmpty deleted.Splits then ynabTransferTarget else None }
 
 /// Das noch nicht zurückgenommene Löschen einer Buchung: das letzte `EntryDeletedInBb` im Log,
 /// wenn danach kein `EntryRestoredInBb` folgt. Rein.
@@ -5340,10 +5397,13 @@ let restoreDeletedEntry
                                 match! ynabAccountOf entry.AccountId with
                                 | None -> return Error pushNotPossibleReason
                                 | Some ynabAccount ->
+                                    let! accounts = Ledger.Persistence.loadAccounts ()
+                                    let ynabTransferTarget = ynabTransferTargetOf accounts deleted.TransferAccountId
                                     // ledger-f8bjm: steht das Wiederherstellen schon offen, gilt seine
                                     // Ersatz-import_id; sonst steht sie vor dem POST im Kassenbuch.
                                     let request =
-                                        let fresh = restoreRequestOf capturedInBb entryId ynabAccount deleted
+                                        let fresh =
+                                            restoreRequestOf capturedInBb entryId ynabAccount ynabTransferTarget deleted
                                         match entry.PendingReplacement with
                                         | Some pending when pending.Kind = Restore -> { fresh with ImportId = Some pending.NewImportId }
                                         | _ -> fresh

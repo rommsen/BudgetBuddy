@@ -93,7 +93,7 @@ let private observedIn
     (account: LedgerAccountId)
     (amount: decimal)
     (splits: TransactionSplit list)
-    (transferAccount: YnabAccountId option)
+    (transferAccount: LedgerAccountId option)
     : EntryId * string =
     let id = newEntryId ()
     let ynabId = $"ynab-n2c7d-{Guid.NewGuid()}"
@@ -117,7 +117,7 @@ let private seedSplitLine (accounts: Accounts) : EntryId * EntryId =
             [ { Target = ToCategory (catN.CategoryId, catN.CategoryName); Amount = eur -43m; Memo = None }
               { Target = ToTransfer (accounts.B, accounts.NameB); Amount = eur -7m; Memo = None } ]
             None
-    let line, lineYnab = observedIn accounts.LedgerB 7m [] (Some accounts.A)
+    let line, lineYnab = observedIn accounts.LedgerB 7m [] (Some accounts.LedgerA)
     appendAndApply [
         { EntryId = line; OccurredAt = at; Actor = YnabMirror
           Body = EntryTransferCounterpartObservedInYnab { CounterpartEntryId = split; CounterpartYnabTransactionId = splitYnab } }
@@ -200,7 +200,7 @@ let private seedUnknownPartner (accounts: Accounts) : EntryId * EntryId =
     let targetSet =
         EntryTransferTargetSetInBb {
             OldCategory = None; OldPayee = Some "Automat"; OldTransferAccountId = None
-            NewTransferAccountId = accounts.B; NewTransferAccountName = accounts.NameB
+            NewTransferAccountId = accounts.LedgerB; NewTransferAccountName = accounts.NameB
             TransferPayeeId = Some "payee-alt"; NewPayee = Some $"Transfer : {accounts.NameB}"; CounterpartEntryId = None }
     let old = seedObserved accounts
     appendAndApply [ { EntryId = old; OccurredAt = at; Actor = UserInBb; Body = targetSet } ] |> run
@@ -218,8 +218,8 @@ let private seedUnknownPartner (accounts: Accounts) : EntryId * EntryId =
 
 /// Ein Übertrag aus YNAB von A nach B, beide Seiten vom Spiegel verknüpft (BB führt sie als Partner). Liefert beide.
 let private seedYnabPair (accounts: Accounts) : EntryId * EntryId =
-    let x, xYnab = observedIn accounts.LedgerA -50m [] (Some accounts.B)
-    let y, yYnab = observedIn accounts.LedgerB 50m [] (Some accounts.A)
+    let x, xYnab = observedIn accounts.LedgerA -50m [] (Some accounts.LedgerB)
+    let y, yYnab = observedIn accounts.LedgerB 50m [] (Some accounts.LedgerA)
     appendAndApply [
         { EntryId = x; OccurredAt = at; Actor = YnabMirror
           Body = EntryTransferCounterpartObservedInYnab { CounterpartEntryId = y; CounterpartYnabTransactionId = yYnab } }
@@ -305,7 +305,7 @@ let withoutTargetPairTests =
             // An der Gegenbuchung (in C, Ziel A): Ziel B, die Quelle zieht von A nach B.
             setTargetWithout triggers y accounts.B |> unwrap |> ignore
             Expect.equal (entryOf x).AccountId accounts.LedgerB "an der Gegenbuchung: Quelle in B"
-            Expect.equal (entryOf y).TransferAccountId (Some accounts.B) "an der Gegenbuchung: Ziel B"
+            Expect.equal (entryOf y).TransferAccountId (Some accounts.LedgerB) "an der Gegenbuchung: Ziel B"
             Expect.equal (entryOf y).TransferEntryId (Some x) "dieselbe Quelle"
             Expect.equal
                 (balanceOf accounts.LedgerA, balanceOf accounts.LedgerB, balanceOf accounts.LedgerC)
@@ -394,7 +394,7 @@ let withoutTargetPairTests =
             let y = (entryOf x).TransferEntryId |> Option.get
             Expect.equal (entryOf y).TransferEntryId (Some x) "gegenseitig"
             Expect.equal (entryOf y).Memo (Some "Bargeld holen") "Memo der Quelle"
-            Expect.equal (entryOf y).TransferAccountId (Some accounts.A) "Gegenbuchung zeigt aufs Konto der Quelle"
+            Expect.equal (entryOf y).TransferAccountId (Some accounts.LedgerA) "Gegenbuchung zeigt aufs Konto der Quelle"
             Expect.equal (entryOf y).Payee (Some $"Transfer : {accounts.NameA}") "Gegenbuchung mit Payee der Quelle"
             Expect.equal (balanceOf accounts.LedgerA, balanceOf accounts.LedgerB) (-40m, 40m) "Salden sofort"
             noFailure "Quelle" x
@@ -578,7 +578,7 @@ let withoutTargetPairTests =
                     [ { Target = ToCategory (catN.CategoryId, catN.CategoryName); Amount = eur -43m; Memo = None }
                       { Target = ToCategory (catN.CategoryId, catN.CategoryName); Amount = eur -7m; Memo = None } ]
                     None
-            let other, otherYnab = observedIn accounts.LedgerB 50m [] (Some accounts.A)
+            let other, otherYnab = observedIn accounts.LedgerB 50m [] (Some accounts.LedgerA)
             appendAndApply [
                 { EntryId = split; OccurredAt = at; Actor = YnabMirror
                   Body = EntryTransferCounterpartObservedInYnab { CounterpartEntryId = other; CounterpartYnabTransactionId = otherYnab } }

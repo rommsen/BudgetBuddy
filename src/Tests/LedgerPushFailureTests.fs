@@ -91,7 +91,7 @@ let pushFailureDomainTests =
             let body = EntryPushToYnabFailed { Reason = "Netzwerkfehler: größer als erwartet" }
             Expect.equal (eventTypeName body) "EntryPushToYnabFailed" "Name"
             Expect.equal (schemaVersion body) 1 "Version"
-            Expect.equal (decodePayload "EntryPushToYnabFailed" 1 (encodePayload body)) (Ok body) "Rundreise"
+            Expect.equal (decodePayload noYnabAccountResolution "EntryPushToYnabFailed" 1 (encodePayload body)) (Ok body) "Rundreise"
 
         testCase "apply hält Grund und Zeitpunkt, die Buchung ist noch nicht verknüpft" <| fun () ->
             let entryId, e0 = comdirectEntry ()

@@ -98,7 +98,7 @@ let selectionTests =
                   "als doppelt verworfen", { fitting () with Removal = Some DiscardedAsDuplicateInBb }
                   // Nur der Verweis, ohne Wegnahme: die Bedingung auf `MergedIntoEntryId` allein.
                   "zusammengelegt", { fitting () with MergedIntoEntryId = Some (newEntryId ()) }
-                  "mit Gegenkonto", { fitting () with TransferAccountId = Some (YnabAccountId (Guid.NewGuid())) }
+                  "mit Gegenkonto", { fitting () with TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.NewGuid())) }
                   "mit Gegenbuchung", { fitting () with TransferEntryId = Some (newEntryId ()) }
                   "aufgeteilt", { fitting () with Category = None; Splits = [ split ] }
                   "als vielleicht doppelt gehalten", { fitting () with PossibleDuplicate = Some hold }
@@ -115,7 +115,7 @@ let selectionTests =
 
         testCase "apply: die verbundene Buchung ist Übertrag ohne Kategorie, Payee, Memo, Prüfvermerk bleiben, beide gegenseitig Partner" <| fun () ->
             let other = { entryIn targetAccount 5m (day.AddDays 1.0) with Memo = Some "Eingang" }
-            let ownYnab = YnabAccountId (Guid.NewGuid())
+            let ownYnab = LedgerAccountId (Guid.NewGuid())
             let linked =
                 match transferPairEvents at side (Some other) (CounterpartLinked (Some ownYnab, "ING")) with
                 | [ e ] -> apply (Some other) e
@@ -136,11 +136,11 @@ let selectionTests =
 // ============================================
 
 let private actingId, linkedId, counterpartId = newEntryId (), newEntryId (), newEntryId ()
-let private ownYnab = YnabAccountId (Guid.NewGuid())
-let private targetYnab = YnabAccountId (Guid.NewGuid())
+let private ownYnab = LedgerAccountId (Guid.NewGuid())
+let private targetYnab = LedgerAccountId (Guid.NewGuid())
 
 /// Übertrag setzen an der handelnden Seite, aus `old` (`None`: war kein Übertrag), mit der Kategorie davor.
-let private targetSet (oldCategory: CategoryRef option) (old: YnabAccountId option) (counterpart: EntryId) : LedgerEventBody =
+let private targetSet (oldCategory: CategoryRef option) (old: LedgerAccountId option) (counterpart: EntryId) : LedgerEventBody =
     EntryTransferTargetSetInBb {
         OldCategory = oldCategory; OldPayee = Some "Roman Beispiel"; OldTransferAccountId = old
         NewTransferAccountId = targetYnab; NewTransferAccountName = "Comdirect"; TransferPayeeId = None
@@ -153,7 +153,7 @@ let private targetCleared : LedgerEventBody =
 
 let private linkedTo (partner: EntryId) : LedgerEventBody =
     TransferCounterpartLinkedInBb {
-        PartnerEntryId = partner; PartnerYnabAccountId = Some ownYnab; PartnerAccountName = "ING"
+        PartnerEntryId = partner; PartnerAccountId = Some ownYnab; PartnerAccountName = "ING"
         PreviousCategory = Some catBefore }
 
 let private unlinkedFrom (partner: EntryId) : LedgerEventBody =
@@ -175,7 +175,7 @@ let unlinkCategoryTests =
             let acting = [ targetSet (Some catOwn) None linkedId; targetCleared; targetSet (Some catChosen) None counterpartId ]
             let added =
                 [ TransferCounterpartAddedInBb {
-                      AccountId = LedgerAccountId (Guid.NewGuid()); PartnerEntryId = actingId; PartnerYnabAccountId = Some ownYnab
+                      AccountId = LedgerAccountId (Guid.NewGuid()); PartnerEntryId = actingId; PartnerAccountId = Some ownYnab
                       PartnerAccountName = "ING"; Date = day; Amount = eur 5m; Payee = None; Memo = None
                       Cleared = Uncleared; Approved = false } ]
             Expect.isNone (linkedPairCategoryOnUnlink actingId acting counterpartId added) "angelegte Gegenbuchung"
@@ -314,7 +314,7 @@ let handlerTests =
             let before = entryOf s.Other
             setTransfer s |> ignore
             let after = entryOf s.Other
-            Expect.equal (after.TransferAccountId, after.TransferEntryId) (Some s.IngYnab, Some s.Acting) "Gegenkonto und Partner"
+            Expect.equal (after.TransferAccountId, after.TransferEntryId) (Some s.Ing, Some s.Acting) "Gegenkonto und Partner"
             Expect.isNone after.Category "keine Kategorie"
             Expect.equal (after.Payee, after.Memo, after.Cleared, after.Approved) (before.Payee, before.Memo, before.Cleared, before.Approved) "wie vorher"
             Expect.equal (partnerId s.Acting s.Other, partnerId s.Other s.Acting) (Some s.Other, Some s.Acting) "gegenseitig Partner"

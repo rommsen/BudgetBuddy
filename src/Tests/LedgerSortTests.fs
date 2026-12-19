@@ -74,7 +74,7 @@ let private observed (tag: int) (memo: string) (s: Spec) : LedgerEvent =
                      else
                          [])
                 Cleared = (if s.Approved then Cleared else Uncleared)
-                TransferAccountId = (if s.Kind = Transfer then Some (YnabAccountId (guid 3 1)) else None)
+                TransferAccountId = (if s.Kind = Transfer then Some (LedgerAccountId (guid 3 1)) else None)
                 TransferYnabTransactionId = None
                 Approved = s.Approved
                 FlagColor = None

@@ -81,7 +81,7 @@ let monthFlowTests =
         }
 
         test "Ein Übertrag über das Übertragskonto zählt nicht" {
-            let entry = { plain -200m with TransferAccountId = Some (YnabAccountId (Guid.NewGuid())) }
+            let entry = { plain -200m with TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.NewGuid())) }
             Expect.equal (monthFlow "EUR" [ entry; plain -1m ]) (flow 0m -1m) "nur die Ausgabe"
         }
 

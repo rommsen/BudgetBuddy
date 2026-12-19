@@ -98,10 +98,10 @@ let pureTests =
             let body = EntryImportedFromIng (ingPayload (freshIngKey ()))
             Expect.equal (eventTypeName body) "EntryImportedFromIng" "Typname"
             Expect.equal (schemaVersion body) 1 "Schema-Version"
-            Expect.equal (decodePayload "EntryImportedFromIng" 1 (encodePayload body)) (Ok body) "Rundreise"
+            Expect.equal (decodePayload noYnabAccountResolution "EntryImportedFromIng" 1 (encodePayload body)) (Ok body) "Rundreise"
             let withoutPayeeAndMemo = EntryImportedFromIng { ingPayload (freshIngKey ()) with Payee = None; Memo = None }
             Expect.equal
-                (decodePayload "EntryImportedFromIng" 1 (encodePayload withoutPayeeAndMemo))
+                (decodePayload noYnabAccountResolution "EntryImportedFromIng" 1 (encodePayload withoutPayeeAndMemo))
                 (Ok withoutPayeeAndMemo)
                 "Rundreise ohne Payee und Memo"
 

@@ -90,11 +90,11 @@ let domainTests =
         testCase "EntryHeldAsPossibleDuplicate trägt Typname, Schema-Version und übersteht die Codec-Rundreise" <| fun () ->
             let body = EntryHeldAsPossibleDuplicate heldPayload
             Expect.equal (eventTypeName body) "EntryHeldAsPossibleDuplicate" "Typname"
-            match decodePayload (eventTypeName body) (schemaVersion body) (encodePayload body) with
+            match decodePayload noYnabAccountResolution (eventTypeName body) (schemaVersion body) (encodePayload body) with
             | Ok decoded -> Expect.equal decoded body "Rundreise"
             | Error e -> failtest e
             let withoutMatch = EntryHeldAsPossibleDuplicate { heldPayload with MatchEntryId = None; Match = { heldPayload.Match with Payee = None; CategoryName = None } }
-            Expect.equal (decodePayload (eventTypeName withoutMatch) 1 (encodePayload withoutMatch)) (Ok withoutMatch) "ohne bekannten Treffer"
+            Expect.equal (decodePayload noYnabAccountResolution (eventTypeName withoutMatch) 1 (encodePayload withoutMatch)) (Ok withoutMatch) "ohne bekannten Treffer"
 
         testCase "apply setzt die Wartemarke, sie verhindert eine Verknüpfung mit YNAB" <| fun () ->
             let entryId = newEntryId ()

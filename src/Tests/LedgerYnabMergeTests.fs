@@ -396,7 +396,7 @@ let domainTests =
                 "Typnamen"
             for body in bodies do
                 Expect.equal (schemaVersion body) 1 "Version"
-                Expect.equal (decodePayload (eventTypeName body) 1 (encodePayload body)) (Ok body) $"Rundreise {eventTypeName body}"
+                Expect.equal (decodePayload noYnabAccountResolution (eventTypeName body) 1 (encodePayload body)) (Ok body) $"Rundreise {eventTypeName body}"
 
         testCase "Historie: die Sätze beider Seiten samt Rückfällen" <| fun () ->
             let survivor, absorbed, _, _ = pureScenario ()
@@ -530,9 +530,10 @@ let planTests =
 
 module private Run =
 
+    // YNABs Kontenliste enthält jedes Konto, auch jedes Übertragsziel (ADR 0118: der Spiegel schlüsselt es um).
     let accountsOf (observations: YnabObservation list) =
         observations
-        |> List.map (fun o -> o.AccountId)
+        |> List.collect (fun o -> o.AccountId :: Option.toList o.TransferAccountId)
         |> List.distinct
         |> List.mapi (fun i accountId -> { AccountId = accountId; Name = $"Konto {i + 1}"; Closed = false; Deleted = false; TransferPayeeId = None })
 
@@ -800,7 +801,8 @@ let mirrorRunTests =
                     EntryDeletedInBb {
                         YnabTransactionId = Some i.A.YnabTransactionId; Date = day 5; Amount = eur -250.00m
                         Payee = Some "Transfer : Sparkonto"; Memo = None; Category = None; Splits = []
-                        TransferAccountId = i.A.TransferAccountId; FlagColor = None; Cleared = Cleared
+                        TransferAccountId = (Ledger.Persistence.loadEntry i.E1 |> Async.RunSynchronously |> Option.get).TransferAccountId
+                        FlagColor = None; Cleared = Cleared
                         Approved = true; ImportId = None } }
             ]
             |> Async.RunSynchronously

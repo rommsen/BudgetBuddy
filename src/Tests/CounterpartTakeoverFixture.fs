@@ -62,13 +62,13 @@ let seedPair
                 OldCategory = None
                 OldPayee = Some "Max Beispiel"
                 OldTransferAccountId = None
-                NewTransferAccountId = targetYnab
+                NewTransferAccountId = targetAccount
                 NewTransferAccountName = targetName
                 TransferPayeeId = None
                 NewPayee = Some (transferPayeeOf targetName)
                 CounterpartEntryId = Some counterpart } }
     let partnerEntry = replay [ creation; setTarget ] |> Option.get
-    let added = transferPairEvents at partnerEntry None (CounterpartAdded (counterpart, targetAccount, Some partnerYnab, partnerName))
+    let added = transferPairEvents at partnerEntry None (CounterpartAdded (counterpart, targetAccount, Some partnerAccount, partnerName))
     Ledger.Persistence.appendAndApply ([ creation; setTarget ] @ added) |> run
     { Partner = partner; Counterpart = counterpart }
 
