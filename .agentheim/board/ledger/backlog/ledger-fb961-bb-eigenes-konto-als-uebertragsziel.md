@@ -43,6 +43,7 @@ Befehle und Remoting nach, und `BbOwned` wird zulässig.
       Kassenbuch-Id wieder her (Client-`update` unter .NET).
 - [ ] Fable.Remoting-Fixtures mitgezogen (alle, die `TransferAccountId` und `PreviousTransferAccountId` tragen);
       `settings-secrets.test.mjs` (ING-Kontenauswahl) unverändert grün.
+- [ ] Ein Ziel ohne YNAB-Id an der Grenze: `ReadModel.withYnabTransferTarget` und `bookingTemplateOf` setzen heute still `None` (seit ledger-bvrw9 nicht erreichbar, Review-Fund). Mit `BbOwned`-Zielen trägt die Remoting-Grenze die Kassenbuch-Id, die Zeile verliert ihr Ziel nicht.
 - [ ] `./verify.sh` endet mit `VERIFY: PASS`.
 
 ## Notes

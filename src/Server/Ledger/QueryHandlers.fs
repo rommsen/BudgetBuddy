@@ -198,7 +198,9 @@ module ReadModel =
         { view with CategoryFromOrderId = orderIdCategorized.Contains view.Id }
 
     /// Setzt das Übertragsziel der Sicht (ADR 0118): im Kassenbuch das Kassenbuch-Konto, an der Remoting-Grenze bis
-    /// ledger-fb961 seine YNAB-Konto-Id (`ynabAccounts` aus `ynabAccountIdsOf`).
+    /// ledger-fb961 seine YNAB-Konto-Id (`ynabAccounts` aus `ynabAccountIdsOf`). Ein Ziel ohne YNAB-Konto-Id ergibt
+    /// `None`; das kommt heute nicht vor, weil jedes Übertragsziel ein gespiegeltes Konto ist, und muss mit ledger-fb961
+    /// (BB-eigenes Konto als Ziel) behandelt werden.
     let withYnabTransferTarget
         (ynabAccounts: Map<LedgerAccountId, YnabAccountId>)
         (entry: Entry)
@@ -1395,7 +1397,9 @@ let recentLookbackPerAccount = 50
 /// Die Kombination einer Buchung für einen Zuletzt-Chip: Konto, Payee, Ziel, Betrag ohne Vorzeichen
 /// mit Richtung und Memo (leer wird `None`). Bei einem Übertrag zählt der Payee vor dem Übertrag.
 /// Gelöschte und aufgeteilte Buchungen liefern keine. Das Ziel eines Übertrags trägt der Chip bis ledger-fb961 als
-/// YNAB-Konto-Id (`ynabAccounts` aus `ynabAccountIdsOf`, ADR 0118). Rein.
+/// YNAB-Konto-Id (`ynabAccounts` aus `ynabAccountIdsOf`, ADR 0118). Ein Ziel ohne YNAB-Konto-Id ergibt einen Chip ohne
+/// Ziel; das kommt heute nicht vor, weil jedes Übertragsziel ein gespiegeltes Konto ist, und muss mit ledger-fb961
+/// (BB-eigenes Konto als Ziel) behandelt werden. Rein.
 let bookingTemplateOf (ynabAccounts: Map<LedgerAccountId, YnabAccountId>) (entry: Entry) : LedgerBookingTemplate option =
     if entry.Removal.IsSome || not (List.isEmpty entry.Splits) then
         None

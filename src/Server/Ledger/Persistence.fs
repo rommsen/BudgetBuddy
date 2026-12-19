@@ -736,6 +736,8 @@ let internal migrateTransferTargetsOn (conn: SqliteConnection) : int =
                     let joined = String.Join(", ", unresolved)
                     failwith $"Übertragsziel ohne Kassenbuch-Konto nach der Umschlüsselung (ADR 0118): {joined}"
 
+            // Ein UPDATE je Zeile mit Absicht: das JSON wird in F# gelesen und neu geschrieben, und es sind nur die
+            // wenigen Buchungen mit offenem Kategorie-Fehlschlag, alle in derselben Transaktion.
             for row in failureRows do
                 match Thoth.Json.Net.Decode.fromString (Codec.decodeCategorizationWriteBackFailedV1 resolve) row.categorization_write_back_failure with
                 | Ok p when p.BaselineTransferAccountId.IsSome ->
@@ -1478,6 +1480,11 @@ let private applyLedgerReadModels : EventStore.ApplyReadModels =
             conn.Execute(upsertEntrySql, entryParams newState, tx) |> ignore
             writeSplitIndexes conn tx newState
             states <- Map.add entryGuid (Some newState) states
+
+/// Die Read Models des Kassenbuchs für Tests, die ein gespeichertes Ereignis in alter Schema-Version anhängen
+/// (ledger-bvrw9): derselbe Weg wie beim Anhängen, Log und Zustand bleiben gleich.
+let internal applyLedgerReadModelsOn (conn: SqliteConnection) (tx: SqliteTransaction) (recorded: EventStore.RecordedEvent list) =
+    applyLedgerReadModels conn tx recorded
 
 /// Kern von `appendAndApply` auf einer übergebenen, offenen Connection, damit Tests ihn
 /// gegen eine eigene, isolierte Verbindung fahren können (wie `createLedgerSchemaOn`).

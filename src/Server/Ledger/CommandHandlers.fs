@@ -2846,34 +2846,39 @@ let private pushTransfer
             | Error err -> return! fail (describeTransferPushError err)
     }
 
-/// Das YNAB-Konto eines Kassenbuch-Kontos, wenn es ein gespiegeltes ist.
+/// Das YNAB-Konto eines Kassenbuch-Kontos unter `accounts`, wenn es ein gespiegeltes ist. Rein.
+let private ynabAccountIn (accounts: LedgerAccount list) (accountId: LedgerAccountId) : YnabAccountId option =
+    accounts
+    |> List.tryFind (fun a -> a.Id = accountId)
+    |> Option.bind (fun a ->
+        match a.Link with
+        | YnabMirrored id -> Some id
+        | BbOwned -> None)
+
+/// Wie `ynabAccountIn`, mit den Konten aus `ledger_accounts`; für Wege, die die Konten sonst nicht brauchen.
 let private ynabAccountOf (accountId: LedgerAccountId) : Async<YnabAccountId option> =
     async {
         let! accounts = Ledger.Persistence.loadAccounts ()
-        return
-            accounts
-            |> List.tryFind (fun a -> a.Id = accountId)
-            |> Option.bind (fun a ->
-                match a.Link with
-                | YnabMirrored id -> Some id
-                | BbOwned -> None)
+        return ynabAccountIn accounts accountId
     }
 
-/// Prüft das Ziel mit `Validation.checkTransferTarget` gegen die Kassenbuch-Konten (`loadTransferAccounts`,
-/// ledger-a7k4t): nicht das eigene Konto, ein offenes Konto, mit Übertrags-Payee. Fehlt nur die Payee, holt
-/// `withTransferPayeeFallback` sie aus YNAB; sonst kein YNAB-Aufruf. Liefert Name und `transfer_payee_id`. Beim Setzen
-/// und beim Erneut senden dieselbe Prüfung.
+/// Prüft das Ziel mit `Validation.checkTransferTarget` gegen die Kassenbuch-Konten (`accounts` aus `ledger_accounts`,
+/// als Ziele über `transferAccountsOf`, ledger-a7k4t): nicht das eigene Konto, ein offenes Konto, mit Übertrags-Payee.
+/// Fehlt nur die Payee, holt `withTransferPayeeFallback` sie aus YNAB; sonst kein YNAB-Aufruf. Liefert Name und
+/// `transfer_payee_id`. Beim Setzen und beim Erneut senden dieselbe Prüfung.
 let private resolveTransferTarget
     (fetchPayees: unit -> Async<YnabResult<YnabPayee list>>)
+    (accounts: LedgerAccount list)
     (entry: Entry)
     (target: YnabAccountId)
     : Async<Result<string * string, string>> =
     async {
-        let! ownAccount = ynabAccountOf entry.AccountId
+        let ownAccount = ynabAccountIn accounts entry.AccountId
         if ownAccount = Some target then
             return Error Server.Validation.transferOwnAccountText
         else
-            let! accounts = loadTransferAccounts ()
+            let! payees = Ledger.Persistence.loadTransferPayees ()
+            let accounts = transferAccountsOf accounts payees
             let! checkedTarget =
                 withTransferPayeeFallback
                     fetchPayees
@@ -2953,8 +2958,8 @@ let private targetPairEvents
             (CounterpartAdded (newCounterpartId, targetAccount.Id, counterpartTransferTargetOf own, own.Name))
     // Ein Übertrag, dessen andere Seite BB nicht kennt: wie vor ledger-g6x1m. Fehlt dagegen das Kassenbuch-Konto des
     // Ziels oder der Buchung, entstünde ein halb verknüpftes Paar; das ist nicht erreichbar. `setEntryTransfer` ruft die
-    // Funktion erst, nachdem `resolveTransferTarget` das Ziel gegen `loadTransferAccounts` geprüft hat, und die kennt nur
-    // gespiegelte Kassenbuch-Konten aus derselben Tabelle wie `accounts`. Beides liest der Befehl unter der Schreib-Sperre,
+    // Funktion erst, nachdem `resolveTransferTarget` das Ziel gegen `transferAccountsOf accounts` geprüft hat, und die
+    // kennt nur gespiegelte Kassenbuch-Konten aus derselben Liste `accounts`. Beides liest der Befehl unter der Schreib-Sperre,
     // die auch der Spiegel-Lauf nimmt; die Buchung steht in einem Kassenbuch-Konto, Konten löscht BB nicht.
     | _ -> None, []
 
@@ -3044,7 +3049,7 @@ let private setTransferWithoutYnab
     : Async<Result<CategoryChangeOutcome, string>> =
     async {
         let! accounts = Ledger.Persistence.loadAccounts ()
-        let! ownAccount = ynabAccountOf entry.AccountId
+        let ownAccount = ynabAccountIn accounts entry.AccountId
         match Server.Validation.checkTransferTargetInLedger accounts ownAccount target with
         | Error reason -> return Error reason
         | Ok targetAccount ->
@@ -3165,7 +3170,7 @@ let setEntryTransfer
                             let! links = Ledger.Persistence.linksForEntry entryId
                             // ADR 0118: an der Remoting-Grenze kommt das Ziel als YNAB-Konto-Id, im Kassenbuch ist es das
                             // Kassenbuch-Konto. Ein Ziel ohne Kassenbuch-Konto lehnt `resolveTransferTarget` ab, es kennt
-                            // nur gespiegelte Kassenbuch-Konten (`loadTransferAccounts`).
+                            // nur gespiegelte Kassenbuch-Konten (`transferAccountsOf`). Die Konten liest der Befehl einmal.
                             let! accounts = Ledger.Persistence.loadAccounts ()
                             let targetAccount = ledgerAccountOfYnab accounts target |> Option.map (fun a -> a.Id)
                             let unchanged =
@@ -3177,11 +3182,11 @@ let setEntryTransfer
                             elif partnerIsImport then
                                 return Error transferPartnerBankImportReason
                             else
-                                match! resolveTransferTarget tools.FetchPayees entry target with
-                                | Error reason -> return Error reason
-                                | Ok _ when targetAccount.IsNone -> return Error Server.Validation.transferTargetNotBudgetText
-                                | Ok (accountName, payeeId) ->
-                                    let targetAccount = Option.get targetAccount
+                                let! resolved = resolveTransferTarget tools.FetchPayees accounts entry target
+                                match resolved, targetAccount with
+                                | Error reason, _ -> return Error reason
+                                | Ok _, None -> return Error Server.Validation.transferTargetNotBudgetText
+                                | Ok (accountName, payeeId), Some targetAccount ->
                                     let! names = Ledger.Persistence.loadCategoryNames ()
                                     let previous = entry.Category |> Option.map (categoryChoiceOf names)
                                     let outcome change writeBack =
@@ -5007,7 +5012,7 @@ let retryCategorizationOrSplitWriteBack
                     match entry.TransferAccountId, ynabTransferTargetOf accounts entry.TransferAccountId with
                     | Some _, None when isBudgetTransfer entry -> return Error Server.Validation.transferTargetNotBudgetText
                     | Some _, Some target when isBudgetTransfer entry ->
-                        match! resolveTransferTarget transfer.FetchPayees entry target with
+                        match! resolveTransferTarget transfer.FetchPayees accounts entry target with
                         | Error reason -> return Error reason
                         | Ok (_, payeeId) ->
                             let! writeBack = pushTransfer now transfer entryId baseline true (Ynab.MakeTransfer payeeId)
@@ -5394,10 +5399,10 @@ let restoreDeletedEntry
                             match deleted.YnabTransactionId with
                             | None -> return! restoredInBbOnly ()
                             | Some oldYnabTransactionId ->
-                                match! ynabAccountOf entry.AccountId with
+                                let! accounts = Ledger.Persistence.loadAccounts ()
+                                match ynabAccountIn accounts entry.AccountId with
                                 | None -> return Error pushNotPossibleReason
                                 | Some ynabAccount ->
-                                    let! accounts = Ledger.Persistence.loadAccounts ()
                                     let ynabTransferTarget = ynabTransferTargetOf accounts deleted.TransferAccountId
                                     // ledger-f8bjm: steht das Wiederherstellen schon offen, gilt seine
                                     // Ersatz-import_id; sonst steht sie vor dem POST im Kassenbuch.
@@ -6111,8 +6116,9 @@ let private transferTrackingLock
     (partner: Entry)
     : Async<string option> =
     async {
-        let! own = ynabAccountOf entry.AccountId
-        let! other = ynabAccountOf partner.AccountId
+        let! ledgerAccounts = Ledger.Persistence.loadAccounts ()
+        let own = ynabAccountIn ledgerAccounts entry.AccountId
+        let other = ynabAccountIn ledgerAccounts partner.AccountId
         let accounts = [ own; other ] |> List.choose id |> List.distinct
         let rec check (remaining: YnabAccountId list) =
             async {
