@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 11
 - **Todo:** 1
-- **Doing:** 1
-- **Done:** 201
+- **Doing:** 0
+- **Done:** 202
 <!-- task-counts:end -->
 
 ### Todo
@@ -23,11 +23,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **ledger-k4v9p** — "Salden je Monatsende (Kontrollsumme) ohne Konten außerhalb des Budgets" (feature) — `doing/ledger-k4v9p-salden-je-monatsende-kontrollsumme-ohne-konten-au-erhalb-des.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **ledger-k4v9p** — "Salden je Monatsende (Kontrollsumme) ohne Konten außerhalb des Budgets" (feature) — `done/ledger-k4v9p-salden-je-monatsende-kontrollsumme-ohne-konten-au-erhalb-des.md`
 - **ledger-d3p7v** — "Depots in BB modellieren: ADR 0117 nachziehen (Nachträge zu ADR 0016, 0102, 0103, 0114, Vision, Context-Map, READMEs, Fahrplan); Bau in 13 Tasks" (chore) — `done/ledger-d3p7v-depots-in-bb-modellieren.md`
 - **ledger-r1w23** — "Budget-Achse am Konto (im Budget oder außerhalb) und Kontoart Wertpapierkonto ohne „mit Budget-Geld“" (feature) — `done/ledger-r1w23-budget-achse-am-konto.md`
 - **ledger-dxxj7** — Kassenbuch Rückweg aus dem Detail („‹ Übersicht“, zweiter Klick wählt ab), kurze Tastenleiste mit „Alle Kürzel“, Gesamtvergleich mit der Skizze (feature) — `done/ledger-dxxj7-kassenbuch-fuehrt-das-auge.md`

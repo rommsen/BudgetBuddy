@@ -2060,16 +2060,17 @@ let loadEntriesBetween (accountId: LedgerAccountId option) (firstDay: DateTime) 
     }
 
 [<CLIMutable>]
-type private DatedAmountRow = { day: string; amount: string; currency: string }
+type private DatedAmountRow = { account_id: string; day: string; amount: string; currency: string }
 
-/// Kalendertag und Betrag jeder Buchung aller Konten bis einschließlich `lastDay`, ohne in YNAB gelöschte, in
-/// einer Abfrage (ledger-w3n8d). Summiert wird in F# (ADR 0017: Beträge sind Dezimal-Text, kein SQL-`SUM`).
-let loadDatedAmountsUntil (lastDay: DateTime) : Async<(DateTime * Money) list> =
+/// Konto, Kalendertag und Betrag jeder Buchung aller Konten bis einschließlich `lastDay`, ohne in YNAB gelöschte, in
+/// einer Abfrage (ledger-w3n8d, Konto für die Budget-Achse seit ledger-k4v9p). Summiert wird in F# (ADR 0017:
+/// Beträge sind Dezimal-Text, kein SQL-`SUM`).
+let loadDatedAmountsUntil (lastDay: DateTime) : Async<(LedgerAccountId * DateTime * Money) list> =
     async {
         use conn = Core.getConnection ()
         let! rows =
             conn.QueryAsync<DatedAmountRow>(
-                """SELECT substr(date, 1, 10) AS day, amount, currency FROM ledger_entries
+                """SELECT account_id, substr(date, 1, 10) AS day, amount, currency FROM ledger_entries
                    WHERE removed = 0 AND substr(date, 1, 10) <= @dateTo""",
                 {| dateTo = lastDay.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) |}
             )
@@ -2077,6 +2078,7 @@ let loadDatedAmountsUntil (lastDay: DateTime) : Async<(DateTime * Money) list> =
         return
             rows
             |> Seq.map (fun r ->
+                LedgerAccountId (Guid.Parse r.account_id),
                 DateTime.ParseExact(r.day, "yyyy-MM-dd", CultureInfo.InvariantCulture),
                 { Amount = decimalFromText r.amount; Currency = r.currency })
             |> Seq.toList

@@ -211,14 +211,15 @@ let singleCallTests =
                     return []
                 }
             let result =
-                Ledger.QueryHandlers.getAccountBalancesAtMonthEndsWith load [ month 2044 2; month 2044 1 ] |> run
+                Ledger.QueryHandlers.getAccountBalancesAtMonthEndsWith load (fun () -> async.Return []) [ month 2044 2; month 2044 1 ]
+                |> run
             Expect.equal (List.ofSeq calls) [ DateTime(2044, 2, 29) ] "ein Aufruf bis zum 29. Februar"
             Expect.equal result [ month 2044 1, eur 0m; month 2044 2, eur 0m ] "ohne Buchung 0"
 
         testCase "Ohne angefragten Monat wird nichts geladen" <| fun () ->
             let unexpected _ = failwith "kein Ladeaufruf erwartet"
             Expect.equal (Ledger.QueryHandlers.getUncategorizedByMonthWith (fun a b -> unexpected (a, b)) [] |> run) [] "leer"
-            Expect.equal (Ledger.QueryHandlers.getAccountBalancesAtMonthEndsWith unexpected [] |> run) [] "leer"
+            Expect.equal (Ledger.QueryHandlers.getAccountBalancesAtMonthEndsWith unexpected unexpected [] |> run) [] "leer"
     ]
 
 // budgeting-hv4t8: die Zahl der Buchungen ohne Kategorie je Monat für die Ursache „Ohne Kategorie“ im Kopf der

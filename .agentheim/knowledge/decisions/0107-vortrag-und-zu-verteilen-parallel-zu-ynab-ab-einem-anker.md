@@ -326,3 +326,14 @@ das Kettenende Januar schon in der Deckelung.
    „<O(H)> überzogen, geht im <Folgemonat> ab“; im laufenden Monat (für den Vormonat) und im Folgemonat steht
    „<Betrag> Überziehung aus <Monat> abgezogen“. Die Summen kommen vom Server, weil „Uncategorized“ und ausgeblendete
    Kategorien im Monat des Clients fehlen.
+
+## Nachtrag 2026-12-19, Kontrollsumme nur über Konten im Budget (ledger-k4v9p, budgeting-wbvzn)
+
+1. **Salden.** Die Kontrollsumme (Punkt 2) rechnet mit den Salden der Konten im Budget, nicht mehr mit allen
+   Konten. Ein Konto außerhalb des Budgets (Budget-Achse, ADR 0117 Punkt 1) zählt nicht, ein Konto ohne Zeile in
+   `ledger_accounts` zählt wie eines im Budget. Solange niemand ein Konto außerhalb anlegt (erst mit ledger-zjh7n),
+   sind das alle Konten, die Zahlen bleiben gleich.
+2. **Gegenstück im Budget.** Ein Übertrag über die Budget-Grenze wirkt seit budgeting-wbvzn im Budget (ADR 0117
+   Punkt 8): ein Abgang als Aktivität seiner Kategorie oder ohne Kategorie, ein Zugang als Zufluss nach Zu verteilen.
+   Buchungen auf einem Konto außerhalb zählen weder in Aktivität noch ins Unkategorisierte. Nur zusammen geht die
+   Kontrollsumme auf, wenn Geld zwischen einem Konto im Budget und einem außerhalb wandert.

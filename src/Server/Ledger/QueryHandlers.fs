@@ -794,12 +794,16 @@ let categoryMonthEntries
               Amount = amount
               IsSplitShare = isSplitShare }))
 
+/// Die Konten außerhalb des Budgets (Budget-Achse, ADR 0117 Punkt 1). Ein Konto ohne Zeile in `accounts` fehlt hier und
+/// zählt damit wie eines im Budget. Gemeinsame Grundlage von `inBudgetEntries` und `getAccountBalancesAtMonthEndsWith`.
+let outsideBudgetAccountIds (accounts: LedgerAccount list) : Set<LedgerAccountId> =
+    accounts |> List.filter (fun a -> a.BudgetAxis = OutsideBudget) |> List.map (fun a -> a.Id) |> Set.ofList
+
 /// Die Buchungen ohne die auf einem Konto außerhalb des Budgets (Budget-Achse, ADR 0117 Punkt 1). Ein Konto ohne Zeile
 /// in `accounts` zählt wie eines im Budget. Grundlage von `budgetCategoryEntries` für alle Lesewege der Aktivität je Kategorie
 /// (`getCategoryMonthEntries`, `getCategoryMonthlyActivity`, `getMonthlyActivityByCategory`). Rein.
 let inBudgetEntries (accounts: LedgerAccount list) (entries: Entry list) : Entry list =
-    let outsideBudget =
-        accounts |> List.filter (fun a -> a.BudgetAxis = OutsideBudget) |> List.map (fun a -> a.Id) |> Set.ofList
+    let outsideBudget = outsideBudgetAccountIds accounts
     entries |> List.filter (fun e -> not (Set.contains e.AccountId outsideBudget))
 
 /// Die Budget-Grenze für `entries` (budgeting-wbvzn, ADR 0117 Punkt 8) aus den Konten des Kassenbuchs. Die Gegenbuchungen
@@ -1304,8 +1308,8 @@ let getInflowFromOutsideByMonth (firstDays: DateTime list) : Async<(DateTime * M
                 return monthlyInflowFromOutside boundary months entries
     }
 
-/// Je angefragtem Monat die Summe aller Buchungen bis einschließlich seines letzten Tags, also die Summe der
-/// Salden aller Konten zum Monatsende. Schlüssel ist der Monatserste, aufsteigend.
+/// Je angefragtem Monat die Summe der übergebenen Buchungen bis einschließlich seines letzten Tags, also die Summe
+/// der Salden der Konten zum Monatsende. Schlüssel ist der Monatserste, aufsteigend.
 let balancesAtMonthEnds (firstDays: DateTime list) (amounts: (DateTime * Money) list) : (DateTime * Money) list =
     monthFirsts firstDays
     |> List.map (fun month ->
@@ -1313,24 +1317,32 @@ let balancesAtMonthEnds (firstDays: DateTime list) (amounts: (DateTime * Money) 
         let counted = amounts |> List.filter (fun (day, _) -> day.Date <= lastDay) |> List.map snd
         month, sumMoney "EUR" counted)
 
-/// Die Summe der Salden aller Konten je Monatsende aus einem Aufruf von `load` (bis zum letzten Tag des letzten
-/// Monats). Alle Konten zählen, eine Unterscheidung Budget- oder Tracking-Konto gibt es nicht (ADR 0107, Nachtrag).
+/// Die Summe der Salden aller Konten im Budget je Monatsende aus einem Aufruf von `load` (bis zum letzten Tag des
+/// letzten Monats). Buchungen auf einem Konto außerhalb des Budgets (Budget-Achse, ADR 0117 Punkt 1) zählen nicht,
+/// ein Konto ohne Zeile in `ledger_accounts` zählt wie eines im Budget (`outsideBudgetAccountIds`, ledger-k4v9p).
 let getAccountBalancesAtMonthEndsWith
-    (load: DateTime -> Async<(DateTime * Money) list>)
+    (load: DateTime -> Async<(LedgerAccountId * DateTime * Money) list>)
+    (loadAccounts: unit -> Async<LedgerAccount list>)
     (firstDays: DateTime list)
     : Async<(DateTime * Money) list> =
     async {
         match monthFirsts firstDays with
         | [] -> return []
         | months ->
-            let! amounts = load (lastDayOfMonth (List.last months))
+            let! loaded = load (lastDayOfMonth (List.last months))
+            let! accounts = loadAccounts ()
+            let outsideBudget = outsideBudgetAccountIds accounts
+            let amounts =
+                loaded
+                |> List.filter (fun (accountId, _, _) -> not (Set.contains accountId outsideBudget))
+                |> List.map (fun (_, day, amount) -> day, amount)
             return balancesAtMonthEnds months amounts
     }
 
 /// `getAccountBalancesAtMonthEndsWith` gegen das Kassenbuch. Aufrufer ist die Kontrollsumme des Ketten-Rücktests
 /// (budgeting-f9m2x, `Api.liveLedgerInputPort`).
 let getAccountBalancesAtMonthEnds (firstDays: DateTime list) : Async<(DateTime * Money) list> =
-    getAccountBalancesAtMonthEndsWith Ledger.Persistence.loadDatedAmountsUntil firstDays
+    getAccountBalancesAtMonthEndsWith Ledger.Persistence.loadDatedAmountsUntil Ledger.Persistence.loadAccounts firstDays
 
 // ============================================
 // Quick-Add-Konto und Kategorie einer Barbuchung (ledger-bk3q8)
