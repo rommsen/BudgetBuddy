@@ -430,8 +430,11 @@ test("[tastatur] Barrierefreiheit: Handy-Zeile mit aria-current, Monat und Suche
   try {
     assert.equal(await searchInput(page).getAttribute("aria-label"), "Kategorie suchen");
     assert.equal(await monthName(page).getAttribute("aria-label"), "Oktober 2026, zum laufenden Monat");
-    // `Button.view` mit `Title` und `AriaLabel`, ohne `AriaExpanded` (infrastructure-wjwqv; den Gegenfall prüft
-    // `ledger-account-choice.test.mjs` am Filter-Knopf).
+    // `Button.view` setzt `title`, `aria-label` und `aria-expanded` nur, wenn das Feld da ist (infrastructure-wjwqv):
+    // der Menüknopf trägt alle drei, „Suche leeren“ kein `aria-expanded`.
+    const menuButton = page.getByTestId("budget-menu-button").getByRole("button");
+    assert.equal(await menuButton.getAttribute("aria-expanded"), "false");
+    assert.equal(await menuButton.getAttribute("aria-label"), "Weitere Aktionen");
     await searchInput(page).fill("Ess");
     const clearSearch = page.getByRole("button", { name: "Suche leeren" });
     assert.equal(await clearSearch.getAttribute("title"), "Suche leeren");
