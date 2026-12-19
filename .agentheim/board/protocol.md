@@ -5,6 +5,33 @@ Newest entries on top.
 
 ---
 
+## 2026-12-19 13:22 -- Modeling / Captured: infrastructure-wjwqv - "`IsSome` plus `.Value` und ausgelagerte Guards im Client durch Pattern Matching ersetzen"
+
+**Type:** Modeling / Capture
+**BC:** infrastructure
+**Filed to:** backlog
+**Summary:** IsSome plus .Value und ausgelagerte Guards im Client durch Pattern Matching ersetzen, ohne sichtbare Änderung.
+
+---
+
+## 2026-12-19 13:22 -- Modeling / Captured: infrastructure-gc8t7 - review-backend und review-frontend melden partielle Zugriffe, deren Guard nicht am Zugriff steht
+
+**Type:** Modeling / Capture
+**BC:** infrastructure
+**Filed to:** backlog
+**Summary:** review-backend und review-frontend bekommen ein Kriterium für partielle Zugriffe, deren Guard nicht am Zugriff steht.
+
+---
+
+## 2026-12-19 13:22 -- Modeling / Captured: infrastructure-hmg3f - Partielle Zugriffe im Server durch Pattern Matching ersetzen, wo der Guard nicht am Zugriff steht
+
+**Type:** Modeling / Capture
+**BC:** infrastructure
+**Filed to:** backlog
+**Summary:** Partielle Zugriffe im Server (Option.get, doppelte Suche nach Validierung, List.head auf Recorded) durch Pattern Matching ersetzen.
+
+---
+
 ## 2026-12-19 09:45 -- Work session ended
 
 **Type:** Work / Session end
