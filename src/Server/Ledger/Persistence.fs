@@ -1999,9 +1999,10 @@ let loadCategoryEntries (YnabCategoryId categoryId) (firstDay: DateTime) (lastDa
     loadCategoriesEntries [ categoryId ] firstDay lastDay
 
 /// Die Buchungen zwischen zwei Kalendertagen (beide einschließlich, ohne in YNAB gelöschte), die einen
-/// unkategorisierten Anteil haben können, in einer Abfrage (ledger-w3n8d): ohne Split weder Kategorie noch
-/// Übertrag, oder mit Split. Ob eine Split-Zeile unkategorisiert ist, steht nur im JSON der Splits, das SQL nicht
-/// lesen darf (ADR 0013, Punkt 8). Die Auswahl der Zeilen trifft deshalb `Ledger.Domain.uncategorizedShare`.
+/// unkategorisierten Anteil haben können, in einer Abfrage (ledger-w3n8d): ohne Kategorie, auch ein Übertrag (er zählt,
+/// wenn er das Budget verlässt, budgeting-wbvzn), oder mit Split. Ob eine Split-Zeile unkategorisiert ist, steht nur im
+/// JSON der Splits, das SQL nicht lesen darf (ADR 0013, Punkt 8). Die Auswahl der Zeilen trifft deshalb
+/// `Ledger.Domain.budgetUncategorizedShare`.
 let loadUncategorizedCandidates (firstDay: DateTime) (lastDay: DateTime) : Async<Entry list> =
     async {
         use conn = Core.getConnection ()
@@ -2010,8 +2011,26 @@ let loadUncategorizedCandidates (firstDay: DateTime) (lastDay: DateTime) : Async
                 """SELECT * FROM ledger_entries
                    WHERE removed = 0
                      AND substr(date, 1, 10) >= @dateFrom AND substr(date, 1, 10) <= @dateTo
-                     AND ((category_id IS NULL AND transfer_account_id IS NULL AND transfer_entry_id IS NULL)
-                          OR splits <> '[]')""",
+                     AND (category_id IS NULL OR splits <> '[]')""",
+                {| dateFrom = firstDay.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                   dateTo = lastDay.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) |}
+            )
+            |> Async.AwaitTask
+        return rows |> Seq.map rowToEntry |> Seq.toList
+    }
+
+/// Die Überträge (ganze Buchung mit YNAB-Übertragskonto oder aufgelöster Gegenbuchung) zwischen zwei Kalendertagen, beide
+/// einschließlich, ohne in YNAB gelöschte, in einer Abfrage (budgeting-wbvzn). Ob ein Übertrag die Budget-Grenze kreuzt,
+/// entscheidet `Ledger.Domain.boundaryCrossing`.
+let loadTransfersBetween (firstDay: DateTime) (lastDay: DateTime) : Async<Entry list> =
+    async {
+        use conn = Core.getConnection ()
+        let! rows =
+            conn.QueryAsync<EntryRow>(
+                """SELECT * FROM ledger_entries
+                   WHERE removed = 0
+                     AND substr(date, 1, 10) >= @dateFrom AND substr(date, 1, 10) <= @dateTo
+                     AND (transfer_account_id IS NOT NULL OR transfer_entry_id IS NOT NULL)""",
                 {| dateFrom = firstDay.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
                    dateTo = lastDay.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) |}
             )

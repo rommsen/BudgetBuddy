@@ -159,6 +159,7 @@ let private ledgerOf (entries: (Guid option * string * int64) list) : Server.Bud
                         |> eur)
             }
       UncategorizedCountByMonth = fun days -> async { return days |> List.map (fun d -> d, 0) }
+      InflowFromOutsideByMonth = fun _ -> async { return [] }
       BalancesAtMonthEnds = fun _ -> async { return [] }
       FirstEntryDate =
         fun () -> async { return entries |> List.map (fun (_, day, _) -> dayOf day) |> function [] -> None | days -> Some (List.min days) } }

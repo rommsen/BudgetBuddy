@@ -276,6 +276,7 @@ let private emptyLedgerInput : QueryHandlers.LedgerInputPort =
       EntriesNotInYnab = fun () -> async { return [] }
       UncategorizedByMonth = fun months -> async { return months |> List.map (fun m -> m, eur 0m) }
       UncategorizedCountByMonth = fun days -> async { return days |> List.map (fun d -> d, 0) }
+      InflowFromOutsideByMonth = fun _ -> async { return [] }
       BalancesAtMonthEnds = fun _ -> async { return [] }
       FirstEntryDate = fun () -> async { return None } }
 
