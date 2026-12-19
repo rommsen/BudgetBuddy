@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-19 23:42 -- Review-Lauf: ynab-sync-km6rx
+
+**Type:** Review / Review-Lauf
+**Bereich:** a1f9ebac (ynab-sync-km6rx, Einstellungen und Client ohne YNAB)
+**Agents:** review-backend, review-frontend, review-design, review-tests
+**Funde:** behoben 22, Kann-Sammlung 5, verworfen 3, Rückfrage 0, Ticket 0
+**Commits:** 40e528c4, 391eadda, a98a5363, 7df1b4ba
+**Kann-Sammlung:** FeedbackRunning und iconButtonBusy ohne Erzeuger, Aktualisieren-Knopf der Einstellungen ohne aria-label (design-system-k8s2m); isPageReady wartet nicht auf die Konten (infrastructure-hgbey); Ergebnissatz des Abrufen-Sheets mit „noch nicht in YNAB“ (banking-import-asr13); leerer Zustand „Noch kein Konto“ stand schon in ledger-k4n2s
+**Verworfen:** Schlüssel-Literale in Persistence.fs (Compile-Reihenfolge, YnabTarget fällt mit ynab-sync-h9s8f); Kommentar „YNAB: x“ im Budget-Kopf stimmt bis budgeting-tehy1; Widerruf des YNAB-Tokens in YNAB ist Romans Entscheidung, kein Code
+**Verifikation:** VERIFY: PASS (dotnet 7717 grün, node 540 grün)
+
+---
+
 ## 2026-12-19 23:37 -- Capture / Captured: infrastructure-p8pt8 - "check:readme-delta Prüfung 9: Begriffe, die der Diff aus src entfernt, in der README melden"
 
 **Type:** Capture
