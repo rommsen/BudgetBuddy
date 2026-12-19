@@ -118,6 +118,7 @@ let validateIngImportAccounts
         let iban = normalizeIban choice.Iban
         let earlier = indexed |> List.takeWhile (fun (p, _) -> p < position)
         let knownAccount = known |> List.tryFind (fun (account: IngBankAccount) -> normalizeIban account.Iban = iban)
+        let guid = ynabGuid choice
         let errors =
           [ match knownAccount with
             | None -> yield $"{prefix}das Konto steht nicht in der Kontenliste der ING. Erst „Verbindung testen“, dann wählen."
@@ -126,7 +127,7 @@ let validateIngImportAccounts
             | Some _ -> ()
             if earlier |> List.exists (fun (_, other) -> normalizeIban other.Iban = iban) then
                 yield $"{prefix}dieses ING-Konto ist schon gewählt."
-            match ynabGuid choice with
+            match guid with
             | None -> yield $"{prefix}das {target} fehlt oder ist keine gültige Id."
             | Some guid ->
                 if Some guid = comdirectImportAccount then
@@ -141,13 +142,16 @@ let validateIngImportAccounts
                         else $"{prefix}zum YNAB-Konto gibt es kein gespiegeltes Kassenbuch-Konto. Einmal „Jetzt spiegeln“ ausführen."
             if choice.StartDate.IsNone then
                 yield $"{prefix}der Stichtag fehlt." ]
-        match errors, knownAccount, ynabGuid choice, choice.StartDate with
+        match errors, knownAccount, guid, choice.StartDate with
         | [], Some account, Some guid, Some startDate ->
             Ok { Iban = iban
                  Label = account.ProductName
                  Kind = ingAccountKindOf account.ProductName
                  YnabAccountId = YnabAccountId guid
                  StartDate = startDate.Date }
+        // Heute erzeugt jeder fehlende Wert oben eine Meldung. Fällt eine davon einmal weg, darf die Wahl nicht still
+        // aus den gespeicherten Konten verschwinden (`Error []` trüge nichts bei).
+        | [], _, _, _ -> Error [ $"{prefix}die Wahl ist unvollständig." ]
         | errors, _, _, _ -> Error errors
     let results = indexed |> List.map checkChoice
     let accounts = results |> List.choose (function Ok account -> Some account | Error _ -> None)
