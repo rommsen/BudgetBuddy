@@ -1,7 +1,7 @@
 ---
 id: infrastructure-wjwqv
 title: "`IsSome` plus `.Value` und ausgelagerte Guards im Client durch Pattern Matching ersetzen"
-status: backlog
+status: todo
 type: chore
 context: infrastructure
 created: 2026-12-19

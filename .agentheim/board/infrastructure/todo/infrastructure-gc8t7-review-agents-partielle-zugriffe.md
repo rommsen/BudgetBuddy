@@ -1,7 +1,7 @@
 ---
 id: infrastructure-gc8t7
 title: Rule für partielle Zugriffe, auf die review-backend und review-frontend verweisen, damit Worker sie vermeiden und Reviews sie melden
-status: backlog
+status: todo
 type: chore
 context: infrastructure
 created: 2026-12-19
