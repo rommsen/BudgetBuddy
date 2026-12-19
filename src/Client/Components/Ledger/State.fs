@@ -5535,7 +5535,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             model, Cmd.none, NoOp
         else
             match fresh with
-            | Some entry when not (reviewSkipsEntry fresh) ->
+            | Some entry when not (reviewSkipsEntry (Some entry)) ->
                 // Summe und Filter wie bei einer Einzeländerung (ledger-mmh7k).
                 match basis with
                 | Some before -> changeEntry before entry model, Cmd.none, NoOp
