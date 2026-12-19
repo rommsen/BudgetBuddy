@@ -18,7 +18,7 @@ prior_art: [ledger-d3p7v]
 Roman will je Wertpapier Stückzahl, Kurs, Einstand und Gewinn oder Verlust sehen (ADR 0117 Punkt 7).
 
 ## What
-Im Kassenbuch bei einem Wertpapierkonto die Positionen des letzten Depotbestands: Name, WKN, Stück, Kurs mit Kurszeitpunkt, Wert, Einstand, Gewinn oder Verlust absolut und in Prozent, Summe. Dazu Marke „neu“, „Position umhängen“ und der Hinweis „Kauf oder Verkauf nicht zugeordnet“ mit Sprung zur Buchung.
+Im Kassenbuch bei einem Wertpapierkonto die Positionen des letzten Depotbestands: Name, WKN, Stück, Kurs mit Kurszeitpunkt, Wert, Einstand, Gewinn oder Verlust absolut und in Prozent, Summe. Dazu Marke „neu“, der Dialog „Neues Papier im Depot“ (Budget-Geld oder Vermögen; Budget-Geld legt ein neues Konto im Budget an, ADR 0117 Nachtrag 2026-12-19) und der Hinweis „Kauf oder Verkauf nicht zugeordnet“ mit Sprung zur Buchung.
 
 ## Acceptance criteria
 - [ ] Skizze je Ansicht unter `design/skizzen/ledger-qj7tk/` (Handy 412 px und PC), von Roman freigegeben. [human-eye]

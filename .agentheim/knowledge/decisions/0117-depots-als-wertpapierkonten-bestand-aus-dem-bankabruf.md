@@ -110,3 +110,23 @@ related_research: [depots-neben-budget-2026-12-18, consors-depot-und-kursquellen
 
 ## Nachtrag 2026-12-19 (ADR 0118)
 Punkt 8: der Zielschlüssel eines Übertrags ist die Kassenbuch-Konto-Id (ADR 0118); ein Übertrag auf ein BB-eigenes Konto geht nur ohne YNAB-Ziel. Ob ein Übertrag aus dem Budget in ein Konto außerhalb eine Kategorie bekommt und wie, ist offen (Roman 2026-12-19: später entscheiden, vermerkt in ledger-zjh7n).
+
+## Nachtrag 2026-12-19, ein Konto je Budget-Papier (Roman)
+Ersetzt Punkt 3 und schärft Punkt 2.
+
+1. **Ein Konto je Budget-Papier.** Ein Wertpapierkonto im Budget hält genau eine ISIN. Budget-Geld in einem Papier ist
+   damit ein eigenes Konto mit eigenem Stand, wie ein Tagesgeld. Das Auffangkonto außerhalb des Budgets hält beliebig
+   viele ISIN (unverändert). „Geldmarkt-ETF“ ist das erste Budget-Konto des ING-Direkt-Depots, nicht das einzige.
+2. **Neues Papier.** Eine unbekannte ISIN landet wie bisher im Auffangkonto mit der Marke „neu“. Roman ordnet sie ein:
+   „Vermögen“ lässt sie im Auffangkonto und nimmt die Marke weg; „Neues Budget-Konto“ legt ein Wertpapierkonto im
+   Budget für diese ISIN an (Name von Roman, vorbelegt mit dem Namen des Papiers) und hängt sie dorthin um. Umhängen
+   mit Bestand schreibt wie in Punkt 2 einen Übertrag in Höhe des letzten Positionswerts; aus dem Auffangkonto ins
+   Budget ist er eine Einnahme nach „Zu verteilen“ (budgeting-wbvzn).
+3. **Zurück ins Vermögen.** Eine ISIN aus einem Budget-Konto kann zurück ins Auffangkonto (Übertrag wie oben, im Budget
+   eine Ausgabe). Das Budget-Konto bleibt danach ohne Position bestehen und lässt sich schließen wie jedes Konto.
+4. **Unverändert:** ein Konto ist im Budget oder außerhalb (Punkt 1), Zuordnung je ISIN (Punkt 2), Bewertung je Konto
+   (Punkt 5), Glattziehen (Punkt 9).
+
+Verworfen: ein Budget-Konto je Depot mit mehreren ISIN (Name passt nicht mehr, sobald ein zweites Papier dazukommt; der
+Wert je Papier wäre nur in der Positionsliste zu sehen) und die Wahl „vorhandenes Budget-Konto oder neues“ im Dialog
+(längerer Dialog für einen seltenen Fall).
