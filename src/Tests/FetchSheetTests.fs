@@ -60,9 +60,9 @@ let resultTests =
             Expect.equal (resultTitle [] { emptyFetchCounts with NewEntries = 6 }) "6 neue Buchungen" "Mehrzahl"
 
         testCase "ohne neue Buchung steht der Satz des Prototyps da" <| fun () ->
-            Expect.equal (resultSentence false [] emptyFetchCounts) "Seit dem letzten Abruf gibt es keine neuen Umsätze." "nichts"
+            Expect.equal (resultSentence [] emptyFetchCounts) "Seit dem letzten Abruf gibt es keine neuen Umsätze." "nichts"
             Expect.equal
-                (resultSentence false [] { emptyFetchCounts with SafeDuplicatesSkipped = 4 })
+                (resultSentence [] { emptyFetchCounts with SafeDuplicatesSkipped = 4 })
                 "Seit dem letzten Abruf gibt es keine neuen Umsätze."
                 "sichere Duplikate allein sind nichts Neues"
 
@@ -70,18 +70,18 @@ let resultTests =
         // Datum in der Zukunft noch folgen.
         testCase "ohne neue Buchung, aber mit Umsätzen in der Zukunft, nennt der Satz sie statt des festen Satzes" <| fun () ->
             Expect.equal
-                (resultSentence false [] { emptyFetchCounts with FutureDated = 1 })
+                (resultSentence [] { emptyFetchCounts with FutureDated = 1 })
                 "1 mit Datum in der Zukunft folgt beim nächsten Abruf."
                 "einer"
             Expect.equal
-                (resultSentence false [] { emptyFetchCounts with SafeDuplicatesSkipped = 1; FutureDated = 3 })
+                (resultSentence [] { emptyFetchCounts with SafeDuplicatesSkipped = 1; FutureDated = 3 })
                 "3 mit Datum in der Zukunft folgen beim nächsten Abruf."
                 "mehrere"
 
         testCase "der Satz des Prototyps mit Regel, ohne Kategorie, sicheren Duplikaten und einem unsicheren" <| fun () ->
             Expect.equal
-                (resultSentence false [] { emptyFetchCounts with NewEntries = 6; ByRule = 2; WithoutCategory = 3; SafeDuplicatesSkipped = 2; Held = 1 })
-                "2 per Regel kategorisiert, 3 ohne Kategorie. 2 sichere Duplikate übersprungen, 1 vielleicht doppelt, wartet auf dich und geht erst danach nach YNAB."
+                (resultSentence [] { emptyFetchCounts with NewEntries = 6; ByRule = 2; WithoutCategory = 3; SafeDuplicatesSkipped = 2; Held = 1 })
+                "2 per Regel kategorisiert, 3 ohne Kategorie. 2 sichere Duplikate übersprungen, 1 vielleicht doppelt, wartet auf dich."
                 "Prototyp"
 
         for name, counts, expected in
@@ -89,15 +89,15 @@ let resultTests =
               "nur ohne Kategorie", { emptyFetchCounts with NewEntries = 1; WithoutCategory = 1 }, "1 ohne Kategorie."
               "aus Bestellnummer", { emptyFetchCounts with NewEntries = 2; ByRule = 1; ByOrderId = 1 }, "1 per Regel kategorisiert, 1 aus Bestellnummer."
               "ein sicheres Duplikat", { emptyFetchCounts with NewEntries = 1; ByRule = 1; SafeDuplicatesSkipped = 1 }, "1 per Regel kategorisiert. 1 sicheres Duplikat übersprungen."
-              "zwei unsichere", { emptyFetchCounts with NewEntries = 2; WithoutCategory = 2; Held = 2 }, "2 ohne Kategorie. 2 vielleicht doppelt, warten auf dich und gehen erst danach nach YNAB."
-              "nur unsichere ohne sichere", { emptyFetchCounts with NewEntries = 1; WithoutCategory = 1; Held = 1 }, "1 ohne Kategorie. 1 vielleicht doppelt, wartet auf dich und geht erst danach nach YNAB."
+              "zwei unsichere", { emptyFetchCounts with NewEntries = 2; WithoutCategory = 2; Held = 2 }, "2 ohne Kategorie. 2 vielleicht doppelt, warten auf dich."
+              "nur unsichere ohne sichere", { emptyFetchCounts with NewEntries = 1; WithoutCategory = 1; Held = 1 }, "1 ohne Kategorie. 1 vielleicht doppelt, wartet auf dich."
               "nicht in YNAB", { emptyFetchCounts with NewEntries = 2; ByRule = 2; NotInYnab = 2 }, "2 per Regel kategorisiert. 2 noch nicht in YNAB, sie stehen unter Zu tun."
               "ohne nicht in YNAB", { emptyFetchCounts with NewEntries = 2; ByRule = 2 }, "2 per Regel kategorisiert."
               // Review-Fund zu banking-import-d0fey: Umsätze nach dem Berliner Tag fielen still aus dem Ergebnis.
               "einer mit Datum in der Zukunft", { emptyFetchCounts with NewEntries = 1; WithoutCategory = 1; FutureDated = 1 }, "1 ohne Kategorie. 1 mit Datum in der Zukunft folgt beim nächsten Abruf."
               "zwei mit Datum in der Zukunft", { emptyFetchCounts with NewEntries = 1; ByRule = 1; NotInYnab = 1; FutureDated = 2 }, "1 per Regel kategorisiert. 1 noch nicht in YNAB, sie stehen unter Zu tun. 2 mit Datum in der Zukunft folgen beim nächsten Abruf." ] do
             testCase $"Teile mit 0 entfallen ({name})" <| fun () ->
-                Expect.equal (resultSentence false [] counts) expected name
+                Expect.equal (resultSentence [] counts) expected name
 
         // banking-import-zm271 (Bestandsreview G4, Entscheidung Roman 2026-12-12): bei gescheiterter ING behauptete der
         // Satz „Seit dem letzten Abruf gibt es keine neuen Umsätze.“ für beide Banken, obwohl die ING nicht abgerufen war.
@@ -106,11 +106,11 @@ let resultTests =
                 [ { Bank = ImportBank.Ing; Outcome = BankSkipped (LoginBlocked "Die ING hat die Anmeldung abgelehnt.") }
                   { Bank = ImportBank.Comdirect; Outcome = BankRan (emptyFetchCounts, None) } ]
             Expect.equal (resultTitle banks emptyFetchCounts) "Nichts Neues" "Kopf"
-            Expect.equal (resultSentence false banks emptyFetchCounts) "Von Comdirect gibt es keine neuen Umsätze." "nur die gelaufene Bank"
+            Expect.equal (resultSentence banks emptyFetchCounts) "Von Comdirect gibt es keine neuen Umsätze." "nur die gelaufene Bank"
             let rejected =
                 [ { Bank = ImportBank.Ing; Outcome = BankRan (emptyFetchCounts, Some "abgelehnt") }
                   { Bank = ImportBank.Comdirect; Outcome = BankRan (emptyFetchCounts, None) } ]
-            Expect.equal (resultSentence false rejected emptyFetchCounts) "Von Comdirect gibt es keine neuen Umsätze." "Ablehnung im Lauf"
+            Expect.equal (resultSentence rejected emptyFetchCounts) "Von Comdirect gibt es keine neuen Umsätze." "Ablehnung im Lauf"
 
         testCase "lief keine Bank (gescheitert oder übersprungen), heißt der Kopf Nichts abgerufen, ohne Satz" <| fun () ->
             for banks in
@@ -119,14 +119,14 @@ let resultTests =
                   [ { Bank = ImportBank.Ing; Outcome = BankSkipped (LoginBlocked "gesperrt") }
                     { Bank = ImportBank.Comdirect; Outcome = BankSkipped NotConnected } ] ] do
                 Expect.equal (resultTitle banks emptyFetchCounts) "Nichts abgerufen" $"Kopf: %A{banks}"
-                Expect.equal (resultSentence false banks emptyFetchCounts) "" $"kein Satz: %A{banks}"
+                Expect.equal (resultSentence banks emptyFetchCounts) "" $"kein Satz: %A{banks}"
 
         testCase "ohne Bank mit Problem bleiben Kopf und Satz wie bisher" <| fun () ->
             let banks =
                 [ { Bank = ImportBank.Ing; Outcome = BankRan (emptyFetchCounts, None) }
                   { Bank = ImportBank.Comdirect; Outcome = BankSkipped NotSetUp } ]
             Expect.equal (resultTitle banks emptyFetchCounts) "Nichts Neues" "Kopf"
-            Expect.equal (resultSentence false banks emptyFetchCounts) "Seit dem letzten Abruf gibt es keine neuen Umsätze." "Satz"
+            Expect.equal (resultSentence banks emptyFetchCounts) "Seit dem letzten Abruf gibt es keine neuen Umsätze." "Satz"
 
         testCase "bei gescheiterter ING geht der Satz zu Umsätzen in der Zukunft vor" <| fun () ->
             let counts = { emptyFetchCounts with FutureDated = 2 }
@@ -134,7 +134,7 @@ let resultTests =
                 [ { Bank = ImportBank.Ing; Outcome = BankRan (emptyFetchCounts, Some "abgelehnt") }
                   { Bank = ImportBank.Comdirect; Outcome = BankRan (counts, None) } ]
             Expect.equal (resultTitle banks counts) "Nichts Neues" "Kopf"
-            Expect.equal (resultSentence false banks counts) "2 mit Datum in der Zukunft folgen beim nächsten Abruf." "Zukunft vor"
+            Expect.equal (resultSentence banks counts) "2 mit Datum in der Zukunft folgen beim nächsten Abruf." "Zukunft vor"
 
         // Entscheidung Roman (2026-12-02, Review zu banking-import-t7adz): lehnt die ING ab und gelingt Comdirect, endet der Lauf
         // `Completed`, und die Ablehnung muss im Ergebnis stehen. Seit banking-import-kxjj1 als Zeile je Bank (Skizze ING).
@@ -192,7 +192,7 @@ let resultTests =
                     [ { Iban = "DE00TEST"; Label = "Girokonto"; Kind = IngGiro
                         YnabAccountId = YnabAccountId (System.Guid.NewGuid()); StartDate = System.DateTime(2026, 12, 1) } ] }
             let settings =
-                { Comdirect = Some comdirect; Ynab = None; Ing = Some ing; WithoutYnabSince = None
+                { Comdirect = Some comdirect; DefaultAccountId = None; QuickAddAccountId = None; Ing = Some ing
                   Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 } }
             Expect.equal (fetchSubtitle (Some settings)) (Some "ING und Comdirect") "beide"
             Expect.equal (fetchSubtitle (Some { settings with Comdirect = None })) (Some "ING") "nur ING"
@@ -215,7 +215,7 @@ let resultTests =
                     [ { Iban = "DE00TEST"; Label = "Girokonto"; Kind = IngGiro
                         YnabAccountId = YnabAccountId (System.Guid.NewGuid()); StartDate = System.DateTime(2026, 12, 1) } ] }
             let settings =
-                { Comdirect = Some comdirect; Ynab = None; Ing = Some ing; WithoutYnabSince = None
+                { Comdirect = Some comdirect; DefaultAccountId = None; QuickAddAccountId = None; Ing = Some ing
                   Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 } }
             let withIng (changed: IngSettingsView) = { settings with Ing = Some changed }
             let withComdirect (changed: ComdirectSettingsView) = { settings with Comdirect = Some changed }

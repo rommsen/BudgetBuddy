@@ -745,28 +745,24 @@ let rootTests =
         // Review-Fund: nach einem Fehler gab es kein Neuladen; „Erneut versuchen“ (dieselbe Nachricht) lädt neu.
         // ynab-sync-t62zr: ohne YNAB stand vorher ein Fehler mit Grund da, jetzt laden die Kategorien aus BB.
         // budgeting-rfa0h: jedes Laden liest neu, ein vorhandener Stand bleibt dabei stehen (statt einmal je Sitzung).
-        test "Die Kategorien laden bei jedem Aufruf neu, ein vorhandener Stand bleibt stehen, auch ohne YNAB" {
-            let withBudget =
-                { HasToken = true; DefaultBudgetId = Some (YnabBudgetId "budget"); DefaultAccountId = None; QuickAddAccountId = None }
-            let settingsOf ynab : AppSettingsView =
-                { Comdirect = None; Ynab = ynab; Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 }; Ing = None; WithoutYnabSince = None }
+        test "Die Kategorien laden bei jedem Aufruf neu, ein vorhandener Stand bleibt stehen" {
+            let loadedSettings : AppSettingsView =
+                { Comdirect = None; DefaultAccountId = None; QuickAddAccountId = None
+                  Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 }; Ing = None }
             let onRules (settings: RemoteData<AppSettingsView>) (categories: RemoteData<YnabCategory list>) =
                 let root = rootModel LedgerRules
                 { root with Settings = { root.Settings with Settings = settings }; Rules = { root.Rules with Categories = categories } }
             let load model = State.update (State.RulesMsg LoadCategories) model
             for categories in [ NotAsked; Failure "weg" ] do
-                let loading, cmd = load (onRules (Success (settingsOf (Some withBudget))) categories)
+                let loading, cmd = load (onRules (Success loadedSettings) categories)
                 Expect.equal loading.Rules.Categories Loading $"lädt aus %A{categories}"
                 Expect.isNonEmpty cmd "Aufruf"
             for categories, shownWhileLoading in [ Loading, Loading; Success [], Success [] ] do
-                let model = onRules (Success (settingsOf (Some withBudget))) categories
+                let model = onRules (Success loadedSettings) categories
                 let again, cmd = load model
                 Expect.equal again.Rules.Categories shownWhileLoading $"Anzeige beim Neu-Lesen aus %A{categories}"
                 Expect.equal again.Rules.CategoriesGeneration (model.Rules.CategoriesGeneration + 1) "neuer Abruf"
                 Expect.isNonEmpty cmd "Aufruf"
-            let noYnab, cmd = load (onRules (Success (settingsOf None)) NotAsked)
-            // Dass dabei getCategories genau einmal läuft, prüft LedgerCategoriesAwaitSettingsTests.
-            Expect.equal noYnab.Rules.Categories Loading "ohne YNAB lädt es"
             let noSettings, cmd = load (onRules (Failure "x") NotAsked)
             Expect.isTrue (RemoteData.isFailure noSettings.Rules.Categories) "ohne Settings ein Fehler"
             Expect.contains (dispatched cmd) (State.SettingsMsg Components.Settings.Types.LoadSettings) "Settings neu"

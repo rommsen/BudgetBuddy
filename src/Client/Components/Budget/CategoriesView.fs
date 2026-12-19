@@ -20,34 +20,9 @@ let private cardClass = "rounded-2xl border border-border-subtle bg-surface-card
 let IntroText =
     "Antippen zum Umbenennen, Verschieben oder Deaktivieren. Deaktivierte Kategorien verschwinden aus Auswahl und Budget, ihre Buchungen und Historie bleiben."
 
-/// Der Satz unter dem Schalter "Aktiv" nach dem Prototyp, ergänzt um "Nur in BB, YNAB bleibt unverändert." (Entscheidung
-/// Roman im Review-Lauf e83f2d00..ad18f0c9, Abweichung von Prototyp Version 17).
-let ActiveSwitchText = "Deaktiviert verschwindet sie aus Auswahl und Budget. Buchungen und Historie bleiben. Nur in BB, YNAB bleibt unverändert."
-
-// Ohne YNAB (ynab-sync-hvgyk) entfallen die Sätze zu YNAB im Formular und unter der deaktivierten Zeile.
-
-/// Der Satz unter dem Schalter "Aktiv" der Kategorie; ohne YNAB ohne „Nur in BB, YNAB bleibt unverändert.“.
-let activeSwitchTextFor (withoutYnab: bool) : string =
-    if withoutYnab then "Deaktiviert verschwindet sie aus Auswahl und Budget. Buchungen und Historie bleiben."
-    else ActiveSwitchText
-
-/// Der Satz unter dem Schalter "Aktiv" der Gruppe; ohne YNAB ohne „Nur in BB, YNAB bleibt unverändert.“.
-let groupActiveSwitchTextFor (withoutYnab: bool) : string =
-    if withoutYnab then
-        "Deaktiviert verschwindet sie samt ihren Kategorien aus Auswahl und Budget. Buchungen und Historie bleiben."
-    else GroupActiveSwitchText
-
-/// Der Satz unter Name und Gruppe einer Kategorie; ohne YNAB keiner.
-let categoryTransferNote (withoutYnab: bool) : string option =
-    if withoutYnab then None else Some "Name und Gruppe werden nach YNAB übertragen."
-
-/// Der Satz im Formular einer Gruppe; ohne YNAB keiner.
-let groupTransferNote (withoutYnab: bool) : string option =
-    if withoutYnab then None else Some "Der Name wird nach YNAB übertragen."
-
-/// Der Satz unter einer gerade deaktivierten Zeile; ohne YNAB keiner (die Zeile leuchtet trotzdem).
-let deactivatedNoteFor (withoutYnab: bool) : string option =
-    if withoutYnab then None else Some DeactivatedNotice
+/// Der Satz unter dem Schalter "Aktiv" der Kategorie nach dem Prototyp (ohne den Zusatz zu YNAB seit ynab-sync-hvgyk).
+[<Literal>]
+let ActiveSwitchText = "Deaktiviert verschwindet sie aus Auswahl und Budget. Buchungen und Historie bleiben."
 
 [<Emit("$0 && $0.scrollIntoView({ block: 'nearest' })")>]
 let private scrollIntoViewNearest (element: obj) : unit = jsNative
@@ -175,7 +150,7 @@ let private addButtons (dispatch: Msg -> unit) =
 /// Der Abschnitt "Deaktiviert (n)": eingeklappt eine Zeile mit Chevron, aufgeklappt eine Karte mit je Eintrag Name
 /// (gedämpft), darunter klein die Gruppe oder bei einer deaktivierten Gruppe "Gruppe · n Kategorien" (budgeting-nyx75),
 /// und "Aktivieren". Gruppen stehen vor den einzelnen Kategorien. Ohne Eintrag fehlt er.
-let private inactiveSection (withoutYnab: bool) (model: Model) (groups: ManagedCategoryGroup list) (isOpen: bool) (dispatch: Msg -> unit) =
+let private inactiveSection (model: Model) (groups: ManagedCategoryGroup list) (isOpen: bool) (dispatch: Msg -> unit) =
     let inactive = inactiveEntries groups
     if inactive.IsEmpty then
         Html.none
@@ -221,7 +196,7 @@ let private inactiveSection (withoutYnab: bool) (model: Model) (groups: ManagedC
                                             OnClick = fun () -> dispatch shown.Reactivate }
                                 ]
                             ]
-                          // Deaktiviert: die Zeile leuchtet, darunter der Satz zu YNAB; Aktivieren abgelehnt: rot darunter.
+                          // Deaktiviert: die Zeile leuchtet; Aktivieren abgelehnt: rot darunter.
                           let below (content: ReactElement) =
                               Html.div [ prop.className "px-4 pb-2.5 -mt-1"; prop.children [ content ] ]
                           match model.Mark with
@@ -230,16 +205,7 @@ let private inactiveSection (withoutYnab: bool) (model: Model) (groups: ManagedC
                                   (string id)
                                   model.MarkLit
                                   (Revealed $"{id}-{model.MarkCount}" row)
-                                  (match deactivatedNoteFor withoutYnab with
-                                   | Some note ->
-                                       below (
-                                           Html.p [
-                                               prop.custom ("data-testid", "categories-deactivated-note")
-                                               prop.className ListRoles.secondary
-                                               prop.text note
-                                           ]
-                                       )
-                                   | None -> Html.none)
+                                  Html.none
                           | Some (ReactivateFailed (failed, message)) when failed = id ->
                               markedRow
                                   (string id)
@@ -308,7 +274,7 @@ let private groupNameOf (groups: ManagedCategoryGroup list) (groupId: System.Gui
 
 /// Der Inhalt des Formulars: Name, bei einer Kategorie das Feld Gruppe (öffnet die Auswahl, G13), in beiden
 /// Formularen der Hinweis zu YNAB, darunter ein Fehler.
-let private formBody (withoutYnab: bool) (model: Model) (groups: ManagedCategoryGroup list) (form: Form) (dispatch: Msg -> unit) =
+let private formBody (model: Model) (groups: ManagedCategoryGroup list) (form: Form) (dispatch: Msg -> unit) =
     let name =
         match form.Editor with
         | EditingCategory editor -> editor.Name
@@ -364,14 +330,11 @@ let private formBody (withoutYnab: bool) (model: Model) (groups: ManagedCategory
                             (fun () -> dispatch OpenGroupChoice)
                     ]
                 ]
-                match categoryTransferNote withoutYnab with
-                | Some note -> Html.p [ prop.className ListRoles.muted; prop.text note ]
-                | None -> ()
                 if editor.CategoryId.IsSome then
                     Input.switchRow
                         "categories-active"
                         "Aktiv"
-                        (activeSwitchTextFor withoutYnab)
+                        ActiveSwitchText
                         editor.Active
                         form.IsSaving
                         (fun active -> dispatch (ActiveToggled active))
@@ -379,18 +342,13 @@ let private formBody (withoutYnab: bool) (model: Model) (groups: ManagedCategory
                     | Some SavingActive, Some message ->
                         Html.div [ prop.custom ("data-testid", "categories-form-error"); prop.children [ ErrorDisplay.inline' message ] ]
                     | _ -> ()
-            // Auch Gruppennamen gehen nach YNAB (Entscheidung Roman im Review-Lauf nach budgeting-t7dka, Abweichung
-            // von Prototyp Version 17).
             | EditingGroup editor ->
-                match groupTransferNote withoutYnab with
-                | Some note -> Html.p [ prop.className ListRoles.muted; prop.text note ]
-                | None -> ()
                 // Gruppe deaktivieren (budgeting-nyx75): Schalter wie bei der Kategorie, die Ablehnung steht am Schalter.
                 if editor.GroupId.IsSome then
                     Input.switchRow
                         "categories-group-active"
                         "Aktiv"
-                        (groupActiveSwitchTextFor withoutYnab)
+                        GroupActiveSwitchText
                         editor.Active
                         form.IsSaving
                         (fun active -> dispatch (ActiveToggled active))
@@ -418,7 +376,7 @@ let private formButtons (form: Form) (dispatch: Msg -> unit) =
               IsDisabled = not form.IsSaving && not (canSave form)
               OnClick = fun () -> dispatch Save } ]
 
-let private sidePanel (withoutYnab: bool) (model: Model) (groups: ManagedCategoryGroup list) (form: Form) (dispatch: Msg -> unit) =
+let private sidePanel (model: Model) (groups: ManagedCategoryGroup list) (form: Form) (dispatch: Msg -> unit) =
     // Die Hülle wie in Kassenbuch und Budget (design-system-gcpws, §7.6): unter dem Seitenkopf, ohne Karte. Esc schließt über
     // die Tasten der Seite (`CategoryKeys`), auch ohne Fokus im Panel.
     Detail.panelWith "categories-panel" (formTitle form.Editor) [
@@ -440,7 +398,7 @@ let private sidePanel (withoutYnab: bool) (model: Model) (groups: ManagedCategor
                             OnClick = fun () -> dispatch CloseForm }
                 ]
             ]
-            formBody withoutYnab model groups form dispatch
+            formBody model groups form dispatch
             Html.div [ prop.className "grid grid-cols-2 gap-3"; prop.children (formButtons form dispatch) ]
             groupChoiceDialog groups form dispatch
         ]
@@ -448,7 +406,7 @@ let private sidePanel (withoutYnab: bool) (model: Model) (groups: ManagedCategor
     ]
 
 /// Das Sheet unter 1024 px. Immer gerendert, damit es ein- und ausfährt.
-let private sheet (withoutYnab: bool) (model: Model) (groups: ManagedCategoryGroup list) (form: Form option) (dispatch: Msg -> unit) =
+let private sheet (model: Model) (groups: ManagedCategoryGroup list) (form: Form option) (dispatch: Msg -> unit) =
     match form with
     // Am Handy ersetzt die Auswahl der Gruppe den Inhalt des Sheets (§7.15, Sheets werden nicht gestapelt);
     // Schließen führt zurück ins Formular.
@@ -467,7 +425,7 @@ let private sheet (withoutYnab: bool) (model: Model) (groups: ManagedCategoryGro
               Title = formTitle form.Editor
               Subtitle = None
               Footer = Some (formButtons form dispatch) }
-            [ Html.div [ prop.className "py-2"; prop.children [ formBody withoutYnab model groups form dispatch ] ] ]
+            [ Html.div [ prop.className "py-2"; prop.children [ formBody model groups form dispatch ] ] ]
     | None ->
         BottomSheet.view { IsOpen = false; OnClose = ignore; Title = ""; Subtitle = None; Footer = None } []
 
@@ -494,7 +452,7 @@ let private skeleton () =
         ]
     ]
 
-let view (withoutYnab: bool) (model: Model) (dispatch: Msg -> unit) =
+let view (model: Model) (dispatch: Msg -> unit) =
     let isPanel = Viewport.isInspectorPanelViewport ()
     let groups =
         match model.Groups with
@@ -522,7 +480,7 @@ let view (withoutYnab: bool) (model: Model) (dispatch: Msg -> unit) =
                     for group in activeGroups groups do
                         groupSection model group dispatch
                     addButtons dispatch
-                    inactiveSection withoutYnab model groups model.InactiveOpen dispatch
+                    inactiveSection model groups model.InactiveOpen dispatch
                 | NotAsked
                 | Loading -> skeleton ()
             ]
@@ -550,7 +508,7 @@ let view (withoutYnab: bool) (model: Model) (dispatch: Msg -> unit) =
                         Html.div [
                             prop.className "relative"
                             prop.children [
-                                sidePanel withoutYnab model groups form dispatch
+                                sidePanel model groups form dispatch
                                 Html.div [
                                     prop.className $"{PanelWidths.columnInsetWide} min-h-[calc(100vh-7rem)]"
                                     prop.children [ content ]
@@ -560,7 +518,7 @@ let view (withoutYnab: bool) (model: Model) (dispatch: Msg -> unit) =
                     | None -> Html.div [ prop.className "max-w-[860px]"; prop.children [ content ] ]
                 else
                     content
-                    sheet withoutYnab model groups model.Form dispatch
+                    sheet model groups model.Form dispatch
             ]
         ]
     ]

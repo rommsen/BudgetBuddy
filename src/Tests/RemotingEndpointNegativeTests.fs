@@ -141,7 +141,7 @@ let private budgetWithSettings (settings: (string * string) list) =
 
 /// Die Seite Kategorien der laufenden App (budgeting-sn2sn: mit Berliner Monat).
 let private liveCategoryApi = categoryApi (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
-let private settings = settingsApi (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
+let private settings = settingsApi
 
 /// Das Kassenbuch der Seite Kategorien ohne Aktivität (Verfügbar beim Deaktivieren, budgeting-w6s2a).
 let private emptyLedgerActivity : Server.Budgeting.CommandHandlers.LedgerActivityPort =
@@ -161,17 +161,14 @@ let private unconfiguredCategoryApiOn (connect: unit -> Microsoft.Data.Sqlite.Sq
 
 let private rows : Row list = [
     // ---------------- SettingsApi ----------------
-    { Endpoint = "SettingsApi.getSettings"; Case = "ohne Einrichtung kein YNAB und kein Comdirect"
+    { Endpoint = "SettingsApi.getSettings"; Case = "ohne Einrichtung kein Comdirect"
       Run = fun () ->
         let s = settings.getSettings () |> run
-        Expect.isNone s.Ynab "kein YNAB"
         Expect.isNone s.Comdirect "kein Comdirect" }
     { Endpoint = "SettingsApi.getLenaFlagSettings"; Case = "Leerzustand ohne Absturz"
       Run = fun () -> settings.getLenaFlagSettings () |> run |> ignore }
     { Endpoint = "SettingsApi.saveLenaFlagColor"; Case = "unbekannte Farbe wird abgelehnt"
       Run = fun () -> settings.saveLenaFlagColor (Some "kariert") |> run |> expectError "Farbe" }
-    { Endpoint = "SettingsApi.saveYnabToken"; Case = "leerer Token wird vor jedem Netzaufruf abgelehnt"
-      Run = fun () -> settings.saveYnabToken "" |> run |> expectError "Token" }
     { Endpoint = "SettingsApi.saveComdirectCredentials"; Case = "leere Zugangsdaten werden abgelehnt"
       Run = fun () ->
         settings.saveComdirectCredentials { ClientId = ""; ClientSecret = ""; Username = ""; Password = ""; AccountId = None }
@@ -184,16 +181,6 @@ let private rows : Row list = [
             Expect.stringContains message "Abzurufende Tage müssen zwischen 1 und 90 liegen" "die Tage"
             Expect.stringContains message "Intervall muss zwischen 60 und 1440 Minuten liegen" "das Intervall"
         | other -> failtestf "Ablehnung erwartet: %A" other }
-    { Endpoint = "SettingsApi.testYnabConnection"; Case = "ohne Token Fehler"
-      Run = fun () -> settings.testYnabConnection () |> run |> expectError "YNAB" }
-    // ynab-sync-f21nv: ohne Token scheitert der letzte Spiegel-Lauf vor jedem Netzaufruf, nichts wird umgeschaltet.
-    { Endpoint = "SettingsApi.leaveYnab"; Case = "ohne Token scheitert der letzte Abgleich, nichts umgeschaltet"
-      Run = fun () ->
-        match settings.leaveYnab true |> run with
-        | Error (LastMirrorFailed message) ->
-            Expect.stringContains message "Kein YNAB-Token hinterlegt" "Grund"
-            Expect.isNone (Persistence.Settings.getSetting Server.YnabTarget.WithoutYnabSettingKey |> run) "nicht umgeschaltet"
-        | other -> failtestf "Fehler des letzten Spiegel-Laufs erwartet: %A" other }
     { Endpoint = "SettingsApi.testComdirectConnection"; Case = "ohne Zugangsdaten Fehler"
       Run = fun () -> settings.testComdirectConnection () |> run |> expectError "Comdirect" }
     { Endpoint = "SettingsApi.confirmComdirectTan"; Case = "ohne laufende Anmeldung Fehler"
@@ -218,37 +205,28 @@ let private rows : Row list = [
             Expect.contains errors "Konto 1: der Stichtag fehlt." "Stichtag"
         | other -> failtestf "Ablehnung erwartet: %A" other }
 
-    // ---------------- YnabApi ----------------
-    { Endpoint = "YnabApi.getBudgets"; Case = "ohne Token Fehler"
-      Run = fun () -> ynabApi.getBudgets () |> run |> expectError "Budgets" }
-    { Endpoint = "YnabApi.getBudgetDetails"; Case = "ohne Token Fehler"
-      Run = fun () -> ynabApi.getBudgetDetails (YnabBudgetId "unbekannt") |> run |> expectError "Details" }
+    // ---------------- BookingSettingsApi (ynab-sync-km6rx) ----------------
     // budgeting-h5n8x: der Picker liest BBs Kategorienliste ohne Token. Ohne Einrichtung kommt kein Fehler, eine nicht
     // lesbare Liste kommt als deutscher Satz ohne Text der Ausnahme.
-    { Endpoint = "YnabApi.getCategories"; Case = "ohne Token kein Absturz, nicht lesbare Liste als deutscher Satz"
+    { Endpoint = "BookingSettingsApi.getCategories"; Case = "ohne Einrichtung kein Absturz, nicht lesbare Liste als deutscher Satz"
       Run = fun () ->
-          match ynabApi.getCategories (YnabBudgetId "unbekannt") |> run with
+          match bookingSettingsApi.getCategories () |> run with
           | Ok _ -> ()
-          | Error e -> failtestf "ohne Token Optionen aus der Liste erwartet: %A" e
+          | Error e -> failtestf "ohne Einrichtung Optionen aus der Liste erwartet: %A" e
           let broken () : Microsoft.Data.Sqlite.SqliteConnection = failwith "Text der Ausnahme"
           Expect.equal
               (categoryPickerWith broken Server.Api.liveLedgerInputPort Server.Budgeting.CommandHandlers.liveLedgerActivityPort DateTime.UtcNow (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin") |> run)
               (Error (YnabError.LocalReadFailed "Kategorienliste nicht lesbar."))
               "deutscher Satz" }
-    { Endpoint = "YnabApi.setDefaultBudget"; Case = "schwach: unbekannte Budget-Id wird ohne Prüfung gespeichert"
-      Run = fun () ->
-        restoringSetting "ynab_default_budget_id" (fun () ->
-            let result = ynabApi.setDefaultBudget (YnabBudgetId "unbekannt") |> run
-            Expect.isOk result "angenommen") }
-    { Endpoint = "YnabApi.setDefaultAccount"; Case = "schwach: unbekannte Konto-Id wird ohne Prüfung gespeichert"
+    { Endpoint = "BookingSettingsApi.setDefaultAccount"; Case = "schwach: unbekannte Konto-Id wird ohne Prüfung gespeichert"
       Run = fun () ->
         restoringSetting "ynab_default_account_id" (fun () ->
-            let result = ynabApi.setDefaultAccount (YnabAccountId (Guid.NewGuid())) |> run
+            let result = bookingSettingsApi.setDefaultAccount (YnabAccountId (Guid.NewGuid())) |> run
             Expect.isOk result "angenommen") }
-    { Endpoint = "YnabApi.setQuickAddAccount"; Case = "schwach: unbekannte Konto-Id wird ohne Prüfung gespeichert"
+    { Endpoint = "BookingSettingsApi.setQuickAddAccount"; Case = "schwach: unbekannte Konto-Id wird ohne Prüfung gespeichert"
       Run = fun () ->
         restoringSetting "ynab_quickadd_account_id" (fun () ->
-            let result = ynabApi.setQuickAddAccount (YnabAccountId (Guid.NewGuid())) |> run
+            let result = bookingSettingsApi.setQuickAddAccount (YnabAccountId (Guid.NewGuid())) |> run
             Expect.isOk result "angenommen") }
 
     // ---------------- RulesApi ----------------

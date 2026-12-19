@@ -121,17 +121,17 @@ let memoBuildingBlockTests =
 
         testCase "die Hinweisleiste des Details trägt das Memo nach allen anderen; Erneut senden schickt StartRetryMemo" <| fun () ->
             let failing = { withMemo 1 "Lampe" with MemoWriteBackFailure = Some "weg" }
-            let notice = Components.Ledger.View.detailNoticeWithMemo false None None None None NotAsked failing |> Option.get
+            let notice = Components.Ledger.View.detailNoticeWithMemo None None None None NotAsked failing |> Option.get
             Expect.equal
                 (Components.Ledger.View.detailNoticeActionMsg failing.Id notice)
                 (Some (StartRetryMemo failing.Id))
                 "Erneut senden"
             let both = { failing with FlagWriteBackFailure = Some "Flag weg" }
-            match Components.Ledger.View.detailNoticeWithMemo false None None None None NotAsked both with
+            match Components.Ledger.View.detailNoticeWithMemo None None None None NotAsked both with
             | Some (Components.Ledger.View.FlagNotice _) -> ()
             | other -> failtest $"das Flag hat Vorrang, war {other}"
             Expect.isNone
-                (Components.Ledger.View.detailNoticeWithMemo false None None None None NotAsked (withMemo 1 "Lampe"))
+                (Components.Ledger.View.detailNoticeWithMemo None None None None NotAsked (withMemo 1 "Lampe"))
                 "ohne Fehlschlag keine Leiste"
 
         testCase "Toast Rückgängig wird zur Nachricht StartUndoMemo" <| fun () ->

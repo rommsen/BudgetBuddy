@@ -28,12 +28,8 @@ let private monthOf (toBeBudgeted: decimal) (categories: BudgetCategory list) : 
 /// Ein Monat ohne Aufgabe: nichts im Minus, kein Fehlbetrag, nichts zu verteilen.
 let private quietMonth = monthOf 0m [ category clothesId "Kleidung" 143m None ]
 
-let private notInYnab : EntryNotInYnab =
-    { EntryId = entryId; AccountId = Guid.NewGuid(); Payee = Some "Zinsen"; Amount = eur 3.12m; Date = DateTime(2026, 11, 6)
-      Reason = PushFailed { Reason = "YNAB antwortet nicht"; FailedAt = DateTime(2026, 11, 7) } }
-
 let private inputs : TodoInputs =
-    { Month = Some quietMonth; NeedsReview = 0; AskLena = 0; NotInYnab = []; ImportStand = Some "vor 2 Std."; IngLoginBlock = None }
+    { Month = Some quietMonth; NeedsReview = 0; AskLena = 0; ImportStand = Some "vor 2 Std."; IngLoginBlock = None }
 
 let private targetsOf (list: Todo list) = list |> List.map (fun t -> t.Target)
 
@@ -92,15 +88,6 @@ let todoTests =
             | other -> failtestf "ein Eintrag erwartet: %A" other
             Expect.equal (todos { inputs with AskLena = 1 }).Head.Title "1 Rückfrage an Lena offen" "Einzahl"
 
-        testCase "5: je Buchung nicht in YNAB ein Eintrag mit Payee und Betrag" <| fun () ->
-            match todos { inputs with NotInYnab = [ notInYnab; { notInYnab with EntryId = Guid.NewGuid(); Payee = None } ] } with
-            | [ todo; noPayee ] ->
-                Expect.equal todo.Target (TodoNotInYnab entryId) "Ziel"
-                Expect.equal todo.Title "Buchung nicht in YNAB" "Text"
-                Expect.equal todo.Detail "Zinsen · 3,12 € · erneut senden" "Zeile 2"
-                Expect.stringStarts noPayee.Detail "ohne Payee · " "klein wie im Kassenbuch"
-            | other -> failtestf "zwei Einträge erwartet: %A" other
-
         testCase "6: Zu verteilen über null ohne Eintrag 3" <| fun () ->
             match todos { inputs with Month = Some (monthOf 120m [ category clothesId "Kleidung" 143m None ]) } with
             | [ todo ] ->
@@ -115,14 +102,15 @@ let todoTests =
             let month = monthOf 120m [ category foodId "Lebensmittel" 10m (Some 60m) ]
             Expect.equal (targetsOf (todos { inputs with Month = Some month })) [ TodoApplyTargets ] "nur 3"
 
-        testCase "Die Reihenfolge ist 1, 2, 3, 4, 5, 6" <| fun () ->
+        // ynab-sync-km6rx: Eintrag 5 (Buchung nicht in YNAB) entfällt, die Übersicht fragt `getEntriesNotInYnab` nicht mehr.
+        testCase "Die Reihenfolge ist 1, 2, 3, 4, 6" <| fun () ->
             let month =
                 monthOf 120m [ category foodId "Lebensmittel" -24.10m (Some 60m); category clothesId "Kleidung" 143m None ]
-            let all = todos { inputs with Month = Some month; NeedsReview = 3; AskLena = 1; NotInYnab = [ notInYnab ] }
-            Expect.equal (targetsOf all) [ TodoReview; TodoCover foodId; TodoApplyTargets; TodoAskLena; TodoNotInYnab entryId ] "1 bis 5"
+            let all = todos { inputs with Month = Some month; NeedsReview = 3; AskLena = 1 }
+            Expect.equal (targetsOf all) [ TodoReview; TodoCover foodId; TodoApplyTargets; TodoAskLena ] "1 bis 4"
             let withDistribute =
-                todos { inputs with Month = Some (monthOf 120m [ category foodId "Lebensmittel" -1m None ]); NeedsReview = 1; AskLena = 1; NotInYnab = [ notInYnab ] }
-            Expect.equal (targetsOf withDistribute) [ TodoReview; TodoCover foodId; TodoAskLena; TodoNotInYnab entryId; TodoDistribute ] "6 am Ende"
+                todos { inputs with Month = Some (monthOf 120m [ category foodId "Lebensmittel" -1m None ]); NeedsReview = 1; AskLena = 1 }
+            Expect.equal (targetsOf withDistribute) [ TodoReview; TodoCover foodId; TodoAskLena; TodoDistribute ] "6 am Ende"
 
         // budgeting-q8m4z: Zu verteilen im Minus steht vor allem anderen, auch vor dem Durchgehen und den Kategorien im
         // Minus; Eintrag 6 entfällt dann wie bisher.
@@ -144,7 +132,7 @@ let todoTests =
             let target = TodoBalance (eur -5m)
             Expect.equal (todoMark target) MarkError "rot"
             Expect.equal (todoActionLabel target) "Ausgleichen" "Knopf"
-            let keys = [ target; TodoReview; TodoIngBlocked IngWrongPassword; TodoCover foodId; TodoApplyTargets; TodoAskLena; TodoNotInYnab entryId; TodoDistribute ] |> List.map todoKey
+            let keys = [ target; TodoReview; TodoIngBlocked IngWrongPassword; TodoCover foodId; TodoApplyTargets; TodoAskLena; TodoDistribute ] |> List.map todoKey
             Expect.equal (List.distinct keys) keys "eindeutig"
 
         // banking-import-kxjj1, Skizze ING `Uebersicht`: eine Sperre der ING ist ein Eintrag mit gelbem Punkt nach
@@ -174,23 +162,23 @@ let todoTests =
             let block = { Kind = IngLoginRefused; Codes = [ "9800" ]; RejectedAt = DateTime(2026, 12, 2) }
             let ing : IngSettingsView = { HasUser = true; HasPin = true; Accounts = []; LoginBlock = Some block; SidecarConfigured = true }
             let settings : AppSettingsView =
-                { Comdirect = None; Ynab = None; Ing = Some ing; WithoutYnabSince = None
+                { Comdirect = None; DefaultAccountId = None; QuickAddAccountId = None; Ing = Some ing
                   Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 } }
-            let ready = { init with Month = Success quietMonth; Recent = Success []; NotInYnab = Success [] }
-            let blocked = Components.Overview.State.applyAnswer (IngSettingsLoaded (ready.NotInYnabRequest, Ok settings)) ready
+            let ready = { init with Month = Success quietMonth; Recent = Success [] }
+            let blocked = Components.Overview.State.applyAnswer (IngSettingsLoaded (ready.TodoSourcesRequest, Ok settings)) ready
             Expect.equal (todoState blocked) (TodosShown [ { Target = TodoIngBlocked IngLoginRefused; Title = "ING-Abruf gesperrt"; Detail = ingBlockDetail IngLoginRefused } ]) "Eintrag"
-            let failed = Components.Overview.State.applyAnswer (IngSettingsLoaded (blocked.NotInYnabRequest, Error "weg")) blocked
+            let failed = Components.Overview.State.applyAnswer (IngSettingsLoaded (blocked.TodoSourcesRequest, Error "weg")) blocked
             Expect.equal failed.IngLoginBlock (Some block) "Lesefehler: Stand bleibt"
             let lifted =
                 Components.Overview.State.applyAnswer
-                    (IngSettingsLoaded (blocked.NotInYnabRequest, Ok { settings with Ing = Some { ing with LoginBlock = None } }))
+                    (IngSettingsLoaded (blocked.TodoSourcesRequest, Ok { settings with Ing = Some { ing with LoginBlock = None } }))
                     blocked
             Expect.equal (todoState lifted) (TodosShown []) "Sperre aufgehoben"
 
         testCase "Ohne Monat entfallen 2, 3 und 6, der Rest steht" <| fun () ->
             Expect.equal (targetsOf (todos { inputs with Month = None; NeedsReview = 1; AskLena = 1 })) [ TodoReview; TodoAskLena ] "1 und 4"
 
-        testCase "Marken und Knöpfe: Gelb für 1, 3, 5 und 6, Rot für 2, das Lena-Flag für 4" <| fun () ->
+        testCase "Marken und Knöpfe: Gelb für 1, 3 und 6, Rot für 2, das Lena-Flag für 4" <| fun () ->
             for target, mark, label in
                 [ TodoReview, MarkAttention, "Jetzt durchgehen"
                   TodoCover foodId, MarkError, "Geld holen"
@@ -198,7 +186,6 @@ let todoTests =
                   // banking-import-kqj13: der Knopf nennt das Ziel statt nur „Öffnen“.
                   TodoIngBlocked IngWrongPassword, MarkAttention, "Karte ING öffnen"
                   TodoAskLena, MarkLenaFlag, "Öffnen"
-                  TodoNotInYnab entryId, MarkAttention, "Öffnen"
                   TodoDistribute, MarkAttention, "Öffnen" ] do
                 Expect.equal (todoMark target) mark $"Marke {target}"
                 Expect.equal (todoActionLabel target) label $"Knopf {target}"
@@ -207,17 +194,15 @@ let todoTests =
 let private loaded : Model =
     { init with
         Month = Success quietMonth
-        Recent = Success []
-        NotInYnab = Success [] }
+        Recent = Success [] }
 
 [<Tests>]
 let todoStateTests =
     testList "Was der Block Zu tun zeigt" [
-        testCase "Er wartet auf Monat, neueste Buchungen und Buchungen nicht in YNAB" <| fun () ->
+        testCase "Er wartet auf Monat und neueste Buchungen" <| fun () ->
             for name, model in
                 [ "Monat", { loaded with Month = Loading }
-                  "Neueste", { loaded with Recent = NotAsked }
-                  "nicht in YNAB", { loaded with NotInYnab = Loading } ] do
+                  "Neueste", { loaded with Recent = NotAsked } ] do
                 Expect.equal (todoState model) TodosLoading name
 
         testCase "Ohne Eintrag steht Alles erledigt, „+ Buchung“ ist dann gefüllt" <| fun () ->
@@ -232,7 +217,6 @@ let todoStateTests =
 
         testCase "Scheitern die Zähler, steht der Fehler statt eines falschen Alles erledigt" <| fun () ->
             Expect.equal (todoState { loaded with Recent = Failure "weg" }) (TodosFailed "weg") "Zähler"
-            Expect.equal (todoState { loaded with NotInYnab = Failure "weg" }) (TodosFailed "weg") "nicht in YNAB"
             Expect.equal (todoState { loaded with Month = Failure "weg" }) (TodosFailed "weg") "Monat, sonst nichts"
             Expect.equal
                 (todoState { loaded with Month = Failure "weg"; NeedsReviewCount = 2 } |> function TodosShown l -> targetsOf l | _ -> [])
@@ -269,17 +253,10 @@ let todoStateTests =
             Expect.equal (reviewCount afterOld) 5 "die alte Antwort nach der neuen ändert nichts"
             let failedOld = apply (RecentLoaded (entered.RecentRequest, Error "weg")) counting
             Expect.equal failedOld.Recent counting.Recent "ein altes Scheitern auch nicht"
-            let again = Components.Overview.State.beginEnter (DateTime(2026, 11, 7)) entered
-            let fresh = apply (NotInYnabLoaded (again.NotInYnabRequest, Ok [])) again
-            let stale = apply (NotInYnabLoaded (entered.NotInYnabRequest, Ok [ notInYnab ])) fresh
-            Expect.equal stale.NotInYnab (Success []) "Buchungen nicht in YNAB: die alte Liste kommt nicht zurück"
-            // `CountsNeeded` lässt die Buchungen nicht in YNAB in Ruhe: deren laufende Antwort zählt weiter.
-            let notInYnabAnswered = apply (NotInYnabLoaded (entered.NotInYnabRequest, Ok [ notInYnab ])) counting
-            Expect.equal notInYnabAnswered.NotInYnab (Success [ notInYnab ]) "eigene Nummer je Strang"
 
         // Review-Fund zu banking-import-kxjj1: Sync-Historie und Sperre der ING trugen keine Anfrage-Nummer. Kam die Antwort
         // eines älteren Ladens nach der eines neueren (zwei Abrufe kurz hintereinander), setzte sie den Stand des Imports
-        // und die Sperre der ING zurück. Beide laden im selben Zug wie die Buchungen nicht in YNAB und tragen deren Nummer.
+        // und die Sperre der ING zurück. Beide laden im selben Zug und tragen dieselbe Nummer (`TodoSourcesRequest`).
         testCase "Eine späte Antwort auf ein älteres Laden setzt Stand des Imports und Sperre der ING nicht zurück" <| fun () ->
             let apply msg model = Components.Overview.State.applyAnswer msg model
             let now = DateTime(2026, 11, 7, 12, 0, 0)
@@ -289,19 +266,19 @@ let todoStateTests =
                   Trigger = Manual; Counts = emptyFetchCounts
                   Banks = [ { Bank = ImportBank.Comdirect; Outcome = BankRan (emptyFetchCounts, None) } ] }
             let settings (block: IngLoginBlock option) : AppSettingsView =
-                { Comdirect = None; Ynab = None
-                  WithoutYnabSince = None; Ing = Some { HasUser = true; HasPin = true; Accounts = []; LoginBlock = block; SidecarConfigured = true }
+                { Comdirect = None; DefaultAccountId = None; QuickAddAccountId = None
+                  Ing = Some { HasUser = true; HasPin = true; Accounts = []; LoginBlock = block; SidecarConfigured = true }
                   Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 } }
             let older = Components.Overview.State.beginEnter (DateTime(2026, 11, 7)) init
             let newer = Components.Overview.State.beginReload older
             let fresh =
                 newer
-                |> apply (SyncHistoryLoaded (newer.NotInYnabRequest, now, Ok [ sessionAt 5.0 ]))
-                |> apply (IngSettingsLoaded (newer.NotInYnabRequest, Ok (settings None)))
+                |> apply (SyncHistoryLoaded (newer.TodoSourcesRequest, now, Ok [ sessionAt 5.0 ]))
+                |> apply (IngSettingsLoaded (newer.TodoSourcesRequest, Ok (settings None)))
             let stale =
                 fresh
-                |> apply (SyncHistoryLoaded (older.NotInYnabRequest, now, Ok [ sessionAt 300.0 ]))
-                |> apply (IngSettingsLoaded (older.NotInYnabRequest, Ok (settings (Some { Kind = IngLoginRefused; Codes = [ "9800" ]; RejectedAt = now }))))
+                |> apply (SyncHistoryLoaded (older.TodoSourcesRequest, now, Ok [ sessionAt 300.0 ]))
+                |> apply (IngSettingsLoaded (older.TodoSourcesRequest, Ok (settings (Some { Kind = IngLoginRefused; Codes = [ "9800" ]; RejectedAt = now }))))
             Expect.equal stale.ImportStands [ ImportBank.Comdirect, "vor 5 Min." ] "Stand je Bank bleibt der neuere"
             Expect.equal stale.ImportStand (Some "vor 5 Min.") "Stand in Eintrag 1 bleibt der neuere"
             Expect.equal stale.IngLoginBlock None "die alte Sperre kommt nicht zurück"
@@ -317,7 +294,7 @@ let todoStateTests =
             let entered = Components.Overview.State.beginEnter (DateTime(2026, 11, 7)) init
             let answered =
                 Components.Overview.State.applyAnswer
-                    (SyncHistoryLoaded (entered.NotInYnabRequest, now, Ok [ session 4320.0 ImportBank.Comdirect; session 120.0 ImportBank.Ing ]))
+                    (SyncHistoryLoaded (entered.TodoSourcesRequest, now, Ok [ session 4320.0 ImportBank.Comdirect; session 120.0 ImportBank.Ing ]))
                     entered
             Expect.equal answered.ImportStands [ ImportBank.Ing, "vor 2 Std."; ImportBank.Comdirect, "vor 3 Tagen" ] "je Bank, ING zuerst"
             Expect.equal answered.ImportStand (Some "vor 2 Std.") "der jüngste über beide Banken"
@@ -473,9 +450,7 @@ let todoTargetTests =
             Expect.equal model.Ledger.Filters.Search None "Suche leer"
             Expect.contains (dispatched cmd) (State.NavigateTo Ledger) "ins Kassenbuch"
 
-        testCase "5 öffnet die Buchung, 6 das Budget" <| fun () ->
-            let _, cmd = State.update (State.OpenOverviewTodo (TodoNotInYnab entryId)) (rootModel Overview)
-            Expect.contains (dispatched cmd) (State.NavigateTo (LedgerEntry entryId)) "die Buchung"
+        testCase "6 öffnet das Budget" <| fun () ->
             let _, cmd = State.update (State.OpenOverviewTodo TodoDistribute) (rootModel Overview)
             Expect.contains (dispatched cmd) (State.NavigateTo Budget) "Budget"
 

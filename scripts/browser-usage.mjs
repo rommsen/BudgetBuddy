@@ -121,8 +121,7 @@ export const FLOWS = {
   "abrufen": "Über Abrufen mit Push-TAN abrufen und das Ergebnis lesen.",
   "regel-aus-buchung": "Am Handy aus einer Buchung im Kassenbuch eine Regel anlegen, vorbelegt mit Payee und Kategorie, danach steht wieder die Buchung da.",
   "zugangsdaten-speichern": "In den Einstellungen Zugangsdaten speichern.",
-  "ohne-ynab": "In den Einstellungen in der Karte YNAB Verbindung „Ohne YNAB weiter“ wählen, die Rückfrage bestätigen und danach in der Karte „Konten“ „Ohne YNAB seit …“ samt aktiv gebliebener Kategorie lesen.",
-  "nach-ohne-ynab": "Nach dem Umschalten auf „ohne YNAB“ Übersicht, Abruf-Karte, Kassenbuch, Budget und Einstellungen öffnen, nirgends steht YNAB außer „Ohne YNAB seit …“, und das Konto für Neue Buchung ändern.",
+  "nach-ohne-ynab": "Übersicht, Abruf-Karte, Kassenbuch, Budget und Einstellungen öffnen, nirgends steht YNAB außer in der Herkunft alter Ereignisse, und das Konto für Neue Buchung ändern.",
   "design-system-export": "Das Design-System als Bundle exportieren.",
 };
 

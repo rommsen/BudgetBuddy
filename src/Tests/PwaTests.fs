@@ -264,11 +264,11 @@ let inputActiveTests =
             Expect.isFalse (State.isInputActive (factsheetForm Components.Factsheets.Types.Editing "" (baseModel ()))) "offen, unverändert"
         testCase "frisch initialisiertes Modell: keine Eingabe" <| fun () ->
             Expect.isFalse (State.isInputActive (baseModel ())) "ruhig"
-        testCase "nur MirrorRunning und geladene Daten: keine Eingabe" <| fun () ->
+        testCase "nur geladene Daten: keine Eingabe" <| fun () ->
             let model =
                 baseModel ()
-                |> withLedger (fun l -> { l with MirrorRunning = true; Entries = Success [ anEntry ]; TotalCount = 1 })
-            Expect.isFalse (State.isInputActive model) "Spiegel und Daten zählen nicht"
+                |> withLedger (fun l -> { l with Entries = Success [ anEntry ]; TotalCount = 1 })
+            Expect.isFalse (State.isInputActive model) "Daten zählen nicht"
         testCase "ein Entwurf, der dem Filter entspricht, ist keine Eingabe" <| fun () ->
             let model =
                 baseModel ()
@@ -323,7 +323,7 @@ let inputActiveTests =
         active "Kassenbuch: Sammellauf Kategorie" (withLedger (fun l -> { l with BatchRunning = Some CategoryBatchRun }))
         active "Kassenbuch: Sammellauf Lena" (withLedger (fun l -> { l with BatchRunning = Some LenaBatchRun }))
         active "Einstellungen: EditingSection" (fun m ->
-            { m with Settings = { m.Settings with EditingSection = Some Components.Settings.Types.YnabSection } })
+            { m with Settings = { m.Settings with EditingSection = Some Components.Settings.Types.ComdirectSection } })
         // Neue Buchung (ledger-ea70s): eine angefangene Eingabe schützt vor dem Neuladen wie vorher Quick Add.
         active "Neue Buchung: Betrag ausgefüllt" (withCapture (fun c -> { c with Form = { c.Form with AmountText = "4,50" } }))
         active "Neue Buchung: Payee ausgefüllt" (withCapture (fun c -> { c with Form = { c.Form with Payee = "Bäcker" } }))

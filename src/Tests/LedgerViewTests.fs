@@ -581,43 +581,6 @@ let private tableDayRowsTests =
         }
     ]
 
-let private mirrorRunSubtitleTests =
-    testList "mirrorRunSubtitle (ledger-n4vte)" [
-
-        let today = DateTime(2026, 10, 18, 9, 0, 0, DateTimeKind.Local)
-        let ranAt (date: DateTime) = DateTime(date.Year, date.Month, date.Day, 22, 24, 0, DateTimeKind.Local)
-        let ok =
-            MirrorRunSucceeded { NewEntries = 1; ChangedEntries = 0; DeletedEntries = 0; ServerKnowledge = 1L }
-
-        test "Ein Lauf von heute heißt 'Gespiegelt heute 22:24'" {
-            Expect.equal (mirrorRunSubtitle today { RanAt = ranAt today; Outcome = ok }) "Gespiegelt heute 22:24" "Heute"
-        }
-
-        test "Ein Lauf von gestern nennt 'gestern'" {
-            Expect.equal
-                (mirrorRunSubtitle today { RanAt = ranAt (today.AddDays -1.0); Outcome = ok })
-                "Gespiegelt gestern 22:24"
-                "Gestern"
-        }
-
-        test "Ein älterer Lauf nennt das Datum ohne Jahr" {
-            Expect.equal
-                (mirrorRunSubtitle today { RanAt = ranAt (DateTime(2026, 10, 3)); Outcome = ok })
-                "Gespiegelt 03.10. 22:24"
-                "Datum"
-        }
-
-        test "Ein gescheiterter Lauf steht genauso sichtbar da (ADR 0014)" {
-            let text = mirrorRunSubtitle today { RanAt = ranAt today; Outcome = MirrorRunFailed "Token abgelaufen" }
-            Expect.stringContains text "gescheitert" "Fehler benannt"
-            Expect.stringContains text "Token abgelaufen" "Grund genannt"
-        }
-    ]
-
-/// Quelltext-Zusicherungen zur Umstellung (`ledger-n4vte`). `dotnet test` kann die
-/// Seite nicht rendern (kein Fable/React-Kontext, siehe Modulkopf); der Quelltext ist
-/// das Prüfobjekt, wie bei den Wächtern oben. Das gerenderte Ergebnis belegen die
-/// Screenshots unter `docs/ux/kassenbuch/screenshots/`.
 let private calmListSourceTests =
     testList "Kassenbuch als ruhige Liste (ledger-n4vte, ADR 0049)" [
 
@@ -930,7 +893,6 @@ let ledgerViewTests =
           statusColumnTests
           entryRowClassNameTests
           tableDayRowsTests
-          mirrorRunSubtitleTests
           calmListSourceTests
           accountCardsTests
           needsReviewChipLabelTests

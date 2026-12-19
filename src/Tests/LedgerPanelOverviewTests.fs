@@ -199,16 +199,6 @@ let fetchTests =
             Expect.isNone (handyFetchText today (Success [])) "ohne Abruf"
             Expect.isNone (handyFetchText today (Failure "x")) "ohne Antwort"
         }
-
-        test "Mit YNAB steht „Abgerufen …“ hinter dem Stand des Spiegels, ohne beides nichts" {
-            Expect.equal
-                (handyHeaderText (Some "Gespiegelt heute 22:24") (Some "Abgerufen heute 16:42"))
-                (Some "Gespiegelt heute 22:24 · Abgerufen heute 16:42")
-                "beides"
-            Expect.equal (handyHeaderText None (Some "Abgerufen heute 16:42")) (Some "Abgerufen heute 16:42") "ohne YNAB"
-            Expect.equal (handyHeaderText (Some "Gespiegelt heute 22:24") None) (Some "Gespiegelt heute 22:24") "ohne Abruf"
-            Expect.isNone (handyHeaderText None None) "nichts"
-        }
     ]
 
 [<Tests>]

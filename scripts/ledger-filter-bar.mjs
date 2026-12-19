@@ -113,19 +113,14 @@ export function buildCategoriesFixture() {
   ];
 }
 
-/// `AppSettingsView` (Shared/Domain.fs) mit einem konfigurierten YNAB-Budget. Ohne das
-/// bleibt `Ledger.Types.LoadCategories` im Haupt-`State.fs` folgenlos (kein Budget,
-/// kein Aufruf, siehe `State.fs`).
-export function buildSettingsFixture(budgetId = "fake-budget-id") {
+/// `AppSettingsView` (Shared/Domain.fs) ohne Einrichtung. Gelesene Einstellungen holen die Kategorien des
+/// Kassenbuchs nach (`State.fs`).
+export function buildSettingsFixture() {
   return {
     Comdirect: null,
-    Ynab: {
-      HasToken: true,
-      DefaultBudgetId: { YnabBudgetId: budgetId },
-      DefaultAccountId: null,
-      QuickAddAccountId: null,
-    },
-    Sync: { DaysToFetch: 30, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 }, WithoutYnabSince: null,
+    DefaultAccountId: null,
+    QuickAddAccountId: null,
+    Sync: { DaysToFetch: 30, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 },
     Ing: null,
   };
 }
@@ -216,7 +211,7 @@ export async function mockFilterBarApi(page, { accountsFixture, balancesFixture,
   await page.route("**/api/SettingsApi/getSettings", (route) =>
     route.fulfill({ contentType: "application/json", body: JSON.stringify(buildSettingsFixture()) })
   );
-  await page.route("**/api/YnabApi/getCategories", (route) =>
+  await page.route("**/api/BookingSettingsApi/getCategories", (route) =>
     route.fulfill({
       contentType: "application/json",
       body: JSON.stringify({ Ok: buildCategoriesFixture() }),
@@ -224,67 +219,3 @@ export async function mockFilterBarApi(page, { accountsFixture, balancesFixture,
   );
 }
 
-/// Simuliert einen laufenden Spiegel-Lauf (ADR 0014, `Components.Ledger.State`s
-/// `MirrorStatusLoaded`/`RunMirror`, vierte Iteration ledger-j8xq4): ein
-/// veralteter `getLastMirrorRun`-Stand (älter als die Fünf-Minuten-Schwelle,
-/// `Components.Ledger.Types.freshnessThreshold`) löst beim Laden den
-/// automatischen Hintergrund-Lauf aus, ohne einen Klick auf "Jetzt spiegeln".
-/// `mirrorYnabBudget` bleibt danach absichtlich unbeantwortet, bis der
-/// Aufrufer die zurückgegebene `finishMirror()` ruft: bis dahin bleibt
-/// `model.MirrorRunning` wahr, wie ein echter, noch laufender Lauf.
-///
-/// MUSS nach `mockFilterBarApi` registriert werden: Playwright lässt ohne ein
-/// `route.fallback()` die zuletzt registrierte Route für ein Muster gewinnen,
-/// diese Funktion überschreibt also bewusst zwei von deren Routen.
-export async function mockRunningMirror(page) {
-  let mirrorStatusCalls = 0;
-  await page.route("**/api/LedgerApi/getLastMirrorRun", async (route) => {
-    mirrorStatusCalls += 1;
-    const isFirstCall = mirrorStatusCalls === 1;
-    if (isFirstCall) {
-      // Bewusst verzögert: die Spalte soll ERST mit `MirrorRunning = false`
-      // fertig gemountet sein (`FilterBarColumn`s Callback-Ref beobachtet den
-      // Leisten-Knoten von diesem ersten Mount an), BEVOR der Status auf
-      // "veraltet" umschlägt. Eine sofortige Antwort ließe `MirrorRunning`
-      // teils schon beim allerersten Render wahr sein, ohne den Knotenwechsel,
-      // den dieser Fund beschreibt.
-      await new Promise((resolve) => setTimeout(resolve, 300));
-    }
-    const ranAt = isFirstCall
-      ? new Date(Date.now() - 10 * 60 * 1000).toISOString() // veraltet: über fünf Minuten
-      : new Date().toISOString(); // ab dem zweiten Aufruf frisch, sonst ein Neustart-Wettlauf
-    route.fulfill({
-      contentType: "application/json",
-      body: JSON.stringify({
-        RanAt: ranAt,
-        Outcome: { MirrorRunSucceeded: { NewEntries: 0, ChangedEntries: 0, DeletedEntries: 0, ServerKnowledge: 1 } },
-      }),
-    });
-  });
-
-  let pendingRoute = null;
-  await page.route("**/api/LedgerApi/mirrorYnabBudget", (route) => {
-    pendingRoute = route;
-  });
-
-  return {
-    finishMirror: async () => {
-      // Der Hinweis "Spiegel läuft" wird sichtbar, sobald `MirrorRunning` im
-      // Zustand wahr wird; die eigentliche `mirrorYnabBudget`-Anfrage, die
-      // dieselbe Reduzierer-Runde per `Cmd.ofMsg RunMirror` auslöst, braucht
-      // noch einen echten Netzwerk-Umlauf, bevor Playwright sie abfängt. Kurz
-      // darauf warten, statt den Aufrufer selbst raten zu lassen, wie lange.
-      const deadline = Date.now() + 5000;
-      while (!pendingRoute && Date.now() < deadline) {
-        await new Promise((resolve) => setTimeout(resolve, 20));
-      }
-      if (!pendingRoute) throw new Error("mirrorYnabBudget wurde noch nicht aufgerufen");
-      await pendingRoute.fulfill({
-        contentType: "application/json",
-        body: JSON.stringify({
-          Ok: { NewEntries: 0, ChangedEntries: 0, DeletedEntries: 0, ServerKnowledge: 2 },
-        }),
-      });
-    },
-  };
-}

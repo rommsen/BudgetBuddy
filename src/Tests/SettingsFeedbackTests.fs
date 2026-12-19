@@ -14,8 +14,8 @@ module SettingsState = Components.Settings.State
 
 let private loadedView : AppSettingsView =
     { Comdirect = Some { HasClientId = true; HasClientSecret = true; HasUsername = true; HasPassword = true; AccountId = Some "konto" }
-      Ynab = Some { HasToken = true; DefaultBudgetId = Some (YnabBudgetId "budget-alt"); DefaultAccountId = None; QuickAddAccountId = None }
-      Sync = { DaysToFetch = 14; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 120 }; Ing = None; WithoutYnabSince = None }
+      DefaultAccountId = None; QuickAddAccountId = None
+      Sync = { DaysToFetch = 14; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 120 }; Ing = None }
 
 let private loaded () : Model =
     let model, _ = SettingsState.init ()
@@ -24,9 +24,6 @@ let private loaded () : Model =
 
 let private run (msg: Msg) (model: Model) =
     SettingsState.update msg model
-
-let private budget (name: string) : YnabBudgetWithAccounts =
-    { Budget = { Id = YnabBudgetId name; Name = name }; Accounts = []; Categories = [] }
 
 let private accountId = YnabAccountId (Guid.Parse "00000000-0000-0000-0003-000000000001")
 
@@ -48,8 +45,7 @@ let settingsFeedbackTests =
 
         // Speichern über ein Formular: der Abschnitt schließt, der Kopf zeigt „✓ Gespeichert“, die Zeile leuchtet.
         for label, section, answer in
-            [ "Token", YnabSection, YnabTokenSaved (Ok ())
-              "Zugangsdaten", ComdirectSection, ComdirectCredentialsSaved ({ ClientId = ""; ClientSecret = ""; Username = ""; Password = ""; AccountId = Some "konto" }, Ok ())
+            [ "Zugangsdaten", ComdirectSection, ComdirectCredentialsSaved ({ ClientId = ""; ClientSecret = ""; Username = ""; Password = ""; AccountId = Some "konto" }, Ok ())
               "Sync-Zeitraum", SyncSection, SyncSettingsSaved (loadedView.Sync, Ok ())
               "Lena-Farbe", LenaSection, LenaFlagColorSaved (Some "purple", Ok ()) ] do
             test $"{label} gespeichert: der Abschnitt schließt, im Kopf „✓ Gespeichert“, die Zeile leuchtet" {
@@ -65,10 +61,7 @@ let settingsFeedbackTests =
 
         // Fehler beim Speichern über ein Formular: rot am Feld, Abschnitt und Eingaben bleiben.
         for label, section, answer, text in
-            [ "Token", YnabSection,
-              YnabTokenSaved (Error (SettingsError.YnabTokenInvalid "YNAB-Token ist erforderlich")),
-              "Nicht gespeichert: YNAB-Token ungültig: YNAB-Token ist erforderlich"
-              "Zugangsdaten", ComdirectSection,
+            [ "Zugangsdaten", ComdirectSection,
               ComdirectCredentialsSaved ({ ClientId = ""; ClientSecret = ""; Username = ""; Password = ""; AccountId = Some "konto" }, Error (SaveFailure.Refused (SettingsError.ComdirectCredentialsInvalid ("general", "PIN ist erforderlich")))),
               "Nicht gespeichert: Comdirect-Zugangsdaten ungültig: PIN ist erforderlich"
               "Sync-Zeitraum", SyncSection,
@@ -81,7 +74,6 @@ let settingsFeedbackTests =
                 let editing =
                     { loaded () with
                         EditingSection = Some section
-                        YnabTokenInput = "token-entwurf"
                         ComdirectClientIdInput = "id-entwurf"
                         SyncDaysInput = 45
                         LenaFlagColorInput = "pink" }
@@ -89,60 +81,45 @@ let settingsFeedbackTests =
                 expectFeedback failed (FormField section) (SettingsNote.Failed text)
                 Expect.equal failed.EditingSection (Some section) "Abschnitt offen"
                 Expect.equal
-                    (failed.YnabTokenInput, failed.ComdirectClientIdInput, failed.SyncDaysInput, failed.LenaFlagColorInput)
-                    ("token-entwurf", "id-entwurf", 45, "pink")
+                    (failed.ComdirectClientIdInput, failed.SyncDaysInput, failed.LenaFlagColorInput)
+                    ("id-entwurf", 45, "pink")
                     "Eingaben bleiben"
                 Expect.isNone failed.Flash "nichts leuchtet"
                 Expect.equal external NoOp "kein Toast"
             }
 
         // Felder, die beim Ändern speichern: „✓ Gespeichert“ oder rot darunter, das Feld zeigt den gespeicherten Stand.
-        let loadedYnab = loadedView.Ynab.Value
         for label, field, ok, rejected, stored in
-            [ "Standard-Budget", DefaultBudgetField,
-              DefaultBudgetSet (YnabBudgetId "budget-neu", Ok ()),
-              DefaultBudgetSet (YnabBudgetId "budget-neu", Error (YnabError.NetworkError "weg")),
-              { loadedYnab with DefaultBudgetId = Some (YnabBudgetId "budget-neu") }
-              "Standard-Konto", DefaultAccountField,
+            [ "Standard-Konto", DefaultAccountField,
               DefaultAccountSet (accountId, Ok ()),
               DefaultAccountSet (accountId, Error (YnabError.NetworkError "weg")),
-              { loadedYnab with DefaultAccountId = Some accountId }
+              { loadedView with DefaultAccountId = Some accountId }
               "Quick-Add-Konto", QuickAddAccountField,
               QuickAddAccountSet (accountId, Ok ()),
               QuickAddAccountSet (accountId, Error (YnabError.NetworkError "weg")),
-              { loadedYnab with QuickAddAccountId = Some accountId } ] do
+              { loadedView with QuickAddAccountId = Some accountId } ] do
             test $"{label}: gespeichert steht darunter „✓ Gespeichert“, abgelehnt rot der Grund und der alte Wert" {
                 let saved, _, external = run ok (loaded ())
                 expectFeedback saved (Field field) (SettingsNote.Done "Gespeichert")
                 Expect.equal external NoOp "kein Toast"
-                Expect.equal saved.Settings (Success { loadedView with Ynab = Some stored }) "der neue Wert gilt, die übrigen bleiben"
+                Expect.equal saved.Settings (Success stored) "der neue Wert gilt, die übrigen bleiben"
                 let failed, _, external = run rejected (loaded ())
                 expectFeedback failed (Field field) (SettingsNote.Failed "Nicht gespeichert: Netzwerkfehler: weg")
                 Expect.equal failed.Settings (loaded ()).Settings "das Feld zeigt wieder den gespeicherten Wert"
                 Expect.equal external NoOp "kein Toast"
             }
 
+        // ynab-sync-km6rx: die Karte „Konten“ steht immer und braucht die Konten für ihre Auswahl. Vorher luden sie nur
+        // mit gesetztem „ohne YNAB“ oder gespeicherten ING-Konten.
+        test "Gelesene Einstellungen laden die Konten für die Karte „Konten“, auch ohne ING-Konten" {
+            Expect.isNone loadedView.Ing "ohne ING"
+            Expect.equal (loaded ()).IngYnabAccounts Loading "die Auswahl lädt"
+        }
+
         test "Automatisch abrufen: der Schalter bestätigt unter sich selbst" {
             let off, _, _ = run (SetAutoFetchEnabled false) (loaded ())
             let saved, _, external = run (AutoFetchSaved (autoFetchSettingsToSave off, Ok ())) off
             expectFeedback saved (Field (AutoFetchField AutoFetchSwitch)) (SettingsNote.Done "Gespeichert")
-            Expect.equal external NoOp "kein Toast"
-        }
-
-        // YNAB „Verbindung testen“: das Ergebnis steht unter den Knöpfen, in Lesen und Bearbeiten.
-        for count, text in [ 2, "Verbunden, 2 Budgets gefunden"; 1, "Verbunden, 1 Budget gefunden" ] do
-            test $"YNAB-Verbindung mit {count} Budgets: „{text}“ unter „Verbindung testen“" {
-                let budgets = [ for i in 1 .. count -> budget $"Budget {i}" ]
-                let tested, _, external = run (YnabConnectionTested (Ok budgets)) (loaded ())
-                expectFeedback tested YnabTestResult (SettingsNote.Done text)
-                Expect.equal tested.YnabBudgets (Success budgets) "die Auswahl im Formular"
-                Expect.equal external NoOp "kein Toast"
-            }
-
-        test "YNAB-Verbindung gescheitert: rot mit dem Grund unter „Verbindung testen“" {
-            let failed, _, external =
-                run (YnabConnectionTested (Error (SettingsError.YnabConnectionFailed (0, "YNAB-Token ungültig (HTTP 401)")))) (loaded ())
-            expectFeedback failed YnabTestResult (SettingsNote.Failed "YNAB-Verbindung gescheitert: YNAB-Token ungültig (HTTP 401)")
             Expect.equal external NoOp "kein Toast"
         }
 
@@ -197,7 +174,7 @@ let settingsFeedbackTests =
             let failed, _, external = run (LenaFlagSettingsLoaded (Error "Http error (0)")) (loaded ())
             Expect.equal failed.LenaFlagLoadError (Some "Lena-Farbe nicht geladen: Http error (0)") "in der Karte"
             Expect.equal external NoOp "kein Toast"
-            let stays, _, _ = run (StartEditing YnabSection) failed
+            let stays, _, _ = run (StartEditing AccountsSection) failed
             Expect.isSome stays.LenaFlagLoadError "ein Zustand der Karte, keine Meldung"
             let fixedUp, _, _ = run (LenaFlagSettingsLoaded (Ok { SavedColor = Some "blue"; SuggestedColor = None })) failed
             Expect.isNone fixedUp.LenaFlagLoadError "geladen"
@@ -205,7 +182,7 @@ let settingsFeedbackTests =
 
         test "ein überholtes Ende des Leuchtens ändert nichts" {
             let flashing = { loaded () with Flash = Some BankRow }
-            let kept, _, _ = run (FlashEnded (SectionRow YnabSection)) flashing
+            let kept, _, _ = run (FlashEnded (SectionRow AccountsSection)) flashing
             Expect.equal kept.Flash (Some BankRow) "das andere leuchtet weiter"
             let ended, _, _ = run (FlashEnded BankRow) flashing
             Expect.isNone ended.Flash "abgenommen"
@@ -216,11 +193,10 @@ let settingsFeedbackTests =
 // der Aktionen als Orakel. Nachrichten, deren Cmd `Client.Api` direkt berührt, prüft `isNextAction` allein.
 [<Tests>]
 let settingsNextActionTests =
-    let standing = { loaded () with Feedback = Some (CardHead YnabSection, SettingsNote.Done "Gespeichert") }
+    let standing = { loaded () with Feedback = Some (CardHead AccountsSection, SettingsNote.Done "Gespeichert") }
     testList "Einstellungen: die nächste Aktion nimmt die Rückmeldung weg" [
         for label, msg in
-            [ "Tippen im Token", UpdateYnabTokenInput "a"
-              "Tippen in der Client-ID", UpdateComdirectClientIdInput "a"
+            [ "Tippen in der Client-ID", UpdateComdirectClientIdInput "a"
               "Schieben der Tage", UpdateSyncDaysInput 20
               "Wahl der Lena-Farbe", UpdateLenaFlagColorInput "red"
               "Bearbeiten", StartEditing SyncSection
@@ -250,8 +226,8 @@ let settingsNextActionTests =
         // Diese Nachrichten rufen `Client.Api` direkt; unter .NET geht nur die reine Funktion.
         test "Aktualisieren, Speichern, Testen und Auswählen sind Aktionen, Laden im Hintergrund nicht" {
             for msg in
-                [ LoadSettings; SaveYnabToken; TestYnabConnection; SaveComdirectCredentials; SaveLenaFlagColor
-                  SetDefaultBudget (YnabBudgetId "b"); SetDefaultAccount accountId; SetQuickAddAccount accountId
+                [ LoadSettings; SaveComdirectCredentials; SaveLenaFlagColor
+                  SetDefaultAccount accountId; SetQuickAddAccount accountId
                   TestComdirectConnection; ConfirmComdirectTan; ConfirmBankDisconnect ] do
                 Expect.isTrue (isNextAction msg) $"%A{msg}"
             for msg in [ LoadBankStatus; LoadLenaFlagSettings ] do
@@ -265,15 +241,12 @@ let settingsErrorTextTests =
     testList "Einstellungen: Fehlertexte deutsch" [
         test "jeder Fall von SettingsError ist ein deutscher Satz ohne technischen Vorsatz" {
             let cases =
-                [ SettingsError.YnabTokenInvalid "x", "YNAB-Token ungültig: x"
-                  SettingsError.YnabConnectionFailed (0, "x"), "YNAB-Verbindung gescheitert: x"
-                  SettingsError.YnabConnectionFailed (503, "x"), "YNAB antwortet nicht (HTTP 503): x"
-                  SettingsError.ComdirectCredentialsInvalid ("general", "x"), "Comdirect-Zugangsdaten ungültig: x"
+                [ SettingsError.ComdirectCredentialsInvalid ("general", "x"), "Comdirect-Zugangsdaten ungültig: x"
                   SettingsError.ComdirectConnectionTestFailed "x", "Verbindungstest gescheitert: x"
                   SettingsError.EncryptionFailed "x", "Verschlüsselung gescheitert: x"
                   SettingsError.DatabaseError ("validation", "x"), "x"
                   SettingsError.DatabaseError ("save_sync_settings", "x"), "Datenbankfehler beim Speichern: x"
-                  SettingsError.NotConfigured "YNAB-Token", "YNAB-Token nicht gespeichert" ]
+                  SettingsError.NotConfigured "Comdirect-Zugangsdaten", "Comdirect-Zugangsdaten nicht gespeichert" ]
             for error, text in cases do
                 Expect.equal (SettingsState.settingsErrorToString error) text $"%A{error}"
         }

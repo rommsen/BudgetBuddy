@@ -1,10 +1,9 @@
 module SettingsSaveFailureTests
 
-// Bestandsreview ledger 2026-12-05, Gruppe G3 (ledger-nt03p): `setDefaultBudget`, `setDefaultAccount`,
-// `setQuickAddAccount`, `saveLenaFlagColor` und `saveYnabToken` gaben bei einer Ausnahme beim Speichern
-// `ex.Message` an den Client. Die Seite zeigte etwa „Nicht gespeichert: Netzwerkfehler: Failed to save default
-// budget: …“, englisch, roh und als Netzwerkfehler eingeordnet; bei `saveYnabToken` konnte der Text der Ausnahme
-// das Token zitieren (Doktrin Punkt 14). Jetzt geht ein fester Satz hinaus, die Ausnahme ins Server-Log.
+// Bestandsreview ledger 2026-12-05, Gruppe G3 (ledger-nt03p): `setDefaultAccount`, `setQuickAddAccount` und
+// `saveLenaFlagColor` gaben bei einer Ausnahme beim Speichern `ex.Message` an den Client. Die Seite zeigte etwa „Nicht
+// gespeichert: Netzwerkfehler: Failed to save …“, englisch, roh und als Netzwerkfehler eingeordnet. Jetzt geht ein
+// fester Satz hinaus, die Ausnahme ins Server-Log. Standard-Budget und YNAB-Token gibt es seit ynab-sync-km6rx nicht mehr.
 
 open System
 open Expecto
@@ -37,11 +36,7 @@ let private recordingSetSetting () =
 
 let private ynabSettingCases : (string * ((string -> string -> bool -> Async<unit>) -> Async<YnabResult<unit>>) * string * string) list =
     let accountGuid = Guid.Parse "0195c000-0000-7000-8000-0000000000c1"
-    [ "Standard-Budget",
-      (fun set -> setDefaultBudgetWith set (YnabBudgetId "budget-nt03p")),
-      "ynab_default_budget_id",
-      "budget-nt03p"
-      "Import-Konto",
+    [ "Import-Konto",
       (fun set -> setDefaultAccountWith set (YnabAccountId accountGuid)),
       Ledger.QueryHandlers.importAccountSettingKey,
       accountGuid.ToString()
@@ -111,38 +106,4 @@ let tests =
             let result = saveLenaFlagColorWith (fun color -> async { seen.Add color; return Ok () }) (Some "red") |> run
             Expect.equal result (Ok ()) "gespeichert"
             Expect.equal (List.ofSeq seen) [ Some "red" ] "Farbe"
-
-        testCase "YNAB-Token: eine Ausnahme beim Speichern ergibt den festen Satz, das Token steht nicht in der Antwort" <| fun () ->
-            let token = $"ynab-token-{Guid.NewGuid():N}"
-            let result, log =
-                serverLogOf (fun () ->
-                    saveYnabTokenWith
-                        (fun () -> async.Return false)
-                        (fun _ -> async.Return (Ok []))
-                        (throwingSetSetting $"UNIQUE constraint failed, Wert {token}")
-                        token
-                    |> run)
-            Expect.equal
-                result
-                (Error (SettingsError.DatabaseError ("save_ynab_token", "Der Grund steht im Server-Log.")))
-                "fester Satz"
-            Expect.isFalse ((sprintf "%A" result).Contains token) "kein Token in der Antwort"
-            Expect.stringContains log "UNIQUE constraint failed" "die Ausnahme steht im Server-Log"
-
-        testCase "YNAB-Token: ein gültiges Token wird nach dem Test gegen YNAB verschlüsselt gespeichert" <| fun () ->
-            let writes, set = recordingSetSetting ()
-            let checkedWith = ResizeArray<string>()
-            let token = "ynab-token-gueltig"
-            let result = saveYnabTokenWith (fun () -> async.Return false) (fun t -> async { checkedWith.Add t; return Ok [] }) set token |> run
-            Expect.equal result (Ok ()) "gespeichert"
-            Expect.equal (List.ofSeq checkedWith) [ token ] "YNAB mit dem Token gefragt"
-            Expect.equal (List.ofSeq writes) [ "ynab_token", token, true ] "verschlüsselt unter ynab_token"
-
-        testCase "YNAB-Token: lehnt YNAB ab, wird nichts gespeichert" <| fun () ->
-            let writes, set = recordingSetSetting ()
-            let result = saveYnabTokenWith (fun () -> async.Return false) (fun _ -> async.Return (Error (YnabError.Unauthorized "x"))) set "ynab-token-abgelehnt" |> run
-            match result with
-            | Error (SettingsError.YnabConnectionFailed _) -> ()
-            | other -> failtestf "YnabConnectionFailed erwartet: %A" other
-            Expect.isEmpty writes "nichts gespeichert"
     ]

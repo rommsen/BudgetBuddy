@@ -431,10 +431,11 @@ test("[tastatur] Barrierefreiheit: Handy-Zeile mit aria-current, Monat und Suche
     assert.equal(await searchInput(page).getAttribute("aria-label"), "Kategorie suchen");
     assert.equal(await monthName(page).getAttribute("aria-label"), "Oktober 2026, zum laufenden Monat");
     // `Button.view` setzt `title`, `aria-label` und `aria-expanded` nur, wenn das Feld da ist (infrastructure-wjwqv):
-    // der Menüknopf trägt alle drei, „Suche leeren“ kein `aria-expanded`.
-    const menuButton = page.getByTestId("budget-menu-button").getByRole("button");
-    assert.equal(await menuButton.getAttribute("aria-expanded"), "false");
-    assert.equal(await menuButton.getAttribute("aria-label"), "Weitere Aktionen");
+    // „Suche leeren“ trägt `title` und `aria-label`, kein `aria-expanded`. Den Menüknopf ⋮ mit `aria-expanded` gibt es
+    // seit ynab-sync-km6rx nicht mehr; an seiner Stelle steht „Kategorien verwalten“ (`Button.headTool`) mit Namen.
+    const categoriesButton = page.getByTestId("budget-categories-button");
+    assert.equal(await categoriesButton.getAttribute("aria-label"), "Kategorien verwalten");
+    assert.equal(await categoriesButton.getAttribute("aria-expanded"), null, "kein aria-expanded");
     await searchInput(page).fill("Ess");
     const clearSearch = page.getByRole("button", { name: "Suche leeren" });
     assert.equal(await clearSearch.getAttribute("title"), "Suche leeren");

@@ -237,7 +237,7 @@ let overviewTests =
                 { Components.Overview.Types.init with
                     MonthRequest = 11
                     RecentRequest = 12
-                    NotInYnabRequest = 13
+                    TodoSourcesRequest = 13
                     AccountsRequest = 14
                     BalancesRequest = 15
                     PinsRead = 16 }
@@ -255,7 +255,7 @@ let overviewTests =
                 Expect.equal (Tests.CmdTiming.firstMatching 3000 accountsRequest cmd) 15 $"{name}: Konten antworten mit der neuen Nummer"
                 Expect.equal (Tests.CmdTiming.firstMatching 3000 balancesRequest cmd) 16 $"{name}: Stände antworten mit der neuen Nummer"
                 if withLena then
-                    Expect.equal started.NotInYnabRequest 14 $"{name}: neue Nummer der Zu-tun-Quellen"
+                    Expect.equal started.TodoSourcesRequest 14 $"{name}: neue Nummer der Zu-tun-Quellen"
                     Expect.equal (Tests.CmdTiming.firstMatching 3000 lenaRequest cmd) 14 $"{name}: Lena-Farbe mit der Nummer der Zu-tun-Quellen"
     ]
 

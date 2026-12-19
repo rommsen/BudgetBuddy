@@ -1,8 +1,8 @@
 module SettingsSecretsTests
 
 // Regression infrastructure-s1r95: `getSettings` lieferte YNAB-Token, Comdirect-Secret und
-// PIN im Klartext an den Client. Regression infrastructure-mngfn: dasselbe für Benutzername und
-// Client-ID. Die Serverfälle laufen über Funktionswerte statt über die
+// PIN im Klartext an den Client (das YNAB-Token gibt es seit ynab-sync-km6rx nicht mehr).
+// Regression infrastructure-mngfn: dasselbe für Benutzername und Client-ID. Die Serverfälle laufen über Funktionswerte statt über die
 // geteilte In-Memory-DB: `RemotingEndpointNegativeTests` verlangt, dass dort keine
 // Zugangsdaten stehen.
 
@@ -12,7 +12,6 @@ open Server.Api
 
 let private run (a: Async<'T>) = Async.RunSynchronously a
 
-let private token = "ynab-geheimes-token-1234"
 let private clientSecret = "comdirect-geheimes-secret"
 let private password = "geheime-pin-9876"
 let private storedConnection = "gespeicherter-verbindungswert-aus-adr-0071"
@@ -24,9 +23,7 @@ let private ingUser = "ing-kennung-geheim-3141"
 let private ingPin = "ing-pin-geheim-2718"
 
 let private storedSettings =
-    [ "ynab_token", token
-      "ynab_default_budget_id", "budget-1"
-      "comdirect_client_id", storedClientId
+    [ "comdirect_client_id", storedClientId
       "comdirect_client_secret", clientSecret
       "comdirect_username", storedUsername
       "comdirect_password", password
@@ -64,11 +61,8 @@ let private formWithoutSecrets : ComdirectSettings =
       AccountId = Some "konto-1" }
 
 let private settingsWithEverything : AppSettings =
-    { Ynab =
-        Some { PersonalAccessToken = token
-               DefaultBudgetId = Some (YnabBudgetId "budget-1")
-               DefaultAccountId = None
-               QuickAddAccountId = None }
+    { DefaultAccountId = None
+      QuickAddAccountId = None
       Comdirect =
         Some { ClientId = storedClientId
                ClientSecret = clientSecret
@@ -84,18 +78,27 @@ let settingsSecretsServerTests =
         test "Die Antwort an den Client enthält keine Zugangsdaten und nicht den Verbindungswert" {
             let probe = SettingsProbe storedSettings
             let answer = sprintf "%A" (readSettingsForClient probe.Get |> run)
-            for secret in [ token; clientSecret; password; storedClientId; storedUsername; storedConnection; ingUser; ingPin ] do
+            for secret in [ clientSecret; password; storedClientId; storedUsername; storedConnection; ingUser; ingPin ] do
                 Expect.isFalse (answer.Contains secret) $"'{secret}' darf nicht in der Antwort stehen"
         }
 
-        // ynab-sync-f21nv: „ohne YNAB seit“ geht an den Client, der gespeicherte Token weiter nicht.
-        test "Mit „ohne YNAB“ nennt die Antwort den Zeitpunkt, aber weiter keinen Token" {
-            let probe = SettingsProbe (storedSettings @ [ Server.YnabTarget.WithoutYnabSettingKey, "2027-01-10T08:30:00.0000000Z" ])
+        // ynab-sync-km6rx (Kann-Zeile in ynab-sync-k9r4v): die Karte „Konten“ zeigte die gespeicherten Konten nur mit
+        // lesbarem YNAB-Token, ohne Token fehlten beide in der Sicht.
+        test "Die Sicht nennt Import-Konto und Konto für Neue Buchung auch ohne jedes Secret" {
+            let importAccount = System.Guid.Parse "0195e900-0000-7000-8000-00000000c701"
+            let quickAdd = System.Guid.Parse "0195e900-0000-7000-8000-00000000c702"
+            let probe =
+                SettingsProbe
+                    [ Ledger.QueryHandlers.importAccountSettingKey, importAccount.ToString()
+                      "ynab_quickadd_account_id", quickAdd.ToString() ]
+            let internalSettings = loadAppSettingsFrom probe.Get |> run
+            Expect.equal internalSettings.DefaultAccountId (Some (YnabAccountId importAccount)) "Import-Konto intern"
+            Expect.equal internalSettings.QuickAddAccountId (Some (YnabAccountId quickAdd)) "Konto für Neue Buchung intern"
             let view = readSettingsForClient probe.Get |> run
-            Expect.equal view.WithoutYnabSince (Some (System.DateTime(2027, 1, 10, 8, 30, 0, System.DateTimeKind.Utc))) "Zeitpunkt"
-            Expect.isFalse ((sprintf "%A" view).Contains token) "kein Token"
-            let without = readSettingsForClient (SettingsProbe storedSettings).Get |> run
-            Expect.isNone without.WithoutYnabSince "ohne Schalter kein Zeitpunkt"
+            Expect.equal view.DefaultAccountId (Some (YnabAccountId importAccount)) "Import-Konto"
+            Expect.equal view.QuickAddAccountId (Some (YnabAccountId quickAdd)) "Konto für Neue Buchung"
+            let unreadable = SettingsProbe [ Ledger.QueryHandlers.importAccountSettingKey, "keine-guid" ]
+            Expect.isNone (readSettingsForClient unreadable.Get |> run).DefaultAccountId "eine unlesbare Id fehlt"
         }
 
         test "Die ING-Sicht meldet Kennung und PIN nur als gesetzt" {
@@ -133,12 +136,9 @@ let settingsSecretsServerTests =
             Expect.equal comdirect.Password password "PIN"
         }
 
-        test "Die Sicht meldet jedes gesetzte Feld als gesetzt und reicht die Budget-Id durch" {
+        test "Die Sicht meldet jedes gesetzte Feld als gesetzt" {
             let client = toSettingsView false settingsWithEverything
-            let ynab = Expect.wantSome client.Ynab "YNAB eingerichtet"
             let comdirect = Expect.wantSome client.Comdirect "Comdirect eingerichtet"
-            Expect.isTrue ynab.HasToken "Token"
-            Expect.equal ynab.DefaultBudgetId (Some (YnabBudgetId "budget-1")) "Budget-Id"
             Expect.isTrue comdirect.HasClientId "Client-ID"
             Expect.isTrue comdirect.HasClientSecret "Client-Secret"
             Expect.isTrue comdirect.HasUsername "Benutzername"
@@ -157,18 +157,9 @@ let settingsSecretsServerTests =
             Expect.equal (flags (comdirectWith (fun c -> { c with Password = "" }))) (true, true, true, false) "PIN"
         }
 
-        test "Die Sicht meldet einen leeren Token als nicht gesetzt und eine fehlende Budget-Id als fehlend" {
-            let settings =
-                { settingsWithEverything with
-                    Ynab = settingsWithEverything.Ynab |> Option.map (fun y -> { y with PersonalAccessToken = ""; DefaultBudgetId = None }) }
-            let ynab = Expect.wantSome (toSettingsView false settings).Ynab "YNAB eingerichtet"
-            Expect.isFalse ynab.HasToken "Token"
-            Expect.isNone ynab.DefaultBudgetId "Budget-Id"
-        }
-
-        test "Ohne Einrichtung liefert die Sicht weder YNAB noch Comdirect" {
-            let client = toSettingsView false { settingsWithEverything with Ynab = None; Comdirect = None }
-            Expect.isNone client.Ynab "YNAB"
+        test "Ohne Einrichtung liefert die Sicht kein Comdirect und keine Konten" {
+            let client = toSettingsView false { settingsWithEverything with DefaultAccountId = None; QuickAddAccountId = None; Comdirect = None }
+            Expect.isNone client.DefaultAccountId "Import-Konto"
             Expect.isNone client.Comdirect "Comdirect"
         }
 
@@ -281,18 +272,15 @@ let private updateSettings msg model =
     updated
 
 let private view : AppSettingsView =
-    { Ynab =
-        Some { HasToken = true
-               DefaultBudgetId = None
-               DefaultAccountId = None
-               QuickAddAccountId = None }
+    { DefaultAccountId = None
+      QuickAddAccountId = None
       Comdirect =
         Some { HasClientId = true
                HasClientSecret = true
                HasUsername = true
                HasPassword = true
                AccountId = Some "konto-1" }
-      Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 }; Ing = None; WithoutYnabSince = None }
+      Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 }; Ing = None }
 
 let private loaded settings =
     let model, _ = Components.Settings.State.init ()
@@ -304,21 +292,12 @@ let settingsSecretsClientTests =
         test "Gesetzte Zugangsdaten sind keine Pflichtfelder" {
             let required = comdirectRequiredFields (loaded view) |> List.map fst
             Expect.equal required [ "Konto-ID" ] "nur die Konto-ID"
-            Expect.isEmpty (ynabRequiredFields (loaded view)) "Token muss nicht neu eingegeben werden"
         }
 
-        test "Ohne Einrichtung bleiben Token und alle Zugangsdaten Pflichtfelder" {
-            let empty = loaded { view with Ynab = None; Comdirect = None }
+        test "Ohne Einrichtung bleiben alle Zugangsdaten Pflichtfelder" {
+            let empty = loaded { view with DefaultAccountId = None; QuickAddAccountId = None; Comdirect = None }
             let required = comdirectRequiredFields empty |> List.map fst
             Expect.equal required [ "Client-ID"; "Client-Secret"; "Benutzername"; "PIN"; "Konto-ID" ] "alle Felder"
-            Expect.hasLength (ynabRequiredFields empty) 1 "Token"
-        }
-
-        test "Speichern ohne Token-Eingabe schließt den Dialog ohne Aufruf" {
-            let model = { loaded view with EditingSection = Some YnabSection }
-            let updated, cmd, _ = Components.Settings.State.update SaveYnabToken model
-            Expect.isNone updated.EditingSection "Dialog zu"
-            Expect.isEmpty cmd "kein saveYnabToken"
         }
 
         test "Nach dem Speichern merkt sich der Client nur, dass die Zugangsdaten gesetzt sind" {
@@ -357,14 +336,6 @@ let settingsSecretsClientTests =
             Expect.equal (probe.Stored "comdirect_username") storedUsername "Benutzername unverändert"
             Expect.equal (probe.Stored "comdirect_password") password "PIN unverändert"
         }
-
-        test "Ein abgebrochener Token-Entwurf löst beim nächsten Speichern keinen Aufruf aus" {
-            let draft = { loaded view with EditingSection = Some YnabSection; YnabTokenInput = "entwurf-token" }
-            let reopened = draft |> updateSettings CancelEditing |> updateSettings (StartEditing YnabSection)
-            let updated, cmd, _ = Components.Settings.State.update SaveYnabToken reopened
-            Expect.isNone updated.EditingSection "Dialog zu"
-            Expect.isEmpty cmd "kein saveYnabToken"
-        }
     ]
 
 // banking-import-t4raw (ADR 0093 Punkt 9): Schalter und Intervall des automatischen Abrufs als Zustand in `settings`.
@@ -385,7 +356,7 @@ let autoFetchSettingsTests =
             let view = readSettingsForClient probe.Get |> run
             Expect.equal view.Sync saved "wie gespeichert"
             let answer = sprintf "%A" view
-            for secret in [ token; clientSecret; password ] do
+            for secret in [ clientSecret; password ] do
                 Expect.isFalse (answer.Contains secret) $"'{secret}' darf nicht in der Antwort stehen"
         }
 
@@ -614,4 +585,59 @@ let storedComdirectIdentityLiveTests =
             Persistence.Settings.encryptPlainSettingsWith { ports with Log = ignore } [ key ] |> run
             Expect.equal (Persistence.Settings.getPlainOn (Persistence.getConnection ()) key) (Some storedUsername) "Klartext bleibt"
             Persistence.Settings.deleteSetting key |> run)
+    ]
+
+// ynab-sync-km6rx (ADR 0119 Punkt 4): YNAB-Token und Standard-Budget werden beim Start einmal gelöscht, hinter einer
+// Marke. Eigene Datenbank je Fall (`Data Source=:memory:`), damit die geteilte In-Memory-DB unberührt bleibt.
+[<Tests>]
+let ynabSecretsRemovalTests =
+    let valueOf (conn: Microsoft.Data.Sqlite.SqliteConnection) (key: string) : string option =
+        use cmd = new Microsoft.Data.Sqlite.SqliteCommand("SELECT value FROM settings WHERE key = @key", conn)
+        cmd.Parameters.AddWithValue("@key", key) |> ignore
+        match cmd.ExecuteScalar() with
+        | :? string as value -> Some value
+        | _ -> None
+    let store (conn: Microsoft.Data.Sqlite.SqliteConnection) (key: string) (value: string) =
+        use cmd =
+            new Microsoft.Data.Sqlite.SqliteCommand(
+                "INSERT OR REPLACE INTO settings (key, value, encrypted, updated_at) VALUES (@key, @value, 0, '2026-12-19T00:00:00Z')",
+                conn)
+        cmd.Parameters.AddWithValue("@key", key) |> ignore
+        cmd.Parameters.AddWithValue("@value", value) |> ignore
+        cmd.ExecuteNonQuery() |> ignore
+    let at = System.DateTime(2026, 12, 19, 8, 0, 0, System.DateTimeKind.Utc)
+    testList "Einstellungen: YNAB-Token und Standard-Budget beim Start löschen" [
+        test "Der erste Start löscht Token und Budget-Id, die übrigen Einstellungen bleiben" {
+            use conn = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=:memory:")
+            Persistence.initializeDatabaseOn conn
+            store conn "ynab_token" "token-kuenstlich"
+            store conn "ynab_default_budget_id" "budget-kuenstlich"
+            store conn Server.YnabTarget.WithoutYnabSettingKey "2026-12-14T09:00:00.0000000Z"
+            store conn "ynab_quickadd_account_id" "0195e900-0000-7000-8000-00000000c702"
+            Expect.isTrue (Persistence.Settings.removeYnabSecretsOn conn at) "gelöscht"
+            Expect.isNone (valueOf conn "ynab_token") "Token weg"
+            Expect.isNone (valueOf conn "ynab_default_budget_id") "Budget-Id weg"
+            Expect.isSome (valueOf conn Server.YnabTarget.WithoutYnabSettingKey) "„ohne YNAB seit“ bleibt bis Rückbau 5"
+            Expect.isSome (valueOf conn "ynab_quickadd_account_id") "Konto für Neue Buchung bleibt"
+        }
+
+        test "Ein zweiter Start ändert nichts: die Marke steht" {
+            use conn = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=:memory:")
+            Persistence.initializeDatabaseOn conn
+            store conn "ynab_token" "token-kuenstlich"
+            Expect.isTrue (Persistence.Settings.removeYnabSecretsOn conn at) "erster Start"
+            // Ein Wert unter dem Schlüssel nach dem ersten Lauf zeigt, ob der zweite Lauf noch einmal löscht.
+            store conn "ynab_token" "danach-geschrieben"
+            Expect.isFalse (Persistence.Settings.removeYnabSecretsOn conn (at.AddDays 1.0)) "zweiter Start ohne Lauf"
+            Expect.equal (valueOf conn "ynab_token") (Some "danach-geschrieben") "nichts gelöscht"
+        }
+
+        test "Ohne Token und Budget-Id setzt der erste Start trotzdem die Marke" {
+            use conn = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=:memory:")
+            Persistence.initializeDatabaseOn conn
+            Expect.isTrue (Persistence.Settings.removeYnabSecretsOn conn at) "erster Start"
+            store conn "ynab_default_budget_id" "danach-geschrieben"
+            Expect.isFalse (Persistence.Settings.removeYnabSecretsOn conn at) "zweiter Start"
+            Expect.isSome (valueOf conn "ynab_default_budget_id") "bleibt"
+        }
     ]

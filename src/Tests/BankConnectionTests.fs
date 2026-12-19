@@ -564,17 +564,6 @@ let adapterTests =
             | other -> failtestf "Fehler erwartet: %A" other
             Expect.equal probe.Logins.Value 0 "kein Login"
 
-        testCase "YNAB-Verbindung testen ohne gespeicherten Token: deutscher Grund" <| fun () ->
-            // Review 624bf480: es stand „YNAB-Token ungültig: kein YNAB-Token gespeichert“ da.
-            match Server.Api.storedYnabToken (settingsFrom []) |> run with
-            | Error error ->
-                Expect.equal
-                    (Components.Settings.State.settingsErrorToString error)
-                    "YNAB-Token nicht gespeichert"
-                    "der Grund auf der Seite"
-            | other -> failtestf "Fehler erwartet: %A" other
-            Expect.equal (Server.Api.storedYnabToken (settingsFrom [ "ynab_token", "t" ]) |> run) (Ok "t") "mit Token"
-
         testCase "Intakt: Disconnected, testComdirectConnection: Challenge wie bisher" <| fun () ->
             let probe = Probe(Disconnected)
             let ports = probe.Build()

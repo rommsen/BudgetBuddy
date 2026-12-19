@@ -63,7 +63,7 @@ async function open(context, quickAddAccountId) {
     ],
   });
   const settings = buildSettingsFixture();
-  settings.Ynab.QuickAddAccountId = quickAddAccountId;
+  settings.QuickAddAccountId = quickAddAccountId;
   await target.route("**/api/SettingsApi/getSettings", (route) =>
     route.fulfill({ contentType: "application/json", body: JSON.stringify(settings) })
   );

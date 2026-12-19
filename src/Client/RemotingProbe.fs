@@ -136,6 +136,15 @@ let private probe () : obj =
         "getLedgerEntry" ==> Func<string, P>(fun entryId -> run (Api.ledger.getLedgerEntry (Guid.Parse entryId)))
         "getLastMirrorRun" ==> Func<P>(fun () -> run (Api.ledger.getLastMirrorRun ()))
         "saveLenaFlagColor" ==> Func<string, P>(fun color -> run (Api.settings.saveLenaFlagColor (Option.ofObj color)))
+        // ynab-sync-km6rx: `BookingSettingsApi` schickt die Konto-Id als Union, `getSettings` liefert sie als Option
+        // eines Unions zurück. Die Antwort geht als Text (oder null) an den Wächter.
+        "setQuickAddAccount" ==> Func<string, P>(fun accountId ->
+            run (Api.bookingSettings.setQuickAddAccount (YnabAccountId (Guid.Parse accountId))))
+        "getSettingsQuickAddAccount" ==> Func<P>(fun () ->
+            run (async {
+                let! settings = Api.settings.getSettings ()
+                return settings.QuickAddAccountId |> Option.map (fun (YnabAccountId id) -> string id) |> Option.toObj
+            }))
         "saveFactsheetRunsUntil" ==> Func<string, string, P>(fun categoryId runsUntil ->
             run (Api.factsheets.saveFactsheet (factsheetWithRunsUntil categoryId runsUntil)))
     ]

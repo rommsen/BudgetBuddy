@@ -35,17 +35,11 @@ let private baseModel (page: Page) : State.Model =
         Factsheets = Components.Factsheets.Types.initAt (System.DateTime(2026, 12, 1)); SettingsReturn = Types.Page.Overview; Linking = State.noLinking
     }
 
-let private settingsWithBudget : AppSettingsView = {
+let private loadedSettings : AppSettingsView = {
     Comdirect = None
-    Ynab =
-        Some {
-            HasToken = true
-            DefaultBudgetId = Some (YnabBudgetId "fake-budget-id")
-            DefaultAccountId = None
-            QuickAddAccountId = None
-        }
+    DefaultAccountId = None; QuickAddAccountId = None
     Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 }
-    Ing = None; WithoutYnabSince = None
+    Ing = None
 }
 
 /// Nur für `Cmd.ofMsg`/`Cmd.batch`/`Cmd.map` zulässig, kein `Cmd.OfAsync`.
@@ -53,11 +47,6 @@ let private dispatched (cmd: Elmish.Cmd<'msg>) : 'msg list =
     let collected = ResizeArray<'msg>()
     cmd |> List.iter (fun effect -> effect collected.Add)
     List.ofSeq collected
-
-let private settingsWithoutYnab : AppSettingsView = { settingsWithBudget with Ynab = None }
-
-let private settingsWithoutBudget : AppSettingsView =
-    { settingsWithBudget with Ynab = settingsWithBudget.Ynab |> Option.map (fun y -> { y with DefaultBudgetId = None }) }
 
 let private withSettings (settings: RemoteData<AppSettingsView>) (model: State.Model) =
     { model with Settings = { model.Settings with Settings = settings } }
@@ -97,7 +86,7 @@ let ledgerCategoriesAwaitSettingsTests =
 
         test "Nach dem Warten löst SettingsLoaded (Ok) mit Budget ein LoadCategories aus, auch wenn Categories Loading ist" {
             let waiting, _ = requestCategories (Failure "x")
-            let _, cmd = State.update (SettingsMsg (Components.Settings.Types.SettingsLoaded (Ok settingsWithBudget))) waiting
+            let _, cmd = State.update (SettingsMsg (Components.Settings.Types.SettingsLoaded (Ok loadedSettings))) waiting
             Expect.contains (dispatched cmd) loadCategoriesMsg "LoadCategories startet"
         }
 
@@ -112,7 +101,7 @@ let ledgerCategoriesAwaitSettingsTests =
                   GroupName = "Alltag"
                   Available = None
                   Hidden = false }
-            for label, settings in [ "mit Budget", settingsWithBudget; "ohne Budget", settingsWithoutBudget; "ohne YNAB", settingsWithoutYnab ] do
+            for label, settings in [ "geladen", loadedSettings ] do
                 let calls = ref 0
                 let ports : UpdatePorts =
                     { GetCategories = (fun () -> async { System.Threading.Interlocked.Increment calls |> ignore; return Ok [ category ] })
@@ -137,24 +126,24 @@ let ledgerCategoriesAwaitSettingsTests =
         }
 
         // ynab-sync-t62zr: kamen die Settings ohne YNAB oder ohne Standard-Budget an, während die Kategorien warteten,
-        // endete das Warten in einem Fehler (ledger-vq2g8). Die Kategorien brauchen beides nicht mehr: jetzt startet
-        // `LoadCategories` wie mit Budget.
-        test "Nach dem Warten lösen Settings ohne YNAB oder ohne Budget ein LoadCategories aus, ohne Fehler" {
-            for label, settings in [ "ohne YNAB", settingsWithoutYnab; "ohne Budget", settingsWithoutBudget ] do
+        // endete das Warten in einem Fehler (ledger-vq2g8). Die Einstellungen kennen kein YNAB mehr (ynab-sync-km6rx):
+        // jede gelesene Einstellung startet `LoadCategories`.
+        test "Nach dem Warten lösen gelesene Settings ein LoadCategories aus, ohne Fehler" {
+            for label, settings in [ "geladen", loadedSettings ] do
                 let waiting, _ = requestCategories NotAsked
                 let m, cmd = State.update (SettingsMsg (Components.Settings.Types.SettingsLoaded (Ok settings))) waiting
                 Expect.contains (dispatched cmd) loadCategoriesMsg $"{label}: LoadCategories startet"
                 Expect.equal m.Ledger.Categories Loading $"{label}: kein Fehler"
         }
 
-        test "Der Tab Regeln lädt seine Kategorien mit Settings ohne YNAB über getCategories" {
+        test "Der Tab Regeln lädt seine Kategorien mit gelesenen Settings über getCategories" {
             let calls = ref 0
             let ports : UpdatePorts =
                 { GetCategories = (fun () -> async { System.Threading.Interlocked.Increment calls |> ignore; return Ok [] })
                   LoadFactsheetOverview = fun () -> async { return Error "nicht gefragt" } }
             let m, cmd =
                 baseModel LedgerRules
-                |> withSettings (Success settingsWithoutYnab)
+                |> withSettings (Success loadedSettings)
                 |> State.updateWith ports (RulesMsg Components.Rules.Types.LoadCategories)
             Expect.equal m.Rules.Categories Loading "Kategorien laden"
             let msg, _ = Tests.CmdTiming.firstDispatchedAfter 3000 cmd
@@ -165,7 +154,7 @@ let ledgerCategoriesAwaitSettingsTests =
         test "Ein SettingsLoaded (Ok), während die Kategorien Success sind und nicht warten, löst kein LoadCategories aus" {
             let b = baseModel Ledger
             let loaded = { b with Ledger = { b.Ledger with Categories = Success [] } }
-            let _, cmd = State.update (SettingsMsg (Components.Settings.Types.SettingsLoaded (Ok settingsWithBudget))) loaded
+            let _, cmd = State.update (SettingsMsg (Components.Settings.Types.SettingsLoaded (Ok loadedSettings))) loaded
             Expect.isEmpty (dispatched cmd) "kein erneuter Abruf"
         }
 

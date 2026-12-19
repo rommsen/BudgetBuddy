@@ -801,6 +801,47 @@ module Settings =
         encryptPlainSettingsWith (livePlainSettingEncryptionPorts Environment.GetEnvironmentVariable) comdirectIdentityKeys
         |> Async.RunSynchronously
 
+    // ---- YNAB-Token und Budget-Id löschen (ynab-sync-km6rx, ADR 0119 Punkt 4) ----
+
+    /// Die Schlüssel, die der Rückbau einmal löscht: das YNAB-Token (Secret) und das Standard-Budget. Keine Stelle liest
+    /// sie mehr für eine Entscheidung (ohne sie gibt `YnabTarget.explain` kein Ziel). `without_ynab_since` bleibt bis
+    /// ynab-sync-h9s8f.
+    let ynabSecretKeys = [ "ynab_token"; "ynab_default_budget_id" ]
+
+    /// Die Marke des einmaligen Löschens in `settings_migrations`.
+    let ynabSecretsRemovalName = "remove-ynab-token-and-budget"
+
+    /// Löscht beim Start einmal `ynabSecretKeys` aus `settings` und setzt die Marke `ynabSecretsRemovalName`, beides in
+    /// einer Transaktion. Mit gesetzter Marke ändert ein weiterer Start nichts. Liefert, ob dieser Lauf gelöscht hat.
+    let removeYnabSecretsOn (conn: SqliteConnection) (appliedAt: DateTime) : bool =
+        if conn.State <> Data.ConnectionState.Open then conn.Open()
+        conn.Execute("CREATE TABLE IF NOT EXISTS settings_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL)")
+        |> ignore
+        use tx = conn.BeginTransaction()
+        let isDone =
+            conn.ExecuteScalar<int64>(
+                "SELECT COUNT(*) FROM settings_migrations WHERE name = @name",
+                {| name = ynabSecretsRemovalName |},
+                tx) > 0L
+        if isDone then
+            tx.Rollback()
+            false
+        else
+            for key in ynabSecretKeys do
+                conn.Execute("DELETE FROM settings WHERE key = @key", {| key = key |}, tx) |> ignore
+            conn.Execute(
+                "INSERT INTO settings_migrations (name, applied_at) VALUES (@name, @at)",
+                {| name = ynabSecretsRemovalName; at = appliedAt.ToString("O") |},
+                tx)
+            |> ignore
+            tx.Commit()
+            true
+
+    /// `removeYnabSecretsOn` auf der Datenbank der Anwendung, beim Serverstart.
+    let removeStoredYnabSecrets () : unit =
+        if removeYnabSecretsOn (getConnection ()) DateTime.UtcNow then
+            printfn "YNAB-Token und Standard-Budget aus den Einstellungen gelöscht"
+
 // ============================================
 // Sync Sessions Persistence
 // ============================================

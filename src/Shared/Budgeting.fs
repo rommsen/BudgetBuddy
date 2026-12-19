@@ -776,10 +776,6 @@ let targetAfter (shown: Target option) (draft: TargetDraft) : Result<Target, str
 [<Literal>]
 let TargetNotInYnabText = "Nicht in YNAB"
 
-/// Der Hinweis an einem pausierten Target: YNABs Snooze lässt sich über die API nicht schreiben.
-[<Literal>]
-let TargetNotSnoozedText = "In YNAB nicht gesnoozt"
-
 /// Der Grund einer Entscheidung ohne Ergebnis (Absturz zwischen Festhalten und Senden, oder vor dem einmaligen Lauf).
 [<Literal>]
 let TargetNotSentText = "noch nicht gesendet"

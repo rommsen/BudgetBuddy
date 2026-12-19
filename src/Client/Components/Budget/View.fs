@@ -62,152 +62,16 @@ let private pageKeys (model: Model) (dispatch: Msg -> unit) =
 let private historyButton (dispatch: Msg -> unit) =
     Button.headTool "budget-history-button" (Icons.clock Icons.Row) "Historie" "Historie" None (fun () -> dispatch OpenGeneralHistory)
 
-/// Die Farbe eines Gruppenkopfs im Bericht: Rot Fehler, Gelb braucht dich, Grün gelungen (ADR 0087).
-type private ReportTone =
-    | ToneError
-    | ToneAttention
-    | ToneSuccess
-
-/// Eine Gruppe des Berichts: Kopf und je Kategorie eine Zeile, leer fällt sie weg.
-let private reportGroup (testId: string) (title: string) (tone: ReportTone) (rows: (string * string option) list) =
-    let titleClass =
-        match tone with
-        | ToneError -> $"{Tokens.FontSizes.xs} font-medium {Tokens.Colors.error}"
-        | ToneAttention -> $"{Tokens.FontSizes.xs} font-medium {Tokens.Colors.attention}"
-        | ToneSuccess -> $"{Tokens.FontSizes.xs} font-medium {Tokens.Colors.success}"
-    if List.isEmpty rows then
-        Html.none
-    else
-        Html.div [
-            prop.custom ("data-testid", testId)
-            prop.className "flex flex-col gap-1"
-            prop.children [
-                Html.p [ prop.className titleClass; prop.text $"{title} ({List.length rows})" ]
-                // Der Name allein ist kein Schlüssel: zwei Gruppen können eine Kategorie gleichen Namens haben.
-                for index, (name, detail) in List.indexed rows do
-                    Html.div [
-                        prop.key $"{index}-{name}"
-                        prop.className "flex flex-col"
-                        prop.children [
-                            Html.span [ prop.className ListRoles.primary; prop.text name ]
-                            match detail with
-                            | Some text -> Html.span [ prop.className ListRoles.muted; prop.text text ]
-                            | None -> ()
-                        ]
-                    ]
-            ]
-        ]
-
-/// Der einmalige Lauf "Targets nach YNAB schreiben" (budgeting-e2z7v): Bestätigung, Warten, Bericht mit "Geschrieben",
-/// "Mit Abweichung" und "Fehlgeschlagen", nach einem 429 auch die offenen Kategorien. Die Gruppen bildet
-/// `targetsToYnabGroups`.
-let private targetsToYnabDialog (model: Model) (dispatch: Msg -> unit) =
-    let close () = dispatch CloseWriteAllTargets
-    match model.TargetsToYnab with
-    | TargetsToYnabClosed -> Html.none
-    | TargetsToYnabAsking ->
-        Modal.confirm
-            true
-            "Targets nach YNAB schreiben"
-            "BB schreibt jedes Target nach YNAB, das dort abweicht. Wochentag und Tag im Monat kann BB in YNAB nicht setzen: Ändern sich Art oder Rhythmus, gehen sie dort verloren."
-            "Schreiben"
-            (fun () -> dispatch ConfirmWriteAllTargets)
-            close
-    | TargetsToYnabRunning -> Modal.loading true "Targets werden nach YNAB geschrieben …"
-    | TargetsToYnabFailed message -> Modal.alert true "Targets nach YNAB schreiben" $"Nichts geschrieben: {message}" "Schließen" close
-    | TargetsToYnabDone report ->
-        let groups = Components.Budget.TargetEdit.targetsToYnabGroups report
-        Modal.view
-            { Modal.defaultProps with IsOpen = true; Title = Some "Targets nach YNAB"; OnClose = close; Size = Modal.Small }
-            [ Modal.body [
-                  Html.div [
-                      prop.custom ("data-testid", "targets-to-ynab-report")
-                      prop.className "flex flex-col gap-4"
-                      prop.children [
-                          if report.RateLimited then
-                              Html.p [
-                                  prop.className ListRoles.missing
-                                  prop.text "YNAB hat zu viele Anfragen gemeldet, der Lauf brach ab. Die offenen Kategorien später erneut senden."
-                              ]
-                          reportGroup "targets-to-ynab-failed" "Fehlgeschlagen" ToneError (groups.Failed |> List.map (fun (n, r) -> n, Some r))
-                          reportGroup "targets-to-ynab-open" "Nicht versucht" ToneAttention (groups.NotAttempted |> List.map (fun n -> n, None))
-                          reportGroup "targets-to-ynab-gaps" "Mit Abweichung" ToneAttention (groups.WithGaps |> List.map (fun (n, gaps) -> n, Some (String.concat ", " gaps)))
-                          reportGroup "targets-to-ynab-written" "Geschrieben" ToneSuccess (groups.Written |> List.map (fun n -> n, None))
-                          if groups.Unchanged > 0 then
-                              Html.p [ prop.className ListRoles.muted; prop.text $"{groups.Unchanged} schon gleich in YNAB" ]
-                      ]
-                  ]
-              ]
-              Modal.footer [ Button.primary "Schließen" close ] ]
-
-/// Das Menü ⋮ im Seitenkopf mit YNAB (budgeting-pscgb, Prototyp Version 17 "⋯"): am PC `FilterPopover`, am Handy
-/// `BottomSheet` (ADR 0043, Vorbild das Menü der Regeln). Einträge: "Kategorien verwalten" und "Targets nach YNAB
-/// schreiben" (budgeting-e2z7v).
-let private budgetMenu (entries: BudgetMenuEntry list) (model: Model) (dispatch: Msg -> unit) =
-    let close = fun () -> dispatch CloseBudgetMenu
-    let open' inSheet =
-        fun () ->
-            dispatch OpenCategoryAdmin
-            if inSheet then Viewport.swallowNextClick 350
-    let items inSheet =
-        let first = if Viewport.isFinePointer () then FilterPopover.menuItemAutoFocus else FilterPopover.menuItem
-        entries
-        |> List.mapi (fun index entry ->
-            let item = if index = 0 then first else FilterPopover.menuItem
-            match entry with
-            | ManageCategories -> item "Kategorien verwalten" (open' inSheet)
-            | WriteTargetsToYnab ->
-                item "Targets nach YNAB schreiben" (fun () ->
-                    dispatch AskWriteAllTargets
-                    if inSheet then Viewport.swallowNextClick 350))
-    Html.div [
-        prop.className "relative shrink-0"
-        prop.onKeyDown (fun e -> if e.key = "Escape" then close ())
-        prop.children [
-            Html.span [
-                prop.custom ("data-testid", "budget-menu-button")
-                // Ohne das wertet das Popover den Mausdruck als Klick außerhalb und öffnete gleich wieder.
-                prop.onMouseDown (fun e -> e.stopPropagation ())
-                prop.children [
-                    Button.view
-                        { Button.defaultProps with
-                            Variant = Button.Ghost
-                            Size = Button.Small
-                            Icon = Some (Icons.ellipsisVertical Icons.MD Icons.Default)
-                            AriaLabel = Some "Weitere Aktionen"
-                            Title = Some "Weitere Aktionen"
-                            AriaExpanded = Some model.MenuOpen
-                            OnClick = fun () -> dispatch ToggleBudgetMenu }
-                ]
-            ]
-            if Viewport.isDesktopViewport () then
-                FilterPopover.viewEnd
-                    { IsOpen = model.MenuOpen; OnClose = close; WidthClassName = FilterPopover.menuWidthClass }
-                    (items false)
-            // Am Handy nur offen gerendert: das zu Sheet trüge sonst einen zweiten Kopf "Budget" und ein zweites
-            // "Schließen" auf der Seite.
-            elif model.MenuOpen then
-                BottomSheet.view
-                    { IsOpen = true; OnClose = close; Title = "Budget"; Subtitle = None; Footer = None }
-                    (items true)
-        ]
-    ]
-
-/// Ohne YNAB der Knopf „Kategorien verwalten“ an der Stelle des Menüs ⋮ (budgeting-px4n7): ab `md` Symbol und
+/// Der Knopf „Kategorien verwalten“ (budgeting-px4n7): ab `md` Symbol und
 /// „Kategorien“, am Handy nur das Symbol mit 48 px wie Historie daneben (`Button.headTool`, budgeting-hv4t8).
 let private manageCategoriesButton (dispatch: Msg -> unit) =
     Button.headTool "budget-categories-button" (Icons.tag Icons.Row) "Kategorien" "Kategorien verwalten" None (fun () ->
         dispatch OpenCategoryAdmin)
 
-/// Zwischen Historie und Monatserster: mit YNAB das Menü ⋮, ohne YNAB der Knopf (`budgetHeadAction`).
-let private headAction (model: Model) (dispatch: Msg -> unit) =
-    match budgetHeadAction model.WithoutYnab with
-    | ManageCategoriesButton -> manageCategoriesButton dispatch
-    | BudgetMenu entries -> budgetMenu entries model dispatch
 
 /// Der Kopf nach der Skizze „Budget-Kopf“ (budgeting-hv4t8, vorher „Auge führen“, budgeting-xq9zb): links `‹ Monat ›`,
 /// am PC daneben der Block Zu verteilen, 16 px weiter der Knopf zur Überziehung (R1), nach freiem Raum rechts Historie,
-/// „Kategorien verwalten“ (mit YNAB das Menü ⋮) und Monatserster, je mit Text. Ab 1440 px eine Zeile; darunter steht der
+/// „Kategorien verwalten“ und Monatserster, je mit Text. Ab 1440 px eine Zeile; darunter steht der
 /// Knopf zur Überziehung in einer zweiten Zeile unter dem Block, links bündig mit ihm (F3), alles andere bleibt in der
 /// ersten, links bündig mit dem Block (beide 4 px eingerückt). Raster ab 768 px, die Spalten bis 1023 px mit 4 px Abstand,
 /// damit der Kopf mit fünfstelligem Zu verteilen bei 768 px nicht überläuft; die Werkzeuge rechts tragen erst ab 1280 px
@@ -217,12 +81,15 @@ let private head (wide: bool) (barStands: bool) (model: Model) (dispatch: Msg ->
     headBar [
         prop.className (
             if wide then
-                "budget-month-bar grid grid-cols-[auto_auto_1fr_auto] min-[1440px]:grid-cols-[auto_auto_auto_1fr_auto] items-start gap-x-1 lg:gap-x-4 gap-y-2 py-1 -mx-1 px-1"
+                "budget-month-bar grid grid-cols-[auto_auto_1fr_auto] min-[1440px]:grid-cols-[auto_auto_auto_1fr] items-start gap-x-1 lg:gap-x-4 gap-y-2 py-1 -mx-1 px-1"
             else "budget-month-bar flex flex-wrap items-center py-2 -mx-1 px-1"
         )
         prop.children [
             // Am PC so hoch wie der Block (58 px, `BudgetHead.rowHeight`): Monat und Knöpfe stehen auf seiner Mitte, auch wenn „YNAB: x“ darunter
             // den Block höher macht.
+            // Ab 1440 px stehen die Werkzeuge rechtsbündig in der letzten, freien Spalte statt hinter einer leeren: so fehlt
+            // eine Lücke von 16 px, und mit fünfstelligen Beträgen und „Kategorien“ mit Text passt der Kopf in die Zeile
+            // (Sweep `budget-kopf-bb-rechnet` @ 1440, ynab-sync-km6rx).
             if wide then
                 Html.div [ prop.className $"col-start-1 row-start-1 flex {BudgetHead.rowHeight} items-center"; prop.children [ headStepper false model dispatch ] ]
                 Html.div [ prop.className "col-start-2 row-start-1"; prop.children [ assignFigure false model dispatch ] ]
@@ -236,12 +103,12 @@ let private head (wide: bool) (barStands: bool) (model: Model) (dispatch: Msg ->
             Html.div [
                 prop.className (
                     if wide then
-                        $"col-start-4 row-start-1 min-[1440px]:col-start-5 flex {BudgetHead.rowHeight} items-center justify-end gap-x-1"
+                        $"col-start-4 row-start-1 flex {BudgetHead.rowHeight} items-center justify-end gap-x-1"
                     else "ml-auto flex items-center"
                 )
                 prop.children [
                     historyButton dispatch
-                    headAction model dispatch
+                    manageCategoriesButton dispatch
                     monthStartButton barStands model dispatch
                 ]
             ]
@@ -351,8 +218,6 @@ let view (pin: InspectorPin option) (factsheetRow: System.Guid -> ReactElement o
             prop.children [
                 PageHeader.screenReaderTitle "Budget"
                 targetsDialog model dispatch
-                // Der Dialog hängt am Menüpunkt: ohne „Targets nach YNAB schreiben“ im Menü kein Dialog.
-                if offersTargetsToYnab (budgetHeadAction model.WithoutYnab) then targetsToYnabDialog model dispatch
                 head wide bar.IsSome model dispatch
                 // Die Zeile Monatserster steht zwischen Kopf und Suche (budgeting-m3x7f, budgeting-xq9zb), am Handy darüber
                 // der Block Zu verteilen.

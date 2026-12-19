@@ -220,11 +220,6 @@ let private returnedTo (form: Form) (editor: CategoryEditor) : Form option =
 let categoryCountText (count: int) : string =
     if count = 1 then "1 Kategorie" else $"{count} Kategorien"
 
-/// Der Satz unter der deaktivierten Zeile: die YNAB-API kann nicht ausblenden (ADR 0088 Punkt 2). Er ist Inhalt, er
-/// bleibt bis zur nächsten Aktion.
-[<Literal>]
-let DeactivatedNotice = "In YNAB noch sichtbar, dort ausblenden."
-
 /// Der Satz des Hinweises, wenn das stille Neuladen der Liste scheiterte.
 [<Literal>]
 let ListStaleText = "Liste nicht neu geladen, sie kann veraltet sein."
@@ -233,10 +228,11 @@ let ListStaleText = "Liste nicht neu geladen, sie kann veraltet sein."
 /// die Klasse ab. Mit `prefers-reduced-motion` steht der Ring so lange ohne Bewegung.
 let markFlashMs = 900
 
-/// Der Satz unter dem Schalter "Aktiv" im Gruppen-Formular (Skizze Version 4, Abschnitt 2, budgeting-nyx75).
+/// Der Satz unter dem Schalter "Aktiv" im Gruppen-Formular (Skizze Version 4, Abschnitt 2, budgeting-nyx75), ohne den
+/// Zusatz zu YNAB (ynab-sync-hvgyk).
 [<Literal>]
 let GroupActiveSwitchText =
-    "Deaktiviert verschwindet sie samt ihren Kategorien aus Auswahl und Budget. Buchungen und Historie bleiben. Nur in BB, YNAB bleibt unverändert."
+    "Deaktiviert verschwindet sie samt ihren Kategorien aus Auswahl und Budget. Buchungen und Historie bleiben."
 
 /// Die Gruppen, die oben auf der Seite stehen und in der Auswahl der Gruppe: die aktiven, in YNABs Folge
 /// (budgeting-nyx75).

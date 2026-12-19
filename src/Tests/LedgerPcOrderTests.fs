@@ -379,13 +379,13 @@ let headerTests =
 
         testCase "„n durchgehen“ steht nur bei n > 0, zwischen „Abrufen“ und „+ Buchung“" <| fun () ->
             let pc (actions: LedgerHeaderAction list) =
-                actions |> List.filter (fun a -> a <> FetchIcon && a <> MirrorIcon)
+                actions |> List.filter (fun a -> a <> FetchIcon)
             Expect.equal
-                (pc (headerActionsFor false false 4))
-                [ MirrorButton; FetchButton; ReviewButton 4; CaptureBooking ]
-                "Jetzt spiegeln, Abrufen, 4 durchgehen, + Buchung"
-            Expect.equal (pc (headerActionsFor false false 0)) [ MirrorButton; FetchButton; CaptureBooking ] "ohne Zu prüfen kein Knopf"
-            Expect.isFalse (headerActionsFor false true 4 |> List.exists (function ReviewButton _ -> true | _ -> false)) "nicht auf „Regeln“"
+                (pc (headerActionsFor false 4))
+                [ FetchButton; ReviewButton 4; CaptureBooking ]
+                "Abrufen, 4 durchgehen, + Buchung"
+            Expect.equal (pc (headerActionsFor false 0)) [ FetchButton; CaptureBooking ] "ohne Zu prüfen kein Knopf"
+            Expect.isFalse (headerActionsFor true 4 |> List.exists (function ReviewButton _ -> true | _ -> false)) "nicht auf „Regeln“"
             Expect.equal (reviewButtonLabel 4) "4 durchgehen" "Text"
 
         testCase "die Zahl kommt in „Alle Konten“ aus dem Kassenbuch, sonst von der Übersicht" <| fun () ->
@@ -393,7 +393,7 @@ let headerTests =
             Expect.equal (headerReviewCount true false 3 7) 7 "Alle Konten, lädt noch"
             Expect.equal (headerReviewCount false true 1 7) 7 "ein Konto: das ganze Kassenbuch"
 
-        testCase "die Zeile unter dem Titel: Konto oder Alle Konten, Saldo, Stand des Spiegels" <| fun () ->
+        testCase "die Zeile unter dem Titel: Konto oder Alle Konten und Saldo" <| fun () ->
             let accounts: LedgerAccountView list =
                 [ { Id = Guid.Parse "0195e900-0000-7000-8000-000000000001"; Name = "Girokonto"; YnabAccountId = None; Closed = false; Kind = LedgerBankAccount; OnBudget = true }
                   { Id = Guid.Parse "0195e900-0000-7000-8000-000000000002"; Name = "Bar"; YnabAccountId = None; Closed = false; Kind = LedgerBankAccount; OnBudget = true } ]
@@ -401,11 +401,11 @@ let headerTests =
                 Success [
                     { AccountId = accounts.[0].Id; Balance = eur 2418.07m }
                     { AccountId = accounts.[1].Id; Balance = eur 244.33m } ]
-            let all = ledgerHeaderLine accounts balances (Some AllAccounts) (Some "Gespiegelt heute 10:12")
-            Expect.equal all { Account = "Alle Konten"; Balance = Some (eur 2662.40m); Mirror = Some "Gespiegelt heute 10:12" } "Alle Konten"
-            let one = ledgerHeaderLine accounts balances (Some (OneAccount accounts.[1].Id)) None
-            Expect.equal one { Account = "Bar"; Balance = Some (eur 244.33m); Mirror = None } "ein Konto"
-            let loading = ledgerHeaderLine accounts Loading (Some AllAccounts) None
+            let all = ledgerHeaderLine accounts balances (Some AllAccounts)
+            Expect.equal all { Account = "Alle Konten"; Balance = Some (eur 2662.40m) } "Alle Konten"
+            let one = ledgerHeaderLine accounts balances (Some (OneAccount accounts.[1].Id))
+            Expect.equal one { Account = "Bar"; Balance = Some (eur 244.33m) } "ein Konto"
+            let loading = ledgerHeaderLine accounts Loading (Some AllAccounts)
             Expect.isNone loading.Balance "beim Laden kein Saldo"
     ]
 

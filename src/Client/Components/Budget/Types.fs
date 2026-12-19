@@ -208,15 +208,6 @@ type TargetCall =
     | TargetIdle
     | TargetSaving of categoryId: System.Guid * month: string * action: TargetAction * origin: TargetOrigin
 
-/// Der einmalige Lauf "Targets nach YNAB schreiben" im Menü ⋮ (budgeting-e2z7v).
-type TargetsToYnabRun =
-    | TargetsToYnabClosed
-    /// Die Bestätigung steht offen.
-    | TargetsToYnabAsking
-    | TargetsToYnabRunning
-    | TargetsToYnabDone of TargetsToYnabReport
-    | TargetsToYnabFailed of message: string
-
 /// Der Filter nach Art in der allgemeinen Historie (budgeting-h7q4v).
 type RunFilter =
     | AllRuns
@@ -490,8 +481,6 @@ type Model = {
     TargetRetryFailed: (System.Guid * string) option
     /// Der Target-Wert im Tab Target leuchtet kurz, nachdem „Erneut senden“ gelang.
     TargetFlash: AvailableFlash
-    /// Der einmalige Lauf "Targets nach YNAB schreiben" (budgeting-e2z7v).
-    TargetsToYnab: TargetsToYnabRun
     /// Die gewählte Kategorie. Filter und Suche wirken nur auf die Liste, sie bleibt gewählt.
     Selected: SelectedCategory option
     /// Der Tab des Inspektors. Bleibt bei Kategorie- und Monatswechsel stehen.
@@ -522,8 +511,6 @@ type Model = {
     /// Zählt das Öffnen der Vorschau von Targets anwenden (budgeting-gvajj): nur die Antwort der jüngsten Öffnung
     /// füllt den Dialog.
     TargetsPreviewGeneration: int
-    /// Das Menü ⋮ im Seitenkopf ist offen (budgeting-pscgb).
-    MenuOpen: bool
     /// Die Seite Kategorien `#/budget/categories` (budgeting-pscgb). Liegt auf der Budget-Seite wie
     /// `GeneralHistory`.
     CategoryAdmin: Components.Budget.Categories.Model
@@ -557,9 +544,6 @@ type Model = {
     /// wenn keiner läuft. Solange einer läuft, deckt die Erklärung nicht (`Month.explanationCoverMonth`), und Feld und andere
     /// Bewegungen sind gesperrt wie bei `BalancePending`.
     CoverPending: AssignManyCall option
-    /// BB läuft ohne YNAB (ynab-sync-hvgyk): der Root setzt es aus seinen Einstellungen (`WithoutYnabSince`), vor dem
-    /// Laden und nach einem Ladefehler `false`. Seite, Historie und Kategorien blenden damit ihre YNAB-Texte aus.
-    WithoutYnab: bool
 }
 
 type Msg =
@@ -790,20 +774,11 @@ type Msg =
     | AskRemoveCheckTarget
     | ConfirmRemoveCheckTarget
     | CancelRemoveCheckTarget
-    /// Der Knopf ⋮ im Seitenkopf: das Menü öffnen oder schließen (budgeting-pscgb).
-    | ToggleBudgetMenu
-    | CloseBudgetMenu
-    /// "Kategorien verwalten" im Menü.
+    /// Der Knopf „Kategorien verwalten“ im Seitenkopf.
     | OpenCategoryAdmin
     /// "Erneut senden" am Hinweis "Nicht in YNAB" des Targets (budgeting-e2z7v).
     | RetryTargetToYnab of categoryId: System.Guid
     | TargetToYnabRetried of categoryId: System.Guid * Result<unit, string>
-    /// "Targets nach YNAB schreiben" im Menü: die Bestätigung öffnen.
-    | AskWriteAllTargets
-    | ConfirmWriteAllTargets
-    | AllTargetsWritten of Result<TargetsToYnabReport, string>
-    /// Bestätigung abbrechen oder den Bericht schließen.
-    | CloseWriteAllTargets
     /// Nachrichten der Seite Kategorien.
     | CategoryAdminMsg of Components.Budget.Categories.Msg
     /// „Neu laden“ am Hinweis „nicht neu gelesen“ unter „Zu verteilen“: Beträge und, falls offen, Monate neu lesen.
@@ -859,35 +834,13 @@ type ExternalMsg =
     /// „Im Kassenbuch zeigen“ im Report.
     | ShowUncategorizedInLedger of month: string
 
-/// Die Einträge des Menüs ⋮ im Seitenkopf (budgeting-pscgb).
-type BudgetMenuEntry =
-    | ManageCategories
-    | WriteTargetsToYnab
+/// Der Leerzustand eines Monats ohne sichtbare Kategorie.
+[<Literal>]
+let NoCategoriesText = "Für diesen Monat gibt es keine sichtbaren Kategorien."
 
-/// Was im Kopf der Budget-Seite zwischen Historie und Monatserster steht. Mit YNAB das Menü ⋮ mit seinen Einträgen.
-/// Ohne YNAB (budgeting-px4n7) bliebe dort nur „Kategorien verwalten“, darum steht an der Stelle des Menüs ein Knopf;
-/// „Targets nach YNAB schreiben“ fehlt, und mit ihm der Dialog (ynab-sync-hvgyk).
-type BudgetHeadAction =
-    | ManageCategoriesButton
-    | BudgetMenu of BudgetMenuEntry list
-
-let budgetHeadAction (withoutYnab: bool) : BudgetHeadAction =
-    if withoutYnab then ManageCategoriesButton else BudgetMenu [ ManageCategories; WriteTargetsToYnab ]
-
-/// Steht „Targets nach YNAB schreiben“ im Kopf? Nur dann gibt es den Dialog dazu.
-let offersTargetsToYnab (action: BudgetHeadAction) : bool =
-    match action with
-    | BudgetMenu entries -> List.contains WriteTargetsToYnab entries
-    | ManageCategoriesButton -> false
-
-/// Der Leerzustand eines Monats ohne sichtbare Kategorie; ohne YNAB (ynab-sync-hvgyk) ohne „YNAB liefert“.
-let noCategoriesText (withoutYnab: bool) : string =
-    if withoutYnab then "Für diesen Monat gibt es keine sichtbaren Kategorien."
-    else "YNAB liefert für diesen Monat keine sichtbaren Kategorien."
-
-/// Der Satz, solange „Targets anwenden“ läuft; ohne YNAB (ynab-sync-hvgyk) ohne „nach YNAB“.
-let applyingText (withoutYnab: bool) : string =
-    if withoutYnab then "Wird angewendet …" else "Schreibe nach YNAB ..."
+/// Der Satz, solange „Targets anwenden“ läuft.
+[<Literal>]
+let ApplyingText = "Wird angewendet …"
 
 let init () : Model =
     { Frame = NotAsked
@@ -914,7 +867,6 @@ let init () : Model =
       TargetYnabRetry = None
       TargetRetryFailed = None
       TargetFlash = { Count = 0; On = false }
-      TargetsToYnab = TargetsToYnabClosed
       Selected = None
       Tab = MoneyTab
       GeneralHistory = { Rows = NotAsked; Filter = AllRuns; FilterChoiceOpen = false; Expanded = Set.empty; ReturnPending = false; Generation = 0 }
@@ -927,7 +879,6 @@ let init () : Model =
       MonthStartCheck = NotAsked
       MonthStartCheckGeneration = 0
       TargetsPreviewGeneration = 0
-      MenuOpen = false
       CategoryAdmin = Components.Budget.Categories.init ()
       SheetLine = None
       AvailableFlash = { Count = 0; On = false }
@@ -941,5 +892,4 @@ let init () : Model =
       BalancePending = None
       Explanation = None
       CoverCalls = 0
-      CoverPending = None
-      WithoutYnab = false }
+      CoverPending = None }

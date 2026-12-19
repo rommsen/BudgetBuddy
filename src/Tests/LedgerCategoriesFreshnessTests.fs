@@ -244,13 +244,8 @@ let private expense : LedgerEntryView =
 
 let private settingsWithBudget : AppSettingsView =
     { Comdirect = None
-      Ynab =
-        Some
-            { HasToken = true
-              DefaultBudgetId = Some (YnabBudgetId "pfhdq-budget")
-              DefaultAccountId = None
-              QuickAddAccountId = None }
-      Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 }; Ing = None; WithoutYnabSince = None }
+      DefaultAccountId = None; QuickAddAccountId = None
+      Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 }; Ing = None }
 
 let private loadedStamp = DateTime(2026, 11, 19, 9, 0, 0)
 

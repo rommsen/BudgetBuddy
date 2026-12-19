@@ -191,16 +191,16 @@ let buildingBlockTests =
 
         testCase "Hinweis „Payee nicht in YNAB“ mit Grund und Erneut senden, als eigene Leiste nach dem Betrag" <| fun () ->
             let failing = { entryOf 1 with PayeeWriteBackFailure = Some "Keine Verbindung zu YNAB" }
-            let notice = Components.Ledger.View.detailNoticeWithPayee false None None None None None None NotAsked failing |> Option.get
+            let notice = Components.Ledger.View.detailNoticeWithPayee None None None None None None NotAsked failing |> Option.get
             match notice with
             | Components.Ledger.View.PayeeNotice (hint, false) ->
                 Expect.equal (hint.Title, hint.Reason, hint.RetryLabel) ("Payee nicht in YNAB", "Keine Verbindung zu YNAB", Some "Erneut senden") "Leiste"
             | other -> failtest $"erwartet PayeeNotice, war {other}"
             Expect.equal (Components.Ledger.View.detailNoticeActionMsg failing.Id notice) (Some (StartRetryPayee failing.Id)) "Erneut senden"
-            match Components.Ledger.View.detailNoticeWithPayee false None None None None None None NotAsked { failing with AmountWriteBackFailure = Some "x" } with
+            match Components.Ledger.View.detailNoticeWithPayee None None None None None None NotAsked { failing with AmountWriteBackFailure = Some "x" } with
             | Some (Components.Ledger.View.AmountNotice _) -> ()
             | other -> failtest $"der Betrag hat Vorrang, war {other}"
-            Expect.isNone (Components.Ledger.View.detailNoticeWithPayee false None None None None None None NotAsked (entryOf 1)) "ohne Fehlschlag keine Leiste"
+            Expect.isNone (Components.Ledger.View.detailNoticeWithPayee None None None None None None NotAsked (entryOf 1)) "ohne Fehlschlag keine Leiste"
 
         testCase "Toast Rückgängig wird zur Nachricht StartUndoPayee" <| fun () ->
             match State.toastActionMsg (UndoPayee (idOf 1, Some "REWE SAGT DANKE 4711")) with
@@ -387,7 +387,7 @@ let reducerTests =
             | ShowToast (_, ToastWarning) -> ()
             | other -> failtest $"Detail zu: erwartet Warn-Toast, war {other}"
             let failed, _, _ = run (PayeeRetried (idOf 1, Error "Netz")) model
-            match Components.Ledger.View.detailNoticeWithPayee false None None None None None (failed.PayeeRows |> Map.tryFind (idOf 1)) NotAsked (rowOf 1 failed) with
+            match Components.Ledger.View.detailNoticeWithPayee None None None None None (failed.PayeeRows |> Map.tryFind (idOf 1)) NotAsked (rowOf 1 failed) with
             | Some (Components.Ledger.View.PayeeNotice (hint, _)) -> Expect.equal hint.Reason "Netz" "der Befehlsfehler steht in der Leiste"
             | other -> failtest $"{other}"
 

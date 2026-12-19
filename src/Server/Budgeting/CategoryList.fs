@@ -482,12 +482,6 @@ let upsertInTransaction (conn: SqliteConnection) (tx: SqliteTransaction) (groups
         )
         |> ignore
 
-/// Setzt YNABs Merkmal „ausgeblendet“ für alle Gruppen und Kategorien der Liste auf 0, in der Transaktion `tx` des
-/// Aufrufers (Umschalten auf „ohne YNAB“, ynab-sync-f21nv). Danach filtert keine Stelle mehr nach dem Merkmal.
-let clearHiddenInYnabInTransaction (conn: SqliteConnection) (tx: SqliteTransaction) : unit =
-    conn.Execute("UPDATE budget_category_list_groups SET hidden_in_ynab = 0 WHERE hidden_in_ynab <> 0", null, tx) |> ignore
-    conn.Execute("UPDATE budget_category_list_categories SET hidden_in_ynab = 0 WHERE hidden_in_ynab <> 0", null, tx) |> ignore
-
 /// `upsertInTransaction` in einer eigenen Transaktion.
 let upsertOn (conn: SqliteConnection) (rows: ListedGroup list * ListedCategory list) : unit =
     if conn.State <> Data.ConnectionState.Open then

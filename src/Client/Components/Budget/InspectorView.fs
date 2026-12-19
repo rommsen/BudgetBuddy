@@ -266,7 +266,7 @@ let private targetStatus (category: BudgetCategory) =
 /// (nicht, wenn BB ohne YNAB läuft).
 /// Was erscheint, sagt `targetYnabHints`.
 let private targetYnabView (model: Model) (category: BudgetCategory) (dispatch: Msg -> unit) =
-    let hints = Components.Budget.TargetEdit.targetYnabHints model.WithoutYnab category
+    let hints = Components.Budget.TargetEdit.targetYnabHints category
     Html.div [
         prop.custom ("data-testid", "target-ynab")
         prop.className "flex flex-col gap-1"
@@ -308,8 +308,6 @@ let private targetYnabView (model: Model) (category: BudgetCategory) (dispatch: 
             | None -> ()
             for gap in hints.Gaps do
                 Html.p [ prop.key gap; prop.className ListRoles.muted; prop.text gap ]
-            if hints.NotSnoozed then
-                Html.p [ prop.className ListRoles.muted; prop.text TargetNotSnoozedText ]
         ]
     ]
 

@@ -36,7 +36,7 @@ let private category (id: Guid) (state: TargetYnabState option) : BudgetCategory
       Deactivated = None
       CarryoverInYnab = None; ActivityInYnab = None }
 
-let private notInYnab = Some { NotInYnab = Some "Rate-Limit"; Gaps = [] }
+let private notInYnab : TargetYnabState option = Some { NotInYnab = Some "Rate-Limit"; Gaps = [] }
 
 let private pageWith (categories: BudgetCategory list) : Model =
     { Components.Budget.Types.init () with
@@ -58,32 +58,18 @@ let private sends (msg: Msg) (model: Model) : bool =
 let private hintTests =
     testList "Targets nach YNAB im Client: Hinweise am Target" [
         testCase "Nicht in YNAB steht mit Grund aus dem Zustand der Kategorie" <| fun () ->
-            let hints = targetYnabHints false (category tripId notInYnab)
+            let hints = targetYnabHints (category tripId notInYnab)
             Expect.equal hints.NotInYnab (Some "Rate-Limit") "Grund"
             Expect.isEmpty hints.Gaps "keine Lücken"
 
         testCase "In YNAB ohne Wochentag erscheint aus den Lücken" <| fun () ->
-            let hints = targetYnabHints false (category tripId (Some { NotInYnab = None; Gaps = [ WeekdayMissing ] }))
+            let hints = targetYnabHints (category tripId (Some ({ NotInYnab = None; Gaps = [ WeekdayMissing ] } : TargetYnabState)))
             Expect.equal hints.Gaps [ "In YNAB ohne Wochentag" ] "Lücke"
             Expect.isNone hints.NotInYnab "in YNAB"
 
-        testCase "In YNAB nicht gesnoozt erscheint nur an einem pausierten Target" <| fun () ->
-            let paused = { category tripId None with Pause = Some PausedInBb }
-            Expect.isTrue (targetYnabHints false paused).NotSnoozed "pausiert"
-            Expect.isFalse (targetYnabHints false (category tripId None)).NotSnoozed "nicht pausiert"
-            Expect.isFalse (targetYnabHints false { paused with Target = None }).NotSnoozed "ohne Target"
-            Expect.equal TargetNotSnoozedText "In YNAB nicht gesnoozt" "Wortlaut"
-
-        // Bug budgeting-wjcqg: Der Hinweis hing nur an Target und Pause und stand deshalb auch ohne YNAB an jedem
-        // pausierten Target.
-        testCase "Läuft BB ohne YNAB, steht an einem pausierten Target kein Hinweis zum Snooze in YNAB" <| fun () ->
-            let paused = { category tripId None with Pause = Some PausedInBb }
-            Expect.isFalse (targetYnabHints true paused).NotSnoozed "ohne YNAB"
-            Expect.isTrue (targetYnabHints false paused).NotSnoozed "mit YNAB"
-
         testCase "Ohne Zustand gibt es keinen Hinweis" <| fun () ->
-            let hints = targetYnabHints false (category tripId None)
-            Expect.equal (hints.NotInYnab, hints.Gaps, hints.NotSnoozed) (None, [], false) "nichts"
+            let hints = targetYnabHints (category tripId None)
+            Expect.equal (hints.NotInYnab, hints.Gaps) (None, []) "nichts"
     ]
 
 let private retryTests =
@@ -164,42 +150,5 @@ let private retryTests =
             Expect.equal (ok.SheetLine |> Option.map (fun l -> l.Tone, l.Text)) (Some (LineOk, "Target in YNAB geschrieben")) "grün im Sheet"
     ]
 
-let private report : TargetsToYnabReport =
-    { Lines =
-        [ { CategoryId = Guid.NewGuid(); CategoryName = "A"; Outcome = GoalAlreadyInYnab }
-          { CategoryId = Guid.NewGuid(); CategoryName = "B"; Outcome = GoalWritten [] }
-          { CategoryId = Guid.NewGuid(); CategoryName = "C"; Outcome = GoalWritten [ WeekdayMissing ] }
-          { CategoryId = Guid.NewGuid(); CategoryName = "D"; Outcome = GoalWriteFailed "Rate-Limit" }
-          { CategoryId = Guid.NewGuid(); CategoryName = "E"; Outcome = GoalNotAttempted } ]
-      RateLimited = true }
-
-let private runTests =
-    testList "Targets nach YNAB im Client: einmaliger Lauf" [
-        testCase "Erst bestätigen, dann einmal senden; die Antwort zeigt den Bericht und liest den Monat neu" <| fun () ->
-            let page = { pageWith [ category tripId None ] with MenuOpen = true }
-            let asking = step AskWriteAllTargets page
-            Expect.equal asking.TargetsToYnab TargetsToYnabAsking "Bestätigung"
-            Expect.isFalse asking.MenuOpen "Menü zu"
-            Expect.isFalse (sends ConfirmWriteAllTargets page) "ohne Bestätigung kein Senden"
-            Expect.isTrue (sends ConfirmWriteAllTargets asking) "sendet"
-            let running = step ConfirmWriteAllTargets asking
-            Expect.isFalse (sends ConfirmWriteAllTargets running) "kein zweites Senden"
-            Expect.equal (step CloseWriteAllTargets running).TargetsToYnab TargetsToYnabRunning "läuft bleibt sichtbar"
-            Expect.equal (step AskWriteAllTargets running).TargetsToYnab TargetsToYnabRunning "kein neuer Lauf"
-            let done', cmd, _ = update (AllTargetsWritten (Ok report)) running
-            Expect.equal done'.TargetsToYnab (TargetsToYnabDone report) "Bericht"
-            Expect.isNonEmpty cmd "Monat neu lesen"
-            Expect.equal (step CloseWriteAllTargets done').TargetsToYnab TargetsToYnabClosed "geschlossen"
-            Expect.equal (step (AllTargetsWritten (Error "kaputt")) running).TargetsToYnab (TargetsToYnabFailed "kaputt") "Fehler"
-
-        testCase "Der Bericht nach Gruppen: Geschrieben, Mit Abweichung, Fehlgeschlagen, Nicht versucht" <| fun () ->
-            let groups = targetsToYnabGroups report
-            Expect.equal groups.Written [ "B" ] "geschrieben"
-            Expect.equal groups.WithGaps [ "C", [ "In YNAB ohne Wochentag" ] ] "mit Abweichung"
-            Expect.equal groups.Failed [ "D", "Rate-Limit" ] "fehlgeschlagen"
-            Expect.equal groups.NotAttempted [ "E" ] "offen"
-            Expect.equal groups.Unchanged 1 "schon gleich"
-    ]
-
 [<Tests>]
-let tests = testList "Targets nach YNAB im Client" [ hintTests; retryTests; runTests ]
+let tests = testList "Targets nach YNAB im Client" [ hintTests; retryTests ]

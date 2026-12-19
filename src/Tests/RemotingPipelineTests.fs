@@ -49,7 +49,8 @@ let remotingInterfaces () : (string * string list) list =
 let private pipelineCalls : Map<string, HttpMethod * string * string option> =
     Map.ofList [
         "SettingsApi", (HttpMethod.Post, "/api/SettingsApi/getSettings", Some "[]")
-        "YnabApi", (HttpMethod.Post, "/api/YnabApi/getBudgets", Some "[]")
+        // ynab-sync-km6rx: Kategorien der Picker und Konto-Einstellungen, ohne Einrichtung lesbar.
+        "BookingSettingsApi", (HttpMethod.Post, "/api/BookingSettingsApi/getCategories", Some "[]")
         "RulesApi", (HttpMethod.Post, "/api/RulesApi/getAllRules", Some "[]")
         "SyncApi", (HttpMethod.Post, "/api/SyncApi/getSyncHistory", Some "[3]")
         "LedgerApi", (HttpMethod.Post, "/api/LedgerApi/getLedgerAccounts", Some "[]")
@@ -113,15 +114,6 @@ let pipelineTests =
                             true
                         with _ -> false
                     Expect.isTrue parsed $"{name}: Rumpf ist kein JSON: {body}")
-
-        // ynab-sync-f21nv: das Umschalten auf „ohne YNAB“ läuft durch denselben Host. Ohne Token scheitert der letzte
-        // Spiegel-Lauf vor jedem Netzaufruf, die Antwort ist JSON mit dem Grund, nichts ist umgeschaltet.
-        testCase "leaveYnab antwortet über Api.webApp mit fachlicher Meldung" <| fun () ->
-            withTestHost (fun client ->
-                let status, answer = send client (HttpMethod.Post, "/api/SettingsApi/leaveYnab", Some "[true]")
-                Expect.equal status 200 $"Status, Antwort {answer}"
-                Expect.stringContains answer "Error" "fachlicher Fehler im Rumpf"
-                Expect.stringContains answer "Kein YNAB-Token hinterlegt" "Grund des Spiegels")
 
         // budgeting-ffjk9: das Nachziehen der Budget-Seite und der Übersicht läuft durch denselben Host. Ein ungültiger
         // Monat endet an der Grenze, ohne Settings und YNAB, als JSON mit fachlicher Meldung.

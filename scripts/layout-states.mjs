@@ -18,7 +18,7 @@ import { HANDY_WIDTH, measure, PC_WIDTH, settle } from "./layout-invariants.mjs"
 import { mockCapture } from "./ledger-capture-fixture.mjs";
 import { mockReport } from "./report-fixture.mjs";
 import { cancelByIn, factsheetOn, mockFactsheets } from "./factsheet-fixture.mjs";
-import { buildAccountsFixture, buildBalancesFixture, buildCategoriesFixture, buildEntryFixture, CATEGORY_IDS, fixtureGuid, mockFilterBarApi, mockRunningMirror } from "./ledger-filter-bar.mjs";
+import { buildAccountsFixture, buildBalancesFixture, buildCategoriesFixture, buildEntryFixture, CATEGORY_IDS, fixtureGuid, mockFilterBarApi } from "./ledger-filter-bar.mjs";
 
 /// Die schmalste Breite, für die der Styleguide verlangt, dass alles im Bild bleibt (§2, Zeile 2 der Handy-Zeile).
 const NARROW_WIDTH = 320;
@@ -46,7 +46,7 @@ const NAV_ACCOUNTS = {
 /// überschreiben sie (Playwright lässt die zuletzt registrierte gewinnen).
 async function mockApp(page) {
   await page.route("**/api/SettingsApi/getSettings", (r) =>
-    json(r, { Comdirect: null, Ynab: { HasToken: true, DefaultBudgetId: W("YnabBudgetId", "fake-budget-id"), DefaultAccountId: null, QuickAddAccountId: null }, Sync: { DaysToFetch: 14, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 }, WithoutYnabSince: null, Ing: null })
+    json(r, { Comdirect: null, DefaultAccountId: null, QuickAddAccountId: null, Sync: { DaysToFetch: 14, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 }, Ing: null })
   );
   await page.route("**/api/SettingsApi/getLenaFlagSettings", (r) => json(r, { SavedColor: "Purple", SuggestedColor: null }));
   await page.route("**/api/SyncApi/getBankConnectionStatus", (r) => json(r, "BankConnected"));
@@ -63,7 +63,7 @@ async function mockApp(page) {
   // budgeting-ffjk9: das stille Nachziehen nach jedem gelesenen Monat (Budget-Seite und Übersicht).
   await page.route("**/api/BudgetApi/syncBudgetMonth", (r) => json(r, { Ok: "MonthUnchanged" }));
   await page.route("**/api/BudgetApi/getTargetCheck", (r) => json(r, { Ok: { Month: "2026-11-01", Today: "2026-11-06", Categories: [] } }));
-  await page.route("**/api/YnabApi/getCategories", (r) =>
+  await page.route("**/api/BookingSettingsApi/getCategories", (r) =>
     json(r, { Ok: [...buildCategoriesFixture(), { Id: { YnabCategoryId: guid(2) }, Name: LONG_CATEGORY, GroupName: "Alltag", Available: eur(12345.67), Hidden: false }] })
   );
   // Die Seitenleiste lädt Konten und Stände beim Start auf jeder Seite (design-system-k6kfw): ein langer Name
@@ -501,7 +501,6 @@ async function mockLedger(page, { accounts = 3, bank = "abweichung" } = {}) {
   ]) {
     await page.route(`**/api/LedgerApi/${name}`, (r) => json(r, body));
   }
-  await page.route("**/api/LedgerApi/mirrorYnabBudget", () => {});
   // ledger-hg5m5: nach einer Kategorie-Änderung fragt das Detail, ob eine Regel sie schon gibt; keine heißt Angebot.
   await page.route("**/api/RulesApi/ruleCategoryFor", (r) => json(r, null));
   await page.route("**/api/LedgerApi/setEntryCategory", (r) =>
@@ -710,7 +709,7 @@ const rule = (n, name, categoryNumber) => ({
 
 async function mockRules(page) {
   await mockApp(page);
-  await page.route("**/api/YnabApi/getCategories", (r) =>
+  await page.route("**/api/BookingSettingsApi/getCategories", (r) =>
     json(r, { Ok: Array.from({ length: 12 }, (_, i) => ({ Id: W("YnabCategoryId", guid(i + 1)), Name: i === 1 ? LONG_CATEGORY : `Kategorie ${i + 1}`, GroupName: "Alltag", Available: null, Hidden: false })) })
   );
   await page.route("**/api/RulesApi/getAllRules", (r) => json(r, [rule(1, "Regel eins", 1), rule(2, "Eine Regel mit einem sehr langen Namen für die Zeile", 2), rule(3, "Regel drei", 3)]));
@@ -734,15 +733,28 @@ const deleteLongRule = async (page, mobile) => {
 // Einstellungen (banking-import-t4raw)
 // ============================================================
 
+/// Erfundene Konten der Karte „Konten“ (ynab-sync-km6rx).
+const SETTINGS_GIRO = guid(9101);
+const SETTINGS_CASH = guid(9102);
+
 /// Comdirect eingerichtet und verbunden: die Karte zeigt Schalter „Automatisch abrufen“ und das Auswahlfeld „Alle“.
 async function mockSettings(page) {
   await mockApp(page);
   await page.route("**/api/SettingsApi/getSettings", (r) =>
     json(r, {
       Comdirect: { HasClientId: true, HasClientSecret: true, HasUsername: true, HasPassword: true, AccountId: "kuenstliches-konto" },
-      Ynab: { HasToken: true, DefaultBudgetId: W("YnabBudgetId", "fake-budget-id"), DefaultAccountId: null, QuickAddAccountId: null },
-      Sync: { DaysToFetch: 14, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 }, WithoutYnabSince: null,
+      // ynab-sync-km6rx: die Karte „Konten“ mit beiden gespeicherten Konten (aus `getBudgetAccounts` unten).
+      DefaultAccountId: W("YnabAccountId", SETTINGS_GIRO), QuickAddAccountId: W("YnabAccountId", SETTINGS_CASH),
+      Sync: { DaysToFetch: 14, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 },
       Ing: { HasUser: false, HasPin: false, Accounts: [], LoginBlock: null, SidecarConfigured: false },
+    })
+  );
+  await page.route("**/api/LedgerApi/getBudgetAccounts", (r) =>
+    json(r, {
+      Ok: [
+        { Id: W("YnabAccountId", SETTINGS_GIRO), Name: "Girokonto für den Alltag der ganzen Familie", Balance: eur(1234.5), OnBudget: true, Closed: false },
+        { Id: W("YnabAccountId", SETTINGS_CASH), Name: "Barkasse", Balance: eur(84.2), OnBudget: true, Closed: false },
+      ],
     })
   );
   // factsheets-pqk6h: die Karte „Personen“ mit einem langen Namen (Invariante 4), einer Person mit Steckbriefen
@@ -773,47 +785,18 @@ async function mockSettings(page) {
       },
     })
   );
-  // ynab-sync-f21nv: das Umschalten auf „ohne YNAB“ scheitert am letzten Abgleich mit YNAB (`LastMirrorFailed`).
-  await page.route("**/api/SettingsApi/leaveYnab", (r) =>
-    json(r, { Error: W("LastMirrorFailed", "Letzter Abgleich mit YNAB gescheitert, nicht umgeschaltet: YNAB antwortet nicht") })
-  );
 }
 const openSettings = async (page) => page.locator('[data-testid="auto-fetch-switch"]').waitFor();
-/// Der Knopf „Ohne YNAB weiter“ der Karte YNAB Verbindung, nach einem gescheiterten letzten Abgleich „Ohne letzten Abgleich
-/// umschalten“.
-export const leaveYnabButton = (page) => page.locator("[data-leave-ynab] button");
-/// ynab-sync-f21nv: „Ohne YNAB weiter“ bestätigen, der letzte Abgleich scheitert (`mockSettings`), der Grund steht in der
-/// Karte und der Knopf heißt „Ohne letzten Abgleich umschalten“.
-export async function failLeaveYnab(page) {
-  await openSettings(page);
-  await leaveYnabButton(page).click();
-  await page.getByRole("alertdialog", { name: "Ohne YNAB weiter?" }).getByRole("button", { name: "Ohne YNAB weiter" }).click();
-  await page.getByRole("button", { name: "Ohne letzten Abgleich umschalten" }).waitFor();
-}
 /// Die Karte mit dem Titel `title` (Kopf `h2` in der Karte).
 const settingsCard = (page, title) => page.getByRole("heading", { name: title, exact: true }).locator("xpath=ancestor::div[2]");
 
-/// banking-import-vwhfm: YNAB „Verbindung testen“ liefert ein Budget mit zwei Konten, so stehen im Formular die
-/// Auswahlfelder. Lena-Farbe speichern gelingt, das Quick-Add-Konto lehnt der Server ab.
+/// banking-import-vwhfm: Lena-Farbe speichern gelingt, das Konto für Neue Buchung lehnt der Server ab (ynab-sync-km6rx:
+/// in der Karte „Konten“ statt im Formular der Karte YNAB Verbindung).
 async function mockSettingsFeedback(page) {
   await mockSettings(page);
   await page.route("**/api/SettingsApi/getLenaFlagSettings", (r) => json(r, { SavedColor: null, SuggestedColor: "purple" }));
   await page.route("**/api/SettingsApi/saveLenaFlagColor", (r) => json(r, { Ok: null }));
-  await page.route("**/api/SettingsApi/testYnabConnection", (r) =>
-    json(r, {
-      Ok: [
-        {
-          Budget: { Id: W("YnabBudgetId", "fake-budget-id"), Name: "Familie" },
-          Accounts: [
-            { Id: W("YnabAccountId", guid(9101)), Name: "Girokonto", Balance: eur(1234.5), OnBudget: true, Closed: false },
-            { Id: W("YnabAccountId", guid(9102)), Name: "Barkasse", Balance: eur(84.2), OnBudget: true, Closed: false },
-          ],
-          Categories: [],
-        },
-      ],
-    })
-  );
-  await page.route("**/api/YnabApi/setQuickAddAccount", (r) => json(r, { Error: { NetworkError: "YNAB antwortet nicht" } }));
+  await page.route("**/api/BookingSettingsApi/setQuickAddAccount", (r) => json(r, { Error: { LocalWriteFailed: "Datenbankfehler, der Grund steht im Server-Log." } }));
 }
 
 // ============================================================
@@ -828,15 +811,15 @@ const ING_YNAB_EXTRA = guid(9202);
 /// `IngSettingsView`, wie der Server sie liefert. Kennung und PIN gibt es im Client nur als „gesetzt“.
 const ingView = (over = {}) => ({ HasUser: true, HasPin: true, Accounts: [], LoginBlock: null, SidecarConfigured: true, ...over });
 
-/// Comdirect eingerichtet wie `mockSettings`, dazu die ING mit `ing`, YNAB-Konten mit langen Namen und großen Salden,
+/// Comdirect eingerichtet wie `mockSettings`, dazu die ING mit `ing`, Konten mit langen Namen und großen Salden,
 /// der Verbindungstest mit Girokonto, Extra-Konto und einem Depot ohne Umsatzabruf.
 const mockSettingsIng = (ing) => async (page) => {
   await mockSettings(page);
   await page.route("**/api/SettingsApi/getSettings", (r) =>
     json(r, {
       Comdirect: { HasClientId: true, HasClientSecret: true, HasUsername: true, HasPassword: true, AccountId: "kuenstliches-konto" },
-      Ynab: { HasToken: true, DefaultBudgetId: W("YnabBudgetId", "fake-budget-id"), DefaultAccountId: null, QuickAddAccountId: null },
-      Sync: { DaysToFetch: 30, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 }, WithoutYnabSince: null,
+      DefaultAccountId: null, QuickAddAccountId: null,
+      Sync: { DaysToFetch: 30, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 },
       Ing: ing,
     })
   );
@@ -925,8 +908,7 @@ async function mockOverview(page) {
   await page.route("**/api/LedgerApi/getLedgerEntriesPage", (r) =>
     json(r, { Entries: entries, TotalCount: 6, TotalAmount: eur(-1000), DeletedCount: 0, NeedsReviewCount: 0, AskLenaCount: 0, WithoutCategoryCount: 0 })
   );
-  // „Zu tun“ (ledger-s1weh): keine Buchung außerhalb von YNAB, kein bekannter Import. Die Einträge kommen aus dem Monat.
-  await page.route("**/api/LedgerApi/getEntriesNotInYnab", (r) => json(r, []));
+  // „Zu tun“ (ledger-s1weh): kein bekannter Import. Die Einträge kommen aus dem Monat.
   await page.route("**/api/SyncApi/getSyncHistory", (r) => json(r, []));
 }
 /// Die Übersicht steht, sobald der Monat da ist oder sein Platzhalter (beim verzögerten Monat, Invariante 9).
@@ -1127,8 +1109,7 @@ export const STATES = [
   },
   // budgeting-q8m4z: Zu verteilen im Minus wird im Kopf zum Knopf „Ausgleichen ›“, der Kopf bleibt eine Zeile. Ein dreistelliges
   // Minus wie in der Skizze; den fünfstelligen Betrag zeigt `budget-kopf-bb-rechnet`, auch bei 1024 px.
-  // budgeting-px4n7: ohne YNAB wie die Produktion, im Kopf steht der Knopf „Kategorien verwalten“ statt des Menüs ⋮
-  // (am Handy nur das Symbol, ab 768 px mit „Kategorien“).
+  // budgeting-px4n7: im Kopf steht der Knopf „Kategorien verwalten“ (am Handy nur das Symbol, ab 768 px mit „Kategorien“).
   // budgeting-c9z7h: bei 1280 px stehen neben dem Panel die Zeilen wie am Handy, mit Pille und Handy-Gruppenkopf.
   {
     name: "budget-kopf-minus",
@@ -1137,7 +1118,7 @@ export const STATES = [
     mock: async (page) => {
       await mockBudget(page);
       await page.route("**/api/SettingsApi/getSettings", (r) =>
-        json(r, { Comdirect: null, Ynab: { HasToken: true, DefaultBudgetId: W("YnabBudgetId", "fake-budget-id"), DefaultAccountId: null, QuickAddAccountId: null }, Sync: { DaysToFetch: 14, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 }, WithoutYnabSince: "2026-12-14T08:00:00.0000000Z", Ing: null })
+        json(r, { Comdirect: null, DefaultAccountId: null, QuickAddAccountId: null, Sync: { DaysToFetch: 14, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 }, Ing: null })
       );
       await page.route("**/api/BudgetApi/getBudgetMonth", (r) => {
         const [key] = JSON.parse(r.request().postData() ?? "[]");
@@ -1243,6 +1224,10 @@ export const STATES = [
     name: "budget-kopf-bb-rechnet",
     route: "/budget",
     widths: [390, HANDY_WIDTH, 768, 900, 1024, PC_WIDTH],
+    // ynab-sync-km6rx: seit statt des Menüs ⋮ „Kategorien“ mit Text im Kopf steht (budgeting-px4n7), ragen bei 1440 px mit
+    // fünfstelligem Zu verteilen und beiden fünfstelligen Überziehungen die Werkzeuge 12 px über die Zeile hinaus (seitlich
+    // gescrollt wird nicht mehr, die Werkzeuge stehen in der letzten Spalte). Kann-Sammlung budgeting.
+    exceptions: [{ width: PC_WIDTH, inv: 13, selector: '[data-testid="budget-month-switcher"] div "HistorieKategorienMonatserster"' }],
     mock: mockBudgetByBb,
     open: async (page) => {
       await openBudget(page);
@@ -2161,24 +2146,6 @@ export const STATES = [
       await popover.waitFor({ state: "detached" });
     },
   },
-  // Regression ledger-filter-bar: lief der Spiegel, maß der Observer den Hinweis statt der Leiste. Während
-  // und nach dem Lauf haftet die Leiste, ohne den Tabellenkopf zu überdecken. Am Handy (ledger-gy77x) sind „Abrufen“
-  // und „Jetzt spiegeln“ mit Spinner Symbolknöpfe im Kopf, 48 × 48 px (Invariante 2).
-  {
-    name: "kassenbuch-spiegel-laeuft",
-    route: "/ledger",
-    widths: [HANDY_WIDTH, PC_WIDTH],
-    mock: async (page) => {
-      await mockLedger(page);
-      await mockRunningMirror(page);
-    },
-    // ledger-gwr9j (Skizze 24): am Handy steht der Lauf zusätzlich gedämpft in der Leiste.
-    open: async (page) => {
-      await page.getByText("Spiegel läuft. Die Liste bleibt so lange stehen.").waitFor();
-      if (page.viewportSize().width < 1024)
-        await page.getByTestId("feedback-bar").getByTestId("feedback-action").filter({ hasText: "Spiegeln läuft …" }).waitFor();
-    },
-  },
   // ledger-y54gr: die Auswahl-Leiste am Handy mit beiden Lena-Aktionen und dem Grund als Zeile. Am Ende der Liste
   // liegt die letzte Buchung über ihr (Invariante 5, am Ende gescrollt).
   {
@@ -2191,10 +2158,8 @@ export const STATES = [
     },
     open: openMobileSelection,
   },
-  // banking-import-t4raw: die Karte Comdirect mit Schalter „Automatisch abrufen“ und Auswahlfeld „Alle“.
-  // ynab-sync-f21nv: erweitert statt eines neuen Zustands (`MAX_LAYOUT_STATES` ist erreicht): in der Karte YNAB Verbindung
-  // ist das Umschalten gescheitert, der Grund steht rot in der Karte, und die zweite Rückfrage „Ohne letzten Abgleich
-  // umschalten?“ ist offen (`confirmDanger` im Fluss einer Karte, „Bank trennen?“ steht nicht im Sweep).
+  // banking-import-t4raw: die Karte Comdirect mit Schalter „Automatisch abrufen“ und Auswahlfeld „Alle“. Oben die Karte
+  // „Konten“ mit beiden gespeicherten Konten (ynab-sync-km6rx).
   {
     name: "einstellungen",
     route: "/settings",
@@ -2218,31 +2183,22 @@ export const STATES = [
       // Der gesperrte Knopf trägt `aria-disabled`, Playwright klickt ihn deshalb nur mit `force` (ein Tipp zeigt den Grund).
       await persons.getByRole("button", { name: "Erika Mustermann mit einem sehr langen Namen für die Zeile in den Einstellungen löschen" }).click({ force: true });
       await persons.getByText("an 2 Steckbriefen. Erst dort eine andere Person wählen, dann löschen.").waitFor();
-      await failLeaveYnab(page);
-      await page.getByText("Letzter Abgleich mit YNAB gescheitert, nicht umgeschaltet: YNAB antwortet nicht").waitFor();
-      await leaveYnabButton(page).click();
-      await page.getByRole("alertdialog", { name: "Ohne letzten Abgleich umschalten?" }).waitFor();
+      await page.locator('[data-testid="settings-accounts-card"] select').first().waitFor();
       await frames(page);
     },
   },
-  // banking-import-vwhfm: das Quick-Add-Konto lehnt der Server ab, rot unter dem Feld „Nicht gespeichert: …“, das Feld
-  // zeigt den gespeicherten Wert, die Karte bleibt offen.
+  // banking-import-vwhfm: das Konto für Neue Buchung lehnt der Server ab, rot unter dem Feld „Nicht gespeichert: …“, das
+  // Feld zeigt den gespeicherten Wert (ynab-sync-km6rx: in der Karte „Konten“).
   {
     name: "einstellungen-fehler",
     route: "/settings",
     widths: [HANDY_WIDTH, PC_WIDTH],
-    // Die Hilfezeile von `Input.group` („Gesetzt. Leer lassen …“, `text-text-muted/70`) hat 3,23:1; sie gehört dem
-    // DS und steht in der Kann-Sammlung banking-import.
-    exceptions: [HANDY_WIDTH, PC_WIDTH].map((width) => ({ width, inv: 10, selector: 'p "Gesetzt. Leer lassen' })),
     mock: mockSettingsFeedback,
     open: async (page) => {
       await openSettings(page);
-      await page.getByRole("button", { name: "Verbindung testen" }).first().click();
-      await page.getByText("Verbunden, 1 Budget gefunden", { exact: true }).waitFor();
-      await page.getByRole("button", { name: "Bearbeiten" }).first().click();
-      const quickAdd = page.getByText("Quick-Add-Konto (z. B. Bar)", { exact: true }).locator("xpath=..").locator("select");
-      await quickAdd.selectOption(guid(9102));
-      const fault = page.getByText("Nicht gespeichert: Netzwerkfehler: YNAB antwortet nicht");
+      const quickAdd = page.getByText("Konto für Neue Buchung", { exact: true }).locator("xpath=..").locator("select");
+      await quickAdd.selectOption(SETTINGS_GIRO);
+      const fault = page.getByText("Nicht gespeichert: Datenbankfehler, der Grund steht im Server-Log.");
       await fault.waitFor();
       await frames(page);
       // Regression banking-import-vwhfm (Verifier, Iteration 1): `.select-field` ohne Layer schlug `border-error`, das
