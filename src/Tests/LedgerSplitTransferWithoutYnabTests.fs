@@ -217,7 +217,7 @@ let private seedMirroredSplit (accounts: Accounts) : EntryId * EntryId * string 
         |> run
         id, ynabId
     let split, splitYnab = observedIn accounts.LedgerA -50m [ cat -43m None; tr accounts accounts.B -7m None ] None
-    let line, lineYnab = observedIn accounts.LedgerB 7m [] (Some accounts.A)
+    let line, lineYnab = observedIn accounts.LedgerB 7m [] (Some accounts.LedgerA)
     let key = $"sub-s2f8v-{Guid.NewGuid()}"
     appendAndApply [
         { EntryId = line; OccurredAt = at; Actor = YnabMirror
@@ -252,7 +252,7 @@ let private seedStaleCounterpart (accounts: Accounts) : EntryId * EntryId * Entr
             EntryObservedInYnab {
                 AccountId = accounts.LedgerB; YnabTransactionId = freshYnab; ImportId = None; Date = day
                 Amount = eur 7m; Payee = Some "Markt"; Memo = None; Category = None; Splits = []
-                Cleared = Cleared; TransferAccountId = Some accounts.A; TransferYnabTransactionId = None
+                Cleared = Cleared; TransferAccountId = Some accounts.LedgerA; TransferYnabTransactionId = None
                 Approved = true; FlagColor = None; FlagName = None } }
         { EntryId = fresh; OccurredAt = at; Actor = YnabMirror
           Body = EntryTransferCounterpartObservedInYnab { CounterpartEntryId = split; CounterpartYnabTransactionId = replacedYnab } }
@@ -946,7 +946,7 @@ let splitTransferWithoutTargetTests =
 // ============================================
 
 let private planTests =
-    let ownYnab = YnabAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000b5f01")
+    let ownYnab = LedgerAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000b5f01")
     let ynabB = YnabAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000b5f02")
     let ynabC = YnabAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000b5f03")
     let ledgerB = LedgerAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000b5f12")
@@ -1005,7 +1005,7 @@ let private planTests =
             match (p.Events |> List.last).Body with
             | TransferCounterpartAddedInBb a ->
                 Expect.equal (a.AccountId, a.Amount, a.Memo, a.PartnerEntryId) (ledgerC, eur 3m, Some "Rest", splitId) "neue Gegenbuchung"
-                Expect.equal (a.Payee, a.PartnerYnabAccountId, a.Date) (Some "Transfer : Giro", Some ownYnab, day) "Payee, Gegenkonto, Datum"
+                Expect.equal (a.Payee, a.PartnerAccountId, a.Date) (Some "Transfer : Giro", Some ownYnab, day) "Payee, Gegenkonto, Datum"
             | other -> failtest $"{other}"
             Expect.equal p.Counterparts (Map.ofList [ k1, c1.Id; bbSplitCounterpartKey newIds.Head, newIds.Head ]) "Zuordnung"
             let removed = plan [ k1, c1 ] [ ]
@@ -1039,9 +1039,9 @@ let private codecTests =
             let some = body (Some (Map.ofList [ "bb:x", newEntryId (); "sub-1", newEntryId () ]))
             for b in [ some; body (Some Map.empty); body None ] do
                 Expect.equal (schemaVersion b) 2 "Version 2"
-                Expect.equal (decodePayload (eventTypeName b) 2 (encodePayload b)) (Ok b) "Rundlauf"
+                Expect.equal (decodePayload noYnabAccountResolution (eventTypeName b) 2 (encodePayload b)) (Ok b) "Rundlauf"
             let v1 = """{"oldCategory":null,"newCategory":null,"oldSplits":[],"newSplits":[],"oldPayee":"Markt","newPayee":"Markt","splitTransferCounterparts":[{"key":"bb:x","counterpartEntryId":"0195c000-0000-7000-8000-0000000b5f99"}]}"""
-            match decodePayload "EntryRecategorized" 1 v1 with
+            match decodePayload noYnabAccountResolution "EntryRecategorized" 1 v1 with
             | Ok (EntryRecategorized p) -> Expect.isNone p.SplitTransferCounterparts "Version 1 ohne Zuordnung"
             | other -> failtest $"{other}"
         }

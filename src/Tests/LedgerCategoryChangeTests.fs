@@ -162,9 +162,11 @@ let categoryDomainTests =
                 EntryCategorizationWriteBackFailed { Reason = "ohne Baseline"; BaselineCategory = None; BaselineSplits = []; YnabDeletedTransactionId = None; BaselineTransferAccountId = None }
                 EntryCategorizationWrittenBackToYnab
             ]
+            // Der Fehlschlag schreibt seit ADR 0118 Version 2 (Übertragsziel als Kassenbuch-Konto).
             for body in bodies do
-                Expect.equal (schemaVersion body) 1 $"Version von {eventTypeName body}"
-                let decoded = decodePayload (eventTypeName body) 1 (encodePayload body)
+                let expected = match body with EntryCategorizationWriteBackFailed _ -> 2 | _ -> 1
+                Expect.equal (schemaVersion body) expected $"Version von {eventTypeName body}"
+                let decoded = decodePayload noYnabAccountResolution (eventTypeName body) expected (encodePayload body)
                 Expect.equal decoded (Ok body) $"Rundreise {eventTypeName body}"
             Expect.equal (eventTypeName (failedBody "" None)) "EntryCategorizationWriteBackFailed" "Name Failed"
             Expect.equal (eventTypeName EntryCategorizationWrittenBackToYnab) "EntryCategorizationWrittenBackToYnab" "Name WrittenBack"
@@ -196,6 +198,7 @@ let private observationOf (entry: Entry) (category: CategoryRef option) : YnabOb
 let private contextOf (entry: Entry) : ObservationContext = {
     EntryId = entry.Id
     AccountId = entry.AccountId
+    TransferAccountId = entry.TransferAccountId
     ObservedAt = at
 }
 
@@ -345,7 +348,7 @@ let private setCategory (push: CategoryPush) (entryId: EntryId) (target: Categor
 /// Offene Zustände aus der Zeit mit YNAB-Ziel, die „Erneut senden“ ohne den Wächter „ohne Ziel“ in den Split- oder
 /// Übertrags-Weg schickten (Review ledger-p4n7c): Name und Vorbereitung einer verknüpften Buchung (Id, YNAB-Id).
 let private retryWithoutTargetCases : (string * (EntryId -> string -> unit)) list =
-    let failedWith (entryId: EntryId) (splits: TransactionSplit list) (transfer: YnabAccountId option) =
+    let failedWith (entryId: EntryId) (splits: TransactionSplit list) (transfer: LedgerAccountId option) =
         appendAndApply [
             eventOn entryId UserInBb (
                 EntryCategorizationWriteBackFailed {
@@ -369,7 +372,7 @@ let private retryWithoutTargetCases : (string * (EntryId -> string -> unit)) lis
               )
           ]
           |> Async.RunSynchronously
-      "offenem Übertrags-Fehlschlag", fun entryId _ -> failedWith entryId [] (Some (YnabAccountId (Guid.NewGuid()))) ]
+      "offenem Übertrags-Fehlschlag", fun entryId _ -> failedWith entryId [] (Some (LedgerAccountId (Guid.NewGuid()))) ]
 
 [<Tests>]
 let categoryCommandTests =
@@ -528,7 +531,7 @@ let categoryCommandTests =
                         OldCategory = Some catA
                         OldPayee = Some "Rewe"
                         OldTransferAccountId = None
-                        NewTransferAccountId = YnabAccountId (Guid.NewGuid())
+                        NewTransferAccountId = Ledger.Events.LedgerAccountId (Guid.NewGuid())
                         NewTransferAccountName = "Tagesgeld"
                         TransferPayeeId = Some "payee"
                         CounterpartEntryId = None
@@ -671,7 +674,7 @@ let categoryCommandTests =
                 eventOn transferId YnabMirror (
                     EntryObservedInYnab {
                         observedPayload "ynab-transfer" None with
-                            TransferAccountId = Some (YnabAccountId (Guid.NewGuid()))
+                            TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.NewGuid()))
                     }
                 )
             ]
@@ -706,7 +709,7 @@ let categoryCommandTests =
                 eventOn entryId YnabMirror (
                     EntryObservedInYnab {
                         observedPayload "ynab-transfer-cat" (Some catA) with
-                            TransferAccountId = Some (YnabAccountId (Guid.NewGuid()))
+                            TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.NewGuid()))
                     }
                 )
             ]

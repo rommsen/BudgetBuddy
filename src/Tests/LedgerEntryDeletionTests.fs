@@ -199,7 +199,7 @@ let deletionDomainTests =
     testList "Buchung löschen (Domäne, ledger-z6sya)" [
         // ledger-t8k2h: Version 2, die YNAB-Ids dürfen ohne YNAB-Ziel fehlen.
         testCase "Codec-Rundreise von EntryDeletedInBb, EntryRestoredInBb und EntryDiscardedInBb in Version 2, mit und ohne YNAB-Id" <| fun () ->
-            let transferAccount = YnabAccountId (Guid.Parse "0195c000-0000-7000-8000-00000000e6a1")
+            let transferAccount = LedgerAccountId (Guid.Parse "0195c000-0000-7000-8000-00000000e6a1")
             let bodies = [
                 EntryDeletedInBb deletedPayload
                 EntryDeletedInBb { deletedPayload with YnabTransactionId = None }
@@ -214,33 +214,35 @@ let deletionDomainTests =
                 EntryDiscardedInBb { YnabTransactionId = Some "ynab-verworfen" }
                 EntryDiscardedInBb { YnabTransactionId = None }
             ]
+            // EntryDeletedInBb schreibt seit ADR 0118 Version 3 (Übertragsziel als Kassenbuch-Konto).
             for body in bodies do
-                Expect.equal (schemaVersion body) 2 $"Version von {eventTypeName body}"
-                Expect.equal (decodePayload (eventTypeName body) 2 (encodePayload body)) (Ok body) $"Rundreise {eventTypeName body}"
+                let expected = match body with EntryDeletedInBb _ -> 3 | _ -> 2
+                Expect.equal (schemaVersion body) expected $"Version von {eventTypeName body}"
+                Expect.equal (decodePayload noYnabAccountResolution (eventTypeName body) expected (encodePayload body)) (Ok body) $"Rundreise {eventTypeName body}"
             Expect.equal (eventTypeName (List.head bodies)) "EntryDeletedInBb" "Name Löschen"
             Expect.equal (eventTypeName (List.last bodies)) "EntryDiscardedInBb" "Name Verwerfen"
             Expect.equal (eventTypeName bodies.[3]) "EntryRestoredInBb" "Name Wiederherstellen"
 
         testCase "Version 2 verlangt das Feld der YNAB-Id, ein fehlendes Feld ist kein stilles „ohne YNAB“" <| fun () ->
-            Expect.isError (decodePayload "EntryDiscardedInBb" 2 "{}") "Verwerfen ohne Feld"
+            Expect.isError (decodePayload noYnabAccountResolution "EntryDiscardedInBb" 2 "{}") "Verwerfen ohne Feld"
             Expect.isError
-                (decodePayload "EntryRestoredInBb" 2 """{"oldYnabTransactionId":null,"newImportId":null}""")
+                (decodePayload noYnabAccountResolution "EntryRestoredInBb" 2 """{"oldYnabTransactionId":null,"newImportId":null}""")
                 "Wiederherstellen ohne neue Id"
 
         testCase "ein gespeichertes Ereignis der Version 1 liest sich mit der YNAB-Id als Some" <| fun () ->
             Expect.equal
-                (decodePayload "EntryDiscardedInBb" 1 """{"ynabTransactionId":"ynab-v1"}""")
+                (decodePayload noYnabAccountResolution "EntryDiscardedInBb" 1 """{"ynabTransactionId":"ynab-v1"}""")
                 (Ok (EntryDiscardedInBb { YnabTransactionId = Some "ynab-v1" }))
                 "Verwerfen"
             Expect.equal
-                (decodePayload "EntryDeletedInBb" 1 deletedV1Json)
+                (decodePayload noYnabAccountResolution "EntryDeletedInBb" 1 deletedV1Json)
                 (Ok (EntryDeletedInBb deletedPayload))
                 "Löschen"
             Expect.equal
-                (decodePayload "EntryRestoredInBb" 1 restoredV1Json)
+                (decodePayload noYnabAccountResolution "EntryRestoredInBb" 1 restoredV1Json)
                 (Ok (EntryRestoredInBb { OldYnabTransactionId = Some "ynab-alt"; NewYnabTransactionId = Some "ynab-neu"; NewImportId = Some "BB:abc:r1" }))
                 "Wiederherstellen"
-            Expect.isError (decodePayload "EntryDeletedInBb" 1 (deletedV1Json.Replace("\"ynab-alt\"", "null"))) "Version 1 ohne Id gibt es nicht"
+            Expect.isError (decodePayload noYnabAccountResolution "EntryDeletedInBb" 1 (deletedV1Json.Replace("\"ynab-alt\"", "null"))) "Version 1 ohne Id gibt es nicht"
 
         testCase "Replay eines alten Logs der Version 1: wiederhergestellt mit neuer Id, Gegenbuchung und Fehlschläge gelöst, Verknüpfungen wie vor Version 2" <| fun () ->
             // Das Wiederherstellen mit neuer Id leert Gegenbuchung und Fehlschläge; die Gegenbuchung im Log sorgt dafür,
@@ -249,14 +251,14 @@ let deletionDomainTests =
             let counterpart = newEntryId ()
             let ev actor body = { EntryId = entryId; OccurredAt = at; Actor = actor; Body = body }
             let decoded name json =
-                match decodePayload name 1 json with
+                match decodePayload noYnabAccountResolution name 1 json with
                 | Ok body -> body
                 | Error e -> failtest $"Version 1 von {name} nicht lesbar: {e}"
             let observedPayload : EntryObservedInYnabPayload = {
                 AccountId = LedgerAccountId (Guid.NewGuid()); YnabTransactionId = "ynab-alt"; ImportId = Some "BB:abc"
                 Date = deletedPayload.Date; Amount = eur -42.80m; Payee = Some "Transfer : Tagesgeld"; Memo = Some "Wocheneinkauf"
                 Category = None; Splits = []; Cleared = Cleared
-                TransferAccountId = Some (YnabAccountId (Guid.NewGuid())); TransferYnabTransactionId = Some "ynab-gegen"
+                TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.NewGuid())); TransferYnabTransactionId = Some "ynab-gegen"
                 Approved = true; FlagColor = Some "purple"; FlagName = None
             }
             let fromOldLog = [
@@ -321,7 +323,7 @@ let deletionDomainTests =
                 AccountId = LedgerAccountId (Guid.NewGuid()); YnabTransactionId = "ynab-alt"; ImportId = None
                 Date = deletedPayload.Date; Amount = eur -42.80m; Payee = Some "Transfer : Tagesgeld"; Memo = None
                 Category = None; Splits = []; Cleared = Cleared
-                TransferAccountId = Some (YnabAccountId (Guid.NewGuid())); TransferYnabTransactionId = Some "ynab-gegen"
+                TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.NewGuid())); TransferYnabTransactionId = Some "ynab-gegen"
                 Approved = true; FlagColor = None; FlagName = None
             }
             let entry =
@@ -568,15 +570,16 @@ let deletionCommandTests =
 
         testCase "Wiederherstellen eines Übertrags schickt das Übertrags-Ziel" <| fun () ->
             let account = freshAccount ()
-            let target = YnabAccountId (Guid.NewGuid())
+            // ADR 0118: im Kassenbuch das Kassenbuch-Konto, nach YNAB geht seine YNAB-Konto-Id.
+            let target = freshAccount ()
             let entryId =
                 seed { observed account (freshYnabId ()) None with
-                        Category = None; Payee = Some "Transfer : Tagesgeld"; TransferAccountId = Some target }
+                        Category = None; Payee = Some "Transfer : Tagesgeld"; TransferAccountId = Some target.Ledger }
             let probe = Probe()
             delete probe entryId |> expectOk "Löschen"
             restore probe entryId |> expectOk "Wiederherstellen"
             let sent = List.exactlyOne probe.Creates
-            Expect.equal sent.TransferAccountId (Some target) "Übertrags-Ziel"
+            Expect.equal sent.TransferAccountId (Some target.Ynab) "Übertrags-Ziel als YNAB-Konto-Id"
             Expect.isNone sent.CategoryId "ohne Kategorie"
 
         testCase "scheitert der POST beim Wiederherstellen, bleibt die Buchung gelöscht, kein Ereignis" <| fun () ->
@@ -679,7 +682,7 @@ let withoutTargetDomainTests =
                 AccountId = LedgerAccountId (Guid.NewGuid()); YnabTransactionId = "ynab-alt"; ImportId = None
                 Date = deletedPayload.Date; Amount = eur -42.80m; Payee = Some "Transfer : Tagesgeld"; Memo = None
                 Category = None; Splits = []; Cleared = Cleared
-                TransferAccountId = Some (YnabAccountId (Guid.NewGuid())); TransferYnabTransactionId = Some "ynab-gegen"
+                TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.NewGuid())); TransferYnabTransactionId = Some "ynab-gegen"
                 Approved = true; FlagColor = None; FlagName = None
             }
             let beforeDeletion = [
@@ -796,7 +799,7 @@ let withoutTargetCommandTests =
             let other = freshAccount ()
             let source =
                 seed { observed account (freshYnabId ()) None with
-                        Category = None; Payee = Some "Transfer : Tagesgeld"; TransferAccountId = Some other.Ynab }
+                        Category = None; Payee = Some "Transfer : Tagesgeld"; TransferAccountId = Some other.Ledger }
             // Die Gegenseite, nur über die Gegenbuchung als Übertrag erkennbar.
             let counterpart = seed { observed other (freshYnabId ()) None with Category = None; Amount = eur 42.80m }
             appendAndApply [
@@ -927,7 +930,7 @@ let withoutTargetCommandTests =
                 |> Async.RunSynchronously
                 entryId
             let wholeTransfer =
-                deletedWith { deletedPayload with YnabTransactionId = None; Category = None; TransferAccountId = Some (YnabAccountId (Guid.NewGuid())) }
+                deletedWith { deletedPayload with YnabTransactionId = None; Category = None; TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.NewGuid())) }
             let transferLine =
                 deletedWith
                     { deletedPayload with

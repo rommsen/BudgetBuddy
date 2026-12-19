@@ -22,6 +22,8 @@ let private entryGuid (n: int) = Guid.Parse $"5a5a5a5a-0000-7000-8000-0000000002
 let private entryIdOf (n: int) = EntryId (entryGuid n)
 let private ynabCategory (n: int) = YnabCategoryId (Guid.Parse $"5a5a5a5a-0000-7000-8000-0000000003{n:D2}")
 let private ynabAccount (n: int) = YnabAccountId (Guid.Parse $"5a5a5a5a-0000-7000-8000-0000000004{n:D2}")
+/// Ein Übertragsziel als Kassenbuch-Konto (ADR 0118).
+let private transferTarget (n: int) = LedgerAccountId (Guid.Parse $"5a5a5a5a-0000-7000-8000-0000000005{n:D2}")
 
 let private payload (accountId: LedgerAccountId) (n: int) : EntryObservedInYnabPayload = {
     AccountId = accountId
@@ -133,7 +135,7 @@ let domainTests =
             Expect.isEmpty (splitTransferAccountIds (entryWith [])) "keine Splits"
 
         testCase "apply übernimmt TransferAccountId aus EntryObservedInYnab, alle übrigen Felder unverändert" <| fun () ->
-            let p = { payload (accountOf 1) 2 with TransferAccountId = Some (ynabAccount 3) }
+            let p = { payload (accountOf 1) 2 with TransferAccountId = Some (transferTarget 3) }
             let e = apply None (observedEvent 2 p)
             let expected : Entry = {
                 Id = entryIdOf 2
@@ -146,7 +148,7 @@ let domainTests =
                 Splits = p.Splits
                 Cleared = p.Cleared
                 TransferEntryId = None
-                TransferAccountId = Some (ynabAccount 3)
+                TransferAccountId = Some (transferTarget 3)
                 SplitTransferCounterparts = Map.empty
                 Removal = None
                 Approved = p.Approved
@@ -166,11 +168,11 @@ let domainTests =
             Expect.equal e expected "Feld für Feld"
 
         testCase "ein späteres Ereignis (Löschung) ändert TransferAccountId nicht" <| fun () ->
-            let p = { payload (accountOf 1) 3 with TransferAccountId = Some (ynabAccount 3) }
+            let p = { payload (accountOf 1) 3 with TransferAccountId = Some (transferTarget 3) }
             let e = apply None (observedEvent 3 p)
             let deleted =
                 apply (Some e) { EntryId = entryIdOf 3; OccurredAt = p.Date; Actor = YnabMirror; Body = EntryDeletionObservedInYnab }
-            Expect.equal deleted.TransferAccountId (Some (ynabAccount 3)) "bleibt erhalten"
+            Expect.equal deleted.TransferAccountId (Some (transferTarget 3)) "bleibt erhalten"
     ]
 
 // ============================================
@@ -191,14 +193,14 @@ let persistenceTests =
 
         testCase "transfer_account_id steht in der Spalte, rowToEntry liest denselben Wert (Replay)" <| fun () ->
             let acc = freshAccount 1
-            append 10 { payload acc 10 with TransferAccountId = Some (ynabAccount 4) }
-            let (YnabAccountId a) = ynabAccount 4
+            append 10 { payload acc 10 with TransferAccountId = Some (transferTarget 4) }
+            let (LedgerAccountId a) = transferTarget 4
             let stored = scalar "SELECT transfer_account_id FROM ledger_entries WHERE id = @id" (entryGuid 10)
             Expect.equal (string stored) (a.ToString()) "Spalte gefüllt"
             let loaded = loadEntry (entryIdOf 10) |> Async.RunSynchronously
-            Expect.equal (loaded |> Option.bind (fun e -> e.TransferAccountId)) (Some (ynabAccount 4)) "zurückgelesen"
+            Expect.equal (loaded |> Option.bind (fun e -> e.TransferAccountId)) (Some (transferTarget 4)) "zurückgelesen"
             let replayed = replayAll () |> Async.RunSynchronously |> List.find (fun e -> e.Id = entryIdOf 10)
-            Expect.equal replayed.TransferAccountId (Some (ynabAccount 4)) "Replay stimmt überein"
+            Expect.equal replayed.TransferAccountId (Some (transferTarget 4)) "Replay stimmt überein"
 
         testCase "ledger_entry_split_transfers: eine Zeile je Zielkonto, keine Dublette; rebuildSplitIndexes baut sie neu" <| fun () ->
             let acc = freshAccount 2
@@ -223,7 +225,7 @@ let persistenceTests =
         testCase "Filterklausel: genau die Treffer der Definition (ein Fall je Zeile)" <| fun () ->
             let acc = freshAccount 3
             append 20 (payload acc 20)                                                            // Treffer
-            append 21 { payload acc 21 with TransferAccountId = Some (ynabAccount 6) }            // Übertrag, roh
+            append 21 { payload acc 21 with TransferAccountId = Some (transferTarget 6) }            // Übertrag, roh
             append 22 (payload acc 22)
             appendAndApply [
                 { EntryId = entryIdOf 22; OccurredAt = DateTime(2026, 9, 2, 0, 0, 0, DateTimeKind.Utc); Actor = YnabMirror
@@ -304,7 +306,7 @@ let persistenceTests =
             // `events` (ADR 0083, ledger-k9tm2).
             exec "CREATE TABLE ledger_entries (id TEXT PRIMARY KEY, account_id TEXT NOT NULL, deleted_in_ynab INTEGER NOT NULL DEFAULT 0)"
             EventStore.createSchemaOn conn
-            let p = { payload (accountOf 6) 50 with TransferAccountId = Some (ynabAccount 13) }
+            let p = { payload (accountOf 6) 50 with TransferAccountId = Some (transferTarget 13) }
             let body = EntryObservedInYnab p
             let insertEvent (sql: string) =
                 use cmd = new Microsoft.Data.Sqlite.SqliteCommand(sql, conn)
@@ -324,8 +326,8 @@ let persistenceTests =
                 | v -> Some (string v)
 
             migrateLedgerEntryColumns conn
-            let (YnabAccountId a) = ynabAccount 13
-            Expect.equal (read ()) (Some (a.ToString())) "Bestandsbuchung bekommt das rohe Übertrags-Konto aus dem Log"
+            let (LedgerAccountId a) = transferTarget 13
+            Expect.equal (read ()) (Some (a.ToString())) "Bestandsbuchung bekommt das Übertrags-Konto aus dem Log"
 
             // Zweiter Start: Spalte existiert, der Backfill läuft nicht erneut.
             exec "UPDATE ledger_entries SET transfer_account_id = NULL"

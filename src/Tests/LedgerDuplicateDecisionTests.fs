@@ -133,7 +133,7 @@ let domainTests =
                 "Typnamen"
             for body in bodies do
                 Expect.equal (schemaVersion body) 1 "Version"
-                Expect.equal (decodePayload (eventTypeName body) 1 (encodePayload body)) (Ok body) $"Rundreise {eventTypeName body}"
+                Expect.equal (decodePayload noYnabAccountResolution (eventTypeName body) 1 (encodePayload body)) (Ok body) $"Rundreise {eventTypeName body}"
 
         testCase "apply: Ist neu hebt die Wartemarke auf, Verwerfen löscht sie, Rückgängig lässt sie wieder warten" <| fun () ->
             let account = LedgerAccountId (Guid.NewGuid())

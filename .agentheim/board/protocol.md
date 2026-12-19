@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-19 09:03 -- Task verified and completed: ledger-bvrw9 - "Einzelübertrag intern auf Kassenbuch-Konto-Id: neue Ereignisversionen, Upcaster für alte, einmalige Umschlüsselung von transfer_account_id, Platzhalter für verwaiste YNAB-Ziele, Spiegel schlüsselt beim Beobachten um"
+
+**Type:** Work / Task completion
+**Task:** ledger-bvrw9 - "Einzelübertrag intern auf Kassenbuch-Konto-Id: neue Ereignisversionen, Upcaster für alte, einmalige Umschlüsselung von transfer_account_id, Platzhalter für verwaiste YNAB-Ziele, Spiegel schlüsselt beim Beobachten um"
+**Summary:** Übertragsziel eines ganzen Übertrags ist im Kassenbuch das Kassenbuch-Konto: neun Ereignistypen in neuen Versionen, Upcaster für alte, einmalige Umschlüsselung samt Platzhalter-Konten, Spiegel schlüsselt um; Remoting-Grenze bleibt bei der YNAB-Konto-Id
+**Duration:** ca. 45m
+**Verification:** PASS (iteration 1)
+**Files changed:** 47
+**Tests added:** 28
+**ADRs written:** none
+
+---
+
 ## 2026-12-19 08:20 -- Batch started: [ledger-bvrw9]
 
 **Type:** Work / Batch start

@@ -621,7 +621,7 @@ let ledgerDuplicateTests =
         test "ein Übertrag mit fremdem Payee, gleichem Betrag und Tag ist ein unsicheres Duplikat" {
             let transfer =
                 { candidate (day.AddDays 1.0) -4.20m (Some "Transfer : Tagesgeld") None [] with
-                    TransferAccountId = Some (YnabAccountId (Guid.Parse "11111111-2222-3333-4444-555555555555")) }
+                    TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.Parse "11111111-2222-3333-4444-555555555555")) }
             Expect.equal (verdict [ transfer ]) "unsicher" "Übertrag"
         }
 
@@ -637,7 +637,7 @@ let ledgerDuplicateTests =
         test "ein Übertrag zwei Tage später ist kein Treffer" {
             let transfer =
                 { candidate (day.AddDays 2.0) -4.20m (Some "Transfer : Tagesgeld") None [] with
-                    TransferAccountId = Some (YnabAccountId (Guid.Parse "11111111-2222-3333-4444-555555555555")) }
+                    TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.Parse "11111111-2222-3333-4444-555555555555")) }
             Expect.equal (judge [ transfer ] |> fun (status, hit) -> verdictOf status, hit) ("kein", None) "zwei Tage später"
         }
 

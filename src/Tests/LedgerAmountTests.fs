@@ -239,7 +239,7 @@ let private seedTransferPairWith (counterpart: EntryObservedInYnabPayload -> Ent
     let ynabA, ynabB = YnabAccountId (Guid.NewGuid()), YnabAccountId (Guid.NewGuid())
     let accountA, accountB = freshAccountOn ynabA, freshAccountOn ynabB
     let a, aYnabId =
-        seedWith { observedPayload accountA with Category = None; Payee = Some "Transfer : Tagesgeld"; TransferAccountId = Some ynabB }
+        seedWith { observedPayload accountA with Category = None; Payee = Some "Transfer : Tagesgeld"; TransferAccountId = Some accountB }
     let b, bYnabId =
         seedWith (
             counterpart {
@@ -247,7 +247,7 @@ let private seedTransferPairWith (counterpart: EntryObservedInYnabPayload -> Ent
                     Category = None
                     Amount = eur 12.00m
                     Payee = Some "Transfer : Girokonto"
-                    TransferAccountId = Some ynabA
+                    TransferAccountId = Some accountA
                     ImportId = None
             }
         )
@@ -270,7 +270,7 @@ let private seedSplitCounterpart () : EntryId * EntryId =
                 Category = None
                 Amount = eur 7.00m
                 Payee = Some "Transfer : Girokonto"
-                TransferAccountId = Some ynabS
+                TransferAccountId = Some accountS
                 ImportId = None
                 // Zu prüfen: C steht auch in der Warteschlange des Durchgehens (`getReviewQueue`).
                 Approved = false
@@ -387,7 +387,7 @@ let eventTests =
                   EntryAmountWrittenBackToYnab, "EntryAmountWrittenBackToYnab" ] do
                 Expect.equal (eventTypeName body) name "Typname"
                 Expect.equal (schemaVersion body) 1 $"Version von {name}"
-                Expect.equal (decodePayload name 1 (encodePayload body)) (Ok body) $"Rundreise {name}"
+                Expect.equal (decodePayload noYnabAccountResolution name 1 (encodePayload body)) (Ok body) $"Rundreise {name}"
 
         testCase "apply: die Änderung setzt den Betrag, der Fehlschlag behält die erste Baseline" <| fun () ->
             let entryId = newEntryId ()
@@ -655,7 +655,7 @@ let commandTests =
             appendAndApply [ eventOn deleted YnabMirror EntryDeletionObservedInYnab ] |> Async.RunSynchronously
             let unlinked = seedUnlinked account
             let transferWithoutPartner, _ =
-                seedWith { observedPayload account with Category = None; TransferAccountId = Some cashAccount }
+                seedWith { observedPayload account with Category = None; TransferAccountId = Some (let (YnabAccountId g) = cashAccount in LedgerAccountId g) }
             let _, splitCounterpart = seedSplitCounterpart ()
             let partnerReconciled = (seedTransferPairWith (fun p -> { p with Cleared = Reconciled })).A
             let partnerDeleted =
@@ -1143,7 +1143,7 @@ let private observationOf (entry: Entry) (amount: Money) : YnabObservation = {
 }
 
 let private contextOf (entry: Entry) : ObservationContext =
-    { EntryId = entry.Id; AccountId = entry.AccountId; ObservedAt = at }
+    { EntryId = entry.Id; AccountId = entry.AccountId; TransferAccountId = entry.TransferAccountId; ObservedAt = at }
 
 let private entryAfter (events: LedgerEventBody list) : Entry =
     let entryId = newEntryId ()

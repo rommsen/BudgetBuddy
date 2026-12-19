@@ -359,7 +359,7 @@ let queryTests =
             // Ein Übertrag zwischen Budget-Konten ohne Kategorie ist keine Einnahme und nichts Unkategorisiertes.
             seedObserved
                 { observed (day 2051 2 20) 500m (Some "Übertrag T5ke3") None with
-                    TransferAccountId = Some (YnabAccountId (Guid.NewGuid()))
+                    TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.NewGuid()))
                     TransferYnabTransactionId = Some "gegenbuchung-t5ke3" }
 
             // Ausgaben.

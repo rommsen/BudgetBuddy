@@ -150,18 +150,18 @@ let flagEventTests =
                   EntryFlagWrittenBackToYnab, "EntryFlagWrittenBackToYnab" ] do
                 Expect.equal (eventTypeName body) name "Typname"
                 Expect.equal (schemaVersion body) 1 $"Version von {name}"
-                Expect.equal (decodePayload name 1 (encodePayload body)) (Ok body) $"Rundreise {name}"
+                Expect.equal (decodePayload noYnabAccountResolution name 1 (encodePayload body)) (Ok body) $"Rundreise {name}"
 
         testCase "leere Werte laufen heil durch den Codec (kein Flag als Alt und Neu, keine Baseline)" <| fun () ->
             let empty =
                 EntryFlagChangedInBb { OldFlagColor = None; OldFlagName = None; NewFlagColor = None; NewFlagName = None }
-            Expect.equal (decodePayload "EntryFlagChangedInBb" 1 (encodePayload empty)) (Ok empty) "Rundreise leer"
+            Expect.equal (decodePayload noYnabAccountResolution "EntryFlagChangedInBb" 1 (encodePayload empty)) (Ok empty) "Rundreise leer"
             let noBaseline =
                 EntryFlagWriteBackFailed { Reason = "x"; BaselineFlagColor = None; BaselineFlagName = None }
-            Expect.equal (decodePayload "EntryFlagWriteBackFailed" 1 (encodePayload noBaseline)) (Ok noBaseline) "Rundreise ohne Baseline"
+            Expect.equal (decodePayload noYnabAccountResolution "EntryFlagWriteBackFailed" 1 (encodePayload noBaseline)) (Ok noBaseline) "Rundreise ohne Baseline"
 
         testCase "eine unbekannte Version bleibt ein Fehler, nie ein Rateversuch" <| fun () ->
-            match decodePayload "EntryFlagChangedInBb" 2 "{}" with
+            match decodePayload noYnabAccountResolution "EntryFlagChangedInBb" 2 "{}" with
             | Error _ -> ()
             | Ok _ -> failtest "Version 2 gibt es nicht"
     ]
@@ -496,7 +496,7 @@ let private observationOf (entry: Entry) (flagColor: string option) (flagName: s
 }
 
 let private contextOf (entry: Entry) : ObservationContext =
-    { EntryId = entry.Id; AccountId = entry.AccountId; ObservedAt = at }
+    { EntryId = entry.Id; AccountId = entry.AccountId; TransferAccountId = entry.TransferAccountId; ObservedAt = at }
 
 /// BB hat Lena zugewiesen, der Push ist gescheitert (Baseline: kein Flag).
 let private entryWithOpenFailure () : Entry =

@@ -661,8 +661,8 @@ let ledgerDomainTests =
             Expect.all (bodies |> List.map schemaVersion) (fun v -> v >= 1) "Schema-Version ab 1"
             Expect.equal
                 (schemaVersion (EntryObservedInYnab (observedPayload "ynab-7" None)))
-                2
-                "EntryObservedInYnab schreibt seit ADR 0032 Schema-Version 2"
+                3
+                "EntryObservedInYnab schreibt seit ADR 0118 Schema-Version 3"
             Expect.equal
                 (schemaVersion (EntryImportedFromComdirect (importedFromComdirectPayload "import-7" "comdirect-7")))
                 2
@@ -678,7 +678,7 @@ let ledgerDomainTests =
                     { observedPayload "ynab-8" (Some "import-8") with
                         Splits = splitLines
                         Cleared = Reconciled
-                        TransferAccountId = Some (YnabAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000000dd"))
+                        TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000000dd"))
                         TransferYnabTransactionId = Some "ynab-8-gegen" }
                 detailsChange
                 categorizationChange
@@ -706,12 +706,12 @@ let ledgerDomainTests =
             ]
             for body in bodies do
                 let json = encodePayload body
-                match decodePayload (eventTypeName body) (schemaVersion body) json with
+                match decodePayload noYnabAccountResolution (eventTypeName body) (schemaVersion body) json with
                 | Ok decoded -> Expect.equal decoded body $"Roundtrip von {eventTypeName body}"
                 | Error e -> failtest $"Roundtrip von {eventTypeName body} fehlgeschlagen: {e}"
 
         testCase "unbekannter Ereignistyp wird nicht geraten" <| fun () ->
-            match decodePayload "EntryTeleportedToMars" 1 "{}" with
+            match decodePayload noYnabAccountResolution "EntryTeleportedToMars" 1 "{}" with
             | Ok _ -> failtest "unbekannter Typ darf nicht stillschweigend gelesen werden"
             | Error _ -> ()
 
@@ -739,7 +739,7 @@ let ledgerDomainTests =
             let v1Json =
                 """{"accountId":"0195c000-0000-7000-8000-000000000001","ynabTransactionId":"ynab-v1-cat","importId":null,"date":"2026-01-15T00:00:00.0000000Z","amount":{"amount":-42.5,"currency":"EUR"},"payee":"Rewe","memo":null,"category":{"categoryId":"0195c000-0000-7000-8000-0000000000aa","categoryName":"Lebensmittel"},"splits":[],"cleared":"Uncleared","transferAccountId":null,"transferYnabTransactionId":null}"""
 
-            match decodePayload "EntryObservedInYnab" 1 v1Json with
+            match decodePayload noYnabAccountResolution "EntryObservedInYnab" 1 v1Json with
             | Ok (EntryObservedInYnab p) ->
                 Expect.equal
                     (p.Category |> Option.map (fun c -> c.CategoryName))
@@ -748,7 +748,7 @@ let ledgerDomainTests =
             | other -> failtestf "Version 1 mit Kategorie sollte lesbar sein, war %A" other
 
             let v2Json = encodePayload (EntryObservedInYnab (observedPayload "ynab-v2-cat" None))
-            match decodePayload "EntryObservedInYnab" 2 v2Json with
+            match decodePayload noYnabAccountResolution "EntryObservedInYnab" 2 v2Json with
             | Ok (EntryObservedInYnab p) ->
                 Expect.equal
                     (p.Category |> Option.map (fun c -> c.CategoryName))
@@ -768,7 +768,7 @@ let ledgerDomainTests =
             let v1Json =
                 """{"accountId":"0195c000-0000-7000-8000-000000000001","ynabTransactionId":"ynab-v1","importId":null,"date":"2026-01-15T00:00:00.0000000Z","amount":{"amount":-42.5,"currency":"EUR"},"payee":"Rewe","memo":null,"category":null,"splits":[],"cleared":"Uncleared","transferAccountId":null,"transferYnabTransactionId":null}"""
 
-            match decodePayload "EntryObservedInYnab" 1 v1Json with
+            match decodePayload noYnabAccountResolution "EntryObservedInYnab" 1 v1Json with
             | Ok (EntryObservedInYnab payload) ->
                 Expect.isTrue payload.Approved "Bestand ohne das Feld gilt als genehmigt"
                 Expect.isNone payload.FlagColor "kein Flag im Bestand"
@@ -782,7 +782,7 @@ let ledgerDomainTests =
             let v1Json =
                 """{"accountId":"0195c000-0000-7000-8000-000000000001","importId":"import-v1","comdirectReference":"comdirect-v1","date":"2026-02-01T00:00:00.0000000Z","amount":{"amount":-17.4,"currency":"EUR"},"payee":"dm","memo":null,"cleared":"Uncleared"}"""
 
-            match decodePayload "EntryImportedFromComdirect" 1 v1Json with
+            match decodePayload noYnabAccountResolution "EntryImportedFromComdirect" 1 v1Json with
             | Ok (EntryImportedFromComdirect payload) ->
                 Expect.isTrue payload.Approved "Bestand ohne das Feld gilt als genehmigt"
             | other -> failtestf "EntryImportedFromComdirect in Version 1 sollte lesbar sein, war %A" other
@@ -792,7 +792,7 @@ let ledgerDomainTests =
             let v1Json =
                 """{"accountId":"0195c000-0000-7000-8000-000000000001","date":"2026-02-05T00:00:00.0000000Z","amount":{"amount":-8.0,"currency":"EUR"},"payee":"Baecker","memo":null,"category":null,"cleared":"Uncleared"}"""
 
-            match decodePayload "CashExpenseAdded" 1 v1Json with
+            match decodePayload noYnabAccountResolution "CashExpenseAdded" 1 v1Json with
             | Ok (CashExpenseAdded payload) ->
                 Expect.isTrue payload.Approved "Bestand ohne das Feld gilt als genehmigt"
             | other -> failtestf "CashExpenseAdded in Version 1 sollte lesbar sein, war %A" other
@@ -802,7 +802,7 @@ let ledgerDomainTests =
             let v2Json =
                 """{"accountId":"0195c000-0000-7000-8000-000000000001","date":"2026-02-05T00:00:00.0000000Z","amount":{"amount":-8.0,"currency":"EUR"},"payee":"Baecker","memo":null,"category":null,"cleared":"Uncleared","approved":false}"""
 
-            match decodePayload "CashExpenseAdded" 2 v2Json with
+            match decodePayload noYnabAccountResolution "CashExpenseAdded" 2 v2Json with
             | Ok (CashExpenseAdded payload) ->
                 Expect.isNone payload.ImportId "ohne import_id"
                 Expect.isFalse payload.Approved "approved wie gespeichert"
@@ -812,7 +812,7 @@ let ledgerDomainTests =
             // ledger-p3vq8: über diese Verknüpfung findet der Spiegel die YNAB-Buchung.
             let entryId = newEntryId ()
             let body = CashExpenseAdded { cashExpenseAddedPayload with ImportId = Some "BB:p3vq8" }
-            Expect.equal (decodePayload "CashExpenseAdded" 3 (encodePayload body)) (Ok body) "Roundtrip"
+            Expect.equal (decodePayload noYnabAccountResolution "CashExpenseAdded" 3 (encodePayload body)) (Ok body) "Roundtrip"
             Expect.equal
                 (linksFrom (eventOn entryId QuickAdd body))
                 [ { EntryId = entryId; System = ImportIdSystem; Value = "BB:p3vq8" } ]
@@ -1426,8 +1426,8 @@ let ledgerPersistenceTests =
                 "Typnamen im Log"
             Expect.equal
                 (recorded |> List.map (fun r -> r.SchemaVersion))
-                [ 2; 1 ]
-                "EntryObservedInYnab schreibt seit ADR 0032 Schema-Version 2, Cleared-Aenderung bleibt Version 1"
+                [ 3; 1 ]
+                "EntryObservedInYnab schreibt seit ADR 0118 Schema-Version 3, Cleared-Aenderung bleibt Version 1"
             Expect.equal
                 (loadEntry entryId |> Async.RunSynchronously).Value.Cleared
                 Cleared
@@ -2891,7 +2891,7 @@ let ledgerImportPushCommandTests =
                 Expect.equal (sent.PayeeName, sent.Memo, sent.FlagColor) ("Drogerie in BB", "Memo in BB", Some "purple") "BBs Payee, Memo, Flag"
                 Expect.equal (sent.ImportId, sent.AccountId) (request.ImportId, request.AccountId) "import_id und Konto bleiben"
             | Error reason -> failtest $"erwartete einen Request, war {reason}"
-            let transfer = { entry with Category = None; TransferAccountId = Some (YnabAccountId (Guid.NewGuid())) }
+            let transfer = { entry with Category = None; TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.NewGuid())) }
             Expect.equal (importResendRequest request transfer) (Error importResendTransferReason) "Übertrag über Erneut senden"
 
     ]

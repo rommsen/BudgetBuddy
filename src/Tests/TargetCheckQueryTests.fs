@@ -99,7 +99,7 @@ let ledgerTests =
             seed (fun e ->
                 [ observedEvent
                       { observed (utc 2026 3 12) -500m with
-                          TransferAccountId = Some account
+                          TransferAccountId = Some (let (YnabAccountId g) = account in Ledger.Events.LedgerAccountId g)
                           TransferYnabTransactionId = Some "gegenbuchung-p2zr6" }
                       e ])
             // In YNAB gelöscht.

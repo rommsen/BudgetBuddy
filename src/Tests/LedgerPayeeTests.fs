@@ -208,43 +208,43 @@ let eventTests =
                   EntryPayeeWrittenBackToYnab, "EntryPayeeWrittenBackToYnab", 1 ] do
                 Expect.equal (eventTypeName body) name "Typname"
                 Expect.equal (schemaVersion body) version $"Version von {name}"
-                Expect.equal (decodePayload name version (encodePayload body)) (Ok body) $"Rundreise {name}"
+                Expect.equal (decodePayload noYnabAccountResolution name version (encodePayload body)) (Ok body) $"Rundreise {name}"
 
         testCase "ohne alten Payee und ohne Baseline laufen die Ereignisse heil durch den Codec" <| fun () ->
             let noOld = EntryPayeeChangedInBb { OldPayee = None; NewPayee = Some "Neu" }
-            Expect.equal (decodePayload "EntryPayeeChangedInBb" 2 (encodePayload noOld)) (Ok noOld) "ohne Alt"
+            Expect.equal (decodePayload noYnabAccountResolution "EntryPayeeChangedInBb" 2 (encodePayload noOld)) (Ok noOld) "ohne Alt"
             let noBaseline = EntryPayeeWriteBackFailed { Reason = "x"; BaselinePayee = None }
-            Expect.equal (decodePayload "EntryPayeeWriteBackFailed" 1 (encodePayload noBaseline)) (Ok noBaseline) "ohne Baseline"
+            Expect.equal (decodePayload noYnabAccountResolution "EntryPayeeWriteBackFailed" 1 (encodePayload noBaseline)) (Ok noBaseline) "ohne Baseline"
 
         testCase "eine unbekannte Version und ein fehlender neuer Payee bleiben Fehler" <| fun () ->
-            Expect.isError (decodePayload "EntryPayeeChangedInBb" 3 "{}") "Version 3 gibt es nicht"
-            Expect.isError (decodePayload "EntryPayeeChangedInBb" 1 "{\"oldPayee\":\"a\"}") "newPayee ist Pflicht"
+            Expect.isError (decodePayload noYnabAccountResolution "EntryPayeeChangedInBb" 3 "{}") "Version 3 gibt es nicht"
+            Expect.isError (decodePayload noYnabAccountResolution "EntryPayeeChangedInBb" 1 "{\"oldPayee\":\"a\"}") "newPayee ist Pflicht"
             // Review ledger-pkrwd: Version 2 las ein fehlendes Feld still als „Payee entfernt“, ein Replay hätte
             // den Payee gelöscht. Der Encoder schreibt `null` immer ausdrücklich, das Feld bleibt Pflicht.
-            Expect.isError (decodePayload "EntryPayeeChangedInBb" 2 "{\"oldPayee\":\"a\"}") "newPayee ist auch in Version 2 Pflicht"
+            Expect.isError (decodePayload noYnabAccountResolution "EntryPayeeChangedInBb" 2 "{\"oldPayee\":\"a\"}") "newPayee ist auch in Version 2 Pflicht"
 
         // ledger-pkrwd: Version 2 erlaubt `newPayee: null`. Gespeicherte Ereignisse der Version 1
         // (immer mit Text) lesen sich unverändert.
         testCase "Codec: ein Ereignis im alten Format (Version 1, Text) und eins mit newPayee null (Version 2) lesen sich" <| fun () ->
             Expect.equal
-                (decodePayload "EntryPayeeChangedInBb" 1 "{\"oldPayee\":\"REWE SAGT DANKE 4711\",\"newPayee\":\"Rewe\"}")
+                (decodePayload noYnabAccountResolution "EntryPayeeChangedInBb" 1 "{\"oldPayee\":\"REWE SAGT DANKE 4711\",\"newPayee\":\"Rewe\"}")
                 (Ok (EntryPayeeChangedInBb { OldPayee = Some bankPayee; NewPayee = Some "Rewe" }))
                 "Version 1 mit Text"
             Expect.equal
-                (decodePayload "EntryPayeeChangedInBb" 2 "{\"oldPayee\":\"Rewe\",\"newPayee\":null}")
+                (decodePayload noYnabAccountResolution "EntryPayeeChangedInBb" 2 "{\"oldPayee\":\"Rewe\",\"newPayee\":null}")
                 (Ok (EntryPayeeChangedInBb { OldPayee = Some "Rewe"; NewPayee = None }))
                 "Version 2 ohne Payee"
             Expect.isError
-                (decodePayload "EntryPayeeChangedInBb" 1 "{\"oldPayee\":\"Rewe\",\"newPayee\":null}")
+                (decodePayload noYnabAccountResolution "EntryPayeeChangedInBb" 1 "{\"oldPayee\":\"Rewe\",\"newPayee\":null}")
                 "Version 1 kannte kein Entfernen"
             let removed = EntryPayeeChangedInBb { OldPayee = Some "Rewe"; NewPayee = None }
             Expect.equal (encodePayload removed) "{\"oldPayee\":\"Rewe\",\"newPayee\":null}" "newPayee wörtlich null"
-            Expect.equal (decodePayload "EntryPayeeChangedInBb" (schemaVersion removed) (encodePayload removed)) (Ok removed) "Rundreise"
+            Expect.equal (decodePayload noYnabAccountResolution "EntryPayeeChangedInBb" (schemaVersion removed) (encodePayload removed)) (Ok removed) "Rundreise"
 
         testCase "Replay: ein altes Ereignis (Version 1) und ein Entfernen (Version 2) ergeben eine Buchung ohne Payee" <| fun () ->
             let entryId = newEntryId ()
             let decoded (version: int) (json: string) =
-                match decodePayload "EntryPayeeChangedInBb" version json with
+                match decodePayload noYnabAccountResolution "EntryPayeeChangedInBb" version json with
                 | Ok body -> eventOn entryId UserInBb body
                 | Error e -> failtest e
             let events = [
@@ -361,7 +361,7 @@ let commandTests =
             let transfer, _ =
                 seedWith {
                     observedPayload account (Some "Transfer : Sparkonto") with
-                        TransferAccountId = Some (YnabAccountId (Guid.NewGuid()))
+                        TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.NewGuid()))
                 }
             let probe = okProbe ()
             Expect.equal (setPayee probe.Push (newEntryId ()) "Rewe") (Error "Buchung nicht gefunden") "unbekannt"
@@ -482,7 +482,7 @@ let commandTests =
             let transfer, _ =
                 seedWith {
                     observedPayload account (Some "Transfer : Sparkonto") with
-                        TransferAccountId = Some (YnabAccountId (Guid.NewGuid()))
+                        TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.NewGuid()))
                 }
             let probe = okProbe ()
             Expect.equal (removePayee probe.Push (newEntryId ())) (Error "Buchung nicht gefunden") "unbekannt"
@@ -735,7 +735,7 @@ let private observationOf (entry: Entry) (payee: string option) : YnabObservatio
 }
 
 let private contextOf (entry: Entry) : ObservationContext =
-    { EntryId = entry.Id; AccountId = entry.AccountId; ObservedAt = at }
+    { EntryId = entry.Id; AccountId = entry.AccountId; TransferAccountId = entry.TransferAccountId; ObservedAt = at }
 
 /// BB hat den Payee auf "Rewe" gesetzt, der Push ist gescheitert (Baseline: der Bank-Payee).
 let private entryWithOpenFailure () : Entry =

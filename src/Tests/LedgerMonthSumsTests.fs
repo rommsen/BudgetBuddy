@@ -71,7 +71,7 @@ let ledgerMonthSumsTests =
             seedObserved (observed (utc 2043 3 10) -10m) |> ignore
             seedObserved
                 { observed (utc 2043 3 12) -200m with
-                    TransferAccountId = Some (YnabAccountId (Guid.NewGuid()))
+                    TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.NewGuid()))
                     TransferYnabTransactionId = Some "gegenbuchung-w3n8d" }
             |> ignore
             seedObserved { observed (utc 2043 3 14) -33m with Category = Some (category "Kategorie A W3n8d") } |> ignore
@@ -87,7 +87,7 @@ let ledgerMonthSumsTests =
             let transfer =
                 seedObserved
                     { observed (utc 2043 2 12) -200m with
-                        TransferAccountId = Some (YnabAccountId (Guid.NewGuid()))
+                        TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.NewGuid()))
                         TransferYnabTransactionId = Some "gegenbuchung-w3n8d-kandidat" }
             let candidates withTransfers =
                 loadUncategorizedCandidates withTransfers (utc 2043 2 1) (utc 2043 2 28) |> run |> List.map (fun e -> e.Id) |> Set.ofList
@@ -183,7 +183,7 @@ let uncategorizedShareTests =
             Expect.isNone (uncategorizedShare entry) "Übertrag"
 
         testCase "Eine Buchung mit Übertragskonto ohne aufgelöste Gegenbuchung hat keinen unkategorisierten Anteil" <| fun () ->
-            let entry = { entryOf (observed (utc 2043 7 1) -10m) with TransferAccountId = Some (YnabAccountId (Guid.NewGuid())) }
+            let entry = { entryOf (observed (utc 2043 7 1) -10m) with TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.NewGuid())) }
             Expect.isNone (uncategorizedShare entry) "Übertrag"
 
         testCase "Ein Split nur aus Übertrags- und Kategorie-Zeilen hat keinen unkategorisierten Anteil" <| fun () ->

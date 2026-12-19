@@ -2527,7 +2527,7 @@ let ledgerPagingTests =
                 Category = None
                 Splits = []
                 Cleared = Uncleared
-                TransferAccountId = Some (YnabAccountId (Guid.Parse "0195bb02-0000-7000-8000-000000000943"))
+                TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.Parse "0195bb02-0000-7000-8000-000000000943"))
                 TransferYnabTransactionId = None
                 Approved = true
                 FlagColor = None
@@ -3626,7 +3626,7 @@ let private isTransferTests =
     testList "toEntryView: IsTransfer" [
 
         test "Nur TransferAccountId gesetzt ist ein Übertrag" {
-            let e = { entry 1 -10m with Category = None; TransferAccountId = Some (ynabAccount 2) }
+            let e = { entry 1 -10m with Category = None; TransferAccountId = Some (LedgerAccountId (accountGuid 2)) }
             Expect.isTrue (view e).IsTransfer "Das rohe Übertragskonto reicht"
         }
 

@@ -83,13 +83,13 @@ let private milli (amount: decimal) : int64 = int64 (amount * 1000m)
 // Reine Fälle
 // ============================================
 
-let private extra, extraYnab = mirroredAccount InBudget
-let private giro, giroYnab = mirroredAccount InBudget
-let private depot, depotYnab = mirroredAccount OutsideBudget
+let private extra, _ = mirroredAccount InBudget
+let private giro, _ = mirroredAccount InBudget
+let private depot, _ = mirroredAccount OutsideBudget
 let private boundary = BudgetBoundary.ofAccounts [ extra; giro; depot ] Map.empty
 
 /// Ein Übertrag vom Extra-Konto (im Budget) mit Betrag `amount` auf das Konto hinter `target`.
-let private transferFromExtra (target: YnabAccountId) (amount: decimal) (category: CategoryRef option) : Entry =
+let private transferFromExtra (target: LedgerAccountId) (amount: decimal) (category: CategoryRef option) : Entry =
     entryOf { observed extra.Id (utc 2063 2 10) amount with TransferAccountId = Some target; Category = category }
 
 [<Tests>]
@@ -97,14 +97,14 @@ let pureTests =
     testList "Budget-Grenze: Übertrag über die Grenze (rein)" [
         testCase "Ein Übertrag ins Konto außerhalb mit Kategorie ist eine Ausgabe in dieser Kategorie, nichts ohne Kategorie, kein Zufluss" <| fun () ->
             let purchase = categoryRef "Depot-Kauf Wbvzn"
-            let entry = transferFromExtra depotYnab -200m (Some purchase)
+            let entry = transferFromExtra depot.Id -200m (Some purchase)
             Expect.equal (boundaryCrossing boundary entry) LeavesBudget "verlässt das Budget"
             Expect.equal (Ledger.QueryHandlers.budgetCategoryEntries boundary [ entry ]) [ entry ] "zählt in den Kategorien"
             Expect.isNone (budgetUncategorizedShare boundary entry) "nichts ohne Kategorie"
             Expect.isNone (inflowFromOutsideShare boundary entry) "kein Zufluss"
 
         testCase "Ein Übertrag ins Konto außerhalb ohne Kategorie zählt mit seinem Betrag als ohne Kategorie" <| fun () ->
-            let entry = transferFromExtra depotYnab -50m None
+            let entry = transferFromExtra depot.Id -50m None
             Expect.equal (budgetUncategorizedShare boundary entry) (Some (eur -50m)) "ohne Kategorie"
             Expect.equal
                 (Ledger.QueryHandlers.monthlyUncategorized boundary [ month 2063 2 ] [ entry ])
@@ -118,7 +118,7 @@ let pureTests =
 
         testCase "Ein Übertrag von außerhalb ins Budget ist ein Zufluss nach Zu verteilen und zählt in keiner Kategorie, auch mit Kategorie" <| fun () ->
             let other = categoryRef "Andere Wbvzn"
-            let sale = transferFromExtra depotYnab 80m (Some other)
+            let sale = transferFromExtra depot.Id 80m (Some other)
             Expect.equal (boundaryCrossing boundary sale) EntersBudget "kommt ins Budget"
             Expect.equal (inflowFromOutsideShare boundary sale) (Some (eur 80m)) "Zufluss nach Zu verteilen"
             Expect.isEmpty (Ledger.QueryHandlers.budgetCategoryEntries boundary [ sale ]) "in keiner Kategorie"
@@ -130,14 +130,14 @@ let pureTests =
 
         testCase "Ein Übertrag zwischen zwei Budget-Konten bleibt neutral" <| fun () ->
             for amount in [ -30m; 30m ] do
-                let entry = transferFromExtra giroYnab amount None
+                let entry = transferFromExtra giro.Id amount None
                 Expect.equal (boundaryCrossing boundary entry) WithinBudget $"{amount}: neutral"
                 Expect.isNone (budgetUncategorizedShare boundary entry) $"{amount}: nichts ohne Kategorie"
                 Expect.isNone (inflowFromOutsideShare boundary entry) $"{amount}: kein Zufluss"
                 Expect.equal (Ledger.QueryHandlers.budgetCategoryEntries boundary [ entry ]) [ entry ] $"{amount}: bleibt in den Lesesichten"
 
         testCase "Die Gegenseite auf dem Konto außerhalb hat keinen Anteil im Budget" <| fun () ->
-            let depotSide = entryOf { observed depot.Id (utc 2063 2 10) 50m with TransferAccountId = Some extraYnab }
+            let depotSide = entryOf { observed depot.Id (utc 2063 2 10) 50m with TransferAccountId = Some extra.Id }
             let valuation = entryOf (observed depot.Id (utc 2063 2 28) 12m)
             Expect.equal (boundaryCrossing boundary depotSide) WithinBudget "kreuzt aus Sicht des Budgets nichts"
             Expect.isNone (budgetUncategorizedShare boundary depotSide) "Gegenseite"
@@ -154,12 +154,12 @@ let pureTests =
             Expect.equal (boundaryCrossing (BudgetBoundary.ofAccounts [ extra; bbDepot ] Map.empty) entry) WithinBudget "Gegenprobe: unbekannte Gegenbuchung bleibt neutral"
 
         testCase "Ohne Konto außerhalb bleibt jeder Übertrag neutral wie bisher" <| fun () ->
-            let entry = transferFromExtra depotYnab -50m None
+            let entry = transferFromExtra depot.Id -50m None
             Expect.equal (boundaryCrossing BudgetBoundary.empty entry) WithinBudget "neutral"
             Expect.isNone (budgetUncategorizedShare BudgetBoundary.empty entry) "nichts ohne Kategorie"
 
         testCase "Übertrags-Zeilen eines Splits bleiben neutral" <| fun () ->
-            let line = { Target = ToTransfer (depotYnab, "Depot"); Amount = eur -50m; Memo = None }
+            let line = { Target = ToTransfer (YnabAccountId (Guid.NewGuid()), "Depot"); Amount = eur -50m; Memo = None }
             let entry = entryOf { observed extra.Id (utc 2063 2 10) -50m with Splits = [ line ] }
             Expect.equal (boundaryCrossing boundary entry) WithinBudget "Split"
             Expect.isNone (budgetUncategorizedShare boundary entry) "keine unkategorisierte Zeile"
@@ -176,9 +176,9 @@ let exampleTests =
     <| testList "Budget-Grenze: Beispiel gegen das Kassenbuch (SQLite)" [
         testCase "Kauf, Verkauf und Übertrag im Budget ergeben Aktivität, Zu verteilen und eine Kontrollsumme ohne Lücke" <| fun () ->
             initialize ()
-            let extra, extraYnab = mirroredAccount InBudget
-            let giro, giroYnab = mirroredAccount InBudget
-            let depot, depotYnab = mirroredAccount OutsideBudget
+            let extra, _ = mirroredAccount InBudget
+            let giro, _ = mirroredAccount InBudget
+            let depot, _ = mirroredAccount OutsideBudget
             for a in [ extra; giro; depot ] do saveAccount a |> run
             let inflowId = Guid.NewGuid()
             let inflow = { CategoryId = YnabCategoryId inflowId; CategoryName = InflowCategoryName }
@@ -191,17 +191,17 @@ let exampleTests =
             seed { observed extra.Id (day 1) 1000m with Category = Some inflow } |> ignore
             seed { observed extra.Id (day 2) -40m with Category = Some food } |> ignore
             // Kauf ins Depot mit Kategorie, beide Seiten.
-            transfer extra 3 -200m depotYnab (Some purchase)
-            transfer depot 3 200m extraYnab None
+            transfer extra 3 -200m depot.Id (Some purchase)
+            transfer depot 3 200m extra.Id None
             // Kauf ins Depot ohne Kategorie.
-            transfer extra 4 -50m depotYnab None
-            transfer depot 4 50m extraYnab None
+            transfer extra 4 -50m depot.Id None
+            transfer depot 4 50m extra.Id None
             // Verkauf aus dem Depot zurück.
-            transfer extra 5 80m depotYnab None
-            transfer depot 5 -80m extraYnab None
+            transfer extra 5 80m depot.Id None
+            transfer depot 5 -80m extra.Id None
             // Übertrag zwischen zwei Budget-Konten.
-            transfer extra 6 -30m giroYnab None
-            transfer giro 6 30m extraYnab None
+            transfer extra 6 -30m giro.Id None
+            transfer giro 6 30m extra.Id None
             // Kursgewinn auf dem Konto außerhalb, ohne Kategorie.
             seed (observed depot.Id (day 28) 15m) |> ignore
 
@@ -255,7 +255,7 @@ let exampleTests =
         testCase "Ein Verkauf von außerhalb mit Inflow-Kategorie zählt nicht in den Zahlungsempfänger-Anteilen, die Anteile stimmen mit der Aktivität überein" <| fun () ->
             initialize ()
             let extra, _ = mirroredAccount InBudget
-            let depot, depotYnab = mirroredAccount OutsideBudget
+            let depot, _ = mirroredAccount OutsideBudget
             for a in [ extra; depot ] do saveAccount a |> run
             let inflowId = Guid.NewGuid()
             let inflow = { CategoryId = YnabCategoryId inflowId; CategoryName = InflowCategoryName }
@@ -263,8 +263,8 @@ let exampleTests =
             let purchase = { CategoryId = YnabCategoryId purchaseId; CategoryName = "Depot-Kauf Wbvzn" }
             let day d = utc 2063 6 d
             seed { observed extra.Id (day 1) 1000m with Category = Some inflow; Payee = Some "Arbeitgeber Wbvzn" } |> ignore
-            seed { observed extra.Id (day 5) 80m with TransferAccountId = Some depotYnab; Category = Some inflow; Payee = Some "Verkauf Wbvzn" } |> ignore
-            seed { observed extra.Id (day 6) -200m with TransferAccountId = Some depotYnab; Category = Some purchase; Payee = Some "Kauf Wbvzn" } |> ignore
+            seed { observed extra.Id (day 5) 80m with TransferAccountId = Some depot.Id; Category = Some inflow; Payee = Some "Verkauf Wbvzn" } |> ignore
+            seed { observed extra.Id (day 6) -200m with TransferAccountId = Some depot.Id; Category = Some purchase; Payee = Some "Kauf Wbvzn" } |> ignore
             // Eine kategorisierte Buchung auf dem Konto außerhalb zählt auch nicht.
             seed { observed depot.Id (day 7) 9m with Category = Some inflow; Payee = Some "Depot Wbvzn" } |> ignore
 

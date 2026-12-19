@@ -106,16 +106,18 @@ let splitDomainTests =
                     YnabDeletedTransactionId = Some "alt"; BaselineTransferAccountId = None
                 }
             ]
+            // Der Fehlschlag schreibt seit ADR 0118 Version 2 (Übertragsziel als Kassenbuch-Konto).
             for body in bodies do
-                Expect.equal (schemaVersion body) 1 $"Version von {eventTypeName body}"
-                Expect.equal (decodePayload (eventTypeName body) 1 (encodePayload body)) (Ok body) $"Rundreise {eventTypeName body}"
+                let expected = match body with EntryCategorizationWriteBackFailed _ -> 2 | _ -> 1
+                Expect.equal (schemaVersion body) expected $"Version von {eventTypeName body}"
+                Expect.equal (decodePayload noYnabAccountResolution (eventTypeName body) expected (encodePayload body)) (Ok body) $"Rundreise {eventTypeName body}"
             Expect.equal (eventTypeName (List.head bodies)) "EntryReplacedInYnab" "Name"
 
         testCase "Offener Ersatz (ledger-f8bjm): Codec-Rundreise, linksFrom und apply der beiden Sende-Ereignisse" <| fun () ->
             let sent = { OldYnabTransactionId = "alt"; NewImportId = "BB:abc:r1" }
             for body in [ EntryReplacementSentToYnab sent; EntryRestoreSentToYnab sent ] do
                 Expect.equal (schemaVersion body) 1 $"Version von {eventTypeName body}"
-                Expect.equal (decodePayload (eventTypeName body) 1 (encodePayload body)) (Ok body) $"Rundreise {eventTypeName body}"
+                Expect.equal (decodePayload noYnabAccountResolution (eventTypeName body) 1 (encodePayload body)) (Ok body) $"Rundreise {eventTypeName body}"
             Expect.equal (eventTypeName (EntryReplacementSentToYnab sent)) "EntryReplacementSentToYnab" "Name Ersatz"
             Expect.equal (eventTypeName (EntryRestoreSentToYnab sent)) "EntryRestoreSentToYnab" "Name Wiederherstellen"
             Expect.equal
@@ -167,7 +169,7 @@ let splitDomainTests =
 
             // Iteration 2: die Ablehnung durch YNAB beendet nur einen offenen Split-Ersatz derselben import_id.
             let rejected = EntryReplacementRejectedByYnab sent
-            Expect.equal (decodePayload (eventTypeName rejected) (schemaVersion rejected) (encodePayload rejected)) (Ok rejected) "Rundreise Ablehnung"
+            Expect.equal (decodePayload noYnabAccountResolution (eventTypeName rejected) (schemaVersion rejected) (encodePayload rejected)) (Ok rejected) "Rundreise Ablehnung"
             Expect.equal (eventTypeName rejected) "EntryReplacementRejectedByYnab" "Name Ablehnung"
             Expect.equal (Ledger.QueryHandlers.ReadModel.describe rejected) "Ersatz von YNAB abgelehnt" "Historie Ablehnung"
             Expect.isEmpty (linksFrom (eventOn entryId UserInBb rejected)) "keine Verknüpfung"
@@ -181,7 +183,7 @@ let splitDomainTests =
 
         testCase "ein gespeicherter Fehlschlag ohne ynabDeletedTransactionId liest sich als None" <| fun () ->
             let legacy = """{"reason":"Timeout","baselineCategory":null,"baselineSplits":[]}"""
-            match decodePayload "EntryCategorizationWriteBackFailed" 1 legacy with
+            match decodePayload noYnabAccountResolution "EntryCategorizationWriteBackFailed" 1 legacy with
             | Ok (EntryCategorizationWriteBackFailed p) -> Expect.isNone p.YnabDeletedTransactionId "alte Ereignisse bleiben lesbar"
             | other -> failtest $"erwartet Fehlschlag, war {other}"
 
@@ -553,7 +555,7 @@ let splitCommandTests =
             let transferId =
                 seed {
                     observedPayload (freshYnabId ()) (Some (freshImportId ())) with
-                        TransferAccountId = Some (YnabAccountId cashAccountGuid)
+                        TransferAccountId = Some (Ledger.Events.LedgerAccountId cashAccountGuid)
                 }
             expectRejected probe transferId twoLines "Übertrag zwischen Budget-Konten"
 

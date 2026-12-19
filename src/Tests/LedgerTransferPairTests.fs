@@ -318,14 +318,17 @@ let pairDomainTests =
         testCase "Version 1 von EntryTransferTargetSetInBb liest sich unverändert, ohne andere Seite in BB" <| fun () ->
             let v1 =
                 """{"oldCategory":{"categoryId":"0195c000-0000-7000-8000-0000000067e1","categoryName":"Haushalt Paar"},"oldPayee":"Automat","oldTransferAccountId":null,"newTransferAccountId":"0195c000-0000-7000-8000-0000000000b1","newTransferAccountName":"Bar","transferPayeeId":"payee-bar","newPayee":"Transfer : Bar"}"""
-            match decodePayload "EntryTransferTargetSetInBb" 1 v1 with
+            // ADR 0118: das YNAB-Ziel der Version 1 löst der Decoder übers Kassenbuch-Konto auf.
+            let bar = Ledger.Events.LedgerAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000000b2")
+            let resolve (YnabAccountId g) = if g = Guid.Parse "0195c000-0000-7000-8000-0000000000b1" then Some bar else None
+            match decodePayload resolve "EntryTransferTargetSetInBb" 1 v1 with
             | Ok (EntryTransferTargetSetInBb p as body) ->
                 Expect.equal p.TransferPayeeId (Some "payee-bar") "Übertrags-Payee"
                 Expect.isNone p.CounterpartEntryId "keine andere Seite in BB"
                 let source = sourceEntry ()
                 let after = apply (Some source) { EntryId = source.Id; OccurredAt = at; Actor = UserInBb; Body = body }
                 Expect.isNone after.TransferEntryId "wie vor ledger-g6x1m: ohne Gegenbuchung, bis der Spiegel YNABs verknüpft"
-                Expect.equal after.TransferAccountId (Some (YnabAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000000b1"))) "Ziel"
+                Expect.equal after.TransferAccountId (Some bar) "Ziel als Kassenbuch-Konto"
                 Expect.equal after.PayeeBeforeTransfer (Some "Automat") "Payee davor"
             | other -> failtest $"{other}"
 
@@ -333,15 +336,15 @@ let pairDomainTests =
             let bodies = [
                 yield EntryTransferTargetSetInBb {
                     OldCategory = None; OldPayee = None; OldTransferAccountId = None
-                    NewTransferAccountId = YnabAccountId (Guid.NewGuid()); NewTransferAccountName = "Bar"
+                    NewTransferAccountId = Ledger.Events.LedgerAccountId (Guid.NewGuid()); NewTransferAccountName = "Bar"
                     TransferPayeeId = Some "payee"; NewPayee = Some "Transfer : Bar"; CounterpartEntryId = Some (newEntryId ()) }
                 yield EntryTransferTargetSetInBb {
                     OldCategory = None; OldPayee = None; OldTransferAccountId = None
-                    NewTransferAccountId = YnabAccountId (Guid.NewGuid()); NewTransferAccountName = "Bar"
+                    NewTransferAccountId = Ledger.Events.LedgerAccountId (Guid.NewGuid()); NewTransferAccountName = "Bar"
                     TransferPayeeId = None; NewPayee = None; CounterpartEntryId = None }
                 yield TransferCounterpartAddedInBb {
                     AccountId = LedgerAccountId (Guid.NewGuid()); PartnerEntryId = newEntryId ()
-                    PartnerYnabAccountId = Some (YnabAccountId (Guid.NewGuid())); PartnerAccountName = "Giro"; Date = day
+                    PartnerAccountId = Some (Ledger.Events.LedgerAccountId (Guid.NewGuid())); PartnerAccountName = "Giro"; Date = day
                     Amount = eur 50m; Payee = Some "Transfer : Giro"; Memo = None; Cleared = Uncleared; Approved = true }
                 for reason in [ PartnerDeleted; PartnerDiscarded; TransferCleared ] do
                     yield
@@ -352,18 +355,18 @@ let pairDomainTests =
                 yield TransferCounterpartRestoredInBb { PartnerEntryId = newEntryId () }
             ]
             for body in bodies do
-                let decoded = decodePayload (eventTypeName body) (schemaVersion body) (encodePayload body)
+                let decoded = decodePayload noYnabAccountResolution (eventTypeName body) (schemaVersion body) (encodePayload body)
                 Expect.equal decoded (Ok body) $"{eventTypeName body}"
             // Der gespeicherte Name und die Version des jüngsten Ereignisses (ledger-w4r8t) stehen fest: ein Umbenennen
             // ließe alte Zeilen im Log unlesbar.
             let restored = TransferCounterpartRestoredInBb { PartnerEntryId = newEntryId () }
-            Expect.equal (decodePayload "TransferCounterpartRestoredInBb" 1 (encodePayload restored)) (Ok restored) "gespeicherter Name"
+            Expect.equal (decodePayload noYnabAccountResolution "TransferCounterpartRestoredInBb" 1 (encodePayload restored)) (Ok restored) "gespeicherter Name"
 
         testCase "Übertrag gesetzt: die Gegenbuchung hat Gegenbetrag, Datum und Memo der Seite, Payee Transfer, ungeprüft, wartet" <| fun () ->
             let source = sourceEntry ()
             let counterpartId = newEntryId ()
             let target = LedgerAccountId (Guid.NewGuid())
-            let giroYnab = YnabAccountId (Guid.NewGuid())
+            let giroYnab = LedgerAccountId (Guid.NewGuid())
             let events = transferPairEvents at source None (CounterpartAdded (counterpartId, target, Some giroYnab, "Giro"))
             Expect.equal (events |> List.map (fun e -> e.EntryId, e.Actor)) [ counterpartId, UserInBb ] "ein Ereignis an der neuen Seite"
             let y = replay events |> Option.get
@@ -802,7 +805,8 @@ let pairCommandTests =
             // So setzte BB einen Übertrag vor ledger-g6x1m: nur das Ereignis an der Quelle, Version 1, dann der PUT.
             let v1 =
                 $"""{{"oldCategory":null,"oldPayee":"Automat","oldTransferAccountId":null,"newTransferAccountId":"{(let (YnabAccountId g) = setup.B in g)}","newTransferAccountName":"{nameOf setup setup.B}","transferPayeeId":"{setup.Fake.PayeeIdOf setup.B}","newPayee":"Transfer : {nameOf setup setup.B}"}}"""
-            let body = decodePayload "EntryTransferTargetSetInBb" 1 v1 |> function Ok b -> b | Error e -> failtest e
+            let resolve (y: YnabAccountId) = if y = setup.B then Some (ledgerOf setup.B) else None
+            let body = decodePayload resolve "EntryTransferTargetSetInBb" 1 v1 |> function Ok b -> b | Error e -> failtest e
             appendAndApply [ { EntryId = x; OccurredAt = at; Actor = UserInBb; Body = body } ] |> run
             setup.Fake.Transfer(xYnab, MakeTransfer (setup.Fake.PayeeIdOf setup.B)) |> ignore
             Expect.isEmpty (liveIn setup.B) "vor dem Lauf keine Gegenbuchung, wie heute"
@@ -875,7 +879,7 @@ let private perform (setup: Setup) (x: EntryId) (label: string) (act: Act) : boo
             let ownYnab = [ setup.A; setup.B; setup.C ] |> List.find (fun a -> ledgerOf a = e.AccountId)
             let target =
                 [ setup.A; setup.B; setup.C ]
-                |> List.find (fun a -> a <> ownYnab && Some a <> e.TransferAccountId)
+                |> List.find (fun a -> a <> ownYnab && Some (ledgerOf a) <> e.TransferAccountId)
             setTarget setup id target |> accepted)
     | Clear side -> sideOf side |> Option.map (fun id -> clear setup id |> accepted)
     | Delete side -> sideOf side |> Option.map (fun id -> delete setup id |> accepted)
