@@ -188,6 +188,19 @@ let storedAxisTests =
                 (rows |> List.map (fun r -> r.AccountId, r.Amount) |> List.sortBy (fun (_, a) -> a.Amount))
                 [ insideId, eur -30m; unknownId, eur -4m ]
                 "nur die Buchungen im Budget, das Konto ohne Zeile bleibt drin"
+
+        // ledger-k4v9p: die Kontrollsumme des Ketten-Rücktests rechnet mit den Salden je Monatsende. Vermögen auf einem
+        // Konto außerhalb des Budgets darf dort nicht mitzählen.
+        testCase "ein Konto außerhalb fehlt im Saldo je Monatsende, im Budget und ohne Zeile zählen weiter" <| fun () ->
+            initialize ()
+            seedThreeBookings (utc 2062 3 6) |> ignore
+
+            // Die Buchungen anderer Tests stecken in jedem Saldo; der Unterschied vom Februar zum März gehört nur
+            // diesem Test.
+            let result =
+                Ledger.QueryHandlers.getAccountBalancesAtMonthEnds [ DateTime(2062, 2, 1); DateTime(2062, 3, 1) ] |> run
+            let amounts = result |> List.map (fun (_, m) -> m.Amount)
+            Expect.equal (amounts.[1] - amounts.[0]) -34m "-30 im Budget und -4 ohne Zeile, nicht die -500 außerhalb"
     ]
 
 [<Tests>]

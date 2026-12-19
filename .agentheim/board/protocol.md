@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-19 08:06 -- Task verified and completed: ledger-k4v9p - "Salden je Monatsende (Kontrollsumme) ohne Konten außerhalb des Budgets"
+
+**Type:** Work / Task completion
+**Task:** ledger-k4v9p - "Salden je Monatsende (Kontrollsumme) ohne Konten außerhalb des Budgets"
+**Summary:** Saldo je Monatsende für die Kontrollsumme zählt nur Konten im Budget, Konten ohne Zeile wie im Budget; wirksam erst mit einem Konto außerhalb (ledger-zjh7n)
+**Duration:** ca. 50m
+**Verification:** PASS (iteration 1)
+**Files changed:** 4
+**Tests added:** 1
+**ADRs written:** none
+
+---
+
 ## 2026-12-19 08:01 -- Task verified and completed: budgeting-wbvzn - "Ein Übertrag über die Budget-Grenze wirkt im Budget: ins Konto außerhalb ist eine Ausgabe mit frei wählbarer Kategorie, zurück eine Einnahme nach „Zu verteilen“"
 
 **Type:** Work / Task completion
