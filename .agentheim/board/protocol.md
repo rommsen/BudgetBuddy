@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-19 08:20 -- Batch started: [ledger-bvrw9]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-bvrw9 - "Einzelübertrag intern auf Kassenbuch-Konto-Id: neue Ereignisversionen, Upcaster für alte, einmalige Umschlüsselung von transfer_account_id, Platzhalter für verwaiste YNAB-Ziele, Spiegel schlüsselt beim Beobachten um"
+**Parallel:** 1 (einzige bereite Task)
+
+---
+
 ## 2026-12-19 08:20 -- Review-Lauf: banking-import-g8j9q, budgeting-wbvzn, ledger-k4v9p
 
 **Type:** Review / Review-Lauf
