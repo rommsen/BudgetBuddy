@@ -1054,12 +1054,11 @@ let applyIn
                     let withdrawn = withdrawalsFor fold (lines |> List.map (fun l -> l.CategoryId))
                     match! recordDecisionWith connect shown.CommandId now fresh.Month TargetsApplied lines skipped withdrawn with
                     | CommandAlreadyProcessed (id, _) -> return! answerAgain connect id answer
-                    | Recorded movements ->
+                    | Recorded decision ->
                         match destination with
-                        | WithYnab port -> do! sendAll connect port now fresh.Month movements
+                        | WithYnab port -> do! sendAll connect port now fresh.Month decision.Movements
                         | OnlyInBb _ -> ()
-                        let applicationId = (List.head movements).ApplicationId
-                        let! report = reportOf connect destination applicationId fresh.Month
+                        let! report = reportOf connect destination decision.ApplicationId fresh.Month
                         return report |> Result.map Applied
     }))
 
@@ -1150,16 +1149,16 @@ let private recordAndSend
         let withdrawn = withdrawalsFor fold (lines |> List.map (fun l -> l.CategoryId))
         match! recordDecisionWith connect commandId now monthKey plan.Origin lines [] withdrawn with
         | CommandAlreadyProcessed (id, _) -> return! answerAgain connect id answer
-        | Recorded movements ->
+        | Recorded decision ->
             match destination with
             | WithYnab port ->
                 if sendsInOrder plan.Origin then
-                    do! sendInOrder connect port now monthKey movements
+                    do! sendInOrder connect port now monthKey decision.Movements
                 else
-                    do! sendAll connect port now monthKey movements
+                    do! sendAll connect port now monthKey decision.Movements
             // Ohne YNAB-Ziel ist die Entscheidung alles (budgeting-mz7gg): kein Senden, nichts offen.
             | OnlyInBb _ -> ()
-            let! report = reportWith connect (unsentOutcome destination) (List.head movements).ApplicationId monthKey None
+            let! report = reportWith connect (unsentOutcome destination) decision.ApplicationId monthKey None
             return report |> Result.map Ok
     }
 

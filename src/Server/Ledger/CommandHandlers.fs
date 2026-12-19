@@ -4764,8 +4764,11 @@ let private planSplitCounterpartsWithoutYnab
 /// `replacementPendingWithoutYnabReason` ab. Die Gegenbuchungen der Übertragszeilen führt BB dann selbst (ledger-s2f8v,
 /// `planSplitCounterpartsWithoutYnab`): ihre Ereignisse stehen im selben Anhängen hinter `EntryRecategorized`, das die neue
 /// Zuordnung trägt (`SplitTransferCounterparts = Some`). Mit YNAB-Ziel trägt es `None`, die Zuordnung bleibt Sache des
-/// Spiegels (`linkSplitTransferCounterparts`).
-let private changeSplits
+/// Spiegels (`linkSplitTransferCounterparts`). `reloadEntry` lädt die Buchung nach dem Schreiben für den Push neu
+/// (in der Produktion `Ledger.Persistence.loadEntry`); `internal`, damit ein Test den Fall „nach dem Schreiben nicht
+/// mehr da“ herstellen kann (infrastructure-hmg3f).
+let internal changeSplitsWith
+    (reloadEntry: EntryId -> Async<Entry option>)
     (now: DateTime)
     (tools: SplitWriteTools option)
     (entryId: EntryId)
@@ -4916,22 +4919,28 @@ let private changeSplits
                                                 | None -> async.Return CategoryNotSent
                                                 | Some tools ->
                                                     async {
-                                                        let! updated = Ledger.Persistence.loadEntry entryId
-                                                        return!
-                                                            pushSplitState
-                                                                now
-                                                                tools
-                                                                (Option.get updated)
-                                                                baseline
-                                                                entry.CategorizationWriteBackFailure.IsSome
-                                                                pendingDeleted
-                                                                amountWrite
-                                                                (if amountChanged then splitAndAmountPushSubject else splitPushSubject)
-                                                                arrived
+                                                        // Die Änderung ist schon gespeichert: fehlt die Buchung beim
+                                                        // Nachladen, bleibt sie in BB stehen, ohne Push.
+                                                        match! reloadEntry entryId with
+                                                        | None -> return CategoryNotSent
+                                                        | Some updated ->
+                                                            return!
+                                                                pushSplitState
+                                                                    now
+                                                                    tools
+                                                                    updated
+                                                                    baseline
+                                                                    entry.CategorizationWriteBackFailure.IsSome
+                                                                    pendingDeleted
+                                                                    amountWrite
+                                                                    (if amountChanged then splitAndAmountPushSubject else splitPushSubject)
+                                                                    arrived
                                                     }
                                             return Ok { Previous = previous; Change = CategoryChanged; WriteBack = writeBack; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
         }
       ))
+
+let private changeSplits = changeSplitsWith Ledger.Persistence.loadEntry
 
 /// Der Befehl `setEntrySplits` (ADR 0058): lädt die Buchung, lehnt Unzulässiges ab (Fehler,
 /// kein Ereignis, kein Schreib-Aufruf an YNAB), schreibt bei einer Änderung zuerst

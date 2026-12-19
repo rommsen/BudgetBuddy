@@ -587,6 +587,20 @@ let splitCommandTests =
             Expect.equal outcome.WriteBack CategorySent "gesendet"
             Expect.equal probe.Puts [ ynabId, twoLines ] "PUT mit den Zeilen"
 
+        // infrastructure-hmg3f: nach dem Schreiben lud der Befehl die Buchung neu und nahm sie per `Option.get`.
+        // Fehlt sie dabei, warf er. Die Änderung ist zu dem Zeitpunkt gespeichert, also `Ok` ohne Push.
+        testCase "Buchung beim Nachladen nach dem Schreiben nicht da: CategoryNotSent, kein Push" <| fun () ->
+            let entryId, _, _ = seedPlain ()
+            let probe = ToolsProbe()
+            let outcome =
+                changeSplitsWith (fun _ -> async.Return None) at (Some probe.Tools) entryId twoLines None
+                |> Async.RunSynchronously
+                |> unwrap
+            Expect.equal outcome.Change CategoryChanged "die Änderung ist gespeichert"
+            Expect.equal outcome.WriteBack CategoryNotSent "nicht gesendet"
+            Expect.equal probe.WriteCalls 0 "kein Schreib-Aufruf an YNAB"
+            Expect.equal (entryOf entryId).Splits twoLines "die Aufteilung steht in BB"
+
         // ledger-jebte: eine ING-Buchung trägt den BB-eigenen Schlüssel `ING:` (ADR 0102 Punkt 4). Mit dem festen
         // Präfix `BB:` galt er als fremd, Ändern und Aufheben einer aufgeteilten ING-Buchung waren gesperrt.
         testCase "Ändern einer aufgeteilten ING-Buchung: DELETE, danach POST mit import_id ING:…:r1" <| fun () ->

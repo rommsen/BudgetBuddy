@@ -110,13 +110,16 @@ let validateIngImportAccounts
         if List.length choices > ingMaxImportAccounts then
             [ $"Höchstens {ingMaxImportAccounts} ING-Konten, gewählt sind {List.length choices}." ]
         else []
-    let accountErrors =
-        [ for position, choice in indexed do
-            // „Konto 1: …“: die Karte ING stellt die Meldung über den Anfang ans Konto (`ingAccountErrorPrefix`).
-            let prefix = ingAccountErrorPrefix position
-            let iban = normalizeIban choice.Iban
-            let earlier = indexed |> List.takeWhile (fun (p, _) -> p < position)
-            match known |> List.tryFind (fun (account: IngBankAccount) -> normalizeIban account.Iban = iban) with
+    // Je Wahl entweder ihre Fehler oder das fertige Importkonto (infrastructure-hmg3f): die Werte, die die Prüfung
+    // als vorhanden belegt, nimmt der Ok-Fall aus demselben Match statt sie danach noch einmal zu suchen.
+    let checkChoice (position: int, choice: IngImportAccountChoice) : Result<IngImportAccount, string list> =
+        // „Konto 1: …“: die Karte ING stellt die Meldung über den Anfang ans Konto (`ingAccountErrorPrefix`).
+        let prefix = ingAccountErrorPrefix position
+        let iban = normalizeIban choice.Iban
+        let earlier = indexed |> List.takeWhile (fun (p, _) -> p < position)
+        let knownAccount = known |> List.tryFind (fun (account: IngBankAccount) -> normalizeIban account.Iban = iban)
+        let errors =
+          [ match knownAccount with
             | None -> yield $"{prefix}das Konto steht nicht in der Kontenliste der ING. Erst „Verbindung testen“, dann wählen."
             | Some account when not account.StatementsAllowed ->
                 yield $"{prefix}für dieses Konto erlaubt die ING keinen Umsatzabruf (HKCAZ)."
@@ -138,16 +141,19 @@ let validateIngImportAccounts
                         else $"{prefix}zum YNAB-Konto gibt es kein gespiegeltes Kassenbuch-Konto. Einmal „Jetzt spiegeln“ ausführen."
             if choice.StartDate.IsNone then
                 yield $"{prefix}der Stichtag fehlt." ]
-    match countErrors @ accountErrors with
-    | [] ->
-        Ok [ for choice in choices do
-               let iban = normalizeIban choice.Iban
-               let account = known |> List.find (fun (a: IngBankAccount) -> normalizeIban a.Iban = iban)
-               { Iban = iban
+        match errors, knownAccount, ynabGuid choice, choice.StartDate with
+        | [], Some account, Some guid, Some startDate ->
+            Ok { Iban = iban
                  Label = account.ProductName
                  Kind = ingAccountKindOf account.ProductName
-                 YnabAccountId = YnabAccountId (ynabGuid choice).Value
-                 StartDate = choice.StartDate.Value.Date } ]
+                 YnabAccountId = YnabAccountId guid
+                 StartDate = startDate.Date }
+        | errors, _, _, _ -> Error errors
+    let results = indexed |> List.map checkChoice
+    let accounts = results |> List.choose (function Ok account -> Some account | Error _ -> None)
+    let accountErrors = results |> List.collect (function Ok _ -> [] | Error errors -> errors)
+    match countErrors @ accountErrors with
+    | [] -> Ok accounts
     | errors -> Error errors
 
 let validateSyncSettings (settings: SyncSettings) : Result<SyncSettings, string list> =
