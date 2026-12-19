@@ -25,10 +25,10 @@ let private drogerie = category 2 "Drogerie"
 
 let private settings : AppSettingsView =
     { Comdirect = None
-      Ynab = None
+      DefaultAccountId = None
+      QuickAddAccountId = None
       Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 }
-      Ing = None
-      WithoutYnabSince = None }
+      Ing = None }
 
 /// Ein Root-Modell ohne `State.init()` (das liest die URL über `Browser.Dom.window`), Einstellungen gelesen, die
 /// Kategorien der Regeln stehen schon da.

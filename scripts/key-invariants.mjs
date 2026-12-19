@@ -30,7 +30,7 @@
 //   P3 Enter wählt genau einmal.
 
 import { heightFor, settle } from "./layout-invariants.mjs";
-import { failLeaveYnab, leaveYnabButton, stateNamed } from "./layout-states.mjs";
+import { stateNamed } from "./layout-states.mjs";
 
 /// Breiten des Sweeps: 1024 (Kompaktliste, Karten) und 1440 (Tabellen).
 export const KEY_WIDTHS = [1024, 1440];
@@ -389,25 +389,16 @@ export const POPOVERS = [
     isOpen: (page) => page.locator('[data-testid="budget-explanation"]').count().then((n) => n > 0),
     inside: (page) => page.locator('[data-testid="budget-explanation"] p').first().click(),
   },
-  // ynab-sync-f21nv: die beiden Rückfragen des Umschaltens auf „ohne YNAB“ im Fluss der Karte YNAB Verbindung
-  // (`BottomSheet.confirmDanger`): beim Öffnen hat „Abbrechen“ den Fokus, Esc bricht ab, der Fokus geht auf den Knopf
-  // der Karte zurück. „Klick hinein“ setzt den Fokus auf „Abbrechen“: ein Klick auf den Text ließe ihn auf `body` fallen,
-  // und Esc erreichte die Rückfrage nicht (sie hört Esc an sich selbst, nicht am Dokument).
+  // ynab-sync-km6rx: an der Stelle der Rückfragen des Umschaltens auf „ohne YNAB“ die Rückfrage „Bank trennen?“ der
+  // Karte Comdirect (`BottomSheet.confirmDanger` im Fluss der Karte): beim Öffnen hat „Abbrechen“ den Fokus, Esc bricht
+  // ab, der Fokus geht auf „Bank trennen“ zurück. „Klick hinein“ setzt den Fokus auf „Abbrechen“: ein Klick auf den Text
+  // ließe ihn auf `body` fallen, und Esc erreichte die Rückfrage nicht (sie hört Esc an sich selbst, nicht am Dokument).
   {
-    name: "Einstellungen: Ohne YNAB weiter?",
+    name: "Einstellungen: Bank trennen?",
     state: "einstellungen",
     ready: (page) => page.locator('[data-testid="auto-fetch-switch"]').waitFor(),
-    trigger: leaveYnabButton,
-    isOpen: (page) => page.getByRole("alertdialog", { name: "Ohne YNAB weiter?" }).count().then((n) => n > 0),
-    inside: (page) => page.locator('[role="alertdialog"] [data-confirm-cancel] button').focus(),
-    openFocus: (page) => page.locator('[role="alertdialog"] [data-confirm-cancel] button'),
-  },
-  {
-    name: "Einstellungen: Ohne letzten Abgleich umschalten?",
-    state: "einstellungen",
-    ready: failLeaveYnab,
-    trigger: leaveYnabButton,
-    isOpen: (page) => page.getByRole("alertdialog", { name: "Ohne letzten Abgleich umschalten?" }).count().then((n) => n > 0),
+    trigger: (page) => page.locator("[data-bank-disconnect] button"),
+    isOpen: (page) => page.getByRole("alertdialog", { name: "Bank trennen?" }).count().then((n) => n > 0),
     inside: (page) => page.locator('[role="alertdialog"] [data-confirm-cancel] button').focus(),
     openFocus: (page) => page.locator('[role="alertdialog"] [data-confirm-cancel] button'),
   },

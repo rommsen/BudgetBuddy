@@ -8,10 +8,9 @@ module WithoutYnabSwitchTests
 // Stellen, die den Live-Port anschließen (Test-Doktrin Punkt 3), und ihr Beleg:
 // - `Ledger.CommandHandlers.mirrorYnabBudget` (`mirrorYnabBudgetWith Core.Settings.getSetting` mit den echten Abrufen):
 //   Strukturwächter `isMirrorOnLiveSettings` mit Gegenbeweis in StructureGuardTests.
-// - `Api.ledgerApi.retryPushToYnab` (`retryPushToYnabWith` mit `YnabTarget.resolveWith Persistence.Settings.getSetting`),
-//   `Api.settingsApi.testYnabConnection` (`testYnabConnectionWith`), `Api.settingsApi.saveYnabToken` (`saveYnabTokenWith`
-//   mit `YnabTarget.withoutYnabWith Persistence.Settings.getSetting`), `Api.ynabApi.getBudgets` und `getBudgetDetails`
-//   (`withYnabToken`): Wächter `findMissingApiWirings` mit Gegenbeweis in StructureGuardTests.
+// - `Api.ledgerApi.retryPushToYnab` (`retryPushToYnabWith` mit `YnabTarget.resolveWith Persistence.Settings.getSetting`):
+//   Wächter `findMissingApiWirings` mit Gegenbeweis in StructureGuardTests. Token speichern, Verbindung testen und die
+//   Budget-Liste der Einstellungen gibt es seit ynab-sync-km6rx nicht mehr.
 // - `Api.budgetApiWith` liest das Ziel je Anfrage über `YnabTarget.readWith setting`: Verhalten hier über
 //   `budgetApiWith`; `budgetApi` schließt `Persistence.Settings.getSetting` an (`liveBudgetApi`, unverändert).
 // - `Api.categoryApiWith`: `Categories.ynabTarget` bekommt das Ziel aus `YnabTarget.readWith`, Verhalten in
@@ -100,32 +99,6 @@ let pureTests =
                 (push Unchecked.defaultof<_> |> run)
                 (Error (YnabError.Unauthorized "No YNAB token configured"))
                 "wie ohne Token"
-
-        testCase "Budget-Liste und Budget-Details der Einstellungen antworten ohne YNAB mit dem Satz" <| fun () ->
-            let result : YnabResult<YnabBudget list> = Api.withYnabToken (settingsFrom switched) noYnab |> run
-            Expect.equal result (Error (YnabError.RefusedByBb "BB läuft ohne YNAB.")) "Budget-Liste"
-            // Ohne Token wie bisher.
-            Expect.equal
-                (Api.withYnabToken (settingsFrom []) noYnab |> run : YnabResult<YnabBudget list>)
-                (Error (YnabError.Unauthorized "No YNAB token configured"))
-                "ohne Token unverändert"
-
-        // Bug (Review zu ynab-sync-t62zr): „Token speichern“ fragte mit gesetztem Schalter noch YNAB (`getBudgets`) und
-        // speicherte einen Token, den keine Stelle mehr liest.
-        testCase "Token speichern antwortet ohne YNAB mit dem Satz, ohne YNAB-Aufruf und ohne zu speichern" <| fun () ->
-            let result =
-                Api.saveYnabTokenWith
-                    (fun () -> YnabTarget.withoutYnabWith (settingsFrom switched))
-                    noYnab
-                    (fun _ _ _ -> failwith "ohne YNAB wird kein Token gespeichert")
-                    "ynab-token-kuenstlich"
-                |> run
-            Expect.equal result (Error (SettingsError.DatabaseError ("validation", "BB läuft ohne YNAB."))) "Satz"
-
-        testCase "Verbindung testen antwortet ohne YNAB mit dem Satz, ohne YNAB-Aufruf" <| fun () ->
-            let result = Api.testYnabConnectionWith (settingsFrom switched) noYnab (fun _ _ -> failwith "kein YNAB") |> run
-            Expect.equal result (Error (SettingsError.DatabaseError ("validation", "BB läuft ohne YNAB."))) "Satz"
-            Expect.equal (Api.storedYnabToken (settingsFrom [ YnabTarget.TokenSettingKey, "t" ]) |> run) (Ok "t") "mit Token wie bisher"
     ]
 
 /// Legt ein mit YNAB verknüpftes Kassenbuch-Konto an (wie nach einem Spiegel-Lauf).

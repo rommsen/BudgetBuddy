@@ -45,33 +45,27 @@ let private recentCmd (request: int) : Cmd<Msg> =
         (fun page -> RecentLoaded (request, Ok page))
         (fun ex -> RecentLoaded (request, Error ex.Message))
 
-/// Was „Zu tun“ außer Monat und Zählern braucht: die Buchungen nicht in YNAB, den Stand des Imports, die
-/// Lena-Farbe (ledger-s1weh) und die Sperre der ING aus den Einstellungen. Die Sync-Historie bringt höchstens zehn Sitzungen.
-/// Buchungen nicht in YNAB, Sync-Historie, Lena-Farbe und Sperre tragen die Nummer der Anfrage: eine späte Antwort eines älteren
-/// Ladens überschreibt keinen neueren Stand.
-let private todoSourcesCmd (notInYnabRequest: int) : Cmd<Msg> =
+/// Was „Zu tun“ außer Monat und Zählern braucht: den Stand des Imports, die Lena-Farbe (ledger-s1weh) und die Sperre
+/// der ING aus den Einstellungen. Die Sync-Historie bringt höchstens zehn Sitzungen. Alle drei tragen die Nummer der
+/// Anfrage: eine späte Antwort eines älteren Ladens überschreibt keinen neueren Stand.
+let private todoSourcesCmd (todoSourcesRequest: int) : Cmd<Msg> =
     Cmd.batch [
-        Cmd.OfAsync.either
-            (fun () -> async { return! Retry.reading Api.ledger.getEntriesNotInYnab () })
-            ()
-            (fun entries -> NotInYnabLoaded (notInYnabRequest, Ok entries))
-            (fun ex -> NotInYnabLoaded (notInYnabRequest, Error ex.Message))
         Cmd.OfAsync.either
             (fun count -> async { return! Retry.reading Api.sync.getSyncHistory count })
             10
-            (fun sessions -> SyncHistoryLoaded (notInYnabRequest, System.DateTime.UtcNow, Ok sessions))
-            (fun ex -> SyncHistoryLoaded (notInYnabRequest, System.DateTime.UtcNow, Error ex.Message))
+            (fun sessions -> SyncHistoryLoaded (todoSourcesRequest, System.DateTime.UtcNow, Ok sessions))
+            (fun ex -> SyncHistoryLoaded (todoSourcesRequest, System.DateTime.UtcNow, Error ex.Message))
         Cmd.OfAsync.either
             (fun () -> async { return! Retry.reading Api.settings.getLenaFlagSettings () })
             ()
-            (fun settings -> LenaFlagLoaded (notInYnabRequest, Ok settings))
-            (fun ex -> LenaFlagLoaded (notInYnabRequest, Error ex.Message))
+            (fun settings -> LenaFlagLoaded (todoSourcesRequest, Ok settings))
+            (fun ex -> LenaFlagLoaded (todoSourcesRequest, Error ex.Message))
         // Die Sperre der ING (banking-import-kxjj1): nach jedem Abruf neu, weil eine Ablehnung sie dort setzt.
         Cmd.OfAsync.either
             (fun () -> async { return! Retry.reading Api.settings.getSettings () })
             ()
-            (fun settings -> IngSettingsLoaded (notInYnabRequest, Ok settings))
-            (fun ex -> IngSettingsLoaded (notInYnabRequest, Error ex.Message))
+            (fun settings -> IngSettingsLoaded (todoSourcesRequest, Ok settings))
+            (fun ex -> IngSettingsLoaded (todoSourcesRequest, Error ex.Message))
     ]
 
 /// Die angepinnten Kategorien (budgeting-w9yt4), nur BBs Datenbank, als Lesen Nummer `read`.
@@ -92,7 +86,7 @@ let private reloading (rd: RemoteData<'a>) : RemoteData<'a> =
 let beginPins (model: Model) : Model =
     { model with Pins = reloading model.Pins; PinsRead = model.PinsRead + 1 }
 
-/// Der reine Teil von `Entered`: welche Stränge laden. Monat, neueste Buchungen, Buchungen nicht in YNAB, Konten,
+/// Der reine Teil von `Entered`: welche Stränge laden. Monat, neueste Buchungen, Quellen von „Zu tun“, Konten,
 /// Stände und Pins bekommen eine neue Anfrage-Nummer.
 let beginEnter (today: System.DateTime) (model: Model) : Model =
     { model with
@@ -101,8 +95,7 @@ let beginEnter (today: System.DateTime) (model: Model) : Model =
         MonthRequest = model.MonthRequest + 1
         Recent = reloading model.Recent
         RecentRequest = model.RecentRequest + 1
-        NotInYnab = reloading model.NotInYnab
-        NotInYnabRequest = model.NotInYnabRequest + 1
+        TodoSourcesRequest = model.TodoSourcesRequest + 1
         Accounts = reloading model.Accounts
         AccountsRequest = model.AccountsRequest + 1
         Balances = reloading model.Balances
@@ -140,15 +133,14 @@ let startAccounts (model: Model) : Model * AccountsAnswers =
 let applyAnswer (msg: Msg) (model: Model) : Model =
     match msg with
     | RecentLoaded (request, _) when request <> model.RecentRequest -> model
-    | NotInYnabLoaded (request, _) when request <> model.NotInYnabRequest -> model
-    | SyncHistoryLoaded (request, _, _) when request <> model.NotInYnabRequest -> model
-    | IngSettingsLoaded (request, _) when request <> model.NotInYnabRequest -> model
+    | SyncHistoryLoaded (request, _, _) when request <> model.TodoSourcesRequest -> model
+    | IngSettingsLoaded (request, _) when request <> model.TodoSourcesRequest -> model
     | PinsLoaded (read, _) when read <> model.PinsRead || model.PinsSaving.IsSome -> model
     | MonthLoaded (request, _) when request <> model.MonthRequest -> model
     | MonthSynced (request, _, _) when request <> model.MonthRequest -> model
     | AccountsLoaded (request, _) when request <> model.AccountsRequest -> model
     | BalancesLoaded (request, _) when request <> model.BalancesRequest -> model
-    | LenaFlagLoaded (request, _) when request <> model.NotInYnabRequest -> model
+    | LenaFlagLoaded (request, _) when request <> model.TodoSourcesRequest -> model
     | MonthLoaded (_, Ok month) -> { model with Month = Success month }
     | MonthLoaded (_, Error message) -> { model with Month = RemoteData.lateFailure message model.Month }
     // Das Nachziehen (budgeting-ffjk9) tauscht still, nur für den gezeigten Monat. Ein Fehlschlag lässt den Stand
@@ -168,8 +160,6 @@ let applyAnswer (msg: Msg) (model: Model) : Model =
     | AccountsLoaded (_, Error message) -> { model with Accounts = RemoteData.lateFailure message model.Accounts }
     | BalancesLoaded (_, Ok balances) -> { model with Balances = Success balances }
     | BalancesLoaded (_, Error message) -> { model with Balances = RemoteData.lateFailure message model.Balances }
-    | NotInYnabLoaded (_, Ok entries) -> { model with NotInYnab = Success entries }
-    | NotInYnabLoaded (_, Error message) -> { model with NotInYnab = RemoteData.lateFailure message model.NotInYnab }
     | SyncHistoryLoaded (_, now, Ok sessions) ->
         { model with
             ImportStand = lastImportAt sessions |> Option.map (importStandText now)
@@ -356,7 +346,7 @@ let private enterCmd (entered: Model) : Cmd<Msg> =
             (fun result -> MonthLoaded (entered.MonthRequest, result))
             (fun ex -> MonthLoaded (entered.MonthRequest, Error ex.Message))
         recentCmd entered.RecentRequest
-        todoSourcesCmd entered.NotInYnabRequest
+        todoSourcesCmd entered.TodoSourcesRequest
         loadAccountsCmd (accountsAnswers entered)
         pinsCmd entered.PinsRead
     ]

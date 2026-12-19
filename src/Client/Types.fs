@@ -387,8 +387,6 @@ type ToastActionKind =
     /// "Erneut senden" nach einer teilweise gescheiterten Verschiebung (budgeting-afd8h):
     /// die Anwendungs-Id kommt aus dem Bericht des Servers.
     | RetryBudgetMove of applicationId: string
-    /// „Erneut“ nach „Spiegeln gescheitert“ im Kassenbuch (ledger-gwr9j): startet den Spiegel-Lauf neu.
-    | RetryMirror
     /// „Erneut“ nach „Nicht nachgeladen“ im Kassenbuch (ledger-gwr9j): lädt die nächste Seite.
     | RetryLoadMoreEntries
     /// „Erneut“ nach „Liste nicht aktualisiert“ im Kassenbuch (ledger-gwr9j): lädt die Liste im Hintergrund nach.

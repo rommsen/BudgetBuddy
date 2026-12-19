@@ -8,7 +8,7 @@ module LedgerPageTests
 //  * die Reduzierer-Uebergaenge der Seite (`Components.Ledger.State.update`).
 //
 // Bewusst NICHT getestet: die Zweige, die den Fable.Remoting-Proxy bauen
-// (`LoadAccounts`, `LoadEntries`, `LoadHistory`, `RunMirror`, `LoadMirrorStatus`).
+// (`LoadAccounts`, `LoadEntries`, `LoadHistory`).
 // Dessen Typ-Initialisierer ist Fable-only und wirft unter .NET. Deshalb sind die
 // Ausloeser der Seite in zwei Nachrichten geteilt: eine reine, die den Zustand setzt
 // ("Spiegel laeuft"), und eine unreine, die den Aufruf absetzt.
@@ -560,11 +560,9 @@ let private accountsView : LedgerAccountsView = {
     DefaultAccountId = Some (accountGuid 2)
 }
 
-/// Die Einstellungen sind geladen und sagen „mit YNAB“: erst dann startet ein alter Spiegel-Stand einen Lauf im
-/// Hintergrund (Review zu ynab-sync-hvgyk).
 let private freshModel () : Model =
     let model, _ = Components.Ledger.State.init ()
-    { model with YnabModeKnown = true }
+    model
 
 let private summary : MirrorRunSummary = {
     NewEntries = 3
@@ -797,59 +795,6 @@ let reducerTests =
             Expect.isFalse toggledBack.OnlyNeedsReview "Erneutes Antippen hebt den Filter auf"
         }
 
-        test "Spiegel-Start setzt den Hinweis, ohne die Liste zu leeren" {
-            // ADR 0014: Roman wartet nie auf den Spiegel — die Seite zeigt den
-            // bestehenden Stand weiter, waehrend der Lauf laeuft.
-            let entries = [ entryView 1 -42.5m false ]
-            let loaded, _, _ = Components.Ledger.State.update (EntriesPageLoaded (0, 0, Ok (page entries 1))) (freshModel ())
-            let running, _, _ = Components.Ledger.State.update StartMirror loaded
-            Expect.isTrue running.MirrorRunning "Der Hinweis 'Spiegel laeuft' steht"
-            Expect.equal running.Entries (Success entries) "Die Liste bleibt unveraendert stehen"
-        }
-
-        test "Erfolgreicher Spiegel-Lauf endet mit „✓ Gespiegelt“ und der Zusammenfassung (ledger-gwr9j)" {
-            let running = { freshModel () with MirrorRunning = true }
-            let updated, _, external =
-                Components.Ledger.State.update (MirrorFinished (Ok summary)) running
-            Expect.isFalse updated.MirrorRunning "Der Lauf ist vorbei"
-            Expect.equal
-                external
-                (PostFeedback { Tone = FeedbackOk; Action = "Gespiegelt"; Detail = Some (mirrorSummaryDetail summary); Act = None })
-                "Meldung"
-        }
-
-        test "Zusammenfassung des Spiegel-Laufs: Teile mit 0 entfallen, ohne Änderung „nichts Neues“" {
-            let s (n: int) (c: int) (d: int) = { summary with NewEntries = n; ChangedEntries = c; DeletedEntries = d }
-            Expect.equal (mirrorSummaryDetail (s 3 1 0)) "3 neu, 1 geändert" "0 gelöscht entfällt"
-            Expect.equal (mirrorSummaryDetail (s 0 2 1)) "2 geändert, 1 gelöscht" "0 neu entfällt"
-            Expect.equal (mirrorSummaryDetail (s 0 0 0)) "nichts Neues" "alles 0"
-        }
-
-        test "Der Spiegel-Lauf meldet „Spiegeln läuft …“ gedämpft bis zum Ergebnis, ein zweiter Druck nicht (ledger-gwr9j)" {
-            let running, _, external = Components.Ledger.State.update StartMirror (freshModel ())
-            Expect.equal external (PostFeedback { Tone = FeedbackRunning; Action = "Spiegeln läuft …"; Detail = None; Act = None }) "Meldung"
-            let _, _, again = Components.Ledger.State.update StartMirror running
-            Expect.equal again NoOp "Doppeldruck meldet nichts"
-        }
-
-        test "Gescheiterter Spiegel-Lauf: „Spiegeln gescheitert“ mit Grund und „Erneut“, das den Lauf neu startet" {
-            let running = { freshModel () with MirrorRunning = true }
-            let updated, _, external =
-                Components.Ledger.State.update (MirrorFinished (Error "YNAB-Limit erreicht")) running
-            Expect.isFalse updated.MirrorRunning "Auch ein Fehler beendet den Lauf"
-            Expect.equal
-                external
-                (PostFeedback
-                    { Tone = FeedbackError
-                      Action = "Spiegeln gescheitert"
-                      Detail = Some "YNAB-Limit erreicht"
-                      Act = Some { Label = "Erneut"; Kind = RetryMirror } })
-                "Der Fehler wird nicht geschluckt (ADR 0014)"
-            match State.toastActionMsg RetryMirror with
-            | State.LedgerMsg StartMirror -> ()
-            | other -> failtestf "„Erneut“ startet den Lauf, war %A" other
-        }
-
         test "Detail öffnet sich für die angetippte Buchung" {
             let view = entryView 1 -42.5m false
             let updated, _, _ = Components.Ledger.State.update (OpenDetail view) (freshModel ())
@@ -874,61 +819,6 @@ let reducerTests =
             match updated.History with
             | Success loaded -> Expect.equal (loaded |> List.map (fun l -> l.Sequence)) [ 1; 2 ] "Reihenfolge bleibt"
             | other -> failtestf "Erwartet Success, war %A" other
-        }
-
-        // ============================================
-        // Frische-Kriterium (ADR 0014 Punkt 1, ledger-h4p6c)
-        // ============================================
-
-        test "Ein zu alter Lauf-Status löst genau einen Hintergrund-Lauf aus" {
-            // `DateTime.UtcNow` statt eines festen Datums: der Reduzierer trägt die
-            // Uhr selbst (kein injizierter Clock im Client, anders als serverseitig bei
-            // `runMirror`), darum muss der Test-Zeitpunkt real "jetzt" sein.
-            let staleStatus : MirrorRunStatus = {
-                RanAt = DateTime.UtcNow - TimeSpan.FromMinutes 6.0
-                Outcome = MirrorRunSucceeded summary
-            }
-            let entries = [ entryView 1 -42.5m false ]
-            let withEntries, _, _ =
-                Components.Ledger.State.update (EntriesPageLoaded (0, 0, Ok (page entries 1))) (freshModel ())
-            let updated, cmd, external = Components.Ledger.State.update (MirrorStatusLoaded (0, Ok (Some staleStatus))) withEntries
-            Expect.isTrue updated.MirrorRunning "der Hintergrund-Lauf ist gestartet"
-            Expect.contains (dispatched cmd) RunMirror "genau ein Auslöser für den Hintergrund-Lauf"
-            Expect.equal external (PostFeedbackIfFree mirrorRunningFeedback) "auch er meldet „Spiegeln läuft …“, nur auf freien Platz (ledger-gwr9j)"
-            Expect.equal updated.Entries (Success entries) "die Liste bleibt stehen, während der Hintergrund-Lauf läuft (ADR 0014)"
-        }
-
-        test "Ein jüngerer Lauf-Status löst keinen Hintergrund-Lauf aus" {
-            let freshStatus : MirrorRunStatus = {
-                RanAt = DateTime.UtcNow - TimeSpan.FromMinutes 1.0
-                Outcome = MirrorRunSucceeded summary
-            }
-            let updated, cmd, _ =
-                Components.Ledger.State.update (MirrorStatusLoaded (0, Ok (Some freshStatus))) (freshModel ())
-            Expect.isFalse updated.MirrorRunning "kein Hintergrund-Lauf nötig"
-            Expect.isEmpty (dispatched cmd) "kein Kommando"
-        }
-
-        test "Noch nie ein Lauf-Status löst einen Hintergrund-Lauf aus" {
-            let updated, cmd, _ = Components.Ledger.State.update (MirrorStatusLoaded (0, Ok None)) (freshModel ())
-            Expect.isTrue updated.MirrorRunning "der erste Lauf überhaupt zählt als 'nicht frisch'"
-            Expect.contains (dispatched cmd) RunMirror "genau ein Auslöser"
-        }
-
-        test "Ein bereits laufender Spiegel wird nicht ein zweites Mal angestoßen" {
-            // Die client-seitige Hälfte von "zwei gleichzeitige Auslöser ergeben nur
-            // einen Lauf" (ADR 0014 Punkt 3): läuft im selben Tab schon ein Lauf, tut
-            // ein zweiter, spät eintreffender Lauf-Status nichts. Die serverseitige
-            // Hälfte (zwei Tabs, Lauf nach Push) sitzt im Einzel-Flug-Schutz von
-            // `Ledger.CommandHandlers.runMirrorGuarded` (`LedgerTests`/`LedgerMirrorTests`).
-            let staleStatus : MirrorRunStatus = {
-                RanAt = DateTime.UtcNow - TimeSpan.FromHours 1.0
-                Outcome = MirrorRunSucceeded summary
-            }
-            let running = { freshModel () with MirrorRunning = true }
-            let updated, cmd, _ = Components.Ledger.State.update (MirrorStatusLoaded (0, Ok (Some staleStatus))) running
-            Expect.isTrue updated.MirrorRunning "der laufende Lauf bleibt unverändert stehen"
-            Expect.isEmpty (dispatched cmd) "kein zweiter Auslöser während eines laufenden Spiegels"
         }
 
         // ============================================
@@ -1343,49 +1233,6 @@ let reducerTests =
     ]
 
 // ============================================
-// Frische-Kriterium: die reine Entscheidung (`isMirrorStale`), unabhängig vom
-// Reduzierer testbar (ledger-h4p6c)
-// ============================================
-
-let private freshnessTests =
-    testList "Frische-Kriterium: isMirrorStale" [
-
-        test "Genau an der Schwelle gilt noch als frisch" {
-            let now = DateTime(2026, 4, 1, 12, 5, 0, DateTimeKind.Utc)
-            let lastRun : MirrorRunStatus = {
-                RanAt = DateTime(2026, 4, 1, 12, 0, 0, DateTimeKind.Utc)
-                Outcome = MirrorRunSucceeded summary
-            }
-            Expect.isFalse (isMirrorStale now (Some lastRun)) "genau 5 Minuten sind noch nicht 'älter als'"
-        }
-
-        test "Eine Sekunde über der Schwelle gilt als nicht mehr frisch" {
-            let now = DateTime(2026, 4, 1, 12, 5, 1, DateTimeKind.Utc)
-            let lastRun : MirrorRunStatus = {
-                RanAt = DateTime(2026, 4, 1, 12, 0, 0, DateTimeKind.Utc)
-                Outcome = MirrorRunSucceeded summary
-            }
-            Expect.isTrue (isMirrorStale now (Some lastRun)) "eine Sekunde drüber ist 'älter als'"
-        }
-
-        test "Ein gescheiterter Lauf zählt trotzdem als Lauf-Zeitpunkt" {
-            // Ein Fehler wird sichtbar gemacht, aber löst keinen Dauer-Retry-Loop aus:
-            // der Zeitpunkt des gescheiterten Versuchs gilt für die nächste
-            // Frische-Prüfung genauso wie ein erfolgreicher.
-            let now = DateTime(2026, 4, 1, 12, 1, 0, DateTimeKind.Utc)
-            let lastRun : MirrorRunStatus = {
-                RanAt = DateTime(2026, 4, 1, 12, 0, 0, DateTimeKind.Utc)
-                Outcome = MirrorRunFailed "YNAB-Limit erreicht"
-            }
-            Expect.isFalse (isMirrorStale now (Some lastRun)) "eine Minute nach einem gescheiterten Lauf ist noch frisch"
-        }
-
-        test "Ohne jeden Lauf gilt sofort als nicht frisch" {
-            Expect.isTrue (isMirrorStale DateTime.UtcNow None) "kein Lauf ist per Definition 'nicht frisch'"
-        }
-    ]
-
-// ============================================
 // Regression: der erste Spiegel-Lauf auf einem leeren Kassenbuch
 // ============================================
 //
@@ -1405,11 +1252,10 @@ let private freshnessTests =
 let private erstlaufTests =
     testList "Erster Spiegel-Lauf auf leerem Kassenbuch" [
 
-        test "Direktaufruf der Kassenbuch-Seite laedt Konten und Lauf-Status" {
+        test "Direktaufruf der Kassenbuch-Seite laedt die Konten" {
             // Ursache A: vor dem Fix lief der Direktaufruf ins `Cmd.none` und lud nichts.
             let msgs = dispatched (State.pageLoadCmd Types.Page.Ledger)
             Expect.contains msgs (State.LedgerMsg LoadAccounts) "Konten muessen geladen werden"
-            Expect.contains msgs (State.LedgerMsg LoadMirrorStatus) "Lauf-Status muss geladen werden"
         }
 
         test "Jede datentragende Seite traegt Ladekommandos" {
@@ -1425,18 +1271,6 @@ let private erstlaufTests =
                 Expect.isNonEmpty msgs $"%A{page} muss beim Betreten etwas laden"
             Expect.isEmpty (dispatched (State.pageLoadCmd Types.Page.Styleguide))
                 "Der Styleguide laedt bewusst nichts"
-        }
-
-        test "Ein gelungener Spiegel-Lauf laedt die Konten neu, nicht nur die Buchungen" {
-            // Ursache B: vor dem Fix stand hier `LoadEntries`, das ohne gewaehltes Konto
-            // still nichts tat — die gerade angelegten Konten wurden nie sichtbar.
-            let _, cmd, _ = Components.Ledger.State.update (MirrorFinished (Ok summary)) (freshModel ())
-            let msgs = dispatched cmd
-            // Seit ledger-ct3cx über `RefreshAccounts`: dessen Antwort baut nur bei geändertem Filter oder ohne
-            // Liste neu auf, sonst lädt sie im Hintergrund nach.
-            Expect.contains msgs RefreshAccounts "Konten muessen nach dem Lauf neu geladen werden"
-            Expect.contains msgs LoadBalances "Kontostaende muessen nach dem Lauf neu geladen werden"
-            Expect.contains msgs LoadMirrorStatus "Lauf-Status muss nach dem Lauf neu geladen werden"
         }
 
         test "Geladene Konten behalten eine bereits getroffene Auswahl" {
@@ -1492,15 +1326,16 @@ let private rootModel (page: Types.Page) : State.Model =
 let private visibilityTests =
     testList "PWA-Vordergrund (VisibilityChanged)" [
 
-        test "Auf der Kassenbuch-Seite lädt der Vordergrund-Wechsel den Lauf-Status neu" {
+        // ynab-sync-km6rx: der Vordergrund-Wechsel lud den Lauf-Status, der einen Spiegel-Lauf anstieß; das entfällt.
+        test "Auf der Kassenbuch-Seite lädt der Vordergrund-Wechsel keinen Lauf-Status, ohne Kategorien die Kategorien" {
             let updated, cmd = State.update State.VisibilityChanged (rootModel Types.Page.Ledger)
             Expect.equal updated.CurrentPage Types.Page.Ledger "die Seite selbst ändert sich nicht"
-            Expect.contains (dispatched cmd) (State.LedgerMsg LoadMirrorStatus) "der Lauf-Status wird neu geladen"
+            Expect.equal (dispatched cmd) [ State.LedgerMsg LoadCategories ] "nur die Kategorien"
         }
 
-        test "Auf der Route einer Buchung lädt der Vordergrund-Wechsel den Lauf-Status ebenfalls" {
+        test "Auf der Route einer Buchung verhält sich der Vordergrund-Wechsel wie auf der Liste" {
             let _, cmd = State.update State.VisibilityChanged (rootModel (Types.Page.LedgerEntry Guid.Empty))
-            Expect.contains (dispatched cmd) (State.LedgerMsg LoadMirrorStatus) "wie die Liste"
+            Expect.equal (dispatched cmd) [ State.LedgerMsg LoadCategories ] "wie die Liste"
         }
 
         test "Auf den übrigen Seiten tut der Vordergrund-Wechsel nichts" {
@@ -3812,17 +3647,6 @@ let private staleAnswerTests =
             let firstFailed = update (BalancesLoaded (first.BalancesGeneration, Error "Http error (500)")) first
             Expect.equal (noticeOf firstFailed |> Option.map (fun n -> n.Text)) (Some "Kontostände konnten nicht geladen werden") "ein gescheitertes erstes Laden bleibt beim alten Satz"
 
-        // Regression ledger-pfhdq: `LoadMirrorStatus` setzte `Loading`, „Gespiegelt …“ verschwand bei jedem Laden,
-        // und ein Fehler ersetzte den gelesenen Stand.
-        testCase "Nachlesen des Spiegel-Status lässt den gelesenen Stand stehen, auch nach einem Fehler" <| fun () ->
-            let status : MirrorRunStatus = { RanAt = DateTime.UtcNow - TimeSpan.FromMinutes 1.0; Outcome = MirrorRunSucceeded summary }
-            let shown = { freshModel () with LastMirrorRun = Success (Some status) }
-            let started = update LoadMirrorStatus shown
-            Expect.equal started.LastMirrorRun (Success (Some status)) "Stand bleibt beim Start"
-            let failed = update (MirrorStatusLoaded (started.MirrorStatusGeneration, Error "Http error (500)")) started
-            Expect.equal failed.LastMirrorRun (Success (Some status)) "Stand bleibt nach dem Fehler"
-            Expect.equal (update LoadMirrorStatus (freshModel ())).LastMirrorRun Loading "ohne Stand lädt es"
-
         testCase "Ein spätes Scheitern ersetzt die fertige Historie derselben Buchung nicht" <| fun () ->
             let shown = withDetail { freshModel () with History = Success [] }
             let id = (entryView 1 -1m false).Id
@@ -3876,23 +3700,16 @@ let private rulesTabTests =
         }
 
         test "Auf Buchungen steht „+ Buchung“, auf Regeln nicht" {
-            Expect.contains (Components.Ledger.View.headerActionsFor false false 0) Components.Ledger.View.CaptureBooking "Buchungen"
+            Expect.contains (Components.Ledger.View.headerActionsFor false 0) Components.Ledger.View.CaptureBooking "Buchungen"
             Expect.isFalse
-                (Components.Ledger.View.headerActionsFor false true 0 |> List.contains Components.Ledger.View.CaptureBooking)
+                (Components.Ledger.View.headerActionsFor true 0 |> List.contains Components.Ledger.View.CaptureBooking)
                 "Regeln: Hauptaktion ist „+ Neue Regel“"
-            Expect.contains (Components.Ledger.View.headerActionsFor false true 0) Components.Ledger.View.TabActions "„+ Neue Regel“"
-        }
-
-        test "„Jetzt spiegeln“ steht auf beiden Tabs am Handy und am PC" {
-            for onRules in [ false; true ] do
-                let actions = Components.Ledger.View.headerActionsFor false onRules 0
-                Expect.contains actions Components.Ledger.View.MirrorIcon $"Handy, Regeln={onRules}"
-                Expect.contains actions Components.Ledger.View.MirrorButton $"PC, Regeln={onRules}"
+            Expect.contains (Components.Ledger.View.headerActionsFor true 0) Components.Ledger.View.TabActions "„+ Neue Regel“"
         }
     ]
 
 // ============================================
-// Reihenfolgen der Kontostände und des Spiegel-Status (ledger-pfhdq, Doktrin Punkt 20)
+// Reihenfolgen der Kontostände (ledger-pfhdq, Doktrin Punkt 20)
 // ============================================
 
 let rec private orderings (xs: 'a list) : 'a list list =
@@ -3973,30 +3790,6 @@ let private orderTests =
                     Expect.equal final.Overview.Balances expected $"{label}: Übersicht"
                     let notice = Components.Ledger.View.balancesNotice final.Ledger.Balances final.Ledger.BalancesRefreshError
                     Expect.equal notice.IsSome (Result.isError second) $"{label}: Hinweis genau nach gescheiterter letzter Antwort"
-
-        testCase "Spiegel-Status: es steht die Antwort des zuletzt gestarteten Abrufs, nur sie startet einen Lauf" <| fun () ->
-            let statusAgo (minutes: float) : MirrorRunStatus =
-                { RanAt = DateTime.UtcNow - TimeSpan.FromMinutes minutes; Outcome = MirrorRunSucceeded summary }
-            let tenAgo = statusAgo 10.0
-            let oneAgo = statusAgo 1.0
-            for firstStatus, secondStatus in [ tenAgo, oneAgo; oneAgo, tenAgo ] do
-                for answerOrder in [ [ 1; 2 ]; [ 2; 1 ] ] do
-                    let s1, _, _ = Components.Ledger.State.update LoadMirrorStatus (freshModel ())
-                    let s2, _, _ = Components.Ledger.State.update LoadMirrorStatus s1
-                    let generations = Map [ 1, s1.MirrorStatusGeneration; 2, s2.MirrorStatusGeneration ]
-                    let statuses = Map [ 1, firstStatus; 2, secondStatus ]
-                    let final, sent =
-                        answerOrder
-                        |> List.fold
-                            (fun (m, sent) n ->
-                                let m', cmd, _ = Components.Ledger.State.update (MirrorStatusLoaded (generations[n], Ok (Some statuses[n]))) m
-                                m', sent @ dispatched cmd)
-                            (s2, [])
-                    let label = $"zuerst gestartet {firstStatus.RanAt:t}, Antworten {answerOrder}"
-                    Expect.equal final.LastMirrorRun (Success (Some secondStatus)) $"{label}: der zuletzt gestartete Abruf gilt"
-                    let stale = DateTime.UtcNow - secondStatus.RanAt > TimeSpan.FromMinutes 5.0
-                    Expect.equal (List.contains RunMirror sent) stale $"{label}: RunMirror genau bei altem Stand"
-                    Expect.isLessThanOrEqual (sent |> List.filter ((=) RunMirror) |> List.length) 1 $"{label}: höchstens ein Lauf"
     ]
 
 [<Tests>]
@@ -4008,7 +3801,6 @@ let ledgerPageTests =
           balanceInputsTests
           reducerTests
           erstlaufTests
-          freshnessTests
           visibilityTests
           routeTests
           rulesTabTests

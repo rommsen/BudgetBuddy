@@ -147,7 +147,6 @@
     <Compile Include="CategoryAdminTests.fs" />
     <Compile Include="CategoryLayoutTests.fs" />
     <Compile Include="CategoryGroupLayoutTests.fs" />
-    <Compile Include="LeaveYnabTests.fs" />
     <Compile Include="CategoryPickerListTests.fs" />
     <Compile Include="PinnedCategoriesTests.fs" />
     <Compile Include="RemotingPipelineTests.fs" />
@@ -181,7 +180,6 @@
     <Compile Include="SettingsViewTests.fs" />
     <Compile Include="SettingsFeedbackTests.fs" />
     <Compile Include="SettingsComdirectLockTests.fs" />
-    <Compile Include="SettingsLeaveYnabTests.fs" />
     <Compile Include="SettingsIngCardTests.fs" />
     <Compile Include="SettingsPersonsTests.fs" />
     <Compile Include="LedgerVisibleColumnsTests.fs" />
@@ -268,7 +266,6 @@
     <Compile Include="LedgerAccountSourceTests.fs" />
     <Compile Include="ClientCommandTests.fs" />
     <Compile Include="ConsoleDeadlockTests.fs" />
-    <Compile Include="WithoutYnabSurfaceTests.fs" />
     <Compile Include="FactsheetDeadlineTests.fs" />
     <Compile Include="FactsheetTests.fs" />
     <Compile Include="FactsheetsPageTests.fs" />

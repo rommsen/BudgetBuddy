@@ -622,7 +622,6 @@ let private pageKeyTests =
             Expect.isNone (press "Escape" OtherFocus opened).Selected "zu"
             Expect.equal (keyAction (init ()) "Escape" OtherFocus) LeaveKey "ohne Auswahl nichts"
             Expect.equal (keyAction { opened with Targets = PreviewLoading } "Escape" OtherFocus) LeaveKey "Dialog zuerst"
-            Expect.equal (keyAction { opened with MenuOpen = true } "Escape" OtherFocus) LeaveKey "Menü zuerst"
         }
         // design-system-gcpws (F10): die Seite nutzt die gemeinsame Regel, ohne eigene Tasten davor.
         test "Jede Taste folgt der gemeinsamen Regel mit Tabs, Suche und Tippen in die Suche" {
@@ -632,16 +631,14 @@ let private pageKeyTests =
                 | TextField -> Client.DesignSystem.ListKeys.InTextField
                 | SearchField -> Client.DesignSystem.ListKeys.InSearch
                 | OtherFocus -> Client.DesignSystem.ListKeys.Elsewhere
-            // Jede Ebene über der Liste einzeln (Review nach design-system-gcpws): Targets anwenden, Targets nach YNAB,
-            // das Menü ⋮ und der offene Picker der Gegenseite.
+            // Jede Ebene über der Liste einzeln (Review nach design-system-gcpws): Targets anwenden und der offene Picker
+            // der Gegenseite.
             let picking, _, _ = Components.Budget.State.update OpenPicker (syncMoneyTab opened)
             Expect.isTrue (pickerOpen picking) "Picker offen"
             for name, model, layer in
                 [ "Auswahl", opened, false
                   "ohne Auswahl", init (), false
                   "Targets anwenden", { opened with Targets = PreviewLoading }, true
-                  "Targets nach YNAB", { opened with TargetsToYnab = TargetsToYnabAsking }, true
-                  "Menü", { opened with MenuOpen = true }, true
                   "Picker", picking, true ] do
                 for focus in [ TextField; SearchField; OtherFocus ] do
                     for shift in [ false; true ] do

@@ -5,6 +5,41 @@ Newest entries on top.
 
 ---
 
+## 2026-12-19 23:26 -- Task verified and completed: ynab-sync-km6rx - "YNAB-Rückbau 1: Einstellungen und Client ohne YNAB. Konten und Kategorien aus YnabApi in ein BB-Interface, Token, Budget, Umschalten und „ohne YNAB“ aus Vertrag, Server und Client entfernen, Fixtures auf den Stand ohne YNAB"
+
+**Type:** Work / Task completion
+**Task:** ynab-sync-km6rx - "YNAB-Rückbau 1: Einstellungen und Client ohne YNAB. Konten und Kategorien aus YnabApi in ein BB-Interface, Token, Budget, Umschalten und „ohne YNAB“ aus Vertrag, Server und Client entfernen, Fixtures auf den Stand ohne YNAB"
+**Summary:** Einstellungen und Client ohne YNAB: Konten und Kategorien über BookingSettingsApi, Token, Budget, Verbindungstest, Umschalten und ohne-YNAB-Schalter aus Vertrag, Server und Client entfernt, Karte Konten immer sichtbar, ynab_token und ynab_default_budget_id beim Start einmal gelöscht
+**Duration:** ca. 1h50m
+**Verification:** PASS (iteration 3; 1 und 2 FAIL wegen veralteter README-Sätze)
+**Files changed:** 100
+**Tests added:** 5
+**ADRs written:** none
+
+---
+
+## 2026-12-19 23:18 -- Verification failed: ynab-sync-km6rx - Einstellungen und Client ohne YNAB
+
+**Type:** Work / Verification failure
+**Task:** ynab-sync-km6rx - Einstellungen und Client ohne YNAB
+**Iteration:** 2 of 3
+**Reasons:** Weitere veraltete README-Sätze: Karte YNAB in banking-import, „schaltet Roman zurück“ (dreimal) in ledger, „YNAB nicht eingerichtet (Settings)“ in budgeting
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker (nur RESULT-Block)
+
+---
+
+## 2026-12-19 23:07 -- Verification failed: ynab-sync-km6rx - Einstellungen und Client ohne YNAB
+
+**Type:** Work / Verification failure
+**Task:** ynab-sync-km6rx - Einstellungen und Client ohne YNAB
+**Iteration:** 1 of 3
+**Reasons:** Nach den Deltas bleiben in ledger- und budgeting-README Sätze „Token und Budget eingerichtet“ stehen, obwohl der Start sie jetzt löscht; dazu „nach Jetzt spiegeln“ und „getCategories übergeht die Budget-Id“
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-19 21:34 -- Batch started: [ynab-sync-km6rx]
 
 **Type:** Work / Batch start

@@ -74,7 +74,6 @@
     <Compile Include="Factsheets/Persistence.fs" />
     <Compile Include="Factsheets/QueryHandlers.fs" />
     <Compile Include="Factsheets/CommandHandlers.fs" />
-    <Compile Include="LeaveYnab.fs" />
     <Compile Include="Rules/CommandHandlers.fs" />
     <Compile Include="BotApi.fs" />
     <Compile Include="Api.fs" />

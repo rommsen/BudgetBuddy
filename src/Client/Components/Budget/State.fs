@@ -374,10 +374,6 @@ let targetRetryCmdWith (call: System.Guid -> Async<Result<unit, string>>) (categ
         (fun result -> TargetToYnabRetried (categoryId, result))
         (fun ex -> TargetToYnabRetried (categoryId, Error ex.Message))
 
-/// Der einmalige Lauf "Targets nach YNAB schreiben" (budgeting-e2z7v), ohne Wiederholung: er kann lange laufen.
-let writeAllTargetsCmdWith (call: unit -> Async<Result<TargetsToYnabReport, string>>) : Cmd<Msg> =
-    Cmd.OfAsync.either call () AllTargetsWritten (fun ex -> AllTargetsWritten (Error ex.Message))
-
 /// „Zuletzt verwendet“ lesen. Die Antwort baut der Konstruktor aus `startRecentRead`, er trägt die Nummer der Abfrage:
 /// eine ältere Antwort ersetzt keine neuere (budgeting-vk926).
 let private recentCmd (answer: Result<System.Guid list, string> -> Msg) : Cmd<Msg> =
@@ -631,7 +627,7 @@ let private settleAssignMany
 let private causeClicked (target: Components.Budget.Overspent.CauseTarget) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     match target with
     | Components.Budget.Overspent.UncategorizedInLedger month -> model, Cmd.none, ShowUncategorizedInLedger month
-    | Components.Budget.Overspent.HiddenCategory -> { model with MenuOpen = false }, Cmd.none, ShowCategoryAdmin
+    | Components.Budget.Overspent.HiddenCategory -> model, Cmd.none, ShowCategoryAdmin
     | Components.Budget.Overspent.DeletedCategory -> model, Cmd.none, NoOp
     | Components.Budget.Overspent.CategoryInMonth (categoryId, month) ->
         let selected = Components.Budget.PanelOverview.selectNeedsYouCategory categoryId model
@@ -743,9 +739,7 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             | call -> call
         leaveMonthStart { model with MoveInFlight = away; EntryAction = None }, Cmd.none, NoOp
     | OpenGeneralHistory -> openGeneralHistory model, Cmd.none, ShowGeneralHistory
-    | ToggleBudgetMenu -> { model with MenuOpen = not model.MenuOpen }, Cmd.none, NoOp
-    | CloseBudgetMenu -> { model with MenuOpen = false }, Cmd.none, NoOp
-    | OpenCategoryAdmin -> { model with MenuOpen = false }, Cmd.none, ShowCategoryAdmin
+    | OpenCategoryAdmin -> model, Cmd.none, ShowCategoryAdmin
     | RetryTargetToYnab categoryId ->
         match startTargetRetry categoryId model with
         | model', true -> model', targetRetryCmdWith (fun id -> Api.budget.retryTargetToYnab id) categoryId, NoOp
@@ -754,15 +748,6 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         let answered, external = applyTargetRetried categoryId result model
         let rereading, how = rereadMonth answered
         rereading, rereadCmd how rereading, external
-    | AskWriteAllTargets -> askWriteAllTargets model, Cmd.none, NoOp
-    | ConfirmWriteAllTargets ->
-        match startWriteAllTargets model with
-        | model', true -> model', writeAllTargetsCmdWith (fun () -> Api.budget.writeAllTargetsToYnab ()), NoOp
-        | model', false -> model', Cmd.none, NoOp
-    | AllTargetsWritten result ->
-        let rereading, how = rereadMonth (applyAllTargetsWritten result model)
-        rereading, rereadCmd how rereading, NoOp
-    | CloseWriteAllTargets -> closeWriteAllTargets model, Cmd.none, NoOp
     | RereadStale ->
         match startStaleReread model with
         | model', reread, frame ->
@@ -1179,15 +1164,9 @@ let private routeOf (msg: Msg) (model: Model) : MsgRoute =
     | AssignDiscarded -> MsgRoute.TouchesField
     | PageEntered
     | OpenGeneralHistory
-    | ToggleBudgetMenu
-    | CloseBudgetMenu
     | OpenCategoryAdmin
     | RetryTargetToYnab _
     | TargetToYnabRetried _
-    | AskWriteAllTargets
-    | ConfirmWriteAllTargets
-    | AllTargetsWritten _
-    | CloseWriteAllTargets
     | CategoryAdminMsg _
     | RereadStale
     | RereadStaleHistory

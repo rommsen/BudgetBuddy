@@ -342,7 +342,6 @@ let view (model: Model) (dispatch: Msg -> unit) =
                             | Factsheets -> Components.Factsheets.View.view model.Factsheets (FactsheetsMsg >> dispatch)
                             | BudgetHistory ->
                                 Components.Budget.HistoryView.view
-                                    model.Budget.WithoutYnab
                                     model.Budget.GeneralHistory
                                     (BudgetMsg >> dispatch)
                             | BudgetTargetCheck ->
@@ -351,7 +350,6 @@ let view (model: Model) (dispatch: Msg -> unit) =
                                     (BudgetMsg >> dispatch)
                             | BudgetCategories ->
                                 Components.Budget.CategoriesView.view
-                                    model.Budget.WithoutYnab
                                     model.Budget.CategoryAdmin
                                     (Components.Budget.Types.CategoryAdminMsg >> BudgetMsg >> dispatch)
                             | Styleguide ->
@@ -380,7 +378,6 @@ let view (model: Model) (dispatch: Msg -> unit) =
                     | _ -> None
                 Components.Fetch.View.view
                     model.Fetch
-                    (State.withoutYnab model)
                     (Components.Fetch.Types.fetchSubtitle fetchSettings)
                     (fetchSettings |> Option.map (fun settings -> settings.Sync.DaysToFetch) |> Option.defaultValue 30)
                     (FetchMsg >> dispatch)

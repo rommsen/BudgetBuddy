@@ -186,14 +186,14 @@ let deletedRowTests =
 
         testCase "welche Nachricht die Zeile beendet" <| fun () ->
             let ends =
-                [ StartSwipeReviewed (idOf 1); StartMirror; OpenCapture; OpenCaptureUnfiltered; OpenDetail (entryOf 1)
+                [ StartSwipeReviewed (idOf 1); OpenCapture; OpenCaptureUnfiltered; OpenDetail (entryOf 1)
                   SelectFilter AllAccounts; ToggleIncludeDeleted; CommitSearch ("rewe", 1); ClearAllFilters; StartDeleteEntry (idOf 1)
                   StartSelectionMode (idOf 1); LedgerLeft; ReviewOpened ]
             for msg in ends do
                 Expect.isTrue (Components.Ledger.State.endsDeletedRow msg) $"{msg} beendet"
             let stays =
                 [ RefreshEntries; LoadBalances; StartRestoreDeletedEntry (idOf 2); EntryRestoreFinished (idOf 2, Ok ())
-                  EntryDeleteFinished (idOf 2, Ok ()); CloseDetail; LoadMirrorStatus ]
+                  EntryDeleteFinished (idOf 2, Ok ()); CloseDetail ]
             for msg in stays do
                 Expect.isFalse (Components.Ledger.State.endsDeletedRow msg) $"{msg} lässt die Zeile"
 
@@ -201,8 +201,6 @@ let deletedRowTests =
             let model = deletedSecond ()
             let refreshed, _, _ = run RefreshEntries model
             Expect.isSome refreshed.DeletedRow "Nachladen lässt sie"
-            let mirrored, _, _ = run StartMirror model
-            Expect.isNone mirrored.DeletedRow "Spiegeln nimmt sie weg"
             let opened, _, _ = run (OpenDetail (entryOf 1)) model
             Expect.isNone opened.DeletedRow "eine andere Buchung öffnen nimmt sie weg"
             let left, _, _ = run LedgerLeft model

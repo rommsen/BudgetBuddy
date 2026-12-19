@@ -158,7 +158,7 @@ export async function mockReport(page, options = {}) {
     const [query] = JSON.parse(route.request().postData() ?? "[]");
     return json(route, { Ok: monthEntriesFor(query.CategoryId, query.Month) });
   });
-  await page.route("**/api/YnabApi/getCategories", (route) =>
+  await page.route("**/api/BookingSettingsApi/getCategories", (route) =>
     json(route, {
       Ok: [
         { Id: { YnabCategoryId: REPORT_INCOME_CATEGORY }, Name: "Inflow: Ready to Assign", GroupName: "Internal Master Category", Available: null, Hidden: false },

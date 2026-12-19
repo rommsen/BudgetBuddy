@@ -205,7 +205,6 @@ let toastActionMsg (kind: ToastActionKind) : Msg =
         LedgerMsg (Components.Ledger.Types.StartRestoreDiscardedDuplicate entryId)
     | RetryBudgetMove applicationId ->
         BudgetMsg (Components.Budget.Types.RetryMove applicationId)
-    | RetryMirror -> LedgerMsg Components.Ledger.Types.StartMirror
     | RetryLoadMoreEntries -> LedgerMsg Components.Ledger.Types.LoadMoreEntries
     | RetryRefreshEntries -> LedgerMsg Components.Ledger.Types.RefreshEntries
     | ShowFetchResult -> FetchMsg Components.Fetch.Types.ResultShown
@@ -268,14 +267,10 @@ let rec pageLoadCmd (page: Page) : Cmd<Msg> =
         Cmd.none
     | Ledger ->
         // Konten (die den Standard vorauswaehlen und damit die Buchungen
-        // nachziehen) und der Status des letzten Spiegel-Laufs. Ist der letzte
-        // Lauf älter als 5 Minuten, startet `MirrorStatusLoaded` den Spiegel-Lauf
-        // im Hintergrund (Frische-Kriterium, ADR 0014, ledger-h4p6c); danach lädt
-        // die Liste im Hintergrund nach und behält ihren Stand (ledger-ct3cx).
+        // nachziehen). Einen Spiegel-Lauf stößt die Seite nicht an (ynab-sync-km6rx).
         Cmd.batch [
             Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.LoadAccounts)
             Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.LoadBalances)
-            Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.LoadMirrorStatus)
             // Für die Kategorienauswahl der Filterleiste (ledger-j8xq4): derselbe
             // Proxy-Aufruf wie `Rules`s `LoadCategories`, deshalb auch hier im
             // Haupt-`State.fs` abgefangen, nicht hinter dem Ledger-Proxy.
@@ -440,7 +435,7 @@ let urlChangedCmd (ledger: Components.Ledger.Types.Model) (current: Page) (page:
 /// Datenstränge mehr `Loading` ist, die `pageLoadCmd` für sie anstößt (direkt
 /// abgefragte Felder). Bewusst nicht `NotAsked`-sensitiv: eine Seite, die noch gar
 /// nichts angefordert hat, gilt als bereit (das betrifft nur Datenstränge, die erst
-/// auf Nutzeraktion hin laden, z. B. `Settings.YnabBudgets` beim Verbindungstest).
+/// auf Nutzeraktion hin laden, z. B. die Kontenliste der ING beim Verbindungstest).
 /// `View.fs` rendert dieses Ergebnis als DOM-Attribut, das Skript wartet darauf.
 let isPageReady (model: Model) : bool =
     let notLoading (rd: RemoteData<'a>) = not (RemoteData.isLoading rd)
@@ -456,7 +451,6 @@ let isPageReady (model: Model) : bool =
         && notLoading model.Overview.Accounts
         && notLoading model.Overview.Balances
         && notLoading model.Overview.Recent
-        && notLoading model.Overview.NotInYnab
         && notLoading model.Overview.Pins
     | LedgerRules -> notLoading model.Rules.Rules
     | Settings -> notLoading model.Settings.Settings
@@ -603,42 +597,10 @@ let rulesCategoriesDue (categories: RemoteData<YnabCategory list>) : bool =
     | Loading
     | Success _ -> false
 
-/// Läuft BB ohne YNAB (ynab-sync-hvgyk)? Die eine Stelle, an der der Root das aus seinen Einstellungen bestimmt. Vor dem
-/// Laden und nach einem Ladefehler gilt „mit YNAB“.
-let withoutYnab (model: Model) : bool = Components.Settings.Types.withoutYnabOf model.Settings.Settings
-
-/// „Ohne YNAB“ aus den Einstellungen des Root an Kassenbuch und Budget (ynab-sync-hvgyk): ein Wert, kein eigener Abruf je
-/// Seite. Die Übersicht nimmt ihn über das Kassenbuch („Neue Buchung“), die Abruf-Karte über `withoutYnab` in der View.
-/// Das Kassenbuch erfährt dazu, ob der Wert schon bekannt ist (`YnabModeKnown`).
-let withWithoutYnabFromSettings (model: Model) : Model =
-    let withoutYnab = withoutYnab model
-    { model with
-        Ledger =
-            { model.Ledger with
-                WithoutYnab = withoutYnab
-                YnabModeKnown = Components.Settings.Types.ynabModeKnownOf model.Settings.Settings }
-        Budget = { model.Budget with WithoutYnab = withoutYnab } }
-
-/// Kommen die Einstellungen „mit YNAB“ erst nach dem Spiegel-Stand an, hat `MirrorStatusLoaded` keinen Lauf gestartet
-/// (Stand unbekannt). Dann liest die Kassenbuch-Seite den Stand einmal neu, damit das Frische-Kriterium (ADR 0014) doch
-/// greift. Steht der Stand noch aus, entscheidet seine Antwort selbst (Review zu ynab-sync-hvgyk).
-let recheckMirrorCmd (before: Model) (after: Model) : Cmd<Msg> =
-    let becameKnown = not before.Ledger.YnabModeKnown && after.Ledger.YnabModeKnown
-    let statusArrived =
-        match after.Ledger.LastMirrorRun with
-        | Success _
-        | Failure _ -> true
-        | NotAsked
-        | Loading -> false
-    if becameKnown && not after.Ledger.WithoutYnab && isLedgerPage after.CurrentPage && statusArrived then
-        Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.LoadMirrorStatus)
-    else
-        Cmd.none
-
 /// Das Quick-Add-Konto aus einer Antwort der Settings; ihr Fehler wird zum Zustand (ledger-pz028).
 let private quickAddAccountFrom (result: Result<AppSettingsView, string>) : RemoteData<YnabAccountId option> =
     match result with
-    | Ok settings -> Success (settings.Ynab |> Option.bind (fun ynab -> ynab.QuickAddAccountId))
+    | Ok settings -> Success settings.QuickAddAccountId
     | Error message -> Failure message
 
 /// Die Kassenbuch-Kategorien als Fehler mit Grund; das Warten auf die Settings endet.
@@ -867,19 +829,15 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
                 Rules = Components.Rules.State.followEntry None model.Rules },
             urlChangedCmd model.Ledger model.CurrentPage page
 
-    // Die PWA kam in den Vordergrund: auf der Kassenbuch-Seite verhält sich das wie
-    // ein Seitenaufruf, es wird nur der Lauf-Status neu geladen. Dessen Frische-Prüfung
-    // (`MirrorStatusLoaded`, `Components.Ledger.State`) entscheidet, ob ein
-    // Hintergrund-Lauf nötig ist. ADR 0014 nennt das Frische-Kriterium nur für die
-    // Kassenbuch-Seite. Sync und Einstellungen lesen den Stand der Bankverbindung nach,
-    // sie kann im Hintergrund verfallen sein. Auf jeder anderen Seite passiert nichts.
+    // Die PWA kam in den Vordergrund: auf der Kassenbuch-Seite laden die Kategorien nach, wenn ihr Stand alt ist. Die
+    // Einstellungen lesen den Stand der Bankverbindung nach, sie kann im Hintergrund verfallen sein. Auf jeder anderen
+    // Seite passiert nichts.
     | VisibilityChanged ->
         match model.CurrentPage with
         | Ledger
         | LedgerEntry _ ->
             model,
             Cmd.batch [
-                Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.LoadMirrorStatus)
                 // Available je Kategorie (ledger-kwwxz): nur bei Stand älter als zwei Minuten.
                 if Components.Ledger.Types.categoriesReloadDue model.Ledger DateTime.Now then
                     Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.LoadCategories)
@@ -1011,8 +969,8 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
                 { ledgerAfterSettings with QuickAddAccount = quickAddAccountFrom result }
             | _ -> ledgerAfterSettings
 
-        let model' = withWithoutYnabFromSettings { model with Settings = settingsModel'; Ledger = ledgerAfterSettings }
-        model', Cmd.batch [ Cmd.map SettingsMsg settingsCmd; externalCmd; syncCategoriesCmd; recheckMirrorCmd model model' ]
+        let model' = { model with Settings = settingsModel'; Ledger = ledgerAfterSettings }
+        model', Cmd.batch [ Cmd.map SettingsMsg settingsCmd; externalCmd; syncCategoriesCmd ]
 
     // ============================================
     // Sheet „Abrufen“ (banking-import-d0fey)
@@ -1352,7 +1310,6 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
         match target with
         | Components.Overview.Types.TodoReview -> model, Cmd.ofMsg (NavigateTo Review)
         | Components.Overview.Types.TodoAskLena -> toLedger Components.Ledger.Types.PresetAskLena
-        | Components.Overview.Types.TodoNotInYnab entryId -> model, Cmd.ofMsg (NavigateTo (LedgerEntry entryId))
         | Components.Overview.Types.TodoBalance _ -> toBudget Components.Budget.Types.BalanceFromOverview
         | Components.Overview.Types.TodoCover categoryId ->
             toBudget (Components.Budget.Types.CoverFromOverview categoryId)
@@ -1407,12 +1364,11 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
         { model with Budget = budgetModel' }, Cmd.batch [ Cmd.map BudgetMsg budgetCmd; externalCmd ]
 
 /// Der Live-Port: der Abruf über den Remoting-Proxy mit Wiederholung bei Netzfehlern. Die
-/// Lambda greift erst beim Aufruf auf `Api.ynab` zu, nicht beim Bau des Ports.
+/// Lambda greift erst beim Aufruf auf `Api.bookingSettings` zu, nicht beim Bau des Ports.
 let livePorts : UpdatePorts =
     { GetCategories =
-        // Die Budget-Id liest der Server nicht mehr (budgeting-h5n8x): der Vertrag behält sie, damit ältere Clients und
-        // die Fixtures gleich bleiben. Die Kategorien laden deshalb auch ohne YNAB-Budget (ynab-sync-t62zr).
-        fun () -> Retry.reading Api.ynab.getCategories (YnabBudgetId "")
+        // Aus BBs Kategorienliste (budgeting-h5n8x), ohne Budget-Id (ynab-sync-km6rx).
+        fun () -> Retry.reading Api.bookingSettings.getCategories ()
       LoadFactsheetOverview = Components.Factsheets.State.livePorts.LoadOverview }
 
 let update (msg: Msg) (model: Model) : Model * Cmd<Msg> = updateWith livePorts msg model

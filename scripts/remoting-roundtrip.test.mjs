@@ -97,8 +97,7 @@ function seedLedger(dbFile) {
     );
     category.run(CATEGORY_A, "Lebensmittel Probe", "Alltag Probe", "2026-08-01T00:00:00.0000000");
     category.run(CATEGORY_B, "Kino Probe", "Freizeit Probe", "2026-08-01T00:00:00.0000000");
-    // Ein frischer, gelungener Spiegel-Lauf: sonst stößt das Kassenbuch einen Lauf an und hält die Liste an
-    // („Spiegel läuft“), und ohne YNAB-Token gelingt nie einer. `serverKnowledge` ist ein int64 über 2^53: als
+    // Ein gelungener Spiegel-Lauf für `getLastMirrorRun` unten. `serverKnowledge` ist ein int64 über 2^53: als
     // JavaScript-Zahl wäre er nicht exakt (der Server schreibt int64 als Text, wie `Encode.int64`).
     const now = new Date().toISOString();
     db.prepare("INSERT INTO settings (key, value, encrypted, updated_at) VALUES (?, ?, 0, ?)").run(
@@ -442,6 +441,16 @@ test("[fable] Result mit Error, Option ganz außen in der Anfrage und int64 komm
   assert.equal(rejected.case, "Error");
   assert.equal(rejected.fields[0].case, "DatabaseError");
   assert.deepEqual(rejected.fields[0].fields, ["validation", "Unbekannte Flag-Farbe: Türkis"]);
+
+  // ynab-sync-km6rx: die Konto-Id geht als Union an `BookingSettingsApi.setQuickAddAccount`, kommt in der Datenbank als
+  // Text an und über `getSettings` als `YnabAccountId option` zurück, auch ohne YNAB-Token.
+  const quickAdd = "6f1e0c2a-5b7d-4e3f-9a10-000000000601";
+  assert.deepEqual(await call("setQuickAddAccount", quickAdd), ok(null));
+  assert.equal(
+    readDb((db) => db.prepare("SELECT value FROM settings WHERE key = 'ynab_quickadd_account_id'").get()?.value ?? null),
+    quickAdd
+  );
+  assert.equal(await call("getSettingsQuickAddAccount"), quickAdd);
 
   // getLastMirrorRun: `MirrorRunStatus option`, darin der Union-Fall `MirrorRunSucceeded` mit int und int64.
   const run = await call("getLastMirrorRun");

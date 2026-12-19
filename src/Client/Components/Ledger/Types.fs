@@ -1,14 +1,8 @@
 /// Modell und Nachrichten der Kassenbuch-Seite (ledger-q5w9c, seitenweise Liste und
 /// Kontostaende-Leiste ledger-b1xwe).
 ///
-/// Die Seite liest nur: Kontostaende, Buchungen seitenweise (ein Konto oder alle),
-/// die Historie einer Buchung und den Status des letzten Spiegel-Laufs. Geschrieben
-/// wird über den manuellen Auslöser "Jetzt spiegeln" (ADR 0014, Punkt 3) und über das
-/// Frische-Kriterium (ADR 0014, Punkt 2, ledger-h4p6c): lädt die Seite einen zu alten
-/// Lauf-Status (Seitenaufruf oder PWA-Vordergrund), stößt sie denselben Hintergrund-
-/// Lauf an, den auch "Jetzt spiegeln" nutzt. Der Lauf nach Push gehört nicht hierher:
-/// er passiert serverseitig (`Ledger.CommandHandlers.triggerMirrorInBackground`), ohne
-/// dass diese Seite geöffnet sein muss.
+/// Die Seite liest Kontostaende, Buchungen seitenweise (ein Konto oder alle) und die
+/// Historie einer Buchung. Einen Spiegel-Lauf stößt sie nicht an (ynab-sync-km6rx).
 module Components.Ledger.Types
 
 open System
@@ -633,13 +627,8 @@ let categoryHintTitle = "Kategorie nicht in YNAB"
 /// (ADR 0058, ledger-pafkp).
 let categoryReplacementTitle = "In YNAB gelöscht, Neuanlage offen"
 
-/// Grund der Hinweisleiste bei einem offenen Ersatz ohne Fehlschlag (Absturz zwischen Senden und
-/// Fehlschlag, ledger-f8bjm). Derselbe Satz wie `replacementPendingText` auf dem Server.
-let categoryReplacementPendingReason =
-    "Der Ersatz ist in YNAB noch nicht bestätigt. Erneut senden oder den Spiegel abwarten."
-
-/// Derselbe offene Ersatz ohne YNAB (ynab-sync-hvgyk), derselbe Satz wie `replacementPendingAfterYnabReason` auf dem
-/// Server.
+/// Grund der Hinweisleiste bei einem offenen Ersatz ohne Fehlschlag (ledger-f8bjm, ynab-sync-hvgyk), derselbe Satz
+/// wie `replacementPendingAfterYnabReason` auf dem Server.
 let replacementPendingAfterYnabText =
     "Die Aufteilung ist nicht abgeschlossen. Verwerfen, Löschen und Wiederherstellen gehen deshalb nicht."
 
@@ -648,7 +637,7 @@ let private replacementPending (entry: LedgerEntryView) : bool =
 
 /// Welchen Hinweis trägt die Buchung? Ein Befehlsfehler hat Vorrang, danach der offene
 /// Fehlschlag an der Buchung. Rein, wie `reviewMarkHintFor`.
-let categoryHintFor (withoutYnab: bool) (rowState: CategoryRowState option) (entry: LedgerEntryView) : CategoryHint option =
+let categoryHintFor (rowState: CategoryRowState option) (entry: LedgerEntryView) : CategoryHint option =
     match rowState, entry.CategorizationWriteBackFailure with
     | Some (CategoryCommandFailed message), failure ->
         Some {
@@ -661,8 +650,7 @@ let categoryHintFor (withoutYnab: bool) (rowState: CategoryRowState option) (ent
     | _, Some reason -> Some { Title = categoryHintTitle; Reason = reason; RetryLabel = Some "Erneut senden" }
     // ledger-f8bjm: ein offener Ersatz ohne Fehlschlag; "Erneut senden" schickt nur das POST.
     | _, None when replacementPending entry ->
-        let reason = if withoutYnab then replacementPendingAfterYnabText else categoryReplacementPendingReason
-        Some { Title = categoryReplacementTitle; Reason = reason; RetryLabel = Some "Erneut senden" }
+        Some { Title = categoryReplacementTitle; Reason = replacementPendingAfterYnabText; RetryLabel = Some "Erneut senden" }
     | _, None -> None
 
 // ============================================
@@ -1092,15 +1080,8 @@ let amountFieldSelector = "[data-testid='amount-input'] input"
 let amountSplitNote =
     "Die Buchung ist aufgeteilt. Nach dem Speichern passt du die Aufteilung an den neuen Betrag an."
 
-/// Die Zeile unter dem Betragsfeld (Prototyp).
-let amountYnabNote = "Geht auch an YNAB. Bei einer importierten Buchung bleibt die Bank-Referenz erhalten."
-
-/// Dieselbe Zeile ohne YNAB (ynab-sync-hvgyk): nur der Satz zur Bank-Referenz.
+/// Die Zeile unter dem Betragsfeld: der Satz zur Bank-Referenz.
 let amountBankReferenceNote = "Bei einer importierten Buchung bleibt die Bank-Referenz erhalten."
-
-/// Die Zeile unter dem Betragsfeld je nach Schalter „ohne YNAB“.
-let amountNoteFor (withoutYnab: bool) : string =
-    if withoutYnab then amountBankReferenceNote else amountYnabNote
 
 /// Die Beschriftung des Betrags-Knopfs im Kopf (Screenreader und Tooltip).
 let amountEditLabel = "Betrag bearbeiten"
@@ -1893,13 +1874,8 @@ let reviewMemoToastText (current: string option) : string =
 let reviewConfirmedNewText = "Als neu übernommen, geht nach YNAB"
 /// „Ist neu“ ohne YNAB-Ziel (`WrittenInBbOnly`, banking-import-m7b3z): nichts geht nach YNAB.
 let reviewConfirmedNewInBbText = "Als neu übernommen"
-let reviewDiscardedText = "Verworfen, nicht nach YNAB gegangen"
-/// Derselbe Toast ohne YNAB (ynab-sync-hvgyk).
+/// Der Toast nach „Verwerfen“ außerhalb des Durchgehens.
 let reviewDiscardedInBbText = "Verworfen"
-
-/// Der Toast nach „Verwerfen“ außerhalb des Durchgehens je nach Schalter „ohne YNAB“.
-let reviewDiscardedTextFor (withoutYnab: bool) : string =
-    if withoutYnab then reviewDiscardedInBbText else reviewDiscardedText
 let reviewRestoredText = "Steht wieder zur Entscheidung"
 
 /// Die Zeile der Endansicht: wie viele Buchungen die Schlange hatte (Einzahl „1 Buchung“).
@@ -2134,21 +2110,6 @@ type Model = {
     /// auf eine andere Buchung zeigt sie zu, `closeDetail` und `showDetail` setzen `None`.
     HistoryOpenFor: Guid option
 
-    /// Zeitpunkt und Ergebnis des zuletzt gelaufenen Spiegels.
-    LastMirrorRun: RemoteData<MirrorRunStatus option>
-
-    /// Zählt die Starts von `LoadMirrorStatus` (ledger-pfhdq). Nur die Antwort auf den zuletzt
-    /// gestarteten Abruf gilt; eine ältere fällt weg und startet keinen Spiegel-Lauf.
-    MirrorStatusGeneration: int
-
-    /// Laeuft gerade ein Spiegel-Lauf? Die Liste bleibt waehrenddessen stehen:
-    /// Roman wartet nie auf den Spiegel (ADR 0014).
-    MirrorRunning: bool
-
-    /// Läuft der Spiegel im Hintergrund (Frische-Kriterium, ADR 0014) statt nach „Jetzt spiegeln“? Dann meldet er sich
-    /// nur, wenn der Meldungsplatz frei ist (`PostFeedbackIfFree`, ledger-gwr9j).
-    MirrorInBackground: bool
-
     /// Der Scrollstand der Buchungen beim Wechsel zum Tab „Regeln“ (categorization-n3sxw). Der Tab „Buchungen“
     /// baut sich beim Zurückwechseln neu auf und setzt ihn wieder. Er gilt nur für den Weg Regeln → Buchungen:
     /// verlässt Roman die Regeln zu einem anderen Ziel, wird er verworfen.
@@ -2293,16 +2254,6 @@ type Model = {
     /// Split-Editor (ledger-s8t3s). Der Root füllt es aus seinen Settings (ledger-pz028); `Success None`, wenn
     /// keins eingestellt ist.
     QuickAddAccount: RemoteData<YnabAccountId option>
-
-    /// BB läuft ohne YNAB (ynab-sync-hvgyk): der Root setzt es aus seinen Einstellungen (`WithoutYnabSince`), vor dem
-    /// Laden und nach einem Ladefehler `false`. Kassenbuch und „Neue Buchung“ der Übersicht blenden damit ihre
-    /// YNAB-Texte und „Jetzt spiegeln“ aus.
-    WithoutYnab: bool
-
-    /// Sind die Einstellungen geladen, ist `WithoutYnab` also bekannt? Der Root setzt es mit `WithoutYnab`. Solange
-    /// nicht, startet `MirrorStatusLoaded` keinen Lauf im Hintergrund: beim Kaltstart auf dem Kassenbuch kann der
-    /// Spiegel-Stand vor den Einstellungen ankommen (Review zu ynab-sync-hvgyk).
-    YnabModeKnown: bool
 
     /// Die Konten des Budgets für das Übertrag-Ziel je Zeile; der Editor zeigt davon die offenen
     /// Budget-Konten (`openOnBudgetAccounts`).
@@ -3215,15 +3166,6 @@ type Msg =
     /// „Historie (n)“ im Detail auf- oder zuklappen (ledger-zfj78).
     | ToggleHistory
 
-    // Spiegel
-    | LoadMirrorStatus
-    /// Antwort auf `LoadMirrorStatus` mit der `MirrorStatusGeneration` ihres Starts (ledger-pfhdq).
-    | MirrorStatusLoaded of int * Result<MirrorRunStatus option, string>
-    /// "Jetzt spiegeln" gedrueckt: setzt den Hinweis, stoesst den Lauf an.
-    | StartMirror
-    | RunMirror
-    | MirrorFinished of Result<MirrorRunSummary, string>
-
     // Tab „Regeln“ (categorization-n3sxw)
     /// Der Tab „Regeln“ wurde aus den Buchungen heraus gewählt: merkt deren Scrollstand.
     | BookingsScrollRemembered of float
@@ -3807,26 +3749,6 @@ type ExternalMsg =
 // Meldungen der Liste (ledger-gwr9j, ADR 0098)
 // ============================================
 
-/// Der Spiegel-Lauf läuft: gedämpft, ohne Zeichen, bis zum Ergebnis (Wort „Spiegeln“, Entscheidung Roman).
-let mirrorRunningFeedback : FeedbackNote = feedbackNote FeedbackRunning "Spiegeln läuft …" None
-
-/// Die Zusammenfassung eines Spiegel-Laufs für die zweite Zeile: „3 neu, 1 geändert“, Teile mit 0 entfallen, ohne
-/// jede Änderung „nichts Neues“.
-let mirrorSummaryDetail (summary: MirrorRunSummary) : string =
-    let parts =
-        [ if summary.NewEntries > 0 then $"{summary.NewEntries} neu"
-          if summary.ChangedEntries > 0 then $"{summary.ChangedEntries} geändert"
-          if summary.DeletedEntries > 0 then $"{summary.DeletedEntries} gelöscht" ]
-    if List.isEmpty parts then "nichts Neues" else String.concat ", " parts
-
-/// „✓ Gespiegelt“ mit der Zusammenfassung.
-let mirrorDoneFeedback (summary: MirrorRunSummary) : FeedbackNote =
-    feedbackNote FeedbackOk "Gespiegelt" (Some (mirrorSummaryDetail summary))
-
-/// „Spiegeln gescheitert“ mit Grund und „Erneut“ (startet den Lauf neu).
-let mirrorFailedFeedback (reason: string) : FeedbackNote =
-    { failedFeedback "Spiegeln gescheitert" reason with Act = Some { Label = retryLabel; Kind = RetryMirror } }
-
 /// Die nächste Seite kam nicht: rot mit Grund und „Erneut“ (lädt sie noch einmal).
 let loadMoreFailedFeedback (reason: string) : FeedbackNote =
     { failedFeedback "Nicht nachgeladen" reason with Act = Some { Label = retryLabel; Kind = RetryLoadMoreEntries } }
@@ -3856,18 +3778,6 @@ let createdFeedback
 /// „Rückgängig“ der Titel des Hinweises an der Zeile, weil die Buchung dann wieder zu prüfen ist.
 let reviewMarkNotInYnabFeedback (afterUndo: bool) (reason: string) : FeedbackNote =
     feedbackNote FeedbackWarning (if afterUndo then reviewMarkHintTitle else "Geprüft, nicht in YNAB") (Some reason)
-
-/// Wie lange ein Spiegel-Lauf gilt, bevor er beim Seitenaufruf oder beim PWA-Vordergrund
-/// einen neuen Hintergrund-Lauf auslöst (ADR 0014, Frische-Kriterium).
-let freshnessThreshold = TimeSpan.FromMinutes 5.0
-
-/// Reine Entscheidung: ist der letzte Lauf älter als die Frische-Schwelle, oder gab es
-/// noch nie einen? `now` kommt von außen (der Aufrufer trägt `DateTime.UtcNow`), damit
-/// diese Funktion ohne Uhr testbar bleibt.
-let isMirrorStale (now: DateTime) (lastRun: MirrorRunStatus option) : bool =
-    match lastRun with
-    | None -> true
-    | Some status -> now - status.RanAt > freshnessThreshold
 
 // ============================================
 // Available je Kategorie frisch halten (ledger-kwwxz, ADR 0055 Punkt 8)

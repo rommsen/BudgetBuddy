@@ -16,9 +16,9 @@ let TokenSettingKey = "ynab_token"
 let BudgetSettingKey = "ynab_default_budget_id"
 
 /// Schlüssel der Einstellung „ohne YNAB seit“ (ynab-sync-t62zr): der Zeitpunkt des Umschaltens in UTC (ISO 8601).
-/// Einmal gesetzt, nie zurückgesetzt; jeder Wert, der nicht leer ist, gilt als gesetzt. Gesetzt wird er nur beim
-/// Umschalten in den Einstellungen (`LeaveYnab.leaveYnabWith`, ynab-sync-f21nv). Immer unverschlüsselt geschrieben
-/// (`Persistence.Settings.setPlainInTransaction`), deshalb lesen Umschalten und Spiegel ihn über `getPlainOn` und
+/// Einmal gesetzt, nie zurückgesetzt; jeder Wert, der nicht leer ist, gilt als gesetzt. Gesetzt hat ihn das Umschalten
+/// in den Einstellungen (ynab-sync-f21nv), das mit ynab-sync-km6rx entfallen ist; seitdem schreibt ihn keine Stelle
+/// mehr, der Server liest ihn bis ynab-sync-h9s8f weiter. Unverschlüsselt gespeichert, der Spiegel liest ihn über
 /// `getPlainInTransaction`.
 [<Literal>]
 let WithoutYnabSettingKey = "without_ynab_since"

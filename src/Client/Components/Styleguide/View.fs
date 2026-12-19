@@ -1074,10 +1074,10 @@ let private calmListSection =
             prop.custom ("data-ds-group", "Components")
             prop.className "space-y-6"
             prop.children [
-                PageHeader.calm "Kassenbuch" (Some "Gespiegelt heute 22:24") [
+                PageHeader.calm "Kassenbuch" (Some "Abgerufen heute 22:24") [
                     Button.secondary "Sync" ignore
                 ]
-                note "SubtitleView (ledger-cnaz3): der Untertitel mit eigenem Aufbau, im Kassenbuch am PC Konto und Saldo in Mono vor dem Stand des Spiegels."
+                note "SubtitleView (ledger-cnaz3): der Untertitel mit eigenem Aufbau, im Kassenbuch am PC Konto und Saldo in Mono."
                 PageHeader.view
                     { PageHeader.defaultProps with
                         Title = "Kassenbuch"
@@ -1086,10 +1086,9 @@ let private calmListSection =
                                 Html.span [
                                     Html.span [ prop.text "Alle Konten · " ]
                                     Html.span [ prop.className $"{Tokens.Fonts.mono} tabular-nums"; prop.text "4.300,00 €" ]
-                                    Html.span [ prop.text " · Gespiegelt heute 22:24" ]
                                 ]
                             )
-                        Actions = [ Button.secondary "Jetzt spiegeln" ignore; Button.primary "Buchung" ignore ]
+                        Actions = [ Button.secondary "Abrufen" ignore; Button.primary "Buchung" ignore ]
                         TitleStyle = PageHeader.Calm }
                 note "Sortierbare Kopfzelle (ledger-bn913): aktiv aufsteigend, aktiv absteigend, nicht aktiv. Der Pfeil steht nur am aktiven Kopf, aria-sort trägt die Richtung."
                 Table.view { Table.defaultTableProps with Variant = Table.Hover } [
@@ -1523,7 +1522,7 @@ let private iconsSection =
                 caption "Icons.pause und Icons.spinnerArc in der Größe Row (20 px am Handy, 16 px ab md): Pause-Symbol in der Vorschau Targets anwenden und sein Lauf (Button.rowIconAction)"
                 caption "Icons.sync (zwei Kreispfeile) heißt „Jetzt spiegeln“, Icons.fetch (Pfeil nach unten in eine Ablage) heißt „Abrufen“, der Comdirect-Abruf mit Push-TAN"
                 caption "Icons.pin (Umriss, nicht angepinnt) und Icons.pinSolid (gefüllt, angepinnt, im Akzent): Kategorie-Detail und Block „Angepinnt“"
-                caption "Icons.tag (Etikett) heißt „Kategorien“: Knopf „Kategorien verwalten“ im Kopf der Budget-Seite ohne YNAB"
+                caption "Icons.tag (Etikett) heißt „Kategorien“: Knopf „Kategorien verwalten“ im Kopf der Budget-Seite"
                 caption "Icons.idCard (Ausweis) heißt „Steckbriefe“: groß über „Noch kein Steckbrief“ auf der leeren Seite"
             ]
         ]
@@ -1665,10 +1664,10 @@ let private InputDemo () =
                 Input.groupSimple "Searchable Select mit Saldo" (
                     Input.searchableSelectWithTrailing
                         "styleguide-searchable-balance"
-                        "YNAB-Konto für Girokonto …4711"
+                        "Konto für Girokonto …4711"
                         "ing-giro"
                         ignore
-                        "YNAB-Konto wählen"
+                        "Konto wählen"
                         [ "ing-giro", "ING Girokonto"; "tagesgeld", "Tagesgeld ING"; "karte", "Kreditkarte: Visa" ]
                         [ "ing-giro", Money.balanceInline "styleguide-balance" true "" 97.84m "EUR"
                           "tagesgeld", Money.balanceInline "styleguide-balance" true "" 28125.79m "EUR"

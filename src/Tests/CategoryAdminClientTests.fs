@@ -195,10 +195,9 @@ let tests =
             let _, cmd, _ = update Save empty
             Expect.isEmpty cmd "nichts gesendet"
 
-        testCase "Kategorien verwalten im Menü der Budget-Seite führt zur Seite Kategorien" <| fun () ->
-            let budget = { Components.Budget.State.init () with MenuOpen = true }
-            let after, _, external = Components.Budget.State.update Components.Budget.Types.OpenCategoryAdmin budget
-            Expect.isFalse after.MenuOpen "Menü zu"
+        testCase "Kategorien verwalten auf der Budget-Seite führt zur Seite Kategorien" <| fun () ->
+            let budget = Components.Budget.State.init ()
+            let _, _, external = Components.Budget.State.update Components.Budget.Types.OpenCategoryAdmin budget
             Expect.equal external Components.Budget.Types.ShowCategoryAdmin "Sprung"
             Expect.equal (Routing.parseUrl [ "budget"; "categories" ]) BudgetCategories "Route"
             Expect.equal (Routing.toUrlSegments BudgetCategories) [ "budget"; "categories" ] "Rückweg"
@@ -214,8 +213,7 @@ let tests =
             Expect.isNone done'.Form "zu"
             Expect.isNonEmpty reload "lädt still neu"
             Expect.equal toast NoOp "kein Toast"
-            Expect.equal (done'.Mark, done'.MarkLit, done'.InactiveOpen) (Some (Deactivated drogerie), true, true) "leuchtet im aufgeklappten Bereich mit dem Satz"
-            Expect.equal DeactivatedNotice "In YNAB noch sichtbar, dort ausblenden." "der Satz bleibt"
+            Expect.equal (done'.Mark, done'.MarkLit, done'.InactiveOpen) (Some (Deactivated drogerie), true, true) "leuchtet im aufgeklappten Bereich"
             match done'.Groups with
             | Success gs ->
                 Expect.isEmpty (activeCategories (gs |> List.find (fun g -> g.Id = alltag))) "nicht mehr in der Karte"

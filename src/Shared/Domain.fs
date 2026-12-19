@@ -637,15 +637,6 @@ type ComdirectSettings = {
     AccountId: string option
 }
 
-type YnabSettings = {
-    PersonalAccessToken: string
-    DefaultBudgetId: YnabBudgetId option
-    DefaultAccountId: YnabAccountId option
-    /// Account for Quick Add entries (e.g. the cash account) — distinct from
-    /// the bank-import account so manual cash expenses land where they belong
-    QuickAddAccountId: YnabAccountId option
-}
-
 type SyncSettings = {
     DaysToFetch: int  // How many days back to fetch
     /// Automatisch abrufen (ADR 0093 Punkt 9), Vorgabe an.
@@ -768,17 +759,12 @@ type IngSettingsView = {
 /// Einstellungen samt Secrets. Bleibt auf dem Server, an den Client geht `AppSettingsView`.
 type AppSettings = {
     Comdirect: ComdirectSettings option
-    Ynab: YnabSettings option
+    /// Das Importkonto der Comdirect, gespeichert als YNAB-Konto-Id (ADR 0118 Punkt 3).
+    DefaultAccountId: YnabAccountId option
+    /// Das Konto für Neue Buchung und Bob, gespeichert als YNAB-Konto-Id (ADR 0118 Punkt 3).
+    QuickAddAccountId: YnabAccountId option
     Sync: SyncSettings
     Ing: IngSettings
-}
-
-/// Client-Sicht auf `YnabSettings`: das Token existiert hier nicht, nur ob es gesetzt ist.
-type YnabSettingsView = {
-    HasToken: bool
-    DefaultBudgetId: YnabBudgetId option
-    DefaultAccountId: YnabAccountId option
-    QuickAddAccountId: YnabAccountId option
 }
 
 /// Client-Sicht auf `ComdirectSettings`: die Zugangsdaten existieren hier nicht, nur ob sie gesetzt sind.
@@ -793,32 +779,14 @@ type ComdirectSettingsView = {
 /// Antwort von `getSettings`. Dieser Typ hält Secrets schon laut Compiler vom Client fern.
 type AppSettingsView = {
     Comdirect: ComdirectSettingsView option
-    Ynab: YnabSettingsView option
+    /// Das Importkonto der Comdirect, auch ohne jedes Secret (ynab-sync-km6rx).
+    DefaultAccountId: YnabAccountId option
+    /// Das Konto für Neue Buchung und Bob, auch ohne jedes Secret (ynab-sync-km6rx).
+    QuickAddAccountId: YnabAccountId option
     Sync: SyncSettings
     /// `None` nur bei Clients und Fixtures von vor der ING; der Server liefert immer `Some`.
     Ing: IngSettingsView option
-    /// Seit wann BB ohne YNAB läuft (ynab-sync-f21nv), als UTC-Zeitpunkt; `None`, solange YNAB angeschlossen ist.
-    WithoutYnabSince: DateTime option
 }
-
-/// Eine in YNAB ausgeblendete Kategorie oder Gruppe, die beim Umschalten auf „ohne YNAB“ in BB aktiv blieb, mit dem
-/// Grund der Prüfung (ynab-sync-f21nv).
-type StayedActive = { Name: string; Reason: string }
-
-/// Das Ergebnis des Umschaltens auf „ohne YNAB“ (`leaveYnab`, ynab-sync-f21nv), der Zeitpunkt jeweils in UTC.
-type LeaveYnabResult =
-    /// Gerade umgeschaltet: der Zeitpunkt und die ausgeblendeten Kategorien und Gruppen, die aktiv blieben.
-    | SwitchedToWithoutYnab of since: DateTime * stayedActive: StayedActive list
-    /// BB lief schon ohne YNAB: der erste Zeitpunkt, nichts geändert.
-    | AlreadyWithoutYnab of since: DateTime
-
-/// Warum das Umschalten auf „ohne YNAB“ nicht umgeschaltet hat (ynab-sync-f21nv). Beide tragen den Satz für die Karte.
-type LeaveYnabError =
-    /// Der letzte Spiegel-Lauf scheiterte: der nächste Versuch geht ohne letzten Abgleich.
-    | LastMirrorFailed of message: string
-    /// Etwas anderes scheiterte (Liste nicht lesbar, Schreiben gescheitert): der nächste Versuch geht wieder mit letztem
-    /// Abgleich.
-    | NotSwitched of message: string
 
 // ============================================
 // Error Types
@@ -827,8 +795,6 @@ type LeaveYnabError =
 /// Errors that can occur during settings operations.
 /// Purpose: Provides granular error information for settings validation and persistence.
 type SettingsError =
-    | YnabTokenInvalid of message: string
-    | YnabConnectionFailed of httpStatus: int * message: string
     | ComdirectCredentialsInvalid of field: string * reason: string
     /// Der Verbindungstest kam nicht durch: Bankfehler oder fehlende Konto-Id. Die Zugangsdaten sind
     /// damit nicht widerlegt.
@@ -838,7 +804,7 @@ type SettingsError =
     | ComdirectTanRejected
     | EncryptionFailed of message: string
     | DatabaseError of operation: string * message: string
-    /// Für „Verbindung testen“ fehlt etwas Gespeichertes. `what` nennt es für die Seite, etwa „YNAB-Token“.
+    /// Für „Verbindung testen“ fehlt etwas Gespeichertes. `what` nennt es für die Seite, etwa „Comdirect-Zugangsdaten“.
     | NotConfigured of what: string
     /// Die ING hat die Anmeldung abgelehnt, oder eine frühere Ablehnung sperrt den Aufruf (ADR 0102 Punkt 6).
     /// Text über `ingLoginRejectedText`.

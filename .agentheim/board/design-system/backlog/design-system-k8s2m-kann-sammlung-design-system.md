@@ -111,3 +111,4 @@ Geschnitten und priorisiert wird im Refinement.
 
 ## Aus design-system-r7e1m (2026-12-18, Hover ganzer Zeilen)
 - Review-Lauf 2026-12-18 (design-system-r7e1m, review-design): `Input.valueRow` und die Kopfzeile „Versteckt (n)“ in `CategoryPicker` und `CategoryMultiSelect` haben keinen seitlichen Innenabstand, die Hover-Fläche endet bündig am Text. Die Vorbilder (`Detail.overviewRowButton`, `PickerParts.shortChoiceRow`) lassen Luft. Vorschlag: `-mx-2 px-2` an der Zeile, im Sheet am Handy vorher seitliches Scrollen ausschließen (Sweep).
+- Work-Lauf 2026-12-19 (ynab-sync-km6rx, Worker): Der positive Fall „`Button.view` setzt `aria-expanded`“ (infrastructure-wjwqv) hing am Menüknopf ⋮ des Budgets, der entfallen ist; kein anderer Knopf mit `AriaExpanded` steht in einem Barrierefreiheits-Test.

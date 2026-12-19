@@ -328,7 +328,7 @@ async function categorySetup(page) {
   await page.route("**/api/SettingsApi/getSettings", (route) =>
     route.fulfill({ contentType: "application/json", body: JSON.stringify(buildSettingsFixture()) })
   );
-  await page.route("**/api/YnabApi/getCategories", (route) =>
+  await page.route("**/api/BookingSettingsApi/getCategories", (route) =>
     route.fulfill({ contentType: "application/json", body: JSON.stringify({ Ok: buildCategoriesFixture() }) })
   );
 }

@@ -21,7 +21,7 @@ module RuleCommands = Server.Rules.CommandHandlers
 // ============================================
 
 /// Die Zone Europe/Berlin der laufenden App für die Werte dieses Moduls, die ohne Parameter
-/// leben (`ynabApi`, `syncApi`). `Program.fs` bricht schon beim Start ab, wenn sie fehlt.
+/// leben (`bookingSettingsApi`, `syncApi`). `Program.fs` bricht schon beim Start ab, wenn sie fehlt.
 let private liveBerlinZone =
     lazy
         match Server.ServerConfig.tryResolveBerlinZone () with
@@ -82,8 +82,6 @@ let autoFetchEnabledFromStored (stored: string option) : bool * string option =
 /// Ein Lesefehler läuft zum Aufrufer durch: er darf nicht wie "nichts gesetzt" aussehen.
 let loadAppSettingsFrom (getSetting: string -> Async<string option>) : Async<AppSettings> = async {
     // Load all settings from database
-    let! ynabToken = getSetting YnabTarget.TokenSettingKey
-    let! ynabDefaultBudgetId = getSetting YnabTarget.BudgetSettingKey
     let! ynabDefaultAccountId = getSetting Ledger.QueryHandlers.importAccountSettingKey
     let! ynabQuickAddAccountId = getSetting "ynab_quickadd_account_id"
     let! comdirectClientId = getSetting ComdirectSettingKeys.clientId
@@ -95,16 +93,8 @@ let loadAppSettingsFrom (getSetting: string -> Async<string option>) : Async<App
     let! autoFetchEnabled = getSetting "sync_auto_fetch_enabled"
     let! autoFetchInterval = getSetting "sync_auto_fetch_interval_minutes"
 
-    let ynabSettings =
-        match ynabToken with
-        | Some token ->
-            Some {
-                PersonalAccessToken = token
-                DefaultBudgetId = ynabDefaultBudgetId |> Option.map YnabBudgetId
-                DefaultAccountId = ynabDefaultAccountId |> Option.bind (fun id -> match Guid.TryParse(id: string) with | true, g -> Some (YnabAccountId g) | _ -> None)
-                QuickAddAccountId = ynabQuickAddAccountId |> Option.bind (fun id -> match Guid.TryParse(id: string) with | true, g -> Some (YnabAccountId g) | _ -> None)
-            }
-        | None -> None
+    let accountIdOf (stored: string option) =
+        stored |> Option.bind (fun id -> match Guid.TryParse(id: string) with | true, g -> Some (YnabAccountId g) | _ -> None)
 
     let comdirectSettings =
         match comdirectClientId, comdirectClientSecret, comdirectUsername, comdirectPassword with
@@ -132,8 +122,9 @@ let loadAppSettingsFrom (getSetting: string -> Async<string option>) : Async<App
     }
 
     return {
-        Ynab = ynabSettings
         Comdirect = comdirectSettings
+        DefaultAccountId = accountIdOf ynabDefaultAccountId
+        QuickAddAccountId = accountIdOf ynabQuickAddAccountId
         Sync = syncSettings
         Ing = ingSettings
     }
@@ -144,13 +135,8 @@ let private loadAppSettings () = loadAppSettingsFrom Persistence.Settings.getSet
 /// Die Sicht für den Client: kein Secret, nur ob es gesetzt ist. `sidecarConfigured`: der Server kennt einen
 /// FinTS-Dienst (`FINTS_SIDECAR_URL`), sonst ist die ING abgeschaltet.
 let toSettingsView (sidecarConfigured: bool) (settings: AppSettings) : AppSettingsView =
-    { Ynab =
-        settings.Ynab
-        |> Option.map (fun ynab ->
-            { HasToken = not (String.IsNullOrEmpty ynab.PersonalAccessToken)
-              DefaultBudgetId = ynab.DefaultBudgetId
-              DefaultAccountId = ynab.DefaultAccountId
-              QuickAddAccountId = ynab.QuickAddAccountId })
+    { DefaultAccountId = settings.DefaultAccountId
+      QuickAddAccountId = settings.QuickAddAccountId
       Comdirect =
         settings.Comdirect
         |> Option.map (fun comdirect ->
@@ -160,21 +146,12 @@ let toSettingsView (sidecarConfigured: bool) (settings: AppSettings) : AppSettin
               HasPassword = not (String.IsNullOrEmpty comdirect.Password)
               AccountId = comdirect.AccountId })
       Sync = settings.Sync
-      Ing = Some (Server.Ing.IngSettings.toIngSettingsView sidecarConfigured settings.Ing)
-      WithoutYnabSince = None }
+      Ing = Some (Server.Ing.IngSettings.toIngSettingsView sidecarConfigured settings.Ing) }
 
-/// Die Sicht für den Client samt „ohne YNAB seit“ (ynab-sync-f21nv): ein Wert, der nicht als Zeitpunkt lesbar ist,
-/// zeigt sich als `None`, gilt im Server aber trotzdem als gesetzt (`YnabTarget.isWithoutYnab`).
+/// Die Sicht für den Client (`toSettingsView`), die Konten auch ohne jedes Secret (ynab-sync-km6rx).
 let readSettingsForClient (getSetting: string -> Async<string option>) : Async<AppSettingsView> = async {
     let! settings = loadAppSettingsFrom getSetting
-    let! since = getSetting YnabTarget.WithoutYnabSettingKey
-    let view = toSettingsView (Server.Ing.FintsSidecarClient.liveEndpoint ()).IsSome settings
-    return
-        { view with
-            WithoutYnabSince =
-                since
-                |> Option.filter (fun value -> YnabTarget.isWithoutYnab (Some value))
-                |> Option.bind LeaveYnab.parseSince }
+    return toSettingsView (Server.Ing.FintsSidecarClient.liveEndpoint ()).IsSome settings
 }
 
 /// Leere Felder bedeuten "alten Wert behalten" (infrastructure-s1r95, infrastructure-mngfn): der
@@ -237,37 +214,6 @@ let saveComdirectCredentialsWith
     with ex ->
         BankImport.logOperationFailure "Comdirect" "save_comdirect_credentials" ex
         return Error (SettingsError.DatabaseError ("save_comdirect_credentials", comdirectCredentialsStorageFailedText))
-}
-
-/// Der gespeicherte YNAB-Token für „Verbindung testen“ (`YnabTarget.tokenWith`). Fehlt er, steht der Grund deutsch auf
-/// der Seite (banking-import-vwhfm); läuft BB ohne YNAB, steht dort „BB läuft ohne YNAB.“ (ynab-sync-t62zr). Der Token
-/// selbst geht nie an den Client.
-let storedYnabToken (getSetting: string -> Async<string option>) : Async<Result<string, SettingsError>> = async {
-    match! YnabTarget.tokenWith getSetting with
-    | Ok token -> return Ok token
-    // Ein fester Satz für die Seite, wie eine Ablehnung der Validierung (`settingsErrorToString`).
-    | Error YnabTarget.NoTarget.WithoutYnab -> return Error (SettingsError.DatabaseError ("validation", YnabTarget.WithoutYnabText))
-    | Error _ -> return Error (SettingsError.NotConfigured "YNAB-Token")
-}
-
-/// „Verbindung testen“ für YNAB ohne Settings und Netz: Token aus `storedYnabToken`, dann die Budgets samt Konten über
-/// `getBudgets` und `getBudgetWithAccounts`. Ohne Token oder ohne YNAB kein YNAB-Aufruf.
-let testYnabConnectionWith
-    (getSetting: string -> Async<string option>)
-    (getBudgets: string -> Async<YnabResult<YnabBudget list>>)
-    (getBudgetWithAccounts: string -> YnabBudgetId -> Async<YnabResult<YnabBudgetWithAccounts>>)
-    : Async<SettingsResult<YnabBudgetWithAccounts list>> = async {
-    match! storedYnabToken getSetting with
-    | Error error ->
-        return Error error
-    | Ok token ->
-        match! getBudgets token with
-        | Error ynabError ->
-            return Error (SettingsError.YnabConnectionFailed (0, ynabErrorText ynabError))
-        | Ok budgets ->
-            // Die Details je Budget nacheinander, best effort: ein Budget, das nicht lädt, fehlt in der Liste.
-            let! details = budgets |> List.map (fun budget -> getBudgetWithAccounts token budget.Id) |> Async.Sequential
-            return Ok (details |> Array.choose Result.toOption |> List.ofArray)
 }
 
 /// Status und Code eines Comdirect-Fehlers aus den Einstellungen ins Server-Log (`bankErrorLogDetail`, nie ein
@@ -351,7 +297,7 @@ let testComdirectConnectionWith
 
 /// Fester Grund für den Client, wenn das Speichern einer Einstellung an einer Ausnahme scheitert. Die Seite zeigt
 /// „Nicht gespeichert: Datenbankfehler beim Speichern: Der Grund steht im Server-Log.“ Der Text der Ausnahme geht
-/// nie an den Client: er könnte einen gespeicherten Wert zitieren, etwa das YNAB-Token (ledger-nt03p).
+/// nie an den Client: er könnte einen gespeicherten Wert zitieren, etwa ein Passwort (ledger-nt03p).
 let settingsSaveFailedText = "Der Grund steht im Server-Log."
 
 /// Schreibt die ganze Ausnahme samt Stack ins Server-Log, wie `remotingErrorResult`.
@@ -386,33 +332,6 @@ let saveLenaFlagColorWith
     with ex ->
         logSettingsSaveFailure "save_lena_flag_color" ex
         return Error (SettingsError.DatabaseError ("save_lena_flag_color", settingsSaveFailedText))
-}
-
-/// YNAB-Token prüfen, gegen YNAB testen (`getBudgets`) und verschlüsselt speichern. Läuft BB ohne YNAB
-/// (`withoutYnab`, ynab-sync-t62zr), antwortet es „BB läuft ohne YNAB.“ wie „Verbindung testen“: kein YNAB-Aufruf,
-/// nichts gespeichert, denn keine Stelle liest den Token dann noch.
-let saveYnabTokenWith
-    (withoutYnab: unit -> Async<bool>)
-    (getBudgets: string -> Async<YnabResult<'budgets>>)
-    (setSetting: string -> string -> bool -> Async<unit>)
-    (token: string)
-    : Async<SettingsResult<unit>> = async {
-    match validateYnabToken token with
-    | Error errors -> return Error (SettingsError.YnabTokenInvalid (String.concat "; " errors))
-    | Ok validToken ->
-        match! withoutYnab () with
-        | true -> return Error (SettingsError.DatabaseError ("validation", YnabTarget.WithoutYnabText))
-        | false ->
-            match! getBudgets validToken with
-            | Error ynabError ->
-                return Error (SettingsError.YnabConnectionFailed (0, ynabErrorText ynabError))
-            | Ok _ ->
-                try
-                    do! setSetting YnabTarget.TokenSettingKey validToken true
-                    return Ok ()
-                with ex ->
-                    logSettingsSaveFailure "save_ynab_token" ex
-                    return Error (SettingsError.DatabaseError ("save_ynab_token", settingsSaveFailedText))
 }
 
 
@@ -618,14 +537,14 @@ let importTargetWith
     }
 
 // ============================================
-// YNAB API Implementation
+// Buchungs-Einstellungen (ynab-sync-km6rx)
 // ============================================
 
-/// Fester Satz für den Client, wenn Standard-Budget, Import-Konto oder Quick-Add-Konto nicht gespeichert werden. Die
+/// Fester Satz für den Client, wenn Import-Konto oder Quick-Add-Konto nicht gespeichert werden. Die
 /// Seite zeigt „Nicht gespeichert: Datenbankfehler, der Grund steht im Server-Log.“ (ledger-nt03p).
 let ynabSettingSaveFailedText = "Datenbankfehler, der Grund steht im Server-Log."
 
-/// Schreibt eine Einstellung der YNAB-Zuordnung (Standard-Budget, Import-Konto, Quick-Add-Konto). Eine Ausnahme geht
+/// Schreibt eine Konto-Einstellung (Import-Konto, Quick-Add-Konto), gespeichert als YNAB-Konto-Id (ADR 0118 Punkt 3). Eine Ausnahme geht
 /// samt Stack ins Server-Log, an den Client nur `ynabSettingSaveFailedText`.
 let private setYnabSettingWith
     (setSetting: string -> string -> bool -> Async<unit>)
@@ -640,9 +559,6 @@ let private setYnabSettingWith
         logSettingsSaveFailure operation ex
         return Error (YnabError.LocalWriteFailed ynabSettingSaveFailedText)
 }
-
-let setDefaultBudgetWith (setSetting: string -> string -> bool -> Async<unit>) (YnabBudgetId id) : Async<YnabResult<unit>> =
-    setYnabSettingWith setSetting "set_default_budget" YnabTarget.BudgetSettingKey id
 
 let setDefaultAccountWith (setSetting: string -> string -> bool -> Async<unit>) (YnabAccountId id) : Async<YnabResult<unit>> =
     setYnabSettingWith setSetting "set_default_account" Ledger.QueryHandlers.importAccountSettingKey (id.ToString())
@@ -724,37 +640,15 @@ let categoryPickerWith
         (fun () -> pickerFiguresOn ledgerInput ledger connect monthKey)
         (fun () -> Budgeting.Persistence.loadCategoryLayoutWith connect)
 
-/// Ein Aufruf der Einstellungen, der nur den YNAB-Token braucht (Budget-Liste, Budget-Details), ohne Settings und
-/// Netz: Token aus `YnabTarget.tokenWith`, dann `run`. Ohne Token wie bisher `Unauthorized`, ohne YNAB der Satz „BB
-/// läuft ohne YNAB.“ (ynab-sync-t62zr); beide ohne YNAB-Aufruf.
-let withYnabToken
-    (setting: string -> Async<string option>)
-    (run: string -> Async<YnabResult<'a>>)
-    : Async<YnabResult<'a>> =
-    async {
-        match! YnabTarget.tokenWith setting with
-        | Ok token -> return! run token
-        | Error YnabTarget.NoTarget.WithoutYnab -> return Error (YnabError.RefusedByBb YnabTarget.WithoutYnabText)
-        | Error _ -> return Error (YnabError.Unauthorized "No YNAB token configured")
-    }
-
-let ynabApi : YnabApi = {
-    getBudgets = fun () -> withYnabToken Persistence.Settings.getSetting YnabClient.getBudgets
-
-    getBudgetDetails = fun budgetId ->
-        withYnabToken Persistence.Settings.getSetting (fun token -> YnabClient.getBudgetWithAccounts token budgetId)
-
-    // Aus BBs Kategorienliste, ohne Token und ohne YNAB (budgeting-h5n8x, ADR 0111 Punkt 5). Die Budget-Id bleibt im
-    // Vertrag, damit Client und Fixtures unverändert bleiben.
-    getCategories = fun _ ->
+let bookingSettingsApi : BookingSettingsApi = {
+    // Aus BBs Kategorienliste, ohne Token und ohne YNAB (budgeting-h5n8x, ADR 0111 Punkt 5).
+    getCategories = fun () ->
         categoryPickerWith
             Persistence.getConnection
             liveLedgerInputPort
             Server.Budgeting.CommandHandlers.liveLedgerActivityPort
             DateTime.UtcNow
             liveBerlinZone.Value
-
-    setDefaultBudget = setDefaultBudgetWith Persistence.Settings.setSetting
 
     setDefaultAccount = setDefaultAccountWith Persistence.Settings.setSetting
 
@@ -2218,41 +2112,13 @@ let private newErrorId () : string = Guid.NewGuid().ToString("N").Substring(0, 8
 let private errorHandler (ex: exn) (routeInfo: RouteInfo<'a>) =
     remotingErrorResult newErrorId (printfn "%s") routeInfo.methodName ex
 
-// ============================================
-// Umschalten auf „ohne YNAB“ (ynab-sync-f21nv)
-// ============================================
-
-/// Das Umschalten auf „ohne YNAB“ ohne Settings und Netz: der Zeitpunkt aus `utcNow`, der laufende Monat nach Berliner
-/// Kalender, Verfügbar beim Deaktivieren wie auf der Seite Kategorien (`pickerFiguresOn`, Kassenbuch über `ledger`),
-/// der letzte Spiegel-Lauf über `lastMirror` (live `Ledger.CommandHandlers.mirrorYnabBudget`, der Weg von „Jetzt
-/// spiegeln“). Den Ablauf trägt `LeaveYnab.leaveYnabWith`.
-let leaveYnabApiWith
-    (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection)
-    (lastMirror: unit -> Async<Result<'summary, string>>)
-    (ledger: Server.Budgeting.CommandHandlers.LedgerActivityPort)
-    (utcNow: unit -> DateTime)
-    (berlinZone: TimeZoneInfo)
-    (withLastMirror: bool)
-    : Async<Result<LeaveYnabResult, LeaveYnabError>> =
-    let now = utcNow ()
-    let month = berlinMonthKey berlinZone now
-    LeaveYnab.leaveYnabWith
-        connect
-        lastMirror
-        (fun () -> pickerFiguresOn liveLedgerInputPort ledger connect month)
-        month
-        now
-        withLastMirror
-
-/// Die Einstellungen der laufenden App. `berlinZone` bestimmt beim Umschalten auf „ohne YNAB“ den laufenden Monat.
-let settingsApi (berlinZone: TimeZoneInfo) : SettingsApi = {
+/// Die Einstellungen der laufenden App.
+let settingsApi : SettingsApi = {
     getLenaFlagSettings = fun () -> Ledger.QueryHandlers.getLenaFlagSettings ()
 
     saveLenaFlagColor = saveLenaFlagColorWith Ledger.CommandHandlers.saveLenaFlagColor
 
     getSettings = fun () -> readSettingsForClient Persistence.Settings.getSetting
-
-    saveYnabToken = saveYnabTokenWith (fun () -> YnabTarget.withoutYnabWith Persistence.Settings.getSetting) YnabClient.getBudgets Persistence.Settings.setSetting
 
     saveComdirectCredentials =
         saveComdirectCredentialsWith
@@ -2261,18 +2127,6 @@ let settingsApi (berlinZone: TimeZoneInfo) : SettingsApi = {
             ComdirectAuthSession.disconnect
 
     saveSyncSettings = saveSyncSettingsWith Persistence.Settings.setSetting
-
-    testYnabConnection = fun () -> testYnabConnectionWith Persistence.Settings.getSetting YnabClient.getBudgets YnabClient.getBudgetWithAccounts
-
-    leaveYnab =
-        fun withLastMirror ->
-            leaveYnabApiWith
-                Persistence.getConnection
-                Ledger.CommandHandlers.mirrorYnabBudget
-                Server.Budgeting.CommandHandlers.liveLedgerActivityPort
-                (fun () -> DateTime.UtcNow)
-                berlinZone
-                withLastMirror
 
     testComdirectConnection = fun () ->
         testComdirectConnectionWith
@@ -2338,13 +2192,13 @@ let webApp (berlinZone: System.TimeZoneInfo) =
         Remoting.createApi()
         |> Remoting.withRouteBuilder routeBuilder
         |> Remoting.withErrorHandler errorHandler
-        |> Remoting.fromValue (settingsApi berlinZone)
+        |> Remoting.fromValue settingsApi
         |> Remoting.buildHttpHandler
 
         Remoting.createApi()
         |> Remoting.withRouteBuilder routeBuilder
         |> Remoting.withErrorHandler errorHandler
-        |> Remoting.fromValue ynabApi
+        |> Remoting.fromValue bookingSettingsApi
         |> Remoting.buildHttpHandler
 
         Remoting.createApi()

@@ -126,16 +126,16 @@ let lenaActionTests =
 
         testCase "die Hinweisleiste des Details trägt das Flag nach Prüfvermerk und Kategorie; Erneut senden schickt StartRetryFlag" <| fun () ->
             let failing = { lenaEntry 1 with FlagWriteBackFailure = Some "weg" }
-            let notice = Components.Ledger.View.detailNoticeWithFlag false None None None NotAsked failing |> Option.get
+            let notice = Components.Ledger.View.detailNoticeWithFlag None None None NotAsked failing |> Option.get
             Expect.equal
                 (Components.Ledger.View.detailNoticeActionMsg failing.Id notice)
                 (Some (StartRetryFlag failing.Id))
                 "Erneut senden"
             let both = { failing with CategorizationWriteBackFailure = Some "Kategorie weg" }
-            match Components.Ledger.View.detailNoticeWithFlag false None None None NotAsked both with
+            match Components.Ledger.View.detailNoticeWithFlag None None None NotAsked both with
             | Some (Components.Ledger.View.CategoryNotice _) -> ()
             | other -> failtest $"die Kategorie hat Vorrang, war {other}"
-            Expect.isNone (Components.Ledger.View.detailNoticeWithFlag false None None None NotAsked (lenaEntry 1)) "ohne Fehlschlag keine Leiste"
+            Expect.isNone (Components.Ledger.View.detailNoticeWithFlag None None None NotAsked (lenaEntry 1)) "ohne Fehlschlag keine Leiste"
 
         testCase "die Aktionsnachricht der Flag-Zeile ist gesperrt ohne Farbe und während des Aufrufs" <| fun () ->
             let model = modelWith [ entryOf 1 ]

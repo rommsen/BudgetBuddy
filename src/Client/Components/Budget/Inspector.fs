@@ -126,8 +126,6 @@ let pageListAction (model: Model) (key: string) (focus: KeyFocus) (shift: bool) 
           Handled = handled
           LayerOpen =
               model.Targets <> TargetsClosed
-              || model.TargetsToYnab <> TargetsToYnabClosed
-              || model.MenuOpen
               // Die Erklärung zur Überziehung nimmt Esc selbst (budgeting-hv4t8).
               || model.Explanation.IsSome
               || pickerOpen model

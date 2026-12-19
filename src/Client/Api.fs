@@ -9,11 +9,11 @@ let settings : SettingsApi =
     |> Remoting.withRouteBuilder (fun typeName methodName -> $"/api/{typeName}/{methodName}")
     |> Remoting.buildProxy<SettingsApi>
 
-/// Fable.Remoting proxy for YNAB API
-let ynab : YnabApi =
+/// Fable.Remoting-Proxy für Kategorien der Picker und die Konto-Einstellungen (ynab-sync-km6rx)
+let bookingSettings : BookingSettingsApi =
     Remoting.createApi()
     |> Remoting.withRouteBuilder (fun typeName methodName -> $"/api/{typeName}/{methodName}")
-    |> Remoting.buildProxy<YnabApi>
+    |> Remoting.buildProxy<BookingSettingsApi>
 
 /// Fable.Remoting proxy for Rules API
 let rules : RulesApi =

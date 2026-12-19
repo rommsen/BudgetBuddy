@@ -959,30 +959,6 @@ let dayTimeText (today: DateTime) (at: DateTime) : string =
     let time = local.ToString("HH:mm", germanCulture ())
     $"{day} {time}"
 
-/// Der Untertitel der Seite nach einem Spiegel-Lauf, kurz (`ledger-n4vte`):
-/// "Gespiegelt heute 22:24". Ein gescheiterter Lauf steht genauso sichtbar da wie
-/// ein Erfolg (ADR 0014). Reine Funktion mit explizitem `today`, damit sie ohne
-/// Systemzeit testbar ist.
-let mirrorRunSubtitle (today: DateTime) (run: MirrorRunStatus) : string =
-    let at = dayTimeText today run.RanAt
-    match run.Outcome with
-    | MirrorRunSucceeded _ -> $"Gespiegelt {at}"
-    | MirrorRunFailed message -> $"Spiegeln gescheitert {at}: {message}"
-
-/// Bietet der leere Zustand „Noch kein Konto“ den Knopf „Jetzt spiegeln“ an? Ohne YNAB (ynab-sync-hvgyk) nicht, es läuft
-/// kein Spiegel mehr.
-let emptyStateOffersMirror (withoutYnab: bool) : bool = not withoutYnab
-
-/// Der Status des letzten Spiegel-Laufs als Unterzeile der Seite. Ohne YNAB (ynab-sync-hvgyk) keiner: es läuft kein
-/// Spiegel mehr, der letzte Stand bliebe für immer stehen.
-let lastRunSubtitle (withoutYnab: bool) (status: RemoteData<MirrorRunStatus option>) : string option =
-    match status with
-    | _ when withoutYnab -> None
-    | Success (Some run) -> Some (mirrorRunSubtitle DateTime.Today run)
-    | Success None -> Some "Noch kein Spiegel-Lauf."
-    | Failure message -> Some $"Lauf-Status nicht lesbar: {message}"
-    | Loading | NotAsked -> None
-
 // ============================================
 // Detail einer Buchung (ledger-q1hw2, ADR 0053)
 // ============================================
@@ -1087,10 +1063,10 @@ type DetailNotice =
 let possibleDuplicateNoticeBadge = "Vielleicht doppelt"
 let possibleDuplicateNoticeReason = "Geht erst nach deiner Entscheidung nach YNAB."
 /// Der Satz der gelben Leiste ohne YNAB-Ziel (banking-import-m7b3z): die Buchung geht nirgends hin.
-let possibleDuplicateNoticeReasonWithoutYnab = "Wartet auf deine Entscheidung."
+let possibleDuplicateNoticeReasonInBb = "Wartet auf deine Entscheidung."
 /// Die gelbe Zeile der Duplikat-Karte im Durchgehen, mit und ohne YNAB-Ziel.
 let reviewDuplicateMetaText = "Vielleicht doppelt · noch nicht in YNAB"
-let reviewDuplicateMetaTextWithoutYnab = "Vielleicht doppelt"
+let reviewDuplicateMetaTextInBb = "Vielleicht doppelt"
 
 /// Die Texte einer wartenden Buchung: die gelbe Zeile der Duplikat-Karte, Plakette und Satz der gelben Leiste im Detail.
 type HeldDuplicateTexts = { CardMeta: string; NoticeBadge: string; NoticeReason: string }
@@ -1101,7 +1077,7 @@ let heldDuplicateTextsFor (awaitsYnab: bool) : HeldDuplicateTexts =
     if awaitsYnab then
         { CardMeta = reviewDuplicateMetaText; NoticeBadge = possibleDuplicateNoticeBadge; NoticeReason = possibleDuplicateNoticeReason }
     else
-        { CardMeta = reviewDuplicateMetaTextWithoutYnab; NoticeBadge = possibleDuplicateNoticeBadge; NoticeReason = possibleDuplicateNoticeReasonWithoutYnab }
+        { CardMeta = reviewDuplicateMetaTextInBb; NoticeBadge = possibleDuplicateNoticeBadge; NoticeReason = possibleDuplicateNoticeReasonInBb }
 
 /// Der Zeitpunkt, an dem die Buchung weggenommen wurde: der jüngste Historie-Eintrag mit `Removes`
 /// (ledger-k2p9w); ohne geladene Historie `None`.
@@ -1142,7 +1118,6 @@ let detailNoticeFor
 /// Wie `detailNoticeFor`, mit der Kategorie: gelöscht, noch nicht in YNAB und der
 /// Prüfvermerk haben Vorrang, danach "Kategorie nicht in YNAB" (höchstens eine Leiste).
 let detailNoticeWithCategory
-    (withoutYnab: bool)
     (rowState: ReviewMarkRowState option)
     (categoryRow: CategoryRowState option)
     (history: RemoteData<LedgerHistoryLine list>)
@@ -1150,26 +1125,24 @@ let detailNoticeWithCategory
     : DetailNotice option =
     match detailNoticeFor rowState history entry with
     | Some notice -> Some notice
-    | None -> categoryHintFor withoutYnab categoryRow entry |> Option.map CategoryNotice
+    | None -> categoryHintFor categoryRow entry |> Option.map CategoryNotice
 
 /// Wie `detailNoticeWithCategory`, mit dem Flag: alle bisherigen Hinweise haben Vorrang, danach
 /// "Flag nicht in YNAB" (höchstens eine Leiste).
 let detailNoticeWithFlag
-    (withoutYnab: bool)
     (rowState: ReviewMarkRowState option)
     (categoryRow: CategoryRowState option)
     (flagRow: FlagRowState option)
     (history: RemoteData<LedgerHistoryLine list>)
     (entry: LedgerEntryView)
     : DetailNotice option =
-    match detailNoticeWithCategory withoutYnab rowState categoryRow history entry with
+    match detailNoticeWithCategory rowState categoryRow history entry with
     | Some notice -> Some notice
     | None -> flagHintFor flagRow entry |> Option.map (fun hint -> FlagNotice (hint, (flagRow = Some FlagSending)))
 
 /// Wie `detailNoticeWithFlag`, mit dem Memo: alle bisherigen Hinweise haben Vorrang, danach
 /// "Memo nicht in YNAB" (höchstens eine Leiste, ADR 0062).
 let detailNoticeWithMemo
-    (withoutYnab: bool)
     (rowState: ReviewMarkRowState option)
     (categoryRow: CategoryRowState option)
     (flagRow: FlagRowState option)
@@ -1177,14 +1150,13 @@ let detailNoticeWithMemo
     (history: RemoteData<LedgerHistoryLine list>)
     (entry: LedgerEntryView)
     : DetailNotice option =
-    match detailNoticeWithFlag withoutYnab rowState categoryRow flagRow history entry with
+    match detailNoticeWithFlag rowState categoryRow flagRow history entry with
     | Some notice -> Some notice
     | None -> memoHintFor memoRow entry |> Option.map (fun hint -> MemoNotice (hint, (memoRow = Some MemoSending)))
 
 /// Wie `detailNoticeWithMemo`, mit dem Betrag: alle bisherigen Hinweise haben Vorrang, danach
 /// "Betrag nicht in YNAB" (höchstens eine Leiste, ADR 0092).
 let detailNoticeWithAmount
-    (withoutYnab: bool)
     (rowState: ReviewMarkRowState option)
     (categoryRow: CategoryRowState option)
     (flagRow: FlagRowState option)
@@ -1193,14 +1165,13 @@ let detailNoticeWithAmount
     (history: RemoteData<LedgerHistoryLine list>)
     (entry: LedgerEntryView)
     : DetailNotice option =
-    match detailNoticeWithMemo withoutYnab rowState categoryRow flagRow memoRow history entry with
+    match detailNoticeWithMemo rowState categoryRow flagRow memoRow history entry with
     | Some notice -> Some notice
     | None -> amountHintFor amountRow entry |> Option.map (fun hint -> AmountNotice (hint, (amountRow = Some AmountSending)))
 
 /// Wie `detailNoticeWithAmount`, mit dem Payee: alle bisherigen Hinweise haben Vorrang, danach
 /// "Payee nicht in YNAB" (höchstens eine Leiste, je Feld ein eigener Hinweis).
 let detailNoticeWithPayee
-    (withoutYnab: bool)
     (rowState: ReviewMarkRowState option)
     (categoryRow: CategoryRowState option)
     (flagRow: FlagRowState option)
@@ -1210,7 +1181,7 @@ let detailNoticeWithPayee
     (history: RemoteData<LedgerHistoryLine list>)
     (entry: LedgerEntryView)
     : DetailNotice option =
-    match detailNoticeWithAmount withoutYnab rowState categoryRow flagRow memoRow amountRow history entry with
+    match detailNoticeWithAmount rowState categoryRow flagRow memoRow amountRow history entry with
     | Some notice -> Some notice
     | None -> payeeHintFor payeeRow entry |> Option.map (fun hint -> PayeeNotice (hint, (payeeRow = Some PayeeSending)))
 
@@ -1912,7 +1883,7 @@ let private detailContent (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
 
     [ detailAmountRow dispatch model entry
 
-      match detailNoticeWithPayee model.WithoutYnab rowState categoryRow flagRow memoRow amountRow payeeRow model.History entry with
+      match detailNoticeWithPayee rowState categoryRow flagRow memoRow amountRow payeeRow model.History entry with
       | Some notice -> noticeView dispatch rowState categoryRow (model.PushRetryRows |> Map.tryFind entry.Id) entry notice
       | None -> ()
 
@@ -2196,7 +2167,7 @@ let private directionSegments (testId: string) (isOutflow: bool) (onChange: bool
 /// Speichern zeigt den Feldfehler direkt unter dem Feld (`ErrorDisplay.inline'`, Styleguide §5,
 /// ledger-q42pg), das Feld verweist per `aria-describedby` darauf, bekommt den Fokus und der Fehler
 /// rollt ins Bild (`RevealAmountFieldError`).
-let private amountFormBody (dispatch: Msg -> unit) (withoutYnab: bool) (entry: LedgerEntryView) (edit: AmountEdit) : ReactElement list =
+let private amountFormBody (dispatch: Msg -> unit) (entry: LedgerEntryView) (edit: AmountEdit) : ReactElement list =
     let invalid = edit.AmountFieldError.IsSome
     [ directionSegments "amount-direction" edit.AmountIsOutflow (fun isOutflow -> dispatch (AmountDirectionChanged isOutflow))
       Html.div [
@@ -2229,7 +2200,7 @@ let private amountFormBody (dispatch: Msg -> unit) (withoutYnab: bool) (entry: L
           ]
       ]
       if not (List.isEmpty entry.Splits) then ErrorDisplay.notice amountSplitNote
-      Html.p [ prop.className $"{Tokens.FontSizes.xs} {Tokens.Colors.textMuted}"; prop.text (amountNoteFor withoutYnab) ] ]
+      Html.p [ prop.className $"{Tokens.FontSizes.xs} {Tokens.Colors.textMuted}"; prop.text amountBankReferenceNote ] ]
 
 /// "Abbrechen" und "Speichern" des Sheets "Betrag", nebeneinander in voller Breite.
 let private amountButtons (dispatch: Msg -> unit) (busy: bool) (entry: LedgerEntryView) : ReactElement =
@@ -2288,7 +2259,7 @@ let private amountDialog (dispatch: Msg -> unit) (model: Model) (entry: LedgerEn
                   Html.div [
                       prop.custom ("data-testid", "amount-form")
                       prop.className "flex flex-col gap-4"
-                      prop.children (amountFormBody dispatch model.WithoutYnab entry edit)
+                      prop.children (amountFormBody dispatch entry edit)
                   ]
               ]
               Modal.footer [ amountFooter dispatch model entry ] ]
@@ -2448,7 +2419,7 @@ let private DetailBottomSheet (today: DateTime, dispatch: Msg -> unit, model: Mo
               Html.div [
                   prop.custom ("data-testid", "amount-form")
                   prop.className "flex flex-col gap-4"
-                  prop.children (amountFormBody dispatch model.WithoutYnab entry edit)
+                  prop.children (amountFormBody dispatch entry edit)
               ]
           | _, Some entry, None, Some ed, _, _, _ when open' -> yield! splitEditorBody dispatch model entry ed
           | _, Some entry, None, None, _, _, _ when open' -> yield! detailContent dispatch model entry
@@ -3143,7 +3114,7 @@ let private entryList
             (Icons.banknotes Icons.XL Icons.Default)
             "Noch kein Konto"
             "Sobald ein Spiegel-Lauf gelaufen ist, stehen hier die Konten und ihre Buchungen."
-            (if emptyStateOffersMirror model.WithoutYnab then Some (Button.primary "Jetzt spiegeln" (fun () -> dispatch StartMirror)) else None)
+            None
 
     | Loading when handyForm -> Loading.txListSkeleton 6
 
@@ -4247,15 +4218,7 @@ let handyFetchText (today: DateTime) (history: RemoteData<SyncSession list>) : s
         | times -> Some $"Abgerufen {dayTimeText today (List.max times)}"
     | NotAsked | Loading | Failure _ -> None
 
-/// Die Zeile unter „Kassenbuch“ am Handy: mit YNAB der Stand des Spiegels, dahinter „Abgerufen …“, getrennt mit „ · “.
-/// Ohne beides nichts. Rein.
-let handyHeaderText (mirror: string option) (fetched: string option) : string option =
-    match mirror, fetched with
-    | Some m, Some f -> Some $"{m} · {f}"
-    | Some m, None -> Some m
-    | None, f -> f
-
-/// Die Übersicht im Panel aus dem Modell (ledger-rd7gb): Konto und Stand wie im Kopf (`ledgerHeaderLine`), Summen des
+/// Die Übersicht im Panel aus dem Modell (ledger-rd7gb): Konto und Saldo wie im Kopf (`ledgerHeaderLine`), Summen des
 /// Monats von `today`, „Braucht dich“ aus den Zählern der Liste und dem Bankvergleich, „Abruf“ aus den Abrufläufen,
 /// der Knopf zu den Gelöschten. Rein.
 let panelOverview
@@ -5056,9 +5019,9 @@ let private assumedTableWidth = 1090.0
 /// `Table.fs`s `Sticky`-Feld) unverändert direkt unter der Navbar klebt.
 ///
 /// Vierte Iteration, Verifier-Fund: die Kinder dieser Spalte sind eine
-/// keylose Liste, an deren erster Stelle bedingt der Spiegel-Lauf-Hinweis
-/// steht. Wird `model.MirrorRunning` wahr, NACHDEM diese Komponente schon
-/// gemountet war, verschiebt sich die Leiste von Kindposition 0 auf 1; React
+/// keylose Liste, an deren erster Stelle damals bedingt der Spiegel-Lauf-Hinweis
+/// stand. Kam er, NACHDEM diese Komponente schon
+/// gemountet war, verschob sich die Leiste von Kindposition 0 auf 1; React
 /// vergibt den DOM-Knoten an Position 0 an den (typgleichen) Hinweis-`div`
 /// weiter und legt für die Leiste an Position 1 einen neuen Knoten an. Ein
 /// Objekt-Ref (`React.useRef`) bekäme diesen neuen Knoten zwar korrekt
@@ -5161,16 +5124,6 @@ let private FilterBarColumn
                 prop.className (if panelShown then $"{Tokens.PanelWidths.columnInset} md:min-h-[calc(100vh-7rem)]" else "")
                 prop.children [
             Primitives.Stack.md [
-                // Der Lauf blockiert die Liste nicht: sie bleibt
-                // stehen, der Hinweis steht daneben (ADR 0014). Ohne Lauf hält
-                // `Html.none` den Platz: die Kinder sind keylos, ein wegfallender
-                // Hinweis verschöbe sonst jede folgende Stelle, React baute die
-                // Liste neu auf und die gescrollte Zeile spränge (ledger-ct3cx).
-                if model.MirrorRunning then
-                    Loading.inlineWithText "Spiegel läuft. Die Liste bleibt so lange stehen."
-                else
-                    Html.none
-
                 // Eine Stelle für beide Formen, damit die keylosen Kinder ihre Plätze behalten.
                 if handyForm then
                     handyControls dispatch today model accounts balances categories isAllAccounts
@@ -5213,14 +5166,10 @@ type LedgerTabs = {
 }
 
 /// Was im Kopf des Kassenbuchs steht, ohne Inhalt (categorization-n3sxw). Rein, damit die Zusicherungen unter .NET
-/// prüfbar sind: wo „+ Buchung“ steht und dass „Jetzt spiegeln“ auf beiden Tabs bleibt (Abweichung (g) der Task).
+/// prüfbar sind: wo „+ Buchung“ steht.
 type LedgerHeaderAction =
     /// „Abrufen“ als Symbolknopf, auf „Buchungen“ unter 1024 px (ledger-d9z3n).
     | FetchIcon
-    /// „Jetzt spiegeln“ als Symbolknopf: auf „Buchungen“ unter 1024 px, auf „Regeln“ bis 1279 px.
-    | MirrorIcon
-    /// „Jetzt spiegeln“ mit Text: auf „Buchungen“ ab 1024 px, auf „Regeln“ ab `xl`.
-    | MirrorButton
     /// „Abrufen“ mit Symbol und Text, auf „Buchungen“ ab 1024 px (ledger-cnaz3).
     | FetchButton
     /// „n durchgehen“, auf „Buchungen“ ab 1024 px und nur bei n > 0 (ledger-cnaz3).
@@ -5232,14 +5181,12 @@ type LedgerHeaderAction =
 
 /// Die Kopf-Aktionen je Tab, in der Reihenfolge der Kopfzeile. Eine Hauptaktion je Ansicht: auf „Buchungen“
 /// „+ Buchung“, auf „Regeln“ „+ Neue Regel“ aus `TabActions`, dort gibt es kein „+ Buchung“. Auf „Buchungen“ am PC
-/// (ledger-cnaz3): „Jetzt spiegeln“, „Abrufen“, „n durchgehen“ (nur bei n > 0) und „+ Buchung“; die Symbolknöpfe
-/// stehen nur unter 1024 px. Ohne YNAB (ynab-sync-hvgyk) fehlt „Jetzt spiegeln“ in beiden Formen.
-let headerActionsFor (withoutYnab: bool) (onRules: bool) (reviewCount: int) : LedgerHeaderAction list =
-    let mirror = if withoutYnab then [] else [ MirrorIcon; MirrorButton ]
-    if onRules then mirror @ [ TabActions ]
+/// (ledger-cnaz3): „Abrufen“, „n durchgehen“ (nur bei n > 0) und „+ Buchung“; der Symbolknopf „Abrufen“ steht nur
+/// unter 1024 px.
+let headerActionsFor (onRules: bool) (reviewCount: int) : LedgerHeaderAction list =
+    if onRules then [ TabActions ]
     else
         [ FetchIcon
-          yield! mirror
           FetchButton
           if reviewCount > 0 then ReviewButton reviewCount
           CaptureBooking ]
@@ -5253,18 +5200,16 @@ let headerReviewCount (isAllAccounts: bool) (entriesLoaded: bool) (ledgerCount: 
     if isAllAccounts && entriesLoaded then ledgerCount else overviewCount
 
 /// Die Zeile unter dem Titel am PC (ledger-cnaz3, Prototyp Version 17 `ledgerDesk`): das Konto oder „Alle Konten“,
-/// sein Saldo (fehlt, solange die Stände laden oder nicht lesbar sind) und dahinter der Stand des Spiegels (BB).
+/// sein Saldo (fehlt, solange die Stände laden oder nicht lesbar sind).
 type LedgerHeaderLine = {
     Account: string
     Balance: Money option
-    Mirror: string option
 }
 
 let ledgerHeaderLine
     (accounts: LedgerAccountView list)
     (balances: RemoteData<LedgerAccountBalanceView list>)
     (selected: AccountFilter option)
-    (mirror: string option)
     : LedgerHeaderLine =
     let cards = buildAccountCards accounts balances
     let active =
@@ -5274,12 +5219,10 @@ let ledgerHeaderLine
     { Account = active |> Option.map (fun c -> c.Label) |> Option.defaultValue "Alle Konten"
       Balance =
         active
-        |> Option.bind (fun c -> match c.Balance with BalanceShown money -> Some money | _ -> None)
-      Mirror = mirror }
+        |> Option.bind (fun c -> match c.Balance with BalanceShown money -> Some money | _ -> None) }
 
-/// Die Zeile als Element: am PC „Konto · Saldo · Gespiegelt …“ mit dem Saldo in Mono, unter 1024 px `handy`
-/// (`handyHeaderText`: der Stand des Spiegels und „Abgerufen …“, ledger-rd7gb; Konto und Saldo stehen dort im
-/// Auswahlfeld „Konto“).
+/// Die Zeile als Element: am PC „Konto · Saldo“ mit dem Saldo in Mono, unter 1024 px `handy` („Abgerufen …“,
+/// ledger-rd7gb; Konto und Saldo stehen dort im Auswahlfeld „Konto“).
 let private ledgerHeaderLineView (line: LedgerHeaderLine) (handy: string option) : ReactElement =
     Html.span [
         prop.custom ("data-testid", "ledger-header-line")
@@ -5292,9 +5235,6 @@ let private ledgerHeaderLineView (line: LedgerHeaderLine) (handy: string option)
                     | Some money ->
                         Html.span [ prop.text " · " ]
                         Money.balanceInline "ledger-header-balance" false "" money.Amount money.Currency
-                    | None -> ()
-                    match line.Mirror with
-                    | Some text -> Html.span [ prop.text $" · {text}" ]
                     | None -> ()
                 ]
             ]
@@ -5345,22 +5285,16 @@ let view (model: Model) (dispatch: Msg -> unit) (tabs: LedgerTabs) (ruleForm: En
     let isAllAccounts = model.SelectedFilter = Some AllAccounts
     let categories = model.Categories |> RemoteData.toOption |> Option.defaultValue []
 
-    // „Jetzt spiegeln“ bleibt im Kopf, auch auf dem Tab „Regeln“ (Abweichung (g)): am Handy als Symbol-Knopf, am PC
-    // mit Text. Was wo steht, legt `headerActionsFor` fest. Auf „Regeln“ steht ab 1024 px das Panel daneben; bis 1279 px
-    // ist die Listenspalte zu schmal für Titel, „Jetzt spiegeln“ mit Text und „+ Neue Regel“ (Sweep `regeln` @ 1024,
-    // Invariante 5). Dort bleibt es bis `xl` der Symbol-Knopf, wie die Karte statt der Tabelle (Abweichung (f)).
+    // Was wo im Kopf steht, legt `headerActionsFor` fest.
     let headerActions (tabActions: ReactElement list) =
         let onRules = match tabs.Active with RulesTab _ -> true | BookingsTab -> false
-        // Auf „Buchungen“ gilt die Handy-Form bis 1023 px (ledger-d9z3n).
-        let mirrorIconClass = if onRules then "xl:hidden" else "lg:hidden"
-        let mirrorButtonClass = if onRules then "hidden xl:inline-flex" else "hidden lg:inline-flex"
         let reviewCount =
             headerReviewCount
                 (model.SelectedFilter = Some AllAccounts)
                 (match model.Entries with Success _ -> true | _ -> false)
                 model.NeedsReviewCount
                 tabs.OverviewReviewCount
-        headerActionsFor model.WithoutYnab onRules reviewCount
+        headerActionsFor onRules reviewCount
         |> List.collect (function
             // Symbolknöpfe wie auf der Übersicht (ledger-gy77x): ohne Rand, Symbol 22 px, der Name über `aria-label`.
             // Die Hülle blendet sie ab `lg` bzw. `xl` aus.
@@ -5369,24 +5303,6 @@ let view (model: Model) (dispatch: Msg -> unit) (tabs: LedgerTabs) (ruleForm: En
                     prop.className "lg:hidden"
                     prop.children [ PageHeader.iconButton "Abrufen" Icons.fetch tabs.Fetch ]
                   ] ]
-            | MirrorIcon ->
-                [ Html.div [
-                    prop.className mirrorIconClass
-                    prop.children [
-                        PageHeader.iconButtonBusy "Jetzt spiegeln" Icons.sync model.MirrorRunning (fun () -> dispatch StartMirror)
-                    ]
-                  ] ]
-            | MirrorButton ->
-                [ Button.view {
-                    Button.defaultProps with
-                        Text = if model.MirrorRunning then "Spiegel läuft…" else "Jetzt spiegeln"
-                        Variant = Button.Secondary
-                        // `IsBusy` statt `IsLoading`: der Fokus bleibt am Knopf, ein zweiter Druck tut nichts
-                        // (`StartMirror` läuft während eines Spiegels ins Leere, ledger-gy77x).
-                        IsBusy = model.MirrorRunning
-                        ClassName = Some mirrorButtonClass
-                        OnClick = (fun () -> dispatch StartMirror)
-                  } ]
             | FetchButton ->
                 [ Button.view {
                     Button.defaultProps with
@@ -5443,17 +5359,15 @@ let view (model: Model) (dispatch: Msg -> unit) (tabs: LedgerTabs) (ruleForm: En
             tabsBar tabs dispatch
             parts.Content
         | BookingsTab ->
-            // Unter dem Titel am PC Konto und Saldo, dahinter der Stand des Spiegels (ledger-cnaz3, Abweichung (a)).
+            // Unter dem Titel am PC Konto und Saldo (ledger-cnaz3, Abweichung (a)).
             PageHeader.view
                 { PageHeader.defaultProps with
                     Title = "Kassenbuch"
                     SubtitleView =
-                        (let mirror = lastRunSubtitle model.WithoutYnab model.LastMirrorRun
-                         Some (
-                             ledgerHeaderLineView
-                                 (ledgerHeaderLine accounts balances model.SelectedFilter mirror)
-                                 (handyHeaderText mirror (handyFetchText today model.SyncHistory))
-                         ))
+                        Some (
+                            ledgerHeaderLineView
+                                (ledgerHeaderLine accounts balances model.SelectedFilter)
+                                (handyFetchText today model.SyncHistory))
                     Actions = headerActions []
                     TitleStyle = PageHeader.Calm }
             // Der Bankvergleich am PC zwischen Kopfzeile und Tabs (ledger-j7ke3, Skizze Board B); am Handy steht er

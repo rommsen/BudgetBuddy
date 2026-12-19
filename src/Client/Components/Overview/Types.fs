@@ -30,13 +30,11 @@ type Model = {
     NeedsReviewCount: int
     /// Die Buchungen mit dem Lena-Flag über alle Konten, aus derselben Antwort wie `Recent` (ADR 0056).
     AskLenaCount: int
-    /// Die Buchungen, die nicht in YNAB sind (ledger-s1weh).
-    NotInYnab: RemoteData<EntryNotInYnab list>
     /// Die Nummer der jüngsten Anfrage der neuesten Buchungen samt Zählern. Jede Auslösestelle zählt hoch, eine
     /// Antwort mit älterer Nummer wird verworfen: sonst setzte eine langsame alte Antwort den Stand zurück.
     RecentRequest: int
-    /// Dasselbe für die Buchungen nicht in YNAB.
-    NotInYnabRequest: int
+    /// Dasselbe für die Quellen von „Zu tun“ (Sync-Historie, Lena-Farbe, Sperre der ING).
+    TodoSourcesRequest: int
     /// Dasselbe für den Monat: Betreten und „Erneut laden“ zählen hoch, das Lesen und sein Nachziehen tragen die
     /// Nummer. Sonst überschriebe die Antwort eines älteren Nachziehens einen neuer gelesenen Monat.
     MonthRequest: int
@@ -96,9 +94,8 @@ let init : Model =
       Recent = NotAsked
       NeedsReviewCount = 0
       AskLenaCount = 0
-      NotInYnab = NotAsked
       RecentRequest = 0
-      NotInYnabRequest = 0
+      TodoSourcesRequest = 0
       MonthRequest = 0
       ImportStand = None
       ImportStands = []
@@ -138,9 +135,7 @@ type Msg =
     | MonthSynced of request: int * month: string * Result<BudgetMonthSync, string>
     /// Die neuesten Buchungen samt den Zählern „zu prüfen“ und „Lena“ über alle Konten, mit der Nummer der Anfrage.
     | RecentLoaded of request: int * Result<LedgerEntryPage, string>
-    /// Die Buchungen nicht in YNAB, mit der Nummer der Anfrage.
-    | NotInYnabLoaded of request: int * Result<EntryNotInYnab list, string>
-    /// Die letzten Sync-Sitzungen, mit der Nummer der Anfrage (dieselbe wie `NotInYnabRequest`, gleicher Ladezug) und
+    /// Die letzten Sync-Sitzungen, mit der Nummer der Anfrage (`TodoSourcesRequest`, gleicher Ladezug) und
     /// dem Zeitpunkt der Antwort (UTC) für „Import vor …“.
     | SyncHistoryLoaded of request: int * now: DateTime * Result<SyncSession list, string>
     /// Die Lena-Farbe, mit der Nummer der Anfrage wie `SyncHistoryLoaded` (ledger-dgf6p).
@@ -294,8 +289,6 @@ type TodoTarget =
     | TodoApplyTargets
     /// 4: das Kassenbuch über alle Konten mit Filter Lena.
     | TodoAskLena
-    /// 5: diese Buchung im Kassenbuch, dort steht „Erneut senden“.
-    | TodoNotInYnab of entryId: Guid
     /// 6: das Budget.
     | TodoDistribute
 
@@ -317,7 +310,6 @@ type TodoInputs = {
     Month: BudgetMonth option
     NeedsReview: int
     AskLena: int
-    NotInYnab: EntryNotInYnab list
     /// „vor 2 Std.“; `None` ohne bekannten Import.
     ImportStand: string option
     /// Die Sperre der ING aus `AppSettingsView.Ing.LoginBlock`.
@@ -391,13 +383,6 @@ let todos (inputs: TodoInputs) : Todo list =
                 Title = (if inputs.AskLena = 1 then "1 Rückfrage an Lena offen" else $"{inputs.AskLena} Rückfragen an Lena offen")
                 Detail = "Lena sieht sie über den Filter" } ]
         else []
-    let notInYnab =
-        inputs.NotInYnab
-        |> List.map (fun e ->
-            let payee = e.Payee |> Option.filter (fun p -> p.Trim() <> "") |> Option.defaultValue "ohne Payee"
-            { Target = TodoNotInYnab e.EntryId
-              Title = "Buchung nicht in YNAB"
-              Detail = $"{payee} · {moneyText e.Amount} · erneut senden" })
     let distribute =
         match inputs.Month with
         | Some month when month.ToBeBudgeted.Amount > 0m && List.isEmpty targets ->
@@ -405,7 +390,7 @@ let todos (inputs: TodoInputs) : Todo list =
                 Title = $"{moneyText month.ToBeBudgeted} verteilen"
                 Detail = "Noch keiner Kategorie zugewiesen" } ]
         | _ -> []
-    balance @ review @ ingBlocked @ overdrawn @ targets @ lena @ notInYnab @ distribute
+    balance @ review @ ingBlocked @ overdrawn @ targets @ lena @ distribute
 
 /// Ein Schlüssel je Eintrag für React.
 let todoKey (target: TodoTarget) : string =
@@ -416,10 +401,9 @@ let todoKey (target: TodoTarget) : string =
     | TodoCover id -> "cover-" + string id
     | TodoApplyTargets -> "targets"
     | TodoAskLena -> "lena"
-    | TodoNotInYnab id -> "not-in-ynab-" + string id
     | TodoDistribute -> "distribute"
 
-/// Die Marke je Ziel. Eintrag 5 trägt Gelb: ein gescheiterter Push bleibt Gelb (Nachtrag ADR 0087).
+/// Die Marke je Ziel.
 let todoMark (target: TodoTarget) : TodoMark =
     match target with
     | TodoBalance _
@@ -428,7 +412,6 @@ let todoMark (target: TodoTarget) : TodoMark =
     | TodoReview
     | TodoIngBlocked _
     | TodoApplyTargets
-    | TodoNotInYnab _
     | TodoDistribute -> MarkAttention
 
 /// Bricht Zeile 2 eines Eintrags als Zeile um, statt mit „…“ gekürzt zu werden? Nur bei der Sperre der ING: dort steht,
@@ -448,7 +431,6 @@ let todoActionLabel (target: TodoTarget) : string =
     // Das Ziel steht im Namen: der Knopf führt auf eine andere Seite (banking-import-kqj13, Styleguide §8).
     | TodoIngBlocked _ -> "Karte ING öffnen"
     | TodoAskLena
-    | TodoNotInYnab _
     | TodoDistribute -> "Öffnen"
 
 /// Was der Block „Zu tun“ zeigt.
@@ -463,22 +445,20 @@ let private answered (rd: RemoteData<'a>) =
     | NotAsked | Loading -> false
     | Success _ | Failure _ -> true
 
-/// „Zu tun“ aus dem Modell. Es steht erst, wenn Monat, neueste Buchungen und „nicht in YNAB“ geantwortet haben,
+/// „Zu tun“ aus dem Modell. Es steht erst, wenn Monat und neueste Buchungen geantwortet haben,
 /// damit die Liste nicht Eintrag für Eintrag wächst. Ohne Zähler gibt es kein „Alles erledigt“.
 let todoState (model: Model) : TodoState =
-    if not (answered model.Month && answered model.Recent && answered model.NotInYnab) then
+    if not (answered model.Month && answered model.Recent) then
         TodosLoading
     else
-        match model.Recent, model.NotInYnab with
-        | Failure message, _
-        | _, Failure message -> TodosFailed message
+        match model.Recent with
+        | Failure message -> TodosFailed message
         | _ ->
             let list =
                 todos
                     { Month = (match model.Month with Success m -> Some m | _ -> None)
                       NeedsReview = model.NeedsReviewCount
                       AskLena = model.AskLenaCount
-                      NotInYnab = (match model.NotInYnab with Success l -> l | _ -> [])
                       ImportStand = model.ImportStand
                       IngLoginBlock = model.IngLoginBlock }
             match list, model.Month with

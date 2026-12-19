@@ -21,10 +21,6 @@ let private operationLabel (operation: string) : string =
 /// Ein Fehler der Einstellungen als deutscher Satz, ohne technischen Vorsatz (§8, banking-import-vwhfm).
 let settingsErrorToString (error: SettingsError) : string =
     match error with
-    | SettingsError.YnabTokenInvalid msg -> $"YNAB-Token ungültig: {msg}"
-    // Ohne Status hat YNAB nicht geantwortet oder abgelehnt; der Grund sagt, was davon.
-    | SettingsError.YnabConnectionFailed (0, msg) -> $"YNAB-Verbindung gescheitert: {msg}"
-    | SettingsError.YnabConnectionFailed (status, msg) -> $"YNAB antwortet nicht (HTTP {status}): {msg}"
     | SettingsError.ComdirectCredentialsInvalid (_, reason) -> $"Comdirect-Zugangsdaten ungültig: {reason}"
     | SettingsError.ComdirectConnectionTestFailed reason -> $"Verbindungstest gescheitert: {reason}"
     | SettingsError.ComdirectTanRejected -> comdirectTanRejectedText
@@ -41,8 +37,6 @@ let init () : Model * Cmd<Msg> =
     let model = {
         Settings = NotAsked
         RevealIngCard = false
-        YnabBudgets = NotAsked
-        YnabTokenInput = ""
         ComdirectClientIdInput = ""
         ComdirectClientSecretInput = ""
         ComdirectUsernameInput = ""
@@ -66,7 +60,6 @@ let init () : Model * Cmd<Msg> =
         BankStatusReadVersion = 0
         ConfirmingBankDisconnect = false
         BankDisconnect = DisconnectReady None
-        LeaveYnab = LeaveReady None
         IngUserIdInput = ""
         IngPinInput = ""
         IngCall = None
@@ -97,11 +90,9 @@ type SettingsPorts = {
     SaveComdirectCredentials: ComdirectSettings -> Async<SettingsResult<unit>>
     SaveSyncSettings: SyncSettings -> Async<SettingsResult<unit>>
     DisconnectBank: unit -> Async<Result<unit, SyncError>>
-    /// Umschalten auf „ohne YNAB“, `true` mit letztem Abgleich mit YNAB (ynab-sync-f21nv).
-    LeaveYnab: bool -> Async<Result<LeaveYnabResult, LeaveYnabError>>
-    /// Die Einstellungen still neu lesen (nach dem Umschalten).
+    /// Die Einstellungen still neu lesen (Karte ING).
     GetSettings: unit -> Async<AppSettingsView>
-    /// Die Konten des Budgets (Karte ING und Karte „Konten“ ohne YNAB).
+    /// Die Konten des Budgets (Karte ING und Karte „Konten“).
     GetBudgetAccounts: unit -> Async<Result<YnabAccount list, string>>
     /// Karte ING: „Zugangsdaten speichern“, „Verbindung testen“ und „Konten speichern“ (banking-import-fw53m).
     SaveIngCredentials: IngCredentials -> Async<SettingsResult<unit>>
@@ -117,7 +108,6 @@ let livePorts : SettingsPorts = {
     SaveComdirectCredentials = fun credentials -> async { return! Api.settings.saveComdirectCredentials credentials }
     SaveSyncSettings = fun settings -> async { return! Api.settings.saveSyncSettings settings }
     DisconnectBank = fun () -> async { return! Api.sync.disconnectBank () }
-    LeaveYnab = fun withLastMirror -> async { return! Api.settings.leaveYnab withLastMirror }
     GetSettings = fun () -> async { return! Retry.reading (fun () -> Api.settings.getSettings ()) () }
     GetBudgetAccounts = fun () -> async { return! Retry.reading (fun () -> Api.ledger.getBudgetAccounts ()) () }
     SaveIngCredentials = fun credentials -> async { return! Api.settings.saveIngCredentials credentials }
@@ -125,19 +115,6 @@ let livePorts : SettingsPorts = {
     SaveIngImportAccounts = fun choices -> async { return! Api.settings.saveIngImportAccounts choices }
     Persons = Persons.livePorts
 }
-
-/// Das Umschalten schreibt und wird nie wiederholt. Geht die Antwort verloren, ist das `LeaveFailure.AnswerMissing`:
-/// die Karte zeigt den Satz gelb (`LeaveYnabAnswerMissingText`), und die Seite liest den Stand neu.
-let leaveYnabCmd (pending: Async<Result<LeaveYnabResult, LeaveYnabError>>) : Cmd<Msg> =
-    Cmd.OfAsync.either
-        (fun () -> pending)
-        ()
-        (Result.mapError LeaveFailure.Refused >> LeaveYnabFinished)
-        (fun _ -> LeaveYnabFinished (Error LeaveFailure.AnswerMissing))
-
-/// Liest die Einstellungen still neu (`GetSettings`), ohne die Seite in „wird geladen“ zu setzen.
-let reloadSettingsQuietlyCmd (pending: Async<AppSettingsView>) : Cmd<Msg> =
-    Cmd.OfAsync.either (fun () -> pending) () (Ok >> LeaveYnabSettingsReloaded) (fun ex -> LeaveYnabSettingsReloaded (Error ex.Message))
 
 /// Die Antwort auf ein Speichern: die des Servers, oder `AnswerMissing`, wenn sie unterwegs verloren ging.
 let private saveCmd (pending: Async<SettingsResult<unit>>) (answered: Result<unit, SaveFailure> -> Msg) : Cmd<Msg> =
@@ -418,20 +395,14 @@ let private ingStep (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * C
 
     | _ -> model, Cmd.none
 
-/// Eine gespeicherte Wahl von Import- oder Quick-Add-Konto im geladenen Stand nachziehen. Ohne YNAB-Token fehlt
-/// `Ynab`; ohne YNAB (ynab-sync-hvgyk) legt die Wahl ihn dann an, damit die Karte „Konten“ den neuen Stand zeigt.
+/// Eine gespeicherte Wahl von Import- oder Quick-Add-Konto im geladenen Stand nachziehen, damit die Karte „Konten“ den
+/// neuen Stand zeigt.
 let private withAccountChoice
-    (change: YnabSettingsView -> YnabSettingsView)
+    (change: AppSettingsView -> AppSettingsView)
     (settings: RemoteData<AppSettingsView>)
     : RemoteData<AppSettingsView> =
     match settings with
-    | Success loaded ->
-        match loaded.Ynab, loaded.WithoutYnabSince with
-        | Some ynab, _ -> Success { loaded with Ynab = Some (change ynab) }
-        | None, Some _ ->
-            let empty = { HasToken = false; DefaultBudgetId = None; DefaultAccountId = None; QuickAddAccountId = None }
-            Success { loaded with Ynab = Some (change empty) }
-        | None, None -> Success loaded
+    | Success loaded -> Success (change loaded)
     | other -> other
 
 let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
@@ -463,75 +434,13 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
                 AutoFetchEnabledInput = settings.Sync.AutoFetchEnabled
                 AutoFetchIntervalInput = settings.Sync.AutoFetchIntervalMinutes
         }
-        // Die Zeile „nach <YNAB-Konto>“ der Karte ING braucht die Namen der YNAB-Konten, die Karte „Konten“ ohne YNAB
-        // (ynab-sync-hvgyk) ihre Auswahl.
-        if settings.Ing |> Option.exists (fun ing -> not ing.Accounts.IsEmpty) || settings.WithoutYnabSince.IsSome then
-            let loading, cmd = loadIngYnabAccounts ports updatedModel
-            loading, cmd, NoOp
-        else
-            updatedModel, Cmd.none, NoOp
+        // Die Karte „Konten“ braucht die Konten für ihre Auswahl, die Zeile „nach <Konto>“ der Karte ING ihre Namen.
+        let loading, cmd = loadIngYnabAccounts ports updatedModel
+        loading, cmd, NoOp
 
     | SettingsLoaded (Error err) ->
         // Kein Toast: die Seite zeigt „Einstellungen konnten nicht geladen werden“ mit „Erneut versuchen“.
         { model with Settings = Failure err }, Cmd.none, NoOp
-
-    | UpdateYnabTokenInput value ->
-        { model with YnabTokenInput = value }, Cmd.none, NoOp
-
-    // Ohne Eingabe bleibt der gesetzte Token, ein Aufruf hätte nichts zu speichern.
-    | SaveYnabToken when String.IsNullOrWhiteSpace model.YnabTokenInput && ynabTokenIsSet model ->
-        { model with EditingSection = None }, Cmd.none, NoOp
-
-    | SaveYnabToken ->
-        let cmd =
-            Cmd.OfAsync.either
-                Api.settings.saveYnabToken
-                model.YnabTokenInput
-                YnabTokenSaved
-                (fun ex -> Error (SettingsError.DatabaseError ("save", ex.Message)) |> YnabTokenSaved)
-        model, cmd, NoOp
-
-    | YnabTokenSaved (Ok _) ->
-        // Der lokale Stand merkt sich nur, dass ein Token gesetzt ist; die Eingabe wird geleert.
-        let updatedSettings =
-            match model.Settings with
-            | Success settings ->
-                let newYnab: YnabSettingsView = {
-                    HasToken = true
-                    DefaultBudgetId = settings.Ynab |> Option.bind (fun y -> y.DefaultBudgetId)
-                    DefaultAccountId = settings.Ynab |> Option.bind (fun y -> y.DefaultAccountId)
-                    QuickAddAccountId = settings.Ynab |> Option.bind (fun y -> y.QuickAddAccountId)
-                }
-                Success { settings with Ynab = Some newYnab }
-            | other -> other
-        let saved, cmd = savedForm YnabSection { model with Settings = updatedSettings; YnabTokenInput = ""; EditingSection = None }
-        saved, cmd, NoOp
-
-    | YnabTokenSaved (Error err) ->
-        formFault YnabSection err model, Cmd.none, NoOp
-
-    | TestYnabConnection ->
-        let cmd =
-            Cmd.OfAsync.either
-                Api.settings.testYnabConnection
-                ()
-                YnabConnectionTested
-                (fun ex -> Error (SettingsError.YnabConnectionFailed (0, ex.Message)) |> YnabConnectionTested)
-        { model with YnabBudgets = Loading }, cmd, NoOp
-
-    | YnabConnectionTested (Ok budgets) ->
-        { model with
-            YnabBudgets = Success budgets
-            Feedback = Some (YnabTestResult, SettingsNote.Done (budgetsFoundText budgets.Length)) },
-        Cmd.none,
-        NoOp
-
-    | YnabConnectionTested (Error err) ->
-        { model with
-            YnabBudgets = Failure (settingsErrorToString err)
-            Feedback = Some (YnabTestResult, SettingsNote.Failed (settingsErrorToString err)) },
-        Cmd.none,
-        NoOp
 
     | UpdateComdirectClientIdInput value ->
         { model with ComdirectClientIdInput = value }, Cmd.none, NoOp
@@ -714,34 +623,10 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
     | LenaFlagColorSaved (_, Error err) ->
         formFault LenaSection err model, Cmd.none, NoOp
 
-    | SetDefaultBudget budgetId ->
-        let cmd =
-            Cmd.OfAsync.either
-                Api.ynab.setDefaultBudget
-                budgetId
-                (fun result -> DefaultBudgetSet (budgetId, result))
-                (fun ex -> DefaultBudgetSet (budgetId, Error (YnabError.NetworkError ex.Message)))
-        model, cmd, NoOp
-
-    | DefaultBudgetSet (budgetId, Ok _) ->
-        // Update local state with the new default budget
-        let updatedSettings =
-            match model.Settings with
-            | Success settings ->
-                match settings.Ynab with
-                | Some ynab ->
-                    Success { settings with Ynab = Some { ynab with DefaultBudgetId = Some budgetId } }
-                | None -> Success settings
-            | other -> other
-        fieldNote DefaultBudgetField (Ok ()) { model with Settings = updatedSettings }, Cmd.none, NoOp
-
-    | DefaultBudgetSet (_, Error err) ->
-        fieldNote DefaultBudgetField (Error err) model, Cmd.none, NoOp
-
     | SetDefaultAccount accountId ->
         let cmd =
             Cmd.OfAsync.either
-                Api.ynab.setDefaultAccount
+                Api.bookingSettings.setDefaultAccount
                 accountId
                 (fun result -> DefaultAccountSet (accountId, result))
                 (fun ex -> DefaultAccountSet (accountId, Error (YnabError.NetworkError ex.Message)))
@@ -749,7 +634,7 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
 
     | DefaultAccountSet (accountId, Ok _) ->
         // Update local state with the new default account
-        let updatedSettings = withAccountChoice (fun ynab -> { ynab with DefaultAccountId = Some accountId }) model.Settings
+        let updatedSettings = withAccountChoice (fun loaded -> { loaded with DefaultAccountId = Some accountId }) model.Settings
         fieldNote DefaultAccountField (Ok ()) { model with Settings = updatedSettings }, Cmd.none, NoOp
 
     | DefaultAccountSet (_, Error err) ->
@@ -758,14 +643,14 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
     | SetQuickAddAccount accountId ->
         let cmd =
             Cmd.OfAsync.either
-                Api.ynab.setQuickAddAccount
+                Api.bookingSettings.setQuickAddAccount
                 accountId
                 (fun result -> QuickAddAccountSet (accountId, result))
                 (fun ex -> QuickAddAccountSet (accountId, Error (YnabError.NetworkError ex.Message)))
         model, cmd, NoOp
 
     | QuickAddAccountSet (accountId, Ok _) ->
-        let updatedSettings = withAccountChoice (fun ynab -> { ynab with QuickAddAccountId = Some accountId }) model.Settings
+        let updatedSettings = withAccountChoice (fun loaded -> { loaded with QuickAddAccountId = Some accountId }) model.Settings
         fieldNote QuickAddAccountField (Ok ()) { model with Settings = updatedSettings }, Cmd.none, NoOp
 
     | QuickAddAccountSet (_, Error err) ->
@@ -915,86 +800,17 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
         Cmd.ofMsg LoadBankStatus,
         NoOp
 
-    // Umschalten auf „ohne YNAB“ (ynab-sync-f21nv), wie „Bank trennen“: die Rückfrage öffnet nur am stehenden Knopf,
-    // Bestätigen schließt sie und der Knopf trägt den Lauf. Während eines Laufs schickt kein Klick etwas.
-    | RequestLeaveYnab ->
-        match model.LeaveYnab with
-        | LeaveReady failure -> { model with LeaveYnab = LeaveAsking failure }, Cmd.none, NoOp
-        | _ -> model, Cmd.none, NoOp
-
-    | AbortLeaveYnab ->
-        match model.LeaveYnab with
-        | LeaveAsking failure -> { model with LeaveYnab = LeaveReady failure }, Cmd.none, NoOp
-        | _ -> model, Cmd.none, NoOp
-
-    | ConfirmLeaveYnab ->
-        match model.LeaveYnab with
-        | LeaveAsking failure ->
-            // Nach einem gescheiterten letzten Spiegel-Lauf geht der nächste ohne letzten Abgleich mit YNAB.
-            let withLastMirror = leaveWithLastMirror failure
-            let pending = ports.LeaveYnab withLastMirror
-            { model with LeaveYnab = LeaveRunning withLastMirror }, leaveYnabCmd pending, NoOp
-        | _ -> model, Cmd.none, NoOp
-
-    | LeaveYnabFinished (Ok result) ->
-        let pending = ports.GetSettings ()
-        let since, stayed =
-            match result with
-            | SwitchedToWithoutYnab (since, stayed) -> since, stayed
-            | AlreadyWithoutYnab since -> since, []
-        let settings =
-            match model.Settings with
-            | Success current -> Success { current with WithoutYnabSince = Some since }
-            | other -> other
-        // Die Karte „Konten“ ersetzt jetzt die Karte YNAB und braucht die Konten für ihre Auswahl; ohne sie stand sie
-        // bis zum Neuladen bei „Konten werden geladen…“ (Review zu ynab-sync-hvgyk).
-        let withAccounts, loadAccounts =
-            loadIngYnabAccounts ports { model with LeaveYnab = LeaveDone (since, stayed); Settings = settings }
-        withAccounts,
-        Cmd.batch [ reloadSettingsQuietlyCmd pending; loadAccounts ],
-        NoOp
-
-    // Der Grund steht in der Karte (`leaveFailureNote`: rot vom Server, gelb bei fehlender Antwort), kein Toast. Fehlt
-    // die Antwort, liest die Seite den Stand still neu: vielleicht ist schon umgeschaltet, dann zeigt die Karte den
-    // Stand. Scheitert auch das Neulesen, ändert sich nichts Sichtbares; der gelbe Satz sagt schon, dass Neuladen klärt.
-    | LeaveYnabFinished (Error failure) ->
-        match model.LeaveYnab with
-        | LeaveRunning _ ->
-            let reload =
-                match failure with
-                | LeaveFailure.AnswerMissing -> reloadSettingsQuietlyCmd (ports.GetSettings ())
-                | LeaveFailure.Refused _ -> Cmd.none
-            { model with LeaveYnab = LeaveReady (Some failure) }, reload, NoOp
-        | _ -> model, Cmd.none, NoOp
-
-    // Nur „ohne YNAB seit“ übernehmen (wie `IngSettingsReloaded`): ein Entwurf oder ein anderer Stand der Seite bleibt.
-    | LeaveYnabSettingsReloaded (Ok settings) ->
-        (match model.Settings with
-         | Success current ->
-             { model with
-                 Settings = Success { current with WithoutYnabSince = settings.WithoutYnabSince |> Option.orElse current.WithoutYnabSince } }
-         | _ -> model),
-        Cmd.none,
-        NoOp
-
-    | LeaveYnabSettingsReloaded (Error _) -> model, Cmd.none, NoOp
-
     // Edit mode toggling
     // Läuft ein Aufruf der Karte ING, öffnet ihr Formular nicht: seine Antwort öffnete sonst die Kontenliste daneben.
     | StartEditing IngSection when model.IngCall.IsSome ->
         model, Cmd.none, NoOp
 
     | StartEditing section ->
-        let leave =
-            match model.LeaveYnab with
-            | LeaveAsking failure -> LeaveReady failure
-            | other -> other
         // „Bearbeiten“ der Karte ING rollt die Karte ins Bild wie der Sprung aus „Zu tun“ (`RevealIngCard`): mit den
         // Hilfetexten unter beiden Feldern läge das Knopfpaar am PC sonst unter dem Rand (banking-import-gc66m).
         { model with
             EditingSection = Some section
             ConfirmingBankDisconnect = false
-            LeaveYnab = leave
             IngPick = None
             RevealIngCard = model.RevealIngCard || section = IngSection },
         Cmd.none,
@@ -1005,7 +821,6 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
         // Zugangsdaten verschwinden ganz: blieben sie stehen, gingen sie beim nächsten Speichern mit.
         { model with
             EditingSection = None
-            YnabTokenInput = ""
             ComdirectClientIdInput = ""
             ComdirectClientSecretInput = ""
             ComdirectUsernameInput = ""

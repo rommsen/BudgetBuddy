@@ -151,7 +151,7 @@ let tests =
                   // ledger-ea70s: mit Quick Add entfielen dessen Vorlagen und Kategorien im Root.
                   "State.fs", [ "getCategories" ]
                   "Components/Ledger/State.fs",
-                  [ "getLedgerAccounts"; "getLedgerAccounts"; "getLastMirrorRun"; "getLenaFlagSettings"
+                  [ "getLedgerAccounts"; "getLedgerAccounts"; "getLenaFlagSettings"
                     "getLedgerAccountBalances"
                     // ledger-j7ke3: der Bankvergleich lädt mit den Kontoständen.
                     "getBankComparison"

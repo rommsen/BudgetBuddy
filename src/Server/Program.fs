@@ -87,6 +87,8 @@ let main args =
     Persistence.initializeDatabase()
     // Client-ID und Benutzername der Comdirect lagen bis banking-import-t76d4 im Klartext: einmal verschlüsseln.
     Persistence.Settings.encryptStoredComdirectIdentity ()
+    // YNAB-Token und Standard-Budget einmal löschen, hinter einer Marke (ynab-sync-km6rx, ADR 0119 Punkt 4).
+    Persistence.Settings.removeStoredYnabSecrets ()
     EventStore.initializeSchema()
     Ledger.Persistence.initializeLedgerSchema()
     Budgeting.Persistence.initializeBudgetingSchema()

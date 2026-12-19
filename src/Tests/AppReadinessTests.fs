@@ -41,7 +41,7 @@ let appReadinessTests =
         testCase "Die Übersicht ist nicht bereit, solange die angepinnten Kategorien laden" <| fun () ->
             let loaded =
                 { Components.Overview.Types.init with
-                    Month = NotAsked; Accounts = NotAsked; Balances = NotAsked; Recent = NotAsked; NotInYnab = NotAsked }
+                    Month = NotAsked; Accounts = NotAsked; Balances = NotAsked; Recent = NotAsked }
             let model = { baseModel Overview with Overview = { loaded with Pins = Loading } }
             Expect.isFalse (State.isPageReady model) "Pins laden noch"
             Expect.isTrue (State.isPageReady { model with Overview = { loaded with Pins = Success [] } }) "geladen ist bereit"
@@ -132,12 +132,11 @@ let appReadinessTests =
                     Rules = { (baseModel LedgerRules).Rules with Rules = Success [] } }
             Expect.isTrue (State.isPageReady model) "Rules ist fertig geladen"
 
-        testCase "Settings ist NICHT bereit, solange Settings noch lädt (YnabBudgets zählt nicht: on-demand)" <| fun () ->
+        testCase "Settings ist NICHT bereit, solange Settings noch lädt" <| fun () ->
             let model =
                 { baseModel Settings with
                     Settings =
                         { (baseModel Settings).Settings with
-                            Settings = Loading
-                            YnabBudgets = Loading } }
+                            Settings = Loading } }
             Expect.isFalse (State.isPageReady model) "Settings lädt noch"
     ]

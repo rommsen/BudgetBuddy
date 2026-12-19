@@ -46,18 +46,10 @@ let private baseModel (page: Page) : State.Model =
 
 let private settingsWithBudget : AppSettingsView = {
     Comdirect = None
-    Ynab =
-        Some {
-            HasToken = true
-            DefaultBudgetId = Some (YnabBudgetId "fake-budget-id")
-            DefaultAccountId = None
-            QuickAddAccountId = None
-        }
+    DefaultAccountId = None; QuickAddAccountId = None
     Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 }
-    Ing = None; WithoutYnabSince = None
+    Ing = None
 }
-
-let private settingsWithoutBudget : AppSettingsView = { Comdirect = None; Ynab = None; Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 }; Ing = None; WithoutYnabSince = None }
 
 /// Führt ein `Cmd` aus und sammelt die abgeschickten Nachrichten ein, nur zulässig
 /// für `Cmd.ofMsg`/`Cmd.batch`/`Cmd.map` (kein `Cmd.OfAsync`, das würde den unter
@@ -92,14 +84,6 @@ let ledgerCategoriesSyncTests =
             let model = baseModel (LedgerEntry (System.Guid.NewGuid()))
             let _, cmd = State.update (SettingsMsg (Components.Settings.Types.SettingsLoaded (Ok settingsWithBudget))) model
             Expect.contains (dispatched cmd) (LedgerMsg Components.Ledger.Types.LoadCategories) "wie die Liste"
-        }
-
-        // ynab-sync-t62zr: die Kategorien kommen aus BBs Kategorienliste; ohne Standard-Budget blieb die
-        // Filterleiste vorher ohne Kategorien.
-        test "Auch ohne konfiguriertes Budget werden die Kategorien nachgeholt" {
-            let model = baseModel Ledger
-            let _, cmd = State.update (SettingsMsg (Components.Settings.Types.SettingsLoaded (Ok settingsWithoutBudget))) model
-            Expect.contains (dispatched cmd) (LedgerMsg Components.Ledger.Types.LoadCategories) "ohne Budget nachgeholt"
         }
 
         test "Auf einer anderen Seite als dem Kassenbuch wird nichts nachgeholt" {

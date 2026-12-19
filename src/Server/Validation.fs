@@ -32,16 +32,6 @@ let validateRange (fieldName: string) (min: int) (max: int) (value: int) =
 // ============================================
 
 // Die Feldnamen heißen wie die Beschriftungen der Seite Einstellungen, der Text steht dort unter dem Feld.
-let validateYnabToken (token: string) : Result<string, string list> =
-    let errors =
-        [
-            validateRequired "YNAB-Token" token
-            validateLength "YNAB-Token" 10 500 token
-        ]
-        |> List.choose id
-
-    if errors.IsEmpty then Ok token else Error errors
-
 let validateComdirectSettings (settings: ComdirectSettings) : Result<ComdirectSettings, string list> =
     let errors =
         [

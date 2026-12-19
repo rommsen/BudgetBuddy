@@ -163,10 +163,6 @@ let init () : Model * Cmd<Msg> =
         History = NotAsked
         HistoryGeneration = 0
         HistoryOpenFor = None
-        LastMirrorRun = NotAsked
-        MirrorStatusGeneration = 0
-        MirrorRunning = false
-        MirrorInBackground = false
         BookingsScroll = None
         Categories = NotAsked
         CategoriesLoadedAt = None
@@ -201,8 +197,6 @@ let init () : Model * Cmd<Msg> =
         CategoryPickerFor = None
         SplitEditor = None
         QuickAddAccount = NotAsked
-        WithoutYnab = false
-        YnabModeKnown = false
         TransferTargets = NotAsked
         Capture = None
         DiscardingCaptured = Set.empty
@@ -1739,13 +1733,12 @@ let withDeletedPlaced (row: DeletedEntryRow option) (entries: LedgerEntryView li
         List.insertAt at row.Entry others
 
 /// Beendet diese Nachricht die Zeile am Platz einer gelöschten Buchung (ledger-k68sd, R3: bis zur nächsten Aktion)?
-/// Aktionen sind Wisch, Spiegeln, Neue Buchung, Filter und Sortierung, das Öffnen einer Buchung, Prüfen, Lena, Auswahl,
+/// Aktionen sind Wisch, Neue Buchung, Filter und Sortierung, das Öffnen einer Buchung, Prüfen, Lena, Auswahl,
 /// ein weiteres Löschen und das Verlassen der Seite. Antworten, Nachladen und „Rückgängig“ selbst nicht. Ein Neuaufbau
 /// der Liste (`resetEntries`) nimmt die Zeile ohnehin weg.
 let endsDeletedRow (msg: Msg) : bool =
     match msg with
     | StartSwipeReviewed _
-    | StartMirror
     | OpenCapture
     | OpenCaptureUnfiltered
     | OpenDetail _
@@ -2702,92 +2695,8 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         | Some _ -> { model with HistoryOpenFor = detailId }, Cmd.none, NoOp
         | None -> model, Cmd.none, NoOp
 
-    // ============================================
-    // Spiegel
-    // ============================================
-    | LoadMirrorStatus ->
-        // Hinter einem Lambda, damit `update` unter .NET läuft. Ein gelesener Stand bleibt beim Nachlesen
-        // stehen, „Gespiegelt …“ verschwindet nicht (ledger-pfhdq).
-        let generation = model.MirrorStatusGeneration + 1
-        let cmd =
-            Cmd.OfAsync.either
-                (fun () -> Retry.reading Api.ledger.getLastMirrorRun ())
-                ()
-                (fun status -> MirrorStatusLoaded (generation, Ok status))
-                (fun ex -> MirrorStatusLoaded (generation, Error ex.Message))
-        let lastRun =
-            match model.LastMirrorRun with
-            | Success _ -> model.LastMirrorRun
-            | _ -> Loading
-        { model with LastMirrorRun = lastRun; MirrorStatusGeneration = generation }, cmd, NoOp
-
-    | MirrorStatusLoaded (generation, _) when generation <> model.MirrorStatusGeneration ->
-        // Antwort auf einen älteren Abruf (ledger-pfhdq): fällt weg und startet keinen Spiegel-Lauf.
-        model, Cmd.none, NoOp
-
-    | MirrorStatusLoaded (_, Ok status) ->
-        // Frische-Kriterium (ADR 0014): ist der geladene Lauf-Status älter als die
-        // Schwelle (oder gab es noch nie einen), stößt dieselbe Seite denselben
-        // Hintergrund-Lauf an wie der manuelle Knopf, nur ohne den zusätzlichen
-        // Nutzer-Klick. Läuft bereits ein Lauf, greift dieselbe Doppeldruck-Sperre wie
-        // bei `StartMirror`: kein zweiter Auslöser aus diesem Tab. Der serverseitige
-        // Einzel-Flug-Schutz (`Ledger.CommandHandlers.runMirrorGuarded`) hält zusätzlich
-        // gegen einen zweiten Tab oder einen zeitgleichen Lauf-nach-Push.
-        let model' = { model with LastMirrorRun = Success status }
-        // Ohne YNAB (ynab-sync-hvgyk) läuft kein Spiegel: der Stand bleibt alt, ein Lauf antwortete nur „BB läuft ohne
-        // YNAB.“ und meldete sich als gescheitert. Solange die Einstellungen nicht bekannt sind, auch nicht; kommen sie
-        // danach „mit YNAB“, prüft der Root die Frische noch einmal (`State.recheckMirrorCmd`).
-        if model.YnabModeKnown && not model.WithoutYnab && not model.MirrorRunning && isMirrorStale DateTime.UtcNow status then
-            // Auch der Lauf im Hintergrund meldet sich in der Leiste, bis sein Ergebnis die Meldung ersetzt (ledger-gwr9j).
-            // Er ist keine Aktion: eine stehende Meldung mit Knopf („Rückgängig“) ersetzt er nicht.
-            { model' with MirrorRunning = true; MirrorInBackground = true }, Cmd.ofMsg RunMirror, PostFeedbackIfFree mirrorRunningFeedback
-        else
-            model', Cmd.none, NoOp
-
-    | MirrorStatusLoaded (_, Error message) ->
-        // Ein gelesener Stand bleibt ohne Hinweis stehen: „Gespiegelt …“ ist eine Auskunft, ein
-        // gescheiterter Lauf meldet sich selbst per Toast und Lauf-Status (ADR 0014).
-        { model with LastMirrorRun = RemoteData.lateFailure message model.LastMirrorRun }, Cmd.none, NoOp
-
-    | StartMirror ->
-        // Doppeldruck-Sperre: ein zweiter Druck waehrend eines Laufs tut nichts.
-        // Die Liste bleibt stehen — sie wird erst nach dem Lauf neu geladen.
-        if model.MirrorRunning then
-            model, Cmd.none, NoOp
-        else
-            { model with MirrorRunning = true; MirrorInBackground = false }, Cmd.ofMsg RunMirror, PostFeedback mirrorRunningFeedback
-
     | BookingsScrollRemembered y -> { model with BookingsScroll = Some y }, Cmd.none, NoOp
     | BookingsScrollDropped -> { model with BookingsScroll = None }, Cmd.none, NoOp
-
-    | RunMirror ->
-        let cmd =
-            Cmd.OfAsync.either
-                Api.ledger.mirrorYnabBudget
-                ()
-                MirrorFinished
-                (fun ex -> MirrorFinished (Error ex.Message))
-        model, cmd, NoOp
-
-    | MirrorFinished (Ok summary) ->
-        // Konten und Kontostaende neu laden, nicht nur die Buchungen: der erste Lauf
-        // auf einem leeren Kassenbuch legt die Konten ueberhaupt erst an, und ein
-        // spaeterer Lauf kann ein in YNAB neu angelegtes Konto oder geaenderte
-        // Staende mitbringen. `AccountsRefreshed` zieht die Buchungen des gewaehlten
-        // Filters selbst nach (Regression ledger-kt0wq): im Hintergrund, solange der Filter
-        // derselbe bleibt und eine Liste steht, sonst als Neuaufbau (ledger-ct3cx).
-        // „Gespiegelt“ nach einem Lauf im Hintergrund ersetzt wie sein „Spiegeln läuft …“ keine Meldung mit Knopf.
-        { model with MirrorRunning = false; MirrorInBackground = false },
-        Cmd.batch [ Cmd.ofMsg RefreshAccounts; Cmd.ofMsg LoadBalances; Cmd.ofMsg LoadMirrorStatus ],
-        (if model.MirrorInBackground then PostFeedbackIfFree (mirrorDoneFeedback summary)
-         else PostFeedback (mirrorDoneFeedback summary))
-
-    | MirrorFinished (Error message) ->
-        // Ein Fehler wird sichtbar gemacht, nie still geschluckt (ADR 0014): als
-        // Toast jetzt und als Lauf-Status dauerhaft.
-        { model with MirrorRunning = false; MirrorInBackground = false },
-        Cmd.ofMsg LoadMirrorStatus,
-        PostFeedback (mirrorFailedFeedback message)
 
     // ============================================
     // Filterleiste und Summenzeile (ledger-j8xq4)
@@ -5773,7 +5682,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 setReviewLast (Some line) released, NoOp
             | None ->
                 released,
-                ShowToastWithAction (reviewDiscardedTextFor model.WithoutYnab, ToastSuccess, { Label = undoToastLabel; Kind = UndoDiscardDuplicate entryId })
+                ShowToastWithAction (reviewDiscardedInBbText, ToastSuccess, { Label = undoToastLabel; Kind = UndoDiscardDuplicate entryId })
         if isReviewCard released entryId then
             let model', cmd = advanceReview released
             model', cmd, toast

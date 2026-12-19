@@ -25,9 +25,9 @@ let private ingView : IngSettingsView =
 
 let private settingsWith (ing: IngSettingsView) : AppSettingsView =
     { Comdirect = None
-      Ynab = Some { HasToken = true; DefaultBudgetId = None; DefaultAccountId = None; QuickAddAccountId = None }
+      DefaultAccountId = None; QuickAddAccountId = None
       Sync = { DaysToFetch = 14; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 }
-      Ing = Some ing; WithoutYnabSince = None }
+      Ing = Some ing }
 
 let private loadedWith (ing: IngSettingsView) : Model =
     let model, _ = SettingsState.init ()
@@ -157,8 +157,9 @@ let ingCardTests =
                 Expect.equal (drafts |> List.map (fun d -> d.Iban)) [ ibanGiro; ibanExtra ] "das Depot ohne HKCAZ fehlt"
                 Expect.isTrue (drafts |> List.forall (fun d -> d.Chosen && d.StartDate = Some today && d.YnabAccountId = "")) "vorbelegt"
                 Expect.equal (ingVerifiedText drafts.Length) "Verbunden. Die ING liefert 2 Konten mit Umsätzen." "Satz der Skizze"
-                Expect.equal tested.IngYnabAccounts Loading "die YNAB-Konten mit Saldo werden geladen"
-                Expect.isNonEmpty cmd "Laden der YNAB-Konten"
+                // Die Konten laden schon seit dem Lesen der Einstellungen (Karte „Konten“, ynab-sync-km6rx).
+                Expect.equal tested.IngYnabAccounts Loading "die Konten mit Saldo laden"
+                ignore cmd
                 Expect.isNone tested.IngCall "kein Aufruf mehr"
             }
 
@@ -276,8 +277,8 @@ let ingCardTests =
             Expect.equal (ingAccountLabel "Girokonto" ibanGiro) "Girokonto …4711" "letzte vier"
             let accounts : YnabAccount list =
                 [ { Id = YnabAccountId ynabA; Name = "ING Girokonto"; Balance = { Amount = 97.84m; Currency = "EUR" }; OnBudget = true; Closed = false } ]
-            Expect.equal (ingTargetName false (Success accounts) (YnabAccountId ynabA)) "ING Girokonto" "Name"
-            Expect.equal (ingTargetName false Loading (YnabAccountId ynabA)) "…" "lädt"
+            Expect.equal (ingTargetName (Success accounts) (YnabAccountId ynabA)) "ING Girokonto" "Name"
+            Expect.equal (ingTargetName Loading (YnabAccountId ynabA)) "…" "lädt"
         }
 
         // Review zu banking-import-n4z2a: nach einem Ladefehler gab es keinen Weg zurück außer einem neuen Verbindungstest
@@ -295,16 +296,17 @@ let ingCardTests =
             Expect.isEmpty none "geladen: kein zweiter Aufruf"
         }
 
-        test "Gespeicherte Importkonten laden beim Öffnen die YNAB-Konten, ohne Konten nicht" {
+        // ynab-sync-km6rx: vorher luden die Konten nur mit gespeicherten Importkonten; die Karte „Konten“ braucht sie immer.
+        test "Gelesene Einstellungen laden die Konten, mit und ohne gespeicherte Importkonten" {
             let model, _ = SettingsState.init ()
             let account : IngImportAccount =
                 { Iban = ibanExtra; Label = "Extra-Konto"; Kind = IngExtra; YnabAccountId = YnabAccountId ynabB; StartDate = today }
             let withAccounts, cmd, _ = run (SettingsLoaded (Ok (settingsWith { ingView with Accounts = [ account ] }))) model
             Expect.equal withAccounts.IngYnabAccounts Loading "lädt"
             Expect.isNonEmpty cmd "Aufruf"
-            let without, none, _ = run (SettingsLoaded (Ok (settingsWith ingView))) model
-            Expect.equal without.IngYnabAccounts NotAsked "nichts zu zeigen"
-            Expect.isEmpty none "kein Aufruf"
+            let without, alsoLoading, _ = run (SettingsLoaded (Ok (settingsWith ingView))) model
+            Expect.equal without.IngYnabAccounts Loading "auch ohne Importkonten für die Karte „Konten“"
+            Expect.isNonEmpty alsoLoading "Aufruf"
         }
     ]
 

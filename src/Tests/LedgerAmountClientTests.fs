@@ -152,7 +152,7 @@ let amountBuildingBlockTests =
 
         testCase "Hinweis Betrag nicht in YNAB mit Erneut senden, als Leiste im Detail" <| fun () ->
             let failing = { entryOf 1 with AmountWriteBackFailure = Some "Keine Verbindung zu YNAB" }
-            let notice = Components.Ledger.View.detailNoticeWithAmount false None None None None None NotAsked failing |> Option.get
+            let notice = Components.Ledger.View.detailNoticeWithAmount None None None None None NotAsked failing |> Option.get
             match notice with
             | Components.Ledger.View.AmountNotice (hint, false) ->
                 Expect.equal (hint.Title, hint.Reason) (amountHintTitle, "Keine Verbindung zu YNAB") "Titel und Grund"
@@ -162,7 +162,7 @@ let amountBuildingBlockTests =
                 (Some (StartRetryAmount failing.Id))
                 "Erneut senden"
             Expect.isNone
-                (Components.Ledger.View.detailNoticeWithAmount false None None None None None NotAsked (entryOf 1))
+                (Components.Ledger.View.detailNoticeWithAmount None None None None None NotAsked (entryOf 1))
                 "ohne Fehlschlag keine Leiste"
 
         testCase "Der Betrags-Knopf wirkt nicht, solange gesperrt oder ein Aufruf läuft" <| fun () ->

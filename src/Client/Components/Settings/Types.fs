@@ -5,7 +5,7 @@ open Shared.Domain
 open Types
 
 /// Which settings section is being edited
-type SettingsSection = | YnabSection | ComdirectSection | SyncSection | LenaSection | IngSection
+type SettingsSection = | AccountsSection | ComdirectSection | SyncSection | LenaSection | IngSection
 
 /// Der Anzeigename einer YNAB-Flag-Farbe in der Einstellung "Lena fragen" (ADR 0056, Punkt 1).
 let lenaFlagColorLabel (color: string) : string =
@@ -46,7 +46,6 @@ type SaveFailure =
 
 /// Ein Feld, das beim Ändern selbst speichert. „✓ Gespeichert“ und Fehler stehen darunter (banking-import-vwhfm).
 type SettingsField =
-    | DefaultBudgetField
     | DefaultAccountField
     | QuickAddAccountField
     | AutoFetchField of AutoFetchControl
@@ -59,8 +58,6 @@ type FeedbackPlace =
     | FormField of SettingsSection
     /// Unter einem Feld, das selbst speichert.
     | Field of SettingsField
-    /// Unter „Verbindung testen“ der Karte YNAB, in Lesen und Bearbeiten.
-    | YnabTestResult
     /// Im Block Bankverbindung, in Lesen und Bearbeiten.
     | BankBlock
     /// Karte ING, Lesen: die Zeile „✓ …“ über „Bearbeiten“ und „Verbindung testen“ (Skizze ING, Board 1).
@@ -76,15 +73,7 @@ type SettingsNote =
     | Failed of string
     | Uncertain of string
 
-/// Warum der letzte Lauf des Umschaltens auf „ohne YNAB“ nicht umgeschaltet hat (ynab-sync-f21nv).
-[<RequireQualifiedAccess>]
-type LeaveFailure =
-    /// Die Antwort des Servers (`LastMirrorFailed` oder `NotSwitched`).
-    | Refused of LeaveYnabError
-    /// Die Antwort ging unterwegs verloren: ob umgeschaltet ist, weiß BB nicht.
-    | AnswerMissing
-
-/// Warum das letzte „Trennen“ der Karte Comdirect nicht sicher getrennt hat (banking-import-fw53m), wie `LeaveFailure`.
+/// Warum das letzte „Trennen“ der Karte Comdirect nicht sicher getrennt hat (banking-import-fw53m).
 [<RequireQualifiedAccess>]
 type DisconnectFailure =
     /// Der Server lehnte ab; der Satz steht fertig darin (`bankDisconnectErrorText`).
@@ -96,18 +85,6 @@ type DisconnectFailure =
 type BankDisconnectState =
     | DisconnectReady of failure: DisconnectFailure option
     | DisconnectRunning
-
-/// Umschalten auf „ohne YNAB“ in der Karte YNAB Verbindung (ynab-sync-f21nv), wie „Bank trennen“ der Karte Comdirect:
-/// der Knopf, die Rückfrage, der Lauf auf dem Knopf. `failure` ist der Grund des letzten gescheiterten Laufs; nur nach
-/// `LastMirrorFailed` heißt der Knopf „Ohne letzten Abgleich umschalten“, und der nächste Lauf geht ohne letzten
-/// Spiegel-Lauf.
-type LeaveYnabState =
-    | LeaveReady of failure: LeaveFailure option
-    | LeaveAsking of failure: LeaveFailure option
-    | LeaveRunning of withLastMirror: bool
-    /// Gerade umgeschaltet: der Zeitpunkt (UTC) und die Kategorien und Gruppen, die aktiv blieben. Steht nur bis zum
-    /// nächsten Laden der Seite.
-    | LeaveDone of since: DateTime * stayed: StayedActive list
 
 /// Was nach einem Speichern kurz leuchtet.
 type FlashTarget =
@@ -157,10 +134,8 @@ type Model = {
     /// (banking-import-kxjj1), und „Bearbeiten“ der Karte ING, damit das Formular samt Knopfpaar im Bild steht
     /// (banking-import-gc66m). Die Karte setzt es nach dem Rollen zurück (`IngCardRevealed`).
     RevealIngCard: bool
-    YnabBudgets: RemoteData<YnabBudgetWithAccounts list>
 
     // Form inputs
-    YnabTokenInput: string
     ComdirectClientIdInput: string
     ComdirectClientSecretInput: string
     ComdirectUsernameInput: string
@@ -207,9 +182,6 @@ type Model = {
     ConfirmingBankDisconnect: bool
     BankDisconnect: BankDisconnectState
 
-    /// Umschalten auf „ohne YNAB“ (ynab-sync-f21nv).
-    LeaveYnab: LeaveYnabState
-
     // Karte ING (banking-import-n4z2a). Kennung und PIN stehen nur als Eingabe hier, nie ein gespeicherter Wert.
     IngUserIdInput: string
     IngPinInput: string
@@ -219,7 +191,7 @@ type Model = {
     IngPick: IngAccountDraft list option
     /// Die Fehler des letzten Speicherns der Karte ING, je an ihrem Platz. Wie `Feedback` bis zur nächsten Aktion.
     IngFaults: (IngFaultPlace * string) list
-    /// Die YNAB-Konten mit Saldo: Ziel eines Importkontos und Name in der Zeile „nach …“.
+    /// Die Konten mit Saldo aus dem Kassenbuch: Ziel eines Importkontos, Name in der Zeile „nach …“ und die Karte „Konten“.
     IngYnabAccounts: RemoteData<YnabAccount list>
 
     // Edit mode: None = read-only, Some X = editing that section
@@ -240,11 +212,6 @@ type Msg =
     /// Die Karte ING ist ins Bild gerollt.
     | IngCardRevealed
     | SettingsLoaded of Result<AppSettingsView, string>
-    | UpdateYnabTokenInput of string
-    | SaveYnabToken
-    | YnabTokenSaved of Result<unit, SettingsError>
-    | TestYnabConnection
-    | YnabConnectionTested of Result<YnabBudgetWithAccounts list, SettingsError>
     | UpdateComdirectClientIdInput of string
     | UpdateComdirectClientSecretInput of string
     | UpdateComdirectUsernameInput of string
@@ -265,8 +232,6 @@ type Msg =
     | UpdateLenaFlagColorInput of string
     | SaveLenaFlagColor
     | LenaFlagColorSaved of string option * Result<unit, SettingsError>
-    | SetDefaultBudget of YnabBudgetId
-    | DefaultBudgetSet of YnabBudgetId * Result<unit, YnabError>
     | SetDefaultAccount of YnabAccountId
     | DefaultAccountSet of YnabAccountId * Result<unit, YnabError>
     | SetQuickAddAccount of YnabAccountId
@@ -289,13 +254,6 @@ type Msg =
     | BankDisconnectFinished of SyncResult<unit>
     /// Die Antwort auf „Trennen“ ging verloren. Die Verbindung kann getrennt sein.
     | BankDisconnectAnswerLost
-    // Umschalten auf „ohne YNAB“ (ynab-sync-f21nv)
-    | RequestLeaveYnab
-    | AbortLeaveYnab
-    | ConfirmLeaveYnab
-    | LeaveYnabFinished of Result<LeaveYnabResult, LeaveFailure>
-    /// Die Einstellungen nach dem Umschalten, still neu gelesen (die Seite fällt nicht in „wird geladen“ zurück).
-    | LeaveYnabSettingsReloaded of Result<AppSettingsView, string>
     // Edit mode toggling
     | StartEditing of SettingsSection
     | CancelEditing
@@ -314,7 +272,7 @@ type Msg =
     /// Die Antwort von `testIngConnection` ging verloren. Die ING kann den Anmeldeversuch erhalten haben.
     | IngTestAnswerLost of reason: string
     | IngYnabAccountsLoaded of Result<YnabAccount list, string>
-    /// „Erneut versuchen“ unter „Konten für den Import“ nach einem Ladefehler: nur die YNAB-Konten, kein neuer
+    /// „Erneut versuchen“ unter „Konten für den Import“ nach einem Ladefehler: nur die Konten, kein neuer
     /// Verbindungstest (der wäre ein Anmeldeversuch bei der ING).
     | ReloadIngYnabAccounts
     | ToggleIngAccount of iban: string
@@ -338,9 +296,6 @@ type ExternalMsg =
 let isNextAction (msg: Msg) : bool =
     match msg with
     | LoadSettings
-    | UpdateYnabTokenInput _
-    | SaveYnabToken
-    | TestYnabConnection
     | UpdateComdirectClientIdInput _
     | UpdateComdirectClientSecretInput _
     | UpdateComdirectUsernameInput _
@@ -353,7 +308,6 @@ let isNextAction (msg: Msg) : bool =
     | SetAutoFetchInterval _
     | UpdateLenaFlagColorInput _
     | SaveLenaFlagColor
-    | SetDefaultBudget _
     | SetDefaultAccount _
     | SetQuickAddAccount _
     | TestComdirectConnection
@@ -361,9 +315,6 @@ let isNextAction (msg: Msg) : bool =
     | RequestBankDisconnect
     | AbortBankDisconnect
     | ConfirmBankDisconnect
-    | RequestLeaveYnab
-    | AbortLeaveYnab
-    | ConfirmLeaveYnab
     | StartEditing _
     | CancelEditing
     | UpdateIngUserIdInput _
@@ -381,15 +332,12 @@ let isNextAction (msg: Msg) : bool =
     | RereadSettings
     | IngCardRevealed
     | SettingsLoaded _
-    | YnabTokenSaved _
-    | YnabConnectionTested _
     | ComdirectCredentialsSaved _
     | SyncSettingsSaved _
     | AutoFetchSaved _
     | LoadLenaFlagSettings
     | LenaFlagSettingsLoaded _
     | LenaFlagColorSaved _
-    | DefaultBudgetSet _
     | DefaultAccountSet _
     | QuickAddAccountSet _
     | ComdirectAuthStarted _
@@ -400,8 +348,6 @@ let isNextAction (msg: Msg) : bool =
     | BankStatusLoaded _
     | BankDisconnectFinished _
     | BankDisconnectAnswerLost
-    | LeaveYnabFinished _
-    | LeaveYnabSettingsReloaded _
     | FlashEnded _
     | IngCredentialsSaved _
     | IngSettingsReloaded _
@@ -436,10 +382,6 @@ let doneAt (place: FeedbackPlace) (model: Model) : string option =
 
 /// Die Bestätigung nach dem Speichern, im Kopf der Karte oder unter dem Feld. Das „✓“ setzt `Feedback.saved`.
 let savedText = "Gespeichert"
-
-/// Das Ergebnis von „Verbindung testen“ bei YNAB. Das „✓“ setzt `Feedback.saved`.
-let budgetsFoundText (count: int) : string =
-    if count = 1 then "Verbunden, 1 Budget gefunden" else $"Verbunden, {count} Budgets gefunden"
 
 /// Der Satz vor dem Grund, wenn ein Speichern scheitert (Skizze: „Nicht gespeichert: YNAB antwortet nicht“).
 let notSavedText (reason: string) : string = $"Nicht gespeichert: {reason}"
@@ -552,12 +494,6 @@ let syncDaysSettingsToSave (model: Model) : SyncSettings =
         { DaysToFetch = model.SyncDaysInput
           AutoFetchEnabled = model.AutoFetchEnabledInput
           AutoFetchIntervalMinutes = model.AutoFetchIntervalInput }
-
-/// Ein gesetzter Token muss nicht neu eingegeben werden: der Server gibt ihn nicht heraus.
-let ynabTokenIsSet (model: Model) : bool =
-    loadedSettings model
-    |> Option.bind (fun s -> s.Ynab)
-    |> Option.exists (fun y -> y.HasToken)
 
 let comdirectClientIdIsSet (model: Model) : bool =
     loadedSettings model
@@ -675,11 +611,6 @@ let comdirectCredentialsFromForm (model: Model) : ComdirectSettings =
       Username = model.ComdirectUsernameInput
       Password = model.ComdirectPasswordInput
       AccountId = if System.String.IsNullOrWhiteSpace model.ComdirectAccountIdInput then None else Some model.ComdirectAccountIdInput }
-
-/// Pflichtfelder des Token-Formulars.
-let ynabRequiredFields (model: Model) : (string * string) list =
-    [ if not (ynabTokenIsSet model) then
-          "Persönlicher Access Token", model.YnabTokenInput ]
 
 /// Pflichtfelder des Comdirect-Formulars. Gesetzte Zugangsdaten dürfen leer bleiben, der Server behält sie.
 let comdirectRequiredFields (model: Model) : (string * string) list =
@@ -836,8 +767,8 @@ let ingImportAccountsOf (drafts: IngAccountDraft list) (sent: IngImportAccountCh
                   StartDate = day.Date }
         | _ -> None)
 
-/// Die Wörter der Karte ING für das Zielkonto eines Importkontos. Ohne YNAB (ynab-sync-hvgyk) heißt es „Konto“; die
-/// Konten kommen in beiden Fällen aus dem Kassenbuch (`getBudgetAccounts`), die Wahl bleibt über die YNAB-Konto-Id.
+/// Die Wörter der Karte ING und der Karte „Konten“ für ein Zielkonto. Die Konten kommen aus dem Kassenbuch
+/// (`getBudgetAccounts`), die Wahl bleibt über die YNAB-Konto-Id (ADR 0118 Punkt 3).
 type IngTargetWords = {
     /// Die Beschriftung des Feldes.
     Label: string
@@ -855,37 +786,26 @@ type IngTargetWords = {
     UnknownNotLoaded: string
 }
 
-let ingTargetWords (withoutYnab: bool) : IngTargetWords =
-    if withoutYnab then
-        { Label = "Konto"
-          Loading = "Konten werden geladen…"
-          NotLoaded = "Konten nicht geladen"
-          Choose = "Konto wählen"
-          LoadFailed = "Die Konten konnten nicht geladen werden."
-          Unknown = "unbekanntes Konto"
-          UnknownNotLoaded = "Konto (nicht geladen)" }
-    else
-        { Label = "YNAB-Konto"
-          Loading = "YNAB-Konten werden geladen…"
-          NotLoaded = "YNAB-Konten nicht geladen"
-          Choose = "YNAB-Konto wählen"
-          LoadFailed = "Die YNAB-Konten konnten nicht geladen werden."
-          Unknown = "unbekanntes YNAB-Konto"
-          UnknownNotLoaded = "YNAB-Konto (nicht geladen)" }
+let ingTargetWords : IngTargetWords =
+    { Label = "Konto"
+      Loading = "Konten werden geladen…"
+      NotLoaded = "Konten nicht geladen"
+      Choose = "Konto wählen"
+      LoadFailed = "Die Konten konnten nicht geladen werden."
+      Unknown = "unbekanntes Konto"
+      UnknownNotLoaded = "Konto (nicht geladen)" }
 
-/// Der Satz unter den Konten für den Import; ohne YNAB (ynab-sync-hvgyk) ohne „Bis dahin kommen sie über YNAB.“.
-let ingStartDateNote (withoutYnab: bool) : string =
-    if withoutYnab then "Buchungen vor dem Stichtag holt BB nicht."
-    else "Buchungen vor dem Stichtag holt BB nicht. Bis dahin kommen sie über YNAB."
+/// Der Satz unter den Konten für den Import.
+[<Literal>]
+let IngStartDateNote = "Buchungen vor dem Stichtag holt BB nicht."
 
-/// Die Beschreibung der Flag-Farbe in der Karte Lena; ohne YNAB (ynab-sync-hvgyk) ohne die YNAB-Flag-Farbe.
-let lenaFlagColorDescription (withoutYnab: bool) : string =
-    if withoutYnab then "Die Flag-Farbe für „Lena fragen“"
-    else "Die YNAB-Flag-Farbe, die Sie in YNAB Lena genannt haben"
+/// Die Beschreibung der Flag-Farbe in der Karte Lena.
+[<Literal>]
+let LenaFlagColorDescription = "Die Flag-Farbe für „Lena fragen“"
 
 /// Der Name des Zielkontos in der Zeile „nach …“; solange die Konten fehlen, ein Platzhalter.
-let ingTargetName (withoutYnab: bool) (accounts: RemoteData<YnabAccount list>) (YnabAccountId id) : string =
-    let words = ingTargetWords withoutYnab
+let ingTargetName (accounts: RemoteData<YnabAccount list>) (YnabAccountId id) : string =
+    let words = ingTargetWords
     match accounts with
     | Success list ->
         list
@@ -897,71 +817,8 @@ let ingTargetName (withoutYnab: bool) (accounts: RemoteData<YnabAccount list>) (
     | Loading -> "…"
 
 // ============================================
-// Umschalten auf „ohne YNAB“ (ynab-sync-f21nv)
+// Karte „Konten“ (ynab-sync-hvgyk, ynab-sync-km6rx)
 // ============================================
-
-/// Der Knopf der Karte YNAB Verbindung vor dem ersten Lauf.
-[<Literal>]
-let LeaveYnabButtonText = "Ohne YNAB weiter"
-
-/// Der Knopf nach einem gescheiterten letzten Spiegel-Lauf: der nächste Lauf geht ohne letzten Abgleich mit YNAB.
-[<Literal>]
-let LeaveWithoutMirrorButtonText = "Ohne letzten Abgleich umschalten"
-
-/// Der Satz, wenn die Antwort auf das Umschalten unterwegs verloren ging (gelb). Die Seite liest den Stand danach still
-/// neu.
-[<Literal>]
-let LeaveYnabAnswerMissingText = "Die Antwort des Servers fehlt. Lade die Seite neu, um zu sehen, ob umgeschaltet ist."
-
-/// Geht der nächste Lauf mit letztem Spiegel-Lauf? Nur nach einem gescheiterten letzten Spiegel-Lauf nicht.
-let leaveWithLastMirror (failure: LeaveFailure option) : bool =
-    match failure with
-    | Some (LeaveFailure.Refused (LastMirrorFailed _)) -> false
-    | _ -> true
-
-/// Der Grund des letzten Fehlschlags in der Karte: eine Antwort des Servers rot, eine fehlende Antwort gelb.
-let leaveFailureNote (failure: LeaveFailure) : SettingsNote =
-    match failure with
-    | LeaveFailure.Refused (LastMirrorFailed message)
-    | LeaveFailure.Refused (NotSwitched message) -> SettingsNote.Failed message
-    | LeaveFailure.AnswerMissing -> SettingsNote.Uncertain LeaveYnabAnswerMissingText
-
-/// Läuft das Umschalten gerade? Dann sind „Bearbeiten“ und „Verbindung testen“ der Karte gesperrt.
-let leaveYnabRunning (model: Model) : bool =
-    match model.LeaveYnab with
-    | LeaveRunning _ -> true
-    | _ -> false
-
-/// Läuft BB ohne YNAB (ynab-sync-hvgyk)? Nur mit geladenen Einstellungen und gesetztem `WithoutYnabSince`; solange sie
-/// laden, fehlen oder nicht lesbar sind, gilt „mit YNAB“ (das Verhalten vor dem Schalter).
-let withoutYnabOf (settings: RemoteData<AppSettingsView>) : bool =
-    match settings with
-    | Success loaded -> loaded.WithoutYnabSince.IsSome
-    | NotAsked
-    | Loading
-    | Failure _ -> false
-
-/// Weiß der Client, ob BB mit oder ohne YNAB läuft? Nur mit geladenen Einstellungen. Die Texte gelten vorher als „mit
-/// YNAB“, ein Spiegel-Lauf im Hintergrund wartet dagegen, bis der Stand bekannt ist (Review zu ynab-sync-hvgyk).
-let ynabModeKnownOf (settings: RemoteData<AppSettingsView>) : bool =
-    match settings with
-    | Success _ -> true
-    | NotAsked
-    | Loading
-    | Failure _ -> false
-
-/// Läuft BB laut den geladenen Einstellungen der Seite ohne YNAB? Dann heißt die Karte „Konten“ (ynab-sync-hvgyk).
-let settingsWithoutYnab (model: Model) : bool = withoutYnabOf model.Settings
-
-/// Welche Karte oben in den Einstellungen steht (ynab-sync-hvgyk, Entscheidung Roman): mit YNAB „YNAB Verbindung“ mit
-/// Token, Budget, Konten, „Bearbeiten“ und „Verbindung testen“; ohne YNAB „Konten“ mit Import-Konto, Konto für Neue
-/// Buchung und „Ohne YNAB seit …“.
-type TopCard =
-    | YnabConnectionCard
-    | AccountsCard
-
-let topCardOf (model: Model) : TopCard =
-    if settingsWithoutYnab model then AccountsCard else YnabConnectionCard
 
 /// Titel und Beschriftungen der Karte „Konten“.
 [<Literal>]
@@ -973,65 +830,6 @@ let ImportAccountLabel = "Konto für den Comdirect-Import"
 [<Literal>]
 let QuickAddAccountLabel = "Konto für Neue Buchung"
 
-/// Der Erklärsatz unter „Konto für Neue Buchung“, wie unter „Quick-Add-Konto“ der Karte YNAB Verbindung.
+/// Der Erklärsatz unter „Konto für Neue Buchung“.
 [<Literal>]
 let QuickAddAccountHelp = "Vorbelegt bei „+ Buchung“ ohne Kontofilter"
-
-/// „Ohne YNAB seit 10.01.2027“: der Tag nach Berliner Kalender.
-let withoutYnabSinceText (since: DateTime) : string =
-    let t = Shared.Budgeting.berlinTime since
-    let two (n: int) = (string n).PadLeft(2, '0')
-    $"Ohne YNAB seit {two t.Day}.{two t.Month}.{t.Year}"
-
-/// „<Name>: <Grund>“ für eine Kategorie oder Gruppe, die beim Umschalten aktiv blieb.
-let stayedActiveLine (stayed: StayedActive) : string = $"{stayed.Name}: {stayed.Reason}"
-
-/// Der Knopf zum Umschalten, solange BB mit YNAB läuft.
-type LeaveOffer = {
-    ButtonText: string
-    /// Der Lauf dreht auf dem Knopf.
-    Busy: bool
-    /// Der Grund des letzten Fehlschlags.
-    Note: SettingsNote option
-    /// Die Rückfrage ist offen.
-    Asking: bool
-    /// Der nächste Lauf geht mit letztem Spiegel-Lauf (welche Rückfrage).
-    WithLastMirror: bool
-}
-
-/// Was die Karte YNAB Verbindung zum Umschalten zeigt (rein, die View ruft es nur auf).
-type LeaveYnabCard =
-    /// BB läuft ohne YNAB: der Stand, ohne Knopf; direkt nach dem Umschalten die Kategorien, die aktiv blieben.
-    | ShowSwitched of since: DateTime * stayed: StayedActive list
-    /// Der Knopf mit Text, Laufzustand, dem Grund des letzten Fehlschlags und der offenen Rückfrage.
-    | ShowOffer of LeaveOffer
-
-let private leaveButtonText (withLastMirror: bool) : string =
-    if withLastMirror then LeaveYnabButtonText else LeaveWithoutMirrorButtonText
-
-let private offerAfter (failure: LeaveFailure option) (asking: bool) : LeaveOffer =
-    let withLastMirror = leaveWithLastMirror failure
-    { ButtonText = leaveButtonText withLastMirror
-      Busy = false
-      Note = failure |> Option.map leaveFailureNote
-      Asking = asking
-      WithLastMirror = withLastMirror }
-
-let leaveYnabCard (model: Model) : LeaveYnabCard option =
-    match model.Settings with
-    | Success settings ->
-        match model.LeaveYnab, settings.WithoutYnabSince with
-        | LeaveDone (since, stayed), _ -> Some (ShowSwitched (since, stayed))
-        | _, Some since -> Some (ShowSwitched (since, []))
-        | LeaveReady failure, None -> Some (ShowOffer (offerAfter failure false))
-        | LeaveAsking failure, None -> Some (ShowOffer (offerAfter failure true))
-        | LeaveRunning withLastMirror, None ->
-            Some (
-                ShowOffer
-                    { ButtonText = leaveButtonText withLastMirror
-                      Busy = true
-                      Note = None
-                      Asking = false
-                      WithLastMirror = withLastMirror }
-            )
-    | _ -> None

@@ -97,36 +97,8 @@ let reusableValidatorTests =
 
 let settingsValidationTests =
     testList "Settings Validation" [
-        testList "validateYnabToken" [
-            test "returns Ok for valid token" {
-                let token = "valid-ynab-token-12345"
-                let result = validateYnabToken token
-                Expect.isOk result "Should return Ok for valid token"
-            }
-
-            test "returns Error for empty token" {
-                let result = validateYnabToken ""
-                Expect.isError result "Should return Error for empty token"
-                match result with
-                | Error errors -> Expect.isNonEmpty errors "Should have error messages"
-                | _ -> failtest "Expected Error"
-            }
-
-            test "returns Error for token too short" {
-                let result = validateYnabToken "short"
-                Expect.isError result "Should return Error for token too short"
-            }
-
-            test "returns Ok for token at minimum length" {
-                let token = String.replicate 10 "a"
-                let result = validateYnabToken token
-                Expect.isOk result "Should return Ok for token at minimum length"
-            }
-        ]
-
         // banking-import-vwhfm: die Texte stehen auf der Seite Einstellungen unter dem Feld, mit deren Beschriftungen.
         test "die Feldnamen der Ablehnung heißen wie auf der Seite Einstellungen" {
-            Expect.equal (validateYnabToken "") (Error [ "YNAB-Token ist erforderlich"; "YNAB-Token muss zwischen 10 und 500 Zeichen lang sein" ]) "Token"
             let empty = { ClientId = ""; ClientSecret = ""; Username = ""; Password = ""; AccountId = None }
             Expect.equal
                 (validateComdirectSettings empty)

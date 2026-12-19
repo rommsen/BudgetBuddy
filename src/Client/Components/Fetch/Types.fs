@@ -304,7 +304,7 @@ let resultTitle (banks: BankFetch list) (counts: FetchCounts) : string =
 /// Abruf noch nicht, ein eigener Satz nennt sie (dann auch ohne neue Buchung statt des festen Satzes).
 /// Wurde eine Bank nicht abgerufen, nennt der Satz ohne neue Buchung nur die gelaufenen Banken („Von Comdirect gibt
 /// es keine neuen Umsätze.“); lief keine, steht kein Satz da (Entscheidung Roman, 2026-12-12). Rein.
-let resultSentence (withoutYnab: bool) (banks: BankFetch list) (counts: FetchCounts) : string =
+let resultSentence (banks: BankFetch list) (counts: FetchCounts) : string =
     let later =
         match counts.FutureDated with
         | 0 -> None
@@ -333,14 +333,9 @@ let resultSentence (withoutYnab: bool) (banks: BankFetch list) (counts: FetchCou
         let second =
             sentence [
                 part counts.SafeDuplicatesSkipped (if counts.SafeDuplicatesSkipped = 1 then "sicheres Duplikat übersprungen" else "sichere Duplikate übersprungen")
-                // Ohne YNAB (ynab-sync-hvgyk) entfällt „und geht erst danach nach YNAB“.
                 // Das unsichere Duplikat heißt „vielleicht doppelt“ wie Plakette und Karte (Entscheidung Roman, 2026-12-12).
                 part counts.Held (
-                    match counts.Held = 1, withoutYnab with
-                    | true, false -> "vielleicht doppelt, wartet auf dich und geht erst danach nach YNAB"
-                    | false, false -> "vielleicht doppelt, warten auf dich und gehen erst danach nach YNAB"
-                    | true, true -> "vielleicht doppelt, wartet auf dich"
-                    | false, true -> "vielleicht doppelt, warten auf dich")
+                    if counts.Held = 1 then "vielleicht doppelt, wartet auf dich" else "vielleicht doppelt, warten auf dich")
             ]
         let third =
             if counts.NotInYnab > 0 then Some $"{counts.NotInYnab} noch nicht in YNAB, sie stehen unter Zu tun."

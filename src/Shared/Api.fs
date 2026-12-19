@@ -11,7 +11,7 @@ open Domain
 /// Purpose: Persists encrypted credentials and validates external API connections.
 type SettingsApi = {
     /// Liest die Einstellungen für den Client.
-    /// Returns: Sicht ohne Secrets, nur ob Token, Client-Secret und PIN gesetzt sind.
+    /// Returns: Sicht ohne Secrets, nur ob Client-Secret und PIN gesetzt sind, dazu die beiden Konten.
     getSettings: unit -> Async<AppSettingsView>
 
     /// The "Lena" flag colour (ADR 0056, Punkt 1): the saved colour and the suggestion taken
@@ -22,11 +22,6 @@ type SettingsApi = {
     /// colours are accepted.
     saveLenaFlagColor: string option -> Async<SettingsResult<unit>>
 
-    /// Validates and persists YNAB Personal Access Token.
-    /// Purpose: Tests token validity before storage to prevent invalid configurations.
-    /// Returns: Unit on success or SettingsError (YnabTokenInvalid, YnabConnectionFailed).
-    saveYnabToken: string -> Async<SettingsResult<unit>>
-
     /// Encrypts and stores Comdirect OAuth credentials.
     /// Leere ClientSecret und Password behalten den gespeicherten Wert.
     /// Purpose: Securely persists bank API credentials for automatic syncs.
@@ -36,17 +31,6 @@ type SettingsApi = {
     /// Updates sync behavior settings (e.g., days to fetch).
     /// Purpose: Allows user to customize transaction fetch window.
     saveSyncSettings: SyncSettings -> Async<SettingsResult<unit>>
-
-    /// Tests YNAB connection and returns available budgets.
-    /// Purpose: Validates credentials and populates budget selection UI.
-    /// Returns: List of budgets or SettingsError (YnabConnectionFailed, NotConfigured ohne Token).
-    testYnabConnection: unit -> Async<SettingsResult<YnabBudgetWithAccounts list>>
-
-    /// Schaltet BB auf „ohne YNAB“ um (ynab-sync-f21nv, ADR 0112 Nachtrag ynab-sync-t62zr). `true`: vorher ein letzter
-    /// Spiegel-Lauf, scheitert er, ändert sich nichts und der Fehler ist `LastMirrorFailed` mit dem Grund. `false`: ohne
-    /// letzten Abgleich. Danach sind die in YNAB ausgeblendeten Kategorien in BB deaktiviert, soweit die Prüfung es
-    /// erlaubt. Kein Rückweg.
-    leaveYnab: bool -> Async<Result<LeaveYnabResult, LeaveYnabError>>
 
     /// Tests the Comdirect connection (ADR 0071 Punkt 2).
     /// Purpose: Reads the first transactions page of the configured account on an active connection,
@@ -76,37 +60,24 @@ type SettingsApi = {
 }
 
 // ============================================
-// YNAB API
+// Buchungs-Einstellungen (ynab-sync-km6rx)
 // ============================================
 
-/// API contract for YNAB integration operations.
-/// Purpose: Manages communication with YNAB API for budget/category/account retrieval.
-type YnabApi = {
-    /// Fetches all budgets accessible with the configured token.
-    /// Returns: List of budgets or YnabError (Unauthorized, NetworkError).
-    getBudgets: unit -> Async<YnabResult<YnabBudget list>>
-
-    /// Retrieves detailed information for a specific budget including accounts and categories.
-    /// Purpose: Populates UI dropdowns and validates configuration.
-    /// Returns: Budget details or YnabError (BudgetNotFound, Unauthorized).
-    getBudgetDetails: YnabBudgetId -> Async<YnabResult<YnabBudgetWithAccounts>>
-
-    /// Die Optionen der Kategorie-Picker aus BBs Kategorienliste, ohne YNAB (budgeting-h5n8x, ADR 0111 Punkt 5).
-    /// Die Budget-Id wird nicht mehr gebraucht und bleibt, damit der Vertrag gleich bleibt.
+/// Die Optionen der Kategorie-Picker und die beiden Konten der Einstellungen, alles aus BB (ynab-sync-km6rx, ADR 0119).
+/// Die Konten werden weiter über ihre YNAB-Konto-Id gespeichert und über `ledger_accounts.ynab_account_id` aufgelöst
+/// (ADR 0118 Punkt 3).
+type BookingSettingsApi = {
+    /// Die Optionen der Kategorie-Picker aus BBs Kategorienliste (budgeting-h5n8x, ADR 0111 Punkt 5).
     /// Returns: Kategorien oder `LocalReadFailed`, wenn die Liste nicht lesbar ist.
-    getCategories: YnabBudgetId -> Async<YnabResult<YnabCategory list>>
+    getCategories: unit -> Async<YnabResult<YnabCategory list>>
 
-    /// Persists the default budget selection for sync operations.
-    /// Purpose: Simplifies UX by pre-selecting budget for imports.
-    setDefaultBudget: YnabBudgetId -> Async<YnabResult<unit>>
-
-    /// Persists the default account for transaction imports.
-    /// Purpose: All Comdirect transactions import to this YNAB account.
+    /// Speichert das Importkonto der Comdirect.
+    /// Returns: Unit oder `LocalWriteFailed`, wenn das Speichern scheitert.
     setDefaultAccount: YnabAccountId -> Async<YnabResult<unit>>
 
-    /// Persists the Quick-Add account (e.g. the cash account): Bobs Barbuchungen landen dort, und
+    /// Speichert das Konto für Neue Buchung und Bob (etwa das Bargeld-Konto): Bobs Barbuchungen landen dort, und
     /// "Neue Buchung" belegt es ohne Kontofilter vor (ledger-ea70s).
-    /// Purpose: Manual entries must not land in the bank-import account.
+    /// Returns: Unit oder `LocalWriteFailed`, wenn das Speichern scheitert.
     setQuickAddAccount: YnabAccountId -> Async<YnabResult<unit>>
 }
 
@@ -209,7 +180,7 @@ type SyncApi = {
     getSyncHistory: int -> Async<SyncSession list>
 }
 
-// Note: Each API (SettingsApi, YnabApi, RulesApi, SyncApi) is registered
+// Note: Each API (SettingsApi, BookingSettingsApi, RulesApi, SyncApi) is registered
 // as a separate Fable.Remoting endpoint. See Server/Api.fs for implementation.
 
 // ============================================

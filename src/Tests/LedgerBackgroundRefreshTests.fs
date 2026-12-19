@@ -68,7 +68,6 @@ let private dispatched (cmd: Elmish.Cmd<'msg>) : 'msg list =
     cmd |> List.iter (fun effect -> effect collected.Add)
     List.ofSeq collected
 
-let private summary : MirrorRunSummary = { NewEntries = 1; ChangedEntries = 1; DeletedEntries = 0; ServerKnowledge = 1L }
 
 /// Startet das Nachladen und gibt das Modell samt der Antwort-Funktion der Abfrage zurück, so wie
 /// `RunRefreshEntries` sie bindet.
@@ -86,19 +85,17 @@ let private idsOf (model: Model) =
 let refreshTests =
     testList "Kassenbuch: Nachladen im Hintergrund" [
 
-        // Regression ledger-ct3cx: vor dem Fix schickte `MirrorFinished` `LoadAccounts`, dessen Antwort
-        // `resetEntries` und `LoadEntries` setzte. Liste auf Skeleton, Auswahl und Seite 2 weg.
-        test "Ein Spiegel-Lauf behält Liste, Auswahl, Auswahl-Modus und nachgeladene Seiten und lädt im Hintergrund nach" {
+        // Regression ledger-ct3cx: vor dem Fix schickte der Spiegel-Lauf `LoadAccounts`, dessen Antwort
+        // `resetEntries` und `LoadEntries` setzte. Liste auf Skeleton, Auswahl und Seite 2 weg. Seit ynab-sync-km6rx
+        // startet der Client keinen Spiegel-Lauf mehr; geprüft bleibt das Nachladen der Konten im Hintergrund.
+        test "Konten im Hintergrund nachladen behält Liste, Auswahl, Auswahl-Modus und nachgeladene Seiten" {
             let rows = [ for n in 1..150 -> entry n ]
             let model =
                 { loadedModel rows 150 2 with
                     SelectionMode = true
                     Selection = Picked (Set.ofList [ idOf 3; idOf 120 ]) }
-            let afterMirror, mirrorCmd, _ = update (MirrorFinished (Ok summary)) model
-            let mirrorMsgs = dispatched mirrorCmd
-            Expect.contains mirrorMsgs RefreshAccounts "die Konten laden nach dem Lauf neu"
-            Expect.isFalse (List.contains LoadAccounts mirrorMsgs) "nicht über den Weg des Seitenaufrufs"
-            let after, cmd, _ = update (AccountsRefreshed (0, Ok accountsView)) afterMirror
+            let afterMirror, _, _ = update RefreshAccounts model
+            let after, cmd, _ = update (AccountsRefreshed (afterMirror.AccountsGeneration, Ok accountsView)) afterMirror
             Expect.equal after.Entries model.Entries "dieselben Zeilen, kein Skeleton"
             Expect.equal after.Selection model.Selection "die Auswahl bleibt"
             Expect.isTrue after.SelectionMode "der Auswahl-Modus bleibt"
@@ -786,7 +783,7 @@ let rec private send (msg: Msg) (world: World) : World =
     | RefreshAccounts ->
         let started, reply = Components.Ledger.State.startAccountsRefresh world.Model
         send (reply (Ok accountsView)) { world with Model = started }
-    | LoadBalances | LoadMirrorStatus | LoadLenaFlagSettings -> world
+    | LoadBalances | LoadLenaFlagSettings -> world
     | _ ->
         let model', cmd, _ = update msg world.Model
         dispatched cmd |> List.fold (fun w m -> send m w) { world with Model = model' }
@@ -802,7 +799,7 @@ let private applyStep (world: World) (step: Step) : World =
     | StartRefresh -> send RefreshEntries world
     | ChangeFilter -> send ToggleOnlyNeedsReview world
     | LoadMore -> send LoadMoreEntries world
-    | SecondMirror -> send (MirrorFinished (Ok summary)) world
+    | SecondMirror -> send RefreshAccounts world
     | DeleteRow -> send (EntryDeleteFinished (idOf 5, Ok ())) world
     | AnswerLoadMore ->
         match world.Pending |> List.tryFind (function PagePending (q, _, _) -> q.Page > 0 | _ -> false) with
