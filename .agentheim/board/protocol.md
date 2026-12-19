@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-19 14:05 -- Review-Lauf: infrastructure-gc8t7, infrastructure-hmg3f, infrastructure-wjwqv
+
+**Type:** Review / Review-Lauf
+**Bereich:** 08e3337c..52df7761 (infrastructure-gc8t7, infrastructure-hmg3f, infrastructure-wjwqv)
+**Agents:** review-backend, review-frontend, review-tests (review-design nicht, keine sichtbare Änderung)
+**Funde:** behoben 5, verworfen 1, Rückfrage 0, Ticket 0
+**Commits:** 133efb93 f376854d 73b88504 ceafd9f4
+**Verworfen:** Footer-Match im Detail-Sheet auf dasselbe Tupel wie der Inhalt umstellen (review-frontend): Bool-Guards ohne Zugriff sind nach der Rule erlaubt, nur Kosmetik in einem großen Match
+**Verifikation:** VERIFY: PASS (dotnet 7825 grün, node 542 grün, dotnet build, npm run build, guard:classes, guard:tokens grün)
+
+---
+
 ## 2026-12-19 13:55 -- Task verified and completed: infrastructure-wjwqv - "`IsSome` plus `.Value` und ausgelagerte Guards im Client durch Pattern Matching ersetzen"
 
 **Type:** Work / Task completion
