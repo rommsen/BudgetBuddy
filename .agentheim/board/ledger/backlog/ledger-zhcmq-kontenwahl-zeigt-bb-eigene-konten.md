@@ -9,7 +9,7 @@ completed:
 depends_on: [ledger-fb961, design-system-001-styleguide]
 blocks: []
 tags: [kassenbuch, uebertrag, kontenwahl, frontend]
-related_adrs: [0118, 0117, 0013, 0113]
+related_adrs: [0119, 0118, 0117, 0013, 0113]
 related_research: []
 prior_art: [ledger-fb961, ledger-r1w23]
 ---
@@ -33,3 +33,6 @@ Damit `ledger-tfcyr` (Glattziehen) den Übertrag vom Extra-Konto ins Geldmarkt-E
 
 ## Notes
 Grundlage: ADR 0118 (Übertragsziel ist die Kassenbuch-Konto-Id), ADR 0117. Keine echten Daten in Code, Tests, Fixtures oder Doku (Repo öffentlich). Zählung Produktion 2026-12-19: kein Übertragsziel ohne Konto im Zustand.
+
+### Nach dem YNAB-Rückbau (ADR 0119)
+„Reihenfolge der gespiegelten Konten unverändert“ heißt dann: eingefrorene `ynab_position`, BB-eigene Konten dahinter nach Name. Der Rückgabetyp `YnabAccount` von `getBudgetAccounts` bleibt als Namensrest (ADR 0119 Punkt 7).

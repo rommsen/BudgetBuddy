@@ -1,0 +1,40 @@
+---
+id: ynab-sync-h9s8f
+title: "YNAB-Rückbau 5: YNAB-Code löschen und den Kontext ynab-sync stilllegen. YnabClient, YnabTarget und Live-Tests entfernen, Netzwächter auf Comdirect und ING umstellen, Doku, Context-Map, Regeln und Standards ohne YNAB als laufendes System"
+status: backlog
+type: refactor
+context: ynab-sync
+created: 2026-12-19
+completed:
+depends_on: [budgeting-tehy1]
+blocks: []
+tags: [ynab-rückbau, doku]
+related_adrs: [0119, 0112, 0106, 0012]
+related_research: []
+prior_art: []
+---
+## Why
+Nach den Rückbau-Tasks 1 bis 4 hat `YnabClient.fs` (2815 Zeilen) keinen Aufrufer mehr und `YnabTarget.fs` nur noch Reste.
+
+## What
+- Gelöscht werden `YnabClient.fs`, `YnabTarget.fs` (samt `WithoutYnabText`), YnabClientTests, YnabTargetTests, YnabIntegrationTests, `scripts/test-ynab.fsx` samt Abschnitt in `scripts/README.md`.
+- Die Zeile `without_ynab_since` wird einmalig aus `settings` gelöscht.
+- NetworkCallGuardTests: Netz-Module und Gegenbeweise auf Comdirect und ING umstellen; das Host-Muster für YNAB bleibt als Verbot.
+- Doktrin und Standards: `.claude/rules/test-doctrine.md` Punkt 12, 14 und das Vorbild in Punkt 18, `semantic-messaging.md`, `standards/backend/overview.md`, `standards/frontend/styleguide.md`.
+- `context-map.md` (Pipeline und Abschnitt ynab-sync), `vision.md` (Projektion und Fallback), ynab-sync-README als „stillgelegt seit …, ADR 0119“.
+- Kann-Sammlung ynab-sync-k9r4v auflösen: was noch gilt, zieht um (Leaks in `save_sync_settings`/`save_lena_flag_color` nach infrastructure, Select mit geschlossenem Konto in der Karte „Konten“ nach ledger), der Rest ist erledigt oder gegenstandslos.
+- CLAUDE.md-Abschnitte zu YNAB: nur nach Romans Freigabe des konkreten Diffs.
+
+## Acceptance criteria
+- [ ] `grep -rn "YnabClient\|YnabTarget" src/` ist leer; kein Code ruft `api.ynab.com`/`api.youneedabudget.com`, NetworkCallGuardTests meldet einen Verstoß mit Gegenbeweis.
+- [ ] SettingsSecretsTests, RemotingPipelineTests und RemotingEndpointNegativeTests grün und nicht gelöscht.
+- [ ] Nach dem Start fehlt `without_ynab_since` in `settings`, ein zweiter Start ändert nichts.
+- [ ] Keine README, keine Regel und kein Standard beschreibt YNAB als laufendes System; Herkunft „YNAB-Spiegel“ und „Roman in YNAB“ ist als Historie beschrieben.
+- [ ] CLAUDE.md nur mit dem von Roman freigegebenen Diff geändert. [human-eye]
+- [ ] `./verify.sh` endet mit `VERIFY: PASS`; `npm run test:sweeps` grün.
+
+## Notes
+Deploy: löscht eine Zeile aus `settings`, vorher `scripts/backup-db.sh backup` (nur auf Romans Auftrag).
+
+## Grundsatz (gilt für alle fünf Rückbau-Tasks)
+Der Rückbau ändert kein Verhalten außer dem Wegfall von YNAB-Wörtern und toten Knöpfen: Seit dem 14.12. gibt `YnabTarget.explain` nie ein Ziel (`src/Server/YnabTarget.fs:49`), jeder Weg mit YNAB-Ziel ist in der Produktion tot. Memo-Kürzung, Zukunftsfilter des Imports, Sortierung der Konten, Bob-Vertrag und Bob-Grenzen (ADR 0068) bleiben. Gespeicherte Ereignisse bleiben dekodier- und anwendbar (ADR 0013 Punkt 7), Tabellen und Spalten bleiben (kein Drop), Typ- und Tabellennamen mit `Ynab` werden nicht umbenannt (ADR 0119 Punkt 7). Tests, die nur den YNAB-Weg prüfen, fallen im selben Schritt; gemischte Tests verlieren ihren Teil „mit Ziel“; Pflichttests (RemotingPipelineTests, RemotingEndpointNegativeTests, NetworkCallGuardTests, SettingsSecretsTests) werden angepasst, nicht gelöscht. Die fünf Tasks laufen nacheinander (`Api.fs` und `Ledger/CommandHandlers.fs` stecken in mehreren). Quelle: Bestandsaufnahme des Orchestrators vom 2026-12-19 (Fundstellen mit Zeilen dort und unten).

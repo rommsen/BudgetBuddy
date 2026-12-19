@@ -6,10 +6,10 @@ type: refactor
 context: ledger
 created: 2026-12-19
 completed:
-depends_on: [ledger-bvrw9]
+depends_on: [ledger-bvrw9, ledger-cmd1j]
 blocks: []
 tags: [kassenbuch, split, uebertrag, migration, upcaster, backend]
-related_adrs: [0118, 0117, 0013, 0113]
+related_adrs: [0119, 0118, 0117, 0013, 0113]
 related_research: []
 prior_art: [ledger-fb961, ledger-r1w23]
 ---
@@ -33,3 +33,6 @@ Ohne diesen Schritt bleibt die Split-Zeile der letzte Ort mit YNAB-Schlüssel im
 
 ## Notes
 Grundlage: ADR 0118 (Übertragsziel ist die Kassenbuch-Konto-Id), ADR 0117. Keine echten Daten in Code, Tests, Fixtures oder Doku (Repo öffentlich). Zählung Produktion 2026-12-19: kein Übertragsziel ohne Konto im Zustand.
+
+### Nach dem YNAB-Rückbau (ADR 0119, vor dem Bau einarbeiten)
+Mit ledger-cmd1j (Kassenbuch ohne YNAB) entfallen: im What der Satz „Der Push rechnet für Split-Payees zurück, solange YNAB-Code existiert“, das Kriterium „Split-Push mit Übertragszeile auf ein gespiegeltes Konto sendet denselben YNAB-Payload wie vorher“, das Umschlüsseln im Spiegel (`ObservedSplitTransfer`, `linkSplitTransferCounterparts`). „Eigener Split-Typ mit YNAB-Id für banking-import“ wird zu „alte `review_steps` bleiben lesbar“. Es bleiben Diskriminator `ledgerTransfer`, Upcaster für `transfer`, Umschlüsselung von `splits` und `categorization_write_back_failure`, Split-Index, Replay-Test, `DO.splitTransferLines` auf `LedgerAccountId`.

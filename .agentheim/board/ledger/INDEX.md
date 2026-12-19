@@ -10,7 +10,7 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 11
+- **Backlog:** 12
 - **Todo:** 0
 - **Doing:** 0
 - **Done:** 203
@@ -68,6 +68,7 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
+- **ledger-cmd1j** — "YNAB-Rückbau 3: Kassenbuch ohne YNAB. Spiegel, Push, Rückschreibung, „Erneut senden“, „wartet auf YNAB“ und Weichen mit YNAB-Ziel entfernen, die Wege ohne Ziel werden der einzige Weg, Bob ohne Push mit unverändertem Vertrag" (refactor) — `backlog/ledger-cmd1j-kassenbuch-ohne-ynab.md`
 - **ledger-zhcmq** — "Kontenwahl für Überträge zeigt offene BB-eigene Konten im Budget: neue Lesesicht aus den Kassenbuch-Konten für Detail-Picker, Split-Editor und Neue Buchung, gespiegelte Konten in unveränderter Reihenfolge" (feature) — `backlog/ledger-zhcmq-kontenwahl-zeigt-bb-eigene-konten.md`
 - **ledger-pjqs6** — "Split-Übertragszeile auf Kassenbuch-Konto-Id: neuer Diskriminator ledgerTransfer, alte Form transfer per Upcaster, Umschlüsselung der Split-JSON und des Split-Index, eigener YNAB-Split-Typ für banking-import" (refactor) — `backlog/ledger-pjqs6-split-uebertragszeile-auf-kassenbuch-konto-id.md`
 - **ledger-fb961** — "Ein BB-eigenes Konto kann Übertragsziel sein: Zielschlüssel von Übertrag, Split-Übertragszeile und Gegenbuchung wird die Kassenbuch-Konto-Id" (feature) — `backlog/ledger-fb961-bb-eigenes-konto-als-uebertragsziel.md`

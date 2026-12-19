@@ -10,7 +10,7 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 6
+- **Backlog:** 7
 - **Todo:** 0
 - **Doing:** 0
 - **Done:** 43
@@ -59,6 +59,7 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
+- **banking-import-h71zn** — "YNAB-Rückbau 2: Import ohne YNAB-Code. ImportId, Memo mit Referenz, Payee und Zukunftsfilter aus YnabClient in ein BB-Modul, Push, ImportingToYnab und NotInYnab aus dem Abruf entfernen, tote YNAB-Duplikatprüfung löschen" (refactor) — `backlog/banking-import-h71zn-import-ohne-ynab-code.md`
 - **banking-import-krjey** — "Spike: Consors-Depot-Sonde mit Roman und der Consors-App klärt, ob die Consorsbank HKWPD und HKWDU anbietet und wie oft eine TAN nötig ist" (spike) — `backlog/banking-import-krjey-consors-depot-sonde.md`
 - **banking-import-rrvwj** — "Depotabruf im Abruflauf: nach den ING-Konten je gewähltem Depot HKWPD, Depotbestand je Tag an das Kassenbuch, Summe der Positionswerte als Bankstand der Depot-Konten" (feature) — `backlog/banking-import-rrvwj-depotabruf-im-abruflauf.md`
 - **banking-import-h6qw5** — "Depot in der Karte ING der Einstellungen wählen: Block „Depots“ mit den Depots aus der Kontenliste, Depotnummer maskiert" (feature) — `backlog/banking-import-h6qw5-depot-in-den-ing-einstellungen.md`
