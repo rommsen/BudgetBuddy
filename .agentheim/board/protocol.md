@@ -5,6 +5,51 @@ Newest entries on top.
 
 ---
 
+## 2026-12-19 15:23 -- Modeling / Captured: ynab-sync-h9s8f - "YNAB-Rückbau 5: YNAB-Code löschen und den Kontext ynab-sync stilllegen. YnabClient, YnabTarget und Live-Tests entfernen, Netzwächter auf Comdirect und ING umstellen, Doku, Context-Map, Regeln und Standards ohne YNAB als laufendes System"
+
+**Type:** Modeling / Capture
+**BC:** ynab-sync
+**Filed to:** backlog
+**Summary:** YNAB-Rückbau nach ADR 0119 (Bestandsaufnahme 2026-12-19).
+
+---
+
+## 2026-12-19 15:23 -- Modeling / Captured: budgeting-tehy1 - "YNAB-Rückbau 4: Budget ohne YNAB. Zweig WithYnab, Rahmen und Monat aus YNAB, Vergleich mit YNAB, Targets nach YNAB, Übernahme- und Referenz-Dienst, Kategorie-Port nach YNAB und Filter „ausgeblendet“ entfernen; Stand, Monatsfenster und Anker bleiben lesbar"
+
+**Type:** Modeling / Capture
+**BC:** budgeting
+**Filed to:** backlog
+**Summary:** YNAB-Rückbau nach ADR 0119 (Bestandsaufnahme 2026-12-19).
+
+---
+
+## 2026-12-19 15:23 -- Modeling / Captured: ledger-cmd1j - "YNAB-Rückbau 3: Kassenbuch ohne YNAB. Spiegel, Push, Rückschreibung, „Erneut senden“, „wartet auf YNAB“ und Weichen mit YNAB-Ziel entfernen, die Wege ohne Ziel werden der einzige Weg, Bob ohne Push mit unverändertem Vertrag"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** YNAB-Rückbau nach ADR 0119 (Bestandsaufnahme 2026-12-19).
+
+---
+
+## 2026-12-19 15:23 -- Modeling / Captured: banking-import-h71zn - "YNAB-Rückbau 2: Import ohne YNAB-Code. ImportId, Memo mit Referenz, Payee und Zukunftsfilter aus YnabClient in ein BB-Modul, Push, ImportingToYnab und NotInYnab aus dem Abruf entfernen, tote YNAB-Duplikatprüfung löschen"
+
+**Type:** Modeling / Capture
+**BC:** banking-import
+**Filed to:** backlog
+**Summary:** YNAB-Rückbau nach ADR 0119 (Bestandsaufnahme 2026-12-19).
+
+---
+
+## 2026-12-19 15:23 -- Modeling / Captured: ynab-sync-km6rx - "YNAB-Rückbau 1: Einstellungen und Client ohne YNAB. Konten und Kategorien aus YnabApi in ein BB-Interface, Token, Budget, Umschalten und „ohne YNAB“ aus Vertrag, Server und Client entfernen, Fixtures auf den Stand ohne YNAB"
+
+**Type:** Modeling / Capture
+**BC:** ynab-sync
+**Filed to:** backlog
+**Summary:** YNAB-Rückbau nach ADR 0119 (Bestandsaufnahme 2026-12-19).
+
+---
+
 ## 2026-12-19 14:06 -- Work session ended
 
 **Type:** Work / Session end

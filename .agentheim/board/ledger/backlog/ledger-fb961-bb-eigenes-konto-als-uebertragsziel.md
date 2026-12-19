@@ -6,10 +6,10 @@ type: feature
 context: ledger
 created: 2026-12-18
 completed:
-depends_on: [ledger-pjqs6]
+depends_on: [ledger-pjqs6, ledger-cmd1j]
 blocks: []
 tags: [kassenbuch, uebertrag, bb-eigen, konto, backend]
-related_adrs: [0118, 0117, 0016]
+related_adrs: [0119, 0118, 0117, 0016]
 related_research: [depots-neben-budget-2026-12-18, consors-depot-und-kursquellen-2026-12-18]
 prior_art: [ledger-d3p7v]
 ---
@@ -66,3 +66,6 @@ Romans Dreiteilung (Zustand und Migration, Befehle und Ereignisse, Kontenwahl) g
 keine Abbildung kennt; Zustand und Ereignisse ziehen gemeinsam um (Schritt 1 und 2). Roman hat den Schnitt in vier
 Schritte am 2026-12-19 freigegeben, ADR 0118. Korrektur am alten What-Text: `TransferCounterpartMovedInBb` trägt schon
 die Kassenbuch-Id.
+
+### Nach dem YNAB-Rückbau (ADR 0119, vor dem Bau einarbeiten)
+Mit ledger-cmd1j (Kassenbuch ohne YNAB) entfallen: im Titel „mit aktivem YNAB-Ziel abgelehnt“, im What der Punkt zur Ablehnung mit YNAB-Ziel samt Kriterium, die Kriterien „wird nie gepusht“, „bekommt nie eine YNAB-Verknüpfung“, „gilt nie als offene Erfassung“. Der Zweig „mit Ziel“ in `setEntryTransfer`, `transferAccountsOf` und `VAL.checkTransferTarget` gibt es dann nicht mehr; nur `checkTransferTargetInLedger` wird auf die Id umgestellt. `ynabAccountIdsOf` und `loadYnabAccountIds` entfallen, die Sicht trägt direkt die Kassenbuch-Id. Import- und Quick-Add-Konto bleiben als YNAB-Id-Einstellung, aufgelöst über `ledger_accounts`.
