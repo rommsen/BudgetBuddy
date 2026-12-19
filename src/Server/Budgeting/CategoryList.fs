@@ -694,8 +694,8 @@ let seedOn (conn: SqliteConnection) : unit =
 
 /// Der Upsert des Spiegel-Laufs (ynab-sync-f21nv, Review): prüft in derselben Transaktion, ob BB ohne YNAB läuft, und
 /// schreibt dann nichts. Ein Lauf, der sein Ziel vor dem Umschalten aufgelöst hat, schreibt YNABs Merkmal
-/// „ausgeblendet“ so nicht wieder. Der Spiegel schreibt unter `WriteGuard`, das Umschalten seine Transaktion ebenso
-/// (`Categories.leaveYnabInListWith`), beide Prüfungen sehen also einen festen Stand. Ohne Tabelle `settings` gilt
+/// „ausgeblendet“ so nicht wieder. Der Spiegel schreibt unter `WriteGuard`, das Umschalten schrieb seine Transaktion
+/// ebenso (bis ynab-sync-km6rx), beide Prüfungen sahen also einen festen Stand. Ohne Tabelle `settings` gilt
 /// „mit YNAB“. `false`, wenn nichts geschrieben wurde.
 let upsertUnlessWithoutYnabOn (conn: SqliteConnection) (rows: ListedGroup list * ListedCategory list) : bool =
     if conn.State <> Data.ConnectionState.Open then

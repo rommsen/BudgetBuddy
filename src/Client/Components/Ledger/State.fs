@@ -2311,14 +2311,14 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 (fun balances -> BalancesLoaded (generation, Ok balances))
                 (fun ex -> BalancesLoaded (generation, Error ex.Message))
         // Geladene Stände bleiben stehen, bis die neuen da sind (wie die Kategorien, ledger-kwwxz):
-        // sonst flackern nach "Jetzt spiegeln" alle Kontostände zu Platzhaltern. Ein Hinweis auf ein
+        // sonst flackern nach „Abrufen“ alle Kontostände zu Platzhaltern. Ein Hinweis auf ein
         // gescheitertes Nachladen bleibt bis zur Antwort stehen.
         let balances =
             match model.Balances with
             | Success _ -> model.Balances
             | _ -> Loading
         // Der Bankvergleich (ledger-j7ke3) hängt an denselben Buchungen wie die Stände und lädt deshalb mit ihnen:
-        // mit dem Kassenbuch, nach „Abrufen“, nach „Jetzt spiegeln“ und nach jeder Änderung einer Buchung. Ebenso die
+        // mit dem Kassenbuch, nach „Abrufen“ und nach jeder Änderung einer Buchung. Ebenso die
         // Monatssummen und die Abrufläufe der Übersicht im Panel (ledger-rd7gb).
         { model with Balances = balances; BalancesGeneration = generation },
         Cmd.batch [ cmd; Cmd.ofMsg LoadBankComparison; loadMonthFlowCmd; Cmd.ofMsg LoadSyncHistory ],

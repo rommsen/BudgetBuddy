@@ -1,7 +1,6 @@
 /// Die Kassenbuch-Seite (ledger-q5w9c, seitenweise Liste und Kontostaende-Leiste
 /// ledger-b1xwe): Kontostaende oben, darunter die Buchungsliste eines Kontos oder
-/// aller Konten, mit Herkunfts-Badge, Historie je Buchung und dem manuellen
-/// "Jetzt spiegeln".
+/// aller Konten, mit Herkunfts-Badge und Historie je Buchung.
 ///
 /// Ausschliesslich Design-System-Komponenten und Tokens (Styleguide-Gate
 /// `design-system-001`); keine Inline-Farben, kein selbstgebautes Overlay — die
@@ -948,7 +947,7 @@ let private balancesNoticeView
     |> Option.map (fun n -> ErrorDisplay.cardCompactWith n.RetryLabel n.Text (Some (fun () -> dispatch n.Retry)))
 
 /// Ein Zeitpunkt kurz in Ortszeit (Berlin auf Romans Geräten, die Tests laufen mit `TZ=Europe/Berlin`): „heute 21:30“,
-/// „gestern 21:30“, sonst „03.10. 21:30“. Der Formatierer für „Gespiegelt …“ und den Bankvergleich (ledger-j7ke3).
+/// „gestern 21:30“, sonst „03.10. 21:30“. Der Formatierer für „Abgerufen …“ und den Bankvergleich (ledger-j7ke3).
 let dayTimeText (today: DateTime) (at: DateTime) : string =
     let local = at.ToLocalTime()
     let day =
@@ -3131,7 +3130,7 @@ let private entryList
             (Some (fun () -> dispatch LoadEntries))
 
     | Success [] when emptyListKind model.OnlyNeedsReview model.Filters = EmptyListKind.AllReviewed ->
-        // Nach dem letzten Prüfen fehlt nichts: kein "Jetzt spiegeln" (ledger-v9rq3).
+        // Nach dem letzten Prüfen fehlt nichts, eine Aktion gibt es hier nicht (ledger-v9rq3).
         let scope = accountScopeText accounts model.SelectedFilter
         // Eine Aufgabenliste, die leer ist, weil alles erledigt ist (§5 Card, ledger-ef068).
         Card.allDone "ledger-all-reviewed" "Alles geprüft" (allReviewedText scope)
@@ -3557,7 +3556,7 @@ type BankComparisonDisplay =
 
 /// Der Bankvergleich im Kopf: nur bei einem gewählten Konto mit Bankstand und geladenem Vergleich. „Alle Konten“, ein
 /// Konto ohne Bankstand, ein laufender oder gescheiterter Abruf: nichts. Die Differenz trägt immer ein Vorzeichen, die
-/// Beträge stehen wie im übrigen Kassenbuch (`Money.formatAmountText`), der Zeitpunkt wie „Gespiegelt …“ (`dayTimeText`).
+/// Beträge stehen wie im übrigen Kassenbuch (`Money.formatAmountText`), der Zeitpunkt wie „Abgerufen …“ (`dayTimeText`).
 let bankComparisonDisplay
     (today: DateTime)
     (comparisons: RemoteData<BankComparisonView list>)

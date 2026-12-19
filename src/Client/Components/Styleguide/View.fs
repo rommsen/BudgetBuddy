@@ -299,7 +299,7 @@ let private buttonSection =
                     Button.view { Button.defaultProps with Text = "Speichern"; Variant = Button.Primary; KeepsFocus = true }
                 ]
                 subTitle "Werkzeuge im Kopf: Symbol am Handy, Text ab md"
-                note "headTool (budgeting-hv4t8, Skizze Budget-Kopf): ab md 36 px hoch, Radius 8 px, ohne Fläche, Hover surface-hover, ab 1280 px Symbol in text-secondary und Text 14 px in text-primary mit 6 px Abstand, darunter nur das Symbol; am Handy nur das Symbol mit 48 × 48 px. Der Name (aria-label) enthält den sichtbaren Text, title trägt ihn für die Maus, Monatserster trägt aria-expanded. Historie, „Kategorien verwalten“ (ohne YNAB) und Monatserster im Kopf der Budget-Seite."
+                note "headTool (budgeting-hv4t8, Skizze Budget-Kopf): ab md 36 px hoch, Radius 8 px, ohne Fläche, Hover surface-hover, ab 1280 px Symbol in text-secondary und Text 14 px in text-primary mit 6 px Abstand, darunter nur das Symbol; am Handy nur das Symbol mit 48 × 48 px. Der Name (aria-label) enthält den sichtbaren Text, title trägt ihn für die Maus, Monatserster trägt aria-expanded. Historie, „Kategorien verwalten“ und Monatserster im Kopf der Budget-Seite."
                 row [
                     Html.div [
                         prop.custom ("data-testid", "styleguide-head-tools")
@@ -652,7 +652,7 @@ let private cardSection =
                     (Some (Button.primary "Sync starten" ignore))
                 Html.div [
                     prop.className "max-w-[208px]"
-                    prop.children [ Card.emptyStateCompact "Keine Konten" "Konten erscheinen hier nach dem ersten Spiegeln." ]
+                    prop.children [ Card.emptyStateCompact "Keine Konten" "Im Kassenbuch steht noch kein Konto." ]
                 ]
                 Html.div [
                     prop.className "max-w-sm"
@@ -1520,7 +1520,7 @@ let private iconsSection =
                 ]
                 row [ Icons.pause Icons.Row Icons.Default; Icons.spinnerArc Icons.Row Icons.Default ]
                 caption "Icons.pause und Icons.spinnerArc in der Größe Row (20 px am Handy, 16 px ab md): Pause-Symbol in der Vorschau Targets anwenden und sein Lauf (Button.rowIconAction)"
-                caption "Icons.sync (zwei Kreispfeile) heißt „Jetzt spiegeln“, Icons.fetch (Pfeil nach unten in eine Ablage) heißt „Abrufen“, der Comdirect-Abruf mit Push-TAN"
+                caption "Icons.sync (zwei Kreispfeile) heißt „Aktualisieren“ (Kopf der Einstellungen) und steht an der Zahl der Syncs, Icons.fetch (Pfeil nach unten in eine Ablage) heißt „Abrufen“, der Comdirect-Abruf mit Push-TAN"
                 caption "Icons.pin (Umriss, nicht angepinnt) und Icons.pinSolid (gefüllt, angepinnt, im Akzent): Kategorie-Detail und Block „Angepinnt“"
                 caption "Icons.tag (Etikett) heißt „Kategorien“: Knopf „Kategorien verwalten“ im Kopf der Budget-Seite"
                 caption "Icons.idCard (Ausweis) heißt „Steckbriefe“: groß über „Noch kein Steckbrief“ auf der leeren Seite"
@@ -2981,13 +2981,13 @@ let private navigationSection =
                     None
                     [ PageHeader.iconButton "Abrufen" Icons.fetch ignore
                       PageHeader.iconButton "Einstellungen" Icons.gear ignore ]
-                subTitle "Symbolknopf mit Laufzustand (iconButtonBusy, „Jetzt spiegeln“ im Kassenbuch, daneben „Abrufen“ wie im Kopf am Handy)"
+                subTitle "Symbolknopf mit Laufzustand (iconButtonBusy, heute ohne Aufrufer in den Seiten; daneben „Abrufen“ wie im Kopf am Handy)"
                 Html.div [
                     prop.className "flex items-center gap-2"
                     prop.children [
                         PageHeader.iconButton "Abrufen" Icons.fetch ignore
-                        PageHeader.iconButtonBusy "Jetzt spiegeln" Icons.sync false ignore
-                        PageHeader.iconButtonBusy "Jetzt spiegeln (läuft)" Icons.sync true ignore
+                        PageHeader.iconButtonBusy "Aktualisieren" Icons.sync false ignore
+                        PageHeader.iconButtonBusy "Aktualisieren (läuft)" Icons.sync true ignore
                     ]
                 ]
                 subTitle "Kopf einer Unterseite"
