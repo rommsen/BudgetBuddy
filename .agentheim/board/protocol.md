@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-19 08:20 -- Review-Lauf: banking-import-g8j9q, budgeting-wbvzn, ledger-k4v9p
+
+**Type:** Review / Review-Lauf
+**Bereich:** 7c21dec5..ea68e6e7 (banking-import-g8j9q, budgeting-wbvzn, ledger-k4v9p)
+**Agents:** review-backend, review-tests
+**Funde:** behoben 9, verworfen 2, Rückfrage 0, Ticket 0, Kann-Sammlung 3
+**Behoben:** Grenze doppelt berechnet (outsideBudgetAccountIds nach Ledger.Domain), Kandidaten-SQL lud in der Produktion jeden Übertrag ohne Kategorie (jetzt nur mit Konto außerhalb, Test auf Persistenz-Ebene), vier Funktionen nur mit Testaufrufern gelöscht, Kommentar zur Vorrangregel der Gegenseite, Regex des MT535-Lesers auf Modulebene, fehlende Tests für Verlauf und Detail einer Kategorie (Zugang von außerhalb), wertlose Prüfung categoryShare gelöscht, Jahr 2061 doppelt belegt (LedgerBudgetAxisTests jetzt 2064), dazu zwei veraltete Doc-Kommentare in Budgeting/QueryHandlers.fs und die README-Sätze dazu
+**Kann-Sammlung:** ledger (loadAccounts je Anfrage mehrfach), banking-import (collect kopiert, positionOf verschachtelt)
+**Commits:** 6ce61ea6, e8880a86
+**Verworfen:** Helfer für zwei Monatssummen (wenig Ersparnis); Gegenbeweis-Zeile im Strukturwächter löschen (Nachbarzeilen folgen demselben Muster)
+**Verifikation:** VERIFY: PASS (dotnet 7785 grün, node 465 grün, Browser-Tests außer [fable] übersprungen)
+
+---
+
 ## 2026-12-19 08:06 -- Task verified and completed: ledger-k4v9p - "Salden je Monatsende (Kontrollsumme) ohne Konten außerhalb des Budgets"
 
 **Type:** Work / Task completion
