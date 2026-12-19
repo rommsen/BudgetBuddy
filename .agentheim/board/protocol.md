@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-19 13:32 -- Batch started: [infrastructure-hmg3f, infrastructure-wjwqv, infrastructure-gc8t7]
+
+**Type:** Work / Batch start
+**Tasks:** infrastructure-hmg3f - Partielle Zugriffe im Server durch Pattern Matching ersetzen, wo der Guard nicht am Zugriff steht, infrastructure-wjwqv - "`IsSome` plus `.Value` und ausgelagerte Guards im Client durch Pattern Matching ersetzen", infrastructure-gc8t7 - Rule für partielle Zugriffe, auf die review-backend und review-frontend verweisen, damit Worker sie vermeiden und Reviews sie melden
+**Parallel:** scoped — builder named 3 ids; dispatching all 3 this wave (cap 3)
+
+---
+
 ## 2026-12-19 13:25 -- Modeling / Promoted: infrastructure-gc8t7 - Rule für partielle Zugriffe, auf die review-backend und review-frontend verweisen, damit Worker sie vermeiden und Reviews sie melden
 
 **Type:** Modeling / Promote

@@ -11,20 +11,20 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 4
-- **Todo:** 3
-- **Doing:** 0
+- **Todo:** 0
+- **Doing:** 3
 - **Done:** 68
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **infrastructure-gc8t7** — Rule für partielle Zugriffe, auf die review-backend und review-frontend verweisen, damit Worker sie vermeiden und Reviews sie melden (chore) — `todo/infrastructure-gc8t7-review-agents-partielle-zugriffe.md`
-- **infrastructure-wjwqv** — "`IsSome` plus `.Value` und ausgelagerte Guards im Client durch Pattern Matching ersetzen" (chore) — `todo/infrastructure-wjwqv-partielle-zugriffe-client.md`
-- **infrastructure-hmg3f** — Partielle Zugriffe im Server durch Pattern Matching ersetzen, wo der Guard nicht am Zugriff steht (chore) — `todo/infrastructure-hmg3f-partielle-zugriffe-server.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **infrastructure-gc8t7** — Rule für partielle Zugriffe, auf die review-backend und review-frontend verweisen, damit Worker sie vermeiden und Reviews sie melden (chore) — `doing/infrastructure-gc8t7-review-agents-partielle-zugriffe.md`
+- **infrastructure-wjwqv** — "`IsSome` plus `.Value` und ausgelagerte Guards im Client durch Pattern Matching ersetzen" (chore) — `doing/infrastructure-wjwqv-partielle-zugriffe-client.md`
+- **infrastructure-hmg3f** — Partielle Zugriffe im Server durch Pattern Matching ersetzen, wo der Guard nicht am Zugriff steht (chore) — `doing/infrastructure-hmg3f-partielle-zugriffe-server.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
