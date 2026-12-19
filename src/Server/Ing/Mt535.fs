@@ -144,10 +144,11 @@ let private label (tag: string) (qualifier: string) = $":{tag}::{qualifier}"
 // Werte
 // ============================================
 
+let private numberPattern = Regex(@"^(N?)(\d+)(,(\d*))?$", RegexOptions.Compiled)
+
 /// Zahl im SWIFT-Format: Komma als Dezimaltrenner, auch ohne Nachkommastellen (`1,`), ohne Tausendertrenner.
 let private numberOf (text: string) : decimal option =
-    let pattern = Regex(@"^(N?)(\d+)(,(\d*))?$")
-    let m = pattern.Match(text.Trim())
+    let m = numberPattern.Match(text.Trim())
     if not m.Success then None
     else
         let digits = m.Groups[2].Value + "." + (if m.Groups[4].Value = "" then "0" else m.Groups[4].Value)
@@ -155,9 +156,11 @@ let private numberOf (text: string) : decimal option =
         | true, value -> Some(if m.Groups[1].Value = "N" then -value else value)
         | _ -> None
 
+let private moneyPattern = Regex(@"^(N?)([A-Z]{3})(\d+(,\d*)?)$", RegexOptions.Compiled)
+
 /// `<Währung><Betrag>`, etwa `EUR101,23`; ein führendes `N` vor der Währung macht den Betrag negativ.
 let private moneyOf (text: string) : Money option =
-    let m = Regex.Match(text.Trim(), @"^(N?)([A-Z]{3})(\d+(,\d*)?)$")
+    let m = moneyPattern.Match(text.Trim())
     if not m.Success then None
     else
         numberOf m.Groups[3].Value
@@ -217,12 +220,14 @@ let isValidIsin (isin: string) : bool =
             |> Array.sum
         sum % 10 = 0
 
+let private costPricePattern = Regex(@"^\d(\d+(,\d*)?)\+([A-Z]{3})", RegexOptions.Compiled)
+
 /// Einstandskurs aus `:70E::HOLD`: die zweite Zeile ist `<Kennziffer><Kurs>+<Währung>`, etwa `2100,5+EUR` für eine
 /// Kennziffer 2 und einen Kurs von 100,5. Eine andere Form ist kein Fehler, der Einstand bleibt dann leer.
 let private costPriceOf (field: Field) : Money option =
     match field.Lines with
     | _ :: second :: _ ->
-        let m = Regex.Match(second.Trim(), @"^\d(\d+(,\d*)?)\+([A-Z]{3})")
+        let m = costPricePattern.Match(second.Trim())
         if not m.Success then None
         else numberOf m.Groups[1].Value |> Option.map (fun amount -> { Amount = amount; Currency = m.Groups[3].Value })
     | _ -> None
