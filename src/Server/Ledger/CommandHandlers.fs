@@ -4922,7 +4922,11 @@ let internal changeSplitsWith
                                                         // Die Änderung ist schon gespeichert: fehlt die Buchung beim
                                                         // Nachladen, bleibt sie in BB stehen, ohne Push.
                                                         match! reloadEntry entryId with
-                                                        | None -> return CategoryNotSent
+                                                        | None ->
+                                                            // Unter der Schreib-Sperre eine Anomalie: im Log auffindbar machen.
+                                                            let (EntryId id) = entryId
+                                                            eprintfn "Split-Push: Buchung %O nach dem Schreiben nicht nachladbar, nicht an YNAB gesendet" id
+                                                            return CategoryNotSent
                                                         | Some updated ->
                                                             return!
                                                                 pushSplitState
