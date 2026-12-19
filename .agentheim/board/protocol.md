@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-19 07:43 -- Task verified and completed: banking-import-g8j9q - "MT535 lesen: Depotbestand (Positionen mit ISIN, Stückzahl, Kurs, Kurszeitpunkt, Wert, Einstand) aus dem rohen Dokument der Bank"
+
+**Type:** Work / Task completion
+**Task:** banking-import-g8j9q - "MT535 lesen: Depotbestand (Positionen mit ISIN, Stückzahl, Kurs, Kurszeitpunkt, Wert, Einstand) aus dem rohen Dokument der Bank"
+**Summary:** MT535-Leser (Mt535.readParts) und judgeHoldings für den Depotbestand der ING, an allen Vertragsdateien holdings-*.json geprüft, ohne Aufrufer in der Produktion bis banking-import-rrvwj
+**Duration:** ca. 23m
+**Verification:** PASS (iteration 1)
+**Files changed:** 7
+**Tests added:** 23
+**ADRs written:** none
+
+---
+
 ## 2026-12-19 07:30 -- Modeling / Promoted: ledger-bvrw9 - "Einzelübertrag intern auf Kassenbuch-Konto-Id: neue Ereignisversionen, Upcaster für alte, einmalige Umschlüsselung von transfer_account_id, Platzhalter für verwaiste YNAB-Ziele, Spiegel schlüsselt beim Beobachten um"
 
 **Type:** Modeling / Promote

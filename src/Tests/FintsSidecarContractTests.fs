@@ -11,6 +11,7 @@ open System.Net.Http
 open Expecto
 open Shared.Domain
 open Server.Ing.FintsSidecarClient
+open Server.Ing.Mt535
 
 let private repoRoot =
     Directory.GetParent(Directory.GetParent(__SOURCE_DIRECTORY__).FullName).FullName
@@ -32,6 +33,14 @@ let private judgedByAccounts : (string * int * Result<IngBankAccount list, Sidec
       "error-502-timeout.json", 502, Error IngTimeout
       "error-502-dialog.json", 502, Error (IngDialogFailed [ "0010"; "3060" ])
       "error-503.json", 503, Error IngProductIdMissing ]
+
+/// Depotbestand (`/v1/holdings`, banking-import-vypb5): Status laut `fints-sidecar/README.md` und das erwartete
+/// Urteil. `holdings-ok.json` liest der MT535-Leser (banking-import-g8j9q) im eigenen Test unten.
+let private judgedByHoldings : (string * int * Result<byte[] list, SidecarError>) list =
+    [ "holdings-depot-unbekannt.json", 200, Error IngDepotNotFound
+      "holdings-abgelehnt.json", 200, Error (IngOrderRejected [ "9210" ])
+      "holdings-login-rejected.json", 200, Error (LoginRejectedAtDialog [ "9800"; "9942" ])
+      "holdings-timeout.json", 502, Error IngTimeout ]
 
 let private camtOf (name: string) =
     match judgeStatements 200 (contract name) with
@@ -55,10 +64,8 @@ let private handledFiles =
         yield! judgedByAccounts |> List.map (fun (name, _, _) -> name)
         "statements-ok.json"; "statements-3010-mit-daten.json"; "statements-mit-saldo.json"; "login-rejected-9xxx.json"
         "health-ok.json"; "health-503.json"
-        // Depotbestand (`/v1/holdings`, banking-import-vypb5): BB liest diese Dateien erst mit dem MT535-Leser aus
-        // banking-import-g8j9q, der sein Urteil dann hier einträgt.
-        "holdings-ok.json"; "holdings-depot-unbekannt.json"; "holdings-abgelehnt.json"; "holdings-login-rejected.json"
-        "holdings-timeout.json" ]
+        yield! judgedByHoldings |> List.map (fun (name, _, _) -> name)
+        "holdings-ok.json" ]
 
 /// Ein Handler, der jede Anfrage mit `status` und `body` beantwortet und sie festhält.
 type private FakeSidecar(status: HttpStatusCode, body: string) =
@@ -90,6 +97,40 @@ let contractTests =
             test $"Kontenliste: {name} mit HTTP {status} wird richtig eingeordnet" {
                 Expect.equal (judgeAccounts status (contract name)) expected name
             }
+
+        for name, status, expected in judgedByHoldings do
+            test $"Depotbestand: {name} mit HTTP {status} wird richtig eingeordnet" {
+                Expect.equal (judgeHoldings status (contract name)) expected name
+            }
+
+        test "Depotbestand: zwei MT535-Teile ergeben die Positionen beider Teile mit Stichtag und Gesamtwert" {
+            let parts = Expect.wantOk (judgeHoldings 200 (contract "holdings-ok.json")) "Teile"
+            let holdings =
+                match readParts parts with
+                | Ok holdings -> holdings
+                | Error e -> failtestf "MT535 nicht lesbar: %s" (describeError e)
+            let euro amount = Some { Amount = amount; Currency = "EUR" }
+            Expect.equal
+                holdings
+                { StatementTime = Some (PricedAt (DateTime(2026, 12, 18, 12, 0, 0)))
+                  Total = euro 1545.96m
+                  Positions =
+                    [ { Isin = "XX0000000010"; Wkn = Some "TEST01"; Name = "ERFUNDENER GELDMARKTFONDS Ä"
+                        Quantity = 12.345m; Price = Some (PriceAmount { Amount = 101.23m; Currency = "EUR" })
+                        MarketPlace = None; PriceTime = Some (PricedAt (DateTime(2026, 12, 18, 17, 30, 0)))
+                        Value = euro 1249.68m; CostPrice = euro 100.5m }
+                      { Isin = "XX0000000028"; Wkn = Some "TEST02"; Name = "ERFUNDENER WELTFONDS"
+                        Quantity = 3m; Price = Some (PriceAmount { Amount = 98.76m; Currency = "EUR" })
+                        MarketPlace = None; PriceTime = Some (PricedAt (DateTime(2026, 12, 18, 17, 30, 0)))
+                        Value = euro 296.28m; CostPrice = None } ] }
+                "Bestand aus der Vertragsdatei"
+            Expect.isNone (consistencyLogLine holdings) "Summe passt zum Gesamtwert"
+        }
+
+        test "Depotbestand: ein Teil, der kein Base64 ist, ergibt eine unlesbare Antwort" {
+            let body = (contract "holdings-ok.json").Replace("\"DQo6MTZSOkdFTkwNCjoyOEU6Mi9", "\"%%%DQo6MTZSOkdFTkwNCjoyOEU6Mi9")
+            Expect.equal (judgeHoldings 200 body) (Error (IngResponseInvalid (200, None))) "kein Base64"
+        }
 
         test "Umsätze: eine Antwort mit Auftrag ausgeführt liefert das CAMT-Dokument als Text" {
             let document = camtOf "statements-ok.json"

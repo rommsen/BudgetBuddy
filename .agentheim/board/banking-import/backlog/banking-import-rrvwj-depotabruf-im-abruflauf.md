@@ -26,6 +26,8 @@ Nach den ING-Konten je gewähltem Depot ein Aufruf `/v1/holdings`, nur nach eine
 - [ ] Live nur hinter `RUN_INTEGRATION_TESTS`.
 - [ ] Kein Bestand im Log.
 - [ ] `depotFound=false` mit einem 9xxx in `order` ist eine Ablehnung der Bank, kein unbekanntes Depot: BB meldet beides verschieden (Review-Fund zu banking-import-vypb5, Vertragsdatei `holdings-abgelehnt.json`).
+- [ ] Das Urteil über die Antwort fällt `FintsSidecarClient.judgeHoldings`, gelesen wird mit `Mt535.readParts` (beides aus banking-import-g8j9q); `IngDepotNotFound` und `IngOrderRejected` erscheinen im Lauf verschieden.
+- [ ] Liefert `Mt535.consistencyLogLine` einen Satz, schreibt der Lauf ihn ins Log (der Leser ist rein und loggt selbst nicht; Verifier-Hinweis zu banking-import-g8j9q).
 - [ ] `./verify.sh` endet mit `VERIFY: PASS`.
 
 ## Notes

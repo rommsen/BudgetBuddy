@@ -260,6 +260,7 @@ type private Continuation =
 let private continuationAfter (error: SidecarError) : Continuation =
     match error with
     | IngAccountNotFound
+    | IngDepotNotFound
     | IngOrderRejected _
     | IngUnreachable -> Continue
     | LoginRejectedAtDialog _
