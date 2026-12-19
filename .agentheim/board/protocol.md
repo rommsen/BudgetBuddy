@@ -5,6 +5,25 @@ Newest entries on top.
 
 ---
 
+## 2026-12-19 09:45 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** ca. 2h45m (zwei Wellen, Fortsetzung nach Handoff)
+**Completed:** 4 (first-try PASS: 3, re-dispatched: 1)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** banking-import-g8j9q: 1, budgeting-wbvzn: 3, ledger-k4v9p: 1, ledger-bvrw9: 1
+**Commits:** 12
+**Review-Läufe:** Welle 2 (review-backend, review-tests): 9 behoben, 2 verworfen, Kann-Sammlung 3, Commits 6ce61ea6 e8880a86; Welle 3 (review-backend, review-tests): 12 behoben, 2 verworfen, Commits c5ef0522 7bd559f2; zuletzt VERIFY: PASS (dotnet 7823, node 465)
+**Vision-conformance:** none — batch aligns with vision (Depots nach ADR 0117)
+**Batch mix:** 100% product-facing / 0% harness / 0% bookkeeping (4 tasks)
+**Carry-over:** design/skizzen/ledger-qj7tk/ uncommittet (Skizze wartet auf Romans Urteil)
+
+---
+
 ## 2026-12-19 09:44 -- Review-Lauf: ledger-bvrw9
 
 **Type:** Review / Review-Lauf

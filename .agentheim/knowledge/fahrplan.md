@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-19 früh. Zuletzt deployt am 2026-12-18 17:21 auf Romans Auftrag (Stand 7f059f3c, über
+Zuletzt aktualisiert: 2026-12-19 vormittags. Zuletzt deployt am 2026-12-18 17:21 auf Romans Auftrag (Stand 7f059f3c, über
 `scripts/deploy.sh`, Sweeps 63/63 grün): design-system-r7e1m, design-system-f7pe3, factsheets-f5rb3 samt Review-Fixes und
 das Label „Steckbriefe“ (fd898965); Messzeilen gesichert (27 Zeilen,
 `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261218-1721.log`), alle Container healthy, Egress des Sidecars nur
@@ -35,6 +35,27 @@ ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestand
 gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. Sweeps grün (fail 0), alle Container
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
+
+- **2026-12-19 vormittags (Depots, Welle 2 und 3):** Vier Tasks auf `main`, nicht deployt, nicht gepusht, für Roman
+  nichts sichtbar (keine UI). Welle 2: banking-import-g8j9q (MT535-Leser und `judgeHoldings`, PASS Iteration 1, ohne
+  Aufrufer bis banking-import-rrvwj), budgeting-wbvzn (Übertrag über die Budget-Grenze, PASS erst in Iteration 3: zuerst
+  fehlte das Delta der ledger-README, dann zählte der Report „Einnahmen und Ausgaben“ einen Zugang von außerhalb über
+  `getPayeeSharesByMonth` doch als Einnahme, im Code behoben), ledger-k4v9p (Kontrollsumme nur über Konten im Budget,
+  PASS Iteration 1; budgeting-README „Kontrollsumme“ und ADR 0107 Nachtrag 2026-12-19 nachgezogen). Alles davon ruht, bis
+  es ein Konto außerhalb gibt (ledger-zjh7n). Review-Lauf: 9 behoben (6ce61ea6, e8880a86), darunter ein Kandidaten-SQL,
+  das in der Produktion schon jetzt jeden Übertrag lud. Welle 3: ledger-bvrw9 (Übertragsziel ist intern die
+  Kassenbuch-Konto-Id, Schritt 1 aus ADR 0118, PASS Iteration 1): neun Ereignistypen in neuen Versionen, Upcaster für
+  alte, einmalige Umschlüsselung von `transfer_account_id` beim Start hinter der Marke
+  `transfer-target-ledger-account-id`. Review-Lauf: 12 behoben (c5ef0522, 7bd559f2), vor allem Tests für alte
+  Ereignisversionen auf allen Ladewegen und den Rollback der Umschlüsselung. Gate zuletzt VERIFY: PASS (dotnet 7823,
+  node 465). Neu im Backlog: budgeting-r7m2x (Split-Zeile über die Budget-Grenze, braucht Romans Entscheidung zur
+  Kategorie). Prüfliste: Gruppe „Depot-Grundlagen“ mit sieben Entscheidungen der Worker.
+  **Vor dem nächsten Deploy:** ledger-bvrw9 schreibt beim ersten Start einmal in die echte Datenbank (Platzhalter-Konten,
+  Spalte `transfer_account_id`). Vorher `scripts/backup-db.sh backup` (Romans Auftrag).
+  **Nächster Schritt:** Roman beurteilt die sieben offenen Punkte der Skizze ledger-qj7tk (Depot-Ansicht) und die
+  Prüflisten-Gruppe „Depot-Grundlagen“. Danach ledger-pjqs6 (Split-Zeile auf Kassenbuch-Id, Schritt 2) nach `todo/`.
+  Skizzen für banking-import-h6qw5 (Depot in den ING-Einstellungen) und ledger-xk67j (Vermögen und Verlauf) beginnen.
+  Vorschlag: `/architecture-review ledger`, seit dem letzten Bestandsreview sind zehn ledger-Tasks erledigt.
 
 - **2026-12-19 früh (Depots: Spike, ADR 0117, erste Welle):** Depot-Sonde gegen die ING (HKWPD ohne TAN, Rohdaten nur
   unter `<DATA_DIR>/fints-probe/`), zwei Research-Berichte (Review PASS), mit Roman `ledger-d3p7v` verfeinert: ADR 0117
