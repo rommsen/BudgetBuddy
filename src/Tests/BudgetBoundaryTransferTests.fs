@@ -99,8 +99,7 @@ let pureTests =
             let purchase = categoryRef "Depot-Kauf Wbvzn"
             let entry = transferFromExtra depotYnab -200m (Some purchase)
             Expect.equal (boundaryCrossing boundary entry) LeavesBudget "verlässt das Budget"
-            Expect.equal (categoryShare purchase.CategoryId entry) (Some (WholeEntry (eur -200m))) "Ausgabe in der Kategorie"
-            Expect.equal (Ledger.QueryHandlers.budgetCategoryEntries [ extra; giro; depot ] boundary [ entry ]) [ entry ] "zählt in den Kategorien"
+            Expect.equal (Ledger.QueryHandlers.budgetCategoryEntries boundary [ entry ]) [ entry ] "zählt in den Kategorien"
             Expect.isNone (budgetUncategorizedShare boundary entry) "nichts ohne Kategorie"
             Expect.isNone (inflowFromOutsideShare boundary entry) "kein Zufluss"
 
@@ -108,11 +107,11 @@ let pureTests =
             let entry = transferFromExtra depotYnab -50m None
             Expect.equal (budgetUncategorizedShare boundary entry) (Some (eur -50m)) "ohne Kategorie"
             Expect.equal
-                (Ledger.QueryHandlers.monthlyUncategorizedWithin boundary [ month 2063 2 ] [ entry ])
+                (Ledger.QueryHandlers.monthlyUncategorized boundary [ month 2063 2 ] [ entry ])
                 [ month 2063 2, eur -50m ]
                 "Summe des Monats"
             Expect.equal
-                (Ledger.QueryHandlers.monthlyUncategorizedCountWithin boundary [ month 2063 2 ] [ entry ])
+                (Ledger.QueryHandlers.monthlyUncategorizedCount boundary [ month 2063 2 ] [ entry ])
                 [ month 2063 2, 1 ]
                 "eine Buchung ohne Kategorie, sie steht in der Überziehung"
             Expect.isNone (inflowFromOutsideShare boundary entry) "kein Zufluss"
@@ -122,7 +121,7 @@ let pureTests =
             let sale = transferFromExtra depotYnab 80m (Some other)
             Expect.equal (boundaryCrossing boundary sale) EntersBudget "kommt ins Budget"
             Expect.equal (inflowFromOutsideShare boundary sale) (Some (eur 80m)) "Zufluss nach Zu verteilen"
-            Expect.isEmpty (Ledger.QueryHandlers.budgetCategoryEntries [ extra; giro; depot ] boundary [ sale ]) "in keiner Kategorie"
+            Expect.isEmpty (Ledger.QueryHandlers.budgetCategoryEntries boundary [ sale ]) "in keiner Kategorie"
             Expect.isNone (budgetUncategorizedShare boundary sale) "nichts ohne Kategorie"
             Expect.equal
                 (Ledger.QueryHandlers.monthlyInflowFromOutside boundary [ month 2063 1; month 2063 2 ] [ sale ])
@@ -135,7 +134,7 @@ let pureTests =
                 Expect.equal (boundaryCrossing boundary entry) WithinBudget $"{amount}: neutral"
                 Expect.isNone (budgetUncategorizedShare boundary entry) $"{amount}: nichts ohne Kategorie"
                 Expect.isNone (inflowFromOutsideShare boundary entry) $"{amount}: kein Zufluss"
-                Expect.equal (Ledger.QueryHandlers.budgetCategoryEntries [ extra; giro; depot ] boundary [ entry ]) [ entry ] $"{amount}: bleibt in den Lesesichten"
+                Expect.equal (Ledger.QueryHandlers.budgetCategoryEntries boundary [ entry ]) [ entry ] $"{amount}: bleibt in den Lesesichten"
 
         testCase "Die Gegenseite auf dem Konto außerhalb hat keinen Anteil im Budget" <| fun () ->
             let depotSide = entryOf { observed depot.Id (utc 2063 2 10) 50m with TransferAccountId = Some extraYnab }
@@ -278,6 +277,16 @@ let exampleTests =
             let sumOf (shares: (string option * DateTime * Money) list) = shares |> List.sumBy (fun (_, _, m) -> m.Amount)
             Expect.equal (Map.tryFind inflowId activity) (Some [ june, eur (sumOf income) ]) "Anteile gleich Aktivität (Inflow)"
             Expect.equal (Map.tryFind purchaseId activity) (Some [ june, eur (sumOf spent) ]) "Anteile gleich Aktivität (Kauf)"
+            // Review-Fund nach budgeting-wbvzn: auch der Verlauf einer Kategorie und das Kategorie-Detail lassen den
+            // Verkauf von außerhalb mit Inflow-Kategorie weg.
+            Expect.equal
+                (Ledger.QueryHandlers.getCategoryMonthlyActivity inflow.CategoryId [ june ] |> run)
+                [ june, eur 1000m ]
+                "Verlauf der Kategorie nur mit dem Gehalt"
+            Expect.equal
+                (Ledger.QueryHandlers.getCategoryMonthEntries inflow.CategoryId june |> run |> List.map (fun e -> e.Payee, e.Amount))
+                [ Some "Arbeitgeber Wbvzn", eur 1000m ]
+                "Kategorie-Detail nur mit dem Gehalt"
 
         testCase "Die Gegenbuchung auf einem Konto außerhalb ohne YNAB-Konto wird aus dem Kassenbuch geladen" <| fun () ->
             initialize ()

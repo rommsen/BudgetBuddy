@@ -508,10 +508,18 @@ let uncategorizedShare (entry: Entry) : Money option =
 // Übertrag über die Budget-Grenze (budgeting-wbvzn, ADR 0117 Punkt 8)
 // ============================================
 
+/// Die Konten außerhalb des Budgets (Budget-Achse, ADR 0117 Punkt 1). Ein Konto ohne Zeile in `accounts` fehlt hier und
+/// zählt damit wie eines im Budget. Gemeinsame Grundlage von `BudgetBoundary.ofAccounts`, der Lesesichten der Aktivität
+/// und der Salden je Monatsende. Rein.
+let outsideBudgetAccountIds (accounts: LedgerAccount list) : Set<LedgerAccountId> =
+    accounts |> List.filter (fun a -> a.BudgetAxis = OutsideBudget) |> List.map (fun a -> a.Id) |> Set.ofList
+
 /// Die Budget-Grenze, wie sie eine Lesesicht der Aktivität braucht: welche Konten außerhalb des Budgets liegen und wie
 /// das Konto auf der anderen Seite eines Übertrags gefunden wird. Zuerst über die aufgelöste Gegenbuchung
 /// (`PartnerAccounts`, nach Buchungs-Id), sonst über YNABs Übertragskonto (`MirroredAccounts`, YNAB-Konto-Id zum Konto
-/// im Kassenbuch). Ein Konto, das keine der beiden Tabellen kennt, gilt als im Budget.
+/// im Kassenbuch). `loadBudgetBoundary` füllt `PartnerAccounts` nur für Überträge, deren YNAB-Übertragskonto kein
+/// gespiegeltes Konto ist; für die übrigen entscheidet damit `MirroredAccounts`. Ein Konto, das keine der beiden Tabellen
+/// kennt, gilt als im Budget.
 type BudgetBoundary = {
     Outside: Set<LedgerAccountId>
     MirroredAccounts: Map<YnabAccountId, LedgerAccountId>
@@ -524,7 +532,7 @@ module BudgetBoundary =
 
     /// Die Grenze aus den Konten des Kassenbuchs und den Konten der aufgelösten Gegenbuchungen.
     let ofAccounts (accounts: LedgerAccount list) (partnerAccounts: Map<EntryId, LedgerAccountId>) : BudgetBoundary =
-        { Outside = accounts |> List.filter (fun a -> a.BudgetAxis = OutsideBudget) |> List.map (fun a -> a.Id) |> Set.ofList
+        { Outside = outsideBudgetAccountIds accounts
           MirroredAccounts =
             accounts
             |> List.choose (fun a ->
@@ -544,6 +552,8 @@ type BoundaryCrossing =
     | EntersBudget
 
 /// Das Konto auf der anderen Seite eines Übertrags (ganze Buchung), `None` ohne Übertrag oder wenn es unbekannt ist.
+/// Kennt die Grenze die Gegenbuchung, gilt deren Konto, sonst YNABs Übertragskonto. Aus `loadBudgetBoundary` kennt sie
+/// eine Gegenbuchung nur, wenn das Übertragskonto nicht gespiegelt ist, die beiden Wege überschneiden sich dort also nicht.
 let private counterpartAccount (boundary: BudgetBoundary) (entry: Entry) : LedgerAccountId option =
     entry.TransferEntryId
     |> Option.bind (fun id -> Map.tryFind id boundary.PartnerAccounts)

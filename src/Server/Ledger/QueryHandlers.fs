@@ -794,16 +794,10 @@ let categoryMonthEntries
               Amount = amount
               IsSplitShare = isSplitShare }))
 
-/// Die Konten außerhalb des Budgets (Budget-Achse, ADR 0117 Punkt 1). Ein Konto ohne Zeile in `accounts` fehlt hier und
-/// zählt damit wie eines im Budget. Gemeinsame Grundlage von `inBudgetEntries` und `getAccountBalancesAtMonthEndsWith`.
-let outsideBudgetAccountIds (accounts: LedgerAccount list) : Set<LedgerAccountId> =
-    accounts |> List.filter (fun a -> a.BudgetAxis = OutsideBudget) |> List.map (fun a -> a.Id) |> Set.ofList
-
-/// Die Buchungen ohne die auf einem Konto außerhalb des Budgets (Budget-Achse, ADR 0117 Punkt 1). Ein Konto ohne Zeile
-/// in `accounts` zählt wie eines im Budget. Grundlage von `budgetCategoryEntries` für alle Lesewege der Aktivität je Kategorie
-/// (`getCategoryMonthEntries`, `getCategoryMonthlyActivity`, `getMonthlyActivityByCategory`). Rein.
-let inBudgetEntries (accounts: LedgerAccount list) (entries: Entry list) : Entry list =
-    let outsideBudget = outsideBudgetAccountIds accounts
+/// Die Buchungen ohne die auf einem Konto aus `outsideBudget` (Budget-Achse, ADR 0117 Punkt 1, die Menge aus
+/// `Ledger.Domain.outsideBudgetAccountIds`). Grundlage von `budgetCategoryEntries` für alle Lesewege der Aktivität je
+/// Kategorie (`getCategoryMonthEntries`, `getCategoryMonthlyActivity`, `getMonthlyActivityByCategory`). Rein.
+let inBudgetEntries (outsideBudget: Set<LedgerAccountId>) (entries: Entry list) : Entry list =
     entries |> List.filter (fun e -> not (Set.contains e.AccountId outsideBudget))
 
 /// Die Budget-Grenze für `entries` (budgeting-wbvzn, ADR 0117 Punkt 8) aus den Konten des Kassenbuchs. Die Gegenbuchungen
@@ -811,7 +805,7 @@ let inBudgetEntries (accounts: LedgerAccount list) (entries: Entry list) : Entry
 /// Konto ist (eine Abfrage). Ohne Konto außerhalb ist sie `BudgetBoundary.empty` ohne weitere Abfrage.
 let loadBudgetBoundary (accounts: LedgerAccount list) (entries: Entry list) : Async<BudgetBoundary> =
     async {
-        if accounts |> List.forall (fun a -> a.BudgetAxis = InBudget) then
+        if Set.isEmpty (outsideBudgetAccountIds accounts) then
             return BudgetBoundary.empty
         else
             let withoutPartners = BudgetBoundary.ofAccounts accounts Map.empty
@@ -828,17 +822,17 @@ let loadBudgetBoundary (accounts: LedgerAccount list) (entries: Entry list) : As
     }
 
 /// Die Buchungen, die in die Aktivität der Kategorien zählen können (budgeting-wbvzn): ohne die auf einem Konto
-/// außerhalb des Budgets (`inBudgetEntries`) und ohne die Überträge von außerhalb ins Budget, die nach „Zu verteilen“
-/// zählen statt in ihrer Kategorie (`boundaryCrossing`, ADR 0117 Punkt 8). Rein.
-let budgetCategoryEntries (accounts: LedgerAccount list) (boundary: BudgetBoundary) (entries: Entry list) : Entry list =
-    inBudgetEntries accounts entries |> List.filter (fun e -> boundaryCrossing boundary e <> EntersBudget)
+/// außerhalb des Budgets (`inBudgetEntries` über `boundary.Outside`) und ohne die Überträge von außerhalb ins Budget, die
+/// nach „Zu verteilen“ zählen statt in ihrer Kategorie (`boundaryCrossing`, ADR 0117 Punkt 8). Rein.
+let budgetCategoryEntries (boundary: BudgetBoundary) (entries: Entry list) : Entry list =
+    inBudgetEntries boundary.Outside entries |> List.filter (fun e -> boundaryCrossing boundary e <> EntersBudget)
 
 /// `budgetCategoryEntries` mit den Konten aus dem Kassenbuch und der Grenze aus `loadBudgetBoundary`.
 let private loadBudgetCategoryEntries (loaded: Entry list) : Async<LedgerAccount list * Entry list> =
     async {
         let! accounts = Ledger.Persistence.loadAccounts ()
         let! boundary = loadBudgetBoundary accounts loaded
-        return accounts, budgetCategoryEntries accounts boundary loaded
+        return accounts, budgetCategoryEntries boundary loaded
     }
 
 /// Die Buchungen einer Kategorie in dem Monat, der am Tag `firstDay` beginnt (budgeting-m1bce). Buchungen auf einem
@@ -1181,7 +1175,7 @@ let getFirstBookingDayByCategory (categoryIds: Guid list) : Async<Map<Guid, Date
 /// Je angefragtem Monat die Netto-Summe der unkategorisierten Anteile im Budget (`budgetUncategorizedShare`): ohne
 /// Buchungen auf Konten außerhalb, mit den Überträgen aus dem Budget hinaus ohne Kategorie (budgeting-wbvzn, ADR 0117
 /// Punkt 8). Ein Monat ohne Unkategorisiertes steht mit 0 drin. Schlüssel ist der Monatserste, aufsteigend.
-let monthlyUncategorizedWithin (boundary: BudgetBoundary) (firstDays: DateTime list) (entries: Entry list) : (DateTime * Money) list =
+let monthlyUncategorized (boundary: BudgetBoundary) (firstDays: DateTime list) (entries: Entry list) : (DateTime * Money) list =
     let shares =
         entries
         |> List.choose (fun entry ->
@@ -1191,15 +1185,11 @@ let monthlyUncategorizedWithin (boundary: BudgetBoundary) (firstDays: DateTime l
     |> List.map (fun month ->
         month, shares |> List.filter (fun (m, _) -> m = month) |> List.map snd |> sumMoney "EUR")
 
-/// `monthlyUncategorizedWithin` ohne Konto außerhalb des Budgets: jeder Übertrag bleibt neutral.
-let monthlyUncategorized (firstDays: DateTime list) (entries: Entry list) : (DateTime * Money) list =
-    monthlyUncategorizedWithin BudgetBoundary.empty firstDays entries
-
 /// Je angefragtem Monat die Summe der unkategorisierten Buchungen und Split-Zeilen im Budget, ohne in YNAB gelöschte
 /// Buchungen, aus einem Aufruf von `load` (erster Tag des ersten, letzter Tag des letzten Monats), der die Buchungen samt
 /// Budget-Grenze liefert. Es zählt die heutige Kategorie: eine später kategorisierte Buchung fehlt auch in ihrem alten
 /// Monat.
-let getUncategorizedByMonthWithin
+let getUncategorizedByMonthWith
     (load: DateTime -> DateTime -> Async<BudgetBoundary * Entry list>)
     (firstDays: DateTime list)
     : Async<(DateTime * Money) list> =
@@ -1208,37 +1198,30 @@ let getUncategorizedByMonthWithin
         | [] -> return []
         | months ->
             let! boundary, entries = load (List.head months) (lastDayOfMonth (List.last months))
-            return monthlyUncategorizedWithin boundary months entries
+            return monthlyUncategorized boundary months entries
     }
 
-/// `getUncategorizedByMonthWithin` für einen `load` ohne Budget-Grenze: Überträge zählen nicht.
-let getUncategorizedByMonthWith
-    (load: DateTime -> DateTime -> Async<Entry list>)
-    (firstDays: DateTime list)
-    : Async<(DateTime * Money) list> =
-    getUncategorizedByMonthWithin
-        (fun first last -> async { let! entries = load first last in return BudgetBoundary.empty, entries })
-        firstDays
-
 /// Die Kandidaten des Unkategorisierten zwischen zwei Kalendertagen samt Budget-Grenze aus dem Kassenbuch
-/// (budgeting-wbvzn): `Ledger.Persistence.loadUncategorizedCandidates`, die Konten und `loadBudgetBoundary`.
+/// (budgeting-wbvzn): erst die Konten, dann `Ledger.Persistence.loadUncategorizedCandidates` (Überträge ohne Kategorie
+/// nur, wenn es ein Konto außerhalb gibt, sonst zählen sie nie) und `loadBudgetBoundary`.
 let private loadUncategorizedWithBoundary (first: DateTime) (last: DateTime) : Async<BudgetBoundary * Entry list> =
     async {
-        let! entries = Ledger.Persistence.loadUncategorizedCandidates first last
         let! accounts = Ledger.Persistence.loadAccounts ()
+        let withTransfers = not (Set.isEmpty (outsideBudgetAccountIds accounts))
+        let! entries = Ledger.Persistence.loadUncategorizedCandidates withTransfers first last
         let! boundary = loadBudgetBoundary accounts entries
         return boundary, entries
     }
 
-/// `getUncategorizedByMonthWithin` gegen das Kassenbuch. Aufrufer sind die Bezugssummen eines Ankers und die Kette ab dem
+/// `getUncategorizedByMonthWith` gegen das Kassenbuch. Aufrufer sind die Bezugssummen eines Ankers und die Kette ab dem
 /// Anker (budgeting-f9m2x, budgeting-j5v7a, `Api.liveLedgerInputPort`).
 let getUncategorizedByMonth (firstDays: DateTime list) : Async<(DateTime * Money) list> =
-    getUncategorizedByMonthWithin loadUncategorizedWithBoundary firstDays
+    getUncategorizedByMonthWith loadUncategorizedWithBoundary firstDays
 
 /// Je angefragtem Monat die Zahl der Buchungen mit einem unkategorisierten Anteil im Budget
 /// (`budgetUncategorizedShare`), eine Buchung mit mehreren Split-Zeilen ohne Kategorie zählt einmal (budgeting-hv4t8).
 /// Ein Monat ohne steht mit 0 drin. Schlüssel ist der Monatserste, aufsteigend.
-let monthlyUncategorizedCountWithin (boundary: BudgetBoundary) (firstDays: DateTime list) (entries: Entry list) : (DateTime * int) list =
+let monthlyUncategorizedCount (boundary: BudgetBoundary) (firstDays: DateTime list) (entries: Entry list) : (DateTime * int) list =
     let months =
         entries
         |> List.choose (fun entry ->
@@ -1246,12 +1229,8 @@ let monthlyUncategorizedCountWithin (boundary: BudgetBoundary) (firstDays: DateT
     monthFirsts firstDays
     |> List.map (fun month -> month, months |> List.filter (fun m -> m = month) |> List.length)
 
-/// `monthlyUncategorizedCountWithin` ohne Konto außerhalb des Budgets.
-let monthlyUncategorizedCount (firstDays: DateTime list) (entries: Entry list) : (DateTime * int) list =
-    monthlyUncategorizedCountWithin BudgetBoundary.empty firstDays entries
-
-/// Wie `getUncategorizedByMonthWithin`, aber die Zahl der Buchungen (`monthlyUncategorizedCountWithin`).
-let getUncategorizedCountByMonthWithin
+/// Wie `getUncategorizedByMonthWith`, aber die Zahl der Buchungen (`monthlyUncategorizedCount`).
+let getUncategorizedCountByMonthWith
     (load: DateTime -> DateTime -> Async<BudgetBoundary * Entry list>)
     (firstDays: DateTime list)
     : Async<(DateTime * int) list> =
@@ -1260,22 +1239,13 @@ let getUncategorizedCountByMonthWithin
         | [] -> return []
         | months ->
             let! boundary, entries = load (List.head months) (lastDayOfMonth (List.last months))
-            return monthlyUncategorizedCountWithin boundary months entries
+            return monthlyUncategorizedCount boundary months entries
     }
 
-/// `getUncategorizedCountByMonthWithin` für einen `load` ohne Budget-Grenze.
-let getUncategorizedCountByMonthWith
-    (load: DateTime -> DateTime -> Async<Entry list>)
-    (firstDays: DateTime list)
-    : Async<(DateTime * int) list> =
-    getUncategorizedCountByMonthWithin
-        (fun first last -> async { let! entries = load first last in return BudgetBoundary.empty, entries })
-        firstDays
-
-/// `getUncategorizedCountByMonthWithin` gegen das Kassenbuch. Aufrufer ist die Überziehung im Kopf der Budget-Seite
+/// `getUncategorizedCountByMonthWith` gegen das Kassenbuch. Aufrufer ist die Überziehung im Kopf der Budget-Seite
 /// (budgeting-hv4t8, `Api.liveLedgerInputPort`).
 let getUncategorizedCountByMonth (firstDays: DateTime list) : Async<(DateTime * int) list> =
-    getUncategorizedCountByMonthWithin loadUncategorizedWithBoundary firstDays
+    getUncategorizedCountByMonthWith loadUncategorizedWithBoundary firstDays
 
 /// Je angefragtem Monat die Summe der Überträge von außerhalb ins Budget (`inflowFromOutsideShare`, budgeting-wbvzn,
 /// ADR 0117 Punkt 8): sie zählen nach „Zu verteilen“ wie ein Zufluss auf „Inflow: Ready to Assign“. Ein Monat ohne
@@ -1300,7 +1270,7 @@ let getInflowFromOutsideByMonth (firstDays: DateTime list) : Async<(DateTime * M
         | [] -> return []
         | months ->
             let! accounts = Ledger.Persistence.loadAccounts ()
-            if accounts |> List.forall (fun a -> a.BudgetAxis = InBudget) then
+            if Set.isEmpty (outsideBudgetAccountIds accounts) then
                 return monthlyInflowFromOutside BudgetBoundary.empty months []
             else
                 let! entries = Ledger.Persistence.loadTransfersBetween (List.head months) (lastDayOfMonth (List.last months))
@@ -1319,7 +1289,7 @@ let balancesAtMonthEnds (firstDays: DateTime list) (amounts: (DateTime * Money) 
 
 /// Die Summe der Salden aller Konten im Budget je Monatsende aus einem Aufruf von `load` (bis zum letzten Tag des
 /// letzten Monats). Buchungen auf einem Konto außerhalb des Budgets (Budget-Achse, ADR 0117 Punkt 1) zählen nicht,
-/// ein Konto ohne Zeile in `ledger_accounts` zählt wie eines im Budget (`outsideBudgetAccountIds`, ledger-k4v9p).
+/// ein Konto ohne Zeile in `ledger_accounts` zählt wie eines im Budget (`Ledger.Domain.outsideBudgetAccountIds`, ledger-k4v9p).
 let getAccountBalancesAtMonthEndsWith
     (load: DateTime -> Async<(LedgerAccountId * DateTime * Money) list>)
     (loadAccounts: unit -> Async<LedgerAccount list>)

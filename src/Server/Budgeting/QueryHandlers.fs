@@ -1227,7 +1227,7 @@ type LedgerInputPort = {
     /// Die Überträge von außerhalb ins Budget je Monat (`Ledger.QueryHandlers.getInflowFromOutsideByMonth`,
     /// budgeting-wbvzn): Zufluss nach Zu verteilen.
     InflowFromOutsideByMonth: DateTime list -> Async<(DateTime * Money) list>
-    /// Die Salden aller Konten je Monatsende (`Ledger.QueryHandlers.getAccountBalancesAtMonthEnds`).
+    /// Die Salden der Konten im Budget je Monatsende (`Ledger.QueryHandlers.getAccountBalancesAtMonthEnds`, ledger-k4v9p).
     BalancesAtMonthEnds: DateTime list -> Async<(DateTime * Money) list>
     /// Der Tag der ersten Buchung im Kassenbuch (`Ledger.Persistence.loadFirstEntryDate`), Beginn der Bezugssummen
     /// eines Ankers (budgeting-j5v7a).
@@ -1519,7 +1519,8 @@ let private inflowIdOf (list: CategoryList.CategoryList) : Guid option =
 /// Der Report „Einnahmen und Ausgaben“ (budgeting-t5ke3) für die Monate `first` bis `last` (Monatserste, geprüft an
 /// der Grenze). `today` ist der Berliner Kalendertag, er bestimmt den laufenden Monat. Einnahmen sind die Anteile auf
 /// „Inflow: Ready to Assign“ je Payee, Ausgaben die Aktivität je Kategorie wie auf der Budget-Seite und das
-/// Unkategorisierte, alles aus dem Kassenbuch ohne Überträge und gelöschte; gerechnet in `Domain.incomeExpenseReport`.
+/// Unkategorisierte, alles aus dem Kassenbuch ohne Gelöschte, Überträge nach den Regeln der Budget-Grenze (ein Zugang
+/// von außerhalb ist keine Einnahme, budgeting-wbvzn); gerechnet in `Domain.incomeExpenseReport`.
 /// Liest nur BBs Datenbank, ruft YNAB nie. Ist BBs Reihenfolge nicht lesbar, gilt YNABs Folge; ist die erste Buchung
 /// nicht lesbar, fehlt sie im Report (`FirstBookingMonth = None`), beides mit Grund im Server-Log. Fehlt die
 /// Inflow-Kategorie oder ist die Liste oder das Kassenbuch nicht lesbar, ein `Error` (Ursache im Server-Log).
