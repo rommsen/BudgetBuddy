@@ -10,14 +10,15 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 10
-- **Todo:** 0
+- **Backlog:** 9
+- **Todo:** 1
 - **Doing:** 0
 - **Done:** 201
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **ledger-k4v9p** — "Salden je Monatsende (Kontrollsumme) ohne Konten außerhalb des Budgets" (feature) — `todo/ledger-k4v9p-salden-je-monatsende-kontrollsumme-ohne-konten-au-erhalb-des.md`
 <!-- todo-list:end -->
 
 ### Doing
@@ -66,7 +67,6 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
-- **ledger-k4v9p** — "Salden je Monatsende (Kontrollsumme) ohne Konten außerhalb des Budgets" (feature) — `backlog/ledger-k4v9p-salden-je-monatsende-kontrollsumme-ohne-konten-au-erhalb-des.md`
 - **ledger-fb961** — "Ein BB-eigenes Konto kann Übertragsziel sein: Zielschlüssel von Übertrag, Split-Übertragszeile und Gegenbuchung wird die Kassenbuch-Konto-Id" (feature) — `backlog/ledger-fb961-bb-eigenes-konto-als-uebertragsziel.md`
 - **ledger-xk67j** — "Vermögen gesamt und Verlauf: Summe aller Konten getrennt nach im Budget und außerhalb, Verlauf je Monatsende aus Kontoständen und Depotbeständen" (feature) — `backlog/ledger-xk67j-vermoegen-gesamt-und-verlauf.md`
 - **ledger-qj7tk** — "Depot-Ansicht im Kassenbuch: Positionen eines Wertpapierkontos mit Stückzahl, Kurs und Kurszeitpunkt, Wert, Einstand, Gewinn oder Verlust, Marke „neu“ und Position umhängen" (feature) — `backlog/ledger-qj7tk-depot-ansicht-mit-positionen.md`

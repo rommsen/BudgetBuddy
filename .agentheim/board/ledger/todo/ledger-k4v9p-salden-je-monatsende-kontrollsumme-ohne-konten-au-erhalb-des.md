@@ -1,7 +1,7 @@
 ---
 id: ledger-k4v9p
 title: "Salden je Monatsende (Kontrollsumme) ohne Konten außerhalb des Budgets"
-status: backlog
+status: todo
 type: feature
 context: ledger
 created: 2026-12-18
