@@ -611,7 +611,7 @@ Was an den Orten steht:
 - **Übersicht (Variante A):** zuerst „Zu tun“ als geordnete Liste mit genau einem Hauptknopf, dann
   der Monat mit fester Höhe, dann Angepinnt (wächst mit), am Handy danach die Konten.
 - **Durchgehen:** Neue Buchungen geht man von der Übersicht aus durch, Karte für Karte.
-- **Import direkt:** Abgerufene Umsätze gehen sofort ins Kassenbuch und nach YNAB, markiert als „zu
+- **Import direkt:** Abgerufene Umsätze gehen sofort ins Kassenbuch, markiert als „zu
   prüfen“. Nur unsichere Duplikate warten; sie erscheinen beim Durchgehen als eigene Karte. Abrufen
   geht jederzeit von Hand.
 - **Angepinnt:** Angepinnte Kategorien stehen auf der Übersicht. Anpinnen und Lösen geht dort und im

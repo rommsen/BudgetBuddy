@@ -760,30 +760,24 @@ let cancelSyncWith
 let getSyncHistoryWith (read: int -> Async<SyncSession list>) (count: int) : Async<SyncSession list> =
     read (syncHistoryCountOf count)
 
-/// Das aufgelöste Ziel des Buchens zu einem YNAB-Konto als Text (ING je Importkonto), mit dem echten Push;
-/// ohne YNAB-Ziel ohne Push (ADR 0112 Punkt 8, banking-import-m7b3z). `liveResolveTargetWith` liest das Konto über
-/// einen Settings-Schlüssel.
+/// Das aufgelöste Ziel des Buchens zu einem Import-Konto als Text (gespeichert als YNAB-Konto-Id, ADR 0118 Punkt 3; ING
+/// je Importkonto): das Kassenbuch-Konto (seit banking-import-h71zn ohne Push, ADR 0119). `liveResolveTargetWith` liest
+/// das Konto über einen Settings-Schlüssel.
 let liveResolveTargetOfAccountWith (setting: string -> Async<string option>) (accountIdOpt: string option) : Async<Result<BankImport.ResolvedTarget, string>> =
     async {
         match! importTargetOfAccountWith setting accountIdOpt with
         | Error message -> return Error message
-        | Ok (target, ynabAccountId, ledgerAccount) ->
-            return
-                Ok {
-                    LedgerAccountId = ledgerAccount.Id
-                    YnabAccountId = ynabAccountId
-                    Push = target |> Option.map (fun t -> sendPrepared t.Token t.Budget)
-                }
+        | Ok (_, _, ledgerAccount) -> return Ok { LedgerAccountId = ledgerAccount.Id }
     }
 
-/// Das aufgelöste Ziel des Buchens aus den Settings (`importTargetWith`), mit dem echten Push, ohne YNAB-Ziel ohne Push.
+/// Das aufgelöste Ziel des Buchens aus den Settings (`importTargetWith`).
 let liveResolveTargetWith (setting: string -> Async<string option>) (ynabAccountSetting: string) : Async<Result<BankImport.ResolvedTarget, string>> =
     async {
         let! accountIdOpt = setting ynabAccountSetting
         return! liveResolveTargetOfAccountWith setting accountIdOpt
     }
 
-/// Das Ziel eines Abrufs zum YNAB-Konto unter `ynabAccountSetting`: Kassenbuch-Konto und, mit YNAB-Ziel, Push. Comdirect bindet
+/// Das Ziel eines Abrufs zum Import-Konto unter `ynabAccountSetting`: das Kassenbuch-Konto. Comdirect bindet
 /// `Ledger.QueryHandlers.importAccountSettingKey`.
 let liveImportTargetWith (setting: string -> Async<string option>) (ynabAccountSetting: string) : BankImport.ImportTarget = {
     Name = "Comdirect"
@@ -791,7 +785,7 @@ let liveImportTargetWith (setting: string -> Async<string option>) (ynabAccountS
 }
 
 /// Das Ziel eines ING-Importkontos (banking-import-t7adz, ADR 0102 Punkt 7): sein YNAB-Konto aus dem Importkonto, nicht
-/// aus einem Settings-Schlüssel. Das YNAB-Ziel ist dasselbe wie bei Comdirect, ohne Ziel ohne Push.
+/// aus einem Settings-Schlüssel.
 let liveIngImportTargetWith (setting: string -> Async<string option>) (account: IngImportAccount) : BankImport.ImportTarget =
     let (YnabAccountId accountGuid) = account.YnabAccountId
     let accountIdOpt = Some (accountGuid.ToString())
@@ -827,7 +821,6 @@ let private liveImportPortsWithoutIng : BankImport.ImportPorts = {
         return { Comdirect = settings.Comdirect; DaysToFetch = settings.Sync.DaysToFetch }
     }
     Target = liveImportTargetWith Persistence.Settings.getSetting Ledger.QueryHandlers.importAccountSettingKey
-    TriggerMirror = Ledger.CommandHandlers.triggerMirrorInBackground
     BookImports = Ledger.CommandHandlers.pushBankImports
     LastStart = ref None
     Clock = fun () -> DateTime.UtcNow

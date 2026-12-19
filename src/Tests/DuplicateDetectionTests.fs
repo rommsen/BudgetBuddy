@@ -23,19 +23,6 @@ let createBankTransaction reference payee memo amount bookingDate =
         RawData = ""
     }
 
-let createYnabTransaction id date amount payee memo importId =
-    {
-        Id = id
-        Date = date
-        Amount = { Amount = amount; Currency = "EUR" }
-        Payee = payee
-        Memo = memo
-        ImportId = importId
-        CategoryId = None
-        CategoryName = None
-        TransferAccountId = None
-    }
-
 // ============================================
 // Reference Extraction Tests
 // ============================================
@@ -83,303 +70,16 @@ let referenceExtractionTests =
     ]
 
 // ============================================
-// Match By Reference Tests
-// ============================================
-
-[<Tests>]
-let matchByReferenceTests =
-    testList "Match By Reference" [
-        test "matchesByReference returns true when references match" {
-            let bankTx = createBankTransaction "REF123" (Some "Payee") "Memo" -50m DateTime.Today
-            let ynabTx = createYnabTransaction "id1" DateTime.Today -50m (Some "Payee") (Some "Description, Ref: REF123") None
-
-            let result = matchesByReference bankTx.Reference ynabTx
-            Expect.isTrue result "Should match by reference"
-        }
-
-        test "matchesByReference returns false when references differ" {
-            let bankTx = createBankTransaction "REF123" (Some "Payee") "Memo" -50m DateTime.Today
-            let ynabTx = createYnabTransaction "id1" DateTime.Today -50m (Some "Payee") (Some "Description, Ref: REF456") None
-
-            let result = matchesByReference bankTx.Reference ynabTx
-            Expect.isFalse result "Should not match different references"
-        }
-
-        test "matchesByReference returns false when YNAB memo has no reference" {
-            let bankTx = createBankTransaction "REF123" (Some "Payee") "Memo" -50m DateTime.Today
-            let ynabTx = createYnabTransaction "id1" DateTime.Today -50m (Some "Payee") (Some "Description without reference") None
-
-            let result = matchesByReference bankTx.Reference ynabTx
-            Expect.isFalse result "Should not match without reference"
-        }
-
-        test "matchesByReference returns false when YNAB memo is None" {
-            let bankTx = createBankTransaction "REF123" (Some "Payee") "Memo" -50m DateTime.Today
-            let ynabTx = createYnabTransaction "id1" DateTime.Today -50m (Some "Payee") None None
-
-            let result = matchesByReference bankTx.Reference ynabTx
-            Expect.isFalse result "Should not match when memo is None"
-        }
-    ]
-
-// ============================================
-// Match By Import ID Tests
-// ============================================
-
-[<Tests>]
-let matchByImportIdTests =
-    testList "Match By Import ID" [
-        test "matchesByImportId returns true when import IDs match" {
-            let txId = TransactionId "TX123"
-            let bankTx = createBankTransaction "ref" (Some "Payee") "Memo" -50m DateTime.Today
-            let bankTx' = { bankTx with Id = txId }
-            // Use Domain.generateImportId to ensure test uses same format as production code
-            let importId = generateImportId txId
-            let ynabTx = createYnabTransaction "id1" DateTime.Today -50m (Some "Payee") None (Some importId)
-
-            let result = matchesByImportId generateImportId bankTx' ynabTx
-            Expect.isTrue result "Should match by import ID"
-        }
-
-        test "matchesByImportId returns false when import ID format differs" {
-            let bankTx = createBankTransaction "ref" (Some "Payee") "Memo" -50m DateTime.Today
-            let ynabTx = createYnabTransaction "id1" DateTime.Today -50m (Some "Payee") None (Some "OTHER:TX123:12345")
-
-            let result = matchesByImportId generateImportId bankTx ynabTx
-            Expect.isFalse result "Should not match different format"
-        }
-
-        test "matchesByImportId returns false when import ID is None" {
-            let bankTx = createBankTransaction "ref" (Some "Payee") "Memo" -50m DateTime.Today
-            let ynabTx = createYnabTransaction "id1" DateTime.Today -50m (Some "Payee") None None
-
-            let result = matchesByImportId generateImportId bankTx ynabTx
-            Expect.isFalse result "Should not match when import ID is None"
-        }
-
-        test "matchesByImportId handles Comdirect IDs with slashes correctly" {
-            // Regression test: Comdirect transaction IDs contain "/" which must be preserved
-            // Bug: Previously the "/" part was stripped during duplicate detection,
-            // causing all imports to fail matching and showing 0 imported
-            let comdirectId = "3I2C21XS1ZXDAP9P/33825"
-            let txId = TransactionId comdirectId
-            let bankTx = createBankTransaction "ref" (Some "Payee") "Memo" -50m DateTime.Today
-            let bankTx' = { bankTx with Id = txId }
-            let importId = generateImportId txId  // "BB:3I2C21XS1ZXDAP9P/33825"
-            let ynabTx = createYnabTransaction "id1" DateTime.Today -50m (Some "Payee") None (Some importId)
-
-            let result = matchesByImportId generateImportId bankTx' ynabTx
-            Expect.isTrue result "Should match Comdirect IDs with slashes"
-        }
-
-        test "matchesByImportId handles various Comdirect ID formats" {
-            // Test multiple real-world Comdirect ID formats
-            let testCases = [
-                "CT5C21XS1QDXBSSR/1"      // Short number suffix
-                "812C21XO44C45GZB/71930"  // Long number suffix
-                "8I2C21XR2FFTBT7T/24249"  // Another format
-            ]
-            for comdirectId in testCases do
-                let txId = TransactionId comdirectId
-                let bankTx = createBankTransaction "ref" (Some "Payee") "Memo" -50m DateTime.Today
-                let bankTx' = { bankTx with Id = txId }
-                let importId = generateImportId txId
-                let ynabTx = createYnabTransaction "id1" DateTime.Today -50m (Some "Payee") None (Some importId)
-
-                let result = matchesByImportId generateImportId bankTx' ynabTx
-                Expect.isTrue result (sprintf "Should match Comdirect ID: %s" comdirectId)
-        }
-    ]
-
-// ============================================
-// Match By Date/Amount/Payee Tests
-// ============================================
-
-[<Tests>]
-let matchByDateAmountPayeeTests =
-    testList "Match By Date/Amount/Payee" [
-        test "matchesByDateAmountPayee returns true for exact match" {
-            let today = DateTime.Today
-            let bankTx = createBankTransaction "ref" (Some "AMAZON EU") "Memo" -50.00m today
-            let ynabTx = createYnabTransaction "id1" today -50.00m (Some "AMAZON EU") None None
-
-            let result = matchesByDateAmountPayee defaultConfig bankTx ynabTx
-            Expect.isTrue result "Should match exactly"
-        }
-
-        test "matchesByDateAmountPayee returns true when payee contains other" {
-            let today = DateTime.Today
-            let bankTx = createBankTransaction "ref" (Some "AMAZON EU SARL") "Memo" -50.00m today
-            let ynabTx = createYnabTransaction "id1" today -50.00m (Some "AMAZON EU") None None
-
-            let result = matchesByDateAmountPayee defaultConfig bankTx ynabTx
-            Expect.isTrue result "Should match when payee contains"
-        }
-
-        test "matchesByDateAmountPayee returns true for date within tolerance" {
-            let today = DateTime.Today
-            let yesterday = today.AddDays(-1.0)
-            let bankTx = createBankTransaction "ref" (Some "PAYEE") "Memo" -50.00m today
-            let ynabTx = createYnabTransaction "id1" yesterday -50.00m (Some "PAYEE") None None
-
-            let result = matchesByDateAmountPayee defaultConfig bankTx ynabTx
-            Expect.isTrue result "Should match within date tolerance"
-        }
-
-        test "matchesByDateAmountPayee returns false for date outside tolerance" {
-            let today = DateTime.Today
-            let threeDaysAgo = today.AddDays(-3.0)
-            let bankTx = createBankTransaction "ref" (Some "PAYEE") "Memo" -50.00m today
-            let ynabTx = createYnabTransaction "id1" threeDaysAgo -50.00m (Some "PAYEE") None None
-
-            let result = matchesByDateAmountPayee defaultConfig bankTx ynabTx
-            Expect.isFalse result "Should not match outside date tolerance"
-        }
-
-        test "matchesByDateAmountPayee returns false for different amounts" {
-            let today = DateTime.Today
-            let bankTx = createBankTransaction "ref" (Some "PAYEE") "Memo" -50.00m today
-            let ynabTx = createYnabTransaction "id1" today -51.00m (Some "PAYEE") None None
-
-            let result = matchesByDateAmountPayee defaultConfig bankTx ynabTx
-            Expect.isFalse result "Should not match different amounts"
-        }
-
-        test "matchesByDateAmountPayee returns false for different payees" {
-            let today = DateTime.Today
-            let bankTx = createBankTransaction "ref" (Some "PAYEE A") "Memo" -50.00m today
-            let ynabTx = createYnabTransaction "id1" today -50.00m (Some "PAYEE B") None None
-
-            let result = matchesByDateAmountPayee defaultConfig bankTx ynabTx
-            Expect.isFalse result "Should not match different payees"
-        }
-
-        test "matchesByDateAmountPayee is case insensitive" {
-            let today = DateTime.Today
-            let bankTx = createBankTransaction "ref" (Some "payee") "Memo" -50.00m today
-            let ynabTx = createYnabTransaction "id1" today -50.00m (Some "PAYEE") None None
-
-            let result = matchesByDateAmountPayee defaultConfig bankTx ynabTx
-            Expect.isTrue result "Should match case-insensitively"
-        }
-
-        test "matchesByDateAmountPayee returns false when payee is missing" {
-            let today = DateTime.Today
-            let bankTx = createBankTransaction "ref" None "Memo" -50.00m today
-            let ynabTx = createYnabTransaction "id1" today -50.00m (Some "PAYEE") None None
-
-            let result = matchesByDateAmountPayee defaultConfig bankTx ynabTx
-            Expect.isFalse result "Should not match when payee is missing"
-        }
-    ]
-
-// ============================================
-// Detect Duplicate Tests
-// ============================================
-
-[<Tests>]
-let detectDuplicateTests =
-    testList "Detect Duplicate" [
-        test "detectDuplicate returns ConfirmedDuplicate for reference match" {
-            let bankTx = createBankTransaction "REF123" (Some "Payee") "Memo" -50m DateTime.Today
-            let ynabTransactions = [
-                createYnabTransaction "id1" DateTime.Today -50m (Some "Payee") (Some "Desc, Ref: REF123") None
-            ]
-
-            let result = detectDuplicate defaultConfig comdirectReferenceOf generateImportId ynabTransactions bankTx
-            match result with
-            | ConfirmedDuplicate (ref, _) -> Expect.equal ref "REF123" "Should be confirmed duplicate"
-            | _ -> failwith "Expected ConfirmedDuplicate"
-        }
-
-        test "detectDuplicate returns ConfirmedDuplicate for import ID match" {
-            let txId = TransactionId "TX789"
-            let bankTx = { createBankTransaction "REF456" (Some "Payee") "Memo" -50m DateTime.Today with Id = txId }
-            // Use Domain.generateImportId to ensure test uses same format as production code
-            let importId = generateImportId txId
-            let ynabTransactions = [
-                createYnabTransaction "id1" DateTime.Today -50m (Some "Payee") None (Some importId)
-            ]
-
-            let result = detectDuplicate defaultConfig comdirectReferenceOf generateImportId ynabTransactions bankTx
-            match result with
-            | ConfirmedDuplicate (_, _) -> ()
-            | _ -> failwith "Expected ConfirmedDuplicate"
-        }
-
-        test "ein Treffer nur über Datum, Betrag und Payee ist ein unsicheres Duplikat mit dem Payee des Treffers" {
-            let today = DateTime.Today
-            let bankTx = createBankTransaction "NEW_REF" (Some "AMAZON EU") "Memo" -50m today
-            let ynabTransactions = [
-                createYnabTransaction "id1" today -50m (Some "AMAZON EU") (Some "No reference") None
-            ]
-
-            let result = detectDuplicate defaultConfig comdirectReferenceOf generateImportId ynabTransactions bankTx
-            match result with
-            | PossibleDuplicate details ->
-                Expect.equal details.FuzzyMatchPayee (Some "AMAZON EU") "die Details nennen den Payee des Treffers"
-            | _ -> failwith "Expected PossibleDuplicate"
-        }
-
-        test "detectDuplicate returns NotDuplicate when no match" {
-            let today = DateTime.Today
-            let tenDaysAgo = today.AddDays(-10.0)
-            let bankTx = createBankTransaction "REF123" (Some "Unique Payee") "Memo" -123.45m today
-            let ynabTransactions = [
-                createYnabTransaction "id1" tenDaysAgo -50m (Some "Other Payee") None None
-            ]
-
-            let result = detectDuplicate defaultConfig comdirectReferenceOf generateImportId ynabTransactions bankTx
-            match result with
-            | NotDuplicate _ -> ()
-            | _ -> failwith "Expected NotDuplicate"
-        }
-
-        test "detectDuplicate returns NotDuplicate for empty YNAB transactions" {
-            let bankTx = createBankTransaction "REF123" (Some "Payee") "Memo" -50m DateTime.Today
-            let result = detectDuplicate defaultConfig comdirectReferenceOf generateImportId [] bankTx
-            match result with
-            | NotDuplicate _ -> ()
-            | _ -> failwith "Expected NotDuplicate"
-        }
-    ]
-
-// ============================================
-// Additional Edge Case Tests
-// ============================================
-
-[<Tests>]
-let additionalEdgeCaseTests =
-    testList "Additional Edge Cases" [
-        test "detectDuplicate prioritizes reference match over fuzzy match" {
-            let today = DateTime.Today
-            let bankTx = createBankTransaction "REF123" (Some "AMAZON EU") "Memo" -50m today
-
-            // This YNAB transaction would match by both reference AND fuzzy (same date/amount/payee)
-            let ynabTransactions = [
-                createYnabTransaction "id1" today -50m (Some "AMAZON EU") (Some "Desc, Ref: REF123") None
-            ]
-
-            let result = detectDuplicate defaultConfig comdirectReferenceOf generateImportId ynabTransactions bankTx
-
-            // Should be ConfirmedDuplicate (by reference), not PossibleDuplicate (by fuzzy)
-            match result with
-            | ConfirmedDuplicate _ -> ()
-            | _ -> failwith "Expected ConfirmedDuplicate when reference matches"
-        }
-    ]
-
-// ============================================
 // Memo With Reference Tests (Regression tests for memo truncation bug)
 // ============================================
 
-/// YNABs Grenze für das Memo-Feld, bewusst als Literal: der Test soll rot werden, wenn die
+/// Die Grenze für das Memo-Feld (aus der YNAB-Zeit, unverändert), bewusst als Literal: der Test soll rot werden, wenn die
 /// Konstante im Produktionscode davon abweicht.
 let private memoLimit = 300
 
 /// Bis infrastructure-hdf7j stand hier eine Kopie der Produktionslogik, die Tests prüften also
-/// die Kopie. Jetzt läuft jeder Fall gegen den echten Memo-Bau aus YnabClient.
-let private buildMemoWithReference = Server.YnabClient.buildMemoWithReference
+/// die Kopie. Jetzt läuft jeder Fall gegen den echten Memo-Bau (seit banking-import-h71zn in ImportPreparation).
+let private buildMemoWithReference = Server.ImportPreparation.buildMemoWithReference
 
 [<Tests>]
 let memoWithReferenceTests =
@@ -453,18 +153,21 @@ let memoWithReferenceTests =
         }
 
         test "duplicate detection works with constructed memo" {
-            // End-to-end test: verify that a transaction can be detected as duplicate
-            // when the YNAB transaction has a memo built by buildMemoWithReference
+            // Ende zu Ende: eine Kassenbuch-Buchung, deren Memo buildMemoWithReference gebaut hat (gekürzt), ist für
+            // denselben Umsatz ein sicheres Duplikat über die Reference.
             let reference = "UNIQUE_REF_123"
             let bankMemo = String.replicate 350 "m"  // Long memo that will be truncated
             let constructedMemo = buildMemoWithReference bankMemo reference
 
             let bankTx = createBankTransaction reference (Some "Payee") bankMemo -50m DateTime.Today
-            let ynabTx = createYnabTransaction "ynab-1" DateTime.Today -50m (Some "Payee") (Some constructedMemo) None
+            let inLedger : Ledger.Persistence.DuplicateCandidate =
+                { EntryId = Ledger.Events.newEntryId (); Date = DateTime.Today.AddDays 9.0; Amount = { Amount = -1m; Currency = "EUR" }
+                  Payee = None; Memo = Some constructedMemo; CategoryId = None; CategoryName = None; ImportIds = []
+                  TransferAccountId = None; TransferEntryId = None; YnabTransactionId = None }
 
-            // The duplicate detection should find this as a confirmed duplicate
-            let result = matchesByReference bankTx.Reference ynabTx
-            Expect.isTrue result "Bank transaction should be detected as duplicate via reference"
+            match detectDuplicateInLedger defaultConfig comdirectReferenceOf generateImportId [ inLedger ] bankTx with
+            | ConfirmedDuplicate _, Some hit -> Expect.equal hit.EntryId inLedger.EntryId "über die Reference im Memo"
+            | other -> failtestf "sicheres Duplikat erwartet, war %A" other
         }
 
         test "multiple whitespaces are compressed to single space" {
@@ -498,57 +201,6 @@ let memoWithReferenceTests =
     ]
 
 // ============================================
-// Übertrag in YNAB (banking-import-pknvp, ADR 0093 Nachtrag)
-// ============================================
-
-[<Tests>]
-let transferMatchTests =
-    // Erfundene Daten: ein Gegenkonto, ein Kontoinhaber, ein Tag.
-    let otherAccount = YnabAccountId (Guid.Parse "11111111-2222-3333-4444-555555555555")
-    let day = DateTime(2026, 10, 30)
-    let bankTx amount date = createBankTransaction "REF-UEBERTRAG" (Some "Erika Musterfrau") "Umbuchung" amount date
-    let transfer amount date =
-        { createYnabTransaction "ynab-uebertrag" date amount (Some "Transfer : Tagesgeld") None None with
-            TransferAccountId = Some otherAccount }
-    testList "Übertrag in YNAB als unsicheres Duplikat" [
-        // Bug banking-import-pknvp: YNAB hatte den Übertrag schon angelegt (Payee „Transfer : <Konto>“), die
-        // Bankbuchung trug den Namen des Kontoinhabers. Die Payee-Bedingung schlug fehl, die Buchung ging nach
-        // YNAB, und YNAB legte sie still mit dem Übertrag zusammen.
-        test "ein Übertrag mit gleichem Betrag am Folgetag und anderem Payee ist ein unsicheres Duplikat" {
-            match detectDuplicate defaultConfig comdirectReferenceOf generateImportId [ transfer 500m (day.AddDays 1.0) ] (bankTx 500m day) with
-            | PossibleDuplicate details ->
-                Expect.equal details.FuzzyMatchPayee (Some "Transfer : Tagesgeld") "die Details nennen den Übertrag"
-            | other -> failtestf "erwartet PossibleDuplicate, war %A" other
-        }
-
-        test "ein Übertrag am Vortag ist ein unsicheres Duplikat" {
-            match detectDuplicate defaultConfig comdirectReferenceOf generateImportId [ transfer 500m (day.AddDays -1.0) ] (bankTx 500m day) with
-            | PossibleDuplicate _ -> ()
-            | other -> failtestf "erwartet PossibleDuplicate, war %A" other
-        }
-
-        test "ein Übertrag zwei Tage später ist kein Treffer" {
-            match detectDuplicate defaultConfig comdirectReferenceOf generateImportId [ transfer 500m (day.AddDays 2.0) ] (bankTx 500m day) with
-            | NotDuplicate _ -> ()
-            | other -> failtestf "erwartet NotDuplicate, war %A" other
-        }
-
-        test "ein Übertrag mit anderem Betrag ist kein Treffer" {
-            match detectDuplicate defaultConfig comdirectReferenceOf generateImportId [ transfer 500.01m day ] (bankTx 500m day) with
-            | NotDuplicate _ -> ()
-            | other -> failtestf "erwartet NotDuplicate, war %A" other
-        }
-
-        // intakt: ohne transfer_account_id gilt die Payee-Bedingung weiter.
-        test "eine Buchung ohne Übertrag mit anderem Payee bleibt kein Duplikat" {
-            let plain = createYnabTransaction "ynab-normal" day 500m (Some "Transfer : Tagesgeld") None None
-            match detectDuplicate defaultConfig comdirectReferenceOf generateImportId [ plain ] (bankTx 500m day) with
-            | NotDuplicate _ -> ()
-            | other -> failtestf "erwartet NotDuplicate, war %A" other
-        }
-    ]
-
-// ============================================
 // Duplikatprüfung gegen das Kassenbuch (banking-import-sw1zc, ADR 0110)
 // ============================================
 
@@ -575,7 +227,8 @@ let private candidate (date: DateTime) (amount: decimal) (payee: string option) 
 
 [<Tests>]
 let ledgerDuplicateTests =
-    // Dieselben Fälle wie oben gegen YNAB (`detectDuplicate`), die Urteile stehen als Literale da.
+    // Die Fälle der früheren Prüfung gegen YNAB (`detectDuplicate`, bis banking-import-h71zn), die Urteile stehen als
+    // Literale da.
     let day = DateTime(2026, 11, 20)
     let bankTx = createBankTransaction "REF-KASSENBUCH-1" (Some "Bäckerei Beispiel") "Brötchen" -4.20m day
     let judge candidates =
@@ -594,6 +247,16 @@ let ledgerDuplicateTests =
 
         test "eine Ersatz-import_id mit :r1 ist ein sicheres Duplikat" {
             Expect.equal (verdict [ candidate (day.AddDays 9.0) -1m None None [ generateImportId bankTx.Id + ":r1" ] ]) "sicher" ":r1"
+        }
+
+        // Regressionstest (aus den früheren `matchesByImportId`-Tests): Comdirect-TransactionIds enthalten „/“. Früher
+        // fiel der Teil ab dem „/“ in der Duplikatprüfung weg, kein Umsatz fand seine import_id.
+        test "eine Comdirect-TransactionId mit Schrägstrich findet ihre import_id im Kassenbuch" {
+            for comdirectId in [ "3I2C21XS1ZXDAP9P/33825"; "CT5C21XS1QDXBSSR/1"; "812C21XO44C45GZB/71930" ] do
+                let tx = { bankTx with Id = TransactionId comdirectId; Reference = "andere" }
+                let hit = candidate (day.AddDays 9.0) -1m None None [ generateImportId (TransactionId comdirectId) ]
+                let status, _ = detectDuplicateInLedger defaultConfig comdirectReferenceOf generateImportId [ hit ] tx
+                Expect.equal (verdictOf status) "sicher" comdirectId
         }
 
         test "eine fremde import_id ist kein Duplikat" {

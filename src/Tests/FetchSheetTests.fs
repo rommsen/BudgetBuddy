@@ -91,11 +91,9 @@ let resultTests =
               "ein sicheres Duplikat", { emptyFetchCounts with NewEntries = 1; ByRule = 1; SafeDuplicatesSkipped = 1 }, "1 per Regel kategorisiert. 1 sicheres Duplikat übersprungen."
               "zwei unsichere", { emptyFetchCounts with NewEntries = 2; WithoutCategory = 2; Held = 2 }, "2 ohne Kategorie. 2 vielleicht doppelt, warten auf dich."
               "nur unsichere ohne sichere", { emptyFetchCounts with NewEntries = 1; WithoutCategory = 1; Held = 1 }, "1 ohne Kategorie. 1 vielleicht doppelt, wartet auf dich."
-              "nicht in YNAB", { emptyFetchCounts with NewEntries = 2; ByRule = 2; NotInYnab = 2 }, "2 per Regel kategorisiert. 2 noch nicht in YNAB, sie stehen unter Zu tun."
-              "ohne nicht in YNAB", { emptyFetchCounts with NewEntries = 2; ByRule = 2 }, "2 per Regel kategorisiert."
               // Review-Fund zu banking-import-d0fey: Umsätze nach dem Berliner Tag fielen still aus dem Ergebnis.
               "einer mit Datum in der Zukunft", { emptyFetchCounts with NewEntries = 1; WithoutCategory = 1; FutureDated = 1 }, "1 ohne Kategorie. 1 mit Datum in der Zukunft folgt beim nächsten Abruf."
-              "zwei mit Datum in der Zukunft", { emptyFetchCounts with NewEntries = 1; ByRule = 1; NotInYnab = 1; FutureDated = 2 }, "1 per Regel kategorisiert. 1 noch nicht in YNAB, sie stehen unter Zu tun. 2 mit Datum in der Zukunft folgen beim nächsten Abruf." ] do
+              "zwei mit Datum in der Zukunft", { emptyFetchCounts with NewEntries = 1; ByRule = 1; FutureDated = 2 }, "1 per Regel kategorisiert. 2 mit Datum in der Zukunft folgen beim nächsten Abruf." ] do
             testCase $"Teile mit 0 entfallen ({name})" <| fun () ->
                 Expect.equal (resultSentence [] counts) expected name
 
@@ -380,7 +378,7 @@ let stateTests =
         testCase "verlorene Antwort: solange der Server abruft, wird weiter gelesen, nach der Frist endet es" <| fun () ->
             let calls = newCalls ()
             let lost, _ = steps calls (startedFrom calls (Some before)) [ SyncStartInterrupted "Http error (0)" ]
-            let running = Some { booked with Status = ImportingToYnab }
+            let running = Some { booked with Status = FetchingTransactions }
             let waiting, _ = steps calls lost [ SessionReadAnswered (lost.SessionReadVersion, Ok running) ]
             Expect.equal (sheetScreen waiting) RunningScreen "läuft noch"
             let readsBefore = calls.Reads
@@ -437,7 +435,7 @@ let stateTests =
                 match fetching.Phase with
                 | FetchRecovering recovery ->
                     let read, _ = steps calls fetching [ InterruptedStartReadDue recovery.ReadsLeft ]
-                    let answered, _ = steps calls read [ SessionReadAnswered (read.SessionReadVersion, Ok (Some { booked with Status = ImportingToYnab })) ]
+                    let answered, _ = steps calls read [ SessionReadAnswered (read.SessionReadVersion, Ok (Some { booked with Status = FetchingTransactions })) ]
                     answered
                 | other -> failtestf "Nachlesen erwartet: %A" other
             Expect.equal (calls.Reads - readsBefore) 1 "nach der Pause gelesen"
@@ -671,7 +669,7 @@ let runningSessionTests =
             let following = openedOnRunning calls
             Expect.equal (sheetScreen following) RunningScreen "Rufe ab…"
             let readsBefore = calls.Reads
-            let stillRunning, _ = tick calls (Some { booked with Status = ImportingToYnab }) following
+            let stillRunning, _ = tick calls (Some { booked with Status = FetchingTransactions }) following
             Expect.equal (sheetScreen stillRunning) RunningScreen "weiter Rufe ab…"
             let model, ext = tick calls (Some booked) stillRunning
             Expect.equal (sheetScreen model) (DoneScreen (booked.Counts, booked.Banks)) "Ergebnis"

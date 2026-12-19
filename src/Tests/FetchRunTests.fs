@@ -3,8 +3,8 @@ module FetchRunTests
 // Ein Abruflauf für beide Banken (banking-import-t7adz, ADR 0103): „Abrufen“ und der automatische Abruf fragen erst die
 // ING (Girokonto, dann Extra-Konto), dann Comdirect, unter einem Gate, eine Sitzung mit Zahlen je Bank. Die ING läuft
 // über den echten Weg `ingFetchPortWith` → `runIngFetchWith` mit einem gefälschten FinTS-Dienst, Comdirect über einen
-// Fake-Port, YNAB über Fake-Ziele, das Kassenbuch ist die In-Memory-SQLite mit dem echten `pushBankImports`. Kein
-// Testfall erreicht ING, Comdirect oder YNAB. Erfundene Namen, Test-IBANs, je Testfall eigene Verwendungszwecke.
+// Fake-Port, je Konto ein Fake-Ziel, das Kassenbuch ist die In-Memory-SQLite mit dem echten `pushBankImports`. Kein
+// Testfall erreicht ING oder Comdirect. Erfundene Namen, Test-IBANs, je Testfall eigene Verwendungszwecke.
 
 open System
 open System.Globalization
@@ -122,29 +122,14 @@ type private ComdirectFake(calls: Collections.Concurrent.ConcurrentQueue<string>
           FetchBalances = fun () -> async.Return (Ok [])
           DescribeError = fun error -> $"Bankfehler: %A{error}" }
 
-/// Ein Ziel mit eigenem Kassenbuch-Konto; YNAB nimmt jede Buchung an.
+/// Ein Ziel mit eigenem Kassenbuch-Konto.
 type private TargetProbe() =
     member val Ledger = Ledger.Events.newLedgerAccountId ()
-    member val Pushes = ResizeArray<Server.YnabClient.PreparedTransaction list>()
-    member this.Target (ynabAccount: YnabAccountId) : ImportTarget =
+    member this.Target (_: YnabAccountId) : ImportTarget =
         { Name = "Testziel"
-          Resolve = fun () -> async {
-              return
-                  Ok {
-                      LedgerAccountId = this.Ledger
-                      YnabAccountId = ynabAccount
-                      Push = Some <| fun prepared -> async {
-                          lock this.Pushes (fun () -> this.Pushes.Add prepared)
-                          return
-                              Ok {
-                                  Server.YnabClient.emptyCreateResult with
-                                      Created =
-                                          prepared
-                                          |> List.map (fun p ->
-                                              ({ TransactionId = p.TransactionId
-                                                 ImportId = p.ImportId
-                                                 YnabTransactionId = $"ynab-{p.ImportId}" } : Server.YnabClient.CreatedTransactionResult)) } } } } }
-    member this.PushedImportIds = lock this.Pushes (fun () -> this.Pushes |> Seq.collect id |> Seq.map (fun p -> p.ImportId) |> List.ofSeq)
+          Resolve = fun () -> async.Return (Ok { LedgerAccountId = this.Ledger }) }
+    /// Die Buchungen im Kassenbuch-Konto dieses Ziels.
+    member this.BookedCount = Ledger.Persistence.loadEntriesForAccount this.Ledger |> Async.RunSynchronously |> List.length
 
 /// Sitzung im Speicher, wie `SyncSessionManager`. Der echte Manager ist global, Expecto läuft parallel.
 type private SessionsProbe() =
@@ -244,7 +229,6 @@ type private Lauf(ingAccounts: IngImportAccount list) =
               Sessions = this.Sessions.Build()
               LoadSettings = fun () -> async.Return { Comdirect = this.ComdirectSettings; DaysToFetch = 14 }
               Target = (targetOf comdirectYnab).Target comdirectYnab
-              TriggerMirror = ignore
               BookImports = Ledger.CommandHandlers.pushBankImports
               LastStart = ref None
               Clock = fun () -> now
@@ -387,8 +371,8 @@ let manualTests =
             Expect.equal session.Counts (totalCounts session.Banks) "Counts ist die Summe"
             Expect.equal session.Counts.NewEntries 3 "drei Buchungen"
             Expect.equal session.Status Completed "beendet"
-            Expect.equal (lauf.IngTarget giro).PushedImportIds.Length 1 "Girokonto in sein Ziel"
-            Expect.equal (lauf.IngTarget extra).PushedImportIds.Length 1 "Extra-Konto in sein Ziel"
+            Expect.equal (lauf.IngTarget giro).BookedCount 1 "Girokonto in sein Ziel"
+            Expect.equal (lauf.IngTarget extra).BookedCount 1 "Extra-Konto in sein Ziel"
             Expect.equal (Seq.last lauf.Sessions.Changed).Banks session.Banks "gespeichert mit den Banken"
 
         testCase "Die ING lehnt ab, Comdirect gelingt: beendet, die ING mit Problem, Comdirect mit Zahlen" <| fun () ->
@@ -411,7 +395,7 @@ let manualTests =
             Expect.equal waiting.Status AwaitingTan "wartet auf die TAN"
             Expect.equal (waiting.Banks |> List.map (fun b -> b.Bank)) [ ImportBank.Ing ] "die ING steht schon darin"
             Expect.equal (countsOf (bankOf ImportBank.Ing waiting)).NewEntries 1 "gebucht"
-            Expect.equal (lauf.IngTarget giro).PushedImportIds.Length 1 "schon in YNAB"
+            Expect.equal (lauf.IngTarget giro).BookedCount 1 "schon im Kassenbuch"
             Expect.equal (Seq.last lauf.Sessions.Changed).Banks waiting.Banks "die ING steht in der Historie"
             let finished =
                 match confirmTanWith ports waiting.Id |> run with
@@ -527,7 +511,7 @@ let cancelTests =
             Expect.equal (entry.Banks |> List.map (fun b -> b.Bank)) [ ImportBank.Ing ] "die ING, Comdirect nicht"
             Expect.equal (countsOf (bankOf ImportBank.Ing entry)).NewEntries 1 "das Gebuchte der ING"
             Expect.equal entry.Counts (totalCounts entry.Banks) "Summe"
-            Expect.equal (lauf.IngTarget giro).PushedImportIds.Length 1 "die ING hat gebucht"
+            Expect.equal (lauf.IngTarget giro).BookedCount 1 "die ING hat gebucht"
             Expect.equal lauf.Calls [ $"ING {giroIban}" ] "Comdirect nicht gefragt"
 
         // Bug (Review-Fund zu banking-import-t7adz): nach dem Abbrechen der Push-TAN blieb der Eintrag für immer `AwaitingTan`.
@@ -565,7 +549,7 @@ let cancelTests =
             Expect.equal entry.Id waiting.Id "derselbe Eintrag"
             Expect.equal entry.Status (Failed cancelledRunText) "abgebrochen"
             Expect.equal entry.Banks waiting.Banks "die ING, Comdirect nicht"
-            Expect.isEmpty lauf.ComdirectTarget.PushedImportIds "Comdirect bucht nach dem Abbruch nicht"
+            Expect.equal lauf.ComdirectTarget.BookedCount 0 "Comdirect bucht nach dem Abbruch nicht"
 
         // banking-import-q7vd2: die Sitzung steht während `CompleteAuth` schon bei `FetchingTransactions`. `cancelRunWith`
         // schreibt deshalb keinen Eintrag, den schreibt `confirmTanWith`, genau einmal.
@@ -589,7 +573,7 @@ let cancelTests =
             Expect.equal entry.Status (Failed cancelledRunText) "abgebrochen"
             Expect.isSome entry.CompletedAt "beendet"
             Expect.equal entry.Banks waiting.Banks "die ING wie vor der TAN"
-            Expect.isEmpty lauf.ComdirectTarget.PushedImportIds "Comdirect bucht nach dem Abbruch nicht"
+            Expect.equal lauf.ComdirectTarget.BookedCount 0 "Comdirect bucht nach dem Abbruch nicht"
 
         // Bug (Review-Fund zu banking-import-q7vd2): bricht Roman während `CompleteAuth` ab und wirft `CompleteAuth` danach,
         // fand `failingSessionOnException` keine Sitzung mehr und schrieb nichts. Der Eintrag blieb offen bei `AwaitingTan`.
@@ -751,7 +735,7 @@ let autoFetchTests =
             Expect.isTrue (manual.Wait hangLimit) "„Abrufen“ endet"
             Expect.equal lauf.Calls [ $"ING {giroIban}"; "Comdirect"; $"ING {giroIban}"; "Comdirect" ] "nacheinander, je Lauf jede Bank einmal"
             Expect.equal lauf.Sidecar.Value.MaxActive 1 "nie zwei ING-Aufrufe zugleich"
-            Expect.equal (lauf.IngTarget giro).PushedImportIds.Length 1 "die Buchung einmal in YNAB"
+            Expect.equal (lauf.IngTarget giro).BookedCount 1 "die Buchung einmal im Kassenbuch"
             let session = expectFetched manual.Result
             Expect.equal (countsOf (bankOf ImportBank.Ing session)).NewEntries 0 "schon im Kassenbuch"
     ]
@@ -982,7 +966,7 @@ let persistenceTests =
 
         testCase "Jedes Ergebnis einer Bank übersteht Speichern und Lesen, ein Update ersetzt die Banken" <| fun () ->
             global.Persistence.initializeDatabase ()
-            let counts = { emptyFetchCounts with NewEntries = 3; ByRule = 1; ByOrderId = 1; WithoutCategory = 1; SafeDuplicatesSkipped = 2; Held = 1; NotInYnab = 1; FutureDated = 1; VanishedKeys = 2 }
+            let counts = { emptyFetchCounts with NewEntries = 3; ByRule = 1; ByOrderId = 1; WithoutCategory = 1; SafeDuplicatesSkipped = 2; Held = 1; FutureDated = 1; VanishedKeys = 2 }
             let started =
                 sessionWith FetchingTransactions [ { Bank = ImportBank.Ing; Outcome = BankSkipped (LoginBlocked wrongPasswordText) } ]
             global.Persistence.SyncSessions.createSession started |> run

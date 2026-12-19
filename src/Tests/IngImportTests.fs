@@ -123,46 +123,26 @@ let private transferCandidate (day: DateTime) (amount: decimal) : Ledger.Persist
       TransferEntryId = None
       YnabTransactionId = None }
 
-/// Ein Ziel je Importkonto: eigenes Kassenbuch-Konto, Push wie YNAB ohne Fehler, auf Wunsch scheiternd.
+/// Ein Ziel je Importkonto: eigenes Kassenbuch-Konto.
 type private TargetProbe() =
     member val Ledger = Ledger.Events.newLedgerAccountId ()
     /// Die Kandidaten der Duplikatprüfung für dieses Konto; ohne Angabe das In-Memory-Kassenbuch.
     member val Candidates : Ledger.Persistence.DuplicateCandidate list option = None with get, set
     /// Wie oft die Kandidaten dieses Kontos gelesen wurden.
     member val CandidateReads = ref 0
-    /// Der Push scheitert wie bei einem nicht erreichbaren YNAB.
-    member val PushFails = false with get, set
     /// Scheitert das Auflösen des Ziels, mit diesem Satz.
     member val ResolveFailure : string option = None with get, set
-    /// Ohne YNAB-Ziel (banking-import-m7b3z): das Ziel löst ohne Push auf.
-    member val WithoutYnabTarget = false with get, set
-    member this.PushUnlessWithoutTarget push = if this.WithoutYnabTarget then None else Some push
-    member val Pushes = ResizeArray<Server.YnabClient.PreparedTransaction list>()
+    /// Die Kandidaten je Aufruf von `BookImports` für dieses Konto mit mindestens einem Kandidaten.
+    member val Booked = ResizeArray<Ledger.CommandHandlers.ImportCandidate list>()
     member this.Target (account: IngImportAccount) : ImportTarget =
         { Name = "ING " + kindName account.Kind
           Resolve = fun () -> async {
               match this.ResolveFailure with
               | Some reason -> return Error reason
-              | None ->
-                  return
-                      Ok {
-                          LedgerAccountId = this.Ledger
-                          YnabAccountId = account.YnabAccountId
-                          Push = this.PushUnlessWithoutTarget <| fun prepared -> async {
-                              lock this.Pushes (fun () -> this.Pushes.Add prepared)
-                              if this.PushFails then
-                                  return Error (YnabError.NetworkError "YNAB nicht erreichbar")
-                              else
-                                  return
-                                      Ok {
-                                          Server.YnabClient.emptyCreateResult with
-                                              Created =
-                                                  prepared
-                                                  |> List.map (fun p ->
-                                                      ({ TransactionId = p.TransactionId
-                                                         ImportId = p.ImportId
-                                                         YnabTransactionId = $"ynab-{p.ImportId}" } : Server.YnabClient.CreatedTransactionResult)) } } } } }
-    member this.PushedImportIds = this.Pushes |> Seq.collect id |> Seq.map (fun p -> p.ImportId) |> List.ofSeq
+              | None -> return Ok { LedgerAccountId = this.Ledger } } }
+    /// Die ImportIds der ins Kassenbuch gegebenen Kandidaten ohne Wartemarke.
+    member this.BookedImportIds =
+        this.Booked |> Seq.collect id |> Seq.filter (fun c -> c.Hold.IsNone) |> Seq.map (fun c -> c.Prepared.ImportId) |> List.ofSeq
 
 /// Einstellungen in einem Wörterbuch, Log, Gate, Dienst und je Konto ein Ziel.
 type private Probe(accounts: IngImportAccount list, respond: string -> string -> HttpStatusCode * string) =
@@ -210,8 +190,11 @@ type private Probe(accounts: IngImportAccount list, respond: string -> string ->
             Sessions = Unchecked.defaultof<_>
             LoadSettings = fun () -> failwith "der ING-Abruf liest keine Comdirect-Einstellungen"
             Target = Unchecked.defaultof<_>
-            TriggerMirror = ignore
-            BookImports = fun at push mirror ledger candidates -> this.Book at push mirror ledger candidates
+            BookImports = fun at ledger candidates ->
+                match targets |> Map.tryPick (fun _ (t: TargetProbe) -> if t.Ledger = ledger then Some t else None) with
+                | Some target when not candidates.IsEmpty -> lock target.Booked (fun () -> target.Booked.Add candidates)
+                | _ -> ()
+                this.Book at ledger candidates
             LastStart = ref None
             Clock = fun () -> now
             Today = fun () -> this.Today
@@ -365,11 +348,11 @@ let fetchTests =
             let olderKeys, newerKeys = List.take 2 keys, List.skip 2 keys
             for key in newerKeys do
                 let entryId = Expect.wantSome (entryOf key) "gebucht"
-                Expect.equal (typesOf entryId) [ "EntryImportedFromIng"; "EntryLinkedToYnab" ] "Kassenbuch zuerst, dann Push und Verknüpfung"
+                Expect.equal (typesOf entryId) [ "EntryImportedFromIng" ] "im Kassenbuch entstanden"
                 Expect.allEqual (eventsOf entryId |> List.map (fun e -> e.Actor)) Ledger.Events.IngImport "Actor IngImport"
             for key in olderKeys do
                 Expect.isNone (entryOf key) "vor dem Stichtag kein Ereignis"
-            Expect.equal ((probe.TargetOf giroIban).PushedImportIds |> List.sort) (List.sort newerKeys) "nur die neuen gingen nach YNAB"
+            Expect.equal ((probe.TargetOf giroIban).BookedImportIds |> List.sort) (List.sort newerKeys) "nur die neuen gebucht"
             Expect.stringContains probe.Log "2 vor dem Stichtag" "Anzahl im Log"
             for secret in [ "Altmarkt"; memo; giroIban; userId; pin ] do
                 Expect.isFalse (probe.Log.Contains secret) "kein Inhalt im Log"
@@ -381,7 +364,7 @@ let fetchTests =
             Expect.equal (expectBooked (probe.Run Manual |> expectRan).[giroIban]).NewEntries 2 "erster Lauf bucht"
             let second = expectBooked (probe.Run Manual |> expectRan).[giroIban]
             Expect.equal second emptyFetchCounts "zweiter Lauf: nichts Neues"
-            Expect.equal (probe.TargetOf giroIban).Pushes.Count 1 "ein Push insgesamt"
+            Expect.equal (probe.TargetOf giroIban).Booked.Count 1 "einmal ins Kassenbuch gegeben"
             Expect.equal probe.Sidecar.Calls 2 "je Lauf ein Aufruf"
 
         testCase "Girokonto fragt 89 Tage zurück, Extra-Konto 365, bis heute" <| fun () ->
@@ -404,9 +387,8 @@ let fetchTests =
             let counts = expectBooked (probe.Run Manual |> expectRan).[giroIban]
             Expect.equal counts.Held 1 "wartet"
             let entryId = Expect.wantSome (entryOf (keysOf giroIban [ tx ]).Head) "im Kassenbuch"
-            Expect.equal (typesOf entryId) [ "EntryImportedFromIng"; "EntryHeldAsPossibleDuplicate" ] "wartet statt Push"
+            Expect.equal (typesOf entryId) [ "EntryImportedFromIng"; "EntryHeldAsPossibleDuplicate" ] "wartet"
             Expect.equal (eventsOf entryId |> List.last).Actor Ledger.Events.IngImport "Actor IngImport"
-            Expect.isEmpty (probe.TargetOf giroIban).Pushes "kein Push"
 
         testCase "Ein Übertrag Girokonto nach Extra-Konto ergibt zwei Buchungen, je eine auf jedem Konto" <| fun () ->
             let memo = fresh "Sparen"
@@ -440,7 +422,7 @@ let fetchTests =
             Expect.equal (expectBooked outcomes[giroIban]).Held 1 "Girokonto sieht seinen Treffer"
             let extraCounts = expectBooked outcomes[extraIban]
             Expect.equal (extraCounts.Held, extraCounts.NewEntries) (0, 1) "Extra-Konto sieht den Treffer im Giro-Ziel nicht"
-            Expect.equal (probe.TargetOf extraIban).Pushes.Count 1 "Extra-Buchung ging nach YNAB"
+            Expect.equal (probe.TargetOf extraIban).BookedImportIds.Length 1 "Extra-Buchung gebucht"
 
         testCase "3010 und 3997 neben Daten gelten als gelungener Abruf" <| fun () ->
             let tx = umsatz (DateTime(2026, 12, 2)) -7m "Kiosk" (fresh "Teilausführung")
@@ -499,9 +481,9 @@ let fetchTests =
             let probe = Probe([ giro; extra ], fun _ iban -> if iban = giroIban then okFor iban [ giroTx ] else okFor iban [ extraTx ])
             let real = probe.Book
             let books = ref 0
-            probe.Book <- fun at push mirror ledger candidates ->
+            probe.Book <- fun at ledger candidates ->
                 if Interlocked.Increment books = 1 then failwith $"{giroIban} Altmarkt"
-                else real at push mirror ledger candidates
+                else real at ledger candidates
             let outcomes = probe.Run Manual |> expectRan
             Expect.equal outcomes[giroIban] (IngAccountFailed (Aborted "Exception")) "nur der Typname"
             Expect.equal (ingAccountFailureText (Aborted "Exception")) "Abruf abgebrochen (Exception)" "Meldung"
@@ -516,13 +498,12 @@ let fetchTests =
             let txs = [ umsatz (DateTime(2026, 12, 2)) -1m "Laden" memo; umsatz (DateTime(2026, 12, 3)) -2m "Laden" memo ]
             let giro = importAccount giroIban IngGiro (DateTime(2026, 12, 1))
             let probe = Probe([ giro ], fun _ iban -> okFor iban txs)
-            probe.Book <- fun _ _ _ _ candidates -> async {
+            probe.Book <- fun _ _ candidates -> async {
                 return
                     ({ Outcomes =
                          candidates
                          |> List.map (fun c -> c.Prepared.TransactionId, Ledger.CommandHandlers.LedgerWriteFailed "Tabelle events gesperrt")
-                         |> Map.ofList
-                       SendResult = None } : Ledger.CommandHandlers.ImportPushResult) }
+                         |> Map.ofList } : Ledger.CommandHandlers.ImportPushResult) }
             let outcomes = probe.Run Manual |> expectRan
             match outcomes[giroIban] with
             | IngAccountFailed (NotBooked (BookingFailed (2, _)) as failure) ->
@@ -530,43 +511,25 @@ let fetchTests =
             | other -> failtestf "Kassenbuch-Schreiben gescheitert erwartet: %A" other
             Expect.stringContains probe.Log "Tabelle events gesperrt" "Grund im Server-Log"
 
-        // banking-import-rw1j5 (ADR 0110 Punkt 3): YNAB ist nicht erreichbar, beide ING-Konten buchen trotzdem. Das
-        // Ziel hat keinen Leseport für YNAB mehr, gelesen wird je Konto einmal das Kassenbuch.
+        // banking-import-rw1j5 (ADR 0110 Punkt 3), banking-import-m7b3z (ADR 0112 Punkt 3), seit banking-import-h71zn der
+        // einzige Weg (ADR 0119): beide ING-Konten buchen nur ins Kassenbuch, über das echte `pushBankImports`, gelesen
+        // wird je Konto einmal das Kassenbuch.
         for iban, kind in [ giroIban, IngGiro; extraIban, IngExtra ] do
-            testCase $"YNAB nicht erreichbar: der ING-Abruf ({kindName kind}) bucht ins Kassenbuch" <| fun () ->
-                let tx = umsatz (DateTime(2026, 12, 2)) -8m "Laden" (fresh "ohne YNAB")
-                let probe = Probe([ importAccount iban kind (DateTime(2026, 12, 1)) ], fun _ requested -> okFor requested [ tx ])
-                (probe.TargetOf iban).PushFails <- true
-                let counts = expectBooked (probe.Run Manual |> expectRan).[iban]
-                Expect.equal (counts.NewEntries, counts.NotInYnab) (1, 1) "gebucht, nicht in YNAB"
-                let entryId = Expect.wantSome (entryOf (keysOf iban [ tx ]).Head) "im Kassenbuch"
-                Expect.equal (typesOf entryId) [ "EntryImportedFromIng"; "EntryPushToYnabFailed" ] "Fehlschlag festgehalten"
-                Expect.equal (probe.TargetOf iban).CandidateReads.Value 1 "einmal das Kassenbuch gelesen"
-
-        // banking-import-m7b3z (ADR 0112 Punkt 3 und 8): ohne YNAB-Ziel löst das Ziel ohne Push auf, beide ING-Konten
-        // buchen nur ins Kassenbuch, über das echte `pushBankImports` mit einem Spiegel-Auslöser, der den Test scheitern lässt.
-        for iban, kind in [ giroIban, IngGiro; extraIban, IngExtra ] do
-            testCase $"ohne YNAB-Ziel: der ING-Abruf ({kindName kind}) bucht nur ins Kassenbuch, ohne Push, Fehlschlag und Spiegel" <| fun () ->
+            testCase $"der ING-Abruf ({kindName kind}) bucht nur ins Kassenbuch" <| fun () ->
                 let tx = umsatz (DateTime(2026, 12, 2)) -8m "Laden" (fresh "nur BB")
                 let probe = Probe([ importAccount iban kind (DateTime(2026, 12, 1)) ], fun _ requested -> okFor requested [ tx ])
-                (probe.TargetOf iban).WithoutYnabTarget <- true
-                (probe.TargetOf iban).PushFails <- true
-                probe.Book <- fun at push _ ledger candidates ->
-                    Expect.isNone push "ohne YNAB-Ziel kein Push an das Kassenbuch"
-                    Ledger.CommandHandlers.pushBankImports at push (fun () -> failtest "ohne YNAB-Ziel kein Spiegel-Auslöser") ledger candidates
                 let counts = expectBooked (probe.Run Manual |> expectRan).[iban]
-                Expect.equal (counts.NewEntries, counts.NotInYnab) (1, 0) "gebucht, NotInYnab 0"
+                Expect.equal counts.NewEntries 1 "gebucht"
                 let entryId = Expect.wantSome (entryOf (keysOf iban [ tx ]).Head) "im Kassenbuch"
                 Expect.equal (typesOf entryId) [ "EntryImportedFromIng" ] "nur die Entstehung"
-                Expect.isEmpty (probe.TargetOf iban).Pushes "kein Push"
+                Expect.equal (probe.TargetOf iban).CandidateReads.Value 1 "einmal das Kassenbuch gelesen"
 
         // ledger-xbgv2: derselbe Ablauf wie beim Comdirect-Abruf, hier kommt die ING-Seite nach der Comdirect-Seite. Die
         // Gegenbuchung liegt drei Tage vor dem Umsatz.
-        testCase "ohne YNAB-Ziel: ein ING-Umsatz auf eine offene Gegenbuchung ersetzt sie statt als „doppelt?“ zu warten" <| fun () ->
+        testCase "ein ING-Umsatz auf eine offene Gegenbuchung ersetzt sie statt als „doppelt?“ zu warten" <| fun () ->
             let tx = umsatz (DateTime(2026, 12, 2)) 50m "Max Beispiel" (fresh "Umbuchung")
             let probe = Probe([ importAccount giroIban IngGiro (DateTime(2026, 12, 1)) ], fun _ requested -> okFor requested [ tx ])
             let target = probe.TargetOf giroIban
-            target.WithoutYnabTarget <- true
             let comdirect, comdirectYnab = Ledger.Events.newLedgerAccountId (), YnabAccountId (Guid.NewGuid())
             CounterpartTakeoverFixture.saveAccount comdirect comdirectYnab "Comdirect"
             let pair =
@@ -588,7 +551,6 @@ let fetchTests =
             Expect.equal (ingAccountFailureText (NotBooked (TargetUnavailable "Kein YNAB-Konto für das Girokonto."))) "Kein YNAB-Konto für das Girokonto." "Satz aus Resolve"
             Expect.isNone (entryOf (keysOf giroIban [ tx ]).Head) "keine Buchung"
             Expect.equal (probe.TargetOf giroIban).CandidateReads.Value 0 "keine Kandidaten gelesen"
-            Expect.isEmpty (probe.TargetOf giroIban).Pushes "kein Push"
     ]
 
 // ============================================
@@ -973,17 +935,17 @@ let liveProbeTests =
                         Log = printfn "%s"
                         Now = fun () -> DateTime.UtcNow
                         LoginGate = IngLoginGate() }
-                    // Kassenbuch und YNAB als Fake: jeder Kandidat gilt als verknüpft oder wartend, nichts wird geschrieben.
-                    let bookNothing _ _ _ _ (candidates: Ledger.CommandHandlers.ImportCandidate list) = async {
+                    // Kassenbuch als Fake: jeder Kandidat gilt als gebucht oder wartend, nichts wird geschrieben.
+                    let bookNothing _ _ (candidates: Ledger.CommandHandlers.ImportCandidate list) = async {
                         let outcomes =
                             candidates
                             |> List.map (fun c ->
                                 c.Prepared.TransactionId,
                                 match c.Hold with
                                 | Some _ -> Ledger.CommandHandlers.HeldAsPossibleDuplicate (Ledger.Events.newEntryId ())
-                                | None -> Ledger.CommandHandlers.Linked (Ledger.Events.newEntryId (), "sonde"))
+                                | None -> Ledger.CommandHandlers.BookedInBbOnly (Ledger.Events.newEntryId ()))
                             |> Map.ofList
-                        return ({ Outcomes = outcomes; SendResult = None } : Ledger.CommandHandlers.ImportPushResult) }
+                        return ({ Outcomes = outcomes } : Ledger.CommandHandlers.ImportPushResult) }
                     let today = DateTime.Today
                     let ports : IngImportPorts = {
                         Import = {
@@ -993,7 +955,6 @@ let liveProbeTests =
                             Sessions = Unchecked.defaultof<_>
                             LoadSettings = fun () -> failwith "der ING-Abruf liest keine Comdirect-Einstellungen"
                             Target = Unchecked.defaultof<_>
-                            TriggerMirror = ignore
                             BookImports = bookNothing
                             LastStart = ref None
                             Clock = fun () -> DateTime.UtcNow
@@ -1005,9 +966,7 @@ let liveProbeTests =
                         TargetOf = fun account ->
                             { Name = "ING " + kindName account.Kind
                               Resolve = fun () -> async {
-                                  return Ok { LedgerAccountId = Ledger.Events.newLedgerAccountId ()
-                                              YnabAccountId = account.YnabAccountId
-                                              Push = Some (fun _ -> failwith "die Sonde sendet nichts an YNAB") } } }
+                                  return Ok { LedgerAccountId = Ledger.Events.newLedgerAccountId () } } }
                         BookedOf = fun account days -> Ledger.Persistence.loadIngBookedEntries account days.From days.To }
                     Ledger.Persistence.initializeLedgerSchema ()
                     match runIngFetchWith ports Manual |> run with
@@ -1203,7 +1162,7 @@ let changedAtIngFetchTests =
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Bei der ING geändert? im ING-Abruf" [
 
-        testCase "Liefert die ING A nicht mehr, aber B mit gleichem Tag und Betrag, wartet B mit A als Treffer, auch vor einem Treffer in YNAB" <| fun () ->
+        testCase "Liefert die ING A nicht mehr, aber B mit gleichem Tag und Betrag, wartet B mit A als Treffer, auch vor einem Treffer der Duplikatprüfung" <| fun () ->
             let day = DateTime(2026, 12, 2)
             let a = umsatz day -12.30m "Bäckerei Beispiel" (fresh "Text alt")
             let b = umsatz day -12.30m "Bäckerei Beispiel" (fresh "Text neu")
@@ -1219,10 +1178,10 @@ let changedAtIngFetchTests =
             let counts = expectBooked (probe.Run Manual |> expectRan).[giroIban]
             Expect.equal (counts.NewEntries, counts.Held, counts.VanishedKeys) (1, 1, 1) "B neu und wartend, ein Schlüssel verschwunden"
             let entryB = Expect.wantSome (entryOf (keysOf giroIban [ b ]).Head) "B im Kassenbuch"
-            Expect.equal (typesOf entryB) [ "EntryImportedFromIng"; "EntryHeldAsPossibleDuplicate" ] "wartet statt Push"
+            Expect.equal (typesOf entryB) [ "EntryImportedFromIng"; "EntryHeldAsPossibleDuplicate" ] "wartet"
             let held = heldPayloadOf entryB
             Expect.equal held.MatchEntryId (Some entryA) "A ist der Treffer"
-            Expect.equal held.MatchYnabTransactionId $"ynab-{keyA}" "YNAB-Id von A"
+            Expect.equal held.MatchYnabTransactionId "" "A ist nicht mit YNAB verknüpft"
             Expect.stringStarts held.Reason "Bei der ING geändert? Die ING liefert die Buchung vom 02.12.2026 über -12,30 € (Bäckerei Beispiel)" "Grund"
             Expect.contains
                 (List.ofSeq probe.LogLines)
@@ -1233,7 +1192,7 @@ let changedAtIngFetchTests =
 
         // ledger-xbgv2 (Review): ein Umsatz mit Wartemarke aus der Prüfung der Quelle ersetzt keine offene Gegenbuchung
         // (`MayReplaceCounterpart` in `BankImport.candidatesOf`), er wartet als „Bei der ING geändert?“.
-        testCase "ohne YNAB-Ziel: wartet B als „Bei der ING geändert?“, ersetzt B die offene Gegenbuchung nicht" <| fun () ->
+        testCase "wartet B als „Bei der ING geändert?“, ersetzt B die offene Gegenbuchung nicht" <| fun () ->
             let day = DateTime(2026, 12, 4)
             let a = umsatz day 75m "Max Beispiel" (fresh "Umbuchung alt")
             let b = umsatz day 75m "Max Beispiel" (fresh "Umbuchung neu")
@@ -1241,7 +1200,6 @@ let changedAtIngFetchTests =
             let mutable statement = [ a ]
             let probe = Probe([ giro ], fun _ iban -> okFor iban statement)
             let target = probe.TargetOf giroIban
-            target.WithoutYnabTarget <- true
             probe.Run Manual |> expectRan |> ignore
             let entryA = Expect.wantSome (entryOf (keysOf giroIban [ a ]).Head) "A gebucht"
             let comdirect, comdirectYnab = Ledger.Events.newLedgerAccountId (), YnabAccountId (Guid.NewGuid())

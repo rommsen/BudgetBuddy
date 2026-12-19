@@ -174,73 +174,8 @@ let pushFailureDomainTests =
 // Befehle (In-Memory-SQLite)
 // ============================================
 
-module private Fixtures =
-    let request (importId: string) : YnabTransactionRequest = {
-        AccountId = "11111111-1111-1111-1111-111111111111"
-        Date = "2026-03-01"
-        Amount = -1740
-        PayeeName = "dm"
-        Memo = ""
-        Cleared = "uncleared"
-        ImportId = importId
-        CategoryId = None
-        Subtransactions = None
-        FlagColor = None
-    }
-
-    let candidate (txId: string) (importId: string) : ImportCandidate = {
-        Prepared = { TransactionId = TransactionId txId; ImportId = importId; Request = request importId }
-        Origin = FromComdirect $"ref-{txId}"
-        Date = DateTime(2026, 3, 1, 0, 0, 0, DateTimeKind.Utc)
-        Amount = eur -17.40m
-        Payee = Some "dm"
-        RawPayee = Some "dm"
-        Memo = None
-        ReviewSteps = []
-        Hold = None; MayReplaceCounterpart = false
-    }
-
-    let pushResult (result: YnabResult<TransactionCreateResult>) (_: PreparedTransaction list) =
-        async.Return result
-
-    let ids () =
-        let txId = $"tx-{Guid.NewGuid()}"
-        txId, $"import-{txId}"
-
 let private eventTypesOf (entryId: EntryId) : string list =
     loadEventsForEntry entryId |> Async.RunSynchronously |> List.map (fun r -> r.EventType)
-
-let private runPush (result: YnabResult<TransactionCreateResult>) (txId: string) (importId: string) =
-    pushBankImports
-        (DateTime(2026, 3, 2, 10, 0, 0, DateTimeKind.Utc))
-        (Some (Fixtures.pushResult result))
-        noTrigger
-        accountId
-        [ Fixtures.candidate txId importId ]
-    |> Async.RunSynchronously
-
-let private writtenEntryId (result: ImportPushResult) (txId: string) : EntryId =
-    match Map.tryFind (TransactionId txId) result.Outcomes with
-    | Some (WrittenNotLinked entryId) -> entryId
-    | other -> failtest $"erwartete WrittenNotLinked, war {other}"
-
-let private expectFailureEvent (entryId: EntryId) (reasonPart: string) =
-    let recorded = loadEventsForEntry entryId |> Async.RunSynchronously
-    Expect.equal
-        (recorded |> List.map (fun r -> r.EventType))
-        [ "EntryImportedFromComdirect"; "EntryPushToYnabFailed" ]
-        "genau ein Fehlschlag-Ereignis, keine Verknüpfung"
-    Expect.equal (recorded |> List.map (fun r -> r.Event.Actor)) [ ComdirectImport; ComdirectImport ] "Actor des Push-Wegs"
-    match (recorded |> List.last).Event.Body with
-    | EntryPushToYnabFailed p -> Expect.stringContains p.Reason reasonPart "Grund nennt die Fehlerart"
-    | other -> failtest $"unerwartetes Ereignis {other}"
-    let entry = loadEntry entryId |> Async.RunSynchronously |> Option.get
-    Expect.isSome entry.PushToYnabFailure "Zustand trägt den Fehlschlag"
-    Expect.isFalse entry.LinkedToYnab "nicht verknüpft"
-    Expect.equal
-        (Some entry)
-        (replay (recorded |> List.map (fun r -> r.Event)))
-        "gespeicherter Zustand gleich Replay"
 
 [<Tests>]
 let pushFailureCommandTests =
@@ -253,64 +188,6 @@ let pushFailureCommandTests =
     // (`TestGroups.InMemoryDb`).
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Ledger Push-Fehlschlag (Befehle)" [
-
-        testCase "Netzfehler: die geschriebene Buchung trägt genau ein EntryPushToYnabFailed" <| fun () ->
-            let txId, importId = Fixtures.ids ()
-            let result = runPush (Error (YnabError.NetworkError "Timeout")) txId importId
-            expectFailureEvent (writtenEntryId result txId) "Netzwerkfehler"
-
-        testCase "HTTP 429: der Grund nennt die Fehlerart" <| fun () ->
-            let txId, importId = Fixtures.ids ()
-            let result = runPush (Error (YnabError.RateLimitExceeded 30)) txId importId
-            expectFailureEvent (writtenEntryId result txId) "429"
-
-        testCase "nicht auswertbare Antwort: der Grund nennt die Fehlerart" <| fun () ->
-            let txId, importId = Fixtures.ids ()
-            let result = runPush (Ok { emptyCreateResult with ResponseUnparseable = true }) txId importId
-            expectFailureEvent (writtenEntryId result txId) "nicht auswertbar"
-
-        testCase "bekannte import_id: angekommen, kein Fehlschlag-Ereignis (ledger-xqqnv)" <| fun () ->
-            let txId, importId = Fixtures.ids ()
-            let result = runPush (Ok { emptyCreateResult with DuplicateImportIds = [ importId ] }) txId importId
-            let entryId = writtenEntryId result txId
-            Expect.equal (eventTypesOf entryId) [ "EntryImportedFromComdirect" ] "nur die Entstehung"
-            let entry = loadEntry entryId |> Async.RunSynchronously |> Option.get
-            Expect.isNone entry.PushToYnabFailure "kein Fehlschlag im Zustand"
-            Expect.isFalse entry.LinkedToYnab "unverknüpft, der Spiegel verknüpft"
-
-        testCase "erfolgreicher Push schreibt kein Fehlschlag-Ereignis" <| fun () ->
-            let txId, importId = Fixtures.ids ()
-            let created : CreatedTransactionResult =
-                { TransactionId = TransactionId txId; ImportId = importId; YnabTransactionId = $"ynab-{txId}" }
-            let result = runPush (Ok { emptyCreateResult with Created = [ created ] }) txId importId
-            match Map.tryFind (TransactionId txId) result.Outcomes with
-            | Some (Linked (entryId, _)) ->
-                Expect.equal (eventTypesOf entryId) [ "EntryImportedFromComdirect"; "EntryLinkedToYnab" ] "nur Verknüpfung"
-                let entry = loadEntry entryId |> Async.RunSynchronously |> Option.get
-                Expect.isTrue entry.LinkedToYnab "verknüpft"
-            | other -> failtest $"erwartete Linked, war {other}"
-
-        testCase "eine bereits verknüpfte Buchung (AlreadyImported) bekommt kein Fehlschlag-Ereignis" <| fun () ->
-            let txId, importId = Fixtures.ids ()
-            let created : CreatedTransactionResult =
-                { TransactionId = TransactionId txId; ImportId = importId; YnabTransactionId = $"ynab-{txId}" }
-            runPush (Ok { emptyCreateResult with Created = [ created ] }) txId importId |> ignore
-            let second = runPush (Error (YnabError.NetworkError "Timeout")) txId importId
-            match Map.tryFind (TransactionId txId) second.Outcomes with
-            | Some (AlreadyImported entryId) ->
-                Expect.equal (eventTypesOf entryId) [ "EntryImportedFromComdirect"; "EntryLinkedToYnab" ] "unverändert"
-            | other -> failtest $"erwartete AlreadyImported, war {other}"
-
-        testCase "erneuter Versuch nach Fehlschlag mit Erfolg löst den Fehlschlag auf" <| fun () ->
-            let txId, importId = Fixtures.ids ()
-            let first = runPush (Error (YnabError.NetworkError "Timeout")) txId importId
-            let entryId = writtenEntryId first txId
-            let created : CreatedTransactionResult =
-                { TransactionId = TransactionId txId; ImportId = importId; YnabTransactionId = $"ynab-{txId}" }
-            runPush (Ok { emptyCreateResult with Created = [ created ] }) txId importId |> ignore
-            let entry = loadEntry entryId |> Async.RunSynchronously |> Option.get
-            Expect.isNone entry.PushToYnabFailure "aufgelöst"
-            Expect.isTrue entry.LinkedToYnab "verknüpft"
 
         testCase "addCashExpense mit scheiterndem Push schreibt CashExpenseAdded, dann EntryPushToYnabFailed" <| fun () ->
             let payee = $"Kiosk-{Guid.NewGuid()}"

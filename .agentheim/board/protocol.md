@@ -5,6 +5,41 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 00:50 -- Task verified and completed: banking-import-h71zn - "YNAB-Rückbau 2: Import ohne YNAB-Code. ImportId, Memo mit Referenz, Payee und Zukunftsfilter aus YnabClient in ein BB-Modul, Push, ImportingToYnab und NotInYnab aus dem Abruf entfernen, tote YNAB-Duplikatprüfung löschen"
+
+**Type:** Work / Task completion
+**Task:** banking-import-h71zn - "YNAB-Rückbau 2: Import ohne YNAB-Code. ImportId, Memo mit Referenz, Payee und Zukunftsfilter aus YnabClient in ein BB-Modul, Push, ImportingToYnab und NotInYnab aus dem Abruf entfernen, tote YNAB-Duplikatprüfung löschen"
+**Summary:** Import ohne YNAB-Code: ImportId, Memo mit Reference, Payee und Zukunftsfilter aus dem neuen Modul ImportPreparation, pushBankImports ohne Push und Spiegel-Auslöser, ImportingToYnab und NotInYnab aus src/Shared entfernt, tote YNAB-Duplikatprüfung und withoutYnab der ING-Validierung gelöscht
+**Duration:** ca. 1h07m
+**Verification:** PASS (iteration 3; 1 und 2 FAIL wegen veralteter Sätze im ynab-sync-README)
+**Files changed:** 41
+**Tests added:** 15
+**ADRs written:** none
+
+---
+
+## 2026-12-20 00:47 -- Verification failed: banking-import-h71zn - Import ohne YNAB-Code
+
+**Type:** Work / Verification failure
+**Task:** banking-import-h71zn - Import ohne YNAB-Code
+**Iteration:** 2 of 3
+**Reasons:** ynab-sync-README: Key event YnabImportRejected steht als heutiges Ereignis
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker (nur RESULT-Block)
+
+---
+
+## 2026-12-20 00:44 -- Verification failed: banking-import-h71zn - Import ohne YNAB-Code
+
+**Type:** Work / Verification failure
+**Task:** banking-import-h71zn - Import ohne YNAB-Code
+**Iteration:** 1 of 3
+**Reasons:** ynab-sync-README: since_date-Abrufe für die Duplikat-Erkennung und YnabImportStatus stehen als heutiger Zustand; Code, Gate und Sweeps grün
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker (nur RESULT-Block)
+
+---
+
 ## 2026-12-19 23:43 -- Batch started: [banking-import-h71zn]
 
 **Type:** Work / Batch start

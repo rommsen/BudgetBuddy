@@ -15,7 +15,7 @@ Buchungen aus `ledger` und besitzen nur den Steckbrief.
 
 ### banking-import
 - **Purpose:** Transaktionen aus Bankquellen holen (Comdirect via OAuth + Push-TAN;
-  perspektivisch ING) und *vor* dem Push beurteilen, ob sie Duplikate sind.
+  perspektivisch ING) und *vor* dem Buchen ins Kassenbuch beurteilen, ob sie Duplikate sind.
 - **Core language:** BankTransaction, Reference (Comdirect-Dedup-Schlüssel),
   DuplicateStatus, DuplicateDetectionDetails (Fuzzy-Match Amount/Date/Payee),
   Push-TAN.

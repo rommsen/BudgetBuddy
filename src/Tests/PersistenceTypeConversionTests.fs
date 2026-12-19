@@ -35,7 +35,7 @@ let createTestSession (status: SyncSessionStatus) : SyncSession =
         CompletedAt = Some DateTime.UtcNow
         Status = status
         Trigger = Manual
-        Counts = { NewEntries = 5; ByRule = 2; ByOrderId = 1; WithoutCategory = 2; SafeDuplicatesSkipped = 3; Held = 1; NotInYnab = 1; FutureDated = 2; VanishedKeys = 0 }
+        Counts = { NewEntries = 5; ByRule = 2; ByOrderId = 1; WithoutCategory = 2; SafeDuplicatesSkipped = 3; Held = 1; FutureDated = 2; VanishedKeys = 0 }
         Banks = []
     }
 
@@ -127,13 +127,24 @@ let typeConversionTests =
                 | None -> failtest "Session not found after insert"
                 | Some s -> Expect.equal s.Status FetchingTransactions "Status should be FetchingTransactions"
 
-            testCase "ImportingToYnab roundtrip" <| fun () ->
-                let session = createTestSession ImportingToYnab
+            // banking-import-h71zn: `ImportingToYnab` fiel aus `SyncSessionStatus`. Eine alte Zeile mit diesem Status und
+            // einem Zähler „nicht in YNAB“ bleibt lesbar: sie liest sich wie eine Sitzung, die heute im Buchen steht.
+            testCase "eine alte Zeile mit ImportingToYnab und not_in_ynab_count liest sich als FetchingTransactions" <| fun () ->
+                let session = createTestSession Completed
                 SyncSessions.createSession session |> Async.RunSynchronously
-                let retrieved = SyncSessions.getSessionById session.Id |> Async.RunSynchronously
-                match retrieved with
+                let (SyncSessionId id) = session.Id
+                (use conn = getConnection ()
+                 let changed =
+                     Dapper.SqlMapper.Execute(
+                         conn,
+                         "UPDATE sync_sessions SET status = 'ImportingToYnab', not_in_ynab_count = 3 WHERE id = @id",
+                         {| id = id.ToString() |})
+                 Expect.equal changed 1 "alte Zeile geschrieben")
+                match SyncSessions.getSessionById session.Id |> Async.RunSynchronously with
                 | None -> failtest "Session not found after insert"
-                | Some s -> Expect.equal s.Status ImportingToYnab "Status should be ImportingToYnab"
+                | Some s ->
+                    Expect.equal s.Status FetchingTransactions "liest sich als FetchingTransactions"
+                    Expect.equal s.Counts session.Counts "die übrigen Zahlen unverändert"
 
             testCase "Completed roundtrip" <| fun () ->
                 let session = createTestSession Completed
@@ -174,7 +185,7 @@ let typeConversionTests =
             testCase "Zahlen und Auslöser einer beendeten Sitzung kommen unverändert zurück" <| fun () ->
                 let session = createTestSession Completed
                 SyncSessions.createSession session |> Async.RunSynchronously
-                let changed = { session with Counts = { session.Counts with NewEntries = 7; NotInYnab = 2 } }
+                let changed = { session with Counts = { session.Counts with NewEntries = 7; Held = 2 } }
                 SyncSessions.updateSession changed |> Async.RunSynchronously
                 let retrieved = SyncSessions.getSessionById session.Id |> Async.RunSynchronously
                 Expect.equal (retrieved |> Option.map (fun s -> s.Counts)) (Some changed.Counts) "Zahlen nach dem Ändern"

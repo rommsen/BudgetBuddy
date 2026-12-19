@@ -21,12 +21,8 @@ let private eur (amount: decimal) = { Amount = amount; Currency = "EUR" }
 
 /// Steht für `triggerMirror` in Tests, die den Spiegel-Auslöser nach einem Push
 /// (ADR 0014 Punkt 2, ledger-h4p6c) nicht selbst prüfen. Die eigenen Tests dafür
-/// stehen bei `addCashExpense`/`pushBankImports`.
+/// stehen bei `addCashExpense`.
 let private noTrigger () = ()
-
-/// `pushBankImports` mit YNAB-Ziel (der Push als `Some`, banking-import-m7b3z): die Tests hier prüfen den Weg mit Push.
-let private pushBankImports now push trigger account candidates =
-    Ledger.CommandHandlers.pushBankImports now (Some push) trigger account candidates
 
 /// Steht für `resolveCategoryName` in Tests, die den Kategorie-Namen-Resolver
 /// (ledger-jkb0f) nicht selbst prüfen: liefert nie einen Namen, `recordImportPush`
@@ -2143,28 +2139,16 @@ let ledgerQuickAddWriteGuardTests =
     ]
 
 // ============================================
-// Import-Push: Kassenbuch zuerst, dann YNAB, dann Verknüpfung (ADR 0021, Teil 2,
-// ledger-qvt84, pushBankImports)
+// Import: Kassenbuch-Schreibpfad einer Bank (ADR 0021, ledger-qvt84, pushBankImports, seit banking-import-h71zn ohne
+// Push, ADR 0119)
 // ============================================
 
 module private PushFixtures =
-    let dummyRequest (importId: string) : YnabTransactionRequest = {
-        AccountId = "11111111-1111-1111-1111-111111111111"
-        Date = "2026-03-01"
-        Amount = -1740
-        PayeeName = "dm"
-        Memo = ""
-        Cleared = "uncleared"
-        ImportId = importId
-        CategoryId = None
-        Subtransactions = None
-        FlagColor = None
-    }
-
-    let prepared (txId: string) (importId: string) : PreparedTransaction = {
+    let prepared (txId: string) (importId: string) : Server.ImportPreparation.PreparedImport = {
         TransactionId = TransactionId txId
         ImportId = importId
-        Request = dummyRequest importId
+        PayeeName = "dm"
+        Memo = ""
     }
 
     let candidate
@@ -2185,38 +2169,12 @@ module private PushFixtures =
             Hold = None; MayReplaceCounterpart = false
         }
 
-    /// Die Entstehung einer Comdirect-Buchung, für eine Buchung im Kassenbuch als Ausgangsstand.
-    let importedEvent () : LedgerEvent =
-        { EntryId = newEntryId ()
-          OccurredAt = DateTime(2026, 3, 1, 8, 0, 0, DateTimeKind.Utc)
-          Actor = ComdirectImport
-          Body =
-            EntryImportedFromComdirect {
-                AccountId = testAccountId
-                ImportId = "import-x"
-                ComdirectReference = "ref-x"
-                Date = DateTime(2026, 3, 1)
-                Amount = { Amount = -17.40m; Currency = "EUR" }
-                Payee = Some "dm"
-                Memo = None
-                Cleared = Uncleared
-                Approved = false
-                FlagColor = None
-                FlagName = None
-            } }
-
-    /// Ein injizierter `push`, der jede vorbereitete Buchung unter einer eigenen
-    /// YNAB-Id "anlegt" (Erfolgspfad).
-    let successfulPush (ynabTxId: string) (prepared: PreparedTransaction list) : Async<YnabResult<TransactionCreateResult>> =
-        async.Return (
-            Ok {
-                emptyCreateResult with
-                    Created =
-                        prepared
-                        |> List.map (fun p ->
-                            ({ TransactionId = p.TransactionId; ImportId = p.ImportId; YnabTransactionId = ynabTxId }
-                                : CreatedTransactionResult))
-            })
+    /// Schreibt einen Kandidaten und liefert die neue Buchung (`BookedInBbOnly`).
+    let book (at: DateTime) (cand: ImportCandidate) : EntryId =
+        let result = pushBankImports at testAccountId [ cand ] |> Async.RunSynchronously
+        match Map.tryFind cand.Prepared.TransactionId result.Outcomes with
+        | Some (BookedInBbOnly entryId) -> entryId
+        | other -> failtest $"erwartete BookedInBbOnly, war {other}"
 
 [<Tests>]
 let ledgerImportPushCommandTests =
@@ -2225,14 +2183,12 @@ let ledgerImportPushCommandTests =
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Ledger CommandHandlers (pushBankImports)" [
 
-        testCase "Kassenbuch zuerst: Import, Regel, Korrektur, dann Verknüpfung" <| fun () ->
+        testCase "Import, Regel und Korrektur stehen in dieser Reihenfolge mit ihrer Herkunft im Kassenbuch" <| fun () ->
             let txId = $"tx-{Guid.NewGuid()}"
             let importId = $"import-{txId}"
             let ruleId = RuleId (Guid.NewGuid())
-            let ruleAt = DateTime(2026, 3, 1, 8, 0, 0, DateTimeKind.Utc)
-            let userAt = DateTime(2026, 3, 1, 9, 0, 0, DateTimeKind.Utc)
             let ruleStep : ReviewStep = {
-                At = ruleAt
+                At = DateTime(2026, 3, 1, 8, 0, 0, DateTimeKind.Utc)
                 By = ByRule (ruleId, "dm -> Drogerie")
                 Category = Some categoryDrogerie.CategoryId
                 CategoryName = Some categoryDrogerie.CategoryName
@@ -2240,344 +2196,57 @@ let ledgerImportPushCommandTests =
                 PayeeOverride = None
             }
             let userStep : ReviewStep = {
-                At = userAt
+                At = DateTime(2026, 3, 1, 9, 0, 0, DateTimeKind.Utc)
                 By = ByUser
                 Category = Some categoryHaushalt.CategoryId
                 CategoryName = Some categoryHaushalt.CategoryName
                 Splits = None
                 PayeeOverride = None
             }
-            let cand = PushFixtures.candidate txId importId (eur -17.40m) [ ruleStep; userStep ]
-            let ynabTxId = $"ynab-{txId}"
-
-            let result =
-                pushBankImports
-                    (DateTime(2026, 3, 1, 10, 0, 0, DateTimeKind.Utc))
-                    (PushFixtures.successfulPush ynabTxId)
-                    noTrigger
-                    testAccountId
-                    [ cand ]
-                |> Async.RunSynchronously
-
-            match Map.tryFind (TransactionId txId) result.Outcomes with
-            | Some (Linked (entryId, gotYnabTxId)) ->
-                Expect.equal gotYnabTxId ynabTxId "Verknüpfung über die Push-Antwort"
-                let recorded = loadEventsForEntry entryId |> Async.RunSynchronously
-                Expect.equal
-                    (recorded |> List.map (fun r -> r.EventType))
-                    [ "EntryImportedFromComdirect"; "EntryCategorizedByRule"; "EntryRecategorized"; "EntryLinkedToYnab" ]
-                    "Import, Regel, Korrektur, Verknüpfung in dieser Reihenfolge"
-                Expect.equal
-                    (recorded |> List.map (fun r -> r.Event.Actor))
-                    [ ComdirectImport; Rule ruleId; UserInBb; ComdirectImport ]
-                    "Herkunft je Ereignis"
-            | other -> failtest $"erwartete Linked, war {other}"
-
-        testCase "ein Push-Fehler lässt die Kassenbuch-Buchung ohne Verknüpfung stehen" <| fun () ->
-            let txId = $"tx-{Guid.NewGuid()}"
-            let importId = $"import-{txId}"
-            let cand = PushFixtures.candidate txId importId (eur -9.99m) []
-            let push (_: PreparedTransaction list) : Async<YnabResult<TransactionCreateResult>> =
-                async.Return (Error (YnabError.NetworkError "Timeout"))
-
-            let result =
-                pushBankImports (DateTime(2026, 3, 2, 10, 0, 0, DateTimeKind.Utc)) push noTrigger testAccountId [ cand ]
-                |> Async.RunSynchronously
-
-            match Map.tryFind (TransactionId txId) result.Outcomes with
-            | Some (WrittenNotLinked entryId) ->
-                let recorded = loadEventsForEntry entryId |> Async.RunSynchronously
-                Expect.equal
-                    (recorded |> List.map (fun r -> r.EventType))
-                    [ "EntryImportedFromComdirect"; "EntryPushToYnabFailed" ]
-                    "Entstehung und Fehlschlag, kein Rollback (ADR 0021 Punkt 2)"
-                Expect.isNone
-                    (linksForEntry entryId |> Async.RunSynchronously |> List.tryFind (fun l -> l.System = YnabSystem))
-                    "keine YNAB-Verknüpfung nach einem Push-Fehler"
-            | other -> failtest $"erwartete WrittenNotLinked, war {other}"
-            match result.SendResult with
-            | Some (Error (YnabError.NetworkError msg)) -> Expect.equal msg "Timeout" "der rohe Push-Fehler wird durchgereicht"
-            | other -> failtest $"erwartete Some (Error NetworkError), war {other}"
-
-        testCase "ein zweiter Versuch für dieselbe ImportId erzeugt keine zweite Buchung" <| fun () ->
-            let txId = $"tx-{Guid.NewGuid()}"
-            let importId = $"import-{txId}"
-            let cand = PushFixtures.candidate txId importId (eur -5.00m) []
-            let ynabTxId = $"ynab-{txId}"
-            let push = PushFixtures.successfulPush ynabTxId
-
-            let firstOutcome =
-                pushBankImports (DateTime(2026, 3, 3, 10, 0, 0, DateTimeKind.Utc)) push noTrigger testAccountId [ cand ]
-                |> Async.RunSynchronously
-            let firstEntryId =
-                match Map.tryFind (TransactionId txId) firstOutcome.Outcomes with
-                | Some (Linked (entryId, _)) -> entryId
-                | other -> failtest $"erster Versuch sollte Linked liefern, war {other}"
-
-            let secondResult =
-                pushBankImports (DateTime(2026, 3, 3, 11, 0, 0, DateTimeKind.Utc)) push noTrigger testAccountId [ cand ]
-                |> Async.RunSynchronously
-
-            match Map.tryFind (TransactionId txId) secondResult.Outcomes with
-            | Some (AlreadyImported entryId) -> Expect.equal entryId firstEntryId "derselbe Eintrag, keine zweite Buchung"
-            | other -> failtest $"zweiter Versuch sollte AlreadyImported liefern, war {other}"
-            Expect.isNone secondResult.SendResult "der zweite Versuch sendet nichts an YNAB"
-
-        testCase "erster Push scheitert, zweiter Push gelingt: dieselbe Buchung, jetzt Linked" <| fun () ->
-            // Regressionstest (Verifier-Fund, Iteration 2): nach einem gescheiterten
-            // Push (Netzwerkfehler, Timeout, 429, 400) hat `EntryImportedFromComdirect`
-            // bereits die `importid`-Verknüpfung geschrieben. Ein zweiter Versuch fand
-            // die Buchung darum über `findEntryByLink ImportIdSystem` und behandelte sie
-            // als `AlreadyImported`, ohne sie erneut zu senden: die Buchung erreichte
-            // YNAB nie. Ohne den Fix bleibt der zweite Versuch bei `AlreadyImported`
-            // (nicht `Linked`) und `SendResult = None` (nicht gesendet) stehen.
-            let txId = $"tx-{Guid.NewGuid()}"
-            let importId = $"import-{txId}"
-            let cand = PushFixtures.candidate txId importId (eur -7.50m) []
-            let ynabTxId = $"ynab-{txId}"
-
-            let firstPush (_: PreparedTransaction list) : Async<YnabResult<TransactionCreateResult>> =
-                async.Return (Error (YnabError.NetworkError "Timeout"))
-
-            let firstEntryId =
-                match
-                    pushBankImports (DateTime(2026, 3, 6, 10, 0, 0, DateTimeKind.Utc)) firstPush noTrigger testAccountId [ cand ]
-                    |> Async.RunSynchronously
-                    |> fun r -> Map.tryFind (TransactionId txId) r.Outcomes
-                with
-                | Some (WrittenNotLinked entryId) -> entryId
-                | other -> failtest $"erster Versuch sollte WrittenNotLinked liefern, war {other}"
-
-            let secondResult =
-                pushBankImports
-                    (DateTime(2026, 3, 6, 11, 0, 0, DateTimeKind.Utc))
-                    (PushFixtures.successfulPush ynabTxId)
-                    noTrigger
-                    testAccountId
-                    [ cand ]
-                |> Async.RunSynchronously
-
-            match Map.tryFind (TransactionId txId) secondResult.Outcomes with
-            | Some (Linked (entryId, gotYnabTxId)) ->
-                Expect.equal entryId firstEntryId "derselbe Eintrag wird nachträglich verknüpft, keine zweite Buchung"
-                Expect.equal gotYnabTxId ynabTxId "Verknüpfung über die zweite, erfolgreiche Push-Antwort"
-                let recorded = loadEventsForEntry entryId |> Async.RunSynchronously
-                Expect.equal
-                    (recorded |> List.map (fun r -> r.EventType))
-                    [ "EntryImportedFromComdirect"; "EntryPushToYnabFailed"; "EntryLinkedToYnab" ]
-                    "genau eine Entstehung, der Fehlschlag des ersten, die Verknüpfung des zweiten Versuchs"
-            | other -> failtest $"zweiter Versuch sollte Linked liefern, war {other}"
-            Expect.isSome secondResult.SendResult "der zweite Versuch sendet tatsächlich an YNAB"
-
-        testCase "eine von YNAB als Duplikat abgelehnte Buchung bleibt ohne Verknüpfung stehen" <| fun () ->
-            let txId = $"tx-{Guid.NewGuid()}"
-            let importId = $"import-{txId}"
-            let cand = PushFixtures.candidate txId importId (eur -6.00m) []
-            let push (_: PreparedTransaction list) : Async<YnabResult<TransactionCreateResult>> =
-                async.Return (Ok { emptyCreateResult with DuplicateImportIds = [ importId ] })
-
-            let result =
-                pushBankImports (DateTime(2026, 3, 4, 10, 0, 0, DateTimeKind.Utc)) push noTrigger testAccountId [ cand ]
-                |> Async.RunSynchronously
-
-            match Map.tryFind (TransactionId txId) result.Outcomes with
-            | Some (WrittenNotLinked entryId) ->
-                Expect.isNone
-                    (linksForEntry entryId |> Async.RunSynchronously |> List.tryFind (fun l -> l.System = YnabSystem))
-                    "keine YNAB-Verknüpfung für ein Duplikat"
-                // ledger-xqqnv: eine bekannte import_id heißt angekommen, kein Fehlschlag.
-                Expect.equal
-                    (loadEventsForEntry entryId |> Async.RunSynchronously |> List.map (fun r -> r.EventType))
-                    [ "EntryImportedFromComdirect" ]
-                    "nur die Entstehung, kein EntryPushToYnabFailed"
-            | other -> failtest $"erwartete WrittenNotLinked, war {other}"
-
-        testCase "Kaputt: erneuter Abruf nach Fehlschlag, YNAB kennt die import_id; kein zweiter Fehlschlag, der Spiegel verknüpft" <| fun () ->
-            // ledger-xqqnv: der erste Sammelpush kam an, nur seine Antwort nicht. Bisher schrieb der erneute Abruf
-            // „YNAB hat die Buchung als Duplikat abgelehnt“ als Fehlschlag, obwohl die Buchung in YNAB ist.
-            let ynabAccount = YnabAccountId (Guid.NewGuid())
-            let account : LedgerAccount = {
-                Id = LedgerAccountId (Guid.NewGuid())
-                Name = $"Giro-{Guid.NewGuid()}"
-                Kind = BankAccount
-                BudgetAxis = InBudget
-                Link = YnabMirrored ynabAccount
-                Closed = false
-            }
-            saveAccount account |> Async.RunSynchronously
-            let txId = $"tx-{Guid.NewGuid()}"
-            let importId = $"import-{txId}"
-            let cand = PushFixtures.candidate txId importId (eur -17.40m) []
-            let failingPush (_: PreparedTransaction list) : Async<YnabResult<TransactionCreateResult>> =
-                async.Return (Error (YnabError.NetworkError "Zeitüberschreitung"))
             let entryId =
-                match
-                    (pushBankImports (DateTime(2026, 3, 10, 10, 0, 0, DateTimeKind.Utc)) failingPush noTrigger account.Id [ cand ]
-                     |> Async.RunSynchronously).Outcomes
-                    |> Map.tryFind (TransactionId txId)
-                with
-                | Some (WrittenNotLinked entryId) -> entryId
-                | other -> failtest $"erster Versuch sollte WrittenNotLinked liefern, war {other}"
-
-            // WHEN: der erneute Abruf sendet sie, YNAB meldet die import_id in duplicate_import_ids.
-            let duplicatePush (_: PreparedTransaction list) : Async<YnabResult<TransactionCreateResult>> =
-                async.Return (Ok { emptyCreateResult with DuplicateImportIds = [ importId ] })
-            let mutable triggerCount = 0
-            let second =
-                pushBankImports
-                    (DateTime(2026, 3, 10, 11, 0, 0, DateTimeKind.Utc))
-                    duplicatePush
-                    (fun () -> triggerCount <- triggerCount + 1)
-                    account.Id
-                    [ cand ]
-                |> Async.RunSynchronously
-
-            // THEN: kein zweiter Fehlschlag, angekommen ohne Verknüpfung, ein Auslöser.
-            Expect.equal (Map.tryFind (TransactionId txId) second.Outcomes) (Some (WrittenNotLinked entryId)) "WrittenNotLinked"
+                PushFixtures.book (DateTime(2026, 3, 1, 10, 0, 0, DateTimeKind.Utc)) (PushFixtures.candidate txId importId (eur -17.40m) [ ruleStep; userStep ])
+            let recorded = loadEventsForEntry entryId |> Async.RunSynchronously
             Expect.equal
-                (loadEventsForEntry entryId |> Async.RunSynchronously |> List.map (fun r -> r.EventType))
-                [ "EntryImportedFromComdirect"; "EntryPushToYnabFailed" ]
-                "kein zweites EntryPushToYnabFailed"
-            Expect.equal triggerCount 1 "der Spiegel wird genau einmal angestoßen"
+                (recorded |> List.map (fun r -> r.EventType))
+                [ "EntryImportedFromComdirect"; "EntryCategorizedByRule"; "EntryRecategorized" ]
+                "Import, Regel, Korrektur in dieser Reihenfolge, kein Push"
+            Expect.equal
+                (recorded |> List.map (fun r -> r.Event.Actor))
+                [ ComdirectImport; Rule ruleId; UserInBb ]
+                "Herkunft je Ereignis"
 
-            // AND: der Spiegel sieht die YNAB-Buchung mit derselben import_id und verknüpft sie.
-            let ynabTxId = $"ynab-{txId}"
-            let observation : Server.YnabObservations.YnabObservation = {
-                YnabTransactionId = ynabTxId
-                AccountId = ynabAccount
-                ImportId = Some importId
-                Date = DateTime(2026, 3, 1, 0, 0, 0, DateTimeKind.Utc)
-                Amount = eur -17.40m
-                Payee = Some "dm"
-                Memo = None
-                Category = None
-                Splits = []
-                MatchedYnabTransactionId = None
-                SplitTransfers = []
-                Cleared = Uncleared
-                TransferAccountId = None
-                TransferYnabTransactionId = None
-                Deleted = false
-                Approved = false
-                FlagColor = None
-                FlagName = None
-            }
-            let fetchers = {
-                emptyMirrorFetchers with
-                    FetchAccounts =
-                        fun _ ->
-                            async.Return (Ok { Accounts = [ { AccountId = ynabAccount; Name = account.Name; Closed = false; Deleted = false; TransferPayeeId = None } ]; ServerKnowledge = 7L })
-                    FetchTransactions = fun _ -> async.Return (Ok { Observations = [ observation ]; ServerKnowledge = 7L })
-            }
-            match runMirror (DateTime(2026, 3, 10, 12, 0, 0, DateTimeKind.Utc)) fetchers (YnabBudgetId $"budget-xqqnv-{Guid.NewGuid()}") |> Async.RunSynchronously with
-            | Ok summary -> Expect.equal summary.NewEntries 0 "keine zweite Buchung"
-            | Error err -> failtest $"Lauf sollte gelingen, war: {err}"
-            Expect.hasLength (loadEntriesForAccount account.Id |> Async.RunSynchronously) 1 "genau eine Buchung auf dem Konto"
-            Expect.equal (findEntryByLink YnabSystem ynabTxId |> Async.RunSynchronously) (Some entryId) "die YNAB-Id zeigt auf die Buchung"
-            let linked =
-                loadEventsForEntry entryId
-                |> Async.RunSynchronously
-                |> List.filter (fun r -> r.EventType = "EntryLinkedToYnab")
-            Expect.equal (linked |> List.map (fun r -> r.Event.Actor)) [ YnabMirror ] "der Spiegel verknüpft"
-
-        testCase "gemischte Antwort: eine angelegt, eine in duplicate_import_ids, genau ein Auslöser" <| fun () ->
-            let createdTx, duplicateTx = $"tx-{Guid.NewGuid()}", $"tx-{Guid.NewGuid()}"
-            let createdImport, duplicateImport = $"import-{createdTx}", $"import-{duplicateTx}"
-            let candidates =
-                [ PushFixtures.candidate createdTx createdImport (eur -1.30m) []
-                  PushFixtures.candidate duplicateTx duplicateImport (eur -2.40m) [] ]
-            let ynabTxId = $"ynab-{createdTx}"
-            let push (_: PreparedTransaction list) : Async<YnabResult<TransactionCreateResult>> =
-                async.Return (
-                    Ok {
-                        emptyCreateResult with
-                            Created = [ { TransactionId = TransactionId createdTx; ImportId = createdImport; YnabTransactionId = ynabTxId } ]
-                            DuplicateImportIds = [ duplicateImport ]
-                    })
-            let mutable triggerCount = 0
-
-            let result =
-                pushBankImports
-                    (DateTime(2026, 3, 10, 13, 0, 0, DateTimeKind.Utc))
-                    push
-                    (fun () -> triggerCount <- triggerCount + 1)
-                    testAccountId
-                    candidates
-                |> Async.RunSynchronously
-
-            match Map.tryFind (TransactionId createdTx) result.Outcomes with
-            | Some (Linked (entryId, gotId)) ->
-                Expect.equal gotId ynabTxId "verknüpft über die Antwort"
-                Expect.equal
-                    (loadEventsForEntry entryId |> Async.RunSynchronously |> List.map (fun r -> r.EventType))
-                    [ "EntryImportedFromComdirect"; "EntryLinkedToYnab" ]
-                    "Entstehung und Verknüpfung"
-            | other -> failtest $"erwartete Linked, war {other}"
-            match Map.tryFind (TransactionId duplicateTx) result.Outcomes with
-            | Some (WrittenNotLinked entryId) ->
-                Expect.equal
-                    (loadEventsForEntry entryId |> Async.RunSynchronously |> List.map (fun r -> r.EventType))
-                    [ "EntryImportedFromComdirect" ]
-                    "kein Ereignis nach der Entstehung"
-            | other -> failtest $"erwartete WrittenNotLinked, war {other}"
-            Expect.equal triggerCount 1 "genau ein Auslöser"
-
-        testCase "eine nicht auswertbare YNAB-Antwort verknüpft nichts, kein pauschaler Erfolg" <| fun () ->
-            // AC: eine nicht auswertbare Antwort markiert Buchungen nicht pauschal als
-            // importiert. `pushBankImports` bekommt hier direkt ein Ergebnis mit
-            // `ResponseUnparseable = true` (wie `buildCreateResult` es bei einem
-            // Parse-Fehler liefert) und muss die geschriebene Buchung unverändert und
-            // unverknüpft lassen.
+        testCase "ein zweiter Versuch für dieselbe ImportId erzeugt keine zweite Buchung und kein Ereignis" <| fun () ->
             let txId = $"tx-{Guid.NewGuid()}"
-            let importId = $"import-{txId}"
-            let cand = PushFixtures.candidate txId importId (eur -4.20m) []
-            let push (_: PreparedTransaction list) : Async<YnabResult<TransactionCreateResult>> =
-                async.Return (Ok { emptyCreateResult with ResponseUnparseable = true })
-
-            let result =
-                pushBankImports (DateTime(2026, 3, 7, 10, 0, 0, DateTimeKind.Utc)) push noTrigger testAccountId [ cand ]
+            let cand = PushFixtures.candidate txId $"import-{txId}" (eur -5.00m) []
+            let firstEntryId = PushFixtures.book (DateTime(2026, 3, 3, 10, 0, 0, DateTimeKind.Utc)) cand
+            let secondResult =
+                pushBankImports (DateTime(2026, 3, 3, 11, 0, 0, DateTimeKind.Utc)) testAccountId [ cand ]
                 |> Async.RunSynchronously
+            match Map.tryFind (TransactionId txId) secondResult.Outcomes with
+            | Some (SkippedKnownImport entryId) -> Expect.equal entryId firstEntryId "derselbe Eintrag, keine zweite Buchung"
+            | other -> failtest $"zweiter Versuch sollte SkippedKnownImport liefern, war {other}"
+            Expect.equal
+                (loadEventsForEntry firstEntryId |> Async.RunSynchronously |> List.map (fun r -> r.EventType))
+                [ "EntryImportedFromComdirect" ]
+                "kein Ereignis dazu"
 
-            match Map.tryFind (TransactionId txId) result.Outcomes with
-            | Some (WrittenNotLinked entryId) ->
-                Expect.isNone
-                    (linksForEntry entryId |> Async.RunSynchronously |> List.tryFind (fun l -> l.System = YnabSystem))
-                    "keine YNAB-Verknüpfung bei nicht auswertbarer Antwort"
-                match loadEventsForEntry entryId |> Async.RunSynchronously |> List.map (fun r -> r.Event.Body) with
-                | [ EntryImportedFromComdirect _; EntryPushToYnabFailed failure ] ->
-                    Expect.equal failure.Reason "Die Antwort von YNAB war nicht auswertbar" "Grund des Fehlschlags"
-                | other -> failtest $"erwartete Entstehung und Fehlschlag, war {other}"
-            | other -> failtest $"erwartete WrittenNotLinked, war {other}"
-
-        testCase "eine nicht angelegte Buchung ohne Eintrag in duplicate_import_ids schreibt den Fehlschlag mit Grund" <| fun () ->
+        testCase "eine mit YNAB verknüpfte Buchung aus der Zeit vor ADR 0119 ist schon importiert" <| fun () ->
             let txId = $"tx-{Guid.NewGuid()}"
-            let importId = $"import-{txId}"
-            let cand = PushFixtures.candidate txId importId (eur -4.30m) []
-            let push (_: PreparedTransaction list) : Async<YnabResult<TransactionCreateResult>> =
-                async.Return (Ok { emptyCreateResult with DuplicateImportIds = [ "import-fremd" ] })
-            let mutable triggerCount = 0
-
-            let result =
-                pushBankImports
-                    (DateTime(2026, 3, 7, 11, 0, 0, DateTimeKind.Utc))
-                    push
-                    (fun () -> triggerCount <- triggerCount + 1)
-                    testAccountId
-                    [ cand ]
+            let cand = PushFixtures.candidate txId $"import-{txId}" (eur -6.00m) []
+            let entryId = PushFixtures.book (DateTime(2026, 3, 4, 10, 0, 0, DateTimeKind.Utc)) cand
+            appendAndApply
+                [ { EntryId = entryId
+                    OccurredAt = DateTime(2026, 3, 4, 10, 1, 0, DateTimeKind.Utc)
+                    Actor = ComdirectImport
+                    Body = EntryLinkedToYnab { YnabTransactionId = $"ynab-{txId}" } } ]
+            |> Async.RunSynchronously
+            let second =
+                pushBankImports (DateTime(2026, 3, 4, 11, 0, 0, DateTimeKind.Utc)) testAccountId [ cand ]
                 |> Async.RunSynchronously
-
-            match Map.tryFind (TransactionId txId) result.Outcomes with
-            | Some (WrittenNotLinked entryId) ->
-                match loadEventsForEntry entryId |> Async.RunSynchronously |> List.map (fun r -> r.Event.Body) with
-                | [ EntryImportedFromComdirect _; EntryPushToYnabFailed failure ] ->
-                    Expect.equal failure.Reason "YNAB hat die Buchung nicht angelegt" "Grund des Fehlschlags"
-                | other -> failtest $"erwartete Entstehung und Fehlschlag, war {other}"
-            | other -> failtest $"erwartete WrittenNotLinked, war {other}"
-            Expect.equal triggerCount 0 "kein Auslöser, wenn keine Buchung ankam"
+            Expect.equal (Map.tryFind (TransactionId txId) second.Outcomes) (Some (AlreadyImported entryId)) "schon importiert"
 
         testCase "Split mit Transfer-Zeile landet korrekt im Kassenbuch" <| fun () ->
             let txId = $"tx-{Guid.NewGuid()}"
-            let importId = $"import-{txId}"
             let total = eur -43.10m
             let splits = [
                 { Target = ToCategory (YnabCategoryId (Guid.NewGuid()), "Drogerie"); Amount = eur -30.00m; Memo = None }
@@ -2591,41 +2260,27 @@ let ledgerImportPushCommandTests =
                 Splits = Some splits
                 PayeeOverride = None
             }
-            let cand = PushFixtures.candidate txId importId total [ step ]
-            let ynabTxId = $"ynab-{txId}"
-
-            let result =
-                pushBankImports
-                    (DateTime(2026, 3, 5, 10, 0, 0, DateTimeKind.Utc))
-                    (PushFixtures.successfulPush ynabTxId)
-                    noTrigger
-                    testAccountId
-                    [ cand ]
-                |> Async.RunSynchronously
-
-            match Map.tryFind (TransactionId txId) result.Outcomes with
-            | Some (Linked (entryId, _)) ->
-                let entry = (loadEntry entryId |> Async.RunSynchronously).Value
+            let entryId =
+                PushFixtures.book (DateTime(2026, 3, 5, 10, 0, 0, DateTimeKind.Utc)) (PushFixtures.candidate txId $"import-{txId}" total [ step ])
+            match loadEntry entryId |> Async.RunSynchronously with
+            | Some entry ->
                 Expect.equal entry.Splits splits "Kategorie- und Transfer-Zeile im Kassenbuch"
                 Expect.equal entry.Category None "keine Top-Level-Kategorie bei Splits"
                 Expect.equal
                     (entry.Splits |> List.sumBy (fun s -> s.Amount.Amount))
                     total.Amount
                     "Split-Summe stimmt mit dem Buchungsbetrag überein"
-            | other -> failtest $"erwartete Linked, war {other}"
+            | None -> failtest "Buchung erwartet"
 
-        testCase "eine Spur \"erst Split, dann Kategorie\" wird geschrieben, gesendet und verknüpft" <| fun () ->
+        testCase "eine Spur \"erst Split, dann Kategorie\" wird geschrieben" <| fun () ->
             // Regressionstest (Verifier-Fund, Iteration 3): Roman teilt eine Buchung auf
             // und wählt danach über den Kategorie-Chip "Aufgeteilt" eine Kategorie.
             // `categorizeTransaction` (`Server.Api`) lässt `Splits` dabei stehen; der
             // Review-Schritt trägt dann Kategorie UND mindestens zwei Split-Zeilen
-            // zugleich. `buildTransactionRequest` (`YnabClient`) sendet in diesem Fall
-            // nur die Splits, nie eine `category_id`. Ohne dieselbe Regel in
-            // `recordImportPush` lehnt `apply`s Kategorie/Splits-Ausschluss das
-            // Ereignis ab, `pushBankImports` liefert `LedgerWriteFailed`, und die
-            // Buchung erreicht YNAB nie, still.
+            // zugleich. Ohne die Regel „Splits gewinnen“ in `recordImportPush` lehnt
+            // `apply`s Kategorie/Splits-Ausschluss das Ereignis ab, `pushBankImports`
+            // liefert `LedgerWriteFailed`, und die Buchung fehlt im Kassenbuch.
             let txId = $"tx-{Guid.NewGuid()}"
-            let importId = $"import-{txId}"
             let total = eur -43.10m
             let splits = [
                 { Target = ToCategory (YnabCategoryId (Guid.NewGuid()), "Drogerie"); Amount = eur -30.00m; Memo = None }
@@ -2647,253 +2302,39 @@ let ledgerImportPushCommandTests =
                 Splits = Some splits
                 PayeeOverride = None
             }
-            let cand = PushFixtures.candidate txId importId total [ splitStep; categoryChipStep ]
-            let ynabTxId = $"ynab-{txId}"
-
-            let result =
-                pushBankImports
+            let entryId =
+                PushFixtures.book
                     (DateTime(2026, 3, 6, 9, 0, 0, DateTimeKind.Utc))
-                    (PushFixtures.successfulPush ynabTxId)
-                    noTrigger
-                    testAccountId
-                    [ cand ]
-                |> Async.RunSynchronously
+                    (PushFixtures.candidate txId $"import-{txId}" total [ splitStep; categoryChipStep ])
+            match loadEntry entryId |> Async.RunSynchronously with
+            | Some entry ->
+                Expect.equal entry.Splits splits "die Splits bleiben erhalten"
+                Expect.equal entry.Category None "keine Top-Level-Kategorie: die Splits haben gewonnen"
+            | None -> failtest "Buchung erwartet"
+            Expect.equal
+                (loadEventsForEntry entryId |> Async.RunSynchronously |> List.map (fun r -> r.EventType))
+                [ "EntryImportedFromComdirect"; "EntryRecategorized"; "EntryRecategorized" ]
+                "beide Review-Schritte plus Entstehung stehen im Log"
 
-            match Map.tryFind (TransactionId txId) result.Outcomes with
-            | Some (Linked (entryId, gotYnabTxId)) ->
-                Expect.equal gotYnabTxId ynabTxId "die Buchung wurde tatsächlich gesendet und verknüpft"
-                let entry = (loadEntry entryId |> Async.RunSynchronously).Value
-                Expect.equal entry.Splits splits "die Splits bleiben erhalten (wie gesendet)"
-                Expect.equal entry.Category None "keine Top-Level-Kategorie: die Splits haben gewonnen, wie beim Push"
-                let recorded = loadEventsForEntry entryId |> Async.RunSynchronously
-                Expect.equal
-                    (recorded |> List.map (fun r -> r.EventType))
-                    [ "EntryImportedFromComdirect"; "EntryRecategorized"; "EntryRecategorized"; "EntryLinkedToYnab" ]
-                    "beide Review-Schritte plus Entstehung und Verknüpfung stehen im Log"
-            | other -> failtest $"erwartete Linked, war {other}"
-
-        testCase "ein erfolgreicher Sende-Versuch stößt den Spiegel genau einmal an" <| fun () ->
-            // ledger-h4p6c, ADR 0014 Punkt 2.
-            let txId = $"tx-{Guid.NewGuid()}"
-            let importId = $"import-{txId}"
-            let cand = PushFixtures.candidate txId importId (eur -8.40m) []
-            let ynabTxId = $"ynab-{txId}"
-            let mutable triggerCount = 0
-            let triggerMirror () = triggerCount <- triggerCount + 1
-
-            pushBankImports
-                (DateTime(2026, 3, 8, 10, 0, 0, DateTimeKind.Utc))
-                (PushFixtures.successfulPush ynabTxId)
-                triggerMirror
-                testAccountId
-                [ cand ]
-            |> Async.RunSynchronously
-            |> ignore
-
-            Expect.equal triggerCount 1 "genau ein Auslöser nach erfolgreich gesendetem Push"
-
-        testCase "EntryLinkedToYnab steht schon im Log, wenn der Auslöser beim Import feuert" <| fun () ->
-            // Sinngemäß dieselbe Reihenfolge-Sicherung wie bei `addCashExpense`, hier für
-            // den Import-Push (`ledger-qvt84`): die ImportId fängt Duplikate zwar ab
-            // (ADR 0004), aber ein dazwischenkommender Lauf soll trotzdem erst starten,
-            // wenn die Verknüpfung dieses Sende-Versuchs schon im Log steht.
-            let txId = $"tx-{Guid.NewGuid()}"
-            let importId = $"import-{txId}"
-            let cand = PushFixtures.candidate txId importId (eur -6.60m) []
-            let ynabTxId = $"ynab-{txId}"
-            let mutable eventTypesAtTriggerTime : string list option = None
-            let triggerMirror () =
-                let entryId = findEntryByLink ImportIdSystem importId |> Async.RunSynchronously
-                eventTypesAtTriggerTime <-
-                    entryId
-                    |> Option.map (fun id ->
-                        loadEventsForEntry id |> Async.RunSynchronously |> List.map (fun r -> r.EventType))
-
-            pushBankImports
-                (DateTime(2026, 3, 8, 14, 0, 0, DateTimeKind.Utc))
-                (PushFixtures.successfulPush ynabTxId)
-                triggerMirror
-                testAccountId
-                [ cand ]
-            |> Async.RunSynchronously
-            |> ignore
-
-            match eventTypesAtTriggerTime with
-            | Some types ->
-                Expect.contains
-                    types
-                    "EntryLinkedToYnab"
-                    "EntryLinkedToYnab steht schon im Log, wenn triggerMirror aufgerufen wird"
-            | None -> failtest "die Buchung wurde im Auslöser-Callback nicht gefunden"
-
-        testCase "ein gescheiterter Sende-Versuch löst keinen Spiegel-Lauf aus" <| fun () ->
-            let txId = $"tx-{Guid.NewGuid()}"
-            let importId = $"import-{txId}"
-            let cand = PushFixtures.candidate txId importId (eur -9.10m) []
-            let push (_: PreparedTransaction list) : Async<YnabResult<TransactionCreateResult>> =
-                async.Return (Error (YnabError.NetworkError "Timeout"))
-            let mutable triggerCount = 0
-            let triggerMirror () = triggerCount <- triggerCount + 1
-
-            pushBankImports (DateTime(2026, 3, 8, 11, 0, 0, DateTimeKind.Utc)) push triggerMirror testAccountId [ cand ]
-            |> Async.RunSynchronously
-            |> ignore
-
-            Expect.equal triggerCount 0 "kein Auslöser ohne erfolgreichen Sende-Versuch"
-
-        testCase "kein neuer Versand (alles schon AlreadyImported) löst keinen Spiegel-Lauf aus" <| fun () ->
-            let txId = $"tx-{Guid.NewGuid()}"
-            let importId = $"import-{txId}"
-            let cand = PushFixtures.candidate txId importId (eur -3.30m) []
-            let ynabTxId = $"ynab-{txId}"
-            let mutable triggerCount = 0
-            let triggerMirror () = triggerCount <- triggerCount + 1
-
-            pushBankImports
-                (DateTime(2026, 3, 8, 12, 0, 0, DateTimeKind.Utc))
-                (PushFixtures.successfulPush ynabTxId)
-                triggerMirror
-                testAccountId
-                [ cand ]
-            |> Async.RunSynchronously
-            |> ignore
-            triggerCount <- 0
-
-            // Zweiter Versuch für dieselbe ImportId: schon verknüpft, nichts zu
-            // senden (`AlreadyImported`, `SendResult = None`).
-            pushBankImports
-                (DateTime(2026, 3, 8, 13, 0, 0, DateTimeKind.Utc))
-                (PushFixtures.successfulPush ynabTxId)
-                triggerMirror
-                testAccountId
-                [ cand ]
-            |> Async.RunSynchronously
-            |> ignore
-
-            Expect.equal triggerCount 0 "ohne neuen Versand gibt es nichts, was der Spiegel sofort sehen müsste"
-
-        // Review-Fund zu banking-import-d0fey: Schreiben, Push und Verknüpfen liefen ohne Schreib-Sperre. Ein
-        // Spiegel-Lauf während des Pushs verknüpfte die Buchung über die import_id, danach warf das Verknüpfen
-        // hier an der bestehenden Verknüpfung. Belegt über einen echten, gesperrten Lauf (ledger-xqqnv).
-        testCase "ein Spiegel-Lauf hält den Import-Push an, bis er fertig ist" <| fun () ->
+        testCase "ein Lauf unter der Schreib-Sperre hält den Import an, bis er fertig ist" <| fun () ->
             let txId = $"tx-{Guid.NewGuid()}"
             let importId = $"import-{txId}"
             let cand = PushFixtures.candidate txId importId (eur -8.80m) []
-            let ynabTxId = $"ynab-{txId}"
-            let mutable pushCalls = 0
-            let push (prepared: PreparedTransaction list) : Async<YnabResult<TransactionCreateResult>> =
-                pushCalls <- pushCalls + 1
-                PushFixtures.successfulPush ynabTxId prepared
-
             let result =
                 LedgerWriteGuardProbe.commandWaitsForMirror
                     (fun () ->
                         Expect.isNone
                             (findEntryByLink ImportIdSystem importId |> Async.RunSynchronously)
-                            "während der Lauf hängt, gibt es zur ImportId keine Buchung"
-                        Expect.equal pushCalls 0 "und keinen Push")
-                    (pushBankImports (DateTime(2026, 3, 9, 10, 0, 0, DateTimeKind.Utc)) push noTrigger testAccountId [ cand ])
-
+                            "während der Lauf hängt, gibt es zur ImportId keine Buchung")
+                    (pushBankImports (DateTime(2026, 3, 9, 10, 0, 0, DateTimeKind.Utc)) testAccountId [ cand ])
             match Map.tryFind (TransactionId txId) result.Outcomes with
-            | Some (Linked (entryId, _)) ->
+            | Some (BookedInBbOnly entryId) ->
                 let recorded = loadEventsForEntry entryId |> Async.RunSynchronously
                 Expect.equal
                     (recorded |> List.map (fun r -> r.EventType, r.Event.Actor))
-                    [ "EntryImportedFromComdirect", ComdirectImport; "EntryLinkedToYnab", ComdirectImport ]
-                    "Entstehung und Verknüpfung des Imports"
-            | other -> failtest $"erwartete Linked, war {other}"
-
-        testCase "der Spiegel-Auslöser nach dem Import-Push läuft erst nach Freigabe der Sperre" <| fun () ->
-            let txId = $"tx-{Guid.NewGuid()}"
-            let importId = $"import-{txId}"
-            let cand = PushFixtures.candidate txId importId (eur -8.90m) []
-            let trigger = LedgerWriteGuardProbe.SyncMirrorTrigger(2000)
-
-            LedgerWriteGuardProbe.serialized (fun () ->
-                let run =
-                    Async.StartAsTask(
-                        pushBankImports
-                            (DateTime(2026, 3, 9, 10, 30, 0, DateTimeKind.Utc))
-                            (PushFixtures.successfulPush $"ynab-{txId}")
-                            trigger.Trigger
-                            testAccountId
-                            [ cand ])
-                Expect.isTrue (run.Wait 10000) "Befehl beendet")
-
-            Expect.equal trigger.FinishedInTime (Some true) "der Lauf des Auslösers endet in der Frist, die Sperre ist schon frei"
-
-        // Review-Fund zu banking-import-d0fey: eine Ausnahme beim Verknüpfen einer Buchung brach den ganzen Push ab,
-        // die übrigen Buchungen bekamen keinen Ausgang und der Spiegel keinen Auslöser.
-        testCase "scheitert die Verknüpfung einer Buchung, behalten die übrigen ihren Ausgang und der Spiegel wird angestoßen" <| fun () ->
-            let brokenTx, okTx = $"tx-{Guid.NewGuid()}", $"tx-{Guid.NewGuid()}"
-            let brokenImport, okImport = $"import-{brokenTx}", $"import-{okTx}"
-            let candidates =
-                [ PushFixtures.candidate brokenTx brokenImport (eur -1.10m) []
-                  PushFixtures.candidate okTx okImport (eur -2.20m) [] ]
-            // Zwischen Schreiben und Verknüpfen trägt die eine Buchung schon die Verknüpfung mit derselben YNAB-Id
-            // (wie nach einem Spiegel-Lauf), das Verknüpfen wirft an ihr.
-            let push (prepared: PreparedTransaction list) : Async<YnabResult<TransactionCreateResult>> =
-                async {
-                    let! broken = findEntryByLink ImportIdSystem brokenImport
-                    do!
-                        appendAndApply [
-                            { EntryId = broken.Value
-                              OccurredAt = DateTime(2026, 3, 9, 11, 0, 0, DateTimeKind.Utc)
-                              Actor = YnabMirror
-                              Body = EntryLinkedToYnab { YnabTransactionId = $"ynab-{brokenTx}" } }
-                        ]
-                    return!
-                        async.Return (
-                            Ok {
-                                emptyCreateResult with
-                                    Created =
-                                        prepared
-                                        |> List.map (fun p ->
-                                            ({ TransactionId = p.TransactionId; ImportId = p.ImportId; YnabTransactionId = (let (TransactionId t) = p.TransactionId in $"ynab-{t}") }
-                                                : CreatedTransactionResult))
-                            })
-                }
-            let mutable triggerCount = 0
-
-            let result =
-                pushBankImports
-                    (DateTime(2026, 3, 9, 11, 0, 0, DateTimeKind.Utc))
-                    push
-                    (fun () -> triggerCount <- triggerCount + 1)
-                    testAccountId
-                    candidates
-                |> Async.RunSynchronously
-
-            match Map.tryFind (TransactionId okTx) result.Outcomes with
-            | Some (Linked _) -> ()
-            | other -> failtest $"die andere Buchung sollte Linked sein, war {other}"
-            match Map.tryFind (TransactionId brokenTx) result.Outcomes with
-            | Some (WrittenNotLinked _) -> ()
-            | other -> failtest $"die Buchung mit gescheiterter Verknüpfung sollte WrittenNotLinked sein, war {other}"
-            Expect.equal triggerCount 1 "der Spiegel wird angestoßen"
-
-        // Review-Fund zu banking-import-d0fey: ein erneuter Abruf sendete die frisch klassifizierten Bankdaten, nicht
-        // BBs Stand. Ein in BB gesetzter Übertrag braucht die Übertrags-Payee, die der Sammel-Push nicht kennt.
-        testCase "erneut gesendet: der Request trägt BBs Stand, ein Übertrag geht nicht in den Sammel-Push" <| fun () ->
-            let request = PushFixtures.dummyRequest "import-x"
-            let category = { CategoryId = YnabCategoryId (Guid.NewGuid()); CategoryName = "Haushalt" }
-            let imported = replay [ PushFixtures.importedEvent () ] |> Option.get
-            let entry =
-                { imported with
-                    Payee = Some "Drogerie in BB"
-                    Memo = Some "Memo in BB"
-                    Category = Some category
-                    FlagColor = Some "purple" }
-            match importResendRequest request entry with
-            | Ok sent ->
-                let (YnabCategoryId categoryId) = category.CategoryId
-                Expect.equal sent.CategoryId (Some (categoryId.ToString())) "BBs Kategorie"
-                Expect.equal (sent.PayeeName, sent.Memo, sent.FlagColor) ("Drogerie in BB", "Memo in BB", Some "purple") "BBs Payee, Memo, Flag"
-                Expect.equal (sent.ImportId, sent.AccountId) (request.ImportId, request.AccountId) "import_id und Konto bleiben"
-            | Error reason -> failtest $"erwartete einen Request, war {reason}"
-            let transfer = { entry with Category = None; TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.NewGuid())) }
-            Expect.equal (importResendRequest request transfer) (Error importResendTransferReason) "Übertrag über Erneut senden"
-
+                    [ "EntryImportedFromComdirect", ComdirectImport ]
+                    "Entstehung des Imports"
+            | other -> failtest $"erwartete BookedInBbOnly, war {other}"
     ]
 
 // ============================================
@@ -2904,7 +2345,6 @@ let ledgerImportPushCommandTests =
 
 [<Tests>]
 let pushArrivalTests =
-    let prepared = PushFixtures.prepared "tx-ausgang" "import-ausgang"
     testList "Ledger Ausgang eines Versands (rein, ledger-xqqnv)" [
         testCase "Einzel-Post: Ok mit Id ist verknüpft" <| fun () ->
             Expect.equal (singlePushArrival (Ok "ynab-1")) (ArrivedLinked "ynab-1") "verknüpft"
@@ -2922,26 +2362,6 @@ let pushArrivalTests =
             Expect.equal arrival (PushFailedBecause (ynabErrorText err)) "gescheitert"
             Expect.equal (arrivalEvent arrival) (Some (EntryPushToYnabFailed { Reason = ynabErrorText err })) "Fehlschlag"
             Expect.isFalse (arrivalTriggersMirror arrival) "kein Spiegel"
-
-        testCase "Sammel-Post: die Id in Created ist verknüpft" <| fun () ->
-            let created = { emptyCreateResult with Created = [ { TransactionId = prepared.TransactionId; ImportId = prepared.ImportId; YnabTransactionId = "ynab-2" } ] }
-            Expect.equal (batchPushArrival prepared (Ok created)) (ArrivedLinked "ynab-2") "verknüpft"
-
-        testCase "Sammel-Post: die import_id in duplicate_import_ids ist angekommen ohne Id" <| fun () ->
-            let created = { emptyCreateResult with DuplicateImportIds = [ prepared.ImportId ] }
-            Expect.equal (batchPushArrival prepared (Ok created)) ArrivedWithoutId "angekommen"
-
-        testCase "Sammel-Post: nicht angelegt ist gescheitert" <| fun () ->
-            let created = { emptyCreateResult with DuplicateImportIds = [ "import-fremd" ] }
-            Expect.equal (batchPushArrival prepared (Ok created)) (PushFailedBecause "YNAB hat die Buchung nicht angelegt") "gescheitert"
-
-        testCase "Sammel-Post: nicht auswertbar ist gescheitert" <| fun () ->
-            let created = { emptyCreateResult with ResponseUnparseable = true }
-            Expect.equal (batchPushArrival prepared (Ok created)) (PushFailedBecause "Die Antwort von YNAB war nicht auswertbar") "gescheitert"
-
-        testCase "Sammel-Post: ein Sende-Fehler ist gescheitert, mit dem Fehlertext" <| fun () ->
-            let err = YnabError.NetworkError "weg"
-            Expect.equal (batchPushArrival prepared (Error err)) (PushFailedBecause (ynabErrorText err)) "gescheitert"
     ]
 
 [<Tests>]
@@ -2952,10 +2372,9 @@ let summarizeLedgerWriteFailuresTests =
             let result : ImportPushResult = {
                 Outcomes =
                     Map.ofList [
-                        TransactionId "tx-1", Linked (newEntryId (), "ynab-1")
+                        TransactionId "tx-1", BookedInBbOnly (newEntryId ())
                         TransactionId "tx-2", AlreadyImported (newEntryId ())
                     ]
-                SendResult = None
             }
             Expect.isNone (summarizeLedgerWriteFailures result) "ohne Fehlschlag gibt es nichts zusammenzufassen"
 
@@ -2966,11 +2385,10 @@ let summarizeLedgerWriteFailuresTests =
             let result : ImportPushResult = {
                 Outcomes =
                     Map.ofList [
-                        TransactionId "tx-1", Linked (newEntryId (), "ynab-1")
+                        TransactionId "tx-1", BookedInBbOnly (newEntryId ())
                         TransactionId "tx-2", LedgerWriteFailed "Kategorie und Splits schließen sich aus"
                         TransactionId "tx-3", LedgerWriteFailed "UNIQUE constraint failed"
                     ]
-                SendResult = None
             }
             match summarizeLedgerWriteFailures result with
             | Some (count, messages) ->

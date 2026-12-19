@@ -51,6 +51,7 @@
     <Compile Include="ComdirectHttpTests.fs" />
     <Compile Include="BankConnectionTests.fs" />
     <Compile Include="BankImportTests.fs" />
+    <Compile Include="ImportPreparationTests.fs" />
     <Compile Include="ComdirectProbe.fs" />
     <Compile Include="ComdirectProbeTests.fs" />
     <Compile Include="ComdirectIntegrationTests.fs" />

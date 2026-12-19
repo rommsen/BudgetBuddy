@@ -46,7 +46,7 @@ let private failedAs (n: int) = { startedAs n with Status = Failed "Die Bank ant
 /// Der Server arbeitet an einer Sitzung: ein Start wäre eine zweite Challenge.
 let private running (server: SyncSession option) : bool =
     match server with
-    | Some { Status = (AwaitingBankAuth | AwaitingTan | FetchingTransactions | ImportingToYnab) } -> true
+    | Some { Status = (AwaitingBankAuth | AwaitingTan | FetchingTransactions) } -> true
     | _ -> false
 
 /// Zähler der Ports. Die Asyncs enden nie: die Antworten schickt die Aufzählung selbst.
