@@ -366,8 +366,8 @@ let pairDomainTests =
             let source = sourceEntry ()
             let counterpartId = newEntryId ()
             let target = LedgerAccountId (Guid.NewGuid())
-            let giroYnab = LedgerAccountId (Guid.NewGuid())
-            let events = transferPairEvents at source None (CounterpartAdded (counterpartId, target, Some giroYnab, "Giro"))
+            let giro = LedgerAccountId (Guid.NewGuid())
+            let events = transferPairEvents at source None (CounterpartAdded (counterpartId, target, Some giro, "Giro"))
             Expect.equal (events |> List.map (fun e -> e.EntryId, e.Actor)) [ counterpartId, UserInBb ] "ein Ereignis an der neuen Seite"
             let y = replay events |> Option.get
             Expect.equal y.AccountId target "Konto des Ziels"
@@ -377,7 +377,7 @@ let pairDomainTests =
             Expect.equal y.Memo (Some "Bargeld") "Memo der Seite"
             Expect.isTrue (needsReview y) "ungeprüft"
             Expect.equal y.TransferEntryId (Some source.Id) "zeigt auf die Seite"
-            Expect.equal y.TransferAccountId (Some giroYnab) "Gegenkonto"
+            Expect.equal y.TransferAccountId (Some giro) "Gegenkonto"
             Expect.isTrue y.AwaitsCounterpartLink "wartet auf YNABs Gegenbuchung"
             Expect.isFalse y.LinkedToYnab "nicht verknüpft"
             let linked = apply (Some y) { EntryId = y.Id; OccurredAt = at; Actor = YnabMirror; Body = EntryLinkedToYnab { YnabTransactionId = "x" } }

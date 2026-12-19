@@ -121,6 +121,17 @@ let openCaptureLinkTests =
             expectNoLink "Beobachtung ohne Übertrag" { obs with TransferAccountId = None; Payee = entry.Payee } entry
             expectNoLink "Erfassung ohne Übertrag" obs { entry with TransferAccountId = None; Payee = obs.Payee }
 
+        // ADR 0118 (ledger-bvrw9): das Ziel der Beobachtung ist eine YNAB-Konto-Id, die Erfassung trägt das
+        // Kassenbuch-Konto. Ohne Kassenbuch-Konto zum Ziel bleibt die Beobachtung außen vor.
+        testCase "Übertrag: eine Beobachtung mit unbekanntem Ziel verknüpft nicht" <| fun () ->
+            let unknown = Guid.Parse "0195c000-0000-7000-8000-0000000a8107"
+            let obs = { observation "y-1" (Some "Transfer : Sparen") with TransferAccountId = Some (YnabAccountId unknown) }
+            expectNoLink
+                "die YNAB-Guid gilt nicht als Kassenbuch-Konto"
+                obs
+                { capture (Some "Transfer : Sparen") with TransferAccountId = Some (LedgerAccountId unknown) }
+            expectNoLink "das unbekannte Ziel gilt nicht als kein Ziel" obs (capture (Some "Transfer : Sparen"))
+
         testCase "Gegenfall Beobachtung: gelöscht, mit import_id, mit Abgleich oder mit bekannter YNAB-Id verknüpft nicht" <| fun () ->
             let entry = capture (Some "Kiosk")
             let obs = observation "y-1" (Some "Kiosk")

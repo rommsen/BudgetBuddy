@@ -45,7 +45,7 @@ let private catOwn : CategoryRef =
 // ============================================
 
 let private actingId, otherId, importId = newEntryId (), newEntryId (), newEntryId ()
-let private ownYnab = LedgerAccountId (Guid.NewGuid())
+let private ownLedger = LedgerAccountId (Guid.NewGuid())
 let private targetYnab = LedgerAccountId (Guid.NewGuid())
 
 /// Übertrag setzen an der handelnden Seite, die noch keiner war, mit der Kategorie davor.
@@ -57,18 +57,18 @@ let private targetSet (oldCategory: CategoryRef option) (counterpart: EntryId) :
 
 let private addedFor (partner: EntryId) : LedgerEventBody =
     TransferCounterpartAddedInBb {
-        AccountId = LedgerAccountId (Guid.NewGuid()); PartnerEntryId = partner; PartnerAccountId = Some ownYnab
+        AccountId = LedgerAccountId (Guid.NewGuid()); PartnerEntryId = partner; PartnerAccountId = Some ownLedger
         PartnerAccountName = "Bargeld"; Date = day; Amount = eur 200m; Payee = None; Memo = None
         Cleared = Uncleared; Approved = true }
 
 let private linkedTo (partner: EntryId) : LedgerEventBody =
     TransferCounterpartLinkedInBb {
-        PartnerEntryId = partner; PartnerAccountId = Some ownYnab; PartnerAccountName = "Bargeld"
+        PartnerEntryId = partner; PartnerAccountId = Some ownLedger; PartnerAccountName = "Bargeld"
         PreviousCategory = Some catBefore }
 
 let private tookOver (partner: EntryId) (replaced: EntryId) : LedgerEventBody =
     EntryTookOverTransferCounterpartOnImport {
-        PartnerEntryId = partner; PartnerAccountId = Some ownYnab; PartnerAccountName = "Bargeld"
+        PartnerEntryId = partner; PartnerAccountId = Some ownLedger; PartnerAccountName = "Bargeld"
         ReplacedCounterpartEntryId = replaced; ReplacedCounterpartDate = day }
 
 let private replacedBy (oldCounterpart: EntryId) (newCounterpart: EntryId) : LedgerEventBody =

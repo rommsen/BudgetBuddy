@@ -89,6 +89,25 @@ let private affected : (string * int list * (LedgerAccountId -> LedgerEventBody)
     "EntryDeletedInBb", [ 1; 2 ], deletedWith >> EntryDeletedInBb
 ]
 
+/// Version 1 der vier Partner-Typen wörtlich, wie der Encoder vor ADR 0118 sie schrieb (Stand 197e90a2), mit der
+/// YNAB-Guid `guid 1` als Ziel. Unabhängig vom heutigen Encoder: ein Umbenennen eines Feldes im Decoder wird so rot.
+let private literalV1 : (string * string * (LedgerAccountId -> LedgerEventBody)) list =
+    let fill (json: string) =
+        json.Replace("{ynab}", string (guid 1)).Replace("{g11}", string (guid 11)).Replace("{g12}", string (guid 12))
+            .Replace("{g13}", string (guid 13)).Replace("{cat}", string (guid 900))
+    [ "TransferCounterpartAddedInBb",
+      fill """{"accountId":"{g11}","partnerEntryId":"{g12}","partnerYnabAccountId":"{ynab}","partnerAccountName":"Giro","date":"2026-12-18T00:00:00.0000000Z","amount":{"amount":"40","currency":"EUR"},"payee":"Transfer : Giro","memo":null,"cleared":"Uncleared","approved":true}""",
+      addedWith >> TransferCounterpartAddedInBb
+      "EntryTookOverTransferCounterpartOnImport",
+      fill """{"partnerEntryId":"{g12}","partnerYnabAccountId":"{ynab}","partnerAccountName":"Giro","replacedCounterpartEntryId":"{g13}","replacedCounterpartDate":"2026-12-18T00:00:00.0000000Z"}""",
+      tookOverWith >> EntryTookOverTransferCounterpartOnImport
+      "TransferCounterpartLinkedInBb",
+      fill """{"partnerEntryId":"{g12}","partnerYnabAccountId":"{ynab}","partnerAccountName":"Giro","previousCategory":{"categoryId":"{cat}","categoryName":"Haushalt bvrw9"}}""",
+      linkedWith >> TransferCounterpartLinkedInBb
+      "TransferCounterpartUnlinkedInBb",
+      fill """{"partnerEntryId":"{g12}","partnerAccountName":"Giro","oldTransferAccountId":"{ynab}","oldPayee":"Transfer : Giro","newPayee":"Bank","newCategory":null}""",
+      unlinkedWith >> TransferCounterpartUnlinkedInBb ]
+
 [<Tests>]
 let decoderTests =
     testList "Übertragsziel als Kassenbuch-Konto: Decoder (ledger-bvrw9, ADR 0118)" [
@@ -103,6 +122,10 @@ let decoderTests =
                 let body = bodyWith ledger
                 Expect.equal (schemaVersion body) (List.max oldVersions + 1) "neue Version"
                 Expect.equal (decodePayload noYnabAccountResolution eventType (schemaVersion body) (encodePayload body)) (Ok body) "Rundreise"
+
+        for eventType, json, bodyWith in literalV1 do
+            testCase $"{eventType} Version 1 wörtlich: das YNAB-Ziel wird zum Kassenbuch-Konto" <| fun () ->
+                Expect.equal (decodePayload resolve eventType 1 json) (Ok (bodyWith ledger)) "aufgelöst"
 
         testCase "die Meldung ohne Abbildung nennt das YNAB-Konto" <| fun () ->
             match decodePayload noYnabAccountResolution "EntryObservedInYnab" 2 (oldJson (EntryObservedInYnab (observedWith asStored))) with
@@ -132,7 +155,8 @@ let private insertAccount (conn: SqliteConnection) (id: Guid) (ynabId: Guid) (na
 let private on (entryId: EntryId) (actor: Actor) (body: LedgerEventBody) : LedgerEvent =
     { EntryId = entryId; OccurredAt = at; Actor = actor; Body = body }
 
-/// Die Konten der Probe: Giro und Tagesgeld mit Kassenbuch-Konto, zwei YNAB-Ziele ohne (eines mit Namen im Log).
+/// Die Konten der Probe: Giro und Tagesgeld mit Kassenbuch-Konto, drei YNAB-Ziele ohne (eines mit Namen im Log, eines
+/// ohne, eines, das nur noch im Log steht).
 type private Probe = {
     Giro: Guid
     GiroYnab: Guid
@@ -140,11 +164,19 @@ type private Probe = {
     TagesgeldYnab: Guid
     NamedOrphan: Guid
     UnnamedOrphan: Guid
+    /// Steht nur in alten Ereignissen: verbunden und danach wieder aufgehoben, im Zustand nicht mehr.
+    LogOnlyOrphan: Guid
 }
 
 let private probe : Probe =
     { Giro = guid 101; GiroYnab = guid 201; Tagesgeld = guid 102; TagesgeldYnab = guid 202
-      NamedOrphan = guid 301; UnnamedOrphan = guid 302 }
+      NamedOrphan = guid 301; UnnamedOrphan = guid 302; LogOnlyOrphan = guid 303 }
+
+/// Der Name des Kontos `LogOnlyOrphan`, den nur das Verbinden im Log nennt.
+let private logOnlyOrphanName = "Verbundenes Konto bvrw9"
+
+/// Alle Platzhalter der Probe.
+let private placeholderCount = 3
 
 /// Schreibt das Kassenbuch so, wie es vor ADR 0118 stand: die Übertragsziele als YNAB-Konto-Ids, in Ereignissen der
 /// alten Versionen und im Zustand. Geschrieben wird über `appendAndApplyOn` mit der Guid des YNAB-Kontos als Ziel (so
@@ -158,6 +190,11 @@ let private seedBeforeMigration (conn: SqliteConnection) : EntryId list =
     let tagesgeld = LedgerAccountId probe.Tagesgeld
     let observed, cash, counterpart, unnamed, failed, deleted =
         EntryId (guid 401), EntryId (guid 402), EntryId (guid 403), EntryId (guid 404), EntryId (guid 405), EntryId (guid 406)
+    let linkedThenCleared, tookOver, unlinked = EntryId (guid 407), EntryId (guid 408), EntryId (guid 409)
+    let cashOn (account: LedgerAccountId) (payee: string) =
+        CashExpenseAdded {
+            AccountId = account; Date = day; Amount = eur -25m; Payee = Some payee; Memo = None
+            Category = Some catA; Cleared = Uncleared; Approved = true; ImportId = None }
     let observedPayload (account: LedgerAccountId) (ynabId: string) (target: Guid) : EntryObservedInYnabPayload =
         { observedWith (old target) with AccountId = account; YnabTransactionId = ynabId }
     appendAndApplyOn conn [
@@ -186,13 +223,41 @@ let private seedBeforeMigration (conn: SqliteConnection) : EntryId list =
         // Ein gelöschter Übertrag.
         on deleted YnabMirror (EntryObservedInYnab (observedPayload giro "ynab-bvrw9-4" probe.GiroYnab))
         on deleted UserInBb (EntryDeletedInBb (deletedWith (old probe.GiroYnab)))
+        // Mit einem YNAB-Konto ohne Kassenbuch-Konto verbunden und das Ziel danach entfernt: das Ziel steht nur im Log.
+        on linkedThenCleared UserInBb (cashOn giro "Kiosk")
+        on linkedThenCleared UserInBb (
+            TransferCounterpartLinkedInBb {
+                PartnerEntryId = cash; PartnerAccountId = Some (old probe.LogOnlyOrphan); PartnerAccountName = logOnlyOrphanName
+                PreviousCategory = Some catA })
+        on linkedThenCleared UserInBb (
+            EntryTransferTargetClearedInBb {
+                OldTransferAccountId = old probe.LogOnlyOrphan; NewCategory = Some catA
+                OldPayee = Some "Kiosk"; NewPayee = Some "Kiosk" })
+        // Ein Import, der die Gegenbuchung ersetzt hat: sein Ziel bleibt im Zustand.
+        on tookOver UserInBb (cashOn giro "Bank")
+        on tookOver UserInBb (
+            EntryTookOverTransferCounterpartOnImport {
+                PartnerEntryId = cash; PartnerAccountId = Some (old probe.TagesgeldYnab); PartnerAccountName = "Tagesgeld bvrw9"
+                ReplacedCounterpartEntryId = counterpart; ReplacedCounterpartDate = day })
+        // Verbunden und wieder gelöst.
+        on unlinked UserInBb (cashOn giro "Bäcker")
+        on unlinked UserInBb (
+            TransferCounterpartLinkedInBb {
+                PartnerEntryId = cash; PartnerAccountId = Some (old probe.TagesgeldYnab); PartnerAccountName = "Tagesgeld bvrw9"
+                PreviousCategory = Some catA })
+        on unlinked UserInBb (
+            TransferCounterpartUnlinkedInBb {
+                PartnerEntryId = cash; PartnerAccountName = "Tagesgeld bvrw9"; OldTransferAccountId = Some (old probe.TagesgeldYnab)
+                OldPayee = Some "Bäcker"; NewPayee = Some "Bäcker"; NewCategory = Some catA })
     ]
     // Nur in dieser eigenen Datenbank: das Log wird hier zum Log von vor ADR 0118 gemacht, dafür fällt die Sperre gegen
     // Änderungen kurz weg und kommt danach über `createSchemaOn` wieder (`CREATE TRIGGER IF NOT EXISTS`).
     conn.Execute("DROP TRIGGER events_no_update") |> ignore
     for eventType, version in
         [ "EntryObservedInYnab", 2; "EntryTransferTargetSetInBb", 2; "TransferCounterpartAddedInBb", 1
-          "EntryCategorizationWriteBackFailed", 1; "EntryDeletedInBb", 2 ] do
+          "EntryCategorizationWriteBackFailed", 1; "EntryDeletedInBb", 2; "TransferCounterpartLinkedInBb", 1
+          "EntryTransferTargetClearedInBb", 1; "EntryTookOverTransferCounterpartOnImport", 1
+          "TransferCounterpartUnlinkedInBb", 1 ] do
         conn.Execute(
             """UPDATE events
                SET schema_version = @version, payload = REPLACE(payload, '"partnerAccountId"', '"partnerYnabAccountId"')
@@ -202,7 +267,13 @@ let private seedBeforeMigration (conn: SqliteConnection) : EntryId list =
         |> ignore
     EventStore.createSchemaOn conn
     conn.Execute("DELETE FROM ledger_migrations") |> ignore
-    [ observed; cash; counterpart; unnamed; failed; deleted ]
+    // Jeder der neun Typen steht in einer alten Version im Log.
+    let oldTypes =
+        conn.Query<string>("SELECT DISTINCT event_type FROM events WHERE context = 'ledger' AND event_type <> 'CashExpenseAdded'")
+        |> Set.ofSeq
+    if oldTypes <> (affected |> List.map (fun (t, _, _) -> t) |> Set.ofList) then
+        failwith $"die Probe deckt nicht alle Typen ab: {oldTypes}"
+    [ observed; cash; counterpart; unnamed; failed; deleted; linkedThenCleared; tookOver; unlinked ]
 
 [<CLIMutable>]
 type private MappingRow = { ynab_account_id: string; id: string }
@@ -235,7 +306,7 @@ let migrationTests =
             use conn = isolated ()
             seedBeforeMigration conn |> ignore
             let before = loadAllEntriesOn conn
-            Expect.equal (migrateTransferTargetsOn conn) 2 "zwei Platzhalter-Konten"
+            Expect.equal (migrateTransferTargetsOn conn) placeholderCount "drei Platzhalter-Konten"
             let mapping = mappingOn conn
             let after = loadAllEntriesOn conn
             Expect.equal after (before |> List.map (rekeyed mapping)) "derselbe fachliche Zustand, Ziele umgeschlüsselt"
@@ -259,6 +330,7 @@ let migrationTests =
                 r.name, r.kind, r.link_kind, r.closed, r.on_budget
             Expect.equal (accountOf probe.NamedOrphan) ("Altes Sparkonto bvrw9", "BankAccount", "YnabMirrored", 1L, 1L) "Name aus dem Log"
             Expect.equal (accountOf probe.UnnamedOrphan) (unknownYnabAccountName, "BankAccount", "YnabMirrored", 1L, 1L) "ohne Namen im Log"
+            Expect.equal (accountOf probe.LogOnlyOrphan) (logOnlyOrphanName, "BankAccount", "YnabMirrored", 1L, 1L) "nur im Log, Name aus dem Verbinden"
             Expect.equal (accountOf probe.TagesgeldYnab) ("Tagesgeld bvrw9", "BankAccount", "YnabMirrored", 0L, 1L) "bestehendes Konto unverändert"
 
         testCase "ein zweiter Lauf ändert nichts, mit und ohne Marke" <| fun () ->
@@ -276,6 +348,25 @@ let migrationTests =
             Expect.equal (migrateTransferTargetsOn conn) 0 "auch ohne Marke kein neues Platzhalter-Konto"
             Expect.equal (accounts (), loadAllEntriesOn conn) (accountsAfterFirst, entriesAfterFirst) "auch ohne Marke unverändert"
 
+        testCase "scheitert ein Schritt, rollt die Umschlüsselung ganz zurück, und der nächste Lauf holt sie nach" <| fun () ->
+            use conn = isolated ()
+            seedBeforeMigration conn |> ignore
+            let before = loadAllEntriesOn conn
+            let accountCount () = conn.ExecuteScalar<int64>("SELECT COUNT(*) FROM ledger_accounts")
+            let markCount () =
+                conn.ExecuteScalar<int64>("SELECT COUNT(*) FROM ledger_migrations WHERE name = @n", {| n = transferTargetMigrationName |})
+            conn.Execute(
+                "CREATE TRIGGER bvrw9_no_update BEFORE UPDATE ON ledger_entries BEGIN SELECT RAISE(ABORT, 'Probe bvrw9'); END"
+            )
+            |> ignore
+            Expect.throws (fun () -> migrateTransferTargetsOn conn |> ignore) "die Umschlüsselung wirft"
+            Expect.equal (accountCount ()) 2L "kein Platzhalter-Konto"
+            Expect.equal (markCount ()) 0L "keine Marke"
+            Expect.equal (loadAllEntriesOn conn) before "Zustand wie vorher"
+            conn.Execute("DROP TRIGGER bvrw9_no_update") |> ignore
+            Expect.equal (migrateTransferTargetsOn conn) placeholderCount "der nächste Lauf legt die Platzhalter an"
+            Expect.equal (markCount ()) 1L "Marke gesetzt"
+
         testCase "ein frisches Kassenbuch setzt nur die Marke" <| fun () ->
             use conn = isolated ()
             Expect.equal
@@ -283,4 +374,137 @@ let migrationTests =
                 1L
                 "Marke gesetzt"
             Expect.equal (conn.ExecuteScalar<int64>("SELECT COUNT(*) FROM ledger_accounts")) 0L "kein Konto angelegt"
+    ]
+
+// ============================================
+// Ladewege mit einem Ereignis alter Version
+// ============================================
+
+/// Hängt ein Ereignis in alter Version an, wie es vor ADR 0118 gespeichert wurde, und schreibt den Zustand über dieselben
+/// Read Models wie `appendAndApply` fort (sie lösen das alte Ziel auf). So bleiben Log und Zustand auch auf der geteilten
+/// Datenbank gleich.
+let private appendOldOn (conn: SqliteConnection) (entryId: EntryId) (actorKind: string) (body: LedgerEventBody) (version: int) =
+    if conn.State <> Data.ConnectionState.Open then conn.Open()
+    let (EntryId g) = entryId
+    use tx = conn.BeginTransaction()
+    EventStore.appendOn
+        conn
+        tx
+        { Context = "ledger"
+          CommandId = None
+          Streams =
+            [ { Aggregate = "entry"
+                Id = EventStore.GuidId g
+                Events =
+                  [ { EventType = eventTypeName body; SchemaVersion = version; Payload = oldJson body; OccurredAt = at
+                      ActorKind = actorKind; ActorRef = None } ] } ] }
+        applyLedgerReadModelsOn
+    |> ignore
+    tx.Commit()
+
+let private sharedConnection () = new SqliteConnection(Persistence.activeConnectionString ())
+
+/// Ein gespiegeltes Konto auf der geteilten Datenbank, YNAB-Guid und Kassenbuch-Guid verschieden.
+let private freshMirrored (name: string) : LedgerAccountId * YnabAccountId =
+    let ledgerId, ynabId = LedgerAccountId (Guid.NewGuid()), YnabAccountId (Guid.NewGuid())
+    saveMirroredAccount
+        { Id = ledgerId; Name = name; Kind = BankAccount; BudgetAxis = InBudget; Link = YnabMirrored ynabId; Closed = false }
+        None
+        None
+    |> Async.RunSynchronously
+    ledgerId, ynabId
+
+/// Die YNAB-Guid eines Kontos als Ziel, so wie das alte JSON sie trug.
+let private storedAs (YnabAccountId g) = LedgerAccountId g
+
+[<Tests>]
+let loadPathTests =
+    // Geteilt: die In-Memory-DB (`TestGroups.InMemoryDb`); Isolation über frische Konto- und Buchungs-Ids.
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Übertragsziel als Kassenbuch-Konto: Ladewege mit alter Version (ledger-bvrw9, ADR 0118)" [
+        testCase "Historie und Herkunft einer Buchung lesen das alte YNAB-Ziel als Kassenbuch-Konto" <| fun () ->
+            initializeLedgerSchema ()
+            let own, _ = freshMirrored "Giro Ladeweg bvrw9"
+            let target, targetYnab = freshMirrored "Tagesgeld Ladeweg bvrw9"
+            let entryId = newEntryId ()
+            let body (t: LedgerAccountId) =
+                EntryObservedInYnab { observedWith t with AccountId = own; YnabTransactionId = $"ynab-bvrw9-{Guid.NewGuid()}" }
+            let stored = body (storedAs targetYnab)
+            use conn = sharedConnection ()
+            appendOldOn conn entryId "YnabMirror" stored 2
+            let expected =
+                match stored with
+                | EntryObservedInYnab p -> EntryObservedInYnab { p with TransferAccountId = Some target }
+                | other -> other
+            let history = loadEventsForEntry entryId |> Async.RunSynchronously |> List.map (fun r -> r.Event.Body)
+            Expect.equal history [ expected ] "loadEventsForEntry"
+            Expect.equal (loadEntryOrigin entryId |> Async.RunSynchronously) (Some (YnabMirror, expected)) "loadEntryOrigin"
+
+        testCase "eine offene Übernahme in alter Version bleibt für Rückgängig lesbar" <| fun () ->
+            initializeLedgerSchema ()
+            let own, _ = freshMirrored "Giro Übernahme bvrw9"
+            let _, partnerYnab = freshMirrored "Tagesgeld Übernahme bvrw9"
+            let import, partner, replaced = newEntryId (), newEntryId (), newEntryId ()
+            let observedOn (entryId: EntryId) =
+                { EntryId = entryId; OccurredAt = at; Actor = YnabMirror
+                  Body = EntryObservedInYnab { observedWith ledger with AccountId = own; TransferAccountId = None
+                                                                        YnabTransactionId = $"ynab-bvrw9-{Guid.NewGuid()}" } }
+            appendAndApply [ observedOn import; observedOn partner ] |> Async.RunSynchronously
+            use conn = sharedConnection ()
+            appendOldOn
+                conn
+                import
+                "UserInBb"
+                (EntryTookOverTransferCounterpartOnImport
+                    { tookOverWith (storedAs partnerYnab) with PartnerEntryId = partner; ReplacedCounterpartEntryId = replaced })
+                1
+            appendAndApply [
+                { EntryId = partner; OccurredAt = at; Actor = UserInBb
+                  Body = TransferCounterpartReplacedOnImport { OldCounterpartEntryId = replaced; NewCounterpartEntryId = import } }
+            ]
+            |> Async.RunSynchronously
+            let takeovers = loadOpenCounterpartTakeovers () |> Async.RunSynchronously
+            Expect.equal (Map.tryFind import takeovers) (Some day) "der Tag der ersetzten Gegenbuchung"
+    ]
+
+/// Eine eigene Datenbank mit einem gespiegelten Konto, YNAB-Guid und Kassenbuch-Guid verschieden.
+let private isolatedWithMirrored () : SqliteConnection * LedgerAccountId * YnabAccountId =
+    let conn = isolated ()
+    let ledgerId, ynabId = guid 501, guid 601
+    insertAccount conn ledgerId ynabId "Tagesgeld Backfill bvrw9"
+    conn, LedgerAccountId ledgerId, YnabAccountId ynabId
+
+[<Tests>]
+let backfillTests =
+    testList "Übertragsziel als Kassenbuch-Konto: Backfills mit alter Version (ledger-bvrw9, ADR 0118)" [
+        testCase "der Backfill von transfer_account_id trägt aus einem alten Ereignis das Kassenbuch-Konto ein" <| fun () ->
+            let conn, target, targetYnab = isolatedWithMirrored ()
+            use conn = conn
+            let entryId = EntryId (guid 701)
+            appendOldOn conn entryId "YnabMirror" (EntryObservedInYnab { observedWith (storedAs targetYnab) with YnabTransactionId = "ynab-bvrw9-bf1" }) 2
+            // Die Spalte in der Form vor ADR 0048: der Backfill läuft, sobald sie neu angelegt wird.
+            conn.Execute("ALTER TABLE ledger_entries DROP COLUMN transfer_account_id") |> ignore
+            migrateLedgerEntryColumns conn
+            let (EntryId g) = entryId
+            let (LedgerAccountId expected) = target
+            Expect.equal
+                (conn.ExecuteScalar<string>("SELECT transfer_account_id FROM ledger_entries WHERE id = @id", {| id = g.ToString() |}))
+                (expected.ToString())
+                "das Kassenbuch-Konto"
+
+        testCase "der Backfill des Löschgrunds liest ein altes Übertragsziel" <| fun () ->
+            let conn, _, targetYnab = isolatedWithMirrored ()
+            use conn = conn
+            let entryId = EntryId (guid 702)
+            appendOldOn conn entryId "YnabMirror" (EntryObservedInYnab { observedWith (storedAs targetYnab) with YnabTransactionId = "ynab-bvrw9-bf2" }) 2
+            appendOldOn conn entryId "UserInBb" (EntryDeletedInBb (deletedWith (storedAs targetYnab))) 2
+            // Das alte Schema wie in LedgerEntryRemovalTests: ohne Grund, die Spalte heißt `deleted_in_ynab`.
+            conn.Execute("ALTER TABLE ledger_entries DROP COLUMN removal_reason") |> ignore
+            conn.Execute("ALTER TABLE ledger_entries RENAME COLUMN removed TO deleted_in_ynab") |> ignore
+            migrateLedgerEntryColumns conn
+            let (EntryId g) = entryId
+            Expect.equal
+                (conn.ExecuteScalar<string>("SELECT removal_reason FROM ledger_entries WHERE id = @id", {| id = g.ToString() |}))
+                (removalToText DeletedInBb)
+                "Grund aus dem Log"
     ]

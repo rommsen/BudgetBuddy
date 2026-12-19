@@ -363,6 +363,38 @@ let transferCommandTests =
             Expect.isTrue view.IsTransfer "die Liste zeigt einen Übertrag"
             Expect.equal view.TransferAccountId (Some (let (YnabAccountId g) = accounts.Target in g)) "Detail kennt das Ziel"
 
+        // ADR 0118 (ledger-bvrw9): `toView` lässt das Ziel leer, jeder Leseweg setzt es mit `withYnabTransferTarget`.
+        // An der Remoting-Grenze steht die YNAB-Konto-Id, nicht die Kassenbuch-Konto-Id.
+        testCase "jeder Leseweg der Liste zeigt das Übertragsziel als YNAB-Konto" <| fun () ->
+            let accounts = freshAccounts ()
+            let (YnabAccountId targetYnab), (LedgerAccountId targetLedger) = accounts.Target, accounts.TargetLedger
+            Expect.notEqual targetYnab targetLedger "YNAB- und Kassenbuch-Guid verschieden"
+            let entryId = newEntryId ()
+            appendAndApply [
+                eventOn entryId YnabMirror (
+                    EntryObservedInYnab {
+                        observedPayload accounts $"ynab-qvjvs-{Guid.NewGuid()}" with
+                            Category = None; TransferAccountId = Some accounts.TargetLedger; Approved = false })
+            ]
+            |> Async.RunSynchronously
+            let (EntryId entryGuid), (LedgerAccountId own) = entryId, accounts.Ledger
+            let pick (views: Shared.Domain.LedgerEntryView list) = views |> List.tryFind (fun v -> v.Id = entryGuid)
+            let query : LedgerEntryPageQuery =
+                { AccountId = Some own; Page = 0; PageSize = 100; LocallyRemoved = 0; IncludeDeleted = false
+                  OnlyNeedsReview = false; OnlyAskLena = false; WithoutCategory = false; CategoryIds = []; DateFrom = None
+                  DateTo = None; Search = None; AmountMin = None; AmountMax = None; AmountDirection = AllDirections
+                  Sort = LedgerSort.defaultSort }
+            let ways : (string * (unit -> Shared.Domain.LedgerEntryView option)) list = [
+                "getLedgerEntriesForAccount", fun () -> Ledger.QueryHandlers.getLedgerEntriesForAccount true false own |> Async.RunSynchronously |> pick
+                "getReviewQueue", fun () -> Ledger.QueryHandlers.getReviewQueue true false |> Async.RunSynchronously |> pick
+                "getLedgerEntriesPage", fun () -> (Ledger.QueryHandlers.getLedgerEntriesPage true false query |> Async.RunSynchronously).Entries |> pick
+                "getLedgerEntry", fun () -> Ledger.QueryHandlers.getLedgerEntry true false entryGuid |> Async.RunSynchronously
+            ]
+            for name, load in ways do
+                match load () with
+                | Some view -> Expect.equal view.TransferAccountId (Some targetYnab) name
+                | None -> failtest $"{name}: Buchung fehlt"
+
         testCase "Ablehnungen ohne Ereignis und ohne PUT, jede mit eigenem Satz" <| fun () ->
             let accounts = freshAccounts ()
             let expectRejected (entryId: EntryId) (target: YnabAccountId) (expected: string) =

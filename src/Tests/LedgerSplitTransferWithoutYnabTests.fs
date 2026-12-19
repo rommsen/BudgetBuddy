@@ -946,7 +946,7 @@ let splitTransferWithoutTargetTests =
 // ============================================
 
 let private planTests =
-    let ownYnab = LedgerAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000b5f01")
+    let ownLedger = LedgerAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000b5f01")
     let ynabB = YnabAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000b5f02")
     let ynabC = YnabAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000b5f03")
     let ledgerB = LedgerAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000b5f12")
@@ -969,10 +969,10 @@ let private planTests =
         $"k{n}",
         { split with
             Id = id; AccountId = account; Amount = eur amount; Memo = memo; Category = None
-            TransferEntryId = Some splitId; TransferAccountId = Some ownYnab }
+            TransferEntryId = Some splitId; TransferAccountId = Some ownLedger }
     let line target amount memo = { Target = ToTransfer (target, "x"); Amount = eur amount; Memo = memo }
     let newIds = [ for n in 1..4 -> EntryId (Guid.Parse $"0195c000-0000-7000-8000-0000000b5f{50 + n}") ]
-    let plan counterparts lines = splitCounterpartEvents at split (Some ownYnab) "Giro" counterparts lines targets newIds
+    let plan counterparts lines = splitCounterpartEvents at split (Some ownLedger) "Giro" counterparts lines targets newIds
     let shape (p: SplitCounterpartPlan) = p.Events |> List.map (fun e -> e.EntryId, eventTypeName e.Body)
 
     testList "Planung der Gegenbuchungen einer Aufteilung (ledger-s2f8v)" [
@@ -1005,7 +1005,7 @@ let private planTests =
             match (p.Events |> List.last).Body with
             | TransferCounterpartAddedInBb a ->
                 Expect.equal (a.AccountId, a.Amount, a.Memo, a.PartnerEntryId) (ledgerC, eur 3m, Some "Rest", splitId) "neue Gegenbuchung"
-                Expect.equal (a.Payee, a.PartnerAccountId, a.Date) (Some "Transfer : Giro", Some ownYnab, day) "Payee, Gegenkonto, Datum"
+                Expect.equal (a.Payee, a.PartnerAccountId, a.Date) (Some "Transfer : Giro", Some ownLedger, day) "Payee, Gegenkonto, Datum"
             | other -> failtest $"{other}"
             Expect.equal p.Counterparts (Map.ofList [ k1, c1.Id; bbSplitCounterpartKey newIds.Head, newIds.Head ]) "Zuordnung"
             let removed = plan [ k1, c1 ] [ ]
