@@ -289,7 +289,7 @@ type TodoTarget =
     | TodoApplyTargets
     /// 4: das Kassenbuch über alle Konten mit Filter Lena.
     | TodoAskLena
-    /// 6: das Budget.
+    /// 6: das Budget. (5, „Buchung nicht in YNAB“, ist mit ynab-sync-km6rx entfallen; die Nummern folgen der README.)
     | TodoDistribute
 
 /// Die Marke vor einem Eintrag: „braucht dich“ (Gelb), Fehler (Rot) oder das Lena-Flag in der Flag-Farbe.

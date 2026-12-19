@@ -267,7 +267,7 @@ let private accountsCard (model: Model) (dispatch: Msg -> unit) =
                       let (YnabAccountId id) = account.Id
                       selectOption (id.ToString()) (accountOptionLabel account) ])
     Card.standard [
-        cardHead AccountsCardTitle None (doneAt (CardHead AccountsSection) model)
+        cardHead AccountsCardTitle None None
         Html.div [
             prop.className "p-4"
             prop.custom ("data-testid", "settings-accounts-card")
@@ -778,17 +778,16 @@ let private ingDraftBlock (model: Model) (ynabOptions: (string * string) list) (
                 ]
             ]
             if draft.Chosen then
-                let words = ingTargetWords
-                Input.groupSimple words.Label (
+                Input.groupSimple ingTargetWords.Label (
                     Input.searchableSelectWithTrailing
                         $"settings-ing-ynab-{draft.Iban}"
-                        $"{words.Label} für {label}"
+                        $"{ingTargetWords.Label} für {label}"
                         draft.YnabAccountId
                         (fun value -> dispatch (SetIngAccountYnab (draft.Iban, value)))
                         (match model.IngYnabAccounts with
-                         | Loading -> words.Loading
-                         | Failure _ -> words.NotLoaded
-                         | _ -> words.Choose)
+                         | Loading -> ingTargetWords.Loading
+                         | Failure _ -> ingTargetWords.NotLoaded
+                         | _ -> ingTargetWords.Choose)
                         ynabOptions
                         balances)
                 let startDateId = ingStartDateFieldId draft.Iban
@@ -836,7 +835,7 @@ let private ingPickForm (model: Model) (drafts: IngAccountDraft list) (dispatch:
                 Html.div [
                     prop.className "flex flex-wrap items-center justify-between gap-x-3 gap-y-1"
                     prop.children [
-                        ErrorDisplay.inline' (ingTargetWords).LoadFailed
+                        ErrorDisplay.inline' ingTargetWords.LoadFailed
                         Button.view {
                             Button.defaultProps with
                                 Text = "Erneut versuchen"

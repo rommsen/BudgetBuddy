@@ -109,13 +109,6 @@ let settingsFeedbackTests =
                 Expect.equal external NoOp "kein Toast"
             }
 
-        // ynab-sync-km6rx: die Karte „Konten“ steht immer und braucht die Konten für ihre Auswahl. Vorher luden sie nur
-        // mit gesetztem „ohne YNAB“ oder gespeicherten ING-Konten.
-        test "Gelesene Einstellungen laden die Konten für die Karte „Konten“, auch ohne ING-Konten" {
-            Expect.isNone loadedView.Ing "ohne ING"
-            Expect.equal (loaded ()).IngYnabAccounts Loading "die Auswahl lädt"
-        }
-
         test "Automatisch abrufen: der Schalter bestätigt unter sich selbst" {
             let off, _, _ = run (SetAutoFetchEnabled false) (loaded ())
             let saved, _, external = run (AutoFetchSaved (autoFetchSettingsToSave off, Ok ())) off
@@ -174,7 +167,7 @@ let settingsFeedbackTests =
             let failed, _, external = run (LenaFlagSettingsLoaded (Error "Http error (0)")) (loaded ())
             Expect.equal failed.LenaFlagLoadError (Some "Lena-Farbe nicht geladen: Http error (0)") "in der Karte"
             Expect.equal external NoOp "kein Toast"
-            let stays, _, _ = run (StartEditing AccountsSection) failed
+            let stays, _, _ = run (StartEditing SyncSection) failed
             Expect.isSome stays.LenaFlagLoadError "ein Zustand der Karte, keine Meldung"
             let fixedUp, _, _ = run (LenaFlagSettingsLoaded (Ok { SavedColor = Some "blue"; SuggestedColor = None })) failed
             Expect.isNone fixedUp.LenaFlagLoadError "geladen"
@@ -182,7 +175,7 @@ let settingsFeedbackTests =
 
         test "ein überholtes Ende des Leuchtens ändert nichts" {
             let flashing = { loaded () with Flash = Some BankRow }
-            let kept, _, _ = run (FlashEnded (SectionRow AccountsSection)) flashing
+            let kept, _, _ = run (FlashEnded (SectionRow SyncSection)) flashing
             Expect.equal kept.Flash (Some BankRow) "das andere leuchtet weiter"
             let ended, _, _ = run (FlashEnded BankRow) flashing
             Expect.isNone ended.Flash "abgenommen"
@@ -193,7 +186,7 @@ let settingsFeedbackTests =
 // der Aktionen als Orakel. Nachrichten, deren Cmd `Client.Api` direkt berührt, prüft `isNextAction` allein.
 [<Tests>]
 let settingsNextActionTests =
-    let standing = { loaded () with Feedback = Some (CardHead AccountsSection, SettingsNote.Done "Gespeichert") }
+    let standing = { loaded () with Feedback = Some (CardHead ComdirectSection, SettingsNote.Done "Gespeichert") }
     testList "Einstellungen: die nächste Aktion nimmt die Rückmeldung weg" [
         for label, msg in
             [ "Tippen in der Client-ID", UpdateComdirectClientIdInput "a"

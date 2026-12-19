@@ -5,7 +5,7 @@ open Shared.Domain
 open Types
 
 /// Which settings section is being edited
-type SettingsSection = | AccountsSection | ComdirectSection | SyncSection | LenaSection | IngSection
+type SettingsSection = | ComdirectSection | SyncSection | LenaSection | IngSection
 
 /// Der Anzeigename einer YNAB-Flag-Farbe in der Einstellung "Lena fragen" (ADR 0056, Punkt 1).
 let lenaFlagColorLabel (color: string) : string =
