@@ -839,7 +839,8 @@ module Settings =
 
     /// `removeYnabSecretsOn` auf der Datenbank der Anwendung, beim Serverstart.
     let removeStoredYnabSecrets () : unit =
-        if removeYnabSecretsOn (getConnection ()) DateTime.UtcNow then
+        use conn = getConnection ()
+        if removeYnabSecretsOn conn DateTime.UtcNow then
             printfn "YNAB-Token und Standard-Budget aus den Einstellungen gelöscht"
 
 // ============================================
