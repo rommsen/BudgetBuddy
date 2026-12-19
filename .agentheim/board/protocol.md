@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-19 09:44 -- Review-Lauf: ledger-bvrw9
+
+**Type:** Review / Review-Lauf
+**Bereich:** 197e90a2..57089c52 (ledger-bvrw9)
+**Agents:** review-backend, review-tests
+**Funde:** behoben 12, verworfen 2, Rückfrage 0, Ticket 0
+**Behoben:** Tests für alte Ereignisversionen über fünf weitere Ladewege (loadEventsForEntry, loadEntryOrigin, loadOpenCounterpartTakeovers, zwei Backfills), YNAB-Id in allen vier Lesewegen der Liste, Rollback der Umschlüsselung, verwaistes Ziel nur im Log samt allen neun Typen in der Probe, unbekanntes Ziel in planOpenCaptureLinks, Split-Fall der Budget-Grenze mit Ziel, irreführende Testnamen, wörtliches V1-JSON der vier Partner-Typen; Konten je Übertragsbefehl einmal laden, Match statt Option.get, Docstrings und Kriterium in ledger-fb961 zum Ziel ohne YNAB-Id, Kommentar zum UPDATE je Zeile
+**Commits:** c5ef0522, 7bd559f2
+**Verworfen:** Umbau von legacyTransferTargetsOf und readMapping in der Migration (einmaliger, verifizierter Code, Umbau bringt Risiko ohne Nutzen)
+**Verifikation:** VERIFY: PASS (dotnet 7823 grün, node 465 grün, Browser-Tests außer [fable] übersprungen)
+
+---
+
 ## 2026-12-19 09:03 -- Task verified and completed: ledger-bvrw9 - "Einzelübertrag intern auf Kassenbuch-Konto-Id: neue Ereignisversionen, Upcaster für alte, einmalige Umschlüsselung von transfer_account_id, Platzhalter für verwaiste YNAB-Ziele, Spiegel schlüsselt beim Beobachten um"
 
 **Type:** Work / Task completion
