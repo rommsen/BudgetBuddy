@@ -5,6 +5,24 @@ Newest entries on top.
 
 ---
 
+## 2026-12-19 21:27 -- Modeling / Promoted: ynab-sync-km6rx - "YNAB-Rückbau 1: Einstellungen und Client ohne YNAB. Konten und Kategorien aus YnabApi in ein BB-Interface, Token, Budget, Umschalten und „ohne YNAB“ aus Vertrag, Server und Client entfernen, Fixtures auf den Stand ohne YNAB"
+
+**Type:** Modeling / Promote
+**BC:** ynab-sync
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-19 21:27 -- Modeling / Refined: YNAB-Rückbau (ADR 0119 angenommen)
+
+**Type:** Modeling / Refine
+**BC:** ynab-sync, banking-import, ledger, budgeting
+**Status after:** todo
+**Summary:** Roman: ADR 0119 angenommen, letzter Spiegel-Lauf am 1. Februar gestrichen (ADR 0106 Punkt 5), keine Sicherung der YNAB-Notizen, CLAUDE.md-Diff in ynab-sync-h9s8f. Zählung auf einer Kopie der Produktions-DB (nur lesend, auf Romans Auftrag): keine offenen Fehlschläge, kein pending_replacement, 2 Buchungen mit awaits_counterpart_link (nur YNAB-Wirkung), keine Budget- oder Target-Fehlschläge, Budget-Stand lückenlos bis zum Ankermonat. ADRs 0014, 0018, 0021, 0090, 0091, 0112 abgelöst.
+**ADRs written:** 0119 (accepted), Nachträge 0106, 0014, 0018, 0021, 0090, 0091, 0112
+
+---
+
 ## 2026-12-19 15:23 -- Modeling / Captured: ynab-sync-h9s8f - "YNAB-Rückbau 5: YNAB-Code löschen und den Kontext ynab-sync stilllegen. YnabClient, YnabTarget und Live-Tests entfernen, Netzwächter auf Comdirect und ING umstellen, Doku, Context-Map, Regeln und Standards ohne YNAB als laufendes System"
 
 **Type:** Modeling / Capture

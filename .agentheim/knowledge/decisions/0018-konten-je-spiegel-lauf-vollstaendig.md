@@ -2,10 +2,10 @@
 id: 0018
 title: Konten holt der Spiegel je Lauf vollständig, das server_knowledge gilt nur für Transaktionen
 scope: ynab-sync
-status: accepted
+status: superseded
 date: 2026-09-06
 supersedes: []
-superseded_by: []
+superseded_by: [0119]
 related_tasks: [ledger-m8r2v]
 related_adrs: [0014, 0015]
 related_research: []
@@ -53,3 +53,6 @@ scheitern oder ein Konto mit erfundenem Namen anlegen.
 - **Konto bei Bedarf aus der Beobachtung anlegen:** die Beobachtung trägt nur die
   `account_id`, keinen Kontonamen. Ein Konto namens `"YNAB-Konto <guid>"` im Kassenbuch
   widerspricht dem Anspruch, dass die Historie ohne Nachschlagen lesbar ist (ADR 0014).
+
+## Nachtrag 2026-12-19
+Abgelöst durch ADR 0119: YNAB wird aus dem Code entfernt. Der beschriebene YNAB-Weg entfällt mit den Rückbau-Tasks; gespeicherte Ereignisse daraus bleiben lesbar.

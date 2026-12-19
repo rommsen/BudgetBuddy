@@ -1,12 +1,12 @@
 ---
 id: ynab-sync-km6rx
 title: "YNAB-Rückbau 1: Einstellungen und Client ohne YNAB. Konten und Kategorien aus YnabApi in ein BB-Interface, Token, Budget, Umschalten und „ohne YNAB“ aus Vertrag, Server und Client entfernen, Fixtures auf den Stand ohne YNAB"
-status: backlog
+status: todo
 type: refactor
 context: ynab-sync
 created: 2026-12-19
 completed:
-depends_on: []
+depends_on: [design-system-001-styleguide]
 blocks: [banking-import-h71zn]
 tags: [ynab-rückbau, einstellungen, frontend]
 related_adrs: [0119, 0112, 0106, 0056]

@@ -2,10 +2,10 @@
 id: 0090
 title: Targets nach YNAB schreiben, geplant gegen YNABs heutiges Goal, Ergebnis als Ereignis im Target-Stream
 scope: budgeting
-status: accepted
+status: superseded
 date: 2026-11-08
 supersedes: []
-superseded_by: []
+superseded_by: [0119]
 related_tasks: [budgeting-e2z7v]
 related_adrs: [0072, 0083, 0084, 0087, 0088]
 related_research: [ynab-reihenfolge-monate-target-schreiben-2026-11-02]
@@ -41,3 +41,6 @@ Der Nachtrag zu ADR 0084 vom 2026-11-08 lässt BB jede Target-Entscheidung beim 
 ## Note on ADR numbering
 
 Minted provisionally as ADR-0089 in its worker worktree. A sibling task's ADR already claimed that number (or the guess overshot the true count) by the time this task's conductor finalized numbering at squash-merge integration (`lib/adr-allocation.mjs`'s `finalizeAdrNumbering`, ADR-0058) — this ADR was renumbered to **ADR-0090**, the true next-free number on `main` at that moment. No content besides this identity changed.
+
+## Nachtrag 2026-12-19
+Abgelöst durch ADR 0119: YNAB wird aus dem Code entfernt. Der beschriebene YNAB-Weg entfällt mit den Rückbau-Tasks; gespeicherte Ereignisse daraus bleiben lesbar.
