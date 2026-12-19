@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-19 23:37 -- Capture / Captured: infrastructure-p8pt8 - "check:readme-delta Prüfung 9: Begriffe, die der Diff aus src entfernt, in der README melden"
+
+**Type:** Capture
+**BC:** infrastructure
+**Filed to:** backlog
+**Summary:** check:readme-delta meldet README-Sätze mit Begriffen, die der Diff aus src entfernt (learn-Lauf, ynab-sync-km6rx)
+
+---
+
 ## 2026-12-19 23:26 -- Task verified and completed: ynab-sync-km6rx - "YNAB-Rückbau 1: Einstellungen und Client ohne YNAB. Konten und Kategorien aus YnabApi in ein BB-Interface, Token, Budget, Umschalten und „ohne YNAB“ aus Vertrag, Server und Client entfernen, Fixtures auf den Stand ohne YNAB"
 
 **Type:** Work / Task completion
