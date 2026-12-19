@@ -83,7 +83,7 @@ let autoFetchEnabledFromStored (stored: string option) : bool * string option =
 let loadAppSettingsFrom (getSetting: string -> Async<string option>) : Async<AppSettings> = async {
     // Load all settings from database
     let! ynabDefaultAccountId = getSetting Ledger.QueryHandlers.importAccountSettingKey
-    let! ynabQuickAddAccountId = getSetting "ynab_quickadd_account_id"
+    let! ynabQuickAddAccountId = getSetting Ledger.QueryHandlers.quickAddAccountSettingKey
     let! comdirectClientId = getSetting ComdirectSettingKeys.clientId
     let! comdirectClientSecret = getSetting ComdirectSettingKeys.clientSecret
     let! comdirectUsername = getSetting ComdirectSettingKeys.username
@@ -93,8 +93,15 @@ let loadAppSettingsFrom (getSetting: string -> Async<string option>) : Async<App
     let! autoFetchEnabled = getSetting "sync_auto_fetch_enabled"
     let! autoFetchInterval = getSetting "sync_auto_fetch_interval_minutes"
 
+    // Eine gespeicherte Id, die keine Guid ist, zeigt die Karte wie „kein Konto gewählt“; das Server-Log nennt sie.
     let accountIdOf (stored: string option) =
-        stored |> Option.bind (fun id -> match Guid.TryParse(id: string) with | true, g -> Some (YnabAccountId g) | _ -> None)
+        stored
+        |> Option.bind (fun id ->
+            match Guid.TryParse(id: string) with
+            | true, g -> Some (YnabAccountId g)
+            | _ ->
+                eprintfn "Gespeicherte Konto-Id ist keine Guid, die Einstellung gilt als leer: %s" id
+                None)
 
     let comdirectSettings =
         match comdirectClientId, comdirectClientSecret, comdirectUsername, comdirectPassword with
@@ -542,11 +549,11 @@ let importTargetWith
 
 /// Fester Satz für den Client, wenn Import-Konto oder Quick-Add-Konto nicht gespeichert werden. Die
 /// Seite zeigt „Nicht gespeichert: Datenbankfehler, der Grund steht im Server-Log.“ (ledger-nt03p).
-let ynabSettingSaveFailedText = "Datenbankfehler, der Grund steht im Server-Log."
+let accountSettingSaveFailedText = "Datenbankfehler, der Grund steht im Server-Log."
 
 /// Schreibt eine Konto-Einstellung (Import-Konto, Quick-Add-Konto), gespeichert als YNAB-Konto-Id (ADR 0118 Punkt 3). Eine Ausnahme geht
-/// samt Stack ins Server-Log, an den Client nur `ynabSettingSaveFailedText`.
-let private setYnabSettingWith
+/// samt Stack ins Server-Log, an den Client nur `accountSettingSaveFailedText`.
+let private setAccountSettingWith
     (setSetting: string -> string -> bool -> Async<unit>)
     (operation: string)
     (key: string)
@@ -557,14 +564,14 @@ let private setYnabSettingWith
         return Ok ()
     with ex ->
         logSettingsSaveFailure operation ex
-        return Error (YnabError.LocalWriteFailed ynabSettingSaveFailedText)
+        return Error (YnabError.LocalWriteFailed accountSettingSaveFailedText)
 }
 
 let setDefaultAccountWith (setSetting: string -> string -> bool -> Async<unit>) (YnabAccountId id) : Async<YnabResult<unit>> =
-    setYnabSettingWith setSetting "set_default_account" Ledger.QueryHandlers.importAccountSettingKey (id.ToString())
+    setAccountSettingWith setSetting "set_default_account" Ledger.QueryHandlers.importAccountSettingKey (id.ToString())
 
 let setQuickAddAccountWith (setSetting: string -> string -> bool -> Async<unit>) (YnabAccountId id) : Async<YnabResult<unit>> =
-    setYnabSettingWith setSetting "set_quick_add_account" "ynab_quickadd_account_id" (id.ToString())
+    setAccountSettingWith setSetting "set_quick_add_account" Ledger.QueryHandlers.quickAddAccountSettingKey (id.ToString())
 
 /// Die Lese-Quellen des Kassenbuchs für den Ketten-Rücktest (budgeting-f9m2x).
 let liveLedgerInputPort : Server.Budgeting.QueryHandlers.LedgerInputPort =
