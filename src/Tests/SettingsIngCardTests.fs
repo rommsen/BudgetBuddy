@@ -152,14 +152,13 @@ let ingCardTests =
 
         testList "Verbindungstest" [
             test "Gelungen: Konten mit Umsatzabruf zur Wahl, die ersten zwei mit Häkchen und heutigem Stichtag" {
-                let tested, cmd, _ = loadedWith ingView |> runAll [ TestIngConnection ] |> run (IngConnectionTested (today, Ok bankAccounts))
+                let tested, _, _ = loadedWith ingView |> runAll [ TestIngConnection ] |> run (IngConnectionTested (today, Ok bankAccounts))
                 let drafts = tested.IngPick |> Option.defaultValue []
                 Expect.equal (drafts |> List.map (fun d -> d.Iban)) [ ibanGiro; ibanExtra ] "das Depot ohne HKCAZ fehlt"
                 Expect.isTrue (drafts |> List.forall (fun d -> d.Chosen && d.StartDate = Some today && d.YnabAccountId = "")) "vorbelegt"
                 Expect.equal (ingVerifiedText drafts.Length) "Verbunden. Die ING liefert 2 Konten mit Umsätzen." "Satz der Skizze"
                 // Die Konten laden schon seit dem Lesen der Einstellungen (Karte „Konten“, ynab-sync-km6rx).
                 Expect.equal tested.IngYnabAccounts Loading "die Konten mit Saldo laden"
-                ignore cmd
                 Expect.isNone tested.IngCall "kein Aufruf mehr"
             }
 

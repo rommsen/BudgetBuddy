@@ -567,7 +567,7 @@ let accountsTests =
             Expect.equal (dispatched cmd) [ RunLoadEntriesPage 0; LoadMonthFlow (Client.BerlinDate.today ()) ] "Seite 0, dazu die Monatssummen des Kontos (ledger-rd7gb)"
         }
 
-        test "Die Seitenleiste zieht die Konten nach dem Spiegel-Lauf mit" {
+        test "Die Seitenleiste zieht nachgeladene Konten mit" {
             let overview = State.syncNavAccounts (loadedModel [ entry 1 ] 1 1) (AccountsRefreshed (0, Ok accountsView)) Components.Overview.Types.init
             Expect.equal overview.Accounts (Success accountsView) "Konten"
         }
@@ -736,7 +736,7 @@ type private Step =
     | LoadMore
     | AnswerLoadMore
     | AnswerRefresh
-    | SecondMirror
+    | AccountsRefresh
     /// Ein Einzelbefehl samt Antwort: „Geprüft“ für Buchung 1.
     | MarkRow
     /// Die Antwort auf „Buchung löschen“ für Buchung 5, die der Server nicht mehr kennt: ein weiterer
@@ -799,7 +799,7 @@ let private applyStep (world: World) (step: Step) : World =
     | StartRefresh -> send RefreshEntries world
     | ChangeFilter -> send ToggleOnlyNeedsReview world
     | LoadMore -> send LoadMoreEntries world
-    | SecondMirror -> send RefreshAccounts world
+    | AccountsRefresh -> send RefreshAccounts world
     | DeleteRow -> send (EntryDeleteFinished (idOf 5, Ok ())) world
     | AnswerLoadMore ->
         match world.Pending |> List.tryFind (function PagePending (q, _, _) -> q.Page > 0 | _ -> false) with
@@ -851,7 +851,7 @@ let orderTests =
                     SelectionMode = true
                     Selection = Picked (Set.ofList [ idOf 3; idOf 5 ]) }
             // Mit und ohne Filterwechsel: nur ohne ihn sieht das Orakel, ob Auswahl und Auswahl-Modus halten.
-            let steps = [ StartRefresh; LoadMore; AnswerLoadMore; AnswerRefresh; SecondMirror; DeleteRow ]
+            let steps = [ StartRefresh; LoadMore; AnswerLoadMore; AnswerRefresh; AccountsRefresh; DeleteRow ]
             let orders =
                 (permutations (ChangeFilter :: steps) @ permutations steps)
                 |> List.filter (fun o -> before LoadMore AnswerLoadMore o && before StartRefresh AnswerRefresh o)
@@ -907,7 +907,7 @@ let orderTests =
             let picked = Picked (Set.ofList [ idOf 3; idOf 5; idOf 199 ])
             let allButLast = AllExcept (Set.singleton (idOf 199))
             let orders =
-                permutations [ StartRefresh; ChangeFilter; AnswerRefresh; SecondMirror ]
+                permutations [ StartRefresh; ChangeFilter; AnswerRefresh; AccountsRefresh ]
                 |> List.filter (before StartRefresh AnswerRefresh)
             Expect.isGreaterThan (List.length orders) 10 "die Aufzählung deckt die Reihenfolgen ab"
             for start, order in List.allPairs [ picked; allButLast ] orders do
@@ -942,7 +942,7 @@ let orderTests =
         test "Über alle Reihenfolgen zeigt die Liste nach einem Einzelbefehl nie wieder den Stand davor" {
             let initial = loadedModel [ for n in 1..100 -> entryWith n -1m ] 250 1
             let orders =
-                permutations [ StartRefresh; MarkRow; AnswerRefresh; SecondMirror ]
+                permutations [ StartRefresh; MarkRow; AnswerRefresh; AccountsRefresh ]
                 |> List.filter (before StartRefresh AnswerRefresh)
             Expect.isGreaterThan (List.length orders) 10 "die Aufzählung deckt die Reihenfolgen ab"
             for order in orders do

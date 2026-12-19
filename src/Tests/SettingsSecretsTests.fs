@@ -160,6 +160,7 @@ let settingsSecretsServerTests =
         test "Ohne Einrichtung liefert die Sicht kein Comdirect und keine Konten" {
             let client = toSettingsView false { settingsWithEverything with DefaultAccountId = None; QuickAddAccountId = None; Comdirect = None }
             Expect.isNone client.DefaultAccountId "Import-Konto"
+            Expect.isNone client.QuickAddAccountId "Konto für Neue Buchung"
             Expect.isNone client.Comdirect "Comdirect"
         }
 

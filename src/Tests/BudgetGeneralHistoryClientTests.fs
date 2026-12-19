@@ -333,6 +333,32 @@ let tests =
             Expect.equal (shownRows (RunsOf HistoryOrigin.ObservedInYnab) rows) [ rows[0] ] "Beobachtung"
             Expect.equal (shownRows (RunsOf HistoryOrigin.TakenOverFromYnab) rows) [ rows[1] ] "Übernahme"
         }
+        // ynab-sync-hvgyk, ynab-sync-km6rx: neue Einträge aus YNAB entstehen nicht mehr. Ihre Filter stehen nur, wenn
+        // die geladene Historie solche Einträge hat; die übrigen Filter stehen immer.
+        test "Die Filter für Einträge aus YNAB stehen nur, wenn die geladene Historie solche Einträge hat" {
+            let ynabFilters = [ RunsOf HistoryOrigin.ObservedInYnab; RunsOf HistoryOrigin.TakenOverFromYnab ]
+            let shownYnab (filters: RunFilter list) = filters |> List.filter (fun f -> List.contains f ynabFilters)
+            let run origin : GeneralHistoryRow =
+                RunRow
+                    { RunId = Guid.NewGuid(); OccurredAt = DateTime.UtcNow; Origin = origin; Month = "2026-10-01"
+                      Text = ""; Amount = eur 1m; Status = RunWritten; Lines = [] }
+            let decided = run (Decision MovementOrigin.MoneyMoved)
+            Expect.isEmpty (shownYnab (runFiltersFor (Success [ decided ]))) "keine Einträge aus YNAB"
+            Expect.isEmpty (shownYnab (runFiltersFor Loading)) "lädt"
+            Expect.isEmpty (shownYnab (runFiltersFor (Failure "kaputt"))) "Fehler"
+            Expect.equal
+                (shownYnab (runFiltersFor (Success [ decided; run HistoryOrigin.ObservedInYnab ])))
+                [ RunsOf HistoryOrigin.ObservedInYnab ]
+                "nur Zuweisung in YNAB"
+            Expect.equal
+                (shownYnab (runFiltersFor (Success [ run HistoryOrigin.TakenOverFromYnab ])))
+                [ RunsOf HistoryOrigin.TakenOverFromYnab ]
+                "nur Übernahme"
+            Expect.equal
+                (runFiltersFor (Success [ decided ]))
+                (runFilters |> List.filter (fun f -> not (List.contains f ynabFilters)))
+                "die übrigen Filter bleiben"
+        }
         test "Der Betrag rechts: Verschieben ohne Vorzeichen, Zuweisen und Targets mit, eine Null ohne" {
             let run origin amount : HistoryRun =
                 { RunId = Guid.NewGuid(); OccurredAt = DateTime.UtcNow; Origin = origin; Month = "2026-10-01"
