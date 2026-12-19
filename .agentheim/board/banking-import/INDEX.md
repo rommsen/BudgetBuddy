@@ -11,18 +11,18 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 6
-- **Todo:** 1
-- **Doing:** 0
+- **Todo:** 0
+- **Doing:** 1
 - **Done:** 43
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **banking-import-h71zn** — "YNAB-Rückbau 2: Import ohne YNAB-Code. ImportId, Memo mit Referenz, Payee und Zukunftsfilter aus YnabClient in ein BB-Modul, Push, ImportingToYnab und NotInYnab aus dem Abruf entfernen, tote YNAB-Duplikatprüfung löschen" (refactor) — `todo/banking-import-h71zn-import-ohne-ynab-code.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **banking-import-h71zn** — "YNAB-Rückbau 2: Import ohne YNAB-Code. ImportId, Memo mit Referenz, Payee und Zukunftsfilter aus YnabClient in ein BB-Modul, Push, ImportingToYnab und NotInYnab aus dem Abruf entfernen, tote YNAB-Duplikatprüfung löschen" (refactor) — `doing/banking-import-h71zn-import-ohne-ynab-code.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
