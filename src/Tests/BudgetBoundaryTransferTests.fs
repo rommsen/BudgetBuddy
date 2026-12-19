@@ -85,7 +85,7 @@ let private milli (amount: decimal) : int64 = int64 (amount * 1000m)
 
 let private extra, _ = mirroredAccount InBudget
 let private giro, _ = mirroredAccount InBudget
-let private depot, _ = mirroredAccount OutsideBudget
+let private depot, depotYnab = mirroredAccount OutsideBudget
 let private boundary = BudgetBoundary.ofAccounts [ extra; giro; depot ] Map.empty
 
 /// Ein Übertrag vom Extra-Konto (im Budget) mit Betrag `amount` auf das Konto hinter `target`.
@@ -159,8 +159,10 @@ let pureTests =
             Expect.isNone (budgetUncategorizedShare BudgetBoundary.empty entry) "nichts ohne Kategorie"
 
         testCase "Übertrags-Zeilen eines Splits bleiben neutral" <| fun () ->
-            let line = { Target = ToTransfer (YnabAccountId (Guid.NewGuid()), "Depot"); Amount = eur -50m; Memo = None }
-            let entry = entryOf { observed extra.Id (utc 2063 2 10) -50m with Splits = [ line ] }
+            // Die Split-Regel greift vor dem Ziel: auch mit einem Ziel außerhalb an der Buchung bleibt sie neutral.
+            let line = { Target = ToTransfer (depotYnab, "Depot"); Amount = eur -50m; Memo = None }
+            let entry =
+                { entryOf { observed extra.Id (utc 2063 2 10) -50m with Splits = [ line ] } with TransferAccountId = Some depot.Id }
             Expect.equal (boundaryCrossing boundary entry) WithinBudget "Split"
             Expect.isNone (budgetUncategorizedShare boundary entry) "keine unkategorisierte Zeile"
     ]

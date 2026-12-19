@@ -115,12 +115,12 @@ let selectionTests =
 
         testCase "apply: die verbundene Buchung ist Übertrag ohne Kategorie, Payee, Memo, Prüfvermerk bleiben, beide gegenseitig Partner" <| fun () ->
             let other = { entryIn targetAccount 5m (day.AddDays 1.0) with Memo = Some "Eingang" }
-            let ownYnab = LedgerAccountId (Guid.NewGuid())
+            let ownLedger = LedgerAccountId (Guid.NewGuid())
             let linked =
-                match transferPairEvents at side (Some other) (CounterpartLinked (Some ownYnab, "ING")) with
+                match transferPairEvents at side (Some other) (CounterpartLinked (Some ownLedger, "ING")) with
                 | [ e ] -> apply (Some other) e
                 | events -> failtest $"genau ein Ereignis erwartet, waren {events.Length}"
-            Expect.equal (linked.TransferEntryId, linked.TransferAccountId) (Some side.Id, Some ownYnab) "Partner und Gegenkonto"
+            Expect.equal (linked.TransferEntryId, linked.TransferAccountId) (Some side.Id, Some ownLedger) "Partner und Gegenkonto"
             Expect.isNone linked.Category "keine Kategorie"
             Expect.equal (linked.Payee, linked.PayeeBeforeTransfer) (other.Payee, other.Payee) "Payee bleibt und ist der Payee davor"
             Expect.equal (linked.Memo, linked.Cleared, linked.Approved) (other.Memo, other.Cleared, other.Approved) "Memo und Prüfvermerk"
@@ -136,7 +136,7 @@ let selectionTests =
 // ============================================
 
 let private actingId, linkedId, counterpartId = newEntryId (), newEntryId (), newEntryId ()
-let private ownYnab = LedgerAccountId (Guid.NewGuid())
+let private ownLedger = LedgerAccountId (Guid.NewGuid())
 let private targetYnab = LedgerAccountId (Guid.NewGuid())
 
 /// Übertrag setzen an der handelnden Seite, aus `old` (`None`: war kein Übertrag), mit der Kategorie davor.
@@ -153,12 +153,12 @@ let private targetCleared : LedgerEventBody =
 
 let private linkedTo (partner: EntryId) : LedgerEventBody =
     TransferCounterpartLinkedInBb {
-        PartnerEntryId = partner; PartnerAccountId = Some ownYnab; PartnerAccountName = "ING"
+        PartnerEntryId = partner; PartnerAccountId = Some ownLedger; PartnerAccountName = "ING"
         PreviousCategory = Some catBefore }
 
 let private unlinkedFrom (partner: EntryId) : LedgerEventBody =
     TransferCounterpartUnlinkedInBb {
-        PartnerEntryId = partner; PartnerAccountName = "ING"; OldTransferAccountId = Some ownYnab
+        PartnerEntryId = partner; PartnerAccountName = "ING"; OldTransferAccountId = Some ownLedger
         OldPayee = Some "Eingang"; NewPayee = Some "Eingang"; NewCategory = Some catBefore }
 
 [<Tests>]
@@ -175,7 +175,7 @@ let unlinkCategoryTests =
             let acting = [ targetSet (Some catOwn) None linkedId; targetCleared; targetSet (Some catChosen) None counterpartId ]
             let added =
                 [ TransferCounterpartAddedInBb {
-                      AccountId = LedgerAccountId (Guid.NewGuid()); PartnerEntryId = actingId; PartnerAccountId = Some ownYnab
+                      AccountId = LedgerAccountId (Guid.NewGuid()); PartnerEntryId = actingId; PartnerAccountId = Some ownLedger
                       PartnerAccountName = "ING"; Date = day; Amount = eur 5m; Payee = None; Memo = None
                       Cleared = Uncleared; Approved = false } ]
             Expect.isNone (linkedPairCategoryOnUnlink actingId acting counterpartId added) "angelegte Gegenbuchung"
