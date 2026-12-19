@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-19 13:25 -- Modeling / Promoted: infrastructure-gc8t7 - Rule für partielle Zugriffe, auf die review-backend und review-frontend verweisen, damit Worker sie vermeiden und Reviews sie melden
+
+**Type:** Modeling / Promote
+**BC:** infrastructure
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-19 13:25 -- Modeling / Promoted: infrastructure-wjwqv - "`IsSome` plus `.Value` und ausgelagerte Guards im Client durch Pattern Matching ersetzen"
+
+**Type:** Modeling / Promote
+**BC:** infrastructure
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-19 13:25 -- Modeling / Promoted: infrastructure-hmg3f - Partielle Zugriffe im Server durch Pattern Matching ersetzen, wo der Guard nicht am Zugriff steht
+
+**Type:** Modeling / Promote
+**BC:** infrastructure
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-19 13:25 -- Modeling / Refined: infrastructure-hmg3f, infrastructure-wjwqv, infrastructure-gc8t7 - partielle Zugriffe
 
 **Type:** Modeling / Refine
