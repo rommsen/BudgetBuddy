@@ -5,6 +5,17 @@ Newest entries on top.
 
 ---
 
+## 2026-12-19 13:25 -- Modeling / Refined: infrastructure-hmg3f, infrastructure-wjwqv, infrastructure-gc8t7 - partielle Zugriffe
+
+**Type:** Modeling / Refine
+**BC:** infrastructure
+**Status after:** todo
+**Summary:** hmg3f: None nach dem Nachladen im Split-Push wird CategoryNotSent (Entscheidung Roman), ING-Validierung in einem Durchgang, recordDecision liefert die ApplicationId. wjwqv: fünf Client-Stellen mit Tests zu payeeLabel und Button. gc8t7: neue Rule .claude/rules/partielle-zugriffe.md, Agents verweisen nur darauf (Entscheidung Roman), prose-only, Gegenprobe Treffer und Ruhe.
+**Split into:** -
+**ADRs written:** -
+
+---
+
 ## 2026-12-19 13:22 -- Modeling / Captured: infrastructure-wjwqv - "`IsSome` plus `.Value` und ausgelagerte Guards im Client durch Pattern Matching ersetzen"
 
 **Type:** Modeling / Capture
