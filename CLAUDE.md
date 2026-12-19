@@ -243,6 +243,13 @@ dem OUTCOME oder dem ganzen RESULT-Block): für den Worker vor dem RESULT, für 
 Das Gate prüft, dass jedes ALT nach dem Delta genau einmal in der README steht, wendet die Paare auf eine Kopie an und
 lässt Prüfung 7 und 8 auf dem Endstand laufen (ein Begriff in einem NEU gilt nicht als stehengeblieben). Ein ALT ohne
 folgendes NEU ist Exit 2. Die Simulation von Hand entfällt.
+Ändert eine Task Code, den ein anderer BC besitzt (etwa `src/Server/Ledger/**` aus einer budgeting-Task), prüft der
+Worker auch dessen README gegen den Diff und liefert für jeden betroffenen BC ein eigenes Delta. Der Block
+`README_DELTA` trägt den BC der Task, jedes weitere Delta steht als Datei `.worktrees/.results/<task-id>.delta-<bc>.iter-<n>.json`
+und ist im OUTCOME genannt; beide laufen vor dem RESULT durch `check:readme-delta` für ihren BC. Verifier und Conductor
+prüfen die READMEs aller BCs, deren Code der Diff berührt (banking-import-qyasr: MatchEntryId in der ledger-README,
+banking-import-gc66m: „ING Verbindung“ in der ledger-README, budgeting-wbvzn: „Unkategorisiertes je Monat“, je
+Verifier-FAIL).
 Jeder Satz eines README_DELTA beschreibt, was der Code auf `main` nach dieser Task in der Produktion tut. Ist eine
 Fähigkeit gebaut, aber noch nicht angeschlossen (kein Aufrufer außer Tests, Anschluss erst mit einer späteren Task),
 sagt der Satz das ausdrücklich mit der Task-Id des Anschlusses („geschrieben erst mit …“, „von „Abrufen“ erst ab …“);
