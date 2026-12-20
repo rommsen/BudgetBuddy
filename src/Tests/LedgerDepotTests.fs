@@ -275,6 +275,22 @@ let commandTests =
                 (Error Server.Validation.transferAccountNotBudgetText)
                 "Übertrag vom Auffangkonto"
 
+        // Verhindert: der Schreibweg der Einordnung überschrieb per Upsert Konto und Marke eines schon eingeordneten
+        // Papiers stumm (Umhängen, verboten nach dem Nachtrag 2026-12-20 zu ADR 0117).
+        testCase "eine Einordnung für ein schon eingeordnetes Papier scheitert auch direkt im Schreibweg, Zuordnung und Konten bleiben unverändert" <| fun () ->
+            let prefix = $"zjh7n-{Guid.NewGuid()}"
+            let depot = setUp prefix
+            Ledger.CommandHandlers.recordDepotSecurities depot.Id [ { Isin = isinA; Name = "Fonds erfunden" } ] |> run |> ignore
+            Ledger.CommandHandlers.classifySecurity { DepotId = depot.Id; Isin = isinA; Choice = KeepAsWealth } |> run |> ignore
+            let before = Ledger.Persistence.loadDepotState depot.Id |> run
+            let moved = { Id = newLedgerAccountId (); Name = $"{prefix} Umgehängt"; Kind = SecuritiesAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
+            let reassignment = { Isin = isinA; AccountId = moved.Id; SecurityName = "Fonds erfunden"; IsNew = false }
+            Expect.throws
+                (fun () -> Ledger.Persistence.saveSecurityClassification depot.Id (Some moved) reassignment |> run)
+                "Umhängen im Schreibweg"
+            Expect.equal (Ledger.Persistence.loadDepotState depot.Id |> run) before "Zuordnung unverändert"
+            Expect.isNone (accountById moved.Id) "kein Konto angelegt"
+
         testCase "„Papier einordnen“ lehnt je Regel ab: Papier unbekannt, schon eingeordnet, Name leer, Name vergeben, Depot unbekannt" <| fun () ->
             let prefix = $"zjh7n-{Guid.NewGuid()}"
             let depot = setUp prefix

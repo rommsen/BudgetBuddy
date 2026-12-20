@@ -2609,7 +2609,7 @@ let recordDepotSecurities
             | None -> return Error depotUnknownText
             | Some state ->
                 let added = Ledger.Depot.assignUnknownSecurities state received
-                if not added.IsEmpty then do! Ledger.Persistence.saveSecurityAssignments depotId None added
+                if not added.IsEmpty then do! Ledger.Persistence.insertNewSecurityAssignments depotId added
                 return Ok added
         }
     )
@@ -2633,7 +2633,7 @@ let classifySecurity
                     match Ledger.Depot.classifySecurity state accounts (newLedgerAccountId ()) valid.Isin valid.Choice with
                     | Error errors -> return Error errors
                     | Ok outcome ->
-                        do! Ledger.Persistence.saveSecurityAssignments valid.DepotId outcome.OpenedAccount [ outcome.Assignment ]
+                        do! Ledger.Persistence.saveSecurityClassification valid.DepotId outcome.OpenedAccount outcome.Assignment
                         return Ok outcome
             }
         )
