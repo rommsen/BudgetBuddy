@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 14:12 -- Modeling / Promoted: ledger-fb961 - "Ein BB-eigenes Konto kann Übertragsziel und Konto einer erfassten Buchung sein: Befehle und Remoting des Einzelübertrags auf Kassenbuch-Konto-Id, Prüfung über die Id, Sperre für BB-eigene Konten beim Erfassen entfällt, Detail-Picker und „Neue Buchung“ aus der Sicht „Übertragsziele“"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-20 14:12 -- Modeling / Refined: ledger-fb961, ledger-zhcmq - BB-eigenes Konto als Übertragsziel und Kontenwahl
 
 **Type:** Modeling / Refine
