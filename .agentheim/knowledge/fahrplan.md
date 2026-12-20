@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-20 nachmittags. Zuletzt deployt am 2026-12-18 17:21 auf Romans Auftrag (Stand 7f059f3c, über
+Zuletzt aktualisiert: 2026-12-20 abends. Zuletzt deployt am 2026-12-18 17:21 auf Romans Auftrag (Stand 7f059f3c, über
 `scripts/deploy.sh`, Sweeps 63/63 grün): design-system-r7e1m, design-system-f7pe3, factsheets-f5rb3 samt Review-Fixes und
 das Label „Steckbriefe“ (fd898965); Messzeilen gesichert (27 Zeilen,
 `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261218-1721.log`), alle Container healthy, Egress des Sidecars nur
@@ -36,6 +36,30 @@ gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. 
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
 
+- **2026-12-20 abends (Übertragsziel, Schritte 3 und 4 von 4, ADR 0118 fertig):** ledger-fb961 (BB-eigenes Konto als
+  Übertragsziel) integriert (4eb60b34, Verifier Iteration 1 FAIL nur wegen eines veralteten Satzes in der
+  ynab-sync-README, Iteration 2 PASS ohne Codeänderung). Einzelübertrag, Rückgängig und Zuletzt-Chip tragen die
+  Kassenbuch-Konto-Id, ein offenes BB-eigenes Konto im Budget ist Übertragsziel, die Sperre für BB-eigene Konten beim
+  Erfassen ist weg, das Kassenbuch lädt seine Ziele einmal über `getTransferTargets`. Review-Lauf (alle vier Agents):
+  dc371651 (kein Übertrag über die Budget-Grenze, auch nicht vom Konto der Buchung aus, Entscheidung Roman),
+  02088cab, de38eee6, 20890e20, 5baa3ba3. Danach ledger-zhcmq (Kontenwahl mit BB-eigenen Konten) nachverfeinert
+  (kein Abschnitt „Übertrag auf Konto“ auf Konten außerhalb), promotet und integriert (22559592, Verifier PASS in
+  Iteration 1, Sweeps 63/63). Die Sicht „Übertragsziele“ nimmt offene BB-eigene Konten im Budget hinter den
+  gespiegelten auf, die Konto-Auswahl von „Neue Buchung“ zeigt alle offenen BB-eigenen, auch außerhalb (für die
+  Anfangsbuchung des Direkt-Depots). Der Worker fand dabei, dass ledger-fb961 den Mock `getBudgetAccounts` aus
+  `mockApp` entfernt hatte und die Sweeps außerhalb des Kassenbuchs rot waren; behoben, und seit 099656c7 merkt das
+  Gate fehlende Mocks über `[flow:navigation]`. Review-Lauf (alle vier Agents): 35d99a3d (Detail, Split und
+  Barabhebung ohne Übertrag auf Konten außerhalb), 682d328d, 5f12a44e, 099656c7, a0793335. Gate VERIFY: PASS
+  (dotnet 6543, node 539), Sweeps 63/63. Kann-Sammlung ledger-k4n2s: zwei Zeilen aus pjqs6 aufgelöst, fünf neue.
+  Prüfliste: drei Punkte in „BB-eigene Konten als Übertragsziel und in der Kontenwahl“ (Sichtprüfung mit Bildern aus
+  den Testdaten, stilles Leeren des Übertragsziels, Kennzeichnung des Depots und Kategorien auf dem Depot). Sichtbar
+  wird in Romans BB erst etwas, wenn ein BB-eigenes Konto existiert. Nicht deployt, nicht gepusht. Vor dem Deploy weiter
+  `scripts/backup-db.sh backup` (km6rx, h9s8f, Umschlüsselung der Split-Zeilen), danach App auf Handy und PC neu laden
+  (`src/Shared` hat geänderte Typen in `setEntryTransfer` und `LedgerEntryView`).
+  **Nächster Schritt:** ledger-zjh7n (Depot einrichten) verfeinern, dabei die Frage „Übertrag mit Kategorie“ (ADR 0117
+  Punkt 8, heute gesperrt) entscheiden; danach ledger-qj7tk (Depot-Ansicht) und ledger-tfcyr (Glattziehen).
+  Vorschlag `/architecture-review ledger` steht weiter.
+
 - **2026-12-20 nachmittags (Übertragsziel, Schritt 2 von 4):** ledger-pjqs6 (Split-Übertragszeile auf Kassenbuch-Konto-Id)
   integriert (5cf986e8). Die Split-Zeile trägt das Kassenbuch-Konto (Diskriminator `ledgerTransfer`, alte Form `transfer`
   über die Abbildung lesbar), beim Start schlüsselt `migrateSplitTransferTargetsOn` Zustand und Split-Index einmal um
@@ -50,10 +74,7 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   Nicht deployt, nicht gepusht. Vor dem Deploy weiter `scripts/backup-db.sh backup` (km6rx, h9s8f und jetzt die
   Umschlüsselung der Split-Zeilen), danach App auf Handy und PC neu laden (`src/Shared` hat einen neuen Endpunkt und
   den Typ `LedgerAccountId`).
-  **Nächster Schritt:** ledger-fb961 (BB-eigenes Konto als Übertragsziel) und ledger-zhcmq (Kontenwahl mit BB-eigenen
-  Konten) liegen noch im Backlog: verfeinern, dabei die zwei neuen Zeilen der Kann-Sammlung (Konten außerhalb des
-  Budgets, `PickerAccount.Id` typisieren) entscheiden, dann nach `todo/`. Danach ledger-zjh7n (Depot einrichten) und
-  ledger-qj7tk (Depot-Ansicht). Vorschlag `/architecture-review ledger` steht weiter.
+  **Nächster Schritt:** erledigt am Abend (Eintrag darüber).
 
 - **2026-12-20 mittags (YNAB-Rückbau 5, Kette fertig):** ynab-sync-h9s8f (YNAB-Code löschen, Kontext stilllegen)
   integriert (6cf56f9f). Verifier: Iteration 1 FAIL (sieben README-Sätze im Präsens), Iteration 2 FAIL nur wegen einer
