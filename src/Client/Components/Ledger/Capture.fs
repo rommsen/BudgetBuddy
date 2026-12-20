@@ -113,19 +113,21 @@ let opening : CaptureState = {
     FilterAccount = None
 }
 
-/// Das Formular nach dem Laden der Vorbelegung: heute (Berliner Kalender) und das vorbelegte
-/// Konto (Filter, sonst Quick-Add-Konto, sonst zuletzt genutzt, nie das Import-Konto). Rein.
-let formFromDefaults
-    (defaults: LedgerBookingDefaults)
-    (filterAccount: Guid option)
-    (selectable: Guid list)
-    : CaptureForm =
-    { emptyForm defaults.Today with
-        AccountId = defaultBookingAccount filterAccount defaults.QuickAddAccountId defaults.LastUsedAccountId selectable }
+/// Wählt das Konto des Formulars. Jeder Kontowechsel läuft hier durch, von Hand (`ChooseCaptureAccount`) wie
+/// vorbelegt (`withDefaultAccount`). Steht das Konto außerhalb des Budgets (`isOnBudget` sagt `false`), fällt ein
+/// gewähltes Übertragsziel weg: der Server lehnt jeden Übertrag mit einem Konto außerhalb ab (ledger-zhcmq). Eine
+/// Kategorie bleibt. Rein.
+let withAccount (isOnBudget: Guid -> bool) (accountId: Guid) (form: CaptureForm) : CaptureForm =
+    let target =
+        match form.Target with
+        | Some (BookAsTransfer _) when not (isOnBudget accountId) -> None
+        | other -> other
+    { form with AccountId = Some accountId; Target = target }
 
 /// Setzt das Konto nach, wenn noch keines gewählt ist (die wählbaren Konten kommen nach der
-/// Vorbelegung an). Ein gewähltes Konto bleibt. Rein.
+/// Vorbelegung an). Ein gewähltes Konto bleibt. Das vorbelegte Konto geht durch `withAccount`. Rein.
 let withDefaultAccount
+    (isOnBudget: Guid -> bool)
     (defaults: LedgerBookingDefaults)
     (filterAccount: Guid option)
     (selectable: Guid list)
@@ -133,7 +135,20 @@ let withDefaultAccount
     : CaptureForm =
     match form.AccountId with
     | Some _ -> form
-    | None -> { form with AccountId = defaultBookingAccount filterAccount defaults.QuickAddAccountId defaults.LastUsedAccountId selectable }
+    | None ->
+        match defaultBookingAccount filterAccount defaults.QuickAddAccountId defaults.LastUsedAccountId selectable with
+        | Some account -> withAccount isOnBudget account form
+        | None -> form
+
+/// Das Formular nach dem Laden der Vorbelegung: heute (Berliner Kalender) und das vorbelegte
+/// Konto (Filter, sonst Quick-Add-Konto, sonst zuletzt genutzt, nie das Import-Konto). Rein.
+let formFromDefaults
+    (isOnBudget: Guid -> bool)
+    (defaults: LedgerBookingDefaults)
+    (filterAccount: Guid option)
+    (selectable: Guid list)
+    : CaptureForm =
+    withDefaultAccount isOnBudget defaults filterAccount selectable (emptyForm defaults.Today)
 
 /// Der Betrag eines Chips im Eingabeformat ("8,60"). Rein.
 let amountText (amount: decimal) : string =
@@ -142,16 +157,6 @@ let amountText (amount: decimal) : string =
     let rest = cents % 100L
     // Ohne Format-Angabe `D2`: Fable übersetzt sie nicht wie .NET.
     string whole + "," + (string rest).PadLeft(2, '0')
-
-/// Wählt das Konto des Formulars. Steht es außerhalb des Budgets (`onBudget = false`), fällt ein gewähltes
-/// Übertragsziel weg: der Server lehnt jeden Übertrag mit einem Konto außerhalb ab (ledger-zhcmq). Eine Kategorie
-/// bleibt. Rein.
-let withAccount (onBudget: bool) (accountId: Guid) (form: CaptureForm) : CaptureForm =
-    let target =
-        match form.Target with
-        | Some (BookAsTransfer _) when not onBudget -> None
-        | other -> other
-    { form with AccountId = Some accountId; Target = target }
 
 /// Ein Zuletzt-Chip füllt Richtung, Betrag, Konto, Ziel, Payee und Memo; das Memo wird genau das der
 /// Vorlage, ohne Memo leer (ledger-sre0f, kein altes Memo bleibt stehen). Das Datum bleibt. Rein.
