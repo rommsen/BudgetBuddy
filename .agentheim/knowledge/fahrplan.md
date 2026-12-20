@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-20 vormittags. Zuletzt deployt am 2026-12-18 17:21 auf Romans Auftrag (Stand 7f059f3c, über
+Zuletzt aktualisiert: 2026-12-20 mittags. Zuletzt deployt am 2026-12-18 17:21 auf Romans Auftrag (Stand 7f059f3c, über
 `scripts/deploy.sh`, Sweeps 63/63 grün): design-system-r7e1m, design-system-f7pe3, factsheets-f5rb3 samt Review-Fixes und
 das Label „Steckbriefe“ (fd898965); Messzeilen gesichert (27 Zeilen,
 `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261218-1721.log`), alle Container healthy, Egress des Sidecars nur
@@ -35,6 +35,23 @@ ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestand
 gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. Sweeps grün (fail 0), alle Container
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
+
+- **2026-12-20 mittags (YNAB-Rückbau 5, Kette fertig):** ynab-sync-h9s8f (YNAB-Code löschen, Kontext stilllegen)
+  integriert (6cf56f9f). Verifier: Iteration 1 FAIL (sieben README-Sätze im Präsens), Iteration 2 FAIL nur wegen einer
+  veralteten Zeilenliste im OUTCOME, die der Conductor aus dem Endstand neu erzeugt hat (keine dritte Worker-Iteration).
+  YnabClient, YnabTarget, YNAB-Tests und `test-ynab.fsx` gelöscht, `without_ynab_since` wird beim Start einmal gelöscht,
+  Netzwächter auf Comdirect und ING mit Verbot der YNAB-Hosts, ynab-sync stillgelegt, CLAUDE.md mit dem freigegebenen
+  Diff, Kann-Sammlung ynab-sync-k9r4v aufgelöst. Review-Lauf (alle vier Agents, Fixes über einen Fix-Agenten):
+  fdda74f3 (import-rules wählt Kategorien wie der Server, `--clear` in einer Transaktion), 090d9a37 (toter Code in
+  Shared), c5c42ecd (Kommentare), 5a433983 (Mehrfachauswahl mit „Keine Treffer“, Styleguide mit echten Fehlersätzen),
+  dfe85b6a (Test für `withoutInternalCategories` zurück). Gate VERIFY: PASS (dotnet 6485, node 538, Sweeps 63 im
+  Worktree). Prüfliste: drei Punkte in „YNAB-Rückbau 5“, darunter die Frage, ob `deploy-rules.sh --clear` eine Rückfrage
+  bekommt. Nicht deployt, nicht gepusht. Vor dem Deploy `scripts/backup-db.sh backup` (km6rx und h9s8f löschen Zeilen
+  aus `settings`), danach App auf Handy und PC neu laden.
+  **Nächster Schritt:** ledger-pjqs6 (Split-Zeile auf Kassenbuch-Id), ledger-fb961 (BB-eigenes Konto als Übertragsziel),
+  ledger-zhcmq (Kontenwahl mit BB-eigenen Konten), je vorher an ihre Rückbau-Notizen anpassen; dann ledger-zjh7n (Depot
+  einrichten) und ledger-qj7tk (Depot-Ansicht, Skizze freigegeben). Vorschlag `/architecture-review ledger` (mehr als 10
+  erledigte ledger-Tasks seit dem letzten Bestandsreview).
 
 - **2026-12-20 vormittags (YNAB-Rückbau 4):** budgeting-tehy1 (Budget ohne YNAB) integriert (c9a9a2c6); der erste Worker
   wurde beim Nutzungslimit gestoppt, ein zweiter hat den Stand geprüft und fertiggestellt. Verifier PASS in Iteration 2
