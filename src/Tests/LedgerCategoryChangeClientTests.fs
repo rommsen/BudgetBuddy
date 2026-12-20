@@ -799,12 +799,12 @@ let transferClientTests =
 
         testCase "ein abgelehnter Übertrag nennt den Grund rot am Feld und lässt die Zeile stehen" <| fun () ->
             let account = LedgerAccountId targetId
-            let model, _, external = run (EntryTransferSet (idOf 1, account, false, Error "Ein Übertrag auf das eigene Konto geht nicht")) (defaultModel ())
+            let model, _, external = run (EntryTransferSet (idOf 1, account, false, Error "Ein Übertrag auf das eigene Konto geht nicht.")) (defaultModel ())
             Expect.equal (rowOf 1 model) (entryOf 1) "Zeile unverändert"
             Expect.equal external NoOp "kein Toast"
             Expect.equal
                 (model.DetailNote |> Option.map (fun n -> n.Tone, n.Text))
-                (Some (FeedbackError, "Nicht gesetzt: Ein Übertrag auf das eigene Konto geht nicht"))
+                (Some (FeedbackError, "Nicht gesetzt: Ein Übertrag auf das eigene Konto geht nicht."))
                 "rot unter Kategorie"
             let undoFailed, _, _ = run (EntryTransferSet (idOf 1, account, true, Error "YNAB weg")) (defaultModel ())
             Expect.equal (undoFailed.DetailNote |> Option.map (fun n -> n.Text)) (Some "Rückgängig nicht möglich: YNAB weg") "Rücknahme rot am Feld"

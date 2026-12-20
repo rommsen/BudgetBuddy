@@ -441,11 +441,11 @@ let splitTransferWithoutTargetTests =
         // ledger-pjqs6: das Ziel ist das Kassenbuch-Konto; ledger-fb961: dieselben Regeln wie beim Einzelübertrag, ein
         // Konto außerhalb des Budgets ist kein Ziel. Je Ablehnung ein eigener Fall, damit ein Fehlschlag die Regel nennt.
         for label, expected, targetOf in
-            [ "unbekannt", "Das Zielkonto ist kein offenes Budget-Konto", (fun (_: Accounts) -> LedgerAccountId (Guid.NewGuid()))
-              "geschlossen", "Das Zielkonto ist kein offenes Budget-Konto", (fun (a: Accounts) -> a.LedgerClosed)
-              "gespiegelt außerhalb des Budgets", "Das Zielkonto ist kein offenes Budget-Konto", (fun (a: Accounts) -> a.LedgerOutsideMirrored)
-              "BB-eigen außerhalb des Budgets", "Das Zielkonto ist kein offenes Budget-Konto", (fun (a: Accounts) -> a.LedgerOutsideBbOwned)
-              "das eigene Konto", "Ein Übertrag auf das eigene Konto geht nicht", (fun (a: Accounts) -> a.LedgerA) ] do
+            [ "unbekannt", "Das Zielkonto ist kein offenes Budget-Konto.", (fun (_: Accounts) -> LedgerAccountId (Guid.NewGuid()))
+              "geschlossen", "Das Zielkonto ist kein offenes Budget-Konto.", (fun (a: Accounts) -> a.LedgerClosed)
+              "gespiegelt außerhalb des Budgets", "Das Zielkonto ist kein offenes Budget-Konto.", (fun (a: Accounts) -> a.LedgerOutsideMirrored)
+              "BB-eigen außerhalb des Budgets", "Das Zielkonto ist kein offenes Budget-Konto.", (fun (a: Accounts) -> a.LedgerOutsideBbOwned)
+              "das eigene Konto", "Ein Übertrag auf das eigene Konto geht nicht.", (fun (a: Accounts) -> a.LedgerA) ] do
             testCase $"Zeilenziel {label}: fester Satz, kein Ereignis" <| fun () ->
                 let accounts = freshAccounts ()
                 let split = seedCashSplit accounts

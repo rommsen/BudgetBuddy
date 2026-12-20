@@ -816,8 +816,8 @@ type LedgerBookingAccount = {
 
 // Die Regeln für das Ziel eines Übertrags (ledger-qvjvs, ledger-at63w): gelten beim Setzen (`setEntryTransfer`), beim
 // Erfassen (`resolveLedgerBookingAccounts`) und für die Übertragszeile einer Aufteilung (`planSplitCounterparts`).
-let transferOwnAccountText = "Ein Übertrag auf das eigene Konto geht nicht"
-let transferTargetNotBudgetText = "Das Zielkonto ist kein offenes Budget-Konto"
+let transferOwnAccountText = "Ein Übertrag auf das eigene Konto geht nicht."
+let transferTargetNotBudgetText = "Das Zielkonto ist kein offenes Budget-Konto."
 /// Kein Übertrag über die Grenze des Budgets (Roman 2026-12-20, bis „Übertrag mit Kategorie“ aus ledger-zjh7n
 /// entschieden ist): Geld flösse sonst als Einnahme in „Zu verteilen“ oder als „ohne Kategorie“ hinaus.
 let transferAccountNotBudgetText = "Ein Konto außerhalb des Budgets kann noch an keinem Übertrag teilnehmen."
