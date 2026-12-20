@@ -752,6 +752,33 @@ let overviewDialogTests =
             Expect.isSome (escape model).Capture "bleibt offen"
     ]
 
+/// Review ledger-fb961: der Zuletzt-Chip suchte den Namen des Ziels nur in der Sicht „Übertragsziele“; ein Ziel, das
+/// dort fehlt (BB-eigen über die API gesetzt oder geschlossen), stand als „Übertrag → Konto“ da. Jetzt dieselbe Regel wie
+/// im Detail (`transferAccountName`): sonst aus den Kassenbuch-Konten.
+[<Tests>]
+let captureTargetLabelTests =
+    let depot = Guid.Parse "0195c000-0000-7000-8000-0000000000b4"
+    let withDepot =
+        let model = baseModel None
+        match model.Accounts with
+        | Success view ->
+            let depotAccount = { Id = depot; Name = "Depot"; Kind = LedgerBankAccount; OnBudget = true; YnabAccountId = None; Closed = true }
+            { model with Accounts = Success { view with Accounts = depotAccount :: view.Accounts } }
+        | _ -> failtest "Kontenliste erwartet"
+    testList "Neue Buchung: Name des Ziels am Zuletzt-Chip" [
+        testCase "ein Ziel außerhalb der Sicht „Übertragsziele“ trägt den Namen aus den Kassenbuch-Konten" <| fun () ->
+            Expect.equal
+                (Components.Ledger.View.captureTargetLabel withDepot (Some (BookAsTransfer (LedgerAccountId depot))))
+                (Some "Übertrag → Depot")
+                "Name aus den Kassenbuch-Konten"
+
+        testCase "ein Ziel, das keine Liste kennt, heißt „Konto“" <| fun () ->
+            Expect.equal
+                (Components.Ledger.View.captureTargetLabel withDepot (Some (BookAsTransfer (LedgerAccountId (Guid.NewGuid())))))
+                (Some "Übertrag → Konto")
+                "Platzhalter"
+    ]
+
 /// ledger-fb961: das Kassenbuch liest seine Übertragsziele nur noch aus der Sicht „Übertragsziele“, ein Feld für Detail,
 /// „Neue Buchung“ und Split-Editor. `getBudgetAccounts` bleibt für die Einstellungen (Karte „Konten“, ING-Kontenauswahl).
 [<Tests>]
