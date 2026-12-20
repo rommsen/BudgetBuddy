@@ -14,7 +14,7 @@
 //   dotnet fsi scripts/import-rules.fsx --list             # Lists BB's categories
 //   dotnet fsi scripts/import-rules.fsx --clear            # Deletes all rules before import
 //
-// A further argument without "--" (formerly the YNAB budget name) is ignored.
+// Any other argument ends the script with exit code 1 and the usage.
 //
 // Requirements:
 //   - rules.yml in project root
@@ -105,25 +105,29 @@ let getConnection () =
 [<CLIMutable>]
 type CategoryRow = { category_id: string; name: string; group_name: string }
 
-/// BB's category list without deleted categories, in the order of the page "Kategorien".
-let loadCategories (conn: SqliteConnection) : ListedCategory list =
+/// The categories a rule may target, the same set as `Server.Budgeting.CategoryList.selectableCategories`:
+/// kind `Normal` or `ReadyToAssign`, neither the category nor its group deleted.
+let loadCategories (conn: SqliteConnection) (tx: SqliteTransaction) : ListedCategory list =
     conn.Query<CategoryRow>(
         """SELECT c.category_id, c.name, COALESCE(g.name, '') AS group_name
            FROM budget_category_list_categories c
            LEFT JOIN budget_category_list_groups g ON g.group_id = c.group_id
            WHERE c.deleted_in_ynab = 0
-           ORDER BY g.position, c.position""")
+             AND COALESCE(g.deleted_in_ynab, 0) = 0
+             AND c.kind IN ('Normal', 'ReadyToAssign')
+           ORDER BY g.position, c.position""",
+        transaction = tx)
     |> Seq.map (fun r -> { Id = YnabCategoryId (Guid.Parse r.category_id); Name = r.name; GroupName = r.group_name })
     |> List.ofSeq
 
-let ruleExists (conn: SqliteConnection) (pattern: string) : bool =
-    let count = conn.ExecuteScalar<int>("SELECT COUNT(*) FROM rules WHERE pattern = @Pattern", {| Pattern = pattern |})
+let ruleExists (conn: SqliteConnection) (tx: SqliteTransaction) (pattern: string) : bool =
+    let count = conn.ExecuteScalar<int>("SELECT COUNT(*) FROM rules WHERE pattern = @Pattern", {| Pattern = pattern |}, tx)
     count > 0
 
-let deleteAllRules (conn: SqliteConnection) : int =
-    conn.Execute("DELETE FROM rules")
+let deleteAllRules (conn: SqliteConnection) (tx: SqliteTransaction) : int =
+    conn.Execute("DELETE FROM rules", transaction = tx)
 
-let insertRule (conn: SqliteConnection) (rule: Rule) : unit =
+let insertRule (conn: SqliteConnection) (tx: SqliteTransaction) (rule: Rule) : unit =
     let (RuleId ruleId) = rule.Id
     let (YnabCategoryId categoryId) = rule.CategoryId
     conn.Execute(
@@ -145,7 +149,8 @@ let insertRule (conn: SqliteConnection) (rule: Rule) : unit =
             enabled = if rule.Enabled then 1 else 0
             created_at = rule.CreatedAt.ToString("O")
             updated_at = rule.UpdatedAt.ToString("O")
-        |}
+        |},
+        tx
     ) |> ignore
 
 // ============================================
@@ -156,6 +161,18 @@ let insertRule (conn: SqliteConnection) (rule: Rule) : unit =
 let args = fsi.CommandLineArgs |> Array.skip 1 // Skip script name
 let listOnly = args |> Array.contains "--list"
 let clearFirst = args |> Array.contains "--clear"
+
+let knownArgs = set [ "--list"; "--clear" ]
+match args |> Array.tryFind (fun a -> not (knownArgs.Contains a)) with
+| Some unknown ->
+    printfn "ERROR: Unknown argument: %s" unknown
+    printfn ""
+    printfn "Usage:"
+    printfn "  dotnet fsi scripts/import-rules.fsx            # Import"
+    printfn "  dotnet fsi scripts/import-rules.fsx --list     # Lists BB's categories"
+    printfn "  dotnet fsi scripts/import-rules.fsx --clear    # Deletes all rules before import"
+    exit 1
+| None -> ()
 
 printfn ""
 printfn "==================================================="
@@ -185,8 +202,10 @@ if not (File.Exists dbPath) then
     printfn "ERROR: Database not found. Please run the app first to initialize the database."
     exit 1
 
-let conn = getConnection()
-let categories = loadCategories conn
+// Clearing and importing run in one transaction: if the import fails, the old rules stay.
+use conn = getConnection()
+use tx = conn.BeginTransaction()
+let categories = loadCategories conn tx
 if categories.IsEmpty then
     printfn "ERROR: BB's category list is empty"
     exit 1
@@ -203,7 +222,7 @@ printfn ""
 
 // 4. Clear existing rules if requested
 if clearFirst then
-    let deleted = deleteAllRules conn
+    let deleted = deleteAllRules conn tx
     printfn "Cleared %d existing rules from database" deleted
     printfn ""
 
@@ -218,7 +237,7 @@ let mutable priority = yamlRules.Length  // Start with high priority, descend
 
 for yamlRule in yamlRules do
     // Check if rule already exists
-    if ruleExists conn yamlRule.Match then
+    if ruleExists conn tx yamlRule.Match then
         printfn "   [skip] %s (already exists)" yamlRule.Match
         skippedExists <- skippedExists + 1
     else
@@ -228,7 +247,6 @@ for yamlRule in yamlRules do
             printfn "   [WARN] %s -> %s (category not found)" yamlRule.Match yamlRule.Category
             skippedNoMatch <- skippedNoMatch + 1
         | Some cat ->
-            let (YnabCategoryId catId) = cat.Id
             let rule : Rule = {
                 Id = RuleId (Guid.NewGuid())
                 Name = yamlRule.Match  // Use match pattern as name
@@ -244,10 +262,12 @@ for yamlRule in yamlRules do
                 UpdatedAt = DateTime.UtcNow
             }
 
-            insertRule conn rule
+            insertRule conn tx rule
             printfn "   [OK]   %s -> %s (%s/%s)" yamlRule.Match yamlRule.Category cat.GroupName cat.Name
             imported <- imported + 1
             priority <- priority - 1
+
+tx.Commit()
 
 printfn ""
 printfn "==================================================="
