@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 02:28 -- Batch started: [ledger-cmd1j]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-cmd1j - "YNAB-Rückbau 3b: Kassenbuch ohne YNAB. Push, Rückschreibung, „Erneut senden“, „wartet auf YNAB“ und Weichen mit YNAB-Ziel entfernen, die Wege ohne Ziel werden der einzige Weg"
+**Parallel:** no (1 worker)
+
+---
+
 ## 2026-12-20 02:28 -- Modeling / Promoted: ledger-cmd1j - "YNAB-Rückbau 3b: Kassenbuch ohne YNAB. Push, Rückschreibung, „Erneut senden“, „wartet auf YNAB“ und Weichen mit YNAB-Ziel entfernen, die Wege ohne Ziel werden der einzige Weg"
 
 **Type:** Modeling / Promote
