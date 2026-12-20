@@ -780,27 +780,12 @@ let captureTargetLabelTests =
     ]
 
 /// ledger-fb961: das Kassenbuch liest seine Übertragsziele nur noch aus der Sicht „Übertragsziele“, ein Feld für Detail,
-/// „Neue Buchung“ und Split-Editor. `getBudgetAccounts` bleibt für die Einstellungen (Karte „Konten“, ING-Kontenauswahl).
+/// „Neue Buchung“ und Split-Editor (die Aufrufstelle hält das Inventar in `RetryTests`). `getBudgetAccounts` bleibt für
+/// die Einstellungen (Karte „Konten“, ING-Kontenauswahl).
 [<Tests>]
 let transferTargetSourceTests =
-    let ledgerSources () =
-        let repoRoot = IO.Directory.GetParent(IO.Directory.GetParent(__SOURCE_DIRECTORY__).FullName).FullName
-        IO.Directory.GetFiles(IO.Path.Combine(repoRoot, "src", "Client", "Components", "Ledger"), "*.fs")
-        |> Array.map (fun path -> IO.Path.GetFileName path, IO.File.ReadAllText path)
     testList "Kassenbuch: Übertragsziele aus einer Sicht (ledger-fb961)" [
-        testCase "getBudgetAccounts kommt im Kassenbuch nicht mehr vor" <| fun () ->
-            let sources = ledgerSources ()
-            Expect.isNonEmpty sources "Quellen gefunden"
-            let hits = sources |> Array.filter (fun (_, text) -> text.Contains "getBudgetAccounts") |> Array.map fst
-            Expect.isEmpty hits "kein Aufruf von getBudgetAccounts im Kassenbuch"
-
-        testCase "das Kassenbuch ruft getTransferTargets an genau einer Stelle" <| fun () ->
-            let count =
-                ledgerSources ()
-                |> Array.sumBy (fun (_, text) -> text.Split("Api.ledger.getTransferTargets").Length - 1)
-            Expect.equal count 1 "ein Aufruf"
-
-        testCase "geladene Übertragsziele lädt weder das Öffnen von „Neue Buchung“ noch ein zweites Laden neu" <| fun () ->
+        testCase "„Neue Buchung“ lädt die Übertragsziele nur, solange sie noch nicht geladen sind" <| fun () ->
             let _, sent, _ = run OpenCapture (baseModel None)
             Expect.isFalse (sent |> List.contains RunLoadTransferTargets) "geladen: kein neuer Aufruf"
             let _, sentEmpty, _ = run OpenCapture { baseModel None with TransferTargets = NotAsked }

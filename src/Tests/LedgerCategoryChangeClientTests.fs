@@ -745,6 +745,21 @@ let transferClientTests =
                 Expect.equal note.BarAction "Übertrag auf Tagesgeld ING" "Leiste nach dem Schließen"
             | None -> failtest "Bestätigung am Feld erwartet"
 
+        // ledger-fb961: ein BB-eigenes Ziel ohne YNAB-Id, das die Sicht „Übertragsziele“ nicht kennt (etwa geschlossen),
+        // trägt seinen Namen aus den Kassenbuch-Konten.
+        testCase "ein Ziel außerhalb der Übertragsziele heißt im Detail wie sein Kassenbuch-Konto" <| fun () ->
+            let depot = Guid.Parse "0195e500-0000-7000-8000-0000000000cc"
+            let transfer =
+                { entryOf 1 with IsTransfer = true; TransferAccountId = Some (LedgerAccountId depot); CategoryId = None; CategoryName = None; CategoryGroupName = None }
+            let model = withTargets (modelWith [ transfer ])
+            let model =
+                match model.Accounts with
+                | Success view ->
+                    let depotAccount = { Id = depot; Name = "Depot"; Kind = LedgerBankAccount; OnBudget = true; YnabAccountId = None; Closed = true }
+                    { model with Accounts = Success { view with Accounts = depotAccount :: view.Accounts } }
+                | _ -> failtest "Kontenliste erwartet"
+            Expect.equal (transferCategoryLabel model transfer) (Some "Übertrag → Depot") "Name aus den Kassenbuch-Konten"
+
         testCase "zurück auf eine Kategorie: Rückgängig macht wieder den Übertrag, die Zeile ist kein Übertrag mehr" <| fun () ->
             let transfer =
                 { entryOf 1 with IsTransfer = true; TransferAccountId = Some (LedgerAccountId targetId); CategoryId = None; CategoryName = None; CategoryGroupName = None }
