@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 15:28 -- Review-Lauf: ledger-fb961
+
+**Type:** Review / Review-Lauf
+**Bereich:** 4eb60b34 (ledger-fb961)
+**Agents:** review-backend, review-frontend, review-design, review-tests
+**Funde:** behoben 13, verworfen 2, Rückfrage 1, Ticket 0, Kann-Sammlung 2 (ledger-k4n2s), Hinweis an ledger-zhcmq 1
+**Commits:** dc371651 (kein Übertrag über die Budget-Grenze, Entscheidung Roman), 02088cab (Zielname in Neue Buchung über transferAccountName), de38eee6 (Test Rückfall auf Kassenbuch-Konten, zwei Teilstring-Wächter gelöscht, Testname), 20890e20 (Lesbarkeit), 5baa3ba3 (Fehlertexte mit Punkt)
+**Verworfen:** gleicher Satz für unbekannt, geschlossen und außerhalb (gewollt, im Docstring); voll qualifiziertes LedgerAccountId in Validation (Kosmetik)
+**Rückfrage:** Übertrag von einem Konto außerhalb des Budgets; Roman: kein Übertrag über die Grenze bis zur Frage Übertrag mit Kategorie (ledger-zjh7n)
+**Verifikation:** VERIFY: PASS (dotnet 6534, node 538, BB_VERIFY_FULL=1)
+
+---
+
 ## 2026-12-20 15:06 -- Task verified and completed: ledger-fb961 - "Ein BB-eigenes Konto kann Übertragsziel und Konto einer erfassten Buchung sein: Befehle und Remoting des Einzelübertrags auf Kassenbuch-Konto-Id, Prüfung über die Id, Sperre für BB-eigene Konten beim Erfassen entfällt, Detail-Picker und „Neue Buchung“ aus der Sicht „Übertragsziele“"
 
 **Type:** Work / Task completion
