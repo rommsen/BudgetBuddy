@@ -5,6 +5,16 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 17:45 -- Modeling / Refined: ledger-zjh7n - Depot einrichten und Papiere einordnen
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** todo
+**Summary:** Entscheidung Roman: kein Umhängen, kein Übertrag über die Budget-Grenze. Kauf ins Direkt-Depot ist eine Ausgabe mit Kategorie, Verkauf eine Einnahme, Geld zum Geldmarkt-ETF ein normaler Übertrag. Die Task baut nur noch Depot, Auffangkonto, Zuordnung ISIN zu Konto, Marke „neu“ und „Papier einordnen“ (Vermögen oder Neues Konto, ohne Buchung). ledger-nwd34 bekommt eine Notiz zur Bewertung außerhalb des Budgets.
+**ADRs written:** Nachtrag 2026-12-20 zu ADR 0117
+
+---
+
 ## 2026-12-20 17:03 -- Capture / Captured: infrastructure-h9xj7 - "readme-delta-check findet Bezeichner, die der Code-Diff löscht, in allen READMEs: Prüfung 9 mit --removed-from <ref>"
 
 **Type:** Capture

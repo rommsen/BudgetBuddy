@@ -29,3 +29,8 @@ Der Geldmarkt-ETF soll mit echtem Wert im Budget stehen, der Ertrag wie Zinsen n
 
 ## Notes
 Grundlage: ADR 0117 (Depots als Wertpapierkonten), Spike `ledger-d3p7v`. Keine echten Bestände, ISINs, Depotnummern oder Beträge in Code, Tests, Fixtures oder Doku (Repo öffentlich).
+
+ADR 0117, Nachtrag 2026-12-20 (Punkt 5): auf einem Konto außerhalb des Budgets ist der Betrag immer Marktwert minus
+Kontostand, ohne Hinweis „Kauf oder Verkauf nicht zugeordnet“, weil Käufe ins Direkt-Depot als Ausgabe mit Kategorie
+auf dem Giro gebucht werden, nie als Übertrag. Beim Verfeinern als Kriterium aufnehmen (eigener Fall: Kauf auf einem
+Konto außerhalb ohne Übertrag gleicht auf den Marktwert aus).
