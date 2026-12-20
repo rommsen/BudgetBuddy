@@ -1387,9 +1387,7 @@ let internal decisionEvent
 
 /// Hält eine Entscheidung als ein Ereignis im Monats-Stream fest (ADR 0084 Punkt 4). Erst danach darf der
 /// erste PATCH nach YNAB gehen (ADR 0050). Liefert die `event_id` als `ApplicationId` und die Zeilen. Das
-/// Ereignis trägt die Befehls-Id; ist sie schon festgehalten, entsteht nichts. `withdrawn` sind die offenen
-/// Rückschreibungen, die die Entscheidung ersetzt (budgeting-dgrp7): je eine `AssignmentWriteBackWithdrawn`
-/// im selben Append hinter der Entscheidung, damit `first_position` der Befehls-Id auf die Entscheidung zeigt.
+/// Ereignis trägt die Befehls-Id; ist sie schon festgehalten, entsteht nichts.
 let internal recordDecisionOn
     (conn: SqliteConnection)
     (commandId: Guid option)
@@ -1398,12 +1396,10 @@ let internal recordDecisionOn
     (origin: MovementOrigin)
     (lines: PlannedLine list)
     (skippedPaused: SkippedPausedLine list)
-    (withdrawn: WriteBackRef list)
     : Recorded<RecordedDecision> =
     let monthId, stream = monthStreamOrFail monthKey
     let event = decisionEvent monthId origin lines skippedPaused
-    let withdrawals = withdrawn |> List.map (fun r -> at, BudgetEvent.AssignmentWriteBackWithdrawn r)
-    match appendCommandOn conn commandId stream ((at, event) :: withdrawals) with
+    match appendCommandOn conn commandId stream [ at, event ] with
     | Recorded (recorded :: _) ->
         Recorded
             { ApplicationId = recorded.EventId
@@ -1426,11 +1422,10 @@ let recordDecisionWith
     (origin: MovementOrigin)
     (lines: PlannedLine list)
     (skippedPaused: SkippedPausedLine list)
-    (withdrawn: WriteBackRef list)
     : Async<Recorded<RecordedDecision>> =
     async {
         use conn = connect ()
-        return recordDecisionOn conn commandId at monthKey origin lines skippedPaused withdrawn
+        return recordDecisionOn conn commandId at monthKey origin lines skippedPaused
     }
 
 /// `recordDecisionOn` auf der Datenbank der Anwendung.
@@ -1441,9 +1436,8 @@ let recordDecision
     (origin: MovementOrigin)
     (lines: PlannedLine list)
     (skippedPaused: SkippedPausedLine list)
-    (withdrawn: WriteBackRef list)
     : Async<Recorded<RecordedDecision>> =
-    recordDecisionWith Core.getConnection commandId at monthKey origin lines skippedPaused withdrawn
+    recordDecisionWith Core.getConnection commandId at monthKey origin lines skippedPaused
 
 /// Die Ereignisse des Monats-Streams zu "YYYY-MM-01" in Stream-Reihenfolge, je mit `event_id`, für die
 /// Faltung (budgeting-dgrp7). Ein nicht lesbares Ereignis wird gemeldet.

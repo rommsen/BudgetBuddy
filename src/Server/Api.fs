@@ -503,7 +503,8 @@ let liveLedgerInputPort : Server.Budgeting.QueryHandlers.LedgerInputPort =
       FirstEntryDate = Ledger.Persistence.loadFirstEntryDate }
 
 /// Die Quellen von BBs Kette ab dem Anker im laufenden Server (budgeting-q2h9k, ADR 0107 Punkt 5): Datenbank der
-/// Anwendung und das Kassenbuch über `liveLedgerInputPort`. Aufrufer sind die Budget-Befehle (`bbChainSource`).
+/// Anwendung und das Kassenbuch über `liveLedgerInputPort`. Aufrufer in der Produktion ist `destinationFor` (die
+/// Budget-Befehle), dazu `bbChainSource`.
 let liveRunningChainPort : Server.Budgeting.QueryHandlers.RunningChainPort =
     Server.Budgeting.QueryHandlers.runningChainPortWith Persistence.getConnection liveLedgerInputPort
 
@@ -512,7 +513,8 @@ let liveRunningChainPort : Server.Budgeting.QueryHandlers.RunningChainPort =
 let bbChainSourceWith (port: Server.Budgeting.QueryHandlers.RunningChainPort) (today: DateOnly) : Server.Budgeting.QueryHandlers.RunningChainSource =
     { Port = port; CurrentMonth = Server.Budgeting.Domain.currentMonthKey today }
 
-/// `bbChainSourceWith` mit den Quellen aus `liveRunningChainPort`.
+/// `bbChainSourceWith` mit den Quellen aus `liveRunningChainPort`. Ohne Aufrufer in der Produktion: Lesen und Targets
+/// prüfen messen über `timedBbChainSource`; Tests und der Strukturwächter nutzen ihn.
 let bbChainSource (today: DateOnly) : Server.Budgeting.QueryHandlers.RunningChainSource =
     bbChainSourceWith liveRunningChainPort today
 
@@ -1046,7 +1048,6 @@ let private targetsMonthKey (today: DateOnly) (monthKeyText: string) : Result<st
 let previewTargetsWith
     (destination: Server.Budgeting.CommandHandlers.WriteDestination)
     (today: DateOnly)
-    (now: DateTime)
     (monthKeyText: string)
     : Async<Result<Shared.Budgeting.TargetPreview, string>> =
     async {
@@ -1059,8 +1060,6 @@ let previewTargetsWith
                         Server.Budgeting.CommandHandlers.liveLedgerActivityPort
                         Persistence.getConnection
                         destination
-                        now
-                        (Server.Budgeting.Domain.currentMonthKey today)
                         key)
     }
 
@@ -1085,7 +1084,6 @@ let applyTargetsWith
                         Persistence.getConnection
                         destination
                         now
-                        current
                         key
                         shown)
     }
@@ -1106,7 +1104,7 @@ let moveMoneyWith
         | Ok () ->
             let! result =
                 inDestination destination (fun destination ->
-                    Server.Budgeting.CommandHandlers.moveMoneyIn Persistence.getConnection destination now (Server.Budgeting.Domain.currentMonthKey today) monthKeyText request)
+                    Server.Budgeting.CommandHandlers.moveMoneyIn Persistence.getConnection destination now monthKeyText request)
             return result |> Result.bind id
     }
 
@@ -1124,7 +1122,7 @@ let assignMoneyWith
         | Ok () ->
             let! result =
                 inDestination destination (fun destination ->
-                    Server.Budgeting.CommandHandlers.assignMoneyIn Persistence.getConnection destination now (Server.Budgeting.Domain.currentMonthKey today) monthKeyText request)
+                    Server.Budgeting.CommandHandlers.assignMoneyIn Persistence.getConnection destination now monthKeyText request)
             return result |> Result.bind id
     }
 
@@ -1142,7 +1140,7 @@ let assignManyWith
         | Ok () ->
             let! result =
                 inDestination destination (fun destination ->
-                    Server.Budgeting.CommandHandlers.assignManyIn Persistence.getConnection destination now (Server.Budgeting.Domain.currentMonthKey today) monthKeyText request)
+                    Server.Budgeting.CommandHandlers.assignManyIn Persistence.getConnection destination now monthKeyText request)
             return result |> Result.bind id
     }
 
@@ -1262,7 +1260,7 @@ let budgetApiWith
 
       previewTargets = fun monthKeyText ->
         let day = today ()
-        previewTargetsWith (destinationOf day) day (utcNow ()) monthKeyText
+        previewTargetsWith (destinationOf day) day monthKeyText
 
       applyTargets = fun monthKeyText shown ->
         let day = today ()

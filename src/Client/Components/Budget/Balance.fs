@@ -307,6 +307,8 @@ type BalanceResult =
 
 let private categoriesText (n: int) = if n = 1 then "1 Kategorie" else $"{n} Kategorien"
 
+/// Seit budgeting-tehy1 liefert ein neuer Lauf nur `Written` (`CommandHandlers.reportWith`): die übrigen Fälle sind nicht
+/// erreichbar und fallen mit den Shared-Typen (ynab-sync-h9s8f).
 let private failureReason (outcome: LineOutcome) : string option =
     match outcome with
     | Written -> None

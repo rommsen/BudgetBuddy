@@ -89,7 +89,7 @@ let targetWeekdayChoiceOpen (model: Model) : bool =
     model.Tab = TargetTab && model.TargetForm |> Option.exists (fun f -> f.WeekdayChoiceOpen)
 
 /// Die gemeinsame Tastenregel (`ListKeys.actionFor`, design-system-gcpws) im Zustand der Seite: Targets anwenden,
-/// Targets nach YNAB, das Menü ⋮ und der offene Picker der Gegenseite liegen als Ebene darüber und behalten die
+/// das Menü ⋮ und der offene Picker der Gegenseite liegen als Ebene darüber und behalten die
 /// Tasten für sich; die gewählte Kategorie ist die gewählte Zeile und das, was im Panel offen ist. Ein druckbares
 /// Zeichen ohne Feldfokus geht in die Suche (`TypeIntoSearch`, §7.8 Punkt 5), die Leertaste nicht.
 let pageListAction (model: Model) (key: string) (focus: KeyFocus) (shift: bool) (command: bool) (handled: bool) : ListKeys.Action =

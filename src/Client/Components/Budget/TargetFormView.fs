@@ -31,8 +31,6 @@ type TargetFormProps = {
     /// Ein Satz unter Betrag und Datum über die volle Breite, etwa der Vorschlag auf der Seite Targets prüfen
     /// (budgeting-c4ve4).
     AmountNote: string option
-    /// Der Betrag leuchtet kurz (`Feedback.flash`, budgeting-sx9v5). `None` ohne Leuchten; heute setzt ihn kein Aufrufer.
-    AmountFlash: Components.Budget.Types.AvailableFlash option
     OnAmountChanged: string -> unit
     OnDateChanged: DateField.DateEntry -> unit
     OnRhythmChanged: TargetFrequency -> unit
@@ -283,19 +281,15 @@ let private amountField (props: TargetFormProps) =
     let target = props.Shown
     let form = props.Form
     let hint = targetAmountHint target form
-    let lit = props.AmountFlash |> Option.exists (fun f -> f.On)
     Input.groupSimple "Target" (
         Html.div [
             prop.custom ("data-testid", "target-amount")
             prop.className "flex flex-col gap-1"
             prop.children [
-                // Die Hülle trägt das Leuchten; sitzt `feedback-flash` direkt über `.input-field`, leuchtet das Feld
-                // selbst (budgeting-sx9v5). Kein Schlüssel je Leuchten: er baute das Feld neu und nähme ihm den Fokus.
-                // Das Leuchten endet nach `availableFlashMs`, das nächste setzt die Klasse neu.
+                // Die Hülle bleibt, damit das Feld wie bisher als Zeile im Block steht (das Leuchten budgeting-sx9v5
+                // hatte keinen Aufrufer mehr und ist entfernt).
                 Html.div [
                     prop.custom ("data-testid", "target-amount-value")
-                    prop.custom ("data-flash", lit)
-                    prop.className (if lit then Feedback.flash else "")
                     prop.children [
                         Input.text
                             { Input.textInputDefaults with
@@ -416,8 +410,7 @@ let sheetFooter (props: TargetFormProps) (onCancel: (unit -> unit) option) : Rea
                    prop.children body
                ] ]
 
-/// Laufender Monat (budgeting-k8wq3, Reihenfolge budgeting-r3wq8): der gelbe Hinweis zu YNAB oben, dann
-/// der Rhythmus als `Segmented` (budgeting-xp46a), bei NEED mit Rhythmus darunter „Ansparen“ (budgeting-m4r3z), Betrag
+/// Laufender Monat (budgeting-k8wq3, Reihenfolge budgeting-r3wq8): der Rhythmus als `Segmented` (budgeting-xp46a), bei NEED mit Rhythmus darunter „Ansparen“ (budgeting-m4r3z), Betrag
 /// und Datum, Status und Fehlbetrag (`status`), am PC die Zeile mit einer Absage, "Target speichern" mit dem Hinweis
 /// "Inzwischen geändert" darunter (am Handy steht das im festen Fuß des Sheets, `sheetFooter`), der Pause-Knopf
 /// (`pause`), "Target entfernen" und am Ende die Rückfragen. Ohne Target (`shown = None`, budgeting-xp46a) dieselben Felder mit "Target anlegen",

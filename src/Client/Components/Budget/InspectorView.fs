@@ -74,7 +74,7 @@ let private detailEntryLine (entry: CategoryMonthEntry) (dispatch: Msg -> unit) 
 let private detailTotal (category: BudgetCategory) (entries: CategoryMonthEntry list) =
     let total = entriesTotal category.Activity entries
     Html.div [
-        prop.className "flex flex-col gap-2 px-4 py-3"
+        prop.className "px-4 py-3"
         prop.children [
             Html.div [
                 prop.className ListRoles.mobileLine1

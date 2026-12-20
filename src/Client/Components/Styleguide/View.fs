@@ -1984,7 +1984,7 @@ let private FeedbackDemo () =
                         prop.className "space-y-2"
                         prop.children [
                             Feedback.sheetLine (msg Feedback.Tone.Ok "50,00 € nach Reise" None (Some undo))
-                            Feedback.sheetLine (msg Feedback.Tone.Warning "In YNAB geändert, nichts überschrieben" None None)
+                            Feedback.sheetLine (msg Feedback.Tone.Warning Components.Budget.Moves.moveBlockedText None None)
                             Feedback.sheetLine
                                 (msg
                                     Feedback.Tone.Error

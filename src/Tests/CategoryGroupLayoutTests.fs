@@ -263,7 +263,7 @@ let handlerTests =
             let anchor, connect = isolatedWithList ()
             use _ = anchor
             let line : Budgeting.Persistence.PlannedLine = { CategoryId = internet; CategoryName = "Internet"; OldAssigned = 0L; NewAssigned = 50000L }
-            Budgeting.Persistence.recordDecisionWith connect None now december MoneyAssigned [ line ] [] []
+            Budgeting.Persistence.recordDecisionWith connect None now december MoneyAssigned [ line ] []
             |> run
             |> BudgetEventsFixture.recordedOrFail
             |> ignore
@@ -450,12 +450,12 @@ let targetsTests =
             holdTargets conn
             let currentMonth = Server.Budgeting.Domain.monthKeyOf now
             let shown =
-                match CommandHandlers.previewIn quietLedger connect targetDestination now currentMonth november |> run with
+                match CommandHandlers.previewIn quietLedger connect targetDestination november |> run with
                 | Ok p -> p
                 | Error e -> failtest $"Vorschau erwartet: {e}"
             Expect.equal (shown.Lines |> List.map (fun l -> l.CategoryId)) [ kino ] "nur Kino"
             Expect.isEmpty shown.Skipped "Miete steht nicht unter übersprungen"
-            match CommandHandlers.applyIn quietLedger connect targetDestination now currentMonth november { shown with CommandId = Some (Guid.NewGuid()) } |> run with
+            match CommandHandlers.applyIn quietLedger connect targetDestination now november { shown with CommandId = Some (Guid.NewGuid()) } |> run with
             | Ok (Applied report) -> Expect.equal (report.Lines |> List.map (fun l -> l.CategoryId)) [ kino ] "nur Kino bekommt Geld"
             | other -> failtest $"Applied erwartet: {other}"
     ]

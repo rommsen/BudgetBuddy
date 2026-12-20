@@ -575,11 +575,10 @@ let private settleAssignMany
 
 /// Ein Klick auf eine Ursache (budgeting-hv4t8): ohne Kategorie ins Kassenbuch, eine Kategorie der Liste wählen mit Tab
 /// Geld im Modus Zuweisen wie „Braucht dich“ (liegt sie im Vormonat, erst die Auswahl, dann der Monatswechsel; die Auswahl
-/// bleibt beim Wechsel stehen), eine ausgeblendete öffnet Kategorien verwalten, eine gelöschte tut nichts.
+/// bleibt beim Wechsel stehen), eine gelöschte tut nichts.
 let private causeClicked (target: Components.Budget.Overspent.CauseTarget) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     match target with
     | Components.Budget.Overspent.UncategorizedInLedger month -> model, Cmd.none, ShowUncategorizedInLedger month
-    | Components.Budget.Overspent.HiddenCategory -> model, Cmd.none, ShowCategoryAdmin
     | Components.Budget.Overspent.DeletedCategory -> model, Cmd.none, NoOp
     | Components.Budget.Overspent.CategoryInMonth (categoryId, month) ->
         let selected = Components.Budget.PanelOverview.selectNeedsYouCategory categoryId model

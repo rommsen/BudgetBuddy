@@ -476,8 +476,8 @@ let pickerFiguresWith
             return None
     }
 
-/// Wie viele Kategorien "Zuletzt verwendet" liest. Mehr als der Picker zeigt: X und ausgeblendete
-/// Kategorien fallen dort noch heraus.
+/// Wie viele Kategorien "Zuletzt verwendet" liest. Mehr als der Picker zeigt: X und in BB deaktivierte Kategorien
+/// fallen dort noch heraus.
 [<Literal>]
 let RecentMoveLimit = 10
 

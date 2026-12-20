@@ -514,20 +514,20 @@ let migrationTests =
             BudgetEventsFixture.recordLegacyStepOn written f.Y c2 1 (at (time 7 30)) Written
             BudgetEventsFixture.recordLegacyStepOn written f.Y c2 2 (at (time 7 30)) (Failed "kaputt")
             let applied =
-                recordDecisionOn written None (at (time 8 0)) october TargetsApplied [ planned f.X "Miete" 0L 800000L; planned f.Y "Strom" 0L 60000L ] [] [] |> BudgetEventsFixture.recordedOrFail |> _.Movements
+                recordDecisionOn written None (at (time 8 0)) october TargetsApplied [ planned f.X "Miete" 0L 800000L; planned f.Y "Strom" 0L 60000L ] [] |> BudgetEventsFixture.recordedOrFail |> _.Movements
             writeBackOn written applied[0] (at (time 8 0)) WrittenBack
             writeBackOn written applied[1] (at (time 8 0)) (WriteBackFailed "Rate-Limit")
             recordPauseOn written None (at (time 8 30)) october f.X "Miete" Server.Budgeting.Domain.PauseKind.Paused |> ignore
             recordPauseOn written None (at (time 9 0)) october f.X "Miete" Server.Budgeting.Domain.PauseKind.PauseLifted |> ignore
             writeBackOn written applied[1] (at (time 9 30)) WrittenBack
             let moved =
-                recordDecisionOn written None (at (time 10 0)) october MoneyMoved [ planned f.X "Miete" 800000L 700000L; planned f.Z "Urlaub" 0L 100000L ] [] [] |> BudgetEventsFixture.recordedOrFail |> _.Movements
+                recordDecisionOn written None (at (time 10 0)) october MoneyMoved [ planned f.X "Miete" 800000L 700000L; planned f.Z "Urlaub" 0L 100000L ] [] |> BudgetEventsFixture.recordedOrFail |> _.Movements
             writeBackOn written moved[0] (at (time 10 0)) WrittenBack
             writeBackOn written moved[1] (at (time 10 5)) SupersededInYnab
             recordPauseOn written None (at (time 10 30)) october f.Z "Urlaub" Server.Budgeting.Domain.PauseKind.Paused |> ignore
-            let assigned = recordDecisionOn written None (at (time 11 0)) october MoneyAssigned [ planned f.Y "Strom" 60000L 70000L ] [] [] |> BudgetEventsFixture.recordedOrFail |> _.Movements
+            let assigned = recordDecisionOn written None (at (time 11 0)) october MoneyAssigned [ planned f.Y "Strom" 60000L 70000L ] [] |> BudgetEventsFixture.recordedOrFail |> _.Movements
             recordPauseOn written None (at (time 11 30)) october f.Z "Urlaub" Server.Budgeting.Domain.PauseKind.PauseLifted |> ignore
-            let other = recordDecisionOn written None (at (time 12 0)) "2026-11-01" MoneyAssigned [ planned f.X "Miete" 0L 5000L ] [] [] |> BudgetEventsFixture.recordedOrFail |> _.Movements
+            let other = recordDecisionOn written None (at (time 12 0)) "2026-11-01" MoneyAssigned [ planned f.X "Miete" 0L 5000L ] [] |> BudgetEventsFixture.recordedOrFail |> _.Movements
 
             let anyId (m: HistoryMovement) = { m with MovementId = Guid.Empty; ApplicationId = Guid.Empty }
             let anyEntry (e: HistoryEntry) =
@@ -675,7 +675,7 @@ let decisionTests =
                 { CategoryId = k; CategoryName = "A"; OldAssigned = 0L; NewAssigned = assigned }
             Expect.throwsT<ArgumentException>
                 (fun () ->
-                    recordDecisionOn conn None (DateTime(2026, 10, 3, 8, 0, 0, DateTimeKind.Utc)) "2026-10-01" TargetsApplied [ line 1000L; line 2000L ] [] [] |> BudgetEventsFixture.recordedOrFail
+                    recordDecisionOn conn None (DateTime(2026, 10, 3, 8, 0, 0, DateTimeKind.Utc)) "2026-10-01" TargetsApplied [ line 1000L; line 2000L ] [] |> BudgetEventsFixture.recordedOrFail
                     |> ignore)
                 "doppelte Kategorie"
             Expect.equal (loadBudgetEventsOn conn WholeContext) (Ok []) "keine Budget-Ereignisse"

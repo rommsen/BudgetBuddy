@@ -923,12 +923,12 @@ let private applyTests =
             let destination = destinationOf monthOf
             let currentMonth = Server.Budgeting.Domain.monthKeyOf readAt
             let shown =
-                match CommandHandlers.previewIn CommandHandlers.liveLedgerActivityPort global.Persistence.getConnection destination readAt currentMonth november |> run with
+                match CommandHandlers.previewIn CommandHandlers.liveLedgerActivityPort global.Persistence.getConnection destination november |> run with
                 | Ok p -> p
                 | Error e -> failtest $"Vorschau erwartet: {e}"
             // Übertrag 25, Ausgaben im Juni 10: (60 − 35) / 5 = 5. Ohne die Ausgaben wären es 7.
             Expect.equal (shown.Lines |> List.map (fun l -> l.CategoryId, l.Underfunded)) [ id, eur 5m ] "Vorschau"
-            match CommandHandlers.applyIn CommandHandlers.liveLedgerActivityPort global.Persistence.getConnection destination readAt currentMonth november shown |> run with
+            match CommandHandlers.applyIn CommandHandlers.liveLedgerActivityPort global.Persistence.getConnection destination readAt november shown |> run with
             | Ok (Applied report) ->
                 Expect.equal (report.Lines |> List.map (fun l -> l.CategoryId, l.NewAssigned)) [ id, eur 5m ] "zugewiesen"
             | other -> failtest $"Applied erwartet: {other}"
@@ -959,11 +959,11 @@ let private applyTests =
 
             let destination = destinationOf monthOf
             let shown =
-                match CommandHandlers.previewIn CommandHandlers.liveLedgerActivityPort global.Persistence.getConnection destination readAt currentMonth january |> run with
+                match CommandHandlers.previewIn CommandHandlers.liveLedgerActivityPort global.Persistence.getConnection destination january |> run with
                 | Ok p -> p
                 | Error e -> failtest $"Vorschau erwartet: {e}"
             Expect.equal (shown.Lines |> List.map (fun l -> l.CategoryId, l.Underfunded)) [ id, eur 121.67m ] "Vorschau"
-            match CommandHandlers.applyIn CommandHandlers.liveLedgerActivityPort global.Persistence.getConnection destination readAt currentMonth january shown |> run with
+            match CommandHandlers.applyIn CommandHandlers.liveLedgerActivityPort global.Persistence.getConnection destination readAt january shown |> run with
             | Ok (Applied report) ->
                 Expect.equal (report.Lines |> List.map (fun l -> l.CategoryId, l.NewAssigned)) [ id, eur 121.67m ] "zugewiesen"
             | other -> failtest $"Applied erwartet: {other}"
@@ -1040,9 +1040,9 @@ let private applyTests =
                   CommandId = Some (Guid.NewGuid()) }
             let currentMonth = Server.Budgeting.Domain.monthKeyOf readAt
 
-            let preview, _ = stderrOf (fun () -> CommandHandlers.previewIn flipping connect destination readAt currentMonth january |> run)
+            let preview, _ = stderrOf (fun () -> CommandHandlers.previewIn flipping connect destination january |> run)
             broken.Value <- false
-            let applied, _ = stderrOf (fun () -> CommandHandlers.applyIn flipping connect destination readAt currentMonth january shown |> run)
+            let applied, _ = stderrOf (fun () -> CommandHandlers.applyIn flipping connect destination readAt january shown |> run)
 
             Expect.equal preview unreadable "Vorschau abgelehnt"
             Expect.equal (applied |> Result.map ignore) unreadable "Targets anwenden abgelehnt"
@@ -1066,9 +1066,9 @@ let private applyTests =
                   CommandId = Some (Guid.NewGuid()) }
 
             let preview, previewLog =
-                stderrOf (fun () -> CommandHandlers.previewIn brokenLedger global.Persistence.getConnection destination readAt (Server.Budgeting.Domain.monthKeyOf readAt) november |> run)
+                stderrOf (fun () -> CommandHandlers.previewIn brokenLedger global.Persistence.getConnection destination november |> run)
             let applied, applyLog =
-                stderrOf (fun () -> CommandHandlers.applyIn brokenLedger global.Persistence.getConnection destination readAt (Server.Budgeting.Domain.monthKeyOf readAt) november shown |> run)
+                stderrOf (fun () -> CommandHandlers.applyIn brokenLedger global.Persistence.getConnection destination readAt november shown |> run)
 
             Expect.equal preview unreadable "Vorschau abgelehnt"
             Expect.equal (applied |> Result.map ignore) unreadable "Targets anwenden abgelehnt"

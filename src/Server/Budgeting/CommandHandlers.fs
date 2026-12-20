@@ -186,27 +186,11 @@ module internal TargetGuard =
                 gate.Release() |> ignore
         }
 
-/// Die Meldung an den Aufrufer der Vorschau, wenn der Monats-Stream nicht lesbar ist. Die Ursache bleibt im
-/// Server-Log.
+/// Die Meldung an den Aufrufer jedes Budget-Befehls, der auf einem Monat plant (`preparedMonthIn`: Vorschau, Targets
+/// anwenden, Verschieben, Zuweisen, Ausgleichen, Pausieren), wenn der Monats-Stream nicht lesbar ist. Die Ursache
+/// bleibt im Server-Log.
 [<Literal>]
 let MonthStreamUnreadableText = "Monats-Stream nicht lesbar"
-
-/// Liest den Monats-Stream über eine Verbindung aus `connect` und lässt `work` auf derselben Verbindung mit der
-/// Monats-Id und den Ereignissen arbeiten. Jeder Fehler (Monat ungültig, Verbindung, Lesen, `work`) kommt als
-/// `Error` mit der Ursache.
-let private onMonthStream
-    (connect: unit -> SqliteConnection)
-    (monthKey: string)
-    (work: SqliteConnection -> string -> (Guid * BudgetEvent) list -> 'a)
-    : Result<'a, string> =
-    try
-        match monthIdOf monthKey with
-        | Error message -> Error message
-        | Ok monthId ->
-            use conn = connect ()
-            loadMonthEventsOn conn monthKey |> Result.map (work conn monthId)
-    with ex ->
-        Error ex.Message
 
 /// Die Ausgaben der Periode für einen Befehl mit Fehlbetrag (`ledger` gegeben), sonst `None` ohne Lesen.
 let private periodActivityIfNeeded
@@ -241,8 +225,18 @@ let private periodAssignedIfNeeded
 /// (`foldMonth`), nichts ist offen. Ein nicht lesbarer Stream kommt als `LocalReadFailed` mit
 /// `MonthStreamUnreadableText`, die Ursache steht im Server-Log.
 let private foldOf (connect: unit -> SqliteConnection) (monthKey: string) : Result<MonthFold, YnabError> =
-    match onMonthStream connect monthKey (fun _ _ events -> foldMonth events) with
-    | Ok fold -> Ok fold
+    // Jeder Fehler (Monat ungültig, Verbindung, Lesen) kommt als `Error` mit der Ursache.
+    let loaded =
+        try
+            match monthIdOf monthKey with
+            | Error message -> Error message
+            | Ok _ ->
+                use conn = connect ()
+                loadMonthEventsOn conn monthKey
+        with ex ->
+            Error ex.Message
+    match loaded with
+    | Ok events -> Ok (foldMonth events)
     | Error reason ->
         logReadFailure $"Monats-Stream {monthKey} lesen" reason
         Error (YnabError.LocalReadFailed MonthStreamUnreadableText)
@@ -321,14 +315,11 @@ let private planWithoutDeactivated
 /// Die Vorschau: liest BBs Monat unter der Sperre (`preparedMonthIn`) und plant auf BBs Soll, schreibt nichts. Liest
 /// über `connect`. Der Fehlbetrag ist BBs, die Ausgaben der Periode kommen aus `ledger` (budgeting-hbhzf); ist es nicht
 /// lesbar, kommt `PeriodActivityUnreadableText` und keine Vorschau. In BB deaktivierte Kategorien fehlen
-/// (`deactivatedForTargets`, budgeting-t7dka); ist ihr Zustand nicht lesbar, kommt keine Vorschau. `now` und
-/// `currentMonth` braucht die Vorschau nicht mehr, seit die Target-Übernahme entfallen ist (budgeting-tehy1).
+/// (`deactivatedForTargets`, budgeting-t7dka); ist ihr Zustand nicht lesbar, kommt keine Vorschau.
 let previewIn
     (ledger: LedgerActivityPort)
     (connect: unit -> SqliteConnection)
     (destination: WriteDestination)
-    (_now: DateTime)
-    (_currentMonth: string)
     (monthKey: string)
     : Async<Result<TargetPreview, YnabError>> =
     MonthGuard.exclusive monthKey (async {
@@ -347,10 +338,6 @@ let private loadStates (connect: unit -> SqliteConnection) (applicationId: Guid)
         let! states = loadApplicationWith connect applicationId
         return states |> Result.mapError YnabError.LocalReadFailed
     }
-
-/// Das Ergebnis einer Zeile ohne Ergebnis-Ereignis im Bericht (budgeting-mz7gg): `Written`, denn die Zeile ist mit der
-/// Entscheidung in BB geschrieben und nichts bleibt offen.
-let private unsent : LineOutcome = Written
 
 let private reportWith
     (connect: unit -> SqliteConnection)
@@ -372,7 +359,9 @@ let private reportWith
                           CategoryName = s.Movement.CategoryName
                           OldAssigned = euroOfMilliunits s.Movement.OldAssigned
                           NewAssigned = euroOfMilliunits s.Movement.NewAssigned
-                          Outcome = s.Latest |> Option.defaultValue unsent })
+                          // Ohne Ergebnis-Ereignis `Written` (budgeting-mz7gg): die Zeile ist mit der Entscheidung in BB
+                          // geschrieben, nichts bleibt offen.
+                          Outcome = s.Latest |> Option.defaultValue Written })
                   ActualToBeBudgeted = actual })
     }
 
@@ -539,7 +528,6 @@ let applyIn
     (connect: unit -> SqliteConnection)
     (destination: WriteDestination)
     (now: DateTime)
-    (_currentMonth: string)
     (monthKey: string)
     (shown: TargetPreview)
     : Async<Result<ApplyResult, YnabError>> =
@@ -577,7 +565,7 @@ let applyIn
                             { CategoryId = s.CategoryId
                               CategoryName = s.CategoryName
                               Underfunded = toMilliunits s.Underfunded })
-                    match! recordDecisionWith connect shown.CommandId now fresh.Month TargetsApplied lines skipped [] with
+                    match! recordDecisionWith connect shown.CommandId now fresh.Month TargetsApplied lines skipped with
                     | CommandAlreadyProcessed (id, _) -> return! answerAgain connect id answer
                     | Recorded decision ->
                         let! report = reportOf connect destination decision.ApplicationId fresh.Month
@@ -606,7 +594,7 @@ let private recordPlan
                   CategoryName = l.CategoryName
                   OldAssigned = toMilliunits l.OldAssigned
                   NewAssigned = toMilliunits l.NewAssigned })
-        match! recordDecisionWith connect commandId now monthKey plan.Origin lines [] [] with
+        match! recordDecisionWith connect commandId now monthKey plan.Origin lines [] with
         | CommandAlreadyProcessed (id, _) -> return! answerAgain connect id answer
         | Recorded decision ->
             let! report = reportWith connect decision.ApplicationId monthKey None
@@ -621,7 +609,6 @@ let moveMoneyIn
     (connect: unit -> SqliteConnection)
     (destination: WriteDestination)
     (now: DateTime)
-    (_currentMonth: string)
     (monthKey: string)
     (request: MoveRequest)
     : Async<Result<Result<ApplyReport, string>, YnabError>> =
@@ -642,7 +629,6 @@ let assignMoneyIn
     (connect: unit -> SqliteConnection)
     (destination: WriteDestination)
     (now: DateTime)
-    (_currentMonth: string)
     (monthKey: string)
     (request: AssignRequest)
     : Async<Result<Result<ApplyReport, string>, YnabError>> =
@@ -690,7 +676,6 @@ let assignManyIn
     (connect: unit -> SqliteConnection)
     (destination: WriteDestination)
     (now: DateTime)
-    (_currentMonth: string)
     (monthKey: string)
     (request: AssignManyRequest)
     : Async<Result<Result<ApplyReport, string>, YnabError>> =

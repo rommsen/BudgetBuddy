@@ -657,7 +657,7 @@ let private chainDb () =
 /// BB weist Drogerie in `month` etwas zu, ohne Übernahme aus YNAB.
 let private assignIn connect (month: string) (shop: Guid) (newAssigned: int64) =
     let line : Budgeting.Persistence.PlannedLine = { CategoryId = shop; CategoryName = "Drogerie"; OldAssigned = 0L; NewAssigned = newAssigned }
-    Budgeting.Persistence.recordDecisionWith connect None now month MoneyAssigned [ line ] [] [] |> run |> BudgetEventsFixture.recordedOrFail |> ignore
+    Budgeting.Persistence.recordDecisionWith connect None now month MoneyAssigned [ line ] [] |> run |> BudgetEventsFixture.recordedOrFail |> ignore
 
 let private expectRefused connect household shop (reason: string) =
     let api = apiWith connect []

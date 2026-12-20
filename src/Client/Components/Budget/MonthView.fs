@@ -150,10 +150,8 @@ let assignFigure (compact: bool) (model: Model) (dispatch: Msg -> unit) =
     match model.Month with
     | Success _ ->
         Html.div [
-            prop.className (
-                (if compact then "flex flex-col items-stretch gap-1" else "flex flex-col items-start gap-1 shrink-0 ml-1")
-                + $" {monthChangeClass model}"
-            )
+            // Am PC hält `flex` den Block (`inline-flex`) aus einer Textzeile heraus, sonst käme die Höhe der Zeile dazu.
+            prop.className ((if compact then "" else "flex shrink-0 ml-1 ") + monthChangeClass model)
             prop.children [
                 toBeBudgetedBlockView compact model dispatch
             ]

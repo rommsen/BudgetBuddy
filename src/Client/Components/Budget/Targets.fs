@@ -73,7 +73,7 @@ let confirmTargets (model: Model) : Model * TargetPreview option =
         { model with Targets = Applying shown }, Some (selectedPreview shown)
     | _ -> model, None
 
-/// Antwort auf "Übernehmen". Hat sich YNABs Stand geändert, steht die neue Vorschau mit dem
+/// Antwort auf "Übernehmen". Hat sich BBs Monat geändert, steht die neue Vorschau mit dem
 /// Hinweis da (nichts wurde geschrieben). Die Abwahl bleibt für jede Kategorie, die in der neuen Vorschau noch steht:
 /// ein zweites Anwenden schreibt keine Zeile, die Roman abgewählt hatte. Die zuletzt im Dialog pausierte Kategorie behält
 /// ihr Häkchen von vorher und "Rückgängig" bleibt (budgeting-z3we7). Liefert die frische Vorschau eine pausierte
@@ -149,7 +149,7 @@ let closeTargets (model: Model) : Model * MonthReread option =
 /// Wie sich Zu verteilen nach dem Lauf zur Vorschau verhält.
 type ActualCheck =
     | SameAsPreview
-    /// YNAB meldet einen anderen Betrag als die Vorschau.
+    /// Der Server meldet einen anderen Betrag als die Vorschau.
     | DiffersFromPreview of actual: Shared.Domain.Money
     /// Das erneute Lesen nach dem Lauf scheiterte.
     | ActualUnknown
