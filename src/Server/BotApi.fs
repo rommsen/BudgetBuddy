@@ -492,13 +492,14 @@ let private bookWithinBotLimits
                     Memo = p.Memo
                     Category = Some ({ CategoryId = p.Category.Id; CategoryName = p.Category.Name } : Ledger.Events.CategoryRef)
                 }
-                let! _ =
+                do!
                     Ledger.CommandHandlers.addCashBookingWith
                         deps.AddCashExpense
                         Ledger.Events.Bob
                         now
                         entryId
                         booking
+                    |> Async.Ignore
                 return BotBooked (botBookedResult entryId)
     }
 

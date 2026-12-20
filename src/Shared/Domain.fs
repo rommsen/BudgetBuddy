@@ -1441,8 +1441,8 @@ type FlagBatchChange = {
 }
 
 /// Antwort der Flag-Stapel-Befehle. `Changed`: je geänderter Buchung ein Eintrag.
-/// `UnchangedCount`: Ziel gleich Ist (kein Ereignis, nicht im PATCH). `FailedCount`: in
-/// YNAB gelöscht oder unbekannt (kein Ereignis, nicht im PATCH).
+/// `UnchangedCount`: Ziel gleich Ist (kein Ereignis). `FailedCount`:
+/// gelöscht oder unbekannt (kein Ereignis).
 type FlagBatchOutcome = {
     Changed: FlagBatchChange list
     UnchangedCount: int
@@ -1985,9 +1985,8 @@ type ReviewMarkBatchChange = {
 }
 
 /// Antwort der Stapel-Befehle. `Changed`: je geänderter Buchung ein Eintrag.
-/// `UnchangedCount`: Ziel gleich Ist (`NoChange`, kein Ereignis, nicht im PATCH).
-/// `FailedCount`: in YNAB gelöscht, nicht mit YNAB verknüpft oder unbekannt (kein
-/// Ereignis, nicht im PATCH).
+/// `UnchangedCount`: Ziel gleich Ist (`NoChange`, kein Ereignis).
+/// `FailedCount`: gelöscht oder unbekannt (kein Ereignis).
 type ReviewMarkBatchOutcome = {
     Changed: ReviewMarkBatchChange list
     UnchangedCount: int

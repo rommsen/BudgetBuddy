@@ -166,6 +166,13 @@ let pushReplayTests =
             let e = replayed [ captured; linked; replacementSent; replacementRejected ]
             Expect.isNone e.PendingReplacement "geschlossen"
 
+        testCase "EntryReplacementRejectedByYnab mit fremder import_id ist ein kaputter Ablauf und wirft" <| fun () ->
+            let foreign =
+                stored "EntryReplacementRejectedByYnab" 1 "{\"oldYnabTransactionId\":\"ynab-1\",\"newImportId\":\"BB:erfunden01:r9\"}"
+            Expect.throwsT<InvalidOperationException>
+                (fun () -> replayed [ captured; linked; replacementSent; foreign ] |> ignore)
+                "der offene Ersatz trägt eine andere import_id"
+
         testCase "EntryRestoreSentToYnab öffnet einen Ersatz der Art Wiederherstellen" <| fun () ->
             let e = replayed [ captured; linked; restoreSent ]
             Expect.equal

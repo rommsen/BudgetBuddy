@@ -109,9 +109,9 @@ let lenaActionTests =
 
         testCase "Hinweis Flag nicht geändert nach gescheitertem Befehl; in der Leiste hat die Kategorie Vorrang" <| fun () ->
             let failedRow = Some (FlagCommandFailed "Netz")
-            let hint = flagHintFor failedRow (lenaEntry 1) |> Option.get
+            let hint = flagHintFor failedRow |> Option.get
             Expect.equal (hint.Title, hint.Reason) ("Flag nicht geändert", "Netz") "Titel und Grund"
-            Expect.isNone (flagHintFor None (lenaEntry 1)) "ohne Befehlsfehler kein Hinweis"
+            Expect.isNone (flagHintFor None) "ohne Befehlsfehler kein Hinweis"
             match Components.Ledger.View.detailNoticeWithFlag None None failedRow NotAsked (lenaEntry 1) with
             | Some (Components.Ledger.View.FlagNotice _) -> ()
             | other -> failtest $"erwartet FlagNotice, war {other}"

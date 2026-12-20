@@ -1229,7 +1229,7 @@ let addLedgerBooking
                             None
                             (CounterpartAdded (counterpartId, targetAccount.Id, Some account.LedgerAccountId, account.Name))
                     | None -> []
-                let! _ = addCashExpenseWith followUps pairEventsOf UserInBb now entryId input
+                do! addCashExpenseWith followUps pairEventsOf UserInBb now entryId input |> Async.Ignore
                 let (EntryId id) = entryId
                 return Ok { EntryId = id; AccountName = account.Name; PushFailure = None }
     }
@@ -1667,12 +1667,12 @@ let splitLocksOf (importId: string option) (entry: Entry) : SplitLocks option =
 let amountRemovedReason (removal: EntryRemovalView) : string =
     removedLockReason removal "der Betrag lässt sich nicht ändern"
 let amountReconciledReason = "Abgeglichen, der Betrag lässt sich nicht ändern"
-/// Ein Übertrag, dessen Gegenbuchung BB noch nicht kennt (ledger-t4rk8): BB könnte sie nach dem
-/// Update nicht mitziehen.
+/// Ein Übertrag, dessen Gegenbuchung BB nicht kennt (ledger-t4rk8): BB könnte sie nicht mitziehen. Seit ledger-cmd1j
+/// verknüpft kein Spiegel sie mehr nachträglich, die Sperre bleibt.
 let amountTransferUnlinkedReason =
-    "Die Gegenbuchung ist noch nicht im Kassenbuch, der Betrag lässt sich danach ändern"
-/// Die Gegenbuchung einer Split-Übertrags-Zeile (ledger-t4rk8): YNAB lehnt das Update mit 400 ab
-/// (ADR 0092, Nachtrag 2026-11-10).
+    "BB kennt die andere Seite dieses Übertrags nicht, der Betrag lässt sich nicht ändern."
+/// Die Gegenbuchung einer Split-Übertrags-Zeile (ledger-t4rk8, ADR 0092 Nachtrag 2026-11-10): ihr Betrag folgt der
+/// Zeile in der Aufteilung der Ursprungsbuchung, BB zieht sie beim Speichern der Aufteilung mit.
 let amountSplitCounterpartReason =
     "Gegenbuchung einer Aufteilung, der Betrag ändert sich über die Aufteilung der Ursprungsbuchung"
 /// `setEntrySplitsWithAmount` für eine unaufgeteilte Buchung: ihr Betrag geht über `setEntryAmount`.
