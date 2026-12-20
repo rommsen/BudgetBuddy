@@ -103,6 +103,11 @@ async function mockAll(page, calls) {
         { Id: { YnabAccountId: CASH_ACCOUNT }, Name: "Bargeld", Balance: eur(80), OnBudget: true, Closed: false },
       ],
     },
+    // ledger-pjqs6: die Sicht „Übertragsziele“ des Split-Editors, mit Kassenbuch-Konto-Id.
+    "LedgerApi/getTransferTargets": [
+      { AccountId: { LedgerAccountId: accounts.Accounts[0].Id }, Name: "Girokonto", Balance: eur(1200), YnabAccountId: { YnabAccountId: IMPORT_ACCOUNT } },
+      { AccountId: { LedgerAccountId: accounts.Accounts[1].Id }, Name: "Bargeld", Balance: eur(80), YnabAccountId: { YnabAccountId: CASH_ACCOUNT } },
+    ],
     "RulesApi/ruleCategoryFor": null,
   };
   for (const [path, body] of Object.entries(routes)) await page.route(`**/api/${path}`, (r) => r.fulfill(json(body)));

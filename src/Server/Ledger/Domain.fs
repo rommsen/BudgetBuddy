@@ -494,14 +494,14 @@ let inflowFromOutsideShare (boundary: BudgetBoundary) (entry: Entry) : Money opt
     | LeavesBudget
     | WithinBudget -> None
 
-/// Die verschiedenen Konten, auf die die `ToTransfer`-Zeilen einer Buchung zeigen
-/// (ADR 0048): Schwesterfunktion zu `splitCategoryIds`, entdoppelt. Grundlage der
-/// abgeleiteten Indextabelle `ledger_entry_split_transfers`.
+/// Die verschiedenen Kassenbuch-Konten, auf die die `ToTransfer`-Zeilen einer Buchung zeigen
+/// (ADR 0048, seit ledger-pjqs6 die Kassenbuch-Konto-Id, ADR 0118): Schwesterfunktion zu `splitCategoryIds`,
+/// entdoppelt. Grundlage der abgeleiteten Indextabelle `ledger_entry_split_transfers`.
 let splitTransferAccountIds (entry: Entry) : Guid list =
     entry.Splits
     |> List.choose (fun s ->
         match s.Target with
-        | ToTransfer (YnabAccountId id, _) -> Some id
+        | ToTransfer (LedgerAccountId id, _) -> Some id
         | ToCategory _
         | Uncategorized -> None)
     |> List.distinct
@@ -1732,7 +1732,7 @@ let counterpartTakeoverRevokedEvents (now: DateTime) (importId: EntryId) (counte
 let bbSplitCounterpartKey (EntryId id) : string = $"bb:{id}"
 
 /// Die Übertragszeilen einer Aufteilung in ihrer Reihenfolge, mit Zielkonto. Rein.
-let splitTransferLines (splits: TransactionSplit list) : (YnabAccountId * TransactionSplit) list =
+let splitTransferLines (splits: TransactionSplit list) : (LedgerAccountId * TransactionSplit) list =
     splits
     |> List.choose (fun split ->
         match split.Target with
@@ -1773,10 +1773,10 @@ let splitCounterpartEvents
     (ownAccountName: string)
     (counterparts: (string * Entry) list)
     (lines: TransactionSplit list)
-    (targets: Map<YnabAccountId, SplitLineTarget>)
+    (targets: Map<LedgerAccountId, SplitLineTarget>)
     (newIds: EntryId list)
     : SplitCounterpartPlan =
-    let targetOf (account: YnabAccountId) =
+    let targetOf (account: LedgerAccountId) =
         match Map.tryFind account targets with
         | Some target -> target
         // Der Befehl prüft jedes Zeilenziel vor der Planung; ein fehlendes ist ein Programmierfehler.

@@ -5,6 +5,41 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 13:19 -- Task verified and completed: ledger-pjqs6 - "Split-Übertragszeile auf Kassenbuch-Konto-Id: Diskriminator ledgerTransfer, alte Form transfer per Upcaster, Umschlüsselung der Split-JSON und des Split-Index, Split-Editor wählt aus der neuen Sicht „Übertragsziele“"
+
+**Type:** Work / Task completion
+**Task:** ledger-pjqs6 - "Split-Übertragszeile auf Kassenbuch-Konto-Id: Diskriminator ledgerTransfer, alte Form transfer per Upcaster, Umschlüsselung der Split-JSON und des Split-Index, Split-Editor wählt aus der neuen Sicht „Übertragsziele“"
+**Summary:** Split-Übertragszeile auf Kassenbuch-Konto-Id, Sicht Übertragsziele
+**Duration:** 41m
+**Verification:** PASS (iteration 2, Delta-Text nach FAIL vom Conductor korrigiert)
+**Files changed:** 58
+**Tests added:** 22
+**ADRs written:** none
+
+---
+
+## 2026-12-20 13:19 -- Verification failed: ledger-pjqs6 - Split-Übertragszeile auf Kassenbuch-Konto-Id
+
+**Type:** Work / Verification failure
+**Task:** ledger-pjqs6 - Split-Übertragszeile auf Kassenbuch-Konto-Id
+**Iteration:** 2 of 3
+**Reasons:** design-system-Delta Ziel-Picker nennt Split-Zeile im Import und OfferWithout=false für den Import, beides falsch
+**Iteration hint:** likely-fixable
+**Next:** Conductor korrigiert den Delta-Text selbst (nur Buchhaltung, Code unverändert), keine dritte Iteration
+
+---
+
+## 2026-12-20 13:13 -- Verification failed: ledger-pjqs6 - Split-Übertragszeile auf Kassenbuch-Konto-Id
+
+**Type:** Work / Verification failure
+**Task:** ledger-pjqs6 - Split-Übertragszeile auf Kassenbuch-Konto-Id
+**Iteration:** 1 of 3
+**Reasons:** ynab-sync-README Transfer-Ziel-Filter nennt openOnBudgetAccounts für die Split-Zeile, kein Delta; ledger-README Übertrag in BB setzen nennt für den Split transferTargetsFor/getBudgetAccounts
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-20 12:38 -- Batch started: [ledger-pjqs6]
 
 **Type:** Work / Batch start

@@ -351,7 +351,7 @@ let queryTests =
                         [ { Target = ToCategory (YnabCategoryId inflowId, InflowCategoryName); Amount = eur 200m; Memo = None }
                           { Target = ToCategory (YnabCategoryId food, "Lebensmittel"); Amount = eur -30m; Memo = None }
                           // Ein Übertrag in einer Split-Zeile zählt weder als Einnahme noch als Ausgabe.
-                          { Target = ToTransfer (YnabAccountId (Guid.NewGuid()), "Bargeld"); Amount = eur -20m; Memo = None } ] }
+                          { Target = ToTransfer (LedgerAccountId (Guid.NewGuid()), "Bargeld"); Amount = eur -20m; Memo = None } ] }
             // Eine in YNAB gelöschte Einnahme zählt nicht.
             seed (fun e ->
                 [ event (EntryObservedInYnab (observed (day 2051 2 15) 999m (Some "Gelöscht T5ke3") (cat inflowId InflowCategoryName))) e
@@ -359,7 +359,7 @@ let queryTests =
             // Ein Übertrag zwischen Budget-Konten ohne Kategorie ist keine Einnahme und nichts Unkategorisiertes.
             seedObserved
                 { observed (day 2051 2 20) 500m (Some "Übertrag T5ke3") None with
-                    TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.NewGuid()))
+                    TransferAccountId = Some (Shared.Domain.LedgerAccountId (Guid.NewGuid()))
                     TransferYnabTransactionId = Some "gegenbuchung-t5ke3" }
 
             // Ausgaben.

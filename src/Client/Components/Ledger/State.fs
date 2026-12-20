@@ -196,6 +196,7 @@ let init () : Model * Cmd<Msg> =
         SplitEditor = None
         QuickAddAccount = NotAsked
         TransferTargets = NotAsked
+        SplitTransferTargets = NotAsked
         Capture = None
         DiscardingCaptured = Set.empty
         DeletingEntries = Set.empty
@@ -1256,11 +1257,17 @@ let private restoredReport
     let failure = match outcome.WriteBack with CategorySendFailed reason -> Some reason | _ -> None
     restoredAtField route entryId field categoryHintTitle failure (outcome.Change = CategoryChanged) closedText (model, cmd)
 
-/// Der Name eines Übertrag-Ziels aus der Kontenliste.
-let private accountNameOf (model: Model) (id: YnabAccountId) : string option =
-    match model.TransferTargets with
-    | Success accounts -> accounts |> List.tryFind (fun a -> a.Id = id) |> Option.map (fun a -> a.Name)
+/// Der Name eines Übertrag-Ziels einer Split-Zeile aus der Sicht „Übertragsziele“ (ledger-pjqs6).
+let private splitTargetNameOf (model: Model) (id: LedgerAccountId) : string option =
+    match model.SplitTransferTargets with
+    | Success targets -> targets |> List.tryFind (fun t -> t.AccountId = id) |> Option.map (fun t -> t.Name)
     | _ -> None
+
+/// Lädt die Sicht „Übertragsziele“ für den Split-Editor, wenn sie weder da ist noch lädt.
+let private loadSplitTransferTargets (model: Model) : Cmd<Msg> =
+    match model.SplitTransferTargets with
+    | Success _ | Loading -> Cmd.none
+    | _ -> Cmd.ofMsg RunLoadSplitTransferTargets
 
 /// Die Auswahl als Stapel-Auftrag an den Server (ledger-nhwrt). `Picked`: die Ids der
 /// gewählten Zeilen. `AllExcept`: der ganze Treffer als Seitenanfrage (derselbe Filter wie
@@ -3536,10 +3543,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 | AmountSaveUnchanged -> { model with AmountEdit = None }, Cmd.none, NoOp
                 | AmountSaveOpensSplitEditor newAmount ->
                     // Erst das Speichern einer gültigen Aufteilung schickt etwas (ADR 0092 Punkt 3).
-                    let loadTargets =
-                        match model.TransferTargets with
-                        | Success _ | Loading -> Cmd.none
-                        | _ -> Cmd.ofMsg RunLoadTransferTargets
+                    let loadTargets = loadSplitTransferTargets model
                     { model with
                         AmountEdit = None
                         SplitEditor = Some (SplitEditor.startStateWithAmount entry newAmount)
@@ -3883,10 +3887,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                           && entry.Removal.IsNone
                           && (SplitEditor.lockReasonFor entry).IsNone
                           && not (rowBusy CategoryLock model entryId) ->
-            let loadTargets =
-                match model.TransferTargets with
-                | Success _ | Loading -> Cmd.none
-                | _ -> Cmd.ofMsg RunLoadTransferTargets
+            let loadTargets = loadSplitTransferTargets model
             { model with
                 SplitEditor = Some (SplitEditor.startState entry)
                 CategoryPickerFor = None
@@ -4225,6 +4226,19 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | TransferTargetsLoaded (Error message) ->
         { model with TransferTargets = RemoteData.lateFailure message model.TransferTargets }, Cmd.none, NoOp
 
+    | RunLoadSplitTransferTargets ->
+        { model with SplitTransferTargets = Loading },
+        Cmd.OfAsync.either
+            (Retry.reading Api.ledger.getTransferTargets)
+            ()
+            (fun targets -> SplitTransferTargetsLoaded (Ok targets))
+            (fun ex -> SplitTransferTargetsLoaded (Error ex.Message)),
+        NoOp
+
+    | SplitTransferTargetsLoaded (Ok targets) -> { model with SplitTransferTargets = Success targets }, Cmd.none, NoOp
+    | SplitTransferTargetsLoaded (Error message) ->
+        { model with SplitTransferTargets = RemoteData.lateFailure message model.SplitTransferTargets }, Cmd.none, NoOp
+
     | AddSplitLine -> editSplit SplitEditor.addLine model, Cmd.none, NoOp
     | RemoveSplitLine index -> editSplit (SplitEditor.removeLine index) model, Cmd.none, NoOp
     | SetSplitLineAmount (index, text) -> editSplit (SplitEditor.setAmountText index text) model, Cmd.none, NoOp
@@ -4258,7 +4272,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         | None -> model, Cmd.none, NoOp
 
     | SelectSplitAccount (index, accountId) ->
-        match accountNameOf model accountId with
+        match splitTargetNameOf model accountId with
         | Some name -> editSplit (SplitEditor.setTarget index (ToTransfer (accountId, name))) model, Cmd.none, NoOp
         | None -> model, Cmd.none, NoOp
 

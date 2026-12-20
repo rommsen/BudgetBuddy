@@ -545,6 +545,26 @@ type private TransferTargetRow = { id: string; transfer_account_id: string }
 [<CLIMutable>]
 type private CategorizationFailureRow = { id: string; categorization_write_back_failure: string }
 
+/// Alle Split-Zeilen einer Payload (`splits`, `oldSplits`/`newSplits`, `baselineSplits`).
+let private splitsOfBody (body: LedgerEventBody) : TransactionSplit list =
+    match body with
+    | EntryObservedInYnab p -> p.Splits
+    | EntryCategorizationChangeObservedInYnab p -> p.OldSplits @ p.NewSplits
+    | EntryCategorizedByRule p -> p.Splits
+    | EntryRecategorized p -> p.OldSplits @ p.NewSplits
+    | EntryCategorizationWriteBackFailed p -> p.BaselineSplits
+    | EntryDeletedInBb p -> p.Splits
+    | _ -> []
+
+/// Die Ziele der Übertragszeilen mit ihrem Namen, leere Namen ausgenommen.
+let private transferLineNamesOf (splits: TransactionSplit list) : Map<Guid, string> =
+    splits
+    |> List.choose (fun s ->
+        match s.Target with
+        | ToTransfer (LedgerAccountId id, name) when not (String.IsNullOrWhiteSpace name) -> Some (id, name)
+        | _ -> None)
+    |> Map.ofList
+
 /// Die YNAB-Konto-Ids, die alte Schema-Versionen im Log als Übertragsziel tragen, je mit dem Kontonamen aus dem Log,
 /// falls eines der Ereignisse ihn nennt (ADR 0118 Punkt 4). Liest jedes Ereignis mit einer Abbildung, die jede
 /// angefragte YNAB-Konto-Id festhält und als gleichnamige Konto-Id zurückgibt; so stehen Id und Name im selben Ereignis
@@ -567,15 +587,34 @@ let private legacyTransferTargetsOf (rows: StoredEventRow list) : Map<Guid, stri
             | TransferCounterpartLinkedInBb p -> p.PartnerAccountId |> Option.map (fun a -> a, p.PartnerAccountName)
             | EntryTookOverTransferCounterpartOnImport p -> p.PartnerAccountId |> Option.map (fun a -> a, p.PartnerAccountName)
             | _ -> None
+        // Eine Split-Übertragszeile nennt ihr Ziel samt Namen (ledger-pjqs6).
+        let splitNames = transferLineNamesOf (splitsOfBody body)
         for id in requested do
             let name =
                 match nameOf with
                 | Some (LedgerAccountId named', name) when named' = id && not (String.IsNullOrWhiteSpace name) -> Some name
-                | _ -> None
+                | _ -> Map.tryFind id splitNames
             match named.TryGetValue id with
             | true, Some _ -> ()
             | _ -> named[id] <- name
     named |> Seq.map (fun kv -> kv.Key, kv.Value) |> Map.ofSeq
+
+/// Legt je verwaistem YNAB-Ziel ein geschlossenes gespiegeltes Platzhalter-Konto im Budget an (ADR 0118 Punkt 4), Name
+/// aus dem Log, sonst `unknownYnabAccountName`. `orphans`: YNAB-Konto-Id als Text, Name.
+let private insertPlaceholderAccountsOn (conn: SqliteConnection) (tx: SqliteTransaction) (orphans: (string * string option) list) =
+    for ynabId, name in orphans do
+        let (LedgerAccountId placeholder) = newLedgerAccountId ()
+        conn.Execute(
+            """INSERT INTO ledger_accounts (id, name, kind, link_kind, ynab_account_id, closed, on_budget)
+               VALUES (@id, @name, @kind, 'YnabMirrored', @ynab_account_id, 1, @on_budget)""",
+            {| id = placeholder.ToString()
+               name = name |> Option.defaultValue unknownYnabAccountName
+               kind = accountKindToText BankAccount
+               ynab_account_id = ynabId
+               on_budget = budgetAxisToInt InBudget |},
+            tx
+        )
+        |> ignore
 
 /// Einmalige Umschlüsselung der Übertragsziele auf das Kassenbuch-Konto (ADR 0118 Punkt 4 und 5), beim Start hinter der
 /// Marke `transferTargetMigrationName` in `ledger_migrations`, alles in einer Transaktion:
@@ -586,7 +625,7 @@ let private legacyTransferTargetsOf (rows: StoredEventRow list) : Map<Guid, stri
 ///    Kategorie-Fehlschlag ebenso (in F# gelesen und neu geschrieben). Ein Wert, der schon ein Kassenbuch-Konto ist,
 ///    bleibt.
 /// 3. Steht danach ein Ziel ohne Kassenbuch-Konto in der Spalte, bricht der Start laut ab.
-/// Das Log wird nur gelesen (ADR 0013 Punkt 7). Die Split-Zeilen bleiben bis ledger-pjqs6 bei der YNAB-Konto-Id. Fehlt
+/// Das Log wird nur gelesen (ADR 0013 Punkt 7). Die Split-Zeilen schlüsselt `migrateSplitTransferTargetsOn` danach um. Fehlt
 /// eine der Spalten (sehr alte Tabelle), legt `migrateLedgerEntryColumns` sie danach an; ihr Backfill liest das Log dann
 /// schon mit der Abbildung. Liefert die Zahl der angelegten Platzhalter-Konten, ohne Lauf 0.
 let internal migrateTransferTargetsOn (conn: SqliteConnection) : int =
@@ -695,19 +734,7 @@ let internal migrateTransferTargetsOn (conn: SqliteConnection) : int =
                 |> List.map (fun (id, named) -> id, named |> List.tryPick snd)
                 |> List.sortBy fst
 
-            for ynabId, name in orphans do
-                let (LedgerAccountId placeholder) = newLedgerAccountId ()
-                conn.Execute(
-                    """INSERT INTO ledger_accounts (id, name, kind, link_kind, ynab_account_id, closed, on_budget)
-                       VALUES (@id, @name, @kind, 'YnabMirrored', @ynab_account_id, 1, @on_budget)""",
-                    {| id = placeholder.ToString()
-                       name = name |> Option.defaultValue unknownYnabAccountName
-                       kind = accountKindToText BankAccount
-                       ynab_account_id = ynabId
-                       on_budget = budgetAxisToInt InBudget |},
-                    tx
-                )
-                |> ignore
+            insertPlaceholderAccountsOn conn tx orphans
 
             let resolve = asLedgerOrYnab (readMapping ())
 
@@ -759,6 +786,185 @@ let internal migrateTransferTargetsOn (conn: SqliteConnection) : int =
 
             tx.Commit()
             List.length orphans)
+
+// ============================================
+// Split-Übertragszeile auf Kassenbuch-Konto-Id (ADR 0118 Punkt 6, ledger-pjqs6)
+// ============================================
+
+/// Die Marke der einmaligen Umschlüsselung der Split-Zeilen in `ledger_migrations`.
+let internal splitTransferTargetMigrationName = "split-transfer-ledger-account-id"
+
+[<CLIMutable>]
+type private SplitsRow = { id: string; splits: string }
+
+/// Einmalige Umschlüsselung der Split-Übertragszeilen auf das Kassenbuch-Konto (ADR 0118 Punkt 4 bis 6), beim Start
+/// hinter der Marke `splitTransferTargetMigrationName`, nach `migrateTransferTargetsOn`, alles in einer Transaktion:
+/// 1. Jedes YNAB-Ziel einer Übertragszeile der alten Form `transfer` aus dem Log, aus `ledger_entries.splits` und aus
+///    den `baselineSplits` des gespeicherten Kategorie-Fehlschlags, das kein Kassenbuch-Konto trägt, bekommt ein
+///    Platzhalter-Konto (Name aus der Zeile, sonst `unknownYnabAccountName`).
+/// 2. Beide JSON-Spalten werden in F# gelesen und mit `ledgerTransfer` neu geschrieben; eine Zeile ohne alte Form
+///    bleibt unberührt. Fehlt danach eine Abbildung, bricht der Start laut ab.
+/// 3. `ledger_entry_split_transfers` trägt danach die Kassenbuch-Konto-Id (per Join über `ynab_account_id`), wie nach
+///    `rebuildSplitIndexes`.
+/// Das Log wird nur gelesen (ADR 0013 Punkt 7). Liefert die Zahl der umgeschriebenen Zeilen, ohne Lauf 0.
+let internal migrateSplitTransferTargetsOn (conn: SqliteConnection) : int =
+    if conn.State <> System.Data.ConnectionState.Open then
+        conn.Open()
+
+    conn.Execute(
+        "CREATE TABLE IF NOT EXISTS ledger_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL)"
+    )
+    |> ignore
+
+    let isDone (tx: SqliteTransaction) =
+        conn.ExecuteScalar<int64>(
+            "SELECT COUNT(*) FROM ledger_migrations WHERE name = @name",
+            {| name = splitTransferTargetMigrationName |},
+            tx
+        ) > 0L
+
+    if isDone null then
+        0
+    else
+      lock transferTargetMigrationGate (fun () ->
+        use tx = conn.BeginTransaction()
+
+        if isDone tx then
+            0
+        else
+            let hasColumn (name: string) =
+                conn.ExecuteScalar<int64>(
+                    "SELECT COUNT(*) FROM pragma_table_info('ledger_entries') WHERE name = @name",
+                    {| name = name |},
+                    tx
+                ) > 0L
+
+            let splitRows =
+                if hasColumn "splits" then
+                    conn.Query<SplitsRow>("SELECT id, splits FROM ledger_entries WHERE splits <> '[]'", transaction = tx)
+                    |> Seq.toList
+                else
+                    []
+
+            let failureRows =
+                if hasColumn "categorization_write_back_failure" then
+                    conn.Query<CategorizationFailureRow>(
+                        "SELECT id, categorization_write_back_failure FROM ledger_entries WHERE categorization_write_back_failure IS NOT NULL",
+                        transaction = tx
+                    )
+                    |> Seq.toList
+                else
+                    []
+
+            let readMapping () =
+                conn.Query<YnabAccountMappingRow>(
+                    "SELECT id, ynab_account_id FROM ledger_accounts WHERE ynab_account_id IS NOT NULL",
+                    transaction = tx
+                )
+                |> Seq.map (fun r -> r.ynab_account_id, r.id)
+                |> Map.ofSeq
+
+            // Die alten Ziele im Zustand, je mit dem Namen aus der Zeile: eine Abbildung, die jede angefragte YNAB-Id
+            // festhält und als gleichnamige Konto-Id zurückgibt (wie `legacyTransferTargetsOf`).
+            let legacyInState (splits: TransactionSplit list) (requested: Collections.Generic.HashSet<Guid>) =
+                let names = transferLineNamesOf splits
+                requested |> Seq.map (fun id -> id.ToString(), Map.tryFind id names) |> Seq.toList
+
+            let collecting () =
+                let requested = Collections.Generic.HashSet<Guid>()
+                requested, (fun (YnabAccountId id) -> requested.Add id |> ignore; Some (LedgerAccountId id))
+
+            let fromSplitsColumn =
+                splitRows
+                |> List.collect (fun row ->
+                    let requested, collect = collecting ()
+                    match Thoth.Json.Net.Decode.fromString (Codec.decodeSplits collect) row.splits with
+                    | Ok splits -> legacyInState splits requested
+                    | Error e -> failwith $"Splits der Buchung {row.id} nicht lesbar bei der Umschlüsselung: {e}")
+
+            let fromFailureColumn =
+                failureRows
+                |> List.collect (fun row ->
+                    let requested, collect = collecting ()
+                    match Thoth.Json.Net.Decode.fromString (Codec.decodeCategorizationWriteBackFailed collect) row.categorization_write_back_failure with
+                    | Ok p -> legacyInState p.BaselineSplits requested
+                    | Error e -> failwith $"Kategorie-Fehlschlag der Buchung {row.id} nicht lesbar bei der Umschlüsselung: {e}")
+
+            let fromLog =
+                conn.Query<StoredEventRow>(
+                    """SELECT position, event_id, context, stream_id, stream_version, occurred_at, actor_kind,
+                              actor_ref, event_type, schema_version, payload, command_id
+                       FROM events WHERE context = @context ORDER BY position""",
+                    {| context = ledgerContext |},
+                    tx
+                )
+                |> Seq.toList
+                |> legacyTransferTargetsOf
+                |> Map.toList
+                |> List.map (fun (id, name) -> id.ToString(), name)
+
+            let mappingBefore = readMapping ()
+
+            let orphans =
+                fromLog @ fromSplitsColumn @ fromFailureColumn
+                |> List.filter (fun (id, _) -> not (mappingBefore.ContainsKey id))
+                |> List.groupBy fst
+                |> List.map (fun (id, named) -> id, named |> List.tryPick snd)
+                |> List.sortBy fst
+
+            insertPlaceholderAccountsOn conn tx orphans
+
+            let mapping = readMapping ()
+            let resolve : YnabAccountResolution =
+                fun (YnabAccountId id) -> Map.tryFind (id.ToString()) mapping |> Option.map (Guid.Parse >> LedgerAccountId)
+
+            // Ein UPDATE je Zeile mit Absicht: das JSON wird in F# gelesen und neu geschrieben, es sind nur die wenigen
+            // aufgeteilten Buchungen, alle in derselben Transaktion.
+            let mutable rewritten = 0
+
+            for row in splitRows do
+                match Thoth.Json.Net.Decode.fromString (Codec.decodeSplits resolve) row.splits with
+                | Ok splits ->
+                    let json = Thoth.Json.Net.Encode.toString 0 (Codec.encodeSplits splits)
+                    if json <> row.splits then
+                        conn.Execute("UPDATE ledger_entries SET splits = @json WHERE id = @id", {| json = json; id = row.id |}, tx)
+                        |> ignore
+                        rewritten <- rewritten + 1
+                | Error e -> failwith $"Split-Übertragsziel der Buchung {row.id} ohne Kassenbuch-Konto (ADR 0118): {e}"
+
+            for row in failureRows do
+                match Thoth.Json.Net.Decode.fromString (Codec.decodeCategorizationWriteBackFailed resolve) row.categorization_write_back_failure with
+                | Ok p ->
+                    let json = Thoth.Json.Net.Encode.toString 0 (Codec.encodeCategorizationWriteBackFailed p)
+                    if json <> row.categorization_write_back_failure then
+                        conn.Execute(
+                            "UPDATE ledger_entries SET categorization_write_back_failure = @json WHERE id = @id",
+                            {| json = json; id = row.id |},
+                            tx
+                        )
+                        |> ignore
+                        rewritten <- rewritten + 1
+                | Error e -> failwith $"Kategorie-Fehlschlag der Buchung {row.id} ohne Kassenbuch-Konto (ADR 0118): {e}"
+
+            conn.Execute(
+                """UPDATE ledger_entry_split_transfers
+                   SET transfer_account_id =
+                       (SELECT a.id FROM ledger_accounts a WHERE a.ynab_account_id = ledger_entry_split_transfers.transfer_account_id)
+                   WHERE transfer_account_id IN
+                       (SELECT ynab_account_id FROM ledger_accounts WHERE ynab_account_id IS NOT NULL)""",
+                transaction = tx
+            )
+            |> ignore
+
+            conn.Execute(
+                "INSERT INTO ledger_migrations (name, applied_at) VALUES (@name, @at)",
+                {| name = splitTransferTargetMigrationName; at = dateToText DateTime.UtcNow |},
+                tx
+            )
+            |> ignore
+
+            tx.Commit()
+            rewritten)
 
 /// Legt die Kassenbuch-Tabellen an, auf der übergebenen Connection. Bestehende
 /// Tabellen bleiben unangetastet (`CREATE TABLE IF NOT EXISTS`); der Aufruf ist
@@ -913,6 +1119,8 @@ let internal createLedgerSchemaOn (conn: SqliteConnection) =
     // ADR 0118: vor den Backfills, die das Log lesen; sie brauchen für alte Übertragsziele die Abbildung samt
     // Platzhalter-Konten.
     migrateTransferTargetsOn conn |> ignore
+    // ADR 0118 Punkt 6 (ledger-pjqs6): die Split-Zeilen danach, ebenfalls vor den Backfills.
+    migrateSplitTransferTargetsOn conn |> ignore
     migrateLedgerEntryColumns conn
 
 // ============================================
@@ -1083,7 +1291,9 @@ let private rowToEntry (row: EntryRow) : Entry =
         | _ -> None
 
     let splits =
-        match Thoth.Json.Net.Decode.fromString Codec.decodeSplits row.splits with
+        // Seit der Umschlüsselung beim Start (ledger-pjqs6) trägt die Spalte nur noch `ledgerTransfer`; eine Zeile der
+        // alten Form `transfer` ist ein Fehler, kein Fall für die Abbildung.
+        match Thoth.Json.Net.Decode.fromString (Codec.decodeSplits noYnabAccountResolution) row.splits with
         | Ok s -> s
         | Error e -> failwith $"Splits der Buchung {row.id} nicht lesbar: {e}"
 
@@ -1107,7 +1317,7 @@ let private rowToEntry (row: EntryRow) : Entry =
         CategorizationWriteBackFailure =
             toOption row.categorization_write_back_failure
             |> Option.map (fun json ->
-                match Thoth.Json.Net.Decode.fromString Codec.decodeCategorizationWriteBackFailed json with
+                match Thoth.Json.Net.Decode.fromString (Codec.decodeCategorizationWriteBackFailed noYnabAccountResolution) json with
                 | Ok p ->
                     { Reason = p.Reason
                       BaselineCategory = p.BaselineCategory

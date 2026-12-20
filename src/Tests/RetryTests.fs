@@ -163,6 +163,8 @@ let tests =
                     "getLedgerPayeeSuggestions"
                     // ledger-pz028: das Quick-Add-Konto kommt aus den Settings des Root, kein eigenes getSettings.
                     "getBudgetAccounts"; "getLedgerEntry"; "getLedgerEntry"
+                    // ledger-pjqs6: die Sicht „Übertragsziele“ für den Split-Editor.
+                    "getTransferTargets"
                     // ledger-at63w: Vorbelegung und Kategorie zum Payee beim Erfassen.
                     "getLedgerBookingDefaults"; "getBookingCategoryForPayee"
                     // ledger-v6s7c: Schlange, Neulesen der Karte, Vorschläge und Treffer des Durchgehens.

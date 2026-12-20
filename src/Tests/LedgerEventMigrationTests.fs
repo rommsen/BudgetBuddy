@@ -53,7 +53,7 @@ let private observed (ynabId: string) : LedgerEventBody =
             { Target = ToCategory (YnabCategoryId (Guid.Parse "0195c000-0000-7000-8000-00000000c101"), "Haushalt")
               Amount = eur -30.00m
               Memo = None }
-            { Target = ToTransfer (YnabAccountId (Guid.Parse "0195c000-0000-7000-8000-00000000c102"), "Bar")
+            { Target = ToTransfer (LedgerAccountId (Guid.Parse "0195c000-0000-7000-8000-00000000c102"), "Bar")
               Amount = eur -20.00m
               Memo = None }
         ]

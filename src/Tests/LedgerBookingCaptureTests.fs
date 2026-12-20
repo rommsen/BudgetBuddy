@@ -617,7 +617,7 @@ let withoutTargetDiscardTests =
                         OldCategory = Some food; NewCategory = None; OldSplits = []
                         NewSplits = [
                             { Target = ToCategory (food.CategoryId, food.CategoryName); Amount = eur -4.60m; Memo = None }
-                            { Target = ToTransfer (accounts.TagesgeldYnab, "Tagesgeld ING"); Amount = eur -4m; Memo = None } ] } }
+                            { Target = ToTransfer (accounts.Tagesgeld, "Tagesgeld ING"); Amount = eur -4m; Memo = None } ] } }
             ]
             |> Async.RunSynchronously
             expectRefused "BB kennt die Gegenbuchung dieser Übertragszeile nicht." "Übertragszeile im Split" split
@@ -759,7 +759,7 @@ let defaultsTests =
         testCase "ein Übertrag im Chip trägt das Zielkonto und den Payee davor" <| fun () ->
             // ADR 0118: im Kassenbuch das Kassenbuch-Konto, im Chip bis ledger-fb961 seine YNAB-Konto-Id.
             let target = YnabAccountId (Guid.NewGuid())
-            let targetLedger = Ledger.Events.LedgerAccountId (Guid.NewGuid())
+            let targetLedger = Shared.Domain.LedgerAccountId (Guid.NewGuid())
             let transfer =
                 { entryWith bar "Transfer : Tagesgeld" -100m None with
                     TransferAccountId = Some targetLedger

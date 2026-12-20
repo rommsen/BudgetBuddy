@@ -27,7 +27,7 @@
   unrepräsentierbar: eine Zeile trägt nie beides. "Keins" ist seit ADR 0019 der benannte
   Fall `Uncategorized` — er entstand ausschließlich beim Lesen aus YNAB (Spiegel, bis ledger-wy10y), BBs
   eigener Split-Editor erzeugt ihn nie. Die Transfer-Zeile speichert das **Ziel-Konto**,
-  nicht eine Payee-Id (ADR 0006, ergänzt durch ADR 0019).
+  nicht eine Payee-Id (ADR 0006, ergänzt durch ADR 0019); seit ledger-pjqs6 ist das das Kassenbuch-Konto (`ToTransfer of LedgerAccountId * string`, ADR 0118 Punkt 6).
 - **Transfer-Zeile** — eine `ToTransfer`-Split-Zeile: eine Konto-Verschiebung (z.B.
   Barabhebung) ohne Budget-Wirkung. Beim Push ging sie bis ledger-cmd1j als Subtransaction mit `payee_id`
   hinaus, **ohne** `category_id`-Key (YNAB-Conformist); der Encoder in `YnabClient` ist mit ynab-sync-h9s8f gelöscht.
@@ -37,12 +37,12 @@
 - **Payee / PayeeOverride** — der bis ledger-cmd1j an YNAB gemeldete Zahlungsempfänger; optional überschrieben.
 - **Transfer-Payee** — YNABs auto-erzeugte "Transfer : <Konto>"-Payee. Ein Transfer wurde bei YNAB **ausschließlich** über deren `payee_id` kodiert (kein `transfer_account_id`). BB spiegelte Payees nie; die `YnabAccountId → payee_id`-Auflösung passierte bis ledger-cmd1j **beim Push** eines Splits oder einer Neuanlage (Join auf `TransferAccountId`, README ledger **Kontenwahl (aus dem Kassenbuch)**); seitdem fragt das Kassenbuch keine Payees mehr ab, `transferPayeeByAccount` und `resolveSplits` sind mit `YnabClient` in ynab-sync-h9s8f gelöscht. Den Batch-Weg des Comdirect-Imports (einmal pro Batch via `GET /payees`, eine Buchung ohne Transfer-Payee `RejectedByYnab (UnknownRejection)` und aus dem Request-Body ausgeschlossen, ADR 0006) gibt es seit banking-import-h71zn nicht mehr. *Für Split-Transfer-Zeilen
   bis ledger-cmd1j genutzt (Push-Fundament, ynab-001).*
-- **YnabBudget / YnabAccount / YnabCategory / YnabPayee** — bis ledger-wy10y gespiegelte YNAB-Strukturen zur Auswahl; `YnabBudget` und `YnabPayee` sind mit ynab-sync-h9s8f gelöscht. `YnabAccount` und `YnabCategory` bleiben als Typen der Auswahl (der Name bleibt, ADR 0119 Punkt 7) und kommen aus dem Kassenbuch und aus BBs Kategorienliste; `YnabAccount` trägt `OnBudget`/`Closed`, damit der Transfer-Ziel-Picker auf **offene On-Budget-Konten** filtern kann.
+- **YnabBudget / YnabAccount / YnabCategory / YnabPayee** — bis ledger-wy10y gespiegelte YNAB-Strukturen zur Auswahl; `YnabBudget` und `YnabPayee` sind mit ynab-sync-h9s8f gelöscht. `YnabAccount` und `YnabCategory` bleiben als Typen der Auswahl (der Name bleibt, ADR 0119 Punkt 7) und kommen aus dem Kassenbuch und aus BBs Kategorienliste; `YnabAccount` trägt `OnBudget`/`Closed`, damit der Übertrag im Detail und „Neue Buchung“ auf **offene On-Budget-Konten** filtern können; die Split-Zeile wählt seit ledger-pjqs6 aus der Sicht „Übertragsziele“ (`TransferTargetView`).
 - **Transfer-Ziel-Filter** — die Auswahl für eine `ToTransfer`-Split-Zeile bietet nur
-  **offene On-Budget-Konten** (`openOnBudgetAccounts` in `src/Shared/Domain.fs`). Reine
+  **offene On-Budget-Konten**: seit ledger-pjqs6 aus der Sicht „Übertragsziele“ (`getTransferTargets`, gefiltert im Server in `Ledger.QueryHandlers.ReadModel.transferTargetsOf`: offen, gespiegelt, im Budget). `openOnBudgetAccounts` in `src/Shared/Domain.fs` filtert nur noch die Konten für den Übertrag im Detail und für „Neue Buchung“. Reine
   Scope-Begrenzung (Roman, ynab-002): jedes YNAB-Konto trug eh eine auto-erzeugte Transfer-Payee, der Filter schloss nichts technisch Notwendiges aus; die Push-Zeit-
   Auflösung (ADR 0006) war bis ledger-cmd1j der Backstop. Default-Transfer-Ziel des Cashback-Shortcuts
-  ist das konfigurierte **Quick-Add-Konto** (`ynab_quickadd_account_id`, ADR 0004),
+  ist das konfigurierte **Quick-Add-Konto** (`ynab_quickadd_account_id`, ADR 0004; gefunden über die `YnabAccountId` des Eintrags der Sicht, die Zeile trägt dessen Kassenbuch-Konto),
   im Picker überschreibbar.
 - **ManualTransaction (Quick Add)** — manuell erfasste Buchung (z.B. Bar-Ausgabe), bis ledger-cmd1j direkt
   und synchron nach YNAB gepusht; seitdem steht eine erfasste Buchung nur im Kassenbuch (`Ledger.CommandHandlers.cashBookingInput`). Der Typ `ManualTransactionRequest` bleibt für die Prüfung von „Neue Buchung“ (`Validation.validateManualTransaction`), `buildManualTransactionBody` ist mit `YnabClient` in ynab-sync-h9s8f gelöscht. Bewusst **ohne ImportId** (kollidiert nie mit dem

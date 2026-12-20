@@ -85,7 +85,7 @@ let ledgerTests =
             initialize ()
             let a = catRef (Guid.NewGuid()) "Kategorie A P2zr6"
             let b = catRef (Guid.NewGuid()) "Kategorie B P2zr6"
-            let account = YnabAccountId (Guid.NewGuid())
+            let account = LedgerAccountId (Guid.NewGuid())
             // Split über beide Kategorien und ein Konto: je Kategorie ihr Anteil, die Konto-Zeile zählt nicht.
             seed (fun e ->
                 [ observedEvent
@@ -99,7 +99,7 @@ let ledgerTests =
             seed (fun e ->
                 [ observedEvent
                       { observed (utc 2026 3 12) -500m with
-                          TransferAccountId = Some (let (YnabAccountId g) = account in Ledger.Events.LedgerAccountId g)
+                          TransferAccountId = Some account
                           TransferYnabTransactionId = Some "gegenbuchung-p2zr6" }
                       e ])
             // In YNAB gelöscht.

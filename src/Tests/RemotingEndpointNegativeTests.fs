@@ -67,7 +67,7 @@ let private plainLedgerEntry () : Guid =
           Actor = Ledger.Events.QuickAdd
           Body =
             Ledger.Events.CashExpenseAdded {
-                AccountId = Ledger.Events.LedgerAccountId (Guid.NewGuid())
+                AccountId = Shared.Domain.LedgerAccountId (Guid.NewGuid())
                 Date = DateTime(2026, 11, 12)
                 Amount = { Amount = -1m; Currency = "EUR" }
                 Payee = Some "am805-r7h2w"
@@ -351,6 +351,9 @@ let private rows : Row list = [
     // ledger-a7k4t: die Kontenwahl liest `ledger_accounts`, ohne YNAB; ohne Token gibt es keinen Fehler mehr.
     { Endpoint = "LedgerApi.getBudgetAccounts"; Case = "ohne Einrichtung: die offenen Konten aus dem Kassenbuch, kein Fehler"
       Run = fun () -> Expect.isOk (ledgerApi.getBudgetAccounts () |> run) "Konten aus dem Kassenbuch" }
+    // ledger-pjqs6: die Sicht „Übertragsziele“ liest `ledger_accounts`, ohne YNAB; ohne Einrichtung kein Fehler.
+    { Endpoint = "LedgerApi.getTransferTargets"; Case = "ohne Einrichtung: eine Liste aus dem Kassenbuch, keine Ausnahme"
+      Run = fun () -> ledgerApi.getTransferTargets () |> run |> ignore }
     { Endpoint = "LedgerApi.getLedgerEntry"; Case = "unbekannte Buchung: None"
       Run = fun () -> Expect.isNone (ledgerApi.getLedgerEntry (Guid.NewGuid()) |> run) "keine Buchung" }
     { Endpoint = "LedgerApi.getReviewQueue"; Case = "ohne Einrichtung: liefert eine Liste ohne Fehler"

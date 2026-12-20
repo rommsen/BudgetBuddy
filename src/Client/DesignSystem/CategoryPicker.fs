@@ -38,11 +38,20 @@ type PickerLoadState =
     | PickerLoading
     | PickerFailed of reason: string option
 
+/// Ein wählbares Übertrag-Konto: Id und Name. Welche Id es ist, weiß der Aufrufer (YNAB-Konto-Id im Detail und in
+/// „Neue Buchung“, Kassenbuch-Konto-Id im Split-Editor, ledger-pjqs6); der Baustein meldet sie mit `ChoseAccount` zurück.
+type PickerAccount = { Id: Guid; Name: string }
+
+/// Ein YNAB-Konto der Kontenwahl als Picker-Konto (Detail, „Neue Buchung“); die Id ist die YNAB-Konto-Id.
+let pickerAccountOfYnab (a: YnabAccount) : PickerAccount =
+    let (YnabAccountId id) = a.Id
+    { Id = id; Name = a.Name }
+
 /// Was die Wahl einer Zeile an den Aufrufer meldet
 type PickerChoice =
     /// `None` ist "Ohne Kategorie"
     | ChoseCategory of YnabCategoryId option
-    | ChoseAccount of YnabAccountId
+    | ChoseAccount of Guid
     /// Die Zeile "Zu verteilen"
     | ChoseToBeBudgeted
 
@@ -58,13 +67,13 @@ type CategoryPickerProps = {
     Recent: YnabCategoryId list
     /// Wählbare Übertrag-Konten, vom Aufrufer vorgefiltert. Leer zeigt keine Konten: der Picker
     /// verhält sich dann wie ein reiner Kategorie-Picker.
-    Accounts: YnabAccount list
+    Accounts: PickerAccount list
     /// Ladezustand der Übertrag-Konten (ledger-vq2g8): lädt oder gescheitert zeigt im Abschnitt
     /// "Übertrag auf Konto" einen Hinweis statt einer stillen Lücke. `PickerReady` bei Aufrufern
     /// ohne Konten.
     AccountsLoad: PickerLoadState
     /// Aktuelles Übertrag-Konto der Zeile, `None` ohne Übertrag
-    CurrentAccount: YnabAccountId option
+    CurrentAccount: Guid option
     /// Steht die Zeile "Ohne Kategorie" zur Wahl? Der Import-Split bietet sie nicht an.
     OfferWithout: bool
     /// Betrag von Zu verteilen. `Some` zeigt ganz oben die Zeile "Zu verteilen", `None` lässt sie weg.
@@ -83,7 +92,7 @@ type CategoryPickerProps = {
 type PickerRow =
     | WithoutCategory
     | Category of YnabCategory
-    | Account of YnabAccount
+    | Account of PickerAccount
     | ToBeBudgetedRow
 
 /// Hinweis, der die Liste ersetzt. `FailedNotice` trägt den Satz, der angezeigt wird.
@@ -105,7 +114,7 @@ type Layout = {
     Groups: (string * YnabCategory list) list
     ShowAllHeader: bool
     /// Abschnitt "Übertrag auf Konto", immer unter den Kategorien
-    Accounts: YnabAccount list
+    Accounts: PickerAccount list
     /// Hinweis im Abschnitt "Übertrag auf Konto", solange die Konten laden oder wenn ihr Abruf
     /// scheiterte (ledger-vq2g8)
     AccountsNotice: PickerNotice option
@@ -198,7 +207,7 @@ let noticeFor (loadState: PickerLoadState) (categories: YnabCategory list) : Pic
 
 /// Welcher Hinweis im Konten-Abschnitt steht (ledger-vq2g8), nach derselben Regel wie
 /// `noticeFor`: Fehler immer, Laden nur ohne vorhandene Konten.
-let accountsNoticeFor (loadState: PickerLoadState) (accounts: YnabAccount list) : PickerNotice option =
+let accountsNoticeFor (loadState: PickerLoadState) (accounts: PickerAccount list) : PickerNotice option =
     match loadState with
     | PickerFailed reason -> Some (FailedNotice (reason |> Option.defaultValue accountsFailedText))
     | PickerLoading when List.isEmpty accounts -> Some LoadingNotice
@@ -214,7 +223,7 @@ type SearchScope =
 
 /// Liest das Präfix "Konto:" aus dem Suchtext, ohne Beachtung von Groß- und Kleinschreibung und
 /// Leerzeichen. Ohne wählbare Konten gibt es kein Präfix: der Text sucht dann in den Kategorien.
-let searchScope (accounts: YnabAccount list) (search: string) : SearchScope =
+let searchScope (accounts: PickerAccount list) (search: string) : SearchScope =
     let trimmed = search.Trim()
     if not accounts.IsEmpty && trimmed.ToLowerInvariant().StartsWith accountPrefix then
         AccountsOnly (trimmed.Substring(accountPrefix.Length).Trim())
@@ -222,19 +231,19 @@ let searchScope (accounts: YnabAccount list) (search: string) : SearchScope =
         AllTargets search
 
 /// Die Konten, deren Name den Suchtext enthält; leerer Suchtext lässt alle durch
-let filterAccounts (search: string) (accounts: YnabAccount list) : YnabAccount list =
+let filterAccounts (search: string) (accounts: PickerAccount list) : PickerAccount list =
     if not (isSearching search) then accounts
     else
         let needle = search.Trim().ToLowerInvariant()
         accounts |> List.filter (fun a -> a.Name.ToLowerInvariant().Contains needle)
 
 /// Beschriftung einer Konto-Zeile und des Ziel-Felds nach der Wahl
-let accountLabel (a: YnabAccount) : string = $"→ {a.Name}"
+let accountLabel (a: PickerAccount) : string = $"→ {a.Name}"
 
 let private buildLayout
     (toBeBudgeted: Money option)
     (offerWithout: bool)
-    (accounts: YnabAccount list)
+    (accounts: PickerAccount list)
     (accountsLoad: PickerLoadState)
     (loadState: PickerLoadState)
     (rawSearch: string)
@@ -347,14 +356,14 @@ let categoryChoice (onCategory: YnabCategoryId option -> unit) (choice: PickerCh
     | ChoseToBeBudgeted -> ()
 
 /// Hakt die Zeile "Ohne Kategorie" nur, wenn die Zeile weder Kategorie noch Übertrag trägt
-let isWithoutCurrent (current: YnabCategoryId option) (currentAccount: YnabAccountId option) : bool =
+let isWithoutCurrent (current: YnabCategoryId option) (currentAccount: Guid option) : bool =
     current.IsNone && currentAccount.IsNone
 
 /// Suchfeld und Sheet-Titel nennen die Konten nur, wenn es welche zur Wahl gibt
-let searchPlaceholder (accounts: YnabAccount list) : string =
+let searchPlaceholder (accounts: PickerAccount list) : string =
     if accounts.IsEmpty then "Kategorie suchen…" else "Kategorie oder Konto suchen…"
 
-let sheetTitle (accounts: YnabAccount list) : string =
+let sheetTitle (accounts: PickerAccount list) : string =
     if accounts.IsEmpty then "Kategorie wählen" else "Ziel wählen"
 
 /// Pfeil, Enter und Esc. Enter ohne markierte Zeile wählt bei aktiver Suche den ersten
@@ -517,10 +526,10 @@ let private Content (input: ContentProps) =
             ])
             None
 
-    let accountRow (a: YnabAccount) =
+    let accountRow (a: PickerAccount) =
         let index = nextIndex ()
         let isCurrent = input.MarkCurrent && props.CurrentAccount = Some a.Id
-        let (YnabAccountId guid) = a.Id
+        let guid = a.Id
         PickerParts.row
             (rowClassFor (active = Some index))
             [

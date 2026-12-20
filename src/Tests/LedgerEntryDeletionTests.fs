@@ -207,7 +207,7 @@ let deletionDomainTests =
                 AccountId = LedgerAccountId (Guid.NewGuid()); YnabTransactionId = "ynab-alt"; ImportId = Some "BB:abc"
                 Date = deletedPayload.Date; Amount = eur -42.80m; Payee = Some "Transfer : Tagesgeld"; Memo = Some "Wocheneinkauf"
                 Category = None; Splits = []; Cleared = Cleared
-                TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.NewGuid())); TransferYnabTransactionId = Some "ynab-gegen"
+                TransferAccountId = Some (Shared.Domain.LedgerAccountId (Guid.NewGuid())); TransferYnabTransactionId = Some "ynab-gegen"
                 Approved = true; FlagColor = Some "purple"; FlagName = None
             }
             let fromOldLog = [
@@ -272,7 +272,7 @@ let deletionDomainTests =
                 AccountId = LedgerAccountId (Guid.NewGuid()); YnabTransactionId = "ynab-alt"; ImportId = None
                 Date = deletedPayload.Date; Amount = eur -42.80m; Payee = Some "Transfer : Tagesgeld"; Memo = None
                 Category = None; Splits = []; Cleared = Cleared
-                TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.NewGuid())); TransferYnabTransactionId = Some "ynab-gegen"
+                TransferAccountId = Some (Shared.Domain.LedgerAccountId (Guid.NewGuid())); TransferYnabTransactionId = Some "ynab-gegen"
                 Approved = true; FlagColor = None; FlagName = None
             }
             let entry =
@@ -411,7 +411,7 @@ let withoutTargetDomainTests =
                 AccountId = LedgerAccountId (Guid.NewGuid()); YnabTransactionId = "ynab-alt"; ImportId = None
                 Date = deletedPayload.Date; Amount = eur -42.80m; Payee = Some "Transfer : Tagesgeld"; Memo = None
                 Category = None; Splits = []; Cleared = Cleared
-                TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.NewGuid())); TransferYnabTransactionId = Some "ynab-gegen"
+                TransferAccountId = Some (Shared.Domain.LedgerAccountId (Guid.NewGuid())); TransferYnabTransactionId = Some "ynab-gegen"
                 Approved = true; FlagColor = None; FlagName = None
             }
             let beforeDeletion = [
@@ -545,7 +545,7 @@ let withoutTargetCommandTests =
         // und Wiederherstellen lehnen deshalb weiter ab, mit dem neuen Satz.
         testCase "ohne YNAB-Ziel lehnen Löschen und Wiederherstellen eine Buchung mit Übertragszeile ohne bekannte Gegenbuchung ab" <| fun () ->
             let account = freshAccount ()
-            let splits = [ line food -20.00m; { Target = ToTransfer (YnabAccountId (Guid.NewGuid()), "Bargeld"); Amount = eur -22.80m; Memo = None } ]
+            let splits = [ line food -20.00m; { Target = ToTransfer (LedgerAccountId (Guid.NewGuid()), "Bargeld"); Amount = eur -22.80m; Memo = None } ]
             let entryId = seed { observed account (freshYnabId ()) None with Category = None; Splits = splits }
             expectRefused deleteWithoutTarget "BB kennt die Gegenbuchung dieser Übertragszeile nicht." "Löschen" entryId
             markDeletedInBb entryId
@@ -582,12 +582,12 @@ let withoutTargetCommandTests =
                 |> Async.RunSynchronously
                 entryId
             let wholeTransfer =
-                deletedWith { deletedPayload with YnabTransactionId = None; Category = None; TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.NewGuid())) }
+                deletedWith { deletedPayload with YnabTransactionId = None; Category = None; TransferAccountId = Some (Shared.Domain.LedgerAccountId (Guid.NewGuid())) }
             let transferLine =
                 deletedWith
                     { deletedPayload with
                         YnabTransactionId = None; Category = None
-                        Splits = [ line food -20.00m; { Target = ToTransfer (YnabAccountId (Guid.NewGuid()), "Bargeld"); Amount = eur -22.80m; Memo = None } ] }
+                        Splits = [ line food -20.00m; { Target = ToTransfer (LedgerAccountId (Guid.NewGuid()), "Bargeld"); Amount = eur -22.80m; Memo = None } ] }
             for label, entryId, expected in
                 [ "Übertrag im Ereignis", wholeTransfer, transferPartnerUnknownReason
                   "Übertragszeile im Ereignis", transferLine, splitCounterpartUnknownReason ] do

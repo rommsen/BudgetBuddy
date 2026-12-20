@@ -112,10 +112,12 @@ let addLine (state: SplitEditorState) : SplitEditorState =
 /// Das Ziel für "Barabhebung": das Quick-Add-Konto (ADR 0004) als Übertrag, wenn es unter den
 /// wählbaren Übertrag-Zielen vorkommt. Ohne eingestelltes oder wählbares Konto (zu, kein
 /// Budget-Konto, das eigene Konto der Buchung) gibt es kein Ziel: Roman wählt das Konto selbst.
-let cashbackTarget (quickAddAccountId: YnabAccountId option) (transferTargets: YnabAccount list) : SplitTarget option =
+/// Die Einstellung ist eine YNAB-Konto-Id (ADR 0119 Punkt 7), die Zeile trägt das Kassenbuch-Konto des Ziels
+/// (ledger-pjqs6).
+let cashbackTarget (quickAddAccountId: YnabAccountId option) (transferTargets: TransferTargetView list) : SplitTarget option =
     quickAddAccountId
-    |> Option.bind (fun id -> transferTargets |> List.tryFind (fun a -> a.Id = id))
-    |> Option.map (fun a -> ToTransfer (a.Id, a.Name))
+    |> Option.bind (fun id -> transferTargets |> List.tryFind (fun t -> t.YnabAccountId = Some id))
+    |> Option.map (fun t -> ToTransfer (t.AccountId, t.Name))
 
 /// "Barabhebung" (ledger-s8t3s): die erste Zeile ohne Ziel wird zum Übertrag auf das Bar-Konto;
 /// gibt es keine, kommt eine neue Zeile dazu. Bestehende Zeilen, Ziele und Beträge bleiben,

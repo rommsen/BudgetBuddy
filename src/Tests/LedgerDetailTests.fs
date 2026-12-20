@@ -377,7 +377,7 @@ let noticeTests =
 // ============================================
 
 let private transferSplit : TransactionSplit =
-    { Target = ToTransfer (YnabAccountId (Guid.NewGuid()), "Tagesgeld")
+    { Target = ToTransfer (LedgerAccountId (Guid.NewGuid()), "Tagesgeld")
       Amount = { Amount = -20m; Currency = "EUR" }
       Memo = None }
 

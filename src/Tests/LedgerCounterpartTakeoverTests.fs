@@ -83,7 +83,7 @@ let matchTests =
                         |> Option.map (fun p ->
                             { p with
                                 Splits =
-                                    [ { Target = ToTransfer (YnabAccountId (Guid.NewGuid()), "Comdirect"); Amount = eur -60m; Memo = None }
+                                    [ { Target = ToTransfer (LedgerAccountId (Guid.NewGuid()), "Comdirect"); Amount = eur -60m; Memo = None }
                                       { Target = Uncategorized; Amount = eur -40m; Memo = None } ] }) }
             for label, cand in [ "gelöscht", deleted; "Partner gelöscht", partnerDeleted; "ohne Partner", noPartner; "Split-Zeile", splitLine ] do
                 Expect.isNone (hit [ cand ] 100m day) label

@@ -1391,7 +1391,7 @@ let detailCategoryLabel (form: DetailForm) (entry: LedgerEntryView) : string =
 /// zum Übertrag (`setEntryTransfer`), eine Kategorie geht weiter über `setEntryCategory`.
 let detailPickerMsg (entryId: Guid) (choice: CategoryPicker.PickerChoice) : Msg option =
     match choice with
-    | CategoryPicker.ChoseAccount account -> Some (StartSetEntryTransfer (entryId, account, false))
+    | CategoryPicker.ChoseAccount account -> Some (StartSetEntryTransfer (entryId, YnabAccountId account, false))
     | CategoryPicker.ChoseCategory id -> Some (StartSetEntryCategory (entryId, id))
     | CategoryPicker.ChoseToBeBudgeted -> None
 
@@ -1417,7 +1417,7 @@ let transferTargetsFor (model: Model) (entry: LedgerEntryView) : YnabAccount lis
 /// Der Ladezustand der Übertrag-Ziele für den Picker im Split-Editor (ledger-vq2g8): bei
 /// `Failure` meldet der Konten-Abschnitt den Fehler, beim Laden den Ladezustand. Vorher war die
 /// leere Liste von `transferTargetsFor` still, Übertrag-Ziele fehlten ohne Hinweis.
-let transferTargetsLoadState (targets: RemoteData<YnabAccount list>) : CategoryPicker.PickerLoadState =
+let transferTargetsLoadState (targets: RemoteData<'T list>) : CategoryPicker.PickerLoadState =
     match targets with
     | Success _ -> CategoryPicker.PickerReady
     | Failure _ -> CategoryPicker.PickerFailed None
@@ -1448,8 +1448,8 @@ let detailPickerProps (dispatch: Msg -> unit) (model: Model) (entry: LedgerEntry
     { basePickerProps dispatch model with
         Current = entry.CategoryId |> Option.map YnabCategoryId
         Suggested = model.CategorySuggestions
-        Accounts = transferTargetsFor model entry
-        CurrentAccount = entry.TransferAccountId |> Option.map YnabAccountId
+        Accounts = transferTargetsFor model entry |> List.map CategoryPicker.pickerAccountOfYnab
+        CurrentAccount = entry.TransferAccountId
         AccountsLoad = transferTargetsLoadState model.TransferTargets
         OnSelect = fun choice -> detailPickerMsg entry.Id choice |> Option.iter dispatch
         OnClose = fun () -> dispatch CloseCategoryPicker }
@@ -1867,10 +1867,21 @@ let private lineCategoryId (line: SplitLogic.SplitDraftLine) : YnabCategoryId op
     | Some (ToCategory (id, _)) -> Some id
     | _ -> None
 
-let private lineAccountId (line: SplitLogic.SplitDraftLine) : YnabAccountId option =
+let private lineAccountId (line: SplitLogic.SplitDraftLine) : Guid option =
     match line.Target with
-    | Some (ToTransfer (id, _)) -> Some id
+    | Some (ToTransfer (LedgerAccountId id, _)) -> Some id
     | _ -> None
+
+/// Die Übertrag-Ziele einer Split-Zeile aus der Sicht „Übertragsziele“ (ledger-pjqs6): ohne das Konto, auf dem die
+/// Buchung steht. Solange die Sicht nicht geladen ist, ist die Liste leer; den Grund zeigt `transferTargetsLoadState`.
+let splitTransferTargetsFor (model: Model) (entry: LedgerEntryView) : TransferTargetView list =
+    match model.SplitTransferTargets with
+    | Success targets -> targets |> List.filter (fun t -> t.AccountId <> LedgerAccountId entry.AccountId)
+    | _ -> []
+
+let private pickerAccountOfTarget (target: TransferTargetView) : CategoryPicker.PickerAccount =
+    let (LedgerAccountId id) = target.AccountId
+    { Id = id; Name = target.Name }
 
 /// Der Picker einer Zeile: dieselben Props wie im Kategorie-Feld, ohne Vorschläge zum Payee, dazu
 /// die wählbaren Übertrag-Konten.
@@ -1884,14 +1895,14 @@ let private splitTargetPickerProps
     { basePickerProps dispatch model with
         Current = lineCategoryId line
         Recent = []
-        Accounts = transferTargetsFor model entry
+        Accounts = splitTransferTargetsFor model entry |> List.map pickerAccountOfTarget
         CurrentAccount = lineAccountId line
-        AccountsLoad = transferTargetsLoadState model.TransferTargets
+        AccountsLoad = transferTargetsLoadState model.SplitTransferTargets
         OnSelect =
             fun choice ->
                 match choice with
                 | CategoryPicker.ChoseCategory id -> dispatch (SelectSplitCategory (index, id))
-                | CategoryPicker.ChoseAccount id -> dispatch (SelectSplitAccount (index, id))
+                | CategoryPicker.ChoseAccount id -> dispatch (SelectSplitAccount (index, LedgerAccountId id))
                 | CategoryPicker.ChoseToBeBudgeted -> ()
         OnClose = fun () -> dispatch CloseSplitPicker }
 
@@ -1944,7 +1955,7 @@ let private splitEditorBody
               (not saving)
               (fun () ->
                   dispatch (
-                      StartSplitCashback (SplitLogic.cashbackTarget (quickAddAccountOf model) (transferTargetsFor model entry))
+                      StartSplitCashback (SplitLogic.cashbackTarget (quickAddAccountOf model) (splitTransferTargetsFor model entry))
                   )) ]
 
 /// Der Editor im offenen Detail dieser Buchung, sonst `None`.
@@ -4404,7 +4415,7 @@ let captureTargetLabel (model: Model) (target: LedgerBookingTarget option) : str
 /// Konto (Übertrag). "Zu verteilen" bietet das Formular nicht an.
 let capturePickerMsg (choice: CategoryPicker.PickerChoice) : Msg option =
     match choice with
-    | CategoryPicker.ChoseAccount account -> Some (ChooseCaptureTarget (Some (BookAsTransfer account)))
+    | CategoryPicker.ChoseAccount account -> Some (ChooseCaptureTarget (Some (BookAsTransfer (YnabAccountId account))))
     | CategoryPicker.ChoseCategory id -> Some (ChooseCaptureTarget (id |> Option.map BookOnCategory))
     | CategoryPicker.ChoseToBeBudgeted -> None
 
@@ -4412,8 +4423,10 @@ let capturePickerMsg (choice: CategoryPicker.PickerChoice) : Msg option =
 let private capturePickerProps (dispatch: Msg -> unit) (model: Model) (form: Capture.CaptureForm) : CategoryPicker.CategoryPickerProps =
     { basePickerProps dispatch model with
         Current = (match form.Target with Some (BookOnCategory id) -> Some id | _ -> None)
-        Accounts = transferTargetsExcluding (captureAccountOf model form |> Option.bind (fun a -> a.YnabAccountId)) model
-        CurrentAccount = (match form.Target with Some (BookAsTransfer a) -> Some a | _ -> None)
+        Accounts =
+            transferTargetsExcluding (captureAccountOf model form |> Option.bind (fun a -> a.YnabAccountId)) model
+            |> List.map CategoryPicker.pickerAccountOfYnab
+        CurrentAccount = (match form.Target with Some (BookAsTransfer (YnabAccountId a)) -> Some a | _ -> None)
         AccountsLoad = transferTargetsLoadState model.TransferTargets
         OnSelect = fun choice -> capturePickerMsg choice |> Option.iter dispatch
         OnClose = fun () -> dispatch CloseCapturePicker }

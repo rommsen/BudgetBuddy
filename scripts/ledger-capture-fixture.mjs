@@ -75,6 +75,14 @@ export async function mockCapture(page, { catchAll = true } = {}) {
       ],
     })
   );
+  // ledger-pjqs6: die Sicht „Übertragsziele“ des Split-Editors, mit Kassenbuch-Konto-Id.
+  await page.route("**/api/LedgerApi/getTransferTargets", (r) =>
+    json(r, [
+      { AccountId: { LedgerAccountId: GIRO }, Name: "Girokonto", Balance: { Amount: 0, Currency: "EUR" }, YnabAccountId: ynab(GIRO_Y) },
+      { AccountId: { LedgerAccountId: BAR }, Name: "Bar", Balance: { Amount: 0, Currency: "EUR" }, YnabAccountId: ynab(BAR_Y) },
+      { AccountId: { LedgerAccountId: TAGESGELD }, Name: "Tagesgeld ING", Balance: { Amount: 0, Currency: "EUR" }, YnabAccountId: ynab(TAGESGELD_Y) },
+    ])
+  );
   // ledger-sre0f: jede Vorlage trägt ihr Memo (Pflichtfeld), die Chips gelten je Konto.
   const chip = (accountId, payee, amount, target, memo = null) => ({
     AccountId: accountId,

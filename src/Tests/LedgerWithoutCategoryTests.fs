@@ -21,7 +21,7 @@ let private accountOf (n: int) = LedgerAccountId (accountGuid n)
 let private entryGuid (n: int) = Guid.Parse $"5a5a5a5a-0000-7000-8000-0000000002{n:D2}"
 let private entryIdOf (n: int) = EntryId (entryGuid n)
 let private ynabCategory (n: int) = YnabCategoryId (Guid.Parse $"5a5a5a5a-0000-7000-8000-0000000003{n:D2}")
-let private ynabAccount (n: int) = YnabAccountId (Guid.Parse $"5a5a5a5a-0000-7000-8000-0000000004{n:D2}")
+let private splitTargetAccount (n: int) = LedgerAccountId (Guid.Parse $"5a5a5a5a-0000-7000-8000-0000000004{n:D2}")
 /// Ein Übertragsziel als Kassenbuch-Konto (ADR 0118).
 let private transferTarget (n: int) = LedgerAccountId (Guid.Parse $"5a5a5a5a-0000-7000-8000-0000000005{n:D2}")
 
@@ -54,7 +54,7 @@ let private split (target: SplitTarget) (amount: decimal) : TransactionSplit =
     { Target = target; Amount = eur amount; Memo = None }
 
 let private toCategory (n: int) = ToCategory (ynabCategory n, $"Kategorie {n} Sqk")
-let private toTransfer (n: int) = ToTransfer (ynabAccount n, $"Konto {n} Sqk")
+let private toTransfer (n: int) = ToTransfer (splitTargetAccount n, $"Konto {n} Sqk")
 
 let private append (n: int) (p: EntryObservedInYnabPayload) : unit =
     appendAndApply [ observedEvent n p ] |> Async.RunSynchronously
@@ -126,8 +126,8 @@ let domainTests =
                     split (toTransfer 2) -1m
                     split (toCategory 1) -4m
                     split Uncategorized -1m ]
-            let (YnabAccountId a1) = ynabAccount 1
-            let (YnabAccountId a2) = ynabAccount 2
+            let (LedgerAccountId a1) = splitTargetAccount 1
+            let (LedgerAccountId a2) = splitTargetAccount 2
             Expect.equal (splitTransferAccountIds e) [ a1; a2 ] "genau die zwei verschiedenen Zielkonten"
 
         testCase "splitTransferAccountIds ist leer ohne ToTransfer-Zeile" <| fun () ->
@@ -205,7 +205,7 @@ let persistenceTests =
         testCase "ledger_entry_split_transfers: eine Zeile je Zielkonto, keine Dublette; rebuildSplitIndexes baut sie neu" <| fun () ->
             let acc = freshAccount 2
             append 11 (splitPayload acc 11 [ split (toTransfer 5) -3m; split (toTransfer 5) -2m; split Uncategorized -1m ])
-            let (YnabAccountId a) = ynabAccount 5
+            let (LedgerAccountId a) = splitTargetAccount 5
             let count () =
                 Convert.ToInt32(scalar "SELECT COUNT(*) FROM ledger_entry_split_transfers WHERE entry_id = @id" (entryGuid 11))
             Expect.equal (count ()) 1 "genau eine Zeile trotz zwei ToTransfer-Zeilen auf dasselbe Konto"

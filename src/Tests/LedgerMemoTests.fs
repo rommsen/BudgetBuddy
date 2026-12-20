@@ -342,7 +342,7 @@ let historyTests =
 
         testCase "eine Übertrag-Zeile nennt das Konto, eine offene Zeile ihren Betrag" <| fun () ->
             let transfer =
-                { Target = ToTransfer (YnabAccountId (Guid.NewGuid()), "Sparkonto"); Amount = eur -10.00m; Memo = None }
+                { Target = ToTransfer (LedgerAccountId (Guid.NewGuid()), "Sparkonto"); Amount = eur -10.00m; Memo = None }
             let open' = { Target = Uncategorized; Amount = eur -2.00m; Memo = None }
             let line = ReadModel.describe (recategorized [] [ transfer; open' ])
             Expect.stringContains line "Übertrag Sparkonto -10,00 EUR" "Übertrag"

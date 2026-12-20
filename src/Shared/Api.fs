@@ -288,8 +288,14 @@ type LedgerApi = {
     /// Die Kontenwahl (ledger-a7k4t, ADR 0111 Punkt 11): die offenen gespiegelten Konten aus
     /// `ledger_accounts` in der Folge von YNABs Kontenliste beim letzten Spiegel-Lauf, mit dem Stand aus dem
     /// Kassenbuch, ohne YNAB-Aufruf. Jedes gilt als
-    /// Budget-Konto (`OnBudget` wahr). Übertragsziele, „Neue Buchung“ und die ING-Kontenauswahl lesen sie.
+    /// Budget-Konto (`OnBudget` wahr). Der Übertrag im Detail, „Neue Buchung“ und die ING-Kontenauswahl lesen sie;
+    /// der Split-Editor liest `getTransferTargets` (ledger-pjqs6).
     getBudgetAccounts: unit -> Async<Result<YnabAccount list, string>>
+
+    /// Die Sicht „Übertragsziele“ (ledger-pjqs6, ADR 0118): die offenen gespiegelten Konten im Budget aus
+    /// `ledger_accounts`, in derselben Reihenfolge wie `getBudgetAccounts`, je mit Kassenbuch-Konto-Id, Name und Stand.
+    /// Der Split-Editor wählt sein Ziel daraus.
+    getTransferTargets: unit -> Async<TransferTargetView list>
 
     /// One booking as the Kassenbuch shows it (ledger-pafkp), None for an unknown id. The client
     /// reloads a single booking with it (refresh after a change, a jump from the budget, the

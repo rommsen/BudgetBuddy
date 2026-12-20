@@ -848,6 +848,9 @@ let ledgerApi : LedgerApi = {
     // Die Kontenwahl aus `ledger_accounts`, ohne YNAB-Aufruf (ledger-a7k4t, ADR 0111 Punkt 11).
     getBudgetAccounts = fun () -> Ledger.QueryHandlers.getBudgetAccounts ()
 
+    // Die Sicht „Übertragsziele“ für den Split-Editor (ledger-pjqs6, ADR 0118).
+    getTransferTargets = fun () -> Ledger.QueryHandlers.getTransferTargets ()
+
     getLedgerEntry = Ledger.QueryHandlers.getLedgerEntry
 
     getReviewQueue = Ledger.QueryHandlers.getReviewQueue

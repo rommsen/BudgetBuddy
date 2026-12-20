@@ -1715,8 +1715,9 @@ let private loadTransferPartner (entry: Entry) : Async<Entry option> =
 
 /// Plant die Gegenbuchungen der Übertragszeilen beim Speichern einer Aufteilung (ledger-s2f8v,
 /// `splitCounterpartEvents`). Abgelehnt, ohne Ereignis: zu einer alten Übertragszeile kennt BB keine lebende Gegenbuchung
-/// (`splitCounterpartUnknownReason`), ein neues Zeilenziel ist unbekannt, geschlossen oder das eigene Konto
-/// (`Validation.checkTransferTargetInLedger`, die festen Sätze wie beim Übertrag), oder eine Gegenbuchung, an der ein
+/// (`splitCounterpartUnknownReason`), ein neues Zeilenziel (Kassenbuch-Konto, ledger-pjqs6) ist unbekannt, geschlossen,
+/// BB-eigen (bis ledger-fb961) oder das eigene Konto (`Validation.checkSplitTransferTargetInLedger`, die festen Sätze wie
+/// beim Übertrag), oder eine Gegenbuchung, an der ein
 /// Ereignis stünde, ist zurückgehalten oder zusammengelegt (`groupMemberLockReason`, die Sätze
 /// `splitCounterpart…`).
 let private planSplitCounterparts
@@ -1740,16 +1741,12 @@ let private planSplitCounterparts
                 match accounts |> List.tryFind (fun a -> a.Id = entry.AccountId) with
                 | Some account -> account
                 | None -> invalidOp $"Kein Kassenbuch-Konto {entry.AccountId} für die aufgeteilte Buchung {entry.Id}"
-            let ownYnab =
-                match own.Link with
-                | YnabMirrored id -> Some id
-                | BbOwned -> None
             let checkedTargets =
                 splitTransferLines lines
                 |> List.map fst
                 |> List.distinct
                 |> List.map (fun target ->
-                    target, Server.Validation.checkTransferTargetInLedger accounts ownYnab target)
+                    target, Server.Validation.checkSplitTransferTargetInLedger accounts own.Id target)
             match checkedTargets |> List.tryPick (fun (_, r) -> match r with Error e -> Some e | Ok _ -> None) with
             | Some reason -> return Error reason
             | None ->
@@ -2229,7 +2226,8 @@ let private splitCounterpartMemoEvents (now: DateTime) (entry: Entry) (newMemo: 
                 let targets =
                     splitTransferLines entry.Splits
                     |> List.choose (fun (target, _) ->
-                        ledgerAccountOfYnab accounts target
+                        accounts
+                        |> List.tryFind (fun a -> a.Id = target)
                         |> Option.map (fun a -> target, { Account = a.Id; AccountName = a.Name }))
                     |> Map.ofList
                 let complete = splitTransferLines entry.Splits |> List.forall (fun (target, _) -> targets.ContainsKey target)

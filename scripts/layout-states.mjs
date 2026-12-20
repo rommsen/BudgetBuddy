@@ -86,6 +86,13 @@ async function mockApp(page) {
       ],
     })
   );
+  // ledger-pjqs6: der Split-Editor liest die Sicht „Übertragsziele“ mit der Kassenbuch-Konto-Id.
+  await page.route("**/api/LedgerApi/getTransferTargets", (r) =>
+    json(r, [
+      { AccountId: { LedgerAccountId: fixtureGuid(7101) }, Name: "Tagesgeld", Balance: eur(0), YnabAccountId: { YnabAccountId: fixtureGuid(7001) } },
+      { AccountId: { LedgerAccountId: fixtureGuid(7102) }, Name: "Bargeld", Balance: eur(0), YnabAccountId: { YnabAccountId: fixtureGuid(7002) } },
+    ])
+  );
 }
 
 // ============================================================

@@ -222,11 +222,7 @@ module ReadModel =
     /// (seit dem Bau noch nicht gespiegelt) dahinter in der Folge von `accounts` (nach Name). Mit dem Stand aus dem
     /// Kassenbuch. `OnBudget` kommt aus der Budget-Achse des Kontos (ADR 0117 Punkt 1). Ein BB-eigenes Konto hat keine
     /// YNAB-Konto-Id und fehlt. Rein.
-    let budgetAccountsOf
-        (accounts: LedgerAccount list)
-        (positions: Map<LedgerAccountId, int>)
-        (balances: Map<Guid, Money>)
-        : YnabAccount list =
+    let private openInListOrder (accounts: LedgerAccount list) (positions: Map<LedgerAccountId, int>) : LedgerAccount list =
         accounts
         |> List.filter (fun a -> not a.Closed)
         // `List.sortBy` ist stabil: Konten ohne Stelle behalten die Namensfolge.
@@ -234,17 +230,42 @@ module ReadModel =
             match Map.tryFind a.Id positions with
             | Some position -> 0, position
             | None -> 1, 0)
+
+    let private balanceOf (balances: Map<Guid, Money>) (LedgerAccountId id) : Money =
+        balances |> Map.tryFind id |> Option.defaultValue { Amount = 0m; Currency = "EUR" }
+
+    let budgetAccountsOf
+        (accounts: LedgerAccount list)
+        (positions: Map<LedgerAccountId, int>)
+        (balances: Map<Guid, Money>)
+        : YnabAccount list =
+        openInListOrder accounts positions
         |> List.choose (fun a ->
             match a.Link with
             | YnabMirrored ynabId ->
-                let (LedgerAccountId id) = a.Id
                 Some {
                     Id = ynabId
                     Name = a.Name
-                    Balance = balances |> Map.tryFind id |> Option.defaultValue { Amount = 0m; Currency = "EUR" }
+                    Balance = balanceOf balances a.Id
                     OnBudget = a.BudgetAxis = InBudget
                     Closed = false
                 }
+            | BbOwned -> None)
+
+    /// Die Sicht „Übertragsziele“ (`getTransferTargets`, ledger-pjqs6, ADR 0118): die offenen gespiegelten Konten im
+    /// Budget, in derselben Folge wie `budgetAccountsOf`, je mit Kassenbuch-Konto-Id, Name und Stand. Ein BB-eigenes
+    /// Konto fehlt bis ledger-zhcmq. Rein.
+    let transferTargetsOf
+        (accounts: LedgerAccount list)
+        (positions: Map<LedgerAccountId, int>)
+        (balances: Map<Guid, Money>)
+        : TransferTargetView list =
+        openInListOrder accounts positions
+        |> List.filter (fun a -> a.BudgetAxis = InBudget)
+        |> List.choose (fun a ->
+            match a.Link with
+            | YnabMirrored ynabId ->
+                Some { AccountId = a.Id; Name = a.Name; Balance = balanceOf balances a.Id; YnabAccountId = Some ynabId }
             | BbOwned -> None)
 
     // --- Die Sprache der Historie ---
@@ -948,7 +969,7 @@ let getBankComparison () : Async<BankComparisonView list> =
         return bankComparisons "EUR" (accounts |> List.map (fun a -> a.Id)) bankBalances inputs
     }
 
-/// Die Kontenwahl für Übertragsziele, „Neue Buchung“ und die ING-Kontenauswahl (ledger-a7k4t, ADR 0111 Punkt 11): die
+/// Die Kontenwahl für den Übertrag im Detail, „Neue Buchung“ und die ING-Kontenauswahl (ledger-a7k4t, ADR 0111 Punkt 11): die
 /// offenen gespiegelten Konten aus `ledger_accounts` in der Folge von YNABs Kontenliste (`ynab_position`, ohne Stelle
 /// dahinter nach Name), mit dem Stand aus dem Kassenbuch, ohne YNAB-Aufruf.
 /// Immer `Ok`; der Vertrag in `Shared.Api` behält das `Result`, damit Client und Fixtures unverändert bleiben.
@@ -958,6 +979,16 @@ let getBudgetAccounts () : Async<Result<YnabAccount list, string>> =
         let! balances = loadBalancesByAccount ()
         let! positions = Ledger.Persistence.loadYnabPositions ()
         return Ok (ReadModel.budgetAccountsOf accounts positions balances)
+    }
+
+/// Die Sicht „Übertragsziele“ für den Split-Editor (ledger-pjqs6, ADR 0118): aus `ledger_accounts` wie
+/// `getBudgetAccounts`, nur die Konten im Budget, mit der Kassenbuch-Konto-Id.
+let getTransferTargets () : Async<TransferTargetView list> =
+    async {
+        let! accounts = Ledger.Persistence.loadAccounts ()
+        let! balances = loadBalancesByAccount ()
+        let! positions = Ledger.Persistence.loadYnabPositions ()
+        return ReadModel.transferTargetsOf accounts positions balances
     }
 
 /// Die Historie einer Buchung, aelteste Zeile zuerst. Das ist die eine Stelle, an der
