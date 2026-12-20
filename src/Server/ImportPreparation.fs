@@ -1,6 +1,6 @@
 /// Das Vorbereiten abgerufener Umsätze für das Kassenbuch (banking-import-h71zn, ADR 0119): `import_id` und Memo nach
 /// dem Schema der Quelle, der Payee mit Vorrang der Regel und der Filter auf Umsätze nach dem Berliner Tag. Bis
-/// banking-import-h71zn lag das in `YnabClient` (`prepareTransactions`, `buildTransactionRequest`,
+/// banking-import-h71zn lag das im YNAB-Client (`prepareTransactions`, `buildTransactionRequest`,
 /// `buildMemoWithReference`); die Werte sind unverändert. Rein.
 module Server.ImportPreparation
 

@@ -1,15 +1,12 @@
 # Integration Test Scripts
 
-This directory contains F# scripts for manually testing the YNAB and Comdirect integrations without needing the full UI.
+This directory contains F# scripts for manually testing the Comdirect integration without needing the full UI. The YNAB test script `test-ynab.fsx` was removed with the YNAB integration (ynab-sync-h9s8f, ADR 0119).
 
 ## Setup
 
 1. **Copy `.env.example` to `.env`** in the project root
 2. **Fill in your credentials** in `.env`:
    ```bash
-   # YNAB API
-   YNAB_TOKEN=your-personal-access-token-here
-
    # Comdirect API
    COMDIRECT_CLIENT_ID=your-client-id
    COMDIRECT_CLIENT_SECRET=your-client-secret
@@ -19,50 +16,6 @@ This directory contains F# scripts for manually testing the YNAB and Comdirect i
    ```
 
 ## Available Scripts
-
-### `test-ynab.fsx` - YNAB API Test
-
-Tests the complete YNAB integration:
-- Loads token from `.env`
-- Fetches all budgets
-- Fetches budget details (accounts + categories)
-- Validates token
-
-**Usage:**
-```bash
-dotnet fsi scripts/test-ynab.fsx
-```
-
-**Expected Output:**
-```
-===================================================
-YNAB API Integration Test
-===================================================
-
-Test 1: Fetching budgets...
-✅ SUCCESS: Found 2 budget(s)
-   - My Budget (ID: budget-123)
-   - Test Budget (ID: budget-456)
-
-Test 2: Fetching details for budget 'My Budget'...
-✅ SUCCESS: Budget details loaded
-   Budget: My Budget
-   Accounts: 3
-      - Checking Account: 1250.50 EUR
-      - Savings Account: 5000.00 EUR
-      - Credit Card: -250.00 EUR
-   Categories: 25
-      [Essential Expenses]
-         - Rent
-         - Groceries
-      [Fun Money]
-         - Entertainment
-         - Dining Out
-
-===================================================
-ALL TESTS PASSED ✅
-===================================================
-```
 
 ### `test-comdirect.fsx` - Comdirect OAuth Test
 
@@ -132,7 +85,6 @@ ALL TESTS PASSED ✅
 ## Automated Integration Tests
 
 In addition to these manual scripts, there are also automated integration tests in `src/Tests/`:
-- `YnabIntegrationTests.fs` - Automated YNAB API tests (skipped if no `.env`)
 - `ComdirectIntegrationTests.fs` - Automated Comdirect tests (limited, skipped if no `.env`)
 
 **Run with:**
@@ -175,13 +127,6 @@ Gesamtlauf bleibt grün. Dasselbe Muster nutzen die browsergebundenen Tests in
 
 ## Troubleshooting
 
-### YNAB Token Issues
-- **401 Unauthorized**: Your token is invalid or expired
-  - Generate a new token at https://app.youneedabudget.com/settings/developer
-  - Copy it to `.env` as `YNAB_TOKEN`
-
-- **Network errors**: Check your internet connection
-
 ### Comdirect OAuth Issues
 - **401 Unauthorized / Invalid Credentials**:
   - Double-check your username and password in `.env`
@@ -201,9 +146,6 @@ Your `.env` file should look like this:
 ```bash
 # Tailscale (for deployment)
 TS_AUTHKEY=tskey-auth-XXXX-XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
-
-# YNAB API - get from https://app.youneedabudget.com/settings/developer
-YNAB_TOKEN=your-personal-access-token-here
 
 # Comdirect API - OAuth credentials
 COMDIRECT_CLIENT_ID=your-client-id

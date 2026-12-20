@@ -1,14 +1,11 @@
 module LedgerReviewMarkBatchTests
 
-// "Geprüft" für eine ganze Auswahl, ein Sammel-PATCH (ledger-nhwrt, ADR 0050).
+// "Geprüft" für eine ganze Auswahl (bis ledger-cmd1j ein Sammel-PATCH an YNAB; ledger-nhwrt, ADR 0050).
 //
 //  * Befehle gegen In-Memory-SQLite (Gruppe `TestGroups.InMemoryDb`, Schema-Init je Testfall), seit ledger-cmd1j
 //    ohne Rückschreibung nach YNAB (ADR 0119);
-//  * der PATCH an YNAB gegen einen Fake-`HttpMessageHandler` (kein echter Aufruf).
 
 open System
-open System.Net
-open System.Net.Http
 
 // CRITICAL: Testmodus setzen, BEVOR das Persistence-Modul initialisiert wird.
 do Environment.SetEnvironmentVariable("USE_MEMORY_DB", "true")
@@ -19,7 +16,6 @@ open Ledger.Events
 open Ledger.Domain
 open Ledger.Persistence
 open Ledger.CommandHandlers
-open Server.YnabClient
 
 let private eur (amount: decimal) = { Amount = amount; Currency = "EUR" }
 let private at = DateTime(2026, 10, 19, 10, 0, 0, DateTimeKind.Utc)
@@ -268,87 +264,6 @@ let batchCommandTests =
             Expect.equal ((entryOf b).Approved, (entryOf b).Cleared) (false, Cleared) "false, Cleared"
             Expect.equal ((entryOf c).Approved, (entryOf c).Cleared) (false, Reconciled) "Reconciled bleibt"
             Expect.equal (eventTypesOf d) [ "EntryObservedInYnab" ] "NoChange ohne Ereignis"
-    ]
-
-// ============================================
-// PATCH an YNAB (Fake-Handler, kein echter Aufruf)
-// ============================================
-
-type private FakeHandler(status: HttpStatusCode, responseBody: string) =
-    inherit HttpMessageHandler()
-    member val Method : HttpMethod = null with get, set
-    member val Url : string = "" with get, set
-    member val Body : string = "" with get, set
-    member val CallCount = 0 with get, set
-    override this.SendAsync(request: HttpRequestMessage, _ct: Threading.CancellationToken) =
-        task {
-            this.CallCount <- this.CallCount + 1
-            this.Method <- request.Method
-            this.Url <- request.RequestUri.ToString()
-            let! body = request.Content.ReadAsStringAsync()
-            this.Body <- body
-            return new HttpResponseMessage(status, Content = new StringContent(responseBody))
-        }
-
-let private items : ReviewMarkBatchItem list = [
-    { YnabTransactionId = "tx-1"; Approved = true; Cleared = Some SendCleared }
-    { YnabTransactionId = "tx-2"; Approved = true; Cleared = None }
-]
-
-let private sendWith (status: HttpStatusCode) (responseBody: string) =
-    let handler = new FakeHandler(status, responseBody)
-    use client = new HttpClient(handler)
-    let result = sendReviewMarkBatch client (YnabBudgetId "budget-1") items |> Async.RunSynchronously
-    handler, result
-
-[<Tests>]
-let batchYnabClientTests =
-    testList "YnabClient Prüfvermerk-Sammel-PATCH (Fake-Handler)" [
-
-        testCase "Methode, Pfad und Body: PATCH auf transactions mit id je Eintrag" <| fun () ->
-            let handler, result = sendWith HttpStatusCode.OK "{\"data\":{\"transaction_ids\":[\"tx-1\",\"tx-2\"],\"server_knowledge\":1}}"
-            Expect.equal result (Ok []) "200 mit allen Ids ist Erfolg ohne Abgelehnte"
-            Expect.equal handler.CallCount 1 "genau ein Aufruf für den ganzen Stapel"
-            Expect.equal handler.Method HttpMethod.Patch "Sammel-Route ist PATCH (YNAB-OpenAPI updateTransactions)"
-            Expect.stringEnds handler.Url "/budgets/budget-1/transactions" "Pfad ohne Transaction-Id"
-            let parsed =
-                Thoth.Json.Net.Decode.fromString
-                    (Thoth.Json.Net.Decode.field "transactions" (Thoth.Json.Net.Decode.list (Thoth.Json.Net.Decode.keyValuePairs Thoth.Json.Net.Decode.value)))
-                    handler.Body
-            match parsed with
-            | Ok [ first; second ] ->
-                Expect.equal (first |> List.map fst |> List.sort) [ "approved"; "cleared"; "id" ] "Felder mit cleared"
-                Expect.equal (second |> List.map fst |> List.sort) [ "approved"; "id" ] "ohne cleared nur id und approved"
-            | other -> failtest $"zwei Einträge erwartet, war {other}"
-            Expect.stringContains handler.Body "\"cleared\": \"cleared\"" "cleared geht als cleared hinaus"
-            Expect.isFalse (handler.Body.Contains "reconciled") "nie reconciled"
-
-        testCase "eine in transaction_ids fehlende Buchung gilt als nicht gespeichert" <| fun () ->
-            let _, result = sendWith HttpStatusCode.OK "{\"data\":{\"transaction_ids\":[\"tx-1\"],\"server_knowledge\":1}}"
-            Expect.equal result (Ok [ "tx-2" ]) "nur tx-2 fehlt"
-
-        testCase "nennt die Antwort keine Ids, gilt der Stapel als gespeichert" <| fun () ->
-            let _, result = sendWith HttpStatusCode.OK "{}"
-            Expect.equal result (Ok []) "nichts als abgelehnt benannt"
-
-        testCase "Fehlerzuordnung 400, 401, 429 und ein Netzfehler" <| fun () ->
-            let result status = sendWith status "{}" |> snd
-            match result HttpStatusCode.BadRequest with
-            | Error (YnabError.InvalidResponse _) -> ()
-            | other -> failtest $"400: {other}"
-            match result HttpStatusCode.Unauthorized with
-            | Error (YnabError.Unauthorized _) -> ()
-            | other -> failtest $"401: {other}"
-            match result (enum<HttpStatusCode> 429) with
-            | Error (YnabError.RateLimitExceeded _) -> ()
-            | other -> failtest $"429: {other}"
-            let handler =
-                { new HttpMessageHandler() with
-                    member _.SendAsync(_, _) = raise (HttpRequestException "kaputt") }
-            use client = new HttpClient(handler)
-            match sendReviewMarkBatch client (YnabBudgetId "b") items |> Async.RunSynchronously with
-            | Error (YnabError.NetworkError _) -> ()
-            | other -> failtest $"erwartet Netzfehler, war {other}"
     ]
 
 // ============================================

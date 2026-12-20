@@ -32,8 +32,8 @@ type TransactionId = TransactionId of string
 // Import ID Utilities (for YNAB duplicate detection)
 // ============================================
 
-/// Import ID prefix used for YNAB transactions to prevent duplicates.
-/// MUST be used in both YnabClient (generation) and DuplicateDetection (matching).
+/// Präfix der BB-eigenen `import_id` (Comdirect-Import, Barbuchung; bis ynab-sync-h9s8f auch der Schlüssel gegen
+/// Dubletten in YNAB). Erzeugt über `generateImportId`, gelesen von `matchesImportId` und `Ledger.Domain.isBbOwnImportId`.
 [<Literal>]
 let ImportIdPrefix = "BB"
 
@@ -62,10 +62,6 @@ type RuleId = RuleId of Guid
 /// Purpose: Tracks state across async TAN flow and multi-step sync process.
 type SyncSessionId = SyncSessionId of Guid
 
-/// YNAB budget identifier (YNAB uses string IDs for budgets).
-/// Purpose: Type-safe reference to YNAB budgets, prevents ID type confusion.
-type YnabBudgetId = YnabBudgetId of string
-
 /// YNAB account identifier.
 /// Purpose: Identifies target account for transaction imports.
 type YnabAccountId = YnabAccountId of Guid
@@ -73,10 +69,6 @@ type YnabAccountId = YnabAccountId of Guid
 /// YNAB category identifier.
 /// Purpose: Maps transactions to budget categories during categorization.
 type YnabCategoryId = YnabCategoryId of Guid
-
-/// YNAB payee identifier.
-/// Purpose: Identifies payees for transaction editing and autocomplete.
-type YnabPayeeId = YnabPayeeId of Guid
 
 // ============================================
 // Bank Transaction (from Comdirect)
@@ -408,11 +400,6 @@ type RuleChange = {
 // YNAB Types
 // ============================================
 
-type YnabBudget = {
-    Id: YnabBudgetId
-    Name: string
-}
-
 type YnabAccount = {
     Id: YnabAccountId
     Name: string
@@ -466,36 +453,6 @@ let withoutInternalCategories (categories: YnabCategory list) : YnabCategory lis
     categories
     |> List.filter (fun c ->
         c.GroupName <> internalMasterGroupName || c.Name = readyToAssignCategoryName)
-
-/// YNAB payee for transaction assignment.
-/// Purpose: Used in payee dropdown for transaction editing.
-type YnabPayee = {
-    Id: YnabPayeeId
-    Name: string
-    /// If set, this payee is a transfer payee to the specified account.
-    TransferAccountId: YnabAccountId option
-}
-
-type YnabBudgetWithAccounts = {
-    Budget: YnabBudget
-    Accounts: YnabAccount list
-    Categories: YnabCategory list
-}
-
-/// Represents an existing transaction in YNAB (for duplicate detection)
-type YnabTransaction = {
-    Id: string
-    Date: DateTime
-    Amount: Money
-    Payee: string option
-    Memo: string option
-    ImportId: string option  // Used for dedup
-    CategoryId: string option
-    CategoryName: string option
-    /// Gesetzt bei einem Übertrag (`transfer_account_id`): das Gegenkonto. Ein Übertrag mit gleichem
-    /// Betrag und Tag ±1 ist beim Import ein unsicheres Duplikat, egal welcher Payee (ADR 0093 Nachtrag).
-    TransferAccountId: YnabAccountId option
-}
 
 // ============================================
 // Sync Session

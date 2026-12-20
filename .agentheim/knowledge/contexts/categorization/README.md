@@ -1,13 +1,12 @@
 # categorization
 
 ## Purpose
-Ordnet geholten Transaktionen automatisch YNAB-Kategorien zu — über eine Regel-Engine,
+Ordnet geholten Transaktionen automatisch Kategorien aus BBs Kategorienliste zu (die Ids stammen aus der Zeit mit YNAB) — über eine Regel-Engine,
 die im Vorbeigehen wächst — und propagiert Amazon-Order-IDs über Buchungen hinweg, um
 Sammelfälle schneller entscheidbar zu machen.
 
 ## Classification
-**core** — das regelbasierte Matching ist BudgetBuddys direkte Antwort auf YNABs
-schwaches Payee-basiertes Auto-Matching.
+**core** — das regelbasierte Matching war BudgetBuddys direkte Antwort auf YNABs schwaches Payee-basiertes Auto-Matching und kategorisiert seit ADR 0119 allein.
 
 ## Actors
 - **Roman** — kategorisiert manuell, wo keine Regel greift, und erzeugt Regeln direkt aus
@@ -20,10 +19,10 @@ schwaches Payee-basiertes Auto-Matching.
 - **PatternType** — wie das Pattern matcht: `Contains | Exact | Regex`.
 - **TargetField** — worauf das Pattern matcht: `Combined | Memo | Payee`.
 - **Priority**: Reihenfolge der Regel-Anwendung; die erste passende Regel gewinnt. Höhere Zahl steht vorn. Bei gleicher Priority gewinnt die zuerst gespeicherte Regel (`ORDER BY priority DESC, rowid ASC`). Die Priority neuer Regeln vergibt der Server: niedrigste vorhandene minus 1, ohne Regel 0, auch 0 oder negativ (`Persistence.Rules.priorityBelow`, `NewRule` trägt keine). Eine neue Regel steht damit am Ende und wird nach allen älteren geprüft, aus „Neue Regel“ im Tab „Regeln“ wie aus „Regel anlegen“ an der Buchung (categorization-m47g8, Roman 2026-11-14). Die Pfeile im Tab „Regeln“ (`reorderRules`) und „Rückgängig“ nach dem Löschen (`restoreRule`) vergeben allen Regeln die Priority neu, von oben gezählt.
-- **PayeeOverride**: überschreibt den an YNAB gemeldeten Payee unabhängig von der Kategorie. Eine Regeländerung (`RuleChange`) sagt mit `PayeeOverrideChange` ausdrücklich, was geschieht: behalten, setzen oder entfernen. Die Oberfläche hat dafür kein Feld mehr (categorization-n3sxw): das Formular schickt `Keep`, eine Regel mit Override behält ihn; Engine und Speicherung bleiben.
+- **PayeeOverride**: überschreibt den Payee der gebuchten Buchung unabhängig von der Kategorie (bis banking-import-h71zn der an YNAB gemeldete). Eine Regeländerung (`RuleChange`) sagt mit `PayeeOverrideChange` ausdrücklich, was geschieht: behalten, setzen oder entfernen. Die Oberfläche hat dafür kein Feld mehr (categorization-n3sxw): das Formular schickt `Keep`, eine Regel mit Override behält ihn; Engine und Speicherung bleiben.
 - **AutoCategorized** — TransactionStatus, wenn eine Regel automatisch gegriffen hat
   (vs. **ManualCategorized** für Romans Hand-Zuordnung).
-- **Order-ID-Matching** — beim Abruf übernimmt eine neue Amazon-Buchung ohne Kategorie die Kategorie der jüngsten YNAB-Buchung mit gleicher Order-ID (`OrderIdMatcher.applySuggestions`, `SuggestedByOrderId`, `OrderIdSuggestion`). Eine Kategorie-Id aus der Historie, die keine Guid ist, überspringt den Eintrag, statt den Abruf abzubrechen (categorization-hz6vj, in banking-import-d0fey). Die Weitergabe an Buchungen derselben Bestellnummer innerhalb eines Imports (`propagateInSession`) entfiel mit der Prüfsitzung (ADR 0093).
+- **Order-ID-Matching** — beim Abruf übernimmt eine neue Amazon-Buchung ohne Kategorie die Kategorie der jüngsten Kassenbuch-Buchung mit gleicher Order-ID aus den Kandidaten der Duplikatprüfung (`buildOrderIdMap` über `DuplicateCandidate`; bis banking-import-rw1j5 aus YNAB) (`OrderIdMatcher.applySuggestions`, `SuggestedByOrderId`, `OrderIdSuggestion`). Eine Kategorie-Id aus der Historie, die keine Guid ist, überspringt den Eintrag, statt den Abruf abzubrechen (categorization-hz6vj, in banking-import-d0fey). Die Weitergabe an Buchungen derselben Bestellnummer innerhalb eines Imports (`propagateInSession`) entfiel mit der Prüfsitzung (ADR 0093).
 - **NeedsAttention** — TransactionStatus für Sammel-/Sonderfälle (Amazon, PayPal), die
   Romans Blick brauchen.
 - **ExternalLink** — Label+Url, z.B. zur Amazon-Bestellung, als Entscheidungshilfe.
@@ -39,7 +38,7 @@ schwaches Payee-basiertes Auto-Matching.
   einen Schritt an, beide zur Abrufzeit:
   - `RulesEngine.classifyTransactions`: `ByRule`, beim Regel-Treffer.
   - `OrderIdMatcher.applySuggestions`: `ByOrderIdMatch orderId`, Kategorie aus der
-    YNAB-Historie derselben Bestellung; eigener Urheber, weil weder Regel noch Roman diese
+    Kassenbuch-Historie derselben Bestellung (bis banking-import-rw1j5 aus YNAB); eigener Urheber, weil weder Regel noch Roman diese
     Buchung entschieden haben.
   Romans Entscheidungen fallen danach im Kassenbuch (Ereignisse der Entscheidungs-Familie).
 - **Available** — das Verfügbar einer Kategorie im laufenden Monat nach Berliner Kalender, als `Money option` (None = keine Zahl zeigen). Seit budgeting-h5n8x ist es BBs Zahl wie auf der Budget-Seite (`QueryHandlers.pickerFiguresWith`: nach dem Ankermonat aus BBs Kette ab dem Anker, bis einschließlich des Ankermonats mit dem Vortrag aus dem gespeicherten YNAB-Stand; BBs Soll, Aktivität aus dem Kassenbuch): eine in BB erfasste Buchung zählt sofort. Gibt es für den laufenden Monat weder Kette noch Stand oder sind sie nicht lesbar, tragen alle Kategorien `None`. Im Kategorie-Picker rechtsbündig und farbcodiert (grün >0 / rot <0 / neutral =0) hinter dem Namen, damit "passt diese Buchung hier rein" am Zuweisungspunkt entscheidbar ist. So frisch wie der letzte Kategorien-Load, kein Live-Refresh pro Zeile. „Inflow: Ready to Assign“ zeigt BBs Zu verteilen des Monats, dieselbe Zahl wie die Budget-Seite (ADR 0011).

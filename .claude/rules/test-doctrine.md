@@ -17,7 +17,7 @@ Mechanisch geprüft von: `src/Tests/RemotingPipelineTests.fs`, `src/Tests/Remoti
 
 1. Ein Test prüft beobachtbares Verhalten auf der billigsten Ebene, auf der ein Fehler im echten Code ihn rot macht. Ebenen, billig nach teuer: Domain, Decoder und Encoder pur; Validation; Befehls- und Abfrage-Handler mit In-Memory-SQLite; API-Adapter (Record-Feld aus `src/Server/Api.fs` direkt aufrufen); Client-`update` unter .NET; Browser-Wächter in `scripts/*.test.mjs`. Client-`update` unter .NET nur für Nachrichten, deren Cmd nicht `Client.Api` berührt: der Fable.Remoting-Proxy wirft unter .NET im Typinitialisierer. Mapping-Logik dafür in reine Funktionen ziehen (Vorbild `buildQuickAddRequest`), Cmds mit `Client.Api` hinter ein Lambda legen. Sichtbarkeits- und Sperrlogik aus dem View in eine reine Funktion ziehen, die View ruft sie nur auf (Vorbild `assignKeyAction`, `amountKeyAction` in `Components/Budget/Moves.fs`). Geht ein Verhalten unter .NET prüfbar, ist ein Browser-Test dafür verboten.
 2. Kein zweiter Test auf einer teureren Ebene für dasselbe Verhalten. Eine zweite Ebene nur mit eigener, benannter Aussage.
-3. Handler-Tests nach dem Kassenbuch-Muster: Ports als Funktionswerte (Vorbild `MemoProbe` in `src/Tests/LedgerMemoTests.fs`), Uhr als Parameter, Schema-Initialisierung im Testfall, eindeutige Ids (`freshAccount`). Geprüft werden Ereignisse, gelesener Zustand und ausgehende Aufrufe. Wer Logik hinter einem `*With` mit Ports zieht, listet im selben Schritt jede Stelle auf, die den Live-Port anschließt (`live*`, Einzeiler im Endpoint, `Program.fs`), und belegt jede per Verhalten oder Strukturwächter mit Gegenbeweis. Ein Satz "kein Überlebender" nennt immer die Mutantenliste und gilt nur für sie.
+3. Handler-Tests nach dem Kassenbuch-Muster: Ports als Funktionswerte (Vorbild `Probe` in `src/Tests/IngSettingsTests.fs`), Uhr als Parameter, Schema-Initialisierung im Testfall, eindeutige Ids (`freshAccount`). Geprüft werden Ereignisse, gelesener Zustand und ausgehende Aufrufe. Wer Logik hinter einem `*With` mit Ports zieht, listet im selben Schritt jede Stelle auf, die den Live-Port anschließt (`live*`, Einzeiler im Endpoint, `Program.fs`), und belegt jede per Verhalten oder Strukturwächter mit Gegenbeweis. Ein Satz "kein Überlebender" nennt immer die Mutantenliste und gilt nur für sie.
 4. Eine neue Funktion nach dem Vorbild einer bestehenden bekommt Tests für dieselben Verhaltensfälle wie die Vorlage (jede Ablehnungsregel, jede Grenze), keine Feldkopie-Tests.
 5. Browser-Wächter nur für eine Aussage, die nur der Browser treffen kann. Welche das ist, sagt eine Kennung am Anfang des Namens jedes Blatt-Tests in einer Datei mit Browser oder gestartetem Frontend, auch bei Untertests und in Schleifen erzeugten Tests; nach der Kennung folgt der Name als deutscher Satz (Punkt 19):
 
@@ -52,9 +52,9 @@ Diese Tests müssen bestehen und werden bei Änderungen am Bereich mitgezogen:
 
 10. **Pipeline:** `src/Tests/RemotingPipelineTests.fs` schickt je Remoting-Interface eine Anfrage durch den echten Host (`Server.Api.webApp()` im TestServer). Ein neues Interface braucht dort einen Aufruf. Ein Handler im `choose`, der weitergeben will, gibt `skipPipeline` zurück, nie `next ctx` (Bug 2a5c229).
 11. **Endpoint-Negativtabelle:** `src/Tests/RemotingEndpointNegativeTests.fs` hat je Remoting-Endpoint eine Zeile (ungültige Eingabe, unbekannte Id, fehlende Einrichtung). Ein neuer Endpoint braucht eine Zeile, sonst ist der Abgleich rot.
-12. **Live nur hinter Schalter:** Aufrufe gegen YNAB oder Comdirect stehen nur in Testfällen, die `RUN_INTEGRATION_TESTS` prüfen (`shouldRunIntegrationTests`), in Listen "(requires .env)". Nie mit echten Schlüsseln und falschem Passwort anmelden. `src/Tests/NetworkCallGuardTests.fs` meldet Verstöße.
+12. **Live nur hinter Schalter:** Aufrufe gegen Comdirect oder den FinTS-Dienst der ING stehen nur in Testfällen, die `RUN_INTEGRATION_TESTS` prüfen (`shouldRunIntegrationTests`), in Listen "(requires .env)". Nie mit echten Schlüsseln und falschem Passwort anmelden. `src/Tests/NetworkCallGuardTests.fs` meldet Verstöße und jeden Host von YNAB im Quelltext (seit ADR 0119 ausgebaut).
 13. **Bot-Grenzen:** `/bot/` verlangt das Bearer-Token, ist ohne Token abgeschaltet und hält Anfrage-, Betrags- und Tagesgrenzen (`src/Tests/BotApiTests.fs`, `src/Tests/BotValidationTests.fs`). Eine neue Bot-Route bekommt einen 401-Test und, wenn sie bucht, einen Grenztest.
-14. **Keine Secrets an den Client:** YNAB-Token und Comdirect-Zugangsdaten verlassen den Server nicht, auch nicht in Fehlermeldungen. Ein Endpoint, der Einstellungen liefert, bekommt einen Test, der das prüft. Vorbild: `src/Tests/SettingsSecretsTests.fs`.
+14. **Keine Secrets an den Client:** Zugangsdaten von Comdirect und ING verlassen den Server nicht, auch nicht in Fehlermeldungen. Ein Endpoint, der Einstellungen liefert, bekommt einen Test, der das prüft. Vorbild: `src/Tests/SettingsSecretsTests.fs`.
 
 ## Testdatenbank und Umgebung
 
@@ -64,7 +64,7 @@ Diese Tests müssen bestehen und werden bei Änderungen am Bereich mitgezogen:
 
 ## Property-Tests
 
-18. Keine Pflicht. FsCheck über Expectos `testProperty` nur bei einem benannten Invariant, etwa Rundläufe und Grenzen (Vorbild `src/Tests/YnabClientTests.fs`: "milliunits conversion roundtrip"; `src/Tests/ImportPreparationTests.fs`: das Memo hält die 300 Zeichen ein).
+18. Keine Pflicht. FsCheck über Expectos `testProperty` nur bei einem benannten Invariant, etwa Rundläufe und Grenzen (Vorbild `src/Tests/ImportPreparationTests.fs`: das Memo hält die 300 Zeichen ein; `src/Tests/IngCamt052Tests.fs`: zerlegte Umlaute ändern den Schlüssel nicht).
 
 ## Stil
 

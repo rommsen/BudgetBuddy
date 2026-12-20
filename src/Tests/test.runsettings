@@ -21,10 +21,9 @@
   `TZ=Europe/Berlin` erzwingt aus demselben Grund eine feste, von UTC verschiedene
   Zeitzone für den gesamten Testlauf: .NET liest `TZ` unter macOS und Linux beim
   Prozessstart (unter Windows wird die Variable ignoriert, dort gilt die
-  Systemzeitzone). Ohne das wäre der Regressionstest gegen den Kalendertag-Bug in
-  `YnabClientTests.transactionDecoderTests` (ynab-r9k4t) auf einer UTC-Maschine
-  (Docker, CI) blind: `Decode.datetimeUtc` verschiebt nur östlich von UTC, unter
-  `TZ=UTC` bliebe der alte, fehlerhafte Code unbemerkt grün.
+  Systemzeitzone). Ohne das wären Tests gegen Kalendertag-Fehler (etwa ynab-r9k4t,
+  bis ynab-sync-h9s8f im YNAB-Decoder) auf einer UTC-Maschine (Docker, CI) blind:
+  eine Verschiebung zeigt sich nur östlich von UTC.
 -->
 <RunSettings>
   <RunConfiguration>

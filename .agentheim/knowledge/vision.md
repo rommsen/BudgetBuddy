@@ -1,5 +1,7 @@
 # Vision: BudgetBuddy
 
+> **Revision 2026-12-20 (ADR 0119, ynab-sync-h9s8f).** YNAB ist ausgebaut: kein Code ruft YNAB, der Kontext `ynab-sync` ist stillgelegt, gespeicherte Ereignisse mit YNAB-Herkunft bleiben lesbar. Sätze weiter unten, die YNAB als Projektion, Spiegel, Fallback, Nachzieh-Ziel oder Ort für Reports nennen, beschreiben die Zeit bis Dezember 2026.
+>
 > **Revision 2026-12-14.** Erweitert die Vision um die **Steckbriefe**: eine Übersicht aller Verträge und
 > Finanzdinge, verankert an der Kategorie, als eigener Kontext `factsheets` und fünfter Ort (ADR 0116). Die Idee
 > begann als eigenes Projekt „ContractBuddy“ und gehört zu BB, weil die Kategorien fast 1:1 die Verträge sind. Alles
@@ -26,19 +28,18 @@
 
 ## Purpose
 BudgetBuddy wird das **führende System für unsere Finanzen**, Fähigkeit für Fähigkeit.
-YNAB bleibt so lange Projektion und Fallback, wie BudgetBuddy eine Fähigkeit noch nicht
-hat. Die Richtung ist, YNAB perspektivisch nicht mehr zu brauchen. Der Kern ist ein
+YNAB war bis Dezember 2026 Projektion und Fallback, solange BudgetBuddy eine Fähigkeit noch nicht hatte; seit ADR 0119 ist es ausgebaut, BB führt jede Fähigkeit allein. Der Kern ist ein
 eigenes, dauerhaftes **Kassenbuch** über alle Konten, mit einer Historie, die wirklich
 auditierbar ist: jede Änderung an einer Buchung ist nachvollziehbar nach Zeitpunkt und
-Herkunft (BB-Regel, Roman in BB, Roman in YNAB, Bank-Import).
+Herkunft (BB-Regel, Roman in BB, Bank-Import; bis Dezember 2026 auch Roman in YNAB und YNAB-Spiegel, in der Historie weiter lesbar).
 
-Kassenbuch und Budget stehen und werden benutzt: Spiegel, Prüfvermerk, Kategorie ändern,
+Kassenbuch und Budget stehen und werden benutzt: Prüfvermerk, Kategorie ändern,
 Splits, Lena fragen, Memo, Targets anwenden, Geld verschieben, Budget-Historie. Beides folgt
-demselben Muster (**BB entscheidet, YNAB wird nachgezogen**).
+demselben Muster (**BB entscheidet**; bis Dezember 2026 wurde YNAB nachgezogen).
 
 Das nächste Ziel ist, **95 % des Alltags in BB** zu erledigen, und zwar in einem Produkt
 **aus einer Hand**. BB ist Stück für Stück gewachsen (Sync, Regeln, Quick Add, Kassenbuch,
-Budget), und das sieht man. YNAB bleibt Spiegel und Ort für Reports, bis BB sie hat.
+Budget), und das sieht man. Spiegel und Reports in YNAB gibt es seit ADR 0119 nicht mehr.
 
 Gebaut von und für Roman als Daily Driver (Frau nutzt mit). Leitprinzip unverändert:
 **fertiges Tool, kein Hobby-Projekt. Was nicht real gebraucht wird, fliegt raus.**
@@ -221,8 +222,7 @@ dass Roman ein Portal oder Check24 öffnet.
   zweite Pflege von Kosten und Rhythmus neben dem Target, keine Erkennung wiederkehrender Abbuchungen.
 
 ### Die Scope-Formel (erweitert 2026-10-25)
-**In-Scope = eine Fähigkeit, die heute in YNAB liegt, nach BB holen, so dass BB sie führt
-und YNAB nachgezogen wird. Oder eine Fähigkeit, die YNAB nicht hat und die das Kassenbuch
+**In-Scope = eine Fähigkeit, die bis Dezember 2026 in YNAB lag, in BB führen (nachgezogen wird YNAB seit ADR 0119 nicht mehr). Oder eine Fähigkeit, die YNAB nicht hat und die das Kassenbuch
 oder das Budget braucht, weil Roman sie heute im Kopf, von Hand oder in Excel löst.**
 Non-Goal = eine Fähigkeit nachbauen, für die es weder einen YNAB-Ablöse-Grund noch einen
 gelebten Behelf gibt.

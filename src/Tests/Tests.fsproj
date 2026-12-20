@@ -42,8 +42,6 @@
     <Compile Include="StructureGuardTests.fs" />
     <Compile Include="EncryptionTests.fs" />
     <Compile Include="PersistenceTypeConversionTests.fs" />
-    <Compile Include="YnabClientTests.fs" />
-    <Compile Include="YnabIntegrationTests.fs" />
     <Compile Include="ComdirectClientTests.fs" />
     <Compile Include="ComdirectDecoderTests.fs" />
     <Compile Include="IngCamt052Tests.fs" />
@@ -79,7 +77,6 @@
     <Compile Include="TargetCheckQueryTests.fs" />
     <Compile Include="UnderfundedTests.fs" />
     <Compile Include="SplitTransactionTests.fs" />
-    <Compile Include="SplitPushTests.fs" />
     <Compile Include="ValidationTests.fs" />
     <Compile Include="RoutingTests.fs" />
     <Compile Include="CorsTests.fs" />
@@ -136,8 +133,6 @@
     <Compile Include="BotApiTests.fs" />
     <Compile Include="CategoryLayoutFixture.fs" />
     <Compile Include="FactsheetFixture.fs" />
-    <Compile Include="YnabTargetTests.fs" />
-    <Compile Include="WithoutYnabSwitchTests.fs" />
     <Compile Include="CategoryAdminTests.fs" />
     <Compile Include="CategoryLayoutTests.fs" />
     <Compile Include="CategoryGroupLayoutTests.fs" />

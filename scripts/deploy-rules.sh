@@ -3,12 +3,16 @@
 # deploy-rules.sh - Import rules from rules.yml to the live Docker database
 #
 # Usage:
-#   ./scripts/deploy-rules.sh "Budget Name"           # Add new rules
-#   ./scripts/deploy-rules.sh "Budget Name" --clear   # Clear all and reimport
-#   ./scripts/deploy-rules.sh --list                  # List available budgets
+#   ./scripts/deploy-rules.sh            # Add new rules
+#   ./scripts/deploy-rules.sh --clear    # Clear all and reimport
+#   ./scripts/deploy-rules.sh --list     # List BB's categories
+#
+# Categories are matched against BB's category list in the database. Until
+# ynab-sync-h9s8f they came from YNAB and the script needed a budget name and
+# YNAB_TOKEN (ADR 0119).
 #
 # Prerequisites:
-#   - .env file with YNAB_TOKEN in project root
+#   - rules.yml in project root
 #   - Docker container running (will be stopped/started automatically)
 #   - Volume mounted at ~/my_apps/budgetbuddy/
 #
@@ -40,29 +44,22 @@ log_error() {
 
 # Show usage
 usage() {
-    echo "Usage: $0 <budget-name> [--clear]"
+    echo "Usage: $0 [--clear]"
     echo "       $0 --list"
     echo ""
     echo "Options:"
-    echo "  <budget-name>   Name of the YNAB budget to use"
     echo "  --clear         Delete all existing rules before import"
-    echo "  --list          List available YNAB budgets"
+    echo "  --list          List BB's categories"
     echo "  --help          Show this help message"
     echo ""
     echo "Examples:"
-    echo "  $0 'My Budget'           # Add new rules only"
-    echo "  $0 'My Budget' --clear   # Clear all rules and reimport"
-    echo "  $0 --list                # Show available budgets"
+    echo "  $0           # Add new rules only"
+    echo "  $0 --clear   # Clear all rules and reimport"
+    echo "  $0 --list    # Show BB's categories"
 }
 
 # Check prerequisites
 check_prerequisites() {
-    if [[ ! -f "$PROJECT_DIR/.env" ]]; then
-        log_error ".env file not found in $PROJECT_DIR"
-        log_error "Please create .env with YNAB_TOKEN=your-token"
-        exit 1
-    fi
-
     if [[ ! -f "$PROJECT_DIR/rules.yml" ]]; then
         log_error "rules.yml not found in $PROJECT_DIR"
         exit 1
@@ -119,27 +116,25 @@ start_app() {
 
 # Run the import script
 run_import() {
-    local budget="$1"
-    local clear_flag="$2"
+    local clear_flag="$1"
 
     log_info "Running import script..."
-    log_info "  Budget: $budget"
     log_info "  Clear: ${clear_flag:-no}"
     log_info "  Data dir: $DATA_DIR"
 
     cd "$PROJECT_DIR"
 
     if [[ -n "$clear_flag" ]]; then
-        DATA_DIR="$DATA_DIR" dotnet fsi scripts/import-rules.fsx --clear "$budget"
+        DATA_DIR="$DATA_DIR" dotnet fsi scripts/import-rules.fsx --clear
     else
-        DATA_DIR="$DATA_DIR" dotnet fsi scripts/import-rules.fsx "$budget"
+        DATA_DIR="$DATA_DIR" dotnet fsi scripts/import-rules.fsx
     fi
 }
 
-# List budgets
-list_budgets() {
+# List BB's categories
+list_categories() {
     cd "$PROJECT_DIR"
-    dotnet fsi scripts/import-rules.fsx --list
+    DATA_DIR="$DATA_DIR" dotnet fsi scripts/import-rules.fsx --list
 }
 
 # Main
@@ -153,24 +148,20 @@ main() {
     # Handle --list
     if [[ "$1" == "--list" ]]; then
         check_prerequisites
-        list_budgets
+        list_categories
         exit 0
     fi
 
-    # Require budget name
-    if [[ -z "$1" ]]; then
-        log_error "Budget name required"
-        echo ""
-        usage
-        exit 1
-    fi
-
-    local budget="$1"
     local clear_flag=""
 
     # Check for --clear flag
-    if [[ "$2" == "--clear" ]]; then
+    if [[ "$1" == "--clear" ]]; then
         clear_flag="--clear"
+    elif [[ -n "$1" ]]; then
+        log_error "Unknown argument: $1"
+        echo ""
+        usage
+        exit 1
     fi
 
     check_prerequisites
@@ -184,7 +175,7 @@ main() {
     # Stop, import, start
     stop_app
 
-    if run_import "$budget" "$clear_flag"; then
+    if run_import "$clear_flag"; then
         log_info "Import completed successfully!"
     else
         log_error "Import failed!"

@@ -882,13 +882,6 @@ let reducerTests =
             Expect.contains (dispatched cmd) (RunLoadEntriesPage 0) "Neu laden"
         }
 
-        test "Versteckte Kategorien lassen sich auf-/zuklappen, unabhängig vom Entwurf" {
-            let opened, _, _ = Components.Ledger.State.update (OpenFilterPopover CategoryChip) (freshModel ())
-            Expect.isFalse opened.HiddenCategoriesExpanded "Standardmäßig eingeklappt"
-            let expanded, _, _ = Components.Ledger.State.update ToggleHiddenCategoriesExpanded opened
-            Expect.isTrue expanded.HiddenCategoriesExpanded "Ein Antippen klappt auf"
-        }
-
         test "OpenFilterPopover mit dem Chip Ohne Kategorie wirft nicht und startet keinen Ladevorgang" {
             // Verhindert die Regression: Der Match über ChipId deckte WithoutCategoryChip nicht ab
             // (FS0025), die Nachricht hätte zur Laufzeit eine MatchFailureException ausgelöst.

@@ -176,8 +176,6 @@ let categoryResolutionTests =
 // Adapter mit Ports (`Server.Api`)
 // ============================================
 
-let private fakeYnab = [ "ynab_token", "token-kuenstlich"; "ynab_default_budget_id", "budget-kuenstlich" ]
-
 [<Tests>]
 let adapterTests =
     let testCase name body = testCase name (fun () -> initialize (); body ())
@@ -187,7 +185,7 @@ let adapterTests =
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Ledger Barbuchung (Adapter mit Ports)" [
         testCase "Import-Push und erzwungener Import ohne gespiegeltes Kassenbuch-Konto: Fehler vor jedem Schreiben" <| fun () ->
-            let setting = settingsFrom (fakeYnab @ [ "ynab_default_account_id", Guid.NewGuid().ToString() ])
+            let setting = settingsFrom [ "ynab_default_account_id", Guid.NewGuid().ToString() ]
             match Server.Api.importTargetWith setting "ynab_default_account_id" |> Async.RunSynchronously with
             | Error message ->
                 Expect.stringContains message "in den Einstellungen neu aus" "sagt, was zu tun ist"
@@ -196,7 +194,7 @@ let adapterTests =
         testCase "Import-Push mit ungültiger Import-Konto-Id: fester Satz statt Absturz" <| fun () ->
             // Verhindert den Bug, dass `Guid.Parse` bei kaputtem `ynab_default_account_id` warf und
             // Roman nur "Interner Fehler im Server" sah (Review rv/backend).
-            let setting = settingsFrom (fakeYnab @ [ "ynab_default_account_id", "keine-guid" ])
+            let setting = settingsFrom [ "ynab_default_account_id", "keine-guid" ]
             match Server.Api.importTargetWith setting "ynab_default_account_id" |> Async.RunSynchronously with
             | Error message ->
                 Expect.equal message Server.Api.importAccountInvalidText "fester Satz"
@@ -207,11 +205,10 @@ let adapterTests =
         testCase "das Import-Ziel liest das YNAB-Konto unter dem Schlüssel, den die Quelle nennt" <| fun () ->
             let account = mirroredAccount ()
             let (YnabAccountId guid) = ynabIdOf account
-            let setting = settingsFrom (fakeYnab @ [ "ynab_ing_account_id", guid.ToString() ])
+            let setting = settingsFrom [ "ynab_ing_account_id", guid.ToString() ]
             match Server.Api.importTargetWith setting "ynab_ing_account_id" |> Async.RunSynchronously with
-            | Ok (target, ynabAccount, ledgerAccount) ->
+            | Ok (ynabAccount, ledgerAccount) ->
                 Expect.equal (ynabAccount, ledgerAccount.Id) (ynabIdOf account, account.Id) "Konto unter dem genannten Schlüssel"
-                Expect.isSome target "mit Token und Budget ein YNAB-Ziel"
             | other -> failtest $"Ziel erwartet, war: {other}"
             match (Server.Api.liveImportTargetWith setting "ynab_ing_account_id").Resolve () |> Async.RunSynchronously with
             | Ok resolved ->
@@ -221,14 +218,14 @@ let adapterTests =
         testCase "ist nur das Comdirect-Import-Konto gesetzt, fehlt das Ziel unter einem anderen Schlüssel" <| fun () ->
             let account = mirroredAccount ()
             let (YnabAccountId guid) = ynabIdOf account
-            let setting = settingsFrom (fakeYnab @ [ importAccountSettingKey, guid.ToString() ])
+            let setting = settingsFrom [ importAccountSettingKey, guid.ToString() ]
             match Server.Api.importTargetWith setting "ynab_ing_account_id" |> Async.RunSynchronously with
             | Error message ->
-                Expect.equal message Server.Api.importNotConfiguredText "nicht eingerichtet"
+                Expect.equal message Server.Api.importAccountMissingText "nicht eingerichtet"
             | other -> failtest $"Fehler erwartet, war: {other}"
             Expect.equal
                 ((Server.Api.liveImportTargetWith setting "ynab_ing_account_id").Resolve () |> Async.RunSynchronously |> Result.map ignore)
-                (Error Server.Api.importNotConfiguredText)
+                (Error Server.Api.importAccountMissingText)
                 "das Ziel des Abrufs ebenso"
 
         // Review-Fund zu banking-import-t7adz: das Ziel eines ING-Importkontos ist sein eigenes YNAB-Konto. Ein Ziel über einen
@@ -239,9 +236,8 @@ let adapterTests =
             let (YnabAccountId comdirectGuid) = ynabIdOf comdirectAccount
             let setting =
                 settingsFrom (
-                    fakeYnab
-                    @ [ importAccountSettingKey, comdirectGuid.ToString()
-                        "ynab_default_account_id", comdirectGuid.ToString() ])
+                    [ importAccountSettingKey, comdirectGuid.ToString()
+                      "ynab_default_account_id", comdirectGuid.ToString() ])
             let importAccount : IngImportAccount =
                 { Iban = "DE02120300000000202051"; Label = "Girokonto"; Kind = IngGiro
                   YnabAccountId = ynabIdOf ingAccount; StartDate = DateTime(2026, 12, 1) }
@@ -250,33 +246,30 @@ let adapterTests =
                 Expect.equal resolved.LedgerAccountId ingAccount.Id "das Konto des Importkontos"
             | Error reason -> failtest $"Ziel erwartet, war: {reason}"
 
-        // banking-import-m7b3z (ADR 0112 Punkt 8): ohne YNAB-Ziel löst das Ziel des Abrufs trotzdem auf.
-        // Leerer Token, fehlendes Budget und beides fehlend gelten gleich (`YnabTarget.readWith`).
-        for label, ynab in [ "leerer Token", [ "ynab_token", ""; "ynab_default_budget_id", "budget-kuenstlich" ]
-                             "ohne Budget", [ "ynab_token", "token-kuenstlich" ]
-                             "ohne Token und Budget", [] ] do
-            testCase $"ohne YNAB-Ziel ({label}): Comdirect und ING lösen ins Kassenbuch-Konto auf" <| fun () ->
-                let comdirectAccount = mirroredAccount ()
-                let ingAccount = mirroredAccount ()
-                let (YnabAccountId comdirectGuid) = ynabIdOf comdirectAccount
-                let setting = settingsFrom (ynab @ [ importAccountSettingKey, comdirectGuid.ToString() ])
-                match Server.Api.importTargetWith setting importAccountSettingKey |> Async.RunSynchronously with
-                | Ok (target, ynabAccount, ledgerAccount) ->
-                    Expect.equal (target, ynabAccount, ledgerAccount.Id) (None, ynabIdOf comdirectAccount, comdirectAccount.Id) "Konto ohne Ziel"
-                | other -> failtest $"Ziel erwartet, war: {other}"
-                match (Server.Api.liveImportTargetWith setting importAccountSettingKey).Resolve () |> Async.RunSynchronously with
-                | Ok resolved ->
-                    Expect.equal resolved.LedgerAccountId comdirectAccount.Id "Comdirect"
-                | Error reason -> failtest $"Ziel erwartet, war: {reason}"
-                let importAccount : IngImportAccount =
-                    { Iban = "DE02120300000000202051"; Label = "Girokonto"; Kind = IngGiro
-                      YnabAccountId = ynabIdOf ingAccount; StartDate = DateTime(2026, 12, 1) }
-                match (Server.Api.liveIngImportTargetWith setting importAccount).Resolve () |> Async.RunSynchronously with
-                | Ok resolved ->
-                    Expect.equal resolved.LedgerAccountId ingAccount.Id "ING"
-                | Error reason -> failtest $"Ziel erwartet, war: {reason}"
+        // banking-import-m7b3z (ADR 0112 Punkt 8): das Ziel des Abrufs löst ohne YNAB-Einstellungen ins Kassenbuch-Konto
+        // auf (seit ynab-sync-h9s8f liest es keine YNAB-Einstellung mehr).
+        testCase "Comdirect und ING lösen ins Kassenbuch-Konto auf" <| fun () ->
+            let comdirectAccount = mirroredAccount ()
+            let ingAccount = mirroredAccount ()
+            let (YnabAccountId comdirectGuid) = ynabIdOf comdirectAccount
+            let setting = settingsFrom [ importAccountSettingKey, comdirectGuid.ToString() ]
+            match Server.Api.importTargetWith setting importAccountSettingKey |> Async.RunSynchronously with
+            | Ok (ynabAccount, ledgerAccount) ->
+                Expect.equal (ynabAccount, ledgerAccount.Id) (ynabIdOf comdirectAccount, comdirectAccount.Id) "Konto"
+            | other -> failtest $"Ziel erwartet, war: {other}"
+            match (Server.Api.liveImportTargetWith setting importAccountSettingKey).Resolve () |> Async.RunSynchronously with
+            | Ok resolved ->
+                Expect.equal resolved.LedgerAccountId comdirectAccount.Id "Comdirect"
+            | Error reason -> failtest $"Ziel erwartet, war: {reason}"
+            let importAccount : IngImportAccount =
+                { Iban = "DE02120300000000202051"; Label = "Girokonto"; Kind = IngGiro
+                  YnabAccountId = ynabIdOf ingAccount; StartDate = DateTime(2026, 12, 1) }
+            match (Server.Api.liveIngImportTargetWith setting importAccount).Resolve () |> Async.RunSynchronously with
+            | Ok resolved ->
+                Expect.equal resolved.LedgerAccountId ingAccount.Id "ING"
+            | Error reason -> failtest $"Ziel erwartet, war: {reason}"
 
-        testCase "ohne YNAB-Ziel und ohne Import-Konto: der Satz nennt nur das Konto, nicht Token und Budget" <| fun () ->
+        testCase "ohne Import-Konto: der Satz nennt nur das Konto, nicht Token und Budget" <| fun () ->
             let setting = settingsFrom []
             match Server.Api.importTargetWith setting importAccountSettingKey |> Async.RunSynchronously with
             | Error message ->
@@ -287,7 +280,7 @@ let adapterTests =
                 (Error "Kein Import-Konto eingerichtet. Wähle es in den Einstellungen aus.")
                 "das Ziel des Abrufs ebenso"
 
-        testCase "ohne YNAB-Ziel: ungültige Konto-Id und fehlendes gespiegeltes Konto scheitern wie mit Ziel" <| fun () ->
+        testCase "ungültige Konto-Id und fehlendes gespiegeltes Konto scheitern mit eigenem Satz" <| fun () ->
             match Server.Api.importTargetWith (settingsFrom [ importAccountSettingKey, "keine-guid" ]) importAccountSettingKey |> Async.RunSynchronously with
             | Error message ->
                 Expect.equal message "Das Import-Konto ist ungültig eingerichtet. Wähle es in den Einstellungen neu aus." "ungültig, ohne „unter YNAB“ (ynab-sync-hvgyk)"

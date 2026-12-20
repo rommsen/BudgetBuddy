@@ -10,10 +10,10 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 2
+- **Backlog:** 1
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 19
+- **Doing:** 0
+- **Done:** 21
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,12 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **ynab-sync-h9s8f** — "YNAB-Rückbau 5: YNAB-Code löschen und den Kontext ynab-sync stilllegen. YnabClient, YnabTarget und Live-Tests entfernen, Netzwächter auf Comdirect und ING umstellen, Doku, Context-Map, Regeln und Standards ohne YNAB als laufendes System" (refactor) — `doing/ynab-sync-h9s8f-ynab-code-loeschen-und-kontext-stilllegen.md`
 <!-- doing-list:end -->
 
 ### Done (most recent first; older entries kept for prior-art search)
 <!-- done-list:start -->
+- **ynab-sync-k9r4v** — "Kann-Sammlung ynab-sync" (chore) — `done/ynab-sync-k9r4v-kann-sammlung-ynab-sync.md`
+- **ynab-sync-h9s8f** — "YNAB-Rückbau 5: YNAB-Code löschen und den Kontext ynab-sync stilllegen. YnabClient, YnabTarget und Live-Tests entfernen, Netzwächter auf Comdirect und ING umstellen, Doku, Context-Map, Regeln und Standards ohne YNAB als laufendes System" (refactor) — `done/ynab-sync-h9s8f-ynab-code-loeschen-und-kontext-stilllegen.md`
 - **ynab-sync-km6rx** — "YNAB-Rückbau 1: Einstellungen und Client ohne YNAB. Konten und Kategorien aus YnabApi in ein BB-Interface, Token, Budget, Umschalten und „ohne YNAB“ aus Vertrag, Server und Client entfernen, Fixtures auf den Stand ohne YNAB" (refactor) — `done/ynab-sync-km6rx-einstellungen-und-client-ohne-ynab.md`
 - **ynab-sync-hvgyk** — "Ohne YNAB verschwindet YNAB aus der Oberfläche: Client kennt den Schalter, rund 35 sichtbare Stellen werden ausgeblendet oder ohne YNAB formuliert, Karte „Konten“ statt „YNAB Verbindung“, Vergangenes bleibt (Etappe 4 Punkt 7)" (feature) — `done/ynab-sync-hvgyk-ynab-verschwindet-aus-der-oberflaeche.md`
 - **ynab-sync-f21nv** — "Umschalten auf „ohne YNAB“ in den Einstellungen: Rückfrage wie „Bank trennen?“, letzter Spiegel-Lauf, in YNAB ausgeblendete Kategorien deaktivieren und danach sichtbar, bei Fehlschlag Ausweg ohne letzten Abruf (Etappe 4 Punkt 7, Teil 2)" (feature) — `done/ynab-sync-f21nv-umschalten-ohne-ynab.md`
@@ -50,7 +51,6 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
-- **ynab-sync-k9r4v** — "Kann-Sammlung ynab-sync" (chore) — `backlog/ynab-sync-k9r4v-kann-sammlung-ynab-sync.md`
 <!-- backlog-list:end -->
 
 

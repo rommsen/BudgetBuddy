@@ -7,11 +7,8 @@ module LedgerAmountTests
 //  * Befehle gegen In-Memory-SQLite (Gruppe `TestGroups.InMemoryDb`, Schema-Init je Testfall); seit ledger-cmd1j
 //    (ADR 0119) ohne Push und ohne Rückschreibung nach YNAB;
 //  * Historie und Lesepfad (Sperrgrund);
-//  * PUT an YNAB gegen einen Fake-`HttpMessageHandler` (Betrag als JSON-Zahl in Milliunits, `Server.YnabClient`).
 
 open System
-open System.Net
-open System.Net.Http
 
 // CRITICAL: Testmodus setzen, BEVOR das Persistence-Modul initialisiert wird.
 do Environment.SetEnvironmentVariable("USE_MEMORY_DB", "true")
@@ -24,7 +21,6 @@ open Ledger.Persistence
 open Ledger.CommandHandlers
 open Ledger.QueryHandlers
 
-module Ynab = Server.YnabClient
 
 let private eur (amount: decimal) = { Amount = amount; Currency = "EUR" }
 let private at = DateTime(2026, 11, 9, 10, 0, 0, DateTimeKind.Utc)
@@ -714,56 +710,4 @@ let historyTests =
         testCase "Fehlschlag und Ankunft" <| fun () ->
             Expect.equal (ReadModel.describe failedBody) "Betrag nicht in YNAB: Verbindung weg" "Fehlschlag"
             Expect.equal (ReadModel.describe EntryAmountWrittenBackToYnab) "Betrag in YNAB angekommen" "angekommen"
-    ]
-
-// ============================================
-// PUT an YNAB (Fake-Handler, kein echter Aufruf)
-// ============================================
-
-type private FakeHandler(status: HttpStatusCode) =
-    inherit HttpMessageHandler()
-    member val Method : HttpMethod = null with get, set
-    member val Url : string = "" with get, set
-    member val Body : string = "" with get, set
-    override this.SendAsync(request: HttpRequestMessage, _ct: Threading.CancellationToken) =
-        task {
-            this.Method <- request.Method
-            this.Url <- request.RequestUri.ToString()
-            let! body = request.Content.ReadAsStringAsync()
-            this.Body <- body
-            return new HttpResponseMessage(status, Content = new StringContent("{}"))
-        }
-
-[<Tests>]
-let ynabClientTests =
-    testList "YnabClient Betrag (Fake-Handler)" [
-
-        testCase "Body trägt nur amount, in Milliunits als JSON-Zahl mit Vorzeichen" <| fun () ->
-            let body = Ynab.buildAmountBody (eur -14.50m)
-            let keys =
-                Thoth.Json.Net.Decode.fromString
-                    (Thoth.Json.Net.Decode.field "transaction" (Thoth.Json.Net.Decode.keyValuePairs Thoth.Json.Net.Decode.value))
-                    body
-                |> Result.map (List.map fst)
-            Expect.equal keys (Ok [ "amount" ]) "nur amount"
-            let amount =
-                Thoth.Json.Net.Decode.fromString (Thoth.Json.Net.Decode.at [ "transaction"; "amount" ] Thoth.Json.Net.Decode.int) body
-            Expect.equal amount (Ok -14500) "Milliunits als Zahl"
-            Expect.isFalse (body.Contains "\"-14500\"") "nie als Text"
-
-        testCase "Methode, Pfad und Fehlerzuordnung" <| fun () ->
-            let send status =
-                let handler = new FakeHandler(status)
-                use client = new HttpClient(handler)
-                handler, Ynab.sendAmount client (YnabBudgetId "budget-1") "tx-1" (eur 3.00m) |> Async.RunSynchronously
-            let handler, result = send HttpStatusCode.OK
-            Expect.equal result (Ok ()) "200 ist Erfolg"
-            Expect.equal handler.Method HttpMethod.Put "PUT"
-            Expect.stringEnds handler.Url "/budgets/budget-1/transactions/tx-1" "Pfad"
-            match send HttpStatusCode.BadRequest |> snd with
-            | Error (YnabError.InvalidResponse _) -> ()
-            | other -> failtest $"400: {other}"
-            match send HttpStatusCode.TooManyRequests |> snd with
-            | Error (YnabError.RateLimitExceeded _) -> ()
-            | other -> failtest $"429: {other}"
     ]

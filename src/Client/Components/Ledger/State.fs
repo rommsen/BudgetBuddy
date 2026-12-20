@@ -173,7 +173,6 @@ let init () : Model * Cmd<Msg> =
         OpenPopover = None
         CategoryDraft = Set.empty
         CategorySearch = ""
-        HiddenCategoriesExpanded = false
         RecentCategories = readRecentCategories ()
         DateDraft = emptyDateRange
         DateDraftFromInvalid = false
@@ -2595,8 +2594,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             | CategoryChip ->
                 { model with
                     CategoryDraft = model.Filters.CategoryIds
-                    CategorySearch = ""
-                    HiddenCategoriesExpanded = false }
+                    CategorySearch = "" }
             | DateChip ->
                 { model with
                     DateDraft = model.Filters.DateRange |> Option.defaultValue emptyDateRange
@@ -2647,9 +2645,6 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             if model.CategoryDraft.Contains categoryId then Set.remove categoryId model.CategoryDraft
             else Set.add categoryId model.CategoryDraft
         { model with CategoryDraft = draft }, Cmd.none, NoOp
-
-    | ToggleHiddenCategoriesExpanded ->
-        { model with HiddenCategoriesExpanded = not model.HiddenCategoriesExpanded }, Cmd.none, NoOp
 
     | ResetCategoryDraft ->
         { model with CategoryDraft = Set.empty }, Cmd.none, NoOp

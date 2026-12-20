@@ -1585,7 +1585,7 @@ let bookingTests =
             Expect.equal (probe.Sessions.Changed |> Seq.last |> fun s -> s.Status |> function Failed _ -> true | _ -> false) true "gespeichert"
 
         // infrastructure-p747v: `DateTime.Today` lieferte im UTC-Container den Vortag, die Buchung von heute blieb als
-        // Zukunft liegen. Vorher in YnabClientTests (`prepareForImport`), seit banking-import-d0fey trägt der Abruf
+        // Zukunft liegen. Vorher in den Tests des YNAB-Clients (`prepareForImport`), seit banking-import-d0fey trägt der Abruf
         // den Berliner Tag aus `Today` bis ins Vorbereiten.
         testCase "eine Buchung vom Berliner Tag wird gebucht, auch wenn die Uhr in UTC noch den Vortag zeigt" <| fun () ->
             let probe = Probe(connected)

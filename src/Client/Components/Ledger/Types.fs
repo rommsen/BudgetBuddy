@@ -2062,7 +2062,6 @@ type Model = {
     /// verwirft ihn kommentarlos, `Filters` bleibt unverändert.
     CategoryDraft: Guid Set
     CategorySearch: string
-    HiddenCategoriesExpanded: bool
     /// Zuletzt im Kategorie-Filter angewendete Kategorien, neueste zuerst (je Gerät gemerkt).
     RecentCategories: Guid list
 
@@ -3089,7 +3088,6 @@ type Msg =
 
     | SetCategorySearch of string
     | ToggleCategoryDraft of Guid
-    | ToggleHiddenCategoriesExpanded
     | ResetCategoryDraft
     | ApplyCategoryFilter
     | RemoveCategoryFilter

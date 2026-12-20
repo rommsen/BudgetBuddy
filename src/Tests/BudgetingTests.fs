@@ -1,7 +1,7 @@
 module Tests.BudgetingTests
 
-// budgeting-k7wmd: Decoder für YNABs Monats-Endpunkt, Gruppieren der Kategorien,
-// Monatsumrechnung und die Prüfung des Monats-Schlüssels an der Grenze. Alles ohne Netz.
+// budgeting-k7wmd: Gruppieren der Kategorien, Monatsumrechnung und die Prüfung des Monats-Schlüssels an der Grenze.
+// Alles ohne Netz. Die Tests der YNAB-Decoder und -Abrufe fielen mit dem YNAB-Client (ynab-sync-h9s8f).
 
 open System
 open Expecto
@@ -11,43 +11,6 @@ open Server.Budgeting
 
 let private eur (milliunits: int64) : Shared.Domain.Money =
     { Amount = decimal milliunits / 1000m; Currency = "EUR" }
-
-/// Fester Monats-Antworttext. Kategorien: mit Fehlbetrag 0, positivem Fehlbetrag und null,
-/// pausiert und nicht pausiert, ausgeblendet, gelöscht und intern.
-let private monthJson =
-    """{ "data": { "month": {
-      "month": "2026-10-01",
-      "to_be_budgeted": -12340,
-      "categories": [
-        { "id": "11111111-1111-1111-1111-111111111111", "category_group_name": "Alltag", "name": "Essen k7wmd",
-          "hidden": false, "deleted": false, "internal": false,
-          "budgeted": 1600000, "activity": -921100, "balance": 1120090,
-          "goal_under_funded": 0, "goal_snoozed_at": null },
-        { "id": "22222222-2222-2222-2222-222222222222", "category_group_name": "Alltag", "name": "Ausflüge k7wmd",
-          "hidden": false, "deleted": false, "internal": false,
-          "budgeted": 100000, "activity": -10000, "balance": 185490,
-          "goal_under_funded": 25500, "goal_snoozed_at": "2026-10-12T08:00:00+00:00" },
-        { "id": "33333333-3333-3333-3333-333333333333", "category_group_name": "Rücklagen", "name": "Macbook k7wmd",
-          "hidden": false, "deleted": false, "internal": false,
-          "budgeted": 0, "activity": 0, "balance": 3200000,
-          "goal_under_funded": null, "goal_snoozed_at": null },
-        { "id": "44444444-4444-4444-4444-444444444444", "category_group_name": "Rücklagen", "name": "Versteckt k7wmd",
-          "hidden": true, "deleted": false, "internal": false,
-          "budgeted": 0, "activity": 0, "balance": 0, "goal_under_funded": null, "goal_snoozed_at": null }
-      ] } } }"""
-
-let private decoded : YnabMonth =
-    match Thoth.Json.Net.Decode.fromString Server.YnabClient.Decoders.monthDecoder monthJson with
-    | Ok m -> m
-    | Error e -> failwith e
-
-let private decodeCategory (goalFields: string) : YnabMonthCategory =
-    let separator = if goalFields = "" then "" else ","
-    let json =
-        $"""{{ "id": "55555555-5555-5555-5555-555555555555", "name": "x", "budgeted": 0, "activity": 0, "balance": 0 {separator} {goalFields} }}"""
-    match Thoth.Json.Net.Decode.fromString Server.YnabClient.Decoders.monthCategoryDecoder json with
-    | Ok c -> c
-    | Error e -> failwith e
 
 let private category groupName name hidden deleted internal' : YnabMonthCategory =
     { Id = Guid.NewGuid()
@@ -64,73 +27,6 @@ let private category groupName name hidden deleted internal' : YnabMonthCategory
 
 let private monthOf categories : YnabMonth =
     { Month = "2026-10-01"; ToBeBudgeted = eur 0L; Categories = categories }
-
-let private decoderTests =
-    testList "Monats-Decoder (k7wmd)" [
-        test "Zu verteilen kommt als negatives Money in Euro an" {
-            Expect.equal decoded.ToBeBudgeted (eur -12340L) "to_be_budgeted -12340 Milliunits"
-            Expect.equal decoded.ToBeBudgeted.Amount -12.34m "ohne Rundungsrest"
-            Expect.equal decoded.Month "2026-10-01" "Monat"
-        }
-        test "Zugewiesen, Aktivität und Verfügbar sind Milliunits durch 1000" {
-            let c = decoded.Categories.[0]
-            Expect.equal c.Assigned.Amount 1600m "budgeted"
-            Expect.equal c.Activity.Amount -921.1m "activity"
-            Expect.equal c.Available.Amount 1120.09m "balance"
-            Expect.equal c.GroupName "Alltag" "Gruppe"
-        }
-        // budgeting-kjsht
-        test "goal_target mit Kadenz und Häufigkeit ergibt das Target" {
-            let c = decodeCategory """ "goal_type": "NEED", "goal_target": 120000, "goal_cadence": 1, "goal_cadence_frequency": 3 """
-            let expected : Target = { Goal = { Amount = 120m; Currency = "EUR" }; Rhythm = Months 3; Kind = Need; Date = None; NeedsWholeAmount = None; Day = None; CreatedIn = None }
-            Expect.equal c.Target (Some expected) "Betrag und Rhythmus"
-        }
-        test "goal_target null oder goal_type null ergibt kein Target" {
-            let noAmount = decodeCategory """ "goal_type": "NEED", "goal_target": null, "goal_cadence": 1 """
-            Expect.equal noAmount.Target None "goal_target null"
-            let noType = decodeCategory """ "goal_type": null, "goal_target": 120000, "goal_cadence": 1 """
-            Expect.equal noType.Target None "goal_type null"
-            let nothing = decodeCategory ""
-            Expect.equal nothing.Target None "keine goal-Felder"
-        }
-        test "Fehlende Kadenz-Felder lassen die Kategorie nicht scheitern" {
-            let c = decodeCategory """ "goal_type": "NEED", "goal_target": 120000 """
-            Expect.equal (c.Target |> Option.map (fun t -> t.Rhythm)) (Some NoRhythm) "nur der Betrag"
-            let nulls = decodeCategory """ "goal_type": "MF", "goal_target": 120000, "goal_cadence": null, "goal_cadence_frequency": null """
-            Expect.equal (nulls.Target |> Option.map (fun t -> t.Rhythm)) (Some (Months 1)) "MF ohne Kadenz"
-        }
-        test "hidden wird gelesen, fehlende Flags gelten als false" {
-            Expect.isTrue decoded.Categories.[3].Hidden "hidden"
-            let minimal =
-                """{ "id": "55555555-5555-5555-5555-555555555555", "name": "x", "budgeted": 0, "activity": 0, "balance": 0 }"""
-            match Thoth.Json.Net.Decode.fromString Server.YnabClient.Decoders.monthCategoryDecoder minimal with
-            | Ok c ->
-                Expect.isFalse c.Hidden "hidden fehlt"
-                Expect.isFalse c.Deleted "deleted fehlt"
-            | Error e -> failwith e
-        }
-    ]
-
-let private rhythmTests =
-    let rhythmOf = Server.YnabClient.Decoders.targetRhythm
-    testList "Rhythmus aus YNABs Kadenz (kjsht)" [
-        for name, goalType, cadence, frequency, expected in
-            [ "wöchentlich", "NEED", 2, 1, Weeks 1
-              "alle 2 Wochen", "NEED", 2, 2, Weeks 2
-              "monatlich", "NEED", 1, 1, Months 1
-              "Häufigkeit 0 zählt wie 1", "NEED", 1, 0, Months 1
-              "monatlich mal Häufigkeit", "NEED", 1, 3, Months 3
-              "jährlich", "NEED", 13, 1, Years 1
-              "jährlich mal Häufigkeit", "NEED", 13, 2, Years 2
-              "Kadenz 3 ist alle 2 Monate", "NEED", 3, 1, Months 2
-              "Kadenz 4 ist alle 3 Monate", "NEED", 4, 1, Months 3
-              "Kadenz 12 ist alle 11 Monate", "NEED", 12, 1, Months 11
-              "Kadenz 14 ist alle 2 Jahre", "NEED", 14, 1, Years 2
-              "Kadenz 0 bei MF ist monatlich", "MF", 0, 0, Months 1
-              "Kadenz 0 ohne MF hat keinen Rhythmus", "TB", 0, 1, NoRhythm
-              "unbekannte Kadenz hat keinen Rhythmus", "NEED", 15, 1, NoRhythm ] do
-            test name { Expect.equal (rhythmOf goalType cadence frequency) expected name }
-    ]
 
 let private groupingTests =
     testList "Gruppieren (k7wmd)" [
@@ -179,12 +75,6 @@ let private groupingTests =
             let result = BudgetEventsFixture.toBudgetMonthOfYnab Set.empty { monthOf [] with ToBeBudgeted = eur -5000L }
             Expect.isEmpty result.Groups "keine Gruppen"
             Expect.equal result.ToBeBudgeted.Amount -5m "Zu verteilen bleibt"
-        }
-        test "Der echte Beispielmonat ergibt zwei Gruppen mit je ihren Kategorien" {
-            let result = BudgetEventsFixture.toBudgetMonthOfYnab Set.empty decoded
-            Expect.equal (result.Groups |> List.map (fun g -> g.Name, g.Categories.Length)) [ "Alltag", 2; "Rücklagen", 1 ] "Gruppen"
-            // budgeting-eh8xe: `goal_snoozed_at` ist gesetzt, eine Pause in YNAB wirkt in BB nicht.
-            Expect.equal result.Groups.[0].Categories.[1].Pause None "eine Pause in YNAB ändert in BB nichts"
         }
         test "Gruppennamen werden gekürzt (YNAB liefert Leerzeichen am Ende)" {
             let month = monthOf [ category "Medien + Software " "m" false false false ]
@@ -257,44 +147,12 @@ let private validationTests =
         }
     ]
 
-let private okMonthJson = monthJson
-
-let private runMonth status body =
-    Server.YnabClient.getMonthWith (fun () -> async { return status, body }) "2026-10-01"
-    |> Async.RunSynchronously
-
-let private errorMappingTests =
-    testList "YNAB-Fehler beim Monat (k7wmd)" [
-        test "200 mit gültigem JSON liefert den Monat" {
-            match runMonth 200 okMonthJson with
-            | Ok m -> Expect.equal m.Month "2026-10-01" "Monat"
-            | Error e -> failtestf "Ok erwartet: %A" e
-        }
-        test "401 ist Unauthorized" {
-            match runMonth 401 "{}" with
-            | Error (Shared.Domain.YnabError.Unauthorized _) -> ()
-            | other -> failtestf "401: %A" other
-        }
-        test "404 heißt Monat nicht offen" {
-            match runMonth 404 "{}" with
-            | Error ((Shared.Domain.YnabError.MonthNotOpen "2026-10-01") as e) ->
-                Expect.equal (Shared.Domain.ynabErrorText e) "Monat nicht offen" "Text"
-            | other -> failtestf "404: %A" other
-        }
-        test "429 ist RateLimitExceeded" {
-            match runMonth 429 "{}" with
-            | Error (Shared.Domain.YnabError.RateLimitExceeded _) -> ()
-            | other -> failtestf "429: %A" other
-        }
-        // Kaputtes JSON, anderer Status und Ausnahme beim Abruf: `fixedErrorTextTests` in YnabClientTests.fs (infrastructure-vp308).
-    ]
-
 let private apiPathTests =
     let call key =
         // Das Lesen sucht zuerst den YNAB-Stand (budgeting-m5pqn), die Tabelle muss stehen wie nach dem Start.
         Budgeting.Persistence.initializeBudgetingSchema ()
         let day = DateOnly.FromDateTime (DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc))
-        Server.Api.budgetMonthFor key (Server.Api.bbChainSource day) |> Async.RunSynchronously
+        Server.Api.budgetMonthFor key (Server.Api.bbChainSourceWith Server.Api.liveRunningChainPort day) |> Async.RunSynchronously
     // Geteilt: die In-Memory-DB (der API-Weg liest YNAB-Stand, Kategorienliste und Anker aus der Datenbank der
     // Anwendung). Isolation über Monate, die kein anderer Test liest (1987).
     testSequencedGroup TestGroups.InMemoryDb
@@ -308,107 +166,6 @@ let private apiPathTests =
             match call "current" with
             | Error msg -> Expect.stringContains msg "Ungültiger Monat" "Grenze"
             | Ok _ -> failtest "Fehler erwartet"
-        }
-    ]
-
-let private runMonths status body =
-    Server.YnabClient.getMonthsWith (fun () -> async { return status, body }) "budget"
-    |> Async.RunSynchronously
-
-let private monthsJson =
-    """{"data":{"months":[
-        {"month":"2026-12-01","deleted":false},
-        {"month":"2026-09-01","deleted":true},
-        {"month":"2026-11-01","deleted":false}]}}"""
-
-let private monthsResponseTests =
-    testList "Monatsfenster aus GET /months" [
-        test "Ein gelöschter Monat fehlt" {
-            Expect.equal (runMonths 200 monthsJson) (Ok [ "2026-12-01"; "2026-11-01" ]) "ohne September"
-        }
-        test "401, 404, 429 und anderer Status werden wie bei getMonth abgebildet" {
-            match runMonths 401 "{}" with
-            | Error (Shared.Domain.YnabError.Unauthorized _) -> ()
-            | other -> failtestf "401: %A" other
-            match runMonths 404 "{}" with
-            | Error (Shared.Domain.YnabError.BudgetNotFound _) -> ()
-            | other -> failtestf "404 meint das Budget: %A" other
-            match runMonths 429 "{}" with
-            | Error (Shared.Domain.YnabError.RateLimitExceeded _) -> ()
-            | other -> failtestf "429: %A" other
-            match runMonths 503 "weg" with
-            | Error (Shared.Domain.YnabError.NetworkError msg) -> Expect.stringContains msg "503" "Status"
-            | other -> failtestf "503: %A" other
-        }
-        test "Kaputtes JSON ist eine ungültige Antwort" {
-            match runMonths 200 "{}" with
-            | Error (Shared.Domain.YnabError.InvalidResponse _) -> ()
-            | other -> failtestf "InvalidResponse erwartet: %A" other
-        }
-        test "Eine Ausnahme beim Abruf wird zum Netzfehler" {
-            let result =
-                Server.YnabClient.getMonthsWith
-                    (fun () -> async { return raise (System.Net.Http.HttpRequestException "kaputt") })
-                    "budget"
-                |> Async.RunSynchronously
-            match result with
-            | Error (Shared.Domain.YnabError.NetworkError msg) -> Expect.equal msg "YNAB nicht erreichbar" "fester Satz"
-            | other -> failtestf "Netzfehler erwartet: %A" other
-        }
-    ]
-
-// budgeting-p4n6r: Der Antworttext stand im Fehler und kam so bis in die Oberfläche der Budget-Seite.
-let private responseTextTests =
-    let body = """{"error":{"detail":"interner Rumpf 4711"}}"""
-    let months status text = runMonths status text
-    let categories status text =
-        Server.YnabClient.getCategoriesWith (fun () -> async { return status, text }) "budget" |> Async.RunSynchronously
-    let readable (result: Result<'a, Shared.Domain.YnabError>) : string =
-        match result with
-        | Error e -> Shared.Domain.ynabErrorText e
-        | Ok _ -> failtest "Fehler erwartet"
-    testList "Kein Antworttext im Fehler des Rahmens" [
-        test "GET /months antwortet 500 mit Rumpf: deutscher Satz mit Status, ohne Rumpf" {
-            Expect.stringContains (readable (months 500 body)) "YNAB antwortet mit HTTP 500" "deutsch mit Status"
-            Expect.isFalse ((readable (months 500 body)).Contains "4711") "kein Rumpf"
-        }
-        test "GET /categories antwortet 500 mit Rumpf: deutscher Satz mit Status, ohne Rumpf" {
-            Expect.stringContains (readable (categories 500 body)) "YNAB antwortet mit HTTP 500" "deutsch mit Status"
-            Expect.isFalse ((readable (categories 500 body)).Contains "4711") "kein Rumpf"
-        }
-        test "Eine unlesbare 200-Antwort nennt ihren Inhalt nicht" {
-            Expect.isFalse ((readable (months 200 body)).Contains "4711") "Monate"
-            Expect.isFalse ((readable (categories 200 body)).Contains "4711") "Kategorien"
-        }
-        test "Eine Ausnahme beim Abruf der Kategorien nennt ihren Text nicht" {
-            let failing =
-                Server.YnabClient.getCategoriesWith
-                    (fun () -> async { return raise (System.Net.Http.HttpRequestException "kaputt") })
-                    "budget"
-                |> Async.RunSynchronously
-            Expect.isFalse ((readable failing).Contains "kaputt") "kein Ausnahmetext"
-        }
-        // Review-Fund eh8xe (QA D7): die Goals für die Target-Übernahme lesen dieselbe Antwort wie die Kategorien.
-        test "GET /categories für die Goals: 500 mit Rumpf, unlesbare 200 und Ausnahme nennen weder Rumpf noch Ausnahmetext" {
-            let goals status text =
-                Server.YnabClient.getCategoryGoalsWith (fun () -> async { return status, text }) "budget" |> Async.RunSynchronously
-            Expect.stringContains (readable (goals 500 body)) "YNAB antwortet mit HTTP 500" "deutsch mit Status"
-            Expect.isFalse ((readable (goals 500 body)).Contains "4711") "kein Rumpf bei 500"
-            Expect.isFalse ((readable (goals 200 body)).Contains "4711") "kein Rumpf bei unlesbarer 200"
-            let failing =
-                Server.YnabClient.getCategoryGoalsWith
-                    (fun () -> async { return raise (System.Net.Http.HttpRequestException "kaputt") })
-                    "budget"
-                |> Async.RunSynchronously
-            Expect.isFalse ((readable failing).Contains "kaputt") "kein Ausnahmetext"
-        }
-        test "Die Kategorien kommen flach mit Gruppennamen" {
-            let json =
-                """{"data":{"category_groups":[{"name":"Alltag","categories":[
-                   {"id":"00000000-0000-0000-0000-000000000001","name":"Essen","category_group_name":"X","hidden":false,"deleted":false}]}]}}"""
-            match categories 200 json with
-            | Ok [ category ] -> Expect.equal category.GroupName "Alltag" "Gruppe"
-            | other -> failtestf "eine Kategorie erwartet: %A" other
         }
     ]
 
@@ -559,4 +316,4 @@ let private roundingTests =
 
 [<Tests>]
 let tests =
-    testList "Budgeting (k7wmd)" [ decoderTests; rhythmTests; groupingTests; monthKindTests; validationTests; errorMappingTests; apiPathTests; monthsResponseTests; responseTextTests; frameTests; orderTests; missingTests; windowTests; roundingTests ]
+    testList "Budgeting (k7wmd)" [ groupingTests; monthKindTests; validationTests; apiPathTests; frameTests; orderTests; missingTests; windowTests; roundingTests ]

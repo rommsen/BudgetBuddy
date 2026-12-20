@@ -7,11 +7,8 @@ module LedgerLenaFlagTests
 //    ohne Rückschreibung nach YNAB (ADR 0119);
 //  * Abfragen: Filter `OnlyAskLena`, Zähler `AskLenaCount`, Historie;
 //  * die Einstellung `lena_flag_color`;
-//  * PUT an YNAB gegen einen Fake-`HttpMessageHandler`.
 
 open System
-open System.Net
-open System.Net.Http
 
 // CRITICAL: Testmodus setzen, BEVOR das Persistence-Modul initialisiert wird.
 do Environment.SetEnvironmentVariable("USE_MEMORY_DB", "true")
@@ -23,7 +20,6 @@ open Ledger.Domain
 open Ledger.Persistence
 open Ledger.CommandHandlers
 open Ledger.QueryHandlers
-open Server.YnabClient
 
 let private eur (amount: decimal) = { Amount = amount; Currency = "EUR" }
 let private at = DateTime(2026, 10, 25, 10, 0, 0, DateTimeKind.Utc)
@@ -548,82 +544,4 @@ let lenaSettingTests =
             saveLenaFlagColor purple |> Async.RunSynchronously |> ignore
             let settings = getLenaFlagSettings () |> Async.RunSynchronously
             Expect.equal (settings.SavedColor, settings.SuggestedColor) (purple, Some "blue") "beide"
-    ]
-
-// ============================================
-// PUT an YNAB (Fake-Handler, kein echter Aufruf)
-// ============================================
-
-type private FakeHandler(status: HttpStatusCode, responseBody: string) =
-    inherit HttpMessageHandler()
-    member val Method : HttpMethod = null with get, set
-    member val Url : string = "" with get, set
-    member val Body : string = "" with get, set
-    override this.SendAsync(request: HttpRequestMessage, _ct: Threading.CancellationToken) =
-        task {
-            this.Method <- request.Method
-            this.Url <- request.RequestUri.ToString()
-            let! body = request.Content.ReadAsStringAsync()
-            this.Body <- body
-            return new HttpResponseMessage(status, Content = new StringContent(responseBody))
-        }
-
-let private sendWith (status: HttpStatusCode) (color: string option) =
-    let handler = new FakeHandler(status, "{}")
-    use client = new HttpClient(handler)
-    let result = sendFlag client (YnabBudgetId "budget-1") "tx-1" color |> Async.RunSynchronously
-    handler, result
-
-[<Tests>]
-let flagYnabClientTests =
-    let keysOf (body: string) =
-        match Thoth.Json.Net.Decode.fromString (Thoth.Json.Net.Decode.field "transaction" (Thoth.Json.Net.Decode.keyValuePairs Thoth.Json.Net.Decode.value)) body with
-        | Ok pairs -> pairs |> List.map fst
-        | Error e -> failtest e
-
-    testList "YnabClient Flag (Fake-Handler)" [
-
-        testCase "Body trägt nur flag_color, mit der Farbe als Text" <| fun () ->
-            let body = buildFlagBody purple
-            Expect.equal (keysOf body) [ "flag_color" ] "nur flag_color"
-            let value = Thoth.Json.Net.Decode.fromString (Thoth.Json.Net.Decode.at [ "transaction"; "flag_color" ] Thoth.Json.Net.Decode.string) body
-            Expect.equal value (Ok "purple") "purple"
-            for forbidden in [ "flag_name"; "approved"; "cleared" ] do
-                Expect.isFalse (body.Contains forbidden) $"kein {forbidden} im Body"
-
-        testCase "ohne Flag geht flag_color als null hinaus" <| fun () ->
-            let body = buildFlagBody None
-            Expect.stringContains body "\"flag_color\": null" "wörtlich null"
-            Expect.equal (keysOf body) [ "flag_color" ] "nur flag_color"
-
-        testCase "Methode, Pfad und Body stimmen" <| fun () ->
-            let handler, result = sendWith HttpStatusCode.OK purple
-            Expect.equal result (Ok ()) "200 ist Erfolg"
-            Expect.equal handler.Method HttpMethod.Put "einzelne Buchung ändern ist PUT"
-            Expect.stringEnds handler.Url "/budgets/budget-1/transactions/tx-1" "Pfad"
-            Expect.stringContains handler.Body "purple" "Body"
-
-        testCase "Fehlerzuordnung 400, 401, 404, 429 wie sendReviewMark" <| fun () ->
-            let result status = sendWith status None |> snd
-            match result HttpStatusCode.BadRequest with
-            | Error (YnabError.InvalidResponse _) -> ()
-            | other -> failtest $"400: {other}"
-            match result HttpStatusCode.Unauthorized with
-            | Error (YnabError.Unauthorized _) -> ()
-            | other -> failtest $"401: {other}"
-            match result HttpStatusCode.NotFound with
-            | Error (YnabError.InvalidResponse msg) -> Expect.stringContains msg "not found" "404"
-            | other -> failtest $"404: {other}"
-            match result (enum<HttpStatusCode> 429) with
-            | Error (YnabError.RateLimitExceeded _) -> ()
-            | other -> failtest $"429: {other}"
-
-        testCase "eine Ausnahme im Handler wird zum Netzfehler" <| fun () ->
-            let handler =
-                { new HttpMessageHandler() with
-                    member _.SendAsync(_, _) = raise (HttpRequestException "kaputt") }
-            use client = new HttpClient(handler)
-            match sendFlag client (YnabBudgetId "b") "t" None |> Async.RunSynchronously with
-            | Error (YnabError.NetworkError _) -> ()
-            | other -> failtest $"erwartet Netzfehler, war {other}"
     ]

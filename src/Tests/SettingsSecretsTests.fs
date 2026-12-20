@@ -613,12 +613,10 @@ let ynabSecretsRemovalTests =
             Persistence.initializeDatabaseOn conn
             store conn "ynab_token" "token-kuenstlich"
             store conn "ynab_default_budget_id" "budget-kuenstlich"
-            store conn Server.YnabTarget.WithoutYnabSettingKey "2026-12-14T09:00:00.0000000Z"
             store conn "ynab_quickadd_account_id" "0195e900-0000-7000-8000-00000000c702"
             Expect.isTrue (Persistence.Settings.removeYnabSecretsOn conn at) "gelöscht"
             Expect.isNone (valueOf conn "ynab_token") "Token weg"
             Expect.isNone (valueOf conn "ynab_default_budget_id") "Budget-Id weg"
-            Expect.isSome (valueOf conn Server.YnabTarget.WithoutYnabSettingKey) "„ohne YNAB seit“ bleibt bis Rückbau 5"
             Expect.isSome (valueOf conn "ynab_quickadd_account_id") "Konto für Neue Buchung bleibt"
         }
 
@@ -640,5 +638,58 @@ let ynabSecretsRemovalTests =
             store conn "ynab_default_budget_id" "danach-geschrieben"
             Expect.isFalse (Persistence.Settings.removeYnabSecretsOn conn at) "zweiter Start"
             Expect.isSome (valueOf conn "ynab_default_budget_id") "bleibt"
+        }
+    ]
+
+// ynab-sync-h9s8f (ADR 0119): die Einstellung „ohne YNAB seit“ (`without_ynab_since`) wird beim Start einmal gelöscht,
+// hinter einer eigenen Marke. Keine Stelle liest sie mehr.
+[<Tests>]
+let withoutYnabSinceRemovalTests =
+    let valueOf (conn: Microsoft.Data.Sqlite.SqliteConnection) (key: string) : string option =
+        use cmd = new Microsoft.Data.Sqlite.SqliteCommand("SELECT value FROM settings WHERE key = @key", conn)
+        cmd.Parameters.AddWithValue("@key", key) |> ignore
+        match cmd.ExecuteScalar() with
+        | :? string as value -> Some value
+        | _ -> None
+    let store (conn: Microsoft.Data.Sqlite.SqliteConnection) (key: string) (value: string) =
+        use cmd =
+            new Microsoft.Data.Sqlite.SqliteCommand(
+                "INSERT OR REPLACE INTO settings (key, value, encrypted, updated_at) VALUES (@key, @value, 0, '2026-12-20T00:00:00Z')",
+                conn)
+        cmd.Parameters.AddWithValue("@key", key) |> ignore
+        cmd.Parameters.AddWithValue("@value", value) |> ignore
+        cmd.ExecuteNonQuery() |> ignore
+    let at = System.DateTime(2026, 12, 20, 8, 0, 0, System.DateTimeKind.Utc)
+    testList "Einstellungen: „ohne YNAB seit“ beim Start löschen" [
+        test "Der erste Start löscht without_ynab_since, die übrigen Einstellungen bleiben" {
+            use conn = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=:memory:")
+            Persistence.initializeDatabaseOn conn
+            store conn "without_ynab_since" "2026-12-14T09:00:00.0000000Z"
+            store conn "ynab_quickadd_account_id" "0195e900-0000-7000-8000-00000000c702"
+            Expect.isTrue (Persistence.Settings.removeWithoutYnabSinceOn conn at) "gelöscht"
+            Expect.isNone (valueOf conn "without_ynab_since") "„ohne YNAB seit“ weg"
+            Expect.isSome (valueOf conn "ynab_quickadd_account_id") "Konto für Neue Buchung bleibt"
+        }
+
+        test "Ein zweiter Start ändert nichts: die Marke steht" {
+            use conn = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=:memory:")
+            Persistence.initializeDatabaseOn conn
+            store conn "without_ynab_since" "2026-12-14T09:00:00.0000000Z"
+            Expect.isTrue (Persistence.Settings.removeWithoutYnabSinceOn conn at) "erster Start"
+            // Ein Wert unter dem Schlüssel nach dem ersten Lauf zeigt, ob der zweite Lauf noch einmal löscht.
+            store conn "without_ynab_since" "danach-geschrieben"
+            Expect.isFalse (Persistence.Settings.removeWithoutYnabSinceOn conn (at.AddDays 1.0)) "zweiter Start ohne Lauf"
+            Expect.equal (valueOf conn "without_ynab_since") (Some "danach-geschrieben") "nichts gelöscht"
+        }
+
+        test "Die Marke ist unabhängig vom Löschen von Token und Budget-Id" {
+            use conn = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=:memory:")
+            Persistence.initializeDatabaseOn conn
+            store conn "without_ynab_since" "2026-12-14T09:00:00.0000000Z"
+            // Token und Budget-Id waren auf der Produktion schon gelöscht (ynab-sync-km6rx), die Marke steht also.
+            Expect.isTrue (Persistence.Settings.removeYnabSecretsOn conn at) "Token-Lauf"
+            Expect.isSome (valueOf conn "without_ynab_since") "der Token-Lauf lässt sie stehen"
+            Expect.isTrue (Persistence.Settings.removeWithoutYnabSinceOn conn at) "eigener Lauf trotz Token-Marke"
+            Expect.isNone (valueOf conn "without_ynab_since") "weg"
         }
     ]

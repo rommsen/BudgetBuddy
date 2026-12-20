@@ -421,10 +421,9 @@ let importAccountTests =
         }
 
         // ynab-sync-hvgyk: Wortlaut ohne YNAB.
-        test "Mit gesetztem Schalter „ohne YNAB“ nennt das Speichern das Konto ohne YNAB und ohne Spiegel" {
+        test "Das Speichern nennt das Konto ohne YNAB und ohne Spiegel" {
             let probe = probeOn credentialsStored (accountsOk ())
             testIngConnectionWith probe.Ports |> run |> ignore
-            probe.Values[Server.YnabTarget.WithoutYnabSettingKey] <- "2026-12-12T08:00:00Z"
             match saveIngImportAccountsWith probe.Ports None [ choice giroIban ynabA ] |> run with
             | Error (IngSettingsInvalid [ message ]) -> Expect.equal message "Konto 1: zum Konto gibt es kein Kassenbuch-Konto." "ohne YNAB"
             | other -> failtestf "Ablehnung erwartet, war %A" other

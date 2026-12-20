@@ -793,7 +793,7 @@ let private badgeSection =
                     Badge.neutralSmall "in BB ersetzt"
                 ]
                 note "In BB ersetzt (budgeting-dgrp7): eine Rückschreibung, die eine spätere Entscheidung in BB zurückgezogen hat. Neutral, ohne Wertung: nichts ist schiefgegangen, die neuere Entscheidung gilt."
-                note "Marke einer Buchung, die nicht mehr zählt (ledger-k2p9w): das Wort ihres Grunds, neutral wie jeder Stand ohne Wertung. „in YNAB gelöscht“ nur, solange BB mit YNAB läuft."
+                note "Marke einer Buchung, die nicht mehr zählt (ledger-k2p9w): das Wort ihres Grunds, neutral wie jeder Stand ohne Wertung. „in YNAB gelöscht“ nur bei Buchungen, die der Spiegel bis Dezember 2026 als in YNAB gelöscht sah (ADR 0119)."
                 row [
                     for removal in allRemovalViews do
                         Badge.neutralSmall (removalWord removal)
@@ -1873,7 +1873,7 @@ let private ToastDemo () =
                 prop.custom ("data-ds-card-trigger", "components-toast")
                 prop.children [ Button.secondary "Erfolg" (fire Toast.Success "Gespeichert" None) ]
             ]
-            Button.secondary "Fehler" (fire Toast.Error "Nicht gespeichert: YNAB nicht erreichbar" None)
+            Button.secondary "Fehler" (fire Toast.Error "Nicht gespeichert: Datenbankfehler, der Grund steht im Server-Log." None)
             Button.secondary "Info" (fire Toast.Info "3 Buchungen abgerufen" None)
             Button.secondary "Mit Rückgängig" (fire Toast.Success "REWE Mitte geprüft" (Some { Label = "Rückgängig" }))
         ]
@@ -1970,7 +1970,7 @@ let private FeedbackDemo () =
                 preview [
                     Feedback.bar
                         Feedback.BarPlacement.Preview
-                        (Some (msg Feedback.Tone.Ok "Kategorie geändert und in YNAB nachgezogen, Prüfvermerk gesetzt" (Some "Ein Zahlungsempfänger mit einem sehr langen Namen, der in keine Zeile passt") (Some undo)))
+                        (Some (msg Feedback.Tone.Ok "Kategorie geändert, Prüfvermerk gesetzt" (Some "Ein Zahlungsempfänger mit einem sehr langen Namen, der in keine Zeile passt") (Some undo)))
                         (Some (add false "styleguide-feedback-add-long"))
                 ]
                 subTitle "Demo: Meldung wechseln"
@@ -2044,7 +2044,7 @@ let private FeedbackDemo () =
                             Feedback.fieldNoteWith Feedback.Tone.Ok "Geändert" (Some undo)
                             // Gelb wie die gesperrte Verschiebung im Budget (`Moves.moveBlockedText`).
                             Feedback.fieldNoteWith Feedback.Tone.Warning Components.Budget.Moves.moveBlockedText None
-                            Feedback.fieldNoteWith Feedback.Tone.Error "Nicht geändert: YNAB nicht erreichbar" None
+                            Feedback.fieldNoteWith Feedback.Tone.Error "Nicht geändert: Datenbankfehler, der Grund steht im Server-Log." None
                             // „✓ Gespeichert“ in der Erfolgsrolle (Einstellungen, banking-import-vwhfm).
                             Feedback.saved "Gespeichert"
                             // Zeile über den Knöpfen einer Karte, Platz bleibt frei (Karte ING, banking-import-n4z2a).
@@ -2086,7 +2086,7 @@ let private FeedbackDemo () =
                             Feedback.stateHint
                                 "styleguide-feedback-state"
                                 "Beträge nicht neu gelesen, sie können veraltet sein."
-                                [ "YNAB antwortet nicht (503)" ]
+                                [ "Server antwortet nicht (503)" ]
                                 (Some { Label = "Neu laden"; OnClick = ignore })
                                 false
                             Feedback.stateHint
@@ -2418,11 +2418,6 @@ let private CategoryPickerSingleDemo () =
                GroupName = group
                Available = Some { Amount = amount; Currency = "EUR" }
                Hidden = false }))
-        @ [ { Id = YnabCategoryId (guidOf 99)
-              Name = "Altes Sparziel"
-              GroupName = "Fixkosten"
-              Available = None
-              Hidden = true } ]
 
     let nameOf (id: YnabCategoryId option) =
         match id with
@@ -2453,8 +2448,7 @@ let private CategoryPickerSingleDemo () =
 
     section "26. Kategorie-Picker (Einfachauswahl)" [
         note "Kategorie ändern im Buchungs-Detail (Ablauf 4): Suche, Abschnitt Vorgeschlagen zum Payee \
-              (höchstens drei), Zeile Ohne Kategorie, Gruppen mit Available rechts, versteckte \
-              Kategorien eingeklappt. Ein Klick übernimmt sofort, Pfeile und Enter wählen, Esc \
+              (höchstens drei), Zeile Ohne Kategorie, Gruppen mit Available rechts. Ein Klick übernimmt sofort, Pfeile und Enter wählen, Esc \
               schließt nur den Picker. Am PC als Popover am Auslöser, am Handy als Sheet. Darunter \
               die Karte Budget nach dem Wechsel. ADR 0005, ADR 0053, styleguide.md §7.1."
         row [
@@ -2810,14 +2804,14 @@ let private SplitEditorDemo () =
             prop.custom ("data-ds-demo", "split-editor-save-error")
             prop.className "max-w-md rounded-xl border border-border-subtle overflow-hidden"
             prop.children [
-                SplitEditor.footer (Some "Aufteilung nicht gespeichert: YNAB nicht erreichbar") true false ignore ignore
+                SplitEditor.footer (Some "Aufteilung nicht gespeichert: Datenbankfehler") true false ignore ignore
             ]
         ]
         Html.div [
             prop.custom ("data-ds-demo", "split-editor-mobile-save")
             prop.className "max-w-sm"
             prop.children [
-                SplitEditor.sheetFooter (Some "Aufteilung nicht gespeichert: YNAB nicht erreichbar") balanced false ignore
+                SplitEditor.sheetFooter (Some "Aufteilung nicht gespeichert: Datenbankfehler") balanced false ignore
             ]
         ]
     ]
@@ -3701,8 +3695,6 @@ let private DetailDemo () =
 let private CategoryMultiSelectDemo () =
     let selected, setSelected = React.useState (Set.ofList [ Guid.Parse "00000000-0000-0000-0000-000000001001" ])
     let search, setSearch = React.useState ""
-    let hiddenExpanded, setHiddenExpanded = React.useState false
-
     let guidOf (i: int) = Guid.Parse ("00000000-0000-0000-0000-" + (string (1000 + i)).PadLeft(12, '0'))
 
     let categories : YnabCategory list =
@@ -3713,21 +3705,16 @@ let private CategoryMultiSelectDemo () =
                GroupName = group
                Available = Some { Amount = amount; Currency = "EUR" }
                Hidden = false }))
-        @ [ { Id = YnabCategoryId (guidOf 99)
-              Name = "Altes Sparziel"
-              GroupName = "Fixkosten"
-              Available = None
-              Hidden = true } ]
 
     section "25. Kategorienauswahl mit Mehrfachauswahl" [
         note "Inhalt des Kategorie-Filters im Kassenbuch: Suchfeld, Gruppenliste mit Checkbox und \
-              Available rechts, versteckte Kategorien eingeklappt unter \"Versteckt (n)\". \
+              Available rechts. \
               Click-Commit: erst \"Übernehmen\" schreibt den Entwurf in den Filter. Nicht zu \
               verwechseln mit der Einzelauswahl in Sektion 19. ADR 0005, styleguide.md §7.1."
         Html.div [
             prop.custom ("data-ds-card", "components-categorymultiselect")
             prop.custom ("data-ds-card-name", "Kategorienauswahl (Mehrfachauswahl)")
-            prop.custom ("data-ds-card-subtitle", "Kategorien-Filter mit Suche, Checkboxen, Available und eingeklappten versteckten Kategorien")
+            prop.custom ("data-ds-card-subtitle", "Kategorien-Filter mit Suche, Checkboxen und Available")
             prop.custom ("data-ds-group", "Components")
             prop.className "max-w-sm"
             prop.children [
@@ -3735,12 +3722,10 @@ let private CategoryMultiSelectDemo () =
                     Categories = categories
                     Selected = selected
                     Search = search
-                    HiddenExpanded = hiddenExpanded
                     Recent = []
                     ApplyDisabled = false
                     OnToggle = fun g -> setSelected (if Set.contains g selected then Set.remove g selected else Set.add g selected)
                     OnSearchChange = setSearch
-                    OnToggleHiddenExpanded = fun () -> setHiddenExpanded (not hiddenExpanded)
                     OnReset = fun () -> setSelected Set.empty
                     OnApply = ignore
                 }
@@ -4084,7 +4069,7 @@ let private reviewCardSection =
             ]
         ]
         subTitle "ReviewCard.fieldIn und ReviewCard.fieldNote (Kategorie am Feld bestätigt)"
-        note "Nach einer Kategorie oder einem Übertrag auf der Karte (ledger-mf2bg, R3 Punkt 1): das Feld leuchtet kurz (FieldFlash, Rand und Ring im Akzent, 0,7 s, ohne Bewegung steht der Ring), darunter 12 px gedämpft „<Name> · <Betrag> verfügbar“, der Betrag in Mono in text-secondary, rechts „Rückgängig“ im Akzent mit 48 px Trefferfläche. Ohne bekannten Betrag nur der Name, sonst „Kategorie entfernt“, „Gegenbuchung angelegt“ oder, wenn BB ohne YNAB-Ziel eine vorhandene Buchung im Zielkonto verbunden hat (ledger-g4d0b), „Mit Buchung vom <dd.MM.> verbunden“. Warnung und Fehler stehen in der Zeile unter „Passt, weiter“ (Feedback.line). Kein Toast. Darunter ein Zustand der Buchung mit Aktion (ReviewCard.stateNote, ledger-xbgv2): „Ersetzt die Gegenbuchung vom 09.12. · Rückgängig“ in einer umbrechenden Zeile, ohne aria-live, „Rückgängig“ nennt den Satz per aria-describedby."
+        note "Nach einer Kategorie oder einem Übertrag auf der Karte (ledger-mf2bg, R3 Punkt 1): das Feld leuchtet kurz (FieldFlash, Rand und Ring im Akzent, 0,7 s, ohne Bewegung steht der Ring), darunter 12 px gedämpft „<Name> · <Betrag> verfügbar“, der Betrag in Mono in text-secondary, rechts „Rückgängig“ im Akzent mit 48 px Trefferfläche. Ohne bekannten Betrag nur der Name, sonst „Kategorie entfernt“, „Gegenbuchung angelegt“ oder, wenn BB eine vorhandene Buchung im Zielkonto verbunden hat (ledger-g4d0b), „Mit Buchung vom <dd.MM.> verbunden“. Warnung und Fehler stehen in der Zeile unter „Passt, weiter“ (Feedback.line). Kein Toast. Darunter ein Zustand der Buchung mit Aktion (ReviewCard.stateNote, ledger-xbgv2): „Ersetzt die Gegenbuchung vom 09.12. · Rückgängig“ in einer umbrechenden Zeile, ohne aria-live, „Rückgängig“ nennt den Satz per aria-describedby."
         Html.div [
             prop.className "max-w-md flex flex-col gap-3"
             prop.children [
@@ -4098,7 +4083,7 @@ let private reviewCardSection =
                     ReviewCard.fieldIn ReviewCard.FieldRest "demo-review-transfer" "Kategorie" (Some "→ Tagesgeld") "Kategorie wählen" false (Some ignore)
                     ReviewCard.fieldNote "Gegenbuchung angelegt" None { Label = "Rückgängig"; OnClick = ignore }
                 ]
-                // ledger-g4d0b: ohne YNAB-Ziel hat BB eine vorhandene Buchung im Zielkonto als andere Seite verbunden.
+                // ledger-g4d0b: BB hat eine vorhandene Buchung im Zielkonto als andere Seite verbunden.
                 ReviewCard.card false [] [
                     ReviewCard.fieldIn ReviewCard.FieldRest "demo-review-transfer-linked" "Kategorie" (Some "→ Tagesgeld") "Kategorie wählen" false (Some ignore)
                     ReviewCard.fieldNote "Mit Buchung vom 09.12. verbunden" None { Label = "Rückgängig"; OnClick = ignore }

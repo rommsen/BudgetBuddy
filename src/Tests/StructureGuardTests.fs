@@ -364,7 +364,7 @@ let private impurePatterns : (Regex * string) list =
       @"\bConsole\s*\.|(?<![\w.])e?printfn?\b", "Konsole"
       @"\bEnvironment\s*\.", "Umgebung"
       @"\bProcess\s*\.\s*Start\b", "Prozess"
-      @"\b(?:YnabClient|ComdirectClient|ComdirectAuthSession)\s*\.", "externer Client"
+      @"\b(?:ComdirectClient|ComdirectAuthSession)\s*\.", "externer Client"
       @"^\s*open\s+(?:System\.IO|System\.Net|Dapper|Microsoft\.Data\.Sqlite)\b", "I/O-Namespace geöffnet" ]
     |> List.map (fun (p, why) -> Regex(p), why)
 
@@ -592,18 +592,6 @@ let isBankWorkerWired (program: string) : bool =
         fst (lex program),
         @"AddHostedService[\s\S]*?BankConnectionWorker\(\s*Server\.ComdirectAuthSession\.resumeConnection\s*,\s*Server\.ComdirectAuthSession\.runTick\s*,\s*Server\.BankConnection\.tickPeriod\b")
 
-/// Budgeting ohne YNAB (budgeting-tehy1, ADR 0119): Kein Server-Modul unter `Budgeting/` ruft den YNAB-Client oder
-/// fragt das YNAB-Ziel. Ergebnis: je Fund Pfad und Name (`YnabClient` oder `YnabTarget`). Kommentare und
-/// String-Literale zählen nicht, ein Name, der nur mit `YnabClient` beginnt (etwa `YnabClientFake`), auch nicht.
-let findYnabCallsInBudgeting (sources: (string * string) list) : string list =
-    sources
-    |> List.filter (fun (path, _) -> path.StartsWith "Budgeting/")
-    |> List.collect (fun (path, source) ->
-        let code = fst (lex source)
-        [ "YnabClient"; "YnabTarget" ]
-        |> List.filter (fun name -> Regex.IsMatch(code, $@"\b{name}\b"))
-        |> List.map (fun name -> $"{path}: {name}"))
-
 /// Der Dienst des automatischen Abrufs (banking-import-t4raw) bekommt den Takt mit den Live-Ports und den
 /// Minutentakt. Ein leerer Takt oder ein anderer Abstand kompilierten.
 let isAutoFetchWorkerWired (program: string) : bool =
@@ -736,7 +724,6 @@ let private apiWirings =
       // `bbChainSourceWith` und `destinationWith` sind per Verhalten getestet (BudgetWithoutYnabTests), hier bleibt der
       // Anschluss an die Kette der Anwendung und an die Datenbank der Anwendung.
       @"\bliveRunningChainPort\s*:\s*Server\.Budgeting\.QueryHandlers\.RunningChainPort\s*=\s*Server\.Budgeting\.QueryHandlers\.runningChainPortWith\s+Persistence\.getConnection\s+liveLedgerInputPort\s*(?:\n\s*\n|\z)"
-      @"\bbbChainSource\s*\(today:\s*DateOnly\)\s*:\s*Server\.Budgeting\.QueryHandlers\.RunningChainSource\s*=\s*bbChainSourceWith\s+liveRunningChainPort\s+today\s*(?:\n\s*\n|\z)"
       @"\bdestinationWith\s+liveRunningChainPort\s+Persistence\.getConnection\s+today\s*(?:\n\s*\n|\z)"
       // Ladezeit im Server-Log (budgeting-j0n8b): Lesen und Targets prüfen bauen die Kette dieser Anfrage gemessen aus
       // `timedBbChainSource` mit eigenem Timer. Dass jedes Feld genau eine Zeile schreibt, prüft
@@ -772,28 +759,6 @@ let private apiWirings =
 let findMissingApiWirings (api: string) : string list =
     let code = fst (lex api)
     apiWirings |> List.filter (fun pattern -> not (Regex.IsMatch(code, pattern)))
-
-[<Tests>]
-let budgetingWithoutYnabGuardTests =
-    testList "Struktur-Wächter: Budgeting ohne YnabClient (budgeting-tehy1, ADR 0119)" [
-        testCase "kein Modul unter src/Server/Budgeting ruft YnabClient oder YnabTarget" <| fun () ->
-            Expect.isEmpty (findYnabCallsInBudgeting (serverSources "*.fs")) "Budgeting ohne YNAB"
-
-        testCase "Gegenbeweis: ein Aufruf von YnabClient oder YnabTarget unter Budgeting wird mit Pfad gemeldet" <| fun () ->
-            let sources =
-                [ "Budgeting/CommandHandlers.fs", "let f token budget month = Server.YnabClient.getMonth token budget month"
-                  "Budgeting/QueryHandlers.fs", "let g setting = YnabTarget.readWith setting"
-                  "Api.fs", "let h token budget = YnabClient.getMonths token budget" ]
-            Expect.equal
-                (findYnabCallsInBudgeting sources)
-                [ "Budgeting/CommandHandlers.fs: YnabClient"; "Budgeting/QueryHandlers.fs: YnabTarget" ]
-                "beide Funde unter Budgeting, Api.fs zählt nicht"
-
-        testCase "Gegenbeweis: Kommentare, String-Literale und längere Namen zählen nicht" <| fun () ->
-            let sources =
-                [ "Budgeting/Domain.fs", "// früher YnabClient.getMonth\nlet text = \"YnabTarget\"\nlet YnabClientFake = 1" ]
-            Expect.isEmpty (findYnabCallsInBudgeting sources) "nichts gemeldet"
-    ]
 
 [<Tests>]
 let hostedServiceGuardTests =
@@ -965,7 +930,6 @@ let hostedServiceGuardTests =
                   "|> Remoting.fromValue (categoryApi berlinZone)\n"
                   "    getCategories = fun () ->\n        categoryPickerWith\n            Persistence.getConnection\n            liveLedgerInputPort\n            Server.Budgeting.CommandHandlers.liveLedgerActivityPort\n            DateTime.UtcNow\n            liveBerlinZone.Value\n\n"
                   "let liveRunningChainPort : Server.Budgeting.QueryHandlers.RunningChainPort =\n    Server.Budgeting.QueryHandlers.runningChainPortWith Persistence.getConnection liveLedgerInputPort\n\n"
-                  "let bbChainSource (today: DateOnly) : Server.Budgeting.QueryHandlers.RunningChainSource =\n    bbChainSourceWith liveRunningChainPort today\n\n"
                   "let budgetApi (berlinZone: TimeZoneInfo) : BudgetApi =\n    budgetApiWith destinationFor (fun () -> DateTime.UtcNow) berlinZone\n\n"
                   "let categoryApi (berlinZone: TimeZoneInfo) : CategoryApi =\n    categoryApiWith\n        Persistence.getConnection\n        Server.Budgeting.CommandHandlers.liveLedgerActivityPort\n        Guid.NewGuid\n        (fun () -> DateTime.UtcNow)\n        berlinZone\n\n"
                   "let liveLedgerInputPort : Server.Budgeting.QueryHandlers.LedgerInputPort =\n    { KnownCategories = fun () -> async { let! names = Ledger.Persistence.loadCategoryNames () in return names |> Map.keys |> List.ofSeq }\n      MonthlyActivity = Ledger.QueryHandlers.getMonthlyActivityByCategory\n      UncategorizedByMonth = Ledger.QueryHandlers.getUncategorizedByMonth\n      UncategorizedCountByMonth = Ledger.QueryHandlers.getUncategorizedCountByMonth\n      InflowFromOutsideByMonth = Ledger.QueryHandlers.getInflowFromOutsideByMonth\n      FirstEntryDate = Ledger.Persistence.loadFirstEntryDate }\n"
@@ -993,18 +957,17 @@ let hostedServiceGuardTests =
                   "FirstEntryDate = Ledger.Persistence.loadFirstEntryDate", "FirstEntryDate = (fun () -> async.Return None)", "Bezugssummen des Ankers ohne Beginn des Kassenbuchs"
                   "budgetApiWith destinationFor", "budgetApiWith fakeDestination", "Befehle der Budget-Seite mit fremdem Monat"
                   "categoryApiWith\n        Persistence.getConnection", "categoryApiWith\n        fakeConnection", "Kategorien auf fremder Datenbank"
-                  "budgetMonthFor monthKeyText (timedBbChainSource timer day)", "budgetMonthFor monthKeyText (bbChainSource day)", "Lesen ohne Messung der Kette"
+                  "budgetMonthFor monthKeyText (timedBbChainSource timer day)", "budgetMonthFor monthKeyText (bbChainSourceWith liveRunningChainPort day)", "Lesen ohne Messung der Kette"
                   "        let day = today ()\n        let timer = newTimer ()", "        let day = DateOnly.FromDateTime DateTime.Today\n        let timer = newTimer ()", "Lesen am Prozess-Tag"
                   "runningChainPortWith Persistence.getConnection liveLedgerInputPort", "runningChainPortWith fakeConnection liveLedgerInputPort", "Kette auf fremder Datenbank"
                   "runningChainPortWith Persistence.getConnection liveLedgerInputPort", "runningChainPortWith Persistence.getConnection fakeLedgerInputPort", "Kette mit fremdem Kassenbuch"
-                  "bbChainSourceWith liveRunningChainPort today", "bbChainSourceWith fakeRunningChainPort today", "Seite und Befehle mit fremder Kette"
                   "destinationWith liveRunningChainPort Persistence.getConnection", "destinationWith fakeRunningChainPort Persistence.getConnection", "Befehle ohne Ziel mit fremder Kette"
                   "destinationWith liveRunningChainPort Persistence.getConnection", "destinationWith liveRunningChainPort fakeConnect", "Befehle ohne Ziel auf fremder Datenbank"
                   "runningChainPortTimedWith\n            timer", "runningChainPortTimedWith\n            Server.Budgeting.ReadTiming.ReadTimer.Off", "gemessene Kette ohne Timer"
                   "timer\n            Persistence.getConnection", "timer\n            fakeConnection", "gemessene Kette auf fremder Datenbank"
                   "timedLedgerInput timer liveLedgerInputPort", "timedLedgerInput timer fakeLedgerInputPort", "gemessene Kette mit fremdem Kassenbuch"
                   "timedLedgerInput timer liveLedgerInputPort", "timedLedgerInput Server.Budgeting.ReadTiming.ReadTimer.Off liveLedgerInputPort", "Kassenbuch der Kette ohne Messung"
-                  "bbTargetCheckPort (timedBbChainSource timer day)", "bbTargetCheckPort (bbChainSource day)", "Targets prüfen ohne Messung der Kette"
+                  "bbTargetCheckPort (timedBbChainSource timer day)", "bbTargetCheckPort (bbChainSourceWith liveRunningChainPort day)", "Targets prüfen ohne Messung der Kette"
                   "LatestFetch = Persistence.SyncSessions.latestFinishedStartedAt", "LatestFetch = (fun () -> async.Return None)", "Fälligkeit ohne Historie"
                   "Log = eprintfn \"%s\"", "Log = ignore", "Meldungen des Abrufs verworfen"
                   "runAutoFetchWith liveAutoFetchPorts", "runAutoFetchWith fakeAutoFetchPorts", "Takt mit anderen Ports"
@@ -1488,40 +1451,27 @@ let ynabSecretsRemovalWiringTests =
             Expect.isFalse (isYnabSecretsRemovalWired $"{init}\n// {call}\n{run}") "nur im Kommentar"
     ]
 
-/// Bezüge auf den YNAB-Client in einem Quelltext (ledger-cmd1j, ADR 0119): `Server.YnabClient`, `YnabClient.` oder ein
-/// Alias darauf (`module X = Server.YnabClient`). Kommentare und String-Literale zählen nicht (`lex`). Je Treffer
-/// "Zeile: Code".
-let findYnabClientReferences (source: string) : string list =
-    let code, _ = lex source
-    let lines = code.Split('\n')
-    [ for k in 0 .. lines.Length - 1 do
-        if Regex.IsMatch(lines[k], @"\bYnabClient\b") then yield $"{k + 1}: {lines[k].Trim()}" ]
+/// `Program.fs` löscht nach `Persistence.initializeDatabase` und vor `app.Run` einmal `without_ynab_since` aus
+/// `settings` (ynab-sync-h9s8f). Das Verhalten prüft `SettingsSecretsTests.fs`, hier nur der Anschluss.
+let isWithoutYnabSinceRemovalWired (program: string) : bool =
+    Regex.IsMatch(
+        fst (lex program),
+        @"Persistence\.initializeDatabase\s*\(\s*\)[\s\S]*?Persistence\.Settings\.removeStoredWithoutYnabSince\s*\(\s*\)[\s\S]*?app\.Run\s*\(")
 
 [<Tests>]
-let ledgerWithoutYnabClientGuardTests =
-    testList "Struktur-Wächter: das Kassenbuch ruft den YNAB-Client nicht (ledger-cmd1j, ADR 0119)" [
-        testCase "keine Datei unter src/Server/Ledger referenziert den YNAB-Client" <| fun () ->
-            let sources = serverSources "*.fs" |> List.filter (fun (rel, _) -> rel.StartsWith "Ledger/")
-            Expect.isGreaterThanOrEqual sources.Length 5 "CommandHandlers, Domain, Events, Persistence und QueryHandlers werden gefunden"
-            let found =
-                [ for file, source in sources do
-                    for v in findYnabClientReferences source -> $"{file}:{v}" ]
-            Expect.isEmpty found "das Kassenbuch kennt keinen YNAB-Client mehr"
+let withoutYnabSinceRemovalWiringTests =
+    testList "Struktur-Wächter: der Serverstart löscht „ohne YNAB seit“ (ynab-sync-h9s8f)" [
+        testCase "Program.fs löscht without_ynab_since nach dem Anlegen der Datenbank" <| fun () ->
+            let program = serverSources "Program.fs" |> List.exactlyOne |> snd
+            Expect.isTrue (isWithoutYnabSinceRemovalWired program) "sonst bleibt without_ynab_since in der Datenbank liegen"
 
-        testCase "Gegenbeweis: Aufruf, Typ und Alias des YNAB-Clients werden gemeldet" <| fun () ->
-            let source =
-                "module Probe\n"
-                + "module Ynab = Server.YnabClient\n"
-                + "let push token = YnabClient.updateMemo token\n"
-                + "let plan (r: Server.YnabClient.SplitReplacement) = r\n"
-                + "let erlaubt = YnabCategoryId\n"
-            let found = findYnabClientReferences source
-            Expect.equal (found |> List.map (fun v -> v.Split(':')[0])) [ "2"; "3"; "4" ] "jede Zeile mit dem Client wird gemeldet"
-
-        testCase "Gegenbeweis: Kommentare und String-Literale zählen nicht" <| fun () ->
-            let source =
-                "module Probe\n"
-                + "// bis ledger-cmd1j rief das Kassenbuch YnabClient.updateMemo\n"
-                + "let text = \"YnabClient im Text\"\n"
-            Expect.isEmpty (findYnabClientReferences source) "nur Kommentar und Text"
+        testCase "Gegenbeweis: fehlender, zu früher, zu später oder auskommentierter Aufruf wird erkannt" <| fun () ->
+            let init = "Persistence.initializeDatabase()"
+            let call = "Persistence.Settings.removeStoredWithoutYnabSince ()"
+            let run = "app.Run()"
+            Expect.isTrue (isWithoutYnabSinceRemovalWired $"{init}\n{call}\n{run}") "richtig"
+            Expect.isFalse (isWithoutYnabSinceRemovalWired $"{init}\n{run}") "fehlt"
+            Expect.isFalse (isWithoutYnabSinceRemovalWired $"{call}\n{init}\n{run}") "vor dem Anlegen der Datenbank"
+            Expect.isFalse (isWithoutYnabSinceRemovalWired $"{init}\n{run}\n{call}") "nach app.Run"
+            Expect.isFalse (isWithoutYnabSinceRemovalWired $"{init}\n// {call}\n{run}") "nur im Kommentar"
     ]

@@ -3082,14 +3082,12 @@ let private categoryPickerBody (dispatch: Msg -> unit) (model: Model) (categorie
         Categories = categories
         Selected = model.CategoryDraft
         Search = model.CategorySearch
-        HiddenExpanded = model.HiddenCategoriesExpanded
         Recent =
             model.RecentCategories
             |> List.choose (fun g -> categories |> List.tryFind (fun c -> let (YnabCategoryId id) = c.Id in id = g))
         ApplyDisabled = categoryApplyDisabled model.CategoryDraft model.Filters.CategoryIds
         OnToggle = fun guid -> dispatch (ToggleCategoryDraft guid)
         OnSearchChange = fun text -> dispatch (SetCategorySearch text)
-        OnToggleHiddenExpanded = fun () -> dispatch ToggleHiddenCategoriesExpanded
         OnReset = fun () -> dispatch ResetCategoryDraft
         OnApply = fun () -> dispatch ApplyCategoryFilter
     }

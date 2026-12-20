@@ -4,7 +4,7 @@ module ConsoleDeadlockTests
 //
 // Ursache laut Stackdump (dotnet-stack, 2026-12-03): eine Verklemmung zweier Sperren.
 // Expecto leitet Console.Out auf seinen ANSIOutputWriter um. Schreibt Code unter Test auf die Konsole
-// (etwa `printfn` in `YnabClient.sendPayee`), hält der Thread die Sperre von Console.Out und wartet auf
+// (etwa `printfn` im YNAB-Client, bis ynab-sync-h9s8f), hält der Thread die Sperre von Console.Out und wartet auf
 // Expectos Puffer-Sperre. Gleichzeitig hält Expectos Logger die Puffer-Sperre und schreibt den Puffer auf den
 // Schreiber, den er beim Start als Console.Out vorgefunden hat. Ist das der Konsolen-Schreiber von .NET, sperrt
 // `UnixConsoleStream.Write` dabei `lock (Console.Out)`, also genau die Sperre, die der erste Thread hält.

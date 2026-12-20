@@ -15,7 +15,7 @@ module Tests.BudgetWithoutYnabTests
 // - `Api.destinationWith` mit `Api.bbChainSourceWith` (Befehl gelingt, Monat aus der Kette mit dem laufenden Monat aus
 //   `today`) in „Ohne YNAB-Ziel plant ein Befehl …“; `Api.destinationFor` über `Api.assignMoneyWith` mit Erfolg auf einem
 //   YNAB-Stand der Datenbank der Anwendung in `sharedTests`. Die Kette der Anwendung (`destinationWith
-//   liveRunningChainPort Persistence.getConnection`, `bbChainSource`) prüft der Strukturwächter in `StructureGuardTests`.
+//   liveRunningChainPort Persistence.getConnection`, `timedBbChainSource`) prüft der Strukturwächter in `StructureGuardTests`.
 // - `QueryHandlers.bbTargetCheckPortWith` (Targets prüfen) in `sharedTests`.
 // - `Api.budgetFrameFor` in `RemotingEndpointNegativeTests`. Die Ablehnung ohne Anker und ohne Stand über `Api.*With`
 //   steht in `MoveMoneyTests`, `TargetsApplyTests`, `TargetPauseTests` und `RemotingPipelineTests`.
