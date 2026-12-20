@@ -1177,7 +1177,7 @@ let recordImportPushTests =
                     Origin = FromComdirect "comdirect-payee-override"
                     Date = DateTime(2026, 3, 3, 0, 0, 0, DateTimeKind.Utc)
                     Amount = eur -12.00m
-                    // Wie tatsächlich gesendet: der Override war beim Push noch aktiv.
+                    // Payee aus der Vorbereitung: der Override war beim Buchen noch aktiv.
                     Payee = Some "dm Drogeriemarkt"
                     RawPayee = Some "dm"
                     Memo = None
@@ -1219,8 +1219,8 @@ let recordImportPushTests =
                     Origin = FromComdirect "comdirect-no-payee"
                     Date = DateTime(2026, 3, 6, 0, 0, 0, DateTimeKind.Utc)
                     Amount = eur -3.50m
-                    // Wie tatsächlich gesendet: kein Override aktiv, kein Bank-Payee
-                    // bekannt, `buildTransactionRequest` sendet also "Unknown".
+                    // Payee aus der Vorbereitung: kein Override aktiv, kein Bank-Payee
+                    // bekannt, `resolvePayeeName` liefert also "Unknown".
                     Payee = Some (Server.PayeeFormatting.resolvePayeeName None None)
                     RawPayee = None
                     Memo = None
@@ -1239,7 +1239,7 @@ let recordImportPushTests =
                     "NewPayee entspricht genau dem Payee der Vorbereitung"
             | other -> failtest $"erwartete EntryRecategorized, war {other}"
 
-        testCase "ein Split-Memo über 300 Zeichen wird im Ereignis genauso gekürzt wie im tatsächlich gesendeten Request" <| fun () ->
+        testCase "ein Split-Memo über 300 Zeichen steht im Ereignis gekürzt, mit der gemeinsamen Kürzung (`truncateSplitMemo`)" <| fun () ->
             let entryId = newEntryId ()
             let longMemo = String.replicate 40 "Supermarkt Einkauf mit sehr langer Beschreibung "
             let splitLine : TransactionSplit = {

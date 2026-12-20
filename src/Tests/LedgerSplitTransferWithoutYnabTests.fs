@@ -290,7 +290,7 @@ let private merged : string * (unit -> LedgerEventBody) * LockTexts =
 
 /// Ein Löschen, wie es BB bis ledger-cmd1j mit YNAB-Ziel schrieb: nur `EntryDeletedInBb` an der einen Buchung, die
 /// Gruppe nicht mit (YNAB löschte, der Spiegel zog nach). Solche Ereignisse stehen im Bestand.
-let private deletedWithYnabGoal (entryId: EntryId) =
+let private deletedWhileYnabWasDestination (entryId: EntryId) =
     let entry = entryOf entryId
     appendAndApply [
         { EntryId = entryId; OccurredAt = at; Actor = UserInBb
@@ -677,7 +677,7 @@ let splitTransferWithoutTargetTests =
             // zurückzuholen.
             let accounts = freshAccounts ()
             let split, line, _ = seedMirroredSplit accounts
-            deletedWithYnabGoal line
+            deletedWhileYnabWasDestination line
             Expect.isFalse (entryOf split).Removal.IsSome "die Aufteilung lebt"
             let before = eventTypesOf split @ eventTypesOf line
             expectRefused "Rückgängig" splitCounterpartUnknownReason (restoreWithout line)
@@ -690,7 +690,7 @@ let splitTransferWithoutTargetTests =
             // gelöschten, deshalb steht an ihr nichts.
             let accounts = freshAccounts ()
             let split, line, _ = seedMirroredSplit accounts
-            deletedWithYnabGoal split
+            deletedWhileYnabWasDestination split
             Expect.isFalse (entryOf line).Removal.IsSome "die Gegenbuchung lebt"
             let lineBefore = eventTypesOf line
             Expect.equal (restoreWithout split) (Ok ()) "Rückgängig"
@@ -714,7 +714,7 @@ let splitTransferWithoutTargetTests =
                         YnabSubtransactionId = $"sub-s2f8v-{Guid.NewGuid()}"; CounterpartEntryId = newEntryId ()
                         CounterpartYnabTransactionId = $"ynab-s2f8v-{Guid.NewGuid()}"; SplitAmount = eur -10m } } ]
             |> run
-            deletedWithYnabGoal entryId
+            deletedWhileYnabWasDestination entryId
             Expect.equal (restoreWithout entryId) (Ok ()) "Rückgängig"
             Expect.equal
                 (lastBody entryId)
@@ -857,7 +857,7 @@ let splitTransferWithoutTargetTests =
             expectRefused "verwerfen" sentence (discardWithout captured)
             Expect.equal (balances accounts) (-70m, 0m, 0m) "Salden unverändert"
             // Früher mit YNAB-Ziel gelöscht, jetzt wiederhergestellt.
-            deletedWithYnabGoal split
+            deletedWhileYnabWasDestination split
             let before = eventTypesOf split
             expectRefused "wiederherstellen" sentence (restoreWithout split)
             Expect.equal (eventTypesOf split) before "kein Ereignis beim Wiederherstellen"
