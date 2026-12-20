@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 01:10 -- Review-Lauf: banking-import-h71zn
+
+**Type:** Review / Review-Lauf
+**Bereich:** 602743d9 (banking-import-h71zn, Import ohne YNAB-Code)
+**Agents:** review-backend, review-tests, review-frontend (review-design ausgelassen: einziger sichtbarer Wegfall war ein Satz, den die Produktion nie zeigte)
+**Funde:** behoben 9, Kann-Sammlung 3, verworfen 1, Rückfrage 0, Ticket 0
+**Commits:** siehe die zwei Commits davor
+**Kann-Sammlung:** doppelte Memo-Tests, ING-Fall gegen ein Literal, importTargetWith nur noch in Tests (banking-import-asr13)
+**Verworfen:** Warnung alter Client nach dem Deploy (FetchCounts ohne NotInYnab) ist kein Code-Fund; steht als Deploy-Hinweis in Stand: nach dem Deploy die App neu laden
+**Verifikation:** VERIFY: PASS (dotnet 7643 grün, node 540 grün)
+
+---
+
 ## 2026-12-20 00:50 -- Task verified and completed: banking-import-h71zn - "YNAB-Rückbau 2: Import ohne YNAB-Code. ImportId, Memo mit Referenz, Payee und Zukunftsfilter aus YnabClient in ein BB-Modul, Push, ImportingToYnab und NotInYnab aus dem Abruf entfernen, tote YNAB-Duplikatprüfung löschen"
 
 **Type:** Work / Task completion
