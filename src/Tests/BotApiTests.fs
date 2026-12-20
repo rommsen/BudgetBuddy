@@ -286,36 +286,35 @@ let botApiTests =
         // ledger-c9j4q (ADR 0112 Punkt 7), ledger-wy10y (ADR 0119 Punkt 5): Bob bucht nur ins Kassenbuch, der Vertrag
         // behält `pushed_to_ynab` (immer false) und `push_error` (immer null).
         testCase "Liste und Vorschau liefern BBs Kategorien, der Commit bucht ohne Push und meldet pushed_to_ynab false ohne push_error" <| fun () ->
-            for label, newEnv in [ "Bob", (fun () -> Env()) ] do
-                let env : Env = newEnv ()
-                let status, json = call env.Deps "GET" "/bot/categories" bearer ""
-                Expect.equal status 200 $"{label}: Liste"
-                let names =
-                    json.Value.GetProperty("categories").EnumerateArray()
-                    |> Seq.map (fun i -> i.GetProperty("name").GetString(), i.GetProperty("group").GetString())
-                    |> Seq.toList
-                Expect.equal names [ "Haushaltshilfe", "Haushalt"; "Wäsche", "Haushalt"; "Wäsche", "Kleidung" ] $"{label}: Kategorien der Liste"
-                let payee = uniquePayee ()
-                let id = preview env.Deps payee "5" "outflow"
-                let commitStatus, committed = commit env.Deps id
-                Expect.equal commitStatus 200 $"{label}: gebucht"
-                Expect.equal (str committed "status") "booked" $"{label}: Status"
-                Expect.isFalse (committed.Value.GetProperty("pushed_to_ynab").GetBoolean()) $"{label}: nicht in YNAB"
-                Expect.equal (committed.Value.GetProperty("push_error").ValueKind) JsonValueKind.Null $"{label}: kein push_error"
-                let entry = entriesFor payee |> List.exactlyOne
-                let (EntryId bookedId) = entry.Id
-                Expect.equal (str committed "entry_id") (bookedId.ToString()) $"{label}: entry_id der Buchung"
-                let recorded = loadEventsForEntry entry.Id |> Async.RunSynchronously
-                Expect.equal (recorded |> List.map (fun r -> r.EventType, r.Event.Actor)) [ "CashExpenseAdded", Bob ] $"{label}: nur CashExpenseAdded mit Actor Bob"
-                Expect.equal env.Bookings 1 $"{label}: eine Buchung"
-                // Liste 1, Vorschau 1, Commit 2 (vor dem Start und unter der Sperre): je Anfrage gelesen, kein Cache.
-                Expect.equal env.CategoryLoads 4 $"{label}: BBs Liste je Anfrage gelesen"
-                // Derselbe Commit noch einmal: dieselbe Antwort, keine zweite Buchung.
-                let againStatus, again = commit env.Deps id
-                Expect.equal againStatus 200 $"{label}: Wiederholung 200"
-                Expect.equal (again.Value.GetRawText()) (committed.Value.GetRawText()) $"{label}: dieselbe Antwort"
-                Expect.equal (entriesFor payee).Length 1 $"{label}: keine zweite Buchung"
-                Expect.equal env.Bookings 1 $"{label}: auch bei der Wiederholung eine Buchung"
+            let env = Env()
+            let status, json = call env.Deps "GET" "/bot/categories" bearer ""
+            Expect.equal status 200 "Liste"
+            let names =
+                json.Value.GetProperty("categories").EnumerateArray()
+                |> Seq.map (fun i -> i.GetProperty("name").GetString(), i.GetProperty("group").GetString())
+                |> Seq.toList
+            Expect.equal names [ "Haushaltshilfe", "Haushalt"; "Wäsche", "Haushalt"; "Wäsche", "Kleidung" ] "Kategorien der Liste"
+            let payee = uniquePayee ()
+            let id = preview env.Deps payee "5" "outflow"
+            let commitStatus, committed = commit env.Deps id
+            Expect.equal commitStatus 200 "gebucht"
+            Expect.equal (str committed "status") "booked" "Status"
+            Expect.isFalse (committed.Value.GetProperty("pushed_to_ynab").GetBoolean()) "nicht in YNAB"
+            Expect.equal (committed.Value.GetProperty("push_error").ValueKind) JsonValueKind.Null "kein push_error"
+            let entry = entriesFor payee |> List.exactlyOne
+            let (EntryId bookedId) = entry.Id
+            Expect.equal (str committed "entry_id") (bookedId.ToString()) "entry_id der Buchung"
+            let recorded = loadEventsForEntry entry.Id |> Async.RunSynchronously
+            Expect.equal (recorded |> List.map (fun r -> r.EventType, r.Event.Actor)) [ "CashExpenseAdded", Bob ] "nur CashExpenseAdded mit Actor Bob"
+            Expect.equal env.Bookings 1 "eine Buchung"
+            // Liste 1, Vorschau 1, Commit 2 (vor dem Start und unter der Sperre): je Anfrage gelesen, kein Cache.
+            Expect.equal env.CategoryLoads 4 "BBs Liste je Anfrage gelesen"
+            // Derselbe Commit noch einmal: dieselbe Antwort, keine zweite Buchung.
+            let againStatus, again = commit env.Deps id
+            Expect.equal againStatus 200 "Wiederholung 200"
+            Expect.equal (again.Value.GetRawText()) (committed.Value.GetRawText()) "dieselbe Antwort"
+            Expect.equal (entriesFor payee).Length 1 "keine zweite Buchung"
+            Expect.equal env.Bookings 1 "auch bei der Wiederholung eine Buchung"
 
         // ledger-c9j4q: Steht die Buchung ohne YNAB-Ziel schon im Kassenbuch (Ausnahme nach dem Schreiben), meldete die
         // Wiederholung `unknownPushStateText`, obwohl ohne Ziel nichts offen ist.
@@ -424,7 +423,7 @@ let botApiTests =
 
         // ledger-mj3a9 (ADR 0068, Nachtrag 2026-11-10): ein gesetzter, aber ungültiger
         // BOT_MAX_AMOUNT_EUR sperrt Bob, statt ihm die Vorgabe 500 Euro zu geben.
-        testCase "gesperrter Deckel: Vorschau wird mit Grund abgelehnt, ohne YNAB-Aufruf und ohne gespeicherte Vorschau" <| fun () ->
+        testCase "gesperrter Deckel: Vorschau wird mit Grund abgelehnt, ohne Kategorien-Laden und ohne gespeicherte Vorschau" <| fun () ->
             let env = Env()
             let deps = { env.Deps with MaxAmountEur = fun () -> Server.ServerConfig.Invalid "50,00" }
             let payee = uniquePayee ()
@@ -438,7 +437,7 @@ let botApiTests =
             Expect.equal env.Bookings 0 "keine Buchung"
             Expect.isEmpty (entriesFor payee) "nichts im Kassenbuch"
 
-        testCase "gesperrter Deckel: Commit einer offenen Vorschau wird mit Grund abgelehnt, ohne Push und ohne Ereignis" <| fun () ->
+        testCase "gesperrter Deckel: Commit einer offenen Vorschau wird mit Grund abgelehnt, ohne Buchung und ohne Ereignis" <| fun () ->
             let env = Env()
             let payee = uniquePayee ()
             let id = preview env.Deps payee "5" "outflow"
@@ -815,7 +814,7 @@ let botApiTests =
             | Error reason -> failtest $"lesbar erwartet, war: {reason}"
 
         testCase "die echte Umgebung liest BBs Kategorienliste aus der Datenbank" <| fun () ->
-            // Belegt den Live-Port `LoadCategoryList` in `liveDepsOn` (Test-Doktrin Punkt 3, ledger-b3q6w): ein Stub mit
+            // Belegt den Live-Port `LoadCategoryList` in `liveDeps` (Test-Doktrin Punkt 3, ledger-b3q6w): ein Stub mit
             // leerer Liste oder der frühere YNAB-Abruf ohne Token ließe die Kategorie fehlen.
             Budgeting.Persistence.initializeBudgetingSchema ()
             let groupId = Guid.NewGuid()
@@ -936,7 +935,7 @@ let botApiTests =
         // Vorher prüfte nur die Vorschau das Fenster: eine Vorschau um 23:55 Berliner Zeit mit
         // Datum heute minus 31 Tage, committet um 00:05, buchte 32 Tage zurück (ADR 0068 Punkt 3).
 
-        testCase "Commit nach Berliner Mitternacht: Datum D minus 31 Tage ergibt 422 date_not_allowed, ohne Push und ohne Buchung" <| fun () ->
+        testCase "Commit nach Berliner Mitternacht: Datum D minus 31 Tage ergibt 422 date_not_allowed, ohne Buchung" <| fun () ->
             let env = Env()
             let payee = uniquePayee ()
             env.Now <- beforeBerlinMidnight env
@@ -949,7 +948,7 @@ let botApiTests =
             Expect.equal env.Bookings 0 "keine Buchung"
             Expect.isEmpty (entriesFor payee) "keine Buchung"
 
-        testCase "Commit nach Berliner Mitternacht: Datum D minus 30 Tage bucht mit einem Push" <| fun () ->
+        testCase "Commit nach Berliner Mitternacht: Datum D minus 30 Tage bucht einmal" <| fun () ->
             let env = Env()
             let payee = uniquePayee ()
             env.Now <- beforeBerlinMidnight env
@@ -961,7 +960,7 @@ let botApiTests =
             Expect.equal env.Bookings 1 "genau eine Buchung"
             Expect.equal (entriesFor payee).Length 1 "eine Buchung"
 
-        testCase "Commit nach Berliner Mitternacht: eine vor Mitternacht schon gespeicherte Buchung bleibt 200, ohne zweiten Push" <| fun () ->
+        testCase "Commit nach Berliner Mitternacht: eine vor Mitternacht schon gespeicherte Buchung bleibt 200, ohne zweite Buchung" <| fun () ->
             let env = Env(addCashExpense = failingOnce AfterWrite)
             let payee = uniquePayee ()
             env.Now <- beforeBerlinMidnight env
@@ -1025,7 +1024,7 @@ let botApiTests =
             Expect.equal (str json "error") "category_not_found" "wie unbekannt"
             Expect.equal env.Deps.Store.Count 0 "keine Vorschau gespeichert"
 
-        testCase "Commit nach dem Deaktivieren der Kategorie ergibt 422 category_deactivated, ohne Buchung und Push, auch beim zweiten Mal" <| fun () ->
+        testCase "Commit nach dem Deaktivieren der Kategorie ergibt 422 category_deactivated, ohne Buchung, auch beim zweiten Mal" <| fun () ->
             let env = Env()
             let payee = uniquePayee ()
             let id = preview env.Deps payee "5" "outflow"
@@ -1041,7 +1040,7 @@ let botApiTests =
             Expect.isEmpty (entriesFor payee) "keine Buchung"
             Expect.equal env.Bookings 0 "keine Buchung"
 
-        testCase "Commit nach dem Deaktivieren der Gruppe ergibt 422 category_deactivated, ohne Buchung und Push" <| fun () ->
+        testCase "Commit nach dem Deaktivieren der Gruppe ergibt 422 category_deactivated, ohne Buchung" <| fun () ->
             let env = Env()
             let payee = uniquePayee ()
             let id = preview env.Deps payee "5" "outflow"
@@ -1057,7 +1056,7 @@ let botApiTests =
         // `bookingGate`, unter dem auch der YNAB-Push eines anderen Commits läuft. Eine in der Wartezeit deaktivierte
         // Kategorie wurde gebucht. Der Fake liefert beim ersten Lesen des Commits (frühes Sperren) den aktiven, ab dem
         // zweiten (unter der Sperre) den deaktivierten Zustand.
-        testCase "Kategorie zwischen Start des Commits und Buchen deaktiviert: 422 category_deactivated, ohne Buchung und Push" <| fun () ->
+        testCase "Kategorie zwischen Start des Commits und Buchen deaktiviert: 422 category_deactivated, ohne Buchung" <| fun () ->
             let env = Env()
             let payee = uniquePayee ()
             let id = preview env.Deps payee "5" "outflow"
@@ -1290,7 +1289,7 @@ let botApiTests =
                 Expect.equal previewStatus 422 $"{other.Name}: abgelehnt"
                 Expect.equal (str previewJson "error") "category_not_found" $"{other.Name}: Code"
 
-        testCase "eine vor dem Deaktivieren schon gespeicherte Buchung meldet der erneute Commit weiter mit 200, ohne zweiten Push" <| fun () ->
+        testCase "eine vor dem Deaktivieren schon gespeicherte Buchung meldet der erneute Commit weiter mit 200, ohne zweite Buchung" <| fun () ->
             let env = Env(addCashExpense = failingOnce AfterWrite)
             let payee = uniquePayee ()
             let id = preview env.Deps payee "5" "outflow"
@@ -1300,7 +1299,7 @@ let botApiTests =
             Expect.equal (entriesFor payee |> List.length) 1 "eine Buchung"
             Expect.equal env.Bookings 1 "keine zweite Buchung"
 
-        testCase "BBs Kategorie-Zustand nicht lesbar: Vorschau, Commit und Kategorienliste antworten 503, ohne Vorschau, Buchung und Push" <| fun () ->
+        testCase "BBs Kategorie-Zustand nicht lesbar: Vorschau, Commit und Kategorienliste antworten 503, ohne Vorschau und Buchung" <| fun () ->
             let env = Env()
             let payee = uniquePayee ()
             let id = preview env.Deps payee "5" "outflow"
@@ -1337,7 +1336,7 @@ let botApiTests =
         // ---- Rumpfgrenze der Vorschau (ledger-b7k2q) ----
         // Vorher las die Vorschau den Rumpf ohne eigene Obergrenze (Kestrel-Vorgabe rund 30 MB).
 
-        testCase "Vorschau mit Rumpf über 8192 Bytes ergibt 400 mit Feld body, ohne YNAB-Aufruf und ohne Vorschau; 8192 Bytes gehen" <| fun () ->
+        testCase "Vorschau mit Rumpf über 8192 Bytes ergibt 400 mit Feld body, ohne Kategorien-Laden und ohne Vorschau; 8192 Bytes gehen" <| fun () ->
             let env = Env()
             let body = bodyOf env.Deps (uniquePayee ()) "5" "outflow"
             let padded (size: int) = body + String(' ', size - Text.Encoding.UTF8.GetByteCount body)
@@ -1349,7 +1348,7 @@ let botApiTests =
                 |> Seq.map (fun f -> f.GetProperty("field").GetString(), f.GetProperty("message").GetString())
                 |> Seq.toList
             Expect.equal fields [ "body", "Der Rumpf darf höchstens 8192 Bytes haben" ] "nur Feld body"
-            Expect.equal env.CategoryLoads 0 "eine Buchung"
+            Expect.equal env.CategoryLoads 0 "keine Kategorien geladen"
             Expect.equal env.Deps.Store.Count 0 "keine Vorschau gespeichert"
             Expect.equal (fst (call env.Deps "POST" "/bot/transactions/preview" bearer (padded 8192))) 200 "genau 8192 Bytes gehen"
 
