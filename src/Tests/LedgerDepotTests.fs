@@ -53,6 +53,7 @@ let setUpDepotTests =
                     "Auffangkonto"
                 Expect.equal depot.CatchAllAccountId catchAll.Id "das Depot zeigt auf sein Auffangkonto"
                 Expect.equal depot.DepotNumber "123456" "Depotnummer ohne Leerzeichen"
+                Expect.equal depot.Name "Direkt-Depot erfunden" "Name des Depots ohne Rand"
                 Expect.equal depot.Bank IngBank "Bank"
         }
         test "dieselbe Depotnummer derselben Bank ein zweites Mal wird abgelehnt, auch mit anderen Leerzeichen" {
@@ -195,6 +196,41 @@ let commandTests =
         | Ok depot -> depot
         | Error errors -> failtest $"Depot nicht eingerichtet: {errors}"
 
+    // „Papier einordnen“ je Ablehnungsregel: ein frisches Depot mit isinA eingeordnet („Vermögen“) und isinB mit der
+    // Marke „neu“; jeder Fall prüft die Meldung und dass Zuordnungen und Konten des Depots unverändert bleiben.
+    let rejectionCases : (string * (string -> DepotId -> SecurityClassificationRequest) * string list) list = [
+        "ein im Depot unbekanntes Papier wird abgelehnt",
+        (fun _ depotId -> { DepotId = depotId; Isin = "XX0000000036"; Choice = KeepAsWealth }),
+        [ securityUnknownText ]
+        "ein schon eingeordnetes Papier wird abgelehnt",
+        (fun prefix depotId -> { DepotId = depotId; Isin = isinA; Choice = OpenBudgetAccount $"{prefix} Neu" }),
+        [ securityAlreadyClassifiedText ]
+        "„Neues Konto“ ohne Namen wird abgelehnt",
+        (fun _ depotId -> { DepotId = depotId; Isin = isinB; Choice = OpenBudgetAccount " " }),
+        [ Server.Validation.securityAccountNameMissingText ]
+        "„Neues Konto“ mit einem vergebenen Namen (dem des Auffangkontos) wird abgelehnt",
+        (fun prefix depotId -> { DepotId = depotId; Isin = isinB; Choice = OpenBudgetAccount $"{prefix} Depot" }),
+        [ accountNameTakenText ]
+        "ein unbekanntes Depot wird abgelehnt",
+        (fun _ _ -> { DepotId = DepotId (Guid.NewGuid()); Isin = isinB; Choice = KeepAsWealth }),
+        [ depotUnknownText ]
+    ]
+    let rejectionTests =
+        rejectionCases
+        |> List.map (fun (name, request, expected) ->
+            testCase $"„Papier einordnen“: {name}, der Zustand bleibt unverändert" <| fun () ->
+                let prefix = $"zjh7n-{Guid.NewGuid()}"
+                let depot = setUp prefix
+                Ledger.CommandHandlers.recordDepotSecurities depot.Id [ { Isin = isinA; Name = "A" }; { Isin = isinB; Name = "B" } ] |> run |> ignore
+                Ledger.CommandHandlers.classifySecurity { DepotId = depot.Id; Isin = isinA; Choice = KeepAsWealth } |> run |> ignore
+                let accountsOfCase () =
+                    Ledger.Persistence.loadAccounts () |> run |> List.filter (fun a -> a.Name.StartsWith prefix)
+                let stateBefore = Ledger.Persistence.loadDepotState depot.Id |> run
+                let accountsBefore = accountsOfCase ()
+                Expect.equal (Ledger.CommandHandlers.classifySecurity (request prefix depot.Id) |> run) (Error expected) "Meldung"
+                Expect.equal (Ledger.Persistence.loadDepotState depot.Id |> run) stateBefore "Zuordnungen unverändert"
+                Expect.equal (accountsOfCase ()) accountsBefore "Konten unverändert")
+
     // ledger-zjh7n. Geteilt: die In-Memory-DB (Kassenbuch, Depots); Namen und Depotnummern je Fall eindeutig.
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Depot und Papier: Befehle" [
@@ -220,7 +256,7 @@ let commandTests =
                 (Error [ depotAlreadySetUpText ])
                 "dieselbe Depotnummer derselben Bank"
 
-        testCase "„Depot einrichten“ prüft an der Grenze und meldet alle Fehler" <| fun () ->
+        testCase "„Depot einrichten“ ruft die Prüfung an der Grenze auf" <| fun () ->
             Expect.equal
                 (Ledger.CommandHandlers.setUpDepot { Bank = IngBank; DepotNumber = ""; Name = " " } |> run)
                 (Error [ Server.Validation.depotNumberMissingText; Server.Validation.depotNameMissingText ])
@@ -244,7 +280,7 @@ let commandTests =
                 (Error depotUnknownText)
                 "unbekanntes Depot"
 
-        testCase "„Neues Konto“ legt ein Budget-Konto ohne Buchung an, das in der Sicht Übertragsziele steht; das Auffangkonto steht dort nicht und bleibt als Übertragsziel abgelehnt" <| fun () ->
+        testCase "„Neues Konto“ legt ein Budget-Konto ohne Buchung an, das in der Sicht Übertragsziele steht; das Auffangkonto steht dort nicht" <| fun () ->
             let prefix = $"zjh7n-{Guid.NewGuid()}"
             let depot = setUp prefix
             Ledger.CommandHandlers.recordDepotSecurities depot.Id [ { Isin = isinB; Name = "Geldmarkt erfunden" } ] |> run |> ignore
@@ -268,6 +304,10 @@ let commandTests =
             let targets = Ledger.QueryHandlers.getTransferTargets () |> run |> List.map (fun t -> t.AccountId)
             Expect.contains targets opened.Id "Budget-Konto ist Übertragsziel"
             Expect.isFalse (List.contains depot.CatchAllAccountId targets) "Auffangkonto ist kein Übertragsziel"
+
+        testCase "ein Übertrag auf das Auffangkonto oder von ihm bleibt abgelehnt" <| fun () ->
+            let prefix = $"zjh7n-{Guid.NewGuid()}"
+            let depot = setUp prefix
             // Keine Lockerung von `checkTransferTargetInLedger` (Nachtrag 2026-12-20): kein Übertrag über die Budget-Grenze.
             let giro = account $"{prefix} Giro" InBudget false
             Ledger.Persistence.saveAccount giro |> run
@@ -280,6 +320,17 @@ let commandTests =
                 (Server.Validation.checkTransferTargetInLedger accounts depot.CatchAllAccountId giro.Id)
                 (Error Server.Validation.transferAccountNotBudgetText)
                 "Übertrag vom Auffangkonto"
+
+        testCase "„Papier einordnen“ nimmt die ISIN mit Rand an und ordnet das Papier ein" <| fun () ->
+            let depot = setUp $"zjh7n-{Guid.NewGuid()}"
+            Ledger.CommandHandlers.recordDepotSecurities depot.Id [ { Isin = isinA; Name = "Fonds erfunden" } ] |> run |> ignore
+            Expect.isOk
+                (Ledger.CommandHandlers.classifySecurity { DepotId = depot.Id; Isin = $" {isinA} "; Choice = KeepAsWealth } |> run)
+                "angenommen"
+            Expect.equal
+                (Ledger.Persistence.loadDepotState depot.Id |> run |> Option.map (fun s -> s.Assignments |> List.map (fun a -> a.Isin, a.Status)))
+                (Some [ isinA, Classified ])
+                "eingeordnet"
 
         // Verhindert: der Schreibweg der Einordnung überschrieb per Upsert Konto und Marke eines schon eingeordneten
         // Papiers stumm (Umhängen, verboten nach dem Nachtrag 2026-12-20 zu ADR 0117).
@@ -297,22 +348,5 @@ let commandTests =
             Expect.equal (Ledger.Persistence.loadDepotState depot.Id |> run) before "Zuordnung unverändert"
             Expect.isNone (accountById moved.Id) "kein Konto angelegt"
 
-        testCase "„Papier einordnen“ lehnt je Regel ab: Papier unbekannt, schon eingeordnet, Name leer, Name vergeben, Depot unbekannt" <| fun () ->
-            let prefix = $"zjh7n-{Guid.NewGuid()}"
-            let depot = setUp prefix
-            Ledger.CommandHandlers.recordDepotSecurities depot.Id [ { Isin = isinA; Name = "A" }; { Isin = isinB; Name = "B" } ] |> run |> ignore
-            Ledger.CommandHandlers.classifySecurity { DepotId = depot.Id; Isin = isinA; Choice = KeepAsWealth } |> run |> ignore
-            let classify isin choice = Ledger.CommandHandlers.classifySecurity { DepotId = depot.Id; Isin = isin; Choice = choice } |> run
-            Expect.equal (classify "XX0000000036" KeepAsWealth) (Error [ securityUnknownText ]) "Papier unbekannt"
-            Expect.equal (classify isinA (OpenBudgetAccount $"{prefix} Neu")) (Error [ securityAlreadyClassifiedText ]) "schon eingeordnet"
-            Expect.equal (classify isinB (OpenBudgetAccount " ")) (Error [ Server.Validation.securityAccountNameMissingText ]) "Name leer"
-            Expect.equal (classify isinB (OpenBudgetAccount $"{prefix} Depot")) (Error [ accountNameTakenText ]) "Name vergeben (Auffangkonto)"
-            Expect.equal
-                (Ledger.CommandHandlers.classifySecurity { DepotId = DepotId (Guid.NewGuid()); Isin = isinB; Choice = KeepAsWealth } |> run)
-                (Error [ depotUnknownText ])
-                "Depot unbekannt"
-            Expect.equal
-                (Ledger.Persistence.loadDepotState depot.Id |> run |> Option.map (fun s -> s.Assignments |> List.map (fun a -> a.Isin, a.Status)))
-                (Some [ isinA, Classified; isinB, Unclassified ])
-                "nach den Ablehnungen unverändert"
+        yield! rejectionTests
     ]
