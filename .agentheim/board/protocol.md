@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 10:41 -- Modeling / Promoted: ledger-pjqs6 - "Split-Übertragszeile auf Kassenbuch-Konto-Id: Diskriminator ledgerTransfer, alte Form transfer per Upcaster, Umschlüsselung der Split-JSON und des Split-Index, Split-Editor wählt aus der neuen Sicht „Übertragsziele“"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-20 10:41 -- Modeling / Refined: ledger-pjqs6, ledger-fb961, ledger-zhcmq, ledger-zjh7n, ledger-qj7tk - Übertragsziel und Depot nach dem YNAB-Rückbau
 
 **Type:** Modeling / Refine
