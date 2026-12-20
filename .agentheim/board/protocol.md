@@ -5,6 +5,25 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 19:03 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** 52m
+**Completed:** 1 (first-try PASS: 0, re-dispatched: 1, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** ledger-zjh7n: 2
+**Commits:** 8
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 100% product-facing (1 task)
+**Carry-over:** none — working tree clean
+**Review-Lauf:** review-backend, review-tests; behoben 12 (f7c12c82, 1af67dfc, 81dd59ff), verworfen 1, Kann-Sammlung 2, Notiz in banking-import-h6qw5
+
+---
+
 ## 2026-12-20 19:02 -- Review-Lauf: ledger-zjh7n
 
 **Type:** Review / Review-Lauf
