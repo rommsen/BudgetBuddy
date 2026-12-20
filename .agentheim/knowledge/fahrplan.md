@@ -56,9 +56,12 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   wird in Romans BB erst etwas, wenn ein BB-eigenes Konto existiert. Nicht deployt, nicht gepusht. Vor dem Deploy weiter
   `scripts/backup-db.sh backup` (km6rx, h9s8f, Umschlüsselung der Split-Zeilen), danach App auf Handy und PC neu laden
   (`src/Shared` hat geänderte Typen in `setEntryTransfer` und `LedgerEntryView`).
-  **Nächster Schritt:** ledger-zjh7n (Depot einrichten) verfeinern, dabei die Frage „Übertrag mit Kategorie“ (ADR 0117
-  Punkt 8, heute gesperrt) entscheiden; danach ledger-qj7tk (Depot-Ansicht) und ledger-tfcyr (Glattziehen).
-  Vorschlag `/architecture-review ledger` steht weiter.
+  **Nächster Schritt:** ledger-zjh7n (Depot einrichten, seit 20.12. abends in `todo/`) bauen. Beim Verfeinern
+  entschieden (ADR 0117 Nachtrag 2026-12-20): kein Umhängen, kein Übertrag über die Budget-Grenze, Kauf ins Direkt-Depot
+  ist eine Ausgabe mit Kategorie „Depot“, Verkauf eine Einnahme; budgeting-r7m2x gelöscht, Skizze von ledger-qj7tk
+  (Depot-Ansicht) angepasst. Danach banking-import-h6qw5 und banking-import-rrvwj (Depot wählen, Depotabruf),
+  ledger-nwd34 (Bewertung), ledger-qj7tk und ledger-tfcyr (Glattziehen). Vorschlag `/architecture-review ledger` steht
+  weiter.
 
 - **2026-12-20 nachmittags (Übertragsziel, Schritt 2 von 4):** ledger-pjqs6 (Split-Übertragszeile auf Kassenbuch-Konto-Id)
   integriert (5cf986e8). Die Split-Zeile trägt das Kassenbuch-Konto (Diskriminator `ledgerTransfer`, alte Form `transfer`
