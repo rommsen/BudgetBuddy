@@ -60,3 +60,10 @@ Wendet der Conductor bei der Integration an; der Worker ändert CLAUDE.md nicht.
 - „Live-Dienste (YNAB, Comdirect)“ → „Live-Dienste (Comdirect, ING)“.
 - Laufzeitfallen: die zwei Zeilen „Beträge sind im Modell `Money` (decimal), an der YNAB-Grenze Milliunits … verwirft YNAB die Buchung still.“ → „Beträge sind im Modell `Money` (decimal), in SQLite Milliunits (`int64`).“
 - README-Deltas, Prüfung 8: „(etwa ein Satz über den Weg mit YNAB-Ziel)“ → „(etwa ein Satz über einen stillgelegten Weg)“.
+
+## Aus budgeting-tehy1 (2026-12-20)
+- `LineOutcome`-Fälle `Failed`, `ChangedInYnab`, `WithdrawnInBb` (Shared) entstehen in einem neuen Lauf nicht mehr (nur gespeicherte Alt-Ergebnisse bei Wiederholung einer Befehls-Id); die Client-Zweige in `TargetsView.fs` (`outcomeLook`), `Balance.fs` (`failureReason`), `Moves.fs` (`moveLine`) sind als nicht erreichbar kommentiert. Mit dieser Task abbauen, wenn die Alt-Ergebnisse dabei lesbar bleiben.
+- `YnabCategory.Hidden` hat als letzten Erzeuger die Decoder in `YnabClient.fs`; mit ihnen fällt der Zweig „Versteckt (n)“ in `CategoryPicker` und `CategoryMultiSelect` samt Styleguide-Beispiel.
+- Strukturwächter „Budgeting ohne YnabClient“ (`StructureGuardTests.fs`, Rückbau-Wächter, von budgeting-tehy1 verlangt) fällt mit `YnabClient`, danach prüft der Compiler.
+- `Api.bbChainSource` hat in der Produktion keinen Aufrufer mehr (nur Tests und Strukturwächter); prüfen, ob es samt Wächtermuster wegfällt.
+- Der Kassenbuch-Teil der Styleguide-Route nennt noch „YNAB nicht erreichbar“ (Styleguide/View.fs um 1909, 2084, 2850, 2857).
