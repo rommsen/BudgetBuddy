@@ -31,16 +31,9 @@ let private entryOf (n: int) : LedgerEntryView =
       Flag = NoFlag
       IsTransfer = false
       TransferAccountId = None
-      ReviewMarkWriteBackFailure = None
-      CategorizationWriteBackFailure = None
-      FlagWriteBackFailure = None
-      MemoWriteBackFailure = None
-      AmountWriteBackFailure = None
       AmountLockReason = None
-      PayeeWriteBackFailure = None
-      LinkedToYnab = true
-      AwaitsYnab = false
-      PushToYnabFailure = None; SplitLocks = None; ExternalLinks = []
+      SplitLocks = None
+      ExternalLinks = []
       PossibleDuplicate = None; CategoryFromOrderId = false; ReplacedCounterpartDate = None }
 
 let private idOf (n: int) = (entryOf n).Id
@@ -66,14 +59,12 @@ let private run (msg: Msg) (model: Model) : Model * Msg list * ExternalMsg =
 [<Tests>]
 let deleteVisibilityTests =
     testList "Buchung löschen: Sichtbarkeit des Knopfs" [
-        testCase "sichtbar bei einer verknüpften, offenen Buchung" <| fun () ->
+        testCase "sichtbar bei einer offenen Buchung" <| fun () ->
             Expect.isTrue (Components.Ledger.View.detailDeleteVisible (entryOf 1)) "sichtbar"
         testCase "nicht bei abgeglichen" <| fun () ->
             Expect.isFalse (Components.Ledger.View.detailDeleteVisible { entryOf 1 with Reconciled = true }) "abgeglichen"
         testCase "nicht bei gelöscht" <| fun () ->
             Expect.isFalse (Components.Ledger.View.detailDeleteVisible { entryOf 1 with Removal = Some RemovedInYnab }) "gelöscht"
-        testCase "nicht bei Noch nicht in YNAB" <| fun () ->
-            Expect.isFalse (Components.Ledger.View.detailDeleteVisible { entryOf 1 with LinkedToYnab = false; AwaitsYnab = true }) "nicht verknüpft"
     ]
 
 [<Tests>]

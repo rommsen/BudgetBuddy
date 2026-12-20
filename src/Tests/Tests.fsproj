@@ -108,16 +108,16 @@
     <Compile Include="FeedbackSlotTests.fs" />
     <Compile Include="FontFaceRegressionTests.fs" />
     <Compile Include="TailwindClassGuardTests.fs" />
-    <Compile Include="WithoutYnabFixture.fs" />
     <Compile Include="LedgerWriteGuardProbe.fs" />
     <Compile Include="LedgerTests.fs" />
     <Compile Include="LedgerMirrorReplayTests.fs" />
+    <Compile Include="LedgerPushReplayTests.fs" />
+    <Compile Include="LedgerOldWriteBackStateTests.fs" />
     <Compile Include="LedgerEventMigrationTests.fs" />
     <Compile Include="BudgetEventMigrationTests.fs" />
     <Compile Include="LedgerReviewMarkTests.fs" />
     <Compile Include="LedgerCategoryChangeTests.fs" />
     <Compile Include="LedgerSplitWriteTests.fs" />
-    <Compile Include="LedgerOpenCaptureLinkTests.fs" />
     <Compile Include="LedgerBatchReadTests.fs" />
     <Compile Include="LedgerSplitReadTests.fs" />
     <Compile Include="CategoryMonthEntriesTests.fs" />
@@ -135,7 +135,6 @@
     <Compile Include="LedgerReviewSplitClientTests.fs" />
     <Compile Include="LedgerDuplicateDecisionTests.fs" />
     <Compile Include="LedgerEntryRemovalTests.fs" />
-    <Compile Include="LedgerRetryPushTests.fs" />
     <Compile Include="LedgerCashBookingTests.fs" />
     <Compile Include="BotValidationTests.fs" />
     <Compile Include="BotDomainTests.fs" />
@@ -203,7 +202,6 @@
     <Compile Include="LedgerBackgroundRefreshTests.fs" />
     <Compile Include="LedgerCompactInteractionTests.fs" />
     <Compile Include="LedgerDetailTests.fs" />
-    <Compile Include="LedgerNotInYnabClientTests.fs" />
     <Compile Include="LedgerCaptureClientTests.fs" />
     <Compile Include="LedgerMemoClientTests.fs" />
     <Compile Include="LedgerEntryRemovalClientTests.fs" />

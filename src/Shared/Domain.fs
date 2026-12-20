@@ -1052,47 +1052,16 @@ type LedgerPushFailure = {
     FailedAt: DateTime
 }
 
-/// Warum eine Buchung nicht in YNAB ist (ledger-s1weh), aus ihrem Zustand.
-type NotInYnabReason =
-    /// Der offene Fehlschlag des letzten Push, mit Grund und Zeitpunkt.
-    | PushFailed of LedgerPushFailure
-    /// Weder Verknüpfung noch Fehlschlag: der Push lief nicht zu Ende (er warf, oder das Schreiben der
-    /// Verknüpfung danach warf). Ob er YNAB erreichte, weiß das Kassenbuch nicht.
-    | PushOutcomeUnknown
-
-module NotInYnabReason =
-    /// Der Grund aus dem offenen Push-Fehlschlag einer nicht verknüpften Buchung.
-    let ofPushFailure (failure: LedgerPushFailure option) : NotInYnabReason =
-        match failure with
-        | Some f -> PushFailed f
-        | None -> PushOutcomeUnknown
-
-/// Eine Buchung, die nicht in YNAB ist (ledger-s1weh): nicht mit YNAB verknüpft und nicht in YNAB gelöscht.
-/// Dieselbe Menge, die das Kassenbuch mit „Noch nicht in YNAB“ kennzeichnet, über alle Konten. Die
-/// Übersicht zeigt je Buchung einen Eintrag in „Zu tun“.
-type EntryNotInYnab = {
-    EntryId: Guid
-    AccountId: Guid
-    Payee: string option
-    Amount: Money
-    /// Das Buchungsdatum.
-    Date: DateTime
-    Reason: NotInYnabReason
-}
-
 /// Die Sperren des Split-Schreibwegs für eine Buchung, abgeleitet im Lesepfad nach denselben
 /// Regeln wie der Befehl `setEntrySplits` (ledger-pafkp, ADR 0058 Punkt 2, 6 und 7). `None` an
-/// der Buchung heißt: nichts gesperrt, nichts offen (auch bei Antworten eines älteren Servers).
+/// der Buchung heißt: nichts gesperrt (auch bei Antworten eines älteren Servers).
 type SplitLocks = {
-    /// Grund, warum die Buchung sich nicht aufteilen lässt (in YNAB gelöscht, abgeglichen,
-    /// Tracking-Konto, Übertrag zwischen Budget-Konten). `None`, wenn Aufteilen erlaubt ist.
+    /// Grund, warum die Buchung sich nicht aufteilen lässt (gelöscht, abgeglichen, Übertrag zwischen Budget-Konten).
+    /// `None`, wenn Aufteilen erlaubt ist.
     CannotSplitReason: string option
     /// Grund, warum die Zeilen einer Split-Buchung sich nicht ändern oder aufheben lassen:
     /// alle Gründe von `CannotSplitReason` plus eine `import_id`, die nicht mit `BB:` beginnt.
     CannotChangeReason: string option
-    /// Das DELETE in YNAB ist gelungen, die Neuanlage steht noch aus ("in YNAB gelöscht,
-    /// Neuanlage offen"); "Erneut senden" legt nur an.
-    ReplacementPending: bool
 }
 
 /// Warum eine Buchung als unsicheres Duplikat wartet (ADR 0093 Punkt 3): der Grund als Satz und
@@ -1112,8 +1081,8 @@ type PossibleDuplicateView = {
 let possibleDuplicateLockedText = "Die Buchung ist vielleicht doppelt. Erst entscheiden: Ist neu oder verwerfen."
 
 /// Warum eine Buchung nicht mehr zählt, wie BB es nennt (ledger-k2p9w). Der Server übersetzt den Grund aus dem Zustand
-/// (`Ledger.Domain.removalShown`): eine vom Spiegel gesehene Löschung heißt `RemovedInYnab`, bis Roman auf „ohne YNAB“
-/// umgeschaltet hat, danach `RemovedDeleted`. Eine Gegenbuchung, die BB mit weggenommen hat, heißt wie ihr Partner
+/// (`Ledger.Domain.removalShown`): eine vom Spiegel gesehene Löschung heißt seit ledger-cmd1j immer `RemovedDeleted` (bis
+/// dahin vor dem Umschalten auf „ohne YNAB“ `RemovedInYnab`). Eine Gegenbuchung, die BB mit weggenommen hat, heißt wie ihr Partner
 /// (gelöscht oder verworfen) oder `RemovedTransferCleared`.
 type EntryRemovalView =
     /// In BB gelöscht, nach dem Umschalten auch eine in YNAB gesehene Löschung.
@@ -1124,7 +1093,7 @@ type EntryRemovalView =
     | RemovedAsDuplicate
     /// In YNAB mit einer anderen Buchung zusammengelegt.
     | RemovedMerged
-    /// Der Spiegel hat die Löschung in YNAB gesehen, BB läuft noch mit YNAB.
+    /// Der Spiegel hat die Löschung in YNAB gesehen, BB lief noch mit YNAB. Der Server liefert es seit ledger-cmd1j nicht mehr.
     | RemovedInYnab
     /// Gegenbuchung eines Übertrags, den Roman aufgehoben hat.
     | RemovedTransferCleared
@@ -1214,53 +1183,11 @@ type LedgerEntryView = {
     /// Detail zeigt "Übertrag → <Konto>" und der Picker hakt das Konto an. `None` ohne Übertrag
     /// und für Antworten eines älteren Servers, der das Feld nicht kennt.
     TransferAccountId: Guid option
-    /// Grund des offenen Fehlschlags beim Zurückschreiben des Prüfvermerks nach YNAB
-    /// (ADR 0050, Punkt 11): die Zeile zeigt dann "Prüfvermerk nicht in YNAB" mit
-    /// diesem Grund und "Erneut senden". `None`, wenn nichts offen ist. Ändert die
-    /// Zählung von "Zu prüfen" nicht.
-    ReviewMarkWriteBackFailure: string option
-    /// Grund des offenen Fehlschlags beim Zurückschreiben der Kategorie nach YNAB
-    /// (ADR 0055, Punkt 4): die Kategorie bleibt in BB gesetzt, die Zeile zeigt den Grund
-    /// und "Erneut senden". `None`, wenn nichts offen ist (und für Antworten eines
-    /// älteren Servers, der das Feld nicht kennt).
-    CategorizationWriteBackFailure: string option
-    /// Grund des offenen Fehlschlags beim Zurückschreiben des Flags nach YNAB (ADR 0056,
-    /// Punkt 5): das Flag bleibt in BB gesetzt, das Detail zeigt "Flag nicht in YNAB" mit
-    /// dem Grund und "Erneut senden". `None`, wenn nichts offen ist (und für Antworten eines
-    /// älteren Servers, der das Feld nicht kennt).
-    FlagWriteBackFailure: string option
-    /// Grund des offenen Fehlschlags beim Zurückschreiben des Memos nach YNAB (ledger-fa1fp,
-    /// ADR 0062): das Memo bleibt in BB gesetzt, das Detail zeigt "Memo nicht in YNAB" mit dem
-    /// Grund und "Erneut senden". `None`, wenn nichts offen ist (und für Antworten eines
-    /// älteren Servers, der das Feld nicht kennt).
-    MemoWriteBackFailure: string option
-    /// Grund des offenen Fehlschlags beim Zurückschreiben des Betrags nach YNAB (ledger-m7mye,
-    /// ADR 0092): der Betrag bleibt in BB gesetzt, das Detail zeigt "Betrag nicht in YNAB" mit
-    /// dem Grund und "Erneut senden". `None`, wenn nichts offen ist (und für Antworten eines
-    /// älteren Servers, der das Feld nicht kennt).
-    AmountWriteBackFailure: string option
-    /// Warum sich der Betrag nicht ändern lässt (ledger-m7mye, ADR 0092 Punkt 3 und 4): in YNAB
-    /// gelöscht, abgeglichen, noch nicht in YNAB, Übertrag, Split mit Übertrags-Zeile. Der Lesepfad
+    /// Warum sich der Betrag nicht ändern lässt (ledger-m7mye, ADR 0092 Punkt 3 und 4): gelöscht,
+    /// abgeglichen, Übertrag, Split mit Übertrags-Zeile. Der Lesepfad
     /// setzt ihn nach denselben Regeln wie der Befehl `setEntryAmount`. `None`: änderbar (auch für
     /// Antworten eines älteren Servers, der das Feld nicht kennt).
     AmountLockReason: string option
-    /// Grund des offenen Fehlschlags beim Zurückschreiben des Payees nach YNAB (ledger-fxt09):
-    /// der Payee bleibt in BB gesetzt, das Detail zeigt "Payee nicht in YNAB" mit dem Grund und
-    /// "Erneut senden". `None`, wenn nichts offen ist (und für Antworten eines älteren Servers,
-    /// der das Feld nicht kennt).
-    PayeeWriteBackFailure: string option
-    /// Die Buchung trägt eine YNAB-Verknüpfung: vom Spiegel gesehene Buchungen immer,
-    /// BB-geführte (Comdirect-Import, Quick Add) nach `EntryLinkedToYnab` (ADR 0021). Der Client liest das Feld
-    /// nicht mehr: Anzeige und Sperren laufen über `AwaitsYnab` (ledger-w3r9d).
-    LinkedToYnab: bool
-    /// Die Buchung wartet auf YNAB: nicht verknüpft und YNAB-Ziel aktiv (ADR 0112 Punkt 4, ledger-w3r9d).
-    /// Vom Server gerechnet. Ohne YNAB-Ziel `false`, auch an einer nicht verknüpften Buchung. Zeilenmarke,
-    /// Detailleiste, „Zu tun“ und die Sperren für Betrag und Payee lesen dieses Feld, nicht `LinkedToYnab`.
-    AwaitsYnab: bool
-    /// Der offene Fehlschlag des Push nach YNAB mit Grund und Zeitpunkt (ADR 0021,
-    /// Punkt 2, Nachtrag ledger-rynk5). `None`, wenn nichts offen ist; die Verknüpfung
-    /// mit YNAB löst ihn auf.
-    PushToYnabFailure: LedgerPushFailure option
     /// Die Sperren des Split-Schreibwegs (ledger-pafkp). `None`: nichts gesperrt und nichts
     /// offen, auch für Antworten eines älteren Servers, der das Feld nicht kennt.
     SplitLocks: SplitLocks option
@@ -1631,18 +1558,16 @@ let payeeKey (payee: string option) : string option =
 /// Sperrgrund für den Payee einer Buchung, die nicht mehr zählt, etwa „Gelöscht, der Payee lässt sich nicht ändern“.
 let payeeRemovedReason (removal: EntryRemovalView) : string =
     removedLockReason removal "der Payee lässt sich nicht ändern"
-let payeeNotInYnabReason = "Noch nicht mit YNAB verknüpft, der Payee lässt sich erst danach ändern"
 let payeeTransferReason = "Ein Übertrag, der Payee ist dort das Zielkonto"
 
 /// Warum sich der Payee einer Buchung nicht ändern lässt, oder `None`. Die eine Quelle der Regel:
 /// der Befehl `setEntryPayee` (mit dem Zustand der Buchung) und das Detail im Client (mit
-/// `LedgerEntryView`) lesen beide diese Funktion. Gesperrt sind Buchungen, die nicht mehr zählen (mit dem Wort ihres Grunds), auf YNAB wartende
-/// (nicht verknüpft bei aktivem YNAB-Ziel, ADR 0112 Punkt 4; auch ein gehaltenes mögliches Duplikat nach ADR 0093) und
-/// Überträge (ADR 0089). Abgeglichene bleiben änderbar: der Payee ändert keinen Saldo (Roman, 2026-11-11).
-let payeeLockReason (removal: EntryRemovalView option) (awaitsYnab: bool) (isTransfer: bool) : string option =
+/// `LedgerEntryView`) lesen beide diese Funktion. Gesperrt sind Buchungen, die nicht mehr zählen (mit dem Wort ihres
+/// Grunds), und Überträge (ADR 0089). Abgeglichene bleiben änderbar: der Payee ändert keinen Saldo (Roman, 2026-11-11).
+/// „Wartet auf YNAB“ sperrt seit ledger-cmd1j nicht mehr (ADR 0119).
+let payeeLockReason (removal: EntryRemovalView option) (isTransfer: bool) : string option =
     match removal with
     | Some r -> Some (payeeRemovedReason r)
-    | None when awaitsYnab -> Some payeeNotInYnabReason
     | None when isTransfer -> Some payeeTransferReason
     | None -> None
 
@@ -1784,7 +1709,6 @@ type CategorySkipReason =
     /// Die Buchung zählt nicht mehr, mit dem Grund, wie BB ihn nennt (ledger-k2p9w).
     | SkipRemoved of EntryRemovalView
     | SkipSplit
-    | SkipSplitNotAdjusted
     | SkipTransfer
     | SkipNotFound
     /// Die Buchung wartet als unsicheres Duplikat (ADR 0093 Punkt 6).

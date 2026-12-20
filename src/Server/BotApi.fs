@@ -24,7 +24,6 @@ let private retainExpired = TimeSpan.FromHours 1.0
 /// Das Konto, auf das Bob bucht: immer das Quick-Add-Konto (ADR 0004).
 type BotTarget = {
     LedgerAccountId: Ledger.Events.LedgerAccountId
-    YnabAccountId: YnabAccountId
     AccountName: string
 }
 
@@ -482,8 +481,8 @@ let private bookWithinBotLimits
             match checkBotDailyLimit usedSum usedCount p.AmountEur with
             | Error reason -> return BotDailyLimitReached reason
             | Ok () ->
-                // Die gemeinsame Barbuchung (ledger-bk3q8): Vorzeichen, Request und
-                // Kassenbuch-Eingabe entstehen an einer Stelle.
+                // Die gemeinsame Barbuchung (ledger-bk3q8): Vorzeichen und Kassenbuch-Eingabe entstehen an einer
+                // Stelle.
                 let booking : Ledger.CommandHandlers.CashBooking = {
                     AccountId = p.Target.LedgerAccountId
                     Date = p.Date
@@ -493,17 +492,14 @@ let private bookWithinBotLimits
                     Memo = p.Memo
                     Category = Some ({ CategoryId = p.Category.Id; CategoryName = p.Category.Name } : Ledger.Events.CategoryRef)
                 }
-                let! booked =
+                let! _ =
                     Ledger.CommandHandlers.addCashBookingWith
                         deps.AddCashExpense
                         Ledger.Events.Bob
                         now
                         entryId
                         booking
-                match booked with
-                | Ok _ -> return BotBooked (botBookedResult entryId)
-                // Ohne Push liefert der Kern kein `Error`; käme eins, endet der Commit wie bei einer Ausnahme mit 500.
-                | Error err -> return failwith (ynabErrorText err)
+                return BotBooked (botBookedResult entryId)
     }
 
 /// Prüfung von Kategorie, Datumsfenster und Tagesgrenze und Buchung unter einer Sperre (siehe
@@ -653,7 +649,7 @@ let liveDeps (berlinZone: TimeZoneInfo) : BotDeps =
                     | Error reason -> return Error reason
                     | Ok account ->
                         return
-                            Ok { LedgerAccountId = account.LedgerAccountId; YnabAccountId = account.YnabAccountId; AccountName = account.AccountName }
+                            Ok { LedgerAccountId = account.LedgerAccountId; AccountName = account.AccountName }
                 }
         AddCashExpense = Ledger.CommandHandlers.addCashExpense
         Store = BotPreviewStore()

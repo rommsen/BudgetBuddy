@@ -6,18 +6,17 @@ module WithoutYnabSwitchTests
 // belegen die bestehenden Tests mit Token und Budget.
 //
 // Stellen, die den Live-Port anschließen (Test-Doktrin Punkt 3), und ihr Beleg:
-// - `Api.ledgerApi.retryPushToYnab` (`retryPushToYnabWith` mit `YnabTarget.resolveWith Persistence.Settings.getSetting`):
-//   Wächter `findMissingApiWirings` mit Gegenbeweis in StructureGuardTests. Token speichern, Verbindung testen und die
-//   Budget-Liste der Einstellungen gibt es seit ynab-sync-km6rx nicht mehr.
+// - Token speichern, Verbindung testen und die Budget-Liste der Einstellungen gibt es seit ynab-sync-km6rx nicht mehr,
+//   „Erneut senden“ im Kassenbuch seit ledger-cmd1j nicht mehr.
 // - `Api.budgetApiWith` liest das Ziel je Anfrage über `YnabTarget.readWith setting`: Verhalten hier über
 //   `budgetApiWith`; `budgetApi` schließt `Persistence.Settings.getSetting` an (`liveBudgetApi`, unverändert).
 // - `Api.categoryApiWith`: `Categories.ynabTarget` bekommt das Ziel aus `YnabTarget.readWith`, Verhalten in
 //   CategoryAdminTests („ohne YNAB“ im Fall „ohne YNAB-Ziel bekommen Kategorie und Gruppe eine Guid von BB …“).
 // - `Api.ynabAccessWith` (Übernahme, Referenz, Anker): BudgetTakeoverTests „Settings“; die Ports des Servers hält
 //   `findMissingApiWirings` fest (unverändert).
-// - Import-Ziel (`importTargetOfAccountWith`), Bob (`BotApi`, `YnabTarget.readWith deps.Setting`) und die Schreibwege des
-//   Kassenbuchs (`ynabPushWith`, `ynabTargetActive`) lesen `YnabTarget.readWith` und folgen ohne eigene Änderung; Import
-//   und Quick-Add-Konto hier, Bob in BotApiTests („Token und Budget gesetzt, ohne YNAB“).
+// - Import-Ziel (`importTargetOfAccountWith`) und Bob (`BotApi`, `YnabTarget.readWith deps.Setting`) lesen
+//   `YnabTarget.readWith` und folgen ohne eigene Änderung; Import und Quick-Add-Konto hier, Bob in BotApiTests. Die
+//   Schreibwege des Kassenbuchs haben seit ledger-cmd1j kein YNAB-Ziel mehr.
 
 open System
 
@@ -42,33 +41,6 @@ let private run (work: Async<'a>) : 'a = Async.RunSynchronously work
 let private noYnab _ = failwith "ohne YNAB kein YNAB-Aufruf"
 
 let private eur (amount: decimal) : Money = { Amount = amount; Currency = "EUR" }
-
-[<Tests>]
-let pureTests =
-    testList "Ohne YNAB: Stellen ohne Datenbank" [
-        testCase "Erneut senden antwortet ohne YNAB mit dem Satz, ohne Push" <| fun () ->
-            let result =
-                Api.retryPushToYnabWith
-                    (fun () -> YnabTarget.resolveWith (settingsFrom switched))
-                    (fun _ -> failwith "ohne YNAB kein Push")
-                    (Guid.NewGuid())
-                |> run
-            Expect.equal result (Error "BB läuft ohne YNAB.") "Satz"
-
-        testCase "der Einzel-Push von Erneut senden ruft ohne YNAB keinen POST" <| fun () ->
-            let create _ _ _ _ _ _ _ = failwith "ohne YNAB kein POST"
-            let push = Api.entryPushFor create (YnabTarget.resolveWith (settingsFrom switched) |> run)
-            Expect.equal (push Unchecked.defaultof<_> |> run) (Error (YnabError.RefusedByBb "BB läuft ohne YNAB.")) "Ablehnung"
-
-        testCase "der Einzel-Push von Erneut senden ruft mit einem Token aus Leerzeichen keinen POST und meldet Unauthorized" <| fun () ->
-            let create _ _ _ _ _ _ _ = failwith "ohne Token kein POST"
-            let pairs = [ YnabTarget.TokenSettingKey, " \t"; YnabTarget.BudgetSettingKey, "budget-kuenstlich" ]
-            let push = Api.entryPushFor create (YnabTarget.resolveWith (settingsFrom pairs) |> run)
-            Expect.equal
-                (push Unchecked.defaultof<_> |> run)
-                (Error (YnabError.Unauthorized "No YNAB token configured"))
-                "wie ohne Token"
-    ]
 
 /// Legt ein mit YNAB verknüpftes Kassenbuch-Konto an (wie nach einem Spiegel-Lauf).
 let private mirroredAccount () : Ledger.Domain.LedgerAccount * Guid =

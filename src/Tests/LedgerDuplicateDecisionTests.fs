@@ -3,9 +3,8 @@ module LedgerDuplicateDecisionTests
 // Eine wartende Buchung (unsicheres Duplikat) übernehmen oder verwerfen (ledger-r7h2w, ADR 0093 Punkt 4 bis 7).
 //
 //  * reine Domäne: Codec der drei Ereignisse, `apply` samt Invarianten, die Entscheidung eines erneuten Abrufs;
-//  * die Befehle `confirmEntryIsNew`, `discardDuplicateEntry` und `restoreDiscardedDuplicate` gegen In-Memory-SQLite,
-//    Ports als Funktionswerte, die laut scheitern, wenn ein Befehl YNAB nicht rufen darf;
-//  * der Push nach „Ist neu“ über das echte `Server.Api.entryPushFor` (die `import_id` aus dem Kassenbuch);
+//  * die Befehle `confirmEntryIsNew`, `discardDuplicateEntry` und `restoreDiscardedDuplicate` gegen In-Memory-SQLite
+//    (seit ledger-cmd1j ohne Push nach YNAB, ADR 0119);
 //  * Replay mit allen drei Typen, Schreib-Sperre.
 
 open System
@@ -73,11 +72,6 @@ let private typesOf (entryId: EntryId) = loadEventsForEntry entryId |> run |> Li
 
 let private entryOf (entryId: EntryId) = loadEntry entryId |> run |> Option.get
 
-/// Ein Port, der nie gerufen werden darf.
-let private noYnab (name: string) : 'a = failtest $"{name}: kein YNAB-Aufruf erwartet"
-
-let private noPush : EntryPush option = Some (fun _ -> noYnab "EntryPush")
-
 let private balanceOf (account: LedgerAccountId) : Money option =
     let (LedgerAccountId accountGuid) = account
     loadAmountsForBalances () |> run
@@ -85,9 +79,6 @@ let private balanceOf (account: LedgerAccountId) : Money option =
     |> List.map (fun (id, amount, deleted) -> { AccountId = id; Amount = amount; Removed = deleted })
     |> ledgerBalancesByAccount "EUR"
     |> Map.tryFind accountGuid
-
-let private isNotInYnab (EntryId id) =
-    Ledger.QueryHandlers.getEntriesNotInYnab true |> run |> List.exists (fun e -> e.EntryId = id)
 
 let private pageIdsOf (account: LedgerAccountId) (includeDeleted: bool) : Guid list =
     let (LedgerAccountId id) = account
@@ -108,7 +99,7 @@ let private pageIdsOf (account: LedgerAccountId) (includeDeleted: bool) : Guid l
           AmountMax = None
           AmountDirection = AllDirections
           Sort = LedgerSort.defaultSort }
-    (Ledger.QueryHandlers.getLedgerEntriesPage true false query |> run).Entries |> List.map (fun e -> e.Id)
+    (Ledger.QueryHandlers.getLedgerEntriesPage query |> run).Entries |> List.map (fun e -> e.Id)
 
 let private discardedPayload : EntryDiscardedAsDuplicateInBbPayload =
     { MatchedYnabTransactionId = Some heldPayload.MatchYnabTransactionId; MatchedEntryId = heldPayload.MatchEntryId }
@@ -198,109 +189,26 @@ let domainTests =
 // Befehle
 // ============================================
 
-/// Der echte Einzel-Push (`Server.Api.entryPushFor`) mit einem Fake-POST, der die gesendete `import_id` mitschreibt,
-/// als Push mit YNAB-Ziel (`Some`, banking-import-m7b3z).
-let private recordingPush (answer: YnabResult<string>) =
-    let sent = ResizeArray<string option>()
-    let create importId _ _ _ _ _ (_: ManualTransactionRequest) =
-        async {
-            sent.Add importId
-            return answer
-        }
-    let settings = Map [ "ynab_token", "tok"; "ynab_default_budget_id", "bud" ]
-    let push = Server.Api.entryPushFor create (Server.YnabTarget.resolveWith (fun k -> async.Return (Map.tryFind k settings)) |> run)
-    sent, Some push
-
 [<Tests>]
 let commandTests =
     // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
     // (`TestGroups.InMemoryDb`).
     testSequencedGroup TestGroups.InMemoryDb <| testList "Wartende Buchung entscheiden: Befehle" [
 
-        testCase "Ist neu mit gelungenem Push: Entscheidung, genau ein POST mit BB:<Reference>, Verknüpfung" <| fun () ->
-            let account, reference, entryId = seedHeld ()
-            let sent, push = recordingPush (Ok "ynab-neu-1")
-            let result = confirmEntryIsNew at push entryId |> run
-            Expect.equal result (Ok PushToYnabSent) "gesendet"
-            Expect.equal
-                (typesOf entryId)
-                [ "EntryImportedFromComdirect"; "EntryHeldAsPossibleDuplicate"; "EntryConfirmedAsNewInBb"; "EntryLinkedToYnab" ]
-                "Ereignisse"
-            let recorded = loadEventsForEntry entryId |> run
-            Expect.equal (recorded |> List.map (fun r -> r.Event.Actor) |> List.skip 2) [ UserInBb; UserInBb ] "Actor"
-            Expect.equal (List.ofSeq sent) [ Some $"BB:{reference}" ] "genau ein POST mit der import_id"
-            let entry = entryOf entryId
-            Expect.isFalse (isHeldAsPossibleDuplicate entry) "wartet nicht mehr"
-            Expect.isTrue entry.LinkedToYnab "verknüpft"
-            Expect.equal (balanceOf account) (Some (eur -50m)) "zählt im Kontostand"
-            Expect.equal (countNeedsReviewEntries (Some account) |> run) 1 "bleibt zu prüfen"
-
-        testCase "Ist neu mit gescheitertem Push: die Entscheidung bleibt, der Fehlschlag steht unter Buchung nicht in YNAB" <| fun () ->
-            let _, _, entryId = seedHeld ()
-            let sent, push = recordingPush (Error (YnabError.NetworkError "weg"))
-            let result = confirmEntryIsNew at push entryId |> run
-            match result with
-            | Ok (PushToYnabFailed reason) -> Expect.isNonEmpty reason "Grund"
-            | other -> failtestf "Fehlschlag mit Grund erwartet: %A" other
-            Expect.equal sent.Count 1 "ein Versuch"
-            Expect.equal
-                (typesOf entryId |> List.skip 2)
-                [ "EntryConfirmedAsNewInBb"; "EntryPushToYnabFailed" ]
-                "kein Rollback"
-            Expect.isTrue (isNotInYnab entryId) "Buchung nicht in YNAB"
-            Expect.isFalse (isHeldAsPossibleDuplicate (entryOf entryId)) "wartet nicht mehr"
-
-        testCase "Ist neu mit 409: die import_id steht schon in YNAB, angekommen ohne Fehlschlag" <| fun () ->
-            // ledger-xqqnv: derselbe Ausgang wie bei „Erneut senden“ und der Barbuchung.
-            let _, _, entryId = seedHeld ()
-            let _, push = recordingPush (Error ImportIdAlreadyInYnab)
-            let result = confirmEntryIsNew at push entryId |> run
-            Expect.equal result (Ok PushToYnabSent) "gesendet"
-            Expect.equal
-                (typesOf entryId |> List.skip 2)
-                [ "EntryConfirmedAsNewInBb" ]
-                "die Entscheidung, kein EntryPushToYnabFailed"
-
-        // banking-import-m7b3z (ADR 0112 Punkt 3): ohne YNAB-Ziel kein Push, nur die Entscheidung.
-        testCase "Ist neu ohne YNAB-Ziel: nur die Entscheidung, kein Push, kein Fehlschlag, nur in BB" <| fun () ->
-            let _, _, entryId = seedHeld ()
-            let result = confirmEntryIsNew at None entryId |> run
+        // banking-import-m7b3z (ADR 0112 Punkt 3): kein Push, nur die Entscheidung. Seit ledger-cmd1j der einzige Weg.
+        testCase "Ist neu: nur die Entscheidung, kein Push, kein Fehlschlag, nur in BB" <| fun () ->
+            let account, _, entryId = seedHeld ()
+            let result = confirmEntryIsNew at entryId |> run
             Expect.equal result (Ok WrittenInBbOnly) "nur in BB"
             Expect.equal
                 (typesOf entryId)
                 [ "EntryImportedFromComdirect"; "EntryHeldAsPossibleDuplicate"; "EntryConfirmedAsNewInBb" ]
                 "nur die Entscheidung"
+            let recorded = loadEventsForEntry entryId |> run
+            Expect.equal (recorded |> List.last).Event.Actor UserInBb "Actor"
             Expect.isFalse (entryOf entryId |> isHeldAsPossibleDuplicate) "wartet nicht mehr"
-
-        // Der Live-Anschluss in `Api.fs` (`confirmEntryIsNewWith`): ohne YNAB-Ziel (leerer Token) kein POST, mit Ziel der
-        // POST über `entryPushOf`.
-        testCase "Ist neu über den Live-Anschluss: mit leerem Token ohne Push, mit Token und Budget mit Push" <| fun () ->
-            let _, _, withoutTarget = seedHeld ()
-            let noCreate _ _ _ _ _ _ (_: ManualTransactionRequest) : Async<YnabResult<string>> = noYnab "POST"
-            let emptyToken = Map [ "ynab_token", ""; "ynab_default_budget_id", "bud" ]
-            let result =
-                Server.Api.confirmEntryIsNewWith
-                    (fun k -> async.Return (Map.tryFind k emptyToken))
-                    noCreate
-                    at
-                    (let (EntryId id) = withoutTarget in id)
-                |> run
-            Expect.equal result (Ok WrittenInBbOnly) "leerer Token: nur in BB"
-            Expect.equal (typesOf withoutTarget |> List.skip 2) [ "EntryConfirmedAsNewInBb" ] "kein EntryPushToYnabFailed"
-
-            let _, reference, withTarget = seedHeld ()
-            let sent = ResizeArray<string option>()
-            let create importId _ _ _ _ _ (_: ManualTransactionRequest) = async { sent.Add importId; return Ok "ynab-live-1" }
-            let settings = Map [ "ynab_token", "tok"; "ynab_default_budget_id", "bud" ]
-            let result =
-                Server.Api.confirmEntryIsNewWith
-                    (fun k -> async.Return (Map.tryFind k settings))
-                    create
-                    at
-                    (let (EntryId id) = withTarget in id)
-                |> run
-            Expect.equal result (Ok PushToYnabSent) "mit Ziel gesendet"
-            Expect.equal (List.ofSeq sent) [ Some $"BB:{reference}" ] "ein POST mit der import_id"
+            Expect.equal (balanceOf account) (Some (eur -50m)) "zählt im Kontostand"
+            Expect.equal (countNeedsReviewEntries (Some account) |> run) 1 "bleibt zu prüfen"
 
         testCase "Ist doppelt, verwerfen: Ereignis ohne YNAB, die Buchung zählt nirgends" <| fun () ->
             let account, _, entryId = seedHeld ()
@@ -312,7 +220,6 @@ let commandTests =
             Expect.equal recorded.Event.Actor UserInBb "Actor"
             Expect.equal (countNeedsReviewEntries (Some account) |> run) 0 "nicht zu prüfen"
             Expect.equal (balanceOf account |> Option.defaultValue (eur 0m)) (eur 0m) "nicht im Kontostand"
-            Expect.isFalse (isNotInYnab entryId) "nicht unter Buchung nicht in YNAB"
             Expect.isFalse (pageIdsOf account false |> List.contains entryGuid) "fehlt ohne gelöschte zeigen"
             Expect.isTrue (pageIdsOf account true |> List.contains entryGuid) "steht unter gelöschte zeigen"
 
@@ -338,8 +245,7 @@ let commandTests =
             let _, _, entryId = seedHeld ()
             discardDuplicateEntry at entryId |> run |> ignore
             restoreDiscardedDuplicate at entryId |> run |> ignore
-            let _, push = recordingPush (Ok "ynab-historie")
-            confirmEntryIsNew at push entryId |> run |> ignore
+            confirmEntryIsNew at entryId |> run |> ignore
             let (EntryId id) = entryId
             let lines = Ledger.QueryHandlers.getEntryHistory id |> run |> List.map (fun l -> l.Description)
             Expect.contains lines $"Vielleicht doppelt, zurückgehalten: {heldPayload.Reason}" "zurückgehalten"
@@ -350,8 +256,7 @@ let commandTests =
             let _, _, entryId = seedHeld ()
             discardDuplicateEntry at entryId |> run |> ignore
             restoreDiscardedDuplicate at entryId |> run |> ignore
-            let _, push = recordingPush (Error (YnabError.NetworkError "weg"))
-            confirmEntryIsNew at push entryId |> run |> ignore
+            confirmEntryIsNew at entryId |> run |> ignore
             let fromLog = loadEventsForEntry entryId |> run |> List.map (fun r -> r.Event) |> replay
             Expect.equal fromLog (loadEntry entryId |> run) "gleich"
             Expect.containsAll
@@ -360,10 +265,10 @@ let commandTests =
                 "alle drei im Log"
     ]
 
-/// Je Regel ein Fall: Befehl, Buchung, erwarteter Satz. Kein Ereignis, kein YNAB-Aufruf.
+/// Je Regel ein Fall: Befehl, Buchung, erwarteter Satz. Kein Ereignis.
 [<Tests>]
 let refusalTests =
-    let confirm id = confirmEntryIsNew at noPush id |> run |> Result.map ignore
+    let confirm id = confirmEntryIsNew at id |> run |> Result.map ignore
     let discard id = discardDuplicateEntry at id |> run
     let restore id = restoreDiscardedDuplicate at id |> run
     let plain () = let _, _, id = seed (fun _ -> []) in id
@@ -401,18 +306,16 @@ let writeGuardTests =
     // Geteilt: die In-Memory-DB (`TestGroups.InMemoryDb`), dazu die prozessweite Schreib-Sperre: jeder Fall hält
     // die Sperre fest.
     testSequencedGroup TestGroups.InMemoryDb <| testList "Wartende Buchung entscheiden: Schreib-Sperre" [
-        testCase "Ist neu während die Schreib-Sperre gehalten ist schreibt und pusht erst nach der Freigabe" <| fun () ->
+        testCase "Ist neu während die Schreib-Sperre gehalten ist schreibt erst nach der Freigabe" <| fun () ->
             global.Persistence.initializeDatabase ()
             let _, _, entryId = seedHeld ()
             let before = typesOf entryId
-            let sent, push = recordingPush (Ok "ynab-sperre")
             let result =
                 LedgerWriteGuardProbe.commandWaitsForWriteGuard
-                    (fun () ->
-                        Expect.equal (typesOf entryId) before "noch kein Ereignis während der Sperre"
-                        Expect.equal sent.Count 0 "noch kein POST")
-                    (confirmEntryIsNew at push entryId)
-            Expect.equal result (Ok PushToYnabSent) "gesendet"
+                    (fun () -> Expect.equal (typesOf entryId) before "noch kein Ereignis während der Sperre")
+                    (confirmEntryIsNew at entryId)
+            Expect.equal result (Ok WrittenInBbOnly) "nur in BB"
+            Expect.equal (List.last (typesOf entryId)) "EntryConfirmedAsNewInBb" "Entscheidung nach der Freigabe"
 
         testCase "Verwerfen und Rückgängig warten auf die Schreib-Sperre" <| fun () ->
             global.Persistence.initializeDatabase ()

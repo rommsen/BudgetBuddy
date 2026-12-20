@@ -3,7 +3,7 @@
 // Wächter für `ledger-xfjcp` (ADR 0056): Lena fragen im Kassenbuch-Detail. Gemessen am echten, per
 // Vite gestarteten Fable-Client gegen gemockte Ledger-Antworten (nie die echte Entwicklungsdatenbank):
 // der Knopf "Lena fragen" bzw. "Rückfrage zurücknehmen" in der Knopfzeile (ledger-zfj78), die gesperrte Aktion ohne Farbe,
-// der gewechselte Knopf ohne Toast (ledger-enjex), die Hinweisleiste "Flag nicht in YNAB" mit Erneut senden, der Chip
+// der gewechselte Knopf ohne Toast (ledger-enjex), der Chip
 // "Rückfrage Lena (n)" samt ausgegrauter Zeile nach dem Zurücknehmen und die Einstellung.
 //
 // Ausführen: node --test scripts/ledger-lena.test.mjs
@@ -32,10 +32,8 @@ const state = {
   suggestion: null,
   setCalls: [],
   restoreCalls: [],
-  retryCalls: [],
   pageQueries: [],
   flagOf: {},
-  failureOf: {},
   setWriteBack: "FlagSent",
   savedColors: [],
 };
@@ -46,14 +44,12 @@ function entries(accountId) {
   return [1, 2, 3].map((n) =>
     buildEntryFixture(accountId, n, {
       Date: TODAY,
-      LinkedToYnab: true,
       NeedsReview: false,
       Payee: ["Rewe Lena", "Bahn Lena", "Kiosk Lena"][n - 1],
       CategoryId: null,
       CategoryName: null,
       CategoryGroupName: null,
       Flag: state.flagOf[n] ?? "NoFlag",
-      FlagWriteBackFailure: state.failureOf[n] ?? null,
     })
   );
 }
@@ -122,10 +118,6 @@ async function open(context, { onlyLenaFilter = false } = {}) {
       body: JSON.stringify({ Ok: { Previous: { Color: "purple", Name: "Lena" }, Change: "FlagChanged", WriteBack: "FlagSent" } }),
     });
   });
-  await target.route("**/api/LedgerApi/retryFlagWriteBack", (route) => {
-    state.retryCalls.push(route.request().postDataJSON());
-    route.fulfill({ contentType: "application/json", body: JSON.stringify({ Ok: "FlagSent" }) });
-  });
   await target.goto(`http://127.0.0.1:${frontendPort}/#/ledger`, { waitUntil: "load" });
   await waitForPageLoaded(target, "/ledger");
   return target;
@@ -140,11 +132,9 @@ function resetState() {
   state.suggestion = null;
   state.setCalls.length = 0;
   state.restoreCalls.length = 0;
-  state.retryCalls.length = 0;
   state.pageQueries.length = 0;
   state.savedColors.length = 0;
   state.flagOf = {};
-  state.failureOf = {};
   state.setWriteBack = "FlagSent";
 }
 

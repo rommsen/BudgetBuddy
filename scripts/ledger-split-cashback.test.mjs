@@ -51,10 +51,8 @@ async function open(context, quickAddAccountId) {
     resolveEntries: () => [
       buildEntryFixture(accountsFixture.DefaultAccountId, 1, {
         Date: TODAY,
-        LinkedToYnab: true,
         NeedsReview: true,
         Amount: eur(-81.9),
-        CategorizationWriteBackFailure: null,
         Payee: "Bauhaus s8t3s",
         CategoryId: CATEGORY_IDS.lebensmittel,
         CategoryName: "Lebensmittel",

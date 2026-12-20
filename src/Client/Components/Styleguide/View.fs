@@ -4203,7 +4203,7 @@ let private reviewCardSection =
             prop.className "max-w-md"
             prop.children [
                 ReviewCard.card true [] [
-                    ReviewCard.metaAttention "Vielleicht doppelt · noch nicht in YNAB"
+                    ReviewCard.metaAttention "Vielleicht doppelt"
                     ReviewCard.payee "Markt" false "" None
                     ReviewCard.amount -42.80m "EUR"
                     ReviewCard.metaSecondary "Heute · Girokonto · Comdirect-Import"
@@ -4218,7 +4218,7 @@ let private reviewCardSection =
             prop.className "max-w-md"
             prop.children [
                 ReviewCard.card true [] [
-                    ReviewCard.metaAttention "Vielleicht doppelt · noch nicht in YNAB"
+                    ReviewCard.metaAttention "Vielleicht doppelt"
                     ReviewCard.payee "Versandhandel" false "" None
                     ReviewCard.amount 24.99m "EUR"
                     ReviewCard.metaSecondary "Heute · Girokonto · Comdirect-Import"

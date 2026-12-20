@@ -393,7 +393,7 @@ export const POSSIBLE_DUPLICATE = {
 };
 
 function ledgerEntries(accountId) {
-  const entry = (n, extra) => buildEntryFixture(accountId, n, { Date: TODAY, LinkedToYnab: true, CategorizationWriteBackFailure: null, ...extra });
+  const entry = (n, extra) => buildEntryFixture(accountId, n, { Date: TODAY, ...extra });
   const lebensmittel = { CategoryId: CATEGORY_IDS.lebensmittel, CategoryName: "Lebensmittel", CategoryGroupName: "Alltag" };
   return [
     entry(1, { Payee: "Bauhaus", NeedsReview: true, Amount: eur(-81.9), ...lebensmittel }),
@@ -419,7 +419,7 @@ function ledgerEntries(accountId) {
     }),
     entry(6, { Payee: "Gelöscht und zu prüfen", NeedsReview: true, Removal: "RemovedAsDuplicate" }),
     entry(7, { Payee: "Markiert und zu prüfen", NeedsReview: true, Flag: "Marked" }),
-    entry(8, { Payee: "Nicht in YNAB und zu prüfen", NeedsReview: true, LinkedToYnab: false }),
+    entry(8, { Payee: "Noch eine zu prüfen", NeedsReview: true }),
     entry(9, {
       Payee: "Kaufland Split",
       CategoryId: null,
@@ -927,12 +927,11 @@ const LONG_MEMO = "Sammelbestellung für das Sommerfest im Garten: Getränke, Ko
 export const REVIEW_QUEUE = (() => {
   const accountId = NAV_ACCOUNTS.DefaultAccountId;
   const lebensmittel = { CategoryId: CATEGORY_IDS.lebensmittel, CategoryName: "Lebensmittel", CategoryGroupName: "Alltag" };
-  const base = { Date: TODAY, NeedsReview: true, LinkedToYnab: true, Origin: "ImportedFromComdirect", CategorizationWriteBackFailure: null };
+  const base = { Date: TODAY, NeedsReview: true, Origin: "ImportedFromComdirect" };
   return {
     held: buildEntryFixture(accountId, 61, {
       ...base,
       Payee: HELD_PAYEE,
-      LinkedToYnab: false,
       Amount: eur(-12345.67),
       CategoryId: null,
       CategoryName: null,

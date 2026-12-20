@@ -120,16 +120,6 @@ let doneTests =
             Expect.equal model'.NeedsReviewCount 1 "Zähler sinkt"
             Expect.equal model'.LocallyRemoved 0 "nichts verlässt die Liste"
 
-        testCase "eine Zeile mit Fehlschlag bleibt mit Hinweis stehen und zählt nicht zu LocallyRemoved" <| fun () ->
-            let model = { modelWith true 3 3 with Selection = Picked (Set.ofList (rowIds [ 1; 2 ])) }
-            let outcome = outcomeOf [ change 1 ReviewMarkSent; change 2 (ReviewMarkSendFailed "Keine Verbindung") ] 0 0
-            let model', _, _ = update (ReviewMarkBatchDone (Ok outcome)) model
-            Expect.equal (entriesOf model' |> List.map (fun e -> e.Id)) (rowIds [ 2; 3 ]) "Zeile 1 geht, Zeile 2 bleibt"
-            let failed = entriesOf model' |> List.find (fun e -> e.Id = (row 2).Id)
-            Expect.equal failed.ReviewMarkWriteBackFailure (Some "Keine Verbindung") "Hinweis aus der Antwort"
-            Expect.equal model'.LocallyRemoved 1 "nur die gegangene Zeile"
-            Expect.equal model'.NeedsReviewCount 1 "der Zähler folgt dem BB-Stand: beide gesetzt"
-
         testCase "AllExcept mit nie geladenen Buchungen und aktivem Chip: Treffer sinkt, Liste lädt im Hintergrund nach" <| fun () ->
             let model =
                 { modelWith true 2 30 with Selection = AllExcept (Set.ofList (rowIds [ 2 ])) }

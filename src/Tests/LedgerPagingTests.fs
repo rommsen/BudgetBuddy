@@ -39,16 +39,7 @@ let private entryView (n: int) (needsReview: bool) : LedgerEntryView = {
     Flag = NoFlag
     IsTransfer = false
     TransferAccountId = None
-    ReviewMarkWriteBackFailure = None
-    CategorizationWriteBackFailure = None
-    FlagWriteBackFailure = None
-    MemoWriteBackFailure = None
-    AmountWriteBackFailure = None
     AmountLockReason = None
-    PayeeWriteBackFailure = None
-    LinkedToYnab = false
-    AwaitsYnab = true
-    PushToYnabFailure = None
     SplitLocks = None
     ExternalLinks = []
     PossibleDuplicate = None; CategoryFromOrderId = false; ReplacedCounterpartDate = None
@@ -171,7 +162,7 @@ let private query (page: int) (removed: int) : LedgerEntryPageQuery = {
 }
 
 let private idsOf (q: LedgerEntryPageQuery) =
-    (getLedgerEntriesPage true false q |> Async.RunSynchronously).Entries |> List.map (fun e -> e.Id)
+    (getLedgerEntriesPage q |> Async.RunSynchronously).Entries |> List.map (fun e -> e.Id)
 
 [<Tests>]
 let serverTests =

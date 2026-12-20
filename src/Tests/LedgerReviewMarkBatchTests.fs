@@ -2,8 +2,8 @@ module LedgerReviewMarkBatchTests
 
 // "Geprüft" für eine ganze Auswahl, ein Sammel-PATCH (ledger-nhwrt, ADR 0050).
 //
-//  * Befehle gegen In-Memory-SQLite (Gruppe `TestGroups.InMemoryDb`, Schema-Init je Testfall), mit einem
-//    injizierten Sammel-Push, der nie YNAB erreicht und seine Aufrufe zählt;
+//  * Befehle gegen In-Memory-SQLite (Gruppe `TestGroups.InMemoryDb`, Schema-Init je Testfall), seit ledger-cmd1j
+//    ohne Rückschreibung nach YNAB (ADR 0119);
 //  * der PATCH an YNAB gegen einen Fake-`HttpMessageHandler` (kein echter Aufruf).
 
 open System
@@ -80,18 +80,6 @@ let private eventTypesOf (entryId: EntryId) : string list =
 
 let private guidOf (EntryId id) = id
 
-/// Ein Sammel-Push, der jeden Aufruf aufzeichnet und ein festes Ergebnis liefert.
-type private BatchProbe(result: YnabResult<string list>) =
-    member val Calls : ReviewMarkBatchItem list list = [] with get, set
-    member this.Push : ReviewMarkBatchPush =
-        fun items ->
-            async {
-                this.Calls <- this.Calls @ [ items ]
-                return result
-            }
-
-let private okProbe () = BatchProbe(Ok [])
-
 let private unwrap (r: Result<'a, string>) : 'a =
     match r with
     | Ok v -> v
@@ -130,19 +118,12 @@ let batchCommandTests =
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Ledger Prüfvermerk für die Auswahl (Befehle)" [
 
-        testCase "Picked mit drei Buchungen: drei Changed-Ereignisse und genau ein PATCH mit drei Buchungen" <| fun () ->
+        testCase "Picked mit drei Buchungen: je Buchung ein eigenes Changed-Ereignis, alles NotSent" <| fun () ->
             let account = freshAccount ()
             let seeded = [ for _ in 1..3 -> seedLinkedOn account false Uncleared ]
-            let probe = okProbe ()
             let ids = seeded |> List.map (fst >> guidOf)
-            let outcome = setReviewMarkBatch at (Some probe.Push) (BatchPicked ids) |> Async.RunSynchronously |> unwrap
+            let outcome = setReviewMarkBatch at (BatchPicked ids) |> Async.RunSynchronously |> unwrap
 
-            Expect.equal (List.length probe.Calls) 1 "genau ein Sammel-PATCH"
-            Expect.equal (List.length probe.Calls.Head) 3 "mit drei Buchungen"
-            Expect.equal
-                (probe.Calls.Head |> List.map (fun i -> i.YnabTransactionId) |> List.sort)
-                (seeded |> List.map snd |> List.sort)
-                "die YNAB-Ids der drei Buchungen"
             for entryId, _ in seeded do
                 Expect.equal
                     (eventTypesOf entryId)
@@ -155,7 +136,7 @@ let batchCommandTests =
             Expect.equal outcome.UnchangedCount 0 "keine ohne Änderung"
             Expect.equal outcome.FailedCount 0 "keine gescheitert"
             for change in outcome.Changed do
-                Expect.equal change.WriteBack ReviewMarkSent "gesendet"
+                Expect.equal change.WriteBack ReviewMarkNotSent "nicht gesendet"
                 Expect.equal change.Previous { IsApproved = false; ClearedState = ReviewUncleared } "Vorzustand"
 
         testCase "AllExcept löst Filter und Ausnahmen auf dem Server auf, auch nie geladene Buchungen" <| fun () ->
@@ -163,12 +144,10 @@ let batchCommandTests =
             // 25 Buchungen bei Seitengröße 10: der Client hätte höchstens eine Seite geladen.
             let seeded = [ for _ in 1..25 -> seedLinkedOn account false Uncleared ]
             let kept = seeded |> List.take 2 |> List.map fst
-            let probe = okProbe ()
             let selection = BatchAllExcept (pageQueryOn account, kept |> List.map guidOf)
-            let outcome = setReviewMarkBatch at (Some probe.Push) selection |> Async.RunSynchronously |> unwrap
+            let outcome = setReviewMarkBatch at selection |> Async.RunSynchronously |> unwrap
 
             Expect.equal (List.length outcome.Changed) 23 "alle 25 minus die zwei Ausnahmen"
-            Expect.equal (List.length probe.Calls.Head) 23 "ein PATCH mit 23 Buchungen"
             for entryId in kept do
                 Expect.isFalse (entryOf entryId).Approved "Ausnahme bleibt ungeprüft"
                 Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab" ] "Ausnahme ohne Ereignis"
@@ -180,85 +159,51 @@ let batchCommandTests =
             let other = freshAccount ()
             let inHit = seedLinkedOn account false Uncleared |> fst
             let outside = seedLinkedOn other false Uncleared |> fst
-            let probe = okProbe ()
-            setReviewMarkBatch at (Some probe.Push) (BatchAllExcept (pageQueryOn account, []))
+            setReviewMarkBatch at (BatchAllExcept (pageQueryOn account, []))
             |> Async.RunSynchronously
             |> unwrap
             |> ignore
             Expect.isTrue (entryOf inHit).Approved "Treffer geprüft"
             Expect.isFalse (entryOf outside).Approved "anderes Konto unberührt"
 
-        testCase "eine bereits geprüfte Buchung ist NoChange: kein Ereignis, nicht im PATCH" <| fun () ->
+        testCase "eine bereits geprüfte Buchung ist NoChange: kein Ereignis" <| fun () ->
             let account = freshAccount ()
             let done_, _ = seedLinkedOn account true Cleared
-            let todo, todoYnab = seedLinkedOn account false Uncleared
-            let probe = okProbe ()
+            let todo, _ = seedLinkedOn account false Uncleared
             let outcome =
-                setReviewMarkBatch at (Some probe.Push) (BatchPicked [ guidOf done_; guidOf todo ])
+                setReviewMarkBatch at (BatchPicked [ guidOf done_; guidOf todo ])
                 |> Async.RunSynchronously
                 |> unwrap
             Expect.equal outcome.UnchangedCount 1 "eine ohne Änderung"
-            Expect.equal (List.length outcome.Changed) 1 "eine geändert"
+            Expect.equal (outcome.Changed |> List.map (fun c -> c.EntryId)) [ guidOf todo ] "nur die offene geändert"
             Expect.equal (eventTypesOf done_) [ "EntryObservedInYnab" ] "kein Ereignis"
-            Expect.equal (probe.Calls.Head |> List.map (fun i -> i.YnabTransactionId)) [ todoYnab ] "nur die geänderte im PATCH"
 
         testCase "eine in YNAB gelöschte Buchung scheitert ohne Ereignis, die übrigen werden verarbeitet" <| fun () ->
             let account = freshAccount ()
-            let deleted, deletedYnab = seedLinkedOn account false Uncleared
+            let deleted, _ = seedLinkedOn account false Uncleared
             appendAndApply [ eventOn deleted YnabMirror EntryDeletionObservedInYnab ] |> Async.RunSynchronously
             let good, _ = seedLinkedOn account false Uncleared
-            let probe = okProbe ()
             let outcome =
-                setReviewMarkBatch at (Some probe.Push) (BatchPicked [ guidOf deleted; guidOf good ])
+                setReviewMarkBatch at (BatchPicked [ guidOf deleted; guidOf good ])
                 |> Async.RunSynchronously
                 |> unwrap
             Expect.equal outcome.FailedCount 1 "eine gescheitert"
-            Expect.equal (List.length outcome.Changed) 1 "die andere geändert"
+            Expect.equal (outcome.Changed |> List.map (fun c -> c.EntryId)) [ guidOf good ] "die andere geändert"
             Expect.equal (eventTypesOf deleted) [ "EntryObservedInYnab"; "EntryDeletionObservedInYnab" ] "kein Ereignis"
-            Expect.isFalse
-                (probe.Calls.Head |> List.exists (fun i -> i.YnabTransactionId = deletedYnab))
-                "nicht im PATCH"
 
-        // Regression ledger-y67ys: die Sammelaktion zählte eine nicht verknüpfte Buchung als gescheitert,
-        // ohne Ereignis. Sie blieb in BB ungeprüft, ohne Hinweis und außerhalb von „Rückgängig“. Wie der
-        // Einzelweg (ADR 0050 Punkt 12) wird sie in BB geprüft und trägt den Grund „noch nicht in YNAB verknüpft“.
-        testCase "eine nicht mit YNAB verknüpfte Buchung wird in BB geprüft und trägt den Grund, nur die verknüpfte im PATCH" <| fun () ->
-            let account = freshAccount ()
-            let unlinked = seedUnlinked account
-            let good, goodYnab = seedLinkedOn account false Uncleared
-            let probe = okProbe ()
-            let outcome =
-                setReviewMarkBatch at (Some probe.Push) (BatchPicked [ guidOf unlinked; guidOf good ])
-                |> Async.RunSynchronously
-                |> unwrap
-            Expect.equal outcome.FailedCount 0 "die nicht verknüpfte zählt nicht als gescheitert"
-            Expect.equal
-                (eventTypesOf unlinked)
-                [ "CashExpenseAdded"; "EntryReviewMarkChangedInBb"; "EntryReviewMarkWriteBackFailed" ]
-                "Changed, danach Failed, wie im Einzelweg"
-            Expect.equal
-                (entryOf unlinked).ReviewMarkWriteBackFailure
-                (Some reviewMarkNotLinkedReason)
-                "Grund am Zustand"
-            let change = outcome.Changed |> List.find (fun c -> c.EntryId = guidOf unlinked)
-            Expect.equal change.Previous { IsApproved = false; ClearedState = ReviewUncleared } "Vorzustand"
-            Expect.equal change.WriteBack (ReviewMarkSendFailed reviewMarkNotLinkedReason) "nicht gesendet, mit Grund"
-            Expect.equal (List.length probe.Calls) 1 "ein PATCH"
-            Expect.equal (probe.Calls.Head |> List.map (fun i -> i.YnabTransactionId)) [ goodYnab ] "nur die verknüpfte im PATCH"
-
-        // ledger-p4n7c (ADR 0112 Punkt 3): ohne YNAB-Ziel schreibt nur BB. Der Fehlvermerk „nicht verknüpft“ entstand
-        // im selben Schreiben wie die Änderung und darf ohne Ziel nicht entstehen.
-        testCase "ohne YNAB-Ziel: Auswahl und Sammel-Rückgängig je Buchung nur EntryReviewMarkChangedInBb, alles NotSent, kein Fehlvermerk" <| fun () ->
+        // ledger-p4n7c (ADR 0112 Punkt 3): es schreibt nur BB. Regression ledger-y67ys: eine nicht verknüpfte Buchung
+        // zählte als gescheitert, ohne Ereignis; sie wird wie jede andere in BB geprüft.
+        testCase "Auswahl und Sammel-Rückgängig schreiben verknüpft und nicht verknüpft je Buchung nur EntryReviewMarkChangedInBb, alles NotSent" <| fun () ->
             let account = freshAccount ()
             let unlinked = seedUnlinked account
             let linked, _ = seedLinkedOn account false Uncleared
             let ids = [ unlinked; linked ]
             let befores = ids |> List.map eventTypesOf
-            let batch = setReviewMarkBatch at None (BatchPicked (ids |> List.map guidOf)) |> Async.RunSynchronously |> unwrap
+            let batch = setReviewMarkBatch at (BatchPicked (ids |> List.map guidOf)) |> Async.RunSynchronously |> unwrap
             Expect.equal (batch.Changed |> List.map (fun c -> c.WriteBack)) [ ReviewMarkNotSent; ReviewMarkNotSent ] "nicht gesendet"
             Expect.equal batch.FailedCount 0 "keine gescheitert"
             let restoreItems = batch.Changed |> List.map (fun ch -> { EntryId = ch.EntryId; Previous = ch.Previous })
-            let undo = restoreReviewMarkBatch at None restoreItems |> Async.RunSynchronously |> unwrap
+            let undo = restoreReviewMarkBatch at restoreItems |> Async.RunSynchronously |> unwrap
             Expect.equal (undo.Changed |> List.map (fun c -> c.WriteBack)) [ ReviewMarkNotSent; ReviewMarkNotSent ] "nicht gesendet (Rückgängig)"
             for entryId, before in List.zip ids befores do
                 Expect.equal
@@ -266,208 +211,44 @@ let batchCommandTests =
                     (before @ [ "EntryReviewMarkChangedInBb"; "EntryReviewMarkChangedInBb" ])
                     "nur die Entscheidungs-Ereignisse"
                 Expect.isNone (entryOf entryId).ReviewMarkWriteBackFailure "kein Fehlvermerk"
+            let e = entryOf unlinked
+            Expect.equal (e.Approved, e.Cleared) (false, Uncleared) "Vorzustand in BB"
 
-        // Regression ledger-y67ys: nur nicht verknüpfte Buchungen geben keinen PATCH, die Ereignisse stehen trotzdem.
-        testCase "nur nicht verknüpfte Buchungen: kein PATCH, die Ereignisse werden geschrieben" <| fun () ->
-            let account = freshAccount ()
-            let unlinked = [ seedUnlinked account; seedUnlinked account ]
-            let probe = okProbe ()
-            let outcome =
-                setReviewMarkBatch at (Some probe.Push) (BatchPicked (unlinked |> List.map guidOf))
-                |> Async.RunSynchronously
-                |> unwrap
-            Expect.isEmpty probe.Calls "kein Aufruf am Sammel-Push"
-            Expect.equal (List.length outcome.Changed) 2 "beide geändert"
-            Expect.equal outcome.FailedCount 0 "keine gescheitert"
-            for entryId in unlinked do
-                Expect.equal
-                    (eventTypesOf entryId)
-                    [ "CashExpenseAdded"; "EntryReviewMarkChangedInBb"; "EntryReviewMarkWriteBackFailed" ]
-                    "Changed und Failed"
-                Expect.isTrue (entryOf entryId).Approved "in BB geprüft"
-
-        // Regression ledger-y67ys: die Lese-Sicht zeigt die nicht verknüpfte Buchung als geprüft, mit Hinweis.
-        testCase "Lese-Sicht nach dem Befehl: nicht verknüpfte Buchung nicht mehr zu prüfen, mit Grund" <| fun () ->
+        // Regression ledger-y67ys: die Lese-Sicht zeigt die nicht verknüpfte Buchung als geprüft.
+        testCase "Lese-Sicht nach dem Befehl: nicht verknüpfte Buchung nicht mehr zu prüfen" <| fun () ->
             let account = freshAccount ()
             let unlinked = seedUnlinked account
-            setReviewMarkBatch at (Some (okProbe ()).Push) (BatchPicked [ guidOf unlinked ])
+            setReviewMarkBatch at (BatchPicked [ guidOf unlinked ])
             |> Async.RunSynchronously
             |> unwrap
             |> ignore
             let page =
-                Ledger.QueryHandlers.getLedgerEntriesPage true false { pageQueryOn account with Page = 0; LocallyRemoved = 0; OnlyNeedsReview = false }
+                Ledger.QueryHandlers.getLedgerEntriesPage { pageQueryOn account with Page = 0; LocallyRemoved = 0; OnlyNeedsReview = false }
                 |> Async.RunSynchronously
             let view = page.Entries |> List.find (fun e -> e.Id = guidOf unlinked)
             Expect.isFalse view.NeedsReview "nicht mehr zu prüfen"
             Expect.equal page.NeedsReviewCount 0 "zählt nicht in „Zu prüfen“"
-            Expect.equal view.ReviewMarkWriteBackFailure (Some "noch nicht in YNAB verknüpft") "Hinweis trägt den Grund"
 
-        // Regression ledger-y67ys: Sammel-Rückgängig stellt bei einer nicht verknüpften Buchung den Vorzustand
-        // in BB her und schreibt den Fehlschlag erneut, wie `restoreReviewMark`.
-        testCase "Sammel-Rückgängig über eine nicht verknüpfte Buchung: Vorzustand in BB, erneut Failed mit Grund" <| fun () ->
-            let account = freshAccount ()
-            let unlinked = seedUnlinked account
-            let batch =
-                setReviewMarkBatch at (Some (okProbe ()).Push) (BatchPicked [ guidOf unlinked ])
-                |> Async.RunSynchronously
-                |> unwrap
-            let restoreItems = batch.Changed |> List.map (fun ch -> { EntryId = ch.EntryId; Previous = ch.Previous })
-            let undoProbe = okProbe ()
-            let undo =
-                restoreReviewMarkBatch at (Some undoProbe.Push) restoreItems |> Async.RunSynchronously |> unwrap
-            Expect.isEmpty undoProbe.Calls "kein PATCH"
-            Expect.equal (List.length undo.Changed) 1 "zurückgestellt"
-            Expect.equal undo.FailedCount 0 "nicht gescheitert"
-            Expect.equal undo.Changed.Head.WriteBack (ReviewMarkSendFailed reviewMarkNotLinkedReason) "Grund"
-            let e = entryOf unlinked
-            Expect.equal (e.Approved, e.Cleared) (false, Uncleared) "Vorzustand in BB"
-            Expect.equal e.ReviewMarkWriteBackFailure (Some reviewMarkNotLinkedReason) "Grund am Zustand"
-            Expect.equal
-                (eventTypesOf unlinked)
-                [ "CashExpenseAdded"
-                  "EntryReviewMarkChangedInBb"; "EntryReviewMarkWriteBackFailed"
-                  "EntryReviewMarkChangedInBb"; "EntryReviewMarkWriteBackFailed" ]
-                "Rückgängig schreibt Changed und erneut Failed"
-
-        testCase "Reconciled steht im PATCH nur mit approved, ohne cleared" <| fun () ->
-            let account = freshAccount ()
-            let reconciled, _ = seedLinkedOn account false Reconciled
-            let uncleared, _ = seedLinkedOn account false Uncleared
-            let probe = okProbe ()
-            setReviewMarkBatch at (Some probe.Push) (BatchPicked [ guidOf reconciled; guidOf uncleared ])
-            |> Async.RunSynchronously
-            |> unwrap
-            |> ignore
-            let items = probe.Calls.Head
-            let reconciledItem = items |> List.find (fun i -> i.Cleared.IsNone)
-            Expect.isTrue reconciledItem.Approved "approved gesetzt"
-            Expect.equal (items |> List.filter (fun i -> i.Cleared = Some SendCleared) |> List.length) 1 "die offene bekommt cleared"
-            Expect.equal (entryOf reconciled).Cleared Reconciled "Reconciled bleibt"
-
-        testCase "ein Netzfehler des Sammel-PATCH setzt bei jeder Buchung WriteBackFailed mit dem Grund" <| fun () ->
-            let account = freshAccount ()
-            let seeded = [ for _ in 1..3 -> seedLinkedOn account false Uncleared ]
-            let probe = BatchProbe(Error (YnabError.NetworkError "Timeout"))
-            let outcome =
-                setReviewMarkBatch at (Some probe.Push) (BatchPicked (seeded |> List.map (fst >> guidOf)))
-                |> Async.RunSynchronously
-                |> unwrap
-            for entryId, _ in seeded do
-                Expect.equal
-                    (eventTypesOf entryId)
-                    [ "EntryObservedInYnab"; "EntryReviewMarkChangedInBb"; "EntryReviewMarkWriteBackFailed" ]
-                    "Changed bleibt, dazu Failed"
-                let reason = (entryOf entryId).ReviewMarkWriteBackFailure
-                Expect.isSome reason "Grund am Zustand"
-                Expect.stringContains reason.Value "Timeout" "Grund nennt den Fehler"
-                Expect.isTrue (entryOf entryId).Approved "Prüfvermerk bleibt in BB gesetzt"
-            for change in outcome.Changed do
-                match change.WriteBack with
-                | ReviewMarkSendFailed _ -> ()
-                | other -> failtest $"erwartet SendFailed, war {other}"
-
-        // Mischfall: der Netzfehler trifft nur die verknüpfte Buchung, die nicht verknüpfte behält ihren
-        // eigenen Grund. Gegenprobe: ein Fall `| _, Error err` vor `| None, _` in `reasonOf` macht ihn rot.
-        testCase "Netzfehler im Mischfall: nicht verknüpfte trägt den Verknüpfungsgrund, verknüpfte den YNAB-Fehler" <| fun () ->
-            let account = freshAccount ()
-            let unlinked = seedUnlinked account
-            let linked, _ = seedLinkedOn account false Uncleared
-            let probe = BatchProbe(Error (YnabError.NetworkError "Timeout"))
-            let outcome =
-                setReviewMarkBatch at (Some probe.Push) (BatchPicked [ guidOf unlinked; guidOf linked ])
-                |> Async.RunSynchronously
-                |> unwrap
-            Expect.equal
-                (entryOf unlinked).ReviewMarkWriteBackFailure
-                (Some reviewMarkNotLinkedReason)
-                "nicht verknüpfte: Verknüpfungsgrund"
-            let linkedReason = (entryOf linked).ReviewMarkWriteBackFailure
-            Expect.isSome linkedReason "verknüpfte: Grund am Zustand"
-            Expect.stringContains linkedReason.Value "Timeout" "verknüpfte: YNAB-Fehlertext"
-            let writeBackOf id = (outcome.Changed |> List.find (fun c -> c.EntryId = guidOf id)).WriteBack
-            Expect.equal (writeBackOf unlinked) (ReviewMarkSendFailed reviewMarkNotLinkedReason) "Antwort: Verknüpfungsgrund"
-            Expect.equal (writeBackOf linked) (ReviewMarkSendFailed linkedReason.Value) "Antwort: YNAB-Fehlertext"
-
-        // Regression (Review zu ledger-y67ys): der Fehlvermerk der nicht verknüpften Buchung stand erst im
-        // zweiten Schreiben nach dem PATCH. Warf der Push, blieb sie in BB geprüft ohne Grund, und „Erneut
-        // senden“ griff nicht. Er gehört ins selbe Schreiben wie ihr `EntryReviewMarkChangedInBb` (ADR 0050 Punkt 12).
-        testCase "wirft der Sammel-Push, trägt die nicht verknüpfte Buchung trotzdem den Grund" <| fun () ->
-            let account = freshAccount ()
-            let unlinked = seedUnlinked account
-            let linked, _ = seedLinkedOn account false Uncleared
-            let throwingPush : ReviewMarkBatchPush =
-                fun _ -> async { return failwith "Push abgebrochen" }
-            let thrown =
-                try
-                    setReviewMarkBatch at (Some throwingPush) (BatchPicked [ guidOf unlinked; guidOf linked ])
-                    |> Async.RunSynchronously
-                    |> ignore
-                    false
-                with _ -> true
-            Expect.isTrue thrown "der Push wirft"
-            Expect.equal
-                (entryOf unlinked).ReviewMarkWriteBackFailure
-                (Some reviewMarkNotLinkedReason)
-                "Grund steht schon vor dem PATCH"
-            Expect.equal
-                (eventTypesOf unlinked)
-                [ "CashExpenseAdded"; "EntryReviewMarkChangedInBb"; "EntryReviewMarkWriteBackFailed" ]
-                "Changed und Failed im ersten Schreiben"
-            Expect.equal
-                (eventTypesOf linked)
-                [ "EntryObservedInYnab"; "EntryReviewMarkChangedInBb" ]
-                "verknüpfte: Ereignis vor dem PATCH, Fehlvermerk erst aus dem PATCH"
-
-        testCase "HTTP 429 trifft alle Buchungen des PATCH mit demselben Grund" <| fun () ->
-            let account = freshAccount ()
-            let seeded = [ for _ in 1..2 -> seedLinkedOn account false Uncleared ]
-            let probe = BatchProbe(Error (YnabError.RateLimitExceeded 60))
-            setReviewMarkBatch at (Some probe.Push) (BatchPicked (seeded |> List.map (fst >> guidOf)))
-            |> Async.RunSynchronously
-            |> unwrap
-            |> ignore
-            let reasons = seeded |> List.map (fun (e, _) -> (entryOf e).ReviewMarkWriteBackFailure)
-            Expect.allEqual reasons reasons.Head "derselbe Grund"
-            Expect.stringContains reasons.Head.Value "Limit" "YNAB bremst"
-
-        testCase "nennt die Antwort einzelne nicht gespeicherte Buchungen, scheitern nur diese" <| fun () ->
-            let account = freshAccount ()
-            let ok1, _ = seedLinkedOn account false Uncleared
-            let bad, badYnab = seedLinkedOn account false Uncleared
-            let probe = BatchProbe(Ok [ badYnab ])
-            let outcome =
-                setReviewMarkBatch at (Some probe.Push) (BatchPicked [ guidOf ok1; guidOf bad ])
-                |> Async.RunSynchronously
-                |> unwrap
-            Expect.isNone (entryOf ok1).ReviewMarkWriteBackFailure "gespeicherte Buchung ohne Fehlschlag"
-            Expect.isSome (entryOf bad).ReviewMarkWriteBackFailure "nicht gespeicherte Buchung mit Fehlschlag"
-            Expect.equal
-                (outcome.Changed |> List.map (fun c -> c.WriteBack = ReviewMarkSent) |> List.sort)
-                [ false; true ]
-                "eine gesendet, eine gescheitert"
-
-        testCase "ein Stapel ohne geänderte Buchung schickt keinen PATCH" <| fun () ->
+        testCase "ein Stapel ohne geänderte Buchung meldet nichts geändert" <| fun () ->
             let account = freshAccount ()
             let done_, _ = seedLinkedOn account true Cleared
             let deleted, _ = seedLinkedOn account false Uncleared
             appendAndApply [ eventOn deleted YnabMirror EntryDeletionObservedInYnab ] |> Async.RunSynchronously
-            let probe = okProbe ()
             let outcome =
-                setReviewMarkBatch at (Some probe.Push) (BatchPicked [ guidOf done_; guidOf deleted ])
+                setReviewMarkBatch at (BatchPicked [ guidOf done_; guidOf deleted ])
                 |> Async.RunSynchronously
                 |> unwrap
-            Expect.isEmpty probe.Calls "kein PATCH"
             Expect.isEmpty outcome.Changed "nichts geändert"
             Expect.equal (outcome.UnchangedCount, outcome.FailedCount) (1, 1) "eine ohne Änderung, eine gescheitert"
 
-        testCase "Sammel-Rückgängig stellt den Vorzustand her, fasst NoChange nicht an, ein PATCH" <| fun () ->
+        testCase "Sammel-Rückgängig stellt den Vorzustand her und fasst NoChange nicht an" <| fun () ->
             let account = freshAccount ()
             // Vorzustände: a (true, Uncleared), b (false, Cleared), c (false, Reconciled)
-            let a, aYnab = seedLinkedOn account true Uncleared
-            let b, bYnab = seedLinkedOn account false Cleared
-            let c, cYnab = seedLinkedOn account false Reconciled
+            let a, _ = seedLinkedOn account true Uncleared
+            let b, _ = seedLinkedOn account false Cleared
+            let c, _ = seedLinkedOn account false Reconciled
             let batch =
-                setReviewMarkBatch at (Some (okProbe ()).Push) (BatchPicked [ guidOf a; guidOf b; guidOf c ])
+                setReviewMarkBatch at (BatchPicked [ guidOf a; guidOf b; guidOf c ])
                 |> Async.RunSynchronously
                 |> unwrap
             let restoreItems =
@@ -476,23 +257,17 @@ let batchCommandTests =
             let d, _ = seedLinkedOn account true Cleared
             let dItem = { EntryId = guidOf d; Previous = { IsApproved = true; ClearedState = ReviewCleared } }
 
-            let undoProbe = okProbe ()
             let undo =
-                restoreReviewMarkBatch at (Some undoProbe.Push) (restoreItems @ [ dItem ])
+                restoreReviewMarkBatch at (restoreItems @ [ dItem ])
                 |> Async.RunSynchronously
                 |> unwrap
 
-            Expect.equal (List.length undoProbe.Calls) 1 "genau ein PATCH"
             Expect.equal (List.length undo.Changed) 3 "drei zurückgestellt"
             Expect.equal undo.UnchangedCount 1 "d ohne Änderung"
             Expect.equal ((entryOf a).Approved, (entryOf a).Cleared) (true, Uncleared) "approved true, Uncleared exakt wieder"
             Expect.equal ((entryOf b).Approved, (entryOf b).Cleared) (false, Cleared) "false, Cleared"
             Expect.equal ((entryOf c).Approved, (entryOf c).Cleared) (false, Reconciled) "Reconciled bleibt"
             Expect.equal (eventTypesOf d) [ "EntryObservedInYnab" ] "NoChange ohne Ereignis"
-            let sent ynabId = undoProbe.Calls.Head |> List.find (fun i -> i.YnabTransactionId = ynabId)
-            Expect.equal ((sent aYnab).Approved, (sent aYnab).Cleared) (true, Some SendUncleared) "a: approved und Uncleared"
-            Expect.equal ((sent bYnab).Approved, (sent bYnab).Cleared) (false, None) "b: nur approved, cleared unverändert"
-            Expect.equal ((sent cYnab).Approved, (sent cYnab).Cleared) (false, None) "c: Reconciled wird nie gesendet"
     ]
 
 // ============================================
@@ -592,12 +367,10 @@ let reviewMarkBatchWriteGuardTests =
             global.Persistence.initializeDatabase ()
             body ())
 
-    let waitsForWriteGuard (entryId: EntryId) (probe: BatchProbe) (command: Async<'a>) : 'a =
+    let waitsForWriteGuard (entryId: EntryId) (command: Async<'a>) : 'a =
         let before = eventTypesOf entryId
         LedgerWriteGuardProbe.commandWaitsForWriteGuard
-            (fun () ->
-                Expect.equal (eventTypesOf entryId) before "noch kein Ereignis während der Sperre"
-                Expect.isEmpty probe.Calls "noch kein PATCH")
+            (fun () -> Expect.equal (eventTypesOf entryId) before "noch kein Ereignis während der Sperre")
             command
 
     // Geteilt: die In-Memory-DB (`TestGroups.InMemoryDb`), dazu die prozessweite Schreib-Sperre: jeder Fall hält
@@ -605,20 +378,16 @@ let reviewMarkBatchWriteGuardTests =
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Ledger Prüfvermerk für die Auswahl (Schreib-Sperre)" [
 
-        testCase "Geprüft für die Auswahl während die Schreib-Sperre gehalten ist schreibt und pusht erst nach der Freigabe" <| fun () ->
+        testCase "Geprüft für die Auswahl während die Schreib-Sperre gehalten ist schreibt erst nach der Freigabe" <| fun () ->
             let a, _ = seedLinkedOn (freshAccount ()) false Uncleared
-            let probe = okProbe ()
-            let outcome = waitsForWriteGuard a probe (setReviewMarkBatch at (Some probe.Push) (BatchPicked [ guidOf a ])) |> unwrap
+            let outcome = waitsForWriteGuard a (setReviewMarkBatch at (BatchPicked [ guidOf a ])) |> unwrap
             Expect.equal (List.length outcome.Changed) 1 "geändert"
             Expect.equal (eventTypesOf a) [ "EntryObservedInYnab"; "EntryReviewMarkChangedInBb" ] "Ereignis erst nach der Freigabe"
-            Expect.equal probe.Calls.Length 1 "ein PATCH"
 
-        testCase "Sammel-Rückgängig während die Schreib-Sperre gehalten ist schreibt und pusht erst nach der Freigabe" <| fun () ->
+        testCase "Sammel-Rückgängig während die Schreib-Sperre gehalten ist schreibt erst nach der Freigabe" <| fun () ->
             let a, _ = seedLinkedOn (freshAccount ()) true Cleared
-            let probe = okProbe ()
             let items = [ { EntryId = guidOf a; Previous = { IsApproved = false; ClearedState = ReviewUncleared } } ]
-            waitsForWriteGuard a probe (restoreReviewMarkBatch at (Some probe.Push) items) |> unwrap |> ignore
+            waitsForWriteGuard a (restoreReviewMarkBatch at items) |> unwrap |> ignore
             Expect.equal (eventTypesOf a) [ "EntryObservedInYnab"; "EntryReviewMarkChangedInBb" ] "Ereignis erst nach der Freigabe"
-            Expect.equal probe.Calls.Length 1 "ein PATCH"
             Expect.isFalse (entryOf a).Approved "Vorzustand hergestellt"
     ]

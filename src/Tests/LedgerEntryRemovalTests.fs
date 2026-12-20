@@ -4,10 +4,10 @@ module LedgerEntryRemovalTests
 //
 //  * reine Domäne: `apply` setzt den Grund je Ereignis und nimmt ihn bei den drei Rücknahmen zurück, eine spätere
 //    Lösch-Beobachtung des Spiegels ändert ihn nicht; `isDiscardedAsDuplicate` liest den Grund; `removalShown` nennt
-//    ihn mit dem Schalter „ohne YNAB“;
-//  * Lesesicht: `ReadModel.toEntryView` vor und nach dem Umschalten;
-//  * Ablehnungen der Befehle gegen In-Memory-SQLite: das Wort der Ursache, der Spiegel-Fall mit beiden Schalterständen;
-//  * Lese-Endpoints über `Server.Api.ledgerApi`: der Spiegel-Fall mit beiden Schalterständen;
+//    ihn, eine vom Spiegel gesehene Löschung seit ledger-cmd1j immer als „gelöscht“;
+//  * Lesesicht: `ReadModel.toEntryView`;
+//  * Ablehnungen der Befehle gegen In-Memory-SQLite: das Wort der Ursache, der Spiegel-Fall heißt „gelöscht“;
+//  * Lese-Endpoints über `Server.Api.ledgerApi`: der Spiegel-Fall heißt „gelöscht“;
 //  * Migration: eine Datenbank im alten Schema (`deleted_in_ynab`, ohne Grund) bekommt den Grund aus dem Log, gleich
 //    dem Replay; ein abgebrochener erster Start wird nachgeholt, ein Log ohne Grund bricht den Start ab.
 
@@ -23,7 +23,6 @@ open Ledger.Events
 open Ledger.Domain
 open Ledger.Persistence
 open Ledger.CommandHandlers
-open WithoutYnabFixture
 
 let private run (work: Async<'T>) = Async.RunSynchronously work
 let private eur (amount: decimal) : Money = { Amount = amount; Currency = "EUR" }
@@ -114,7 +113,7 @@ let private seedRemoved (bodies: LedgerEventBody list) : EntryId =
     entryId
 
 let private memoRefusal (entryId: EntryId) : Result<MemoOutcome, string> =
-    setEntryMemo at None entryId "Notiz" |> run
+    setEntryMemo at entryId "Notiz" |> run
 
 /// Die Nummern der Historie-Einträge mit `Removes`, wie `getEntryHistory` sie liefert.
 let private removingSequences (entryId: EntryId) : int list =
@@ -158,20 +157,19 @@ let domainTests =
             let otherReason = { stateAfter [ deletedInBb ] with PossibleDuplicate = Some held }
             Expect.isFalse (isDiscardedAsDuplicate otherReason) "anderer Grund"
 
-        testCase "removalShown nennt den Spiegel-Fall vor dem Umschalten in YNAB gelöscht, danach gelöscht" <| fun () ->
+        testCase "removalShown nennt den Spiegel-Fall gelöscht" <| fun () ->
             let shown =
-                [ DeletedInBb, RemovedDeleted, RemovedDeleted
-                  DiscardedInBb, RemovedDiscarded, RemovedDiscarded
-                  DiscardedAsDuplicateInBb, RemovedAsDuplicate, RemovedAsDuplicate
-                  MergedIntoOtherInYnab, RemovedMerged, RemovedMerged
-                  DeletionObservedInYnab, RemovedInYnab, RemovedDeleted
-                  CounterpartRemovedInBb PartnerDeleted, RemovedDeleted, RemovedDeleted
-                  CounterpartRemovedInBb PartnerDiscarded, RemovedDiscarded, RemovedDiscarded
-                  CounterpartRemovedInBb TransferCleared, RemovedTransferCleared, RemovedTransferCleared
-                  CounterpartRemovedInBb ReplacedByImport, RemovedReplacedByImport, RemovedReplacedByImport ]
-            for removal, withYnab, withoutYnab in shown do
-                Expect.equal (removalShown false removal) withYnab $"{removal} mit YNAB"
-                Expect.equal (removalShown true removal) withoutYnab $"{removal} ohne YNAB"
+                [ DeletedInBb, RemovedDeleted
+                  DiscardedInBb, RemovedDiscarded
+                  DiscardedAsDuplicateInBb, RemovedAsDuplicate
+                  MergedIntoOtherInYnab, RemovedMerged
+                  DeletionObservedInYnab, RemovedDeleted
+                  CounterpartRemovedInBb PartnerDeleted, RemovedDeleted
+                  CounterpartRemovedInBb PartnerDiscarded, RemovedDiscarded
+                  CounterpartRemovedInBb TransferCleared, RemovedTransferCleared
+                  CounterpartRemovedInBb ReplacedByImport, RemovedReplacedByImport ]
+            for removal, expected in shown do
+                Expect.equal (removalShown removal) expected $"{removal}"
 
         testCase "die Wörter je Grund und die Sätze der Ablehnung" <| fun () ->
             Expect.equal
@@ -188,11 +186,11 @@ let domainTests =
 
         testCase "der Sperrgrund des Betrags nennt das Wort der Ursache, auch als doppelt verworfen" <| fun () ->
             Expect.equal
-                (amountNotChangeableReason false false (stateAfter discardedAsDuplicate) None)
+                (amountNotChangeableReason (stateAfter discardedAsDuplicate) None)
                 (Some "Als doppelt verworfen, der Betrag lässt sich nicht ändern")
                 "als doppelt verworfen"
             Expect.equal
-                (amountNotChangeableReason true false (stateAfter [ counterpartRemoved TransferCleared ]) None)
+                (amountNotChangeableReason (stateAfter [ counterpartRemoved TransferCleared ]) None)
                 (Some "Übertrag aufgehoben, der Betrag lässt sich nicht ändern")
                 "Übertrag aufgehoben"
     ]
@@ -200,19 +198,17 @@ let domainTests =
 [<Tests>]
 let readModelTests =
     testList "Grund der Löschung: Lesesicht (ledger-k2p9w)" [
-        testCase "toEntryView nennt den Spiegel-Fall vor dem Umschalten in YNAB gelöscht, danach gelöscht" <| fun () ->
+        testCase "toEntryView nennt den Spiegel-Fall gelöscht" <| fun () ->
             let entry = stateAfter [ EntryDeletionObservedInYnab ]
-            let view withoutYnab =
-                Ledger.QueryHandlers.ReadModel.toEntryView true withoutYnab Map.empty Map.empty MirroredFromYnab entry
-            Expect.equal (view false).Removal (Some RemovedInYnab) "vor dem Umschalten"
-            Expect.equal (view true).Removal (Some RemovedDeleted) "nach dem Umschalten"
+            let view = Ledger.QueryHandlers.ReadModel.toEntryView Map.empty Map.empty MirroredFromYnab entry
+            Expect.equal view.Removal (Some RemovedDeleted) "gelöscht"
             Expect.equal
-                (view true).AmountLockReason
+                view.AmountLockReason
                 (Some "Gelöscht, der Betrag lässt sich nicht ändern")
-                "Sperrgrund des Betrags nach dem Umschalten"
+                "Sperrgrund des Betrags"
 
         testCase "toEntryView liefert für jede Ursache das Wort, eine lebende Buchung keins" <| fun () ->
-            let view entry = Ledger.QueryHandlers.ReadModel.toEntryView true false Map.empty Map.empty MirroredFromYnab entry
+            let view entry = Ledger.QueryHandlers.ReadModel.toEntryView Map.empty Map.empty MirroredFromYnab entry
             Expect.isNone (view (stateAfter [])).Removal "lebt"
             Expect.equal (view (stateAfter [ merged () ])).Removal (Some RemovedMerged) "zusammengelegt"
             Expect.equal (view (stateAfter [ deletedInBb ])).Removal (Some RemovedDeleted) "in BB gelöscht"
@@ -225,29 +221,22 @@ let readModelTests =
 
 [<Tests>]
 let refusalTests =
-    // Geteilt: die In-Memory-DB und die Einstellung „ohne YNAB“ darin. Die DB-Listen laufen nacheinander in dieser
-    // Gruppe, parallel zum Rest (`TestGroups.InMemoryDb`).
+    // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
+    // (`TestGroups.InMemoryDb`).
     testSequencedGroup TestGroups.InMemoryDb <| testList "Grund der Löschung: Ablehnungen der Befehle (ledger-k2p9w)" [
 
-        testCase "der Spiegel-Fall heißt vor dem Umschalten in YNAB gelöscht, danach gelöscht" <| fun () ->
+        testCase "der Spiegel-Fall heißt gelöscht" <| fun () ->
             let entryId = seedRemoved [ EntryDeletionObservedInYnab ]
-            Expect.equal (memoRefusal entryId) (Error "Die Buchung ist in YNAB gelöscht") "vor dem Umschalten"
-            withWithoutYnab (fun () ->
-                Expect.equal (memoRefusal entryId) (Error "Die Buchung ist gelöscht") "nach dem Umschalten")
+            Expect.equal (memoRefusal entryId) (Error "Die Buchung ist gelöscht") "Memo"
 
-        testCase "der Betrag nennt den Spiegel-Fall vor dem Umschalten in YNAB gelöscht, danach gelöscht" <| fun () ->
+        testCase "der Betrag nennt den Spiegel-Fall gelöscht" <| fun () ->
             let entryId = seedRemoved [ EntryDeletionObservedInYnab ]
             Expect.equal
-                (setEntryAmount at None None entryId 5m |> run)
-                (Error "In YNAB gelöscht, der Betrag lässt sich nicht ändern")
-                "vor dem Umschalten"
-            withWithoutYnab (fun () ->
-                Expect.equal
-                    (setEntryAmount at None None entryId 5m |> run)
-                    (Error "Gelöscht, der Betrag lässt sich nicht ändern")
-                    "nach dem Umschalten")
+                (setEntryAmount at entryId 5m |> run)
+                (Error "Gelöscht, der Betrag lässt sich nicht ändern")
+                "Betrag"
 
-        testCase "jede Ursache nennt ihr Wort in der Ablehnung, auch nach dem Umschalten" <| fun () ->
+        testCase "jede Ursache nennt ihr Wort in der Ablehnung" <| fun () ->
             let expected =
                 [ "in YNAB zusammengelegt", [ merged () ], "Die Buchung ist mit einer anderen zusammengelegt"
                   "in BB gelöscht", [ deletedInBb ], "Die Buchung ist gelöscht"
@@ -258,7 +247,6 @@ let refusalTests =
             for label, bodies, sentence in expected do
                 let entryId = seedRemoved bodies
                 Expect.equal (memoRefusal entryId) (Error sentence) label
-                withWithoutYnab (fun () -> Expect.equal (memoRefusal entryId) (Error sentence) $"{label}, nach dem Umschalten")
 
         testCase "eine als doppelt verworfene Buchung lehnt mit der Wartesperre ab, ihr Wort steht im Grund des Befehls" <| fun () ->
             // ADR 0093 Punkt 6: die Wartesperre ist der erste Zweig jeder Sperre; die Buchung behält die Wartemarke.
@@ -268,59 +256,36 @@ let refusalTests =
             | Error reason -> Expect.stringContains reason "als doppelt verworfen" "schon verworfen"
             | Ok _ -> failtest "erwartet: Ablehnung, die Buchung ist schon als doppelt verworfen"
 
-        // Der Spiegel-Fall in jedem Befehl, der den Schalter liest (Review ledger-k2p9w): vor dem Umschalten „in YNAB
-        // gelöscht“, danach „gelöscht“. Ein festes `false` statt des Schalters an der Aufrufstelle macht den Fall rot.
-        testCase "Payee setzen und entfernen nennen den Spiegel-Fall vor dem Umschalten in YNAB gelöscht, danach gelöscht" <| fun () ->
+        // Der Spiegel-Fall in jedem Befehl, der den Grund nennt (Review ledger-k2p9w).
+        testCase "Payee setzen und entfernen nennen den Spiegel-Fall gelöscht" <| fun () ->
             let entryId = seedRemoved [ EntryDeletionObservedInYnab ]
-            let setPayee () = setEntryPayee at None entryId (Some "Markt") |> run |> Result.map ignore
-            let removePayee () = setEntryPayee at None entryId None |> run |> Result.map ignore
-            let retry () = retryPayeeWriteBack at None entryId |> run |> Result.map ignore
-            for label, call in [ "setzen", setPayee; "entfernen", removePayee; "erneut senden", retry ] do
-                Expect.equal (call ()) (Error "In YNAB gelöscht, der Payee lässt sich nicht ändern") $"{label} vor dem Umschalten"
-                withWithoutYnab (fun () ->
-                    Expect.equal (call ()) (Error "Gelöscht, der Payee lässt sich nicht ändern") $"{label} nach dem Umschalten")
+            let setPayee () = setEntryPayee at entryId (Some "Markt") |> run |> Result.map ignore
+            let removePayee () = setEntryPayee at entryId None |> run |> Result.map ignore
+            for label, call in [ "setzen", setPayee; "entfernen", removePayee ] do
+                Expect.equal (call ()) (Error "Gelöscht, der Payee lässt sich nicht ändern") label
 
-        testCase "Kategorie und Übertrag nennen den Spiegel-Fall vor dem Umschalten in YNAB gelöscht, danach gelöscht" <| fun () ->
+        testCase "Kategorie und Übertrag nennen den Spiegel-Fall gelöscht" <| fun () ->
             let entryId = seedRemoved [ EntryDeletionObservedInYnab ]
-            let category () = setEntryCategory at None None entryId None |> run |> Result.map ignore
+            let category () = setEntryCategory at entryId None |> run |> Result.map ignore
             let transfer () =
-                setEntryTransfer at None entryId (YnabAccountId (Guid.NewGuid())) |> run |> Result.map ignore
+                setEntryTransfer at entryId (YnabAccountId (Guid.NewGuid())) |> run |> Result.map ignore
             for label, call in [ "Kategorie", category; "Übertrag", transfer ] do
-                Expect.equal (call ()) (Error "Die Buchung ist in YNAB gelöscht") $"{label} vor dem Umschalten"
-                withWithoutYnab (fun () ->
-                    Expect.equal (call ()) (Error "Die Buchung ist gelöscht") $"{label} nach dem Umschalten")
+                Expect.equal (call ()) (Error "Die Buchung ist gelöscht") label
 
-        testCase "der Kategorie-Stapel überspringt den Spiegel-Fall vor dem Umschalten als in YNAB gelöscht, danach als gelöscht" <| fun () ->
+        testCase "der Kategorie-Stapel überspringt den Spiegel-Fall als gelöscht" <| fun () ->
             let (EntryId id) = seedRemoved [ EntryDeletionObservedInYnab ]
-            let skipped () =
-                match setEntryCategoryBatch at None (BatchPicked [ id ]) None |> run with
-                | Ok outcome -> outcome.Skipped
-                | Error reason -> failtest $"Stapel abgelehnt: {reason}"
-            Expect.equal (skipped ()) [ SkipRemoved RemovedInYnab ] "vor dem Umschalten"
-            withWithoutYnab (fun () -> Expect.equal (skipped ()) [ SkipRemoved RemovedDeleted ] "nach dem Umschalten")
+            match setEntryCategoryBatch at (BatchPicked [ id ]) None |> run with
+            | Ok outcome -> Expect.equal outcome.Skipped [ SkipRemoved RemovedDeleted ] "gelöscht"
+            | Error reason -> failtest $"Stapel abgelehnt: {reason}"
 
-        testCase "der Split nennt den Spiegel-Fall vor dem Umschalten in YNAB gelöscht, danach gelöscht" <| fun () ->
+        testCase "der Split nennt den Spiegel-Fall gelöscht" <| fun () ->
             let entryId = seedRemoved [ EntryDeletionObservedInYnab ]
             let line amount =
                 { Target = ToCategory (YnabCategoryId (Guid.NewGuid()), "Lebensmittel"); Amount = eur amount; Memo = None }
-            let split () = setEntrySplits at None entryId [ line -7m; line -5m ] |> run |> Result.map ignore
-            Expect.equal (split ()) (Error "Die Buchung ist in YNAB gelöscht") "vor dem Umschalten"
-            withWithoutYnab (fun () -> Expect.equal (split ()) (Error "Die Buchung ist gelöscht") "nach dem Umschalten")
-
-        testCase "Erneut senden nennt den Spiegel-Fall vor dem Umschalten in YNAB gelöscht, danach gelöscht" <| fun () ->
-            let entryId = seedRemoved [ EntryDeletionObservedInYnab ]
-            let pushed = ref 0
-            let push : EntryPush = fun _ -> async { pushed.Value <- pushed.Value + 1; return Ok "ynab-neu-k2p9w" }
-            let noMirror () = async { return Error "kein Spiegel im Test" }
-            let retryPush () =
-                retryPushToYnab at push entryId |> run |> Result.map ignore
-            let retryAmount () = retryAmountWriteBack at None None entryId |> run |> Result.map ignore
-            Expect.equal (retryPush ()) (Error "Die Buchung ist in YNAB gelöscht") "Buchung, vor dem Umschalten"
-            Expect.equal (retryAmount ()) (Error "In YNAB gelöscht, der Betrag lässt sich nicht ändern") "Betrag, vor dem Umschalten"
-            withWithoutYnab (fun () ->
-                Expect.equal (retryPush ()) (Error "Die Buchung ist gelöscht") "Buchung, nach dem Umschalten"
-                Expect.equal (retryAmount ()) (Error "Gelöscht, der Betrag lässt sich nicht ändern") "Betrag, nach dem Umschalten")
-            Expect.equal pushed.Value 0 "kein Push"
+            Expect.equal
+                (setEntrySplits at entryId [ line -7m; line -5m ] |> run |> Result.map ignore)
+                (Error "Die Buchung ist gelöscht")
+                "Split"
     ]
 
 /// Die Abfrage einer Seite eines Kontos samt gelöschter Buchungen.
@@ -345,15 +310,12 @@ let private pageQueryOn (account: LedgerAccountId) : LedgerEntryPageQuery =
 
 [<Tests>]
 let apiTests =
-    // Geteilt: die In-Memory-DB und die Einstellung „ohne YNAB“ darin. Die DB-Listen laufen nacheinander in dieser
-    // Gruppe, parallel zum Rest (`TestGroups.InMemoryDb`).
-    testSequencedGroup TestGroups.InMemoryDb <| testList "Grund der Löschung: Lese-Endpoints lesen den Schalter (ledger-k2p9w)" [
+    // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
+    // (`TestGroups.InMemoryDb`).
+    testSequencedGroup TestGroups.InMemoryDb <| testList "Grund der Löschung: Lese-Endpoints (ledger-k2p9w)" [
 
-        // Belegt die Übergabe des Schalters in `Api.fs` (Review ledger-k2p9w, ersetzt den Strukturwächter): ein festes
-        // `false` statt `YnabTarget.withoutYnabNow ()` im Endpoint macht den Fall nach dem Umschalten rot.
-        // `getReviewQueue` liest nur Buchungen, die zählen (`removed = 0`), und liefert deshalb nie eine weggenommene;
-        // der Schalter ändert dort kein Wort und ist hier nicht belegbar.
-        testCase "Konto, Seite und Einzelbuchung nennen den Spiegel-Fall vor dem Umschalten in YNAB gelöscht, danach gelöscht" <| fun () ->
+        // `getReviewQueue` liest nur Buchungen, die zählen (`removed = 0`), und liefert deshalb nie eine weggenommene.
+        testCase "Konto, Seite und Einzelbuchung nennen den Spiegel-Fall gelöscht" <| fun () ->
             let account = freshAccount ()
             let entryId = newEntryId ()
             let (EntryId id) = entryId
@@ -368,10 +330,7 @@ let apiTests =
                   "Seite", page |> List.map (fun e -> e.Removal)
                   "Einzelbuchung", single |> List.map (fun e -> e.Removal) ]
             for label, shown in removals () do
-                Expect.equal shown [ Some RemovedInYnab ] $"{label} vor dem Umschalten"
-            withWithoutYnab (fun () ->
-                for label, shown in removals () do
-                    Expect.equal shown [ Some RemovedDeleted ] $"{label} nach dem Umschalten")
+                Expect.equal shown [ Some RemovedDeleted ] label
     ]
 
 [<Tests>]

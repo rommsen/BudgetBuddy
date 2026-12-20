@@ -21,7 +21,6 @@ open Ledger.Domain
 open Ledger.Persistence
 open Ledger.CommandHandlers
 open CounterpartTakeoverFixture
-open WithoutYnabFixture
 
 let private run (work: Async<'T>) = Async.RunSynchronously work
 let private eur (amount: decimal) : Money = { Amount = amount; Currency = "EUR" }
@@ -256,7 +255,7 @@ let private thirdAccount () : LedgerAccountId * YnabAccountId =
 
 /// Übertrag ohne YNAB-Ziel von der ING-Seite auf Comdirect.
 let private setTransfer (s: Scene) : CategoryChangeOutcome =
-    setEntryTransfer at None s.Acting s.ComdirectYnab |> run |> unwrap
+    setEntryTransfer at s.Acting s.ComdirectYnab |> run |> unwrap
 
 let private liveIn (account: LedgerAccountId) : Entry list =
     loadEntriesForAccount account |> run |> List.filter (fun e -> e.Removal.IsNone)
@@ -266,7 +265,7 @@ let private descriptions (entryId: EntryId) : string list =
 
 let private viewOf (entryId: EntryId) : LedgerEntryView =
     let (EntryId g) = entryId
-    Ledger.QueryHandlers.getLedgerEntry false true g |> run |> Option.get
+    Ledger.QueryHandlers.getLedgerEntry g |> run |> Option.get
 
 let private partnerId (a: EntryId) (b: EntryId) : EntryId option =
     wholeTransferPartner (entryOf a) (Some (entryOf b)) |> Option.map (fun e -> e.Id)
@@ -347,44 +346,42 @@ let handlerTests =
         // Paar zog die verbundene Buchung (eine echte Buchung ihres Kontos) als Gegenbuchung ins neue Zielkonto, das
         // Comdirect-Konto verlor die Buchung. Von der verbundenen Seite aus zog es die handelnde Seite mit.
         testCase "Ziel wechseln an einer Seite eines verbundenen Paars lehnt von beiden Seiten ohne Ereignis ab" <| fun () ->
-            withWithoutYnab (fun () ->
-                for actingIsImport, otherIsImport in [ false, false; true, true ] do
-                    let label = if otherIsImport then "Bankimporte" else "Erfassungen"
-                    let s = sceneOf actingIsImport otherIsImport 1.0
-                    setTransfer s |> ignore
-                    let _, thirdYnab = thirdAccount ()
-                    for side in [ s.Acting; s.Other ] do
-                        let before = eventTypesOf s.Acting, eventTypesOf s.Other
-                        Expect.equal
-                            (setEntryTransfer at None side thirdYnab |> run |> Result.map ignore)
-                            (Error linkedPairRetargetReason)
-                            $"{label}: abgelehnt"
-                        Expect.equal (eventTypesOf s.Acting, eventTypesOf s.Other) before $"{label}: kein Ereignis"
-                    Expect.equal (entryOf s.Other).AccountId s.Comdirect $"{label}: die verbundene Buchung bleibt in ihrem Konto"
-                    Expect.equal (entryOf s.Acting).AccountId s.Ing $"{label}: die handelnde Seite bleibt in ihrem Konto")
+            for actingIsImport, otherIsImport in [ false, false; true, true ] do
+                let label = if otherIsImport then "Bankimporte" else "Erfassungen"
+                let s = sceneOf actingIsImport otherIsImport 1.0
+                setTransfer s |> ignore
+                let _, thirdYnab = thirdAccount ()
+                for side in [ s.Acting; s.Other ] do
+                    let before = eventTypesOf s.Acting, eventTypesOf s.Other
+                    Expect.equal
+                        (setEntryTransfer at side thirdYnab |> run |> Result.map ignore)
+                        (Error linkedPairRetargetReason)
+                        $"{label}: abgelehnt"
+                    Expect.equal (eventTypesOf s.Acting, eventTypesOf s.Other) before $"{label}: kein Ereignis"
+                Expect.equal (entryOf s.Other).AccountId s.Comdirect $"{label}: die verbundene Buchung bleibt in ihrem Konto"
+                Expect.equal (entryOf s.Acting).AccountId s.Ing $"{label}: die handelnde Seite bleibt in ihrem Konto"
 
         testCase "Ziel wechseln an einem Übertrag mit angelegter Gegenbuchung verbindet nie: die Gegenbuchung zieht um" <| fun () ->
-            withWithoutYnab (fun () ->
-                // 5 Tage Abstand: BB legt in Comdirect eine Gegenbuchung an.
-                let s = sceneOf false false 5.0
-                setTransfer s |> ignore
-                let counterpart = (entryOf s.Acting).TransferEntryId |> Option.get
-                let third, thirdYnab = thirdAccount ()
-                let fitting = newEntryId ()
-                appendAndApply [
-                    { EntryId = fitting; OccurredAt = at; Actor = UserInBb
-                      Body =
-                        CashExpenseAdded {
-                            AccountId = third; Date = day; Amount = eur 5m; Payee = Some "Eingang"; Memo = None
-                            Category = Some catBefore; Cleared = Cleared; Approved = true; ImportId = None } } ]
-                |> run
-                let before = eventTypesOf fitting
-                let outcome = setEntryTransfer at None s.Acting thirdYnab |> run |> unwrap
-                Expect.isNone outcome.OtherSideEntryId "nicht verbunden"
-                Expect.equal (entryOf s.Acting).TransferEntryId (Some counterpart) "dieselbe andere Seite"
-                Expect.equal (entryOf counterpart).AccountId third "die Gegenbuchung steht jetzt im neuen Zielkonto"
-                Expect.equal (eventTypesOf fitting) before "die passende Buchung bleibt unberührt"
-                Expect.isNone (entryOf fitting).TransferEntryId "kein Übertrag")
+            // 5 Tage Abstand: BB legt in Comdirect eine Gegenbuchung an.
+            let s = sceneOf false false 5.0
+            setTransfer s |> ignore
+            let counterpart = (entryOf s.Acting).TransferEntryId |> Option.get
+            let third, thirdYnab = thirdAccount ()
+            let fitting = newEntryId ()
+            appendAndApply [
+                { EntryId = fitting; OccurredAt = at; Actor = UserInBb
+                  Body =
+                    CashExpenseAdded {
+                        AccountId = third; Date = day; Amount = eur 5m; Payee = Some "Eingang"; Memo = None
+                        Category = Some catBefore; Cleared = Cleared; Approved = true; ImportId = None } } ]
+            |> run
+            let before = eventTypesOf fitting
+            let outcome = setEntryTransfer at s.Acting thirdYnab |> run |> unwrap
+            Expect.isNone outcome.OtherSideEntryId "nicht verbunden"
+            Expect.equal (entryOf s.Acting).TransferEntryId (Some counterpart) "dieselbe andere Seite"
+            Expect.equal (entryOf counterpart).AccountId third "die Gegenbuchung steht jetzt im neuen Zielkonto"
+            Expect.equal (eventTypesOf fitting) before "die passende Buchung bleibt unberührt"
+            Expect.isNone (entryOf fitting).TransferEntryId "kein Übertrag"
 
         testCase "fehlt das eigene Konto im Kassenbuch, lehnt Übertrag setzen ohne Ereignis ab statt eine Seite ohne Namen zu bilden" <| fun () ->
             let s = sceneWith false 1.0
@@ -398,58 +395,54 @@ let handlerTests =
             |> run
             let before = eventTypesOf orphan, eventTypesOf s.Other
             Expect.equal
-                (setEntryTransfer at None orphan s.ComdirectYnab |> run |> Result.map ignore)
+                (setEntryTransfer at orphan s.ComdirectYnab |> run |> Result.map ignore)
                 (Error transferSetAccountUnknownText)
                 "abgelehnt"
             Expect.equal (eventTypesOf orphan, eventTypesOf s.Other) before "kein Ereignis"
 
         testCase "Aufheben an der handelnden Seite löst, auch wenn die verbundene Seite kein Bankimport ist; sie trägt ihre Kategorie davor" <| fun () ->
-            withWithoutYnab (fun () ->
-                let s = sceneWith false 1.0
-                setTransfer s |> ignore
-                let outcome = setEntryCategory at None None s.Acting (Some catChosen.CategoryId) |> run |> unwrap
-                Expect.equal outcome.OtherSideEntryId (Some (guidOf s.Other)) "Antwort nennt die gelöste Seite"
-                let acting, other = entryOf s.Acting, entryOf s.Other
-                Expect.equal (eventTypesOf s.Other |> List.last) "TransferCounterpartUnlinkedInBb" "gelöst"
-                Expect.isNone other.Removal "verbundene Seite lebt"
-                Expect.equal (other.TransferEntryId, other.TransferAccountId) (None, None) "kein Übertrag mehr"
-                Expect.equal (other.Payee, other.Category) (Some "Bargeld eingezahlt", Some catBefore) "ihr Payee und die Kategorie davor"
-                Expect.equal (acting.Payee, acting.Category) (Some "Roman Beispiel", Some catChosen) "handelnde Seite: Payee davor, gewählte Kategorie"
-                Expect.equal (acting.TransferEntryId, acting.TransferAccountId) (None, None) "handelnde Seite kein Übertrag")
+            let s = sceneWith false 1.0
+            setTransfer s |> ignore
+            let outcome = setEntryCategory at s.Acting (Some catChosen.CategoryId) |> run |> unwrap
+            Expect.equal outcome.OtherSideEntryId (Some (guidOf s.Other)) "Antwort nennt die gelöste Seite"
+            let acting, other = entryOf s.Acting, entryOf s.Other
+            Expect.equal (eventTypesOf s.Other |> List.last) "TransferCounterpartUnlinkedInBb" "gelöst"
+            Expect.isNone other.Removal "verbundene Seite lebt"
+            Expect.equal (other.TransferEntryId, other.TransferAccountId) (None, None) "kein Übertrag mehr"
+            Expect.equal (other.Payee, other.Category) (Some "Bargeld eingezahlt", Some catBefore) "ihr Payee und die Kategorie davor"
+            Expect.equal (acting.Payee, acting.Category) (Some "Roman Beispiel", Some catChosen) "handelnde Seite: Payee davor, gewählte Kategorie"
+            Expect.equal (acting.TransferEntryId, acting.TransferAccountId) (None, None) "handelnde Seite kein Übertrag"
 
         testCase "Aufheben an der verbundenen Seite löst: die handelnde Seite trägt Payee und Kategorie von davor" <| fun () ->
-            withWithoutYnab (fun () ->
-                let s = sceneWith false 1.0
-                // Die ING-Seite hat vor dem Übertrag eine Kategorie.
-                setEntryCategory at None None s.Acting (Some catOwn.CategoryId) |> run |> unwrap |> ignore
-                setTransfer s |> ignore
-                let outcome = setEntryCategory at None None s.Other (Some catChosen.CategoryId) |> run |> unwrap
-                Expect.equal outcome.OtherSideEntryId (Some (guidOf s.Acting)) "Antwort nennt die gelöste Seite"
-                let acting, other = entryOf s.Acting, entryOf s.Other
-                Expect.equal (eventTypesOf s.Acting |> List.last) "TransferCounterpartUnlinkedInBb" "gelöst"
-                Expect.isNone acting.Removal "handelnde Seite lebt"
-                Expect.equal (acting.TransferEntryId, acting.TransferAccountId) (None, None) "kein Übertrag mehr"
-                Expect.equal (acting.Payee, acting.Category) (Some "Roman Beispiel", Some catOwn) "Payee und Kategorie von davor"
-                Expect.equal (other.Payee, other.Category) (Some "Bargeld eingezahlt", Some catChosen) "verbundene Seite: ihr Payee, gewählte Kategorie")
+            let s = sceneWith false 1.0
+            // Die ING-Seite hat vor dem Übertrag eine Kategorie.
+            setEntryCategory at s.Acting (Some catOwn.CategoryId) |> run |> unwrap |> ignore
+            setTransfer s |> ignore
+            let outcome = setEntryCategory at s.Other (Some catChosen.CategoryId) |> run |> unwrap
+            Expect.equal outcome.OtherSideEntryId (Some (guidOf s.Acting)) "Antwort nennt die gelöste Seite"
+            let acting, other = entryOf s.Acting, entryOf s.Other
+            Expect.equal (eventTypesOf s.Acting |> List.last) "TransferCounterpartUnlinkedInBb" "gelöst"
+            Expect.isNone acting.Removal "handelnde Seite lebt"
+            Expect.equal (acting.TransferEntryId, acting.TransferAccountId) (None, None) "kein Übertrag mehr"
+            Expect.equal (acting.Payee, acting.Category) (Some "Roman Beispiel", Some catOwn) "Payee und Kategorie von davor"
+            Expect.equal (other.Payee, other.Category) (Some "Bargeld eingezahlt", Some catChosen) "verbundene Seite: ihr Payee, gewählte Kategorie"
 
         testCase "Löschen nimmt die andere Seite mit, Wiederherstellen holt beide verbunden zurück" <| fun () ->
-            withWithoutYnab (fun () ->
-                let s = sceneWith true 1.0
-                setTransfer s |> ignore
-                Expect.isOk (deleteEntry at None s.Acting |> run) "gelöscht"
-                Expect.equal (entryOf s.Other).Removal (Some (CounterpartRemovedInBb PartnerDeleted)) "andere Seite mit weggenommen"
-                Expect.isOk (restoreDeletedEntry at None s.Acting |> run) "wiederhergestellt"
-                Expect.isNone (entryOf s.Acting).Removal "handelnde Seite lebt"
-                Expect.isNone (entryOf s.Other).Removal "andere Seite lebt"
-                Expect.equal (partnerId s.Acting s.Other, partnerId s.Other s.Acting) (Some s.Other, Some s.Acting) "verbunden wie vorher")
+            let s = sceneWith true 1.0
+            setTransfer s |> ignore
+            Expect.isOk (deleteEntry at s.Acting |> run) "gelöscht"
+            Expect.equal (entryOf s.Other).Removal (Some (CounterpartRemovedInBb PartnerDeleted)) "andere Seite mit weggenommen"
+            Expect.isOk (restoreDeletedEntry at s.Acting |> run) "wiederhergestellt"
+            Expect.isNone (entryOf s.Acting).Removal "handelnde Seite lebt"
+            Expect.isNone (entryOf s.Other).Removal "andere Seite lebt"
+            Expect.equal (partnerId s.Acting s.Other, partnerId s.Other s.Acting) (Some s.Other, Some s.Acting) "verbunden wie vorher"
 
         testCase "Historie: Verbinden und Lösen mit festen Sätzen" <| fun () ->
-            withWithoutYnab (fun () ->
-                let s = sceneWith true 1.0
-                setTransfer s |> ignore
-                Expect.contains (descriptions s.Other) $"In BB verbunden: andere Seite eines Übertrags mit {s.IngName}" "nach dem Verbinden"
-                setEntryCategory at None None s.Acting None |> run |> unwrap |> ignore
-                Expect.contains (descriptions s.Other) $"In BB gelöst: der Übertrag mit {s.IngName} ist aufgehoben" "nach dem Lösen")
+            let s = sceneWith true 1.0
+            setTransfer s |> ignore
+            Expect.contains (descriptions s.Other) $"In BB verbunden: andere Seite eines Übertrags mit {s.IngName}" "nach dem Verbinden"
+            setEntryCategory at s.Acting None |> run |> unwrap |> ignore
+            Expect.contains (descriptions s.Other) $"In BB gelöst: der Übertrag mit {s.IngName} ist aufgehoben" "nach dem Lösen"
 
         testCase "Bankvergleich: verbindet BB zwei Bankimporte, bleiben bestätigter Saldo und „noch nicht bei der Bank“ beider Konten" <| fun () ->
             let s = sceneWith true 1.0

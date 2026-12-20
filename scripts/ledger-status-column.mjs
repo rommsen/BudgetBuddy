@@ -73,12 +73,7 @@ export function buildEntryFixture(accountId, n, overrides = {}) {
     NeedsReview: false,
     Flag: "NoFlag",
     IsTransfer: false,
-    ReviewMarkWriteBackFailure: null,
-    PayeeWriteBackFailure: null,
-    LinkedToYnab: true,
     // ledger-w3r9d: die Fixturen zeigen den Fall mit YNAB-Ziel, eine nicht verknüpfte Buchung wartet auf YNAB.
-    AwaitsYnab: !(overrides.LinkedToYnab ?? true),
-    PushToYnabFailure: null,
     ExternalLinks: [],
     PossibleDuplicate: null,
     CategoryFromOrderId: false,
@@ -122,7 +117,6 @@ export const SIX_CASE_PAYEES = {
   deletedOnly: "Fixture DeletedOnly",
   markedOnly: "Fixture MarkedOnly",
   needsReviewMarked: "Fixture NeedsReview Marked",
-  needsReviewNotInYnab: "Fixture NeedsReview NotInYnab",
 };
 
 export function buildEntriesFixture(accountId, fillerCount = 40) {
@@ -134,7 +128,6 @@ export function buildEntriesFixture(accountId, fillerCount = 40) {
     buildEntryFixture(accountId, 5, { Payee: SIX_CASE_PAYEES.deletedOnly, Removal: "RemovedInYnab" }),
     buildEntryFixture(accountId, 6, { Payee: SIX_CASE_PAYEES.markedOnly, Flag: "Marked" }),
     buildEntryFixture(accountId, 7, { Payee: SIX_CASE_PAYEES.needsReviewMarked, NeedsReview: true, Flag: "Marked" }),
-    buildEntryFixture(accountId, 8, { Payee: SIX_CASE_PAYEES.needsReviewNotInYnab, NeedsReview: true, LinkedToYnab: false }),
     ...Array.from({ length: fillerCount }, (_, i) => buildEntryFixture(accountId, 9 + i, { Payee: `Blindgänger ${9 + i}` })),
   ];
   const needsReviewCount = entries.filter((e) => e.NeedsReview).length;

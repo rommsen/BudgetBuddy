@@ -2,9 +2,9 @@ module LedgerPushFailureTests
 
 // Gescheiterter Push nach YNAB als Ereignis (ledger-rynk5, ADR 0021 Punkt 2, Nachtrag).
 //
-//  * reine Domäne: Codec, `apply`, Replay, Lesemodell, Historie;
-//  * Befehle gegen In-Memory-SQLite (Gruppe `TestGroups.InMemoryDb`, Schema-Init je Testfall, ADR 0030)
-//    mit injiziertem Push, der nie YNAB erreicht.
+//  * reine Domäne: Codec, `apply`, Replay, Historie (alte Ereignisse bleiben lesbar, ADR 0119);
+//  * Migration der Spalte linked_to_ynab.
+// Die Befehle mit Push nach YNAB entfallen mit ledger-cmd1j.
 
 open System
 
@@ -24,7 +24,6 @@ let private eur (amount: decimal) = { Amount = amount; Currency = "EUR" }
 let private accountId = LedgerAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000000c1")
 let private at = DateTime(2026, 10, 19, 10, 0, 0, DateTimeKind.Utc)
 let private later = DateTime(2026, 10, 19, 11, 30, 0, DateTimeKind.Utc)
-let private noTrigger () = ()
 
 let private eventAt (time: DateTime) (entryId: EntryId) (actor: Actor) (body: LedgerEventBody) : LedgerEvent = {
     EntryId = entryId
@@ -75,9 +74,6 @@ let private failedEvent (time: DateTime) (entryId: EntryId) (reason: string) =
 
 let private linkedEvent (actor: Actor) (entryId: EntryId) =
     eventAt later entryId actor (EntryLinkedToYnab { YnabTransactionId = "ynab-x" })
-
-let private viewOf (e: Entry) =
-    Ledger.QueryHandlers.ReadModel.toEntryView true false Map.empty Map.empty MirroredFromYnab e
 
 // ============================================
 // Reine Domäne
@@ -143,20 +139,6 @@ let pushFailureDomainTests =
             let entryId = newEntryId ()
             let e = apply None (eventAt at entryId YnabMirror (EntryObservedInYnab (observedPayload "ynab-m")))
             Expect.isTrue e.LinkedToYnab "Spiegel"
-            Expect.isTrue (viewOf e).LinkedToYnab "Sicht"
-
-        testCase "LedgerEntryView: LinkedToYnab und PushToYnabFailure folgen dem Zustand" <| fun () ->
-            let entryId, e0 = comdirectEntry ()
-            Expect.isFalse (viewOf e0).LinkedToYnab "Comdirect-Buchung vor der Verknüpfung"
-            Expect.isNone (viewOf e0).PushToYnabFailure "nichts offen"
-            let failed = apply (Some e0) (failedEvent at entryId "Timeout")
-            Expect.equal
-                (viewOf failed).PushToYnabFailure
-                (Some { Reason = "Timeout"; FailedAt = at })
-                "Grund und Zeitpunkt des Ereignisses"
-            let linked = apply (Some failed) (linkedEvent ComdirectImport entryId)
-            Expect.isTrue (viewOf linked).LinkedToYnab "nach EntryLinkedToYnab"
-            Expect.isNone (viewOf linked).PushToYnabFailure "Fehlschlag aufgelöst"
 
         testCase "Historie: Push nach YNAB gescheitert mit Grund" <| fun () ->
             Expect.equal
@@ -168,71 +150,6 @@ let pushFailureDomainTests =
             Expect.stringContains (ynabErrorText (YnabError.NetworkError "Timeout")) "Netzwerkfehler" "Netz"
             Expect.stringContains (ynabErrorText (YnabError.RateLimitExceeded 30)) "429" "Limit"
             Expect.stringContains (ynabErrorText (YnabError.Unauthorized "x")) "401" "Zugang"
-    ]
-
-// ============================================
-// Befehle (In-Memory-SQLite)
-// ============================================
-
-let private eventTypesOf (entryId: EntryId) : string list =
-    loadEventsForEntry entryId |> Async.RunSynchronously |> List.map (fun r -> r.EventType)
-
-[<Tests>]
-let pushFailureCommandTests =
-    let testCase name body =
-        testCase name (fun () ->
-            initializeLedgerSchema ()
-            body ())
-
-    // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
-    // (`TestGroups.InMemoryDb`).
-    testSequencedGroup TestGroups.InMemoryDb
-    <| testList "Ledger Push-Fehlschlag (Befehle)" [
-
-        testCase "addCashExpense mit scheiterndem Push schreibt CashExpenseAdded, dann EntryPushToYnabFailed" <| fun () ->
-            let payee = $"Kiosk-{Guid.NewGuid()}"
-            let input : CashExpenseInput = {
-                AccountId = accountId
-                Date = DateTime(2026, 3, 2, 0, 0, 0, DateTimeKind.Utc)
-                Amount = eur -3.20m
-                Payee = Some payee
-                Memo = None
-                Category = None
-            }
-            let push () : Async<YnabResult<string>> = async.Return (Error (YnabError.NetworkError "Timeout"))
-            match addCashExpense QuickAdd at (newEntryId ()) (Some push) input |> Async.RunSynchronously with
-            | Error _ -> ()
-            | Ok _ -> failtest "der Push-Fehler wird durchgereicht"
-            let entry =
-                loadEntriesForAccount accountId
-                |> Async.RunSynchronously
-                |> List.filter (fun e -> e.Payee = Some payee)
-                |> List.exactlyOne
-            let recorded = loadEventsForEntry entry.Id |> Async.RunSynchronously
-            Expect.equal
-                (recorded |> List.map (fun r -> r.EventType))
-                [ "CashExpenseAdded"; "EntryPushToYnabFailed" ]
-                "erst Kassenbuch, dann Fehlschlag"
-            Expect.equal (recorded |> List.map (fun r -> r.Event.Actor)) [ QuickAdd; QuickAdd ] "Actor Quick Add"
-            Expect.equal
-                entry.PushToYnabFailure
-                (Some { Reason = ynabErrorText (YnabError.NetworkError "Timeout"); FailedAt = at })
-                "Grund und Zeitpunkt"
-
-        testCase "addCashExpense mit gelingendem Push schreibt kein Fehlschlag-Ereignis" <| fun () ->
-            let input : CashExpenseInput = {
-                AccountId = accountId
-                Date = DateTime(2026, 3, 2, 0, 0, 0, DateTimeKind.Utc)
-                Amount = eur -4.20m
-                Payee = Some "Kiosk"
-                Memo = None
-                Category = None
-            }
-            let push () : Async<YnabResult<string>> = async.Return (Ok $"ynab-{Guid.NewGuid()}")
-            match addCashExpense QuickAdd at (newEntryId ()) (Some push) input |> Async.RunSynchronously with
-            | Ok entryId ->
-                Expect.equal (eventTypesOf entryId) [ "CashExpenseAdded"; "EntryLinkedToYnab" ] "nur Verknüpfung"
-            | Error err -> failtest $"sollte gelingen, war {err}"
     ]
 
 [<Tests>]

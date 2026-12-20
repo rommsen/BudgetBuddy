@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 11
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 204
+- **Doing:** 0
+- **Done:** 205
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **ledger-cmd1j** — "YNAB-Rückbau 3b: Kassenbuch ohne YNAB. Push, Rückschreibung, „Erneut senden“, „wartet auf YNAB“ und Weichen mit YNAB-Ziel entfernen, die Wege ohne Ziel werden der einzige Weg" (refactor) — `doing/ledger-cmd1j-kassenbuch-ohne-ynab.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **ledger-cmd1j** — "YNAB-Rückbau 3b: Kassenbuch ohne YNAB. Push, Rückschreibung, „Erneut senden“, „wartet auf YNAB“ und Weichen mit YNAB-Ziel entfernen, die Wege ohne Ziel werden der einzige Weg" (refactor) — `done/ledger-cmd1j-kassenbuch-ohne-ynab.md`
 - **ledger-wy10y** — "YNAB-Rückbau 3a: Kassenbuch ohne Spiegel, Bob ohne Push. Spiegel-Lauf, Beobachtungen, Kontenabgleich und YnabObservations entfernen, Endpoints mirrorYnabBudget und getLastMirrorRun weg, Bob antwortet mit unverändertem Vertrag" (refactor) — `done/ledger-wy10y-kassenbuch-ohne-spiegel-und-bob-ohne-push.md`
 - **ledger-bvrw9** — "Einzelübertrag intern auf Kassenbuch-Konto-Id: neue Ereignisversionen, Upcaster für alte, einmalige Umschlüsselung von transfer_account_id, Platzhalter für verwaiste YNAB-Ziele, Spiegel schlüsselt beim Beobachten um" (refactor) — `done/ledger-bvrw9-einzeluebertrag-auf-kassenbuch-konto-id.md`
 - **ledger-k4v9p** — "Salden je Monatsende (Kontrollsumme) ohne Konten außerhalb des Budgets" (feature) — `done/ledger-k4v9p-salden-je-monatsende-kontrollsumme-ohne-konten-au-erhalb-des.md`

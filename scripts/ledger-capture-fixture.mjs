@@ -51,8 +51,8 @@ export async function mockCapture(page, { catchAll = true } = {}) {
     Balance: { Amount: [2418.07, 244.33, 1950][i], Currency: "EUR" },
   }));
   const entries = [
-    buildEntryFixture(GIRO, 1, { Payee: "Rewe Markt", LinkedToYnab: true }),
-    buildEntryFixture(GIRO, 2, { Payee: "dm Drogeriemarkt", LinkedToYnab: true }),
+    buildEntryFixture(GIRO, 1, { Payee: "Rewe Markt" }),
+    buildEntryFixture(GIRO, 2, { Payee: "dm Drogeriemarkt" }),
   ];
   await mockFilterBarApi(page, { accountsFixture, balancesFixture: balances, resolveEntries: () => entries });
   for (const [name, body] of [

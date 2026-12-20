@@ -37,7 +37,7 @@ const CAT = {
 };
 
 /// Veränderlicher Server-Zustand der Mocks.
-const state = { saveCalls: [], retryCalls: [], accountCalls: 0, writeBack: "CategorySent", saveResult: null };
+const state = { saveCalls: [], accountCalls: 0, writeBack: "CategorySent", saveResult: null };
 
 const eur = (amount) => ({ Amount: amount, Currency: "EUR" });
 const toCategory = (cat, amount) => ({
@@ -50,10 +50,8 @@ function entries(accountId) {
   const base = (n, extra) =>
     buildEntryFixture(accountId, n, {
       Date: TODAY,
-      LinkedToYnab: true,
       NeedsReview: true,
       Amount: eur(-81.9),
-      CategorizationWriteBackFailure: null,
       ...extra,
     });
   const plain = { CategoryId: CAT.lebensmittel.id, CategoryName: "Lebensmittel", CategoryGroupName: "Alltag" };
@@ -110,10 +108,6 @@ async function open(context) {
       ),
     });
   });
-  await target.route("**/api/LedgerApi/retryCategorizationWriteBack", (route) => {
-    state.retryCalls.push(route.request().postDataJSON());
-    route.fulfill({ contentType: "application/json", body: JSON.stringify({ Ok: "CategorySent" }) });
-  });
   await target.goto(`http://127.0.0.1:${frontendPort}/#/ledger`, { waitUntil: "load" });
   await waitForPageLoaded(target, "/ledger");
   return target;
@@ -121,7 +115,6 @@ async function open(context) {
 
 function resetState() {
   state.saveCalls.length = 0;
-  state.retryCalls.length = 0;
   state.accountCalls = 0;
   state.writeBack = "CategorySent";
   state.saveResult = null;

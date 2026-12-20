@@ -114,14 +114,9 @@ module ReadModel =
     /// live aufgelöst, mit Rückfall auf den gespeicherten Namen bei fehlendem oder leerem
     /// Treffer.
     ///
-    /// `ynabTargetActive` ist die Entscheidung „YNAB-Ziel aktiv“ (`YnabTarget.readWith`, ADR 0112): nur mit Ziel
-    /// wartet eine nicht verknüpfte Buchung auf YNAB (`AwaitsYnab`, Punkt 4) und ist ihr Betrag deshalb gesperrt.
-    ///
-    /// `withoutYnab` ist der Schalter „ohne YNAB“ (`without_ynab_since`, ADR 0112): mit ihm heißt eine vom Spiegel
-    /// gesehene Löschung „gelöscht“ statt „in YNAB gelöscht“ (`Ledger.Domain.removalShown`, ledger-k2p9w).
+    /// Alte Fehlschläge der Rückschreibung und ein alter offener Ersatz bleiben im Zustand, die Sicht zeigt sie seit
+    /// ledger-cmd1j nicht mehr (ADR 0119).
     let toEntryView
-        (ynabTargetActive: bool)
-        (withoutYnab: bool)
         (categoryNames: Map<Guid, string>)
         (categoryGroups: Map<Guid, string>)
         (origin: LedgerOrigin)
@@ -163,28 +158,17 @@ module ReadModel =
                         { s with Target = ToCategory (categoryId, liveName categoryId name) }
                     | _ -> s)
             Origin = origin
-            Removal = entry.Removal |> Option.map (removalShown withoutYnab)
+            Removal = entry.Removal |> Option.map removalShown
             Reconciled = (entry.Cleared = Reconciled)
             NeedsReview = needsReview entry
             Flag = flagOf entry.FlagColor entry.FlagName
             IsTransfer = entry.TransferAccountId.IsSome || entry.TransferEntryId.IsSome
             // ADR 0118: die Sicht trägt das Ziel bis ledger-fb961 als YNAB-Konto-Id, `withYnabTransferTarget` setzt sie.
             TransferAccountId = None
-            ReviewMarkWriteBackFailure = entry.ReviewMarkWriteBackFailure
-            CategorizationWriteBackFailure = entry.CategorizationWriteBackFailure |> Option.map (fun f -> f.Reason)
-            FlagWriteBackFailure = entry.FlagWriteBackFailure |> Option.map (fun f -> f.Reason)
-            MemoWriteBackFailure = entry.MemoWriteBackFailure |> Option.map (fun f -> f.Reason)
-            AmountWriteBackFailure = entry.AmountWriteBackFailure |> Option.map (fun f -> f.Reason)
             // Ohne Partner: die Gegenbuchung eines Übertrags ergänzt `withAmountLock` (ledger-t4rk8).
-            AmountLockReason = Ledger.CommandHandlers.amountNotChangeableReason withoutYnab ynabTargetActive entry None
-            PayeeWriteBackFailure = entry.PayeeWriteBackFailure |> Option.map (fun f -> f.Reason)
-            LinkedToYnab = entry.LinkedToYnab
-            // ledger-g6x1m: eine in BB angelegte Gegenbuchung, die auf YNABs wartet, geht nie selbst nach YNAB. Sie zeigt
-            // keine Marke „nicht in YNAB“ und kein „Erneut senden“; der Spiegel verknüpft sie.
-            AwaitsYnab = ynabTargetActive && not entry.LinkedToYnab && not entry.AwaitsCounterpartLink
-            PushToYnabFailure = entry.PushToYnabFailure
+            AmountLockReason = Ledger.CommandHandlers.amountNotChangeableReason entry None
             // Ohne Verknüpfungen: die Fremd-`import_id` ergänzt `withImportIdLock` (ledger-pafkp).
-            SplitLocks = Ledger.CommandHandlers.splitLocksOf withoutYnab false None entry
+            SplitLocks = Ledger.CommandHandlers.splitLocksOf None entry
             ExternalLinks = Server.RulesEngine.detectSpecialLinksFromText entry.Payee (entry.Memo |> Option.defaultValue "")
             PossibleDuplicate = entry.PossibleDuplicate |> Option.map possibleDuplicateViewOf
             CategoryFromOrderId = false
@@ -220,21 +204,18 @@ module ReadModel =
     /// Setzt die Sperren neu, sobald die `import_id` der Buchung bekannt ist (ledger-pafkp):
     /// eine aufgeteilte Buchung mit einer `import_id` ohne Präfix `BB:` lässt sich nicht
     /// ändern oder aufheben.
-    let withImportIdLock (withoutYnab: bool) (entry: Entry) (importId: string option) (view: LedgerEntryView) : LedgerEntryView =
-        { view with SplitLocks = Ledger.CommandHandlers.splitLocksOf withoutYnab false importId entry }
+    let withImportIdLock (entry: Entry) (importId: string option) (view: LedgerEntryView) : LedgerEntryView =
+        { view with SplitLocks = Ledger.CommandHandlers.splitLocksOf importId entry }
 
     /// Setzt den Sperrgrund des Betrags mit der Gegenbuchung eines Übertrags (ledger-t4rk8).
     /// `partners` sind die Partner der Seite (`loadTransferPartners`), nach Buchungs-Id.
-    /// `ynabTargetActive` wie in `toEntryView`.
     let withAmountLock
-        (ynabTargetActive: bool)
-        (withoutYnab: bool)
         (partners: Map<EntryId, Entry>)
         (entry: Entry)
         (view: LedgerEntryView)
         : LedgerEntryView =
         let partner = entry.TransferEntryId |> Option.bind (fun id -> Map.tryFind id partners)
-        { view with AmountLockReason = Ledger.CommandHandlers.amountNotChangeableReason withoutYnab ynabTargetActive entry partner }
+        { view with AmountLockReason = Ledger.CommandHandlers.amountNotChangeableReason entry partner }
 
     /// Die Kontenwahl (`getBudgetAccounts`, ledger-a7k4t, ADR 0111 Punkt 11): die offenen gespiegelten Konten des
     /// Kassenbuchs in der Folge von YNABs Kontenliste beim letzten Spiegel-Lauf (`positions`), Konten ohne Stelle
@@ -643,7 +624,7 @@ let loadTransferPartners (entries: Entry list) : Async<Map<EntryId, Entry>> =
 
 /// Die Buchungen eines Kontos, neueste zuerst. Geloeschte Buchungen bleiben in der
 /// Liste (mit Kennzeichen) — das Kassenbuch verliert nichts (ADR 0013).
-let getLedgerEntriesForAccount (ynabTargetActive: bool) (withoutYnab: bool) (accountId: Guid) : Async<LedgerEntryView list> =
+let getLedgerEntriesForAccount (accountId: Guid) : Async<LedgerEntryView list> =
     async {
         let! entries = Ledger.Persistence.loadEntriesForAccount (LedgerAccountId accountId)
         let! origins = Ledger.Persistence.loadEntryOrigins ()
@@ -668,10 +649,10 @@ let getLedgerEntriesForAccount (ynabTargetActive: bool) (withoutYnab: bool) (acc
                     |> Option.map ReadModel.originOf
                     |> Option.defaultValue MirroredFromYnab
 
-                ReadModel.toEntryView ynabTargetActive withoutYnab categoryNames categoryGroups origin entry
-                |> ReadModel.withImportIdLock withoutYnab entry (currentImportIdOf importLinks id)
+                ReadModel.toEntryView categoryNames categoryGroups origin entry
+                |> ReadModel.withImportIdLock entry (currentImportIdOf importLinks id)
                 |> ReadModel.withOrderIdCategory orderIdCategorized
-                |> ReadModel.withAmountLock ynabTargetActive withoutYnab partners entry
+                |> ReadModel.withAmountLock partners entry
                 |> ReadModel.withYnabTransferTarget ynabAccounts entry
                 |> ReadModel.withReplacedCounterpart takeovers)
     }
@@ -679,7 +660,7 @@ let getLedgerEntriesForAccount (ynabTargetActive: bool) (withoutYnab: bool) (acc
 /// Eine einzelne Buchung als Sicht (ledger-pafkp): der Client holt sie nach einem gescheiterten
 /// Split-Versand neu, um zu wissen, ob eine Neuanlage in YNAB offen ist. `None` für eine
 /// unbekannte Buchung.
-let getLedgerEntry (ynabTargetActive: bool) (withoutYnab: bool) (entryGuid: Guid) : Async<LedgerEntryView option> =
+let getLedgerEntry (entryGuid: Guid) : Async<LedgerEntryView option> =
     async {
         match! Ledger.Persistence.loadEntry (EntryId entryGuid) with
         | None -> return None
@@ -695,10 +676,10 @@ let getLedgerEntry (ynabTargetActive: bool) (withoutYnab: bool) (entryGuid: Guid
             let origin =
                 origins |> Map.tryFind entryGuid |> Option.map ReadModel.originOf |> Option.defaultValue MirroredFromYnab
             return
-                ReadModel.toEntryView ynabTargetActive withoutYnab categoryNames categoryGroups origin entry
-                |> ReadModel.withImportIdLock withoutYnab entry (currentImportIdOf importLinks entryGuid)
+                ReadModel.toEntryView categoryNames categoryGroups origin entry
+                |> ReadModel.withImportIdLock entry (currentImportIdOf importLinks entryGuid)
                 |> ReadModel.withOrderIdCategory orderIdCategorized
-                |> ReadModel.withAmountLock ynabTargetActive withoutYnab partners entry
+                |> ReadModel.withAmountLock partners entry
                 |> ReadModel.withYnabTransferTarget ynabAccounts entry
                 |> ReadModel.withReplacedCounterpart takeovers
                 |> Some
@@ -706,7 +687,7 @@ let getLedgerEntry (ynabTargetActive: bool) (withoutYnab: bool) (entryGuid: Guid
 
 /// Die Warteschlange des Durchgehens (ledger-v6s7c): alle zu prüfenden, nicht gelöschten Buchungen
 /// über alle Konten, jede Herkunft, in der Folge von `reviewQueueOrder`.
-let getReviewQueue (ynabTargetActive: bool) (withoutYnab: bool) : Async<LedgerEntryView list> =
+let getReviewQueue () : Async<LedgerEntryView list> =
     async {
         let! entries = Ledger.Persistence.loadNeedsReviewEntries ()
         let! origins = Ledger.Persistence.loadEntryOrigins ()
@@ -723,61 +704,13 @@ let getReviewQueue (ynabTargetActive: bool) (withoutYnab: bool) : Async<LedgerEn
                 let (EntryId id) = entry.Id
                 let origin =
                     origins |> Map.tryFind id |> Option.map ReadModel.originOf |> Option.defaultValue MirroredFromYnab
-                ReadModel.toEntryView ynabTargetActive withoutYnab categoryNames categoryGroups origin entry
-                |> ReadModel.withImportIdLock withoutYnab entry (currentImportIdOf importLinks id)
+                ReadModel.toEntryView categoryNames categoryGroups origin entry
+                |> ReadModel.withImportIdLock entry (currentImportIdOf importLinks id)
                 |> ReadModel.withOrderIdCategory orderIdCategorized
-                |> ReadModel.withAmountLock ynabTargetActive withoutYnab partners entry
+                |> ReadModel.withAmountLock partners entry
                 |> ReadModel.withYnabTransferTarget ynabAccounts entry
                 |> ReadModel.withReplacedCounterpart takeovers)
             |> reviewQueueOrder
-    }
-
-/// Die Buchungen, die nicht in YNAB sind (ledger-s1weh), rein: nicht verknüpft, nicht in YNAB gelöscht und nicht
-/// als unsicheres Duplikat zurückgehalten (ADR 0093 Punkt 5, kein Push ist gescheitert).
-/// Zuerst die mit offenem Push-Fehlschlag, der neueste Fehlschlag zuerst; danach die ohne bekannten Ausgang,
-/// nach Buchungsdatum, die neueste zuerst. Bei Gleichstand entscheidet die EntryId, die größere zuerst (UUIDv7, also
-/// die später angelegte): das Buchungsdatum ist ein Tag und das SQL sortiert nicht, ohne Zweitschlüssel sprang die
-/// Liste beim Neuladen. Dieselbe Menge, die das Kassenbuch mit „Noch nicht in YNAB“ kennzeichnet. Ohne YNAB-Ziel
-/// (`ynabTargetActive = false`) wartet keine Buchung auf YNAB (ADR 0112 Punkt 4): die Liste ist leer.
-let entriesNotInYnab (ynabTargetActive: bool) (entries: Entry list) : EntryNotInYnab list =
-    let notInYnab =
-        if not ynabTargetActive then []
-        else
-            // ledger-g6x1m: eine Gegenbuchung aus BB, die auf YNABs wartet, ist nicht gescheitert und geht nie selbst
-            // nach YNAB, sie fehlt in „Buchung nicht in YNAB“ und „Zu tun“.
-            entries
-            |> List.filter (fun e ->
-                not e.LinkedToYnab && e.Removal.IsNone && not (isHeldAsPossibleDuplicate e) && not e.AwaitsCounterpartLink)
-    let idOf (e: Entry) = let (EntryId id) = e.Id in id
-    let failed =
-        notInYnab
-        |> List.choose (fun e -> e.PushToYnabFailure |> Option.map (fun f -> (f.FailedAt, idOf e), e))
-        |> List.sortByDescending fst
-        |> List.map snd
-    let unknown =
-        notInYnab
-        |> List.filter (fun e -> e.PushToYnabFailure.IsNone)
-        |> List.sortByDescending (fun e -> e.Date, idOf e)
-    (failed @ unknown)
-    |> List.map (fun e ->
-        let (EntryId entryId) = e.Id
-        let (LedgerAccountId accountId) = e.AccountId
-        { EntryId = entryId
-          AccountId = accountId
-          Payee = e.Payee
-          Amount = e.Amount
-          Date = e.Date
-          Reason = NotInYnabReason.ofPushFailure e.PushToYnabFailure })
-
-/// Die Buchungen, die nicht in YNAB sind, über alle Konten (ledger-s1weh). Liest nur die Zustandstabelle; ohne
-/// YNAB-Ziel ist die Liste leer, ohne zu lesen.
-let getEntriesNotInYnab (ynabTargetActive: bool) : Async<EntryNotInYnab list> =
-    async {
-        if not ynabTargetActive then
-            return []
-        else
-            let! entries = Ledger.Persistence.loadEntriesNotLinkedToYnab ()
-            return entriesNotInYnab ynabTargetActive entries
     }
 
 /// Die Zeilen des Kategorie-Details aus den Buchungen: der Anteil dieser Kategorie je Buchung, in der
@@ -890,7 +823,7 @@ let private toEntryFilter (query: LedgerEntryPageQuery) : Ledger.Persistence.Ent
 /// `query.Sort` (ADR 0051) bestimmt nur die Reihenfolge der Seite (`loadEntriesPage`). Die
 /// Sortierung ist kein Filter und geht in keinen Zählweg ein: Trefferzahl, Summe,
 /// `DeletedCount` und `NeedsReviewCount` sind für jede Sortierung gleich.
-let getLedgerEntriesPage (ynabTargetActive: bool) (withoutYnab: bool) (query: LedgerEntryPageQuery) : Async<LedgerEntryPage> =
+let getLedgerEntriesPage (query: LedgerEntryPageQuery) : Async<LedgerEntryPage> =
     async {
         let accountId = query.AccountId |> Option.map LedgerAccountId
         let pageSize = max 1 query.PageSize
@@ -922,10 +855,10 @@ let getLedgerEntriesPage (ynabTargetActive: bool) (withoutYnab: bool) (query: Le
                 let (EntryId id) = entry.Id
                 let origin =
                     origins |> Map.tryFind id |> Option.map ReadModel.originOf |> Option.defaultValue MirroredFromYnab
-                ReadModel.toEntryView ynabTargetActive withoutYnab categoryNames categoryGroups origin entry
-                |> ReadModel.withImportIdLock withoutYnab entry (currentImportIdOf importLinks id)
+                ReadModel.toEntryView categoryNames categoryGroups origin entry
+                |> ReadModel.withImportIdLock entry (currentImportIdOf importLinks id)
                 |> ReadModel.withOrderIdCategory orderIdCategorized
-                |> ReadModel.withAmountLock ynabTargetActive withoutYnab partners entry
+                |> ReadModel.withAmountLock partners entry
                 |> ReadModel.withYnabTransferTarget ynabAccounts entry
                 |> ReadModel.withReplacedCounterpart takeovers)
 
@@ -1489,20 +1422,14 @@ let getBookingCategoryForPayeeWith
                 return ruleCategoryForPayee all (payee.Trim())
     }
 
-let categoryLoadFailedText = "Die Kategorie konnte nicht geladen werden, bitte erneut versuchen"
-let categoryUnknownText = "Die Kategorie gibt es in YNAB nicht mehr"
-/// Ohne YNAB-Ziel (ledger-t8k2h): BBs Kategorienliste kennt die Id nicht, YNAB wird nicht gefragt.
+/// BBs Kategorienliste kennt die Id nicht (ledger-t8k2h).
 let categoryUnknownWithoutYnabText = "Die Kategorie gibt es nicht mehr."
 
-/// Der Name zu einer Kategorie-Id für "Neue Buchung" (ledger-bk3q8, Entscheidung Roman
-/// 2026-11-07): zuerst aus den gespiegelten Stammdaten (`ledger_categories`, ADR 0044), ohne
-/// YNAB-Aufruf. Fehlt die Id dort (in YNAB neu, noch nicht gespiegelt), fragt `fromYnab`
-/// nach. Scheitert der Abruf, ist das `categoryLoadFailedText`; kennt auch YNAB die Id
-/// nicht, `categoryUnknownText`. Ohne YNAB-Ziel (`fromYnab = None`, ADR 0112 Punkt 4, ledger-t8k2h) gilt nur BBs
-/// Liste, eine unbekannte Id ist `categoryUnknownWithoutYnabText` ohne Aufruf.
+/// Der Name zu einer Kategorie-Id für "Neue Buchung" (ledger-bk3q8): aus BBs Kategorienliste (`ledger_categories`,
+/// ADR 0044); eine unbekannte Id ist `categoryUnknownWithoutYnabText`. Seit ledger-cmd1j ohne Rückfall auf YNAB
+/// (ADR 0119).
 let resolveCategoryRefWith
     (mirroredNames: unit -> Async<Map<Guid, string>>)
-    (fromYnab: (unit -> Async<YnabResult<YnabCategory list>>) option)
     (categoryId: YnabCategoryId)
     : Async<Result<CategoryRef, string>> =
     async {
@@ -1510,17 +1437,5 @@ let resolveCategoryRefWith
         let! names = mirroredNames ()
         match names |> Map.tryFind id with
         | Some name -> return Ok { CategoryId = categoryId; CategoryName = name }
-        | None ->
-            match fromYnab with
-            | None -> return Error categoryUnknownWithoutYnabText
-            | Some fromYnab ->
-                match! fromYnab () with
-                | Error err ->
-                    // Die Ursache bleibt im Server-Log, der Nutzer bekommt den festen Satz.
-                    eprintfn "Kategorie für Neue Buchung nicht geladen: %s" (ynabErrorText err)
-                    return Error categoryLoadFailedText
-                | Ok categories ->
-                    match categories |> List.tryFind (fun c -> c.Id = categoryId) with
-                    | Some c -> return Ok { CategoryId = categoryId; CategoryName = c.Name }
-                    | None -> return Error categoryUnknownText
+        | None -> return Error categoryUnknownWithoutYnabText
     }

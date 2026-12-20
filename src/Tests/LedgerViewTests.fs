@@ -39,16 +39,7 @@ let private entryView (accId: Guid) (date: DateTime) (payee: string) : LedgerEnt
     Flag = NoFlag
     IsTransfer = false
     TransferAccountId = None
-    ReviewMarkWriteBackFailure = None
-    CategorizationWriteBackFailure = None
-    FlagWriteBackFailure = None
-    MemoWriteBackFailure = None
-    AmountWriteBackFailure = None
     AmountLockReason = None
-    PayeeWriteBackFailure = None
-    LinkedToYnab = false
-    AwaitsYnab = true
-    PushToYnabFailure = None
     SplitLocks = None
     ExternalLinks = []
     PossibleDuplicate = None; CategoryFromOrderId = false; ReplacedCounterpartDate = None
@@ -270,10 +261,9 @@ let private categoryLabelTests =
         // ledger-gssdy: die Untergrenze 72 px gilt nur, wenn außer „zu prüfen“ kein Kennzeichen in Zeile 2 steht;
         // sonst passten Kennzeichen und „zu prüfen“ bei 320 px nicht mehr ins Bild.
         test "Die Kategorie am Handy hält ihre Untergrenze nur ohne Lena-Marke und ohne Zustandswort" {
-            let entry = { entryView (accountId 1) (DateTime(2026, 9, 12)) "REWE" with LinkedToYnab = true; AwaitsYnab = false; NeedsReview = true }
+            let entry = { entryView (accountId 1) (DateTime(2026, 9, 12)) "REWE" with NeedsReview = true }
             Expect.isTrue (phoneCategoryKeepsFloor entry) "nur „zu prüfen“"
             Expect.isFalse (phoneCategoryKeepsFloor { entry with Flag = AskLena }) "Lena-Marke"
-            Expect.isFalse (phoneCategoryKeepsFloor { entry with AwaitsYnab = true }) "nicht in YNAB"
             Expect.isFalse (phoneCategoryKeepsFloor { entry with Removal = Some RemovedAsDuplicate }) "gelöscht"
         }
 
@@ -461,19 +451,19 @@ let private payeeLabelTests =
 let private statusColumnTests =
     testList "Kennzeichen in der Payee-Zelle statt Spalte Status (ledger-cnaz3)" [
 
-        let linked = { entryView (accountId 1) (DateTime(2026, 3, 10)) "Rewe" with LinkedToYnab = true; AwaitsYnab = false }
+        let linked = entryView (accountId 1) (DateTime(2026, 3, 10)) "Rewe"
 
-        test "eine verknüpfte Buchung ohne Flag trägt kein Kennzeichen, auch wenn sie zu prüfen ist" {
+        test "eine Buchung ohne Flag trägt kein Kennzeichen, auch wenn sie zu prüfen ist" {
             Expect.isEmpty (payeeMarks { linked with NeedsReview = false }) "geprüft"
             Expect.isEmpty (payeeMarks { linked with NeedsReview = true }) "zu prüfen ist nur die Kante"
         }
 
         test "das Flag steht vor dem Zustand" {
             Expect.equal (payeeMarks { linked with Flag = AskLena }) [ PayeeFlag AskLena ] "Lena"
-            Expect.equal (payeeMarks { linked with Flag = Marked; LinkedToYnab = false; AwaitsYnab = true }) [ PayeeFlag Marked; PayeeNotInYnab ] "Flag, dann nicht in YNAB"
+            Expect.equal (payeeMarks { linked with Flag = Marked; Removal = Some RemovedDeleted }) [ PayeeFlag Marked; PayeeRemoved RemovedDeleted ] "Flag, dann gelöscht"
         }
 
-        test "gelöscht vor doppelt? vor nicht in YNAB" {
+        test "gelöscht vor doppelt?" {
             let duplicate : PossibleDuplicateView =
                 { Reason = "gleicher Betrag am selben Tag"
                   MatchDate = DateTime(2026, 3, 10)
@@ -481,10 +471,9 @@ let private statusColumnTests =
                   MatchPayee = Some "Rewe"
                   MatchCategoryName = None
                   MatchEntryId = None }
-            let unsure = { linked with PossibleDuplicate = Some duplicate; LinkedToYnab = false; AwaitsYnab = true }
+            let unsure = { linked with PossibleDuplicate = Some duplicate }
             Expect.equal (payeeMarks { unsure with Removal = Some RemovedInYnab }) [ PayeeRemoved RemovedInYnab ] "gelöscht vor doppelt?"
-            Expect.equal (payeeMarks unsure) [ PayeePossibleDuplicate ] "doppelt? vor nicht in YNAB"
-            Expect.equal (payeeMarks { linked with LinkedToYnab = false; AwaitsYnab = true }) [ PayeeNotInYnab ] "nicht in YNAB"
+            Expect.equal (payeeMarks unsure) [ PayeePossibleDuplicate ] "doppelt?"
         }
     ]
 

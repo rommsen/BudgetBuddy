@@ -41,18 +41,9 @@ let private entryOf (n: int) : LedgerEntryView =
       Flag = NoFlag
       IsTransfer = false
       TransferAccountId = None
-      ReviewMarkWriteBackFailure = None
-      CategorizationWriteBackFailure = None
-      FlagWriteBackFailure = None
-      MemoWriteBackFailure = None
-      AmountWriteBackFailure = None
       AmountLockReason = None
-      LinkedToYnab = true
-      AwaitsYnab = false
-      PushToYnabFailure = None
       SplitLocks = None
       ExternalLinks = []
-      PayeeWriteBackFailure = None
       PossibleDuplicate = None
       CategoryFromOrderId = false; ReplacedCounterpartDate = None }
 
@@ -196,19 +187,16 @@ let private categoryGroup : LockGroup =
       Starts =
         [ on a "Kategorie setzen" (StartSetEntryCategory (a, Some (YnabCategoryId homeId)))
           on a "Kategorie zurück" (StartUndoCategory (a, Some food))
-          on a "Kategorie erneut senden" (StartRetryCategorization a)
           on a "Übertrag setzen" (StartSetEntryTransfer (a, transferTo, false))
           on a "Split speichern" StartSaveSplits
           on a "Split zurück" (StartUndoSplit (a, [ splitLines.Head ]))
-          on b "Zweite Buchung" (StartRetryCategorization b) ]
+          on b "Zweite Buchung" (StartUndoCategory (b, Some food)) ]
       CallOf =
         function
         | RunSetEntryCategory (id, newId) ->
             Some { Entry = id; Ok = EntryCategorySet (id, newId, Ok changedCategory); Error = EntryCategorySet (id, newId, Error "weg") }
         | RunUndoCategory (id, previous) ->
             Some { Entry = id; Ok = EntryCategoryRestored (id, previous, Ok changedCategory); Error = EntryCategoryRestored (id, previous, Error "weg") }
-        | RunRetryCategorization id ->
-            Some { Entry = id; Ok = CategorizationRetried (id, Ok CategorySent); Error = CategorizationRetried (id, Error "weg") }
         | RunSetEntryTransfer (id, target, undo) ->
             Some { Entry = id; Ok = EntryTransferSet (id, target, undo, Ok changedCategory); Error = EntryTransferSet (id, target, undo, Error "weg") }
         | RunSaveSplits (id, lines) ->
@@ -244,17 +232,14 @@ let private reviewMarkGroup : LockGroup =
       Base = reviewingBoth ()
       Starts =
         [ on a "Prüfvermerk setzen" (StartSetReviewMark (a, Reviewed))
-          on a "Prüfvermerk erneut senden" (StartRetryReviewMark a)
           on a "Wisch geprüft" (StartSwipeReviewed a)
           on a "Prüfvermerk zurück" (StartUndoReviewMark (a, reviewMarkOutcome.Previous))
           onCard "Passt, weiter" ReviewConfirm
-          on b "Zweite Buchung" (StartRetryReviewMark b) ]
+          on b "Zweite Buchung" (StartSetReviewMark (b, Reviewed)) ]
       CallOf =
         function
         | RunSetReviewMark (id, target) ->
             Some { Entry = id; Ok = ReviewMarkSet (id, target, Ok reviewMarkOutcome); Error = ReviewMarkSet (id, target, Error "weg") }
-        | RunRetryReviewMark id ->
-            Some { Entry = id; Ok = ReviewMarkRetried (id, Ok ReviewMarkSent); Error = ReviewMarkRetried (id, Error "weg") }
         | RunSwipeReviewed id ->
             Some { Entry = id; Ok = SwipeReviewedDone (id, Some "Geprüft", Ok reviewMarkOutcome); Error = SwipeReviewedDone (id, Some "Geprüft", Error "weg") }
         | RunUndoReviewMark (id, previous) ->
@@ -272,17 +257,15 @@ let private lenaGroup : LockGroup =
       Starts =
         [ on a "Lena fragen" (StartSetLenaFlag (a, AssignLena))
           on a "Lena zurück" (StartUndoFlag (a, noFlag))
-          on a "Lena erneut senden" (StartRetryFlag a)
           onCard "Lena auf der Karte" ReviewLena
-          on b "Zweite Buchung" (StartRetryFlag b) ]
+          on b "Zweite Buchung" (StartSetLenaFlag (b, AssignLena))
+          on b "Zweite Buchung zurück" (StartUndoFlag (b, noFlag)) ]
       CallOf =
         function
         | RunSetLenaFlag (id, target) ->
             Some { Entry = id; Ok = LenaFlagSet (id, target, Ok flagOutcome); Error = LenaFlagSet (id, target, Error "weg") }
         | RunUndoFlag (id, previous) ->
             Some { Entry = id; Ok = FlagRestored (id, previous, Ok flagOutcome); Error = FlagRestored (id, previous, Error "weg") }
-        | RunRetryFlag id ->
-            Some { Entry = id; Ok = FlagRetried (id, Ok FlagSent); Error = FlagRetried (id, Error "weg") }
         | _ -> None }
 
 let private memoOutcome : MemoOutcome =
@@ -295,13 +278,11 @@ let private memoGroup : LockGroup =
       Starts =
         [ on a "Memo speichern" (StartSaveMemo a)
           on a "Memo zurück" (StartUndoMemo (a, Some "alt"))
-          on a "Memo erneut senden" (StartRetryMemo a)
-          on b "Zweite Buchung" (StartRetryMemo b) ]
+          on b "Zweite Buchung" (StartUndoMemo (b, Some "alt")) ]
       CallOf =
         function
         | RunSetMemo (id, _) -> Some { Entry = id; Ok = MemoSet (id, Ok memoOutcome); Error = MemoSet (id, Error "weg") }
         | RunUndoMemo (id, _) -> Some { Entry = id; Ok = MemoRestored (id, Ok memoOutcome); Error = MemoRestored (id, Error "weg") }
-        | RunRetryMemo id -> Some { Entry = id; Ok = MemoRetried (id, Ok MemoSent); Error = MemoRetried (id, Error "weg") }
         | _ -> None }
 
 let private amountOutcome : AmountOutcome =
@@ -315,26 +296,11 @@ let private amountGroup : LockGroup =
       Starts =
         [ on a "Betrag speichern" (StartSaveAmount a)
           on a "Betrag zurück" (StartUndoAmount (a, -42.80m))
-          on a "Betrag erneut senden" (StartRetryAmount a)
-          on b "Zweite Buchung" (StartRetryAmount b) ]
+          on b "Zweite Buchung" (StartUndoAmount (b, -42.80m)) ]
       CallOf =
         function
         | RunSetAmount (id, _) -> Some { Entry = id; Ok = AmountSet (id, Ok amountOutcome); Error = AmountSet (id, Error "weg") }
         | RunUndoAmount (id, _) -> Some { Entry = id; Ok = AmountRestored (id, Ok amountOutcome); Error = AmountRestored (id, Error "weg") }
-        | RunRetryAmount id -> Some { Entry = id; Ok = AmountRetried (id, Ok AmountSent); Error = AmountRetried (id, Error "weg") }
-        | _ -> None }
-
-let private pushGroup : LockGroup =
-    let notInYnab (n: int) =
-        { entryOf n with LinkedToYnab = false; AwaitsYnab = true; PushToYnabFailure = Some { Reason = "Timeout"; FailedAt = DateTime(2026, 11, 1) } }
-    { Name = "Noch nicht in YNAB"
-      Base = ledgerWith [ notInYnab 1; notInYnab 2 ]
-      Starts =
-        [ on a "Erneut senden" (StartRetryPush a)
-          on b "Zweite Buchung" (StartRetryPush b) ]
-      CallOf =
-        function
-        | RunRetryPush id -> Some { Entry = id; Ok = PushRetried (id, Ok PushToYnabSent); Error = PushRetried (id, Error "weg") }
         | _ -> None }
 
 /// Läuft die Aufzählung einer Gruppe und prüft, dass jeder Start-Zweig mindestens einmal startete und jede
@@ -357,5 +323,4 @@ let rowLockWays =
         testList "Lena" [ walkTest lenaGroup 8 ]
         testList "Memo" [ walkTest memoGroup 8 ]
         testList "Betrag" [ walkTest amountGroup 8 ]
-        testList "Noch nicht in YNAB" [ walkTest pushGroup 8 ]
     ]

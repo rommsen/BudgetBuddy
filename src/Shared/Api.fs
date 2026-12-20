@@ -256,10 +256,6 @@ type LedgerApi = {
     /// Restores a previous review mark state (undo). Never writes from or to Reconciled.
     restoreReviewMark: Guid -> ReviewMarkState -> Async<Result<ReviewMarkOutcome, string>>
 
-    /// Sends the booking's current review mark to YNAB again ("Erneut senden"). Does
-    /// nothing (ReviewMarkNotSent) without an open write-back failure.
-    retryReviewMarkWriteBack: Guid -> Async<Result<ReviewMarkWriteBack, string>>
-
     // ============================================
     // Kategorie ändern (ledger-k2rbn, ADR 0055)
     // ============================================
@@ -291,8 +287,8 @@ type LedgerApi = {
     /// from the booking amount, a category is unknown, the booking is deleted in YNAB, not
     /// linked, a transfer between budget accounts, on a tracking account, reconciled, or
     /// an already split booking whose import_id is not BB-own (`BB:` or `ING:`,
-    /// `isBbOwnImportId`; changing and removing it is blocked, splitting it is allowed). Same outcome type, write-back
-    /// failure state and "Erneut senden" (retryCategorizationWriteBack) as setEntryCategory.
+    /// `isBbOwnImportId`; changing and removing it is blocked, splitting it is allowed). Same outcome type as
+    /// setEntryCategory.
     setEntrySplits: Guid -> TransactionSplit list -> Async<Result<CategoryChangeOutcome, string>>
 
     /// Die Kontenwahl (ledger-a7k4t, ADR 0111 Punkt 11): die offenen gespiegelten Konten aus
@@ -319,19 +315,6 @@ type LedgerApi = {
     /// ohne in YNAB gelöschte; bei Splits nur der Anteil dieser Kategorie. Liest nur das Kassenbuch,
     /// keine YNAB-Anfrage. Error nennt eine ungültige Anfrage.
     getCategoryMonthEntries: CategoryMonthQuery -> Async<Result<CategoryMonthEntry list, string>>
-
-    /// Sends the booking's current category to YNAB again ("Erneut senden"). Does nothing
-    /// (CategoryNotSent) without an open write-back failure.
-    retryCategorizationWriteBack: Guid -> Async<Result<CategoryWriteBack, string>>
-    /// "Erneut senden" am Hinweis "Noch nicht in YNAB" (ledger-cks06): pusht die eine
-    /// nicht verknüpfte Buchung sofort. Eine unbekannte, gelöschte oder schon verknüpfte
-    /// Buchung wird abgelehnt, ohne Push.
-    retryPushToYnab: Guid -> Async<Result<PushToYnabWriteBack, string>>
-
-    /// Die Buchungen, die nicht in YNAB sind (ledger-s1weh), über alle Konten: nicht verknüpft und nicht in
-    /// YNAB gelöscht. Erst die mit offenem Push-Fehlschlag (neuester zuerst), dann die ohne bekannten Ausgang
-    /// (nach Buchungsdatum, neueste zuerst). Liest nur die Zustandstabelle des Kassenbuchs.
-    getEntriesNotInYnab: unit -> Async<EntryNotInYnab list>
 
     /// "Neue Buchung" im Kassenbuch (ledger-at63w): erfasst eine Buchung auf einem offenen
     /// Budget-Konto ohne Import, Kassenbuch zuerst, dann der Push (ADR 0021). Ein Konto als Ziel
@@ -422,10 +405,6 @@ type LedgerApi = {
     /// Restores a previous flag (undo): colour and name of the state before.
     restoreFlag: Guid -> FlagState -> Async<Result<FlagOutcome, string>>
 
-    /// Sends the booking's current flag to YNAB again ("Erneut senden"). Does nothing
-    /// (FlagNotSent) without an open flag write-back failure.
-    retryFlagWriteBack: Guid -> Async<Result<FlagWriteBack, string>>
-
     // ============================================
     // Memo bearbeiten (ledger-fa1fp, ADR 0062)
     // ============================================
@@ -437,10 +416,6 @@ type LedgerApi = {
     /// unknown or deleted in YNAB, or the text is too long.
     setEntryMemo: Guid -> string -> Async<Result<MemoOutcome, string>>
 
-    /// Sends the booking's current memo to YNAB again ("Erneut senden"). Does nothing
-    /// (MemoNotSent) without an open memo write-back failure.
-    retryMemoWriteBack: Guid -> Async<Result<MemoWriteBack, string>>
-
     /// Changes the payee of one booking (ledger-fxt09; also the undo: the same command with the
     /// old payee), in BB first, then writes it back to YNAB (`payee_id` null and `payee_name`,
     /// YNAB finds or creates the payee). The text is trimmed; empty and longer than YNAB's limit
@@ -449,10 +424,6 @@ type LedgerApi = {
     /// PayeeUnchanged. Reconciled bookings stay changeable. `None` removes the payee
     /// (ledger-pkrwd, sent as `payee_id` and `payee_name` null); an empty text stays an error.
     setEntryPayee: Guid -> string option -> Async<Result<PayeeOutcome, string>>
-
-    /// Sends the booking's current payee to YNAB again ("Erneut senden"). Does nothing
-    /// (PayeeNotSent) without an open payee write-back failure.
-    retryPayeeWriteBack: Guid -> Async<Result<PayeeWriteBack, string>>
 
     /// Changes the amount of one unsplit booking (ledger-m7mye, ADR 0092; also the undo: the same
     /// command with the old amount), in BB first, then writes it back to YNAB (only `amount`, in
@@ -463,11 +434,6 @@ type LedgerApi = {
     /// setEntrySplitsWithAmount) or its split is not yet in YNAB. Returns the previous amount
     /// (for undo), whether anything changed and the write-back result.
     setEntryAmount: Guid -> AmountChangeRequest -> Async<Result<AmountOutcome, string>>
-
-    /// Sends the booking's current amount to YNAB again ("Erneut senden"); a split booking goes
-    /// as a replacement (DELETE and POST). Does nothing (AmountNotSent) without an open amount
-    /// write-back failure.
-    retryAmountWriteBack: Guid -> Async<Result<AmountWriteBack, string>>
 
     /// The amount of a split booking together with its new split lines (ledger-m7mye, ADR 0092
     /// Punkt 3): like setEntrySplits, but the lines are checked against the new amount and both go

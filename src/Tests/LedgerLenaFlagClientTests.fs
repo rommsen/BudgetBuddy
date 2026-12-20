@@ -32,16 +32,9 @@ let private entryOf (n: int) : LedgerEntryView =
       Flag = NoFlag
       IsTransfer = false
       TransferAccountId = None
-      ReviewMarkWriteBackFailure = None
-      CategorizationWriteBackFailure = None
-      FlagWriteBackFailure = None
-      MemoWriteBackFailure = None
-      AmountWriteBackFailure = None
       AmountLockReason = None
-      PayeeWriteBackFailure = None
-      LinkedToYnab = true
-      AwaitsYnab = false
-      PushToYnabFailure = None; SplitLocks = None; ExternalLinks = []
+      SplitLocks = None
+      ExternalLinks = []
       PossibleDuplicate = None; CategoryFromOrderId = false; ReplacedCounterpartDate = None }
 
 let private lenaEntry (n: int) = { entryOf n with Flag = AskLena }
@@ -114,28 +107,17 @@ let lenaActionTests =
             let deleted = { entryOf 1 with Removal = Some RemovedInYnab }
             Expect.equal (lenaActionFor (Success (Some "purple")) deleted).DisabledReason (Some (lenaRemovedReason RemovedInYnab)) "gelöscht"
 
-        testCase "Hinweis Flag nicht in YNAB mit Grund und Erneut senden; ein Befehlsfehler hat Vorrang" <| fun () ->
-            let failing = { lenaEntry 1 with FlagWriteBackFailure = Some "Keine Verbindung zu YNAB" }
-            let hint = flagHintFor None failing |> Option.get
-            Expect.equal hint.Title "Flag nicht in YNAB" "Titel"
-            Expect.equal hint.Reason "Keine Verbindung zu YNAB" "Grund"
-            Expect.equal hint.RetryLabel (Some "Erneut senden") "Erneut senden"
-            Expect.isNone (flagHintFor None (lenaEntry 1)) "ohne Fehlschlag keine Leiste"
-            let commandFailed = flagHintFor (Some (FlagCommandFailed "Netz")) (lenaEntry 1) |> Option.get
-            Expect.equal commandFailed.RetryLabel None "nichts Offenes zu senden"
-
-        testCase "die Hinweisleiste des Details trägt das Flag nach Prüfvermerk und Kategorie; Erneut senden schickt StartRetryFlag" <| fun () ->
-            let failing = { lenaEntry 1 with FlagWriteBackFailure = Some "weg" }
-            let notice = Components.Ledger.View.detailNoticeWithFlag None None None NotAsked failing |> Option.get
-            Expect.equal
-                (Components.Ledger.View.detailNoticeActionMsg failing.Id notice)
-                (Some (StartRetryFlag failing.Id))
-                "Erneut senden"
-            let both = { failing with CategorizationWriteBackFailure = Some "Kategorie weg" }
-            match Components.Ledger.View.detailNoticeWithFlag None None None NotAsked both with
+        testCase "Hinweis Flag nicht geändert nach gescheitertem Befehl; in der Leiste hat die Kategorie Vorrang" <| fun () ->
+            let failedRow = Some (FlagCommandFailed "Netz")
+            let hint = flagHintFor failedRow (lenaEntry 1) |> Option.get
+            Expect.equal (hint.Title, hint.Reason) ("Flag nicht geändert", "Netz") "Titel und Grund"
+            Expect.isNone (flagHintFor None (lenaEntry 1)) "ohne Befehlsfehler kein Hinweis"
+            match Components.Ledger.View.detailNoticeWithFlag None None failedRow NotAsked (lenaEntry 1) with
+            | Some (Components.Ledger.View.FlagNotice _) -> ()
+            | other -> failtest $"erwartet FlagNotice, war {other}"
+            match Components.Ledger.View.detailNoticeWithFlag None (Some (CategoryCommandFailed "Kategorie weg")) failedRow NotAsked (lenaEntry 1) with
             | Some (Components.Ledger.View.CategoryNotice _) -> ()
             | other -> failtest $"die Kategorie hat Vorrang, war {other}"
-            Expect.isNone (Components.Ledger.View.detailNoticeWithFlag None None None NotAsked (lenaEntry 1)) "ohne Fehlschlag keine Leiste"
 
         testCase "die Aktionsnachricht der Flag-Zeile ist gesperrt ohne Farbe und während des Aufrufs" <| fun () ->
             let model = modelWith [ entryOf 1 ]
@@ -196,7 +178,6 @@ let lenaReducerTests =
             let model = modelWith [ entryOf 1; entryOf 2 ]
             let model', _, external = run (LenaFlagSet (idOf 1, AssignLena, Ok (changed none FlagSent))) model
             Expect.equal (rowOf 1 model').Flag AskLena "Rückfrage Lena"
-            Expect.equal (rowOf 1 model').FlagWriteBackFailure None "kein Fehlschlag"
             Expect.equal model'.AskLenaCount 1 "Zähler steigt"
             Expect.equal (model'.DetailFor |> Option.map (fun d -> d.Flag)) (Some AskLena) "Detail zieht mit"
             Expect.isEmpty model'.FilteredOut "nichts ausgegraut ohne Chip"
@@ -211,17 +192,6 @@ let lenaReducerTests =
                 Expect.equal id (idOf 1) "Buchung"
                 Expect.equal previous none "Vorzustand"
             | other -> failtest $"erwartet Toast mit Rückgängig, war {other}"
-
-        testCase "LenaFlagSet mit gescheitertem Versand: Fehlschlag an der Buchung, gelb unter dem Knopf, kein Toast" <| fun () ->
-            let model', _, external =
-                run (LenaFlagSet (idOf 1, AssignLena, Ok (changed none (FlagSendFailed "YNAB weg")))) (modelWith [ entryOf 1 ])
-            Expect.equal (rowOf 1 model').FlagWriteBackFailure (Some "YNAB weg") "Grund"
-            Expect.equal (rowOf 1 model').Flag AskLena "Flag bleibt in BB"
-            Expect.equal external NoOp "kein Toast"
-            Expect.equal
-                (model'.DetailNote |> Option.map (fun n -> n.Field, n.Tone, n.Text, n.Undo))
-                (Some (AtLena, FeedbackWarning, "Lena gefragt, nicht in YNAB: YNAB weg", None))
-                "gelb unter dem Knopf, ohne Rückgängig (der Knopf ist es)"
 
         testCase "NoChange: kein Toast, Zähler und Kennzeichen bleiben" <| fun () ->
             let outcome : FlagOutcome = { Previous = lenaState; Change = FlagUnchanged; WriteBack = FlagNotSent }
@@ -288,24 +258,6 @@ let lenaReducerTests =
             let model, msgs, _ = run (StartUndoFlag (idOf 1, lenaState)) (modelWith [ entryOf 1 ])
             Expect.equal (model.FlagRows |> Map.tryFind (idOf 1)) (Some FlagSending) "läuft"
             Expect.equal msgs [ RunUndoFlag (idOf 1, lenaState) ] "Aufruf"
-
-        testCase "Erneut senden: Zustand läuft, Erfolg löscht den Fehlschlag, erneuter Fehlschlag ersetzt den Grund" <| fun () ->
-            let failing = { lenaEntry 1 with FlagWriteBackFailure = Some "alt" }
-            let model = modelWith [ failing ]
-            let sending, msgs, _ = run (StartRetryFlag (idOf 1)) model
-            Expect.equal (sending.FlagRows |> Map.tryFind (idOf 1)) (Some FlagSending) "läuft"
-            Expect.equal msgs [ RunRetryFlag (idOf 1) ] "Aufruf"
-            let ok, _, okExternal = run (FlagRetried (idOf 1, Ok FlagSent)) sending
-            Expect.isNone (rowOf 1 ok).FlagWriteBackFailure "Fehlschlag beendet"
-            Expect.isEmpty (ok.FlagRows |> Map.toList) "Zeilenzustand frei"
-            Expect.equal okExternal NoOp "kein Toast"
-            let again, _, againExternal = run (FlagRetried (idOf 1, Ok (FlagSendFailed "neu"))) sending
-            Expect.equal (rowOf 1 again).FlagWriteBackFailure (Some "neu") "neuer Grund"
-            Expect.equal againExternal NoOp "im offenen Detail zeigt die Hinweisleiste den Grund (ledger-enjex)"
-            let _, _, closedExternal = run (FlagRetried (idOf 1, Ok (FlagSendFailed "neu"))) { sending with DetailFor = None }
-            match closedExternal with
-            | ShowToast (_, ToastWarning) -> ()
-            | other -> failtest $"Detail zu: erwartet Warn-Toast, war {other}"
 
         testCase "ToggleOnlyAskLena kippt den Filter und lädt ab Seite 0 neu; die Anfrage trägt OnlyAskLena" <| fun () ->
             let model = modelWith [ entryOf 1 ]

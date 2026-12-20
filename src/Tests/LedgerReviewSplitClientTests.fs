@@ -38,18 +38,9 @@ let private entryOf (n: int) : LedgerEntryView =
       Flag = NoFlag
       IsTransfer = false
       TransferAccountId = None
-      ReviewMarkWriteBackFailure = None
-      CategorizationWriteBackFailure = None
-      FlagWriteBackFailure = None
-      MemoWriteBackFailure = None
-      AmountWriteBackFailure = None
       AmountLockReason = None
-      LinkedToYnab = true
-      AwaitsYnab = false
-      PushToYnabFailure = None
       SplitLocks = None
       ExternalLinks = []
-      PayeeWriteBackFailure = None
       PossibleDuplicate = None
       CategoryFromOrderId = false; ReplacedCounterpartDate = None }
 
@@ -63,8 +54,6 @@ let private splitEntry (n: int) : LedgerEntryView =
 
 let private held (e: LedgerEntryView) : LedgerEntryView =
     { e with
-        LinkedToYnab = false
-        AwaitsYnab = true
         PossibleDuplicate =
             Some { Reason = "Gleicher Betrag, gleicher Tag, gleicher Payee, aber eine andere Bank-Referenz."
                    MatchDate = DateTime(2026, 11, 1)
@@ -74,7 +63,7 @@ let private held (e: LedgerEntryView) : LedgerEntryView =
                    MatchEntryId = None } }
 
 let private locks (split: string option) (change: string option) : SplitLocks option =
-    Some { CannotSplitReason = split; CannotChangeReason = change; ReplacementPending = false }
+    Some { CannotSplitReason = split; CannotChangeReason = change }
 
 let private categories : YnabCategory list =
     [ { Id = YnabCategoryId foodId; Name = "Lebensmittel"; GroupName = "Alltag"; Available = Some (eur 120m); Hidden = false }
@@ -112,7 +101,6 @@ let private detailShown (model: Model) = model.Review |> Option.exists (fun r ->
 let private reconciled = "Abgeglichene Buchungen lassen sich nicht aufteilen"
 let private tracking = "Auf einem Tracking-Konto lassen sich Buchungen nicht aufteilen"
 let private transfer = "Ein Übertrag zwischen Budget-Konten lässt sich nicht aufteilen"
-let private replacement = "Der Ersatz ist in YNAB noch nicht bestätigt. Erneut senden oder den Spiegel abwarten."
 let private foreign = "Eine Split-Buchung mit einer import_id aus YNAB lässt sich nur aufteilen, nicht ändern oder aufheben"
 
 // ledger-cyd1t
@@ -132,7 +120,6 @@ let linkTests =
                   "Tracking-Konto", { entryOf 1 with SplitLocks = locks (Some tracking) (Some tracking) }
                   "Abgleich", { entryOf 1 with SplitLocks = locks (Some reconciled) (Some reconciled) }
                   "Übertrag", { entryOf 1 with SplitLocks = locks (Some transfer) (Some transfer) }
-                  "Ersatz offen", { splitEntry 1 with SplitLocks = Some { CannotSplitReason = Some replacement; CannotChangeReason = Some replacement; ReplacementPending = true } }
                   "fremde import_id, aufgeteilt", { splitEntry 1 with SplitLocks = locks None (Some foreign) } ]
             for name, entry in cases do
                 let text = splitLockReason entry

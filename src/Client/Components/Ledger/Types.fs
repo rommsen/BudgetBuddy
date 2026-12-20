@@ -484,20 +484,13 @@ let categoryChipText (names: string list) : string =
 // ============================================
 
 /// Der Zustand der Schaltfläche einer Zeile, solange ein Aufruf läuft oder der
-/// Befehl selbst scheiterte. Ein offener Fehlschlag beim Zurückschreiben nach YNAB
-/// gehört nicht hierher: er steht an der Buchung (`ReviewMarkWriteBackFailure`).
+/// Befehl selbst scheiterte.
 type ReviewMarkRowState =
-    /// Der Befehl (Setzen oder Erneut senden) ist unterwegs.
+    /// Der Befehl ist unterwegs.
     | ReviewMarkSending
     /// Der Befehl selbst scheiterte (unbekannte Buchung oder eine, die nicht mehr zählt, Netz
     /// zum eigenen Server). Der Vermerk blieb unverändert.
     | ReviewMarkCommandFailed of message: string
-
-/// Der Zustand von "Erneut senden" am Hinweis "Noch nicht in YNAB" (ledger-cks06), solange
-/// der Push läuft. Ein gescheiterter Push steht an der Buchung (`PushToYnabFailure`).
-type PushRetryRowState =
-    /// Der Push dieser einen Buchung ist unterwegs.
-    | PushSending
 
 /// Die Aktion der Schaltfläche einer Zeile: "Geprüft" für eine zu prüfende Buchung,
 /// "Ungeprüft" für eine geprüfte. Rein, damit die Beschriftung ohne React testbar ist.
@@ -510,14 +503,12 @@ let reviewMarkActionFor (entry: LedgerEntryView) : ReviewMarkAction =
     if entry.NeedsReview then { Label = "Geprüft"; Target = Reviewed }
     else { Label = "Ungeprüft"; Target = Unreviewed }
 
-/// Der Hinweis "Prüfvermerk nicht in YNAB" an einer Zeile (ADR 0050, Punkt 11).
+/// Der Hinweis an einer Zeile, wenn der Befehl zum Prüfvermerk selbst scheiterte (ADR 0050). Seit ledger-cmd1j gibt es
+/// keinen Hinweis „Prüfvermerk nicht in YNAB“ mit „Erneut senden“ mehr (ADR 0119).
 type ReviewMarkHint = {
     Title: string
-    /// Der Grund, wie der Server ihn lieferte, oder die Meldung des gescheiterten Befehls.
+    /// Die Meldung des gescheiterten Befehls.
     Reason: string
-    /// Die Beschriftung der Schaltfläche; `None`, wenn kein Erneut senden möglich ist
-    /// (der Befehl selbst scheiterte, es gibt nichts Offenes zu senden).
-    RetryLabel: string option
 }
 
 /// Ist die Buchung mit diesem Prüfvermerk noch zu prüfen? Dieselbe Regel wie am Server
@@ -575,26 +566,12 @@ let swipeAppliesTo (entry: LedgerEntryView) : bool =
 
 let reviewMarkHintTitle = "Prüfvermerk nicht in YNAB"
 
-/// Texte zu "Erneut senden" am Hinweis "Noch nicht in YNAB" (ledger-cks06).
-let pushRetrySentToastText = "Buchung an YNAB gesendet"
-let pushRetryFailedToastTitle = "Noch nicht in YNAB"
 
-/// Welchen Hinweis trägt die Zeile? Ein Befehlsfehler (`ReviewMarkCommandFailed`) hat
-/// Vorrang, danach der offene Fehlschlag an der Buchung. Während `ReviewMarkSending`
-/// bleibt der bisherige Hinweis stehen.
-let reviewMarkHintFor (rowState: ReviewMarkRowState option) (entry: LedgerEntryView) : ReviewMarkHint option =
-    match rowState, entry.ReviewMarkWriteBackFailure with
-    | Some (ReviewMarkCommandFailed message), failure ->
-        // Scheiterte "Erneut senden" selbst, bleibt der offene Fehlschlag und mit ihm
-        // die Schaltfläche stehen.
-        Some {
-            Title = "Prüfvermerk nicht gesetzt"
-            Reason = message
-            RetryLabel = failure |> Option.map (fun _ -> "Erneut senden")
-        }
-    | _, Some reason ->
-        Some { Title = reviewMarkHintTitle; Reason = reason; RetryLabel = Some "Erneut senden" }
-    | _, None -> None
+/// Welchen Hinweis trägt die Zeile? Nur ein Befehlsfehler (`ReviewMarkCommandFailed`).
+let reviewMarkHintFor (rowState: ReviewMarkRowState option) (_: LedgerEntryView) : ReviewMarkHint option =
+    match rowState with
+    | Some (ReviewMarkCommandFailed message) -> Some { Title = "Prüfvermerk nicht gesetzt"; Reason = message }
+    | _ -> None
 
 // ============================================
 // Kategorie ändern im Detail (ledger-sfab0, ADR 0055)
@@ -604,54 +581,27 @@ let reviewMarkHintFor (rowState: ReviewMarkRowState option) (entry: LedgerEntryV
 type CategoryChangeHintRow = { Label: string; OldText: string option; NewText: string option }
 
 /// Der Zustand der Kategorie einer Zeile, solange ein Aufruf läuft oder der Befehl selbst
-/// scheiterte. Ein offener Fehlschlag beim Zurückschreiben nach YNAB steht an der Buchung
-/// (`CategorizationWriteBackFailure`), nicht hier.
+/// scheiterte.
 type CategoryRowState =
-    /// Der Befehl (Ändern, Rückgängig oder Erneut senden) ist unterwegs.
+    /// Der Befehl (Ändern oder Rückgängig) ist unterwegs.
     | CategorySending
     /// Der Befehl selbst scheiterte (unbekannte Buchung oder eine, die nicht mehr zählt, Netz
     /// zum eigenen Server). Die Kategorie blieb unverändert.
     | CategoryCommandFailed of message: string
 
-/// Der Hinweis "Kategorie nicht in YNAB" im Detail (Muster `ReviewMarkHint`).
+/// Der Hinweis im Detail, wenn der Befehl zur Kategorie selbst scheiterte (Muster `ReviewMarkHint`).
 type CategoryHint = {
     Title: string
     Reason: string
-    /// `None`, wenn nichts Offenes zu senden ist (der Befehl selbst scheiterte).
-    RetryLabel: string option
 }
 
 let categoryHintTitle = "Kategorie nicht in YNAB"
 
-/// Titel der Hinweisleiste, wenn das DELETE in YNAB gelang und die Neuanlage noch aussteht
-/// (ADR 0058, ledger-pafkp).
-let categoryReplacementTitle = "In YNAB gelöscht, Neuanlage offen"
-
-/// Grund der Hinweisleiste bei einem offenen Ersatz ohne Fehlschlag (ledger-f8bjm, ynab-sync-hvgyk), derselbe Satz
-/// wie `replacementPendingAfterYnabReason` auf dem Server.
-let replacementPendingAfterYnabText =
-    "Die Aufteilung ist nicht abgeschlossen. Verwerfen, Löschen und Wiederherstellen gehen deshalb nicht."
-
-let private replacementPending (entry: LedgerEntryView) : bool =
-    entry.SplitLocks |> Option.exists (fun l -> l.ReplacementPending)
-
-/// Welchen Hinweis trägt die Buchung? Ein Befehlsfehler hat Vorrang, danach der offene
-/// Fehlschlag an der Buchung. Rein, wie `reviewMarkHintFor`.
-let categoryHintFor (rowState: CategoryRowState option) (entry: LedgerEntryView) : CategoryHint option =
-    match rowState, entry.CategorizationWriteBackFailure with
-    | Some (CategoryCommandFailed message), failure ->
-        Some {
-            Title = "Kategorie nicht geändert"
-            Reason = message
-            RetryLabel = failure |> Option.map (fun _ -> "Erneut senden")
-        }
-    | _, Some reason when replacementPending entry ->
-        Some { Title = categoryReplacementTitle; Reason = reason; RetryLabel = Some "Erneut senden" }
-    | _, Some reason -> Some { Title = categoryHintTitle; Reason = reason; RetryLabel = Some "Erneut senden" }
-    // ledger-f8bjm: ein offener Ersatz ohne Fehlschlag; "Erneut senden" schickt nur das POST.
-    | _, None when replacementPending entry ->
-        Some { Title = categoryReplacementTitle; Reason = replacementPendingAfterYnabText; RetryLabel = Some "Erneut senden" }
-    | _, None -> None
+/// Welchen Hinweis trägt die Buchung? Nur ein Befehlsfehler. Rein, wie `reviewMarkHintFor`.
+let categoryHintFor (rowState: CategoryRowState option) (_: LedgerEntryView) : CategoryHint option =
+    match rowState with
+    | Some (CategoryCommandFailed message) -> Some { Title = "Kategorie nicht geändert"; Reason = message }
+    | _ -> None
 
 // ============================================
 // Bestätigung am Feld im Detail (ledger-p5y9s, Regel R3 Platz 1, ADR 0098)
@@ -791,37 +741,27 @@ let restoredNotInYnabNoteFor (hintTitle: string) (entryId: Guid) (field: DetailN
 // ============================================
 
 /// Der Zustand der Flag-Aktion einer Buchung, solange ein Aufruf läuft oder der Befehl selbst
-/// scheiterte. Ein offener Fehlschlag beim Zurückschreiben nach YNAB steht an der Buchung
-/// (`FlagWriteBackFailure`), nicht hier.
+/// scheiterte.
 type FlagRowState =
-    /// Der Befehl (Zuweisen, Zurücknehmen, Rückgängig oder Erneut senden) ist unterwegs.
+    /// Der Befehl (Zuweisen, Zurücknehmen oder Rückgängig) ist unterwegs.
     | FlagSending
     /// Der Befehl selbst scheiterte (unbekannte Buchung oder eine, die nicht mehr zählt, Netz
     /// zum eigenen Server). Das Flag blieb unverändert.
     | FlagCommandFailed of message: string
 
-/// Der Hinweis "Flag nicht in YNAB" im Detail (Muster `CategoryHint`).
+/// Der Hinweis im Detail, wenn der Befehl selbst scheiterte (Muster `CategoryHint`).
 type FlagHint = {
     Title: string
     Reason: string
-    /// `None`, wenn nichts Offenes zu senden ist (der Befehl selbst scheiterte).
-    RetryLabel: string option
 }
 
 let flagHintTitle = "Flag nicht in YNAB"
 
-/// Welchen Hinweis trägt die Buchung? Ein Befehlsfehler hat Vorrang, danach der offene
-/// Fehlschlag an der Buchung. Rein, wie `categoryHintFor`.
-let flagHintFor (rowState: FlagRowState option) (entry: LedgerEntryView) : FlagHint option =
-    match rowState, entry.FlagWriteBackFailure with
-    | Some (FlagCommandFailed message), failure ->
-        Some {
-            Title = "Flag nicht geändert"
-            Reason = message
-            RetryLabel = failure |> Option.map (fun _ -> "Erneut senden")
-        }
-    | _, Some reason -> Some { Title = flagHintTitle; Reason = reason; RetryLabel = Some "Erneut senden" }
-    | _, None -> None
+/// Welchen Hinweis trägt die Buchung? Nur ein Befehlsfehler. Rein, wie `categoryHintFor`.
+let flagHintFor (rowState: FlagRowState option) (_: LedgerEntryView) : FlagHint option =
+    match rowState with
+    | Some (FlagCommandFailed message) -> Some { Title = "Flag nicht geändert"; Reason = message }
+    | _ -> None
 
 /// Die Aktion „Lena fragen“ in der Knopfzeile des Details (ADR 0056, Punkt 2, ledger-zfj78): "Lena fragen" bei einer Buchung
 /// ohne Flag oder mit einem anderen, "Rückfrage zurücknehmen" bei *Rückfrage Lena*.
@@ -916,10 +856,9 @@ let lenaFlagNote
 // ============================================
 
 /// Der Zustand der Memo-Aktion einer Buchung, solange ein Aufruf läuft oder der Befehl selbst
-/// scheiterte. Ein offener Fehlschlag beim Zurückschreiben nach YNAB steht an der Buchung
-/// (`MemoWriteBackFailure`), nicht hier.
+/// scheiterte.
 type MemoRowState =
-    /// Der Befehl (Speichern, Rückgängig oder Erneut senden) ist unterwegs.
+    /// Der Befehl (Speichern oder Rückgängig) ist unterwegs.
     | MemoSending
     /// Der Befehl selbst scheiterte (unbekannte Buchung oder eine, die nicht mehr zählt, zu langes
     /// Memo, Netz zum eigenen Server). Das Memo blieb unverändert.
@@ -931,28 +870,19 @@ type MemoEdit = {
     MemoDraft: string
 }
 
-/// Der Hinweis "Memo nicht in YNAB" im Detail (Muster `FlagHint`).
+/// Der Hinweis im Detail, wenn der Befehl selbst scheiterte (Muster `FlagHint`).
 type MemoHint = {
     Title: string
     Reason: string
-    /// `None`, wenn nichts Offenes zu senden ist (der Befehl selbst scheiterte).
-    RetryLabel: string option
 }
 
 let memoHintTitle = "Memo nicht in YNAB"
 
-/// Welchen Hinweis trägt die Buchung? Ein Befehlsfehler hat Vorrang, danach der offene
-/// Fehlschlag an der Buchung. Rein, wie `flagHintFor`.
-let memoHintFor (rowState: MemoRowState option) (entry: LedgerEntryView) : MemoHint option =
-    match rowState, entry.MemoWriteBackFailure with
-    | Some (MemoCommandFailed message), failure ->
-        Some {
-            Title = "Memo nicht geändert"
-            Reason = message
-            RetryLabel = failure |> Option.map (fun _ -> "Erneut senden")
-        }
-    | _, Some reason -> Some { Title = memoHintTitle; Reason = reason; RetryLabel = Some "Erneut senden" }
-    | _, None -> None
+/// Welchen Hinweis trägt die Buchung? Nur ein Befehlsfehler. Rein, wie `categoryHintFor`.
+let memoHintFor (rowState: MemoRowState option) (_: LedgerEntryView) : MemoHint option =
+    match rowState with
+    | Some (MemoCommandFailed message) -> Some { Title = "Memo nicht geändert"; Reason = message }
+    | _ -> None
 
 /// Das Memo der Buchung als Text im Eingabefeld und in der Zeile: Leerraum zählt als "kein Memo".
 let memoTextOf (entry: LedgerEntryView) : string option = memoKey entry.Memo
@@ -1010,8 +940,7 @@ let memoRestoredToastText : string = "Memo zurückgesetzt"
 // ============================================
 
 /// Der Zustand der Betrags-Aktion einer Buchung, solange ein Aufruf läuft oder der Befehl selbst
-/// scheiterte. Ein offener Fehlschlag beim Zurückschreiben nach YNAB steht an der Buchung
-/// (`AmountWriteBackFailure`), nicht hier.
+/// scheiterte.
 type AmountRowState =
     | AmountSending
     | AmountCommandFailed of message: string
@@ -1026,30 +955,22 @@ type AmountEdit = {
     AmountFieldError: string option
 }
 
-/// Der Hinweis "Betrag nicht in YNAB" im Detail (Muster `MemoHint`).
+/// Der Hinweis im Detail, wenn der Befehl selbst scheiterte (Muster `MemoHint`).
 type AmountHint = {
     Title: string
     Reason: string
-    RetryLabel: string option
 }
 
 let amountHintTitle = "Betrag nicht in YNAB"
 
-/// Welchen Hinweis trägt die Buchung? Ein Befehlsfehler hat Vorrang, danach der offene
-/// Fehlschlag an der Buchung. Rein, wie `memoHintFor`.
-let amountHintFor (rowState: AmountRowState option) (entry: LedgerEntryView) : AmountHint option =
-    match rowState, entry.AmountWriteBackFailure with
-    | Some (AmountCommandFailed message), failure ->
-        Some {
-            Title = "Betrag nicht geändert"
-            Reason = message
-            RetryLabel = failure |> Option.map (fun _ -> "Erneut senden")
-        }
-    | _, Some reason -> Some { Title = amountHintTitle; Reason = reason; RetryLabel = Some "Erneut senden" }
-    | _, None -> None
+/// Welchen Hinweis trägt die Buchung? Nur ein Befehlsfehler. Rein, wie `categoryHintFor`.
+let amountHintFor (rowState: AmountRowState option) (_: LedgerEntryView) : AmountHint option =
+    match rowState with
+    | Some (AmountCommandFailed message) -> Some { Title = "Betrag nicht geändert"; Reason = message }
+    | _ -> None
 
 /// Warum der Betrag kein Knopf ist (ADR 0092 Punkt 3 und 4), oder `None`: der Grund aus dem
-/// Lesepfad (gelöscht, abgeglichen, noch nicht in YNAB, Übertrag, Split mit Übertrags-Zeile), bei
+/// Lesepfad (gelöscht, abgeglichen, Übertrag, Split mit Übertrags-Zeile), bei
 /// einer aufgeteilten Buchung zusätzlich die Sperre ihrer Zeilen (Tracking-Konto, fremde
 /// `import_id`): der Betrag geht dort nur mit einer neuen Aufteilung. Rein, wie `categoryLockFor`.
 let amountLockFor (entry: LedgerEntryView) : string option =
@@ -1130,8 +1051,7 @@ let amountRestoredToastText : string = "Betrag zurückgesetzt"
 // ============================================
 
 /// Der Zustand der Payee-Aktion einer Buchung, solange ein Aufruf läuft oder der Befehl selbst
-/// scheiterte. Ein offener Fehlschlag beim Zurückschreiben nach YNAB steht an der Buchung
-/// (`PayeeWriteBackFailure`), nicht hier.
+/// scheiterte.
 type PayeeRowState =
     | PayeeSending
     | PayeeCommandFailed of message: string
@@ -1143,30 +1063,14 @@ type PayeeEdit = {
     PayeeFieldError: string option
 }
 
-/// Der Hinweis "Payee nicht in YNAB" im Detail (Muster `MemoHint`).
-type PayeeHint = {
-    Title: string
-    Reason: string
-    RetryLabel: string option
-}
-
 let payeeHintTitle = "Payee nicht in YNAB"
-
-/// Welchen Hinweis trägt die Buchung? Ein Befehlsfehler beim erneuten Senden hat Vorrang, danach
-/// der offene Fehlschlag an der Buchung. Rein, wie `memoHintFor`.
-let payeeHintFor (rowState: PayeeRowState option) (entry: LedgerEntryView) : PayeeHint option =
-    match rowState, entry.PayeeWriteBackFailure with
-    | Some (PayeeCommandFailed message), Some _ ->
-        Some { Title = payeeHintTitle; Reason = message; RetryLabel = Some "Erneut senden" }
-    | _, Some reason -> Some { Title = payeeHintTitle; Reason = reason; RetryLabel = Some "Erneut senden" }
-    | _, None -> None
 
 /// Warum sich der Payee nicht ändern lässt, oder `None` (dieselbe Regel wie der Befehl:
 /// zuerst die wartende Buchung, ADR 0093 Punkt 6, dann `Shared.Domain.payeeLockReason`).
 let payeeLockFor (entry: LedgerEntryView) : string option =
     match heldLockReason entry with
     | Some reason -> Some reason
-    | None -> payeeLockReason entry.Removal entry.AwaitsYnab entry.IsTransfer
+    | None -> payeeLockReason entry.Removal entry.IsTransfer
 
 /// Die Beschriftung des Pfeils an der Payee-Zeile (Screenreader und Tooltip).
 let payeeEditLabel = "Payee ändern"
@@ -1871,9 +1775,8 @@ let reviewMemoToastText (current: string option) : string =
     | Some _ -> "Memo gespeichert"
     | None -> "Memo entfernt"
 
-let reviewConfirmedNewText = "Als neu übernommen, geht nach YNAB"
-/// „Ist neu“ ohne YNAB-Ziel (`WrittenInBbOnly`, banking-import-m7b3z): nichts geht nach YNAB.
-let reviewConfirmedNewInBbText = "Als neu übernommen"
+/// Der Toast nach „Ist neu“ außerhalb des Durchgehens (banking-import-m7b3z).
+let reviewConfirmedNewText = "Als neu übernommen"
 /// Der Toast nach „Verwerfen“ außerhalb des Durchgehens.
 let reviewDiscardedInBbText = "Verworfen"
 let reviewRestoredText = "Steht wieder zur Entscheidung"
@@ -2192,10 +2095,6 @@ type Model = {
     /// Der Zustand der Prüfvermerk-Schaltfläche je Buchung (ledger-r777c): läuft ein
     /// Aufruf oder scheiterte der Befehl. Zeilen ohne Eintrag sind im Ruhezustand.
     ReviewMarkRows: Map<Guid, ReviewMarkRowState>
-
-    /// Der Sende-Zustand von "Erneut senden" am Hinweis "Noch nicht in YNAB" je Buchung
-    /// (ledger-cks06). Zeilen ohne Eintrag sind im Ruhezustand.
-    PushRetryRows: Map<Guid, PushRetryRowState>
 
     /// Buchungen, die eine Wisch-Geste aus der Liste genommen hat (Chip "Zu prüfen"),
     /// samt ihrem Platz in der Liste (ledger-th36h). "Rückgängig" setzt sie dorthin
@@ -2711,7 +2610,7 @@ let categoryBatchSkippedCount (outcome: Shared.Domain.CategoryBatchOutcome) : in
 /// (ledger-k2p9w), jedes Wort einmal. Ziel gleich Ist heißt "schon dort".
 let categoryBatchSkipReasons (outcome: Shared.Domain.CategoryBatchOutcome) : string list =
     let has reason = List.contains reason outcome.Skipped
-    [ if has Shared.Domain.SkipSplit || has Shared.Domain.SkipSplitNotAdjusted then "Split"
+    [ if has Shared.Domain.SkipSplit then "Split"
       if has Shared.Domain.SkipTransfer then "Übertrag"
       yield!
           Shared.Domain.allRemovalViews
@@ -3095,10 +2994,6 @@ type Msg =
     | StartUndoMemo of Guid * string option
     | RunUndoMemo of Guid * string option
     | MemoRestored of Guid * Result<MemoOutcome, string>
-    /// "Erneut senden" an der Hinweisleiste "Memo nicht in YNAB".
-    | StartRetryMemo of Guid
-    | RunRetryMemo of Guid
-    | MemoRetried of Guid * Result<MemoWriteBack, string>
 
     // ============================================
     // Betrag bearbeiten im Detail (ledger-m7mye, ADR 0092)
@@ -3120,10 +3015,6 @@ type Msg =
     | StartUndoAmount of Guid * decimal
     | RunUndoAmount of Guid * decimal
     | AmountRestored of Guid * Result<AmountOutcome, string>
-    /// "Erneut senden" an der Hinweisleiste "Betrag nicht in YNAB".
-    | StartRetryAmount of Guid
-    | RunRetryAmount of Guid
-    | AmountRetried of Guid * Result<AmountWriteBack, string>
 
     // ============================================
     // Payee ändern im Detail (ledger-fxt09)
@@ -3148,10 +3039,6 @@ type Msg =
     | StartUndoPayee of Guid * string option
     | RunUndoPayee of Guid * string option
     | PayeeRestored of Guid * Result<PayeeOutcome, string>
-    /// "Erneut senden" an der Hinweisleiste "Payee nicht in YNAB".
-    | StartRetryPayee of Guid
-    | RunRetryPayee of Guid
-    | PayeeRetried of Guid * Result<PayeeWriteBack, string>
     /// Speichern im Split-Editor nach dem Sheet "Betrag": Betrag und Zeilen zusammen.
     | RunSaveSplitsWithAmount of Guid * TransactionSplit list * Money
     | SplitsWithAmountSaved of Guid * TransactionSplit list * Money * Result<CategoryChangeOutcome, string>
@@ -3253,14 +3140,6 @@ type Msg =
     | StartSetReviewMark of Guid * ReviewMarkTarget
     | RunSetReviewMark of Guid * ReviewMarkTarget
     | ReviewMarkSet of Guid * ReviewMarkTarget * Result<ReviewMarkOutcome, string>
-    /// Klick auf "Erneut senden" am Hinweis "Prüfvermerk nicht in YNAB".
-    | StartRetryReviewMark of Guid
-    | RunRetryReviewMark of Guid
-    | ReviewMarkRetried of Guid * Result<ReviewMarkWriteBack, string>
-    /// Klick auf "Erneut senden" am Hinweis "Noch nicht in YNAB" (ledger-cks06).
-    | StartRetryPush of Guid
-    | RunRetryPush of Guid
-    | PushRetried of Guid * Result<PushToYnabWriteBack, string>
 
     // ============================================
     // Wisch nach rechts: geprüft, mit Rückgängig (ledger-th36h)
@@ -3302,8 +3181,6 @@ type Msg =
     | StartSetEntryTransfer of Guid * YnabAccountId * undo: bool
     | RunSetEntryTransfer of Guid * YnabAccountId * undo: bool
     | EntryTransferSet of Guid * YnabAccountId * undo: bool * Result<CategoryChangeOutcome, string>
-    /// "Erneut senden" an der Hinweisleiste "Kategorie nicht in YNAB".
-    | StartRetryCategorization of Guid
 
     // ============================================
     // Split-Editor im Detail (ledger-pafkp, ADR 0058)
@@ -3399,8 +3276,6 @@ type Msg =
     | RouteEntryLoaded of Guid * Result<LedgerEntryView option, string>
     /// Die Route wurde verlassen: die Buchung bleibt beim nächsten Besuch nicht offen.
     | LeaveRouteEntry of RouteLeftFor
-    | RunRetryCategorization of Guid
-    | CategorizationRetried of Guid * Result<CategoryWriteBack, string>
 
     // ============================================
     // Lena fragen im Detail (ledger-xfjcp, ADR 0056)
@@ -3432,10 +3307,6 @@ type Msg =
     | StartUndoFlag of Guid * FlagState
     | RunUndoFlag of Guid * FlagState
     | FlagRestored of Guid * FlagState * Result<FlagOutcome, string>
-    /// "Erneut senden" an der Hinweisleiste "Flag nicht in YNAB".
-    | StartRetryFlag of Guid
-    | RunRetryFlag of Guid
-    | FlagRetried of Guid * Result<FlagWriteBack, string>
     /// Die Karte "Budget nach dem Wechsel" läuft ab (nur die mit dieser Version).
     | CategoryCardExpired of version: int
     /// Das Leuchten des Felds der Bestätigung mit dieser Nummer ist vorbei (ledger-p5y9s).

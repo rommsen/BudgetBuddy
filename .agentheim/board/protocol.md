@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 03:53 -- Task verified and completed: ledger-cmd1j - "YNAB-Rückbau 3b: Kassenbuch ohne YNAB. Push, Rückschreibung, „Erneut senden“, „wartet auf YNAB“ und Weichen mit YNAB-Ziel entfernen, die Wege ohne Ziel werden der einzige Weg"
+
+**Type:** Work / Task completion
+**Task:** ledger-cmd1j - "YNAB-Rückbau 3b: Kassenbuch ohne YNAB. Push, Rückschreibung, „Erneut senden“, „wartet auf YNAB“ und Weichen mit YNAB-Ziel entfernen, die Wege ohne Ziel werden der einzige Weg"
+**Summary:** Kassenbuch ohne YNAB: Push, Rückschreibung, Erneut senden, wartet auf YNAB und Weichen mit YNAB-Ziel entfernt, acht Endpoints und neun LedgerEntryView-Felder weg, Bob-Port verengt; Push- und Rückschreibe-Ereignisse per Replay-Test lesbar, alte Fehlschläge ohne Hinweis und Sperre
+**Duration:** ca. 1h20m
+**Verification:** PASS (iteration 2; 1 FAIL wegen falscher Aufrufer in der ledger-README)
+**Files changed:** 100
+**Tests added:** 12
+**ADRs written:** none
+
+---
+
+## 2026-12-20 03:48 -- Verification failed: ledger-cmd1j - Kassenbuch ohne YNAB
+
+**Type:** Work / Verification failure
+**Task:** ledger-cmd1j - Kassenbuch ohne YNAB
+**Iteration:** 1 of 3
+**Reasons:** ledger-README nennt den Ketten-Rücktest als Leser von loadEntriesNotLinkedToYnab, in der Produktion liest die Kette ab dem Anker; Doc-Kommentare der LedgerApi beschreiben Push (Conductor zieht nach)
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker (nur RESULT-Block)
+
+---
+
 ## 2026-12-20 02:28 -- Batch started: [ledger-cmd1j]
 
 **Type:** Work / Batch start

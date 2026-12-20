@@ -48,16 +48,9 @@ let private entryOf (n: int) : LedgerEntryView =
       Flag = NoFlag
       IsTransfer = false
       TransferAccountId = None
-      ReviewMarkWriteBackFailure = None
-      CategorizationWriteBackFailure = None
-      FlagWriteBackFailure = None
-      MemoWriteBackFailure = None
-      AmountWriteBackFailure = None
       AmountLockReason = None
-      PayeeWriteBackFailure = None
-      LinkedToYnab = true
-      AwaitsYnab = false
-      PushToYnabFailure = None; SplitLocks = None; ExternalLinks = []
+      SplitLocks = None
+      ExternalLinks = []
       PossibleDuplicate = None; CategoryFromOrderId = false; ReplacedCounterpartDate = None }
 
 let private idOf (n: int) = (entryOf n).Id
@@ -305,25 +298,6 @@ let changeTests =
             let next, _, _ = update (StartSetEntryCategory (idOf 1, Some (catId 2))) model
             Expect.isNone next.CategoryCard "nächste Änderung"
 
-        testCase "Schlägt der Versand nach YNAB fehl, bleibt die Kategorie, die Zeile trägt den Grund und das Feld warnt gelb" <| fun () ->
-            let model, _, external =
-                update (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed (Some lebensmittel) (CategorySendFailed "HTTP 500")))) (defaultModel ())
-            let row = rowOf 1 model
-            Expect.equal row.CategoryId (Some (catGuid 3)) "Kategorie bleibt in BB"
-            Expect.equal row.CategorizationWriteBackFailure (Some "HTTP 500") "Fehlschlag an der Zeile"
-            Expect.equal external NoOp "kein Toast"
-            match model.DetailNote with
-            | Some note ->
-                Expect.equal (note.Tone, note.Text) (FeedbackWarning, "Geändert, nicht in YNAB: HTTP 500") "gelb am Feld"
-                Expect.equal note.Undo (Some (UndoCategory (idOf 1, Some lebensmittel))) "mit Rückgängig"
-            | None -> failtest "Warnung am Feld erwartet"
-            match categoryHintFor None row with
-            | Some hint ->
-                Expect.equal hint.Title "Kategorie nicht in YNAB" "Titel"
-                Expect.equal hint.Reason "HTTP 500" "Grund"
-                Expect.equal hint.RetryLabel (Some "Erneut senden") "Knopf"
-            | None -> failtest "Hinweis erwartet"
-
         testCase "Ein Befehlsfehler lässt die Kategorie stehen und steht rot unter dem Feld, ohne Toast" <| fun () ->
             let model, _, external = update (EntryCategorySet (idOf 1, Some (catId 3), Error "nicht erreichbar")) (defaultModel ())
             Expect.equal (rowOf 1 model).CategoryId (Some (catGuid 1)) "unverändert"
@@ -347,7 +321,7 @@ let changeTests =
 
 [<Tests>]
 let undoTests =
-    testList "Kategorie im Detail: Rückgängig und Erneut senden (ledger-sfab0)" [
+    testList "Kategorie im Detail: Rückgängig (ledger-sfab0)" [
 
         testCase "toastActionMsg übersetzt UndoCategory in StartUndoCategory mit dem alten Stand" <| fun () ->
             match State.toastActionMsg (UndoCategory (idOf 1, Some lebensmittel)) with
@@ -395,43 +369,15 @@ let undoTests =
             Expect.isNone closed.DetailNote "kein Feld"
             Expect.equal closedExternal (ShowToast ("Kategorie zurückgesetzt: ohne Kategorie", ToastSuccess)) "Detail zu: Leiste wie bisher"
 
-        testCase "Erneut senden ruft retryCategorizationWriteBack und räumt den Fehlschlag bei CategorySent" <| fun () ->
-            let failing = { entryOf 1 with CategorizationWriteBackFailure = Some "HTTP 500" }
-            let started, sent, _ = run (StartRetryCategorization (idOf 1)) (modelWith [ failing; entryOf 2 ])
-            Expect.equal (started.CategoryRows |> Map.tryFind (idOf 1)) (Some CategorySending) "sendet"
-            Expect.equal sent [ RunRetryCategorization (idOf 1) ] "ein Aufruf"
-            let sentOk, _, external = update (CategorizationRetried (idOf 1, Ok CategorySent)) started
-            Expect.isNone (rowOf 1 sentOk).CategorizationWriteBackFailure "Fehlschlag weg"
-            Expect.isFalse (sentOk.CategoryRows |> Map.containsKey (idOf 1)) "Zeilenzustand weg"
-            Expect.equal external NoOp "kein Toast"
-            let again, _, warn = update (CategorizationRetried (idOf 1, Ok (CategorySendFailed "noch immer"))) started
-            Expect.equal (rowOf 1 again).CategorizationWriteBackFailure (Some "noch immer") "neuer Grund"
-            // ledger-p5y9s (Zeile 2707): die Hinweisleiste im offenen Detail zeigt den neuen Grund, keine Meldung.
-            Expect.equal warn NoOp "im offenen Detail keine Meldung"
-            let _, _, closedWarn = update (CategorizationRetried (idOf 1, Ok (CategorySendFailed "noch immer"))) { started with DetailFor = None }
-            match closedWarn with
-            | ShowToast (_, ToastWarning) -> ()
-            | other -> failtestf "Warnung erwartet: %A" other
-            let broken, _, _ = update (CategorizationRetried (idOf 1, Error "Netz")) started
-            Expect.equal (broken.CategoryRows |> Map.tryFind (idOf 1)) (Some (CategoryCommandFailed "Netz")) "Befehlsfehler"
-            Expect.equal (rowOf 1 broken).CategorizationWriteBackFailure (Some "HTTP 500") "offener Fehlschlag bleibt"
-
-        testCase "Die Hinweisleiste nennt Grund und Knopf, auch nach dem Neuladen ohne Zeilenzustand, und der Knopf sendet erneut" <| fun () ->
-            let failing = { entryOf 1 with CategorizationWriteBackFailure = Some "HTTP 500" }
-            let notice = Components.Ledger.View.detailNoticeWithCategory None None NotAsked failing
-            match notice with
+        testCase "Die Hinweisleiste nennt nach einem gescheiterten Befehl Titel und Grund, der Prüfvermerk hat Vorrang" <| fun () ->
+            let failedRow = Some (CategoryCommandFailed "nicht erreichbar")
+            match Components.Ledger.View.detailNoticeWithCategory None failedRow NotAsked (entryOf 1) with
             | Some (Components.Ledger.View.CategoryNotice hint) ->
-                Expect.equal hint.Reason "HTTP 500" "Grund"
-                Expect.equal hint.RetryLabel (Some "Erneut senden") "Knopf"
-                Expect.equal
-                    (Components.Ledger.View.detailNoticeActionMsg failing.Id (Components.Ledger.View.CategoryNotice hint))
-                    (Some (StartRetryCategorization failing.Id))
-                    "Knopf ruft den Neuversand"
+                Expect.equal (hint.Title, hint.Reason) ("Kategorie nicht geändert", "nicht erreichbar") "Titel und Grund"
             | other -> failtestf "Hinweis erwartet: %A" other
-            Expect.isNone (Components.Ledger.View.detailNoticeWithCategory None None NotAsked (entryOf 1)) "ohne Fehlschlag keine Leiste"
+            Expect.isNone (Components.Ledger.View.detailNoticeWithCategory None None NotAsked (entryOf 1)) "ohne Befehlsfehler keine Leiste"
             // Der Prüfvermerk-Hinweis behält den Vorrang (höchstens eine Leiste).
-            let both = { failing with ReviewMarkWriteBackFailure = Some "Prüfvermerk" }
-            match Components.Ledger.View.detailNoticeWithCategory None None NotAsked both with
+            match Components.Ledger.View.detailNoticeWithCategory (Some (ReviewMarkCommandFailed "Prüfvermerk")) failedRow NotAsked (entryOf 1) with
             | Some (Components.Ledger.View.ReviewMarkNotice _) -> ()
             | other -> failtestf "Vorrang des Prüfvermerks: %A" other
     ]
@@ -780,17 +726,6 @@ let transferClientTests =
                 Expect.equal note.Undo (Some (UndoCategory (idOf 1, Some lebensmittel))) "Rückgängig setzt die Kategorie zurück"
                 Expect.equal note.BarAction "Übertrag auf Tagesgeld ING" "Leiste nach dem Schließen"
             | None -> failtest "Bestätigung am Feld erwartet"
-
-        testCase "ein gescheiterter Push bleibt sichtbar: Fehlschlag an der Zeile, gelb am Feld, kein Toast" <| fun () ->
-            let account = YnabAccountId targetId
-            let model, _, external =
-                run (EntryTransferSet (idOf 1, account, false, Ok (transferOutcome (Some lebensmittel) None (CategorySendFailed "Timeout")))) (withTargets (defaultModel ()))
-            Expect.equal (rowOf 1 model).CategorizationWriteBackFailure (Some "Timeout") "Fehlschlag an der Zeile"
-            Expect.equal external NoOp "kein Toast"
-            Expect.equal
-                (model.DetailNote |> Option.map (fun n -> n.Tone, n.Text))
-                (Some (FeedbackWarning, "Gegenbuchung angelegt, nicht in YNAB: Timeout"))
-                "gelb am Feld"
 
         testCase "zurück auf eine Kategorie: Rückgängig macht wieder den Übertrag, die Zeile ist kein Übertrag mehr" <| fun () ->
             let transfer =

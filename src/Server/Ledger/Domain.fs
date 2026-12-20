@@ -175,16 +175,16 @@ type EntryRemoval =
     /// `TransferCounterpartRemovedInBb`: BB hat die Seite mit ihrem Partner weggenommen.
     | CounterpartRemovedInBb of TransferCounterpartRemovalReason
 
-/// Wie BB den Grund nennt (ledger-k2p9w): eine vom Spiegel gesehene Löschung heißt „in YNAB gelöscht“, bis Roman auf
-/// „ohne YNAB“ umgeschaltet hat (`without_ynab_since`, ADR 0112), danach „gelöscht“. Eine mit weggenommene Gegenbuchung
-/// heißt wie ihr Partner. Rein, der Schalter kommt als Parameter.
-let removalShown (withoutYnab: bool) (removal: EntryRemoval) : EntryRemovalView =
+/// Wie BB den Grund nennt (ledger-k2p9w): eine vom Spiegel gesehene Löschung heißt „gelöscht“ (bis ledger-cmd1j hieß sie
+/// vor dem Umschalten auf „ohne YNAB“ „in YNAB gelöscht“; seit dem 14.12.2026 ist umgeschaltet, ADR 0119). Eine mit
+/// weggenommene Gegenbuchung heißt wie ihr Partner. Rein.
+let removalShown (removal: EntryRemoval) : EntryRemovalView =
     match removal with
     | DeletedInBb -> RemovedDeleted
     | DiscardedInBb -> RemovedDiscarded
     | DiscardedAsDuplicateInBb -> RemovedAsDuplicate
     | MergedIntoOtherInYnab -> RemovedMerged
-    | DeletionObservedInYnab -> if withoutYnab then RemovedDeleted else RemovedInYnab
+    | DeletionObservedInYnab -> RemovedDeleted
     | CounterpartRemovedInBb PartnerDeleted -> RemovedDeleted
     | CounterpartRemovedInBb PartnerDiscarded -> RemovedDiscarded
     | CounterpartRemovedInBb TransferCleared -> RemovedTransferCleared
@@ -192,8 +192,8 @@ let removalShown (withoutYnab: bool) (removal: EntryRemoval) : EntryRemovalView 
 
 /// Der Ablehnungssatz eines schreibenden Befehls für eine Buchung, die nicht mehr zählt, mit dem Wort ihres Grunds
 /// (`Shared.Domain.removedRefusalText`). Rein.
-let removedRefusal (withoutYnab: bool) (removal: EntryRemoval) : string =
-    removedRefusalText (removalShown withoutYnab removal)
+let removedRefusal (removal: EntryRemoval) : string =
+    removedRefusalText (removalShown removal)
 
 type Entry = {
     Id: EntryId
@@ -1301,16 +1301,6 @@ let wholeTransferPartnerEvenIfDeleted (entry: Entry) (partner: Entry option) : E
 let wholeTransferPartner (entry: Entry) (partner: Entry option) : Entry option =
     wholeTransferPartnerEvenIfDeleted entry partner |> Option.filter (fun p -> p.Removal.IsNone)
 
-/// Betrifft der offene Kategorie-Fehlschlag einen Übertrag (ledger-qvjvs, Review ledger-g6x1m)? Ja, wenn YNAB laut
-/// Baseline einen Übertrag hat, wenn BB den Payee vor einem in BB gesetzten Übertrag kennt, oder wenn die Buchung in BB
-/// ein Übertrag zwischen Budget-Konten ist (mit Ziel, ohne Kategorie, ohne Split). Der letzte Fall deckt den in BB
-/// gesetzten Übertrag an einer Buchung ohne Payee: dort bleiben die ersten beiden leer. Ein Übertrag ins Tracking-Konto
-/// trägt eine Kategorie und bleibt beim Kategorie-Vergleich. „Erneut senden“ und `observe` fragen beide hier. Rein.
-let categorizationFailureConcernsTransfer (failure: CategorizationWriteBackFailure) (entry: Entry) : bool =
-    failure.BaselineTransferAccountId.IsSome
-    || entry.PayeeBeforeTransfer.IsSome
-    || (entry.TransferAccountId.IsSome && entry.Category.IsNone && List.isEmpty entry.Splits)
-
 /// Ist die Buchung ein Bankimport (Comdirect oder ING)? An ihren Verknüpfungen erkannt (ADR 0015, ADR 0102). Rein.
 let isBankImport (links: EntryLink list) : bool =
     links |> List.exists (fun l -> l.System = ComdirectSystem || l.System = IngSystem)
@@ -2085,7 +2075,7 @@ let recordImportPush
     // "Aufgeteilt" eine Kategorie wählen; `categorizeTransaction` setzt dann `CategoryId`,
     // lässt `Splits` aber stehen (`src/Server/Api.fs`). Ein Review-Schritt kann also
     // Kategorie UND mindestens zwei Split-Zeilen zugleich tragen. `buildTransactionRequest`
-    // (bis banking-import-h71zn in `YnabClient.fs`) sandte in diesem Fall nur die Splits, nie eine `category_id` auf
+    // (bis banking-import-h71zn im YNAB-Client) sandte in diesem Fall nur die Splits, nie eine `category_id` auf
     // der Buchung selbst. Dieselbe Regel gilt hier, sonst lehnt `apply`s Kategorie/Splits-
     // Ausschluss (ADR 0006/0019) das Ereignis ab (Verifier-Fund, Iteration 3).
     let resolveCategoryVsSplits (category: CategoryRef option) (splits: TransactionSplit list) =
@@ -2152,16 +2142,6 @@ let recordImportPush
 /// Actor und Körper des ersten Ereignisses einer Buchung, ihre Herkunft. `None` ohne Ereignis. Rein.
 let originOf (events: LedgerEvent list) : (Actor * LedgerEventBody) option =
     events |> List.tryHead |> Option.map (fun e -> e.Actor, e.Body)
-
-/// Ist die Buchung in BB erfasst (Quick Add, Bob, Neue Buchung, jeder Actor)? Ja, wenn ihr erstes
-/// Ereignis `CashExpenseAdded` ist (`originOf`). Eine erfasste Buchung geht beim ersten Push und beim
-/// Erneut senden ohne `import_id` an YNAB, weil YNAB jede Buchung mit `import_id` wie einen
-/// Bankimport gegen Handbuchungen abgleicht. Ersatz und Wiederherstellen gehen mit Ersatz-`import_id`
-/// (`replacementBaseImportId`). Rein.
-let isCapturedInBb (origin: (Actor * LedgerEventBody) option) : bool =
-    match origin with
-    | Some (_, CashExpenseAdded _) -> true
-    | _ -> false
 
 let private splitTargetIdentity (target: SplitTarget) : SplitTarget =
     match target with

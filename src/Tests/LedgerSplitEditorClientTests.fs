@@ -47,16 +47,7 @@ let private entryOf (n: int) : LedgerEntryView =
       Flag = NoFlag
       IsTransfer = false
       TransferAccountId = None
-      ReviewMarkWriteBackFailure = None
-      CategorizationWriteBackFailure = None
-      FlagWriteBackFailure = None
-      MemoWriteBackFailure = None
-      AmountWriteBackFailure = None
       AmountLockReason = None
-      PayeeWriteBackFailure = None
-      LinkedToYnab = true
-      AwaitsYnab = false
-      PushToYnabFailure = None
       SplitLocks = unlocked
       ExternalLinks = []
       PossibleDuplicate = None; CategoryFromOrderId = false; ReplacedCounterpartDate = None }
@@ -78,7 +69,7 @@ let private splitEntry (n: int) : LedgerEntryView =
         SplitCategoryGroupNames = Map.ofList [ catGuid 2, "Wohnen"; catGuid 1, "Alltag" ] }
 
 let private locks (split: string option) (change: string option) : SplitLocks option =
-    Some { CannotSplitReason = split; CannotChangeReason = change; ReplacementPending = false }
+    Some { CannotSplitReason = split; CannotChangeReason = change }
 
 let private modelWith (rows: LedgerEntryView list) : Model =
     let model, _ = Components.Ledger.State.init ()
@@ -374,56 +365,6 @@ let lockTests =
                 (Components.Ledger.View.categoryArrowMsg model (splitEntry 1))
                 (Some (OpenSplitEditor (idOf 1)))
                 "Pfeil öffnet den Editor"
-
-        testCase "die Hinweisleiste nennt für Neuanlage offen einen eigenen Text und Erneut senden" <| fun () ->
-            let pending =
-                { entryOf 1 with
-                    CategorizationWriteBackFailure = Some "YNAB nicht erreichbar"
-                    SplitLocks = Some { CannotSplitReason = None; CannotChangeReason = None; ReplacementPending = true } }
-            match categoryHintFor None pending with
-            | Some hint ->
-                Expect.equal hint.Title categoryReplacementTitle "eigener Titel"
-                Expect.equal hint.Title "In YNAB gelöscht, Neuanlage offen" "Wortlaut"
-                Expect.equal hint.Reason "YNAB nicht erreichbar" "Grund"
-                Expect.equal hint.RetryLabel (Some "Erneut senden") "Knopf"
-                let notice = Components.Ledger.View.detailNoticeWithCategory None None NotAsked pending
-                Expect.equal
-                    (notice |> Option.bind (Components.Ledger.View.detailNoticeActionMsg pending.Id))
-                    (Some (StartRetryCategorization pending.Id))
-                    "Erneut senden schickt StartRetryCategorization"
-            | None -> failtest "Hinweis erwartet"
-            let plainFailure = { entryOf 1 with CategorizationWriteBackFailure = Some "HTTP 500" }
-            Expect.equal (categoryHintFor None plainFailure |> Option.map (fun h -> h.Title)) (Some categoryHintTitle) "sonst der bisherige Titel"
-            let model, sent, _ = run (StartRetryCategorization pending.Id) (modelWith [ pending; entryOf 2 ])
-            Expect.equal sent [ RunRetryCategorization pending.Id ] "genau ein Aufruf"
-            Expect.equal (model.CategoryRows |> Map.tryFind pending.Id) (Some CategorySending) "sendet"
-
-        // ledger-f8bjm: nach einem Absturz zwischen Senden und Fehlschlag meldet der Server den offenen
-        // Ersatz ohne Fehlschlag; "Erneut senden" schickt dann nur das POST, der Client bot es nicht an.
-        testCase "ein offener Ersatz ohne Fehlschlag zeigt die Hinweisleiste mit Erneut senden" <| fun () ->
-            let pending =
-                { entryOf 1 with
-                    CategorizationWriteBackFailure = None
-                    SplitLocks = Some { CannotSplitReason = None; CannotChangeReason = None; ReplacementPending = true } }
-            match categoryHintFor None pending with
-            | Some hint ->
-                Expect.equal hint.Title categoryReplacementTitle "Titel des halben Ersatzes"
-                Expect.equal
-                    hint.Reason
-                    "Die Aufteilung ist nicht abgeschlossen. Verwerfen, Löschen und Wiederherstellen gehen deshalb nicht."
-                    "Grund wie die Sperre des Servers (ohne YNAB, ynab-sync-hvgyk)"
-                Expect.equal hint.RetryLabel (Some "Erneut senden") "Knopf"
-            | None -> failtest "Hinweis erwartet"
-            let notice = Components.Ledger.View.detailNoticeWithCategory None None NotAsked pending
-            Expect.equal
-                (notice |> Option.bind (Components.Ledger.View.detailNoticeActionMsg pending.Id))
-                (Some (StartRetryCategorization pending.Id))
-                "Erneut senden schickt StartRetryCategorization"
-            let model, sent, _ = run (StartRetryCategorization pending.Id) (modelWith [ pending; entryOf 2 ])
-            Expect.equal sent [ RunRetryCategorization pending.Id ] "genau ein Aufruf"
-            // Ein gelungenes Senden beendet den offenen Ersatz, die Leiste verschwindet.
-            let after, _, _ = update (CategorizationRetried (pending.Id, Ok CategorySent)) model
-            Expect.isNone (categoryHintFor None (rowOf 1 after)) "nach dem Senden kein Hinweis mehr"
     ]
 
 // ============================================
@@ -655,21 +596,6 @@ let reducerTests =
             let model = { opened foreign with CategoryRows = Map.ofList [ idOf 1, CategorySending ] }
             let after, _, _ = update (SplitsSaved (idOf 1, [ moebel; haushalt ], Ok (changedOutcome (Some haushaltChoice) CategorySent))) model
             Expect.equal (after.DetailNote |> Option.map (fun n -> n.Text, n.Undo)) (Some ("Aufgeteilt in 2 Zeilen", None)) "nur der Text"
-
-        testCase "Fehlschlag beim Versand nach YNAB: Hinweis an der Buchung, gelb am Platz, Buchung wird neu geholt" <| fun () ->
-            let model = { opened (entryOf 1) with CategoryRows = Map.ofList [ idOf 1, CategorySending ] }
-            let after, sent, external =
-                run (SplitsSaved (idOf 1, [ moebel; haushalt ], Ok (changedOutcome (Some haushaltChoice) (CategorySendFailed "HTTP 500")))) model
-            Expect.equal (rowOf 1 after).CategorizationWriteBackFailure (Some "HTTP 500") "Grund an der Buchung"
-            Expect.contains sent (RunRefreshEntry (idOf 1)) "die Buchung wird neu geholt (Neuanlage offen?)"
-            Expect.equal external NoOp "kein Toast"
-            Expect.equal
-                (after.DetailNote |> Option.map (fun n -> n.Tone, n.Text))
-                (Some (FeedbackWarning, "Aufgeteilt in 2 Zeilen, nicht in YNAB: HTTP 500"))
-                "gelb am Platz"
-            let refreshed = { rowOf 1 after with SplitLocks = Some { CannotSplitReason = None; CannotChangeReason = None; ReplacementPending = true } }
-            let final, _, _ = update (EntryRefreshed (idOf 1, Some (rowOf 1 after), Ok (Some refreshed))) after
-            Expect.equal (rowOf 1 final).SplitLocks refreshed.SplitLocks "Neuanlage offen sichtbar"
 
         testCase "Filter-Nichttreffer: die Zeile bleibt ausgegraut an ihrem Platz, Trefferzahl und Summe gehen mit" <| fun () ->
             let filters = { noFilters with CategoryIds = Set.singleton (catGuid 1) }

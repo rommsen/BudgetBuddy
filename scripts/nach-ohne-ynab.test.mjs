@@ -38,8 +38,6 @@ const entries = Array.from({ length: 6 }, (_, n) =>
     Date: today,
     Payee: n === 0 ? "Bauhaus" : `Markt ${n}`,
     Origin: n % 2 === 0 ? "ImportedFromComdirect" : "AddedViaQuickAdd",
-    LinkedToYnab: false,
-    AwaitsYnab: false,
     CategoryId: buildCategoriesFixture()[0].Id.YnabCategoryId,
     CategoryName: "Lebensmittel",
   })
@@ -113,13 +111,6 @@ async function mockAll(page, calls) {
     const [key] = JSON.parse(r.request().postData() ?? "[]");
     return r.fulfill(json({ Ok: budgetMonth(key) }));
   });
-  // Der Client fragt die Buchungen „nicht in YNAB“ nicht (ynab-sync-km6rx): ein Aufruf zählt mit. Die Endpoints des
-  // Spiegels gibt es seit ledger-wy10y nicht mehr.
-  for (const path of ["LedgerApi/getEntriesNotInYnab"])
-    await page.route(`**/api/${path}`, (r) => {
-      calls.ynabWays.push(path);
-      r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"kein YNAB-Weg"}' });
-    });
   await page.route("**/api/BookingSettingsApi/setQuickAddAccount", (r) => {
     calls.quickAdd.push(r.request().postDataJSON());
     r.fulfill(json({ Ok: null }));
@@ -147,7 +138,7 @@ after(async () => {
 test("[flow:nach-ohne-ynab] Auf keiner Seite steht YNAB, die Konten bleiben änderbar", async () => {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   page.setDefaultTimeout(30000);
-  const calls = { unmocked: [], ynabWays: [], quickAdd: [] };
+  const calls = { unmocked: [], quickAdd: [] };
   await mockAll(page, calls);
 
   // Übersicht und Abruf-Karte: ein unsicheres Duplikat „wartet auf dich“.
@@ -210,7 +201,6 @@ test("[flow:nach-ohne-ynab] Auf keiner Seite steht YNAB, die Konten bleiben änd
   await page.waitForFunction(() => document.body.innerText.includes("Gespeichert"));
   assert.deepEqual(calls.quickAdd, [[{ YnabAccountId: IMPORT_ACCOUNT }]], "Fable.Remoting schickt die gewählte Konto-Id");
 
-  assert.deepEqual(calls.ynabWays, [], "keine Buchungen „nicht in YNAB“");
   assert.deepEqual([...new Set(calls.unmocked)], [], "jeder Aufruf ist gemockt");
   await page.close();
 });

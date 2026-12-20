@@ -33,16 +33,7 @@ let private entryOf (n: int) : LedgerEntryView =
       Flag = NoFlag
       IsTransfer = false
       TransferAccountId = None
-      ReviewMarkWriteBackFailure = None
-      CategorizationWriteBackFailure = None
-      FlagWriteBackFailure = None
-      MemoWriteBackFailure = None
-      AmountWriteBackFailure = None
       AmountLockReason = None
-      PayeeWriteBackFailure = None
-      LinkedToYnab = true
-      AwaitsYnab = false
-      PushToYnabFailure = None
       SplitLocks = None
       ExternalLinks = []
       PossibleDuplicate = None; CategoryFromOrderId = false; ReplacedCounterpartDate = None }
@@ -108,11 +99,11 @@ let amountBuildingBlockTests =
                 "Grund aus dem Lesepfad"
             let foreign =
                 { splitEntry 1 with
-                    SplitLocks = Some { CannotSplitReason = None; CannotChangeReason = Some "fremde import_id"; ReplacementPending = false } }
+                    SplitLocks = Some { CannotSplitReason = None; CannotChangeReason = Some "fremde import_id" } }
             Expect.equal (amountLockFor foreign) (Some "fremde import_id") "Zeilen lassen sich nicht ändern"
             let plainWithSplitLock =
                 { entryOf 1 with
-                    SplitLocks = Some { CannotSplitReason = Some "Tracking"; CannotChangeReason = Some "Tracking"; ReplacementPending = false } }
+                    SplitLocks = Some { CannotSplitReason = Some "Tracking"; CannotChangeReason = Some "Tracking" } }
             Expect.isNone (amountLockFor plainWithSplitLock) "die Split-Sperre gilt nur für aufgeteilte Buchungen"
 
         testCase "Vorbelegung: Richtung aus dem Vorzeichen, Betrag ohne Vorzeichen und ohne Tausenderpunkt" <| fun () ->
@@ -150,20 +141,15 @@ let amountBuildingBlockTests =
             Expect.equal (amountRequestOf -12.5m) { Amount = Some 12.5m; Direction = AmountDirectionOutflow } "Ausgabe"
             Expect.equal (amountRequestOf 7m) { Amount = Some 7m; Direction = AmountDirectionInflow } "Einnahme"
 
-        testCase "Hinweis Betrag nicht in YNAB mit Erneut senden, als Leiste im Detail" <| fun () ->
-            let failing = { entryOf 1 with AmountWriteBackFailure = Some "Keine Verbindung zu YNAB" }
-            let notice = Components.Ledger.View.detailNoticeWithAmount None None None None None NotAsked failing |> Option.get
-            match notice with
-            | Components.Ledger.View.AmountNotice (hint, false) ->
-                Expect.equal (hint.Title, hint.Reason) (amountHintTitle, "Keine Verbindung zu YNAB") "Titel und Grund"
+        testCase "Hinweis Betrag nicht geändert nach gescheitertem Befehl, als Leiste im Detail" <| fun () ->
+            let failedRow = Some (AmountCommandFailed "Abgeglichen")
+            match Components.Ledger.View.detailNoticeWithAmount None None None None failedRow NotAsked (entryOf 1) with
+            | Some (Components.Ledger.View.AmountNotice hint) ->
+                Expect.equal (hint.Title, hint.Reason) ("Betrag nicht geändert", "Abgeglichen") "Titel und Grund"
             | other -> failtest $"erwartet AmountNotice, war {other}"
-            Expect.equal
-                (Components.Ledger.View.detailNoticeActionMsg failing.Id notice)
-                (Some (StartRetryAmount failing.Id))
-                "Erneut senden"
             Expect.isNone
                 (Components.Ledger.View.detailNoticeWithAmount None None None None None NotAsked (entryOf 1))
-                "ohne Fehlschlag keine Leiste"
+                "ohne gescheiterten Befehl keine Leiste"
 
         testCase "Der Betrags-Knopf wirkt nicht, solange gesperrt oder ein Aufruf läuft" <| fun () ->
             let model = modelWith [ entryOf 1 ]
@@ -339,17 +325,6 @@ let amountReducerTests =
             Expect.equal note.Undo (Some (UndoAmount (idOf 1, -42.80m))) "Rückgängig kennt den alten Betrag"
             Expect.equal (note.BarAction, note.BarDetail) ("Betrag geändert", Some (Client.DesignSystem.Money.formatAmountText false true -45m "EUR")) "Leiste nach dem Schließen: der neue Betrag"
 
-        testCase "AmountSet mit gescheitertem Versand: Fehlschlag an der Buchung, gelb am Betrag mit Rückgängig, Betrag bleibt in BB" <| fun () ->
-            let model, _, external =
-                run (AmountSet (idOf 1, Ok (outcome -42.80m -45m (AmountSendFailed "YNAB weg")))) (modelWith [ entryOf 1 ])
-            Expect.equal (rowOf 1 model).AmountWriteBackFailure (Some "YNAB weg") "Grund"
-            Expect.equal (rowOf 1 model).Amount (eur -45m) "Betrag bleibt in BB"
-            Expect.equal external NoOp "kein Toast"
-            Expect.equal
-                (model.DetailNote |> Option.map (fun n -> n.Tone, n.Text, n.Undo))
-                (Some (FeedbackWarning, "Geändert, nicht in YNAB: YNAB weg", Some (UndoAmount (idOf 1, -42.80m))))
-                "gelb am Betrag"
-
         testCase "AmountSet Error: das Sheet bleibt offen, der Grund steht im Sheet über dem Fuß, kein Toast" <| fun () ->
             let before, _, _ = run (StartSaveAmount (idOf 1)) (typed [ entryOf 1 ] "45")
             let model, _, external = run (AmountSet (idOf 1, Error "Abgeglichen")) before
@@ -464,13 +439,4 @@ let amountReducerTests =
             let retyped, _, _ = run (AmountDraftChanged "46") reopened
             let saving, _, _ = run (StartSaveAmount (idOf 1)) retyped
             Expect.isNone saving.DetailNote "weg"
-
-        testCase "Erneut senden: Erfolg löscht den Fehlschlag, ein erneuter Fehlschlag ersetzt den Grund" <| fun () ->
-            let failing = { entryOf 1 with AmountWriteBackFailure = Some "weg" }
-            let started, msgs, _ = run (StartRetryAmount (idOf 1)) (modelWith [ failing ])
-            Expect.equal msgs [ RunRetryAmount (idOf 1) ] "Aufruf"
-            let sent, _, _ = run (AmountRetried (idOf 1, Ok AmountSent)) started
-            Expect.isNone (rowOf 1 sent).AmountWriteBackFailure "Fehlschlag beendet"
-            let again, _, _ = run (AmountRetried (idOf 1, Ok (AmountSendFailed "immer noch"))) started
-            Expect.equal (rowOf 1 again).AmountWriteBackFailure (Some "immer noch") "neuer Grund"
     ]

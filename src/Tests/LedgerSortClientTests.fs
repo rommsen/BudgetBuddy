@@ -34,16 +34,7 @@ let private entryOn (n: int) (date: DateTime) (amount: decimal) : LedgerEntryVie
     Flag = NoFlag
     IsTransfer = false
     TransferAccountId = None
-    ReviewMarkWriteBackFailure = None
-    CategorizationWriteBackFailure = None
-    FlagWriteBackFailure = None
-    MemoWriteBackFailure = None
-    AmountWriteBackFailure = None
     AmountLockReason = None
-    PayeeWriteBackFailure = None
-    LinkedToYnab = false
-    AwaitsYnab = true
-    PushToYnabFailure = None
     SplitLocks = None
     ExternalLinks = []
     PossibleDuplicate = None; CategoryFromOrderId = false; ReplacedCounterpartDate = None

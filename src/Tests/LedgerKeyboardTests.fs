@@ -110,14 +110,6 @@ let reviewKeyTests =
             Expect.equal viaKey.ReviewMarkRows viaClick.ReviewMarkRows "Zeilenzustand"
             Expect.equal keySent clickSent "Befehl"
 
-        testCase "scheitert der Rückschrieb, bleibt der Fehlschlag-Hinweis an der Zeile wie beim Klick" <| fun () ->
-            let failed = { okOutcome with WriteBack = ReviewMarkSendFailed "YNAB 500" }
-            let model =
-                modelWith (rows 3) |> focusOn 1 |> step (ReviewKeyPressed Reviewed)
-                |> step (ReviewMarkSet (idOf 1, Reviewed, Ok failed))
-            let row = model.Entries |> RemoteData.withDefault [] |> List.find (fun e -> e.Id = idOf 1)
-            Expect.equal row.ReviewMarkWriteBackFailure (Some "YNAB 500") "Hinweis gesetzt"
-
         testCase "mit aktivem Chip rückt der Fokus auf die Zeile, die nachrückt" <| fun () ->
             let start = { (modelWith (rows 3) |> focusOn 1) with OnlyNeedsReview = true }
             let model = start |> step (ReviewKeyPressed Reviewed) |> step (ReviewMarkSet (idOf 1, Reviewed, Ok okOutcome))

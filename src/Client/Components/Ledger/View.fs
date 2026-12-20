@@ -216,36 +216,32 @@ let private removedBadge (removal: EntryRemovalView) =
     Badge.neutralSmall (removalWord removal)
 
 /// Das Zustands-Kennzeichen einer Zeile (Handy-Zeile, Payee-Zelle der Tabelle) in der Rangfolge: weggenommen
-/// (gelöscht, verworfen, zusammengelegt, mit dem Grund) vor gehaltenem möglichem Duplikat („doppelt?“, statt „Nicht in YNAB“) vor noch nicht in YNAB (`AwaitsYnab`, ohne
-/// YNAB-Ziel nie, ADR 0112 Punkt 4) vor den übrigen Zuständen (Zu prüfen, Flag).
+/// (gelöscht, verworfen, zusammengelegt, mit dem Grund) vor gehaltenem möglichem Duplikat („doppelt?“) vor den übrigen
+/// Zuständen (Zu prüfen, Flag). Das Kennzeichen „nicht in YNAB“ gibt es seit ledger-cmd1j nicht mehr (ADR 0119).
 type RowStatusMark =
     | RowRemoved of EntryRemovalView
     | RowPossibleDuplicate
-    | RowNotInYnab
     | RowOtherStates
 
 let rowStatusMark (entry: LedgerEntryView) : RowStatusMark =
     match entry.Removal with
     | Some removal -> RowRemoved removal
     | None when entry.PossibleDuplicate.IsSome -> RowPossibleDuplicate
-    | None when entry.AwaitsYnab -> RowNotInYnab
     | None -> RowOtherStates
 
 /// Die Kennzeichen hinter dem Namen in der Payee-Zelle der PC-Tabelle (ledger-cnaz3, Prototyp Version 17
 /// `ledgerDesk`), vorher in der Spalte Status: das Flag (Lena-Marke oder „Markiert“), dann der Zustand in der
-/// Rangfolge von `rowStatusMark`: „doppelt?“ in Gelb, „nicht in YNAB“ in Rot oder das gedämpfte Gelöscht-Zeichen. „zu
+/// Rangfolge von `rowStatusMark`: „doppelt?“ in Gelb oder das gedämpfte Gelöscht-Zeichen. „zu
 /// prüfen“ ist kein Wort mehr, nur die gelbe Kante der Zeile.
 type PayeeMark =
     | PayeeFlag of LedgerFlag
     | PayeePossibleDuplicate
-    | PayeeNotInYnab
     | PayeeRemoved of EntryRemovalView
 
 let payeeMarks (entry: LedgerEntryView) : PayeeMark list =
     [ if entry.Flag <> NoFlag then PayeeFlag entry.Flag
       match rowStatusMark entry with
       | RowPossibleDuplicate -> PayeePossibleDuplicate
-      | RowNotInYnab -> PayeeNotInYnab
       | RowRemoved removal -> PayeeRemoved removal
       | RowOtherStates -> () ]
 
@@ -495,17 +491,9 @@ let private phoneCategory (entry: LedgerEntryView) =
     else
         Truncate.text $"{categoryClassName entry} {Tokens.ListRoles.mobileCategoryYielding}" label
 
-/// Der Hinweis "Prüfvermerk nicht in YNAB" mit Grund und "Erneut senden" (ADR 0050,
-/// Punkt 11). Ein Wort in Gelb und der Grund gedämpft: er fällt auf, ohne die ruhige
-/// Liste (ADR 0049) zu stören. Die Schaltfläche sendet den aktuellen Stand erneut.
-let private reviewMarkHintView
-    (dispatch: Msg -> unit)
-    (rowState: ReviewMarkRowState option)
-    (entryId: Guid)
-    (hint: ReviewMarkHint)
-    : ReactElement =
-    let sending = (rowState = Some ReviewMarkSending)
-
+/// Der Hinweis an der Zeile, wenn der Befehl zum Prüfvermerk selbst scheiterte (ADR 0050). Ein Wort in Gelb und der
+/// Grund gedämpft: er fällt auf, ohne die ruhige Liste (ADR 0049) zu stören.
+let private reviewMarkHintView (hint: ReviewMarkHint) : ReactElement =
     Html.div [
         prop.role "status"
         prop.className "flex items-center gap-2 min-w-0"
@@ -515,25 +503,11 @@ let private reviewMarkHintView
                 prop.text hint.Title
             ]
             Truncate.text Tokens.ListRoles.muted hint.Reason
-            match hint.RetryLabel with
-            | Some label ->
-                Button.view {
-                    Button.defaultProps with
-                        Text = label
-                        Variant = Button.Ghost
-                        Size = Button.Small
-                        IsBusy = sending
-                        ClassName = Some "shrink-0"
-                        OnClick = fun () -> dispatch (StartRetryReviewMark entryId)
-                }
-            | None -> ()
         ]
     ]
 
-/// Die Wörter in Zeile 2 der Handy-Zeile (ledger-d9z3n, Prototyp `txRow`): „nicht in YNAB“, „doppelt?“ und
-/// „zu prüfen“ unter dem Betrag in Gelb. „nicht in YNAB“ in Gelb wie die Leiste „Noch nicht in YNAB“ im Detail
-/// (ADR 0087, Roman 2026-11-15; der Prototyp hat Rot).
-let rowNotInYnabText = "nicht in YNAB"
+/// Die Wörter in Zeile 2 der Handy-Zeile (ledger-d9z3n, Prototyp `txRow`): „doppelt?“ und „zu prüfen“ unter dem
+/// Betrag in Gelb (ADR 0087).
 let rowPossibleDuplicateText = "doppelt?"
 let rowNeedsReviewText = "zu prüfen"
 
@@ -618,7 +592,6 @@ let private entryRow
                     | None -> ()
                     match rowStatusMark entry with
                     | RowRemoved removal -> keepWidth (removedBadge removal)
-                    | RowNotInYnab -> keepWidth (rowAttentionWord rowNotInYnabText)
                     | RowPossibleDuplicate -> keepWidth (rowAttentionWord rowPossibleDuplicateText)
                     | RowOtherStates -> ()
                     // „zu prüfen“ steht unter dem Betrag, zur gelben Kante (Prototyp `txRow`).
@@ -706,7 +679,7 @@ let private entryRowWithReviewMark
             | Some hint ->
                 Html.div [
                     prop.className $"px-4 py-1.5 {Tokens.Backgrounds.dark} border-b {Tokens.Borders.subtle}"
-                    prop.children [ reviewMarkHintView dispatch rowState entry.Id hint ]
+                    prop.children [ reviewMarkHintView hint ]
                 ]
             | None -> ()
         ]
@@ -823,7 +796,6 @@ let private payeeMarkView (mark: PayeeMark) : ReactElement =
     match mark with
     | PayeeFlag flag -> flagStatusBadge flag
     | PayeePossibleDuplicate -> rowAttentionWord rowPossibleDuplicateText
-    | PayeeNotInYnab -> rowAttentionWord rowNotInYnabText
     | PayeeRemoved removal -> removedStatusIcon removal
 
 /// Die Payee-Zelle der PC-Tabelle. Ist die Konto-Spalte ausgeblendet (schmales Fenster
@@ -908,7 +880,7 @@ let private entryHintRow
                 Html.td [
                     prop.colSpan columnCount
                     prop.className $"{Tokens.ListRoles.cellPaddingX} pb-2 pt-0"
-                    prop.children [ reviewMarkHintView dispatch rowState entry.Id hint ]
+                    prop.children [ reviewMarkHintView hint ]
                 ]
             ]
         ])
@@ -1030,53 +1002,32 @@ let categoryFilterLabel (entry: LedgerEntryView) : string option =
     |> Option.map (fun _ -> $"Nur Buchungen in {categoryLabelQualified entry} zeigen")
 
 /// Die Hinweisleiste des Details, höchstens eine, in dieser Rangfolge: weggenommen (gelöscht, verworfen, zusammengelegt),
-/// noch nicht in YNAB, Prüfvermerk nicht in YNAB.
+/// wartend, dann ein gescheiterter Befehl (Prüfvermerk, Kategorie, Flag, Memo, Betrag). Seit ledger-cmd1j ohne „Noch
+/// nicht in YNAB“ und ohne „Erneut senden“ (ADR 0119).
 type DetailNotice =
     /// Neutral, ohne Aktion (ledger-k2p9w): das Wort des Grunds im Badge, der Satz trägt den Zeitpunkt aus der
     /// Historie, wenn sie da ist.
     | RemovedNotice of removal: EntryRemovalView * reason: string
     /// Gelb, ohne Aktion: die Buchung wartet als unsicheres Duplikat (ADR 0093 Punkt 3).
     | PossibleDuplicateNotice
-    /// Gelb, mit "Erneut senden" (sofortiger Push): der Push nach YNAB steht aus oder scheiterte.
-    | NotInYnabNotice of reason: string
-    /// Gelb, mit "Erneut senden", wenn etwas zu senden ist.
+    /// Gelb, ohne Aktion: der Befehl zum Prüfvermerk scheiterte.
     | ReviewMarkNotice of ReviewMarkHint
-    /// Gelb, mit "Erneut senden": die Kategorie ist in BB gesetzt, aber nicht in YNAB
-    /// (ADR 0055, Punkt 4).
+    /// Gelb, ohne Aktion: der Befehl zur Kategorie scheiterte.
     | CategoryNotice of CategoryHint
-    /// Gelb, mit "Erneut senden": das Flag ist in BB gesetzt, aber nicht in YNAB (ADR 0056,
-    /// Punkt 5). `busy`: der Aufruf läuft.
-    | FlagNotice of FlagHint * busy: bool
-    /// Gelb, mit "Erneut senden": das Memo ist in BB gesetzt, aber nicht in YNAB (ADR 0062).
-    /// `busy`: der Aufruf läuft.
-    | MemoNotice of MemoHint * busy: bool
-    /// Gelb, mit "Erneut senden": der Betrag ist in BB geändert, aber nicht in YNAB (ADR 0092).
-    /// `busy`: der Aufruf läuft.
-    | AmountNotice of AmountHint * busy: bool
-    /// Gelb, mit "Erneut senden": der Payee ist in BB geändert, aber nicht in YNAB (ledger-fxt09).
-    /// `busy`: der Aufruf läuft.
-    | PayeeNotice of PayeeHint * busy: bool
+    /// Gelb, ohne Aktion: der Befehl zum Flag scheiterte.
+    | FlagNotice of FlagHint
+    /// Gelb, ohne Aktion: der Befehl zum Memo scheiterte.
+    | MemoNotice of MemoHint
+    /// Gelb, ohne Aktion: der Befehl zum Betrag scheiterte.
+    | AmountNotice of AmountHint
 
 /// Die gelbe Leiste einer wartenden Buchung (Abweichung (e) zum Prototyp Version 17). Das unsichere Duplikat heißt
 /// überall „Vielleicht doppelt“, in der Zeile kurz „doppelt?“ (Entscheidung Roman, 2026-12-12, banking-import-zm271).
 let possibleDuplicateNoticeBadge = "Vielleicht doppelt"
-let possibleDuplicateNoticeReason = "Geht erst nach deiner Entscheidung nach YNAB."
-/// Der Satz der gelben Leiste ohne YNAB-Ziel (banking-import-m7b3z): die Buchung geht nirgends hin.
-let possibleDuplicateNoticeReasonInBb = "Wartet auf deine Entscheidung."
-/// Die gelbe Zeile der Duplikat-Karte im Durchgehen, mit und ohne YNAB-Ziel.
-let reviewDuplicateMetaText = "Vielleicht doppelt · noch nicht in YNAB"
-let reviewDuplicateMetaTextInBb = "Vielleicht doppelt"
-
-/// Die Texte einer wartenden Buchung: die gelbe Zeile der Duplikat-Karte, Plakette und Satz der gelben Leiste im Detail.
-type HeldDuplicateTexts = { CardMeta: string; NoticeBadge: string; NoticeReason: string }
-
-/// Welche Texte eine wartende Buchung zeigt (banking-import-m7b3z): wartet sie auf YNAB (`AwaitsYnab`, ledger-w3r9d),
-/// nennen beide YNAB, ohne YNAB-Ziel nicht. Rein, die View ruft sie nur auf.
-let heldDuplicateTextsFor (awaitsYnab: bool) : HeldDuplicateTexts =
-    if awaitsYnab then
-        { CardMeta = reviewDuplicateMetaText; NoticeBadge = possibleDuplicateNoticeBadge; NoticeReason = possibleDuplicateNoticeReason }
-    else
-        { CardMeta = reviewDuplicateMetaTextInBb; NoticeBadge = possibleDuplicateNoticeBadge; NoticeReason = possibleDuplicateNoticeReasonInBb }
+/// Der Satz der gelben Leiste (banking-import-m7b3z).
+let possibleDuplicateNoticeReason = "Wartet auf deine Entscheidung."
+/// Die gelbe Zeile der Duplikat-Karte im Durchgehen.
+let reviewDuplicateMetaText = "Vielleicht doppelt"
 
 /// Der Zeitpunkt, an dem die Buchung weggenommen wurde: der jüngste Historie-Eintrag mit `Removes`
 /// (ledger-k2p9w); ohne geladene Historie `None`.
@@ -1093,16 +1044,6 @@ let removedNoticeReason (removal: EntryRemovalView) (history: RemoteData<LedgerH
     | Some at -> $"{removalWordAtStart removal} am {formatDateTime at}. Zählt nicht zum Kontostand."
     | None -> $"{removalWordAtStart removal}. Zählt nicht zum Kontostand."
 
-/// Der Satz der orangen Leiste "Noch nicht in YNAB": mit gescheitertem Push Zeitpunkt und
-/// Grund, sonst, dass noch nichts gesendet wurde. Der Spiegel-Lauf pusht nichts (er liest
-/// nur aus YNAB), deshalb verspricht der Satz keinen Versuch beim nächsten Lauf (ledger-cks06).
-let notInYnabNoticeReason (failure: LedgerPushFailure option) : string =
-    match failure with
-    | Some f ->
-        let reason = f.Reason.Trim().TrimEnd('.')
-        $"Push gescheitert am {formatDateTime f.FailedAt}: {reason}. Erneut senden schickt die Buchung sofort."
-    | None -> "Noch nicht an YNAB gesendet."
-
 let detailNoticeFor
     (rowState: ReviewMarkRowState option)
     (history: RemoteData<LedgerHistoryLine list>)
@@ -1111,11 +1052,10 @@ let detailNoticeFor
     match entry.Removal with
     | Some removal -> Some (RemovedNotice (removal, removedNoticeReason removal history))
     | None when entry.PossibleDuplicate.IsSome -> Some PossibleDuplicateNotice
-    | None when entry.AwaitsYnab -> Some (NotInYnabNotice (notInYnabNoticeReason entry.PushToYnabFailure))
     | None -> reviewMarkHintFor rowState entry |> Option.map ReviewMarkNotice
 
-/// Wie `detailNoticeFor`, mit der Kategorie: gelöscht, noch nicht in YNAB und der
-/// Prüfvermerk haben Vorrang, danach "Kategorie nicht in YNAB" (höchstens eine Leiste).
+/// Wie `detailNoticeFor`, mit der Kategorie: gelöscht, wartend und der Prüfvermerk haben Vorrang, danach der
+/// gescheiterte Befehl zur Kategorie (höchstens eine Leiste).
 let detailNoticeWithCategory
     (rowState: ReviewMarkRowState option)
     (categoryRow: CategoryRowState option)
@@ -1127,7 +1067,7 @@ let detailNoticeWithCategory
     | None -> categoryHintFor categoryRow entry |> Option.map CategoryNotice
 
 /// Wie `detailNoticeWithCategory`, mit dem Flag: alle bisherigen Hinweise haben Vorrang, danach
-/// "Flag nicht in YNAB" (höchstens eine Leiste).
+/// der gescheiterte Befehl zum Flag (höchstens eine Leiste).
 let detailNoticeWithFlag
     (rowState: ReviewMarkRowState option)
     (categoryRow: CategoryRowState option)
@@ -1137,10 +1077,10 @@ let detailNoticeWithFlag
     : DetailNotice option =
     match detailNoticeWithCategory rowState categoryRow history entry with
     | Some notice -> Some notice
-    | None -> flagHintFor flagRow entry |> Option.map (fun hint -> FlagNotice (hint, (flagRow = Some FlagSending)))
+    | None -> flagHintFor flagRow entry |> Option.map FlagNotice
 
 /// Wie `detailNoticeWithFlag`, mit dem Memo: alle bisherigen Hinweise haben Vorrang, danach
-/// "Memo nicht in YNAB" (höchstens eine Leiste, ADR 0062).
+/// der gescheiterte Befehl zum Memo (höchstens eine Leiste, ADR 0062).
 let detailNoticeWithMemo
     (rowState: ReviewMarkRowState option)
     (categoryRow: CategoryRowState option)
@@ -1151,10 +1091,10 @@ let detailNoticeWithMemo
     : DetailNotice option =
     match detailNoticeWithFlag rowState categoryRow flagRow history entry with
     | Some notice -> Some notice
-    | None -> memoHintFor memoRow entry |> Option.map (fun hint -> MemoNotice (hint, (memoRow = Some MemoSending)))
+    | None -> memoHintFor memoRow entry |> Option.map MemoNotice
 
 /// Wie `detailNoticeWithMemo`, mit dem Betrag: alle bisherigen Hinweise haben Vorrang, danach
-/// "Betrag nicht in YNAB" (höchstens eine Leiste, ADR 0092).
+/// der gescheiterte Befehl zum Betrag (höchstens eine Leiste, ADR 0092).
 let detailNoticeWithAmount
     (rowState: ReviewMarkRowState option)
     (categoryRow: CategoryRowState option)
@@ -1166,38 +1106,7 @@ let detailNoticeWithAmount
     : DetailNotice option =
     match detailNoticeWithMemo rowState categoryRow flagRow memoRow history entry with
     | Some notice -> Some notice
-    | None -> amountHintFor amountRow entry |> Option.map (fun hint -> AmountNotice (hint, (amountRow = Some AmountSending)))
-
-/// Wie `detailNoticeWithAmount`, mit dem Payee: alle bisherigen Hinweise haben Vorrang, danach
-/// "Payee nicht in YNAB" (höchstens eine Leiste, je Feld ein eigener Hinweis).
-let detailNoticeWithPayee
-    (rowState: ReviewMarkRowState option)
-    (categoryRow: CategoryRowState option)
-    (flagRow: FlagRowState option)
-    (memoRow: MemoRowState option)
-    (amountRow: AmountRowState option)
-    (payeeRow: PayeeRowState option)
-    (history: RemoteData<LedgerHistoryLine list>)
-    (entry: LedgerEntryView)
-    : DetailNotice option =
-    match detailNoticeWithAmount rowState categoryRow flagRow memoRow amountRow history entry with
-    | Some notice -> Some notice
-    | None -> payeeHintFor payeeRow entry |> Option.map (fun hint -> PayeeNotice (hint, (payeeRow = Some PayeeSending)))
-
-/// Die Nachricht der Aktion in der Hinweisleiste: die Prüfvermerk-Leiste ("Erneut senden",
-/// `retryReviewMarkWriteBack` aus ledger-r777c) und die Kategorie-Leiste
-/// (`retryCategorizationWriteBack`) haben eine, ebenso "Noch nicht in YNAB"
-/// (`retryPushToYnab`, ledger-cks06); gelöscht nicht.
-let detailNoticeActionMsg (entryId: Guid) (notice: DetailNotice) : Msg option =
-    match notice with
-    | ReviewMarkNotice hint when hint.RetryLabel.IsSome -> Some (StartRetryReviewMark entryId)
-    | CategoryNotice hint when hint.RetryLabel.IsSome -> Some (StartRetryCategorization entryId)
-    | FlagNotice (hint, _) when hint.RetryLabel.IsSome -> Some (StartRetryFlag entryId)
-    | MemoNotice (hint, _) when hint.RetryLabel.IsSome -> Some (StartRetryMemo entryId)
-    | AmountNotice (hint, _) when hint.RetryLabel.IsSome -> Some (StartRetryAmount entryId)
-    | PayeeNotice (hint, _) when hint.RetryLabel.IsSome -> Some (StartRetryPayee entryId)
-    | NotInYnabNotice _ -> Some (StartRetryPush entryId)
-    | _ -> None
+    | None -> amountHintFor amountRow entry |> Option.map AmountNotice
 
 /// Die Nachricht des Prüf-Knopfs im Detail: an setzt `Reviewed`, aus `Unreviewed`, über denselben
 /// Weg wie die Schaltfläche an der Zeile (`StartSetReviewMark`).
@@ -1221,77 +1130,18 @@ let detailReviewButtonFor (entry: LedgerEntryView) : DetailReviewButton =
     else
         { Label = "Als ungeprüft markieren"; Primary = false; Msg = reviewedSwitchMsg entry.Id false }
 
-let private noticeView
-    (dispatch: Msg -> unit)
-    (rowState: ReviewMarkRowState option)
-    (categoryRow: CategoryRowState option)
-    (pushRow: PushRetryRowState option)
-    (entry: LedgerEntryView)
-    (notice: DetailNotice)
-    : ReactElement =
-    // Gelbe Leiste mit "Erneut senden", der Laufzustand kommt mit dem Hinweis (Flag, Memo, Betrag, Payee).
-    let retryNotice (title: string) (reason: string) (retryLabel: string option) (busy: bool) =
-        Detail.notice
-            { Tone = Detail.NoticeYellow
-              Badge = title
-              Reason = reason
-              Action =
-                match retryLabel, detailNoticeActionMsg entry.Id notice with
-                | Some label, Some msg -> Some { Label = label; Busy = busy; Disabled = false; OnClick = fun () -> dispatch msg }
-                | _ -> None }
+let private noticeView (notice: DetailNotice) : ReactElement =
+    let yellow (title: string) (reason: string) =
+        Detail.notice { Tone = Detail.NoticeYellow; Badge = title; Reason = reason; Action = None }
     match notice with
     | RemovedNotice (removal, reason) ->
         Detail.notice { Tone = Detail.NoticeNeutral; Badge = removalWordAtStart removal; Reason = reason; Action = None }
-    | PossibleDuplicateNotice ->
-        Detail.notice
-            { Tone = Detail.NoticeYellow
-              Badge = (heldDuplicateTextsFor entry.AwaitsYnab).NoticeBadge
-              Reason = (heldDuplicateTextsFor entry.AwaitsYnab).NoticeReason
-              Action = None }
-    | NotInYnabNotice reason ->
-        Detail.notice
-            { Tone = Detail.NoticeYellow
-              Badge = "Noch nicht in YNAB"
-              Reason = reason
-              Action =
-                detailNoticeActionMsg entry.Id notice
-                |> Option.map (fun msg ->
-                    { Label = "Erneut senden"
-                      Busy = (pushRow = Some PushSending)
-                      Disabled = false
-                      OnClick = fun () -> dispatch msg }) }
-    | ReviewMarkNotice hint ->
-        Detail.notice
-            { Tone = Detail.NoticeYellow
-              Badge = hint.Title
-              Reason = hint.Reason
-              Action =
-                match hint.RetryLabel, detailNoticeActionMsg entry.Id notice with
-                | Some label, Some msg ->
-                    Some
-                        { Label = label
-                          Busy = (rowState = Some ReviewMarkSending)
-                          Disabled = false
-                          OnClick = fun () -> dispatch msg }
-                | _ -> None }
-    | CategoryNotice hint ->
-        Detail.notice
-            { Tone = Detail.NoticeYellow
-              Badge = hint.Title
-              Reason = hint.Reason
-              Action =
-                match hint.RetryLabel, detailNoticeActionMsg entry.Id notice with
-                | Some label, Some msg ->
-                    Some
-                        { Label = label
-                          Busy = (categoryRow = Some CategorySending)
-                          Disabled = false
-                          OnClick = fun () -> dispatch msg }
-                | _ -> None }
-    | FlagNotice (hint, busy) -> retryNotice hint.Title hint.Reason hint.RetryLabel busy
-    | MemoNotice (hint, busy) -> retryNotice hint.Title hint.Reason hint.RetryLabel busy
-    | AmountNotice (hint, busy) -> retryNotice hint.Title hint.Reason hint.RetryLabel busy
-    | PayeeNotice (hint, busy) -> retryNotice hint.Title hint.Reason hint.RetryLabel busy
+    | PossibleDuplicateNotice -> yellow possibleDuplicateNoticeBadge possibleDuplicateNoticeReason
+    | ReviewMarkNotice hint -> yellow hint.Title hint.Reason
+    | CategoryNotice hint -> yellow hint.Title hint.Reason
+    | FlagNotice hint -> yellow hint.Title hint.Reason
+    | MemoNotice hint -> yellow hint.Title hint.Reason
+    | AmountNotice hint -> yellow hint.Title hint.Reason
 
 /// Die Beschriftung einer Split-Zeile: Kategorie, Übertrag oder offen.
 ///
@@ -1366,10 +1216,10 @@ let detailReadOnly (entry: LedgerEntryView) : bool = entry.Removal.IsSome
 let detailReviewSwitchVisible (entry: LedgerEntryView) : bool =
     not (detailReadOnly entry) && (heldLockReason entry).IsNone
 
-/// Bietet das Detail "Buchung löschen" an (ledger-z6sya, ADR 0092 Punkt 1)? Nicht bei
-/// abgeglichenen, schon gelöschten und auf YNAB wartenden Buchungen (ADR 0091 Punkt 3, ADR 0112 Punkt 4).
+/// Bietet das Detail "Buchung löschen" an (ledger-z6sya, ADR 0092 Punkt 1)? Nicht bei abgeglichenen und schon
+/// gelöschten Buchungen (ADR 0091 Punkt 3).
 let detailDeleteVisible (entry: LedgerEntryView) : bool =
-    entry.Removal.IsNone && not entry.Reconciled && not entry.AwaitsYnab
+    entry.Removal.IsNone && not entry.Reconciled
 
 /// Der Grund, aus dem „Buchung löschen“ für diese Buchung scheiterte, oder `None` (ledger-k68sd).
 let deleteFailureFor (model: Model) (entry: LedgerEntryView) : string option =
@@ -1875,15 +1725,14 @@ let private detailContent (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
     let flagRow = model.FlagRows |> Map.tryFind entry.Id
     let memoRow = model.MemoRows |> Map.tryFind entry.Id
     let amountRow = model.AmountRows |> Map.tryFind entry.Id
-    let payeeRow = model.PayeeRows |> Map.tryFind entry.Id
     let muted = detailReadOnly entry
     let textColor = if muted then Tokens.Colors.textMuted else Tokens.Colors.textPrimary
     let payeeOpenMsg = payeeEditMsg model entry
 
     [ detailAmountRow dispatch model entry
 
-      match detailNoticeWithPayee rowState categoryRow flagRow memoRow amountRow payeeRow model.History entry with
-      | Some notice -> noticeView dispatch rowState categoryRow (model.PushRetryRows |> Map.tryFind entry.Id) entry notice
+      match detailNoticeWithAmount rowState categoryRow flagRow memoRow amountRow model.History entry with
+      | Some notice -> noticeView notice
       | None -> ()
 
       // Eine Buchung, die nicht mehr zählt, oder eine wartende nimmt keinen Prüfvermerk an: kein Knopf. Der Knopf schickt
@@ -5797,7 +5646,7 @@ let private reviewDuplicateCard (dispatch: Msg -> unit) (model: Model) (review: 
     let buttons = duplicateButtons review entry.Id
     React.Fragment [
         (if desk then ReviewCard.card else ReviewCard.cardFill) true [ prop.custom ("data-testid", "review-duplicate-card") ] [
-            ReviewCard.metaAttention (heldDuplicateTextsFor entry.AwaitsYnab).CardMeta
+            ReviewCard.metaAttention reviewDuplicateMetaText
             ReviewCard.payee (payeeLabel entry) (payeeMissing entry) "" None
             ReviewCard.amount entry.Amount.Amount entry.Amount.Currency
             ReviewCard.metaSecondary (reviewMetaText today (reviewAccountName model entry.AccountId) entry)
@@ -5856,8 +5705,7 @@ let private reviewEditors (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
 /// Die Endansicht: „Alles geprüft“ in Grün, die Zahl der durchgegangenen Buchungen, „Zur Übersicht“. Ein Rückgängig
 /// gibt es hier nicht (Skizze 13 hatte „Letzte rückgängig“, Roman hat es am 20.11. gestrichen). Ist der Ton der letzten
 /// Aktion nicht grün, steht ihre Zeile ohne Knopf darunter (`reviewEndLine`), sonst ginge sie verloren. Ein Fehler kommt
-/// hier praktisch nicht an, weil nach jedem gescheiterten Befehl wieder eine Karte mit „Erneut“ steht; praktisch bleibt
-/// die gelbe Warnung „nicht in YNAB“.
+/// hier praktisch nicht an, weil nach jedem gescheiterten Befehl wieder eine Karte mit „Erneut“ steht.
 let private reviewEnd (review: ReviewSession) (count: int) (onBack: unit -> unit) =
     Html.div [
         prop.custom ("data-testid", "review-end")
