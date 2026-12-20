@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 16:55 -- Review-Lauf: ledger-zhcmq
+
+**Type:** Review / Review-Lauf
+**Bereich:** 22559592 (ledger-zhcmq)
+**Agents:** review-backend, review-frontend, review-design, review-tests
+**Funde:** behoben 9, verworfen 3, Rückfrage 0, Ticket 0, Kann-Sammlung 3 (ledger-k4n2s), Prüfliste 3 Fragen aus review-design
+**Commits:** 35d99a3d (Detail, Split und Barabhebung ohne Übertrag auf Konten außerhalb), 682d328d (Übertragsziel fällt auch beim spät vorbelegten Konto weg, ein Helfer accountOnBudget, CurrentAccount nur mit Übertrag), 5f12a44e (Sortierung belegt, Flow ohne doppelte Zusicherungen), 099656c7 (Gate merkt fehlende Mocks in mockApp über flow:navigation), a0793335 (isBbOwnedView), README-Sätze im Review-Commit
+**Verworfen:** doppelte Sortierung in bookingAccounts (unabhängig von der Eingabefolge, gewollt); withAccount mit LedgerAccountView statt bool (Geschmack); zwei Happy Paths in flow:uebertrag-bb-konto (Task verlangt genau einen Browser-Test)
+**Verifikation:** VERIFY: PASS (dotnet 6543, node 539, BB_VERIFY_FULL=1), Sweeps 63/63
+
+---
+
 ## 2026-12-20 16:28 -- Task verified and completed: ledger-zhcmq - "Kontenwahl zeigt offene BB-eigene Konten: die Sicht „Übertragsziele“ nimmt die im Budget hinter den gespiegelten nach Name auf (Detail-Picker, Split-Editor, „Neue Buchung“), die Konto-Auswahl von „Neue Buchung“ alle offenen, auch außerhalb des Budgets"
 
 **Type:** Work / Task completion
