@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 15:29 -- Modeling / Refined: ledger-zhcmq - Kontenwahl mit BB-eigenen Konten
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** todo
+**Summary:** Nach Romans Entscheidung im Review zu ledger-fb961 (kein Übertrag über die Budget-Grenze): Ziel-Picker von Neue Buchung bietet auf einem Konto außerhalb keinen Abschnitt Übertrag auf Konto, ein gewähltes Übertragsziel fällt beim Wechsel weg; Kriterium ergänzt.
+
+---
+
 ## 2026-12-20 15:28 -- Review-Lauf: ledger-fb961
 
 **Type:** Review / Review-Lauf
