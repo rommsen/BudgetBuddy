@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 19:21 -- Modeling / Refined: banking-import-h6qw5 - Depot in der Karte ING wählen; banking-import-rrvwj - Depotabruf im Abruflauf
+
+**Type:** Modeling / Refine
+**BC:** banking-import
+**Status after:** h6qw5 backlog (wartet auf Freigabe der Skizze), rrvwj todo
+**Summary:** h6qw5: Skizze design/skizzen/banking-import-h6qw5 (waehlen, lesen) als Artifact zur Freigabe; Entscheidungen Roman: Feld „Name im Kassenbuch“ vorbelegt, Depots im selben Formular wie die Konten, Abwählen beendet nur den Abruf; Depotnummer nur in einem Server-Typ, Auswahl in Settings-Schlüssel ing_depots statt Tabelle. rrvwj: fetchHoldingsWith, Fall nur Depot ohne Importkonto, recordDepotSecurities vor dem Bankstand, Konto ohne Position Bankstand 0, ingIsSetUpWith aus h6qw5 hierher.
+
+---
+
 ## 2026-12-20 19:03 -- Work session ended
 
 **Type:** Work / Session end
