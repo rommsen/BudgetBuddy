@@ -1211,13 +1211,13 @@ let validateDepotSetUp (request: Ledger.Depot.DepotSetUpRequest) : Result<Ledger
     if errors.IsEmpty then Ok request else Error errors
 
 /// Prüft „Papier einordnen“ an der Grenze: die ISIN hat die Form einer ISIN (mit Prüfziffer), „Neues Konto“ hat einen
-/// Namen. Sammelt beide Fehler. Ok trägt die ISIN ohne Rand. Rein.
+/// Namen. Sammelt beide Fehler. Ok trägt die ISIN ohne Rand und in Großbuchstaben. Rein.
 let validateSecurityClassification
     (request: Ledger.Depot.SecurityClassificationRequest)
     : Result<Ledger.Depot.SecurityClassificationRequest, string list> =
-    let isin = (request.Isin |> Option.ofObj |> Option.defaultValue "").Trim()
+    let isin = (request.Isin |> Option.ofObj |> Option.defaultValue "").Trim().ToUpperInvariant()
     let errors = [
-        if not (Server.Ing.Mt535.isValidIsin isin) then isinInvalidText
+        if not (Server.Securities.isValidIsin isin) then isinInvalidText
         match request.Choice with
         | Ledger.Depot.OpenBudgetAccount name when blank name -> securityAccountNameMissingText
         | _ -> ()

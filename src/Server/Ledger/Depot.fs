@@ -37,13 +37,19 @@ type Depot = {
     CatchAllAccountId: LedgerAccountId
 }
 
+/// Der Stand eines Papiers in seinem Depot: `Unclassified` trägt die Marke „neu“ (noch nicht eingeordnet),
+/// `Classified` ist eingeordnet und wechselt das Konto nicht mehr.
+type SecurityStatus =
+    | Unclassified
+    | Classified
+
 /// Die Zuordnung eines Papiers zu einem Konto seines Depots. `SecurityName` ist der Name des Papiers aus dem
-/// Depotabruf (Vorbelegung für „Neues Konto“), `IsNew` die Marke „neu“.
+/// Depotabruf (Vorbelegung für „Neues Konto“), `Status` sagt, ob es die Marke „neu“ trägt.
 type SecurityAssignment = {
     Isin: string
     AccountId: LedgerAccountId
     SecurityName: string
-    IsNew: bool
+    Status: SecurityStatus
 }
 
 /// Ein Depot mit allen Zuordnungen seiner Papiere.
@@ -81,6 +87,7 @@ type SecurityClassification = {
     OpenedAccount: LedgerAccount option
 }
 
+let depotUnknownText = "Das Depot ist nicht bekannt."
 let depotAlreadySetUpText = "Dieses Depot ist schon eingerichtet."
 let accountNameTakenText = "Ein Konto mit diesem Namen gibt es schon."
 let securityUnknownText = "Das Papier ist in diesem Depot nicht bekannt."
@@ -128,7 +135,7 @@ let assignUnknownSecurities (state: DepotState) (received: ReceivedSecurity list
     received
     |> List.filter (fun s -> not (known.Contains s.Isin))
     |> List.distinctBy (fun s -> s.Isin)
-    |> List.map (fun s -> { Isin = s.Isin; AccountId = state.Depot.CatchAllAccountId; SecurityName = s.Name; IsNew = true })
+    |> List.map (fun s -> { Isin = s.Isin; AccountId = state.Depot.CatchAllAccountId; SecurityName = s.Name; Status = Unclassified })
 
 /// „Papier einordnen“ für ein Papier mit der Marke „neu“. „Vermögen“ nimmt nur die Marke weg. „Neues Konto“ legt ein
 /// Budget-Konto (im Budget, BB-eigen, Wertpapierkonto) im selben Depot an, ordnet ihm das Papier zu und nimmt die Marke
@@ -145,8 +152,8 @@ let classifySecurity
     let errors = [
         match assignment with
         | None -> securityUnknownText
-        | Some a when not a.IsNew -> securityAlreadyClassifiedText
-        | Some _ -> ()
+        | Some { Status = Classified } -> securityAlreadyClassifiedText
+        | Some { Status = Unclassified } -> ()
         match choice with
         | OpenBudgetAccount name when nameTaken accounts name -> accountNameTakenText
         | _ -> ()
@@ -154,8 +161,8 @@ let classifySecurity
     match errors, assignment with
     | [], Some current ->
         match choice with
-        | KeepAsWealth -> Ok { Assignment = { current with IsNew = false }; OpenedAccount = None }
+        | KeepAsWealth -> Ok { Assignment = { current with Status = Classified }; OpenedAccount = None }
         | OpenBudgetAccount name ->
             let account = securitiesAccount newAccountId name InBudget
-            Ok { Assignment = { current with AccountId = account.Id; IsNew = false }; OpenedAccount = Some account }
+            Ok { Assignment = { current with AccountId = account.Id; Status = Classified }; OpenedAccount = Some account }
     | errors, _ -> Error errors

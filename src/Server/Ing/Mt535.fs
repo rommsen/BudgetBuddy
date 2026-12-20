@@ -200,26 +200,6 @@ let private timeField (qualifier: string) (fields: Field list) : Result<PriceTim
     | Error e -> Error e
     | Ok None -> optional "98A" qualifier (firstLine >> dayOf) fields |> Result.map (Option.map PricedOn)
 
-/// ISIN: zwei Buchstaben Land, neun Zeichen, eine Prüfziffer nach Luhn über die Ziffernfolge (Buchstabe A = 10).
-let isValidIsin (isin: string) : bool =
-    if not (Regex.IsMatch(isin, @"^[A-Z]{2}[A-Z0-9]{9}[0-9]$")) then false
-    else
-        let digits =
-            isin
-            |> Seq.collect (fun c -> if Char.IsDigit c then string c else string (int c - int 'A' + 10))
-            |> Seq.map (fun c -> int c - int '0')
-            |> Array.ofSeq
-        let sum =
-            digits
-            |> Array.rev
-            |> Array.mapi (fun i d ->
-                if i % 2 = 1 then
-                    let doubled = d * 2
-                    if doubled > 9 then doubled - 9 else doubled
-                else d)
-            |> Array.sum
-        sum % 10 = 0
-
 let private costPricePattern = Regex(@"^\d(\d+(,\d*)?)\+([A-Z]{3})", RegexOptions.Compiled)
 
 /// Einstandskurs aus `:70E::HOLD`: die zweite Zeile ist `<Kennziffer><Kurs>+<Währung>`, etwa `2100,5+EUR` für eine
@@ -239,7 +219,7 @@ let private positionOf (block: Block) : Result<DepotPosition, Mt535ReadError> =
     if not (isinLine.StartsWith "ISIN ") then Error MissingIsin
     else
         let isin = isinLine.Substring(5).Trim()
-        if not (isValidIsin isin) then Error InvalidIsin
+        if not (Server.Securities.isValidIsin isin) then Error InvalidIsin
         else
             let rest = instrument |> Option.map (fun f -> List.tail f.Lines) |> Option.defaultValue []
             let wkn, nameLines =
