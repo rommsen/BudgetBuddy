@@ -779,7 +779,8 @@ let private partnerIsBankImport (partner: Entry option) : Async<bool> =
     | Some p -> entryIsBankImport p.Id
 
 /// Das Übertragsziel, das die andere Seite eines Übertrags von `own` bekommt (ADR 0118): das Kassenbuch-Konto, seit
-/// ledger-fb961 auch ein BB-eigenes.
+/// ledger-fb961 auch ein BB-eigenes. Immer `Some`; die Option bleibt, weil das Ereignisfeld `PartnerAccountId` für alte
+/// Ereignisse optional ist.
 let private counterpartTransferTargetOf (own: LedgerAccount) : LedgerAccountId option = Some own.Id
 
 /// Die Ereignisse an der anderen Seite beim Setzen oder Wechseln eines Ziels (ledger-g6x1m) und die andere Seite, auf

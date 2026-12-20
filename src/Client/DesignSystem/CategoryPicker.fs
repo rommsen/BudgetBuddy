@@ -42,6 +42,11 @@ type PickerLoadState =
 /// die Id mit `ChoseAccount` zurück.
 type PickerAccount = { Id: LedgerAccountId; Name: string }
 
+/// Der React-Schlüssel einer Konto-Zeile im Picker.
+let accountRowKey (a: PickerAccount) : string =
+    let (LedgerAccountId id) = a.Id
+    $"a-{id}"
+
 /// Was die Wahl einer Zeile an den Aufrufer meldet
 type PickerChoice =
     /// `None` ist "Ohne Kategorie"
@@ -527,7 +532,7 @@ let private Content (input: ContentProps) =
         PickerParts.row
             (rowClassFor (active = Some index))
             [
-                prop.key (let (LedgerAccountId id) = a.Id in $"a-{id}")
+                prop.key (accountRowKey a)
                 prop.role "option"
                 prop.custom ("aria-selected", isCurrent)
                 prop.custom ("data-row-index", index)
