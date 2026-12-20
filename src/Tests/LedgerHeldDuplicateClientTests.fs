@@ -76,6 +76,9 @@ let tests =
             Expect.equal (payeeLockFor entry) (Some possibleDuplicateLockedText) "Payee"
             Expect.isFalse (detailReviewSwitchVisible entry) "kein Geprüft-Schalter"
             Expect.isFalse (swipeAppliesTo entry) "kein Wisch"
+            // Regression (Review ledger-cmd1j): das Detail bot „Buchung löschen“ an einer wartenden Buchung an,
+            // der Server lehnt `deleteEntry` dort mit der Wartesperre ab. Der Knopf bleibt deshalb aus.
+            Expect.isFalse (detailDeleteVisible entry) "kein Löschen"
 
         testCase "ohne Wartemarke bleiben die Aktionen frei" <| fun () ->
             let entry = entryOf 1
@@ -84,6 +87,7 @@ let tests =
             Expect.equal (lenaActionFor lenaColor entry).DisabledReason None "Lena"
             Expect.equal (memoActionFor entry).DisabledReason None "Memo"
             Expect.isTrue (detailReviewSwitchVisible entry) "Schalter"
+            Expect.isTrue (detailDeleteVisible entry) "Löschen"
             Expect.isTrue (swipeAppliesTo entry) "Wisch"
 
         testCase "Sammelbefehle nennen übersprungene wartende Buchungen in der Meldung" <| fun () ->
