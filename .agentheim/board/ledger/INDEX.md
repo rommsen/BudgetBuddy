@@ -11,18 +11,18 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 11
-- **Todo:** 1
-- **Doing:** 0
+- **Todo:** 0
+- **Doing:** 1
 - **Done:** 204
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **ledger-cmd1j** — "YNAB-Rückbau 3b: Kassenbuch ohne YNAB. Push, Rückschreibung, „Erneut senden“, „wartet auf YNAB“ und Weichen mit YNAB-Ziel entfernen, die Wege ohne Ziel werden der einzige Weg" (refactor) — `todo/ledger-cmd1j-kassenbuch-ohne-ynab.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **ledger-cmd1j** — "YNAB-Rückbau 3b: Kassenbuch ohne YNAB. Push, Rückschreibung, „Erneut senden“, „wartet auf YNAB“ und Weichen mit YNAB-Ziel entfernen, die Wege ohne Ziel werden der einzige Weg" (refactor) — `doing/ledger-cmd1j-kassenbuch-ohne-ynab.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)

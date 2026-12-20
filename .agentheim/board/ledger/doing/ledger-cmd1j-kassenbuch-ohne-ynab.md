@@ -1,7 +1,7 @@
 ---
 id: ledger-cmd1j
 title: "YNAB-Rückbau 3b: Kassenbuch ohne YNAB. Push, Rückschreibung, „Erneut senden“, „wartet auf YNAB“ und Weichen mit YNAB-Ziel entfernen, die Wege ohne Ziel werden der einzige Weg"
-status: todo
+status: doing
 type: refactor
 context: ledger
 created: 2026-12-19
