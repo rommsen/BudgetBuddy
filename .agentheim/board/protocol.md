@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 01:11 -- Modeling / Captured: ledger-wy10y - "YNAB-Rückbau 3a: Kassenbuch ohne Spiegel, Bob ohne Push. Spiegel-Lauf, Beobachtungen, Kontenabgleich und YnabObservations entfernen, Endpoints mirrorYnabBudget und getLastMirrorRun weg, Bob antwortet mit unverändertem Vertrag"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Aus ledger-cmd1j geteilt: Spiegel und Bob zuerst, Push, Rückschreibung und Lesesicht bleiben in ledger-cmd1j
+
+---
+
 ## 2026-12-20 01:10 -- Review-Lauf: banking-import-h71zn
 
 **Type:** Review / Review-Lauf
