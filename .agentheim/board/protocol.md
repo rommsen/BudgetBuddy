@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 17:46 -- Modeling / Promoted: ledger-zjh7n - "Depot einrichten und Papiere einordnen: Depot als Zustand mit Auffangkonto außerhalb des Budgets, Zuordnung ISIN zu Konto, unbekannte ISIN mit Marke „neu“, „Vermögen“ oder „Neues Konto“ ohne Buchung"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-20 17:45 -- Modeling / Refined: ledger-zjh7n - Depot einrichten und Papiere einordnen
 
 **Type:** Modeling / Refine

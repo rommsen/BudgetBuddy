@@ -10,14 +10,15 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 8
-- **Todo:** 0
+- **Backlog:** 7
+- **Todo:** 1
 - **Doing:** 0
 - **Done:** 208
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **ledger-zjh7n** — "Depot einrichten und Papiere einordnen: Depot als Zustand mit Auffangkonto außerhalb des Budgets, Zuordnung ISIN zu Konto, unbekannte ISIN mit Marke „neu“, „Vermögen“ oder „Neues Konto“ ohne Buchung" (feature) — `todo/ledger-zjh7n-depot-einrichten-und-positionen-zuordnen.md`
 <!-- todo-list:end -->
 
 ### Doing
@@ -77,7 +78,6 @@ research touching this BC, and concept synthesis pages.
 - **ledger-qj7tk** — "Depot-Ansicht im Kassenbuch: Positionen eines Wertpapierkontos mit Stückzahl, Kurs und Kurszeitpunkt, Wert, Einstand, Gewinn oder Verlust, Marke „neu“ und Position umhängen" (feature) — `backlog/ledger-qj7tk-depot-ansicht-mit-positionen.md`
 - **ledger-tfcyr** — "Geldmarkt-ETF und Direkt-Depot glattziehen: Einstand vom Extra-Konto übertragen, Anfangsbuchung des Direkt-Depots, erste Bewertung, danach stimmt der Bankvergleich aller drei Konten" (chore) — `backlog/ledger-tfcyr-geldmarkt-etf-und-direkt-depot-glattziehen.md`
 - **ledger-nwd34** — "Bewertungsbuchung einmal im Monat: der Kontostand der Depot-Konten folgt dem Marktwert, im Budget wirkt sie wie Zinsen, ein nicht zugeordneter Kauf bucht nur den Kurseffekt" (feature) — `backlog/ledger-nwd34-bewertungsbuchung-einmal-im-monat.md`
-- **ledger-zjh7n** — "Depot einrichten und Positionen zuordnen: Depot als Zustand mit seinen Wertpapierkonten, Zuordnung ISIN zu Konto, Auffangkonto für unbekannte ISIN, Position umhängen" (feature) — `backlog/ledger-zjh7n-depot-einrichten-und-positionen-zuordnen.md`
 - **ledger-k4n2s** — "Kann-Sammlung ledger" (chore) — `backlog/ledger-k4n2s-kann-sammlung-ledger.md`
 - **ledger-p2pgd** — "Angefangene „Neue Buchung“ und Filter gehen beim Wechsel der Sicht still verloren" (bug) — `backlog/ledger-p2pgd-eingabe-und-filter-gehen-still-verloren.md`
 - **ledger-g47hp** — "Benachrichtigung für Lena bei neuer Rückfrage" (feature) — `backlog/ledger-g47hp-benachrichtigung-fuer-lena.md`
