@@ -285,6 +285,10 @@ let private changeDraft (iban: string) (change: IngAccountDraft -> IngAccountDra
         { model with IngPick = Some (drafts |> List.map (fun d -> if d.Iban = iban then change d else d)) }
     | None -> model
 
+/// Ein Depot im Block „Depots“ ändern.
+let private changeDepot (key: string) (change: IngDepotDraft -> IngDepotDraft) (model: Model) : Model =
+    { model with IngDepotPick = model.IngDepotPick |> List.map (fun d -> if d.Key = key then change d else d) }
+
 /// Die Nachrichten der Karte ING. Ein Aufruf zur Zeit (`IngCall`): Speichern, Verbindungstest und „Konten speichern“
 /// starten nicht, solange einer läuft, und „Bearbeiten“ öffnet dann nicht.
 let private ingStep (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> =
@@ -336,7 +340,7 @@ let private ingStep (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * C
     | TestIngConnection when ingTestLocked model || model.EditingSection = Some IngSection -> model, Cmd.none
     | TestIngConnection ->
         let pending = ports.TestIngConnection ()
-        { model with IngCall = Some IngTesting; IngPick = None },
+        { model with IngCall = Some IngTesting; IngPick = None; IngDepotPick = [] },
         Cmd.OfAsync.either
             (fun () -> pending)
             ()
@@ -385,12 +389,8 @@ let private ingStep (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * C
             | DateField.InvalidDate _ -> { draft with StartDateInvalid = true }
         changeDraft iban change model, Cmd.none
 
-    | ToggleIngDepot key ->
-        { model with IngDepotPick = model.IngDepotPick |> List.map (fun d -> if d.Key = key then { d with Chosen = not d.Chosen } else d) },
-        Cmd.none
-    | SetIngDepotName (key, name) ->
-        { model with IngDepotPick = model.IngDepotPick |> List.map (fun d -> if d.Key = key then { d with Name = name } else d) },
-        Cmd.none
+    | ToggleIngDepot key -> changeDepot key (fun d -> { d with Chosen = not d.Chosen }) model, Cmd.none
+    | SetIngDepotName (key, name) -> changeDepot key (fun d -> { d with Name = name }) model, Cmd.none
 
     | SaveIngAccounts when model.IngCall.IsSome || model.IngPick |> Option.forall ingAccountsSaveLocked -> model, Cmd.none
     | SaveIngAccounts ->
@@ -409,7 +409,7 @@ let private ingStep (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * C
             IngPick = None
             IngDepotPick = []
             IngFaults = []
-            Feedback = Some (IngLine, SettingsNote.Done (ingAccountsSavedText sent.ImportAccounts.Length)) }
+            Feedback = Some (IngLine, SettingsNote.Done (ingAccountsSavedText sent.ImportAccounts.Length sent.ImportDepots.Length)) }
         |> withIngView (fun ing -> { ing with Accounts = accounts; Depots = chosenDepots }),
         Cmd.none
 
@@ -837,6 +837,7 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
             EditingSection = Some section
             ConfirmingBankDisconnect = false
             IngPick = None
+            IngDepotPick = []
             RevealIngCard = model.RevealIngCard || section = IngSection },
         Cmd.none,
         NoOp
@@ -853,6 +854,7 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
             IngUserIdInput = ""
             IngPinInput = ""
             IngPick = None
+            IngDepotPick = []
             LenaFlagColorInput = lenaFlagColorPreselection model.LenaFlag |> Option.defaultValue "" },
         Cmd.none,
         NoOp

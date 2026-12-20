@@ -245,7 +245,7 @@ let ingCardTests =
             test "Ein abgewähltes Konto geht nicht mit, Einzahl im Satz" {
                 let one = picked () |> runAll [ ToggleIngAccount ibanExtra ]
                 Expect.equal (ingChoicesOf one.IngPick.Value |> List.map (fun c -> c.Iban)) [ ibanGiro ] "nur das Girokonto"
-                Expect.equal (ingAccountsSavedText 1) "1 Konto gespeichert" "Einzahl"
+                Expect.equal (ingAccountsSavedText 1 0) "1 Konto gespeichert" "Einzahl"
             }
 
             test "Abgelehnt: jeder Grund am Konto, das er nennt, als eigener Satz; die Liste bleibt offen" {
@@ -340,6 +340,34 @@ let ingCardTests =
                       { DepotLabel = "Direkt-Depot"; DepotKey = "5678"; DepotAccountName = "Depot Kinder" } ]
                     "beide Depots, das vorhandene mit seinem Konto"
                 Expect.isEmpty saved.IngDepotPick "Liste zu"
+                Expect.equal saved.Feedback (Some (IngLine, SettingsNote.Done "2 Konten und 2 Depots gespeichert")) "Rückmeldung nennt die Depots"
+            }
+
+            test "Die Rückmeldung nach dem Speichern nennt die Depots in Einzahl und Mehrzahl, ohne Depot der Satz über die Konten" {
+                Expect.equal (ingAccountsSavedText 1 1) "1 Konto und 1 Depot gespeichert" "Einzahl"
+                Expect.equal (ingAccountsSavedText 2 3) "2 Konten und 3 Depots gespeichert" "Mehrzahl"
+                Expect.equal (ingAccountsSavedText 0 1) "Gespeichert: kein Konto und 1 Depot" "nur ein Depot"
+                Expect.equal (ingAccountsSavedText 2 0) "2 Konten gespeichert" "ohne Depot"
+                Expect.equal (ingAccountsSavedText 0 0) "Gespeichert: kein Konto" "nichts"
+            }
+
+            // Review zu banking-import-h6qw5: die Depots blieben im Modell, wenn die Kontenliste ohne Speichern schloss.
+            test "Bearbeiten, Abbrechen und ein neuer Verbindungstest leeren die Depots mit der Kontenliste" {
+                for name, msg in [ "Bearbeiten", StartEditing IngSection; "Abbrechen", CancelEditing; "Verbindung testen", TestIngConnection ] do
+                    let model = opened () |> runAll [ ToggleIngDepot "1234"; msg ]
+                    Expect.isNone model.IngPick $"{name}: Kontenliste zu"
+                    Expect.isEmpty model.IngDepotPick $"{name}: Depots leer"
+            }
+
+            // Bug (Review zu banking-import-h6qw5): das Feld „Name im Kassenbuch“ blieb während „Konten speichern“
+            // bedienbar; was dort getippt wurde, ging mit dem Schließen der Liste still verloren.
+            test "Während „Konten speichern“ ist das Feld „Name im Kassenbuch“ schreibgeschützt" {
+                let model = opened () |> runAll [ SetIngAccountYnab (ibanGiro, string ynabA); ToggleIngAccount ibanExtra; ToggleIngDepot "1234" ]
+                let field (m: Model) = Components.Settings.View.ingDepotNameInput m (depot "1234" m) None ignore
+                Expect.isFalse (field model).ReadOnly "vor dem Speichern bedienbar"
+                let saving, _, _ = run SaveIngAccounts model
+                Expect.isSome saving.IngCall "der Aufruf läuft"
+                Expect.isTrue (field saving).ReadOnly "während des Speicherns schreibgeschützt"
             }
 
             test "Abgelehnt: der Grund steht am Depot, das er nennt, als eigener Satz" {
@@ -411,6 +439,17 @@ let private sentDrafts : IngAccountDraft list =
 let private sentChoices : IngImportAccountChoice list =
     [ { Iban = ibanGiro; YnabAccountId = string ynabA; StartDate = Some today } ]
 
+/// Ein Depot ohne Konto im Kassenbuch in der Antwort des Verbindungstests der Aufzählung.
+let private connectedWithDepot : IngConnectionTest =
+    { connected with OfferedDepots = [ { Key = "1234"; Product = "Direkt-Depot"; LedgerAccountName = None } ] }
+
+/// Was „Konten speichern“ in der Aufzählung an Depots geschickt hat, fest: Entwurf und Wahl dieses Depots.
+let private sentDepotDrafts : IngDepotDraft list =
+    [ { Key = "1234"; Product = "Direkt-Depot"; LedgerAccountName = None; Chosen = true; Name = " Mein Depot " } ]
+
+let private sentSelection : IngImportSelection =
+    { ImportAccounts = sentChoices; ImportDepots = [ { ChoiceKey = "1234"; ChoiceName = " Mein Depot " } ] }
+
 /// IBAN ohne Leerraum, eigene Fassung des Orakels.
 let private compactIban (iban: string) = iban.Replace(" ", "").ToUpperInvariant()
 
@@ -427,17 +466,19 @@ let private events (oracle: Oracle) : (string * Msg * bool * Oracle) list =
       "Konten speichern", SaveIngAccounts, idle && oracle.PickOpen,
       (if idle && oracle.PickOpen then { oracle with Pending = Some PendingAccounts } else oracle)
       "Häkchen", ToggleIngAccount ibanGiro, false, oracle
+      "Depot-Häkchen", ToggleIngDepot "1234", false, oracle
+      "Depotname", SetIngDepotName ("1234", "Anderer Name"), false, oracle
       match oracle.Pending with
       | Some PendingSave ->
           "Gespeichert", IngCredentialsSaved ({ UserId = ""; Pin = "geheim1" }, Ok ()), false, { oracle with Pending = None; Editing = false }
           "Nicht gespeichert", IngCredentialsSaved ({ UserId = ""; Pin = "geheim1" }, Error (SaveFailure.Refused (SettingsError.IngSettingsInvalid [ "Das Passwort hat mindestens 5 Zeichen." ]))), false,
           { oracle with Pending = None }
       | Some PendingTest ->
-          "Verbunden", IngConnectionTested (today, Ok connected), false, { oracle with Pending = None; PickOpen = true }
+          "Verbunden", IngConnectionTested (today, Ok connectedWithDepot), false, { oracle with Pending = None; PickOpen = true }
           "Nicht verbunden", IngConnectionTested (today, Error (SettingsError.IngConnectionFailed "weg")), false, { oracle with Pending = None }
       | Some PendingAccounts ->
-          "Konten gespeichert", IngAccountsSaved (sentDrafts, [], accountsOnly sentChoices, Ok ()), false, { oracle with Pending = None; PickOpen = false }
-          "Konten abgelehnt", IngAccountsSaved (sentDrafts, [], accountsOnly sentChoices, Error (SaveFailure.Refused (SettingsError.IngSettingsInvalid [ "Konto 1: der Stichtag fehlt." ]))), false,
+          "Konten gespeichert", IngAccountsSaved (sentDrafts, sentDepotDrafts, sentSelection, Ok ()), false, { oracle with Pending = None; PickOpen = false }
+          "Konten abgelehnt", IngAccountsSaved (sentDrafts, sentDepotDrafts, sentSelection, Error (SaveFailure.Refused (SettingsError.IngSettingsInvalid [ "Konto 1: der Stichtag fehlt." ]))), false,
           { oracle with Pending = None }
       | None -> () ]
 
@@ -461,6 +502,8 @@ let rec private walk (depth: int) (path: string list) (model: Model) (oracle: Or
             | IngAccountsSaved (_, _, sent, Ok ()) ->
                 let shown = (ingOf next).Accounts |> List.map (fun a -> compactIban a.Iban)
                 Expect.equal shown (sent.ImportAccounts |> List.map (fun c -> compactIban c.Iban)) $"angezeigte Konten = gesendete: {trail}"
+                let shownDepots = (ingOf next).Depots |> List.map (fun d -> d.DepotKey, d.DepotAccountName)
+                Expect.equal shownDepots (sent.ImportDepots |> List.map (fun c -> c.ChoiceKey, c.ChoiceName.Trim())) $"angezeigte Depots = gesendete: {trail}"
             | _ -> ()
             count.Value <- count.Value + 1
             walk (depth - 1) (name :: path) next after count
@@ -599,6 +642,33 @@ let private firstDispatched (cmd: Cmd<'msg>) : 'msg =
     cmd |> List.iter (fun effect -> effect collected.Add)
     let mutable msg = Unchecked.defaultof<'msg>
     if collected.TryTake(&msg, 5000) then msg else failtest "keine Nachricht innerhalb von 5 s"
+
+/// Ports, deren „Konten speichern“ die gesendete Wahl festhält und nie antwortet.
+let private capturingSavePorts (sent: IngImportSelection option ref) : SettingsState.SettingsPorts =
+    { lostIngPorts { Tests = 0; Reloads = 0 } with
+        SaveIngImportAccounts = fun selection -> sent.Value <- Some selection; never }
+
+[<Tests>]
+let ingSaveSelectionTests =
+    testList "Einstellungen: Karte ING, was „Konten speichern“ schickt" [
+        test "Der Aufruf trägt die Konten und die gewählten Depots mit dem Namen aus dem Feld" {
+            let offers : IngDepotOffer list =
+                [ { Key = "1234"; Product = "Direkt-Depot"; LedgerAccountName = None }
+                  { Key = "5678"; Product = "Direkt-Depot"; LedgerAccountName = None } ]
+            let model =
+                loadedWith ingView
+                |> runAll [ TestIngConnection
+                            IngConnectionTested (today, Ok { connected with OfferedDepots = offers })
+                            SetIngAccountYnab (ibanGiro, string ynabA); ToggleIngAccount ibanExtra
+                            ToggleIngDepot "5678"; SetIngDepotName ("5678", "Depot Kinder") ]
+            let sent = ref None
+            let saving, _, _ = SettingsState.updateWith (capturingSavePorts sent) SaveIngAccounts model
+            Expect.equal saving.IngCall (Some IngSavingAccounts) "der Aufruf läuft"
+            let selection = Expect.wantSome sent.Value "der Port wurde gerufen"
+            Expect.equal (selection.ImportAccounts |> List.map (fun c -> c.Iban)) [ ibanGiro ] "das gewählte Konto"
+            Expect.equal selection.ImportDepots [ { ChoiceKey = "5678"; ChoiceName = "Depot Kinder" } ] "das gewählte Depot"
+        }
+    ]
 
 [<Tests>]
 let ingLostAnswerTests =

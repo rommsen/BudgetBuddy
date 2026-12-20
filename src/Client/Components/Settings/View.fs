@@ -844,6 +844,22 @@ let private ingDraftBlock (model: Model) (ynabOptions: (string * string) list) (
         ]
     ]
 
+/// Das Feld „Name im Kassenbuch“ eines Depots. Schreibgeschützt, solange ein Aufruf der Karte läuft, wie „Ab
+/// (Stichtag)“: eine Eingabe während „Konten speichern“ ging sonst mit dem Schließen der Liste still verloren.
+let ingDepotNameInput (model: Model) (draft: IngDepotDraft) (error: string option) (dispatch: Msg -> unit) : Input.TextInputProps =
+    let fieldId = ingDepotNameFieldId draft.Key
+    { Input.textInputDefaults with
+        Id = Some fieldId
+        TestId = Some "settings-ing-depot-name"
+        DescribedBy = error |> Option.map (fun _ -> Input.fieldErrorId fieldId)
+        Value = draft.Name
+        OnChange = fun value -> dispatch (SetIngDepotName (draft.Key, value))
+        State = (match error with Some message -> Input.Error message | None -> Input.Normal)
+        AriaInvalid = error.IsSome
+        EnterKeyHint = Some "done"
+        ReadOnly = model.IngCall.IsSome
+        ClassName = Some "w-full" }
+
 /// Ein Depot der ING im Block „Depots“ (banking-import-h6qw5, Skizze Wählen): Häkchen „Bestand abrufen“; mit Häkchen und
 /// ohne Konto im Kassenbuch das Feld „Name im Kassenbuch“, mit Konto steht sein Name in der Unterzeile.
 let private ingDepotDraftBlock (model: Model) (draft: IngDepotDraft) (dispatch: Msg -> unit) =
@@ -879,19 +895,7 @@ let private ingDepotDraftBlock (model: Model) (draft: IngDepotDraft) (dispatch: 
                   Required = false
                   Error = error
                   HelpText = Some "Neues Konto außerhalb des Budgets"
-                  Children =
-                    Input.text {
-                        Input.textInputDefaults with
-                            Id = Some fieldId
-                            TestId = Some "settings-ing-depot-name"
-                            DescribedBy = error |> Option.map (fun _ -> Input.fieldErrorId fieldId)
-                            Value = draft.Name
-                            OnChange = fun value -> dispatch (SetIngDepotName (draft.Key, value))
-                            State = (match error with Some message -> Input.Error message | None -> Input.Normal)
-                            AriaInvalid = error.IsSome
-                            EnterKeyHint = Some "done"
-                            ClassName = Some "w-full"
-                    } }
+                  Children = Input.text (ingDepotNameInput model draft error dispatch) }
             else
                 // Ein Fehler ohne Feld (etwa „steht nicht in der Kontenliste“) steht im Block.
                 for message in ingFaultsAt (IngDepotChoice draft.Key) model do
