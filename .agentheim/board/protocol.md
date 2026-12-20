@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 01:12 -- Batch started: [ledger-wy10y]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-wy10y - "YNAB-Rückbau 3a: Kassenbuch ohne Spiegel, Bob ohne Push. Spiegel-Lauf, Beobachtungen, Kontenabgleich und YnabObservations entfernen, Endpoints mirrorYnabBudget und getLastMirrorRun weg, Bob antwortet mit unverändertem Vertrag"
+**Parallel:** no (1 worker)
+
+---
+
 ## 2026-12-20 01:12 -- Modeling / Promoted: ledger-wy10y - "YNAB-Rückbau 3a: Kassenbuch ohne Spiegel, Bob ohne Push. Spiegel-Lauf, Beobachtungen, Kontenabgleich und YnabObservations entfernen, Endpoints mirrorYnabBudget und getLastMirrorRun weg, Bob antwortet mit unverändertem Vertrag"
 
 **Type:** Modeling / Promote
