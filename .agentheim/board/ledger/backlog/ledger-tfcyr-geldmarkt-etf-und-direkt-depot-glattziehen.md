@@ -29,3 +29,7 @@ Mit Roman nach dem ersten Depotabruf: ein Übertrag vom Extra-Konto ins Konto �
 
 ## Notes
 Grundlage: ADR 0117 (Depots als Wertpapierkonten), Spike `ledger-d3p7v`. Keine echten Bestände, ISINs, Depotnummern oder Beträge in Code, Tests, Fixtures oder Doku (Repo öffentlich).
+
+Anfangsbuchung des Direkt-Depots (2026-12-20): baut auf `ledger-fb961` auf, dort entfällt die Sperre für BB-eigene
+Konten beim Erfassen, und ein Kriterium prüft die Buchung ohne Budget-Wirkung über „Neue Buchung“. Meldet der Worker
+dort eine Lücke, steht sie als Follow-up vor dieser Task.
