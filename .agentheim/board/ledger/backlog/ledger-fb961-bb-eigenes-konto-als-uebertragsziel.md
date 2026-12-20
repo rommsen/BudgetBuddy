@@ -1,6 +1,6 @@
 ---
 id: ledger-fb961
-title: "Ein BB-eigenes Konto kann Übertragsziel sein: Befehle und Remoting auf Kassenbuch-Konto-Id, Prüfung über die Id, Gegenbuchung auf BbOwned ohne Push, mit aktivem YNAB-Ziel abgelehnt"
+title: "Ein BB-eigenes Konto kann Übertragsziel sein: Befehle und Remoting des Einzelübertrags auf Kassenbuch-Konto-Id, Prüfung über die Id, Detail-Picker und „Neue Buchung“ wählen aus der Sicht „Übertragsziele“"
 status: backlog
 type: feature
 context: ledger
@@ -8,42 +8,53 @@ created: 2026-12-18
 completed:
 depends_on: [ledger-pjqs6, ledger-cmd1j]
 blocks: []
-tags: [kassenbuch, uebertrag, bb-eigen, konto, backend]
+tags: [kassenbuch, uebertrag, bb-eigen, konto, backend, frontend]
 related_adrs: [0119, 0118, 0117, 0016]
 related_research: [depots-neben-budget-2026-12-18, consors-depot-und-kursquellen-2026-12-18]
 prior_art: [ledger-d3p7v]
 ---
 
 ## Why
-Käufe und das Glattziehen sind Überträge in BB-eigene Depot-Konten. Heute sucht `Validation.checkTransferTargetInLedger` das Ziel über `YnabMirrored`, Erfassen auf `BbOwned` lehnt `resolveLedgerBookingAccounts` ab (ADR 0117 Punkt 8).
+Käufe und das Glattziehen sind Überträge in BB-eigene Depot-Konten (ADR 0117 Punkt 8). Heute sucht
+`Validation.checkTransferTargetInLedger` das Ziel über `YnabMirrored`, BB-eigene Konten haben keine YNAB-Id und können
+deshalb kein Ziel sein.
 
 ## What
-Schritt 3 von 4 aus ADR 0118 (Schnitt mit Roman 2026-12-19; Schritt 1 `ledger-bvrw9`, Schritt 2 `ledger-pjqs6`,
-Schritt 4 `ledger-zhcmq`). Nach Schritt 1 und 2 tragen Zustand und Ereignisse schon die Kassenbuch-Id; hier ziehen
-Befehle und Remoting nach, und `BbOwned` wird zulässig.
-- `setEntryTransfer`, `BookAsTransfer`, `PreviousTransferAccountId` und `LedgerEntryView.TransferAccountId` auf
-  `LedgerAccountId`.
-- `checkTransferTargetInLedger` sucht über die Id; `resolveLedgerBookingAccounts` und `transferAccountsOf` lassen
-  `BbOwned` zu.
-- Eine Gegenbuchung auf `BbOwned` bekommt nie eine YNAB-Verknüpfung, wird nie gepusht und gilt nie als offene
-  Erfassung.
-- Mit aktivem YNAB-Ziel lehnt BB einen Übertrag auf ein `BbOwned`-Konto ab (ADR 0118 Punkt 7; YNAB ist aus, Roman
-  2026-12-19). Keine YNAB-Projektion.
-- Die Kontenwahl im Client wechselt nur die Quelle; sichtbar ist die Liste unverändert (BB-eigene Konten zeigt erst
-  `ledger-zhcmq`).
+Schritt 3 von 4 aus ADR 0118 (Schritt 1 `ledger-bvrw9` erledigt, Schritt 2 `ledger-pjqs6`, Schritt 4 `ledger-zhcmq`).
+Nach Schritt 1 und 2 tragen Zustand, Ereignisse und die Split-Zeile schon die Kassenbuch-Id, und die Sicht
+„Übertragsziele“ gibt es. Hier ziehen Befehle und Remoting des Einzelübertrags nach, und `BbOwned` wird als Ziel
+zulässig. Seit `ledger-cmd1j` gibt es keinen Push und keinen Zweig „mit YNAB-Ziel“ mehr (ADR 0119).
+
+- `setEntryTransfer` (`src/Shared/Api.fs`), `BookAsTransfer`, `PreviousTransferAccountId` und
+  `LedgerEntryView.TransferAccountId` tragen die Kassenbuch-Konto-Id.
+- `checkTransferTargetInLedger` sucht über die Kassenbuch-Id und lässt `BbOwned` zu; Regeln bleiben: nicht das eigene
+  Konto, Konto bekannt, offen. Die Split-Übertragszeile nimmt `BbOwned` ebenfalls an (in `ledger-pjqs6` noch
+  abgelehnt).
+- `resolveLedgerBookingAccounts`: das Ziel einer erfassten Buchung darf `BbOwned` sein. Das Konto der Buchung selbst
+  bleibt auf `BbOwned` abgelehnt (`bookingAccountBbOwnedText`); Erfassen auf einem Depot-Konto ist nicht Teil dieser
+  Task.
+- Die Sicht trägt das Ziel direkt als Kassenbuch-Id: `ReadModel.withYnabTransferTarget`, `ynabAccountIdsOf` und
+  `loadYnabAccountIds` entfallen; `bookingTemplateOf` (Zuletzt-Chips) trägt die Kassenbuch-Id. Import- und
+  Quick-Add-Konto bleiben als YNAB-Id-Einstellung, aufgelöst über `ledger_accounts` (ADR 0119 Punkt 7).
+- Detail-Picker und „Neue Buchung“ wählen ihr Ziel aus der Sicht „Übertragsziele“ aus `ledger-pjqs6`. Sichtbar ist die
+  Liste unverändert, die BB-eigenen Konten nimmt erst `ledger-zhcmq` in die Sicht auf. Bis dahin ist ein
+  `BbOwned`-Ziel nur über die API erreichbar.
 
 ## Acceptance criteria
-- [ ] Übertrag setzen, Ziel wechseln und eine Split-Übertragszeile auf ein `BbOwned`-Konto erzeugen ohne YNAB-Ziel die
-      Gegenbuchung dort; diese Seite wird nie gepusht (Handler-Test mit Ports).
-- [ ] Mit aktivem YNAB-Ziel wird ein Übertrag auf ein `BbOwned`-Konto mit eigener Meldung abgelehnt.
-- [ ] Ablehnung je Regel mit eigenem Fall: eigenes Konto, geschlossen, unbekannt; Fehler gesammelt.
+- [ ] Übertrag setzen, Ziel wechseln und eine Split-Übertragszeile auf ein `BbOwned`-Konto erzeugen die Gegenbuchung
+      dort (Handler-Test mit Ports).
+- [ ] Ablehnung je Regel mit eigenem Fall: eigenes Konto, geschlossen, unbekannt; an der API-Grenze werden alle Fehler
+      gesammelt.
 - [ ] Der Wechsel gespiegelt, dann `BbOwned`, dann gespiegelt hält das Paar konsistent und lässt keine als gelöscht
       markierte Gegenbuchung zurück.
 - [ ] Regressionstests gespiegelter Ziele grün; Rückgängig nach einem Zielwechsel stellt das alte Ziel per
       Kassenbuch-Id wieder her (Client-`update` unter .NET).
+- [ ] Eine Buchung mit `BbOwned`-Ziel verliert ihr Ziel an der Remoting-Grenze nicht: Detailsicht und Zuletzt-Chip
+      tragen die Kassenbuch-Id (heute setzen `withYnabTransferTarget` und `bookingTemplateOf` still `None`,
+      Review-Fund aus `ledger-bvrw9`).
+- [ ] Erfassen auf einem `BbOwned`-Konto selbst bleibt abgelehnt (Regressionstest).
 - [ ] Fable.Remoting-Fixtures mitgezogen (alle, die `TransferAccountId` und `PreviousTransferAccountId` tragen);
       `settings-secrets.test.mjs` (ING-Kontenauswahl) unverändert grün.
-- [ ] Ein Ziel ohne YNAB-Id an der Grenze: `ReadModel.withYnabTransferTarget` und `bookingTemplateOf` setzen heute still `None` (seit ledger-bvrw9 nicht erreichbar, Review-Fund). Mit `BbOwned`-Zielen trägt die Remoting-Grenze die Kassenbuch-Id, die Zeile verliert ihr Ziel nicht.
 - [ ] `./verify.sh` endet mit `VERIFY: PASS`.
 
 ## Notes
@@ -67,5 +78,9 @@ keine Abbildung kennt; Zustand und Ereignisse ziehen gemeinsam um (Schritt 1 und
 Schritte am 2026-12-19 freigegeben, ADR 0118. Korrektur am alten What-Text: `TransferCounterpartMovedInBb` trägt schon
 die Kassenbuch-Id.
 
-### Nach dem YNAB-Rückbau (ADR 0119, vor dem Bau einarbeiten)
-Mit ledger-cmd1j (Kassenbuch ohne YNAB) entfallen: im Titel „mit aktivem YNAB-Ziel abgelehnt“, im What der Punkt zur Ablehnung mit YNAB-Ziel samt Kriterium, die Kriterien „wird nie gepusht“, „bekommt nie eine YNAB-Verknüpfung“, „gilt nie als offene Erfassung“. Der Zweig „mit Ziel“ in `setEntryTransfer`, `transferAccountsOf` und `VAL.checkTransferTarget` gibt es dann nicht mehr; nur `checkTransferTargetInLedger` wird auf die Id umgestellt. `ynabAccountIdsOf` und `loadYnabAccountIds` entfallen, die Sicht trägt direkt die Kassenbuch-Id. Import- und Quick-Add-Konto bleiben als YNAB-Id-Einstellung, aufgelöst über `ledger_accounts`.
+### Verfeinert 2026-12-20 gegen `main` (728ae694)
+Rückbau-Notiz eingearbeitet und am Code geprüft: der Titelteil „mit aktivem YNAB-Ziel abgelehnt“, der Punkt dazu
+samt Kriterium und die Kriterien „wird nie gepusht“, „bekommt nie eine YNAB-Verknüpfung“, „gilt nie als offene
+Erfassung“ sind entfallen; `transferAccountsOf` und `VAL.checkTransferTarget` gibt es nicht mehr. Neu nach Romans
+Entscheidung zu `ledger-pjqs6` (2026-12-20): die Sicht „Übertragsziele“ entsteht dort, hier hängen Detail-Picker und
+„Neue Buchung“ daran.

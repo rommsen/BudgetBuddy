@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 10:41 -- Modeling / Refined: ledger-pjqs6, ledger-fb961, ledger-zhcmq, ledger-zjh7n, ledger-qj7tk - Übertragsziel und Depot nach dem YNAB-Rückbau
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** todo (je nach Bereitschaft)
+**Summary:** Rückbau-Notizen (ADR 0119) in pjqs6, fb961 und zhcmq eingearbeitet und am Code geprüft. Entscheidung Roman: die Sicht „Übertragsziele“ (Kassenbuch-Id) entsteht in pjqs6 für den Split-Editor, fb961 hängt Detail-Picker und Neue Buchung daran, zhcmq nimmt die BB-eigenen Konten auf. Eigener Split-Typ für banking-import entfällt (review_steps ungenutzt). zjh7n um Anschluss je Befehl und README-Kriterium ergänzt, qj7tk gegen main geprüft.
+
+---
+
 ## 2026-12-20 09:43 -- Work session ended
 
 **Type:** Work / Session end

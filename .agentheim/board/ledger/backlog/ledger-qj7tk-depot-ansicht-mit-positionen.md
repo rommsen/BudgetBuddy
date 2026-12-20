@@ -84,3 +84,10 @@ Markup 1:1 aus der Skizze (Klassen, Struktur, `data-testid`, Baustein laut `data
 
 ## Notes
 Grundlage: ADR 0117 (Depots als Wertpapierkonten), Spike `ledger-d3p7v`. Keine echten Bestände, ISINs, Depotnummern oder Beträge in Code, Tests, Fixtures oder Doku (Repo öffentlich).
+
+Verfeinert 2026-12-20 gegen `main` (728ae694): nach dem YNAB-Rückbau geprüft. Die Skizze enthält keine entfernten
+Elemente („wartet auf YNAB“, „Erneut senden“); die Test-Ids für Kopf, Bankvergleich, Feld „Konto“, Tabs und Panel aus
+„Aus der Skizze“ (`ledger-header-line`, `ledger-header-balance`, `ledger-header-handy`, `ledger-bank-deviation`,
+`ledger-account-field`, `ledger-tabs`, `overview-balance`, `overview-fetch-row`, `sidebar-account-hint`) stehen in
+`src/Client`. `MAX_LAYOUT_STATES` ist weiter 66, `design/skizzen/ledger-qj7tk/vergleich.mjs` liegt als Platzhalter
+bereit. Bauen erst nach `ledger-zjh7n`, `banking-import-rrvwj` und `ledger-nwd34`.
