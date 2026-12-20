@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-20 früh. Zuletzt deployt am 2026-12-18 17:21 auf Romans Auftrag (Stand 7f059f3c, über
+Zuletzt aktualisiert: 2026-12-20 vormittags. Zuletzt deployt am 2026-12-18 17:21 auf Romans Auftrag (Stand 7f059f3c, über
 `scripts/deploy.sh`, Sweeps 63/63 grün): design-system-r7e1m, design-system-f7pe3, factsheets-f5rb3 samt Review-Fixes und
 das Label „Steckbriefe“ (fd898965); Messzeilen gesichert (27 Zeilen,
 `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261218-1721.log`), alle Container healthy, Egress des Sidecars nur
@@ -36,12 +36,17 @@ gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. 
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
 
-- **2026-12-20 05:30 (YNAB-Rückbau 4, unterbrochen):** budgeting-tehy1 (Budget ohne YNAB) liegt in `doing/`, Worktree
-  `.worktrees/budgeting-tehy1` (Branch aw/budgeting-tehy1, Basis ead49be9) mit rund 125 geänderten Dateien, nicht
-  committet, kein RESULT. Der Worker wurde beim Nutzungslimit gestoppt, sein Stand ist ungeprüft und vermutlich nicht
-  grün. **Nächster Schritt:** Worktree ansehen; entweder einen Worker mit demselben Auftrag in diesen Worktree schicken
-  (Stand weiterführen, Gate grün, RESULT nach `.worktrees/.results/budgeting-tehy1.iter-1.md`) oder den Worktree über
-  `scripts/worktree-teardown.sh` verwerfen und neu starten. Danach Verifier, Integration, Review, dann ynab-sync-h9s8f.
+- **2026-12-20 vormittags (YNAB-Rückbau 4):** budgeting-tehy1 (Budget ohne YNAB) integriert (c9a9a2c6); der erste Worker
+  wurde beim Nutzungslimit gestoppt, ein zweiter hat den Stand geprüft und fertiggestellt. Verifier PASS in Iteration 2
+  (1 FAIL nur wegen Präsens-Sätzen in der budgeting-README). Zweig mit YNAB, Rahmen und Monat aus YNAB, Targets nach
+  YNAB, TakeoverWorker und ReferenceWorker, Filter „ausgeblendet“ und vier Endpoints entfernt. Review-Lauf (alle vier
+  Agents, Fixes über einen Fix-Agenten): cffad7b7 (drei verschärfte Geld-Tests; mit Übernahmen vor dem Anker wie in der
+  Produktion zeigt der November nach Befehlen vor dem Anker −24 bei Zu verteilen, vom Conductor hergeleitet und
+  übernommen) und e094d84c (toter Code, Texte). Gate VERIFY: PASS (dotnet 6686, node 538, Sweeps 63). Prüfliste: zwei
+  Punkte in „YNAB-Rückbau 4“. Offen für Roman: in budgeting-h9c3w die Beobachtung, dass eine Zuweisung vor dem Anker
+  sich nicht in den nächsten Monat vor dem Anker vorträgt (älter als die Task), Ticket ja oder nein. CLAUDE.md-Diff für
+  ynab-sync-h9s8f freigegeben. Nicht deployt, nicht gepusht.
+  **Nächster Schritt:** ynab-sync-h9s8f (YNAB-Code löschen), danach Session-Ende.
 
 - **2026-12-20 früh (YNAB-Rückbau 3b):** ledger-cmd1j (Kassenbuch ohne YNAB) integriert (db6906a1), Verifier PASS in
   Iteration 2 (1 FAIL nur wegen falscher Aufrufer in der ledger-README). Push, Rückschreibung, „Erneut senden“, „wartet
