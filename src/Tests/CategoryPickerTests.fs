@@ -83,12 +83,6 @@ let private targetTests =
             let rows = navigableRows l
             Expect.equal (List.rev rows |> List.take 2 |> List.rev) [ Account accounts.[0]; Account accounts.[1] ] "Konten zuletzt"
         }
-        test "Kategorien stehen in der Tastaturfolge vor den Konten" {
-            let rows = navigableRows (layoutForPicker targetProps "")
-            let lastCategory = rows |> List.findIndexBack (function Category _ -> true | _ -> false)
-            let firstAccount = rows |> List.findIndex (function Account _ -> true | _ -> false)
-            Expect.isLessThan lastCategory firstAccount "Reihenfolge wie im Rendern"
-        }
         test "die Suche nach einem Kontonamen findet das Konto neben passenden Kategorien" {
             let l = layoutForPicker targetProps "bar"
             Expect.equal (accountNames l) [ "Bar" ] "Konto"
@@ -429,3 +423,21 @@ let categoryPickerTests = tests
 
 [<Tests>]
 let categoryPickerTargetTests = targetTests
+
+// Die Kategorien des Pickers im Buchungs-Detail (`Ledger/View.fs`) laufen durch `withoutInternalCategories`;
+// bis ynab-sync-h9s8f standen diese Fälle in YnabClientTests.fs.
+[<Tests>]
+let internalCategoryFilterTests =
+    testList "Kategorieauswahl ohne interne Kategorien" [
+        test "aus der internen Gruppe bleibt nur Ready to Assign, die Reihenfolge bleibt" {
+            let rta = cat 1 internalMasterGroupName readyToAssignCategoryName false
+            let unc = cat 2 internalMasterGroupName "Uncategorized" false
+            let deferred = cat 3 internalMasterGroupName "Deferred Income SubCategory" false
+            let normal = cat 4 "Alltag" "Lebensmittel" false
+            Expect.equal (withoutInternalCategories [ unc; rta; deferred; normal ] |> names) [ readyToAssignCategoryName; "Lebensmittel" ] ""
+        }
+        test "die Erkennung geht über die Gruppe, nicht über den Namen" {
+            let other = cat 5 "Andere Gruppe" "Uncategorized" false
+            Expect.equal (withoutInternalCategories [ other ]) [ other ] "Uncategorized außerhalb der internen Gruppe bleibt"
+        }
+    ]

@@ -1204,7 +1204,7 @@ let reducerTests =
         // Filterleiste: geladene YNAB-Kategorien (ledger-j8xq4 AC5)
         // ============================================
 
-        test "Geladene Kategorien stehen im Modell, inklusive Available und Hidden" {
+        test "Geladene Kategorien stehen unverändert im Modell" {
             let hidden : YnabCategory =
                 { Id = catId 9; Name = "Umzug 2023"; GroupName = "Alltag"; Available = None; Hidden = true }
             let visible : YnabCategory =

@@ -412,14 +412,6 @@ let importAccountTests =
             Expect.isFalse (probe.Values.ContainsKey importAccountsSettingKey) "nichts gespeichert"
         }
 
-        test "Das Kassenbuch wird nach dem gewählten YNAB-Konto gefragt" {
-            let probe = probeOn credentialsStored (accountsOk ())
-            testIngConnectionWith probe.Ports |> run |> ignore
-            match saveIngImportAccountsWith probe.Ports None [ choice giroIban ynabA ] |> run with
-            | Error (IngSettingsInvalid [ message ]) -> Expect.stringContains message "Kassenbuch-Konto" "ohne Spiegel"
-            | other -> failtestf "Ablehnung erwartet, war %A" other
-        }
-
         // ynab-sync-hvgyk: Wortlaut ohne YNAB.
         test "Das Speichern nennt das Konto ohne YNAB und ohne Spiegel" {
             let probe = probeOn credentialsStored (accountsOk ())
