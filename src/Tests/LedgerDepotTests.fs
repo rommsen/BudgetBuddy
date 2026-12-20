@@ -25,8 +25,8 @@ let private account (name: string) (axis: BudgetAxis) (closed: bool) : LedgerAcc
 let private depotOf (catchAll: LedgerAccountId) : Depot =
     { Id = DepotId (Guid.NewGuid()); Bank = IngBank; DepotNumber = "123456"; Name = "Depot erfunden"; CatchAllAccountId = catchAll }
 
-let private assignment (isin: string) (accountId: LedgerAccountId) (isNew: bool) : SecurityAssignment =
-    { Isin = isin; AccountId = accountId; SecurityName = $"Papier {isin}"; IsNew = isNew }
+let private assignment (isin: string) (accountId: LedgerAccountId) (status: SecurityStatus) : SecurityAssignment =
+    { Isin = isin; AccountId = accountId; SecurityName = $"Papier {isin}"; Status = status }
 
 let private errorsOf (result: Result<'a, string list>) : string list =
     match result with
@@ -75,12 +75,12 @@ let setUpDepotTests =
 let assignUnknownSecuritiesTests =
     let catchAll = newLedgerAccountId ()
     let budgetAccount = newLedgerAccountId ()
-    let state = { Depot = depotOf catchAll; Assignments = [ assignment isinA budgetAccount false ] }
+    let state = { Depot = depotOf catchAll; Assignments = [ assignment isinA budgetAccount Classified ] }
     testList "Unbekannte Papiere aus dem Depotabruf (rein)" [
         test "ein unbekanntes Papier kommt ins Auffangkonto mit der Marke „neu“ und dem Namen aus dem Abruf" {
             Expect.equal
                 (assignUnknownSecurities state [ { Isin = isinB; Name = "Fonds erfunden" } ])
-                [ { Isin = isinB; AccountId = catchAll; SecurityName = "Fonds erfunden"; IsNew = true } ]
+                [ { Isin = isinB; AccountId = catchAll; SecurityName = "Fonds erfunden"; Status = Unclassified } ]
                 "neu im Auffangkonto"
         }
         test "ein bekanntes Papier bleibt, wo es ist, ohne neue Zuordnung" {
@@ -98,21 +98,21 @@ let classifySecurityTests =
     let catchAll = newLedgerAccountId ()
     let classifiedBudget = newLedgerAccountId ()
     let newAccountId = newLedgerAccountId ()
-    let fresh = assignment isinB catchAll true
-    let state = { Depot = depotOf catchAll; Assignments = [ assignment isinA classifiedBudget false; fresh ] }
+    let fresh = assignment isinB catchAll Unclassified
+    let state = { Depot = depotOf catchAll; Assignments = [ assignment isinA classifiedBudget Classified; fresh ] }
     let accounts = [ account "Giro erfunden" InBudget false ]
     testList "Papier einordnen (rein)" [
         test "„Vermögen“ nimmt nur die Marke weg, das Papier bleibt im Auffangkonto, kein Konto entsteht" {
             Expect.equal
                 (classifySecurity state accounts newAccountId isinB KeepAsWealth)
-                (Ok { Assignment = { fresh with IsNew = false }; OpenedAccount = None })
+                (Ok { Assignment = { fresh with Status = Classified }; OpenedAccount = None })
                 "Vermögen"
         }
         test "„Neues Konto“ legt ein BB-eigenes Wertpapierkonto im Budget an, ordnet ihm das Papier zu und nimmt die Marke weg" {
             Expect.equal
                 (classifySecurity state accounts newAccountId isinB (OpenBudgetAccount " Geldmarkt erfunden "))
                 (Ok
-                    { Assignment = { fresh with AccountId = newAccountId; IsNew = false }
+                    { Assignment = { fresh with AccountId = newAccountId; Status = Classified }
                       OpenedAccount =
                         Some { Id = newAccountId; Name = "Geldmarkt erfunden"; Kind = SecuritiesAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false } })
                 "neues Budget-Konto"
@@ -166,6 +166,12 @@ let validationTests =
                 (Server.Validation.validateSecurityClassification { DepotId = depotId; Isin = $" {isinA} "; Choice = KeepAsWealth })
                 (Ok { DepotId = depotId; Isin = isinA; Choice = KeepAsWealth })
                 "gültig"
+        }
+        test "„Papier einordnen“ nimmt eine kleingeschriebene gültige ISIN an und trägt sie in Großbuchstaben weiter" {
+            Expect.equal
+                (Server.Validation.validateSecurityClassification { DepotId = depotId; Isin = isinA.ToLowerInvariant(); Choice = KeepAsWealth })
+                (Ok { DepotId = depotId; Isin = isinA; Choice = KeepAsWealth })
+                "klein geschrieben"
         }
     ]
 
@@ -225,17 +231,17 @@ let commandTests =
             let received = [ { Isin = isinA; Name = "Fonds erfunden" } ]
             Expect.equal
                 (Ledger.CommandHandlers.recordDepotSecurities depot.Id received |> run)
-                (Ok [ { Isin = isinA; AccountId = depot.CatchAllAccountId; SecurityName = "Fonds erfunden"; IsNew = true } ])
+                (Ok [ { Isin = isinA; AccountId = depot.CatchAllAccountId; SecurityName = "Fonds erfunden"; Status = Unclassified } ])
                 "neu"
             Ledger.CommandHandlers.classifySecurity { DepotId = depot.Id; Isin = isinA; Choice = KeepAsWealth } |> run |> ignore
             Expect.equal (Ledger.CommandHandlers.recordDepotSecurities depot.Id received |> run) (Ok []) "bekannt"
             Expect.equal
                 (Ledger.Persistence.loadDepotState depot.Id |> run |> Option.map (fun s -> s.Assignments))
-                (Some [ { Isin = isinA; AccountId = depot.CatchAllAccountId; SecurityName = "Fonds erfunden"; IsNew = false } ])
+                (Some [ { Isin = isinA; AccountId = depot.CatchAllAccountId; SecurityName = "Fonds erfunden"; Status = Classified } ])
                 "bleibt eingeordnet im Auffangkonto"
             Expect.equal
                 (Ledger.CommandHandlers.recordDepotSecurities (DepotId (Guid.NewGuid())) received |> run)
-                (Error Ledger.CommandHandlers.depotUnknownText)
+                (Error depotUnknownText)
                 "unbekanntes Depot"
 
         testCase "„Neues Konto“ legt ein Budget-Konto ohne Buchung an, das in der Sicht Übertragsziele steht; das Auffangkonto steht dort nicht und bleibt als Übertragsziel abgelehnt" <| fun () ->
@@ -256,7 +262,7 @@ let commandTests =
                 "Budget-Konto gespeichert"
             Expect.equal
                 (Ledger.Persistence.loadDepotState depot.Id |> run |> Option.map (fun s -> s.Assignments))
-                (Some [ { Isin = isinB; AccountId = opened.Id; SecurityName = "Geldmarkt erfunden"; IsNew = false } ])
+                (Some [ { Isin = isinB; AccountId = opened.Id; SecurityName = "Geldmarkt erfunden"; Status = Classified } ])
                 "zugeordnet, ohne Marke"
             Expect.isEmpty (Ledger.Persistence.loadEntriesForAccount opened.Id |> run) "keine Buchung"
             let targets = Ledger.QueryHandlers.getTransferTargets () |> run |> List.map (fun t -> t.AccountId)
@@ -284,7 +290,7 @@ let commandTests =
             Ledger.CommandHandlers.classifySecurity { DepotId = depot.Id; Isin = isinA; Choice = KeepAsWealth } |> run |> ignore
             let before = Ledger.Persistence.loadDepotState depot.Id |> run
             let moved = { Id = newLedgerAccountId (); Name = $"{prefix} Umgehängt"; Kind = SecuritiesAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
-            let reassignment = { Isin = isinA; AccountId = moved.Id; SecurityName = "Fonds erfunden"; IsNew = false }
+            let reassignment = { Isin = isinA; AccountId = moved.Id; SecurityName = "Fonds erfunden"; Status = Classified }
             Expect.throws
                 (fun () -> Ledger.Persistence.saveSecurityClassification depot.Id (Some moved) reassignment |> run)
                 "Umhängen im Schreibweg"
@@ -303,10 +309,10 @@ let commandTests =
             Expect.equal (classify isinB (OpenBudgetAccount $"{prefix} Depot")) (Error [ accountNameTakenText ]) "Name vergeben (Auffangkonto)"
             Expect.equal
                 (Ledger.CommandHandlers.classifySecurity { DepotId = DepotId (Guid.NewGuid()); Isin = isinB; Choice = KeepAsWealth } |> run)
-                (Error [ Ledger.CommandHandlers.depotUnknownText ])
+                (Error [ depotUnknownText ])
                 "Depot unbekannt"
             Expect.equal
-                (Ledger.Persistence.loadDepotState depot.Id |> run |> Option.map (fun s -> s.Assignments |> List.map (fun a -> a.Isin, a.IsNew)))
-                (Some [ isinA, false; isinB, true ])
+                (Ledger.Persistence.loadDepotState depot.Id |> run |> Option.map (fun s -> s.Assignments |> List.map (fun a -> a.Isin, a.Status)))
+                (Some [ isinA, Classified; isinB, Unclassified ])
                 "nach den Ablehnungen unverändert"
     ]

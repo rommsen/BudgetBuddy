@@ -2573,8 +2573,6 @@ let recordBankBalance (accountId: LedgerAccountId) (balance: BankBalance) : Asyn
 // Zustand ohne Ereignis (ADR 0083): Depot, Konten (Saldo 0, keine Buchung), Zuordnung und Marke „neu“. Unter der
 // Schreib-Sperre, damit zwei Befehle nicht denselben Kontonamen oder dieselbe Depotnummer zugleich vergeben.
 
-let depotUnknownText = "Das Depot ist nicht bekannt."
-
 /// „Depot einrichten“: legt Depot und Auffangkonto (BB-eigenes Wertpapierkonto außerhalb des Budgets, Name des Depots)
 /// an, ohne Buchung. Abgelehnt mit allen Fehlern: leere Depotnummer oder leerer Name, dieselbe Depotnummer derselben
 /// Bank ein zweites Mal, Name unter den Konten vergeben. Ohne Aufrufer in der Produktion bis banking-import-h6qw5.
@@ -2606,7 +2604,7 @@ let recordDepotSecurities
     WriteGuard.exclusive (
         async {
             match! Ledger.Persistence.loadDepotState depotId with
-            | None -> return Error depotUnknownText
+            | None -> return Error Ledger.Depot.depotUnknownText
             | Some state ->
                 let added = Ledger.Depot.assignUnknownSecurities state received
                 if not added.IsEmpty then do! Ledger.Persistence.insertNewSecurityAssignments depotId added
@@ -2627,7 +2625,7 @@ let classifySecurity
         WriteGuard.exclusive (
             async {
                 match! Ledger.Persistence.loadDepotState valid.DepotId with
-                | None -> return Error [ depotUnknownText ]
+                | None -> return Error [ Ledger.Depot.depotUnknownText ]
                 | Some state ->
                     let! accounts = Ledger.Persistence.loadAccounts ()
                     match Ledger.Depot.classifySecurity state accounts (newLedgerAccountId ()) valid.Isin valid.Choice with

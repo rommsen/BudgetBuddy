@@ -30,6 +30,7 @@
     <Compile Include="PayeeFormatting.fs" />
     <Compile Include="ImportPreparation.fs" />
     <Compile Include="MoneyFormatting.fs" />
+    <Compile Include="Securities.fs" />
     <Compile Include="Ledger/Domain.fs" />
     <Compile Include="Ledger/Depot.fs" />
     <Compile Include="Ledger/Bot/Domain.fs" />

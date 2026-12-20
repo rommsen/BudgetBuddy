@@ -3811,11 +3811,23 @@ let private rowToDepot (row: DepotRow) : Ledger.Depot.Depot =
       Name = row.name
       CatchAllAccountId = LedgerAccountId (Guid.Parse row.catch_all_account_id) }
 
+/// `is_new` in der DB: 1 für die Marke „neu“ (`Unclassified`), 0 für eingeordnet (`Classified`).
+let private securityStatusToIsNew (status: Ledger.Depot.SecurityStatus) : int64 =
+    match status with
+    | Ledger.Depot.Unclassified -> 1L
+    | Ledger.Depot.Classified -> 0L
+
+let private securityStatusFromIsNew (isNew: int64) : Ledger.Depot.SecurityStatus =
+    match isNew with
+    | 1L -> Ledger.Depot.Unclassified
+    | 0L -> Ledger.Depot.Classified
+    | other -> failwith $"Unbekannter Wert für is_new: {other}"
+
 let private rowToSecurityAssignment (row: DepotSecurityRow) : Ledger.Depot.SecurityAssignment =
     { Isin = row.isin
       AccountId = LedgerAccountId (Guid.Parse row.account_id)
       SecurityName = row.security_name
-      IsNew = row.is_new = 1L }
+      Status = securityStatusFromIsNew row.is_new }
 
 /// Legt ein neues Konto in einer laufenden Transaktion an. Die Verknüpfung (`link_kind`, `ynab_account_id`) kommt
 /// aus dem Konto, wie in `saveMirroredAccount`. Ein vorhandenes Konto mit derselben Id lässt das Schreiben scheitern.
@@ -3914,7 +3926,7 @@ let insertNewSecurityAssignments
                    isin = a.Isin
                    account_id = accountId.ToString()
                    security_name = a.SecurityName
-                   is_new = (if a.IsNew then 1 else 0) |},
+                   is_new = securityStatusToIsNew a.Status |},
                 tx
             )
             |> ignore
@@ -3944,7 +3956,7 @@ let saveSecurityClassification
                 {| depot_id = depotId.ToString()
                    isin = assignment.Isin
                    account_id = accountId.ToString()
-                   is_new = (if assignment.IsNew then 1 else 0) |},
+                   is_new = securityStatusToIsNew assignment.Status |},
                 tx
             )
         if changed <> 1 then
