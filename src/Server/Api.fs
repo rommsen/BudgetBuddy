@@ -156,7 +156,9 @@ let toSettingsView (sidecarConfigured: bool) (ingDepots: IngChosenDepot list) (s
       Ing = Some (Server.Ing.IngSettings.toIngSettingsView sidecarConfigured ingDepots settings.Ing) }
 
 /// Die Sicht für den Client (`toSettingsView`), die Konten auch ohne jedes Secret (ynab-sync-km6rx). Die gewählten
-/// Depots der ING liest sie mit Namen aus dem Kassenbuch (banking-import-h6qw5).
+/// Depots der ING liest sie mit Namen aus dem Kassenbuch (banking-import-h6qw5). Ist ein Depot gewählt, muss das Lesen
+/// des Kassenbuchs gelingen, sonst scheitert `getSettings` ganz. Das ist bewusst kein Best-Effort: eine Sicht ohne die
+/// gewählten Depots ließe die Karte ING sie beim nächsten „Konten speichern“ still abwählen.
 let readSettingsForClient (getSetting: string -> Async<string option>) : Async<AppSettingsView> = async {
     let! settings = loadAppSettingsFrom getSetting
     let! ingDepots =

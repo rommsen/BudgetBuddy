@@ -215,6 +215,7 @@ type private Lauf(ingAccounts: IngImportAccount list) =
         let settingsPorts : IngSettingsPorts =
             { GetSetting = fun key -> async { return (match values.TryGetValue key with | true, v -> Some v | _ -> None) }
               SetSetting = fun key value _ -> async { values[key] <- value }
+              SetPlainSettings = fun pairs -> async { for key, value in pairs do values[key] <- value }
               DeleteSetting = fun key -> async { values.TryRemove key |> ignore }
               Sidecar = Some { Http = new HttpClient(sidecar); BaseUrl = Uri "http://sidecar.test/" }
               HasEncryptionKey = true

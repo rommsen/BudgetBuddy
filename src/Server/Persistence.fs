@@ -722,6 +722,19 @@ module Settings =
         )
         |> ignore
 
+    /// Setzt mehrere unverschlüsselte Werte in einer Transaktion: alle oder keiner (Importkonten und Depots der ING,
+    /// banking-import-h6qw5).
+    let setPlainSettings (pairs: (string * string) list) : Async<unit> =
+        async {
+            use conn = getConnection()
+            if conn.State <> Data.ConnectionState.Open then conn.Open()
+            use tx = conn.BeginTransaction()
+            let updatedAt = DateTime.UtcNow
+            for key, value in pairs do
+                setPlainInTransaction conn tx key value updatedAt
+            tx.Commit()
+        }
+
     let deleteSetting (key: string) : Async<unit> =
         async {
             let conn = getConnection()

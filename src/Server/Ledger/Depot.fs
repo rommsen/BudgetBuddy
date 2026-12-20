@@ -97,6 +97,11 @@ let securityAlreadyClassifiedText = "Das Papier ist schon eingeordnet."
 let normalizeDepotNumber (depotNumber: string) : string =
     depotNumber |> String.filter (fun c -> not (Char.IsWhiteSpace c))
 
+/// Das Depot dieser Bank mit dieser Depotnummer (verglichen ohne Leerzeichen), falls es eingerichtet ist.
+let tryFindDepot (bank: DepotBank) (depotNumber: string) (depots: Depot list) : Depot option =
+    let wanted = normalizeDepotNumber depotNumber
+    depots |> List.tryFind (fun d -> d.Bank = bank && d.DepotNumber = wanted)
+
 /// Ein Kontoname ist vergeben, wenn ein Konto des Kassenbuchs (auch ein geschlossenes) ihn trägt, ohne Rücksicht auf
 /// Groß- und Kleinschreibung und Leerzeichen am Rand. Öffentlich für die Prüfung vor „Depot einrichten“ in der Karte ING
 /// (banking-import-h6qw5), damit Regel und Satz dieselben bleiben.
@@ -119,7 +124,7 @@ let setUpDepot
     : Result<Depot * LedgerAccount, string list> =
     let number = normalizeDepotNumber request.DepotNumber
     let errors = [
-        if depots |> List.exists (fun d -> d.Bank = request.Bank && d.DepotNumber = number) then depotAlreadySetUpText
+        if (tryFindDepot request.Bank number depots).IsSome then depotAlreadySetUpText
         if nameTaken accounts request.Name then accountNameTakenText
     ]
     match errors with

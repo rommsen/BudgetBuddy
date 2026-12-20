@@ -174,6 +174,9 @@ type private Probe(accounts: IngImportAccount list, respond: string -> string ->
         SetSetting = fun key value _ -> async {
             if this.FailingWrites.Contains key then failwith "datenbank-gesperrt"
             values[key] <- value }
+        SetPlainSettings = fun pairs -> async {
+            if pairs |> List.exists (fst >> this.FailingWrites.Contains) then failwith "datenbank-gesperrt"
+            for key, value in pairs do values[key] <- value }
         DeleteSetting = fun key -> async { values.TryRemove key |> ignore }
         Sidecar = Some { Http = new HttpClient(this.Sidecar); BaseUrl = Uri "http://sidecar.test/" }
         HasEncryptionKey = true
@@ -932,6 +935,7 @@ let liveProbeTests =
                     let settingsPorts : IngSettingsPorts = {
                         GetSetting = fun key -> async { return (match values.TryGetValue key with | true, v -> Some v | _ -> None) }
                         SetSetting = fun key value _ -> async { values[key] <- value }
+                        SetPlainSettings = fun pairs -> async { for key, value in pairs do values[key] <- value }
                         DeleteSetting = fun key -> async { values.TryRemove key |> ignore }
                         Sidecar = Some endpoint
                         HasEncryptionKey = true
