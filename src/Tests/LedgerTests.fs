@@ -11,7 +11,6 @@ open Ledger.Events
 open Ledger.Domain
 open Ledger.Persistence
 open Ledger.CommandHandlers
-open Server.YnabClient
 
 // ============================================
 // Bausteine
@@ -1195,13 +1194,13 @@ let recordImportPushTests =
                     "NewPayee entspricht dem rohen Bank-Payee nach Entfernen des Overrides, nicht dem alten Override"
             | other -> failtest $"erwartete EntryRecategorized, war {other}"
 
-        testCase "kein Bank-Payee und kein Override: NewPayee entspricht genau dem PayeeName, den YnabClient tatsächlich sendet (Unknown), nicht None" <| fun () ->
-            // Verifier-Fund, Iteration 1: `YnabClient.buildTransactionRequest` fällt bei
+        testCase "kein Bank-Payee und kein Override: NewPayee entspricht genau dem Payee der Vorbereitung (Unknown), nicht None" <| fun () ->
+            // Verifier-Fund, Iteration 1: der Request des YNAB-Clients fiel bei
             // fehlendem Bank-Payee auf den festen Text "Unknown" zurück
             // (`Server.PayeeFormatting.resolvePayeeName`); ein Review-Schritt ohne
             // Override darf im Kassenbuch-Ereignis nicht `NewPayee = None` schreiben,
-            // sonst sieht der nächste Spiegel-Lauf "Unknown" gegen None und meldet
-            // fälschlich eine Änderung in YNAB.
+            // sonst sah der Spiegel-Lauf (bis ledger-wy10y) "Unknown" gegen None und
+            // meldete fälschlich eine Änderung in YNAB.
             let entryId = newEntryId ()
             let step : ReviewStep = {
                 At = DateTime(2026, 3, 6, 8, 0, 0, DateTimeKind.Utc)
@@ -1237,7 +1236,7 @@ let recordImportPushTests =
                 Expect.equal
                     p.NewPayee
                     (Some expectedPayeeName)
-                    "NewPayee entspricht genau dem PayeeName, den YnabClient tatsächlich sendet"
+                    "NewPayee entspricht genau dem Payee der Vorbereitung"
             | other -> failtest $"erwartete EntryRecategorized, war {other}"
 
         testCase "ein Split-Memo über 300 Zeichen wird im Ereignis genauso gekürzt wie im tatsächlich gesendeten Request" <| fun () ->
@@ -1281,7 +1280,7 @@ let recordImportPushTests =
                     Expect.equal
                         s.Memo
                         (Some expected)
-                        "das Split-Memo im Ereignis entspricht der Kürzung, die YnabClient tatsächlich sendet"
+                        "das Split-Memo im Ereignis entspricht der gemeinsamen Kürzung"
                 | other -> failtest $"erwartete genau eine Split-Zeile, war {other}"
             | other -> failtest $"erwartete EntryRecategorized, war {other}"
 

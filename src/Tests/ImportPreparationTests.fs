@@ -2,7 +2,7 @@ module ImportPreparationTests
 
 // Das Vorbereiten des Imports (banking-import-h71zn): `import_id`, Memo mit `, Ref:` und Kürzung, Payee und der Filter
 // auf Umsätze in der Zukunft, je für das Comdirect- und das ING-Schema. Die Fälle stammen aus den früheren
-// YnabClient-Tests (`prepareTransactions`, `buildMemoWithReference`); die erwarteten Werte sind die, die der Abruf vor
+// Tests des YNAB-Clients (`prepareTransactions`, `buildMemoWithReference`); die erwarteten Werte sind die, die der Abruf vor
 // dem Umzug ins BB-Modul bekam. Reine Funktionen, keine Datenbank. Erfundene Umsätze.
 
 open System

@@ -5,27 +5,26 @@
 // ============================================
 //
 // Imports rules from rules.yml (legacy format) into the BudgetBuddy database.
-// Fetches YNAB categories to match category names to IDs.
+// Matches category names against BB's category list in the same database
+// (`budget_category_list_categories`). Until ynab-sync-h9s8f the script fetched
+// the categories from YNAB (ADR 0119).
 //
 // Usage:
-//   dotnet fsi scripts/import-rules.fsx                    # Uses first budget
-//   dotnet fsi scripts/import-rules.fsx "My Budget"        # Uses specific budget
-//   dotnet fsi scripts/import-rules.fsx --list             # Lists available budgets
+//   dotnet fsi scripts/import-rules.fsx                    # Import
+//   dotnet fsi scripts/import-rules.fsx --list             # Lists BB's categories
 //   dotnet fsi scripts/import-rules.fsx --clear            # Deletes all rules before import
-//   dotnet fsi scripts/import-rules.fsx --clear "My Budget"  # Clear + import with budget
+//
+// A further argument without "--" (formerly the YNAB budget name) is ignored.
 //
 // Requirements:
-//   - .env with YNAB_TOKEN
 //   - rules.yml in project root
+//   - the database under DATA_DIR with BB's category list
 
-#r "nuget: FsHttp, 14.5.1"
-#r "nuget: Thoth.Json.Net, 12.0.0"
 #r "nuget: Microsoft.Data.Sqlite, 8.0.0"
 #r "nuget: Dapper, 2.1.35"
 
 #load "EnvLoader.fsx"
 #load "../src/Shared/Domain.fs"
-#load "../src/Server/YnabClient.fs"
 
 open System
 open System.IO
@@ -34,7 +33,6 @@ open Microsoft.Data.Sqlite
 open Dapper
 open EnvLoader
 open Shared.Domain
-open Server.YnabClient
 
 // ============================================
 // YAML Parsing (Simple regex-based)
@@ -57,7 +55,10 @@ let parseYamlRules (yamlContent: string) : YamlRule list =
 // Category Matching
 // ============================================
 
-let matchCategory (categoryName: string) (categories: YnabCategory list) : YnabCategory option =
+/// A category of BB's category list with its group name.
+type ListedCategory = { Id: YnabCategoryId; Name: string; GroupName: string }
+
+let matchCategory (categoryName: string) (categories: ListedCategory list) : ListedCategory option =
     // Strategy 1: Exact match on Name
     let exactMatch = categories |> List.tryFind (fun c -> c.Name = categoryName)
     match exactMatch with
@@ -101,6 +102,20 @@ let getConnection () =
     conn.Open()
     conn
 
+[<CLIMutable>]
+type CategoryRow = { category_id: string; name: string; group_name: string }
+
+/// BB's category list without deleted categories, in the order of the page "Kategorien".
+let loadCategories (conn: SqliteConnection) : ListedCategory list =
+    conn.Query<CategoryRow>(
+        """SELECT c.category_id, c.name, COALESCE(g.name, '') AS group_name
+           FROM budget_category_list_categories c
+           LEFT JOIN budget_category_list_groups g ON g.group_id = c.group_id
+           WHERE c.deleted_in_ynab = 0
+           ORDER BY g.position, c.position""")
+    |> Seq.map (fun r -> { Id = YnabCategoryId (Guid.Parse r.category_id); Name = r.name; GroupName = r.group_name })
+    |> List.ofSeq
+
 let ruleExists (conn: SqliteConnection) (pattern: string) : bool =
     let count = conn.ExecuteScalar<int>("SELECT COUNT(*) FROM rules WHERE pattern = @Pattern", {| Pattern = pattern |})
     count > 0
@@ -141,10 +156,6 @@ let insertRule (conn: SqliteConnection) (rule: Rule) : unit =
 let args = fsi.CommandLineArgs |> Array.skip 1 // Skip script name
 let listOnly = args |> Array.contains "--list"
 let clearFirst = args |> Array.contains "--clear"
-let budgetNameArg =
-    args
-    |> Array.filter (fun a -> not (a.StartsWith("--")))
-    |> Array.tryHead
 
 printfn ""
 printfn "==================================================="
@@ -152,9 +163,7 @@ printfn "Legacy Rules Import"
 printfn "==================================================="
 printfn ""
 
-// 1. Load environment
-let env = EnvLoader.loadProjectEnv()
-let token = EnvLoader.getRequired env "YNAB_TOKEN"
+// 1. Load project root
 let projectRoot = EnvLoader.getProjectRoot()
 
 // 2. Load and parse rules.yml
@@ -169,141 +178,96 @@ let yamlRules = parseYamlRules yamlContent
 printfn "   Found %d rules in YAML" yamlRules.Length
 printfn ""
 
-// 3. Fetch budgets and categories from YNAB
-printfn "Connecting to YNAB..."
-let budgetsResult = getBudgets token |> Async.RunSynchronously
-
-match budgetsResult with
-| Error err ->
-    printfn "ERROR: Could not fetch budgets: %A" err
+// 3. Connect to database and load BB's category list
+let dbPath = getDbPath()
+printfn "Database: %s" dbPath
+if not (File.Exists dbPath) then
+    printfn "ERROR: Database not found. Please run the app first to initialize the database."
     exit 1
-| Ok budgets ->
-    if budgets.IsEmpty then
-        printfn "ERROR: No budgets found in YNAB"
-        exit 1
 
-    // List mode: just show budgets and exit
-    if listOnly then
-        printfn "Available budgets:"
-        for b in budgets do
-            let (YnabBudgetId id) = b.Id
-            printfn "   - %s (ID: %s)" b.Name id
-        printfn ""
-        printfn "Usage: dotnet fsi scripts/import-rules.fsx \"Budget Name\""
-        exit 0
+let conn = getConnection()
+let categories = loadCategories conn
+if categories.IsEmpty then
+    printfn "ERROR: BB's category list is empty"
+    exit 1
 
-    // Filter out archived budgets (they have "(Archived" in name)
-    let activeBudgets = budgets |> List.filter (fun b -> not (b.Name.Contains("(Archived")))
+// List mode: just show the categories and exit
+if listOnly then
+    printfn "Categories in BB:"
+    for c in categories do
+        printfn "   - %s/%s" c.GroupName c.Name
+    exit 0
 
-    // Select budget
-    let budget =
-        match budgetNameArg with
-        | Some name ->
-            // First try active budgets
-            match activeBudgets |> List.tryFind (fun b -> b.Name.Contains(name)) with
-            | Some b -> b
-            | None ->
-                // Then try all budgets
-                match budgets |> List.tryFind (fun b -> b.Name.Contains(name)) with
-                | Some b -> b
-                | None ->
-                    printfn "ERROR: Budget '%s' not found. Available budgets:" name
-                    for b in budgets do printfn "   - %s" b.Name
-                    exit 1
+printfn "   Found %d categories" categories.Length
+printfn ""
+
+// 4. Clear existing rules if requested
+if clearFirst then
+    let deleted = deleteAllRules conn
+    printfn "Cleared %d existing rules from database" deleted
+    printfn ""
+
+// 5. Import rules
+printfn "Importing rules..."
+printfn "---------------------------------------------------"
+
+let mutable imported = 0
+let mutable skippedExists = 0
+let mutable skippedNoMatch = 0
+let mutable priority = yamlRules.Length  // Start with high priority, descend
+
+for yamlRule in yamlRules do
+    // Check if rule already exists
+    if ruleExists conn yamlRule.Match then
+        printfn "   [skip] %s (already exists)" yamlRule.Match
+        skippedExists <- skippedExists + 1
+    else
+        // Try to match category
+        match matchCategory yamlRule.Category categories with
         | None ->
-            if activeBudgets.IsEmpty then budgets.[0]
-            else activeBudgets.[0]
+            printfn "   [WARN] %s -> %s (category not found)" yamlRule.Match yamlRule.Category
+            skippedNoMatch <- skippedNoMatch + 1
+        | Some cat ->
+            let (YnabCategoryId catId) = cat.Id
+            let rule : Rule = {
+                Id = RuleId (Guid.NewGuid())
+                Name = yamlRule.Match  // Use match pattern as name
+                Pattern = yamlRule.Match
+                PatternType = Contains
+                TargetField = Combined
+                CategoryId = cat.Id
+                CategoryName = cat.Name
+                PayeeOverride = None
+                Priority = priority
+                Enabled = true
+                CreatedAt = DateTime.UtcNow
+                UpdatedAt = DateTime.UtcNow
+            }
 
-    let (YnabBudgetId budgetIdStr) = budget.Id
-    printfn "   Using budget: %s" budget.Name
+            insertRule conn rule
+            printfn "   [OK]   %s -> %s (%s/%s)" yamlRule.Match yamlRule.Category cat.GroupName cat.Name
+            imported <- imported + 1
+            priority <- priority - 1
 
-    let categoriesResult = getCategories token budget.Id |> Async.RunSynchronously
+printfn ""
+printfn "==================================================="
+printfn "Import Summary"
+printfn "==================================================="
+printfn ""
+printfn "   Imported:              %d" imported
+printfn "   Skipped (exists):      %d" skippedExists
+printfn "   Skipped (no category): %d" skippedNoMatch
+printfn ""
 
-    match categoriesResult with
-    | Error err ->
-        printfn "ERROR: Could not fetch categories: %A" err
-        exit 1
-    | Ok categories ->
-        printfn "   Found %d categories" categories.Length
-        printfn ""
+if skippedNoMatch > 0 then
+    printfn "Categories not found in BB:"
+    let notFound =
+        yamlRules
+        |> List.filter (fun r -> matchCategory r.Category categories |> Option.isNone)
+        |> List.map (fun r -> r.Category)
+        |> List.distinct
+    for cat in notFound do
+        printfn "   - %s" cat
+    printfn ""
 
-        // 4. Connect to database
-        let dbPath = getDbPath()
-        printfn "Database: %s" dbPath
-        if not (File.Exists dbPath) then
-            printfn "ERROR: Database not found. Please run the app first to initialize the database."
-            exit 1
-
-        use conn = getConnection()
-        printfn ""
-
-        // 5. Clear existing rules if requested
-        if clearFirst then
-            let deleted = deleteAllRules conn
-            printfn "Cleared %d existing rules from database" deleted
-            printfn ""
-
-        // 6. Import rules
-        printfn "Importing rules..."
-        printfn "---------------------------------------------------"
-
-        let mutable imported = 0
-        let mutable skippedExists = 0
-        let mutable skippedNoMatch = 0
-        let mutable priority = yamlRules.Length  // Start with high priority, descend
-
-        for yamlRule in yamlRules do
-            // Check if rule already exists
-            if ruleExists conn yamlRule.Match then
-                printfn "   [skip] %s (already exists)" yamlRule.Match
-                skippedExists <- skippedExists + 1
-            else
-                // Try to match category
-                match matchCategory yamlRule.Category categories with
-                | None ->
-                    printfn "   [WARN] %s -> %s (category not found)" yamlRule.Match yamlRule.Category
-                    skippedNoMatch <- skippedNoMatch + 1
-                | Some cat ->
-                    let (YnabCategoryId catId) = cat.Id
-                    let rule : Rule = {
-                        Id = RuleId (Guid.NewGuid())
-                        Name = yamlRule.Match  // Use match pattern as name
-                        Pattern = yamlRule.Match
-                        PatternType = Contains
-                        TargetField = Combined
-                        CategoryId = cat.Id
-                        CategoryName = cat.Name
-                        PayeeOverride = None
-                        Priority = priority
-                        Enabled = true
-                        CreatedAt = DateTime.UtcNow
-                        UpdatedAt = DateTime.UtcNow
-                    }
-
-                    insertRule conn rule
-                    printfn "   [OK]   %s -> %s (%s/%s)" yamlRule.Match yamlRule.Category cat.GroupName cat.Name
-                    imported <- imported + 1
-                    priority <- priority - 1
-
-        printfn ""
-        printfn "==================================================="
-        printfn "Import Summary"
-        printfn "==================================================="
-        printfn ""
-        printfn "   Imported:              %d" imported
-        printfn "   Skipped (exists):      %d" skippedExists
-        printfn "   Skipped (no category): %d" skippedNoMatch
-        printfn ""
-
-        if skippedNoMatch > 0 then
-            printfn "Categories not found in YNAB:"
-            let notFound =
-                yamlRules
-                |> List.filter (fun r -> matchCategory r.Category categories |> Option.isNone)
-                |> List.map (fun r -> r.Category)
-                |> List.distinct
-            for cat in notFound do
-                printfn "   - %s" cat
-            printfn ""
-
-        printfn "Done!"
+printfn "Done!"

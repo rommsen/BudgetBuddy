@@ -130,7 +130,7 @@ let pageListTests =
 // Handler mit In-Memory-SQLite
 // ============================================
 
-let private ynabGroups : Server.YnabClient.YnabCategoryGroup list =
+let private ynabGroups : CategoryLayoutFixture.TestCategoryGroup list =
     [ { Id = wohnen
         Name = "Wohnen"
         Categories = [ { Id = miete; Name = "Miete" }; { Id = strom; Name = "Strom" }; { Id = internet; Name = "Internet" } ] }
@@ -399,13 +399,6 @@ let queryTests =
                 Expect.isTrue (all |> List.find (fun c -> c.Id = strom) |> isDeactivated) "Strom markiert"
                 Expect.isFalse (all |> List.find (fun c -> c.Id = kino) |> isDeactivated) "Kino aktiv"
             | Error e -> failtest $"Monat erwartet: {e}"
-
-        testCase "der Monats-Decoder liest die Gruppe der Kategorie" <| fun () ->
-            let json =
-                $"""{{"data":{{"month":{{"month":"{november}","to_be_budgeted":0,"categories":[{{"id":"{miete}","name":"Miete","category_group_id":"{wohnen}","category_group_name":"Wohnen","budgeted":0,"activity":0,"balance":0}},{{"id":"{kino}","name":"Kino","budgeted":0,"activity":0,"balance":0}}]}}}}}}"""
-            match Thoth.Json.Net.Decode.fromString Server.YnabClient.Decoders.monthDecoder json with
-            | Ok month -> Expect.equal (month.Categories |> List.map (fun c -> c.GroupId)) [ Some wohnen; None ] "Gruppe oder keine"
-            | Error e -> failtest e
     ]
 
 // ============================================

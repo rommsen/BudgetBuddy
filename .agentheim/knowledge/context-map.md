@@ -1,11 +1,9 @@
 # Context map
 
-BudgetBuddy zerfällt in sechs fachliche Bounded Contexts plus zwei Infrastruktur-Contexts.
+BudgetBuddy zerfällt in sechs fachliche Bounded Contexts plus zwei Infrastruktur-Contexts; einer davon, `ynab-sync`, ist seit ynab-sync-h9s8f stillgelegt (ADR 0119).
 Die Sync-Pipeline **banking-import → categorization → ledger** endet seit banking-import-h71zn im Kassenbuch; neu
 (Revision 2026-09-06, ADR 0012) ist das **Kassenbuch** (`ledger`) als Mitte, in der jede
-Buchung dauerhaft landet und ihre Historie behält. `ynab-sync` wird dadurch beidseitig:
-es pushte bis ledger-cmd1j BBs Entscheidungen des Kassenbuchs nach YNAB und spiegelte bis ledger-wy10y YNABs Zustand ins
-Kassenbuch zurück (ADR 0119). Seit der Revision 2026-10-25 (ADR 0063) kommt das **Budget**
+Buchung dauerhaft landet und ihre Historie behält. `ynab-sync` war dadurch beidseitig: es pushte bis ledger-cmd1j BBs Entscheidungen des Kassenbuchs nach YNAB und spiegelte bis ledger-wy10y YNABs Zustand ins Kassenbuch zurück; seit ynab-sync-h9s8f ist der Context stillgelegt, kein Code ruft YNAB (ADR 0119). Seit der Revision 2026-10-25 (ADR 0063) kommt das **Budget**
 (`budgeting`) dazu: es liest die Aktivität pro Kategorie aus dem Kassenbuch; nach
 YNAB schreibt es seit budgeting-tehy1 nichts (ADR 0119). Seit der Revision 2026-12-14 (ADR 0116) gibt es als sechsten
 fachlichen Context die **Steckbriefe** (`factsheets`): Sie lesen Kategorie und Target aus `budgeting` und
@@ -24,7 +22,7 @@ Buchungen aus `ledger` und besitzen nur den Steckbrief.
 - **Key actors:** Roman (löst Sync aus, bestätigt TAN), Comdirect (externe Quelle).
 
 ### categorization
-- **Purpose:** Geholten Transaktionen automatisch YNAB-Kategorien zuordnen — über eine
+- **Purpose:** Geholten Transaktionen automatisch Kategorien aus BBs Kategorienliste zuordnen (die Ids stammen aus der Zeit mit YNAB) — über eine
   Regel-Engine, die im Vorbeigehen wächst — und Amazon-Order-IDs über Buchungen hinweg
   propagieren.
 - **Core language:** Rule, PatternType (Contains/Exact/Regex), TargetField
@@ -69,18 +67,12 @@ Buchungen aus `ledger` und besitzen nur den Steckbrief.
 - **Key actors:** Roman (pflegt, schlägt nach), Lena (offen), später ein Agent (schlägt vor) und Bob (fragt ab).
 
 ### ynab-sync
-- **Purpose:** In **beide Richtungen** zwischen Kassenbuch und YNAB vermitteln. Push:
-  bis banking-import-h71zn kategorisierte Transaktionen, bis ledger-cmd1j BB-Entscheidungen des
-  Kassenbuchs nach YNAB, mit Import-ID-Dedup; die Budget-Rückschreibung gibt es seit
-  budgeting-tehy1 nicht mehr.
-  Spiegel: bis ledger-wy10y YNABs Zustand (Konten, Buchungen, Änderungen) ins Kassenbuch
-  geholt und Abweichungen erkannt, seitdem entfernt. Stellt YNAB-Strukturen (Budgets/Accounts/Categories/Payees) bereit.
+- **Purpose:** Stillgelegt seit ynab-sync-h9s8f (ADR 0119). Vermittelte bis dahin in **beide Richtungen** zwischen Kassenbuch und YNAB. Push: bis banking-import-h71zn kategorisierte Transaktionen, bis ledger-cmd1j BB-Entscheidungen des Kassenbuchs nach YNAB, mit Import-ID-Dedup, bis budgeting-tehy1 die Budget-Rückschreibung. Spiegel: bis ledger-wy10y YNABs Zustand (Konten, Buchungen, Änderungen) ins Kassenbuch geholt und Abweichungen erkannt. YNAB-Client, YNAB-Ziel und Live-Tests sind mit ynab-sync-h9s8f gelöscht; gespeicherte Ereignisse mit YNAB-Herkunft bleiben in `ledger` und `budgeting` lesbar.
 - **Core language:** ImportId, YnabImportStatus, YnabRejectionReason (DuplicateImportId/
   UnknownRejection), YnabTransaction, Splits/TransactionSplit, Payee/PayeeOverride,
-  Transfer-Payee, YnabBudget/Account/Category, Spiegel-Lauf, Delta.
-- **Classification:** stillgelegt nach ADR 0119 Punkt 8 (vorher core, Conformist gegenüber
-  der YNAB-API).
-- **Key actors:** Roman, YNAB (externes Upstream/Downstream-System).
+  Transfer-Payee, YnabBudget/Account/Category, Spiegel-Lauf, Delta (alles historisch).
+- **Classification:** stillgelegt seit ynab-sync-h9s8f nach ADR 0119 Punkt 8 (vorher core, Conformist gegenüber der YNAB-API).
+- **Key actors:** Roman, YNAB (bis ADR 0119 externes Upstream/Downstream-System).
 
 ### infrastructure
 - **Purpose:** Globally-true Technik-Belange — Stack (.NET/F#, Fable), Persistence
@@ -118,19 +110,16 @@ Buchungen aus `ledger` und besitzen nur den Steckbrief.
   **Abweichung** entstand an dieser Naht). Danach blieb bis ledger-cmd1j nur der Push, als
   Server-Code ohne Aufrufer in der Produktion; seitdem gibt es keine Naht zwischen `ledger` und
   `ynab-sync` mehr (ADR 0119).
-- **ynab-sync → YNAB (extern):** **Conformist** — BB ordnet sich der YNAB-API unter
-  (ImportId-Dedup, Delta-Sync, Cleared-Verhalten, Transfer-Semantik). YNAB war Quelle
+- **ynab-sync → YNAB (extern):** bis ynab-sync-h9s8f **Conformist** — BB ordnete sich der YNAB-API unter (ImportId-Dedup, Delta-Sync, Cleared-Verhalten, Transfer-Semantik). YNAB war Quelle
   (Spiegel, bis ledger-wy10y) und war bis ledger-cmd1j Ziel des Push aus dem Kassenbuch; nach YNAB
-  schreibt seit budgeting-tehy1 nichts mehr, `YnabClient` fällt mit ynab-sync-h9s8f.
+  schreibt seit budgeting-tehy1 nichts mehr, `YnabClient` ist mit ynab-sync-h9s8f gelöscht.
 - **banking-import → Comdirect (extern):** **Anticorruption layer** — die rohe
   Comdirect-JSON (`RawData`) wird in das saubere `BankTransaction`-Modell übersetzt.
 - **banking-import → ledger: Depotbestand** (ADR 0117): `banking-import` holt per HKWPD den Bestand eines Depots
   (rohes MT535 aus dem Sidecar, gelesen in F#) und übergibt ihn per Befehl ans Kassenbuch; Kurse kommen nur aus
   diesem Abruf, eine externe Kursquelle gibt es nicht.
 - **Zwei Duplikat-Welten:** `banking-import` besitzt das *Vor-Import*-Urteil
-  (DuplicateStatus); `ynab-sync` besitzt YNABs *eigenes* Dedup (ImportId →
-  RejectedByYnab DuplicateImportId). Die **ImportId** ist der Shared-Kernel-Begriff,
-  der beide verbindet, und wird im Kassenbuch als Teil der Herkunft mitgeführt.
+  (DuplicateStatus); `ynab-sync` besaß bis banking-import-h71zn YNABs *eigenes* Dedup (ImportId → RejectedByYnab DuplicateImportId). Die **ImportId** war der Shared-Kernel-Begriff, der beide verband, und wird im Kassenbuch weiter als Teil der Herkunft mitgeführt.
 - **Führung wandert:** Jede Fähigkeit ist entweder BB-geführt oder YNAB-geführt. Das
   Kassenbuch kennt für jede Buchung beides. Die Vision bewegt Fähigkeiten von rechts nach
   links (Nachbearbeitung, Überträge, Budget; seit ADR 0119 ist alles BB-geführt).

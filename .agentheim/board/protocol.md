@@ -5,6 +5,41 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 09:18 -- Task verified and completed: ynab-sync-h9s8f - "YNAB-Rückbau 5: YNAB-Code löschen und den Kontext ynab-sync stilllegen. YnabClient, YnabTarget und Live-Tests entfernen, Netzwächter auf Comdirect und ING umstellen, Doku, Context-Map, Regeln und Standards ohne YNAB als laufendes System"
+
+**Type:** Work / Task completion
+**Task:** ynab-sync-h9s8f - "YNAB-Rückbau 5: YNAB-Code löschen und den Kontext ynab-sync stilllegen. YnabClient, YnabTarget und Live-Tests entfernen, Netzwächter auf Comdirect und ING umstellen, Doku, Context-Map, Regeln und Standards ohne YNAB als laufendes System"
+**Summary:** (no summary provided)
+**Duration:** (unknown)
+**Verification:** PASS (iteration 1)
+**Files changed:** 0
+**Tests added:** 0
+**ADRs written:** none
+
+---
+
+## 2026-12-20 09:17 -- Verification failed: ynab-sync-h9s8f - YNAB-Code löschen, Kontext stilllegen
+
+**Type:** Work / Verification failure
+**Task:** ynab-sync-h9s8f - YNAB-Code löschen, Kontext stilllegen
+**Iteration:** 2 of 3
+**Reasons:** Zeilenliste ynab-sync der Abschluss-Suche im OUTCOME aus dem Endstand von Iteration 1; READMEs selbst ohne Mangel
+**Iteration hint:** likely-fixable
+**Next:** Conductor erzeugt die Zeile aus dem Endstand neu (iter-3, nur OUTCOME), keine weitere Worker-Iteration
+
+---
+
+## 2026-12-20 09:10 -- Verification failed: ynab-sync-h9s8f - YNAB-Code löschen, Kontext stilllegen
+
+**Type:** Work / Verification failure
+**Task:** ynab-sync-h9s8f - YNAB-Code löschen, Kontext stilllegen
+**Iteration:** 1 of 3
+**Reasons:** sieben README-Sätze beschreiben YNAB im Präsens (budgeting Classification und Anwendung, categorization Purpose, ledger Purpose, Oberfläche, Rückfrage an Lena, banking-import Duplikatprüfung); Abschluss-Suche führt sie als historisch
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker (nur RESULT-Block)
+
+---
+
 ## 2026-12-20 08:21 -- Batch started: [ynab-sync-h9s8f]
 
 **Type:** Work / Batch start

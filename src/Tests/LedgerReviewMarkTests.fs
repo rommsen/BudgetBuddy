@@ -1,16 +1,13 @@
 module LedgerReviewMarkTests
 
-// Prüfvermerk setzen und nach YNAB zurückschreiben (ledger-r777c, ADR 0050).
+// Prüfvermerk setzen (ledger-r777c, ADR 0050; bis ledger-cmd1j mit Rückschreibung nach YNAB).
 //
-// Drei Gruppen:
+// Gruppen:
 //  * reine Domäne: Übergänge, `apply`, Replay, Codec, Lesemodell;
 //  * Befehle gegen In-Memory-SQLite (Gruppe `TestGroups.InMemoryDb`, Schema-Init je Testfall, ADR 0030), seit
 //    ledger-cmd1j ohne Rückschreibung nach YNAB (ADR 0119);
-//  * der PUT an YNAB gegen einen Fake-`HttpMessageHandler` (kein echter Aufruf).
 
 open System
-open System.Net
-open System.Net.Http
 
 // CRITICAL: Testmodus setzen, BEVOR das Persistence-Modul initialisiert wird.
 do Environment.SetEnvironmentVariable("USE_MEMORY_DB", "true")
@@ -21,7 +18,6 @@ open Ledger.Events
 open Ledger.Domain
 open Ledger.Persistence
 open Ledger.CommandHandlers
-open Server.YnabClient
 
 let private eur (amount: decimal) = { Amount = amount; Currency = "EUR" }
 
@@ -351,85 +347,6 @@ let reviewMarkCommandTests =
             | Ok _ -> failtest "gelöschte Buchung muss abgelehnt werden"
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab"; "EntryDeletionObservedInYnab" ] "kein Ereignis"
 
-    ]
-
-// ============================================
-// PUT an YNAB (Fake-Handler, kein echter Aufruf)
-// ============================================
-
-type private FakeHandler(status: HttpStatusCode, responseBody: string) =
-    inherit HttpMessageHandler()
-    member val Method : HttpMethod = null with get, set
-    member val Url : string = "" with get, set
-    member val Body : string = "" with get, set
-    member val CallCount = 0 with get, set
-    override this.SendAsync(request: HttpRequestMessage, _ct: Threading.CancellationToken) =
-        task {
-            this.CallCount <- this.CallCount + 1
-            this.Method <- request.Method
-            this.Url <- request.RequestUri.ToString()
-            let! body = request.Content.ReadAsStringAsync()
-            this.Body <- body
-            return new HttpResponseMessage(status, Content = new StringContent(responseBody))
-        }
-
-let private sendWith (status: HttpStatusCode) (cleared: ReviewMarkCleared option) =
-    let handler = new FakeHandler(status, "{}")
-    use client = new HttpClient(handler)
-    let result =
-        sendReviewMark client (YnabBudgetId "budget-1") "tx-1" true cleared |> Async.RunSynchronously
-    handler, result
-
-[<Tests>]
-let reviewMarkYnabClientTests =
-    testList "YnabClient Prüfvermerk (Fake-Handler)" [
-
-        testCase "Body trägt nur approved und gegebenenfalls cleared" <| fun () ->
-            let withCleared = Thoth.Json.Net.Decode.fromString (Thoth.Json.Net.Decode.field "transaction" (Thoth.Json.Net.Decode.keyValuePairs Thoth.Json.Net.Decode.value)) (buildReviewMarkBody true (Some SendCleared))
-            match withCleared with
-            | Ok pairs -> Expect.equal (pairs |> List.map fst |> List.sort) [ "approved"; "cleared" ] "Felder mit cleared"
-            | Error e -> failtest e
-            let withoutCleared = Thoth.Json.Net.Decode.fromString (Thoth.Json.Net.Decode.field "transaction" (Thoth.Json.Net.Decode.keyValuePairs Thoth.Json.Net.Decode.value)) (buildReviewMarkBody false None)
-            match withoutCleared with
-            | Ok pairs -> Expect.equal (pairs |> List.map fst) [ "approved" ] "ohne cleared nur approved"
-            | Error e -> failtest e
-
-        testCase "cleared geht als cleared oder uncleared hinaus, nie als reconciled" <| fun () ->
-            let body = buildReviewMarkBody true (Some SendCleared)
-            Expect.stringContains body "\"cleared\": \"cleared\"" "cleared"
-            Expect.stringContains (buildReviewMarkBody false (Some SendUncleared)) "\"cleared\": \"uncleared\"" "uncleared"
-            Expect.isFalse (body.Contains "reconciled") "kein reconciled"
-
-        testCase "Methode, Pfad und Body stimmen" <| fun () ->
-            let handler, result = sendWith HttpStatusCode.OK (Some SendCleared)
-            Expect.equal result (Ok ()) "200 ist Erfolg"
-            Expect.equal handler.Method HttpMethod.Put "einzelne Buchung ändern ist PUT (YNAB-OpenAPI updateTransaction)"
-            Expect.stringEnds handler.Url "/budgets/budget-1/transactions/tx-1" "Pfad"
-            Expect.stringContains handler.Body "\"approved\": true" "approved"
-
-        testCase "Fehlerzuordnung 400, 401, 404, 429" <| fun () ->
-            let result status = sendWith status None |> snd
-            match result HttpStatusCode.BadRequest with
-            | Error (YnabError.InvalidResponse _) -> ()
-            | other -> failtest $"400: {other}"
-            match result HttpStatusCode.Unauthorized with
-            | Error (YnabError.Unauthorized _) -> ()
-            | other -> failtest $"401: {other}"
-            match result HttpStatusCode.NotFound with
-            | Error (YnabError.InvalidResponse msg) -> Expect.stringContains msg "not found" "404"
-            | other -> failtest $"404: {other}"
-            match result (enum<HttpStatusCode> 429) with
-            | Error (YnabError.RateLimitExceeded _) -> ()
-            | other -> failtest $"429: {other}"
-
-        testCase "eine Ausnahme im Handler wird zum Netzfehler" <| fun () ->
-            let handler =
-                { new HttpMessageHandler() with
-                    member _.SendAsync(_, _) = raise (HttpRequestException "kaputt") }
-            use client = new HttpClient(handler)
-            match sendReviewMark client (YnabBudgetId "b") "t" true None |> Async.RunSynchronously with
-            | Error (YnabError.NetworkError _) -> ()
-            | other -> failtest $"erwartet Netzfehler, war {other}"
     ]
 
 // ============================================

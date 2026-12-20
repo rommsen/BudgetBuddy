@@ -78,7 +78,6 @@ export const CATEGORY_IDS = {
   bahn: fixtureGuid(9002),
   nebenkosten: fixtureGuid(9003),
   apotheke: fixtureGuid(9004), // trifft absichtlich keine Buchung (AC "Kein Treffer")
-  umzug: fixtureGuid(9005), // versteckt (Hidden: true)
 };
 
 /// `YnabCategory list` (Shared/Domain.fs): `Id: YnabCategoryId` ist ein Union-Case
@@ -103,7 +102,6 @@ export function buildCategoriesFixture() {
       Hidden: false,
     },
     { Id: { YnabCategoryId: CATEGORY_IDS.apotheke }, Name: "Apotheke", GroupName: "Gesundheit", Available: null, Hidden: false },
-    { Id: { YnabCategoryId: CATEGORY_IDS.umzug }, Name: "Umzug 2023", GroupName: "Alltag", Available: null, Hidden: true },
   ];
 }
 

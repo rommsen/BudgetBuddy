@@ -7,11 +7,8 @@ module LedgerPayeeTests
 //  * Befehle gegen In-Memory-SQLite (Gruppe `TestGroups.InMemoryDb`, Schema-Init je Testfall), seit ledger-cmd1j
 //    ohne Rückschreibung nach YNAB (ADR 0119);
 //  * Historie;
-//  * PUT an YNAB gegen einen Fake-`HttpMessageHandler`.
 
 open System
-open System.Net
-open System.Net.Http
 
 // CRITICAL: Testmodus setzen, BEVOR das Persistence-Modul initialisiert wird.
 do Environment.SetEnvironmentVariable("USE_MEMORY_DB", "true")
@@ -23,7 +20,6 @@ open Ledger.Domain
 open Ledger.Persistence
 open Ledger.CommandHandlers
 open Ledger.QueryHandlers
-open Server.YnabClient
 
 let private eur (amount: decimal) = { Amount = amount; Currency = "EUR" }
 let private at = DateTime(2026, 11, 11, 10, 0, 0, DateTimeKind.Utc)
@@ -543,91 +539,4 @@ let historyTests =
                 (lines |> List.skip 1)
                 [ $"Payee geändert auf Rewe, vorher {bankPayee}"; "Payee entfernt, vorher Rewe" ]
                 "Payee-Zeilen"
-    ]
-
-
-// ============================================
-// PUT an YNAB (Fake-Handler, kein echter Aufruf)
-// ============================================
-
-type private FakeHandler(status: HttpStatusCode, responseBody: string) =
-    inherit HttpMessageHandler()
-    member val Method : HttpMethod = null with get, set
-    member val Url : string = "" with get, set
-    member val Body : string = "" with get, set
-    override this.SendAsync(request: HttpRequestMessage, _ct: Threading.CancellationToken) =
-        task {
-            this.Method <- request.Method
-            this.Url <- request.RequestUri.ToString()
-            let! body = request.Content.ReadAsStringAsync()
-            this.Body <- body
-            return new HttpResponseMessage(status, Content = new StringContent(responseBody))
-        }
-
-let private sendWith (status: HttpStatusCode) (payee: string option) =
-    let handler = new FakeHandler(status, "{}")
-    use client = new HttpClient(handler)
-    let result = sendPayee client (YnabBudgetId "budget-1") "tx-1" payee |> Async.RunSynchronously
-    handler, result
-
-module JD = Thoth.Json.Net.Decode
-
-[<Tests>]
-let ynabClientTests =
-    let keysOf (body: string) =
-        match JD.fromString (JD.field "transaction" (JD.keyValuePairs JD.value)) body with
-        | Ok pairs -> pairs |> List.map fst
-        | Error e -> failtest e
-
-    testList "YnabClient Payee (Fake-Handler)" [
-
-        testCase "der Rumpf trägt payee_id null und payee_name, sonst nichts" <| fun () ->
-            let body = buildPayeeBody (Some "Rewe")
-            Expect.equal (keysOf body) [ "payee_id"; "payee_name" ] "nur die beiden Felder"
-            Expect.stringContains body "\"payee_id\": null" "payee_id wörtlich null"
-            let name = JD.fromString (JD.at [ "transaction"; "payee_name" ] JD.string) body
-            Expect.equal name (Ok "Rewe") "der Name"
-            for forbidden in [ "memo"; "category_id"; "approved"; "cleared"; "import_id"; "flag_color"; "amount" ] do
-                Expect.isFalse (body.Contains $"\"{forbidden}\"") $"kein {forbidden} im Rumpf"
-
-        // ledger-pkrwd: "Payee entfernen" schickt beide Felder als null (Probelauf gegen das Budget Test).
-        testCase "ohne Payee trägt der Rumpf payee_id null und payee_name null, sonst nichts" <| fun () ->
-            let body = buildPayeeBody None
-            Expect.equal (keysOf body) [ "payee_id"; "payee_name" ] "nur die beiden Felder"
-            Expect.stringContains body "\"payee_id\": null" "payee_id wörtlich null"
-            Expect.stringContains body "\"payee_name\": null" "payee_name wörtlich null"
-            let handler, result = sendWith HttpStatusCode.OK None
-            Expect.equal result (Ok ()) "200 ist Erfolg"
-            Expect.equal handler.Body body "gesendet wie gebaut"
-
-        testCase "Methode, Pfad und Rumpf stimmen" <| fun () ->
-            let handler, result = sendWith HttpStatusCode.OK (Some "Rewe")
-            Expect.equal result (Ok ()) "200 ist Erfolg"
-            Expect.equal handler.Method HttpMethod.Put "einzelne Buchung ändern ist PUT"
-            Expect.stringEnds handler.Url "/budgets/budget-1/transactions/tx-1" "Pfad"
-            Expect.equal handler.Body (buildPayeeBody (Some "Rewe")) "der Rumpf aus buildPayeeBody"
-
-        testCase "Fehlerzuordnung 400, 401, 404, 429 wie sendMemo" <| fun () ->
-            let result status = sendWith status (Some "Rewe") |> snd
-            match result HttpStatusCode.BadRequest with
-            | Error (YnabError.InvalidResponse _) -> ()
-            | other -> failtest $"400: {other}"
-            match result HttpStatusCode.Unauthorized with
-            | Error (YnabError.Unauthorized _) -> ()
-            | other -> failtest $"401: {other}"
-            match result HttpStatusCode.NotFound with
-            | Error (YnabError.InvalidResponse msg) -> Expect.stringContains msg "not found" "404"
-            | other -> failtest $"404: {other}"
-            match result (enum<HttpStatusCode> 429) with
-            | Error (YnabError.RateLimitExceeded _) -> ()
-            | other -> failtest $"429: {other}"
-
-        testCase "eine Ausnahme im Handler wird zum Netzfehler" <| fun () ->
-            let handler =
-                { new HttpMessageHandler() with
-                    member _.SendAsync(_, _) = raise (HttpRequestException "kaputt") }
-            use client = new HttpClient(handler)
-            match sendPayee client (YnabBudgetId "b") "t" (Some "Rewe") |> Async.RunSynchronously with
-            | Error (YnabError.NetworkError _) -> ()
-            | other -> failtest $"erwartet Netzfehler, war {other}"
     ]

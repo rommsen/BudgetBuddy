@@ -1,7 +1,6 @@
 module Tests.TargetsApplyTests
 
-// budgeting-h2zfn: "Targets anwenden". Reine Planung, der YNAB-Client für Zuweisungen (Pfad, Body,
-// Fehlerzuordnung), Fehlertexte, die Abläufe Vorschau und Übernehmen gegen In-Memory-SQLite mit einem Fake für
+// budgeting-h2zfn: "Targets anwenden". Reine Planung, Fehlertexte, die Abläufe Vorschau und Übernehmen gegen In-Memory-SQLite mit einem Fake für
 // BBs Monat (`OnlyInBb`), die Grenze im Api und die Verdrahtung der BudgetApi.
 
 open System
@@ -129,59 +128,6 @@ let private planTests =
             let after = planOk (monthOf 50000L [ { a with Target = Some { Goal = eur 99000L; Rhythm = Weeks 1; Kind = Need; Date = None; NeedsWholeAmount = None; Day = None; CreatedIn = None } } ])
             Expect.notEqual before.Lines.Head.Target after.Lines.Head.Target "Target weicht ab"
             Expect.isSome (Domain.chosenLinesIfCurrent before after) "Vorschau gilt weiter"
-        }
-    ]
-
-// ============================================
-// YNAB-Zuweisung: Pfad, Body, Fehlerzuordnung
-// ============================================
-
-let private ynabTests =
-    let id1 = Guid.Parse "11111111-1111-1111-1111-111111111111"
-    testList "YNAB-Zuweisung (h2zfn)" [
-        test "Der PATCH-Body trägt budgeted als JSON-Zahl" {
-            // Verhindert, dass der Betrag als String ("12350") gesendet wird: YNAB würde den
-            // Body ablehnen oder die Zuweisung stillschweigend nicht setzen.
-            let body = Server.YnabClient.buildAssignBody 12350L
-            Expect.equal body """{"category":{"budgeted":12350}}""" "exakter Body"
-            let parsed = Thoth.Json.Net.Decode.fromString (Thoth.Json.Net.Decode.at [ "category"; "budgeted" ] Thoth.Json.Net.Decode.int64) body
-            Expect.equal parsed (Ok 12350L) "als Zahl lesbar"
-        }
-        test "Der Pfad nutzt den Ersten des Monats und die Kategorie-Id" {
-            let url = Server.YnabClient.assignUrl "bud" "2026-11-01" id1
-            Expect.stringEnds url "/budgets/bud/months/2026-11-01/categories/11111111-1111-1111-1111-111111111111" "Pfad"
-        }
-        test "Statuscodes werden zugeordnet" {
-            let map status = Server.YnabClient.interpretAssignResponse "2026-11-01" status "x"
-            Expect.equal (map 200) (Ok ()) "200"
-            Expect.equal (map 429) (Error (YnabError.RateLimitExceeded 60)) "429"
-            match map 401 with Error (YnabError.Unauthorized _) -> () | other -> failtest $"401: {other}"
-            match map 404 with
-            | Error ((YnabError.MonthNotOpen _) as e) -> Expect.equal (ynabErrorText e) "Monat nicht offen" "ADR 0074 Punkt 3"
-            | other -> failtest $"404: {other}"
-        }
-        // infrastructure-vp308: 400 und ein unerwarteter Status hängten YNABs Antwortrumpf an den Grund,
-        // der als `AssignmentWriteBackFailed` für immer in `events` stand. Der Marker ist erfunden.
-        test "400 und ein unerwarteter Status tragen einen festen Satz ohne Antwortrumpf" {
-            let reason status =
-                match Server.YnabClient.interpretAssignResponse "2026-11-01" status "{\"error\":\"marker-vp308\"}" with
-                | Error e -> ynabErrorText e
-                | Ok () -> failtest $"{status}: Fehler erwartet"
-            Expect.equal (reason 400) "YNAB hat abgelehnt: Zuweisung ungültig (HTTP 400)" "400"
-            Expect.equal (reason 503) "Netzwerkfehler: YNAB antwortet mit HTTP 503" "503"
-        }
-        // infrastructure-vp308: die Meldung der Ausnahme ging als "Failed to assign category: …" in den Grund.
-        test "setAssignedWith reicht Pfad und Body durch und macht aus einer Ausnahme YNAB nicht erreichbar" {
-            let mutable seen = "", ""
-            let send url body = async { seen <- url, body; return 200, "{}" }
-            let r = Server.YnabClient.setAssignedWith send "bud" "2026-11-01" id1 5000L |> Async.RunSynchronously
-            Expect.equal r (Ok ()) "ok"
-            Expect.equal (snd seen) """{"category":{"budgeted":5000}}""" "Body"
-            Expect.stringContains (fst seen) "/months/2026-11-01/categories/" "Pfad"
-            let boom _ _ = async { return failwith "marker-vp308" }
-            match Server.YnabClient.setAssignedWith boom "bud" "2026-11-01" id1 5000L |> Async.RunSynchronously with
-            | Error ((YnabError.NetworkError _) as e) -> Expect.equal (ynabErrorText e) "Netzwerkfehler: YNAB nicht erreichbar" "fester Satz ohne Marker"
-            | other -> failtest $"Netzfehler erwartet: {other}"
         }
     ]
 
@@ -712,4 +658,4 @@ let private commandTests =
 
 [<Tests>]
 let tests =
-    testList "Targets anwenden (budgeting-h2zfn)" [ planTests; ynabTests; apiTests; flowTests; persistenceTests; lastMonthTests; wiringTests; commandTests ]
+    testList "Targets anwenden (budgeting-h2zfn)" [ planTests; apiTests; flowTests; persistenceTests; lastMonthTests; wiringTests; commandTests ]

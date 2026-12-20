@@ -6,7 +6,6 @@ open Fable.Remoting.Giraffe
 open Shared.Api
 open Shared.Domain
 open Persistence
-open Server.YnabClient
 open Server.ComdirectClient
 open Server.ComdirectAuthSession
 open Server.RulesEngine
@@ -419,48 +418,40 @@ let restoreDeletedEntryWith (now: DateTime) (entryId: Guid) : Async<Result<unit,
 // Import-Ziel aus den Settings (ledger-bk3q8)
 // ============================================
 
-let importNotConfiguredText = "YNAB ist nicht vollständig eingerichtet. Token, Budget und Import-Konto in den Settings unter YNAB setzen."
-/// Der Satz ohne YNAB-Ziel, wenn das Import-Konto fehlt (banking-import-m7b3z): Token und Budget braucht der Abruf dann
-/// nicht.
+/// Der Satz, wenn das Import-Konto fehlt (banking-import-m7b3z).
 let importAccountMissingText = "Kein Import-Konto eingerichtet. Wähle es in den Einstellungen aus."
 let importAccountInvalidText = "Das Import-Konto ist ungültig eingerichtet. Wähle es in den Einstellungen neu aus."
 let importAccountNotMirroredText =
     "Zum Import-Konto gibt es kein Kassenbuch-Konto. Wähle es in den Einstellungen neu aus."
 
-/// Das Import-Ziel mit der gespeicherten YNAB-Konto-Id als Text (die ING nennt sie je Importkonto, banking-import-t7adz;
-/// ADR 0118 Punkt 3); `importTargetWith` liest sie über einen Settings-Schlüssel. `YnabTarget.readWith` braucht es nur
-/// noch für `importNotConfiguredText`, den die Produktion nicht erreicht (fällt mit ynab-sync-h9s8f).
+/// Das Import-Ziel zur gespeicherten Konto-Id als Text (gespeichert als YNAB-Konto-Id, ADR 0118 Punkt 3; die ING nennt
+/// sie je Importkonto, banking-import-t7adz). Fehlt das Import-Konto, ist die Konto-Id keine Guid oder fehlt das
+/// Kassenbuch-Konto, ist das ein Fehler mit deutschem Satz, bevor irgendetwas geschrieben wird (kein erfundenes Konto).
 let importTargetOfAccountWith
-    (setting: string -> Async<string option>)
     (defaultAccountIdOpt: string option)
-    : Async<Result<YnabTarget.YnabTarget option * YnabAccountId * Ledger.Domain.LedgerAccount, string>> =
+    : Async<Result<YnabAccountId * Ledger.Domain.LedgerAccount, string>> =
     async {
-        let! target = YnabTarget.readWith setting
-
-        match target, defaultAccountIdOpt with
-        | Some _, None -> return Error importNotConfiguredText
-        | None, None -> return Error importAccountMissingText
-        | _, Some accountIdText ->
+        match defaultAccountIdOpt with
+        | None -> return Error importAccountMissingText
+        | Some accountIdText ->
             match Guid.TryParse(accountIdText: string) with
             | false, _ -> return Error importAccountInvalidText
             | true, accountGuid ->
                 let ynabAccountId = YnabAccountId accountGuid
                 match! Ledger.Persistence.findAccountByYnabAccountId ynabAccountId with
                 | None -> return Error importAccountNotMirroredText
-                | Some ledgerAccount -> return Ok (target, ynabAccountId, ledgerAccount)
+                | Some ledgerAccount -> return Ok (ynabAccountId, ledgerAccount)
     }
 
-/// Das Import-Ziel über einen Settings-Schlüssel (Comdirect: `Ledger.QueryHandlers.importAccountSettingKey`). Fehlt das
-/// Import-Konto, ist die Konto-Id keine Guid oder fehlt das Kassenbuch-Konto, ist das ein Fehler mit deutschem Satz,
-/// bevor irgendetwas geschrieben wird (kein erfundenes Konto). Ohne Aufrufer in der Produktion, nur in Tests
-/// (`liveResolveTargetWith` ruft `importTargetOfAccountWith` direkt).
+/// Das Import-Ziel über einen Settings-Schlüssel (Comdirect: `Ledger.QueryHandlers.importAccountSettingKey`). Ohne
+/// Aufrufer in der Produktion, nur in Tests (`liveResolveTargetWith` liest den Schlüssel selbst).
 let importTargetWith
     (setting: string -> Async<string option>)
-    (ynabAccountSetting: string)
-    : Async<Result<YnabTarget.YnabTarget option * YnabAccountId * Ledger.Domain.LedgerAccount, string>> =
+    (accountSetting: string)
+    : Async<Result<YnabAccountId * Ledger.Domain.LedgerAccount, string>> =
     async {
-        let! defaultAccountIdOpt = setting ynabAccountSetting
-        return! importTargetOfAccountWith setting defaultAccountIdOpt
+        let! defaultAccountIdOpt = setting accountSetting
+        return! importTargetOfAccountWith defaultAccountIdOpt
     }
 
 // ============================================
@@ -504,7 +495,7 @@ let liveLedgerInputPort : Server.Budgeting.QueryHandlers.LedgerInputPort =
 
 /// Die Quellen von BBs Kette ab dem Anker im laufenden Server (budgeting-q2h9k, ADR 0107 Punkt 5): Datenbank der
 /// Anwendung und das Kassenbuch über `liveLedgerInputPort`. Aufrufer in der Produktion ist `destinationFor` (die
-/// Budget-Befehle), dazu `bbChainSource`.
+/// Budget-Befehle).
 let liveRunningChainPort : Server.Budgeting.QueryHandlers.RunningChainPort =
     Server.Budgeting.QueryHandlers.runningChainPortWith Persistence.getConnection liveLedgerInputPort
 
@@ -513,12 +504,7 @@ let liveRunningChainPort : Server.Budgeting.QueryHandlers.RunningChainPort =
 let bbChainSourceWith (port: Server.Budgeting.QueryHandlers.RunningChainPort) (today: DateOnly) : Server.Budgeting.QueryHandlers.RunningChainSource =
     { Port = port; CurrentMonth = Server.Budgeting.Domain.currentMonthKey today }
 
-/// `bbChainSourceWith` mit den Quellen aus `liveRunningChainPort`. Ohne Aufrufer in der Produktion: Lesen und Targets
-/// prüfen messen über `timedBbChainSource`; Tests und der Strukturwächter nutzen ihn.
-let bbChainSource (today: DateOnly) : Server.Budgeting.QueryHandlers.RunningChainSource =
-    bbChainSourceWith liveRunningChainPort today
-
-/// Die Kette wie `bbChainSource`, gemessen mit `timer` (budgeting-j0n8b): Datenbank der Anwendung und das Kassenbuch über
+/// BBs Kette der Anwendung (`bbChainSourceWith` über `liveRunningChainPort`), gemessen mit `timer` (budgeting-j0n8b): Datenbank der Anwendung und das Kassenbuch über
 /// `liveLedgerInputPort`, jeder Schritt mit Zeit. Je Anfrage `getBudgetMonth` und `getTargetCheck` ein eigener Timer.
 let timedBbChainSource (timer: Server.Budgeting.ReadTiming.ReadTimer) (today: DateOnly) : Server.Budgeting.QueryHandlers.RunningChainSource =
     bbChainSourceWith
@@ -681,12 +667,13 @@ let getSyncHistoryWith (read: int -> Async<SyncSession list>) (count: int) : Asy
 
 /// Das aufgelöste Ziel des Buchens zu einem Import-Konto als Text (gespeichert als YNAB-Konto-Id, ADR 0118 Punkt 3; ING
 /// je Importkonto): das Kassenbuch-Konto (seit banking-import-h71zn ohne Push, ADR 0119). `liveResolveTargetWith` liest
-/// das Konto über einen Settings-Schlüssel.
-let liveResolveTargetOfAccountWith (setting: string -> Async<string option>) (accountIdOpt: string option) : Async<Result<BankImport.ResolvedTarget, string>> =
+/// das Konto über einen Settings-Schlüssel. `setting` liest seit ynab-sync-h9s8f nichts mehr (vorher das YNAB-Ziel); der
+/// Parameter bleibt, bis die Aufrufer ihn verlieren (Kann-Sammlung banking-import).
+let liveResolveTargetOfAccountWith (_setting: string -> Async<string option>) (accountIdOpt: string option) : Async<Result<BankImport.ResolvedTarget, string>> =
     async {
-        match! importTargetOfAccountWith setting accountIdOpt with
+        match! importTargetOfAccountWith accountIdOpt with
         | Error message -> return Error message
-        | Ok (_, _, ledgerAccount) -> return Ok { LedgerAccountId = ledgerAccount.Id }
+        | Ok (_, ledgerAccount) -> return Ok { LedgerAccountId = ledgerAccount.Id }
     }
 
 /// Das aufgelöste Ziel des Buchens aus den Settings (`importTargetWith`).

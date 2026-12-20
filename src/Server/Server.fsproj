@@ -20,14 +20,12 @@
   <ItemGroup>
     <Compile Include="ServerConfig.fs" />
     <Compile Include="Persistence.fs" />
-    <Compile Include="YnabTarget.fs" />
     <Compile Include="EventStore.fs" />
     <Compile Include="Ledger/Events.fs" />
     <!-- Der Spiegel-Contract (ADR 0014) liegt bewusst zwischen Events und Domain:
          `Ledger.Domain.observe` konsumiert ihn, er selbst leiht sich nur die beiden
          YNAB-geformten Wertobjekte aus `Ledger.Events`. -->
-    <!-- Reine Memo-Kürzung, gemeinsam von YnabClient und Ledger.Domain genutzt
-         (ledger-jkb0f): muss vor beiden stehen. -->
+    <!-- Reine Memo-Kürzung, von Ledger.Domain und dem Import genutzt (ledger-jkb0f): muss vor beiden stehen. -->
     <Compile Include="MemoFormatting.fs" />
     <Compile Include="PayeeFormatting.fs" />
     <Compile Include="ImportPreparation.fs" />
@@ -35,7 +33,6 @@
     <Compile Include="Ledger/Domain.fs" />
     <Compile Include="Ledger/Bot/Domain.fs" />
     <Compile Include="Ledger/Persistence.fs" />
-    <Compile Include="YnabClient.fs" />
     <Compile Include="Budgeting/Domain.fs" />
     <Compile Include="Budgeting/CategoryList.fs" />
     <Compile Include="ComdirectClient.fs" />

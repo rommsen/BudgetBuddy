@@ -1,16 +1,18 @@
 module NetworkCallGuardTests
 
-// Netz-Wächter (infrastructure-am805, Souls W1): ein Testfall, der YNAB oder Comdirect
-// wirklich erreicht, muss hinter dem Schalter `RUN_INTEGRATION_TESTS` stehen.
+// Netz-Wächter (infrastructure-am805, Souls W1): ein Testfall, der Comdirect oder den FinTS-Dienst
+// der ING wirklich erreicht, muss hinter dem Schalter `RUN_INTEGRATION_TESTS` stehen. YNAB ist
+// seit ynab-sync-h9s8f ausgebaut (ADR 0119): seine Hosts bleiben als Verbot, kein Quelltext unter
+// `src/` darf sie nennen.
 //
 // Was als Netzaufruf zählt:
 //   * ein HttpClient ohne eingespeisten Handler (`new HttpClient()`), ein echter
 //     `HttpClientHandler`/`SocketsHttpHandler`, `Request.sendAsync` (FsHttp),
-//   * die echten Hosts von YNAB und Comdirect als Text,
+//   * die echten Hosts von Comdirect und dem FinTS-Dienst als Text, dazu die Hosts von YNAB,
 //   * ein Aufruf einer Client-Funktion, die selbst ins Netz geht. Diese Menge wird aus
 //     den Quellen der Module aus `clientModules` abgeleitet: eine Funktion geht ins Netz, wenn ihr Rumpf eine der Markierungen oben
 //     enthält oder eine solche Funktion aufruft (transitiv). Funktionen mit eingespeistem
-//     `HttpClient` (z. B. `sendReviewMark`) gehen damit nicht ins Netz.
+//     `HttpClient` (z. B. `refreshTokens`) gehen damit nicht ins Netz.
 //
 // Geprüft wird je Testfall (`testCase` bis zum Ende seines eingerückten Blocks). Ein
 // Testfall mit Netzaufruf ist in Ordnung, wenn er `RUN_INTEGRATION_TESTS` oder
@@ -38,7 +40,7 @@ let private ownFileName = "NetworkCallGuardTests.fs"
 
 /// Client-Module, deren Funktionen ins Netz gehen können.
 let private clientModules =
-    [ "YnabClient"; "ComdirectClient"; "BankConnection"; "ComdirectAuthSession"; "BankConnectionWorker"; "BankPort"; "BankImport"; "AutoFetchWorker"
+    [ "ComdirectClient"; "BankConnection"; "ComdirectAuthSession"; "BankConnectionWorker"; "BankPort"; "BankImport"; "AutoFetchWorker"
       // banking-import-jjwms: der Client auf den FinTS-Dienst (ADR 0102 Punkt 7), Quelle unter `src/Server/Ing/`.
       "FintsSidecarClient"; "IngSettings"
       // banking-import-pf5n2: der ING-Abruf mit Buchen je Konto.
@@ -212,6 +214,17 @@ let findTanViolations (source: string) : (int * string) list =
     let lines = withoutComments source
     findUnguarded hasProbeSwitch (isCallLine (callPatternsIn lines tanFunctions)) lines
 
+/// Die Hosts von YNAB (ADR 0119): seit ynab-sync-h9s8f nennt kein Quelltext unter `src/` sie, auch nicht im Kommentar.
+let private ynabHost = Regex(@"api\.youneedabudget\.com|api\.ynab\.com")
+
+/// Zeilen eines Quelltexts mit einem Host von YNAB, je Treffer Zeilennummer und Zeile.
+let findYnabHostMentions (source: string) : (int * string) list =
+    source.Split('\n')
+    |> Array.indexed
+    |> Array.filter (fun (_, line) -> ynabHost.IsMatch line)
+    |> Array.map (fun (k, line) -> k + 1, line.Trim())
+    |> List.ofArray
+
 let private liveNetworkFunctions () =
     clientModules
     |> List.map (fun m -> m, File.ReadAllText(Path.Combine(repoRoot, "src", "Server", clientModulePath m)))
@@ -223,13 +236,8 @@ let networkGuardTests =
 
         testCase "die abgeleiteten Netzfunktionen enthalten die echten Aufrufe, nicht die mit eingespeistem Client" <| fun () ->
             let net = liveNetworkFunctions ()
-            let ynab = net |> Map.tryFind "YnabClient" |> Option.defaultValue Set.empty
             let comdirect = net |> Map.tryFind "ComdirectClient" |> Option.defaultValue Set.empty
             let session = net |> Map.tryFind "ComdirectAuthSession" |> Option.defaultValue Set.empty
-            for name in [ "getBudgets"; "validateToken"; "updateReviewMark"; "getMonth" ] do
-                Expect.contains ynab name $"YnabClient.{name} geht ins Netz"
-            for name in [ "sendReviewMark"; "buildReviewMarkBody"; "getMonthWith"; "assignUrl" ] do
-                Expect.isFalse (ynab.Contains name) $"YnabClient.{name} geht nicht selbst ins Netz"
             Expect.contains comdirect "startAuthFlow" "ComdirectClient.startAuthFlow geht ins Netz"
             Expect.contains comdirect "getFirstTransactionsPage" "ComdirectClient.getFirstTransactionsPage geht ins Netz"
             for name in [ "refreshTokens"; "initOAuthWith"; "getFirstTransactionsPageWith" ] do
@@ -250,33 +258,33 @@ let networkGuardTests =
                 Expect.isFalse (ingImport.Contains name) $"IngImport.{name} nutzt eingespeiste Ports"
 
         testCase "Gegenbeweis: ein Testfall mit Netzaufruf ohne Schalter wird gemeldet" <| fun () ->
-            let net = Map.ofList [ "YnabClient", Set.ofList [ "getBudgets" ] ]
+            let net = Map.ofList [ "ComdirectClient", Set.ofList [ "getFirstTransactionsPage" ] ]
             let source =
                 String.concat "\n" [
                     "module Beispiel"
-                    "open Server.YnabClient"
+                    "open Server.ComdirectClient"
                     "let tests ="
                     "    testList \"x\" ["
                     "        testCase \"ohne Schalter\" <| fun () ->"
-                    "            getBudgets \"token\" |> Async.RunSynchronously |> ignore"
+                    "            getFirstTransactionsPage info tokens \"konto\" |> Async.RunSynchronously |> ignore"
                     "    ]" ]
             let violations = findViolations net source
             Expect.equal (violations |> List.map fst) [ 6 ] "der Aufruf ohne Schalter ist ein Verstoß"
 
         testCase "ein Testfall mit Schalter ist erlaubt" <| fun () ->
-            let net = Map.ofList [ "YnabClient", Set.ofList [ "getBudgets" ] ]
+            let net = Map.ofList [ "ComdirectClient", Set.ofList [ "getFirstTransactionsPage" ] ]
             let source =
                 String.concat "\n" [
                     "module Beispiel"
-                    "open Server.YnabClient"
+                    "open Server.ComdirectClient"
                     "let private shouldRunIntegrationTests () = Environment.GetEnvironmentVariable \"RUN_INTEGRATION_TESTS\" = \"true\""
                     "let tests ="
                     "    testList \"x\" ["
                     "        testCase \"mit Schalter\" <| fun () ->"
                     "            if not (shouldRunIntegrationTests()) then Tests.skiptest \"aus\""
-                    "            getBudgets \"token\" |> Async.RunSynchronously |> ignore"
+                    "            getFirstTransactionsPage info tokens \"konto\" |> Async.RunSynchronously |> ignore"
                     "        testCase \"qualifiziert ohne Schalter\" <| fun () ->"
-                    "            Server.YnabClient.getBudgets \"token\" |> ignore"
+                    "            Server.ComdirectClient.getFirstTransactionsPage info tokens \"konto\" |> ignore"
                     "    ]" ]
             let violations = findViolations net source
             Expect.equal (violations |> List.map fst) [ 10 ] "nur der zweite Testfall ohne Schalter ist ein Verstoß"
@@ -297,21 +305,21 @@ let networkGuardTests =
             Expect.equal (violations |> List.map fst) [ 7; 8 ] "nur der Testfall ohne Handler"
 
         testCase "Funktionsnamen in Testnamen und in Blockkommentaren sind keine Aufrufe" <| fun () ->
-            let net = Map.ofList [ "YnabClient", Set.ofList [ "getBudgets" ] ]
+            let net = Map.ofList [ "ComdirectClient", Set.ofList [ "getFirstTransactionsPage" ] ]
             let source =
                 String.concat "\n" [
-                    "open Server.YnabClient"
+                    "open Server.ComdirectClient"
                     "let tests ="
                     "    testList \"x\" ["
-                    "        testCase \"nach gescheitertem getBudgets-Aufruf\" <| fun () ->"
+                    "        testCase \"nach gescheitertem getFirstTransactionsPage-Aufruf\" <| fun () ->"
                     "            (*"
-                    "            YnabClient.getBudgets token"
+                    "            ComdirectClient.getFirstTransactionsPage info tokens konto"
                     "            *)"
                     "            ()"
                     "    ]" ]
             Expect.isEmpty (findViolations net source) "kein Verstoß"
 
-        testCase "kein Test unter src/Tests erreicht YNAB oder Comdirect ohne Schalter" <| fun () ->
+        testCase "kein Test unter src/Tests erreicht Comdirect oder die ING ohne Schalter" <| fun () ->
             let net = liveNetworkFunctions ()
             let violations =
                 Directory.GetFiles(Path.Combine(repoRoot, "src", "Tests"), "*.fs")
@@ -322,6 +330,39 @@ let networkGuardTests =
                     |> List.map (fun (line, text) -> $"{Path.GetFileName f}:{line}: {text}")
                     |> Array.ofList)
             Expect.isEmpty violations (String.concat "\n  " ("Netzaufrufe ohne RUN_INTEGRATION_TESTS-Schalter:" :: List.ofArray violations))
+
+        testCase "kein Quelltext unter src/ nennt einen Host von YNAB (ADR 0119)" <| fun () ->
+            let mentions =
+                [ "Server"; "Shared"; "Client"; "Tests" ]
+                |> List.collect (fun dir ->
+                    Directory.GetFiles(Path.Combine(repoRoot, "src", dir), "*.fs", SearchOption.AllDirectories)
+                    |> Array.filter (fun f -> Path.GetFileName f <> ownFileName)
+                    |> Array.filter (fun f -> not (f.Contains $"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
+                    |> Array.sort
+                    |> Array.collect (fun f ->
+                        findYnabHostMentions (File.ReadAllText f)
+                        |> List.map (fun (line, text) -> $"{Path.GetRelativePath(repoRoot, f)}:{line}: {text}")
+                        |> Array.ofList)
+                    |> List.ofArray)
+            Expect.isEmpty mentions (String.concat "\n  " ("Hosts von YNAB im Quelltext:" :: mentions))
+
+        testCase "Gegenbeweis: ein Host von YNAB wird gemeldet, im Code, im Kommentar und im Testfall ohne Schalter" <| fun () ->
+            let host = "api." + "ynab.com"
+            let oldHost = "api." + "youneedabudget.com"
+            let source =
+                String.concat "\n" [
+                    "module Beispiel"
+                    $"let baseUrl = \"https://{host}/v1\""
+                    $"// früher {oldHost}"
+                    "let tests ="
+                    "    testList \"x\" ["
+                    "        testCase \"ohne Schalter\" <| fun () ->"
+                    "            use client = new HttpClient(handler)"
+                    $"            client.GetStringAsync(\"https://{host}/v1/budgets\") |> ignore"
+                    "    ]" ]
+            Expect.equal (findYnabHostMentions source |> List.map fst) [ 2; 3; 8 ] "jede Zeile mit Host"
+            Expect.equal (findViolations Map.empty source |> List.map fst) [ 2; 8 ] "Host im Code und im Testfall ohne Schalter"
+            Expect.isEmpty (findYnabHostMentions "let baseUrl = \"https://api.comdirect.de\"") "Comdirect ist kein YNAB-Host"
 
         testCase "Gegenbeweis: eine TAN-Anfrage nur hinter RUN_INTEGRATION_TESTS wird gemeldet" <| fun () ->
             let source =

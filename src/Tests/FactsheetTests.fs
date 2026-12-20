@@ -24,7 +24,7 @@ let private group = Guid.NewGuid()
 
 /// Eine Gruppe „Verträge“ mit den Kategorien `names` in BBs Kategorienliste; liefert die Ids in derselben Folge.
 let private withCategories (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection) (names: string list) : Guid list =
-    let categories = names |> List.map (fun n -> ({ Id = Guid.NewGuid(); Name = n } : Server.YnabClient.YnabListedCategory))
+    let categories = names |> List.map (fun n -> ({ Id = Guid.NewGuid(); Name = n } : CategoryLayoutFixture.TestCategory))
     CategoryLayoutFixture.fillList connect [ { Id = group; Name = "Verträge"; Categories = categories } ]
     categories |> List.map (fun c -> c.Id)
 

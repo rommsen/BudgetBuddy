@@ -6,12 +6,9 @@ module LedgerTransferTests
 //  * reine Domäne: `apply` der beiden Ereignisse, Codec;
 //  * Befehle gegen In-Memory-SQLite (Gruppe `TestGroups.InMemoryDb`, Schema-Init je Testfall); die Ziele stehen in
 //    `ledger_accounts` (ledger-a7k4t). Seit ledger-cmd1j gibt es nur den Weg ohne YNAB-Ziel, ohne PUT;
-//  * der PUT an YNAB gegen einen Fake-`HttpMessageHandler` (`Server.YnabClient`);
 //  * die Validierung an der API-Grenze.
 
 open System
-open System.Net
-open System.Net.Http
 
 // CRITICAL: Testmodus setzen, BEVOR das Persistence-Modul initialisiert wird.
 do Environment.SetEnvironmentVariable("USE_MEMORY_DB", "true")
@@ -22,7 +19,6 @@ open Ledger.Events
 open Ledger.Domain
 open Ledger.Persistence
 open Ledger.CommandHandlers
-open Server.YnabClient
 
 let private eur (amount: decimal) = { Amount = amount; Currency = "EUR" }
 let private at = DateTime(2026, 11, 8, 10, 0, 0, DateTimeKind.Utc)
@@ -431,73 +427,8 @@ let transferWriteGuardTests =
     ]
 
 // ============================================
-// PUT an YNAB (Fake-Handler) und Validierung
+// Validierung
 // ============================================
-
-type private FakeHandler(status: HttpStatusCode, responseBody: string) =
-    inherit HttpMessageHandler()
-    member val Body : string = "" with get, set
-    member val Url : string = "" with get, set
-    override this.SendAsync(request: HttpRequestMessage, _ct: Threading.CancellationToken) =
-        task {
-            this.Url <- request.RequestUri.ToString()
-            let! body = request.Content.ReadAsStringAsync()
-            this.Body <- body
-            return new HttpResponseMessage(status, Content = new StringContent(responseBody))
-        }
-
-type private ThrowingHandler() =
-    inherit HttpMessageHandler()
-    override _.SendAsync(_request: HttpRequestMessage, _ct: Threading.CancellationToken) =
-        raise (HttpRequestException "Verbindung abgebrochen")
-
-let private transactionKeys (body: string) : string list =
-    match
-        Thoth.Json.Net.Decode.fromString
-            (Thoth.Json.Net.Decode.field "transaction" (Thoth.Json.Net.Decode.keyValuePairs Thoth.Json.Net.Decode.value))
-            body
-    with
-    | Ok pairs -> pairs |> List.map fst
-    | Error e -> failtest e
-
-[<Tests>]
-let transferYnabClientTests =
-    testList "YnabClient Übertrag (ledger-qvjvs, Fake-Handler)" [
-
-        testCase "zum Übertrag: nur payee_id, keine category_id" <| fun () ->
-            let body = buildTransferBody (MakeTransfer "payee-tagesgeld")
-            Expect.equal (transactionKeys body) [ "payee_id" ] "nur payee_id"
-
-        testCase "zurück: category_id, payee_id als null und payee_name" <| fun () ->
-            let body = buildTransferBody (BackToCategory (Some catB.CategoryId, Some "Rewe"))
-            Expect.equal (transactionKeys body) [ "category_id"; "payee_id"; "payee_name" ] "drei Felder"
-            let payeeId =
-                Thoth.Json.Net.Decode.fromString
-                    (Thoth.Json.Net.Decode.at [ "transaction"; "payee_id" ] (Thoth.Json.Net.Decode.option Thoth.Json.Net.Decode.string))
-                    body
-            Expect.equal payeeId (Ok None) "kein Übertrags-Payee"
-
-        testCase "200 mit transfer_account_id gilt, 200 ohne gilt als Fehlschlag" <| fun () ->
-            let send (response: string) =
-                let handler = new FakeHandler(HttpStatusCode.OK, response)
-                use client = new HttpClient(handler)
-                handler, sendTransfer client (YnabBudgetId "budget-1") "tx-1" (MakeTransfer "p") |> Async.RunSynchronously
-            let handler, ok = send """{"data":{"transaction":{"id":"tx-1","transfer_account_id":"a"}}}"""
-            Expect.equal ok (Ok ()) "angelegt"
-            Expect.stringContains handler.Url "/budgets/budget-1/transactions/tx-1" "PUT auf die Buchung"
-            let _, ignored = send """{"data":{"transaction":{"id":"tx-1","transfer_account_id":null}}}"""
-            Expect.isError ignored "YNAB hat den Übertrag nicht angelegt"
-
-        testCase "ein Netzfehler beim PUT nennt den Übertrag in einem deutschen Satz" <| fun () ->
-            // Der Grund landet im Hinweis "Kategorie nicht in YNAB" (vorher "Failed to update transfer").
-            use client = new HttpClient(new ThrowingHandler())
-            match sendTransfer client (YnabBudgetId "budget-1") "tx-1" (MakeTransfer "p") |> Async.RunSynchronously with
-            | Error (YnabError.NetworkError message) ->
-                Expect.stringStarts message "Der Übertrag konnte nicht an YNAB gesendet werden" "deutscher Satz"
-                Expect.stringContains message "Verbindung abgebrochen" "Ursache"
-            | other -> failtest $"NetworkError erwartet, war {other}"
-
-    ]
 
 [<Tests>]
 let transferValidationTests =

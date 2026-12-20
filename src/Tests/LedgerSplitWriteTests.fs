@@ -6,11 +6,8 @@ module LedgerSplitWriteTests
 //  * reine Domäne: Codec, `apply`, `linksFrom`, `import_id`-Ableitung, Prüfung der Zeilen;
 //  * der Befehl `setEntrySplits` gegen In-Memory-SQLite (Gruppe `TestGroups.InMemoryDb`, Schema-Init je Testfall,
 //    ADR 0030); seit ledger-cmd1j (ADR 0119) ohne Push, Ersatz in YNAB und "Erneut senden";
-//  * die JSON-Verträge und HTTP-Wege des YnabClient gegen einen Fake-`HttpMessageHandler`.
 
 open System
-open System.Net
-open System.Net.Http
 
 // CRITICAL: Testmodus setzen, BEVOR das Persistence-Modul initialisiert wird.
 do Environment.SetEnvironmentVariable("USE_MEMORY_DB", "true")
@@ -23,7 +20,6 @@ open Ledger.Domain
 open Ledger.Persistence
 open Ledger.CommandHandlers
 
-module Ynab = Server.YnabClient
 
 let private eur (amount: decimal) = { Amount = amount; Currency = "EUR" }
 
@@ -299,20 +295,6 @@ let private entryOf (entryId: EntryId) : Entry = loadEntry entryId |> Async.RunS
 
 let private eventTypesOf (entryId: EntryId) : string list =
     loadEventsForEntry entryId |> Async.RunSynchronously |> List.map (fun r -> r.EventType)
-
-type private FakeHandler(status: HttpStatusCode, responseBody: string) =
-    inherit HttpMessageHandler()
-    member val Method : HttpMethod = null with get, set
-    member val Url : string = "" with get, set
-    member val Body : string = "" with get, set
-    override this.SendAsync(request: HttpRequestMessage, _ct: Threading.CancellationToken) =
-        task {
-            this.Method <- request.Method
-            this.Url <- request.RequestUri.ToString()
-            let! body = if isNull request.Content then task { return "" } else request.Content.ReadAsStringAsync()
-            this.Body <- body
-            return new HttpResponseMessage(status, Content = new StringContent(responseBody))
-        }
 
 let private setSplits (entryId: EntryId) (lines: TransactionSplit list) =
     setEntrySplits at entryId lines |> Async.RunSynchronously
@@ -653,153 +635,4 @@ let splitWriteGuardTests =
             let entryId, _, _ = seedPlain ()
             waitsForWriteGuard entryId (setEntrySplits at entryId twoLines) |> unwrap |> ignore
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab"; "EntryRecategorized" ] "Ereignis erst nach der Freigabe"
-    ]
-
-// ============================================
-// JSON-Verträge und HTTP-Wege des YnabClient
-// ============================================
-
-let private payeeMap = Map.ofList [ YnabAccountId cashAccountGuid, YnabPayeeId (Guid.Parse "0195c000-0000-7000-8000-0000000000e1") ]
-
-let private replacement : Ynab.SplitReplacement = {
-    AccountId = ynabAccount
-    Date = DateTime(2026, 10, 1)
-    Amount = eur -12.00m
-    Payee = Some "Rewe"
-    Memo = Some "Wocheneinkauf"
-    FlagColor = Some "blue"
-    Cleared = "cleared"
-    Approved = true
-    ImportId = Some "BB:abc:r1"
-    CategoryId = None
-    Splits = [ line catA -5.00m; transferLine -7.00m ]
-    TransferAccountId = None
-}
-
-let private fieldOf (path: string list) (decoder: Decoder<'a>) (json: string) : 'a =
-    match Decode.fromString (Decode.at path decoder) json with
-    | Ok v -> v
-    | Error e -> failtest $"Pfad {path}: {e}"
-
-[<Tests>]
-let splitYnabClientTests =
-    let budget = YnabBudgetId "budget-1"
-    testList "YnabClient Split-Schreibweg (Fake-Handler)" [
-
-        testCase "Aufteilen: category_id null, Zeilen als subtransactions, Übertrag mit payee_id und ohne category_id, Milliunits als Zahl" <| fun () ->
-            let body =
-                match Ynab.buildSplitBody payeeMap replacement.Splits with
-                | Ok b -> b
-                | Error _ -> failtest "sollte gelingen"
-            Expect.stringContains body "\"category_id\": null" "category_id wörtlich null"
-            let subs = fieldOf [ "transaction"; "subtransactions" ] (Decode.list (Decode.keyValuePairs Decode.value)) body
-            Expect.equal (subs |> List.map (List.map fst)) [ [ "amount"; "category_id" ]; [ "amount"; "payee_id"; "memo" ] ] "Schlüssel je Zeile"
-            let amounts = fieldOf [ "transaction"; "subtransactions" ] (Decode.list (Decode.field "amount" Decode.int)) body
-            Expect.equal amounts [ -5000; -7000 ] "Beträge in Milliunits als Zahl"
-            let payeeIds = fieldOf [ "transaction"; "subtransactions" ] (Decode.list (Decode.object (fun get -> get.Optional.Field "payee_id" Decode.string))) body
-            Expect.equal payeeIds [ None; Some "0195c000-0000-7000-8000-0000000000e1" ] "transfer_payee_id des Zielkontos"
-
-        testCase "Aufteilen: ein Zielkonto ohne Übertrags-Payee wird als Fehler gemeldet" <| fun () ->
-            Expect.equal (Ynab.buildSplitBody Map.empty replacement.Splits) (Error (YnabAccountId cashAccountGuid)) "Konto genannt"
-
-        testCase "Neuanlage: Kopfdaten des Eintrags, import_id, Zeilen; ohne Zeilen category_id und keine subtransactions" <| fun () ->
-            let body =
-                match Ynab.buildReplacementBody payeeMap replacement with
-                | Ok b -> b
-                | Error _ -> failtest "sollte gelingen"
-            let str name = fieldOf [ "transaction"; name ] Decode.string body
-            Expect.equal (str "account_id") (ynabAccountGuid.ToString()) "account_id"
-            Expect.equal (str "date") "2026-10-01" "date"
-            Expect.equal (fieldOf [ "transaction"; "amount" ] Decode.int body) -12000 "amount in Milliunits als Zahl"
-            Expect.equal (str "payee_name") "Rewe" "payee_name"
-            Expect.equal (str "memo") "Wocheneinkauf" "memo"
-            Expect.equal (str "cleared") "cleared" "cleared"
-            Expect.isTrue (fieldOf [ "transaction"; "approved" ] Decode.bool body) "approved"
-            Expect.equal (str "flag_color") "blue" "flag_color"
-            Expect.equal (str "import_id") "BB:abc:r1" "import_id"
-            Expect.stringContains body "subtransactions" "Zeilen"
-            let topKeys = fieldOf [ "transaction" ] (Decode.keyValuePairs Decode.value) body |> List.map fst
-            Expect.isFalse (List.contains "category_id" topKeys) "keine category_id auf der Buchung neben den Zeilen"
-
-            let lifted =
-                match Ynab.buildReplacementBody payeeMap { replacement with Splits = []; CategoryId = Some catC.CategoryId; ImportId = None; Payee = None; Memo = None; FlagColor = None } with
-                | Ok b -> b
-                | Error _ -> failtest "sollte gelingen"
-            Expect.equal (fieldOf [ "transaction"; "category_id" ] Decode.string lifted) (catC.CategoryId |> fun (YnabCategoryId g) -> g.ToString()) "category_id beim Aufheben"
-            Expect.isFalse (lifted.Contains "subtransactions") "keine subtransactions beim Aufheben"
-            Expect.isFalse (lifted.Contains "import_id") "ohne alte import_id keine neue"
-            Expect.isFalse (lifted.Contains "payee_name") "ohne Payee kein payee_name"
-
-        testCase "PUT: Antwort mit subtransactions ist Erfolg, ohne subtransactions ein Fehlschlag" <| fun () ->
-            let ok = new FakeHandler(HttpStatusCode.OK, """{"data":{"transaction":{"id":"t","subtransactions":[{"id":"s1"},{"id":"s2"}]}}}""")
-            use okClient = new HttpClient(ok)
-            Expect.equal (Ynab.sendSplits okClient budget "tx-1" "{}" |> Async.RunSynchronously) (Ok ()) "Erfolg"
-            Expect.equal ok.Method HttpMethod.Put "PUT"
-            Expect.stringEnds ok.Url "/budgets/budget-1/transactions/tx-1" "Pfad"
-
-            let ignored = new FakeHandler(HttpStatusCode.OK, """{"data":{"transaction":{"id":"t","subtransactions":[]}}}""")
-            use ignoredClient = new HttpClient(ignored)
-            match Ynab.sendSplits ignoredClient budget "tx-1" "{}" |> Async.RunSynchronously with
-            | Error (YnabError.InvalidResponse msg) -> Expect.stringContains msg "subtransactions" "Grund"
-            | other -> failtest $"erwartet Fehlschlag, war {other}"
-
-            let bad = new FakeHandler(HttpStatusCode.BadRequest, "{}")
-            use badClient = new HttpClient(bad)
-            match Ynab.sendSplits badClient budget "tx-1" "{}" |> Async.RunSynchronously with
-            | Error (YnabError.InvalidResponse _) -> ()
-            | other -> failtest $"400: {other}"
-
-        testCase "DELETE: Methode, Pfad und Fehlerzuordnung" <| fun () ->
-            let ok = new FakeHandler(HttpStatusCode.OK, """{"data":{}}""")
-            use okClient = new HttpClient(ok)
-            Expect.equal (Ynab.sendDeleteTransaction okClient budget "tx-9" |> Async.RunSynchronously) (Ok ()) "200 ist Erfolg"
-            Expect.equal ok.Method HttpMethod.Delete "DELETE"
-            Expect.stringEnds ok.Url "/budgets/budget-1/transactions/tx-9" "Pfad"
-
-            let limited = new FakeHandler(enum<HttpStatusCode> 429, "{}")
-            use limitedClient = new HttpClient(limited)
-            match Ynab.sendDeleteTransaction limitedClient budget "tx-9" |> Async.RunSynchronously with
-            | Error (YnabError.RateLimitExceeded _) -> ()
-            | other -> failtest $"429: {other}"
-
-        testCase "POST: Methode, Pfad, neue Id aus der Antwort, 409 heißt YNAB kennt die import_id" <| fun () ->
-            let ok = new FakeHandler(HttpStatusCode.Created, """{"data":{"transaction_ids":["neu-1"],"transaction":{"id":"neu-1"}}}""")
-            use okClient = new HttpClient(ok)
-            Expect.equal (Ynab.sendCreateTransaction okClient budget "{\"transaction\":{}}" |> Async.RunSynchronously) (Ok "neu-1") "Id"
-            Expect.equal ok.Method HttpMethod.Post "POST"
-            Expect.stringEnds ok.Url "/budgets/budget-1/transactions" "Pfad"
-            Expect.stringContains ok.Body "transaction" "Body"
-
-            let conflict = new FakeHandler(HttpStatusCode.Conflict, """{"error":{"detail":"same import_id"}}""")
-            use conflictClient = new HttpClient(conflict)
-            // ledger-f8bjm, Iteration 3: wie bei der Einzelbuchung, sonst beendete der Handler den
-            // offenen Ersatz und legte mit der nächsten Ersatz-import_id doppelt an.
-            Expect.equal
-                (Ynab.sendCreateTransaction conflictClient budget "{}" |> Async.RunSynchronously)
-                (Error YnabError.ImportIdAlreadyInYnab)
-                "409"
-
-        testCase "POST einer Ersatzbuchung: eine Ausnahme beim Senden heißt YNAB nicht erreichbar, ohne die Ausnahme" <| fun () ->
-            // Review rv3: die Meldung der Ausnahme ging roh an den Client ("Failed to create transaction: …").
-            let marker = "geheime-ausnahme-rv3"
-            let throwing =
-                { new HttpMessageHandler() with
-                    member _.SendAsync(_, _) = raise (HttpRequestException marker) }
-            use client = new HttpClient(throwing)
-            match Ynab.sendCreateTransaction client budget "{}" |> Async.RunSynchronously with
-            | Error err ->
-                Expect.equal (ynabErrorText err) "Netzwerkfehler: YNAB nicht erreichbar" "fester Satz"
-            | Ok _ -> failtest "eine Ausnahme ist ein Fehler"
-
-        testCase "parseCreatedTransactionId liest data.transaction.id, sonst data.transaction_ids[0]" <| fun () ->
-            Expect.equal (Ynab.parseCreatedTransactionId """{"data":{"transaction":{"id":"a"}}}""") (Some "a") "transaction.id"
-            Expect.equal (Ynab.parseCreatedTransactionId """{"data":{"transaction_ids":["b"]}}""") (Some "b") "transaction_ids"
-            Expect.equal (Ynab.parseCreatedTransactionId """{"data":{}}""") None "keine Id"
-
-        testCase "parseAccountsResponse liest on_budget" <| fun () ->
-            let body =
-                $"""{{"data":{{"accounts":[{{"id":"{ynabAccountGuid}","name":"Giro","balance":0,"on_budget":false,"closed":false}}]}}}}"""
-            match Ynab.parseAccountsResponse body with
-            | Ok [ account ] -> Expect.isFalse account.OnBudget "Tracking-Konto"
-            | other -> failtest $"erwartet ein Konto, war {other}"
     ]

@@ -212,7 +212,7 @@ test("[fokus] Handy (412): Tipp auf Speichern bei zurückgehaltener Antwort läs
   const held = new Promise((resolve) => (release = resolve));
   await page.route("**/api/LedgerApi/setEntrySplits", async (route) => {
     await held;
-    await route.fulfill({ contentType: "application/json", body: JSON.stringify({ Error: "YNAB nicht erreichbar" }) });
+    await route.fulfill({ contentType: "application/json", body: JSON.stringify({ Error: "Datenbankfehler" }) });
   });
   await page.getByText("Bauhaus", { exact: true }).first().tap();
   const sheet = page.locator(".bottom-sheet.active").first();

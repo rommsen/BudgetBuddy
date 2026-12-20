@@ -2,7 +2,7 @@ module Tests.LedgerAccountSourceTests
 
 // Kontenwahl aus dem Kassenbuch (ledger-a7k4t, ADR 0111 Punkt 11): die Spalten `transfer_payee_id` und `ynab_position`
 // (eigene In-Memory-DB), das Speichern eines Kontos, die Kontenwahl am Endpoint in der eingefrorenen Folge von YNABs
-// Kontenliste und die Übertrags-Payees beim Push eines Splits (zählender Payee-Port). Schattenvergleich und Spiegel-Lauf
+// Kontenliste. Die Übertrags-Payees beim Push eines Splits fielen mit dem YNAB-Client (ynab-sync-h9s8f). Schattenvergleich und Spiegel-Lauf
 // der Konten sind mit dem Spiegel entfallen (ledger-wy10y, ADR 0119). Alle Namen und Ids sind erfunden.
 
 open System
@@ -153,100 +153,4 @@ let endpointTests =
                   { Id = ynabOf e; Name = $"{prefix} E"; Balance = zero; OnBudget = true; Closed = false }
                   { Id = ynabOf g; Name = $"{prefix} G"; Balance = zero; OnBudget = true; Closed = false } ]
                 "YNABs Folge ohne das geschlossene, dann die ohne Stelle nach Name, ohne das BB-eigene"
-    ]
-
-// ============================================
-// Übertrags-Payees beim Push eines Splits (rein, zählender Payee-Port)
-// ============================================
-
-[<Tests>]
-let transferPayeeTests =
-    let target = ynabId 20
-    let knownPayee = YnabPayeeId (Guid.Parse "0a7c4000-0000-7000-8000-0000000000e1")
-    let fetchedPayee = YnabPayeeId (Guid.Parse "0a7c4000-0000-7000-8000-0000000000e2")
-    let category = YnabCategoryId (Guid.Parse "0a7c4000-0000-7000-8000-0000000000c1")
-    let splits : TransactionSplit list = [
-        { Target = ToCategory (category, "Kategorie erfunden"); Amount = { Amount = -5m; Currency = "EUR" }; Memo = None }
-        { Target = ToTransfer (target, "Konto erfunden"); Amount = { Amount = -7m; Currency = "EUR" }; Memo = None }
-    ]
-    let payeeIdsOf (body: string) =
-        match Thoth.Json.Net.Decode.fromString
-                (Thoth.Json.Net.Decode.at [ "transaction"; "subtransactions" ]
-                    (Thoth.Json.Net.Decode.list (Thoth.Json.Net.Decode.object (fun get -> get.Optional.Field "payee_id" Thoth.Json.Net.Decode.string))))
-                body with
-        | Ok ids -> ids
-        | Error e -> failtest e
-    /// Ein Payee-Port, der seine Aufrufe zählt und `payees` als YNABs Payee-Liste liefert.
-    let countingWith (payees: YnabPayee list) =
-        let calls = ref 0
-        let fetch () =
-            async {
-                calls.Value <- calls.Value + 1
-                return Ok payees
-            }
-        calls, fetch
-    /// Ein Payee-Port, der seine Aufrufe zählt und YNABs Übertrags-Payee des Ziels liefert.
-    let counting () =
-        countingWith [ { Id = fetchedPayee; Name = "Transfer : Konto erfunden"; TransferAccountId = Some target } ]
-    let replacementPayeeIdOf (body: string) =
-        match Thoth.Json.Net.Decode.fromString
-                (Thoth.Json.Net.Decode.at [ "transaction" ] (Thoth.Json.Net.Decode.object (fun get -> get.Optional.Field "payee_id" Thoth.Json.Net.Decode.string)))
-                body with
-        | Ok id -> id
-        | Error e -> failtest e
-    let wholeTransfer : Server.YnabClient.SplitReplacement = {
-        AccountId = ynabId 21; Date = DateTime(2026, 12, 1); Amount = { Amount = -12m; Currency = "EUR" }
-        Payee = Some "Transfer : Konto erfunden"; Memo = None; FlagColor = None; Cleared = "cleared"; Approved = true
-        ImportId = None; CategoryId = None; Splits = []; TransferAccountId = Some target }
-    let bodyOf known fetch =
-        match Server.YnabClient.splitBodyWith known fetch splits |> Async.RunSynchronously with
-        | Ok body -> body
-        | Error e -> failtest $"{e}"
-    let (YnabPayeeId knownGuid), (YnabPayeeId fetchedGuid) = knownPayee, fetchedPayee
-    // ledger-a7k4t
-    testList "Übertrags-Payees beim Push" [
-        testCase "mit der Payee aus ledger_accounts trägt der Body sie als payee_id, ohne YNABs Payee-Liste" <| fun () ->
-            let calls, fetch = counting ()
-            let body = bodyOf (Map.ofList [ target, knownPayee ]) fetch
-            Expect.equal (payeeIdsOf body) [ None; Some (string knownGuid) ] "payee_id aus dem Kassenbuch"
-            Expect.equal calls.Value 0 "kein Aufruf von getPayees"
-
-        testCase "fehlt sie, läuft der Rückfall über YNABs Payee-Liste genau einmal" <| fun () ->
-            let calls, fetch = counting ()
-            let body = bodyOf Map.empty fetch
-            Expect.equal (payeeIdsOf body) [ None; Some (string fetchedGuid) ] "payee_id aus YNAB"
-            Expect.equal calls.Value 1 "ein Aufruf von getPayees"
-
-        testCase "die Neuanlage eines ganzen Übertrags nimmt die Payee aus ledger_accounts, ohne YNABs Payee-Liste" <| fun () ->
-            let calls, fetch = counting ()
-            match Server.YnabClient.replacementBodyWith (Map.ofList [ target, knownPayee ]) fetch wholeTransfer |> Async.RunSynchronously with
-            | Ok body -> Expect.equal (replacementPayeeIdOf body) (Some (string knownGuid)) "payee_id aus dem Kassenbuch"
-            | Error e -> failtest $"{e}"
-            Expect.equal calls.Value 0 "kein Aufruf von getPayees"
-
-        testCase "die Neuanlage eines ganzen Übertrags ohne Payee im Kassenbuch nimmt sie aus YNABs Payee-Liste, genau ein Aufruf" <| fun () ->
-            let calls, fetch = counting ()
-            match Server.YnabClient.replacementBodyWith Map.empty fetch wholeTransfer |> Async.RunSynchronously with
-            | Ok body -> Expect.equal (replacementPayeeIdOf body) (Some (string fetchedGuid)) "payee_id aus YNAB"
-            | Error e -> failtest $"{e}"
-            Expect.equal calls.Value 1 "ein Aufruf von getPayees"
-
-        testCase "ein Split mit einem bekannten und einem unbekannten Ziel fragt YNAB einmal und trägt beide Payees" <| fun () ->
-            let second = ynabId 22
-            let secondPayee = Guid.Parse "0a7c4000-0000-7000-8000-0000000000e3"
-            // YNABs Liste kennt das bekannte Ziel absichtlich nicht: dessen Payee muss aus dem Kassenbuch kommen.
-            let calls, fetch =
-                countingWith [ { Id = YnabPayeeId secondPayee; Name = "Transfer : Zweites erfunden"; TransferAccountId = Some second } ]
-            let mixed = splits @ [ { Target = ToTransfer (second, "Zweites erfunden"); Amount = { Amount = -2m; Currency = "EUR" }; Memo = None } ]
-            match Server.YnabClient.splitBodyWith (Map.ofList [ target, knownPayee ]) fetch mixed |> Async.RunSynchronously with
-            | Ok body ->
-                Expect.equal (payeeIdsOf body) [ None; Some (string knownGuid); Some (string secondPayee) ] "beide payee_id"
-            | Error e -> failtest $"{e}"
-            Expect.equal calls.Value 1 "ein Aufruf von getPayees"
-
-        testCase "ein Split nur mit Kategorien fragt YNABs Payee-Liste nicht" <| fun () ->
-            let calls, fetch = counting ()
-            let onlyCategories = splits |> List.filter (fun s -> match s.Target with ToCategory _ -> true | _ -> false)
-            Expect.isOk (Server.YnabClient.splitBodyWith Map.empty fetch onlyCategories |> Async.RunSynchronously) "Body"
-            Expect.equal calls.Value 0 "kein Aufruf von getPayees"
     ]

@@ -1,17 +1,14 @@
 module LedgerCategoryChangeTests
 
-// Kategorie ändern und nach YNAB zurückschreiben (ledger-k2rbn, ADR 0055).
+// Kategorie ändern (ledger-k2rbn, ADR 0055; bis ledger-cmd1j mit Rückschreibung nach YNAB).
 //
 // Gruppen:
 //  * reine Domäne: `apply`, Codec, `observe` mit offenem Fehlschlag, Lesemodell;
 //  * Befehle gegen In-Memory-SQLite (Gruppe `TestGroups.InMemoryDb`, Schema-Init je Testfall, ADR 0030); seit
 //    ledger-cmd1j schreibt der Befehl nur in BB, ohne Push;
 //  * die Schreib-Sperre;
-//  * der PUT an YNAB gegen einen Fake-`HttpMessageHandler` (kein echter Aufruf).
 
 open System
-open System.Net
-open System.Net.Http
 open System.Threading.Tasks
 
 // CRITICAL: Testmodus setzen, BEVOR das Persistence-Modul initialisiert wird.
@@ -23,7 +20,6 @@ open Ledger.Events
 open Ledger.Domain
 open Ledger.Persistence
 open Ledger.CommandHandlers
-open Server.YnabClient
 
 let private eur (amount: decimal) = { Amount = amount; Currency = "EUR" }
 
@@ -449,83 +445,4 @@ let categoryWriteGuardTests =
             |> ignore
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab"; "EntryRecategorized" ] "Ereignis erst nach der Freigabe"
             Expect.equal (entryOf entryId).Category (Some catB) "Kategorie gesetzt"
-    ]
-
-// ============================================
-// PUT an YNAB (Fake-Handler, kein echter Aufruf)
-// ============================================
-
-type private FakeHandler(status: HttpStatusCode, responseBody: string) =
-    inherit HttpMessageHandler()
-    member val Method : HttpMethod = null with get, set
-    member val Url : string = "" with get, set
-    member val Body : string = "" with get, set
-    override this.SendAsync(request: HttpRequestMessage, _ct: Threading.CancellationToken) =
-        task {
-            this.Method <- request.Method
-            this.Url <- request.RequestUri.ToString()
-            let! body = request.Content.ReadAsStringAsync()
-            this.Body <- body
-            return new HttpResponseMessage(status, Content = new StringContent(responseBody))
-        }
-
-let private sendWith (status: HttpStatusCode) (category: YnabCategoryId option) =
-    let handler = new FakeHandler(status, "{}")
-    use client = new HttpClient(handler)
-    let result =
-        sendCategory client (YnabBudgetId "budget-1") "tx-1" category |> Async.RunSynchronously
-    handler, result
-
-[<Tests>]
-let categoryYnabClientTests =
-    testList "YnabClient Kategorie (Fake-Handler)" [
-
-        testCase "Body trägt nur category_id" <| fun () ->
-            let body = buildCategoryBody (Some (idOf catA))
-            let keys = Thoth.Json.Net.Decode.fromString (Thoth.Json.Net.Decode.field "transaction" (Thoth.Json.Net.Decode.keyValuePairs Thoth.Json.Net.Decode.value)) body
-            match keys with
-            | Ok pairs -> Expect.equal (pairs |> List.map fst) [ "category_id" ] "nur category_id"
-            | Error e -> failtest e
-            let id = Thoth.Json.Net.Decode.fromString (Thoth.Json.Net.Decode.at [ "transaction"; "category_id" ] Thoth.Json.Net.Decode.string) body
-            Expect.equal id (Ok ((let (YnabCategoryId g) = idOf catA in g).ToString())) "die Id als Text"
-
-        testCase "ohne Kategorie geht category_id als null hinaus" <| fun () ->
-            let body = buildCategoryBody None
-            let value =
-                Thoth.Json.Net.Decode.fromString
-                    (Thoth.Json.Net.Decode.at [ "transaction"; "category_id" ] (Thoth.Json.Net.Decode.option Thoth.Json.Net.Decode.string))
-                    body
-            Expect.equal value (Ok None) "null"
-            Expect.stringContains body "\"category_id\": null" "wörtlich null"
-
-        testCase "Methode, Pfad und Body stimmen" <| fun () ->
-            let handler, result = sendWith HttpStatusCode.OK (Some (idOf catB))
-            Expect.equal result (Ok ()) "200 ist Erfolg"
-            Expect.equal handler.Method HttpMethod.Put "einzelne Buchung ändern ist PUT"
-            Expect.stringEnds handler.Url "/budgets/budget-1/transactions/tx-1" "Pfad"
-            Expect.stringContains handler.Body "category_id" "Body"
-
-        testCase "Fehlerzuordnung 400, 401, 404, 429" <| fun () ->
-            let result status = sendWith status None |> snd
-            match result HttpStatusCode.BadRequest with
-            | Error (YnabError.InvalidResponse _) -> ()
-            | other -> failtest $"400: {other}"
-            match result HttpStatusCode.Unauthorized with
-            | Error (YnabError.Unauthorized _) -> ()
-            | other -> failtest $"401: {other}"
-            match result HttpStatusCode.NotFound with
-            | Error (YnabError.InvalidResponse msg) -> Expect.stringContains msg "not found" "404"
-            | other -> failtest $"404: {other}"
-            match result (enum<HttpStatusCode> 429) with
-            | Error (YnabError.RateLimitExceeded _) -> ()
-            | other -> failtest $"429: {other}"
-
-        testCase "eine Ausnahme im Handler wird zum Netzfehler" <| fun () ->
-            let handler =
-                { new HttpMessageHandler() with
-                    member _.SendAsync(_, _) = raise (HttpRequestException "kaputt") }
-            use client = new HttpClient(handler)
-            match sendCategory client (YnabBudgetId "b") "t" None |> Async.RunSynchronously with
-            | Error (YnabError.NetworkError _) -> ()
-            | other -> failtest $"erwartet Netzfehler, war {other}"
     ]

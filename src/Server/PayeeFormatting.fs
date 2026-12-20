@@ -1,7 +1,7 @@
 /// Reine Payee-Auflösung ohne HTTP-Abhängigkeit, gemeinsam genutzt von
 /// `Server.ImportPreparation` (bereitet den Import vor, bis banking-import-h71zn der YNAB-Request) und
 /// `Ledger.Domain` (baut das Kassenbuch-Ereignis, das genau dieser Vorbereitung
-/// entsprechen muss, ledger-jkb0f). Vorher fiel `YnabClient.buildTransactionRequest`
+/// entsprechen muss, ledger-jkb0f). Vorher fiel der Request des YNAB-Clients
 /// bei fehlendem Bank-Payee auf den festen Text "Unknown" zurück, das Kassenbuch-
 /// Ereignis dagegen auf `None`: der nächste Spiegel-Lauf sah "Unknown" gegen `None`
 /// und erzeugte ein falsches "in YNAB geändert"-Ereignis (Verifier-Fund, Iteration 1).

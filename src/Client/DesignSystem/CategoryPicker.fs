@@ -103,10 +103,6 @@ type Layout = {
     /// Abschnitt "Zuletzt verwendet" (ledger-d4msf)
     Recent: YnabCategory list
     Groups: (string * YnabCategory list) list
-    /// Anzahl aller versteckten Kategorien (die Zahl im Kopf "Versteckt (n)")
-    HiddenCount: int
-    /// Versteckte Kategorien, die zur Suche passen; sie erscheinen nur aufgeklappt
-    Hidden: YnabCategory list
     ShowAllHeader: bool
     /// Abschnitt "Übertrag auf Konto", immer unter den Kategorien
     Accounts: YnabAccount list
@@ -162,7 +158,7 @@ let suggestedCategories
 let maxRecent = 5
 
 /// Zuletzt verwendet (ledger-d4msf): Reihenfolge der Eingabe (neueste zuerst), ohne Dubletten,
-/// ohne unbekannte Ids, ohne versteckte Kategorien, ohne die aktuelle Kategorie, höchstens
+/// ohne unbekannte Ids, ohne die aktuelle Kategorie, höchstens
 /// fünf. Eine Kategorie darf zugleich unter "Vorgeschlagen" stehen.
 let recentCategories
     (categories: YnabCategory list)
@@ -172,7 +168,7 @@ let recentCategories
     recent
     |> List.distinct
     |> List.choose (fun id -> categories |> List.tryFind (fun c -> c.Id = id))
-    |> List.filter (fun c -> not c.Hidden && Some c.Id <> current)
+    |> List.filter (fun c -> Some c.Id <> current)
     |> List.truncate maxRecent
 
 /// Beschriftung einer Vorschlagszeile: "Gruppe: Name", denn der Gruppenkopf fehlt dort
@@ -256,7 +252,6 @@ let private buildLayout
     // Während einer Suche steht der Abschnitt Vorgeschlagen nicht da (wie im Sheet bisher)
     let suggestedList = if searching then [] else suggestedCategories categories current suggested
     let recentList = if searching then [] else recentCategories categories current recent
-    let hiddenAll = categories |> List.filter (fun c -> c.Hidden)
     let full = {
         Notice = None
         ToBeBudgeted = toBeBudgeted |> Option.filter (fun _ -> matchesText search toBeBudgetedLabel)
@@ -265,10 +260,8 @@ let private buildLayout
         Recent = recentList
         Groups =
             categories
-            |> List.filter (fun c -> not c.Hidden && matchesSearch search c)
+            |> List.filter (matchesSearch search)
             |> List.groupBy (fun c -> c.GroupName)
-        HiddenCount = List.length hiddenAll
-        Hidden = hiddenAll |> List.filter (matchesSearch search)
         ShowAllHeader = PickerParts.showAllCategoriesHeader (not suggestedList.IsEmpty) (not recentList.IsEmpty) searching
         Accounts = filterAccounts search accounts
         AccountsNotice = accountsNoticeFor accountsLoad accounts
@@ -280,8 +273,6 @@ let private buildLayout
             Suggested = []
             Recent = []
             Groups = []
-            HiddenCount = 0
-            Hidden = []
             ShowAllHeader = false }
     match notice with
     | _ when accountsOnly -> withoutCategories full
@@ -330,15 +321,13 @@ let layout
     layoutFor PickerReady search current suggested categories
 
 /// Die Zeilen in Anzeigereihenfolge, auf der die Pfeiltasten laufen
-let navigableRows (hiddenExpanded: bool) (l: Layout) : PickerRow list =
+let navigableRows (l: Layout) : PickerRow list =
     [ if l.ToBeBudgeted.IsSome then yield ToBeBudgetedRow
       if l.ShowWithout then yield WithoutCategory
       for c in l.Suggested -> Category c
       for c in l.Recent -> Category c
       for (_, items) in l.Groups do
           for c in items -> Category c
-      if hiddenExpanded then
-          for c in l.Hidden -> Category c
       for a in l.Accounts -> Account a ]
 
 /// Was Wählen einer Zeile an den Aufrufer meldet
@@ -419,12 +408,11 @@ let popoverFooterHint = "Esc schließt ohne zu ändern · Klick wählt sofort"
 let private Content (input: ContentProps) =
     let props = input.Picker
     let search, setSearch = React.useState ""
-    let hiddenExpanded, setHiddenExpanded = React.useState false
     let active, setActive = React.useState<int option> None
     let containerRef = React.useRef<Browser.Types.HTMLElement option> None
 
     let lay = layoutForPicker props search
-    let rows = navigableRows hiddenExpanded lay
+    let rows = navigableRows lay
     let searching = isSearching search
 
     // Wo der Fokus vor dem Öffnen stand (der Auslöser): Esc führt dorthin zurück (§7.8 Punkt 6, design-system-gcpws).
@@ -678,31 +666,6 @@ let private Content (input: ContentProps) =
                             ]
                         ]
 
-                    if lay.HiddenCount > 0 then
-                        Html.div [
-                            prop.key "hidden"
-                            prop.children [
-                                Html.button [
-                                    prop.type' "button"
-                                    // Am Handy 48 px Trefferfläche wie jede Zeile im Sheet (§4, ledger-ea70s), ab md kompakt. Am PC Hover wie in
-                                    // „Braucht dich“ (design-system-r7e1m).
-                                    prop.className $"w-full flex items-center justify-between py-2 {TouchTargets.mobileMinHeight} md:min-h-0 {Colors.textSecondary} {FontSizes.xs} font-semibold {RowHover.row}"
-                                    prop.onMouseDown (fun e -> e.preventDefault ())
-                                    prop.onClick (fun _ -> setHiddenExpanded (not hiddenExpanded))
-                                    prop.children [
-                                        Html.span [ prop.text $"Versteckt ({lay.HiddenCount})" ]
-                                        if hiddenExpanded then Icons.chevronUp Icons.XS Icons.Default
-                                        else Icons.chevronDown Icons.XS Icons.Default
-                                    ]
-                                ]
-                                if hiddenExpanded then
-                                    Html.div [
-                                        prop.className "flex flex-col"
-                                        prop.children (lay.Hidden |> List.map (fun c -> itemRow "h" c.Name c))
-                                    ]
-                            ]
-                        ]
-
                     if not lay.Accounts.IsEmpty || lay.AccountsNotice.IsSome then
                         Html.div [
                             prop.key "accounts"
@@ -733,7 +696,7 @@ let private Content (input: ContentProps) =
                             ]
                         ]
 
-                    if lay.Notice.IsNone && lay.AccountsNotice.IsNone && List.isEmpty rows && lay.HiddenCount = 0 then
+                    if lay.Notice.IsNone && lay.AccountsNotice.IsNone && List.isEmpty rows then
                         Html.div [
                             prop.className $"py-2 {ListRoles.muted}"
                             prop.text "Keine Treffer"

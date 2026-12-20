@@ -1,20 +1,19 @@
 # BudgetBuddy
 
 BudgetBuddy wird das führende System für Romans Familienfinanzen, Fähigkeit für Fähigkeit.
-YNAB bleibt Projektion und Fallback, solange BB eine Fähigkeit noch nicht hat. Daily Driver
+YNAB ist seit ADR 0119 (Dezember 2026) ausgebaut; gespeicherte YNAB-Ereignisse bleiben lesbar. Daily Driver
 für Roman (Frau nutzt mit), Single-User, kein Hobby-Projekt: was nicht gebraucht wird, fliegt
 raus. Vision: `.agentheim/knowledge/vision.md`.
 
 ## Domäne
 
 - **Kassenbuch** (Ledger): BBs eigenes Buch aller Buchungen über alle Konten, mit lückenloser
-  Historie nach Zeitpunkt und Herkunft. Der **Spiegel** zieht YNABs Zustand nach.
-- **BB entscheidet, YNAB wird nachgezogen**: Kategorie ändern, Splits, Memo, Prüfvermerk laufen
-  in BB und werden zu YNAB gepusht (`ynab-sync`).
+  Historie nach Zeitpunkt und Herkunft. Bis Dezember 2026 zog ein Spiegel YNABs Zustand nach und BB pushte
+  seine Entscheidungen zu YNAB; beides ist entfernt (ADR 0119).
 - **Comdirect-Import** (`banking-import`): OAuth plus Push-TAN, Dedup über die Comdirect-Reference.
   Regeln aus `rules.yml` kategorisieren (`categorization`).
 - **Budget** (`budgeting`): Geld auf Kategorien verteilen und verschieben, die nächste große Fähigkeit.
-- **Lena fragen**: setzt in YNAB ein Flag mit der Farbe aus den Settings (`lena_flag_color`, ADR 0056).
+- **Lena fragen**: setzt an der Buchung ein Flag mit der Farbe aus den Settings (`lena_flag_color`, ADR 0056).
 - **Bob**: externer Agent, legt über REST unter `/bot/` Barbuchungen auf dem Quick-Add-Konto an,
   zweistufig `preview` und `commit` (ADR 0066). Actor `Bob`, kein Lesezugriff aufs Kassenbuch.
 - **Ereignis oder Zustand**: Geht es um Geld (was passiert ist oder was entschieden wurde), sind es
@@ -31,7 +30,7 @@ raus. Vision: `.agentheim/knowledge/vision.md`.
   Diese Grenzen nicht lockern und nicht konfigurierbar machen.
 - Secrets gehen nie an den Client. `/api` hat keine eigene Anmeldung, Schutz nur über Tailscale.
   `getSettings` liefert `AppSettingsView` ohne Secrets, `AppSettings` bleibt auf dem Server.
-- Live-Dienste (YNAB, Comdirect) nur in Integrationstests hinter `RUN_INTEGRATION_TESTS`.
+- Live-Dienste (Comdirect, ING) nur in Integrationstests hinter `RUN_INTEGRATION_TESTS`.
   Ein normaler Testlauf ruft nie echte APIs auf und schreibt nie in eine echte Datenbank
   (`USE_MEMORY_DB` in `src/Tests/Main.fs`).
 
@@ -46,8 +45,7 @@ raus. Vision: `.agentheim/knowledge/vision.md`.
 - Dapper: jeder Row-Typ braucht `[<CLIMutable>]`, jedes Optionsfeld einen registrierten
   `OptionHandler<'T>` (`src/Server/Persistence.fs`, heute für `string` und `DateTime`). Ein
   neuer Optionstyp braucht eine eigene Registrierung.
-- Beträge sind im Modell `Money` (decimal), an der YNAB-Grenze Milliunits (Schreibweg `int`).
-  Zu YNAB gehen sie per `Encode.int` als JSON-Zahl; als String verwirft YNAB die Buchung still.
+- Beträge sind im Modell `Money` (decimal), in SQLite Milliunits (`int64`).
 - Validierung an der API-Grenze (`src/Server/Validation.fs`), alle Fehler sammeln und konkret
   melden. Domänenlogik bleibt rein, Zeit und Zeitzone kommen als Parameter.
 - Große Listen im Client: teure Werte (etwa Kategorie-Optionen) einmal vor der Schleife
@@ -257,7 +255,7 @@ Ziel und ADR-Endbild sind kein heutiges Verhalten. Prüffrage je Satz: Wer ruft 
 Prüfung 8 des Gates (nicht angeschlossen) hilft dabei: Trägt ein `body` oder NEU „ohne Aufrufer in der Produktion“
 (oder steht `--unwired <task-id>`), muss jeder Satz aus Bodies und NEU-Texten, der die Task-Id nennt, „ohne Aufrufer“
 tragen, sonst Exit 1 mit dem Satz (bei einem NEU samt ALT). Ein Satz endet an „. “, „; “ oder am Textende, Klammern
-gehören zum Satz. Eine begründete Ausnahme (etwa ein Satz über den Weg mit YNAB-Ziel) geht per
+gehören zum Satz. Eine begründete Ausnahme (etwa ein Satz über einen stillgelegten Weg) geht per
 `--keep-sentence "<anfang>"` und steht mit Grund im OUTCOME. Die Prüffrage gilt trotzdem für jeden Satz, auch ohne
 Task-Id.
 (ledger-jebte, banking-import-pf5n2, ledger-s2f8v, je Verifier-FAIL in Iteration 1.)

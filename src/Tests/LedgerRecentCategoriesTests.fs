@@ -20,7 +20,7 @@ let private cat (n: int) (hidden: bool) : YnabCategory =
       Available = None
       Hidden = hidden }
 
-let private categories = [ for n in 1..8 -> cat n (n = 8) ]
+let private categories = [ for n in 1..8 -> cat n false ]
 
 [<Tests>]
 let tests =
@@ -31,10 +31,10 @@ let tests =
             let result = recentCategories categories None recent |> List.map (fun c -> c.Id)
             Expect.equal result [ idOf 3; idOf 1; idOf 2; idOf 4; idOf 5 ] "Reihenfolge der Liste, fünf Stück"
 
-        testCase "unbekannte, versteckte und aktuelle Kategorien fehlen" <| fun () ->
+        testCase "unbekannte und aktuelle Kategorien fehlen" <| fun () ->
             let recent = [ idOf 99; idOf 8; idOf 2; idOf 1 ]
             let result = recentCategories categories (Some (idOf 2)) recent |> List.map (fun c -> c.Id)
-            Expect.equal result [ idOf 1 ] "nur die bekannte, sichtbare, nicht aktuelle"
+            Expect.equal result [ idOf 8; idOf 1 ] "nur die bekannten, nicht aktuellen"
 
         testCase "eine Kategorie steht zugleich unter Vorgeschlagen und Zuletzt verwendet" <| fun () ->
             let l = layoutForRecent PickerReady "" None [ idOf 1 ] [ idOf 1; idOf 2 ] categories
@@ -47,7 +47,7 @@ let tests =
 
         testCase "Zeilen des Abschnitts liegen für die Pfeiltasten hinter Vorgeschlagen" <| fun () ->
             let l = layoutForRecent PickerReady "" None [ idOf 1 ] [ idOf 2 ] categories
-            let rows = navigableRows false l |> List.choose (function Category c -> Some c.Id | _ -> None)
+            let rows = navigableRows l |> List.choose (function Category c -> Some c.Id | _ -> None)
             Expect.equal (List.take 2 rows) [ idOf 1; idOf 2 ] "erst Vorgeschlagen, dann Zuletzt verwendet"
 
         testCase "Alle Kategorien als Kopf, wenn nur Zuletzt verwendet darüber steht" <| fun () ->

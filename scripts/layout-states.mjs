@@ -1833,7 +1833,7 @@ export const STATES = [
     widths: [HANDY_WIDTH],
     mock: async (page) => {
       await mockLedger(page);
-      await page.route("**/api/LedgerApi/setEntryAmount", (r) => json(r, { Error: "YNAB nicht erreichbar" }));
+      await page.route("**/api/LedgerApi/setEntryAmount", (r) => json(r, { Error: "Datenbankfehler" }));
     },
     open: async (page) => {
       const sheet = await openLedgerDetail(page, "Bauhaus");
@@ -1872,7 +1872,7 @@ export const STATES = [
       await field.fill("45");
       await save.tap();
       const line = page.locator('.bottom-sheet.active [data-testid="feedback-sheet-line"][data-tone="error"]');
-      await line.getByText("YNAB nicht erreichbar").waitFor();
+      await line.getByText("Datenbankfehler").waitFor();
       if ((await field.inputValue()) !== "45") throw new Error("der Entwurf ging verloren");
       const lineBox = await line.boundingBox();
       const saveBox = await save.boundingBox();
@@ -2434,7 +2434,7 @@ export const STATES = [
     widths: [HANDY_WIDTH, PC_WIDTH],
     mock: async (page) => {
       await mockReview(page, [REVIEW_QUEUE.plain]);
-      await page.route("**/api/LedgerApi/setEntrySplits", (r) => json(r, { Error: "YNAB nicht erreichbar" }));
+      await page.route("**/api/LedgerApi/setEntrySplits", (r) => json(r, { Error: "Datenbankfehler" }));
     },
     open: async (page) => {
       await page.locator('[data-testid="review-split"]').first().click();
@@ -2450,7 +2450,7 @@ export const STATES = [
       await editor("split-rest-button-0").click();
       await page.getByRole("button", { name: "Speichern", exact: true }).locator("visible=true").first().click();
       await orFail(editor("split-save-error").waitFor(), "Bug ledger-ng110: abgelehntes Speichern steht nicht im Split-Editor");
-      const shown = await page.evaluate(() => document.body.innerText.split("YNAB nicht erreichbar").length - 1);
+      const shown = await page.evaluate(() => document.body.innerText.split("Datenbankfehler").length - 1);
       if (shown !== 1) throw new Error(`Bug ledger-ng110: Speicherfehler ${shown}-mal statt einmal im Editor (Toast oder Leiste dazu?)`);
       await editor("split-amount-0").locator("input").fill("");
       await editor("split-save-error").waitFor({ state: "detached" });
@@ -2633,7 +2633,7 @@ export const STATES = [
     open: openOverview,
     deferred: {
       api: "**/api/BudgetApi/getBudgetMonth",
-      body: { Error: "YNAB antwortet nicht" },
+      body: { Error: "Server antwortet nicht" },
       loaded: (page) => page.locator('[data-testid="overview-month-error"]'),
     },
     // Ohne Monat zeigt „Zu tun“ die kleine Fehlerkarte statt der Liste, kürzer als der Platzhalter (§7.4, „Zu tun“

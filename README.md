@@ -1,6 +1,6 @@
 # BudgetBuddy
 
-A self-hosted web application that syncs bank transactions from Comdirect to YNAB with automatic categorization and manual review.
+A self-hosted web application for family finances: its own ledger and budget, bank transactions fetched from Comdirect and ING, automatic categorization and manual review. Until December 2026 it also synced with YNAB; that integration is removed (ADR 0119), stored YNAB events stay readable.
 
 Support the development of this free, open-source project!
 
@@ -15,21 +15,20 @@ Support the development of this free, open-source project!
 
 ## What is BudgetBuddy?
 
-BudgetBuddy bridges the gap between your German bank account (Comdirect) and YNAB (You Need A Budget). Instead of manually entering transactions or relying on unreliable import files, BudgetBuddy:
+BudgetBuddy keeps its own ledger of all transactions across your accounts and a budget on top of it. Instead of manually entering transactions or relying on unreliable import files, BudgetBuddy:
 
-1. **Connects directly to Comdirect** using their official API with secure TAN verification
+1. **Connects directly to Comdirect** using their official API with secure TAN verification, and to ING via FinTS
 2. **Automatically categorizes transactions** using your custom rules (regex, contains, or exact match)
 3. **Flags special transactions** like Amazon or PayPal that need manual review
-4. **Lets you review everything** before importing to YNAB
-5. **Imports with one click** to your YNAB budget
+4. **Books fetched transactions into its ledger**, where you review them
+5. **Distributes money to categories** in its own budget
 
 ## Features
 
 ### Phase 1: Core Sync (Current Focus)
 - Comdirect OAuth flow with Push-TAN support
-- YNAB Personal Access Token authentication
 - Transaction review with manual categorization
-- Batch import to YNAB
+- Import into BudgetBuddy's ledger
 
 ### Phase 2: Auto-Categorization
 - Rule-based categorization engine
@@ -97,7 +96,7 @@ dotnet test
 
 **Integration Tests (with real APIs):**
 
-Integration tests make real API calls to YNAB and Comdirect (including Push-TAN). They are **disabled by default** and must be explicitly enabled.
+Integration tests make real API calls to Comdirect (including Push-TAN) and ING. They are **disabled by default** and must be explicitly enabled.
 
 ```bash
 # Option 1: Set in .env file
@@ -109,7 +108,6 @@ RUN_INTEGRATION_TESTS=true dotnet test
 ```
 
 **⚠️ Warning:** Integration tests will:
-- Make real YNAB API requests (consuming your rate limit)
 - Initiate Comdirect OAuth flow with Push-TAN sent to your phone
 - Require valid credentials in `.env` file
 
@@ -118,12 +116,6 @@ RUN_INTEGRATION_TESTS=true dotnet test
 For manual testing of integrations without the full UI:
 
 ```bash
-# Test YNAB API integration
-dotnet fsi scripts/test-ynab.fsx
-# - Fetches budgets, accounts, categories
-# - Validates token
-# - Shows detailed output
-
 # Test Comdirect OAuth flow
 dotnet fsi scripts/test-comdirect.fsx
 # - Initiates OAuth with Push-TAN
@@ -135,7 +127,6 @@ dotnet fsi scripts/test-comdirect.fsx
 1. Copy `.env.example` to `.env`
 2. Fill in your API credentials:
    ```bash
-   YNAB_TOKEN=your-ynab-token
    COMDIRECT_CLIENT_ID=your-client-id
    COMDIRECT_CLIENT_SECRET=your-client-secret
    COMDIRECT_USERNAME=your-username
@@ -151,14 +142,14 @@ See [scripts/README.md](scripts/README.md) for detailed documentation on the tes
 If you have categorization rules from a legacy system in YAML format, you can import them:
 
 ```bash
-# List available YNAB budgets
+# List BudgetBuddy's categories
 dotnet fsi scripts/import-rules.fsx --list
 
-# Import rules for a specific budget
-dotnet fsi scripts/import-rules.fsx "My Budget"
+# Import rules
+dotnet fsi scripts/import-rules.fsx
 
 # Clear all rules and reimport (useful after DB reset)
-dotnet fsi scripts/import-rules.fsx --clear "My Budget"
+dotnet fsi scripts/import-rules.fsx --clear
 ```
 
 **Expected YAML format** (`rules.yml` in project root):
@@ -171,7 +162,7 @@ rules:
 ```
 
 The script:
-- Fetches categories from YNAB and matches by name
+- Reads BudgetBuddy's category list from the database and matches by name
 - Creates rules with `Contains` pattern type (substring match)
 - Skips duplicates (unless `--clear` is used)
 - Reports which categories couldn't be matched
@@ -189,7 +180,6 @@ The script:
 
 You'll need:
 1. **Comdirect API credentials** (Client ID, Client Secret from Comdirect developer portal)
-2. **YNAB Personal Access Token** (from YNAB account settings)
 
 These are entered in the Settings page and stored encrypted locally.
 
@@ -225,7 +215,7 @@ docker-compose up -d
 
 Your app is now accessible at `https://budgetbuddy.<your-tailnet>.ts.net`.
 
-> **⚠️ Important:** The `BUDGETBUDDY_ENCRYPTION_KEY` is required for settings to persist across container rebuilds. Without it, encrypted settings (YNAB token, Comdirect credentials) will be lost on each `docker-compose up --build`. Back up this key securely!
+> **⚠️ Important:** The `BUDGETBUDDY_ENCRYPTION_KEY` is required for settings to persist across container rebuilds. Without it, encrypted settings (Comdirect and ING credentials) will be lost on each `docker-compose up --build`. Back up this key securely!
 
 ## Project Structure
 
@@ -240,7 +230,6 @@ src/
 │   └── Views/        # Page-specific views
 ├── Server/           # Giraffe backend
 │   ├── ComdirectClient.fs  # Comdirect API integration
-│   ├── YnabClient.fs       # YNAB API integration
 │   ├── RulesEngine.fs      # Categorization logic
 │   ├── Persistence.fs      # SQLite operations
 │   └── Api.fs              # API implementation
@@ -249,7 +238,6 @@ src/
     └── *IntegrationTests.fs # Integration tests (opt-in)
 
 scripts/
-├── test-ynab.fsx            # Interactive YNAB API tester
 ├── test-comdirect.fsx       # Interactive Comdirect OAuth tester
 ├── import-rules.fsx         # Import rules from legacy YAML file
 ├── EnvLoader.fsx            # .env file loader
@@ -273,7 +261,7 @@ docs/
    - Yellow: Needs attention (Amazon, PayPal)
    - Red: Uncategorized (manual input needed)
 7. User confirms and clicks "Import"
-8. Transactions sent to YNAB
+8. Transactions booked into the ledger
 ```
 
 ## Security
@@ -302,4 +290,4 @@ This project is released into the public domain under the Unlicense. See LICENSE
 
 ---
 
-**Note**: This project is not affiliated with Comdirect or YNAB. Use at your own risk. Always verify transactions before importing.
+**Note**: This project is not affiliated with Comdirect, ING or YNAB. Use at your own risk. Always verify transactions before importing.

@@ -7,11 +7,8 @@ module LedgerMemoTests
 //  * Befehle gegen In-Memory-SQLite (Gruppe `TestGroups.InMemoryDb`, Schema-Init je Testfall), seit ledger-cmd1j
 //    ohne Rückschreibung nach YNAB (ADR 0119);
 //  * Historie: Memo-Sätze und die Zeile nach dem Aufteilen mit Zielen und Beträgen;
-//  * PUT an YNAB gegen einen Fake-`HttpMessageHandler`.
 
 open System
-open System.Net
-open System.Net.Http
 
 // CRITICAL: Testmodus setzen, BEVOR das Persistence-Modul initialisiert wird.
 do Environment.SetEnvironmentVariable("USE_MEMORY_DB", "true")
@@ -23,7 +20,6 @@ open Ledger.Domain
 open Ledger.Persistence
 open Ledger.CommandHandlers
 open Ledger.QueryHandlers
-open Server.YnabClient
 
 let private eur (amount: decimal) = { Amount = amount; Currency = "EUR" }
 let private at = DateTime(2026, 10, 25, 10, 0, 0, DateTimeKind.Utc)
@@ -365,83 +361,4 @@ let historyTests =
             let (EntryId guid) = entryId
             let lines = getEntryHistory guid |> Async.RunSynchronously |> List.map (fun l -> l.Description)
             Expect.equal (lines |> List.skip 1) [ "Memo gesetzt: Notiz"; "Memo entfernt: Notiz" ] "Memo-Zeilen"
-    ]
-
-
-// ============================================
-// PUT an YNAB (Fake-Handler, kein echter Aufruf)
-// ============================================
-
-type private FakeHandler(status: HttpStatusCode, responseBody: string) =
-    inherit HttpMessageHandler()
-    member val Method : HttpMethod = null with get, set
-    member val Url : string = "" with get, set
-    member val Body : string = "" with get, set
-    override this.SendAsync(request: HttpRequestMessage, _ct: Threading.CancellationToken) =
-        task {
-            this.Method <- request.Method
-            this.Url <- request.RequestUri.ToString()
-            let! body = request.Content.ReadAsStringAsync()
-            this.Body <- body
-            return new HttpResponseMessage(status, Content = new StringContent(responseBody))
-        }
-
-let private sendWith (status: HttpStatusCode) (memo: string option) =
-    let handler = new FakeHandler(status, "{}")
-    use client = new HttpClient(handler)
-    let result = sendMemo client (YnabBudgetId "budget-1") "tx-1" memo |> Async.RunSynchronously
-    handler, result
-
-[<Tests>]
-let ynabClientTests =
-    let keysOf (body: string) =
-        match Thoth.Json.Net.Decode.fromString (Thoth.Json.Net.Decode.field "transaction" (Thoth.Json.Net.Decode.keyValuePairs Thoth.Json.Net.Decode.value)) body with
-        | Ok pairs -> pairs |> List.map fst
-        | Error e -> failtest e
-
-    testList "YnabClient Memo (Fake-Handler)" [
-
-        testCase "Body trägt nur memo, mit dem Text unverändert" <| fun () ->
-            let body = buildMemoBody (Some "Werkzeug + Lampe")
-            Expect.equal (keysOf body) [ "memo" ] "nur memo"
-            let value = Thoth.Json.Net.Decode.fromString (Thoth.Json.Net.Decode.at [ "transaction"; "memo" ] Thoth.Json.Net.Decode.string) body
-            Expect.equal value (Ok "Werkzeug + Lampe") "Text"
-            for forbidden in [ "flag_color"; "approved"; "cleared"; "category_id"; "payee" ] do
-                Expect.isFalse (body.Contains forbidden) $"kein {forbidden} im Body"
-
-        testCase "ohne Memo geht memo als null hinaus" <| fun () ->
-            let body = buildMemoBody None
-            Expect.stringContains body "\"memo\": null" "wörtlich null"
-            Expect.equal (keysOf body) [ "memo" ] "nur memo"
-
-        testCase "Methode, Pfad und Body stimmen" <| fun () ->
-            let handler, result = sendWith HttpStatusCode.OK (Some "Notiz")
-            Expect.equal result (Ok ()) "200 ist Erfolg"
-            Expect.equal handler.Method HttpMethod.Put "einzelne Buchung ändern ist PUT"
-            Expect.stringEnds handler.Url "/budgets/budget-1/transactions/tx-1" "Pfad"
-            Expect.stringContains handler.Body "Notiz" "Body"
-
-        testCase "Fehlerzuordnung 400, 401, 404, 429 wie sendFlag" <| fun () ->
-            let result status = sendWith status None |> snd
-            match result HttpStatusCode.BadRequest with
-            | Error (YnabError.InvalidResponse _) -> ()
-            | other -> failtest $"400: {other}"
-            match result HttpStatusCode.Unauthorized with
-            | Error (YnabError.Unauthorized _) -> ()
-            | other -> failtest $"401: {other}"
-            match result HttpStatusCode.NotFound with
-            | Error (YnabError.InvalidResponse msg) -> Expect.stringContains msg "not found" "404"
-            | other -> failtest $"404: {other}"
-            match result (enum<HttpStatusCode> 429) with
-            | Error (YnabError.RateLimitExceeded _) -> ()
-            | other -> failtest $"429: {other}"
-
-        testCase "eine Ausnahme im Handler wird zum Netzfehler" <| fun () ->
-            let handler =
-                { new HttpMessageHandler() with
-                    member _.SendAsync(_, _) = raise (HttpRequestException "kaputt") }
-            use client = new HttpClient(handler)
-            match sendMemo client (YnabBudgetId "b") "t" None |> Async.RunSynchronously with
-            | Error (YnabError.NetworkError _) -> ()
-            | other -> failtest $"erwartet Netzfehler, war {other}"
     ]

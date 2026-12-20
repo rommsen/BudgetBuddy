@@ -69,6 +69,8 @@ let main args =
     Persistence.Settings.encryptStoredComdirectIdentity ()
     // YNAB-Token und Standard-Budget einmal löschen, hinter einer Marke (ynab-sync-km6rx, ADR 0119 Punkt 4).
     Persistence.Settings.removeStoredYnabSecrets ()
+    // „ohne YNAB seit“ einmal löschen, hinter einer eigenen Marke (ynab-sync-h9s8f, ADR 0119).
+    Persistence.Settings.removeStoredWithoutYnabSince ()
     EventStore.initializeSchema()
     Ledger.Persistence.initializeLedgerSchema()
     Budgeting.Persistence.initializeBudgetingSchema()

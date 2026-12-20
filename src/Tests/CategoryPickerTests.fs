@@ -32,8 +32,7 @@ let private categories =
     [ cat 1 "Alltag" "Lebensmittel" false
       cat 2 "Alltag" "Haushalt" false
       cat 3 "Wohnen" "Möbel" false
-      cat 4 "Wohnen" "Nebenkosten" false
-      cat 5 "Fixkosten" "Altes Sparziel" true ]
+      cat 4 "Wohnen" "Nebenkosten" false ]
 
 let private names (cs: YnabCategory list) = cs |> List.map (fun c -> c.Name)
 
@@ -72,7 +71,6 @@ let private hasNoCategories (l: Layout) =
     Expect.isEmpty l.Suggested "keine Vorschläge"
     Expect.isEmpty l.Recent "nichts unter Zuletzt verwendet"
     Expect.isEmpty l.Groups "keine Gruppen"
-    Expect.equal l.HiddenCount 0 "kein Abschnitt Versteckt"
     Expect.isFalse l.ShowAllHeader "kein Kopf Alle Kategorien"
 
 // design-system-bym4m: ein Picker für das Ziel einer Split-Zeile, Kategorie oder Konto.
@@ -82,11 +80,11 @@ let private targetTests =
             let l = layoutForPicker targetProps ""
             Expect.equal (accountNames l) [ "Bar"; "Tagesgeld" ] "alle Konten"
             Expect.isNonEmpty l.Groups "Kategorien bleiben"
-            let rows = navigableRows false l
+            let rows = navigableRows l
             Expect.equal (List.rev rows |> List.take 2 |> List.rev) [ Account accounts.[0]; Account accounts.[1] ] "Konten zuletzt"
         }
-        test "aufgeklappte versteckte Kategorien stehen vor den Konten" {
-            let rows = navigableRows true (layoutForPicker targetProps "")
+        test "Kategorien stehen in der Tastaturfolge vor den Konten" {
+            let rows = navigableRows (layoutForPicker targetProps "")
             let lastCategory = rows |> List.findIndexBack (function Category _ -> true | _ -> false)
             let firstAccount = rows |> List.findIndex (function Account _ -> true | _ -> false)
             Expect.isLessThan lastCategory firstAccount "Reihenfolge wie im Rendern"
@@ -111,7 +109,7 @@ let private targetTests =
                 hasNoCategories l
         }
         test "Konto: ohne passendes Konto lässt keine Zeile übrig" {
-            Expect.isEmpty (navigableRows true (layoutForPicker targetProps "Konto: xyz")) "keine Zeile"
+            Expect.isEmpty (navigableRows (layoutForPicker targetProps "Konto: xyz")) "keine Zeile"
         }
         test "Konten erscheinen nie unter Vorgeschlagen oder Zuletzt verwendet" {
             let l = layoutForPicker targetProps ""
@@ -121,7 +119,7 @@ let private targetTests =
         test "ohne Konten bleibt es ein reiner Kategorie-Picker, auch mit dem Präfix" {
             let plain = { targetProps with Accounts = [] }
             Expect.isEmpty (layoutForPicker plain "").Accounts "keine Konten"
-            Expect.equal (navigableRows false (layoutForPicker plain "")) (navigableRows false (layoutForRecent PickerReady "" None [ idOf 1 ] [ idOf 2 ] withBarCategory)) "wie bisher"
+            Expect.equal (navigableRows (layoutForPicker plain "")) (navigableRows (layoutForRecent PickerReady "" None [ idOf 1 ] [ idOf 2 ] withBarCategory)) "wie bisher"
             Expect.equal (searchScope [] "Konto: Bar") (AllTargets "Konto: Bar") "kein Präfix"
             let konto = { plain with Categories = [ cat 7 "Banken" "Konto: Gebühren" false ] }
             Expect.equal ((layoutForPicker konto "konto:").Groups |> List.collect snd |> names) [ "Konto: Gebühren" ] "sucht weiter in Kategorien"
@@ -146,13 +144,13 @@ let private targetTests =
         test "ohne ToBeBudgeted gibt es die Zeile Zu verteilen nicht" {
             let l = layoutForPicker targetProps ""
             Expect.isNone l.ToBeBudgeted "keine Zeile"
-            Expect.isFalse (navigableRows false l |> List.contains ToBeBudgetedRow) "nicht navigierbar"
+            Expect.isFalse (navigableRows l |> List.contains ToBeBudgetedRow) "nicht navigierbar"
         }
         test "mit ToBeBudgeted steht Zu verteilen als erste Zeile und meldet ChoseToBeBudgeted" {
             let amount = { Amount = 35.45m; Currency = "EUR" }
             let l = layoutForPicker { targetProps with ToBeBudgeted = Some amount } ""
             Expect.equal l.ToBeBudgeted (Some amount) "mit Betrag"
-            let rows = navigableRows false l
+            let rows = navigableRows l
             Expect.equal rows.Head ToBeBudgetedRow "ganz oben"
             Expect.equal (keyAction "Enter" rows (Some 0) false) (Choose ChoseToBeBudgeted) "Enter wählt sie"
         }
@@ -165,11 +163,11 @@ let private targetTests =
             Expect.isFalse (layoutForPicker { targetProps with OfferWithout = false } "").ShowWithout "Import-Split"
         }
         test "die Pfeiltasten erreichen die Konto-Zeilen, Enter wählt das Konto" {
-            let rows = navigableRows false (layoutForPicker targetProps "")
+            let rows = navigableRows (layoutForPicker targetProps "")
             let last = List.length rows - 1
             Expect.equal (keyAction "ArrowUp" rows None false) (MoveTo last) "letzte Zeile ist ein Konto"
             Expect.equal (keyAction "Enter" rows (Some last) false) (Choose (ChoseAccount accounts.[1].Id)) "Konto"
-            let found = navigableRows false (layoutForPicker targetProps "Konto: tages")
+            let found = navigableRows (layoutForPicker targetProps "Konto: tages")
             Expect.equal (keyAction "Enter" found None true) (Choose (ChoseAccount accounts.[1].Id)) "erster Treffer"
         }
         test "ein Übertrag hakt nicht Ohne Kategorie an" {
@@ -205,30 +203,22 @@ let private tests =
                 Expect.isTrue (matchesSearch "" categories.[0]) "leer"
                 Expect.isTrue (matchesSearch "   " categories.[0]) "Leerzeichen"
             }
-            test "Suche wirkt auf Gruppen und auf den Versteckt-Abschnitt" {
-                let l = layout "spar" None [] categories
-                Expect.isEmpty l.Groups "sichtbare Gruppen"
-                Expect.equal (names l.Hidden) [ "Altes Sparziel" ] "versteckter Treffer"
-                Expect.equal l.HiddenCount 1 "Zahl im Kopf bleibt die Gesamtzahl"
+            test "Suche wirkt auf die Gruppen" {
+                let l = layout "möbel" None [] categories
+                Expect.equal (l.Groups |> List.map fst) [ "Wohnen" ] "nur die passende Gruppe"
+                Expect.equal (names (snd l.Groups.[0])) [ "Möbel" ] "nur der Treffer"
             }
         ]
 
-        testList "Gruppierung und Versteckt" [
-            test "Gruppen in Reihenfolge der Eingabe, versteckte nicht darunter" {
+        testList "Gruppierung" [
+            test "Gruppen in Reihenfolge der Eingabe" {
                 let l = layout "" None [] categories
                 Expect.equal (l.Groups |> List.map fst) [ "Alltag"; "Wohnen" ] "Gruppen"
                 Expect.equal (names (snd l.Groups.[0])) [ "Lebensmittel"; "Haushalt" ] "Alltag"
-                Expect.equal (names l.Hidden) [ "Altes Sparziel" ] "versteckt"
-                Expect.equal l.HiddenCount 1 "Zahl"
             }
-            test "Ohne versteckte Kategorien zählt der Kopf null" {
-                let l = layout "" None [] (categories |> List.filter (fun c -> not c.Hidden))
-                Expect.equal l.HiddenCount 0 "keine versteckten"
-            }
-            test "Versteckte Zeilen laufen in der Tastaturfolge nur aufgeklappt mit" {
+            test "Alle Kategorien laufen in der Tastaturfolge mit" {
                 let l = layout "" None [] categories
-                Expect.equal (List.length (navigableRows false l)) 5 "zu: Ohne Kategorie und vier sichtbare"
-                Expect.equal (List.length (navigableRows true l)) 6 "auf: plus die versteckte"
+                Expect.equal (List.length (navigableRows l)) 5 "Ohne Kategorie und vier Kategorien"
             }
         ]
 
@@ -269,7 +259,7 @@ let private tests =
             test "Die Zeile Ohne Kategorie steht oben und ist wählbar mit None" {
                 let l = layout "" None [] categories
                 Expect.isTrue l.ShowWithout "Zeile da"
-                let rows = navigableRows false l
+                let rows = navigableRows l
                 Expect.equal (List.head rows) WithoutCategory "erste Zeile"
                 Expect.equal (choiceOf WithoutCategory) (ChoseCategory None) "None"
             }
@@ -283,7 +273,7 @@ let private tests =
         ]
 
         testList "Tastatur" [
-            let rows = navigableRows false (layout "" None [] categories)
+            let rows = navigableRows (layout "" None [] categories)
             test "Pfeil runter beginnt oben und bleibt am Ende stehen" {
                 Expect.equal (keyAction "ArrowDown" rows None false) (MoveTo 0) "von nichts"
                 Expect.equal (keyAction "ArrowDown" rows (Some 1) false) (MoveTo 2) "weiter"
@@ -300,7 +290,7 @@ let private tests =
             }
             test "Enter ohne Markierung tut nichts, bei aktiver Suche wählt es den ersten Treffer" {
                 Expect.equal (keyAction "Enter" rows None false) NoAction "ohne Suche"
-                let found = navigableRows false (layout "möbel" None [] categories)
+                let found = navigableRows (layout "möbel" None [] categories)
                 Expect.equal (keyAction "Enter" found None true) (Choose (ChoseCategory (Some (idOf 3)))) "erster Treffer"
             }
             test "Esc schließt nur den Picker" {
@@ -377,7 +367,7 @@ let private tests =
             // Befund vom 2026-10-24: Waren die Kategorien nicht geladen, zeigte der Picker nur
             // "Ohne Kategorie". Ein Ladefehler sah aus wie "es gibt keine Kategorien".
             let noRows (l: Layout) =
-                not l.ShowWithout && l.Suggested.IsEmpty && l.Groups.IsEmpty && l.HiddenCount = 0 && l.Hidden.IsEmpty
+                not l.ShowWithout && l.Suggested.IsEmpty && l.Groups.IsEmpty
 
             test "lädt ohne Liste: keine Zeilen, auch nicht Ohne Kategorie, dafür der Ladehinweis" {
                 let l = layoutFor PickerLoading "" None [] []

@@ -1,7 +1,8 @@
 module CategoryAdminTests
 
-// Kategorien verwalten (budgeting-pscgb, ADR 0088 Punkt 1, budgeting-w6s2a, budgeting-tehy1): Encoder und Decoder des
-// YNAB-Clients, die Prüfung gegen BBs Kategorienliste und die Schreibwege auf eigener Datenbank. Die Schreibwege
+// Kategorien verwalten (budgeting-pscgb, ADR 0088 Punkt 1, budgeting-w6s2a, budgeting-tehy1): die Prüfung gegen BBs
+// Kategorienliste und die Schreibwege auf eigener Datenbank (Encoder und Decoder des YNAB-Clients fielen mit
+// ynab-sync-h9s8f). Die Schreibwege
 // schreiben nur in BB; die Liste und `ledger_categories` liegen in `CategoryLayoutFixture.isolated`.
 
 open System
@@ -23,7 +24,7 @@ let private drogerie = Guid.Parse "22222222-0000-0000-0000-000000000002"
 let private kinderkram = Guid.Parse "22222222-0000-0000-0000-000000000003"
 
 /// Die Gruppen der Seite (Alltag mit Lebensmittel und Drogerie, Kinder mit Kinderkram).
-let private ynabGroupsFixture : Server.YnabClient.YnabCategoryGroup list =
+let private ynabGroupsFixture : CategoryLayoutFixture.TestCategoryGroup list =
     [ { Id = alltag
         Name = "Alltag"
         Categories = [ { Id = lebensmittel; Name = "Lebensmittel" }; { Id = drogerie; Name = "Drogerie" } ] }
@@ -44,7 +45,7 @@ let private listedCategory (groupId: Guid) (position: int) (id: Guid) (name: str
       DeletedInYnab = false }
 
 /// Die Liste der Seite als reiner Wert, wie `CategoryLayoutFixture.fillList` sie schreibt.
-let private listOf (groups: Server.YnabClient.YnabCategoryGroup list) (extra: CL.ListedCategory list) : CL.CategoryList =
+let private listOf (groups: CategoryLayoutFixture.TestCategoryGroup list) (extra: CL.ListedCategory list) : CL.CategoryList =
     { Groups =
         groups
         |> List.mapi (fun i g ->
@@ -99,61 +100,6 @@ let private apiWith (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection) (i
         (fun () -> pending.Dequeue())
         (fun () -> now)
         TimeZoneInfo.Utc
-
-[<Tests>]
-let encoderTests =
-    testList "Kategorien verwalten: Rümpfe und Pfade nach YNAB" [
-        testCase "Kategorie anlegen schickt Name und Gruppe unter category" <| fun () ->
-            let body = Server.YnabClient.buildCreateCategoryBody alltag "Haustier"
-            Expect.equal body $"""{{"category":{{"name":"Haustier","category_group_id":"{alltag}"}}}}""" "Rumpf"
-
-        testCase "Bearbeiten schickt nur die geänderten Felder" <| fun () ->
-            let only patch = Server.YnabClient.buildPatchCategoryBody patch
-            Expect.equal (only { Name = Some "Essen"; GroupId = None }) """{"category":{"name":"Essen"}}""" "nur Name"
-            Expect.equal (only { Name = None; GroupId = Some kinder }) $"""{{"category":{{"category_group_id":"{kinder}"}}}}""" "nur Gruppe"
-            Expect.equal
-                (only { Name = Some "Essen"; GroupId = Some kinder })
-                $"""{{"category":{{"name":"Essen","category_group_id":"{kinder}"}}}}"""
-                "beides"
-
-        testCase "Gruppe anlegen und umbenennen schicken den Namen unter category_group" <| fun () ->
-            Expect.equal (Server.YnabClient.buildCategoryGroupBody "Freizeit") """{"category_group":{"name":"Freizeit"}}""" "Rumpf"
-
-        testCase "die Pfade liegen wie der übrige Client unter budgets" <| fun () ->
-            // Nur das Ende des Pfads: der Host steht als Text nicht in Tests (Netz-Wächter).
-            Expect.stringEnds (Server.YnabClient.categoriesUrl "bud" None) "/v1/budgets/bud/categories" "anlegen"
-            Expect.stringEnds (Server.YnabClient.categoriesUrl "bud" (Some drogerie)) $"/v1/budgets/bud/categories/{drogerie}" "bearbeiten"
-            Expect.stringEnds (Server.YnabClient.categoryGroupsUrl "bud" None) "/v1/budgets/bud/category_groups" "Gruppe anlegen"
-            Expect.stringEnds (Server.YnabClient.categoryGroupsUrl "bud" (Some kinder)) $"/v1/budgets/bud/category_groups/{kinder}" "Gruppe umbenennen"
-
-        testCase "die Schreibwege senden Methode, Pfad und Rumpf und lesen die Id der Antwort" <| fun () ->
-            let sent = Collections.Generic.List<string * string * string>()
-            let send status field (m: string) (url: string) (body: string) =
-                async {
-                    sent.Add((m, url, body))
-                    return status, $"""{{"data":{{"{field}":{{"id":"{newId}"}}}}}}"""
-                }
-            let created = Server.YnabClient.createCategoryWith (send 201 "category") "bud" alltag "Haustier" |> run
-            let patched = Server.YnabClient.patchCategoryWith (send 200 "category") "bud" drogerie { Name = Some "Essen"; GroupId = None } |> run
-            let group = Server.YnabClient.createCategoryGroupWith (send 201 "category_group") "bud" "Freizeit" |> run
-            let renamed = Server.YnabClient.updateCategoryGroupWith (send 200 "category_group") "bud" kinder "Familie" |> run
-            for r in [ created; patched; group; renamed ] do
-                Expect.equal r (Ok newId) "Id aus data"
-            Expect.equal (sent |> Seq.map (fun (m, _, _) -> m) |> List.ofSeq) [ "POST"; "PATCH"; "POST"; "PATCH" ] "Methoden"
-            Expect.stringEnds (let (_, url, _) = sent.[1] in url) $"/categories/{drogerie}" "PATCH auf die Kategorie"
-            Expect.stringEnds (let (_, url, _) = sent.[3] in url) $"/category_groups/{kinder}" "PATCH auf die Gruppe"
-
-        testCase "400, 429 und ein Netzfehler werden zu Fehlern mit deutscher Meldung" <| fun () ->
-            let answer status = fun _ _ _ -> async { return status, """{"error":{"detail":"x"}}""" }
-            let create send = Server.YnabClient.createCategoryWith send "bud" alltag "Haustier" |> run
-            match create (answer 400) with
-            | Error e -> Expect.equal (ynabErrorText e) "YNAB hat abgelehnt: Kategorie ungültig (HTTP 400)" "400"
-            | Ok _ -> failtest "400 ist ein Fehler"
-            Expect.equal (create (answer 429)) (Error (RateLimitExceeded 60)) "429"
-            match create (fun _ _ _ -> async { return failwith "Verbindung weg" }) with
-            | Error e -> Expect.equal (ynabErrorText e) "Netzwerkfehler: YNAB nicht erreichbar" "Netz"
-            | Ok _ -> failtest "Netzfehler ist ein Fehler"
-    ]
 
 [<Tests>]
 let validationTests =

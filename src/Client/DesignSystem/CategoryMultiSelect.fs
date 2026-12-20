@@ -1,6 +1,5 @@
 /// Die Kategorienauswahl mit Mehrfachauswahl (ledger-j8xq4, herausgezogen in
-/// design-system-bz0gn). Versteckte Kategorien eingeklappt am Ende ("Versteckt (n)"),
-/// Available je Kategorie rechtsbündig, Click-Commit: erst "Übernehmen" schreibt den
+/// design-system-bz0gn). Available je Kategorie rechtsbündig, Click-Commit: erst "Übernehmen" schreibt den
 /// Entwurf in den Filter. Kennt weder Kassenbuch-Model noch -Msg, der Aufrufer
 /// füllt den Props-Record.
 module Client.DesignSystem.CategoryMultiSelect
@@ -14,14 +13,12 @@ type CategoryMultiSelectProps = {
     Categories: YnabCategory list
     Selected: Guid Set
     Search: string
-    HiddenExpanded: bool
     /// Zuletzt verwendete Kategorien (höchstens 5), über der Gruppenliste; leer blendet den Abschnitt aus
     Recent: YnabCategory list
     /// Übernehmen gesperrt, solange die Auswahl dem aktiven Filter gleicht
     ApplyDisabled: bool
     OnToggle: Guid -> unit
     OnSearchChange: string -> unit
-    OnToggleHiddenExpanded: unit -> unit
     OnReset: unit -> unit
     OnApply: unit -> unit
 }
@@ -61,17 +58,14 @@ let private MultiSelectContent (props: CategoryMultiSelectProps) =
     let containerRef = React.useRef<Browser.Types.HTMLElement option> None
     let visibleGroups =
         props.Categories
-        |> List.filter (fun c -> not c.Hidden && categoryMatchesSearch props.Search c)
+        |> List.filter (categoryMatchesSearch props.Search)
         |> List.groupBy (fun c -> c.GroupName)
 
-    let hidden = props.Categories |> List.filter (fun c -> c.Hidden)
     let showRecent = not (List.isEmpty props.Recent) && String.IsNullOrWhiteSpace props.Search
-    let shownHidden = if props.HiddenExpanded then hidden |> List.filter (categoryMatchesSearch props.Search) else []
-    // Die Zeilen in der Reihenfolge der Liste: Zuletzt verwendet, Gruppen, Versteckt. Einmal je Render.
+    // Die Zeilen in der Reihenfolge der Liste: Zuletzt verwendet, Gruppen. Einmal je Render.
     let rows =
         [ if showRecent then yield! props.Recent
-          for (_, items) in visibleGroups do yield! items
-          yield! shownHidden ]
+          for (_, items) in visibleGroups do yield! items ]
         |> List.map (fun c -> categoryGuidOf c.Id)
     let count = List.length rows
 
@@ -170,28 +164,6 @@ let private MultiSelectContent (props: CategoryMultiSelectProps) =
                                     prop.className "flex flex-col"
                                     prop.children (items |> List.map (row ""))
                                 ]
-                            ]
-                        ]
-
-                    if not (List.isEmpty hidden) then
-                        Html.div [
-                            prop.children [
-                                Html.button [
-                                    prop.type' "button"
-                                    // Am PC Hover wie in „Braucht dich“ (design-system-r7e1m).
-                                    prop.className $"w-full flex items-center justify-between py-2 {Tokens.TouchTargets.minHeight} {Tokens.Colors.textSecondary} {Tokens.FontSizes.xs} font-semibold {Tokens.RowHover.row}"
-                                    prop.onClick (fun _ -> props.OnToggleHiddenExpanded ())
-                                    prop.children [
-                                        Html.span [ prop.text $"Versteckt ({List.length hidden})" ]
-                                        if props.HiddenExpanded then Icons.chevronUp Icons.XS Icons.Default
-                                        else Icons.chevronDown Icons.XS Icons.Default
-                                    ]
-                                ]
-                                if props.HiddenExpanded then
-                                    Html.div [
-                                        prop.className "flex flex-col"
-                                        prop.children (shownHidden |> List.map (row ""))
-                                    ]
                             ]
                         ]
                 ]

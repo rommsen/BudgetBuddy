@@ -7,6 +7,12 @@ module CategoryLayoutFixture
 open Microsoft.Data.Sqlite
 open Server.Budgeting.CategoryList
 
+/// Eine Kategorie einer Gruppe in den Tests (bis ynab-sync-h9s8f ein Typ des YNAB-Clients).
+type TestCategory = { Id: System.Guid; Name: string }
+
+/// Eine Gruppe mit ihren Kategorien in den Tests (bis ynab-sync-h9s8f ein Typ des YNAB-Clients).
+type TestCategoryGroup = { Id: System.Guid; Name: string; Categories: TestCategory list }
+
 let isolated () : SqliteConnection * (unit -> SqliteConnection) =
     let connectionString = $"Data Source=category-layout-{System.Guid.NewGuid():N};Mode=Memory;Cache=Shared"
     let anchor = new SqliteConnection(connectionString)
@@ -24,7 +30,7 @@ let isolated () : SqliteConnection * (unit -> SqliteConnection) =
 
 /// Schreibt die Gruppen der Seite Kategorien als sichtbare Gruppen mit Kategorien der Art `Normal` in BBs
 /// Kategorienliste, in ihrer Folge (wiederholbar per Upsert).
-let fillList (connect: unit -> SqliteConnection) (groups: Server.YnabClient.YnabCategoryGroup list) : unit =
+let fillList (connect: unit -> SqliteConnection) (groups: TestCategoryGroup list) : unit =
     use conn = connect ()
     upsertOn
         conn

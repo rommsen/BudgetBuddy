@@ -236,7 +236,7 @@ let formTests =
             let _anchor, connect = FactsheetFixture.isolated ()
             let api = FactsheetFixture.api connect
             let names = [ "Haft"; "Strom"; "Kino"; "Glas"; "Alt" ]
-            let categories = names |> List.map (fun n -> ({ Id = Guid.NewGuid(); Name = n } : Server.YnabClient.YnabListedCategory))
+            let categories = names |> List.map (fun n -> ({ Id = Guid.NewGuid(); Name = n } : CategoryLayoutFixture.TestCategory))
             CategoryLayoutFixture.fillList connect [ { Id = Guid.NewGuid(); Name = "Verträge"; Categories = categories } ]
             let berlinToday = TimeZoneInfo.ConvertTimeFromUtc(FactsheetFixture.now, FactsheetFixture.berlin).Date
             let forms =
@@ -411,7 +411,7 @@ let flowTests =
         testCase "Anlegen, Bearbeiten und Löschen zeigen den neuen Stand ohne Neuladen, der Korb folgt" <| fun () ->
             let _anchor, connect = FactsheetFixture.isolated ()
             let api = FactsheetFixture.api connect
-            let hausrat = ({ Id = Guid.NewGuid(); Name = "Hausrat" } : Server.YnabClient.YnabListedCategory)
+            let hausrat = ({ Id = Guid.NewGuid(); Name = "Hausrat" } : CategoryLayoutFixture.TestCategory)
             CategoryLayoutFixture.fillList connect [ { Id = Guid.NewGuid(); Name = "Versicherungen"; Categories = [ hausrat ] } ]
             let ports = apiPorts api
             let model = settle ports (initAt today) (Entered today)
@@ -437,7 +437,7 @@ let flowTests =
         testCase "Keiner nötig nimmt die Kategorie aus dem Korb, Zurückholen bringt sie zurück" <| fun () ->
             let _anchor, connect = FactsheetFixture.isolated ()
             let api = FactsheetFixture.api connect
-            let essen = ({ Id = Guid.NewGuid(); Name = "Essen" } : Server.YnabClient.YnabListedCategory)
+            let essen = ({ Id = Guid.NewGuid(); Name = "Essen" } : CategoryLayoutFixture.TestCategory)
             CategoryLayoutFixture.fillList connect [ { Id = Guid.NewGuid(); Name = "Alltag"; Categories = [ essen ] } ]
             let ports = apiPorts api
             let model = settle ports (initAt today) (Entered today)

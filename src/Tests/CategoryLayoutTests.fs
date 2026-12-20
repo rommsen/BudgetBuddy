@@ -162,7 +162,7 @@ let orderTests =
 // Handler mit In-Memory-SQLite
 // ============================================
 
-let private ynabGroups : Server.YnabClient.YnabCategoryGroup list =
+let private ynabGroups : CategoryLayoutFixture.TestCategoryGroup list =
     [ { Id = alltag
         Name = "Alltag"
         Categories = [ { Id = lebensmittel; Name = "Lebensmittel" }; { Id = drogerie; Name = "Drogerie" }; { Id = apotheke; Name = "Apotheke" } ] }
@@ -420,14 +420,6 @@ let queryTests =
                 (options |> Result.map (List.map (fun c -> c.Name)))
                 (Ok [ "Lebensmittel"; "Drogerie"; "Apotheke"; "Restaurant"; "Hobby" ])
                 "Folge der Liste, nichts weg"
-
-        testCase "der YNAB-Decoder liefert Gruppe und Kategorie in YNABs Folge, auch ausgeblendete" <| fun () ->
-            let body =
-                $"""{{"data":{{"category_groups":[{{"id":"{alltag}","name":"Alltag","categories":[{{"id":"{lebensmittel}"}},{{"id":"{drogerie}","hidden":true}}]}},{{"id":"{freizeit}","name":"Leer"}}]}}}}"""
-            Expect.equal
-                (Thoth.Json.Net.Decode.fromString Server.YnabClient.categoryPlacementsDecoder body)
-                (Ok [ alltag, lebensmittel; alltag, drogerie ])
-                "Paare"
     ]
 
 // ============================================

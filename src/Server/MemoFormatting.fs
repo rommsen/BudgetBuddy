@@ -1,9 +1,8 @@
 /// Reine Memo-Formatierung ohne HTTP-Abhängigkeit, gemeinsam genutzt von
-/// `Server.YnabClient` (baut den tatsächlich gesendeten YNAB-Request) und
-/// `Ledger.Domain` (baut das Kassenbuch-Ereignis, das genau diesem Request
-/// entsprechen muss, ledger-jkb0f). Vorher lagen `memoLimit`/`truncateSplitMemo` nur
-/// in `YnabClient.fs`; eine zweite, unabhängige Kürzung im Kassenbuch wäre genau die
-/// Fehlerklasse, die dieser Task behebt (zwei Kopien laufen auseinander).
+/// `Server.ImportPreparation` (bereitet den Import vor) und `Ledger.Domain` (baut das
+/// Kassenbuch-Ereignis). Bis ynab-sync-h9s8f nutzte sie auch der YNAB-Client für den
+/// gesendeten Request (ledger-jkb0f); eine zweite, unabhängige Kürzung wäre die
+/// Fehlerklasse, die ledger-jkb0f behob (zwei Kopien laufen auseinander).
 module Server.MemoFormatting
 
 /// YNAB memo character limit (testing with 300, may need adjustment)
