@@ -807,12 +807,17 @@ let ingChosenDepotsOf (depots: IngDepotDraft list) (sent: IngDepotChoice list) :
               DepotKey = d.Key
               DepotAccountName = d.LedgerAccountName |> Option.defaultValue (choice.ChoiceName.Trim()) }))
 
-/// Die Zeile „✓ …“ nach „Konten speichern“.
-let ingAccountsSavedText (count: int) : string =
-    match count with
-    | 0 -> "Gespeichert: kein Konto"
-    | 1 -> "1 Konto gespeichert"
-    | n -> $"{n} Konten gespeichert"
+/// Die Zeile „✓ …“ nach „Konten speichern“, mit den Depots wie `ingVerifiedText` („1 Konto und 1 Depot gespeichert“);
+/// ohne Depot der Satz nur über die Konten.
+let ingAccountsSavedText (count: int) (depotCount: int) : string =
+    let depots = if depotCount = 1 then "1 Depot" else $"{depotCount} Depots"
+    match count, depotCount with
+    | 0, 0 -> "Gespeichert: kein Konto"
+    | 1, 0 -> "1 Konto gespeichert"
+    | n, 0 -> $"{n} Konten gespeichert"
+    | 0, _ -> $"Gespeichert: kein Konto und {depots}"
+    | 1, _ -> $"1 Konto und {depots} gespeichert"
+    | n, _ -> $"{n} Konten und {depots} gespeichert"
 
 /// Die Zeile „✓ …“ nach „Zugangsdaten speichern“.
 let ingCredentialsSavedText = "Zugangsdaten gespeichert"
