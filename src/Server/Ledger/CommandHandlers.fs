@@ -1690,7 +1690,8 @@ let private loadTransferPartner (entry: Entry) : Async<Entry option> =
 /// `splitCounterpartEvents`). Abgelehnt, ohne Ereignis: zu einer alten Übertragszeile kennt BB keine lebende Gegenbuchung
 /// (`splitCounterpartUnknownReason`), ein neues Zeilenziel (Kassenbuch-Konto, ledger-pjqs6) ist unbekannt, geschlossen,
 /// außerhalb des Budgets oder das eigene Konto (`Validation.checkTransferTargetInLedger` wie beim Übertrag, seit
-/// ledger-fb961 auch ein BB-eigenes Konto im Budget), oder eine Gegenbuchung, an der ein
+/// ledger-fb961 auch ein BB-eigenes Konto im Budget; steht die Buchung außerhalb des Budgets, geht keine Übertragszeile),
+/// oder eine Gegenbuchung, an der ein
 /// Ereignis stünde, ist zurückgehalten oder zusammengelegt (`groupMemberLockReason`, die Sätze
 /// `splitCounterpart…`).
 let private planSplitCounterparts

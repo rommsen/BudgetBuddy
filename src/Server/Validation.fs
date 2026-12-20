@@ -818,27 +818,36 @@ type LedgerBookingAccount = {
 // Erfassen (`resolveLedgerBookingAccounts`) und für die Übertragszeile einer Aufteilung (`planSplitCounterparts`).
 let transferOwnAccountText = "Ein Übertrag auf das eigene Konto geht nicht"
 let transferTargetNotBudgetText = "Das Zielkonto ist kein offenes Budget-Konto"
+/// Kein Übertrag über die Grenze des Budgets (Roman 2026-12-20, bis „Übertrag mit Kategorie“ aus ledger-zjh7n
+/// entschieden ist): Geld flösse sonst als Einnahme in „Zu verteilen“ oder als „ohne Kategorie“ hinaus.
+let transferAccountNotBudgetText = "Ein Konto außerhalb des Budgets kann noch an keinem Übertrag teilnehmen."
 
 /// Das Ziel eines Übertrags oder einer Split-Übertragszeile (ledger-n2c7d, ledger-pjqs6, seit ledger-fb961 für beide
 /// über die Kassenbuch-Konto-Id, ADR 0118): gegen BBs eigene Kontenliste (`Ledger.Persistence.loadAccounts`), ohne
 /// Übertrags-Payee. Nicht das eigene Konto (`own`), sonst ein bekanntes, offenes Konto im Budget
 /// (`BudgetAxis = InBudget`), gespiegelt oder BB-eigen; dieselbe Auswahl wie die Sicht „Übertragsziele“
-/// (Roman 2026-12-20). Unbekannt, geschlossen und außerhalb des Budgets melden denselben Satz. Rein.
+/// (Roman 2026-12-20). Unbekannt, geschlossen und außerhalb des Budgets melden denselben Satz. Steht das eigene Konto
+/// außerhalb des Budgets, geht kein Übertrag (`transferAccountNotBudgetText`, kein Übertrag über die Grenze); ein
+/// unbekanntes eigenes Konto meldet der Aufrufer. Rein.
 let checkTransferTargetInLedger
     (accounts: Ledger.Domain.LedgerAccount list)
     (own: Shared.Domain.LedgerAccountId)
     (target: Shared.Domain.LedgerAccountId)
     : Result<Ledger.Domain.LedgerAccount, string> =
+    let ownOutsideBudget =
+        accounts |> List.exists (fun a -> a.Id = own && a.BudgetAxis <> Ledger.Domain.InBudget)
     if own = target then
         Error transferOwnAccountText
+    elif ownOutsideBudget then
+        Error transferAccountNotBudgetText
     else
         match accounts |> List.tryFind (fun a -> a.Id = target) with
         | Some account when not account.Closed && account.BudgetAxis = Ledger.Domain.InBudget -> Ok account
         | _ -> Error transferTargetNotBudgetText
 
 /// Prüft Konto und Übertrags-Ziel einer erfassten Buchung gegen die Kassenbuch-Konten (ledger-a7k4t): das Konto ist
-/// bekannt, offen und nicht das Import-Konto, gespiegelt oder BB-eigen (seit ledger-fb961, auch außerhalb des Budgets);
-/// ein Ziel-Konto prüft `checkTransferTargetInLedger`. Sammelt den Fehler am Konto und den am Ziel. Rein.
+/// bekannt, offen und nicht das Import-Konto, gespiegelt oder BB-eigen (seit ledger-fb961, auch außerhalb des Budgets,
+/// dort aber ohne Übertrag); ein Ziel-Konto prüft `checkTransferTargetInLedger`. Sammelt den Fehler am Konto und den am Ziel. Rein.
 let resolveLedgerBookingAccounts
     (ledgerAccounts: Ledger.Domain.LedgerAccount list)
     (importAccount: YnabAccountId option)
