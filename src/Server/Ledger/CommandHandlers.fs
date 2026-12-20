@@ -787,10 +787,6 @@ let private partnerIsBankImport (partner: Entry option) : Async<bool> =
     | None -> async.Return false
     | Some p -> entryIsBankImport p.Id
 
-/// Das Kassenbuch-Konto zu einem YNAB-Konto.
-let private ledgerAccountOfYnab (accounts: LedgerAccount list) (ynabAccount: YnabAccountId) : LedgerAccount option =
-    accounts |> List.tryFind (fun a -> a.Link = YnabMirrored ynabAccount)
-
 /// Das YNAB-Konto eines Übertragsziels (ADR 0118): an der Remoting-Grenze trägt `PreviousTransferAccountId` bis
 /// ledger-fb961 noch die YNAB-Konto-Id. Jedes Übertragsziel ist in diesem Schritt ein gespiegeltes Konto (auch ein
 /// Platzhalter-Konto trägt seine YNAB-Konto-Id); ein Ziel ohne YNAB-Konto-Id hat keine, deshalb `None`.
