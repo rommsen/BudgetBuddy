@@ -162,8 +162,8 @@ let tests =
                     // ledger-fxt09: die Payees des ganzen Kassenbuchs für die Payee-Auswahl.
                     "getLedgerPayeeSuggestions"
                     // ledger-pz028: das Quick-Add-Konto kommt aus den Settings des Root, kein eigenes getSettings.
-                    "getBudgetAccounts"; "getLedgerEntry"; "getLedgerEntry"
-                    // ledger-pjqs6: die Sicht „Übertragsziele“ für den Split-Editor.
+                    "getLedgerEntry"; "getLedgerEntry"
+                    // ledger-pjqs6, ledger-fb961: die Sicht „Übertragsziele“ für Detail, „Neue Buchung“ und Split-Editor.
                     "getTransferTargets"
                     // ledger-at63w: Vorbelegung und Kategorie zum Payee beim Erfassen.
                     "getLedgerBookingDefaults"; "getBookingCategoryForPayee"

@@ -755,15 +755,6 @@ let private isBudgetTransfer (entry: Entry) : bool =
     && List.isEmpty entry.Splits
     && (entry.TransferAccountId.IsSome || entry.TransferEntryId.IsSome)
 
-/// Das YNAB-Konto eines Kassenbuch-Kontos unter `accounts`, wenn es ein gespiegeltes ist. Rein.
-let private ynabAccountIn (accounts: LedgerAccount list) (accountId: LedgerAccountId) : YnabAccountId option =
-    accounts
-    |> List.tryFind (fun a -> a.Id = accountId)
-    |> Option.bind (fun a ->
-        match a.Link with
-        | YnabMirrored id -> Some id
-        | BbOwned -> None)
-
 /// Die andere Seite eines ganzen Übertrags aus dem Kassenbuch (`wholeTransferPartner`, ledger-g6x1m), oder `None`.
 let private loadPairPartner (entry: Entry) : Async<Entry option> =
     async {
@@ -787,23 +778,9 @@ let private partnerIsBankImport (partner: Entry option) : Async<bool> =
     | None -> async.Return false
     | Some p -> entryIsBankImport p.Id
 
-/// Das YNAB-Konto eines Übertragsziels (ADR 0118): an der Remoting-Grenze trägt `PreviousTransferAccountId` bis
-/// ledger-fb961 noch die YNAB-Konto-Id. Jedes Übertragsziel ist in diesem Schritt ein gespiegeltes Konto (auch ein
-/// Platzhalter-Konto trägt seine YNAB-Konto-Id); ein Ziel ohne YNAB-Konto-Id hat keine, deshalb `None`.
-let private ynabTransferTargetOf (accounts: LedgerAccount list) (target: LedgerAccountId option) : YnabAccountId option =
-    target
-    |> Option.bind (fun id -> accounts |> List.tryFind (fun a -> a.Id = id))
-    |> Option.bind (fun a ->
-        match a.Link with
-        | YnabMirrored ynabId -> Some ynabId
-        | BbOwned -> None)
-
-/// Das Übertragsziel, das die andere Seite eines Übertrags von `own` bekommt (ADR 0118): das Kassenbuch-Konto, wenn es
-/// gespiegelt ist, sonst keines (wie vor ADR 0118, als dort YNABs Konto-Id stand).
-let private counterpartTransferTargetOf (own: LedgerAccount) : LedgerAccountId option =
-    match own.Link with
-    | YnabMirrored _ -> Some own.Id
-    | BbOwned -> None
+/// Das Übertragsziel, das die andere Seite eines Übertrags von `own` bekommt (ADR 0118): das Kassenbuch-Konto, seit
+/// ledger-fb961 auch ein BB-eigenes.
+let private counterpartTransferTargetOf (own: LedgerAccount) : LedgerAccountId option = Some own.Id
 
 /// Die Ereignisse an der anderen Seite beim Setzen oder Wechseln eines Ziels (ledger-g6x1m) und die andere Seite, auf
 /// die das Ereignis an `entry` zeigt: Kennt BB die andere Seite, zieht sie ins Konto des neuen Ziels; ist `entry` noch
@@ -916,12 +893,11 @@ let private transferPairOriginOf (entry: Entry) (other: Entry) : Async<TransferP
 let private setTransferInLedger
     (now: DateTime)
     (entry: Entry)
-    (target: YnabAccountId)
+    (target: LedgerAccountId)
     : Async<Result<CategoryChangeOutcome, string>> =
     async {
         let! accounts = Ledger.Persistence.loadAccounts ()
-        let ownAccount = ynabAccountIn accounts entry.AccountId
-        match Server.Validation.checkTransferTargetInLedger accounts ownAccount target with
+        match Server.Validation.checkTransferTargetInLedger accounts entry.AccountId target with
         | Error reason -> return Error reason
         | Ok targetAccount ->
             let isTransfer = entry.TransferAccountId.IsSome || entry.TransferEntryId.IsSome
@@ -931,7 +907,7 @@ let private setTransferInLedger
                 { Previous = entry.Category |> Option.map (categoryChoiceOf names)
                   Change = change
                   WriteBack = CategoryNotSent
-                  PreviousTransferAccountId = ynabTransferTargetOf accounts entry.TransferAccountId
+                  PreviousTransferAccountId = entry.TransferAccountId
                   LinkedCounterpartDate = linked |> Option.map (fun e -> e.Date)
                   OtherSideEntryId = linked |> Option.map (fun e -> let (EntryId g) = e.Id in g) }
             if unchanged then
@@ -1013,7 +989,7 @@ let private setTransferInLedger
 let setEntryTransfer
     (now: DateTime)
     (entryId: EntryId)
-    (target: YnabAccountId)
+    (target: LedgerAccountId)
     : Async<Result<CategoryChangeOutcome, string>> =
     WriteGuard.exclusive (
         async {
@@ -1179,7 +1155,8 @@ let addLedgerBooking
         let! ledgerAccounts = tools.LedgerAccounts ()
         let! importAccount = tools.ImportAccount ()
         match Server.Validation.resolveLedgerBookingAccounts ledgerAccounts importAccount request with
-        | Error reason -> return Error reason
+        // Die Sätze durch ein Leerzeichen getrennt wie bei `validateLedgerBooking` an der API-Grenze.
+        | Error reasons -> return Error (String.concat " " reasons)
         | Ok (account, transferTarget) ->
             let! category =
                 match request.Target with
@@ -1375,7 +1352,7 @@ let private clearTransfer
                         { Previous = entry.Category |> Option.map (categoryChoiceOf names)
                           Change = CategoryChanged
                           WriteBack = CategoryNotSent
-                          PreviousTransferAccountId = ynabTransferTargetOf accounts (Some oldTarget)
+                          PreviousTransferAccountId = Some oldTarget
                           LinkedCounterpartDate = None
                           OtherSideEntryId = unlinkedSide }
         | _ ->
@@ -1712,8 +1689,8 @@ let private loadTransferPartner (entry: Entry) : Async<Entry option> =
 /// Plant die Gegenbuchungen der Übertragszeilen beim Speichern einer Aufteilung (ledger-s2f8v,
 /// `splitCounterpartEvents`). Abgelehnt, ohne Ereignis: zu einer alten Übertragszeile kennt BB keine lebende Gegenbuchung
 /// (`splitCounterpartUnknownReason`), ein neues Zeilenziel (Kassenbuch-Konto, ledger-pjqs6) ist unbekannt, geschlossen,
-/// BB-eigen (bis ledger-fb961) oder das eigene Konto (`Validation.checkSplitTransferTargetInLedger`, die festen Sätze wie
-/// beim Übertrag), oder eine Gegenbuchung, an der ein
+/// außerhalb des Budgets oder das eigene Konto (`Validation.checkTransferTargetInLedger` wie beim Übertrag, seit
+/// ledger-fb961 auch ein BB-eigenes Konto im Budget), oder eine Gegenbuchung, an der ein
 /// Ereignis stünde, ist zurückgehalten oder zusammengelegt (`groupMemberLockReason`, die Sätze
 /// `splitCounterpart…`).
 let private planSplitCounterparts
@@ -1742,7 +1719,7 @@ let private planSplitCounterparts
                 |> List.map fst
                 |> List.distinct
                 |> List.map (fun target ->
-                    target, Server.Validation.checkSplitTransferTargetInLedger accounts own.Id target)
+                    target, Server.Validation.checkTransferTargetInLedger accounts own.Id target)
             match checkedTargets |> List.tryPick (fun (_, r) -> match r with Error e -> Some e | Ok _ -> None) with
             | Some reason -> return Error reason
             | None ->

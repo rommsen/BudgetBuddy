@@ -349,7 +349,7 @@ type ToastActionKind =
     | UndoCategory of entryId: Guid * previous: Shared.Domain.CategoryChoice option
     /// "Rückgängig" nach einer Änderung, vor der die Buchung ein Übertrag war (ledger-qvjvs):
     /// sie wird wieder ein Übertrag auf das Konto von damals.
-    | UndoTransfer of entryId: Guid * account: Shared.Domain.YnabAccountId
+    | UndoTransfer of entryId: Guid * account: Shared.Domain.LedgerAccountId
     /// "Rückgängig" nach dem Aufteilen, Ändern oder Aufheben (ledger-pafkp, ADR 0058): die Zeilen
     /// vor dem Speichern gehen über `setEntrySplits` zurück (eine Zeile der alten Kategorie, wenn
     /// die Buchung unaufgeteilt war).

@@ -97,13 +97,14 @@ async function mockAll(page, calls) {
     "LedgerApi/getEntryHistory": [],
     "LedgerApi/getLedgerEntry": null,
     "LedgerApi/getPayeeCategorySuggestions": [],
+    // Die Karte „Konten“ in den Einstellungen liest weiter `getBudgetAccounts`; das Kassenbuch nicht mehr (ledger-fb961).
     "LedgerApi/getBudgetAccounts": {
       Ok: [
         { Id: { YnabAccountId: IMPORT_ACCOUNT }, Name: "Girokonto", Balance: eur(1200), OnBudget: true, Closed: false },
         { Id: { YnabAccountId: CASH_ACCOUNT }, Name: "Bargeld", Balance: eur(80), OnBudget: true, Closed: false },
       ],
     },
-    // ledger-pjqs6: die Sicht „Übertragsziele“ des Split-Editors, mit Kassenbuch-Konto-Id.
+    // ledger-pjqs6, ledger-fb961: die Sicht „Übertragsziele“ des Kassenbuchs, mit Kassenbuch-Konto-Id.
     "LedgerApi/getTransferTargets": [
       { AccountId: { LedgerAccountId: accounts.Accounts[0].Id }, Name: "Girokonto", Balance: eur(1200), YnabAccountId: { YnabAccountId: IMPORT_ACCOUNT } },
       { AccountId: { LedgerAccountId: accounts.Accounts[1].Id }, Name: "Bargeld", Balance: eur(80), YnabAccountId: { YnabAccountId: CASH_ACCOUNT } },

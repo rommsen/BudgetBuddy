@@ -78,15 +78,7 @@ async function mockApp(page) {
   // ledger-rd7gb: Monatssummen und Abrufläufe laden mit den Kontoständen, auch im Durchgehen (geteiltes Kassenbuch-Modell).
   await page.route("**/api/LedgerApi/getLedgerMonthFlow", (r) => json(r, { Ok: { Inflow: eur(0), Outflow: eur(0) } }));
   await page.route("**/api/SyncApi/getSyncHistory", (r) => json(r, []));
-  await page.route("**/api/LedgerApi/getBudgetAccounts", (r) =>
-    json(r, {
-      Ok: [
-        { Id: { YnabAccountId: fixtureGuid(7001) }, Name: "Tagesgeld", Balance: eur(0), OnBudget: true, Closed: false },
-        { Id: { YnabAccountId: fixtureGuid(7002) }, Name: "Bargeld", Balance: eur(0), OnBudget: true, Closed: false },
-      ],
-    })
-  );
-  // ledger-pjqs6: der Split-Editor liest die Sicht „Übertragsziele“ mit der Kassenbuch-Konto-Id.
+  // ledger-pjqs6, ledger-fb961: das Kassenbuch liest die Sicht „Übertragsziele“ mit der Kassenbuch-Konto-Id.
   await page.route("**/api/LedgerApi/getTransferTargets", (r) =>
     json(r, [
       { AccountId: { LedgerAccountId: fixtureGuid(7101) }, Name: "Tagesgeld", Balance: eur(0), YnabAccountId: { YnabAccountId: fixtureGuid(7001) } },
@@ -1074,7 +1066,7 @@ const budgetHeadRow = (page, { width } = {}) =>
 // Die Zustände
 // ============================================================
 
-/// Je Seite das Tor der Budget-Konten im Zustand `kassenbuch-erfassen-feldfehler`.
+/// Je Seite das Tor der Sicht „Übertragsziele“ im Zustand `kassenbuch-erfassen-feldfehler` (ledger-fb961).
 const budgetAccountsGate = new WeakMap();
 
 export const STATES = [
@@ -1932,10 +1924,10 @@ export const STATES = [
     mock: async (page) => {
       await mockApp(page);
       await mockCapture(page, { catchAll: false });
-      // Die Budget-Konten aus YNAB antworten erst, wenn `open` den Ladetext gesehen hat (je Seite ein Tor: der Sweep
-      // misst die Breiten parallel).
+      // Die Sicht „Übertragsziele“ (ledger-fb961) antwortet erst, wenn `open` den Ladetext gesehen hat (je Seite ein
+      // Tor: der Sweep misst die Breiten parallel).
       const answered = new Promise((resolve) => budgetAccountsGate.set(page, resolve));
-      await page.route("**/api/LedgerApi/getBudgetAccounts", async (route) => {
+      await page.route("**/api/LedgerApi/getTransferTargets", async (route) => {
         await answered;
         await route.fallback();
       });
@@ -1945,7 +1937,7 @@ export const STATES = [
       await page.getByTestId("ledger-capture-fab").tap();
       // Bug ledger-vf6z5 (Review): die Konto-Auswahl in "Neue Buchung" verwarf ihre Zustände ohne Konto. Das `->` in
       // `for account in accounts -> …` schaltete die impliziten Yields der Liste ab, der Spinner mit "Konten werden
-      // geladen", der Ladefehler und "Kein Konto zum Buchen" kamen nie ins DOM (FS0020). Solange die Budget-Konten
+      // geladen", der Ladefehler und "Kein Konto zum Buchen" kamen nie ins DOM (FS0020). Solange die Übertragsziele
       // laden (`State.captureAccountChoice` wartet auf sie), zeigt die Auswahl den Ladetext; danach die Konten, und Esc
       // schließt nur die Auswahl.
       await page.locator('.bottom-sheet.active [data-testid="capture-account"]').tap();

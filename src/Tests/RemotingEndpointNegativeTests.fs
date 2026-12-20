@@ -345,7 +345,7 @@ let private rows : Row list = [
     { Endpoint = "LedgerApi.setEntryCategory"; Case = "unbekannte Buchung: Fehler"
       Run = fun () -> ledgerApi.setEntryCategory (Guid.NewGuid()) None |> run |> expectError "Kategorie" }
     { Endpoint = "LedgerApi.setEntryTransfer"; Case = "leeres Zielkonto: Fehler"
-      Run = fun () -> ledgerApi.setEntryTransfer (Guid.NewGuid()) (YnabAccountId Guid.Empty) |> run |> expectError "Zielkonto" }
+      Run = fun () -> ledgerApi.setEntryTransfer (Guid.NewGuid()) (LedgerAccountId Guid.Empty) |> run |> expectError "Zielkonto" }
     { Endpoint = "LedgerApi.setEntrySplits"; Case = "unbekannte Buchung: Fehler"
       Run = fun () -> ledgerApi.setEntrySplits (Guid.NewGuid()) [] |> run |> expectError "Aufteilung" }
     // ledger-a7k4t: die Kontenwahl liest `ledger_accounts`, ohne YNAB; ohne Token gibt es keinen Fehler mehr.

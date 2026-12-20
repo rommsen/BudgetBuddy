@@ -405,21 +405,12 @@ type YnabAccount = {
     Name: string
     Balance: Money
     /// YNAB's `on_budget` flag: true for budget accounts (cash, checking),
-    /// false for tracking/off-budget accounts (savings, assets). Used by the
-    /// transfer-target pickers of the detail and of "Neue Buchung", which offer only
-    /// on-budget accounts (ADR 0006); the split editor reads `getTransferTargets` since ledger-pjqs6.
+    /// false for tracking/off-budget accounts (savings, assets). The Kassenbuch's transfer
+    /// pickers read `getTransferTargets` since ledger-fb961, filtered on the server.
     OnBudget: bool
     /// YNAB's `closed` flag: a closed account is hidden from selection.
     Closed: bool
 }
-
-/// The accounts eligible as a transfer target in the detail and in "Neue Buchung"
-/// (and as booking accounts there): open (not closed) and on-budget. The split
-/// editor reads `getTransferTargets` instead since ledger-pjqs6. Every YNAB
-/// account auto-carries a transfer payee, so this filter is pure scope (Roman, 2026-06-13) — it excludes nothing technically required;
-/// the push-time transfer-payee resolution (ADR 0006) remains the backstop.
-let openOnBudgetAccounts (accounts: YnabAccount list) : YnabAccount list =
-    accounts |> List.filter (fun a -> a.OnBudget && not a.Closed)
 
 /// Ein Eintrag der Sicht „Übertragsziele“ (ledger-pjqs6, ADR 0118): ein offenes Kassenbuch-Konto im Budget, auf das
 /// eine Split-Zeile übertragen kann. `AccountId` ist das Ziel der Split-Zeile. `YnabAccountId` dient nur dazu, das
@@ -1145,10 +1136,10 @@ type LedgerEntryView = {
     /// Gegenbuchung, ADR 0048). Ein Übertrag trägt ein Ziel und ist darum nicht
     /// "ohne Kategorie".
     IsTransfer: bool
-    /// Das YNAB-Konto, auf das der Übertrag geht (`transfer_account_id`, ledger-qvjvs): das
-    /// Detail zeigt "Übertrag → <Konto>" und der Picker hakt das Konto an. `None` ohne Übertrag
+    /// Das Kassenbuch-Konto, auf das der Übertrag geht (ledger-qvjvs, seit ledger-fb961 die Kassenbuch-Konto-Id,
+    /// ADR 0118): das Detail zeigt "Übertrag → <Konto>" und der Picker hakt das Konto an. `None` ohne Übertrag
     /// und für Antworten eines älteren Servers, der das Feld nicht kennt.
-    TransferAccountId: Guid option
+    TransferAccountId: LedgerAccountId option
     /// Warum sich der Betrag nicht ändern lässt (ledger-m7mye, ADR 0092 Punkt 3 und 4): gelöscht,
     /// abgeglichen, Übertrag, Split mit Übertrags-Zeile. Der Lesepfad
     /// setzt ihn nach denselben Regeln wie der Befehl `setEntryAmount`. `None`: änderbar (auch für
@@ -1241,10 +1232,11 @@ type PushToYnabWriteBack =
 // Buchung im Kassenbuch erfassen (ledger-at63w)
 // ============================================
 
-/// Das Ziel einer erfassten Buchung: eine Kategorie oder ein anderes Budget-Konto (Übertrag).
+/// Das Ziel einer erfassten Buchung: eine Kategorie oder ein anderes Budget-Konto (Übertrag, Kassenbuch-Konto-Id seit
+/// ledger-fb961, ADR 0118).
 type LedgerBookingTarget =
     | BookOnCategory of YnabCategoryId
-    | BookAsTransfer of YnabAccountId
+    | BookAsTransfer of LedgerAccountId
 
 /// Eine im Kassenbuch erfasste Buchung. `AccountId` ist das Kassenbuch-Konto, `Amount` ist
 /// ohne Vorzeichen, die Richtung steht in `IsOutflow` (Ausgabe oder Einnahme).
@@ -1309,21 +1301,17 @@ let recentBookingTemplates (newestFirst: LedgerBookingTemplate list) : LedgerBoo
     |> List.groupBy (fun t -> t.AccountId)
     |> List.collect (fun (_, templates) -> List.truncate LedgerBookingRecentCount templates)
 
-/// Die Konten, auf denen das Formular erfasst: gespiegelte, offene Budget-Konten, ohne das
-/// Import-Konto. `budget` sind die Konten des YNAB-Budgets (für "Budget-Konto"). Rein.
+/// Die Konten, auf denen das Formular erfasst: die Konten der Sicht „Übertragsziele“ (`targets`, offene Konten im
+/// Budget, ledger-fb961), ohne das Import-Konto, in der Folge von `accounts`. Die Sicht enthält bis ledger-zhcmq nur
+/// gespiegelte Konten. Rein.
 let bookingAccounts
     (accounts: LedgerAccountView list)
-    (budget: YnabAccount list)
+    (targets: TransferTargetView list)
     (importAccountId: Guid option)
     : LedgerAccountView list =
-    let openBudget = openOnBudgetAccounts budget |> List.map (fun a -> a.Id) |> Set.ofList
+    let offered = targets |> List.map (fun t -> let (LedgerAccountId id) = t.AccountId in id) |> Set.ofList
     accounts
-    |> List.filter (fun a ->
-        not a.Closed
-        && Some a.Id <> importAccountId
-        && (match a.YnabAccountId with
-            | Some id -> openBudget.Contains id
-            | None -> false))
+    |> List.filter (fun a -> not a.Closed && Some a.Id <> importAccountId && offered.Contains a.Id)
 
 /// Das vorbelegte Konto: das Konto des Kassenbuch-Filters, sonst das Quick-Add-Konto (ledger-ea70s), sonst das
 /// zuletzt beim Erfassen genutzte, sonst keines. Nur ein wählbares Konto zählt, das Import-Konto also nie. Rein.
@@ -1656,9 +1644,9 @@ type CategoryChangeOutcome = {
     Change: CategoryChange
     WriteBack: CategoryWriteBack
     /// War die Buchung vor dem Befehl ein Übertrag, das Zielkonto von damals (ledger-qvjvs).
-    /// "Rückgängig" macht sie dann wieder zum Übertrag auf dieses Konto (`setEntryTransfer`).
-    /// `None` sonst, auch für Antworten eines älteren Servers.
-    PreviousTransferAccountId: YnabAccountId option
+    /// "Rückgängig" macht sie dann wieder zum Übertrag auf dieses Konto (`setEntryTransfer`). Die Kassenbuch-Konto-Id
+    /// seit ledger-fb961 (ADR 0118). `None` sonst, auch für Antworten eines älteren Servers.
+    PreviousTransferAccountId: LedgerAccountId option
     /// Hat `setEntryTransfer` ohne YNAB-Ziel eine vorhandene Buchung im Zielkonto als andere Seite verbunden, statt eine
     /// Gegenbuchung anzulegen (ledger-g4d0b): ihr Datum, für „Mit Buchung vom <dd.MM.> verbunden“. `None` sonst.
     LinkedCounterpartDate: DateTime option

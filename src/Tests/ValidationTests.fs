@@ -652,38 +652,48 @@ let categoryIdTests =
         }
     ]
 
-// ledger-n2c7d: das Ziel eines Übertrags ohne YNAB-Ziel, geprüft nur gegen die Kassenbuch-Konten.
+// ledger-n2c7d: das Ziel eines Übertrags, geprüft nur gegen die Kassenbuch-Konten; seit ledger-fb961 über die
+// Kassenbuch-Konto-Id, gespiegelt oder BB-eigen, nur im Budget. Dieselbe Prüfung gilt für die Split-Übertragszeile.
 let transferTargetInLedgerTests =
-    let mirrored (closed: bool) =
-        let ynab = YnabAccountId (Guid.NewGuid())
-        ynab,
-        ({ Id = Shared.Domain.LedgerAccountId (Guid.NewGuid())
-           Name = "Konto"
-           Kind = Ledger.Domain.BankAccount
-           BudgetAxis = Ledger.Domain.InBudget
-           Link = Ledger.Domain.YnabMirrored ynab
-           Closed = closed } : Ledger.Domain.LedgerAccount)
-    let own, ownAccount = mirrored false
-    let target, targetAccount = mirrored false
-    let closed, closedAccount = mirrored true
-    let accounts = [ ownAccount; targetAccount; closedAccount ]
+    let account (link: Ledger.Domain.AccountLink) (axis: Ledger.Domain.BudgetAxis) (closed: bool) : Ledger.Domain.LedgerAccount =
+        { Id = Shared.Domain.LedgerAccountId (Guid.NewGuid())
+          Name = "Konto"
+          Kind = Ledger.Domain.BankAccount
+          BudgetAxis = axis
+          Link = link
+          Closed = closed }
+    let mirrored axis closed = account (Ledger.Domain.YnabMirrored (YnabAccountId (Guid.NewGuid()))) axis closed
+    let bbOwned axis closed = account Ledger.Domain.BbOwned axis closed
+    let own = mirrored Ledger.Domain.InBudget false
+    let target = mirrored Ledger.Domain.InBudget false
+    let depot = bbOwned Ledger.Domain.InBudget false
+    let closedMirrored = mirrored Ledger.Domain.InBudget true
+    let closedBbOwned = bbOwned Ledger.Domain.InBudget true
+    let outsideMirrored = mirrored Ledger.Domain.OutsideBudget false
+    let outsideBbOwned = bbOwned Ledger.Domain.OutsideBudget false
+    let accounts = [ own; target; depot; closedMirrored; closedBbOwned; outsideMirrored; outsideBbOwned ]
+    let check = checkTransferTargetInLedger accounts own.Id
     testList "Übertrags-Ziel im Kassenbuch" [
         test "das eigene Konto wird als eigenes abgelehnt, auch wenn BB es nicht kennt" {
-            let unknownOwn = YnabAccountId (Guid.NewGuid())
-            Expect.equal (checkTransferTargetInLedger accounts (Some unknownOwn) unknownOwn) (Error transferOwnAccountText) "unbekannt"
-            Expect.equal (checkTransferTargetInLedger accounts (Some own) own) (Error transferOwnAccountText) "bekannt"
+            let unknownOwn = Shared.Domain.LedgerAccountId (Guid.NewGuid())
+            Expect.equal (checkTransferTargetInLedger accounts unknownOwn unknownOwn) (Error transferOwnAccountText) "unbekannt"
+            Expect.equal (check own.Id) (Error transferOwnAccountText) "bekannt"
+            Expect.equal (checkTransferTargetInLedger accounts depot.Id depot.Id) (Error transferOwnAccountText) "BB-eigen"
         }
-        test "ein geschlossenes Konto ist kein Ziel" {
-            Expect.equal (checkTransferTargetInLedger accounts (Some own) closed) (Error transferTargetNotBudgetText) "geschlossen"
+        test "ein geschlossenes Konto ist kein Ziel, gespiegelt wie BB-eigen" {
+            Expect.equal (check closedMirrored.Id) (Error transferTargetNotBudgetText) "gespiegelt"
+            Expect.equal (check closedBbOwned.Id) (Error transferTargetNotBudgetText) "BB-eigen"
         }
         test "ein unbekanntes Konto ist kein Ziel" {
-            Expect.equal
-                (checkTransferTargetInLedger accounts (Some own) (YnabAccountId (Guid.NewGuid())))
-                (Error transferTargetNotBudgetText)
-                "unbekannt"
+            Expect.equal (check (Shared.Domain.LedgerAccountId (Guid.NewGuid()))) (Error transferTargetNotBudgetText) "unbekannt"
         }
-        test "ein offenes gespiegeltes Konto ist das Ziel" {
-            Expect.equal (checkTransferTargetInLedger accounts (Some own) target) (Ok targetAccount) "Treffer"
+        test "ein Konto außerhalb des Budgets ist kein Ziel, gespiegelt wie BB-eigen" {
+            Expect.equal (check outsideMirrored.Id) (Error transferTargetNotBudgetText) "gespiegelt"
+            Expect.equal (check outsideBbOwned.Id) (Error transferTargetNotBudgetText) "BB-eigen"
+        }
+        test "ein offenes Konto im Budget ist das Ziel, gespiegelt wie BB-eigen" {
+            Expect.equal (check target.Id) (Ok target) "gespiegelt"
+            Expect.equal (check depot.Id) (Ok depot) "BB-eigen"
         }
     ]
 

@@ -163,8 +163,8 @@ module ReadModel =
             NeedsReview = needsReview entry
             Flag = flagOf entry.FlagColor entry.FlagName
             IsTransfer = entry.TransferAccountId.IsSome || entry.TransferEntryId.IsSome
-            // ADR 0118: die Sicht trägt das Ziel bis ledger-fb961 als YNAB-Konto-Id, `withYnabTransferTarget` setzt sie.
-            TransferAccountId = None
+            // ADR 0118: die Sicht trägt das Ziel als Kassenbuch-Konto-Id (ledger-fb961), auch ein BB-eigenes.
+            TransferAccountId = entry.TransferAccountId
             // Ohne Partner: die Gegenbuchung eines Übertrags ergänzt `withAmountLock` (ledger-t4rk8).
             AmountLockReason = Ledger.CommandHandlers.amountNotChangeableReason entry None
             // Ohne Verknüpfungen: die Fremd-`import_id` ergänzt `withImportIdLock` (ledger-pafkp).
@@ -180,21 +180,6 @@ module ReadModel =
     /// jüngste Kategorisierung aus dem Order-ID-Abgleich kam (`loadOrderIdCategorizedEntries`).
     let withOrderIdCategory (orderIdCategorized: Set<Guid>) (view: LedgerEntryView) : LedgerEntryView =
         { view with CategoryFromOrderId = orderIdCategorized.Contains view.Id }
-
-    /// Setzt das Übertragsziel der Sicht (ADR 0118): im Kassenbuch das Kassenbuch-Konto, an der Remoting-Grenze bis
-    /// ledger-fb961 seine YNAB-Konto-Id (`ynabAccounts` aus `ynabAccountIdsOf`). Ein Ziel ohne YNAB-Konto-Id ergibt
-    /// `None`; das kommt heute nicht vor, weil jedes Übertragsziel ein gespiegeltes Konto ist, und muss mit ledger-fb961
-    /// (BB-eigenes Konto als Ziel) behandelt werden.
-    let withYnabTransferTarget
-        (ynabAccounts: Map<LedgerAccountId, YnabAccountId>)
-        (entry: Entry)
-        (view: LedgerEntryView)
-        : LedgerEntryView =
-        { view with
-            TransferAccountId =
-                entry.TransferAccountId
-                |> Option.bind (fun target -> Map.tryFind target ynabAccounts)
-                |> Option.map (fun (YnabAccountId a) -> a) }
 
     /// Setzt den Tag der ersetzten Gegenbuchung (ledger-xbgv2), solange Rückgängig frei ist: `takeovers` aus
     /// `loadOpenCounterpartTakeovers`.
@@ -630,14 +615,6 @@ let private splitEntryIds (entries: Entry list) : EntryId list =
 let private currentImportIdOf (links: Map<Guid, EntryLink list>) (id: Guid) : string option =
     links |> Map.tryFind id |> Option.bind Ledger.CommandHandlers.currentImportId
 
-/// Die YNAB-Konto-Id je gespiegeltem Kassenbuch-Konto (`ynabAccountIdsOf`) aus `ledger_accounts`, für das Übertragsziel
-/// der Lesesichten (ADR 0118).
-let private loadYnabAccountIds () : Async<Map<LedgerAccountId, YnabAccountId>> =
-    async {
-        let! accounts = Ledger.Persistence.loadAccounts ()
-        return ynabAccountIdsOf accounts
-    }
-
 /// Die Gegenbuchungen der Überträge einer Seite (ledger-t4rk8), mit einer Abfrage
 /// (`loadEntries`) statt einer je Zeile. Für den Sperrgrund des Betrags (`ReadModel.withAmountLock`).
 let loadTransferPartners (entries: Entry list) : Async<Map<EntryId, Entry>> =
@@ -656,7 +633,6 @@ let getLedgerEntriesForAccount (accountId: Guid) : Async<LedgerEntryView list> =
         let! orderIdCategorized = Ledger.Persistence.loadOrderIdCategorizedEntries (splitEntryIds entries)
         let! partners = loadTransferPartners entries
         let! takeovers = Ledger.Persistence.loadOpenCounterpartTakeovers ()
-        let! ynabAccounts = loadYnabAccountIds ()
 
         return
             entries
@@ -674,7 +650,6 @@ let getLedgerEntriesForAccount (accountId: Guid) : Async<LedgerEntryView list> =
                 |> ReadModel.withImportIdLock entry (currentImportIdOf importLinks id)
                 |> ReadModel.withOrderIdCategory orderIdCategorized
                 |> ReadModel.withAmountLock partners entry
-                |> ReadModel.withYnabTransferTarget ynabAccounts entry
                 |> ReadModel.withReplacedCounterpart takeovers)
     }
 
@@ -692,7 +667,6 @@ let getLedgerEntry (entryGuid: Guid) : Async<LedgerEntryView option> =
             let! orderIdCategorized = Ledger.Persistence.loadOrderIdCategorizedEntries [ entry.Id ]
             let! partners = loadTransferPartners [ entry ]
             let! takeovers = Ledger.Persistence.loadOpenCounterpartTakeovers ()
-            let! ynabAccounts = loadYnabAccountIds ()
             let origin =
                 origins |> Map.tryFind entryGuid |> Option.map ReadModel.originOf |> Option.defaultValue MirroredFromYnab
             return
@@ -700,7 +674,6 @@ let getLedgerEntry (entryGuid: Guid) : Async<LedgerEntryView option> =
                 |> ReadModel.withImportIdLock entry (currentImportIdOf importLinks entryGuid)
                 |> ReadModel.withOrderIdCategory orderIdCategorized
                 |> ReadModel.withAmountLock partners entry
-                |> ReadModel.withYnabTransferTarget ynabAccounts entry
                 |> ReadModel.withReplacedCounterpart takeovers
                 |> Some
     }
@@ -717,7 +690,6 @@ let getReviewQueue () : Async<LedgerEntryView list> =
         let! orderIdCategorized = Ledger.Persistence.loadOrderIdCategorizedEntries (splitEntryIds entries)
         let! partners = loadTransferPartners entries
         let! takeovers = Ledger.Persistence.loadOpenCounterpartTakeovers ()
-        let! ynabAccounts = loadYnabAccountIds ()
         return
             entries
             |> List.map (fun entry ->
@@ -728,7 +700,6 @@ let getReviewQueue () : Async<LedgerEntryView list> =
                 |> ReadModel.withImportIdLock entry (currentImportIdOf importLinks id)
                 |> ReadModel.withOrderIdCategory orderIdCategorized
                 |> ReadModel.withAmountLock partners entry
-                |> ReadModel.withYnabTransferTarget ynabAccounts entry
                 |> ReadModel.withReplacedCounterpart takeovers)
             |> reviewQueueOrder
     }
@@ -867,7 +838,6 @@ let getLedgerEntriesPage (query: LedgerEntryPageQuery) : Async<LedgerEntryPage> 
         let! orderIdCategorized = Ledger.Persistence.loadOrderIdCategorizedEntries (splitEntryIds pageEntries)
         let! partners = loadTransferPartners pageEntries
         let! takeovers = Ledger.Persistence.loadOpenCounterpartTakeovers ()
-        let! ynabAccounts = loadYnabAccountIds ()
 
         let views =
             pageEntries
@@ -879,7 +849,6 @@ let getLedgerEntriesPage (query: LedgerEntryPageQuery) : Async<LedgerEntryPage> 
                 |> ReadModel.withImportIdLock entry (currentImportIdOf importLinks id)
                 |> ReadModel.withOrderIdCategory orderIdCategorized
                 |> ReadModel.withAmountLock partners entry
-                |> ReadModel.withYnabTransferTarget ynabAccounts entry
                 |> ReadModel.withReplacedCounterpart takeovers)
 
         return {
@@ -969,7 +938,7 @@ let getBankComparison () : Async<BankComparisonView list> =
         return bankComparisons "EUR" (accounts |> List.map (fun a -> a.Id)) bankBalances inputs
     }
 
-/// Die Kontenwahl für den Übertrag im Detail, „Neue Buchung“ und die ING-Kontenauswahl (ledger-a7k4t, ADR 0111 Punkt 11): die
+/// Die Kontenwahl der Einstellungen, Karte „Konten“ und ING-Kontenauswahl (ledger-a7k4t, ADR 0111 Punkt 11): die
 /// offenen gespiegelten Konten aus `ledger_accounts` in der Folge von YNABs Kontenliste (`ynab_position`, ohne Stelle
 /// dahinter nach Name), mit dem Stand aus dem Kassenbuch, ohne YNAB-Aufruf.
 /// Immer `Ok`; der Vertrag in `Shared.Api` behält das `Result`, damit Client und Fixtures unverändert bleiben.
@@ -981,7 +950,7 @@ let getBudgetAccounts () : Async<Result<YnabAccount list, string>> =
         return Ok (ReadModel.budgetAccountsOf accounts positions balances)
     }
 
-/// Die Sicht „Übertragsziele“ für den Split-Editor (ledger-pjqs6, ADR 0118): aus `ledger_accounts` wie
+/// Die Sicht „Übertragsziele“ für Detail-Picker, „Neue Buchung“ und Split-Editor (ledger-pjqs6, ledger-fb961, ADR 0118): aus `ledger_accounts` wie
 /// `getBudgetAccounts`, nur die Konten im Budget, mit der Kassenbuch-Konto-Id.
 let getTransferTargets () : Async<TransferTargetView list> =
     async {
@@ -1340,18 +1309,16 @@ let recentLookbackPerAccount = 50
 
 /// Die Kombination einer Buchung für einen Zuletzt-Chip: Konto, Payee, Ziel, Betrag ohne Vorzeichen
 /// mit Richtung und Memo (leer wird `None`). Bei einem Übertrag zählt der Payee vor dem Übertrag.
-/// Gelöschte und aufgeteilte Buchungen liefern keine. Das Ziel eines Übertrags trägt der Chip bis ledger-fb961 als
-/// YNAB-Konto-Id (`ynabAccounts` aus `ynabAccountIdsOf`, ADR 0118). Ein Ziel ohne YNAB-Konto-Id ergibt einen Chip ohne
-/// Ziel; das kommt heute nicht vor, weil jedes Übertragsziel ein gespiegeltes Konto ist, und muss mit ledger-fb961
-/// (BB-eigenes Konto als Ziel) behandelt werden. Rein.
-let bookingTemplateOf (ynabAccounts: Map<LedgerAccountId, YnabAccountId>) (entry: Entry) : LedgerBookingTemplate option =
+/// Gelöschte und aufgeteilte Buchungen liefern keine. Das Ziel eines Übertrags trägt der Chip als Kassenbuch-Konto-Id
+/// (ledger-fb961, ADR 0118), auch ein BB-eigenes. Rein.
+let bookingTemplateOf (entry: Entry) : LedgerBookingTemplate option =
     if entry.Removal.IsSome || not (List.isEmpty entry.Splits) then
         None
     else
         let target, payee =
             match entry.Category, entry.TransferAccountId with
             | Some c, _ -> Some (BookOnCategory c.CategoryId), entry.Payee
-            | None, Some account -> Map.tryFind account ynabAccounts |> Option.map BookAsTransfer, entry.PayeeBeforeTransfer
+            | None, Some account -> Some (BookAsTransfer account), entry.PayeeBeforeTransfer
             | None, None -> None, entry.Payee
         let (LedgerAccountId accountId) = entry.AccountId
         payee
@@ -1370,7 +1337,6 @@ let bookingDefaultsOf
     (today: DateTime)
     (importAccountId: Guid option)
     (quickAddAccountId: Guid option)
-    (ynabAccounts: Map<LedgerAccountId, YnabAccountId>)
     (capturedNewestFirst: Entry list)
     (recentPerAccount: Entry list)
     : LedgerBookingDefaults =
@@ -1381,7 +1347,7 @@ let bookingDefaultsOf
         capturedNewestFirst
         |> List.tryFind (fun e -> e.Removal.IsNone)
         |> Option.map (fun e -> let (LedgerAccountId id) = e.AccountId in id)
-      Recent = recentPerAccount |> List.choose (bookingTemplateOf ynabAccounts) |> recentBookingTemplates }
+      Recent = recentPerAccount |> List.choose bookingTemplateOf |> recentBookingTemplates }
 
 /// Das YNAB-Konto des Imports aus den Settings, `None` ohne Einstellung oder bei einem Wert,
 /// der keine Guid ist. Die eine Stelle, die `importAccountSettingKey` liest.
@@ -1425,8 +1391,7 @@ let getLedgerBookingDefaultsWith
             match quickAdd with
             | Ok account -> let (LedgerAccountId id) = account.LedgerAccountId in Some id
             | Error _ -> None
-        let! accounts = Ledger.Persistence.loadAccounts ()
-        return bookingDefaultsOf today importId quickAddId (ynabAccountIdsOf accounts) captured recent
+        return bookingDefaultsOf today importId quickAddId captured recent
     }
 
 /// Die Kategorie einer Regel für diesen Payee (Payee-Text, Memo leer), wie beim Import die erste

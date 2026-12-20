@@ -43,6 +43,7 @@ type private Accounts = {
     /// Das Kassenbuch-Konto zu `Second` (ADR 0118: Übertragsziele sind Kassenbuch-Konten).
     SecondLedger: LedgerAccountId
     Closed: YnabAccountId
+    ClosedLedger: LedgerAccountId
     NoPayee: YnabAccountId
     NoPayeeLedger: LedgerAccountId
 }
@@ -56,13 +57,14 @@ let private freshAccounts () : Accounts =
     let own, target, second, closed, noPayee = id (), id (), id (), id (), id ()
     let ledger, targetLedger = LedgerAccountId (Guid.NewGuid()), LedgerAccountId (Guid.NewGuid())
     let secondLedger, noPayeeLedger = LedgerAccountId (Guid.NewGuid()), LedgerAccountId (Guid.NewGuid())
+    let closedLedger = LedgerAccountId (Guid.NewGuid())
     saveMirrored ledger own "Girokonto" false (Some "payee-own")
     saveMirrored targetLedger target "Tagesgeld ING" false (Some "payee-tagesgeld")
     saveMirrored secondLedger second "Bar" false (Some "payee-bar")
-    saveMirrored (LedgerAccountId (Guid.NewGuid())) closed "Altes Konto" true (Some "payee-alt")
+    saveMirrored closedLedger closed "Altes Konto" true (Some "payee-alt")
     saveMirrored noPayeeLedger noPayee "Ohne Payee" false None
     { Own = own; Ledger = ledger; Target = target; TargetLedger = targetLedger; Second = second; SecondLedger = secondLedger
-      Closed = closed; NoPayee = noPayee; NoPayeeLedger = noPayeeLedger }
+      Closed = closed; ClosedLedger = closedLedger; NoPayee = noPayee; NoPayeeLedger = noPayeeLedger }
 
 let private observedPayload (accounts: Accounts) (ynabTxId: string) : EntryObservedInYnabPayload = {
     AccountId = accounts.Ledger
@@ -107,7 +109,7 @@ let private unwrap (r: Result<'a, string>) : 'a =
     | Ok v -> v
     | Error e -> failtest $"Befehl sollte gelingen, war: {e}"
 
-let private setTransfer (entryId: EntryId) (target: YnabAccountId) =
+let private setTransfer (entryId: EntryId) (target: LedgerAccountId) =
     setEntryTransfer at entryId target |> Async.RunSynchronously
 
 let private setCategory (entryId: EntryId) (target: CategoryRef option) =
@@ -121,7 +123,8 @@ let private setCategory (entryId: EntryId) (target: CategoryRef option) =
 let private freshAccountsPure () : Accounts =
     let id () = YnabAccountId (Guid.NewGuid())
     { Own = id (); Ledger = LedgerAccountId (Guid.NewGuid()); Target = id (); TargetLedger = LedgerAccountId (Guid.NewGuid())
-      Second = id (); SecondLedger = LedgerAccountId (Guid.NewGuid()); Closed = id (); NoPayee = id ()
+      Second = id (); SecondLedger = LedgerAccountId (Guid.NewGuid()); Closed = id ()
+      ClosedLedger = LedgerAccountId (Guid.NewGuid()); NoPayee = id ()
       NoPayeeLedger = LedgerAccountId (Guid.NewGuid()) }
 
 let private baseEntry () : Entry =
@@ -223,7 +226,7 @@ let transferCommandTests =
         testCase "zum Übertrag: das Ereignis mit dem Ziel als Kassenbuch-Konto, ohne Kategorie, die Liste zeigt den Übertrag" <| fun () ->
             let accounts = freshAccounts ()
             let entryId, _ = seedLinked accounts
-            let outcome = setTransfer entryId accounts.Target |> unwrap
+            let outcome = setTransfer entryId accounts.TargetLedger |> unwrap
             Expect.equal outcome.Change CategoryChanged "geändert"
             Expect.equal outcome.WriteBack CategoryNotSent "nicht gesendet"
             Expect.equal outcome.Previous (Some { CategoryId = catA.CategoryId; CategoryName = catA.CategoryName }) "vorher Kategorie A"
@@ -241,11 +244,10 @@ let transferCommandTests =
             Expect.isNone entry.Category "Zustand: ohne Kategorie"
             let view = Ledger.QueryHandlers.getLedgerEntry (let (EntryId g) = entryId in g) |> Async.RunSynchronously |> Option.get
             Expect.isTrue view.IsTransfer "die Liste zeigt einen Übertrag"
-            Expect.equal view.TransferAccountId (Some (let (YnabAccountId g) = accounts.Target in g)) "Detail kennt das Ziel"
+            Expect.equal view.TransferAccountId (Some accounts.TargetLedger) "Detail kennt das Ziel als Kassenbuch-Konto (ledger-fb961)"
 
-        // ADR 0118 (ledger-bvrw9): `toView` lässt das Ziel leer, jeder Leseweg setzt es mit `withYnabTransferTarget`.
-        // An der Remoting-Grenze steht die YNAB-Konto-Id, nicht die Kassenbuch-Konto-Id.
-        testCase "jeder Leseweg der Liste zeigt das Übertragsziel als YNAB-Konto" <| fun () ->
+        // ADR 0118 (ledger-fb961): an der Remoting-Grenze steht die Kassenbuch-Konto-Id, nicht die YNAB-Konto-Id.
+        testCase "jeder Leseweg der Liste zeigt das Übertragsziel als Kassenbuch-Konto" <| fun () ->
             let accounts = freshAccounts ()
             let (YnabAccountId targetYnab), (LedgerAccountId targetLedger) = accounts.Target, accounts.TargetLedger
             Expect.notEqual targetYnab targetLedger "YNAB- und Kassenbuch-Guid verschieden"
@@ -272,12 +274,12 @@ let transferCommandTests =
             ]
             for name, load in ways do
                 match load () with
-                | Some view -> Expect.equal view.TransferAccountId (Some targetYnab) name
+                | Some view -> Expect.equal view.TransferAccountId (Some (LedgerAccountId targetLedger)) name
                 | None -> failtest $"{name}: Buchung fehlt"
 
         testCase "Ablehnungen ohne Ereignis, jede mit eigenem Satz" <| fun () ->
             let accounts = freshAccounts ()
-            let expectRejected (entryId: EntryId) (target: YnabAccountId) (expected: string) =
+            let expectRejected (entryId: EntryId) (target: LedgerAccountId) (expected: string) =
                 let before = eventTypesOf entryId
                 match setTransfer entryId target with
                 | Error reason -> Expect.equal reason expected expected
@@ -285,18 +287,18 @@ let transferCommandTests =
                 Expect.equal (eventTypesOf entryId) before $"kein Ereignis ({expected})"
 
             // unbekannte Buchung
-            Expect.equal (setTransfer (newEntryId ()) accounts.Target) (Error "Buchung nicht gefunden") "unbekannt"
+            Expect.equal (setTransfer (newEntryId ()) accounts.TargetLedger) (Error "Buchung nicht gefunden") "unbekannt"
 
             // gelöscht
             let deleted, _ = seedLinked accounts
             appendAndApply [ eventOn deleted YnabMirror EntryDeletionObservedInYnab ] |> Async.RunSynchronously
-            expectRejected deleted accounts.Target "Die Buchung ist gelöscht"
+            expectRejected deleted accounts.TargetLedger "Die Buchung ist gelöscht"
 
             // das eigene Konto, geschlossen, unbekannt, jedes gegen `ledger_accounts`
             let linked, _ = seedLinked accounts
-            expectRejected linked accounts.Own Server.Validation.transferOwnAccountText
-            expectRejected linked accounts.Closed Server.Validation.transferTargetNotBudgetText
-            expectRejected linked (YnabAccountId (Guid.NewGuid())) Server.Validation.transferTargetNotBudgetText
+            expectRejected linked accounts.Ledger Server.Validation.transferOwnAccountText
+            expectRejected linked accounts.ClosedLedger Server.Validation.transferTargetNotBudgetText
+            expectRejected linked (LedgerAccountId (Guid.NewGuid())) Server.Validation.transferTargetNotBudgetText
 
             // Split: die Kategorie ist nicht änderbar
             let split, _ = seedLinked accounts
@@ -311,25 +313,25 @@ let transferCommandTests =
                         OldPayee = Some "Rewe"; NewPayee = Some "Rewe"; SplitTransferCounterparts = None })
             ]
             |> Async.RunSynchronously
-            expectRejected split accounts.Target transferSplitReason
+            expectRejected split accounts.TargetLedger transferSplitReason
 
         testCase "dasselbe Ziel noch einmal: kein Ereignis" <| fun () ->
             let accounts = freshAccounts ()
             let entryId, _ = seedLinked accounts
-            setTransfer entryId accounts.Target |> unwrap |> ignore
+            setTransfer entryId accounts.TargetLedger |> unwrap |> ignore
             let before = eventTypesOf entryId
-            let outcome = setTransfer entryId accounts.Target |> unwrap
+            let outcome = setTransfer entryId accounts.TargetLedger |> unwrap
             Expect.equal outcome.Change CategoryUnchanged "unverändert"
             Expect.equal (eventTypesOf entryId) before "kein Ereignis"
 
         testCase "zurück auf eine Kategorie: Kategorie und der Payee aus BB, kein Übertrag mehr" <| fun () ->
             let accounts = freshAccounts ()
             let entryId, _ = seedLinked accounts
-            setTransfer entryId accounts.Target |> unwrap |> ignore
+            setTransfer entryId accounts.TargetLedger |> unwrap |> ignore
             let outcome = setCategory entryId (Some catB) |> unwrap
             Expect.equal outcome.Change CategoryChanged "geändert"
             Expect.equal outcome.WriteBack CategoryNotSent "nicht gesendet"
-            Expect.equal outcome.PreviousTransferAccountId (Some accounts.Target) "vorher Übertrag, für Rückgängig"
+            Expect.equal outcome.PreviousTransferAccountId (Some accounts.TargetLedger) "vorher Übertrag, für Rückgängig, als Kassenbuch-Konto"
             Expect.equal (eventTypesOf entryId |> List.last) "EntryTransferTargetClearedInBb" "Ereignis"
             let entry = entryOf entryId
             Expect.equal entry.Category (Some catB) "Kategorie"
@@ -357,10 +359,10 @@ let transferCommandTests =
             ]
             |> Async.RunSynchronously
             for entryId, name in [ linked, "verknüpft"; unlinked, "nicht verknüpft" ] do
-                for target, targetLedger, targetName in
-                    [ accounts.Target, accounts.TargetLedger, "mit Übertrags-Payee"
-                      accounts.NoPayee, accounts.NoPayeeLedger, "ohne Übertrags-Payee" ] do
-                    let outcome = setEntryTransfer at entryId target |> Async.RunSynchronously |> unwrap
+                for targetLedger, targetName in
+                    [ accounts.TargetLedger, "mit Übertrags-Payee"
+                      accounts.NoPayeeLedger, "ohne Übertrags-Payee" ] do
+                    let outcome = setEntryTransfer at entryId targetLedger |> Async.RunSynchronously |> unwrap
                     Expect.equal outcome.WriteBack CategoryNotSent $"{name}, {targetName}: nicht gesendet"
                     let entry = entryOf entryId
                     Expect.equal entry.TransferAccountId (Some targetLedger) $"{name}, {targetName}: Übertrag gesetzt"
@@ -389,7 +391,7 @@ let transferCommandTests =
                   deleted, "Die Buchung ist gelöscht" ] do
                 let before = eventTypesOf entryId
                 Expect.equal
-                    (setEntryTransfer at entryId accounts.Target |> Async.RunSynchronously)
+                    (setEntryTransfer at entryId accounts.TargetLedger |> Async.RunSynchronously)
                     (Error expected)
                     $"abgelehnt mit „{expected}“"
                 Expect.equal (eventTypesOf entryId) before $"kein Ereignis ({expected})"
@@ -421,7 +423,7 @@ let transferWriteGuardTests =
             let result =
                 LedgerWriteGuardProbe.commandWaitsForWriteGuard
                     (fun () -> Expect.equal (eventTypesOf entryId) before "noch kein Ereignis während der Sperre")
-                    (setEntryTransfer at entryId accounts.Target)
+                    (setEntryTransfer at entryId accounts.TargetLedger)
             Expect.equal (unwrap result).WriteBack CategoryNotSent "nicht gesendet"
             Expect.equal (eventTypesOf entryId) (before @ [ "EntryTransferTargetSetInBb" ]) "ein Ereignis nach der Freigabe"
     ]
@@ -435,8 +437,8 @@ let transferValidationTests =
     testList "Validierung setEntryTransfer (ledger-qvjvs)" [
         testCase "leere Buchung und leeres Ziel werden beide gemeldet" <| fun () ->
             Expect.equal
-                (Server.Validation.validateTransferRequest Guid.Empty (YnabAccountId Guid.Empty))
+                (Server.Validation.validateTransferRequest Guid.Empty (LedgerAccountId Guid.Empty))
                 (Error [ "Die Buchung fehlt."; "Das Zielkonto fehlt." ])
                 "beide Fehler"
-            Expect.equal (Server.Validation.validateTransferRequest (Guid.NewGuid()) (YnabAccountId (Guid.NewGuid()))) (Ok ()) "gültig"
+            Expect.equal (Server.Validation.validateTransferRequest (Guid.NewGuid()) (LedgerAccountId (Guid.NewGuid()))) (Ok ()) "gültig"
     ]

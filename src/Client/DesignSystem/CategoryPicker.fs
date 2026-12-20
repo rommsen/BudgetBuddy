@@ -38,20 +38,15 @@ type PickerLoadState =
     | PickerLoading
     | PickerFailed of reason: string option
 
-/// Ein wählbares Übertrag-Konto: Id und Name. Welche Id es ist, weiß der Aufrufer (YNAB-Konto-Id im Detail und in
-/// „Neue Buchung“, Kassenbuch-Konto-Id im Split-Editor, ledger-pjqs6); der Baustein meldet sie mit `ChoseAccount` zurück.
-type PickerAccount = { Id: Guid; Name: string }
-
-/// Ein YNAB-Konto der Kontenwahl als Picker-Konto (Detail, „Neue Buchung“); die Id ist die YNAB-Konto-Id.
-let pickerAccountOfYnab (a: YnabAccount) : PickerAccount =
-    let (YnabAccountId id) = a.Id
-    { Id = id; Name = a.Name }
+/// Ein wählbares Übertrag-Konto: Kassenbuch-Konto-Id und Name (alle Aufrufer seit ledger-fb961); der Baustein meldet
+/// die Id mit `ChoseAccount` zurück.
+type PickerAccount = { Id: LedgerAccountId; Name: string }
 
 /// Was die Wahl einer Zeile an den Aufrufer meldet
 type PickerChoice =
     /// `None` ist "Ohne Kategorie"
     | ChoseCategory of YnabCategoryId option
-    | ChoseAccount of Guid
+    | ChoseAccount of LedgerAccountId
     /// Die Zeile "Zu verteilen"
     | ChoseToBeBudgeted
 
@@ -73,7 +68,7 @@ type CategoryPickerProps = {
     /// ohne Konten.
     AccountsLoad: PickerLoadState
     /// Aktuelles Übertrag-Konto der Zeile, `None` ohne Übertrag
-    CurrentAccount: Guid option
+    CurrentAccount: LedgerAccountId option
     /// Steht die Zeile "Ohne Kategorie" zur Wahl? Der Import-Split bietet sie nicht an.
     OfferWithout: bool
     /// Betrag von Zu verteilen. `Some` zeigt ganz oben die Zeile "Zu verteilen", `None` lässt sie weg.
@@ -356,7 +351,7 @@ let categoryChoice (onCategory: YnabCategoryId option -> unit) (choice: PickerCh
     | ChoseToBeBudgeted -> ()
 
 /// Hakt die Zeile "Ohne Kategorie" nur, wenn die Zeile weder Kategorie noch Übertrag trägt
-let isWithoutCurrent (current: YnabCategoryId option) (currentAccount: Guid option) : bool =
+let isWithoutCurrent (current: YnabCategoryId option) (currentAccount: LedgerAccountId option) : bool =
     current.IsNone && currentAccount.IsNone
 
 /// Suchfeld und Sheet-Titel nennen die Konten nur, wenn es welche zur Wahl gibt
@@ -532,7 +527,7 @@ let private Content (input: ContentProps) =
         PickerParts.row
             (rowClassFor (active = Some index))
             [
-                prop.key $"a-{a.Id}"
+                prop.key (let (LedgerAccountId id) = a.Id in $"a-{id}")
                 prop.role "option"
                 prop.custom ("aria-selected", isCurrent)
                 prop.custom ("data-row-index", index)

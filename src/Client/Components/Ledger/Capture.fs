@@ -211,7 +211,7 @@ let templateKey (template: LedgerBookingTemplate) : string =
     let target =
         match template.Target with
         | Some (BookOnCategory (YnabCategoryId id)) -> $"k{id}"
-        | Some (BookAsTransfer (YnabAccountId id)) -> $"u{id}"
+        | Some (BookAsTransfer (LedgerAccountId id)) -> $"u{id}"
         | None -> "-"
     $"{template.AccountId}|{template.Payee.Trim().ToLowerInvariant()}|{target}|{amountText template.Amount}|{template.IsOutflow}"
 

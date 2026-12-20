@@ -2686,7 +2686,7 @@ let private SplitEditorDemo () =
     let accounts : CategoryPicker.PickerAccount list =
         [ "Tagesgeld"; "Bargeld"; "Gemeinschaftskonto" ]
         |> List.mapi (fun i name ->
-            { Id = Guid.Parse ("00000000-0000-0000-0000-" + (string (3000 + i)).PadLeft(12, '0'))
+            { Id = LedgerAccountId (Guid.Parse ("00000000-0000-0000-0000-" + (string (3000 + i)).PadLeft(12, '0')))
               Name = name })
 
     let categories : YnabCategory list =

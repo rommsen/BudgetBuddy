@@ -36,7 +36,8 @@ let private unwrap (r: Result<'a, string>) : 'a =
     | Ok v -> v
     | Error e -> failtest $"Befehl sollte gelingen, war: {e}"
 
-/// Die Konten eines Testfalls: A (Giro), B (Bar), C (Tagesgeld) offen, D geschlossen; alle ohne Übertrags-Payee.
+/// Die Konten eines Testfalls: A (Giro), B (Bar), C (Tagesgeld) offen, D geschlossen; alle ohne Übertrags-Payee. Dazu
+/// ein BB-eigenes Konto im Budget (Depot) und eines außerhalb (ledger-fb961).
 type private Accounts = {
     A: YnabAccountId
     B: YnabAccountId
@@ -45,9 +46,13 @@ type private Accounts = {
     LedgerA: LedgerAccountId
     LedgerB: LedgerAccountId
     LedgerC: LedgerAccountId
+    LedgerClosed: LedgerAccountId
+    LedgerDepot: LedgerAccountId
+    LedgerOutsideDepot: LedgerAccountId
     NameA: string
     NameB: string
     NameC: string
+    NameDepot: string
 }
 
 let private freshAccounts () : Accounts =
@@ -62,9 +67,16 @@ let private freshAccounts () : Accounts =
     save la a $"Giro {suffix}" false
     save lb b $"Bar {suffix}" false
     save lc c $"Tagesgeld {suffix}" false
-    save (ledger ()) closed $"Altes Konto {suffix}" true
-    { A = a; B = b; C = c; Closed = closed; LedgerA = la; LedgerB = lb; LedgerC = lc
-      NameA = $"Giro {suffix}"; NameB = $"Bar {suffix}"; NameC = $"Tagesgeld {suffix}" }
+    let lclosed, depot, outsideDepot = ledger (), ledger (), ledger ()
+    save lclosed closed $"Altes Konto {suffix}" true
+    let saveOwned id name axis =
+        saveMirroredAccount { Id = id; Name = name; Kind = BankAccount; BudgetAxis = axis; Link = BbOwned; Closed = false } None None
+        |> run
+    saveOwned depot $"Depot {suffix}" InBudget
+    saveOwned outsideDepot $"Vermögen {suffix}" OutsideBudget
+    { A = a; B = b; C = c; Closed = closed; LedgerA = la; LedgerB = lb; LedgerC = lc; LedgerClosed = lclosed
+      LedgerDepot = depot; LedgerOutsideDepot = outsideDepot
+      NameA = $"Giro {suffix}"; NameB = $"Bar {suffix}"; NameC = $"Tagesgeld {suffix}"; NameDepot = $"Depot {suffix}" }
 
 let private seedCategories () =
     upsertCategories [ { Id = catN.CategoryId; Name = catN.CategoryName; GroupName = "Alltag"; Available = None; Hidden = false } ]
@@ -152,7 +164,7 @@ let private noFailure (label: string) (entryId: EntryId) =
         $"{label}: kein Fehlschlag- und kein Sende-Ereignis"
 
 /// Übertrag setzen ohne YNAB-Ziel.
-let private setTargetWithout (entryId: EntryId) (target: YnabAccountId) =
+let private setTargetWithout (entryId: EntryId) (target: LedgerAccountId) =
     setEntryTransfer at entryId target |> run
 
 let private clearWithout (entryId: EntryId) =
@@ -171,7 +183,7 @@ let private bookingToolsWithout : LedgerBookingTools = {
     ResolveCategory = fun _ -> async.Return (Ok catN)
 }
 
-let private transferRequest (from: LedgerAccountId) (target: YnabAccountId) : LedgerBookingRequest = {
+let private transferRequest (from: LedgerAccountId) (target: LedgerAccountId) : LedgerBookingRequest = {
     AccountId = (let (LedgerAccountId g) = from in g)
     Amount = 40m
     IsOutflow = true
@@ -184,7 +196,7 @@ let private transferRequest (from: LedgerAccountId) (target: YnabAccountId) : Le
 /// Ein Paar: Übertrag von A nach B ohne Ziel an einer gespiegelten Buchung gesetzt. Liefert Quelle und Gegenbuchung.
 let private seedPair (accounts: Accounts) : EntryId * EntryId =
     let x = seedObserved accounts
-    setTargetWithout x accounts.B |> unwrap |> ignore
+    setTargetWithout x accounts.LedgerB |> unwrap |> ignore
     x, (entryOf x).TransferEntryId |> Option.get
 
 /// Zwei Überträge nach B, deren andere Seite BB nicht kennt: ein Alt-Übertrag aus YNAB (Gegenbuchung nie verknüpft)
@@ -254,12 +266,12 @@ let withoutTargetPairTests =
             let observed = seedObserved accounts
             let captured = newEntryId ()
             addLedgerBooking at captured (bookingToolsWithout)
-                { transferRequest accounts.LedgerA accounts.B with Target = Some (BookOnCategory catN.CategoryId) }
+                { transferRequest accounts.LedgerA accounts.LedgerB with Target = Some (BookOnCategory catN.CategoryId) }
             |> run |> ignore
             for x, label in [ observed, "gespiegelt"; captured, "in BB erfasst, nicht verknüpft" ] do
                 let amount = (entryOf x).Amount.Amount
                 let beforeA, beforeB = balanceOf accounts.LedgerA, balanceOf accounts.LedgerB
-                let outcome = setTargetWithout x accounts.B |> unwrap
+                let outcome = setTargetWithout x accounts.LedgerB |> unwrap
                 Expect.equal outcome.Change CategoryChanged $"{label}: geändert"
                 Expect.equal outcome.WriteBack CategoryNotSent $"{label}: nicht gesendet"
                 let y = (entryOf x).TransferEntryId |> Option.get
@@ -282,18 +294,18 @@ let withoutTargetPairTests =
         testCase "Ziel wechseln an jeder Seite: die andere Seite zieht im selben Schritt ins neue Konto; gleiches Ziel ändert nichts" <| fun () ->
             let accounts = freshAccounts ()
             let x, y = seedPair accounts
-            let unchanged = setTargetWithout x accounts.B |> unwrap
+            let unchanged = setTargetWithout x accounts.LedgerB |> unwrap
             Expect.equal unchanged.Change CategoryUnchanged "gleiches Ziel: unverändert"
             Expect.equal (eventTypesOf y) [ "TransferCounterpartAddedInBb" ] "gleiches Ziel: kein Ereignis"
             // An der Quelle: B → C, die Gegenbuchung zieht nach C.
-            let outcome = setTargetWithout x accounts.C |> unwrap
+            let outcome = setTargetWithout x accounts.LedgerC |> unwrap
             Expect.equal outcome.WriteBack CategoryNotSent "an der Quelle: nicht gesendet"
             Expect.equal (entryOf y).AccountId accounts.LedgerC "an der Quelle: Gegenbuchung in C"
             Expect.equal (eventTypesOf y |> List.last) "TransferCounterpartMovedInBb" "an der Quelle: verschoben"
             Expect.equal (entryOf x).TransferEntryId (Some y) "dieselbe Gegenbuchung"
             Expect.equal (balanceOf accounts.LedgerB, balanceOf accounts.LedgerC) (0m, 50m) "Salden B und C"
             // An der Gegenbuchung (in C, Ziel A): Ziel B, die Quelle zieht von A nach B.
-            setTargetWithout y accounts.B |> unwrap |> ignore
+            setTargetWithout y accounts.LedgerB |> unwrap |> ignore
             Expect.equal (entryOf x).AccountId accounts.LedgerB "an der Gegenbuchung: Quelle in B"
             Expect.equal (entryOf y).TransferAccountId (Some accounts.LedgerB) "an der Gegenbuchung: Ziel B"
             Expect.equal (entryOf y).TransferEntryId (Some x) "dieselbe Quelle"
@@ -304,12 +316,65 @@ let withoutTargetPairTests =
             noFailure "Quelle" x
             noFailure "Gegenbuchung" y
 
+        // ledger-fb961: ein BB-eigenes Konto im Budget ist Übertragsziel; die Gegenbuchung steht dort.
+        testCase "Übertrag setzen auf ein BB-eigenes Konto: Gegenbuchung im BB-eigenen Konto, Antwort und Sicht mit Kassenbuch-Id" <| fun () ->
+            let accounts = freshAccounts ()
+            let x = seedObserved accounts
+            let outcome = setTargetWithout x accounts.LedgerDepot |> unwrap
+            Expect.equal outcome.Change CategoryChanged "gesetzt"
+            let source = entryOf x
+            Expect.equal source.TransferAccountId (Some accounts.LedgerDepot) "Ziel: das BB-eigene Konto"
+            Expect.equal source.Payee (Some $"Transfer : {accounts.NameDepot}") "Payee nach dem Ziel"
+            let y = source.TransferEntryId |> Option.get
+            let counterpart = entryOf y
+            Expect.equal counterpart.AccountId accounts.LedgerDepot "Gegenbuchung im Depot"
+            Expect.equal counterpart.TransferAccountId (Some accounts.LedgerA) "Gegenbuchung zeigt auf die Quelle"
+            Expect.equal counterpart.TransferEntryId (Some x) "Paar verknüpft"
+            Expect.equal (balanceOf accounts.LedgerDepot) 50m "Saldo im Depot"
+            // Review-Fund aus ledger-bvrw9: die Sicht verlor ein Ziel ohne YNAB-Konto-Id an der Remoting-Grenze.
+            let view = Ledger.QueryHandlers.getLedgerEntry (let (EntryId g) = x in g) |> run |> Option.get
+            Expect.equal view.TransferAccountId (Some accounts.LedgerDepot) "Detailsicht trägt die Kassenbuch-Id"
+            // Ziel wechseln vom BB-eigenen Konto weg: Rückgängig bekommt das alte Ziel als Kassenbuch-Id.
+            let back = setTargetWithout x accounts.LedgerB |> unwrap
+            Expect.equal back.PreviousTransferAccountId (Some accounts.LedgerDepot) "vorher das BB-eigene Konto"
+            noFailure "Quelle" x
+            noFailure "Gegenbuchung" y
+
+        testCase "Ziel wechseln gespiegelt, BB-eigen, gespiegelt: das Paar bleibt konsistent, keine gelöschte Gegenbuchung bleibt zurück" <| fun () ->
+            let accounts = freshAccounts ()
+            let x, y = seedPair accounts
+            let expectPair (label: string) (target: LedgerAccountId) =
+                let source, counterpart = entryOf x, entryOf y
+                Expect.equal source.TransferAccountId (Some target) $"{label}: Ziel der Quelle"
+                Expect.equal source.TransferEntryId (Some y) $"{label}: dieselbe Gegenbuchung"
+                Expect.equal counterpart.AccountId target $"{label}: Gegenbuchung im Ziel"
+                Expect.equal counterpart.TransferAccountId (Some accounts.LedgerA) $"{label}: Gegenbuchung zeigt auf A"
+                Expect.equal counterpart.TransferEntryId (Some x) $"{label}: Gegenbuchung zeigt auf die Quelle"
+                Expect.isNone counterpart.Removal $"{label}: Gegenbuchung lebt"
+                let pointingAtSource =
+                    [ accounts.LedgerB; accounts.LedgerC; accounts.LedgerDepot ]
+                    |> List.collect (fun a -> loadEntriesForAccount a |> run)
+                    |> List.filter (fun e -> e.TransferEntryId = Some x)
+                Expect.equal (pointingAtSource |> List.map (fun e -> e.Id)) [ y ] $"{label}: genau eine Gegenbuchung, keine gelöschte"
+                Expect.equal
+                    (balanceOf accounts.LedgerB + balanceOf accounts.LedgerC + balanceOf accounts.LedgerDepot)
+                    50m
+                    $"{label}: Gegenbetrag einmal"
+            expectPair "gespiegelt B" accounts.LedgerB
+            setTargetWithout x accounts.LedgerDepot |> unwrap |> ignore
+            expectPair "BB-eigen" accounts.LedgerDepot
+            setTargetWithout x accounts.LedgerC |> unwrap |> ignore
+            expectPair "gespiegelt C" accounts.LedgerC
+            Expect.equal (balanceOf accounts.LedgerDepot) 0m "Depot wieder leer"
+            noFailure "Quelle" x
+            noFailure "Gegenbuchung" y
+
         testCase "Aufheben an jeder Seite: die andere Seite fällt im selben Schritt weg; ohne Payee davor „ohne Payee“" <| fun () ->
             let accounts = freshAccounts ()
             let x1, y1 = seedPair accounts
             let outcome = clearWithout x1 |> unwrap
             Expect.equal outcome.WriteBack CategoryNotSent "an der Quelle: nicht gesendet"
-            Expect.equal outcome.PreviousTransferAccountId (Some accounts.B) "vorher B"
+            Expect.equal outcome.PreviousTransferAccountId (Some accounts.LedgerB) "vorher B"
             let source = entryOf x1
             Expect.equal source.Category (Some catN) "Quelle mit Kategorie"
             Expect.equal source.Payee (Some "Automat") "Payee von vor dem Übertrag"
@@ -371,7 +436,7 @@ let withoutTargetPairTests =
         testCase "Neue Buchung als Übertrag: beide Seiten in einem Schritt, kein Push, kein Spiegel" <| fun () ->
             let accounts = freshAccounts ()
             let x = newEntryId ()
-            let created = addLedgerBooking at x (bookingToolsWithout) (transferRequest accounts.LedgerA accounts.B) |> run |> unwrap
+            let created = addLedgerBooking at x (bookingToolsWithout) (transferRequest accounts.LedgerA accounts.LedgerB) |> run |> unwrap
             Expect.isNone created.PushFailure "kein Push-Fehler"
             Expect.equal created.AccountName accounts.NameA "Konto"
             Expect.equal (eventTypesOf x) [ "CashExpenseAdded"; "EntryTransferTargetSetInBb" ] "Erfassen und Übertrag"
@@ -390,7 +455,7 @@ let withoutTargetPairTests =
         testCase "Aufheben an einer per Neue Buchung erfassten Quelle: sie trägt wieder den erfassten Payee" <| fun () ->
             let accounts = freshAccounts ()
             let x = newEntryId ()
-            addLedgerBooking at x (bookingToolsWithout) (transferRequest accounts.LedgerA accounts.B) |> run |> unwrap |> ignore
+            addLedgerBooking at x (bookingToolsWithout) (transferRequest accounts.LedgerA accounts.LedgerB) |> run |> unwrap |> ignore
             let y = (entryOf x).TransferEntryId |> Option.get
             clearWithout x |> unwrap |> ignore
             Expect.equal (entryOf x).Payee (Some "Geldautomat") "erfasster Payee"
@@ -403,14 +468,14 @@ let withoutTargetPairTests =
             expectRefused
                 "Import-Konto"
                 Server.Validation.bookingImportAccountText
-                (addLedgerBooking at x tools (transferRequest accounts.LedgerA accounts.B) |> run)
+                (addLedgerBooking at x tools (transferRequest accounts.LedgerA accounts.LedgerB) |> run)
             Expect.isEmpty (eventTypesOf x) "kein Ereignis"
             Expect.equal (liveIn accounts.LedgerB) [] "keine Gegenbuchung"
 
         testCase "Verwerfen nimmt die Gegenbuchung mit; an der Gegenbuchung gibt es kein Verwerfen" <| fun () ->
             let accounts = freshAccounts ()
             let x = newEntryId ()
-            addLedgerBooking at x (bookingToolsWithout) (transferRequest accounts.LedgerA accounts.B) |> run |> unwrap |> ignore
+            addLedgerBooking at x (bookingToolsWithout) (transferRequest accounts.LedgerA accounts.LedgerB) |> run |> unwrap |> ignore
             let y = (entryOf x).TransferEntryId |> Option.get
             expectRefused "an der Gegenbuchung" discardNotCapturedText (discardWithout y)
             Expect.equal (discardWithout x) (Ok ()) "verworfen"
@@ -457,14 +522,15 @@ let withoutTargetPairTests =
             Expect.equal (deleteWithout y) (Ok ()) "Löschen"
             Expect.isTrue (entryOf x).Removal.IsSome "Quelle mitgenommen"
 
-        testCase "Übertrag setzen auf ein unbekanntes, ein geschlossenes und das eigene Konto: fester Satz, kein Ereignis" <| fun () ->
+        testCase "Übertrag setzen auf ein unbekanntes, ein geschlossenes, ein Konto außerhalb und das eigene Konto: fester Satz, kein Ereignis" <| fun () ->
             let accounts = freshAccounts ()
             let x = seedObserved accounts
             let before = eventTypesOf x
             for target, expected, label in
-                [ YnabAccountId (Guid.NewGuid()), Server.Validation.transferTargetNotBudgetText, "unbekannt"
-                  accounts.Closed, Server.Validation.transferTargetNotBudgetText, "geschlossen"
-                  accounts.A, Server.Validation.transferOwnAccountText, "eigenes Konto" ] do
+                [ LedgerAccountId (Guid.NewGuid()), Server.Validation.transferTargetNotBudgetText, "unbekannt"
+                  accounts.LedgerClosed, Server.Validation.transferTargetNotBudgetText, "geschlossen"
+                  accounts.LedgerOutsideDepot, Server.Validation.transferTargetNotBudgetText, "BB-eigen außerhalb des Budgets"
+                  accounts.LedgerA, Server.Validation.transferOwnAccountText, "eigenes Konto" ] do
                 expectRefused $"Setzen, {label}" expected (setTargetWithout x target)
                 Expect.equal (eventTypesOf x) before $"Setzen, {label}: kein Ereignis"
                 let booked = newEntryId ()
@@ -483,7 +549,7 @@ let withoutTargetPairTests =
                 let before = eventTypesOf entryId
                 expectRefused label expected (call ())
                 Expect.equal (eventTypesOf entryId) before $"{label}: kein Ereignis"
-            refusedWithoutEvent "Ziel wechseln" sentence old (fun () -> setTargetWithout old accounts.C)
+            refusedWithoutEvent "Ziel wechseln" sentence old (fun () -> setTargetWithout old accounts.LedgerC)
             refusedWithoutEvent "Aufheben" sentence old (fun () -> clearWithout old)
             refusedWithoutEvent "Betrag" amountTransferUnlinkedReason old (fun () -> setEntryAmount at old -20m |> run)
             refusedWithoutEvent "Löschen" sentence old (fun () -> deleteWithout old)
@@ -495,7 +561,7 @@ let withoutTargetPairTests =
             let accounts = freshAccounts ()
             let old, _ = seedUnknownPartner accounts
             let before = eventTypesOf old
-            let outcome = setTargetWithout old accounts.B |> unwrap
+            let outcome = setTargetWithout old accounts.LedgerB |> unwrap
             Expect.equal outcome.Change CategoryUnchanged "unverändert"
             Expect.equal (eventTypesOf old) before "kein Ereignis"
 
@@ -516,18 +582,18 @@ let withoutTargetPairTests =
                         Approved = true; FlagColor = None; FlagName = None } }
             ]
             |> run
-            setTargetWithout x accounts.B |> unwrap |> ignore
+            setTargetWithout x accounts.LedgerB |> unwrap |> ignore
             let y = (entryOf x).TransferEntryId |> Option.get
             let before = eventTypesOf x @ eventTypesOf y
             let balancesBefore = balanceOf accounts.LedgerA, balanceOf accounts.LedgerB
-            let same = setTargetWithout y accounts.A |> unwrap
+            let same = setTargetWithout y accounts.LedgerA |> unwrap
             Expect.equal same.Change CategoryUnchanged "gleiches Ziel: unverändert, nicht R1"
-            expectRefused "Ziel wechseln" transferPartnerBankImportReason (setTargetWithout y accounts.C)
+            expectRefused "Ziel wechseln" transferPartnerBankImportReason (setTargetWithout y accounts.LedgerC)
             expectRefused "Aufheben" transferPartnerBankImportReason (clearWithout y)
             Expect.equal (eventTypesOf x @ eventTypesOf y) before "kein Ereignis"
             Expect.equal (balanceOf accounts.LedgerA, balanceOf accounts.LedgerB) balancesBefore "Salden unverändert"
             // An der Quelle (dem Import selbst) wandert nur die Gegenbuchung.
-            setTargetWithout x accounts.C |> unwrap |> ignore
+            setTargetWithout x accounts.LedgerC |> unwrap |> ignore
             Expect.equal (entryOf y).AccountId accounts.LedgerC "an der Quelle wandert die Gegenbuchung"
             Expect.equal (deleteWithout y) (Ok ()) "Löschen an der Gegenbuchung"
             Expect.isTrue (entryOf x).Removal.IsSome "der Import ist mitgenommen (F3)"
@@ -539,7 +605,7 @@ let withoutTargetPairTests =
             let accounts = freshAccounts ()
             let split, line = seedSplitLine accounts
             let before = eventTypesOf split @ eventTypesOf line
-            expectRefused "Ziel wechseln" splitCounterpartTransferReason (setTargetWithout line accounts.C)
+            expectRefused "Ziel wechseln" splitCounterpartTransferReason (setTargetWithout line accounts.LedgerC)
             expectRefused "Aufheben" splitCounterpartTransferReason (clearWithout line)
             Expect.equal (eventTypesOf split @ eventTypesOf line) before "kein Ereignis"
 
@@ -603,7 +669,7 @@ let withoutTargetPairTests =
                         Approved = false; FlagColor = None; FlagName = None } }
             ]
             |> run
-            setTargetWithout x accounts.B |> unwrap |> ignore
+            setTargetWithout x accounts.LedgerB |> unwrap |> ignore
             setReviewMark at x Reviewed |> run |> unwrap |> ignore
             let y = (entryOf x).TransferEntryId |> Option.get
             let before = entryOf x, linksForEntry x |> run
@@ -625,9 +691,9 @@ let withoutTargetPairTests =
             Expect.equal (entryOf y).Amount (eur 70m) "Betrag an der Quelle: Gegenbuchung folgt"
             setEntryAmount at y 30m |> run |> unwrap |> ignore
             Expect.equal (entryOf x).Amount (eur -30m) "Betrag an der Gegenbuchung: Quelle folgt"
-            setTargetWithout x accounts.C |> unwrap |> ignore
+            setTargetWithout x accounts.LedgerC |> unwrap |> ignore
             Expect.equal (entryOf y).AccountId accounts.LedgerC "Ziel an der Quelle: Gegenbuchung zieht nach C"
-            setTargetWithout y accounts.B |> unwrap |> ignore
+            setTargetWithout y accounts.LedgerB |> unwrap |> ignore
             Expect.equal (entryOf x).AccountId accounts.LedgerB "Ziel an der Gegenbuchung: Quelle zieht nach B"
             deleteWithout y |> unwrap
             Expect.isTrue (entryOf x).Removal.IsSome "Löschen an der Gegenbuchung nimmt die Quelle mit"

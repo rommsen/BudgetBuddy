@@ -268,11 +268,12 @@ type LedgerApi = {
     /// Makes one booking a transfer to another open budget account, or changes its target
     /// (ledger-qvjvs). BB writes the transfer and its counterpart in the target account in one
     /// append (ledger-n2c7d), without a YNAB call (ADR 0119). Same outcome as setEntryCategory;
-    /// `PreviousTransferAccountId` names the previous target for undo. Error without event for
-    /// an unknown or deleted booking, a split, the own account or an account that is not an
-    /// open budget account of the Kassenbuch. Choosing a category on such a transfer goes
+    /// `PreviousTransferAccountId` names the previous target for undo. The target is the
+    /// Kassenbuch account id (ledger-fb961, ADR 0118), mirrored or BB-owned. Error without event
+    /// for an unknown or deleted booking, a split, the own account or an account that is not an
+    /// open Kassenbuch account inside the budget. Choosing a category on such a transfer goes
     /// through setEntryCategory and turns it back into a normal booking.
-    setEntryTransfer: Guid -> YnabAccountId -> Async<Result<CategoryChangeOutcome, string>>
+    setEntryTransfer: Guid -> LedgerAccountId -> Async<Result<CategoryChangeOutcome, string>>
 
     /// Sets the split lines of one booking in BB (ledger-kxme4, ADR 0058), without a YNAB call
     /// (ADR 0119); the counterparts of transfer lines follow in the same append (ledger-s2f8v).
@@ -288,13 +289,13 @@ type LedgerApi = {
     /// Die Kontenwahl (ledger-a7k4t, ADR 0111 Punkt 11): die offenen gespiegelten Konten aus
     /// `ledger_accounts` in der Folge von YNABs Kontenliste beim letzten Spiegel-Lauf, mit dem Stand aus dem
     /// Kassenbuch, ohne YNAB-Aufruf. Jedes gilt als
-    /// Budget-Konto (`OnBudget` wahr). Der Übertrag im Detail, „Neue Buchung“ und die ING-Kontenauswahl lesen sie;
-    /// der Split-Editor liest `getTransferTargets` (ledger-pjqs6).
+    /// Budget-Konto (`OnBudget` wahr). Die Einstellungen lesen sie (Karte „Konten“, ING-Kontenauswahl); das Kassenbuch liest seit ledger-fb961
+    /// `getTransferTargets`.
     getBudgetAccounts: unit -> Async<Result<YnabAccount list, string>>
 
     /// Die Sicht „Übertragsziele“ (ledger-pjqs6, ADR 0118): die offenen gespiegelten Konten im Budget aus
     /// `ledger_accounts`, in derselben Reihenfolge wie `getBudgetAccounts`, je mit Kassenbuch-Konto-Id, Name und Stand.
-    /// Der Split-Editor wählt sein Ziel daraus.
+    /// Detail-Picker, „Neue Buchung“ (Ziel und Konto-Auswahl) und Split-Editor wählen daraus (ledger-fb961).
     getTransferTargets: unit -> Async<TransferTargetView list>
 
     /// One booking as the Kassenbuch shows it (ledger-pafkp), None for an unknown id. The client

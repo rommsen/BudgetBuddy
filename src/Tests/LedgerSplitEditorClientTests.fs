@@ -262,37 +262,9 @@ let arithmeticTests =
 
 [<Tests>]
 let transferTargetTests =
-    let account (n: int) (name: string) (onBudget: bool) (closed: bool) : YnabAccount =
-        { Id = YnabAccountId (Guid.Parse $"0195f6a3-0000-7000-8000-{n:D12}")
-          Name = name
-          Balance = eur 0m
-          OnBudget = onBudget
-          Closed = closed }
-
     testList "Split-Editor: Übertrag-Ziele (ledger-pafkp)" [
 
-        testCase "die Kontenliste enthält nur offene Budget-Konten, ohne das eigene Konto der Buchung" <| fun () ->
-            let own = account 1 "Girokonto" true false
-            let accounts =
-                [ own
-                  account 2 "Tagesgeld" true false
-                  account 3 "Altes Konto" true true
-                  account 4 "Depot (Tracking)" false false
-                  account 5 "Bargeld" true false ]
-            let ledgerAccounts : LedgerAccountsView =
-                { Accounts =
-                    [ { Id = (entryOf 1).AccountId
-                        Name = "Girokonto"
-                        Kind = LedgerBankAccount
-                        OnBudget = true
-                        YnabAccountId = Some own.Id
-                        Closed = false } ]
-                  DefaultAccountId = None }
-            let model = { modelWith [ entryOf 1 ] with Accounts = Success ledgerAccounts; TransferTargets = Success accounts }
-            let names = Components.Ledger.View.transferTargetsFor model (entryOf 1) |> List.map (fun a -> a.Name)
-            Expect.equal names [ "Tagesgeld"; "Bargeld" ] "offen, auf dem Budget, nicht das eigene Konto"
-
-        // ledger-pjqs6
+        // ledger-pjqs6; seit ledger-fb961 filtert der Server (offen, im Budget), Detail und Split-Zeile lesen dasselbe Feld.
         testCase "die Split-Zeile wählt aus der Sicht Übertragsziele, ohne das eigene Konto der Buchung" <| fun () ->
             let target (id: Guid) (name: string) : TransferTargetView =
                 { AccountId = LedgerAccountId id; Name = name; Balance = eur 0m; YnabAccountId = None }
@@ -300,11 +272,11 @@ let transferTargetTests =
                 [ target (entryOf 1).AccountId "Girokonto"
                   target (Guid.Parse "0195f6a3-0000-7000-8000-0000000000e2") "Tagesgeld"
                   target (Guid.Parse "0195f6a3-0000-7000-8000-0000000000e3") "Bargeld" ]
-            let model = { modelWith [ entryOf 1 ] with SplitTransferTargets = Success targets }
-            let names = Components.Ledger.View.splitTransferTargetsFor model (entryOf 1) |> List.map (fun t -> t.Name)
+            let model = { modelWith [ entryOf 1 ] with TransferTargets = Success targets }
+            let names = Components.Ledger.View.transferTargetsFor model (entryOf 1) |> List.map (fun t -> t.Name)
             Expect.equal names [ "Tagesgeld"; "Bargeld" ] "Reihenfolge der Sicht, ohne das eigene Konto"
             Expect.isEmpty
-                (Components.Ledger.View.splitTransferTargetsFor { model with SplitTransferTargets = Loading } (entryOf 1))
+                (Components.Ledger.View.transferTargetsFor { model with TransferTargets = Loading } (entryOf 1))
                 "ungeladen leer"
 
         // ledger-pjqs6 (Review): die Wahl eines Kontos im Picker der Split-Zeile wird zum Übertrag auf das Kassenbuch-Konto
@@ -338,9 +310,8 @@ let transferTargetTests =
             Expect.equal (Components.Ledger.View.transferTargetsLoadState (Success [])) CategoryPicker.PickerReady "geladen"
 
         testCase "der Ziel-Picker filtert Konten nach dem Namen ohne Beachtung der Schreibweise" <| fun () ->
-            let accounts =
-                [ account 1 "Tagesgeld" true false; account 2 "Bargeld" true false ]
-                |> List.map CategoryPicker.pickerAccountOfYnab
+            let accounts : CategoryPicker.PickerAccount list =
+                [ { Id = LedgerAccountId (Guid.NewGuid()); Name = "Tagesgeld" }; { Id = LedgerAccountId (Guid.NewGuid()); Name = "Bargeld" } ]
             Expect.equal (CategoryPicker.filterAccounts "" accounts |> List.length) 2 "leer: alle"
             Expect.equal (CategoryPicker.filterAccounts "GELD" accounts |> List.length) 2 "beide enthalten geld"
             Expect.equal (CategoryPicker.filterAccounts "tages" accounts |> List.map (fun a -> a.Name)) [ "Tagesgeld" ] "Teilwort"
@@ -415,13 +386,12 @@ let reducerTests =
             let editor = editorOf model
             Expect.equal editor.EntryId (idOf 1) "Editor der Buchung im Detail"
             Expect.equal editor.Lines.Length 2 "zwei Zeilen"
-            Expect.contains sent RunLoadSplitTransferTargets "die Sicht Übertragsziele wird geladen (ledger-pjqs6)"
-            Expect.isFalse (sent |> List.contains RunLoadTransferTargets) "nicht mehr die Kontenwahl getBudgetAccounts"
+            Expect.contains sent RunLoadTransferTargets "die Sicht Übertragsziele wird geladen (ledger-pjqs6)"
             Expect.contains sent EnsureCategoriesFresh "Kategorien frisch halten"
             let again, sent2, _ =
-                run (OpenSplitEditor (idOf 1)) { model with SplitTransferTargets = Success []; SplitEditor = None }
+                run (OpenSplitEditor (idOf 1)) { model with TransferTargets = Success []; SplitEditor = None }
             Expect.isSome again.SplitEditor "öffnet wieder"
-            Expect.isFalse (sent2 |> List.contains RunLoadSplitTransferTargets) "geladene Liste wird nicht neu geholt"
+            Expect.isFalse (sent2 |> List.contains RunLoadTransferTargets) "geladene Liste wird nicht neu geholt"
 
         testCase "Ändern öffnet den Editor mit den Zeilen der Split-Buchung" <| fun () ->
             let model = opened (splitEntry 1)
@@ -464,7 +434,7 @@ let reducerTests =
             let target = LedgerAccountId (Guid.NewGuid())
             let targets : TransferTargetView list =
                 [ { AccountId = target; Name = "Tagesgeld"; Balance = eur 0m; YnabAccountId = Some (YnabAccountId (Guid.NewGuid())) } ]
-            let model = { opened (entryOf 1) with SplitTransferTargets = Success targets }
+            let model = { opened (entryOf 1) with TransferTargets = Success targets }
             let after, _, _ = update (SelectSplitAccount (1, target)) model
             Expect.equal (editorOf after).Lines.[1].Target (Some (ToTransfer (target, "Tagesgeld"))) "Übertrag"
             let unknown, _, _ = update (SelectSplitAccount (1, LedgerAccountId (Guid.NewGuid()))) model
@@ -863,13 +833,13 @@ let cashbackTests =
             Expect.equal (cashbackTarget (Some cashAccountId) [ otherAccount; cashAccount ]) toCash "gefunden"
 
         testCase "Reducer: Barabhebung wählt das Quick-Add-Konto aus der Sicht Übertragsziele, Speichern sendet die Kassenbuch-Id" <| fun () ->
-            // ledger-pjqs6: die Ansicht löst das Ziel wie der Knopf auf (`View.splitTransferTargetsFor`), ohne das eigene Konto.
+            // ledger-pjqs6: die Ansicht löst das Ziel wie der Knopf auf (`View.transferTargetsFor`), ohne das eigene Konto.
             let model0 =
                 { opened (entryOf 1) with
                     QuickAddAccount = Success (Some cashAccountId)
-                    SplitTransferTargets = Success [ otherAccount; cashAccount ] }
+                    TransferTargets = Success [ otherAccount; cashAccount ] }
             let target =
-                cashbackTarget (quickAddAccountOf model0) (Components.Ledger.View.splitTransferTargetsFor model0 (entryOf 1))
+                cashbackTarget (quickAddAccountOf model0) (Components.Ledger.View.transferTargetsFor model0 (entryOf 1))
             Expect.equal target toCash "Quick-Add-Konto als Kassenbuch-Konto"
             let m1, _, _ = update (StartSplitCashback target) model0
             let m2, _, _ = update (SetSplitLineAmount (1, "50,00")) m1

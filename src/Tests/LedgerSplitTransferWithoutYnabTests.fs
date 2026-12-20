@@ -45,11 +45,15 @@ type private Accounts = {
     LedgerB: LedgerAccountId
     LedgerC: LedgerAccountId
     LedgerClosed: LedgerAccountId
-    /// Ein offenes BB-eigenes Konto (Depot), bis ledger-fb961 kein Übertragsziel einer Split-Zeile.
+    /// Ein offenes BB-eigenes Konto im Budget (Depot), seit ledger-fb961 Übertragsziel einer Split-Zeile.
     LedgerBbOwned: LedgerAccountId
+    /// Ein gespiegeltes und ein BB-eigenes Konto außerhalb des Budgets: kein Zeilenziel (ledger-fb961).
+    LedgerOutsideMirrored: LedgerAccountId
+    LedgerOutsideBbOwned: LedgerAccountId
     NameA: string
     NameB: string
     NameC: string
+    NameBbOwned: string
 }
 
 let private freshAccounts () : Accounts =
@@ -68,8 +72,17 @@ let private freshAccounts () : Accounts =
     save lclosed closed $"Altes Konto {suffix}" true
     saveMirroredAccount { Id = lbb; Name = $"Depot {suffix}"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false } None None
     |> run
+    let lom, lob = ledger (), ledger ()
+    saveMirroredAccount
+        { Id = lom; Name = $"Bauspar {suffix}"; Kind = BankAccount; BudgetAxis = OutsideBudget; Link = YnabMirrored (ynab ()); Closed = false }
+        None
+        None
+    |> run
+    saveMirroredAccount { Id = lob; Name = $"Vermögen {suffix}"; Kind = BankAccount; BudgetAxis = OutsideBudget; Link = BbOwned; Closed = false } None None
+    |> run
     { A = a; B = b; C = c; Closed = closed; LedgerA = la; LedgerB = lb; LedgerC = lc; LedgerClosed = lclosed; LedgerBbOwned = lbb
-      NameA = $"Giro {suffix}"; NameB = $"Bar {suffix}"; NameC = $"Tagesgeld {suffix}" }
+      LedgerOutsideMirrored = lom; LedgerOutsideBbOwned = lob
+      NameA = $"Giro {suffix}"; NameB = $"Bar {suffix}"; NameC = $"Tagesgeld {suffix}"; NameBbOwned = $"Depot {suffix}" }
 
 let private seedCategories () =
     upsertCategories [ { Id = catS.CategoryId; Name = catS.CategoryName; GroupName = "Alltag"; Available = None; Hidden = false } ]
@@ -79,6 +92,7 @@ let private nameOf (accounts: Accounts) (target: LedgerAccountId) : string =
     if target = accounts.LedgerA then accounts.NameA
     elif target = accounts.LedgerB then accounts.NameB
     elif target = accounts.LedgerC then accounts.NameC
+    elif target = accounts.LedgerBbOwned then accounts.NameBbOwned
     else "Altes Konto"
 
 /// Eine Kategoriezeile.
@@ -123,9 +137,9 @@ let private balanceOf (account: LedgerAccountId) : decimal = liveIn account |> L
 let private balances (accounts: Accounts) : decimal * decimal * decimal =
     balanceOf accounts.LedgerA, balanceOf accounts.LedgerB, balanceOf accounts.LedgerC
 
-/// Die lebenden Buchungen in A, B und C, die per `TransferEntryId` auf `split` zeigen.
+/// Die lebenden Buchungen in A, B, C und dem BB-eigenen Konto, die per `TransferEntryId` auf `split` zeigen.
 let private liveCounterpartsOf (accounts: Accounts) (split: EntryId) : Entry list =
-    [ accounts.LedgerA; accounts.LedgerB; accounts.LedgerC ]
+    [ accounts.LedgerA; accounts.LedgerB; accounts.LedgerC; accounts.LedgerBbOwned ]
     |> List.collect liveIn
     |> List.filter (fun e -> e.TransferEntryId = Some split)
 
@@ -412,12 +426,25 @@ let splitTransferWithoutTargetTests =
             expectInvariant "Ziel" accounts split
             noFailureInGroup "Ziel" accounts split
 
-        // ledger-pjqs6: das Ziel ist das Kassenbuch-Konto; ein BB-eigenes Konto bleibt bis ledger-fb961 abgelehnt. Je
-        // Ablehnung ein eigener Fall, damit ein Fehlschlag die Regel nennt.
+        // ledger-fb961: ein BB-eigenes Konto im Budget ist Zeilenziel, die Gegenbuchung steht dort.
+        testCase "Zeilenziel BB-eigenes Konto im Budget: Gegenbuchung im BB-eigenen Konto" <| fun () ->
+            let accounts = freshAccounts ()
+            let split, _ = seedPayment accounts
+            splitsWithout split [ cat -43m None; tr accounts accounts.LedgerBbOwned -7m None ] |> unwrap |> ignore
+            let counterpart = counterpartIn accounts split accounts.LedgerBbOwned
+            Expect.equal counterpart.Amount (eur 7m) "Gegenbetrag im Depot"
+            Expect.equal counterpart.TransferEntryId (Some split) "zeigt auf die Aufteilung"
+            Expect.equal (balanceOf accounts.LedgerBbOwned) 7m "Saldo im Depot"
+            expectInvariant "BB-eigen" accounts split
+            noFailureInGroup "BB-eigen" accounts split
+
+        // ledger-pjqs6: das Ziel ist das Kassenbuch-Konto; ledger-fb961: dieselben Regeln wie beim Einzelübertrag, ein
+        // Konto außerhalb des Budgets ist kein Ziel. Je Ablehnung ein eigener Fall, damit ein Fehlschlag die Regel nennt.
         for label, expected, targetOf in
             [ "unbekannt", "Das Zielkonto ist kein offenes Budget-Konto", (fun (_: Accounts) -> LedgerAccountId (Guid.NewGuid()))
               "geschlossen", "Das Zielkonto ist kein offenes Budget-Konto", (fun (a: Accounts) -> a.LedgerClosed)
-              "BB-eigen", "Das Zielkonto ist kein offenes Budget-Konto", (fun (a: Accounts) -> a.LedgerBbOwned)
+              "gespiegelt außerhalb des Budgets", "Das Zielkonto ist kein offenes Budget-Konto", (fun (a: Accounts) -> a.LedgerOutsideMirrored)
+              "BB-eigen außerhalb des Budgets", "Das Zielkonto ist kein offenes Budget-Konto", (fun (a: Accounts) -> a.LedgerOutsideBbOwned)
               "das eigene Konto", "Ein Übertrag auf das eigene Konto geht nicht", (fun (a: Accounts) -> a.LedgerA) ] do
             testCase $"Zeilenziel {label}: fester Satz, kein Ereignis" <| fun () ->
                 let accounts = freshAccounts ()
@@ -732,7 +759,7 @@ let splitTransferWithoutTargetTests =
             let split = seedCashSplit accounts
             let bar = (counterpartIn accounts split accounts.LedgerB).Id
             let before = eventTypesOf split @ eventTypesOf bar
-            expectRefused "Ziel wechseln" splitCounterpartTransferReason (setEntryTransfer at bar accounts.C |> run)
+            expectRefused "Ziel wechseln" splitCounterpartTransferReason (setEntryTransfer at bar accounts.LedgerC |> run)
             expectRefused "Aufheben" splitCounterpartTransferReason (setEntryCategory at bar (Some catS.CategoryId) |> run)
             expectRefused "Betrag" amountSplitCounterpartReason (setEntryAmount at bar 9m |> run)
             Expect.equal (eventTypesOf split @ eventTypesOf bar) before "kein Ereignis"

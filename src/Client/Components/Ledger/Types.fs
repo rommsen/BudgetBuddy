@@ -1363,7 +1363,7 @@ type ReviewRetry =
     /// Kategorie auf der Karte (ledger-mf2bg): dieselbe Kategorie noch einmal.
     | RetryCategory of Guid * YnabCategoryId option
     /// Übertrag auf der Karte: dasselbe Konto noch einmal.
-    | RetryTransfer of Guid * YnabAccountId
+    | RetryTransfer of Guid * LedgerAccountId
     /// „Rückgängig“ am Feld der Karte: dieselbe Rücknahme noch einmal (`UndoCategory`, `UndoTransfer`).
     | RetryFieldUndo of ToastActionKind
     /// „Rückgängig“ am Hinweis „Ersetzt die Gegenbuchung vom …“ (ledger-xbgv2): dieselbe Rücknahme noch einmal.
@@ -2152,13 +2152,9 @@ type Model = {
     /// keins eingestellt ist.
     QuickAddAccount: RemoteData<YnabAccountId option>
 
-    /// Die Konten des Budgets für das Übertrag-Ziel im Detail und in „Neue Buchung“ (`getBudgetAccounts`); beide zeigen
-    /// davon die offenen Budget-Konten (`openOnBudgetAccounts`).
-    TransferTargets: RemoteData<YnabAccount list>
-
-    /// Die Sicht „Übertragsziele“ (`getTransferTargets`, ledger-pjqs6) für das Übertrag-Ziel je Zeile im Split-Editor,
-    /// mit der Kassenbuch-Konto-Id.
-    SplitTransferTargets: RemoteData<TransferTargetView list>
+    /// Die Sicht „Übertragsziele“ (`getTransferTargets`, ledger-pjqs6) mit der Kassenbuch-Konto-Id: Übertrag-Ziel im
+    /// Detail, in „Neue Buchung“ und je Zeile im Split-Editor, dazu die Konto-Auswahl von „Neue Buchung“ (ledger-fb961).
+    TransferTargets: RemoteData<TransferTargetView list>
 
     /// Das offene Formular "Neue Buchung" (ledger-at63w), `None` wenn zu. Am PC im Panel, am Handy
     /// als Sheet (dieselbe Form wie das Detail, `DetailForm`). Höchstens eines von Detail und Formular.
@@ -3179,9 +3175,9 @@ type Msg =
     | EntryCategoryRestored of Guid * CategoryChoice option * Result<CategoryChangeOutcome, string>
     /// Ein Konto im Picker des Details (ledger-qvjvs): die Buchung wird ein Übertrag auf dieses
     /// Konto. `undo` heißt: der Aufruf ist die Rücknahme aus dem Toast, ohne neues "Rückgängig".
-    | StartSetEntryTransfer of Guid * YnabAccountId * undo: bool
-    | RunSetEntryTransfer of Guid * YnabAccountId * undo: bool
-    | EntryTransferSet of Guid * YnabAccountId * undo: bool * Result<CategoryChangeOutcome, string>
+    | StartSetEntryTransfer of Guid * LedgerAccountId * undo: bool
+    | RunSetEntryTransfer of Guid * LedgerAccountId * undo: bool
+    | EntryTransferSet of Guid * LedgerAccountId * undo: bool * Result<CategoryChangeOutcome, string>
 
     // ============================================
     // Split-Editor im Detail (ledger-pafkp, ADR 0058)
@@ -3194,7 +3190,6 @@ type Msg =
     /// "Abbrechen", Esc oder Schließen des Details: verwirft den Entwurf.
     | CloseSplitEditor
     | RunLoadTransferTargets
-    | RunLoadSplitTransferTargets
     // ============================================
     // Neue Buchung (ledger-at63w)
     // ============================================
@@ -3242,8 +3237,7 @@ type Msg =
     | EntryRestoreFinished of Guid * Result<unit, string>
     /// Das Kassenbuch ist verlassen (andere Seite als Liste, Buchung und Regeln): die Zeile am Platz endet (ledger-k68sd).
     | LedgerLeft
-    | TransferTargetsLoaded of Result<YnabAccount list, string>
-    | SplitTransferTargetsLoaded of Result<TransferTargetView list, string>
+    | TransferTargetsLoaded of Result<TransferTargetView list, string>
     | AddSplitLine
     | RemoveSplitLine of int
     | SetSplitLineAmount of int * string
@@ -3732,19 +3726,17 @@ let availableAgeLabel (loadedAt: DateTime) (now: DateTime) : string =
     elif age < TimeSpan.FromHours 1.0 then $"Stand vor {int age.TotalMinutes} Min"
     else $"Stand {two loadedAt.Hour}:{two loadedAt.Minute}"
 
-/// Der Name des Übertrags-Ziels für Detail und Toast (ledger-qvjvs): aus den Konten des Budgets,
-/// sonst aus den Kassenbuch-Konten. `None`, wenn keine Liste das Konto kennt.
-let transferAccountName (model: Model) (accountId: Guid) : string option =
+/// Der Name des Übertrags-Ziels für Detail und Toast (ledger-qvjvs): aus der Sicht „Übertragsziele“, sonst aus den
+/// Kassenbuch-Konten (dort auch ein geschlossenes Ziel). `None`, wenn keine Liste das Konto kennt.
+let transferAccountName (model: Model) (accountId: LedgerAccountId) : string option =
     let fromTargets =
         match model.TransferTargets with
-        | Success accounts -> accounts |> List.tryFind (fun a -> a.Id = YnabAccountId accountId) |> Option.map (fun a -> a.Name)
+        | Success targets -> targets |> List.tryFind (fun t -> t.AccountId = accountId) |> Option.map (fun t -> t.Name)
         | _ -> None
     let fromLedger () =
+        let (LedgerAccountId id) = accountId
         match model.Accounts with
-        | Success view ->
-            view.Accounts
-            |> List.tryFind (fun a -> a.YnabAccountId = Some (YnabAccountId accountId))
-            |> Option.map (fun a -> a.Name)
+        | Success view -> view.Accounts |> List.tryFind (fun a -> a.Id = id) |> Option.map (fun a -> a.Name)
         | _ -> None
     fromTargets |> Option.orElseWith fromLedger
 
