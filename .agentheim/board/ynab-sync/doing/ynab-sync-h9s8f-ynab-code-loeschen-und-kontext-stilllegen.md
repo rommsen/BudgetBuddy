@@ -1,7 +1,7 @@
 ---
 id: ynab-sync-h9s8f
 title: "YNAB-Rückbau 5: YNAB-Code löschen und den Kontext ynab-sync stilllegen. YnabClient, YnabTarget und Live-Tests entfernen, Netzwächter auf Comdirect und ING umstellen, Doku, Context-Map, Regeln und Standards ohne YNAB als laufendes System"
-status: todo
+status: doing
 type: refactor
 context: ynab-sync
 created: 2026-12-19
