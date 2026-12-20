@@ -7,12 +7,12 @@
 //
 // Der Server läuft mit leerem, eigenem DATA_DIR (keine Zugangsdaten, kein YNAB-Token, keine Live-Dienste).
 // Nach dem Start legt der Test ein BB-eigenes Konto und zwei Buchungen direkt in die Lesetabellen des
-// Kassenbuchs, dazu einen abgeschlossenen Spiegel-Lauf. Der Client fragt die Seite `getLedgerEntriesPage` an: hin geht ein Record mit Optionen,
+// Kassenbuchs. Der Client fragt die Seite `getLedgerEntriesPage` an: hin geht ein Record mit Optionen,
 // `DateTime option` (Zeitraum) und `decimal option` (Betrag von), zurück kommt ein Record mit `decimal`
 // (Betrag, Summe), `DateTime` (Buchungsdatum) und Optionen (Memo leer und gefüllt).
 //
 // Die übrigen Typformen der Verträge in `src/Shared/Api.fs` (infrastructure-r3k7w: Liste und Tupel in der Anfrage,
-// gefüllte Liste als Feld eines Anfrage-Records (Kategoriefilter der Kassenbuch-Seite), zwei Argumente, Option ganz außen, Result mit Ok und Error, Unions, Map, int64) ruft der Test über den
+// gefüllte Liste als Feld eines Anfrage-Records (Kategoriefilter der Kassenbuch-Seite), zwei Argumente, Option ganz außen, Result mit Ok und Error, Unions, Map) ruft der Test über den
 // Remoting-Proxy aus dem Bündel auf: `src/Client/RemotingProbe.fs` baut die F#-Werte im Kompilat und ruft die Proxys
 // aus `src/Client/Api.fs`, genau die, die die Seiten nutzen. Eingeschaltet wird der Zugang per `addInitScript`
 // (`window.__bbRemotingProbe = true`), er liegt dann unter `window.__bbRemoting`. Ein von Hand geschriebenes `fetch`
@@ -54,7 +54,6 @@ const RULE_IDS = [
   "6f1e0c2a-5b7d-4e3f-9a10-000000000403",
 ];
 // 2^53 + 1: als JavaScript-Zahl würde daraus 9007199254740992.
-const SERVER_KNOWLEDGE = "9007199254740993";
 
 let dataDir;
 let backend;
@@ -97,21 +96,6 @@ function seedLedger(dbFile) {
     );
     category.run(CATEGORY_A, "Lebensmittel Probe", "Alltag Probe", "2026-08-01T00:00:00.0000000");
     category.run(CATEGORY_B, "Kino Probe", "Freizeit Probe", "2026-08-01T00:00:00.0000000");
-    // Ein gelungener Spiegel-Lauf für `getLastMirrorRun` unten. `serverKnowledge` ist ein int64 über 2^53: als
-    // JavaScript-Zahl wäre er nicht exakt (der Server schreibt int64 als Text, wie `Encode.int64`).
-    const now = new Date().toISOString();
-    db.prepare("INSERT INTO settings (key, value, encrypted, updated_at) VALUES (?, ?, 0, ?)").run(
-      "ledger_mirror_last_run",
-      JSON.stringify({
-        ranAt: now,
-        outcome: "succeeded",
-        newEntries: 3,
-        changedEntries: 0,
-        deletedEntries: 0,
-        serverKnowledge: SERVER_KNOWLEDGE,
-      }),
-      now,
-    );
   } finally {
     db.close();
   }
@@ -417,7 +401,7 @@ test("[fable] Record-Liste mit Beträgen und Aufrufe mit zwei Argumenten kommen 
   assert.deepEqual(probeErrors, [], "kein Fehler im Kompilat");
 });
 
-test("[fable] Result mit Error, Option ganz außen in der Anfrage und int64 kommen zwischen echtem Server und Client richtig an", async () => {
+test("[fable] Result mit Error und Option ganz außen in der Anfrage kommen zwischen echtem Server und Client richtig an", async () => {
   // Jeder Fall prüft nur die Seitenfehler, die während seiner eigenen Aufrufe entstehen.
   probeErrors.length = 0;
   // Result<_, string> mit Error: der Text des Servers kommt im Client an.
@@ -452,11 +436,6 @@ test("[fable] Result mit Error, Option ganz außen in der Anfrage und int64 komm
   );
   assert.equal(await call("getSettingsQuickAddAccount"), quickAdd);
 
-  // getLastMirrorRun: `MirrorRunStatus option`, darin der Union-Fall `MirrorRunSucceeded` mit int und int64.
-  const run = await call("getLastMirrorRun");
-  assert.equal(run.Outcome.case, "MirrorRunSucceeded");
-  assert.equal(run.Outcome.fields[0].NewEntries, 3);
-  assert.deepEqual(run.Outcome.fields[0].ServerKnowledge, { int64: SERVER_KNOWLEDGE });
   assert.deepEqual(probeErrors, [], "kein Fehler im Kompilat");
 });
 

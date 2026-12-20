@@ -956,32 +956,6 @@ let manualTransactionMilliunits (request: ManualTransactionRequest) : int =
 type ComdirectResult<'T> = Result<'T, ComdirectError>
 
 // ============================================
-// Spiegel-Lauf (Kassenbuch, ADR 0014)
-// ============================================
-
-/// Was ein Spiegel-Lauf bewegt hat: wie viele Buchungen neu ins Kassenbuch kamen, bei
-/// wie vielen eine Aenderung beobachtet wurde und wie viele in YNAB geloescht sind.
-/// `ServerKnowledge` ist der Stand, ab dem der naechste Lauf sein Delta holt.
-type MirrorRunSummary = {
-    NewEntries: int
-    ChangedEntries: int
-    DeletedEntries: int
-    ServerKnowledge: int64
-}
-
-/// Wie ein Spiegel-Lauf ausging. Ein Fehler wird sichtbar gemacht, nicht still
-/// geschluckt (ADR 0014).
-type MirrorRunOutcome =
-    | MirrorRunSucceeded of MirrorRunSummary
-    | MirrorRunFailed of message: string
-
-/// Der zuletzt gelaufene Spiegel-Lauf: Zeitpunkt und Ergebnis.
-type MirrorRunStatus = {
-    RanAt: DateTime
-    Outcome: MirrorRunOutcome
-}
-
-// ============================================
 // Kassenbuch-Sichten (ledger-q5w9c)
 // ============================================
 // Die Lesemodelle der Kassenbuch-Seite. Bewusst eigene, flache Formen statt der

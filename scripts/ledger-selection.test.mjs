@@ -88,15 +88,6 @@ async function openLedger(viewport, hasTouch, setup) {
       }),
     });
   });
-  await page.route("**/api/LedgerApi/getLastMirrorRun", (route) =>
-    route.fulfill({
-      contentType: "application/json",
-      body: JSON.stringify({
-        RanAt: new Date().toISOString(),
-        Outcome: { MirrorRunSucceeded: { NewEntries: 0, ChangedEntries: 0, DeletedEntries: 0, ServerKnowledge: 1 } },
-      }),
-    })
-  );
 
   if (setup) await setup(page);
 

@@ -309,10 +309,6 @@ let private rows : Row list = [
         Expect.isLessThanOrEqual (syncApi.getSyncHistory -1 |> run |> List.length) 1 "höchstens einer" }
 
     // ---------------- LedgerApi ----------------
-    { Endpoint = "LedgerApi.mirrorYnabBudget"; Case = "ohne Token Fehler"
-      Run = fun () -> ledgerApi.mirrorYnabBudget () |> run |> expectError "Spiegeln" }
-    { Endpoint = "LedgerApi.getLastMirrorRun"; Case = "schwach: Abfrage ohne Absturz"
-      Run = fun () -> ledgerApi.getLastMirrorRun () |> run |> ignore }
     { Endpoint = "LedgerApi.getLedgerAccounts"; Case = "schwach: Abfrage ohne Absturz"
       Run = fun () -> ledgerApi.getLedgerAccounts () |> run |> ignore }
     { Endpoint = "LedgerApi.getLedgerEntriesForAccount"; Case = "unbekanntes Konto: leere Liste"

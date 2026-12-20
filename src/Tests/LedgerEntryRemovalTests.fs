@@ -284,7 +284,7 @@ let refusalTests =
             let entryId = seedRemoved [ EntryDeletionObservedInYnab ]
             let category () = setEntryCategory at None None entryId None |> run |> Result.map ignore
             let transfer () =
-                setEntryTransfer at None ignore entryId (YnabAccountId (Guid.NewGuid())) |> run |> Result.map ignore
+                setEntryTransfer at None entryId (YnabAccountId (Guid.NewGuid())) |> run |> Result.map ignore
             for label, call in [ "Kategorie", category; "Übertrag", transfer ] do
                 Expect.equal (call ()) (Error "Die Buchung ist in YNAB gelöscht") $"{label} vor dem Umschalten"
                 withWithoutYnab (fun () ->
@@ -313,7 +313,7 @@ let refusalTests =
             let push : EntryPush = fun _ -> async { pushed.Value <- pushed.Value + 1; return Ok "ynab-neu-k2p9w" }
             let noMirror () = async { return Error "kein Spiegel im Test" }
             let retryPush () =
-                retryPushToYnab at Ledger.Persistence.loadEntryOrigin noMirror push ignore entryId |> run |> Result.map ignore
+                retryPushToYnab at push entryId |> run |> Result.map ignore
             let retryAmount () = retryAmountWriteBack at None None entryId |> run |> Result.map ignore
             Expect.equal (retryPush ()) (Error "Die Buchung ist in YNAB gelöscht") "Buchung, vor dem Umschalten"
             Expect.equal (retryAmount ()) (Error "In YNAB gelöscht, der Betrag lässt sich nicht ändern") "Betrag, vor dem Umschalten"

@@ -78,26 +78,13 @@ let private firstTestDay = DateTime(2030, 1, 1, 0, 0, 0, DateTimeKind.Utc)
 let private nextTestDay () =
     firstTestDay.AddDays(float (Interlocked.Increment(&lastTestDay) * testDayStride))
 
-/// Eine Testumgebung mit zählbarem Push und verstellbarer Uhr. Die Uhr startet um 10:00 UTC
-/// am eigenen Tag D (in Berlin derselbe Kalendertag).
-/// `ynabTarget = false` (ledger-c9j4q, ADR 0112 Punkt 7): die Einstellungen tragen weder Token noch Budget, mit
-/// `blankYnabSettings` beide nur aus Leerzeichen. Push und Spiegel-Auslöser werfen dann, damit ein Aufruf ohne Ziel
-/// den Commit sichtbar scheitern lässt; gezählt wird er trotzdem. `withoutYnab` (ynab-sync-t62zr) setzt zu Token und
-/// Budget den Schalter „ohne YNAB“: dann gibt es ebenso kein Ziel, Push und Spiegel werfen.
-type private Env(?pushResult: Async<YnabResult<string>>, ?target: Result<BotTarget, string>, ?token': string option, ?delayMs: int, ?rateLimit: int, ?addCashExpense, ?ynabTarget: bool, ?blankYnabSettings: bool, ?withoutYnab: bool) =
-    let switchedOff = defaultArg withoutYnab false
-    let hasYnabTarget = defaultArg ynabTarget true && not switchedOff
-    let ynabSetting (key: string) : string option =
-        match hasYnabTarget || switchedOff, defaultArg blankYnabSettings false, key with
-        | _, _, Server.YnabTarget.WithoutYnabSettingKey when switchedOff -> Some "2027-01-20T08:00:00Z"
-        | true, _, Server.YnabTarget.TokenSettingKey -> Some "ynab-token-kuenstlich"
-        | true, _, Server.YnabTarget.BudgetSettingKey -> Some "budget-kuenstlich"
-        | false, true, (Server.YnabTarget.TokenSettingKey | Server.YnabTarget.BudgetSettingKey) -> Some "   "
-        | _ -> None
-    let mutable mirrors = 0
+/// Eine Testumgebung mit verstellbarer Uhr. Die Uhr startet um 10:00 UTC am eigenen Tag D (in Berlin derselbe
+/// Kalendertag). `Bookings` zählt Bobs gespeicherte Buchungen im Fenster dieser Umgebung (D-1 bis D+2); `delayMs`
+/// verzögert jede Buchung nach dem Schreiben, damit Wettläufe unter `bookingGate` sichtbar werden. Bob bucht seit
+/// ledger-wy10y nur ins Kassenbuch, ohne Push (ADR 0119 Punkt 5).
+type private Env(?target: Result<BotTarget, string>, ?token': string option, ?delayMs: int, ?rateLimit: int, ?addCashExpense) =
     let day = nextTestDay ()
     let mutable now = day.AddHours 10.0
-    let mutable pushes = 0
     let mutable categoryLoads = 0
     let mutable list : Result<CategoryList.CategoryList, string> = Ok bbList
     let mutable layout : Result<Shared.Budgeting.CategoryLayout, string> = Ok Shared.Budgeting.emptyCategoryLayout
@@ -117,9 +104,11 @@ type private Env(?pushResult: Async<YnabResult<string>>, ?target: Result<BotTarg
         now <- day.AddDays(float offsetDays).AddHours(float hour).AddMinutes(float minute)
     /// D plus `offsetDays` als Buchungsdatum im Format der Bot-Schnittstelle.
     member _.DateText(offsetDays: int) = day.AddDays(float offsetDays).ToString("yyyy-MM-dd")
-    member _.Pushes = pushes
-    /// Wie oft der Spiegel-Auslöser lief (ledger-c9j4q).
-    member _.Mirrors = mirrors
+    /// Bobs gespeicherte Buchungen im Fenster dieser Umgebung, gelesen wie die Tagesgrenze (aus `events`).
+    member _.Bookings : int =
+        Ledger.Persistence.loadBobBookedAmountsBetween (day.AddDays -1.0) (day.AddDays 3.0)
+        |> Async.RunSynchronously
+        |> List.length
     member val Deps : BotDeps =
         { Token = fun () -> defaultArg token' (Some token)
           MaxAmountEur = fun () -> Server.ServerConfig.Default
@@ -138,24 +127,15 @@ type private Env(?pushResult: Async<YnabResult<string>>, ?target: Result<BotTarg
                 async.Return (
                     defaultArg target (Ok { LedgerAccountId = accountId; YnabAccountId = ynabAccountId; AccountName = "Bar" })
                 )
-          Setting = fun key -> async.Return (ynabSetting key)
-          Push =
-            fun _ _ ->
+          AddCashExpense =
+            fun actor now entryId push input ->
                 async {
-                    Interlocked.Increment(&pushes) |> ignore
-                    if not hasYnabTarget then failwith "ohne YNAB-Ziel darf kein Push laufen"
+                    let! result = (defaultArg addCashExpense Ledger.CommandHandlers.addCashExpense) actor now entryId push input
                     match delayMs with
                     | Some ms -> do! Async.Sleep ms
                     | None -> ()
-                    match pushResult with
-                    | Some r -> return! r
-                    | None -> return Ok $"ynab-{Guid.NewGuid()}"
+                    return result
                 }
-          AddCashExpense = defaultArg addCashExpense Ledger.CommandHandlers.addCashExpense
-          TriggerMirror =
-            fun () ->
-                Interlocked.Increment(&mirrors) |> ignore
-                if not hasYnabTarget then failwith "ohne YNAB-Ziel darf kein Spiegel laufen"
           Store = BotPreviewStore()
           Limiter = BotRateLimiter(defaultArg rateLimit 100000, rateLimitWindow) }
 
@@ -214,14 +194,14 @@ type private FaultPoint =
 /// echte `addCashExpense` bucht. Steht für einen DB-Fehler mitten im Commit.
 let private failingOnce (point: FaultPoint) =
     let calls = ref 0
-    fun (actor: Actor) (now: DateTime) (entryId: EntryId) (push: (unit -> Async<YnabResult<string>>) option) (trigger: unit -> unit) (input: Ledger.CommandHandlers.CashExpenseInput) ->
+    fun (actor: Actor) (now: DateTime) (entryId: EntryId) (push: (unit -> Async<YnabResult<string>>) option) (input: Ledger.CommandHandlers.CashExpenseInput) ->
         async {
             let first = Interlocked.Increment(&calls.contents) = 1
             match point with
             | BeforeWrite when first -> return failwith "Datenbank nicht erreichbar"
-            | BeforeWrite -> return! Ledger.CommandHandlers.addCashExpense actor now entryId push trigger input
+            | BeforeWrite -> return! Ledger.CommandHandlers.addCashExpense actor now entryId push input
             | AfterWrite ->
-                let! result = Ledger.CommandHandlers.addCashExpense actor now entryId push trigger input
+                let! result = Ledger.CommandHandlers.addCashExpense actor now entryId push input
                 if first then failwith "Datenbank nach dem Schreiben nicht erreichbar"
                 return result
         }
@@ -303,15 +283,10 @@ let botApiTests =
 
         // ledger-b3q6w (ADR 0111 Punkt 6): Bob las seine Kategorien aus YNAB, ohne YNAB scheiterten Liste, Vorschau und
         // Commit. Jetzt liest er BBs Kategorienliste je Anfrage.
-        // ledger-c9j4q (ADR 0112 Punkt 7): ohne YNAB-Ziel pushte der Commit trotzdem, scheiterte mit 401 und schrieb
-        // `EntryPushToYnabFailed`; Bob las „YNAB-Token ungültig (HTTP 401)“. Jetzt bucht er nur ins Kassenbuch. Push und
-        // Spiegel-Auslöser werfen in dieser Umgebung: ein Aufruf ergäbe 500 statt 200.
-        testCase "ohne YNAB-Ziel liefern Liste und Vorschau BBs Kategorien, der Commit bucht ohne Push und meldet pushed_to_ynab false ohne push_error" <| fun () ->
-            // ynab-sync-t62zr: mit Token, Budget und dem Schalter „ohne YNAB“ dasselbe.
-            for label, newEnv in
-                [ "ohne Token und Budget", (fun () -> Env(ynabTarget = false))
-                  "Token und Budget nur Leerzeichen", (fun () -> Env(ynabTarget = false, blankYnabSettings = true))
-                  "Token und Budget gesetzt, ohne YNAB", (fun () -> Env(withoutYnab = true)) ] do
+        // ledger-c9j4q (ADR 0112 Punkt 7), ledger-wy10y (ADR 0119 Punkt 5): Bob bucht nur ins Kassenbuch, der Vertrag
+        // behält `pushed_to_ynab` (immer false) und `push_error` (immer null).
+        testCase "Liste und Vorschau liefern BBs Kategorien, der Commit bucht ohne Push und meldet pushed_to_ynab false ohne push_error" <| fun () ->
+            for label, newEnv in [ "Bob", (fun () -> Env()) ] do
                 let env : Env = newEnv ()
                 let status, json = call env.Deps "GET" "/bot/categories" bearer ""
                 Expect.equal status 200 $"{label}: Liste"
@@ -332,8 +307,7 @@ let botApiTests =
                 Expect.equal (str committed "entry_id") (bookedId.ToString()) $"{label}: entry_id der Buchung"
                 let recorded = loadEventsForEntry entry.Id |> Async.RunSynchronously
                 Expect.equal (recorded |> List.map (fun r -> r.EventType, r.Event.Actor)) [ "CashExpenseAdded", Bob ] $"{label}: nur CashExpenseAdded mit Actor Bob"
-                Expect.equal env.Pushes 0 $"{label}: kein Push"
-                Expect.equal env.Mirrors 0 $"{label}: kein Spiegel"
+                Expect.equal env.Bookings 1 $"{label}: eine Buchung"
                 // Liste 1, Vorschau 1, Commit 2 (vor dem Start und unter der Sperre): je Anfrage gelesen, kein Cache.
                 Expect.equal env.CategoryLoads 4 $"{label}: BBs Liste je Anfrage gelesen"
                 // Derselbe Commit noch einmal: dieselbe Antwort, keine zweite Buchung.
@@ -341,12 +315,12 @@ let botApiTests =
                 Expect.equal againStatus 200 $"{label}: Wiederholung 200"
                 Expect.equal (again.Value.GetRawText()) (committed.Value.GetRawText()) $"{label}: dieselbe Antwort"
                 Expect.equal (entriesFor payee).Length 1 $"{label}: keine zweite Buchung"
-                Expect.equal env.Pushes 0 $"{label}: auch bei der Wiederholung kein Push"
+                Expect.equal env.Bookings 1 $"{label}: auch bei der Wiederholung eine Buchung"
 
         // ledger-c9j4q: Steht die Buchung ohne YNAB-Ziel schon im Kassenbuch (Ausnahme nach dem Schreiben), meldete die
         // Wiederholung `unknownPushStateText`, obwohl ohne Ziel nichts offen ist.
-        testCase "ohne YNAB-Ziel und Ausnahme nach dem Buchen: der erneute Commit meldet dieselbe Buchung mit pushed_to_ynab false ohne push_error" <| fun () ->
-            let env = Env(ynabTarget = false, addCashExpense = failingOnce AfterWrite)
+        testCase "Ausnahme nach dem Buchen: der erneute Commit meldet dieselbe Buchung mit pushed_to_ynab false ohne push_error" <| fun () ->
+            let env = Env(addCashExpense = failingOnce AfterWrite)
             let payee = uniquePayee ()
             let id = preview env.Deps payee "8" "outflow"
             Expect.equal (fst (commit env.Deps id)) 500 "erster Aufruf scheitert nach dem Schreiben"
@@ -358,36 +332,7 @@ let botApiTests =
             Expect.isFalse (json.Value.GetProperty("pushed_to_ynab").GetBoolean()) "nicht in YNAB"
             Expect.equal (json.Value.GetProperty("push_error").ValueKind) JsonValueKind.Null "kein push_error, nicht der unbekannte Stand"
             Expect.equal (entriesFor payee).Length 1 "keine zweite Buchung"
-            Expect.equal env.Pushes 0 "kein YNAB-Aufruf"
-            Expect.equal env.Mirrors 0 "kein Spiegel"
-
-        // ledger-c9j4q: eine ohne YNAB-Ziel gebuchte Buchung zählt in Tagessumme und Tageszahl wie jede andere (ADR 0068).
-        testCase "ohne YNAB-Ziel gilt die Tagesgrenze: nach 500 Euro lehnen Vorschau und Commit mit 422 ab, ohne Buchung" <| fun () ->
-            let env = Env(ynabTarget = false)
-            let latePayee = uniquePayee ()
-            let late = preview env.Deps latePayee "1" "outflow"
-            Expect.equal (fst (commit env.Deps (preview env.Deps (uniquePayee ()) "500" "outflow"))) 200 "500 Euro ohne Ziel gebucht"
-            let previewStatus, previewJson = previewOn env.Deps (env.DateText 0) "1" "outflow"
-            Expect.equal previewStatus 422 "Vorschau über der Tagessumme"
-            Expect.equal (str previewJson "error") "daily_limit_reached" "Code der Vorschau"
-            let status, json = commit env.Deps late
-            Expect.equal status 422 "Commit über der Tagessumme"
-            Expect.equal (str json "error") "daily_limit_reached" "Code des Commits"
-            Expect.isEmpty (entriesFor latePayee) "keine Buchung"
-            Expect.equal env.Pushes 0 "kein Push"
-
-        testCase "ohne YNAB-Ziel gilt die Tagesgrenze: nach 10 Commits lehnen die 11. Vorschau und der 11. Commit mit 422 ab" <| fun () ->
-            let env = Env(ynabTarget = false)
-            let pending = [ for _ in 1..11 -> preview env.Deps (uniquePayee ()) "1" "outflow" ]
-            for id in pending |> List.take 10 do
-                Expect.equal (fst (commit env.Deps id)) 200 "ohne Ziel gebucht"
-            let status, json = commit env.Deps (List.last pending)
-            Expect.equal status 422 "11. Commit abgelehnt"
-            Expect.equal (str json "error") "daily_limit_reached" "Code"
-            let previewStatus, previewJson = previewOn env.Deps (env.DateText 0) "1" "outflow"
-            Expect.equal previewStatus 422 "11. Vorschau abgelehnt"
-            Expect.equal (str previewJson "error") "daily_limit_reached" "Code der Vorschau"
-            Expect.equal env.Pushes 0 "kein Push"
+            Expect.equal env.Bookings 1 "eine Buchung"
 
         // ledger-b3q6w: Ist BBs Kategorienliste nicht lesbar, sperren Liste, Vorschau und Commit wie beim Kategorie-Zustand
         // (503), statt wie früher bei YNAB 502 `ynab_unavailable` mit dem Grund im Rumpf.
@@ -414,7 +359,7 @@ let botApiTests =
                 Expect.equal deps.Store.Count before $"{label}: keine neue Vorschau"
                 Expect.isFalse (deps.Store.HasCommitStarted id) $"{label}: kein Commit begonnen"
             Expect.isEmpty (entriesFor payee) "keine Buchung"
-            Expect.equal env.Pushes 0 "kein Push"
+            Expect.equal env.Bookings 0 "keine Buchung"
             Expect.equal (fst (commit env.Deps id)) 200 "wieder lesbar: derselbe Commit bucht"
             Expect.equal (entriesFor payee |> List.length) 1 "eine Buchung"
 
@@ -490,7 +435,7 @@ let botApiTests =
             Expect.isFalse (json.Value.GetRawText().Contains "50,00") "kein Rohwert in der Antwort"
             Expect.equal env.CategoryLoads 0 "keine Kategorien von YNAB geladen"
             Expect.equal deps.Store.Count 0 "keine Vorschau gespeichert"
-            Expect.equal env.Pushes 0 "nichts an YNAB"
+            Expect.equal env.Bookings 0 "keine Buchung"
             Expect.isEmpty (entriesFor payee) "nichts im Kassenbuch"
 
         testCase "gesperrter Deckel: Commit einer offenen Vorschau wird mit Grund abgelehnt, ohne Push und ohne Ereignis" <| fun () ->
@@ -503,7 +448,7 @@ let botApiTests =
             Expect.equal (str json "message") "Bot gesperrt: BOT_MAX_AMOUNT_EUR ist ungültig" "Grund"
             Expect.isFalse (json.Value.GetRawText().Contains "abc") "kein Rohwert in der Antwort"
             Expect.isFalse (blocked.Store.HasCommitStarted id) "kein Commit gestartet"
-            Expect.equal env.Pushes 0 "nichts an YNAB"
+            Expect.equal env.Bookings 0 "keine Buchung"
             Expect.isEmpty (entriesFor payee) "kein Ereignis im Kassenbuch"
 
         testCase "gesperrter Deckel: ohne gültiges Token bleibt es bei 401, mit Token sperrt jede Route" <| fun () ->
@@ -595,7 +540,7 @@ let botApiTests =
             Expect.equal (str json "memo") "Test" "Memo"
             Expect.equal (str json "expires_at") $"{env.DateText 0}T10:15:00Z" "15 Minuten"
             Expect.isEmpty (entriesFor payee) "nichts im Kassenbuch"
-            Expect.equal env.Pushes 0 "nichts an YNAB"
+            Expect.equal env.Bookings 0 "keine Buchung"
 
         testCase "Betrag über der Obergrenze, 0 und negativ werden mit 422 abgelehnt, 500 Euro geht" <| fun () ->
             let env = Env()
@@ -648,7 +593,7 @@ let botApiTests =
             env.Now <- env.Now.AddMinutes 15.0
             Expect.equal (fst (commit env.Deps id)) 410 "genau 15 Minuten: abgelaufen"
             Expect.isEmpty (entriesFor payee) "nichts gebucht"
-            Expect.equal env.Pushes 0 "nichts gepusht"
+            Expect.equal env.Bookings 0 "keine Buchung"
 
         testCase "Commit bucht die Vorschau mit Actor Bob, 50 Euro Ausgabe sind -50000 Milliunits" <| fun () ->
             let env = Env()
@@ -657,17 +602,17 @@ let botApiTests =
             let status, json = commit env.Deps id
             Expect.equal status 200 "200"
             Expect.equal (str json "status") "booked" "gebucht"
-            Expect.isTrue (json.Value.GetProperty("pushed_to_ynab").GetBoolean()) "gepusht"
+            Expect.isFalse (json.Value.GetProperty("pushed_to_ynab").GetBoolean()) "nicht gepusht"
             let entry = entriesFor payee |> List.exactlyOne
             Expect.equal entry.Amount { Amount = -50m; Currency = "EUR" } "-50,00 EUR"
             Expect.equal (entry.Category |> Option.map (fun c -> c.CategoryName)) (Some "Haushaltshilfe") "Kategorie"
             Expect.equal entry.Memo (Some "Test") "Memo"
-            Expect.isTrue entry.LinkedToYnab "verknüpft"
+            Expect.isFalse entry.LinkedToYnab "nicht verknüpft"
             let recorded = loadEventsForEntry entry.Id |> Async.RunSynchronously
-            Expect.equal (recorded |> List.map (fun r -> r.EventType)) [ "CashExpenseAdded"; "EntryLinkedToYnab" ] "Ereignisse"
-            Expect.equal (recorded |> List.map (fun r -> r.Event.Actor)) [ Bob; Bob ] "Herkunft Bob nach dem Laden aus der Datenbank"
+            Expect.equal (recorded |> List.map (fun r -> r.EventType)) [ "CashExpenseAdded" ] "Ereignisse"
+            Expect.equal (recorded |> List.map (fun r -> r.Event.Actor)) [ Bob ] "Herkunft Bob nach dem Laden aus der Datenbank"
             Expect.equal (Ledger.QueryHandlers.ReadModel.originOf recorded.Head.Event.Actor) AddedByBob "Herkunft sichtbar"
-            Expect.equal env.Pushes 1 "ein Push"
+            Expect.equal env.Bookings 1 "eine Buchung"
 
         testCase "eine Einnahme (inflow) wird positiv gebucht: 25 Euro sind +25000 Milliunits" <| fun () ->
             let env = Env()
@@ -684,7 +629,7 @@ let botApiTests =
             Expect.equal status 200 "zweiter Aufruf 200"
             Expect.equal (str second "entry_id") (str first "entry_id") "dieselbe Buchung"
             Expect.equal (entriesFor payee).Length 1 "genau eine Buchung"
-            Expect.equal env.Pushes 1 "genau ein Push"
+            Expect.equal env.Bookings 1 "genau eine Buchung"
             // Auch nach Ablauf der Gültigkeit liefert ein Wiederholungsaufruf das erste Ergebnis.
             env.Now <- env.Now.AddHours 2.0
             let status3, third = commit env.Deps id
@@ -701,65 +646,7 @@ let botApiTests =
             Expect.isTrue (results |> List.forall (fun (s, _) -> s = 200)) "alle 200"
             Expect.equal (results |> List.map (fun (_, j) -> str j "entry_id") |> List.distinct |> List.length) 1 "dieselbe entry_id"
             Expect.equal (entriesFor payee).Length 1 "genau eine Buchung"
-            Expect.equal env.Pushes 1 "genau ein Push"
-
-        testCase "Push-Fehlschlag: Buchung steht, EntryPushToYnabFailed mit Actor Bob, die Antwort meldet ihn mit der entry_id der Buchung" <| fun () ->
-            let env = Env(pushResult = async.Return (Error (YnabError.NetworkError "Timeout")))
-            let payee = uniquePayee ()
-            let id = preview env.Deps payee "9" "outflow"
-            let status, json = commit env.Deps id
-            Expect.equal status 200 "Buchung steht"
-            Expect.isFalse (json.Value.GetProperty("pushed_to_ynab").GetBoolean()) "nicht in YNAB"
-            Expect.stringContains (str json "push_error") "Netzwerk" "Grund"
-            let entry = entriesFor payee |> List.exactlyOne
-            // ledger-z71ka: vorher kam `entry_id: null`, Bob hielt die Buchung für nicht gebucht
-            // und legte eine neue Vorschau an (Doppelbuchung).
-            let (EntryId bookedId) = entry.Id
-            Expect.equal (str json "entry_id") (bookedId.ToString()) "entry_id der gespeicherten Buchung"
-            Expect.isSome entry.PushToYnabFailure "Fehlschlag im Zustand"
-            let recorded = loadEventsForEntry entry.Id |> Async.RunSynchronously
-            Expect.equal (recorded |> List.map (fun r -> r.EventType)) [ "CashExpenseAdded"; "EntryPushToYnabFailed" ] "Ereignisse"
-            Expect.equal (recorded |> List.map (fun r -> r.Event.Actor)) [ Bob; Bob ] "Actor Bob"
-            let _, again = commit env.Deps id
-            Expect.equal (str again "push_error") (str json "push_error") "Wiederholung liefert das erste Ergebnis"
-            Expect.equal (str again "entry_id") (str json "entry_id") "Wiederholung nennt dieselbe entry_id"
-            Expect.equal (entriesFor payee).Length 1 "keine zweite Buchung"
-            Expect.equal env.Pushes 1 "kein zweiter Push"
-
-        // ledger-ay81j: Bob-Buchungen gehen ohne import_id, ein 409 entsteht nicht mehr. Geht die Antwort verloren,
-        // meldet der Commit `pushed_to_ynab: false` mit `push_error`, eine Wiederholung des Commits pusht nicht noch
-        // einmal, und die Buchung zählt einmal zur Tagessumme. Dass der Spiegel sie danach verknüpft, prüft
-        // LedgerCashBookingTests (verlorene Antwort).
-        testCase "verlorene Antwort: push_error, eine Buchung, zählt einmal, kein zweiter Push" <| fun () ->
-            let env = Env(pushResult = async.Return (Error (YnabError.NetworkError "Zeitüberschreitung")))
-            let payee = uniquePayee ()
-            let id = preview env.Deps payee "1" "outflow"
-            let status, json = commit env.Deps id
-            Expect.equal status 200 "Buchung steht"
-            Expect.isFalse (json.Value.GetProperty("pushed_to_ynab").GetBoolean()) "nicht als angekommen gemeldet"
-            Expect.stringContains (str json "push_error") "Netzwerk" "Grund"
-            let _, again = commit env.Deps id
-            Expect.equal (str again "entry_id") (str json "entry_id") "derselbe Commit, dieselbe Buchung"
-            Expect.equal (entriesFor payee).Length 1 "keine zweite Buchung"
-            Expect.equal env.Pushes 1 "kein zweiter Push"
-            // Tagesnutzung: die Buchung zählt genau einmal, mit 1 Euro Summe.
-            Expect.equal (fst (previewOn env.Deps (todayText env.Deps) "499" "outflow")) 200 "499 Euro passen noch"
-            Expect.equal (fst (previewOn env.Deps (todayText env.Deps) "499.01" "outflow")) 422 "die Summe zählt den einen Euro"
-
-        // infrastructure-vp308: bei 400 hängte `createTransactionWithFlag` YNABs Antwortrumpf an den Fehler,
-        // Bob bekam ihn als `push_error`, das Kassenbuch als Grund von `EntryPushToYnabFailed`. Der Fake
-        // läuft über die echte Abbildung `interpretCreateTransactionResponse`. Der Marker ist erfunden.
-        testCase "GIVEN YNAB lehnt die Buchung mit 400 ab WHEN Bob committet THEN ist push_error ein fester Satz ohne Rumpf" <| fun () ->
-            let rejected = async { return Server.YnabClient.interpretCreateTransactionResponse 400 "{\"error\":{\"detail\":\"marker-vp308\"}}" }
-            let env = Env(pushResult = rejected)
-            let payee = uniquePayee ()
-            let id = preview env.Deps payee "9" "outflow"
-            let status, json = commit env.Deps id
-            Expect.equal status 200 "Buchung steht"
-            Expect.isFalse (json.Value.GetProperty("pushed_to_ynab").GetBoolean()) "nicht in YNAB"
-            Expect.equal (str json "push_error") "YNAB hat abgelehnt: Buchung ungültig (HTTP 400)" "fester Satz"
-            let entry = entriesFor payee |> List.exactlyOne
-            Expect.equal entry.PushToYnabFailure.Value.Reason "YNAB hat abgelehnt: Buchung ungültig (HTTP 400)" "Grund im Kassenbuch"
+            Expect.equal env.Bookings 1 "genau eine Buchung"
 
         // ---- Ausnahme in Vorschau und Kategorien (ledger-nt03p) ----
         // Bestandsreview ledger 2026-12-05, Gruppe G3: `previewHandler` und `categoriesHandler` fingen keine
@@ -823,24 +710,9 @@ let botApiTests =
             let entry = entriesFor payee |> List.exactlyOne
             let (EntryId bookedId) = entry.Id
             Expect.equal (str again "entry_id") (bookedId.ToString()) "entry_id der gespeicherten Buchung"
-            Expect.isTrue (again.Value.GetProperty("pushed_to_ynab").GetBoolean()) "Verknüpfung aus dem Stream"
+            Expect.isFalse (again.Value.GetProperty("pushed_to_ynab").GetBoolean()) "nicht gepusht"
             Expect.equal (again.Value.GetProperty("push_error").ValueKind) JsonValueKind.Null "kein Push-Fehler"
-            Expect.equal env.Pushes 1 "kein zweiter Push"
-
-        testCase "Ausnahme nach dem Buchen mit gescheitertem Push: der erneute Commit meldet den Push-Fehler aus dem Stream" <| fun () ->
-            let env =
-                Env(pushResult = async.Return (Error (YnabError.NetworkError "Timeout")), addCashExpense = failingOnce AfterWrite)
-            let payee = uniquePayee ()
-            let id = preview env.Deps payee "6" "outflow"
-            Expect.equal (fst (commit env.Deps id)) 500 "erster Aufruf scheitert"
-            let status, json = commit env.Deps id
-            Expect.equal status 200 "Wiederholung 200"
-            let entry = entriesFor payee |> List.exactlyOne
-            let (EntryId bookedId) = entry.Id
-            Expect.equal (str json "entry_id") (bookedId.ToString()) "entry_id der gespeicherten Buchung"
-            Expect.isFalse (json.Value.GetProperty("pushed_to_ynab").GetBoolean()) "nicht in YNAB"
-            Expect.stringContains (str json "push_error") "Netzwerk" "Grund aus EntryPushToYnabFailed"
-            Expect.equal env.Pushes 1 "kein zweiter Push"
+            Expect.equal env.Bookings 1 "keine zweite Buchung"
 
         testCase "Ausnahme vor dem Buchen: der erneute Commit bucht genau einmal und liefert 200" <| fun () ->
             let env = Env(addCashExpense = failingOnce BeforeWrite)
@@ -854,11 +726,11 @@ let botApiTests =
             let entry = entriesFor payee |> List.exactlyOne
             let (EntryId bookedId) = entry.Id
             Expect.equal (str json "entry_id") (bookedId.ToString()) "entry_id der Buchung"
-            Expect.equal (loadEventsForEntry entry.Id |> Async.RunSynchronously |> List.map (fun r -> r.Event.Actor)) [ Bob; Bob ] "Actor Bob"
+            Expect.equal (loadEventsForEntry entry.Id |> Async.RunSynchronously |> List.map (fun r -> r.Event.Actor)) [ Bob ] "Actor Bob"
             let _, third = commit env.Deps id
             Expect.equal (str third "entry_id") (str json "entry_id") "danach idempotent"
             Expect.equal (entriesFor payee).Length 1 "genau eine Buchung"
-            Expect.equal env.Pushes 1 "ein Push"
+            Expect.equal env.Bookings 1 "eine Buchung"
 
         testCase "zehn gleichzeitige Wiederholungen nach einer Ausnahme buchen nur einmal" <| fun () ->
             let env = Env(delayMs = 150, addCashExpense = failingOnce BeforeWrite)
@@ -871,7 +743,7 @@ let botApiTests =
             Expect.isTrue (results |> List.forall (fun (s, _) -> s = 200)) "alle 200"
             Expect.equal (results |> List.map (fun (_, j) -> str j "entry_id") |> List.distinct |> List.length) 1 "dieselbe entry_id"
             Expect.equal (entriesFor payee).Length 1 "genau eine Buchung"
-            Expect.equal env.Pushes 1 "genau ein Push"
+            Expect.equal env.Bookings 1 "genau eine Buchung"
 
         testCase "die erneute Buchung nach einer Ausnahme hält die Tagesgrenze ein: inzwischen erreicht ergibt 422 und bucht nicht" <| fun () ->
             let env = Env(addCashExpense = failingOnce BeforeWrite)
@@ -883,7 +755,7 @@ let botApiTests =
             Expect.equal status 422 "300 plus 300 über 500"
             Expect.equal (str json "error") "daily_limit_reached" "Code"
             Expect.isEmpty (entriesFor payee) "nicht gebucht"
-            Expect.equal env.Pushes 1 "nur der Push der anderen Vorschau"
+            Expect.equal env.Bookings 1 "nur die Buchung der anderen Vorschau"
 
         testCase "die erneute Buchung nach einer Ausnahme nach dem Schreiben meldet die Buchung, auch wenn die Tagesgrenze inzwischen erreicht ist" <| fun () ->
             // Die Buchung von A steht schon im Kassenbuch und zählt zur Tagessumme. Prüfte die
@@ -900,29 +772,7 @@ let botApiTests =
             let entry = entriesFor payee |> List.exactlyOne
             let (EntryId bookedId) = entry.Id
             Expect.equal (str json "entry_id") (bookedId.ToString()) "entry_id von A"
-            Expect.equal env.Pushes 2 "je ein Push für A und B, kein zweiter für A"
-
-        testCase "steht die Buchung ohne Verknüpfung und ohne Push-Fehlschlag da, meldet die Wiederholung den Push-Zustand als unbekannt" <| fun () ->
-            // Wirft der Push selbst (oder das Schreiben der Verknüpfung nach einem gelungenen
-            // Push), steht nur `CashExpenseAdded` im Stream. Vorher meldete die Wiederholung
-            // `pushed_to_ynab: false` mit `push_error: null`, als wäre nichts schiefgegangen
-            // (ledger-z71ka, Review).
-            let env = Env(pushResult = async { return failwith "Verbindung abgebrochen" })
-            let payee = uniquePayee ()
-            let id = preview env.Deps payee "2" "outflow"
-            Expect.equal (fst (commit env.Deps id)) 500 "erster Aufruf scheitert im Push"
-            let entry = entriesFor payee |> List.exactlyOne
-            Expect.equal
-                (loadEventsForEntry entry.Id |> Async.RunSynchronously |> List.map (fun r -> r.EventType))
-                [ "CashExpenseAdded" ]
-                "weder Verknüpfung noch Push-Fehlschlag"
-            let status, json = commit env.Deps id
-            Expect.equal status 200 "Wiederholung 200"
-            let (EntryId bookedId) = entry.Id
-            Expect.equal (str json "entry_id") (bookedId.ToString()) "entry_id der Buchung"
-            Expect.isFalse (json.Value.GetProperty("pushed_to_ynab").GetBoolean()) "nicht als gepusht gemeldet"
-            Expect.equal (str json "push_error") unknownPushStateText "Push-Zustand unbekannt"
-            Expect.equal env.Pushes 1 "kein zweiter Push"
+            Expect.equal env.Bookings 2 "je eine Buchung für A und B, keine zweite für A"
 
         testCase "die echte Umgebung bucht über addCashExpense ins Kassenbuch" <| fun () ->
             // Belegt den Live-Port `AddCashExpense` in `liveDeps` (Test-Doktrin Punkt 3): ein
@@ -940,12 +790,12 @@ let botApiTests =
                 Category = None
             }
             let result =
-                live.AddCashExpense Bob (day.AddHours 10.0) entryId (Some (fun () -> async.Return (Ok $"ynab-{Guid.NewGuid()}"))) ignore input
+                live.AddCashExpense Bob (day.AddHours 10.0) entryId None input
                 |> Async.RunSynchronously
             Expect.equal result (Ok entryId) "liefert die vorab festgelegte Id"
             Expect.equal
                 (loadEventsForEntry entryId |> Async.RunSynchronously |> List.map (fun r -> r.EventType))
-                [ "CashExpenseAdded"; "EntryLinkedToYnab" ]
+                [ "CashExpenseAdded" ]
                 "unter der vorab festgelegten Id gebucht"
 
         testCase "die echte Umgebung liest BBs Kategorie-Zustand aus der Datenbank, deaktivierte Kategorie und Gruppe" <| fun () ->
@@ -1052,7 +902,7 @@ let botApiTests =
             let status, json = commit env.Deps second
             Expect.equal status 422 "zweiter abgelehnt"
             Expect.equal (str json "error") "daily_limit_reached" "Code"
-            Expect.equal env.Pushes 1 "nur ein Push"
+            Expect.equal env.Bookings 1 "nur eine Buchung"
 
         testCase "gleichzeitige Commits verschiedener Vorschauen buchen höchstens bis zur Grenze" <| fun () ->
             let env = Env(delayMs = 50)
@@ -1063,7 +913,7 @@ let botApiTests =
                 |> List.map (fun t -> t.GetAwaiter().GetResult())
             Expect.equal (results |> List.filter (fun (s, _) -> s = 200) |> List.length) 3 "genau drei mal 150 Euro passen"
             Expect.equal (results |> List.filter (fun (s, _) -> s = 422) |> List.length) 3 "der Rest wird abgelehnt"
-            Expect.equal env.Pushes 3 "drei Pushes"
+            Expect.equal env.Bookings 3 "drei Buchungen"
 
         testCase "Wiederholung an der Grenze: derselbe Commit zählt nicht doppelt und liefert das erste Ergebnis" <| fun () ->
             let env = Env()
@@ -1072,7 +922,7 @@ let botApiTests =
             let status, second = commit env.Deps id
             Expect.equal status 200 "Wiederholung 200 trotz erreichter Grenze"
             Expect.equal (str second "entry_id") (str first "entry_id") "dasselbe Ergebnis"
-            Expect.equal env.Pushes 1 "ein Push"
+            Expect.equal env.Bookings 1 "eine Buchung"
 
         // Die Grenzfälle (heute, heute minus 31 Tage, morgen) stehen in BotDomainTests.fs
         // („Bot Datumsfenster“), die Sammlung mit anderen Feldfehlern in BotValidationTests.fs.
@@ -1096,7 +946,7 @@ let botApiTests =
             Expect.equal status 422 "abgelehnt"
             Expect.equal (str json "error") "date_not_allowed" "Code"
             Expect.equal (str json "message") "Das Datum darf höchstens 31 Tage zurückliegen" "Satz der Domäne"
-            Expect.equal env.Pushes 0 "kein Push"
+            Expect.equal env.Bookings 0 "keine Buchung"
             Expect.isEmpty (entriesFor payee) "keine Buchung"
 
         testCase "Commit nach Berliner Mitternacht: Datum D minus 30 Tage bucht mit einem Push" <| fun () ->
@@ -1108,7 +958,7 @@ let botApiTests =
             let status, json = commit env.Deps id
             Expect.equal status 200 "gebucht"
             Expect.equal (str json "status") "booked" "Status"
-            Expect.equal env.Pushes 1 "genau ein Push"
+            Expect.equal env.Bookings 1 "genau eine Buchung"
             Expect.equal (entriesFor payee).Length 1 "eine Buchung"
 
         testCase "Commit nach Berliner Mitternacht: eine vor Mitternacht schon gespeicherte Buchung bleibt 200, ohne zweiten Push" <| fun () ->
@@ -1123,7 +973,7 @@ let botApiTests =
             let entry = entriesFor payee |> List.exactlyOne
             let (EntryId bookedId) = entry.Id
             Expect.equal (str json "entry_id") (bookedId.ToString()) "dieselbe entry_id"
-            Expect.equal env.Pushes 1 "kein zweiter Push"
+            Expect.equal env.Bookings 1 "keine zweite Buchung"
 
         testCase "Commit nach Berliner Mitternacht: ohne gespeicherte Buchung vor Mitternacht ergibt der erneute Commit 422" <| fun () ->
             let env = Env(addCashExpense = failingOnce BeforeWrite)
@@ -1136,7 +986,7 @@ let botApiTests =
             Expect.equal status 422 "abgelehnt"
             Expect.equal (str json "error") "date_not_allowed" "Code"
             Expect.isEmpty (entriesFor payee) "keine Buchung"
-            Expect.equal env.Pushes 0 "kein Push"
+            Expect.equal env.Bookings 0 "keine Buchung"
 
         // ---- In BB deaktivierte Kategorien (ledger-xeza9, ADR 0097 Nachtrag 2026-12-06) ----
         // Bug: Bob bekam in BB wirksam deaktivierte Kategorien (selbst oder über die Gruppe) in `GET /bot/categories`
@@ -1189,7 +1039,7 @@ let botApiTests =
                     "Die Kategorie 'Haushaltshilfe' ist in BB deaktiviert, bitte eine neue Vorschau anlegen"
                     "Satz"
             Expect.isEmpty (entriesFor payee) "keine Buchung"
-            Expect.equal env.Pushes 0 "kein Push"
+            Expect.equal env.Bookings 0 "keine Buchung"
 
         testCase "Commit nach dem Deaktivieren der Gruppe ergibt 422 category_deactivated, ohne Buchung und Push" <| fun () ->
             let env = Env()
@@ -1201,7 +1051,7 @@ let botApiTests =
             Expect.equal status 422 "abgelehnt"
             Expect.equal (str json "error") "category_deactivated" "Code"
             Expect.isEmpty (entriesFor payee) "keine Buchung"
-            Expect.equal env.Pushes 0 "kein Push"
+            Expect.equal env.Bookings 0 "keine Buchung"
 
         // Review zu ledger-xeza9: Der Commit las BBs Kategorie-Zustand nur vor `CommitOnce` und damit vor dem Warten auf
         // `bookingGate`, unter dem auch der YNAB-Push eines anderen Commits läuft. Eine in der Wartezeit deaktivierte
@@ -1224,7 +1074,7 @@ let botApiTests =
             Expect.equal status 422 "abgelehnt"
             Expect.equal (str json "error") "category_deactivated" "Code"
             Expect.isEmpty (entriesFor payee) "keine Buchung"
-            Expect.equal env.Pushes 0 "kein Push"
+            Expect.equal env.Bookings 0 "keine Buchung"
 
         // Review zu ledger-xeza9: Ist BBs Zustand unter der Sperre nicht lesbar, sperrt der Commit (503) und bucht nicht.
         // Der Versuch bleibt nicht im Slot: ein späterer Commit derselben Vorschau prüft neu.
@@ -1248,14 +1098,14 @@ let botApiTests =
             Expect.equal (str json "error") "category_state_unavailable" "Code"
             Expect.equal (str json "message") "BBs Kategorie-Zustand ist nicht lesbar, Bob kann gerade nicht buchen" "Satz"
             Expect.isEmpty (entriesFor payee) "keine Buchung"
-            Expect.equal env.Pushes 0 "kein Push"
+            Expect.equal env.Bookings 0 "keine Buchung"
             Expect.isFalse (env.Deps.Store.HasCommitStarted id) "gilt nicht als begonnen"
             let againStatus, again = commit deps id
             Expect.equal againStatus 200 "wieder lesbar: bucht"
             let entry = entriesFor payee |> List.exactlyOne
             let (EntryId bookedId) = entry.Id
             Expect.equal (str again "entry_id") (bookedId.ToString()) "entry_id der Buchung"
-            Expect.equal env.Pushes 1 "ein Push"
+            Expect.equal env.Bookings 1 "eine Buchung"
 
         testCase "nach einer 503 unter der Sperre gilt für den Commit weiter die Ablaufzeit der Vorschau: 410" <| fun () ->
             let env = Env()
@@ -1276,7 +1126,7 @@ let botApiTests =
             Expect.equal status 410 "abgelaufen"
             Expect.equal (str json "error") "preview_expired" "Code"
             Expect.isEmpty (entriesFor payee) "keine Buchung"
-            Expect.equal env.Pushes 0 "kein Push"
+            Expect.equal env.Bookings 0 "keine Buchung"
 
         // ledger-b3q6w (ADR 0097 Nachtrag 2026-12-06 Punkt 4): Der Commit nahm die Gruppe aus dem Kategorien-Cache oder
         // der Vorschau. Wechselte die Kategorie danach in eine in BB deaktivierte Gruppe, buchte er bis zu fünf Minuten
@@ -1297,7 +1147,7 @@ let botApiTests =
             Expect.equal status 422 "abgelehnt"
             Expect.equal (str json "error") "category_deactivated" "Code"
             Expect.isEmpty (entriesFor payee) "keine Buchung"
-            Expect.equal env.Pushes 0 "kein Push"
+            Expect.equal env.Bookings 0 "keine Buchung"
 
         // Review zu ledger-b3q6w: Der Commit liest BBs Kategorienliste zweimal, vor dem Start (frühes Sperren) und unter
         // `bookingGate`. Der Fake liefert beim ersten Lesen des Commits die Liste, beim zweiten (unter der Sperre) einen
@@ -1320,13 +1170,13 @@ let botApiTests =
             Expect.equal (str json "error") "category_state_unavailable" "Code"
             Expect.equal (str json "message") "BBs Kategorie-Zustand ist nicht lesbar, Bob kann gerade nicht buchen" "Satz"
             Expect.isEmpty (entriesFor payee) "keine Buchung"
-            Expect.equal env.Pushes 0 "kein Push"
+            Expect.equal env.Bookings 0 "keine Buchung"
             Expect.isFalse (env.Deps.Store.HasCommitStarted id) "gilt nicht als begonnen"
             Expect.equal reads.Value 2 "vor dem Start und unter der Sperre gelesen"
             let againStatus, _ = commit deps id
             Expect.equal againStatus 200 "wieder lesbar: bucht"
             Expect.equal (entriesFor payee |> List.length) 1 "eine Buchung"
-            Expect.equal env.Pushes 1 "ein Push"
+            Expect.equal env.Bookings 1 "eine Buchung"
 
         // Review zu ledger-b3q6w: Beim ersten Lesen des Commits steht die Kategorie in der aktiven Gruppe „Haushalt“, beim
         // zweiten (unter der Sperre) in der in BB deaktivierten Gruppe „Abgelegt“. Maßgeblich ist die Liste unter der Sperre.
@@ -1354,7 +1204,7 @@ let botApiTests =
             Expect.equal status 422 "abgelehnt"
             Expect.equal (str json "error") "category_deactivated" "Code"
             Expect.isEmpty (entriesFor payee) "keine Buchung"
-            Expect.equal env.Pushes 0 "kein Push"
+            Expect.equal env.Bookings 0 "keine Buchung"
 
         // Review zu ledger-b3q6w: Steht die Kategorie beim Commit nicht mehr in BBs Liste, hat sie keine Gruppe
         // (`botCategoryGroupIn` liefert `None`), und nur ihr eigener Zustand zählt. Ihre frühere, inzwischen
@@ -1368,7 +1218,7 @@ let botApiTests =
             let status, _ = commit env.Deps id
             Expect.equal status 200 "bucht"
             Expect.equal (entriesFor payee |> List.length) 1 "eine Buchung"
-            Expect.equal env.Pushes 1 "ein Push"
+            Expect.equal env.Bookings 1 "eine Buchung"
 
         testCase "Kategorie beim Commit nicht mehr in der Liste und selbst deaktiviert: 422 category_deactivated, ohne Buchung" <| fun () ->
             let env = Env()
@@ -1380,7 +1230,7 @@ let botApiTests =
             Expect.equal status 422 "abgelehnt"
             Expect.equal (str json "error") "category_deactivated" "Code"
             Expect.isEmpty (entriesFor payee) "keine Buchung"
-            Expect.equal env.Pushes 0 "kein Push"
+            Expect.equal env.Bookings 0 "keine Buchung"
 
         // ledger-b3q6w: Wählbar für Bob aus BBs Liste ist, was er heute aus YNAB bekam: Art `Normal`, nicht ausgeblendet,
         // nicht gelöscht (auch nicht über die Gruppe), in BB nicht wirksam deaktiviert. „Inflow: Ready to Assign“ nicht,
@@ -1448,7 +1298,7 @@ let botApiTests =
             env.Layout <- Ok (layoutOff [ haushaltshilfe ] [])
             Expect.equal (fst (commit env.Deps id)) 200 "gespeicherte Buchung gilt"
             Expect.equal (entriesFor payee |> List.length) 1 "eine Buchung"
-            Expect.equal env.Pushes 1 "kein zweiter Push"
+            Expect.equal env.Bookings 1 "keine zweite Buchung"
 
         testCase "BBs Kategorie-Zustand nicht lesbar: Vorschau, Commit und Kategorienliste antworten 503, ohne Vorschau, Buchung und Push" <| fun () ->
             let env = Env()
@@ -1466,7 +1316,7 @@ let botApiTests =
             Expect.isFalse (env.Deps.Store.HasCommitStarted id) "kein Commit gestartet"
             expect503 "Liste" (call env.Deps "GET" "/bot/categories" bearer "")
             Expect.isEmpty (entriesFor payee) "keine Buchung"
-            Expect.equal env.Pushes 0 "kein Push"
+            Expect.equal env.Bookings 0 "keine Buchung"
             // Wieder lesbar: derselbe Commit prüft neu und bucht (vom Worker entschieden, ledger-xeza9).
             env.Layout <- Ok Shared.Budgeting.emptyCategoryLayout
             Expect.equal (fst (commit env.Deps id)) 200 "wieder lesbar: bucht"
@@ -1499,7 +1349,7 @@ let botApiTests =
                 |> Seq.map (fun f -> f.GetProperty("field").GetString(), f.GetProperty("message").GetString())
                 |> Seq.toList
             Expect.equal fields [ "body", "Der Rumpf darf höchstens 8192 Bytes haben" ] "nur Feld body"
-            Expect.equal env.CategoryLoads 0 "kein YNAB-Aufruf"
+            Expect.equal env.CategoryLoads 0 "eine Buchung"
             Expect.equal env.Deps.Store.Count 0 "keine Vorschau gespeichert"
             Expect.equal (fst (call env.Deps "POST" "/bot/transactions/preview" bearer (padded 8192))) 200 "genau 8192 Bytes gehen"
 
@@ -1603,50 +1453,4 @@ let botCategoryGroupTests =
 
         testCase "eine Kategorie, die nicht in der Liste steht, hat keine Gruppe" <| fun () ->
             Expect.equal (botCategoryGroupIn list missing.Id) None "keine Gruppe"
-    ]
-
-// `pushed_to_ynab` und `push_error` je YNAB-Ziel und Push-Zustand (ledger-c9j4q, ADR 0112 Punkt 7), rein, ohne Datenbank.
-// Ohne Ziel ist keine Buchung offen (ADR 0112 Punkt 4): Bob liest dort nie einen Fehler.
-[<Tests>]
-let botPushAnswerTests =
-    let failed = Ledger.QueryHandlers.NotLinkedToYnab (PushFailed { Reason = "Netzwerkfehler: Timeout"; FailedAt = DateTime(2030, 1, 1, 9, 0, 0, DateTimeKind.Utc) })
-    let unknown = Ledger.QueryHandlers.NotLinkedToYnab PushOutcomeUnknown
-    let target : Server.YnabTarget.YnabTarget option = Some { Token = "ynab-token-kuenstlich"; Budget = YnabBudgetId "budget-kuenstlich" }
-    let noTarget : Server.YnabTarget.YnabTarget option = None
-    testList "Bot-Schnittstelle (Antwort zum Push)" [
-        testCase "mit YNAB-Ziel: verknüpft ist gepusht ohne Fehler" <| fun () ->
-            Expect.equal (botPushAnswerOf target Ledger.QueryHandlers.LinkedInYnab) (true, None) "verknüpft"
-
-        testCase "mit YNAB-Ziel: ein offener Fehlschlag meldet seinen Grund" <| fun () ->
-            Expect.equal (botPushAnswerOf target failed) (false, Some "Netzwerkfehler: Timeout") "Grund des Fehlschlags"
-
-        testCase "mit YNAB-Ziel: ein unbekannter Ausgang meldet den unbekannten Stand" <| fun () ->
-            Expect.equal (botPushAnswerOf target unknown) (false, Some unknownPushStateText) "unbekannter Stand"
-
-        testCase "ohne YNAB-Ziel: verknüpft ist gepusht ohne Fehler" <| fun () ->
-            Expect.equal (botPushAnswerOf noTarget Ledger.QueryHandlers.LinkedInYnab) (true, None) "verknüpft"
-
-        testCase "ohne YNAB-Ziel: ein offener Fehlschlag meldet keinen Fehler" <| fun () ->
-            Expect.equal (botPushAnswerOf noTarget failed) (false, None) "nichts offen"
-
-        testCase "ohne YNAB-Ziel: ein unbekannter Ausgang meldet keinen Fehler" <| fun () ->
-            Expect.equal (botPushAnswerOf noTarget unknown) (false, None) "nichts offen"
-
-        testCase "frischer Commit mit YNAB-Ziel: gelungener Push ist gepusht, gescheiterter meldet den Satz zum Fehler" <| fun () ->
-            Expect.equal (botFreshPushAnswerOf target (Ok "ynab-1")) (true, None) "gelungen"
-            Expect.equal
-                (botFreshPushAnswerOf target (Error (YnabError.NetworkError "Timeout") : YnabResult<string>))
-                (false, Some (ynabErrorText (YnabError.NetworkError "Timeout")))
-                "gescheitert"
-
-        testCase "frischer Commit ohne YNAB-Ziel: gelungen ist nicht gepusht und ohne Fehler" <| fun () ->
-            Expect.equal (botFreshPushAnswerOf noTarget (Ok "ynab-1")) (false, None) "nur Kassenbuch"
-
-        // Review ledger-c9j4q: der Zweig ohne Ziel verwarf ein `Error` still. Heute liefert der Kern ohne Ziel immer `Ok`;
-        // käme doch ein Fehler, sieht Bob seinen Satz.
-        testCase "frischer Commit ohne YNAB-Ziel: ein Fehler des Kerns verschwindet nicht, Bob liest seinen Satz" <| fun () ->
-            Expect.equal
-                (botFreshPushAnswerOf noTarget (Error (YnabError.LocalWriteFailed "Kassenbuch nicht beschreibbar") : YnabResult<string>))
-                (false, Some "Kassenbuch nicht beschreibbar")
-                "Fehler gemeldet"
     ]

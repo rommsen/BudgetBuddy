@@ -220,8 +220,7 @@ let commandTests =
         testCase "Ist neu mit gelungenem Push: Entscheidung, genau ein POST mit BB:<Reference>, Verknüpfung" <| fun () ->
             let account, reference, entryId = seedHeld ()
             let sent, push = recordingPush (Ok "ynab-neu-1")
-            let mutable triggers = 0
-            let result = confirmEntryIsNew at push (fun () -> triggers <- triggers + 1) entryId |> run
+            let result = confirmEntryIsNew at push entryId |> run
             Expect.equal result (Ok PushToYnabSent) "gesendet"
             Expect.equal
                 (typesOf entryId)
@@ -230,7 +229,6 @@ let commandTests =
             let recorded = loadEventsForEntry entryId |> run
             Expect.equal (recorded |> List.map (fun r -> r.Event.Actor) |> List.skip 2) [ UserInBb; UserInBb ] "Actor"
             Expect.equal (List.ofSeq sent) [ Some $"BB:{reference}" ] "genau ein POST mit der import_id"
-            Expect.equal triggers 1 "Spiegel danach"
             let entry = entryOf entryId
             Expect.isFalse (isHeldAsPossibleDuplicate entry) "wartet nicht mehr"
             Expect.isTrue entry.LinkedToYnab "verknüpft"
@@ -240,7 +238,7 @@ let commandTests =
         testCase "Ist neu mit gescheitertem Push: die Entscheidung bleibt, der Fehlschlag steht unter Buchung nicht in YNAB" <| fun () ->
             let _, _, entryId = seedHeld ()
             let sent, push = recordingPush (Error (YnabError.NetworkError "weg"))
-            let result = confirmEntryIsNew at push (fun () -> failtest "kein Spiegel nach Fehlschlag") entryId |> run
+            let result = confirmEntryIsNew at push entryId |> run
             match result with
             | Ok (PushToYnabFailed reason) -> Expect.isNonEmpty reason "Grund"
             | other -> failtestf "Fehlschlag mit Grund erwartet: %A" other
@@ -252,23 +250,21 @@ let commandTests =
             Expect.isTrue (isNotInYnab entryId) "Buchung nicht in YNAB"
             Expect.isFalse (isHeldAsPossibleDuplicate (entryOf entryId)) "wartet nicht mehr"
 
-        testCase "Ist neu mit 409: die import_id steht schon in YNAB, angekommen ohne Fehlschlag, ein Auslöser" <| fun () ->
+        testCase "Ist neu mit 409: die import_id steht schon in YNAB, angekommen ohne Fehlschlag" <| fun () ->
             // ledger-xqqnv: derselbe Ausgang wie bei „Erneut senden“ und der Barbuchung.
             let _, _, entryId = seedHeld ()
             let _, push = recordingPush (Error ImportIdAlreadyInYnab)
-            let mutable triggers = 0
-            let result = confirmEntryIsNew at push (fun () -> triggers <- triggers + 1) entryId |> run
+            let result = confirmEntryIsNew at push entryId |> run
             Expect.equal result (Ok PushToYnabSent) "gesendet"
             Expect.equal
                 (typesOf entryId |> List.skip 2)
                 [ "EntryConfirmedAsNewInBb" ]
                 "die Entscheidung, kein EntryPushToYnabFailed"
-            Expect.equal triggers 1 "ein Auslöser"
 
         // banking-import-m7b3z (ADR 0112 Punkt 3): ohne YNAB-Ziel kein Push, nur die Entscheidung.
-        testCase "Ist neu ohne YNAB-Ziel: nur die Entscheidung, kein Push, kein Fehlschlag, kein Spiegel, nur in BB" <| fun () ->
+        testCase "Ist neu ohne YNAB-Ziel: nur die Entscheidung, kein Push, kein Fehlschlag, nur in BB" <| fun () ->
             let _, _, entryId = seedHeld ()
-            let result = confirmEntryIsNew at None (fun () -> failtest "kein Spiegel ohne YNAB-Ziel") entryId |> run
+            let result = confirmEntryIsNew at None entryId |> run
             Expect.equal result (Ok WrittenInBbOnly) "nur in BB"
             Expect.equal
                 (typesOf entryId)
@@ -276,8 +272,8 @@ let commandTests =
                 "nur die Entscheidung"
             Expect.isFalse (entryOf entryId |> isHeldAsPossibleDuplicate) "wartet nicht mehr"
 
-        // Der Live-Anschluss in `Api.fs` (`confirmEntryIsNewWith`): ohne YNAB-Ziel (leerer Token) kein POST und kein
-        // Spiegel, mit Ziel der POST über `entryPushOf` samt Spiegel.
+        // Der Live-Anschluss in `Api.fs` (`confirmEntryIsNewWith`): ohne YNAB-Ziel (leerer Token) kein POST, mit Ziel der
+        // POST über `entryPushOf`.
         testCase "Ist neu über den Live-Anschluss: mit leerem Token ohne Push, mit Token und Budget mit Push" <| fun () ->
             let _, _, withoutTarget = seedHeld ()
             let noCreate _ _ _ _ _ _ (_: ManualTransactionRequest) : Async<YnabResult<string>> = noYnab "POST"
@@ -286,7 +282,6 @@ let commandTests =
                 Server.Api.confirmEntryIsNewWith
                     (fun k -> async.Return (Map.tryFind k emptyToken))
                     noCreate
-                    (fun () -> failtest "kein Spiegel ohne YNAB-Ziel")
                     at
                     (let (EntryId id) = withoutTarget in id)
                 |> run
@@ -297,18 +292,15 @@ let commandTests =
             let sent = ResizeArray<string option>()
             let create importId _ _ _ _ _ (_: ManualTransactionRequest) = async { sent.Add importId; return Ok "ynab-live-1" }
             let settings = Map [ "ynab_token", "tok"; "ynab_default_budget_id", "bud" ]
-            let mutable triggers = 0
             let result =
                 Server.Api.confirmEntryIsNewWith
                     (fun k -> async.Return (Map.tryFind k settings))
                     create
-                    (fun () -> triggers <- triggers + 1)
                     at
                     (let (EntryId id) = withTarget in id)
                 |> run
             Expect.equal result (Ok PushToYnabSent) "mit Ziel gesendet"
             Expect.equal (List.ofSeq sent) [ Some $"BB:{reference}" ] "ein POST mit der import_id"
-            Expect.equal triggers 1 "Spiegel danach"
 
         testCase "Ist doppelt, verwerfen: Ereignis ohne YNAB, die Buchung zählt nirgends" <| fun () ->
             let account, _, entryId = seedHeld ()
@@ -347,7 +339,7 @@ let commandTests =
             discardDuplicateEntry at entryId |> run |> ignore
             restoreDiscardedDuplicate at entryId |> run |> ignore
             let _, push = recordingPush (Ok "ynab-historie")
-            confirmEntryIsNew at push ignore entryId |> run |> ignore
+            confirmEntryIsNew at push entryId |> run |> ignore
             let (EntryId id) = entryId
             let lines = Ledger.QueryHandlers.getEntryHistory id |> run |> List.map (fun l -> l.Description)
             Expect.contains lines $"Vielleicht doppelt, zurückgehalten: {heldPayload.Reason}" "zurückgehalten"
@@ -359,7 +351,7 @@ let commandTests =
             discardDuplicateEntry at entryId |> run |> ignore
             restoreDiscardedDuplicate at entryId |> run |> ignore
             let _, push = recordingPush (Error (YnabError.NetworkError "weg"))
-            confirmEntryIsNew at push ignore entryId |> run |> ignore
+            confirmEntryIsNew at push entryId |> run |> ignore
             let fromLog = loadEventsForEntry entryId |> run |> List.map (fun r -> r.Event) |> replay
             Expect.equal fromLog (loadEntry entryId |> run) "gleich"
             Expect.containsAll
@@ -371,7 +363,7 @@ let commandTests =
 /// Je Regel ein Fall: Befehl, Buchung, erwarteter Satz. Kein Ereignis, kein YNAB-Aufruf.
 [<Tests>]
 let refusalTests =
-    let confirm id = confirmEntryIsNew at noPush (fun () -> failtest "kein Spiegel") id |> run |> Result.map ignore
+    let confirm id = confirmEntryIsNew at noPush id |> run |> Result.map ignore
     let discard id = discardDuplicateEntry at id |> run
     let restore id = restoreDiscardedDuplicate at id |> run
     let plain () = let _, _, id = seed (fun _ -> []) in id
@@ -407,51 +399,34 @@ let refusalTests =
 [<Tests>]
 let writeGuardTests =
     // Geteilt: die In-Memory-DB (`TestGroups.InMemoryDb`), dazu die prozessweite Schreib-Sperre: jeder Fall hält
-    // einen Spiegel-Lauf fest, und Listen, die über alle Buchungen zählen, sähen seine Buchungen.
+    // die Sperre fest.
     testSequencedGroup TestGroups.InMemoryDb <| testList "Wartende Buchung entscheiden: Schreib-Sperre" [
-        testCase "Ist neu während eines Spiegel-Laufs schreibt und pusht erst nach dem Lauf, der Spiegel danach" <| fun () ->
+        testCase "Ist neu während die Schreib-Sperre gehalten ist schreibt und pusht erst nach der Freigabe" <| fun () ->
             global.Persistence.initializeDatabase ()
             let _, _, entryId = seedHeld ()
             let before = typesOf entryId
             let sent, push = recordingPush (Ok "ynab-sperre")
-            let mutable triggers = 0
             let result =
-                LedgerWriteGuardProbe.commandWaitsForMirror
+                LedgerWriteGuardProbe.commandWaitsForWriteGuard
                     (fun () ->
-                        Expect.equal (typesOf entryId) before "noch kein Ereignis während des Laufs"
-                        Expect.equal sent.Count 0 "noch kein POST"
-                        Expect.equal triggers 0 "noch kein Spiegel")
-                    (confirmEntryIsNew at push (fun () -> triggers <- triggers + 1) entryId)
+                        Expect.equal (typesOf entryId) before "noch kein Ereignis während der Sperre"
+                        Expect.equal sent.Count 0 "noch kein POST")
+                    (confirmEntryIsNew at push entryId)
             Expect.equal result (Ok PushToYnabSent) "gesendet"
-            Expect.equal triggers 1 "Spiegel nach der Freigabe"
 
-        testCase "der Spiegel-Auslöser nach Ist neu läuft erst nach Freigabe der Sperre" <| fun () ->
-            // ledger-vfr4h: `triggers = 0` während des Laufs gilt auch bei einem Auslöser im gesperrten
-            // Abschnitt, weil der Befehl dort noch auf die Sperre wartet. Ein synchroner Auslöser, der
-            // einen gesperrten Lauf abwartet, deckt die Stelle auf.
-            global.Persistence.initializeDatabase ()
-            let _, _, entryId = seedHeld ()
-            let _, push = recordingPush (Ok "ynab-sperre-ausloeser")
-            let trigger = LedgerWriteGuardProbe.SyncMirrorTrigger(2000)
-            LedgerWriteGuardProbe.serialized (fun () ->
-                let run = Async.StartAsTask(confirmEntryIsNew at push trigger.Trigger entryId)
-                Expect.isTrue (run.Wait 10000) "Befehl beendet"
-                Expect.equal run.Result (Ok PushToYnabSent) "gesendet")
-            Expect.equal trigger.FinishedInTime (Some true) "der Lauf des Auslösers endet in der Frist, die Sperre ist schon frei"
-
-        testCase "Verwerfen und Rückgängig warten auf einen Spiegel-Lauf" <| fun () ->
+        testCase "Verwerfen und Rückgängig warten auf die Schreib-Sperre" <| fun () ->
             global.Persistence.initializeDatabase ()
             let _, _, entryId = seedHeld ()
             let before = typesOf entryId
             let waits command =
-                LedgerWriteGuardProbe.commandWaitsForMirror
-                    (fun () -> Expect.equal (typesOf entryId) before "noch kein Ereignis während des Laufs")
+                LedgerWriteGuardProbe.commandWaitsForWriteGuard
+                    (fun () -> Expect.equal (typesOf entryId) before "noch kein Ereignis während der Sperre")
                     command
             Expect.equal (waits (discardDuplicateEntry at entryId)) (Ok ()) "verworfen"
             let afterDiscard = typesOf entryId
             Expect.equal
-                (LedgerWriteGuardProbe.commandWaitsForMirror
-                    (fun () -> Expect.equal (typesOf entryId) afterDiscard "noch kein Ereignis während des Laufs")
+                (LedgerWriteGuardProbe.commandWaitsForWriteGuard
+                    (fun () -> Expect.equal (typesOf entryId) afterDiscard "noch kein Ereignis während der Sperre")
                     (restoreDiscardedDuplicate at entryId))
                 (Ok ())
                 "zurückgeholt"

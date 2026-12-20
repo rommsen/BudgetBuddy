@@ -97,19 +97,6 @@ async function openLedgerWith(viewport, options) {
     route.fulfill({ contentType: "application/json", body: JSON.stringify({ Ok: "ReviewMarkSent" }) });
   });
 
-  // Ohne bekannten oder bei einem alten Lauf stößt die Seite beim Öffnen den Spiegel
-  // an (Frische-Kriterium, ADR 0014) und lädt danach die Liste neu: das ließe die Zeilen
-  // zwischen Messung und Klick verschwinden. Ein frischer, erfolgreicher Lauf als
-  // gemockte Antwort hält die Seite ruhig.
-  await page.route("**/api/LedgerApi/getLastMirrorRun", (route) =>
-    route.fulfill({
-      contentType: "application/json",
-      body: JSON.stringify({
-        RanAt: new Date().toISOString(),
-        Outcome: { MirrorRunSucceeded: { NewEntries: 0, ChangedEntries: 0, DeletedEntries: 0, ServerKnowledge: 1 } },
-      }),
-    })
-  );
 
   await page.goto(`http://127.0.0.1:${frontendPort}/#/ledger`, { waitUntil: "load" });
   await waitForPageLoaded(page, "/ledger");

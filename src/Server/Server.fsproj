@@ -26,7 +26,6 @@
     <!-- Der Spiegel-Contract (ADR 0014) liegt bewusst zwischen Events und Domain:
          `Ledger.Domain.observe` konsumiert ihn, er selbst leiht sich nur die beiden
          YNAB-geformten Wertobjekte aus `Ledger.Events`. -->
-    <Compile Include="YnabObservations.fs" />
     <!-- Reine Memo-Kürzung, gemeinsam von YnabClient und Ledger.Domain genutzt
          (ledger-jkb0f): muss vor beiden stehen. -->
     <Compile Include="MemoFormatting.fs" />

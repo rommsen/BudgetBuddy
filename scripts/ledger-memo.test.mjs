@@ -67,7 +67,6 @@ async function open(context) {
   await target.route("**/api/SettingsApi/getLenaFlagSettings", (route) =>
     route.fulfill({ contentType: "application/json", body: JSON.stringify({ SavedColor: null, SuggestedColor: null }) })
   );
-  await target.route("**/api/LedgerApi/mirrorYnabBudget", () => {});
   await target.goto(`http://127.0.0.1:${frontendPort}/#/ledger`, { waitUntil: "load" });
   await waitForPageLoaded(target, "/ledger");
   return target;

@@ -564,13 +564,6 @@ let private freshModel () : Model =
     let model, _ = Components.Ledger.State.init ()
     model
 
-let private summary : MirrorRunSummary = {
-    NewEntries = 3
-    ChangedEntries = 1
-    DeletedEntries = 0
-    ServerKnowledge = 4711L
-}
-
 /// Baut die Ok-Antwort einer Seiten-Abfrage, so wie sie `EntriesPageLoaded` bekommt.
 let private page (entries: LedgerEntryView list) (totalCount: int) : LedgerEntryPage = {
     Entries = entries

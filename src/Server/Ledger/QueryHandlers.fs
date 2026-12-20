@@ -732,25 +732,6 @@ let getReviewQueue (ynabTargetActive: bool) (withoutYnab: bool) : Async<LedgerEn
             |> reviewQueueOrder
     }
 
-/// Wie weit eine Buchung auf dem Weg nach YNAB ist (ADR 0021), aus ihrem Zustand.
-type YnabPushState =
-    /// `EntryLinkedToYnab` steht da: die Buchung ist in YNAB.
-    | LinkedInYnab
-    /// Nicht verknüpft, mit dem Grund: offener Fehlschlag oder Ausgang unbekannt.
-    | NotLinkedToYnab of NotInYnabReason
-
-/// Der Push-Zustand einer Buchung (ledger-z71ka): Bob fragt ihn bei einer Wiederholung ab.
-/// `None` für eine unbekannte Buchung.
-let getYnabPushState (entryId: EntryId) : Async<YnabPushState option> =
-    async {
-        let! entry = Ledger.Persistence.loadEntry entryId
-        return
-            entry
-            |> Option.map (fun e ->
-                if e.LinkedToYnab then LinkedInYnab
-                else NotLinkedToYnab (NotInYnabReason.ofPushFailure e.PushToYnabFailure))
-    }
-
 /// Die Buchungen, die nicht in YNAB sind (ledger-s1weh), rein: nicht verknüpft, nicht in YNAB gelöscht und nicht
 /// als unsicheres Duplikat zurückgehalten (ADR 0093 Punkt 5, kein Push ist gescheitert).
 /// Zuerst die mit offenem Push-Fehlschlag, der neueste Fehlschlag zuerst; danach die ohne bekannten Ausgang,

@@ -6,7 +6,6 @@ module LedgerPayeeTests
 //  * Ereignisse: Codec, Namen, Schema-Version, Replay;
 //  * Befehle gegen In-Memory-SQLite (Gruppe `TestGroups.InMemoryDb`, Schema-Init je Testfall) mit einem
 //    injizierten Push, der nie YNAB erreicht und seine Aufrufe zählt;
-//  * `observe` mit Baseline (der Spiegel);
 //  * Historie;
 //  * PUT an YNAB gegen einen Fake-`HttpMessageHandler`.
 
@@ -24,7 +23,6 @@ open Ledger.Domain
 open Ledger.Persistence
 open Ledger.CommandHandlers
 open Ledger.QueryHandlers
-open Server.YnabObservations
 open Server.YnabClient
 
 let private eur (amount: decimal) = { Amount = amount; Currency = "EUR" }
@@ -644,7 +642,7 @@ let importTests =
     ]
 
 // ============================================
-// Schreib-Sperre gegen den Spiegel-Lauf (ADR 0055 Punkt 6)
+// Schreib-Sperre (ADR 0055 Punkt 6)
 // ============================================
 //
 // Ohne Sperre sähe ein Lauf zwischen Ereignis und PUT den alten Payee in YNAB als Änderung und
@@ -658,158 +656,34 @@ let payeeWriteGuardTests =
             global.Persistence.initializeDatabase ()
             body ())
 
-    let waitsForMirror (entryId: EntryId) (probe: PayeeProbe) (command: Async<'a>) : 'a =
+    let waitsForWriteGuard (entryId: EntryId) (probe: PayeeProbe) (command: Async<'a>) : 'a =
         let before = eventTypesOf entryId
-        LedgerWriteGuardProbe.commandWaitsForMirror
+        LedgerWriteGuardProbe.commandWaitsForWriteGuard
             (fun () ->
-                Expect.equal (eventTypesOf entryId) before "noch kein Ereignis während des Laufs"
+                Expect.equal (eventTypesOf entryId) before "noch kein Ereignis während der Sperre"
                 Expect.isEmpty probe.Calls "noch kein Push")
             command
 
     // Geteilt: die In-Memory-DB (`TestGroups.InMemoryDb`), dazu die prozessweite Schreib-Sperre: jeder Fall hält
-    // einen Spiegel-Lauf fest, und Listen, die über alle Buchungen zählen, sähen seine Buchungen.
+    // die Sperre fest.
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Payee: Schreib-Sperre" [
 
-        testCase "Payee ändern während eines Spiegel-Laufs schreibt und pusht erst nach dem Lauf" <| fun () ->
+        testCase "Payee ändern während die Schreib-Sperre gehalten ist schreibt und pusht erst nach der Freigabe" <| fun () ->
             let entryId, _ = seedLinked (freshAccount ()) (Some bankPayee)
             let probe = okProbe ()
-            waitsForMirror entryId probe (setEntryPayee at (Some probe.Push) entryId (Some "Rewe")) |> unwrap |> ignore
-            Expect.equal (eventTypesOf entryId |> List.length) 2 "ein neues Ereignis erst nach dem Lauf"
+            waitsForWriteGuard entryId probe (setEntryPayee at (Some probe.Push) entryId (Some "Rewe")) |> unwrap |> ignore
+            Expect.equal (eventTypesOf entryId |> List.length) 2 "ein neues Ereignis erst nach der Freigabe"
             Expect.equal probe.Calls.Length 1 "ein Push"
 
-        testCase "Erneut senden des Payees während eines Spiegel-Laufs pusht erst nach dem Lauf" <| fun () ->
+        testCase "Erneut senden des Payees während die Schreib-Sperre gehalten ist pusht erst nach der Freigabe" <| fun () ->
             let entryId, _ = seedLinked (freshAccount ()) (Some bankPayee)
             setPayee (PayeeProbe(Error (YnabError.NetworkError "weg"))).Push entryId "Rewe" |> unwrap |> ignore
             let probe = okProbe ()
-            let result = waitsForMirror entryId probe (retryPayeeWriteBack at (Some probe.Push) entryId) |> unwrap
+            let result = waitsForWriteGuard entryId probe (retryPayeeWriteBack at (Some probe.Push) entryId) |> unwrap
             Expect.equal result PayeeSent "gesendet"
-            Expect.equal (eventTypesOf entryId |> List.last) "EntryPayeeWrittenBackToYnab" "Ereignis erst nach dem Lauf"
+            Expect.equal (eventTypesOf entryId |> List.last) "EntryPayeeWrittenBackToYnab" "Ereignis erst nach der Freigabe"
             Expect.equal probe.Calls.Length 1 "ein Push"
-    ]
-
-// ============================================
-// Spiegel: observe mit Baseline
-// ============================================
-
-let private observationOf (entry: Entry) (payee: string option) : YnabObservation = {
-    YnabTransactionId = "ynab-x"
-    AccountId = YnabAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000000f9")
-    ImportId = None
-    Date = entry.Date
-    Amount = entry.Amount
-    Payee = payee
-    Memo = entry.Memo
-    Category = entry.Category
-    Splits = entry.Splits
-    MatchedYnabTransactionId = None
-    SplitTransfers = []
-    Cleared = entry.Cleared
-    TransferAccountId = None
-    TransferYnabTransactionId = None
-    Deleted = false
-    Approved = entry.Approved
-    FlagColor = entry.FlagColor
-    FlagName = entry.FlagName
-}
-
-let private contextOf (entry: Entry) : ObservationContext =
-    { EntryId = entry.Id; AccountId = entry.AccountId; TransferAccountId = entry.TransferAccountId; ObservedAt = at }
-
-/// BB hat den Payee auf "Rewe" gesetzt, der Push ist gescheitert (Baseline: der Bank-Payee).
-let private entryWithOpenFailure () : Entry =
-    let entryId = newEntryId ()
-    [ eventOn entryId YnabMirror (EntryObservedInYnab (observedPayload (freshAccount ()) (Some bankPayee)))
-      eventOn entryId UserInBb changedBody
-      eventOn entryId UserInBb failedBody ]
-    |> replay
-    |> Option.get
-
-/// BB hat den Payee "Rewe" entfernt, der Push ist gescheitert (Baseline: "Rewe", ledger-pkrwd).
-let private entryWithRemovedFailure () : Entry =
-    let entryId = newEntryId ()
-    [ eventOn entryId YnabMirror (EntryObservedInYnab (observedPayload (freshAccount ()) (Some "Rewe")))
-      eventOn entryId UserInBb (EntryPayeeChangedInBb { OldPayee = Some "Rewe"; NewPayee = None })
-      eventOn entryId UserInBb (EntryPayeeWriteBackFailed { Reason = "weg"; BaselinePayee = Some "Rewe" }) ]
-    |> replay
-    |> Option.get
-
-let private replayWith (entry: Entry) (events: LedgerEvent list) : Entry =
-    events |> List.fold (fun state ev -> Some (apply state ev)) (Some entry) |> Option.get
-
-let private namesOf (events: LedgerEvent list) = events |> List.map (fun e -> eventTypeName e.Body)
-
-[<Tests>]
-let observeTests =
-    testList "Payee: Spiegel mit Baseline" [
-
-        testCase "YNAB zeigt den BB-Stand: der Fehlschlag endet mit Actor YnabMirror, keine Beobachtung" <| fun () ->
-            let entry = entryWithOpenFailure ()
-            let events = observe (contextOf entry) (Some entry) (observationOf entry (Some "Rewe"))
-            Expect.equal (namesOf events) [ "EntryPayeeWrittenBackToYnab" ] "nur das Ende"
-            Expect.equal (events |> List.map (fun e -> e.Actor)) [ YnabMirror ] "vom Spiegel"
-            Expect.isNone (replayWith entry events).PayeeWriteBackFailure "beendet"
-
-        testCase "YNAB zeigt noch die Baseline: kein Ereignis, Payee und Fehlschlag bleiben" <| fun () ->
-            let entry = entryWithOpenFailure ()
-            let events = observe (contextOf entry) (Some entry) (observationOf entry (Some bankPayee))
-            Expect.isEmpty events "YNAB hat den Push nie gesehen"
-
-        testCase "YNAB zeigt einen dritten Payee: echte Änderung, der Fehlschlag endet, YNAB gilt" <| fun () ->
-            let entry = entryWithOpenFailure ()
-            let events = observe (contextOf entry) (Some entry) (observationOf entry (Some "Penny"))
-            Expect.equal (namesOf events) [ "EntryDetailsChangeObservedInYnab" ] "Beobachtung"
-            let after = replayWith entry events
-            Expect.equal after.Payee (Some "Penny") "YNABs Stand"
-            Expect.isNone after.PayeeWriteBackFailure "Fehlschlag beendet"
-
-        testCase "YNAB bildet „Rewe“ auf den vorhandenen Payee „REWE“ ab: das ist eine echte Änderung und gilt" <| fun () ->
-            let entry = entryWithOpenFailure ()
-            let events = observe (contextOf entry) (Some entry) (observationOf entry (Some "REWE"))
-            Expect.equal (namesOf events) [ "EntryDetailsChangeObservedInYnab" ] "Beobachtung"
-            Expect.equal (replayWith entry events).Payee (Some "REWE") "YNABs Schreibweise"
-
-        testCase "andere Kopfdaten ändern sich bei Baseline: der BB-Payee wird nicht überschrieben" <| fun () ->
-            let entry = entryWithOpenFailure ()
-            let obs = { observationOf entry (Some bankPayee) with Memo = Some "neu in YNAB" }
-            let events = observe (contextOf entry) (Some entry) obs
-            let after = replayWith entry events
-            Expect.equal after.Memo (Some "neu in YNAB") "Memo gespiegelt"
-            Expect.equal after.Payee (Some "Rewe") "Payee bleibt der BB-Stand"
-            Expect.isSome after.PayeeWriteBackFailure "Fehlschlag bleibt"
-
-        // ledger-pkrwd: dieselbe Baseline-Regel, wenn BB den Payee entfernt hat.
-        testCase "Payee entfernt, YNAB zeigt keinen Payee: der Fehlschlag endet mit Actor YnabMirror" <| fun () ->
-            let entry = entryWithRemovedFailure ()
-            let events = observe (contextOf entry) (Some entry) (observationOf entry None)
-            Expect.equal (namesOf events) [ "EntryPayeeWrittenBackToYnab" ] "nur das Ende"
-            Expect.equal (events |> List.map (fun e -> e.Actor)) [ YnabMirror ] "vom Spiegel"
-            Expect.isNone (replayWith entry events).PayeeWriteBackFailure "beendet"
-
-        testCase "Payee entfernt, YNAB zeigt noch die Baseline „Rewe“: BB bleibt ohne Payee, der Fehlschlag bleibt" <| fun () ->
-            let entry = entryWithRemovedFailure ()
-            let events = observe (contextOf entry) (Some entry) (observationOf entry (Some "Rewe"))
-            Expect.isEmpty events "YNAB hat den Push nie gesehen"
-            let after = replayWith entry events
-            Expect.equal after.Payee None "ohne Payee"
-            Expect.isSome after.PayeeWriteBackFailure "Fehlschlag bleibt"
-
-        testCase "Payee entfernt, YNAB zeigt einen dritten Payee: der gilt, der Fehlschlag endet" <| fun () ->
-            let entry = entryWithRemovedFailure ()
-            let events = observe (contextOf entry) (Some entry) (observationOf entry (Some "Penny"))
-            Expect.equal (namesOf events) [ "EntryDetailsChangeObservedInYnab" ] "Beobachtung"
-            let after = replayWith entry events
-            Expect.equal after.Payee (Some "Penny") "YNABs Stand"
-            Expect.isNone after.PayeeWriteBackFailure "Fehlschlag beendet"
-
-        testCase "ohne offenen Fehlschlag gewinnt YNAB wie bisher" <| fun () ->
-            let entryId = newEntryId ()
-            let entry =
-                [ eventOn entryId YnabMirror (EntryObservedInYnab (observedPayload (freshAccount ()) (Some "Rewe"))) ]
-                |> replay
-                |> Option.get
-            let events = observe (contextOf entry) (Some entry) (observationOf entry (Some "Rewe Markt"))
-            Expect.equal (replayWith entry events).Payee (Some "Rewe Markt") "Beobachtung"
     ]
 
 // ============================================

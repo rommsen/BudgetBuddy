@@ -19,7 +19,6 @@ open Ledger.Events
 open Ledger.Domain
 open Ledger.Persistence
 open Ledger.CommandHandlers
-open Server.YnabObservations
 open Server.YnabClient
 
 let private eur (amount: decimal) = { Amount = amount; Currency = "EUR" }
@@ -335,7 +334,7 @@ let lenaFlagBatchCommandTests =
     ]
 
 // ============================================
-// Schreib-Sperre gegen den Spiegel-Lauf (ADR 0055 Punkt 6, ledger-kfd5m)
+// Schreib-Sperre (ADR 0055 Punkt 6, ledger-kfd5m)
 // ============================================
 //
 // ledger-kfd5m: die Sperre an `changeFlagBatch` (über `setLenaFlagBatch`) war ungetestet.
@@ -356,18 +355,18 @@ let lenaFlagBatchWriteGuardTests =
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Ledger Lena fragen für die Auswahl (Schreib-Sperre)" [
 
-        testCase "Lena fragen für die Auswahl während eines Spiegel-Laufs schreibt und pusht erst nach dem Lauf" <| fun () ->
+        testCase "Lena fragen für die Auswahl während die Schreib-Sperre gehalten ist schreibt und pusht erst nach der Freigabe" <| fun () ->
             let a, _ = seedLinked (freshAccount ()) None None
             let before = eventTypesOf a
             let probe = okProbe ()
-            LedgerWriteGuardProbe.commandWaitsForMirror
+            LedgerWriteGuardProbe.commandWaitsForWriteGuard
                 (fun () ->
-                    Expect.equal (eventTypesOf a) before "noch kein Ereignis während des Laufs"
+                    Expect.equal (eventTypesOf a) before "noch kein Ereignis während der Sperre"
                     Expect.isEmpty probe.Calls "noch kein PATCH")
                 (setLenaFlagBatch at (Some probe.Push) purple (BatchPicked [ guidOf a ]) AssignLena)
             |> unwrap
             |> ignore
-            Expect.equal (eventTypesOf a |> List.length) (before.Length + 1) "ein neues Ereignis erst nach dem Lauf"
+            Expect.equal (eventTypesOf a |> List.length) (before.Length + 1) "ein neues Ereignis erst nach der Freigabe"
             Expect.equal probe.Calls.Length 1 "ein PATCH"
     ]
 

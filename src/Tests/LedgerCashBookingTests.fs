@@ -22,7 +22,6 @@ open Ledger.QueryHandlers
 
 let private at = DateTime(2026, 11, 7, 9, 0, 0, DateTimeKind.Utc)
 let private day = DateTime(2026, 11, 6, 0, 0, 0, DateTimeKind.Utc)
-let private noTrigger () = ()
 
 let private freshAccount () = LedgerAccountId (Guid.NewGuid())
 let private freshCategory (name: string) : CategoryRef =
@@ -85,10 +84,6 @@ type private PostRecorder() =
                     Content = new System.Net.Http.StringContent($"""{{"data":{{"transaction":{{"id":"{id}"}}}}}}""")
                 )
         }
-
-/// Ein Spiegel-Lauf vor „Erneut senden“, der nichts verknüpft (ledger-ay81j).
-let private mirrorFindsNothing () : Async<Result<MirrorRunSummary, string>> =
-    async.Return (Ok { NewEntries = 0; ChangedEntries = 0; DeletedEntries = 0; ServerKnowledge = 0L })
 
 /// Legt ein mit YNAB verknüpftes Kassenbuch-Konto an (wie nach einem Spiegel-Lauf).
 let private mirroredAccount () : LedgerAccount =
@@ -301,28 +296,17 @@ let addCashBookingTests =
     // (`TestGroups.InMemoryDb`).
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Ledger Barbuchung (Befehl)" [
-        testCase "gelingt der Push, steht die Buchung verknüpft unter der vorgegebenen Id, mit Actor Bob" <| fun () ->
+        // ledger-wy10y (ADR 0119 Punkt 5): Bob bucht nur ins Kassenbuch. Vorher ging die Barbuchung mit YNAB-Ziel als Push
+        // hinaus und wurde mit `EntryLinkedToYnab` verknüpft.
+        testCase "die Barbuchung steht unter der vorgegebenen Id, nur CashExpenseAdded mit Actor Bob, ohne Push" <| fun () ->
             let entryId = newEntryId ()
-            let ynabId = $"ynab-bk3q8-{Guid.NewGuid()}"
-            let requests, push = recordingPush (Ok ynabId)
-            let result = addCashBookingWith addCashExpense Bob at entryId (Some push) noTrigger (booking (freshAccount ())) |> Async.RunSynchronously
+            let result = addCashBookingWith addCashExpense Bob at entryId (booking (freshAccount ())) |> Async.RunSynchronously
             Expect.equal result (Ok entryId) "vorgegebene Id"
-            Expect.equal (eventTypesOf entryId) [ "CashExpenseAdded"; "EntryLinkedToYnab" ] "gebucht und verknüpft"
-            Expect.equal (eventsOf entryId |> List.map (fun r -> r.Event.Actor)) [ Bob; Bob ] "Actor Bob"
-            Expect.equal (findEntryByLink YnabSystem ynabId |> Async.RunSynchronously) (Some entryId) "über die Push-Antwort verknüpft"
-            Expect.equal requests.Count 1 "ein Push"
-            Expect.equal requests[0] (snd (cashBookingParts (booking (freshAccount ())))) "der Request der Barbuchung"
-
-        testCase "scheitert der Push, bleibt die Buchung unter der vorgegebenen Id stehen, mit Fehlschlag" <| fun () ->
-            // ledger-z71ka: die vorgegebene Id gilt auch nach einem Push-Fehler.
-            let entryId = newEntryId ()
-            let _, push = recordingPush (Error (YnabError.NetworkError "Timeout"))
-            let result = addCashBookingWith addCashExpense Bob at entryId (Some push) noTrigger (booking (freshAccount ())) |> Async.RunSynchronously
-            Expect.equal result (Error (YnabError.NetworkError "Timeout")) "Push-Fehler durchgereicht"
-            Expect.equal (eventTypesOf entryId) [ "CashExpenseAdded"; "EntryPushToYnabFailed" ] "Buchung bleibt, Fehlschlag steht"
-            Expect.equal (eventsOf entryId |> List.map (fun r -> r.Event.Actor)) [ Bob; Bob ] "Actor Bob"
+            Expect.equal (eventTypesOf entryId) [ "CashExpenseAdded" ] "nur die Buchung"
+            Expect.equal (eventsOf entryId |> List.map (fun r -> r.Event.Actor)) [ Bob ] "Actor Bob"
             let stored = loadEntry entryId |> Async.RunSynchronously |> Option.get
             Expect.isFalse stored.LinkedToYnab "nicht verknüpft"
+            Expect.isNone stored.PushToYnabFailure "kein Fehlschlag"
             Expect.equal stored.Amount.Amount -12.50m "Ausgabe negativ im Kassenbuch"
     ]
 
@@ -622,7 +606,6 @@ let liveSinglePostTests =
                     Setting = settingsFrom (fakeYnab @ [ importAccountSettingKey, importAccount ])
                     LoadYnabCategories = fun _ _ -> async.Return (Ok [])
                     NewEntryId = newEntryId
-                    TriggerMirror = noTrigger
             }
             let (LedgerAccountId barGuid) = bar.Id
             let request : LedgerBookingRequest = {
@@ -642,7 +625,7 @@ let liveSinglePostTests =
             let handler = new PostRecorder()
             use http = new System.Net.Http.HttpClient(handler)
             let push = Server.Api.entryPushFor (Server.YnabClient.createTransactionOn http) (Server.YnabTarget.resolveWith (settingsFrom fakeYnab) |> Async.RunSynchronously)
-            let outcome = retryPushToYnab (at.AddHours 1.0) loadEntryOrigin mirrorFindsNothing push noTrigger entryId |> Async.RunSynchronously
+            let outcome = retryPushToYnab (at.AddHours 1.0) push entryId |> Async.RunSynchronously
             Expect.equal outcome (Ok PushToYnabSent) "gesendet"
             Expect.equal (handler.Bodies |> Seq.map hasImportId |> List.ofSeq) [ false ] "ohne import_id trotz alter Verknüpfung"
 
@@ -653,16 +636,11 @@ let liveSinglePostTests =
             let handler = new PostRecorder()
             use http = new System.Net.Http.HttpClient(handler)
             let push = Server.Api.entryPushFor (Server.YnabClient.createTransactionOn http) (Server.YnabTarget.resolveWith (settingsFrom fakeYnab) |> Async.RunSynchronously)
-            let mutable mirrors = 0
-            let mirror () =
-                mirrors <- mirrors + 1
-                mirrorFindsNothing ()
-            let outcome = retryPushToYnab (at.AddHours 1.0) loadEntryOrigin mirror push noTrigger entryId |> Async.RunSynchronously
+            let outcome = retryPushToYnab (at.AddHours 1.0) push entryId |> Async.RunSynchronously
             Expect.equal outcome (Ok PushToYnabSent) "gesendet"
             let importId =
                 Thoth.Json.Net.Decode.fromString (Thoth.Json.Net.Decode.at [ "transaction"; "import_id" ] Thoth.Json.Net.Decode.string) handler.Bodies[0]
             Expect.equal importId (Ok $"BB:{reference}") "die import_id des Imports"
-            Expect.equal mirrors 0 "ein Comdirect-Import ruft den Spiegel nicht"
     ]
 
 // ============================================
@@ -693,7 +671,7 @@ let botCashBookingTests =
     // Geteilt: die In-Memory-DB (`TestGroups.InMemoryDb`), der Commit schreibt die Barbuchung in die gemeinsame DB.
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Bot Barbuchung (Commit)" [
-        testCase "Bobs Commit pusht den Request der Barbuchung auf das YNAB-Konto der Vorschau" <| fun () ->
+        testCase "Bobs Commit bucht die Barbuchung ins Kassenbuch, ohne Push, mit pushed_to_ynab false" <| fun () ->
             initialize ()
             let ledgerAccount = freshAccount ()
             let ynabAccount = YnabAccountId (Guid.NewGuid())
@@ -705,11 +683,6 @@ let botCashBookingTests =
             // machte sie zufällig rot. Bobs Grenze „höchstens 31 Tage zurück“ misst gegen `Now` (derselbe Tag), nicht
             // gegen die echte Uhr.
             let today = DateTime(2070, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddDays(float (Random.Shared.Next(0, 3000)))
-            let pushes = ResizeArray<YnabAccountId * ManualTransactionRequest>()
-            // Bobs echter Push (`BotApi.botPushOn`) gegen einen Fake-Handler (ledger-ay81j).
-            let handler = new PostRecorder()
-            use http = new System.Net.Http.HttpClient(handler)
-            let botPush = Server.BotApi.botPushOn http
             let deps : Server.BotApi.BotDeps = {
                 Token = fun () -> Some "bk3q8-token"
                 MaxAmountEur = fun () -> Server.ServerConfig.Default
@@ -731,21 +704,7 @@ let botCashBookingTests =
                 ResolveTarget =
                     fun () ->
                         async.Return (Ok { LedgerAccountId = ledgerAccount; YnabAccountId = ynabAccount; AccountName = "Bar" } : Result<Server.BotApi.BotTarget, string>)
-                // Token und Budget aus den Einstellungen, über das YNAB-Ziel (ledger-c9j4q).
-                Setting =
-                    fun key ->
-                        async.Return (
-                            match key with
-                            | Server.YnabTarget.TokenSettingKey -> Some "bot-token-kuenstlich"
-                            | Server.YnabTarget.BudgetSettingKey -> Some "budget-bot"
-                            | _ -> None
-                        )
-                Push =
-                    fun target pushed ->
-                        pushes.Add pushed
-                        botPush target pushed
                 AddCashExpense = addCashExpense
-                TriggerMirror = noTrigger
                 Store = Server.BotApi.BotPreviewStore()
                 Limiter = Server.BotApi.BotRateLimiter(1000, Server.BotApi.rateLimitWindow)
             }
@@ -773,190 +732,54 @@ let botCashBookingTests =
             let stored = loadEntry entryId |> Async.RunSynchronously |> Option.get
             Expect.equal stored.Amount.Amount -5.25m "Ausgabe negativ im Kassenbuch"
             Expect.equal stored.AccountId ledgerAccount "Kassenbuch-Konto der Vorschau"
-            Expect.equal
-                (pushes |> Seq.map (fun (account, r) -> account, r.Amount, r.IsOutflow, r.CategoryId, r.PayeeName) |> List.ofSeq)
-                [ ynabAccount, 5.25m, true, Some category.Id, payee ]
-                "ein Push auf das YNAB-Konto der Vorschau, mit dem Request der Barbuchung"
-            // Regression ledger-ay81j: Bob pushte mit der import_id `BB:<EntryId>`, YNAB glich die Buchung
-            // gegen eine ältere Handbuchung ab und verbarg sie. Jetzt ohne import_id.
-            Expect.equal (handler.Bodies |> Seq.map hasImportId |> List.ofSeq) [ false ] "ein Post ohne import_id"
-            // ADR 0068 Punkt 5: Bob-Buchungen bekommen kein Flag (ledger-b7k2q). Gäbe `botPushOn` die
-            // Lena-Farbe weiter, landete Bobs Buchung in YNAB als „Lena fragen“.
-            Expect.isFalse (transactionKeys handler.Bodies[0] |> List.contains "flag_color") "kein flag_color im gesendeten Rumpf"
-            Expect.stringContains handler.Urls[0] "/budgets/budget-bot/transactions" "Budget aus den Einstellungen"
-            Expect.equal handler.Authorizations[0] "Bearer bot-token-kuenstlich" "Token aus den Einstellungen"
-            Expect.isTrue (json.GetProperty("pushed_to_ynab").GetBoolean()) "pushed_to_ynab"
-            Expect.isTrue stored.LinkedToYnab "über die Antwort verknüpft"
+            Expect.equal (eventsOf entryId |> List.map (fun r -> r.EventType, r.Event.Actor)) [ "CashExpenseAdded", Bob ] "nur die Buchung, Actor Bob"
+            Expect.isFalse (json.GetProperty("pushed_to_ynab").GetBoolean()) "pushed_to_ynab"
+            Expect.equal (json.GetProperty("push_error").ValueKind) Text.Json.JsonValueKind.Null "push_error"
+            Expect.isFalse stored.LinkedToYnab "nicht verknüpft"
     ]
 
 // ============================================
 // Verlorene Push-Antwort ohne zweite Buchung (ledger-p3vq8, ledger-ay81j)
 // ============================================
 
-/// Die YNAB-Buchung, die der Spiegel zu einer Barbuchung sieht: dieselben Werte wie im
-/// Kassenbuch, mit der `import_id`, die der Push trug (seit ledger-ay81j keine).
-let private observedCashBooking (ynabTxId: string) (ynabAccount: YnabAccountId) (importId: string option) : Server.YnabObservations.YnabObservation = {
-    YnabTransactionId = ynabTxId
-    AccountId = ynabAccount
-    ImportId = importId
-    Date = day
-    Amount = { Amount = -12.50m; Currency = "EUR" }
-    Payee = Some "Kiosk"
-    Memo = Some "Kaffee am Bahnhof"
-    Category = None
-    Splits = []
-    MatchedYnabTransactionId = None
-    SplitTransfers = []
-    Cleared = Uncleared
-    TransferAccountId = None
-    TransferYnabTransactionId = None
-    Deleted = false
-    Approved = false
-    FlagColor = None
-    FlagName = None
-}
-
-/// Ein Spiegel-Lauf, der genau diese YNAB-Buchung sieht, in einem eigenen Budget.
-let private mirrorSees (obs: Server.YnabObservations.YnabObservation) : MirrorRunSummary =
-    let fetchers = {
-        emptyMirrorFetchers with
-            FetchAccounts =
-                fun _ ->
-                    async.Return (Ok { Accounts = [ { AccountId = obs.AccountId; Name = "Bar"; Closed = false; Deleted = false; TransferPayeeId = None } ]; ServerKnowledge = 7L })
-            FetchTransactions = fun _ -> async.Return (Ok { Observations = [ obs ]; ServerKnowledge = 7L })
-    }
-    match runMirror (at.AddHours 3.0) fetchers (YnabBudgetId $"budget-p3vq8-{Guid.NewGuid()}") |> Async.RunSynchronously with
-    | Ok summary -> summary
-    | Error err -> failtest $"Lauf sollte gelingen, war: {err}"
-
-/// Führt SQL gegen die Test-Datenbank aus (nur für das Auslösen eines Schreibfehlers).
-let private executeSql (sql: string) (value: string) =
-    use conn = global.Persistence.getConnection ()
-    conn.Open()
-    use cmd = conn.CreateCommand()
-    cmd.CommandText <- sql
-    cmd.Parameters.AddWithValue("@value", value) |> ignore
-    cmd.ExecuteNonQuery() |> ignore
-
 [<Tests>]
 let lostPushAnswerTests =
     let testCase name body = testCase name (fun () -> initialize (); body ())
-    /// THEN-Teil: keine zweite Buchung, die Barbuchung ist durch den Spiegel verknüpft, kein Fehlschlag offen.
-    let expectLinkedByMirror (account: LedgerAccount) (entryId: EntryId) (ynabTxId: string) (summary: MirrorRunSummary) =
-        Expect.equal summary.NewEntries 0 "keine neue Buchung"
-        Expect.hasLength (loadEntriesForAccount account.Id |> Async.RunSynchronously) 1 "genau eine Buchung auf dem Konto"
-        Expect.equal (findEntryByLink YnabSystem ynabTxId |> Async.RunSynchronously) (Some entryId) "die YNAB-Id zeigt auf die Barbuchung"
-        let stored = loadEntry entryId |> Async.RunSynchronously |> Option.get
-        Expect.isTrue stored.LinkedToYnab "verknüpft"
-        Expect.isNone stored.PushToYnabFailure "kein Fehlschlag offen"
-        Expect.contains
-            (eventsOf entryId |> List.map (fun r -> r.EventType, r.Event.Actor))
-            ("EntryLinkedToYnab", YnabMirror)
-            "der Spiegel verknüpft"
-
     // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
     // (`TestGroups.InMemoryDb`).
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Ledger Barbuchung (verlorene Antwort, ledger-ay81j)" [
-        testCase "Kaputt: der Push scheitert mit Netzfehler, YNAB hat angelegt; der Spiegel verknüpft die offene Erfassung" <| fun () ->
-            // GIVEN: YNAB legt die Buchung ohne import_id an, BB sieht nur die Zeitüberschreitung und
-            // schreibt `EntryPushToYnabFailed`. Ohne die dritte Match-Stufe legte der Spiegel eine zweite
-            // Kassenbuch-Buchung an.
-            let account = mirroredAccount ()
-            let entryId = newEntryId ()
-            let _, push = recordingPush (Error (YnabError.NetworkError "Zeitüberschreitung"))
-            addCashBookingWith addCashExpense Bob at entryId (Some push) noTrigger (booking account.Id) |> Async.RunSynchronously |> ignore
-            Expect.equal (eventTypesOf entryId) [ "CashExpenseAdded"; "EntryPushToYnabFailed" ] "Fehlschlag steht"
-            let ynabTxId = $"ynab-ay81j-{Guid.NewGuid()}"
-
-            // WHEN: der Spiegel sieht die YNAB-Buchung, ohne import_id, Payee anders geschrieben.
-            let summary = mirrorSees { observedCashBooking ynabTxId (ynabIdOf account) None with Payee = Some " KIOSK " }
-
-            // THEN
-            expectLinkedByMirror account entryId ynabTxId summary
-
-        testCase "Kaputt: der Push gelingt, das Schreiben von EntryLinkedToYnab wirft (Ausgang unbekannt); der Spiegel verknüpft" <| fun () ->
-            // GIVEN: kein Fehlschlag im Log, der Ausgang ist unbekannt (`PushOutcomeUnknown`).
-            let account = mirroredAccount ()
-            let entryId = newEntryId ()
-            let ynabTxId = $"ynab-ay81j-{Guid.NewGuid()}"
-            let push (_: ManualTransactionRequest) =
-                async {
-                    executeSql "INSERT INTO ledger_entry_links (entry_id, system, value) VALUES ('ay81j-sperre', 'ynab', @value)" ynabTxId
-                    return Ok ynabTxId
-                }
-            let thrown =
-                try
-                    addCashBookingWith addCashExpense Bob at entryId (Some push) noTrigger (booking account.Id) |> Async.RunSynchronously |> ignore
-                    false
-                with _ -> true
-            Expect.isTrue thrown "das Schreiben der Verknüpfung wirft"
-            executeSql "DELETE FROM ledger_entry_links WHERE entry_id = 'ay81j-sperre' AND value = @value" ynabTxId
-            Expect.equal (eventTypesOf entryId) [ "CashExpenseAdded" ] "nur die Buchung steht, ohne Verknüpfung"
-            Expect.equal
-                (getYnabPushState entryId |> Async.RunSynchronously)
-                (Some (NotLinkedToYnab PushOutcomeUnknown))
-                "Ausgang unbekannt"
-
-            // WHEN
-            let summary = mirrorSees (observedCashBooking ynabTxId (ynabIdOf account) None)
-
-            // THEN
-            expectLinkedByMirror account entryId ynabTxId summary
-
-        testCase "Intakt: eine YNAB-Buchung mit anderem Payee wird eine neue Buchung, die Erfassung bleibt offen" <| fun () ->
-            let account = mirroredAccount ()
-            let entryId = newEntryId ()
-            let _, push = recordingPush (Error (YnabError.NetworkError "Zeitüberschreitung"))
-            addCashBookingWith addCashExpense Bob at entryId (Some push) noTrigger (booking account.Id) |> Async.RunSynchronously |> ignore
-            let summary = mirrorSees { observedCashBooking $"ynab-ay81j-{Guid.NewGuid()}" (ynabIdOf account) None with Payee = Some "Bäcker" }
-            Expect.equal summary.NewEntries 1 "eine neue Buchung"
-            Expect.hasLength (loadEntriesForAccount account.Id |> Async.RunSynchronously) 2 "zwei Buchungen auf dem Konto"
-            Expect.isFalse (loadEntry entryId |> Async.RunSynchronously |> Option.get).LinkedToYnab "die Erfassung bleibt offen"
-
-        testCase "Bestand: eine alte offene Erfassung mit BB:-Verknüpfung wird über die ImportId verknüpft" <| fun () ->
-            // Vor ledger-ay81j mit import_id gesendet: der Spiegel findet sie weiter über `MatchedByImportId`.
-            let account = mirroredAccount ()
-            let entryId = oldCapture account
-            let ynabTxId = $"ynab-ay81j-{Guid.NewGuid()}"
-            let summary =
-                mirrorSees { observedCashBooking ynabTxId (ynabIdOf account) (Some (oldCashImportId entryId)) with Amount = { Amount = -99m; Currency = "EUR" } }
-            Expect.equal summary.NewEntries 0 "keine neue Buchung"
-            Expect.equal (findEntryByLink YnabSystem ynabTxId |> Async.RunSynchronously) (Some entryId) "über die ImportId verknüpft"
-
         testCase "Kaputt: die Barbuchung bekommt 409, die import_id steht schon in YNAB; angekommen, kein Fehlschlag" <| fun () ->
             // ledger-xqqnv: der 409-Zweig bleibt (ledger-ay81j entfernt ihn nicht), auch wenn eine
             // Barbuchung ohne import_id ihn nicht mehr erreicht.
             let entryId = newEntryId ()
             let input, _ = cashBookingParts (booking (freshAccount ()))
-            let mutable triggers = 0
             let result =
-                addCashExpense QuickAdd at entryId (Some (fun () -> async.Return (Error ImportIdAlreadyInYnab))) (fun () -> triggers <- triggers + 1) input
+                addCashExpense QuickAdd at entryId (Some (fun () -> async.Return (Error ImportIdAlreadyInYnab))) input
                 |> Async.RunSynchronously
             Expect.equal result (Ok entryId) "Ok mit der Buchungs-Id"
             Expect.equal (eventTypesOf entryId) [ "CashExpenseAdded" ] "nur die Buchung, kein EntryPushToYnabFailed"
-            Expect.equal triggers 1 "der Spiegel wird genau einmal angestoßen"
 
-        testCase "Intakt: die Barbuchung mit Netzfehler schreibt weiter EntryPushToYnabFailed, ohne Auslöser" <| fun () ->
+        testCase "Intakt: die Barbuchung mit Netzfehler schreibt weiter EntryPushToYnabFailed" <| fun () ->
             let entryId = newEntryId ()
             let input, _ = cashBookingParts (booking (freshAccount ()))
-            let mutable triggers = 0
             let err = YnabError.NetworkError "Zeitüberschreitung"
             let result =
-                addCashExpense QuickAdd at entryId (Some (fun () -> async.Return (Error err))) (fun () -> triggers <- triggers + 1) input
+                addCashExpense QuickAdd at entryId (Some (fun () -> async.Return (Error err))) input
                 |> Async.RunSynchronously
             Expect.equal result (Error err) "der Fehler wird durchgereicht"
             Expect.equal (eventTypesOf entryId) [ "CashExpenseAdded"; "EntryPushToYnabFailed" ] "Fehlschlag steht"
-            Expect.equal triggers 0 "kein Auslöser"
 
         testCase "Intakt: Erneut senden mit einem anderen Fehler schreibt weiter EntryPushToYnabFailed" <| fun () ->
             let account = mirroredAccount ()
             let entryId = newEntryId ()
-            let _, firstPush = recordingPush (Error (YnabError.NetworkError "Zeitüberschreitung"))
-            addCashBookingWith addCashExpense Bob at entryId (Some firstPush) noTrigger (booking account.Id) |> Async.RunSynchronously |> ignore
+            let input, _ = cashBookingParts (booking account.Id)
+            addCashExpense Bob at entryId (Some (fun () -> async.Return (Error (YnabError.NetworkError "Zeitüberschreitung")))) input
+            |> Async.RunSynchronously
+            |> ignore
             let create _ _ _ _ _ _ _ = async.Return (Server.YnabClient.interpretCreateTransactionResponse 400 "{}")
             let push = Server.Api.entryPushFor create (Server.YnabTarget.resolveWith (settingsFrom fakeYnab) |> Async.RunSynchronously)
-            match retryPushToYnab (at.AddHours 1.0) loadEntryOrigin mirrorFindsNothing push noTrigger entryId |> Async.RunSynchronously with
+            match retryPushToYnab (at.AddHours 1.0) push entryId |> Async.RunSynchronously with
             | Ok (PushToYnabFailed _) -> ()
             | other -> failtest $"Fehlschlag erwartet, war: {other}"
             Expect.equal

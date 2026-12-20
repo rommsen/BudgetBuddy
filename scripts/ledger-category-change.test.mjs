@@ -107,7 +107,6 @@ async function open(context) {
   await target.route("**/api/LedgerApi/getEntryHistory", (route) =>
     route.fulfill({ contentType: "application/json", body: "[]" })
   );
-  await target.route("**/api/LedgerApi/mirrorYnabBudget", () => {});
   await target.route("**/api/LedgerApi/getPayeeCategorySuggestions", (route) => {
     state.suggestionCalls.push(route.request().postDataJSON());
     route.fulfill({ contentType: "application/json", body: JSON.stringify([{ YnabCategoryId: CAT.bahn.id }]) });

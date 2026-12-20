@@ -66,7 +66,6 @@ export async function mockCapture(page, { catchAll = true } = {}) {
   await page.route("**/api/SyncApi/getBankConnectionStatus", (r) => json(r, "BankConnected"));
   await page.route("**/api/SyncApi/getCurrentSession", (r) => json(r, null));
   await page.route("**/api/SettingsApi/getLenaFlagSettings", (r) => json(r, { SavedColor: null, SuggestedColor: null }));
-  await page.route("**/api/LedgerApi/mirrorYnabBudget", () => {});
   await page.route("**/api/LedgerApi/getBudgetAccounts", (r) =>
     json(r, {
       Ok: [

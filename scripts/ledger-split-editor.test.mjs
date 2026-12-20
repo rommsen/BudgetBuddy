@@ -86,7 +86,6 @@ async function open(context) {
   await target.route("**/api/LedgerApi/getEntryHistory", (route) =>
     route.fulfill({ contentType: "application/json", body: "[]" })
   );
-  await target.route("**/api/LedgerApi/mirrorYnabBudget", () => {});
   await target.route("**/api/LedgerApi/getPayeeCategorySuggestions", (route) =>
     route.fulfill({ contentType: "application/json", body: "[]" })
   );

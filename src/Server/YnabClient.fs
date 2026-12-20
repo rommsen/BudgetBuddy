@@ -189,14 +189,21 @@ module Decoders =
             Categories = get.Optional.Field "category_groups" categoryGroupsDecoder |> Option.defaultValue []
         })
 
+    /// YNABs Kalendertag (`yyyy-MM-dd`) als UTC-Mitternacht, ohne Verschiebung um den lokalen Offset (ynab-r9k4t).
+    let private ynabDateDecoder : Decoder<DateTime> =
+        Decode.string
+        |> Decode.andThen (fun text ->
+            match DateTime.TryParseExact(text, "yyyy-MM-dd", Globalization.CultureInfo.InvariantCulture, Globalization.DateTimeStyles.None) with
+            | true, date -> Decode.succeed (DateTime.SpecifyKind(date, DateTimeKind.Utc))
+            | false, _ -> Decode.fail $"Kein YNAB-Datum (yyyy-MM-dd): {text}")
+
     /// Decoder for YNAB transactions (for duplicate detection)
     let transactionDecoder : Decoder<YnabTransaction> =
         Decode.object (fun get -> {
             Id = get.Required.Field "id" Decode.string
             // Bewusst nicht Decode.datetimeUtc (liest den Kalendertag als Ortszeit und
-            // verschiebt ihn um den lokalen Offset, ynab-r9k4t): derselbe Kalendertag-
-            // Decoder wie der Spiegel, keine zweite Kopie.
-            Date = get.Required.Field "date" Server.YnabObservations.Decoders.ynabDateDecoder
+            // verschiebt ihn um den lokalen Offset, ynab-r9k4t).
+            Date = get.Required.Field "date" ynabDateDecoder
             Amount = {
                 Amount = get.Required.Field "amount" Decode.int64 |> decimal |> fun milliunits -> milliunits / 1000m
                 Currency = "EUR"
@@ -2083,99 +2090,6 @@ let validateToken (token: string) : Async<YnabResult<unit>> =
     }
 
 // ============================================
-// Spiegel-Abrufe (Delta-Sync, ADR 0014)
-// ============================================
-// Eigene Funktionen neben den bestehenden `since_date`-Abrufen. Die alten Pfade
-// (Duplikat-Erkennung, Quick-Add-Vorlagen) bleiben unangetastet.
-
-let private knowledgeQuery (lastKnowledge: int64 option) =
-    match lastKnowledge with
-    | Some k -> $"?last_knowledge_of_server={k}"
-    | None -> ""
-
-/// Der frueheste Tag, ab dem die Erstbefuellung Buchungen holt.
-///
-/// **Warum das noetig ist:** `GET /budgets/{id}/transactions` **ohne** `since_date`
-/// liefert nicht alle Buchungen, sondern nur ein rollendes Fenster der letzten rund
-/// zwoelf Monate. Gemessen am 2026-09-06 auf Romans Budget: ohne Parameter 2508
-/// Buchungen ab 2025-09-08, mit `since_date=2000-01-01` 13863 Buchungen ab 2018-12-29.
-/// Erst mit dem vollen Abruf stimmen die Kontostaende mit YNAB ueberein — ohne ihn
-/// fehlen die alten Buchungen samt Anfangssalden, und drei von sieben Konten standen
-/// im Kassenbuch falsch (Abnahme-Fund `ledger-kt0wq`, 2026-09-06).
-///
-/// ADR 0014 fordert fuer die Erstbefuellung ausdruecklich einen **Vollabruf**; dieser
-/// Parameter ist die Umsetzung davon. Ein Datum statt `since_date=0001-01-01`, weil
-/// YNAB ein gueltiges ISO-Datum erwartet; 1900 liegt vor jedem denkbaren Budget.
-[<Literal>]
-let private mirrorEarliestDate = "1900-01-01"
-
-/// Die Abfrage-Parameter des Transaktions-Abrufs im Spiegel: entweder das Delta seit
-/// der gemerkten Marke, oder — beim allerersten Lauf — der Vollabruf ab
-/// `mirrorEarliestDate`. Oeffentlich, damit der Regressionstest den fehlenden
-/// `since_date` der Erstbefuellung festnageln kann, ohne YNAB anzurufen.
-let transactionsQuery (lastKnowledge: int64 option) =
-    match lastKnowledge with
-    | Some k -> $"?last_knowledge_of_server={k}"
-    | None -> $"?since_date={mirrorEarliestDate}"
-
-let private sendDelta (token: string) (url: string) (decoder: Decoder<'T>) (what: string) : Async<YnabResult<'T>> =
-    async {
-        try
-            let! response =
-                http {
-                    GET url
-                    Authorization $"Bearer {token}"
-                }
-                |> Request.sendAsync
-
-            let! bodyText = response |> Response.toTextAsync
-            let statusCode = response.statusCode |> int
-
-            match statusCode with
-            | 200 ->
-                match Decode.fromString decoder bodyText with
-                | Ok value -> return Ok value
-                | Error err -> return Error (YnabError.InvalidResponse $"Failed to parse {what}: {err}")
-            | 401 -> return Error (YnabError.Unauthorized "Invalid YNAB token")
-            | 429 ->
-                // Rate-Limit: der Lauf bricht ab, der naechste Ausloeser versucht es
-                // erneut (ADR 0014). Kein Retry an dieser Stelle.
-                return Error (YnabError.RateLimitExceeded 60)
-            | _ -> return Error (YnabError.NetworkError $"HTTP {statusCode}: {bodyText}")
-        with ex ->
-            return Error (YnabError.NetworkError $"Failed to fetch {what}: {ex.Message}")
-    }
-
-/// Budgetweiter Transaktions-Abruf fuer den Spiegel: **ein** Request fuer alle Konten
-/// (ADR 0014). Ohne `lastKnowledge` ist es die Erstbefuellung — die `since_date` mit
-/// `mirrorEarliestDate` setzen **muss**, weil YNAB sonst nur die letzten zwoelf Monate
-/// liefert (siehe dort) — mit `lastKnowledge` das Delta,
-/// das auch geloeschte Buchungen als `deleted: true` liefert. Die Antwort traegt das
-/// `server_knowledge` des Laufs.
-let getTransactionsDelta
-    (token: string)
-    (YnabBudgetId budgetId: YnabBudgetId)
-    (lastKnowledge: int64 option)
-    : Async<YnabResult<Server.YnabObservations.YnabObservationBatch>> =
-    sendDelta
-        token
-        $"{baseUrl}/budgets/{budgetId}/transactions{transactionsQuery lastKnowledge}"
-        Server.YnabObservations.Decoders.observationBatchDecoder
-        "transactions delta"
-
-/// Konten-Abruf fuer den Spiegel, mit optionalem Delta.
-let getAccountsDelta
-    (token: string)
-    (YnabBudgetId budgetId: YnabBudgetId)
-    (lastKnowledge: int64 option)
-    : Async<YnabResult<Server.YnabObservations.YnabAccountObservationBatch>> =
-    sendDelta
-        token
-        $"{baseUrl}/budgets/{budgetId}/accounts{knowledgeQuery lastKnowledge}"
-        Server.YnabObservations.Decoders.accountObservationBatchDecoder
-        "accounts delta"
-
-// ============================================
 // Kategorien verwalten (budgeting-pscgb, ADR 0088 Punkt 1)
 // ============================================
 
@@ -2236,7 +2150,7 @@ let getCategoryPlacements (token: string) (budgetId: YnabBudgetId) : Async<YnabR
     }
 
 // ============================================
-// Kategorienliste für den Spiegel-Lauf (budgeting-c4t7k, ADR 0111 Punkt 1 und 4)
+// Kategorienliste aus YNAB (budgeting-c4t7k, ADR 0111 Punkt 1 und 4; abgerufen bis ledger-wy10y vom Spiegel-Lauf)
 // ============================================
 
 /// Eine Kategorie aus `GET /budgets/{id}/categories`, wie sie die Kategorienliste in BB braucht. `Internal` ist YNABs
@@ -2246,52 +2160,6 @@ type YnabListedCategoryEntry = { Id: Guid; Name: string; Hidden: bool; Deleted: 
 /// Eine Gruppe aus `GET /budgets/{id}/categories` mit allen Kategorien in YNABs Folge, auch ausgeblendete, gelöschte
 /// und interne.
 type YnabListedGroup = { Id: Guid; Name: string; Hidden: bool; Deleted: bool; Categories: YnabListedCategoryEntry list }
-
-/// Was der Spiegel-Lauf aus einem Aufruf von `GET /categories` liest: die flache Liste für `ledger_categories` (wie
-/// `getCategories`) und die Gruppen für BBs Kategorienliste.
-type MirroredCategories = { Categories: YnabCategory list; Groups: YnabListedGroup list }
-
-/// Die Gruppen mit allen Kategorien aus `GET /budgets/{id}/categories`, in YNABs Folge (budgeting-c4t7k).
-let categoryListDecoder : Decoder<YnabListedGroup list> =
-    let flag (get: Decode.IGetters) name = get.Optional.Field name Decode.bool |> Option.defaultValue false
-    let category (inInternalGroup: bool) =
-        Decode.object (fun get ->
-            ({ Id = get.Required.Field "id" Decode.guid
-               Name = get.Required.Field "name" Decode.string
-               Hidden = flag get "hidden"
-               Deleted = flag get "deleted"
-               Internal = flag get "internal" || inInternalGroup } : YnabListedCategoryEntry))
-    let group =
-        Decode.object (fun get ->
-            let name = get.Required.Field "name" Decode.string
-            ({ Id = get.Required.Field "id" Decode.guid
-               Name = name
-               Hidden = flag get "hidden"
-               Deleted = flag get "deleted"
-               Categories =
-                   get.Optional.Field "categories" (Decode.list (category (name = internalMasterGroupName)))
-                   |> Option.defaultValue [] } : YnabListedGroup))
-    Decode.field "data" (Decode.field "category_groups" (Decode.list group))
-
-/// Kategorien und Gruppen aus einem Aufruf (Naht für Tests wie `getCategoriesWith`). Die flache Liste entsteht wie in
-/// `getCategoriesWith`, damit `ledger_categories` genau wie bisher gefüllt wird.
-let getMirroredCategoriesWith (fetch: unit -> Async<int * string>) (budgetId: string) : Async<YnabResult<MirroredCategories>> =
-    async {
-        try
-            let! status, bodyText = fetch ()
-            match interpretCategoriesResponse budgetId status bodyText with
-            | Error e -> return Error e
-            | Ok categories ->
-                match Decode.fromString categoryListDecoder bodyText with
-                | Ok groups -> return Ok { Categories = categories; Groups = groups }
-                | Error err -> return Error (unreadableResponse "categories" err)
-        with ex ->
-            return Error (fetchFailure "categories" ex)
-    }
-
-/// Kategorien und Gruppen für den Spiegel-Lauf, ein Aufruf von `GET /categories`.
-let getMirroredCategories (token: string) (YnabBudgetId budgetId: YnabBudgetId) : Async<YnabResult<MirroredCategories>> =
-    getMirroredCategoriesWith (fetchCategoriesText token budgetId) budgetId
 
 /// Der Pfad der Kategorien (`POST`) oder einer Kategorie (`PATCH`), wie der übrige Client unter `/budgets/`.
 let categoriesUrl (budgetId: string) (categoryId: Guid option) : string =

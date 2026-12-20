@@ -810,24 +810,6 @@ let manualTransactionIdDecoderTests =
 let mirrorInitialFetchTests =
     testList "Spiegel: Erstbefuellung holt alles" [
 
-        testCase "Ohne gemerkte Marke wird ein since_date mitgeschickt" <| fun () ->
-            let query = Server.YnabClient.transactionsQuery None
-            Expect.stringContains query "since_date=" "Die Erstbefuellung braucht ein since_date, sonst liefert YNAB nur zwoelf Monate"
-            Expect.isFalse (query.Contains "last_knowledge_of_server")
-                "Ohne Marke gibt es kein Delta zu holen"
-
-        testCase "Das since_date der Erstbefuellung liegt vor jedem denkbaren Budget" <| fun () ->
-            let query = Server.YnabClient.transactionsQuery None
-            let datePart = query.Substring(query.IndexOf "since_date=" + "since_date=".Length)
-            let parsed = System.DateTime.Parse(datePart, System.Globalization.CultureInfo.InvariantCulture)
-            Expect.isLessThan parsed (System.DateTime(2000, 1, 1))
-                "Muss vor dem aeltesten realistischen Buchungsdatum liegen"
-
-        testCase "Mit gemerkter Marke wird das Delta geholt, ohne since_date" <| fun () ->
-            let query = Server.YnabClient.transactionsQuery (Some 4711L)
-            Expect.stringContains query "last_knowledge_of_server=4711" "Die Marke muss mit"
-            Expect.isFalse (query.Contains "since_date")
-                "Das Delta braucht kein Datumsfenster — es wuerde die Marke nur verwaessern"
     ]
 
 // infrastructure-vp308: Monat lesen und Buchung anlegen hängten YNABs Antwortrumpf, den Thoth-Text

@@ -1,13 +1,12 @@
 /// Die Kategorienliste in BB (Context `budgeting`, budgeting-c4t7k, ADR 0111 Punkt 1 bis 4): Gruppen und Kategorien als
 /// eigener Zustand (ADR 0083, kein Ereignis). Die Ids sind YNABs Ids (ADR 0111 Punkt 2). Beim Start füllt `seedOn` die
-/// Liste einmal aus dem, was BB schon hält. Jeder Spiegel-Lauf vergleicht zuerst YNABs Liste mit BBs Liste im Schatten
-/// (Zeilen in `category_list_comparisons`, eine Log-Zeile) und zieht danach die Liste per Upsert nach; keine Zeile wird
-/// gelöscht; was YNAB nach einem erfolgreichen Abruf nicht mehr liefert, gilt als in YNAB gelöscht (budgeting-h5n8x).
+/// Liste einmal aus dem, was BB schon hält. Bis ledger-wy10y verglich jeder Spiegel-Lauf zuerst YNABs Liste mit BBs Liste
+/// im Schatten (Zeilen in `category_list_comparisons`, eine Log-Zeile) und zog danach die Liste per Upsert nach
+/// (budgeting-h5n8x); seit dem Ausbau des Spiegels (ADR 0119) ist `prepareMirrorWith` Server-Code ohne Aufrufer in der
+/// Produktion, der Rückbau folgt mit budgeting-tehy1.
 /// „Deaktiviert“ und BBs eigene Reihenfolge bleiben in `budget_category_layout` und `budget_category_group_layout`.
 /// Leser sind seit budgeting-h5n8x die Kategorie-Picker (`selectableCategories`), die Seite Kategorien
-/// (`categoryPageGroups`) und die Regeln; Bob folgt mit ledger-b3q6w. Die Datei steht vor `Ledger/CommandHandlers.fs`,
-/// weil `liveMirrorFetchers` dort `prepareMirrorWith livePort` als Rückruf des Spiegel-Laufs anschließt; der
-/// Spiegel-Lauf selbst kennt nur den Rückruf.
+/// (`categoryPageGroups`) und die Regeln; Bob folgt mit ledger-b3q6w.
 module Server.Budgeting.CategoryList
 
 open System

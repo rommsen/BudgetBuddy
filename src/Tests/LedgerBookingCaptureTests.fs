@@ -92,7 +92,6 @@ let private request (account: LedgerAccountId) : LedgerBookingRequest = {
 /// Die Werkzeuge des Befehls: zeichnen Pushs auf und liefern feste Ergebnisse.
 type private BookingProbe(accounts: Accounts, pushResult: YnabResult<string>) =
     member val Pushes : (YnabAccountId * string option * ManualTransactionRequest) list = [] with get, set
-    member val Mirrors = 0 with get, set
     member val CategoryResult : Result<CategoryRef, string> = Ok food with get, set
     /// YNABs Payee-Liste (Rückfall für ein Ziel ohne gespeicherte Übertrags-Payee); scheitert, bis ein Test sie setzt.
     member val PayeesResult : YnabResult<YnabPayee list> = Error (YnabError.NetworkError "keine Payees im Test") with get, set
@@ -113,8 +112,7 @@ type private BookingProbe(accounts: Accounts, pushResult: YnabResult<string>) =
                 async {
                     this.Pushes <- this.Pushes @ [ account, transferPayee, request ]
                     return pushResult
-                })
-          TriggerMirror = fun () -> this.Mirrors <- this.Mirrors + 1 }
+                }) }
 
 let private eventsOf (entryId: EntryId) : RecordedLedgerEvent list =
     loadEventsForEntry entryId |> Async.RunSynchronously
@@ -123,10 +121,6 @@ let private entryOf (entryId: EntryId) : Entry = loadEntry entryId |> Async.RunS
 
 let private book (probe: BookingProbe) (entryId: EntryId) (req: LedgerBookingRequest) =
     addLedgerBooking now entryId probe.Tools req |> Async.RunSynchronously
-
-/// Ein Spiegel-Lauf vor „Erneut senden“, der nichts verknüpft (ledger-ay81j).
-let private mirrorFindsNothing () : Async<Result<MirrorRunSummary, string>> =
-    async.Return (Ok { NewEntries = 0; ChangedEntries = 0; DeletedEntries = 0; ServerKnowledge = 0L })
 
 let private setup () =
     global.Persistence.initializeDatabase ()
@@ -274,7 +268,6 @@ let commandTests =
                 Expect.equal req.CategoryId (Some food.CategoryId) "Kategorie im Push"
                 Expect.equal (req.Amount, req.IsOutflow) (8.60m, true) "Betrag ohne Vorzeichen, Ausgabe"
             | other -> failtest $"genau ein Push erwartet: {other}"
-            Expect.equal probe.Mirrors 1 "Spiegel nach dem Push angestoßen"
 
         testCase "eine Einnahme steht positiv im Kassenbuch" <| fun () ->
             setup ()
@@ -321,7 +314,6 @@ let commandTests =
             | Ok created -> Expect.isNone created.PushFailure "kein Grund, der Toast sagt „Buchung angelegt“"
             | Error e -> failtest $"Buchung erwartet: {e}"
             Expect.equal (eventsOf entryId |> List.map (fun r -> r.EventType)) [ "CashExpenseAdded" ] "kein EntryPushToYnabFailed"
-            Expect.equal probe.Mirrors 1 "der Spiegel wird angestoßen"
 
         testCase "ein gescheiterter Push lässt die Buchung stehen und nennt den Grund" <| fun () ->
             setup ()
@@ -424,7 +416,6 @@ let commandTests =
                 Push = fun _ _ _ _ _ -> failwith "kein YNAB"
                 Delete = fun _ _ _ -> failwith "kein YNAB"
                 NewEntryId = fun () -> entryId
-                TriggerMirror = ignore
             }
             let result =
                 Server.Api.addLedgerBookingWith ports today now { request (LedgerAccountId (Guid.NewGuid())) with Amount = 0m }
@@ -445,7 +436,6 @@ let commandTests =
                 Push = fun _ _ _ _ _ -> failwith "kein YNAB"
                 Delete = fun _ _ _ -> failwith "kein YNAB"
                 NewEntryId = fun () -> entryId
-                TriggerMirror = ignore
             }
             let result =
                 Server.Api.addLedgerBookingWith
@@ -477,7 +467,6 @@ let commandTests =
                         }
                 Delete = fun _ _ _ -> failwith "nicht gebraucht"
                 NewEntryId = fun () -> entryId
-                TriggerMirror = ignore
             }
             let result =
                 Server.Api.addLedgerBookingWith
@@ -510,7 +499,6 @@ let commandTests =
                 Push = fun _ _ _ _ _ -> failing "Push"
                 Delete = fun _ _ _ -> failing "Löschen"
                 NewEntryId = fun () -> entryId
-                TriggerMirror = ignore
             }
             let transferTo target = { request accounts.Bar with Target = Some (BookAsTransfer target) }
             let book target = Server.Api.addLedgerBookingWith ports today now (transferTo target) |> Async.RunSynchronously
@@ -555,7 +543,7 @@ let retryTransferTests =
                 }
             let settings = Map [ "ynab_token", "tok"; "ynab_default_budget_id", "bud" ]
             let push = Server.Api.entryPushFor create (Server.YnabTarget.resolveWith (fun k -> async.Return (Map.tryFind k settings)) |> Async.RunSynchronously)
-            let result = retryPushToYnab now loadEntryOrigin mirrorFindsNothing push ignore entryId |> Async.RunSynchronously
+            let result = retryPushToYnab now push entryId |> Async.RunSynchronously
             Expect.equal result (Ok PushToYnabSent) "gesendet"
             Expect.equal
                 (List.ofSeq sent)
@@ -576,7 +564,7 @@ let retryTransferTests =
                 }
             let settings = Map [ "ynab_token", "tok"; "ynab_default_budget_id", "bud" ]
             let push = Server.Api.entryPushFor create (Server.YnabTarget.resolveWith (fun k -> async.Return (Map.tryFind k settings)) |> Async.RunSynchronously)
-            retryPushToYnab now loadEntryOrigin mirrorFindsNothing push ignore entryId |> Async.RunSynchronously |> ignore
+            retryPushToYnab now push entryId |> Async.RunSynchronously |> ignore
             Expect.equal (List.ofSeq sent) [ None, Some food.CategoryId ] "mit Kategorie"
     ]
 
@@ -619,20 +607,18 @@ let private captured (accounts: Accounts) (ynabId: string) : EntryId =
 
 [<Tests>]
 let discardTests =
-    let discardCounting (deletes: ResizeArray<string>) (triggers: int ref) (result: YnabResult<unit>) (entryId: EntryId) =
-        discardCapturedBooking now loadEntryOrigin (Some (deleteVia deletes result)) (fun () -> triggers.Value <- triggers.Value + 1) entryId
+    let discardCounting (deletes: ResizeArray<string>) (result: YnabResult<unit>) (entryId: EntryId) =
+        discardCapturedBooking now loadEntryOrigin (Some (deleteVia deletes result)) entryId
         |> Async.RunSynchronously
     let discardWith (deletes: ResizeArray<string>) (result: YnabResult<unit>) (entryId: EntryId) =
-        discardCounting deletes (ref 0) result entryId
+        discardCounting deletes result entryId
     /// Lehnt ab: der erwartete Satz, kein DELETE, kein Ereignis, kein Auslöser.
     let expectRefused (expected: string) (entryId: EntryId) =
         let before = eventsOf entryId |> List.length
         let deletes = ResizeArray()
-        let triggers = ref 0
-        Expect.equal (discardCounting deletes triggers (Ok ()) entryId) (Error expected) "der Satz"
+        Expect.equal (discardCounting deletes (Ok ()) entryId) (Error expected) "der Satz"
         Expect.isEmpty deletes "kein DELETE"
         Expect.equal (eventsOf entryId |> List.length) before "kein Ereignis"
-        Expect.equal triggers.Value 0 "kein Spiegel-Auslöser"
     // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
     // (`TestGroups.InMemoryDb`).
     testSequencedGroup TestGroups.InMemoryDb
@@ -677,7 +663,7 @@ let discardTests =
             let entryId = newEntryId ()
             let input : CashExpenseInput =
                 { AccountId = accounts.Bar; Date = today; Amount = eur -3m; Payee = Some "Kiosk"; Memo = None; Category = None }
-            addCashExpense QuickAdd now entryId (Some (fun () -> async.Return (Ok "ynab-qa"))) ignore input
+            addCashExpense QuickAdd now entryId (Some (fun () -> async.Return (Ok "ynab-qa"))) input
             |> Async.RunSynchronously |> ignore
             let deletes = ResizeArray()
             Expect.equal (discardWith deletes (Ok ()) entryId) (Error discardNotCapturedText) "abgelehnt"
@@ -725,9 +711,7 @@ let discardTests =
             setup ()
             let accounts = freshAccounts ()
             let entryId = captured accounts "ynab-discard-trigger"
-            let triggers = ref 0
-            Expect.equal (discardCounting (ResizeArray()) triggers (Ok ()) entryId) (Ok ()) "verworfen"
-            Expect.equal triggers.Value 1 "ein Auslöser"
+            Expect.equal (discardCounting (ResizeArray()) (Ok ()) entryId) (Ok ()) "verworfen"
 
         testCase "nach keiner Ablehnung und keinem gescheiterten DELETE wird der Spiegel angestoßen" <| fun () ->
             setup ()
@@ -745,7 +729,7 @@ let discardTests =
                     let id = newEntryId ()
                     let input : CashExpenseInput =
                         { AccountId = accounts.Bar; Date = today; Amount = eur -3m; Payee = Some "Kiosk"; Memo = None; Category = None }
-                    addCashExpense QuickAdd now id (Some (fun () -> async.Return (Ok "ynab-discard-t-qa"))) ignore input
+                    addCashExpense QuickAdd now id (Some (fun () -> async.Return (Ok "ynab-discard-t-qa"))) input
                     |> Async.RunSynchronously |> ignore
                     id),
                 discardNotCapturedText
@@ -768,15 +752,11 @@ let discardTests =
                 "wartend", (fun () -> seedHeld accounts.Bar), possibleDuplicateLockedText
             ]
             for name, arrange, expected in refusals do
-                let triggers = ref 0
-                Expect.equal (discardCounting (ResizeArray()) triggers (Ok ()) (arrange ())) (Error expected) name
-                Expect.equal triggers.Value 0 $"kein Auslöser ({name})"
+                Expect.equal (discardCounting (ResizeArray()) (Ok ()) (arrange ())) (Error expected) name
             let failed = captured accounts "ynab-discard-t-failed"
-            let triggers = ref 0
-            match discardCounting (ResizeArray()) triggers (Error (YnabError.NetworkError "weg")) failed with
+            match discardCounting (ResizeArray()) (Error (YnabError.NetworkError "weg")) failed with
             | Error _ -> ()
             | Ok () -> failtest "Fehler erwartet"
-            Expect.equal triggers.Value 0 "kein Auslöser nach gescheitertem DELETE"
     ]
 
 // ============================================
@@ -794,7 +774,6 @@ let private portsWithoutTarget (accounts: Accounts) (entryId: EntryId) : Server.
         Push = fun _ _ _ _ _ -> failwith "kein Push ohne Ziel"
         Delete = fun _ _ _ -> failwith "kein DELETE ohne Ziel"
         NewEntryId = fun () -> entryId
-        TriggerMirror = fun () -> failwith "kein Spiegel ohne Ziel"
     }
 
 /// Eine Kategorie, die nur in BBs Kategorienliste steht (`ledger_categories`).
@@ -832,7 +811,6 @@ let withoutTargetBookingTests =
             let result = addLedgerBooking now entryId (withoutTarget probe) (request accounts.Bar) |> Async.RunSynchronously
             Expect.equal result (created entryId "Bar") "angelegt, PushFailure = None"
             Expect.equal (eventsOf entryId |> List.map (fun r -> r.EventType)) [ "CashExpenseAdded" ] "nur CashExpenseAdded"
-            Expect.equal probe.Mirrors 0 "kein Spiegel"
             Expect.isEmpty probe.Pushes "kein Push"
             Expect.equal (entryOf entryId).Category (Some food) "im Kassenbuch mit Kategorie"
 
@@ -845,10 +823,9 @@ let withoutTargetBookingTests =
             addLedgerBooking now entryId (withoutTarget probe) (request accounts.Bar) |> Async.RunSynchronously |> ignore
             Expect.isOk (setEntryAmount now None None entryId -7.50m |> Async.RunSynchronously) "Betrag"
             Expect.isOk (setEntryPayee now None entryId (Some "Bäcker Nord") |> Async.RunSynchronously) "Payee"
-            Expect.isOk (deleteEntry now None ignore entryId |> Async.RunSynchronously) "Löschen"
-            Expect.isOk (restoreDeletedEntry now None ignore entryId |> Async.RunSynchronously) "Wiederherstellen"
+            Expect.isOk (deleteEntry now None entryId |> Async.RunSynchronously) "Löschen"
+            Expect.isOk (restoreDeletedEntry now None entryId |> Async.RunSynchronously) "Wiederherstellen"
             Expect.isEmpty probe.Pushes "kein Push"
-            Expect.equal probe.Mirrors 0 "kein Spiegel"
             let (EntryId guid) = entryId
             let view = Ledger.QueryHandlers.getLedgerEntry false false guid |> Async.RunSynchronously |> Option.get
             Expect.equal view.Amount.Amount -7.50m "Betrag in BB"
@@ -934,8 +911,7 @@ let withoutTargetBookingTests =
                         fun _ _ ->
                             categoryCalls <- categoryCalls + 1
                             async.Return (Ok [ { Id = fresh.CategoryId; Name = fresh.CategoryName; GroupName = "Alltag"; Available = None; Hidden = false } ])
-                    Push = fun _ _ _ _ _ -> async.Return (Ok "ynab-t8k2h-rueckfall")
-                    TriggerMirror = ignore }
+                    Push = fun _ _ _ _ _ -> async.Return (Ok "ynab-t8k2h-rueckfall")  }
             let result =
                 Server.Api.addLedgerBookingWith ports today now { request accounts.Bar with Target = Some (BookOnCategory fresh.CategoryId) }
                 |> Async.RunSynchronously
@@ -961,15 +937,13 @@ let withoutTargetBookingTests =
 
 [<Tests>]
 let withoutTargetDiscardTests =
-    let discardWithoutTarget (triggers: int ref) (entryId: EntryId) =
-        discardCapturedBooking now loadEntryOrigin None (fun () -> triggers.Value <- triggers.Value + 1) entryId
+    let discardWithoutTarget (entryId: EntryId) =
+        discardCapturedBooking now loadEntryOrigin None entryId
         |> Async.RunSynchronously
     let expectRefused (expected: string) (label: string) (entryId: EntryId) =
         let before = eventsOf entryId |> List.length
-        let triggers = ref 0
-        Expect.equal (discardWithoutTarget triggers entryId) (Error expected) label
+        Expect.equal (discardWithoutTarget entryId) (Error expected) label
         Expect.equal (eventsOf entryId |> List.length) before $"{label}: kein Ereignis"
-        Expect.equal triggers.Value 0 $"{label}: kein Spiegel"
     let withoutTarget (probe: BookingProbe) = { probe.Tools with Push = None; FetchPayees = None }
     // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
     // (`TestGroups.InMemoryDb`).
@@ -987,13 +961,11 @@ let withoutTargetDiscardTests =
                 setup ()
                 let accounts = freshAccounts ()
                 let entryId = arrange accounts
-                let triggers = ref 0
-                Expect.equal (discardWithoutTarget triggers entryId) (Ok ()) "verworfen"
+                Expect.equal (discardWithoutTarget entryId) (Ok ()) "verworfen"
                 let last = eventsOf entryId |> List.last
                 Expect.equal last.Event.Body (EntryDiscardedInBb { YnabTransactionId = None }) "ohne YNAB-Id"
                 Expect.equal last.Event.Actor UserInBb "Actor"
                 Expect.isTrue (entryOf entryId).Removal.IsSome "gilt als gelöscht"
-                Expect.equal triggers.Value 0 "kein Spiegel"
 
         testCase "API-Adapter ohne YNAB-Ziel: Rückgängig gelingt, DELETE und Spiegel werfen und laufen nicht" <| fun () ->
             setup ()
@@ -1067,39 +1039,28 @@ let withoutTargetDiscardTests =
 [<Tests>]
 let discardWriteGuardTests =
     // Geteilt: die In-Memory-DB (`TestGroups.InMemoryDb`), dazu die prozessweite Schreib-Sperre: jeder Fall hält
-    // einen Spiegel-Lauf fest, und Listen, die über alle Buchungen zählen, sähen seine Buchungen.
+    // die Sperre fest.
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Buchung erfassen: Rückgängig, Schreib-Sperre" [
-        testCase "Rückgängig während eines Spiegel-Laufs ruft DELETE und schreibt EntryDiscardedInBb erst nach dem Lauf" <| fun () ->
+        testCase "Rückgängig während die Schreib-Sperre gehalten ist ruft DELETE und schreibt EntryDiscardedInBb erst nach der Freigabe" <| fun () ->
             setup ()
             let accounts = freshAccounts ()
             let entryId = captured accounts "ynab-discard-guard"
             let before = eventsOf entryId |> List.map (fun r -> r.EventType)
             let deletes = ResizeArray()
             let result =
-                LedgerWriteGuardProbe.commandWaitsForMirror
+                LedgerWriteGuardProbe.commandWaitsForWriteGuard
                     (fun () ->
-                        Expect.equal (eventsOf entryId |> List.map (fun r -> r.EventType)) before "noch kein Ereignis während des Laufs"
+                        Expect.equal (eventsOf entryId |> List.map (fun r -> r.EventType)) before "noch kein Ereignis während der Sperre"
                         Expect.isEmpty deletes "noch kein DELETE")
-                    (discardCapturedBooking now loadEntryOrigin (Some (deleteVia deletes (Ok ()))) ignore entryId)
+                    (discardCapturedBooking now loadEntryOrigin (Some (deleteVia deletes (Ok ()))) entryId)
             Expect.equal result (Ok ()) "verworfen"
-            Expect.equal (List.ofSeq deletes) [ "ynab-discard-guard" ] "ein DELETE nach dem Lauf"
+            Expect.equal (List.ofSeq deletes) [ "ynab-discard-guard" ] "ein DELETE nach der Freigabe"
             Expect.equal
                 (eventsOf entryId |> List.map (fun r -> r.EventType))
                 (before @ [ "EntryDiscardedInBb" ])
-                "ein Ereignis nach dem Lauf"
+                "ein Ereignis nach der Freigabe"
 
-        testCase "der Spiegel-Auslöser nach Rückgängig läuft erst nach Freigabe der Sperre" <| fun () ->
-            setup ()
-            let accounts = freshAccounts ()
-            let entryId = captured accounts "ynab-discard-sync"
-            let trigger = LedgerWriteGuardProbe.SyncMirrorTrigger(2000)
-            LedgerWriteGuardProbe.serialized (fun () ->
-                let run =
-                    Async.StartAsTask(discardCapturedBooking now loadEntryOrigin (Some (deleteVia (ResizeArray()) (Ok ()))) trigger.Trigger entryId)
-                Expect.isTrue (run.Wait 10000) "Befehl beendet"
-                Expect.equal run.Result (Ok ()) "verworfen")
-            Expect.equal trigger.FinishedInTime (Some true) "der Lauf des Auslösers endet in der Frist, die Sperre ist schon frei"
     ]
 
 // ============================================
@@ -1282,7 +1243,7 @@ let private seedCash (actor: Actor) (account: LedgerAccountId) (date: DateTime) 
     let entryId = newEntryId ()
     let input : CashExpenseInput =
         { AccountId = account; Date = date; Amount = eur amount; Payee = Some payee; Memo = None; Category = Some food }
-    addCashExpense actor now entryId (Some (fun () -> async.Return (Ok $"y-{Guid.NewGuid()}"))) ignore input
+    addCashExpense actor now entryId (Some (fun () -> async.Return (Ok $"y-{Guid.NewGuid()}"))) input
     |> Async.RunSynchronously
     |> ignore
     entryId
@@ -1440,7 +1401,7 @@ let payeeCategoryTests =
             let add (date: DateTime) (category: CategoryRef) =
                 let input : CashExpenseInput =
                     { AccountId = accounts.Bar; Date = date; Amount = eur -1m; Payee = Some payee; Memo = None; Category = Some category }
-                addCashExpense UserInBb now (newEntryId ()) (Some (fun () -> async.Return (Ok $"y-{Guid.NewGuid()}"))) ignore input
+                addCashExpense UserInBb now (newEntryId ()) (Some (fun () -> async.Return (Ok $"y-{Guid.NewGuid()}"))) input
                 |> Async.RunSynchronously |> ignore
             add (today.AddDays -1.0) food
             add (today.AddDays -10.0) other

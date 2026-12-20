@@ -175,7 +175,4 @@ export async function mockLedgerApi(page, { accountsFixture, balancesFixture, en
   await page.route("**/api/LedgerApi/getLedgerEntriesPage", (route) =>
     route.fulfill({ contentType: "application/json", body: JSON.stringify(entriesFixture) })
   );
-  await page.route("**/api/LedgerApi/getLastMirrorRun", (route) =>
-    route.fulfill({ contentType: "application/json", body: "null" })
-  );
 }

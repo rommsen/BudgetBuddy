@@ -19,11 +19,6 @@ open Server.YnabClient
 
 let private eur (amount: decimal) = { Amount = amount; Currency = "EUR" }
 
-/// Steht für `triggerMirror` in Tests, die den Spiegel-Auslöser nach einem Push
-/// (ADR 0014 Punkt 2, ledger-h4p6c) nicht selbst prüfen. Die eigenen Tests dafür
-/// stehen bei `addCashExpense`.
-let private noTrigger () = ()
-
 /// Steht für `resolveCategoryName` in Tests, die den Kategorie-Namen-Resolver
 /// (ledger-jkb0f) nicht selbst prüfen: liefert nie einen Namen, `recordImportPush`
 /// fällt dann immer auf `ReviewStep.CategoryName` zurück, wie vor dem Fix.
@@ -1928,7 +1923,7 @@ let ledgerQuickAddCommandTests =
             let push () : Async<YnabResult<string>> = async.Return (Ok ynabTxId)
 
             match
-                addCashExpense QuickAdd (DateTime(2026, 3, 1, 9, 0, 0, DateTimeKind.Utc)) (newEntryId ()) (Some push) noTrigger input
+                addCashExpense QuickAdd (DateTime(2026, 3, 1, 9, 0, 0, DateTimeKind.Utc)) (newEntryId ()) (Some push) input
                 |> Async.RunSynchronously
             with
             | Error err -> failtest $"addCashExpense sollte gelingen, war: {err}"
@@ -1960,7 +1955,7 @@ let ledgerQuickAddCommandTests =
                 async.Return (Error (YnabError.NetworkError "Timeout"))
 
             let result =
-                addCashExpense QuickAdd (DateTime(2026, 3, 2, 9, 0, 0, DateTimeKind.Utc)) (newEntryId ()) (Some push) noTrigger input
+                addCashExpense QuickAdd (DateTime(2026, 3, 2, 9, 0, 0, DateTimeKind.Utc)) (newEntryId ()) (Some push) input
                 |> Async.RunSynchronously
 
             match result with
@@ -1985,90 +1980,6 @@ let ledgerQuickAddCommandTests =
                 (linksForEntry entryId |> Async.RunSynchronously |> List.tryFind (fun l -> l.System = YnabSystem))
                 "keine YNAB-Verknuepfung nach gescheitertem Push"
 
-        testCase "ein erfolgreicher Push stößt den Spiegel genau einmal an" <| fun () ->
-            // ledger-h4p6c, ADR 0014 Punkt 2: der Spiegel läuft nach einem
-            // erfolgreichen Push, aber erst nachdem `EntryLinkedToYnab` steht (Task-
-            // Nachtrag, ADR 0021): `triggerMirror` hängt darum hinter der
-            // Verknüpfung, nicht hinter dem Schreiben der Buchung.
-            let input : CashExpenseInput = {
-                AccountId = testAccountId
-                Date = DateTime(2026, 3, 8, 0, 0, 0, DateTimeKind.Utc)
-                Amount = eur -2.10m
-                Payee = Some "Spiegel-Auslöser Erfolg"
-                Memo = None
-                Category = None
-            }
-            let push () : Async<YnabResult<string>> = async.Return (Ok $"ynab-{Guid.NewGuid()}")
-            let mutable triggerCount = 0
-            let triggerMirror () = triggerCount <- triggerCount + 1
-
-            addCashExpense QuickAdd (DateTime(2026, 3, 8, 9, 0, 0, DateTimeKind.Utc)) (newEntryId ()) (Some push) triggerMirror input
-            |> Async.RunSynchronously
-            |> ignore
-
-            Expect.equal triggerCount 1 "genau ein Auslöser nach erfolgreichem Push"
-
-        testCase "EntryLinkedToYnab steht schon im Log, wenn der Auslöser feuert" <| fun () ->
-            // Task-Nachtrag, ADR 0021: ein Lauf, der zwischen dem Push und der
-            // Verknüpfung dazwischenkommt, sähe die YNAB-Buchung ungematcht (Quick Add
-            // trägt keine ImportId) und legte eine zweite Buchung an. Der Zähler-Test
-            // oben prüft nur, dass triggerMirror überhaupt feuert, nicht wann; dieser
-            // Test schaut während des Callbacks selbst ins Log.
-            let payee = $"Spiegel-Reihenfolge {Guid.NewGuid()}"
-            let input : CashExpenseInput = {
-                AccountId = testAccountId
-                Date = DateTime(2026, 3, 10, 0, 0, 0, DateTimeKind.Utc)
-                Amount = eur -2.30m
-                Payee = Some payee
-                Memo = None
-                Category = None
-            }
-            let push () : Async<YnabResult<string>> = async.Return (Ok $"ynab-{Guid.NewGuid()}")
-            let mutable eventTypesAtTriggerTime : string list option = None
-            let triggerMirror () =
-                let entryId =
-                    loadAllEvents ()
-                    |> Async.RunSynchronously
-                    |> List.tryPick (fun recorded ->
-                        match recorded.Event.Body with
-                        | CashExpenseAdded body when body.Payee = Some payee -> Some recorded.Event.EntryId
-                        | _ -> None)
-                eventTypesAtTriggerTime <-
-                    entryId
-                    |> Option.map (fun id ->
-                        loadEventsForEntry id |> Async.RunSynchronously |> List.map (fun r -> r.EventType))
-
-            addCashExpense QuickAdd (DateTime(2026, 3, 10, 9, 0, 0, DateTimeKind.Utc)) (newEntryId ()) (Some push) triggerMirror input
-            |> Async.RunSynchronously
-            |> ignore
-
-            match eventTypesAtTriggerTime with
-            | Some types ->
-                Expect.contains
-                    types
-                    "EntryLinkedToYnab"
-                    "EntryLinkedToYnab steht schon im Log, wenn triggerMirror aufgerufen wird"
-            | None -> failtest "die Buchung wurde im Auslöser-Callback nicht gefunden"
-
-        testCase "ein gescheiterter Push löst keinen Spiegel-Lauf aus" <| fun () ->
-            let input : CashExpenseInput = {
-                AccountId = testAccountId
-                Date = DateTime(2026, 3, 9, 0, 0, 0, DateTimeKind.Utc)
-                Amount = eur -2.20m
-                Payee = Some "Spiegel-Auslöser Fehlschlag"
-                Memo = None
-                Category = None
-            }
-            let push () : Async<YnabResult<string>> =
-                async.Return (Error (YnabError.NetworkError "Timeout"))
-            let mutable triggerCount = 0
-            let triggerMirror () = triggerCount <- triggerCount + 1
-
-            addCashExpense QuickAdd (DateTime(2026, 3, 9, 9, 0, 0, DateTimeKind.Utc)) (newEntryId ()) (Some push) triggerMirror input
-            |> Async.RunSynchronously
-            |> ignore
-
-            Expect.equal triggerCount 0 "kein Auslöser ohne erfolgreiche Verknüpfung"
     ]
 
 // ============================================
@@ -2094,11 +2005,11 @@ let ledgerQuickAddWriteGuardTests =
     let now = DateTime(2026, 11, 7, 9, 0, 0, DateTimeKind.Utc)
 
     // Geteilt: die In-Memory-DB (`TestGroups.InMemoryDb`), dazu die prozessweite Schreib-Sperre: jeder Fall hält
-    // einen Spiegel-Lauf fest, und Listen, die über alle Buchungen zählen, sähen seine Buchungen.
+    // die Sperre fest.
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Ledger CommandHandlers (addCashExpense, Schreib-Sperre)" [
 
-        testCase "eine Barbuchung, die während eines Spiegel-Laufs startet, schreibt und pusht erst nach dem Lauf" <| fun () ->
+        testCase "eine Barbuchung, die während die Schreib-Sperre gehalten ist startet, schreibt und pusht erst nach der Freigabe" <| fun () ->
             // ledger-kfd5m: `addCashExpense` lief ohne Schreib-Sperre. Ein Spiegel-Lauf
             // zwischen Push und `EntryLinkedToYnab` sah die neue YNAB-Buchung ohne Partner
             // (Quick Add und Bob tragen keine ImportId) und legte sie ein zweites Mal ins
@@ -2114,28 +2025,16 @@ let ledgerQuickAddWriteGuardTests =
                 loadEventsForEntry entryId |> Async.RunSynchronously |> List.map (fun r -> r.EventType)
 
             let result =
-                LedgerWriteGuardProbe.commandWaitsForMirror
+                LedgerWriteGuardProbe.commandWaitsForWriteGuard
                     (fun () ->
-                        Expect.isEmpty (eventTypes ()) "noch kein CashExpenseAdded während des Laufs"
+                        Expect.isEmpty (eventTypes ()) "noch kein CashExpenseAdded während der Sperre"
                         Expect.equal pushCalls 0 "noch kein Push")
-                    (addCashExpense Bob now entryId (Some push) noTrigger (freshInput "gesperrt"))
+                    (addCashExpense Bob now entryId (Some push) (freshInput "gesperrt"))
 
             Expect.equal result (Ok entryId) "gebucht"
-            Expect.equal (eventTypes ()) [ "CashExpenseAdded"; "EntryLinkedToYnab" ] "Ereignisse erst nach dem Lauf"
+            Expect.equal (eventTypes ()) [ "CashExpenseAdded"; "EntryLinkedToYnab" ] "Ereignisse erst nach der Freigabe"
             Expect.equal pushCalls 1 "ein Push"
 
-        testCase "der Spiegel-Auslöser nach dem Push läuft erst nach Freigabe der Sperre" <| fun () ->
-            // ledger-kfd5m: `triggerMirror` darf nicht im gesperrten Abschnitt sitzen. Ein
-            // Auslöser, der dort synchron einen gesperrten Lauf abwartet, käme nie an die
-            // Sperre; die Frist macht den Fehler sichtbar, ohne den Testlauf festzuhalten.
-            let trigger = LedgerWriteGuardProbe.SyncMirrorTrigger(2000)
-            let push () : Async<YnabResult<string>> = async.Return (Ok $"ynab-kfd5m-{Guid.NewGuid()}")
-
-            LedgerWriteGuardProbe.serialized (fun () ->
-                let run = Async.StartAsTask(addCashExpense QuickAdd now (newEntryId ()) (Some push) trigger.Trigger (freshInput "auslöser"))
-                Expect.isTrue (run.Wait 10000) "Befehl beendet")
-
-            Expect.equal trigger.FinishedInTime (Some true) "der Lauf des Auslösers endet in der Frist, die Sperre ist schon frei"
     ]
 
 // ============================================
@@ -2321,7 +2220,7 @@ let ledgerImportPushCommandTests =
             let importId = $"import-{txId}"
             let cand = PushFixtures.candidate txId importId (eur -8.80m) []
             let result =
-                LedgerWriteGuardProbe.commandWaitsForMirror
+                LedgerWriteGuardProbe.commandWaitsForWriteGuard
                     (fun () ->
                         Expect.isNone
                             (findEntryByLink ImportIdSystem importId |> Async.RunSynchronously)
@@ -2349,19 +2248,16 @@ let pushArrivalTests =
         testCase "Einzel-Post: Ok mit Id ist verknüpft" <| fun () ->
             Expect.equal (singlePushArrival (Ok "ynab-1")) (ArrivedLinked "ynab-1") "verknüpft"
             Expect.equal (arrivalEvent (ArrivedLinked "ynab-1")) (Some (EntryLinkedToYnab { YnabTransactionId = "ynab-1" })) "EntryLinkedToYnab"
-            Expect.isTrue (arrivalTriggersMirror (ArrivedLinked "ynab-1")) "Spiegel"
 
-        testCase "Einzel-Post: 409 ist angekommen ohne Id, kein Ereignis, Spiegel" <| fun () ->
+        testCase "Einzel-Post: 409 ist angekommen ohne Id, kein Ereignis" <| fun () ->
             Expect.equal (singlePushArrival (Error ImportIdAlreadyInYnab)) ArrivedWithoutId "angekommen"
             Expect.isNone (arrivalEvent ArrivedWithoutId) "kein Ereignis"
-            Expect.isTrue (arrivalTriggersMirror ArrivedWithoutId) "Spiegel"
 
-        testCase "Einzel-Post: ein anderer Fehler ist gescheitert, mit Grund, ohne Spiegel" <| fun () ->
+        testCase "Einzel-Post: ein anderer Fehler ist gescheitert, mit Grund" <| fun () ->
             let err = YnabError.NetworkError "weg"
             let arrival = singlePushArrival (Error err)
             Expect.equal arrival (PushFailedBecause (ynabErrorText err)) "gescheitert"
             Expect.equal (arrivalEvent arrival) (Some (EntryPushToYnabFailed { Reason = ynabErrorText err })) "Fehlschlag"
-            Expect.isFalse (arrivalTriggersMirror arrival) "kein Spiegel"
     ]
 
 [<Tests>]

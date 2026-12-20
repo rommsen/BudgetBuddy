@@ -113,8 +113,9 @@ async function mockAll(page, calls) {
     const [key] = JSON.parse(r.request().postData() ?? "[]");
     return r.fulfill(json({ Ok: budgetMonth(key) }));
   });
-  // Der Client fragt weder den Spiegel noch die Buchungen „nicht in YNAB“ (ynab-sync-km6rx): beide zählen mit.
-  for (const path of ["LedgerApi/mirrorYnabBudget", "LedgerApi/getLastMirrorRun", "LedgerApi/getEntriesNotInYnab"])
+  // Der Client fragt die Buchungen „nicht in YNAB“ nicht (ynab-sync-km6rx): ein Aufruf zählt mit. Die Endpoints des
+  // Spiegels gibt es seit ledger-wy10y nicht mehr.
+  for (const path of ["LedgerApi/getEntriesNotInYnab"])
     await page.route(`**/api/${path}`, (r) => {
       calls.ynabWays.push(path);
       r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"kein YNAB-Weg"}' });
@@ -209,7 +210,7 @@ test("[flow:nach-ohne-ynab] Auf keiner Seite steht YNAB, die Konten bleiben änd
   await page.waitForFunction(() => document.body.innerText.includes("Gespeichert"));
   assert.deepEqual(calls.quickAdd, [[{ YnabAccountId: IMPORT_ACCOUNT }]], "Fable.Remoting schickt die gewählte Konto-Id");
 
-  assert.deepEqual(calls.ynabWays, [], "kein Spiegel, kein Lauf-Status, keine Buchungen „nicht in YNAB“");
+  assert.deepEqual(calls.ynabWays, [], "keine Buchungen „nicht in YNAB“");
   assert.deepEqual([...new Set(calls.unmocked)], [], "jeder Aufruf ist gemockt");
   await page.close();
 });

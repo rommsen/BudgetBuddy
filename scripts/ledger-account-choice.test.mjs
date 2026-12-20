@@ -35,7 +35,6 @@ async function openPage(width, height) {
   await page.route("**/api/**", (route) =>
     route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"not mocked in this test"}' })
   );
-  await page.route("**/api/LedgerApi/mirrorYnabBudget", () => {});
   await mockLedgerApi(page, { accountsFixture, balancesFixture, entriesFixture });
   await page.route("**/api/LedgerApi/getLedgerEntriesPage", (route) => {
     requestedAccounts.push(route.request().postData() ?? "");
