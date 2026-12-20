@@ -437,7 +437,7 @@ let adapterTests =
             let setting = settingsFrom (fakeYnab @ [ "ynab_default_account_id", Guid.NewGuid().ToString() ])
             match Server.Api.importTargetWith setting "ynab_default_account_id" |> Async.RunSynchronously with
             | Error message ->
-                Expect.stringContains message "Jetzt spiegeln" "sagt, was zu tun ist"
+                Expect.stringContains message "in den Einstellungen neu aus" "sagt, was zu tun ist"
             | other -> failtest $"Fehler erwartet, war: {other}"
 
         testCase "Import-Push mit ungültiger Import-Konto-Id: fester Satz statt Absturz" <| fun () ->
@@ -541,7 +541,7 @@ let adapterTests =
             | other -> failtest $"Fehler erwartet, war: {other}"
             match Server.Api.importTargetWith (settingsFrom [ importAccountSettingKey, Guid.NewGuid().ToString() ]) importAccountSettingKey |> Async.RunSynchronously with
             | Error message ->
-                Expect.stringContains message "Jetzt spiegeln" "nicht gespiegelt"
+                Expect.stringContains message "kein Kassenbuch-Konto" "kein Kassenbuch-Konto zum Import-Konto"
             | other -> failtest $"Fehler erwartet, war: {other}"
 
         testCase "Erneut senden einer Buchung ohne YNAB-Konto: der Grund ist der Satz der Push-Planung" <| fun () ->

@@ -257,22 +257,27 @@ let candidatesOf
     let byTransactionId = transactions |> List.map (fun tx -> tx.Transaction.Id, tx) |> Map.ofList
     prepared.ToBook
     |> List.choose (fun p ->
-        // `prepareImport` liefert nur Umsätze aus `transactions`; fehlt einer doch, wird er nicht gebucht.
-        Map.tryFind p.TransactionId byTransactionId
-        |> Option.map (fun tx ->
-            ({
-                Prepared = p
-                Origin = scheme.OriginOf tx.Transaction
-                Date = tx.Transaction.BookingDate
-                Amount = tx.Transaction.Amount
-                Payee = Some p.PayeeName
-                // Der rohe Bank-Payee, unabhängig von einem Override (ledger-jkb0f).
-                RawPayee = tx.Transaction.Payee
-                Memo = Some p.Memo
-                ReviewSteps = tx.ReviewSteps
-                Hold = Map.tryFind p.TransactionId holds
-                MayReplaceCounterpart = not (Map.containsKey p.TransactionId sourceHolds)
-            } : LedgerCommands.ImportCandidate)))
+        // `prepareImport` liefert nur Umsätze aus `transactions`; fehlt einer doch, wird er nicht gebucht und steht im Log.
+        match Map.tryFind p.TransactionId byTransactionId with
+        | None ->
+            let (TransactionId id) = p.TransactionId
+            eprintfn "Vorbereiteter Umsatz ohne Bankumsatz im Abruf, nicht gebucht: %s" id
+            None
+        | Some tx ->
+            Some
+                ({
+                    Prepared = p
+                    Origin = scheme.OriginOf tx.Transaction
+                    Date = tx.Transaction.BookingDate
+                    Amount = tx.Transaction.Amount
+                    Payee = Some p.PayeeName
+                    // Der rohe Bank-Payee, unabhängig von einem Override (ledger-jkb0f).
+                    RawPayee = tx.Transaction.Payee
+                    Memo = Some p.Memo
+                    ReviewSteps = tx.ReviewSteps
+                    Hold = Map.tryFind p.TransactionId holds
+                    MayReplaceCounterpart = not (Map.containsKey p.TransactionId sourceHolds)
+                } : LedgerCommands.ImportCandidate))
 
 /// Die Zahlen des Abrufs aus Plan, Vorbereitung und Ausgang je Buchung (ADR 0093 Punkt 10). Rein.
 let countsOf
