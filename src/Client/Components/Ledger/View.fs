@@ -615,7 +615,7 @@ let private entryRowWithReviewMark
     (entry: LedgerEntryView)
     =
     // Außen ein Container: die Zeile ist ein `button` (öffnet das Detail), das Kästchen der Maus-Zeile liegt
-    // daneben und nicht darin (ein Button im Button ist ungültig). Der Hinweis "Prüfvermerk nicht in YNAB"
+    // daneben und nicht darin (ein Button im Button ist ungültig). Der Hinweis "Prüfvermerk nicht gesetzt"
     // steht darunter. Eine Prüf-Schaltfläche hat keine Zeile mehr (ledger-d9z3n unter 1024 px, ledger-cnaz3
     // ab 1024 px): geprüft wird per Wisch, mit G, im Detail oder in der Auswahl.
     Html.div [
@@ -675,7 +675,7 @@ let private entryRowWithReviewMark
                         entry
                 ]
             ]
-            match reviewMarkHintFor rowState entry with
+            match reviewMarkHintFor rowState with
             | Some hint ->
                 Html.div [
                     prop.className $"px-4 py-1.5 {Tokens.Backgrounds.dark} border-b {Tokens.Borders.subtle}"
@@ -864,15 +864,14 @@ let private entryTableRow
             tdMoney entry
         ]
 
-/// Die Zeile unter einer Buchung mit dem Hinweis "Prüfvermerk nicht in YNAB" (PC): eine
+/// Die Zeile unter einer Buchung mit dem Hinweis "Prüfvermerk nicht gesetzt" (PC): eine
 /// Zeile über die ganze Tabellenbreite, nur wenn ein Hinweis ansteht.
 let private entryHintRow
-    (dispatch: Msg -> unit)
     (columnCount: int)
     (rowState: ReviewMarkRowState option)
     (entry: LedgerEntryView)
     : ReactElement option =
-    reviewMarkHintFor rowState entry
+    reviewMarkHintFor rowState
     |> Option.map (fun hint ->
         Html.tr [
             prop.key ("hint-" + string entry.Id)
@@ -1052,7 +1051,7 @@ let detailNoticeFor
     match entry.Removal with
     | Some removal -> Some (RemovedNotice (removal, removedNoticeReason removal history))
     | None when entry.PossibleDuplicate.IsSome -> Some PossibleDuplicateNotice
-    | None -> reviewMarkHintFor rowState entry |> Option.map ReviewMarkNotice
+    | None -> reviewMarkHintFor rowState |> Option.map ReviewMarkNotice
 
 /// Wie `detailNoticeFor`, mit der Kategorie: gelöscht, wartend und der Prüfvermerk haben Vorrang, danach der
 /// gescheiterte Befehl zur Kategorie (höchstens eine Leiste).
@@ -1064,7 +1063,7 @@ let detailNoticeWithCategory
     : DetailNotice option =
     match detailNoticeFor rowState history entry with
     | Some notice -> Some notice
-    | None -> categoryHintFor categoryRow entry |> Option.map CategoryNotice
+    | None -> categoryHintFor categoryRow |> Option.map CategoryNotice
 
 /// Wie `detailNoticeWithCategory`, mit dem Flag: alle bisherigen Hinweise haben Vorrang, danach
 /// der gescheiterte Befehl zum Flag (höchstens eine Leiste).
@@ -1077,7 +1076,7 @@ let detailNoticeWithFlag
     : DetailNotice option =
     match detailNoticeWithCategory rowState categoryRow history entry with
     | Some notice -> Some notice
-    | None -> flagHintFor flagRow entry |> Option.map FlagNotice
+    | None -> flagHintFor flagRow |> Option.map FlagNotice
 
 /// Wie `detailNoticeWithFlag`, mit dem Memo: alle bisherigen Hinweise haben Vorrang, danach
 /// der gescheiterte Befehl zum Memo (höchstens eine Leiste, ADR 0062).
@@ -1091,7 +1090,7 @@ let detailNoticeWithMemo
     : DetailNotice option =
     match detailNoticeWithFlag rowState categoryRow flagRow history entry with
     | Some notice -> Some notice
-    | None -> memoHintFor memoRow entry |> Option.map MemoNotice
+    | None -> memoHintFor memoRow |> Option.map MemoNotice
 
 /// Wie `detailNoticeWithMemo`, mit dem Betrag: alle bisherigen Hinweise haben Vorrang, danach
 /// der gescheiterte Befehl zum Betrag (höchstens eine Leiste, ADR 0092).
@@ -1106,7 +1105,7 @@ let detailNoticeWithAmount
     : DetailNotice option =
     match detailNoticeWithMemo rowState categoryRow flagRow memoRow history entry with
     | Some notice -> Some notice
-    | None -> amountHintFor amountRow entry |> Option.map AmountNotice
+    | None -> amountHintFor amountRow |> Option.map AmountNotice
 
 /// Die Nachricht des Prüf-Knopfs im Detail: an setzt `Reviewed`, aus `Unreviewed`, über denselben
 /// Weg wie die Schaltfläche an der Zeile (`StartSetReviewMark`).
@@ -1217,9 +1216,9 @@ let detailReviewSwitchVisible (entry: LedgerEntryView) : bool =
     not (detailReadOnly entry) && (heldLockReason entry).IsNone
 
 /// Bietet das Detail "Buchung löschen" an (ledger-z6sya, ADR 0092 Punkt 1)? Nicht bei abgeglichenen und schon
-/// gelöschten Buchungen (ADR 0091 Punkt 3).
+/// gelöschten Buchungen (ADR 0091 Punkt 3) und nicht bei einer wartenden (ADR 0093 Punkt 6).
 let detailDeleteVisible (entry: LedgerEntryView) : bool =
-    entry.Removal.IsNone && not entry.Reconciled
+    entry.Removal.IsNone && not entry.Reconciled && (heldLockReason entry).IsNone
 
 /// Der Grund, aus dem „Buchung löschen“ für diese Buchung scheiterte, oder `None` (ledger-k68sd).
 let deleteFailureFor (model: Model) (entry: LedgerEntryView) : string option =
@@ -2874,7 +2873,7 @@ let private entryListDesktop
                   mark
                   entry
               if filteredOut.Contains entry.Id then filteredOutNoteRow (List.length visible) entry
-              match entryHintRow dispatch (List.length visible) rowState entry with
+              match entryHintRow (List.length visible) rowState entry with
               | Some hintRow -> hintRow
               | None -> () ]
         )
