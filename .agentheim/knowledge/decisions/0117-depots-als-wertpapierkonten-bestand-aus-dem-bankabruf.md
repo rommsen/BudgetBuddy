@@ -130,3 +130,23 @@ Ersetzt Punkt 3 und schärft Punkt 2.
 Verworfen: ein Budget-Konto je Depot mit mehreren ISIN (Name passt nicht mehr, sobald ein zweites Papier dazukommt; der
 Wert je Papier wäre nur in der Positionsliste zu sehen) und die Wahl „vorhandenes Budget-Konto oder neues“ im Dialog
 (längerer Dialog für einen seltenen Fall).
+
+## Nachtrag 2026-12-20, kein Übertrag über die Budget-Grenze (Roman)
+Ersetzt Punkt 8, den Nachtrag vom 19.12. zu Punkt 8 und im Nachtrag „ein Konto je Budget-Papier“ die Sätze zum Umhängen
+mit Bestand und Punkt 3 („Zurück ins Vermögen“). Grund: Umhängen einer Position mit Bestand ist ein seltener Fall, der
+einen Übertrag über die Budget-Grenze mit eigener Kategorie-Frage braucht. So einfach wie möglich (Roman).
+
+1. **Budget-Papier:** Geld zwischen einem Budget-Konto (Giro, Extra-Konto) und dem Konto eines Budget-Papiers
+   (etwa „Geldmarkt-ETF“) ist ein normaler Übertrag zwischen zwei Budget-Konten, im Budget neutral (seit ledger-fb961).
+2. **Kauf ins Vermögen** (Direkt-Depot, außerhalb des Budgets) ist auf dem Budget-Konto eine normale Ausgabe mit
+   Kategorie (bei Roman „Depot“), ohne Übertrag. **Verkauf** ist dort eine normale Einnahme.
+3. Ein Konto außerhalb des Budgets bekommt keinen Übertrag. Die Sperre „kein Übertrag über die Budget-Grenze“
+   (`Validation.checkTransferTargetInLedger`, dc371651) bleibt dauerhaft. Die Budget-Regel aus budgeting-wbvzn bleibt im
+   Code, greift aber nur, wenn ein gespiegeltes Konto außerhalb des Budgets einen Übertrag trägt.
+4. **Neues Papier:** eine unbekannte ISIN kommt ins Auffangkonto mit der Marke „neu“. „Vermögen“ nimmt die Marke weg.
+   „Neues Konto“ legt ein Wertpapierkonto im Budget für die ISIN an und ordnet sie ihm zu, ohne Buchung. Den Stand
+   bekommt das Konto aus dem Kauf (Übertrag vom Budget-Konto, den Roman setzt) und aus der Bewertung. Ein Papier, das
+   schon eingeordnet ist, wechselt das Konto nicht (kein Umhängen).
+5. **Bewertung außerhalb des Budgets** (Ergänzung zu Punkt 5): Weil Käufe und Verkäufe dort nie als Übertrag ankommen,
+   ist der Betrag immer Marktwert minus Kontostand, ohne Hinweis „Kauf oder Verkauf nicht zugeordnet“. Budget-Wirkung
+   hat die Buchung dort weiter nicht. Im Budget-Konto gilt Punkt 5 unverändert.
