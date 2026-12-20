@@ -1,7 +1,7 @@
 ---
 id: ledger-wy10y
 title: "YNAB-Rückbau 3a: Kassenbuch ohne Spiegel, Bob ohne Push. Spiegel-Lauf, Beobachtungen, Kontenabgleich und YnabObservations entfernen, Endpoints mirrorYnabBudget und getLastMirrorRun weg, Bob antwortet mit unverändertem Vertrag"
-status: backlog
+status: todo
 type: refactor
 context: ledger
 created: 2026-12-20
