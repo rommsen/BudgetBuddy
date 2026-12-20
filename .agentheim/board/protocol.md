@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 18:25 -- Batch started: [ledger-zjh7n]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-zjh7n - "Depot einrichten und Papiere einordnen: Depot als Zustand mit Auffangkonto außerhalb des Budgets, Zuordnung ISIN zu Konto, unbekannte ISIN mit Marke „neu“, „Vermögen“ oder „Neues Konto“ ohne Buchung"
+**Parallel:** no (1 worker, einzige bereite Task)
+
+---
+
 ## 2026-12-20 18:18 -- Modeling / Refined: ledger-qj7tk - Depot-Ansicht ohne Umhängen
 
 **Type:** Modeling / Refine
