@@ -529,11 +529,10 @@ let private Content (input: ContentProps) =
     let accountRow (a: PickerAccount) =
         let index = nextIndex ()
         let isCurrent = input.MarkCurrent && props.CurrentAccount = Some a.Id
-        let guid = a.Id
         PickerParts.row
             (rowClassFor (active = Some index))
             [
-                prop.key $"a-{guid}"
+                prop.key $"a-{a.Id}"
                 prop.role "option"
                 prop.custom ("aria-selected", isCurrent)
                 prop.custom ("data-row-index", index)
