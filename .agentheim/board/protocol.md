@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 08:21 -- Review-Lauf: budgeting-tehy1
+
+**Type:** Review / Review-Lauf
+**Bereich:** c9a9a2c6 (budgeting-tehy1, Budget ohne YNAB)
+**Agents:** review-backend, review-frontend, review-design, review-tests; Fixes über einen Fix-Agenten im Worktree rv-tehy1
+**Funde:** behoben 7 Themen (darunter drei verschärfte Geld-Tests), Kann-Sammlung 1, Notiz an ynab-sync-h9s8f 5, Rückfrage 0, Ticket 0
+**Commits:** cffad7b7 (test), e094d84c (refactor)
+**Entscheidung des Conductors:** Mit Übernahmen vor dem Anker wie in der Produktion zeigt der November nach den Befehlen Zu verteilen −124 statt −100 (balanceOfAnchor zählt die zusätzlichen Zuweisungen vor dem Anker); hergeleitet und als Erwartung übernommen. Beobachtung zum Vortrag zwischen Monaten vor dem Anker in budgeting-h9c3w, Roman entscheidet über ein Ticket.
+**Verworfen:** Picker-Zweig Versteckt (n) jetzt nicht, hat noch einen Erzeuger in YnabClient (ynab-sync-h9s8f)
+**Verifikation:** Worktree VERIFY: PASS (dotnet 6686, node 538), Sweeps 63 grün
+
+---
+
 ## 2026-12-20 07:45 -- Task verified and completed: budgeting-tehy1 - "YNAB-Rückbau 4: Budget ohne YNAB. Zweig WithYnab, Rahmen und Monat aus YNAB, Vergleich mit YNAB, Targets nach YNAB, Übernahme- und Referenz-Dienst, Kategorie-Port nach YNAB und Filter „ausgeblendet“ entfernen; Stand, Monatsfenster und Anker bleiben lesbar"
 
 **Type:** Work / Task completion
