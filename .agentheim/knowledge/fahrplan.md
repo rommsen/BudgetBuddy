@@ -36,6 +36,17 @@ gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. 
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
 
+- **2026-12-20 nachts (YNAB-Rückbau 3a):** ledger-cmd1j (Kassenbuch ohne YNAB) an ihrer eigenen Grenze geteilt; zuerst
+  ledger-wy10y (Kassenbuch ohne Spiegel, Bob ohne Push), integriert (3f7bdb80), Verifier PASS in Iteration 2 (1 FAIL nur
+  wegen Präsens-Sätzen zu gelöschtem Spiegel-Code). Spiegel-Lauf, Beobachtung, Kontenabgleich, Lauf-Status und
+  `YnabObservations.fs` entfernt, Endpoints `mirrorYnabBudget` und `getLastMirrorRun` weg, Bob antwortet unverändert
+  (`pushed_to_ynab: false`), Grenzen ADR 0068 unverändert. Replay-Test für alle Spiegel-Ereignisse, Regressionstest für
+  die Kontenreihenfolge. Review-Lauf (review-backend, review-tests): 11 behoben (0d3bf46f, 6ad53a74), 5 als Notiz an
+  ledger-cmd1j. Gate VERIFY: PASS (dotnet 7396, node 540). Für Roman nichts sichtbar. Nicht deployt, nicht gepusht;
+  Deploy-Hinweis wie unten (App neu laden).
+  **Nächster Schritt:** ledger-cmd1j (Push, Rückschreibung, Weichen, Lesesicht), danach budgeting-tehy1 und
+  ynab-sync-h9s8f.
+
 - **2026-12-20 nachts (YNAB-Rückbau 2 von 5):** banking-import-h71zn (Import ohne YNAB-Code) integriert (602743d9),
   Verifier PASS in Iteration 3 (1 und 2 FAIL nur wegen Sätzen im ynab-sync-README, Code, Gate und Sweeps von Anfang an
   grün). Neu: Modul `ImportPreparation` (ImportId, Memo mit Reference, Payee, Zukunftsfilter, Werte unverändert), der
