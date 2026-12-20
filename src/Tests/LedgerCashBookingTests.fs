@@ -739,7 +739,7 @@ let botCashBookingTests =
     ]
 
 // ============================================
-// Verlorene Push-Antwort ohne zweite Buchung (ledger-p3vq8, ledger-ay81j)
+// Verlorene Antwort ohne zweite Buchung (ledger-p3vq8, ledger-xqqnv)
 // ============================================
 
 [<Tests>]
@@ -748,7 +748,7 @@ let lostPushAnswerTests =
     // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
     // (`TestGroups.InMemoryDb`).
     testSequencedGroup TestGroups.InMemoryDb
-    <| testList "Ledger Barbuchung (verlorene Antwort, ledger-ay81j)" [
+    <| testList "Ledger Barbuchung (verlorene Antwort)" [
         testCase "Kaputt: die Barbuchung bekommt 409, die import_id steht schon in YNAB; angekommen, kein Fehlschlag" <| fun () ->
             // ledger-xqqnv: der 409-Zweig bleibt (ledger-ay81j entfernt ihn nicht), auch wenn eine
             // Barbuchung ohne import_id ihn nicht mehr erreicht.

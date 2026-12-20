@@ -53,7 +53,6 @@ const RULE_IDS = [
   "6f1e0c2a-5b7d-4e3f-9a10-000000000402",
   "6f1e0c2a-5b7d-4e3f-9a10-000000000403",
 ];
-// 2^53 + 1: als JavaScript-Zahl würde daraus 9007199254740992.
 
 let dataDir;
 let backend;
