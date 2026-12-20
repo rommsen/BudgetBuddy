@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 04:26 -- Modeling / Promoted: budgeting-tehy1 - "YNAB-Rückbau 4: Budget ohne YNAB. Zweig WithYnab, Rahmen und Monat aus YNAB, Vergleich mit YNAB, Targets nach YNAB, Übernahme- und Referenz-Dienst, Kategorie-Port nach YNAB und Filter „ausgeblendet“ entfernen; Stand, Monatsfenster und Anker bleiben lesbar"
+
+**Type:** Modeling / Promote
+**BC:** budgeting
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-20 04:26 -- Review-Lauf: ledger-cmd1j
 
 **Type:** Review / Review-Lauf
