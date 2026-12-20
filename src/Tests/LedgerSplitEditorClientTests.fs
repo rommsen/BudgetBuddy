@@ -317,6 +317,49 @@ let transferTargetTests =
                 [ LedgerAccountId (Guid.Parse "0195f6a3-0000-7000-8000-0000000000e3"); LedgerAccountId ownId ]
                 "Split-Zeile: dieselben Ziele"
 
+        // Bug nach ledger-zhcmq: Detail-Picker, Split-Zeile und „Barabhebung“ boten auf einer Buchung eines Kontos
+        // außerhalb des Budgets „Übertrag auf Konto“ an, obwohl der Server jeden Übertrag über die Budget-Grenze ablehnt
+        // (`transferAccountNotBudgetText`). Wie in „Neue Buchung“ fehlt der Abschnitt dann ganz, auch sein Ladehinweis.
+        testCase "auf einer Buchung eines Kontos außerhalb des Budgets fehlt der Abschnitt Übertrag auf Konto" <| fun () ->
+            let quickAdd = YnabAccountId (Guid.Parse "0195f6a3-0000-7000-8000-0000000000e5")
+            let targets : TransferTargetView list =
+                [ { AccountId = LedgerAccountId (Guid.Parse "0195f6a3-0000-7000-8000-0000000000e3"); Name = "Bargeld"
+                    Balance = eur 0m; YnabAccountId = Some quickAdd } ]
+            let accountOf (onBudget: bool) : LedgerAccountView =
+                { Id = (entryOf 1).AccountId; Name = "Depot Direkt"; Kind = LedgerBankAccount; YnabAccountId = None
+                  Closed = false; OnBudget = onBudget }
+            let modelOn (onBudget: bool) (loaded: RemoteData<TransferTargetView list>) =
+                { modelWith [ entryOf 1 ] with
+                    TransferTargets = loaded
+                    Accounts = Success { Accounts = [ accountOf onBudget ]; DefaultAccountId = None } }
+            let line = lineWith None ""
+            for loaded in [ Success targets; Loading ] do
+                let outside = modelOn false loaded
+                let detail = Components.Ledger.View.detailPickerProps ignore outside (entryOf 1)
+                Expect.isEmpty detail.Accounts $"Detail: keine Konten ({loaded})"
+                Expect.equal detail.AccountsLoad CategoryPicker.PickerReady $"Detail: kein Ladehinweis ({loaded})"
+                let split = Components.Ledger.View.splitTargetPickerProps ignore outside (entryOf 1) 0 line
+                Expect.isEmpty split.Accounts $"Split-Zeile: keine Konten ({loaded})"
+                Expect.equal split.AccountsLoad CategoryPicker.PickerReady $"Split-Zeile: kein Ladehinweis ({loaded})"
+            let outside = modelOn false (Success targets)
+            Expect.isNone
+                (cashbackTarget (Some quickAdd) (Components.Ledger.View.transferTargetsFor outside (entryOf 1)))
+                "Barabhebung: kein Übertrag auf das Bar-Konto"
+            // Gegenstück: im Budget bleibt alles, wie es war.
+            let inside = modelOn true (Success targets)
+            Expect.equal
+                ((Components.Ledger.View.detailPickerProps ignore inside (entryOf 1)).Accounts |> List.map CategoryPicker.accountLabel)
+                [ "→ Bargeld" ]
+                "im Budget: Detail mit Konto"
+            Expect.equal
+                ((Components.Ledger.View.splitTargetPickerProps ignore inside (entryOf 1) 0 line).Accounts |> List.length)
+                1
+                "im Budget: Split-Zeile mit Konto"
+            Expect.equal
+                (Components.Ledger.View.splitTargetPickerProps ignore (modelOn true Loading) (entryOf 1) 0 line).AccountsLoad
+                CategoryPicker.PickerLoading
+                "im Budget: Ladehinweis beim Laden"
+
         testCase "solange die Liste nicht geladen ist, gibt es keine Ziele" <| fun () ->
             let model = { modelWith [ entryOf 1 ] with TransferTargets = Loading }
             Expect.isEmpty (Components.Ledger.View.transferTargetsFor model (entryOf 1)) "leer"
