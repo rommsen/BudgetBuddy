@@ -2300,6 +2300,16 @@ export const STATES = [
           };
           check();
         }), error);
+      // Bug (Review zu banking-import-h6qw5): im offenen Popover von `SearchableSelect` standen die Zeile zum Leeren und
+      // „Keine Treffer“ in `text-muted/70` (3,16:1, Invariante 10). Zuletzt öffnet der Zustand darum das Ziel des ersten
+      // Kontos und sucht ohne Treffer. Nur am PC: am Handy sind die Zeilen des Popovers 42,5 px hoch (Invariante 2), ein
+      // eigener Fund, der hier nicht behoben ist.
+      if (page.viewportSize().width > HANDY_WIDTH) {
+        await ingCard(page).locator('[data-testid^="settings-ing-ynab-"]').first().click();
+        await ingCard(page).getByPlaceholder("Suchen…").fill("kein Konto heißt so");
+        await ingCard(page).getByText("Keine Treffer").waitFor();
+        await frames(page);
+      }
     },
   },
   // categorization-cgq35, categorization-n3sxw: der Tab Regeln im Kassenbuch, Prioritätspfeile am Handy, lange Namen.

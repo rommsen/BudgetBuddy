@@ -1478,6 +1478,8 @@ let SearchableSelect (props: SearchableSelectProps) =
                     prop.className "absolute z-50 w-full mt-1 bg-surface-input border border-border-default rounded-lg shadow-xl overflow-hidden"
                     prop.ref dropdownRef
                     prop.children [
+                        // Suche, Zeile zum Leeren und „Keine Treffer“ in `text-muted` wie der Auslöser: `text-muted/70` hatte nur
+                        // 3,16:1 (Invariante 10, Sweep-Zustand `einstellungen-ing-fehler`, Review zu banking-import-h6qw5).
                         // Search input
                         Html.div [
                             prop.className "p-2 border-b border-border-default"
@@ -1485,7 +1487,7 @@ let SearchableSelect (props: SearchableSelectProps) =
                                 Html.input [
                                     prop.ref inputRef
                                     prop.type' "text"
-                                    prop.className $"w-full bg-surface-card text-text-primary border border-border-strong rounded-md px-3 py-2 min-h-[36px] focus:ring-2 focus:ring-accent focus:outline-none focus-visible:outline-none placeholder:text-text-muted/70 {searchFieldTextClass}"
+                                    prop.className $"w-full bg-surface-card text-text-primary border border-border-strong rounded-md px-3 py-2 min-h-[36px] focus:ring-2 focus:ring-accent focus:outline-none focus-visible:outline-none placeholder:text-text-muted {searchFieldTextClass}"
                                     prop.placeholder searchPlaceholderText
                                     prop.value searchText
                                     // Am PC sofort in der Suche, am Handy nicht: die Tastatur käme sonst (§7.9, design-system-gcpws).
@@ -1507,7 +1509,7 @@ let SearchableSelect (props: SearchableSelectProps) =
                                     if clearHighlighted then
                                         $"w-full text-left px-4 py-2.5 {ListRoles.primarySize} italic bg-accent/20 text-accent"
                                     else
-                                        $"w-full text-left px-4 py-2.5 {ListRoles.primarySize} text-text-muted/70 hover:bg-accent/10 hover:text-accent transition-colors italic"
+                                        $"w-full text-left px-4 py-2.5 {ListRoles.primarySize} text-text-muted hover:bg-accent/10 hover:text-accent transition-colors italic"
                                 Html.button [
                                     prop.type' "button"
                                     prop.className clearClass
@@ -1519,7 +1521,7 @@ let SearchableSelect (props: SearchableSelectProps) =
 
                                 if filteredOptions.IsEmpty then
                                     Html.div [
-                                        prop.className "px-3 py-4 text-sm text-text-muted/70 text-center"
+                                        prop.className "px-3 py-4 text-sm text-text-muted text-center"
                                         prop.text noMatchesText
                                     ]
                                 else
