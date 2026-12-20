@@ -101,7 +101,7 @@ let reviewMarkReducerTests =
                 (model.ReviewMarkRows |> Map.tryFind a.Id)
                 (Some (ReviewMarkCommandFailed "Die Buchung ist in YNAB gelöscht"))
                 "Fehler an der Zeile"
-            let hint = reviewMarkHintFor (model.ReviewMarkRows |> Map.tryFind a.Id) (entriesOf model |> List.head)
+            let hint = reviewMarkHintFor (model.ReviewMarkRows |> Map.tryFind a.Id)
             Expect.equal
                 (hint |> Option.map (fun h -> h.Title, h.Reason))
                 (Some ("Prüfvermerk nicht gesetzt", "Die Buchung ist in YNAB gelöscht"))
@@ -119,7 +119,7 @@ let reviewMarkViewTests =
             Expect.equal (reviewed.Label, reviewed.Target) ("Ungeprüft", Unreviewed) "geprüfte Zeile"
 
         testCase "Zeile ohne gescheiterten Befehl zeigt keinen Hinweis" <| fun () ->
-            Expect.isNone (reviewMarkHintFor None (entryView 1 true)) "kein Hinweis"
+            Expect.isNone (reviewMarkHintFor None) "kein Hinweis"
     ]
 
 

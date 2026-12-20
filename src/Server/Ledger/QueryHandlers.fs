@@ -657,9 +657,8 @@ let getLedgerEntriesForAccount (accountId: Guid) : Async<LedgerEntryView list> =
                 |> ReadModel.withReplacedCounterpart takeovers)
     }
 
-/// Eine einzelne Buchung als Sicht (ledger-pafkp): der Client holt sie nach einem gescheiterten
-/// Split-Versand neu, um zu wissen, ob eine Neuanlage in YNAB offen ist. `None` für eine
-/// unbekannte Buchung.
+/// Eine einzelne Buchung als Sicht (ledger-pafkp): der Client lädt damit eine Buchung neu (nach einer
+/// Änderung, beim Sprung aus dem Budget, für die Karte im Durchgehen). `None` für eine unbekannte Buchung.
 let getLedgerEntry (entryGuid: Guid) : Async<LedgerEntryView option> =
     async {
         match! Ledger.Persistence.loadEntry (EntryId entryGuid) with
@@ -1423,10 +1422,10 @@ let getBookingCategoryForPayeeWith
     }
 
 /// BBs Kategorienliste kennt die Id nicht (ledger-t8k2h).
-let categoryUnknownWithoutYnabText = "Die Kategorie gibt es nicht mehr."
+let categoryUnknownText = "Die Kategorie gibt es nicht mehr."
 
 /// Der Name zu einer Kategorie-Id für "Neue Buchung" (ledger-bk3q8): aus BBs Kategorienliste (`ledger_categories`,
-/// ADR 0044); eine unbekannte Id ist `categoryUnknownWithoutYnabText`. Seit ledger-cmd1j ohne Rückfall auf YNAB
+/// ADR 0044); eine unbekannte Id ist `categoryUnknownText`. Seit ledger-cmd1j ohne Rückfall auf YNAB
 /// (ADR 0119).
 let resolveCategoryRefWith
     (mirroredNames: unit -> Async<Map<Guid, string>>)
@@ -1437,5 +1436,5 @@ let resolveCategoryRefWith
         let! names = mirroredNames ()
         match names |> Map.tryFind id with
         | Some name -> return Ok { CategoryId = categoryId; CategoryName = name }
-        | None -> return Error categoryUnknownWithoutYnabText
+        | None -> return Error categoryUnknownText
     }

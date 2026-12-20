@@ -292,10 +292,10 @@ let commandTests =
             setup ()
             let accounts = freshAccounts ()
             let entryId = newEntryId ()
-            let tools = toolsWith accounts (Error Ledger.QueryHandlers.categoryUnknownWithoutYnabText)
+            let tools = toolsWith accounts (Error Ledger.QueryHandlers.categoryUnknownText)
             Expect.equal
                 (addLedgerBooking now entryId tools (request accounts.Bar) |> Async.RunSynchronously)
-                (Error Ledger.QueryHandlers.categoryUnknownWithoutYnabText)
+                (Error Ledger.QueryHandlers.categoryUnknownText)
                 "Satz"
             Expect.isEmpty (eventsOf entryId) "kein Ereignis"
 

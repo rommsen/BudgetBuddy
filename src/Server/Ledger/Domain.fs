@@ -102,8 +102,9 @@ type CategorizationWriteBackFailure = {
     Reason: string
     BaselineCategory: CategoryRef option
     BaselineSplits: TransactionSplit list
-    /// Beim Ersetzen einer Split-Buchung (ADR 0058, Punkt 3): das DELETE ist gelungen, das
-    /// POST nicht. Die gelöschte YNAB-Id; "Erneut senden" führt dann nur das POST aus.
+    /// Beim Ersetzen einer Split-Buchung (ADR 0058, Punkt 3): das DELETE war gelungen, das
+    /// POST nicht. Die gelöschte YNAB-Id; "Erneut senden" führte dann nur das POST aus. Nur
+    /// Replay, ohne Wirkung seit ledger-cmd1j (ADR 0119).
     YnabDeletedTransactionId: string option
     /// Das Übertrags-Ziel, das YNAB vermutlich noch hat (ledger-qvjvs), als Kassenbuch-Konto (ADR 0118), `None` ohne
     /// Übertrag.
@@ -145,12 +146,11 @@ type ReplacementKind =
     | Replace
     | Restore
 
-/// Ein offener Ersatz (ledger-f8bjm): BB hat eine Ersatzbuchung mit `NewImportId` an YNAB
-/// geschickt, kennt ihre neue YNAB-Id aber noch nicht. Endet mit `EntryReplacedInYnab` bzw.
-/// `EntryRestoredInBb`, aus der POST-Antwort oder vom Spiegel, der die Ersatzbuchung über die
-/// `import_id` findet, oder (nur `Replace`) mit `EntryReplacementRejectedByYnab`, wenn YNAB den
-/// POST abgelehnt hat. Solange er offen ist, lehnt BB Löschen und jede Änderung von Aufteilung
-/// oder Betrag ab.
+/// Ein offener Ersatz (ledger-f8bjm): BB hatte eine Ersatzbuchung mit `NewImportId` an YNAB
+/// geschickt und kannte ihre neue YNAB-Id noch nicht. Er endete mit `EntryReplacedInYnab` bzw.
+/// `EntryRestoredInBb`, aus der POST-Antwort oder vom Spiegel, oder (nur `Replace`) mit
+/// `EntryReplacementRejectedByYnab`. Nur Replay, ohne Wirkung seit ledger-cmd1j (ADR 0119): kein
+/// Befehl sperrt mehr wegen eines offenen Ersatzes.
 type PendingReplacement = {
     Kind: ReplacementKind
     OldYnabTransactionId: string
@@ -251,8 +251,8 @@ type Entry = {
     /// Fremd-Id-Tabelle (ADR 0015), das Feld ist ihre Spiegelung im Zustand.
     LinkedToYnab: bool
     /// Der offene Fehlschlag des Push nach YNAB (ADR 0021, Nachtrag ledger-rynk5):
-    /// Grund und Zeitpunkt des letzten `EntryPushToYnabFailed`. `EntryLinkedToYnab`
-    /// löst ihn auf, ein zweiter Fehlschlag ersetzt ihn.
+    /// Grund und Zeitpunkt des letzten `EntryPushToYnabFailed`. Nur Replay, ohne Wirkung seit
+    /// ledger-cmd1j (ADR 0119): BB pusht nicht mehr.
     PushToYnabFailure: LedgerPushFailure option
     /// Der Payee aus BB, bevor Roman die Buchung in BB zum Übertrag gemacht hat (ledger-qvjvs).
     /// Macht er sie wieder zur normalen Buchung, geht dieser Payee nach YNAB. `None`, solange
@@ -260,18 +260,19 @@ type Entry = {
     PayeeBeforeTransfer: string option
     /// Die Buchung wartet als unsicheres Duplikat (ADR 0093 Punkt 3), aus
     /// `EntryHeldAsPossibleDuplicate`. `None`, wenn sie nicht wartet. Solange sie wartet,
-    /// geht sie nicht nach YNAB und jeder schreibende Kassenbuch-Befehl lehnt sie ab.
+    /// lehnt jeder schreibende Kassenbuch-Befehl sie ab.
     PossibleDuplicate: EntryHeldAsPossibleDuplicatePayload option
     /// Der offene Ersatz (ledger-f8bjm), aus `EntryReplacementSentToYnab` bzw.
-    /// `EntryRestoreSentToYnab`. `None`, wenn keiner offen ist.
+    /// `EntryRestoreSentToYnab`. `None`, wenn keiner offen ist. Nur Replay, ohne Wirkung seit
+    /// ledger-cmd1j.
     PendingReplacement: PendingReplacement option
     /// Die bleibende Buchung, wenn YNAB diese mit ihr zusammengelegt hat (ADR 0015, Nachtrag
     /// 2026-11-13), aus `EntryMergedIntoOtherObservedInYnab`. Die Buchung zählt dann nicht mehr
     /// (`Removal = Some MergedIntoOtherInYnab`). `None`, wenn sie nicht aufgenommen ist.
     MergedIntoEntryId: EntryId option
-    /// Die Buchung wartet auf YNABs Gegenbuchung (ledger-g6x1m): BB hat sie als Gegenbuchung eines Übertrags angelegt
-    /// (`TransferCounterpartAddedInBb`), mit YNAB verknüpft ist sie noch nicht. Sie geht nie selbst nach YNAB; der
-    /// Spiegel verknüpft sie mit YNABs Gegenbuchung (Stufe „Gegenbuchung aus BB“), `EntryLinkedToYnab` beendet das Warten.
+    /// Die Buchung wartete auf YNABs Gegenbuchung (ledger-g6x1m): BB hat sie als Gegenbuchung eines Übertrags angelegt
+    /// (`TransferCounterpartAddedInBb`), mit YNAB verknüpft ist sie nicht. Bis ledger-wy10y verknüpfte der Spiegel sie
+    /// mit YNABs Gegenbuchung, `EntryLinkedToYnab` beendete das Warten. Nur Replay, ohne Wirkung seit ledger-cmd1j.
     AwaitsCounterpartLink: bool
 }
 
@@ -983,7 +984,8 @@ let apply (existing: Entry option) (event: LedgerEvent) : Entry =
         { e with PossibleDuplicate = Some p }
 
     | EntryConfirmedAsNewInBb ->
-        // ledger-r7h2w (ADR 0093 Punkt 4): „Ist neu“. Die Buchung wartet nicht mehr, der Push folgt.
+        // ledger-r7h2w (ADR 0093 Punkt 4): „Ist neu“. Die Buchung wartet nicht mehr; einen Push gibt es seit
+        // ledger-cmd1j nicht mehr (ADR 0119).
         let e = requireExisting ()
         if not (isAwaitingDuplicateDecision e) then
             let (EntryId id) = event.EntryId

@@ -104,9 +104,9 @@ let memoBuildingBlockTests =
 
         testCase "Hinweis Memo nicht geändert nach gescheitertem Befehl; in der Leiste hat das Flag Vorrang" <| fun () ->
             let failedRow = Some (MemoCommandFailed "Netz")
-            let hint = memoHintFor failedRow (withMemo 1 "Lampe") |> Option.get
+            let hint = memoHintFor failedRow |> Option.get
             Expect.equal (hint.Title, hint.Reason) ("Memo nicht geändert", "Netz") "Titel und Grund"
-            Expect.isNone (memoHintFor None (withMemo 1 "Lampe")) "ohne Befehlsfehler kein Hinweis"
+            Expect.isNone (memoHintFor None) "ohne Befehlsfehler kein Hinweis"
             match Components.Ledger.View.detailNoticeWithMemo None None None failedRow NotAsked (withMemo 1 "Lampe") with
             | Some (Components.Ledger.View.MemoNotice _) -> ()
             | other -> failtest $"erwartet MemoNotice, war {other}"

@@ -163,11 +163,11 @@ let toastTests =
         testCase "ohne Änderung und mit Fehlschlägen nennt die zweite Zeile die Zahlen" <| fun () ->
             let note = reviewBatchFeedback (outcomeOf [ change 1 ReviewMarkSent; change 2 (ReviewMarkSendFailed "x") ] 2 3)
             Expect.equal note.Action "2 geprüft" "Aktion"
-            Expect.equal note.Detail (Some "2 ohne Änderung, 3 nicht in YNAB, 1 nicht an YNAB gesendet") "alle Zahlen"
+            Expect.equal note.Detail (Some "2 ohne Änderung, 3 gelöscht oder unbekannt, 1 nicht an YNAB gesendet") "alle Zahlen"
             Expect.equal note.Tone FeedbackWarning "gelb"
             Expect.equal (reviewBatchFeedback (outcomeOf [ change 1 ReviewMarkSent ] 0 0)).Action "1 geprüft" "Einzahl"
             let none = reviewBatchFeedback (outcomeOf [] 2 3)
-            Expect.equal (none.Action, none.Detail) ("Keine geprüft", Some "2 ohne Änderung, 3 nicht in YNAB") "nichts geändert"
+            Expect.equal (none.Action, none.Detail) ("Keine geprüft", Some "2 ohne Änderung, 3 gelöscht oder unbekannt") "nichts geändert"
             Expect.isNone none.Act "ohne Änderung kein Rückgängig"
 
         testCase "Fehler des Aufrufs: „Nicht geprüft“ rot mit Grund" <| fun () ->
@@ -177,7 +177,7 @@ let toastTests =
 
         testCase "die Art des Toasts: Erfolg, Warnung bei Problemen, Info ohne Änderung" <| fun () ->
             Expect.equal (reviewBatchToastType (outcomeOf [ change 1 ReviewMarkSent ] 1 0)) ToastSuccess "Erfolg"
-            Expect.equal (reviewBatchToastType (outcomeOf [ change 1 ReviewMarkSent ] 0 1)) ToastWarning "nicht in YNAB"
+            Expect.equal (reviewBatchToastType (outcomeOf [ change 1 ReviewMarkSent ] 0 1)) ToastWarning "gelöscht oder unbekannt"
             Expect.equal (reviewBatchToastType (outcomeOf [ change 1 (ReviewMarkSendFailed "x") ] 0 0)) ToastWarning "nicht gesendet"
             Expect.equal (reviewBatchToastType (outcomeOf [] 2 0)) ToastInfo "nichts zu tun"
 

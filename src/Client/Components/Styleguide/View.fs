@@ -1025,7 +1025,7 @@ let private calmListSection =
         els |> List.mapi (fun i el -> React.KeyedFragment (i, [ el ]))
     // Tagesgrenze ohne Kopf (ADR 0049, Punkt 8; ledger-t7k2w): bei Sortierung nach Datum steht das
     // Datum nur in der ersten Zeile eines Tages, über ihr eine 1-px-Linie in `border`, außer ganz oben.
-    // Die Kennzeichen stehen hinter dem Payee (ledger-cnaz3): ein Wort in Gelb, Rot oder die Lena-Marke.
+    // Die Kennzeichen stehen hinter dem Payee (ledger-cnaz3): ein Wort in Gelb („doppelt?“) oder die Lena-Marke.
     let markWord (colorClass: string) (text: string) =
         Html.span [ prop.className ($"shrink-0 whitespace-nowrap {Tokens.FontSizes.xs} " + colorClass); prop.text text ]
     let noCategory =
@@ -1250,7 +1250,7 @@ let private calmListSection =
                         dataRow false true "Heute" "REWE Mitte" [ Badge.lenaMark "Lena" ] (cat "Alltag: Essen/Einkaufen") "Wocheneinkauf" -48.12m
                         dataRow false false "" "Bäckerei Krause" [ markWord Tokens.Colors.attention "doppelt?" ] (cat "Alltag: Essen/Einkaufen") "" -6.40m
                         dataRow true false "Gestern" "Arbeitgeber GmbH" [] (cat "Ready to Assign") "Gehalt Oktober" 3412.80m
-                        dataRow false true "" "Amazon Marketplace" [ markWord Tokens.Colors.attention "nicht in YNAB" ] noCategory "" -37.45m
+                        dataRow false true "" "Amazon Marketplace" [] noCategory "" -37.45m
                     ])
                 ]
                 Html.div [
@@ -1959,12 +1959,8 @@ let private FeedbackDemo () =
           "Läuft", msg Feedback.Tone.Running "Abrufen läuft …" None None
           "Ok ohne Knopf", msg Feedback.Tone.Ok "Abgerufen" (Some "3 neu, 1 geändert") None
           "Fehler", msg Feedback.Tone.Error "Abrufen gescheitert" (Some "Comdirect antwortet nicht") (Some retry)
-          "Warnung",
-          msg
-              Feedback.Tone.Warning
-              "Prüfvermerk nicht in YNAB"
-              (Some "YNAB hat die Änderung nicht angenommen, BB versucht es beim nächsten Spiegeln erneut")
-              None
+          // Wie „Geprüft“ für eine Auswahl mit einer wartenden Buchung (`reviewBatchFeedback`).
+          "Warnung", msg Feedback.Tone.Warning "2 geprüft" (Some "1 vielleicht doppelt") (Some undo)
           "Info", msg Feedback.Tone.Info "Regeln neu geladen" (Some "12 Regeln aus rules.yml") None ]
     let step, setStep = React.useState 0
     let current = snd examples.[step % examples.Length]
@@ -2058,8 +2054,7 @@ let private FeedbackDemo () =
                             for m in
                                 [ msg Feedback.Tone.Ok "Passt" (Some "Stadtwerke Leipzig") (Some undo)
                                   msg Feedback.Tone.Ok "Passt" (Some "REWE Markt GmbH Filiale Leipzig-Gohlis Georg-Schumann-Straße") (Some undo)
-                                  msg Feedback.Tone.Warning "Passt, nicht in YNAB" (Some "Zeitüberschreitung") (Some undo)
-                                  msg Feedback.Tone.Error "Nicht geprüft" (Some "YNAB antwortet nicht (503)") (Some retry)
+                                  msg Feedback.Tone.Error "Nicht geprüft" (Some "Buchung nicht gefunden") (Some retry)
                                   msg Feedback.Tone.Ok "Als neu übernommen" (Some "Bäckerei Schmidt") None ] ->
                                 ReviewCard.foot (ReviewCard.FootLast m)
                         ]
@@ -2080,7 +2075,8 @@ let private FeedbackDemo () =
                             Feedback.fieldNote "Bahn · 84,20 € verfügbar" (Some undo)
                             // ledger-p5y9s: mit Ton, wie im Detail des Kassenbuchs.
                             Feedback.fieldNoteWith Feedback.Tone.Ok "Geändert" (Some undo)
-                            Feedback.fieldNoteWith Feedback.Tone.Warning "Geändert, nicht in YNAB: HTTP 500" (Some undo)
+                            // Gelb wie die gesperrte Verschiebung im Budget (`Moves.moveBlockedText`).
+                            Feedback.fieldNoteWith Feedback.Tone.Warning Components.Budget.Moves.moveBlockedText None
                             Feedback.fieldNoteWith Feedback.Tone.Error "Nicht geändert: YNAB nicht erreichbar" None
                             // „✓ Gespeichert“ in der Erfolgsrolle (Einstellungen, banking-import-vwhfm).
                             Feedback.saved "Gespeichert"
@@ -3427,7 +3423,7 @@ let private DetailDemo () =
 
     section "25. Buchungs-Detail" [
         note "Das Detail einer Buchung: Seitenpanel (30 % der Fensterbreite, 380 bis 520 px) am PC, BottomSheet am Handy und in der \
-              Kompaktliste. Kopf mit Payee, Betrag mit Prüfstand, Hinweisleiste mit Grund und genau einer Aktion, \
+              Kompaktliste. Kopf mit Payee, Betrag mit Prüfstand, Hinweisleiste mit Grund (im Kassenbuch ohne Aktion), \
               Prüf-Knopf, Feldzeilen mit „alle zeigen“, Knopfzeile Aufteilen und Lena, aufklappbare Historie nach \
               §7.11, Herkunft. Farbe nur für Hinweis und Prüfstand (ADR 0049, ADR 0053, Prototyp Version 17)."
 
@@ -3437,16 +3433,17 @@ let private DetailDemo () =
                   Badge = removalWordAtStart RemovedDeleted
                   Reason = "Gelöscht am 11.09.2026 08:20. Zählt nicht zum Kontostand."
                   Action = None }
+            // Gelb ohne Aktion: die wartende Buchung (ADR 0093) und ein gescheiterter Befehl im Kassenbuch.
             Detail.notice
                 { Tone = Detail.NoticeYellow
-                  Badge = "Noch nicht in YNAB"
-                  Reason = "Push gescheitert am 10.09.2026 18:02: Netzwerkfehler. BB versucht es beim nächsten Lauf erneut."
+                  Badge = Components.Ledger.View.possibleDuplicateNoticeBadge
+                  Reason = Components.Ledger.View.possibleDuplicateNoticeReason
                   Action = None }
             Detail.notice
                 { Tone = Detail.NoticeYellow
-                  Badge = "Prüfvermerk nicht in YNAB"
-                  Reason = "YNAB hat den Prüfvermerk nicht angenommen (Fehler 500)."
-                  Action = Some { Label = "Erneut senden"; Busy = false; Disabled = false; OnClick = ignore } }
+                  Badge = "Kategorie nicht geändert"
+                  Reason = "Unbekannte Kategorie"
+                  Action = None }
             // Gelb (NoticeYellow): braucht dich, etwa im Tab Geld bei einer offenen Rückschreibung
             // (budgeting-dgrp7, ADR 0087).
             Detail.notice
@@ -3597,7 +3594,7 @@ let private DetailDemo () =
             Detail.originLine "Herkunft: Comdirect-Import"
         ]
 
-        card "components-detail-memo" "Detail: Memo bearbeiten" "Mehrzeiliges Feld, wächst mit dem Text, mit Zähler, Abbrechen und Speichern; kurzer, langer und zu langer Text, beim Speichern; Hinweis Memo nicht in YNAB" [
+        card "components-detail-memo" "Detail: Memo bearbeiten" "Mehrzeiliges Feld, wächst mit dem Text, mit Zähler, Abbrechen und Speichern; kurzer, langer und zu langer Text, beim Speichern; Hinweis Memo nicht geändert" [
             Detail.memoEditor
                 { Value = "Werkzeug + Lampe"
                   OnChange = ignore
@@ -3637,9 +3634,9 @@ let private DetailDemo () =
                   SaveDisabled = false }
             Detail.notice
                 { Tone = Detail.NoticeYellow
-                  Badge = "Memo nicht in YNAB"
-                  Reason = "Keine Verbindung zu YNAB: Zeitüberschreitung."
-                  Action = Some { Label = "Erneut senden"; Busy = false; Disabled = false; OnClick = ignore } }
+                  Badge = "Memo nicht geändert"
+                  Reason = "Buchung nicht gefunden"
+                  Action = None }
         ]
 
         card "components-detail-history" "Detail: Historie (§7.11)" "Aufklappbare Zeile „Historie (n)“, je Eintrag Zeitpunkt, Kürzel der Herkunft und Text, rechts der Betrag, falls es einen gibt; neueste oben" [

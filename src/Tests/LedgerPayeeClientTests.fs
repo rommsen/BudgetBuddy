@@ -486,10 +486,9 @@ let payeeLockTests =
                             match external with
                             | ShowToast (_, ToastError) | PostFeedback { Tone = FeedbackError } -> true
                             | _ -> false
-                        let notice = (after.PayeeRows |> Map.tryFind (idOf 1)) = Some (PayeeCommandFailed "weg")
                         // ledger-enjex: im offenen Detail steht der Fehler rot unter „Payee“.
                         let atField = after.DetailNote |> Option.exists (fun n -> n.Field = AtPayee && n.Tone = FeedbackError)
-                        Expect.isTrue (fieldError || toast || notice || atField) $"Fehler ohne Spur: {shown}"
+                        Expect.isTrue (fieldError || toast || atField) $"Fehler ohne Spur: {shown}"
                     let answered = name = "Antwort" || name = "Fehler"
                     let pending' = if answered then None else Option.orElse call pending
                     if left > 1 then go (left - 1) path' after pending'

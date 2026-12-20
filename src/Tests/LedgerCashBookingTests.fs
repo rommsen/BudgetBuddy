@@ -167,9 +167,9 @@ let categoryResolutionTests =
         testCase "eine Kategorie, die BBs Liste nicht kennt, ist abgelehnt" <| fun () ->
             Expect.equal
                 (resolveFrom Map.empty (freshCategory "Neu").CategoryId)
-                (Error categoryUnknownWithoutYnabText)
+                (Error categoryUnknownText)
                 "der Satz ohne YNAB-Bezug"
-            Expect.equal categoryUnknownWithoutYnabText "Die Kategorie gibt es nicht mehr." "Satz"
+            Expect.equal categoryUnknownText "Die Kategorie gibt es nicht mehr." "Satz"
     ]
 
 // ============================================

@@ -245,7 +245,7 @@ let textTests =
             let result : FlagBatchOutcome = { Changed = [ change 1 lenaState FlagSent ]; UnchangedCount = 2; FailedCount = 1; HeldCount = 0 }
             let note = flagBatchFeedback WithdrawLena result
             Expect.equal note.Action "Rückfrage bei 1 Buchung zurückgenommen" "Aktion"
-            Expect.equal note.Detail (Some "2 ohne Änderung, 1 nicht in YNAB") "Zähler"
+            Expect.equal note.Detail (Some "2 ohne Änderung, 1 gelöscht oder unbekannt") "Zähler"
             Expect.equal note.Tone FeedbackWarning "gelb"
             Expect.equal (flagBatchToastType result) ToastWarning "nicht in YNAB ist eine Warnung"
             Expect.equal (flagBatchToastType { result with FailedCount = 0 }) ToastSuccess "Erfolg"

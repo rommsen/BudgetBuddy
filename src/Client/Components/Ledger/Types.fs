@@ -568,7 +568,7 @@ let reviewMarkHintTitle = "Prüfvermerk nicht in YNAB"
 
 
 /// Welchen Hinweis trägt die Zeile? Nur ein Befehlsfehler (`ReviewMarkCommandFailed`).
-let reviewMarkHintFor (rowState: ReviewMarkRowState option) (_: LedgerEntryView) : ReviewMarkHint option =
+let reviewMarkHintFor (rowState: ReviewMarkRowState option) : ReviewMarkHint option =
     match rowState with
     | Some (ReviewMarkCommandFailed message) -> Some { Title = "Prüfvermerk nicht gesetzt"; Reason = message }
     | _ -> None
@@ -598,7 +598,7 @@ type CategoryHint = {
 let categoryHintTitle = "Kategorie nicht in YNAB"
 
 /// Welchen Hinweis trägt die Buchung? Nur ein Befehlsfehler. Rein, wie `reviewMarkHintFor`.
-let categoryHintFor (rowState: CategoryRowState option) (_: LedgerEntryView) : CategoryHint option =
+let categoryHintFor (rowState: CategoryRowState option) : CategoryHint option =
     match rowState with
     | Some (CategoryCommandFailed message) -> Some { Title = "Kategorie nicht geändert"; Reason = message }
     | _ -> None
@@ -758,7 +758,7 @@ type FlagHint = {
 let flagHintTitle = "Flag nicht in YNAB"
 
 /// Welchen Hinweis trägt die Buchung? Nur ein Befehlsfehler. Rein, wie `categoryHintFor`.
-let flagHintFor (rowState: FlagRowState option) (_: LedgerEntryView) : FlagHint option =
+let flagHintFor (rowState: FlagRowState option) : FlagHint option =
     match rowState with
     | Some (FlagCommandFailed message) -> Some { Title = "Flag nicht geändert"; Reason = message }
     | _ -> None
@@ -879,7 +879,7 @@ type MemoHint = {
 let memoHintTitle = "Memo nicht in YNAB"
 
 /// Welchen Hinweis trägt die Buchung? Nur ein Befehlsfehler. Rein, wie `categoryHintFor`.
-let memoHintFor (rowState: MemoRowState option) (_: LedgerEntryView) : MemoHint option =
+let memoHintFor (rowState: MemoRowState option) : MemoHint option =
     match rowState with
     | Some (MemoCommandFailed message) -> Some { Title = "Memo nicht geändert"; Reason = message }
     | _ -> None
@@ -964,7 +964,7 @@ type AmountHint = {
 let amountHintTitle = "Betrag nicht in YNAB"
 
 /// Welchen Hinweis trägt die Buchung? Nur ein Befehlsfehler. Rein, wie `categoryHintFor`.
-let amountHintFor (rowState: AmountRowState option) (_: LedgerEntryView) : AmountHint option =
+let amountHintFor (rowState: AmountRowState option) : AmountHint option =
     match rowState with
     | Some (AmountCommandFailed message) -> Some { Title = "Betrag nicht geändert"; Reason = message }
     | _ -> None
@@ -1050,11 +1050,10 @@ let amountRestoredToastText : string = "Betrag zurückgesetzt"
 // Payee ändern im Detail (ledger-fxt09)
 // ============================================
 
-/// Der Zustand der Payee-Aktion einer Buchung, solange ein Aufruf läuft oder der Befehl selbst
-/// scheiterte.
+/// Der Zustand der Payee-Aktion einer Buchung, solange ein Aufruf läuft. Einen Befehlsfehler zeigt
+/// das Feld im Detail oder ein Toast, keine Zeile.
 type PayeeRowState =
     | PayeeSending
-    | PayeeCommandFailed of message: string
 
 /// Die offene Payee-Auswahl: die Buchung und der Feldfehler unter dem Suchfeld nach einem
 /// abgelehnten Payee (leer, zu lang, vom Server abgelehnt). Den Suchtext hält die Komponente.
@@ -2547,7 +2546,7 @@ let selectionAllLabel = "Alle"
 let selectionReviewedLabel = "Geprüft"
 
 /// Die Art des Toasts nach "Geprüft" für die Auswahl: Warnung, sobald etwas nicht
-/// geklappt hat (nicht in YNAB, nicht gesendet), Info ohne Änderung, sonst Erfolg.
+/// geklappt hat (gelöscht oder unbekannt, vielleicht doppelt), Info ohne Änderung, sonst Erfolg.
 let reviewBatchToastType (outcome: Shared.Domain.ReviewMarkBatchOutcome) : ToastType =
     let anySendFailed =
         outcome.Changed
@@ -2560,7 +2559,7 @@ let reviewBatchToastType (outcome: Shared.Domain.ReviewMarkBatchOutcome) : Toast
     else ToastSuccess
 
 /// Die Meldung nach "Geprüft" für die Auswahl (Handoff 1.12, ledger-gwr9j): oben "n geprüft", darunter bei Bedarf
-/// die Zahlen ohne Änderung, nicht in YNAB, vielleicht doppelt und nicht an YNAB gesendet; "Rückgängig", wenn sich
+/// die Zahlen ohne Änderung, gelöscht oder unbekannt, vielleicht doppelt und nicht an YNAB gesendet; "Rückgängig", wenn sich
 /// etwas geändert hat. Der Ton kommt aus `reviewBatchToastType`.
 let reviewBatchFeedback (outcome: Shared.Domain.ReviewMarkBatchOutcome) : FeedbackNote =
     let changed = List.length outcome.Changed
@@ -2573,7 +2572,7 @@ let reviewBatchFeedback (outcome: Shared.Domain.ReviewMarkBatchOutcome) : Feedba
         |> List.length
     let notes =
         [ if outcome.UnchangedCount > 0 then $"{outcome.UnchangedCount} ohne Änderung"
-          if outcome.FailedCount > 0 then $"{outcome.FailedCount} nicht in YNAB"
+          if outcome.FailedCount > 0 then $"{outcome.FailedCount} gelöscht oder unbekannt"
           if outcome.HeldCount > 0 then $"{outcome.HeldCount} vielleicht doppelt"
           if sendFailed > 0 then $"{sendFailed} nicht an YNAB gesendet" ]
     { Tone = feedbackToneOf (reviewBatchToastType outcome)
@@ -2705,7 +2704,7 @@ let flagBatchSendFailures (outcome: Shared.Domain.FlagBatchOutcome) : string lis
         | Shared.Domain.FlagSendFailed reason -> Some reason
         | _ -> None)
 
-/// Die Art des Toasts: Warnung, sobald etwas nicht geklappt hat (nicht in YNAB, nicht gesendet),
+/// Die Art des Toasts: Warnung, sobald etwas nicht geklappt hat (gelöscht oder unbekannt, vielleicht doppelt),
 /// Info ohne Änderung, sonst Erfolg.
 let flagBatchToastType (outcome: Shared.Domain.FlagBatchOutcome) : ToastType =
     if not (List.isEmpty (flagBatchSendFailures outcome)) || outcome.FailedCount > 0 || outcome.HeldCount > 0 then ToastWarning
@@ -2713,8 +2712,8 @@ let flagBatchToastType (outcome: Shared.Domain.FlagBatchOutcome) : ToastType =
     else ToastSuccess
 
 /// Die Meldung nach "Lena fragen" bzw. "Rückfrage zurücknehmen" für die Auswahl (ledger-gwr9j): oben "n Buchungen an
-/// Lena gefragt" bzw. "Rückfrage bei n Buchungen zurückgenommen", darunter bei Bedarf die Zahlen ohne Änderung, nicht in
-/// YNAB und vielleicht doppelt sowie "Flag nicht in YNAB: <erster Grund>"; "Rückgängig", wenn sich etwas geändert hat.
+/// Lena gefragt" bzw. "Rückfrage bei n Buchungen zurückgenommen", darunter bei Bedarf die Zahlen ohne Änderung, gelöscht
+/// oder unbekannt und vielleicht doppelt sowie "Flag nicht in YNAB: <erster Grund>"; "Rückgängig", wenn sich etwas geändert hat.
 let flagBatchFeedback (target: Shared.Domain.LenaFlagTarget) (outcome: Shared.Domain.FlagBatchOutcome) : FeedbackNote =
     let changed = List.length outcome.Changed
     let count = Client.DesignSystem.Money.formatCount changed
@@ -2728,7 +2727,7 @@ let flagBatchFeedback (target: Shared.Domain.LenaFlagTarget) (outcome: Shared.Do
         | Shared.Domain.WithdrawLena, _ -> $"Rückfrage bei {count} Buchungen zurückgenommen"
     let counts =
         [ if outcome.UnchangedCount > 0 then $"{Client.DesignSystem.Money.formatCount outcome.UnchangedCount} ohne Änderung"
-          if outcome.FailedCount > 0 then $"{Client.DesignSystem.Money.formatCount outcome.FailedCount} nicht in YNAB"
+          if outcome.FailedCount > 0 then $"{Client.DesignSystem.Money.formatCount outcome.FailedCount} gelöscht oder unbekannt"
           if outcome.HeldCount > 0 then $"{Client.DesignSystem.Money.formatCount outcome.HeldCount} vielleicht doppelt" ]
     let notes =
         [ if not (List.isEmpty counts) then yield String.concat ", " counts
