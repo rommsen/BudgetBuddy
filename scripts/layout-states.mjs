@@ -748,7 +748,7 @@ async function mockSettings(page) {
       // ynab-sync-km6rx: die Karte „Konten“ mit beiden gespeicherten Konten (aus `getBudgetAccounts` unten).
       DefaultAccountId: W("YnabAccountId", SETTINGS_GIRO), QuickAddAccountId: W("YnabAccountId", SETTINGS_CASH),
       Sync: { DaysToFetch: 14, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 },
-      Ing: { HasUser: false, HasPin: false, Accounts: [], LoginBlock: null, SidecarConfigured: false },
+      Ing: { HasUser: false, HasPin: false, Accounts: [], LoginBlock: null, SidecarConfigured: false, Depots: [] },
     })
   );
   await page.route("**/api/LedgerApi/getBudgetAccounts", (r) =>
@@ -811,11 +811,14 @@ const ING_EXTRA = "DE00000000000000000815";
 const ING_YNAB_GIRO = guid(9201);
 const ING_YNAB_EXTRA = guid(9202);
 /// `IngSettingsView`, wie der Server sie liefert. Kennung und PIN gibt es im Client nur als „gesetzt“.
-const ingView = (over = {}) => ({ HasUser: true, HasPin: true, Accounts: [], LoginBlock: null, SidecarConfigured: true, ...over });
+const ingView = (over = {}) => ({ HasUser: true, HasPin: true, Accounts: [], LoginBlock: null, SidecarConfigured: true, Depots: [], ...over });
+/// Die Depots der ING im Verbindungstest (banking-import-h6qw5): drei „Direkt-Depot“, nur an den letzten vier Ziffern
+/// unterscheidbar, keins mit Konto im Kassenbuch (Skizze Wählen). Erfundene Ziffern.
+export const ING_DEPOT_OFFERS = ["1234", "5678", "9012"].map((Key) => ({ Key, Product: "Direkt-Depot", LedgerAccountName: null }));
 
 /// Comdirect eingerichtet wie `mockSettings`, dazu die ING mit `ing`, Konten mit langen Namen und großen Salden,
-/// der Verbindungstest mit Girokonto, Extra-Konto und einem Depot ohne Umsatzabruf.
-const mockSettingsIng = (ing) => async (page) => {
+/// der Verbindungstest mit Girokonto, Extra-Konto und drei Depots (getrennt von den Konten, banking-import-h6qw5).
+export const mockSettingsIng = (ing) => async (page) => {
   await mockSettings(page);
   await page.route("**/api/SettingsApi/getSettings", (r) =>
     json(r, {
@@ -835,11 +838,13 @@ const mockSettingsIng = (ing) => async (page) => {
   );
   await page.route("**/api/SettingsApi/testIngConnection", (r) =>
     json(r, {
-      Ok: [
-        { Iban: ING_GIRO, ProductName: "Girokonto", StatementsAllowed: true },
-        { Iban: ING_EXTRA, ProductName: "Extra-Konto", StatementsAllowed: true },
-        { Iban: "DE00000000000000000999", ProductName: "Direkt-Depot", StatementsAllowed: false },
-      ],
+      Ok: {
+        BankAccounts: [
+          { Iban: ING_GIRO, ProductName: "Girokonto", StatementsAllowed: true },
+          { Iban: ING_EXTRA, ProductName: "Extra-Konto", StatementsAllowed: true },
+        ],
+        OfferedDepots: ING_DEPOT_OFFERS,
+      },
     })
   );
   await page.route("**/api/SettingsApi/saveIngImportAccounts", (r) => json(r, { Ok: null }));
@@ -847,8 +852,8 @@ const mockSettingsIng = (ing) => async (page) => {
     json(r, { Error: { IngSettingsInvalid: ["Das Passwort hat mindestens 5 Zeichen."] } })
   );
 };
-const ingCard = (page) => page.locator('[data-testid="settings-ing-card"]');
-const openIngCard = async (page) => {
+export const ingCard = (page) => page.locator('[data-testid="settings-ing-card"]');
+export const openIngCard = async (page) => {
   await openSettings(page);
   await ingCard(page).getByRole("heading", { name: "ING-Verbindung" }).waitFor();
 };
@@ -2255,27 +2260,36 @@ export const STATES = [
     },
     oneRow: (page) => page.locator("[data-form-pair] > *"),
   },
-  // banking-import-n4z2a (Board 2, Fehler am Feld): der Server lehnt das Passwort ab, rot am Feld Passwort, das Formular
-  // bleibt offen, kein Toast.
+  // banking-import-n4z2a (Board 2, Fehler am Feld), seit banking-import-h6qw5 erweitert statt eines neuen Zustands
+  // (`MAX_LAYOUT_STATES` 66 von 66): nach „Verbindung testen“ die Kontenwahl mit dem Block „Depots“ (drei Depots, das
+  // erste mit Häkchen), der Server lehnt den leeren Namen ab, rot am Feld „Name im Kassenbuch“, kein Toast. Das
+  // Formular der Zugangsdaten zeigt weiter `einstellungen-ing-bearbeiten`; der Fehler am Feld Passwort ist unter .NET
+  // geprüft (`SettingsIngCardTests`). Die Regression bleibt: dasselbe `Input.text` mit `State = Error`.
   {
     name: "einstellungen-ing-fehler",
     route: "/settings",
     widths: [HANDY_WIDTH, 1280],
-    mock: mockSettingsIng(ingView()),
+    mock: async (page) => {
+      await mockSettingsIng(ingView())(page);
+      await page.route("**/api/SettingsApi/saveIngImportAccounts", (r) =>
+        json(r, { Error: { IngSettingsInvalid: ["Depot …1234: Kein Name für das Depot angegeben."] } })
+      );
+    },
     open: async (page) => {
       await openIngCard(page);
-      await ingCard(page).getByRole("button", { name: "Bearbeiten" }).click();
-      await ingCard(page).locator("#ing-user").fill("1234567890");
-      await ingCard(page).locator("#ing-pin").fill("abcd");
-      await ingCard(page).getByRole("button", { name: "Zugangsdaten speichern" }).click();
-      const fault = ingCard(page).getByText("Das Passwort hat mindestens 5 Zeichen.");
+      await ingCard(page).getByRole("button", { name: "Verbindung testen" }).click();
+      const firstDepot = ingCard(page).locator('[data-testid="settings-ing-depot-draft"]').first();
+      await firstDepot.locator('input[type="checkbox"]').check();
+      await ingCard(page).locator("#ing-depot-name-1234").fill("");
+      await ingCard(page).getByRole("button", { name: "Konten speichern" }).click();
+      const fault = ingCard(page).getByText("Kein Name für das Depot angegeben.");
       await fault.waitFor();
       await frames(page);
       // Regression banking-import-n4z2a: `.input-field` ohne Layer schlug `border-error`, das abgelehnte Feld blieb grau
       // umrandet. Der Zustand gilt erst als hergestellt, wenn der Rand die Farbe des Fehlertexts hat.
       const error = await fault.evaluate((el) => getComputedStyle(el).color);
       await ingCard(page)
-        .locator("#ing-pin")
+        .locator("#ing-depot-name-1234")
         .evaluate((el, want) => new Promise((done, fail) => {
           const until = performance.now() + 2000;
           const check = () => {

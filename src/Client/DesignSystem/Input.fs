@@ -86,6 +86,8 @@ type TextInputProps = {
     EnterKeyHint: string option
     /// Die Id des Felds, für ein sichtbares `label` mit `htmlFor`.
     Id: string option
+    /// `data-testid` am Feld selbst (Feld „Name im Kassenbuch“ der Karte ING, banking-import-h6qw5).
+    TestId: string option
 }
 
 let textInputDefaults = {
@@ -109,6 +111,7 @@ let textInputDefaults = {
     AutoFocus = false
     EnterKeyHint = None
     Id = None
+    TestId = None
 }
 
 /// Setzt `text` das Inline-`fontSize 16` (iOS-Zoom-Schutz)? Nur Medium. Small trägt
@@ -160,6 +163,9 @@ let text (props: TextInputProps) =
         | None -> ()
         match props.Id with
         | Some id -> prop.id id
+        | None -> ()
+        match props.TestId with
+        | Some testId -> prop.custom ("data-testid", testId)
         | None -> ()
         match props.AriaLabel with
         | Some label -> prop.ariaLabel label
@@ -1437,7 +1443,9 @@ let SearchableSelect (props: SearchableSelectProps) =
                 )
                 prop.children [
                     Html.span [
-                        prop.className (if props.Value = "" then "text-text-muted/70" else "text-text-primary truncate flex-1 min-w-0")
+                        // Platzhalter in `text-muted` wie `.input-field::placeholder`: `text-muted/70` hatte auf der Karte nur
+                        // 3,16:1 (Invariante 10, gefunden mit dem Sweep-Zustand `einstellungen-ing-fehler`, banking-import-h6qw5).
+                        prop.className (if props.Value = "" then "text-text-muted" else "text-text-primary truncate flex-1 min-w-0")
                         // Gekürzt mit „…“: der ganze Name steht im `title` (Invariante 4 des Sweeps).
                         if props.Value <> "" then prop.title currentLabel
                         prop.text (if props.Value = "" then props.Placeholder else currentLabel)

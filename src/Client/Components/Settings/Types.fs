@@ -112,6 +112,8 @@ type IngFaultPlace =
     | IngAccountChoice of iban: string
     /// Über „Konten speichern“: ein Fehler ohne Konto (Höchstzahl, Datenbank).
     | IngAccountsForm
+    /// Im Block des Depots mit diesem Schlüssel (letzte vier Ziffern), unter dem Feld „Name im Kassenbuch“.
+    | IngDepotChoice of key: string
 
 /// Ein Konto der ING in „Konten für den Import“ (nach einem gelungenen Verbindungstest).
 type IngAccountDraft = {
@@ -125,6 +127,19 @@ type IngAccountDraft = {
     /// Der Stichtag ist ungültig getippt („31.02.2026“): das Feld zeigt den Fehlerzustand, `StartDate` bleibt der letzte
     /// gültige Wert, und „Konten speichern“ ist gesperrt, solange das Konto gewählt ist (`ingAccountsSaveLocked`).
     StartDateInvalid: bool
+}
+
+/// Ein Depot der ING im Block „Depots“ (nach einem gelungenen Verbindungstest, banking-import-h6qw5). Ohne
+/// Depotnummer: `Key` sind ihre letzten vier Ziffern.
+type IngDepotDraft = {
+    Key: string
+    Product: string
+    /// Der Name des Kontos im Kassenbuch, falls das Depot dort schon eingerichtet ist; dann gibt es kein Namensfeld.
+    LedgerAccountName: string option
+    /// Häkchen „Bestand abrufen“.
+    Chosen: bool
+    /// Das Feld „Name im Kassenbuch“, vorbelegt mit dem Produktnamen.
+    Name: string
 }
 
 /// Settings-specific model state
@@ -189,6 +204,8 @@ type Model = {
     IngCall: IngCall option
     /// „Konten für den Import“ ist offen, mit den Konten der ING aus dem Verbindungstest.
     IngPick: IngAccountDraft list option
+    /// Die Depots im Block „Depots“, solange `IngPick` offen ist (leer ohne Depot in der Kontenliste).
+    IngDepotPick: IngDepotDraft list
     /// Die Fehler des letzten Speicherns der Karte ING, je an ihrem Platz. Wie `Feedback` bis zur nächsten Aktion.
     IngFaults: (IngFaultPlace * string) list
     /// Die Konten mit Saldo aus dem Kassenbuch: Ziel eines Importkontos, Name in der Zeile „nach …“ und die Karte „Konten“.
@@ -268,7 +285,7 @@ type Msg =
     | IngSettingsReloaded of Result<AppSettingsView, string>
     | TestIngConnection
     /// Antwort des Verbindungstests; `today` belegt den Stichtag eines neuen Kontos vor.
-    | IngConnectionTested of today: DateTime * Result<IngBankAccount list, SettingsError>
+    | IngConnectionTested of today: DateTime * Result<IngConnectionTest, SettingsError>
     /// Die Antwort von `testIngConnection` ging verloren. Die ING kann den Anmeldeversuch erhalten haben.
     | IngTestAnswerLost of reason: string
     | IngYnabAccountsLoaded of Result<YnabAccount list, string>
@@ -278,10 +295,14 @@ type Msg =
     | ToggleIngAccount of iban: string
     | SetIngAccountYnab of iban: string * ynabAccountId: string
     | SetIngAccountStartDate of iban: string * Client.DesignSystem.DateField.DateEntry
+    /// Häkchen „Bestand abrufen“ eines Depots (Schlüssel: letzte vier Ziffern).
+    | ToggleIngDepot of key: string
+    /// Eingabe im Feld „Name im Kassenbuch“ eines Depots.
+    | SetIngDepotName of key: string * name: string
     | SaveIngAccounts
     /// Die Antwort auf „Konten speichern“ mit den Entwürfen und der Wahl vom Start: die Liste kann beim Eintreffen schon
     /// zu sein (Abbrechen, „Bearbeiten“ einer anderen Karte), die gespeicherten Konten kommen darum nicht aus dem Modell.
-    | IngAccountsSaved of IngAccountDraft list * IngImportAccountChoice list * Result<unit, SaveFailure>
+    | IngAccountsSaved of IngAccountDraft list * IngDepotDraft list * IngImportSelection * Result<unit, SaveFailure>
     // Karte „Personen“ (factsheets-pqk6h)
     | PersonsMsg of Components.Settings.Persons.Msg
 
@@ -325,6 +346,8 @@ let isNextAction (msg: Msg) : bool =
     | ToggleIngAccount _
     | SetIngAccountYnab _
     | SetIngAccountStartDate _
+    | ToggleIngDepot _
+    | SetIngDepotName _
     | SaveIngAccounts -> true
     | PersonsMsg personsMsg -> Components.Settings.Persons.isUserAction personsMsg
     // Rollen ist keine Aktion: eine Rückmeldung bleibt stehen.
@@ -736,10 +759,53 @@ let ingChoicesOf (drafts: IngAccountDraft list) : IngImportAccountChoice list =
     |> List.filter (fun draft -> draft.Chosen)
     |> List.map (fun draft -> { Iban = draft.Iban; YnabAccountId = draft.YnabAccountId; StartDate = draft.StartDate })
 
-/// Der Satz über der Kontenliste nach einem gelungenen Verbindungstest.
-let ingVerifiedText (count: int) : string =
-    if count = 1 then "Verbunden. Die ING liefert 1 Konto mit Umsätzen."
-    else $"Verbunden. Die ING liefert {count} Konten mit Umsätzen."
+/// Der Satz über der Kontenliste nach einem gelungenen Verbindungstest, mit den Depots („und 3 Depots“, banking-import-h6qw5).
+let ingVerifiedText (count: int) (depotCount: int) : string =
+    let accounts = if count = 1 then "1 Konto" else $"{count} Konten"
+    let depots =
+        match depotCount with
+        | 0 -> ""
+        | 1 -> " und 1 Depot"
+        | n -> $" und {n} Depots"
+    $"Verbunden. Die ING liefert {accounts} mit Umsätzen{depots}."
+
+/// Die Depots für den Block „Depots“ nach einem gelungenen Verbindungstest: vorbelegt ohne Häkchen, ein schon gewähltes
+/// Depot (`saved`, gleicher Schlüssel) mit Häkchen, damit „Konten speichern“ es nicht abwählt. Das Feld „Name im
+/// Kassenbuch“ ist mit dem Produktnamen vorbelegt.
+let ingDepotDraftsOf (saved: IngChosenDepot list) (offers: IngDepotOffer list) : IngDepotDraft list =
+    offers
+    |> List.map (fun offer ->
+        { Key = offer.Key
+          Product = offer.Product
+          LedgerAccountName = offer.LedgerAccountName
+          Chosen = saved |> List.exists (fun s -> s.DepotKey = offer.Key)
+          Name = offer.Product })
+
+/// Das Feld „Name im Kassenbuch“ steht nur bei einem Depot mit Häkchen, das noch kein Konto im Kassenbuch hat.
+let ingDepotNameShown (draft: IngDepotDraft) : bool = draft.Chosen && draft.LedgerAccountName.IsNone
+
+/// Die Id des Felds „Name im Kassenbuch“ eines Depots.
+let ingDepotNameFieldId (key: string) : string = $"ing-depot-name-{key}"
+
+/// Was „Konten speichern“ schickt: die Konten mit Häkchen und die Depots mit Häkchen, je in ihrer Reihenfolge, ein Aufruf.
+let ingSelectionOf (drafts: IngAccountDraft list) (depots: IngDepotDraft list) : IngImportSelection =
+    { ImportAccounts = ingChoicesOf drafts
+      ImportDepots =
+        depots
+        |> List.filter (fun depot -> depot.Chosen)
+        |> List.map (fun depot -> { ChoiceKey = depot.Key; ChoiceName = depot.Name }) }
+
+/// Die gewählten Depots nach „Konten speichern“, wie der Server sie danach zeigt: Produktname, Schlüssel und der Name des
+/// Kontos (vorhanden oder aus dem Feld).
+let ingChosenDepotsOf (depots: IngDepotDraft list) (sent: IngDepotChoice list) : IngChosenDepot list =
+    sent
+    |> List.choose (fun choice ->
+        depots
+        |> List.tryFind (fun d -> d.Key = choice.ChoiceKey)
+        |> Option.map (fun d ->
+            { DepotLabel = d.Product
+              DepotKey = d.Key
+              DepotAccountName = d.LedgerAccountName |> Option.defaultValue (choice.ChoiceName.Trim()) }))
 
 /// Die Zeile „✓ …“ nach „Konten speichern“.
 let ingAccountsSavedText (count: int) : string =

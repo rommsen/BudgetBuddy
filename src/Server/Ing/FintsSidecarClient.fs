@@ -88,12 +88,26 @@ let private feedbackDecoder (withStage: bool) : Decoder<Feedback> =
         { Code = get.Required.Field "code" Decode.string
           Stage = if withStage then Some (get.Required.Field "stage" Decode.string) else None })
 
-let private sidecarAccountDecoder : Decoder<IngBankAccount> =
+/// Ein Eintrag der Kontenliste der ING (UPD) im Server (banking-import-h6qw5): das Konto, wie der Client es kennt, dazu
+/// die Konto- bzw. Depotnummer (`accountNumber`) und ob die ING für diesen Eintrag den Depotbestand erlaubt (HKWPD, dann
+/// ist er ein Depot). Die Nummer verlässt den Server nie: an den Client geht `Account` (Konten) oder eine Sicht mit den
+/// letzten vier Ziffern (Depots).
+type IngListedAccount = {
+    Account: IngBankAccount
+    AccountNumber: string option
+    IsDepot: bool
+}
+
+let private sidecarAccountDecoder : Decoder<IngListedAccount> =
     Decode.object (fun get ->
         let operations = get.Required.Field "operations" (Decode.list Decode.string)
-        { Iban = get.Required.Field "iban" Decode.string
-          ProductName = get.Required.Field "productName" Decode.string
-          StatementsAllowed = List.contains "HKCAZ" operations })
+        { Account =
+            { Iban = get.Required.Field "iban" Decode.string
+              ProductName = get.Required.Field "productName" Decode.string
+              StatementsAllowed = List.contains "HKCAZ" operations }
+          // Ein Konto ohne `accountNumber` bleibt lesbar; leer gilt wie fehlend.
+          AccountNumber = get.Optional.Field "accountNumber" Decode.string |> Option.filter (String.IsNullOrWhiteSpace >> not)
+          IsDepot = List.contains "HKWPD" operations })
 
 type private Feedbacks = { Dialog: Feedback list; Order: Feedback list }
 
@@ -102,7 +116,7 @@ let private feedbacksDecoder : Decoder<Feedbacks> =
         { Dialog = get.Required.Field "dialog" (Decode.list (feedbackDecoder true))
           Order = get.Required.Field "order" (Decode.list (feedbackDecoder false)) })
 
-let private accountsPayload : Decoder<IngBankAccount list> =
+let private accountsPayload : Decoder<IngListedAccount list> =
     Decode.field "accounts" (Decode.list sidecarAccountDecoder)
 
 let private currencyPattern = RegularExpressions.Regex("^[A-Z]{3}$")
@@ -179,7 +193,7 @@ let private judgeAnswer (status: int) (body: string) (payload: Decoder<'T>) : Re
                     | Error _ -> Error (unreadable status)
 
 /// Urteil über eine Antwort von `POST /v1/accounts`: die Konten aus der UPD.
-let judgeAccounts (status: int) (body: string) : Result<IngBankAccount list, SidecarError> =
+let judgeAccounts (status: int) (body: string) : Result<IngListedAccount list, SidecarError> =
     judgeAnswer status body accountsPayload
 
 /// Urteil über eine Antwort von `POST /v1/statements`: die CAMT.052-Dokumente als Bytes aus Base64, unverändert, und
@@ -261,7 +275,7 @@ let private post (endpoint: SidecarEndpoint) (path: string) (body: string) (judg
     }
 
 /// Die Kontenliste der ING (`POST /v1/accounts`). Ein Anmeldeversuch.
-let fetchAccountsWith (endpoint: SidecarEndpoint) (userId: string) (pin: string) : Async<Result<IngBankAccount list, SidecarError>> =
+let fetchAccountsWith (endpoint: SidecarEndpoint) (userId: string) (pin: string) : Async<Result<IngListedAccount list, SidecarError>> =
     let body =
         Encode.object [ "userId", Encode.string (Server.Validation.normalizeIngUserId userId); "pin", Encode.string pin ]
         |> Encode.toString 0

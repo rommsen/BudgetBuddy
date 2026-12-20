@@ -139,8 +139,9 @@ let loadAppSettingsFrom (getSetting: string -> Async<string option>) : Async<App
 let private loadAppSettings () = loadAppSettingsFrom Persistence.Settings.getSetting
 
 /// Die Sicht für den Client: kein Secret, nur ob es gesetzt ist. `sidecarConfigured`: der Server kennt einen
-/// FinTS-Dienst (`FINTS_SIDECAR_URL`), sonst ist die ING abgeschaltet.
-let toSettingsView (sidecarConfigured: bool) (settings: AppSettings) : AppSettingsView =
+/// FinTS-Dienst (`FINTS_SIDECAR_URL`), sonst ist die ING abgeschaltet. `ingDepots`: die gewählten Depots der ING ohne
+/// Depotnummer (banking-import-h6qw5).
+let toSettingsView (sidecarConfigured: bool) (ingDepots: IngChosenDepot list) (settings: AppSettings) : AppSettingsView =
     { DefaultAccountId = settings.DefaultAccountId
       QuickAddAccountId = settings.QuickAddAccountId
       Comdirect =
@@ -152,12 +153,19 @@ let toSettingsView (sidecarConfigured: bool) (settings: AppSettings) : AppSettin
               HasPassword = not (String.IsNullOrEmpty comdirect.Password)
               AccountId = comdirect.AccountId })
       Sync = settings.Sync
-      Ing = Some (Server.Ing.IngSettings.toIngSettingsView sidecarConfigured settings.Ing) }
+      Ing = Some (Server.Ing.IngSettings.toIngSettingsView sidecarConfigured ingDepots settings.Ing) }
 
-/// Die Sicht für den Client (`toSettingsView`), die Konten auch ohne jedes Secret (ynab-sync-km6rx).
+/// Die Sicht für den Client (`toSettingsView`), die Konten auch ohne jedes Secret (ynab-sync-km6rx). Die gewählten
+/// Depots der ING liest sie mit Namen aus dem Kassenbuch (banking-import-h6qw5).
 let readSettingsForClient (getSetting: string -> Async<string option>) : Async<AppSettingsView> = async {
     let! settings = loadAppSettingsFrom getSetting
-    return toSettingsView (Server.Ing.FintsSidecarClient.liveEndpoint ()).IsSome settings
+    let! ingDepots =
+        Server.Ing.IngSettings.readChosenDepotsWith
+            (eprintfn "%s")
+            getSetting
+            Ledger.Persistence.loadDepots
+            Ledger.Persistence.loadAccounts
+    return toSettingsView (Server.Ing.FintsSidecarClient.liveEndpoint ()).IsSome ingDepots settings
 }
 
 /// Leere Felder bedeuten "alten Wert behalten" (infrastructure-s1r95, infrastructure-mngfn): der

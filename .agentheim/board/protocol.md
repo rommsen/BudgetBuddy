@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 22:06 -- Task verified and completed: banking-import-h6qw5 - "Depot in der Karte ING der Einstellungen wählen: Block „Depots“ unter „Konten für den Import“, je Depot Häkchen und Feld „Name im Kassenbuch“, „Konten speichern“ richtet das Depot im Kassenbuch ein, Depotnummer nur maskiert am Client"
+
+**Type:** Work / Task completion
+**Task:** banking-import-h6qw5 - "Depot in der Karte ING der Einstellungen wählen: Block „Depots“ unter „Konten für den Import“, je Depot Häkchen und Feld „Name im Kassenbuch“, „Konten speichern“ richtet das Depot im Kassenbuch ein, Depotnummer nur maskiert am Client"
+**Summary:** Depot in der Karte ING wählen und im Kassenbuch einrichten
+**Duration:** 0h58m
+**Verification:** PASS (iteration 2)
+**Files changed:** 29
+**Tests added:** 23
+**ADRs written:** none
+
+---
+
+## 2026-12-20 22:03 -- Verification failed: banking-import-h6qw5 - Depot in der Karte ING wählen
+
+**Type:** Work / Verification failure
+**Task:** banking-import-h6qw5 - Depot in der Karte ING wählen
+**Iteration:** 1 of 3
+**Reasons:** ledger-README-Delta: Satz in **Depot** nennt die Aufrufrichtung verkehrt herum (Konten speichern ruft Depot einrichten, nicht umgekehrt), Pronomen ohne Bezug in **Konto**
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-20 21:08 -- Batch started: [banking-import-h6qw5]
 
 **Type:** Work / Batch start

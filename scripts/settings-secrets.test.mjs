@@ -22,7 +22,7 @@ const settings = {
   Comdirect: { HasClientId: true, HasClientSecret: true, HasUsername: true, HasPassword: true, AccountId: "konto-1" },
   DefaultAccountId: null, QuickAddAccountId: null,
   Sync: { DaysToFetch: 30, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 },
-  Ing: { HasUser: false, HasPin: false, Accounts: [], LoginBlock: null, SidecarConfigured: false },
+  Ing: { HasUser: false, HasPin: false, Accounts: [], LoginBlock: null, SidecarConfigured: false, Depots: [] },
 };
 const json = (body) => ({ contentType: "application/json", body: JSON.stringify(body) });
 
@@ -101,16 +101,16 @@ test("[fokus] Karte ING am Handy: der Tipp von Benutzername auf Passwort gibt de
   try {
     await page.route("**/api/**", (route) => route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"not mocked"}' }));
     await page.route("**/api/SettingsApi/getSettings", (r) =>
-      r.fulfill(json({ ...settings, Ing: { HasUser: true, HasPin: true, Accounts: [], LoginBlock: null, SidecarConfigured: true } }))
+      r.fulfill(json({ ...settings, Ing: { HasUser: true, HasPin: true, Accounts: [], LoginBlock: null, SidecarConfigured: true, Depots: [] } }))
     );
     await page.route("**/api/SettingsApi/getLenaFlagSettings", (r) => r.fulfill(json({ SavedColor: null, SuggestedColor: null })));
     await page.route("**/api/SyncApi/getBankConnectionStatus", (r) => r.fulfill(json("BankDisconnected")));
     await page.route("**/api/LedgerApi/getBudgetAccounts", (r) => r.fulfill(json({ Ok: [] })));
     await page.route("**/api/SettingsApi/testIngConnection", (r) =>
-      r.fulfill(json({ Ok: [
+      r.fulfill(json({ Ok: { BankAccounts: [
         { Iban: "DE00 0000 0000 0000 0047 11", ProductName: "Girokonto", StatementsAllowed: true },
         { Iban: "DE00000000000000000815", ProductName: "Extra-Konto", StatementsAllowed: true },
-      ] }))
+      ], OfferedDepots: [] } }))
     );
 
     await page.goto(`http://localhost:${port}/#/settings`);

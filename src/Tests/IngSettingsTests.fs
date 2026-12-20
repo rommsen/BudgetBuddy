@@ -63,6 +63,10 @@ type private Probe(initial: (string * string) list, handler: HttpMessageHandler 
         MirroredYnabAccounts = fun accounts -> async {
             this.MirroredQueries.Add accounts
             return accounts |> List.filter this.Mirrored.Contains |> Set.ofList }
+        // Depots: die Fälle mit Kassenbuch stehen in `IngDepotSettingsTests` (In-Memory-DB).
+        LoadDepots = fun () -> async.Return []
+        LoadLedgerAccounts = fun () -> async.Return []
+        SetUpDepot = fun _ -> async.Return (Error [ "kein Kassenbuch im Test" ])
         Log = this.LogLines.Enqueue
         Now = fun () -> now
         LoginGate = this.Gate
@@ -128,9 +132,10 @@ let connectionTests =
             let sidecar = accountsOk ()
             let probe = probeOn credentialsStored sidecar
             match testIngConnectionWith probe.Ports |> run with
-            | Ok accounts ->
-                Expect.equal (accounts |> List.map (fun a -> a.Iban, a.ProductName, a.StatementsAllowed))
+            | Ok answer ->
+                Expect.equal (answer.BankAccounts |> List.map (fun a -> a.Iban, a.ProductName, a.StatementsAllowed))
                     [ giroIban, "Girokonto", true; extraIban, "Extra-Konto", true ] "Konten"
+                Expect.isEmpty answer.OfferedDepots "ohne Depot in der Kontenliste keins"
             | other -> failtestf "Konten erwartet, war %A" other
             Expect.isTrue (probe.Values.ContainsKey knownAccountsSettingKey) "Liste gemerkt"
         }
@@ -199,7 +204,7 @@ let connectionTests =
 
         test "Die Seite sieht die Sperre in den Einstellungen" {
             let probe = probeWithout (credentialsStored @ [ loginBlockSettingKey, blockOf IngLoginRefused [ "9070" ] ])
-            let view = toIngSettingsView true (loadIngSettings probe.LogLines.Enqueue probe.Ports.GetSetting |> run)
+            let view = toIngSettingsView true [] (loadIngSettings probe.LogLines.Enqueue probe.Ports.GetSetting |> run)
             Expect.equal (view.LoginBlock |> Option.map (fun b -> b.Kind, b.Codes)) (Some (IngLoginRefused, [ "9070" ])) "Sperre"
             Expect.isTrue view.HasUser "Kennung gesetzt"
             Expect.isTrue view.HasPin "PIN gesetzt"
@@ -283,6 +288,9 @@ let private choice iban (ynab: Guid) : IngImportAccountChoice =
 
 let private validate choices =
     Server.Validation.validateIngImportAccounts known (Some ynabComdirect) (Set.ofList [ ynabA; ynabB; ynabComdirect ]) choices
+
+let private accountsOnly (choices: IngImportAccountChoice list) : IngImportSelection =
+    { ImportAccounts = choices; ImportDepots = [] }
 
 let private errorsOf result =
     match result with
@@ -398,7 +406,7 @@ let importAccountTests =
             let probe = probeOn credentialsStored sidecar
             probe.Mirrored <- Set.ofList [ ynabA ]
             testIngConnectionWith probe.Ports |> run |> ignore
-            Expect.isOk (saveIngImportAccountsWith probe.Ports (Some ynabComdirect) [ choice giroIban ynabA ] |> run) "gespeichert"
+            Expect.isOk (saveIngImportAccountsWith probe.Ports (Some ynabComdirect) (accountsOnly [ choice giroIban ynabA ]) |> run) "gespeichert"
             let stored = (loadIngSettings probe.LogLines.Enqueue probe.Ports.GetSetting |> run).Accounts
             Expect.equal stored [ { Iban = giroIban; Label = "Girokonto"; Kind = IngGiro; YnabAccountId = YnabAccountId ynabA; StartDate = DateTime(2026, 12, 1) } ] "gelesen"
         }
@@ -406,7 +414,7 @@ let importAccountTests =
         test "Ohne Verbindungstest ist keine IBAN bekannt, nichts wird gespeichert" {
             let probe = probeWithout credentialsStored
             probe.Mirrored <- Set.ofList [ ynabA ]
-            match saveIngImportAccountsWith probe.Ports None [ choice giroIban ynabA ] |> run with
+            match saveIngImportAccountsWith probe.Ports None (accountsOnly [ choice giroIban ynabA ]) |> run with
             | Error (IngSettingsInvalid [ message ]) -> Expect.stringContains message "Kontenliste" "Grund"
             | other -> failtestf "Ablehnung erwartet, war %A" other
             Expect.isFalse (probe.Values.ContainsKey importAccountsSettingKey) "nichts gespeichert"
@@ -416,7 +424,7 @@ let importAccountTests =
         test "Das Speichern nennt das Konto ohne YNAB und ohne Spiegel" {
             let probe = probeOn credentialsStored (accountsOk ())
             testIngConnectionWith probe.Ports |> run |> ignore
-            match saveIngImportAccountsWith probe.Ports None [ choice giroIban ynabA ] |> run with
+            match saveIngImportAccountsWith probe.Ports None (accountsOnly [ choice giroIban ynabA ]) |> run with
             | Error (IngSettingsInvalid [ message ]) -> Expect.equal message "Konto 1: zum Konto gibt es kein Kassenbuch-Konto." "ohne YNAB"
             | other -> failtestf "Ablehnung erwartet, war %A" other
         }
@@ -427,7 +435,7 @@ let importAccountTests =
             probe.Mirrored <- Set.ofList [ ynabA; ynabB ]
             testIngConnectionWith probe.Ports |> run |> ignore
             let third = Guid "dddddddd-0000-0000-0000-000000000004"
-            match saveIngImportAccountsWith probe.Ports None [ choice giroIban ynabA; choice extraIban ynabB; choice extraIban third ] |> run with
+            match saveIngImportAccountsWith probe.Ports None (accountsOnly [ choice giroIban ynabA; choice extraIban ynabB; choice extraIban third ]) |> run with
             | Error (IngSettingsInvalid errors) ->
                 Expect.contains errors "Höchstens 2 ING-Konten, gewählt sind 3." "Höchstzahl"
                 Expect.isFalse (errors |> List.exists (fun e -> e.Contains "Kassenbuch-Konto")) "kein Spiegel-Fehler für Konto 3"
@@ -441,7 +449,7 @@ let importAccountTests =
             probe.Mirrored <- Set.ofList [ ynabA ]
             testIngConnectionWith probe.Ports |> run |> ignore
             probe.FailingWrites <- Set.ofList [ importAccountsSettingKey; userSettingKey ]
-            let importResult = saveIngImportAccountsWith probe.Ports None [ choice giroIban ynabA ] |> run
+            let importResult = saveIngImportAccountsWith probe.Ports None (accountsOnly [ choice giroIban ynabA ]) |> run
             let credentialResult = saveIngCredentialsWith probe.Ports { UserId = userId; Pin = "neue-pin-12345" } |> run
             Expect.equal importResult (Error (SettingsError.DatabaseError ("save_ing_import_accounts", storageFailedText))) "Importkonten"
             Expect.equal credentialResult (Error (SettingsError.DatabaseError ("save_ing_credentials", storageFailedText))) "Zugangsdaten"

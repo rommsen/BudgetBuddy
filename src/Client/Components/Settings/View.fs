@@ -694,6 +694,40 @@ let private ingAccountsBlock (model: Model) (view: IngSettingsView) =
         ]
     ]
 
+/// Ein gewähltes Depot im Lesen (banking-import-h6qw5, Skizze Lesen): „Direkt-Depot …1234“, darunter „Konto „<Name>“ ·
+/// außerhalb des Budgets“, am PC drei Spalten wie eine gespeicherte Kontozeile.
+let private ingSavedDepotRow (depot: IngChosenDepot) =
+    Html.div [
+        prop.key depot.DepotKey
+        prop.custom ("data-testid", "settings-ing-depot")
+        prop.className "flex flex-col md:grid md:grid-cols-3 md:gap-x-4"
+        prop.children [
+            Html.span [ prop.className "setting-label text-text-primary"; prop.text (ingAccountLabel depot.DepotLabel depot.DepotKey) ]
+            Html.span [
+                prop.className $"{Tokens.FontSizes.compact} text-text-secondary md:contents"
+                prop.children [
+                    Html.span [ prop.text $"Konto „{depot.DepotAccountName}“" ]
+                    Html.span [ prop.className "md:hidden"; prop.ariaHidden true; prop.text " · " ]
+                    Html.span [ prop.text "außerhalb des Budgets" ]
+                ]
+            ]
+        ]
+    ]
+
+/// Der Block „Depots“ im Lesen. Ohne gewähltes Depot fehlt er ganz (ein Depot ist freiwillig, anders als „Konten“).
+let private ingDepotsBlock (view: IngSettingsView) =
+    if view.Depots.IsEmpty then Html.none
+    else
+        Html.div [
+            prop.custom ("data-testid", "settings-ing-depots")
+            prop.className "flex flex-col gap-2.5 py-3 border-b border-border-subtle"
+            prop.children [
+                Html.span [ prop.className "setting-label text-text-primary"; prop.text "Depots" ]
+                for depot in view.Depots do
+                    ingSavedDepotRow depot
+            ]
+        ]
+
 /// Die Knöpfe der Karte ING beim Bearbeiten und beim Wählen der Konten: gesperrt, solange ein anderer Aufruf der Karte
 /// läuft, und wenn `extraLock` gilt (beim Wählen der Konten `ingAccountsSaveLocked`, wie `update`).
 let private ingFormButtons (model: Model) (saveText: string) (saving: bool) (extraLock: bool) (onSave: unit -> unit) (dispatch: Msg -> unit) =
@@ -810,7 +844,62 @@ let private ingDraftBlock (model: Model) (ynabOptions: (string * string) list) (
         ]
     ]
 
-/// Konten wählen: nach einem gelungenen Verbindungstest die Konten der ING mit Umsätzen.
+/// Ein Depot der ING im Block „Depots“ (banking-import-h6qw5, Skizze Wählen): Häkchen „Bestand abrufen“; mit Häkchen und
+/// ohne Konto im Kassenbuch das Feld „Name im Kassenbuch“, mit Konto steht sein Name in der Unterzeile.
+let private ingDepotDraftBlock (model: Model) (draft: IngDepotDraft) (dispatch: Msg -> unit) =
+    let label = ingAccountLabel draft.Product draft.Key
+    let fieldId = ingDepotNameFieldId draft.Key
+    let error = match ingFaultsAt (IngDepotChoice draft.Key) model with [] -> None | messages -> Some (String.concat " " messages)
+    let subline =
+        match draft.Chosen, draft.LedgerAccountName with
+        | true, Some name -> $"Bestand abrufen · Konto „{name}“"
+        | _ -> "Bestand abrufen"
+    Html.div [
+        prop.key draft.Key
+        prop.className "flex flex-col gap-3 rounded-2xl border border-border-default px-3.5 py-3"
+        prop.custom ("data-testid", "settings-ing-depot-draft")
+        prop.children [
+            Html.label [
+                prop.className $"flex items-center gap-3 {Tokens.TouchTargets.minHeight} cursor-pointer"
+                prop.children [
+                    Input.checkboxNative draft.Chosen (fun _ -> dispatch (ToggleIngDepot draft.Key))
+                    Html.span [
+                        prop.className "flex flex-col"
+                        prop.children [
+                            Html.span [ prop.className Tokens.Presets.blockTitle; prop.text label ]
+                            Html.span [ prop.className $"{Tokens.FontSizes.compact} text-text-secondary"; prop.text subline ]
+                        ]
+                    ]
+                ]
+            ]
+            if ingDepotNameShown draft then
+                // Fehler des Servers rot am Feld (wie Benutzername), sonst der Satz darunter.
+                Input.groupForProps fieldId {
+                  Label = "Name im Kassenbuch"
+                  Required = false
+                  Error = error
+                  HelpText = Some "Neues Konto außerhalb des Budgets"
+                  Children =
+                    Input.text {
+                        Input.textInputDefaults with
+                            Id = Some fieldId
+                            TestId = Some "settings-ing-depot-name"
+                            DescribedBy = error |> Option.map (fun _ -> Input.fieldErrorId fieldId)
+                            Value = draft.Name
+                            OnChange = fun value -> dispatch (SetIngDepotName (draft.Key, value))
+                            State = (match error with Some message -> Input.Error message | None -> Input.Normal)
+                            AriaInvalid = error.IsSome
+                            EnterKeyHint = Some "done"
+                            ClassName = Some "w-full"
+                    } }
+            else
+                // Ein Fehler ohne Feld (etwa „steht nicht in der Kontenliste“) steht im Block.
+                for message in ingFaultsAt (IngDepotChoice draft.Key) model do
+                    ErrorDisplay.inline' message
+        ]
+    ]
+
+/// Konten wählen: nach einem gelungenen Verbindungstest die Konten der ING mit Umsätzen und ihre Depots.
 let private ingPickForm (model: Model) (drafts: IngAccountDraft list) (dispatch: Msg -> unit) =
     // Einmal vor der Schleife: Optionen und Salden der offenen Konten.
     let openAccounts =
@@ -827,7 +916,7 @@ let private ingPickForm (model: Model) (drafts: IngAccountDraft list) (dispatch:
         prop.className "flex flex-col gap-3 p-4"
         prop.custom ("data-testid", "settings-ing-pick")
         prop.children [
-            Feedback.savedLine (Some (ingVerifiedText drafts.Length))
+            Feedback.savedLine (Some (ingVerifiedText drafts.Length model.IngDepotPick.Length))
             Html.h3 [ prop.className Tokens.Presets.blockTitle; prop.text "Konten für den Import" ]
             // Nach einem Ladefehler nur die Konten neu laden; ein neuer Verbindungstest wäre ein Anmeldeversuch.
             match model.IngYnabAccounts with
@@ -852,6 +941,16 @@ let private ingPickForm (model: Model) (drafts: IngAccountDraft list) (dispatch:
                 prop.className $"{Tokens.FontSizes.compact} text-text-secondary"
                 prop.text IngStartDateNote
             ]
+            // Ohne Depot in der Kontenliste fehlen Überschrift, Blöcke und Hinweis.
+            if not model.IngDepotPick.IsEmpty then
+                Html.h3 [ prop.className $"{Tokens.Presets.blockTitle} pt-2"; prop.text "Depots" ]
+                for depot in model.IngDepotPick do
+                    ingDepotDraftBlock model depot dispatch
+                Html.p [
+                    prop.custom ("data-testid", "settings-ing-depot-note")
+                    prop.className $"{Tokens.FontSizes.compact} text-text-secondary"
+                    prop.text "BB holt beim Abrufen den Bestand des Depots. Ohne Häkchen endet nur der Abruf, das Konto bleibt im Kassenbuch."
+                ]
             for message in ingFaultsAt IngAccountsForm model do
                 ErrorDisplay.inline' message
             problemBelow (FormField IngSection) model
@@ -873,6 +972,7 @@ let private ingReadView (model: Model) (view: IngSettingsView) (dispatch: Msg ->
                 settingFlashRow flashed "Benutzername" "ING-Zugangsnummer" (secretStatus view.HasUser)
                 settingFlashRow flashed "Passwort" "Passwort fürs Online-Banking" (secretStatus view.HasPin)
                 ingAccountsBlock model view
+                ingDepotsBlock view
             // Rot bei einem gescheiterten Test, gelb, wenn seine Antwort fehlt (banking-import-fw53m).
             match feedbackAt IngTestBlock model with
             | Some (SettingsNote.Failed _ | SettingsNote.Uncertain _) ->

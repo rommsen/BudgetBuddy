@@ -160,7 +160,7 @@ let todoTests =
 
         testCase "Die Sperre der ING kommt aus den gelesenen Einstellungen in Zu tun, ein Lesefehler lässt sie stehen" <| fun () ->
             let block = { Kind = IngLoginRefused; Codes = [ "9800" ]; RejectedAt = DateTime(2026, 12, 2) }
-            let ing : IngSettingsView = { HasUser = true; HasPin = true; Accounts = []; LoginBlock = Some block; SidecarConfigured = true }
+            let ing : IngSettingsView = { HasUser = true; HasPin = true; Accounts = []; LoginBlock = Some block; SidecarConfigured = true; Depots = [] }
             let settings : AppSettingsView =
                 { Comdirect = None; DefaultAccountId = None; QuickAddAccountId = None; Ing = Some ing
                   Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 } }
@@ -267,7 +267,7 @@ let todoStateTests =
                   Banks = [ { Bank = ImportBank.Comdirect; Outcome = BankRan (emptyFetchCounts, None) } ] }
             let settings (block: IngLoginBlock option) : AppSettingsView =
                 { Comdirect = None; DefaultAccountId = None; QuickAddAccountId = None
-                  Ing = Some { HasUser = true; HasPin = true; Accounts = []; LoginBlock = block; SidecarConfigured = true }
+                  Ing = Some { HasUser = true; HasPin = true; Accounts = []; LoginBlock = block; SidecarConfigured = true; Depots = [] }
                   Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 } }
             let older = Components.Overview.State.beginEnter (DateTime(2026, 11, 7)) init
             let newer = Components.Overview.State.beginReload older

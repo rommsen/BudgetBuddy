@@ -219,6 +219,9 @@ type private Lauf(ingAccounts: IngImportAccount list) =
               Sidecar = Some { Http = new HttpClient(sidecar); BaseUrl = Uri "http://sidecar.test/" }
               HasEncryptionKey = true
               MirroredYnabAccounts = fun _ -> async.Return Set.empty
+              LoadDepots = fun () -> async.Return []
+              LoadLedgerAccounts = fun () -> async.Return []
+              SetUpDepot = fun _ -> async.Return (Error [ "kein Kassenbuch im Test" ])
               Log = this.LogLines.Enqueue
               Now = fun () -> now
               LoginGate = this.LoginGate }

@@ -185,7 +185,7 @@ let resultTests =
             let comdirect : ComdirectSettingsView =
                 { HasClientId = true; HasClientSecret = true; HasUsername = true; HasPassword = true; AccountId = Some "konto" }
             let ing : IngSettingsView =
-                { HasUser = true; HasPin = true; LoginBlock = None; SidecarConfigured = true
+                { HasUser = true; HasPin = true; LoginBlock = None; SidecarConfigured = true; Depots = []
                   Accounts =
                     [ { Iban = "DE00TEST"; Label = "Girokonto"; Kind = IngGiro
                         YnabAccountId = YnabAccountId (System.Guid.NewGuid()); StartDate = System.DateTime(2026, 12, 1) } ] }
@@ -208,7 +208,7 @@ let resultTests =
             let comdirect : ComdirectSettingsView =
                 { HasClientId = true; HasClientSecret = true; HasUsername = true; HasPassword = true; AccountId = Some "konto" }
             let ing : IngSettingsView =
-                { HasUser = true; HasPin = true; LoginBlock = None; SidecarConfigured = true
+                { HasUser = true; HasPin = true; LoginBlock = None; SidecarConfigured = true; Depots = []
                   Accounts =
                     [ { Iban = "DE00TEST"; Label = "Girokonto"; Kind = IngGiro
                         YnabAccountId = YnabAccountId (System.Guid.NewGuid()); StartDate = System.DateTime(2026, 12, 1) } ] }
