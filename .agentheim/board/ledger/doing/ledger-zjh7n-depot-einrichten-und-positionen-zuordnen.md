@@ -1,7 +1,7 @@
 ---
 id: ledger-zjh7n
 title: "Depot einrichten und Papiere einordnen: Depot als Zustand mit Auffangkonto außerhalb des Budgets, Zuordnung ISIN zu Konto, unbekannte ISIN mit Marke „neu“, „Vermögen“ oder „Neues Konto“ ohne Buchung"
-status: todo
+status: doing
 type: feature
 context: ledger
 created: 2026-12-18
