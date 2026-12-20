@@ -11,18 +11,18 @@ Catalog of this bounded context's tasks by status.
 
 <!-- task-counts:start -->
 - **Backlog:** 5
-- **Todo:** 1
-- **Doing:** 0
+- **Todo:** 0
+- **Doing:** 1
 - **Done:** 113
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **budgeting-tehy1** — "YNAB-Rückbau 4: Budget ohne YNAB. Zweig WithYnab, Rahmen und Monat aus YNAB, Vergleich mit YNAB, Targets nach YNAB, Übernahme- und Referenz-Dienst, Kategorie-Port nach YNAB und Filter „ausgeblendet“ entfernen; Stand, Monatsfenster und Anker bleiben lesbar" (refactor) — `todo/budgeting-tehy1-budget-ohne-ynab.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **budgeting-tehy1** — "YNAB-Rückbau 4: Budget ohne YNAB. Zweig WithYnab, Rahmen und Monat aus YNAB, Vergleich mit YNAB, Targets nach YNAB, Übernahme- und Referenz-Dienst, Kategorie-Port nach YNAB und Filter „ausgeblendet“ entfernen; Stand, Monatsfenster und Anker bleiben lesbar" (refactor) — `doing/budgeting-tehy1-budget-ohne-ynab.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)

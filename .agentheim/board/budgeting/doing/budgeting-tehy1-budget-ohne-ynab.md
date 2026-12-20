@@ -1,7 +1,7 @@
 ---
 id: budgeting-tehy1
 title: "YNAB-Rückbau 4: Budget ohne YNAB. Zweig WithYnab, Rahmen und Monat aus YNAB, Vergleich mit YNAB, Targets nach YNAB, Übernahme- und Referenz-Dienst, Kategorie-Port nach YNAB und Filter „ausgeblendet“ entfernen; Stand, Monatsfenster und Anker bleiben lesbar"
-status: todo
+status: doing
 type: refactor
 context: budgeting
 created: 2026-12-19
