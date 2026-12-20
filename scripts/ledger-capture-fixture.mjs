@@ -1,8 +1,8 @@
 // scripts/ledger-capture-fixture.mjs
 //
 // Gemockte Antworten für "Neue Buchung" im Kassenbuch (ledger-at63w): drei gespiegelte Konten (Bar,
-// Tagesgeld, das Import-Konto Girokonto), die Sicht „Übertragsziele“ dazu (ledger-fb961), die Vorbelegung mit drei Zuletzt-Chips
-// und die Antwort auf "Buchung anlegen". Rein synthetisch, nie die echte Datenbank. Genutzt vom
+// Tagesgeld, das Import-Konto Girokonto), zwei BB-eigene (Haushaltskasse im Budget, Depot außerhalb, ledger-zhcmq), die
+// Sicht „Übertragsziele“ dazu (ledger-fb961), die Vorbelegung mit drei Zuletzt-Chips und die Antwort auf "Buchung anlegen". Rein synthetisch, nie die echte Datenbank. Genutzt vom
 // Flow-Test `ledger-capture.test.mjs` und von den Zuständen `kassenbuch-erfassen*` im Layout-Sweep.
 
 import {
@@ -22,6 +22,8 @@ const GIRO = fixtureGuid(8003);
 const BAR_Y = fixtureGuid(8101);
 const TAGESGELD_Y = fixtureGuid(8102);
 const GIRO_Y = fixtureGuid(8103);
+const HAUSHALT = fixtureGuid(8004);
+const DEPOT = fixtureGuid(8005);
 
 /// Heute als Berliner Kalendertag (Doktrin Punkt 5), im Format von Fable.Remoting.
 export function berlinToday() {
@@ -32,7 +34,7 @@ export function berlinToday() {
 /// Registriert alle Antworten und gibt die aufgezeichneten Aufrufe zurück. `catchAll`: ungemockte Aufrufe
 /// antworten mit 500 (der Flow-Test); der Layout-Sweep registriert vorher seine eigenen App-Antworten.
 export async function mockCapture(page, { catchAll = true } = {}) {
-  const calls = { add: [], barId: BAR, categoryId: CATEGORY_IDS.lebensmittel };
+  const calls = { add: [], barId: BAR, haushaltId: HAUSHALT, depotId: DEPOT, categoryId: CATEGORY_IDS.lebensmittel };
   if (catchAll) {
     await page.route("**/api/**", (route) =>
       route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"not mocked in this test"}' })
@@ -43,12 +45,15 @@ export async function mockCapture(page, { catchAll = true } = {}) {
       { Id: GIRO, Name: "Girokonto", Kind: "LedgerBankAccount", YnabAccountId: ynab(GIRO_Y), Closed: false, OnBudget: true },
       { Id: BAR, Name: "Bar", Kind: "LedgerCashAccount", YnabAccountId: ynab(BAR_Y), Closed: false, OnBudget: true },
       { Id: TAGESGELD, Name: "Tagesgeld ING", Kind: "LedgerBankAccount", YnabAccountId: ynab(TAGESGELD_Y), Closed: false, OnBudget: true },
+      // ledger-zhcmq: BB-eigene Konten ohne YNAB-Id, eines im Budget (auch Übertragsziel), eines außerhalb.
+      { Id: HAUSHALT, Name: "Haushaltskasse", Kind: "LedgerCashAccount", YnabAccountId: null, Closed: false, OnBudget: true },
+      { Id: DEPOT, Name: "Depot", Kind: "LedgerSecuritiesAccount", YnabAccountId: null, Closed: false, OnBudget: false },
     ],
     DefaultAccountId: GIRO,
   };
   const balances = buildBalancesFixture(accountsFixture.Accounts).map((b, i) => ({
     ...b,
-    Balance: { Amount: [2418.07, 244.33, 1950][i], Currency: "EUR" },
+    Balance: { Amount: [2418.07, 244.33, 1950, 80, 0][i], Currency: "EUR" },
   }));
   const entries = [
     buildEntryFixture(GIRO, 1, { Payee: "Rewe Markt" }),
@@ -73,6 +78,8 @@ export async function mockCapture(page, { catchAll = true } = {}) {
       { AccountId: { LedgerAccountId: GIRO }, Name: "Girokonto", Balance: { Amount: 0, Currency: "EUR" }, YnabAccountId: ynab(GIRO_Y) },
       { AccountId: { LedgerAccountId: BAR }, Name: "Bar", Balance: { Amount: 0, Currency: "EUR" }, YnabAccountId: ynab(BAR_Y) },
       { AccountId: { LedgerAccountId: TAGESGELD }, Name: "Tagesgeld ING", Balance: { Amount: 0, Currency: "EUR" }, YnabAccountId: ynab(TAGESGELD_Y) },
+      // ledger-zhcmq: das BB-eigene Konto im Budget hinter den gespiegelten, das Depot außerhalb fehlt.
+      { AccountId: { LedgerAccountId: HAUSHALT }, Name: "Haushaltskasse", Balance: { Amount: 80, Currency: "EUR" }, YnabAccountId: null },
     ])
   );
   // ledger-sre0f: jede Vorlage trägt ihr Memo (Pflichtfeld), die Chips gelten je Konto.

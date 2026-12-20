@@ -237,21 +237,29 @@ module ReadModel =
                 }
             | BbOwned -> None)
 
-    /// Die Sicht „Übertragsziele“ (`getTransferTargets`, ledger-pjqs6, ADR 0118): die offenen gespiegelten Konten im
-    /// Budget, in derselben Folge wie `budgetAccountsOf`, je mit Kassenbuch-Konto-Id, Name und Stand. Ein BB-eigenes
-    /// Konto fehlt bis ledger-zhcmq. Rein.
+    /// Die Sicht „Übertragsziele“ (`getTransferTargets`, ledger-pjqs6, ADR 0118): die offenen Konten im Budget, je mit
+    /// Kassenbuch-Konto-Id, Name und Stand. Erst die gespiegelten in derselben Folge wie `budgetAccountsOf`, dahinter
+    /// die BB-eigenen nach Name (ledger-zhcmq). Rein.
     let transferTargetsOf
         (accounts: LedgerAccount list)
         (positions: Map<LedgerAccountId, int>)
         (balances: Map<Guid, Money>)
         : TransferTargetView list =
-        openInListOrder accounts positions
-        |> List.filter (fun a -> a.BudgetAxis = InBudget)
-        |> List.choose (fun a ->
-            match a.Link with
-            | YnabMirrored ynabId ->
-                Some { AccountId = a.Id; Name = a.Name; Balance = balanceOf balances a.Id; YnabAccountId = Some ynabId }
-            | BbOwned -> None)
+        let target (a: LedgerAccount) (ynabId: YnabAccountId option) : TransferTargetView =
+            { AccountId = a.Id; Name = a.Name; Balance = balanceOf balances a.Id; YnabAccountId = ynabId }
+        let inBudget = openInListOrder accounts positions |> List.filter (fun a -> a.BudgetAxis = InBudget)
+        let mirrored =
+            inBudget
+            |> List.choose (fun a ->
+                match a.Link with
+                | YnabMirrored ynabId -> Some (target a (Some ynabId))
+                | BbOwned -> None)
+        let owned =
+            inBudget
+            |> List.filter (fun a -> a.Link = BbOwned)
+            |> List.sortBy (fun a -> a.Name)
+            |> List.map (fun a -> target a None)
+        mirrored @ owned
 
     // --- Die Sprache der Historie ---
 
@@ -951,7 +959,8 @@ let getBudgetAccounts () : Async<Result<YnabAccount list, string>> =
     }
 
 /// Die Sicht „Übertragsziele“ für Detail-Picker, „Neue Buchung“ und Split-Editor (ledger-pjqs6, ledger-fb961, ADR 0118): aus `ledger_accounts` wie
-/// `getBudgetAccounts`, nur die Konten im Budget, mit der Kassenbuch-Konto-Id.
+/// `getBudgetAccounts`, nur die Konten im Budget, mit der Kassenbuch-Konto-Id, die BB-eigenen hinter den gespiegelten
+/// (ledger-zhcmq).
 let getTransferTargets () : Async<TransferTargetView list> =
     async {
         let! accounts = Ledger.Persistence.loadAccounts ()

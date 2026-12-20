@@ -787,22 +787,35 @@ let defaultsTests =
             Expect.equal (defaultBookingAccount (Some imp) (Some imp) (Some imp) [ bar; tag ]) None "nie das Import-Konto"
 
         // ledger-fb961: gespeist aus Kontenliste und Sicht „Übertragsziele“ statt aus der YNAB-Kontenliste.
-        testCase "wählbar sind die Konten der Sicht Übertragsziele ohne das Import-Konto und ohne geschlossene" <| fun () ->
+        // ledger-zhcmq: dahinter alle offenen BB-eigenen Konten nach Name, im und außerhalb des Budgets.
+        testCase "wählbar sind die gespiegelten der Sicht, dahinter die offenen BB-eigenen nach Name, ohne Import-Konto" <| fun () ->
             let y () = Some (YnabAccountId (Guid.NewGuid()))
-            let view id name ynab closed : LedgerAccountView =
-                { Id = id; Name = name; Kind = LedgerBankAccount; OnBudget = true; YnabAccountId = ynab; Closed = closed }
-            let closedId, trackId, ownId = Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()
+            let view id name ynab closed onBudget : LedgerAccountView =
+                { Id = id; Name = name; Kind = LedgerBankAccount; OnBudget = onBudget; YnabAccountId = ynab; Closed = closed }
+            let closedId, trackId, ownId, depotId, ownClosedId, ownImportId =
+                Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()
             let accounts =
-                [ view bar "Bar" (y ()) false
-                  view imp "Giro" (y ()) false
-                  view trackId "Depot" (y ()) false
-                  view closedId "Alt" (y ()) true
-                  view ownId "Eigen" None false ]
+                [ view depotId "Depot" None false false
+                  view bar "Bar" (y ()) false true
+                  view imp "Giro" (y ()) false true
+                  view trackId "Sparkonto" (y ()) false false
+                  view closedId "Alt" (y ()) true true
+                  view ownId "Eigen" None false true
+                  view ownClosedId "Altes Sparbuch" None true true ]
             // Die Sicht kennt das geschlossene Konto hier nur, um zu zeigen, dass die Kontenliste es trotzdem ausschließt.
             let targets : TransferTargetView list =
-                [ for id, name in [ bar, "Bar"; imp, "Giro"; closedId, "Alt" ] ->
+                [ for id, name in [ bar, "Bar"; imp, "Giro"; closedId, "Alt"; ownId, "Eigen" ] ->
                     { AccountId = LedgerAccountId id; Name = name; Balance = eur 0m; YnabAccountId = None } ]
-            Expect.equal (bookingAccounts accounts targets (Some imp) |> List.map (fun a -> a.Id)) [ bar ] "nur Bar"
+            Expect.equal
+                (bookingAccounts accounts targets (Some imp) |> List.map (fun a -> a.Name))
+                [ "Bar"; "Depot"; "Eigen" ]
+                "Bar, dahinter die BB-eigenen nach Name"
+            // Auch ein BB-eigenes Import-Konto bleibt draußen.
+            let withOwnImport = accounts @ [ view ownImportId "Import" None false true ]
+            Expect.equal
+                (bookingAccounts withOwnImport targets (Some ownImportId) |> List.map (fun a -> a.Name))
+                [ "Bar"; "Giro"; "Depot"; "Eigen" ]
+                "ohne das Import-Konto"
 
         testCase "die Zuletzt-Chips: je Konto neueste zuerst, ohne Doppelte" <| fun () ->
             let newestFirst =

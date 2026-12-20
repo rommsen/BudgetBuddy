@@ -2153,7 +2153,8 @@ type Model = {
     QuickAddAccount: RemoteData<YnabAccountId option>
 
     /// Die Sicht „Übertragsziele“ (`getTransferTargets`, ledger-pjqs6) mit der Kassenbuch-Konto-Id: Übertrag-Ziel im
-    /// Detail, in „Neue Buchung“ und je Zeile im Split-Editor, dazu die Konto-Auswahl von „Neue Buchung“ (ledger-fb961).
+    /// Detail, in „Neue Buchung“ und je Zeile im Split-Editor, dazu die gespiegelten Konten der Konto-Auswahl von
+    /// „Neue Buchung“ (ledger-fb961; die BB-eigenen kommen dort aus der Kontenliste, ledger-zhcmq).
     TransferTargets: RemoteData<TransferTargetView list>
 
     /// Das offene Formular "Neue Buchung" (ledger-at63w), `None` wenn zu. Am PC im Panel, am Handy

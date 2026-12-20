@@ -4401,15 +4401,21 @@ let capturePickerMsg (choice: CategoryPicker.PickerChoice) : Msg option =
     | CategoryPicker.ChoseCategory id -> Some (ChooseCaptureTarget (id |> Option.map BookOnCategory))
     | CategoryPicker.ChoseToBeBudgeted -> None
 
-/// Der Picker des Formulars: die Ziel-Konten sind die Sicht „Übertragsziele“ ohne das gewählte Konto.
-let private capturePickerProps (dispatch: Msg -> unit) (model: Model) (form: Capture.CaptureForm) : CategoryPicker.CategoryPickerProps =
+/// Der Picker des Formulars: die Ziel-Konten sind die Sicht „Übertragsziele“ ohne das gewählte Konto. Steht das
+/// gewählte Konto außerhalb des Budgets, fehlt der Abschnitt „Übertrag auf Konto“ ganz, auch sein Ladehinweis: der
+/// Server lehnt jeden Übertrag mit einem Konto außerhalb ab (`transferAccountNotBudgetText`, ledger-zhcmq).
+let capturePickerProps (dispatch: Msg -> unit) (model: Model) (form: Capture.CaptureForm) : CategoryPicker.CategoryPickerProps =
+    let account = captureAccountOf model form
+    let offersTransfer = account |> Option.forall (fun a -> a.OnBudget)
     { basePickerProps dispatch model with
         Current = (match form.Target with Some (BookOnCategory id) -> Some id | _ -> None)
         Accounts =
-            transferTargetsExcluding (captureAccountOf model form |> Option.map (fun a -> LedgerAccountId a.Id)) model
-            |> List.map pickerAccountOfTarget
+            if offersTransfer then
+                transferTargetsExcluding (account |> Option.map (fun a -> LedgerAccountId a.Id)) model
+                |> List.map pickerAccountOfTarget
+            else []
         CurrentAccount = (match form.Target with Some (BookAsTransfer a) -> Some a | _ -> None)
-        AccountsLoad = transferTargetsLoadState model.TransferTargets
+        AccountsLoad = if offersTransfer then transferTargetsLoadState model.TransferTargets else CategoryPicker.PickerReady
         OnSelect = fun choice -> capturePickerMsg choice |> Option.iter dispatch
         OnClose = fun () -> dispatch CloseCapturePicker }
 

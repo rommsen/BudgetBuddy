@@ -13,7 +13,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
-import { getFreePort, startFrontend, stopServer, waitForPageLoaded } from "./screenshot-route.mjs";
+import { getFreePort, pollUntil, startFrontend, stopServer, waitForPageLoaded } from "./screenshot-route.mjs";
 import { mockCapture } from "./ledger-capture-fixture.mjs";
 
 let frontend;
@@ -69,6 +69,72 @@ test("[flow:buchung-erfassen] Handy: ein Zuletzt-Chip füllt das Formular, Buchu
     assert.deepEqual(request.Target, { BookOnCategory: { YnabCategoryId: calls.categoryId } }, "Kategorie aus dem Chip");
     assert.equal(request.AccountId, calls.barId, "Konto aus dem Chip");
     assert.equal(request.Memo, "Brötchen", "Memo aus dem Chip");
+  } finally {
+    await context.close();
+  }
+});
+
+// ledger-zhcmq: BB-eigene Konten in „Neue Buchung“. Die Haushaltskasse (im Budget) steht als Übertragsziel hinter den
+// gespiegelten Konten, das Depot (außerhalb) nur in der Konto-Auswahl; dort bietet der Ziel-Picker keinen Übertrag an.
+// Reihenfolge, Ausschlüsse und das Wegfallen eines Ziels prüft `LedgerCaptureClientTests.fs` unter .NET.
+// Nach einer Wahl im Sheet schluckt das Formular 350 ms lang den nächsten Klick (ADR 0005, `Viewport.swallowNextClick`).
+// Ein Tipp auf den Titel des Sheets, der nichts bewirkt, nimmt die Sperre weg, statt ihre Dauer abzuwarten (wie
+// `afterPicker` in move-money.test.mjs).
+const afterChoice = (page) => page.locator(".bottom-sheet.active").getByText("Neue Buchung", { exact: true }).tap();
+test("[flow:uebertrag-bb-konto] Handy: Übertrag auf ein BB-eigenes Konto anlegen, auf dem Depot ohne Übertrag eine Buchung ohne Ziel", async () => {
+  const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(30000);
+    const calls = await mockCapture(page);
+    await page.goto(`http://127.0.0.1:${frontendPort}/#/ledger`, { waitUntil: "load" });
+    await waitForPageLoaded(page, "/ledger");
+    const sheet = page.locator(".bottom-sheet.active");
+
+    await page.getByTestId("ledger-capture-fab").tap();
+    await sheet.locator('[data-testid="capture-account"]', { hasText: "Bar" }).waitFor();
+    await sheet.getByTestId("capture-target").tap();
+    const rows = sheet.locator('[data-testid="category-picker-accounts"] [data-testid="category-picker-account-row"]');
+    await rows.filter({ hasText: "→ Haushaltskasse" }).waitFor();
+    assert.deepEqual(
+      await rows.allInnerTexts().then((texts) => texts.map((t) => t.trim().split("\n")[0])),
+      ["→ Girokonto", "→ Tagesgeld ING", "→ Haushaltskasse"],
+      "das BB-eigene Konto hinter den gespiegelten, das Depot fehlt"
+    );
+    await rows.filter({ hasText: "→ Haushaltskasse" }).tap();
+    await sheet.getByTestId("capture-target").filter({ hasText: "Übertrag → Haushaltskasse" }).waitFor();
+    await afterChoice(page);
+    await sheet.locator('[data-testid="capture-amount"] input').fill("50");
+    await sheet.getByRole("button", { name: "Buchung anlegen" }).tap();
+    await page.getByTestId("feedback-bar").getByTestId("feedback-action").filter({ hasText: /^Angelegt$/ }).waitFor();
+    assert.equal(calls.add.length, 1, "ein Aufruf");
+    const [transfer] = calls.add[0];
+    assert.equal(transfer.AccountId, calls.barId, "von Bar");
+    assert.deepEqual(transfer.Target, { BookAsTransfer: { LedgerAccountId: calls.haushaltId } }, "Übertrag auf die Haushaltskasse");
+
+    await page.getByTestId("ledger-capture-fab").tap();
+    await sheet.getByTestId("capture-account").tap();
+    const accounts = sheet.locator('[data-testid="capture-account-list"]');
+    await accounts.getByText("Depot").waitFor();
+    await accounts.getByText("Depot").tap();
+    await sheet.locator('[data-testid="capture-account"]', { hasText: "Depot" }).waitFor();
+    await afterChoice(page);
+    await sheet.getByTestId("capture-target").tap();
+    await sheet.getByText("Ohne Kategorie").waitFor();
+    assert.equal(await sheet.locator('[data-testid="category-picker-accounts"]').count(), 0, "kein Abschnitt Übertrag auf Konto");
+    await sheet.getByText("Ohne Kategorie").tap();
+    await sheet.getByTestId("capture-account").waitFor();
+    await afterChoice(page);
+    await sheet.getByRole("button", { name: "Einnahme" }).tap();
+    await sheet.locator('[data-testid="capture-amount"] input').fill("1000");
+    await sheet.getByRole("button", { name: "Buchung anlegen" }).tap();
+    // Die Rückmeldung des ersten Aufrufs kann noch stehen: auf den zweiten Aufruf selbst warten.
+    await pollUntil(() => calls.add.length >= 2, 10000);
+    assert.equal(calls.add.length, 2, "zweiter Aufruf");
+    const [opening] = calls.add[1];
+    assert.equal(opening.AccountId, calls.depotId, "auf dem Depot");
+    assert.equal(opening.Target, null, "ohne Ziel");
+    assert.equal(opening.IsOutflow, false, "Einnahme");
   } finally {
     await context.close();
   }
