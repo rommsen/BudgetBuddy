@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 16:28 -- Task verified and completed: ledger-zhcmq - "Kontenwahl zeigt offene BB-eigene Konten: die Sicht „Übertragsziele“ nimmt die im Budget hinter den gespiegelten nach Name auf (Detail-Picker, Split-Editor, „Neue Buchung“), die Konto-Auswahl von „Neue Buchung“ alle offenen, auch außerhalb des Budgets"
+
+**Type:** Work / Task completion
+**Task:** ledger-zhcmq - "Kontenwahl zeigt offene BB-eigene Konten: die Sicht „Übertragsziele“ nimmt die im Budget hinter den gespiegelten nach Name auf (Detail-Picker, Split-Editor, „Neue Buchung“), die Konto-Auswahl von „Neue Buchung“ alle offenen, auch außerhalb des Budgets"
+**Summary:** Kontenwahl zeigt offene BB-eigene Konten
+**Duration:** 58m
+**Verification:** PASS (iteration 1)
+**Files changed:** 16
+**Tests added:** 8
+**ADRs written:** none
+
+---
+
 ## 2026-12-20 15:29 -- Batch started: [ledger-zhcmq]
 
 **Type:** Work / Batch start

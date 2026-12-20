@@ -10,6 +10,7 @@ open Expecto
 open Shared.Domain
 open Types
 open Components.Ledger.Types
+open Client.DesignSystem
 
 let private bar = Guid.Parse "0195c000-0000-7000-8000-0000000000b1"
 let private tagesgeld = Guid.Parse "0195c000-0000-7000-8000-0000000000b2"
@@ -44,6 +45,30 @@ let private baseModel (filter: AccountFilter option) : Model =
                   DefaultAccountId = Some giro }
         TransferTargets = Success budget
         SelectedFilter = filter }
+
+let private depot = Guid.Parse "0195c000-0000-7000-8000-0000000000b4"
+let private haushalt = Guid.Parse "0195c000-0000-7000-8000-0000000000b5"
+
+/// Ein BB-eigenes Konto (ohne YNAB-Id, ledger-zhcmq).
+let private ownAccount id name onBudget : LedgerAccountView =
+    { Id = id; Name = name; Kind = LedgerBankAccount; OnBudget = onBudget; YnabAccountId = None; Closed = false }
+
+/// Wie `baseModel`, dazu ein BB-eigenes Konto im Budget (Haushaltskasse, auch in der Sicht „Übertragsziele“) und eines
+/// außerhalb (Depot Direkt), in der Kontenliste nach Name wie vom Server.
+let private ownModel (filter: AccountFilter option) : Model =
+    let model = baseModel filter
+    { model with
+        Accounts =
+            Success
+                { Accounts =
+                    [ account bar "Bar" barY
+                      ownAccount depot "Depot Direkt" false
+                      account giro "Girokonto" giroY
+                      ownAccount haushalt "Haushaltskasse" true
+                      account tagesgeld "Tagesgeld ING" tagesgeldY ]
+                  DefaultAccountId = Some giro }
+        TransferTargets =
+            Success (budget @ [ { AccountId = LedgerAccountId haushalt; Name = "Haushaltskasse"; Balance = { Amount = 0m; Currency = "EUR" }; YnabAccountId = None } ]) }
 
 let private run (msg: Msg) (model: Model) : Model * Msg list * ExternalMsg =
     let model', cmd, external = Components.Ledger.State.update msg model
@@ -681,28 +706,95 @@ let accountListTests =
                 Expect.equal (accounts |> List.map (fun a -> a.Id) |> Set.ofList) (Set.ofList [ bar; tagesgeld ]) "ohne Girokonto"
             | other -> failtest $"Konten erwartet: {other}"
 
-        // ledger-fb961: die Liste kommt aus Kontenliste und Sicht „Übertragsziele“ statt aus getBudgetAccounts. Sie zeigt
-        // dieselben Konten wie vorher: ein BB-eigenes Konto und ein Konto außerhalb des Budgets fehlen in der Sicht und
-        // damit auch hier (die BB-eigenen nimmt erst ledger-zhcmq auf).
-        testCase "ein BB-eigenes und ein Konto außerhalb des Budgets stehen nicht in der Liste" <| fun () ->
-            let depot, outside = Guid.NewGuid(), Guid.NewGuid()
-            let model = opened None
+        // ledger-fb961: die Liste kommt aus Kontenliste und Sicht „Übertragsziele“ statt aus getBudgetAccounts. Ein
+        // gespiegeltes Konto außerhalb des Budgets fehlt in der Sicht und damit auch hier. ledger-zhcmq: die offenen
+        // BB-eigenen Konten stehen dahinter nach Name, im und außerhalb des Budgets; geschlossene fehlen.
+        testCase "die offenen BB-eigenen Konten stehen hinter den gespiegelten nach Name, ohne geschlossene" <| fun () ->
+            let outside, ownClosed = Guid.NewGuid(), Guid.NewGuid()
             let withMore =
-                match model.Accounts with
-                | Success view ->
-                    { model with
-                        Accounts =
+                { ownModel None with
+                    Accounts =
+                        match (ownModel None).Accounts with
+                        | Success view ->
                             Success
                                 { view with
                                     Accounts =
                                         view.Accounts
                                         @ [ { account outside "Bausparvertrag" (YnabAccountId (Guid.NewGuid())) with OnBudget = false }
-                                            { Id = depot; Name = "Depot"; Kind = LedgerBankAccount; OnBudget = true; YnabAccountId = None; Closed = false } ] } }
-                | _ -> failtest "Konten erwartet"
-            match choice withMore with
+                                            { ownAccount ownClosed "Altes Sparbuch" true with Closed = true } ] }
+                        | other -> other }
+            match choice (withMore |> step OpenCapture |> step (CaptureDefaultsLoaded (Ok defaults))) with
             | Components.Ledger.Capture.BookableAccounts accounts ->
-                Expect.equal (accounts |> List.map (fun a -> a.Id)) [ bar; tagesgeld ] "wie vorher: Bar und Tagesgeld"
+                Expect.equal
+                    (accounts |> List.map (fun a -> a.Name))
+                    [ "Bar"; "Tagesgeld ING"; "Depot Direkt"; "Haushaltskasse" ]
+                    "gespiegelte, dahinter die BB-eigenen nach Name; ohne Import-Konto, Bausparvertrag und Altes Sparbuch"
             | other -> failtest $"Konten erwartet: {other}"
+    ]
+
+/// BB-eigene Konten in „Neue Buchung“ (ledger-zhcmq): als Übertragsziel, wenn sie im Budget stehen, als Konto der Buchung
+/// immer. Auf einem Konto außerhalb des Budgets gibt es keinen Übertrag.
+[<Tests>]
+let ownAccountTests =
+    let openedOwn (filter: AccountFilter option) =
+        ownModel filter |> step OpenCapture |> step (CaptureDefaultsLoaded (Ok defaults))
+    let pickerLayout (model: Model) =
+        let props = Components.Ledger.View.capturePickerProps ignore model (formOf model)
+        CategoryPicker.layoutForPicker props ""
+    testList "Neue Buchung: BB-eigene Konten (ledger-zhcmq)" [
+        testCase "ein BB-eigenes Konto im Budget steht als Übertragsziel im Picker, hinter den gespiegelten" <| fun () ->
+            let layout = pickerLayout (openedOwn (Some (OneAccount bar)))
+            Expect.equal
+                (layout.Accounts |> List.map CategoryPicker.accountLabel)
+                [ "→ Tagesgeld ING"; "→ Girokonto"; "→ Haushaltskasse" ]
+                "ohne das eigene Konto, BB-eigenes dahinter"
+
+        testCase "mit einem Konto außerhalb des Budgets fehlt der Abschnitt Übertrag auf Konto, auch beim Laden" <| fun () ->
+            let model = openedOwn (Some (OneAccount bar)) |> step (ChooseCaptureAccount depot)
+            let layout = pickerLayout model
+            Expect.isEmpty layout.Accounts "keine Konten"
+            Expect.isNone layout.AccountsNotice "kein Hinweis"
+            let loading = pickerLayout { model with TransferTargets = Loading }
+            Expect.isNone loading.AccountsNotice "auch kein Ladehinweis"
+
+        testCase "ein gewähltes Übertragsziel fällt beim Wechsel auf ein Konto außerhalb des Budgets weg, eine Kategorie nicht" <| fun () ->
+            let withTransfer =
+                openedOwn (Some (OneAccount bar)) |> step (ChooseCaptureTarget (Some (BookAsTransfer (LedgerAccountId haushalt))))
+            Expect.equal (formOf withTransfer).Target (Some (BookAsTransfer (LedgerAccountId haushalt))) "Ziel gewählt"
+            let switched = withTransfer |> step (ChooseCaptureAccount depot)
+            Expect.equal (formOf switched).AccountId (Some depot) "Konto gewechselt"
+            Expect.isNone (formOf switched).Target "Übertragsziel leer"
+            let toOwnInBudget = withTransfer |> step (ChooseCaptureAccount tagesgeld)
+            Expect.equal (formOf toOwnInBudget).Target (Some (BookAsTransfer (LedgerAccountId haushalt))) "im Budget bleibt es"
+            let withCategory =
+                openedOwn (Some (OneAccount bar)) |> step (ChooseCaptureTarget (Some (BookOnCategory food))) |> step (ChooseCaptureAccount depot)
+            Expect.equal (formOf withCategory).Target (Some (BookOnCategory food)) "Kategorie bleibt"
+
+        testCase "ein BB-eigenes Ziel geht als Übertrag auf seine Kassenbuch-Konto-Id an den Server" <| fun () ->
+            let model =
+                openedOwn (Some (OneAccount bar))
+                |> step (ChooseCaptureTarget (Some (BookAsTransfer (LedgerAccountId haushalt))))
+                |> step (SetCaptureAmount "50")
+            let _, sent, _ = run SubmitCapture model
+            match submitCalls sent with
+            | [ request ] ->
+                Expect.equal request.AccountId bar "Konto"
+                Expect.equal request.Target (Some (BookAsTransfer (LedgerAccountId haushalt))) "Übertrag auf das BB-eigene Konto"
+            | other -> failtest $"ein Aufruf erwartet: {other}"
+
+        testCase "eine Buchung ohne Ziel auf einem BB-eigenen Konto außerhalb des Budgets geht an den Server" <| fun () ->
+            let model =
+                openedOwn None
+                |> step (ChooseCaptureAccount depot)
+                |> step (SetCaptureDirection false)
+                |> step (SetCaptureAmount "1000")
+            let _, sent, _ = run SubmitCapture model
+            match submitCalls sent with
+            | [ request ] ->
+                Expect.equal request.AccountId depot "Depot"
+                Expect.isNone request.Target "ohne Ziel"
+                Expect.isFalse request.IsOutflow "Einnahme"
+            | other -> failtest $"ein Aufruf erwartet: {other}"
     ]
 
 /// „Neue Buchung“ auf der Übersicht (ledger-s1weh): ab 1024 px ein Dialog in der Mitte, darunter das Sheet. Esc im

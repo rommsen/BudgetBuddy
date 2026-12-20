@@ -293,9 +293,10 @@ type LedgerApi = {
     /// `getTransferTargets`.
     getBudgetAccounts: unit -> Async<Result<YnabAccount list, string>>
 
-    /// Die Sicht „Übertragsziele“ (ledger-pjqs6, ADR 0118): die offenen gespiegelten Konten im Budget aus
-    /// `ledger_accounts`, in derselben Reihenfolge wie `getBudgetAccounts`, je mit Kassenbuch-Konto-Id, Name und Stand.
-    /// Detail-Picker, „Neue Buchung“ (Ziel und Konto-Auswahl) und Split-Editor wählen daraus (ledger-fb961).
+    /// Die Sicht „Übertragsziele“ (ledger-pjqs6, ADR 0118): die offenen Konten im Budget aus `ledger_accounts`, je mit
+    /// Kassenbuch-Konto-Id, Name und Stand; erst die gespiegelten in derselben Reihenfolge wie `getBudgetAccounts`,
+    /// dahinter die BB-eigenen nach Name (ledger-zhcmq). Detail-Picker, „Neue Buchung“ (Ziel und, für die gespiegelten,
+    /// Konto-Auswahl) und Split-Editor wählen daraus (ledger-fb961).
     getTransferTargets: unit -> Async<TransferTargetView list>
 
     /// One booking as the Kassenbuch shows it (ledger-pafkp), None for an unknown id. The client

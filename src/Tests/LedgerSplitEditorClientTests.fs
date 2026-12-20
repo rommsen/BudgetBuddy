@@ -297,6 +297,26 @@ let transferTargetTests =
                 "Kategorie der Zeile"
             Expect.isNone (Components.Ledger.View.splitPickerMsg 0 CategoryPicker.ChoseToBeBudgeted) "Zu verteilen: nichts"
 
+        // ledger-zhcmq: die Sicht liefert die offenen BB-eigenen Konten im Budget hinter den gespiegelten (ohne YNAB-Id);
+        // Detail-Picker und Split-Zeile zeigen sie als „→ Name“ und tragen die Kassenbuch-Konto-Id.
+        testCase "ein BB-eigenes Konto aus der Sicht steht im Detail-Picker und in der Split-Zeile" <| fun () ->
+            let ownId = Guid.Parse "0195f6a3-0000-7000-8000-0000000000e4"
+            let targets : TransferTargetView list =
+                [ { AccountId = LedgerAccountId (Guid.Parse "0195f6a3-0000-7000-8000-0000000000e3"); Name = "Bargeld"
+                    Balance = eur 0m; YnabAccountId = Some (YnabAccountId (Guid.Parse "0195f6a3-0000-7000-8000-0000000000e5")) }
+                  { AccountId = LedgerAccountId ownId; Name = "Haushaltskasse"; Balance = eur 0m; YnabAccountId = None } ]
+            let model = { modelWith [ entryOf 1 ] with TransferTargets = Success targets }
+            let detail = Components.Ledger.View.detailPickerProps ignore model (entryOf 1)
+            Expect.equal
+                (detail.Accounts |> List.map (fun a -> a.Id, CategoryPicker.accountLabel a))
+                [ LedgerAccountId (Guid.Parse "0195f6a3-0000-7000-8000-0000000000e3"), "→ Bargeld"
+                  LedgerAccountId ownId, "→ Haushaltskasse" ]
+                "Detail: BB-eigenes Konto hinter dem gespiegelten"
+            Expect.equal
+                (Components.Ledger.View.transferTargetsFor model (entryOf 1) |> List.map (fun t -> t.AccountId))
+                [ LedgerAccountId (Guid.Parse "0195f6a3-0000-7000-8000-0000000000e3"); LedgerAccountId ownId ]
+                "Split-Zeile: dieselben Ziele"
+
         testCase "solange die Liste nicht geladen ist, gibt es keine Ziele" <| fun () ->
             let model = { modelWith [ entryOf 1 ] with TransferTargets = Loading }
             Expect.isEmpty (Components.Ledger.View.transferTargetsFor model (entryOf 1)) "leer"

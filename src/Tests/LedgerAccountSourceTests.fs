@@ -173,7 +173,7 @@ let transferTargetEndpointTests =
     <| testList "Sicht Übertragsziele aus ledger_accounts" [
         // Die YNAB-Folge ist nicht alphabetisch (B vor A): ohne die Positionen aus `ynab_position` kämen die Ziele nach
         // Name, ohne die Stände aus dem Kassenbuch stünde A auf 0.
-        testCase "die offenen gespiegelten Konten in der eingefrorenen Folge von YNABs Kontenliste, mit Kassenbuch-Id und Stand aus dem Kassenbuch" <| fun () ->
+        testCase "die offenen gespiegelten Konten in der eingefrorenen Folge von YNABs Kontenliste, das BB-eigene dahinter, mit Kassenbuch-Id und Stand aus dem Kassenbuch" <| fun () ->
             let prefix = $"pjqs6-{Guid.NewGuid()}"
             let bY, aY, closedY = YnabAccountId (Guid.NewGuid()), YnabAccountId (Guid.NewGuid()), YnabAccountId (Guid.NewGuid())
             for position, (account, name, closed) in List.indexed [ bY, $"{prefix} B", false; closedY, $"{prefix} C", true; aY, $"{prefix} A", false ] do
@@ -197,6 +197,8 @@ let transferTargetEndpointTests =
             Expect.equal
                 targets
                 [ { AccountId = bLedger.Id; Name = $"{prefix} B"; Balance = { Amount = 0m; Currency = "EUR" }; YnabAccountId = Some bY }
-                  { AccountId = aLedger.Id; Name = $"{prefix} A"; Balance = { Amount = -8.60m; Currency = "EUR" }; YnabAccountId = Some aY } ]
-                "YNABs Folge ohne das geschlossene und ohne das BB-eigene, A mit dem Stand aus dem Kassenbuch"
+                  { AccountId = aLedger.Id; Name = $"{prefix} A"; Balance = { Amount = -8.60m; Currency = "EUR" }; YnabAccountId = Some aY }
+                  // ledger-zhcmq: das offene BB-eigene Konto im Budget steht hinter den gespiegelten, ohne YNAB-Id.
+                  { AccountId = own.Id; Name = $"{prefix} D"; Balance = { Amount = 0m; Currency = "EUR" }; YnabAccountId = None } ]
+                "YNABs Folge ohne das geschlossene, A mit dem Stand aus dem Kassenbuch, das BB-eigene dahinter"
     ]

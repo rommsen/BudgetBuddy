@@ -143,6 +143,16 @@ let amountText (amount: decimal) : string =
     // Ohne Format-Angabe `D2`: Fable übersetzt sie nicht wie .NET.
     string whole + "," + (string rest).PadLeft(2, '0')
 
+/// Wählt das Konto des Formulars. Steht es außerhalb des Budgets (`onBudget = false`), fällt ein gewähltes
+/// Übertragsziel weg: der Server lehnt jeden Übertrag mit einem Konto außerhalb ab (ledger-zhcmq). Eine Kategorie
+/// bleibt. Rein.
+let withAccount (onBudget: bool) (accountId: Guid) (form: CaptureForm) : CaptureForm =
+    let target =
+        match form.Target with
+        | Some (BookAsTransfer _) when not onBudget -> None
+        | other -> other
+    { form with AccountId = Some accountId; Target = target }
+
 /// Ein Zuletzt-Chip füllt Richtung, Betrag, Konto, Ziel, Payee und Memo; das Memo wird genau das der
 /// Vorlage, ohne Memo leer (ledger-sre0f, kein altes Memo bleibt stehen). Das Datum bleibt. Rein.
 let applyTemplate (template: LedgerBookingTemplate) (form: CaptureForm) : CaptureForm =

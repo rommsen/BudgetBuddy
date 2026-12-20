@@ -108,6 +108,7 @@ export const FLOWS = {
   "budget-zur-buchung": "Aus einer Kategorie im Budget in eine Buchung im Kassenbuch springen und zurück.",
   "kategorien-neu-laden": "Nach einem Ladefehler im Kategorie-Picker die Kategorien erneut laden.",
   "buchung-erfassen": "Im Kassenbuch am Handy über + Buchung eine Buchung mit einem Zuletzt-Chip erfassen.",
+  "uebertrag-bb-konto": "Im Kassenbuch am Handy über + Buchung einen Übertrag auf ein BB-eigenes Konto anlegen und auf einem Konto außerhalb des Budgets eine Buchung ohne Ziel.",
   "konto-wechseln": "Im Kassenbuch am Handy das Konto wechseln.",
   "kategorie-aendern": "Die Kategorie einer Buchung ändern und rückgängig machen.",
   "payee-aendern": "Im Buchungs-Detail am Handy den Payee ändern und rückgängig machen.",

@@ -353,7 +353,8 @@ let transferTargetsViewTests =
     let account (n: int) (name: string) (axis: BudgetAxis) (link: AccountLink) (closed: bool) : LedgerAccount =
         { Id = LedgerAccountId (guid (500 + n)); Name = name; Kind = BankAccount; BudgetAxis = axis; Link = link; Closed = closed }
     let mirrored (n: int) = YnabMirrored (YnabAccountId (guid (600 + n)))
-    // Nach Name, wie `loadAccounts` sie liefert.
+    // Nach Name, wie `loadAccounts` sie liefert; die zwei letzten stehen absichtlich nicht in der Namensfolge, damit die
+    // Sortierung der BB-eigenen Konten in der Sicht selbst geprüft ist (ledger-zhcmq).
     let accounts =
         [ account 1 "Altes Konto" InBudget (mirrored 1) true
           account 2 "Bargeld" InBudget (mirrored 2) false
@@ -361,29 +362,44 @@ let transferTargetsViewTests =
           account 4 "Girokonto" InBudget (mirrored 4) false
           account 5 "Kreditkarte" InBudget (mirrored 5) false
           account 6 "Sparkonto" OutsideBudget (mirrored 6) false
-          account 7 "Tagesgeld" InBudget BbOwned false ]
+          account 7 "Tagesgeld" InBudget BbOwned false
+          account 8 "Altes Sparbuch" InBudget BbOwned true
+          account 9 "Haushaltskasse" InBudget BbOwned false ]
     // Stellen aus YNABs Kontenliste; Bargeld hat keine und steht dahinter.
     let positions = Map.ofList [ LedgerAccountId (guid 504), 0; LedgerAccountId (guid 505), 1; LedgerAccountId (guid 506), 2 ]
     let balances = Map.ofList [ guid 504, eur 120m ]
 
     testList "Sicht Übertragsziele" [
-        testCase "dieselbe Reihenfolge wie getBudgetAccounts, nur offene gespiegelte Konten im Budget, mit Kassenbuch-Id" <| fun () ->
+        testCase "die gespiegelten Konten in der Folge von getBudgetAccounts, mit Kassenbuch-Id" <| fun () ->
             let targets = Ledger.QueryHandlers.ReadModel.transferTargetsOf accounts positions balances
+            let mirroredTargets = targets |> List.filter (fun t -> t.YnabAccountId.IsSome)
             let budget =
                 Ledger.QueryHandlers.ReadModel.budgetAccountsOf accounts positions balances |> List.filter (fun a -> a.OnBudget)
             Expect.equal
-                (targets |> List.map (fun t -> t.YnabAccountId))
+                (mirroredTargets |> List.map (fun t -> t.YnabAccountId))
                 (budget |> List.map (fun a -> Some a.Id))
                 "Regression: dieselben Konten in derselben Folge wie die Kontenwahl"
-            Expect.equal (targets |> List.map (fun t -> t.Name)) [ "Girokonto"; "Kreditkarte"; "Bargeld" ] "Folge"
+            Expect.equal (mirroredTargets |> List.map (fun t -> t.Name)) [ "Girokonto"; "Kreditkarte"; "Bargeld" ] "Folge"
             Expect.equal
-                (targets |> List.map (fun t -> t.AccountId))
+                (mirroredTargets |> List.map (fun t -> t.AccountId))
                 [ LedgerAccountId (guid 504); LedgerAccountId (guid 505); LedgerAccountId (guid 502) ]
                 "Kassenbuch-Konto-Id"
-            Expect.equal (targets |> List.map (fun t -> t.Balance)) [ eur 120m; eur 0m; eur 0m ] "Stand aus dem Kassenbuch"
+            Expect.equal (mirroredTargets |> List.map (fun t -> t.Balance)) [ eur 120m; eur 0m; eur 0m ] "Stand aus dem Kassenbuch"
 
-        testCase "geschlossene Konten, Konten außerhalb des Budgets und BB-eigene Konten fehlen" <| fun () ->
+        // ledger-zhcmq: die offenen BB-eigenen Konten im Budget stehen hinter den gespiegelten, nach Name.
+        testCase "BB-eigene Konten im Budget hinter den gespiegelten nach Name, ohne YNAB-Id" <| fun () ->
+            let targets = Ledger.QueryHandlers.ReadModel.transferTargetsOf accounts positions balances
+            Expect.equal
+                (targets |> List.map (fun t -> t.Name))
+                [ "Girokonto"; "Kreditkarte"; "Bargeld"; "Haushaltskasse"; "Tagesgeld" ]
+                "gespiegelte unverändert, BB-eigene dahinter"
+            Expect.equal
+                (targets |> List.skip 3 |> List.map (fun t -> t.AccountId, t.YnabAccountId))
+                [ LedgerAccountId (guid 509), None; LedgerAccountId (guid 507), None ]
+                "Kassenbuch-Konto-Id ohne YNAB-Id"
+
+        testCase "geschlossene Konten und Konten außerhalb des Budgets fehlen" <| fun () ->
             let names = Ledger.QueryHandlers.ReadModel.transferTargetsOf accounts positions balances |> List.map (fun t -> t.Name)
-            for missing in [ "Altes Konto"; "Sparkonto"; "Depot"; "Tagesgeld" ] do
+            for missing in [ "Altes Konto"; "Sparkonto"; "Depot"; "Altes Sparbuch" ] do
                 Expect.isFalse (List.contains missing names) $"{missing} fehlt"
     ]

@@ -78,6 +78,17 @@ async function mockApp(page) {
   // ledger-rd7gb: Monatssummen und Abrufläufe laden mit den Kontoständen, auch im Durchgehen (geteiltes Kassenbuch-Modell).
   await page.route("**/api/LedgerApi/getLedgerMonthFlow", (r) => json(r, { Ok: { Inflow: eur(0), Outflow: eur(0) } }));
   await page.route("**/api/SyncApi/getSyncHistory", (r) => json(r, []));
+  // Die Einstellungen laden beim Start der App ihre Konten (`getBudgetAccounts`, Karte „Konten“ und ING). ledger-fb961
+  // nahm diese Antwort mit dem Kassenbuch heraus, seitdem brach jeder Zustand außerhalb des Kassenbuchs mit „nicht
+  // gemockt“ ab (gefunden in ledger-zhcmq).
+  await page.route("**/api/LedgerApi/getBudgetAccounts", (r) =>
+    json(r, {
+      Ok: [
+        { Id: { YnabAccountId: fixtureGuid(7001) }, Name: "Tagesgeld", Balance: eur(0), OnBudget: true, Closed: false },
+        { Id: { YnabAccountId: fixtureGuid(7002) }, Name: "Bargeld", Balance: eur(0), OnBudget: true, Closed: false },
+      ],
+    })
+  );
   // ledger-pjqs6, ledger-fb961: das Kassenbuch liest die Sicht „Übertragsziele“ mit der Kassenbuch-Konto-Id.
   await page.route("**/api/LedgerApi/getTransferTargets", (r) =>
     json(r, [

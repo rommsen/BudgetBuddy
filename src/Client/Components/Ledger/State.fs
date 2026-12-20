@@ -1493,8 +1493,9 @@ let captureFilterAccount (model: Model) : Guid option =
     | Some (OneAccount id) -> Some id
     | _ -> None
 
-/// Die Konten, auf denen das Formular erfasst: die Konten der Sicht „Übertragsziele“ ohne das Import-Konto
-/// (`bookingAccounts`, ledger-fb961). Leer, solange Konten oder Sicht fehlen.
+/// Die Konten, auf denen das Formular erfasst: die gespiegelten der Sicht „Übertragsziele“, dahinter alle offenen
+/// BB-eigenen, ohne das Import-Konto (`bookingAccounts`, ledger-fb961, ledger-zhcmq). Leer, solange Konten oder Sicht
+/// fehlen.
 let captureAccounts (model: Model) (defaults: LedgerBookingDefaults) : LedgerAccountView list =
     match model.Accounts, model.TransferTargets with
     | Success view, Success targets -> bookingAccounts view.Accounts targets defaults.ImportAccountId
@@ -4004,12 +4005,16 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | ChooseCaptureAccount accountId ->
         match model.Capture with
         | Some capture ->
+            let onBudget =
+                match model.Accounts with
+                | Success view -> view.Accounts |> List.tryFind (fun a -> a.Id = accountId) |> Option.forall (fun a -> a.OnBudget)
+                | _ -> true
             { model with
                 Capture =
                     Some
                         { capture with
                             Picker = None
-                            Form = { capture.Form with AccountId = Some accountId }
+                            Form = Capture.withAccount onBudget accountId capture.Form
                             AccountError = None } },
             Cmd.none,
             NoOp

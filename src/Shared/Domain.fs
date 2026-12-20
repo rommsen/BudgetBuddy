@@ -1301,17 +1301,20 @@ let recentBookingTemplates (newestFirst: LedgerBookingTemplate list) : LedgerBoo
     |> List.groupBy (fun t -> t.AccountId)
     |> List.collect (fun (_, templates) -> List.truncate LedgerBookingRecentCount templates)
 
-/// Die Konten, auf denen das Formular erfasst: die Konten der Sicht „Übertragsziele“ (`targets`, offene Konten im
-/// Budget, ledger-fb961), ohne das Import-Konto, in der Folge von `accounts`. Die Sicht enthält bis ledger-zhcmq nur
-/// gespiegelte Konten. Rein.
+/// Die Konten, auf denen das Formular erfasst, ohne geschlossene und ohne das Import-Konto: erst die gespiegelten aus
+/// der Sicht „Übertragsziele“ (`targets`, offene Konten im Budget, ledger-fb961) in der Folge von `accounts`, dahinter
+/// alle BB-eigenen nach Name, im und außerhalb des Budgets (ledger-zhcmq). Ein gespiegeltes Konto außerhalb des Budgets
+/// fehlt. Rein.
 let bookingAccounts
     (accounts: LedgerAccountView list)
     (targets: TransferTargetView list)
     (importAccountId: Guid option)
     : LedgerAccountView list =
     let offered = targets |> List.map (fun t -> let (LedgerAccountId id) = t.AccountId in id) |> Set.ofList
-    accounts
-    |> List.filter (fun a -> not a.Closed && Some a.Id <> importAccountId && offered.Contains a.Id)
+    let open' = accounts |> List.filter (fun a -> not a.Closed && Some a.Id <> importAccountId)
+    let mirrored = open' |> List.filter (fun a -> a.YnabAccountId.IsSome && offered.Contains a.Id)
+    let owned = open' |> List.filter (fun a -> a.YnabAccountId.IsNone) |> List.sortBy (fun a -> a.Name)
+    mirrored @ owned
 
 /// Das vorbelegte Konto: das Konto des Kassenbuch-Filters, sonst das Quick-Add-Konto (ledger-ea70s), sonst das
 /// zuletzt beim Erfassen genutzte, sonst keines. Nur ein wählbares Konto zählt, das Import-Konto also nie. Rein.
