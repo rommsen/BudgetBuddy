@@ -36,6 +36,13 @@ gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. 
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
 
+- **2026-12-20 05:30 (YNAB-Rückbau 4, unterbrochen):** budgeting-tehy1 (Budget ohne YNAB) liegt in `doing/`, Worktree
+  `.worktrees/budgeting-tehy1` (Branch aw/budgeting-tehy1, Basis ead49be9) mit rund 125 geänderten Dateien, nicht
+  committet, kein RESULT. Der Worker wurde beim Nutzungslimit gestoppt, sein Stand ist ungeprüft und vermutlich nicht
+  grün. **Nächster Schritt:** Worktree ansehen; entweder einen Worker mit demselben Auftrag in diesen Worktree schicken
+  (Stand weiterführen, Gate grün, RESULT nach `.worktrees/.results/budgeting-tehy1.iter-1.md`) oder den Worktree über
+  `scripts/worktree-teardown.sh` verwerfen und neu starten. Danach Verifier, Integration, Review, dann ynab-sync-h9s8f.
+
 - **2026-12-20 früh (YNAB-Rückbau 3b):** ledger-cmd1j (Kassenbuch ohne YNAB) integriert (db6906a1), Verifier PASS in
   Iteration 2 (1 FAIL nur wegen falscher Aufrufer in der ledger-README). Push, Rückschreibung, „Erneut senden“, „wartet
   auf YNAB“ und Weichen mit YNAB-Ziel entfernt, acht Endpoints und neun `LedgerEntryView`-Felder weg, Bob-Port verengt,
