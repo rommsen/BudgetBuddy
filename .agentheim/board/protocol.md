@@ -5,6 +5,25 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 13:38 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** 1h10m
+**Completed:** 1 (first-try PASS: 0, re-dispatched: 1, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** ledger-pjqs6: 2 (Iteration 1 FAIL und Iteration 2 FAIL nur README-Deltas; Iteration-2-Fund vom Conductor im Delta-Text korrigiert, Code seit Iteration 1 unverändert und VERIFY: PASS)
+**Commits:** 6
+**Review-Lauf:** review-backend, review-frontend, review-design, review-tests über ledger-pjqs6; behoben 11 (928b62d3, 8290f94e), verworfen 2, Kann-Sammlung 2 (ledger-k4n2s); VERIFY: PASS (dotnet 6519, node 538)
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 100% product-facing (1 task)
+**Carry-over:** .agentheim/knowledge/fahrplan.md: committed (Stand nach dem Lauf, mit diesem Eintrag); 17 stranded RESULT sidecar(s) removed
+
+---
+
 ## 2026-12-20 13:37 -- Review-Lauf: ledger-pjqs6
 
 **Type:** Review / Review-Lauf
