@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 19:02 -- Review-Lauf: ledger-zjh7n
+
+**Type:** Review / Review-Lauf
+**Bereich:** 7fbc4daa (ledger-zjh7n)
+**Agents:** review-backend, review-tests
+**Funde:** behoben 12, verworfen 1, Rückfrage 0, Ticket 0 (Kann-Sammlung 2, Notiz in banking-import-h6qw5 1)
+**Commits:** f7c12c82 (Schreibwege: insertAccountOn nach Link, Abruf nur INSERT, Einordnen nur UPDATE auf Marke „neu“, Regressionstest), 1af67dfc (SecurityStatus statt IsNew, ISIN in Großbuchstaben, depotUnknownText in Depot.fs, isValidIsin nach Server.Securities), 81dd59ff (Tests je Regel, Rand von Name und ISIN, Übertragssperre eigener Fall)
+**Verworfen:** test- und testCase-CE nebeneinander (im ganzen Repo so, keine Folge dieser Task)
+**Verifikation:** VERIFY: PASS (dotnet 6570 grün, node 465 grün)
+
+---
+
 ## 2026-12-20 18:49 -- Task verified and completed: ledger-zjh7n - "Depot einrichten und Papiere einordnen: Depot als Zustand mit Auffangkonto außerhalb des Budgets, Zuordnung ISIN zu Konto, unbekannte ISIN mit Marke „neu“, „Vermögen“ oder „Neues Konto“ ohne Buchung"
 
 **Type:** Work / Task completion

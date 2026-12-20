@@ -31,3 +31,5 @@ Roman wählt das Direkt-Depot, nicht die Junior-Depots (ADR 0117 Punkt 3).
 
 ## Notes
 Grundlage: ADR 0117 (Depots als Wertpapierkonten), Spike `ledger-d3p7v`. Keine echten Bestände, ISINs, Depotnummern oder Beträge in Code, Tests, Fixtures oder Doku (Repo öffentlich).
+
+Review-Lauf 2026-12-20 (ledger-zjh7n, review-backend): `Ledger.CommandHandlers.setUpDepot` gibt den Server-Typ `Ledger.Depot.Depot` mit ungekürzter Depotnummer zurück. Über Remoting geht nur eine View mit maskierter Nummer („····<letzte vier>“), nie der Server-Typ; der Endpoint bringt einen Test mit, dass die volle Depotnummer den Client nicht erreicht (Security-Falle, Repo öffentlich), und eine Zeile in der Endpoint-Negativtabelle.
