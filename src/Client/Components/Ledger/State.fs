@@ -1493,6 +1493,14 @@ let captureFilterAccount (model: Model) : Guid option =
     | Some (OneAccount id) -> Some id
     | _ -> None
 
+/// Steht das Konto im Budget? Ein unbekanntes Konto (Kontenliste nicht geladen, Konto fehlt darin) zählt als im
+/// Budget: der Server prüft ohnehin und lehnt einen Übertrag über die Budget-Grenze ab (`transferAccountNotBudgetText`,
+/// ledger-zhcmq). Rein.
+let accountOnBudget (accounts: RemoteData<LedgerAccountsView>) (accountId: Guid) : bool =
+    match accounts with
+    | Success view -> view.Accounts |> List.tryFind (fun a -> a.Id = accountId) |> Option.forall (fun a -> a.OnBudget)
+    | _ -> true
+
 /// Die Konten, auf denen das Formular erfasst: die gespiegelten der Sicht „Übertragsziele“, dahinter alle offenen
 /// BB-eigenen, ohne das Import-Konto (`bookingAccounts`, ledger-fb961, ledger-zhcmq). Leer, solange Konten oder Sicht
 /// fehlen.

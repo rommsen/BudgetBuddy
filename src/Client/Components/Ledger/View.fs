@@ -1402,9 +1402,16 @@ let transferTargetsExcluding (own: LedgerAccountId option) (model: Model) : Tran
     | Success targets -> targets |> List.filter (fun t -> Some t.AccountId <> own)
     | _ -> []
 
-/// Die Übertrag-Ziele einer Buchung (Detail und Split-Editor): ohne das Konto, auf dem sie steht.
+/// Bietet die Buchung „Übertrag auf Konto“ an? Nur, wenn ihr Konto im Budget steht: der Server lehnt jeden Übertrag
+/// über die Budget-Grenze ab (`transferAccountNotBudgetText`, ledger-zhcmq).
+let entryOffersTransfer (model: Model) (entry: LedgerEntryView) : bool =
+    State.accountOnBudget model.Accounts entry.AccountId
+
+/// Die Übertrag-Ziele einer Buchung (Detail, Split-Editor, „Barabhebung“): ohne das Konto, auf dem sie steht; auf einem
+/// Konto außerhalb des Budgets keine.
 let transferTargetsFor (model: Model) (entry: LedgerEntryView) : TransferTargetView list =
-    transferTargetsExcluding (Some (LedgerAccountId entry.AccountId)) model
+    if entryOffersTransfer model entry then transferTargetsExcluding (Some (LedgerAccountId entry.AccountId)) model
+    else []
 
 /// Ein Übertrag-Ziel als Konto-Zeile im Picker: die Zeile trägt die Kassenbuch-Konto-Id (`AccountId`, ledger-pjqs6).
 let pickerAccountOfTarget (target: TransferTargetView) : CategoryPicker.PickerAccount =
@@ -1416,6 +1423,11 @@ let transferTargetsLoadState (targets: RemoteData<TransferTargetView list>) : Ca
     | Success _ -> CategoryPicker.PickerReady
     | Failure _ -> CategoryPicker.PickerFailed None
     | NotAsked | Loading -> CategoryPicker.PickerLoading
+
+/// Der Ladezustand des Konten-Abschnitts im Picker einer Buchung: ohne Übertrag (Konto außerhalb des Budgets) fehlt der
+/// Abschnitt ganz, also auch sein Lade- oder Fehlerhinweis.
+let transferTargetsLoadFor (model: Model) (entry: LedgerEntryView) : CategoryPicker.PickerLoadState =
+    if entryOffersTransfer model entry then transferTargetsLoadState model.TransferTargets else CategoryPicker.PickerReady
 
 /// Was alle Picker im Kassenbuch teilen (Detail, Split, Auswahl-Leiste, Neue Buchung): die Kategorien
 /// ohne interne, "Ohne Kategorie", Stand, Laden und "Erneut versuchen"; ohne Konten, ohne Auswahl.
@@ -1444,7 +1456,7 @@ let detailPickerProps (dispatch: Msg -> unit) (model: Model) (entry: LedgerEntry
         Suggested = model.CategorySuggestions
         Accounts = transferTargetsFor model entry |> List.map pickerAccountOfTarget
         CurrentAccount = entry.TransferAccountId
-        AccountsLoad = transferTargetsLoadState model.TransferTargets
+        AccountsLoad = transferTargetsLoadFor model entry
         OnSelect = fun choice -> detailPickerMsg entry.Id choice |> Option.iter dispatch
         OnClose = fun () -> dispatch CloseCategoryPicker }
 
@@ -1876,7 +1888,7 @@ let splitPickerMsg (index: int) (choice: CategoryPicker.PickerChoice) : Msg opti
 
 /// Der Picker einer Zeile: dieselben Props wie im Kategorie-Feld, ohne Vorschläge zum Payee, dazu
 /// die wählbaren Übertrag-Konten.
-let private splitTargetPickerProps
+let splitTargetPickerProps
     (dispatch: Msg -> unit)
     (model: Model)
     (entry: LedgerEntryView)
@@ -1888,7 +1900,7 @@ let private splitTargetPickerProps
         Recent = []
         Accounts = transferTargetsFor model entry |> List.map pickerAccountOfTarget
         CurrentAccount = lineAccountId line
-        AccountsLoad = transferTargetsLoadState model.TransferTargets
+        AccountsLoad = transferTargetsLoadFor model entry
         OnSelect = fun choice -> splitPickerMsg index choice |> Option.iter dispatch
         OnClose = fun () -> dispatch CloseSplitPicker }
 
