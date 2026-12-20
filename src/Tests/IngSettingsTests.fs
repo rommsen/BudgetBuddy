@@ -57,6 +57,12 @@ type private Probe(initial: (string * string) list, handler: HttpMessageHandler 
             if this.FailingWrites.Contains key then failwith failureMessage
             values[key] <- value
             this.Encrypted[key] <- encrypted }
+        // Alle oder keiner, wie die Transaktion im Server.
+        SetPlainSettings = fun pairs -> async {
+            if pairs |> List.exists (fst >> this.FailingWrites.Contains) then failwith failureMessage
+            for key, value in pairs do
+                values[key] <- value
+                this.Encrypted[key] <- false }
         DeleteSetting = fun key -> async { values.TryRemove key |> ignore }
         Sidecar = handler |> Option.map (fun handler -> { Http = new HttpClient(handler); BaseUrl = Uri "http://sidecar.test/" })
         HasEncryptionKey = this.HasKey

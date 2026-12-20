@@ -1240,11 +1240,19 @@ type IngDepotDecision =
     | AdoptDepot of Ledger.Depot.Depot
     | SetUpIngDepot of Ledger.Depot.DepotSetUpRequest
 
+/// Die Länge des Schlüssels eines Depots der ING (letzte vier Ziffern der Depotnummer).
+let ingDepotKeyLength = 4
+
 /// Der Schlüssel eines Depots: die letzten vier Ziffern der Depotnummer (ohne Leerzeichen). Die Karte ING zeigt ihn als
 /// „…1234“ und schickt ihn beim Speichern zurück.
 let ingDepotKeyOf (depotNumber: string) : string =
     let number = Ledger.Depot.normalizeDepotNumber (depotNumber |> Option.ofObj |> Option.defaultValue "")
-    if number.Length > 4 then number.Substring(number.Length - 4) else number
+    if number.Length > ingDepotKeyLength then number.Substring(number.Length - ingDepotKeyLength) else number
+
+/// Ein Depot ist nur mit einer Nummer wählbar, die länger ist als ihr Schlüssel: sonst wäre der Schlüssel, der zum
+/// Client geht, die volle Depotnummer (banking-import-h6qw5).
+let ingDepotNumberSelectable (depotNumber: string) : bool =
+    (Ledger.Depot.normalizeDepotNumber depotNumber).Length > ingDepotKeyLength
 
 /// Prüft die Wahl der Depots gegen die zuletzt gelieferte Kontenliste (`listed`), die Depots und Konten des
 /// Kassenbuchs. Alle Fehler gesammelt, je Depot mit „Depot …1234: “ (`ingDepotErrorPrefix`); die Depotnummer steht in
@@ -1263,9 +1271,7 @@ let validateIngDepots
         if List.length choices > ingMaxDepots then [ $"Höchstens {ingMaxDepots} Depots, gewählt sind {List.length choices}." ]
         else []
     let matching (key: string) = listed |> List.filter (fun d -> key <> "" && ingDepotKeyOf d.ListedNumber = key)
-    let existingFor (number: string) =
-        let wanted = Ledger.Depot.normalizeDepotNumber number
-        depots |> List.tryFind (fun d -> d.Bank = Ledger.Depot.IngBank && d.DepotNumber = wanted)
+    let existingFor (number: string) = Ledger.Depot.tryFindDepot Ledger.Depot.IngBank number depots
     let indexed = choices |> List.indexed
     let checkChoice (position: int, choice: IngDepotChoice) : Result<IngDepotDecision, string list> =
         let key = keyOf choice

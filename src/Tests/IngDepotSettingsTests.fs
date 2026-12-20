@@ -55,6 +55,7 @@ type private DepotProbe(body: string) =
     member this.Ports : IngSettingsPorts = {
         GetSetting = this.Get
         SetSetting = fun key value _ -> async { values[key] <- value }
+        SetPlainSettings = fun pairs -> async { for key, value in pairs do values[key] <- value }
         DeleteSetting = fun key -> async { values.TryRemove key |> ignore }
         Sidecar = Some { Http = new HttpClient(new FakeSidecar(body)); BaseUrl = Uri "http://sidecar.test/" }
         HasEncryptionKey = true
@@ -205,6 +206,26 @@ let depotSettingsTests =
                     Expect.isNone probe.ChosenIds "ing_depots nicht geschrieben"
                     Expect.isFalse (probe.Values.ContainsKey importAccountsSettingKey) "Importkonten nicht geschrieben")
 
+        testCase "Importkonten und Depots landen in einem Aufruf in der Datenbank (setPlainSettings)" <| fun () ->
+            let first, second = $"h6qw5-a-{Guid.NewGuid()}", $"h6qw5-b-{Guid.NewGuid()}"
+            global.Persistence.Settings.setPlainSettings [ first, "[1]"; second, "[2]" ] |> run
+            Expect.equal (global.Persistence.Settings.getSetting first |> run) (Some "[1]") "erster Wert"
+            Expect.equal (global.Persistence.Settings.getSetting second |> run) (Some "[2]") "zweiter Wert"
+
+        // Security: bei einer Nummer mit höchstens vier Ziffern wäre der Schlüssel die volle Depotnummer.
+        testCase "Ein Depot mit einer Nummer nicht länger als der Schlüssel wird nicht angeboten und ist nicht wählbar" <| fun () ->
+            let probe = DepotProbe(accountsBody [ "1234", "Direkt-Depot"; " 56 78 ", "Direkt-Depot" ])
+            let tested = testIngConnectionWith probe.Ports |> run
+            let answer = Expect.wantOk tested "verbunden"
+            Expect.isEmpty answer.OfferedDepots "kein Depot angeboten"
+            Expect.equal (answer.BankAccounts |> List.map (fun a -> a.Iban)) [ giroIban ] "auch nicht als Konto"
+            Expect.isFalse ((asJson tested).Contains "1234") "die kurze Nummer geht nicht als Schlüssel zum Client"
+            match saveIngImportAccountsWith probe.Ports None (depotsOnly [ choice "1234" "Depot" ]) |> run with
+            | Error (IngSettingsInvalid errors) ->
+                Expect.equal errors [ "Depot …1234: das Depot steht nicht in der Kontenliste der ING. Erst „Verbindung testen“, dann wählen." ] "nicht wählbar"
+            | other -> failtest $"Ablehnung erwartet: %A{other}"
+            Expect.isEmpty probe.SetUps "kein „Depot einrichten“"
+
         testCase "Die volle Depotnummer und die IBAN eines Depots erreichen den Client nicht" <| fun () ->
             let prefix = $"h6qw5-{Guid.NewGuid()}"
             let number = depotNumber "1234"
@@ -233,15 +254,28 @@ let knownAccountsFormatTests =
         test "Eine Kontenliste von vor banking-import-h6qw5 (ohne accountNumber und depot) bleibt lesbar, ohne Depots" {
             let old = """[{"iban":"DE02120300000000202051","productName":"Girokonto","statementsAllowed":true},{"iban":"DE00000000000000000999","productName":"Depot","statementsAllowed":false}]"""
             let listed = Expect.wantSome (decodeKnownAccounts old) "lesbar"
-            Expect.equal (listed |> List.map (fun l -> l.Account.Iban, l.AccountNumber, l.IsDepot))
-                [ "DE02120300000000202051", None, false; "DE00000000000000000999", None, false ] "ohne Nummer, kein Depot"
+            Expect.equal (listed |> List.map (fun l -> l.Account.Iban, l.Kind))
+                [ "DE02120300000000202051", BankAccount None; "DE00000000000000000999", BankAccount None ] "ohne Nummer, kein Depot"
             Expect.isEmpty (listedDepotsOf listed) "keine Depots"
+        }
+
+        test "Wählbar ist nur ein Depot mit einer Nummer länger als der Schlüssel" {
+            Expect.equal (ingListedKindOf true (Some "51234")) (Depot "51234") "fünf Ziffern"
+            Expect.equal (ingListedKindOf true (Some "1234")) (UnselectableDepot (Some "1234")) "vier Ziffern"
+            Expect.equal (ingListedKindOf true (Some " 12 34 ")) (UnselectableDepot (Some " 12 34 ")) "vier Ziffern mit Leerzeichen"
+            Expect.equal (ingListedKindOf true None) (UnselectableDepot None) "ohne Nummer"
+            Expect.equal (ingListedKindOf true (Some " ")) (UnselectableDepot None) "leer wie fehlend"
+            Expect.equal (ingListedKindOf false (Some "1234")) (BankAccount (Some "1234")) "ohne HKWPD ein Konto"
         }
 
         test "Die neue Form trägt Depotnummer und Depot-Kennzeichen hin und zurück" {
             let listed : IngListedAccount list =
                 [ { Account = { Iban = "DE00000000009999001234"; ProductName = "Direkt-Depot"; StatementsAllowed = false }
-                    AccountNumber = Some "9999001234"; IsDepot = true } ]
+                    Kind = Depot "9999001234" }
+                  { Account = { Iban = "DE02120300000000202051"; ProductName = "Girokonto"; StatementsAllowed = true }
+                    Kind = BankAccount (Some "0000202051") }
+                  { Account = { Iban = "DE00000000000000000777"; ProductName = "Depot"; StatementsAllowed = false }
+                    Kind = UnselectableDepot None } ]
             Expect.equal (decodeKnownAccounts (encodeKnownAccounts listed)) (Some listed) "gleich"
         }
 

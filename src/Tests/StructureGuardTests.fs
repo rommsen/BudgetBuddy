@@ -1133,7 +1133,7 @@ let productIdGuardTests =
 
 /// Die Ports des Servers, als ganzer Record. String-Literale stehen nach `lex` als Platzhalter da.
 let private ingLivePortsPattern =
-    @"\blivePorts\s*\(\)\s*:\s*IngSettingsPorts\s*=\s*\{\s*GetSetting\s*=\s*Persistence\.Settings\.getSetting\s+SetSetting\s*=\s*Persistence\.Settings\.setSetting\s+DeleteSetting\s*=\s*Persistence\.Settings\.deleteSetting\s+Sidecar\s*=\s*liveEndpoint\s*\(\)\s+HasEncryptionKey\s*=\s*Persistence\.Encryption\.hasConfiguredKey\s+Environment\.GetEnvironmentVariable\s+MirroredYnabAccounts\s*=\s*liveMirroredYnabAccounts\s+LoadDepots\s*=\s*Ledger\.Persistence\.loadDepots\s+LoadLedgerAccounts\s*=\s*Ledger\.Persistence\.loadAccounts\s+SetUpDepot\s*=\s*Ledger\.CommandHandlers\.setUpDepot\s+Log\s*=\s*eprintfn\s+\u0001\d+\u0002\s+Now\s*=\s*fun\s*\(\)\s*->\s*DateTime\.UtcNow\s+LoginGate\s*=\s*liveLoginGate\s*\}"
+    @"\blivePorts\s*\(\)\s*:\s*IngSettingsPorts\s*=\s*\{\s*GetSetting\s*=\s*Persistence\.Settings\.getSetting\s+SetSetting\s*=\s*Persistence\.Settings\.setSetting\s+SetPlainSettings\s*=\s*Persistence\.Settings\.setPlainSettings\s+DeleteSetting\s*=\s*Persistence\.Settings\.deleteSetting\s+Sidecar\s*=\s*liveEndpoint\s*\(\)\s+HasEncryptionKey\s*=\s*Persistence\.Encryption\.hasConfiguredKey\s+Environment\.GetEnvironmentVariable\s+MirroredYnabAccounts\s*=\s*liveMirroredYnabAccounts\s+LoadDepots\s*=\s*Ledger\.Persistence\.loadDepots\s+LoadLedgerAccounts\s*=\s*Ledger\.Persistence\.loadAccounts\s+SetUpDepot\s*=\s*Ledger\.CommandHandlers\.setUpDepot\s+Log\s*=\s*eprintfn\s+\u0001\d+\u0002\s+Now\s*=\s*fun\s*\(\)\s*->\s*DateTime\.UtcNow\s+LoginGate\s*=\s*liveLoginGate\s*\}"
 
 /// Der Live-Port des Kassenbuchs hinter `MirroredYnabAccounts` (getestet ist `mirroredYnabAccountsWith`).
 let private ingLiveMirroredPattern =
@@ -1167,6 +1167,7 @@ let ingWiringGuardTests =
                     "let livePorts () : IngSettingsPorts = {"
                     "    GetSetting = Persistence.Settings.getSetting"
                     "    SetSetting = Persistence.Settings.setSetting"
+                    "    SetPlainSettings = Persistence.Settings.setPlainSettings"
                     "    DeleteSetting = Persistence.Settings.deleteSetting"
                     "    Sidecar = liveEndpoint ()"
                     "    HasEncryptionKey = Persistence.Encryption.hasConfiguredKey Environment.GetEnvironmentVariable"
@@ -1194,6 +1195,7 @@ let ingWiringGuardTests =
             Expect.isEmpty (findMissingIngWirings ports api) "richtig"
             for original, replacement, label in
                 [ "SetSetting = Persistence.Settings.setSetting", "SetSetting = (fun _ _ _ -> async.Return ())", "schreibt nichts"
+                  "SetPlainSettings = Persistence.Settings.setPlainSettings", "SetPlainSettings = (fun _ -> async.Return ())", "Importkonten und Depots nie geschrieben"
                   "DeleteSetting = Persistence.Settings.deleteSetting", "DeleteSetting = (fun _ -> async.Return ())", "Sperre bleibt immer"
                   "Sidecar = liveEndpoint ()", "Sidecar = None", "ING immer abgeschaltet"
                   "Persistence.Encryption.hasConfiguredKey Environment.GetEnvironmentVariable", "true", "speichert ohne Schlüssel"

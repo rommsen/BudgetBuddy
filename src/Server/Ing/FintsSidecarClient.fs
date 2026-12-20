@@ -88,15 +88,48 @@ let private feedbackDecoder (withStage: bool) : Decoder<Feedback> =
         { Code = get.Required.Field "code" Decode.string
           Stage = if withStage then Some (get.Required.Field "stage" Decode.string) else None })
 
+/// Was ein Eintrag der Kontenliste der ING ist (banking-import-h6qw5). Wählbar ist nur `Depot`: ein Depot mit einer
+/// Nummer, die länger ist als ihr Schlüssel (`Server.Validation.ingDepotNumberSelectable`). Ohne Nummer gäbe es keinen
+/// Schlüssel, und bei einer kürzeren Nummer wäre der Schlüssel, der zum Client geht, die volle Depotnummer.
+type IngListedKind =
+    /// Ein Konto (kein HKWPD), mit Kontonummer, falls die ING sie nennt.
+    | BankAccount of accountNumber: string option
+    /// Ein wählbares Depot mit seiner Depotnummer.
+    | Depot of depotNumber: string
+    /// Ein Depot ohne Nummer oder mit einer Nummer nicht länger als ihr Schlüssel. Bleibt gespeichert, ist nie wählbar.
+    | UnselectableDepot of depotNumber: string option
+
+/// Die Art eines Eintrags aus dem Depot-Kennzeichen (HKWPD) und der Nummer. Eine leere Nummer gilt wie eine fehlende.
+/// Eine Regel für den Dienst und die gespeicherte Kontenliste.
+let ingListedKindOf (isDepot: bool) (accountNumber: string option) : IngListedKind =
+    let number = accountNumber |> Option.filter (String.IsNullOrWhiteSpace >> not)
+    match isDepot, number with
+    | false, _ -> BankAccount number
+    | true, Some depotNumber when Server.Validation.ingDepotNumberSelectable depotNumber -> Depot depotNumber
+    | true, _ -> UnselectableDepot number
+
 /// Ein Eintrag der Kontenliste der ING (UPD) im Server (banking-import-h6qw5): das Konto, wie der Client es kennt, dazu
-/// die Konto- bzw. Depotnummer (`accountNumber`) und ob die ING für diesen Eintrag den Depotbestand erlaubt (HKWPD, dann
-/// ist er ein Depot). Die Nummer verlässt den Server nie: an den Client geht `Account` (Konten) oder eine Sicht mit den
-/// letzten vier Ziffern (Depots).
+/// die Art mit der Konto- bzw. Depotnummer (`accountNumber`; Depot heißt: die ING erlaubt den Depotbestand, HKWPD). Die
+/// Nummer verlässt den Server nie: an den Client geht `Account` (Konten) oder eine Sicht mit den letzten vier Ziffern
+/// (Depots).
 type IngListedAccount = {
     Account: IngBankAccount
-    AccountNumber: string option
-    IsDepot: bool
+    Kind: IngListedKind
 }
+
+/// Die Konto- bzw. Depotnummer eines Eintrags, falls bekannt.
+let listedNumberOf (listed: IngListedAccount) : string option =
+    match listed.Kind with
+    | BankAccount number
+    | UnselectableDepot number -> number
+    | Depot number -> Some number
+
+/// Ist der Eintrag ein Depot (wählbar oder nicht)?
+let isListedDepot (listed: IngListedAccount) : bool =
+    match listed.Kind with
+    | BankAccount _ -> false
+    | Depot _
+    | UnselectableDepot _ -> true
 
 let private sidecarAccountDecoder : Decoder<IngListedAccount> =
     Decode.object (fun get ->
@@ -106,8 +139,7 @@ let private sidecarAccountDecoder : Decoder<IngListedAccount> =
               ProductName = get.Required.Field "productName" Decode.string
               StatementsAllowed = List.contains "HKCAZ" operations }
           // Ein Konto ohne `accountNumber` bleibt lesbar; leer gilt wie fehlend.
-          AccountNumber = get.Optional.Field "accountNumber" Decode.string |> Option.filter (String.IsNullOrWhiteSpace >> not)
-          IsDepot = List.contains "HKWPD" operations })
+          Kind = ingListedKindOf (List.contains "HKWPD" operations) (get.Optional.Field "accountNumber" Decode.string) })
 
 type private Feedbacks = { Dialog: Feedback list; Order: Feedback list }
 
