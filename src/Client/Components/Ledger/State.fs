@@ -853,8 +853,9 @@ let undoKindFor (entryId: Guid) (outcome: CategoryChangeOutcome) : ToastActionKi
     | Some account -> UndoTransfer (entryId, account)
     | None -> UndoCategory (entryId, outcome.Previous)
 
-/// Trägt das Ergebnis von `setEntryTransfer` lokal ein (ledger-qvjvs): Übertrag auf das Konto,
-/// ohne Kategorie, Payee wie YNAB ihn nennt. Das Nachladen der Buchung bestätigt den Stand.
+/// Trägt das Ergebnis von `setEntryTransfer` lokal ein (ledger-qvjvs): Übertrag auf das Konto, ohne Kategorie, Payee
+/// „Transfer : <Name>“ wie BB ihn seit ADR 0119 selbst bildet, der Name aus `transferAccountName`. Das Nachladen der
+/// Buchung bestätigt den Stand.
 let applyTransferResult (entryId: Guid) (account: LedgerAccountId) (outcome: CategoryChangeOutcome) (model: Model) : Model =
     let cleared =
         { model with

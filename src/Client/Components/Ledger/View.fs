@@ -1410,10 +1410,8 @@ let transferTargetsFor (model: Model) (entry: LedgerEntryView) : TransferTargetV
 let pickerAccountOfTarget (target: TransferTargetView) : CategoryPicker.PickerAccount =
     { Id = target.AccountId; Name = target.Name }
 
-/// Der Ladezustand einer Liste von Übertrag-Zielen für den Konten-Abschnitt eines Pickers (ledger-vq2g8):
-/// bei `Failure` meldet der Abschnitt den Fehler, beim Laden den Ladezustand. Aufrufer sind das Detail und
-/// „Neue Buchung“ und der Split-Editor, alle über `model.TransferTargets`.
-let transferTargetsLoadState (targets: RemoteData<'T list>) : CategoryPicker.PickerLoadState =
+/// Der Ladezustand der Übertragsziele für den Konten-Abschnitt eines Pickers (ledger-vq2g8): Fehler oder Laden.
+let transferTargetsLoadState (targets: RemoteData<TransferTargetView list>) : CategoryPicker.PickerLoadState =
     match targets with
     | Success _ -> CategoryPicker.PickerReady
     | Failure _ -> CategoryPicker.PickerFailed None
@@ -1867,7 +1865,6 @@ let private lineAccountId (line: SplitLogic.SplitDraftLine) : LedgerAccountId op
     match line.Target with
     | Some (ToTransfer (id, _)) -> Some id
     | _ -> None
-
 
 /// Die Nachricht einer Wahl im Picker einer Split-Zeile (ledger-pjqs6): ein Konto wird zum Übertrag auf das
 /// Kassenbuch-Konto, eine Kategorie zur Kategorie der Zeile. "Zu verteilen" gibt es hier nicht.
