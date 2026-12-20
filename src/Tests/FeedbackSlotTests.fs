@@ -242,24 +242,6 @@ let rootTests =
             Expect.isFalse left.Pwa.NoticeShown "geschlossen"
             Expect.isNone left.Feedback "leer"
 
-        testCase "Erneut senden über die Meldung bei laufender Schlange meldet die Sperre" <| fun () ->
-            // budgeting-c5w2n, Verifier-Fund Iteration 4: der Klick schloss den Toast und nichts geschah.
-            let write : Components.Budget.Types.AssignWrite =
-                { CategoryId = idB; Month = "2026-11-01"; Assigned = { Amount = 1m; Currency = "EUR" }
-                  State = Components.Budget.Types.WriteRunning }
-            let retry : Components.Budget.Types.OpenMoveRetry =
-                { ApplicationId = "app-1"; Headline = "Nicht zugewiesen"; MonthLabel = "November 2026"; Summary = "s"; Reason = "r"
-                  State = Components.Budget.Types.RetryReady; AssignTarget = None }
-            let message = FeedbackSlot.ofToast idA "Teilweise verschoben" ToastWarning (Some { Label = "Erneut senden"; Kind = RetryBudgetMove "app-1" })
-            let model =
-                { rootModel Page.Budget with
-                    Feedback = Some message
-                    Budget = { Components.Budget.State.init () with AssignQueue = [ write ]; OpenRetries = [ retry ] } }
-            let clicked, _ = State.update (State.FeedbackActClicked idA) model
-            let after, cmd = State.update (State.toastActionMsg (RetryBudgetMove "app-1")) clicked
-            Expect.equal after.Budget.OpenRetries [ retry ] "bleibt sendbar"
-            Expect.equal (dispatchedNow cmd) [ State.ShowToast (Components.Budget.Moves.moveBlockedText, ToastWarning) ] "die Meldung nennt es"
-
         testCase "Die Wurzel übersetzt die Aktion in die Rückgängig-Nachricht mit genau diesem Vorzustand" <| fun () ->
             let reconciled : Shared.Domain.ReviewMarkState =
                 { IsApproved = true; ClearedState = Shared.Domain.ReviewReconciled }

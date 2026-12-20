@@ -20,7 +20,7 @@ let private eur (amount: decimal) : Money = { Amount = amount; Currency = "EUR" 
 let private monthK7wmd : BudgetMonth =
     { Month = "2026-10-01"
       ToBeBudgeted = eur -12.34m
-      ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None
+      MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None
       Groups = [] }
 
 let private frameK7wmd : BudgetFrame =
@@ -40,7 +40,7 @@ let private guardCategory : BudgetCategory =
       Available = eur 1m
       Underfunded = None
       Target = None
-      Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverInYnab = None; ActivityInYnab = None }
+      Pause = None; Deactivated = None }
 
 let private detailMonthForGuard : BudgetMonth =
     { monthK7wmd with Groups = [ { Name = "Alltag"; Categories = [ guardCategory ] } ] }
@@ -184,12 +184,6 @@ let private frameLoadTests =
             Expect.isFalse (frameDueAfterLostCall framed) "Oktober ist nicht der letzte"
             Expect.isTrue (frameDueAfterLostCall { framed with ChosenMonth = Some "2026-11-01" }) "November schon"
         }
-        // Bug 5 aus budgeting-p4n6r: Der gescheiterte Aufruf kann YNAB erreicht haben, das Fenster
-        // blieb trotzdem alt.
-        test "Scheitert erneutes Senden, zählt wie bei einem abgebrochenen Aufruf der gezeigte Monat" {
-            Expect.isFalse (frameDueAfterRetry (Error "weg") framed) "nicht der letzte Monat"
-            Expect.isTrue (frameDueAfterRetry (Error "weg") { framed with ChosenMonth = Some "2026-11-01" }) "der letzte"
-        }
         // Punkt 21: Der Client-Teil der Regel aus ADR 0076 Punkt 6, der Rest liegt in `windowMayHaveGrown`.
         test "Ein Bericht mit geschriebener Zeile im letzten Monat macht den Rahmen fällig" {
             let line : ApplyLineResult =
@@ -197,7 +191,6 @@ let private frameLoadTests =
             let inMonth month : ApplyReport = { ApplicationId = "a"; Month = month; Lines = [ line ]; ActualToBeBudgeted = None }
             Expect.isTrue (frameDueAfterReport (inMonth "2026-11-01") framed) "letzter Monat"
             Expect.isFalse (frameDueAfterReport (inMonth "2026-10-01") framed) "davor"
-            Expect.isTrue (frameDueAfterRetry (Ok (inMonth "2026-11-01")) framed) "auch nach erneutem Senden"
             Expect.isFalse (frameDueAfterReport (inMonth "2026-11-01") (init ())) "ohne Rahmen nichts"
         }
     ]
@@ -256,8 +249,8 @@ let private loadedTests =
             let late = applyLoaded firstA.MonthGeneration (Error "Timeout") shown
             Expect.equal late.Month (Success monthK7wmd) "der Monat bleibt"
         }
-        test "Ein YNAB-Fehler (auch 429) wird als lesbare Meldung zu Failure" {
-            let message = "YNAB rate limit exceeded. Retry after 60 seconds"
+        test "Ein Fehler des Servers wird als lesbare Meldung zu Failure" {
+            let message = "BBs Zahlen für diesen Monat sind nicht lesbar."
             let m = applyLoaded 0 (Error message) { init () with Month = Loading }
             Expect.equal m.Month (Failure message) "Meldung bleibt erhalten"
         }
@@ -283,7 +276,7 @@ let private labelTests =
         test "Kategorien werden über alle Gruppen gezählt" {
             let cat n : BudgetCategory =
                 { Id = System.Guid.NewGuid(); Name = n; Assigned = eur 0m; Activity = eur 0m
-                  Available = eur 0m; Underfunded = None; Target = None; Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverInYnab = None; ActivityInYnab = None }
+                  Available = eur 0m; Underfunded = None; Target = None; Pause = None; Deactivated = None }
             let month =
                 { monthK7wmd with
                     Groups = [ { Name = "A"; Categories = [ cat "a"; cat "b" ] }; { Name = "B"; Categories = [ cat "c" ] } ] }
@@ -334,7 +327,7 @@ let private cat (n: int) (name: string) : BudgetCategory =
       Available = rxxb4Money
       Underfunded = None
       Target = None
-      Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverInYnab = None; ActivityInYnab = None }
+      Pause = None; Deactivated = None }
 
 let private groupsRxxb4 : BudgetGroup list =
     [ { Name = "Alltag"; Categories = [ cat 1 "Lebensmittel"; cat 2 "Kino" ] }
@@ -371,7 +364,7 @@ let private filterTests =
                 [ "Alltag", [ "Lebensmittel"; "Kino" ]
                   "Wohnen", [ "Strom"; "Internet" ]
                   "Rücklagen", [ "Urlaub" ] ]
-                "Treffer in YNAB-Reihenfolge"
+                "Treffer in der Folge der Liste"
         }
     ]
 
@@ -420,12 +413,12 @@ let private detailCategoryFixture : BudgetCategory =
       Available = eur 70m
       Underfunded = None
       Target = None
-      Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverInYnab = None; ActivityInYnab = None }
+      Pause = None; Deactivated = None }
 
 let private detailMonth : BudgetMonth =
     { Month = "2026-10-01"
       ToBeBudgeted = eur 0m
-      ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None
+      MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None
       Groups = [ { Name = "Alltag"; Categories = [ detailCategoryFixture ] } ] }
 
 let private withMonth = { init () with Month = Success detailMonth }
@@ -454,7 +447,7 @@ let private selectionTests =
             Expect.equal (selectCategory categoryId loaded) loaded "idempotent"
         }
         test "Der Inspektor kennt Kategorie und Gruppe aus dem geladenen Monat" {
-            Expect.equal (selectedCategory detailMonth (selectedOf opened)) (Some (detailCategoryFixture, "Alltag")) "Beträge von YNAB"
+            Expect.equal (selectedCategory detailMonth (selectedOf opened)) (Some (detailCategoryFixture, "Alltag")) "Beträge aus dem Monat"
         }
         test "Eine unbekannte Kategorie wählt nichts" {
             Expect.isNone (selectCategory (System.Guid.NewGuid()) withMonth).Selected "keine Auswahl"
@@ -489,15 +482,6 @@ let private selectionTests =
             let back, _ = select "2026-10-01" late
             let answered = applyLoaded back.MonthGeneration (Ok detailMonth) back
             Expect.equal (tabDataDue answered) (Some (EntriesTab, categoryId, "2026-10-01")) "A, B, A: nicht hängen geblieben"
-        }
-        // Bug 1 aus budgeting-p4n6r: Überholt die Antwort auf "Erneut senden" den Monatswechsel, kommt
-        // der Monat über `Reloaded`, die Antwort auf den Wechsel selbst fällt weg.
-        test "Gewinnt das Neu-Lesen gegen den Wechsel, sind die Buchungen des neuen Monats fällig" {
-            let shownEntries = { onEntries with Selected = Some { selectedOf onEntries with Entries = Success [ line -1m ] } }
-            let changing, _ = select "2026-09-01" shownEntries
-            let retried, _ = applyMoveRetried "a" (Error "weg") changing
-            let reloaded = applyReloaded retried.MonthGeneration (Ok { detailMonth with Month = "2026-09-01" }) retried
-            Expect.equal (tabDataDue reloaded) (Some (EntriesTab, categoryId, "2026-09-01")) "fällig"
         }
         test "Fehlt die Kategorie im neuen Monat, endet die Auswahl" {
             let model = applyLoaded 0 (Ok { detailMonth with Groups = [] }) opened
@@ -752,7 +736,7 @@ let private monthOrderTests =
         | Success month -> month.Groups |> List.map (fun g -> g.Name)
         | _ -> []
     testList "Reihenfolge im Client" [
-        test "Zwei Monate mit verschiedener YNAB-Folge stehen beide Male gleich, auch nach Reloaded" {
+        test "Zwei Monate mit verschiedener Folge vom Server stehen beide Male gleich, auch nach Reloaded" {
             let first = { monthK7wmd with Groups = [ groupB; groupA ] }
             let second = { monthK7wmd with Groups = [ groupA; groupB ] }
             let loadedFirst = applyLoaded 0 (Ok first) model
@@ -779,41 +763,12 @@ let private monthOrderTests =
     ]
 
 let private totalTests =
-    testList "Summe und Abweichung" [
+    testList "Summe der Buchungen" [
         test "Die Summe zählt alle Zeilen" {
             Expect.equal (entriesTotal (eur -30m) [ line -10m; line -20m ]) (eur -30m) "Summe"
         }
         test "Eine leere Liste ergibt 0 in der Währung der Kategorie" {
             Expect.equal (entriesTotal (eur -30m) []) (eur 0m) "leer"
-        }
-        test "Gleiche Beträge ergeben keinen Hinweis" {
-            Expect.isNone (deviationHint (eur -30m) (eur -30m)) "gleich"
-        }
-        test "Ungleiche Beträge nennen beide, ohne Bewertung" {
-            let text (amount: decimal) = Client.DesignSystem.Money.formatAmountText false true amount "EUR"
-            Expect.equal
-                (deviationHint (eur -30m) (eur -35.5m))
-                (Some $"Kassenbuch: {text -30m}, YNAB: {text -35.5m}")
-                "beide Beträge"
-        }
-        // Regression (budgeting-m5pqn, Iteration 3): `Activity` ist auf der Seite die des Kassenbuchs. Der Hinweis
-        // verglich gegen sie, also Kassenbuch mit Kassenbuch, und verschwand. Er vergleicht gegen YNABs Aktivität
-        // aus dem Stand.
-        test "Weicht die Summe der Buchungen von YNABs Aktivität aus dem Stand ab, nennt der Hinweis beide" {
-            let text (amount: decimal) = Client.DesignSystem.Money.formatAmountText false true amount "EUR"
-            let category = { guardCategory with Activity = eur -40m; ActivityInYnab = Some (eur -50m) }
-            Expect.equal
-                (categoryDeviationHint category [ line -30m; line -10m ])
-                (Some $"Kassenbuch: {text -40m}, YNAB: {text -50m}")
-                "Kassenbuch gegen YNAB"
-        }
-        test "Stimmt die Summe mit YNABs Aktivität aus dem Stand überein, gibt es keinen Hinweis" {
-            let category = { guardCategory with Activity = eur -12m; ActivityInYnab = Some (eur -40m) }
-            Expect.isNone (categoryDeviationHint category [ line -30m; line -10m ]) "gleich YNAB"
-        }
-        test "Ohne YNABs Aktivität gibt es keinen Hinweis" {
-            let category = { guardCategory with Activity = eur -50m; ActivityInYnab = None }
-            Expect.isNone (categoryDeviationHint category [ line -30m; line -10m ]) "ohne Stand"
         }
     ]
 
@@ -977,7 +932,7 @@ let private targetCategory (target: Target) (under: decimal option) (snoozed: bo
     { detailCategoryFixture with
         Target = Some target
         Underfunded = under |> Option.map eur
-        Pause = (if snoozed then Some PausedInBb else None); OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverInYnab = None; ActivityInYnab = None }
+        Pause = (if snoozed then Some PausedInBb else None); Deactivated = None }
 
 let private targetTextTests =
     testList "Rhythmus-Text (kjsht)" [
@@ -1010,7 +965,7 @@ let private targetStatusTests =
             Expect.equal (targetStatusText c) (Some "pausiert") "Zusatz"
             Expect.equal (missingText (listStatus c)) None "der Fehlbetrag zählt nicht"
         }
-        test "Pausiert gilt auch ohne Fehlbetrag von YNAB" {
+        test "Pausiert gilt auch ohne Fehlbetrag" {
             Expect.equal (targetStatusText (targetCategory target None true)) (Some "pausiert") "Zusatz"
         }
         // budgeting-eh8xe: eine Pause gibt es nur in BB, Tab und Liste schreiben "pausiert".
@@ -1020,7 +975,7 @@ let private targetStatusTests =
             Expect.equal (listStatusText paused) (Some "pausiert") "Liste"
             Expect.isNone (targetUnderfunded paused) "kein Fehlbetrag im Tab"
         }
-        test "Ohne Fehlbetrag von YNAB gibt es keinen Zusatz" {
+        test "Ohne Fehlbetrag gibt es keinen Zusatz" {
             Expect.equal (targetStatusText (targetCategory target None false)) None "kein Zusatz"
         }
         test "Vorschau nennt Target, Zugewiesen und Fehlbetrag" {
@@ -1120,14 +1075,6 @@ let private pageViewTests =
             let shown = amountColumns |> List.map (fun column -> column.Header, (column.Value essen).Amount, column.IsAvailable)
             Expect.equal shown [ "Zugewiesen", 1600m, false; "Aktivität", -921.1m, false; "Verfügbar", 1120.09m, true ] "Spalten"
             Expect.equal (mobileFiguresText essen) "Zugewiesen 1.600,00 € · Aktivität -921,10 €" "Handy"
-        }
-        // budgeting-dgrp7: bei offener Rückschreibung ist Zugewiesen BBs Soll, die Zeile sagt, dass YNAB es noch nicht hat.
-        // Review-Fund: die Markierung stand im gekürzten Zahlentext und fiel am Handy dem Abschneiden zum Opfer.
-        test "Die Zeile einer offenen Rückschreibung trägt die Markierung noch nicht in YNAB, am Handy hinter den Zahlen" {
-            let essen = { cat 1 "Essen" with Assigned = eur 1600m; Activity = eur -921.1m; OpenWriteBack = Some (System.Guid.NewGuid()) }
-            Expect.equal (mobileFiguresText essen) "Zugewiesen 1.600,00 € · Aktivität -921,10 €" "die Zahlen allein"
-            Expect.equal (writeBackMark essen) (Some "noch nicht in YNAB") "die Markierung"
-            Expect.isNone (writeBackMark { essen with OpenWriteBack = None; Deactivated = None }) "ohne offene Rückschreibung keine"
         }
         test "Wiederholen liest den Rahmen neu und zeigt das Laden, die Antwort zeigt den Monat" {
             let failed = update (FrameLoaded (Error "Rahmen kaputt")) (beginLoad (init ()))

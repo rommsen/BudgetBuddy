@@ -7,13 +7,8 @@ module WithoutYnabSwitchTests
 //
 // Stellen, die den Live-Port anschließen (Test-Doktrin Punkt 3), und ihr Beleg:
 // - Token speichern, Verbindung testen und die Budget-Liste der Einstellungen gibt es seit ynab-sync-km6rx nicht mehr,
-//   „Erneut senden“ im Kassenbuch seit ledger-cmd1j nicht mehr.
-// - `Api.budgetApiWith` liest das Ziel je Anfrage über `YnabTarget.readWith setting`: Verhalten hier über
-//   `budgetApiWith`; `budgetApi` schließt `Persistence.Settings.getSetting` an (`liveBudgetApi`, unverändert).
-// - `Api.categoryApiWith`: `Categories.ynabTarget` bekommt das Ziel aus `YnabTarget.readWith`, Verhalten in
-//   CategoryAdminTests („ohne YNAB“ im Fall „ohne YNAB-Ziel bekommen Kategorie und Gruppe eine Guid von BB …“).
-// - `Api.ynabAccessWith` (Übernahme, Referenz, Anker): BudgetTakeoverTests „Settings“; die Ports des Servers hält
-//   `findMissingApiWirings` fest (unverändert).
+//   „Erneut senden“ im Kassenbuch seit ledger-cmd1j nicht mehr. Budget-Seite, Seite Kategorien, Übernahme, Referenz
+//   und Anker lesen seit budgeting-tehy1 kein YNAB-Ziel mehr.
 // - Import-Ziel (`importTargetOfAccountWith`) und Bob (`BotApi`, `YnabTarget.readWith deps.Setting`) lesen
 //   `YnabTarget.readWith` und folgen ohne eigene Änderung; Import und Quick-Add-Konto hier, Bob in BotApiTests. Die
 //   Schreibwege des Kassenbuchs haben seit ledger-cmd1j kein YNAB-Ziel mehr.
@@ -37,11 +32,6 @@ let private settingsFrom (pairs: (string * string) list) : string -> Async<strin
 
 let private run (work: Async<'a>) : 'a = Async.RunSynchronously work
 
-/// Ein YNAB-Port, der den Test scheitern lässt.
-let private noYnab _ = failwith "ohne YNAB kein YNAB-Aufruf"
-
-let private eur (amount: decimal) : Money = { Amount = amount; Currency = "EUR" }
-
 /// Legt ein mit YNAB verknüpftes Kassenbuch-Konto an (wie nach einem Spiegel-Lauf).
 let private mirroredAccount () : Ledger.Domain.LedgerAccount * Guid =
     let ynabId = Guid.NewGuid()
@@ -55,14 +45,10 @@ let private mirroredAccount () : Ledger.Domain.LedgerAccount * Guid =
     Ledger.Persistence.saveAccount account |> run
     account, ynabId
 
-/// Ein Monat, für den keine Kette und kein YNAB-Stand besteht: jeder Befehl endet vor jedem Schreiben.
-let private farMonth = "2098-02-01"
-
 [<Tests>]
 let databaseTests =
-    // Geteilt: die In-Memory-DB (Konten, Budget-Seite liest Kategorienliste,
-    // Fenster und Kette der Anwendung). Die
-    // DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest (`TestGroups.InMemoryDb`).
+    // Geteilt: die In-Memory-DB (Konten und Einstellungen der Anwendung). Die DB-Listen laufen nacheinander in dieser
+    // Gruppe, parallel zum Rest (`TestGroups.InMemoryDb`).
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Ohne YNAB: Stellen mit Datenbank" [
         testCase "das Import-Ziel löst ohne YNAB das Kassenbuch-Konto über ledger_accounts auf, ohne YNAB-Ziel" <| fun () ->
@@ -88,90 +74,4 @@ let databaseTests =
                 (Ledger.QueryHandlers.resolveQuickAddAccountWith setting |> run)
                 (Ok { LedgerAccountId = account.Id; YnabAccountId = YnabAccountId ynabId; AccountName = account.Name })
                 "aufgelöst"
-
-        // Die Budget-Seite mit Token, Budget und Schalter gegen dieselbe Seite ganz ohne Einstellungen: jeder Endpoint
-        // antwortet gleich, kein Port entsteht. Die YNAB-Befehle melden den Satz.
-        testCase "die Budget-Seite liest und schreibt ohne YNAB wie ohne YNAB-Ziel, die YNAB-Befehle melden den Satz" <| fun () ->
-            // Die Schemata, die der Fall liest (Kassenbuch, Budget, Einstellungen).
-            Ledger.Persistence.initializeLedgerSchema ()
-            Budgeting.Persistence.initializeBudgetingSchema ()
-            Persistence.initializeDatabase ()
-            let berlin = TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin"
-            // `farMonth` ist der laufende Monat, sonst läge er außerhalb des Fensters (budgeting-wjcqg).
-            let clock () = DateTime(2098, 2, 11, 9, 0, 0, DateTimeKind.Utc)
-            let apiOn (pairs: (string * string) list) =
-                Api.budgetApiWith (settingsFrom pairs) noYnab noYnab clock berlin
-            let off, none = apiOn switched, apiOn []
-            let category = Guid.NewGuid()
-            let same (label: string) (call: Shared.Api.BudgetApi -> Async<'a>) =
-                Expect.equal (call off |> run) (call none |> run) label
-            same "Rahmen" (fun api -> api.getBudgetFrame ())
-            same "Monat" (fun api -> api.getBudgetMonth farMonth)
-            same "Nachziehen" (fun api -> api.syncBudgetMonth farMonth)
-            same "Vorschau Targets" (fun api -> api.previewTargets farMonth)
-            same "Erneut senden Targets" (fun api -> api.retryFailedTargets (Guid.NewGuid().ToString()))
-            // Targets anwenden mit Befehls-Id im laufenden Monat: die Validierung lässt es durch, das Schreibziel
-            // entsteht (`destinationFor`); mit Ziel würde `portFor` werfen.
-            let shown : TargetPreview =
-                { Month = farMonth
-                  Lines = []
-                  Skipped = []
-                  Total = eur 0m
-                  ToBeBudgeted = eur 0m
-                  ToBeBudgetedAfter = eur 0m
-                  CommandId = Some (Guid.NewGuid()) }
-            same "Targets anwenden" (fun api -> api.applyTargets farMonth shown)
-            Expect.equal
-                (off.applyTargets farMonth shown |> run)
-                (Error Budgeting.QueryHandlers.NoBbMonthText)
-                "Targets anwenden plant auf BBs Monat, nicht an der Validierung abgelehnt"
-            same "Verschieben" (fun api ->
-                api.moveMoney farMonth { Source = ToBeBudgetedSide; Target = CategorySide category; Amount = eur 5m; CommandId = None })
-            same "Zuweisen" (fun api -> api.assignMoney farMonth { CategoryId = category; Assigned = eur 5m; CommandId = None })
-            same "Mehrfach-Zuweisen" (fun api ->
-                api.assignMany farMonth { Direction = FromToBeBudgeted; Lines = [ { CategoryId = category; Amount = eur 5m } ]; CommandId = None })
-            same "Pause" (fun api -> api.setTargetPause farMonth { CategoryId = category; Intent = PauseTarget; CommandId = None })
-            same "Target ändern" (fun api ->
-                api.changeCategoryTarget farMonth { CategoryId = category; Shown = None; Wanted = None; CommandId = None })
-            same "Targets prüfen" (fun api -> api.getTargetCheck ())
-            Expect.equal (off.syncBudgetMonth "2026-12-01" |> run) (Ok MonthUnchanged) "Nachziehen ohne YNAB unverändert"
-            Expect.equal (off.retryTargetToYnab category |> run) (Error "BB läuft ohne YNAB.") "Target erneut senden"
-            Expect.equal (off.writeAllTargetsToYnab () |> run) (Error "BB läuft ohne YNAB.") "alle Targets nach YNAB"
-
-        testCase "Übernahme, Referenz und Anker rufen ohne YNAB nicht YNAB und schreiben keine Log-Zeile" <| fun () ->
-            let access () = Api.ynabAccessWith (settingsFrom switched)
-            let berlin = TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin"
-            let clock () = DateTime(2026, 12, 11, 9, 0, 0, DateTimeKind.Utc)
-            let stop = exn "ein Takt"
-            let oneTick (start: (string -> unit) -> (TimeSpan -> Async<unit>) -> Async<unit>) : string list * TimeSpan list =
-                let logged, waited = ResizeArray<string>(), ResizeArray<TimeSpan>()
-                let delay (span: TimeSpan) = async { waited.Add span; return raise stop }
-                try start logged.Add delay |> run with ex when obj.ReferenceEquals(ex, stop) -> ()
-                List.ofSeq logged, List.ofSeq waited
-            let takeover : Budgeting.TakeoverWorker.TakeoverPort =
-                { Settings = access
-                  FetchMonths = fun _ _ -> failwith "ohne YNAB kein Monatsfenster"
-                  FetchMonth = fun _ _ _ -> failwith "ohne YNAB kein Monat"
-                  LoadTakenOver = fun () -> failwith "ohne YNAB nichts zu übernehmen"
-                  EnsureTakenOver = fun _ _ _ -> failwith "ohne YNAB keine Übernahme" }
-            let logged, waited = oneTick (fun log delay -> Budgeting.TakeoverWorker.runWith takeover berlin clock delay log)
-            Expect.isEmpty logged "Übernahme: keine Log-Zeile"
-            Expect.equal waited [ TimeSpan.FromHours 6.0 ] "Übernahme: ein Takt, dann warten"
-            let conn, connect = BudgetEventsFixture.isolatedDb ()
-            use _ = conn
-            Budgeting.Persistence.createYnabReferenceSchemaOn conn
-            let reference =
-                Budgeting.ReferenceWorker.referencePortWith
-                    connect
-                    access
-                    (fun _ _ _ -> failwith "ohne YNAB kein Monat")
-                    (fun _ _ -> failwith "ohne YNAB kein Monatsfenster")
-                    Api.liveLedgerInputPort
-            let logged, waited = oneTick (fun log delay -> Budgeting.ReferenceWorker.runWith reference berlin clock delay log)
-            Expect.isEmpty logged "Referenz und Anker: keine Log-Zeile"
-            Expect.equal (List.length waited) 1 "Referenz: ein Takt, dann warten"
-            Expect.equal
-                (Budgeting.ReferenceWorker.anchorStep reference.Anchor berlin clock noYnab ignore |> run)
-                (Budgeting.ReferenceWorker.AnchorOutcome.Ynab Budgeting.Domain.TakeoverOutcome.WithoutYnab)
-                "Anker steht still"
     ]

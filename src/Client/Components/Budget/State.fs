@@ -70,20 +70,6 @@ let enterMonthRequest (model: Model) : Model * (string * (Result<BudgetMonth, st
 
 let private loadCmd (model: Model) : Cmd<Msg> = monthCmd FullReread model
 
-/// Das stille Nachziehen nach dem Lesen (budgeting-ffjk9): kein `Loading`, kein Toast. Die Antwort trägt Generation
-/// und Monat beim Start, `applyYnabSynced` verwirft eine überholte. Es startet nach jeder Antwort auf ein Lesen des
-/// Monats, `Loaded` wie `Reloaded`, also auch nach dem stillen Neu-Lesen nach Zuweisen, Verschieben oder einer Pause. Den
-/// Abruf bei YNAB begrenzt der Server auf einmal je 60 s und Monat, sonst antwortet er „unverändert“.
-let private syncCmd (start: (int * string) option) : Cmd<Msg> =
-    match start with
-    | Some (generation, monthKey) ->
-        Cmd.OfAsync.either
-            (fun key -> Retry.reading Api.budget.syncBudgetMonth key)
-            monthKey
-            (fun result -> MonthSynced (generation, monthKey, result))
-            (fun ex -> MonthSynced (generation, monthKey, Error ex.Message))
-    | None -> Cmd.none
-
 let private previewCmd (month: string) (generation: int) : Cmd<Msg> =
     Cmd.OfAsync.either
         (fun key -> Retry.reading Api.budget.previewTargets key)
@@ -108,13 +94,6 @@ let applyCmdWith
 
 let private applyCmd (preview: TargetPreview) : Cmd<Msg> =
     applyCmdWith (fun month preview -> Api.budget.applyTargets month preview) preview
-
-let private retryCmd (applicationId: string) : Cmd<Msg> =
-    Cmd.OfAsync.either
-        (fun id -> Api.budget.retryFailedTargets id)
-        applicationId
-        TargetsRetried
-        (fun ex -> TargetsRetried (Error ex.Message))
 
 // Wie `applyCmd` mit Befehls-Id; der Server rechnet relativ, erst die Id verhindert, dass ein zweiter
 // Versuch doppelt verschiebt.
@@ -179,20 +158,10 @@ let balanceUndoCmdWith
         (fun result -> BalanceMsg (Components.Budget.Balance.UndoAnswered (callNo, result)))
         (fun ex -> BalanceMsg (Components.Budget.Balance.UndoLost (callNo, ex.Message)))
 
-/// „Erneut senden“ für die gescheiterten Zeilen. Ein Abbruch ist `RetryLost`, keine Ablehnung: der Monat wird neu
-/// gelesen.
-let balanceRetryCmdWith (call: string -> Async<Result<ApplyReport, string>>) (callNo: int) (applicationId: string) : Cmd<Msg> =
-    Cmd.OfAsync.either
-        call
-        applicationId
-        (fun result -> BalanceMsg (Components.Budget.Balance.Retried (callNo, result)))
-        (fun ex -> BalanceMsg (Components.Budget.Balance.RetryLost (callNo, ex.Message)))
-
-/// Die Aufrufe zu den Wirkungen des Sheets. `assignMany` und `retry` kommen als Lambdas, weil schon das Lesen von
-/// `Api.budget` den Remoting-Proxy lädt, der unter .NET wirft: so läuft `update` in den Tests, nur der Aufruf nicht.
+/// Die Aufrufe zu den Wirkungen des Sheets. `assignMany` kommt als Lambda, weil schon das Lesen von `Api.budget` den
+/// Remoting-Proxy lädt, der unter .NET wirft: so läuft `update` in den Tests, nur der Aufruf nicht.
 let balanceCmdsWith
     (assignMany: string -> AssignManyRequest -> Async<Result<ApplyReport, string>>)
-    (retry: string -> Async<Result<ApplyReport, string>>)
     (effects: Components.Budget.Balance.BalanceEffect list)
     : Cmd<Msg> list =
     effects
@@ -200,7 +169,6 @@ let balanceCmdsWith
         match effect with
         | Components.Budget.Balance.SendRun (callNo, month, request) -> Some (assignManyCmdWith assignMany callNo month request)
         | Components.Budget.Balance.SendUndo (callNo, run) -> Some (balanceUndoCmdWith assignMany callNo run)
-        | Components.Budget.Balance.SendRetry (callNo, applicationId) -> Some (balanceRetryCmdWith retry callNo applicationId)
         | Components.Budget.Balance.MonthStale
         | Components.Budget.Balance.ReportAfterClose _ -> None)
 
@@ -252,19 +220,12 @@ let balanceLine (result: Components.Budget.Balance.BalanceResult) : ExternalMsg 
     | Components.Budget.Balance.ResultDone (text, _) -> lineOf LineOk text
     | Components.Budget.Balance.ResultRefused text -> lineOf LineError text
     | Components.Budget.Balance.ResultUnclear text -> lineOf LineWarning text
-    | Components.Budget.Balance.ResultPartial (head, failures, _, _) ->
+    | Components.Budget.Balance.ResultPartial (head, failures) ->
         match failures with
         | [] -> lineOf LineWarning head
         | _ ->
             let reasons = failures |> List.map (fun (name, reason) -> $"{name}: {reason}") |> String.concat ", "
             lineOf LineWarning $"{head}: {reasons}"
-
-let private retryMoveCmd (applicationId: string) : Cmd<Msg> =
-    Cmd.OfAsync.either
-        (fun id -> Api.budget.retryFailedTargets id)
-        applicationId
-        (fun result -> MoveRetried (applicationId, result))
-        (fun ex -> MoveRetried (applicationId, Error ex.Message))
 
 // ADR 0078: absolut. Jeder Eintrag der Schlange ist eine eigene Absicht mit eigener Befehls-Id, so setzt
 // ein verspäteter zweiter Versuch keinen späteren Wert zurück. Der Ausgang geht an die Schlange.
@@ -365,15 +326,6 @@ let targetChangeCmdWith
 let private targetChangeCmd (monthKey: string) (request: TargetChangeRequest) : Cmd<Msg> =
     targetChangeCmdWith (fun month request -> Api.budget.changeCategoryTarget month request) monthKey request
 
-/// "Erneut senden" am Target (budgeting-e2z7v). Das Senden plant gegen YNABs Stand, eine Wiederholung nach Status 0
-/// schreibt nichts doppelt (ein zweiter Versuch wie `Retry.writingDelaysMs`).
-let targetRetryCmdWith (call: System.Guid -> Async<Result<unit, string>>) (categoryId: System.Guid) : Cmd<Msg> =
-    Cmd.OfAsync.either
-        (fun () -> Retry.withRetry Retry.isNetworkError Retry.writingDelaysMs Async.Sleep (fun () -> call categoryId))
-        ()
-        (fun result -> TargetToYnabRetried (categoryId, result))
-        (fun ex -> TargetToYnabRetried (categoryId, Error ex.Message))
-
 /// „Zuletzt verwendet“ lesen. Die Antwort baut der Konstruktor aus `startRecentRead`, er trägt die Nummer der Abfrage:
 /// eine ältere Antwort ersetzt keine neuere (budgeting-vk926).
 let private recentCmd (answer: Result<System.Guid list, string> -> Msg) : Cmd<Msg> =
@@ -441,7 +393,7 @@ let private placeTargetFeedback (categoryId: System.Guid) (before: Model) (model
     match feedback with
     | NoFeedback -> model, NoOp
     | InCheckRow (tone, text) -> noteInCheckRow categoryId (tone, text) before model, NoOp
-    | FeedbackLine (tone, text) -> model, ShowLine { Tone = tone; Text = text; Retry = None; Undo = None }
+    | FeedbackLine (tone, text) -> model, ShowLine { Tone = tone; Text = text; Undo = None }
 
 /// Startet den Kopf der Schlange, wenn keiner läuft.
 let private flushAssign (model: Model) : Model * Cmd<Msg> =
@@ -495,7 +447,7 @@ let private withTabData (model: Model) : Model * Cmd<Msg> =
     | model', Some request -> model', tabDataCmd request
     | model', None -> model', Cmd.none
 
-/// Nach einer Bewegung (Zuweisen, Holen, Abgeben, Targets anwenden, erneut senden): Die Historie ist
+/// Nach einer Bewegung (Zuweisen, Holen, Abgeben, Targets anwenden): Die Historie ist
 /// wieder fällig (`historyAfterMovement`). Steht sie im sichtbaren Tab, kommt sie still neu, sonst,
 /// sobald ihr Tab zu sehen ist. Laufende Buchungen bleiben.
 let private afterMovement (model: Model, cmd: Cmd<Msg>, external: ExternalMsg) : Model * Cmd<Msg> * ExternalMsg =
@@ -584,7 +536,7 @@ let closesExplanation (msg: Msg) : bool =
         | OpenCategoryAdmin -> true
         | _ -> false)
 
-/// Startet die Nachricht einen Aufruf von `assignMany` (oder sein „Erneut senden“)?
+/// Startet die Nachricht einen Aufruf von `assignMany`?
 let private startsAssignMany (msg: Msg) (model: Model) : bool =
     match msg with
     | BalanceMsg inner -> Components.Budget.Balance.startsCall model.Balance inner
@@ -740,14 +692,6 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         leaveMonthStart { model with MoveInFlight = away; EntryAction = None }, Cmd.none, NoOp
     | OpenGeneralHistory -> openGeneralHistory model, Cmd.none, ShowGeneralHistory
     | OpenCategoryAdmin -> model, Cmd.none, ShowCategoryAdmin
-    | RetryTargetToYnab categoryId ->
-        match startTargetRetry categoryId model with
-        | model', true -> model', targetRetryCmdWith (fun id -> Api.budget.retryTargetToYnab id) categoryId, NoOp
-        | model', false -> model', Cmd.none, NoOp
-    | TargetToYnabRetried (categoryId, result) ->
-        let answered, external = applyTargetRetried categoryId result model
-        let rereading, how = rereadMonth answered
-        rereading, rereadCmd how rereading, external
     | RereadStale ->
         match startStaleReread model with
         | model', reread, frame ->
@@ -833,15 +777,7 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | Loaded (generation, result) ->
         let loaded, tabCmd = withTabData (applyLoaded generation result model)
         let acted, actionCmd = answerEntryAction (generation = model.MonthGeneration) loaded
-        let syncing, start = startYnabSync generation result model acted
-        syncing, Cmd.batch [ tabCmd; actionCmd; syncCmd start ], NoOp
-    | MonthSynced (generation, monthKey, result) ->
-        match applyYnabSynced generation monthKey result model with
-        | model', Some how -> model', rereadCmd how model', NoOp
-        | model', None -> model', Cmd.none, NoOp
-    | RetryYnabSync ->
-        let retrying, start = startYnabSyncRetry model
-        retrying, syncCmd start, NoOp
+        acted, Cmd.batch [ tabCmd; actionCmd ], NoOp
     | OpenTargets ->
         match openTargets model, shownMonth model with
         | (model', true), Some month -> model', previewCmd month model'.TargetsPreviewGeneration, NoOp
@@ -874,12 +810,6 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         | Ok (PreviewChanged _) -> applied, Cmd.none, NoOp
         | Error _ -> applied, frameRefreshCmd (frameDueAfterLostCall model), NoOp
     | TargetsApplyLost _ -> applyLost model, frameRefreshCmd (frameDueAfterLostCall model), NoOp
-    | RetryFailed ->
-        match retryFailed model with
-        | model', Some applicationId -> model', retryCmd applicationId, NoOp
-        | model', None -> model', Cmd.none, NoOp
-    | TargetsRetried result ->
-        afterMovement (applyRetried result model, frameRefreshCmd (frameDueAfterRetry result model), NoOp)
     | CloseTargets ->
         match closeTargets model with
         | model', Some reread -> model', rereadCmd reread model', NoOp
@@ -1004,9 +934,6 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             { model with TargetCheck = { model.TargetCheck with Flash = { flash with On = false } } }, Cmd.none, NoOp
         else
             model, Cmd.none, NoOp
-    | TargetFlashEnded count ->
-        if model.TargetFlash.Count = count then { model with TargetFlash = { model.TargetFlash with On = false } }, Cmd.none, NoOp
-        else model, Cmd.none, NoOp
     | ToggleCheckGroup group -> toggleCheckGroup group model, Cmd.none, NoOp
     | LeaveTargetCheck -> model, Cmd.none, leaveTargetCheck model
     | TargetCheckAbandoned -> abandonTargetCheck model, Cmd.none, NoOp
@@ -1034,7 +961,7 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         let ctx = balanceContext model
         let sheet, effects = Components.Budget.Balance.update ctx balanceMsg model.Balance
         let sends =
-            balanceCmdsWith (fun month request -> Api.budget.assignMany month request) (fun id -> Api.budget.retryFailedTargets id) effects
+            balanceCmdsWith (fun month request -> Api.budget.assignMany month request) effects
         let answer = Components.Budget.Balance.answeredCall balanceMsg
         let answered =
             { model with
@@ -1102,19 +1029,11 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | MoveCallLost message ->
         let model', external = applyMoveCallLost message model
         afterMovement (model', afterAnswer true (frameDueAfterLostCall model) model', external)
-    | RetryMove applicationId ->
-        match startMoveRetry applicationId model with
-        | model', true -> model', retryMoveCmd applicationId, NoOp
-        | model', false -> model', Cmd.none, NoOp
-    | MoveRetried (applicationId, result) ->
-        let model', external = applyMoveRetried applicationId result model
-        afterMovement (model', afterAnswer true (frameDueAfterRetry result model) model', external)
     // Gewinnt `Reloaded` den Lauf gegen `Loaded`, ist nur hier die Stelle, die Tab-Daten zu holen.
     | Reloaded (generation, result) ->
         let withRequest, cmd = withTabData (applyReloaded generation result model)
         let acted, actionCmd = answerEntryAction (generation = model.MonthGeneration) withRequest
-        let syncing, start = startYnabSync generation result model acted
-        syncing, Cmd.batch [ cmd; actionCmd; syncCmd start ], NoOp
+        acted, Cmd.batch [ cmd; actionCmd ], NoOp
 
 /// Wie `update` eine Nachricht behandelt.
 [<RequireQualifiedAccess>]
@@ -1133,9 +1052,7 @@ type MsgRoute =
 /// Ohne Sammelzweig: Eine neue Nachricht ordnet der Compiler hier ein.
 let private routeOf (msg: Msg) (model: Model) : MsgRoute =
     match msg with
-    | RetryMove _
     | ConfirmTargets
-    | RetryFailed
     | UndoMove
     | ConfirmTransfer -> MsgRoute.StartsMove
     // Nur die startenden Nachrichten: Felder, Suche, „Rest“, „Fertig“, Schließen und Antworten hängen nicht daran.
@@ -1165,16 +1082,11 @@ let private routeOf (msg: Msg) (model: Model) : MsgRoute =
     | PageEntered
     | OpenGeneralHistory
     | OpenCategoryAdmin
-    | RetryTargetToYnab _
-    | TargetToYnabRetried _
     | CategoryAdminMsg _
     | RereadStale
     | RereadStaleHistory
-    | MonthSynced _
-    | RetryYnabSync
     | AvailableFlashEnded _
     | CheckFlashEnded _
-    | TargetFlashEnded _
     | RereadTargetCheck
     | GeneralHistoryEntered
     | RetryGeneralHistory
@@ -1200,7 +1112,6 @@ let private routeOf (msg: Msg) (model: Model) : MsgRoute =
     | PreviewLoaded _
     | TargetsApplied _
     | TargetsApplyLost _
-    | TargetsRetried _
     | CloseTargets
     | CategorySearchChanged _
     | ClearCategorySearch
@@ -1219,7 +1130,6 @@ let private routeOf (msg: Msg) (model: Model) : MsgRoute =
     | RecentCounterpartsLoaded _
     | MoveAnswered _
     | MoveCallLost _
-    | MoveRetried _
     | LoadCategoryEntries
     | CategoryEntriesLoaded _
     | LoadCategoryHistory
@@ -1286,8 +1196,7 @@ let private leaveThen (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg
 /// Eine Bewegung startet nur, wenn Zuweisen ruht. Sonst ist der Tipp ein Verlassen: Die Eingabe geht in
 /// die Schlange und die Bewegung startet nicht, auch nicht von selbst danach. Wer sie will, sieht die
 /// neue Lage und tippt noch einmal. Fiel die Eingabe ohne Änderung weg und ruht Zuweisen, startet sie.
-/// Bleibt der Tipp ohne sichtbare Wirkung, nennt die gelbe Zeile die Sperre: "Erneut senden" an der Zeile oder in
-/// der Leiste hat keinen gesperrten Knopf.
+/// Bleibt der Tipp ohne sichtbare Wirkung, nennt die gelbe Zeile die Sperre.
 /// „Minus ausgleichen“ und „decken“ melden jeden gesperrten Tipp in ihrem Sheet bzw. ihrer Erklärung
 /// (`markStartBlocked`), auch einen unter offenem Bericht von Targets anwenden oder während des Monatswechsels und einen,
 /// der nur die offene Eingabe speicherte: Ihr Knopf zeigt keine dieser Sperren.
@@ -1336,7 +1245,6 @@ let endsSheetLine (msg: Msg) : bool =
     | OpenPicker
     | PickCounterpart _
     | ConfirmTransfer
-    | RetryMove _
     | SetTargetPause _
     | SelectCategory _
     | CategoryRowClicked _
@@ -1371,14 +1279,12 @@ let sheetOpen (model: Model) : bool =
 let private sheetKey (model: Model) =
     model.Selected |> Option.map (fun s -> s.CategoryId), shownMonth model
 
-/// Die Zeile ohne offenes Sheet: in der Leiste, am PC als Toast (Platz 3). "Erneut senden" bleibt.
+/// Die Zeile ohne offenes Sheet: in der Leiste, am PC als Toast (Platz 3).
 let lineToast (line: SheetLine) : ExternalMsg =
-    match line.Tone, line.Retry with
-    | LineError, Some applicationId ->
-        ShowToastWithAction (line.Text, ToastError, { Label = retryMoveLabel; Kind = RetryBudgetMove applicationId })
-    | LineError, None -> ShowToast (line.Text, ToastError)
-    | LineWarning, _ -> ShowToast (line.Text, ToastWarning)
-    | LineOk, _ -> ShowToast (line.Text, ToastSuccess)
+    match line.Tone with
+    | LineError -> ShowToast (line.Text, ToastError)
+    | LineWarning -> ShowToast (line.Text, ToastWarning)
+    | LineOk -> ShowToast (line.Text, ToastSuccess)
 
 /// Setzt die Meldung mit Ort an ihren Platz: bei offenem Sheet die Zeile, sonst die Leiste. Eine Zeile, deren
 /// Kategorie oder Monat nicht mehr gezeigt wird, endet.
@@ -1410,10 +1316,6 @@ let availableFlashCmd (count: int) : Cmd<Msg> =
 let checkFlashCmd (count: int) : Cmd<Msg> =
     Client.Debounce.delayed checkFlashMs (CheckFlashEnded count)
 
-/// Der Zeitgeber, der das Leuchten des Target-Werts im Tab Target beendet (budgeting-sx9v5).
-let targetFlashCmd (count: int) : Cmd<Msg> =
-    Client.Debounce.delayed availableFlashMs (TargetFlashEnded count)
-
 /// Der Einstieg. Jede Nachricht geht ihren Weg (`routeOf`), danach folgt der Tab dem Schlüssel und die
 /// Schlange läuft weiter. Eine Meldung mit Ort geht an ihren Platz (`routeSheetLine`).
 let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
@@ -1422,7 +1324,7 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
         match msg with
         | CategoryRowClicked categoryId -> rowClickMsg categoryId model
         | other -> other
-    let model = if endsSheetLine msg then { model with SheetLine = None; TargetRetryFailed = None } else model
+    let model = if endsSheetLine msg then { model with SheetLine = None } else model
     let model = if closesBalance msg then { model with Balance = None } else model
     let model = if closesExplanation msg then { model with Explanation = None } else model
     let model = if endsCheckNote msg then { model with TargetCheck = { model.TargetCheck with Note = None } } else model
@@ -1458,9 +1360,4 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
             checkFlashCmd flash.Count
         else
             Cmd.none
-    let targetFlashTimer =
-        if routed.TargetFlash.On && routed.TargetFlash.Count <> model.TargetFlash.Count then
-            targetFlashCmd routed.TargetFlash.Count
-        else
-            Cmd.none
-    routed, Cmd.batch [ cmd; sendCmd; flashCmd; checkFlashTimer; targetFlashTimer ], external''
+    routed, Cmd.batch [ cmd; sendCmd; flashCmd; checkFlashTimer ], external''

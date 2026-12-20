@@ -23,7 +23,7 @@ let private food : BudgetCategory =
       Available = eur 180m
       Underfunded = None
       Target = None
-      Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverInYnab = None; ActivityInYnab = None }
+      Pause = None; Deactivated = None }
 
 let private october = "2026-10-01"
 let private november = "2026-11-01"
@@ -31,7 +31,7 @@ let private december = "2026-12-01"
 
 /// Ein Monat mit Zu verteilen als Merkmal: daran erkennt der Test, welche Antwort die Seite zeigt.
 let private monthWith (key: string) (toBeBudgeted: decimal) : BudgetMonth =
-    { Month = key; ToBeBudgeted = eur toBeBudgeted; ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None; Groups = [ { Name = "Alltag"; Categories = [ food ] } ] }
+    { Month = key; ToBeBudgeted = eur toBeBudgeted; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None; Groups = [ { Name = "Alltag"; Categories = [ food ] } ] }
 
 let private frame : BudgetFrame =
     { CurrentMonth = november
@@ -130,26 +130,7 @@ let private enterTests =
                 (Some "Beträge nicht neu gelesen, sie können veraltet sein.")
                 "der Text wie nach jedem gescheiterten Nachlesen"
             Expect.equal external NoOp "kein Toast"
-            Expect.isEmpty cmd "kein Nachziehen nach einem Fehler"
-    ]
-
-let private syncTests =
-    testList "Nachziehen nach dem Betreten" [
-        testCase "Nach der Antwort des stillen Nachlesens zieht die Seite den gelesenen Monat genau einmal nach" <| fun () ->
-            for frameFirst in [ true; false ] do
-                // Ein Hinweis „YNAB-Stand von …“ vom letzten Besuch: das neue Nachziehen beendet ihn.
-                let entered = run [ PageEntered ] { leftOnNovember with YnabSync = SyncFailed (november, ReadFailed "alt") }
-                let answer = Reloaded (entered.MonthGeneration, Ok (monthWith november 55m))
-                let order = if frameFirst then [ FrameLoaded (Ok frame); answer ] else [ answer; FrameLoaded (Ok frame) ]
-                let final, cmds =
-                    order
-                    |> List.fold (fun (model, counts) msg -> let next, cmd = update msg model in next, counts @ [ List.length cmd ]) (entered, [])
-                let expected = if frameFirst then [ 0; 1 ] else [ 1; 0 ]
-                Expect.equal cmds expected $"ein Aufruf syncBudgetMonth nach der Antwort, keiner nach dem Rahmen (Rahmen zuerst: {frameFirst})"
-                Expect.equal final.YnabSync SyncQuiet $"das Nachziehen läuft, der alte Hinweis ist weg (Rahmen zuerst: {frameFirst})"
-                // Das Nachziehen gilt dem gelesenen November: seine Antwort „geändert“ tauscht den Monat.
-                let synced = run [ MonthSynced (final.MonthGeneration, november, Ok (MonthChanged (monthWith november 65m))) ] final
-                Expect.equal (toBeBudgetedOf synced) (Some 65m) $"die Antwort des Nachziehens gilt (Rahmen zuerst: {frameFirst})"
+            Expect.isEmpty cmd "kein weiterer Aufruf nach einem Fehler"
     ]
 
 /// Verfügbar 0, Fehlbetrag 100 von YNAB, 500 zu verteilen.
@@ -164,7 +145,7 @@ let private repair : BudgetCategory =
         Target = Some { Goal = eur 300m; Rhythm = Months 1; Kind = Need; Date = None; NeedsWholeAmount = None; Day = None; CreatedIn = None } }
 
 let private gapMonth : BudgetMonth =
-    { Month = november; ToBeBudgeted = eur 500m; ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None; Groups = [ { Name = "Alltag"; Categories = [ repair; food ] } ] }
+    { Month = november; ToBeBudgeted = eur 500m; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None; Groups = [ { Name = "Alltag"; Categories = [ repair; food ] } ] }
 
 let private coverTests =
     testList "Fehlbetrag nach dem Betreten mit geladenem Monat" [
@@ -223,8 +204,6 @@ type private WalkState = {
     Target: string
     /// Gestartete, noch unbeantwortete Lesen: Generation und Monat. Höchstens drei, das älteste fällt heraus.
     Pending: (int * string) list
-    /// Beantwortete Lesen, nach denen das Nachziehen starten kann. Höchstens zwei.
-    Answered: (int * string) list
     /// Die Generation des zuletzt gestarteten Lesens.
     Latest: int
     /// Seit dem Betreten mit stehendem laufendem Monat kam keine gültige Antwort eines Lesens dieses Monats: der stehende
@@ -234,9 +213,8 @@ type private WalkState = {
 
 let private take (count: int) (items: 'T list) : 'T list = items |> List.truncate count
 
-/// Merkmal einer Antwort des Lesens: Zu verteilen = Generation. Das Nachziehen trägt 1000 + Generation.
+/// Merkmal einer Antwort des Lesens: Zu verteilen = Generation.
 let private readAnswer (generation: int) (month: string) = monthWith month (decimal generation)
-let private syncAnswer (generation: int) (month: string) = monthWith month (1000m + decimal generation)
 
 /// Der Rahmen, nachdem der Dezember begonnen hat.
 let private rolledFrame : BudgetFrame = { frame with CurrentMonth = december }
@@ -260,10 +238,7 @@ let private events (model: Model) (state: WalkState) : (string * Msg) list =
           $"Gelesen {month} #{generation}", Loaded (generation, Ok (readAnswer generation month))
           $"Lesen gescheitert {month} #{generation}", Loaded (generation, Error "weg")
           $"Still gelesen {month} #{generation}", Reloaded (generation, Ok (readAnswer generation month))
-          $"Nachlesen gescheitert {month} #{generation}", Reloaded (generation, Error "weg")
-      for generation, month in state.Answered do
-          $"Sync geändert {month} #{generation}", MonthSynced (generation, month, Ok (MonthChanged (syncAnswer generation month)))
-          $"Sync gescheitert {month} #{generation}", MonthSynced (generation, month, Error "weg") ]
+          $"Nachlesen gescheitert {month} #{generation}", Reloaded (generation, Error "weg") ]
 
 /// Der Zustand der Aufzählung nach der Nachricht. Ein gestartetes Lesen erkennt sie an der gestiegenen Generation, sein
 /// Monat ist der, den das Cmd fragt (`shownMonth`).
@@ -292,13 +267,8 @@ let private advance (msg: Msg) (before: Model) (after: Model) (state: WalkState)
         | _ -> state.EntryReadOpen && target = state.Target
     let state' =
         match msg with
-        | Loaded (generation, Ok _)
-        | Reloaded (generation, Ok _) ->
-            let month = state.Pending |> List.find (fun (g, _) -> g = generation) |> snd
-            { state with Pending = answered generation; Answered = take 2 ((generation, month) :: state.Answered) }
-        | Loaded (generation, Error _)
-        | Reloaded (generation, Error _) -> { state with Pending = answered generation }
-        | MonthSynced (generation, _, _) -> { state with Answered = state.Answered |> List.filter (fun (g, _) -> g <> generation) }
+        | Loaded (generation, _)
+        | Reloaded (generation, _) -> { state with Pending = answered generation }
         | _ -> state
     let started =
         if after.MonthGeneration > before.MonthGeneration then
@@ -313,7 +283,6 @@ let private advance (msg: Msg) (before: Model) (after: Model) (state: WalkState)
 type private Seen =
     | LeftMonthAnswer
     | ValidRead
-    | ValidSync
     | KeptOnEntry
     | LoadingOnEntry
     | FailedQuietRead
@@ -360,11 +329,6 @@ let private check (path: string list) (msg: Msg) (before: Model) (after: Model) 
                 Expect.equal after.StaleAmounts (Some (ReadFailed "weg")) $"Hinweis „Beträge nicht neu gelesen“: {shownPath}"
                 Some FailedQuietRead
             | _ -> None)
-    | MonthSynced (generation, month, Ok (MonthChanged _)) ->
-        answerFor generation month (fun () ->
-            Expect.equal (toBeBudgetedOf after) (Some (1000m + decimal generation)) $"das gültige Nachziehen tauscht den Monat: {shownPath}"
-            Some ValidSync)
-    | MonthSynced (generation, month, _) -> answerFor generation month (fun () -> None)
     | _ -> None
 
 /// Nach jeder Nachricht: Steht der beim Betreten gehaltene Monat noch ohne gültige Antwort seines Lesens, ist er veraltet
@@ -404,25 +368,24 @@ let private walk (depth: int) (start: Model) : int * Map<Seen, int> =
           Chosen = None
           Target = november
           Pending = []
-          Answered = [ start.MonthGeneration, november ]
           Latest = start.MonthGeneration
           EntryReadOpen = false }
     go depth [] start initial
     steps, counts
 
 let private orderTests =
-    testList "Reihenfolgen von Betreten, Verlassen, Monatswahl, Rahmen, Lesen und Nachziehen" [
+    testList "Reihenfolgen von Betreten, Verlassen, Monatswahl, Rahmen und Lesen" [
         testCase "Alle Folgen bis Tiefe 8: keine zeigt eine Antwort für einen verlassenen Monat" <| fun () ->
             let steps, counts = walk 8 leftOnNovember
             let count seen = counts |> Map.tryFind seen |> Option.defaultValue 0
-            // Gemessen am 2026-12-05 (rund 5 s): 1396926 Schritte, verlassen oder überholt 623632, gültig gelesen 109940,
-            // gültig nachgezogen 7688, stehend betreten 29027, mit Ladeanzeige betreten 8534, Nachlesen gescheitert 12435,
-            // Lesen gescheitert 54970, gehaltener Monat vor der Antwort 168751.
+            // Gemessen am 2026-12-05, noch mit den Antworten des Nachziehens (rund 5 s): 1396926 Schritte, verlassen oder
+            // überholt 623632, gültig gelesen 109940, stehend betreten 29027, mit Ladeanzeige betreten 8534, Nachlesen
+            // gescheitert 12435, Lesen gescheitert 54970, gehaltener Monat vor der Antwort 168751. Ohne das Nachziehen
+            // (budgeting-tehy1) sind es weniger Schritte.
             Expect.isGreaterThan steps 200000 "geprüfte Schritte"
             Expect.isGreaterThan (count LeftMonthAnswer) 10000 "Antworten für einen verlassenen Monat"
             Expect.isGreaterThan (count ValidRead) 10000 "gültige Antworten des Lesens"
-            Expect.isGreaterThan (count ValidSync) 1000 "gültige Antworten des Nachziehens"
-            Expect.isGreaterThan (count KeptOnEntry) 10000 "Betreten mit stehendem Monat"
+            Expect.isGreaterThan (count KeptOnEntry) 5000 "Betreten mit stehendem Monat"
             Expect.isGreaterThan (count LoadingOnEntry) 1000 "Betreten mit anderem Monat"
             Expect.isGreaterThan (count FailedQuietRead) 1000 "gescheitertes Nachlesen"
             Expect.isGreaterThan (count FailedRead) 1000 "gescheitertes Lesen"
@@ -431,4 +394,4 @@ let private orderTests =
 
 [<Tests>]
 let tests =
-    testList "Budget-Seite hält den Monat beim Betreten (Client)" [ enterTests; syncTests; coverTests; entryActionTests; orderTests ]
+    testList "Budget-Seite hält den Monat beim Betreten (Client)" [ enterTests; coverTests; entryActionTests; orderTests ]

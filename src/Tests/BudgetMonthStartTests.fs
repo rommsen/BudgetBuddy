@@ -31,11 +31,16 @@ let private hidden (connect: unit -> SqliteConnection) (fromMonth: string) =
     use conn = connect ()
     Budgeting.Persistence.loadMonthStartHiddenOn conn fromMonth
 
-/// Der Rahmen mit einem Fake-YNAB und dem Ausblenden aus der Datenbank.
+/// Der Rahmen ohne gehaltenes Fenster (November und Dezember aus dem Berliner Tag), ohne Kategorien und mit dem
+/// Ausblenden aus `load`.
 let private frameWith (load: string -> Async<Result<string list, string>>) =
     let port : QueryHandlers.BudgetFramePort =
-        { BudgetEventsFixture.framePortOf [ november; december ] [] with LoadMonthStartHidden = load }
-    match QueryHandlers.frame port (DateOnly(2026, 11, 2)) now |> run with
+        { LoadMonthWindow = fun () -> async { return Ok None }
+          LoadCategoryLayout = fun () -> async { return Ok Shared.Budgeting.emptyCategoryLayout }
+          LoadMonthStartHidden = load }
+    let empty : CategoryList.CategoryList = { Groups = []; Ungrouped = [] }
+    let noList () = async { return Ok empty }
+    match QueryHandlers.frameWithoutYnab port noList today |> run with
     | Ok frame -> frame
     | Error e -> failtest $"Rahmen erwartet: {e}"
 
@@ -89,7 +94,7 @@ let tests =
             Expect.equal CommandHandlers.MonthStartNotHiddenText "Ausblenden nicht gespeichert." "Wortlaut"
 
         // Doktrin Punkt 3: die echte Verdrahtung. `budgetApi` schreibt in die Datenbank der Anwendung, der Rahmen liest
-        // über den Port `liveFramePort` dieselbe Tabelle. Ein Monat weit in der Zukunft gilt gegen die echte Uhr als
+        // über den Port `localFramePort` dieselbe Tabelle. Ein Monat weit in der Zukunft gilt gegen die echte Uhr als
         // kommender und kommt in keinem anderen Test vor.
         testCase "budgetApi.hideMonthStart schreibt, und der Live-Port des Rahmens liest es zurück" <| fun () ->
             Budgeting.Persistence.initializeBudgetingSchema ()
@@ -97,8 +102,7 @@ let tests =
             let api = Server.Api.budgetApi (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
             Expect.equal (api.hideMonthStart far |> run) (Ok ()) "gespeichert"
             Expect.equal (QueryHandlers.loadMonthStartHidden far |> run) (Ok [ far ]) "der Live-Leser findet den Monat"
-            let port = Server.Api.liveFramePort "kein-token" (Shared.Domain.YnabBudgetId "kein-budget")
-            Expect.equal (port.LoadMonthStartHidden far |> run) (Ok [ far ]) "der Port des Rahmens liest dieselbe Tabelle"
+            Expect.equal (Server.Api.localFramePort.LoadMonthStartHidden far |> run) (Ok [ far ]) "der Port des Rahmens liest dieselbe Tabelle"
 
         testCase "Ist das Ausblenden nicht lesbar, liefert der Rahmen trotzdem, ohne ausgeblendeten Monat" <| fun () ->
             let frame = frameWith (fun _ -> async { return Error "kaputt" })

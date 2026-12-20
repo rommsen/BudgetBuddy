@@ -47,10 +47,10 @@ const entriesPage = { Entries: entries, TotalCount: entries.length, TotalAmount:
 const CURRENT = "2026-12-01";
 const category = (n, name) => ({
   Id: guid(n), Name: name, Assigned: eur(100), Activity: eur(-40), Available: eur(60),
-  Underfunded: null, Target: null, Pause: null, OpenWriteBack: null, CarryoverInYnab: null, ActivityInYnab: null,
+  Underfunded: null, Target: null, Pause: null,
 });
 const budgetMonth = (key) => ({
-  Month: key, ToBeBudgeted: eur(250), CopiedAt: null, ToBeBudgetedInYnab: null, MonthOverspent: null, PreviousMonthOverspent: null, MonthOverspentParts: null, PreviousMonthOverspentParts: null,
+  Month: key, ToBeBudgeted: eur(250), CopiedAt: null, MonthOverspent: null, PreviousMonthOverspent: null, MonthOverspentParts: null, PreviousMonthOverspentParts: null,
   Groups: [{ Name: "Alltag", Categories: [category(1, "Essen"), category(2, "Kleidung")] }],
 });
 const categoryGroups = [
@@ -79,7 +79,6 @@ async function mockAll(page, calls) {
     "SyncApi/getSyncHistory": [],
     "SyncApi/startSync": { Ok: { Fetched: syncSession } },
     "BudgetApi/getPinnedCategories": { Ok: [] },
-    "BudgetApi/syncBudgetMonth": { Ok: "MonthUnchanged" },
     "BudgetApi/getTargetCheck": { Ok: { Month: CURRENT, Today: "2026-12-12", Categories: [] } },
     "BudgetApi/getBudgetFrame": { Ok: { CurrentMonth: CURRENT, Months: ["2026-11-01", CURRENT], CategoryOrder: [guid(1), guid(2)], MonthStartHidden: [] } },
     "BudgetApi/getRecentMoveCategories": { Ok: [] },

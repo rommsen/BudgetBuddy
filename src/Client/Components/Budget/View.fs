@@ -85,8 +85,7 @@ let private head (wide: bool) (barStands: bool) (model: Model) (dispatch: Msg ->
             else "budget-month-bar flex flex-wrap items-center py-2 -mx-1 px-1"
         )
         prop.children [
-            // Am PC so hoch wie der Block (58 px, `BudgetHead.rowHeight`): Monat und Knöpfe stehen auf seiner Mitte, auch wenn „YNAB: x“ darunter
-            // den Block höher macht.
+            // Am PC so hoch wie der Block (58 px, `BudgetHead.rowHeight`): Monat und Knöpfe stehen auf seiner Mitte.
             // Ab 1440 px stehen die Werkzeuge rechtsbündig in der letzten, freien Spalte statt hinter einer leeren: so fehlt
             // eine Lücke von 16 px, und mit fünfstelligen Beträgen und „Kategorien“ mit Text passt der Kopf in die Zeile
             // (Sweep `budget-kopf-bb-rechnet` @ 1440, ynab-sync-km6rx).
@@ -139,20 +138,7 @@ let private staleHintView (model: Model) (dispatch: Msg -> unit) =
             hint.Running
     | None -> Html.none
 
-/// Der Hinweis „YNAB-Stand von <Uhrzeit>“ nach gescheitertem Nachziehen (budgeting-ffjk9, F4), am selben Ort und in
-/// derselben Form wie „nicht neu gelesen“: ein Zustand der Seite mit „Neu laden“, kein Toast.
-let private ynabSyncHintView (model: Model) (dispatch: Msg -> unit) =
-    match ynabSyncHint System.DateTime.Today model with
-    | Some hint ->
-        Feedback.stateHint
-            "budget-ynab-copy"
-            hint.Text
-            hint.Reasons
-            (Some { Label = "Neu laden"; OnClick = fun () -> dispatch RetryYnabSync })
-            hint.Running
-    | None -> Html.none
-
-/// Am Handy der Block Zu verteilen (budgeting-xq9zb), dann die Hinweise „nicht neu gelesen“ und „YNAB-Stand von …“, die
+/// Am Handy der Block Zu verteilen (budgeting-xq9zb), dann der Hinweis „nicht neu gelesen“, die
 /// Zeile Monatserster und darunter die Suchzeile, 10 px Abstand wie die Skizze. Ohne geladenen Monat fällt alles weg
 /// (die Zeile steht nur mit geladenem Monat).
 let private belowHead (bar: Components.Budget.MonthStart.MonthStartFieldView list option) (model: Model) (panel: bool) (wide: bool) (dispatch: Msg -> unit) =
@@ -171,7 +157,6 @@ let private belowHead (bar: Components.Budget.MonthStart.MonthStartFieldView lis
                         ]
                     ]
                 staleHintView model dispatch
-                ynabSyncHintView model dispatch
                 monthStartBarView bar model panel (not wide) dispatch
                 searchRow model month wide dispatch
             ]
@@ -222,10 +207,6 @@ let view (pin: InspectorPin option) (factsheetRow: System.Guid -> ReactElement o
                 // Die Zeile Monatserster steht zwischen Kopf und Suche (budgeting-m3x7f, budgeting-xq9zb), am Handy darüber
                 // der Block Zu verteilen.
                 belowHead bar model isPanel wide dispatch
-                // Steht das Sheet offen, trägt es den Hinweis. Genau eine Stelle, nie beide. Der Platz bleibt
-                // auch leer belegt: fiele er weg, rückten die Geschwister auf, React baute Liste und Sheet
-                // neu auf, und das Sheet führe nicht mehr ein.
-                moveRetries model (pageRetries isPanel model) dispatch
                 // ADR 0043: zur Renderzeit genau eine Hülle um denselben Inhalt.
                 if isPanel then
                     // Das Panel liegt rechts in der Spalte (`Detail.panelWith`, design-system-gcpws); die Liste hält

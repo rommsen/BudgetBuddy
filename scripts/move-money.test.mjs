@@ -1,8 +1,7 @@
 // scripts/move-money.test.mjs
 //
 // Wächter für `budgeting-afd8h`, `budgeting-c5w2n` und `budgeting-nfrds`: Holen und Abgeben im Tab
-// Geld. Der Handy-Fluss von der Zeile bis zu den neuen Beträgen, "Erneut senden" am Toast und das
-// Popover im Panel. Die Regeln liegen in `src/Tests/MoveMoneyClientTests.fs`.
+// Geld. Der Handy-Fluss von der Zeile bis zu den neuen Beträgen und das Popover im Panel. Die Regeln liegen in `src/Tests/MoveMoneyClientTests.fs`.
 //
 // Ausführen: node --test scripts/move-money.test.mjs
 // (Teil von `npm run test:scripts`.)
@@ -28,14 +27,12 @@ const category = (n, name, available) => ({
   Underfunded: null,
   Target: null,
   Pause: null,
-  OpenWriteBack: null,
-  CarryoverInYnab: null, ActivityInYnab: null,
 });
 
 const monthFixture = (food, trip, month = "2026-11-01") => ({
   Month: month,
   ToBeBudgeted: eur(35.45),
-  CopiedAt: null, ToBeBudgetedInYnab: null, MonthOverspent: null, PreviousMonthOverspent: null, MonthOverspentParts: null, PreviousMonthOverspentParts: null,
+  CopiedAt: null, MonthOverspent: null, PreviousMonthOverspent: null, MonthOverspentParts: null, PreviousMonthOverspentParts: null,
   Groups: [
     {
       Name: "Alltag afd8h",
@@ -63,7 +60,7 @@ async function openPage(width, height, handlers) {
   const page = await context.newPage();
   page.setDefaultTimeout(30000);
   const state = { food: 80, trip: -30 };
-  const calls = { move: [], retry: [], month: 0, monthKeys: [] };
+  const calls = { move: [], month: 0, monthKeys: [] };
   const json = (route, body) => route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
   await page.route("**/api/**", (route) =>
     route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"not mocked in this test"}' })
@@ -87,11 +84,6 @@ async function openPage(width, height, handlers) {
     calls.move.push(route.request().postData());
     const [, sent] = JSON.parse(route.request().postData() ?? "[]");
     const answer = handlers.move(state, sent);
-    return answer === "abort" ? route.abort() : json(route, answer);
-  });
-  await page.route("**/api/BudgetApi/retryFailedTargets", (route) => {
-    calls.retry.push(JSON.parse(route.request().postData() ?? "[]"));
-    const answer = handlers.retry(state);
     return answer === "abort" ? route.abort() : json(route, answer);
   });
   await page.goto(`http://127.0.0.1:${frontendPort}/#/budget`, { waitUntil: "load" });
@@ -154,7 +146,6 @@ test("[flow:geld-verschieben] Handy: Zeile wählen, Abgeben, Gegenseite suchen, 
       state.trip += delta;
       return { Ok: back ? undoReport() : report("Written") };
     },
-    retry: () => ({ Error: "nicht erwartet" }),
   };
   const { context, page, calls } = await openPage(390, 844, handlers);
   try {
@@ -220,50 +211,12 @@ test("[flow:geld-verschieben] Handy: Zeile wählen, Abgeben, Gegenseite suchen, 
   }
 });
 
-test("[flow:verschiebung-erneut-senden] Fehlgeschlagener PATCH: der Hinweis steht in jedem Tab, die Zeile im Sheet bietet Erneut senden an, der Klick sendet dieselbe Anwendung", async () => {
-  const { context, page, calls } = await openPage(390, 844, {
-    move: () => ({ Ok: report({ Failed: "Rate-Limit" }) }),
-    retry: () => ({ Ok: report("Written") }),
-  });
-  try {
-    await openMoveFor(page, "Lebensmittel afd8h");
-    await amountOf20(page);
-    await page.locator('[data-testid="transfer-to"]').click();
-    await page.locator('.bottom-sheet.active [role="option"]').filter({ hasText: "Urlaub afd8h" }).click();
-    await afterPicker(page);
-    await page.locator('[data-testid="transfer-submit"] button').click();
-    // Regel R3 (budgeting-gtrgk): bei offenem Sheet steht der Fehler rot in der Zeile über dem Hauptknopf, mit
-    // Erneut senden.
-    const line = page.locator('.bottom-sheet.active [data-testid="feedback-sheet-line"]');
-    await line.filter({ hasText: "Nicht vollständig verschoben: Rate-Limit" }).waitFor();
-    assert.equal(await line.getAttribute("data-tone"), "error", "rot");
-    // design-system-ytgnc: auch die umbrechende Form trägt das Zeichen vor der Aktion.
-    assert.match(await text(line), /^! Nicht vollständig verschoben/, "! vor dem Fehler");
-    // Der Hinweis der offenen Verschiebung steht in jedem Tab des Sheets (aus dem früheren Layout-Test in
-    // budget-money-tab.test.mjs hierher gezogen).
-    const hint = page.locator('.bottom-sheet.fixed-height.active [data-testid="move-retry"]');
-    const tabs = await page.locator(".bottom-sheet.fixed-height.active").getByRole("tab").all();
-    for (const tab of [...tabs, tabs[0]]) {
-      await tab.click();
-      await hint.waitFor();
-    }
-    await line.locator('[data-feedback-action="true"]', { hasText: "Erneut senden" }).click();
-    await line.filter({ hasText: "20,00 € nach Urlaub afd8h" }).waitFor();
-    // Nach dem gelungenen Erneut senden ist der Hinweis der offenen Verschiebung weg.
-    await page.locator('[data-testid="move-retry"]').waitFor({ state: "detached" });
-    assert.deepEqual(calls.retry, [["11111111-1111-1111-1111-111111111111"]]);
-  } finally {
-    await context.close();
-  }
-});
-
 // Bug budgeting-nfrds: der Mausdruck zählte als Klick außerhalb und schloss das Popover, der Klick öffnete
 // es wieder. Der Filter kürzt das Popover, der Auslöser bleibt liegen. Dass das Popover ganz im Panel liegt
 // und sein Fuß nicht verdeckt ist, prüft der Layout-Sweep (Zustand budget-picker).
 test("[tastatur] Panel 1280 × 800: ein Mausklick auf den Auslöser schließt das offene Kategorie-Popover", async () => {
   const { context, page } = await openPage(1280, 800, {
     move: () => ({ Error: "nicht erwartet" }),
-    retry: () => ({ Error: "nicht erwartet" }),
   });
   try {
     await openMoveFor(page, "Lebensmittel afd8h");

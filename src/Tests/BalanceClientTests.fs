@@ -22,7 +22,7 @@ let private category (n: int) name (available: decimal) : BudgetCategory =
       Available = eur available
       Underfunded = None
       Target = None
-      Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverInYnab = None; ActivityInYnab = None }
+      Pause = None; Deactivated = None }
 
 let private food = category 1 "Lebensmittel" 187.70m
 let private drugstore = category 2 "Drogerie" 48.10m
@@ -36,7 +36,7 @@ let private monthKey = "2026-11-01"
 let private monthOf (toBeBudgeted: decimal) : BudgetMonth =
     { Month = monthKey
       ToBeBudgeted = eur toBeBudgeted
-      ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None
+      MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None
       Groups =
         [ { Name = "Lebenshaltung"; Categories = [ food; drugstore; restaurant; overdrawn ] }
           { Name = "Rücklagen"; Categories = [ holiday; empty; off ] }
@@ -74,7 +74,7 @@ let private rowTests =
     ]
 
 let private statusTests =
-    let run' = { Month = monthKey; ToBeBudgetedBefore = eur -182.90m; Request = { Direction = ToToBeBudgeted; Lines = []; CommandId = None }; Report = { ApplicationId = "a"; Month = monthKey; Lines = []; ActualToBeBudgeted = None }; Retried = false; Undo = None; FollowUp = None }
+    let run' = { Month = monthKey; ToBeBudgetedBefore = eur -182.90m; Request = { Direction = ToToBeBudgeted; Lines = []; CommandId = None }; Report = { ApplicationId = "a"; Month = monthKey; Lines = []; ActualToBeBudgeted = None }; Undo = None; FollowUp = None }
     let line (c: BudgetCategory) (amount: decimal) outcome : ApplyLineResult =
         { CategoryId = c.Id; CategoryName = c.Name; OldAssigned = c.Assigned; NewAssigned = eur (c.Assigned.Amount - amount); Outcome = outcome }
     testList "Status oben" [
@@ -190,7 +190,6 @@ let private sentRun (outcomes: LineOutcome list) : BalanceRun =
       ToBeBudgetedBefore = eur -182.90m
       Request = { Direction = ToToBeBudgeted; Lines = lines |> List.map (fun (c, a) -> { CategoryId = c.Id; Amount = eur a }); CommandId = None }
       Report = reportOf (List.map2 (fun (c, a) o -> c, a, o) lines outcomes)
-      Retried = false
       Undo = None
       FollowUp = None }
 
@@ -203,19 +202,18 @@ let private undoTests =
             let back = { run with Request = { run.Request with Direction = FromToBeBudgeted } }
             Expect.equal (undoRequest id back) (monthKey, { run.Request with Direction = ToToBeBudgeted; CommandId = Some id }) "aus Zu verteilen wird nach Zu verteilen"
         }
-        test "Angeboten nur, wenn jede Zeile geschrieben ist, nicht nach Erneut senden und nicht bei leerem Bericht" {
+        test "Angeboten nur, wenn jede Zeile geschrieben ist, und nicht bei leerem Bericht" {
             Expect.isTrue (undoOffered (sentRun [ Written; Written ])) "alle geschrieben"
             for outcome in [ Failed "weg"; ChangedInYnab; WithdrawnInBb ] do
                 Expect.isFalse (undoOffered (sentRun [ Written; outcome ])) $"{outcome}"
             Expect.isFalse (undoOffered { sentRun [ Written; Written ] with Report = reportOf [] }) "leer"
-            Expect.isFalse (undoOffered { sentRun [ Written; Written ] with Retried = true }) "nach Erneut senden"
         }
-        test "Die Zeilen über dem Knopf: Erfolg mit Rückgängig, Teilfehler mit Gründen und Erneut senden, Rückgängig ohne Aktion" {
+        test "Die Zeilen über dem Knopf: Erfolg mit Rückgängig, Teilfehler mit Gründen, Rückgängig ohne Aktion" {
             let sheetWith run = { openSheet monthKey with Run = Some run }
             Expect.equal (result (sheetWith (sentRun [ Written; Written ]))) (Some (ResultDone ("132,00 € aus 2 Kategorien zurückgenommen", true))) "Erfolg"
             Expect.equal
                 (result (sheetWith (sentRun [ Written; Failed "YNAB hat abgelehnt (HTTP 400)" ])))
-                (Some (ResultPartial ("1 von 2 zurückgenommen, 92,00 €", [ "Urlaub", "YNAB hat abgelehnt (HTTP 400)" ], Some "app-1", None)))
+                (Some (ResultPartial ("1 von 2 zurückgenommen, 92,00 €", [ "Urlaub", "YNAB hat abgelehnt (HTTP 400)" ])))
                 "Teilfehler"
             let undone = { sentRun [ Written; Written ] with Undo = Some { (reportOf [ restaurant, -92m, Written; holiday, -40m, Written ]) with ApplicationId = "app-2" } }
             Expect.equal (result (sheetWith undone)) (Some (ResultDone ("Rückgängig: 132,00 € zurück in 2 Kategorien", false))) "zurück"
@@ -296,35 +294,6 @@ let private flowTests =
                 Expect.equal sheet.Call BalanceIdle "Knopf frei"
             | other -> failtestf "Sheet erwartet: %A" other
         }
-        // Review-Fund budgeting-q8m4z: ein Folgefehler stand als Zeile „Erneut senden: <Grund>“ zwischen den Kategorien.
-        test "Scheitert Erneut senden, steht der Grund als eigene Zeile ohne Kategorienamen, ein Abbruch gelb" {
-            let retrying, _ = stepsWith (ctxAt 1) [ Submit; Answered (1, Ok partialReport) ] filled
-            let partialHead = "1 von 2 zurückgenommen, 92,00 €"
-            let failures = [ "Urlaub", "weg" ]
-            match stepsWith (ctxAt 2) [ RetryFailedLines; Retried (2, Error "abgelehnt") ] retrying with
-            | Some sheet, effects ->
-                Expect.equal (result sheet) (Some (ResultPartial (partialHead, failures, Some "app-1", Some (ResultRefused "Nicht gesendet: abgelehnt")))) "abgelehnt"
-                Expect.isFalse (stale effects) "nichts geschrieben"
-            | other -> failtestf "Sheet erwartet: %A" other
-            // Review-Fund budgeting-q8m4z: ein Abbruch kam als Ablehnung an und las den Monat nicht neu.
-            match stepsWith (ctxAt 2) [ RetryFailedLines; RetryLost (2, "Http error (0)") ] retrying with
-            | Some sheet, effects ->
-                Expect.equal
-                    (result sheet)
-                    (Some (ResultPartial (partialHead, failures, Some "app-1", Some (ResultUnclear "Unklar, ob erneut gesendet wurde: Http error (0). Der Stand wird neu gelesen."))))
-                    "abgebrochen"
-                Expect.isTrue (stale effects) "neu lesen"
-                Expect.equal sheet.Call BalanceIdle "Knopf frei"
-            | other -> failtestf "Sheet erwartet: %A" other
-        }
-        test "Erneut senden geht mit der ApplicationId hinaus, danach gibt es kein Rückgängig" {
-            let retrying, _ = steps [ Submit; Answered (1, Ok partialReport) ] filled
-            let sheet, effects = stepsWith (ctxAt 2) [ RetryFailedLines ] retrying
-            Expect.equal effects [ SendRetry (2, "app-1") ] "die ApplicationId des Berichts"
-            let after, more = stepsWith (ctxAt 3) [ Retried (2, Ok allWrittenReport); UndoRun ] sheet
-            Expect.equal (undos more) 0 "kein Rückgängig nach Erneut senden"
-            Expect.isTrue (after |> Option.exists (fun s -> s.Run |> Option.exists (fun r -> r.Retried))) "Erneut gesendet"
-        }
         // budgeting-vk926: rückte der gezeigte Monat weiter, rechnete `update` mit dem neuen Monat aus dem Kontext und
         // schickte den Auftrag an den Monat des Sheets, Beträge aus dem neuen Monat wurden im alten zurückgenommen.
         test "Ist der Monat im Kontext nicht der des Sheets, bleibt jede Eingabe ohne Wirkung und es geht kein Auftrag hinaus" {
@@ -333,42 +302,30 @@ let private flowTests =
             for msg in [ TextChanged (food.Id, "5"); FillRest food.Id; Stepped 10m; Submit ] do
                 Expect.equal (update december msg active) (active, []) $"%A{msg}"
             let afterRun = fst (steps [ Submit; written ] filled)
-            let afterPartial = fst (steps [ Submit; Answered (1, Ok partialReport) ] filled)
             Expect.equal (update december UndoRun afterRun) (afterRun, []) "kein Rückgängig"
-            Expect.equal (update december RetryFailedLines afterPartial) (afterPartial, []) "kein Erneut senden"
             Expect.equal (update december Close active) (None, []) "Schließen geht"
         }
         // budgeting-vk926: eine Antwort an ein geschlossenes Sheet fiel in `discarded` und brachte nur das Neulesen,
         // Ablehnung, Abbruch und Teilfehler erschienen nirgends.
-        test "Eine Antwort ohne Sheet meldet die Texte des Sheets, ohne Rückgängig und ohne Erneut senden" {
+        test "Eine Antwort ohne Sheet meldet die Texte des Sheets, ohne Rückgängig" {
             let unclear verb = $"Unklar, ob {verb} wurde: weg. Der Stand wird neu gelesen."
             for msg, expected in
                 [ Answered (1, Error "Monat nicht lesbar"), ResultRefused "Nicht zurückgenommen: Monat nicht lesbar"
                   CallLost (1, "weg"), ResultUnclear (unclear "zurückgenommen")
                   Answered (1, Ok allWrittenReport), ResultDone ("132,00 € aus 2 Kategorien zurückgenommen", false)
-                  Answered (1, Ok partialReport), ResultPartial ("1 von 2 zurückgenommen, 92,00 €", [ "Urlaub", "weg" ], None, None)
+                  Answered (1, Ok partialReport), ResultPartial ("1 von 2 zurückgenommen, 92,00 €", [ "Urlaub", "weg" ])
                   UndoAnswered (1, Ok undoReport), ResultDone ("Zurückgeholt: 132,00 € in 2 Kategorien", false)
                   UndoAnswered (1, Ok { undoReport with Lines = [ undoReport.Lines.Head; { undoReport.Lines.[1] with Outcome = Failed "weg" } ] }),
-                  ResultPartial ("1 von 2 zurückgeholt, 92,00 €", [ "Urlaub", "weg" ], None, None)
+                  ResultPartial ("1 von 2 zurückgeholt, 92,00 €", [ "Urlaub", "weg" ])
                   UndoAnswered (1, Error "abgelehnt"), ResultRefused "Nicht zurückgeholt: abgelehnt"
-                  UndoLost (1, "weg"), ResultUnclear (unclear "zurückgeholt")
-                  Retried (1, Ok allWrittenReport), ResultDone ("132,00 € aus 2 Kategorien zurückgenommen", false)
-                  Retried (1, Ok undoReport), ResultDone ("Zurückgeholt: 132,00 € in 2 Kategorien", false)
-                  // Auch ein Bericht aus lauter gescheiterten Zeilen gilt am Vorzeichen als Rückgängig: der Server setzt
-                  // `NewAssigned` je Zeile auf den Zielwert, auch wenn das Schreiben scheitert (`undoneBy`).
-                  Retried (1, Ok { undoReport with Lines = undoReport.Lines |> List.map (fun l -> { l with Outcome = Failed "weg" }) }),
-                  ResultPartial ("0 von 2 zurückgeholt, 0,00 €", [ "Restaurant", "weg"; "Urlaub", "weg" ], None, None)
-                  Retried (1, Ok { allWrittenReport with Lines = allWrittenReport.Lines |> List.map (fun l -> { l with Outcome = Failed "weg" }) }),
-                  ResultPartial ("0 von 2 zurückgenommen, 0,00 €", [ "Restaurant", "weg"; "Urlaub", "weg" ], None, None)
-                  Retried (1, Error "abgelehnt"), ResultRefused "Nicht gesendet: abgelehnt"
-                  RetryLost (1, "weg"), ResultUnclear (unclear "erneut gesendet") ] do
+                  UndoLost (1, "weg"), ResultUnclear (unclear "zurückgeholt") ] do
                 let _, effects = update ctx msg None
                 Expect.equal (effects |> List.choose (function ReportAfterClose r -> Some r | _ -> None)) [ expected ] $"%A{msg}"
         }
         test "Ohne geladenen Monat wirken nur Antworten und Schließen" {
             let noMonth = { ctx with Month = None }
             let sending, _ = steps [ Submit ] filled
-            for msg in [ TextChanged (food.Id, "5"); FillRest food.Id; Stepped 10m; UndoRun; RetryFailedLines ] do
+            for msg in [ TextChanged (food.Id, "5"); FillRest food.Id; Stepped 10m; UndoRun ] do
                 Expect.equal (update noMonth msg filled) (filled, []) $"%A{msg}"
             Expect.equal (update noMonth Submit filled) (filled, []) "kein Auftrag"
             Expect.isTrue (update noMonth written sending |> fst |> Option.exists (fun s -> s.Run.IsSome)) "Antwort wirkt"
@@ -403,14 +360,7 @@ let private balanceWays : BalanceWay list =
         Landed = fun call -> UndoAnswered (call, Ok undoReport)
         Lost = fun call -> UndoLost (call, "weg")
         Unclear = "Unklar, ob zurückgeholt wurde"
-        Once = true }
-      { Name = "Erneut senden"
-        Base = fst (steps [ Submit; Answered (1, Ok partialReport) ] filled)
-        Start = RetryFailedLines
-        Landed = fun call -> Retried (call, Ok allWrittenReport)
-        Lost = fun call -> RetryLost (call, "weg")
-        Unclear = "Unklar, ob erneut gesendet wurde"
-        Once = false } ]
+        Once = true } ]
 
 /// Wo die Aufzählung steht, mit eigenem Merker statt der Felder des Sheets: die Nummer des nächsten Aufrufs, die
 /// offenen Aufrufe mit dem geöffneten Sheet, zu dem sie gehören, das aktuelle Sheet, die Starts in diesem Sheet und
@@ -419,8 +369,7 @@ type private BalanceWalk = { Next: int; Pending: (int * int) list; Opened: int; 
 
 let private unclearText (shown: BalanceResult option) : string option =
     match shown with
-    | Some (ResultUnclear text)
-    | Some (ResultPartial (_, _, _, Some (ResultUnclear text))) -> Some text
+    | Some (ResultUnclear text) -> Some text
     | _ -> None
 
 /// Alle Ereignisse in diesem Zustand: zweiter Tipp, Schließen, wieder Öffnen, Antwort und Abbruch je offenem Aufruf,
@@ -452,11 +401,11 @@ let private walkBalance (way: BalanceWay) (depth: int) : int =
                 | Some msg ->
                     let after, effects = update (ctxAt walk.Next) msg sheet
                     // Neu lesen und die Meldung einer Antwort ohne ihr Sheet (`ReportAfterClose`) sind keine Aufrufe.
-                    let outgoing = effects |> List.filter (function SendRun _ | SendUndo _ | SendRetry _ -> true | _ -> false)
+                    let outgoing = effects |> List.filter (function SendRun _ | SendUndo _ -> true | _ -> false)
                     Expect.isLessThanOrEqual outgoing.Length 1 $"höchstens ein Aufruf je Nachricht: {shown}"
                     let answeredCall =
                         match msg with
-                        | Answered (call, _) | CallLost (call, _) | Retried (call, _) | RetryLost (call, _)
+                        | Answered (call, _) | CallLost (call, _)
                         | UndoAnswered (call, _) | UndoLost (call, _) -> Some call
                         | _ -> None
                     let walk' =
@@ -497,7 +446,7 @@ let private walkBalance (way: BalanceWay) (depth: int) : int =
     starts
 
 let private wayTests =
-    testList "Senden, Rückgängig und Erneut senden in allen Reihenfolgen" [
+    testList "Senden und Rückgängig in allen Reihenfolgen" [
         for way in balanceWays do
             test $"{way.Name}: Doppeltipp, Schließen und Öffnen, Antwort, Abbruch und späte Antwort in jeder Reihenfolge" {
                 let starts = walkBalance way 7
@@ -650,28 +599,6 @@ let private closedAnswerTests =
                 | Components.Budget.Types.ShowToast (text, _) -> Expect.equal (FeedbackSlot.splitText text) lines $"Zeilen %A{answer}"
                 | other -> failtest $"keine Meldung: %A{other}"
         }
-        test "Die Antwort auf „Erneut senden“ nach einem Rückgängig nennt nach dem Schließen ebenso, was zurückgeholt wurde" {
-            let retrying =
-                budgetRun
-                    [ bm (Answered (call, Ok (reportOf [ restaurant, 92m, Written; holiday, 40m, Written ])))
-                      bm UndoRun ]
-                    sending
-            let undone = budgetRun [ bm (UndoAnswered (retrying.BalanceCalls, Ok (reportOf [ restaurant, -92m, Written; holiday, -40m, Failed "weg" ]))); bm RetryFailedLines ] retrying
-            let retryCall = undone.BalanceCalls
-            Expect.notEqual retryCall retrying.BalanceCalls "Erneut senden läuft mit eigener Nummer"
-            for answer, expected, lines in
-                [ Retried (retryCall, Ok (reportOf [ holiday, -40m, Written ])),
-                  toast "Zurückgeholt: 40,00 € in 1 Kategorie" ToastSuccess,
-                  ("Zurückgeholt", Some "40,00 € in 1 Kategorie")
-                  Retried (retryCall, Ok (reportOf [ restaurant, -92m, Written; holiday, -40m, Failed "weg" ])),
-                  toast "1 von 2 zurückgeholt, 92,00 €: Urlaub: weg" ToastWarning,
-                  ("1 von 2 zurückgeholt, 92,00 €", Some "Urlaub: weg") ] do
-                let _, external = budgetSteps [ bm Close; bm answer ] undone
-                Expect.equal external expected $"%A{answer}"
-                match external with
-                | Components.Budget.Types.ShowToast (text, _) -> Expect.equal (FeedbackSlot.splitText text) lines $"Zeilen %A{answer}"
-                | other -> failtest $"keine Meldung: %A{other}"
-        }
         test "Ist der Inspektor offen, steht die Antwort als Zeile im Sheet" {
             let model, external = budgetSteps [ Components.Budget.Types.SelectCategory food.Id; bm (Answered (call, Error "Monat nicht lesbar")) ] sending
             Expect.equal external Components.Budget.Types.NoOp "nicht in der Leiste"
@@ -738,15 +665,6 @@ let private standTests =
             expectPlus10 "Sheet offen" 110m (budgetRun [ undone ] undoing)
             expectPlus10 "Sheet zu" 110m (budgetRun [ bm Close; undone ] undoing)
         }
-        test "Nach „Erneut senden“ im Sheet rechnet „+10“ vom nachgereichten Stand" {
-            let failed = bm (Answered (1, Ok (reportWith [ lineOf 100m 8m (Failed "Rate-Limit") ])))
-            let partly = budgetRun [ failed ] sending
-            Expect.equal (assignedOf partly) 100m "eine gescheiterte Zeile ändert nichts"
-            let retrying = budgetRun [ bm RetryFailedLines ] partly
-            let retried = bm (Retried (2, Ok (reportWith [ lineOf 100m 8m Written ])))
-            expectPlus10 "Sheet offen" 18m (budgetRun [ retried ] retrying)
-            expectPlus10 "Sheet zu" 18m (budgetRun [ bm Close; retried ] retrying)
-        }
         test "Ein Bericht für einen anderen Monat ändert die gezeigten Zahlen nicht" {
             let moving = budgetRun [ Components.Budget.Types.SelectMonth "2026-12-01" ] sending
             let inDecember = budgetRun [ Components.Budget.Types.Loaded (moving.MonthGeneration, Ok { dinerMonth with Month = "2026-12-01" }) ] moving
@@ -794,13 +712,12 @@ let private gateTests =
     let queue = [ Components.Budget.Types.SelectCategory food.Id; Components.Budget.Types.AssignTextChanged "+1"; Components.Budget.Types.AssignFieldLeft ]
     testList "Start nur bei ruhendem Zuweisen" [
         // budgeting-tzvbs: der Auftrag ging hinaus, während eine absolute Zuweisung unterwegs war (ADR 0078 Punkt 5).
-        test "Zurücknehmen, Rückgängig und Erneut senden warten auf die Schlange, die Eingaben bleiben stehen" {
+        test "Zurücknehmen und Rückgängig warten auf die Schlange, die Eingaben bleiben stehen" {
             let waiting = (budgetRun queue loaded).AssignQueue
             let afterRun outcome = budgetRun (typed @ [ bm Submit; bm (Answered (1, Ok (reportOf [ restaurant, 92m, outcome ]))) ]) loaded
             for name, start, model in
                 [ "Zurücknehmen", Submit, budgetRun typed loaded
-                  "Rückgängig", UndoRun, afterRun Written
-                  "Erneut senden", RetryFailedLines, afterRun (Failed "weg") ] do
+                  "Rückgängig", UndoRun, afterRun Written ] do
                 let busy = { model with AssignQueue = waiting }
                 let sent, next, external = sendsFrom (bm start) busy
                 Expect.equal sent 0 $"{name}: kein Auftrag"
@@ -836,8 +753,7 @@ let private gateTests =
             let afterRun outcome = budgetRun (typed @ [ bm Submit; bm (Answered (1, Ok (reportOf [ restaurant, 92m, outcome ]))) ]) loaded
             for name, start, model in
                 [ "Zurücknehmen", Submit, budgetRun typed loaded
-                  "Rückgängig", UndoRun, afterRun Written
-                  "Erneut senden", RetryFailedLines, afterRun (Failed "weg") ] do
+                  "Rückgängig", UndoRun, afterRun Written ] do
                 for reason, busy in
                     [ "laufender Aufruf", { model with CoverPending = Some { Number = 9; ForMonth = monthKey } }
                       "wartende Zuweisung", { model with AssignQueue = waiting }

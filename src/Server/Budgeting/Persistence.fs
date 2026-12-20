@@ -410,14 +410,9 @@ let initializeBudgetingSchemaOn (conn: SqliteConnection) =
     createYnabMonthSnapshotSchemaOn conn
     createYnabFrameSchemaOn conn
     createYnabReferenceSchemaOn conn
-    // budgeting-c4t7k (ADR 0111): die Kategorienliste, einmal gefüllt aus Monat, Platzierung und `ledger_categories`.
-    // Die Anlage ist hart. Die Befüllung ist bestes Bemühen: der erste Spiegel-Lauf füllt die Liste ohnehin, ein Wurf
-    // darf BB nicht anhalten. Das Log nennt nur den Typnamen.
+    // budgeting-c4t7k (ADR 0111): die Kategorienliste. Die einmalige Befüllung beim Start ist mit budgeting-tehy1
+    // entfallen, die Liste der Produktion ist gefüllt.
     Server.Budgeting.CategoryList.createSchemaOn conn
-    try
-        Server.Budgeting.CategoryList.seedOn conn
-    with ex ->
-        eprintfn "Kategorienliste: Befüllung beim Start übersprungen (%s)" (ex.GetType().Name)
     dropMonthActivityOn conn
     dropUnderfundedComparisonsOn conn
     Budgeting.EventMigration.migrateBudgetEventsOn conn |> ignore
@@ -669,13 +664,6 @@ let internal loadYnabMonthSnapshotOn (conn: SqliteConnection) (month: string) : 
                       Validity = validity }
             )
 
-/// Markiert die Stände aller Monate außer `month` ("YYYY-MM-01") als veraltet (ADR 0101 Punkt 6, budgeting-ffjk9; ADR
-/// 0107, Nachtrag zur Verfeinerung Punkt 6, budgeting-q2h9k): Der Vortrag späterer Monate hängt am Verfügbar von
-/// `month`, und eine Zuweisung in `month` senkt YNABs Zu verteilen früherer Monate. Ein Monat ohne Stand bleibt ohne;
-/// sein erstes Lesen beobachtet ihn ohnehin.
-let internal markOtherMonthsStaleOn (conn: SqliteConnection) (month: string) : unit =
-    conn.Execute("UPDATE ynab_month_snapshot SET stale = 1 WHERE month <> @month", {| month = month |}) |> ignore
-
 /// Die Meldung, wenn der YNAB-Stand eines Monats nicht lesbar ist. Die Ursache bleibt im Server-Log.
 [<Literal>]
 let YnabMonthSnapshotUnreadableText = "YNAB-Stand des Monats nicht lesbar"
@@ -731,64 +719,9 @@ let loadMonthWindowOn (conn: SqliteConnection) : YnabMonthWindow option =
         let months = conn.Query<string>("SELECT month FROM ynab_month_window_months ORDER BY month") |> List.ofSeq
         Some { Months = months; FetchedAt = timestampOf fetchedAt }
 
-/// Öffnet nach einer Rückschreibung den nächsten Monat im gehaltenen Fenster, wenn `Domain.monthOpenedBy` es sagt
-/// (ADR 0074 Punkt 4, ADR 0101 Punkt 6). Ohne gehaltenes Fenster bleibt alles: das erste Lesen des Rahmens holt es
-/// samt dem neuen Monat aus YNAB. Der Zeitpunkt des Lesens bleibt, das Öffnen ist kein Nachlesen.
-let internal openMonthAfterWriteBackOn (conn: SqliteConnection) (m: Movement) (outcome: WriteBackOutcome) : unit =
-    match loadMonthWindowOn conn with
-    | None -> ()
-    | Some window ->
-        match monthOpenedBy window.Months m.Month m.NewAssigned (lineOutcomeOf outcome) with
-        | None -> ()
-        | Some opened ->
-            conn.Execute("INSERT OR IGNORE INTO ynab_month_window_months (month) VALUES (@month)", {| month = opened |})
-            |> ignore
-
-/// Hält die Platzierung fest und ersetzt die bisherige ganz, in einer Transaktion. Die Folge bleibt die von YNAB.
-let holdCategoryCatalogOn (conn: SqliteConnection) (catalog: YnabCategoryCatalog) : unit =
-    if conn.State <> Data.ConnectionState.Open then
-        conn.Open()
-    use tx = conn.BeginTransaction()
-    conn.Execute(
-        """INSERT INTO ynab_category_catalog (id, fetched_at) VALUES (1, @at)
-           ON CONFLICT (id) DO UPDATE SET fetched_at = excluded.fetched_at""",
-        {| at = timestampText catalog.FetchedAt |},
-        tx
-    )
-    |> ignore
-    conn.Execute("DELETE FROM ynab_category_catalog_placements", transaction = tx) |> ignore
-    catalog.Placements
-    |> List.iteri (fun position (groupId, categoryId) ->
-        conn.Execute(
-            "INSERT INTO ynab_category_catalog_placements (position, group_id, category_id) VALUES (@position, @groupId, @categoryId)",
-            {| position = int64 position; groupId = string groupId; categoryId = string categoryId |},
-            tx
-        )
-        |> ignore)
-    tx.Commit()
-
-[<CLIMutable>]
-type private CatalogPlacementRow = { group_id: string; category_id: string }
-
-/// Die gehaltene Platzierung in YNABs Folge, ohne Stand `None`.
-let loadCategoryCatalogOn (conn: SqliteConnection) : YnabCategoryCatalog option =
-    match conn.Query<string>("SELECT fetched_at FROM ynab_category_catalog WHERE id = 1") |> List.ofSeq with
-    | [] -> None
-    | fetchedAt :: _ ->
-        let placements =
-            conn.Query<CatalogPlacementRow>(
-                "SELECT group_id, category_id FROM ynab_category_catalog_placements ORDER BY position"
-            )
-            |> Seq.map (fun r -> Guid.Parse r.group_id, Guid.Parse r.category_id)
-            |> List.ofSeq
-        Some { Placements = placements; FetchedAt = timestampOf fetchedAt }
-
 /// Die Meldung, wenn Fenster oder Platzierung als YNAB-Stand nicht lesbar oder nicht zu halten sind.
 [<Literal>]
 let YnabFrameUnreadableText = "YNAB-Stand des Rahmens nicht lesbar"
-
-[<Literal>]
-let YnabFrameNotHeldText = "YNAB-Stand des Rahmens nicht festgehalten"
 
 /// Führt `work` über `connect` aus; eine Ausnahme steht im Server-Log und kommt als `Error failure`.
 let private onConnection (connect: unit -> SqliteConnection) (what: string) (failure: string) (work: SqliteConnection -> 'T) : Async<Result<'T, string>> =
@@ -803,15 +736,6 @@ let private onConnection (connect: unit -> SqliteConnection) (what: string) (fai
 
 let loadMonthWindowWith (connect: unit -> SqliteConnection) () : Async<Result<YnabMonthWindow option, string>> =
     onConnection connect "Monatsfenster aus dem YNAB-Stand lesen" YnabFrameUnreadableText loadMonthWindowOn
-
-let holdMonthWindowWith (connect: unit -> SqliteConnection) (window: YnabMonthWindow) : Async<Result<unit, string>> =
-    onConnection connect "Monatsfenster als YNAB-Stand festhalten" YnabFrameNotHeldText (fun conn -> holdMonthWindowOn conn window)
-
-let loadCategoryCatalogWith (connect: unit -> SqliteConnection) () : Async<Result<YnabCategoryCatalog option, string>> =
-    onConnection connect "Platzierung der Kategorien aus dem YNAB-Stand lesen" YnabFrameUnreadableText loadCategoryCatalogOn
-
-let holdCategoryCatalogWith (connect: unit -> SqliteConnection) (catalog: YnabCategoryCatalog) : Async<Result<unit, string>> =
-    onConnection connect "Platzierung der Kategorien als YNAB-Stand festhalten" YnabFrameNotHeldText (fun conn -> holdCategoryCatalogOn conn catalog)
 
 /// Der Monats-Stream zu "YYYY-MM-01", `None` bei einem Monat in anderer Form.
 let private monthStreamOf (monthKey: string) : string option =
@@ -1331,18 +1255,6 @@ let loadLastTargetChangesWith (connect: unit -> SqliteConnection) : Async<Result
 let loadLastTargetChanges () : Async<Result<Map<Guid, TargetChangeMark>, string>> =
     loadLastTargetChangesWith Core.getConnection
 
-/// Die Kategorien, deren Target BB führt (`TargetRules.leadsTarget`): jeder Target-Stream mit Übernahme oder einer
-/// Änderung in BB, in einer Abfrage über `events`, ohne Payload.
-let internal queryLedTargets (conn: SqliteConnection) : Result<Set<Guid>, string> =
-    conn.Query<string>(
-        """SELECT DISTINCT stream_id FROM events
-           WHERE context = @context AND event_type IN @event_types""",
-        {| context = Context; event_types = List.toArray EventTypes.targetRules |}
-    )
-    |> Seq.choose categoryOfTargetStream
-    |> Set.ofSeq
-    |> Ok
-
 /// BBs Regeln aller Targets im Monat "YYYY-MM-01" (`TargetRules.ruleAt`), je Kategorie mit Target. Gelesen werden
 /// nur Übernahme und Änderungen in BB, in einer Abfrage.
 let internal queryTargetRules (conn: SqliteConnection) (monthKey: string) : Result<Map<Guid, Target>, string> =
@@ -1375,39 +1287,6 @@ let loadTargetRulesWith (connect: unit -> SqliteConnection) (monthKey: string) :
 let internal loadTargetStreamOn (conn: SqliteConnection) (categoryId: Guid) : Result<BudgetEvent list, string> =
     loadBudgetEventsOn conn (InStream (streamIdOf (TargetStream categoryId)))
     |> Result.map (List.map (fun e -> e.Event))
-
-/// Die Ereignisse des Target-Streams einer Kategorie mit `event_id`, in Stream-Reihenfolge (budgeting-e2z7v): das
-/// Schreiben nach YNAB verweist auf die Entscheidung.
-let internal loadTargetStreamWithIdsOn (conn: SqliteConnection) (categoryId: Guid) : Result<(Guid * BudgetEvent) list, string> =
-    loadBudgetEventsOn conn (InStream (streamIdOf (TargetStream categoryId)))
-    |> Result.map (List.map (fun e -> e.EventId, e.Event))
-
-/// Je Kategorie mit Target-Stream die Entscheidungen und Schreib-Ergebnisse mit `event_id`, in Stream-Reihenfolge,
-/// in einer Abfrage (budgeting-e2z7v).
-let internal queryTargetWriteStreams (conn: SqliteConnection) : Result<Map<Guid, (Guid * BudgetEvent) list>, string> =
-    loadBudgetEventsOn conn (OfTypes (EventTypes.targetRules @ EventTypes.targetWrites))
-    |> Result.map (fun events ->
-        events
-        |> List.groupBy (fun e -> e.StreamId)
-        |> List.choose (fun (streamId, inStream) ->
-            categoryOfTargetStream streamId
-            |> Option.map (fun categoryId -> categoryId, inStream |> List.map (fun e -> e.EventId, e.Event)))
-        |> Map.ofList)
-
-/// Die Meldung, wenn sich der Stand der Targets gegenüber YNAB nicht lesen lässt.
-[<Literal>]
-let TargetWritesUnreadableText = "Stand der Targets in YNAB nicht lesbar"
-
-/// Je Kategorie die offene Schreibung nach YNAB (`TargetRules.openTargetWrite`), nur Kategorien mit offener.
-let loadOpenTargetWritesWith (connect: unit -> SqliteConnection) : Async<Result<Map<Guid, Server.Budgeting.TargetRules.OpenTargetWrite>, string>> =
-    readWith connect "Offene Target-Schreibungen lesen" TargetWritesUnreadableText (fun conn ->
-        queryTargetWriteStreams conn
-        |> Result.map (Map.toList >> List.choose (fun (categoryId, events) ->
-            Server.Budgeting.TargetRules.openTargetWrite events |> Option.map (fun o -> categoryId, o)) >> Map.ofList))
-
-/// `queryTargetWriteStreams` über `connect`, für den einmaligen Lauf.
-let loadTargetWriteStreamsWith (connect: unit -> SqliteConnection) : Async<Result<Map<Guid, (Guid * BudgetEvent) list>, string>> =
-    readWith connect "Target-Streams lesen" TargetRulesUnreadableText queryTargetWriteStreams
 
 // ============================================
 // Schreiben
@@ -1566,28 +1445,6 @@ let recordDecision
     : Async<Recorded<RecordedDecision>> =
     recordDecisionWith Core.getConnection commandId at monthKey origin lines skippedPaused withdrawn
 
-/// Hängt den Ausgang einer Zeile als Ergebnis-Ereignis an den Monats-Stream ihrer Entscheidung. Danach öffnet eine
-/// bestätigte Zuweisung ungleich 0 im letzten Monat den nächsten im gehaltenen Fenster (budgeting-yx51n). Scheitert
-/// das, steht der Grund im Server-Log und die Rückschreibung gilt trotzdem: YNAB hat geschrieben, und das nächste
-/// Nachlesen des Rahmens holt das Fenster neu.
-let internal recordWriteBackOn (conn: SqliteConnection) (m: Movement) (at: DateTime) (outcome: WriteBackOutcome) : unit =
-    let _, stream = monthStreamOrFail m.Month
-    let reference = { DecisionEventId = m.ApplicationId; CategoryId = m.CategoryId }
-    appendOn conn stream [ at, writeBackEvent reference outcome ] |> ignore
-    try
-        openMonthAfterWriteBackOn conn m outcome
-    with ex ->
-        logBestEffortFailure $"Monatsfenster nach der Zuweisung in {m.Month} erweitern" ex.Message
-    // Nach dem PATCH, nicht bei der Entscheidung (budgeting-ffjk9): erst jetzt zeigt YNAB den neuen Vortrag und das neue
-    // Zu verteilen früherer Monate (budgeting-q2h9k). Markiert bei der Entscheidung, könnte ein Nachziehen eines anderen
-    // Monats vor dem PATCH lesen und die Markierung mit dem alten Stand löschen. Markiert wird nach jedem `WriteBackOutcome`, auch nach `WriteBackFailed`, `SupersededInYnab`
-    // und `Withdrawn`. Das ist gewollt breit: ob YNAB doch geschrieben hat, weiß BB nach einem Fehler nicht sicher, und
-    // ein Abruf zu viel kostet weniger als ein Vortrag, der falsch stehen bleibt.
-    try
-        markOtherMonthsStaleOn conn m.Month
-    with ex ->
-        logBestEffortFailure $"Monate außer {m.Month} als veraltet markieren" ex.Message
-
 /// Die Ereignisse des Monats-Streams zu "YYYY-MM-01" in Stream-Reihenfolge, je mit `event_id`, für die
 /// Faltung (budgeting-dgrp7). Ein nicht lesbares Ereignis wird gemeldet.
 let internal loadMonthEventsOn (conn: SqliteConnection) (monthKey: string) : Result<(Guid * BudgetEvent) list, string> =
@@ -1628,19 +1485,6 @@ let internal loadMonthsEventsOn
                 |> List.map (fun e -> e.EventId, e.Event))
             |> Map.ofList)
 
-/// Die übernommenen Monate als "YYYY-MM-01": jeder Monats-Stream mit einem `BudgetTakenOverFromYnab`, in einer
-/// Abfrage über `events` (budgeting-dkjc5). Gelesen wird nur `stream_id`, keine Payload.
-let internal queryTakenOverMonths (conn: SqliteConnection) : Result<Set<string>, string> =
-    conn.Query<string>(
-        """SELECT DISTINCT stream_id FROM events
-           WHERE context = @context AND event_type = @event_type""",
-        {| context = Context; event_type = EventTypes.takenOver |}
-    )
-    |> Seq.choose monthOfMonthStream
-    |> Seq.map monthKeyOfId
-    |> Set.ofSeq
-    |> Ok
-
 /// Die Monate nach "YYYY-MM-01" `month` mit mindestens einem Ereignis im Monats-Stream, mit oder ohne Übernahme aus YNAB
 /// (budgeting-wjcqg), aufsteigend als "YYYY-MM-01". Eine Abfrage über `events`, gelesen wird nur `stream_id`: Die
 /// Stream-Id `budgeting:month:<YYYY-MM>` sortiert als Text wie der Monat. Die obere Grenze `budgeting:month;` hält die
@@ -1658,75 +1502,6 @@ let internal queryMonthsWithEventsAfter (conn: SqliteConnection) (month: string)
         |> Seq.map monthKeyOfId
         |> List.ofSeq
         |> Ok
-
-/// Liegt im Monats-Stream zu "YYYY-MM-01" schon ein `BudgetTakenOverFromYnab`? Eine gezielte Abfrage über
-/// `events`, ohne Payload: ein nicht dekodierbares Ereignis im selben Stream stört die Antwort nicht.
-let internal queryMonthTakenOver (conn: SqliteConnection) (monthKey: string) : Result<bool, string> =
-    match monthIdOf monthKey with
-    | Error message -> Error message
-    | Ok monthId ->
-        conn.ExecuteScalar<int64>(
-            """SELECT EXISTS (
-                   SELECT 1 FROM events
-                   WHERE context = @context AND stream_id = @stream_id AND event_type = @event_type)""",
-            {| context = Context
-               stream_id = streamIdOf (MonthStream monthId)
-               event_type = EventTypes.takenOver |}
-        )
-        |> (=) 1L
-        |> Ok
-
-/// Die Meldung, wenn sich die übernommenen Monate nicht lesen lassen.
-[<Literal>]
-let TakenOverMonthsUnreadableText = "Übernommene Monate nicht lesbar"
-
-/// `queryTakenOverMonths` über `connect`.
-let loadTakenOverMonthsWith (connect: unit -> SqliteConnection) : Async<Result<Set<string>, string>> =
-    readWith connect "Übernommene Monate lesen" TakenOverMonthsUnreadableText queryTakenOverMonths
-
-/// `queryTakenOverMonths` auf der Datenbank der Anwendung.
-let loadTakenOverMonths () : Async<Result<Set<string>, string>> =
-    loadTakenOverMonthsWith Core.getConnection
-
-/// Hält eine Beobachtung fest (budgeting-m5pqn, ADR 0101 Punkt 5): Übernahme und Beobachtungen ohne Befehls-Id am
-/// Monats-Stream und den YNAB-Stand des Monats, in einer Transaktion. Scheitert eins, steht keins. Eine leere
-/// Ereignisliste schreibt nur den Stand.
-let internal recordObservationOn
-    (conn: SqliteConnection)
-    (at: DateTime)
-    (monthKey: string)
-    (events: BudgetEvent list)
-    (snapshot: YnabMonthSnapshot)
-    : unit =
-    if conn.State <> Data.ConnectionState.Open then
-        conn.Open()
-    let _, stream = monthStreamOrFail monthKey
-    let aggregate, id = streamParts stream
-    use tx = conn.BeginTransaction()
-    if not (List.isEmpty events) then
-        let request : EventStore.AppendRequest =
-            { Context = Context
-              CommandId = None
-              Streams =
-                [ { Aggregate = aggregate
-                    Id = id
-                    Events = events |> List.map (fun e -> toNewEvent at e) } ] }
-        match EventStore.appendOn conn tx request EventStore.noReadModels with
-        | EventStore.Appended _ -> ()
-        | EventStore.CommandAlreadyProcessed _ -> failwith "Ein Anhängen ohne Befehls-Id kann nicht schon festgehalten sein"
-    writeYnabMonthSnapshotOn conn tx snapshot
-    tx.Commit()
-
-/// `recordWriteBackOn` über `connect`.
-let recordWriteBackWith (connect: unit -> SqliteConnection) (m: Movement) (at: DateTime) (outcome: WriteBackOutcome) : Async<unit> =
-    async {
-        use conn = connect ()
-        recordWriteBackOn conn m at outcome
-    }
-
-/// `recordWriteBackOn` auf der Datenbank der Anwendung.
-let recordWriteBack (m: Movement) (at: DateTime) (outcome: WriteBackOutcome) : Async<unit> =
-    recordWriteBackWith Core.getConnection m at outcome
 
 /// Hält ein Pause-Ereignis im Monats-Stream fest. Liefert seine `event_id`. Das Ereignis trägt die
 /// Befehls-Id; ist sie schon festgehalten, entsteht nichts.
@@ -1788,205 +1563,9 @@ let internal recordTargetChangeOn
     | Recorded recorded -> Recorded (List.exactlyOne recorded).EventId
     | CommandAlreadyProcessed (id, firstPosition) -> CommandAlreadyProcessed (id, firstPosition)
 
-/// Hält ein Ergebnis des Schreibens nach YNAB (`TargetWrittenToYnab`, `TargetWriteToYnabFailed`) im Target-Stream
-/// fest, ohne Befehls-Id (ADR 0084 Punkt 8: das Senden bekommt keine).
-let internal recordTargetWriteOn (conn: SqliteConnection) (at: DateTime) (categoryId: Guid) (event: BudgetEvent) : unit =
-    match appendCommandOn conn None (TargetStream categoryId) [ at, event ] with
-    | Recorded _ -> ()
-    | CommandAlreadyProcessed _ -> failwith "Ein Ergebnis ohne Befehls-Id kann nicht schon festgehalten sein"
-
-/// Hält die Übernahme der Targets fest (ADR 0084 Punkt 5): je Kategorie ein Ereignis in ihrem Target-Stream, alle
-/// in einer Transaktion. Eine leere Liste hängt nichts an.
-let internal appendTargetTakeoverOn (conn: SqliteConnection) (at: DateTime) (events: (Guid * BudgetEvent) list) : unit =
-    if not (List.isEmpty events) then
-        if conn.State <> Data.ConnectionState.Open then
-            conn.Open()
-        let request : EventStore.AppendRequest =
-            { Context = Context
-              CommandId = None
-              Streams =
-                events
-                |> List.map (fun (categoryId, event) ->
-                    let aggregate, id = streamParts (TargetStream categoryId)
-                    { Aggregate = aggregate
-                      Id = id
-                      Events = [ toNewEvent at event ] }) }
-        use tx = conn.BeginTransaction()
-        match EventStore.appendOn conn tx request EventStore.noReadModels with
-        | EventStore.Appended _ -> tx.Commit()
-        | EventStore.CommandAlreadyProcessed _ -> failwith "Eine Übernahme ohne Befehls-Id kann nicht schon festgehalten sein"
-
 // ============================================
 // YNAB-Referenz und Vergleich von Vortrag und Zu verteilen (budgeting-r6c4t, ADR 0107 Punkt 3)
 // ============================================
-
-/// Hält die Referenz fest und ersetzt die bisherige ganz, in einer Transaktion. Goal und Gruppe hält sie nicht, der
-/// Rücktest braucht sie nicht.
-let holdYnabReferenceOn (conn: SqliteConnection) (reference: YnabReference) : unit =
-    if conn.State <> Data.ConnectionState.Open then
-        conn.Open()
-    use tx = conn.BeginTransaction()
-    conn.Execute("DELETE FROM ynab_reference_month_categories", transaction = tx) |> ignore
-    conn.Execute("DELETE FROM ynab_reference_month", transaction = tx) |> ignore
-    conn.Execute("DELETE FROM ynab_reference_chain_end", transaction = tx) |> ignore
-    reference.ChainEnd
-    |> Option.iter (fun chainEnd ->
-        conn.Execute("INSERT INTO ynab_reference_chain_end (id, chain_end) VALUES (1, @chainEnd)", {| chainEnd = chainEnd |}, tx)
-        |> ignore)
-    let at = timestampText reference.FetchedAt
-    for month in reference.Months do
-        conn.Execute(
-            "INSERT INTO ynab_reference_month (month, to_be_budgeted, fetched_at) VALUES (@month, @tbb, @at)",
-            {| month = month.Month; tbb = toMilliunits month.ToBeBudgeted; at = at |},
-            tx
-        )
-        |> ignore
-        for c in month.Categories do
-            conn.Execute(
-                """INSERT INTO ynab_reference_month_categories
-                       (month, category_id, name, group_name, assigned, activity, available, hidden, deleted, is_internal)
-                   VALUES (@month, @id, @name, @groupName, @assigned, @activity, @available, @hidden, @deleted, @isInternal)""",
-                {| month = month.Month
-                   id = string c.Id
-                   name = c.Name
-                   groupName = c.GroupName
-                   assigned = toMilliunits c.Assigned
-                   activity = toMilliunits c.Activity
-                   available = toMilliunits c.Available
-                   hidden = (if c.Hidden then 1L else 0L)
-                   deleted = (if c.Deleted then 1L else 0L)
-                   isInternal = (if c.Internal then 1L else 0L) |},
-                tx
-            )
-            |> ignore
-    tx.Commit()
-
-[<CLIMutable>]
-type private ReferenceMonthRow = { month: string; to_be_budgeted: int64; fetched_at: string }
-
-[<CLIMutable>]
-type private ReferenceCategoryRow = {
-    month: string
-    category_id: string
-    name: string
-    group_name: string
-    assigned: int64
-    activity: int64
-    available: int64
-    hidden: int64
-    deleted: int64
-    is_internal: int64
-}
-
-/// Die gehaltene Referenz, ohne `None`. Die Monate aufsteigend, der Zeitpunkt ist der älteste Lesezeitpunkt. Ohne
-/// festgehaltenes Kettenende (Referenz von vor budgeting-f9m2x) ist `ChainEnd` `None`.
-let loadYnabReferenceOn (conn: SqliteConnection) : YnabReference option =
-    match conn.Query<ReferenceMonthRow>("SELECT month, to_be_budgeted, fetched_at FROM ynab_reference_month ORDER BY month") |> List.ofSeq with
-    | [] -> None
-    | months ->
-        let categories =
-            conn.Query<ReferenceCategoryRow>(
-                """SELECT month, category_id, name, group_name, assigned, activity, available, hidden, deleted, is_internal
-                   FROM ynab_reference_month_categories ORDER BY month, rowid"""
-            )
-            |> List.ofSeq
-            |> List.groupBy (fun r -> r.month)
-            |> Map.ofList
-        let monthOf (r: ReferenceMonthRow) : YnabMonth =
-            { Month = r.month
-              ToBeBudgeted = euroOfMilliunits r.to_be_budgeted
-              Categories =
-                categories
-                |> Map.tryFind r.month
-                |> Option.defaultValue []
-                |> List.map (fun c ->
-                    { Id = Guid.Parse c.category_id
-                      Name = c.name
-                      GroupName = c.group_name
-                      GroupId = None
-                      Assigned = euroOfMilliunits c.assigned
-                      Activity = euroOfMilliunits c.activity
-                      Available = euroOfMilliunits c.available
-                      Target = None
-                      Hidden = c.hidden <> 0L
-                      Deleted = c.deleted <> 0L
-                      Internal = c.is_internal <> 0L }) }
-        let chainEnd = conn.Query<string>("SELECT chain_end FROM ynab_reference_chain_end WHERE id = 1") |> Seq.tryHead
-        Some
-            { Months = months |> List.map monthOf
-              FetchedAt = months |> List.map (fun r -> timestampOf r.fetched_at) |> List.min
-              ChainEnd = chainEnd }
-
-let private comparisonKeyText (key: ComparisonKey) : string =
-    match key with
-    | ComparisonKey.Category id -> string id
-    | ComparisonKey.ToBeBudgeted -> "to-be-budgeted"
-    | ComparisonKey.ControlSum -> "control-sum"
-
-let private causeText (cause: ComparisonCause) : string =
-    match cause with
-    | ComparisonCause.Equal -> "gleich"
-    | ComparisonCause.Rounding -> "Rundung"
-    | ComparisonCause.Unexplained -> "abweichend"
-    | ComparisonCause.NotComputed reason -> $"nicht gerechnet: {reason}"
-    | ComparisonCause.InternalWithActivity -> "interne Kategorie mit Aktivität, nicht gezählt"
-    | ComparisonCause.MissingInYnab -> "fehlt in YNAB"
-    | ComparisonCause.OpenWriteBack -> "offene Rückschreibung"
-    | ComparisonCause.NotYetInYnab -> "noch nicht in YNAB"
-    | ComparisonCause.CategoryUnknown -> "Kategorie unbekannt"
-
-/// Die Zerlegung als Text, je Teil „Name=Milliunits“, getrennt durch „; “.
-let private breakdownText (parts: (string * int64) list) : string =
-    parts |> List.map (fun (name, value) -> $"{name}={value}") |> String.concat "; "
-
-/// Ersetzt die Vergleichszeilen eines Monats und einer Art ganz, in einer Transaktion.
-let replaceBalanceComparisonsOn
-    (conn: SqliteConnection)
-    (month: string)
-    (kind: string)
-    (rows: BalanceComparison list)
-    (comparedAt: DateTime)
-    : unit =
-    if conn.State <> Data.ConnectionState.Open then
-        conn.Open()
-    use tx = conn.BeginTransaction()
-    conn.Execute(
-        "DELETE FROM budget_balance_comparisons WHERE month = @month AND kind = @kind",
-        {| month = month; kind = kind |},
-        tx
-    )
-    |> ignore
-    for r in rows do
-        conn.Execute(
-            """INSERT INTO budget_balance_comparisons (month, key, kind, value_bb, value_ynab, breakdown, cause, compared_at)
-               VALUES (@month, @key, @kind, @bb, @ynab, @breakdown, @cause, @at)""",
-            {| month = month
-               key = comparisonKeyText r.Key
-               kind = kind
-               bb = Option.toNullable r.Bb
-               ynab = Option.toNullable r.Ynab
-               breakdown = breakdownText r.Breakdown
-               cause = causeText r.Cause
-               at = timestampText comparedAt |},
-            tx
-        )
-        |> ignore
-    tx.Commit()
-
-[<Literal>]
-let YnabReferenceUnreadableText = "YNAB-Referenz nicht lesbar"
-
-[<Literal>]
-let YnabReferenceNotHeldText = "YNAB-Referenz nicht festgehalten"
-
-[<Literal>]
-let BalanceComparisonsNotHeldText = "Vergleich von Vortrag und Zu verteilen nicht festgehalten"
-
-let loadYnabReferenceWith (connect: unit -> SqliteConnection) () : Async<Result<YnabReference option, string>> =
-    onConnection connect "YNAB-Referenz lesen" YnabReferenceUnreadableText loadYnabReferenceOn
-
-let holdYnabReferenceWith (connect: unit -> SqliteConnection) (reference: YnabReference) : Async<Result<unit, string>> =
-    onConnection connect "YNAB-Referenz festhalten" YnabReferenceNotHeldText (fun conn -> holdYnabReferenceOn conn reference)
 
 [<Literal>]
 let MonthEventsUnreadableText = "Ereignisse der Monate nicht lesbar"
@@ -1994,16 +1573,6 @@ let MonthEventsUnreadableText = "Ereignisse der Monate nicht lesbar"
 /// `loadMonthsEventsOn` über `connect`, für das Soll des Ketten-Rücktests (budgeting-f9m2x).
 let loadMonthsEventsWith (connect: unit -> SqliteConnection) (monthKeys: string list) : Async<Result<Map<string, (Guid * BudgetEvent) list>, string>> =
     readWith connect "Ereignisse der Monate lesen" MonthEventsUnreadableText (fun conn -> loadMonthsEventsOn conn monthKeys)
-
-let replaceBalanceComparisonsWith
-    (connect: unit -> SqliteConnection)
-    (month: string)
-    (kind: string)
-    (rows: BalanceComparison list)
-    (comparedAt: DateTime)
-    : Async<Result<unit, string>> =
-    onConnection connect "Vergleich von Vortrag und Zu verteilen festhalten" BalanceComparisonsNotHeldText (fun conn ->
-        replaceBalanceComparisonsOn conn month kind rows comparedAt)
 
 // ============================================
 // Anker aus YNABs Vormonat (budgeting-j5v7a, ADR 0107 Punkt 4)
@@ -2024,14 +1593,6 @@ let private anchorsOf (events: RecordedBudgetEvent list) : (RecordedBudgetEvent 
         match e.Event with
         | BudgetEvent.BudgetAnchoredFromYnab anchor -> Some (e, anchor)
         | _ -> None)
-
-/// Der jüngste Anker des Monats "YYYY-MM-01" (höchste `stream_version` in seinem Stream), `None` ohne Anker.
-let internal queryLatestAnchorOfMonthOn (conn: SqliteConnection) (month: string) : Result<BudgetAnchor option, string> =
-    match monthIdOf month with
-    | Error message -> Error message
-    | Ok monthId ->
-        loadBudgetEventsOn conn (InStream (streamIdOf (AnchorStream monthId)))
-        |> Result.map (anchorsOf >> List.tryLast >> Option.map snd)
 
 /// Der Anker, der gilt (ADR 0107 Punkt 4): der jüngste Anker des jüngsten Monats. `None` ohne Anker.
 /// Läuft bei jedem Lesen der Budget-Seite, darum nur der Stream des jüngsten Ankermonats: Die Stream-Id
@@ -2054,20 +1615,22 @@ let internal queryLatestAnchorOn (conn: SqliteConnection) : Result<BudgetAnchor 
 [<Literal>]
 let AnchorUnreadableText = "Anker aus YNAB nicht lesbar"
 
-[<Literal>]
-let AnchorNotHeldText = "Anker aus YNAB nicht festgehalten"
-
-/// `queryLatestAnchorOfMonthOn` über `connect`.
-let loadLatestAnchorOfMonthWith (connect: unit -> SqliteConnection) (month: string) : Async<Result<BudgetAnchor option, string>> =
-    readWith connect "Anker des Monats lesen" AnchorUnreadableText (fun conn -> queryLatestAnchorOfMonthOn conn month)
-
 /// `queryLatestAnchorOn` über `connect`.
 let loadLatestAnchorWith (connect: unit -> SqliteConnection) () : Async<Result<BudgetAnchor option, string>> =
     readWith connect "Geltenden Anker lesen" AnchorUnreadableText queryLatestAnchorOn
 
-/// `appendAnchorOn` über `connect`.
-let appendAnchorWith (connect: unit -> SqliteConnection) (anchor: BudgetAnchor) : Async<Result<unit, string>> =
-    onConnection connect "Anker festhalten" AnchorNotHeldText (fun conn -> appendAnchorOn conn anchor)
+/// Die übernommenen Monate als "YYYY-MM-01": jeder Monats-Stream mit einem gespeicherten `BudgetTakenOverFromYnab`, in
+/// einer Abfrage über `events` (budgeting-dkjc5). Gelesen wird nur `stream_id`, keine Payload.
+let internal queryTakenOverMonths (conn: SqliteConnection) : Result<Set<string>, string> =
+    conn.Query<string>(
+        """SELECT DISTINCT stream_id FROM events
+           WHERE context = @context AND event_type = @event_type""",
+        {| context = Context; event_type = EventTypes.takenOver |}
+    )
+    |> Seq.choose monthOfMonthStream
+    |> Seq.map monthKeyOfId
+    |> Set.ofSeq
+    |> Ok
 
 /// `queryTakenOverMonths` und `loadMonthsEventsOn` in einem: die Ereignisse aller übernommenen Monate bis
 /// einschließlich "YYYY-MM-01" `month`, für das Soll der Bezugssummen eines Ankers.

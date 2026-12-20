@@ -60,8 +60,6 @@ async function mockApp(page) {
   await page.route("**/api/FactsheetApi/getFactsheetOverview", (r) =>
     json(r, { Ok: { Factsheets: [], CategoriesWithoutFactsheet: [], NoFactsheetNeeded: [] } })
   );
-  // budgeting-ffjk9: das stille Nachziehen nach jedem gelesenen Monat (Budget-Seite und Übersicht).
-  await page.route("**/api/BudgetApi/syncBudgetMonth", (r) => json(r, { Ok: "MonthUnchanged" }));
   await page.route("**/api/BudgetApi/getTargetCheck", (r) => json(r, { Ok: { Month: "2026-11-01", Today: "2026-11-06", Categories: [] } }));
   await page.route("**/api/BookingSettingsApi/getCategories", (r) =>
     json(r, { Ok: [...buildCategoriesFixture(), { Id: { YnabCategoryId: guid(2) }, Name: LONG_CATEGORY, GroupName: "Alltag", Available: eur(12345.67), Hidden: false }] })
@@ -107,15 +105,13 @@ const category = (n, name, assigned, activity, available, extra = {}) => ({
   Underfunded: null,
   Target: null,
   Pause: null,
-  OpenWriteBack: null,
-  CarryoverInYnab: null, ActivityInYnab: null,
   ...extra,
 });
 
 const budgetMonth = (key) => ({
   Month: key,
   ToBeBudgeted: eur(-12345.67),
-  CopiedAt: null, ToBeBudgetedInYnab: null, MonthOverspent: null, PreviousMonthOverspent: null, MonthOverspentParts: null, PreviousMonthOverspentParts: null,
+  CopiedAt: null, MonthOverspent: null, PreviousMonthOverspent: null, MonthOverspentParts: null, PreviousMonthOverspentParts: null,
   Groups: [
     {
       Name: "Alltag",
@@ -125,8 +121,7 @@ const budgetMonth = (key) => ({
           Target: { Goal: eur(12160), Rhythm: { Months: 11 }, Kind: "Need", Date: null, NeedsWholeAmount: true, Day: null, CreatedIn: null },
           Underfunded: eur(12160),
         }),
-        // budgeting-dgrp7: die Markierung "noch nicht in YNAB" neben vierstelligen Beträgen.
-        category(3, "Kleidung", 1600, 0, 1600, { Target: monthly(1600), Underfunded: eur(0), OpenWriteBack: guid(77) }),
+        category(3, "Kleidung", 1600, 0, 1600, { Target: monthly(1600), Underfunded: eur(0) }),
         category(4, "Reise", 0, 0, 0, { Target: monthly(1600), Underfunded: eur(1600), Pause: "PausedInBb" }),
         category(5, "Urlaub", 0, 0, 0),
       ],
@@ -242,14 +237,12 @@ const budgetHistory = [
 
 const emptyReport = (key) => ({ ApplicationId: guid(9), Month: key, Lines: [], ActualToBeBudgeted: null });
 
-// budgeting-mz7gg: YNABs Werte aus dem YNAB-Stand weichen von BBs ab, bei Zu verteilen und beim Vortrag von Essen.
 // budgeting-xq9zb: BBs Zu verteilen fünfstellig über 0, damit der grüne Block mit „Verteilen“ steht.
 const budgetMonthByBb = (key) => {
   const month = budgetMonth(key);
   return {
     ...month,
     ToBeBudgeted: eur(12345.67),
-    ToBeBudgetedInYnab: eur(-12000),
     // budgeting-v7r2k: Überziehung im laufenden Monat und im Vormonat, beide Zeilen unter „Zu verteilen“, je mit
     // fünfstelligem Betrag für den längsten Text. Der Monatsname folgt dem laufenden Monat (CURRENT, November), den
     // teilen alle Zustände; „Dezember“ ist nur ein Zeichen kürzer als „September“.
@@ -270,7 +263,6 @@ const budgetMonthByBb = (key) => {
       UncategorizedCount: 1,
       Categories: [{ Id: guid(1), Name: "Essen", Amount: eur(-3456.78), Place: "OverspentListed" }],
     },
-    Groups: month.Groups.map((g) => ({ ...g, Categories: g.Categories.map((c) => (c.Id === guid(1) ? { ...c, CarryoverInYnab: eur(0) } : c)) })),
   };
 };
 async function mockBudgetByBb(page) {
@@ -1167,7 +1159,7 @@ export const STATES = [
       reach: (page) => page.locator('.bottom-sheet.fixed-height.active [data-testid="balance-row"] input').first(),
     },
   },
-  // budgeting-q8m4z: Teilfehler, je gescheiterte Zeile der Grund und einmal „Erneut senden“, der Knopf bleibt im Bild.
+  // budgeting-q8m4z: Teilfehler, je gescheiterte Zeile der Grund, der Knopf bleibt im Bild.
   {
     name: "budget-ausgleichen-teilfehler",
     route: "/budget",
@@ -1175,7 +1167,7 @@ export const STATES = [
     mock: mockBudgetBalance(
       balanceReport([
         balanceLine(3, "Kleidung", 100, "Written"),
-        balanceLine(2, LONG_CATEGORY, 10, { Failed: "YNAB hat zu viele Anfragen gemeldet (429), später erneut senden" }),
+        balanceLine(2, LONG_CATEGORY, 10, { Failed: "Der Monat war beim Schreiben nicht lesbar, bitte später noch einmal zurücknehmen" }),
       ])
     ),
     open: async (page, { mobile }) => {
@@ -1183,7 +1175,7 @@ export const STATES = [
       await balanceField(page, mobile, "Kleidung").fill("100");
       await balanceField(page, mobile, LONG_CATEGORY).fill("10");
       await balanceSubmit(page).click();
-      await page.locator('[data-testid="balance-retry"]:visible').waitFor();
+      await page.locator('[data-testid="balance-partial"]:visible').waitFor();
       // Regression Design-Review budgeting-q8m4z: nur die grüne Kopfzeile war eine Live-Region, die gescheiterten Zeilen
       // wurden nicht vorgelesen. Der ganze Block ist eine Live-Region, ohne zweite darin (sonst doppelte Ansage).
       const live = await page.locator('[data-testid="balance-partial"]:visible').evaluate((block) => ({
@@ -1212,11 +1204,10 @@ export const STATES = [
       reach: (page) => page.locator('.bottom-sheet.active [data-testid="assign-field"] input, .bottom-sheet.active [data-testid="assign-available-after"]'),
     },
   },
-  // budgeting-mz7gg: YNABs Zu verteilen weicht ab, unter dem Block Zu verteilen steht „YNAB: x“. Der Kopf bleibt eine
-  // Zeile, der Hinweis wird nicht abgeschnitten (budgeting-q8m4z, bis infrastructure-s4w7k der Zustand
-  // `budget-kopf-minus-gross`). budgeting-xq9zb: ein positives fünfstelliges Zu verteilen, der grüne Block mit
-  // „Verteilen“; am Handy als eigene Zeile unter dem Kopf, ab 1024 px mit dem Kopf in einer Zeile. budgeting-v7r2k:
-  // darunter die zwei Zeilen zur Überziehung (Vormonat, offene Überziehung) über „YNAB: x“. budgeting-hv4t8: statt der
+  // Der Kopf bleibt eine Zeile (budgeting-q8m4z, bis infrastructure-s4w7k der Zustand `budget-kopf-minus-gross`).
+  // budgeting-xq9zb: ein positives fünfstelliges Zu verteilen, der grüne Block mit „Verteilen“; am Handy als eigene Zeile
+  // unter dem Kopf, ab 1024 px mit dem Kopf in einer Zeile. budgeting-v7r2k: darunter die zwei Zeilen zur Überziehung
+  // (Vormonat, offene Überziehung). budgeting-hv4t8: statt der
   // Zeilen der Knopf zur Überziehung neben dem Block (unter 1440 px in einer zweiten Zeile, am Handy unter dem Block)
   // mit offener Erklärung: am PC das Popover, am Handy das Sheet, beide Abschnitte (offen und Abzug aus dem Vormonat) mit
   // ohne Kategorie, ausgeblendeter, gelöschter und Kategorie der Liste.
@@ -1232,7 +1223,6 @@ export const STATES = [
     open: async (page) => {
       await openBudget(page);
       await page.locator('[data-testid="budget-distribute"]:visible').waitFor();
-      await page.locator('[data-testid="budget-to-be-budgeted-in-ynab"]:visible').waitFor();
       await page.locator('[data-testid="budget-overspent"]:visible').click();
       await page.locator('[data-testid="budget-explanation"]:visible').waitFor();
       await page.locator('[data-testid="explanation-go-to-month"]:visible').waitFor();

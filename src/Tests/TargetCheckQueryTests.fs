@@ -127,14 +127,13 @@ let ledgerTests =
             initialize ()
             let category = ynabCategory "Kategorie C P2zr6"
             booked (catRef category.Id category.Name) (utc 2026 10 3) -12m
-            let port =
-                let ynab : Server.Budgeting.CommandHandlers.YnabPort =
-                    { FetchMonth = fun month -> async { return Ok (monthWith [ category ] month) }
-                      SetAssigned = fun _ _ _ -> async { return failwith "Targets prüfen schreibt nicht" }
-                      WriteGoal = (fun _ _ -> async { return Ok () })
-                      FetchCategoryGoals = fun () -> async { return Ok [] } }
-                { Server.Budgeting.QueryHandlers.liveTargetCheckPort ynab (fun () -> DateTime(2026, 11, 5, 8, 0, 0, DateTimeKind.Utc)) (fun () -> "2026-11-01") with
-                    LoadLastTargetChanges = fun () -> async { return Ok Map.empty } }
+            // Die Kassenbuch-Quellen wie in `bbTargetCheckPortWith`, Monat und Targets als Fake.
+            let port : Server.Budgeting.QueryHandlers.TargetCheckPort =
+                { FetchMonth = fun month -> async { return Ok (monthWith [ category ] month) }
+                  LoadTargets = fun _ -> async { return Ok Map.empty }
+                  LoadMonthlyActivity = Ledger.QueryHandlers.getMonthlyActivityByCategory
+                  LoadFirstBookingDays = Ledger.QueryHandlers.getFirstBookingDayByCategory
+                  LoadLastTargetChanges = fun () -> async { return Ok Map.empty } }
             match Server.Budgeting.QueryHandlers.targetCheck port today |> run with
             | Error message -> failtest message
             | Ok data ->
@@ -352,7 +351,9 @@ let private probe (categories: YnabMonthCategory list) : Probe =
                     firstCalls.Add ids
                     return Map.empty
                 }
-          LoadTargets = fun raw -> async { return Ok (BudgetEventsFixture.ynabTargets raw) }
+          // Das Target der Kategorie im Monat gilt als BBs Regel.
+          LoadTargets =
+            fun raw -> async { return Ok (raw.Categories |> List.choose (fun c -> c.Target |> Option.map (fun t -> c.Id, t)) |> Map.ofList) }
           LoadLastTargetChanges = fun () -> async { return Ok Map.empty } }
       ActivityCalls = calls
       FirstBookingCalls = firstCalls }
@@ -423,25 +424,14 @@ let handlerTests =
             use _ = anchor
             BudgetEventsFixture.appendUnknown anchor (Budgeting.Events.MonthStream "2093-04")
             let p = probe [ ynabCategory "Lebensmittel" ]
-            let read =
-                Server.Budgeting.QueryHandlers.budgetMonthWith
-                    connect
-                    { FetchMonth = p.Port.FetchMonth
-                      SetAssigned = fun _ _ _ -> async { return failwith "kein Schreiben" }
-                      WriteGoal = (fun _ _ -> async { return Ok () })
-                      FetchCategoryGoals = fun () -> async { return Ok [] } }
-                    (DateTime(2093, 4, 15, 8, 0, 0, DateTimeKind.Utc))
-                    "2093-04-01"
-                    monthKey
-            Expect.equal
-                (read |> run |> Result.isError)
-                true
-                "Gegenprobe: mit Pausen scheitert der Monat"
+            Expect.isError
+                (Budgeting.Persistence.loadPausedCategoriesWith connect monthKey |> run)
+                "Gegenprobe: die Pausen des Monats sind nicht lesbar"
             match Server.Budgeting.QueryHandlers.targetCheck p.Port (DateOnly(2093, 4, 15)) |> run with
             | Error message -> failtest message
             | Ok data -> Expect.equal (data.Categories |> List.map (fun c -> c.Name)) [ "Lebensmittel" ] "geprüft wie sonst"
 
-        testCase "Lesefehler im Kassenbuch, bei den Target-Änderungen und bei YNAB kommen als Error mit Text" <| fun () ->
+        testCase "Lesefehler im Kassenbuch, bei den Target-Änderungen und beim Monat kommen als Error mit Text" <| fun () ->
             let p = probe [ ynabCategory "Lebensmittel" ]
             let check port = Server.Budgeting.QueryHandlers.targetCheck port today |> run
             Expect.equal
@@ -461,9 +451,9 @@ let handlerTests =
                 (Error Budgeting.Persistence.TargetChangesUnreadableText)
                 "Target-Änderungen melden"
             Expect.equal
-                (check { p.Port with FetchMonth = fun _ -> async { return Error (YnabError.RateLimitExceeded 30) } })
-                (Error (ynabErrorText (YnabError.RateLimitExceeded 30)))
-                "YNAB mit seinem Text"
+                (check { p.Port with FetchMonth = fun _ -> async { return Error (YnabError.LocalReadFailed Server.Budgeting.QueryHandlers.BbMonthUnreadableText) } })
+                (Error (ynabErrorText (YnabError.LocalReadFailed Server.Budgeting.QueryHandlers.BbMonthUnreadableText)))
+                "Monat mit seinem Text"
     ]
 
 [<Tests>]
@@ -473,7 +463,9 @@ let endpointTests =
     // parallel zum Rest (`TestGroups.InMemoryDb`).
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Targets prüfen: Endpoint" [
-        testCase "getTargetCheck liest den Monat über den YNAB-Port, die Ausgaben aus dem Kassenbuch und den Berliner Tag" <| fun () ->
+        // Der Monat ist ein gespeicherter YNAB-Stand in der Datenbank der Anwendung (dort steht kein Anker), so liest
+        // `bbTargetCheckPort` ihn über `bbMonthOrStandWith`.
+        testCase "getTargetCheck liest den Monat aus BBs Datenbank, die Ausgaben aus dem Kassenbuch und den Berliner Tag" <| fun () ->
             initialize ()
             let category = ynabCategory "Kategorie E P2zr6"
             booked (catRef category.Id category.Name) (utc 2026 10 3) -12m
@@ -485,17 +477,20 @@ let endpointTests =
                 category.Id
                 (Budgeting.Events.BudgetEvent.TargetSet { Rule = rule; EffectiveFrom = "2026-08" })
             |> ignore
-            let fetched = ResizeArray<string>()
-            let ynab : Server.Budgeting.CommandHandlers.YnabPort =
-                { FetchMonth = fun month -> async { fetched.Add month; return Ok (monthWith [ category ] month) }
-                  SetAssigned = fun _ _ _ -> async { return failwith "Targets prüfen schreibt nicht" }
-                  WriteGoal = (fun _ _ -> async { return Ok () })
-                  FetchCategoryGoals = fun () -> async { return Ok [] } }
+            do
+                use conn = global.Persistence.getConnection ()
+                if conn.State <> Data.ConnectionState.Open then conn.Open()
+                use tx = conn.BeginTransaction()
+                Budgeting.Persistence.writeYnabMonthSnapshotOn
+                    conn
+                    tx
+                    ({ Raw = monthWith [ category ] "2026-11-01"
+                       FetchedAt = DateTime(2026, 10, 31, 8, 0, 0, DateTimeKind.Utc)
+                       Validity = Server.Budgeting.Domain.SnapshotValidity.Current } : Server.Budgeting.Domain.YnabMonthSnapshot)
+                tx.Commit()
             let api =
                 Server.Api.budgetApiWith
-                    (fun key -> async { return if key = Server.YnabTarget.WithoutYnabSettingKey then None else Some "eingerichtet" })
-                    (fun _ _ -> ynab)
-                    (fun _ _ -> failwith "kein Rahmen")
+                    (fun _ -> failwith "Targets prüfen plant keinen Befehl")
                     // 23:30 UTC am 31.10. ist in Berlin schon der 01.11.
                     (fun () -> DateTime(2026, 10, 31, 23, 30, 0, DateTimeKind.Utc))
                     (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
@@ -503,11 +498,10 @@ let endpointTests =
             | Error message -> failtest message
             | Ok data ->
                 Expect.equal (data.Month, data.Today) ("2026-11-01", "2026-11-01") "Berliner Tag"
-                Expect.equal (List.ofSeq fetched) [ "2026-11-01" ] "ein YNAB-Lesen des laufenden Monats"
                 let only = data.Categories |> List.exactlyOne
                 Expect.equal (List.last only.Spending) { Month = "2026-10-01"; Activity = eur -12m } "Ausgaben aus dem Kassenbuch"
                 Expect.equal only.LastChange (Some (TargetSetOn "2026-08-10")) "letzte Änderung aus events"
                 Expect.equal only.FirstBooking (Some "2026-10-03") "erste Buchung aus dem Kassenbuch"
-                // YNAB zeigt kein Goal: das Target kommt aus BBs Regeln (Anschluss `liveTargetCheckPort.LoadTargets`).
+                // Der Stand trägt kein Goal: das Target kommt aus BBs Regeln (Anschluss `bbTargetCheckPortWith.LoadTargets`).
                 Expect.equal only.Target (Some rule) "BBs Regel"
     ]

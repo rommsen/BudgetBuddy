@@ -384,9 +384,6 @@ type ToastActionKind =
     /// "Rückgängig" nach "Ist doppelt, verwerfen" im Durchgehen (ledger-v6s7c): die Buchung wartet
     /// wieder, ihre Duplikat-Karte steht wieder da.
     | UndoDiscardDuplicate of entryId: Guid
-    /// "Erneut senden" nach einer teilweise gescheiterten Verschiebung (budgeting-afd8h):
-    /// die Anwendungs-Id kommt aus dem Bericht des Servers.
-    | RetryBudgetMove of applicationId: string
     /// „Erneut“ nach „Nicht nachgeladen“ im Kassenbuch (ledger-gwr9j): lädt die nächste Seite.
     | RetryLoadMoreEntries
     /// „Erneut“ nach „Liste nicht aktualisiert“ im Kassenbuch (ledger-gwr9j): lädt die Liste im Hintergrund nach.
@@ -424,7 +421,7 @@ type FeedbackMessage = {
     Action: string
     /// Untere Zeile, Name oder Grund.
     Detail: string option
-    /// „Rückgängig“, „Erneut senden“, „Neu laden“.
+    /// „Rückgängig“, „Erneut“, „Neu laden“.
     Act: ToastAction option
     /// Gruppe und Zahl der zusammengefassten Aktionen.
     Group: (FeedbackGroup * int) option

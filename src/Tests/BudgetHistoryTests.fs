@@ -160,7 +160,7 @@ let private category assigned activity available : BudgetCategory =
       Available = eur available
       Underfunded = None
       Target = None
-      Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverInYnab = None; ActivityInYnab = None }
+      Pause = None; Deactivated = None }
 
 [<Tests>]
 let buildupTests =
@@ -168,7 +168,7 @@ let buildupTests =
         testCase "Vortrag ist Verfügbar minus Zugewiesen minus Aktivität" <| fun () ->
             let buildup = availableBuildup (category 92.3m -92.3m 15.1m)
             Expect.equal buildup.CarryOver (eur 15.1m) "Vortrag"
-            Expect.equal (buildup.Assigned, buildup.Activity, buildup.Available) (eur 92.3m, eur -92.3m, eur 15.1m) "YNABs Werte"
+            Expect.equal (buildup.Assigned, buildup.Activity, buildup.Available) (eur 92.3m, eur -92.3m, eur 15.1m) "die Werte der Kategorie"
 
         testCase "Auch bei negativem Verfügbar und negativem Zugewiesen" <| fun () ->
             let buildup = availableBuildup (category -20m -30m -12.3m)
@@ -222,15 +222,11 @@ let barTests =
 
 // ---------------- Abfrage gegen In-Memory-SQLite ----------------
 
-/// Mit YNAB-Ziel (Token und Budget gesetzt, erfunden): diese Fälle prüfen die Stände aus der Zeit mit YNAB. Ohne Ziel
-/// hieße ein fehlendes Ergebnis „geschrieben“ (budgeting-h4r7n, `BudgetWithoutYnabTests`).
-/// Die YNAB-Ports werfen: mit erfundenem Token darf kein Aufruf an YNAB gehen (Test-Doktrin Punkt 12), die Historie
-/// fragt YNAB nicht.
+/// Die Budget-Seite der Anwendung. Ein fehlendes Ergebnis heißt „geschrieben“ (budgeting-h4r7n); vorhandene Ergebnisse
+/// aus der Zeit mit YNAB bleiben, wie sie sind.
 let private budget =
     Server.Api.budgetApiWith
-        (fun key -> async { return if key = Server.YnabTarget.WithoutYnabSettingKey then None else Some "erfunden" })
-        (fun _ _ -> failwith "die Historie fragt YNAB nicht")
-        (fun _ _ -> failwith "die Historie fragt YNAB nicht")
+        (fun _ -> failwith "die Historie plant keinen Befehl")
         (fun () -> DateTime.UtcNow)
         (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
 
@@ -322,7 +318,7 @@ let queryTests =
 
             let found = (history a "2026-10-01").Entries |> List.choose (function Movement m -> Some m | _ -> None)
             Expect.equal (found |> List.map (fun m -> m.MovementId)) [ assigned.Id; moveOut.Id; targets.Id ] "nur A im Oktober, neueste zuerst"
-            Expect.equal (found |> List.map (fun m -> m.Latest)) [ None; Some ChangedInYnab; Some Written ] "jüngstes Ergebnis"
+            Expect.equal (found |> List.map (fun m -> m.Latest)) [ Some Written; Some ChangedInYnab; Some Written ] "jüngstes Ergebnis, ohne Ergebnis geschrieben"
             Expect.equal (found |> List.map (fun m -> m.Counterpart)) [ None; Some "B"; None ] "Gegenseite nur bei der Verschiebung"
             Expect.equal (found |> List.map (fun m -> m.Origin)) [ Decision MoneyAssigned; Decision MoneyMoved; Decision TargetsApplied ] "Herkunft"
             Expect.equal ((List.item 1 found).NewAssigned) (eur 30m) "Beträge in Euro"

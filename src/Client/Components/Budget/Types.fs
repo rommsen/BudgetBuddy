@@ -51,10 +51,6 @@ type AppliedTargets = {
     /// Die gesendete Vorschau, nur mit den gewählten Zeilen.
     Sent: TargetPreview
     Report: ApplyReport
-    /// "Fehlgeschlagene erneut senden" läuft.
-    Retrying: bool
-    /// Der Aufruf von "Fehlgeschlagene erneut senden" scheiterte, mit Meldung.
-    RetryError: string option
 }
 
 /// Stand des Dialogs "Targets anwenden" (budgeting-h2zfn).
@@ -161,26 +157,6 @@ type AssignWrite = {
     State: AssignWriteState
 }
 
-/// Läuft "Erneut senden" für eine Verschiebung gerade?
-type MoveRetryState =
-    | RetryReady
-    | RetryRunning
-
-/// Eine Verschiebung mit fehlgeschlagener Zeile. Bleibt auf der Seite sichtbar, auch wenn die Zeile im Sheet weg
-/// ist, bis nichts mehr offen ist.
-type OpenMoveRetry = {
-    ApplicationId: string
-    /// "Nicht vollständig verschoben" oder "Nicht zugewiesen".
-    Headline: string
-    /// Der Monat der Verschiebung, etwa "Oktober 2026": der Hinweis steht auch in anderen Monaten da.
-    MonthLabel: string
-    Summary: string
-    Reason: string
-    State: MoveRetryState
-    /// Kategorie und Monat, wenn eine Zeile zugewiesen werden sollte: Eine neuere Zuweisung ersetzt
-    /// den Eintrag. Eine Verschiebung hat keinen.
-    AssignTarget: (System.Guid * string) option
-}
 
 /// Der Aufruf Target pausieren oder Pause aufheben (budgeting-t6p8z). Trägt Kategorie und Monat: die
 /// Antwort wirkt nur auf sie, auch wenn inzwischen eine andere Kategorie oder ein anderer Monat gezeigt
@@ -271,8 +247,6 @@ type TabSend =
 type SheetLine = {
     Tone: SheetLineTone
     Text: string
-    /// Gruppen-Id einer offenen Verschiebung: rechts steht dann „Erneut senden“.
-    Retry: string option
     /// Die Verschiebung, die „Rückgängig“ zurücknimmt (ADR 0099): rechts steht dann „Rückgängig“. Das Angebot lebt nur
     /// in der Zeile und endet mit ihr.
     Undo: SentMove option
@@ -286,20 +260,6 @@ type ReadNotice =
     /// „Neu laden“ läuft; der Grund des letzten Fehlschlags steht weiter da.
     | Rereading of reason: string
 
-/// Das stille Nachziehen mit YNAB nach dem Lesen des Monats (budgeting-ffjk9, ADR 0101 Punkt 6). Nur ein Fehlschlag ist
-/// ein Zustand der Seite: der Hinweis „YNAB-Stand von <Uhrzeit>“ (F4), sonst zeigt die Seite nichts.
-type YnabSyncState =
-    /// Nichts zu zeigen: das Nachziehen läuft, gelang oder lief nicht.
-    | SyncQuiet
-    /// Das Nachziehen des Monats `month` scheiterte (mit Grund) oder „Neu laden“ daran läuft.
-    | SyncFailed of month: string * notice: ReadNotice
-
-/// Hat die Seite seit dem Start des laufenden Nachziehens selbst eine Pause oder ein Target in den geladenen Monat
-/// gesetzt, ohne neu zu lesen (`withPause`, `withTarget`)? Dann kann eine Antwort „geändert“ älter sein als diese
-/// Änderung: statt sie einzunehmen, liest die Seite still neu (`applyYnabSynced`).
-type LocalSinceSync =
-    | NoLocalChange
-    | LocalChangeSinceSync
 
 /// „Verfügbar“ im Tab Geld leuchtet kurz nach einem Bericht mit geschriebener Zeile (`Feedback.flash`). `Count` zählt
 /// jedes Leuchten: das Ende eines älteren nimmt ein neueres nicht ab, und ein neues baut das Element neu auf.
@@ -463,24 +423,12 @@ type Model = {
     RecentCounterparts: RemoteData<System.Guid list>
     /// Zählt die Abfragen von `RecentCounterparts`: eine späte Antwort ersetzt keinen neueren Stand (budgeting-vk926).
     RecentCounterpartsGeneration: int
-    /// Verschiebungen, die noch erneut gesendet werden können.
-    OpenRetries: OpenMoveRetry list
-    /// "Erneut senden" an der Markierung "noch nicht in YNAB" läuft für diese Gruppen-Id, ohne Hinweis in
-    /// `OpenRetries` (budgeting-dgrp7).
-    WriteBackRetry: string option
     /// Target pausieren oder Pause aufheben.
     PauseCall: PauseCall
     /// Das Formular im Tab Target, nur im laufenden Monat und mit Target (budgeting-k8wq3).
     TargetForm: TargetForm option
     /// Target ändern oder entfernen.
     TargetCall: TargetCall
-    /// "Erneut senden" am Hinweis "Nicht in YNAB" des Targets läuft für diese Kategorie (budgeting-e2z7v).
-    TargetYnabRetry: System.Guid option
-    /// „Erneut senden“ am Target scheiterte für diese Kategorie: der Grund steht rot unter der Markierung
-    /// (budgeting-sx9v5).
-    TargetRetryFailed: (System.Guid * string) option
-    /// Der Target-Wert im Tab Target leuchtet kurz, nachdem „Erneut senden“ gelang.
-    TargetFlash: AvailableFlash
     /// Die gewählte Kategorie. Filter und Suche wirken nur auf die Liste, sie bleibt gewählt.
     Selected: SelectedCategory option
     /// Der Tab des Inspektors. Bleibt bei Kategorie- und Monatswechsel stehen.
@@ -524,16 +472,12 @@ type Model = {
     StaleMonths: ReadNotice option
     /// Das stille Nachladen der Historie scheiterte: Hinweis oben im Tab Historie.
     StaleHistory: ReadNotice option
-    /// Das stille Nachziehen mit YNAB (budgeting-ffjk9): scheiterte es, steht der Hinweis „YNAB-Stand von <Uhrzeit>“.
-    YnabSync: YnabSyncState
-    /// Eigene Änderung seit dem Start des Nachziehens (`LocalSinceSync`).
-    LocalSinceSync: LocalSinceSync
     /// Das Sheet „Minus ausgleichen“ (budgeting-q8m4z), am PC das Panel an der Stelle des Inspektors. `None`: zu.
     Balance: Components.Budget.Balance.BalanceSheet option
     /// Die Nummer des letzten Aufrufs im Sheet „Minus ausgleichen“. Sie zählt über Schließen und Öffnen hinweg, so
     /// gilt eine Antwort nur ihrem Aufruf, nicht einem neuen Lauf im selben Monat.
     BalanceCalls: int
-    /// Der laufende Aufruf des Sheets „Minus ausgleichen“ (Zurücknehmen, „Erneut senden“, Rückgängig), über Schließen und
+    /// Der laufende Aufruf des Sheets „Minus ausgleichen“ (Zurücknehmen, Rückgängig), über Schließen und
     /// Öffnen hinweg; `None`, wenn keiner läuft. Sperrt das Feld Zugewiesen und jede andere Bewegung (`Moves.moveGate`).
     BalancePending: AssignManyCall option
     /// Die Erklärung zur Überziehung (budgeting-hv4t8), am PC ein Popover unter dem Knopf, am Handy ein Sheet. `None`: zu.
@@ -582,10 +526,6 @@ type Msg =
     | HideMonthStart
     /// Antwort auf das Speichern von "Ausblenden".
     | MonthStartHideAnswered of Result<unit, string>
-    /// Antwort des stillen Nachziehens (budgeting-ffjk9), mit der Generation und dem Monat beim Start.
-    | MonthSynced of generation: int * month: string * Result<BudgetMonthSync, string>
-    /// „Neu laden“ am Hinweis „YNAB-Stand von <Uhrzeit>“: das Nachziehen noch einmal.
-    | RetryYnabSync
     /// Feld Überzogene decken: Filter Überzogen, am PC (`panel`) die erste überzogene Zeile mit Tab Geld.
     | CoverOverdrawn of panel: bool
     /// Antwort auf das Laden der Rohdaten für das Feld Targets prüfen, mit der Generation beim Start.
@@ -598,9 +538,6 @@ type Msg =
     | TargetsApplied of Result<ApplyResult, string>
     /// Die Antwort auf "Übernehmen" fehlt (Transportfehler, budgeting-kyxjj), mit dem Text der Ausnahme.
     | TargetsApplyLost of message: string
-    /// "Fehlgeschlagene erneut senden".
-    | RetryFailed
-    | TargetsRetried of Result<ApplyReport, string>
     /// "Abbrechen" oder "Schließen".
     | CloseTargets
     /// Eingabe im Suchfeld über der Kategorie-Liste.
@@ -644,10 +581,6 @@ type Msg =
     | MoveAnswered of Result<ApplyReport, string>
     /// Der Aufruf selbst brach ab: ob etwas geschrieben wurde, ist unbekannt.
     | MoveCallLost of string
-    /// "Erneut senden" an der Zeile im Sheet, am Hinweis auf der Seite oder an der Markierung "noch nicht in YNAB" einer
-    /// Kategorie (budgeting-dgrp7): die Gruppen-Id der fehlgeschlagenen oder offenen Rückschreibung.
-    | RetryMove of applicationId: string
-    | MoveRetried of applicationId: string * Result<ApplyReport, string>
     /// „Rückgängig“ an der Zeile im Sheet (budgeting-y1kkr, ADR 0099): die Verschiebung der Zeile in die Gegenrichtung.
     | UndoMove
     /// Eine Kategorie wählen: Pfeiltasten, Rückweg aus dem Kassenbuch, „Überzogene decken“. Dieselbe Id ändert nichts.
@@ -776,9 +709,6 @@ type Msg =
     | CancelRemoveCheckTarget
     /// Der Knopf „Kategorien verwalten“ im Seitenkopf.
     | OpenCategoryAdmin
-    /// "Erneut senden" am Hinweis "Nicht in YNAB" des Targets (budgeting-e2z7v).
-    | RetryTargetToYnab of categoryId: System.Guid
-    | TargetToYnabRetried of categoryId: System.Guid * Result<unit, string>
     /// Nachrichten der Seite Kategorien.
     | CategoryAdminMsg of Components.Budget.Categories.Msg
     /// „Neu laden“ am Hinweis „nicht neu gelesen“ unter „Zu verteilen“: Beträge und, falls offen, Monate neu lesen.
@@ -791,8 +721,6 @@ type Msg =
     | RereadTargetCheck
     /// Das Leuchten der Zeile auf der Seite Targets prüfen endet, mit seiner Zählung.
     | CheckFlashEnded of count: int
-    /// Das Leuchten des Target-Werts im Tab Target endet, mit seiner Zählung.
-    | TargetFlashEnded of count: int
     /// „Ausgleichen ›“ am Kopf, wenn Zu verteilen im Minus ist (budgeting-q8m4z): das Sheet „Minus ausgleichen“ öffnen.
     | OpenBalance
     /// Nachrichten des Sheets „Minus ausgleichen“.
@@ -859,14 +787,9 @@ let init () : Model =
       Freshness = MonthRead
       RecentCounterparts = NotAsked
       RecentCounterpartsGeneration = 0
-      OpenRetries = []
-      WriteBackRetry = None
       PauseCall = PauseIdle
       TargetForm = None
       TargetCall = TargetIdle
-      TargetYnabRetry = None
-      TargetRetryFailed = None
-      TargetFlash = { Count = 0; On = false }
       Selected = None
       Tab = MoneyTab
       GeneralHistory = { Rows = NotAsked; Filter = AllRuns; FilterChoiceOpen = false; Expanded = Set.empty; ReturnPending = false; Generation = 0 }
@@ -885,8 +808,6 @@ let init () : Model =
       StaleAmounts = None
       StaleMonths = None
       StaleHistory = None
-      YnabSync = SyncQuiet
-      LocalSinceSync = NoLocalChange
       Balance = None
       BalanceCalls = 0
       BalancePending = None

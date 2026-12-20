@@ -142,18 +142,7 @@ let private toBeBudgetedBlockView (compact: bool) (model: Model) (dispatch: Msg 
             (toBeBudgetedFigure compact block)
             "Ausgleichen"
 
-/// Eine gedämpfte Zeile unter dem Block Zu verteilen („YNAB: x“): sekundäre Stufe ohne Rollenfarbe und ohne Aktion,
-/// Ziffern gleich breit (Styleguide §4).
-let private figureNote (testId: string) (text: string) =
-    Html.p [
-        prop.key text
-        prop.custom ("data-testid", testId)
-        prop.className $"{ListRoles.secondary} tabular-nums whitespace-nowrap"
-        prop.text text
-    ]
-
-/// Der Block Zu verteilen samt „YNAB: x“ darunter (bei Abweichung, `ynabToBeBudgetedHint`, budgeting-mz7gg), solange
-/// der Monat steht. Die Überziehung steht seit budgeting-hv4t8 als eigener Knopf neben dem Block
+/// Der Block Zu verteilen, solange der Monat steht. Die Überziehung steht seit budgeting-hv4t8 als eigener Knopf neben dem Block
 /// (`OverspentView.overspentHead`). Beim Monatswechsel bleibt der Block des alten Monats gedimmt. Am PC steht er im Kopf
 /// rechts neben `‹ Monat ›`, am Handy (`compact`) als eigene Zeile unter dem Kopf über die volle Breite; dort scrollt er
 /// mit.
@@ -167,11 +156,6 @@ let assignFigure (compact: bool) (model: Model) (dispatch: Msg -> unit) =
             )
             prop.children [
                 toBeBudgetedBlockView compact model dispatch
-                // YNABs Zu verteilen, nur bei Abweichung (budgeting-mz7gg): Text in der sekundären Stufe wie der
-                // Hinweis „Kassenbuch: x, YNAB: y“ im Detail, ohne Rollenfarbe und ohne Aktion.
-                match ynabToBeBudgetedHint model with
-                | Some hint -> figureNote "budget-to-be-budgeted-in-ynab" hint
-                | None -> ()
             ]
         ]
     | _ -> Html.none
@@ -213,20 +197,8 @@ let missingBadge (testId: string) (text: string) =
         prop.text text
     ]
 
-/// Die Markierung einer offenen Rückschreibung, PC und Handy gleich: neutral, damit Gelb in der Zeile
-/// `fehlt` bleibt. Sie kürzt nie (budgeting-dgrp7).
-let private writeBackBadge (testId: string) (c: BudgetCategory) =
-    match writeBackMark c with
-    | Some text ->
-        Html.span [
-            prop.custom ("data-testid", testId)
-            prop.className "shrink-0"
-            prop.children [ Badge.neutralSmall text ]
-        ]
-    | None -> Html.none
-
 /// Das Wort "deaktiviert" an einer in BB deaktivierten Kategorie, die nur wegen Aktivität oder Verfügbarem im Monat
-/// steht (budgeting-sn2sn, ADR 0088 Punkt 2). Neutral wie die Rückschreibung, es kürzt nie.
+/// steht (budgeting-sn2sn, ADR 0088 Punkt 2). Neutral, es kürzt nie.
 let private deactivatedBadge (testId: string) (c: BudgetCategory) =
     if isDeactivated c then
         Html.span [
@@ -360,7 +332,6 @@ let private mobileGroup (selectedId: System.Guid option) (dispatch: Msg -> unit)
                           prop.className ListRoles.mobileLine2
                           prop.children [
                               Truncate.text $"{ListRoles.muted} tabular-nums" (mobileFiguresText c)
-                              writeBackBadge "budget-not-in-ynab-mobile" c
                               deactivatedBadge "budget-deactivated-mobile" c
                           ]
                       ]
@@ -420,7 +391,6 @@ let private desktopRow (selectedId: System.Guid option) (dispatch: Msg -> unit) 
                             ]
                         ]
                         statusBadge c
-                        writeBackBadge "budget-not-in-ynab" c
                         deactivatedBadge "budget-deactivated" c
                     ]
                 ]

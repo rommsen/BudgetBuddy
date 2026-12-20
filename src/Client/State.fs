@@ -201,8 +201,6 @@ let toastActionMsg (kind: ToastActionKind) : Msg =
         LedgerMsg (Components.Ledger.Types.StartUndoFlagBatch changes)
     | UndoDiscardDuplicate entryId ->
         LedgerMsg (Components.Ledger.Types.StartRestoreDiscardedDuplicate entryId)
-    | RetryBudgetMove applicationId ->
-        BudgetMsg (Components.Budget.Types.RetryMove applicationId)
     | RetryLoadMoreEntries -> LedgerMsg Components.Ledger.Types.LoadMoreEntries
     | RetryRefreshEntries -> LedgerMsg Components.Ledger.Types.RefreshEntries
     | ShowFetchResult -> FetchMsg Components.Fetch.Types.ResultShown
@@ -1175,7 +1173,7 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
                 Overview = { overview' with PinError = None }
                 Budget =
                     { model.Budget with
-                        SheetLine = Some { Tone = Components.Budget.Types.LineError; Text = text; Retry = None; Undo = None } } },
+                        SheetLine = Some { Tone = Components.Budget.Types.LineError; Text = text; Undo = None } } },
             Cmd.map OverviewMsg cmd
         | _ -> { model with Overview = overview' }, Cmd.map OverviewMsg cmd
 

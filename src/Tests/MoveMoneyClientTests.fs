@@ -25,7 +25,7 @@ let private category name (assigned: decimal) (available: decimal) : BudgetCateg
       Available = eur available
       Underfunded = None
       Target = None
-      Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverInYnab = None; ActivityInYnab = None }
+      Pause = None; Deactivated = None }
 
 let private food = category "Lebensmittel" 900m 80m
 let private trip = category "Urlaub" 0m -30.5m
@@ -34,7 +34,7 @@ let private monthKey = "2026-11-01"
 let private monthOf (toBeBudgeted: decimal) (cats: BudgetCategory list) : BudgetMonth =
     { Month = monthKey
       ToBeBudgeted = eur toBeBudgeted
-      ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None
+      MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None
       Groups = [ { Name = "Alltag"; Categories = cats } ] }
 let private month = monthOf 100m [ food; trip; clothes ]
 let private frame : BudgetFrame =
@@ -156,7 +156,7 @@ let private fieldTests =
         // budgeting-gtrgk: bleibt das Sheet offen, steht die Warnung in der Zeile, sonst in der Leiste.
         test "Ungültiger Text beim Verlassen: nichts geschrieben, Eingabe verworfen, gelbe Zeile oder Leiste" {
             let invalid = run [ typed "abc" ] onFood
-            let warning = { Tone = LineWarning; Text = "Zugewiesen nicht gespeichert: keine gültige Rechnung"; Retry = None; Undo = None }
+            let warning = { Tone = LineWarning; Text = "Zugewiesen nicht gespeichert: keine gültige Rechnung"; Undo = None }
             for name, msg in
                 [ "Tab", SelectInspectorTab EntriesTab
                   "Kategorie", SelectCategory trip.Id
@@ -332,13 +332,6 @@ let private rentMonth = monthOf 100m [ food; trip; rent ]
 let private onRent =
     run [ SelectCategory rent.Id; SwitchMoneyMode AssignMode ] { loaded with Month = Success rentMonth }
 
-/// Miete mit offener Rückschreibung (budgeting-dgrp7): Zugewiesen ist BBs Soll, YNAB hat es noch nicht.
-let private markedGuid = Guid "6d1f0c2a-0000-4000-8000-0000000d6a07"
-let private markedId = string markedGuid
-let private markedRent =
-    let marked = { rent with OpenWriteBack = Some markedGuid }
-    run [ SelectCategory rent.Id; SwitchMoneyMode AssignMode ] { loaded with Month = Success (monthOf 100m [ food; trip; marked ]) }
-
 let private line (c: BudgetCategory) (oldA: decimal) (newA: decimal) (outcome: LineOutcome) : ApplyLineResult =
     { CategoryId = c.Id; CategoryName = c.Name; OldAssigned = eur oldA; NewAssigned = eur newA; Outcome = outcome }
 
@@ -395,7 +388,7 @@ let private busyTests =
             // Von Hand gebaut: Über `update` startet keine Bewegung mit offener Eingabe.
             let sendingWithEntry = fst (confirmTransfer (run [ typed "+5" ] takeReady))
             Expect.isTrue (inspectorBusy sendingWithEntry) "Vorbedingung"
-            let tried = run [ RetryMove "app-1"; ConfirmTransfer ] sendingWithEntry
+            let tried = run [ ConfirmTransfer ] sendingWithEntry
             Expect.equal { tried with SheetLine = None } sendingWithEntry "kein Start, nichts gespeichert"
             let left = run [ AssignFieldLeft ] sendingWithEntry
             Expect.isEmpty left.AssignQueue "nichts in der Schlange"
@@ -407,48 +400,11 @@ let private busyTests =
     ]
 
 let private unclearTests =
-    // budgeting-c5w2n, Verifier-Fund Iteration 2: "Erneut senden" lief am Feld vorbei, und nach einem
-    // abgebrochenen Aufruf rechnete das Feld vom alten Stand. Beides nahm 12,30 zurück (ADR 0078 Punkt 5).
-    let failedCover = run [ CoverMissing; answered [ line rent 900m 912.3m (Failed "weg") ] ] onRent
-    let retrying = run [ RetryMove "app-2" ] failedCover
-    let retried result = MoveRetried ("app-2", result)
-    let written = { ApplicationId = "app-2"; Month = monthKey; Lines = [ line rent 900m 912.3m Written ]; ActualToBeBudgeted = None }
+    // budgeting-c5w2n, Verifier-Fund Iteration 2: nach einem abgebrochenen Aufruf rechnete das Feld vom alten Stand und
+    // nahm 12,30 zurück (ADR 0078 Punkt 5).
     let lost = run [ CoverMissing; MoveCallLost "Timeout" ] onRent
     let stepped = [ AssignStepped 10m; AssignFieldLeft ]
     testList "Feld Zugewiesen bei unklarem Stand" [
-        test "Fehlbetrag scheitert bei 900, Erneut senden läuft, Schritt +10 sendet nichts und reiht nichts ein" {
-            Expect.equal (run stepped retrying) retrying "nichts geändert"
-            Expect.isEmpty (run stepped retrying).AssignQueue "leer"
-            Expect.isTrue (assignFieldReadOnly retrying) "schreibgeschützt"
-        }
-        test "Erneut senden sperrt auch ohne gewählte Kategorie, Holen und Fehlbetrag warten" {
-            let closed = run [ CloseInspector; RetryMove "app-2" ] failedCover
-            Expect.isTrue (inspectorBusy closed) "ohne Tab"
-            Expect.equal (commands CoverMissing retrying) 0 "Fehlbetrag"
-            Expect.isTrue (inputActive retrying) "ein Neuladen zerstörte den Lauf"
-        }
-        test "Erneut senden startet nicht, solange die Schlange läuft oder ein Aufruf aus dem Tab" {
-            let queued = run [ SelectCategory food.Id; typed "+1"; AssignFieldLeft; RetryMove "app-2" ] failedCover
-            Expect.equal (queued.OpenRetries |> List.map (fun r -> r.State)) [ RetryReady ] "Schlange"
-            let sending = run [ Reloaded (failedCover.MonthGeneration, Ok rentMonth); CoverMissing; RetryMove "app-2" ] failedCover
-            Expect.equal (sending.OpenRetries |> List.map (fun r -> r.State)) [ RetryReady ] "Aufruf"
-        }
-        test "Nach Erneut senden rechnet das Feld vom neuen Stand, auch wenn das Neu-Lesen noch läuft" {
-            let model = run [ retried (Ok written) ] retrying
-            Expect.equal (categoryIn model rent).Assigned (eur 912.3m) "eingetragen"
-            Expect.equal model.MonthGeneration (retrying.MonthGeneration + 1) "einmal neu gelesen"
-            Expect.equal (queued (run stepped model)) [ rent.Id, monthKey, 922.3m ] "auf dem neuen Stand"
-        }
-        test "Scheitert Erneut senden, bleibt das Feld gesperrt, bis das Neu-Lesen den Stand bringt" {
-            let model = run [ retried (Error "Timeout") ] retrying
-            Expect.isEmpty (run stepped model).AssignQueue "gesperrt"
-            let read = run [ reloadedRent model ] model
-            Expect.equal (queued (run stepped read)) [ rent.Id, monthKey, 922.3m ] "frei auf dem echten Stand"
-        }
-        test "Scheitert Erneut senden während eines Monatswechsels, bleibt die alte Liste gedimmt stehen" {
-            let model = run [ SelectMonth "2026-12-01"; RetryMove "app-2"; retried (Error "Timeout") ] failedCover
-            Expect.isTrue (monthChanging model) "der Wechsel läuft weiter"
-        }
         test "Aufruf abgebrochen: das Feld nimmt nichts an, bis das Neu-Lesen da ist" {
             Expect.isEmpty (run (typed "+5" :: stepped) lost).AssignQueue "gesperrt"
             Expect.isNone (tabOf (run (typed "+5" :: stepped) lost)).Entry "keine Eingabe"
@@ -511,31 +467,13 @@ let private moveWays : MoveWay list =
           Target = None }
     let preview : TargetPreview =
         { Month = monthKey; Lines = [ targetLine ]; Skipped = []; Total = eur 12.3m; ToBeBudgeted = eur 100m; ToBeBudgetedAfter = eur 87.7m; CommandId = None }
-    let failedReport = { reportFrom startStand with Lines = [ line rent 900m 912.3m (Failed "weg") ] }
-    // Zwei Zeilen: Eine Verschiebung bleibt offen, wenn dieselbe Kategorie neu zugewiesen wird (E1).
-    [ { Name = "Erneut senden"
-        Base = run [ CoverMissing; answered [ line food 900m 900m Written; line rent 900m 912.3m (Failed "weg") ] ] onRent
-        Arm = id
-        Start = RetryMove "app-2"
-        Moved = rentFilled
-        Landed = fun _ stand -> MoveRetried ("app-2", Ok (reportFrom stand))
-        Lost = fun _ -> MoveRetried ("app-2", Error "weg")
-        Extra = noExtra }
-      { Name = "Übernehmen"
+    [ { Name = "Übernehmen"
         Base = onRent
         Arm = fun model -> { model with Targets = PreviewReady (Components.Budget.Targets.previewShownOf preview) }
         Start = ConfirmTargets
         Moved = rentFilled
         Landed = fun _ stand -> TargetsApplied (Ok (Applied (reportFrom stand)))
         Lost = fun _ -> TargetsApplyLost "weg"
-        Extra = noExtra }
-      { Name = "Fehlgeschlagene erneut senden"
-        Base = onRent
-        Arm = fun model -> { model with Targets = ApplyDone { Sent = preview; Report = failedReport; Retrying = false; RetryError = None } }
-        Start = RetryFailed
-        Moved = rentFilled
-        Landed = fun _ stand -> TargetsRetried (Ok (reportFrom stand))
-        Lost = fun _ -> TargetsRetried (Error "weg")
         Extra = noExtra }
       { Name = "Holen"
         Base = run [ SwitchMoneyMode TakeMode; TransferAmountChanged "12,30"; PickCounterpart ToBeBudgetedSide ] onRent
@@ -544,17 +482,6 @@ let private moveWays : MoveWay list =
         Moved = rentFilled
         Landed = fun _ stand -> MoveAnswered (Ok (reportFrom stand))
         Lost = fun _ -> MoveCallLost "weg"
-        Extra = noExtra }
-      // budgeting-dgrp7, Review-Fund: "Erneut senden" an der Markierung "noch nicht in YNAB" lief ohne
-      // Laufzustand. Zuweisen, Verschieben und Fehlbetrag blieben während des Aufrufs offen (ADR 0078 Punkt 5),
-      // ein Doppeltipp sendete zweimal.
-      { Name = "Erneut senden an der Markierung"
-        Base = markedRent
-        Arm = id
-        Start = RetryMove markedId
-        Moved = rentFilled
-        Landed = fun _ stand -> MoveRetried (markedId, Ok { reportFrom stand with ApplicationId = markedId })
-        Lost = fun _ -> MoveRetried (markedId, Error "weg")
         Extra = noExtra }
       // budgeting-tzvbs: die Wege über `assignMany` sperrten weder das Feld noch andere Bewegungen, und ihr Bericht stand
       // erst nach dem Neu-Lesen im Monat.
@@ -602,13 +529,10 @@ let private assignDone (_: Model) : Msg =
 /// Je Weg die Tiefe der Aufzählung und wie viele Zuweisungen sie mindestens erreichen muss.
 let private moveWalks : (MoveWay * int * int) list =
     [ coverWay, 6, 400
-      moveWays[0], 6, 400
-      moveWays[1], 7, 60
-      moveWays[2], 7, 60
-      moveWays[3], 6, 400
-      moveWays[4], 6, 400
-      moveWays[5], 6, 400
-      moveWays[6], 6, 400 ]
+      moveWays[0], 7, 60
+      moveWays[1], 6, 400
+      moveWays[2], 6, 400
+      moveWays[3], 6, 400 ]
 
 /// Wo die Aufzählung steht: Stand in YNAB und ob eine Bewegung auf ihre Antwort wartet. Der Merker ist
 /// eigen: Der Test soll nicht dem Prädikat glauben, das er prüft.
@@ -715,7 +639,7 @@ let private settledTests =
                 Expect.isFalse (moveRunning idle) $"{way.Name}: kein Nachholen"
                 Expect.isTrue (moveRunning (run [ way.Start ] idle)) $"{way.Name}: startet")
         }
-        // budgeting-c5w2n, Verifier-Fund Iteration 4: Der Toast "Erneut senden" schloss sich und nichts geschah.
+        // budgeting-c5w2n, Verifier-Fund Iteration 4: ein Tipp bei laufender Schlange schloss die Meldung und nichts geschah.
         test "Läuft die Schlange oder eine Bewegung, bleibt alles stehen und eine gelbe Meldung nennt es" {
             let blocked = Some (LineWarning, moveBlockedText)
             forEachWay (fun way ->
@@ -747,30 +671,6 @@ let private settledTests =
                 let running = run [ way.Start ] (armedWith [] way)
                 Expect.isTrue (moveRunning running) way.Name
                 Expect.isFalse (canStartMove running) $"{way.Name}: Knopf gesperrt, solange sie läuft")
-        }
-        // budgeting-dgrp7, Review-Fund: "Erneut senden" an der Markierung sendete bei jedem Tipp, der Knopf zeigte
-        // keinen Lauf, und ein offener Hinweis derselben Gruppe blieb sendbar.
-        test "Erneut senden an der Markierung: ein zweiter Tipp sendet nichts, der Knopf zeigt den Lauf, die Antwort gibt frei" {
-            let start = RetryMove markedId
-            Expect.equal (commands start markedRent) 1 "der erste Tipp sendet"
-            let running = run [ start ] markedRent
-            Expect.equal (commands start running) 0 "Doppeltipp"
-            Expect.isTrue (writeBackRetryRunning markedId running) "der Knopf zeigt den Lauf"
-            let answered = run [ MoveRetried (markedId, Error "weg") ] running
-            Expect.isFalse (writeBackRetryRunning markedId answered) "die Antwort setzt ihn zurück"
-            Expect.isFalse (moveRunning answered) "frei"
-            let hint =
-                { ApplicationId = markedId
-                  Headline = "Nicht zugewiesen"
-                  MonthLabel = "November 2026"
-                  Summary = "Miete"
-                  Reason = "weg"
-                  State = RetryReady
-                  AssignTarget = Some (rent.Id, monthKey) }
-            let withHint = run [ start ] { markedRent with OpenRetries = [ hint ] }
-            Expect.equal (withHint.OpenRetries |> List.map (fun r -> r.State)) [ RetryRunning ] "der Hinweis derselben Gruppe läuft mit"
-            Expect.equal (commands (RetryMove markedId) withHint) 0 "sein Knopf sendet nicht noch einmal"
-            Expect.equal (commands start (run [ Reloaded (markedRent.MonthGeneration, Ok rentMonth) ] markedRent)) 0 "ohne Markierung nichts zu senden"
         }
         test "Eine Eingabe ohne Änderung fällt weg, die Bewegung startet im selben Tipp" {
             forEachWay (fun way -> Expect.isTrue (moveRunning (run [ way.Start ] (armedWith [ typed "+0" ] way))) way.Name)
@@ -812,8 +712,10 @@ let private settledTests =
         }
         // Wie Holen und Abgeben: der gezeigte Stand gilt erst wieder, wenn der Dialog mit dem Bericht zu ist.
         test "Solange der Bericht von Targets anwenden offen ist, starten decken und Minus ausgleichen nicht" {
-            for way in moveWays |> List.skip 5 do
-                let reportOpen = { way.Arm way.Base with Targets = (moveWays[2].Arm onRent).Targets }
+            for way in moveWays |> List.skip 2 do
+                let preview = match (moveWays[0].Arm onRent).Targets with PreviewReady shown -> shown.Shown | _ -> failwith "Vorschau erwartet"
+                let report = { ApplicationId = "app-1"; Month = monthKey; Lines = []; ActualToBeBudgeted = None }
+                let reportOpen = { way.Arm way.Base with Targets = ApplyDone { Sent = preview; Report = report } }
                 Expect.isFalse (moveRunning (run [ way.Start ] reportOpen)) way.Name
                 Expect.isTrue (moveRunning (run [ way.Start ] (way.Arm way.Base))) $"{way.Name}: ohne Dialog"
         }
@@ -839,8 +741,6 @@ let private reviewTests =
     let onGap = run [ SelectCategory gap.Id ] { loaded with Month = Success gapMonth }
     let gapReport = { ApplicationId = "gap"; Month = monthKey; Lines = [ line gap 200m 300m Written ]; ActualToBeBudgeted = None }
     let gapFilled = monthOf 400m [ { gap with Assigned = eur 300m; Available = eur 100m; Underfunded = Some (eur 0m) }; food ]
-    let failedAssign (c: BudgetCategory) (appId: string) (oldA: decimal) (newA: decimal) : ApplyReport =
-        { ApplicationId = appId; Month = monthKey; Lines = [ line c oldA newA (Failed "Rate-Limit") ]; ActualToBeBudgeted = None }
     let rejected = run [ ConfirmTransfer; MoveAnswered (Error "abgelehnt") ] takeReady
     let submission (model: Model) = (tabOf model).Transfer.Submission
     testList "Review-Funde" [
@@ -876,52 +776,6 @@ let private reviewTests =
             let ready = run [ SwitchMoneyMode TakeMode; TransferAmountChanged "5"; PickCounterpart ToBeBudgetedSide ] covered
             Expect.isTrue (canTransfer ready (monthOfModel ready) (tabOf ready)) "Holen"
         }
-        // A3: ein zweiter Eintrag nähme beim Erneut senden die jüngere Zuweisung zurück.
-        test "Zwei gescheiterte Zuweisungen 200 und 250 bei Stand 100: nur 250 ist offen" {
-            let low = category "Bahn" 100m 100m
-            let start = run [ SelectCategory low.Id ] { loaded with Month = Success (monthOf 500m [ low ]) }
-            let first = run [ typed "200"; AssignFieldLeft ] start
-            let failedFirst = run [ AssignAnswered (Ok (failedAssign low "a" 100m 200m)) ] first
-            let reread = run [ Reloaded (failedFirst.MonthGeneration, Ok (monthOf 500m [ low ])) ] failedFirst
-            let second = run [ typed "250"; AssignFieldLeft ] reread
-            Expect.isEmpty second.OpenRetries "der alte Hinweis fällt beim Speichern weg"
-            let failedSecond = run [ AssignAnswered (Ok (failedAssign low "b" 100m 250m)) ] second
-            Expect.equal (failedSecond.OpenRetries |> List.map (fun r -> r.ApplicationId)) [ "b" ] "nur der jüngste"
-        }
-        test "Beide unterwegs: die ältere Absage hinterlässt keinen Hinweis" {
-            let low = category "Bahn" 100m 100m
-            let start = run [ SelectCategory low.Id ] { loaded with Month = Success (monthOf 500m [ low ]) }
-            let both = run [ typed "200"; AssignFieldLeft; typed "250"; AssignFieldLeft ] start
-            let older = run [ AssignAnswered (Ok (failedAssign low "a" 100m 200m)) ] both
-            Expect.isEmpty older.OpenRetries "eine neuere wartet"
-        }
-        test "Den alten Stand tippen schreibt nichts, der Hinweis bleibt, andere Kategorien bleiben" {
-            let low = category "Bahn" 100m 100m
-            let start = run [ SelectCategory low.Id ] { loaded with Month = Success (monthOf 500m [ low; food ]) }
-            let first = run [ typed "200"; AssignFieldLeft ] start
-            let failed = run [ AssignAnswered (Ok (failedAssign low "a" 100m 200m)) ] first
-            let reread = run [ Reloaded (failed.MonthGeneration, Ok (monthOf 500m [ low; food ])) ] failed
-            let same = run [ typed "100"; AssignFieldLeft ] reread
-            Expect.isEmpty same.AssignQueue "keine Zuweisung"
-            Expect.equal (same.OpenRetries |> List.map (fun r -> r.ApplicationId)) [ "a" ] "der Hinweis bleibt"
-            let other = run [ SelectCategory food.Id; typed "+1"; AssignFieldLeft ] reread
-            Expect.equal (other.OpenRetries |> List.map (fun r -> r.ApplicationId)) [ "a" ] "andere Kategorie"
-        }
-        test "Scheitert der Fehlbetrag-Knopf nach einer gescheiterten Zuweisung, bleibt nur der jüngste Hinweis" {
-            let first = run [ typed "950"; AssignFieldLeft ] onRent
-            let failed = run [ AssignAnswered (Ok (failedAssign rent "a" 900m 950m)) ] first
-            let reread = run [ Reloaded (failed.MonthGeneration, Ok rentMonth) ] failed
-            let cover (outcome: LineOutcome) =
-                MoveAnswered (Ok { ApplicationId = "b"; Month = monthKey; Lines = [ line rent 900m 912.3m outcome ]; ActualToBeBudgeted = None })
-            let again = run [ CoverMissing; cover (Failed "weg") ] reread
-            Expect.equal (again.OpenRetries |> List.map (fun r -> r.ApplicationId)) [ "b" ] "ersetzt"
-            Expect.isEmpty (run [ CoverMissing; cover Written ] reread).OpenRetries "erledigt"
-        }
-        test "Eine Verschiebung bleibt offen, auch wenn eine ihrer Kategorien neu zugewiesen wird" {
-            let failedMove = report [ "Lebensmittel", 900m, 880m, Written; "Urlaub", 0m, 20m, Failed "Rate-Limit" ]
-            let model = noteMoveReport monthKey failedMove onFood
-            Expect.equal (run [ typed "+1"; AssignFieldLeft ] model).OpenRetries.Length 1 "bleibt"
-        }
         // A4: der Monat rückte am Monatsersten weiter, die Eingabe fiel weg, und der Toast behauptete,
         // die Kategorie gebe es nicht mehr.
         test "Rückt das Nachlesen den Monat weiter, wird die offene Eingabe in den alten Monat gespeichert" {
@@ -946,7 +800,7 @@ let private reviewTests =
         // budgeting-kyxjj: die Absage steht als rote Zeile über dem Hauptknopf (Styleguide §7.13 Platz 2), nicht mehr als
         // Karte darunter, und endet wie jede Zeile im Sheet: mit der nächsten Eingabe, nicht beim Moduswechsel.
         test "Eine abgelehnte Verschiebung steht als rote Zeile über dem Hauptknopf und endet wie jede Zeile im Sheet" {
-            let refusedLine = Some { Tone = LineError; Text = "Nicht verschoben: abgelehnt"; Retry = None; Undo = None }
+            let refusedLine = Some { Tone = LineError; Text = "Nicht verschoben: abgelehnt"; Undo = None }
             Expect.equal rejected.SheetLine refusedLine "rote Zeile"
             Expect.equal (submission rejected) Editing "die Form merkt sich keine Absage"
             for msg in [ TransferAmountChanged "21"; TransferAmountReset; PickCounterpart ToBeBudgetedSide ] do
@@ -958,7 +812,7 @@ let private reviewTests =
             let refused = run [ CoverMissing; MoveAnswered (Error "abgelehnt") ] onRent
             Expect.equal
                 refused.SheetLine
-                (Some { Tone = LineError; Text = "Nicht zugewiesen: abgelehnt"; Retry = None; Undo = None })
+                (Some { Tone = LineError; Text = "Nicht zugewiesen: abgelehnt"; Undo = None })
                 "rote Zeile"
             Expect.isNone (run [ CoverMissing ] refused).SheetLine "der Knopf läuft wieder"
         }
@@ -972,7 +826,7 @@ let private reviewTests =
             let once = run [ ConfirmTransfer; PageLeft; MoveAnswered (Error "abgelehnt"); PageEntered ] takeReady
             Expect.equal
                 once.SheetLine
-                (Some { Tone = LineError; Text = "Nicht verschoben: abgelehnt"; Retry = None; Undo = None })
+                (Some { Tone = LineError; Text = "Nicht verschoben: abgelehnt"; Undo = None })
                 "in der Zeile"
             Expect.equal (submission once) Editing "gelesen"
             Expect.isSome once.Selected "zu sehen"
@@ -1041,7 +895,7 @@ let private reviewTests =
             let model, external = update CoverMissing (run [ typed "+5" ] onRent)
             Expect.isNone (tabOf model).Entry "verworfen"
             Expect.isEmpty model.AssignQueue "nicht gespeichert"
-            Expect.equal (model.SheetLine, external) (Some { Tone = LineWarning; Text = coverDroppedEntryText; Retry = None; Undo = None }, NoOp) "in der Zeile gemeldet"
+            Expect.equal (model.SheetLine, external) (Some { Tone = LineWarning; Text = coverDroppedEntryText; Undo = None }, NoOp) "in der Zeile gemeldet"
         }
         test "Ohne Änderung im Feld und ohne gesendeten Auftrag gibt es keine Meldung" {
             Expect.equal (snd (update CoverMissing (run [ typed "+0" ] onRent))) NoOp "nichts verloren"
@@ -1087,7 +941,7 @@ let private activeTests =
             for way in moveWays do
                 let running = run [ way.Start; CloseInspector; CloseExplanation; BalanceMsg Components.Budget.Balance.Close ] (way.Arm way.Base)
                 Expect.isTrue (inputActive running) $"{way.Name}: läuft"
-            for way in moveWays |> List.skip 5 do
+            for way in moveWays |> List.skip 2 do
                 let running = run [ way.Start; CloseInspector; CloseExplanation; BalanceMsg Components.Budget.Balance.Close ] (way.Arm way.Base)
                 Expect.isFalse (inputActive (run [ way.Landed running startStand ] running)) $"{way.Name}: Antwort"
                 Expect.isFalse (inputActive (run [ way.Lost running ] running)) $"{way.Name}: Abbruch"
@@ -1254,12 +1108,12 @@ let private transferTests =
             Expect.equal (tabOf model).Transfer.Submission Editing "wieder bereit"
             Expect.isTrue reload "neu lesen"
             let offer = Some { Month = monthKey; Request = { Source = CategorySide trip.Id; Target = CategorySide food.Id; Amount = eur 20m; CommandId = None } }
-            Expect.equal external (ShowLine { Tone = LineOk; Text = "20,00 € von Urlaub"; Retry = None; Undo = offer }) "aus Sicht von Lebensmittel, mit Rückgängig"
+            Expect.equal external (ShowLine { Tone = LineOk; Text = "20,00 € von Urlaub"; Undo = offer }) "aus Sicht von Lebensmittel, mit Rückgängig"
             Expect.isTrue model.AvailableFlash.On "Verfügbar leuchtet"
         }
         test "Error: der Grund steht in der roten Zeile, die Eingaben bleiben" {
             let model, external, reload = applyMoveAnswered (Error "YNAB antwortet nicht") (sending ())
-            Expect.equal external (ShowLine { Tone = LineError; Text = "Nicht verschoben: YNAB antwortet nicht"; Retry = None; Undo = None }) "Grund"
+            Expect.equal external (ShowLine { Tone = LineError; Text = "Nicht verschoben: YNAB antwortet nicht"; Undo = None }) "Grund"
             Expect.equal (tabOf model).Transfer.AmountInput (Some "20,00") "Betrag"
             Expect.isTrue (canTransfer model month (tabOf model)) "wieder bedienbar"
             Expect.isFalse reload "nichts geändert"
@@ -1268,7 +1122,7 @@ let private transferTests =
             let busy = sending ()
             let model, external = applyMoveCallLost "Timeout" busy
             Expect.isNone (tabOf model).Transfer.AmountInput "zurückgesetzt"
-            Expect.equal external (ShowLine { Tone = LineError; Text = "Ob verschoben wurde, ist unklar: Timeout. Der Stand wird gleich neu gelesen."; Retry = None; Undo = None }) "ehrlich"
+            Expect.equal external (ShowLine { Tone = LineError; Text = "Ob verschoben wurde, ist unklar: Timeout. Der Stand wird gleich neu gelesen."; Undo = None }) "ehrlich"
             Expect.equal model.MonthGeneration (busy.MonthGeneration + 1) "neu lesen"
         }
         test "Solange ein Aufruf läuft, wird der Inspektor nicht verlassen" {
@@ -1283,7 +1137,7 @@ let private transferTests =
             Expect.equal (commands ConfirmTransfer busy) 0 "kein zweiter"
             let tapped = fst (update ConfirmTransfer busy)
             Expect.equal { tapped with SheetLine = None } busy "update tut nichts"
-            Expect.equal tapped.SheetLine (Some { Tone = LineWarning; Text = moveBlockedText; Retry = None; Undo = None }) "die Zeile nennt die Sperre"
+            Expect.equal tapped.SheetLine (Some { Tone = LineWarning; Text = moveBlockedText; Undo = None }) "die Zeile nennt die Sperre"
         }
         test "Während eines Monatswechsels ist der Knopf gesperrt, kein Auftrag geht in den alten Monat" {
             let changing = fst (select "2026-12-01" takeReady)
@@ -1360,33 +1214,22 @@ let private keyTests =
     ]
 
 let private openRetryTests =
-    testList "Offene Verschiebung im Tab" [
-        test "Der Hinweis bleibt bei Tab-, Kategorie-, Monats- und Moduswechsel stehen" {
-            let failing = report [ "Urlaub", 0m, -20m, Written; "Lebensmittel", 900m, 920m, Failed "Rate-Limit" ]
-            let model, _, _ = applyMoveAnswered (Ok failing) (sending ())
-            let after =
-                run [ SelectInspectorTab EntriesTab; SelectInspectorTab MoneyTab; SwitchMoneyMode GiveMode
-                      SelectCategory trip.Id; SelectMonth "2026-10-01" ] model
-            Expect.equal (after.OpenRetries |> List.map (fun r -> r.Headline, r.MonthLabel))
-                [ "Nicht vollständig verschoben", "November 2026" ] "steht"
-        }
-        test "Eine fehlgeschlagene Zuweisung erscheint als Nicht zugewiesen, mit Erneut senden" {
+    testList "Fehlgeschlagene Zeile im Tab" [
+        test "Eine fehlgeschlagene Zuweisung steht rot als Nicht zugewiesen, ohne Aktion" {
             let model = run [ typed "+20"; AssignFieldLeft ] onFood
             let failed = report [ "Lebensmittel", 900m, 920m, Failed "Rate-Limit" ]
             let next, external = update (AssignAnswered (Ok failed)) model
-            Expect.equal (next.OpenRetries |> List.map (fun r -> r.Headline)) [ "Nicht zugewiesen" ] "Hinweis"
             Expect.equal
                 (next.SheetLine, external)
-                (Some { Tone = LineError; Text = "Nicht zugewiesen: Rate-Limit"; Retry = Some "app-1"; Undo = None }, NoOp)
-                "rote Zeile mit Erneut senden"
+                (Some { Tone = LineError; Text = "Nicht zugewiesen: Rate-Limit"; Undo = None }, NoOp)
+                "rote Zeile"
         }
         test "Ein fehlgeschlagener Fehlbetrag-Knopf heißt ebenso Nicht zugewiesen" {
             let red = selected trip loaded
             let sent, _ = confirmMissing red
             let failed = report [ "Urlaub", 0m, 30.5m, Failed "Rate-Limit" ]
-            let model, external, _ = applyMoveAnswered (Ok failed) sent
-            Expect.equal (model.OpenRetries |> List.map (fun r -> r.Headline)) [ "Nicht zugewiesen" ] "Hinweis"
-            Expect.equal external (ShowLine { Tone = LineError; Text = "Nicht zugewiesen: Rate-Limit"; Retry = Some "app-1"; Undo = None }) "Text"
+            let _, external, _ = applyMoveAnswered (Ok failed) sent
+            Expect.equal external (ShowLine { Tone = LineError; Text = "Nicht zugewiesen: Rate-Limit"; Undo = None }) "Text"
         }
     ]
 
@@ -1418,7 +1261,7 @@ let private pageChangeTests =
         }
         test "Ist der Tab weg, weil die Kategorie wegfiel, nennt die rote Meldung die Absage" {
             let _, external, _ = applyMoveAnswered (Error "abgelehnt") { sending () with TabMoney = None }
-            Expect.equal external (ShowLine { Tone = LineError; Text = "Nicht verschoben: abgelehnt"; Retry = None; Undo = None }) "sichtbar"
+            Expect.equal external (ShowLine { Tone = LineError; Text = "Nicht verschoben: abgelehnt"; Undo = None }) "sichtbar"
         }
     ]
 
@@ -1432,8 +1275,8 @@ let private summaryTests =
         test "Die Zeile nennt die Verschiebung aus Sicht der gewählten Kategorie: nach bei Abgeben, von bei Holen" {
             let r = report [ "Essen", 80m, 30m, Written; "Reise", 0m, 50m, Written ]
             let source, target = r.Lines.[0].CategoryId, r.Lines.[1].CategoryId
-            Expect.equal (moveLine (Some source) r) (ShowLine { Tone = LineOk; Text = "50,00 € nach Reise"; Retry = None; Undo = None }) "Abgeben"
-            Expect.equal (moveLine (Some target) r) (ShowLine { Tone = LineOk; Text = "50,00 € von Essen"; Retry = None; Undo = None }) "Holen"
+            Expect.equal (moveLine (Some source) r) (ShowLine { Tone = LineOk; Text = "50,00 € nach Reise"; Undo = None }) "Abgeben"
+            Expect.equal (moveLine (Some target) r) (ShowLine { Tone = LineOk; Text = "50,00 € von Essen"; Undo = None }) "Holen"
         }
         test "Mit Zu verteilen auf der anderen Seite: von Zu verteilen beim Holen und Fehlbetrag, nach Zu verteilen beim Abgeben" {
             let taken = report [ "Essen", 900m, 912.3m, Written ]
@@ -1446,17 +1289,17 @@ let private summaryTests =
             Expect.equal (moveLineText (Some (Guid.NewGuid ())) r) "50,00 € von Essen nach Reise" "andere Kategorie"
             Expect.equal (moveLineText None r) "50,00 € von Essen nach Reise" "keine Auswahl"
         }
-        test "Fehlgeschlagene Zeile: rote Zeile mit Grund und Erneut senden derselben Anwendung" {
+        test "Fehlgeschlagene Zeile: rote Zeile mit Grund, ohne Aktion" {
             let r = report [ "Lebensmittel", 80m, 60m, Written; "Urlaub", 0m, 20m, Failed "Rate-Limit" ]
             Expect.equal
                 (moveLine None r)
-                (ShowLine { Tone = LineError; Text = "Nicht vollständig verschoben: Rate-Limit"; Retry = Some "app-1"; Undo = None })
-                "rot mit Erneut senden"
+                (ShowLine { Tone = LineError; Text = "Nicht vollständig verschoben: Rate-Limit"; Undo = None })
+                "rot"
         }
         test "Hat YNAB gewonnen, warnt die Zeile gelb statt Erfolg zu melden, ohne Aktion" {
             Expect.equal
                 (moveLine None (report [ "Lebensmittel", 80m, 60m, ChangedInYnab; "Urlaub", 0m, 20m, ChangedInYnab ]))
-                (ShowLine { Tone = LineWarning; Text = "In YNAB geändert, nichts überschrieben"; Retry = None; Undo = None })
+                (ShowLine { Tone = LineWarning; Text = "In YNAB geändert, nichts überschrieben"; Undo = None })
                 "gelb"
         }
     ]
@@ -1486,76 +1329,6 @@ let private reloadTests =
         test "Ohne geladene Liste zeigt ein Fehler wie sonst den Fehlerzustand" {
             let model = applyReloaded 0 (Error "Timeout") (init ())
             Expect.equal model.Month (Failure "Timeout") "nichts zu erhalten"
-        }
-    ]
-
-let private retryTests =
-    let failing = report [ "Lebensmittel", 80m, 60m, Written; "Urlaub", 0m, 20m, Failed "Rate-Limit" ]
-    let done' = report [ "Lebensmittel", 80m, 60m, Written; "Urlaub", 0m, 20m, Written ]
-    let afterFailure = noteMoveReport "2026-11-01" failing loaded
-    testList "Erneut senden bleibt erreichbar" [
-        // budgeting-nfrds: nur der Toast trug die Aktion. Nach fünf Sekunden war sie weg.
-        test "Eine fehlgeschlagene Verschiebung bleibt ohne Toast im Modell" {
-            let model, _, _ = applyMoveAnswered (Ok failing) (sending ())
-            Expect.equal
-                (model.OpenRetries |> List.map (fun r -> r.ApplicationId, r.Reason, r.State))
-                [ "app-1", "Rate-Limit", RetryReady ] "offen"
-        }
-        // infrastructure-t5m2b: aus dem Browser gezogen, genau eine Stelle trägt den Hinweis.
-        test "Der Hinweis steht am PC auf der Seite, am Handy bei offenem Sheet nur dort, ohne Auswahl auf der Seite" {
-            let open' = { afterFailure with Selected = onFood.Selected; TabMoney = onFood.TabMoney }
-            Expect.equal (pageRetries true open' |> List.length) 1 "PC, Panel daneben"
-            Expect.isEmpty (pageRetries false open') "offenes Sheet"
-            Expect.equal (pageRetries false afterFailure |> List.length) 1 "Sheet zu"
-        }
-        test "Der offene Hinweis nennt den Monat der Verschiebung" {
-            let model = noteMoveReport "2026-10-01" failing loaded
-            Expect.equal (model.OpenRetries |> List.map (fun r -> r.MonthLabel)) [ "Oktober 2026" ] "Monat"
-        }
-        test "Eine gelungene Verschiebung hinterlässt nichts" {
-            Expect.isEmpty (noteMoveReport "2026-11-01" done' loaded).OpenRetries "nichts offen"
-        }
-        test "Zwei fehlgeschlagene Verschiebungen verdrängen einander nicht" {
-            let model = noteMoveReport "2026-11-01" { failing with ApplicationId = "app-2" } afterFailure
-            Expect.equal (model.OpenRetries |> List.map (fun r -> r.ApplicationId)) [ "app-1"; "app-2" ] "beide"
-        }
-        // budgeting-my8p8: Erneut senden geht auch hinaus, wenn der Monat der Verschiebung inzwischen vergangen ist.
-        test "Im Folgemonat sendet eine offene Verschiebung des Vormonats erneut, über den Hinweis und über die Markierung" {
-            let december = Success { frame with CurrentMonth = "2026-12-01" }
-            let pastFailure = { afterFailure with Frame = december }
-            Expect.equal (displayedMonthKind pastFailure) (Some PastMonth) "der November ist vergangen"
-            Expect.isTrue (snd (startMoveRetry "app-1" pastFailure)) "über den Hinweis"
-            let pastMarked = { markedRent with Frame = december }
-            Expect.equal (displayedMonthKind pastMarked) (Some PastMonth) "auch hier vergangen"
-            Expect.isTrue (snd (startMoveRetry markedId pastMarked)) "über die Markierung"
-        }
-        test "Ein zweiter Klick während des Laufs sendet nicht noch einmal" {
-            let running, first = startMoveRetry "app-1" afterFailure
-            Expect.isTrue first "der erste sendet"
-            Expect.isFalse (snd (startMoveRetry "app-1" running)) "der zweite nicht"
-        }
-        test "Gelingt das erneute Senden, verschwindet der Hinweis" {
-            let running, _ = startMoveRetry "app-1" afterFailure
-            let model, external = applyMoveRetried "app-1" (Ok done') running
-            Expect.isEmpty model.OpenRetries "erledigt"
-            match external with
-            | ShowLine { Tone = LineOk; Retry = None; Undo = None } -> ()
-            | other -> failtest $"grüne Zeile erwartet: {other}"
-        }
-        test "Bleibt eine Zeile fehlgeschlagen, bleibt der Hinweis mit dem neuen Grund" {
-            let running, _ = startMoveRetry "app-1" afterFailure
-            let still = report [ "Lebensmittel", 80m, 60m, Written; "Urlaub", 0m, 20m, Failed "Netzwerkfehler: weg" ]
-            let model, _ = applyMoveRetried "app-1" (Ok still) running
-            Expect.equal
-                (model.OpenRetries |> List.map (fun r -> r.Reason, r.State))
-                [ "Netzwerkfehler: weg", RetryReady ] "wieder sendbar"
-        }
-        // budgeting-nfrds: `MoveRetried (Error _)` löste keinen Reload aus, der Knopf blieb tot.
-        test "Scheitert der Aufruf, bleibt der Hinweis sendbar und die rote Zeile nennt den Grund mit Erneut senden" {
-            let running, _ = startMoveRetry "app-1" afterFailure
-            let model, external = applyMoveRetried "app-1" (Error "Timeout") running
-            Expect.equal (model.OpenRetries |> List.map (fun r -> r.State)) [ RetryReady ] "sendbar"
-            Expect.equal external (ShowLine { Tone = LineError; Text = "Erneut senden gescheitert: Timeout"; Retry = Some "app-1"; Undo = None }) "sichtbar"
         }
     ]
 
@@ -1605,7 +1378,7 @@ let private gaveOffer : SentMove =
     { Month = monthKey; Request = { Source = CategorySide food.Id; Target = CategorySide trip.Id; Amount = eur 5m; CommandId = None } }
 
 /// Die grüne Zeile nach `afterGive`, mit „Rückgängig“.
-let private okLine text = Some { Tone = LineOk; Text = text; Retry = None; Undo = Some gaveOffer }
+let private okLine text = Some { Tone = LineOk; Text = text; Undo = Some gaveOffer }
 
 /// Abgeben von Lebensmittel nach Urlaub, Antwort steht aus.
 let private givingToTrip =
@@ -1628,26 +1401,16 @@ let private sheetLineRouteTests =
             let model, external = update gaveToTrip { givingToTrip with Selected = None }
             Expect.equal (model.SheetLine, external) (None, ShowToast ("5,00 € von Lebensmittel nach Urlaub", ToastSuccess)) "Leiste"
         }
-        test "Eine rote Zeile mit offenem Bericht bietet Erneut senden an, ohne Sheet trägt die Leiste es weiter" {
+        test "Eine rote Zeile steht bei offenem Sheet in der Zeile, ohne Sheet in der Leiste" {
             let failed = answered [ line food 900m 895m Written; line trip 0m 5m (Failed "Rate-Limit") ]
             let model, external = update failed givingToTrip
             Expect.equal
                 model.SheetLine
-                (Some { Tone = LineError; Text = "Nicht vollständig verschoben: Rate-Limit"; Retry = Some "app-2"; Undo = None })
+                (Some { Tone = LineError; Text = "Nicht vollständig verschoben: Rate-Limit"; Undo = None })
                 "Zeile"
             Expect.equal external NoOp "kein Toast"
             let _, closed = update failed { givingToTrip with Selected = None }
-            Expect.equal
-                closed
-                (ShowToastWithAction ("Nicht vollständig verschoben: Rate-Limit", ToastError, { Label = "Erneut senden"; Kind = RetryBudgetMove "app-2" }))
-                "Leiste mit Erneut senden"
-        }
-        test "Erneut senden an der Zeile sendet die Verschiebung erneut" {
-            let failed = run [ answered [ line food 900m 895m Written; line trip 0m 5m (Failed "Rate-Limit") ] ] givingToTrip
-            let retry = failed.SheetLine |> Option.bind (fun l -> l.Retry) |> Option.get
-            let retrying = run [ RetryMove retry ] failed
-            Expect.equal (retrying.OpenRetries |> List.map (fun r -> r.State)) [ RetryRunning ] "läuft"
-            Expect.isNone retrying.SheetLine "der Tipp beendet die Zeile"
+            Expect.equal closed (ShowToast ("Nicht vollständig verschoben: Rate-Limit", ToastError)) "Leiste"
         }
         test "Wartet die Auswahl auf die Rückkehr aus dem Kassenbuch, gilt das Sheet als zu" {
             let away = { givingToTrip with Selected = givingToTrip.Selected |> Option.map (fun s -> { s with ReturnPending = true }) }
@@ -1665,8 +1428,7 @@ let private sheetLineLifeTests =
                   "Betrag zurück", TransferAmountReset
                   "Gegenseite öffnen", OpenPicker
                   "Gegenseite wählen", PickCounterpart ToBeBudgetedSide
-                  "Knopf", ConfirmTransfer
-                  "Erneut senden", RetryMove "app-9" ] do
+                  "Knopf", ConfirmTransfer ] do
                 Expect.isNone (run [ msg ] afterGive).SheetLine name
             let assigning = run [ SwitchMoneyMode AssignMode ] afterGive
             Expect.equal assigning.SheetLine (okLine "5,00 € nach Urlaub") "Vorbedingung im Modus Zuweisen"
@@ -1709,16 +1471,13 @@ let private availableFlashTests =
             let ended = run [ AvailableFlashEnded flashing.AvailableFlash.Count ] flashing
             Expect.isFalse ended.AvailableFlash.On "aus"
         }
-        test "Zuweisen, Fehlbetrag und Erneut senden leuchten ebenso" {
+        test "Zuweisen und Fehlbetrag leuchten ebenso" {
             let assigned = run [ typed "+1"; AssignFieldLeft; AssignAnswered (Ok { ApplicationId = "a"; Month = monthKey; Lines = [ line food 900m 901m Written ]; ActualToBeBudgeted = None }) ] onFood
             Expect.isTrue assigned.AvailableFlash.On "Zuweisen"
             let covered = run [ CoverMissing; answered [ line rent 900m 912.3m Written ] ] onRent
             Expect.isTrue covered.AvailableFlash.On "Fehlbetrag"
             let failedCover = run [ CoverMissing; answered [ line rent 900m 912.3m (Failed "weg") ] ] onRent
             Expect.isFalse failedCover.AvailableFlash.On "ein Fehler leuchtet nicht"
-            let retried =
-                run [ RetryMove "app-2"; MoveRetried ("app-2", Ok { ApplicationId = "app-2"; Month = monthKey; Lines = [ line rent 900m 912.3m Written ]; ActualToBeBudgeted = None }) ] failedCover
-            Expect.isTrue retried.AvailableFlash.On "Erneut senden"
         }
         test "Nach einem Fehler, einer Absage oder einer Zeile für eine andere Kategorie leuchtet nichts" {
             Expect.isFalse (run [ MoveAnswered (Error "abgelehnt") ] givingToTrip).AvailableFlash.On "Absage"
@@ -1832,7 +1591,7 @@ let private undoOfferTests =
         test "Nach Holen, Abgeben oder Fehlbetrag mit jeder Zeile geschrieben steht das Angebot" {
             Expect.equal (undoOffer forward written) (Some gaveOffer) "angeboten"
         }
-        test "Eine fehlgeschlagene Zeile: kein Angebot, es gilt Erneut senden" {
+        test "Eine fehlgeschlagene Zeile: kein Angebot" {
             Expect.isNone (undoOffer forward (withSecond (Failed "Rate-Limit"))) "Failed"
         }
         test "In YNAB geändert: kein Angebot" {
@@ -1939,7 +1698,7 @@ let private undoFlowTests =
             let undoing = run [ UndoMove ] afterGive
             let model, external = update (undidGive Written) undoing
             Expect.equal external NoOp "kein Toast"
-            Expect.equal model.SheetLine (Some { Tone = LineOk; Text = "Rückgängig: 5,00 € zurück von Urlaub"; Retry = None; Undo = None }) "ohne Aktion"
+            Expect.equal model.SheetLine (Some { Tone = LineOk; Text = "Rückgängig: 5,00 € zurück von Urlaub"; Undo = None }) "ohne Aktion"
             Expect.isNone (sheetLineAction model.SheetLine.Value) "kein Rückgängig des Rückgängig"
             Expect.isNone model.TabSend "nichts mehr unterwegs"
             Expect.isTrue model.AvailableFlash.On "Verfügbar leuchtet"
@@ -1957,8 +1716,8 @@ let private undoFlowTests =
             let failed = run [ undidGive (Failed "Rate-Limit") ] undoing
             Expect.equal
                 failed.SheetLine
-                (Some { Tone = LineError; Text = "Nicht vollständig verschoben: Rate-Limit"; Retry = Some "app-2"; Undo = None })
-                "Erneut senden"
+                (Some { Tone = LineError; Text = "Nicht vollständig verschoben: Rate-Limit"; Undo = None })
+                "rot"
             let rejected = run [ MoveAnswered (Error Server.Budgeting.Domain.CategoryNotVisibleText) ] undoing
             Expect.equal
                 (rejected.SheetLine |> Option.map (fun l -> l.Tone, l.Text, l.Undo))
@@ -2166,6 +1925,6 @@ let tests =
     testList
         "Tab Geld, Client"
         [ fieldTests; leaveTests; queueTests; busyTests; unclearTests; settledTests; reviewTests; activeTests; missingTests; modeTests; transferTests; pickerTests
-          keyTests; fieldKeyTests; openRetryTests; pageChangeTests; summaryTests; reloadTests; retryTests
+          keyTests; fieldKeyTests; openRetryTests; pageChangeTests; summaryTests; reloadTests
           sheetLineRouteTests; sheetLineLifeTests; availableFlashTests; staleHintTests
           undoRequestTests; undoOfferTests; undoFlowTests; undoLifeTests; busyTabTests ]

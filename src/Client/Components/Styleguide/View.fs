@@ -499,21 +499,15 @@ let private buttonSection =
                         ]
                         Feedback.sheetLineWrapping
                             ({ Tone = Feedback.Tone.Ok; Action = "182,90 € aus 3 Kategorien zurückgenommen"; Detail = None; Act = Some { Label = "Rückgängig"; OnClick = ignore } } : Feedback.Message)
-                        note "sheetBlock: eine Rückmeldung aus mehreren Zeilen als eine Live-Region (role status), Zeilen darin ohne eigene (sheetLineInBlock), gescheiterte Zeilen mit sheetFailure, „Erneut senden“ mit sheetAct im Akzent."
+                        note "sheetBlock: eine Rückmeldung aus mehreren Zeilen als eine Live-Region (role status), Zeilen darin ohne eigene (sheetLineInBlock), gescheiterte Zeilen mit sheetFailure."
                         Html.div [
                             prop.className "max-w-sm"
                             prop.children [
                                 Feedback.sheetBlock "styleguide-sheet-block" [
-                                    Feedback.sheetLineInBlock { Tone = Feedback.Tone.Ok; Action = "92,00 € aus 1 Kategorie zurückgenommen"; Detail = None; Act = None }
+                                    Feedback.sheetLineInBlock { Tone = Feedback.Tone.Ok; Action = "1 von 2 zurückgenommen, 92,00 €"; Detail = None; Act = None }
                                     Html.div [
-                                        prop.className "flex items-center justify-between gap-2"
-                                        prop.children [
-                                            Html.div [
-                                                prop.className "flex min-w-0 flex-col"
-                                                prop.children [ Feedback.sheetFailure "Urlaub: YNAB hat zu viele Anfragen gemeldet (429)" ]
-                                            ]
-                                            Feedback.sheetAct "styleguide-sheet-act" { Label = "Erneut senden"; OnClick = ignore }
-                                        ]
+                                        prop.className "flex min-w-0 flex-col"
+                                        prop.children [ Feedback.sheetFailure "Urlaub: in BB zurückgezogen" ]
                                     ]
                                 ]
                             ]
@@ -1120,33 +1114,6 @@ let private calmListSection =
                                 Html.span [ prop.className $"{Tokens.ListRoles.secondary} shrink-0 whitespace-nowrap"; prop.text "· fehlt 200,00 €" ]
                             ]
                         ]
-                    ]
-                ]
-                note "Offene Rückschreibung (budgeting-dgrp7): Zugewiesen zeigt BBs Wert, YNAB hat ihn noch nicht. Die Markierung ist an PC und Handy dasselbe kleine Badge, neutral, damit Gelb in der Zeile `fehlt` bleibt. Am Handy steht sie hinter den Zahlen und kürzt nie, die Zahlen kürzen; am PC steht sie hinter dem Namen."
-                Html.div [
-                    prop.className $"{Tokens.ListRoles.mobileRowPadding} border-b border-border-subtle max-w-sm"
-                    prop.children [
-                        Html.div [
-                            prop.className Tokens.ListRoles.mobileLine1
-                            prop.children [
-                                Html.span [ prop.className Tokens.ListRoles.primary; prop.text "Lebensmittel" ]
-                                Money.listAmount 120m "EUR"
-                            ]
-                        ]
-                        Html.div [
-                            prop.className Tokens.ListRoles.mobileLine2
-                            prop.children [
-                                Html.span [ prop.className $"{Tokens.ListRoles.muted} truncate min-w-0"; prop.text "Zugewiesen 1.400,00 € · Aktivität -1.280,00 €" ]
-                                Html.span [ prop.className "shrink-0"; prop.children [ Badge.neutralSmall "noch nicht in YNAB" ] ]
-                            ]
-                        ]
-                    ]
-                ]
-                Html.div [
-                    prop.className "flex items-center gap-2"
-                    prop.children [
-                        Html.span [ prop.className Tokens.ListRoles.primary; prop.text "Lebensmittel" ]
-                        Badge.neutralSmall "noch nicht in YNAB"
                     ]
                 ]
                 Html.div [
@@ -2022,8 +1989,8 @@ let private FeedbackDemo () =
                                 (msg
                                     Feedback.Tone.Error
                                     "Nicht verschoben:"
-                                    (Some "YNAB antwortet nicht. Das Geld steht noch in Lebensmittel.")
-                                    (Some { Label = "Erneut senden"; OnClick = ignore }))
+                                    (Some "Der Monat ist nicht lesbar. Das Geld steht noch in Lebensmittel.")
+                                    None)
                         ]
                     ]
                 ]
@@ -2259,7 +2226,7 @@ let private BottomSheetDemo () =
                 if confirmOpen then
                     BottomSheet.confirmDanger
                         { Title = "Target entfernen?"
-                          Message = "Das Target wird in YNAB entfernt. Der Fehlbetrag entfällt."
+                          Message = "Das Target wird entfernt. Der Fehlbetrag entfällt."
                           ConfirmText = "Entfernen"
                           OnConfirm = fun () -> setConfirmOpen false
                           OnCancel = fun () -> setConfirmOpen false
@@ -3444,13 +3411,12 @@ let private DetailDemo () =
                   Badge = "Kategorie nicht geändert"
                   Reason = "Unbekannte Kategorie"
                   Action = None }
-            // Gelb (NoticeYellow): braucht dich, etwa im Tab Geld bei einer offenen Rückschreibung
-            // (budgeting-dgrp7, ADR 0087).
+            // Gelb mit Aktion: braucht dich, etwa die Regeln, wenn die Liste nicht neu gelesen ist (ADR 0087).
             Detail.notice
                 { Tone = Detail.NoticeYellow
-                  Badge = "noch nicht in YNAB"
-                  Reason = "Zugewiesen zeigt BBs Wert, YNAB hat ihn noch nicht."
-                  Action = Some { Label = "Erneut senden"; Busy = false; Disabled = false; OnClick = ignore } }
+                  Badge = Components.Rules.View.staleLoadBadge
+                  Reason = Components.Rules.View.staleLoadReason "Zeitüberschreitung"
+                  Action = Some { Label = "Neu laden"; Busy = false; Disabled = false; OnClick = ignore } }
         ]
 
         card "components-detail-external-links" "Detail: Bestell-Link" "„Bestellung bei Amazon“ mit Nummer darunter und „öffnen“, ein anderer Link mit seiner Beschriftung; öffnen in neuem Tab" [

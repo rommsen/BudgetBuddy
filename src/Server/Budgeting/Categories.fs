@@ -1,10 +1,8 @@
 /// Kategorien verwalten (Context `budgeting`, budgeting-pscgb, ADR 0088 Punkt 1, ADR 0111 Punkt 7): Kategorie anlegen,
 /// umbenennen und in eine andere Gruppe schieben, Gruppen anlegen und umbenennen. Geprüft wird gegen BBs
-/// Kategorienliste (budgeting-w6s2a). Mit YNAB-Ziel (`ynabTarget`) geht der Auftrag zuerst nach YNAB, bei Erfolg schreibt
-/// der Befehl in derselben Anfrage BBs Liste und `ledger_categories`; ein Fehler aus YNAB lässt alles unverändert. Ohne
-/// YNAB-Ziel schreibt er nur in BB, eine neue Kategorie oder Gruppe bekommt eine Guid von BB. Kein eigenes Ereignis
-/// (ADR 0083, ADR 0088). YNAB kommt als Port herein, damit Tests einen Fake einsetzen. Gelesen werden Seite und Picker
-/// aus BBs Kategorienliste (budgeting-h5n8x).
+/// Kategorienliste (budgeting-w6s2a). Der Befehl schreibt BBs Liste und `ledger_categories` in einer Transaktion, eine
+/// neue Kategorie oder Gruppe bekommt eine Guid von BB (budgeting-tehy1, ADR 0119). Kein eigenes Ereignis (ADR 0083,
+/// ADR 0088). Gelesen werden Seite und Picker aus BBs Kategorienliste (budgeting-h5n8x).
 module Server.Budgeting.Categories
 
 open System
@@ -13,27 +11,10 @@ open Shared.Budgeting
 open Server.Validation
 open Microsoft.Data.Sqlite
 
-/// Die Schreibaufrufe nach YNAB, solange ein YNAB-Ziel aktiv ist. Jeder liefert die Id des Dings.
-type CategoryPort = {
-    CreateCategory: Guid -> string -> Async<YnabResult<Guid>>
-    UpdateCategory: Guid -> Server.YnabClient.CategoryPatch -> Async<YnabResult<Guid>>
-    CreateGroup: string -> Async<YnabResult<Guid>>
-    UpdateGroup: Guid -> string -> Async<YnabResult<Guid>>
-}
-
-/// Das YNAB-Ziel der Kategorie-Befehle (ADR 0111 Punkt 7, budgeting-w6s2a): das Ziel aus `YnabTarget.readWith`
-/// (ADR 0112 Punkt 1, ledger-p4n7c, mit dem Schalter „ohne YNAB“ seit ynab-sync-t62zr); mit Ziel der Port zu YNAB,
-/// sonst `None` (nur BB).
-let ynabTarget
-    (target: Server.YnabTarget.YnabTarget option)
-    (portFor: string -> YnabBudgetId -> CategoryPort)
-    : CategoryPort option =
-    target |> Option.map (fun target -> portFor target.Token target.Budget)
-
 /// Die Gruppen der Seite Kategorien in BBs Reihenfolge, jede Gruppe und jede Kategorie mit BBs Zustand `Active`
 /// (budgeting-nyx75). Nur hier entsteht aus einer Gruppe der Liste eine `ManagedCategoryGroup`: wer BBs Zustand vergisst,
 /// bekommt einen Typfehler. Die Seite zeigt eine deaktivierte Gruppe als einen Eintrag, ihre Kategorien nicht einzeln.
-let arrangeGroups (layout: CategoryLayout) (groups: Server.YnabClient.YnabCategoryGroup list) : ManagedCategoryGroup list =
+let arrangeGroups (layout: CategoryLayout) (groups: CategoryList.PageGroup list) : ManagedCategoryGroup list =
     groups
     |> List.map (fun group ->
         let byId = group.Categories |> List.map (fun c -> c.Id, c) |> Map.ofList
@@ -157,21 +138,16 @@ let groupListWrite (list: CategoryList.CategoryList) (write: CategoryGroupWrite)
                 |> List.map (fun c -> { Id = c.Id; Name = c.Name; GroupName = name; Available = None; Hidden = false }) }
     | GroupUnchanged _ -> { Groups = []; Categories = []; Ledger = [] }
 
-/// Die Meldung, wenn YNAB das Schreiben angenommen hat, BB seine Liste aber nicht schreiben konnte (budgeting-w6s2a).
-[<Literal>]
-let SavedOnlyInYnabText = "In YNAB gespeichert, in BB noch nicht sichtbar. Der nächste Spiegel-Lauf zieht es nach."
-
-/// Die Meldung, wenn BB ohne YNAB-Ziel seine Liste nicht schreiben konnte. Ohne Vorsatz: „Nicht gespeichert: “ setzt
+/// Die Meldung, wenn BB seine Liste nicht schreiben konnte. Ohne Vorsatz: „Nicht gespeichert: “ setzt
 /// der Client selbst davor.
 [<Literal>]
 let CategoryListNotSavedText = "BB konnte die Kategorienliste nicht schreiben. Noch einmal speichern."
 
 /// Schreibt Liste und `ledger_categories` nacheinander in einer Transaktion, gestempelt mit `now` (UTC). Ein Wurf kommt
-/// als Satz ohne Text der Ausnahme (mit YNAB-Ziel `SavedOnlyInYnabText`), das Server-Log nennt nur ihren Typnamen.
+/// als `CategoryListNotSavedText` ohne Text der Ausnahme, das Server-Log nennt nur ihren Typnamen.
 let private writeLocally
     (connect: unit -> SqliteConnection)
     (now: DateTime)
-    (target: CategoryPort option)
     (rows: ListWrite)
     : Result<unit, YnabError> =
     try
@@ -185,39 +161,31 @@ let private writeLocally
         Ok ()
     with ex ->
         eprintfn "Kategorienliste nach Kategorien verwalten schreiben gescheitert (%s)" (ex.GetType().Name)
-        Error (LocalWriteFailed (if target.IsSome then SavedOnlyInYnabText else CategoryListNotSavedText))
+        Error (LocalWriteFailed CategoryListNotSavedText)
 
-/// Der Schritt nach dem Prüfen: schreiben (mit YNAB-Ziel `send`, sonst die Id `ownId`) oder, wenn nichts geändert ist,
-/// die Id ohne Aufruf.
+/// Der Schritt nach dem Prüfen: schreiben mit der Id aus `id` oder, wenn nichts geändert ist, die Id ohne Schreiben.
 type private Step =
-    | Write of send: (CategoryPort -> Async<YnabResult<Guid>>) * ownId: (unit -> Guid)
+    | Write of id: (unit -> Guid)
     | Keep of Guid
 
 let private runStep
     (connect: unit -> SqliteConnection)
     (now: DateTime)
-    (target: CategoryPort option)
     (step: Step)
     (rowsFor: Guid -> ListWrite)
     : Async<Result<Guid, YnabError>> =
     async {
         match step with
         | Keep id -> return Ok id
-        | Write (send, ownId) ->
-            let! written =
-                match target with
-                | Some port -> send port
-                | None -> async.Return (Ok (ownId ()))
-            match written with
-            | Error e -> return Error e
-            | Ok id -> return writeLocally connect now target (rowsFor id) |> Result.map (fun () -> id)
+        | Write idOf ->
+            let id = idOf ()
+            return writeLocally connect now (rowsFor id) |> Result.map (fun () -> id)
     }
 
 let private refused (errors: string list) : Result<'a, YnabError> = Error (RefusedByBb (String.concat " " errors))
 
 /// Die Kategorie-Befehle laufen nacheinander (Review budgeting-w6s2a): Anlegen, Bearbeiten, Gruppe anlegen oder
-/// umbenennen, Aktivieren und Deaktivieren lesen BBs Liste, prüfen dagegen, rufen mit YNAB-Ziel YNAB und schreiben
-/// dann. Ohne Sperre bestanden zwei gleichzeitige Anlagen desselben Namens beide die Prüfung (Doppelklick auf
+/// umbenennen, Aktivieren und Deaktivieren lesen BBs Liste, prüfen dagegen und schreiben dann. Ohne Sperre bestanden zwei gleichzeitige Anlagen desselben Namens beide die Prüfung (Doppelklick auf
 /// „Speichern“), und eine Gruppe ließ sich zwischen Prüfen und Schreiben einer neuen Kategorie deaktivieren. Ein Schlüssel
 /// für alle, weil jeder Befehl die ganze Liste liest. Kein Befehl unter der Sperre nimmt sie ein zweites Mal
 /// (`SemaphoreSlim` ist nicht wiedereintrittsfähig). `internal`, damit ein Test das Warten belegen kann.
@@ -241,12 +209,11 @@ module internal CategoryCommandGuard =
         }
 
 /// Kategorie anlegen oder bearbeiten (budgeting-w6s2a). Prüft Namen und Ziel in einem Schritt gegen BBs Kategorienliste
-/// mit BBs Zustand der Gruppen (`checkView`, `validateCategorySave`, alle Gründe zusammen); eine Ablehnung ruft YNAB
-/// nicht und schreibt nichts. Ist Liste oder Zustand nicht lesbar, wird nichts geschrieben. Mit YNAB-Ziel `POST` oder `PATCH` nach YNAB, ohne nur BB
-/// mit `newId`. `now` stempelt `ledger_categories` (UTC).
+/// mit BBs Zustand der Gruppen (`checkView`, `validateCategorySave`, alle Gründe zusammen); eine Ablehnung schreibt
+/// nichts. Ist Liste oder Zustand nicht lesbar, wird nichts geschrieben. Eine neue Kategorie bekommt ihre Id aus
+/// `newId`. `now` stempelt `ledger_categories` (UTC).
 let saveCategory
     (connect: unit -> SqliteConnection)
-    (target: CategoryPort option)
     (newId: unit -> Guid)
     (now: DateTime)
     (save: CategorySave)
@@ -263,19 +230,17 @@ let saveCategory
                 | Ok write ->
                     let step =
                         match write with
-                        | CreateCategoryIn (groupId, name) -> Write ((fun port -> port.CreateCategory groupId name), newId)
-                        | PatchCategory (categoryId, name, groupId) ->
-                            Write ((fun port -> port.UpdateCategory categoryId { Name = name; GroupId = groupId }), (fun () -> categoryId))
+                        | CreateCategoryIn _ -> Write newId
+                        | PatchCategory (categoryId, _, _) -> Write (fun () -> categoryId)
                         | CategoryUnchanged id -> Keep id
-                    return! runStep connect now target step (categoryListWrite list write)
+                    return! runStep connect now step (categoryListWrite list write)
     }
 
 /// Gruppe anlegen oder umbenennen (budgeting-w6s2a), geprüft gegen BBs Kategorienliste (`validateCategoryGroupSave`);
-/// eine Ablehnung ruft YNAB nicht und schreibt nichts. Umbenennen zieht den Gruppennamen jeder ihrer Kategorien in
+/// eine Ablehnung schreibt nichts. Umbenennen zieht den Gruppennamen jeder ihrer Kategorien in
 /// `ledger_categories` nach.
 let saveCategoryGroup
     (connect: unit -> SqliteConnection)
-    (target: CategoryPort option)
     (newId: unit -> Guid)
     (now: DateTime)
     (save: CategoryGroupSave)
@@ -290,10 +255,10 @@ let saveCategoryGroup
             | Ok write ->
                 let step =
                     match write with
-                    | CreateGroup name -> Write ((fun port -> port.CreateGroup name), newId)
-                    | RenameGroup (groupId, name) -> Write ((fun port -> port.UpdateGroup groupId name), (fun () -> groupId))
+                    | CreateGroup _ -> Write newId
+                    | RenameGroup (groupId, _) -> Write (fun () -> groupId)
                     | GroupUnchanged id -> Keep id
-                return! runStep connect now target step (groupListWrite list write)
+                return! runStep connect now step (groupListWrite list write)
     }
 
 // ============================================
@@ -515,8 +480,8 @@ let private layoutBestEffort (loadLayout: unit -> Async<Result<CategoryLayout, s
     }
 
 /// Die Einträge der Picker aus BBs Kategorienliste (budgeting-h5n8x), vor BBs Deaktivieren und Reihenfolge: die
-/// Kategorien aus `CategoryList.selectableCategories` mit Gruppenname (ohne Gruppe leer) und YNABs Merkmal
-/// „ausgeblendet“, Verfügbar aus `figures`, an „Inflow: Ready to Assign“ Zu verteilen. Ohne Zahlen oder für eine
+/// Kategorien aus `CategoryList.selectableCategories` mit Gruppenname (ohne Gruppe leer), nie ausgeblendet (das Merkmal
+/// aus YNAB zählt seit budgeting-tehy1 nicht mehr), Verfügbar aus `figures`, an „Inflow: Ready to Assign“ Zu verteilen. Ohne Zahlen oder für eine
 /// Kategorie ohne Wert `None`. Dazu Gruppe und Kategorie in der Folge der Liste für `effectiveDeactivated` und
 /// `flatCategoryOrder`. Rein.
 let pickerEntries
@@ -538,7 +503,7 @@ let pickerEntries
               Name = c.Name
               GroupName = group |> Option.map (fun g -> g.Name) |> Option.defaultValue ""
               Available = available
-              Hidden = c.HiddenInYnab })
+              Hidden = false })
     let placements =
         selectable
         |> List.choose (fun (group, c) ->

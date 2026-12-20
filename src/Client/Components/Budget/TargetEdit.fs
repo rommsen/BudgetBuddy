@@ -254,14 +254,13 @@ let cancelRemoveTarget (model: Model) : Model =
 let startTargetRemove (model: Model) : Model * (string * TargetChangeRequest) option =
     start formConfirmRemove model
 
-/// Setzt das Target der Kategorie im geladenen Monat, wenn er der Monat des Aufrufs ist. Ein laufendes Nachziehen kennt
-/// es vielleicht nicht (`LocalSinceSync`).
+/// Setzt das Target der Kategorie im geladenen Monat, wenn er der Monat des Aufrufs ist.
 let withTarget (categoryId: System.Guid) (month: string) (target: Target option) (model: Model) : Model =
     match model.Month with
     | Success shown when shown.Month = month ->
         let set (c: BudgetCategory) = if c.Id = categoryId then { c with Target = target } else c
         let groups = shown.Groups |> List.map (fun g -> { g with Categories = g.Categories |> List.map set })
-        { model with Month = Success { shown with Groups = groups }; LocalSinceSync = LocalChangeSinceSync }
+        { model with Month = Success { shown with Groups = groups } }
     | _ -> model
 
 /// Gilt die Antwort der gezeigten Kategorie im dargestellten Monat?
@@ -328,64 +327,3 @@ let applyTargetCallLost (categoryId: System.Guid) (month: string) (message: stri
     releaseTargetCall categoryId month model
     |> onOwnForm origin categoryId month (formTakeCallLost (targetCallLostText rereads message)),
     rereads
-
-// ============================================
-// Targets nach YNAB (budgeting-e2z7v, Nachtrag ADR 0084 vom 2026-11-08)
-// ============================================
-
-/// Was am Target über YNAB steht: gelb "Nicht in YNAB" mit Grund und "Erneut senden" und die Lücken als Sätze.
-type TargetYnabHints = {
-    /// Der Grund, wenn die letzte Target-Entscheidung nicht in YNAB ist.
-    NotInYnab: string option
-    Gaps: string list
-}
-
-/// Die Hinweise aus dem Zustand der Kategorie (`BudgetCategory.TargetInYnab`). Rein.
-let targetYnabHints (category: BudgetCategory) : TargetYnabHints =
-    let state = category.TargetInYnab
-    { NotInYnab = state |> Option.bind (fun s -> s.NotInYnab)
-      Gaps = state |> Option.map (fun s -> s.Gaps |> List.map ynabGoalGapText) |> Option.defaultValue [] }
-
-/// Läuft "Erneut senden" am Target dieser Kategorie? Dann ist der Knopf gesperrt.
-let targetRetryRunning (categoryId: System.Guid) (model: Model) : bool =
-    model.TargetYnabRetry = Some categoryId
-
-/// "Erneut senden" am Target. `true` heißt: der Aufrufer muss senden. Läuft schon eins (für irgendeine
-/// Kategorie) oder ist die Kategorie im geladenen Monat nicht "Nicht in YNAB", geschieht nichts.
-let startTargetRetry (categoryId: System.Guid) (model: Model) : Model * bool =
-    let notInYnab =
-        match model.Month with
-        | Success month ->
-            categoriesOf month |> List.exists (fun c -> c.Id = categoryId && (targetYnabHints c).NotInYnab.IsSome)
-        | _ -> false
-    if model.TargetYnabRetry.IsNone && notInYnab then
-        { model with TargetYnabRetry = Some categoryId; TargetRetryFailed = None }, true
-    else model, false
-
-/// Steht der Tab Target dieser Kategorie offen (Sheet oder Panel)? Dann steht die Antwort auf "Erneut senden" am Target.
-let private targetTabShows (categoryId: System.Guid) (model: Model) : bool =
-    model.Selected |> Option.exists (fun s -> s.CategoryId = categoryId && not s.ReturnPending) && model.Tab = TargetTab
-
-/// Antwort auf "Erneut senden" am Target: gibt den Knopf frei (Regel R3, budgeting-sx9v5). Steht der Tab Target der
-/// Kategorie offen, steht die Antwort dort: gelungen leuchtet der Target-Wert kurz (kein Text, die Markierung
-/// verschwindet mit dem Neulesen), gescheitert steht der Grund rot unter der Markierung, die "Erneut senden" behält.
-/// Sonst die Zeile im Sheet bzw. die Leiste. Der Aufrufer liest den Monat danach still neu, der Hinweis kommt aus dem
-/// Server.
-let applyTargetRetried (categoryId: System.Guid) (result: Result<unit, string>) (model: Model) : Model * ExternalMsg =
-    let released = if model.TargetYnabRetry = Some categoryId then { model with TargetYnabRetry = None } else model
-    let inTab = targetTabShows categoryId model
-    let line tone text = ShowLine { Tone = tone; Text = text; Retry = None; Undo = None }
-    match result with
-    | Ok () when inTab ->
-        { released with
-            TargetRetryFailed = None
-            TargetFlash = { Count = model.TargetFlash.Count + 1; On = true } },
-        NoOp
-    | Ok () -> { released with TargetRetryFailed = None }, line LineOk "Target in YNAB geschrieben"
-    | Error message when inTab -> { released with TargetRetryFailed = Some (categoryId, message) }, NoOp
-    | Error message -> released, line LineError $"Target weiter nicht in YNAB: {message}"
-
-/// Der Grund, warum "Erneut senden" am Target dieser Kategorie scheiterte, `None` ohne.
-let targetRetryFailure (categoryId: System.Guid) (model: Model) : string option =
-    model.TargetRetryFailed |> Option.filter (fun (id, _) -> id = categoryId) |> Option.map snd
-

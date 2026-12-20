@@ -6,8 +6,8 @@ Die Sync-Pipeline **banking-import → categorization → ledger** endet seit ba
 Buchung dauerhaft landet und ihre Historie behält. `ynab-sync` wird dadurch beidseitig:
 es pushte bis ledger-cmd1j BBs Entscheidungen des Kassenbuchs nach YNAB und spiegelte bis ledger-wy10y YNABs Zustand ins
 Kassenbuch zurück (ADR 0119). Seit der Revision 2026-10-25 (ADR 0063) kommt das **Budget**
-(`budgeting`) dazu: es liest die Aktivität pro Kategorie aus dem Kassenbuch und schreibt
-Zuweisungen über `ynab-sync` nach YNAB. Seit der Revision 2026-12-14 (ADR 0116) gibt es als sechsten
+(`budgeting`) dazu: es liest die Aktivität pro Kategorie aus dem Kassenbuch; nach
+YNAB schreibt es seit budgeting-tehy1 nichts (ADR 0119). Seit der Revision 2026-12-14 (ADR 0116) gibt es als sechsten
 fachlichen Context die **Steckbriefe** (`factsheets`): Sie lesen Kategorie und Target aus `budgeting` und
 Buchungen aus `ledger` und besitzen nur den Steckbrief.
 
@@ -49,15 +49,15 @@ Buchungen aus `ledger` und besitzen nur den Steckbrief.
 
 ### budgeting *(neu, 2026-10-25)*
 - **Purpose:** Das **Budget**: Geld auf Kategorien zuweisen, zwischen Kategorien
-  verschieben, Targets anwenden, Monat für Monat mit Vortrag. BB führt, YNAB wird
-  nachgezogen. Später erwartete Einnahmen, Leihen zwischen Kategorien, Entwürfe, Targets
+  verschieben, Targets anwenden, Monat für Monat mit Vortrag. BB führt allein, seit
+  budgeting-tehy1 ohne YNAB (ADR 0119). Später erwartete Einnahmen, Leihen zwischen Kategorien, Entwürfe, Targets
   mit Deckel.
 - **Core language:** Budget (das Ganze), Kategorie (der Topf), Kategoriegruppe, Monat,
   Zu verteilen, Zuweisen, Verschieben, Aktivität, Verfügbar, Vortrag, Target, Targets
   anwenden, Budget-Bewegung, Budget-Historie, erwartete Einnahme, Leihe, Entwurf.
-- **Classification:** core: die Fähigkeit, die am stärksten an YNAB bindet.
-- **Key actors:** Roman (verteilt, verschiebt), YNAB (Quelle der Targets, Ziel der
-  Zuweisungen), Kassenbuch (liefert Aktivität).
+- **Classification:** core (bis ADR 0119 die Fähigkeit, die am stärksten an YNAB band).
+- **Key actors:** Roman (verteilt, verschiebt), YNAB (bis budgeting-tehy1 Quelle der
+  Targets und Ziel der Zuweisungen; der gespeicherte YNAB-Stand bis zum Anker bleibt lesbar), Kassenbuch (liefert Aktivität).
 
 ### factsheets *(neu, 2026-12-14)*
 - **Purpose:** Die **Steckbriefe**: an einem Ort sehen, welche Verträge und Finanzdinge es gibt, mit Anbieter,
@@ -71,8 +71,8 @@ Buchungen aus `ledger` und besitzen nur den Steckbrief.
 ### ynab-sync
 - **Purpose:** In **beide Richtungen** zwischen Kassenbuch und YNAB vermitteln. Push:
   bis banking-import-h71zn kategorisierte Transaktionen, bis ledger-cmd1j BB-Entscheidungen des
-  Kassenbuchs nach YNAB, mit Import-ID-Dedup; die Budget-Rückschreibung ist Server-Code, der ohne
-  YNAB-Ziel in der Produktion nicht läuft (bis budgeting-tehy1).
+  Kassenbuchs nach YNAB, mit Import-ID-Dedup; die Budget-Rückschreibung gibt es seit
+  budgeting-tehy1 nicht mehr.
   Spiegel: bis ledger-wy10y YNABs Zustand (Konten, Buchungen, Änderungen) ins Kassenbuch
   geholt und Abweichungen erkannt, seitdem entfernt. Stellt YNAB-Strukturen (Budgets/Accounts/Categories/Payees) bereit.
 - **Core language:** ImportId, YnabImportStatus, YnabRejectionReason (DuplicateImportId/
@@ -121,8 +121,7 @@ Buchungen aus `ledger` und besitzen nur den Steckbrief.
 - **ynab-sync → YNAB (extern):** **Conformist** — BB ordnet sich der YNAB-API unter
   (ImportId-Dedup, Delta-Sync, Cleared-Verhalten, Transfer-Semantik). YNAB war Quelle
   (Spiegel, bis ledger-wy10y) und war bis ledger-cmd1j Ziel des Push aus dem Kassenbuch; nach YNAB
-  schreibt heute nur Budget-Code, der ohne YNAB-Ziel in der Produktion nicht läuft (bis
-  budgeting-tehy1), `YnabClient` fällt mit ynab-sync-h9s8f.
+  schreibt seit budgeting-tehy1 nichts mehr, `YnabClient` fällt mit ynab-sync-h9s8f.
 - **banking-import → Comdirect (extern):** **Anticorruption layer** — die rohe
   Comdirect-JSON (`RawData`) wird in das saubere `BankTransaction`-Modell übersetzt.
 - **banking-import → ledger: Depotbestand** (ADR 0117): `banking-import` holt per HKWPD den Bestand eines Depots
@@ -134,14 +133,14 @@ Buchungen aus `ledger` und besitzen nur den Steckbrief.
   der beide verbindet, und wird im Kassenbuch als Teil der Herkunft mitgeführt.
 - **Führung wandert:** Jede Fähigkeit ist entweder BB-geführt oder YNAB-geführt. Das
   Kassenbuch kennt für jede Buchung beides. Die Vision bewegt Fähigkeiten von rechts nach
-  links (Nachbearbeitung, Überträge, als Nächstes das Budget).
+  links (Nachbearbeitung, Überträge, Budget; seit ADR 0119 ist alles BB-geführt).
 - **ledger → budgeting:** Customer-supplier. Das Kassenbuch liefert die Aktivität pro
   Kategorie und Monat; das Kategorie-Detail springt zurück zur Buchung. Die Kategorie ist
   in beiden Contexts dasselbe Ding (YNABs Kategorie-Id), "Vortrag" (Budget) und
   "Übertrag" (Kassenbuch) sind verschiedene Begriffe.
-- **budgeting ↔ ynab-sync:** Partnership. `ynab-sync` holt Targets und Budget-Zustand aus
-  YNAB und schreibt BBs Zuweisungen zurück, nach demselben Muster wie die Schreibwege des
-  Kassenbuchs.
+- **budgeting ↔ ynab-sync:** bis budgeting-tehy1 Partnership (Targets und Budget-Zustand aus
+  YNAB, Zuweisungen und Targets zurück); seitdem keine Beziehung, das Budget liest nur den
+  gespeicherten YNAB-Stand bis zum Anker.
 - **banking-import → budgeting** (künftig): eine erwartete Einnahme wird beim Import der
   echten Buchung eingelöst.
 - **budgeting → factsheets:** Customer-supplier, `factsheets` liest nur. Aus `budgeting` kommen die

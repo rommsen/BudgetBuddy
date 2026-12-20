@@ -36,7 +36,7 @@ const target = (goal) => ({
 const monthFixture = (key, goal) => ({
   Month: key,
   ToBeBudgeted: eur(500),
-  CopiedAt: null, ToBeBudgetedInYnab: null, MonthOverspent: null, PreviousMonthOverspent: null, MonthOverspentParts: null, PreviousMonthOverspentParts: null,
+  CopiedAt: null, MonthOverspent: null, PreviousMonthOverspent: null, MonthOverspentParts: null, PreviousMonthOverspentParts: null,
   Groups: [
     {
       Name: "Rücklagen k8wq3",
@@ -50,8 +50,6 @@ const monthFixture = (key, goal) => ({
           Underfunded: eur(goal),
           Target: target(goal),
           Pause: null,
-          OpenWriteBack: null,
-          CarryoverInYnab: null, ActivityInYnab: null,
         },
       ],
     },

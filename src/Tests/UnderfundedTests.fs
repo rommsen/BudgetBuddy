@@ -2,8 +2,8 @@ module Tests.UnderfundedTests
 
 // budgeting-v7kfw, budgeting-hbhzf, ADR 0084 Punkt 7: BBs Fehlbetrag. Reine Funktion je Zeile der
 // Zuordnungstabelle, die Zeile des Monatsmodells (gegen das Soll), die Ausgaben der Periode aus dem Kassenbuch
-// (Adapter rein, Lesen eines Monats, Vorschau und Targets anwenden gegen In-Memory-SQLite) und der Rückbau der
-// Parallelrechnung im Schema. Alle Beträge und Namen sind erfunden.
+// (Adapter rein, Lesen eines Monats aus dem gespeicherten Stand, Vorschau und Targets anwenden mit BBs Monat gegen
+// In-Memory-SQLite) und der Rückbau der Parallelrechnung im Schema. Alle Beträge und Namen sind erfunden.
 
 open System
 
@@ -535,7 +535,8 @@ let private rawMonth (id: Guid) (assigned: decimal) (activity: decimal) (availab
 let private rowIn (month: BudgetMonth) : BudgetCategory =
     month.Groups |> List.collect (fun g -> g.Categories) |> List.exactlyOne
 
-/// BBs Faltung mit offener Rückschreibung: Soll `soll`, bestätigt `confirmed` (Euro).
+/// BBs Faltung mit Soll `soll` und einem anderen bestätigten Stand `confirmed` (Euro), wie sie gespeicherte Ereignisse
+/// aus der Zeit mit YNAB ergeben konnten: der Fehlbetrag rechnet gegen das Soll.
 let private openAt (id: Guid) (soll: decimal) (confirmed: decimal) : Map<Guid, AssignmentState> option =
     Some (Map.ofList [ id, { unassigned with Assigned = toMilliunits (eur soll); Confirmed = toMilliunits (eur confirmed); Open = Some (Guid.NewGuid()) } ])
 
@@ -627,30 +628,64 @@ let private annualMonth (categoryId: Guid) (monthKey: string) (assigned: decimal
             Deleted = false
             Internal = false } ] }
 
-/// Ein Port, der jeden YNAB-Aufruf mitschreibt (Grenze: 200 je Stunde): `FetchMonth` mit dem Monat,
-/// `FetchCategoryGoals` als "categories" mit den Goals des zuletzt gelesenen Monats (budgeting-eh8xe), `SetAssigned`
-/// als (Kategorie, Milliunits) in der zweiten Liste.
-let private countingPort (monthOf: string -> YnabMonth) : CommandHandlers.YnabPort * ResizeArray<string> * ResizeArray<Guid * int64> =
-    let calls = ResizeArray<string>()
-    let writes = ResizeArray<Guid * int64>()
-    let last = ref None
-    { FetchMonth =
-        fun key ->
-            async {
-                let month = monthOf key
-                lock calls (fun () -> calls.Add key; last.Value <- Some month)
-                return Ok month
-            }
-      SetAssigned = fun _ id milliunits -> async { lock writes (fun () -> writes.Add((id, milliunits))); return Ok () }
-      WriteGoal = (fun _ _ -> async { return Ok () })
-      FetchCategoryGoals =
-        fun () ->
-            async {
-                let month = lock calls (fun () -> calls.Add "categories"; last.Value)
-                return Ok (month |> Option.map BudgetEventsFixture.goalsOf |> Option.defaultValue [])
-            } },
-    calls,
-    writes
+/// BBs Regel für die Kategorie, als gespeicherte Übernahme aus YNAB im Target-Stream (gilt für jeden Monat).
+let private seedTarget (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection) (categoryId: Guid) (name: string) (target: Target) : unit =
+    use conn = connect ()
+    Budgeting.Persistence.appendOn
+        conn
+        (Budgeting.Events.TargetStream categoryId)
+        [ readAt, Budgeting.Events.BudgetEvent.TargetTakenOverFromYnab { CategoryName = name; Rule = target; YnabGoalType = goalTypeText target.Kind } ]
+    |> ignore
+
+/// Hält den Monat `raw` in BB fest, wie es das Lesen bis budgeting-tehy1 tat: die Targets der Kategorien als BBs
+/// Regeln, das Zugewiesen als gespeicherte Übernahme im Monats-Stream und den Monat als gespeicherten Stand. Danach
+/// liest die Seite den Monat ohne YNAB.
+let private stage (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection) (raw: YnabMonth) : unit =
+    for c in raw.Categories do
+        c.Target |> Option.iter (seedTarget connect c.Id c.Name)
+    let monthId =
+        match Budgeting.Events.monthIdOf raw.Month with
+        | Ok id -> id
+        | Error message -> failwith message
+    use conn = connect ()
+    if conn.State <> Data.ConnectionState.Open then conn.Open()
+    Budgeting.Persistence.appendOn
+        conn
+        (Budgeting.Events.MonthStream monthId)
+        [ readAt,
+          Budgeting.Events.BudgetEvent.BudgetTakenOverFromYnab
+              { Month = monthId
+                Categories =
+                  raw.Categories
+                  |> List.filter (fun c -> not c.Internal)
+                  |> List.map (fun c -> ({ CategoryId = c.Id; CategoryName = c.Name; Assigned = toMilliunits c.Assigned } : Budgeting.Events.TakenOverCategory)) } ]
+    |> ignore
+    use tx = conn.BeginTransaction()
+    Budgeting.Persistence.writeYnabMonthSnapshotOn conn tx { Raw = raw; FetchedAt = readAt; Validity = SnapshotValidity.Current }
+    tx.Commit()
+
+/// Ohne Anker liest die Seite einen Monat aus dem gespeicherten Stand.
+let private noChain : QueryHandlers.RunningChainSource =
+    { Port =
+        { LoadAnchor = fun () -> async { return Ok None }
+          LoadTotals = fun _ _ _ _ -> async { return failwith "ohne Anker keine Summen" }
+          LoadBbMonths = fun _ _ -> async { return failwith "ohne Anker keine Kette" }
+          LoadUncategorizedCounts = fun _ -> async { return failwith "ohne Anker keine Kette" } }
+      CurrentMonth = "2031-03-01" }
+
+/// Liest den Monat wie die Budget-Seite (`QueryHandlers.budgetMonthWithoutYnab`).
+let private readPage (ledger: CommandHandlers.LedgerActivityPort) (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection) (month: string) =
+    QueryHandlers.budgetMonthWithoutYnab noChain ledger connect month |> run
+
+/// BBs Monat für die Befehle aus `monthOf`, ohne YNAB.
+let private destinationOf (monthOf: string -> YnabMonth) : CommandHandlers.WriteDestination =
+    CommandHandlers.OnlyInBb (fun key -> async { return Ok (monthOf key) })
+
+/// Die Entscheidungen in BB zu einer Kategorie über alle Monate.
+let private decisionsFor (id: Guid) =
+    match Budgeting.Persistence.loadMovements { CategoryId = Some id; Month = None; Origin = None } |> run with
+    | Ok found -> found |> List.filter (fun m -> not (isFromYnab m.Origin))
+    | Error message -> failtest message
 
 let private utc (y: int) (m: int) (d: int) = DateTime(y, m, d, 0, 0, 0, DateTimeKind.Utc)
 
@@ -762,46 +797,42 @@ let private ledgerHandlerTests =
             let november = "2034-11-01"
             booked id (utc 2034 2 10) -1m
             booked id (utc 2034 6 14) -10m
-            let port, calls, _ = countingPort (fun key -> annualMonth id key 5m 0m 30m)
+            stage global.Persistence.getConnection (annualMonth id november 5m 0m 30m)
 
-            let row = QueryHandlers.budgetMonthWith global.Persistence.getConnection port readAt (Server.Budgeting.Domain.monthKeyOf readAt) november |> run |> pageRow
+            let row = readPage CommandHandlers.liveLedgerActivityPort global.Persistence.getConnection november |> pageRow
 
             // (60 − (25 + 10)) / 5 − 5 = 0; ohne die Ausgaben wären es 2.
             Expect.equal row.Underfunded (Some (eur 0m)) "gedeckt"
-            // budgeting-eh8xe: das erste Lesen übernimmt das Target und fragt dafür einmal `/categories`.
-            Expect.equal (List.ofSeq calls) [ november; "categories" ] "ein YNAB-Aufruf für den Monat, einer für die Übernahme"
 
-        testCase "Eine Ausgabe, die nach dem Lesen eines früheren Monats ins Kassenbuch kam, zählt mit" <| fun () ->
+        testCase "Eine Ausgabe, die nach einem früheren Lesen ins Kassenbuch kam, zählt mit" <| fun () ->
             // Regressionstest budgeting-k5q2w (Review b9869, Backend W1): vorher galt der Stand des letzten Lesens.
             initializeWithLedger ()
             let id = Guid.NewGuid()
             let november = "2038-11-01"
             booked id (utc 2038 2 10) -1m
-            let port, _, _ = countingPort (fun key -> if key = november then annualMonth id key 5m 0m 30m else annualMonth id key 0m 0m 0m)
-            for m in 3 .. 10 do
-                QueryHandlers.budgetMonthWith global.Persistence.getConnection port readAt (Server.Budgeting.Domain.monthKeyOf readAt) $"2038-%02d{m}-01"
-                |> run
-                |> ignore
+            stage global.Persistence.getConnection (annualMonth id november 5m 0m 30m)
+            let before = readPage CommandHandlers.liveLedgerActivityPort global.Persistence.getConnection november |> pageRow
             booked id (utc 2038 10 30) -10m
 
-            let row = QueryHandlers.budgetMonthWith global.Persistence.getConnection port readAt (Server.Budgeting.Domain.monthKeyOf readAt) november |> run |> pageRow
+            let row = readPage CommandHandlers.liveLedgerActivityPort global.Persistence.getConnection november |> pageRow
 
+            Expect.equal before.Underfunded (Some (eur 2m)) "vorher ohne die Ausgabe: (60 − 25) / 5 − 5"
             Expect.equal row.Underfunded (Some (eur 0m)) "die späte Ausgabe im Oktober zählt"
 
-        testCase "Eine Buchung im Kassenbuch senkt Verfügbar im Monat, ohne dass YNAB sie kennt" <| fun () ->
+        testCase "Eine Buchung im Kassenbuch senkt Verfügbar im Monat" <| fun () ->
             // budgeting-m5pqn (ADR 0101 Punkt 2): die Aktivität der Seite kommt aus dem Kassenbuch, über den Live-Port
             // (`liveLedgerActivityPort.LoadMonthlyActivity`). Das Jahr 2040 gehört nur diesem Test.
             initializeWithLedger ()
             let id = Guid.NewGuid()
             let november = "2040-11-01"
             booked id (utc 2040 1 10) -1m
-            let port, _, _ = countingPort (fun key -> annualMonth id key 5m 0m 30m)
-            let before = QueryHandlers.budgetMonthWith global.Persistence.getConnection port readAt (Server.Budgeting.Domain.monthKeyOf readAt) november |> run |> pageRow
+            stage global.Persistence.getConnection (annualMonth id november 5m 0m 30m)
+            let before = readPage CommandHandlers.liveLedgerActivityPort global.Persistence.getConnection november |> pageRow
             booked id (utc 2040 11 14) -12m
 
-            let after = QueryHandlers.budgetMonthWith global.Persistence.getConnection port readAt (Server.Budgeting.Domain.monthKeyOf readAt) november |> run |> pageRow
+            let after = readPage CommandHandlers.liveLedgerActivityPort global.Persistence.getConnection november |> pageRow
 
-            Expect.equal (before.Activity, before.Available) (eur 0m, eur 30m) "vorher wie YNAB"
+            Expect.equal (before.Activity, before.Available) (eur 0m, eur 30m) "vorher wie der Stand"
             Expect.equal (after.Activity, after.Available) (eur -12m, eur 18m) "die Buchung zählt sofort"
 
         testCase "Ist das Kassenbuch nicht lesbar, fehlt der Fehlbetrag nur bei Targets mit Periode und der Grund steht im Log" <| fun () ->
@@ -810,16 +841,15 @@ let private ledgerHandlerTests =
             let november = "2037-11-01"
             // Dazu ein monatliches Target, das ohne Periodenmonate gerechnet werden könnte (50 − 0).
             let monthly = Guid.NewGuid()
-            let withMonthly key =
-                let raw = annualMonth id key 5m 0m 30m
+            let raw = annualMonth id november 5m 0m 30m
+            let withMonthly =
                 { raw with
                     Categories =
                         raw.Categories
                         @ [ { raw.Categories.Head with Id = monthly; Name = "Monatlich"; Assigned = eur 0m; Available = eur 0m; Target = Some (need 50m (Months 1)) } ] }
-            let port, _, _ = countingPort withMonthly
+            stage global.Persistence.getConnection withMonthly
 
-            let result, log =
-                stderrOf (fun () -> QueryHandlers.budgetMonthWithLedger brokenLedger global.Persistence.getConnection port readAt (Server.Budgeting.Domain.monthKeyOf readAt) november |> run)
+            let result, log = stderrOf (fun () -> readPage brokenLedger global.Persistence.getConnection november)
 
             match result with
             | Ok month ->
@@ -867,12 +897,12 @@ let private ledgerHandlerTests =
             initializeWithLedger ()
             let id = Guid.NewGuid()
             let november = "2039-11-01"
-            let port, _, _ = countingPort (fun key -> annualMonth id key 5m 0m 30m)
+            stage global.Persistence.getConnection (annualMonth id november 5m 0m 30m)
             let ledger: CommandHandlers.LedgerActivityPort =
                 { LoadMonthlyActivity = fun _ _ -> async { return Map.empty }
                   LoadFirstEntryDate = fun () -> async { return Some (DateTime(2039, 5, 2)) } }
 
-            let row = QueryHandlers.budgetMonthWithLedger ledger global.Persistence.getConnection port readAt (Server.Budgeting.Domain.monthKeyOf readAt) november |> run |> pageRow
+            let row = readPage ledger global.Persistence.getConnection november |> pageRow
 
             Expect.equal row.Underfunded None "März und April fehlen"
     ]
@@ -888,17 +918,20 @@ let private applyTests =
             let november = "2035-11-01"
             booked id (utc 2035 2 10) -1m
             booked id (utc 2035 6 14) -10m
-            let port, _, writes = countingPort (fun key -> annualMonth id key 0m 0m 25m)
+            let monthOf key = annualMonth id key 0m 0m 25m
+            seedTarget global.Persistence.getConnection id "Jährlich" (monthOf november).Categories.Head.Target.Value
+            let destination = destinationOf monthOf
+            let currentMonth = Server.Budgeting.Domain.monthKeyOf readAt
             let shown =
-                match CommandHandlers.previewWith global.Persistence.getConnection port readAt (Server.Budgeting.Domain.monthKeyOf readAt) november |> run with
+                match CommandHandlers.previewIn CommandHandlers.liveLedgerActivityPort global.Persistence.getConnection destination readAt currentMonth november |> run with
                 | Ok p -> p
                 | Error e -> failtest $"Vorschau erwartet: {e}"
             // Übertrag 25, Ausgaben im Juni 10: (60 − 35) / 5 = 5. Ohne die Ausgaben wären es 7.
             Expect.equal (shown.Lines |> List.map (fun l -> l.CategoryId, l.Underfunded)) [ id, eur 5m ] "Vorschau"
-            match CommandHandlers.applyWith global.Persistence.getConnection port readAt (Server.Budgeting.Domain.monthKeyOf readAt) november shown |> run with
-            | Ok (Applied _) -> ()
+            match CommandHandlers.applyIn CommandHandlers.liveLedgerActivityPort global.Persistence.getConnection destination readAt currentMonth november shown |> run with
+            | Ok (Applied report) ->
+                Expect.equal (report.Lines |> List.map (fun l -> l.CategoryId, l.NewAssigned)) [ id, eur 5m ] "zugewiesen"
             | other -> failtest $"Applied erwartet: {other}"
-            Expect.equal (List.ofSeq writes) [ id, 5000L ] "zugewiesen"
 
         testCase "Zurücklegen mit Fälligkeit zählt die Zuweisungen gefalteter früherer Periodenmonate, Seite und Targets anwenden" <| fun () ->
             // budgeting-m4r3z: NEED „Zurücklegen“ 365 € alle 3 Monate, fällig 1.2.2046. Dezember 2045 ist gelesen
@@ -916,30 +949,33 @@ let private applyTests =
                             { c with
                                 Name = "Grundsteuer"
                                 Target = Some { need 365m (Months 3) with Date = Some "2046-02-01"; NeedsWholeAmount = Some true } }) }
-            let port, _, writes = countingPort (fun key -> if key = december then quarterly key 121.67m 121.67m else quarterly key 0m 300m)
+            let monthOf key = if key = december then quarterly key 121.67m 121.67m else quarterly key 0m 300m
             let currentMonth = Server.Budgeting.Domain.monthKeyOf readAt
-            QueryHandlers.budgetMonthWith global.Persistence.getConnection port readAt currentMonth december |> run |> ignore
+            stage global.Persistence.getConnection (monthOf december)
+            stage global.Persistence.getConnection (monthOf january)
 
-            let row = QueryHandlers.budgetMonthWith global.Persistence.getConnection port readAt currentMonth january |> run |> pageRow
+            let row = readPage CommandHandlers.liveLedgerActivityPort global.Persistence.getConnection january |> pageRow
             Expect.equal row.Underfunded (Some (eur 121.67m)) "die Seite zeigt den Fehlbetrag aus den Zuweisungen"
 
+            let destination = destinationOf monthOf
             let shown =
-                match CommandHandlers.previewWith global.Persistence.getConnection port readAt currentMonth january |> run with
+                match CommandHandlers.previewIn CommandHandlers.liveLedgerActivityPort global.Persistence.getConnection destination readAt currentMonth january |> run with
                 | Ok p -> p
                 | Error e -> failtest $"Vorschau erwartet: {e}"
             Expect.equal (shown.Lines |> List.map (fun l -> l.CategoryId, l.Underfunded)) [ id, eur 121.67m ] "Vorschau"
-            match CommandHandlers.applyWith global.Persistence.getConnection port readAt currentMonth january shown |> run with
-            | Ok (Applied _) -> ()
+            match CommandHandlers.applyIn CommandHandlers.liveLedgerActivityPort global.Persistence.getConnection destination readAt currentMonth january shown |> run with
+            | Ok (Applied report) ->
+                Expect.equal (report.Lines |> List.map (fun l -> l.CategoryId, l.NewAssigned)) [ id, eur 121.67m ] "zugewiesen"
             | other -> failtest $"Applied erwartet: {other}"
-            Expect.equal (List.ofSeq writes) [ id, 121670L ] "zugewiesen"
 
         testCase "Zurücklegen ohne gefalteten früheren Periodenmonat trägt auf der Seite keinen Fehlbetrag" <| fun () ->
-            // budgeting-m4r3z: Dezember 2047 wurde nie gelesen, sein Monats-Stream hat kein Ereignis, und es gibt keinen
-            // Anker. Keine stille 0. Eigene Datenbank: ein Anker aus einem anderen Test ließe den Dezember 0 zählen
-            // (budgeting-wjcqg).
+            // budgeting-m4r3z: Dezember 2047 hat in BB kein Ereignis, und es gibt keinen Anker. Keine stille 0. Eigene
+            // Datenbank: ein Anker aus einem anderen Test ließe den Dezember 0 zählen (budgeting-wjcqg).
             initializeWithLedger ()
             let anchorConn, connect = BudgetEventsFixture.isolatedDb ()
             use _ = anchorConn
+            // Was die Seite außer Stand und Ereignissen liest: BBs Kategorienliste.
+            CategoryList.createSchemaOn anchorConn
             let id = Guid.NewGuid()
             let raw =
                 let month = annualMonth id "2048-01-01" 0m 0m 300m
@@ -947,9 +983,9 @@ let private applyTests =
                     Categories =
                         month.Categories
                         |> List.map (fun c -> { c with Target = Some { need 365m (Months 3) with Date = Some "2048-02-01"; NeedsWholeAmount = Some true } }) }
-            let port, _, _ = countingPort (fun _ -> raw)
+            stage connect raw
 
-            let row = QueryHandlers.budgetMonthWith connect port readAt (Server.Budgeting.Domain.monthKeyOf readAt) "2048-01-01" |> run |> pageRow
+            let row = readPage CommandHandlers.liveLedgerActivityPort connect "2048-01-01" |> pageRow
 
             Expect.equal row.Underfunded None "nicht gerechnet"
             Expect.isSome row.Target "das Target steht"
@@ -961,10 +997,10 @@ let private applyTests =
                 conn.Open()
                 conn
             let targets = Map.ofList [ Guid.NewGuid(), { need 365m (Months 3) with Date = Some "2046-02-01"; NeedsWholeAmount = Some true } ]
-            let loaded, _ = stderrOf (fun () -> CommandHandlers.loadPeriodAssigned schemaless true targets "2046-01-01" |> run)
+            let loaded, _ = stderrOf (fun () -> CommandHandlers.loadPeriodAssigned schemaless targets "2046-01-01" |> run)
             Expect.isError loaded "nicht lesbar"
 
-        testCase "Sind die Zuweisungen der Periode nicht lesbar, lehnen Vorschau und Targets anwenden mit Meldung ab und weisen nichts zu" <| fun () ->
+        testCase "Sind die Zuweisungen der Periode nicht lesbar, lehnen Vorschau und Targets anwenden mit Meldung ab und halten nichts fest" <| fun () ->
             // budgeting-m4r3z: Die Verbindung verliert ihr Schema, sobald die Ausgaben der Periode gelesen sind. Danach
             // liest der Befehl nur noch die Zuweisungen der Periode. „Jährlich“ braucht die Ausgaben, „Grundsteuer“
             // (Zurücklegen, fällig 1.2.2050) die Zuweisungen des Dezembers 2049.
@@ -979,7 +1015,9 @@ let private applyTests =
                         Name = "Grundsteuer"
                         Target = Some { need 365m (Months 3) with Date = Some "2050-02-01"; NeedsWholeAmount = Some true } }
                 { raw with Categories = raw.Categories @ [ setAside ] }
-            let port, _, writes = countingPort monthOf
+            for c in (monthOf january).Categories do
+                c.Target |> Option.iter (seedTarget global.Persistence.getConnection c.Id c.Name)
+            let destination = destinationOf monthOf
             let broken = ref false
             let connect () =
                 if broken.Value then
@@ -1002,19 +1040,21 @@ let private applyTests =
                   CommandId = Some (Guid.NewGuid()) }
             let currentMonth = Server.Budgeting.Domain.monthKeyOf readAt
 
-            let preview, _ = stderrOf (fun () -> CommandHandlers.previewWithLedger flipping connect port readAt currentMonth january |> run)
+            let preview, _ = stderrOf (fun () -> CommandHandlers.previewIn flipping connect destination readAt currentMonth january |> run)
             broken.Value <- false
-            let applied, _ = stderrOf (fun () -> CommandHandlers.applyWithLedger flipping connect port readAt currentMonth january shown |> run)
+            let applied, _ = stderrOf (fun () -> CommandHandlers.applyIn flipping connect destination readAt currentMonth january shown |> run)
 
             Expect.equal preview unreadable "Vorschau abgelehnt"
             Expect.equal (applied |> Result.map ignore) unreadable "Targets anwenden abgelehnt"
-            Expect.isEmpty writes "nichts gesendet"
+            Expect.isEmpty (decisionsFor annualId @ decisionsFor setAsideId) "keine Entscheidung festgehalten"
 
-        testCase "Ist das Kassenbuch nicht lesbar, lehnen Vorschau und Targets anwenden mit Meldung ab und weisen nichts zu" <| fun () ->
+        testCase "Ist das Kassenbuch nicht lesbar, lehnen Vorschau und Targets anwenden mit Meldung ab und halten nichts fest" <| fun () ->
             initializeWithLedger ()
             let id = Guid.NewGuid()
             let november = "2036-11-01"
-            let port, _, writes = countingPort (fun key -> annualMonth id key 0m 0m 25m)
+            let monthOf key = annualMonth id key 0m 0m 25m
+            seedTarget global.Persistence.getConnection id "Jährlich" (monthOf november).Categories.Head.Target.Value
+            let destination = destinationOf monthOf
             let unreadable = Error (YnabError.LocalReadFailed CommandHandlers.PeriodActivityUnreadableText)
             let shown : TargetPreview =
                 { Month = november
@@ -1026,20 +1066,15 @@ let private applyTests =
                   CommandId = Some (Guid.NewGuid()) }
 
             let preview, previewLog =
-                stderrOf (fun () -> CommandHandlers.previewWithLedger brokenLedger global.Persistence.getConnection port readAt (Server.Budgeting.Domain.monthKeyOf readAt) november |> run)
+                stderrOf (fun () -> CommandHandlers.previewIn brokenLedger global.Persistence.getConnection destination readAt (Server.Budgeting.Domain.monthKeyOf readAt) november |> run)
             let applied, applyLog =
-                stderrOf (fun () -> CommandHandlers.applyWithLedger brokenLedger global.Persistence.getConnection port readAt (Server.Budgeting.Domain.monthKeyOf readAt) november shown |> run)
+                stderrOf (fun () -> CommandHandlers.applyIn brokenLedger global.Persistence.getConnection destination readAt (Server.Budgeting.Domain.monthKeyOf readAt) november shown |> run)
 
             Expect.equal preview unreadable "Vorschau abgelehnt"
             Expect.equal (applied |> Result.map ignore) unreadable "Targets anwenden abgelehnt"
             Expect.stringContains previewLog "Kassenbuch weg" "Grund der Vorschau im Log"
             Expect.stringContains applyLog "Kassenbuch weg" "Grund im Log"
-            Expect.isEmpty writes "nichts gesendet"
-            let decisions =
-                match Budgeting.Persistence.loadMovements { CategoryId = Some id; Month = None; Origin = None } |> run with
-                | Ok found -> found |> List.filter (fun m -> not (isFromYnab m.Origin))
-                | Error message -> failtest message
-            Expect.isEmpty decisions "keine Entscheidung festgehalten"
+            Expect.isEmpty (decisionsFor id) "keine Entscheidung festgehalten"
     ]
 
 // ============================================

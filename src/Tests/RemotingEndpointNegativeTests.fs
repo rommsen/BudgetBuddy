@@ -129,15 +129,19 @@ let private reviewState = { IsApproved = true; ClearedState = ReviewCleared }
 
 let private budget = budgetApi (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
 
-/// Die Budget-Seite mit festen Settings statt der geteilten Datenbank; jeder Port-Aufruf ist ein Fehler.
-let private budgetWithSettings (settings: (string * string) list) =
-    let known = Map.ofList settings
+/// Die Budget-Seite mit fester Uhr und dem Monat der Befehle aus `loadMonth` statt aus der geteilten Datenbank.
+let private budgetWith (loadMonth: string -> Async<YnabResult<Shared.Budgeting.YnabMonth>>) (now: DateTime) =
     budgetApiWith
-        (fun key -> async { return known |> Map.tryFind key })
-        (fun _ _ -> failwith "ohne Einrichtung kein Port")
-        (fun _ _ -> failwith "ohne Einrichtung kein Rahmen")
-        (fun () -> DateTime(2026, 11, 5, 9, 0, 0, DateTimeKind.Utc))
+        (fun _ -> Server.Budgeting.CommandHandlers.OnlyInBb loadMonth)
+        (fun () -> now)
         (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
+
+/// Ein leerer Monat ohne Kategorien als Monat der Befehle.
+let private emptyMonth (month: string) : Async<YnabResult<Shared.Budgeting.YnabMonth>> =
+    async { return Ok ({ Month = month; ToBeBudgeted = { Amount = 0m; Currency = "EUR" }; Categories = [] } : Shared.Budgeting.YnabMonth) }
+
+/// Die Budget-Seite mit fester Uhr (5.11.2026) und leerem Monat der Befehle.
+let private budgetFixed = budgetWith emptyMonth (DateTime(2026, 11, 5, 9, 0, 0, DateTimeKind.Utc))
 
 /// Die Seite Kategorien der laufenden App (budgeting-sn2sn: mit Berliner Monat).
 let private liveCategoryApi = categoryApi (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
@@ -147,12 +151,9 @@ let private settings = settingsApi
 let private emptyLedgerActivity : Server.Budgeting.CommandHandlers.LedgerActivityPort =
     { LoadMonthlyActivity = (fun _ _ -> async { return Map.empty }); LoadFirstEntryDate = (fun () -> async { return None }) }
 
-/// Die Seite Kategorien ohne Einrichtung auf `connect`: Settings leer, ein Port wäre ein Fehler. Seit budgeting-w6s2a
-/// schreibt sie ohne YNAB-Ziel nur in BB.
+/// Die Seite Kategorien auf `connect`. Sie schreibt nur in BB (budgeting-w6s2a, budgeting-tehy1).
 let private unconfiguredCategoryApiOn (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection) =
     categoryApiWith
-        (fun _ -> async { return None })
-        (fun _ _ -> failwith "ohne Einrichtung kein Port")
         connect
         emptyLedgerActivity
         Guid.NewGuid
@@ -441,17 +442,10 @@ let private rows : Row list = [
     // ---------------- BudgetApi ----------------
     { Endpoint = "BudgetApi.getBudgetMonth"; Case = "ungültiger Monat: Fehler"
       Run = fun () -> budget.getBudgetMonth "kein-monat" |> run |> expectError "Monat" }
-    // budgeting-ffjk9: das Nachziehen prüft den Monat an der Grenze und fragt ohne Einrichtung keinen Port.
-    { Endpoint = "BudgetApi.syncBudgetMonth"; Case = "ungültiger Monat: Fehler; ohne Einrichtung „unverändert“ ohne YNAB"
+    { Endpoint = "BudgetApi.getBudgetFrame"; Case = "kein Fehler: Rahmen aus BBs Kategorienliste"
       Run = fun () ->
-        budget.syncBudgetMonth "kein-monat" |> run |> expectError "Monat"
-        // budgeting-mz7gg: Ohne YNAB-Ziel gibt es nichts nachzuziehen; ein Port wäre eine Ausnahme.
-        Expect.equal ((budgetWithSettings []).syncBudgetMonth "2026-11-01" |> run) (Ok Shared.Budgeting.MonthUnchanged) "ohne Einrichtung" }
-    { Endpoint = "BudgetApi.getBudgetFrame"; Case = "ohne Token kein Fehler und kein YNAB: Rahmen aus BBs Kategorienliste"
-      Run = fun () ->
-        // budgeting-mz7gg: Ohne YNAB-Ziel kommt der Rahmen aus BB. Gegenprobe zum Rahmen-Port, der ohne Einrichtung
-        // ausnahmslos wirft: auch der wird ohne Ziel nur mit abgelehnten YNAB-Aufrufen gebaut und nicht gefragt.
-        match (budgetWithSettings []).getBudgetFrame () |> run with
+        // budgeting-mz7gg: Der Rahmen kommt aus BBs Datenbank.
+        match budgetFixed.getBudgetFrame () |> run with
         | Ok frame -> Expect.contains frame.Months frame.CurrentMonth "laufender Monat im Fenster"
         | Error message -> failtest $"Rahmen erwartet: {message}" }
     { Endpoint = "BudgetApi.previewTargets"; Case = "vergangener Monat: abgelehnt mit Grund, auch ohne Einrichtung"
@@ -491,21 +485,8 @@ let private rows : Row list = [
           match budget.setTargetPause "2020-01-01" request |> run with
           | Error message -> Expect.stringContains message "vergangenen Monaten" "Grund"
           | Ok _ -> failtest "Pausieren hätte abgelehnt werden müssen"
-          // Mit Einrichtung, ein Fake-YNAB ohne Kategorien: kein Netz, die Kategorie ist unbekannt.
-          let empty : Server.Budgeting.CommandHandlers.YnabPort =
-              { FetchMonth = fun month -> async { return Ok { Month = month; ToBeBudgeted = { Amount = 0m; Currency = "EUR" }; Categories = [] } }
-                SetAssigned = fun _ _ _ -> async { return failwith "Pausieren schreibt nicht nach YNAB" }
-                WriteGoal = (fun _ _ -> async { return Ok () })
-                FetchCategoryGoals = fun () -> async { return Ok [] } }
-          let frame _ _ : Server.Budgeting.QueryHandlers.BudgetFramePort =
-              BudgetEventsFixture.framePortOf [] []
-          let configured =
-              Server.Api.budgetApiWith
-                  (fun key -> async { return if key = Server.YnabTarget.WithoutYnabSettingKey then None else Some "eingerichtet" })
-                  (fun _ _ -> empty)
-                  frame
-                  (fun () -> DateTime(2026, 11, 4, 9, 0, 0, DateTimeKind.Utc))
-                  (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
+          // Ein Monat ohne Kategorien: die Kategorie ist unbekannt.
+          let configured = budgetWith emptyMonth (DateTime(2026, 11, 4, 9, 0, 0, DateTimeKind.Utc))
           configured.setTargetPause "2026-11-01" request |> run |> expectError "unbekannte Kategorie" }
     { Endpoint = "BudgetApi.changeCategoryTarget"; Case = "leere Kategorie, Betrag am Rand von decimal, vergangener und künftiger Monat, Anlegen im Vormonat, Anlegen ohne Rhythmus, leere Befehls-Id, Auffüllen bis bei TB, unbekannte Kategorie ohne Einrichtung: Fehler statt Ausnahme"
       Run = fun () ->
@@ -518,27 +499,7 @@ let private rows : Row list = [
                 Wanted = Some { NewGoal = { Amount = goal; Currency = "EUR" }; NewDate = None; NewRhythm = Shared.Budgeting.KeepRhythm; NewDay = None; NewNeedsWholeAmount = None }
                 CommandId = None }
           // Der laufende Monat kommt aus einer festen Uhr, nicht aus DateTime.UtcNow (budgeting-r3wq8).
-          let empty : Server.Budgeting.CommandHandlers.YnabPort =
-              { FetchMonth = fun month -> async { return Ok { Month = month; ToBeBudgeted = { Amount = 0m; Currency = "EUR" }; Categories = [] } }
-                SetAssigned = fun _ _ _ -> async { return failwith "kein Zuweisen erwartet" }
-                WriteGoal = (fun _ _ -> async { return Ok () })
-                FetchCategoryGoals = fun () -> async { return Ok [] } }
-          let frame _ _ : Server.Budgeting.QueryHandlers.BudgetFramePort =
-              BudgetEventsFixture.framePortOf [] []
-          // budgeting-c6vn4 (M3): ohne Einrichtung darf kein Port entstehen. Mit demselben leeren Port wie
-          // eingerichtet bliebe der Fall auch ohne `withYnabPort` grün ("nicht sichtbar" statt Einrichtung).
-          let apiWith (setting: string option) =
-              let portFor =
-                  match setting with
-                  | Some _ -> fun _ _ -> empty
-                  | None -> fun _ _ -> failwith "ohne Einrichtung kein Port"
-              Server.Api.budgetApiWith
-                  (fun key -> async { return if key = Server.YnabTarget.WithoutYnabSettingKey then None else setting })
-                  portFor
-                  frame
-                  (fun () -> DateTime(2026, 11, 4, 9, 0, 0, DateTimeKind.Utc))
-                  (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
-          let configured = apiWith (Some "eingerichtet")
+          let configured = budgetWith emptyMonth (DateTime(2026, 11, 4, 9, 0, 0, DateTimeKind.Utc))
           configured.changeCategoryTarget "2026-11-01" (request Decimal.MaxValue) |> run |> expectError "leere Kategorie, Rand von decimal"
           for month in [ "2026-10-01"; "2026-12-01" ] do
               match configured.changeCategoryTarget month { request 60m with CategoryId = Guid.NewGuid() } |> run with
@@ -570,10 +531,10 @@ let private rows : Row list = [
           | Ok _ -> failtest "Auffüllen bis bei TB hätte abgelehnt werden müssen"
           let valid = { request 60m with CategoryId = Guid.NewGuid() }
           { valid with CommandId = Some Guid.Empty } |> configured.changeCategoryTarget "2026-11-01" |> run |> expectError "leere Befehls-Id"
-          // budgeting-eh8xe: Target ändern liest YNAB nicht und braucht keine Einrichtung. Eine unbekannte Kategorie
-          // hat in BB kein Target, das gezeigte ist veraltet: die Antwort trägt BBs Stand, kein Target.
+          // budgeting-eh8xe: Eine unbekannte Kategorie hat in BB kein Target, das gezeigte ist veraltet: die Antwort trägt
+          // BBs Stand, kein Target.
           Expect.equal
-              ((apiWith None).changeCategoryTarget "2026-11-01" valid |> run)
+              (configured.changeCategoryTarget "2026-11-01" valid |> run)
               (Ok (Shared.Budgeting.TargetChangedMeanwhile None))
               "unbekannte Kategorie" }
     { Endpoint = "BudgetApi.getRecentMoveCategories"; Case = "ohne Einrichtung eine Liste, keine Ausnahme"
@@ -588,23 +549,16 @@ let private rows : Row list = [
         | Error message -> failtestf "leere Historie erwartet: %s" message }
     { Endpoint = "BudgetApi.getBudgetHistory"; Case = "ohne Einrichtung eine Liste, keine Ausnahme, kein YNAB"
       Run = fun () -> Expect.isOk (budget.getBudgetHistory () |> run) "liest nur die Datenbank" }
-    { Endpoint = "BudgetApi.getTargetCheck"; Case = "ohne Einrichtung: Fehler statt Ausnahme"
+    { Endpoint = "BudgetApi.getTargetCheck"; Case = "ohne Anker und ohne Stand: Fehler statt Ausnahme"
       Run = fun () ->
-          // Die Settings als Parameter: in der geteilten Datenbank könnte ein anderer Test ein Token setzen.
-          let unconfigured =
-              Server.Api.budgetApiWith
-                  (fun _ -> async { return None })
-                  (fun _ _ -> failwith "ohne Einrichtung kein Port")
-                  (fun _ _ -> failwith "ohne Einrichtung kein Rahmen")
-                  (fun () -> DateTime(1986, 11, 5, 9, 0, 0, DateTimeKind.Utc))
-                  (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
-          // budgeting-mz7gg: ohne YNAB-Ziel aus BBs Monat, ohne YNAB (jeder Port wirft). Für November 1986 gibt es auf
-          // der geteilten Datenbank weder Anker noch YNAB-Stand (kein Test schreibt dorthin), also nur den Satz dazu.
-          Expect.equal (unconfigured.getTargetCheck () |> run) (Error Server.Budgeting.QueryHandlers.NoBbMonthText) "kein Satz zu Token und Budget" }
+          // budgeting-mz7gg: aus BBs Monat. Für November 1986 gibt es auf der geteilten Datenbank weder Anker noch
+          // YNAB-Stand (kein Test schreibt dorthin), also nur den Satz dazu.
+          let api = budgetWith emptyMonth (DateTime(1986, 11, 5, 9, 0, 0, DateTimeKind.Utc))
+          Expect.equal (api.getTargetCheck () |> run) (Error Server.Budgeting.QueryHandlers.NoBbMonthText) "Satz zu fehlenden Zahlen" }
     // budgeting-t5ke3: der Zeitraum wird an der Grenze abgelehnt; ein gültiger endet ohne Ausnahme.
     { Endpoint = "BudgetApi.getIncomeExpenseReport"; Case = "ungültiger Zeitraum: Fehler mit Grund; gültiger: keine Ausnahme"
       Run = fun () ->
-        let api = budgetWithSettings []
+        let api = budgetFixed
         match api.getIncomeExpenseReport { FirstMonth = "2026-03-01"; LastMonth = "2026-02-01" } |> run with
         | Error message -> Expect.stringContains message "liegt nach dem letzten" "Grund"
         | Ok _ -> failtest "erster Monat nach dem letzten muss abgelehnt werden"
@@ -630,30 +584,6 @@ let private rows : Row list = [
     // Meldung“); hier geht der Aufruf durch den Endpoint.
     { Endpoint = "BudgetApi.getPinnedCategories"; Case = "nur BBs Datenbank: eine Liste, keine Ausnahme, kein YNAB"
       Run = fun () -> Expect.isOk (budget.getPinnedCategories () |> run) "liest nur die Datenbank" }
-    { Endpoint = "BudgetApi.retryFailedTargets"; Case = "keine gültige Anwendungs-Id: Fehler"
-      Run = fun () -> budget.retryFailedTargets "keine-guid" |> run |> expectError "Wiederholen" }
-    // budgeting-e2z7v: Targets nach YNAB.
-    // Ohne Token oder Budget je ein deutscher Satz (wie `withYnabPort`), kein Port, kein YNAB.
-    // budgeting-wyhhr: die leere Id lehnt die Grenze ab, bevor Settings oder YNAB gefragt werden.
-    { Endpoint = "BudgetApi.retryTargetToYnab"; Case = "leere Id an der Grenze, unbekannte Kategorie ohne Token oder Budget: der deutsche Satz, kein YNAB"
-      Run = fun () ->
-          Expect.equal
-              ((budgetWithSettings [ "ynab_token", "t"; "ynab_default_budget_id", "b" ]).retryTargetToYnab Guid.Empty |> run)
-              (Error Server.Validation.CategoryMissingText) "leere Id"
-          Expect.equal
-              ((budgetWithSettings []).retryTargetToYnab (Guid.NewGuid()) |> run)
-              (Error "Kein YNAB-Token eingerichtet (Settings)") "ohne Token"
-          Expect.equal
-              ((budgetWithSettings [ "ynab_token", "t" ]).retryTargetToYnab (Guid.NewGuid()) |> run)
-              (Error "Kein Standard-Budget konfiguriert (Settings)") "ohne Budget" }
-    { Endpoint = "BudgetApi.writeAllTargetsToYnab"; Case = "ohne Token oder Budget: der deutsche Satz, kein YNAB"
-      Run = fun () ->
-          Expect.equal
-              ((budgetWithSettings []).writeAllTargetsToYnab () |> run)
-              (Error "Kein YNAB-Token eingerichtet (Settings)") "ohne Token"
-          Expect.equal
-              ((budgetWithSettings [ "ynab_token", "t" ]).writeAllTargetsToYnab () |> run)
-              (Error "Kein Standard-Budget konfiguriert (Settings)") "ohne Budget" }
     // ---------------- CategoryApi (budgeting-pscgb) ----------------
     // budgeting-h5n8x: die Seite liest BBs Kategorienliste ohne Einrichtung; eine nicht lesbare Liste ist ein Satz.
     { Endpoint = "CategoryApi.getCategoryGroups"; Case = "ohne Einrichtung kein Absturz, nicht lesbare Liste: Fehler statt Ausnahme"
@@ -706,8 +636,6 @@ let private rows : Row list = [
           use _ = anchor
           let configured =
               categoryApiWith
-                  (fun key -> async { return if key = Server.YnabTarget.WithoutYnabSettingKey then None else Some "eingerichtet" })
-                  (fun _ _ -> failwith "leere Id: kein Port")
                   connect
                   emptyLedgerActivity
                   Guid.NewGuid

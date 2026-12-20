@@ -1,28 +1,27 @@
 module Tests.BudgetWithoutYnabTests
 
 // budgeting-mz7gg, ADR 0107 Nachtrag Stufe 2: Budget-Seite und Übersicht lesen nach dem Ankermonat aus BBs Kette und
-// Kategorienliste, ohne YNAB-Ziel (ADR 0112) ohne jeden YNAB-Aufruf, und die Budget-Befehle schreiben ohne Ziel nur in
-// BB. Alle Zahlen und Namen sind erfunden.
+// Kategorienliste, bis einschließlich des Ankermonats aus dem gespeicherten YNAB-Stand, ohne jeden YNAB-Aufruf, und die
+// Budget-Befehle schreiben nur in BB. Seit budgeting-tehy1 (ADR 0119) ist das der einzige Weg. Alle Zahlen und Namen
+// sind erfunden.
 //
 // Die Handler-Tests laufen auf einer eigenen In-Memory-Datenbank (`BudgetEventsFixture.isolatedDb`) mit BBs
-// Kategorienliste und Anker, Kassenbuch als Fake. Ohne YNAB-Ziel bekommen die Befehle keinen YNAB-Port
-// (`CommandHandlers.OnlyInBb`), ein YNAB-Aufruf ist auf diesem Weg nicht möglich; geprüft wird, dass nichts YNAB-artiges
-// in `events` steht (Übernahme, Rückschreibung, Fehlschlag) und nichts offen ist. Muster wie ledger-p4n7c: je Befehl ein
-// Handler-Test mit dem Ergebnis in BB.
+// Kategorienliste und Anker, Kassenbuch als Fake. Die Befehle planen auf `CommandHandlers.OnlyInBb`; geprüft wird, dass
+// nichts YNAB-artiges in `events` dazukommt (Übernahme, Rückschreibung, Fehlschlag) und nichts offen ist. Muster wie
+// ledger-p4n7c: je Befehl ein Handler-Test mit dem Ergebnis in BB.
 //
-// Stellen, die den Live-Anschluss prüfen (Test-Doktrin Punkt 3), je per Verhalten ohne Ziel (Port-Fabrik wirft):
-// - `Api.syncBudgetMonthFor` in „Ohne YNAB-Ziel lesen Monat, Rahmen und Nachziehen …“ (unverändert).
-// - `Api.budgetMonthFor` (Monat aus BBs Kette, je ohne Token, ohne Budget und mit Token aus Leerzeichen) in
-//   `sharedTests`.
+// Stellen, die den Live-Anschluss prüfen (Test-Doktrin Punkt 3), je per Verhalten:
+// - `Api.budgetMonthFor` (Monat aus BBs Kette) in `sharedTests`.
 // - `Api.destinationWith` mit `Api.bbChainSourceWith` (Befehl gelingt, Monat aus der Kette mit dem laufenden Monat aus
-//   `today`) in „Ohne YNAB-Ziel plant ein Befehl …“; `Api.destinationFor` und `Api.retryFailedTargetsWith` über
-//   `Api.assignMoneyWith` mit Erfolg auf einem YNAB-Stand der Datenbank der Anwendung in `sharedTests`. Die Kette der
-//   Anwendung (`destinationWith liveRunningChainPort Persistence.getConnection`, `bbChainSource`) prüft der
-//   Strukturwächter in `StructureGuardTests`.
-// - `QueryHandlers.bbTargetCheckPortWith` (Targets prüfen ohne Ziel) in `sharedTests`.
-// - `Api.budgetFrameFor` in `RemotingEndpointNegativeTests` (Rahmen ohne Einrichtung). Die Ablehnung ohne Anker und
-//   ohne Stand über `Api.*With` steht in `MoveMoneyTests`, `TargetsApplyTests`, `TargetPauseTests` und
-//   `RemotingPipelineTests`.
+//   `today`) in „Ohne YNAB-Ziel plant ein Befehl …“; `Api.destinationFor` über `Api.assignMoneyWith` mit Erfolg auf einem
+//   YNAB-Stand der Datenbank der Anwendung in `sharedTests`. Die Kette der Anwendung (`destinationWith
+//   liveRunningChainPort Persistence.getConnection`, `bbChainSource`) prüft der Strukturwächter in `StructureGuardTests`.
+// - `QueryHandlers.bbTargetCheckPortWith` (Targets prüfen) in `sharedTests`.
+// - `Api.budgetFrameFor` in `RemotingEndpointNegativeTests`. Die Ablehnung ohne Anker und ohne Stand über `Api.*With`
+//   steht in `MoveMoneyTests`, `TargetsApplyTests`, `TargetPauseTests` und `RemotingPipelineTests`.
+// - Der Regressionstest des Rückbaus (`regressionTests`, budgeting-tehy1) hält Seite, Befehle und Targets prüfen für
+//   einen Monat vor dem Anker, den Ankermonat und einen Monat danach auf den Werten vor dem Rückbau fest, dazu die
+//   Faltung eines alten Monats-Streams mit Übernahme, Beobachtung, Rückschreibungen und Zurückziehen.
 
 open System
 open Microsoft.Data.Sqlite
@@ -116,7 +115,6 @@ let private ledgerOf (entries: (Guid option * string * int64) list) : QueryHandl
         }
     { KnownCategories = fun () -> async { return entries |> List.choose (fun (c, _, _) -> c) |> List.distinct }
       MonthlyActivity = activity
-      EntriesNotInYnab = fun () -> async { return [] }
       UncategorizedByMonth =
         fun days ->
             async {
@@ -134,7 +132,6 @@ let private ledgerOf (entries: (Guid option * string * int64) list) : QueryHandl
                         month, entries |> List.filter (fun (c, day, _) -> c.IsNone && monthOf (dayOf day) = month) |> List.length)
             }
       InflowFromOutsideByMonth = fun _ -> async { return [] }
-      BalancesAtMonthEnds = fun _ -> async { return [] }
       FirstEntryDate = fun () -> async { return first () } },
     { LoadMonthlyActivity = activity; LoadFirstEntryDate = fun () -> async { return first () } }
 
@@ -252,17 +249,6 @@ let private domainTests =
                 "Folge der Liste, die unbekannte am Ende"
             Expect.equal (parts.Uncategorized, parts.UncategorizedCount) (eur 0L, 0) "Verfügbar ohne Kategorie über 0: kein Teil"
 
-        testCase "withYnabComparison trägt YNABs Zu verteilen und Vortrag ein, eine Kategorie ohne Stand bekommt None" <| fun () ->
-            let category id : BudgetCategory =
-                { Id = id; Name = "K"; Assigned = eur 0L; Activity = eur 0L; Available = eur 0L; Underfunded = None; Target = None
-                  Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; ActivityInYnab = None; CarryoverInYnab = None }
-            let month = { Month = "2031-11-01"; ToBeBudgeted = eur 1000L; Groups = [ { Name = "G"; Categories = [ category food; category rent ] } ]; CopiedAt = None; ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None }
-            let ynab = { Month = "2031-11-01"; ToBeBudgeted = eur 5000L; Categories = [ { listed food "Essen" false with Assigned = eur 2000L; Activity = eur -1000L; Available = eur 4000L } ] }
-            let compared = withYnabComparison ynab month
-            Expect.equal compared.ToBeBudgetedInYnab (Some (eur 5000L)) "Zu verteilen"
-            Expect.equal (categoryIn compared food).CarryoverInYnab (Some (eur 3000L)) "Vortrag 4 − 2 + 1"
-            Expect.isNone (categoryIn compared rent).CarryoverInYnab "ohne Stand"
-
         testCase "Das Fenster ohne YNAB reicht lückenlos vom frühesten gehaltenen Monat bis zum Monat nach dem laufenden" <| fun () ->
             Expect.equal (monthWindowWithoutYnab [] "2027-01-01") [ "2027-01-01"; "2027-02-01" ] "ohne gehaltenes Fenster"
             Expect.equal
@@ -282,7 +268,7 @@ let private domainTests =
 let private readTests =
     testList "Lesen ohne YNAB und nach dem Anker (Handler)" [
         // Kriterium 2. Gegenprobe: Kategorien aus dem YNAB-Stand statt aus der Liste, dann fehlt „Nur in der Liste“.
-        testCase "Eine Kategorie, die nur in BBs Kategorienliste steht, erscheint mit ihrem Namen und ihrer Gruppe, mit und ohne YNAB-Ziel" <| fun () ->
+        testCase "Eine Kategorie, die nur in BBs Kategorienliste steht, erscheint mit ihrem Namen und ihrer Gruppe" <| fun () ->
             let y = freshYear ()
             let october, november = $"{y}-10-01", $"{y}-11-01"
             let conn, connect = bbDb (Some (anchorOf october 50000L [ food, 0L ]))
@@ -291,26 +277,11 @@ let private readTests =
             let source = sourceOf connect input november
             let without = readWithout source ledger connect november
             let group = without.Groups |> List.find (fun g -> g.Categories |> List.exists (fun c -> c.Id = onlyInList))
-            Expect.equal ((categoryIn without onlyInList).Name, group.Name) ("Nur in der Liste", "Fixkosten") "ohne Ziel"
+            Expect.equal ((categoryIn without onlyInList).Name, group.Name) ("Nur in der Liste", "Fixkosten") "Name und Gruppe aus der Liste"
             Expect.isFalse (without.Groups |> List.exists (fun g -> g.Name = "Internal Master Category")) "interne Kategorien an der Art erkannt"
-            // Mit Ziel: YNABs Stand kennt die Kategorie nicht.
-            let ynabNovember =
-                { Month = november; ToBeBudgeted = eur 50000L
-                  Categories = [ { listed food "Essen in YNAB" false with GroupName = "Alltag" }; listed inflowId InflowCategoryName true ] }
-            let port : CommandHandlers.YnabPort =
-                { FetchMonth = fun _ -> async { return Ok ynabNovember }
-                  SetAssigned = fun _ _ _ -> async { return Ok () }
-                  WriteGoal = fun _ _ -> async { return Ok () }
-                  FetchCategoryGoals = fun () -> async { return Ok [] } }
-            match QueryHandlers.budgetMonthWithChain (Some source) ledger connect port t0 november november |> run with
-            | Ok withTarget ->
-                Expect.equal (categoryIn withTarget onlyInList).Name "Nur in der Liste" "mit Ziel"
-                Expect.equal (categoryIn withTarget food).Name "Essen" "der Name aus der Liste, nicht aus YNAB"
-            | Error e -> failtest $"Monat erwartet: {ynabErrorText e}"
 
-        // Kriterium 3: Monat, Rahmen und Nachziehen ohne YNAB-Ziel. Die Port-Fabriken werfen, ein YNAB-Aufruf wäre eine
-        // Ausnahme; die Port-Probe des Rahmens zählt.
-        testCase "Ohne YNAB-Ziel lesen Monat, Rahmen und Nachziehen ohne YNAB-Aufruf und ohne Satz zu Token oder Budget, das Nachziehen meldet unverändert" <| fun () ->
+        // Kriterium 3 (budgeting-mz7gg): Monat und Rahmen nur aus BBs Datenbank.
+        testCase "Monat und Rahmen kommen aus BBs Kette und Kategorienliste, ohne Stand und ohne Ereignis aus YNAB" <| fun () ->
             let y = freshYear ()
             let october, november = $"{y}-10-01", $"{y}-11-01"
             let conn, connect = bbDb (Some (anchorOf october 50000L [ food, 20000L ]))
@@ -320,27 +291,13 @@ let private readTests =
             let month = readWithout source ledger connect november
             Expect.equal (categoryIn month food).Available (eur 15000L) "Verfügbar 20 − 5 aus der Kette"
             Expect.equal month.ToBeBudgeted (eur 50000L) "Zu verteilen aus der Kette"
-            Expect.equal (month.ToBeBudgetedInYnab, (categoryIn month food).CarryoverInYnab) (None, None) "ohne Ziel nie ein Vergleich"
-            Expect.equal ((categoryIn month food).ActivityInYnab, (categoryIn month food).TargetInYnab) (None, None) "nichts aus YNAB"
             Expect.isNone month.CopiedAt "kein YNAB-Stand"
-            let calls = ref 0
-            let probe () = async { calls.Value <- calls.Value + 1; return Error (YnabError.NetworkError "Probe") }
-            let framePort = { BudgetEventsFixture.framePortOf [] [] with FetchMonths = probe; FetchCategoryPlacements = (fun () -> async { let! _ = probe () in return Ok [] }) }
+            let framePort = BudgetEventsFixture.framePortOf []
             match QueryHandlers.frameWithoutYnab framePort (fun () -> CategoryList.loadWith connect) (DateOnly(y, 11, 20)) |> run with
             | Ok frame ->
                 Expect.equal frame.Months [ november; $"{y}-12-01" ] "laufender und nächster Monat"
                 Expect.equal frame.CategoryOrder [ inflowId; uncategorizedId; food; rent; onlyInList ] "Reihenfolge aus der Liste"
             | Error e -> failtest $"Rahmen erwartet: {ynabErrorText e}"
-            Expect.equal calls.Value 0 "Port-Probe: kein YNAB-Aufruf"
-            let noPort = fun (_: string) (_: YnabBudgetId) -> failwith "ohne YNAB-Ziel kein Port"
-            Expect.equal
-                (Server.Api.syncBudgetMonthFor (Server.YnabTarget.explain None None None |> Result.toOption) november noPort noPort source (DateOnly(y, 11, 20)) t0 |> run)
-                (Ok MonthUnchanged)
-                "Nachziehen ohne Ziel: unverändert"
-            Expect.equal
-                (Server.Api.syncBudgetMonthFor (Server.YnabTarget.explain (Some " ") (Some "b") None |> Result.toOption) november noPort noPort source (DateOnly(y, 11, 20)) t0 |> run)
-                (Ok MonthUnchanged)
-                "ein Token nur aus Leerzeichen ist kein Ziel"
             expectNoYnabEvents conn
 
         // Kriterium 4. Gegenprobe: mit der alten Faltung („ohne Übernahme ist alles Historie“) bliebe das Soll nach dem
@@ -364,7 +321,6 @@ let private readTests =
             let after = readWithout source ledger connect january
             Expect.equal ((categoryIn after food).Assigned, (categoryIn after food).Available) (eur 30000L, eur 55000L) "Soll 30 zählt"
             Expect.equal after.ToBeBudgeted (eur 40000L) "Zu verteilen 70 − 30"
-            Expect.isNone (categoryIn after food).OpenWriteBack "nichts offen"
             Expect.equal (eventTypes conn |> List.filter (fun t -> t <> "BudgetAnchoredFromYnab")) [ "AssignmentChangedInBb" ] "nur die Entscheidung"
 
         // budgeting-v7r2k (löst Kriterium 9 „Lesart bleibt“ ab): Ein Minus ohne Kategorie und eine Überziehung im
@@ -392,7 +348,7 @@ let private readTests =
             let input, ledger = ledgerOf (overspentDecemberIn y)
             let source = sourceOf connect input december
             let chainMonth month =
-                match QueryHandlers.bbMonthWith source connect None month |> run with
+                match QueryHandlers.bbMonthWith source connect month |> run with
                 | Ok (Some found) -> found
                 | other -> failtest $"BBs Monat erwartet: {other}"
             let inDecember = chainMonth december
@@ -417,7 +373,7 @@ let private readTests =
             let input, ledger = ledgerOf (overspentDecemberIn y)
             let source = sourceOf connect input december
             let chainMonth month =
-                match QueryHandlers.bbMonthWith source connect None month |> run with
+                match QueryHandlers.bbMonthWith source connect month |> run with
                 | Ok (Some found) -> found
                 | other -> failtest $"BBs Monat erwartet: {other}"
             let inDecember = chainMonth december
@@ -435,7 +391,7 @@ let private readTests =
 
         // budgeting-hv4t8, F2: eine ausgeblendete Kategorie im Minus fehlt in der Liste der Seite, steht aber in den Teilen
         // und zählt in der Überziehung.
-        testCase "Eine ausgeblendete Kategorie im Minus steht in den Teilen der Überziehung und zählt mit" <| fun () ->
+        testCase "Eine in YNAB ausgeblendete Kategorie im Minus steht seit budgeting-tehy1 in der Liste und in den Teilen der Überziehung" <| fun () ->
             let y = freshYear ()
             let november, december = $"{y}-11-01", $"{y}-12-01"
             let conn, connect = bbDb (Some (anchorOf november 78700L [ food, 0L ]))
@@ -448,17 +404,17 @@ let private readTests =
                      Position = 3; HiddenInYnab = true; DeletedInYnab = false } ])
             let input, ledger = ledgerOf [ Some food, $"{y}-12-03", -58000L; Some hiddenId, $"{y}-12-04", -7000L ]
             let source = sourceOf connect input december
-            match QueryHandlers.bbMonthWith source connect None december |> run with
+            match QueryHandlers.bbMonthWith source connect december |> run with
             | Ok (Some found) ->
-                Expect.equal found.MonthOverspent -65000L "die ausgeblendete zählt in der Überziehung"
+                Expect.equal found.MonthOverspent -65000L "die früher ausgeblendete zählt in der Überziehung"
                 Expect.equal
                     (found.MonthParts.Categories |> List.map (fun c -> c.Name, c.Amount, c.Place))
-                    [ "Essen", eur -58000L, OverspentListed; "Alter Vertrag", eur -7000L, OverspentHidden ]
-                    "ausgeblendet in den Teilen"
+                    [ "Essen", eur -58000L, OverspentListed; "Alter Vertrag", eur -7000L, OverspentListed ]
+                    "das Merkmal ausgeblendet zählt nicht mehr"
                 Expect.equal (found.MonthParts.Uncategorized, found.MonthParts.UncategorizedCount) (eur 0L, 0) "nichts ohne Kategorie"
             | other -> failtest $"BBs Monat erwartet: {other}"
             let page = readWithout source ledger connect december
-            Expect.isFalse (page.Groups |> List.exists (fun g -> g.Categories |> List.exists (fun c -> c.Id = hiddenId))) "fehlt in der Liste der Seite"
+            Expect.isTrue (page.Groups |> List.exists (fun g -> g.Categories |> List.exists (fun c -> c.Id = hiddenId))) "steht in der Liste der Seite"
 
         // Review budgeting-mz7gg: bis einschließlich des Ankermonats liest der Weg ohne Ziel den gespeicherten YNAB-Stand.
         // Gegenprobe: in `budgetMonthWithoutYnab` der Zweig `None, Some snapshot` gibt `NoBbMonthText` zurück, dann ist
@@ -542,7 +498,7 @@ let private allWritten (report: ApplyReport) =
 
 /// Ein Target in BB anlegen, ohne Ereignis im Monats-Stream.
 let private writeTarget connect (category: Guid) (month: string) (wanted: TargetDraft) =
-    match CommandHandlers.changeTargetIn connect None t0 month month { CategoryId = category; Shown = None; Wanted = Some wanted; CommandId = None } |> run with
+    match CommandHandlers.changeTargetIn connect t0 month month { CategoryId = category; Shown = None; Wanted = Some wanted; CommandId = None } |> run with
     | Ok (Ok (TargetWritten (Some _))) -> ()
     | other -> failtest $"Target erwartet: {other}"
 
@@ -560,14 +516,9 @@ let private setAsideTarget (conn: SqliteConnection) (category: Guid) (dueYear: i
         [ t0, Budgeting.Events.BudgetEvent.TargetSet { Rule = rule; EffectiveFrom = $"{dueYear}-01" } ]
     |> ignore
 
-/// Das Ziel ohne YNAB, wie der Server es baut, für den Berliner Tag `today`.
+/// Der Monat der Befehle, wie der Server ihn baut, für den Berliner Tag `today`.
 let private destinationOn connect input (today: DateOnly) : CommandHandlers.WriteDestination =
-    Server.Api.destinationWith
-        (QueryHandlers.runningChainPortWith connect input)
-        connect
-        None
-        (fun (_: string) (_: YnabBudgetId) -> failwith "ohne YNAB-Ziel kein Port")
-        today
+    Server.Api.destinationWith (QueryHandlers.runningChainPortWith connect input) connect today
 
 /// Anker im Monat `anchorMonth y`, Miete mit „Zurücklegen“ fällig im März, der Januar ohne Ereignis, laufend ist der
 /// Februar. Die erste Verbindung bleibt offen, sie hält die Datenbank.
@@ -636,10 +587,10 @@ let private twiceOnce (conn: SqliteConnection) (eventType: string) (command: uni
 
 let private commandTests =
     testList "Befehle ohne YNAB-Ziel (Handler)" [
-        // Review budgeting-mz7gg: `Api.destinationWith` ohne Ziel plant auf BBs Monat aus der Kette mit dem laufenden
+        // Review budgeting-mz7gg: `Api.destinationWith` plant auf BBs Monat aus der Kette mit dem laufenden
         // Monat aus `today` (`Api.bbChainSourceWith`). Anker Oktober (C 100), heute Dezember, Zuweisen 10 im November und
         // 30 im Dezember des Folgejahrs: C(Nov) = 90, am Kettenende 60, Zu verteilen November = min(90, 60) = 60.
-        // Gegenproben: `destinationWith` gibt ohne Ziel `Error (RefusedByBb NoBbMonthText)` zurück (das Zuweisen
+        // Gegenproben: `destinationWith` gibt `Error (RefusedByBb NoBbMonthText)` zurück (das Zuweisen
         // scheitert); der laufende Monat in `bbChainSourceWith` einen Monat zu früh (die Kette lädt dann nur bis November
         // des Folgejahrs, Zu verteilen November wäre 90).
         testCase "Ohne YNAB-Ziel plant ein Befehl auf BBs Monat aus der Kette bis zum Kettenende des laufenden Monats" <| fun () ->
@@ -651,9 +602,7 @@ let private commandTests =
             // Der Dezember des Folgejahrs liegt im gehaltenen Fenster, sonst wäre er nicht offen (budgeting-wjcqg).
             Budgeting.Persistence.holdMonthWindowOn conn { Months = [ october; nextDecember ]; FetchedAt = t0 }
             let input, _ = ledgerOf []
-            let noPort = fun (_: string) (_: YnabBudgetId) -> failwith "ohne YNAB-Ziel kein Port"
-            let destination =
-                Server.Api.destinationWith (QueryHandlers.runningChainPortWith connect input) connect None noPort (DateOnly(y, 12, 20))
+            let destination = Server.Api.destinationWith (QueryHandlers.runningChainPortWith connect input) connect (DateOnly(y, 12, 20))
             for month, id, amount in [ november, food, 10000L; nextDecember, rent, 30000L ] do
                 CommandHandlers.assignMoneyIn connect destination t0 december month { CategoryId = id; Assigned = eur amount; CommandId = None }
                 |> run
@@ -664,7 +613,6 @@ let private commandTests =
                 match loadMonth november |> run with
                 | Ok raw -> Expect.equal raw.ToBeBudgeted (eur 60000L) "Zu verteilen November bis zum Kettenende"
                 | Error e -> failtest $"Monat erwartet: {ynabErrorText e}"
-            | CommandHandlers.WithYnab _ -> failtest "ohne YNAB-Ziel kein YNAB-Port"
             Expect.equal (eventTypes conn |> List.filter (fun t -> t <> "BudgetAnchoredFromYnab")) [ "AssignmentChangedInBb"; "AssignmentChangedInBb" ] "nur die Entscheidungen"
 
         // Review budgeting-mz7gg: ein Befehl im Ankermonat plant auf dem YNAB-Stand. Gegenprobe: in `bbMonthOrStandWith`
@@ -683,7 +631,7 @@ let private commandTests =
             |> reportOf
             |> allWritten
             let read = readWithout source ledger connect october
-            Expect.equal ((categoryIn read food).Assigned, (categoryIn read food).OpenWriteBack) (eur 5000L, None) "Soll in BB, nichts offen"
+            Expect.equal (categoryIn read food).Assigned (eur 5000L) "Soll in BB"
             expectNoYnabEvents conn
 
         testCase "Zuweisen schreibt nur in BB, nichts offen" <| fun () ->
@@ -692,7 +640,7 @@ let private commandTests =
             let report = CommandHandlers.assignMoneyIn connect target t0 november november { CategoryId = rent; Assigned = eur 40000L; CommandId = None } |> run |> reportOf
             allWritten report
             let month = readWithout source ledger connect november
-            Expect.equal ((categoryIn month rent).Assigned, (categoryIn month rent).OpenWriteBack) (eur 40000L, None) "Soll in BB, nichts offen"
+            Expect.equal (categoryIn month rent).Assigned (eur 40000L) "Soll in BB"
             Expect.equal month.ToBeBudgeted (eur 60000L) "Zu verteilen 100 − 40"
             expectNoYnabEvents conn
 
@@ -745,7 +693,6 @@ let private commandTests =
             allWritten report
             let month = readWithout source ledger connect november
             Expect.equal ((categoryIn month food).Assigned, (categoryIn month rent).Assigned) (eur 5000L, eur 7000L) "Soll in BB"
-            Expect.isTrue (month.Groups |> List.forall (fun g -> g.Categories |> List.forall (fun c -> c.OpenWriteBack.IsNone))) "nichts offen"
             expectNoYnabEvents conn
 
         testCase "Verschieben schreibt nur in BB, nichts offen, eine zweite Entscheidung zieht nichts zurück" <| fun () ->
@@ -756,7 +703,6 @@ let private commandTests =
             CommandHandlers.moveMoneyIn connect target t0 november november (move 2000L) |> run |> reportOf |> allWritten
             let month = readWithout source ledger connect november
             Expect.equal ((categoryIn month food).Available, (categoryIn month rent).Available) (eur 10000L, eur 10000L) "Essen 20 − 10, Miete 0 + 10"
-            Expect.equal ((categoryIn month food).OpenWriteBack, (categoryIn month rent).OpenWriteBack) (None, None) "nichts offen"
             expectNoYnabEvents conn
 
         // budgeting-m4r3z: „Zurücklegen“ mit Fälligkeit ohne YNAB-Ziel. Target 365 € jährlich, fällig 1.1. des Folgejahrs,
@@ -771,7 +717,7 @@ let private commandTests =
             let inNovember = CommandHandlers.OnlyInBb (QueryHandlers.bbMonthOrStandWith (sourceOf connect input november) connect)
             let wanted =
                 { NewGoal = eur 365000L; NewDate = Some $"{y + 1}-01-01"; NewRhythm = SetRhythm Yearly; NewDay = None; NewNeedsWholeAmount = Some true }
-            match CommandHandlers.changeTargetIn connect None t0 november november { CategoryId = rent; Shown = None; Wanted = Some wanted; CommandId = None } |> run with
+            match CommandHandlers.changeTargetIn connect t0 november november { CategoryId = rent; Shown = None; Wanted = Some wanted; CommandId = None } |> run with
             | Ok (Ok (TargetWritten _)) -> ()
             | other -> failtest $"Target erwartet: {other}"
             CommandHandlers.assignMoneyIn connect inNovember t0 november november { CategoryId = rent; Assigned = eur 200000L; CommandId = None }
@@ -816,7 +762,7 @@ let private commandTests =
 
         // budgeting-wjcqg: Ob ein leerer Monat 0 zählt, hängt am Anker. Ist er nicht lesbar, darf BB nicht raten. Der Monat
         // kommt hier aus dem YNAB-Stand, weil die Kette denselben Anker braucht.
-        testCase "Ist der Anker nicht lesbar, lehnen Vorschau und Targets anwenden ab, die Seite lädt ohne Fehlbetrag" <| fun () ->
+        testCase "Ist der Anker nicht lesbar, lehnen Vorschau und Targets anwenden ab" <| fun () ->
             let y = freshYear ()
             let february = $"{y + 1}-02-01"
             let conn, connect = bbDb None
@@ -830,47 +776,6 @@ let private commandTests =
             let unreadable = Error (YnabError.LocalReadFailed CommandHandlers.PeriodAssignedUnreadableText)
             Expect.equal (CommandHandlers.previewIn ledger connect destination t0 february february |> run) unreadable "Vorschau"
             Expect.equal (CommandHandlers.applyIn ledger connect destination t0 february february (emptyPreview february) |> run |> Result.map ignore) unreadable "Targets anwenden"
-            let noFetch : CommandHandlers.YnabPort =
-                { FetchMonth = fun _ -> failwith "kein YNAB"
-                  SetAssigned = fun _ _ _ -> failwith "kein YNAB"
-                  WriteGoal = fun _ _ -> failwith "kein YNAB"
-                  FetchCategoryGoals = fun () -> failwith "kein YNAB" }
-            match QueryHandlers.budgetMonthWithLedger ledger connect noFetch t0 february february |> run with
-            | Ok month ->
-                Expect.isSome (categoryIn month food).Target "das Target steht"
-                Expect.isNone (categoryIn month food).Underfunded "nicht gerechnet"
-            | Error e -> failtest $"Monat erwartet: {ynabErrorText e}"
-
-        // Review budgeting-wjcqg: Die Regel „leerer Monat nach dem Anker zählt 0“ gilt nur ohne YNAB-Ziel. Mit Ziel schreibt
-        // das Lesen aus YNAB laufend einen Anker, ein Periodenmonat ohne Übernahme kann in YNAB Geld tragen. Vor dem Fix
-        // zählte der leere Januar auch mit YNAB-Ziel 0, Seite und Vorschau zeigten 182,50 €, Targets anwenden wies zu viel zu.
-        testCase "Mit YNAB-Ziel bleibt bei Zurücklegen ein leerer Periodenmonat nach dem Anker nicht gerechnet" <| fun () ->
-            let y = freshYear ()
-            let february = $"{y + 1}-02-01"
-            let conn, connect = bbDb (Some (anchorOf $"{y}-12-01" 900000L [ food, 0L; rent, 0L ]))
-            use _ = conn
-            setAsideTarget conn food (y + 1)
-            let stand = standOf february 500000L 0L
-            holdStand connect stand
-            let _, ledger = ledgerOf []
-            let port : CommandHandlers.YnabPort =
-                { FetchMonth = fun _ -> async { return Ok stand }
-                  SetAssigned = fun _ _ _ -> failwith "nichts zuzuweisen"
-                  WriteGoal = fun _ _ -> failwith "kein Goal"
-                  FetchCategoryGoals = fun () -> failwith "keine Target-Übernahme" }
-            match QueryHandlers.budgetMonthWithLedger ledger connect port t0 february february |> run with
-            | Ok month ->
-                Expect.isSome (categoryIn month food).Target "das Target steht"
-                Expect.isNone (categoryIn month food).Underfunded "Seite: nicht gerechnet"
-            | Error e -> failtest $"Monat erwartet: {ynabErrorText e}"
-            let destination = CommandHandlers.WithYnab port
-            let preview = previewOf ledger connect destination february
-            Expect.isEmpty preview.Lines "Vorschau ohne Zeile"
-            // Ohne Zeile meldet Targets anwenden die frische Vorschau; eine Zeile für Essen hieße zu viel zugewiesen.
-            match CommandHandlers.applyIn ledger connect destination t0 february february preview |> run with
-            | Ok (Applied report) -> Expect.isEmpty report.Lines "Targets anwenden weist nichts zu"
-            | Ok (PreviewChanged fresh) -> Expect.isEmpty fresh.Lines "Targets anwenden plant nichts"
-            | Error e -> failtest $"Targets anwenden ohne Zeile erwartet: {ynabErrorText e}"
 
         // budgeting-wjcqg: Ohne YNAB zog niemand mehr die Grenze des Monatsfensters (früher YNABs 404), ein direkter Aufruf
         // schrieb in jeden Monat.
@@ -898,32 +803,6 @@ let private commandTests =
             |> run
             |> reportOf
             |> allWritten
-
-        // Review budgeting-wjcqg: Das Fenster prüft BB nur ohne YNAB-Ziel. Mit Ziel zieht YNAB die Grenze (404), BB fragt
-        // YNAB und lehnt nicht selbst ab.
-        testCase "Mit YNAB-Ziel lehnt BB einen Monat außerhalb des Fensters nicht selbst ab, der Befehl fragt YNAB" <| fun () ->
-            let y = freshYear ()
-            let december, february = $"{y}-12-01", $"{y + 1}-02-01"
-            let conn, connect = bbDb (Some (anchorOf $"{y}-08-01" 900000L [ food, 0L; rent, 0L ]))
-            use _ = conn
-            Budgeting.Persistence.holdMonthWindowOn conn { Months = [ $"{y}-10-01"; $"{y}-11-01" ]; FetchedAt = t0 }
-            let input, ledger = ledgerOf []
-            let fetched = Collections.Concurrent.ConcurrentBag<string>()
-            let port : CommandHandlers.YnabPort =
-                { FetchMonth = fun month -> async { fetched.Add month; return Error (YnabError.NetworkError "kein Netz im Test") }
-                  SetAssigned = fun _ _ _ -> failwith "nichts zuzuweisen"
-                  WriteGoal = fun _ _ -> failwith "kein Goal"
-                  FetchCategoryGoals = fun () -> failwith "keine Target-Übernahme" }
-            let destination =
-                Server.Api.destinationWith
-                    (QueryHandlers.runningChainPortWith connect input)
-                    connect
-                    (Some { Token = "erfunden"; Budget = YnabBudgetId "budget" })
-                    (fun _ _ -> port)
-                    (DateOnly(y, 12, 20))
-            for name, result in commandsIn ledger connect destination december february do
-                Expect.notEqual result (Error "Monat nicht offen") $"{name}: keine Ablehnung durch BB"
-            Expect.contains fetched february "YNAB gefragt"
 
         testCase "Ohne gehaltenes oder mit unlesbarem Fenster sind ohne YNAB-Ziel nur der laufende und der nächste Monat offen" <| fun () ->
             for unreadable in [ false; true ] do
@@ -971,16 +850,15 @@ let private commandTests =
                 | Ok (Applied report) -> report
                 | other -> failtest $"Angewendet erwartet: {other}")
 
-        testCase "Target ändern, Pause, Targets anwenden und Erneut senden laufen nur in BB, ohne Markierung „nicht in YNAB“" <| fun () ->
+        testCase "Target ändern, Pause und Targets anwenden laufen nur in BB" <| fun () ->
             let conn, connect, source, ledger, target, november = commandSetup ()
             use _ = conn
             let wanted = { NewGoal = eur 50000L; NewDate = None; NewRhythm = SetRhythm Monthly; NewDay = None; NewNeedsWholeAmount = None }
-            match CommandHandlers.changeTargetIn connect None t0 november november { CategoryId = rent; Shown = None; Wanted = Some wanted; CommandId = None } |> run with
+            match CommandHandlers.changeTargetIn connect t0 november november { CategoryId = rent; Shown = None; Wanted = Some wanted; CommandId = None } |> run with
             | Ok (Ok (TargetWritten (Some _))) -> ()
             | other -> failtest $"Target erwartet: {other}"
             let withTarget = readWithout source ledger connect november
             Expect.isSome (categoryIn withTarget rent).Target "Target in BB"
-            Expect.isNone (categoryIn withTarget rent).TargetInYnab "keine Markierung „nicht in YNAB“"
 
             let pause intent = { CategoryId = rent; Intent = intent; CommandId = None }
             let loadPaused = Budgeting.Persistence.loadPausedCategoriesWith connect
@@ -992,18 +870,13 @@ let private commandTests =
                 | Ok p -> p
                 | Error e -> failtest $"Vorschau erwartet: {ynabErrorText e}"
             Expect.equal (preview.Lines |> List.map (fun l -> l.CategoryId, l.NewAssigned)) [ rent, eur 50000L ] "Miete bekommt 50"
-            let applicationId =
-                match CommandHandlers.applyIn ledger connect target t0 november november preview |> run with
-                | Ok (Applied report) ->
-                    allWritten report
-                    Expect.equal report.ActualToBeBudgeted (Some (eur 50000L)) "Zu verteilen aus BBs Monat"
-                    Guid.Parse report.ApplicationId
-                | other -> failtest $"Angewendet erwartet: {other}"
-            match CommandHandlers.retryFailedIn connect target t0 applicationId |> run with
-            | Ok report -> allWritten report
-            | Error e -> failtest $"Bericht erwartet: {ynabErrorText e}"
+            match CommandHandlers.applyIn ledger connect target t0 november november preview |> run with
+            | Ok (Applied report) ->
+                allWritten report
+                Expect.equal report.ActualToBeBudgeted (Some (eur 50000L)) "Zu verteilen aus BBs Monat"
+            | other -> failtest $"Angewendet erwartet: {other}"
             let month = readWithout source ledger connect november
-            Expect.equal ((categoryIn month rent).Assigned, (categoryIn month rent).OpenWriteBack, (categoryIn month rent).TargetInYnab) (eur 50000L, None, None) "Soll, nichts offen, keine Markierung"
+            Expect.equal (categoryIn month rent).Assigned (eur 50000L) "Soll in BB"
             expectNoYnabEvents conn
     ]
 
@@ -1110,16 +983,16 @@ let private movementsOf (entries: HistoryEntry list) : HistoryMovement list =
 
 let private historyHandlerTests =
     testList "Historie ohne YNAB-Ziel (Handler)" [
-        // Kaputt-Szenario vor dem Fix: jede Bewegung `Latest = None`, Stand `HistoryOpen`, Durchläufe `RunOpen`.
-        // Intakt-Szenario: dieselben Bewegungen mit YNAB-Ziel bleiben „noch offen“.
-        testCase "Zuweisen, Verschieben und Targets anwenden ohne Ziel stehen in beiden Historien als geschrieben, mit Ziel noch offen" <| fun () ->
+        // Kaputt-Szenario vor dem Fix (budgeting-h4r7n): jede Bewegung `Latest = None`, Stand `HistoryOpen`, Durchläufe
+        // `RunOpen`.
+        testCase "Zuweisen, Verschieben und Targets anwenden stehen in beiden Historien als geschrieben" <| fun () ->
             let conn, connect, _, ledger, target, november = commandSetup ()
             use _ = conn
             CommandHandlers.assignMoneyIn connect target t0 november november { CategoryId = rent; Assigned = eur 40000L; CommandId = None } |> run |> reportOf |> allWritten
             let move = { Source = CategorySide food; Target = CategorySide rent; Amount = eur 8000L; CommandId = None }
             CommandHandlers.moveMoneyIn connect target t0 november november move |> run |> reportOf |> allWritten
             let wanted = { NewGoal = eur 60000L; NewDate = None; NewRhythm = SetRhythm Monthly; NewDay = None; NewNeedsWholeAmount = None }
-            match CommandHandlers.changeTargetIn connect None t0 november november { CategoryId = rent; Shown = None; Wanted = Some wanted; CommandId = None } |> run with
+            match CommandHandlers.changeTargetIn connect t0 november november { CategoryId = rent; Shown = None; Wanted = Some wanted; CommandId = None } |> run with
             | Ok (Ok (TargetWritten (Some _))) -> ()
             | other -> failtest $"Target erwartet: {other}"
             let preview =
@@ -1131,25 +1004,22 @@ let private historyHandlerTests =
             | other -> failtest $"Angewendet erwartet: {other}"
             let port = historyPortOn connect
             let firstDay = dayOf november
-            let category active =
-                match QueryHandlers.categoryHistory port active rent firstDay |> run with
+            let category () =
+                match QueryHandlers.categoryHistory port rent firstDay |> run with
                 | Ok history -> history.Entries
                 | Error message -> failtest message
-            let general active =
-                match QueryHandlers.budgetHistory port active |> run with
+            let general () =
+                match QueryHandlers.budgetHistory port |> run with
                 | Ok entries -> entries
                 | Error message -> failtest message
-            let without = movementsOf (category false)
+            let without = movementsOf (category ())
             Expect.equal (without |> List.map (fun m -> m.Origin) |> List.sort) (List.sort [ Decision MoneyAssigned; Decision MoneyMoved; Decision TargetsApplied ]) "drei Bewegungen der Miete"
             Expect.isTrue (without |> List.forall (fun m -> m.Latest = Some Written)) $"ohne Ziel geschrieben: {without}"
-            Expect.isTrue (category false |> List.forall (fun e -> (historyEntryLine e).Status <> Some HistoryOpen)) "keine Zeile noch offen"
-            Expect.isTrue (movementsOf (category false) |> List.forall (fun m -> (historyLine m).Status = Some HistoryWritten)) "Stand geschrieben"
-            let runs = historyRuns (movementsOf (general false))
+            Expect.isTrue (category () |> List.forall (fun e -> (historyEntryLine e).Status <> Some HistoryOpen)) "keine Zeile noch offen"
+            Expect.isTrue (movementsOf (category ()) |> List.forall (fun m -> (historyLine m).Status = Some HistoryWritten)) "Stand geschrieben"
+            let runs = historyRuns (movementsOf (general ()))
             Expect.equal (List.length runs) 3 "drei Durchläufe"
             Expect.isTrue (runs |> List.forall (fun r -> r.Status = RunWritten)) $"kein Durchlauf noch offen: {runs |> List.map (fun r -> r.Status)}"
-            // Mit YNAB-Ziel bleibt alles wie heute.
-            Expect.isTrue (movementsOf (category true) |> List.forall (fun m -> m.Latest = None && (historyLine m).Status = Some HistoryOpen)) "mit Ziel noch offen"
-            Expect.isTrue (historyRuns (movementsOf (general true)) |> List.forall (fun r -> r.Status = RunOpen)) "mit Ziel Durchläufe noch offen"
     ]
 
 // ============================================
@@ -1165,33 +1035,27 @@ let private freshSharedDay () : DateOnly =
 
 let private sharedTests =
     // Geteilt: die In-Memory-DB der Anwendung. `Api.budgetMonthFor` liest Kategorienliste und Monats-Stream dort,
-    // `Api.assignMoneyWith` und `Api.retryFailedTargetsWith` lesen YNAB-Stand und Anker dort und schreiben ihr
-    // Ereignis dorthin, Targets prüfen liest dort das Kassenbuch. Isolation über eigene Monate (ab 1988) und neue
+    // `Api.assignMoneyWith` liest YNAB-Stand und Anker dort und schreibt sein Ereignis dorthin, Targets prüfen liest dort das Kassenbuch. Isolation über eigene Monate (ab 1988) und neue
     // Kategorie-Ids.
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Budget ohne YNAB über die Datenbank der Anwendung" [
-        // Gegenprobe: ohne den Zweig ohne Ziel käme der Satz zu Token oder Budget, bei einem Token aus Leerzeichen würfe
-        // die Port-Fabrik.
-        testCase "Die Budget-Seite liest ohne YNAB-Ziel über den API-Weg BBs Monat aus der Kette, ohne Satz zu Token oder Budget" <| fun () ->
+        testCase "Die Budget-Seite liest über den API-Weg BBs Monat aus der Kette" <| fun () ->
             let y = freshYear ()
             let october, november = $"{y}-10-01", $"{y}-11-01"
             let conn, connect = bbDb (Some (anchorOf october 50000L [ food, 20000L ]))
             use _ = conn
             let input, _ = ledgerOf [ Some food, $"{y}-11-03", -5000L ]
             let source = sourceOf connect input november
-            let noPort = fun (_: string) (_: YnabBudgetId) -> failwith "ohne YNAB-Ziel kein Port"
             Budgeting.Persistence.initializeBudgetingSchema ()
-            for token, budget in [ None, Some "b"; Some "t", None; Some " ", Some "b" ] do
-                match Server.Api.budgetMonthFor (Server.YnabTarget.explain token budget None |> Result.toOption) november noPort source (DateOnly(y, 11, 20)) t0 |> run with
-                | Ok read ->
-                    Expect.equal read.Month november $"{token} {budget}: Monat"
-                    Expect.equal read.ToBeBudgeted (eur 50000L) $"{token} {budget}: Zu verteilen aus BBs Kette"
-                    Expect.isNone read.ToBeBudgetedInYnab $"{token} {budget}: ohne Ziel kein Vergleich"
-                | Error e -> failtest $"{token} {budget}: Monat erwartet, kam {e}"
+            match Server.Api.budgetMonthFor november source |> run with
+            | Ok read ->
+                Expect.equal read.Month november "Monat"
+                Expect.equal read.ToBeBudgeted (eur 50000L) "Zu verteilen aus BBs Kette"
+            | Error e -> failtest $"Monat erwartet, kam {e}"
 
-        // Review budgeting-mz7gg: bisher erwartete jeder Test ohne Ziel auf API-Ebene nur die Ablehnung. Gegenprobe:
-        // `destinationWith` gibt ohne Ziel `Error (RefusedByBb NoBbMonthText)` zurück, dann scheitert das Zuweisen.
-        testCase "Zuweisen ohne YNAB-Ziel gelingt über den API-Weg auf einem YNAB-Stand und schreibt nur in BB" <| fun () ->
+        // Review budgeting-mz7gg: bisher erwartete jeder Test auf API-Ebene nur die Ablehnung. Gegenprobe:
+        // `destinationWith` gibt `Error (RefusedByBb NoBbMonthText)` zurück, dann scheitert das Zuweisen.
+        testCase "Zuweisen gelingt über den API-Weg auf einem YNAB-Stand und schreibt nur in BB" <| fun () ->
             Budgeting.Persistence.initializeBudgetingSchema ()
             let day = freshSharedDay ()
             let month = Server.Budgeting.Domain.currentMonthKey day
@@ -1199,10 +1063,9 @@ let private sharedTests =
             let stand = standOf month 70000L 9000L
             holdStand global.Persistence.getConnection
                 { stand with Categories = stand.Categories |> List.map (fun c -> if c.Id = food then { c with Id = category } else c) }
-            let noPort = fun (_: string) (_: YnabBudgetId) -> failwith "ohne YNAB-Ziel kein Port"
             let now = DateTime(day.Year, day.Month, day.Day, 9, 0, 0, DateTimeKind.Utc)
             let report =
-                match Server.Api.assignMoneyWith (Server.YnabTarget.explain None (Some "b") None |> Result.toOption) noPort day now month { CategoryId = category; Assigned = eur 25000L; CommandId = None } |> run with
+                match Server.Api.assignMoneyWith (Server.Api.destinationFor day) day now month { CategoryId = category; Assigned = eur 25000L; CommandId = None } |> run with
                 | Ok report -> report
                 | Error e -> failtest $"Bericht erwartet: {e}"
             allWritten report
@@ -1213,18 +1076,11 @@ let private sharedTests =
                     {| stream = Budgeting.Events.streamIdOf (Budgeting.Events.MonthStream (month.Substring(0, 7))) |})
                 |> List.ofSeq
             Expect.equal types [ "AssignmentChangedInBb" ] "nur die Entscheidung, nichts YNAB-artiges"
-            // Erneut senden ohne Ziel liefert nur den Bericht, Zu verteilen aus dem Stand.
-            match Server.Api.retryFailedTargetsWith (Server.YnabTarget.explain None (Some "b") None |> Result.toOption) noPort day now report.ApplicationId |> run with
-            | Ok again ->
-                allWritten again
-                Expect.equal again.ActualToBeBudgeted (Some (eur 70000L)) "Zu verteilen aus dem YNAB-Stand"
-            | Error e -> failtest $"Bericht erwartet: {e}"
 
         // budgeting-h4r7n, Test-Doktrin Punkt 3: die Record-Felder `getCategoryHistory` und `getBudgetHistory` in
-        // `budgetApiWith` fragen das YNAB-Ziel aus `setting` (`Api.categoryHistoryWith`, `Api.budgetHistoryWith`). Ohne
-        // Ziel (hier ohne Token; welche Settings „ohne Ziel“ heißen, prüft `YnabTargetTests`) `Written`, mit Ziel `None`.
-        // Gegenprobe: in einem der beiden `*With` das gelesene Ziel durch `true` ersetzt, dann bleibt ohne Ziel `None`.
-        testCase "Beide Historie-Endpoints fragen das YNAB-Ziel: ohne Ziel geschrieben, mit Ziel noch ohne Ergebnis" <| fun () ->
+        // `budgetApiWith` zeigen eine Bewegung ohne Ergebnis als `Written`. Gegenprobe: in `QueryHandlers.categoryHistory`
+        // oder `budgetHistory` `Domain.historyWithoutYnab` weggelassen, dann bleibt `None`.
+        testCase "Beide Historie-Endpoints zeigen eine Bewegung ohne Ergebnis als geschrieben" <| fun () ->
             Budgeting.Persistence.initializeBudgetingSchema ()
             Ledger.Persistence.initializeLedgerSchema ()
             let day = freshSharedDay ()
@@ -1234,10 +1090,8 @@ let private sharedTests =
                 { Id = Guid.NewGuid(); ApplicationId = Guid.NewGuid(); OccurredAt = DateTime(day.Year, day.Month, day.Day, 9, 0, 0, DateTimeKind.Utc)
                   Origin = MoneyAssigned; Month = month; CategoryId = category; CategoryName = "H4 Miete"; OldAssigned = 0L; NewAssigned = 25000L }
             let stored = BudgetEventsFixture.recordGroups [ stored ] |> List.head
-            let noPort = fun (_: string) (_: YnabBudgetId) -> failwith "die Historie fragt YNAB nicht"
-            let apiWith (token: string option) (budget: string option) =
-                let setting key = async { return (if key = Server.YnabTarget.TokenSettingKey then token elif key = Server.YnabTarget.BudgetSettingKey then budget else None) }
-                Server.Api.budgetApiWith setting noPort noPort (fun () -> t0) (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
+            let api =
+                Server.Api.budgetApiWith (fun _ -> failwith "die Historie plant keinen Befehl") (fun () -> t0) (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
             let latestIn (api: Shared.Api.BudgetApi) =
                 let fromCategory =
                     match api.getCategoryHistory { CategoryId = category; Month = month } |> run with
@@ -1248,8 +1102,7 @@ let private sharedTests =
                     | Ok entries -> entries |> movementsOf |> List.filter (fun m -> m.CategoryId = category) |> List.map (fun m -> m.MovementId, m.Latest)
                     | Error message -> failtest message
                 fromCategory, fromGeneral
-            Expect.equal (latestIn (apiWith None (Some "b"))) ([ stored.Id, Some Written ], [ stored.Id, Some Written ]) "ohne Ziel geschrieben"
-            Expect.equal (latestIn (apiWith (Some "t") (Some "b"))) ([ stored.Id, None ], [ stored.Id, None ]) "mit Ziel ohne Ergebnis"
+            Expect.equal (latestIn api) ([ stored.Id, Some Written ], [ stored.Id, Some Written ]) "geschrieben"
 
         // Kriterium 8: dieselben Zahlen wie die Seite. Die Übersicht und die Leiste Monatserster lesen im Client über
         // `getBudgetMonth`, die Kategorie-Picker über `pickerFiguresWith`, Targets prüfen über `bbTargetCheckPortWith`.
@@ -1285,11 +1138,11 @@ let private sharedTests =
         // gerade steht. Die Fake-Uhr steht still; jede Abfrage des Fake-Kassenbuchs stellt sie um eine eigene Zehnerpotenz
         // vor (ab 100 ms), jedes Öffnen der Datenbank um 1 ms. So trägt jede Dauer in der Zeile, welche Abfragen in ihr
         // liefen: die Ziffer an der Stelle einer Einheit ist die Zahl ihrer Aufrufe (weniger als zehn je Schritt).
-        // Gegenproben: `timedLedgerInput` zählt die Buchungen nicht, `runningChainPortTimedWith` zählt die Ereignisse
-        // eines Monats nicht, in `timedLedgerInput` `kb_salden` und `kb_aktivitaet` vertauscht, in
+        // Gegenproben: `runningChainPortTimedWith` zählt die Ereignisse eines Monats nicht, in `timedLedgerInput`
+        // `kb_unkategorisiert` und `kb_aktivitaet` vertauscht, in
         // `runningChainPortTimedWith` `anker` und `summen` oder `ereignisse_bis_anker` und `ereignisse_monate` vertauscht,
         // `LoadAnchor` ohne `timer.Time`: jeweils rot.
-        testCase "Die Ladezeit-Zeile misst jeden Schritt unter seinem Namen, zählt Monate, Kategorien, Ereignisse und Buchungen und nennt keinen Betrag, Namen oder Id" <| fun () ->
+        testCase "Die Ladezeit-Zeile misst jeden Schritt unter seinem Namen, zählt Monate, Kategorien und Ereignisse und nennt keinen Betrag, Namen oder Id" <| fun () ->
             Budgeting.Persistence.initializeBudgetingSchema ()
             let y = freshYear ()
             let october, november, december = $"{y}-10-01", $"{y}-11-01", $"{y}-12-01"
@@ -1298,34 +1151,6 @@ let private sharedTests =
             let strangeName = "Zauberwald-Kasse"
             let striking = 4711230L
             let input, ledger = ledgerOf [ Some food, $"{y}-11-03", -striking ]
-            let notInYnab : Ledger.Domain.Entry =
-                { Id = Ledger.Events.newEntryId ()
-                  AccountId = Ledger.Events.newLedgerAccountId ()
-                  Date = dayOf $"{y}-11-04"
-                  Amount = eur -striking
-                  Payee = Some strangeName
-                  Memo = Some strangeName
-                  Category = Some { CategoryId = YnabCategoryId food; CategoryName = strangeName }
-                  Splits = []
-                  Cleared = Ledger.Events.Uncleared
-                  TransferEntryId = None
-                  TransferAccountId = None
-                  SplitTransferCounterparts = Map.empty
-                  Removal = None
-                  Approved = false
-                  FlagColor = None
-                  FlagName = None
-                  ReviewMarkWriteBackFailure = None
-                  CategorizationWriteBackFailure = None
-                  FlagWriteBackFailure = None
-                  MemoWriteBackFailure = None
-                  AmountWriteBackFailure = None
-                  PayeeWriteBackFailure = None
-                  LinkedToYnab = false
-                  PushToYnabFailure = None
-                  PayeeBeforeTransfer = None
-                  PossibleDuplicate = None; PendingReplacement = None; MergedIntoEntryId = None; AwaitsCounterpartLink = false }
-            let input = { input with EntriesNotInYnab = fun () -> async { return [ notInYnab; { notInYnab with Id = Ledger.Events.newEntryId () } ] } }
             // Eine Übernahme im Ankermonat: das eine Ereignis bis zum Anker.
             let octoberId = match Budgeting.Events.monthIdOf october with Ok id -> id | Error e -> failtest e
             Budgeting.Persistence.appendOn
@@ -1343,8 +1168,7 @@ let private sharedTests =
             let now = ref 0L
             let units =
                 Map.ofList
-                    [ "kb_kategorien", 100L; "kb_aktivitaet", 1_000L; "kb_unkategorisiert", 10_000L
-                      "kb_erste_buchung", 100_000L; "kb_nicht_in_ynab", 1_000_000L; "kb_salden", 10_000_000L ]
+                    [ "kb_kategorien", 100L; "kb_aktivitaet", 1_000L; "kb_unkategorisiert", 10_000L; "kb_erste_buchung", 100_000L ]
             let calls = Collections.Generic.Dictionary<string, int64>()
             let clocked (step: string) (work: unit -> Async<'T>) : Async<'T> =
                 async {
@@ -1355,11 +1179,9 @@ let private sharedTests =
             let clockedInput : QueryHandlers.LedgerInputPort =
                 { KnownCategories = fun () -> clocked "kb_kategorien" input.KnownCategories
                   MonthlyActivity = fun ids days -> clocked "kb_aktivitaet" (fun () -> input.MonthlyActivity ids days)
-                  EntriesNotInYnab = fun () -> clocked "kb_nicht_in_ynab" input.EntriesNotInYnab
                   UncategorizedByMonth = fun days -> clocked "kb_unkategorisiert" (fun () -> input.UncategorizedByMonth days)
                   UncategorizedCountByMonth = fun days -> clocked "kb_unkategorisiert_zahl" (fun () -> input.UncategorizedCountByMonth days)
                   InflowFromOutsideByMonth = input.InflowFromOutsideByMonth
-                  BalancesAtMonthEnds = fun days -> clocked "kb_salden" (fun () -> input.BalancesAtMonthEnds days)
                   FirstEntryDate = fun () -> clocked "kb_erste_buchung" input.FirstEntryDate }
             let clockedConnect () =
                 now.Value <- now.Value + 1L
@@ -1367,11 +1189,10 @@ let private sharedTests =
             let timer = ReadTiming.ReadTimer((fun () -> now.Value), 1000L)
             let source : QueryHandlers.RunningChainSource =
                 { Port = QueryHandlers.runningChainPortTimedWith timer clockedConnect (QueryHandlers.timedLedgerInput timer clockedInput); CurrentMonth = december }
-            let noPort = fun (_: string) (_: YnabBudgetId) -> failwith "ohne YNAB-Ziel kein Port"
             let lines = Collections.Generic.List<string>()
             let read =
-                ReadTiming.timedRead lines.Add timer "getBudgetMonth" (ReadTiming.ChainRead december) false (fun () ->
-                    Server.Api.budgetMonthFor None december noPort source (DateOnly(y, 12, 20)) t0)
+                ReadTiming.timedRead lines.Add timer "getBudgetMonth" (ReadTiming.ChainRead december) (fun () ->
+                    Server.Api.budgetMonthFor december source)
                 |> run
             Expect.isOk read "Monat gelesen"
             let line = Expect.wantSome (List.ofSeq lines |> List.tryExactlyOne) "genau eine Zeile"
@@ -1386,7 +1207,6 @@ let private sharedTests =
             Expect.equal (valueOf "kategorien") (string (inflowId :: food :: listed |> List.distinct |> List.length)) "Inflow, Anker und Liste"
             Expect.equal (valueOf "ereignisse_monate") "3" "drei Entscheidungen"
             Expect.equal (valueOf "ereignisse_bis_anker") "1" "die Übernahme im Ankermonat"
-            Expect.equal (valueOf "buchungen_nicht_in_ynab") "2" "zwei Buchungen nicht in YNAB"
             Expect.equal (valueOf "ergebnis") "ok" "ergebnis"
             for forbidden in [ "4711"; "4711,23"; "4711.23"; string striking; strangeName ] do
                 Expect.isFalse (line.Contains forbidden) $"kein {forbidden} in der Zeile"
@@ -1410,16 +1230,183 @@ let private sharedTests =
             let totals, months = millisOf "summen", millisOf "monate"
             Expect.equal (totals % 100L) untilAnchorMs "summen: Datenbank nur über ereignisse_bis_anker"
             Expect.equal (months % 100L) monthsEventsMs "monate: Datenbank nur über ereignisse_monate"
-            Expect.equal
-                ([ "kb_erste_buchung"; "kb_nicht_in_ynab"; "kb_salden" ] |> List.map (callsWithin totals))
-                [ 1L; 0L; 0L ]
-                "summen: erste Buchung, keine Buchungen außerhalb YNAB, keine Salden"
-            Expect.equal
-                ([ "kb_erste_buchung"; "kb_nicht_in_ynab"; "kb_salden" ] |> List.map (callsWithin months))
-                [ 0L; 1L; 1L ]
-                "monate: Buchungen außerhalb YNAB und Salden, keine erste Buchung"
+            Expect.equal (callsWithin totals "kb_erste_buchung") 1L "summen: erste Buchung"
+            Expect.equal (callsWithin months "kb_erste_buchung") 0L "monate: keine erste Buchung"
 
     ]
 
+// ============================================
+// Rückbau YNAB (budgeting-tehy1): dieselben Werte wie vorher
+// ============================================
+
+/// Ein Monat der Seite als Zeilen: Zu verteilen, Stand, Überziehung und je Kategorie Soll, Aktivität, Verfügbar und
+/// Fehlbetrag. So vergleicht der Regressionstest den ganzen Monat auf einmal.
+let private pageLines (month: BudgetMonth) : string list =
+    let money (m: Money) = m.Amount.ToString("0.00", Globalization.CultureInfo.InvariantCulture)
+    let optional (m: Money option) = m |> Option.map money |> Option.defaultValue "-"
+    [ yield $"{month.Month} zv={money month.ToBeBudgeted} stand={month.CopiedAt.IsSome} minus={optional month.MonthOverspent} vormonat={optional month.PreviousMonthOverspent}"
+      for g in month.Groups do
+          for c in g.Categories do
+              yield $"  {g.Name}/{c.Name} soll={money c.Assigned} akt={money c.Activity} verf={money c.Available} fehlt={optional c.Underfunded}" ]
+
+/// Ein alter Monats-Stream im November mit allem, was vor dem Rückbau entstand (budgeting-tehy1): Übernahme, eine
+/// fehlgeschlagene und eine geschriebene Rückschreibung, eine Beobachtung und eine zurückgezogene Verschiebung. Essen
+/// endet auf 150 (die Verschiebung ist zurückgezogen, die geschriebene Zuweisung gilt), Miete auf 60 (YNABs Beobachtung
+/// gewinnt über die offene Zuweisung 80).
+let private oldNovemberStream (conn: SqliteConnection) (november: string) =
+    let monthId = november.Substring(0, 7)
+    let append event =
+        match Budgeting.Persistence.appendOn conn (Budgeting.Events.MonthStream monthId) [ t0, event ] with
+        | [ recorded ] -> recorded.EventId
+        | other -> failtest $"ein Ereignis erwartet: {other.Length}"
+    let line id name previous assigned : Budgeting.Events.BudgetLine =
+        { LineId = Guid.NewGuid(); CategoryId = id; CategoryName = name; PreviousAssigned = previous; Assigned = assigned }
+    append (
+        Budgeting.Events.BudgetEvent.BudgetTakenOverFromYnab
+            { Month = monthId
+              Categories = [ { CategoryId = food; CategoryName = "Essen"; Assigned = 100000L }; { CategoryId = rent; CategoryName = "Miete"; Assigned = 30000L } ] })
+    |> ignore
+    let d1 = append (Budgeting.Events.BudgetEvent.AssignmentChangedInBb { Month = monthId; Lines = [ line rent "Miete" 30000L 80000L ] })
+    append (Budgeting.Events.BudgetEvent.AssignmentWriteBackFailed ({ DecisionEventId = d1; CategoryId = rent }, "erfunden")) |> ignore
+    let d2 = append (Budgeting.Events.BudgetEvent.AssignmentChangedInBb { Month = monthId; Lines = [ line food "Essen" 100000L 150000L ] })
+    append (Budgeting.Events.BudgetEvent.AssignmentWrittenBackToYnab { DecisionEventId = d2; CategoryId = food }) |> ignore
+    append (
+        Budgeting.Events.BudgetEvent.AssignmentChangeObservedInYnab
+            { Month = monthId; CategoryId = rent; CategoryName = "Miete"; PreviousAssigned = 80000L; Assigned = 60000L })
+    |> ignore
+    let d3 =
+        append (
+            Budgeting.Events.BudgetEvent.MoneyMoved
+                { Month = monthId; From = line food "Essen" 150000L 130000L; To = line rent "Miete" 60000L 80000L; Amount = 20000L })
+    append (Budgeting.Events.BudgetEvent.AssignmentWriteBackWithdrawn { DecisionEventId = d3; CategoryId = food }) |> ignore
+    append (Budgeting.Events.BudgetEvent.AssignmentWriteBackWithdrawn { DecisionEventId = d3; CategoryId = rent }) |> ignore
+
+/// Die Seite um den Anker: September vor dem Anker und Oktober (Anker) aus dem gespeicherten Stand, November danach aus
+/// der Kette mit dem alten Monats-Stream, Miete mit monatlichem Target 50 €, Essen mit einer Buchung −7 €.
+let private aroundAnchor () =
+    let y = freshYear ()
+    let september, october, november = $"{y}-09-01", $"{y}-10-01", $"{y}-11-01"
+    let conn, connect = bbDb (Some (anchorOf october 100000L [ food, 20000L; rent, 0L ]))
+    // Der Stand trägt neben Essen auch Miete, damit die Befehle vor dem Anker und im Ankermonat planen.
+    let withRent (raw: YnabMonth) (available: int64) =
+        { raw with
+            Categories =
+                raw.Categories
+                @ [ { Id = rent; Name = "Miete"; GroupName = "Fixkosten"; GroupId = Some fixedCosts; Assigned = eur 3000L; Activity = eur 0L
+                      Available = eur available; Target = None; Hidden = false; Deleted = false; Internal = false } ] }
+    holdStand connect (withRent (standOf september 44000L 7000L) 3000L)
+    holdStand connect (withRent (standOf october 33000L 12000L) 9000L)
+    oldNovemberStream conn november
+    let input, ledger = ledgerOf [ Some food, $"{y}-11-03", -7000L ]
+    let source = sourceOf connect input november
+    monthlyTarget connect rent november
+    conn, connect, source, ledger, (september, october, november), y
+
+/// Die Seite vor dem Rückbau (`Y` steht für das Jahr des Tests).
+let private expectedPage : string list =
+    [ "Y-09-01 zv=47.00 stand=True minus=- vormonat=-"
+      "  Alltag/Essen soll=0.00 akt=0.00 verf=7.00 fehlt=-"
+      "  Fixkosten/Miete soll=0.00 akt=0.00 verf=0.00 fehlt=-"
+      "Y-10-01 zv=36.00 stand=True minus=- vormonat=-"
+      "  Alltag/Essen soll=0.00 akt=0.00 verf=12.00 fehlt=-"
+      "  Fixkosten/Miete soll=0.00 akt=0.00 verf=6.00 fehlt=-"
+      "Y-11-01 zv=-110.00 stand=False minus=0.00 vormonat=0.00"
+      "  Alltag/Essen soll=150.00 akt=-7.00 verf=163.00 fehlt=-"
+      "  Fixkosten/Miete soll=60.00 akt=0.00 verf=60.00 fehlt=0.00"
+      "  Fixkosten/Nur in der Liste soll=0.00 akt=0.00 verf=0.00 fehlt=-" ]
+/// Die Befehle und die Seite danach vor dem Rückbau.
+let private expectedCommands : string list =
+    [ "Y-09-01 Zuweisen: ok"
+      "Y-09-01 Verschieben: ok"
+      "Y-09-01 Ausgleichen: ok"
+      "Y-09-01 Vorschau: ok"
+      "Y-09-01 Targets anwenden: ok"
+      "Y-09-01 Pausieren: Target pausieren geht in vergangenen Monaten nicht."
+      "Y-10-01 Zuweisen: ok"
+      "Y-10-01 Verschieben: ok"
+      "Y-10-01 Ausgleichen: ok"
+      "Y-10-01 Vorschau: ok"
+      "Y-10-01 Targets anwenden: ok"
+      "Y-10-01 Pausieren: Target pausieren geht in vergangenen Monaten nicht."
+      "Y-11-01 Zuweisen: ok"
+      "Y-11-01 Verschieben: ok"
+      "Y-11-01 Ausgleichen: ok"
+      "Y-11-01 Vorschau: ok"
+      "Y-11-01 Targets anwenden: ok"
+      "Y-11-01 Pausieren: ok"
+      "Y-09-01 zv=32.00 stand=True minus=- vormonat=-"
+      "  Alltag/Essen soll=5.00 akt=0.00 verf=12.00 fehlt=-"
+      "  Fixkosten/Miete soll=10.00 akt=0.00 verf=10.00 fehlt=-"
+      "Y-10-01 zv=21.00 stand=True minus=- vormonat=-"
+      "  Alltag/Essen soll=5.00 akt=0.00 verf=17.00 fehlt=-"
+      "  Fixkosten/Miete soll=10.00 akt=0.00 verf=16.00 fehlt=-"
+      "Y-11-01 zv=-100.00 stand=False minus=0.00 vormonat=0.00"
+      "  Alltag/Essen soll=155.00 akt=-7.00 verf=168.00 fehlt=-"
+      "  Fixkosten/Miete soll=45.00 akt=0.00 verf=45.00 fehlt=0.00"
+      "  Fixkosten/Nur in der Liste soll=0.00 akt=0.00 verf=0.00 fehlt=-" ]
+/// Targets prüfen vor dem Rückbau.
+let private expectedCheck : string list =
+    [ "Y-11-01"
+      "Alltag/Essen target= monate=12 erste="
+      "Fixkosten/Miete target=Some(50) monate=12 erste="
+      "Fixkosten/Nur in der Liste target= monate=12 erste=" ]
+
+let private regressionTests =
+    testList "Rückbau YNAB: dieselben Werte wie vorher (budgeting-tehy1)" [
+        // Kriterium 3: die Faltung alter Streams. Die Werte sind die von `foldMonth >> withoutOpenWriteBacks` vor dem
+        // Rückbau (gegen den Stand vor budgeting-tehy1 ermittelt).
+        testCase "Ein alter Monats-Stream mit Übernahme, Beobachtung, Rückschreibungen und Zurückziehen ergibt dasselbe Soll" <| fun () ->
+            let conn, connect, _, _, (_, _, november), _ = aroundAnchor ()
+            use _ = conn
+            let events =
+                match Budgeting.Persistence.loadMonthsEventsWith connect [ november ] |> run with
+                | Ok byMonth -> byMonth |> Map.find november
+                | Error e -> failtest e
+            let fold = Assignments.foldMonth events
+            let soll id = (Assignments.stateOf fold id).Assigned, (Assignments.stateOf fold id).Open
+            Expect.equal (soll food, soll rent) ((150000L, None), (60000L, None)) "Soll wie vorher, nichts offen"
+
+        // Kriterium 2: Seite für einen Monat vor dem Anker, den Ankermonat und einen Monat danach.
+        testCase "Die Seite zeigt vor dem Anker, im Ankermonat und danach dieselben Werte wie vorher" <| fun () ->
+            let conn, connect, source, ledger, (september, october, november), y = aroundAnchor ()
+            use _ = conn
+            let lines =
+                [ september; october; november ]
+                |> List.collect (fun m -> readWithout source ledger connect m |> pageLines)
+                |> List.map (fun l -> l.Replace(string y, "Y"))
+            Expect.equal lines expectedPage "Seite"
+
+        // Kriterium 2: Befehle in denselben drei Monaten.
+        testCase "Die Befehle planen vor dem Anker, im Ankermonat und danach auf denselben Werten wie vorher" <| fun () ->
+            let conn, connect, source, ledger, (september, october, november), y = aroundAnchor ()
+            use _ = conn
+            Budgeting.Persistence.holdMonthWindowOn conn { Months = [ september; october; november; $"{y}-12-01" ]; FetchedAt = t0 }
+            let input, _ = ledgerOf [ Some food, $"{y}-11-03", -7000L ]
+            let destination = destinationOn connect input (DateOnly(y, 11, 20))
+            let results =
+                [ september; october; november ]
+                |> List.collect (fun m ->
+                    commandsIn ledger connect destination november m
+                    |> List.map (fun (name, r) -> $"{m} {name}: " + (match r with Ok () -> "ok" | Error message -> message)))
+            let pages = [ september; october; november ] |> List.collect (fun m -> readWithout source ledger connect m |> pageLines)
+            let all = results @ pages |> List.map (fun l -> l.Replace(string y, "Y"))
+            Expect.equal all expectedCommands "Befehle und Seite danach"
+            Expect.equal (eventTypes conn |> List.filter ynabEventTypes.Contains |> List.length) 6 "nur die YNAB-Ereignisse des alten Streams"
+
+        // Kriterium 2: Targets prüfen im Monat nach dem Anker.
+        testCase "Targets prüfen zeigt nach dem Anker dieselben Werte wie vorher" <| fun () ->
+            let conn, connect, source, _, _, y = aroundAnchor ()
+            use _ = conn
+            Ledger.Persistence.initializeLedgerSchema ()
+            match QueryHandlers.targetCheck (QueryHandlers.bbTargetCheckPortWith connect source) (DateOnly(y, 11, 20)) |> run with
+            | Ok data ->
+                let rows =
+                    data.Categories
+                    |> List.map (fun c -> $"{c.GroupName}/{c.Name} target={c.Target |> Option.map (fun t -> t.Goal.Amount)} monate={c.Spending.Length} erste={c.FirstBooking}")
+                    |> List.sort
+                Expect.equal (data.Month.Replace(string y, "Y") :: rows) expectedCheck "Targets prüfen"
+            | Error e -> failtest e
+    ]
+
 [<Tests>]
-let tests = testList "Budget ohne YNAB, Seite aus der Kette" [ domainTests; readTests; commandTests; historyPureTests; historyHandlerTests; sharedTests ]
+let tests = testList "Budget ohne YNAB, Seite aus der Kette" [ regressionTests; domainTests; readTests; commandTests; historyPureTests; historyHandlerTests; sharedTests ]

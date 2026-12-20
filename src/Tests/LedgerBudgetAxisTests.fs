@@ -189,8 +189,8 @@ let storedAxisTests =
                 [ insideId, eur -30m; unknownId, eur -4m ]
                 "nur die Buchungen im Budget, das Konto ohne Zeile bleibt drin"
 
-        // ledger-k4v9p: die Kontrollsumme des Ketten-Rücktests rechnet mit den Salden je Monatsende. Vermögen auf einem
-        // Konto außerhalb des Budgets darf dort nicht mitzählen.
+        // ledger-k4v9p: Vermögen auf einem Konto außerhalb des Budgets zählt nicht im Saldo je Monatsende. Die Abfrage
+        // hat seit budgeting-tehy1 keinen Aufrufer in der Produktion mehr (früher die Kontrollsumme des Ketten-Rücktests).
         testCase "ein Konto außerhalb fehlt im Saldo je Monatsende, im Budget und ohne Zeile zählen weiter" <| fun () ->
             initialize ()
             seedThreeBookings (utc 2062 3 6) |> ignore

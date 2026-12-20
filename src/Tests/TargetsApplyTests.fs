@@ -1,8 +1,8 @@
 module Tests.TargetsApplyTests
 
-// budgeting-h2zfn: "Targets anwenden". Reine Planung, YNAB-Zuweisung (Pfad, Body,
-// Fehlerzuordnung), der Weg im Api, und die Abläufe Vorschau, Übernehmen und erneut Senden
-// gegen In-Memory-SQLite mit einem Fake-YNAB, der nie das Netz erreicht.
+// budgeting-h2zfn: "Targets anwenden". Reine Planung, der YNAB-Client für Zuweisungen (Pfad, Body,
+// Fehlerzuordnung), Fehlertexte, die Abläufe Vorschau und Übernehmen gegen In-Memory-SQLite mit einem Fake für
+// BBs Monat (`OnlyInBb`), die Grenze im Api und die Verdrahtung der BudgetApi.
 
 open System
 open System.Collections.Generic
@@ -27,12 +27,13 @@ let private category name (assigned: int64) (under: int64 option) (snoozed: bool
       Available = eur assigned
       Underfunded = under |> Option.map eur
       Target = None
-      Pause = (if snoozed then Some PausedInBb else None); OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverInYnab = None; ActivityInYnab = None }
+      Pause = (if snoozed then Some PausedInBb else None)
+      Deactivated = None }
 
 let private monthOf (tbb: int64) (cats: BudgetCategory list) : BudgetMonth =
     { Month = "2026-11-01"
       ToBeBudgeted = eur tbb
-      ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None
+      MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None
       Groups = [ { Name = "Alltag"; Categories = cats } ] }
 
 let private planOk month =
@@ -188,40 +189,8 @@ let private ynabTests =
 // Weg im Api
 // ============================================
 
-let private fakePortWith (result: YnabResult<unit>) : YnabPort =
-    { FetchMonth = fun _ -> async { return Error (YnabError.RateLimitExceeded 60) }
-      SetAssigned = fun _ _ _ -> async { return result }
-      WriteGoal = (fun _ _ -> async { return Ok () })
-      FetchCategoryGoals = fun () -> async { return Ok [] } }
-
 let private apiTests =
-    let run port = async { return! Server.Budgeting.CommandHandlers.preview port DateTime.UtcNow (Server.Budgeting.Domain.monthKeyOf DateTime.UtcNow) "2026-11-01" }
-    // Ohne Ziel meldet `withYnabPortText` den Grund, ohne YNAB zu fragen; mit Ziel läuft `withYnabPort`.
-    let call token budget =
-        Server.Api.withYnabPortText
-            (Server.YnabTarget.explain token budget None)
-            (fun _ _ -> fakePortWith (Ok ()))
-            (fun _ -> failwith "ohne Ziel kein YNAB")
-        |> Async.RunSynchronously
-    let callWithTarget () =
-        Server.Api.withYnabPort { Token = "t"; Budget = YnabBudgetId "b" } (fun _ _ -> fakePortWith (Ok ())) run
-        |> Async.RunSynchronously
-    testList "Weg von Targets anwenden im Api (h2zfn)" [
-        test "Fehlender Token wird gemeldet, ohne YNAB zu fragen" {
-            match call None (Some "b") with
-            | Error msg -> Expect.stringContains msg "YNAB-Token" "Token fehlt"
-            | Ok _ -> failtest "Fehler erwartet"
-        }
-        test "Fehlendes Standard-Budget wird gemeldet" {
-            match call (Some "t") None with
-            | Error msg -> Expect.stringContains msg "Standard-Budget" "Budget fehlt"
-            | Ok _ -> failtest "Fehler erwartet"
-        }
-        test "429 beim Lesen kommt als lesbare Meldung an" {
-            match callWithTarget () with
-            | Error msg -> Expect.equal msg "Rate-Limit (HTTP 429), erneut in 60 Sekunden" "deutsch"
-            | Ok _ -> failtest "Fehler erwartet"
-        }
+    testList "Fehlertexte (h2zfn)" [
         test "Gründe fehlgeschlagener Zeilen sind lesbar, 429 heißt Rate-Limit" {
             Expect.equal (ynabErrorText (YnabError.RateLimitExceeded 60)) "Rate-Limit (HTTP 429), erneut in 60 Sekunden" "429"
             Expect.stringContains (ynabErrorText (YnabError.Unauthorized "x")) "Token" "401"
@@ -231,93 +200,99 @@ let private apiTests =
     ]
 
 // ============================================
-// Abläufe gegen Fake-YNAB und In-Memory-SQLite
+// Abläufe gegen einen Fake für BBs Monat und In-Memory-SQLite
 // ============================================
 
-/// Ein Fake-YNAB, das Zugewiesen und Zu verteilen wie YNAB führt; Zu verteilen sinkt mit jeder erfolgreichen
-/// Zuweisung. BBs Fehlbetrag eines monatlichen Goals ist Ziel minus Soll (nicht negativ, budgeting-hbhzf).
-/// Kategorien als (Id, Name, Zugewiesen, Ziel, pausiert) in Milliunits. Jede hat ein monatliches Goal über das
-/// Ziel, BB übernimmt es beim ersten Lesen (budgeting-eh8xe); pausiert heißt in BB pausiert (`fake`).
+let private monthKey = "2026-11-01"
+
+/// Ein monatliches Target über `target` Milliunits.
 let private goalOf (target: int64) : Target =
     { Goal = eur target; Rhythm = Months 1; Kind = Need; Date = None; NeedsWholeAmount = None; Day = None; CreatedIn = None }
 
-type private FakeYnab(initial: (Guid * string * int64 * int64 * bool) list, tbb0: int64) as this =
-    let assigned = Dictionary<Guid, int64>()
-    do for (id, _, a, _, _) in initial do assigned[id] <- a
+/// BBs Monat als Fake (`OnlyInBb`). Kategorien als (Id, Name, Zugewiesen, Ziel, pausiert) in Milliunits. Beim Anlegen
+/// bekommt jede Kategorie BBs Regel (ein monatliches Target über das Ziel, gültig seit 2020) und ihr Zugewiesen als
+/// gespeicherte Beobachtung im Monats-Stream; pausiert heißt in BB pausiert (`fake`). Zugewiesen im gelieferten Monat
+/// ist BBs Faltung, Zu verteilen sinkt mit jeder Zuweisung in BB.
+type private FakeMonth(initial: (Guid * string * int64 * int64 * bool) list, tbb0: int64) as this =
     let initialSum = initial |> List.sumBy (fun (_, _, a, _, _) -> a)
-    let concurrent = ref 0
-    let maxConcurrent = ref 0
-    member val Attempts = ResizeArray<Guid * int64>()
-    member val Failures = Dictionary<Guid, YnabError>()
-    member val OnWrite : Guid -> unit = ignore with get, set
+    do
+        let conn = global.Persistence.getConnection ()
+        try
+            let monthId =
+                match Budgeting.Events.monthIdOf monthKey with
+                | Ok id -> id
+                | Error message -> failwith message
+            let at = DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc)
+            for id, name, assigned, target, _ in initial do
+                Budgeting.Persistence.appendOn
+                    conn
+                    (Budgeting.Events.TargetStream id)
+                    [ at, Budgeting.Events.BudgetEvent.TargetSet { Rule = goalOf target; EffectiveFrom = "2020-01" } ]
+                |> ignore
+                if assigned <> 0L then
+                    Budgeting.Persistence.appendOn
+                        conn
+                        (Budgeting.Events.MonthStream monthId)
+                        [ at,
+                          Budgeting.Events.BudgetEvent.AssignmentChangeObservedInYnab
+                              { Month = monthId; CategoryId = id; CategoryName = name; PreviousAssigned = 0L; Assigned = assigned } ]
+                    |> ignore
+        finally
+            conn.Dispose()
     member val ReadsFailAfterWrite = false with get, set
-    member val WriteDelayMs = 0 with get, set
-    /// Zu verteilen weicht nach jedem Schreiben um diesen Betrag ab (Milliunits).
+    /// Zu verteilen weicht nach jeder Zuweisung in BB um diesen Betrag ab (Milliunits).
     member val Drift = 0L with get, set
     member val Reads = 0 with get, set
+    /// Die gelesenen Monate in der Reihenfolge des Lesens.
+    member val ReadMonths = ResizeArray<string>()
     /// Läuft bei jedem Lesen des Monats, vor der Antwort.
     member val OnRead : unit -> unit = ignore with get, set
-    member _.Assigned = assigned
-    member _.MaxConcurrent = maxConcurrent.Value
-    member _.Port : YnabPort =
-        { FetchMonth =
-            fun monthKey ->
-                async {
-                    this.Reads <- this.Reads + 1
-                    this.OnRead ()
-                    if this.ReadsFailAfterWrite && this.Attempts.Count > 0 then
-                        return Error (YnabError.NetworkError "Lesen scheitert")
-                    else
-                        let sum = assigned.Values |> Seq.sum
-                        let written = this.Attempts.Count |> int64
-                        return
-                            Ok
-                                { Month = monthKey
-                                  ToBeBudgeted = eur (tbb0 - (sum - initialSum) + (if written > 0L then this.Drift else 0L))
-                                  Categories =
-                                    initial
-                                    |> List.map (fun (id, name, _, target, snoozed) ->
-                                        { Id = id
-                                          Name = name
-                                          GroupName = "Alltag"
-                                          GroupId = None
-                                          Assigned = eur assigned[id]
-                                          Activity = eur 0L
-                                          Available = eur assigned[id]
-                                          Target = Some (goalOf target)
-                                          Hidden = false
-                                          Deleted = false
-                                          Internal = false }) }
-                }
-          SetAssigned =
-            fun _ id milliunits ->
-                async {
-                    concurrent.Value <- concurrent.Value + 1
-                    maxConcurrent.Value <- max maxConcurrent.Value concurrent.Value
-                    this.Attempts.Add((id, milliunits))
-                    this.OnWrite id
-                    if this.WriteDelayMs > 0 then do! Async.Sleep this.WriteDelayMs
-                    concurrent.Value <- concurrent.Value - 1
-                    match this.Failures.TryGetValue id with
-                    | true, error -> return Error error
-                    | _ ->
-                        assigned[id] <- milliunits
-                        return Ok ()
-                }
-          WriteGoal = (fun _ _ -> async { return Ok () })
-          FetchCategoryGoals =
-            fun () ->
-                async {
-                    return
-                        Ok [ for id, name, _, target, _ in initial -> { Id = id; Name = name; Target = Some (goalOf target) } ]
-                } }
+    /// BBs Soll je Kategorie aus der Faltung des Monats-Streams.
+    member _.AssignedIn (key: string) : Guid -> int64 =
+        let fold =
+            use conn = global.Persistence.getConnection ()
+            match Budgeting.Persistence.loadMonthEventsOn conn key with
+            | Ok events -> Assignments.foldMonth events
+            | Error message -> failwith message
+        Assignments.stateOf fold >> _.Assigned
+    member _.Load (key: string) : Async<YnabResult<YnabMonth>> =
+        async {
+            this.Reads <- this.Reads + 1
+            this.ReadMonths.Add key
+            this.OnRead ()
+            let assigned = this.AssignedIn key
+            let sum = initial |> List.sumBy (fun (id, _, _, _, _) -> assigned id)
+            let decided = sum <> initialSum
+            if this.ReadsFailAfterWrite && decided then
+                return Error (YnabError.LocalReadFailed "Lesen scheitert")
+            else
+                return
+                    Ok
+                        { Month = key
+                          ToBeBudgeted = eur (tbb0 - (sum - initialSum) + (if decided then this.Drift else 0L))
+                          Categories =
+                            initial
+                            |> List.map (fun (id, name, _, target, _) ->
+                                { Id = id
+                                  Name = name
+                                  GroupName = "Alltag"
+                                  GroupId = None
+                                  Assigned = eur (assigned id)
+                                  Activity = eur 0L
+                                  Available = eur (assigned id)
+                                  Target = Some (goalOf target)
+                                  Hidden = false
+                                  Deleted = false
+                                  Internal = false }) }
+        }
+    member _.Destination : WriteDestination = OnlyInBb this.Load
 
 /// Frische Ids je Test, damit gemeinsame Tabellen sich nicht in die Quere kommen.
 /// Reihenfolge der Zeilen: A (0 auf 50), B (20 auf 70), E (0 auf 10); C ist pausiert, D erfüllt.
 let private fake (tbb0: int64) =
     let a, b, c, d, e = Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()
     let f =
-        FakeYnab(
+        FakeMonth(
             [ a, "Essen", 0L, 50000L, false
               b, "Kleidung", 20000L, 70000L, false
               c, "Ausflug", 0L, 30000L, true
@@ -325,29 +300,34 @@ let private fake (tbb0: int64) =
               e, "Geschenke", 0L, 10000L, false ],
             tbb0
         )
-    // C ist in BB pausiert (eine Pause in YNAB wirkt seit budgeting-eh8xe nicht mehr).
+    // C ist in BB pausiert.
     Budgeting.Persistence.recordPause None (DateTime(2026, 10, 20, 9, 0, 0, DateTimeKind.Utc)) "2026-11-01" c "Ausflug" Domain.PauseKind.Paused
     |> Async.RunSynchronously
     |> ignore
     f, (a, b, c, d, e)
 
-let private monthKey = "2026-11-01"
 let private now = DateTime(2026, 10, 26, 9, 0, 0, DateTimeKind.Utc)
 
 let private run x = Async.RunSynchronously x
 
-let private previewOf (f: FakeYnab) =
-    match run (preview f.Port now (Server.Budgeting.Domain.monthKeyOf now) monthKey) with
+let private previewIn' (f: FakeMonth) =
+    previewIn liveLedgerActivityPort global.Persistence.getConnection f.Destination now (Server.Budgeting.Domain.monthKeyOf now) monthKey
+
+let private applyIn' (f: FakeMonth) (shown: TargetPreview) =
+    applyIn liveLedgerActivityPort global.Persistence.getConnection f.Destination now (Server.Budgeting.Domain.monthKeyOf now) monthKey shown
+
+let private previewOf (f: FakeMonth) =
+    match run (previewIn' f) with
     | Ok p -> p
     | Error e -> failtest $"Vorschau erwartet: {e}"
 
-let private applyOk (f: FakeYnab) (shown: TargetPreview) : ApplyReport =
-    match run (apply f.Port now (Server.Budgeting.Domain.monthKeyOf now) monthKey shown) with
+let private applyOk (f: FakeMonth) (shown: TargetPreview) : ApplyReport =
+    match run (applyIn' f shown) with
     | Ok (Applied r) -> r
     | other -> failtest $"Applied erwartet: {other}"
 
-/// Die festgehaltenen Zeilen der Entscheidungen in BB über alle Monate, gelesen wie die Historie. Übernahme und
-/// Beobachtung zählen nicht: sie hält das Beobachten vor jedem Befehl fest (budgeting-dgrp7).
+/// Die festgehaltenen Zeilen der Entscheidungen in BB über alle Monate, gelesen wie die Historie. Gespeicherte
+/// Beobachtungen (der Startstand des Fakes) zählen nicht.
 let private movementRows (ids: Guid list) : int =
     ids
     |> List.sumBy (fun id ->
@@ -357,9 +337,6 @@ let private movementRows (ids: Guid list) : int =
 
 let private outcomeOf (report: ApplyReport) (id: Guid) =
     (report.Lines |> List.find (fun l -> l.CategoryId = id)).Outcome
-
-let private attemptsFor (f: FakeYnab) (id: Guid) =
-    f.Attempts |> Seq.filter (fun (i, _) -> i = id) |> Seq.length
 
 let private flowTests =
     let testCase name body =
@@ -372,58 +349,48 @@ let private flowTests =
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Targets anwenden: Abläufe (h2zfn)" [
 
-        testCase "Die Vorschau schreibt weder nach YNAB noch in die Datenbank" <| fun () ->
+        testCase "Die Vorschau schreibt nichts in die Datenbank" <| fun () ->
             let f, (a, b, c, d, e) = fake 200000L
             let p = previewOf f
             Expect.equal (p.Lines |> List.map (fun l -> l.CategoryId)) [ a; b; e ] "A, B, E; D erfüllt, C pausiert"
             Expect.equal (p.Skipped |> List.map (fun l -> l.CategoryId)) [ c ] "C übersprungen"
-            Expect.isEmpty f.Attempts "kein schreibender YNAB-Aufruf"
             Expect.equal (movementRows [ a; b; c; d; e ]) 0 "keine Bewegung in der Datenbank"
 
         // Regressionstest budgeting-hbhzf: vorher wies Targets anwenden YNABs `goal_under_funded` zu, gerechnet auf
-        // dem eingefrorenen Goal (hier 50 statt BBs 80).
-        testCase "Targets anwenden weist BBs Fehlbetrag zu, auch wenn YNABs Goal noch den alten Betrag zeigt" <| fun () ->
+        // dem eingefrorenen Goal (hier 50 statt BBs 80). Der gelesene Monat trägt weiter das Goal 50.
+        testCase "Targets anwenden weist BBs Fehlbetrag zu, auch wenn der gelesene Monat noch das alte Goal zeigt" <| fun () ->
             let a = Guid.NewGuid()
-            let f = FakeYnab([ a, "Essen h", 0L, 50000L, false ], 200000L)
-            // Das erste Lesen übernimmt das Target 50 aus YNABs Goal, danach ändert Roman es in BB auf 80.
-            previewOf f |> ignore
+            let f = FakeMonth([ a, "Essen h", 0L, 50000L, false ], 200000L)
+            // BBs Regel ist 50, Roman ändert sie in BB auf 80.
             let wanted = { NewGoal = eur 80000L; NewDate = None; NewRhythm = KeepRhythm; NewDay = None; NewNeedsWholeAmount = None }
-            match changeTarget f.Port now monthKey monthKey { CategoryId = a; Shown = Some (goalOf 50000L); Wanted = Some wanted; CommandId = None } |> run with
+            match changeTargetIn global.Persistence.getConnection now monthKey monthKey { CategoryId = a; Shown = Some (goalOf 50000L); Wanted = Some wanted; CommandId = None } |> run with
             | Ok (Ok (TargetWritten _)) -> ()
             | other -> failtest $"Target geändert erwartet: {other}"
             let shown = previewOf f
-            Expect.equal (shown.Lines |> List.map (fun l -> l.CategoryId, l.Underfunded)) [ a, eur 80000L ] "BBs Fehlbetrag, YNAB meldet 50"
-            applyOk f shown |> ignore
-            Expect.equal (List.ofSeq f.Attempts) [ a, 80000L ] "zugewiesen wird BBs Fehlbetrag"
+            Expect.equal (shown.Lines |> List.map (fun l -> l.CategoryId, l.Underfunded)) [ a, eur 80000L ] "BBs Fehlbetrag, das Goal im Monat sagt 50"
+            let report = applyOk f shown
+            Expect.equal (report.Lines |> List.map (fun l -> l.CategoryId, l.NewAssigned)) [ a, eur 80000L ] "zugewiesen wird BBs Fehlbetrag"
 
         // budgeting-b5n8q: BB lehnt die Planung selbst ab, die Meldung schob die Ablehnung YNAB zu.
         testCase "Lehnt BB die Planung ab, meldet die Vorschau eine Ablehnung durch BB ohne YNAB im Text" <| fun () ->
-            let f = FakeYnab([ Guid.NewGuid(), "Essen k", 0L, 12345L, false ], 100000L)
-            match run (preview f.Port now (Server.Budgeting.Domain.monthKeyOf now) monthKey) with
+            let f = FakeMonth([ Guid.NewGuid(), "Essen k", 0L, 12345L, false ], 100000L)
+            match run (previewIn' f) with
             | Error ((YnabError.RefusedByBb message) as e) ->
                 Expect.stringContains message "Essen k" "nennt die Kategorie"
                 Expect.isFalse ((ynabErrorText e).Contains "YNAB") $"Nutzertext ohne YNAB: {ynabErrorText e}"
             | other -> failtest $"RefusedByBb erwartet: {other}"
 
-        // budgeting-b5n8q: eine unbekannte Anwendung ist BBs eigene Ablehnung, kein "YNAB hat abgelehnt".
-        testCase "Erneut senden mit unbekannter Anwendung meldet, dass BB die Targets-Anwendung nicht findet" <| fun () ->
-            let f, _ = fake 200000L
-            match run (retryFailed f.Port now (Guid.NewGuid())) with
-            | Error ((YnabError.RefusedByBb _) as e) ->
-                Expect.equal (ynabErrorText e) "Targets-Anwendung nicht gefunden" "Nutzertext"
-            | other -> failtest $"RefusedByBb erwartet: {other}"
-            Expect.isEmpty f.Attempts "kein schreibender YNAB-Aufruf"
-
-        testCase "Übernehmen mit abweichendem Live-Stand schreibt nichts und liefert die neue Vorschau" <| fun () ->
+        testCase "Übernehmen nach einer Zuweisung seit der Vorschau schreibt nichts und liefert die neue Vorschau" <| fun () ->
             let f, (a, b, c, d, e) = fake 200000L
             let shown = previewOf f
-            f.Assigned[a] <- 10000L // Roman hat in YNAB inzwischen selbst zugewiesen
-            match run (apply f.Port now (Server.Budgeting.Domain.monthKeyOf now) monthKey shown) with
+            // Roman hat A inzwischen auf einem anderen Gerät selbst zugewiesen.
+            let line : Budgeting.Persistence.PlannedLine = { CategoryId = a; CategoryName = "Essen"; OldAssigned = 0L; NewAssigned = 10000L }
+            Budgeting.Persistence.recordDecision None now monthKey MoneyAssigned [ line ] [] [] |> run |> ignore
+            match run (applyIn' f shown) with
             | Ok (PreviewChanged fresh) ->
                 Expect.equal (fresh.Lines.Head.OldAssigned) (eur 10000L) "die frische Vorschau kennt den neuen Stand"
             | other -> failtest $"PreviewChanged erwartet: {other}"
-            Expect.isEmpty f.Attempts "nichts geschrieben"
-            Expect.equal (movementRows [ a; b; c; d; e ]) 0 "keine Bewegung"
+            Expect.equal (movementRows [ a; b; c; d; e ]) 1 "nur die Zuweisung dazwischen"
 
         // budgeting-m3x7f: abgewählte Zeilen der Vorschau werden nicht geschrieben.
         testCase "Übernehmen mit abgewählter Zeile schreibt und hält nur die gewählten fest" <| fun () ->
@@ -431,42 +398,12 @@ let private flowTests =
             let full = previewOf f
             let chosen = previewWithLines full (full.Lines |> List.filter (fun l -> l.CategoryId <> b))
             let report = applyOk f chosen
-            Expect.equal (report.Lines |> List.map (fun l -> l.CategoryId)) [ a; e ] "Bericht nur für A und E"
-            Expect.equal (List.ofSeq f.Attempts) [ a, 50000L; e, 10000L ] "B wird nicht gesendet"
+            Expect.equal
+                (report.Lines |> List.map (fun l -> l.CategoryId, l.NewAssigned, l.Outcome))
+                [ a, eur 50000L, Written; e, eur 10000L, Written ]
+                "Bericht nur für A und E, absolute Zielwerte, geschrieben"
             Expect.equal (movementRows [ b ]) 0 "für B keine Bewegung"
             Expect.equal (movementRows [ a; b; c; d; e ]) 2 "Bewegungen nur für A und E"
-
-        testCase "Übernehmen hält zuerst alle Bewegungen fest, dann folgen die PATCHes" <| fun () ->
-            let f, (a, b, c, d, e) = fake 200000L
-            let seenAtWrite = ResizeArray<int>()
-            f.OnWrite <- fun _ -> seenAtWrite.Add(movementRows [ a; b; c; d; e ])
-            let report = applyOk f (previewOf f)
-            Expect.equal (List.ofSeq seenAtWrite) [ 3; 3; 3 ] "vor jedem PATCH sind alle drei Bewegungen da"
-            Expect.equal (report.Lines |> List.map (fun l -> l.Outcome)) [ Written; Written; Written ] "alle geschrieben"
-            Expect.equal (List.ofSeq f.Attempts) [ a, 50000L; b, 70000L; e, 10000L ] "absolute Zielwerte in Milliunits"
-
-        testCase "Ein Fehlschlag trifft nur seine Zeile, die übrigen werden trotzdem gesendet" <| fun () ->
-            let f, (a, b, c, d, e) = fake 200000L
-            f.Failures[b] <- YnabError.NetworkError "boom"
-            let report = applyOk f (previewOf f)
-            Expect.equal (outcomeOf report a) Written "A geschrieben"
-            match outcomeOf report b with
-            | Failed reason -> Expect.stringContains reason "boom" "Grund steht an der Zeile"
-            | other -> failtest $"Failed erwartet: {other}"
-            Expect.equal (outcomeOf report e) Written "E nach dem Fehlschlag trotzdem gesendet"
-            Expect.equal (movementRows [ a; b; c; d; e ]) 3 "Bewegungen für alle Zeilen"
-            Expect.equal (writtenCount report) 2 "2 von 3"
-            Expect.equal (failedCount report) 1 "eine fehlgeschlagen"
-
-        testCase "Bei 429 bricht der Lauf ab, der Rest ist fehlgeschlagen mit Rate-Limit" <| fun () ->
-            let f, (a, b, _, _, e) = fake 200000L
-            f.Failures[b] <- YnabError.RateLimitExceeded 60
-            let report = applyOk f (previewOf f)
-            Expect.equal (outcomeOf report a) Written "bereits Geschriebenes bleibt"
-            Expect.equal f.Assigned[a] 50000L "A in YNAB unberührt"
-            Expect.equal (outcomeOf report b) (Failed "Rate-Limit (HTTP 429), erneut in 60 Sekunden") "B"
-            Expect.equal (outcomeOf report e) (Failed "Rate-Limit") "E"
-            Expect.equal (attemptsFor f e) 0 "E wurde gar nicht erst gesendet"
 
         testCase "Zu verteilen danach: stimmt mit der Vorschau überein, sonst ist der Unterschied sichtbar" <| fun () ->
             let f, _ = fake 200000L
@@ -488,72 +425,20 @@ let private flowTests =
             Expect.isTrue (shown.ToBeBudgetedAfter.Amount < 0m) "Vorschau ist negativ"
             let report = applyOk f shown
             Expect.equal (writtenCount report) 3 "trotzdem angewendet"
-            Expect.isTrue ((Option.get report.ActualToBeBudgeted).Amount < 0m) "YNAB meldet negativ"
-
-        testCase "Erneut senden sendet nur fehlgeschlagene Zeilen und ist wiederholbar" <| fun () ->
-            let f, (a, b, _, _, e) = fake 200000L
-            f.Failures[b] <- YnabError.NetworkError "boom"
-            let report = applyOk f (previewOf f)
-            f.Failures.Remove b |> ignore
-            let appId = Guid.Parse report.ApplicationId
-            let retried = match run (retryFailed f.Port now appId) with Ok r -> r | Error x -> failtest $"{x}"
-            Expect.equal (retried.Lines |> List.map (fun l -> l.Outcome)) [ Written; Written; Written ] "alle geschrieben"
-            Expect.equal (attemptsFor f a) 1 "A nicht erneut gesendet"
-            Expect.equal (attemptsFor f e) 1 "E nicht erneut gesendet"
-            Expect.equal (attemptsFor f b) 2 "B einmal erneut"
-            let before = f.Attempts.Count
-            run (retryFailed f.Port now appId) |> ignore
-            Expect.equal f.Attempts.Count before "erneutes Senden eines geschriebenen Ziels ändert nichts"
-
-        testCase "Erneut senden: YNAB weder auf Baseline noch auf Ziel ist in YNAB geändert, nichts überschrieben" <| fun () ->
-            let f, (_, b, _, _, _) = fake 200000L
-            f.Failures[b] <- YnabError.NetworkError "boom"
-            let report = applyOk f (previewOf f)
-            f.Failures.Remove b |> ignore
-            f.Assigned[b] <- 33330L
-            let before = f.Attempts.Count
-            let retried = match run (retryFailed f.Port now (Guid.Parse report.ApplicationId)) with Ok r -> r | Error x -> failtest $"{x}"
-            Expect.equal (outcomeOf retried b) ChangedInYnab "geschlossen als in YNAB geändert"
-            Expect.equal f.Attempts.Count before "nichts gesendet"
-            Expect.equal f.Assigned[b] 33330L "YNABs Wert bleibt"
-
-        testCase "Erneut senden: steht YNAB schon auf dem Ziel, wird nichts gesendet und die Zeile ist geschrieben" <| fun () ->
-            let f, (_, b, _, _, _) = fake 200000L
-            f.Failures[b] <- YnabError.NetworkError "Antwort verloren"
-            let report = applyOk f (previewOf f)
-            f.Failures.Remove b |> ignore
-            f.Assigned[b] <- 70000L // der PATCH war doch angekommen
-            let before = f.Attempts.Count
-            let retried = match run (retryFailed f.Port now (Guid.Parse report.ApplicationId)) with Ok r -> r | Error x -> failtest $"{x}"
-            Expect.equal (outcomeOf retried b) Written "geschrieben"
-            Expect.equal f.Attempts.Count before "kein Senden"
-
-        testCase "Erneut senden bricht bei 429 ab" <| fun () ->
-            let f, (a, b, _, _, _) = fake 200000L
-            f.Failures[a] <- YnabError.NetworkError "x"
-            f.Failures[b] <- YnabError.NetworkError "y"
-            let report = applyOk f (previewOf f)
-            f.Failures[a] <- YnabError.RateLimitExceeded 60
-            let before = attemptsFor f b
-            let retried = match run (retryFailed f.Port now (Guid.Parse report.ApplicationId)) with Ok r -> r | Error x -> failtest $"{x}"
-            Expect.equal (outcomeOf retried a) (Failed "Rate-Limit (HTTP 429), erneut in 60 Sekunden") "A"
-            Expect.equal (outcomeOf retried b) (Failed "Rate-Limit") "B"
-            Expect.equal (attemptsFor f b) before "B nicht erneut gesendet"
+            Expect.isTrue ((Option.get report.ActualToBeBudgeted).Amount < 0m) "BB liest negativ"
 
         testCase "Zwei gleichzeitige Anwendungen für denselben Monat laufen nicht ineinander" <| fun () ->
-            let f, _ = fake 200000L
-            f.WriteDelayMs <- 30
+            let f, (a, b, c, d, e) = fake 200000L
             let shown = previewOf f
             let results =
-                [ apply f.Port now (Server.Budgeting.Domain.monthKeyOf now) monthKey shown; apply f.Port now (Server.Budgeting.Domain.monthKeyOf now) monthKey shown ]
+                [ applyIn' f shown; applyIn' f shown ]
                 |> Async.Parallel
                 |> run
             let applied = results |> Array.filter (function Ok (Applied _) -> true | _ -> false)
             let changed = results |> Array.filter (function Ok (PreviewChanged _) -> true | _ -> false)
             Expect.equal applied.Length 1 "eine Anwendung läuft"
             Expect.equal changed.Length 1 "die andere sieht ihre Vorschau als überholt"
-            Expect.equal f.MaxConcurrent 1 "nie zwei PATCHes zugleich"
-            Expect.equal f.Attempts.Count 3 "jede Kategorie genau einmal"
+            Expect.equal (movementRows [ a; b; c; d; e ]) 3 "jede Kategorie genau einmal"
     ]
 
 let private loadedOk (applicationId: Guid) =
@@ -597,7 +482,7 @@ let private persistenceTests =
                 "unverändert gelesen, Ids vom Schreiben"
             Expect.equal loaded.Head.Latest None "noch kein Ergebnis"
 
-        // budgeting-hyn77: jedes Ergebnis ist ein eigenes Ereignis im Monats-Stream.
+        // budgeting-hyn77: jedes gespeicherte Ergebnis ist ein eigenes Ereignis im Monats-Stream.
         testCase "Ergebnisse werden nur angehängt, das jüngste ist der Stand" <| fun () ->
             let m = record (movement ())
             BudgetEventsFixture.recordResult m now (Failed "boom")
@@ -615,68 +500,58 @@ let private persistenceTests =
 
         // budgeting-my8p8: zurückgezogen las sich als "in YNAB geändert", obwohl YNAB die Zeile nie berührt hatte.
         testCase "Der Grund eines Fehlschlags bleibt erhalten, ersetzt liest sich als in YNAB geändert, zurückgezogen als in BB zurückgezogen" <| fun () ->
+            // Gespeicherte Ergebnisse aus der Zeit mit YNAB.
             let m1, m2, m3 = record (movement ()), record (movement ()), record (movement ())
-            Budgeting.Persistence.recordWriteBack m1 now (Budgeting.Events.WriteBackFailed "Rate-Limit") |> run
-            Budgeting.Persistence.recordWriteBack m2 now Budgeting.Events.SupersededInYnab |> run
-            Budgeting.Persistence.recordWriteBack m3 now Budgeting.Events.Withdrawn |> run
+            BudgetEventsFixture.recordResult m1 now (Failed "Rate-Limit")
+            BudgetEventsFixture.recordResult m2 now ChangedInYnab
+            BudgetEventsFixture.recordResult m3 now WithdrawnInBb
             Expect.equal (loadedOk m1.ApplicationId |> List.head).Latest (Some (Failed "Rate-Limit")) "Grund"
             Expect.equal (loadedOk m2.ApplicationId |> List.head).Latest (Some ChangedInYnab) "in YNAB geändert"
             Expect.equal (loadedOk m3.ApplicationId |> List.head).Latest (Some WithdrawnInBb) "zurückgezogen"
     ]
 
-// budgeting-et7z8: im letzten Monat kein Targets anwenden. Der Port zählt jedes Lesen
-// (`FetchMonth`), die Ablehnung muss also davor fallen; das Schreiben prüft `f.Attempts`.
+// budgeting-et7z8: im letzten Monat kein Targets anwenden. Der Fake zählt jedes Lesen des Monats, die Ablehnung
+// muss also davor fallen.
 let private lastMonthTests =
     let testCase name body =
         testCase name (fun () ->
             Budgeting.Persistence.initializeBudgetingSchema ()
             body ())
     let today = DateOnly(2026, 11, 1)
-    let countingPort (f: FakeYnab) =
-        let reads = ResizeArray<string>()
-        let port =
-            { f.Port with
-                FetchMonth =
-                    fun key ->
-                        reads.Add key
-                        f.Port.FetchMonth key }
-        port, reads
-    let previewVia port key =
-        Server.Api.previewTargetsWith (Server.YnabTarget.explain (Some "t") (Some "b") None |> Result.toOption) (fun _ _ -> port) today now key |> run
-    let applyVia port key shown =
-        Server.Api.applyTargetsWith (Server.YnabTarget.explain (Some "t") (Some "b") None |> Result.toOption) (fun _ _ -> port) today now key shown |> run
+    let previewVia (f: FakeMonth) key =
+        Server.Api.previewTargetsWith f.Destination today now key |> run
+    let applyVia (f: FakeMonth) key shown =
+        Server.Api.applyTargetsWith f.Destination today now key shown |> run
     testList "Targets anwenden in vergangenen Monaten (ADR 0074)" [
-        testCase "Die Vorschau lehnt einen vergangenen Monat ab, ohne YNAB zu fragen" <| fun () ->
+        testCase "Die Vorschau lehnt einen vergangenen Monat ab, ohne den Monat zu lesen" <| fun () ->
             let f, _ = fake 500000L
-            let port, reads = countingPort f
-            match previewVia port "2026-10-01" with
+            match previewVia f "2026-10-01" with
             | Error msg -> Expect.stringContains msg "vergangenen Monaten" "Grund"
             | Ok _ -> failtest "Fehler erwartet"
-            Expect.isEmpty reads "kein Lesen"
+            Expect.isEmpty f.ReadMonths "kein Lesen"
 
         testCase "Übernehmen lehnt einen vergangenen Monat ab, liest und schreibt nichts" <| fun () ->
-            let f, _ = fake 500000L
+            let f, (a, b, c, d, e) = fake 500000L
             let shown = previewOf f
-            let port, reads = countingPort f
-            match applyVia port "2026-10-01" shown with
+            f.ReadMonths.Clear()
+            match applyVia f "2026-10-01" shown with
             | Error msg -> Expect.stringContains msg "vergangenen Monaten" "Grund"
             | Ok _ -> failtest "Fehler erwartet"
-            Expect.isEmpty reads "kein Lesen"
-            Expect.isEmpty f.Attempts "kein Schreiben"
+            Expect.isEmpty f.ReadMonths "kein Lesen"
+            Expect.equal (movementRows [ a; b; c; d; e ]) 0 "kein Schreiben"
 
         testCase "Die Vorschau für einen künftigen Monat liest genau diesen Monat" <| fun () ->
             let f, _ = fake 500000L
-            let port, reads = countingPort f
-            Expect.isOk (previewVia port "2026-12-01") "Vorschau"
-            Expect.equal (List.ofSeq reads) [ "2026-12-01" ] "Monat"
+            Expect.isOk (previewVia f "2026-12-01") "Vorschau"
+            Expect.equal (List.ofSeq f.ReadMonths) [ "2026-12-01" ] "Monat"
 
         testCase "Übernehmen für diesen Monat schreibt in den laufenden Monat" <| fun () ->
             let f, _ = fake 500000L
             let shown =
-                match previewVia f.Port "2026-11-01" with
+                match previewVia f "2026-11-01" with
                 | Ok p -> p
                 | Error e -> failtest e
-            match applyVia f.Port "2026-11-01" shown with
+            match applyVia f "2026-11-01" shown with
             | Ok (Applied report) ->
                 Expect.equal report.Month "2026-11-01" "Monat"
                 let states = loadedOk (Guid.Parse report.ApplicationId)
@@ -686,67 +561,8 @@ let private lastMonthTests =
             | other -> failtest $"Applied erwartet: {other}"
     ]
 
-// budgeting-my8p8: Erneut senden geht auch hinaus, wenn der Monat der Anwendung inzwischen vergangen ist
-// (README budgeting, Anwendung). Vorher prüfte kein Test das; eine Sperre für vergangene Monate in
-// `retryFailedWith` bliebe unbemerkt, und BB und YNAB stünden für den Vormonat dauerhaft auseinander.
-let private nextMonthRetryTests =
-    let testCase name body =
-        testCase name (fun () ->
-            Budgeting.Persistence.initializeBudgetingSchema ()
-            body ())
-    let november = DateOnly(2026, 11, 10)
-    let novemberUtc = DateTime(2026, 11, 10, 9, 0, 0, DateTimeKind.Utc)
-    let decemberUtc = DateTime(2026, 12, 2, 9, 0, 0, DateTimeKind.Utc)
-    let berlin = TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin"
-    let settings key =
-        async {
-            return
-                match key with
-                | "ynab_token" -> Some "t"
-                | "ynab_default_budget_id" -> Some "b"
-                | _ -> None
-        }
-    let framePortFor _ _ : Server.Budgeting.QueryHandlers.BudgetFramePort =
-        BudgetEventsFixture.framePortOf [ "2026-11-01"; "2026-12-01" ] []
-    // Geteilt: die In-Memory-DB und das Server-Log (`budgetApiWith` schreibt je Lesen eine Zeile `Budget-Ladezeit:`,
-    // die `BudgetReadTimingTests` über `Console.SetError` zählt, budgeting-j0n8b). Nacheinander in dieser Gruppe,
-    // parallel zum Rest (`TestGroups.InMemoryDb`).
-    testSequencedGroup TestGroups.InMemoryDb
-    <| testList "Erneut senden im Folgemonat (budgeting-my8p8)" [
-        testCase "GIVEN eine Anwendung im November mit fehlgeschlagener Zeile WHEN im Dezember erneut gesendet THEN geht der PATCH in den November" <| fun () ->
-            let f, (_, b, _, _, _) = fake 200000L
-            f.Failures[b] <- YnabError.NetworkError "Netz weg"
-            let shown =
-                match Server.Api.previewTargetsWith (Server.YnabTarget.explain (Some "t") (Some "b") None |> Result.toOption) (fun _ _ -> f.Port) november novemberUtc monthKey |> run with
-                | Ok p -> p
-                | Error e -> failtest e
-            let report =
-                match Server.Api.applyTargetsWith (Server.YnabTarget.explain (Some "t") (Some "b") None |> Result.toOption) (fun _ _ -> f.Port) november novemberUtc monthKey shown |> run with
-                | Ok (Applied r) -> r
-                | other -> failtest $"Applied erwartet: {other}"
-            Expect.equal (outcomeOf report b) (Failed "Netzwerkfehler: Netz weg") "B fehlgeschlagen"
-            f.Failures.Remove b |> ignore
-            let patched = ResizeArray<string * Guid>()
-            let portFor _ _ =
-                { f.Port with
-                    SetAssigned =
-                        fun month id milliunits ->
-                            patched.Add((month, id))
-                            f.Port.SetAssigned month id milliunits }
-            let api = Server.Api.budgetApiWith settings portFor framePortFor (fun () -> decemberUtc) berlin
-            match api.getBudgetFrame () |> run with
-            | Ok frame -> Expect.equal frame.CurrentMonth "2026-12-01" "die Uhr steht im Dezember"
-            | Error e -> failtest e
-            match api.retryFailedTargets report.ApplicationId |> run with
-            | Ok retried ->
-                Expect.equal (List.ofSeq patched) [ monthKey, b ] "der PATCH geht in den Monat der Anwendung"
-                Expect.equal retried.Month monthKey "Bericht für den November"
-                Expect.equal (outcomeOf retried b) Written "B geschrieben"
-            | Error e -> failtest $"Bericht erwartet: {e}"
-    ]
-
-// Die Verdrahtung der BudgetApi: Settings, Port und Uhr sind die einzigen Stellen, an denen
-// `budgetApi` etwas anderes tut als `budgetApiWith`.
+// Die Verdrahtung der BudgetApi: der Monat der Befehle (`destinationOf`) und die Uhr sind die einzigen Stellen, an
+// denen `budgetApi` etwas anderes tut als `budgetApiWith`.
 let private wiringTests =
     let testCase name body =
         testCase name (fun () ->
@@ -755,28 +571,12 @@ let private wiringTests =
     let berlin = TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin"
     // In Berlin schon der 1. Dezember, in UTC noch der 30. November.
     let lateUtc = DateTime(2026, 11, 30, 23, 30, 0, DateTimeKind.Utc)
-    let apiFor (f: FakeYnab) =
-        let seen = ResizeArray<string * string>()
-        let reads = ResizeArray<string>()
-        let settings key =
-            async {
-                return
-                    match key with
-                    | "ynab_token" -> Some "das-token"
-                    | "ynab_default_budget_id" -> Some "das-budget"
-                    | _ -> None
-            }
-        let portFor token (YnabBudgetId budget) =
-            seen.Add((token, budget))
-            { f.Port with
-                FetchMonth =
-                    fun key ->
-                        reads.Add key
-                        f.Port.FetchMonth key }
-        let framePortFor token (YnabBudgetId budget) : Server.Budgeting.QueryHandlers.BudgetFramePort =
-            seen.Add((token, budget))
-            BudgetEventsFixture.framePortOf [ "2026-12-01"; "2026-11-01" ] []
-        Server.Api.budgetApiWith settings portFor framePortFor (fun () -> lateUtc) berlin, seen, reads
+    let apiFor (f: FakeMonth) =
+        let days = ResizeArray<DateOnly>()
+        let destinationOf day =
+            days.Add day
+            f.Destination
+        Server.Api.budgetApiWith destinationOf (fun () -> lateUtc) berlin, days
     // Geteilt: die In-Memory-DB und das Server-Log (`budgetApiWith` schreibt je Lesen eine Zeile `Budget-Ladezeit:`,
     // die `BudgetReadTimingTests` über `Console.SetError` zählt, budgeting-j0n8b). Nacheinander in dieser Gruppe,
     // parallel zum Rest (`TestGroups.InMemoryDb`).
@@ -785,49 +585,24 @@ let private wiringTests =
         // Bug B1 am Endpunkt: siehe "Kurz nach Mitternacht" in BudgetingTests.
         testCase "Der Rahmen nennt den Berliner Monat, auch wenn UTC noch im alten liegt" <| fun () ->
             let f, _ = fake 500000L
-            let api, _, _ = apiFor f
+            let api, _ = apiFor f
             match api.getBudgetFrame () |> run with
             | Ok frame ->
                 Expect.equal frame.CurrentMonth "2026-12-01" "Dezember"
-                Expect.equal frame.Months [ "2026-11-01"; "2026-12-01" ] "aufsteigend"
+                Expect.contains frame.Months "2026-12-01" "der laufende Monat ist offen"
             | Error e -> failtest e
 
         testCase "Der November ist in Berlin schon vergangen, Targets anwenden lehnt ihn ab" <| fun () ->
             let f, _ = fake 500000L
-            let api, _, reads = apiFor f
+            let api, _ = apiFor f
             match api.previewTargets "2026-11-01" |> run with
             | Error msg -> Expect.stringContains msg "vergangenen Monaten" "Grund"
             | Ok _ -> failtest "Fehler erwartet"
-            Expect.isEmpty reads "kein Lesen"
-
-        testCase "Lesen liest genau den übergebenen Monat" <| fun () ->
-            let f, _ = fake 500000L
-            let api, _, reads = apiFor f
-            Expect.isOk (api.getBudgetMonth "2019-03-01" |> run) "Monat"
-            Expect.equal (List.ofSeq reads) [ "2019-03-01" ] "2019"
-
-        // Review-Fund dgrp7 (QA 7): der Live-Anschluss der Uhr beim Lesen. `budgetMonthFor` bekommt `utcNow ()`
-        // aus `budgetApiWith`; mit einer anderen Uhr trüge die Übernahme einen anderen Zeitpunkt.
-        testCase "Lesen stempelt die Übernahme mit der Uhr" <| fun () ->
-            let f, _ = fake 500000L
-            let api, _, _ = apiFor f
-            Expect.isOk (api.getBudgetMonth "2017-04-01" |> run) "Monat"
-            let stream =
-                match Budgeting.Events.monthIdOf "2017-04-01" with
-                | Ok monthId -> Budgeting.Events.streamIdOf (Budgeting.Events.MonthStream monthId)
-                | Error message -> failtest message
-            use conn = global.Persistence.getConnection ()
-            match Budgeting.Persistence.loadBudgetEventsOn conn (Budgeting.Persistence.InStream stream) with
-            | Ok events ->
-                Expect.equal
-                    (events |> List.map (fun e -> Budgeting.Events.eventTypeName e.Event, e.OccurredAt))
-                    [ "BudgetTakenOverFromYnab", lateUtc ]
-                    "Übernahme mit der Uhr"
-            | Error message -> failtest message
+            Expect.isEmpty f.ReadMonths "kein Lesen"
 
         testCase "Übernehmen schreibt in den übergebenen Monat und stempelt mit der Uhr" <| fun () ->
             let f, _ = fake 500000L
-            let api, _, _ = apiFor f
+            let api, _ = apiFor f
             let shown =
                 match api.previewTargets "2026-12-01" |> run with
                 | Ok p -> p
@@ -839,35 +614,31 @@ let private wiringTests =
                     Expect.equal state.Movement.OccurredAt lateUtc "Uhr"
             | other -> failtest $"Applied erwartet: {other}"
 
-        testCase "Jeder Endpunkt reicht Token und Budget in dieser Reihenfolge an den Port" <| fun () ->
+        testCase "Jeder Befehl baut den Monat der Befehle für den Berliner Tag" <| fun () ->
             let f, _ = fake 500000L
             let shown = previewOf f
             let move : MoveRequest = { Source = ToBeBudgetedSide; Target = CategorySide (Guid.NewGuid()); Amount = eur 1000L; CommandId = None }
             let calls : (string * (Shared.Api.BudgetApi -> unit)) list =
-                [ "getBudgetFrame", fun api -> api.getBudgetFrame () |> run |> ignore
-                  "getBudgetMonth", fun api -> api.getBudgetMonth "2026-12-01" |> run |> ignore
-                  "previewTargets", fun api -> api.previewTargets "2026-12-01" |> run |> ignore
+                [ "previewTargets", fun api -> api.previewTargets "2026-12-01" |> run |> ignore
                   "applyTargets", fun api -> api.applyTargets "2026-12-01" shown |> run |> ignore
-                  "retryFailedTargets", fun api -> api.retryFailedTargets (string (Guid.NewGuid())) |> run |> ignore
                   "moveMoney", fun api -> api.moveMoney "2026-12-01" move |> run |> ignore
                   "assignMoney", fun api ->
                     api.assignMoney "2026-12-01" { CategoryId = Guid.NewGuid(); Assigned = eur 1000L; CommandId = None } |> run |> ignore
+                  "assignMany", fun api ->
+                    api.assignMany "2026-12-01" { Direction = FromToBeBudgeted; Lines = [ { CategoryId = Guid.NewGuid(); Amount = eur 1000L } ]; CommandId = None } |> run |> ignore
                   "setTargetPause", fun api ->
                     api.setTargetPause "2026-12-01" { CategoryId = Guid.NewGuid(); Intent = Shared.Budgeting.PauseTarget; CommandId = None } |> run |> ignore ]
             for name, call in calls do
-                let api, seen, _ = apiFor f
+                let api, days = apiFor f
                 call api
-                Expect.equal (List.ofSeq seen |> List.distinct) [ "das-token", "das-budget" ] name
-        // Der Live-Anschluss von `assignMoney`. Ohne Budget endet der Weg vor dem Netz, die Meldung
-        // zeigt: Das Token kam aus den übergebenen Settings.
-        testCase "Der Live-Anschluss liest Zuweisen-Token und Budget aus den Settings" <| fun () ->
-            let setting key = async { return (if key = "ynab_token" then Some "das-token" else None) }
-            let berlin = TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin"
-            let api = Server.Api.liveBudgetApi setting berlin
-            // Ohne Budget gibt es kein YNAB-Ziel (budgeting-mz7gg): der Weg endet vor dem Netz, weil 2098 außerhalb
-            // des Fensters ohne YNAB liegt (budgeting-wjcqg).
+                Expect.equal (List.ofSeq days) [ DateOnly(2026, 12, 1) ] name
+
+        // Der Live-Anschluss von `assignMoney`: der Weg endet vor jedem Schreiben, weil 2098 außerhalb von BBs Fenster
+        // liegt (budgeting-wjcqg).
+        testCase "Der Live-Anschluss lehnt Zuweisen außerhalb von BBs Fenster ab" <| fun () ->
+            let api = Server.Api.budgetApi berlin
             let result = api.assignMoney "2098-03-01" { CategoryId = Guid.NewGuid(); Assigned = eur 1000L; CommandId = None } |> run
-            Expect.equal result (Error "Monat nicht offen") "ohne YNAB-Ziel BBs Fenster"
+            Expect.equal result (Error "Monat nicht offen") "BBs Fenster"
     ]
 
 
@@ -882,44 +653,40 @@ let private commandTests =
     // (`TestGroups.InMemoryDb`).
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Targets anwenden: Befehls-Id" [
-        testCase "GIVEN ein Übernehmen mit Id ist festgehalten WHEN es mit derselben Id wiederkommt THEN liest der Server YNAB nicht, schreibt nichts und antwortet mit denselben Zeilen ohne Zu verteilen" <| fun () ->
+        testCase "GIVEN ein Übernehmen mit Id ist festgehalten WHEN es mit derselben Id wiederkommt THEN liest der Server den Monat nicht, schreibt nichts und antwortet mit denselben Zeilen ohne Zu verteilen" <| fun () ->
             let f, (a, b, c, d, e) = fake 200000L
             let shown = { previewOf f with CommandId = Some (Guid.NewGuid()) }
             let first = applyOk f shown
             let ids = [ a; b; c; d; e ]
             let events = BudgetEventsFixture.eventsMentioning ids
             f.Reads <- 0
-            f.Attempts.Clear()
             let again = applyOk f shown
             Expect.equal (BudgetEventsFixture.eventsMentioning ids) events "kein Ereignis"
-            Expect.equal f.Reads 0 "kein FetchMonth"
-            Expect.isEmpty f.Attempts "kein SetAssigned"
+            Expect.equal f.Reads 0 "kein Lesen"
             Expect.equal again.ApplicationId first.ApplicationId "dieselbe Anwendung"
             Expect.equal again.Lines first.Lines "dieselben Zeilen"
             Expect.isNone again.ActualToBeBudgeted "Zu verteilen nicht neu gelesen"
 
-        testCase "Die Id eines Zuweisens als Übernehmen gesendet wird abgelehnt, ohne Lesen, ohne Senden und ohne Ereignis" <| fun () ->
+        testCase "Die Id eines Zuweisens als Übernehmen gesendet wird abgelehnt, ohne Lesen und ohne Ereignis" <| fun () ->
             let f, (a, b, c, d, e) = fake 200000L
             let x = Guid.NewGuid()
             let line : Budgeting.Persistence.PlannedLine =
                 { CategoryId = a; CategoryName = "Essen"; OldAssigned = 0L; NewAssigned = 10000L }
-            // Die Vorschau vor dem Zuweisen: dessen offene Rückschreibung ließe Targets anwenden sonst ablehnen.
+            // Die Vorschau vor dem Zuweisen, sie zeigt den Stand davor.
             let shown = { previewOf f with CommandId = Some x }
             Budgeting.Persistence.recordDecision (Some x) now monthKey MoneyAssigned [ line ] [] [] |> run |> ignore
             let ids = [ a; b; c; d; e ]
             let events = BudgetEventsFixture.eventsMentioning ids
             f.Reads <- 0
-            Expect.equal (run (apply f.Port now (Server.Budgeting.Domain.monthKeyOf now) monthKey shown)) (Error (YnabError.RefusedByBb ForeignCommandText)) "außen abgelehnt"
-            Expect.equal f.Reads 0 "kein FetchMonth"
-            Expect.isEmpty f.Attempts "kein SetAssigned"
+            Expect.equal (run (applyIn' f shown)) (Error (YnabError.RefusedByBb ForeignCommandText)) "außen abgelehnt"
+            Expect.equal f.Reads 0 "kein Lesen"
             Expect.equal (BudgetEventsFixture.eventsMentioning ids) events "kein Ereignis"
 
-        testCase "Rennt die Id an der Vorabprüfung vorbei, antwortet Übernehmen aus dem Stream und sendet nichts" <| fun () ->
+        testCase "Rennt die Id an der Vorabprüfung vorbei, antwortet Übernehmen aus dem Stream und hält nichts fest" <| fun () ->
             let f, (a, _, _, _, _) = fake 200000L
             let x = Guid.NewGuid()
             let shown = { previewOf f with CommandId = Some x }
-            // Eine Kategorie außerhalb der Vorschau: eine offene Rückschreibung auf einer ihrer Kategorien ließe
-            // Targets anwenden vor dem Anhängen ablehnen (budgeting-dgrp7).
+            // Eine Kategorie außerhalb der Vorschau: die Planung bleibt dieselbe.
             let elsewhere = Guid.NewGuid()
             let line : Budgeting.Persistence.PlannedLine =
                 { CategoryId = elsewhere; CategoryName = "Anderswo"; OldAssigned = 0L; NewAssigned = 50000L }
@@ -928,23 +695,21 @@ let private commandTests =
                 f.OnRead <- ignore
                 Budgeting.Persistence.recordDecision (Some x) now monthKey TargetsApplied [ line ] [] [] |> run |> ignore
             let report = applyOk f shown
-            Expect.isEmpty f.Attempts "kein SetAssigned"
             Expect.equal (report.Lines |> List.map (fun l -> l.CategoryId, l.NewAssigned)) [ elsewhere, eur 50000L ] "die festgehaltene Entscheidung"
             Expect.isNone report.ActualToBeBudgeted "Zu verteilen nicht neu gelesen"
 
         // Die Anschlussstelle: `Api.applyTargetsWith` prüft die Befehls-Id über `validateTargetsApply`.
-        testCase "Übernehmen über die API mit leerer Befehls-Id wird abgelehnt, ohne YNAB zu lesen" <| fun () ->
+        testCase "Übernehmen über die API mit leerer Befehls-Id wird abgelehnt, ohne den Monat zu lesen" <| fun () ->
             let f, _ = fake 200000L
             let shown = { previewOf f with CommandId = Some Guid.Empty }
             f.Reads <- 0
             let result =
-                Server.Api.applyTargetsWith (Server.YnabTarget.explain (Some "t") (Some "b") None |> Result.toOption) (fun _ _ -> f.Port) (DateOnly(2026, 11, 1)) now monthKey shown
+                Server.Api.applyTargetsWith f.Destination (DateOnly(2026, 11, 1)) now monthKey shown
                 |> run
             Expect.equal result (Error Server.Validation.EmptyCommandIdText) "Grund"
-            Expect.equal f.Reads 0 "kein FetchMonth"
-            Expect.isEmpty f.Attempts "kein SetAssigned"
+            Expect.equal f.Reads 0 "kein Lesen"
     ]
 
 [<Tests>]
 let tests =
-    testList "Targets anwenden (budgeting-h2zfn)" [ planTests; ynabTests; apiTests; flowTests; persistenceTests; lastMonthTests; nextMonthRetryTests; wiringTests; commandTests ]
+    testList "Targets anwenden (budgeting-h2zfn)" [ planTests; ynabTests; apiTests; flowTests; persistenceTests; lastMonthTests; wiringTests; commandTests ]

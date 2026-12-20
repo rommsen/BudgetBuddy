@@ -3,7 +3,7 @@ module CategoryLayoutTests
 // Kategorie deaktivieren und eigene Reihenfolge (budgeting-sn2sn, ADR 0088 Punkte 2 und 3): die reinen Regeln
 // (Deaktivieren erlaubt, Sichtbarkeit je Monat, Reihenfolge je Gruppe), BBs Zustand in `budget_category_layout`
 // über die Handler mit In-Memory-SQLite, die Optionen der Kategorie-Picker und der Rahmen der Budget-Seite.
-// Kein Netz: YNAB kommt als Fake.
+// Kein Netz: der Monat der Befehle kommt als Fake (`CommandHandlers.OnlyInBb`), die Seite aus einem gespeicherten Stand.
 
 open System
 open Expecto
@@ -74,10 +74,10 @@ let deactivationCheckTests =
 
 let private budgetCategory (id: Guid) (name: string) (activity: decimal) (available: decimal) : BudgetCategory =
     { Id = id; Name = name; Assigned = eur 0m; Activity = eur activity; Available = eur available
-      Underfunded = None; Target = None; Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverInYnab = None; ActivityInYnab = None }
+      Underfunded = None; Target = None; Pause = None; Deactivated = None }
 
 let private monthOf (groups: (string * BudgetCategory list) list) : BudgetMonth =
-    { Month = november; ToBeBudgeted = eur 0m; ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None; Groups = groups |> List.map (fun (name, cs) -> { Name = name; Categories = cs }) }
+    { Month = november; ToBeBudgeted = eur 0m; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None; Groups = groups |> List.map (fun (name, cs) -> { Name = name; Categories = cs }) }
 
 let private shownIds (month: BudgetMonth) =
     month.Groups |> List.collect (fun g -> g.Categories |> List.map (fun c -> c.Id))
@@ -120,7 +120,7 @@ let orderTests =
             Expect.equal (moveWithin StepDown drogerie order) [ lebensmittel; apotheke; drogerie ] "runter"
             Expect.equal (moveWithin StepDown restaurant order) order "unbekannt"
 
-        testCase "neue Kategorien aus YNAB stehen am Ende ihrer Gruppe" <| fun () ->
+        testCase "neue Kategorien stehen am Ende ihrer Gruppe" <| fun () ->
             Expect.equal
                 (orderWithin [ drogerie; lebensmittel ] [ lebensmittel; apotheke; drogerie ])
                 [ drogerie; lebensmittel; apotheke ]
@@ -145,7 +145,7 @@ let orderTests =
                 { Deactivated = Set.ofList [ drogerie ]
                   DeactivatedGroups = Set.empty
                   Orders = Map.ofList [ alltag, [ drogerie; lebensmittel ] ] }
-            let groups : Server.YnabClient.YnabCategoryGroup list =
+            let groups : CategoryList.PageGroup list =
                 [ { Id = alltag
                     Name = "Alltag"
                     Categories = [ { Id = lebensmittel; Name = "Lebensmittel" }; { Id = drogerie; Name = "Drogerie" } ] } ]
@@ -176,19 +176,28 @@ let private rawCategory (id: Guid) (name: string) (group: string) (assigned: dec
 let private rawMonth (month: string) (categories: YnabMonthCategory list) : YnabMonth =
     { Month = month; ToBeBudgeted = eur 0m; Categories = categories }
 
-let private quietMonth (month: string) =
-    rawMonth month
-        [ rawCategory lebensmittel "Lebensmittel" "Alltag" 0m 0m 0m
-          rawCategory drogerie "Drogerie" "Alltag" 0m 0m 0m
-          rawCategory apotheke "Apotheke" "Alltag" 0m 0m 0m
-          rawCategory restaurant "Restaurant" "Freizeit" 0m 0m 0m ]
-
 /// Verfügbar aus dem gespeicherten Stand des laufenden Monats (budgeting-w6s2a, im Server
 /// `QueryHandlers.pickerFiguresWith`), hier als Fake: die genannten Kategorien mit Betrag, alle anderen fehlen (0).
 let private figuresWith (available: (Guid * decimal) list) () : Async<QueryHandlers.PickerFigures option> =
     async { return Some { Available = available |> List.map (fun (id, a) -> id, eur a) |> Map.ofList; ToBeBudgeted = eur 0m } }
 
 let private quietFigures = figuresWith []
+
+/// Hält `raw` als gespeicherten Stand auf der Datenbank hinter `connect` fest, ohne Ereignis.
+let private holdStand (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection) (raw: YnabMonth) =
+    use conn = connect ()
+    if conn.State <> Data.ConnectionState.Open then conn.Open()
+    use tx = conn.BeginTransaction()
+    Budgeting.Persistence.writeYnabMonthSnapshotOn conn tx { Raw = raw; FetchedAt = now; Validity = Server.Budgeting.Domain.SnapshotValidity.Current }
+    tx.Commit()
+
+/// BB weist `category` in `month` `milliunits` zu (eine Entscheidung „Zuweisen“).
+let private assignIn connect (month: string) (category: Guid) (name: string) (milliunits: int64) =
+    let line : Budgeting.Persistence.PlannedLine = { CategoryId = category; CategoryName = name; OldAssigned = 0L; NewAssigned = milliunits }
+    Budgeting.Persistence.recordDecisionWith connect None now month MoneyAssigned [ line ] [] []
+    |> run
+    |> BudgetEventsFixture.recordedOrFail
+    |> ignore
 
 /// Eine eigene Datenbank mit den Gruppen aus `ynabGroups` in BBs Kategorienliste: Deaktivieren sucht die Kategorie dort.
 let private isolatedWithList () =
@@ -235,16 +244,8 @@ let handlerTests =
         testCase "Zuweisung in einem künftigen Monat (BBs Soll): abgelehnt mit Monat und Betrag" <| fun () ->
             let anchor, connect = isolatedWithList ()
             use _ = anchor
-            // Der Dezember ist übernommen, darin hat Restaurant 50 € zugewiesen.
-            let decemberRaw = rawMonth december [ rawCategory restaurant "Restaurant" "Freizeit" 50m 0m 50m ]
-            let ynab : CommandHandlers.YnabPort =
-                { FetchMonth = fun _ -> async { return Ok decemberRaw }
-                  SetAssigned = fun _ _ _ -> failwith "kein Schreiben"
-                  WriteGoal = (fun _ _ -> async { return Ok () })
-                  FetchCategoryGoals = fun () -> async { return Ok [] } }
-            match CommandHandlers.observeMonthWith connect ynab now december |> run with
-            | Ok _ -> ()
-            | Error e -> failtest $"Übernahme erwartet: {e}"
+            // Im Dezember hat BB Restaurant 50 € zugewiesen.
+            assignIn connect december restaurant "Restaurant" 50000L
             let result = setCategoryActiveWith connect quietFigures november now { CategoryId = restaurant; Active = false } |> run
             Expect.equal
                 result
@@ -255,23 +256,12 @@ let handlerTests =
         testCase "mehrere künftige Monate: je Monat gefaltet, ein Monat ohne Zuweisung der Kategorie fehlt" <| fun () ->
             let anchor, connect = isolatedWithList ()
             use _ = anchor
-            // Dezember: Restaurant 0, eine andere Kategorie 40. Januar: Restaurant 20. Alle Monate kommen aus einer
-            // Abfrage; gemischt gefaltet stünde ein falscher Monat oder Betrag in der Meldung.
+            // Dezember: Restaurant zurück auf 0, eine andere Kategorie 40. Januar: Restaurant 20. Alle Monate kommen aus
+            // einer Abfrage; gemischt gefaltet stünde ein falscher Monat oder Betrag in der Meldung.
             let january = "2027-01-01"
-            let raw =
-                Map.ofList [
-                    december, rawMonth december [ rawCategory restaurant "Restaurant" "Freizeit" 0m 0m 0m
-                                                  rawCategory lebensmittel "Lebensmittel" "Alltag" 40m 0m 40m ]
-                    january, rawMonth january [ rawCategory restaurant "Restaurant" "Freizeit" 20m 0m 20m ] ]
-            let ynab : CommandHandlers.YnabPort =
-                { FetchMonth = fun month -> async { return Ok raw[month] }
-                  SetAssigned = fun _ _ _ -> failwith "kein Schreiben"
-                  WriteGoal = (fun _ _ -> async { return Ok () })
-                  FetchCategoryGoals = fun () -> async { return Ok [] } }
-            for month in [ december; january ] do
-                match CommandHandlers.observeMonthWith connect ynab now month |> run with
-                | Ok _ -> ()
-                | Error e -> failtest $"Übernahme {month} erwartet: {e}"
+            assignIn connect december restaurant "Restaurant" 0L
+            assignIn connect december lebensmittel "Lebensmittel" 40000L
+            assignIn connect january restaurant "Restaurant" 20000L
             let result = setCategoryActiveWith connect quietFigures november now { CategoryId = restaurant; Active = false } |> run
             Expect.equal
                 result
@@ -293,7 +283,7 @@ let handlerTests =
         testCase "die Reihenfolge überlebt einen neuen Lese-Durchgang, Deaktivieren bleibt dabei" <| fun () ->
             let anchor, connect = isolatedWithList ()
             use _ = anchor
-            Expect.equal (idsOf (readGroups connect) alltag) [ lebensmittel; drogerie; apotheke ] "vorher YNAB"
+            Expect.equal (idsOf (readGroups connect) alltag) [ lebensmittel; drogerie; apotheke ] "vorher die Folge der Liste"
             setCategoryActiveWith connect quietFigures november now { CategoryId = drogerie; Active = false } |> run |> ignore
             let saved = setCategoryOrderWith connect now { GroupId = alltag; CategoryIds = [ apotheke; drogerie; lebensmittel ] } |> run
             Expect.equal saved (Ok ()) "gemerkt"
@@ -321,15 +311,19 @@ let handlerTests =
                     [ rawCategory lebensmittel "Lebensmittel" "Alltag" 100m -20m 80m
                       rawCategory drogerie "Drogerie" "Alltag" 0m -4m -4m
                       rawCategory restaurant "Restaurant" "Freizeit" 0m 0m 0m ]
-            let ynab : CommandHandlers.YnabPort =
-                { FetchMonth = fun _ -> async { return Ok raw }
-                  SetAssigned = fun _ _ _ -> failwith "kein Schreiben"
-                  WriteGoal = (fun _ _ -> async { return Ok () })
-                  FetchCategoryGoals = fun () -> async { return Ok [] } }
+            holdStand connect raw
             let ledger : CommandHandlers.LedgerActivityPort =
                 { LoadMonthlyActivity = fun _ _ -> async { return Map.empty }
                   LoadFirstEntryDate = fun () -> async { return None } }
-            match QueryHandlers.budgetMonthWithLedger ledger connect ynab now (Server.Budgeting.Domain.monthKeyOf now) november |> run with
+            // Ohne Anker liest die Seite den gespeicherten Stand.
+            let source : QueryHandlers.RunningChainSource =
+                { Port =
+                    { LoadAnchor = fun () -> async { return Ok None }
+                      LoadTotals = fun _ _ _ _ -> failwith "ohne Anker keine Summen"
+                      LoadBbMonths = fun _ _ -> failwith "ohne Anker keine Monate"
+                      LoadUncategorizedCounts = fun _ -> async { return Ok Map.empty } }
+                  CurrentMonth = november }
+            match QueryHandlers.budgetMonthWithoutYnab source ledger connect november |> run with
             | Ok month ->
                 let all = month.Groups |> List.collect (fun g -> g.Categories)
                 Expect.equal (all |> List.map (fun c -> c.Id)) [ lebensmittel; drogerie ] "Restaurant fehlt"
@@ -412,7 +406,7 @@ let queryTests =
                 Expect.equal
                     (categories |> List.map (fun c -> c.Name))
                     [ "Apotheke"; "Lebensmittel"; "Hobby"; "Restaurant" ]
-                    "ohne Drogerie, BBs Reihenfolge, die in YNAB versteckte bleibt für Versteckt"
+                    "ohne Drogerie, BBs Reihenfolge, die in YNAB ausgeblendete Hobby gehört dazu"
             | Error e -> failtest $"Optionen erwartet: {e}"
 
         testCase "ist BBs Zustand nicht lesbar, kommen die Optionen in der Folge der Liste" <| fun () ->
@@ -469,14 +463,20 @@ let private targetMonth : YnabMonth =
           { rawCategory restaurant "Restaurant" "Freizeit" 0m 0m 10m with Target = Some monthlyNeed } ] with
         ToBeBudgeted = eur 500m }
 
-/// YNAB als Fake mit dem Monat `targetMonth`: jedes Zuweisen wird als (Kategorie, Milliunits) mitgeschrieben.
-let private targetPort () : CommandHandlers.YnabPort * ResizeArray<Guid * int64> =
-    let writes = ResizeArray<Guid * int64>()
-    { FetchMonth = fun _ -> async { return Ok targetMonth }
-      SetAssigned = fun _ id milliunits -> async { lock writes (fun () -> writes.Add((id, milliunits))); return Ok () }
-      WriteGoal = (fun _ _ -> async { return Ok () })
-      FetchCategoryGoals = fun () -> async { return Ok (BudgetEventsFixture.goalsOf targetMonth) } },
-    writes
+/// Der Monat der Befehle: `targetMonth`, ohne Netz.
+let private targetDestination : CommandHandlers.WriteDestination =
+    CommandHandlers.OnlyInBb (fun _ -> async { return Ok targetMonth })
+
+/// Legt das Monatsziel von `targetMonth` für Lebensmittel und Restaurant als Target in BB an, gültig ab November 2026.
+let private holdTargets (conn: Microsoft.Data.Sqlite.SqliteConnection) =
+    for category in [ lebensmittel; restaurant ] do
+        Budgeting.Persistence.appendOn
+            conn
+            (Budgeting.Events.TargetStream category)
+            [ now, Budgeting.Events.BudgetEvent.TargetSet { Rule = monthlyNeed; EffectiveFrom = "2026-11" } ]
+        |> ignore
+
+let private currentMonth = Server.Budgeting.Domain.monthKeyOf now
 
 let private quietLedger : CommandHandlers.LedgerActivityPort =
     { LoadMonthlyActivity = fun _ _ -> async { return Map.empty }
@@ -500,34 +500,32 @@ let targetsHandlerTests =
             use _ = anchor
             use conn = connect ()
             Budgeting.Persistence.setCategoryActiveOn conn restaurant false now
-            let port, writes = targetPort ()
+            holdTargets conn
             let shown =
-                match CommandHandlers.previewWithLedger quietLedger connect port now (Server.Budgeting.Domain.monthKeyOf now) november |> run with
+                match CommandHandlers.previewIn quietLedger connect targetDestination now currentMonth november |> run with
                 | Ok p -> p
                 | Error e -> failtest $"Vorschau erwartet: {e}"
             Expect.equal (shown.Lines |> List.map (fun l -> l.CategoryId)) [ lebensmittel ] "nur Lebensmittel"
             Expect.isEmpty shown.Skipped "Restaurant steht nicht unter übersprungen"
             // Fester Wert statt Summe der Zeilen: `Total` ist selbst die Summe der Zeilen und bliebe sonst immer grün.
             Expect.equal shown.Total (eur 50m) "Summe ohne Restaurant: nur der Fehlbetrag von Lebensmittel"
-            match CommandHandlers.applyWithLedger quietLedger connect port now (Server.Budgeting.Domain.monthKeyOf now) november { shown with CommandId = Some (Guid.NewGuid()) } |> run with
-            | Ok (Applied _) -> ()
+            match CommandHandlers.applyIn quietLedger connect targetDestination now currentMonth november { shown with CommandId = Some (Guid.NewGuid()) } |> run with
+            | Ok (Applied report) -> Expect.equal (report.Lines |> List.map (fun l -> l.CategoryId)) [ lebensmittel ] "nur Lebensmittel bekommt Geld"
             | other -> failtest $"Applied erwartet: {other}"
-            Expect.equal (writes |> Seq.map fst |> List.ofSeq) [ lebensmittel ] "nur Lebensmittel geht nach YNAB"
             Expect.isEmpty (decisionsFor connect restaurant) "für Restaurant kein Ereignis"
             Expect.equal (decisionsFor connect lebensmittel |> List.length) 1 "für Lebensmittel die Entscheidung"
 
-        testCase "ist der Deaktivieren-Zustand nicht lesbar, lehnen Vorschau und Anwenden ab und senden nichts" <| fun () ->
+        testCase "ist der Deaktivieren-Zustand nicht lesbar, lehnen Vorschau und Anwenden ab und halten nichts fest" <| fun () ->
             // Regressionstest budgeting-t7dka: ein leeres Set beim Lesefehler wiese deaktivierten Kategorien Geld zu.
             let anchor, connect = CategoryLayoutFixture.isolated ()
             use _ = anchor
             use conn = connect ()
             Dapper.SqlMapper.Execute(conn, "DROP TABLE budget_category_layout") |> ignore
-            let port, writes = targetPort ()
+            holdTargets conn
             let unreadable = Error (YnabError.LocalReadFailed Budgeting.Persistence.CategoryLayoutUnreadableText)
-            Expect.equal (CommandHandlers.previewWithLedger quietLedger connect port now (Server.Budgeting.Domain.monthKeyOf now) november |> run) unreadable "Vorschau abgelehnt"
-            let applied = CommandHandlers.applyWithLedger quietLedger connect port now (Server.Budgeting.Domain.monthKeyOf now) november emptyShown |> run
+            Expect.equal (CommandHandlers.previewIn quietLedger connect targetDestination now currentMonth november |> run) unreadable "Vorschau abgelehnt"
+            let applied = CommandHandlers.applyIn quietLedger connect targetDestination now currentMonth november emptyShown |> run
             Expect.equal (applied |> Result.map ignore) unreadable "Anwenden abgelehnt"
-            Expect.isEmpty writes "nichts nach YNAB"
             Expect.isEmpty (decisionsFor connect lebensmittel) "keine Entscheidung festgehalten"
 
         testCase "aus einer deaktivierten Kategorie mit Verfügbarem lässt sich weiter verschieben" <| fun () ->
@@ -535,11 +533,11 @@ let targetsHandlerTests =
             use _ = anchor
             use conn = connect ()
             Budgeting.Persistence.setCategoryActiveOn conn restaurant false now
-            let port, writes = targetPort ()
             let request : MoveRequest =
                 { Source = CategorySide restaurant; Target = CategorySide lebensmittel; Amount = eur 10m; CommandId = Some (Guid.NewGuid()) }
-            match CommandHandlers.moveMoneyWith connect port now (Server.Budgeting.Domain.monthKeyOf now) november request |> run with
+            match CommandHandlers.moveMoneyIn connect targetDestination now currentMonth november request |> run with
             | Ok (Ok _) -> ()
             | other -> failtest $"Verschieben erwartet: {other}"
-            Expect.equal (writes |> Seq.map fst |> Set.ofSeq) (Set.ofList [ restaurant; lebensmittel ]) "beide Seiten nach YNAB"
+            Expect.isNonEmpty (decisionsFor connect restaurant) "Restaurant gibt ab"
+            Expect.isNonEmpty (decisionsFor connect lebensmittel) "Lebensmittel bekommt"
     ]

@@ -290,53 +290,24 @@ let private errorMappingTests =
     ]
 
 let private apiPathTests =
-    let fetchWith result = fun (_: string) (_: Shared.Domain.YnabBudgetId) (_: string) -> async { return result }
-    let call token budget key fetch =
-        let portFor token budgetId : CommandHandlers.YnabPort =
-            { FetchMonth = fetch token budgetId
-              SetAssigned = fun _ _ _ -> async { return Ok () }
-              WriteGoal = (fun _ _ -> async { return Ok () })
-              FetchCategoryGoals = fun () -> async { return Ok [] } }
+    let call key =
         // Das Lesen sucht zuerst den YNAB-Stand (budgeting-m5pqn), die Tabelle muss stehen wie nach dem Start.
         Budgeting.Persistence.initializeBudgetingSchema ()
         let day = DateOnly.FromDateTime (DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc))
-        Server.Api.budgetMonthFor (Server.YnabTarget.explain token budget None |> Result.toOption) key portFor (Server.Api.bbChainSource day) day (DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc)) |> Async.RunSynchronously
+        Server.Api.budgetMonthFor key (Server.Api.bbChainSource day) |> Async.RunSynchronously
     // Geteilt: die In-Memory-DB (der API-Weg liest YNAB-Stand, Kategorienliste und Anker aus der Datenbank der
     // Anwendung). Isolation über Monate, die kein anderer Test liest (1987).
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Weg der Budget-Seite (k7wmd)" [
-        test "429 kommt als lesbare Meldung an" {
-            // Ein Monat ohne YNAB-Stand, den kein anderer Test liest: nur dann fragt das Lesen YNAB (budgeting-m5pqn).
-            match call (Some "t") (Some "b") "1987-04-01" (fetchWith (Error (Shared.Domain.YnabError.RateLimitExceeded 60))) with
-            | Error msg -> Expect.equal msg "Rate-Limit (HTTP 429), erneut in 60 Sekunden" "deutsch"
-            | Ok _ -> failtest "Fehler erwartet"
+        // budgeting-mz7gg: ein Monat ohne Anker und ohne YNAB-Stand (1987, den kein anderer Test liest) endet mit dem
+        // Satz dazu (ynab-sync-hvgyk: ohne YNAB-Stand im Satz).
+        test "Ohne Anker und ohne Stand meldet das Lesen, dass BB keine Zahlen hat" {
+            Expect.equal (call "1987-05-01") (Error Server.Budgeting.QueryHandlers.NoBbMonthText) "Satz zu fehlenden Zahlen"
         }
-        // budgeting-mz7gg: ohne Token oder ohne Budget gibt es kein YNAB-Ziel, das Lesen nimmt BBs Monat. Ein Monat ohne
-        // Anker und ohne YNAB-Stand (1987, den kein anderer Test liest) endet mit dem Satz dazu, nicht mit dem zu Token
-        // oder Budget.
-        test "Ohne Token fragt das Lesen YNAB nicht und meldet, dass BB keine Zahlen hat" {
-            let fetch = fun _ _ _ -> async { return failwith "darf nicht aufgerufen werden" }
-            // ynab-sync-hvgyk: der Satz nennt keinen YNAB-Stand mehr.
-            Expect.equal (call None (Some "b") "1987-05-01" fetch) (Error "Für diesen Monat hat BB keine Zahlen: Es gibt keinen Anker vor ihm.") "kein Satz zum Token"
-        }
-        test "Ohne Standard-Budget fragt das Lesen YNAB nicht und meldet, dass BB keine Zahlen hat" {
-            let fetch = fun _ _ _ -> async { return failwith "darf nicht aufgerufen werden" }
-            Expect.equal (call (Some "t") None "1987-05-01" fetch) (Error Server.Budgeting.QueryHandlers.NoBbMonthText) "kein Satz zum Budget"
-        }
-        test "Ungültiger Monat wird abgelehnt, bevor YNAB gefragt wird" {
-            let fetch = fun _ _ _ -> async { return failwith "darf nicht aufgerufen werden" }
-            match call (Some "t") (Some "b") "current" fetch with
+        test "Ungültiger Monat wird an der Grenze abgelehnt" {
+            match call "current" with
             | Error msg -> Expect.stringContains msg "Ungültiger Monat" "Grenze"
             | Ok _ -> failtest "Fehler erwartet"
-        }
-        test "Ein freier Monat wird genau so gelesen" {
-            // Ein Monat, den kein anderer Test liest: ohne YNAB-Stand beobachtet das Lesen ihn (budgeting-m5pqn).
-            let mutable seen = ""
-            let fetch = fun _ _ key -> async { seen <- key; return Ok decoded }
-            match call (Some "t") (Some "b") "1987-03-01" fetch with
-            | Ok m -> Expect.equal m.Groups.Length 2 "gruppiert"
-            | Error e -> failtest e
-            Expect.equal seen "1987-03-01" "genau dieser Monat"
         }
     ]
 
@@ -444,28 +415,12 @@ let private responseTextTests =
 let private frameTests =
     let today = DateOnly(2026, 11, 2)
     let order = [ Guid.NewGuid() ]
-    let placements = order |> List.map (fun id -> Guid.NewGuid(), id)
-    let port months categories : QueryHandlers.BudgetFramePort =
-        BudgetEventsFixture.framePortWith (fun () -> async { return months }) (fun () -> async { return categories })
-    let frameOf p = QueryHandlers.frame p today (DateTime(2026, 11, 2, 9, 0, 0, DateTimeKind.Utc)) |> Async.RunSynchronously
-    let limited : Shared.Domain.YnabResult<_> = Error (Shared.Domain.YnabError.RateLimitExceeded 60)
     testList "Rahmen der Budget-Seite" [
         test "Monate stehen aufsteigend, mit dem laufenden Monat" {
             let frame = Domain.toBudgetFrame today [ "2026-12-01"; "2019-01-01"; "2026-11-01" ] order
             Expect.equal frame.Months [ "2019-01-01"; "2026-11-01"; "2026-12-01" ] "aufsteigend"
             Expect.equal frame.CurrentMonth "2026-11-01" "laufend"
             Expect.equal frame.CategoryOrder order "Reihenfolge"
-        }
-        test "Beide Quellen ergeben den Rahmen" {
-            match frameOf (port (Ok [ "2026-11-01" ]) (Ok placements)) with
-            | Ok frame -> Expect.equal frame.CategoryOrder order "Reihenfolge"
-            | Error e -> failtestf "Ok erwartet: %A" e
-        }
-        test "Scheitert das Monatsfenster mit 429, kommt der Fehler zurück" {
-            Expect.equal (frameOf (port (limited |> Result.map (fun _ -> [])) (Ok placements))) (Error (Shared.Domain.YnabError.RateLimitExceeded 60)) "Monate"
-        }
-        test "Scheitert die Reihenfolge mit 429, kommt der Fehler zurück" {
-            Expect.equal (frameOf (port (Ok [ "2026-11-01" ]) (limited |> Result.map (fun _ -> [])))) (Error (Shared.Domain.YnabError.RateLimitExceeded 60)) "Reihenfolge"
         }
     ]
 
@@ -474,7 +429,7 @@ let private euro amount : Shared.Domain.Money = { Amount = amount; Currency = "E
 
 let private budgetCategory (id: Guid) (name: string) : BudgetCategory =
     { Id = id; Name = name; Assigned = euro 0m; Activity = euro 0m; Available = euro 0m
-      Underfunded = None; Target = None; Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverInYnab = None; ActivityInYnab = None }
+      Underfunded = None; Target = None; Pause = None; Deactivated = None }
 
 let private orderTests =
     let ids = List.init 5 (fun _ -> Guid.NewGuid())
@@ -517,7 +472,7 @@ let private missingTests =
             Available = euro available
             Underfunded = under |> Option.map euro
             Target = under |> Option.map (fun _ -> target)
-            Pause = (if snoozed then Some PausedInBb else None); OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverInYnab = None; ActivityInYnab = None }
+            Pause = (if snoozed then Some PausedInBb else None); Deactivated = None }
     let missing c = missingAmount c |> Option.map (fun m -> m.Amount)
     testList "Fehlt" [
         test "Negatives Verfügbar ohne Target fehlt" {

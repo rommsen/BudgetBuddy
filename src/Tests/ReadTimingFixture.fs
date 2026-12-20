@@ -11,7 +11,7 @@ let LinePrefix = "Budget-Ladezeit: "
 /// Die erlaubte Form eines Paars `schlüssel=wert`: Zahl, Monatsschlüssel oder eines der festen Wörter. Ein Betrag mit
 /// Komma, ein Name oder eine Id passt nicht.
 let pairShape =
-    Regex("^[a-z_]+=([0-9]+|[0-9]{4}-[0-9]{2}-[0-9]{2}|ok|fehler|ausnahme|ja|nein|ungültig|get[A-Za-z]+)$")
+    Regex("^[a-z_]+=([0-9]+|[0-9]{4}-[0-9]{2}-[0-9]{2}|ok|fehler|ausnahme|ungültig|get[A-Za-z]+)$")
 
 /// Die Paare einer Zeile, ohne Präfix.
 let pairsOf (line: string) : string list =

@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 07:45 -- Task verified and completed: budgeting-tehy1 - "YNAB-Rückbau 4: Budget ohne YNAB. Zweig WithYnab, Rahmen und Monat aus YNAB, Vergleich mit YNAB, Targets nach YNAB, Übernahme- und Referenz-Dienst, Kategorie-Port nach YNAB und Filter „ausgeblendet“ entfernen; Stand, Monatsfenster und Anker bleiben lesbar"
+
+**Type:** Work / Task completion
+**Task:** budgeting-tehy1 - "YNAB-Rückbau 4: Budget ohne YNAB. Zweig WithYnab, Rahmen und Monat aus YNAB, Vergleich mit YNAB, Targets nach YNAB, Übernahme- und Referenz-Dienst, Kategorie-Port nach YNAB und Filter „ausgeblendet“ entfernen; Stand, Monatsfenster und Anker bleiben lesbar"
+**Summary:** Budget ohne YNAB: Zweig WithYnab, Rahmen und Monat aus YNAB, Vergleich, Targets nach YNAB, TakeoverWorker und ReferenceWorker, Kategorie-Port nach YNAB und Filter ausgeblendet entfernt, vier Endpoints und Shared-Felder *InYnab weg; Stand, Monatsfenster und Anker bleiben lesbar (Regression vor, im und nach dem Ankermonat, Replay alter Streams)
+**Duration:** ca. 1h05m Worker (unterbrochen beim Nutzungslimit, fortgesetzt) plus Verifier
+**Verification:** PASS (iteration 2; 1 FAIL wegen Präsens-Sätzen zu ausgeblendet und erneut senden in der budgeting-README)
+**Files changed:** 125
+**Tests added:** 10
+**ADRs written:** none
+
+---
+
+## 2026-12-20 07:41 -- Verification failed: budgeting-tehy1 - Budget ohne YNAB
+
+**Type:** Work / Verification failure
+**Task:** budgeting-tehy1 - Budget ohne YNAB
+**Iteration:** 1 of 3
+**Reasons:** budgeting-README: ausgeblendet in Offene Überziehung und Decken aus Zu verteilen, erneut senden in Startmigration im Präsens; vier Treffer fehlen in der Abschluss-Liste
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker (nur RESULT-Block)
+
+---
+
 ## 2026-12-20 04:26 -- Batch started: [budgeting-tehy1]
 
 **Type:** Work / Batch start

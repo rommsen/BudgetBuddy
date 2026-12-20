@@ -170,12 +170,11 @@ let private rowsView (month: BudgetMonth) (recent: System.Guid list) (sheet: Bal
     ]
 
 /// Das Ergebnis über dem Knopf (R3, kein Toast). Ein unklarer Ausgang steht gelb (Styleguide §7.13: Warnungen gelb am
-/// selben Platz). Der Teilfehler ist ein Block, der als Ganzes vorgelesen wird (`Feedback.sheetBlock`): seine Zeilen,
-/// auch die Folgezeile nach „Erneut senden“, tragen keine eigene Live-Region (`inBlock`).
-let rec private resultLine (inBlock: bool) (result: BalanceResult) (dispatch: Msg -> unit) =
+/// selben Platz). Der Teilfehler ist ein Block, der als Ganzes vorgelesen wird (`Feedback.sheetBlock`): seine Zeilen
+/// tragen keine eigene Live-Region.
+let private resultLine (result: BalanceResult) (dispatch: Msg -> unit) =
     let line tone text act =
-        let message : Feedback.Message = { Tone = tone; Action = text; Detail = None; Act = act }
-        if inBlock then Feedback.sheetLineInBlock message else Feedback.sheetLineWrapping message
+        Feedback.sheetLineWrapping ({ Tone = tone; Action = text; Detail = None; Act = act } : Feedback.Message)
     match result with
     | ResultDone (text, undo) ->
         let act : Feedback.Act option =
@@ -183,30 +182,19 @@ let rec private resultLine (inBlock: bool) (result: BalanceResult) (dispatch: Ms
         line Feedback.Tone.Ok text act
     | ResultRefused text -> line Feedback.Tone.Error text None
     | ResultUnclear text -> line Feedback.Tone.Warning text None
-    | ResultPartial (head, failures, retry, followUp) ->
+    | ResultPartial (head, failures) ->
         Feedback.sheetBlock "balance-partial" [
             Feedback.sheetLineInBlock { Tone = Feedback.Tone.Ok; Action = head; Detail = None; Act = None }
             Html.div [
-                prop.className "flex items-center justify-between gap-2"
-                prop.children [
-                    Html.div [
-                        prop.className "flex min-w-0 flex-col"
-                        prop.children [ for name, reason in failures do Feedback.sheetFailure $"{name}: {reason}" ]
-                    ]
-                    match retry with
-                    | Some _ -> Feedback.sheetAct "balance-retry" { Label = "Erneut senden"; OnClick = fun () -> dispatch (BalanceMsg RetryFailedLines) }
-                    | None -> ()
-                ]
+                prop.className "flex min-w-0 flex-col"
+                prop.children [ for name, reason in failures do Feedback.sheetFailure $"{name}: {reason}" ]
             ]
-            match followUp with
-            | Some note -> resultLine true note dispatch
-            | None -> ()
         ]
 
 let private resultView (sheet: BalanceSheet) (dispatch: Msg -> unit) =
     match result sheet with
     | None -> Html.none
-    | Some shown -> resultLine false shown dispatch
+    | Some shown -> resultLine shown dispatch
 
 /// Ergebnis, Hinweis und Knopf unten, fest über dem Rand.
 let private footer (month: BudgetMonth) (sheet: BalanceSheet) (dispatch: Msg -> unit) =
@@ -215,7 +203,7 @@ let private footer (month: BudgetMonth) (sheet: BalanceSheet) (dispatch: Msg -> 
         prop.custom ("data-testid", "balance-footer")
         prop.className "flex min-w-0 flex-1 flex-col gap-2.5"
         prop.children [
-            // Auf dem Ergebnisplatz über dem Ergebnis, das mit „Rückgängig“ oder „Erneut senden“ stehen bleibt: die gelbe
+            // Auf dem Ergebnisplatz über dem Ergebnis, das mit „Rückgängig“ stehen bleibt: die gelbe
             // Zeile eines gesperrten Starts (`Moves.markStartBlocked`).
             if sheet.StartBlocked then
                 Feedback.sheetLineWrapping { Tone = Feedback.Tone.Warning; Action = Components.Budget.Moves.moveBlockedText; Detail = None; Act = None }

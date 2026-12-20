@@ -3,9 +3,7 @@
 // Wächter für `budgeting-c5w2n`: was nur der Browser messen kann am Tab Geld. Fokus, Markieren,
 // Fensterwechsel und der Hauptablauf gegen eine gemockte BudgetApi. Feld und Knopf ohne Scrollen
 // (auch bei offener Tastatur) und lange Namen prüft der Layout-Sweep (Zustände budget-geld-*,
-// budget-picker), den Hinweis einer offenen Verschiebung in jedem Tab der Flow
-// verschiebung-erneut-senden in `move-money.test.mjs`. Die Regeln selbst liegen in
-// `src/Tests/MoveMoneyClientTests.fs`.
+// budget-picker). Die Regeln selbst liegen in `src/Tests/MoveMoneyClientTests.fs`.
 //
 // Ausführen: node --test scripts/budget-money-tab.test.mjs
 // (Teil von `npm run test:scripts`.)
@@ -32,14 +30,12 @@ const category = (n, name, assigned, available) => ({
   Underfunded: null,
   Target: null,
   Pause: null,
-  OpenWriteBack: null,
-  CarryoverInYnab: null, ActivityInYnab: null,
 });
 
 const monthFixture = (key) => ({
   Month: key,
   ToBeBudgeted: eur(500),
-  CopiedAt: null, ToBeBudgetedInYnab: null, MonthOverspent: null, PreviousMonthOverspent: null, MonthOverspentParts: null, PreviousMonthOverspentParts: null,
+  CopiedAt: null, MonthOverspent: null, PreviousMonthOverspent: null, MonthOverspentParts: null, PreviousMonthOverspentParts: null,
   Groups: [
     {
       Name: "Alltag c5w2n",

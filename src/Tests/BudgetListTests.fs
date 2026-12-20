@@ -24,7 +24,7 @@ let private cat (name: string) (available: decimal) (underfunded: decimal option
       Available = eur available
       Underfunded = underfunded |> Option.map eur
       Target = underfunded |> Option.map (fun _ -> target)
-      Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverInYnab = None; ActivityInYnab = None }
+      Pause = None; Deactivated = None }
 
 /// Überzogen mit Fehlbetrag, nur Fehlbetrag, pausiert mit Fehlbetrag, ohne alles.
 let private overdrawnWithGap = cat "Essen" -30m (Some 1600m)
@@ -113,7 +113,7 @@ let private foldTests =
                 "Filter"
         }
         test "Nach dem Leeren von Suche und Filter gilt der gespeicherte Zustand wieder" {
-            let model = { init () with Month = Success { Month = "2026-11-01"; ToBeBudgeted = eur 0m; ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None; Groups = statusGroups } }
+            let model = { init () with Month = Success { Month = "2026-11-01"; ToBeBudgeted = eur 0m; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None; Groups = statusGroups } }
             let step msg m =
                 let next, _, _ = Components.Budget.State.update msg m
                 next
@@ -145,7 +145,7 @@ let private selectionTests =
         [ { Name = "Alltag"; Categories = [ essen; kino ] }
           { Name = "Wohnen"; Categories = [ strom; gas ] }
           { Name = "Freizeit"; Categories = [ sport ] } ]
-    let month = { Month = "2026-11-01"; ToBeBudgeted = eur 0m; ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None; Groups = groups }
+    let month = { Month = "2026-11-01"; ToBeBudgeted = eur 0m; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None; Groups = groups }
     let model = { init () with Month = Success month }
     let step msg m =
         let next, _, _ = Components.Budget.State.update msg m

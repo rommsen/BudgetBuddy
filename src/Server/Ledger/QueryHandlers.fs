@@ -1249,8 +1249,8 @@ let getAccountBalancesAtMonthEndsWith
             return balancesAtMonthEnds months amounts
     }
 
-/// `getAccountBalancesAtMonthEndsWith` gegen das Kassenbuch. Aufrufer ist die Kontrollsumme des Ketten-Rücktests
-/// (budgeting-f9m2x, `Api.liveLedgerInputPort`).
+/// `getAccountBalancesAtMonthEndsWith` gegen das Kassenbuch. Ohne Aufrufer in der Produktion, seit budgeting-tehy1 die
+/// Kontrollsumme des Ketten-Rücktests (budgeting-f9m2x) mit dem Vergleich gegen YNAB entfallen ist.
 let getAccountBalancesAtMonthEnds (firstDays: DateTime list) : Async<(DateTime * Money) list> =
     getAccountBalancesAtMonthEndsWith Ledger.Persistence.loadDatedAmountsUntil Ledger.Persistence.loadAccounts firstDays
 

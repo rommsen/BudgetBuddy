@@ -1693,18 +1693,6 @@ let loadAllEntries () : Async<Entry list> =
         return rows |> Seq.map rowToEntry |> Seq.toList
     }
 
-/// Die Buchungen, die nicht mit YNAB verknüpft, nicht in YNAB gelöscht und nicht als unsicheres Duplikat
-/// zurückgehalten sind (ledger-s1weh, ADR 0093 Punkt 5): die Menge hinter „Buchung nicht in YNAB“ der
-/// Übersicht. Eine wartende Buchung ist nicht gescheitert. Reihenfolge und Auswahl legt `QueryHandlers` fest.
-let loadEntriesNotLinkedToYnab () : Async<Entry list> =
-    async {
-        use conn = Core.getConnection ()
-        let! rows =
-            conn.QueryAsync<EntryRow>("SELECT * FROM ledger_entries WHERE linked_to_ynab = 0 AND removed = 0 AND possible_duplicate IS NULL")
-            |> Async.AwaitTask
-        return rows |> Seq.map rowToEntry |> Seq.toList
-    }
-
 /// Alle Buchungen eines Kontos, neueste zuerst. Liest ausschliesslich die
 /// Zustandstabelle: der Lesepfad der Kassenbuch-Seite faltet kein Log (ADR 0013).
 ///

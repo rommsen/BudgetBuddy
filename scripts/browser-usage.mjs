@@ -102,7 +102,6 @@ export const FLOWS = {
   "geld-zuweisen": "Am Handy eine Kategorie wählen, einen Betrag zuweisen und zur nächsten springen.",
   "minus-ausgleichen": "Am Handy über „Ausgleichen“ in Zu tun das Sheet Minus ausgleichen öffnen, eine Zeile per „Rest“ und eine per Eingabe mit „Weiter“ füllen, zurücknehmen und über „Rückgängig“ zurückholen.",
   "geld-verschieben": "Am Handy Geld von einer Kategorie an eine andere abgeben und über „Rückgängig“ in der Zeile zurückholen.",
-  "verschiebung-erneut-senden": "Eine gescheiterte Verschiebung über die Zeile im Sheet erneut senden.",
   "targets-anwenden": "Am Handy über das Feld Targets anwenden der Leiste Monatserster die Vorschau öffnen, eine Zeile abwählen und anwenden.",
   "target-aendern": "Am Handy im Tab Target den Betrag eines Targets ändern und speichern.",
   "targets-pruefen": "Am Handy über das Feld Targets prüfen der Leiste Monatserster die Seite öffnen, bei Gibst du mehr aus einen Vorschlag übernehmen und zurück zur Budget-Seite.",

@@ -83,23 +83,6 @@ let private detailTotal (category: BudgetCategory) (entries: CategoryMonthEntry 
                     Html.span [ prop.custom ("data-testid", "detail-total"); prop.children [ Money.listAmount total.Amount total.Currency ] ]
                 ]
             ]
-            match categoryDeviationHint category entries with
-            | Some hint ->
-                Html.p [
-                    prop.custom ("data-testid", "detail-deviation")
-                    prop.className ListRoles.secondary
-                    prop.text hint
-                ]
-            | None -> ()
-            // BBs Vortrag aus der Kette gegen YNABs (budgeting-q2h9k), gebaut wie der Hinweis darüber.
-            match carryoverDeviationHint category with
-            | Some hint ->
-                Html.p [
-                    prop.custom ("data-testid", "detail-carryover-deviation")
-                    prop.className ListRoles.secondary
-                    prop.text hint
-                ]
-            | None -> ()
         ]
     ]
 
@@ -261,55 +244,6 @@ let private targetStatus (category: BudgetCategory) =
         | None -> ()
     ]
 
-/// Das Target gegenüber YNAB (budgeting-e2z7v): gelb "Nicht in YNAB" mit Grund und "Erneut senden" (ADR 0087
-/// Nachtrag), darunter gedämpft, was YNAB nicht zeigt.
-/// Was erscheint, sagt `targetYnabHints`.
-let private targetYnabView (model: Model) (category: BudgetCategory) (dispatch: Msg -> unit) =
-    let hints = Components.Budget.TargetEdit.targetYnabHints category
-    Html.div [
-        prop.custom ("data-testid", "target-ynab")
-        prop.className "flex flex-col gap-1"
-        prop.children [
-            match hints.NotInYnab with
-            | Some reason ->
-                Html.div [
-                    prop.role "status"
-                    prop.className "flex items-center gap-2 min-w-0"
-                    prop.children [
-                        Html.span [
-                            prop.className $"{Tokens.FontSizes.xs} {Tokens.Colors.attention} font-medium shrink-0"
-                            prop.text TargetNotInYnabText
-                        ]
-                        Truncate.text ListRoles.muted reason
-                        Button.view
-                            { Button.defaultProps with
-                                Text = "Erneut senden"
-                                Variant = Button.Ghost
-                                Size = Button.Small
-                                // Beschäftigt statt gesperrt, damit der Fokus am Knopf bleibt (Styleguide §5);
-                                // gesperrt nur, solange eine andere Kategorie sendet.
-                                IsBusy = Components.Budget.TargetEdit.targetRetryRunning category.Id model
-                                IsDisabled =
-                                    model.TargetYnabRetry.IsSome
-                                    && not (Components.Budget.TargetEdit.targetRetryRunning category.Id model)
-                                ClassName = Some "shrink-0"
-                                OnClick = fun () -> dispatch (RetryTargetToYnab category.Id) }
-                    ]
-                ]
-                // Scheiterte „Erneut senden“, steht der Grund rot unter der Markierung (Regel R3, budgeting-sx9v5).
-                match Components.Budget.TargetEdit.targetRetryFailure category.Id model with
-                | Some failure ->
-                    Html.div [
-                        prop.custom ("data-testid", "target-ynab-retry-error")
-                        prop.children [ ErrorDisplay.inline' $"Target weiter nicht in YNAB: {failure}" ]
-                    ]
-                | None -> ()
-            | None -> ()
-            for gap in hints.Gaps do
-                Html.p [ prop.key gap; prop.className ListRoles.muted; prop.text gap ]
-        ]
-    ]
-
 /// Tab Target: im laufenden Monat das Formular (budgeting-k8wq3), sonst das Target als Text, dazu Status mit
 /// Quelle der Pause, Fehlbetrag und derselbe Pause-Knopf wie im Tab Geld.
 let private targetTab (model: Model) (category: BudgetCategory) (isPanel: bool) (dispatch: Msg -> unit) =
@@ -328,7 +262,6 @@ let private targetTab (model: Model) (category: BudgetCategory) (isPanel: bool) 
                 Components.Budget.TargetEditView.readOnlyTarget model category target
                 targetStatus category
                 pause
-            targetYnabView model category dispatch
         ]
     ]
 
@@ -392,27 +325,12 @@ let private pinButton (pin: InspectorPin option) (category: BudgetCategory) =
         Button.pinToggle "inspector-pin" (pin.IsPinned category.Id) (fun () -> pin.Toggle category.Id)
     | None -> Html.none
 
-/// Offene Verschiebungen im festen Bereich des Sheets. Es deckt die Seite ab, der Hinweis dort wäre
-/// nach Ablauf des Toasts nicht mehr bedienbar.
-let private sheetRetries (model: Model) (dispatch: Msg -> unit) =
-    if List.isEmpty model.OpenRetries then
-        Html.none
-    else
-        Html.div [
-            prop.className "flex flex-col gap-2 pb-2"
-            prop.children [ moveRetries model model.OpenRetries dispatch ]
-        ]
-
 /// Die gewählte Kategorie im geladenen Monat, für Sheet und Panel.
 let sheetCategory (model: Model) =
     match model.Selected, model.Month with
     | Some selected, Success month ->
         selectedCategory month selected |> Option.map (fun found -> selected, month, found)
     | _ -> None
-
-/// Offene Verschiebungen auf der Seite. Steht das Sheet offen, trägt es den Hinweis: genau eine Stelle.
-let pageRetries (isPanel: bool) (model: Model) : OpenMoveRetry list =
-    if isPanel || (sheetCategory model).IsNone then model.OpenRetries else []
 
 /// Was das Panel ohne gezeigte Kategorie trägt.
 type EmptyPanel =
@@ -523,7 +441,6 @@ let inspectorSheet
                 Footer = Components.Budget.TargetEditView.sheetFooter model category dispatch }
             (sheetStepper model shown dispatch @ [ pinButton pin category ])
             [ factsheetRow category.Id |> Option.defaultValue Html.none
-              sheetRetries model dispatch
               inspectorTabBar model dispatch ]
             // `-mx-5` hebt den Rand von `.sheet-body` auf, die Zeilen tragen ihn selbst.
             [ Html.div [

@@ -3,8 +3,7 @@ module Tests.BudgetBoundaryTransferTests
 // budgeting-wbvzn, ADR 0117 Punkt 8: ein Übertrag über die Budget-Grenze wirkt im Budget. Ins Konto außerhalb ist er
 // eine Ausgabe in der Kategorie der Buchung (ohne Kategorie „ohne Kategorie“), von außerhalb eine Einnahme nach
 // „Zu verteilen“, zwischen zwei Budget-Konten bleibt er neutral. Reine Fälle auf `Ledger.Domain`, dazu ein Beispiel gegen
-// In-Memory-SQLite bis zu Zu verteilen und der Kontrollsumme. Das Jahr 2063 gehört nur diesen Tests. Alle Zahlen und Namen
-// sind erfunden.
+// In-Memory-SQLite bis zu Zu verteilen. Das Jahr 2063 gehört nur diesen Tests. Alle Zahlen und Namen sind erfunden.
 
 open System
 
@@ -68,16 +67,6 @@ let private seed (payload: EntryObservedInYnabPayload) : EntryId =
     let id = newEntryId ()
     appendAndApply [ observedEvent payload id ] |> run
     id
-
-let private balanceOf (account: LedgerAccount) : decimal =
-    let (LedgerAccountId id) = account.Id
-    Ledger.QueryHandlers.getLedgerAccountBalances ()
-    |> run
-    |> List.tryFind (fun b -> b.AccountId = id)
-    |> Option.map (fun b -> b.Balance.Amount)
-    |> Option.defaultValue 0m
-
-let private milli (amount: decimal) : int64 = int64 (amount * 1000m)
 
 // ============================================
 // Reine Fälle
@@ -168,7 +157,7 @@ let pureTests =
     ]
 
 // ============================================
-// Beispiel gegen das Kassenbuch: Aktivität, Zu verteilen, Kontrollsumme
+// Beispiel gegen das Kassenbuch: Aktivität und Zu verteilen
 // ============================================
 
 [<Tests>]
@@ -176,7 +165,7 @@ let exampleTests =
     // Geteilt: die In-Memory-DB (`TestGroups.InMemoryDb`); Isolation über frische Konto-Ids und das Jahr 2063.
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Budget-Grenze: Beispiel gegen das Kassenbuch (SQLite)" [
-        testCase "Kauf, Verkauf und Übertrag im Budget ergeben Aktivität, Zu verteilen und eine Kontrollsumme ohne Lücke" <| fun () ->
+        testCase "Kauf, Verkauf und Übertrag im Budget ergeben Aktivität und Zu verteilen" <| fun () ->
             initialize ()
             let extra, _ = mirroredAccount InBudget
             let giro, _ = mirroredAccount InBudget
@@ -246,10 +235,6 @@ let exampleTests =
             let marchBalance = stepMonth start inputs
             Expect.equal marchBalance.EndOfMonthToBeBudgeted (BudgetFigure.Computed 1080000L) "Zu verteilen am Monatsende"
             Expect.equal marchBalance.UncategorizedAvailable -50000L "ohne Kategorie im Minus"
-            // Die Budget-Konten: Extra 1000 - 40 - 200 - 50 + 80 - 30 = 760, Giro 30. Das Depot zählt nicht.
-            let budgetBalances = milli (balanceOf extra + balanceOf giro)
-            Expect.equal budgetBalances 790000L "Salden der Budget-Konten"
-            Expect.equal (controlSumGap budgetBalances marchBalance) (BudgetFigure.Computed 0L) "keine Lücke"
 
         // Verifier-Fund in Iteration 2: die Zahlungsempfänger-Anteile (`getPayeeSharesByMonth`, Einnahmen im Report
         // „Einnahmen und Ausgaben“) filterten die Budget-Grenze nicht. Ein Verkauf von außerhalb mit „Inflow: Ready to
@@ -312,11 +297,9 @@ let anchorTotalsTests =
             let port : Server.Budgeting.QueryHandlers.LedgerInputPort =
                 { KnownCategories = fun () -> async { return [] }
                   MonthlyActivity = fun _ _ -> async { return Map.ofList [ inflowId, [ march, eur 1000m ] ] }
-                  EntriesNotInYnab = fun () -> async { return [] }
                   UncategorizedByMonth = fun days -> async { return days |> List.map (fun d -> d, eur 0m) }
                   UncategorizedCountByMonth = fun days -> async { return days |> List.map (fun d -> d, 0) }
                   InflowFromOutsideByMonth = fun days -> async { return days |> List.map (fun d -> d, eur (if d = march then 80m else 0m)) }
-                  BalancesAtMonthEnds = fun _ -> async { return [] }
                   FirstEntryDate = fun () -> async { return Some (utc 2063 3 1) } }
             let totals =
                 Server.Budgeting.QueryHandlers.anchorTotalsWith

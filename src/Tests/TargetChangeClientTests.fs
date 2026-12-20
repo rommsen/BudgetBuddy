@@ -41,7 +41,7 @@ let private trip (goal: decimal) : BudgetCategory =
       Available = eur 0m
       Underfunded = Some (eur 50m)
       Target = Some (targetOf goal)
-      Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverInYnab = None; ActivityInYnab = None }
+      Pause = None; Deactivated = None }
 
 let private holiday : BudgetCategory =
     { trip 20m with Id = holidayId; Name = "Urlaub"; Underfunded = Some (eur 0m) }
@@ -49,7 +49,7 @@ let private holiday : BudgetCategory =
 let private monthWith (month: string) (goal: decimal) : BudgetMonth =
     { Month = month
       ToBeBudgeted = eur 500m
-      ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None
+      MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None
       Groups = [ { Name = "Alltag"; Categories = [ trip goal; holiday ] } ] }
 
 let private frame : BudgetFrame =
@@ -255,7 +255,7 @@ let private flowTests =
             Expect.isFalse (sheetLineAboveSave (refused |> step (SelectInspectorTab MoneyTab)) category) "im Tab Geld nicht"
             Expect.equal (formSaveLine refused.SheetLine.IsSome (formOf refused).Notice) SheetLineAbove "die Absage steht in der Zeile"
             Expect.equal (formSaveLine false (formOf refused).Notice) (RejectionAbove "Target nicht gespeichert: Targets nicht lesbar") "ohne Zeile rot über dem Knopf"
-            let withPauseRefused = { refused with SheetLine = Some { Tone = LineError; Text = "Pause nicht gespeichert: nein"; Retry = None; Undo = None } }
+            let withPauseRefused = { refused with SheetLine = Some { Tone = LineError; Text = "Pause nicht gespeichert: nein"; Undo = None } }
             Expect.equal (formSaveLine withPauseRefused.SheetLine.IsSome (formOf withPauseRefused).Notice) SheetLineAbove "eine Meldung: die jüngere"
             Expect.equal (formSaveLine false (Some TargetChangedMeanwhileNotice)) NothingAbove "inzwischen geändert bleibt gelber Hinweis unter dem Knopf"
             Expect.equal (formSaveLine false None) NothingAbove "ohne Meldung"
@@ -369,7 +369,7 @@ type private Walk = {
 let private monthOfGoals (month: string) (goals: Map<Guid, decimal>) : BudgetMonth =
     { Month = month
       ToBeBudgeted = eur 500m
-      ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None
+      MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None
       Groups = [ { Name = "Alltag"; Categories = [ trip goals[tripId]; { holiday with Target = Some (targetOf goals[holidayId]) } ] } ] }
 
 let private events (walk: Walk) : (string * Walk) list =

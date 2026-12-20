@@ -22,10 +22,10 @@ let private car = Guid.Parse "00000000-0000-0000-0000-0000000c1005"
 
 let private category (id: Guid) (name: string) (activity: decimal) (available: decimal) : BudgetCategory =
     { Id = id; Name = name; Assigned = eur 0m; Activity = eur activity; Available = eur available
-      Underfunded = None; Target = None; Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverInYnab = None; ActivityInYnab = None }
+      Underfunded = None; Target = None; Pause = None; Deactivated = None }
 
 let private month (groups: (string * BudgetCategory list) list) : BudgetMonth =
-    { Month = "2026-11-01"; ToBeBudgeted = eur 0m; ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None; Groups = groups |> List.map (fun (n, cs) -> { Name = n; Categories = cs }) }
+    { Month = "2026-11-01"; ToBeBudgeted = eur 0m; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None; Groups = groups |> List.map (fun (n, cs) -> { Name = n; Categories = cs }) }
 
 let private november =
     month
@@ -588,7 +588,7 @@ let pinErrorRootTests =
             Expect.equal model.Overview.Pins (Success [ food ]) "zurück auf den vorigen Stand"
             Expect.equal
                 model.Budget.SheetLine
-                (Some { Tone = Components.Budget.Types.LineError; Text = "Nicht gespeichert: Datenbank gesperrt"; Retry = None; Undo = None })
+                (Some { Tone = Components.Budget.Types.LineError; Text = "Nicht gespeichert: Datenbank gesperrt"; Undo = None })
                 "in der Zeile"
             Expect.isNone model.Overview.PinError "nicht zusätzlich auf der Übersicht"
             Expect.isEmpty (toastsOf cmd) "kein Toast"
@@ -600,7 +600,7 @@ let pinErrorRootTests =
                     Overview = { start.Overview with Pins = Success [ food ]; PinsConfirmed = [ food ] }
                     Budget =
                         { inspectorOpen start.Budget with
-                            SheetLine = Some { Tone = Components.Budget.Types.LineError; Text = "Nicht gespeichert: x"; Retry = None; Undo = None } } }
+                            SheetLine = Some { Tone = Components.Budget.Types.LineError; Text = "Nicht gespeichert: x"; Undo = None } } }
             let model, _ = State.update (State.TogglePinFromInspector kids) withLine
             Expect.isNone model.Budget.SheetLine "beendet"
 

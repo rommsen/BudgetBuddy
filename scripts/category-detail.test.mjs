@@ -36,13 +36,13 @@ const jumpedEntry = buildEntryFixture(SECOND_ACCOUNT, 77, { Payee: "Sprung m1bce
 const month = {
   Month: "2026-11-01",
   ToBeBudgeted: eur(35.45),
-  CopiedAt: null, ToBeBudgetedInYnab: null, MonthOverspent: null, PreviousMonthOverspent: null, MonthOverspentParts: null, PreviousMonthOverspentParts: null,
+  CopiedAt: null, MonthOverspent: null, PreviousMonthOverspent: null, MonthOverspentParts: null, PreviousMonthOverspentParts: null,
   Groups: [
     {
       Name: "Alltag m1bce",
       Categories: [
-        { Id: CATEGORY, Name: "Lebensmittel m1bce", Assigned: eur(100), Activity: eur(-40), Available: eur(60), Underfunded: null, Target: null, Pause: null, OpenWriteBack: null, CarryoverInYnab: null, ActivityInYnab: eur(-50) },
-        { Id: guid(2), Name: "Urlaub m1bce", Assigned: eur(10), Activity: eur(0), Available: eur(10), Underfunded: null, Target: null, Pause: null, OpenWriteBack: null, CarryoverInYnab: null, ActivityInYnab: null },
+        { Id: CATEGORY, Name: "Lebensmittel m1bce", Assigned: eur(100), Activity: eur(-40), Available: eur(60), Underfunded: null, Target: null, Pause: null },
+        { Id: guid(2), Name: "Urlaub m1bce", Assigned: eur(10), Activity: eur(0), Available: eur(10), Underfunded: null, Target: null, Pause: null },
       ],
     },
   ],
@@ -136,9 +136,6 @@ test("[flow:budget-zur-buchung] Handy: Zeile tippen, Tab Buchungen, Buchung tipp
     assert.match(shareLine, /Split/);
     assert.match(shareLine, /10,00/);
     assert.doesNotMatch(shareLine, /·/);
-
-    // Summe -40, YNAB meldet -50: der Hinweis nennt beide.
-    assert.match(await text(page.locator('[data-testid="detail-deviation"]')), /^Kassenbuch: .*40,00.*, YNAB: .*50,00/);
 
     await page.locator('[data-testid="detail-entry"]').first().click();
     await page.waitForURL(/#\/ledger\/entry\//);

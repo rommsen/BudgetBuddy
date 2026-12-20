@@ -206,7 +206,7 @@ let private outcomeLine (l: ApplyLineResult) =
         ]
     ]
 
-let private doneBody (preview: TargetPreview) (report: ApplyReport) (retryError: string option) =
+let private doneBody (preview: TargetPreview) (report: ApplyReport) =
     let total = report.Lines.Length
     [ Html.div [
           prop.className "flex flex-col gap-2 shrink-0"
@@ -246,9 +246,6 @@ let private doneBody (preview: TargetPreview) (report: ApplyReport) (retryError:
                       ]
                   ]
               | _ -> ()
-              match retryError with
-              | Some message -> ErrorDisplay.cardCompact message None
-              | None -> ()
           ]
       ]
       Html.div [
@@ -313,16 +310,6 @@ let targetsDialog (model: Model) (dispatch: Msg -> unit) =
         ]
     | ApplyDone applied ->
         card [
-            yield! doneBody applied.Sent applied.Report applied.RetryError
-            footer [
-                Button.ghost "Schließen" close
-                if failedCount applied.Report > 0 then
-                    Button.view
-                        { Button.defaultProps with
-                            Text = "Fehlgeschlagene erneut senden"
-                            Variant = Button.Primary
-                            IsBusy = applied.Retrying
-                            IsDisabled = not (canStartMove model)
-                            OnClick = fun () -> dispatch RetryFailed }
-            ]
+            yield! doneBody applied.Sent applied.Report
+            footer [ Button.ghost "Schließen" close ]
         ]

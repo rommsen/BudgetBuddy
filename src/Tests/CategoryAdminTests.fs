@@ -1,8 +1,8 @@
 module CategoryAdminTests
 
-// Kategorien verwalten (budgeting-pscgb, ADR 0088 Punkt 1, budgeting-w6s2a): Encoder und Decoder des YNAB-Clients, die
-// Prüfung gegen BBs Kategorienliste und die Schreibwege mit Fake-Port auf eigener Datenbank. Kein Netz: der Port zählt
-// seine Aufrufe, die Liste und `ledger_categories` liegen in `CategoryLayoutFixture.isolated`.
+// Kategorien verwalten (budgeting-pscgb, ADR 0088 Punkt 1, budgeting-w6s2a, budgeting-tehy1): Encoder und Decoder des
+// YNAB-Clients, die Prüfung gegen BBs Kategorienliste und die Schreibwege auf eigener Datenbank. Die Schreibwege
+// schreiben nur in BB; die Liste und `ledger_categories` liegen in `CategoryLayoutFixture.isolated`.
 
 open System
 open System.Threading
@@ -58,19 +58,7 @@ let private listOf (groups: Server.YnabClient.YnabCategoryGroup list) (extra: CL
 /// Die Prüfsicht der Seite ohne BBs Zustand.
 let private viewOf (list: CL.CategoryList) = checkView emptyCategoryLayout list
 
-/// Ein Fake-Port, der jeden Aufruf mitschreibt. `answer` liefert die Antwort jedes Schreibens.
-type private Probe(answer: unit -> YnabResult<Guid>) =
-    let calls = Collections.Generic.List<string>()
-    member _.Calls = List.ofSeq calls
-    member _.Port : CategoryPort =
-        { CreateCategory = fun groupId name -> async { calls.Add $"create-category {groupId} {name}"; return answer () }
-          UpdateCategory =
-            fun categoryId patch -> async { calls.Add $"patch-category {categoryId} {patch.Name} {patch.GroupId}"; return answer () }
-          CreateGroup = fun name -> async { calls.Add $"create-group {name}"; return answer () }
-          UpdateGroup = fun groupId name -> async { calls.Add $"patch-group {groupId} {name}"; return answer () } }
-
 let private newId = Guid.Parse "33333333-0000-0000-0000-000000000001"
-let private okProbe () = Probe(fun () -> Ok newId)
 let private now = DateTime(2026, 12, 6, 10, 0, 0, DateTimeKind.Utc)
 
 /// Eine eigene Datenbank mit den Gruppen der Seite in BBs Liste.
@@ -102,25 +90,15 @@ let private storedCategory connect (id: Guid) =
     let list = storedList connect
     (list.Groups |> List.collect (fun g -> g.Categories)) @ list.Ungrouped |> List.find (fun c -> c.Id = YnabCategoryId id)
 
-/// Die Seite Kategorien auf `connect` mit festen Settings, `portFor` als YNAB und `ids` als Folge neuer Ids.
-let private apiWith
-    (settings: (string * string) list)
-    (port: CategoryPort)
-    (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection)
-    (ids: Guid list)
-    =
-    let known = Map.ofList settings
+/// Die Seite Kategorien auf `connect` mit `ids` als Folge neuer Ids.
+let private apiWith (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection) (ids: Guid list) =
     let pending = Collections.Generic.Queue<Guid>(ids)
     Server.Api.categoryApiWith
-        (fun key -> async { return known |> Map.tryFind key })
-        (fun _ _ -> port)
         connect
         { LoadMonthlyActivity = (fun _ _ -> async { return Map.empty }); LoadFirstEntryDate = (fun () -> async { return None }) }
         (fun () -> pending.Dequeue())
         (fun () -> now)
         TimeZoneInfo.Utc
-
-let private configured = [ "ynab_token", "eingerichtet"; "ynab_default_budget_id", "budget" ]
 
 [<Tests>]
 let encoderTests =
@@ -268,7 +246,8 @@ let validationTests =
                 (Error [ UnknownGroupText ])
                 "die interne Gruppe ist nicht änderbar"
 
-        testCase "nicht änderbar gilt wie unbekannt: interne Kategorie, Kreditkarten-Gruppe, ausgeblendete Kategorie" <| fun () ->
+        // budgeting-tehy1: das Merkmal „ausgeblendet“ aus YNAB zählt nicht mehr, eine solche Kategorie ist änderbar.
+        testCase "nicht änderbar gilt wie unbekannt: interne Kategorie, Kreditkarten-Gruppe; eine in YNAB ausgeblendete ist änderbar" <| fun () ->
             let internalGroup, cards = Guid.NewGuid(), Guid.NewGuid()
             let rta, visa, hiddenOne = Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()
             let list =
@@ -283,7 +262,10 @@ let validationTests =
             Expect.equal (check { CategoryId = Some rta; Name = "Geld"; GroupId = alltag }) (Error [ UnknownCategoryText ]) "interne Kategorie"
             Expect.equal (check { CategoryId = None; Name = "Karte"; GroupId = cards }) (Error [ UnknownGroupText ]) "Kreditkarten als Ziel"
             Expect.equal (check { CategoryId = Some visa; Name = "Visa"; GroupId = cards }) (Error [ UnknownCategoryAndGroupText ]) "Kreditkarte selbst"
-            Expect.equal (check { CategoryId = Some hiddenOne; Name = "Neu"; GroupId = alltag }) (Error [ UnknownCategoryText ]) "ausgeblendete Kategorie"
+            Expect.equal
+                (check { CategoryId = Some hiddenOne; Name = "Neu"; GroupId = alltag })
+                (Ok (PatchCategory (hiddenOne, Some "Neu", None)))
+                "in YNAB ausgeblendete Kategorie"
 
         testCase "mehrere Gründe einer Anfrage kommen zusammen" <| fun () ->
             Expect.equal
@@ -301,13 +283,11 @@ let private message (result: Result<'a, string>) : string =
 [<Tests>]
 let handlerTests =
     testList "Kategorien verwalten: Schreibwege in BBs Kategorienliste" [
-        testCase "mit YNAB-Ziel steht eine neue Kategorie mit YNABs Id am Ende ihrer Gruppe in Liste und ledger_categories" <| fun () ->
+        testCase "eine neue Kategorie steht mit BBs Id am Ende ihrer Gruppe in Liste, ledger_categories und auf der Seite" <| fun () ->
             let anchor, connect = filledDb ()
             use _ = anchor
-            let probe = okProbe ()
-            let api = apiWith configured probe.Port connect []
-            Expect.equal (api.saveCategory { CategoryId = None; Name = " Haustier "; GroupId = kinder } |> run) (Ok newId) "Id aus YNAB"
-            Expect.equal probe.Calls [ $"create-category {kinder} Haustier" ] "genau ein Aufruf, kein Lesen"
+            let api = apiWith connect [ newId ]
+            Expect.equal (api.saveCategory { CategoryId = None; Name = " Haustier "; GroupId = kinder } |> run) (Ok newId) "Id von BB"
             Expect.equal
                 (storedCategory connect newId)
                 (listedCategory kinder 1 newId "Haustier")
@@ -318,58 +298,26 @@ let handlerTests =
                 Expect.equal
                     ((groups |> List.find (fun g -> g.Id = kinder)).Categories |> List.map (fun c -> c.Name))
                     [ "Kinderkram"; "Haustier" ]
-                    "die Seite zeigt sie ohne Spiegel-Lauf"
+                    "die Seite zeigt sie sofort"
             | Error message -> failtest message
 
-        testCase "mit YNAB-Ziel und scheiterndem YNAB bleiben Liste und ledger_categories unverändert, die Meldung ist YNABs" <| fun () ->
+        testCase "Kategorie und Gruppe bekommen eine Guid von BB und stehen am Ende" <| fun () ->
             let anchor, connect = filledDb ()
             use _ = anchor
-            let probe = Probe(fun () -> Error (RateLimitExceeded 60))
-            let api = apiWith configured probe.Port connect []
-            let listBefore, ledgerBefore = storedList connect, ledgerRows connect
-            let attempts =
-                [ "anlegen", api.saveCategory { CategoryId = None; Name = "Haustier"; GroupId = kinder }
-                  "umbenennen", api.saveCategory { CategoryId = Some drogerie; Name = "Bad"; GroupId = alltag }
-                  "verschieben", api.saveCategory { CategoryId = Some drogerie; Name = "Drogerie"; GroupId = kinder }
-                  "Gruppe anlegen", api.saveCategoryGroup { GroupId = None; Name = "Freizeit" }
-                  "Gruppe umbenennen", api.saveCategoryGroup { GroupId = Some kinder; Name = "Familie" } ]
-            for label, attempt in attempts do
-                Expect.equal (attempt |> run) (Error "Rate-Limit (HTTP 429), erneut in 60 Sekunden") label
-            Expect.equal probe.Calls.Length 5 "jeder Versuch ging zu YNAB"
-            Expect.equal (storedList connect) listBefore "Liste unverändert"
-            Expect.equal (ledgerRows connect) ledgerBefore "ledger_categories unverändert"
+            let category, group = Guid.NewGuid(), Guid.NewGuid()
+            let api = apiWith connect [ category; group ]
+            Expect.equal (api.saveCategory { CategoryId = None; Name = "Haustier"; GroupId = alltag } |> run) (Ok category) "Kategorie"
+            Expect.equal (api.saveCategoryGroup { GroupId = None; Name = "Freizeit" } |> run) (Ok group) "Gruppe"
+            Expect.equal (storedCategory connect category) (listedCategory alltag 2 category "Haustier") "am Ende von Alltag"
+            Expect.equal (ledgerRowOf connect category) (Some (category, "Haustier", "Alltag")) "Kassenbuch"
+            Expect.equal (storedList connect).Groups.[2].Group (listedGroup group "Freizeit" 2) "die neue Gruppe am Ende der Gruppen"
 
-        testCase "ohne YNAB-Ziel bekommen Kategorie und Gruppe eine Guid von BB, stehen am Ende, YNAB wird nicht gerufen" <| fun () ->
-            for label, settings in
-                [ "ohne Einstellungen", []
-                  "Token leer", [ "ynab_token", " "; "ynab_default_budget_id", "budget" ]
-                  "Budget leer", [ "ynab_token", "eingerichtet"; "ynab_default_budget_id", " " ]
-                  "ohne Budget", [ "ynab_token", "eingerichtet" ]
-                  // ynab-sync-t62zr: mit dem Schalter „ohne YNAB“ zählen Token und Budget nicht (`Categories.ynabTarget`).
-                  "ohne YNAB", configured @ [ Server.YnabTarget.WithoutYnabSettingKey, "2027-01-20T08:00:00Z" ] ] do
-                let anchor, connect = filledDb ()
-                use _ = anchor
-                let probe = okProbe ()
-                let category, group = Guid.NewGuid(), Guid.NewGuid()
-                let api = apiWith settings probe.Port connect [ category; group ]
-                Expect.equal (api.saveCategory { CategoryId = None; Name = "Haustier"; GroupId = alltag } |> run) (Ok category) $"{label}: Kategorie"
-                Expect.equal (api.saveCategoryGroup { GroupId = None; Name = "Freizeit" } |> run) (Ok group) $"{label}: Gruppe"
-                Expect.isEmpty probe.Calls $"{label}: kein YNAB-Aufruf"
-                Expect.equal (storedCategory connect category) (listedCategory alltag 2 category "Haustier") $"{label}: am Ende von Alltag"
-                Expect.equal (ledgerRowOf connect category) (Some (category, "Haustier", "Alltag")) $"{label}: Kassenbuch"
-                Expect.equal
-                    (storedList connect).Groups.[2].Group
-                    (listedGroup group "Freizeit" 2)
-                    $"{label}: die neue Gruppe am Ende der Gruppen"
-
-        testCase "ohne YNAB-Ziel tragen Liste und ledger_categories nach Umbenennen und Verschieben den neuen Stand" <| fun () ->
+        testCase "Liste und ledger_categories tragen nach Umbenennen und Verschieben den neuen Stand" <| fun () ->
             let anchor, connect = filledDb ()
             use _ = anchor
-            let probe = okProbe ()
-            let api = apiWith [] probe.Port connect []
+            let api = apiWith connect []
             Expect.equal (api.saveCategory { CategoryId = Some lebensmittel; Name = "Essen"; GroupId = alltag } |> run) (Ok lebensmittel) "umbenannt"
             Expect.equal (api.saveCategory { CategoryId = Some drogerie; Name = "Bad"; GroupId = kinder } |> run) (Ok drogerie) "umbenannt und verschoben"
-            Expect.isEmpty probe.Calls "kein YNAB-Aufruf"
             Expect.equal (storedCategory connect lebensmittel) (listedCategory alltag 0 lebensmittel "Essen") "Name neu, Stelle bleibt"
             Expect.equal (storedCategory connect drogerie) (listedCategory kinder 1 drogerie "Bad") "am Ende der neuen Gruppe"
             Expect.equal (ledgerRowOf connect lebensmittel) (Some (lebensmittel, "Essen", "Alltag")) "Name im Kassenbuch"
@@ -378,10 +326,8 @@ let handlerTests =
         testCase "eine umbenannte Gruppe zieht den Gruppennamen aller ihrer Kategorien in ledger_categories nach" <| fun () ->
             let anchor, connect = filledDb ()
             use _ = anchor
-            let probe = okProbe ()
-            let api = apiWith configured probe.Port connect []
-            Expect.equal (api.saveCategoryGroup { GroupId = Some alltag; Name = "Haushalt" } |> run) (Ok newId) "umbenannt"
-            Expect.equal probe.Calls [ $"patch-group {alltag} Haushalt" ] "ein Aufruf zu YNAB"
+            let api = apiWith connect []
+            Expect.equal (api.saveCategoryGroup { GroupId = Some alltag; Name = "Haushalt" } |> run) (Ok alltag) "umbenannt"
             Expect.equal (storedList connect).Groups.[0].Group (listedGroup alltag "Haushalt" 0) "Name in der Liste, Stelle bleibt"
             Expect.equal
                 (ledgerRows connect |> List.filter (fun (_, _, group) -> group = "Haushalt") |> List.map (fun (id, _, _) -> id) |> List.sort)
@@ -389,18 +335,16 @@ let handlerTests =
                 "beide Kategorien mit neuem Gruppennamen"
             Expect.equal (ledgerRowOf connect kinderkram) None "Kategorien anderer Gruppen unberührt"
 
-        testCase "nichts geändert: kein Aufruf, nichts geschrieben" <| fun () ->
+        testCase "nichts geändert: nichts geschrieben" <| fun () ->
             let anchor, connect = filledDb ()
             use _ = anchor
-            let probe = okProbe ()
-            let api = apiWith configured probe.Port connect []
+            let api = apiWith connect []
             Expect.equal (api.saveCategory { CategoryId = Some drogerie; Name = "Drogerie"; GroupId = alltag } |> run) (Ok drogerie) "Kategorie"
             Expect.equal (api.saveCategoryGroup { GroupId = Some kinder; Name = "Kinder" } |> run) (Ok kinder) "Gruppe"
-            Expect.isEmpty probe.Calls "kein YNAB"
             Expect.isEmpty (ledgerRows connect) "nichts geschrieben"
 
-        // budgeting-w6s2a: BB prüft gegen seine Liste, bevor YNAB gefragt wird; ein in YNAB ausgeblendeter Name sperrt.
-        testCase "BB lehnt doppelte Namen, leere und zu lange Namen, deaktivierte Ziele und nicht änderbare Kategorien ohne YNAB-Aufruf ab" <| fun () ->
+        // budgeting-w6s2a: BB prüft gegen seine Liste; ein in YNAB ausgeblendeter Name sperrt.
+        testCase "BB lehnt doppelte Namen, leere und zu lange Namen, deaktivierte Ziele und nicht änderbare Kategorien ab und schreibt nichts" <| fun () ->
             let anchor, connect = filledDb ()
             use _ = anchor
             let urlaub, alt, rta, internalGroup, cards = Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()
@@ -415,8 +359,7 @@ let handlerTests =
                        { listedCategory kinder 2 alt "Alt" with DeletedInYnab = true }
                        { listedCategory internalGroup 0 rta "Inflow: Ready to Assign" with Kind = CL.ReadyToAssign } ])
                 Budgeting.Persistence.setCategoryGroupActiveOn conn kinder false now
-            let probe = okProbe ()
-            let api = apiWith configured probe.Port connect []
+            let api = apiWith connect [ newId ]
             let listBefore = storedList connect
             let cases =
                 [ api.saveCategory { CategoryId = None; Name = "urlaub"; GroupId = alltag }, "In der Gruppe Alltag gibt es schon eine Kategorie urlaub."
@@ -431,13 +374,12 @@ let handlerTests =
                   api.saveCategory { CategoryId = None; Name = ""; GroupId = cards }, $"{CategoryNameMissingText} {UnknownGroupText}" ]
             for attempt, expected in cases do
                 Expect.equal (attempt |> run) (Error expected) expected
-            Expect.isEmpty probe.Calls "kein YNAB-Aufruf"
             Expect.equal (storedList connect) listBefore "nichts geschrieben"
             // Derselbe Name in einer anderen Gruppe ist erlaubt.
             Expect.equal (api.saveCategory { CategoryId = None; Name = "Alt"; GroupId = alltag } |> run) (Ok newId) "in einer anderen Gruppe erlaubt"
 
-        // budgeting-w6s2a: gelingt YNAB, scheitert aber das lokale Schreiben, meldet BB es ohne Text der Ausnahme.
-        testCase "ein Wurf beim Schreiben der Liste nach gelungenem YNAB-Aufruf kommt als Satz ohne Text der Ausnahme" <| fun () ->
+        // budgeting-w6s2a: scheitert das Schreiben der Liste, meldet BB es ohne Text der Ausnahme.
+        testCase "ein Wurf beim Schreiben der Liste kommt als Satz ohne Text der Ausnahme" <| fun () ->
             let anchor, connect = filledDb ()
             use _ = anchor
             Dapper.SqlMapper.Execute(
@@ -446,19 +388,16 @@ let handlerTests =
                  CREATE TRIGGER no_list_insert BEFORE INSERT ON budget_category_list_categories BEGIN SELECT RAISE(ABORT, 'Geheimer Grund'); END")
             |> ignore
             let ledgerBefore = ledgerRows connect
-            let probe = okProbe ()
-            let withYnab = apiWith configured probe.Port connect [ Guid.NewGuid() ]
-            let created = withYnab.saveCategory { CategoryId = None; Name = "Haustier"; GroupId = kinder } |> run
-            Expect.equal created (Error "In YNAB gespeichert, in BB noch nicht sichtbar. Der nächste Spiegel-Lauf zieht es nach.") "der Satz"
+            let api = apiWith connect [ Guid.NewGuid() ]
+            let created = api.saveCategory { CategoryId = None; Name = "Haustier"; GroupId = kinder } |> run
+            Expect.equal created (Error CategoryListNotSavedText) "der Satz beim Anlegen"
             Expect.isFalse ((message created).Contains "Geheimer") "kein Text der Ausnahme"
-            Expect.equal probe.Calls.Length 1 "YNAB hat angenommen"
-            let alone = apiWith [] probe.Port connect [ Guid.NewGuid() ]
-            Expect.equal (alone.saveCategory { CategoryId = Some drogerie; Name = "Bad"; GroupId = alltag } |> run) (Error "BB konnte die Kategorienliste nicht schreiben. Noch einmal speichern.") "ohne YNAB-Ziel"
+            Expect.equal (api.saveCategory { CategoryId = Some drogerie; Name = "Bad"; GroupId = alltag } |> run) (Error CategoryListNotSavedText) "der Satz beim Umbenennen"
             Expect.equal (ledgerRows connect) ledgerBefore "ledger_categories unverändert"
 
         // Review budgeting-w6s2a: Liste und `ledger_categories` gehen in einer Transaktion. Scheitert erst das zweite
         // Schreiben, bleibt auch die schon geschriebene Liste unverändert.
-        testCase "scheitert ledger_categories nach gelungenem YNAB-Aufruf, bleibt auch BBs Liste unverändert" <| fun () ->
+        testCase "scheitert ledger_categories, bleibt auch BBs Liste unverändert" <| fun () ->
             let anchor, connect = filledDb ()
             use _ = anchor
             Dapper.SqlMapper.Execute(
@@ -466,19 +405,18 @@ let handlerTests =
                 "CREATE TRIGGER no_ledger_write BEFORE UPDATE ON ledger_categories BEGIN SELECT RAISE(ABORT, 'Geheimer Grund'); END;
                  CREATE TRIGGER no_ledger_insert BEFORE INSERT ON ledger_categories BEGIN SELECT RAISE(ABORT, 'Geheimer Grund'); END")
             |> ignore
-            let probe = okProbe ()
-            let api = apiWith configured probe.Port connect []
-            let savedOnlyInYnab = Error "In YNAB gespeichert, in BB noch nicht sichtbar. Der nächste Spiegel-Lauf zieht es nach."
-            Expect.equal (api.saveCategory { CategoryId = None; Name = "Haustier"; GroupId = kinder } |> run) savedOnlyInYnab "anlegen"
-            Expect.equal (api.saveCategory { CategoryId = Some drogerie; Name = "Bad"; GroupId = alltag } |> run) savedOnlyInYnab "umbenennen"
-            Expect.equal probe.Calls.Length 2 "YNAB hat beide angenommen"
+            let api = apiWith connect [ newId ]
+            let notSaved = Error CategoryListNotSavedText
+            Expect.equal (api.saveCategory { CategoryId = None; Name = "Haustier"; GroupId = kinder } |> run) notSaved "anlegen"
+            Expect.equal (api.saveCategory { CategoryId = Some drogerie; Name = "Bad"; GroupId = alltag } |> run) notSaved "umbenennen"
             Expect.equal
                 ((storedList connect).Groups |> List.map (fun g -> g.Group.Name, g.Categories |> List.map (fun c -> c.Name)))
                 [ "Alltag", [ "Lebensmittel"; "Drogerie" ]; "Kinder", [ "Kinderkram" ] ]
                 "keine neue Kategorie, kein neuer Name in der Liste"
 
         // Review budgeting-w6s2a: ohne Sperre bestanden zwei gleichzeitige Anlagen desselben Namens in derselben Gruppe
-        // beide die Prüfung (Doppelklick auf „Speichern“), beide gingen zu YNAB und standen an derselben Stelle der Liste.
+        // beide die Prüfung (Doppelklick auf „Speichern“) und standen an derselben Stelle der Liste. Der erste Befehl hält
+        // hier beim Vergeben der Id an, also nach der Prüfung und vor dem Schreiben.
         testCase "zwei gleichzeitige Anlagen desselben Namens in derselben Gruppe: eine entsteht, die zweite wird abgelehnt" <| fun () ->
             let anchor, connect = filledDb ()
             use _ = anchor
@@ -486,23 +424,18 @@ let handlerTests =
             let release = TaskCompletionSource<unit>(TaskCreationOptions.RunContinuationsAsynchronously)
             let calls = ref 0
             let first, second = Guid.NewGuid(), Guid.NewGuid()
-            let port =
-                { (okProbe ()).Port with
-                    CreateCategory =
-                        fun _ _ ->
-                            async {
-                                if Interlocked.Increment(&calls.contents) = 1 then
-                                    entered.SetResult()
-                                    do! release.Task |> Async.AwaitTask
-                                    return Ok first
-                                else
-                                    return Ok second
-                            } }
+            let nextId () =
+                if Interlocked.Increment(&calls.contents) = 1 then
+                    entered.SetResult()
+                    release.Task.Wait()
+                    first
+                else
+                    second
             let save () =
-                saveCategory connect (Some port) (fun () -> failwith "keine eigene Id") now { CategoryId = None; Name = "Haustier"; GroupId = kinder }
+                saveCategory connect nextId now { CategoryId = None; Name = "Haustier"; GroupId = kinder }
                 |> Async.StartAsTask
             let one = save ()
-            Expect.isTrue (entered.Task.Wait(TimeSpan.FromSeconds 10.)) "der erste Befehl ist bei YNAB"
+            Expect.isTrue (entered.Task.Wait(TimeSpan.FromSeconds 10.)) "der erste Befehl vergibt gerade seine Id"
             let two = save ()
             // Auf eine Bedingung warten: der zweite Befehl steht an der Sperre oder ist (ohne Sperre) schon durch.
             Expect.isTrue
@@ -511,64 +444,35 @@ let handlerTests =
             release.SetResult()
             Expect.equal one.Result (Ok first) "die erste Anlage"
             Expect.equal two.Result (Error (RefusedByBb "In der Gruppe Kinder gibt es schon eine Kategorie Haustier.")) "die zweite abgelehnt"
-            Expect.equal calls.Value 1 "YNAB einmal gerufen"
+            Expect.equal calls.Value 1 "nur eine Id vergeben"
             let inKinder = (storedList connect).Groups |> List.find (fun g -> g.Group.Id = kinder)
             Expect.equal
                 (inKinder.Categories |> List.map (fun c -> c.Name, c.Position))
                 [ "Kinderkram", 0; "Haustier", 1 ]
                 "genau eine Haustier am Ende von Kinder"
 
-        testCase "nach einem Wurf von YNAB ist die Sperre wieder frei und der nächste Befehl läuft durch" <| fun () ->
+        testCase "nach einem Wurf im Befehl ist die Sperre wieder frei und der nächste Befehl läuft durch" <| fun () ->
             let anchor, connect = filledDb ()
             use _ = anchor
-            let throwing = { (okProbe ()).Port with CreateCategory = fun _ _ -> async { return failwith "YNAB weg" } }
-            let save port =
-                saveCategory connect (Some port) (fun () -> failwith "keine eigene Id") now { CategoryId = None; Name = "Haustier"; GroupId = kinder }
+            let save (nextId: unit -> Guid) =
+                saveCategory connect nextId now { CategoryId = None; Name = "Haustier"; GroupId = kinder }
                 |> Async.StartAsTask
-            Expect.throws (fun () -> (save throwing).Wait()) "der Wurf kommt durch"
-            let next = save (okProbe ()).Port
+            Expect.throws (fun () -> (save (fun () -> failwith "Id-Quelle weg")).Wait()) "der Wurf kommt durch"
+            let next = save (fun () -> newId)
             Expect.isTrue (next.Wait(TimeSpan.FromSeconds 10.)) "der nächste Befehl wartet nicht ewig"
             Expect.equal next.Result (Ok newId) "angelegt"
-
-        // budgeting-w6s2a: was der Befehl mit YNAB-Ziel schreibt, ist das, was der nächste Spiegel-Lauf von YNAB bekommt.
-        testCase "nach Anlegen, Umbenennen und Verschieben mit YNAB-Ziel meldet der Schattenvergleich des nächsten Spiegel-Laufs keine Abweichung" <| fun () ->
-            let anchor, connect = filledDb ()
-            use _ = anchor
-            let probe = Probe(fun () -> Ok newId)
-            let api = apiWith configured probe.Port connect []
-            api.saveCategory { CategoryId = None; Name = "Haustier"; GroupId = kinder } |> run |> ignore
-            api.saveCategory { CategoryId = Some lebensmittel; Name = "Essen"; GroupId = alltag } |> run |> ignore
-            api.saveCategory { CategoryId = Some drogerie; Name = "Drogerie"; GroupId = kinder } |> run |> ignore
-            api.saveCategoryGroup { GroupId = Some kinder; Name = "Familie" } |> run |> ignore
-            Expect.equal probe.Calls.Length 4 "vier Aufrufe zu YNAB"
-            let entry (id: Guid) (name: string) : Server.YnabClient.YnabListedCategoryEntry =
-                { Id = id; Name = name; Hidden = false; Deleted = false; Internal = false }
-            // YNABs Stand nach den Aufrufen: neue und verschobene Kategorien am Ende ihrer Gruppe.
-            let ynabAfter : Server.YnabClient.YnabListedGroup list =
-                [ { Id = alltag; Name = "Alltag"; Hidden = false; Deleted = false; Categories = [ entry lebensmittel "Essen" ] }
-                  { Id = kinder
-                    Name = "Familie"
-                    Hidden = false
-                    Deleted = false
-                    Categories = [ entry kinderkram "Kinderkram"; entry newId "Haustier"; entry drogerie "Drogerie" ] } ]
-            let recorded = Collections.Generic.List<CL.CategoryListComparison>()
-            let port = { CL.portWith connect with Record = (fun _ rows -> async { recorded.AddRange rows }); Log = ignore }
-            let mirror = CL.prepareMirrorWith port now |> run
-            mirror ynabAfter |> run
-            Expect.isEmpty (List.ofSeq recorded) "keine Abweichung, auch keine in der Reihenfolge"
     ]
 
 [<Tests>]
 let apiTests =
     testList "Kategorien verwalten: Endpoint" [
-        // budgeting-h5n8x: die Seite liest BBs Kategorienliste, ohne Settings und ohne YNAB, mit denselben Filtern wie
-        // früher YNABs Antwort und BBs Zustand und Reihenfolge.
-        testCase "ohne Token und mit scheiterndem YNAB zeigt die Seite die Gruppen aus BBs Liste mit BBs Zustand und Reihenfolge" <| fun () ->
+        // budgeting-h5n8x: die Seite liest BBs Kategorienliste mit BBs Zustand und Reihenfolge. Seit budgeting-tehy1
+        // zeigt sie auch in YNAB ausgeblendete Gruppen und Kategorien.
+        testCase "die Seite zeigt die Gruppen aus BBs Liste mit BBs Zustand und Reihenfolge, auch in YNAB ausgeblendete" <| fun () ->
             let anchor, connect = CategoryLayoutFixture.isolated ()
             use _ = anchor
-            let failing = Probe(fun () -> failwith "kein Schreiben")
             let internalGroup, creditCards, hiddenGroup, deletedGroup = Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()
-            let hidden, deleted, rta, visa = Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()
+            let hidden, deleted, rta, visa, inHiddenGroup = Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()
             do
                 use conn = connect ()
                 CL.upsertOn
@@ -586,27 +490,31 @@ let apiTests =
                        { listedCategory alltag 3 deleted "Gelöscht" with DeletedInYnab = true }
                        listedCategory kinder 0 kinderkram "Kinderkram"
                        listedCategory creditCards 0 visa "Visa"
-                       listedCategory hiddenGroup 0 (Guid.NewGuid()) "In ausgeblendeter Gruppe"
+                       listedCategory hiddenGroup 0 inHiddenGroup "In ausgeblendeter Gruppe"
                        listedCategory deletedGroup 0 (Guid.NewGuid()) "In gelöschter Gruppe" ])
                 Budgeting.Persistence.saveCategoryOrderOn conn alltag [ drogerie; lebensmittel ] DateTime.UtcNow
                 Budgeting.Persistence.setCategoryActiveOn conn kinderkram false DateTime.UtcNow
-            let api = apiWith [] failing.Port connect []
+            let api = apiWith connect []
             Expect.equal
                 (api.getCategoryGroups () |> run)
                 (Ok
                     [ { Id = alltag
                         Name = "Alltag"
                         Active = true
-                        Categories = [ { Id = drogerie; Name = "Drogerie"; Active = true }; { Id = lebensmittel; Name = "Lebensmittel"; Active = true } ] }
-                      { Id = kinder; Name = "Kinder"; Active = true; Categories = [ { Id = kinderkram; Name = "Kinderkram"; Active = false } ] } ])
-                "Alltag in BBs Reihenfolge, Kinderkram deaktiviert, alles andere fehlt"
-            Expect.isEmpty failing.Calls "YNAB nicht gefragt"
+                        Categories =
+                          [ { Id = drogerie; Name = "Drogerie"; Active = true }
+                            { Id = lebensmittel; Name = "Lebensmittel"; Active = true }
+                            { Id = hidden; Name = "Ausgeblendet"; Active = true } ] }
+                      { Id = kinder; Name = "Kinder"; Active = true; Categories = [ { Id = kinderkram; Name = "Kinderkram"; Active = false } ] }
+                      { Id = hiddenGroup
+                        Name = "Ausgeblendete Gruppe"
+                        Active = true
+                        Categories = [ { Id = inHiddenGroup; Name = "In ausgeblendeter Gruppe"; Active = true } ] } ])
+                "Alltag in BBs Reihenfolge, Kinderkram deaktiviert, ausgeblendete dabei, intern, Kreditkarten und gelöschte fehlen"
 
-        testCase "die Seite ohne lesbare Liste: Satz statt Ausnahme, ohne Settings" <| fun () ->
+        testCase "die Seite ohne lesbare Liste: Satz statt Ausnahme" <| fun () ->
             let api =
                 Server.Api.categoryApiWith
-                    (fun _ -> failwith "Settings nicht fragen")
-                    (fun _ _ -> failwith "kein Port")
                     (fun () -> failwith "keine Datenbank")
                     { LoadMonthlyActivity = (fun _ _ -> failwith "kein Kassenbuch"); LoadFirstEntryDate = (fun () -> failwith "kein Kassenbuch") }
                     (fun () -> failwith "keine Id")
@@ -622,11 +530,11 @@ let private layoutRows (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection)
 
 let private eur (amount: decimal) : Money = { Amount = amount; Currency = "EUR" }
 
-/// Ein Monat in YNAB, wie ihn das Beobachten speichert: Drogerie mit `drogerieAvailable` verfügbar, der Rest leer.
-let private observedMonth (month: string) (drogerieAvailable: decimal) : YnabMonth =
+/// Ein gespeicherter Stand des Monats: Drogerie mit `drogerieAvailable` Vortrag und damit verfügbar, der Rest leer.
+let private storedMonth (month: string) (drogerieAvailable: decimal) : YnabMonth =
     let category (id: Guid) (name: string) (groupId: Guid) (group: string) (available: decimal) : YnabMonthCategory =
         { Id = id; Name = name; GroupName = group; GroupId = Some groupId
-          Assigned = eur available; Activity = eur 0m; Available = eur available
+          Assigned = eur 0m; Activity = eur 0m; Available = eur available
           Target = None; Hidden = false; Deleted = false; Internal = false }
     { Month = month
       ToBeBudgeted = eur 0m
@@ -635,16 +543,16 @@ let private observedMonth (month: string) (drogerieAvailable: decimal) : YnabMon
           category drogerie "Drogerie" alltag "Alltag" drogerieAvailable
           category kinderkram "Kinderkram" kinder "Kinder" 0m ] }
 
-/// Hält den Stand eines Monats in BB fest, wie die Budget-Seite beim Öffnen (`observeMonthWith`).
-let private observe (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection) (month: YnabMonth) =
-    let ynab : Server.Budgeting.CommandHandlers.YnabPort =
-        { FetchMonth = fun _ -> async { return Ok month }
-          SetAssigned = fun _ _ _ -> failwith "kein Schreiben"
-          WriteGoal = fun _ _ -> failwith "kein Schreiben"
-          FetchCategoryGoals = fun () -> async { return Ok [] } }
-    match Server.Budgeting.CommandHandlers.observeMonthWith connect ynab now month.Month |> run with
-    | Ok _ -> ()
-    | Error e -> failtest $"Beobachten erwartet: {e}"
+/// Hält `month` als gespeicherten Stand auf der Datenbank hinter `connect` fest, ohne Ereignis.
+let private holdStand (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection) (month: YnabMonth) =
+    use conn = connect ()
+    if conn.State <> Data.ConnectionState.Open then conn.Open()
+    use tx = conn.BeginTransaction()
+    Budgeting.Persistence.writeYnabMonthSnapshotOn
+        conn
+        tx
+        { Raw = month; FetchedAt = now; Validity = Server.Budgeting.Domain.SnapshotValidity.Current }
+    tx.Commit()
 
 [<Tests>]
 let activeTests =
@@ -654,17 +562,16 @@ let activeTests =
         testCase "eine Kategorie, die nicht änderbar in BBs Liste steht, wird nicht deaktiviert und nichts gespeichert" <| fun () ->
             let anchor, connect = filledDb ()
             use _ = anchor
-            let rta, hidden = Guid.NewGuid(), Guid.NewGuid()
+            let rta = Guid.NewGuid()
             do
                 use conn = connect ()
                 CL.upsertOn
                     conn
                     ([ listedGroup (Guid.NewGuid()) "Internal Master Category" 2 ],
-                     [ { listedCategory alltag 3 rta "Inflow: Ready to Assign" with Kind = CL.ReadyToAssign }
-                       { listedCategory alltag 4 hidden "Alt" with HiddenInYnab = true } ])
+                     [ { listedCategory alltag 3 rta "Inflow: Ready to Assign" with Kind = CL.ReadyToAssign } ])
             let figuresAsked = ref 0
             let figures () = async { figuresAsked.Value <- figuresAsked.Value + 1; return None }
-            for id in [ Guid.NewGuid(); rta; hidden ] do
+            for id in [ Guid.NewGuid(); rta ] do
                 Expect.equal
                     (setCategoryActiveWith connect figures "2026-12-01" now { CategoryId = id; Active = false } |> run)
                     (Error (RefusedByBb "Kategorie nicht gefunden."))
@@ -680,16 +587,15 @@ let activeTests =
             Expect.equal result (Ok ()) "aktiviert"
     ]
 
-// budgeting-w6s2a: Deaktivieren liest Verfügbar aus dem gespeicherten Stand des laufenden Monats als BBs Zahl, nicht aus YNAB.
+// budgeting-w6s2a: Deaktivieren liest Verfügbar aus dem gespeicherten Stand des laufenden Monats als BBs Zahl.
 [<Tests>]
 let storedStateTests =
     testList "Kategorien verwalten: Deaktivieren aus dem gespeicherten Stand" [
-        testCase "mit gespeichertem Stand und scheiterndem YNAB: 0 verfügbar geht, Verfügbares lehnt mit Betrag ab, auch für die Gruppe" <| fun () ->
+        testCase "mit gespeichertem Stand: 0 verfügbar geht, Verfügbares lehnt mit Betrag ab, auch für die Gruppe" <| fun () ->
             let anchor, connect = filledDb ()
             use _ = anchor
-            observe connect (observedMonth "2026-12-01" 30m)
-            let failing = Probe(fun () -> Error (YnabError.NetworkError "YNAB nicht erreichbar"))
-            let api = apiWith configured failing.Port connect []
+            holdStand connect (storedMonth "2026-12-01" 30m)
+            let api = apiWith connect []
             Expect.equal (api.setCategoryActive { CategoryId = lebensmittel; Active = false } |> run) (Ok ()) "Lebensmittel ohne Geld"
             Expect.equal
                 (api.setCategoryActive { CategoryId = drogerie; Active = false } |> run)
@@ -700,7 +606,6 @@ let storedStateTests =
                 (Error "Drogerie hat noch 30,00 €. Erst verschieben, dann deaktivieren.")
                 "Gruppe mit Drogerie"
             Expect.equal (api.setCategoryGroupActive { GroupId = kinder; Active = false } |> run) (Ok ()) "Gruppe ohne Geld"
-            Expect.isEmpty failing.Calls "kein YNAB-Aufruf"
             match Budgeting.Persistence.loadCategoryLayoutWith connect |> run with
             | Ok layout ->
                 Expect.equal layout.Deactivated (Set.ofList [ lebensmittel ]) "nur Lebensmittel"
@@ -710,8 +615,8 @@ let storedStateTests =
         testCase "eine heute angelegte Kategorie fehlt im Stand und hat Verfügbar 0" <| fun () ->
             let anchor, connect = filledDb ()
             use _ = anchor
-            observe connect (observedMonth "2026-12-01" 30m)
-            let api = apiWith [] (okProbe ()).Port connect [ newId ]
+            holdStand connect (storedMonth "2026-12-01" 30m)
+            let api = apiWith connect [ newId ]
             Expect.equal (api.saveCategory { CategoryId = None; Name = "Neu"; GroupId = kinder } |> run) (Ok newId) "angelegt"
             Expect.equal (api.setCategoryActive { CategoryId = newId; Active = false } |> run) (Ok ()) "deaktiviert"
 
@@ -719,8 +624,8 @@ let storedStateTests =
             let anchor, connect = filledDb ()
             use _ = anchor
             // Nur der November hat einen Stand, laufend ist der Dezember.
-            observe connect (observedMonth "2026-11-01" 0m)
-            let api = apiWith configured (okProbe ()).Port connect []
+            holdStand connect (storedMonth "2026-11-01" 0m)
+            let api = apiWith connect []
             let expected = Error "Der laufende Monat hat in BB noch keinen Stand, nicht deaktiviert. Die Budget-Seite einmal öffnen."
             Expect.equal (api.setCategoryActive { CategoryId = lebensmittel; Active = false } |> run) expected "Kategorie"
             Expect.equal (api.setCategoryGroupActive { GroupId = kinder; Active = false } |> run) expected "Gruppe"
@@ -755,7 +660,7 @@ let private assignIn connect (month: string) (shop: Guid) (newAssigned: int64) =
     Budgeting.Persistence.recordDecisionWith connect None now month MoneyAssigned [ line ] [] [] |> run |> BudgetEventsFixture.recordedOrFail |> ignore
 
 let private expectRefused connect household shop (reason: string) =
-    let api = apiWith [] (okProbe ()).Port connect []
+    let api = apiWith connect []
     Expect.equal (api.setCategoryActive { CategoryId = shop; Active = false } |> run) (Error reason) "Kategorie"
     Expect.equal (api.setCategoryGroupActive { GroupId = household; Active = false } |> run) (Error reason) "Gruppe"
     match Budgeting.Persistence.loadCategoryLayoutWith connect |> run with
@@ -820,8 +725,6 @@ let withoutTakeoverTests =
                   LoadFirstEntryDate = fun () -> async { return Some (DateTime(2026, 1, 1)) } }
             let api =
                 Server.Api.categoryApiWith
-                    (fun _ -> async { return None })
-                    (fun _ _ -> (okProbe ()).Port)
                     connect
                     spent
                     Guid.NewGuid
@@ -836,7 +739,7 @@ let withoutTakeoverTests =
             use _ = anchorConn
             assignIn connect january shop 30000L
             assignIn connect january shop 0L
-            let api = apiWith [] (okProbe ()).Port connect []
+            let api = apiWith connect []
             Expect.equal (api.setCategoryActive { CategoryId = shop; Active = false } |> run) (Ok ()) "Kategorie"
             Expect.equal (api.setCategoryGroupActive { GroupId = household; Active = false } |> run) (Ok ()) "Gruppe"
             match Budgeting.Persistence.loadCategoryLayoutWith connect |> run with

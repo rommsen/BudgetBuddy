@@ -56,15 +56,11 @@ let entryDropped (before: Model) (after: Model) : bool =
 let private assignManyRunning (model: Model) : bool =
     model.BalancePending.IsSome || model.CoverPending.IsSome
 
-/// Läuft eine Bewegung, unter der der Inspektor stehen bleibt: aus dem Tab, über "Erneut senden" oder über Targets
-/// anwenden?
+/// Läuft eine Bewegung, unter der der Inspektor stehen bleibt: aus dem Tab oder über Targets anwenden?
 let private holdingMoveRunning (model: Model) : bool =
     model.MoveInFlight <> NoMoveCall
-    || (model.OpenRetries |> List.exists (fun r -> r.State = RetryRunning))
-    || model.WriteBackRetry.IsSome
     || (match model.Targets with
         | Applying _ -> true
-        | ApplyDone applied -> applied.Retrying
         | _ -> false)
 
 /// Läuft gerade irgendeine Bewegung?
@@ -110,8 +106,8 @@ let private gateWhile (running: Model -> bool) (model: Model) : MoveGate =
 
 let moveGate (model: Model) : MoveGate = gateWhile moveRunning model
 
-/// Dürfen "Erneut senden" und der Dialog Targets starten? Sie schreiben nicht aus dem Tab: Weder der
-/// Monatswechsel noch ihr eigener Bericht hält sie auf, eine offene Eingabe speichert der Tipp.
+/// Darf der Dialog Targets starten? Er schreibt nicht aus dem Tab: Weder der Monatswechsel noch sein eigener Bericht
+/// hält ihn auf, eine offene Eingabe speichert der Tipp.
 let canStartMove (model: Model) : bool =
     match moveGate model with
     | Blocked CallRunning
@@ -128,7 +124,7 @@ let canSend (model: Model) : bool =
 /// Die gelbe Zeile im Sheet, wenn ein Tipp eine Bewegung nicht starten kann.
 let moveBlockedText = "Eine Verschiebung läuft noch. Gleich noch einmal versuchen."
 
-/// Ein gesperrter Start aus „Minus ausgleichen“ oder „decken“ (Zurücknehmen, „Erneut senden“, Rückgängig, „decken“ und
+/// Ein gesperrter Start aus „Minus ausgleichen“ oder „decken“ (Zurücknehmen, Rückgängig, „decken“ und
 /// sein Rückgängig): Die gelbe Zeile steht im offenen Sheet bzw. in der offenen Erklärung selbst, auf dem Ergebnisplatz,
 /// am Handy wie am PC. Die Leiste läge am Handy unter dem Sheet (Review-Fund budgeting-tzvbs). `None`: Sheet oder
 /// Erklärung sind zu, die Zeile geht an den nächsten Platz.
@@ -323,11 +319,7 @@ let saveEntry (model: Model) : Model =
                   Month = entry.Month
                   Assigned = { Amount = value; Currency = currency }
                   State = WriteWaiting }
-            // Eine neuere Zuweisung ersetzt den Hinweis: Erneut senden nähme sie sonst zurück.
-            let target = Some (entry.CategoryId, entry.Month)
-            { discardEntry model with
-                AssignQueue = enqueueAssign write model.AssignQueue
-                OpenRetries = model.OpenRetries |> List.filter (fun r -> r.AssignTarget <> target) }
+            { discardEntry model with AssignQueue = enqueueAssign write model.AssignQueue }
             |> writeThrough write
 
 /// Was eine Taste in den Feldern des Tabs bewirkt. Die View nimmt nur noch den Fokus.
@@ -374,7 +366,7 @@ let leaveInspector (model: Model) : Model * LeaveOutcome =
 
 /// Eine Meldung mit Ort (`ShowLine`): bleibt das Sheet offen, steht sie über dem Hauptknopf, sonst in der Leiste.
 let lineOf (tone: SheetLineTone) (text: string) : ExternalMsg =
-    ShowLine { Tone = tone; Text = text; Retry = None; Undo = None }
+    ShowLine { Tone = tone; Text = text; Undo = None }
 
 /// Was das Verlassen meldet.
 let leaveLine (outcome: LeaveOutcome) : ExternalMsg =
@@ -396,7 +388,7 @@ let private dropRunning (model: Model) : Model =
     { model with AssignQueue = model.AssignQueue |> List.filter (fun w -> w.State <> WriteRunning) }
 
 // ============================================
-// Berichte und Offene Verschiebung
+// Berichte
 // ============================================
 
 /// "20,00 € von Lebensmittel nach Urlaub", aus dem Bericht des Servers. Die Zeilen stehen in
@@ -439,9 +431,6 @@ let undoneLineText (perspective: System.Guid option) (report: ApplyReport) : str
     | Some (amount, direction, name) -> $"Rückgängig: {amount} zurück {direction} {name}"
     | None -> $"Rückgängig: {moveSummaryText report}"
 
-/// Beschriftung der Aktion an der roten Zeile.
-let retryMoveLabel = "Erneut senden"
-
 /// Eine Zeile heißt: eine Seite ist Zu verteilen, es ging ums Zuweisen.
 let private failureHeadline (report: ApplyReport) : string =
     if report.Lines.Length = 1 then "Nicht zugewiesen" else "Nicht vollständig verschoben"
@@ -454,14 +443,10 @@ let private failureReason (report: ApplyReport) : string option =
         | _ -> None)
 
 let private failureLine (report: ApplyReport) (reason: string) : ExternalMsg =
-    ShowLine
-        { Tone = LineError
-          Text = $"{failureHeadline report}: {reason}"
-          Retry = Some report.ApplicationId
-          Undo = None }
+    lineOf LineError $"{failureHeadline report}: {reason}"
 
-/// Die Zeile zu einem Bericht, aus Sicht der Kategorie `perspective`: eine fehlgeschlagene Zeile bietet "Erneut
-/// senden" an, eine in YNAB geänderte warnt.
+/// Die Zeile zu einem Bericht, aus Sicht der Kategorie `perspective`: eine fehlgeschlagene Zeile nennt den Grund, eine in
+/// YNAB geänderte warnt. Der Server schreibt nur in BB, beides kommt heute nicht vor.
 let moveLine (perspective: System.Guid option) (report: ApplyReport) : ExternalMsg =
     match failureReason report with
     | Some reason -> failureLine report reason
@@ -487,8 +472,8 @@ let undoRequest (commandId: System.Guid) (sent: SentMove) : string * MoveRequest
       CommandId = Some commandId }
 
 /// Bietet die Zeile nach dieser Antwort „Rückgängig“ an? Nur nach Holen, Abgeben oder dem Fehlbetrag-Knopf und nur, wenn
-/// jede Zeile des Berichts geschrieben ist. Bei fehlgeschlagener Zeile gilt „Erneut senden“, bei „In YNAB geändert“ und
-/// „in BB zurückgezogen“ gibt es keins, ebenso nach dem Rückgängig selbst.
+/// jede Zeile des Berichts geschrieben ist. Bei fehlgeschlagener Zeile, bei „In YNAB geändert“ und „in BB zurückgezogen“
+/// gibt es keins, ebenso nach dem Rückgängig selbst.
 let undoOffer (send: TabSend option) (report: ApplyReport) : SentMove option =
     match send with
     | Some (ForwardMove (_, sent)) when not report.Lines.IsEmpty && report.Lines |> List.forall (fun l -> l.Outcome = Written) ->
@@ -509,13 +494,11 @@ let private tabMoveLine (send: TabSend option) (perspective: System.Guid option)
     | _, ShowLine line -> ShowLine { line with Undo = undoOffer send report }
     | _, other -> other
 
-/// Die Aktion rechts in der Zeile, in Sheet und Panel gleich: „Erneut senden“ bei offenem Bericht, „Rückgängig“ beim
-/// Angebot, sonst keine.
+/// Die Aktion rechts in der Zeile, in Sheet und Panel gleich: „Rückgängig“ beim Angebot, sonst keine.
 let sheetLineAction (line: SheetLine) : (string * Msg) option =
-    match line.Retry, line.Undo with
-    | Some applicationId, _ -> Some (retryMoveLabel, RetryMove applicationId)
-    | None, Some _ -> Some (undoMoveLabel, UndoMove)
-    | None, None -> None
+    match line.Undo with
+    | Some _ -> Some (undoMoveLabel, UndoMove)
+    | None -> None
 
 /// „Rückgängig“: nimmt das Angebot aus der Zeile, die Zeile endet. Genau ein Auftrag geht hinaus; die Sperre prüft der
 /// Aufrufer (`canSend`). Ohne Angebot geschieht nichts.
@@ -524,13 +507,10 @@ let confirmUndo (model: Model) : Model * SentMove option =
     | Some sent -> { model with MoveInFlight = MoveCallRunning; TabSend = Some UndoingMove; SheetLine = None }, Some sent
     | None -> model, None
 
-/// Zuweisen im Feld zeigt keinen Erfolgstext: die Zahl ist die Antwort, dazu leuchtet "Verfügbar". Ist der Bericht
-/// nicht mehr offen, weil eine neuere Zuweisung wartet, gibt es nichts erneut zu senden.
-let private assignLine (report: ApplyReport) (model: Model) : ExternalMsg =
-    let stillOpen = model.OpenRetries |> List.exists (fun r -> r.ApplicationId = report.ApplicationId)
+/// Zuweisen im Feld zeigt keinen Erfolgstext: die Zahl ist die Antwort, dazu leuchtet "Verfügbar".
+let private assignLine (report: ApplyReport) : ExternalMsg =
     match failureReason report with
-    | Some reason when stillOpen -> failureLine report reason
-    | Some reason -> lineOf LineError $"{failureHeadline report}: {reason}"
+    | Some reason -> failureLine report reason
     | None -> NoOp
 
 /// Die gewählte Kategorie, aus deren Sicht die Zeile spricht. Wartet die Auswahl auf die Rückkehr von einer anderen
@@ -548,36 +528,6 @@ let flashAfterReport (report: ApplyReport) (model: Model) : Model =
     else
         model
 
-/// Kategorie und Monat einer Zuweisung: Eine Zeile heißt, es ging ums Zuweisen.
-let private assignTarget (report: ApplyReport) : (System.Guid * string) option =
-    match report.Lines with
-    | [ line ] -> Some (line.CategoryId, report.Month)
-    | _ -> None
-
-/// Merkt sich einen Bericht mit fehlgeschlagener Zeile; ist nichts mehr offen, verschwindet er.
-/// Der Hinweis auf der Seite hängt daran, die Zeile im Sheet endet mit der nächsten Aktion.
-let noteMoveReport (month: string) (report: ApplyReport) (model: Model) : Model =
-    let target = assignTarget report
-    let others =
-        model.OpenRetries
-        |> List.filter (fun r ->
-            r.ApplicationId <> report.ApplicationId && (target.IsNone || r.AssignTarget <> target))
-    let superseded =
-        model.AssignQueue |> List.exists (fun w -> Some (w.CategoryId, w.Month) = target)
-    match failureReason report with
-    | Some _ when superseded -> { model with OpenRetries = others }
-    | Some reason ->
-        let entry =
-            { ApplicationId = report.ApplicationId
-              Headline = failureHeadline report
-              MonthLabel = monthLabel month
-              Summary = moveSummaryText report
-              Reason = reason
-              State = RetryReady
-              AssignTarget = target }
-        { model with OpenRetries = others @ [ entry ] }
-    | None -> { model with OpenRetries = others }
-
 /// Antwort auf eine Zuweisung. Die Schlange läuft weiter. `true`: das war die letzte, der Monat wird
 /// einmal neu gelesen, auch nach einem Fehler, damit der echte Stand dasteht.
 let applyAssignAnswered (result: Result<ApplyReport, string>) (model: Model) : Model * ExternalMsg * bool =
@@ -585,8 +535,7 @@ let applyAssignAnswered (result: Result<ApplyReport, string>) (model: Model) : M
     let noted, external =
         match result with
         | Ok report ->
-            let noted = flashAfterReport report (noteMoveReport report.Month report rest)
-            noted, assignLine report noted
+            flashAfterReport report rest, assignLine report
         | Error message -> rest, lineOf LineError $"Nicht zugewiesen: {message}"
     if List.isEmpty noted.AssignQueue then awaitFreshMonth noted, external, true
     else noted, external, false
@@ -857,7 +806,7 @@ let applyMoveAnswered (result: Result<ApplyReport, string>) (model: Model) : Mod
     let finished = { model with MoveInFlight = NoMoveCall; TabSend = None }
     match result, model.TabMoney with
     | Ok report, _ ->
-        awaitFreshMonth (flashAfterReport report (noteMoveReport report.Month report (resetTransfer (withReport report finished)))),
+        awaitFreshMonth (flashAfterReport report (resetTransfer (withReport report finished))),
         tabMoveLine model.TabSend (perspectiveOf model) report,
         true
     | Error message, Some _ when model.MoveInFlight = MoveCallRunningAway ->
@@ -872,55 +821,3 @@ let applyMoveAnswered (result: Result<ApplyReport, string>) (model: Model) : Mod
 let applyMoveCallLost (message: string) (model: Model) : Model * ExternalMsg =
     awaitMonth (resetTransfer { model with MoveInFlight = NoMoveCall; TabSend = None }),
     lineOf LineError $"Ob verschoben wurde, ist unklar: {message}. Der Stand wird gleich neu gelesen."
-
-/// Trägt eine Kategorie des geladenen Monats die Markierung "noch nicht in YNAB" mit dieser Gruppen-Id?
-let private hasOpenWriteBack (applicationId: string) (model: Model) : bool =
-    match model.Month with
-    | Success month ->
-        categoriesOf month |> List.exists (fun c -> c.OpenWriteBack |> Option.exists (fun id -> string id = applicationId))
-    | _ -> false
-
-/// "Erneut senden". `true` heißt: der Aufrufer muss senden. Ein Hinweis in `OpenRetries` läuft selbst; ohne
-/// Hinweis trägt `WriteBackRetry` den Lauf einer offenen Rückschreibung (budgeting-dgrp7). Läuft es schon
-/// oder ist nichts mehr offen, geschieht nichts.
-let startMoveRetry (applicationId: string) (model: Model) : Model * bool =
-    match model.OpenRetries |> List.tryFind (fun r -> r.ApplicationId = applicationId) with
-    | Some { State = RetryReady } ->
-        { model with
-            OpenRetries =
-                model.OpenRetries
-                |> List.map (fun r -> if r.ApplicationId = applicationId then { r with State = RetryRunning } else r) },
-        true
-    | Some _ -> model, false
-    | None when model.WriteBackRetry.IsNone && hasOpenWriteBack applicationId model ->
-        { model with WriteBackRetry = Some applicationId }, true
-    | None -> model, false
-
-/// Läuft "Erneut senden" für diese Gruppen-Id, über die Markierung oder über ihren Hinweis? Der Knopf an der
-/// Markierung zeigt es.
-let writeBackRetryRunning (applicationId: string) (model: Model) : bool =
-    model.WriteBackRetry = Some applicationId
-    || model.OpenRetries |> List.exists (fun r -> r.ApplicationId = applicationId && r.State = RetryRunning)
-
-/// Antwort auf "Erneut senden". Scheitert der Aufruf, bleibt die Verschiebung offen und sendbar,
-/// die rote Zeile nennt den Grund und bietet es wieder an. In beiden Fällen liest der Aufrufer den Monat neu, denn der Lauf kann
-/// YNAB erreicht haben.
-let applyMoveRetried (applicationId: string) (result: Result<ApplyReport, string>) (model: Model) : Model * ExternalMsg =
-    let model =
-        if model.WriteBackRetry = Some applicationId then { model with WriteBackRetry = None } else model
-    match result with
-    | Ok report ->
-        awaitFreshMonth (flashAfterReport report (noteMoveReport report.Month report (withReport report model))),
-        moveLine (perspectiveOf model) report
-    | Error message ->
-        let reopened =
-            model.OpenRetries
-            |> List.map (fun r -> if r.ApplicationId = applicationId then { r with State = RetryReady } else r)
-        let stillOpen =
-            reopened |> List.exists (fun r -> r.ApplicationId = applicationId) || hasOpenWriteBack applicationId model
-        awaitMonth { model with OpenRetries = reopened },
-        ShowLine
-            { Tone = LineError
-              Text = $"Erneut senden gescheitert: {message}"
-              Retry = if stillOpen then Some applicationId else None
-              Undo = None }

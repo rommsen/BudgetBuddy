@@ -31,8 +31,7 @@ type TargetFormProps = {
     /// Ein Satz unter Betrag und Datum über die volle Breite, etwa der Vorschlag auf der Seite Targets prüfen
     /// (budgeting-c4ve4).
     AmountNote: string option
-    /// Der Betrag leuchtet kurz (`Feedback.flash`), etwa nachdem „Erneut senden“ am Target gelang (budgeting-sx9v5).
-    /// `None` ohne Leuchten.
+    /// Der Betrag leuchtet kurz (`Feedback.flash`, budgeting-sx9v5). `None` ohne Leuchten; heute setzt ihn kein Aufrufer.
     AmountFlash: Components.Budget.Types.AvailableFlash option
     OnAmountChanged: string -> unit
     OnDateChanged: DateField.DateEntry -> unit

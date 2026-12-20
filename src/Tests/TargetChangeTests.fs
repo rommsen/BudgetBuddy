@@ -1,9 +1,8 @@
 module Tests.TargetChangeTests
 
-// budgeting-eh8xe, ADR 0084 Punkte 5 bis 7, ADR 0080 mit Nachtrag: Targets in BB. Die einmalige Übernahme aus
-// YNAB, die Faltung des Target-Streams je Monat, Target ändern nur in BB mit Befehls-Id, der Wochentag, die
-// Historie aus der vorigen Faltung und die Grenze. Reine Regeln ohne I/O, Abläufe gegen In-Memory-SQLite ohne
-// YNAB-Port (Target ändern ruft YNAB nicht auf), die Übernahme mit den Goals als Funktionswert.
+// budgeting-eh8xe, ADR 0084 Punkte 5 bis 7, ADR 0080 mit Nachtrag: Targets in BB. Die Faltung des Target-Streams je
+// Monat (auch mit gespeicherten Übernahmen aus YNAB), Target ändern nur in BB mit Befehls-Id, der Wochentag, die
+// Historie aus der vorigen Faltung und die Grenze. Reine Regeln ohne I/O, Abläufe gegen In-Memory-SQLite.
 
 open System
 
@@ -194,76 +193,11 @@ let private foldTests =
     ]
 
 // ============================================
-// Übernahme aus YNAB
+// Gespeicherte Übernahmen aus YNAB
 // ============================================
 
-/// Ein Goal aus `/categories`, wie YNAB es liefert, als JSON-Felder.
-let private goalsJson (categories: (Guid * string * string) list) : string =
-    let category (id: Guid, name: string, goalFields: string) =
-        $"""{{ "id": "{id}", "name": "{name}", "hidden": false, "deleted": false, "category_group_name": "Alltag", "balance": 0 {goalFields} }}"""
-    let list = categories |> List.map category |> String.concat ", "
-    $"""{{ "data": {{ "category_groups": [ {{ "name": "Alltag", "categories": [ {list} ] }} ] }} }}"""
-
-/// Die Goal-Felder je in Romans Budget genutzter Art, dazu DEBT und eine Kategorie ohne Goal.
-let private goalFields : (string * string) list =
-    [ "Monatlich mit Tag", """, "goal_type": "NEED", "goal_target": 120000, "goal_cadence": 1, "goal_cadence_frequency": 1, "goal_day": 6, "goal_needs_whole_amount": true, "goal_creation_month": "2025-03-01" """
-      "Auffüllen bis", """, "goal_type": "NEED", "goal_target": 80000, "goal_cadence": 1, "goal_cadence_frequency": 1, "goal_needs_whole_amount": false"""
-      "Wöchentlich", """, "goal_type": "NEED", "goal_target": 25000, "goal_cadence": 2, "goal_cadence_frequency": 1, "goal_day": 1"""
-      "Alle 3 Monate", """, "goal_type": "NEED", "goal_target": 90000, "goal_cadence": 1, "goal_cadence_frequency": 3, "goal_target_date": "2027-02-01" """
-      "Jährlich mit Datum", """, "goal_type": "NEED", "goal_target": 600000, "goal_cadence": 13, "goal_cadence_frequency": 1, "goal_target_date": "2027-06-01" """
-      "Zielstand", """, "goal_type": "TB", "goal_target": 300000"""
-      "Zielstand mit Datum", """, "goal_type": "TBD", "goal_target": 500000, "goal_target_date": "2028-01-01" """
-      "Monatlich alt", """, "goal_type": "MF", "goal_target": 40000"""
-      "Kredit", """, "goal_type": "DEBT", "goal_target": 20000"""
-      "Ohne Target", "" ]
-
 let private takeoverTests =
-    let parsed () =
-        let categories = goalFields |> List.map (fun (name, fields) -> Guid.NewGuid(), name, fields)
-        match Server.YnabClient.interpretCategoryGoalsResponse "b" 200 (goalsJson categories) with
-        | Ok goals -> goals
-        | Error e -> failtest $"Goals erwartet: {e}"
-    testList "Target-Übernahme: reine Regeln" [
-        test "GIVEN jede genutzte Art und DEBT WHEN übernommen THEN je Kategorie mit übernehmbarem Target genau ein Ereignis, DEBT gemeldet" {
-            let goals = parsed ()
-            let plan = planTargetTakeover Set.empty goals
-            let takeable = goals |> List.filter (fun g -> g.Name <> "Kredit" && g.Name <> "Ohne Target")
-            Expect.equal (plan.Events |> List.map fst) (takeable |> List.map (fun g -> g.Id)) "je übernehmbare Kategorie eins"
-            Expect.equal
-                (plan.NotTakenOver |> List.map (fun n -> n.CategoryName, n.Reason))
-                [ "Kredit", "DEBT übernimmt BB nicht" ]
-                "DEBT gemeldet"
-            // Review-Fund eh8xe (QA D10): feste Erwartung in der Reihenfolge von `goalFields`, kein Orakel aus dem
-            // Produktionscode.
-            let goalTypes =
-                plan.Events
-                |> List.map (fun (_, event) ->
-                    match event with
-                    | BudgetEvent.TargetTakenOverFromYnab p -> p.YnabGoalType
-                    | other -> failtest $"Übernahme erwartet: {other}")
-            Expect.equal goalTypes [ "NEED"; "NEED"; "NEED"; "NEED"; "NEED"; "TB"; "TBD"; "MF" ] "rohes goal_type"
-        }
-        test "Eine Kategorie, deren Target BB schon führt, bekommt nichts, auch nicht gemeldet" {
-            let goals = parsed ()
-            let led = goals |> List.map (fun g -> g.Id) |> Set.ofList
-            Expect.equal (planTargetTakeover led goals) { Events = []; NotTakenOver = [] } "ein zweiter Lauf schreibt nichts"
-        }
-        // ADR 0084 Punkt 6: die Faltung ergibt Art, Betrag, Rhythmus, Datum und Tag wie die gelesenen goal_*-Felder.
-        test "Für jede übernommene Kategorie ergibt die Faltung nach dem Speichern dieselbe Regel wie die goal_*-Felder" {
-            let goals = parsed ()
-            let plan = planTargetTakeover Set.empty goals
-            for id, event in plan.Events do
-                let stored = decodePayload (eventTypeName event) (schemaVersionOf event) (encodePayload event)
-                let goal = goals |> List.find (fun g -> g.Id = id)
-                match stored with
-                | Ok decoded -> Expect.equal (ruleAt "2026-11" [ decoded ]) goal.Target goal.Name
-                | Error e -> failtest e
-        }
-        // budgeting-pf8n7: der Anlegemonat beginnt die erste Periode; die Übernahme bringt ihn aus YNAB mit.
-        test "Die Übernahme liest den Anlegemonat aus goal_creation_month" {
-            let monthly = parsed () |> List.find (fun g -> g.Name = "Monatlich mit Tag")
-            Expect.equal (monthly.Target |> Option.bind (fun t -> t.CreatedIn)) (Some "2025-03-01") "Anlegemonat gelesen"
-        }
+    testList "Target-Übernahme: gespeicherte Ereignisse" [
         test "Ein gespeichertes Target ohne Anlegemonat wird ohne gelesen" {
             let withoutField =
                 """{ "categoryName": "x", "rule": { "goal": 1000, "rhythm": { "unit": "none" }, "kind": "TB" }, "ynabGoalType": "TB" }"""
@@ -271,27 +205,14 @@ let private takeoverTests =
             | Ok decoded -> Expect.equal (ruleAt "2026-11" [ decoded ] |> Option.map (fun t -> t.CreatedIn)) (Some None) "ohne Anlegemonat"
             | Error e -> failtest e
         }
-        test "Welche Kategorien des Monats warten auf die Übernahme? Nur mit übernehmbarem Goal, nicht übersprungen, nicht im vergangenen Monat" {
-            let k = Guid.NewGuid()
-            let monthWith (target: Target option) : YnabMonth =
-                { Month = "2026-11-01"
-                  ToBeBudgeted = eur 0m
-                  Categories =
-                    [ { Id = k; Name = "x"; GroupName = "g"; GroupId = None; Assigned = eur 0m; Activity = eur 0m; Available = eur 0m
-                        Target = target; Hidden = true; Deleted = false; Internal = false } ] }
-            let waiting skip from target = awaitingTakeover skip from (monthWith target)
-            Expect.equal (waiting Set.empty "2026-11-01" (Some fifty)) (Set.ofList [ k ]) "Goal ohne Führung, auch ausgeblendet"
-            Expect.equal (waiting Set.empty "2026-10-01" (Some fifty)) (Set.ofList [ k ]) "ein künftiger Monat wartet auch"
-            Expect.isEmpty (waiting (Set.ofList [ k ]) "2026-11-01" (Some fifty)) "geführt oder gemerkt"
-            Expect.isEmpty (waiting Set.empty "2026-11-01" None) "ohne Goal"
-            Expect.isEmpty (waiting Set.empty "2026-11-01" (Some (targetOf Debt 50m None))) "DEBT"
-            // Review-Fund eh8xe (Backend W1): ein vergangener Monat mit Goal fragte bei jedem Lesen /categories.
-            Expect.isEmpty (waiting Set.empty "2026-12-01" (Some fifty)) "vergangener Monat"
-        }
-        test "Die Goals aus /categories: 401, 404 und 429 kommen als YNAB-Fehler" {
-            Expect.isError (Server.YnabClient.interpretCategoryGoalsResponse "b" 401 "") "401"
-            Expect.equal (Server.YnabClient.interpretCategoryGoalsResponse "b" 404 "") (Error (YnabError.BudgetNotFound "b")) "404"
-            Expect.equal (Server.YnabClient.interpretCategoryGoalsResponse "b" 429 "") (Error (YnabError.RateLimitExceeded 60)) "429"
+        // Aus TargetToYnabTests (budgeting-e2z7v): gespeicherte Ergebnisse des Schreibens nach YNAB bleiben lesbar und
+        // ändern BBs Regel nicht.
+        test "Gespeicherte Schreib-Ergebnisse ändern BBs Regel nicht" {
+            let takeover = BudgetEvent.TargetTakenOverFromYnab { CategoryName = "Urlaub"; Rule = fifty; YnabGoalType = "NEED" }
+            let written = BudgetEvent.TargetWrittenToYnab { DecisionEventId = Guid.NewGuid() }
+            let failed = BudgetEvent.TargetWriteToYnabFailed ({ DecisionEventId = Guid.NewGuid() }, "HTTP 500")
+            Expect.equal (ruleAt "2026-11" [ takeover; written; failed ]) (ruleAt "2026-11" [ takeover ]) "Regel gleich"
+            Expect.isFalse (List.exists (fun t -> List.contains t EventTypes.targetRules) EventTypes.targetWrites) "nicht in targetRules"
         }
     ]
 
@@ -302,16 +223,7 @@ let private takeoverTests =
 let private current = "2026-11-01"
 let private now = DateTime(2026, 11, 4, 9, 0, 0, DateTimeKind.Utc)
 
-/// Ein YNAB, das jeden Aufruf ablehnt: diese Abläufe prüfen nur BBs Teil, das Schreiben nach YNAB prüft
-/// `TargetToYnabTests` (budgeting-e2z7v).
-let private noYnab : CommandHandlers.YnabPort =
-    let refused () = async { return Error (YnabError.RefusedByBb "kein YNAB im Test") }
-    { FetchMonth = fun _ -> refused ()
-      SetAssigned = fun _ _ _ -> refused ()
-      WriteGoal = fun _ _ -> refused ()
-      FetchCategoryGoals = fun () -> refused () }
-
-/// Die Ereignistypen im Target-Stream der Kategorie, ohne die Ergebnisse des Schreibens nach YNAB.
+/// Die Ereignistypen im Target-Stream der Kategorie, ohne gespeicherte Ergebnisse des Schreibens nach YNAB.
 let private streamTypes (k: Guid) : string list =
     use conn = global.Persistence.getConnection ()
     match Budgeting.Persistence.loadBudgetEventsOn conn (Budgeting.Persistence.InStream (streamIdOf (TargetStream k))) with
@@ -321,15 +233,20 @@ let private streamTypes (k: Guid) : string list =
         |> List.filter (fun t -> not (List.contains t EventTypes.targetWrites))
     | Error e -> failtest e
 
+/// Hängt eine Übernahme aus YNAB an den Target-Stream, wie sie bis budgeting-tehy1 entstand.
+let private takeOverOn (conn: Microsoft.Data.Sqlite.SqliteConnection) (at: DateTime) (k: Guid) (target: Target) : unit =
+    Budgeting.Persistence.appendOn
+        conn
+        (TargetStream k)
+        [ at, BudgetEvent.TargetTakenOverFromYnab { CategoryName = "Urlaub"; Rule = target; YnabGoalType = goalTypeText target.Kind } ]
+    |> ignore
+
 let private takeOver (k: Guid) (target: Target) =
     use conn = global.Persistence.getConnection ()
-    Budgeting.Persistence.appendTargetTakeoverOn
-        conn
-        (DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc))
-        [ k, BudgetEvent.TargetTakenOverFromYnab { CategoryName = "Urlaub"; Rule = target; YnabGoalType = goalTypeText target.Kind } ]
+    takeOverOn conn (DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc)) k target
 
 let private change (month: string) (r: TargetChangeRequest) =
-    CommandHandlers.changeTargetWith global.Persistence.getConnection noYnab now current month r |> run
+    CommandHandlers.changeTargetIn global.Persistence.getConnection now current month r |> run
 
 let private changeOk month r : Target option =
     match change month r with
@@ -455,8 +372,8 @@ let private flowTests =
                 })
                 |> Async.StartAsTask
             holder.Wait()
-            let sixty = CommandHandlers.changeTargetWith global.Persistence.getConnection noYnab now current current (request k (Some fifty) (Some (draft 60m None))) |> Async.StartAsTask
-            let seventy = CommandHandlers.changeTargetWith global.Persistence.getConnection noYnab now current current (request k (Some fifty) (Some (draft 70m None))) |> Async.StartAsTask
+            let sixty = CommandHandlers.changeTargetIn global.Persistence.getConnection now current current (request k (Some fifty) (Some (draft 60m None))) |> Async.StartAsTask
+            let seventy = CommandHandlers.changeTargetIn global.Persistence.getConnection now current current (request k (Some fifty) (Some (draft 70m None))) |> Async.StartAsTask
             Expect.isFalse (sixty.Wait 200 || seventy.Wait 0) "beide warten an der Sperre"
             release.Release() |> ignore
             held.Wait()
@@ -479,9 +396,9 @@ let private flowTests =
                 })
                 |> Async.StartAsTask
             holder.Wait()
-            let blocked = CommandHandlers.changeTargetWith global.Persistence.getConnection noYnab now current current (request a (Some fifty) (Some (draft 60m None))) |> Async.StartAsTask
+            let blocked = CommandHandlers.changeTargetIn global.Persistence.getConnection now current current (request a (Some fifty) (Some (draft 60m None))) |> Async.StartAsTask
             // Mit Zeitgrenze: eine globale Sperre macht den Test rot, statt ihn hängen zu lassen.
-            let free = CommandHandlers.changeTargetWith global.Persistence.getConnection noYnab now current current (request b (Some fifty) (Some (draft 60m None))) |> Async.StartAsTask
+            let free = CommandHandlers.changeTargetIn global.Persistence.getConnection now current current (request b (Some fifty) (Some (draft 60m None))) |> Async.StartAsTask
             let finished = free.Wait(TimeSpan.FromSeconds 10.0)
             if not finished then release.Release() |> ignore
             Expect.isTrue finished "b endet, obwohl a gesperrt ist"
@@ -509,7 +426,7 @@ let private flowTests =
             let k = Guid.NewGuid()
             Dapper.SqlMapper.Execute(anchor, "CREATE TRIGGER no_events BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT, 'Platte voll'); END") |> ignore
             let result =
-                CommandHandlers.changeTargetWith connect noYnab now current current
+                CommandHandlers.changeTargetIn connect now current current
                     { request k None (Some (created Monthly 50m None)) with CommandId = Some (Guid.NewGuid()) }
                 |> run
             Expect.equal result (Error (YnabError.LocalWriteFailed CommandHandlers.TargetChangeNotRecordedText)) "sauberer Fehler"
@@ -521,24 +438,16 @@ let private flowTests =
             use _ = anchor
             let k = Guid.NewGuid()
             BudgetEventsFixture.appendUnreadable anchor (TargetStream k) "TargetSet"
-            let result = CommandHandlers.changeTargetWith connect noYnab now current current (request k None (Some (created Monthly 50m None))) |> run
+            let result = CommandHandlers.changeTargetIn connect now current current (request k None (Some (created Monthly 50m None))) |> run
             Expect.equal result (Error (YnabError.LocalReadFailed Budgeting.Persistence.TargetRulesUnreadableText)) "gemeldet"
             Expect.equal (Dapper.SqlMapper.ExecuteScalar<int64>(anchor, "SELECT COUNT(*) FROM events")) 1L "nichts angehängt"
     ]
 
 // ============================================
-// Übernahme und Lesen eines Monats
+// BBs Regeln eines Monats lesen
 // ============================================
 
-type private GoalsProbe(goals: YnabCategoryGoal list) =
-    member val Calls = 0 with get, set
-    member this.Fetch () =
-        async {
-            this.Calls <- this.Calls + 1
-            return Ok goals
-        }
-
-let private takeoverFlowTests =
+let private readTests =
     let testCase name body =
         testCase name (fun () ->
             Budgeting.Persistence.initializeBudgetingSchema ()
@@ -546,332 +455,32 @@ let private takeoverFlowTests =
     // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
     // (`TestGroups.InMemoryDb`).
     testSequencedGroup TestGroups.InMemoryDb
-    <| testList "Target-Übernahme: Abläufe" [
-        testCase "GIVEN Goals jeder Art und DEBT WHEN die Übernahme läuft THEN je Kategorie ein Ereignis, DEBT im Bericht, ein zweiter Lauf schreibt nichts" <| fun () ->
-            let anchor, connect = BudgetEventsFixture.isolatedDb ()
-            use _ = anchor
-            let goals =
-                match Server.YnabClient.interpretCategoryGoalsResponse "b" 200 (goalsJson (goalFields |> List.map (fun (n, f) -> Guid.NewGuid(), n, f))) with
-                | Ok g -> g
-                | Error e -> failtest $"{e}"
-            let probe = GoalsProbe goals
-            match CommandHandlers.takeOverTargetsWith connect probe.Fetch now |> run with
-            | Ok report ->
-                Expect.equal report.TakenOver.Length 8 "acht übernehmbare"
-                Expect.equal (report.NotTakenOver |> List.map (fun n -> n.CategoryName)) [ "Kredit" ] "DEBT gemeldet"
-            | Error e -> failtest $"{e}"
-            let count () =
-                use conn = connect ()
-                Dapper.SqlMapper.ExecuteScalar<int64>(conn, "SELECT COUNT(*) FROM events WHERE event_type = 'TargetTakenOverFromYnab'")
-            Expect.equal (count ()) 8L "acht Ereignisse"
-            match CommandHandlers.takeOverTargetsWith connect probe.Fetch now |> run with
-            | Ok report -> Expect.isEmpty report.TakenOver "nichts übernommen"
-            | Error e -> failtest $"{e}"
-            Expect.equal (count ()) 8L "ein zweiter Lauf schreibt nichts"
-
-        testCase "Das Lesen eines Monats übernimmt einmal, zeigt BBs Regeln und fragt /categories danach nicht mehr" <| fun () ->
-            let k = Guid.NewGuid()
-            let monthKey = "2031-07-01"
-            let raw : YnabMonth =
-                { Month = monthKey
-                  ToBeBudgeted = eur 0m
-                  Categories =
-                    [ { Id = k; Name = "Urlaub"; GroupName = "Rücklagen"; GroupId = None; Assigned = eur 0m; Activity = eur 0m; Available = eur 0m
-                        Target = Some fifty; Hidden = false; Deleted = false; Internal = false } ] }
-            let probe = GoalsProbe [ { Id = k; Name = "Urlaub"; Target = Some fifty } ]
-            let port : CommandHandlers.YnabPort =
-                { FetchMonth = fun _ -> async { return Ok raw }
-                  SetAssigned = fun _ _ _ -> async { return failwith "kein Schreiben" }
-                  WriteGoal = (fun _ _ -> async { return Ok () })
-                  FetchCategoryGoals = probe.Fetch }
-            let read () =
-                match QueryHandlers.budgetMonthWith global.Persistence.getConnection port now (Server.Budgeting.Domain.monthKeyOf now) monthKey |> run with
-                | Ok m -> (m.Groups |> List.collect (fun g -> g.Categories) |> List.exactlyOne).Target
-                | Error e -> failtest $"{e}"
-            Expect.equal (read ()) (Some fifty) "übernommen"
-            Expect.equal (read ()) (Some fifty) "noch einmal"
-            Expect.equal probe.Calls 1 "/categories nur einmal"
-            // Ein Goal, das YNAB danach zeigt, ändert BBs Regel nicht (Goals eingefroren, ADR 0084 Punkt 6).
-            let port' = { port with FetchMonth = fun _ -> async { return Ok { raw with Categories = [ { raw.Categories.Head with Target = Some { fifty with Goal = eur 99m } } ] } } }
-            match QueryHandlers.budgetMonthWith global.Persistence.getConnection port' now (Server.Budgeting.Domain.monthKeyOf now) monthKey |> run with
-            | Ok m -> Expect.equal (m.Groups.Head.Categories.Head.Target) (Some fifty) "BBs Regel bleibt"
-            | Error e -> failtest $"{e}"
-
-        testCase "Scheitert /categories, kommt der Monat trotzdem, ohne Target" <| fun () ->
-            let k = Guid.NewGuid()
-            let monthKey = "2031-08-01"
-            let raw : YnabMonth =
-                { Month = monthKey
-                  ToBeBudgeted = eur 0m
-                  Categories =
-                    [ { Id = k; Name = "Urlaub"; GroupName = "Rücklagen"; GroupId = None; Assigned = eur 0m; Activity = eur 0m; Available = eur 0m
-                        Target = Some fifty; Hidden = false; Deleted = false; Internal = false } ] }
-            let port : CommandHandlers.YnabPort =
-                { FetchMonth = fun _ -> async { return Ok raw }
-                  SetAssigned = fun _ _ _ -> async { return failwith "kein Schreiben" }
-                  WriteGoal = (fun _ _ -> async { return Ok () })
-                  FetchCategoryGoals = fun () -> async { return Error (YnabError.RateLimitExceeded 60) } }
-            match QueryHandlers.budgetMonthWith global.Persistence.getConnection port now (Server.Budgeting.Domain.monthKeyOf now) monthKey |> run with
-            | Ok m -> Expect.equal m.Groups.Head.Categories.Head.Target None "ohne Übernahme kein Target"
-            | Error e -> failtest $"{e}"
-
-        // Review-Fund eh8xe (QA D1): zwei Übernahmen zugleich schreiben nicht doppelt (`TargetTakeoverGuard`).
-        testCase "Zwei Übernahmen zugleich halten je Kategorie genau ein Ereignis fest" <| fun () ->
-            let anchor, connect = BudgetEventsFixture.isolatedDb ()
-            use _ = anchor
-            let goals =
-                match Server.YnabClient.interpretCategoryGoalsResponse "b" 200 (goalsJson (goalFields |> List.map (fun (n, f) -> Guid.NewGuid(), n, f))) with
-                | Ok g -> g
-                | Error e -> failtest $"{e}"
-            let slowGoals () =
-                async {
-                    do! Async.Sleep 100
-                    return Ok goals
-                }
-            let both =
-                [ CommandHandlers.takeOverTargetsWith connect slowGoals now; CommandHandlers.takeOverTargetsWith connect slowGoals now ]
-                |> Async.Parallel
-                |> run
-            Expect.equal (both |> Array.sumBy (function Ok r -> r.TakenOver.Length | Error _ -> 0)) 8 "zusammen acht übernommen"
-            Expect.equal
-                (Dapper.SqlMapper.ExecuteScalar<int64>(anchor, "SELECT COUNT(*) FROM events WHERE event_type = 'TargetTakenOverFromYnab'"))
-                8L
-                "acht Ereignisse, nicht sechzehn"
-
-        // Review-Fund eh8xe (QA D1, zweiter Fall): Übernahme und Target ändern derselben Kategorie zugleich. Die
-        // Übernahme darf nicht hinter dem TargetSet liegen, sonst überdeckte sie das gesetzte Target.
-        testCase "Übernahme und Target ändern derselben Kategorie zugleich: keine Übernahme hinter dem gesetzten Target" <| fun () ->
-            let anchor, connect = BudgetEventsFixture.isolatedDb ()
-            use _ = anchor
-            let k = Guid.NewGuid()
-            let slowGoals () =
-                async {
-                    do! Async.Sleep 100
-                    return Ok [ { Id = k; Name = "Urlaub"; Target = Some fifty } ]
-                }
-            let takeover = CommandHandlers.takeOverTargetsWith connect slowGoals now |> Async.StartAsTask
-            let set =
-                CommandHandlers.changeTargetWith connect noYnab now current current (request k None (Some (created Monthly 70m None)))
-                |> Async.StartAsTask
-            takeover.Wait()
-            set.Wait()
-            let events =
-                match Budgeting.Persistence.loadBudgetEventsOn anchor (Budgeting.Persistence.InStream (streamIdOf (TargetStream k))) with
-                | Ok events -> events |> List.map (fun e -> e.Event)
-                | Error e -> failtest e
-            let types = events |> List.map eventTypeName
-            let lastSet = types |> List.tryFindIndexBack ((=) "TargetSet")
-            let lastTakeover = types |> List.tryFindIndexBack ((=) "TargetTakenOverFromYnab")
-            match lastSet, lastTakeover with
-            | Some s, Some t -> Expect.isLessThan t s $"Übernahme vor dem TargetSet: {types}"
-            | _ -> ()
-            match set.Result with
-            | Ok (Ok (TargetWritten _)) -> Expect.equal (ruleAt "2026-11" events |> Option.map (fun r -> r.Goal)) (Some (eur 70m)) "gesetztes Target gilt"
-            | Ok (Ok (TargetChangedMeanwhile shown)) -> Expect.equal shown (Some fifty) "Übernahme zuerst, gezeigt war keins"
-            | other -> failtest $"{other}"
-
-        // Review-Fund eh8xe (Backend W1): zeigte der Monat ein Goal, /categories aber keins, fragte jedes Lesen
-        // /categories erneut.
-        testCase "GIVEN der Monat zeigt ein Goal, /categories keins WHEN zweimal gelesen THEN fragt BB /categories nur einmal" <| fun () ->
-            let anchor, connect = BudgetEventsFixture.isolatedDb ()
-            use _ = anchor
-            let k = Guid.NewGuid()
-            let raw : YnabMonth =
-                { Month = current
-                  ToBeBudgeted = eur 0m
-                  Categories =
-                    [ { Id = k; Name = "Urlaub"; GroupName = "Rücklagen"; GroupId = None; Assigned = eur 0m; Activity = eur 0m; Available = eur 0m
-                        Target = Some fifty; Hidden = false; Deleted = false; Internal = false } ] }
-            let probe = GoalsProbe [ { Id = k; Name = "Urlaub"; Target = None } ]
-            let port : CommandHandlers.YnabPort =
-                { FetchMonth = fun _ -> async { return Ok raw }
-                  SetAssigned = fun _ _ _ -> async { return failwith "kein Schreiben" }
-                  WriteGoal = (fun _ _ -> async { return Ok () })
-                  FetchCategoryGoals = probe.Fetch }
-            for _ in 1..2 do
-                match QueryHandlers.budgetMonthWith connect port now (Server.Budgeting.Domain.monthKeyOf now) current |> run with
-                | Ok m -> Expect.equal m.Groups.Head.Categories.Head.Target None "kein Target"
-                | Error e -> failtest $"{e}"
-            Expect.equal probe.Calls 1 "/categories nur beim ersten Lesen"
-
-        testCase "Ein vergangener Monat mit Goal fragt /categories nicht" <| fun () ->
-            let anchor, connect = BudgetEventsFixture.isolatedDb ()
-            use _ = anchor
-            let k = Guid.NewGuid()
-            let raw : YnabMonth =
-                { Month = "2026-10-01"
-                  ToBeBudgeted = eur 0m
-                  Categories =
-                    [ { Id = k; Name = "Urlaub"; GroupName = "Rücklagen"; GroupId = None; Assigned = eur 0m; Activity = eur 0m; Available = eur 0m
-                        Target = Some fifty; Hidden = false; Deleted = false; Internal = false } ] }
-            let probe = GoalsProbe [ { Id = k; Name = "Urlaub"; Target = Some fifty } ]
-            let port : CommandHandlers.YnabPort =
-                { FetchMonth = fun _ -> async { return Ok raw }
-                  SetAssigned = fun _ _ _ -> async { return failwith "kein Schreiben" }
-                  WriteGoal = (fun _ _ -> async { return Ok () })
-                  FetchCategoryGoals = probe.Fetch }
-            Expect.isOk (QueryHandlers.budgetMonthWith connect port now (Server.Budgeting.Domain.monthKeyOf now) "2026-10-01" |> run) "gelesen"
-            Expect.equal probe.Calls 0 "kein Abruf"
-
-        // Bug budgeting-wyhhr: Die Target-Übernahme bestimmte „vergangen“ am Monat von `now` in UTC. Am Berliner
-        // Monatsersten bis 01:00 (Winter) oder 02:00 (Sommer) galt der Vormonat noch als laufend, sein Lesen löste die
-        // Übernahme aus.
-        for name, at, past, running in
-            [ "Winter", DateTime(2026, 11, 30, 23, 30, 0, DateTimeKind.Utc), "2026-11-01", "2026-12-01"
-              "Sommer", DateTime(2026, 7, 31, 22, 30, 0, DateTimeKind.Utc), "2026-07-01", "2026-08-01" ] do
-            testCase $"GIVEN Berlin steht schon im neuen Monat, UTC noch im alten ({name}) WHEN der Vormonat gelesen wird THEN übernimmt BB nichts, der laufende Monat übernimmt" <| fun () ->
-                let anchor, connect = BudgetEventsFixture.isolatedDb ()
-                use _ = anchor
-                let k = Guid.NewGuid()
-                let rawOf month : YnabMonth =
-                    { Month = month
-                      ToBeBudgeted = eur 0m
-                      Categories =
-                        [ { Id = k; Name = "Urlaub"; GroupName = "Rücklagen"; GroupId = None; Assigned = eur 0m; Activity = eur 0m; Available = eur 0m
-                            Target = Some fifty; Hidden = false; Deleted = false; Internal = false } ] }
-                let probe = GoalsProbe [ { Id = k; Name = "Urlaub"; Target = Some fifty } ]
-                let port : CommandHandlers.YnabPort =
-                    { FetchMonth = fun _ -> async { return failwith "kein Monatsabruf" }
-                      SetAssigned = fun _ _ _ -> async { return failwith "kein Schreiben" }
-                      WriteGoal = (fun _ _ -> async { return Ok () })
-                      FetchCategoryGoals = probe.Fetch }
-                let takenOver () =
-                    match Budgeting.Persistence.loadBudgetEventsOn anchor (Budgeting.Persistence.InStream (streamIdOf (TargetStream k))) with
-                    | Ok events -> events |> List.filter (fun e -> eventTypeName e.Event = "TargetTakenOverFromYnab") |> List.length
-                    | Error e -> failtest e
-                Expect.isOk (CommandHandlers.targetRulesBestEffort connect port at running (rawOf past) |> run) "Vormonat gelesen"
-                Expect.equal probe.Calls 0 "der Vormonat fragt /categories nicht"
-                Expect.equal (takenOver ()) 0 "keine Übernahme im Vormonat"
-                Expect.isOk (CommandHandlers.targetRulesBestEffort connect port at running (rawOf running) |> run) "laufender Monat gelesen"
-                Expect.equal probe.Calls 1 "der laufende Monat fragt /categories"
-                Expect.equal (takenOver ()) 1 "der laufende Monat übernimmt"
-
-        // budgeting-wyhhr: Anschluss des Berliner Monats in `budgetApiWith` für jeden Weg, auf dem der Monat vergangen
-        // sein kann (Lesen, Nachziehen, Verschieben, Zuweisen, Ausgleichen). Vorschau, Anwenden, Pausieren und die
-        // Prüfung laufen nur im laufenden Monat, dort sind UTC-Monat und gezeigter Monat gleich wirksam. Eigene Jahre
-        // ab 3811 und neue Kategorie-Ids halten die gemeinsame Datenbank auseinander.
-        for name, year, call in
-            [ "Lesen", 3811, (fun (api: Shared.Api.BudgetApi) month (_: Guid) -> api.getBudgetMonth month |> Async.Ignore)
-              "Nachziehen", 3812, (fun api month _ -> api.syncBudgetMonth month |> Async.Ignore)
-              "Verschieben", 3813, (fun api month k ->
-                  api.moveMoney month { Source = CategorySide k; Target = ToBeBudgetedSide; Amount = eur 1m; CommandId = None } |> Async.Ignore)
-              "Zuweisen", 3814, (fun api month k ->
-                  api.assignMoney month { CategoryId = k; Assigned = eur 1m; CommandId = None } |> Async.Ignore)
-              "Ausgleichen", 3815, (fun api month k ->
-                  api.assignMany month { Direction = FromToBeBudgeted; Lines = [ { CategoryId = k; Amount = eur 1m } ]; CommandId = None } |> Async.Ignore) ] do
-            testCase $"GIVEN Berlin am Monatsersten 00:30 WHEN {name} im Vormonat über budgetApiWith THEN fragt BB /categories nicht, im laufenden Monat schon" <| fun () ->
-                let k = Guid.NewGuid()
-                let past, running = $"{year}-11-01", $"{year}-12-01"
-                let rawOf month : YnabMonth =
-                    { Month = month
-                      ToBeBudgeted = eur 100m
-                      Categories =
-                        [ { Id = k; Name = "Urlaub"; GroupName = "Rücklagen"; GroupId = None; Assigned = eur 0m; Activity = eur 0m; Available = eur 0m
-                            Target = Some fifty; Hidden = false; Deleted = false; Internal = false } ] }
-                let probe = GoalsProbe [ { Id = k; Name = "Urlaub"; Target = Some fifty } ]
-                let port : CommandHandlers.YnabPort =
-                    { FetchMonth = fun month -> async { return Ok (rawOf month) }
-                      SetAssigned = fun _ _ _ -> async { return Ok () }
-                      WriteGoal = (fun _ _ -> async { return Ok () })
-                      FetchCategoryGoals = probe.Fetch }
-                let frame = BudgetEventsFixture.framePortOf [ past; running ] []
-                let setting (key: string) = async { return (if key = Server.YnabTarget.WithoutYnabSettingKey then None else Some $"wert-{key}") }
-                // 23:30 UTC am 30. November ist in Berlin (Winterzeit) schon der 1. Dezember, 00:30.
-                let lateUtc = DateTime(year, 11, 30, 23, 30, 0, DateTimeKind.Utc)
-                let api =
-                    Server.Api.budgetApiWith setting (fun _ _ -> port) (fun _ _ -> frame) (fun () -> lateUtc) (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
-                call api past k |> run
-                Expect.equal probe.Calls 0 "der Vormonat fragt /categories nicht"
-                call api running k |> run
-                Expect.equal probe.Calls 1 "Gegenbeweis: der laufende Monat fragt /categories"
-
-        // Review-Fund eh8xe (Backend W2): scheiterte die Übernahme, planten Befehle ohne die Targets weiter.
-        testCase "GIVEN die Übernahme scheitert WHEN zugewiesen wird THEN entscheidet der Befehl nichts, Lesen und Vorschau gehen weiter" <| fun () ->
-            let anchor, connect = BudgetEventsFixture.isolatedDb ()
-            use _ = anchor
-            let k = Guid.NewGuid()
-            let monthKey = current
-            let raw : YnabMonth =
-                { Month = monthKey
-                  ToBeBudgeted = eur 100m
-                  Categories =
-                    [ { Id = k; Name = "Urlaub"; GroupName = "Rücklagen"; GroupId = None; Assigned = eur 0m; Activity = eur 0m; Available = eur 0m
-                        Target = Some fifty; Hidden = false; Deleted = false; Internal = false } ] }
-            let patches = ResizeArray<Guid>()
-            let port : CommandHandlers.YnabPort =
-                { FetchMonth = fun _ -> async { return Ok raw }
-                  SetAssigned = fun _ id _ -> async { patches.Add id; return Ok () }
-                  WriteGoal = (fun _ _ -> async { return Ok () })
-                  FetchCategoryGoals = fun () -> async { return Error (YnabError.RateLimitExceeded 60) } }
-            let assigned =
-                CommandHandlers.assignMoneyWith connect port now (Server.Budgeting.Domain.monthKeyOf now) monthKey { CategoryId = k; Assigned = eur 20m; CommandId = None } |> run
-            Expect.equal assigned (Error (YnabError.RateLimitExceeded 60)) "Befehl scheitert"
-            Expect.isEmpty patches "kein PATCH"
-            Expect.equal
-                (Dapper.SqlMapper.ExecuteScalar<int64>(anchor, "SELECT COUNT(*) FROM events WHERE event_type = 'AssignmentChangedInBb'"))
-                0L
-                "keine Entscheidung"
-            Expect.isOk (QueryHandlers.budgetMonthWith connect port now (Server.Budgeting.Domain.monthKeyOf now) monthKey |> run) "Lesen geht"
-            Expect.isOk (CommandHandlers.previewWith connect port now (Server.Budgeting.Domain.monthKeyOf now) monthKey |> run) "Vorschau geht"
-
-        // Review-Fund eh8xe (QA D6c, Backend W4): ein gescheitertes Festhalten kam als Lesefehler.
-        testCase "GIVEN das Anhängen scheitert WHEN die Übernahme läuft THEN kommt LocalWriteFailed" <| fun () ->
-            let anchor, connect = BudgetEventsFixture.isolatedDb ()
-            use _ = anchor
-            Dapper.SqlMapper.Execute(anchor, "CREATE TRIGGER no_events BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT, 'Platte voll'); END") |> ignore
-            let goals () = async { return Ok [ { Id = Guid.NewGuid(); Name = "Urlaub"; Target = Some fifty } ] }
-            Expect.equal
-                (CommandHandlers.takeOverTargetsWith connect goals now |> run)
-                (Error (YnabError.LocalWriteFailed CommandHandlers.TargetTakeoverNotRecordedText))
-                "nicht festgehalten"
-
-        // Review-Fund eh8xe (QA D6b).
-        testCase "Sind BBs Regeln nicht lesbar, scheitert das Lesen des Monats" <| fun () ->
+    <| testList "Targets in BB: Regeln eines Monats lesen" [
+        // Review-Fund eh8xe (QA D6b). Seite und Befehle lesen BBs Regeln über `loadTargetRulesWith`.
+        testCase "Sind BBs Regeln nicht lesbar, scheitert das Lesen mit TargetRulesUnreadableText" <| fun () ->
             let anchor, connect = BudgetEventsFixture.isolatedDb ()
             use _ = anchor
             BudgetEventsFixture.appendUnreadable anchor (TargetStream (Guid.NewGuid())) "TargetSet"
-            let raw : YnabMonth = { Month = current; ToBeBudgeted = eur 0m; Categories = [] }
-            let port : CommandHandlers.YnabPort =
-                { FetchMonth = fun _ -> async { return Ok raw }
-                  SetAssigned = fun _ _ _ -> async { return failwith "kein Schreiben" }
-                  WriteGoal = (fun _ _ -> async { return Ok () })
-                  FetchCategoryGoals = fun () -> async { return Ok [] } }
             Expect.equal
-                (QueryHandlers.budgetMonthWith connect port now (Server.Budgeting.Domain.monthKeyOf now) current |> run)
-                (Error (YnabError.LocalReadFailed Budgeting.Persistence.TargetRulesUnreadableText))
+                (Budgeting.Persistence.loadTargetRulesWith connect current |> run)
+                (Error Budgeting.Persistence.TargetRulesUnreadableText)
                 "nicht lesbar"
 
-        // Review-Fund eh8xe (QA D3): ein vergangener Monat zeigt über den echten Leseweg die damals gültige Regel.
+        // Review-Fund eh8xe (QA D3): ein vergangener Monat liest die damals gültige Regel.
         testCase "Übernahme 50 und ab November 60: Oktober liest 50, November 60" <| fun () ->
             let anchor, connect = BudgetEventsFixture.isolatedDb ()
             use _ = anchor
             let k = Guid.NewGuid()
-            Budgeting.Persistence.appendTargetTakeoverOn anchor now [ k, BudgetEvent.TargetTakenOverFromYnab { CategoryName = "Urlaub"; Rule = fifty; YnabGoalType = "NEED" } ]
+            takeOverOn anchor now k fifty
             let sixty = { fifty with Goal = eur 60m }
             Expect.equal
-                (CommandHandlers.changeTargetWith connect noYnab now current current (request k (Some fifty) (Some (draft 60m None))) |> run)
+                (CommandHandlers.changeTargetIn connect now current current (request k (Some fifty) (Some (draft 60m None))) |> run)
                 (Ok (Ok (TargetWritten (Some sixty))))
                 "ab November 60"
-            let port : CommandHandlers.YnabPort =
-                { FetchMonth =
-                    fun monthKey ->
-                        async {
-                            return
-                                Ok
-                                    { Month = monthKey
-                                      ToBeBudgeted = eur 0m
-                                      Categories =
-                                        [ { Id = k; Name = "Urlaub"; GroupName = "Rücklagen"; GroupId = None; Assigned = eur 0m; Activity = eur 0m
-                                            Available = eur 0m; Target = Some { fifty with Goal = eur 99m }
-                                            Hidden = false; Deleted = false; Internal = false } ] }
-                        }
-                  SetAssigned = fun _ _ _ -> async { return failwith "kein Schreiben" }
-                  WriteGoal = (fun _ _ -> async { return Ok () })
-                  FetchCategoryGoals = fun () -> async { return failwith "geführt, kein Abruf" } }
             let targetIn monthKey =
-                match QueryHandlers.budgetMonthWith connect port now (Server.Budgeting.Domain.monthKeyOf now) monthKey |> run with
-                | Ok m -> m.Groups.Head.Categories.Head.Target |> Option.map (fun t -> t.Goal)
-                | Error e -> failtest $"{e}"
+                match Budgeting.Persistence.loadTargetRulesWith connect monthKey |> run with
+                | Ok rules -> rules |> Map.tryFind k |> Option.map (fun t -> t.Goal)
+                | Error e -> failtest e
             Expect.equal (targetIn "2026-10-01", targetIn current) (Some (eur 50m), Some (eur 60m)) "Oktober 50, November 60"
     ]
 
@@ -1039,15 +648,11 @@ let private boundaryTests =
             Budgeting.Persistence.initializeBudgetingSchema ()
             let k = Guid.NewGuid()
             takeOver k fifty
-            let framePort _ _ : QueryHandlers.BudgetFramePort =
-                BudgetEventsFixture.framePortOf [] []
             // In Berlin schon der 1. Dezember: der November ist vergangen.
             let lateUtc = DateTime(2026, 11, 30, 23, 30, 0, DateTimeKind.Utc)
             let api =
                 Server.Api.budgetApiWith
-                    (fun _ -> async { return None })
-                    (fun _ _ -> failwith "Target ändern braucht keinen YNAB-Port")
-                    framePort
+                    (fun _ -> failwith "Target ändern braucht keinen Monat der Befehle")
                     (fun () -> lateUtc)
                     (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
             let r = { req (eur 60m) None with CategoryId = k }
@@ -1074,7 +679,7 @@ let tests =
         foldTests
         takeoverTests
         flowTests
-        takeoverFlowTests
+        readTests
         historyTextTests
         lossTests
         boundaryTests ]

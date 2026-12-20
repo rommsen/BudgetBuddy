@@ -30,11 +30,13 @@ let private cat name group hidden : YnabCategory =
 let private haushaltshilfe = cat "Haushaltshilfe" "Haushalt" false
 let private waescheHaushalt = cat "Wäsche" "Haushalt" false
 let private waescheKleidung = cat "Wäsche" "Kleidung" false
+/// In YNAB ausgeblendet; seit budgeting-tehy1 wählbar wie jede andere.
+let private altlast = cat "Altlast" "Haushalt" true
 let private categories =
     [ haushaltshilfe
       waescheHaushalt
       waescheKleidung
-      cat "Altlast" "Haushalt" true
+      altlast
       cat "Inflow: Ready to Assign" internalMasterGroupName false ]
 
 let private guidOf (c: YnabCategory) = let (YnabCategoryId g) = c.Id in g
@@ -292,7 +294,7 @@ let botApiTests =
                 json.Value.GetProperty("categories").EnumerateArray()
                 |> Seq.map (fun i -> i.GetProperty("name").GetString(), i.GetProperty("group").GetString())
                 |> Seq.toList
-            Expect.equal names [ "Haushaltshilfe", "Haushalt"; "Wäsche", "Haushalt"; "Wäsche", "Kleidung" ] "Kategorien der Liste"
+            Expect.equal names [ "Haushaltshilfe", "Haushalt"; "Wäsche", "Haushalt"; "Altlast", "Haushalt"; "Wäsche", "Kleidung" ] "Kategorien der Liste, die in YNAB ausgeblendete eingeschlossen (budgeting-tehy1)"
             let payee = uniquePayee ()
             let id = preview env.Deps payee "5" "outflow"
             let commitStatus, committed = commit env.Deps id
@@ -515,12 +517,14 @@ let botApiTests =
             Expect.equal (fst (call env.Deps "GET" "/botanik" None "")) -1 "/botanik weiter"
             Expect.equal (fst (call env.Deps "GET" "/api/bot" None "")) -1 "/api/... weiter"
 
-        testCase "GET /bot/categories liefert Name, Gruppe, Id ohne interne und versteckte Kategorien" <| fun () ->
+        // budgeting-tehy1: das Merkmal „ausgeblendet“ aus YNAB filtert nicht mehr, „Altlast“ ist wählbar.
+        testCase "GET /bot/categories liefert Name, Gruppe, Id ohne interne Kategorien, auch in YNAB ausgeblendete" <| fun () ->
             let env = Env()
             let status, json = call env.Deps "GET" "/bot/categories" bearer ""
             Expect.equal status 200 "200"
             let items = json.Value.GetProperty("categories").EnumerateArray() |> Seq.toList
-            Expect.equal items.Length 3 "drei wählbare"
+            Expect.equal items.Length 4 "vier wählbare"
+            Expect.isTrue (items |> List.exists (fun i -> i.GetProperty("name").GetString() = "Altlast")) "die in YNAB ausgeblendete"
             Expect.isTrue (items |> List.exists (fun i -> i.GetProperty("name").GetString() = "Haushaltshilfe" && i.GetProperty("group").GetString() = "Haushalt" && i.GetProperty("id").GetString() <> "")) "Felder"
 
         testCase "Vorschau löst auf, schreibt weder ins Kassenbuch noch nach YNAB" <| fun () ->
@@ -563,7 +567,7 @@ let botApiTests =
             Expect.equal fields [ "date"; "direction" ] "Feldnamen"
             Expect.equal (fst (call env.Deps "POST" "/bot/transactions/preview" bearer $"""{{"amount":5,"direction":"outflow","payee":"x","category":"c","date":"{env.DateText 0}","account":"Giro"}}""")) 400 "Konto-Feld abgelehnt"
 
-        testCase "Kategorie: mehrere und keine Treffer ergeben 422 mit Kandidaten, interne Kategorie nicht wählbar" <| fun () ->
+        testCase "Kategorie: mehrere und keine Treffer ergeben 422 mit Kandidaten, interne Kategorie nicht wählbar, in YNAB ausgeblendete wählbar" <| fun () ->
             let env = Env()
             let withCategory c = $"""{{"amount": 5, "direction": "outflow", "payee": "x", "category": "{c}", "date": "{env.DateText 0}"}}"""
             let status, json = call env.Deps "POST" "/bot/transactions/preview" bearer (withCategory "wäsche")
@@ -574,7 +578,7 @@ let botApiTests =
             Expect.equal status2 422 "kein Treffer"
             Expect.equal (str json2 "error") "category_not_found" "Code"
             Expect.equal (fst (call env.Deps "POST" "/bot/transactions/preview" bearer (withCategory "Inflow: Ready to Assign"))) 422 "intern"
-            Expect.equal (fst (call env.Deps "POST" "/bot/transactions/preview" bearer (withCategory "Altlast"))) 422 "versteckt"
+            Expect.equal (fst (call env.Deps "POST" "/bot/transactions/preview" bearer (withCategory "Altlast"))) 200 "in YNAB ausgeblendet ist wählbar"
 
         testCase "ohne eingerichtetes Quick-Add-Konto antwortet die Vorschau mit 422 und Grund" <| fun () ->
             let env = Env(target = Error "Kein Quick-Add-Konto eingerichtet")
@@ -1000,7 +1004,7 @@ let botApiTests =
                 |> Seq.sort
                 |> Seq.toList
             env.Layout <- Ok (layoutOff [ haushaltshilfe ] [])
-            Expect.equal (names ()) (List.sort [ string (guidOf waescheHaushalt); string (guidOf waescheKleidung) ]) "ohne die deaktivierte Kategorie"
+            Expect.equal (names ()) (List.sort [ string (guidOf waescheHaushalt); string (guidOf waescheKleidung); string (guidOf altlast) ]) "ohne die deaktivierte Kategorie"
             env.Layout <- Ok (layoutOff [] [ haushaltGroup ])
             Expect.equal (names ()) [ string (guidOf waescheKleidung) ] "ohne die Kategorien der deaktivierten Gruppe"
 
@@ -1136,7 +1140,7 @@ let botApiTests =
             let id = preview env.Deps payee "5" "outflow"
             let withoutIt =
                 bbList.Groups
-                |> List.map (fun g -> { g with CategoryList.Categories = g.Categories |> List.filter (fun c -> c.Id <> haushaltshilfe.Id) })
+                |> List.map (fun (g: CategoryList.CategoryListGroup) -> { g with Categories = g.Categories |> List.filter (fun c -> c.Id <> haushaltshilfe.Id) })
             let moved : CategoryList.CategoryList =
                 { Groups = withoutIt @ [ listedGroup movedTo "Abgelegt" [ haushaltshilfe, CategoryList.Normal ] ]; Ungrouped = [] }
             env.List <- Ok moved
@@ -1185,7 +1189,7 @@ let botApiTests =
             let id = preview env.Deps payee "5" "outflow"
             let withoutIt =
                 bbList.Groups
-                |> List.map (fun g -> { g with CategoryList.Categories = g.Categories |> List.filter (fun c -> c.Id <> haushaltshilfe.Id) })
+                |> List.map (fun (g: CategoryList.CategoryListGroup) -> { g with Categories = g.Categories |> List.filter (fun c -> c.Id <> haushaltshilfe.Id) })
             let moved : CategoryList.CategoryList =
                 { Groups = withoutIt @ [ listedGroup movedTo "Abgelegt" [ haushaltshilfe, CategoryList.Normal ] ]; Ungrouped = [] }
             env.Layout <- Ok (layoutOff [] [ movedTo ])
@@ -1230,10 +1234,10 @@ let botApiTests =
             Expect.isEmpty (entriesFor payee) "keine Buchung"
             Expect.equal env.Bookings 0 "keine Buchung"
 
-        // ledger-b3q6w: Wählbar für Bob aus BBs Liste ist, was er heute aus YNAB bekam: Art `Normal`, nicht ausgeblendet,
-        // nicht gelöscht (auch nicht über die Gruppe), in BB nicht wirksam deaktiviert. „Inflow: Ready to Assign“ nicht,
-        // anders als im Picker; die Kategorien von „Credit Card Payments“ ja.
-        testCase "GET /bot/categories bietet aus BBs Liste nur die normale und die Kreditkarten-Kategorie, in der Folge der Liste" <| fun () ->
+        // ledger-b3q6w: Wählbar für Bob aus BBs Liste ist Art `Normal`, nicht gelöscht (auch nicht über die Gruppe), in BB
+        // nicht wirksam deaktiviert. „Inflow: Ready to Assign“ nicht, anders als im Picker; die Kategorien von „Credit Card
+        // Payments“ ja. Seit budgeting-tehy1 auch eine in YNAB ausgeblendete.
+        testCase "GET /bot/categories bietet aus BBs Liste nur die normale, die in YNAB ausgeblendete und die Kreditkarten-Kategorie, in der Folge der Liste" <| fun () ->
             let env = Env()
             let groupOf name = Guid.NewGuid(), name
             let (offGroup, _), (deletedGroup, _) = groupOf "Aus", groupOf "Gelöscht"
@@ -1281,9 +1285,10 @@ let botApiTests =
             Expect.equal
                 items
                 [ string (guidOf normal), "Lebensmittel", "Alltag"
+                  string (guidOf hidden), "Ausgeblendet", "Alltag"
                   string (guidOf card), "Visa", "Credit Card Payments" ]
-                "genau die normale und die Kreditkarten-Kategorie"
-            for other in [ bbOff; inOffGroup; hidden; deleted; inDeletedGroup; readyToAssign; uncategorized; otherKind ] do
+                "genau die normale, die in YNAB ausgeblendete und die Kreditkarten-Kategorie"
+            for other in [ bbOff; inOffGroup; deleted; inDeletedGroup; readyToAssign; uncategorized; otherKind ] do
                 let previewStatus, previewJson = call env.Deps "POST" "/bot/transactions/preview" bearer (withCategory env (string (guidOf other)))
                 Expect.equal previewStatus 422 $"{other.Name}: abgelehnt"
                 Expect.equal (str previewJson "error") "category_not_found" $"{other.Name}: Code"

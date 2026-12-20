@@ -22,7 +22,15 @@ open Budgeting.EventMigration
 open Budgeting.EventMigrationProbe
 open Budgeting.Persistence
 
-let private run (a: Async<'T>) = Async.RunSynchronously a
+/// Hängt das Ergebnis des Altbestands zu einer Zeile an den Monats-Stream ihrer Entscheidung, wie es bis
+/// budgeting-tehy1 beim Rückschreiben nach YNAB entstand.
+let private writeBackOn (conn: SqliteConnection) (m: Movement) (at: DateTime) (outcome: WriteBackOutcome) : unit =
+    let monthId =
+        match monthIdOf m.Month with
+        | Ok id -> id
+        | Error message -> failwith message
+    appendOn conn (MonthStream monthId) [ at, writeBackEvent { DecisionEventId = m.ApplicationId; CategoryId = m.CategoryId } outcome ]
+    |> ignore
 
 // ============================================
 // Codec
@@ -74,7 +82,10 @@ let private samples : BudgetEvent list =
             NewDate = None }
       BudgetEvent.YnabGoalStepWrittenToYnab (step 1)
       BudgetEvent.YnabGoalStepWriteFailed (step 2, "goal_target_date is invalid")
-      BudgetEvent.YnabGoalStepSupersededInYnab (step 1) ]
+      BudgetEvent.YnabGoalStepSupersededInYnab (step 1)
+      // Gespeicherte Ergebnisse des Schreibens nach YNAB (budgeting-e2z7v bis budgeting-tehy1) bleiben lesbar.
+      BudgetEvent.TargetWrittenToYnab { DecisionEventId = Guid.NewGuid() }
+      BudgetEvent.TargetWriteToYnabFailed ({ DecisionEventId = Guid.NewGuid() }, "Aufruf 2 von 2: HTTP 400") ]
 
 [<Tests>]
 let codecTests =
@@ -131,7 +142,9 @@ let codecTests =
                   "AssignmentWriteBackSupersededInYnab"
                   "YnabGoalStepWrittenToYnab"
                   "YnabGoalStepWriteFailed"
-                  "YnabGoalStepSupersededInYnab" ]
+                  "YnabGoalStepSupersededInYnab"
+                  "TargetWrittenToYnab"
+                  "TargetWriteToYnabFailed" ]
                 "nur die Ergebnisse"
         }
 
@@ -502,15 +515,15 @@ let migrationTests =
             BudgetEventsFixture.recordLegacyStepOn written f.Y c2 2 (at (time 7 30)) (Failed "kaputt")
             let applied =
                 recordDecisionOn written None (at (time 8 0)) october TargetsApplied [ planned f.X "Miete" 0L 800000L; planned f.Y "Strom" 0L 60000L ] [] [] |> BudgetEventsFixture.recordedOrFail |> _.Movements
-            recordWriteBackOn written applied[0] (at (time 8 0)) WrittenBack
-            recordWriteBackOn written applied[1] (at (time 8 0)) (WriteBackFailed "Rate-Limit")
+            writeBackOn written applied[0] (at (time 8 0)) WrittenBack
+            writeBackOn written applied[1] (at (time 8 0)) (WriteBackFailed "Rate-Limit")
             recordPauseOn written None (at (time 8 30)) october f.X "Miete" Server.Budgeting.Domain.PauseKind.Paused |> ignore
             recordPauseOn written None (at (time 9 0)) october f.X "Miete" Server.Budgeting.Domain.PauseKind.PauseLifted |> ignore
-            recordWriteBackOn written applied[1] (at (time 9 30)) WrittenBack
+            writeBackOn written applied[1] (at (time 9 30)) WrittenBack
             let moved =
                 recordDecisionOn written None (at (time 10 0)) october MoneyMoved [ planned f.X "Miete" 800000L 700000L; planned f.Z "Urlaub" 0L 100000L ] [] [] |> BudgetEventsFixture.recordedOrFail |> _.Movements
-            recordWriteBackOn written moved[0] (at (time 10 0)) WrittenBack
-            recordWriteBackOn written moved[1] (at (time 10 5)) SupersededInYnab
+            writeBackOn written moved[0] (at (time 10 0)) WrittenBack
+            writeBackOn written moved[1] (at (time 10 5)) SupersededInYnab
             recordPauseOn written None (at (time 10 30)) october f.Z "Urlaub" Server.Budgeting.Domain.PauseKind.Paused |> ignore
             let assigned = recordDecisionOn written None (at (time 11 0)) october MoneyAssigned [ planned f.Y "Strom" 60000L 70000L ] [] [] |> BudgetEventsFixture.recordedOrFail |> _.Movements
             recordPauseOn written None (at (time 11 30)) october f.Z "Urlaub" Server.Budgeting.Domain.PauseKind.PauseLifted |> ignore
@@ -735,83 +748,9 @@ let boundaryTests =
             Expect.isError (queryTargetChanges conn k "2026-10-01") "Target-Änderungen der Kategorie melden"
     ]
 
-/// Ein YNAB-Port für "erneut senden": der Monat mit den Kategorien und ihrem Zugewiesen, jedes Senden
-/// geht durch und wird gezählt.
-let private retryPort (month: string) (categories: (Guid * decimal) list) (sent: ResizeArray<Guid * int64>) : Server.Budgeting.CommandHandlers.YnabPort =
-    let category (id: Guid, assigned: decimal) : YnabMonthCategory =
-        { Id = id
-          Name = "K"
-          GroupName = "G"
-          GroupId = None
-          Assigned = { Amount = assigned; Currency = "EUR" }
-          Activity = { Amount = 0m; Currency = "EUR" }
-          Available = { Amount = assigned; Currency = "EUR" }
-          Target = None
-          Hidden = false
-          Deleted = false
-          Internal = false }
-    { FetchMonth =
-        fun key ->
-            async {
-                return Ok { Month = key; ToBeBudgeted = { Amount = 0m; Currency = "EUR" }; Categories = categories |> List.map category }
-            }
-      SetAssigned =
-        fun key id value ->
-            async {
-                if key = month then sent.Add((id, value))
-                return Ok ()
-            }
-      WriteGoal = (fun _ _ -> async { return Ok () })
-      FetchCategoryGoals = fun () -> async { return Ok [] } }
-
 [<Tests>]
-let retryTests =
-    testList "Budget-Migration: erneut senden" [
-        // Eine eigene Datenbank: die früheren Tabellen entstehen nur dort, nicht in der gemeinsamen.
-        testCase "Erneut senden findet eine migrierte Anwendung über ihre alte application_id und eine neue über ihre event_id" <| fun () ->
-            let anchor, connect = BudgetEventsFixture.isolatedDb ()
-            use _ = anchor
-            let month = "2088-08-01"
-            let x, y = Guid.NewGuid(), Guid.NewGuid()
-            let oldApplication, oldLine = Guid.NewGuid(), Guid.NewGuid()
-            anchor.Execute(legacyDdl) |> ignore
-            anchor.Execute(
-                "INSERT INTO budget_movements VALUES (@id, @app, '2088-08-02T08:00:00.0000000Z', 'Targets anwenden', @month, @category, 'Miete', 0, 50000)",
-                {| id = string oldLine; app = string oldApplication; month = month; category = string x |})
-            |> ignore
-            anchor.Execute(
-                "INSERT INTO budget_movement_results (movement_id, occurred_at, status, reason) VALUES (@id, '2088-08-02T08:00:00.0000000Z', 'failed', 'Rate-Limit')",
-                {| id = string oldLine |})
-            |> ignore
-            migrateBudgetEventsOn anchor |> ignore
-            let sent = ResizeArray<Guid * int64>()
-            let port = retryPort month [ x, 0m; y, 10m ] sent
-            let now = DateTime(2088, 8, 3, 9, 0, 0, DateTimeKind.Utc)
-            match Server.Budgeting.CommandHandlers.retryFailedWith connect port now oldApplication |> run with
-            | Ok report ->
-                Expect.equal report.ApplicationId (string oldApplication) "dieselbe Gruppen-Id"
-                // budgeting-dgrp7: Erneut senden beobachtet zuerst. Die Übernahme des Monats zieht die offene Zeile
-                // der migrierten Entscheidung zurück, gesendet wird nichts. Seit budgeting-my8p8 heißt das "in BB
-                // zurückgezogen".
-                Expect.equal (report.Lines |> List.map (fun l -> l.CategoryId, l.Outcome)) [ x, WithdrawnInBb ] "von der Übernahme geschlossen"
-            | Error e -> failtest $"Bericht erwartet: {e}"
-            Expect.isEmpty sent "nichts gesendet"
-            let fresh =
-                recordDecisionOn anchor None now month MoneyAssigned [ ({ CategoryId = y; CategoryName = "K"; OldAssigned = 10000L; NewAssigned = 20000L } : PlannedLine) ] [] [] |> BudgetEventsFixture.recordedOrFail |> _.Movements
-            match fresh with
-            | [ line ] ->
-                recordWriteBackOn anchor line now (WriteBackFailed "Netzwerkfehler: weg")
-                let decision =
-                    anchor.ExecuteScalar<string>(
-                        "SELECT event_id FROM events WHERE stream_id = 'budgeting:month:2088-08' AND event_type = 'AssignmentChangedInBb'")
-                Expect.equal (string line.ApplicationId) decision "Gruppen-Id ist die event_id der Entscheidung"
-                match Server.Budgeting.CommandHandlers.retryFailedWith connect port now line.ApplicationId |> run with
-                | Ok report ->
-                    Expect.equal (report.Lines |> List.map (fun l -> l.CategoryId, l.Outcome)) [ y, Written ] "neu gefunden"
-                    Expect.equal (List.ofSeq sent) [ y, 20000L ] "das Soll der neuen Zeile"
-                | Error e -> failtest $"Bericht erwartet: {e}"
-            | other -> failtest $"eine Zeile erwartet, kamen {other.Length}"
-
+let startTests =
+    testList "Budget-Migration: Start" [
         testCase "Der Start legt die früheren Tabellen nicht mehr an" <| fun () ->
             Budgeting.Persistence.initializeBudgetingSchema ()
             use conn = global.Persistence.getConnection ()
