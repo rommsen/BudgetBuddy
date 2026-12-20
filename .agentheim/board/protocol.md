@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 02:28 -- Modeling / Promoted: ledger-cmd1j - "YNAB-Rückbau 3b: Kassenbuch ohne YNAB. Push, Rückschreibung, „Erneut senden“, „wartet auf YNAB“ und Weichen mit YNAB-Ziel entfernen, die Wege ohne Ziel werden der einzige Weg"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-20 02:28 -- Review-Lauf: ledger-wy10y
 
 **Type:** Review / Review-Lauf
