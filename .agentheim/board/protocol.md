@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 18:18 -- Modeling / Refined: ledger-qj7tk - Depot-Ansicht ohne Umhängen
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** backlog
+**Summary:** Skizze und Kriterien an den Nachtrag 2026-12-20 zu ADR 0117 angepasst (Auftrag Roman): Direkt-Depot mit Bewertungslücke statt Abweichung, ohne Hinweis „Kauf oder Verkauf nicht zugeordnet“, Seitenleiste „neues Papier“, Positionsdetail ohne Knöpfe, neuer Satz im Dialog, Ansicht position-umhaengen heißt neues-papier. Abweichung und Hinweis gelten nur noch im Budget, ohne eigene Ansicht. Bleibt im Backlog (wartet auf banking-import-rrvwj und ledger-nwd34).
+
+---
+
 ## 2026-12-20 18:15 -- Modeling / Dismissed: budgeting-r7m2x
 
 **Type:** Modeling / Dismiss

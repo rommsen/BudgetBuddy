@@ -5,13 +5,13 @@
 // stateNamed("kassenbuch") mit eigenen Feldern darüber (Depot-Fixtures in mock, Konto und Tab in open). Heute gibt es
 // weder Depot-Fixtures noch die Depot-Ansicht; bis dahin endet der Vergleich mit Exit 2.
 //   - direkt-depot: Konto „Direkt-Depot“ gewählt, Tab „Positionen“, vier Positionen (eine „neu“, eine mit Kurs älter
-//     als ein Handelstag), Hinweis „Kauf oder Verkauf nicht zugeordnet“, Bankvergleich mit Abweichung.
+//     als ein Handelstag), Bewertungslücke außerhalb des Budgets.
 //   - geldmarkt-etf: Konto „Geldmarkt-ETF“ (im Budget) gewählt, Tab „Positionen“, eine Position, Bewertungslücke grau.
 //   - position-detail: wie direkt-depot, dazu die Position „Welt-ETF Beispiel“ gewählt (ab 1024 px Detail im Panel,
 //     darunter Sheet).
-//   - position-umhaengen: wie direkt-depot, dazu „Neues Papier im Depot“ für die neue Position offen (ab 1024 px Dialog,
+//   - neues-papier: wie direkt-depot, dazu „Neues Papier im Depot“ für die neue Position offen (ab 1024 px Dialog,
 //     darunter Sheet).
-// direkt-depot und geldmarkt-etf messen unter <main>; position-detail und position-umhaengen messen den ganzen body
+// direkt-depot und geldmarkt-etf messen unter <main>; position-detail und neues-papier messen den ganzen body
 // (Dialog und Sheet hängen am body), dort zählt die Seitenleiste mit den Gruppen „Budget“ und „Vermögen“ mit.
 
 import { stateNamed } from "../../../scripts/layout-states.mjs";
@@ -35,8 +35,8 @@ export default {
     ...stateNamed("kassenbuch-depot-position"),
     ausnahmen: { "depot-positions": { hoehe: zeilenzahl }, "depot-positions-list": { hoehe: zeilenzahl } },
   },
-  "position-umhaengen": {
-    ...stateNamed("kassenbuch-depot-umhaengen"),
+  "neues-papier": {
+    ...stateNamed("kassenbuch-depot-neues-papier"),
     ausnahmen: { "depot-positions": { hoehe: zeilenzahl }, "depot-positions-list": { hoehe: zeilenzahl } },
   },
 };
