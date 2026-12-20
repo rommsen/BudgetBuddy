@@ -5,6 +5,25 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 09:43 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** ca. 12h 15m (2026-12-19 21:34 bis 2026-12-20 09:45, sechs Wellen zu je einer Task, Kette YNAB-Rückbau nach ADR 0119)
+**Completed:** 6 (first-try PASS: 0, re-dispatched: 6, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 1 (budgeting-tehy1, Worker beim Nutzungslimit gestoppt, Fortsetzung im selben Worktree)
+**Lost-result escalations:** 0
+**Dispatches:** ynab-sync-km6rx: 3, banking-import-h71zn: 3, ledger-wy10y: 2, ledger-cmd1j: 2, budgeting-tehy1: 3, ynab-sync-h9s8f: 2 (Iteration 3 nur OUTCOME-Zeilenliste, vom Conductor)
+**Commits:** 52
+**Review-Läufe:** ynab-sync-km6rx (alle vier Agents, Commits 40e528c4 391eadda a98a5363 7df1b4ba, VERIFY: PASS dotnet 7717 node 540); banking-import-h71zn (backend, tests, frontend, VERIFY: PASS dotnet 7643 node 540); ledger-wy10y (backend, tests, VERIFY: PASS dotnet 7396 node 540); ledger-cmd1j (alle vier, Fix-Agent, 1f5bcfbd Bug Buchung löschen bei wartender Buchung mit Regressionstest, 11856355, VERIFY: PASS dotnet 7099 node 540, Sweeps 63); budgeting-tehy1 (alle vier, Fix-Agent, cffad7b7 e094d84c, VERIFY: PASS dotnet 6686 node 538, Sweeps 63); ynab-sync-h9s8f (alle vier, Fix-Agent, 21 behoben, 2 verworfen, fdda74f3 090d9a37 c5c42ecd 5a433983 dfe85b6a, VERIFY: PASS dotnet 6485 node 538, Sweeps 63)
+**Vision-conformance:** vision.md mit Revision 2026-12-20 nachgezogen (YNAB ausgebaut, ADR 0119); context-map ohne YNAB als laufendes System, ynab-sync stillgelegt
+**Batch mix:** 100% product-facing Rückbau / 0% harness / 0% bookkeeping (6 tasks)
+**Carry-over:** none, working tree clean. Nicht deployt, nicht gepusht; vor dem Deploy scripts/backup-db.sh backup. Vorschlag: /architecture-review ledger (mehr als 10 erledigte ledger-Tasks seit dem letzten Bestandsreview). Learn-Lauf A und B freigegeben, Wächter infrastructure-p8pt8 im Backlog.
+
+---
+
 ## 2026-12-20 09:43 -- Review-Lauf: ynab-sync-h9s8f
 
 **Type:** Review / Review-Lauf
