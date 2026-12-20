@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 22:41 -- Review-Lauf: banking-import-h6qw5
+
+**Type:** Review / Review-Lauf
+**Bereich:** b78f3f71 (banking-import-h6qw5)
+**Agents:** review-backend, review-frontend, review-design, review-tests
+**Funde:** behoben 27, verworfen 3, Rückfrage 0, Ticket 0 (Kann-Sammlung 6)
+**Commits:** 4db6a7b1 (Art der Kontenliste als DU, Transaktion für Importkonten und Depots, tryFindDepot, kurze Depotnummer nicht wählbar), 31e6d78f (Depotname beim Speichern schreibgeschützt, Depots mit der Kontenliste geleert, Rückmeldung nennt Depots), e52acf8d (Kontrast im Popover von SearchableSelect), 95119bd1 (Tests: doppelter Schlüssel, Grenze drei, Scheitern beim Einrichten, Kontoname in der Sicht, Orakel mit Depots)
+**Verworfen:** Sperre im Client bei leerem Namen (Task will Serverfehler am Feld); Regeltabelle nur in Validation (Kriterium verlangt „nichts geschrieben“ je Regel); Unterzeile mit Kontoname ohne Häkchen (Task legt sie nur mit Häkchen fest)
+**Verifikation:** VERIFY: PASS im Fix-Worktree auf dem Stand von main (dotnet 6606, node 539), test:sweeps 63/63, skizze:vergleich Exit 0
+
+---
+
 ## 2026-12-20 22:06 -- Task verified and completed: banking-import-h6qw5 - "Depot in der Karte ING der Einstellungen wählen: Block „Depots“ unter „Konten für den Import“, je Depot Häkchen und Feld „Name im Kassenbuch“, „Konten speichern“ richtet das Depot im Kassenbuch ein, Depotnummer nur maskiert am Client"
 
 **Type:** Work / Task completion
