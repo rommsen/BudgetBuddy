@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-20 nachts. Zuletzt deployt am 2026-12-18 17:21 auf Romans Auftrag (Stand 7f059f3c, über
+Zuletzt aktualisiert: 2026-12-20 früh. Zuletzt deployt am 2026-12-18 17:21 auf Romans Auftrag (Stand 7f059f3c, über
 `scripts/deploy.sh`, Sweeps 63/63 grün): design-system-r7e1m, design-system-f7pe3, factsheets-f5rb3 samt Review-Fixes und
 das Label „Steckbriefe“ (fd898965); Messzeilen gesichert (27 Zeilen,
 `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261218-1721.log`), alle Container healthy, Egress des Sidecars nur
@@ -35,6 +35,17 @@ ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestand
 gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. Sweeps grün (fail 0), alle Container
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
+
+- **2026-12-20 früh (YNAB-Rückbau 3b):** ledger-cmd1j (Kassenbuch ohne YNAB) integriert (db6906a1), Verifier PASS in
+  Iteration 2 (1 FAIL nur wegen falscher Aufrufer in der ledger-README). Push, Rückschreibung, „Erneut senden“, „wartet
+  auf YNAB“ und Weichen mit YNAB-Ziel entfernt, acht Endpoints und neun `LedgerEntryView`-Felder weg, Bob-Port verengt,
+  Replay-Test für Push- und Rückschreibe-Ereignisse. Review-Lauf (alle vier Agents, Fixes über einen Fix-Agenten):
+  1f5bcfbd (Bug: „Buchung löschen“ bei wartender Buchung, Regressionstest) und 11856355 (Texte, Kommentare,
+  Styleguide). Gate VERIFY: PASS (dotnet 7099, node 540 im Worktree, Sweeps 63). Prüfliste: drei Punkte in „YNAB-Rückbau
+  2 bis 3b“, darunter die Frage gelb, rot oder gar keine Leiste bei gescheitertem Befehl. Nicht deployt, nicht gepusht;
+  Deploy-Hinweis wie unten.
+  **Nächster Schritt:** budgeting-tehy1 (Budget ohne YNAB), danach ynab-sync-h9s8f (YNAB-Code löschen, CLAUDE.md-Diff
+  nach Romans Freigabe).
 
 - **2026-12-20 nachts (YNAB-Rückbau 3a):** ledger-cmd1j (Kassenbuch ohne YNAB) an ihrer eigenen Grenze geteilt; zuerst
   ledger-wy10y (Kassenbuch ohne Spiegel, Bob ohne Push), integriert (3f7bdb80), Verifier PASS in Iteration 2 (1 FAIL nur
