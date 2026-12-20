@@ -1,7 +1,7 @@
 ---
 id: ledger-pjqs6
 title: "Split-Übertragszeile auf Kassenbuch-Konto-Id: Diskriminator ledgerTransfer, alte Form transfer per Upcaster, Umschlüsselung der Split-JSON und des Split-Index, Split-Editor wählt aus der neuen Sicht „Übertragsziele“"
-status: todo
+status: doing
 type: refactor
 context: ledger
 created: 2026-12-19
