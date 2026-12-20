@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 21:08 -- Batch started: [banking-import-h6qw5]
+
+**Type:** Work / Batch start
+**Tasks:** banking-import-h6qw5 - "Depot in der Karte ING der Einstellungen wählen: Block „Depots“ unter „Konten für den Import“, je Depot Häkchen und Feld „Name im Kassenbuch“, „Konten speichern“ richtet das Depot im Kassenbuch ein, Depotnummer nur maskiert am Client"
+**Parallel:** no (1 worker, einzige bereite Task)
+
+---
+
 ## 2026-12-20 19:24 -- Modeling / Promoted: banking-import-h6qw5 - "Depot in der Karte ING der Einstellungen wählen: Block „Depots“ unter „Konten für den Import“, je Depot Häkchen und Feld „Name im Kassenbuch“, „Konten speichern“ richtet das Depot im Kassenbuch ein, Depotnummer nur maskiert am Client"
 
 **Type:** Modeling / Promote
