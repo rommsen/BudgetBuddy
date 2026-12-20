@@ -818,8 +818,9 @@ type LedgerBookingAccount = {
 // Erfassen (`resolveLedgerBookingAccounts`) und für die Übertragszeile einer Aufteilung (`planSplitCounterparts`).
 let transferOwnAccountText = "Ein Übertrag auf das eigene Konto geht nicht."
 let transferTargetNotBudgetText = "Das Zielkonto ist kein offenes Budget-Konto."
-/// Kein Übertrag über die Grenze des Budgets (Roman 2026-12-20, bis „Übertrag mit Kategorie“ aus ledger-zjh7n
-/// entschieden ist): Geld flösse sonst als Einnahme in „Zu verteilen“ oder als „ohne Kategorie“ hinaus.
+/// Kein Übertrag über die Grenze des Budgets (Roman 2026-12-20, dauerhaft nach ADR 0117 Nachtrag 2026-12-20): Geld
+/// flösse sonst als Einnahme in „Zu verteilen“ oder als „ohne Kategorie“ hinaus. Ein Kauf ins Vermögen ist eine Ausgabe
+/// mit Kategorie, ein Verkauf eine Einnahme.
 let transferAccountNotBudgetText = "Ein Konto außerhalb des Budgets kann noch an keinem Übertrag teilnehmen."
 
 /// Das Ziel eines Übertrags oder einer Split-Übertragszeile (ledger-n2c7d, ledger-pjqs6, seit ledger-fb961 für beide
@@ -1189,3 +1190,36 @@ let validatePersonName (otherNames: string list) (raw: string) : Result<string, 
           if name.Length > 0 && otherNames |> List.exists (fun other -> other.Trim().ToLowerInvariant() = folded) then
               PersonNameTakenText ]
     if errors.IsEmpty then Ok name else Error errors
+
+// ============================================
+// Depot einrichten und Papier einordnen (ADR 0117 Punkt 2, ledger-zjh7n)
+// ============================================
+
+let depotNumberMissingText = "Keine Depotnummer angegeben."
+let depotNameMissingText = "Kein Name für das Depot angegeben."
+let isinInvalidText = "Keine gültige ISIN angegeben."
+let securityAccountNameMissingText = "Kein Name für das neue Konto angegeben."
+
+let private blank (text: string) = String.IsNullOrWhiteSpace text
+
+/// Prüft „Depot einrichten“ an der Grenze: Depotnummer und Name sind nicht leer. Sammelt beide Fehler. Rein.
+let validateDepotSetUp (request: Ledger.Depot.DepotSetUpRequest) : Result<Ledger.Depot.DepotSetUpRequest, string list> =
+    let errors = [
+        if blank request.DepotNumber then depotNumberMissingText
+        if blank request.Name then depotNameMissingText
+    ]
+    if errors.IsEmpty then Ok request else Error errors
+
+/// Prüft „Papier einordnen“ an der Grenze: die ISIN hat die Form einer ISIN (mit Prüfziffer), „Neues Konto“ hat einen
+/// Namen. Sammelt beide Fehler. Ok trägt die ISIN ohne Rand. Rein.
+let validateSecurityClassification
+    (request: Ledger.Depot.SecurityClassificationRequest)
+    : Result<Ledger.Depot.SecurityClassificationRequest, string list> =
+    let isin = (request.Isin |> Option.ofObj |> Option.defaultValue "").Trim()
+    let errors = [
+        if not (Server.Ing.Mt535.isValidIsin isin) then isinInvalidText
+        match request.Choice with
+        | Ledger.Depot.OpenBudgetAccount name when blank name -> securityAccountNameMissingText
+        | _ -> ()
+    ]
+    if errors.IsEmpty then Ok { request with Isin = isin } else Error errors

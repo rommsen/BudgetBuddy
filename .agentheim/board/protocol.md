@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 18:49 -- Task verified and completed: ledger-zjh7n - "Depot einrichten und Papiere einordnen: Depot als Zustand mit Auffangkonto außerhalb des Budgets, Zuordnung ISIN zu Konto, unbekannte ISIN mit Marke „neu“, „Vermögen“ oder „Neues Konto“ ohne Buchung"
+
+**Type:** Work / Task completion
+**Task:** ledger-zjh7n - "Depot einrichten und Papiere einordnen: Depot als Zustand mit Auffangkonto außerhalb des Budgets, Zuordnung ISIN zu Konto, unbekannte ISIN mit Marke „neu“, „Vermögen“ oder „Neues Konto“ ohne Buchung"
+**Summary:** Depot einrichten und Papiere einordnen (Zustand, ohne Buchung)
+**Duration:** 36m
+**Verification:** PASS (iteration 2)
+**Files changed:** 7
+**Tests added:** 18
+**ADRs written:** none
+
+---
+
+## 2026-12-20 18:44 -- Verification failed: ledger-zjh7n - Depot einrichten und Papiere einordnen
+
+**Type:** Work / Verification failure
+**Task:** ledger-zjh7n - Depot einrichten und Papiere einordnen
+**Iteration:** 1 of 3
+**Reasons:** budgeting-README (Übertrag über die Budget-Grenze) nicht nachgezogen, ein ledger-README-Satz ohne Fall in der Produktion
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-20 18:25 -- Batch started: [ledger-zjh7n]
 
 **Type:** Work / Batch start

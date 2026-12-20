@@ -1,0 +1,161 @@
+/// Depot und Zuordnung der Papiere (ADR 0117 Punkt 2, Nachträge 2026-12-19 und 2026-12-20, ledger-zjh7n).
+///
+/// Ein **Depot** (Bank, Depotnummer, Name) speist seine Wertpapierkonten: genau ein **Auffangkonto** außerhalb des
+/// Budgets und je Budget-Papier ein **Budget-Konto** im Budget, das genau eine ISIN hält. Die **Zuordnung** sagt je ISIN,
+/// in welchem Konto des Depots das Papier liegt. Eine unbekannte ISIN kommt ins Auffangkonto mit der Marke „neu“; Roman
+/// ordnet sie einmal ein („Vermögen“ oder „Neues Konto“), danach wechselt sie das Konto nicht mehr.
+///
+/// Alles hier ist Zustand ohne Ereignis (ADR 0083): kein Geld bewegt sich, ein neues Konto beginnt mit Saldo 0 und ohne
+/// Buchung. Rein, ohne I/O; Ids kommen als Parameter.
+module Ledger.Depot
+
+open System
+open Shared.Domain
+open Ledger.Domain
+
+/// Die Id eines Depots.
+type DepotId = DepotId of Guid
+
+/// Die Bank eines Depots (ADR 0117 Punkt 10). Heute nur die ING; Consors kommt erst nach seiner Sonde.
+type DepotBank = | IngBank
+
+let depotBankToText =
+    function
+    | IngBank -> "ing"
+
+let depotBankFromText =
+    function
+    | "ing" -> IngBank
+    | other -> failwith $"Unbekannte Depot-Bank: {other}"
+
+/// Ein Depot mit seinem Auffangkonto (außerhalb des Budgets). Die Depotnummer wird nur maskiert angezeigt.
+type Depot = {
+    Id: DepotId
+    Bank: DepotBank
+    DepotNumber: string
+    Name: string
+    CatchAllAccountId: LedgerAccountId
+}
+
+/// Die Zuordnung eines Papiers zu einem Konto seines Depots. `SecurityName` ist der Name des Papiers aus dem
+/// Depotabruf (Vorbelegung für „Neues Konto“), `IsNew` die Marke „neu“.
+type SecurityAssignment = {
+    Isin: string
+    AccountId: LedgerAccountId
+    SecurityName: string
+    IsNew: bool
+}
+
+/// Ein Depot mit allen Zuordnungen seiner Papiere.
+type DepotState = {
+    Depot: Depot
+    Assignments: SecurityAssignment list
+}
+
+/// Ein Papier aus dem Depotabruf: ISIN und Name.
+type ReceivedSecurity = { Isin: string; Name: string }
+
+/// Die Eingabe für „Depot einrichten“.
+type DepotSetUpRequest = {
+    Bank: DepotBank
+    DepotNumber: string
+    Name: string
+}
+
+/// Die Wahl beim Einordnen eines neuen Papiers: „Vermögen“ lässt es im Auffangkonto, „Neues Konto“ legt ein
+/// Budget-Konto mit dem angegebenen Namen an.
+type SecurityChoice =
+    | KeepAsWealth
+    | OpenBudgetAccount of accountName: string
+
+/// Die Eingabe für „Papier einordnen“.
+type SecurityClassificationRequest = {
+    DepotId: DepotId
+    Isin: string
+    Choice: SecurityChoice
+}
+
+/// Das Ergebnis von „Papier einordnen“: die neue Zuordnung und, bei „Neues Konto“, das angelegte Konto.
+type SecurityClassification = {
+    Assignment: SecurityAssignment
+    OpenedAccount: LedgerAccount option
+}
+
+let depotAlreadySetUpText = "Dieses Depot ist schon eingerichtet."
+let accountNameTakenText = "Ein Konto mit diesem Namen gibt es schon."
+let securityUnknownText = "Das Papier ist in diesem Depot nicht bekannt."
+let securityAlreadyClassifiedText = "Das Papier ist schon eingeordnet."
+
+/// Die Depotnummer ohne Leerzeichen: so vergleicht und speichert BB sie.
+let normalizeDepotNumber (depotNumber: string) : string =
+    depotNumber |> String.filter (fun c -> not (Char.IsWhiteSpace c))
+
+/// Ein Kontoname ist vergeben, wenn ein Konto des Kassenbuchs (auch ein geschlossenes) ihn trägt, ohne Rücksicht auf
+/// Groß- und Kleinschreibung und Leerzeichen am Rand.
+let private nameTaken (accounts: LedgerAccount list) (name: string) : bool =
+    let wanted = name.Trim()
+    accounts |> List.exists (fun a -> String.Equals(a.Name.Trim(), wanted, StringComparison.OrdinalIgnoreCase))
+
+/// Ein BB-eigenes Wertpapierkonto mit Saldo 0 (keine Buchung).
+let private securitiesAccount (id: LedgerAccountId) (name: string) (axis: BudgetAxis) : LedgerAccount =
+    { Id = id; Name = name.Trim(); Kind = SecuritiesAccount; BudgetAxis = axis; Link = BbOwned; Closed = false }
+
+/// „Depot einrichten“: legt Depot und Auffangkonto an (Kontoname = Depotname, außerhalb des Budgets). Abgelehnt, wenn
+/// dieselbe Bank dieselbe Depotnummer schon hat oder der Name unter den Konten vergeben ist; beide Fehler gesammelt.
+let setUpDepot
+    (depots: Depot list)
+    (accounts: LedgerAccount list)
+    (depotId: DepotId)
+    (catchAllAccountId: LedgerAccountId)
+    (request: DepotSetUpRequest)
+    : Result<Depot * LedgerAccount, string list> =
+    let number = normalizeDepotNumber request.DepotNumber
+    let errors = [
+        if depots |> List.exists (fun d -> d.Bank = request.Bank && d.DepotNumber = number) then depotAlreadySetUpText
+        if nameTaken accounts request.Name then accountNameTakenText
+    ]
+    match errors with
+    | [] ->
+        let account = securitiesAccount catchAllAccountId request.Name OutsideBudget
+        Ok ({ Id = depotId; Bank = request.Bank; DepotNumber = number; Name = request.Name.Trim(); CatchAllAccountId = account.Id }, account)
+    | errors -> Error errors
+
+/// Die Zuordnungen für Papiere aus dem Depotabruf, die das Depot noch nicht kennt: jedes kommt ins Auffangkonto mit der
+/// Marke „neu“. Ein bekanntes Papier bleibt, wo es ist (keine neue Zuordnung); eine ISIN, die im Abruf zweimal steht,
+/// bekommt eine Zuordnung.
+let assignUnknownSecurities (state: DepotState) (received: ReceivedSecurity list) : SecurityAssignment list =
+    let known = state.Assignments |> List.map (fun a -> a.Isin) |> Set.ofList
+    received
+    |> List.filter (fun s -> not (known.Contains s.Isin))
+    |> List.distinctBy (fun s -> s.Isin)
+    |> List.map (fun s -> { Isin = s.Isin; AccountId = state.Depot.CatchAllAccountId; SecurityName = s.Name; IsNew = true })
+
+/// „Papier einordnen“ für ein Papier mit der Marke „neu“. „Vermögen“ nimmt nur die Marke weg. „Neues Konto“ legt ein
+/// Budget-Konto (im Budget, BB-eigen, Wertpapierkonto) im selben Depot an, ordnet ihm das Papier zu und nimmt die Marke
+/// weg, ohne Buchung. Ein eingeordnetes Papier wechselt das Konto nicht (kein Umhängen). Abgelehnt: das Papier ist im
+/// Depot unbekannt, schon eingeordnet, oder der Name des neuen Kontos ist vergeben (gesammelt).
+let classifySecurity
+    (state: DepotState)
+    (accounts: LedgerAccount list)
+    (newAccountId: LedgerAccountId)
+    (isin: string)
+    (choice: SecurityChoice)
+    : Result<SecurityClassification, string list> =
+    let assignment = state.Assignments |> List.tryFind (fun a -> a.Isin = isin)
+    let errors = [
+        match assignment with
+        | None -> securityUnknownText
+        | Some a when not a.IsNew -> securityAlreadyClassifiedText
+        | Some _ -> ()
+        match choice with
+        | OpenBudgetAccount name when nameTaken accounts name -> accountNameTakenText
+        | _ -> ()
+    ]
+    match errors, assignment with
+    | [], Some current ->
+        match choice with
+        | KeepAsWealth -> Ok { Assignment = { current with IsNew = false }; OpenedAccount = None }
+        | OpenBudgetAccount name ->
+            let account = securitiesAccount newAccountId name InBudget
+            Ok { Assignment = { current with AccountId = account.Id; IsNew = false }; OpenedAccount = Some account }
+    | errors, _ -> Error errors

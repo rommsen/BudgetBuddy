@@ -251,6 +251,7 @@
     <Compile Include="DuplicateCandidateTests.fs" />
     <Compile Include="CategoryListTests.fs" />
     <Compile Include="LedgerAccountSourceTests.fs" />
+    <Compile Include="LedgerDepotTests.fs" />
     <Compile Include="ClientCommandTests.fs" />
     <Compile Include="ConsoleDeadlockTests.fs" />
     <Compile Include="FactsheetDeadlineTests.fs" />
