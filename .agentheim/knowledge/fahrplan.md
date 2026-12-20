@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-19 spät. Zuletzt deployt am 2026-12-18 17:21 auf Romans Auftrag (Stand 7f059f3c, über
+Zuletzt aktualisiert: 2026-12-20 nachts. Zuletzt deployt am 2026-12-18 17:21 auf Romans Auftrag (Stand 7f059f3c, über
 `scripts/deploy.sh`, Sweeps 63/63 grün): design-system-r7e1m, design-system-f7pe3, factsheets-f5rb3 samt Review-Fixes und
 das Label „Steckbriefe“ (fd898965); Messzeilen gesichert (27 Zeilen,
 `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261218-1721.log`), alle Container healthy, Egress des Sidecars nur
@@ -35,6 +35,19 @@ ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestand
 gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. Sweeps grün (fail 0), alle Container
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
+
+- **2026-12-20 nachts (YNAB-Rückbau 2 von 5):** banking-import-h71zn (Import ohne YNAB-Code) integriert (602743d9),
+  Verifier PASS in Iteration 3 (1 und 2 FAIL nur wegen Sätzen im ynab-sync-README, Code, Gate und Sweeps von Anfang an
+  grün). Neu: Modul `ImportPreparation` (ImportId, Memo mit Reference, Payee, Zukunftsfilter, Werte unverändert), der
+  Abruf bucht nur ins Kassenbuch, `ImportingToYnab` und `NotInYnab` sind aus `src/Shared` entfernt, die YNAB-
+  Duplikatprüfung ist gelöscht. Review-Lauf (review-backend, review-tests, review-frontend): 9 behoben (e1a929b2,
+  6eb457f5), darunter ein verlorener Intakt-Test der Duplikatprüfung (Geld, mit Gegenprobe) und die Meldung ohne
+  Kassenbuch-Konto ohne „Jetzt spiegeln“; 3 in banking-import-asr13. Gate VERIFY: PASS (dotnet 7643, node 540). Für
+  Roman nichts sichtbar, keine Prüflisten-Punkte. Nicht deployt, nicht gepusht. **Deploy-Hinweis:** km6rx und h71zn
+  entfernen Felder und Endpoints aus `src/Shared`; nach dem Deploy die App auf Handy und PC einmal neu laden, sonst
+  scheitern Aufrufe des alten Bundles.
+  **Nächster Schritt:** ledger-cmd1j (Kassenbuch ohne YNAB) nach `todo/` und bauen, danach budgeting-tehy1 und
+  ynab-sync-h9s8f.
 
 - **2026-12-19 spät (YNAB-Rückbau 1 von 5, ADR 0119):** Skizze ledger-qj7tk (Depot-Ansicht) von Roman freigegeben
   (8d0890f4). ADR 0119 angenommen, fünf Rückbau-Tasks als Kette angelegt, Zählung der Produktion ohne Altlasten.
