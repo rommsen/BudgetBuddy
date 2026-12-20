@@ -1314,7 +1314,8 @@ let bookingTests =
             let groceries = Guid.NewGuid()
             let electronics = Guid.NewGuid()
             let orderId = "302-1234567-7654321"
-            probe.Rules <- [ ruleFor "Rewe" groceries ]
+            // Die Regel setzt auch den Payee: er kommt über `PreparedImport.PayeeName` in die Buchung (banking-import-h71zn).
+            probe.Rules <- [ { ruleFor "Rewe" groceries with PayeeOverride = Some "Rewe (Regel)" } ]
             probe.LoadCandidates <- fun _ _ -> async.Return [ ledgerCandidate $"Amazon {orderId}" -99m (Some (electronics, "Elektronik")) ]
             probe.FetchAnswer <-
                 Ok [ bankTransaction ruleRef "Rewe Markt" "Einkauf"
@@ -1334,6 +1335,9 @@ let bookingTests =
             let orderEntry = Booking.entryOf orderRef |> Option.get
             let plainEntry = Booking.entryOf plainRef |> Option.get
             Expect.equal (Booking.typesOf ruleEntry) [ "EntryImportedFromComdirect"; "EntryCategorizedByRule" ] "Regel"
+            match (Booking.eventsOf ruleEntry).Head.Body with
+            | Ledger.Events.EntryImportedFromComdirect p -> Expect.equal p.Payee (Some "Rewe (Regel)") "der Payee der Regel steht in der Buchung"
+            | other -> failtestf "Entstehung erwartet: %A" other
             Expect.equal (Booking.typesOf orderEntry) [ "EntryImportedFromComdirect"; "EntryRecategorized" ] "Bestellnummer"
             Expect.equal ((Booking.eventsOf orderEntry).[1].Actor) (Ledger.Events.OrderIdMatch orderId) "Actor des Order-ID-Abgleichs"
             Expect.equal (Booking.typesOf plainEntry) [ "EntryImportedFromComdirect" ] "ohne Kategorie"

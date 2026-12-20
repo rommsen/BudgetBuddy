@@ -808,7 +808,7 @@ let private apiWirings =
       // dass dieser Port das Kassenbuch liest, prüft `DuplicateCandidateTests` am Verhalten.
       @"\bDuplicateCandidates\s*=\s*Ledger\.Persistence\.loadDuplicateCandidates\b"
       @"\bComplete\s*=\s*SyncSessionManager\.completeSession\b"
-      @"\bTarget\s*=\s*liveImportTargetWith\s+Persistence\.Settings\.getSetting\s+Ledger\.QueryHandlers\.importAccountSettingKey\s+BookImports\s*=\s*Ledger\.CommandHandlers\.pushBankImports\b"
+      @"\bTarget\s*=\s*liveImportTargetWith\s+Persistence\.Settings\.getSetting\s+Ledger\.QueryHandlers\.importAccountSettingKey\b"
       @"\bBookImports\s*=\s*Ledger\.CommandHandlers\.pushBankImports\b"
       // Bankstand (banking-import-xg30v, ADR 0114): `fetchAndBook` ist mit Fake-Port und In-Memory-Kassenbuch getestet,
       // hier bleibt, dass der Abruf des Servers den Saldo per BankstandBeobachten ablegt.

@@ -281,6 +281,13 @@ let ledgerDuplicateTests =
             Expect.equal (verdict [ candidate day -4.20m None None [] ]) "kein" "Payee fehlt"
         }
 
+        // Intakt-Fall zu banking-import-pknvp, bis banking-import-h71zn in der YNAB-Prüfung: nur ein Übertrag darf einen
+        // fremden Payee tragen. Eine Buchung ohne Übertrag mit anderem Payee bei gleichem Betrag und Tag ist ein eigener
+        // Umsatz; als Treffer hielte sie ihn als „doppelt?“ fest.
+        test "eine Buchung ohne Übertrag mit anderem Payee, gleichem Betrag und Tag ist kein Duplikat" {
+            Expect.equal (verdict [ candidate day -4.20m (Some "Tankstelle Nord") None [] ]) "kein" "anderer Payee"
+        }
+
         test "ein Übertrag mit fremdem Payee, gleichem Betrag und Tag ist ein unsicheres Duplikat" {
             let transfer =
                 { candidate (day.AddDays 1.0) -4.20m (Some "Transfer : Tagesgeld") None [] with
