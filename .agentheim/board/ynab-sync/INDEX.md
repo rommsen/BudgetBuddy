@@ -10,14 +10,15 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 3
-- **Todo:** 0
+- **Backlog:** 2
+- **Todo:** 1
 - **Doing:** 0
 - **Done:** 19
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **ynab-sync-h9s8f** — "YNAB-Rückbau 5: YNAB-Code löschen und den Kontext ynab-sync stilllegen. YnabClient, YnabTarget und Live-Tests entfernen, Netzwächter auf Comdirect und ING umstellen, Doku, Context-Map, Regeln und Standards ohne YNAB als laufendes System" (refactor) — `todo/ynab-sync-h9s8f-ynab-code-loeschen-und-kontext-stilllegen.md`
 <!-- todo-list:end -->
 
 ### Doing
@@ -49,7 +50,6 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
-- **ynab-sync-h9s8f** — "YNAB-Rückbau 5: YNAB-Code löschen und den Kontext ynab-sync stilllegen. YnabClient, YnabTarget und Live-Tests entfernen, Netzwächter auf Comdirect und ING umstellen, Doku, Context-Map, Regeln und Standards ohne YNAB als laufendes System" (refactor) — `backlog/ynab-sync-h9s8f-ynab-code-loeschen-und-kontext-stilllegen.md`
 - **ynab-sync-k9r4v** — "Kann-Sammlung ynab-sync" (chore) — `backlog/ynab-sync-k9r4v-kann-sammlung-ynab-sync.md`
 <!-- backlog-list:end -->
 

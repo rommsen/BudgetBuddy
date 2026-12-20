@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 08:21 -- Modeling / Promoted: ynab-sync-h9s8f - "YNAB-Rückbau 5: YNAB-Code löschen und den Kontext ynab-sync stilllegen. YnabClient, YnabTarget und Live-Tests entfernen, Netzwächter auf Comdirect und ING umstellen, Doku, Context-Map, Regeln und Standards ohne YNAB als laufendes System"
+
+**Type:** Modeling / Promote
+**BC:** ynab-sync
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-20 08:21 -- Review-Lauf: budgeting-tehy1
 
 **Type:** Review / Review-Lauf
