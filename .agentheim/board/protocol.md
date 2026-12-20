@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 02:28 -- Review-Lauf: ledger-wy10y
+
+**Type:** Review / Review-Lauf
+**Bereich:** 3f7bdb80 (ledger-wy10y, Kassenbuch ohne Spiegel, Bob ohne Push)
+**Agents:** review-backend, review-tests (review-frontend und review-design ausgelassen: im Client nur die Testsonde RemotingProbe.fs)
+**Funde:** behoben 11, Notiz an ledger-cmd1j 5, verworfen 0, Rückfrage 0, Ticket 0
+**Commits:** die zwei Commits davor
+**An ledger-cmd1j:** Bob-Port AddCashExpense verengen samt failwith-Weg und Test, BotTarget.YnabAccountId löschen, Erneut senden ohne Spiegel, zwei 409-Zweige und die Ablehnung der wartenden Gegenbuchung bis zum Löschen ungetestet
+**Verifikation:** VERIFY: PASS (dotnet 7396 grün, node 540 grün)
+
+---
+
 ## 2026-12-20 02:15 -- Task verified and completed: ledger-wy10y - "YNAB-Rückbau 3a: Kassenbuch ohne Spiegel, Bob ohne Push. Spiegel-Lauf, Beobachtungen, Kontenabgleich und YnabObservations entfernen, Endpoints mirrorYnabBudget und getLastMirrorRun weg, Bob antwortet mit unverändertem Vertrag"
 
 **Type:** Work / Task completion
