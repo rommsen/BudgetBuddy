@@ -93,7 +93,7 @@ let private splitLines = [
     { Target = ToCategory (YnabCategoryId (Guid.Parse "0195c000-0000-7000-8000-0000000000bb"), "Haushalt")
       Amount = eur -30.00m
       Memo = Some "Putzzeug" }
-    { Target = ToTransfer (YnabAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000000cc"), "Bar")
+    { Target = ToTransfer (LedgerAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000000cc"), "Bar")
       Amount = eur -13.10m
       Memo = None }
 ]
@@ -668,7 +668,7 @@ let ledgerDomainTests =
                     { observedPayload "ynab-8" (Some "import-8") with
                         Splits = splitLines
                         Cleared = Reconciled
-                        TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000000dd"))
+                        TransferAccountId = Some (Shared.Domain.LedgerAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000000dd"))
                         TransferYnabTransactionId = Some "ynab-8-gegen" }
                 detailsChange
                 categorizationChange
@@ -911,7 +911,7 @@ let splitCategoryIdsTests =
                 Memo = None
                 Category = None
                 Splits = [
-                    { Target = ToTransfer (YnabAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000000cc"), "Bar")
+                    { Target = ToTransfer (LedgerAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000000cc"), "Bar")
                       Amount = eur -6.00m
                       Memo = None }
                     { Target = Uncategorized; Amount = eur -4.00m; Memo = None }
@@ -2092,7 +2092,7 @@ let ledgerImportPushCommandTests =
             let total = eur -43.10m
             let splits = [
                 { Target = ToCategory (YnabCategoryId (Guid.NewGuid()), "Drogerie"); Amount = eur -30.00m; Memo = None }
-                { Target = ToTransfer (YnabAccountId (Guid.NewGuid()), "Bar"); Amount = eur -13.10m; Memo = None }
+                { Target = ToTransfer (LedgerAccountId (Guid.NewGuid()), "Bar"); Amount = eur -13.10m; Memo = None }
             ]
             let step : ReviewStep = {
                 At = DateTime(2026, 3, 5, 9, 0, 0, DateTimeKind.Utc)

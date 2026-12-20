@@ -2152,9 +2152,13 @@ type Model = {
     /// keins eingestellt ist.
     QuickAddAccount: RemoteData<YnabAccountId option>
 
-    /// Die Konten des Budgets für das Übertrag-Ziel je Zeile; der Editor zeigt davon die offenen
-    /// Budget-Konten (`openOnBudgetAccounts`).
+    /// Die Konten des Budgets für das Übertrag-Ziel im Detail und in „Neue Buchung“ (`getBudgetAccounts`); beide zeigen
+    /// davon die offenen Budget-Konten (`openOnBudgetAccounts`).
     TransferTargets: RemoteData<YnabAccount list>
+
+    /// Die Sicht „Übertragsziele“ (`getTransferTargets`, ledger-pjqs6) für das Übertrag-Ziel je Zeile im Split-Editor,
+    /// mit der Kassenbuch-Konto-Id.
+    SplitTransferTargets: RemoteData<TransferTargetView list>
 
     /// Das offene Formular "Neue Buchung" (ledger-at63w), `None` wenn zu. Am PC im Panel, am Handy
     /// als Sheet (dieselbe Form wie das Detail, `DetailForm`). Höchstens eines von Detail und Formular.
@@ -3190,6 +3194,7 @@ type Msg =
     /// "Abbrechen", Esc oder Schließen des Details: verwirft den Entwurf.
     | CloseSplitEditor
     | RunLoadTransferTargets
+    | RunLoadSplitTransferTargets
     // ============================================
     // Neue Buchung (ledger-at63w)
     // ============================================
@@ -3238,6 +3243,7 @@ type Msg =
     /// Das Kassenbuch ist verlassen (andere Seite als Liste, Buchung und Regeln): die Zeile am Platz endet (ledger-k68sd).
     | LedgerLeft
     | TransferTargetsLoaded of Result<YnabAccount list, string>
+    | SplitTransferTargetsLoaded of Result<TransferTargetView list, string>
     | AddSplitLine
     | RemoveSplitLine of int
     | SetSplitLineAmount of int * string
@@ -3253,7 +3259,7 @@ type Msg =
     | CloseSplitPicker
     /// Wahl im Kategorie-Picker einer Zeile; `None` ist "Ohne Kategorie".
     | SelectSplitCategory of int * YnabCategoryId option
-    | SelectSplitAccount of int * YnabAccountId
+    | SelectSplitAccount of int * LedgerAccountId
     /// "Speichern" im Editor.
     | StartSaveSplits
     | RunSaveSplits of Guid * TransactionSplit list

@@ -119,7 +119,7 @@ let private transferCandidate (day: DateTime) (amount: decimal) : Ledger.Persist
       CategoryId = None
       CategoryName = None
       ImportIds = []
-      TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.NewGuid()))
+      TransferAccountId = Some (Shared.Domain.LedgerAccountId (Guid.NewGuid()))
       TransferEntryId = None
       YnabTransactionId = None }
 
@@ -1141,7 +1141,7 @@ let private freshYnabId (label: string) = $"ynab-{Guid.NewGuid():N}-{label}"
 let private utc (y: int) (m: int) (d: int) (h: int) (min: int) = DateTime(y, m, d, h, min, 0, DateTimeKind.Utc)
 
 /// Legt eine ING-Buchung an, wie der Abruf sie importiert, zum Zeitpunkt `importedAt`.
-let private importIngOn conn (account: Ledger.Events.LedgerAccountId) (day: DateTime) (amount: decimal) (payee: string) (importedAt: DateTime) =
+let private importIngOn conn (account: Shared.Domain.LedgerAccountId) (day: DateTime) (amount: decimal) (payee: string) (importedAt: DateTime) =
     let entryId = Ledger.Events.newEntryId ()
     let key = freshIngKey ()
     appendOn conn entryId Ledger.Events.IngImport importedAt (

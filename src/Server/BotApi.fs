@@ -23,7 +23,7 @@ let private retainExpired = TimeSpan.FromHours 1.0
 
 /// Das Konto, auf das Bob bucht: immer das Quick-Add-Konto (ADR 0004).
 type BotTarget = {
-    LedgerAccountId: Ledger.Events.LedgerAccountId
+    LedgerAccountId: Shared.Domain.LedgerAccountId
     AccountName: string
 }
 

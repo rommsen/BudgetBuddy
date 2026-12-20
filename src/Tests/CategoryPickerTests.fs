@@ -36,12 +36,9 @@ let private categories =
 
 let private names (cs: YnabCategory list) = cs |> List.map (fun c -> c.Name)
 
-let private account (n: int) (name: string) : YnabAccount =
-    { Id = YnabAccountId (Guid.Parse $"00000000-0000-0000-0001-{n:D12}")
-      Name = name
-      Balance = { Amount = 0m; Currency = "EUR" }
-      OnBudget = true
-      Closed = false }
+let private account (n: int) (name: string) : PickerAccount =
+    { Id = Guid.Parse $"00000000-0000-0000-0001-{n:D12}"
+      Name = name }
 
 let private accounts = [ account 1 "Bar"; account 2 "Tagesgeld" ]
 

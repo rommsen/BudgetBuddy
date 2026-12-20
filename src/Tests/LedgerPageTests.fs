@@ -2348,7 +2348,7 @@ let ledgerPagingTests =
                 Category = None
                 Splits = []
                 Cleared = Uncleared
-                TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.Parse "0195bb02-0000-7000-8000-000000000943"))
+                TransferAccountId = Some (Shared.Domain.LedgerAccountId (Guid.Parse "0195bb02-0000-7000-8000-000000000943"))
                 TransferYnabTransactionId = None
                 Approved = true
                 FlagColor = None
@@ -3425,7 +3425,7 @@ let categoryGroupLookupTests =
             let id = Guid.NewGuid()
             let groups = Map.ofList [ id, "Alltag" ]
             let transfer : TransactionSplit =
-                { Target = ToTransfer (YnabAccountId id, "Tagesgeld")
+                { Target = ToTransfer (LedgerAccountId id, "Tagesgeld")
                   Amount = { Amount = -10m; Currency = "EUR" }
                   Memo = None }
             let offen : TransactionSplit = { transfer with Target = Uncategorized }

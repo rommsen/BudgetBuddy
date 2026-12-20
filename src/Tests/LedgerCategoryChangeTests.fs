@@ -330,7 +330,7 @@ let categoryCommandTests =
                         OldCategory = Some catA
                         OldPayee = Some "Rewe"
                         OldTransferAccountId = None
-                        NewTransferAccountId = Ledger.Events.LedgerAccountId (Guid.NewGuid())
+                        NewTransferAccountId = Shared.Domain.LedgerAccountId (Guid.NewGuid())
                         NewTransferAccountName = "Tagesgeld"
                         TransferPayeeId = Some "payee"
                         CounterpartEntryId = None
@@ -364,7 +364,7 @@ let categoryCommandTests =
                 eventOn transferId YnabMirror (
                     EntryObservedInYnab {
                         observedPayload "ynab-transfer" None with
-                            TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.NewGuid()))
+                            TransferAccountId = Some (Shared.Domain.LedgerAccountId (Guid.NewGuid()))
                     }
                 )
             ]
@@ -398,7 +398,7 @@ let categoryCommandTests =
                 eventOn entryId YnabMirror (
                     EntryObservedInYnab {
                         observedPayload "ynab-transfer-cat" (Some catA) with
-                            TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.NewGuid()))
+                            TransferAccountId = Some (Shared.Domain.LedgerAccountId (Guid.NewGuid()))
                     }
                 )
             ]

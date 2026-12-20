@@ -392,7 +392,7 @@ let validateCategoryMonthQuery (query: Shared.Domain.CategoryMonthQuery) : Resul
 let validateLedgerMonthFlowQuery
     (knownAccounts: Set<Guid>)
     (query: Shared.Domain.LedgerMonthFlowQuery)
-    : Result<Ledger.Events.LedgerAccountId option * DateTime, string list> =
+    : Result<Shared.Domain.LedgerAccountId option * DateTime, string list> =
     let month = tryParseMonthKey query.Month
     let errors =
         [ if month.IsNone then
@@ -401,7 +401,7 @@ let validateLedgerMonthFlowQuery
           | Some id when not (knownAccounts.Contains id) -> $"Unbekanntes Konto: {id}."
           | _ -> () ]
     match month with
-    | Some firstDay when errors.IsEmpty -> Ok (query.AccountId |> Option.map Ledger.Events.LedgerAccountId, firstDay)
+    | Some firstDay when errors.IsEmpty -> Ok (query.AccountId |> Option.map Shared.Domain.LedgerAccountId, firstDay)
     | _ -> Error errors
 
 /// Prüft den Zeitraum des Reports „Einnahmen und Ausgaben“ (budgeting-t5ke3): beide Monate als Monatserste, der erste
@@ -812,7 +812,7 @@ let validateLedgerBooking (today: DateTime) (request: LedgerBookingRequest) : Re
 
 /// Das Konto einer erfassten Buchung nach der Prüfung gegen den Bestand.
 type LedgerBookingAccount = {
-    LedgerAccountId: Ledger.Events.LedgerAccountId
+    LedgerAccountId: Shared.Domain.LedgerAccountId
     YnabAccountId: YnabAccountId
     Name: string
 }
@@ -838,6 +838,25 @@ let checkTransferTargetInLedger
         | None -> Error transferTargetNotBudgetText
         | Some account -> Ok account
 
+/// Das Ziel einer Split-Übertragszeile (ledger-pjqs6, ADR 0118): das Kassenbuch-Konto selbst, gegen BBs eigene
+/// Kontenliste. Nicht das eigene Konto der aufgeteilten Buchung (`own`), sonst ein bekanntes, offenes, gespiegeltes
+/// Konto; ein BB-eigenes Konto bleibt bis ledger-fb961 abgelehnt. Dieselben Sätze wie beim Übertrag, die erste
+/// verletzte Regel ist der Fehler. Rein.
+let checkSplitTransferTargetInLedger
+    (accounts: Ledger.Domain.LedgerAccount list)
+    (own: Shared.Domain.LedgerAccountId)
+    (target: Shared.Domain.LedgerAccountId)
+    : Result<Ledger.Domain.LedgerAccount, string> =
+    if own = target then
+        Error transferOwnAccountText
+    else
+        match accounts |> List.tryFind (fun a -> a.Id = target) with
+        | Some account when not account.Closed ->
+            match account.Link with
+            | Ledger.Domain.YnabMirrored _ -> Ok account
+            | Ledger.Domain.BbOwned -> Error transferTargetNotBudgetText
+        | _ -> Error transferTargetNotBudgetText
+
 /// Prüft Konto und Übertrags-Ziel einer erfassten Buchung gegen die Kassenbuch-Konten (ledger-a7k4t): das Konto ist
 /// bekannt, offen, kein BB-eigenes und nicht das Import-Konto; ein Ziel-Konto prüft `checkTransferTargetInLedger`. Die
 /// erste verletzte Regel ist der Fehler. Rein.
@@ -846,7 +865,7 @@ let resolveLedgerBookingAccounts
     (importAccount: YnabAccountId option)
     (request: LedgerBookingRequest)
     : Result<LedgerBookingAccount * Ledger.Domain.LedgerAccount option, string> =
-    match ledgerAccounts |> List.tryFind (fun a -> a.Id = Ledger.Events.LedgerAccountId request.AccountId) with
+    match ledgerAccounts |> List.tryFind (fun a -> a.Id = Shared.Domain.LedgerAccountId request.AccountId) with
     | None -> Error bookingAccountUnknownText
     | Some account when account.Closed -> Error bookingAccountClosedText
     | Some account ->

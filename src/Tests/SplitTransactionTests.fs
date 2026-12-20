@@ -17,7 +17,7 @@ let private createTestSplit (categoryName: string) (amount: decimal) : Transacti
 
 let private createTransferSplit (accountName: string) (amount: decimal) : TransactionSplit =
     {
-        Target = ToTransfer (YnabAccountId (Guid.NewGuid()), accountName)
+        Target = ToTransfer (LedgerAccountId (Guid.NewGuid()), accountName)
         Amount = { Amount = amount; Currency = "EUR" }
         Memo = None
     }
@@ -105,7 +105,7 @@ let buildCashbackSplitTests =
         testCase "produces a valid two-line split (category + transfer remainder) that passes mkSplits" <| fun () ->
             let total = eur -217.00m
             let categoryId = YnabCategoryId (Guid.NewGuid())
-            let cashAccountId = YnabAccountId (Guid.NewGuid())
+            let cashAccountId = LedgerAccountId (Guid.NewGuid())
             match buildCashbackSplit total categoryId "Groceries" (eur -17.00m) cashAccountId "Cash" None with
             | Ok lines ->
                 Expect.equal lines.Length 2 "Should be two lines"
@@ -122,7 +122,7 @@ let buildCashbackSplitTests =
 
         testCase "carries the transfer memo onto the transfer line" <| fun () ->
             let total = eur -217.00m
-            match buildCashbackSplit total (YnabCategoryId (Guid.NewGuid())) "Groceries" (eur -17.00m) (YnabAccountId (Guid.NewGuid())) "Cash" (Some "Barabhebung") with
+            match buildCashbackSplit total (YnabCategoryId (Guid.NewGuid())) "Groceries" (eur -17.00m) (LedgerAccountId (Guid.NewGuid())) "Cash" (Some "Barabhebung") with
             | Ok lines -> Expect.equal lines.[1].Memo (Some "Barabhebung") "Transfer memo should be carried"
             | other -> failtest $"Expected Ok, got %A{other}"
     ]

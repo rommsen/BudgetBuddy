@@ -2683,14 +2683,11 @@ let private SplitEditorDemo () =
     let balanced = rest = 0m
     let text (value: decimal) = Money.formatAmountText false true value "EUR"
 
-    let accounts : YnabAccount list =
+    let accounts : CategoryPicker.PickerAccount list =
         [ "Tagesgeld"; "Bargeld"; "Gemeinschaftskonto" ]
         |> List.mapi (fun i name ->
-            { Id = YnabAccountId (Guid.Parse ("00000000-0000-0000-0000-" + (string (3000 + i)).PadLeft(12, '0')))
-              Name = name
-              Balance = { Amount = 0m; Currency = "EUR" }
-              OnBudget = true
-              Closed = false })
+            { Id = Guid.Parse ("00000000-0000-0000-0000-" + (string (3000 + i)).PadLeft(12, '0'))
+              Name = name })
 
     let categories : YnabCategory list =
         [ "Möbel"; "Haushalt"; "Lebensmittel" ]

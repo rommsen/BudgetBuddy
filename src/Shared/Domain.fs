@@ -65,6 +65,11 @@ type YnabAccountId = YnabAccountId of Guid
 /// Purpose: Maps transactions to budget categories during categorization.
 type YnabCategoryId = YnabCategoryId of Guid
 
+/// Die eigene Id eines Kontos im Kassenbuch (ADR 0016). Fremd-Ids wie die
+/// `YnabAccountId` hängen als Verknüpfung daran, sind aber nicht die Id selbst. Steht in Shared, weil die
+/// Split-Zeile (`SplitTarget.ToTransfer`) und die Sicht „Übertragsziele“ sie tragen (ADR 0118, ledger-pjqs6).
+type LedgerAccountId = LedgerAccountId of Guid
+
 // ============================================
 // Bank Transaction (from Comdirect)
 // ============================================
@@ -96,7 +101,7 @@ type ExternalLink = {
     Url: string
 }
 
-/// The target of a single split line: a budget category, a transfer to another YNAB
+/// The target of a single split line: a budget category, a transfer to another Kassenbuch
 /// account (e.g. cash withdrawal at the till), or no target at all.
 /// Purpose: the DU keeps the illegal "category AND transfer" state unrepresentable
 /// (ADR 0006). "Neither" used to be unrepresentable too, but the mirror reads YNAB,
@@ -106,9 +111,9 @@ type ExternalLink = {
 type SplitTarget =
     /// Allocate this split line to a YNAB budget category.
     | ToCategory of categoryId: YnabCategoryId * categoryName: string
-    /// Move this split line to another YNAB account (a transfer, no budget impact).
-    /// Stores the destination account; the transfer payee_id is resolved at push time.
-    | ToTransfer of accountId: YnabAccountId * accountName: string
+    /// Move this split line to another account (a transfer, no budget impact). Das Ziel ist das
+    /// Kassenbuch-Konto (ADR 0118 Punkt 6, ledger-pjqs6), nicht mehr die YNAB-Konto-Id.
+    | ToTransfer of accountId: LedgerAccountId * accountName: string
     /// No category and no transfer: an uncategorized split line, as YNAB allows it.
     /// Only the mirror produces this (BB's own split editor never does); it counts
     /// fully towards the split sum and is never dropped.
@@ -182,7 +187,7 @@ let buildCashbackSplit
     (categoryId: YnabCategoryId)
     (categoryName: string)
     (categoryAmount: Money)
-    (cashAccountId: YnabAccountId)
+    (cashAccountId: LedgerAccountId)
     (cashAccountName: string)
     (transferMemo: string option)
     : Result<TransactionSplit list, SplitError> =
@@ -413,6 +418,18 @@ type YnabAccount = {
 /// the push-time transfer-payee resolution (ADR 0006) remains the backstop.
 let openOnBudgetAccounts (accounts: YnabAccount list) : YnabAccount list =
     accounts |> List.filter (fun a -> a.OnBudget && not a.Closed)
+
+/// Ein Eintrag der Sicht „Übertragsziele“ (ledger-pjqs6, ADR 0118): ein offenes Kassenbuch-Konto im Budget, auf das
+/// eine Split-Zeile übertragen kann. `AccountId` ist das Ziel der Split-Zeile. `YnabAccountId` dient nur dazu, das
+/// Quick-Add-Konto aus den Einstellungen wiederzufinden (die Einstellung bleibt eine YNAB-Konto-Id, ADR 0119 Punkt 7);
+/// `None` für ein Konto ohne YNAB-Verknüpfung.
+type TransferTargetView = {
+    AccountId: LedgerAccountId
+    Name: string
+    /// Der Stand aus dem Kassenbuch.
+    Balance: Money
+    YnabAccountId: YnabAccountId option
+}
 
 type YnabCategory = {
     Id: YnabCategoryId

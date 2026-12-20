@@ -32,7 +32,7 @@ let private catRef (id: string) (name: string) : CategoryRef =
 
 let private catA = catRef "0195c000-0000-7000-8000-0000000a0a01" "Lebensmittel"
 let private catB = catRef "0195c000-0000-7000-8000-0000000a0a02" "Drogerie"
-let private cashAccount = YnabAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000a0ad2")
+let private cashAccount = LedgerAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000a0ad2")
 
 let private line (c: CategoryRef) (amount: decimal) : TransactionSplit =
     { Target = ToCategory (c.CategoryId, c.CategoryName); Amount = eur amount; Memo = None }
@@ -206,7 +206,7 @@ let private seedSplitCounterpart () : EntryId * EntryId =
     let ynabS, ynabC = YnabAccountId (Guid.NewGuid()), YnabAccountId (Guid.NewGuid())
     let accountS, accountC = freshAccountOn ynabS, freshAccountOn ynabC
     let s, sYnabId =
-        seedSplit accountS [ line catA -5.00m; { transferLine -7.00m with Target = ToTransfer (ynabC, "Bargeld") } ]
+        seedSplit accountS [ line catA -5.00m; { transferLine -7.00m with Target = ToTransfer (accountC, "Bargeld") } ]
     let c, cYnabId =
         seedWith {
             observedPayload accountC with
@@ -442,7 +442,7 @@ let commandTests =
             let deleted, _ = seedPlain account
             appendAndApply [ eventOn deleted YnabMirror EntryDeletionObservedInYnab ] |> Async.RunSynchronously
             let transferWithoutPartner, _ =
-                seedWith { observedPayload account with Category = None; TransferAccountId = Some (let (YnabAccountId g) = cashAccount in LedgerAccountId g) }
+                seedWith { observedPayload account with Category = None; TransferAccountId = Some cashAccount }
             let _, splitCounterpart = seedSplitCounterpart ()
             let partnerReconciled = (seedTransferPairWith (fun p -> { p with Cleared = Reconciled })).A
             let partnerDeleted =

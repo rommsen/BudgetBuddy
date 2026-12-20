@@ -32,9 +32,11 @@ const state = { saveCalls: [] };
 const eur = (amount) => ({ Amount: amount, Currency: "EUR" });
 const CASH_ID = { YnabAccountId: fixtureGuid(7202) };
 
-const accountsList = () => [
-  { Id: { YnabAccountId: fixtureGuid(7201) }, Name: "Tagesgeld s8t3s", Balance: eur(0), OnBudget: true, Closed: false },
-  { Id: CASH_ID, Name: "Bargeld s8t3s", Balance: eur(0), OnBudget: true, Closed: false },
+// ledger-pjqs6: die Sicht „Übertragsziele“ trägt die Kassenbuch-Konto-Id; das Quick-Add-Konto aus den Einstellungen
+// (YNAB-Konto-Id) findet der Knopf über `YnabAccountId`.
+const transferTargets = () => [
+  { AccountId: { LedgerAccountId: fixtureGuid(7301) }, Name: "Tagesgeld s8t3s", Balance: eur(0), YnabAccountId: { YnabAccountId: fixtureGuid(7201) } },
+  { AccountId: { LedgerAccountId: fixtureGuid(7302) }, Name: "Bargeld s8t3s", Balance: eur(0), YnabAccountId: CASH_ID },
 ];
 
 async function open(context, quickAddAccountId) {
@@ -68,8 +70,8 @@ async function open(context, quickAddAccountId) {
   for (const name of ["getEntryHistory", "getPayeeCategorySuggestions"]) {
     await target.route(`**/api/LedgerApi/${name}`, (route) => route.fulfill({ contentType: "application/json", body: "[]" }));
   }
-  await target.route("**/api/LedgerApi/getBudgetAccounts", (route) =>
-    route.fulfill({ contentType: "application/json", body: JSON.stringify({ Ok: accountsList() }) })
+  await target.route("**/api/LedgerApi/getTransferTargets", (route) =>
+    route.fulfill({ contentType: "application/json", body: JSON.stringify(transferTargets()) })
   );
   await target.route("**/api/LedgerApi/getLedgerEntry", (route) => route.fulfill({ contentType: "application/json", body: "null" }));
   await target.route("**/api/LedgerApi/setEntrySplits", (route) => {
@@ -108,7 +110,7 @@ test("[flow:barabhebung-aufteilen] Handy (390x844): Barabhebung im Editor-Sheet,
   await sheet.waitFor();
   // Das Öffnen des Editors holt die Konten; das Quick-Add-Konto kommt aus den schon geladenen Settings des Root
   // (ledger-pz028). Der Knopf löst das Ziel erst beim Tipp auf.
-  const loaded = page.waitForResponse("**/api/LedgerApi/getBudgetAccounts");
+  const loaded = page.waitForResponse("**/api/LedgerApi/getTransferTargets");
   await sheet.locator('[data-testid="detail-split-action"]').tap();
   await sheet.locator('[data-testid="split-summary"]').waitFor();
   await loaded;

@@ -316,7 +316,7 @@ let commandTests =
             let transfer, _ =
                 seedWith {
                     observedPayload account (Some "Transfer : Sparkonto") with
-                        TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.NewGuid()))
+                        TransferAccountId = Some (Shared.Domain.LedgerAccountId (Guid.NewGuid()))
                 }
             Expect.equal (setPayee (newEntryId ()) "Rewe") (Error "Buchung nicht gefunden") "unbekannt"
             Expect.equal (setPayee deleted "Rewe") (Error (payeeRemovedReason RemovedDeleted)) "gelöscht"
@@ -391,7 +391,7 @@ let commandTests =
             let transfer, _ =
                 seedWith {
                     observedPayload account (Some "Transfer : Sparkonto") with
-                        TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.NewGuid()))
+                        TransferAccountId = Some (Shared.Domain.LedgerAccountId (Guid.NewGuid()))
                 }
             Expect.equal (removePayee (newEntryId ())) (Error "Buchung nicht gefunden") "unbekannt"
             Expect.equal (removePayee deleted) (Error (payeeRemovedReason RemovedDeleted)) "gelöscht"

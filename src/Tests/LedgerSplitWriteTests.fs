@@ -40,7 +40,7 @@ let private line (c: CategoryRef) (amount: decimal) : TransactionSplit =
     { Target = ToCategory (c.CategoryId, c.CategoryName); Amount = eur amount; Memo = None }
 
 let private transferLine (amount: decimal) : TransactionSplit =
-    { Target = ToTransfer (YnabAccountId cashAccountGuid, "Bargeld"); Amount = eur amount; Memo = Some "Bar" }
+    { Target = ToTransfer (LedgerAccountId cashAccountGuid, "Bargeld"); Amount = eur amount; Memo = Some "Bar" }
 
 let private twoLines = [ line catA -5.00m; line catB -7.00m ]
 
@@ -347,7 +347,7 @@ let splitCommandTests =
             let transferId =
                 seed {
                     observedPayload (freshYnabId ()) (Some (freshImportId ())) with
-                        TransferAccountId = Some (Ledger.Events.LedgerAccountId cashAccountGuid)
+                        TransferAccountId = Some (Shared.Domain.LedgerAccountId cashAccountGuid)
                 }
             expectRejected transferId twoLines "Übertrag zwischen Budget-Konten"
 

@@ -50,7 +50,7 @@ let private entryOf (payload: EntryObservedInYnabPayload) : Entry =
 let private anyAccount = LedgerAccountId (Guid.NewGuid())
 let private plain (amount: decimal) = entryOf (observed anyAccount (utc 2061 3 10) amount)
 let private split (target: SplitTarget) (amount: decimal) = { Target = target; Amount = eur amount; Memo = None }
-let private transfer () = ToTransfer (YnabAccountId (Guid.NewGuid()), "Tagesgeld")
+let private transfer () = ToTransfer (LedgerAccountId (Guid.NewGuid()), "Tagesgeld")
 let private food = ToCategory (YnabCategoryId (Guid.NewGuid()), "Lebensmittel")
 
 let private withSplits (amount: decimal) (splits: TransactionSplit list) =
@@ -81,7 +81,7 @@ let monthFlowTests =
         }
 
         test "Ein Übertrag über das Übertragskonto zählt nicht" {
-            let entry = { plain -200m with TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.NewGuid())) }
+            let entry = { plain -200m with TransferAccountId = Some (Shared.Domain.LedgerAccountId (Guid.NewGuid())) }
             Expect.equal (monthFlow "EUR" [ entry; plain -1m ]) (flow 0m -1m) "nur die Ausgabe"
         }
 

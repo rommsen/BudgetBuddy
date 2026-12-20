@@ -114,7 +114,7 @@ let private seedSplitLine (accounts: Accounts) : EntryId * EntryId =
     let split, splitYnab =
         observedIn accounts.LedgerA -50m
             [ { Target = ToCategory (catN.CategoryId, catN.CategoryName); Amount = eur -43m; Memo = None }
-              { Target = ToTransfer (accounts.B, accounts.NameB); Amount = eur -7m; Memo = None } ]
+              { Target = ToTransfer (accounts.LedgerB, accounts.NameB); Amount = eur -7m; Memo = None } ]
             None
     let line, lineYnab = observedIn accounts.LedgerB 7m [] (Some accounts.LedgerA)
     appendAndApply [

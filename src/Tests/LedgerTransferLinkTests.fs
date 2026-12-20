@@ -97,7 +97,7 @@ let selectionTests =
                   "als doppelt verworfen", { fitting () with Removal = Some DiscardedAsDuplicateInBb }
                   // Nur der Verweis, ohne Wegnahme: die Bedingung auf `MergedIntoEntryId` allein.
                   "zusammengelegt", { fitting () with MergedIntoEntryId = Some (newEntryId ()) }
-                  "mit Gegenkonto", { fitting () with TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.NewGuid())) }
+                  "mit Gegenkonto", { fitting () with TransferAccountId = Some (Shared.Domain.LedgerAccountId (Guid.NewGuid())) }
                   "mit Gegenbuchung", { fitting () with TransferEntryId = Some (newEntryId ()) }
                   "aufgeteilt", { fitting () with Category = None; Splits = [ split ] }
                   "als vielleicht doppelt gehalten", { fitting () with PossibleDuplicate = Some hold }

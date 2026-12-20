@@ -44,6 +44,9 @@ type private Accounts = {
     LedgerA: LedgerAccountId
     LedgerB: LedgerAccountId
     LedgerC: LedgerAccountId
+    LedgerClosed: LedgerAccountId
+    /// Ein offenes BB-eigenes Konto (Depot), bis ledger-fb961 kein Übertragsziel einer Split-Zeile.
+    LedgerBbOwned: LedgerAccountId
     NameA: string
     NameB: string
     NameC: string
@@ -61,32 +64,29 @@ let private freshAccounts () : Accounts =
     save la a $"Giro {suffix}" false
     save lb b $"Bar {suffix}" false
     save lc c $"Tagesgeld {suffix}" false
-    save (ledger ()) closed $"Altes Konto {suffix}" true
-    { A = a; B = b; C = c; Closed = closed; LedgerA = la; LedgerB = lb; LedgerC = lc
+    let lclosed, lbb = ledger (), ledger ()
+    save lclosed closed $"Altes Konto {suffix}" true
+    saveMirroredAccount { Id = lbb; Name = $"Depot {suffix}"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false } None None
+    |> run
+    { A = a; B = b; C = c; Closed = closed; LedgerA = la; LedgerB = lb; LedgerC = lc; LedgerClosed = lclosed; LedgerBbOwned = lbb
       NameA = $"Giro {suffix}"; NameB = $"Bar {suffix}"; NameC = $"Tagesgeld {suffix}" }
 
 let private seedCategories () =
     upsertCategories [ { Id = catS.CategoryId; Name = catS.CategoryName; GroupName = "Alltag"; Available = None; Hidden = false } ]
     |> run
 
-let private ledgerOf (accounts: Accounts) (target: YnabAccountId) : LedgerAccountId =
-    if target = accounts.A then accounts.LedgerA
-    elif target = accounts.B then accounts.LedgerB
-    elif target = accounts.C then accounts.LedgerC
-    else failtest $"Unbekanntes Testkonto {target}"
-
-let private nameOf (accounts: Accounts) (target: YnabAccountId) : string =
-    if target = accounts.A then accounts.NameA
-    elif target = accounts.B then accounts.NameB
-    elif target = accounts.C then accounts.NameC
+let private nameOf (accounts: Accounts) (target: LedgerAccountId) : string =
+    if target = accounts.LedgerA then accounts.NameA
+    elif target = accounts.LedgerB then accounts.NameB
+    elif target = accounts.LedgerC then accounts.NameC
     else "Altes Konto"
 
 /// Eine Kategoriezeile.
 let private cat (amount: decimal) (memo: string option) : TransactionSplit =
     { Target = ToCategory (catS.CategoryId, catS.CategoryName); Amount = eur amount; Memo = memo }
 
-/// Eine Übertragszeile auf `target`.
-let private tr (accounts: Accounts) (target: YnabAccountId) (amount: decimal) (memo: string option) : TransactionSplit =
+/// Eine Übertragszeile auf das Kassenbuch-Konto `target` (ledger-pjqs6).
+let private tr (accounts: Accounts) (target: LedgerAccountId) (amount: decimal) (memo: string option) : TransactionSplit =
     { Target = ToTransfer (target, nameOf accounts target); Amount = eur amount; Memo = memo }
 
 /// Kartenzahlung im Giro (A), aus YNAB gespiegelt: −50, Kategorie, Memo „Einkauf“.
@@ -142,7 +142,7 @@ let private expectInvariant (label: string) (accounts: Accounts) (split: EntryId
             entry.Splits
             |> List.choose (fun s ->
                 match s.Target with
-                | ToTransfer (target, _) -> Some (ledgerOf accounts target, -s.Amount.Amount)
+                | ToTransfer (target, _) -> Some (target, -s.Amount.Amount)
                 | _ -> None)
             |> List.sort
         let fromCounterparts = live |> List.map (fun c -> c.AccountId, c.Amount.Amount) |> List.sort
@@ -194,7 +194,7 @@ let private expectRefused (label: string) (expected: string) (result: Result<'a,
 /// Die Kartenzahlung mit Kategoriezeile (−43) und Übertragszeile nach Bar (−7), ohne Ziel gespeichert.
 let private seedCashSplit (accounts: Accounts) : EntryId =
     let split, _ = seedPayment accounts
-    splitsWithout split [ cat -43m None; tr accounts accounts.B -7m None ] |> unwrap |> ignore
+    splitsWithout split [ cat -43m None; tr accounts accounts.LedgerB -7m None ] |> unwrap |> ignore
     split
 
 /// Ein Alt-Split aus YNAB: Aufteilung in A mit Übertragszeile nach B (−7) und YNABs Gegenbuchung in B, vom Spiegel
@@ -214,7 +214,7 @@ let private seedMirroredSplit (accounts: Accounts) : EntryId * EntryId * string 
         ]
         |> run
         id, ynabId
-    let split, splitYnab = observedIn accounts.LedgerA -50m [ cat -43m None; tr accounts accounts.B -7m None ] None
+    let split, splitYnab = observedIn accounts.LedgerA -50m [ cat -43m None; tr accounts accounts.LedgerB -7m None ] None
     let line, lineYnab = observedIn accounts.LedgerB 7m [] (Some accounts.LedgerA)
     let key = $"sub-s2f8v-{Guid.NewGuid()}"
     appendAndApply [
@@ -236,7 +236,7 @@ let private seedMirroredSplit (accounts: Accounts) : EntryId * EntryId * string 
 /// `stale` und `fresh`.
 let private seedStaleCounterpart (accounts: Accounts) : EntryId * EntryId * EntryId =
     let split, splitYnab = seedPayment accounts
-    splitsWithout split [ cat -43m None; tr accounts accounts.B -7m None ] |> unwrap |> ignore
+    splitsWithout split [ cat -43m None; tr accounts accounts.LedgerB -7m None ] |> unwrap |> ignore
     let stale = (counterpartIn accounts split accounts.LedgerB).Id
     let replacedYnab = $"ynab-s2f8v-{Guid.NewGuid()}"
     let fresh = newEntryId ()
@@ -307,7 +307,7 @@ let private seedCapturedSplit (accounts: Accounts) : EntryId =
                 AccountId = accounts.LedgerA; Date = day; Amount = eur -50m; Payee = Some "Markt"; Memo = None
                 Category = Some catS; Cleared = Uncleared; Approved = false; ImportId = None } } ]
     |> run
-    splitsWithout captured [ cat -30m None; tr accounts accounts.B -7m None; tr accounts accounts.C -13m None ] |> unwrap |> ignore
+    splitsWithout captured [ cat -30m None; tr accounts accounts.LedgerB -7m None; tr accounts accounts.LedgerC -13m None ] |> unwrap |> ignore
     captured
 
 [<Tests>]
@@ -329,7 +329,7 @@ let splitTransferWithoutTargetTests =
         testCase "Kartenzahlung mit Übertragszeile nach Bar: genau eine Gegenbuchung im Barkonto, unter einem Schlüssel mit bb:" <| fun () ->
             let accounts = freshAccounts ()
             let split, _ = seedPayment accounts
-            let outcome = splitsWithout split [ cat -43m None; tr accounts accounts.B -7m None ] |> unwrap
+            let outcome = splitsWithout split [ cat -43m None; tr accounts accounts.LedgerB -7m None ] |> unwrap
             Expect.equal outcome.Change CategoryChanged "geändert"
             Expect.equal outcome.WriteBack CategoryNotSent "nicht gesendet"
             let counterpart = counterpartIn accounts split accounts.LedgerB
@@ -354,7 +354,7 @@ let splitTransferWithoutTargetTests =
         testCase "zwei Übertragszeilen auf zwei Konten und eine Kategoriezeile: je Zielkonto genau eine Gegenbuchung" <| fun () ->
             let accounts = freshAccounts ()
             let split, _ = seedPayment accounts
-            splitsWithout split [ tr accounts accounts.B -7m None; cat -30m None; tr accounts accounts.C -13m None ]
+            splitsWithout split [ tr accounts accounts.LedgerB -7m None; cat -30m None; tr accounts accounts.LedgerC -13m None ]
             |> unwrap |> ignore
             Expect.equal (counterpartIn accounts split accounts.LedgerB).Amount (eur 7m) "Bar: Gegenbetrag"
             Expect.equal (counterpartIn accounts split accounts.LedgerC).Amount (eur 13m) "Tagesgeld: Gegenbetrag"
@@ -365,7 +365,7 @@ let splitTransferWithoutTargetTests =
         testCase "zwei Übertragszeilen auf dasselbe Konto: zwei Gegenbuchungen; erneutes Speichern ohne Änderung schreibt nichts" <| fun () ->
             let accounts = freshAccounts ()
             let split, _ = seedPayment accounts
-            let lines = [ tr accounts accounts.B -7m None; tr accounts accounts.B -7m None; cat -36m None ]
+            let lines = [ tr accounts accounts.LedgerB -7m None; tr accounts accounts.LedgerB -7m None; cat -36m None ]
             splitsWithout split lines |> unwrap |> ignore
             let live = liveCounterpartsOf accounts split
             Expect.equal (live |> List.map (fun c -> c.AccountId, c.Amount.Amount)) [ accounts.LedgerB, 7m; accounts.LedgerB, 7m ] "zwei in Bar"
@@ -383,7 +383,7 @@ let splitTransferWithoutTargetTests =
             let split = seedCashSplit accounts
             let before = counterpartIn accounts split accounts.LedgerB
             let mapBefore = counterpartsOf split
-            splitsWithout split [ cat -40m None; tr accounts accounts.B -10m None ] |> unwrap |> ignore
+            splitsWithout split [ cat -40m None; tr accounts accounts.LedgerB -10m None ] |> unwrap |> ignore
             let after = counterpartIn accounts split accounts.LedgerB
             Expect.equal after.Id before.Id "dieselbe Gegenbuchung"
             Expect.equal (lastBody after.Id) (EntryAmountChangedInBb { OldAmount = eur 7m; NewAmount = eur 10m }) "Betrag folgt"
@@ -396,13 +396,13 @@ let splitTransferWithoutTargetTests =
             let accounts = freshAccounts ()
             let split = seedCashSplit accounts
             let first = counterpartIn accounts split accounts.LedgerB
-            splitsWithout split [ cat -43m None; tr accounts accounts.C -7m None ] |> unwrap |> ignore
+            splitsWithout split [ cat -43m None; tr accounts accounts.LedgerC -7m None ] |> unwrap |> ignore
             match bodiesOf first.Id |> List.skip 1 with
             | [ TransferCounterpartMovedInBb p ] ->
                 Expect.equal (p.OldAccountId, p.NewAccountId, p.PartnerEntryId) (accounts.LedgerB, accounts.LedgerC, split) "von Bar nach Tagesgeld"
             | other -> failtest $"nur das Verschieben erwartet, war {other}"
             Expect.equal (balances accounts) (-50m, 0m, 7m) "Salden nach dem Zielwechsel"
-            splitsWithout split [ cat -38m None; tr accounts accounts.B -12m None ] |> unwrap |> ignore
+            splitsWithout split [ cat -38m None; tr accounts accounts.LedgerB -12m None ] |> unwrap |> ignore
             Expect.equal
                 (bodiesOf first.Id |> List.skip 2 |> List.map eventTypeName)
                 [ "TransferCounterpartMovedInBb"; "EntryAmountChangedInBb" ]
@@ -412,16 +412,18 @@ let splitTransferWithoutTargetTests =
             expectInvariant "Ziel" accounts split
             noFailureInGroup "Ziel" accounts split
 
-        testCase "Zeilenziel unbekannt, geschlossen oder das eigene Konto: fester Satz, kein Ereignis" <| fun () ->
+        testCase "Zeilenziel unbekannt, geschlossen, BB-eigen oder das eigene Konto: fester Satz, kein Ereignis" <| fun () ->
             let accounts = freshAccounts ()
             let split = seedCashSplit accounts
             let counterpart = counterpartIn accounts split accounts.LedgerB
             let before = eventTypesOf split @ eventTypesOf counterpart.Id
-            let unknown = YnabAccountId (Guid.NewGuid())
+            let unknown = LedgerAccountId (Guid.NewGuid())
+            // ledger-pjqs6: das Ziel ist das Kassenbuch-Konto; ein BB-eigenes Konto bleibt bis ledger-fb961 abgelehnt.
             for target, expected, label in
                 [ unknown, "Das Zielkonto ist kein offenes Budget-Konto", "unbekannt"
-                  accounts.Closed, "Das Zielkonto ist kein offenes Budget-Konto", "geschlossen"
-                  accounts.A, "Ein Übertrag auf das eigene Konto geht nicht", "eigenes Konto" ] do
+                  accounts.LedgerClosed, "Das Zielkonto ist kein offenes Budget-Konto", "geschlossen"
+                  accounts.LedgerBbOwned, "Das Zielkonto ist kein offenes Budget-Konto", "BB-eigen"
+                  accounts.LedgerA, "Ein Übertrag auf das eigene Konto geht nicht", "eigenes Konto" ] do
                 expectRefused label expected (splitsWithout split [ cat -43m None; tr accounts target -7m None ])
             Expect.equal (eventTypesOf split @ eventTypesOf counterpart.Id) before "kein Ereignis"
             Expect.equal (balances accounts) (-50m, 7m, 0m) "Salden unverändert"
@@ -430,11 +432,11 @@ let splitTransferWithoutTargetTests =
         testCase "Übertragszeile entfernt oder zur Kategorie: Gegenbuchung weggenommen; Kategorie zur Übertragszeile legt neu an" <| fun () ->
             let accounts = freshAccounts ()
             let split, _ = seedPayment accounts
-            splitsWithout split [ cat -30m None; tr accounts accounts.B -7m None; tr accounts accounts.C -13m None ] |> unwrap |> ignore
+            splitsWithout split [ cat -30m None; tr accounts accounts.LedgerB -7m None; tr accounts accounts.LedgerC -13m None ] |> unwrap |> ignore
             let toBar = counterpartIn accounts split accounts.LedgerB
             let toDay = counterpartIn accounts split accounts.LedgerC
             // Die Zeile nach Tagesgeld fällt weg.
-            splitsWithout split [ cat -43m None; tr accounts accounts.B -7m None ] |> unwrap |> ignore
+            splitsWithout split [ cat -43m None; tr accounts accounts.LedgerB -7m None ] |> unwrap |> ignore
             match lastBody toDay.Id with
             | TransferCounterpartRemovedInBb p ->
                 Expect.equal (p.Reason, p.PartnerEntryId) (TransferCleared, split) "weggenommen, Grund TransferCleared"
@@ -445,7 +447,7 @@ let splitTransferWithoutTargetTests =
             Expect.equal (eventTypeName (lastBody toBar.Id)) "TransferCounterpartRemovedInBb" "Bar weggenommen"
             Expect.isEmpty (counterpartsOf split) "keine Zuordnung mehr"
             // Eine Kategoriezeile wird wieder zur Übertragszeile: wie eine neue Zeile.
-            splitsWithout split [ cat -43m None; tr accounts accounts.B -7m None ] |> unwrap |> ignore
+            splitsWithout split [ cat -43m None; tr accounts accounts.LedgerB -7m None ] |> unwrap |> ignore
             let fresh = counterpartIn accounts split accounts.LedgerB
             Expect.notEqual fresh.Id toBar.Id "neue Gegenbuchung"
             Expect.equal (eventTypesOf fresh.Id) [ "TransferCounterpartAddedInBb" ] "angelegt"
@@ -456,7 +458,7 @@ let splitTransferWithoutTargetTests =
         testCase "Split aufgelöst: alle Gegenbuchungen weggenommen, die Zuordnung ist leer" <| fun () ->
             let accounts = freshAccounts ()
             let split, _ = seedPayment accounts
-            splitsWithout split [ tr accounts accounts.B -20m None; tr accounts accounts.C -30m None ] |> unwrap |> ignore
+            splitsWithout split [ tr accounts accounts.LedgerB -20m None; tr accounts accounts.LedgerC -30m None ] |> unwrap |> ignore
             splitsWithout split [ cat -50m None ] |> unwrap |> ignore
             Expect.isEmpty (entryOf split).Splits "keine Zeilen"
             Expect.isEmpty (counterpartsOf split) "Zuordnung leer"
@@ -471,7 +473,7 @@ let splitTransferWithoutTargetTests =
             let accounts = freshAccounts ()
             let split = seedCashSplit accounts
             let bar = counterpartIn accounts split accounts.LedgerB
-            setEntrySplitsWithAmount at split [ cat -40m None; tr accounts accounts.B -15m None; tr accounts accounts.C -5m None ] -60m
+            setEntrySplitsWithAmount at split [ cat -40m None; tr accounts accounts.LedgerB -15m None; tr accounts accounts.LedgerC -5m None ] -60m
             |> run |> unwrap |> ignore
             Expect.equal (entryOf split).Amount (eur -60m) "neuer Gesamtbetrag"
             Expect.equal (counterpartIn accounts split accounts.LedgerB).Id bar.Id "Bar: dieselbe"
@@ -484,14 +486,14 @@ let splitTransferWithoutTargetTests =
         testCase "Memo: das der Zeile, ohne Zeilen-Memo das der Buchung; beide folgen" <| fun () ->
             let accounts = freshAccounts ()
             let split, _ = seedPayment accounts
-            splitsWithout split [ cat -30m None; tr accounts accounts.B -7m (Some "Pfand"); tr accounts accounts.C -13m None ]
+            splitsWithout split [ cat -30m None; tr accounts accounts.LedgerB -7m (Some "Pfand"); tr accounts accounts.LedgerC -13m None ]
             |> unwrap |> ignore
             let bar = counterpartIn accounts split accounts.LedgerB
             let dayAcc = counterpartIn accounts split accounts.LedgerC
             Expect.equal bar.Memo (Some "Pfand") "Memo der Zeile"
             Expect.equal dayAcc.Memo (Some "Einkauf") "ohne Zeilen-Memo das der Buchung"
             // Zeilen-Memo beim Speichern geändert.
-            splitsWithout split [ cat -30m None; tr accounts accounts.B -7m (Some "Leergut"); tr accounts accounts.C -13m None ]
+            splitsWithout split [ cat -30m None; tr accounts accounts.LedgerB -7m (Some "Leergut"); tr accounts accounts.LedgerC -13m None ]
             |> unwrap |> ignore
             Expect.equal (lastBody bar.Id) (EntryMemoChangedInBb { OldMemo = Some "Pfand"; NewMemo = Some "Leergut" }) "Zeilen-Memo folgt"
             let dayEvents = eventTypesOf dayAcc.Id
@@ -509,7 +511,7 @@ let splitTransferWithoutTargetTests =
         testCase "Memo der Buchung: eine gesperrte Gegenbuchung wird übersprungen, die andere folgt" <| fun () ->
             let accounts = freshAccounts ()
             let split, _ = seedPayment accounts
-            splitsWithout split [ cat -30m None; tr accounts accounts.B -7m None; tr accounts accounts.C -13m None ]
+            splitsWithout split [ cat -30m None; tr accounts accounts.LedgerB -7m None; tr accounts accounts.LedgerC -13m None ]
             |> unwrap |> ignore
             let bar = counterpartIn accounts split accounts.LedgerB
             let dayAcc = counterpartIn accounts split accounts.LedgerC
@@ -549,7 +551,7 @@ let splitTransferWithoutTargetTests =
         testCase "Löschen an der Aufteilung nimmt jede Gegenbuchung mit (PartnerDeleted)" <| fun () ->
             let accounts = freshAccounts ()
             let split, _ = seedPayment accounts
-            splitsWithout split [ cat -30m None; tr accounts accounts.B -7m None; tr accounts accounts.C -13m None ] |> unwrap |> ignore
+            splitsWithout split [ cat -30m None; tr accounts accounts.LedgerB -7m None; tr accounts accounts.LedgerC -13m None ] |> unwrap |> ignore
             let live = liveCounterpartsOf accounts split
             deleteWithout split |> unwrap
             Expect.equal (eventTypeName (lastBody split)) "EntryDeletedInBb" "Aufteilung gelöscht"
@@ -572,7 +574,7 @@ let splitTransferWithoutTargetTests =
                         AccountId = accounts.LedgerA; Date = day; Amount = eur -20m; Payee = Some "Markt"; Memo = None
                         Category = Some catS; Cleared = Uncleared; Approved = false; ImportId = None } } ]
             |> run
-            splitsWithout captured [ cat -15m None; tr accounts accounts.B -5m None ] |> unwrap |> ignore
+            splitsWithout captured [ cat -15m None; tr accounts accounts.LedgerB -5m None ] |> unwrap |> ignore
             let bar = counterpartIn accounts captured accounts.LedgerB
             discardWithout captured |> unwrap
             Expect.equal (eventTypeName (lastBody captured)) "EntryDiscardedInBb" "verworfen"
@@ -595,7 +597,7 @@ let splitTransferWithoutTargetTests =
                         Approved = false; FlagColor = None; FlagName = None } } ]
             |> run
             let observed = seedCashSplit accounts
-            splitsWithout import [ cat -30m None; tr accounts accounts.B -7m None; tr accounts accounts.C -13m None ] |> unwrap |> ignore
+            splitsWithout import [ cat -30m None; tr accounts accounts.LedgerB -7m None; tr accounts accounts.LedgerC -13m None ] |> unwrap |> ignore
             for split, label in [ observed, "aus YNAB"; import, "Bankimport" ] do
                 let bar = counterpartIn accounts split accounts.LedgerB
                 let others = liveCounterpartsOf accounts split |> List.filter (fun c -> c.Id <> bar.Id)
@@ -615,7 +617,7 @@ let splitTransferWithoutTargetTests =
             for actAtCounterpart in [ false; true ] do
                 let label = if actAtCounterpart then "an der Gegenbuchung" else "an der Aufteilung"
                 let split, _ = seedPayment accounts
-                splitsWithout split [ cat -30m (Some "Obst"); tr accounts accounts.B -7m None; tr accounts accounts.C -13m None ]
+                splitsWithout split [ cat -30m (Some "Obst"); tr accounts accounts.LedgerB -7m None; tr accounts accounts.LedgerC -13m None ]
                 |> unwrap |> ignore
                 setReviewMark at split Reviewed |> run |> unwrap |> ignore
                 let group () =
@@ -658,9 +660,9 @@ let splitTransferWithoutTargetTests =
         testCase "Rückgängig an einer Gegenbuchung, deren Zeile beim Speichern wegfiel, lehnt ab, solange die Aufteilung lebt" <| fun () ->
             let accounts = freshAccounts ()
             let split, _ = seedPayment accounts
-            splitsWithout split [ cat -30m None; tr accounts accounts.B -7m None; tr accounts accounts.C -13m None ] |> unwrap |> ignore
+            splitsWithout split [ cat -30m None; tr accounts accounts.LedgerB -7m None; tr accounts accounts.LedgerC -13m None ] |> unwrap |> ignore
             let toDay = counterpartIn accounts split accounts.LedgerC
-            splitsWithout split [ cat -43m None; tr accounts accounts.B -7m None ] |> unwrap |> ignore
+            splitsWithout split [ cat -43m None; tr accounts accounts.LedgerB -7m None ] |> unwrap |> ignore
             let ids = toDay.Id :: (liveCounterpartsOf accounts split |> List.map (fun c -> c.Id)) @ [ split ]
             let before = ids |> List.map eventTypesOf
             expectRefused "weggenommen" entryRestoreNotDeletedInBbText (restoreWithout toDay.Id)
@@ -759,8 +761,8 @@ let splitTransferWithoutTargetTests =
                 let before = eventTypesOf split @ eventTypesOf bar.Id
                 for lines, what in
                     [ [ cat -50m None ], "wegnehmen"
-                      [ cat -43m None; tr accounts accounts.C -7m None ], "verschieben"
-                      [ cat -40m None; tr accounts accounts.B -10m None ], "Betrag" ] do
+                      [ cat -43m None; tr accounts accounts.LedgerC -7m None ], "verschieben"
+                      [ cat -40m None; tr accounts accounts.LedgerB -10m None ], "Betrag" ] do
                     expectRefused $"{label}, {what}" expected (splitsWithout split lines)
                 Expect.equal (eventTypesOf split @ eventTypesOf bar.Id) before $"{label}: kein Ereignis"
                 // Eine zusammengelegte Gegenbuchung zählt wie eine gelöschte nicht mehr im Saldo.
@@ -811,7 +813,7 @@ let splitTransferWithoutTargetTests =
         testCase "Alt-Split mit vom Spiegel verknüpfter Gegenbuchung: sie folgt wie eine neue, ihr Schlüssel bleibt" <| fun () ->
             let accounts = freshAccounts ()
             let split, line, key = seedMirroredSplit accounts
-            splitsWithout split [ cat -40m None; tr accounts accounts.B -10m None ] |> unwrap |> ignore
+            splitsWithout split [ cat -40m None; tr accounts accounts.LedgerB -10m None ] |> unwrap |> ignore
             Expect.equal (lastBody line) (EntryAmountChangedInBb { OldAmount = eur 7m; NewAmount = eur 10m }) "Betrag folgt"
             Expect.equal (counterpartsOf split) (Map.ofList [ key, line ]) "Schlüssel bleibt"
             Expect.equal (balances accounts) (-50m, 10m, 0m) "Salden"
@@ -831,7 +833,7 @@ let splitTransferWithoutTargetTests =
                   Body =
                     EntryCategorizationChangeObservedInYnab {
                         OldCategory = Some catS; NewCategory = None; OldSplits = []
-                        NewSplits = [ cat -43m None; tr accounts accounts.B -7m None ] } } ]
+                        NewSplits = [ cat -43m None; tr accounts accounts.LedgerB -7m None ] } } ]
             |> run
             // In BB erfasst und als Aufteilung gespeichert, dann ist eine Gegenbuchung weg (vom Spiegel gelöscht gesehen).
             let captured = newEntryId ()
@@ -842,13 +844,13 @@ let splitTransferWithoutTargetTests =
                         AccountId = accounts.LedgerA; Date = day; Amount = eur -20m; Payee = Some "Markt"; Memo = None
                         Category = Some catS; Cleared = Uncleared; Approved = false; ImportId = None } } ]
             |> run
-            splitsWithout captured [ cat -15m None; tr accounts accounts.B -5m None ] |> unwrap |> ignore
+            splitsWithout captured [ cat -15m None; tr accounts accounts.LedgerB -5m None ] |> unwrap |> ignore
             let gone = counterpartIn accounts captured accounts.LedgerB
             appendAndApply [ { EntryId = gone.Id; OccurredAt = at; Actor = YnabMirror; Body = EntryDeletionObservedInYnab } ] |> run
             let sentence = "BB kennt die Gegenbuchung dieser Übertragszeile nicht."
             for entryId, label, changed in
-                [ split, "aus YNAB", [ cat -40m None; tr accounts accounts.B -10m None ]
-                  captured, "Gegenbuchung weg", [ cat -10m None; tr accounts accounts.B -10m None ] ] do
+                [ split, "aus YNAB", [ cat -40m None; tr accounts accounts.LedgerB -10m None ]
+                  captured, "Gegenbuchung weg", [ cat -10m None; tr accounts accounts.LedgerB -10m None ] ] do
                 let before = eventTypesOf entryId
                 expectRefused $"{label}: ändern" sentence (splitsWithout entryId changed)
                 expectRefused $"{label}: auflösen" sentence (splitsWithout entryId [ cat (entryOf entryId).Amount.Amount None ])
@@ -906,12 +908,10 @@ let splitTransferWithoutTargetTests =
 
 let private planTests =
     let ownLedger = LedgerAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000b5f01")
-    let ynabB = YnabAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000b5f02")
-    let ynabC = YnabAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000b5f03")
     let ledgerB = LedgerAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000b5f12")
     let ledgerC = LedgerAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000b5f13")
     let targets =
-        Map.ofList [ ynabB, { Account = ledgerB; AccountName = "Bar" }; ynabC, { Account = ledgerC; AccountName = "Tagesgeld" } ]
+        Map.ofList [ ledgerB, { Account = ledgerB; AccountName = "Bar" }; ledgerC, { Account = ledgerC; AccountName = "Tagesgeld" } ]
     let splitId = EntryId (Guid.Parse "0195c000-0000-7000-8000-0000000b5f20")
     let split : Entry =
         let created =
@@ -938,7 +938,7 @@ let private planTests =
         test "gleicher Betrag geht vor der Reihenfolge: nur die geänderte Zeile ändert ihre Gegenbuchung" {
             let k1, c1 = counterpart 1 ledgerB 7m (Some "Einkauf")
             let k2, c2 = counterpart 2 ledgerB 5m (Some "Einkauf")
-            let p = plan [ k1, c1; k2, c2 ] [ line ynabB -9m None; line ynabB -7m None ]
+            let p = plan [ k1, c1; k2, c2 ] [ line ledgerB -9m None; line ledgerB -7m None ]
             Expect.equal (shape p) [ c2.Id, "EntryAmountChangedInBb" ] "nur die zweite Gegenbuchung"
             Expect.equal p.Counterparts (Map.ofList [ k1, c1.Id; k2, c2.Id ]) "Schlüssel bleiben"
         }
@@ -947,7 +947,7 @@ let private planTests =
             // verschöbe beide Gegenbuchungen.
             let k1, c1 = counterpart 1 ledgerB 7m (Some "Einkauf")
             let k2, c2 = counterpart 2 ledgerC 5m (Some "Einkauf")
-            let p = plan [ k1, c1; k2, c2 ] [ line ynabC -9m None; line ynabB -8m None ]
+            let p = plan [ k1, c1; k2, c2 ] [ line ledgerC -9m None; line ledgerB -8m None ]
             Expect.equal
                 (shape p)
                 [ c2.Id, "EntryAmountChangedInBb"; c1.Id, "EntryAmountChangedInBb" ]
@@ -956,7 +956,7 @@ let private planTests =
         }
         test "ohne passendes Konto wird in Reihenfolge verschoben, der Rest neu angelegt oder weggenommen" {
             let k1, c1 = counterpart 1 ledgerB 7m (Some "Einkauf")
-            let p = plan [ k1, c1 ] [ line ynabC -7m None; line ynabC -3m (Some "Rest") ]
+            let p = plan [ k1, c1 ] [ line ledgerC -7m None; line ledgerC -3m (Some "Rest") ]
             Expect.equal
                 (shape p)
                 [ c1.Id, "TransferCounterpartMovedInBb"; newIds.Head, "TransferCounterpartAddedInBb" ]
@@ -973,9 +973,9 @@ let private planTests =
         }
         test "das Memo folgt der Zeile, ohne Zeilen-Memo der Buchung; gleich ergibt kein Ereignis" {
             let k1, c1 = counterpart 1 ledgerB 7m (Some "Einkauf")
-            Expect.isEmpty (plan [ k1, c1 ] [ line ynabB -7m None ]).Events "Memo der Buchung schon da"
+            Expect.isEmpty (plan [ k1, c1 ] [ line ledgerB -7m None ]).Events "Memo der Buchung schon da"
             Expect.equal
-                (plan [ k1, c1 ] [ line ynabB -7m (Some "Pfand") ]).Events
+                (plan [ k1, c1 ] [ line ledgerB -7m (Some "Pfand") ]).Events
                 [ { EntryId = c1.Id; OccurredAt = at; Actor = UserInBb
                     Body = EntryMemoChangedInBb { OldMemo = Some "Einkauf"; NewMemo = Some "Pfand" } } ]
                 "Zeilen-Memo"
@@ -991,7 +991,7 @@ let private codecTests =
         EntryRecategorized {
             OldCategory = Some catS; NewCategory = None; OldSplits = []
             NewSplits = [ { Target = ToCategory (catS.CategoryId, catS.CategoryName); Amount = eur -1m; Memo = None }
-                          { Target = ToTransfer (YnabAccountId (Guid.NewGuid()), "Bar"); Amount = eur -1m; Memo = None } ]
+                          { Target = ToTransfer (LedgerAccountId (Guid.NewGuid()), "Bar"); Amount = eur -1m; Memo = None } ]
             OldPayee = Some "Markt"; NewPayee = Some "Markt"; SplitTransferCounterparts = counterparts }
     testList "EntryRecategorized Version 2 (ledger-s2f8v)" [
         test "Version 2 mit und ohne Zuordnung kommt unverändert zurück, Version 1 liest sich ohne" {

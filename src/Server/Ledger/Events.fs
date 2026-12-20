@@ -18,9 +18,7 @@ open Shared.Domain
 /// `Guid.CreateVersion7()` beim ersten Ereignis, danach nie geaendert (ADR 0015).
 type EntryId = EntryId of Guid
 
-/// Die eigene Id eines Kontos im Kassenbuch (ADR 0016). Fremd-Ids wie die
-/// `YnabAccountId` haengen als Verknuepfung daran, sind aber nicht die Id selbst.
-type LedgerAccountId = LedgerAccountId of Guid
+// `LedgerAccountId` steht seit ledger-pjqs6 in `Shared.Domain` (die Split-Zeile trägt sie).
 
 /// Erzeugt eine neue, zeitsortierbare Buchungs-Id (ADR 0015).
 let newEntryId () = EntryId (Guid.CreateVersion7())
@@ -1078,6 +1076,16 @@ module Codec =
             CategoryName = get.Required.Field "categoryName" Decode.string
         })
 
+    /// Ein Übertragsziel alter Schema-Versionen (ADR 0118 Punkt 2): die gespeicherte YNAB-Konto-Id, beim Lesen über
+    /// `resolve` zum Kassenbuch-Konto aufgelöst. Ohne Abbildung scheitert das Lesen mit der YNAB-Konto-Id in der
+    /// Meldung, nie mit einem stillen Ersatz.
+    let ynabTargetVia (resolve: YnabAccountResolution) : Decoder<LedgerAccountId> =
+        Decode.guid
+        |> Decode.andThen (fun id ->
+            match resolve (YnabAccountId id) with
+            | Some account -> Decode.succeed account
+            | None -> Decode.fail $"Das YNAB-Konto {id} hat kein Kassenbuch-Konto (ADR 0118)")
+
     let encodeSplitTarget (t: SplitTarget) =
         match t with
         | ToCategory (YnabCategoryId id, name) ->
@@ -1086,9 +1094,10 @@ module Codec =
                 "categoryId", Encode.guid id
                 "categoryName", Encode.string name
             ]
-        | ToTransfer (YnabAccountId id, name) ->
+        | ToTransfer (LedgerAccountId id, name) ->
+            // ADR 0118 Punkt 6: eigener Diskriminator für das Kassenbuch-Konto; `transfer` trug die YNAB-Konto-Id.
             Encode.object [
-                "kind", Encode.string "transfer"
+                "kind", Encode.string "ledgerTransfer"
                 "accountId", Encode.guid id
                 "accountName", Encode.string name
             ]
@@ -1098,7 +1107,9 @@ module Codec =
             // "ohne Ziel", nicht "Ziel unbekannt".
             Encode.object [ "kind", Encode.string "uncategorized" ]
 
-    let decodeSplitTarget : Decoder<SplitTarget> =
+    /// `resolve` löst das Ziel der alten Form `transfer` auf (YNAB-Konto-Id, ADR 0118 Punkt 2 und 6); ohne Abbildung
+    /// scheitert das Lesen. `ledgerTransfer` trägt das Kassenbuch-Konto und fragt die Abbildung nie.
+    let decodeSplitTarget (resolve: YnabAccountResolution) : Decoder<SplitTarget> =
         Decode.field "kind" Decode.string
         |> Decode.andThen (function
             | "category" ->
@@ -1106,10 +1117,15 @@ module Codec =
                     ToCategory (
                         get.Required.Field "categoryId" Decode.guid |> YnabCategoryId,
                         get.Required.Field "categoryName" Decode.string))
+            | "ledgerTransfer" ->
+                Decode.object (fun get ->
+                    ToTransfer (
+                        get.Required.Field "accountId" Decode.guid |> LedgerAccountId,
+                        get.Required.Field "accountName" Decode.string))
             | "transfer" ->
                 Decode.object (fun get ->
                     ToTransfer (
-                        get.Required.Field "accountId" Decode.guid |> YnabAccountId,
+                        get.Required.Field "accountId" (ynabTargetVia resolve),
                         get.Required.Field "accountName" Decode.string))
             | "uncategorized" -> Decode.succeed Uncategorized
             | other -> Decode.fail $"Unbekanntes Split-Ziel: {other}")
@@ -1121,9 +1137,9 @@ module Codec =
             "memo", (match s.Memo with Some m -> Encode.string m | None -> Encode.nil)
         ]
 
-    let decodeSplit : Decoder<TransactionSplit> =
+    let decodeSplit (resolve: YnabAccountResolution) : Decoder<TransactionSplit> =
         Decode.object (fun get -> {
-            Target = get.Required.Field "target" decodeSplitTarget
+            Target = get.Required.Field "target" (decodeSplitTarget resolve)
             Amount = get.Required.Field "amount" decodeMoney
             Memo = get.Optional.Field "memo" Decode.string
         })
@@ -1131,7 +1147,7 @@ module Codec =
     let encodeSplits (splits: TransactionSplit list) =
         splits |> List.map encodeSplit |> Encode.list
 
-    let decodeSplits : Decoder<TransactionSplit list> = Decode.list decodeSplit
+    let decodeSplits (resolve: YnabAccountResolution) : Decoder<TransactionSplit list> = Decode.list (decodeSplit resolve)
 
     let private encodeOption (encoder: 'T -> JsonValue) (value: 'T option) =
         match value with
@@ -1144,16 +1160,6 @@ module Codec =
     let private decodeEntryId : Decoder<EntryId> = Decode.guid |> Decode.map EntryId
     let private encodeAccountId (LedgerAccountId id) = Encode.guid id
     let private decodeAccountId = Decode.guid |> Decode.map LedgerAccountId
-
-    /// Ein Übertragsziel alter Schema-Versionen (ADR 0118 Punkt 2): die gespeicherte YNAB-Konto-Id, beim Lesen über
-    /// `resolve` zum Kassenbuch-Konto aufgelöst. Ohne Abbildung scheitert das Lesen mit der YNAB-Konto-Id in der
-    /// Meldung, nie mit einem stillen Ersatz.
-    let ynabTargetVia (resolve: YnabAccountResolution) : Decoder<LedgerAccountId> =
-        Decode.guid
-        |> Decode.andThen (fun id ->
-            match resolve (YnabAccountId id) with
-            | Some account -> Decode.succeed account
-            | None -> Decode.fail $"Das YNAB-Konto {id} hat kein Kassenbuch-Konto (ADR 0118)")
 
     // --- Payloads ---
 
@@ -1178,7 +1184,7 @@ module Codec =
 
     /// Schema-Version 2 (ADR 0032) und 3 (ADR 0118): mit `approved`/`flagColor`/`flagName`; sie unterscheiden sich nur
     /// im Übertragsziel (`target`).
-    let private decodeObservedWith (target: Decoder<LedgerAccountId>) : Decoder<EntryObservedInYnabPayload> =
+    let private decodeObservedWith (resolve: YnabAccountResolution) (target: Decoder<LedgerAccountId>) : Decoder<EntryObservedInYnabPayload> =
         Decode.object (fun get -> {
             AccountId = get.Required.Field "accountId" decodeAccountId
             YnabTransactionId = get.Required.Field "ynabTransactionId" Decode.string
@@ -1188,7 +1194,7 @@ module Codec =
             Payee = get.Optional.Field "payee" Decode.string
             Memo = get.Optional.Field "memo" Decode.string
             Category = get.Optional.Field "category" decodeCategory
-            Splits = get.Optional.Field "splits" decodeSplits |> Option.defaultValue []
+            Splits = get.Optional.Field "splits" (decodeSplits resolve) |> Option.defaultValue []
             Cleared = get.Required.Field "cleared" decodeClearedState
             TransferAccountId = get.Optional.Field "transferAccountId" target
             TransferYnabTransactionId =
@@ -1199,11 +1205,12 @@ module Codec =
         })
 
     /// Schema-Version 3 (ADR 0118): das Übertragsziel als Kassenbuch-Konto.
-    let decodeObserved : Decoder<EntryObservedInYnabPayload> = decodeObservedWith decodeAccountId
+    let decodeObserved (resolve: YnabAccountResolution) : Decoder<EntryObservedInYnabPayload> =
+        decodeObservedWith resolve decodeAccountId
 
     /// Schema-Version 2 (ADR 0032): das Übertragsziel als YNAB-Konto-Id, aufgelöst über `resolve`.
     let decodeObservedV2 (resolve: YnabAccountResolution) : Decoder<EntryObservedInYnabPayload> =
-        decodeObservedWith (ynabTargetVia resolve)
+        decodeObservedWith resolve (ynabTargetVia resolve)
 
     /// Schema-Version 1 (ADR 0032, Punkt 3): ohne `approved`/`flagColor`/`flagName`.
     /// Ein Bestandsereignis in dieser Form gilt beim Lesen als genehmigt, ohne Flag. Das Übertragsziel ist die
@@ -1218,7 +1225,7 @@ module Codec =
             Payee = get.Optional.Field "payee" Decode.string
             Memo = get.Optional.Field "memo" Decode.string
             Category = get.Optional.Field "category" decodeCategory
-            Splits = get.Optional.Field "splits" decodeSplits |> Option.defaultValue []
+            Splits = get.Optional.Field "splits" (decodeSplits resolve) |> Option.defaultValue []
             Cleared = get.Required.Field "cleared" decodeClearedState
             TransferAccountId = get.Optional.Field "transferAccountId" (ynabTargetVia resolve)
             TransferYnabTransactionId =
@@ -1264,12 +1271,12 @@ module Codec =
             "newSplits", encodeSplits p.NewSplits
         ]
 
-    let decodeCategorizationChange : Decoder<EntryCategorizationChangeObservedInYnabPayload> =
+    let decodeCategorizationChange (resolve: YnabAccountResolution) : Decoder<EntryCategorizationChangeObservedInYnabPayload> =
         Decode.object (fun get -> {
             OldCategory = get.Optional.Field "oldCategory" decodeCategory
             NewCategory = get.Optional.Field "newCategory" decodeCategory
-            OldSplits = get.Optional.Field "oldSplits" decodeSplits |> Option.defaultValue []
-            NewSplits = get.Optional.Field "newSplits" decodeSplits |> Option.defaultValue []
+            OldSplits = get.Optional.Field "oldSplits" (decodeSplits resolve) |> Option.defaultValue []
+            NewSplits = get.Optional.Field "newSplits" (decodeSplits resolve) |> Option.defaultValue []
         })
 
     let encodeClearedChange (p: EntryClearedStateChangeObservedInYnabPayload) =
@@ -1464,11 +1471,11 @@ module Codec =
             "payeeOverride", encodeOptionalString p.PayeeOverride
         ]
 
-    let decodeCategorizedByRule : Decoder<EntryCategorizedByRulePayload> =
+    let decodeCategorizedByRule (resolve: YnabAccountResolution) : Decoder<EntryCategorizedByRulePayload> =
         Decode.object (fun get -> {
             RuleName = get.Required.Field "ruleName" Decode.string
             Category = get.Optional.Field "category" decodeCategory
-            Splits = get.Optional.Field "splits" decodeSplits |> Option.defaultValue []
+            Splits = get.Optional.Field "splits" (decodeSplits resolve) |> Option.defaultValue []
             PayeeOverride = get.Optional.Field "payeeOverride" Decode.string
         })
 
@@ -1498,20 +1505,20 @@ module Codec =
         ]
 
     /// Version 2 (ledger-s2f8v): die Zuordnung der Gegenbuchungen darf fehlen oder `null` sein (`None`).
-    let decodeRecategorized : Decoder<EntryRecategorizedPayload> =
+    let decodeRecategorized (resolve: YnabAccountResolution) : Decoder<EntryRecategorizedPayload> =
         Decode.object (fun get -> {
             OldCategory = get.Optional.Field "oldCategory" decodeCategory
             NewCategory = get.Optional.Field "newCategory" decodeCategory
-            OldSplits = get.Optional.Field "oldSplits" decodeSplits |> Option.defaultValue []
-            NewSplits = get.Optional.Field "newSplits" decodeSplits |> Option.defaultValue []
+            OldSplits = get.Optional.Field "oldSplits" (decodeSplits resolve) |> Option.defaultValue []
+            NewSplits = get.Optional.Field "newSplits" (decodeSplits resolve) |> Option.defaultValue []
             OldPayee = get.Optional.Field "oldPayee" Decode.string
             NewPayee = get.Optional.Field "newPayee" Decode.string
             SplitTransferCounterparts = get.Optional.Field "splitTransferCounterparts" decodeSplitCounterparts
         })
 
     /// Version 1: es gab keine Zuordnung im Ereignis, sie bleibt stehen.
-    let decodeRecategorizedV1 : Decoder<EntryRecategorizedPayload> =
-        decodeRecategorized |> Decode.map (fun p -> { p with SplitTransferCounterparts = None })
+    let decodeRecategorizedV1 (resolve: YnabAccountResolution) : Decoder<EntryRecategorizedPayload> =
+        decodeRecategorized resolve |> Decode.map (fun p -> { p with SplitTransferCounterparts = None })
 
     let encodeCashExpenseAdded (p: CashExpenseAddedPayload) =
         Encode.object [
@@ -1613,24 +1620,25 @@ module Codec =
 
     /// Version 1 und 2 unterscheiden sich nur im Übertragsziel (`target`, ADR 0118).
     let private decodeCategorizationWriteBackFailedWith
+        (resolve: YnabAccountResolution)
         (target: Decoder<LedgerAccountId>)
         : Decoder<EntryCategorizationWriteBackFailedPayload> =
         Decode.object (fun get -> {
             Reason = get.Required.Field "reason" Decode.string
             BaselineCategory = get.Optional.Field "baselineCategory" decodeCategory
-            BaselineSplits = get.Optional.Field "baselineSplits" decodeSplits |> Option.defaultValue []
+            BaselineSplits = get.Optional.Field "baselineSplits" (decodeSplits resolve) |> Option.defaultValue []
             YnabDeletedTransactionId = get.Optional.Field "ynabDeletedTransactionId" Decode.string
             BaselineTransferAccountId = get.Optional.Field "baselineTransferAccountId" target
         })
 
     /// Version 2 (ADR 0118): das Übertragsziel als Kassenbuch-Konto. Auch die Form der Spalte
     /// `ledger_entries.categorization_write_back_failure`, seit der Umschlüsselung beim Start.
-    let decodeCategorizationWriteBackFailed : Decoder<EntryCategorizationWriteBackFailedPayload> =
-        decodeCategorizationWriteBackFailedWith decodeAccountId
+    let decodeCategorizationWriteBackFailed (resolve: YnabAccountResolution) : Decoder<EntryCategorizationWriteBackFailedPayload> =
+        decodeCategorizationWriteBackFailedWith resolve decodeAccountId
 
     /// Version 1 (ledger-qvjvs): das Übertragsziel als YNAB-Konto-Id, aufgelöst über `resolve`.
     let decodeCategorizationWriteBackFailedV1 (resolve: YnabAccountResolution) : Decoder<EntryCategorizationWriteBackFailedPayload> =
-        decodeCategorizationWriteBackFailedWith (ynabTargetVia resolve)
+        decodeCategorizationWriteBackFailedWith resolve (ynabTargetVia resolve)
 
     let encodeTransferTargetSetInBb (p: EntryTransferTargetSetInBbPayload) =
         Encode.object [
@@ -1987,6 +1995,7 @@ module Codec =
     /// Version 1 und 2 unterscheiden sich nur in der YNAB-Id (Version 2: `null` ohne YNAB-Ziel, ledger-t8k2h), Version 2
     /// und 3 nur im Übertragsziel (`target`, Version 3 das Kassenbuch-Konto, ADR 0118).
     let private decodeDeletedInBbWith
+        (resolve: YnabAccountResolution)
         (ynabTransactionId: Decoder<string option>)
         (target: Decoder<LedgerAccountId>)
         : Decoder<EntryDeletedInBbPayload> =
@@ -1997,7 +2006,7 @@ module Codec =
             Payee = get.Optional.Field "payee" Decode.string
             Memo = get.Optional.Field "memo" Decode.string
             Category = get.Optional.Field "category" decodeCategory
-            Splits = get.Optional.Field "splits" decodeSplits |> Option.defaultValue []
+            Splits = get.Optional.Field "splits" (decodeSplits resolve) |> Option.defaultValue []
             TransferAccountId = get.Optional.Field "transferAccountId" target
             FlagColor = get.Optional.Field "flagColor" Decode.string
             Cleared = get.Required.Field "cleared" decodeClearedState
@@ -2007,15 +2016,15 @@ module Codec =
 
     /// Version 1 (ledger-z6sya): die YNAB-Id ist immer ein Text, das Übertragsziel eine YNAB-Konto-Id.
     let decodeDeletedInBbV1 (resolve: YnabAccountResolution) : Decoder<EntryDeletedInBbPayload> =
-        decodeDeletedInBbWith (Decode.map Some Decode.string) (ynabTargetVia resolve)
+        decodeDeletedInBbWith resolve (Decode.map Some Decode.string) (ynabTargetVia resolve)
 
     /// Version 2 (ledger-t8k2h): `null` ohne YNAB-Ziel, das Übertragsziel eine YNAB-Konto-Id.
     let decodeDeletedInBbV2 (resolve: YnabAccountResolution) : Decoder<EntryDeletedInBbPayload> =
-        decodeDeletedInBbWith (Decode.option Decode.string) (ynabTargetVia resolve)
+        decodeDeletedInBbWith resolve (Decode.option Decode.string) (ynabTargetVia resolve)
 
     /// Version 3 (ADR 0118): das Übertragsziel als Kassenbuch-Konto.
-    let decodeDeletedInBb : Decoder<EntryDeletedInBbPayload> =
-        decodeDeletedInBbWith (Decode.option Decode.string) decodeAccountId
+    let decodeDeletedInBb (resolve: YnabAccountResolution) : Decoder<EntryDeletedInBbPayload> =
+        decodeDeletedInBbWith resolve (Decode.option Decode.string) decodeAccountId
 
     let encodeRestoredInBb (p: EntryRestoredInBbPayload) =
         Encode.object [
@@ -2260,11 +2269,11 @@ let decodePayload
     | "EntryObservedInYnab", 2 ->
         Decode.fromString (Codec.decodeObservedV2 resolve) payload |> Result.map EntryObservedInYnab
     | "EntryObservedInYnab", 3 ->
-        Decode.fromString Codec.decodeObserved payload |> Result.map EntryObservedInYnab
+        Decode.fromString (Codec.decodeObserved resolve) payload |> Result.map EntryObservedInYnab
     | "EntryDetailsChangeObservedInYnab", 1 ->
         Decode.fromString Codec.decodeDetailsChange payload |> Result.map EntryDetailsChangeObservedInYnab
     | "EntryCategorizationChangeObservedInYnab", 1 ->
-        Decode.fromString Codec.decodeCategorizationChange payload |> Result.map EntryCategorizationChangeObservedInYnab
+        Decode.fromString (Codec.decodeCategorizationChange resolve) payload |> Result.map EntryCategorizationChangeObservedInYnab
     | "EntryClearedStateChangeObservedInYnab", 1 ->
         Decode.fromString Codec.decodeClearedChange payload |> Result.map EntryClearedStateChangeObservedInYnab
     | "EntryApprovalChangeObservedInYnab", 1 ->
@@ -2288,11 +2297,11 @@ let decodePayload
     | "EntryImportedFromIng", 1 ->
         Decode.fromString Codec.decodeImportedFromIng payload |> Result.map EntryImportedFromIng
     | "EntryCategorizedByRule", 1 ->
-        Decode.fromString Codec.decodeCategorizedByRule payload |> Result.map EntryCategorizedByRule
+        Decode.fromString (Codec.decodeCategorizedByRule resolve) payload |> Result.map EntryCategorizedByRule
     | "EntryRecategorized", 1 ->
-        Decode.fromString Codec.decodeRecategorizedV1 payload |> Result.map EntryRecategorized
+        Decode.fromString (Codec.decodeRecategorizedV1 resolve) payload |> Result.map EntryRecategorized
     | "EntryRecategorized", 2 ->
-        Decode.fromString Codec.decodeRecategorized payload |> Result.map EntryRecategorized
+        Decode.fromString (Codec.decodeRecategorized resolve) payload |> Result.map EntryRecategorized
     | "CashExpenseAdded", 1 ->
         Decode.fromString Codec.decodeCashExpenseAddedV1 payload |> Result.map CashExpenseAdded
     | "CashExpenseAdded", 2 ->
@@ -2311,7 +2320,7 @@ let decodePayload
         Decode.fromString (Codec.decodeCategorizationWriteBackFailedV1 resolve) payload
         |> Result.map EntryCategorizationWriteBackFailed
     | "EntryCategorizationWriteBackFailed", 2 ->
-        Decode.fromString Codec.decodeCategorizationWriteBackFailed payload
+        Decode.fromString (Codec.decodeCategorizationWriteBackFailed resolve) payload
         |> Result.map EntryCategorizationWriteBackFailed
     | "EntryCategorizationWrittenBackToYnab", 1 -> Ok EntryCategorizationWrittenBackToYnab
     | "EntryFlagChangedInBb", 1 ->
@@ -2387,7 +2396,7 @@ let decodePayload
     | "EntryDeletedInBb", 2 ->
         Decode.fromString (Codec.decodeDeletedInBbV2 resolve) payload |> Result.map EntryDeletedInBb
     | "EntryDeletedInBb", 3 ->
-        Decode.fromString Codec.decodeDeletedInBb payload |> Result.map EntryDeletedInBb
+        Decode.fromString (Codec.decodeDeletedInBb resolve) payload |> Result.map EntryDeletedInBb
     | "EntryRestoredInBb", 1 ->
         Decode.fromString Codec.decodeRestoredInBbV1 payload |> Result.map EntryRestoredInBb
     | "EntryRestoredInBb", 2 ->

@@ -57,7 +57,7 @@ let pairDomainTests =
             let v1 =
                 """{"oldCategory":{"categoryId":"0195c000-0000-7000-8000-0000000067e1","categoryName":"Haushalt Paar"},"oldPayee":"Automat","oldTransferAccountId":null,"newTransferAccountId":"0195c000-0000-7000-8000-0000000000b1","newTransferAccountName":"Bar","transferPayeeId":"payee-bar","newPayee":"Transfer : Bar"}"""
             // ADR 0118: das YNAB-Ziel der Version 1 löst der Decoder übers Kassenbuch-Konto auf.
-            let bar = Ledger.Events.LedgerAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000000b2")
+            let bar = Shared.Domain.LedgerAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000000b2")
             let resolve (YnabAccountId g) = if g = Guid.Parse "0195c000-0000-7000-8000-0000000000b1" then Some bar else None
             match decodePayload resolve "EntryTransferTargetSetInBb" 1 v1 with
             | Ok (EntryTransferTargetSetInBb p as body) ->
@@ -74,15 +74,15 @@ let pairDomainTests =
             let bodies = [
                 yield EntryTransferTargetSetInBb {
                     OldCategory = None; OldPayee = None; OldTransferAccountId = None
-                    NewTransferAccountId = Ledger.Events.LedgerAccountId (Guid.NewGuid()); NewTransferAccountName = "Bar"
+                    NewTransferAccountId = Shared.Domain.LedgerAccountId (Guid.NewGuid()); NewTransferAccountName = "Bar"
                     TransferPayeeId = Some "payee"; NewPayee = Some "Transfer : Bar"; CounterpartEntryId = Some (newEntryId ()) }
                 yield EntryTransferTargetSetInBb {
                     OldCategory = None; OldPayee = None; OldTransferAccountId = None
-                    NewTransferAccountId = Ledger.Events.LedgerAccountId (Guid.NewGuid()); NewTransferAccountName = "Bar"
+                    NewTransferAccountId = Shared.Domain.LedgerAccountId (Guid.NewGuid()); NewTransferAccountName = "Bar"
                     TransferPayeeId = None; NewPayee = None; CounterpartEntryId = None }
                 yield TransferCounterpartAddedInBb {
                     AccountId = LedgerAccountId (Guid.NewGuid()); PartnerEntryId = newEntryId ()
-                    PartnerAccountId = Some (Ledger.Events.LedgerAccountId (Guid.NewGuid())); PartnerAccountName = "Giro"; Date = day
+                    PartnerAccountId = Some (Shared.Domain.LedgerAccountId (Guid.NewGuid())); PartnerAccountName = "Giro"; Date = day
                     Amount = eur 50m; Payee = Some "Transfer : Giro"; Memo = None; Cleared = Uncleared; Approved = true }
                 for reason in [ PartnerDeleted; PartnerDiscarded; TransferCleared ] do
                     yield

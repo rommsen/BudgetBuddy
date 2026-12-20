@@ -61,11 +61,12 @@ function entries(accountId) {
 }
 
 
-const accountsList = () => [
-  { Id: { YnabAccountId: fixtureGuid(7001) }, Name: "Tagesgeld", Balance: eur(0), OnBudget: true, Closed: false },
-  { Id: { YnabAccountId: fixtureGuid(7002) }, Name: "Bargeld", Balance: eur(0), OnBudget: true, Closed: false },
-  { Id: { YnabAccountId: fixtureGuid(7003) }, Name: "Altes Konto", Balance: eur(0), OnBudget: true, Closed: true },
-  { Id: { YnabAccountId: fixtureGuid(7004) }, Name: "Depot Tracking", Balance: eur(0), OnBudget: false, Closed: false },
+// ledger-pjqs6: der Split-Editor liest die Sicht „Übertragsziele“ (`getTransferTargets`), nur offene Konten im Budget,
+// das Ziel einer Zeile ist die Kassenbuch-Konto-Id.
+const BARGELD_LEDGER = fixtureGuid(7102);
+const transferTargets = () => [
+  { AccountId: { LedgerAccountId: fixtureGuid(7101) }, Name: "Tagesgeld", Balance: eur(0), YnabAccountId: { YnabAccountId: fixtureGuid(7001) } },
+  { AccountId: { LedgerAccountId: BARGELD_LEDGER }, Name: "Bargeld", Balance: eur(0), YnabAccountId: { YnabAccountId: fixtureGuid(7002) } },
 ];
 
 async function open(context) {
@@ -87,9 +88,9 @@ async function open(context) {
   await target.route("**/api/LedgerApi/getPayeeCategorySuggestions", (route) =>
     route.fulfill({ contentType: "application/json", body: "[]" })
   );
-  await target.route("**/api/LedgerApi/getBudgetAccounts", (route) => {
+  await target.route("**/api/LedgerApi/getTransferTargets", (route) => {
     state.accountCalls += 1;
-    route.fulfill({ contentType: "application/json", body: JSON.stringify({ Ok: accountsList() }) });
+    route.fulfill({ contentType: "application/json", body: JSON.stringify(transferTargets()) });
   });
   await target.route("**/api/LedgerApi/getLedgerEntry", (route) =>
     route.fulfill({ contentType: "application/json", body: "null" })
@@ -189,6 +190,11 @@ test("[flow:aufteilen] PC: Aufteilen mit Übertrag über den Picker im Panel: Ta
   assert.doesNotMatch(await page.locator(".toast-layer").textContent(), /Kategorie|Aufgeteilt|Aufteilung|Rückgängig/, "kein Toast");
   assert.equal(state.saveCalls.length, 1, "setEntrySplits genau einmal");
   assert.ok(state.saveCalls[0].lines[1].Target.ToTransfer, "zweite Zeile ist ein Übertrag");
+  assert.deepEqual(
+    state.saveCalls[0].lines[1].Target.ToTransfer[0],
+    { LedgerAccountId: BARGELD_LEDGER },
+    "das Ziel ist die Kassenbuch-Konto-Id"
+  );
   assert.equal(state.saveCalls[0].lines[1].Amount.Amount, -51.9, "Vorzeichen der Buchung");
   assert.match(await row(page, "Bauhaus").textContent(), /2 Split-Zeilen/);
 

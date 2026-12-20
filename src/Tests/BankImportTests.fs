@@ -179,17 +179,17 @@ type private Probe(initial: BankConnectionState) =
     member val FetchedDays = ResizeArray<DateTime>()
     member val Connection : ConnectionPorts = Unchecked.defaultof<ConnectionPorts> with get, set
     /// Die Kandidaten der Duplikatprüfung; ohne Angabe das In-Memory-Kassenbuch (`loadDuplicateCandidates`).
-    member val LoadCandidates : Ledger.Events.LedgerAccountId -> DateTime -> Async<Ledger.Persistence.DuplicateCandidate list> =
+    member val LoadCandidates : Shared.Domain.LedgerAccountId -> DateTime -> Async<Ledger.Persistence.DuplicateCandidate list> =
         Ledger.Persistence.loadDuplicateCandidates with get, set
     /// Jede Frage nach Kandidaten: Kassenbuch-Konto und erster Tag.
-    member val CandidateReads = ResizeArray<Ledger.Events.LedgerAccountId * DateTime>()
+    member val CandidateReads = ResizeArray<Shared.Domain.LedgerAccountId * DateTime>()
     /// Die Antwort der Bank auf den Saldoabruf (ADR 0114). Ohne Angabe kennt sie das Importkonto nicht.
     member val BalanceAnswer : ComdirectResult<ComdirectAccountBalance list> = Ok [] with get, set
     member val BalanceFetches = ResizeArray<unit>()
     /// Wirft der Saldo-Port, statt zu antworten (Ausnahme mit geheimem Text).
     member val BalanceThrows : exn option = None with get, set
     /// BankstandBeobachten; ohne Angabe der echte Befehl auf dem In-Memory-Kassenbuch.
-    member val RecordBalance : Ledger.Events.LedgerAccountId -> Ledger.Domain.BankBalance -> Async<unit> =
+    member val RecordBalance : Shared.Domain.LedgerAccountId -> Ledger.Domain.BankBalance -> Async<unit> =
         Ledger.CommandHandlers.recordBankBalance with get, set
     member val BalanceLog = ResizeArray<string>()
     member val ImportLog = ResizeArray<string>()
@@ -1658,7 +1658,7 @@ let holdTests =
                 { ledgerCandidate "" -12.34m None with
                     Date = DateTime(2026, 10, 31)
                     Payee = Some "Transfer : Tagesgeld"
-                    TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.Parse "11111111-2222-3333-4444-555555555555")) }
+                    TransferAccountId = Some (Shared.Domain.LedgerAccountId (Guid.Parse "11111111-2222-3333-4444-555555555555")) }
             let viaEntry = { viaAccount with TransferAccountId = None; TransferEntryId = Some (Ledger.Events.newEntryId ()) }
             for matched in [ viaAccount; viaEntry ] do
                 let payload = holdOf matched
@@ -1968,7 +1968,7 @@ let bankBalanceTests =
 
         testCase "der Bankstand eines Kontos lässt den eines anderen Kontos stehen" <| fun () ->
             let probe = Probe(connected)
-            let other = Ledger.Events.LedgerAccountId (Guid.NewGuid())
+            let other = Shared.Domain.LedgerAccountId (Guid.NewGuid())
             let otherBalance : Ledger.Domain.BankBalance = { Amount = { Amount = 7.00m; Currency = "EUR" }; ObservedAt = DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc) }
             Ledger.Persistence.initializeLedgerSchema ()
             Ledger.CommandHandlers.recordBankBalance other otherBalance |> run

@@ -658,7 +658,7 @@ let transferClientTests =
         testCase "ein Konto im Picker des Details schickt setEntryTransfer, eine Kategorie weiter setEntryCategory" <| fun () ->
             let account = YnabAccountId targetId
             Expect.equal
-                (Components.Ledger.View.detailPickerMsg (idOf 1) (CategoryPicker.ChoseAccount account))
+                (Components.Ledger.View.detailPickerMsg (idOf 1) (CategoryPicker.ChoseAccount targetId))
                 (Some (StartSetEntryTransfer (idOf 1, account, false)))
                 "Konto: Übertrag"
             Expect.equal

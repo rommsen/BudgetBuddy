@@ -149,7 +149,7 @@ let pureTests =
 
         testCase "Übertrags-Zeilen eines Splits bleiben neutral" <| fun () ->
             // Die Split-Regel greift vor dem Ziel: auch mit einem Ziel außerhalb an der Buchung bleibt sie neutral.
-            let line = { Target = ToTransfer (depotYnab, "Depot"); Amount = eur -50m; Memo = None }
+            let line = { Target = ToTransfer (depot.Id, "Depot"); Amount = eur -50m; Memo = None }
             let entry =
                 { entryOf { observed extra.Id (utc 2063 2 10) -50m with Splits = [ line ] } with TransferAccountId = Some depot.Id }
             Expect.equal (boundaryCrossing boundary entry) WithinBudget "Split"

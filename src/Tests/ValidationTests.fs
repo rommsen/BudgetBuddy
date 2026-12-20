@@ -657,7 +657,7 @@ let transferTargetInLedgerTests =
     let mirrored (closed: bool) =
         let ynab = YnabAccountId (Guid.NewGuid())
         ynab,
-        ({ Id = Ledger.Events.LedgerAccountId (Guid.NewGuid())
+        ({ Id = Shared.Domain.LedgerAccountId (Guid.NewGuid())
            Name = "Konto"
            Kind = Ledger.Domain.BankAccount
            BudgetAxis = Ledger.Domain.InBudget
