@@ -583,10 +583,10 @@ let splitWithoutYnabTests =
             let sentence = "BB kennt die Gegenbuchung dieser Übertragszeile nicht."
             let plain, _, _ = seedPlain ()
             expectRejectedWithoutTarget
-                plain [ line catA -5.00m; transferLine -7.00m ] "Das Zielkonto ist kein offenes Budget-Konto" "neue Übertragszeile"
+                plain [ line catA -5.00m; transferLine -7.00m ] "Das Zielkonto ist kein offenes Budget-Konto." "neue Übertragszeile"
             let unlinked = seedUnlinkedOn (seedBbOwnedAccount ())
             expectRejectedWithoutTarget
-                unlinked [ line catA -5.00m; transferLine -7.00m ] "Das Zielkonto ist kein offenes Budget-Konto"
+                unlinked [ line catA -5.00m; transferLine -7.00m ] "Das Zielkonto ist kein offenes Budget-Konto."
                 "neue Übertragszeile, BB-eigenes Konto"
             let withTransfer =
                 seed { observedPayload (freshYnabId ()) (Some (freshImportId ())) with Splits = [ line catA -5.00m; transferLine -7.00m ] }
