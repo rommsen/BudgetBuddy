@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-20 abends. Zuletzt deployt am 2026-12-18 17:21 auf Romans Auftrag (Stand 7f059f3c, über
+Zuletzt aktualisiert: 2026-12-20 spätabends. Zuletzt deployt am 2026-12-18 17:21 auf Romans Auftrag (Stand 7f059f3c, über
 `scripts/deploy.sh`, Sweeps 63/63 grün): design-system-r7e1m, design-system-f7pe3, factsheets-f5rb3 samt Review-Fixes und
 das Label „Steckbriefe“ (fd898965); Messzeilen gesichert (27 Zeilen,
 `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261218-1721.log`), alle Container healthy, Egress des Sidecars nur
@@ -36,6 +36,24 @@ gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. 
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
 
+- **2026-12-20 spätabends (Depot, Schritt 1):** ledger-zjh7n (Depot einrichten und Papiere einordnen) vorher neu
+  verfeinert: Roman hat Umhängen und jeden Übertrag über die Budget-Grenze gestrichen (ADR 0117 Nachtrag 2026-12-20:
+  Kauf ins Direkt-Depot ist eine Ausgabe mit Kategorie „Depot“, Verkauf eine Einnahme, Geld zum Geldmarkt-ETF ein
+  normaler Übertrag; die Sperre aus dc371651 bleibt dauerhaft). budgeting-r7m2x gelöscht, Skizze von ledger-qj7tk
+  (Depot-Ansicht) angepasst (Direkt-Depot mit Bewertungslücke statt Abweichung, Positionsdetail ohne Knöpfe, Ansicht
+  `neues-papier`). ledger-zjh7n integriert (7fbc4daa, Verifier Iteration 1 FAIL nur wegen der budgeting-README,
+  Iteration 2 PASS ohne Codeänderung): Depot als Zustand mit Auffangkonto außerhalb des Budgets, Zuordnung ISIN zu
+  Konto mit Marke „neu“, „Papier einordnen“ (Vermögen oder Neues Konto, ohne Buchung), nur Server, ohne Aufrufer bis
+  banking-import-h6qw5, banking-import-rrvwj und ledger-qj7tk. Review-Lauf (review-backend, review-tests): f7c12c82
+  (Schreibwege halten „kein Umhängen“ in der DB fest), 1af67dfc (`SecurityStatus`, ISIN-Prüfung in
+  `Server.Securities`), 81dd59ff (Tests je Regel). Gate VERIFY: PASS (dotnet 6570, node 465). Kann-Sammlung
+  ledger-k4n2s: drei Zeilen; Notiz in banking-import-h6qw5 (Depotnummer nur maskiert an den Client). Prüfliste: kein
+  Punkt (keine sichtbare Änderung). Nicht deployt, nicht gepusht; vor dem Deploy weiter `scripts/backup-db.sh backup`
+  (zwei neue Tabellen `ledger_depots`, `ledger_depot_securities`).
+  **Nächster Schritt:** banking-import-h6qw5 (Depot in den ING-Einstellungen wählen) und banking-import-rrvwj
+  (Depotabruf) verfeinern, dann ledger-nwd34 (Bewertung, Regel außerhalb des Budgets aus dem Nachtrag aufnehmen),
+  ledger-qj7tk und ledger-tfcyr. Vorschlag `/architecture-review ledger` steht weiter.
+
 - **2026-12-20 abends (Übertragsziel, Schritte 3 und 4 von 4, ADR 0118 fertig):** ledger-fb961 (BB-eigenes Konto als
   Übertragsziel) integriert (4eb60b34, Verifier Iteration 1 FAIL nur wegen eines veralteten Satzes in der
   ynab-sync-README, Iteration 2 PASS ohne Codeänderung). Einzelübertrag, Rückgängig und Zuletzt-Chip tragen die
@@ -56,7 +74,7 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   wird in Romans BB erst etwas, wenn ein BB-eigenes Konto existiert. Nicht deployt, nicht gepusht. Vor dem Deploy weiter
   `scripts/backup-db.sh backup` (km6rx, h9s8f, Umschlüsselung der Split-Zeilen), danach App auf Handy und PC neu laden
   (`src/Shared` hat geänderte Typen in `setEntryTransfer` und `LedgerEntryView`).
-  **Nächster Schritt:** ledger-zjh7n (Depot einrichten, seit 20.12. abends in `todo/`) bauen. Beim Verfeinern
+  **Nächster Schritt:** erledigt am späten Abend (Eintrag darüber). ledger-zjh7n (Depot einrichten) war in `todo/`. Beim Verfeinern
   entschieden (ADR 0117 Nachtrag 2026-12-20): kein Umhängen, kein Übertrag über die Budget-Grenze, Kauf ins Direkt-Depot
   ist eine Ausgabe mit Kategorie „Depot“, Verkauf eine Einnahme; budgeting-r7m2x gelöscht, Skizze von ledger-qj7tk
   (Depot-Ansicht) angepasst. Danach banking-import-h6qw5 und banking-import-rrvwj (Depot wählen, Depotabruf),
