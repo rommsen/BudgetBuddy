@@ -189,6 +189,8 @@ test("[flow:aufteilen] PC: Aufteilen mit Übertrag über den Picker im Panel: Ta
   // Ein Toast ohne Bezug (nicht gemockte Einstellungen) darf stehen, keiner zur Kategorie oder Aufteilung.
   assert.doesNotMatch(await page.locator(".toast-layer").textContent(), /Kategorie|Aufgeteilt|Aufteilung|Rückgängig/, "kein Toast");
   assert.equal(state.saveCalls.length, 1, "setEntrySplits genau einmal");
+  // Diese Prüfung gilt der Form am Draht (Fable.Remoting serialisiert `LedgerAccountId` als `{ LedgerAccountId: … }`).
+  // Dass die Wahl im Picker zur Kassenbuch-Id wird, deckt `splitPickerMsg` in `src/Tests/LedgerSplitEditorClientTests.fs`.
   assert.ok(state.saveCalls[0].lines[1].Target.ToTransfer, "zweite Zeile ist ein Übertrag");
   assert.deepEqual(
     state.saveCalls[0].lines[1].Target.ToTransfer[0],

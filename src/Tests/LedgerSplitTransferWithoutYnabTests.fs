@@ -412,22 +412,22 @@ let splitTransferWithoutTargetTests =
             expectInvariant "Ziel" accounts split
             noFailureInGroup "Ziel" accounts split
 
-        testCase "Zeilenziel unbekannt, geschlossen, BB-eigen oder das eigene Konto: fester Satz, kein Ereignis" <| fun () ->
-            let accounts = freshAccounts ()
-            let split = seedCashSplit accounts
-            let counterpart = counterpartIn accounts split accounts.LedgerB
-            let before = eventTypesOf split @ eventTypesOf counterpart.Id
-            let unknown = LedgerAccountId (Guid.NewGuid())
-            // ledger-pjqs6: das Ziel ist das Kassenbuch-Konto; ein BB-eigenes Konto bleibt bis ledger-fb961 abgelehnt.
-            for target, expected, label in
-                [ unknown, "Das Zielkonto ist kein offenes Budget-Konto", "unbekannt"
-                  accounts.LedgerClosed, "Das Zielkonto ist kein offenes Budget-Konto", "geschlossen"
-                  accounts.LedgerBbOwned, "Das Zielkonto ist kein offenes Budget-Konto", "BB-eigen"
-                  accounts.LedgerA, "Ein Übertrag auf das eigene Konto geht nicht", "eigenes Konto" ] do
-                expectRefused label expected (splitsWithout split [ cat -43m None; tr accounts target -7m None ])
-            Expect.equal (eventTypesOf split @ eventTypesOf counterpart.Id) before "kein Ereignis"
-            Expect.equal (balances accounts) (-50m, 7m, 0m) "Salden unverändert"
-            expectInvariant "abgelehnt" accounts split
+        // ledger-pjqs6: das Ziel ist das Kassenbuch-Konto; ein BB-eigenes Konto bleibt bis ledger-fb961 abgelehnt. Je
+        // Ablehnung ein eigener Fall, damit ein Fehlschlag die Regel nennt.
+        for label, expected, targetOf in
+            [ "unbekannt", "Das Zielkonto ist kein offenes Budget-Konto", (fun (_: Accounts) -> LedgerAccountId (Guid.NewGuid()))
+              "geschlossen", "Das Zielkonto ist kein offenes Budget-Konto", (fun (a: Accounts) -> a.LedgerClosed)
+              "BB-eigen", "Das Zielkonto ist kein offenes Budget-Konto", (fun (a: Accounts) -> a.LedgerBbOwned)
+              "das eigene Konto", "Ein Übertrag auf das eigene Konto geht nicht", (fun (a: Accounts) -> a.LedgerA) ] do
+            testCase $"Zeilenziel {label}: fester Satz, kein Ereignis" <| fun () ->
+                let accounts = freshAccounts ()
+                let split = seedCashSplit accounts
+                let counterpart = counterpartIn accounts split accounts.LedgerB
+                let before = eventTypesOf split @ eventTypesOf counterpart.Id
+                expectRefused label expected (splitsWithout split [ cat -43m None; tr accounts (targetOf accounts) -7m None ])
+                Expect.equal (eventTypesOf split @ eventTypesOf counterpart.Id) before "kein Ereignis"
+                Expect.equal (balances accounts) (-50m, 7m, 0m) "Salden unverändert"
+                expectInvariant "abgelehnt" accounts split
 
         testCase "Übertragszeile entfernt oder zur Kategorie: Gegenbuchung weggenommen; Kategorie zur Übertragszeile legt neu an" <| fun () ->
             let accounts = freshAccounts ()

@@ -307,6 +307,24 @@ let transferTargetTests =
                 (Components.Ledger.View.splitTransferTargetsFor { model with SplitTransferTargets = Loading } (entryOf 1))
                 "ungeladen leer"
 
+        // ledger-pjqs6 (Review): die Wahl eines Kontos im Picker der Split-Zeile wird zum Übertrag auf das Kassenbuch-Konto
+        // des Ziels; die YNAB-Konto-Id des Ziels ist absichtlich eine andere Guid.
+        testCase "ein Konto im Picker der Split-Zeile wird zum Übertrag auf die Kassenbuch-Id, eine Kategorie zur Kategorie der Zeile" <| fun () ->
+            let ledgerId = Guid.Parse "0195f6a3-0000-7000-8000-0000000000f1"
+            let ynabId = Guid.Parse "0195f6a3-0000-7000-8000-0000000000f2"
+            let target : TransferTargetView =
+                { AccountId = LedgerAccountId ledgerId; Name = "Bargeld"; Balance = eur 0m; YnabAccountId = Some (YnabAccountId ynabId) }
+            let row = Components.Ledger.View.pickerAccountOfTarget target
+            Expect.equal
+                (Components.Ledger.View.splitPickerMsg 1 (CategoryPicker.ChoseAccount row.Id))
+                (Some (SelectSplitAccount (1, LedgerAccountId ledgerId)))
+                "Konto: Übertrag auf das Kassenbuch-Konto"
+            Expect.equal
+                (Components.Ledger.View.splitPickerMsg 0 (CategoryPicker.ChoseCategory (Some (catId 2))))
+                (Some (SelectSplitCategory (0, Some (catId 2))))
+                "Kategorie der Zeile"
+            Expect.isNone (Components.Ledger.View.splitPickerMsg 0 CategoryPicker.ChoseToBeBudgeted) "Zu verteilen: nichts"
+
         testCase "solange die Liste nicht geladen ist, gibt es keine Ziele" <| fun () ->
             let model = { modelWith [ entryOf 1 ] with TransferTargets = Loading }
             Expect.isEmpty (Components.Ledger.View.transferTargetsFor model (entryOf 1)) "leer"

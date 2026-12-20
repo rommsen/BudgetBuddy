@@ -263,6 +263,16 @@ let amountReducerTests =
             Expect.isFalse (msgs |> List.exists (function RunSetAmount _ | RunSaveSplitsWithAmount _ -> true | _ -> false)) "kein Aufruf"
             Expect.equal (rowOf 1 model).Amount (eur -42.80m) "in BB noch nichts geändert"
 
+        // ledger-pjqs6 (Review): auch der Weg über „Betrag“ lädt die Sicht „Übertragsziele“, wie das Öffnen über Aufteilen.
+        testCase "aufgeteilte Buchung: Speichern lädt für den Split-Editor die Sicht Übertragsziele, eine geladene nicht neu" <| fun () ->
+            let _, msgs, _ = run (StartSaveAmount (idOf 1)) (typed [ splitEntry 1 ] "50")
+            Expect.contains msgs RunLoadSplitTransferTargets "die Sicht Übertragsziele wird geladen"
+            Expect.isFalse (msgs |> List.contains RunLoadTransferTargets) "nicht die Kontenwahl getBudgetAccounts"
+            let loaded = { typed [ splitEntry 1 ] "50" with SplitTransferTargets = Success [] }
+            let again, msgs2, _ = run (StartSaveAmount (idOf 1)) loaded
+            Expect.isSome again.SplitEditor "öffnet"
+            Expect.isFalse (msgs2 |> List.contains RunLoadSplitTransferTargets) "geladene Liste wird nicht neu geholt"
+
         testCase "Abbrechen im Split-Editor ändert nichts" <| fun () ->
             let opened, _, _ = run (StartSaveAmount (idOf 1)) (typed [ splitEntry 1 ] "50")
             let closed, msgs, external = run CloseSplitEditor opened

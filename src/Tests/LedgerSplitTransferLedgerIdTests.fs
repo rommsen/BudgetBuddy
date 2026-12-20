@@ -107,6 +107,71 @@ let codecTests =
     ]
 
 // ============================================
+// Ältere Ereignisversionen mit der alten Split-Form `transfer`
+// ============================================
+
+/// Eine Split-Zeile in der alten Form, wörtlich wie der frühere Encoder sie schrieb: das Ziel ist die YNAB-Konto-Guid.
+let private oldTransferSplit =
+    $"""{{"target":{{"kind":"transfer","accountId":"{guid 1}","accountName":"Bargeld pjqs6"}},"amount":{{"amount":"-20","currency":"EUR"}},"memo":null}}"""
+
+/// Dieselbe Zeile nach dem Auflösen: das Kassenbuch-Konto.
+let private resolvedSplits : TransactionSplit list =
+    [ { Target = ToTransfer (ledger, "Bargeld pjqs6"); Amount = eur -20m; Memo = None } ]
+
+let private storedDay = "2026-12-19T00:00:00.0000000Z"
+
+/// Je ältere Version mit Split-Feldern, deren Decoder `resolve` bekommt (ledger-pjqs6, Review): Ereignistyp, Version,
+/// das JSON von damals und der erwartete Körper.
+let private olderVersions : (string * int * string * LedgerEventBody) list = [
+    "EntryObservedInYnab", 1,
+    $"""{{"accountId":"{guid 10}","ynabTransactionId":"ynab-pjqs6","date":"{storedDay}","amount":{{"amount":"-20","currency":"EUR"}},"cleared":"Cleared","splits":[{oldTransferSplit}]}}""",
+    EntryObservedInYnab {
+        AccountId = LedgerAccountId (guid 10); YnabTransactionId = "ynab-pjqs6"; ImportId = None; Date = day
+        Amount = eur -20m; Payee = None; Memo = None; Category = None; Splits = resolvedSplits; Cleared = Cleared
+        TransferAccountId = None; TransferYnabTransactionId = None; Approved = true; FlagColor = None; FlagName = None }
+
+    "EntryObservedInYnab", 2,
+    $"""{{"accountId":"{guid 10}","ynabTransactionId":"ynab-pjqs6","date":"{storedDay}","amount":{{"amount":"-20","currency":"EUR"}},"cleared":"Cleared","approved":false,"splits":[{oldTransferSplit}]}}""",
+    EntryObservedInYnab {
+        AccountId = LedgerAccountId (guid 10); YnabTransactionId = "ynab-pjqs6"; ImportId = None; Date = day
+        Amount = eur -20m; Payee = None; Memo = None; Category = None; Splits = resolvedSplits; Cleared = Cleared
+        TransferAccountId = None; TransferYnabTransactionId = None; Approved = false; FlagColor = None; FlagName = None }
+
+    "EntryRecategorized", 1,
+    $"""{{"oldSplits":[],"newSplits":[{oldTransferSplit}]}}""",
+    EntryRecategorized {
+        OldCategory = None; NewCategory = None; OldSplits = []; NewSplits = resolvedSplits
+        OldPayee = None; NewPayee = None; SplitTransferCounterparts = None }
+
+    "EntryCategorizationWriteBackFailed", 1,
+    $"""{{"reason":"Zeitüberschreitung","baselineSplits":[{oldTransferSplit}]}}""",
+    EntryCategorizationWriteBackFailed {
+        Reason = "Zeitüberschreitung"; BaselineCategory = None; BaselineSplits = resolvedSplits
+        YnabDeletedTransactionId = None; BaselineTransferAccountId = None }
+
+    "EntryDeletedInBb", 1,
+    $"""{{"ynabTransactionId":"ynab-pjqs6","date":"{storedDay}","amount":{{"amount":"-20","currency":"EUR"}},"cleared":"Cleared","approved":true,"splits":[{oldTransferSplit}]}}""",
+    EntryDeletedInBb {
+        YnabTransactionId = Some "ynab-pjqs6"; Date = day; Amount = eur -20m; Payee = None; Memo = None; Category = None
+        Splits = resolvedSplits; TransferAccountId = None; FlagColor = None; Cleared = Cleared; Approved = true; ImportId = None }
+
+    "EntryDeletedInBb", 2,
+    $"""{{"ynabTransactionId":null,"date":"{storedDay}","amount":{{"amount":"-20","currency":"EUR"}},"cleared":"Cleared","approved":true,"splits":[{oldTransferSplit}]}}""",
+    EntryDeletedInBb {
+        YnabTransactionId = None; Date = day; Amount = eur -20m; Payee = None; Memo = None; Category = None
+        Splits = resolvedSplits; TransferAccountId = None; FlagColor = None; Cleared = Cleared; Approved = true; ImportId = None }
+]
+
+[<Tests>]
+let olderVersionTests =
+    testList "Split-Übertragszeile als Kassenbuch-Konto: ältere Ereignisversionen" [
+        for eventType, version, json, expected in olderVersions do
+            testCase $"{eventType} Version {version}: alte Form transfer mit Abbildung das Kassenbuch-Konto, ohne Abbildung Error" <| fun () ->
+                Expect.equal (decodePayload resolve eventType version json) (Ok expected) "aufgelöst"
+                Expect.isError (decodePayload noYnabAccountResolution eventType version json) "ohne Abbildung laut"
+    ]
+
+// ============================================
 // Einmalige Umschlüsselung beim Start
 // ============================================
 

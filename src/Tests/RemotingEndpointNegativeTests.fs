@@ -351,9 +351,15 @@ let private rows : Row list = [
     // ledger-a7k4t: die Kontenwahl liest `ledger_accounts`, ohne YNAB; ohne Token gibt es keinen Fehler mehr.
     { Endpoint = "LedgerApi.getBudgetAccounts"; Case = "ohne Einrichtung: die offenen Konten aus dem Kassenbuch, kein Fehler"
       Run = fun () -> Expect.isOk (ledgerApi.getBudgetAccounts () |> run) "Konten aus dem Kassenbuch" }
-    // ledger-pjqs6: die Sicht „Übertragsziele“ liest `ledger_accounts`, ohne YNAB; ohne Einrichtung kein Fehler.
+    // ledger-pjqs6: die Sicht „Übertragsziele“ liest `ledger_accounts`, ohne YNAB; ohne Einrichtung kein Fehler. Der
+    // Vertrag liefert die Liste ohne `Result`, deshalb gilt hier die Antwort ohne Ausnahme als `Ok`.
     { Endpoint = "LedgerApi.getTransferTargets"; Case = "ohne Einrichtung: eine Liste aus dem Kassenbuch, keine Ausnahme"
-      Run = fun () -> ledgerApi.getTransferTargets () |> run |> ignore }
+      Run = fun () ->
+        let answer =
+            match ledgerApi.getTransferTargets () |> Async.Catch |> run with
+            | Choice1Of2 targets -> Ok targets
+            | Choice2Of2 ex -> Error ex.Message
+        Expect.isOk answer "Ziele aus dem Kassenbuch" }
     { Endpoint = "LedgerApi.getLedgerEntry"; Case = "unbekannte Buchung: None"
       Run = fun () -> Expect.isNone (ledgerApi.getLedgerEntry (Guid.NewGuid()) |> run) "keine Buchung" }
     { Endpoint = "LedgerApi.getReviewQueue"; Case = "ohne Einrichtung: liefert eine Liste ohne Fehler"
