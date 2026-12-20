@@ -65,3 +65,5 @@ YNAB-Id, die Oberfläche böte BB-eigene Konten nach `ledger-fb961` also nicht a
 BB-eigenen Konten in die Konto-Auswahl, in dieser Task. Eine Kategorie auf einem Konto außerhalb bleibt wählbar und hat
 keine Budget-Wirkung (`BudgetBoundary`, `inBudgetEntries`); ob „Neue Buchung“ sie dort ausblendet, ist nicht Teil
 dieser Task.
+
+Review-Lauf zu ledger-fb961 (2026-12-20, review-frontend): `loadTransferTargets` (`src/Client/Components/Ledger/State.fs`) lädt die Sicht „Übertragsziele“ nur bei `NotAsked` oder `Failure`, nach `Success` bleibt sie die ganze Sitzung stehen. Sobald BB-eigene Konten in der Sitzung entstehen oder schließen können, zeigen Detail, Split und „Neue Buchung“ einen alten Stand. Beim Bau prüfen, ob die Sicht nach einem Kontowechsel neu geladen werden muss.
