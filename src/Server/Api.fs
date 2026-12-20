@@ -504,8 +504,9 @@ let liveRunningChainPort : Server.Budgeting.QueryHandlers.RunningChainPort =
 let bbChainSourceWith (port: Server.Budgeting.QueryHandlers.RunningChainPort) (today: DateOnly) : Server.Budgeting.QueryHandlers.RunningChainSource =
     { Port = port; CurrentMonth = Server.Budgeting.Domain.currentMonthKey today }
 
-/// BBs Kette der Anwendung (`bbChainSourceWith` über `liveRunningChainPort`), gemessen mit `timer` (budgeting-j0n8b): Datenbank der Anwendung und das Kassenbuch über
-/// `liveLedgerInputPort`, jeder Schritt mit Zeit. Je Anfrage `getBudgetMonth` und `getTargetCheck` ein eigener Timer.
+/// BBs Kette der Anwendung (`bbChainSourceWith` über `liveRunningChainPort`), gemessen mit `timer` (budgeting-j0n8b):
+/// Datenbank der Anwendung und das Kassenbuch über `liveLedgerInputPort`, jeder Schritt mit Zeit. Je Anfrage
+/// `getBudgetMonth` und `getTargetCheck` ein eigener Timer.
 let timedBbChainSource (timer: Server.Budgeting.ReadTiming.ReadTimer) (today: DateOnly) : Server.Budgeting.QueryHandlers.RunningChainSource =
     bbChainSourceWith
         (Server.Budgeting.QueryHandlers.runningChainPortTimedWith
@@ -676,7 +677,8 @@ let liveResolveTargetOfAccountWith (_setting: string -> Async<string option>) (a
         | Ok (_, ledgerAccount) -> return Ok { LedgerAccountId = ledgerAccount.Id }
     }
 
-/// Das aufgelöste Ziel des Buchens aus den Settings (`importTargetWith`).
+/// Das aufgelöste Ziel des Buchens: das Konto aus dem Settings-Schlüssel `ynabAccountSetting` (Comdirect:
+/// `Ledger.QueryHandlers.importAccountSettingKey`), aufgelöst über `liveResolveTargetOfAccountWith`.
 let liveResolveTargetWith (setting: string -> Async<string option>) (ynabAccountSetting: string) : Async<Result<BankImport.ResolvedTarget, string>> =
     async {
         let! accountIdOpt = setting ynabAccountSetting
