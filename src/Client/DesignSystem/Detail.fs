@@ -1347,7 +1347,7 @@ let actionRowWith
 let actionRow (extra: IReactProperty list) (actions: ReactElement list) (hints: (string * string) list) : ReactElement =
     actionRowWith extra actions hints []
 
-/// Die Herkunft als kleine gedämpfte Zeile („Herkunft: YNAB-Spiegel“, Prototyp Version 17).
+/// Die Herkunft als kleine gedämpfte Zeile („Herkunft: Comdirect“, Prototyp Version 17).
 let originLine (text: string) : ReactElement =
     Html.p [
         prop.custom ("data-testid", "detail-origin")
