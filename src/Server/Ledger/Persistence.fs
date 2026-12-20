@@ -2068,8 +2068,8 @@ let private buildFilterClause (accountId: LedgerAccountId option) (filter: Entry
     // Datum liegt als ISO-8601-Roundtrip-Text (ADR 0017, Punkt 4: "`\"o\"` plus
     // `RoundtripKind`"). Roundtrip heißt: die Länge hängt vom `DateTimeKind` ab —
     // `Utc` hängt ein `Z` an, `Local` eine Zonenverschiebung, `Unspecified` nichts.
-    // Die `date`-Spalte mischt beides: der Spiegel schreibt `Utc`
-    // (`YnabObservations.fs`, `SpecifyKind(..., Utc)`), Comdirect-/Quick-Add-Zeilen
+    // Die `date`-Spalte mischt beides: bis ledger-wy10y schrieb der Spiegel `Utc`
+    // (`SpecifyKind(..., Utc)`), gespeicherte Zeilen behalten es; Comdirect-/Quick-Add-Zeilen
     // kommen aus `DateTime.Parse` ohne Kind. Ein direkter Textvergleich des vollen
     // Roundtrip-Strings ist deshalb falsch: je nach Kind-Mix verliert ein Rand still
     // Buchungen genau am Grenztag (siehe Verifier-Befund, Iteration 1). Der Vergleich

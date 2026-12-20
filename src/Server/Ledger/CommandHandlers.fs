@@ -196,7 +196,6 @@ let private addCashExpenseWith
                 }
             )
 
-        // Der Auslöser erst nach der Freigabe: der Lauf nimmt dieselbe Sperre. Ohne Ziel gibt es keinen Lauf.
         return result
     }
 
