@@ -29,11 +29,11 @@ let roundHalfUp (value: decimal) : decimal =
 type TransactionId = TransactionId of string
 
 // ============================================
-// Import ID Utilities (for YNAB duplicate detection)
+// Import-Ids (BBs eigene Dublettenerkennung)
 // ============================================
 
 /// Präfix der BB-eigenen `import_id` (Comdirect-Import, Barbuchung; bis ynab-sync-h9s8f auch der Schlüssel gegen
-/// Dubletten in YNAB). Erzeugt über `generateImportId`, gelesen von `matchesImportId` und `Ledger.Domain.isBbOwnImportId`.
+/// Dubletten in YNAB). Erzeugt über `generateImportId`, gelesen von `Ledger.Domain.isBbOwnImportId`.
 [<Literal>]
 let ImportIdPrefix = "BB"
 
@@ -42,17 +42,12 @@ let ImportIdPrefix = "BB"
 [<Literal>]
 let IngImportIdPrefix = "ING:"
 
-/// Generates an import ID from a transaction ID.
-/// Format: "BB:{transactionId}" (max 36 chars for YNAB)
+/// Erzeugt die Import-Id einer Buchung für BBs eigene Dublettenerkennung.
+/// Format: "BB:{transactionId}" ohne Bindestriche. Die Grenze von 36 Zeichen stammt aus der YNAB-Zeit; diese
+/// Funktion kürzt nicht.
 let generateImportId (TransactionId txId) : string =
     let txIdNoDashes = txId.Replace("-", "")
     $"{ImportIdPrefix}:{txIdNoDashes}"
-
-/// Checks if an import ID matches a transaction ID.
-/// Used in duplicate detection to identify transactions we previously imported.
-let matchesImportId (TransactionId txId) (importId: string) : bool =
-    let txIdNoDashes = txId.Replace("-", "")
-    importId.StartsWith($"{ImportIdPrefix}:{txIdNoDashes}")
 
 /// Unique identifier for categorization rules.
 /// Purpose: Type-safe reference to rules in database and UI operations.
@@ -904,11 +899,6 @@ type ManualTransactionRequest = {
     Date: DateTime
     Memo: string option
 }
-
-/// Signed YNAB milliunits for a manual entry (outflow = negative).
-let manualTransactionMilliunits (request: ManualTransactionRequest) : int =
-    let signedAmount = if request.IsOutflow then -request.Amount else request.Amount
-    int (Math.Round(signedAmount * 1000m))
 
 type ComdirectResult<'T> = Result<'T, ComdirectError>
 
