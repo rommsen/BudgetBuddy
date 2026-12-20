@@ -12,6 +12,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { getFreePort, startFrontend, stopServer } from "./screenshot-route.mjs";
 import { stateNamed } from "./layout-states.mjs";
+import { collectUnmocked } from "./layout-invariants.mjs";
 
 let frontend;
 let port;
@@ -27,17 +28,26 @@ after(async () => {
   await stopServer(frontend, port);
 });
 
-/// Eine Seite mit den Antworten von Übersicht und Kassenbuch aus dem Layout-Sweep (rein synthetisch).
+/// Eine Seite mit den Antworten von Übersicht und Kassenbuch aus dem Layout-Sweep (rein synthetisch). `unmocked` sammelt
+/// die Pfade ohne Mock: der Flow besucht Übersicht, Kassenbuch, Budget, Steckbriefe und Einstellungen, so merkt das
+/// Gate eine fehlende Antwort in `mockApp` (ledger-zhcmq: `getBudgetAccounts` fehlte, nur der Sweep schlug an).
 async function openAt(width, height, mobile) {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: mobile, isMobile: mobile });
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
-  await page.route("**/api/**", (r) => r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"nicht gemockt"}' }));
+  const unmocked = await collectUnmocked(page);
+  await stateNamed("steckbriefe").mock(page);
   await stateNamed("uebersicht").mock(page);
   await stateNamed("kassenbuch").mock(page);
   await page.goto(`http://127.0.0.1:${port}/#/`, { waitUntil: "load" });
   await page.locator('[data-testid="overview-month"]').waitFor();
-  return { context, page };
+  return { context, page, unmocked };
+}
+
+/// Nach dem Weg durch die Orte: keine Anfrage lief ohne Mock (mit Rückfall auf 500) aus.
+async function expectAllMocked(page, unmocked, where) {
+  await page.waitForLoadState("networkidle");
+  assert.deepEqual([...unmocked].sort(), [], `${where}: nicht gemockt`);
 }
 
 const places = (page) => page.locator('nav[aria-label="Orte"]').filter({ visible: true });
@@ -47,7 +57,7 @@ test("[flow:navigation] Leiste, Rail und Seitenleiste führen zu den Orten, ein 
   // Handy 412 px: Leiste unten mit fünf Einträgen (Quick Add entfiel mit ledger-ea70s, Reports kam mit budgeting-jjy6p,
   // Steckbrief mit factsheets-rxszj), Übersicht markiert.
   {
-    const { context, page } = await openAt(412, 915, true);
+    const { context, page, unmocked } = await openAt(412, 915, true);
     try {
       const nav = places(page);
       assert.equal(await nav.count(), 1, "genau eine Navigation sichtbar");
@@ -65,13 +75,14 @@ test("[flow:navigation] Leiste, Rail und Seitenleiste führen zu den Orten, ein 
       await page.waitForURL(/#\/settings$/);
       await page.getByRole("button", { name: "Zurück" }).click();
       await page.waitForURL(/#\/$/);
+      await expectAllMocked(page, unmocked, "Handy");
     } finally {
       await context.close();
     }
   }
   // Tablet 900 px: Rail links, Kassenbuch markiert nach dem Klick, unten das Zahnrad.
   {
-    const { context, page } = await openAt(900, 1024, false);
+    const { context, page, unmocked } = await openAt(900, 1024, false);
     try {
       const nav = places(page);
       assert.equal(await nav.count(), 1, "nur die Rail");
@@ -80,13 +91,14 @@ test("[flow:navigation] Leiste, Rail und Seitenleiste führen zu den Orten, ein 
       assert.equal((await current(places(page))).trim(), "Kassenbuch");
       await nav.getByRole("button", { name: "Einstellungen" }).click();
       await page.waitForURL(/#\/settings$/);
+      await expectAllMocked(page, unmocked, "Tablet");
     } finally {
       await context.close();
     }
   }
   // PC 1280 px: Seitenleiste mit Konten; ein Konto öffnet das Kassenbuch und ist dort markiert.
   {
-    const { context, page } = await openAt(1280, 900, false);
+    const { context, page, unmocked } = await openAt(1280, 900, false);
     try {
       const side = page.locator("aside").filter({ visible: true });
       const account = side.locator('[data-testid="sidebar-account"]').filter({ hasText: "Testkonto 2" });
@@ -98,6 +110,7 @@ test("[flow:navigation] Leiste, Rail und Seitenleiste führen zu den Orten, ein 
       await page.waitForURL(/#\/settings$/);
       await page.getByRole("button", { name: "Zurück" }).click();
       await page.waitForURL(/#\/ledger$/);
+      await expectAllMocked(page, unmocked, "PC");
     } finally {
       await context.close();
     }
