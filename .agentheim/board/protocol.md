@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 09:43 -- Review-Lauf: ynab-sync-h9s8f
+
+**Type:** Review / Review-Lauf
+**Bereich:** 6cf56f9f (ynab-sync-h9s8f, YNAB-Code löschen, Kontext stilllegen)
+**Agents:** review-backend, review-frontend, review-design, review-tests
+**Funde:** behoben 21 (über einen Fix-Agenten im Worktree rv-h9s8f), verworfen 2, Rückfrage 0 (eine Frage als Prüflisten-Punkt), Ticket 0, Kann-Sammlung 9 (ledger 4, banking-import 1, infrastructure 2, design-system 1, dazu ein Restfund des Fix-Agenten)
+**Commits:** fdda74f3 (import-rules wie selectableCategories, --clear in einer Transaktion, unbekannte Argumente), 090d9a37 (matchesImportId und manualTransactionMilliunits gelöscht, Kommentare), c5c42ecd (Kommentare Import-Ziel), 5a433983 (Mehrfachauswahl tryItem und Keine Treffer, Styleguide mit echten Fehlersätzen), dfe85b6a (Test withoutInternalCategories, zwei Dubletten, Namen)
+**Verworfen:** review-design Frage 1 (früher versteckte Kategorien im Picker): seit budgeting-tehy1 so, alle Erzeuger setzen Hidden = false, Prüflisten-Punkt w20-tehy1-ausgeblendet besteht; review-design Frage 2 (Badges in YNAB geändert): entstehen nur aus gespeicherten Alt-Ergebnissen, als Kann-Zeile design-system
+**Verifikation:** VERIFY: PASS im Fix-Worktree (dotnet 6485, node 538, Sweeps 63 von 63), auf main VERIFY: PASS (dotnet 6485, node 465 ohne Client-Diff)
+
+---
+
 ## 2026-12-20 09:18 -- Task verified and completed: ynab-sync-h9s8f - "YNAB-Rückbau 5: YNAB-Code löschen und den Kontext ynab-sync stilllegen. YnabClient, YnabTarget und Live-Tests entfernen, Netzwächter auf Comdirect und ING umstellen, Doku, Context-Map, Regeln und Standards ohne YNAB als laufendes System"
 
 **Type:** Work / Task completion
