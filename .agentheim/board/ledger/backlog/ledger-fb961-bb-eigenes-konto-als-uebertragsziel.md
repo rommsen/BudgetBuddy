@@ -1,6 +1,6 @@
 ---
 id: ledger-fb961
-title: "Ein BB-eigenes Konto kann Übertragsziel sein: Befehle und Remoting des Einzelübertrags auf Kassenbuch-Konto-Id, Prüfung über die Id, Detail-Picker und „Neue Buchung“ wählen aus der Sicht „Übertragsziele“"
+title: "Ein BB-eigenes Konto kann Übertragsziel und Konto einer erfassten Buchung sein: Befehle und Remoting des Einzelübertrags auf Kassenbuch-Konto-Id, Prüfung über die Id, Sperre für BB-eigene Konten beim Erfassen entfällt, Detail-Picker und „Neue Buchung“ aus der Sicht „Übertragsziele“"
 status: backlog
 type: feature
 context: ledger
@@ -30,9 +30,10 @@ zulässig. Seit `ledger-cmd1j` gibt es keinen Push und keinen Zweig „mit YNAB-
 - `checkTransferTargetInLedger` sucht über die Kassenbuch-Id und lässt `BbOwned` zu; Regeln bleiben: nicht das eigene
   Konto, Konto bekannt, offen. Die Split-Übertragszeile nimmt `BbOwned` ebenfalls an (in `ledger-pjqs6` noch
   abgelehnt).
-- `resolveLedgerBookingAccounts`: das Ziel einer erfassten Buchung darf `BbOwned` sein. Das Konto der Buchung selbst
-  bleibt auf `BbOwned` abgelehnt (`bookingAccountBbOwnedText`); Erfassen auf einem Depot-Konto ist nicht Teil dieser
-  Task.
+- `resolveLedgerBookingAccounts`: Ziel und Konto einer erfassten Buchung dürfen `BbOwned` sein. Die Sperre
+  `bookingAccountBbOwnedText` entfällt samt Text (Entscheidung Roman 2026-12-20: ihre Gründe, Push nach YNAB und
+  ADR 0016 Nachtrag 2026-12-06, sind mit ADR 0119 und ADR 0117 Punkt 11 weg). `LedgerBookingAccount` verliert die
+  Pflicht-YNAB-Id. Die Sperre auf das Import-Konto (`bookingImportAccountText`) bleibt.
 - Die Sicht trägt das Ziel direkt als Kassenbuch-Id: `ReadModel.withYnabTransferTarget`, `ynabAccountIdsOf` und
   `loadYnabAccountIds` entfallen; `bookingTemplateOf` (Zuletzt-Chips) trägt die Kassenbuch-Id. Import- und
   Quick-Add-Konto bleiben als YNAB-Id-Einstellung, aufgelöst über `ledger_accounts` (ADR 0119 Punkt 7).
@@ -52,7 +53,11 @@ zulässig. Seit `ledger-cmd1j` gibt es keinen Push und keinen Zweig „mit YNAB-
 - [ ] Eine Buchung mit `BbOwned`-Ziel verliert ihr Ziel an der Remoting-Grenze nicht: Detailsicht und Zuletzt-Chip
       tragen die Kassenbuch-Id (heute setzen `withYnabTransferTarget` und `bookingTemplateOf` still `None`,
       Review-Fund aus `ledger-bvrw9`).
-- [ ] Erfassen auf einem `BbOwned`-Konto selbst bleibt abgelehnt (Regressionstest).
+- [ ] Erfassen auf einem offenen `BbOwned`-Konto geht, mit Kategorie und als Übertrag (Handler-Test); geschlossenes
+      Konto und Import-Konto bleiben abgelehnt.
+- [ ] Anfangsbuchung für `ledger-tfcyr`: eine Buchung ohne Budget-Wirkung auf einem `BbOwned`-Konto außerhalb des
+      Budgets geht über „Neue Buchung“ (Test). Geht das nicht, weil „Neue Buchung“ immer eine Kategorie oder einen
+      Übertrag verlangt (`bookingTargetMissingText`), nennt der Worker im OUTCOME, was fehlt, als Follow-up.
 - [ ] Fable.Remoting-Fixtures mitgezogen (alle, die `TransferAccountId` und `PreviousTransferAccountId` tragen);
       `settings-secrets.test.mjs` (ING-Kontenauswahl) unverändert grün.
 - [ ] `./verify.sh` endet mit `VERIFY: PASS`.
@@ -84,3 +89,8 @@ samt Kriterium und die Kriterien „wird nie gepusht“, „bekommt nie eine YNA
 Erfassung“ sind entfallen; `transferAccountsOf` und `VAL.checkTransferTarget` gibt es nicht mehr. Neu nach Romans
 Entscheidung zu `ledger-pjqs6` (2026-12-20): die Sicht „Übertragsziele“ entsteht dort, hier hängen Detail-Picker und
 „Neue Buchung“ daran.
+
+### Sperre für BB-eigene Konten (Roman 2026-12-20)
+Die Sperre beim Erfassen auf `BbOwned` stammt aus `ynab-sync-hvgyk` (kein Push-Ziel ohne YNAB-Id, keine BB-eigenen
+Konten bis Februar 2027). Beides gilt nicht mehr; Roman hat entschieden, dass sie hier ganz entfällt statt einer
+eigenen Task für die Anfangsbuchung.

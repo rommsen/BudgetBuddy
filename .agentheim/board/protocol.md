@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 12:03 -- Modeling / Refined: ledger-fb961 - Sperre für BB-eigene Konten beim Erfassen entfällt
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** backlog (wartet auf ledger-pjqs6)
+**Summary:** Entscheidung Roman: die Sperre bookingAccountBbOwnedText entfällt, ihre Gründe (Push nach YNAB, ADR 0016 Nachtrag) sind weg. Kriterium für die Anfangsbuchung des Direkt-Depots ergänzt; ledger-tfcyr verweist darauf.
+
+---
+
 ## 2026-12-20 10:41 -- Modeling / Promoted: ledger-pjqs6 - "Split-Übertragszeile auf Kassenbuch-Konto-Id: Diskriminator ledgerTransfer, alte Form transfer per Upcaster, Umschlüsselung der Split-JSON und des Split-Index, Split-Editor wählt aus der neuen Sicht „Übertragsziele“"
 
 **Type:** Modeling / Promote
