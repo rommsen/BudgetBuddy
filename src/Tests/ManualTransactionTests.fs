@@ -2,7 +2,6 @@ module Tests.ManualTransactionTests
 
 // Die Bausteine einer manuell erfassten Buchung (Neue Buchung, Bobs Barbuchung), vorher Teil von
 // QuickAddTests.fs; die Seite Quick Add ist mit ledger-ea70s entfallen, diese Bausteine bleiben:
-// - Shared.Domain.manualTransactionMilliunits (Vorzeichen und Milliunits)
 // - Server.Validation.validateManualTransaction (Prüfung an der API-Grenze, auch für Neue Buchung)
 // - Types.parseAmountInput / formatAmountForInput (Betragsfelder im Client)
 
@@ -25,29 +24,6 @@ let private berlinDayAtHalfPastMidnight =
     Ledger.Bot.Domain.berlinDayOf
         (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
         (DateTime(2026, 11, 1, 23, 30, 0, DateTimeKind.Utc))
-
-let milliunitTests =
-    testList "manualTransactionMilliunits" [
-        test "outflow becomes negative milliunits" {
-            let result = manualTransactionMilliunits { validRequest with Amount = 4.50m; IsOutflow = true }
-            Expect.equal result -4500 "4,50 € outflow should be -4500 milliunits"
-        }
-
-        test "inflow becomes positive milliunits" {
-            let result = manualTransactionMilliunits { validRequest with Amount = 4.50m; IsOutflow = false }
-            Expect.equal result 4500 "4,50 € inflow should be +4500 milliunits"
-        }
-
-        test "smallest cash amount converts exactly" {
-            let result = manualTransactionMilliunits { validRequest with Amount = 0.01m }
-            Expect.equal result -10 "1 cent outflow should be -10 milliunits"
-        }
-
-        test "large amount converts exactly" {
-            let result = manualTransactionMilliunits { validRequest with Amount = 1234.56m }
-            Expect.equal result -1234560 "1234,56 € outflow should be -1234560 milliunits"
-        }
-    ]
 
 let validationTests =
     let today = validRequest.Date
@@ -247,7 +223,6 @@ let formatAmountTests =
 [<Tests>]
 let tests =
     testList "Manuelle Buchung" [
-        milliunitTests
         formatAmountTests
         validationTests
         parseAmountTests

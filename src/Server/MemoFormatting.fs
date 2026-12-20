@@ -5,7 +5,7 @@
 /// Fehlerklasse, die ledger-jkb0f behob (zwei Kopien laufen auseinander).
 module Server.MemoFormatting
 
-/// YNAB memo character limit (testing with 300, may need adjustment)
+/// BBs Grenze für ein Memo in Zeichen, aus der YNAB-Zeit übernommen.
 let memoLimit = 300
 
 /// Compresses multiple consecutive whitespace characters into a single space
@@ -20,6 +20,6 @@ let truncateSplitMemo (memo: string) =
     else
         compressed
 
-/// Kürzt ein Memo auf die YNAB-Grenze (`memoLimit`), Leerraum zusammengezogen. Derselbe Weg wie bei einem Split; der
+/// Kürzt ein Memo auf BBs Memo-Grenze (`memoLimit`, 300 Zeichen), Leerraum zusammengezogen. Derselbe Weg wie bei einem Split; der
 /// neutrale Name gilt für Memos ohne Split, etwa das Memo einer ING-Buchung (`IngImport.ingScheme`).
 let truncateMemo (memo: string) : string = truncateSplitMemo memo
