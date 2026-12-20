@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-20 spätabends. Zuletzt deployt am 2026-12-18 17:21 auf Romans Auftrag (Stand 7f059f3c, über
+Zuletzt aktualisiert: 2026-12-20 nachts. Zuletzt deployt am 2026-12-18 17:21 auf Romans Auftrag (Stand 7f059f3c, über
 `scripts/deploy.sh`, Sweeps 63/63 grün): design-system-r7e1m, design-system-f7pe3, factsheets-f5rb3 samt Review-Fixes und
 das Label „Steckbriefe“ (fd898965); Messzeilen gesichert (27 Zeilen,
 `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261218-1721.log`), alle Container healthy, Egress des Sidecars nur
@@ -35,6 +35,21 @@ ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestand
 gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. Sweeps grün (fail 0), alle Container
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
+
+- **2026-12-20 nachts (Depot, Schritt 2):** banking-import-h6qw5 (Depot in der Karte ING wählen) integriert (b78f3f71,
+  Verifier Iteration 1 FAIL nur wegen der Aufrufrichtung in einem Satz der ledger-README, Iteration 2 PASS ohne
+  Codeänderung): der Verbindungstest liefert die Depots getrennt und nur mit den letzten vier Ziffern, „Konten speichern“
+  richtet ein neues Depot über „Depot einrichten“ ein oder übernimmt ein vorhandenes und merkt sich die Wahl unter
+  `ing_depots`; Block „Depots“ im Wählen und im Lesen nach der Skizze (`skizze:vergleich` Exit 0). Den Bestand fragt noch
+  niemand ab (banking-import-rrvwj). Review-Lauf (review-backend, review-frontend, review-design, review-tests): 4db6a7b1
+  (Art der Kontenliste als DU, eine Transaktion für Importkonten und Depots, Depotnummer mit höchstens vier Ziffern nicht
+  wählbar), 31e6d78f (Namensfeld beim Speichern schreibgeschützt, Rückmeldung nennt die Depots), e52acf8d (Kontrast im
+  Popover der Kontowahl), 95119bd1 (Tests). Gate VERIFY: PASS (dotnet 6606, node 539), Sweeps 63/63. Kann-Sammlung
+  banking-import-asr13: drei Zeilen, design-system-k8s2m: drei Zeilen (darunter Popover-Zeilen am Handy 42,5 px).
+  Prüfliste: vier Punkte (Touch bei 412 px, Vorbelegung eines gewählten Depots, hellerer Platzhalter, zwei Texte). Nicht
+  deployt, nicht gepusht; vor dem Deploy weiter `scripts/backup-db.sh backup`.
+  **Nächster Schritt:** banking-import-rrvwj (Depotabruf im Abruflauf) promoten und bauen, dann ledger-nwd34
+  (Bewertung), ledger-qj7tk und ledger-tfcyr. Vorschlag `/architecture-review ledger` steht weiter.
 
 - **2026-12-20 spätabends (Depot, Schritt 1):** ledger-zjh7n (Depot einrichten und Papiere einordnen) vorher neu
   verfeinert: Roman hat Umhängen und jeden Übertrag über die Budget-Grenze gestrichen (ADR 0117 Nachtrag 2026-12-20:
