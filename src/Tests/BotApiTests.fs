@@ -23,7 +23,6 @@ open Server.BotApi
 
 let private token = "test-token-123"
 let private accountId = LedgerAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000000b0")
-let private ynabAccountId = YnabAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000000b1")
 
 let private cat name group hidden : YnabCategory =
     { Id = YnabCategoryId (Guid.NewGuid()); Name = name; GroupName = group; Available = None; Hidden = hidden }
@@ -125,12 +124,12 @@ type private Env(?target: Result<BotTarget, string>, ?token': string option, ?de
           ResolveTarget =
             fun () ->
                 async.Return (
-                    defaultArg target (Ok { LedgerAccountId = accountId; YnabAccountId = ynabAccountId; AccountName = "Bar" })
+                    defaultArg target (Ok { LedgerAccountId = accountId; AccountName = "Bar" })
                 )
           AddCashExpense =
-            fun actor now entryId push input ->
+            fun actor now entryId input ->
                 async {
-                    let! result = (defaultArg addCashExpense Ledger.CommandHandlers.addCashExpense) actor now entryId push input
+                    let! result = (defaultArg addCashExpense Ledger.CommandHandlers.addCashExpense) actor now entryId input
                     match delayMs with
                     | Some ms -> do! Async.Sleep ms
                     | None -> ()
@@ -185,7 +184,7 @@ let private serverLogOf (work: unit -> 'a) : 'a * string =
         Console.SetError original
 
 /// Wo der Buchungs-Port beim ersten Aufruf wirft (ledger-z71ka): vor dem Schreiben ins
-/// Kassenbuch, oder nachdem Buchung und Push gelaufen sind.
+/// Kassenbuch, oder nachdem die Buchung geschrieben ist.
 type private FaultPoint =
     | BeforeWrite
     | AfterWrite
@@ -194,14 +193,14 @@ type private FaultPoint =
 /// echte `addCashExpense` bucht. Steht für einen DB-Fehler mitten im Commit.
 let private failingOnce (point: FaultPoint) =
     let calls = ref 0
-    fun (actor: Actor) (now: DateTime) (entryId: EntryId) (push: (unit -> Async<YnabResult<string>>) option) (input: Ledger.CommandHandlers.CashExpenseInput) ->
+    fun (actor: Actor) (now: DateTime) (entryId: EntryId) (input: Ledger.CommandHandlers.CashExpenseInput) ->
         async {
             let first = Interlocked.Increment(&calls.contents) = 1
             match point with
             | BeforeWrite when first -> return failwith "Datenbank nicht erreichbar"
-            | BeforeWrite -> return! Ledger.CommandHandlers.addCashExpense actor now entryId push input
+            | BeforeWrite -> return! Ledger.CommandHandlers.addCashExpense actor now entryId input
             | AfterWrite ->
-                let! result = Ledger.CommandHandlers.addCashExpense actor now entryId push input
+                let! result = Ledger.CommandHandlers.addCashExpense actor now entryId input
                 if first then failwith "Datenbank nach dem Schreiben nicht erreichbar"
                 return result
         }
@@ -789,9 +788,9 @@ let botApiTests =
                 Category = None
             }
             let result =
-                live.AddCashExpense Bob (day.AddHours 10.0) entryId None input
+                live.AddCashExpense Bob (day.AddHours 10.0) entryId input
                 |> Async.RunSynchronously
-            Expect.equal result (Ok entryId) "liefert die vorab festgelegte Id"
+            Expect.equal result entryId "liefert die vorab festgelegte Id"
             Expect.equal
                 (loadEventsForEntry entryId |> Async.RunSynchronously |> List.map (fun r -> r.EventType))
                 [ "CashExpenseAdded" ]
@@ -1397,7 +1396,7 @@ let private storePreview (now: DateTime) : BotPreview =
     { Id = Guid.NewGuid()
       CreatedAt = now
       ExpiresAt = now + previewTtl
-      Target = { LedgerAccountId = accountId; YnabAccountId = ynabAccountId; AccountName = "Bar" }
+      Target = { LedgerAccountId = accountId; AccountName = "Bar" }
       AmountEur = 1m
       Direction = Ledger.Bot.Domain.BotOutflow
       Payee = "Speicher"

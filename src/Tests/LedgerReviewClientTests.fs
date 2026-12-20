@@ -38,18 +38,9 @@ let private entryOf (n: int) : LedgerEntryView =
       Flag = NoFlag
       IsTransfer = false
       TransferAccountId = None
-      ReviewMarkWriteBackFailure = None
-      CategorizationWriteBackFailure = None
-      FlagWriteBackFailure = None
-      MemoWriteBackFailure = None
-      AmountWriteBackFailure = None
       AmountLockReason = None
-      LinkedToYnab = true
-      AwaitsYnab = false
-      PushToYnabFailure = None
       SplitLocks = None
       ExternalLinks = []
-      PayeeWriteBackFailure = None
       PossibleDuplicate = None
       CategoryFromOrderId = false; ReplacedCounterpartDate = None }
 
@@ -57,8 +48,6 @@ let private withoutCategory (e: LedgerEntryView) = { e with CategoryName = None;
 
 let private held (n: int) : LedgerEntryView =
     { withoutCategory (entryOf n) with
-        LinkedToYnab = false
-        AwaitsYnab = true
         PossibleDuplicate =
             Some { Reason = "Gleicher Betrag, gleicher Tag, gleicher Payee, aber eine andere Bank-Referenz."
                    MatchDate = DateTime(2026, 11, 1)
@@ -438,7 +427,7 @@ let private events (w: Walk) : (string * (Model -> Msg list) * Walk) list =
                if current w = Some id then moveTo (w.Index + 1) after else after)
               "Verwerfen-Fehler", always [ ReviewDiscarded (id, Error "Netz") ], { answered with LastUndo = None }
           | DecisionConfirmNew ->
-              "Ist-neu-Antwort", always [ ReviewConfirmedNew (id, Ok PushToYnabSent) ], { answered with DupHeld = false; LastUndo = None }
+              "Ist-neu-Antwort", always [ ReviewConfirmedNew (id, Ok WrittenInBbOnly) ], { answered with DupHeld = false; LastUndo = None }
               "Ist-neu-Fehler", always [ ReviewConfirmedNew (id, Error "Netz") ], { answered with LastUndo = None }
       for id in w.LenaAsked do
           let noFlag = { Color = None; Name = None }
@@ -677,61 +666,42 @@ let caseTests =
             Expect.equal external NoOp "kein Toast"
             Expect.equal (lineOf after) (Some (FeedbackOk, "Verworfen", "Payee v6s7c 1", Some "Rückgängig")) "Zeile"
             let newOne = reviewing [ dupD; cardA ] |> step ReviewConfirmNew
-            let confirmed, _, external = run (ReviewConfirmedNew (idOf dupD, Ok PushToYnabSent)) newOne
+            let confirmed, _, external = run (ReviewConfirmedNew (idOf dupD, Ok WrittenInBbOnly)) newOne
             Expect.equal external NoOp "kein Toast"
             Expect.equal (lineOf confirmed) (Some (FeedbackOk, "Als neu übernommen", "Payee v6s7c 1", None)) "ohne Rückgängig"
             Expect.equal (reviewCardOf confirmed |> Option.map reviewCardKindOf) (Some NormalCard) "normale Karte an derselben Stelle"
-            // ledger-w3r9d: in YNAB angekommen, die Karte wartet nicht mehr auf YNAB.
-            Expect.equal (reviewCardOf confirmed |> Option.map (fun e -> e.AwaitsYnab)) (Some false) "wartet nicht mehr"
-            let warned, _, external = run (ReviewConfirmedNew (idOf dupD, Ok (PushToYnabFailed "Timeout"))) newOne
-            Expect.equal external NoOp "auch die Warnung ohne Toast"
-            Expect.equal (lineOf warned) (Some (FeedbackWarning, "Als neu übernommen, nicht in YNAB", "Timeout", None)) "gelb mit Grund"
-            Expect.equal (reviewCardOf warned |> Option.map (fun e -> e.AwaitsYnab)) (Some true) "gescheitert: wartet weiter"
             // Nach dem Verlassen bleibt der Toast (es gibt keine Zeile mehr).
-            let _, _, outside = run (ReviewConfirmedNew (idOf dupD, Ok PushToYnabSent)) (newOne |> step ReviewLeft)
+            let _, _, outside = run (ReviewConfirmedNew (idOf dupD, Ok WrittenInBbOnly)) (newOne |> step ReviewLeft)
             Expect.equal outside (ShowToast (reviewConfirmedNewText, ToastSuccess)) "Toast außerhalb"
 
-        // banking-import-m7b3z: ohne YNAB-Ziel antwortet „Ist neu“ mit `WrittenInBbOnly`. Die Wartemarke geht wie bei
-        // `PushToYnabSent`, der Toast sagt nichts von YNAB.
+        // banking-import-m7b3z: „Ist neu“ antwortet mit `WrittenInBbOnly` (seit ledger-cmd1j immer). Die Wartemarke geht,
+        // der Toast sagt nichts von YNAB.
         testCase "Ist neu nur in BB: Wartemarke weg, Zeile wie gesendet, außerhalb der Toast Als neu übernommen" <| fun () ->
             let newOne = reviewing [ dupD; cardA ] |> step ReviewConfirmNew
             let confirmed, inReview, external = run (ReviewConfirmedNew (idOf dupD, Ok WrittenInBbOnly)) newOne
             Expect.equal external NoOp "im Durchgehen kein Toast"
             Expect.equal (lineOf confirmed) (Some (FeedbackOk, "Als neu übernommen", "Payee v6s7c 1", None)) "Zeile wie gesendet"
             Expect.equal (reviewCardOf confirmed |> Option.map reviewCardKindOf) (Some NormalCard) "normale Karte"
-            Expect.equal (reviewCardOf confirmed |> Option.map (fun e -> e.AwaitsYnab, e.PushToYnabFailure)) (Some (false, None)) "wartet auf nichts"
             Expect.contains inReview (RunReviewRefresh (idOf dupD)) "die Karte lädt nach"
             let _, sent, external = run (ReviewConfirmedNew (idOf dupD, Ok WrittenInBbOnly)) (newOne |> step ReviewLeft)
             Expect.equal external (ShowToast ("Als neu übernommen", ToastSuccess)) "Toast außerhalb, ohne geht nach YNAB"
-            Expect.contains sent (RunRefreshEntry (idOf dupD)) "lädt die Buchung nach wie bei PushToYnabSent"
-            // In der Liste: dieselbe Zeile ohne Wartemarke, wie nach `PushToYnabSent`.
+            Expect.contains sent (RunRefreshEntry (idOf dupD)) "lädt die Buchung nach"
+            // In der Liste: dieselbe Zeile ohne Wartemarke.
             let listed = { fst (Components.Ledger.State.init ()) with Entries = Success [ dupD ] }
             let after, _, _ = run (ReviewConfirmedNew (idOf dupD, Ok WrittenInBbOnly)) listed
-            let afterSent, _, _ = run (ReviewConfirmedNew (idOf dupD, Ok PushToYnabSent)) listed
             let rowOf (model: Model) =
                 match model.Entries with
-                | Success entries -> entries |> List.tryFind (fun e -> e.Id = idOf dupD) |> Option.map (fun e -> e.PossibleDuplicate, e.AwaitsYnab, e.PushToYnabFailure)
+                | Success entries -> entries |> List.tryFind (fun e -> e.Id = idOf dupD) |> Option.map (fun e -> e.PossibleDuplicate)
                 | _ -> None
-            Expect.equal (rowOf after) (Some (None, false, None)) "Wartemarke weg"
-            Expect.equal (rowOf after) (rowOf afterSent) "wie bei PushToYnabSent"
-
-        // ledger-w3r9d: ohne YNAB-Ziel wartet die gehaltene Karte nicht auf YNAB; ein gescheiterter Push macht sie
-        // nicht zu einer wartenden.
-        testCase "Ist neu mit gescheitertem Push lässt eine Karte, die nicht auf YNAB wartet, ohne Warten auf YNAB" <| fun () ->
-            let notAwaiting = { dupD with AwaitsYnab = false }
-            let newOne = reviewing [ notAwaiting; cardA ] |> step ReviewConfirmNew
-            let warned, _, _ = run (ReviewConfirmedNew (idOf notAwaiting, Ok (PushToYnabFailed "Timeout"))) newOne
-            Expect.equal (reviewCardOf warned |> Option.map (fun e -> e.AwaitsYnab)) (Some false) "wartet weiter nicht"
+            Expect.equal (rowOf after) (Some None) "Wartemarke weg"
 
         // Bug (Review ledger-w3r9d): nach „Ist neu“ mit verlassenem Durchgehen setzte der Client nur `AwaitsYnab`
         // zurück; die Betragssperre des Servers blieb bis zum nächsten Laden stehen. Jetzt holt er die Buchung neu.
         testCase "Ist neu angekommen nach verlassenem Durchgehen holt die Buchung neu vom Server" <| fun () ->
             let newOne = reviewing [ dupD; cardA ] |> step ReviewConfirmNew
-            let _, sent, _ = run (ReviewConfirmedNew (idOf dupD, Ok PushToYnabSent)) (newOne |> step ReviewLeft)
+            let _, sent, _ = run (ReviewConfirmedNew (idOf dupD, Ok WrittenInBbOnly)) (newOne |> step ReviewLeft)
             Expect.contains sent (RunRefreshEntry (idOf dupD)) "lädt die Buchung nach"
-            let _, failedSent, _ = run (ReviewConfirmedNew (idOf dupD, Ok (PushToYnabFailed "Timeout"))) (newOne |> step ReviewLeft)
-            Expect.isFalse (failedSent |> List.contains (RunRefreshEntry (idOf dupD))) "gescheitert: nichts nachzuladen"
-            let _, inReview, _ = run (ReviewConfirmedNew (idOf dupD, Ok PushToYnabSent)) newOne
+            let _, inReview, _ = run (ReviewConfirmedNew (idOf dupD, Ok WrittenInBbOnly)) newOne
             Expect.contains inReview (RunReviewRefresh (idOf dupD)) "im Durchgehen lädt die Karte nach"
             Expect.isFalse (inReview |> List.contains (RunRefreshEntry (idOf dupD))) "im Durchgehen nicht doppelt"
 
@@ -740,7 +710,7 @@ let caseTests =
         testCase "die späte Antwort zu einer verlassenen Karte gibt die Entscheidung der neuen Karte nicht frei" <| fun () ->
             let dupE = held 5
             let answers =
-                [ ReviewConfirmedNew (idOf dupD, Ok PushToYnabSent)
+                [ ReviewConfirmedNew (idOf dupD, Ok WrittenInBbOnly)
                   ReviewConfirmedNew (idOf dupD, Error "Netz")
                   ReviewDiscarded (idOf dupD, Ok ())
                   ReviewDiscarded (idOf dupD, Error "Netz") ]
@@ -768,7 +738,7 @@ let caseTests =
             Expect.equal (buttonsOf confirming) (DuplicateButtonBusy, DuplicateButtonLocked) "Ist neu dreht, verwerfen gesperrt"
             let discarding = fresh |> step ReviewDiscard
             Expect.equal (buttonsOf discarding) (DuplicateButtonLocked, DuplicateButtonBusy) "verwerfen dreht, Ist neu gesperrt"
-            for answer in [ ReviewConfirmedNew (idOf dupD, Ok PushToYnabSent); ReviewConfirmedNew (idOf dupD, Error "Netz") ] do
+            for answer in [ ReviewConfirmedNew (idOf dupD, Ok WrittenInBbOnly); ReviewConfirmedNew (idOf dupD, Error "Netz") ] do
                 Expect.equal (buttonsOf (step answer confirming)) (DuplicateButtonFree, DuplicateButtonFree) $"{answer}: beide frei"
             for answer in [ ReviewDiscarded (idOf dupD, Ok ()); ReviewDiscarded (idOf dupD, Error "Netz") ] do
                 Expect.equal (buttonsOf (step answer discarding)) (DuplicateButtonFree, DuplicateButtonFree) $"{answer}: beide frei"
@@ -1286,7 +1256,7 @@ let lastLineTests =
             | other -> failtestf "Toast erwartet: %A" other
 
         testCase "nach „Ist neu“ bietet die Zeile kein Rückgängig an" <| fun () ->
-            let newOnly = reviewing [ dupD ] |> step ReviewConfirmNew |> step (ReviewConfirmedNew (idOf dupD, Ok PushToYnabSent))
+            let newOnly = reviewing [ dupD ] |> step ReviewConfirmNew |> step (ReviewConfirmedNew (idOf dupD, Ok WrittenInBbOnly))
             Expect.isNone (newOnly.Review |> Option.bind reviewUndoOffered) "nach Ist neu kein Rückgängig"
 
         testCase "Verlassen verwirft die Zeile mit der Sitzung, ein neues Durchgehen beginnt mit dem Hinweis" <| fun () ->

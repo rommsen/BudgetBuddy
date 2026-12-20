@@ -1,10 +1,10 @@
 # Context map
 
 BudgetBuddy zerfällt in sechs fachliche Bounded Contexts plus zwei Infrastruktur-Contexts.
-Die Sync-Pipeline **banking-import → categorization → ynab-sync** bleibt bestehen; neu
+Die Sync-Pipeline **banking-import → categorization → ledger** endet seit banking-import-h71zn im Kassenbuch; neu
 (Revision 2026-09-06, ADR 0012) ist das **Kassenbuch** (`ledger`) als Mitte, in der jede
 Buchung dauerhaft landet und ihre Historie behält. `ynab-sync` wird dadurch beidseitig:
-es pushte BBs Entscheidungen nach YNAB und spiegelte bis ledger-wy10y YNABs Zustand ins
+es pushte bis ledger-cmd1j BBs Entscheidungen des Kassenbuchs nach YNAB und spiegelte bis ledger-wy10y YNABs Zustand ins
 Kassenbuch zurück (ADR 0119). Seit der Revision 2026-10-25 (ADR 0063) kommt das **Budget**
 (`budgeting`) dazu: es liest die Aktivität pro Kategorie aus dem Kassenbuch und schreibt
 Zuweisungen über `ynab-sync` nach YNAB. Seit der Revision 2026-12-14 (ADR 0116) gibt es als sechsten
@@ -70,7 +70,9 @@ Buchungen aus `ledger` und besitzen nur den Steckbrief.
 
 ### ynab-sync
 - **Purpose:** In **beide Richtungen** zwischen Kassenbuch und YNAB vermitteln. Push:
-  kategorisierte Transaktionen und BB-Entscheidungen nach YNAB, mit Import-ID-Dedup.
+  bis banking-import-h71zn kategorisierte Transaktionen, bis ledger-cmd1j BB-Entscheidungen des
+  Kassenbuchs nach YNAB, mit Import-ID-Dedup; die Budget-Rückschreibung ist Server-Code, der ohne
+  YNAB-Ziel in der Produktion nicht läuft (bis budgeting-tehy1).
   Spiegel: bis ledger-wy10y YNABs Zustand (Konten, Buchungen, Änderungen) ins Kassenbuch
   geholt und Abweichungen erkannt, seitdem entfernt. Stellt YNAB-Strukturen (Budgets/Accounts/Categories/Payees) bereit.
 - **Core language:** ImportId, YnabImportStatus, YnabRejectionReason (DuplicateImportId/
@@ -109,15 +111,18 @@ Buchungen aus `ledger` und besitzen nur den Steckbrief.
 - **banking-import → categorization → ledger:** Customer-supplier / Pipeline. Bank-
   Buchungen werden kategorisiert und landen dann dauerhaft im Kassenbuch (Herkunft:
   Comdirect-Import + Regel/Roman). Seit ADR 0021 (2026-09-11) endet die Pipeline im
-  `ledger`: `banking-import → categorization → ledger → ynab-sync`. Das Kassenbuch wird
-  vor dem Push geschrieben, der Push folgt.
+  `ledger` (bis ledger-cmd1j weiter `→ ynab-sync`: das Kassenbuch wurde vor dem Push
+  geschrieben, der Push folgte; seitdem gibt es keinen Push, ADR 0119).
 - **ledger ↔ ynab-sync:** bis ledger-wy10y **Partnership** in zwei Richtungen (`ledger`
   Upstream für den Push, `ynab-sync` Upstream für den Spiegel, Herkunft: YNAB-Spiegel; die
-  **Abweichung** entstand an dieser Naht). Seitdem nur noch der Push, als Server-Code ohne
-  Aufrufer in der Produktion bis ledger-cmd1j.
+  **Abweichung** entstand an dieser Naht). Danach blieb bis ledger-cmd1j nur der Push, als
+  Server-Code ohne Aufrufer in der Produktion; seitdem gibt es keine Naht zwischen `ledger` und
+  `ynab-sync` mehr (ADR 0119).
 - **ynab-sync → YNAB (extern):** **Conformist** — BB ordnet sich der YNAB-API unter
   (ImportId-Dedup, Delta-Sync, Cleared-Verhalten, Transfer-Semantik). YNAB war Quelle
-  (Spiegel, bis ledger-wy10y) und ist Ziel (Push, ohne Aufrufer bis ledger-cmd1j).
+  (Spiegel, bis ledger-wy10y) und war bis ledger-cmd1j Ziel des Push aus dem Kassenbuch; nach YNAB
+  schreibt heute nur Budget-Code, der ohne YNAB-Ziel in der Produktion nicht läuft (bis
+  budgeting-tehy1), `YnabClient` fällt mit ynab-sync-h9s8f.
 - **banking-import → Comdirect (extern):** **Anticorruption layer** — die rohe
   Comdirect-JSON (`RawData`) wird in das saubere `BankTransaction`-Modell übersetzt.
 - **banking-import → ledger: Depotbestand** (ADR 0117): `banking-import` holt per HKWPD den Bestand eines Depots
@@ -155,7 +160,8 @@ Buchungen aus `ledger` und besitzen nur den Steckbrief.
 - **ING** als zweite Quelle: eigener Adapter in `banking-import` oder Comdirect-Muster
   generalisieren? (gelöst mit dem ING-Abruf, ADR 0102; der Spiegel ist entfernt)
 - **Quick Add** zuerst ins Kassenbuch? *Gelöst (ADR 0021, 2026-09-11):* ja, erst
-  Kassenbuch, dann Push, dann Verknüpfung (`ledger-tdnpk`).
+  Kassenbuch, dann Push, dann Verknüpfung (`ledger-tdnpk`). Push und Verknüpfung entfallen seit
+  ledger-cmd1j (ADR 0119).
 - Ob **budgeting** ein eigener Context wird oder in `ledger` aufgeht: *Gelöst (ADR 0063,
   2026-10-25):* eigener Context.
 - Name und Abgrenzung des Steckbrief-Contexts: *Gelöst (ADR 0116, 2026-12-14):* `factsheets`, liest

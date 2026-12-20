@@ -32,16 +32,9 @@ let private entryOf (n: int) : LedgerEntryView =
       Flag = NoFlag
       IsTransfer = false
       TransferAccountId = None
-      ReviewMarkWriteBackFailure = None
-      CategorizationWriteBackFailure = None
-      FlagWriteBackFailure = None
-      MemoWriteBackFailure = None
-      AmountWriteBackFailure = None
       AmountLockReason = None
-      PayeeWriteBackFailure = None
-      LinkedToYnab = true
-      AwaitsYnab = false
-      PushToYnabFailure = None; SplitLocks = None; ExternalLinks = []
+      SplitLocks = None
+      ExternalLinks = []
       PossibleDuplicate = None; CategoryFromOrderId = false; ReplacedCounterpartDate = None }
 
 let private lenaEntry (n: int) = { entryOf n with Flag = AskLena }
@@ -140,17 +133,6 @@ let reducerTests =
                 Expect.equal text "2 Buchungen an Lena gefragt" "Aktion"
                 Expect.equal action (({ Label = "Rückgängig"; Kind = UndoFlagBatch result.Changed }): ToastAction) "Rückgängig mit den Vorzuständen"
             | other -> failtest $"Meldung mit Rückgängig erwartet, war {other}"
-
-        testCase "Fehlschlag je Buchung: die Zeile trägt den Grund, der Toast ist eine Warnung" <| fun () ->
-            let model = { (modelWith [ entryOf 1; entryOf 2 ] |> selecting [ 1; 2 ]) with BatchRunning = Some LenaBatchRun }
-            let result = outcome [ change 1 noFlagState FlagSent; change 2 noFlagState (FlagSendFailed "Keine Verbindung") ]
-            let model', _, external = run (LenaBatchDone (AssignLena, Ok result)) model
-            Expect.equal (rowOf 1 model').FlagWriteBackFailure None "gesendet"
-            Expect.equal (rowOf 2 model').FlagWriteBackFailure (Some "Keine Verbindung") "gescheitert"
-            match external with
-            | PostFeedback { Tone = FeedbackWarning; Detail = Some detail; Act = Some _ } ->
-                Expect.equal detail "Flag nicht in YNAB: Keine Verbindung" "Hinweis mit Grund in der zweiten Zeile"
-            | other -> failtest $"gelbe Meldung erwartet, war {other}"
 
         testCase "ohne Änderung: Info-Toast ohne Rückgängig, die Auswahl endet trotzdem" <| fun () ->
             let model = { (modelWith [ lenaEntry 1 ] |> selecting [ 1 ]) with BatchRunning = Some LenaBatchRun }

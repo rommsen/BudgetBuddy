@@ -5,10 +5,9 @@ module LedgerBookingCaptureTests
 // Gruppen:
 //  * Validierung an der API-Grenze (rein): dieselben Regeln wie Quick Add, dazu Konto und Ziel;
 //  * Konto und Ziel gegen den Bestand (`resolveLedgerBookingAccounts`, rein);
-//  * der Befehl `addLedgerBooking` gegen In-Memory-SQLite mit injizierten Werkzeugen, die nie
-//    YNAB erreichen und ihre Aufrufe aufzeichnen (Vorbild `LedgerTransferTests`);
-//  * "Erneut senden" eines Übertrags über das echte `Server.Api.entryPushFor`;
-//  * "Rückgängig" (`discardCapturedBooking`): YNAB zuerst, dann `EntryDiscardedInBb`;
+//  * der Befehl `addLedgerBooking` gegen In-Memory-SQLite mit injizierten Werkzeugen (seit ledger-cmd1j ohne Push,
+//    ADR 0119);
+//  * "Rückgängig" (`discardCapturedBooking`): `EntryDiscardedInBb` ohne YNAB-Id;
 //  * die Vorbelegung: Konto, heute im Berliner Kalender, Zuletzt-Chips, Kategorie zum Payee.
 
 open System
@@ -22,8 +21,6 @@ open Ledger.Events
 open Ledger.Domain
 open Ledger.Persistence
 open Ledger.CommandHandlers
-open Server.YnabClient
-open WithoutYnabFixture
 
 let private eur (amount: decimal) = { Amount = amount; Currency = "EUR" }
 let private now = DateTime(2026, 11, 8, 10, 0, 0, DateTimeKind.Utc)
@@ -89,38 +86,21 @@ let private request (account: LedgerAccountId) : LedgerBookingRequest = {
     Memo = Some "Brötchen"
 }
 
-/// Die Werkzeuge des Befehls: zeichnen Pushs auf und liefern feste Ergebnisse.
-type private BookingProbe(accounts: Accounts, pushResult: YnabResult<string>) =
-    member val Pushes : (YnabAccountId * string option * ManualTransactionRequest) list = [] with get, set
-    member val CategoryResult : Result<CategoryRef, string> = Ok food with get, set
-    /// YNABs Payee-Liste (Rückfall für ein Ziel ohne gespeicherte Übertrags-Payee); scheitert, bis ein Test sie setzt.
-    member val PayeesResult : YnabResult<YnabPayee list> = Error (YnabError.NetworkError "keine Payees im Test") with get, set
-    member val PayeeCalls = 0 with get, set
-    member this.Tools : LedgerBookingTools =
-        { LedgerAccounts = fun () -> async.Return accounts.Ledger
-          ImportAccount = fun () -> async.Return (Some accounts.ImportYnab)
-          TransferAccounts = loadTransferAccounts
-          FetchPayees =
-            Some (fun () ->
-                async {
-                    this.PayeeCalls <- this.PayeeCalls + 1
-                    return this.PayeesResult
-                })
-          ResolveCategory = fun _ -> async.Return this.CategoryResult
-          Push =
-            Some (fun account transferPayee request ->
-                async {
-                    this.Pushes <- this.Pushes @ [ account, transferPayee, request ]
-                    return pushResult
-                }) }
+/// Die Werkzeuge des Befehls: die Konten des Falls, das Import-Konto und eine feste Kategorie-Auflösung.
+let private toolsWith (accounts: Accounts) (category: Result<CategoryRef, string>) : LedgerBookingTools =
+    { LedgerAccounts = fun () -> async.Return accounts.Ledger
+      ImportAccount = fun () -> async.Return (Some accounts.ImportYnab)
+      ResolveCategory = fun _ -> async.Return category }
+
+let private toolsOf (accounts: Accounts) = toolsWith accounts (Ok food)
 
 let private eventsOf (entryId: EntryId) : RecordedLedgerEvent list =
     loadEventsForEntry entryId |> Async.RunSynchronously
 
 let private entryOf (entryId: EntryId) : Entry = loadEntry entryId |> Async.RunSynchronously |> Option.get
 
-let private book (probe: BookingProbe) (entryId: EntryId) (req: LedgerBookingRequest) =
-    addLedgerBooking now entryId probe.Tools req |> Async.RunSynchronously
+let private book (accounts: Accounts) (entryId: EntryId) (req: LedgerBookingRequest) =
+    addLedgerBooking now entryId (toolsOf accounts) req |> Async.RunSynchronously
 
 let private setup () =
     global.Persistence.initializeDatabase ()
@@ -198,25 +178,20 @@ let resolveTests =
     let barY, tagY, impY = ynab (), ynab (), ynab ()
     let bar = LedgerAccountId (Guid.NewGuid())
     let ledgerAccounts : LedgerAccount list =
-        [ { Id = bar; Name = "Bar"; Kind = BankAccount; BudgetAxis = InBudget; Link = YnabMirrored barY; Closed = false } ]
-    let budget : TransferAccount list =
-        [ { Id = barY; Name = "Bar"; OnBudget = true; Closed = false; TransferPayeeId = Some "p-bar" }
-          { Id = tagY; Name = "Tagesgeld"; OnBudget = true; Closed = false; TransferPayeeId = None }
-          { Id = impY; Name = "Giro"; OnBudget = true; Closed = false; TransferPayeeId = Some "p-giro" } ]
+        [ { Id = bar; Name = "Bar"; Kind = BankAccount; BudgetAxis = InBudget; Link = YnabMirrored barY; Closed = false }
+          { Id = LedgerAccountId (Guid.NewGuid()); Name = "Tagesgeld"; Kind = BankAccount; BudgetAxis = InBudget; Link = YnabMirrored tagY; Closed = false }
+          { Id = LedgerAccountId (Guid.NewGuid()); Name = "Giro"; Kind = BankAccount; BudgetAxis = InBudget; Link = YnabMirrored impY; Closed = false } ]
     let resolve target =
-        Server.Validation.resolveLedgerBookingAccounts false ledgerAccounts budget (Some impY) { request bar with Target = target }
+        Server.Validation.resolveLedgerBookingAccounts ledgerAccounts (Some impY) { request bar with Target = target }
     testList "Buchung erfassen: Konto und Ziel gegen den Bestand (ledger-at63w)" [
         // ynab-sync-hvgyk: Wortlaut ohne YNAB.
-        testCase "ein Konto nur in BB: mit YNAB-Ziel „nicht mit YNAB verbunden“, ohne Ziel ein Satz ohne YNAB" <| fun () ->
+        testCase "ein Konto nur in BB wird mit einem Satz ohne YNAB abgelehnt" <| fun () ->
             let own = LedgerAccountId (Guid.NewGuid())
             let accounts = { Id = own; Name = "Sparschwein"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false } :: ledgerAccounts
-            let resolveOwn onlyInBb =
-                Server.Validation.resolveLedgerBookingAccounts onlyInBb accounts budget (Some impY) { request own with Target = None }
-            Expect.equal (resolveOwn false) (Error "Das Konto ist nicht mit YNAB verbunden.") "mit YNAB-Ziel wie bisher"
-            Expect.equal (resolveOwn true) (Error "Auf einem Konto, das nur in BB steht, erfasst BB noch nicht.") "ohne YNAB-Ziel"
-
-        testCase "ein Ziel-Konto ohne Übertrags-Payee wird abgelehnt" <| fun () ->
-            Expect.equal (resolve (Some (BookAsTransfer tagY))) (Error Server.Validation.transferNoPayeeText) "ohne Payee"
+            Expect.equal
+                (Server.Validation.resolveLedgerBookingAccounts accounts (Some impY) { request own with Target = None })
+                (Error "Auf einem Konto, das nur in BB steht, erfasst BB noch nicht.")
+                "Satz ohne YNAB"
 
         testCase "ein unbekanntes Ziel-Konto wird abgelehnt" <| fun () ->
             Expect.equal (resolve (Some (BookAsTransfer (ynab ())))) (Error Server.Validation.transferTargetNotBudgetText) "unbekannt"
@@ -228,7 +203,7 @@ let resolveTests =
 
         testCase "das Import-Konto als Ziel eines Übertrags ist erlaubt" <| fun () ->
             match resolve (Some (BookAsTransfer impY)) with
-            | Ok (_, Some transfer) -> Expect.equal transfer.TransferPayeeId "p-giro" "Übertrags-Payee"
+            | Ok (_, Some transfer) -> Expect.equal transfer.Name "Giro" "Kassenbuch-Konto des Ziels"
             | other -> failtest $"Übertrag erwartet: {other}"
     ]
 
@@ -236,22 +211,32 @@ let resolveTests =
 // Befehl addLedgerBooking
 // ============================================
 
+/// Die Ports des API-Adapters: nur das Import-Konto steht in den Settings.
+let private portsWith (accounts: Accounts) (entryId: EntryId) : Server.Api.LedgerBookingPorts =
+    let settings = Map [ Ledger.QueryHandlers.importAccountSettingKey, (let (YnabAccountId g) = accounts.ImportYnab in string g) ]
+    { Setting = fun key -> async.Return (Map.tryFind key settings)
+      NewEntryId = fun () -> entryId }
+
+/// Die Ports des API-Adapters ohne jede Einstellung.
+let private emptyPorts (entryId: EntryId) : Server.Api.LedgerBookingPorts =
+    { Setting = fun _ -> async.Return None
+      NewEntryId = fun () -> entryId }
+
 [<Tests>]
 let commandTests =
     // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
     // (`TestGroups.InMemoryDb`).
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Buchung erfassen: Befehl (ledger-at63w)" [
-        testCase "eine Ausgabe auf Bar schreibt CashExpenseAdded mit UserInBb und pusht mit der festen import_id" <| fun () ->
+        testCase "eine Ausgabe auf Bar schreibt nur CashExpenseAdded mit UserInBb, ohne Push" <| fun () ->
             setup ()
             let accounts = freshAccounts ()
-            let probe = BookingProbe(accounts, Ok "ynab-at63w-1")
             let entryId = newEntryId ()
-            let result = book probe entryId (request accounts.Bar)
+            let result = book accounts entryId (request accounts.Bar)
 
             Expect.equal result (Ok { EntryId = (let (EntryId g) = entryId in g); AccountName = "Bar"; PushFailure = None }) "angelegt"
             let events = eventsOf entryId
-            Expect.equal (events |> List.map (fun r -> r.EventType)) [ "CashExpenseAdded"; "EntryLinkedToYnab" ] "Ereignisse"
+            Expect.equal (events |> List.map (fun r -> r.EventType)) [ "CashExpenseAdded" ] "Ereignisse"
             Expect.isTrue (events |> List.forall (fun r -> r.Event.Actor = UserInBb)) "Actor UserInBb"
             match events.Head.Event.Body with
             | CashExpenseAdded p ->
@@ -261,164 +246,64 @@ let commandTests =
                 // ledger-ay81j: in BB erfasst, ohne import_id.
                 Expect.isNone p.ImportId "keine import_id im Ereignis"
             | other -> failtest $"CashExpenseAdded erwartet: {other}"
-            match probe.Pushes with
-            | [ account, transferPayee, req ] ->
-                Expect.equal account accounts.BarYnab "YNAB-Konto von Bar"
-                Expect.isNone transferPayee "kein Übertrag"
-                Expect.equal req.CategoryId (Some food.CategoryId) "Kategorie im Push"
-                Expect.equal (req.Amount, req.IsOutflow) (8.60m, true) "Betrag ohne Vorzeichen, Ausgabe"
-            | other -> failtest $"genau ein Push erwartet: {other}"
+            Expect.isFalse (entryOf entryId).LinkedToYnab "nicht verknüpft"
 
         testCase "eine Einnahme steht positiv im Kassenbuch" <| fun () ->
             setup ()
             let accounts = freshAccounts ()
-            let probe = BookingProbe(accounts, Ok "ynab-at63w-2")
             let entryId = newEntryId ()
-            book probe entryId { request accounts.Tagesgeld with IsOutflow = false; Amount = 50m } |> ignore
+            book accounts entryId { request accounts.Tagesgeld with IsOutflow = false; Amount = 50m } |> ignore
             Expect.equal (entryOf entryId).Amount (eur 50m) "Einnahme positiv"
             Expect.equal (entryOf entryId).AccountId accounts.Tagesgeld "Konto"
 
-        testCase "ein Konto als Ziel bucht einen Übertrag: payee_id ist die Übertrags-Payee, keine category_id" <| fun () ->
+        testCase "ein Konto als Ziel bucht einen Übertrag ohne Kategorie, der Payee heißt wie das Ziel" <| fun () ->
             setup ()
             let accounts = freshAccounts ()
-            let probe = BookingProbe(accounts, Ok "ynab-at63w-3")
             let entryId = newEntryId ()
-            book probe entryId { request accounts.Bar with Target = Some (BookAsTransfer accounts.TagesgeldYnab) } |> ignore
+            book accounts entryId { request accounts.Bar with Target = Some (BookAsTransfer accounts.TagesgeldYnab) } |> ignore
 
-            let events = eventsOf entryId
-            Expect.equal
-                (events |> List.map (fun r -> r.EventType))
-                [ "CashExpenseAdded"; "EntryTransferTargetSetInBb"; "EntryLinkedToYnab" ]
-                "Übertrag vor dem Push im Log"
+            let types = eventsOf entryId |> List.map (fun r -> r.EventType)
+            Expect.equal (List.take 2 types) [ "CashExpenseAdded"; "EntryTransferTargetSetInBb" ] "Übertrag im Log"
+            Expect.isFalse (List.contains "EntryLinkedToYnab" types) "kein Push"
             let entry = entryOf entryId
             Expect.equal entry.TransferAccountId (Some accounts.Tagesgeld) "Übertrags-Ziel als Kassenbuch-Konto (ADR 0118)"
             Expect.isNone entry.Category "ohne Kategorie"
             Expect.equal entry.Payee (Some "Transfer : Tagesgeld ING") "Payee wie YNAB ihn nennt"
             Expect.equal entry.PayeeBeforeTransfer (Some "Bäckerei Lange") "Payee davor bleibt"
-            match probe.Pushes with
-            // Den Rumpf mit payee_id und ohne category_id prüft `jsonBodyTests` in QuickAddTests.fs.
-            | [ account, transferPayee, req ] ->
-                Expect.equal account accounts.BarYnab "YNAB-Konto der Buchung"
-                Expect.equal transferPayee (Some "payee-tagesgeld") "Übertrags-Payee"
-                Expect.isNone req.CategoryId "keine Kategorie im Request"
-            | other -> failtest $"genau ein Push erwartet: {other}"
-            Expect.equal probe.PayeeCalls 0 "mit gespeicherter Übertrags-Payee fragt BB YNAB nicht"
 
-        testCase "kennt YNAB die import_id schon (409), ist die Buchung angekommen: kein Grund, kein Fehlschlag" <| fun () ->
-            // ledger-xqqnv: wie „Erneut senden“; der Spiegel verknüpft über die import_id.
-            setup ()
-            let accounts = freshAccounts ()
-            let probe = BookingProbe(accounts, Error ImportIdAlreadyInYnab)
-            let entryId = newEntryId ()
-            match book probe entryId (request accounts.Bar) with
-            | Ok created -> Expect.isNone created.PushFailure "kein Grund, der Toast sagt „Buchung angelegt“"
-            | Error e -> failtest $"Buchung erwartet: {e}"
-            Expect.equal (eventsOf entryId |> List.map (fun r -> r.EventType)) [ "CashExpenseAdded" ] "kein EntryPushToYnabFailed"
-
-        testCase "ein gescheiterter Push lässt die Buchung stehen und nennt den Grund" <| fun () ->
-            setup ()
-            let accounts = freshAccounts ()
-            let probe = BookingProbe(accounts, Error (YnabError.NetworkError "weg"))
-            let entryId = newEntryId ()
-            match book probe entryId (request accounts.Bar) with
-            | Ok created -> Expect.isSome created.PushFailure "Grund gemeldet"
-            | Error e -> failtest $"Buchung erwartet: {e}"
-            Expect.equal
-                (eventsOf entryId |> List.map (fun r -> r.EventType))
-                [ "CashExpenseAdded"; "EntryPushToYnabFailed" ]
-                "Noch nicht in YNAB"
-            Expect.isFalse (entryOf entryId).LinkedToYnab "nicht verknüpft"
-
-        // Jede Ablehnung ohne Ereignis und ohne Push, mit dem Satz aus Validation.fs.
+        // Jede Ablehnung ohne Ereignis, mit dem Satz aus Validation.fs.
         for label, change, expected in
             [ "das Import-Konto", (fun (a: Accounts) (r: LedgerBookingRequest) -> { r with AccountId = guidOf a.Import }), Server.Validation.bookingImportAccountText
               "ein geschlossenes Konto", (fun a r -> { r with AccountId = guidOf a.Closed }), Server.Validation.bookingAccountClosedText
               "ein unbekanntes Konto", (fun _ r -> { r with AccountId = Guid.NewGuid() }), Server.Validation.bookingAccountUnknownText
-              "ein BB-eigenes Konto", (fun a r -> { r with AccountId = guidOf a.BbOwned }), Server.Validation.bookingAccountNotInYnabText
+              "ein BB-eigenes Konto", (fun a r -> { r with AccountId = guidOf a.BbOwned }), Server.Validation.bookingAccountBbOwnedText
               "ein Übertrag auf das eigene Konto", (fun a r -> { r with Target = Some (BookAsTransfer a.BarYnab) }), Server.Validation.transferOwnAccountText
               "ein Übertrag auf ein geschlossenes Konto", (fun a r -> { r with Target = Some (BookAsTransfer a.ClosedYnab) }), Server.Validation.transferTargetNotBudgetText
               "ein Übertrag auf ein unbekanntes Konto", (fun _ r -> { r with Target = Some (BookAsTransfer (YnabAccountId (Guid.NewGuid()))) }), Server.Validation.transferTargetNotBudgetText ] do
-            testCase $"Ablehnung ohne Ereignis und ohne Push: {label}" <| fun () ->
+            testCase $"Ablehnung ohne Ereignis: {label}" <| fun () ->
                 setup ()
                 let accounts = freshAccounts ()
-                let probe = BookingProbe(accounts, Ok "nie")
                 let entryId = newEntryId ()
-                let result = book probe entryId (change accounts (request accounts.Bar))
+                let result = book accounts entryId (change accounts (request accounts.Bar))
                 Expect.equal result (Error expected) "konkrete Meldung"
                 Expect.isEmpty (eventsOf entryId) "kein Ereignis"
-                Expect.isEmpty probe.Pushes "kein Push"
-                Expect.equal probe.PayeeCalls 0 "abgelehnt, bevor YNAB gefragt wird"
 
-        // Review ledger-a7k4t (A6): Ein Ziel, dessen Übertrags-Payee der Spiegel noch nicht geschrieben hat (zwischen
-        // Deploy und erstem Spiegel-Lauf), lehnte BB mit „Für das Zielkonto gibt es in YNAB keinen Übertrags-Payee“ ab,
-        // obwohl YNAB sie kennt. Jetzt holt BB sie einmal aus YNABs Payee-Liste.
-        testCase "ein Ziel ohne gespeicherte Übertrags-Payee: liefert YNAB sie, bucht BB den Übertrag mit ihr" <| fun () ->
+        testCase "Ablehnung ohne Ereignis: Kategorie unbekannt" <| fun () ->
             setup ()
             let accounts = freshAccounts ()
-            let target, targetPayee = YnabAccountId (Guid.NewGuid()), Guid.NewGuid()
-            let targetLedger = LedgerAccountId (Guid.NewGuid())
-            let targetAccount =
-                { Id = targetLedger; Name = "Ohne Payee erfunden"; Kind = BankAccount; BudgetAxis = InBudget; Link = YnabMirrored target; Closed = false }
-            saveMirroredAccount targetAccount None None |> Async.RunSynchronously
-            // Kassenbuch-Konten und Übertrags-Ziele kommen in der Produktion aus derselben Tabelle.
-            let probe = BookingProbe({ accounts with Ledger = accounts.Ledger @ [ targetAccount ] }, Ok "ynab-a7k4t-fallback")
-            probe.PayeesResult <-
-                Ok [ { Id = YnabPayeeId (Guid.NewGuid()); Name = "Transfer : Tagesgeld ING"; TransferAccountId = Some accounts.TagesgeldYnab }
-                     { Id = YnabPayeeId targetPayee; Name = "Transfer : Ohne Payee erfunden"; TransferAccountId = Some target } ]
             let entryId = newEntryId ()
-            match book probe entryId { request accounts.Bar with Target = Some (BookAsTransfer target) } with
-            | Ok _ -> ()
-            | Error e -> failtest $"Buchung erwartet: {e}"
-            Expect.equal probe.PayeeCalls 1 "YNABs Payee-Liste genau einmal"
-            Expect.equal (entryOf entryId).TransferAccountId (Some targetLedger) "Übertrag im Kassenbuch"
-            match probe.Pushes with
-            | [ _, transferPayee, _ ] -> Expect.equal transferPayee (Some (string targetPayee)) "die Übertrags-Payee aus YNAB"
-            | other -> failtest $"genau ein Push erwartet: {other}"
-
-        testCase "ein Ziel ohne gespeicherte Übertrags-Payee: scheitert YNAB oder kennt sie nicht, lehnt BB mit dem heutigen Satz ab" <| fun () ->
-            setup ()
-            let accounts = freshAccounts ()
-            let target = YnabAccountId (Guid.NewGuid())
-            saveMirroredAccount
-                { Id = LedgerAccountId (Guid.NewGuid()); Name = "Ohne Payee erfunden"; Kind = BankAccount; BudgetAxis = InBudget; Link = YnabMirrored target; Closed = false }
-                None
-                None
-            |> Async.RunSynchronously
-            for label, payees in [ "YNAB scheitert", Error (YnabError.NetworkError "weg"); "YNAB kennt sie nicht", Ok [] ] do
-                let probe = BookingProbe(accounts, Ok "nie")
-                probe.PayeesResult <- payees
-                let entryId = newEntryId ()
-                Expect.equal
-                    (book probe entryId { request accounts.Bar with Target = Some (BookAsTransfer target) })
-                    (Error Server.Validation.transferNoPayeeText)
-                    $"{label}: der heutige Satz"
-                Expect.equal probe.PayeeCalls 1 $"{label}: einmal gefragt"
-                Expect.isEmpty (eventsOf entryId) $"{label}: kein Ereignis"
-                Expect.isEmpty probe.Pushes $"{label}: kein Push"
-
-        testCase "Ablehnung ohne Ereignis und ohne Push: Kategorie unbekannt" <| fun () ->
-            setup ()
-            let accounts = freshAccounts ()
-            let probe = BookingProbe(accounts, Ok "nie")
-            probe.CategoryResult <- Error Ledger.QueryHandlers.categoryUnknownText
-            let entryId = newEntryId ()
-            Expect.equal (book probe entryId (request accounts.Bar)) (Error Ledger.QueryHandlers.categoryUnknownText) "Satz"
+            let tools = toolsWith accounts (Error Ledger.QueryHandlers.categoryUnknownWithoutYnabText)
+            Expect.equal
+                (addLedgerBooking now entryId tools (request accounts.Bar) |> Async.RunSynchronously)
+                (Error Ledger.QueryHandlers.categoryUnknownWithoutYnabText)
+                "Satz"
             Expect.isEmpty (eventsOf entryId) "kein Ereignis"
-            Expect.isEmpty probe.Pushes "kein Push"
 
-        testCase "API-Adapter: ungültige Eingabe wird ohne YNAB und ohne Ereignis abgelehnt" <| fun () ->
+        testCase "API-Adapter: ungültige Eingabe wird ohne Ereignis abgelehnt" <| fun () ->
             setup ()
             let entryId = newEntryId ()
-            let ports : Server.Api.LedgerBookingPorts = {
-                Setting = fun key -> async.Return (if key = Server.YnabTarget.WithoutYnabSettingKey then None else Some "x")
-                LoadYnabCategories = fun _ _ -> failwith "kein YNAB"
-                LoadYnabPayees = fun _ _ -> failwith "kein YNAB"
-                Push = fun _ _ _ _ _ -> failwith "kein YNAB"
-                Delete = fun _ _ _ -> failwith "kein YNAB"
-                NewEntryId = fun () -> entryId
-            }
             let result =
-                Server.Api.addLedgerBookingWith ports today now { request (LedgerAccountId (Guid.NewGuid())) with Amount = 0m }
+                Server.Api.addLedgerBookingWith (emptyPorts entryId) today now { request (LedgerAccountId (Guid.NewGuid())) with Amount = 0m }
                 |> Async.RunSynchronously
             Expect.equal result (Error Server.Validation.AmountNotPositiveText) "Satz aus Validation.fs"
             Expect.isEmpty (eventsOf entryId) "kein Ereignis"
@@ -429,17 +314,9 @@ let commandTests =
         testCase "API-Adapter: zwei Fehler stehen deutsch, durch ein Leerzeichen getrennt, ohne Ereignis" <| fun () ->
             setup ()
             let entryId = newEntryId ()
-            let ports : Server.Api.LedgerBookingPorts = {
-                Setting = fun key -> async.Return (if key = Server.YnabTarget.WithoutYnabSettingKey then None else Some "x")
-                LoadYnabCategories = fun _ _ -> failwith "kein YNAB"
-                LoadYnabPayees = fun _ _ -> failwith "kein YNAB"
-                Push = fun _ _ _ _ _ -> failwith "kein YNAB"
-                Delete = fun _ _ _ -> failwith "kein YNAB"
-                NewEntryId = fun () -> entryId
-            }
             let result =
                 Server.Api.addLedgerBookingWith
-                    ports
+                    (emptyPorts entryId)
                     today
                     now
                     { request (LedgerAccountId (Guid.NewGuid())) with Amount = 1_000_000.01m; Date = today.AddDays 1.0 }
@@ -447,134 +324,32 @@ let commandTests =
             Expect.equal result (Error "Der Betrag ist zu groß. Das Datum liegt in der Zukunft.") "beide Sätze"
             Expect.isEmpty (eventsOf entryId) "kein Ereignis"
 
-        testCase "API-Adapter: der Push geht mit Token, Budget, Konto und Übertrags-Payee hinaus" <| fun () ->
+        testCase "API-Adapter: das Import-Konto aus den Settings wird abgelehnt" <| fun () ->
             setup ()
             let accounts = freshAccounts ()
             let entryId = newEntryId ()
-            let calls = ResizeArray()
-            let settings =
-                Map [ "ynab_token", "tok"; "ynab_default_budget_id", "bud"
-                      Ledger.QueryHandlers.importAccountSettingKey, (let (YnabAccountId g) = accounts.ImportYnab in string g) ]
-            let ports : Server.Api.LedgerBookingPorts = {
-                Setting = fun key -> async.Return (Map.tryFind key settings)
-                LoadYnabCategories = fun _ _ -> failwith "nicht gebraucht"
-                LoadYnabPayees = fun _ _ -> failwith "nicht gebraucht"
-                Push =
-                    fun transferPayee token budget account _ ->
-                        async {
-                            calls.Add $"push {transferPayee} {token} {budget} {account}"
-                            return Ok "ynab-at63w-api"
-                        }
-                Delete = fun _ _ _ -> failwith "nicht gebraucht"
-                NewEntryId = fun () -> entryId
-            }
-            let result =
-                Server.Api.addLedgerBookingWith
-                    ports today now { request accounts.Bar with Target = Some (BookAsTransfer accounts.TagesgeldYnab) }
-                |> Async.RunSynchronously
-            Expect.isOk result "angelegt"
-            let budget = YnabBudgetId "bud"
-            let payee = Some "payee-tagesgeld"
-            Expect.equal
-                (List.ofSeq calls)
-                [ $"push {payee} tok {budget} {accounts.BarYnab}" ]
-                "nur der Push, die Übertrags-Payee aus ledger_accounts"
-            // Das Import-Konto aus den Settings wird abgelehnt.
             let refused =
-                Server.Api.addLedgerBookingWith ports today now (request accounts.Import) |> Async.RunSynchronously
+                Server.Api.addLedgerBookingWith (portsWith accounts entryId) today now (request accounts.Import) |> Async.RunSynchronously
             Expect.equal refused (Error Server.Validation.bookingImportAccountText) "Import-Konto aus den Settings"
+            Expect.isEmpty (eventsOf entryId) "kein Ereignis"
 
-        // ledger-a7k4t (ADR 0111 Punkt 11): Konto und Ziel kommen aus `ledger_accounts`. Jeder YNAB-Port scheitert; vorher
-        // lehnte BB ohne Kontenliste von YNAB jede Buchung ab („Die Konten konnten nicht geladen werden“).
-        testCase "API-Adapter: mit scheiterndem YNAB steht ein Übertrag auf ein offenes Konto im Kassenbuch, geschlossen und unbekannt lehnt BB ab" <| fun () ->
+        // ledger-a7k4t (ADR 0111 Punkt 11): Konto und Ziel kommen aus `ledger_accounts`.
+        testCase "API-Adapter: ein Übertrag auf ein geschlossenes oder unbekanntes Konto wird abgelehnt" <| fun () ->
             setup ()
             let accounts = freshAccounts ()
-            let ynabCalls = ResizeArray<string>()
-            let failing what = async { ynabCalls.Add what; return Error (YnabError.NetworkError "YNAB nicht erreichbar") }
             let entryId = newEntryId ()
-            let ports : Server.Api.LedgerBookingPorts = {
-                Setting = fun key -> async.Return (Map.tryFind key (Map [ "ynab_token", "tok"; "ynab_default_budget_id", "bud" ]))
-                LoadYnabCategories = fun _ _ -> failing "Kategorien"
-                LoadYnabPayees = fun _ _ -> failing "Payees"
-                Push = fun _ _ _ _ _ -> failing "Push"
-                Delete = fun _ _ _ -> failing "Löschen"
-                NewEntryId = fun () -> entryId
-            }
-            let transferTo target = { request accounts.Bar with Target = Some (BookAsTransfer target) }
-            let book target = Server.Api.addLedgerBookingWith ports today now (transferTo target) |> Async.RunSynchronously
-
-            match book accounts.TagesgeldYnab with
-            | Ok created -> Expect.isSome created.PushFailure "der Push scheitert wie heute"
-            | Error e -> failtest $"Buchung erwartet: {e}"
-            Expect.equal
-                (eventsOf entryId |> List.map (fun r -> r.EventType))
-                [ "CashExpenseAdded"; "EntryTransferTargetSetInBb"; "EntryPushToYnabFailed" ]
-                "im Kassenbuch, noch nicht in YNAB"
-            Expect.equal (List.ofSeq ynabCalls) [ "Push" ] "YNAB nur für den Push gefragt"
+            let book target =
+                Server.Api.addLedgerBookingWith
+                    (portsWith accounts entryId) today now { request accounts.Bar with Target = Some (BookAsTransfer target) }
+                |> Async.RunSynchronously
             Expect.equal (book accounts.ClosedYnab) (Error Server.Validation.transferTargetNotBudgetText) "geschlossen"
             Expect.equal (book (YnabAccountId (Guid.NewGuid()))) (Error Server.Validation.transferTargetNotBudgetText) "unbekannt"
-            Expect.equal (List.ofSeq ynabCalls) [ "Push" ] "die Ablehnungen fragen YNAB nicht"
-    ]
-
-// ============================================
-// Erneut senden eines erfassten Übertrags
-// ============================================
-
-[<Tests>]
-let retryTransferTests =
-    // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
-    // (`TestGroups.InMemoryDb`).
-    testSequencedGroup TestGroups.InMemoryDb
-    <| testList "Buchung erfassen: Erneut senden eines Übertrags (ledger-at63w)" [
-        testCase "Erneut senden schickt den Übertrag wieder mit der Übertrags-Payee und ohne Kategorie" <| fun () ->
-            // Ohne die Übertrags-Payee legte "Erneut senden" in YNAB einen Payee "Transfer : …" an,
-            // ohne Geld auf das Zielkonto zu buchen.
-            setup ()
-            let accounts = freshAccounts ()
-            let probe = BookingProbe(accounts, Error (YnabError.NetworkError "weg"))
-            let entryId = newEntryId ()
-            book probe entryId { request accounts.Bar with Target = Some (BookAsTransfer accounts.TagesgeldYnab) } |> ignore
-
-            let sent = ResizeArray()
-            let create importId _ transferPayee _ _ account (req: ManualTransactionRequest) =
-                async {
-                    sent.Add((importId, transferPayee, account, req.CategoryId))
-                    return Ok "ynab-retry"
-                }
-            let settings = Map [ "ynab_token", "tok"; "ynab_default_budget_id", "bud" ]
-            let push = Server.Api.entryPushFor create (Server.YnabTarget.resolveWith (fun k -> async.Return (Map.tryFind k settings)) |> Async.RunSynchronously)
-            let result = retryPushToYnab now push entryId |> Async.RunSynchronously
-            Expect.equal result (Ok PushToYnabSent) "gesendet"
-            Expect.equal
-                (List.ofSeq sent)
-                [ None, Some "payee-tagesgeld", accounts.BarYnab, None ]
-                "Übertrags-Payee, keine Kategorie"
-
-        testCase "Erneut senden einer Buchung mit Kategorie sendet keine Übertrags-Payee" <| fun () ->
-            setup ()
-            let accounts = freshAccounts ()
-            let probe = BookingProbe(accounts, Error (YnabError.NetworkError "weg"))
-            let entryId = newEntryId ()
-            book probe entryId (request accounts.Bar) |> ignore
-            let sent = ResizeArray()
-            let create _ _ transferPayee _ _ _ (req: ManualTransactionRequest) =
-                async {
-                    sent.Add((transferPayee, req.CategoryId))
-                    return Ok "ynab-retry-2"
-                }
-            let settings = Map [ "ynab_token", "tok"; "ynab_default_budget_id", "bud" ]
-            let push = Server.Api.entryPushFor create (Server.YnabTarget.resolveWith (fun k -> async.Return (Map.tryFind k settings)) |> Async.RunSynchronously)
-            retryPushToYnab now push entryId |> Async.RunSynchronously |> ignore
-            Expect.equal (List.ofSeq sent) [ None, Some food.CategoryId ] "mit Kategorie"
+            Expect.isEmpty (eventsOf entryId) "kein Ereignis"
     ]
 
 // ============================================
 // Rückgängig: discardCapturedBooking
 // ============================================
-
-/// Löscht in YNAB über die Probe: zeichnet die Id auf und liefert das feste Ergebnis.
-let private deleteVia (deletes: ResizeArray<string>) (result: YnabResult<unit>) =
-    fun (ynabId: string) -> async { deletes.Add ynabId; return result }
 
 /// Eine importierte Buchung, die als vielleicht doppelt wartet (ADR 0093 Punkt 2), wie `seedHeld`
 /// in `LedgerDuplicateDecisionTests`.
@@ -599,106 +374,73 @@ let private seedHeld (account: LedgerAccountId) : EntryId =
     |> Async.RunSynchronously
     entryId
 
-/// Eine im Kassenbuch erfasste, mit YNAB verknüpfte Buchung auf Bar.
-let private captured (accounts: Accounts) (ynabId: string) : EntryId =
+/// Eine im Kassenbuch erfasste Buchung auf Bar.
+let private captured (accounts: Accounts) : EntryId =
     let entryId = newEntryId ()
-    book (BookingProbe(accounts, Ok ynabId)) entryId (request accounts.Bar) |> ignore
+    book accounts entryId (request accounts.Bar) |> ignore
     entryId
+
+/// Eine erfasste Buchung, die vor ledger-cmd1j mit YNAB verknüpft wurde.
+let private capturedLinked (accounts: Accounts) : EntryId =
+    let entryId = captured accounts
+    appendAndApply [
+        { EntryId = entryId; OccurredAt = now; Actor = UserInBb
+          Body = EntryLinkedToYnab { YnabTransactionId = $"ynab-t8k2h-{Guid.NewGuid()}" } }
+    ]
+    |> Async.RunSynchronously
+    entryId
+
+let private quickAddEntry (accounts: Accounts) : EntryId =
+    let entryId = newEntryId ()
+    let input : CashExpenseInput =
+        { AccountId = accounts.Bar; Date = today; Amount = eur -3m; Payee = Some "Kiosk"; Memo = None; Category = None }
+    addCashExpense QuickAdd now entryId input |> Async.RunSynchronously |> ignore
+    entryId
+
+let private reconcile (entryId: EntryId) =
+    appendAndApply [
+        { EntryId = entryId; OccurredAt = now; Actor = YnabMirror
+          Body = EntryClearedStateChangeObservedInYnab { OldCleared = Uncleared; NewCleared = Reconciled } }
+    ]
+    |> Async.RunSynchronously
+
+let private discard (entryId: EntryId) =
+    discardCapturedBooking now loadEntryOrigin entryId |> Async.RunSynchronously
 
 [<Tests>]
 let discardTests =
-    let discardCounting (deletes: ResizeArray<string>) (result: YnabResult<unit>) (entryId: EntryId) =
-        discardCapturedBooking now loadEntryOrigin (Some (deleteVia deletes result)) entryId
-        |> Async.RunSynchronously
-    let discardWith (deletes: ResizeArray<string>) (result: YnabResult<unit>) (entryId: EntryId) =
-        discardCounting deletes result entryId
-    /// Lehnt ab: der erwartete Satz, kein DELETE, kein Ereignis, kein Auslöser.
+    /// Lehnt ab: der erwartete Satz, kein Ereignis.
     let expectRefused (expected: string) (entryId: EntryId) =
         let before = eventsOf entryId |> List.length
-        let deletes = ResizeArray()
-        Expect.equal (discardCounting deletes (Ok ()) entryId) (Error expected) "der Satz"
-        Expect.isEmpty deletes "kein DELETE"
+        Expect.equal (discard entryId) (Error expected) "der Satz"
         Expect.equal (eventsOf entryId |> List.length) before "kein Ereignis"
     // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
     // (`TestGroups.InMemoryDb`).
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Buchung erfassen: Rückgängig (ledger-at63w)" [
-        testCase "Rückgängig löscht zuerst in YNAB und verwirft die Buchung danach im Kassenbuch" <| fun () ->
-            setup ()
-            let accounts = freshAccounts ()
-            let entryId = newEntryId ()
-            book (BookingProbe(accounts, Ok "ynab-discard-1")) entryId (request accounts.Bar) |> ignore
-            let deletes = ResizeArray()
-            Expect.equal (discardWith deletes (Ok ()) entryId) (Ok ()) "verworfen"
-            Expect.equal (List.ofSeq deletes) [ "ynab-discard-1" ] "DELETE mit der YNAB-Id"
-            let last = eventsOf entryId |> List.last
-            Expect.equal last.Event.Body (EntryDiscardedInBb { YnabTransactionId = Some "ynab-discard-1" }) "Ereignis"
-            Expect.equal last.Event.Actor UserInBb "Actor"
-            Expect.isTrue (entryOf entryId).Removal.IsSome "gilt als gelöscht"
-
-        testCase "scheitert das Löschen in YNAB, bleibt die Buchung ohne Ereignis stehen" <| fun () ->
-            setup ()
-            let accounts = freshAccounts ()
-            let entryId = newEntryId ()
-            book (BookingProbe(accounts, Ok "ynab-discard-2")) entryId (request accounts.Bar) |> ignore
-            let before = eventsOf entryId |> List.length
-            match discardWith (ResizeArray()) (Error (YnabError.NetworkError "weg")) entryId with
-            | Error _ -> ()
-            | Ok () -> failtest "Fehler erwartet"
-            Expect.equal (eventsOf entryId |> List.length) before "kein Ereignis"
-            Expect.isFalse (entryOf entryId).Removal.IsSome "steht noch"
-
-        testCase "eine nicht verknüpfte Buchung lässt sich nicht verwerfen, YNAB wird nicht gefragt" <| fun () ->
-            setup ()
-            let accounts = freshAccounts ()
-            let entryId = newEntryId ()
-            book (BookingProbe(accounts, Error (YnabError.NetworkError "weg"))) entryId (request accounts.Bar) |> ignore
-            let deletes = ResizeArray()
-            Expect.equal (discardWith deletes (Ok ()) entryId) (Error discardNotLinkedText) "abgelehnt"
-            Expect.isEmpty deletes "kein DELETE"
-
         testCase "eine über Quick Add entstandene Buchung lässt sich so nicht verwerfen" <| fun () ->
             setup ()
-            let accounts = freshAccounts ()
-            let entryId = newEntryId ()
-            let input : CashExpenseInput =
-                { AccountId = accounts.Bar; Date = today; Amount = eur -3m; Payee = Some "Kiosk"; Memo = None; Category = None }
-            addCashExpense QuickAdd now entryId (Some (fun () -> async.Return (Ok "ynab-qa"))) input
-            |> Async.RunSynchronously |> ignore
-            let deletes = ResizeArray()
-            Expect.equal (discardWith deletes (Ok ()) entryId) (Error discardNotCapturedText) "abgelehnt"
-            Expect.isEmpty deletes "kein DELETE"
+            expectRefused discardNotCapturedText (quickAddEntry (freshAccounts ()))
 
-        testCase "eine schon verworfene Buchung wird nicht ein zweites Mal gelöscht" <| fun () ->
+        testCase "eine schon verworfene Buchung wird nicht ein zweites Mal verworfen" <| fun () ->
             setup ()
-            let accounts = freshAccounts ()
-            let entryId = newEntryId ()
-            book (BookingProbe(accounts, Ok "ynab-discard-3")) entryId (request accounts.Bar) |> ignore
-            discardWith (ResizeArray()) (Ok ()) entryId |> ignore
-            let deletes = ResizeArray()
-            Expect.equal (discardWith deletes (Ok ()) entryId) (Error (removedRefusalText RemovedDiscarded)) "abgelehnt"
-            Expect.isEmpty deletes "kein zweites DELETE"
+            let entryId = captured (freshAccounts ())
+            discard entryId |> ignore
+            expectRefused (removedRefusalText RemovedDiscarded) entryId
 
         testCase "eine abgeglichene erfasste Buchung lässt sich nicht verwerfen" <| fun () ->
             setup ()
-            let accounts = freshAccounts ()
-            let entryId = captured accounts "ynab-discard-reconciled"
-            appendAndApply [
-                { EntryId = entryId; OccurredAt = now; Actor = YnabMirror
-                  Body = EntryClearedStateChangeObservedInYnab { OldCleared = Uncleared; NewCleared = Reconciled } }
-            ]
-            |> Async.RunSynchronously
+            let entryId = captured (freshAccounts ())
+            reconcile entryId
             Expect.equal (entryOf entryId).Cleared Reconciled "abgeglichen"
-            Expect.isTrue (entryOf entryId).LinkedToYnab "verknüpft"
             expectRefused discardReconciledText entryId
 
-        testCase "eine vom Spiegel als in YNAB gelöscht beobachtete erfasste Buchung lässt sich nicht verwerfen" <| fun () ->
+        testCase "eine vom Spiegel als gelöscht beobachtete erfasste Buchung lässt sich nicht verwerfen" <| fun () ->
             setup ()
-            let accounts = freshAccounts ()
-            let entryId = captured accounts "ynab-discard-observed"
+            let entryId = captured (freshAccounts ())
             appendAndApply [ { EntryId = entryId; OccurredAt = now; Actor = YnabMirror; Body = EntryDeletionObservedInYnab } ]
             |> Async.RunSynchronously
-            expectRefused (removedRefusalText RemovedInYnab) entryId
+            expectRefused (removedRefusalText RemovedDeleted) entryId
 
         testCase "eine wartende Buchung lässt sich nicht verwerfen: Wartesperre" <| fun () ->
             // ledger-vfr4h (ADR 0093 Punkt 6): vorher kam "Nur eine in BB erfasste Buchung" statt des
@@ -707,74 +449,36 @@ let discardTests =
             let accounts = freshAccounts ()
             expectRefused possibleDuplicateLockedText (seedHeld accounts.Bar)
 
-        testCase "der Spiegel wird genau einmal nach dem Verwerfen angestoßen" <| fun () ->
-            setup ()
-            let accounts = freshAccounts ()
-            let entryId = captured accounts "ynab-discard-trigger"
-            Expect.equal (discardCounting (ResizeArray()) (Ok ()) entryId) (Ok ()) "verworfen"
-
-        testCase "nach keiner Ablehnung und keinem gescheiterten DELETE wird der Spiegel angestoßen" <| fun () ->
+        testCase "jede Ablehnung nennt ihren Satz" <| fun () ->
             setup ()
             let accounts = freshAccounts ()
             let refusals : (string * (unit -> EntryId) * string) list = [
                 "unbekannt", newEntryId, "Buchung nicht gefunden"
                 "gelöscht",
                 (fun () ->
-                    let id = captured accounts "ynab-discard-t-deleted"
-                    discardWith (ResizeArray()) (Ok ()) id |> ignore
+                    let id = captured accounts
+                    discard id |> ignore
                     id),
                 removedRefusalText RemovedDiscarded
-                "nicht erfasst",
-                (fun () ->
-                    let id = newEntryId ()
-                    let input : CashExpenseInput =
-                        { AccountId = accounts.Bar; Date = today; Amount = eur -3m; Payee = Some "Kiosk"; Memo = None; Category = None }
-                    addCashExpense QuickAdd now id (Some (fun () -> async.Return (Ok "ynab-discard-t-qa"))) input
-                    |> Async.RunSynchronously |> ignore
-                    id),
-                discardNotCapturedText
+                "nicht erfasst", (fun () -> quickAddEntry accounts), discardNotCapturedText
                 "abgeglichen",
                 (fun () ->
-                    let id = captured accounts "ynab-discard-t-reconciled"
-                    appendAndApply [
-                        { EntryId = id; OccurredAt = now; Actor = YnabMirror
-                          Body = EntryClearedStateChangeObservedInYnab { OldCleared = Uncleared; NewCleared = Reconciled } }
-                    ]
-                    |> Async.RunSynchronously
+                    let id = captured accounts
+                    reconcile id
                     id),
                 discardReconciledText
-                "nicht verknüpft",
-                (fun () ->
-                    let id = newEntryId ()
-                    book (BookingProbe(accounts, Error (YnabError.NetworkError "weg"))) id (request accounts.Bar) |> ignore
-                    id),
-                discardNotLinkedText
                 "wartend", (fun () -> seedHeld accounts.Bar), possibleDuplicateLockedText
             ]
             for name, arrange, expected in refusals do
-                Expect.equal (discardCounting (ResizeArray()) (Ok ()) (arrange ())) (Error expected) name
-            let failed = captured accounts "ynab-discard-t-failed"
-            match discardCounting (ResizeArray()) (Error (YnabError.NetworkError "weg")) failed with
-            | Error _ -> ()
-            | Ok () -> failtest "Fehler erwartet"
+                Expect.equal (discard (arrange ())) (Error expected) name
     ]
 
 // ============================================
 // Ohne YNAB-Ziel (ledger-t8k2h, ADR 0112 Punkte 3 und 4)
 // ============================================
 
-/// Die Ports des API-Adapters ohne YNAB-Ziel: Token und Budget fehlen, jeder YNAB-Aufruf und der Spiegel werfen.
-/// Nur das Import-Konto steht in den Settings.
-let private portsWithoutTarget (accounts: Accounts) (entryId: EntryId) : Server.Api.LedgerBookingPorts =
-    let settings = Map [ Ledger.QueryHandlers.importAccountSettingKey, (let (YnabAccountId g) = accounts.ImportYnab in string g) ]
-    {
-        Setting = fun key -> async.Return (Map.tryFind key settings)
-        LoadYnabCategories = fun _ _ -> failwith "YNAB-Kategorien dürfen nicht geladen werden"
-        LoadYnabPayees = fun _ _ -> failwith "YNAB-Payees dürfen nicht geladen werden"
-        Push = fun _ _ _ _ _ -> failwith "kein Push ohne Ziel"
-        Delete = fun _ _ _ -> failwith "kein DELETE ohne Ziel"
-        NewEntryId = fun () -> entryId
-    }
+/// Seit ledger-cmd1j der einzige Weg (früher „ohne YNAB-Ziel“).
+let private portsWithoutTarget = portsWith
 
 /// Eine Kategorie, die nur in BBs Kategorienliste steht (`ledger_categories`).
 let private freshListedCategory (name: string) : CategoryRef =
@@ -785,57 +489,39 @@ let private freshListedCategory (name: string) : CategoryRef =
 
 [<Tests>]
 let withoutTargetBookingTests =
-    let withoutTarget (probe: BookingProbe) = { probe.Tools with Push = None; FetchPayees = None }
     let created (entryId: EntryId) name = Ok { EntryId = (let (EntryId g) = entryId in g); AccountName = name; PushFailure = None }
     // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
     // (`TestGroups.InMemoryDb`).
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Buchung erfassen ohne YNAB-Ziel (ledger-t8k2h)" [
         // ynab-sync-hvgyk: Wortlaut ohne YNAB.
-        testCase "ohne YNAB-Ziel lehnt ein Konto nur in BB mit einem Satz ohne YNAB ab, auch als Übertrag" <| fun () ->
+        testCase "ein Konto nur in BB wird mit einem Satz ohne YNAB abgelehnt, auch als Übertrag" <| fun () ->
             setup ()
             let accounts = freshAccounts ()
-            let probe = BookingProbe(accounts, Ok "nie")
             let onOwn = { request accounts.Bar with AccountId = guidOf accounts.BbOwned }
             for label, req in [ "Kategorie", onOwn; "Übertrag", { onOwn with Target = Some (BookAsTransfer accounts.BarYnab) } ] do
                 let entryId = newEntryId ()
-                let result = addLedgerBooking now entryId (withoutTarget probe) req |> Async.RunSynchronously
+                let result = book accounts entryId req
                 Expect.equal result (Error Server.Validation.bookingAccountBbOwnedText) label
                 Expect.isEmpty (eventsOf entryId) $"{label}: kein Ereignis"
 
-        testCase "ohne YNAB-Ziel steht eine Neue Buchung nur im Kassenbuch: kein Push, kein Fehlschlag, kein Spiegel" <| fun () ->
+        // Ein Weg über ledger-t8k2h (Schreiben ohne Ziel) und ledger-w3r9d (Lesesicht).
+        testCase "erfassen, Betrag und Payee ändern, löschen und wiederherstellen, danach ist der Betrag frei" <| fun () ->
             setup ()
             let accounts = freshAccounts ()
-            let probe = BookingProbe(accounts, Ok "nie")
             let entryId = newEntryId ()
-            let result = addLedgerBooking now entryId (withoutTarget probe) (request accounts.Bar) |> Async.RunSynchronously
-            Expect.equal result (created entryId "Bar") "angelegt, PushFailure = None"
-            Expect.equal (eventsOf entryId |> List.map (fun r -> r.EventType)) [ "CashExpenseAdded" ] "nur CashExpenseAdded"
-            Expect.isEmpty probe.Pushes "kein Push"
-            Expect.equal (entryOf entryId).Category (Some food) "im Kassenbuch mit Kategorie"
-
-        // Ein Weg über ledger-t8k2h (Schreiben ohne Ziel) und ledger-w3r9d (Lesesicht „wartet auf YNAB“).
-        testCase "ohne YNAB-Ziel: erfassen, Betrag und Payee ändern, löschen und wiederherstellen, danach wartet die Buchung nicht auf YNAB" <| fun () ->
-            setup ()
-            let accounts = freshAccounts ()
-            let probe = BookingProbe(accounts, Ok "nie")
-            let entryId = newEntryId ()
-            addLedgerBooking now entryId (withoutTarget probe) (request accounts.Bar) |> Async.RunSynchronously |> ignore
-            Expect.isOk (setEntryAmount now None None entryId -7.50m |> Async.RunSynchronously) "Betrag"
-            Expect.isOk (setEntryPayee now None entryId (Some "Bäcker Nord") |> Async.RunSynchronously) "Payee"
-            Expect.isOk (deleteEntry now None entryId |> Async.RunSynchronously) "Löschen"
-            Expect.isOk (restoreDeletedEntry now None entryId |> Async.RunSynchronously) "Wiederherstellen"
-            Expect.isEmpty probe.Pushes "kein Push"
+            book accounts entryId (request accounts.Bar) |> ignore
+            Expect.isOk (setEntryAmount now entryId -7.50m |> Async.RunSynchronously) "Betrag"
+            Expect.isOk (setEntryPayee now entryId (Some "Bäcker Nord") |> Async.RunSynchronously) "Payee"
+            Expect.isOk (deleteEntry now entryId |> Async.RunSynchronously) "Löschen"
+            Expect.isOk (restoreDeletedEntry now entryId |> Async.RunSynchronously) "Wiederherstellen"
             let (EntryId guid) = entryId
-            let view = Ledger.QueryHandlers.getLedgerEntry false false guid |> Async.RunSynchronously |> Option.get
+            let view = Ledger.QueryHandlers.getLedgerEntry guid |> Async.RunSynchronously |> Option.get
             Expect.equal view.Amount.Amount -7.50m "Betrag in BB"
             Expect.equal view.Payee (Some "Bäcker Nord") "Payee in BB"
-            Expect.isFalse view.AwaitsYnab "wartet nicht auf YNAB"
             Expect.isNone view.AmountLockReason "Betrag nicht gesperrt"
-            let notInYnab = Ledger.QueryHandlers.getEntriesNotInYnab false |> Async.RunSynchronously
-            Expect.isFalse (notInYnab |> List.exists (fun e -> e.EntryId = guid)) "nicht unter „Nicht in YNAB“"
 
-        testCase "API-Adapter ohne YNAB-Ziel: die Buchung steht im Kassenbuch, keiner der werfenden YNAB-Ports läuft" <| fun () ->
+        testCase "API-Adapter: die Buchung steht im Kassenbuch mit dem Namen aus BBs Kategorienliste" <| fun () ->
             setup ()
             let accounts = freshAccounts ()
             let listed = freshListedCategory "Nur in BB"
@@ -852,34 +538,7 @@ let withoutTargetBookingTests =
             Expect.equal (entryOf entryId).Category (Some listed) "mit dem Namen aus BBs Kategorienliste"
             Expect.isFalse (entryOf entryId).LinkedToYnab "nicht verknüpft"
 
-        // ynab-sync-t62zr: mit Token und Budget und dem Schalter „ohne YNAB“ erfasst „Neue Buchung“ nur in BB. Push und
-        // Spiegel-Auslöser werfen: ein Spiegel-Lauf (und damit ein Lauf-Status „fehlgeschlagen“, den nur der Lauf im
-        // Hintergrund speichert) kann nicht starten.
-        testCase "API-Adapter mit Token, Budget und „ohne YNAB“: die Buchung steht im Kassenbuch, kein Push, kein Spiegel-Lauf" <| fun () ->
-            setup ()
-            let accounts = freshAccounts ()
-            let listed = freshListedCategory "Nur in BB, ohne YNAB"
-            let entryId = newEntryId ()
-            let without = portsWithoutTarget accounts entryId
-            let switchedOff =
-                Map [ Server.YnabTarget.TokenSettingKey, "token-kuenstlich"
-                      Server.YnabTarget.BudgetSettingKey, "budget-kuenstlich"
-                      Server.YnabTarget.WithoutYnabSettingKey, "2027-01-20T08:00:00Z" ]
-            let ports =
-                { without with
-                    Setting =
-                        fun key ->
-                            match Map.tryFind key switchedOff with
-                            | Some value -> async.Return (Some value)
-                            | None -> without.Setting key }
-            let result =
-                Server.Api.addLedgerBookingWith ports today now { request accounts.Bar with Target = Some (BookOnCategory listed.CategoryId) }
-                |> Async.RunSynchronously
-            Expect.equal result (created entryId "Bar") "angelegt, PushFailure = None"
-            Expect.equal (eventsOf entryId |> List.map (fun r -> r.EventType)) [ "CashExpenseAdded" ] "kein EntryPushToYnabFailed, kein EntryLinkedToYnab"
-            Expect.isFalse (entryOf entryId).LinkedToYnab "nicht verknüpft"
-
-        testCase "API-Adapter ohne YNAB-Ziel: eine Kategorie, die BBs Liste nicht kennt, wird ohne YNAB abgelehnt" <| fun () ->
+        testCase "API-Adapter: eine Kategorie, die BBs Liste nicht kennt, wird ohne YNAB abgelehnt" <| fun () ->
             setup ()
             let accounts = freshAccounts ()
             let entryId = newEntryId ()
@@ -893,35 +552,9 @@ let withoutTargetBookingTests =
             Expect.equal result (Error "Die Kategorie gibt es nicht mehr.") "der Satz ohne YNAB-Bezug"
             Expect.isEmpty (eventsOf entryId) "kein Ereignis"
 
-        testCase "API-Adapter mit YNAB-Ziel: fehlt die Kategorie in BBs Liste, fragt der Rückfall YNAB" <| fun () ->
-            setup ()
-            let accounts = freshAccounts ()
-            let entryId = newEntryId ()
-            let fresh = { CategoryId = YnabCategoryId (Guid.NewGuid()); CategoryName = "Neu in YNAB" }
-            let mutable categoryCalls = 0
-            let ports =
-                { portsWithoutTarget accounts entryId with
-                    Setting =
-                        fun key ->
-                            async.Return (
-                                Map.tryFind key (Map [ "ynab_token", "tok"; "ynab_default_budget_id", "bud"
-                                                       Ledger.QueryHandlers.importAccountSettingKey, (let (YnabAccountId g) = accounts.ImportYnab in string g) ])
-                            )
-                    LoadYnabCategories =
-                        fun _ _ ->
-                            categoryCalls <- categoryCalls + 1
-                            async.Return (Ok [ { Id = fresh.CategoryId; Name = fresh.CategoryName; GroupName = "Alltag"; Available = None; Hidden = false } ])
-                    Push = fun _ _ _ _ _ -> async.Return (Ok "ynab-t8k2h-rueckfall")  }
-            let result =
-                Server.Api.addLedgerBookingWith ports today now { request accounts.Bar with Target = Some (BookOnCategory fresh.CategoryId) }
-                |> Async.RunSynchronously
-            Expect.isOk result "angelegt"
-            Expect.equal categoryCalls 1 "YNAB einmal gefragt"
-            Expect.equal (entryOf entryId).Category (Some fresh) "Name von YNAB"
-
-        // Seit ledger-n2c7d erfasst BB einen Übertrag ohne YNAB-Ziel mit Gegenbuchung (die Fälle des Befehls stehen in
-        // LedgerTransferPairWithoutYnabTests). Hier der Anschluss: Push, Payee-Liste, Kategorien und Spiegel werfen.
-        testCase "API-Adapter ohne YNAB-Ziel: Neue Buchung als Übertrag steht mit Gegenbuchung im Kassenbuch, ohne YNAB-Aufruf" <| fun () ->
+        // Seit ledger-n2c7d erfasst BB einen Übertrag mit Gegenbuchung (die Fälle des Befehls stehen in
+        // LedgerTransferPairWithoutYnabTests). Hier der Anschluss.
+        testCase "API-Adapter: Neue Buchung als Übertrag steht mit Gegenbuchung im Kassenbuch" <| fun () ->
             setup ()
             let accounts = freshAccounts ()
             let entryId = newEntryId ()
@@ -937,26 +570,18 @@ let withoutTargetBookingTests =
 
 [<Tests>]
 let withoutTargetDiscardTests =
-    let discardWithoutTarget (entryId: EntryId) =
-        discardCapturedBooking now loadEntryOrigin None entryId
-        |> Async.RunSynchronously
+    let discardWithoutTarget = discard
     let expectRefused (expected: string) (label: string) (entryId: EntryId) =
         let before = eventsOf entryId |> List.length
         Expect.equal (discardWithoutTarget entryId) (Error expected) label
         Expect.equal (eventsOf entryId |> List.length) before $"{label}: kein Ereignis"
-    let withoutTarget (probe: BookingProbe) = { probe.Tools with Push = None; FetchPayees = None }
     // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
     // (`TestGroups.InMemoryDb`).
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Buchung erfassen: Rückgängig ohne YNAB-Ziel (ledger-t8k2h)" [
         for label, arrange in
-            [ "verknüpft", (fun (accounts: Accounts) -> captured accounts $"ynab-t8k2h-{Guid.NewGuid()}")
-              "nicht verknüpft, ohne Ziel erfasst",
-              (fun accounts ->
-                  let id = newEntryId ()
-                  addLedgerBooking now id (withoutTarget (BookingProbe(accounts, Ok "nie"))) (request accounts.Bar)
-                  |> Async.RunSynchronously |> ignore
-                  id) ] do
+            [ "verknüpft", capturedLinked
+              "nicht verknüpft", captured ] do
             testCase $"ohne YNAB-Ziel verwirft Rückgängig nur in BB ({label})" <| fun () ->
                 setup ()
                 let accounts = freshAccounts ()
@@ -967,13 +592,13 @@ let withoutTargetDiscardTests =
                 Expect.equal last.Event.Actor UserInBb "Actor"
                 Expect.isTrue (entryOf entryId).Removal.IsSome "gilt als gelöscht"
 
-        testCase "API-Adapter ohne YNAB-Ziel: Rückgängig gelingt, DELETE und Spiegel werfen und laufen nicht" <| fun () ->
+        testCase "API-Adapter: Rückgängig gelingt nur in BB" <| fun () ->
             setup ()
             let accounts = freshAccounts ()
-            let entryId = captured accounts "ynab-t8k2h-adapter"
+            let entryId = capturedLinked accounts
             let (EntryId id) = entryId
             Expect.equal
-                (Server.Api.discardCapturedBookingWith (portsWithoutTarget accounts (newEntryId ())) now id |> Async.RunSynchronously)
+                (Server.Api.discardCapturedBookingWith now id |> Async.RunSynchronously)
                 (Ok ())
                 "verworfen"
             Expect.equal (eventsOf entryId |> List.last).Event.Body (EntryDiscardedInBb { YnabTransactionId = None }) "ohne YNAB-Id"
@@ -984,7 +609,7 @@ let withoutTargetDiscardTests =
         testCase "ohne YNAB-Ziel lehnt Rückgängig eine Aufteilung mit Übertragszeile ohne bekannte Gegenbuchung ab" <| fun () ->
             setup ()
             let accounts = freshAccounts ()
-            let split = captured accounts $"ynab-t8k2h-{Guid.NewGuid()}"
+            let split = captured accounts
             appendAndApply [
                 { EntryId = split; OccurredAt = now; Actor = YnabMirror
                   Body =
@@ -997,44 +622,22 @@ let withoutTargetDiscardTests =
             |> Async.RunSynchronously
             expectRefused "BB kennt die Gegenbuchung dieser Übertragszeile nicht." "Übertragszeile im Split" split
 
-        testCase "ohne YNAB-Ziel bleiben abgeglichen, schon gelöscht, wartend und offener Ersatz gesperrt" <| fun () ->
+        testCase "ohne YNAB-Ziel bleiben abgeglichen, schon gelöscht und wartend gesperrt" <| fun () ->
             setup ()
             let accounts = freshAccounts ()
-            let reconciled = captured accounts $"ynab-t8k2h-{Guid.NewGuid()}"
-            appendAndApply [
-                { EntryId = reconciled; OccurredAt = now; Actor = YnabMirror
-                  Body = EntryClearedStateChangeObservedInYnab { OldCleared = Uncleared; NewCleared = Reconciled } }
-            ]
-            |> Async.RunSynchronously
+            let reconciled = capturedLinked accounts
+            reconcile reconciled
             expectRefused discardReconciledText "abgeglichen" reconciled
-            let deleted = captured accounts $"ynab-t8k2h-{Guid.NewGuid()}"
+            let deleted = capturedLinked accounts
             appendAndApply [ { EntryId = deleted; OccurredAt = now; Actor = YnabMirror; Body = EntryDeletionObservedInYnab } ]
             |> Async.RunSynchronously
-            expectRefused (removedRefusalText RemovedInYnab) "schon gelöscht" deleted
+            expectRefused (removedRefusalText RemovedDeleted) "schon gelöscht" deleted
             expectRefused possibleDuplicateLockedText "wartend" (seedHeld accounts.Bar)
-            let oldId = $"ynab-t8k2h-{Guid.NewGuid()}"
-            let replacing = captured accounts oldId
-            appendAndApply [
-                { EntryId = replacing; OccurredAt = now; Actor = UserInBb
-                  Body = EntryReplacementSentToYnab { OldYnabTransactionId = oldId; NewImportId = $"BB:t8k2h-{Guid.NewGuid():N}:r1" } }
-            ]
-            |> Async.RunSynchronously
-            // Ohne Ziel bewirken „Erneut senden“ und der Spiegel nichts, der Satz sagt das.
-            expectRefused "Der Ersatz ist in YNAB noch nicht bestätigt. Das geht erst wieder mit YNAB." "offener Ersatz" replacing
-            // ynab-sync-hvgyk: nach dem Umschalten auf „ohne YNAB“ ein Satz ohne YNAB.
-            withWithoutYnab (fun () ->
-                expectRefused
-                    "Die Aufteilung ist nicht abgeschlossen. Verwerfen, Löschen und Wiederherstellen gehen deshalb nicht."
-                    "offener Ersatz, nach dem Umschalten"
-                    replacing)
     ]
 
 // ============================================
 // Rückgängig unter der Schreib-Sperre (ADR 0055 Punkt 6, ledger-vfr4h)
 // ============================================
-//
-// Ohne Sperre sähe ein Spiegel-Lauf zwischen DELETE und `EntryDiscardedInBb` die Löschung in YNAB
-// und schriebe `EntryDeletionObservedInYnab` (Actor `YnabMirror`) statt des BB-Ereignisses.
 
 [<Tests>]
 let discardWriteGuardTests =
@@ -1042,20 +645,17 @@ let discardWriteGuardTests =
     // die Sperre fest.
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Buchung erfassen: Rückgängig, Schreib-Sperre" [
-        testCase "Rückgängig während die Schreib-Sperre gehalten ist ruft DELETE und schreibt EntryDiscardedInBb erst nach der Freigabe" <| fun () ->
+        testCase "Rückgängig während die Schreib-Sperre gehalten ist schreibt EntryDiscardedInBb erst nach der Freigabe" <| fun () ->
             setup ()
             let accounts = freshAccounts ()
-            let entryId = captured accounts "ynab-discard-guard"
+            let entryId = captured accounts
             let before = eventsOf entryId |> List.map (fun r -> r.EventType)
-            let deletes = ResizeArray()
             let result =
                 LedgerWriteGuardProbe.commandWaitsForWriteGuard
                     (fun () ->
-                        Expect.equal (eventsOf entryId |> List.map (fun r -> r.EventType)) before "noch kein Ereignis während der Sperre"
-                        Expect.isEmpty deletes "noch kein DELETE")
-                    (discardCapturedBooking now loadEntryOrigin (Some (deleteVia deletes (Ok ()))) entryId)
+                        Expect.equal (eventsOf entryId |> List.map (fun r -> r.EventType)) before "noch kein Ereignis während der Sperre")
+                    (discardCapturedBooking now loadEntryOrigin entryId)
             Expect.equal result (Ok ()) "verworfen"
-            Expect.equal (List.ofSeq deletes) [ "ynab-discard-guard" ] "ein DELETE nach der Freigabe"
             Expect.equal
                 (eventsOf entryId |> List.map (fun r -> r.EventType))
                 (before @ [ "EntryDiscardedInBb" ])
@@ -1243,9 +843,7 @@ let private seedCash (actor: Actor) (account: LedgerAccountId) (date: DateTime) 
     let entryId = newEntryId ()
     let input : CashExpenseInput =
         { AccountId = account; Date = date; Amount = eur amount; Payee = Some payee; Memo = None; Category = Some food }
-    addCashExpense actor now entryId (Some (fun () -> async.Return (Ok $"y-{Guid.NewGuid()}"))) input
-    |> Async.RunSynchronously
-    |> ignore
+    addCashExpense actor now entryId input |> Async.RunSynchronously |> ignore
     entryId
 
 let private recentDefaults (importYnab: YnabAccountId option) : LedgerBookingDefaults =
@@ -1401,8 +999,7 @@ let payeeCategoryTests =
             let add (date: DateTime) (category: CategoryRef) =
                 let input : CashExpenseInput =
                     { AccountId = accounts.Bar; Date = date; Amount = eur -1m; Payee = Some payee; Memo = None; Category = Some category }
-                addCashExpense UserInBb now (newEntryId ()) (Some (fun () -> async.Return (Ok $"y-{Guid.NewGuid()}"))) input
-                |> Async.RunSynchronously |> ignore
+                addCashExpense UserInBb now (newEntryId ()) input |> Async.RunSynchronously |> ignore
             add (today.AddDays -1.0) food
             add (today.AddDays -10.0) other
             Expect.equal (loadLastPayeeCategory (payee.ToUpperInvariant()) |> Async.RunSynchronously) (Some foodId) "jüngste"

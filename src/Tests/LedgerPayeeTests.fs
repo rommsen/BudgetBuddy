@@ -4,8 +4,8 @@ module LedgerPayeeTests
 //
 //  * Regeln `normalizePayee`, `payeeKey`, `payeeLockReason` und die Prüfung an der API-Grenze;
 //  * Ereignisse: Codec, Namen, Schema-Version, Replay;
-//  * Befehle gegen In-Memory-SQLite (Gruppe `TestGroups.InMemoryDb`, Schema-Init je Testfall) mit einem
-//    injizierten Push, der nie YNAB erreicht und seine Aufrufe zählt;
+//  * Befehle gegen In-Memory-SQLite (Gruppe `TestGroups.InMemoryDb`, Schema-Init je Testfall), seit ledger-cmd1j
+//    ohne Rückschreibung nach YNAB (ADR 0119);
 //  * Historie;
 //  * PUT an YNAB gegen einen Fake-`HttpMessageHandler`.
 
@@ -89,35 +89,17 @@ let private eventsOf (entryId: EntryId) = loadEventsForEntry entryId |> Async.Ru
 
 let private eventTypesOf (entryId: EntryId) : string list = eventsOf entryId |> List.map (fun r -> r.EventType)
 
-/// Ein Push, der jeden Aufruf aufzeichnet und ein festes Ergebnis liefert. `OnCall` läuft
-/// beim Aufruf und sieht den Zustand des Logs in diesem Moment.
-type private PayeeProbe(result: YnabResult<unit>) =
-    member val Calls : (string * string option) list = [] with get, set
-    member val OnCall : (unit -> unit) = ignore with get, set
-    member this.Push : PayeePush =
-        fun ynabId payee ->
-            async {
-                this.OnCall ()
-                this.Calls <- this.Calls @ [ ynabId, payee ]
-                return result
-            }
-
-let private okProbe () = PayeeProbe(Ok ())
-
 let private unwrap (r: Result<'a, string>) : 'a =
     match r with
     | Ok v -> v
     | Error e -> failtest $"Befehl sollte gelingen, war: {e}"
 
-let private setPayee (push: PayeePush) (entryId: EntryId) (text: string) =
-    setEntryPayee at (Some push) entryId (Some text) |> Async.RunSynchronously
+let private setPayee (entryId: EntryId) (text: string) =
+    setEntryPayee at entryId (Some text) |> Async.RunSynchronously
 
 /// "Payee entfernen" (ledger-pkrwd): derselbe Befehl mit `None`.
-let private removePayee (push: PayeePush) (entryId: EntryId) =
-    setEntryPayee at (Some push) entryId None |> Async.RunSynchronously
-
-let private retry (push: PayeePush) (entryId: EntryId) =
-    retryPayeeWriteBack at (Some push) entryId |> Async.RunSynchronously
+let private removePayee (entryId: EntryId) =
+    setEntryPayee at entryId None |> Async.RunSynchronously
 
 // ============================================
 // Regeln
@@ -146,18 +128,15 @@ let ruleTests =
             Expect.equal (payeeKey (Some "  ")) None "Leerraum"
             Expect.equal (payeeKey None) None "kein Payee"
 
-        // ledger-w3r9d: der zweite Parameter ist „wartet auf YNAB“ (ADR 0112 Punkt 4), nicht die Verknüpfung.
-        testCase "gesperrt sind gelöscht, wartend auf YNAB und Übertrag, je mit eigenem Satz" <| fun () ->
+        // ledger-cmd1j: „wartet auf YNAB“ sperrt nicht mehr (ADR 0119), es bleiben gelöscht und Übertrag.
+        testCase "gesperrt sind gelöscht und Übertrag, je mit eigenem Satz" <| fun () ->
             Expect.equal
-                (payeeLockReason (Some RemovedDeleted) true false)
+                (payeeLockReason (Some RemovedDeleted) false)
                 (Some "Gelöscht, der Payee lässt sich nicht ändern")
                 "gelöscht"
-            Expect.equal
-                (payeeLockReason None true false)
-                (Some "Noch nicht mit YNAB verknüpft, der Payee lässt sich erst danach ändern")
-                "wartet auf YNAB"
-            Expect.equal (payeeLockReason None false true) (Some "Ein Übertrag, der Payee ist dort das Zielkonto") "Übertrag"
-            Expect.equal (payeeLockReason None false false) None "frei"
+            Expect.equal (payeeLockReason None true) (Some "Ein Übertrag, der Payee ist dort das Zielkonto") "Übertrag"
+            Expect.equal (payeeLockReason None false) None "frei"
+
 
         testCase "API-Grenze: leer, zu lang und fehlende Buchung, alle Fehler gesammelt" <| fun () ->
             let id = Guid.NewGuid()
@@ -299,13 +278,12 @@ let commandTests =
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Payee: Befehle" [
 
-        testCase "verknüpfte Buchung: zuerst EntryPayeeChangedInBb mit Alt und Neu, dann genau ein Push, der Zustand trägt den neuen Payee" <| fun () ->
-            let entryId, ynabId = seedLinked (freshAccount ()) (Some bankPayee)
-            let probe = okProbe ()
-            let outcome = setPayee probe.Push entryId "Rewe" |> unwrap
+        testCase "verknüpfte Buchung: EntryPayeeChangedInBb mit Alt und Neu, der Zustand trägt den neuen Payee" <| fun () ->
+            let entryId, _ = seedLinked (freshAccount ()) (Some bankPayee)
+            let outcome = setPayee entryId "Rewe" |> unwrap
 
             Expect.equal outcome.PayeeChange PayeeChanged "geändert"
-            Expect.equal outcome.PayeeWriteBack PayeeSent "gesendet"
+            Expect.equal outcome.PayeeWriteBack PayeeNotSent "nicht gesendet"
             Expect.equal outcome.PreviousPayee (Some bankPayee) "Vorzustand für Rückgängig"
             Expect.equal outcome.CurrentPayee (Some "Rewe") "neuer Payee"
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab"; "EntryPayeeChangedInBb" ] "ein Ereignis"
@@ -314,277 +292,138 @@ let commandTests =
                 Expect.equal (p.OldPayee, p.NewPayee) (Some bankPayee, Some "Rewe") "Alt und Neu"
             | other -> failtest $"erwartet EntryPayeeChangedInBb von UserInBb, war {other}"
             Expect.equal (entryOf entryId).Payee (Some "Rewe") "Zustand"
-            Expect.equal probe.Calls [ ynabId, Some "Rewe" ] "genau ein Push"
 
-        testCase "die Eingabe wird getrimmt gespeichert und gesendet" <| fun () ->
-            let entryId, ynabId = seedLinked (freshAccount ()) (Some bankPayee)
-            let probe = okProbe ()
-            setPayee probe.Push entryId "  Rewe Markt  " |> unwrap |> ignore
-            Expect.equal (entryOf entryId).Payee (Some "Rewe Markt") "getrimmt"
-            Expect.equal probe.Calls [ ynabId, Some "Rewe Markt" ] "getrimmt gesendet"
-
-        testCase "Reihenfolge: das Ereignis steht im Log, bevor der Push läuft; Erfolg erzeugt kein weiteres" <| fun () ->
+        testCase "die Eingabe wird getrimmt gespeichert" <| fun () ->
             let entryId, _ = seedLinked (freshAccount ()) (Some bankPayee)
-            let probe = okProbe ()
-            let mutable seenAtPush : string list = []
-            probe.OnCall <- fun () -> seenAtPush <- eventTypesOf entryId
-            setPayee probe.Push entryId "Rewe" |> unwrap |> ignore
-            Expect.equal seenAtPush [ "EntryObservedInYnab"; "EntryPayeeChangedInBb" ] "beim Push steht das Ereignis schon da"
-            Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab"; "EntryPayeeChangedInBb" ] "danach kein weiteres"
+            setPayee entryId "  Rewe Markt  " |> unwrap |> ignore
+            Expect.equal (entryOf entryId).Payee (Some "Rewe Markt") "getrimmt"
 
-        testCase "derselbe Payee mit Leerzeichen am Rand oder anderer Schreibweise: PayeeUnchanged, kein Ereignis, kein Push" <| fun () ->
+        testCase "derselbe Payee mit Leerzeichen am Rand oder anderer Schreibweise: PayeeUnchanged, kein Ereignis" <| fun () ->
             let entryId, _ = seedLinked (freshAccount ()) (Some "Rewe")
-            let probe = okProbe ()
             for text in [ "  Rewe "; "rewe"; " REWE" ] do
-                let outcome = setPayee probe.Push entryId text |> unwrap
+                let outcome = setPayee entryId text |> unwrap
                 Expect.equal (outcome.PayeeChange, outcome.PayeeWriteBack) (PayeeUnchanged, PayeeNotSent) $"unverändert: '{text}'"
                 Expect.equal outcome.CurrentPayee (Some "Rewe") "der Stand bleibt"
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab" ] "kein Ereignis"
-            Expect.isEmpty probe.Calls "kein Push"
 
-        testCase "leerer und zu langer Payee werden abgelehnt, ohne Ereignis und ohne Push; an der Grenze geht es" <| fun () ->
+        testCase "leerer und zu langer Payee werden abgelehnt, ohne Ereignis; an der Grenze geht es" <| fun () ->
             let entryId, _ = seedLinked (freshAccount ()) (Some bankPayee)
-            let probe = okProbe ()
-            Expect.equal (setPayee probe.Push entryId "   ") (Error payeeEmptyReason) "leer"
-            Expect.equal (setPayee probe.Push entryId (String('x', ynabPayeeMaxLength + 1))) (Error payeeTooLongReason) "zu lang"
+            Expect.equal (setPayee entryId "   ") (Error payeeEmptyReason) "leer"
+            Expect.equal (setPayee entryId (String('x', ynabPayeeMaxLength + 1))) (Error payeeTooLongReason) "zu lang"
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab" ] "kein Ereignis"
-            Expect.isEmpty probe.Calls "kein Push"
-            Expect.isOk (setPayee probe.Push entryId (String('x', ynabPayeeMaxLength))) "an der Grenze geht es"
+            Expect.isOk (setPayee entryId (String('x', ynabPayeeMaxLength))) "an der Grenze geht es"
 
-        testCase "unbekannte, in YNAB gelöschte, nicht verknüpfte Buchung und ein Übertrag: Fehler mit Satz, kein Ereignis, kein Push" <| fun () ->
+        testCase "unbekannte, in YNAB gelöschte Buchung und ein Übertrag: Fehler mit Satz, kein Ereignis" <| fun () ->
             let account = freshAccount ()
             let deleted, _ = seedLinked account (Some bankPayee)
             appendAndApply [ eventOn deleted YnabMirror EntryDeletionObservedInYnab ] |> Async.RunSynchronously
-            let unlinked = seedUnlinked account
             let transfer, _ =
                 seedWith {
                     observedPayload account (Some "Transfer : Sparkonto") with
                         TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.NewGuid()))
                 }
-            let probe = okProbe ()
-            Expect.equal (setPayee probe.Push (newEntryId ()) "Rewe") (Error "Buchung nicht gefunden") "unbekannt"
-            Expect.equal (setPayee probe.Push deleted "Rewe") (Error (payeeRemovedReason RemovedInYnab)) "gelöscht"
-            Expect.equal (setPayee probe.Push unlinked "Rewe") (Error payeeNotInYnabReason) "nicht verknüpft"
-            Expect.equal (setPayee probe.Push transfer "Rewe") (Error payeeTransferReason) "Übertrag"
+            Expect.equal (setPayee (newEntryId ()) "Rewe") (Error "Buchung nicht gefunden") "unbekannt"
+            Expect.equal (setPayee deleted "Rewe") (Error (payeeRemovedReason RemovedDeleted)) "gelöscht"
+            Expect.equal (setPayee transfer "Rewe") (Error payeeTransferReason) "Übertrag"
             Expect.equal (eventTypesOf deleted) [ "EntryObservedInYnab"; "EntryDeletionObservedInYnab" ] "kein Ereignis (gelöscht)"
-            Expect.equal (eventTypesOf unlinked) [ "CashExpenseAdded" ] "kein Ereignis (nicht verknüpft)"
             Expect.equal (eventTypesOf transfer) [ "EntryObservedInYnab" ] "kein Ereignis (Übertrag)"
-            Expect.isEmpty probe.Calls "kein Push"
 
-        // ledger-p4n7c (ADR 0112 Punkt 3): ohne YNAB-Ziel schreibt nur BB. Seit ledger-w3r9d (Punkt 4) wartet ohne Ziel
-        // keine Buchung auf YNAB: auch eine nicht verknüpfte ist änderbar.
-        testCase "ohne YNAB-Ziel: verknüpft und nicht verknüpft nur EntryPayeeChangedInBb, PayeeNotSent, kein Fehlschlag" <| fun () ->
+        // ledger-p4n7c (ADR 0112 Punkt 3): es schreibt nur BB. Seit ledger-w3r9d (Punkt 4) wartet keine Buchung auf
+        // YNAB: auch eine nicht verknüpfte ist änderbar.
+        testCase "verknüpft und nicht verknüpft nur EntryPayeeChangedInBb, PayeeNotSent, kein Fehlschlag" <| fun () ->
             let account = freshAccount ()
             let linked, _ = seedLinked account (Some bankPayee)
-            let outcome = setEntryPayee at None linked (Some "Rewe") |> Async.RunSynchronously |> unwrap
+            let outcome = setPayee linked "Rewe" |> unwrap
             Expect.equal outcome.PayeeWriteBack PayeeNotSent "nicht gesendet"
             Expect.equal outcome.PayeeChange PayeeChanged "geändert"
             Expect.equal (eventTypesOf linked) [ "EntryObservedInYnab"; "EntryPayeeChangedInBb" ] "nur das Entscheidungs-Ereignis"
             Expect.isNone (entryOf linked).PayeeWriteBackFailure "kein Fehlschlag"
             let unlinked = seedUnlinked account
-            let unlinkedOutcome = setEntryPayee at None unlinked (Some "Rewe") |> Async.RunSynchronously |> unwrap
+            let unlinkedOutcome = setPayee unlinked "Rewe" |> unwrap
             Expect.equal unlinkedOutcome.PayeeChange PayeeChanged "nicht verknüpft: geändert"
             Expect.equal unlinkedOutcome.PayeeWriteBack PayeeNotSent "nicht verknüpft: nicht gesendet"
             Expect.equal (eventTypesOf unlinked) [ "CashExpenseAdded"; "EntryPayeeChangedInBb" ] "nicht verknüpft: nur das Entscheidungs-Ereignis"
             Expect.isNone (entryOf unlinked).PayeeWriteBackFailure "nicht verknüpft: kein Fehlschlag"
             Expect.equal (entryOf unlinked).Payee (Some "Rewe") "nicht verknüpft: Payee gesetzt"
 
-        testCase "ohne YNAB-Ziel: Erneut senden tut nichts, der alte Fehlschlag bleibt stehen" <| fun () ->
-            let entryId, _ = seedLinked (freshAccount ()) (Some bankPayee)
-            let failing = PayeeProbe(Error (YnabError.NetworkError "weg"))
-            setPayee failing.Push entryId "Rewe" |> unwrap |> ignore
-            let before = eventTypesOf entryId
-            let failure = (entryOf entryId).PayeeWriteBackFailure
-            Expect.isSome failure "offener Fehlschlag aus der Zeit mit Ziel"
-            Expect.equal (retryPayeeWriteBack at None entryId |> Async.RunSynchronously |> unwrap) PayeeNotSent "nicht gesendet"
-            Expect.equal (eventTypesOf entryId) before "kein Ereignis"
-            Expect.equal (entryOf entryId).PayeeWriteBackFailure failure "Fehlschlag bleibt"
-
         testCase "eine abgeglichene Buchung bleibt änderbar" <| fun () ->
-            let entryId, ynabId = seedWith { observedPayload (freshAccount ()) (Some bankPayee) with Cleared = Reconciled }
-            let probe = okProbe ()
-            let outcome = setPayee probe.Push entryId "Rewe" |> unwrap
-            Expect.equal outcome.PayeeWriteBack PayeeSent "gesendet"
-            Expect.equal probe.Calls [ ynabId, Some "Rewe" ] "Push"
+            let entryId, _ = seedWith { observedPayload (freshAccount ()) (Some bankPayee) with Cleared = Reconciled }
+            let outcome = setPayee entryId "Rewe" |> unwrap
+            Expect.equal outcome.PayeeChange PayeeChanged "geändert"
+            Expect.equal (entryOf entryId).Payee (Some "Rewe") "Zustand"
 
         testCase "eine Buchung ohne Payee bekommt einen, Alt ist dann kein Payee" <| fun () ->
             let entryId, _ = seedLinked (freshAccount ()) None
-            let outcome = setPayee (okProbe ()).Push entryId "Rewe" |> unwrap
+            let outcome = setPayee entryId "Rewe" |> unwrap
             Expect.equal outcome.PreviousPayee None "kein Payee vorher"
             match (eventsOf entryId |> List.last).Event.Body with
             | EntryPayeeChangedInBb p -> Expect.equal p.OldPayee None "Alt"
             | other -> failtest $"{other}"
 
         testCase "Rückgängig ist derselbe Befehl mit dem alten Payee und stellt ihn wieder her" <| fun () ->
-            let entryId, ynabId = seedLinked (freshAccount ()) (Some bankPayee)
-            let probe = okProbe ()
-            let outcome = setPayee probe.Push entryId "Rewe" |> unwrap
-            let undone = setPayee probe.Push entryId (outcome.PreviousPayee |> Option.get) |> unwrap
+            let entryId, _ = seedLinked (freshAccount ()) (Some bankPayee)
+            let outcome = setPayee entryId "Rewe" |> unwrap
+            let undone = setPayee entryId (outcome.PreviousPayee |> Option.get) |> unwrap
             Expect.equal undone.PayeeChange PayeeChanged "zurückgesetzt"
             Expect.equal (entryOf entryId).Payee (Some bankPayee) "alter Payee"
-            Expect.equal probe.Calls [ ynabId, Some "Rewe"; ynabId, Some bankPayee ] "zwei Pushes"
 
         // ledger-pkrwd: Payee entfernen.
-        testCase "Payee entfernen: EntryPayeeChangedInBb mit Alt „Rewe“ und ohne Neu, die Buchung hat keinen Payee, der Push sendet ohne Payee" <| fun () ->
-            let entryId, ynabId = seedLinked (freshAccount ()) (Some "Rewe")
-            let probe = okProbe ()
-            let mutable seenAtPush : string list = []
-            probe.OnCall <- fun () -> seenAtPush <- eventTypesOf entryId
-            let outcome = removePayee probe.Push entryId |> unwrap
-            Expect.equal (outcome.PayeeChange, outcome.PayeeWriteBack) (PayeeChanged, PayeeSent) "entfernt und gesendet"
+        testCase "Payee entfernen: EntryPayeeChangedInBb mit Alt „Rewe“ und ohne Neu, die Buchung hat keinen Payee" <| fun () ->
+            let entryId, _ = seedLinked (freshAccount ()) (Some "Rewe")
+            let outcome = removePayee entryId |> unwrap
+            Expect.equal (outcome.PayeeChange, outcome.PayeeWriteBack) (PayeeChanged, PayeeNotSent) "entfernt, nicht gesendet"
             Expect.equal (outcome.PreviousPayee, outcome.CurrentPayee) (Some "Rewe", None) "Alt und Neu in der Antwort"
             match (eventsOf entryId |> List.last).Event with
             | { Actor = UserInBb; Body = EntryPayeeChangedInBb p } ->
                 Expect.equal (p.OldPayee, p.NewPayee) (Some "Rewe", None) "Alt und Neu"
             | other -> failtest $"erwartet EntryPayeeChangedInBb von UserInBb, war {other}"
-            Expect.equal seenAtPush [ "EntryObservedInYnab"; "EntryPayeeChangedInBb" ] "das Ereignis steht vor dem Push"
             Expect.equal (entryOf entryId).Payee None "ohne Payee"
-            Expect.equal probe.Calls [ ynabId, None ] "genau ein Push ohne Payee"
             let (EntryId guid) = entryId
             let lines = getEntryHistory guid |> Async.RunSynchronously |> List.map (fun l -> l.Description)
             Expect.equal (List.last lines) "Payee entfernt, vorher Rewe" "Historie"
 
-        testCase "Payee entfernen, der Push scheitert: die Buchung bleibt ohne Payee, Baseline „Rewe“, Erneut senden schickt wieder ohne Payee" <| fun () ->
-            let entryId, ynabId = seedLinked (freshAccount ()) (Some "Rewe")
-            let outcome = removePayee (PayeeProbe(Error (YnabError.NetworkError "weg"))).Push entryId |> unwrap
-            match outcome.PayeeWriteBack with
-            | PayeeSendFailed _ -> ()
-            | other -> failtest $"erwartet PayeeSendFailed, war {other}"
-            Expect.equal
-                (eventTypesOf entryId)
-                [ "EntryObservedInYnab"; "EntryPayeeChangedInBb"; "EntryPayeeWriteBackFailed" ]
-                "Änderung zuerst, dann der Fehlschlag"
-            let entry = entryOf entryId
-            Expect.equal entry.Payee None "BB bleibt ohne Payee"
-            Expect.equal (entry.PayeeWriteBackFailure |> Option.map (fun f -> f.BaselinePayee)) (Some (Some "Rewe")) "Baseline"
-            let view = ReadModel.toEntryView true false Map.empty Map.empty DecidedInBb entry
-            Expect.equal view.PayeeWriteBackFailure (Some "Netzwerkfehler: weg") "die Hinweisleiste hat ihren Grund"
-            let ok = okProbe ()
-            Expect.equal (retry ok.Push entryId |> unwrap) PayeeSent "erneut gesendet"
-            Expect.equal ok.Calls [ ynabId, None ] "wieder ohne Payee"
-            Expect.isNone (entryOf entryId).PayeeWriteBackFailure "Fehlschlag beendet"
-
-        testCase "Payee entfernen bei einer Buchung ohne Payee: PayeeUnchanged, kein Ereignis, kein Push" <| fun () ->
+        testCase "Payee entfernen bei einer Buchung ohne Payee: PayeeUnchanged, kein Ereignis" <| fun () ->
             let entryId, _ = seedLinked (freshAccount ()) None
-            let probe = okProbe ()
-            let outcome = removePayee probe.Push entryId |> unwrap
+            let outcome = removePayee entryId |> unwrap
             Expect.equal (outcome.PayeeChange, outcome.PayeeWriteBack) (PayeeUnchanged, PayeeNotSent) "unverändert"
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab" ] "kein Ereignis"
-            Expect.isEmpty probe.Calls "kein Push"
 
-        testCase "Payee entfernen bei unbekannter, gelöschter, nicht verknüpfter Buchung und Übertrag: Fehler, kein Ereignis, kein Push" <| fun () ->
+        testCase "Payee entfernen bei unbekannter, gelöschter Buchung und Übertrag: Fehler, kein Ereignis" <| fun () ->
             let account = freshAccount ()
             let deleted, _ = seedLinked account (Some "Rewe")
             appendAndApply [ eventOn deleted YnabMirror EntryDeletionObservedInYnab ] |> Async.RunSynchronously
-            let unlinked = seedUnlinked account
             let transfer, _ =
                 seedWith {
                     observedPayload account (Some "Transfer : Sparkonto") with
                         TransferAccountId = Some (Ledger.Events.LedgerAccountId (Guid.NewGuid()))
                 }
-            let probe = okProbe ()
-            Expect.equal (removePayee probe.Push (newEntryId ())) (Error "Buchung nicht gefunden") "unbekannt"
-            Expect.equal (removePayee probe.Push deleted) (Error (payeeRemovedReason RemovedInYnab)) "gelöscht"
-            Expect.equal (removePayee probe.Push unlinked) (Error payeeNotInYnabReason) "nicht verknüpft"
-            Expect.equal (removePayee probe.Push transfer) (Error payeeTransferReason) "Übertrag"
+            Expect.equal (removePayee (newEntryId ())) (Error "Buchung nicht gefunden") "unbekannt"
+            Expect.equal (removePayee deleted) (Error (payeeRemovedReason RemovedDeleted)) "gelöscht"
+            Expect.equal (removePayee transfer) (Error payeeTransferReason) "Übertrag"
             Expect.equal (eventTypesOf deleted) [ "EntryObservedInYnab"; "EntryDeletionObservedInYnab" ] "kein Ereignis (gelöscht)"
-            Expect.equal (eventTypesOf unlinked) [ "CashExpenseAdded" ] "kein Ereignis (nicht verknüpft)"
             Expect.equal (eventTypesOf transfer) [ "EntryObservedInYnab" ] "kein Ereignis (Übertrag)"
-            Expect.isEmpty probe.Calls "kein Push"
 
         testCase "Payee entfernen bei einer abgeglichenen Buchung geht" <| fun () ->
-            let entryId, ynabId = seedWith { observedPayload (freshAccount ()) (Some "Rewe") with Cleared = Reconciled }
-            let probe = okProbe ()
-            Expect.equal (removePayee probe.Push entryId |> unwrap).PayeeWriteBack PayeeSent "gesendet"
-            Expect.equal probe.Calls [ ynabId, None ] "Push"
+            let entryId, _ = seedWith { observedPayload (freshAccount ()) (Some "Rewe") with Cleared = Reconciled }
+            Expect.equal (removePayee entryId |> unwrap).PayeeChange PayeeChanged "entfernt"
+            Expect.equal (entryOf entryId).Payee None "ohne Payee"
 
         testCase "Rückgängig nach dem Entfernen setzt „Rewe“ mit demselben Befehl" <| fun () ->
-            let entryId, ynabId = seedLinked (freshAccount ()) (Some "Rewe")
-            let probe = okProbe ()
-            let removed = removePayee probe.Push entryId |> unwrap
-            setPayee probe.Push entryId (removed.PreviousPayee |> Option.get) |> unwrap |> ignore
+            let entryId, _ = seedLinked (freshAccount ()) (Some "Rewe")
+            let removed = removePayee entryId |> unwrap
+            setPayee entryId (removed.PreviousPayee |> Option.get) |> unwrap |> ignore
             Expect.equal (entryOf entryId).Payee (Some "Rewe") "wieder Rewe"
-            Expect.equal probe.Calls [ ynabId, None; ynabId, Some "Rewe" ] "zwei Pushes"
 
-        testCase "Push scheitert (Netz, 4xx, 429): Fehlschlag mit Grund und Baseline, der Payee bleibt in BB" <| fun () ->
-            for error in
-                [ YnabError.NetworkError "Verbindung weg"
-                  YnabError.InvalidResponse "Bad request"
-                  YnabError.RateLimitExceeded 60 ] do
-                let entryId, _ = seedLinked (freshAccount ()) (Some bankPayee)
-                let probe = PayeeProbe(Error error)
-                let outcome = setPayee probe.Push entryId "Rewe" |> unwrap
-                let reason =
-                    match outcome.PayeeWriteBack with
-                    | PayeeSendFailed reason -> reason
-                    | other -> failtest $"erwartet PayeeSendFailed, war {other}"
-                Expect.equal
-                    (eventTypesOf entryId)
-                    [ "EntryObservedInYnab"; "EntryPayeeChangedInBb"; "EntryPayeeWriteBackFailed" ]
-                    "Änderung zuerst, dann der Fehlschlag"
-                let entry = entryOf entryId
-                Expect.equal entry.Payee (Some "Rewe") "BB behält den Payee"
-                let failure = entry.PayeeWriteBackFailure |> Option.get
-                Expect.equal failure.Reason reason "Grund im Zustand"
-                Expect.equal failure.BaselinePayee (Some bankPayee) "Baseline: der Stand davor"
-
-        testCase "die Gründe nennen YNABs Ablehnung" <| fun () ->
-            Expect.equal (describePayeePushError (YnabError.InvalidResponse "Bad request")) "YNAB hat den Payee abgelehnt: Bad request" "4xx"
-            Expect.stringContains (describePayeePushError (YnabError.NetworkError "weg")) "Netzwerkfehler" "Netz"
-
-        testCase "eine weitere Änderung bei offenem Fehlschlag behält die erste Baseline" <| fun () ->
+        testCase "ein alter offener Fehlschlag überlebt das Speichern, der Zustand gleicht dem Replay" <| fun () ->
             let entryId, _ = seedLinked (freshAccount ()) (Some bankPayee)
-            setPayee (PayeeProbe(Error (YnabError.NetworkError "eins"))).Push entryId "Rewe" |> unwrap |> ignore
-            setPayee (PayeeProbe(Error (YnabError.NetworkError "zwei"))).Push entryId "Rewe Markt" |> unwrap |> ignore
-            let failure = (entryOf entryId).PayeeWriteBackFailure |> Option.get
-            Expect.equal failure.BaselinePayee (Some bankPayee) "erste Baseline bleibt"
-
-        testCase "eine neue Änderung mit Erfolg beendet den offenen Fehlschlag" <| fun () ->
-            let entryId, _ = seedLinked (freshAccount ()) (Some bankPayee)
-            setPayee (PayeeProbe(Error (YnabError.NetworkError "weg"))).Push entryId "Rewe" |> unwrap |> ignore
-            Expect.isSome (entryOf entryId).PayeeWriteBackFailure "offen"
-            setPayee (okProbe ()).Push entryId "Rewe Markt" |> unwrap |> ignore
-            Expect.isNone (entryOf entryId).PayeeWriteBackFailure "mit der neuen Änderung zurückgesetzt"
-            Expect.equal (eventTypesOf entryId |> List.last) "EntryPayeeWrittenBackToYnab" "Erfolg nach Fehlschlag wird festgehalten"
-
-        testCase "Erneut senden: der Push schickt den BB-Stand, Erfolg schreibt EntryPayeeWrittenBackToYnab" <| fun () ->
-            let entryId, ynabId = seedLinked (freshAccount ()) (Some bankPayee)
-            setPayee (PayeeProbe(Error (YnabError.NetworkError "weg"))).Push entryId "Rewe" |> unwrap |> ignore
-            let ok = okProbe ()
-            Expect.equal (retry ok.Push entryId |> unwrap) PayeeSent "gesendet"
-            Expect.equal ok.Calls [ ynabId, Some "Rewe" ] "der Payee des BB-Stands"
-            Expect.isNone (entryOf entryId).PayeeWriteBackFailure "Fehlschlag beendet"
-            match (eventsOf entryId |> List.last).Event with
-            | { Actor = UserInBb; Body = EntryPayeeWrittenBackToYnab } -> ()
-            | other -> failtest $"erwartet EntryPayeeWrittenBackToYnab von UserInBb, war {other}"
-
-        testCase "Erneut senden scheitert erneut: neuer Grund, die Baseline bleibt" <| fun () ->
-            let entryId, _ = seedLinked (freshAccount ()) (Some bankPayee)
-            setPayee (PayeeProbe(Error (YnabError.NetworkError "eins"))).Push entryId "Rewe" |> unwrap |> ignore
-            match retry (PayeeProbe(Error (YnabError.InvalidResponse "abgelehnt"))).Push entryId |> unwrap with
-            | PayeeSendFailed reason -> Expect.stringContains reason "abgelehnt" "neuer Grund"
-            | other -> failtest $"{other}"
-            let failure = (entryOf entryId).PayeeWriteBackFailure |> Option.get
-            Expect.stringContains failure.Reason "abgelehnt" "Grund ersetzt"
-            Expect.equal failure.BaselinePayee (Some bankPayee) "Baseline bleibt"
-
-        testCase "Erneut senden ohne offenen Fehlschlag tut nichts, bei unbekannter und gelöschter Buchung ein Fehler" <| fun () ->
-            let entryId, _ = seedLinked (freshAccount ()) (Some bankPayee)
-            let probe = okProbe ()
-            Expect.equal (retry probe.Push entryId |> unwrap) PayeeNotSent "nichts offen"
-            Expect.isEmpty probe.Calls "kein Push"
-            Expect.equal (retry probe.Push (newEntryId ())) (Error "Buchung nicht gefunden") "unbekannt"
-            appendAndApply [ eventOn entryId YnabMirror EntryDeletionObservedInYnab ] |> Async.RunSynchronously
-            Expect.equal (retry probe.Push entryId) (Error (payeeRemovedReason RemovedInYnab)) "gelöscht"
-            Expect.isEmpty probe.Calls "kein Push"
-
-        testCase "der offene Fehlschlag überlebt das Speichern, die Sicht trägt den Grund, der Zustand gleicht dem Replay" <| fun () ->
-            let entryId, _ = seedLinked (freshAccount ()) (Some bankPayee)
-            setPayee (PayeeProbe(Error (YnabError.NetworkError "weg"))).Push entryId "Rewe" |> unwrap |> ignore
+            setPayee entryId "Rewe" |> unwrap |> ignore
+            appendAndApply [
+                eventOn entryId UserInBb (EntryPayeeWriteBackFailed { Reason = "Netzwerkfehler: weg"; BaselinePayee = Some bankPayee })
+            ]
+            |> Async.RunSynchronously
             let loaded = entryOf entryId
             Expect.equal loaded.PayeeWriteBackFailure.Value.BaselinePayee (Some bankPayee) "Baseline aus der Datenbank"
-            let view = ReadModel.toEntryView true false Map.empty Map.empty DecidedInBb loaded
-            Expect.equal view.PayeeWriteBackFailure (Some "Netzwerkfehler: weg") "die Sicht trägt den Grund"
+            let view = ReadModel.toEntryView Map.empty Map.empty DecidedInBb loaded
             Expect.equal view.Payee (Some "Rewe") "die Sicht trägt den neuen Payee"
             let replayed = eventsOf entryId |> List.map (fun r -> r.Event) |> replay |> Option.get
             Expect.equal loaded replayed "gelesener Zustand gleich Replay des Logs"
@@ -627,7 +466,7 @@ let importTests =
                 | other -> failtest $"erwartet BookedInBbOnly, war {other}"
             let linksBefore = linksForEntry entryId |> Async.RunSynchronously
 
-            setEntryPayee at None entryId (Some "Rewe") |> Async.RunSynchronously |> unwrap |> ignore
+            setEntryPayee at entryId (Some "Rewe") |> Async.RunSynchronously |> unwrap |> ignore
             let links = linksForEntry entryId |> Async.RunSynchronously
             Expect.equal (Set.ofList links) (Set.ofList linksBefore) "Verknüpfungen unverändert"
             Expect.isTrue (links |> List.exists (fun l -> l.System = ImportIdSystem && l.Value = importId)) "import_id bleibt"
@@ -656,34 +495,20 @@ let payeeWriteGuardTests =
             global.Persistence.initializeDatabase ()
             body ())
 
-    let waitsForWriteGuard (entryId: EntryId) (probe: PayeeProbe) (command: Async<'a>) : 'a =
-        let before = eventTypesOf entryId
-        LedgerWriteGuardProbe.commandWaitsForWriteGuard
-            (fun () ->
-                Expect.equal (eventTypesOf entryId) before "noch kein Ereignis während der Sperre"
-                Expect.isEmpty probe.Calls "noch kein Push")
-            command
-
     // Geteilt: die In-Memory-DB (`TestGroups.InMemoryDb`), dazu die prozessweite Schreib-Sperre: jeder Fall hält
     // die Sperre fest.
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Payee: Schreib-Sperre" [
 
-        testCase "Payee ändern während die Schreib-Sperre gehalten ist schreibt und pusht erst nach der Freigabe" <| fun () ->
+        testCase "Payee ändern während die Schreib-Sperre gehalten ist schreibt erst nach der Freigabe" <| fun () ->
             let entryId, _ = seedLinked (freshAccount ()) (Some bankPayee)
-            let probe = okProbe ()
-            waitsForWriteGuard entryId probe (setEntryPayee at (Some probe.Push) entryId (Some "Rewe")) |> unwrap |> ignore
+            let before = eventTypesOf entryId
+            LedgerWriteGuardProbe.commandWaitsForWriteGuard
+                (fun () -> Expect.equal (eventTypesOf entryId) before "noch kein Ereignis während der Sperre")
+                (setEntryPayee at entryId (Some "Rewe"))
+            |> unwrap
+            |> ignore
             Expect.equal (eventTypesOf entryId |> List.length) 2 "ein neues Ereignis erst nach der Freigabe"
-            Expect.equal probe.Calls.Length 1 "ein Push"
-
-        testCase "Erneut senden des Payees während die Schreib-Sperre gehalten ist pusht erst nach der Freigabe" <| fun () ->
-            let entryId, _ = seedLinked (freshAccount ()) (Some bankPayee)
-            setPayee (PayeeProbe(Error (YnabError.NetworkError "weg"))).Push entryId "Rewe" |> unwrap |> ignore
-            let probe = okProbe ()
-            let result = waitsForWriteGuard entryId probe (retryPayeeWriteBack at (Some probe.Push) entryId) |> unwrap
-            Expect.equal result PayeeSent "gesendet"
-            Expect.equal (eventTypesOf entryId |> List.last) "EntryPayeeWrittenBackToYnab" "Ereignis erst nach der Freigabe"
-            Expect.equal probe.Calls.Length 1 "ein Push"
     ]
 
 // ============================================
@@ -710,14 +535,16 @@ let historyTests =
         testCase "die Historie einer Buchung trägt die Payee-Zeilen in der Reihenfolge des Logs" <| fun () ->
             initializeLedgerSchema ()
             let entryId, _ = seedLinked (freshAccount ()) (Some bankPayee)
-            setPayee (PayeeProbe(Error (YnabError.NetworkError "weg"))).Push entryId "Rewe" |> unwrap |> ignore
+            setPayee entryId "Rewe" |> unwrap |> ignore
+            removePayee entryId |> unwrap |> ignore
             let (EntryId guid) = entryId
             let lines = getEntryHistory guid |> Async.RunSynchronously |> List.map (fun l -> l.Description)
             Expect.equal
                 (lines |> List.skip 1)
-                [ $"Payee geändert auf Rewe, vorher {bankPayee}"; "Payee nicht in YNAB: Netzwerkfehler: weg" ]
+                [ $"Payee geändert auf Rewe, vorher {bankPayee}"; "Payee entfernt, vorher Rewe" ]
                 "Payee-Zeilen"
     ]
+
 
 // ============================================
 // PUT an YNAB (Fake-Handler, kein echter Aufruf)
@@ -803,38 +630,4 @@ let ynabClientTests =
             match sendPayee client (YnabBudgetId "b") "t" (Some "Rewe") |> Async.RunSynchronously with
             | Error (YnabError.NetworkError _) -> ()
             | other -> failtest $"erwartet Netzfehler, war {other}"
-    ]
-
-// ============================================
-// Token und Budget aus den Settings (Review-Fund zu ledger-fxt09)
-// ============================================
-
-[<Tests>]
-let ynabPushSettingsTests =
-    // Alle Feld-Push-Fabriken holen Token und Budget über `Server.Api.ynabPushWith` (ledger-p4n7c, ADR 0112); die
-    // Verdrahtung mit `Persistence.Settings.getSetting` und dem richtigen `YnabClient.update*` prüft `apiWirings`.
-    let lookupOf (settings: (string * string) list) =
-        fun key -> async.Return (settings |> List.tryFind (fun (k, _) -> k = key) |> Option.map snd)
-    let pushWith (settings: (string * string) list) =
-        Server.Api.ynabPushWith
-            (lookupOf settings)
-            (fun token budgetId -> fun (_: string) (_: string option) -> async.Return (Ok (token, budgetId)))
-        |> Async.RunSynchronously
-    // Ohne YNAB-Ziel darf `connected` nicht gerufen werden: ein Port, der wirft, belegt es.
-    let withoutTarget (settings: (string * string) list) =
-        Server.Api.ynabPushWith
-            (lookupOf settings)
-            (fun (_: string) (_: YnabBudgetId) -> (failwith "connected ohne YNAB-Ziel gerufen" : string -> string option -> Async<YnabResult<unit>>))
-        |> Async.RunSynchronously
-    let send push = push "tx-1" (Some "Rewe") |> Async.RunSynchronously
-    let both = [ "ynab_token", "t-1"; "ynab_default_budget_id", "b-1" ]
-    testList "Payee: Token und Budget aus den Settings" [
-        testCase "mit Token und Budget geht der Push mit genau diesen an YNAB" <| fun () ->
-            match pushWith both with
-            | Some push -> Expect.equal (send push) (Ok ("t-1", YnabBudgetId "b-1")) "Token und Budget"
-            | None -> failtest "erwartet einen Push"
-
-        // Welche Einstellungen ein Ziel ergeben, prüft `YnabTargetTests` an `YnabTarget.explain`; hier nur ein Fall.
-        testCase "ohne YNAB-Ziel gibt es keinen Push, connected wird nicht gerufen" <| fun () ->
-            Expect.isNone (withoutTarget [ "ynab_token", "t-1" ]) "kein YNAB-Ziel"
     ]

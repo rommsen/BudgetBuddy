@@ -47,3 +47,7 @@ Der Rückbau ändert kein Verhalten außer dem Wegfall von YNAB-Wörtern und tot
 ## Aus ledger-wy10y (2026-12-20)
 - budgeting: `CategoryList.prepareMirrorWith`, `compareLists`, `rowsAfterFetch`, `upsertUnlessWithoutYnabOn` und ihre Tests sind seit ledger-wy10y ohne Aufrufer in der Produktion; budgeting-tehy1 nennt `category_list_comparison*`, die übrigen dort mitnehmen.
 - ynab-sync: `YnabListedGroup`/`YnabListedCategoryEntry` in `YnabClient.fs` bedient nur noch die toten Teile von `CategoryList`; mit budgeting-tehy1 oder ynab-sync-h9s8f löschen.
+
+## Aus ledger-cmd1j (2026-12-20)
+- ledger: `Ledger.Persistence.loadEntriesNotLinkedToYnab` liest in der Produktion nur noch die Kette ab dem Anker (`liveLedgerInputPort.EntriesNotInYnab` in `bbMonthsWith`, Spalte „noch nicht in YNAB“ je Kategorie); seit ledger-cmd1j kommt keine neue nicht verknüpfte Buchung mehr dazu, mit budgeting-tehy1 klären.
+- context-map.md Zeile 9 bis 10 („schreibt Zuweisungen über `ynab-sync` nach YNAB“) zieht der Conductor bei der Integration dieser Task nach.

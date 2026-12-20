@@ -36,11 +36,9 @@ const TODAY = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin"
 const state = {
   setCalls: [],
   suggestionCalls: [],
-  retryCalls: [],
   queries: [],
   writeBack: "CategorySent",
   categoryOf: {},
-  failureOf: {},
 };
 
 const CAT = {
@@ -52,7 +50,7 @@ const GROUP = { [CATEGORY_IDS.lebensmittel]: "Alltag", [CATEGORY_IDS.bahn]: "Mob
 
 function entries(accountId) {
   const base = (n, extra) =>
-    buildEntryFixture(accountId, n, { Date: TODAY, LinkedToYnab: true, CategorizationWriteBackFailure: null, ...extra });
+    buildEntryFixture(accountId, n, { Date: TODAY, ...extra });
   const withCategory = (n, key, extra = {}) => {
     const categoryId = state.categoryOf[n] === undefined ? CAT[key].id : state.categoryOf[n];
     const name = categoryId === null ? null : Object.values(CAT).find((c) => c.id === categoryId).name;
@@ -60,7 +58,6 @@ function entries(accountId) {
       CategoryId: categoryId,
       CategoryName: name,
       CategoryGroupName: categoryId === null ? null : GROUP[categoryId],
-      CategorizationWriteBackFailure: state.failureOf[n] ?? null,
       ...extra,
     });
   };
@@ -123,11 +120,6 @@ async function open(context) {
       body: JSON.stringify({ Ok: { Previous: previous, Change: "CategoryChanged", WriteBack: state.writeBack } }),
     });
   });
-  await target.route("**/api/LedgerApi/retryCategorizationWriteBack", (route) => {
-    state.retryCalls.push(route.request().postDataJSON());
-    state.failureOf = {};
-    route.fulfill({ contentType: "application/json", body: JSON.stringify({ Ok: "CategorySent" }) });
-  });
   await target.goto(`http://127.0.0.1:${frontendPort}/#/ledger`, { waitUntil: "load" });
   await waitForPageLoaded(target, "/ledger");
   return target;
@@ -136,11 +128,9 @@ async function open(context) {
 function resetState() {
   state.setCalls.length = 0;
   state.suggestionCalls.length = 0;
-  state.retryCalls.length = 0;
   state.queries.length = 0;
   state.writeBack = "CategorySent";
   state.categoryOf = {};
-  state.failureOf = {};
 }
 
 before(async () => {

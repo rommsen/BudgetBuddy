@@ -185,7 +185,6 @@ let init () : Model * Cmd<Msg> =
         AmountMaxDraft = ""
         AmountVersion = 0
         ReviewMarkRows = Map.empty
-        PushRetryRows = Map.empty
         SwipedAway = Map.empty
         Selection = NoSelection
         PickedRows = Map.empty
@@ -545,7 +544,7 @@ let private inAccountScope (model: Model) (accountId: Guid) : bool =
     | None -> true
 
 /// Trägt das Ergebnis eines Prüfvermerk-Befehls ein (ledger-r777c): setzt `NeedsReview` (wenn `needsReview` gesetzt
-/// ist) und den offenen Fehlschlag in Zeile und offenem Detail, auch für eine Buchung, die nur über
+/// ist) in Zeile und offenem Detail, auch für eine Buchung, die nur über
 /// `#/ledger/entry/<id>` im Detail steht (ledger-mmh7k, über `applyEntryChange`). Der Zähler "Zu prüfen (n)" folgt
 /// für eine geladene Buchung immer, für eine nur im Detail stehende nur im Umfang des Kontos (`inAccountScope`).
 /// Ist der Chip "Zu prüfen" aktiv und die geladene Zeile nicht mehr zu prüfen, verlässt sie die Liste. Der
@@ -553,7 +552,6 @@ let private inAccountScope (model: Model) (accountId: Guid) : bool =
 let private applyReviewMarkResult
     (entryId: Guid)
     (needsReview: bool option)
-    (failureOf: LedgerEntryView -> string option)
     (model: Model)
     : Model =
     let cleared = { model with ReviewMarkRows = model.ReviewMarkRows |> Map.remove entryId }
@@ -561,7 +559,7 @@ let private applyReviewMarkResult
     | None -> cleared
     | Some entry ->
         let newNeedsReview = needsReview |> Option.defaultValue entry.NeedsReview
-        let updated = { entry with NeedsReview = newNeedsReview; ReviewMarkWriteBackFailure = failureOf entry }
+        let updated = { entry with NeedsReview = newNeedsReview }
         let change = applyEntryChange entry updated cleared
         let changed = change.Changed
         let countDelta =
@@ -571,11 +569,7 @@ let private applyReviewMarkResult
             | _ -> 0
         let countDelta = if change.Loaded || inAccountScope changed entry.AccountId then countDelta else 0
         let counted = { changed with NeedsReviewCount = max 0 (changed.NeedsReviewCount + countDelta) }
-        // Eine Zeile mit offenem Fehlschlag bleibt stehen, auch wenn sie nicht mehr zu
-        // prüfen ist: sie trägt den Hinweis "Prüfvermerk nicht in YNAB". Der Zähler
-        // folgt trotzdem dem BB-Stand (ADR 0050, Punkt 11).
-        let leavesList =
-            change.Loaded && counted.OnlyNeedsReview && not newNeedsReview && updated.ReviewMarkWriteBackFailure.IsNone
+        let leavesList = change.Loaded && counted.OnlyNeedsReview && not newNeedsReview
         match counted.Entries with
         | Success entries when leavesList ->
             let remaining = entries |> List.filter (fun e -> e.Id <> entryId)
@@ -601,37 +595,6 @@ let private applyReviewMarkResult
                 HasMoreEntries = List.length remaining < totalCount }
         | _ -> counted
 
-/// Trägt das Ergebnis von "Erneut senden" am Hinweis "Noch nicht in YNAB" in die Zeile und
-/// das offene Detail ein (ledger-cks06): Erfolg nimmt die Buchung aus „wartet auf YNAB“ und löscht den
-/// Fehlschlag, ein neuer Fehlschlag ersetzt Grund und Zeitpunkt. Der Sende-Zustand wird
-/// zurückgesetzt. Rein, ohne Proxy; `now` kommt von außen.
-let applyPushRetryResult (entryId: Guid) (now: DateTime) (result: PushToYnabWriteBack) (model: Model) : Model =
-    let update (entry: LedgerEntryView) =
-        match result with
-        | PushToYnabSent
-        | WrittenInBbOnly -> { entry with AwaitsYnab = false; PushToYnabFailure = None }
-        | PushToYnabFailed reason ->
-            { entry with PushToYnabFailure = Some { Reason = reason; FailedAt = now } }
-    let cleared = { model with PushRetryRows = model.PushRetryRows |> Map.remove entryId }
-    { cleared with
-        Entries =
-            (match cleared.Entries with
-             | Success entries -> Success (entries |> List.map (fun e -> if e.Id = entryId then update e else e))
-             | other -> other)
-        DetailFor =
-            (match cleared.DetailFor with
-             | Some detail when detail.Id = entryId -> Some (update detail)
-             | other -> other) }
-
-/// Der offene Fehlschlag der Zeile nach einem Prüfvermerk-Befehl: der Grund aus der
-/// Antwort, `None` nach erfolgreichem Versand; ohne Änderung und ohne Versand bleibt ein
-/// bisheriger Fehlschlag stehen.
-let private writeBackFailureOf (outcome: ReviewMarkOutcome) (entry: LedgerEntryView) : string option =
-    match outcome.WriteBack with
-    | ReviewMarkSendFailed reason -> Some reason
-    | ReviewMarkSent -> None
-    | ReviewMarkNotSent -> if outcome.Change = ReviewMarkUnchanged then entry.ReviewMarkWriteBackFailure else None
-
 /// Ergebnis der Wisch-Geste (ledger-th36h): trägt den Prüfvermerk wie die Schaltfläche
 /// ein und merkt sich eine Zeile, die dadurch die Liste verlässt, samt Platz, damit
 /// "Rückgängig" sie zurückholen kann. Rein, ohne Proxy.
@@ -641,7 +604,7 @@ let private applySwipeReviewed (entryId: Guid) (outcome: ReviewMarkOutcome) (mod
         | Success entries ->
             entries |> List.tryFindIndex (fun e -> e.Id = entryId) |> Option.map (fun i -> i, List.item i entries)
         | _ -> None
-    let applied = applyReviewMarkResult entryId (Some false) (writeBackFailureOf outcome) model
+    let applied = applyReviewMarkResult entryId (Some false) model
     match before, applied.Entries with
     | Some (index, entry), Success remaining when not (remaining |> List.exists (fun e -> e.Id = entryId)) ->
         { applied with SwipedAway = applied.SwipedAway |> Map.add entryId (entry, index) }
@@ -681,7 +644,7 @@ let private applyUndoReviewMark
     (model: Model)
     : Model =
     let reinserted = reinsertSwipedAway entryId model
-    applyReviewMarkResult entryId (Some (needsReviewOf previous)) (writeBackFailureOf outcome) reinserted
+    applyReviewMarkResult entryId (Some (needsReviewOf previous)) reinserted
 
 /// Ergebnis von "Rückgängig" für mehrere Prüfvermerke (Wische hintereinander oder die Auswahl, ledger-gwr9j): jede
 /// geänderte geladene Zeile bekommt ihren Vorzustand, weggewischte kommen an ihren Platz zurück, die zuletzt
@@ -697,14 +660,9 @@ let private applyUndoReviewMarkBatch
     |> List.fold
         (fun current item ->
             match changeById |> Map.tryFind item.EntryId with
-            | Some change ->
-                let failureOf (entry: LedgerEntryView) =
-                    match change.WriteBack with
-                    | ReviewMarkSendFailed reason -> Some reason
-                    | ReviewMarkSent -> None
-                    | ReviewMarkNotSent -> entry.ReviewMarkWriteBackFailure
+            | Some _ ->
                 reinsertSwipedAway item.EntryId current
-                |> applyReviewMarkResult item.EntryId (Some (needsReviewOf item.Previous)) failureOf
+                |> applyReviewMarkResult item.EntryId (Some (needsReviewOf item.Previous))
             | None -> current)
         model
 
@@ -716,15 +674,6 @@ let private categoryOfId (model: Model) (id: YnabCategoryId option) : YnabCatego
     match model.Categories, id with
     | Success categories, Some wanted -> categories |> List.tryFind (fun c -> c.Id = wanted)
     | _ -> None
-
-/// Der offene Fehlschlag der Buchung nach einem Kategorie-Befehl: der Grund aus der Antwort,
-/// `None` nach erfolgreichem Versand; ohne Änderung und ohne Versand bleibt ein bisheriger
-/// Fehlschlag stehen.
-let private categoryFailureOf (outcome: CategoryChangeOutcome) (entry: LedgerEntryView) : string option =
-    match outcome.WriteBack with
-    | CategorySendFailed reason -> Some reason
-    | CategorySent -> None
-    | CategoryNotSent -> if outcome.Change = CategoryUnchanged then entry.CategorizationWriteBackFailure else None
 
 /// Die Antwort einer Neuholung, gebunden an die Zeile beim Start der Abfrage. Rein, weil der
 /// Abfrage-Zweig unter .NET nicht läuft (infrastructure-r3tw7).
@@ -825,8 +774,7 @@ let private applyCategoryResult
             CategorySuggestions = [] }
     match findEntry cleared entryId with
     | None -> cleared, Cmd.none
-    | Some entry when outcome.Change = CategoryUnchanged ->
-        changeEntry entry { entry with CategorizationWriteBackFailure = categoryFailureOf outcome entry } cleared, Cmd.none
+    | Some _ when outcome.Change = CategoryUnchanged -> cleared, Cmd.none
     | Some entry ->
         let oldId = entry.CategoryId |> Option.map YnabCategoryId
         let category = categoryOfId cleared newId
@@ -834,8 +782,7 @@ let private applyCategoryResult
             { entry with
                 CategoryId = newId |> Option.map (fun (YnabCategoryId g) -> g)
                 CategoryName = category |> Option.map (fun c -> c.Name) |> Option.orElse (newId |> Option.bind (fun _ -> fallbackName))
-                CategoryGroupName = category |> Option.map (fun c -> c.GroupName)
-                CategorizationWriteBackFailure = categoryFailureOf outcome entry }
+                CategoryGroupName = category |> Option.map (fun c -> c.GroupName) }
         let today = DateTime.Today
         let args = (entry.Date, entry.Amount.Amount, oldId, newId, today)
         let lines =
@@ -918,13 +865,8 @@ let applyTransferResult (entryId: Guid) (YnabAccountId account) (outcome: Catego
     match findEntry cleared entryId with
     | None -> cleared
     | Some entry ->
-        let failure =
-            match outcome.WriteBack with
-            | CategorySendFailed reason -> Some reason
-            | CategorySent -> None
-            | CategoryNotSent -> entry.CategorizationWriteBackFailure
         match outcome.Change with
-        | CategoryUnchanged -> changeEntry entry { entry with CategorizationWriteBackFailure = failure } cleared
+        | CategoryUnchanged -> cleared
         | CategoryChanged ->
             let name = transferAccountName cleared account
             // Filter und Sortierung wie bei einer Kategorieänderung (ledger-mmh7k).
@@ -936,18 +878,8 @@ let applyTransferResult (entryId: Guid) (YnabAccountId account) (outcome: Catego
                     CategoryId = None
                     CategoryName = None
                     CategoryGroupName = None
-                    Payee = name |> Option.map (fun n -> $"Transfer : {n}") |> Option.orElse entry.Payee
-                    CategorizationWriteBackFailure = failure }
+                    Payee = name |> Option.map (fun n -> $"Transfer : {n}") |> Option.orElse entry.Payee }
                 cleared
-
-/// Der offene Fehlschlag der Buchung nach einem Flag-Befehl: der Grund aus der Antwort,
-/// `None` nach erfolgreichem Versand; ohne Änderung und ohne Versand bleibt ein bisheriger
-/// Fehlschlag stehen.
-let private flagFailureOf (outcome: FlagOutcome) (entry: LedgerEntryView) : string option =
-    match outcome.WriteBack with
-    | FlagSendFailed reason -> Some reason
-    | FlagSent -> None
-    | FlagNotSent -> if outcome.Change = FlagUnchanged then entry.FlagWriteBackFailure else None
 
 /// Trägt das Ergebnis von `setLenaFlag` und `restoreFlag` in den Zustand ein (ADR 0056).
 /// `newState` ist das Flag, das der Befehl gesetzt hat. Die Zeile bleibt an ihrem Platz; passt
@@ -958,30 +890,17 @@ let private applyFlagResult (entryId: Guid) (newState: FlagState) (outcome: Flag
     let cleared = { model with FlagRows = model.FlagRows |> Map.remove entryId }
     match findEntry cleared entryId with
     | None -> cleared
-    | Some entry when outcome.Change = FlagUnchanged ->
-        changeEntry entry { entry with FlagWriteBackFailure = flagFailureOf outcome entry } cleared
+    | Some _ when outcome.Change = FlagUnchanged -> cleared
     | Some entry ->
-        let updated =
-            { entry with
-                Flag = flagOfState newState
-                FlagWriteBackFailure = flagFailureOf outcome entry }
+        let updated = { entry with Flag = flagOfState newState }
         let isLena (e: LedgerEntryView) = if e.Flag = AskLena then 1 else 0
         changeEntry
             entry
             updated
             { cleared with AskLenaCount = max 0 (cleared.AskLenaCount + isLena updated - isLena entry) }
 
-/// Der offene Fehlschlag der Buchung nach einem Memo-Befehl: der Grund aus der Antwort,
-/// `None` nach erfolgreichem Versand; ohne Änderung und ohne Versand bleibt ein bisheriger
-/// Fehlschlag stehen.
-let private memoFailureOf (outcome: MemoOutcome) (entry: LedgerEntryView) : string option =
-    match outcome.MemoWriteBack with
-    | MemoSendFailed reason -> Some reason
-    | MemoSent -> None
-    | MemoNotSent -> if outcome.MemoChange = MemoUnchanged then entry.MemoWriteBackFailure else None
-
 /// Trägt das Ergebnis von `setEntryMemo` in den Zustand ein (ADR 0062): die Zeile bekommt das
-/// gespeicherte Memo und den Zustand des Zurückschreibens, das Eingabefeld dieser Buchung
+/// gespeicherte Memo, das Eingabefeld dieser Buchung
 /// schließt. Passt die Zeile nicht mehr zur Suche, steht sie ausgegraut (`applyEntryChange`). Rein, ohne Proxy.
 let private applyMemoResult (entryId: Guid) (outcome: MemoOutcome) (model: Model) : Model =
     let cleared =
@@ -990,16 +909,10 @@ let private applyMemoResult (entryId: Guid) (outcome: MemoOutcome) (model: Model
             MemoEdit = model.MemoEdit |> Option.filter (fun edit -> edit.MemoEntryId <> entryId) }
     match findEntry cleared entryId with
     | None -> cleared
-    | Some entry when outcome.MemoChange = MemoUnchanged ->
-        changeEntry entry { entry with MemoWriteBackFailure = memoFailureOf outcome entry } cleared
+    | Some _ when outcome.MemoChange = MemoUnchanged -> cleared
     | Some entry ->
         // Die Suche prüft Payee und Memo: der Filter gilt neu (ledger-mmh7k).
-        changeEntry
-            entry
-            { entry with
-                Memo = outcome.CurrentMemo
-                MemoWriteBackFailure = memoFailureOf outcome entry }
-            cleared
+        changeEntry entry { entry with Memo = outcome.CurrentMemo } cleared
 
 /// Die Antwort auf das Laden der Historie: Buchung und Lade-Nummer beim Start sind gebunden
 /// (ledger-nc708). Rein, damit Tests die Antworten eines bestimmten Ladens bauen können.
@@ -1018,15 +931,8 @@ let private afterEntryChange (entryId: Guid) (model: Model) : Cmd<Msg> =
     if shown && model.DetailFor |> Option.exists (fun d -> d.Id = entryId) then Cmd.ofMsg (LoadHistory entryId)
     else Cmd.none
 
-/// Der offene Fehlschlag nach der Antwort von `setEntryAmount` (Muster `memoFailureOf`).
-let private amountFailureOf (outcome: AmountOutcome) (entry: LedgerEntryView) : string option =
-    match outcome.AmountWriteBack with
-    | AmountSendFailed reason -> Some reason
-    | AmountSent -> None
-    | AmountNotSent -> if outcome.AmountChange = AmountUnchanged then entry.AmountWriteBackFailure else None
-
 /// Trägt das Ergebnis von `setEntryAmount` in den Zustand ein (ADR 0092): die Zeile bekommt den
-/// Betrag und den Zustand des Zurückschreibens, das Sheet dieser Buchung schließt. Summenzeile, Filter
+/// Betrag, das Sheet dieser Buchung schließt. Summenzeile, Filter
 /// und Sortierung gehen über `applyEntryChange` mit (ledger-mmh7k). Hat der Server die Gegenbuchung
 /// eines Übertrags mitgezogen (`CounterpartEntryId`, ledger-t4rk8), gilt dasselbe für ihre geladene
 /// Zeile, mit umgekehrtem Vorzeichen, ohne Neuladen. Ist sie nicht geladen, aber im Umfang der Liste
@@ -1041,12 +947,7 @@ let private applyAmountResult (entryId: Guid) (outcome: AmountOutcome) (model: M
         match entry with
         | None -> cleared
         | Some entry ->
-            changeEntry
-                entry
-                { entry with
-                    Amount = outcome.CurrentAmount
-                    AmountWriteBackFailure = amountFailureOf outcome entry }
-                cleared
+            changeEntry entry { entry with Amount = outcome.CurrentAmount } cleared
     match outcome.CounterpartEntryId with
     | None -> withEntry, Cmd.none
     | Some counterpartId ->
@@ -1071,15 +972,8 @@ let private applyAmountResult (entryId: Guid) (outcome: AmountOutcome) (model: M
         let refresh = if not loaded.Loaded && counterpartInScope () then Cmd.ofMsg RunRefreshTotals else Cmd.none
         loaded.Changed, refresh
 
-/// Der offene Fehlschlag nach der Antwort von `setEntryPayee` (Muster `memoFailureOf`).
-let private payeeFailureOf (outcome: PayeeOutcome) (entry: LedgerEntryView) : string option =
-    match outcome.PayeeWriteBack with
-    | PayeeSendFailed reason -> Some reason
-    | PayeeSent -> None
-    | PayeeNotSent -> if outcome.PayeeChange = PayeeUnchanged then entry.PayeeWriteBackFailure else None
-
 /// Trägt das Ergebnis von `setEntryPayee` in den Zustand ein (ledger-fxt09): die Zeile bekommt den
-/// Payee und den Zustand des Zurückschreibens, die Auswahl dieser Buchung schließt. Filter und
+/// Payee, die Auswahl dieser Buchung schließt. Filter und
 /// Sortierung nach Payee gehen über `applyEntryChange` mit (ledger-mmh7k). Nach einer
 /// Änderung laden die Payees der Auswahl beim nächsten Öffnen neu. Rein.
 let applyPayeeResult (entryId: Guid) (outcome: PayeeOutcome) (model: Model) : Model =
@@ -1096,8 +990,7 @@ let applyPayeeResult (entryId: Guid) (outcome: PayeeOutcome) (model: Model) : Mo
         changeEntry
             entry
             { entry with
-                Payee = outcome.CurrentPayee
-                PayeeWriteBackFailure = payeeFailureOf outcome entry }
+                Payee = outcome.CurrentPayee }
             cleared
 
 /// Die Antwort der Payee-Auswahl, gebunden an die Lade-Nummer beim Start der Abfrage. Eine Änderung
@@ -1150,18 +1043,8 @@ let private applySplitResult
     match findEntry cleared entryId with
     | None -> cleared, Cmd.none
     | Some entry ->
-        let refresh =
-            match outcome.WriteBack with
-            | CategorySendFailed _ -> Cmd.ofMsg (RunRefreshEntry entryId)
-            | _ -> Cmd.none
-        let failure = categoryFailureOf outcome entry
-        // Erfolg beendet eine offene Neuanlage; bei einem Fehlschlag sagt erst der Abruf, was offen ist.
-        let locks =
-            match outcome.WriteBack with
-            | CategorySent -> entry.SplitLocks |> Option.map (fun l -> { l with ReplacementPending = false })
-            | _ -> entry.SplitLocks
         if outcome.Change = CategoryUnchanged then
-            changeEntry entry { entry with CategorizationWriteBackFailure = failure; SplitLocks = locks } cleared, refresh
+            cleared, Cmd.none
         else
             let liveName (id: YnabCategoryId) (name: string) =
                 categoryOfId cleared (Some id) |> Option.map (fun c -> c.Name) |> Option.defaultValue name
@@ -1178,9 +1061,7 @@ let private applySplitResult
                         SplitCategoryGroupNames = Map.empty
                         CategoryId = category |> Option.map (fun (YnabCategoryId g, _) -> g)
                         CategoryName = category |> Option.map snd
-                        CategoryGroupName = category |> Option.bind (fun (id, _) -> groupOf id)
-                        CategorizationWriteBackFailure = failure
-                        SplitLocks = locks }
+                        CategoryGroupName = category |> Option.bind (fun (id, _) -> groupOf id) }
                 | many ->
                     let renamed =
                         many
@@ -1200,13 +1081,11 @@ let private applySplitResult
                         SplitCategoryGroupNames = groups
                         CategoryId = None
                         CategoryName = None
-                        CategoryGroupName = None
-                        CategorizationWriteBackFailure = failure
-                        SplitLocks = locks }
+                        CategoryGroupName = None }
             let updated = match amount with Some a -> { updated with Amount = a } | None -> updated
             // Zeile, Detail, Summe, Filter und Sortierschlüssel (ADR 0055 Punkt 9) über den gemeinsamen Weg.
             let change = applyEntryChange entry updated cleared
-            change.Changed, Cmd.batch [ refresh; (if change.OrderChanged then Cmd.ofMsg RunRefreshTotals else Cmd.none) ]
+            change.Changed, (if change.OrderChanged then Cmd.ofMsg RunRefreshTotals else Cmd.none)
 
 /// Die Sperrgruppen je Buchung (ledger-smv1s): Befehle derselben Gruppe zur selben Buchung laufen nie
 /// gleichzeitig, sonst gewinnt die zuletzt eintreffende Antwort und die Zeile zeigt einen falschen Stand.
@@ -1218,8 +1097,6 @@ type private RowLock =
     | FlagLock
     | MemoLock
     | AmountLock
-    /// „Erneut senden“ am Hinweis „Noch nicht in YNAB“.
-    | PushLock
 
 /// Läuft für die Buchung ein Aufruf ihrer Sperrgruppe?
 let private rowBusy (lock: RowLock) (model: Model) (entryId: Guid) : bool =
@@ -1231,7 +1108,6 @@ let private rowBusy (lock: RowLock) (model: Model) (entryId: Guid) : bool =
     | FlagLock -> (model.FlagRows |> Map.tryFind entryId) = Some FlagSending
     | MemoLock -> (model.MemoRows |> Map.tryFind entryId) = Some MemoSending
     | AmountLock -> (model.AmountRows |> Map.tryFind entryId) = Some AmountSending
-    | PushLock -> (model.PushRetryRows |> Map.tryFind entryId) = Some PushSending
 
 /// Führt einen Start-Zweig nur aus, wenn in der Sperrgruppe der Buchung nichts läuft. Gesperrt bleibt
 /// alles still: Modell gleich, kein Befehl, kein Toast.
@@ -1423,15 +1299,11 @@ let private applyReviewMarkBatch (outcome: ReviewMarkBatchOutcome) (model: Model
             NeedsReviewCount = max 0 (model.NeedsReviewCount - changedCount)
     }
     let changeById = outcome.Changed |> List.map (fun c -> c.EntryId, c) |> Map.ofList
-    let failureOf (c: ReviewMarkBatchChange) =
-        match c.WriteBack with
-        | ReviewMarkSendFailed reason -> Some reason
-        | _ -> None
     // Das offene Detail zeigt den neuen Stand, auch für eine Buchung, die unter `AllExcept` nie geladen war oder die
     // bei aktivem Chip die Liste verlässt (ledger-mmh7k, ADR 0096 Punkt 2).
     let ended =
         match ended.DetailFor |> Option.bind (fun d -> changeById |> Map.tryFind d.Id |> Option.map (fun c -> d, c)) with
-        | Some (detail, c) -> { ended with DetailFor = Some { detail with NeedsReview = false; ReviewMarkWriteBackFailure = failureOf c } }
+        | Some (detail, _) -> { ended with DetailFor = Some { detail with NeedsReview = false } }
         | None -> ended
     match ended.Entries with
     | Success entries ->
@@ -1439,13 +1311,13 @@ let private applyReviewMarkBatch (outcome: ReviewMarkBatchOutcome) (model: Model
             entries
             |> List.map (fun e ->
                 match changeById |> Map.tryFind e.Id with
-                | Some c -> { e with NeedsReview = false; ReviewMarkWriteBackFailure = failureOf c }
+                | Some _ -> { e with NeedsReview = false }
                 | None -> e)
         let loadedChanged = entries |> List.filter (fun e -> changeById |> Map.containsKey e.Id) |> List.length
         let unloadedChanged = changedCount - loadedChanged
         let leaving =
             if ended.OnlyNeedsReview then
-                updated |> List.filter (fun e -> changeById |> Map.containsKey e.Id && e.ReviewMarkWriteBackFailure.IsNone)
+                updated |> List.filter (fun e -> changeById |> Map.containsKey e.Id)
             else
                 []
         let leavingIds = leaving |> List.map (fun e -> e.Id) |> Set.ofList
@@ -1505,18 +1377,13 @@ let private applyCategoryBatch
         | Success entries -> entries |> List.filter (fun e -> changeById |> Map.containsKey e.Id)
         | _ -> []
     let update (e: LedgerEntryView) : LedgerEntryView =
-        let failure =
-            match changeById.[e.Id].WriteBack with
-            | CategorySendFailed reason -> Some reason
-            | _ -> None
         { e with
             CategoryId = targetId |> Option.map (fun (YnabCategoryId g) -> g)
             CategoryName =
                 category
                 |> Option.map (fun c -> c.Name)
                 |> Option.orElse (target |> Option.map (fun t -> t.CategoryName))
-            CategoryGroupName = category |> Option.map (fun c -> c.GroupName)
-            CategorizationWriteBackFailure = failure }
+            CategoryGroupName = category |> Option.map (fun c -> c.GroupName) }
     let updatedById = loaded |> List.map (fun e -> e.Id, update e) |> Map.ofList
     // Das Detail zieht mit, auch wenn die Zeile nicht geladen ist (wie `applyFlagBatch`, ledger-mmh7k).
     let withDetail =
@@ -1570,12 +1437,7 @@ let private applyFlagBatch
     let update (e: LedgerEntryView) : LedgerEntryView option =
         changeById
         |> Map.tryFind e.Id
-        |> Option.map (fun c ->
-            let failure =
-                match c.WriteBack with
-                | FlagSendFailed reason -> Some reason
-                | _ -> None
-            { e with Flag = flagOfState (newStateOf e.Id); FlagWriteBackFailure = failure })
+        |> Option.map (fun _ -> { e with Flag = flagOfState (newStateOf e.Id) })
     let loaded =
         match withCount.Entries with
         | Success entries -> entries |> List.choose update
@@ -1941,7 +1803,6 @@ let presetQuickFilter (preset: QuickFilterPreset) (model: Model) : Model =
 /// Das Kassenbuch für „Im Kassenbuch zeigen“ im Report (budgeting-rp097): alle Konten, genau `filters`, die Chips
 /// „Zu prüfen“ und „Rückfrage Lena“ aus, wenn `filters` sie nicht setzt. Rein.
 let presetFilters (filters: Filters) (model: Model) : Model = presetWith filters false model
-
 
 // ============================================
 // Durchgehen Karte für Karte (ledger-v6s7c)
@@ -2984,85 +2845,15 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | ReviewMarkSet (entryId, target, Ok outcome) ->
         // Nach "Geprüft" ist nichts mehr zu prüfen (approved, cleared mindestens bestätigt),
         // nach "Ungeprüft" ist die Buchung wieder zu prüfen (approved = false). Ziel gleich
-        // Ist ändert daran nichts. Der Fehlschlag kommt aus der Antwort; ohne Änderung und
-        // ohne Versand bleibt ein offener Fehlschlag stehen.
+        // Ist ändert daran nichts.
         let needsReview = Some (target = Unreviewed)
-        let model' = applyReviewMarkResult entryId needsReview (writeBackFailureOf outcome) model
+        let model' = applyReviewMarkResult entryId needsReview model
         model', afterEntryChange entryId model', NoOp
 
     | ReviewMarkSet (entryId, _, Error message) ->
         { model with ReviewMarkRows = model.ReviewMarkRows |> Map.add entryId (ReviewMarkCommandFailed message) },
         Cmd.none,
         NoOp
-
-    | StartRetryReviewMark entryId ->
-        whenRowIdle ReviewMarkLock entryId model (fun () ->
-            { model with ReviewMarkRows = model.ReviewMarkRows |> Map.add entryId ReviewMarkSending },
-            Cmd.ofMsg (RunRetryReviewMark entryId),
-            NoOp)
-
-    | RunRetryReviewMark entryId ->
-        let cmd =
-            Cmd.OfAsync.either
-                Api.ledger.retryReviewMarkWriteBack
-                entryId
-                (fun result -> ReviewMarkRetried (entryId, result))
-                (fun ex -> ReviewMarkRetried (entryId, Error ex.Message))
-        model, cmd, NoOp
-
-    | ReviewMarkRetried (entryId, Ok writeBack) ->
-        let failureOf (_: LedgerEntryView) =
-            match writeBack with
-            | ReviewMarkSendFailed reason -> Some reason
-            | ReviewMarkSent | ReviewMarkNotSent -> None
-        let model' = applyReviewMarkResult entryId None failureOf model
-        model', afterEntryChange entryId model', NoOp
-
-    | ReviewMarkRetried (entryId, Error message) ->
-        { model with ReviewMarkRows = model.ReviewMarkRows |> Map.add entryId (ReviewMarkCommandFailed message) },
-        Cmd.none,
-        NoOp
-
-    // ============================================
-    // Erneut senden am Hinweis "Noch nicht in YNAB" (ledger-cks06)
-    // ============================================
-
-    | StartRetryPush entryId ->
-        whenRowIdle PushLock entryId model (fun () ->
-            { model with PushRetryRows = model.PushRetryRows |> Map.add entryId PushSending },
-            Cmd.ofMsg (RunRetryPush entryId),
-            NoOp)
-
-    | RunRetryPush entryId ->
-        let cmd =
-            Cmd.OfAsync.either
-                Api.ledger.retryPushToYnab
-                entryId
-                (fun result -> PushRetried (entryId, result))
-                (fun ex -> PushRetried (entryId, Error ex.Message))
-        model, cmd, NoOp
-
-    // Im offenen Detail meldet „Erneut senden“ nichts (ledger-enjex): nach dem Erfolg verschwinden die Hinweisleiste
-    // „Noch nicht in YNAB“ und die Marke, ein neuer Grund steht in der Hinweisleiste (Zustand, keine Meldung).
-    | PushRetried (entryId, Ok result) ->
-        let toast =
-            match result with
-            | _ when detailShows model entryId -> NoOp
-            | PushToYnabSent -> ShowToast (pushRetrySentToastText, ToastSuccess)
-            | PushToYnabFailed reason -> ShowToast ($"{pushRetryFailedToastTitle}: {reason}", ToastError)
-            // „Erneut senden“ liefert ihn nicht, nur „Ist neu“ ohne YNAB-Ziel.
-            | WrittenInBbOnly -> NoOp
-        let model' = applyPushRetryResult entryId DateTime.UtcNow result model
-        model', afterEntryChange entryId model', toast
-
-    // Ein abgelehnter Befehl im offenen Detail: der Grund steht als neuer Grund in der Hinweisleiste.
-    | PushRetried (entryId, Error message) when detailShows model entryId ->
-        applyPushRetryResult entryId DateTime.UtcNow (PushToYnabFailed message) model, Cmd.none, NoOp
-
-    | PushRetried (entryId, Error message) ->
-        { model with PushRetryRows = model.PushRetryRows |> Map.remove entryId },
-        Cmd.none,
-        ShowToast ($"{pushRetryFailedToastTitle}: {message}", ToastError)
 
     // ============================================
     // Wisch nach rechts: geprüft, mit Rückgängig (ledger-th36h)
@@ -3388,52 +3179,6 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 (LastTransferSet, RetryTransfer (entryId, account))
         categoryCommandFailed entryId message note onCard model
 
-    | StartRetryCategorization entryId ->
-        whenRowIdle CategoryLock entryId model (fun () ->
-            { model with CategoryRows = model.CategoryRows |> Map.add entryId CategorySending },
-            Cmd.ofMsg (RunRetryCategorization entryId),
-            NoOp)
-
-    | RunRetryCategorization entryId ->
-        let cmd =
-            Cmd.OfAsync.either
-                Api.ledger.retryCategorizationWriteBack
-                entryId
-                (fun result -> CategorizationRetried (entryId, result))
-                (fun ex -> CategorizationRetried (entryId, Error ex.Message))
-        model, cmd, NoOp
-
-    | CategorizationRetried (entryId, Ok writeBack) ->
-        let failure =
-            match writeBack with
-            | CategorySendFailed reason -> Some reason
-            | CategorySent | CategoryNotSent -> None
-        let cleared = { model with CategoryRows = model.CategoryRows |> Map.remove entryId }
-        // Erfolg beendet einen offenen Ersatz (ledger-f8bjm), wie beim Speichern der Aufteilung.
-        let locksOf (entry: LedgerEntryView) =
-            match writeBack with
-            | CategorySent -> entry.SplitLocks |> Option.map (fun l -> { l with ReplacementPending = false })
-            | _ -> entry.SplitLocks
-        let model' =
-            match findEntry cleared entryId with
-            | Some entry ->
-                changeEntry entry { entry with CategorizationWriteBackFailure = failure; SplitLocks = locksOf entry } cleared
-            | None -> cleared
-        // Im offenen Detail zeigt die Hinweisleiste „Kategorie nicht in YNAB“ den neuen Grund (Zustand, keine
-        // Meldung, ledger-p5y9s).
-        let external =
-            match writeBack with
-            | CategorySendFailed _ when detailShows model entryId -> NoOp
-            | CategorySendFailed reason -> ShowToast ($"{categoryHintTitle}: {reason}", ToastWarning)
-            | _ -> NoOp
-        model', afterEntryChange entryId model', external
-
-    | CategorizationRetried (entryId, Error message) ->
-        { model with
-            CategoryRows = model.CategoryRows |> Map.add entryId (CategoryCommandFailed message) },
-        Cmd.none,
-        NoOp
-
     // ============================================
     // Lena fragen im Detail (ledger-xfjcp, ADR 0056)
     // ============================================
@@ -3609,44 +3354,6 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 (ShowToast ($"Rückgängig nicht möglich: {message}", ToastError))
                 model
 
-    | StartRetryFlag entryId ->
-        whenRowIdle FlagLock entryId model (fun () ->
-            { model with FlagRows = model.FlagRows |> Map.add entryId FlagSending },
-            Cmd.ofMsg (RunRetryFlag entryId),
-            NoOp)
-
-    | RunRetryFlag entryId ->
-        let cmd =
-            Cmd.OfAsync.either
-                Api.ledger.retryFlagWriteBack
-                entryId
-                (fun result -> FlagRetried (entryId, result))
-                (fun ex -> FlagRetried (entryId, Error ex.Message))
-        model, cmd, NoOp
-
-    | FlagRetried (entryId, Ok writeBack) ->
-        let failure =
-            match writeBack with
-            | FlagSendFailed reason -> Some reason
-            | FlagSent | FlagNotSent -> None
-        let cleared = { model with FlagRows = model.FlagRows |> Map.remove entryId }
-        let model' =
-            match findEntry cleared entryId with
-            | Some entry -> changeEntry entry { entry with FlagWriteBackFailure = failure } cleared
-            | None -> cleared
-        // Im offenen Detail zeigt die Hinweisleiste „Flag nicht in YNAB“ den neuen Grund (ledger-enjex).
-        let external =
-            match writeBack with
-            | FlagSendFailed _ when detailShows model entryId -> NoOp
-            | FlagSendFailed reason -> ShowToast ($"{flagHintTitle}: {reason}", ToastWarning)
-            | _ -> NoOp
-        model', afterEntryChange entryId model', external
-
-    | FlagRetried (entryId, Error message) ->
-        { model with FlagRows = model.FlagRows |> Map.add entryId (FlagCommandFailed message) },
-        Cmd.none,
-        NoOp
-
     // ============================================
     // Memo bearbeiten im Detail (ledger-fa1fp, ADR 0062)
     // ============================================
@@ -3782,44 +3489,6 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             (fun m -> { m with MemoRows = m.MemoRows |> Map.remove entryId })
             (ShowToast ($"Rückgängig nicht möglich: {message}", ToastError))
             model
-
-    | StartRetryMemo entryId ->
-        whenRowIdle MemoLock entryId model (fun () ->
-            { model with MemoRows = model.MemoRows |> Map.add entryId MemoSending },
-            Cmd.ofMsg (RunRetryMemo entryId),
-            NoOp)
-
-    | RunRetryMemo entryId ->
-        let cmd =
-            Cmd.OfAsync.either
-                Api.ledger.retryMemoWriteBack
-                entryId
-                (fun result -> MemoRetried (entryId, result))
-                (fun ex -> MemoRetried (entryId, Error ex.Message))
-        model, cmd, NoOp
-
-    | MemoRetried (entryId, Ok writeBack) ->
-        let failure =
-            match writeBack with
-            | MemoSendFailed reason -> Some reason
-            | MemoSent | MemoNotSent -> None
-        let cleared = { model with MemoRows = model.MemoRows |> Map.remove entryId }
-        let model' =
-            match findEntry cleared entryId with
-            | Some entry -> changeEntry entry { entry with MemoWriteBackFailure = failure } cleared
-            | None -> cleared
-        // Im offenen Detail zeigt die Hinweisleiste „Memo nicht in YNAB“ den neuen Grund (ledger-enjex).
-        let external =
-            match writeBack with
-            | MemoSendFailed _ when detailShows model entryId -> NoOp
-            | MemoSendFailed reason -> ShowToast ($"{memoHintTitle}: {reason}", ToastWarning)
-            | _ -> NoOp
-        model', afterEntryChange entryId model', external
-
-    | MemoRetried (entryId, Error message) ->
-        { model with MemoRows = model.MemoRows |> Map.add entryId (MemoCommandFailed message) },
-        Cmd.none,
-        NoOp
 
     // ============================================
     // Betrag bearbeiten im Detail (ledger-m7mye, ADR 0092)
@@ -3979,45 +3648,6 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             (fun m -> { m with AmountRows = m.AmountRows |> Map.remove entryId })
             (ShowToast ($"Rückgängig nicht möglich: {message}", ToastError))
             model
-
-    | StartRetryAmount entryId ->
-        whenRowIdle AmountLock entryId model (fun () ->
-            { model with AmountRows = model.AmountRows |> Map.add entryId AmountSending },
-            Cmd.ofMsg (RunRetryAmount entryId),
-            NoOp)
-
-    | RunRetryAmount entryId ->
-        let cmd =
-            Cmd.OfAsync.either
-                Api.ledger.retryAmountWriteBack
-                entryId
-                (fun result -> AmountRetried (entryId, result))
-                (fun ex -> AmountRetried (entryId, Error ex.Message))
-        model, cmd, NoOp
-
-    | AmountRetried (entryId, Ok writeBack) ->
-        let failure =
-            match writeBack with
-            | AmountSendFailed reason -> Some reason
-            | AmountSent | AmountNotSent -> None
-        let cleared = { model with AmountRows = model.AmountRows |> Map.remove entryId }
-        let model' =
-            match findEntry cleared entryId with
-            | Some entry -> changeEntry entry { entry with AmountWriteBackFailure = failure } cleared
-            | None -> cleared
-        // Im offenen Detail zeigt die Hinweisleiste „Betrag nicht in YNAB“ den neuen Grund (ledger-enjex).
-        let external =
-            match writeBack with
-            | AmountSendFailed _ when detailShows model entryId -> NoOp
-            | AmountSendFailed reason -> ShowToast ($"{amountHintTitle}: {reason}", ToastWarning)
-            | _ -> NoOp
-        // Eine aufgeteilte Buchung geht als Ersatz: der Abruf zeigt die neue Lage (Sperren, Kategorie-Hinweis).
-        model', Cmd.batch [ Cmd.ofMsg (RunRefreshEntry entryId); afterEntryChange entryId model' ], external
-
-    | AmountRetried (entryId, Error message) ->
-        { model with AmountRows = model.AmountRows |> Map.add entryId (AmountCommandFailed message) },
-        Cmd.none,
-        NoOp
 
     // ============================================
     // Payee ändern im Detail (ledger-fxt09)
@@ -4245,47 +3875,6 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 clearRow
                 (ShowToast ($"Rückgängig nicht möglich: {message}", ToastError))
                 model
-
-    | StartRetryPayee entryId ->
-        // Ein Tipp auf "Erneut senden" schickt nichts, solange ein Aufruf zum Payee läuft.
-        if (model.PayeeRows |> Map.tryFind entryId) = Some PayeeSending then
-            model, Cmd.none, NoOp
-        else
-            { model with PayeeRows = model.PayeeRows |> Map.add entryId PayeeSending },
-            Cmd.ofMsg (RunRetryPayee entryId),
-            NoOp
-
-    | RunRetryPayee entryId ->
-        let cmd =
-            Cmd.OfAsync.either
-                Api.ledger.retryPayeeWriteBack
-                entryId
-                (fun result -> PayeeRetried (entryId, result))
-                (fun ex -> PayeeRetried (entryId, Error ex.Message))
-        model, cmd, NoOp
-
-    | PayeeRetried (entryId, Ok writeBack) ->
-        let failure =
-            match writeBack with
-            | PayeeSendFailed reason -> Some reason
-            | PayeeSent | PayeeNotSent -> None
-        let cleared = { model with PayeeRows = model.PayeeRows |> Map.remove entryId }
-        let model' =
-            match findEntry cleared entryId with
-            | Some entry -> changeEntry entry { entry with PayeeWriteBackFailure = failure } cleared
-            | None -> cleared
-        // Im offenen Detail zeigt die Hinweisleiste „Payee nicht in YNAB“ den neuen Grund (ledger-enjex).
-        let external =
-            match writeBack with
-            | PayeeSendFailed _ when detailShows model entryId -> NoOp
-            | PayeeSendFailed reason -> ShowToast ($"{payeeHintTitle}: {reason}", ToastWarning)
-            | _ -> NoOp
-        model', afterEntryChange entryId model', external
-
-    | PayeeRetried (entryId, Error message) ->
-        { model with PayeeRows = model.PayeeRows |> Map.add entryId (PayeeCommandFailed message) },
-        Cmd.none,
-        NoOp
 
     // ============================================
     // Split-Editor im Detail (ledger-pafkp, ADR 0058)
@@ -5515,7 +5104,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | ReviewConfirmed (entryId, Ok outcome) ->
         let released = model |> editReview (fun r -> if r.Confirming = Some entryId then { r with Confirming = None } else r)
         // Die Liste des Kassenbuchs zieht mit, falls die Buchung dort geladen ist.
-        let listed = applyReviewMarkResult entryId (Some false) (writeBackFailureOf outcome) released
+        let listed = applyReviewMarkResult entryId (Some false) released
         // Im Durchgehen steht das Ergebnis in der Zeile unter „Passt, weiter“, gelb bei YNAB-Warnung (ledger-pz5wv);
         // nur eine Antwort nach dem Verlassen meldet die Warnung noch als Toast.
         let listed, warning =
@@ -5603,49 +5192,23 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         NoOp
 
     // Die Buchung wartet nicht mehr: dieselbe Stelle zeigt jetzt ihre normale Karte.
-    | ReviewConfirmedNew (entryId, Ok writeBack) ->
+    | ReviewConfirmedNew (entryId, Ok _) ->
         let released = releaseDeciding entryId model
-        // Ohne Fehlschlag wartet die Buchung nicht mehr auf YNAB: gesendet oder nur in BB (banking-import-m7b3z).
-        let settled =
-            match writeBack with
-            | PushToYnabFailed _ -> false
-            | PushToYnabSent
-            | WrittenInBbOnly -> true
         let withoutHold =
             match findEntry released entryId with
-            | Some entry ->
-                replaceEntry
-                    { entry with
-                        PossibleDuplicate = None
-                        AwaitsYnab = entry.AwaitsYnab && not settled
-                        PushToYnabFailure =
-                            match writeBack with
-                            | PushToYnabFailed reason -> Some { Reason = reason; FailedAt = DateTime.UtcNow }
-                            | PushToYnabSent
-                            | WrittenInBbOnly -> None }
-                    released
+            | Some entry -> replaceEntry { entry with PossibleDuplicate = None } released
             | None -> released
-        // Im Durchgehen die Zeile ohne Rückgängig (Entscheidung Roman 3), gelb mit Grund, wenn YNAB sie nicht nimmt.
+        // Im Durchgehen die Zeile ohne Rückgängig (Entscheidung Roman 3).
         let withoutHold, toast =
-            match withoutHold.Review, writeBack with
-            | Some _, _ ->
-                let result =
-                    match writeBack with
-                    | PushToYnabFailed reason -> LastNotInYnab reason
-                    | PushToYnabSent
-                    | WrittenInBbOnly -> LastDone
-                setReviewLast (Some (reviewLastFor withoutHold entryId LastConfirmedNew result None)) withoutHold, NoOp
-            | None, PushToYnabSent -> withoutHold, ShowToast (reviewConfirmedNewText, ToastSuccess)
-            // Ohne YNAB-Ziel nur in BB (banking-import-m7b3z): Erfolg ohne „geht nach YNAB“.
-            | None, WrittenInBbOnly -> withoutHold, ShowToast (reviewConfirmedNewInBbText, ToastSuccess)
-            | None, PushToYnabFailed reason ->
-                withoutHold, ShowToast ($"Als neu übernommen. {pushRetryFailedToastTitle}: {reason}", ToastWarning)
+            match withoutHold.Review with
+            | Some _ ->
+                setReviewLast (Some (reviewLastFor withoutHold entryId LastConfirmedNew LastDone None)) withoutHold, NoOp
+            | None -> withoutHold, ShowToast (reviewConfirmedNewText, ToastSuccess)
         // Angekommen außerhalb der Karte: die Sperren (etwa `AmountLockReason`) rechnet der Server, die Buchung kommt
         // neu (Review ledger-w3r9d, vorher blieb die Betragssperre bis zum nächsten Laden).
         let refresh =
             if isReviewCard withoutHold entryId then Cmd.ofMsg (RunReviewRefresh entryId)
-            elif settled then Cmd.ofMsg (RunRefreshEntry entryId)
-            else Cmd.none
+            else Cmd.ofMsg (RunRefreshEntry entryId)
         withoutHold, refresh, toast
 
     | ReviewConfirmedNew (entryId, Error message) ->

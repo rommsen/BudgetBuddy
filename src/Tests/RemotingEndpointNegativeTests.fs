@@ -335,16 +335,12 @@ let private rows : Row list = [
       Run = fun () ->
         ledgerApi.getLedgerMonthFlow { AccountId = None; Month = "2061-07-15" } |> run |> expectError "Monat"
         ledgerApi.getLedgerMonthFlow { AccountId = Some (Guid.NewGuid()); Month = "2061-07-01" } |> run |> expectError "Konto" }
-    { Endpoint = "LedgerApi.getEntriesNotInYnab"; Case = "schwach: Abfrage ohne Absturz"
-      Run = fun () -> ledgerApi.getEntriesNotInYnab () |> run |> ignore }
     { Endpoint = "LedgerApi.getEntryHistory"; Case = "unbekannte Buchung: leere Historie"
       Run = fun () -> Expect.isEmpty (ledgerApi.getEntryHistory (Guid.NewGuid()) |> run) "keine Historie" }
     { Endpoint = "LedgerApi.setReviewMark"; Case = "unbekannte Buchung: Fehler"
       Run = fun () -> ledgerApi.setReviewMark (Guid.NewGuid()) Reviewed |> run |> expectError "Prüfvermerk" }
     { Endpoint = "LedgerApi.restoreReviewMark"; Case = "unbekannte Buchung: Fehler"
       Run = fun () -> ledgerApi.restoreReviewMark (Guid.NewGuid()) reviewState |> run |> expectError "Prüfvermerk zurück" }
-    { Endpoint = "LedgerApi.retryReviewMarkWriteBack"; Case = "unbekannte Buchung: Fehler"
-      Run = fun () -> ledgerApi.retryReviewMarkWriteBack (Guid.NewGuid()) |> run |> expectError "Prüfvermerk erneut" }
     { Endpoint = "LedgerApi.setEntryCategory"; Case = "unbekannte Buchung: Fehler"
       Run = fun () -> ledgerApi.setEntryCategory (Guid.NewGuid()) None |> run |> expectError "Kategorie" }
     { Endpoint = "LedgerApi.setEntryTransfer"; Case = "leeres Zielkonto: Fehler"
@@ -363,10 +359,6 @@ let private rows : Row list = [
         ledgerApi.getCategoryMonthEntries { CategoryId = Guid.NewGuid(); Month = "kein-monat" }
         |> run
         |> expectError "Monat" }
-    { Endpoint = "LedgerApi.retryCategorizationWriteBack"; Case = "unbekannte Buchung: Fehler"
-      Run = fun () -> ledgerApi.retryCategorizationWriteBack (Guid.NewGuid()) |> run |> expectError "Kategorie erneut" }
-    { Endpoint = "LedgerApi.retryPushToYnab"; Case = "unbekannte Buchung: Fehler"
-      Run = fun () -> ledgerApi.retryPushToYnab (Guid.NewGuid()) |> run |> expectError "Push erneut" }
     { Endpoint = "LedgerApi.addLedgerBooking"; Case = "Betrag 0 ohne Konto: Fehler ohne YNAB"
       Run = fun () ->
         ledgerApi.addLedgerBooking
@@ -420,12 +412,8 @@ let private rows : Row list = [
       Run = fun () -> ledgerApi.setLenaFlag (Guid.NewGuid()) AssignLena |> run |> expectError "Lena" }
     { Endpoint = "LedgerApi.restoreFlag"; Case = "unbekannte Buchung: Fehler"
       Run = fun () -> ledgerApi.restoreFlag (Guid.NewGuid()) { Color = None; Name = None } |> run |> expectError "Flagge zurück" }
-    { Endpoint = "LedgerApi.retryFlagWriteBack"; Case = "unbekannte Buchung: Fehler"
-      Run = fun () -> ledgerApi.retryFlagWriteBack (Guid.NewGuid()) |> run |> expectError "Flagge erneut" }
     { Endpoint = "LedgerApi.setEntryMemo"; Case = "unbekannte Buchung: Fehler"
       Run = fun () -> ledgerApi.setEntryMemo (Guid.NewGuid()) "Notiz" |> run |> expectError "Memo" }
-    { Endpoint = "LedgerApi.retryMemoWriteBack"; Case = "unbekannte Buchung: Fehler"
-      Run = fun () -> ledgerApi.retryMemoWriteBack (Guid.NewGuid()) |> run |> expectError "Memo erneut" }
     // ledger-fxt09: Payee ändern. Leer scheitert an der API-Grenze, eine unbekannte Buchung im Befehl,
     // auch beim Entfernen (ledger-pkrwd, `None`).
     { Endpoint = "LedgerApi.setEntryPayee"; Case = "ungültige Eingabe (leer) und unbekannte Buchung: Fehler"
@@ -433,13 +421,9 @@ let private rows : Row list = [
         ledgerApi.setEntryPayee (Guid.NewGuid()) (Some "   ") |> run |> expectError "Payee leer"
         ledgerApi.setEntryPayee (Guid.NewGuid()) (Some "Rewe") |> run |> expectError "Payee unbekannt"
         ledgerApi.setEntryPayee (Guid.NewGuid()) None |> run |> expectError "Payee entfernen unbekannt" }
-    { Endpoint = "LedgerApi.retryPayeeWriteBack"; Case = "unbekannte Buchung: Fehler"
-      Run = fun () -> ledgerApi.retryPayeeWriteBack (Guid.NewGuid()) |> run |> expectError "Payee erneut" }
     { Endpoint = "LedgerApi.setEntryAmount"; Case = "ungültige Eingabe (leer, unbekannte Richtung): Fehler"
       Run = fun () ->
         ledgerApi.setEntryAmount (Guid.NewGuid()) { Amount = None; Direction = "x" } |> run |> expectError "Betrag ungültig" }
-    { Endpoint = "LedgerApi.retryAmountWriteBack"; Case = "unbekannte Buchung: Fehler"
-      Run = fun () -> ledgerApi.retryAmountWriteBack (Guid.NewGuid()) |> run |> expectError "Betrag erneut" }
     { Endpoint = "LedgerApi.setEntrySplitsWithAmount"; Case = "unbekannte Buchung: Fehler"
       Run = fun () ->
         ledgerApi.setEntrySplitsWithAmount

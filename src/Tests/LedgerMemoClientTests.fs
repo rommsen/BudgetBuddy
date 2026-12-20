@@ -34,16 +34,9 @@ let private entryOf (n: int) : LedgerEntryView =
       Flag = NoFlag
       IsTransfer = false
       TransferAccountId = None
-      ReviewMarkWriteBackFailure = None
-      CategorizationWriteBackFailure = None
-      FlagWriteBackFailure = None
-      MemoWriteBackFailure = None
-      AmountWriteBackFailure = None
       AmountLockReason = None
-      PayeeWriteBackFailure = None
-      LinkedToYnab = true
-      AwaitsYnab = false
-      PushToYnabFailure = None; SplitLocks = None; ExternalLinks = []
+      SplitLocks = None
+      ExternalLinks = []
       PossibleDuplicate = None; CategoryFromOrderId = false; ReplacedCounterpartDate = None }
 
 let private withMemo (n: int) (memo: string) = { entryOf n with Memo = Some memo }
@@ -109,30 +102,17 @@ let memoBuildingBlockTests =
             Expect.equal (memoToastText (Some "a") (Some "b")) "Memo geändert" "geändert"
             Expect.equal (memoToastText (Some "a") None) "Memo entfernt" "entfernt"
 
-        testCase "Hinweis Memo nicht in YNAB mit Grund und Erneut senden; ein Befehlsfehler hat Vorrang" <| fun () ->
-            let failing = { withMemo 1 "Lampe" with MemoWriteBackFailure = Some "Keine Verbindung zu YNAB" }
-            let hint = memoHintFor None failing |> Option.get
-            Expect.equal hint.Title "Memo nicht in YNAB" "Titel"
-            Expect.equal hint.Reason "Keine Verbindung zu YNAB" "Grund"
-            Expect.equal hint.RetryLabel (Some "Erneut senden") "Erneut senden"
-            Expect.isNone (memoHintFor None (withMemo 1 "Lampe")) "ohne Fehlschlag keine Leiste"
-            let commandFailed = memoHintFor (Some (MemoCommandFailed "Netz")) (entryOf 1) |> Option.get
-            Expect.equal commandFailed.RetryLabel None "nichts Offenes zu senden"
-
-        testCase "die Hinweisleiste des Details trägt das Memo nach allen anderen; Erneut senden schickt StartRetryMemo" <| fun () ->
-            let failing = { withMemo 1 "Lampe" with MemoWriteBackFailure = Some "weg" }
-            let notice = Components.Ledger.View.detailNoticeWithMemo None None None None NotAsked failing |> Option.get
-            Expect.equal
-                (Components.Ledger.View.detailNoticeActionMsg failing.Id notice)
-                (Some (StartRetryMemo failing.Id))
-                "Erneut senden"
-            let both = { failing with FlagWriteBackFailure = Some "Flag weg" }
-            match Components.Ledger.View.detailNoticeWithMemo None None None None NotAsked both with
+        testCase "Hinweis Memo nicht geändert nach gescheitertem Befehl; in der Leiste hat das Flag Vorrang" <| fun () ->
+            let failedRow = Some (MemoCommandFailed "Netz")
+            let hint = memoHintFor failedRow (withMemo 1 "Lampe") |> Option.get
+            Expect.equal (hint.Title, hint.Reason) ("Memo nicht geändert", "Netz") "Titel und Grund"
+            Expect.isNone (memoHintFor None (withMemo 1 "Lampe")) "ohne Befehlsfehler kein Hinweis"
+            match Components.Ledger.View.detailNoticeWithMemo None None None failedRow NotAsked (withMemo 1 "Lampe") with
+            | Some (Components.Ledger.View.MemoNotice _) -> ()
+            | other -> failtest $"erwartet MemoNotice, war {other}"
+            match Components.Ledger.View.detailNoticeWithMemo None None (Some (FlagCommandFailed "Flag weg")) failedRow NotAsked (withMemo 1 "Lampe") with
             | Some (Components.Ledger.View.FlagNotice _) -> ()
             | other -> failtest $"das Flag hat Vorrang, war {other}"
-            Expect.isNone
-                (Components.Ledger.View.detailNoticeWithMemo None None None None NotAsked (withMemo 1 "Lampe"))
-                "ohne Fehlschlag keine Leiste"
 
         testCase "Toast Rückgängig wird zur Nachricht StartUndoMemo" <| fun () ->
             match State.toastActionMsg (UndoMemo (idOf 1, Some "alt")) with
@@ -234,7 +214,6 @@ let memoReducerTests =
             Expect.equal (model'.DetailFor |> Option.bind (fun d -> d.Memo)) (Some "Werkzeug") "Detail zieht mit"
             Expect.isNone model'.MemoEdit "Feld zu"
             Expect.isEmpty model'.MemoRows "Sperre gelöst"
-            Expect.isNone (rowOf 1 model').MemoWriteBackFailure "kein Fehlschlag"
             Expect.contains msgs (LoadHistory (idOf 1)) "die Historie holt die neue Zeile"
             Expect.equal external NoOp "kein Toast (ledger-enjex)"
             Expect.equal
@@ -252,17 +231,6 @@ let memoReducerTests =
                 "altes Memo"
             let edited, _, _ = run (MemoSet (idOf 1, Ok (outcome (Some "Lampe") (Some "Kabel") MemoSent))) (modelWith [ withMemo 1 "Lampe" ])
             Expect.equal (edited.DetailNote |> Option.map (fun n -> n.Text)) (Some "Geändert") "geändert"
-
-        testCase "MemoSet mit gescheitertem Versand: Fehlschlag an der Buchung, gelb unter „Memo“ mit Rückgängig, Memo bleibt in BB" <| fun () ->
-            let model', _, external =
-                run (MemoSet (idOf 1, Ok (outcome None (Some "Notiz") (MemoSendFailed "YNAB weg")))) (modelWith [ entryOf 1 ])
-            Expect.equal (rowOf 1 model').MemoWriteBackFailure (Some "YNAB weg") "Grund"
-            Expect.equal (rowOf 1 model').Memo (Some "Notiz") "Memo bleibt in BB"
-            Expect.equal external NoOp "kein Toast"
-            Expect.equal
-                (model'.DetailNote |> Option.map (fun n -> n.Tone, n.Text, n.Undo.IsSome))
-                (Some (FeedbackWarning, "Gesetzt, nicht in YNAB: YNAB weg", true))
-                "gelb am Feld"
 
         testCase "MemoSet ohne Änderung: kein Toast, kein Historie-Abruf" <| fun () ->
             let unchanged = { PreviousMemo = Some "x"; CurrentMemo = Some "x"; MemoChange = MemoUnchanged; MemoWriteBack = MemoNotSent }
@@ -304,25 +272,6 @@ let memoReducerTests =
         testCase "Rückgängig auf kein Memo: das Memo ist danach weg" <| fun () ->
             let restored, _, _ = run (MemoRestored (idOf 1, Ok (outcome (Some "neu") None MemoSent))) (modelWith [ withMemo 1 "neu" ])
             Expect.isNone (rowOf 1 restored).Memo "kein Memo"
-
-        testCase "Erneut senden: StartRetryMemo sperrt; MemoRetried löst den Fehlschlag oder ersetzt den Grund" <| fun () ->
-            let failing = { withMemo 1 "Notiz" with MemoWriteBackFailure = Some "weg" }
-            let model, msgs, _ = run (StartRetryMemo (idOf 1)) (modelWith [ failing ])
-            Expect.equal msgs [ RunRetryMemo (idOf 1) ] "Aufruf"
-            // Review-Fund zu ledger-fxt09: ein zweiter Tipp während des Aufrufs schickte einen zweiten.
-            let _, twice, _ = run (StartRetryMemo (idOf 1)) model
-            Expect.isEmpty twice "ein zweiter Tipp schickt nichts"
-            let sent, _, external = run (MemoRetried (idOf 1, Ok MemoSent)) model
-            Expect.isNone (rowOf 1 sent).MemoWriteBackFailure "Fehlschlag beendet"
-            Expect.equal external NoOp "kein Toast bei Erfolg"
-            Expect.isEmpty sent.MemoRows "Sperre gelöst"
-            let again, _, warn = run (MemoRetried (idOf 1, Ok (MemoSendFailed "immer noch"))) model
-            Expect.equal (rowOf 1 again).MemoWriteBackFailure (Some "immer noch") "neuer Grund"
-            Expect.equal warn NoOp "im offenen Detail zeigt die Hinweisleiste den Grund (ledger-enjex)"
-            let _, _, closedWarn = run (MemoRetried (idOf 1, Ok (MemoSendFailed "immer noch"))) { model with DetailFor = None }
-            match closedWarn with
-            | ShowToast (_, ToastWarning) -> ()
-            | other -> failtest $"Detail zu: erwartet Warn-Toast, war {other}"
 
         testCase "die Tastatur der Liste ist gesperrt, solange das Memo-Feld offen ist" <| fun () ->
             let opened, _, _ = run (StartMemoEdit (idOf 1)) (modelWith [ entryOf 1; entryOf 2 ])

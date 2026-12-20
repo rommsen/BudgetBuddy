@@ -32,15 +32,9 @@ let private entryOf (n: int) : LedgerEntryView =
       Flag = NoFlag
       IsTransfer = false
       TransferAccountId = None
-      ReviewMarkWriteBackFailure = None
-      CategorizationWriteBackFailure = None
-      FlagWriteBackFailure = None
-      MemoWriteBackFailure = None
-      AmountWriteBackFailure = None
       AmountLockReason = None
-      LinkedToYnab = false
-      AwaitsYnab = true
-      PushToYnabFailure = None; SplitLocks = None; ExternalLinks = []; PayeeWriteBackFailure = None
+      SplitLocks = None
+      ExternalLinks = []
       PossibleDuplicate = None; CategoryFromOrderId = false; ReplacedCounterpartDate = None }
 
 let private held (n: int) : LedgerEntryView =
@@ -59,30 +53,15 @@ let private lenaColor : RemoteData<string option> = Success (Some "purple")
 let tests =
     testList "Wartende Buchung im Kassenbuch (Client)" [
 
-        testCase "die Zeile trägt doppelt? statt Nicht in YNAB" <| fun () ->
+        testCase "die Zeile trägt doppelt?" <| fun () ->
             Expect.equal (rowStatusMark (held 1)) RowPossibleDuplicate "Handy-Zeile"
             Expect.equal (payeeMarks (held 1)) [ PayeePossibleDuplicate ] "Payee-Zelle am PC"
-            Expect.equal (rowStatusMark (entryOf 1)) RowNotInYnab "ohne Wartemarke wie bisher"
+            Expect.equal (rowStatusMark (entryOf 1)) RowOtherStates "ohne Wartemarke kein Kennzeichen"
             Expect.equal (rowStatusMark { held 1 with Removal = Some RemovedInYnab }) (RowRemoved RemovedInYnab) "gelöscht hat Vorrang"
 
         testCase "das Detail zeigt die gelbe Leiste ohne Aktion" <| fun () ->
             Expect.equal (detailNoticeFor None NotAsked (held 1)) (Some PossibleDuplicateNotice) "Leiste"
-            Expect.equal (detailNoticeActionMsg (held 1).Id PossibleDuplicateNotice) None "kein Erneut senden"
-            Expect.equal possibleDuplicateNoticeReason "Geht erst nach deiner Entscheidung nach YNAB." "Satz"
-            match detailNoticeFor None NotAsked (entryOf 1) with
-            | Some (NotInYnabNotice _) -> ()
-            | other -> failtestf "ohne Wartemarke Noch nicht in YNAB: %A" other
-
-        // banking-import-m7b3z: ohne YNAB-Ziel (`AwaitsYnab = false`, ledger-w3r9d) nennen Karte und Leiste YNAB nicht.
-        testCase "Karte und Leiste der wartenden Buchung: mit YNAB-Ziel die YNAB-Texte, ohne Ziel ohne YNAB" <| fun () ->
-            Expect.equal
-                (heldDuplicateTextsFor true)
-                { CardMeta = "Vielleicht doppelt · noch nicht in YNAB"; NoticeBadge = "Vielleicht doppelt"; NoticeReason = "Geht erst nach deiner Entscheidung nach YNAB." }
-                "mit Ziel"
-            Expect.equal
-                (heldDuplicateTextsFor false)
-                { CardMeta = "Vielleicht doppelt"; NoticeBadge = "Vielleicht doppelt"; NoticeReason = "Wartet auf deine Entscheidung." }
-                "ohne Ziel"
+            Expect.isNone (detailNoticeFor None NotAsked (entryOf 1)) "ohne Wartemarke keine Leiste"
 
         testCase "jede Aktion im Detail und an der Zeile ist mit dem Satz aus ADR 0093 gesperrt" <| fun () ->
             let entry = held 1
@@ -97,10 +76,9 @@ let tests =
             Expect.equal (payeeLockFor entry) (Some possibleDuplicateLockedText) "Payee"
             Expect.isFalse (detailReviewSwitchVisible entry) "kein Geprüft-Schalter"
             Expect.isFalse (swipeAppliesTo entry) "kein Wisch"
-            Expect.isFalse (detailDeleteVisible entry) "kein Löschen"
 
         testCase "ohne Wartemarke bleiben die Aktionen frei" <| fun () ->
-            let entry = { entryOf 1 with LinkedToYnab = true; AwaitsYnab = false }
+            let entry = entryOf 1
             Expect.equal (heldLockReason entry) None "kein Grund"
             Expect.equal (categoryLockFor entry) CategoryEditable "Kategorie"
             Expect.equal (lenaActionFor lenaColor entry).DisabledReason None "Lena"

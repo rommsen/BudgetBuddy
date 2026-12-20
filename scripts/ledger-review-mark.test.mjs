@@ -28,10 +28,8 @@ import {
 const PAYEES = {
   toReview: "Prüfvermerk offen",
   reviewed: "Prüfvermerk erledigt",
-  failed: "Prüfvermerk Fehlschlag",
   deleted: "Prüfvermerk gelöscht",
 };
-const FAILURE_REASON = "Keine Verbindung zu YNAB: Timeout";
 
 let frontend;
 let frontendPort;
@@ -41,13 +39,6 @@ function buildEntries(accountId) {
   const entries = [
     buildEntryFixture(accountId, 1, { Payee: PAYEES.toReview, NeedsReview: true }),
     buildEntryFixture(accountId, 2, { Payee: PAYEES.reviewed, NeedsReview: false }),
-    buildEntryFixture(accountId, 3, {
-      Payee: PAYEES.failed,
-      NeedsReview: false,
-      ReviewMarkWriteBackFailure: FAILURE_REASON,
-      LinkedToYnab: false,
-      PushToYnabFailure: null,
-    }),
     // In YNAB gelöscht: der Server lehnt jeden Prüfvermerk ab, also keine Schaltfläche.
     buildEntryFixture(accountId, 4, { Payee: PAYEES.deleted, NeedsReview: false, Removal: "RemovedInYnab" }),
   ];
@@ -91,10 +82,6 @@ async function openLedgerWith(viewport, options) {
         },
       }),
     });
-  });
-  await page.route("**/api/LedgerApi/retryReviewMarkWriteBack", (route) => {
-    calls.push({ endpoint: "retryReviewMarkWriteBack", body: route.request().postData() });
-    route.fulfill({ contentType: "application/json", body: JSON.stringify({ Ok: "ReviewMarkSent" }) });
   });
 
 

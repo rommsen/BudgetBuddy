@@ -1,8 +1,8 @@
 module LedgerReviewMarkClientTests
 
 // Der Prüfvermerk an der Zeile (ledger-r777c, ADR 0050), Client-Seite: der reine Reducer
-// und die reinen Bausteine der Ansicht. Kein Api-Aufruf: `StartSetReviewMark` und
-// `StartRetryReviewMark` setzen nur den Zustand, der Proxy steckt hinter `Run...` (ADR 0020).
+// und die reinen Bausteine der Ansicht. Kein Api-Aufruf: `StartSetReviewMark` setzt nur den
+// Zustand, der Proxy steckt hinter `Run...` (ADR 0020).
 
 open System
 open Expecto
@@ -31,16 +31,7 @@ let private entryView (n: int) (needsReview: bool) : LedgerEntryView = {
     Flag = NoFlag
     IsTransfer = false
     TransferAccountId = None
-    ReviewMarkWriteBackFailure = None
-    CategorizationWriteBackFailure = None
-    FlagWriteBackFailure = None
-    MemoWriteBackFailure = None
-    AmountWriteBackFailure = None
     AmountLockReason = None
-    PayeeWriteBackFailure = None
-    LinkedToYnab = false
-    AwaitsYnab = true
-    PushToYnabFailure = None
     SplitLocks = None
     ExternalLinks = []
     PossibleDuplicate = None; CategoryFromOrderId = false; ReplacedCounterpartDate = None
@@ -102,15 +93,6 @@ let reviewMarkReducerTests =
             Expect.isTrue (entriesOf model |> List.head).NeedsReview "wieder zu prüfen"
             Expect.equal model.NeedsReviewCount 1 "Zähler steigt um eins"
 
-        testCase "Fehlschlag beim Zurückschreiben: Zeile bleibt, trägt den Grund, ist geprüft" <| fun () ->
-            let a = entryView 1 true
-            let result = outcome ReviewMarkChanged (ReviewMarkSendFailed "Keine Verbindung zu YNAB")
-            let model, _, _ = update (ReviewMarkSet (a.Id, Reviewed, Ok result)) (modelWith true [ a ])
-            let row = entriesOf model |> List.head
-            Expect.equal row.ReviewMarkWriteBackFailure (Some "Keine Verbindung zu YNAB") "Grund an der Zeile"
-            Expect.isFalse row.NeedsReview "in BB geprüft"
-            Expect.equal model.NeedsReviewCount 0 "der Zähler folgt dem BB-Stand"
-
         testCase "Fehler des Befehls: Zeile bleibt unverändert und zeigt den Fehler" <| fun () ->
             let a = entryView 1 true
             let model, _, _ = update (ReviewMarkSet (a.Id, Reviewed, Error "Die Buchung ist in YNAB gelöscht")) (modelWith false [ a ])
@@ -120,23 +102,10 @@ let reviewMarkReducerTests =
                 (Some (ReviewMarkCommandFailed "Die Buchung ist in YNAB gelöscht"))
                 "Fehler an der Zeile"
             let hint = reviewMarkHintFor (model.ReviewMarkRows |> Map.tryFind a.Id) (entriesOf model |> List.head)
-            Expect.equal (hint |> Option.map (fun h -> h.Reason)) (Some "Die Buchung ist in YNAB gelöscht") "Hinweis nennt den Fehler"
-
-        testCase "Ziel gleich Ist ohne Versand lässt einen offenen Fehlschlag stehen" <| fun () ->
-            let a = { entryView 1 false with ReviewMarkWriteBackFailure = Some "Timeout" }
-            let model, _, _ =
-                update (ReviewMarkSet (a.Id, Reviewed, Ok (outcome ReviewMarkUnchanged ReviewMarkNotSent))) (modelWith false [ a ])
-            Expect.equal (entriesOf model |> List.head).ReviewMarkWriteBackFailure (Some "Timeout") "Fehlschlag bleibt"
-
-        testCase "Erneut senden: Laden, dann Erfolg leert den Hinweis, ein neuer Fehler ersetzt den Grund" <| fun () ->
-            let a = { entryView 1 false with ReviewMarkWriteBackFailure = Some "alt" }
-            let start, _, _ = update (StartRetryReviewMark a.Id) (modelWith false [ a ])
-            Expect.equal (start.ReviewMarkRows |> Map.tryFind a.Id) (Some ReviewMarkSending) "sendet"
-            let failed, _, _ = update (ReviewMarkRetried (a.Id, Ok (ReviewMarkSendFailed "neu"))) start
-            Expect.equal (entriesOf failed |> List.head).ReviewMarkWriteBackFailure (Some "neu") "neuer Grund"
-            let sent, _, _ = update (ReviewMarkRetried (a.Id, Ok ReviewMarkSent)) failed
-            Expect.isNone (entriesOf sent |> List.head).ReviewMarkWriteBackFailure "Hinweis weg"
-            Expect.isFalse (sent.ReviewMarkRows |> Map.containsKey a.Id) "Zeilenzustand zurückgesetzt"
+            Expect.equal
+                (hint |> Option.map (fun h -> h.Title, h.Reason))
+                (Some ("Prüfvermerk nicht gesetzt", "Die Buchung ist in YNAB gelöscht"))
+                "Hinweis nennt Titel und Fehler"
     ]
 
 [<Tests>]
@@ -149,16 +118,7 @@ let reviewMarkViewTests =
             Expect.equal (toReview.Label, toReview.Target) ("Geprüft", Reviewed) "Zeile zu prüfen"
             Expect.equal (reviewed.Label, reviewed.Target) ("Ungeprüft", Unreviewed) "geprüfte Zeile"
 
-        testCase "Zeile mit Fehlschlag zeigt den Hinweis mit Grund und Erneut senden" <| fun () ->
-            let e = { entryView 1 false with ReviewMarkWriteBackFailure = Some "Keine Verbindung zu YNAB" }
-            match reviewMarkHintFor None e with
-            | Some hint ->
-                Expect.equal hint.Title "Prüfvermerk nicht in YNAB" "Titel"
-                Expect.equal hint.Reason "Keine Verbindung zu YNAB" "Grund"
-                Expect.equal hint.RetryLabel (Some "Erneut senden") "Schaltfläche"
-            | None -> failtest "Hinweis erwartet"
-
-        testCase "Zeile ohne Fehlschlag zeigt keinen Hinweis" <| fun () ->
+        testCase "Zeile ohne gescheiterten Befehl zeigt keinen Hinweis" <| fun () ->
             Expect.isNone (reviewMarkHintFor None (entryView 1 true)) "kein Hinweis"
     ]
 
@@ -300,16 +260,6 @@ let swipeReviewedTests =
             let unchanged = { swipeOutcome uncleared with Change = ReviewMarkUnchanged; WriteBack = ReviewMarkNotSent }
             let _, _, external = update (SwipeReviewedDone (e.Id, None, Ok unchanged)) (modelWith false [ e ])
             Expect.equal external NoOp "NoChange"
-
-        testCase "Fehlschlag beim Zurückschreiben: Toast nennt 'Prüfvermerk nicht in YNAB' mit Grund, Zeile trägt den Hinweis" <| fun () ->
-            let e = entryView 1 true
-            let failed = { swipeOutcome uncleared with WriteBack = ReviewMarkSendFailed "Keine Verbindung zu YNAB" }
-            let model, _, external = update (SwipeReviewedDone (e.Id, None, Ok failed)) (modelWith true [ e ])
-            Expect.equal
-                external
-                (PostFeedback { Tone = FeedbackWarning; Action = "Geprüft, nicht in YNAB"; Detail = Some "Keine Verbindung zu YNAB"; Act = None })
-                "gelbe Meldung (ledger-gwr9j)"
-            Expect.equal (entriesOf model |> List.head).ReviewMarkWriteBackFailure (Some "Keine Verbindung zu YNAB") "Hinweis an der Zeile"
 
         testCase "Mit aktivem Chip verschwindet die Zeile nach dem Wisch, nach Rückgängig kommt sie zurück, Zähler stimmt" <| fun () ->
             let a, b, c = entryView 1 true, entryView 2 true, entryView 3 true

@@ -35,16 +35,9 @@ let private entryOf (n: int) (payee: string option) : LedgerEntryView =
       Flag = NoFlag
       IsTransfer = false
       TransferAccountId = None
-      ReviewMarkWriteBackFailure = None
-      CategorizationWriteBackFailure = None
-      FlagWriteBackFailure = None
-      MemoWriteBackFailure = None
-      AmountWriteBackFailure = None
       AmountLockReason = None
-      PayeeWriteBackFailure = None
-      LinkedToYnab = true
-      AwaitsYnab = false
-      PushToYnabFailure = None; SplitLocks = None; ExternalLinks = []
+      SplitLocks = None
+      ExternalLinks = []
       PossibleDuplicate = None; CategoryFromOrderId = false; ReplacedCounterpartDate = None }
 
 let private rewe = entryOf 1 (Some "Rewe")

@@ -256,18 +256,6 @@ let importKeyTests =
                 Expect.stringStarts key "ING:" "Präfix"
                 Expect.all (key.Substring 4) (fun c -> Char.IsDigit c || (c >= 'a' && c <= 'f')) "Hex klein"
 
-        // ADR 0102 Punkt 4 und AC 6 der Task sagen „ab :r10 kürzt es“. Gerechnet passt `:r10` mit 4 Zeichen
-        // noch in 36 (32 + 4); `replacementImportId` kürzt einen ING-Schlüssel erst ab `:r100`. Der Test hält
-        // das tatsächliche Verhalten fest.
-        testCase "Der Ersatz eines ING-Schlüssels hängt :r1 bis :r99 ungekürzt an und kürzt ab :r100" <| fun () ->
-            let key = keysOf (readFixture "ein-teil.xml") |> List.head
-            let replacement = Ledger.CommandHandlers.replacementImportId
-            Expect.equal (replacement (Some key)) (Some(key + ":r1")) ":r1 ungekürzt"
-            Expect.equal (replacement (Some(key + ":r8"))) (Some(key + ":r9")) ":r9 ungekürzt"
-            Expect.equal (replacement (Some(key + ":r9"))) (Some(key + ":r10")) ":r10 passt noch ungekürzt"
-            Expect.equal (replacement (Some(key + ":r98"))) (Some(key + ":r99")) ":r99 ungekürzt"
-            Expect.equal (replacement (Some(key + ":r99"))) (Some(key.Substring(0, 31) + ":r100")) ":r100 kürzt den Stamm"
-
         testCase "Normalisierung: NFD-Umlaute, mehrfacher und äußerer Leerraum ergeben denselben Schlüssel wie NFC einfach" <| fun () ->
             let plain = { sampleEntry with CounterpartyName = "Bäckerei Größe"; RemittanceInfo = "Brötchen für Café" }
             let messy = {

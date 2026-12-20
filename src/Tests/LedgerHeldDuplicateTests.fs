@@ -3,9 +3,8 @@ module LedgerHeldDuplicateTests
 // Eine Buchung wartet als unsicheres Duplikat (banking-import-d0fey, ADR 0093 Punkt 3, 5 und 6).
 //
 //  * reine Domäne: Codec, `apply`, Replay, die Entscheidung über eine schon bekannte Buchung;
-//  * Lesen gegen In-Memory-SQLite: Kontostand, Kategorie-Aktivität, Buchung nicht in YNAB, Zu prüfen;
-//  * jeder schreibende Befehl lehnt sie ab, Sammelbefehle überspringen sie. Die Ports scheitern laut,
-//    wenn ein Befehl trotzdem YNAB ruft.
+//  * Lesen gegen In-Memory-SQLite: Kontostand, Kategorie-Aktivität, Zu prüfen;
+//  * jeder schreibende Befehl lehnt sie ab, Sammelbefehle überspringen sie.
 
 open System
 
@@ -67,20 +66,6 @@ let private seedHeldIn (category: CategoryRef) : LedgerAccountId * EntryId =
 let private seedHeld () = seedHeldIn category
 
 let private eventCount (entryId: EntryId) = loadEventsForEntry entryId |> run |> List.length
-
-/// Ein Port, der nie gerufen werden darf.
-let private noYnab (name: string) : 'a = failtest $"{name}: kein YNAB-Aufruf für eine wartende Buchung"
-
-let private splitTools : SplitWriteTools =
-    { IsTrackingAccount = fun _ -> noYnab "IsTrackingAccount"
-      PutCategory = fun _ _ -> noYnab "PutCategory"
-      PutSplits = fun _ _ -> noYnab "PutSplits"
-      Delete = fun _ -> noYnab "Delete"
-      Create = fun _ -> noYnab "Create"  }
-
-let private transferTools : TransferWriteTools =
-    { Push = fun _ _ -> noYnab "TransferPush"
-      FetchPayees = fun () -> noYnab "Payees" }
 
 [<Tests>]
 let domainTests =
@@ -147,7 +132,7 @@ let readTests =
     // (`TestGroups.InMemoryDb`).
     testSequencedGroup TestGroups.InMemoryDb <| testList "Wartende Buchung: Lesen" [
 
-        testCase "sie zählt im Kontostand, in der Aktivität ihrer Kategorie und in Zu prüfen, nicht in Buchung nicht in YNAB" <| fun () ->
+        testCase "sie zählt im Kontostand, in der Aktivität ihrer Kategorie und in Zu prüfen" <| fun () ->
             let own = { CategoryId = YnabCategoryId (Guid.NewGuid()); CategoryName = "Eigene" }
             let account, entryId = seedHeldIn own
             let (LedgerAccountId accountGuid) = account
@@ -163,10 +148,8 @@ let readTests =
             let activity =
                 Ledger.QueryHandlers.getCategoryMonthlyActivity own.CategoryId [ DateTime(2026, 11, 1) ] |> run
             Expect.equal activity [ DateTime(2026, 11, 1), eur -50m ] "Aktivität der Kategorie"
-            let notInYnab = Ledger.QueryHandlers.getEntriesNotInYnab true |> run
-            Expect.isFalse (notInYnab |> List.exists (fun e -> e.EntryId = entryGuid)) "nicht unter Buchung nicht in YNAB"
             Expect.equal (countNeedsReviewEntries (Some account) |> run) 1 "zu prüfen"
-            let view = Ledger.QueryHandlers.getLedgerEntry true false entryGuid |> run |> Option.get
+            let view = Ledger.QueryHandlers.getLedgerEntry entryGuid |> run |> Option.get
             Expect.equal
                 view.PossibleDuplicate
                 (Some { Reason = heldPayload.Reason
@@ -179,41 +162,21 @@ let readTests =
     ]
 
 /// Jeder schreibende Befehl mit einer wartenden Buchung: Fehler mit dem Satz aus ADR 0093 Punkt 6, kein
-/// Ereignis, kein YNAB-Aufruf (die Ports scheitern sonst laut).
+/// Ereignis.
 let private commands : (string * (EntryId -> Async<Result<unit, string>>)) list =
     let ignoreOk (work: Async<Result<'T, string>>) = async { let! r = work in return r |> Result.map ignore }
-    [ "setReviewMark", fun id -> setReviewMark at (Some (fun _ _ _ -> noYnab "ReviewMarkPush")) id Reviewed |> ignoreOk
-      "setEntryCategory", fun id -> setEntryCategory at (Some (fun _ _ -> noYnab "CategoryPush")) (Some transferTools) id None |> ignoreOk
-      "setEntrySplits", fun id -> setEntrySplits at (Some splitTools) id [] |> ignoreOk
-      "setEntryTransfer", fun id -> setEntryTransfer at (Some transferTools) id (YnabAccountId (Guid.NewGuid())) |> ignoreOk
-      "setLenaFlag", fun id -> setLenaFlag at (Some (fun _ _ -> noYnab "FlagPush")) (Some "purple") id AssignLena |> ignoreOk
-      "setEntryMemo", fun id -> setEntryMemo at (Some (fun _ _ -> noYnab "MemoPush")) id "neu" |> ignoreOk
-      "setEntryAmount", fun id -> setEntryAmount at (Some (fun _ _ -> noYnab "AmountPush")) (Some (fun _ -> noYnab "IsTrackingAccount")) id -40m |> ignoreOk
-      "deleteEntry", fun id -> deleteEntry at (Some (fun _ -> noYnab "Delete")) id |> ignoreOk
-      "retryPushToYnab", fun id -> retryPushToYnab at (fun _ -> noYnab "EntryPush") id |> ignoreOk
-      "retryReviewMarkWriteBack", fun id -> retryReviewMarkWriteBack at (Some (fun _ _ _ -> noYnab "ReviewMarkPush")) id |> ignoreOk
-      "retryCategorizationWriteBack", fun id -> retryCategorizationWriteBack at (Some (fun _ _ -> noYnab "CategoryPush")) id |> ignoreOk
-      "retryCategorizationOrSplitWriteBack", fun id ->
-          retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> noYnab "CategoryPush")) (Some splitTools) (Some transferTools) id |> ignoreOk
-      "retryFlagWriteBack", fun id -> retryFlagWriteBack at (Some (fun _ _ -> noYnab "FlagPush")) id |> ignoreOk
-      "retryMemoWriteBack", fun id -> retryMemoWriteBack at (Some (fun _ _ -> noYnab "MemoPush")) id |> ignoreOk
-      "retryAmountWriteBack", fun id -> retryAmountWriteBack at (Some (fun _ _ -> noYnab "AmountPush")) (Some splitTools) id |> ignoreOk
+    [ "setReviewMark", fun id -> setReviewMark at id Reviewed |> ignoreOk
+      "setEntryCategory", fun id -> setEntryCategory at id None |> ignoreOk
+      // ledger-h5d2n: Split und Übertrag, die wartende Buchung geht vor.
+      "setEntrySplits", fun id -> setEntrySplits at id [] |> ignoreOk
+      "setEntrySplitsWithAmount", fun id -> setEntrySplitsWithAmount at id [] -40m |> ignoreOk
+      "setEntryTransfer", fun id -> setEntryTransfer at id (YnabAccountId (Guid.NewGuid())) |> ignoreOk
+      "setLenaFlag", fun id -> setLenaFlag at (Some "purple") id AssignLena |> ignoreOk
+      "setEntryMemo", fun id -> setEntryMemo at id "neu" |> ignoreOk
+      "setEntryAmount", fun id -> setEntryAmount at id -40m |> ignoreOk
+      "deleteEntry", fun id -> deleteEntry at id |> ignoreOk
       // ledger-fxt09 (Payee ändern): ADR 0093 Punkt 6 nennt den Payee ausdrücklich.
-      "setEntryPayee", fun id -> setEntryPayee at (Some (fun _ _ -> noYnab "PayeePush")) id (Some "Neuer Payee") |> ignoreOk
-      "retryPayeeWriteBack", fun id -> retryPayeeWriteBack at (Some (fun _ _ -> noYnab "PayeePush")) id |> ignoreOk
-      // Review ledger-p4n7c: auch ohne YNAB-Ziel geht die Ablehnung einer wartenden Buchung vor „ohne Ziel“.
-      "retryReviewMarkWriteBack ohne YNAB-Ziel", fun id -> retryReviewMarkWriteBack at None id |> ignoreOk
-      "retryCategorizationOrSplitWriteBack ohne YNAB-Ziel", fun id ->
-          retryCategorizationOrSplitWriteBack at None None None id |> ignoreOk
-      "retryFlagWriteBack ohne YNAB-Ziel", fun id -> retryFlagWriteBack at None id |> ignoreOk
-      "retryMemoWriteBack ohne YNAB-Ziel", fun id -> retryMemoWriteBack at None id |> ignoreOk
-      "retryAmountWriteBack ohne YNAB-Ziel", fun id -> retryAmountWriteBack at None None id |> ignoreOk
-      // ledger-h5d2n: Split und Übertrag ohne YNAB-Ziel, die wartende Buchung geht vor „ohne Ziel“.
-      "setEntrySplits ohne YNAB-Ziel", fun id -> setEntrySplits at None id [] |> ignoreOk
-      "setEntrySplitsWithAmount ohne YNAB-Ziel", fun id -> setEntrySplitsWithAmount at None id [] -40m |> ignoreOk
-      "setEntryTransfer ohne YNAB-Ziel", fun id -> setEntryTransfer at None id (YnabAccountId (Guid.NewGuid())) |> ignoreOk
-      "setEntryCategory ohne YNAB-Ziel", fun id -> setEntryCategory at None None id None |> ignoreOk
-      "retryPayeeWriteBack ohne YNAB-Ziel", fun id -> retryPayeeWriteBack at None id |> ignoreOk ]
+      "setEntryPayee", fun id -> setEntryPayee at id (Some "Neuer Payee") |> ignoreOk ]
 
 [<Tests>]
 let commandTests =
@@ -237,7 +200,7 @@ let batchTests =
         testCase "setReviewMarkBatch zählt sie als vielleicht doppelt" <| fun () ->
             let _, entryId = seedHeld ()
             let (EntryId id) = entryId
-            match setReviewMarkBatch at (Some (fun _ -> noYnab "ReviewMarkBatchPush")) (BatchPicked [ id ]) |> run with
+            match setReviewMarkBatch at (BatchPicked [ id ]) |> run with
             | Ok outcome ->
                 Expect.equal (outcome.HeldCount, outcome.FailedCount, outcome.Changed) (1, 0, []) "eigener Grund"
             | Error e -> failtest e
@@ -246,7 +209,7 @@ let batchTests =
         testCase "setEntryCategoryBatch überspringt sie als vielleicht doppelt" <| fun () ->
             let _, entryId = seedHeld ()
             let (EntryId id) = entryId
-            match setEntryCategoryBatch at (Some (fun _ -> noYnab "CategoryBatchPush")) (BatchPicked [ id ]) None |> run with
+            match setEntryCategoryBatch at (BatchPicked [ id ]) None |> run with
             | Ok outcome -> Expect.equal (outcome.Skipped, outcome.Changed) ([ SkipPossibleDuplicate ], []) "eigener Grund"
             | Error e -> failtest e
             Expect.equal (eventCount entryId) 3 "kein Ereignis"
@@ -254,7 +217,7 @@ let batchTests =
         testCase "setLenaFlagBatch zählt sie als vielleicht doppelt" <| fun () ->
             let _, entryId = seedHeld ()
             let (EntryId id) = entryId
-            match setLenaFlagBatch at (Some (fun _ -> noYnab "FlagBatchPush")) (Some "purple") (BatchPicked [ id ]) AssignLena |> run with
+            match setLenaFlagBatch at (Some "purple") (BatchPicked [ id ]) AssignLena |> run with
             | Ok outcome -> Expect.equal (outcome.HeldCount, outcome.FailedCount, outcome.Changed) (1, 0, []) "eigener Grund"
             | Error e -> failtest e
             Expect.equal (eventCount entryId) 3 "kein Ereignis"

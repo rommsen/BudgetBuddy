@@ -23,7 +23,6 @@ open Ledger.Domain
 open Ledger.Persistence
 open Ledger.CommandHandlers
 open CounterpartTakeoverFixture
-open WithoutYnabFixture
 
 let private run (work: Async<'T>) = Async.RunSynchronously work
 let private eur (amount: decimal) : Money = { Amount = amount; Currency = "EUR" }
@@ -162,7 +161,7 @@ let private descriptions (entryId: EntryId) : string list =
 
 let private viewOf (entryId: EntryId) : LedgerEntryView =
     let (EntryId g) = entryId
-    Ledger.QueryHandlers.getLedgerEntry false true g |> run |> Option.get
+    Ledger.QueryHandlers.getLedgerEntry g |> run |> Option.get
 
 [<Tests>]
 let handlerTests =
@@ -226,8 +225,8 @@ let handlerTests =
         testCase "Rückgängig nach einer Änderung am Umsatz oder an der Partnerseite lehnt ohne Ereignis ab" <| fun () ->
             for changeImport in [ true; false ] do
                 let s = scene ()
-                if changeImport then setEntryMemo at None s.Imported "anders" |> run |> ignore
-                else setEntryMemo at None s.Pair.Partner "anders" |> run |> ignore
+                if changeImport then setEntryMemo at s.Imported "anders" |> run |> ignore
+                else setEntryMemo at s.Pair.Partner "anders" |> run |> ignore
                 let before = eventTypesOf s.Imported, eventTypesOf s.Pair.Counterpart, eventTypesOf s.Pair.Partner
                 Expect.equal (revokeCounterpartTakeover at s.Imported |> run) (Error counterpartTakeoverChangedText) $"abgelehnt (Import geändert: {changeImport})"
                 Expect.equal (eventTypesOf s.Imported, eventTypesOf s.Pair.Counterpart, eventTypesOf s.Pair.Partner) before "kein Ereignis"
@@ -237,47 +236,43 @@ let handlerTests =
             Expect.equal (revokeCounterpartTakeover at s.Pair.Partner |> run) (Error counterpartTakeoverMissingText) "nichts ersetzt"
 
         testCase "Aufheben am Import löst die Verbindung: die ING-Seite lebt, ist kein Übertrag und trägt ihren Payee" <| fun () ->
-            withWithoutYnab (fun () ->
-                let s = scene ()
-                Expect.isOk (setEntryCategory at None None s.Imported None |> run) "aufgehoben"
-                let import, partner = entryOf s.Imported, entryOf s.Pair.Partner
-                Expect.isNone partner.Removal "andere Seite lebt"
-                Expect.equal (partner.TransferEntryId, partner.TransferAccountId) (None, None) "andere Seite kein Übertrag"
-                Expect.equal partner.Payee (Some "Max Beispiel") "andere Seite mit ihrem Payee"
-                Expect.equal (eventTypesOf s.Pair.Partner |> List.last) "TransferCounterpartUnlinkedInBb" "gelöst"
-                Expect.equal (import.TransferEntryId, import.Payee) (None, Some "Max Beispiel") "handelnde Seite normal")
+            let s = scene ()
+            Expect.isOk (setEntryCategory at s.Imported None |> run) "aufgehoben"
+            let import, partner = entryOf s.Imported, entryOf s.Pair.Partner
+            Expect.isNone partner.Removal "andere Seite lebt"
+            Expect.equal (partner.TransferEntryId, partner.TransferAccountId) (None, None) "andere Seite kein Übertrag"
+            Expect.equal partner.Payee (Some "Max Beispiel") "andere Seite mit ihrem Payee"
+            Expect.equal (eventTypesOf s.Pair.Partner |> List.last) "TransferCounterpartUnlinkedInBb" "gelöst"
+            Expect.equal (import.TransferEntryId, import.Payee) (None, Some "Max Beispiel") "handelnde Seite normal"
 
         testCase "Aufheben an der ING-Seite löst die Verbindung: der Import lebt, ist kein Übertrag, die ING-Seite hat die Kategorie" <| fun () ->
-            withWithoutYnab (fun () ->
-                let s = scene ()
-                let category : CategoryRef =
-                    { CategoryId = YnabCategoryId (Guid.Parse "0195c000-0000-7000-8000-00000000b9a2"); CategoryName = "Umbuchung xbgv2" }
-                upsertCategories [ { Id = category.CategoryId; Name = category.CategoryName; GroupName = "Alltag"; Available = None; Hidden = false } ] |> run
-                Expect.isOk (setEntryCategory at None None s.Pair.Partner (Some category.CategoryId) |> run) "aufgehoben"
-                let import, partner = entryOf s.Imported, entryOf s.Pair.Partner
-                Expect.equal partner.Category (Some category) "handelnde Seite mit der gewählten Kategorie"
-                Expect.isNone import.Removal "Import lebt"
-                Expect.equal (import.TransferEntryId, import.TransferAccountId, import.Payee) (None, None, Some "Max Beispiel") "Import normal mit Payee"
-                Expect.equal (balanceOf s.Comdirect) 100m "Comdirect-Konto unverändert")
+            let s = scene ()
+            let category : CategoryRef =
+                { CategoryId = YnabCategoryId (Guid.Parse "0195c000-0000-7000-8000-00000000b9a2"); CategoryName = "Umbuchung xbgv2" }
+            upsertCategories [ { Id = category.CategoryId; Name = category.CategoryName; GroupName = "Alltag"; Available = None; Hidden = false } ] |> run
+            Expect.isOk (setEntryCategory at s.Pair.Partner (Some category.CategoryId) |> run) "aufgehoben"
+            let import, partner = entryOf s.Imported, entryOf s.Pair.Partner
+            Expect.equal partner.Category (Some category) "handelnde Seite mit der gewählten Kategorie"
+            Expect.isNone import.Removal "Import lebt"
+            Expect.equal (import.TransferEntryId, import.TransferAccountId, import.Payee) (None, None, Some "Max Beispiel") "Import normal mit Payee"
+            Expect.equal (balanceOf s.Comdirect) 100m "Comdirect-Konto unverändert"
 
         // Review ledger-xbgv2: fehlte das eigene Konto, stand in der Historie der anderen Seite „Konto“.
         testCase "Aufheben am Import ohne sein Konto im Kassenbuch lehnt mit festem Satz ab, ohne Ereignis" <| fun () ->
-            withWithoutYnab (fun () ->
-                let s = sceneWith false |> fst
-                let before = eventTypesOf s.Imported, eventTypesOf s.Pair.Partner
-                Expect.equal
-                    (setEntryCategory at None None s.Imported None |> run |> Result.map ignore)
-                    (Error transferUnlinkAccountUnknownText)
-                    "abgelehnt"
-                Expect.equal (eventTypesOf s.Imported, eventTypesOf s.Pair.Partner) before "kein Ereignis")
+            let s = sceneWith false |> fst
+            let before = eventTypesOf s.Imported, eventTypesOf s.Pair.Partner
+            Expect.equal
+                (setEntryCategory at s.Imported None |> run |> Result.map ignore)
+                (Error transferUnlinkAccountUnknownText)
+                "abgelehnt"
+            Expect.equal (eventTypesOf s.Imported, eventTypesOf s.Pair.Partner) before "kein Ereignis"
 
         testCase "Ziel wechseln an einer Seite, deren andere Seite ein Bankimport ist, lehnt weiter ab" <| fun () ->
-            withWithoutYnab (fun () ->
-                let s = scene ()
-                let third = LedgerAccountId (Guid.NewGuid())
-                let thirdYnab = YnabAccountId (Guid.NewGuid())
-                saveAccount third thirdYnab $"Tagesgeld {Guid.NewGuid():N}"
-                Expect.equal (setEntryTransfer at None s.Imported thirdYnab |> run |> Result.map ignore) (Error transferPartnerBankImportReason) "R1")
+            let s = scene ()
+            let third = LedgerAccountId (Guid.NewGuid())
+            let thirdYnab = YnabAccountId (Guid.NewGuid())
+            saveAccount third thirdYnab $"Tagesgeld {Guid.NewGuid():N}"
+            Expect.equal (setEntryTransfer at s.Imported thirdYnab |> run |> Result.map ignore) (Error transferPartnerBankImportReason) "R1"
 
         testCase "Historie: Übernehmen, Wegnehmen, Rückgängig und Lösen mit festen Sätzen" <| fun () ->
             let s = scene ()
@@ -287,10 +282,9 @@ let handlerTests =
             let revoked = "In BB zurückgenommen: der Import der Bank ersetzt die Gegenbuchung nicht mehr"
             Expect.contains (descriptions s.Imported) revoked "Rückgängig am Import"
             Expect.contains (descriptions s.Pair.Counterpart) revoked "Rückgängig an der Gegenbuchung"
-            withWithoutYnab (fun () ->
-                let t = scene ()
-                setEntryCategory at None None t.Imported None |> run |> ignore
-                Expect.contains (descriptions t.Pair.Partner) $"In BB gelöst: der Übertrag mit {t.ComdirectName} ist aufgehoben" "nach dem Lösen")
+            let t = scene ()
+            setEntryCategory at t.Imported None |> run |> ignore
+            Expect.contains (descriptions t.Pair.Partner) $"In BB gelöst: der Übertrag mit {t.ComdirectName} ist aufgehoben" "nach dem Lösen"
     ]
 
 // ============================================
@@ -314,14 +308,14 @@ let readerTests =
         let readers : (string * (LedgerAccountId -> EntryId -> LedgerEntryView option)) list =
             [ "getLedgerEntriesPage",
               fun account (EntryId id) ->
-                  (Ledger.QueryHandlers.getLedgerEntriesPage false true (pageQueryOn account) |> run).Entries
+                  (Ledger.QueryHandlers.getLedgerEntriesPage (pageQueryOn account) |> run).Entries
                   |> List.tryFind (fun e -> e.Id = id)
-              "getLedgerEntry", fun _ (EntryId id) -> Ledger.QueryHandlers.getLedgerEntry false true id |> run
+              "getLedgerEntry", fun _ (EntryId id) -> Ledger.QueryHandlers.getLedgerEntry id |> run
               "getLedgerEntriesForAccount",
               fun (LedgerAccountId account) (EntryId id) ->
-                  Ledger.QueryHandlers.getLedgerEntriesForAccount false true account |> run |> List.tryFind (fun e -> e.Id = id)
+                  Ledger.QueryHandlers.getLedgerEntriesForAccount account |> run |> List.tryFind (fun e -> e.Id = id)
               "getReviewQueue",
-              fun _ (EntryId id) -> Ledger.QueryHandlers.getReviewQueue false true |> run |> List.tryFind (fun e -> e.Id = id) ]
+              fun _ (EntryId id) -> Ledger.QueryHandlers.getReviewQueue () |> run |> List.tryFind (fun e -> e.Id = id) ]
         for name, read in readers ->
             testCase $"{name}: der Tag steht am Import, solange Rückgängig frei ist, nach einer Änderung an einer der Seiten nicht mehr" <| fun () ->
                 initializeLedgerSchema ()
@@ -334,6 +328,6 @@ let readerTests =
                 |> Option.iter (fun v -> Expect.isNone v.ReplacedCounterpartDate "an der Partnerseite nicht")
                 for changeImport in [ true; false ] do
                     let t = scene ()
-                    setEntryMemo at None (if changeImport then t.Imported else t.Pair.Partner) "geändert" |> run |> ignore
+                    setEntryMemo at (if changeImport then t.Imported else t.Pair.Partner) "geändert" |> run |> ignore
                     Expect.isNone (importView t).ReplacedCounterpartDate $"nach der Änderung nicht mehr (Import geändert: {changeImport})"
     ]

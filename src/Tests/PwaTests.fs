@@ -77,16 +77,7 @@ let private anEntry : Shared.Domain.LedgerEntryView = {
     TransferAccountId = None
     Reconciled = false
     SplitCategoryGroupNames = Map.empty
-    ReviewMarkWriteBackFailure = None
-    CategorizationWriteBackFailure = None
-    FlagWriteBackFailure = None
-    MemoWriteBackFailure = None
-    AmountWriteBackFailure = None
     AmountLockReason = None
-    PayeeWriteBackFailure = None
-    LinkedToYnab = false
-    AwaitsYnab = true
-    PushToYnabFailure = None
     SplitLocks = None
     ExternalLinks = []
     PossibleDuplicate = None; CategoryFromOrderId = false; ReplacedCounterpartDate = None

@@ -346,25 +346,16 @@ let saveLenaFlagColorWith
 // Buchung im Kassenbuch erfassen (ledger-at63w)
 // ============================================
 
-/// Die Umgebung von "Neue Buchung" und "Rückgängig": Einstellungen, die YNAB-Aufrufe
-/// (Kategorien als Rückfall, Einzel-Post, Löschen) und die Id der neuen Buchung. Tests setzen hier Fälschungen ein, damit kein Fall YNAB erreicht. Konto und
-/// Übertrags-Ziel kommen aus `ledger_accounts` (ledger-a7k4t); YNABs Payee-Liste nur als Rückfall für ein Ziel ohne
-/// gespeicherte Übertrags-Payee.
+/// Die Umgebung von "Neue Buchung" und "Rückgängig": Einstellungen und die Id der neuen Buchung. Konto und
+/// Übertrags-Ziel kommen aus `ledger_accounts` (ledger-a7k4t).
 type LedgerBookingPorts = {
     Setting: string -> Async<string option>
-    LoadYnabCategories: string -> YnabBudgetId -> Async<YnabResult<YnabCategory list>>
-    LoadYnabPayees: string -> YnabBudgetId -> Async<YnabResult<YnabPayee list>>
-    /// Der Einzel-Post ohne `import_id` (ledger-ay81j, in BB erfasst): Übertrags-Payee, Token,
-    /// Budget, Konto, Request.
-    Push: string option -> string -> YnabBudgetId -> YnabAccountId -> ManualTransactionRequest -> Async<YnabResult<string>>
-    Delete: string -> YnabBudgetId -> string -> Async<YnabResult<unit>>
     NewEntryId: unit -> Ledger.Events.EntryId
 }
 
-/// "Neue Buchung" nach der Prüfung an der API-Grenze (`Validation.validateLedgerBooking`, alle
-/// Fehler gesammelt): das YNAB-Ziel (`YnabTarget.readWith`), dann `Ledger.CommandHandlers.addLedgerBooking` mit der
-/// Kategorie-Auflösung aus den gespiegelten Stammdaten (YNAB nur als Rückfall, `resolveCategoryRefWith`). Ohne Ziel
-/// (ADR 0112 Punkt 3, ledger-t8k2h) bekommt der Befehl keine YNAB-Werkzeuge und schreibt nur in BB.
+/// "Neue Buchung" nach der Prüfung an der API-Grenze (`Validation.validateLedgerBooking`, alle Fehler gesammelt), dann
+/// `Ledger.CommandHandlers.addLedgerBooking` mit der Kategorie-Auflösung aus BBs Kategorienliste
+/// (`resolveCategoryRefWith`). Schreibt nur in BB (ADR 0119).
 let addLedgerBookingWith
     (ports: LedgerBookingPorts)
     (today: DateTime)
@@ -376,113 +367,53 @@ let addLedgerBookingWith
         // Die Sätze stehen über „Buchung anlegen“, durch ein Leerzeichen getrennt wie bei `setEntrySplitsWithAmount`.
         | Error errors -> return Error (String.concat " " errors)
         | Ok valid ->
-            let! target = YnabTarget.readWith ports.Setting
-            let ynab (withTarget: string -> YnabBudgetId -> 'a) : 'a option =
-                target |> Option.map (fun t -> withTarget t.Token t.Budget)
             let tools : Ledger.CommandHandlers.LedgerBookingTools = {
                 LedgerAccounts = Ledger.Persistence.loadAccounts
                 ImportAccount = fun () -> Ledger.QueryHandlers.importYnabAccountWith ports.Setting
-                TransferAccounts = Ledger.CommandHandlers.loadTransferAccounts
-                FetchPayees = ynab (fun token budget () -> ports.LoadYnabPayees token budget)
-                ResolveCategory =
-                    Ledger.QueryHandlers.resolveCategoryRefWith
-                        Ledger.Persistence.loadCategoryNames
-                        (ynab (fun token budget () -> ports.LoadYnabCategories token budget))
-                Push =
-                    ynab (fun token budget account transferPayee request ->
-                        ports.Push transferPayee token budget account request)
+                ResolveCategory = Ledger.QueryHandlers.resolveCategoryRefWith Ledger.Persistence.loadCategoryNames
             }
             return! Ledger.CommandHandlers.addLedgerBooking now (ports.NewEntryId ()) tools valid
     }
 
-/// "Rückgängig" nach dem Erfassen: `Ledger.CommandHandlers.discardCapturedBooking` mit dem
-/// YNAB-Löschen aus dem YNAB-Ziel (`YnabTarget.readWith`); ohne Ziel ohne YNAB (ledger-t8k2h).
-let discardCapturedBookingWith (ports: LedgerBookingPorts) (now: DateTime) (entryId: Guid) : Async<Result<unit, string>> =
+/// "Rückgängig" nach dem Erfassen: `Ledger.CommandHandlers.discardCapturedBooking`. Eine leere Buchungs-Id ist ein
+/// Fehler.
+let discardCapturedBookingWith (now: DateTime) (entryId: Guid) : Async<Result<unit, string>> =
     async {
         if entryId = Guid.Empty then
             return Error "Die Buchung fehlt."
         else
-            let! target = YnabTarget.readWith ports.Setting
             return!
                 Ledger.CommandHandlers.discardCapturedBooking
                     now
                     Ledger.Persistence.loadEntryOrigin
-                    (target |> Option.map (fun t -> ports.Delete t.Token t.Budget))
                     (Ledger.Events.EntryId entryId)
     }
 
-/// Die Umgebung von "Neue Buchung" und "Rückgängig" mit dem `HttpClient` des Einzel-Posts
-/// (ledger-ay81j): der Push geht ohne `import_id` und ohne Flag hinaus.
-let ledgerBookingPortsOn (http: System.Net.Http.HttpClient) : LedgerBookingPorts = {
+/// Die Umgebung des laufenden Servers für "Neue Buchung".
+let liveLedgerBookingPorts : LedgerBookingPorts = {
     Setting = Persistence.Settings.getSetting
-    LoadYnabCategories = YnabClient.getCategories
-    LoadYnabPayees = YnabClient.getPayees
-    Push = YnabClient.createTransactionOn http None None
-    Delete = YnabClient.deleteTransaction
     NewEntryId = Ledger.Events.newEntryId
 }
 
-/// Die Umgebung des laufenden Servers für "Neue Buchung" und "Rückgängig".
-let liveLedgerBookingPorts : LedgerBookingPorts = ledgerBookingPortsOn YnabClient.sharedHttpClient
-
-/// Die Ports von "Buchung löschen" und dessen "Rückgängig" (ledger-z6sya, ADR 0092): Settings,
-/// YNAB-DELETE und YNAB-POST der Neuanlage (Token, Budget, Anfrage).
-type EntryDeletionPorts = {
-    Setting: string -> Async<string option>
-    Delete: string -> YnabBudgetId -> string -> Async<YnabResult<unit>>
-    Create: string -> YnabBudgetId -> YnabClient.SplitReplacement -> Async<YnabResult<string>>
-}
-
-/// "Buchung löschen" im Detail: `Ledger.CommandHandlers.deleteEntry` mit dem YNAB-Löschen aus
-/// dem YNAB-Ziel (`YnabTarget.readWith`); ohne Ziel ohne YNAB (ledger-t8k2h). Eine leere Buchungs-Id ist ein
-/// Fehler ohne Aufruf.
-let deleteEntryWith (ports: EntryDeletionPorts) (now: DateTime) (entryId: Guid) : Async<Result<unit, string>> =
+/// "Buchung löschen" im Detail: `Ledger.CommandHandlers.deleteEntry` (ledger-z6sya, ADR 0092). Eine leere Buchungs-Id ist
+/// ein Fehler.
+let deleteEntryWith (now: DateTime) (entryId: Guid) : Async<Result<unit, string>> =
     async {
         if entryId = Guid.Empty then
             return Error "Die Buchung fehlt."
         else
-            let! target = YnabTarget.readWith ports.Setting
-            return!
-                Ledger.CommandHandlers.deleteEntry
-                    now
-                    (target |> Option.map (fun t -> ports.Delete t.Token t.Budget))
-                    (Ledger.Events.EntryId entryId)
+            return! Ledger.CommandHandlers.deleteEntry now (Ledger.Events.EntryId entryId)
     }
 
-/// "Rückgängig" nach "Buchung löschen": `Ledger.CommandHandlers.restoreDeletedEntry` mit der
-/// Neuanlage in YNAB aus dem YNAB-Ziel (`YnabTarget.readWith`); ohne Ziel ohne YNAB (ledger-t8k2h). Eine leere
-/// Buchungs-Id ist ein Fehler.
-let restoreDeletedEntryWith (ports: EntryDeletionPorts) (now: DateTime) (entryId: Guid) : Async<Result<unit, string>> =
+/// "Rückgängig" nach "Buchung löschen": `Ledger.CommandHandlers.restoreDeletedEntry`. Eine leere Buchungs-Id ist ein
+/// Fehler.
+let restoreDeletedEntryWith (now: DateTime) (entryId: Guid) : Async<Result<unit, string>> =
     async {
         if entryId = Guid.Empty then
             return Error "Die Buchung fehlt."
         else
-            let! target = YnabTarget.readWith ports.Setting
-            return!
-                Ledger.CommandHandlers.restoreDeletedEntry
-                    now
-                    (target |> Option.map (fun t -> ports.Create t.Token t.Budget))
-                    (Ledger.Events.EntryId entryId)
+            return! Ledger.CommandHandlers.restoreDeletedEntry now (Ledger.Events.EntryId entryId)
     }
-
-/// Die Neuanlage in YNAB mit den Übertrags-Payees aus `ledger_accounts`; YNABs Payee-Liste nur als Rückfall
-/// (ledger-a7k4t, `YnabClient.transferPayeesWith`).
-let private createReplacementWithLedgerPayees
-    (token: string)
-    (budget: YnabBudgetId)
-    (replacement: YnabClient.SplitReplacement)
-    : Async<YnabResult<string>> =
-    async {
-        let! known = Ledger.CommandHandlers.loadKnownTransferPayees ()
-        return! YnabClient.createReplacement known token budget replacement
-    }
-
-/// Die Umgebung des laufenden Servers für "Buchung löschen" und dessen "Rückgängig".
-let liveEntryDeletionPorts : EntryDeletionPorts = {
-    Setting = Persistence.Settings.getSetting
-    Delete = YnabClient.deleteTransaction
-    Create = createReplacementWithLedgerPayees
-}
 
 // ============================================
 // Import-Ziel aus den Settings (ledger-bk3q8)
@@ -885,177 +816,14 @@ let syncApi : SyncApi = {
 // Ledger API (Kassenbuch)
 // ============================================
 
-/// Der Push nach YNAB, wenn ein YNAB-Ziel aktiv ist (`YnabTarget.readWith`, ADR 0112 Punkt 1): mit Ziel baut
-/// `connected` den Push aus Token und Budget, ohne Ziel `None`. Der Befehl schreibt dann nur in BB (ADR 0112 Punkt 3).
-let ynabPushWith
-    (setting: string -> Async<string option>)
-    (connected: string -> YnabBudgetId -> 'push)
-    : Async<'push option> =
-    async {
-        let! target = YnabTarget.readWith setting
-        return target |> Option.map (fun t -> connected t.Token t.Budget)
-    }
-
-/// Ist ein YNAB-Ziel aktiv (`YnabTarget.readWith`, ADR 0112 Punkt 1)? Die Lese-Endpoints des Kassenbuchs fragen es
-/// je Anfrage einmal: nur mit Ziel wartet eine nicht verknüpfte Buchung auf YNAB (Punkt 4, ledger-w3r9d).
-let private ynabTargetActive () : Async<bool> =
-    async {
-        let! target = YnabTarget.readWith Persistence.Settings.getSetting
-        return target.IsSome
-    }
-
-/// Der Push des Prüfvermerks (ADR 0050). Ohne YNAB-Ziel `None`, der Befehl schreibt dann nur in BB (ADR 0112).
-let private reviewMarkPush () : Async<Ledger.CommandHandlers.ReviewMarkPush option> =
-    ynabPushWith Persistence.Settings.getSetting (fun token budgetId -> YnabClient.updateReviewMark token budgetId)
-
-/// Der Push der Kategorie (ledger-k2rbn, ADR 0055), wie `reviewMarkPush`.
-let private categoryPush () : Async<Ledger.CommandHandlers.CategoryPush option> =
-    ynabPushWith Persistence.Settings.getSetting (fun token budgetId -> YnabClient.updateCategory token budgetId)
-
-/// Der Push des Flags (ledger-xfjcp, ADR 0056), wie `reviewMarkPush`. Sendet nur die Farbe.
-let private flagPush () : Async<Ledger.CommandHandlers.FlagPush option> =
-    ynabPushWith Persistence.Settings.getSetting (fun token budgetId -> YnabClient.updateFlag token budgetId)
-
-/// Der Push des Memos (ledger-fa1fp, ADR 0062), wie `reviewMarkPush`. Sendet nur `memo`.
-let private memoPush () : Async<Ledger.CommandHandlers.MemoPush option> =
-    ynabPushWith Persistence.Settings.getSetting (fun token budgetId -> YnabClient.updateMemo token budgetId)
-
-/// Der Push des Payees (ledger-fxt09), wie `reviewMarkPush`. Sendet nur `payee_id` (null) und `payee_name`.
-let private payeePush () : Async<Ledger.CommandHandlers.PayeePush option> =
-    ynabPushWith Persistence.Settings.getSetting (fun token budgetId -> YnabClient.updatePayee token budgetId)
-
-/// Der Push des Betrags (ledger-m7mye, ADR 0092), wie `reviewMarkPush`. Sendet nur `amount`.
-let private amountPush () : Async<Ledger.CommandHandlers.AmountPush option> =
-    ynabPushWith Persistence.Settings.getSetting (fun token budgetId -> YnabClient.updateAmount token budgetId)
-
-/// Der Sammel-Push des Flags (ledger-y54gr), wie `reviewMarkPush`.
-let private flagBatchPush () : Async<Ledger.CommandHandlers.FlagBatchPush option> =
-    ynabPushWith Persistence.Settings.getSetting (fun token budgetId -> YnabClient.updateFlagBatch token budgetId)
-
-/// Der Sammel-Push des Prüfvermerks (ledger-nhwrt), wie `reviewMarkPush`.
-let private reviewMarkBatchPush () : Async<Ledger.CommandHandlers.ReviewMarkBatchPush option> =
-    ynabPushWith Persistence.Settings.getSetting (fun token budgetId -> YnabClient.updateReviewMarkBatch token budgetId)
-
-/// Der Sammel-Push der Kategorie (ledger-w29y6), wie `reviewMarkPush`.
-let private categoryBatchPush () : Async<Ledger.CommandHandlers.CategoryBatchPush option> =
-    ynabPushWith Persistence.Settings.getSetting (fun token budgetId -> YnabClient.updateCategoryBatch token budgetId)
-
-/// Der YNAB-Aufruf des Einzel-Pushs: `import_id`, Flag-Farbe, Übertrags-Payee, Token, Budget,
-/// Konto, Request.
-type EntryPushCreate =
-    string option -> string option -> string option -> string -> YnabBudgetId -> YnabAccountId -> ManualTransactionRequest -> Async<YnabResult<string>>
-
-/// Der Einzel-Push einer nicht verknüpften Buchung (ledger-cks06) mit Token und
-/// Standard-Budget aus `setting`. Was hinausgeht, baut die reine Funktion
-/// `Ledger.CommandHandlers.planEntryPush` (ledger-bk3q8), geladen über `loadEntryPushPlan`
-/// samt Übertrags-Payee (ledger-at63w); hier werden nur Token, Budget und
-/// `create` angebunden. Fehlt die YNAB-Verknüpfung des Kontos, liefert der Push einen Fehler
-/// statt zu werfen.
-let entryPushOf (create: EntryPushCreate) (token: string) (budgetId: YnabBudgetId) : Ledger.CommandHandlers.EntryPush =
-    fun entry -> async {
-        match! Ledger.CommandHandlers.loadEntryPushPlan entry with
-        | Ok plan ->
-            return! create plan.ImportId plan.FlagColor plan.TransferPayeeId token budgetId plan.YnabAccountId plan.Request
-        // Der Satz der Push-Planung geht unverändert als Grund in `EntryPushToYnabFailed`.
-        | Error reason -> return Error (YnabError.RefusedByBb reason)
-    }
-
-/// Der Einzel-Push für „Erneut senden“ zum YNAB-Ziel (`YnabTarget.resolveWith`, `entryPushOf`). Ohne Ziel liefert der
-/// Push einen Fehler statt zu werfen, ohne YNAB-Aufruf: ohne Token `Unauthorized`, ohne Budget `BudgetNotFound`, ohne
-/// YNAB „BB läuft ohne YNAB.“ (ynab-sync-t62zr; `retryPushToYnabWith` fragt dann gar nicht).
-let entryPushFor (create: EntryPushCreate) (target: Result<YnabTarget.YnabTarget, YnabTarget.NoTarget>) : Ledger.CommandHandlers.EntryPush =
-    match target with
-    | Ok target -> entryPushOf create target.Token target.Budget
-    | Error YnabTarget.NoTarget.TokenMissing ->
-        fun _ -> async { return Error (YnabError.Unauthorized "No YNAB token configured") }
-    | Error YnabTarget.NoTarget.BudgetMissing ->
-        fun _ -> async { return Error (YnabError.BudgetNotFound "Kein Standard-Budget konfiguriert (Settings)") }
-    | Error YnabTarget.NoTarget.WithoutYnab ->
-        fun _ -> async { return Error (YnabError.RefusedByBb YnabTarget.WithoutYnabText) }
-
-/// „Ist neu“ an einer wartenden Buchung (ledger-r7h2w, ADR 0093 Punkt 4) mit dem Einzel-Push aus dem YNAB-Ziel
-/// (`ynabPushWith`, ADR 0112 Punkt 1): mit Ziel `entryPushOf` wie „Erneut senden“, ohne Ziel kein Push, der
-/// Befehl schreibt dann nur in BB (banking-import-m7b3z).
-let confirmEntryIsNewWith
-    (setting: string -> Async<string option>)
-    (create: EntryPushCreate)
-    (now: DateTime)
-    (entryId: Guid)
-    : Async<Result<PushToYnabWriteBack, string>> =
-    async {
-        let! push = ynabPushWith setting (entryPushOf create)
-        return! Ledger.CommandHandlers.confirmEntryIsNew now push (Ledger.Events.EntryId entryId)
-    }
-
-/// "Erneut senden" am Hinweis "Noch nicht in YNAB" mit dem Push des laufenden Servers. Das YNAB-Ziel wird je
-/// Aufruf einmal gelesen (`resolveTarget`) und entscheidet über beides: läuft BB ohne YNAB (ynab-sync-t62zr), antwortet
-/// es „BB läuft ohne YNAB.“ ohne Push und Ereignis; sonst baut `pushFor` den Push aus demselben Ergebnis (ohne
-/// Token oder Budget wie bisher ein Push, der mit Fehler endet).
-let retryPushToYnabWith
-    (resolveTarget: unit -> Async<Result<YnabTarget.YnabTarget, YnabTarget.NoTarget>>)
-    (pushFor: Result<YnabTarget.YnabTarget, YnabTarget.NoTarget> -> Ledger.CommandHandlers.EntryPush)
-    (entryId: Guid)
-    : Async<Result<PushToYnabWriteBack, string>> =
-    async {
-        match! resolveTarget () with
-        | Error YnabTarget.NoTarget.WithoutYnab -> return Error YnabTarget.WithoutYnabText
-        | target ->
-            return!
-                Ledger.CommandHandlers.retryPushToYnab
-                    DateTime.UtcNow
-                    (pushFor target)
-                    (Ledger.Events.EntryId entryId)
-    }
-
-/// Die YNAB-Aufrufe des Split-Schreibwegs (ledger-kxme4, ADR 0058) für ein YNAB-Ziel.
-let private connectedSplitWriteTools (token: string) (budget: YnabBudgetId) : Ledger.CommandHandlers.SplitWriteTools =
-    {
-        IsTrackingAccount = fun account -> YnabClient.isTrackingAccount token budget account
-        PutCategory = fun ynabTransactionId categoryId -> YnabClient.updateCategory token budget ynabTransactionId categoryId
-        PutSplits =
-            fun ynabTransactionId splits ->
-                async {
-                    let! known = Ledger.CommandHandlers.loadKnownTransferPayees ()
-                    return! YnabClient.updateSplits known token budget ynabTransactionId splits
-                }
-        Delete = fun ynabTransactionId -> YnabClient.deleteTransaction token budget ynabTransactionId
-        Create = fun replacement -> createReplacementWithLedgerPayees token budget replacement
-    }
-
-/// Die Split-Werkzeuge mit den echten Einstellungen (`ynabPushWith`, ADR 0112 Punkt 1). Ohne YNAB-Ziel `None`, die
-/// Befehle schreiben dann nur in BB (ledger-h5d2n).
-let private splitWriteTools () : Async<Ledger.CommandHandlers.SplitWriteTools option> =
-    ynabPushWith Persistence.Settings.getSetting connectedSplitWriteTools
-
-/// Der YNAB-Aufruf des Übertrags-Schreibwegs (ledger-qvjvs) für ein YNAB-Ziel. Die Ziele prüft der Befehl gegen
-/// `ledger_accounts` (ledger-a7k4t).
-let private connectedTransferWriteTools (token: string) (budget: YnabBudgetId) : Ledger.CommandHandlers.TransferWriteTools =
-    {
-        Push = fun ynabTransactionId write -> YnabClient.updateTransfer token budget ynabTransactionId write
-        FetchPayees = fun () -> YnabClient.getPayees token budget
-    }
-
-/// Die Übertrags-Werkzeuge mit den echten Einstellungen (`ynabPushWith`, ADR 0112 Punkt 1). Ohne YNAB-Ziel `None`:
-/// Übertrag setzen und aufheben schreiben dann nur in BB (ledger-n2c7d).
-let private transferWriteTools () : Async<Ledger.CommandHandlers.TransferWriteTools option> =
-    ynabPushWith Persistence.Settings.getSetting connectedTransferWriteTools
-
 let ledgerApi : LedgerApi = {
     // Die Sichten der Kassenbuch-Seite (ledger-q5w9c). Sie lesen die Zustandstabellen;
     // nur die Historie einer einzelnen Buchung greift auf das Ereignis-Log zu.
     getLedgerAccounts = fun () -> Ledger.QueryHandlers.getLedgerAccounts ()
 
-    getLedgerEntriesForAccount = fun accountId -> async {
-        let! active = ynabTargetActive ()
-        let! withoutYnab = YnabTarget.withoutYnabNow ()
-        return! Ledger.QueryHandlers.getLedgerEntriesForAccount active withoutYnab accountId
-    }
+    getLedgerEntriesForAccount = Ledger.QueryHandlers.getLedgerEntriesForAccount
 
-    getLedgerEntriesPage = fun query -> async {
-        let! active = ynabTargetActive ()
-        let! withoutYnab = YnabTarget.withoutYnabNow ()
-        return! Ledger.QueryHandlers.getLedgerEntriesPage active withoutYnab query
-    }
+    getLedgerEntriesPage = Ledger.QueryHandlers.getLedgerEntriesPage
 
     getLedgerPayeeSuggestions = fun query -> Ledger.QueryHandlers.getLedgerPayeeSuggestions query
     getPayeeCategorySuggestions = fun payee current -> Ledger.QueryHandlers.getPayeeCategorySuggestions payee current
@@ -1065,79 +833,36 @@ let ledgerApi : LedgerApi = {
 
     getLedgerMonthFlow = Ledger.QueryHandlers.getLedgerMonthFlow
 
-    getEntriesNotInYnab = fun () -> async {
-        let! active = ynabTargetActive ()
-        return! Ledger.QueryHandlers.getEntriesNotInYnab active
-    }
-
     getEntryHistory = fun entryId -> Ledger.QueryHandlers.getEntryHistory entryId
 
-    // Prüfvermerk setzen und nach YNAB zurückschreiben (ledger-r777c, ADR 0050).
-    // Kassenbuch zuerst, dann der Push; ohne YNAB-Ziel (`reviewMarkPush` liefert `None`)
-    // schreibt der Befehl nur in BB und antwortet `ReviewMarkNotSent` (ADR 0112).
-    setReviewMark = fun entryId target -> async {
-        let! push = reviewMarkPush ()
-        return!
-            Ledger.CommandHandlers.setReviewMark DateTime.UtcNow push (Ledger.Events.EntryId entryId) target
-    }
+    // Prüfvermerk setzen (ledger-r777c, ADR 0050), unter der Schreib-Sperre.
+    setReviewMark = fun entryId target ->
+        Ledger.CommandHandlers.setReviewMark DateTime.UtcNow (Ledger.Events.EntryId entryId) target
 
-    restoreReviewMark = fun entryId previous -> async {
-        let! push = reviewMarkPush ()
-        return!
-            Ledger.CommandHandlers.restoreReviewMark DateTime.UtcNow push (Ledger.Events.EntryId entryId) previous
-    }
+    restoreReviewMark = fun entryId previous ->
+        Ledger.CommandHandlers.restoreReviewMark DateTime.UtcNow (Ledger.Events.EntryId entryId) previous
 
-    retryReviewMarkWriteBack = fun entryId -> async {
-        let! push = reviewMarkPush ()
-        return!
-            Ledger.CommandHandlers.retryReviewMarkWriteBack DateTime.UtcNow push (Ledger.Events.EntryId entryId)
-    }
+    // Kategorie ändern (ledger-k2rbn, ADR 0055), bei einem Übertrag der Weg zurück, unter der Schreib-Sperre.
+    setEntryCategory = fun entryId target ->
+        Ledger.CommandHandlers.setEntryCategory DateTime.UtcNow (Ledger.Events.EntryId entryId) target
 
-    // Kategorie ändern und nach YNAB zurückschreiben (ledger-k2rbn, ADR 0055). Kassenbuch
-    // zuerst, dann der Push, beides unter der Schreib-Sperre.
-    setEntryCategory = fun entryId target -> async {
-        let! push = categoryPush ()
-        let! transfer = transferWriteTools ()
-        return!
-            Ledger.CommandHandlers.setEntryCategory DateTime.UtcNow push transfer (Ledger.Events.EntryId entryId) target
-    }
-
-    // Buchung zum Übertrag machen oder das Ziel wechseln (ledger-qvjvs): Kassenbuch zuerst,
-    // dann der PUT, unter der Schreib-Sperre.
+    // Buchung zum Übertrag machen oder das Ziel wechseln (ledger-qvjvs), unter der Schreib-Sperre.
     setEntryTransfer = fun entryId target -> async {
         match Validation.validateTransferRequest entryId target with
         | Error errors -> return Error (String.concat " " errors)
-        | Ok () ->
-            let! transfer = transferWriteTools ()
-            return!
-                Ledger.CommandHandlers.setEntryTransfer
-                    DateTime.UtcNow
-                    transfer
-                    (Ledger.Events.EntryId entryId)
-                    target
+        | Ok () -> return! Ledger.CommandHandlers.setEntryTransfer DateTime.UtcNow (Ledger.Events.EntryId entryId) target
     }
 
-    // Split setzen oder aufheben und nach YNAB zurückschreiben (ledger-kxme4, ADR 0058).
-    setEntrySplits = fun entryId lines -> async {
-        let! tools = splitWriteTools ()
-        return!
-            Ledger.CommandHandlers.setEntrySplits DateTime.UtcNow tools (Ledger.Events.EntryId entryId) lines
-    }
+    // Split setzen oder aufheben (ledger-kxme4, ADR 0058).
+    setEntrySplits = fun entryId lines ->
+        Ledger.CommandHandlers.setEntrySplits DateTime.UtcNow (Ledger.Events.EntryId entryId) lines
 
     // Die Kontenwahl aus `ledger_accounts`, ohne YNAB-Aufruf (ledger-a7k4t, ADR 0111 Punkt 11).
     getBudgetAccounts = fun () -> Ledger.QueryHandlers.getBudgetAccounts ()
 
-    getLedgerEntry = fun entryId -> async {
-        let! active = ynabTargetActive ()
-        let! withoutYnab = YnabTarget.withoutYnabNow ()
-        return! Ledger.QueryHandlers.getLedgerEntry active withoutYnab entryId
-    }
+    getLedgerEntry = Ledger.QueryHandlers.getLedgerEntry
 
-    getReviewQueue = fun () -> async {
-        let! active = ynabTargetActive ()
-        let! withoutYnab = YnabTarget.withoutYnabNow ()
-        return! Ledger.QueryHandlers.getReviewQueue active withoutYnab
-    }
+    getReviewQueue = Ledger.QueryHandlers.getReviewQueue
 
     getCategoryMonthEntries = fun query -> async {
         match Validation.validateCategoryMonthQuery query with
@@ -1147,38 +872,19 @@ let ledgerApi : LedgerApi = {
             return Ok entries
     }
 
-    // "Erneut senden" gilt für Kategorie und Split (ADR 0058, Punkt 3).
-    retryCategorizationWriteBack = fun entryId -> async {
-        let! push = categoryPush ()
-        let! tools = splitWriteTools ()
-        let! transfer = transferWriteTools ()
-        return!
-            Ledger.CommandHandlers.retryCategorizationOrSplitWriteBack
-                DateTime.UtcNow
-                push
-                tools
-                transfer
-                (Ledger.Events.EntryId entryId)
-    }
-
     // Buchung im Kassenbuch erfassen (ledger-at63w).
     addLedgerBooking = fun request -> addLedgerBookingWith liveLedgerBookingPorts (liveBerlinDay ()) DateTime.UtcNow request
 
-    discardCapturedBooking = fun entryId -> discardCapturedBookingWith liveLedgerBookingPorts DateTime.UtcNow entryId
+    discardCapturedBooking = fun entryId -> discardCapturedBookingWith DateTime.UtcNow entryId
 
     // Buchung löschen im Detail und Rückgängig (ledger-z6sya, ADR 0092).
-    deleteEntry = fun entryId -> deleteEntryWith liveEntryDeletionPorts DateTime.UtcNow entryId
+    deleteEntry = fun entryId -> deleteEntryWith DateTime.UtcNow entryId
 
-    restoreDeletedEntry = fun entryId -> restoreDeletedEntryWith liveEntryDeletionPorts DateTime.UtcNow entryId
+    restoreDeletedEntry = fun entryId -> restoreDeletedEntryWith DateTime.UtcNow entryId
 
-    // Wartende Buchung (ledger-r7h2w, ADR 0093 Punkt 4): „Ist neu“ pusht mit YNAB-Ziel über den Einzel-Push wie
-    // „Erneut senden“, ohne Ziel nicht (banking-import-m7b3z). Verwerfen und Rückgängig rufen YNAB nicht.
+    // Wartende Buchung (ledger-r7h2w, ADR 0093 Punkt 4): „Ist neu“, Verwerfen und Rückgängig.
     confirmEntryIsNew = fun entryId ->
-        confirmEntryIsNewWith
-            Persistence.Settings.getSetting
-            (YnabClient.createTransactionOn YnabClient.sharedHttpClient)
-            DateTime.UtcNow
-            entryId
+        Ledger.CommandHandlers.confirmEntryIsNew DateTime.UtcNow (Ledger.Events.EntryId entryId)
 
     discardDuplicateEntry = fun entryId ->
         Ledger.CommandHandlers.discardDuplicateEntry DateTime.UtcNow (Ledger.Events.EntryId entryId)
@@ -1198,130 +904,64 @@ let ledgerApi : LedgerApi = {
             Persistence.Rules.getAllRules
             payee
 
-    retryPushToYnab =
-        fun entryId ->
-            retryPushToYnabWith
-                (fun () -> YnabTarget.resolveWith Persistence.Settings.getSetting)
-                (entryPushFor (YnabClient.createTransactionOn YnabClient.sharedHttpClient))
-                entryId
+    // "Geprüft" für eine ganze Auswahl und das gemeinsame "Rückgängig" (ledger-nhwrt): ein Ereignis je Buchung.
+    setReviewMarkBatch = fun selection -> Ledger.CommandHandlers.setReviewMarkBatch DateTime.UtcNow selection
 
-    // "Geprüft" für eine ganze Auswahl und das gemeinsame "Rückgängig" (ledger-nhwrt):
-    // ein Ereignis je Buchung, ein Sammel-PATCH an YNAB.
-    setReviewMarkBatch = fun selection -> async {
-        let! push = reviewMarkBatchPush ()
-        return! Ledger.CommandHandlers.setReviewMarkBatch DateTime.UtcNow push selection
-    }
+    restoreReviewMarkBatch = fun items -> Ledger.CommandHandlers.restoreReviewMarkBatch DateTime.UtcNow items
 
-    restoreReviewMarkBatch = fun items -> async {
-        let! push = reviewMarkBatchPush ()
-        return! Ledger.CommandHandlers.restoreReviewMarkBatch DateTime.UtcNow push items
-    }
+    // Kategorie für eine ganze Auswahl (ledger-w29y6): ein Ereignis je Buchung, unter der Schreib-Sperre.
+    setEntryCategoryBatch = fun selection target ->
+        Ledger.CommandHandlers.setEntryCategoryBatch DateTime.UtcNow selection target
 
-    // Kategorie für eine ganze Auswahl und das gemeinsame "Rückgängig" (ledger-w29y6):
-    // ein Ereignis je Buchung, ein Sammel-PATCH an YNAB, unter der Schreib-Sperre.
-    setEntryCategoryBatch = fun selection target -> async {
-        let! push = categoryBatchPush ()
-        return! Ledger.CommandHandlers.setEntryCategoryBatch DateTime.UtcNow push selection target
-    }
-
-    // Lena fragen: Flag setzen, zurücknehmen und nach YNAB zurückschreiben (ledger-xfjcp,
-    // ADR 0056). Kassenbuch zuerst, dann der Push (nur `flag_color`), unter der Schreib-Sperre.
+    // Lena fragen: Flag setzen und zurücknehmen (ledger-xfjcp, ADR 0056), unter der Schreib-Sperre.
     setLenaFlag = fun entryId target -> async {
-        let! push = flagPush ()
         let! lenaColor = Persistence.Settings.getSetting Ledger.CommandHandlers.lenaFlagColorSettingKey
-        return!
-            Ledger.CommandHandlers.setLenaFlag DateTime.UtcNow push lenaColor (Ledger.Events.EntryId entryId) target
+        return! Ledger.CommandHandlers.setLenaFlag DateTime.UtcNow lenaColor (Ledger.Events.EntryId entryId) target
     }
 
-    restoreFlag = fun entryId previous -> async {
-        let! push = flagPush ()
-        return! Ledger.CommandHandlers.restoreFlag DateTime.UtcNow push (Ledger.Events.EntryId entryId) previous
-    }
+    restoreFlag = fun entryId previous ->
+        Ledger.CommandHandlers.restoreFlag DateTime.UtcNow (Ledger.Events.EntryId entryId) previous
 
-    retryFlagWriteBack = fun entryId -> async {
-        let! push = flagPush ()
-        return! Ledger.CommandHandlers.retryFlagWriteBack DateTime.UtcNow push (Ledger.Events.EntryId entryId)
-    }
+    // Memo bearbeiten (ledger-fa1fp, ADR 0062), unter der Schreib-Sperre. Das Rückgängig läuft über denselben Befehl.
+    setEntryMemo = fun entryId text ->
+        Ledger.CommandHandlers.setEntryMemo DateTime.UtcNow (Ledger.Events.EntryId entryId) text
 
-    // Memo bearbeiten (ledger-fa1fp, ADR 0062): Kassenbuch zuerst, dann der Push (nur `memo`),
-    // unter der Schreib-Sperre. Das Rückgängig läuft über denselben Befehl.
-    setEntryMemo = fun entryId text -> async {
-        let! push = memoPush ()
-        return! Ledger.CommandHandlers.setEntryMemo DateTime.UtcNow push (Ledger.Events.EntryId entryId) text
-    }
-
-    retryMemoWriteBack = fun entryId -> async {
-        let! push = memoPush ()
-        return! Ledger.CommandHandlers.retryMemoWriteBack DateTime.UtcNow push (Ledger.Events.EntryId entryId)
-    }
-
-    // Payee ändern (ledger-fxt09) und entfernen (ledger-pkrwd, `None`): Prüfung an der Grenze, dann
-    // Kassenbuch zuerst und der Push (`payee_id` null und `payee_name`, beim Entfernen auch null),
+    // Payee ändern (ledger-fxt09) und entfernen (ledger-pkrwd, `None`): Prüfung an der Grenze, dann das Kassenbuch,
     // unter der Schreib-Sperre. Das Rückgängig läuft über denselben Befehl.
     setEntryPayee = fun entryId payee -> async {
         match Validation.validatePayeeChange entryId payee with
         | Error errors -> return Error (String.concat " " errors)
-        | Ok target ->
-            let! push = payeePush ()
-            return! Ledger.CommandHandlers.setEntryPayee DateTime.UtcNow push (Ledger.Events.EntryId entryId) target
+        | Ok target -> return! Ledger.CommandHandlers.setEntryPayee DateTime.UtcNow (Ledger.Events.EntryId entryId) target
     }
 
-    retryPayeeWriteBack = fun entryId -> async {
-        let! push = payeePush ()
-        return! Ledger.CommandHandlers.retryPayeeWriteBack DateTime.UtcNow push (Ledger.Events.EntryId entryId)
-    }
-
-    // Betrag ändern (ledger-m7mye, ADR 0092): Prüfung an der Grenze, dann Kassenbuch zuerst und der
-    // Push (nur `amount`), unter der Schreib-Sperre. Das Rückgängig läuft über denselben Befehl.
+    // Betrag ändern (ledger-m7mye, ADR 0092): Prüfung an der Grenze, dann das Kassenbuch, unter der Schreib-Sperre.
     setEntryAmount = fun entryId request -> async {
         match Validation.validateAmountChange request with
         | Error errors -> return Error (String.concat " " errors)
-        | Ok amount ->
-            let! push = amountPush ()
-            let! tools = splitWriteTools ()
-            return!
-                Ledger.CommandHandlers.setEntryAmount
-                    DateTime.UtcNow
-                    push
-                    (tools |> Option.map (fun t -> t.IsTrackingAccount))
-                    (Ledger.Events.EntryId entryId)
-                    amount
+        | Ok amount -> return! Ledger.CommandHandlers.setEntryAmount DateTime.UtcNow (Ledger.Events.EntryId entryId) amount
     }
 
-    retryAmountWriteBack = fun entryId -> async {
-        let! push = amountPush ()
-        let! tools = splitWriteTools ()
-        return!
-            Ledger.CommandHandlers.retryAmountWriteBack DateTime.UtcNow push tools (Ledger.Events.EntryId entryId)
-    }
-
-    // Betrag und Aufteilung einer aufgeteilten Buchung zusammen, als ein Ersatz (ADR 0092 Punkt 3).
+    // Betrag und Aufteilung einer aufgeteilten Buchung zusammen (ADR 0092 Punkt 3).
     setEntrySplitsWithAmount = fun entryId request -> async {
         match Validation.validateAmountChange request.Amount with
         | Error errors -> return Error (String.concat " " errors)
         | Ok amount ->
-            let! tools = splitWriteTools ()
             return!
                 Ledger.CommandHandlers.setEntrySplitsWithAmount
                     DateTime.UtcNow
-                    tools
                     (Ledger.Events.EntryId entryId)
                     request.Lines
                     amount
     }
 
-    // Lena fragen für eine ganze Auswahl und das gemeinsame "Rückgängig" (ledger-y54gr):
-    // ein Ereignis je Buchung, ein Sammel-PATCH mit nur `flag_color`, unter der Schreib-Sperre.
+    // Lena fragen für eine ganze Auswahl und das gemeinsame "Rückgängig" (ledger-y54gr): ein Ereignis je Buchung, unter
+    // der Schreib-Sperre.
     setLenaFlagBatch = fun selection target -> async {
-        let! push = flagBatchPush ()
         let! lenaColor = Persistence.Settings.getSetting Ledger.CommandHandlers.lenaFlagColorSettingKey
-        return! Ledger.CommandHandlers.setLenaFlagBatch DateTime.UtcNow push lenaColor selection target
+        return! Ledger.CommandHandlers.setLenaFlagBatch DateTime.UtcNow lenaColor selection target
     }
 
-    restoreFlagBatch = fun items -> async {
-        let! push = flagBatchPush ()
-        return! Ledger.CommandHandlers.restoreFlagBatch DateTime.UtcNow push items
-    }
+    restoreFlagBatch = fun items -> Ledger.CommandHandlers.restoreFlagBatch DateTime.UtcNow items
 }
 
 // ============================================

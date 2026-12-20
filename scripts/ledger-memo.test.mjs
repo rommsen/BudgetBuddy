@@ -31,7 +31,6 @@ function entries(accountId) {
   const base = (n, extra) =>
     buildEntryFixture(accountId, n, {
       Date: TODAY,
-      LinkedToYnab: true,
       CategoryId: CATEGORY_IDS.lebensmittel,
       CategoryName: "Lebensmittel",
       CategoryGroupName: "Alltag",

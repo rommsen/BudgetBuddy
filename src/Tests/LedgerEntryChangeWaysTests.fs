@@ -46,18 +46,9 @@ let private entryOf (n: int) (amount: decimal) : LedgerEntryView =
       Flag = AskLena
       IsTransfer = false
       TransferAccountId = None
-      ReviewMarkWriteBackFailure = None
-      CategorizationWriteBackFailure = None
-      FlagWriteBackFailure = None
-      MemoWriteBackFailure = None
-      AmountWriteBackFailure = None
       AmountLockReason = None
-      LinkedToYnab = true
-      AwaitsYnab = false
-      PushToYnabFailure = None
       SplitLocks = None
       ExternalLinks = []
-      PayeeWriteBackFailure = None
       PossibleDuplicate = None
       CategoryFromOrderId = false; ReplacedCounterpartDate = None }
 
@@ -295,11 +286,6 @@ let private ways : Way list =
         After = fun e -> { e with NeedsReview = false }
         Miss = Some reviewChip
         Hit = None }
-      { Name = "Prüfvermerk erneut senden"
-        Answer = fun e -> ReviewMarkRetried (e.Id, Ok ReviewMarkSent)
-        After = id
-        Miss = None
-        Hit = None }
       { Name = "Neuholung"
         Answer = fun e -> EntryRefreshed (e.Id, Some e, Ok (Some { e with Amount = eur -80m; Memo = Some "Milch" }))
         After = fun e -> { e with Amount = eur -80m; Memo = Some "Milch" }
@@ -365,10 +351,8 @@ let private checkWay (way: Way) (scenario: Scenario) (target: LedgerEntryView) =
     let expected = oracle scenario baseModel target after
     let place = if target.Id = rowD.Id then "nur im Detail" else "geladen"
     let where = $"{way.Name}, {scenario.Name}, {place}"
-    // Ohne die Felder, die der Weg nebenher pflegt und die das Orakel nicht rechnet.
-    let comparable (e: LedgerEntryView) = { e with CategorizationWriteBackFailure = None }
-    Expect.equal (model.DetailFor |> Option.map comparable) (Some (comparable expected.Detail)) $"Detail: {where}"
-    Expect.equal (entriesOf model |> List.map comparable) (expected.Rows |> List.map comparable) $"Zeilen: {where}"
+    Expect.equal model.DetailFor (Some expected.Detail) $"Detail: {where}"
+    Expect.equal (entriesOf model) expected.Rows $"Zeilen: {where}"
     Expect.equal model.TotalCount expected.TotalCount $"Trefferzahl: {where}"
     Expect.equal model.TotalAmount.Amount expected.TotalAmount $"Summe: {where}"
     Expect.equal model.FilteredOut expected.FilteredOut $"ausgegraut: {where}"
@@ -517,12 +501,6 @@ let regressions =
         testCase "Geprüft am Detail, während die Liste noch lädt, schreibt das Detail fort" <| fun () ->
             let model, _ = single rowA (ReviewMarkSet (rowA.Id, Reviewed, Ok reviewOutcome)) (fun m -> { m with Entries = Loading })
             Expect.isFalse model.DetailFor.Value.NeedsReview "Detail zeigt geprüft"
-
-        // Bug: wie oben, für „Erneut senden“: der Fehlschlag blieb im Detail stehen.
-        testCase "Erneut senden am Detail einer nicht geladenen Buchung löscht den Fehlschlag im Detail" <| fun () ->
-            let failing = { rowD with ReviewMarkWriteBackFailure = Some "YNAB antwortet nicht" }
-            let model, _ = single failing (ReviewMarkRetried (rowD.Id, Ok ReviewMarkSent)) id
-            Expect.isNone model.DetailFor.Value.ReviewMarkWriteBackFailure "Fehlschlag weg"
 
         // Bug: wie oben, für „Rückgängig“: das Detail blieb auf „geprüft“.
         testCase "Rückgängig am Detail einer nicht geladenen Buchung macht sie wieder zu prüfen" <| fun () ->

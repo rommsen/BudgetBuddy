@@ -771,14 +771,13 @@ let bookingAccountMissingText = "Bitte ein Konto wählen."
 let bookingTargetMissingText = "Das Ziel der Buchung fehlt."
 let bookingAccountUnknownText = "Das Konto gibt es im Kassenbuch nicht."
 let bookingAccountClosedText = "Das Konto ist geschlossen."
-let bookingAccountNotInYnabText = "Das Konto ist nicht mit YNAB verbunden."
-/// Derselbe Grund ohne YNAB-Ziel (ynab-sync-hvgyk): ein Konto, das nur in BB steht, nimmt noch keine erfasste Buchung.
+/// Ein Konto, das nur in BB steht, nimmt noch keine erfasste Buchung (ynab-sync-hvgyk).
 let bookingAccountBbOwnedText = "Auf einem Konto, das nur in BB steht, erfasst BB noch nicht."
 let bookingImportAccountText =
     "Auf dem Import-Konto erfasst BB noch nicht, diese Buchungen kommen mit dem Comdirect-Import."
 
-/// Der YNAB-Request (`ManualTransactionRequest`), auf den eine erfasste Buchung abgebildet wird: dieselben Felder, die
-/// Kategorie nur bei einer Kategorie als Ziel. Rein.
+/// Die Felder einer erfassten Buchung in der Form von `ManualTransactionRequest`, damit `validateLedgerBooking` die
+/// Regeln von `validateManualTransaction` mitnutzt; die Kategorie nur bei einer Kategorie als Ziel. Rein.
 let ledgerBookingManualRequest (request: LedgerBookingRequest) : ManualTransactionRequest = {
     Amount = request.Amount
     IsOutflow = request.IsOutflow
@@ -818,41 +817,15 @@ type LedgerBookingAccount = {
     Name: string
 }
 
-/// Das Ziel eines Übertrags nach der Prüfung: Konto, Name in YNAB und Übertrags-Payee.
-type LedgerBookingTransfer = {
-    TargetAccountId: YnabAccountId
-    TargetName: string
-    TransferPayeeId: string
-}
-
-// Die drei Regeln für das Ziel eines Übertrags (ledger-qvjvs, ledger-at63w): gelten beim Setzen
-// (`setEntryTransfer`), beim Erfassen (`resolveLedgerBookingAccounts`) und beim Erneut senden.
+// Die Regeln für das Ziel eines Übertrags (ledger-qvjvs, ledger-at63w): gelten beim Setzen (`setEntryTransfer`) und
+// beim Erfassen (`resolveLedgerBookingAccounts`).
 let transferOwnAccountText = "Ein Übertrag auf das eigene Konto geht nicht"
 let transferTargetNotBudgetText = "Das Zielkonto ist kein offenes Budget-Konto"
-let transferNoPayeeText = "Für das Zielkonto gibt es in YNAB keinen Übertrags-Payee"
 
-/// Prüft das Ziel eines Übertrags gegen die Konten (seit ledger-a7k4t die Kassenbuch-Konten aus `ledger_accounts`,
-/// `Ledger.CommandHandlers.loadTransferAccounts`): nicht das eigene Konto (`own`), ein offenes Budget-Konto, mit
-/// Übertrags-Payee. Die erste verletzte Regel ist der Fehler. Rein.
-let checkTransferTarget
-    (budget: Server.YnabClient.TransferAccount list)
-    (own: YnabAccountId option)
-    (target: YnabAccountId)
-    : Result<LedgerBookingTransfer, string> =
-    if own = Some target then
-        Error transferOwnAccountText
-    else
-        match budget |> List.tryFind (fun a -> a.Id = target && a.OnBudget && not a.Closed) with
-        | None -> Error transferTargetNotBudgetText
-        | Some account ->
-            match account.TransferPayeeId with
-            | None -> Error transferNoPayeeText
-            | Some payeeId -> Ok { TargetAccountId = target; TargetName = account.Name; TransferPayeeId = payeeId }
-
-/// Das Ziel eines Übertrags ohne YNAB-Ziel (ledger-n2c7d, ADR 0112 Punkt 4): nur gegen BBs eigene Kontenliste
-/// (`Ledger.Persistence.loadAccounts`), ohne Übertrags-Payee und ohne YNABs Payee-Liste. Schlüssel bleibt die
-/// YNAB-Konto-Id. Nicht das eigene Konto (`own`), sonst ein offenes Kassenbuch-Konto mit dieser YNAB-Konto-Id; die
-/// erste verletzte Regel ist der Fehler, mit denselben Sätzen wie `checkTransferTarget`. Rein.
+/// Das Ziel eines Übertrags (ledger-n2c7d, bis ledger-cmd1j der Weg ohne YNAB-Ziel, seitdem der einzige, ADR 0119):
+/// gegen BBs eigene Kontenliste (`Ledger.Persistence.loadAccounts`), ohne Übertrags-Payee. Schlüssel bleibt die
+/// YNAB-Konto-Id (bis ledger-fb961, ADR 0118). Nicht das eigene Konto (`own`), sonst ein offenes Kassenbuch-Konto mit
+/// dieser YNAB-Konto-Id; die erste verletzte Regel ist der Fehler. Rein.
 let checkTransferTargetInLedger
     (accounts: Ledger.Domain.LedgerAccount list)
     (own: YnabAccountId option)
@@ -865,30 +838,26 @@ let checkTransferTargetInLedger
         | None -> Error transferTargetNotBudgetText
         | Some account -> Ok account
 
-/// Prüft Konto und Übertrags-Ziel einer erfassten Buchung gegen die Kassenbuch-Konten und die
-/// Übertrags-Ziele aus `ledger_accounts` (ledger-a7k4t, ohne YNAB-Aufruf): das Konto ist bekannt, offen, mit YNAB verbunden
-/// und nicht das Import-Konto (jedes gespiegelte Konto gilt als Budget-Konto, ADR 0107 Nachtrag Punkt 2); ein Ziel-Konto
-/// ist nicht das eigene, ein offenes Budget-Konto und hat eine Übertrags-Payee. Die erste verletzte Regel ist der Fehler.
-/// Rein.
+/// Prüft Konto und Übertrags-Ziel einer erfassten Buchung gegen die Kassenbuch-Konten (ledger-a7k4t): das Konto ist
+/// bekannt, offen, kein BB-eigenes und nicht das Import-Konto; ein Ziel-Konto prüft `checkTransferTargetInLedger`. Die
+/// erste verletzte Regel ist der Fehler. Rein.
 let resolveLedgerBookingAccounts
-    (onlyInBb: bool)
     (ledgerAccounts: Ledger.Domain.LedgerAccount list)
-    (budget: Server.YnabClient.TransferAccount list)
     (importAccount: YnabAccountId option)
     (request: LedgerBookingRequest)
-    : Result<LedgerBookingAccount * LedgerBookingTransfer option, string> =
+    : Result<LedgerBookingAccount * Ledger.Domain.LedgerAccount option, string> =
     match ledgerAccounts |> List.tryFind (fun a -> a.Id = Ledger.Events.LedgerAccountId request.AccountId) with
     | None -> Error bookingAccountUnknownText
     | Some account when account.Closed -> Error bookingAccountClosedText
     | Some account ->
         match account.Link with
-        | Ledger.Domain.BbOwned -> Error (if onlyInBb then bookingAccountBbOwnedText else bookingAccountNotInYnabText)
+        | Ledger.Domain.BbOwned -> Error bookingAccountBbOwnedText
         | Ledger.Domain.YnabMirrored ynabId when Some ynabId = importAccount -> Error bookingImportAccountText
         | Ledger.Domain.YnabMirrored ynabId ->
             let resolved = { LedgerAccountId = account.Id; YnabAccountId = ynabId; Name = account.Name }
             match request.Target with
             | Some (BookAsTransfer target) ->
-                checkTransferTarget budget (Some ynabId) target |> Result.map (fun t -> resolved, Some t)
+                checkTransferTargetInLedger ledgerAccounts (Some ynabId) target |> Result.map (fun t -> resolved, Some t)
             | _ -> Ok (resolved, None)
 
 // ============================================

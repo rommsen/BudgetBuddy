@@ -3392,21 +3392,6 @@ let loadYnabPositions () : Async<Map<LedgerAccountId, int>> =
         return rows |> Seq.map (fun r -> LedgerAccountId (Guid.Parse r.id), int r.ynab_position) |> Map.ofSeq
     }
 
-/// YNABs Übertrags-Payee je gespiegeltem Konto, soweit der Spiegel sie schon geschrieben hat (ADR 0111 Punkt 11).
-let loadTransferPayees () : Async<Map<YnabAccountId, string>> =
-    async {
-        use conn = Core.getConnection ()
-        let! rows =
-            conn.QueryAsync<AccountRow>(
-                "SELECT * FROM ledger_accounts WHERE ynab_account_id IS NOT NULL AND transfer_payee_id IS NOT NULL"
-            )
-            |> Async.AwaitTask
-        return
-            rows
-            |> Seq.map (fun r -> YnabAccountId (Guid.Parse r.ynab_account_id), r.transfer_payee_id)
-            |> Map.ofSeq
-    }
-
 let loadAccounts () : Async<LedgerAccount list> =
     async {
         use conn = Core.getConnection ()

@@ -50,16 +50,7 @@ let private entryOf (n: int) (cat: int) : LedgerEntryView =
       Flag = NoFlag
       IsTransfer = false
       TransferAccountId = None
-      ReviewMarkWriteBackFailure = None
-      CategorizationWriteBackFailure = None
-      FlagWriteBackFailure = None
-      MemoWriteBackFailure = None
-      AmountWriteBackFailure = None
       AmountLockReason = None
-      PayeeWriteBackFailure = None
-      LinkedToYnab = true
-      AwaitsYnab = false
-      PushToYnabFailure = None
       SplitLocks = None
       ExternalLinks = []
       PossibleDuplicate = None; CategoryFromOrderId = false; ReplacedCounterpartDate = None }
@@ -214,17 +205,6 @@ let doneTests =
                 Expect.equal detail "3 übersprungen (Split, schon dort)" "Zusatz in der zweiten Zeile"
             | other -> failtest $"erwartet Info-Meldung ohne Aktion, war {other}"
 
-        testCase "Fehlschlag nach YNAB: Zeile trägt den Grund, Toast warnt" <| fun () ->
-            let outcome =
-                outcomeOf [ change 1 (Some (choice 1)) (CategorySendFailed "Timeout"); change 2 (Some (choice 1)) CategorySent ] 0 []
-            let m, _, external = run (CategoryBatchDone (Some (catId 2), Ok outcome)) (selectedModel ())
-            Expect.equal (rowOf 1 m).CategorizationWriteBackFailure (Some "Timeout") "Grund an der Zeile"
-            Expect.isNone (rowOf 2 m).CategorizationWriteBackFailure "gesendet: kein Fehlschlag"
-            match external with
-            | PostFeedback { Tone = FeedbackWarning; Detail = Some detail; Act = Some _ } ->
-                Expect.equal detail "Kategorie nicht in YNAB: Timeout" "Grund in der zweiten Zeile"
-            | other -> failtest $"erwartet gelbe Meldung mit Rückgängig, war {other}"
-
         testCase "Fehler des Befehls: Aktionen frei, Fehler-Toast, Auswahl bleibt" <| fun () ->
             let m, _, external = run (CategoryBatchDone (None, Error "kaputt")) { selectedModel () with BatchRunning = Some CategoryBatchRun }
             Expect.isNone m.BatchRunning "frei"
@@ -339,10 +319,6 @@ let textTests =
                 (categoryBatchFeedback (Some "X") outcome).Detail
                 (Some "1 übersprungen (Übertrag). Kategorie nicht in YNAB: weg (bei 2 Buchungen)")
                 "beide Zusätze"
-
-        testCase "der offene Split-Fehlschlag zählt in der Meldung als Split" <| fun () ->
-            let note = categoryBatchFeedback (Some "X") (outcomeOf [ change 1 None CategorySent ] 0 [ SkipSplitNotAdjusted ])
-            Expect.equal note.Detail (Some "1 übersprungen (Split)") "Split"
 
         testCase "Unterzeile des Sheets: n Buchungen · Summe" <| fun () ->
             let text = selectionPickerSubtitle 12 (eur -340.20m)

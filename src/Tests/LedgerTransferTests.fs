@@ -4,10 +4,9 @@ module LedgerTransferTests
 //
 // Gruppen:
 //  * reine Domäne: `apply` der beiden Ereignisse, Codec;
-//  * Befehle gegen In-Memory-SQLite (Gruppe `TestGroups.InMemoryDb`, Schema-Init je Testfall) mit injiziertem PUT,
-//    der nie YNAB erreicht und seine Aufrufe aufzeichnet; die Ziele stehen in `ledger_accounts` (ledger-a7k4t);
-//  * der Spiegel nach dem Push: Gegenbuchung wird verknüpft, keine fremde zweite Buchung;
-//  * der PUT an YNAB gegen einen Fake-`HttpMessageHandler`;
+//  * Befehle gegen In-Memory-SQLite (Gruppe `TestGroups.InMemoryDb`, Schema-Init je Testfall); die Ziele stehen in
+//    `ledger_accounts` (ledger-a7k4t). Seit ledger-cmd1j gibt es nur den Weg ohne YNAB-Ziel, ohne PUT;
+//  * der PUT an YNAB gegen einen Fake-`HttpMessageHandler` (`Server.YnabClient`);
 //  * die Validierung an der API-Grenze.
 
 open System
@@ -107,48 +106,16 @@ let private entryOf (entryId: EntryId) : Entry = loadEntry entryId |> Async.RunS
 let private eventTypesOf (entryId: EntryId) : string list =
     loadEventsForEntry entryId |> Async.RunSynchronously |> List.map (fun r -> r.EventType)
 
-/// Werkzeuge, die jeden PUT aufzeichnen und ein festes Ergebnis liefern. YNABs Payee-Liste (Rückfall für ein Ziel ohne
-/// gespeicherte Übertrags-Payee) zählt ihre Aufrufe und scheitert, bis ein Test sie setzt.
-type private TransferProbe(result: YnabResult<unit>) =
-    member val Calls : (string * TransferWrite) list = [] with get, set
-    member val PayeesResult : YnabResult<YnabPayee list> = Error (YnabError.NetworkError "keine Payees im Test") with get, set
-    member val PayeeCalls = 0 with get, set
-    member this.Tools : TransferWriteTools =
-        { Push =
-            fun ynabId write ->
-                async {
-                    this.Calls <- this.Calls @ [ ynabId, write ]
-                    return result
-                }
-          FetchPayees =
-            fun () ->
-                async {
-                    this.PayeeCalls <- this.PayeeCalls + 1
-                    return this.PayeesResult
-                } }
-
-/// Split-Werkzeuge, die der Übertrags-Weg nie braucht.
-let private noSplit : SplitWriteTools =
-    let error = YnabError.NetworkError "kein Split im Test"
-    { IsTrackingAccount = fun _ -> async { return Error error }
-      PutCategory = fun _ _ -> async { return Error error }
-      PutSplits = fun _ _ -> async { return Error error }
-      Delete = fun _ -> async { return Error error }
-      Create = fun _ -> async { return Error error }  }
-
-let private okCategoryPush : CategoryPush = fun _ _ -> async { return Ok () }
-
 let private unwrap (r: Result<'a, string>) : 'a =
     match r with
     | Ok v -> v
     | Error e -> failtest $"Befehl sollte gelingen, war: {e}"
 
-let private setTransfer (probe: TransferProbe) (entryId: EntryId) (target: YnabAccountId) =
-    setEntryTransfer at (Some probe.Tools) entryId target |> Async.RunSynchronously
+let private setTransfer (entryId: EntryId) (target: YnabAccountId) =
+    setEntryTransfer at entryId target |> Async.RunSynchronously
 
-let private setCategory (probe: TransferProbe) (entryId: EntryId) (target: CategoryRef option) =
-    setEntryCategory at (Some okCategoryPush) (Some probe.Tools) entryId (target |> Option.map (fun c -> c.CategoryId))
-    |> Async.RunSynchronously
+let private setCategory (entryId: EntryId) (target: CategoryRef option) =
+    setEntryCategory at entryId (target |> Option.map (fun c -> c.CategoryId)) |> Async.RunSynchronously
 
 // ============================================
 // Domäne
@@ -257,34 +224,26 @@ let transferCommandTests =
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Übertrag in BB: Befehle (ledger-qvjvs)" [
 
-        testCase "zum Übertrag: erst das Ereignis, dann der PUT mit der transfer_payee_id des Ziels und ohne Kategorie" <| fun () ->
+        testCase "zum Übertrag: das Ereignis mit dem Ziel als Kassenbuch-Konto, ohne Kategorie, die Liste zeigt den Übertrag" <| fun () ->
             let accounts = freshAccounts ()
-            let entryId, ynabId = seedLinked accounts
-            let mutable typesAtPush = []
-            let probe = TransferProbe(Ok ())
-            let tools =
-                { probe.Tools with
-                    Push = fun id write -> typesAtPush <- eventTypesOf entryId; probe.Tools.Push id write }
-            let outcome = setEntryTransfer at (Some tools) entryId accounts.Target |> Async.RunSynchronously |> unwrap
+            let entryId, _ = seedLinked accounts
+            let outcome = setTransfer entryId accounts.Target |> unwrap
             Expect.equal outcome.Change CategoryChanged "geändert"
-            Expect.equal outcome.WriteBack CategorySent "gesendet"
+            Expect.equal outcome.WriteBack CategoryNotSent "nicht gesendet"
             Expect.equal outcome.Previous (Some { CategoryId = catA.CategoryId; CategoryName = catA.CategoryName }) "vorher Kategorie A"
             Expect.isNone outcome.PreviousTransferAccountId "vorher kein Übertrag"
-            Expect.equal typesAtPush [ "EntryObservedInYnab"; "EntryTransferTargetSetInBb" ] "Ereignis vor dem Push"
-            Expect.equal probe.Calls [ ynabId, MakeTransfer "payee-tagesgeld" ] "PUT mit der Übertrags-Payee, ohne Kategorie"
-            Expect.equal probe.PayeeCalls 0 "mit gespeicherter Übertrags-Payee fragt BB YNABs Payee-Liste nicht"
             let recorded = loadEventsForEntry entryId |> Async.RunSynchronously |> List.last
             Expect.equal recorded.Event.Actor UserInBb "Actor"
             match recorded.Event.Body with
             | EntryTransferTargetSetInBb p ->
                 Expect.equal p.NewTransferAccountId accounts.TargetLedger "Ziel als Kassenbuch-Konto (ADR 0118)"
-                Expect.equal p.TransferPayeeId (Some "payee-tagesgeld") "Payee-Id"
+                Expect.isNone p.TransferPayeeId "ohne Übertrags-Payee"
                 Expect.equal p.OldCategory (Some catA) "alte Kategorie"
             | other -> failtest $"{other}"
             let entry = entryOf entryId
             Expect.equal entry.TransferAccountId (Some accounts.TargetLedger) "Zustand: Ziel als Kassenbuch-Konto"
             Expect.isNone entry.Category "Zustand: ohne Kategorie"
-            let view = Ledger.QueryHandlers.getLedgerEntry true false (let (EntryId g) = entryId in g) |> Async.RunSynchronously |> Option.get
+            let view = Ledger.QueryHandlers.getLedgerEntry (let (EntryId g) = entryId in g) |> Async.RunSynchronously |> Option.get
             Expect.isTrue view.IsTransfer "die Liste zeigt einen Übertrag"
             Expect.equal view.TransferAccountId (Some (let (YnabAccountId g) = accounts.Target in g)) "Detail kennt das Ziel"
 
@@ -310,57 +269,38 @@ let transferCommandTests =
                   DateTo = None; Search = None; AmountMin = None; AmountMax = None; AmountDirection = AllDirections
                   Sort = LedgerSort.defaultSort }
             let ways : (string * (unit -> Shared.Domain.LedgerEntryView option)) list = [
-                "getLedgerEntriesForAccount", fun () -> Ledger.QueryHandlers.getLedgerEntriesForAccount true false own |> Async.RunSynchronously |> pick
-                "getReviewQueue", fun () -> Ledger.QueryHandlers.getReviewQueue true false |> Async.RunSynchronously |> pick
-                "getLedgerEntriesPage", fun () -> (Ledger.QueryHandlers.getLedgerEntriesPage true false query |> Async.RunSynchronously).Entries |> pick
-                "getLedgerEntry", fun () -> Ledger.QueryHandlers.getLedgerEntry true false entryGuid |> Async.RunSynchronously
+                "getLedgerEntriesForAccount", fun () -> Ledger.QueryHandlers.getLedgerEntriesForAccount own |> Async.RunSynchronously |> pick
+                "getReviewQueue", fun () -> Ledger.QueryHandlers.getReviewQueue () |> Async.RunSynchronously |> pick
+                "getLedgerEntriesPage", fun () -> (Ledger.QueryHandlers.getLedgerEntriesPage query |> Async.RunSynchronously).Entries |> pick
+                "getLedgerEntry", fun () -> Ledger.QueryHandlers.getLedgerEntry entryGuid |> Async.RunSynchronously
             ]
             for name, load in ways do
                 match load () with
                 | Some view -> Expect.equal view.TransferAccountId (Some targetYnab) name
                 | None -> failtest $"{name}: Buchung fehlt"
 
-        testCase "Ablehnungen ohne Ereignis und ohne PUT, jede mit eigenem Satz" <| fun () ->
+        testCase "Ablehnungen ohne Ereignis, jede mit eigenem Satz" <| fun () ->
             let accounts = freshAccounts ()
             let expectRejected (entryId: EntryId) (target: YnabAccountId) (expected: string) =
                 let before = eventTypesOf entryId
-                let probe = TransferProbe(Ok ())
-                match setTransfer probe entryId target with
+                match setTransfer entryId target with
                 | Error reason -> Expect.equal reason expected expected
                 | Ok o -> failtest $"sollte abgelehnt werden ({expected}), war {o}"
-                Expect.isEmpty probe.Calls $"kein PUT ({expected})"
                 Expect.equal (eventTypesOf entryId) before $"kein Ereignis ({expected})"
-                // Nur die fehlende Übertrags-Payee fragt YNAB (Rückfall, hier scheiternd); jede andere Ablehnung vorher.
-                let expectedPayeeCalls = if expected = Server.Validation.transferNoPayeeText then 1 else 0
-                Expect.equal probe.PayeeCalls expectedPayeeCalls $"YNABs Payee-Liste ({expected})"
 
             // unbekannte Buchung
-            let probe = TransferProbe(Ok ())
-            Expect.equal (setTransfer probe (newEntryId ()) accounts.Target) (Error "Buchung nicht gefunden") "unbekannt"
-            Expect.isEmpty probe.Calls "unbekannt: kein PUT"
+            Expect.equal (setTransfer (newEntryId ()) accounts.Target) (Error "Buchung nicht gefunden") "unbekannt"
 
-            // in YNAB gelöscht
+            // gelöscht
             let deleted, _ = seedLinked accounts
             appendAndApply [ eventOn deleted YnabMirror EntryDeletionObservedInYnab ] |> Async.RunSynchronously
-            expectRejected deleted accounts.Target "Die Buchung ist in YNAB gelöscht"
+            expectRejected deleted accounts.Target "Die Buchung ist gelöscht"
 
-            // nicht verknüpft
-            let unlinked = newEntryId ()
-            appendAndApply [
-                eventOn unlinked QuickAdd (
-                    CashExpenseAdded {
-                        AccountId = accounts.Ledger; Date = at; Amount = eur -3m; Payee = Some "Kiosk"; Memo = None
-                        Category = None; Cleared = Uncleared; Approved = false; ImportId = None })
-            ]
-            |> Async.RunSynchronously
-            expectRejected unlinked accounts.Target transferNotLinkedReason
-
-            // das eigene Konto, geschlossen, unbekannt, ohne Übertrags-Payee, jedes gegen `ledger_accounts`
+            // das eigene Konto, geschlossen, unbekannt, jedes gegen `ledger_accounts`
             let linked, _ = seedLinked accounts
             expectRejected linked accounts.Own Server.Validation.transferOwnAccountText
             expectRejected linked accounts.Closed Server.Validation.transferTargetNotBudgetText
             expectRejected linked (YnabAccountId (Guid.NewGuid())) Server.Validation.transferTargetNotBudgetText
-            expectRejected linked accounts.NoPayee Server.Validation.transferNoPayeeText
 
             // Split: die Kategorie ist nicht änderbar
             let split, _ = seedLinked accounts
@@ -377,160 +317,29 @@ let transferCommandTests =
             |> Async.RunSynchronously
             expectRejected split accounts.Target transferSplitReason
 
-        // Review ledger-a7k4t (A6): Ein Ziel, dessen Übertrags-Payee der Spiegel noch nicht geschrieben hat (zwischen
-        // Deploy und erstem Spiegel-Lauf), lehnte BB mit „Für das Zielkonto gibt es in YNAB keinen Übertrags-Payee“ ab,
-        // obwohl YNAB sie kennt. Jetzt holt BB sie einmal aus YNABs Payee-Liste.
-        testCase "ein Ziel ohne gespeicherte Übertrags-Payee: liefert YNAB sie, geht der Übertrag mit ihr hinaus" <| fun () ->
-            let accounts = freshAccounts ()
-            let entryId, ynabId = seedLinked accounts
-            let fetched = Guid.NewGuid()
-            let probe = TransferProbe(Ok ())
-            probe.PayeesResult <-
-                Ok [ { Id = YnabPayeeId (Guid.NewGuid()); Name = "Transfer : Tagesgeld ING"; TransferAccountId = Some accounts.Target }
-                     { Id = YnabPayeeId fetched; Name = "Transfer : Ohne Payee"; TransferAccountId = Some accounts.NoPayee } ]
-            let outcome = setTransfer probe entryId accounts.NoPayee |> unwrap
-            Expect.equal outcome.Change CategoryChanged "geändert"
-            Expect.equal probe.PayeeCalls 1 "YNABs Payee-Liste genau einmal"
-            Expect.equal probe.Calls [ ynabId, MakeTransfer (string fetched) ] "PUT mit der Übertrags-Payee aus YNAB"
-            match (loadEventsForEntry entryId |> Async.RunSynchronously |> List.last).Event.Body with
-            | EntryTransferTargetSetInBb p -> Expect.equal p.TransferPayeeId (Some (string fetched)) "das Ereignis trägt sie"
-            | other -> failtest $"{other}"
-
-        testCase "ein Ziel ohne gespeicherte Übertrags-Payee: scheitert YNAB oder kennt sie nicht, bleibt die heutige Ablehnung" <| fun () ->
+        testCase "dasselbe Ziel noch einmal: kein Ereignis" <| fun () ->
             let accounts = freshAccounts ()
             let entryId, _ = seedLinked accounts
-            for label, payees in [ "YNAB scheitert", Error (YnabError.NetworkError "weg"); "YNAB kennt sie nicht", Ok [] ] do
-                let before = eventTypesOf entryId
-                let probe = TransferProbe(Ok ())
-                probe.PayeesResult <- payees
-                Expect.equal (setTransfer probe entryId accounts.NoPayee) (Error Server.Validation.transferNoPayeeText) $"{label}: der heutige Satz"
-                Expect.equal probe.PayeeCalls 1 $"{label}: einmal gefragt"
-                Expect.isEmpty probe.Calls $"{label}: kein PUT"
-                Expect.equal (eventTypesOf entryId) before $"{label}: kein Ereignis"
-
-        testCase "dasselbe Ziel noch einmal: kein Ereignis, kein PUT" <| fun () ->
-            let accounts = freshAccounts ()
-            let entryId, _ = seedLinked accounts
-            setTransfer (TransferProbe(Ok ())) entryId accounts.Target |> unwrap |> ignore
+            setTransfer entryId accounts.Target |> unwrap |> ignore
             let before = eventTypesOf entryId
-            let probe = TransferProbe(Ok ())
-            let outcome = setTransfer probe entryId accounts.Target |> unwrap
+            let outcome = setTransfer entryId accounts.Target |> unwrap
             Expect.equal outcome.Change CategoryUnchanged "unverändert"
-            Expect.isEmpty probe.Calls "kein PUT"
             Expect.equal (eventTypesOf entryId) before "kein Ereignis"
 
-        testCase "scheitert der PUT: Fehlschlag mit Grund im Log und im Detail, Erneut senden löst ihn auf" <| fun () ->
-            let accounts = freshAccounts ()
-            let entryId, ynabId = seedLinked accounts
-            let failing = TransferProbe(Error (YnabError.InvalidResponse "kaputt"))
-            let outcome = setTransfer failing entryId accounts.Target |> unwrap
-            let reason =
-                match outcome.WriteBack with
-                | CategorySendFailed r -> r
-                | other -> failtest $"erwartet CategorySendFailed, war {other}"
-            Expect.stringContains reason "kaputt" "Grund"
-            Expect.equal
-                (eventTypesOf entryId)
-                [ "EntryObservedInYnab"; "EntryTransferTargetSetInBb"; "EntryCategorizationWriteBackFailed" ]
-                "Änderung, dann Fehlschlag"
-            let failure = (entryOf entryId).CategorizationWriteBackFailure |> Option.get
-            Expect.equal failure.BaselineCategory (Some catA) "Baseline: Kategorie A"
-            Expect.isNone failure.BaselineTransferAccountId "Baseline: kein Übertrag"
-            let view = Ledger.QueryHandlers.getLedgerEntry true false (let (EntryId g) = entryId in g) |> Async.RunSynchronously |> Option.get
-            Expect.equal view.CategorizationWriteBackFailure (Some reason) "das Detail zeigt den Grund"
-            let ok = TransferProbe(Ok ())
-            let retried =
-                retryCategorizationOrSplitWriteBack at (Some okCategoryPush) (Some noSplit) (Some ok.Tools) entryId
-                |> Async.RunSynchronously
-                |> unwrap
-            Expect.equal retried CategorySent "gesendet"
-            Expect.equal ok.Calls [ ynabId, MakeTransfer "payee-tagesgeld" ] "Erneut senden schickt den Übertrag"
-            Expect.isNone (entryOf entryId).CategorizationWriteBackFailure "aufgelöst"
-            Expect.equal (eventTypesOf entryId |> List.last) "EntryCategorizationWrittenBackToYnab" "Erfolg im Log"
-
-        // Regressionstest (Review nach ledger-g6x1m): An einer Buchung ohne Payee blieb `PayeeBeforeTransfer` nach dem
-        // Setzen `None`, der gescheiterte PUT schrieb die Baseline ohne Ziel. „Erneut senden“ hielt den Fehlschlag
-        // deshalb für einen Kategorie-Fehlschlag und schickte `category_id = null` statt des Übertrags; YNAB hatte danach
-        // keinen Übertrag, die Gegenbuchung in BB wartete für immer.
-        testCase "scheitert der PUT an einer Buchung ohne Payee, schickt Erneut senden den Übertrag und keine Kategorie" <| fun () ->
-            let accounts = freshAccounts ()
-            let entryId = newEntryId ()
-            let ynabId = $"ynab-qvjvs-{Guid.NewGuid()}"
-            appendAndApply [ eventOn entryId YnabMirror (EntryObservedInYnab { observedPayload accounts ynabId with Payee = None }) ]
-            |> Async.RunSynchronously
-            let failing = TransferProbe(Error (YnabError.InvalidResponse "kaputt"))
-            setTransfer failing entryId accounts.Target |> unwrap |> ignore
-            Expect.isNone (entryOf entryId).PayeeBeforeTransfer "ohne Payee davor"
-            Expect.isNone ((entryOf entryId).CategorizationWriteBackFailure |> Option.bind (fun f -> f.BaselineTransferAccountId)) "Baseline ohne Ziel"
-            let ok = TransferProbe(Ok ())
-            let mutable categoryPushes = []
-            let categoryPush : CategoryPush = fun id category -> async { categoryPushes <- categoryPushes @ [ id, category ]; return Ok () }
-            let retried =
-                retryCategorizationOrSplitWriteBack at (Some categoryPush) (Some noSplit) (Some ok.Tools) entryId
-                |> Async.RunSynchronously
-                |> unwrap
-            Expect.equal retried CategorySent "gesendet"
-            Expect.isEmpty categoryPushes "keine Kategorie"
-            Expect.equal ok.Calls [ ynabId, MakeTransfer "payee-tagesgeld" ] "Erneut senden schickt den Übertrag"
-            Expect.isNone (entryOf entryId).CategorizationWriteBackFailure "aufgelöst"
-
-        // Regressionstest (Review nach ledger-qvjvs): "Erneut senden" nach einem gescheiterten
-        // Übertrag prüfte nur die Übertrags-Payee. Ein inzwischen geschlossenes Zielkonto ging
-        // ungeprüft als PUT hinaus. Seit ledger-a7k4t gibt es keine Tracking-Konten mehr (ADR 0107
-        // Nachtrag Punkt 2), geschlossen ist der Zustand in `ledger_accounts`.
-        testCase "Erneut senden prüft das Ziel wie beim Setzen: ein inzwischen geschlossenes geht nicht hinaus" <| fun () ->
+        testCase "zurück auf eine Kategorie: Kategorie und der Payee aus BB, kein Übertrag mehr" <| fun () ->
             let accounts = freshAccounts ()
             let entryId, _ = seedLinked accounts
-            let failing = TransferProbe(Error (YnabError.InvalidResponse "kaputt"))
-            setTransfer failing entryId accounts.Target |> unwrap |> ignore
-            saveMirrored accounts.TargetLedger accounts.Target "Tagesgeld ING" true None
-            let probe = TransferProbe(Ok ())
-            let before = eventTypesOf entryId
-            let retried =
-                retryCategorizationOrSplitWriteBack at (Some okCategoryPush) (Some noSplit) (Some probe.Tools) entryId
-                |> Async.RunSynchronously
-            Expect.equal retried (Error Server.Validation.transferTargetNotBudgetText) "abgelehnt"
-            Expect.isEmpty probe.Calls "kein PUT"
-            Expect.equal (eventTypesOf entryId) before "kein Ereignis"
-            Expect.isSome (entryOf entryId).CategorizationWriteBackFailure "Fehlschlag bleibt offen"
-
-        testCase "zurück auf eine Kategorie: category_id und der Payee aus BB, kein Übertrags-Payee" <| fun () ->
-            let accounts = freshAccounts ()
-            let entryId, ynabId = seedLinked accounts
-            setTransfer (TransferProbe(Ok ())) entryId accounts.Target |> unwrap |> ignore
-            let probe = TransferProbe(Ok ())
-            let outcome = setCategory probe entryId (Some catB) |> unwrap
+            setTransfer entryId accounts.Target |> unwrap |> ignore
+            let outcome = setCategory entryId (Some catB) |> unwrap
             Expect.equal outcome.Change CategoryChanged "geändert"
+            Expect.equal outcome.WriteBack CategoryNotSent "nicht gesendet"
             Expect.equal outcome.PreviousTransferAccountId (Some accounts.Target) "vorher Übertrag, für Rückgängig"
-            Expect.equal probe.Calls [ ynabId, BackToCategory (Some catB.CategoryId, Some "Rewe") ] "Kategorie und Payee"
             Expect.equal (eventTypesOf entryId |> List.last) "EntryTransferTargetClearedInBb" "Ereignis"
             let entry = entryOf entryId
             Expect.equal entry.Category (Some catB) "Kategorie"
             Expect.equal entry.Payee (Some "Rewe") "Payee aus BB"
             Expect.isNone entry.TransferAccountId "kein Übertrag mehr"
 
-        testCase "ein Übertrag aus YNAB: zurück auf eine Kategorie wird abgelehnt, ein neues Ziel geht" <| fun () ->
-            let accounts = freshAccounts ()
-            let entryId = newEntryId ()
-            let ynabId = $"ynab-qvjvs-{Guid.NewGuid()}"
-            let payload =
-                { observedPayload accounts ynabId with
-                    Category = None
-                    Payee = Some "Transfer : Bar"
-                    TransferAccountId = Some accounts.SecondLedger }
-            appendAndApply [ eventOn entryId YnabMirror (EntryObservedInYnab payload) ] |> Async.RunSynchronously
-            let probe = TransferProbe(Ok ())
-            Expect.equal (setCategory probe entryId (Some catB)) (Error transferUnknownPayeeReason) "abgelehnt"
-            Expect.isEmpty probe.Calls "kein PUT"
-            let outcome = setTransfer probe entryId accounts.Target |> unwrap
-            Expect.equal outcome.PreviousTransferAccountId (Some accounts.Second) "vorher Bar"
-            Expect.equal probe.Calls [ ynabId, MakeTransfer "payee-tagesgeld" ] "neues Ziel"
-            Expect.isNone (entryOf entryId).PayeeBeforeTransfer "kein Payee davor"
-
-        // Regressionstest (ledger-h5d2n): ohne YNAB-Ziel schrieb `setEntryTransfer` über die abgelehnten Werkzeuge
-        // `EntryTransferTargetSetInBb` und danach einen Fehlschlag, den „Erneut senden“ ohne Ziel nicht behebt. Seit
-        // ledger-n2c7d setzt der Befehl ohne Ziel den Übertrag nur in BB, auch ohne Verknüpfung und ohne Übertrags-Payee,
-        // und es entsteht kein Fehlschlag.
         testCase "ohne YNAB-Ziel: Übertrag gesetzt ohne Fehlschlag, verknüpft und nicht verknüpft, Ziel mit und ohne Übertrags-Payee" <| fun () ->
             let accounts = freshAccounts ()
             let linked, _ = seedLinked accounts
@@ -555,7 +364,7 @@ let transferCommandTests =
                 for target, targetLedger, targetName in
                     [ accounts.Target, accounts.TargetLedger, "mit Übertrags-Payee"
                       accounts.NoPayee, accounts.NoPayeeLedger, "ohne Übertrags-Payee" ] do
-                    let outcome = setEntryTransfer at None entryId target |> Async.RunSynchronously |> unwrap
+                    let outcome = setEntryTransfer at entryId target |> Async.RunSynchronously |> unwrap
                     Expect.equal outcome.WriteBack CategoryNotSent $"{name}, {targetName}: nicht gesendet"
                     let entry = entryOf entryId
                     Expect.equal entry.TransferAccountId (Some targetLedger) $"{name}, {targetName}: Übertrag gesetzt"
@@ -565,8 +374,8 @@ let transferCommandTests =
                         $"{name}, {targetName}: kein Fehlschlag-Ereignis"
 
         // Review ledger-h5d2n: ohne YNAB-Ziel gehen die Sperren der Buchung der Ablehnung „ohne YNAB“ vor (README). Eine
-        // aufgeteilte oder in YNAB gelöschte Buchung nennt ihren eigenen Grund.
-        testCase "ohne YNAB-Ziel: aufgeteilte und in YNAB gelöschte Buchung nennen zuerst ihren eigenen Sperrgrund" <| fun () ->
+        // aufgeteilte oder vom Spiegel gelöschte Buchung nennt ihren eigenen Grund.
+        testCase "ohne YNAB-Ziel: aufgeteilte und gelöschte Buchung nennen zuerst ihren eigenen Sperrgrund" <| fun () ->
             let accounts = freshAccounts ()
             let split = newEntryId ()
             let splitPayload =
@@ -581,10 +390,10 @@ let transferCommandTests =
             appendAndApply [ eventOn deleted YnabMirror EntryDeletionObservedInYnab ] |> Async.RunSynchronously
             for entryId, expected in
                 [ split, "Die Buchung ist aufgeteilt, ein Übertrag geht nur für eine einzelne Buchung"
-                  deleted, "Die Buchung ist in YNAB gelöscht" ] do
+                  deleted, "Die Buchung ist gelöscht" ] do
                 let before = eventTypesOf entryId
                 Expect.equal
-                    (setEntryTransfer at None entryId accounts.Target |> Async.RunSynchronously)
+                    (setEntryTransfer at entryId accounts.Target |> Async.RunSynchronously)
                     (Error expected)
                     $"abgelehnt mit „{expected}“"
                 Expect.equal (eventTypesOf entryId) before $"kein Ereignis ({expected})"
@@ -594,8 +403,7 @@ let transferCommandTests =
 // Schreib-Sperre (ADR 0055 Punkt 6, ledger-vfr4h)
 // ============================================
 //
-// Ohne Sperre sähe ein Spiegel-Lauf zwischen `EntryTransferTargetSetInBb` und dem PUT den alten
-// YNAB-Stand und schriebe ihn als Änderung aus YNAB zurück.
+// Der Befehl schreibt erst, wenn er die Schreib-Sperre hat.
 
 [<Tests>]
 let transferWriteGuardTests =
@@ -610,40 +418,16 @@ let transferWriteGuardTests =
     // die Sperre fest.
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Übertrag in BB: Schreib-Sperre" [
-        testCase "zum Übertrag während die Schreib-Sperre gehalten ist schreibt das Ereignis und den PUT erst nach der Freigabe" <| fun () ->
+        testCase "zum Übertrag während die Schreib-Sperre gehalten ist schreibt das Ereignis erst nach der Freigabe" <| fun () ->
             let accounts = freshAccounts ()
-            let entryId, ynabId = seedLinked accounts
+            let entryId, _ = seedLinked accounts
             let before = eventTypesOf entryId
-            let probe = TransferProbe(Ok ())
             let result =
                 LedgerWriteGuardProbe.commandWaitsForWriteGuard
-                    (fun () ->
-                        Expect.equal (eventTypesOf entryId) before "noch kein Ereignis während der Sperre"
-                        Expect.isEmpty probe.Calls "noch kein PUT")
-                    (setEntryTransfer at (Some probe.Tools) entryId accounts.Target)
-            Expect.equal (unwrap result).WriteBack CategorySent "gesendet"
+                    (fun () -> Expect.equal (eventTypesOf entryId) before "noch kein Ereignis während der Sperre")
+                    (setEntryTransfer at entryId accounts.Target)
+            Expect.equal (unwrap result).WriteBack CategoryNotSent "nicht gesendet"
             Expect.equal (eventTypesOf entryId) (before @ [ "EntryTransferTargetSetInBb" ]) "ein Ereignis nach der Freigabe"
-            Expect.equal probe.Calls [ ynabId, MakeTransfer "payee-tagesgeld" ] "ein PUT nach der Freigabe"
-    ]
-
-// ============================================
-// Spiegel nach dem Push
-// ============================================
-
-[<Tests>]
-let transferMirrorTests =
-    let testCase name body =
-        testCase name (fun () ->
-            initializeLedgerSchema ()
-            global.Persistence.initializeDatabase ()
-            seedCategories ()
-            body ())
-
-    // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
-    // (`TestGroups.InMemoryDb`).
-    testSequencedGroup TestGroups.InMemoryDb
-    <| testList "Übertrag in BB: Spiegel (ledger-qvjvs)" [
-
     ]
 
 // ============================================

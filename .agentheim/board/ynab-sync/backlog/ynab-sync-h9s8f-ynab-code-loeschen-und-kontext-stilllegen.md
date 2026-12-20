@@ -43,3 +43,9 @@ Der Rückbau ändert kein Verhalten außer dem Wegfall von YNAB-Wörtern und tot
 ## Aus ledger-wy10y (2026-12-20)
 - ledger: Einstellungen `ledger_mirror_last_run`, `ledger_mirror_server_knowledge_*`, `ledger_mirror_full_read_generation_*` und Tabellen `ledger_account_comparisons`, `ledger_account_comparison_runs` bleiben ungenutzt (ADR 0119 Punkt 3); bei ynab-sync-h9s8f in der Doku als ungenutzt führen.
 - ynab-sync: `YnabListedGroup`/`YnabListedCategoryEntry` in `YnabClient.fs` bedient nur noch die toten Teile von `CategoryList`; mit budgeting-tehy1 oder ynab-sync-h9s8f löschen.
+
+## Aus ledger-cmd1j (2026-12-20)
+- ledger: `Ledger.Persistence.saveMirroredAccount` hat in der Produktion nur den Aufrufer `saveAccount`; viele Tests nutzen es noch. Mit ynab-sync-h9s8f zusammenziehen.
+- ledger: Test-Doktrin Punkt 3 nennt `MemoProbe` in `src/Tests/LedgerMemoTests.fs` als Vorbild; den Typ gibt es nicht mehr (Änderung der Doktrin nur mit Freigabe, ynab-sync-h9s8f ändert sie ohnehin).
+- ledger: Kopfkommentare mehrerer Testdateien (LedgerReviewMarkTests, LedgerLenaFlagTests, LedgerMemoTests, LedgerPayeeTests, LedgerAmountTests, LedgerSplitWriteTests) nennen noch YNAB-PUT/PATCH-Tests; die verbliebenen YnabClient-Tests darin fallen mit ynab-sync-h9s8f.
+- ynab-sync: In `YnabClient.fs` haben keinen Aufrufer außerhalb von YnabClient mehr (nur Tests): `updateReviewMark(Batch)`, `updateCategory(Batch)`, `updateFlag(Batch)`, `updateMemo`, `updatePayee`, `updateAmount`, `updateSplits`, `updateTransfer`, `createReplacement`, `buildReplacementBody`, `deleteTransaction`, `createTransactionOn`, `isTrackingAccount`, `transferPayeesWith`, `SplitReplacement`, `TransferAccount`, `replacementRejectedByYnab`. Fallen mit ynab-sync-h9s8f.

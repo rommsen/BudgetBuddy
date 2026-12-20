@@ -2,8 +2,8 @@ module LedgerCategoryBatchTests
 
 // Kategorie für eine ganze Auswahl, ein Sammel-PATCH (ledger-w29y6, ADR 0050, ADR 0055).
 //
-//  * Befehle gegen In-Memory-SQLite (Gruppe `TestGroups.InMemoryDb`, Schema-Init je Testfall), mit einem
-//    injizierten Sammel-Push, der nie YNAB erreicht und seine Aufrufe zählt;
+//  * Befehle gegen In-Memory-SQLite (Gruppe `TestGroups.InMemoryDb`, Schema-Init je Testfall); seit ledger-cmd1j
+//    schreibt der Befehl nur in BB, ohne Sammel-Push;
 //  * die Schreib-Sperre;
 //  * JSON-Vertrag und PATCH an YNAB gegen einen Fake-`HttpMessageHandler`.
 
@@ -100,25 +100,13 @@ let private entryOf (entryId: EntryId) : Entry = loadEntry entryId |> Async.RunS
 let private eventTypesOf (entryId: EntryId) : string list =
     loadEventsForEntry entryId |> Async.RunSynchronously |> List.map (fun r -> r.EventType)
 
-/// Ein Sammel-Push, der jeden Aufruf aufzeichnet und ein festes Ergebnis liefert.
-type private BatchProbe(result: YnabResult<string list>) =
-    member val Calls : CategoryBatchItem list list = [] with get, set
-    member this.Push : CategoryBatchPush =
-        fun items ->
-            async {
-                this.Calls <- this.Calls @ [ items ]
-                return result
-            }
-
-let private okProbe () = BatchProbe(Ok [])
-
 let private unwrap (r: Result<'a, string>) : 'a =
     match r with
     | Ok v -> v
     | Error e -> failtest $"Befehl sollte gelingen, war: {e}"
 
-let private runBatch (push: CategoryBatchPush) (selection: ReviewMarkBatchSelection) (target: CategoryRef option) =
-    setEntryCategoryBatch at (Some push) selection (target |> Option.map idOf) |> Async.RunSynchronously
+let private runBatch (selection: ReviewMarkBatchSelection) (target: CategoryRef option) =
+    setEntryCategoryBatch at selection (target |> Option.map idOf) |> Async.RunSynchronously
 
 let private pageQueryOn (account: LedgerAccountId) : LedgerEntryPageQuery =
     let (LedgerAccountId id) = account
@@ -154,117 +142,42 @@ let categoryBatchCommandTests =
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Ledger Kategorie für die Auswahl (Befehle)" [
 
-        testCase "Picked mit vier Buchungen: ein Ereignis je geänderter, ein PATCH, Zähler mit Grund" <| fun () ->
+        testCase "Picked mit vier Buchungen: ein Ereignis je geänderter, Zähler mit Grund" <| fun () ->
             let account = freshAccount ()
-            let changedA, ynabA = seedLinked account (Some catA) []
-            let changedB, ynabB = seedLinked account None []
+            let changedA, _ = seedLinked account (Some catA) []
+            let changedB, _ = seedLinked account None []
             let same, _ = seedLinked account (Some catB) []
             let split, _ = seedLinked account None [ line catA -5.00m; line catC -7.00m ]
-            // Offener Split-Fehlschlag: YNAB hält noch den alten Split.
-            let pendingSplit, _ = seedLinked account (Some catA) []
-            appendAndApply [
-                eventOn pendingSplit UserInBb (
-                    EntryCategorizationWriteBackFailed {
-                        Reason = "x"
-                        BaselineCategory = None
-                        BaselineSplits = [ line catA -5.00m; line catC -7.00m ]
-                        YnabDeletedTransactionId = None; BaselineTransferAccountId = None
-                    }
-                )
-            ]
-            |> Async.RunSynchronously
 
-            let probe = okProbe ()
-            let ids = [ changedA; changedB; same; split; pendingSplit ] |> List.map guidOf
-            let outcome = runBatch probe.Push (BatchPicked ids) (Some catB) |> unwrap
+            let ids = [ changedA; changedB; same; split ] |> List.map guidOf
+            let outcome = runBatch (BatchPicked ids) (Some catB) |> unwrap
 
-            Expect.equal (List.length probe.Calls) 1 "genau ein Sammel-PATCH"
-            Expect.equal
-                (probe.Calls.Head |> List.map (fun i -> i.YnabTransactionId) |> List.sort)
-                ([ ynabA; ynabB ] |> List.sort)
-                "nur die zwei geänderten"
-            Expect.isTrue
-                (probe.Calls.Head |> List.forall (fun i -> i.CategoryId = Some (idOf catB)))
-                "mit der Ziel-Kategorie"
             Expect.equal (outcome.Changed |> List.map (fun c -> c.EntryId) |> List.sort) ([ changedA; changedB ] |> List.map guidOf |> List.sort) "Changed"
+            Expect.isTrue (outcome.Changed |> List.forall (fun c -> c.WriteBack = CategoryNotSent)) "nicht gesendet"
             Expect.equal outcome.UnchangedCount 1 "eine gleich Ziel"
-            Expect.equal (outcome.Skipped |> List.sort) ([ SkipSplit; SkipSplitNotAdjusted ] |> List.sort) "Gründe der Übersprungenen"
+            Expect.equal outcome.Skipped [ SkipSplit ] "Grund der Übersprungenen"
             for id in [ changedA; changedB ] do
                 Expect.equal (eventTypesOf id |> List.last) "EntryRecategorized" "ein Ereignis je geänderter"
                 Expect.equal (entryOf id).Category (Some catB) "Kategorie gesetzt"
             for id in [ same; split ] do
                 Expect.equal (eventTypesOf id) [ "EntryObservedInYnab" ] "kein Ereignis"
-            Expect.equal (eventTypesOf pendingSplit) [ "EntryObservedInYnab"; "EntryCategorizationWriteBackFailed" ] "kein neues Ereignis bei offenem Split-Fehlschlag"
 
         testCase "gelöschte Buchung zählt als übersprungen mit Grund" <| fun () ->
             let account = freshAccount ()
             let deleted, _ = seedLinked account (Some catA) []
             appendAndApply [ eventOn deleted YnabMirror EntryDeletionObservedInYnab ] |> Async.RunSynchronously
-            let probe = okProbe ()
-            let outcome = runBatch probe.Push (BatchPicked [ guidOf deleted ]) (Some catB) |> unwrap
-            Expect.equal outcome.Skipped [ SkipRemoved RemovedInYnab ] "gelöscht"
-            Expect.isEmpty probe.Calls "kein PATCH ohne geänderte Buchung"
+            let outcome = runBatch (BatchPicked [ guidOf deleted ]) (Some catB) |> unwrap
+            Expect.equal outcome.Skipped [ SkipRemoved RemovedDeleted ] "gelöscht"
+            Expect.isEmpty outcome.Changed "nichts geändert"
+            Expect.equal (eventTypesOf deleted) [ "EntryObservedInYnab"; "EntryDeletionObservedInYnab" ] "kein Ereignis"
 
         testCase "AllExcept löst den ganzen Treffer auf, auch nie geladene Buchungen (Seitengröße kleiner)" <| fun () ->
             let account = freshAccount ()
             let seeded = [ for _ in 1..5 -> seedLinked account None [] ]
             let keptOut = fst seeded.Head
-            let probe = okProbe ()
-            let outcome = runBatch probe.Push (BatchAllExcept (pageQueryOn account, [ guidOf keptOut ])) (Some catA) |> unwrap
+            let outcome = runBatch (BatchAllExcept (pageQueryOn account, [ guidOf keptOut ])) (Some catA) |> unwrap
             Expect.equal (List.length outcome.Changed) 4 "vier von fünf, obwohl PageSize 2"
-            Expect.equal (List.length probe.Calls.Head) 4 "ein PATCH mit vier"
             Expect.isNone (entryOf keptOut).Category "die Ausnahme bleibt"
-
-        testCase "PATCH scheitert: je geänderter Buchung ein Fehlschlag mit Baseline, die Kategorien bleiben in BB" <| fun () ->
-            let account = freshAccount ()
-            let a, _ = seedLinked account (Some catA) []
-            let b, _ = seedLinked account None []
-            let failing = BatchProbe(Error (YnabError.NetworkError "Verbindung weg"))
-            let outcome = runBatch failing.Push (BatchPicked [ guidOf a; guidOf b ]) (Some catB) |> unwrap
-            Expect.isTrue
-                (outcome.Changed |> List.forall (fun c -> match c.WriteBack with CategorySendFailed _ -> true | _ -> false))
-                "alle gescheitert"
-            Expect.equal (entryOf a).Category (Some catB) "BB behält die Kategorie"
-            let failureOf id = (entryOf id).CategorizationWriteBackFailure |> Option.get
-            Expect.equal (failureOf a).BaselineCategory (Some catA) "Baseline a"
-            Expect.isNone (failureOf b).BaselineCategory "Baseline b: ohne Kategorie"
-
-        testCase "bei schon offenem Fehlschlag bleibt die erste Baseline" <| fun () ->
-            let account = freshAccount ()
-            let a, _ = seedLinked account (Some catA) []
-            let failing = BatchProbe(Error (YnabError.NetworkError "eins"))
-            runBatch failing.Push (BatchPicked [ guidOf a ]) (Some catB) |> unwrap |> ignore
-            let failingAgain = BatchProbe(Error (YnabError.NetworkError "zwei"))
-            runBatch failingAgain.Push (BatchPicked [ guidOf a ]) (Some catC) |> unwrap |> ignore
-            let failure = (entryOf a).CategorizationWriteBackFailure |> Option.get
-            Expect.equal failure.BaselineCategory (Some catA) "erste Baseline"
-            Expect.stringContains failure.Reason "zwei" "neuer Grund"
-
-        testCase "von YNAB nicht genannte Ids werden einzeln Fehlschlag" <| fun () ->
-            let account = freshAccount ()
-            let a, ynabA = seedLinked account (Some catA) []
-            let b, _ = seedLinked account (Some catA) []
-            let probe = BatchProbe(Ok [ ynabA ])
-            let outcome = runBatch probe.Push (BatchPicked [ guidOf a; guidOf b ]) (Some catB) |> unwrap
-            let writeBackOf id = (outcome.Changed |> List.find (fun c -> c.EntryId = guidOf id)).WriteBack
-            Expect.equal (writeBackOf a) (CategorySendFailed categoryNotSavedReason) "a: nicht gespeichert"
-            Expect.equal (writeBackOf b) CategorySent "b: gespeichert"
-            Expect.isSome (entryOf a).CategorizationWriteBackFailure "a: Fehlschlag im Log"
-            Expect.isNone (entryOf b).CategorizationWriteBackFailure "b: kein Fehlschlag"
-
-        testCase "nicht verknüpfte Buchung: Ereignis plus Fehlschlag, nicht im PATCH" <| fun () ->
-            let account = freshAccount ()
-            let unlinked = seedUnlinked account
-            let linked, ynabLinked = seedLinked account None []
-            let probe = okProbe ()
-            let outcome = runBatch probe.Push (BatchPicked [ guidOf unlinked; guidOf linked ]) (Some catA) |> unwrap
-            Expect.equal (probe.Calls.Head |> List.map (fun i -> i.YnabTransactionId)) [ ynabLinked ] "nur die verknüpfte im PATCH"
-            Expect.equal
-                (eventTypesOf unlinked)
-                [ "CashExpenseAdded"; "EntryRecategorized"; "EntryCategorizationWriteBackFailed" ]
-                "Ereignis plus Fehlschlag"
-            let wb = (outcome.Changed |> List.find (fun c -> c.EntryId = guidOf unlinked)).WriteBack
-            Expect.equal wb (CategorySendFailed categoryNotLinkedReason) "Grund wie im Einzelweg"
 
         // ledger-p4n7c (ADR 0112 Punkt 3): ohne YNAB-Ziel schreibt nur BB, kein Fehlvermerk „nicht verknüpft“.
         testCase "ohne YNAB-Ziel: je Buchung nur EntryRecategorized, alles NotSent, kein Fehlvermerk" <| fun () ->
@@ -292,7 +205,7 @@ let categoryBatchCommandTests =
             let ids = [ unlinked; linked ]
             let befores = ids |> List.map eventTypesOf
             let outcome =
-                setEntryCategoryBatch at None (BatchPicked ((ids @ [ transfer ]) |> List.map guidOf)) (Some (idOf catA))
+                setEntryCategoryBatch at (BatchPicked ((ids @ [ transfer ]) |> List.map guidOf)) (Some (idOf catA))
                 |> Async.RunSynchronously
                 |> unwrap
             Expect.equal (outcome.Changed |> List.map (fun c -> c.WriteBack)) [ CategoryNotSent; CategoryNotSent ] "nicht gesendet"
@@ -303,44 +216,28 @@ let categoryBatchCommandTests =
                 Expect.equal (entryOf entryId).Category (Some catA) "Kategorie in BB"
                 Expect.isNone (entryOf entryId).CategorizationWriteBackFailure "kein Fehlvermerk"
 
-        testCase "Erfolg bei offenem Fehlschlag schreibt EntryCategorizationWrittenBackToYnab" <| fun () ->
+        testCase "unbekannte Ziel-Kategorie lehnt den ganzen Befehl ab, ohne Ereignis" <| fun () ->
             let account = freshAccount ()
             let a, _ = seedLinked account (Some catA) []
-            let failing = BatchProbe(Error (YnabError.NetworkError "x"))
-            runBatch failing.Push (BatchPicked [ guidOf a ]) (Some catB) |> unwrap |> ignore
-            let ok = okProbe ()
-            runBatch ok.Push (BatchPicked [ guidOf a ]) (Some catC) |> unwrap |> ignore
-            Expect.isNone (entryOf a).CategorizationWriteBackFailure "Fehlschlag beendet"
-            Expect.equal (eventTypesOf a |> List.last) "EntryCategorizationWrittenBackToYnab" "Ereignis"
-
-        testCase "unbekannte Ziel-Kategorie lehnt den ganzen Befehl ab, ohne Ereignis und ohne PATCH" <| fun () ->
-            let account = freshAccount ()
-            let a, _ = seedLinked account (Some catA) []
-            let probe = okProbe ()
-            let result = setEntryCategoryBatch at (Some probe.Push) (BatchPicked [ guidOf a ]) (Some (YnabCategoryId (Guid.NewGuid()))) |> Async.RunSynchronously
+            let result = setEntryCategoryBatch at (BatchPicked [ guidOf a ]) (Some (YnabCategoryId (Guid.NewGuid()))) |> Async.RunSynchronously
             Expect.isTrue (Result.isError result) "abgelehnt"
             Expect.equal (eventTypesOf a) [ "EntryObservedInYnab" ] "kein Ereignis"
-            Expect.isEmpty probe.Calls "kein PATCH"
 
         testCase "die Antwort nennt die vorherige Kategorie, ein Sammel-Befehl je Gruppe stellt den Ausgangsstand her" <| fun () ->
             let account = freshAccount ()
             let a, _ = seedLinked account (Some catA) []
             let b, _ = seedLinked account None []
-            let probe = okProbe ()
-            let outcome = runBatch probe.Push (BatchPicked [ guidOf a; guidOf b ]) (Some catC) |> unwrap
+            let outcome = runBatch (BatchPicked [ guidOf a; guidOf b ]) (Some catC) |> unwrap
             let previousOf id = (outcome.Changed |> List.find (fun c -> c.EntryId = guidOf id)).Previous
             Expect.equal (previousOf a) (Some { CategoryId = idOf catA; CategoryName = catA.CategoryName }) "vorher A"
             Expect.isNone (previousOf b) "vorher ohne Kategorie"
 
             // Rücknahme je Gruppe gleicher vorheriger Kategorie.
-            let undo = okProbe ()
-            runBatch undo.Push (BatchPicked [ guidOf a ]) (Some catA) |> unwrap |> ignore
-            runBatch undo.Push (BatchPicked [ guidOf b ]) None |> unwrap |> ignore
-            Expect.equal (List.length undo.Calls) 2 "ein PATCH je Gruppe"
+            runBatch (BatchPicked [ guidOf a ]) (Some catA) |> unwrap |> ignore
+            runBatch (BatchPicked [ guidOf b ]) None |> unwrap |> ignore
             Expect.equal (entryOf a).Category (Some catA) "a zurück"
             Expect.isNone (entryOf b).Category "b zurück zu ohne Kategorie"
             Expect.equal (eventTypesOf a |> List.filter ((=) "EntryRecategorized") |> List.length) 2 "zweites Ereignis je Buchung"
-            Expect.equal undo.Calls.[1].Head.CategoryId None "null für ohne Kategorie"
     ]
 
 // ============================================
@@ -364,15 +261,11 @@ let categoryBatchWriteGuardTests =
         testCase "ein Sammel-Befehl, der während die Schreib-Sperre gehalten ist startet, schreibt erst nach der Freigabe" <| fun () ->
             let account = freshAccount ()
             let a, _ = seedLinked account (Some catA) []
-            let probe = okProbe ()
             LedgerWriteGuardProbe.commandWaitsForWriteGuard
-                (fun () ->
-                    Expect.equal (eventTypesOf a) [ "EntryObservedInYnab" ] "noch kein Ereignis während der Sperre"
-                    Expect.isEmpty probe.Calls "noch kein Push")
-                (setEntryCategoryBatch at (Some probe.Push) (BatchPicked [ guidOf a ]) (Some (idOf catB)))
+                (fun () -> Expect.equal (eventTypesOf a) [ "EntryObservedInYnab" ] "noch kein Ereignis während der Sperre")
+                (setEntryCategoryBatch at (BatchPicked [ guidOf a ]) (Some (idOf catB)))
             |> ignore
             Expect.equal (eventTypesOf a) [ "EntryObservedInYnab"; "EntryRecategorized" ] "Ereignis erst nach der Freigabe"
-            Expect.equal probe.Calls.Length 1 "ein Push"
     ]
 
 // ============================================

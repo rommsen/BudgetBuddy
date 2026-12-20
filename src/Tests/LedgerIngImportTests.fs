@@ -255,7 +255,7 @@ let commandTests =
             appendAndApply [ ev entryId IngImport (EntryImportedFromIng (ingPayload (freshIngKey ()))) ]
             |> Async.RunSynchronously
             let (EntryId guid) = entryId
-            match Ledger.QueryHandlers.getLedgerEntry true false guid |> Async.RunSynchronously with
+            match Ledger.QueryHandlers.getLedgerEntry guid |> Async.RunSynchronously with
             | Some view ->
                 Expect.equal view.Origin ImportedFromIng "Herkunft"
                 Expect.equal (originLabel view.Origin) "ING-Import" "Name im Detail"

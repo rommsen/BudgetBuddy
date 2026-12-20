@@ -1900,7 +1900,7 @@ let ledgerPersistenceTests =
     ]
 
 // ============================================
-// Quick Add: Kassenbuch zuerst, dann Push, dann Verknuepfung (ADR 0021, addCashExpense)
+// Quick Add: nur das Kassenbuch (ADR 0021, addCashExpense, seit ledger-cmd1j ohne Push, ADR 0119)
 // ============================================
 
 [<Tests>]
@@ -1910,7 +1910,7 @@ let ledgerQuickAddCommandTests =
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Ledger CommandHandlers (addCashExpense)" [
 
-        testCase "schreibt zuerst CashExpenseAdded, pusht danach und verknuepft mit der Push-Antwort" <| fun () ->
+        testCase "schreibt genau ein CashExpenseAdded mit der Herkunft Quick Add, ohne YNAB-Verknüpfung" <| fun () ->
             let input : CashExpenseInput = {
                 AccountId = testAccountId
                 Date = DateTime(2026, 3, 1, 0, 0, 0, DateTimeKind.Utc)
@@ -1919,66 +1919,19 @@ let ledgerQuickAddCommandTests =
                 Memo = None
                 Category = None
             }
-            let ynabTxId = $"ynab-quickadd-{Guid.NewGuid()}"
-            let push () : Async<YnabResult<string>> = async.Return (Ok ynabTxId)
-
-            match
-                addCashExpense QuickAdd (DateTime(2026, 3, 1, 9, 0, 0, DateTimeKind.Utc)) (newEntryId ()) (Some push) input
+            let requested = newEntryId ()
+            let entryId =
+                addCashExpense QuickAdd (DateTime(2026, 3, 1, 9, 0, 0, DateTimeKind.Utc)) requested input
                 |> Async.RunSynchronously
-            with
-            | Error err -> failtest $"addCashExpense sollte gelingen, war: {err}"
-            | Ok entryId ->
-                let recorded = loadEventsForEntry entryId |> Async.RunSynchronously
-                Expect.equal
-                    (recorded |> List.map (fun r -> r.EventType))
-                    [ "CashExpenseAdded"; "EntryLinkedToYnab" ]
-                    "erst Kassenbuch, dann Verknuepfung"
-                Expect.equal
-                    (recorded |> List.map (fun r -> r.Event.Actor))
-                    [ QuickAdd; QuickAdd ]
-                    "beide Ereignisse tragen die Herkunft Quick Add"
-                Expect.equal
-                    (findEntryByLink YnabSystem ynabTxId |> Async.RunSynchronously)
-                    (Some entryId)
-                    "ueber die Push-Antwort mit YNAB verknuepft"
-
-        testCase "ein gescheiterter Push laesst die Kassenbuch-Buchung ohne Verknuepfung stehen" <| fun () ->
-            let input : CashExpenseInput = {
-                AccountId = testAccountId
-                Date = DateTime(2026, 3, 2, 0, 0, 0, DateTimeKind.Utc)
-                Amount = eur -3.20m
-                Payee = Some "Baeckerei Quick-Add-Fehler"
-                Memo = None
-                Category = None
-            }
-            let push () : Async<YnabResult<string>> =
-                async.Return (Error (YnabError.NetworkError "Timeout"))
-
-            let result =
-                addCashExpense QuickAdd (DateTime(2026, 3, 2, 9, 0, 0, DateTimeKind.Utc)) (newEntryId ()) (Some push) input
-                |> Async.RunSynchronously
-
-            match result with
-            | Ok entryId -> failtest $"addCashExpense sollte den Push-Fehler durchreichen, lieferte stattdessen {entryId}"
-            | Error (YnabError.NetworkError msg) -> Expect.equal msg "Timeout" "Fehler wird unveraendert durchgereicht"
-            | Error other -> failtest $"unerwarteter Fehler: {other}"
-
-            // ADR 0021, Punkt 2: kein Rollback bei Push-Fehler, die Buchung bleibt stehen.
-            let created =
-                loadEntriesForAccount testAccountId
-                |> Async.RunSynchronously
-                |> List.filter (fun e -> e.Payee = Some "Baeckerei Quick-Add-Fehler")
-            Expect.hasLength created 1 "die Kassenbuch-Buchung bleibt trotz Push-Fehler stehen"
-
-            let entryId = created.Head.Id
+            Expect.equal entryId requested "die übergebene Id"
             let recorded = loadEventsForEntry entryId |> Async.RunSynchronously
-            Expect.equal
-                (recorded |> List.map (fun r -> r.EventType))
-                [ "CashExpenseAdded"; "EntryPushToYnabFailed" ]
-                "Fehlschlag statt Verknuepfung nach gescheitertem Push"
+            Expect.equal (recorded |> List.map (fun r -> r.EventType)) [ "CashExpenseAdded" ] "nur das Kassenbuch"
+            Expect.equal (recorded |> List.map (fun r -> r.Event.Actor)) [ QuickAdd ] "Herkunft Quick Add"
             Expect.isNone
                 (linksForEntry entryId |> Async.RunSynchronously |> List.tryFind (fun l -> l.System = YnabSystem))
-                "keine YNAB-Verknuepfung nach gescheitertem Push"
+                "keine YNAB-Verknüpfung"
+            let entry = loadEntry entryId |> Async.RunSynchronously |> Option.get
+            Expect.equal (entry.Amount, entry.Payee) (eur -12.50m, Some "Kiosk") "Betrag und Payee im Zustand"
 
     ]
 
@@ -2009,31 +1962,22 @@ let ledgerQuickAddWriteGuardTests =
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Ledger CommandHandlers (addCashExpense, Schreib-Sperre)" [
 
-        testCase "eine Barbuchung, die während die Schreib-Sperre gehalten ist startet, schreibt und pusht erst nach der Freigabe" <| fun () ->
+        testCase "eine Barbuchung, die während die Schreib-Sperre gehalten ist startet, schreibt erst nach der Freigabe" <| fun () ->
             // ledger-kfd5m: `addCashExpense` lief ohne Schreib-Sperre. Ein Spiegel-Lauf
             // zwischen Push und `EntryLinkedToYnab` sah die neue YNAB-Buchung ohne Partner
             // (Quick Add und Bob tragen keine ImportId) und legte sie ein zweites Mal ins
             // Kassenbuch. Der Befehl muss auf einen laufenden Lauf warten.
             let entryId = newEntryId ()
-            let mutable pushCalls = 0
-            let push () : Async<YnabResult<string>> =
-                async {
-                    pushCalls <- pushCalls + 1
-                    return Ok $"ynab-kfd5m-{Guid.NewGuid()}"
-                }
             let eventTypes () =
                 loadEventsForEntry entryId |> Async.RunSynchronously |> List.map (fun r -> r.EventType)
 
             let result =
                 LedgerWriteGuardProbe.commandWaitsForWriteGuard
-                    (fun () ->
-                        Expect.isEmpty (eventTypes ()) "noch kein CashExpenseAdded während der Sperre"
-                        Expect.equal pushCalls 0 "noch kein Push")
-                    (addCashExpense Bob now entryId (Some push) (freshInput "gesperrt"))
+                    (fun () -> Expect.isEmpty (eventTypes ()) "noch kein CashExpenseAdded während der Sperre")
+                    (addCashExpense Bob now entryId (freshInput "gesperrt"))
 
-            Expect.equal result (Ok entryId) "gebucht"
-            Expect.equal (eventTypes ()) [ "CashExpenseAdded"; "EntryLinkedToYnab" ] "Ereignisse erst nach der Freigabe"
-            Expect.equal pushCalls 1 "ein Push"
+            Expect.equal result entryId "gebucht"
+            Expect.equal (eventTypes ()) [ "CashExpenseAdded" ] "Ereignis erst nach der Freigabe"
 
     ]
 
@@ -2241,24 +2185,6 @@ let ledgerImportPushCommandTests =
 // bleiben (Verifier-Fund, Iteration 3, extrahiert damit `Server.Api.importToYnab`s
 // Sichtbarmachen ohne HTTP testbar ist).
 // ============================================
-
-[<Tests>]
-let pushArrivalTests =
-    testList "Ledger Ausgang eines Versands (rein, ledger-xqqnv)" [
-        testCase "Einzel-Post: Ok mit Id ist verknüpft" <| fun () ->
-            Expect.equal (singlePushArrival (Ok "ynab-1")) (ArrivedLinked "ynab-1") "verknüpft"
-            Expect.equal (arrivalEvent (ArrivedLinked "ynab-1")) (Some (EntryLinkedToYnab { YnabTransactionId = "ynab-1" })) "EntryLinkedToYnab"
-
-        testCase "Einzel-Post: 409 ist angekommen ohne Id, kein Ereignis" <| fun () ->
-            Expect.equal (singlePushArrival (Error ImportIdAlreadyInYnab)) ArrivedWithoutId "angekommen"
-            Expect.isNone (arrivalEvent ArrivedWithoutId) "kein Ereignis"
-
-        testCase "Einzel-Post: ein anderer Fehler ist gescheitert, mit Grund" <| fun () ->
-            let err = YnabError.NetworkError "weg"
-            let arrival = singlePushArrival (Error err)
-            Expect.equal arrival (PushFailedBecause (ynabErrorText err)) "gescheitert"
-            Expect.equal (arrivalEvent arrival) (Some (EntryPushToYnabFailed { Reason = ynabErrorText err })) "Fehlschlag"
-    ]
 
 [<Tests>]
 let summarizeLedgerWriteFailuresTests =

@@ -38,13 +38,12 @@ function entries(accountId) {
   return [
     buildEntryFixture(accountId, 1, {
       Date: TODAY,
-      LinkedToYnab: true,
       CategoryId: CATEGORY_IDS.lebensmittel,
       CategoryName: "Lebensmittel",
       CategoryGroupName: "Alltag",
       Payee: state.payee,
     }),
-    buildEntryFixture(accountId, 2, { Date: TODAY, LinkedToYnab: true, Payee: "Bahn Payee" }),
+    buildEntryFixture(accountId, 2, { Date: TODAY, Payee: "Bahn Payee" }),
   ];
 }
 

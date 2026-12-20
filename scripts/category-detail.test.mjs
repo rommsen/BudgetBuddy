@@ -31,7 +31,7 @@ const accounts = buildAccountsFixture(2);
 const SECOND_ACCOUNT = accounts.Accounts[1].Id;
 
 // Liegt nicht auf der geladenen Seite des Kassenbuchs und nicht auf dessen Standardkonto.
-const jumpedEntry = buildEntryFixture(SECOND_ACCOUNT, 77, { Payee: "Sprung m1bce", LinkedToYnab: true });
+const jumpedEntry = buildEntryFixture(SECOND_ACCOUNT, 77, { Payee: "Sprung m1bce" });
 
 const month = {
   Month: "2026-11-01",
@@ -65,7 +65,7 @@ async function openPage(width, height, { lines = detailLines, entry = () => jump
   await mockFilterBarApi(page, {
     accountsFixture: accounts,
     balancesFixture: buildBalancesFixture(accounts.Accounts),
-    resolveEntries: () => [buildEntryFixture(accounts.DefaultAccountId, 1, { LinkedToYnab: true })],
+    resolveEntries: () => [buildEntryFixture(accounts.DefaultAccountId, 1)],
   });
   await page.route("**/api/LedgerApi/getLedgerAccounts", (route) => {
     calls.accounts += 1;

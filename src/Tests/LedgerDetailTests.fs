@@ -18,7 +18,7 @@ open Ledger.QueryHandlers
 open Client.DesignSystem
 
 let private entry (n: int) : LedgerEntryView =
-    { LedgerSelectionTests.entryOf n (-10m * decimal n) true false with LinkedToYnab = true; AwaitsYnab = false }
+    LedgerSelectionTests.entryOf n (-10m * decimal n) true false
 
 let private idOf (n: int) = (entry n).Id
 
@@ -228,15 +228,6 @@ let sortTests =
             let model = start |> step (StartSetReviewMark (idOf 1, Reviewed)) |> step (ReviewMarkSet (idOf 1, Reviewed, Ok okOutcome))
             Expect.isFalse (model.Entries |> RemoteData.withDefault [] |> List.exists (fun e -> e.Id = idOf 1)) "Zeile ist aus der Liste"
             Expect.equal (detailEntryOf model |> Option.map (fun e -> e.NeedsReview)) (Some false) "Detail zeigt geprüft"
-
-        testCase "scheitert der Rückschrieb, zeigt das Detail den Fehlschlag wie die Zeile" <| fun () ->
-            let failed = { okOutcome with WriteBack = ReviewMarkSendFailed "YNAB 500" }
-            let model =
-                modelWith (rows 3) |> asPanel |> step (OpenDetail (entry 1))
-                |> step (StartSetReviewMark (idOf 1, Reviewed))
-                |> step (ReviewMarkSet (idOf 1, Reviewed, Ok failed))
-            Expect.equal (detailEntryOf model |> Option.bind (fun e -> e.ReviewMarkWriteBackFailure)) (Some "YNAB 500") "Fehlschlag im Detail"
-            Expect.equal (model.DetailFor |> Option.bind (fun e -> e.ReviewMarkWriteBackFailure)) (Some "YNAB 500") "auch in der Momentaufnahme"
     ]
 
 // ============================================
@@ -307,49 +298,17 @@ let noticeTests =
 
         let linked = entry 1
 
-        testCase "gelöscht schlägt Noch nicht in YNAB, das schlägt Prüfvermerk nicht in YNAB" <| fun () ->
-            let everything =
-                { linked with
-                    Removal = Some RemovedInYnab
-                    LinkedToYnab = false
-                    AwaitsYnab = true
-                    ReviewMarkWriteBackFailure = Some "YNAB 500" }
-            match noticeOf None NotAsked everything with
+        testCase "gelöscht schlägt den Hinweis zum gescheiterten Prüfvermerk" <| fun () ->
+            let failedRow = Some (ReviewMarkCommandFailed "Netz")
+            match noticeOf failedRow NotAsked { linked with Removal = Some RemovedInYnab } with
             | Some (RemovedNotice (RemovedInYnab, _)) -> ()
             | other -> failtestf "Erwartet RemovedNotice, war %A" other
-            let notLinked = { everything with Removal = None }
-            match noticeOf None NotAsked notLinked with
-            | Some (NotInYnabNotice _) -> ()
-            | other -> failtestf "Erwartet NotInYnabNotice, war %A" other
-            let markOnly = { notLinked with LinkedToYnab = true; AwaitsYnab = false }
-            match noticeOf None NotAsked markOnly with
-            | Some (ReviewMarkNotice hint) -> Expect.equal hint.Reason "YNAB 500" "Grund des Prüfvermerks"
+            match noticeOf failedRow NotAsked linked with
+            | Some (ReviewMarkNotice hint) -> Expect.equal hint.Reason "Netz" "Grund des Prüfvermerks"
             | other -> failtestf "Erwartet ReviewMarkNotice, war %A" other
 
-        testCase "eine verknüpfte, nicht gelöschte Buchung ohne Fehlschlag hat keine Leiste" <| fun () ->
+        testCase "eine nicht gelöschte Buchung ohne gescheiterten Befehl hat keine Leiste" <| fun () ->
             Expect.isNone (noticeOf None NotAsked linked) "keine Leiste"
-
-        testCase "Noch nicht in YNAB mit gescheitertem Push nennt Datum, Uhrzeit und Grund und hat Erneut senden" <| fun () ->
-            let failure : LedgerPushFailure =
-                { Reason = "Netzwerkfehler"; FailedAt = DateTime(2026, 9, 10, 18, 2, 0, DateTimeKind.Local) }
-            let text = notInYnabNoticeReason (Some failure)
-            Expect.equal
-                text
-                "Push gescheitert am 10.09.2026 18:02: Netzwerkfehler. Erneut senden schickt die Buchung sofort."
-                "Satz mit Zeitpunkt und Grund"
-            let notice = noticeOf None NotAsked { linked with LinkedToYnab = false; AwaitsYnab = true; PushToYnabFailure = Some failure }
-            Expect.equal
-                (notice |> Option.bind (detailNoticeActionMsg linked.Id))
-                (Some (StartRetryPush linked.Id))
-                "Erneut senden mit sofortigem Push"
-
-        testCase "ein Grund, der schon mit Punkt endet, bekommt keinen doppelten Punkt" <| fun () ->
-            let failure : LedgerPushFailure = { Reason = "Zeitüberschreitung."; FailedAt = DateTime(2026, 9, 10, 18, 2, 0, DateTimeKind.Local) }
-            Expect.stringContains (notInYnabNoticeReason (Some failure)) "Zeitüberschreitung. Erneut senden" "ein Punkt"
-            Expect.isFalse ((notInYnabNoticeReason (Some failure)).Contains "..") "kein Doppelpunkt-Paar"
-
-        testCase "Noch nicht in YNAB ohne Fehlschlag sagt, dass noch nichts gesendet wurde" <| fun () ->
-            Expect.equal (notInYnabNoticeReason None) "Noch nicht an YNAB gesendet." "Satz ohne Fehlschlag"
 
         testCase "die Leiste nennt das Wort des Grunds und den Löschzeitpunkt aus der Historie" <| fun () ->
             let at = DateTime(2026, 9, 11, 8, 20, 0, DateTimeKind.Local)
@@ -400,23 +359,6 @@ let noticeTests =
                 (removedNoticeReason RemovedDeleted history)
                 "Gelöscht am 14.09.2026 17:45. Zählt nicht zum Kontostand."
                 "Zeitpunkt der zweiten Löschung"
-
-        testCase "Erneut senden in der Prüfvermerk-Leiste ruft retryReviewMarkWriteBack für diese Buchung" <| fun () ->
-            let withFailure = { linked with ReviewMarkWriteBackFailure = Some "YNAB 500" }
-            let notice = noticeOf None NotAsked withFailure
-            let msg = notice |> Option.bind (detailNoticeActionMsg withFailure.Id)
-            Expect.equal msg (Some (StartRetryReviewMark withFailure.Id)) "Nachricht für genau diese Buchung"
-            let model = { modelWith [ withFailure ] with DetailFor = Some withFailure }
-            let sending, sent = run (StartRetryReviewMark withFailure.Id) model
-            Expect.equal sent [ RunRetryReviewMark withFailure.Id ] "der Befehl läuft"
-            Expect.equal sending.ReviewMarkRows.[withFailure.Id] ReviewMarkSending "Zeile sendet"
-
-        testCase "gelöscht hat keine Aktion, Noch nicht in YNAB hat Erneut senden" <| fun () ->
-            Expect.isNone (detailNoticeActionMsg linked.Id (RemovedNotice (RemovedDeleted, "x"))) "gelöscht"
-            Expect.equal
-                (detailNoticeActionMsg linked.Id (NotInYnabNotice "x"))
-                (Some (StartRetryPush linked.Id))
-                "Noch nicht in YNAB"
 
         testCase "der Geprüft-Schalter ruft setReviewMark Reviewed beziehungsweise Unreviewed" <| fun () ->
             Expect.equal (reviewedSwitchMsg linked.Id true) (StartSetReviewMark (linked.Id, Reviewed)) "an"
@@ -847,24 +789,17 @@ let private changeAnswers : (string * (Guid -> Msg)) list =
     [ "EntryCategorySet", fun id -> EntryCategorySet (id, Some (YnabCategoryId (Guid.Parse "0195d8c0-0000-7000-8000-000000000001")), Ok categoryOk)
       "EntryCategoryRestored", fun id -> EntryCategoryRestored (id, None, Ok categoryOk)
       "EntryTransferSet", fun id -> EntryTransferSet (id, YnabAccountId (Guid.Parse "0195e8c0-0000-7000-8000-0000000000bb"), false, Ok categoryOk)
-      "CategorizationRetried", fun id -> CategorizationRetried (id, Ok CategorySent)
       "LenaFlagSet", fun id -> LenaFlagSet (id, AssignLena, Ok flagOk)
       "FlagRestored", fun id -> FlagRestored (id, { Color = None; Name = None }, Ok flagOk)
-      "FlagRetried", fun id -> FlagRetried (id, Ok FlagSent)
       "ReviewMarkSet", fun id -> ReviewMarkSet (id, Reviewed, Ok okOutcome)
-      "ReviewMarkRetried", fun id -> ReviewMarkRetried (id, Ok ReviewMarkSent)
       "ReviewMarkRestored", fun id -> ReviewMarkRestored (id, okOutcome.Previous, Ok okOutcome)
       "SwipeReviewedDone", fun id -> SwipeReviewedDone (id, Some "Geprüft", Ok okOutcome)
-      "PushRetried", fun id -> PushRetried (id, Ok PushToYnabSent)
       "MemoSet", fun id -> MemoSet (id, Ok memoOk)
       "MemoRestored", fun id -> MemoRestored (id, Ok memoOk)
-      "MemoRetried", fun id -> MemoRetried (id, Ok MemoSent)
       "AmountSet", fun id -> AmountSet (id, Ok amountOk)
       "AmountRestored", fun id -> AmountRestored (id, Ok amountOk)
-      "AmountRetried", fun id -> AmountRetried (id, Ok AmountSent)
       "PayeeSet", fun id -> PayeeSet (id, Ok payeeOk)
       "PayeeRestored", fun id -> PayeeRestored (id, Ok payeeOk)
-      "PayeeRetried", fun id -> PayeeRetried (id, Ok PayeeSent)
       "SplitsSaved", fun id -> SplitsSaved (id, splitLines, Ok categoryOk)
       "SplitsRestored", fun id -> SplitsRestored (id, splitLines, Ok categoryOk)
       "SplitsWithAmountSaved", fun id -> SplitsWithAmountSaved (id, splitLines, eurOf -10m, Ok categoryOk) ]
