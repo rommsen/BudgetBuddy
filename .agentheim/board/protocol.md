@@ -5,6 +5,26 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 22:42 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** 1h34m
+**Completed:** 1 (first-try PASS: 0, re-dispatched: 1, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** banking-import-h6qw5: 2
+**Commits:** 9
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 100% product-facing (1 task)
+**Carry-over:** none — working tree clean
+**Review-Lauf:** review-backend, review-frontend, review-design, review-tests; behoben 27 (4db6a7b1, 31e6d78f, e52acf8d, 95119bd1), verworfen 3, Kann-Sammlung 6
+**Prüfliste:** 4 Punkte (Gruppe „Depot in der Karte ING wählen“)
+
+---
+
 ## 2026-12-20 22:41 -- Review-Lauf: banking-import-h6qw5
 
 **Type:** Review / Review-Lauf
