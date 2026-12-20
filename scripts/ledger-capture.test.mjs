@@ -76,7 +76,8 @@ test("[flow:buchung-erfassen] Handy: ein Zuletzt-Chip füllt das Formular, Buchu
 
 // ledger-zhcmq: BB-eigene Konten in „Neue Buchung“. Die Haushaltskasse (im Budget) steht als Übertragsziel hinter den
 // gespiegelten Konten, das Depot (außerhalb) nur in der Konto-Auswahl; dort bietet der Ziel-Picker keinen Übertrag an.
-// Reihenfolge, Ausschlüsse und das Wegfallen eines Ziels prüft `LedgerCaptureClientTests.fs` unter .NET.
+// Reihenfolge der Ziele, den fehlenden Abschnitt auf dem Depot und das Wegfallen eines Ziels prüft
+// `LedgerCaptureClientTests.fs` unter .NET; hier bleibt der Weg bis zu den gesendeten Anfragen.
 // Nach einer Wahl im Sheet schluckt das Formular 350 ms lang den nächsten Klick (ADR 0005, `Viewport.swallowNextClick`).
 // Ein Tipp auf den Titel des Sheets, der nichts bewirkt, nimmt die Sperre weg, statt ihre Dauer abzuwarten (wie
 // `afterPicker` in move-money.test.mjs).
@@ -96,11 +97,6 @@ test("[flow:uebertrag-bb-konto] Handy: Übertrag auf ein BB-eigenes Konto anlege
     await sheet.getByTestId("capture-target").tap();
     const rows = sheet.locator('[data-testid="category-picker-accounts"] [data-testid="category-picker-account-row"]');
     await rows.filter({ hasText: "→ Haushaltskasse" }).waitFor();
-    assert.deepEqual(
-      await rows.allInnerTexts().then((texts) => texts.map((t) => t.trim().split("\n")[0])),
-      ["→ Girokonto", "→ Tagesgeld ING", "→ Haushaltskasse"],
-      "das BB-eigene Konto hinter den gespiegelten, das Depot fehlt"
-    );
     await rows.filter({ hasText: "→ Haushaltskasse" }).tap();
     await sheet.getByTestId("capture-target").filter({ hasText: "Übertrag → Haushaltskasse" }).waitFor();
     await afterChoice(page);
@@ -121,7 +117,6 @@ test("[flow:uebertrag-bb-konto] Handy: Übertrag auf ein BB-eigenes Konto anlege
     await afterChoice(page);
     await sheet.getByTestId("capture-target").tap();
     await sheet.getByText("Ohne Kategorie").waitFor();
-    assert.equal(await sheet.locator('[data-testid="category-picker-accounts"]').count(), 0, "kein Abschnitt Übertrag auf Konto");
     await sheet.getByText("Ohne Kategorie").tap();
     await sheet.getByTestId("capture-account").waitFor();
     await afterChoice(page);

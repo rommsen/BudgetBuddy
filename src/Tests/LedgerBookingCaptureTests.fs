@@ -794,13 +794,15 @@ let defaultsTests =
                 { Id = id; Name = name; Kind = LedgerBankAccount; OnBudget = onBudget; YnabAccountId = ynab; Closed = closed }
             let closedId, trackId, ownId, depotId, ownClosedId, ownImportId =
                 Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()
+            // Die BB-eigenen stehen absichtlich gegen die Namensfolge in der Eingabe (Eigen vor Depot): erst das Sortieren
+            // in `bookingAccounts` bringt Depot nach vorn.
             let accounts =
-                [ view depotId "Depot" None false false
+                [ view ownId "Eigen" None false true
                   view bar "Bar" (y ()) false true
                   view imp "Giro" (y ()) false true
                   view trackId "Sparkonto" (y ()) false false
                   view closedId "Alt" (y ()) true true
-                  view ownId "Eigen" None false true
+                  view depotId "Depot" None false false
                   view ownClosedId "Altes Sparbuch" None true true ]
             // Die Sicht kennt das geschlossene Konto hier nur, um zu zeigen, dass die Kontenliste es trotzdem ausschließt.
             let targets : TransferTargetView list =
