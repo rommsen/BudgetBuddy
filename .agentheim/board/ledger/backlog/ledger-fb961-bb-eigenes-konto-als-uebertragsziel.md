@@ -27,9 +27,12 @@ zulässig. Seit `ledger-cmd1j` gibt es keinen Push und keinen Zweig „mit YNAB-
 
 - `setEntryTransfer` (`src/Shared/Api.fs`), `BookAsTransfer`, `PreviousTransferAccountId` und
   `LedgerEntryView.TransferAccountId` tragen die Kassenbuch-Konto-Id.
-- `checkTransferTargetInLedger` sucht über die Kassenbuch-Id und lässt `BbOwned` zu; Regeln bleiben: nicht das eigene
-  Konto, Konto bekannt, offen. Die Split-Übertragszeile nimmt `BbOwned` ebenfalls an (in `ledger-pjqs6` noch
-  abgelehnt).
+- `checkTransferTargetInLedger` sucht über die Kassenbuch-Id und lässt `BbOwned` zu; Regeln: nicht das eigene Konto,
+  Konto bekannt, offen, im Budget (`BudgetAxis = InBudget`). Die Split-Übertragszeile
+  (`checkSplitTransferTargetInLedger`) nimmt `BbOwned` ebenfalls an (in `ledger-pjqs6` noch abgelehnt) und lehnt ein
+  Konto außerhalb des Budgets ab wie der Einzelübertrag. Beide Prüfungen gleichen damit der Sicht „Übertragsziele“
+  (Entscheidung Roman 2026-12-20: nur Budget-Konten, bis die Frage „Übertrag mit Kategorie“ aus `ledger-zjh7n`
+  entschieden ist; Kann-Zeile aus dem Review zu `ledger-pjqs6`).
 - `resolveLedgerBookingAccounts`: Ziel und Konto einer erfassten Buchung dürfen `BbOwned` sein. Die Sperre
   `bookingAccountBbOwnedText` entfällt samt Text (Entscheidung Roman 2026-12-20: ihre Gründe, Push nach YNAB und
   ADR 0016 Nachtrag 2026-12-06, sind mit ADR 0119 und ADR 0117 Punkt 11 weg). `LedgerBookingAccount` verliert die
@@ -37,15 +40,21 @@ zulässig. Seit `ledger-cmd1j` gibt es keinen Push und keinen Zweig „mit YNAB-
 - Die Sicht trägt das Ziel direkt als Kassenbuch-Id: `ReadModel.withYnabTransferTarget`, `ynabAccountIdsOf` und
   `loadYnabAccountIds` entfallen; `bookingTemplateOf` (Zuletzt-Chips) trägt die Kassenbuch-Id. Import- und
   Quick-Add-Konto bleiben als YNAB-Id-Einstellung, aufgelöst über `ledger_accounts` (ADR 0119 Punkt 7).
-- Detail-Picker und „Neue Buchung“ wählen ihr Ziel aus der Sicht „Übertragsziele“ aus `ledger-pjqs6`. Sichtbar ist die
-  Liste unverändert, die BB-eigenen Konten nimmt erst `ledger-zhcmq` in die Sicht auf. Bis dahin ist ein
-  `BbOwned`-Ziel nur über die API erreichbar.
+- Detail-Picker und „Neue Buchung“ wählen ihr Ziel aus der Sicht „Übertragsziele“ aus `ledger-pjqs6`. Im Client gibt es
+  danach ein Feld für die Sicht statt zwei (`TransferTargets` mit `getBudgetAccounts` und `SplitTransferTargets` mit
+  `getTransferTargets` werden eins); das Kassenbuch ruft `getBudgetAccounts` nicht mehr auf, die ING-Kontenauswahl in
+  den Settings weiter. Die Konto-Auswahl von „Neue Buchung“ (`captureAccounts`, heute über `bookingAccounts` aus der
+  YNAB-Kontenliste) zeigt dieselben Konten wie heute (offene gespiegelte Budget-Konten ohne Import-Konto), gespeist aus
+  Kontenliste und Sicht. Sichtbar ändert sich nichts: die BB-eigenen Konten nimmt erst `ledger-zhcmq` auf, bis dahin
+  sind `BbOwned`-Ziel und -Konto nur über die API erreichbar.
+- `CategoryPicker.PickerAccount.Id` und `ChoseAccount` tragen `LedgerAccountId` statt einer nackten `Guid` (Kann-Zeile
+  aus dem Review zu `ledger-pjqs6`); die Übersetzung je Aufrufer entfällt.
 
 ## Acceptance criteria
 - [ ] Übertrag setzen, Ziel wechseln und eine Split-Übertragszeile auf ein `BbOwned`-Konto erzeugen die Gegenbuchung
       dort (Handler-Test mit Ports).
-- [ ] Ablehnung je Regel mit eigenem Fall: eigenes Konto, geschlossen, unbekannt; an der API-Grenze werden alle Fehler
-      gesammelt.
+- [ ] Ablehnung je Regel mit eigenem Fall, für Einzelübertrag und Split-Zeile: eigenes Konto, geschlossen, unbekannt,
+      außerhalb des Budgets (gespiegelt und `BbOwned`); an der API-Grenze werden alle Fehler gesammelt.
 - [ ] Der Wechsel gespiegelt, dann `BbOwned`, dann gespiegelt hält das Paar konsistent und lässt keine als gelöscht
       markierte Gegenbuchung zurück.
 - [ ] Regressionstests gespiegelter Ziele grün; Rückgängig nach einem Zielwechsel stellt das alte Ziel per
@@ -53,13 +62,18 @@ zulässig. Seit `ledger-cmd1j` gibt es keinen Push und keinen Zweig „mit YNAB-
 - [ ] Eine Buchung mit `BbOwned`-Ziel verliert ihr Ziel an der Remoting-Grenze nicht: Detailsicht und Zuletzt-Chip
       tragen die Kassenbuch-Id (heute setzen `withYnabTransferTarget` und `bookingTemplateOf` still `None`,
       Review-Fund aus `ledger-bvrw9`).
-- [ ] Erfassen auf einem offenen `BbOwned`-Konto geht, mit Kategorie und als Übertrag (Handler-Test); geschlossenes
-      Konto und Import-Konto bleiben abgelehnt.
-- [ ] Anfangsbuchung für `ledger-tfcyr`: eine Buchung ohne Budget-Wirkung auf einem `BbOwned`-Konto außerhalb des
-      Budgets geht über „Neue Buchung“ (Test). Geht das nicht, weil „Neue Buchung“ immer eine Kategorie oder einen
-      Übertrag verlangt (`bookingTargetMissingText`), nennt der Worker im OUTCOME, was fehlt, als Follow-up.
-- [ ] Fable.Remoting-Fixtures mitgezogen (alle, die `TransferAccountId` und `PreviousTransferAccountId` tragen);
-      `settings-secrets.test.mjs` (ING-Kontenauswahl) unverändert grün.
+- [ ] Erfassen auf einem offenen `BbOwned`-Konto im Budget geht, mit Kategorie und als Übertrag (Handler-Test);
+      geschlossenes Konto und Import-Konto bleiben abgelehnt, `bookingAccountBbOwnedText` gibt es nicht mehr.
+- [ ] Anfangsbuchung für `ledger-tfcyr`: eine Buchung ohne Ziel (`Target = None`) auf einem offenen `BbOwned`-Konto
+      außerhalb des Budgets geht durch und hat keinen Anteil an „ohne Kategorie“ (`budgetUncategorizedShare` liefert
+      `None`; Handler-Test). Den Weg über die Oberfläche öffnet `ledger-zhcmq`.
+- [ ] Das Kassenbuch im Client lädt die Übertragsziele einmal über `getTransferTargets`; `getBudgetAccounts` kommt in
+      `src/Client/Components/Ledger/` nicht mehr vor (Grep im Test oder Wächter), die Konto-Auswahl von „Neue Buchung“
+      zeigt dieselben Konten wie vorher (Client-Test unter .NET).
+- [ ] `PickerAccount.Id` ist `LedgerAccountId` (der Compiler belegt es, `CategoryPickerTests` angepasst).
+- [ ] Fable.Remoting-Fixtures mitgezogen (alle, die `TransferAccountId` und `PreviousTransferAccountId` tragen, und die
+      Ledger-Fixtures, die `getBudgetAccounts` für das Kassenbuch mocken); `settings-secrets.test.mjs`
+      (ING-Kontenauswahl) unverändert grün.
 - [ ] `./verify.sh` endet mit `VERIFY: PASS`.
 
 ## Notes
@@ -94,3 +108,13 @@ Entscheidung zu `ledger-pjqs6` (2026-12-20): die Sicht „Übertragsziele“ ent
 Die Sperre beim Erfassen auf `BbOwned` stammt aus `ynab-sync-hvgyk` (kein Push-Ziel ohne YNAB-Id, keine BB-eigenen
 Konten bis Februar 2027). Beides gilt nicht mehr; Roman hat entschieden, dass sie hier ganz entfällt statt einer
 eigenen Task für die Anfangsbuchung.
+
+### Verfeinert 2026-12-20 abends gegen `main` (bc818e26)
+Am Code geprüft: `checkTransferTargetInLedger` sucht über `YnabMirrored`, `checkSplitTransferTargetInLedger` lehnt
+`BbOwned` ab, keine der beiden prüft die Budget-Achse; `transferTargetsOf` filtert auf `InBudget` und lässt `BbOwned`
+weg. Das Kassenbuch lädt zwei Listen (`getBudgetAccounts` für Detail und „Neue Buchung“, `getTransferTargets` für den
+Split-Editor). `captureAccounts` hängt über `bookingAccounts` an der YNAB-Id, deshalb bietet die Oberfläche BB-eigene
+Konten auch nach dem Wegfall der Sperre nicht an. Eine Buchung ohne Ziel ist heute schon zulässig
+(`LedgerBookingTarget option`), eine Buchung auf einem Konto außerhalb zählt nie ins Budget (`BudgetBoundary`).
+Entscheidungen Roman: Übertragsziele nur im Budget (beide Prüfungen); die Konto-Auswahl von „Neue Buchung“ mit allen
+offenen BB-eigenen Konten kommt mit `ledger-zhcmq`. Beide Kann-Zeilen aus dem Review zu `ledger-pjqs6` gehen hier auf.
