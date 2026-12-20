@@ -1,6 +1,6 @@
 ---
 id: ledger-zhcmq
-title: "Kontenwahl für Überträge zeigt offene BB-eigene Konten im Budget: die Sicht „Übertragsziele“ nimmt sie hinter den gespiegelten Konten nach Name auf, sichtbar in Detail-Picker, Split-Editor und „Neue Buchung“"
+title: "Kontenwahl zeigt offene BB-eigene Konten: die Sicht „Übertragsziele“ nimmt die im Budget hinter den gespiegelten nach Name auf (Detail-Picker, Split-Editor, „Neue Buchung“), die Konto-Auswahl von „Neue Buchung“ alle offenen, auch außerhalb des Budgets"
 status: backlog
 type: feature
 context: ledger
@@ -15,32 +15,42 @@ prior_art: [ledger-fb961, ledger-r1w23]
 ---
 
 ## Why
-Damit `ledger-tfcyr` (Glattziehen) den Übertrag vom Extra-Konto ins Geldmarkt-ETF-Konto über die Oberfläche buchen
-kann (ADR 0118 Punkt 8).
+Damit `ledger-tfcyr` (Glattziehen) den Übertrag vom Extra-Konto ins Geldmarkt-ETF-Konto und die Anfangsbuchung des
+Direkt-Depots über die Oberfläche buchen kann (ADR 0118 Punkt 8).
 
 ## What
 Schritt 4 von 4 aus ADR 0118. Die Sicht „Übertragsziele“ entsteht mit `ledger-pjqs6`, `ledger-fb961` hängt
-Detail-Picker und „Neue Buchung“ daran und lässt `BbOwned` als Ziel zu. Hier kommen die BB-eigenen Konten in die Sicht.
-- Die Sicht „Übertragsziele“ liefert zusätzlich die offenen `BbOwned`-Konten im Budget, hinter den gespiegelten, nach
-  Name sortiert. Die gespiegelten behalten ihre Reihenfolge (eingefrorene `ynab_position`, Konten ohne Stelle nach
-  Name).
+Detail-Picker und „Neue Buchung“ daran, lässt `BbOwned` als Ziel und als Konto einer erfassten Buchung zu und begrenzt
+Übertragsziele auf Konten im Budget. Hier kommen die BB-eigenen Konten in die Oberfläche.
+- Die Sicht „Übertragsziele“ (`transferTargetsOf`) liefert zusätzlich die offenen `BbOwned`-Konten im Budget, hinter den
+  gespiegelten, nach Name sortiert. Die gespiegelten behalten ihre Reihenfolge (eingefrorene `ynab_position`, Konten
+  ohne Stelle nach Name).
 - Zeilen weiter als „→ Name“ im Abschnitt „Übertrag auf Konto“, in Detail-Picker, Split-Editor und „Neue Buchung“.
-- Keine Skizze: die Liste bleibt flach, Abschnitt und Zeilenform gleich, es kommen nur Zeilen mit vorhandener
-  Darstellung hinten dazu (Orchestrator 2026-12-19).
-- Konten außerhalb des Budgets gehören nicht hierher (Übertrag mit Kategorie, Roman 2026-12-19: später entscheiden,
-  offene Frage in `ledger-zjh7n`).
+- Die Konto-Auswahl von „Neue Buchung“ (`captureAccounts`) zeigt zusätzlich alle offenen `BbOwned`-Konten, im und
+  außerhalb des Budgets, hinter den gespiegelten nach Name (Entscheidung Roman 2026-12-20). Damit geht die
+  Anfangsbuchung des Direkt-Depots (Buchung ohne Ziel auf einem Konto außerhalb) über die Oberfläche. Das Import-Konto
+  bleibt draußen.
+- Keine Skizze: die Listen bleiben flach, Abschnitt und Zeilenform gleich, es kommen nur Zeilen mit vorhandener
+  Darstellung hinten dazu (Orchestrator 2026-12-19, für die Konto-Auswahl Conductor 2026-12-20).
+- Übertragsziele außerhalb des Budgets gibt es nicht (Prüfung seit `ledger-fb961`; Übertrag mit Kategorie, Roman
+  2026-12-19: später entscheiden, offene Frage in `ledger-zjh7n`).
 - `getBudgetAccounts` bleibt unverändert für die ING-Kontenauswahl; sein Rückgabetyp `YnabAccount` bleibt als
   Namensrest (ADR 0119 Punkt 7).
 
 ## Acceptance criteria
-- [ ] Ein offenes `BbOwned`-Konto im Budget steht in Detail-Picker, Split-Editor und „Neue Buchung“; geschlossene
-      Konten und Konten außerhalb des Budgets fehlen (Client-Test unter .NET, ein Browser-Test `[flow:…]`).
+- [ ] Ein offenes `BbOwned`-Konto im Budget steht als Übertragsziel in Detail-Picker, Split-Editor und „Neue Buchung“;
+      geschlossene Konten und Konten außerhalb des Budgets fehlen dort (Client-Test unter .NET, ein Browser-Test
+      `[flow:…]`).
 - [ ] Reihenfolge der gespiegelten Konten unverändert, BB-eigene dahinter nach Name (Regressionstest der Sicht).
-- [ ] Die Wahl eines `BbOwned`-Ziels in der UI erzeugt die Gegenbuchung dort.
+- [ ] Die Konto-Auswahl von „Neue Buchung“ zeigt offene `BbOwned`-Konten im und außerhalb des Budgets hinter den
+      gespiegelten nach Name; geschlossene `BbOwned`-Konten und das Import-Konto fehlen (Client-Test unter .NET).
+- [ ] Die Wahl eines `BbOwned`-Ziels in der UI erzeugt die Gegenbuchung dort; eine Buchung ohne Ziel auf einem
+      `BbOwned`-Konto außerhalb des Budgets lässt sich über „Neue Buchung“ anlegen (im selben Browser-Test oder
+      Client-Test mit dem gesendeten `LedgerBookingRequest`).
 - [ ] `getBudgetAccounts` liefert weiter keine BB-eigenen Konten (`settings-secrets.test.mjs` unverändert grün).
-- [ ] Fixtures mitgezogen (`layout-states.mjs`, betroffene Ledger-Fixtures, die Sicht mit einem BB-eigenen Konto
-      gemockt).
-- [ ] Ein Punkt (a) in der Prüfliste (Handy 412 px und PC, Picker mit Depot-Konto). [human-eye]
+- [ ] Fixtures mitgezogen (`layout-states.mjs`, betroffene Ledger-Fixtures, die Sicht und die Kontenliste mit einem
+      BB-eigenen Konto im und einem außerhalb des Budgets gemockt).
+- [ ] Ein Punkt (a) in der Prüfliste (Handy 412 px und PC, Picker und Konto-Auswahl mit Depot-Konto). [human-eye]
 - [ ] `./verify.sh` endet mit `VERIFY: PASS`.
 
 ## Notes
@@ -49,3 +59,9 @@ Fixtures oder Doku (Repo öffentlich). Zählung Produktion 2026-12-19: kein Übe
 
 Verfeinert 2026-12-20 gegen `main` (728ae694): Rückbau-Notiz eingearbeitet. Nach Romans Entscheidung zu
 `ledger-pjqs6` (2026-12-20) entsteht die Sicht dort; diese Task nimmt nur die BB-eigenen Konten auf.
+
+Verfeinert 2026-12-20 abends gegen `main` (bc818e26): `captureAccounts` filtert über `bookingAccounts` auf Konten mit
+YNAB-Id, die Oberfläche böte BB-eigene Konten nach `ledger-fb961` also nicht als Konto an. Roman: alle offenen
+BB-eigenen Konten in die Konto-Auswahl, in dieser Task. Eine Kategorie auf einem Konto außerhalb bleibt wählbar und hat
+keine Budget-Wirkung (`BudgetBoundary`, `inBudgetEntries`); ob „Neue Buchung“ sie dort ausblendet, ist nicht Teil
+dieser Task.

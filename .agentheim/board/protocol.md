@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 14:12 -- Modeling / Refined: ledger-fb961, ledger-zhcmq - BB-eigenes Konto als Übertragsziel und Kontenwahl
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** todo
+**Summary:** Gegen main (bc818e26) geprüft. fb961: Übertragsziele nur im Budget (Einzelübertrag und Split-Zeile, Roman), ein Client-Feld für die Sicht statt zwei, getBudgetAccounts raus aus dem Kassenbuch, PickerAccount.Id auf LedgerAccountId, Anfangsbuchung als Handler-Test. zhcmq: Konto-Auswahl von „Neue Buchung“ zeigt alle offenen BB-eigenen Konten, auch außerhalb des Budgets (Roman). Zwei Kann-Zeilen aus ledger-k4n2s gehen in fb961 auf; Notiz in ledger-tfcyr nachgezogen.
+
+---
+
 ## 2026-12-20 13:38 -- Work session ended
 
 **Type:** Work / Session end
