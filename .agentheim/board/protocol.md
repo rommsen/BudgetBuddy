@@ -5,6 +5,25 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 17:01 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** 2h44m
+**Completed:** 2 (first-try PASS: 1, re-dispatched: 1, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** ledger-fb961: 2 (Iteration 1 FAIL nur README ynab-sync, Iteration 2 RESULT-only, VERIFY: PASS aus Iteration 1 gilt), ledger-zhcmq: 1
+**Commits:** 19
+**Review-Lauf:** nach Welle 1 über ledger-fb961 (review-backend, review-frontend, review-design, review-tests; behoben 13, verworfen 2, Rückfrage 1 an Roman: kein Übertrag über die Budget-Grenze), nach Welle 2 über ledger-zhcmq (alle vier; behoben 9, verworfen 3, Kann-Sammlung 3, Prüfliste 3); VERIFY: PASS (dotnet 6543, node 539), Sweeps 63/63
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 100% product-facing (2 tasks)
+**Carry-over:** .agentheim/knowledge/fahrplan.md: committed (Stand nach dem Lauf, mit diesem Eintrag); 156 stranded RESULT sidecar(s) removed
+
+---
+
 ## 2026-12-20 16:55 -- Review-Lauf: ledger-zhcmq
 
 **Type:** Review / Review-Lauf
