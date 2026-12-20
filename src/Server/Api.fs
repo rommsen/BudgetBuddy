@@ -1161,8 +1161,6 @@ let ledgerApi : LedgerApi = {
                 (Ledger.Events.EntryId entryId)
     }
 
-    // "Erneut senden" am Hinweis "Noch nicht in YNAB" (ledger-cks06): sofortiger Push
-    // dieser einen Buchung.
     // Buchung im Kassenbuch erfassen (ledger-at63w).
     addLedgerBooking = fun request -> addLedgerBookingWith liveLedgerBookingPorts (liveBerlinDay ()) DateTime.UtcNow request
 

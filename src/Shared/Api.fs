@@ -187,8 +187,7 @@ type SyncApi = {
 // Ledger API (Kassenbuch)
 // ============================================
 
-/// API contract for the Kassenbuch (ledger). The mirror endpoints `mirrorYnabBudget` and `getLastMirrorRun` are gone
-/// since ledger-wy10y (ADR 0119).
+/// Remoting-Vertrag des Kassenbuchs: Sichten und Befehle.
 type LedgerApi = {
     // ============================================
     // Sichten (ledger-q5w9c)
