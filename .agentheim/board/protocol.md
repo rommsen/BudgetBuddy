@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 04:26 -- Review-Lauf: ledger-cmd1j
+
+**Type:** Review / Review-Lauf
+**Bereich:** db6906a1 (ledger-cmd1j, Kassenbuch ohne YNAB)
+**Agents:** review-backend, review-frontend, review-design, review-tests; Fixes über einen Fix-Agenten im Worktree rv-cmd1j
+**Funde:** behoben 8 Themen (darunter ein Bug), Kann-Sammlung 4, Notiz an ynab-sync-h9s8f 3, Rückfrage 1 (als Prüflisten-Punkt), Ticket 0
+**Commits:** 1f5bcfbd (bug), 11856355 (refactor)
+**Bug:** Buchung löschen bei wartender Buchung sichtbar, Server lehnte ab (ADR 0093 Punkt 6); Regressionstest vor dem Fix rot
+**Rückfrage:** gescheiterter Befehl im Detail gelb, rot oder gar nicht (Prüfliste w20-cmd1j-gelb-oder-rot)
+**Verworfen:** keine
+**Verifikation:** Worktree VERIFY: PASS (dotnet 7099, node 540), Sweeps 63 grün; main danach VERIFY: PASS (dotnet 7099, node 465, Browser-Tests ohne Client-Diff übersprungen)
+
+---
+
 ## 2026-12-20 03:53 -- Task verified and completed: ledger-cmd1j - "YNAB-Rückbau 3b: Kassenbuch ohne YNAB. Push, Rückschreibung, „Erneut senden“, „wartet auf YNAB“ und Weichen mit YNAB-Ziel entfernen, die Wege ohne Ziel werden der einzige Weg"
 
 **Type:** Work / Task completion
