@@ -2174,7 +2174,7 @@ body:has(.jump-back) .list-panel {
 }
 
 /* Fester Bereich zwischen Kopf und .sheet-body, nur der Inhalt scrollt (Muster .sheet-search).
-   Viele offene Verschiebungen scrollen in sich, damit .sheet-body immer Platz behält. */
+   Viele Meldungen (Steckbrief-Formular) scrollen in sich, damit .sheet-body immer Platz behält. */
 .sheet-pinned {
   padding: 0 20px;
   flex-shrink: 0;

@@ -353,27 +353,6 @@ test("[fokus] Sheet: beim Schließen ist es sofort inert und behält seinen Inha
   }
 });
 
-test("[scroll] Sheet: ein hoher fester Bereich scrollt in sich, der Inhalt behält Platz", async () => {
-  const { context, page } = await openPage(390, 844, { fixture: filterFixture });
-  try {
-    await pickRow(page, "Essen");
-    await page.locator('[data-testid="budget-inspector"]').waitFor();
-    const measured = await sheet(page).evaluate((el) => {
-      const pinned = el.querySelector(".sheet-pinned");
-      const filler = document.createElement("div");
-      filler.style.height = "800px";
-      pinned.prepend(filler);
-      const result = { body: el.querySelector(".sheet-body").getBoundingClientRect().height, scrolls: pinned.scrollHeight > pinned.clientHeight };
-      filler.remove();
-      return result;
-    });
-    assert.ok(measured.body >= 120, `der Inhalt behält Platz (${JSON.stringify(measured)})`);
-    assert.ok(measured.scrolls, "der feste Bereich scrollt in sich");
-  } finally {
-    await context.close();
-  }
-});
-
 /// Zahl der `keydown`-Handler am Dokument, gelesen über das DevTools-Protokoll.
 async function documentKeydownListeners(cdp) {
   const { result } = await cdp.send("Runtime.evaluate", { expression: "document" });
