@@ -541,6 +541,20 @@ let withoutTargetPairTests =
                 Expect.isEmpty (eventTypesOf booked) $"Neue Buchung, {label}: kein Ereignis"
             Expect.equal (liveIn accounts.LedgerB) [] "keine Gegenbuchung"
 
+        // Review ledger-fb961: geprüft wurde nur das Ziel, eine Buchung auf einem Konto außerhalb des Budgets wurde zum
+        // Übertrag ins Budget. Kein Übertrag über die Grenze (Roman 2026-12-20).
+        testCase "Übertrag setzen an einer Buchung auf einem Konto außerhalb des Budgets: fester Satz, kein Ereignis" <| fun () ->
+            let accounts = freshAccounts ()
+            let opening = newEntryId ()
+            addLedgerBooking at opening bookingToolsWithout { transferRequest accounts.LedgerOutsideDepot accounts.LedgerA with Target = None }
+            |> run
+            |> unwrap
+            |> ignore
+            let before = eventTypesOf opening
+            expectRefused "Setzen" Server.Validation.transferAccountNotBudgetText (setTargetWithout opening accounts.LedgerA)
+            Expect.equal (eventTypesOf opening) before "kein Ereignis"
+            Expect.equal (liveIn accounts.LedgerA) [] "keine Gegenbuchung"
+
         testCase "kennt BB die andere Seite nicht, lehnen Ziel wechseln, Aufheben, Betrag, Löschen und Verwerfen ohne Ereignis ab" <| fun () ->
             let accounts = freshAccounts ()
             let old, captured = seedUnknownPartner accounts

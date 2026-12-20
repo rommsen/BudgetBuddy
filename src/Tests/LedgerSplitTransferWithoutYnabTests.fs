@@ -456,6 +456,26 @@ let splitTransferWithoutTargetTests =
                 Expect.equal (balances accounts) (-50m, 7m, 0m) "Salden unverändert"
                 expectInvariant "abgelehnt" accounts split
 
+        // Review ledger-fb961: geprüft wurde nur das Zeilenziel, eine Aufteilung auf einem Konto außerhalb des Budgets
+        // bekam eine Übertragszeile ins Budget. Kein Übertrag über die Grenze (Roman 2026-12-20).
+        testCase "Übertragszeile an einer Buchung auf einem Konto außerhalb des Budgets: fester Satz, kein Ereignis" <| fun () ->
+            let accounts = freshAccounts ()
+            let outside = newEntryId ()
+            appendAndApply [
+                { EntryId = outside; OccurredAt = at; Actor = UserInBb
+                  Body =
+                    CashExpenseAdded {
+                        AccountId = accounts.LedgerOutsideBbOwned; Date = day; Amount = eur -50m; Payee = Some "Markt"; Memo = None
+                        Category = None; Cleared = Uncleared; Approved = false; ImportId = None } } ]
+            |> run
+            let before = eventTypesOf outside
+            expectRefused
+                "Zeile nach Bar"
+                Server.Validation.transferAccountNotBudgetText
+                (splitsWithout outside [ cat -43m None; tr accounts accounts.LedgerB -7m None ])
+            Expect.equal (eventTypesOf outside) before "kein Ereignis"
+            Expect.equal (liveIn accounts.LedgerB) [] "keine Gegenbuchung"
+
         testCase "Übertragszeile entfernt oder zur Kategorie: Gegenbuchung weggenommen; Kategorie zur Übertragszeile legt neu an" <| fun () ->
             let accounts = freshAccounts ()
             let split, _ = seedPayment accounts

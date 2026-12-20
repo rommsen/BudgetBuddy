@@ -691,6 +691,18 @@ let transferTargetInLedgerTests =
             Expect.equal (check outsideMirrored.Id) (Error transferTargetNotBudgetText) "gespiegelt"
             Expect.equal (check outsideBbOwned.Id) (Error transferTargetNotBudgetText) "BB-eigen"
         }
+        // Review ledger-fb961: geprüft wurde nur das Ziel, ein Übertrag von einem Konto außerhalb in das Budget ging
+        // durch (Geld als Einnahme in „Zu verteilen“ oder als „ohne Kategorie“ hinaus). Kein Übertrag über die Grenze.
+        test "von einem Konto außerhalb des Budgets geht kein Übertrag, gespiegelt wie BB-eigen" {
+            Expect.equal
+                (checkTransferTargetInLedger accounts outsideMirrored.Id target.Id)
+                (Error transferAccountNotBudgetText)
+                "gespiegelt"
+            Expect.equal
+                (checkTransferTargetInLedger accounts outsideBbOwned.Id depot.Id)
+                (Error transferAccountNotBudgetText)
+                "BB-eigen"
+        }
         test "ein offenes Konto im Budget ist das Ziel, gespiegelt wie BB-eigen" {
             Expect.equal (check target.Id) (Ok target) "gespiegelt"
             Expect.equal (check depot.Id) (Ok depot) "BB-eigen"
