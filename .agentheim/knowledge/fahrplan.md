@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-20 mittags. Zuletzt deployt am 2026-12-18 17:21 auf Romans Auftrag (Stand 7f059f3c, über
+Zuletzt aktualisiert: 2026-12-20 nachmittags. Zuletzt deployt am 2026-12-18 17:21 auf Romans Auftrag (Stand 7f059f3c, über
 `scripts/deploy.sh`, Sweeps 63/63 grün): design-system-r7e1m, design-system-f7pe3, factsheets-f5rb3 samt Review-Fixes und
 das Label „Steckbriefe“ (fd898965); Messzeilen gesichert (27 Zeilen,
 `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261218-1721.log`), alle Container healthy, Egress des Sidecars nur
@@ -35,6 +35,25 @@ ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestand
 gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. Sweeps grün (fail 0), alle Container
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
+
+- **2026-12-20 nachmittags (Übertragsziel, Schritt 2 von 4):** ledger-pjqs6 (Split-Übertragszeile auf Kassenbuch-Konto-Id)
+  integriert (5cf986e8). Die Split-Zeile trägt das Kassenbuch-Konto (Diskriminator `ledgerTransfer`, alte Form `transfer`
+  über die Abbildung lesbar), beim Start schlüsselt `migrateSplitTransferTargetsOn` Zustand und Split-Index einmal um
+  (Marke `split-transfer-ledger-account-id`), der Split-Editor liest die neue Sicht „Übertragsziele“
+  (`getTransferTargets`); sichtbar ändert sich nichts. Verifier: Iteration 1 FAIL (zwei veraltete README-Sätze in
+  ynab-sync und ledger), Iteration 2 FAIL nur wegen zweier älterer falscher Sätze im neuen design-system-Delta, die der
+  Conductor am Code geprüft und selbst korrigiert hat (keine dritte Worker-Iteration); Code unverändert seit dem
+  VERIFY: PASS der Iteration 1. Review-Lauf (alle vier Agents, Fixes über einen Fix-Agenten): 928b62d3 (toter Helfer,
+  Kommentare), 8290f94e (Endpoint-Test der Sicht, sechs ältere Ereignisversionen mit alter Split-Form, Betrag-Weg,
+  `splitPickerMsg`); zwei Zeilen in der Kann-Sammlung ledger-k4n2s. Gate VERIFY: PASS (dotnet 6519, node 538).
+  Prüfliste: ein Punkt in „Split-Übertragsziel auf Kassenbuch-Id“ (Barabhebung und Kontenliste mit echten Daten).
+  Nicht deployt, nicht gepusht. Vor dem Deploy weiter `scripts/backup-db.sh backup` (km6rx, h9s8f und jetzt die
+  Umschlüsselung der Split-Zeilen), danach App auf Handy und PC neu laden (`src/Shared` hat einen neuen Endpunkt und
+  den Typ `LedgerAccountId`).
+  **Nächster Schritt:** ledger-fb961 (BB-eigenes Konto als Übertragsziel) und ledger-zhcmq (Kontenwahl mit BB-eigenen
+  Konten) liegen noch im Backlog: verfeinern, dabei die zwei neuen Zeilen der Kann-Sammlung (Konten außerhalb des
+  Budgets, `PickerAccount.Id` typisieren) entscheiden, dann nach `todo/`. Danach ledger-zjh7n (Depot einrichten) und
+  ledger-qj7tk (Depot-Ansicht). Vorschlag `/architecture-review ledger` steht weiter.
 
 - **2026-12-20 mittags (YNAB-Rückbau 5, Kette fertig):** ynab-sync-h9s8f (YNAB-Code löschen, Kontext stilllegen)
   integriert (6cf56f9f). Verifier: Iteration 1 FAIL (sieben README-Sätze im Präsens), Iteration 2 FAIL nur wegen einer
