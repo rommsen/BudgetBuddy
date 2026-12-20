@@ -154,3 +154,49 @@ let endpointTests =
                   { Id = ynabOf g; Name = $"{prefix} G"; Balance = zero; OnBudget = true; Closed = false } ]
                 "YNABs Folge ohne das geschlossene, dann die ohne Stelle nach Name, ohne das BB-eigene"
     ]
+
+// ============================================
+// Sicht „Übertragsziele“ am Endpoint (geteilte In-Memory-DB)
+// ============================================
+
+[<Tests>]
+let transferTargetEndpointTests =
+    let testCase name body =
+        testCase name (fun () ->
+            Ledger.Persistence.initializeLedgerSchema ()
+            global.Persistence.initializeDatabase ()
+            body ())
+
+    // ledger-pjqs6 (Review): `getTransferTargets` mit echter Datenquelle, wie `endpointTests` für `getBudgetAccounts`.
+    // Geteilt: die In-Memory-DB (Kassenbuch).
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Sicht Übertragsziele aus ledger_accounts" [
+        // Die YNAB-Folge ist nicht alphabetisch (B vor A): ohne die Positionen aus `ynab_position` kämen die Ziele nach
+        // Name, ohne die Stände aus dem Kassenbuch stünde A auf 0.
+        testCase "die offenen gespiegelten Konten in der eingefrorenen Folge von YNABs Kontenliste, mit Kassenbuch-Id und Stand aus dem Kassenbuch" <| fun () ->
+            let prefix = $"pjqs6-{Guid.NewGuid()}"
+            let bY, aY, closedY = YnabAccountId (Guid.NewGuid()), YnabAccountId (Guid.NewGuid()), YnabAccountId (Guid.NewGuid())
+            for position, (account, name, closed) in List.indexed [ bY, $"{prefix} B", false; closedY, $"{prefix} C", true; aY, $"{prefix} A", false ] do
+                Ledger.Persistence.saveMirroredAccount (mirrored account name closed) None (Some position) |> Async.RunSynchronously
+            let own = { mirrored (YnabAccountId (Guid.NewGuid())) $"{prefix} D" false with Link = BbOwned }
+            Ledger.Persistence.saveAccount own |> Async.RunSynchronously
+            let ledgerOf ynab = Ledger.Persistence.findAccountByYnabAccountId ynab |> Async.RunSynchronously |> Option.get
+            let aLedger, bLedger = ledgerOf aY, ledgerOf bY
+            Ledger.Persistence.appendAndApply [
+                { EntryId = newEntryId (); OccurredAt = at; Actor = UserInBb
+                  Body =
+                    CashExpenseAdded {
+                        AccountId = aLedger.Id; Date = at; Amount = { Amount = -8.60m; Currency = "EUR" }; Payee = Some "Laden erfunden"
+                        Memo = None; Category = None; Cleared = Uncleared; Approved = true; ImportId = None } }
+            ]
+            |> Async.RunSynchronously
+
+            let targets =
+                Server.Api.ledgerApi.getTransferTargets () |> Async.RunSynchronously
+                |> List.filter (fun t -> t.Name.StartsWith prefix)
+            Expect.equal
+                targets
+                [ { AccountId = bLedger.Id; Name = $"{prefix} B"; Balance = { Amount = 0m; Currency = "EUR" }; YnabAccountId = Some bY }
+                  { AccountId = aLedger.Id; Name = $"{prefix} A"; Balance = { Amount = -8.60m; Currency = "EUR" }; YnabAccountId = Some aY } ]
+                "YNABs Folge ohne das geschlossene und ohne das BB-eigene, A mit dem Stand aus dem Kassenbuch"
+    ]

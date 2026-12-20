@@ -1414,9 +1414,9 @@ let transferTargetsFor (model: Model) (entry: LedgerEntryView) : YnabAccount lis
         | _ -> None
     transferTargetsExcluding own model
 
-/// Der Ladezustand der Übertrag-Ziele für den Picker im Split-Editor (ledger-vq2g8): bei
-/// `Failure` meldet der Konten-Abschnitt den Fehler, beim Laden den Ladezustand. Vorher war die
-/// leere Liste von `transferTargetsFor` still, Übertrag-Ziele fehlten ohne Hinweis.
+/// Der Ladezustand einer Liste von Übertrag-Zielen für den Konten-Abschnitt eines Pickers (ledger-vq2g8):
+/// bei `Failure` meldet der Abschnitt den Fehler, beim Laden den Ladezustand. Aufrufer sind das Detail und
+/// „Neue Buchung“ über `model.TransferTargets` und der Split-Editor über `model.SplitTransferTargets`.
 let transferTargetsLoadState (targets: RemoteData<'T list>) : CategoryPicker.PickerLoadState =
     match targets with
     | Success _ -> CategoryPicker.PickerReady
@@ -1879,9 +1879,19 @@ let splitTransferTargetsFor (model: Model) (entry: LedgerEntryView) : TransferTa
     | Success targets -> targets |> List.filter (fun t -> t.AccountId <> LedgerAccountId entry.AccountId)
     | _ -> []
 
-let private pickerAccountOfTarget (target: TransferTargetView) : CategoryPicker.PickerAccount =
+/// Ein Übertrag-Ziel als Konto-Zeile im Picker: die Zeile trägt die Kassenbuch-Konto-Id (`AccountId`), nicht die
+/// YNAB-Konto-Id (ledger-pjqs6).
+let pickerAccountOfTarget (target: TransferTargetView) : CategoryPicker.PickerAccount =
     let (LedgerAccountId id) = target.AccountId
     { Id = id; Name = target.Name }
+
+/// Die Nachricht einer Wahl im Picker einer Split-Zeile (ledger-pjqs6): ein Konto wird zum Übertrag auf das
+/// Kassenbuch-Konto, eine Kategorie zur Kategorie der Zeile. "Zu verteilen" gibt es hier nicht.
+let splitPickerMsg (index: int) (choice: CategoryPicker.PickerChoice) : Msg option =
+    match choice with
+    | CategoryPicker.ChoseCategory id -> Some (SelectSplitCategory (index, id))
+    | CategoryPicker.ChoseAccount id -> Some (SelectSplitAccount (index, LedgerAccountId id))
+    | CategoryPicker.ChoseToBeBudgeted -> None
 
 /// Der Picker einer Zeile: dieselben Props wie im Kategorie-Feld, ohne Vorschläge zum Payee, dazu
 /// die wählbaren Übertrag-Konten.
@@ -1898,12 +1908,7 @@ let private splitTargetPickerProps
         Accounts = splitTransferTargetsFor model entry |> List.map pickerAccountOfTarget
         CurrentAccount = lineAccountId line
         AccountsLoad = transferTargetsLoadState model.SplitTransferTargets
-        OnSelect =
-            fun choice ->
-                match choice with
-                | CategoryPicker.ChoseCategory id -> dispatch (SelectSplitCategory (index, id))
-                | CategoryPicker.ChoseAccount id -> dispatch (SelectSplitAccount (index, LedgerAccountId id))
-                | CategoryPicker.ChoseToBeBudgeted -> ()
+        OnSelect = fun choice -> splitPickerMsg index choice |> Option.iter dispatch
         OnClose = fun () -> dispatch CloseSplitPicker }
 
 /// Der Inhalt des Editors, für Panel und Sheet derselbe: Summe, Zeilen, "Zeile hinzufügen". Der
