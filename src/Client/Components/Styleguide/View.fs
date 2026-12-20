@@ -2044,7 +2044,7 @@ let private FeedbackDemo () =
                             Feedback.fieldNoteWith Feedback.Tone.Ok "Geändert" (Some undo)
                             // Gelb wie die gesperrte Verschiebung im Budget (`Moves.moveBlockedText`).
                             Feedback.fieldNoteWith Feedback.Tone.Warning Components.Budget.Moves.moveBlockedText None
-                            Feedback.fieldNoteWith Feedback.Tone.Error "Nicht geändert: Datenbankfehler, der Grund steht im Server-Log." None
+                            Feedback.fieldNoteWith Feedback.Tone.Error "Nicht geändert: Interner Fehler im Server (Kennung 3f9a1c2e), Details stehen im Server-Log." None
                             // „✓ Gespeichert“ in der Erfolgsrolle (Einstellungen, banking-import-vwhfm).
                             Feedback.saved "Gespeichert"
                             // Zeile über den Knöpfen einer Karte, Platz bleibt frei (Karte ING, banking-import-n4z2a).
@@ -2448,9 +2448,10 @@ let private CategoryPickerSingleDemo () =
 
     section "26. Kategorie-Picker (Einfachauswahl)" [
         note "Kategorie ändern im Buchungs-Detail (Ablauf 4): Suche, Abschnitt Vorgeschlagen zum Payee \
-              (höchstens drei), Zeile Ohne Kategorie, Gruppen mit Available rechts. Ein Klick übernimmt sofort, Pfeile und Enter wählen, Esc \
-              schließt nur den Picker. Am PC als Popover am Auslöser, am Handy als Sheet. Darunter \
-              die Karte Budget nach dem Wechsel. ADR 0005, ADR 0053, styleguide.md §7.1."
+              (höchstens drei), Zeile Ohne Kategorie, Gruppen mit Available rechts. Ein Klick übernimmt \
+              sofort, Pfeile und Enter wählen, Esc schließt nur den Picker. Am PC als Popover am Auslöser, \
+              am Handy als Sheet. Darunter die Karte Budget nach dem Wechsel. ADR 0005, ADR 0053, \
+              styleguide.md §7.1."
         row [
             Html.div [
                 prop.className "relative"
@@ -2804,14 +2805,14 @@ let private SplitEditorDemo () =
             prop.custom ("data-ds-demo", "split-editor-save-error")
             prop.className "max-w-md rounded-xl border border-border-subtle overflow-hidden"
             prop.children [
-                SplitEditor.footer (Some "Aufteilung nicht gespeichert: Datenbankfehler") true false ignore ignore
+                SplitEditor.footer (Some "Aufteilung nicht gespeichert: Interner Fehler im Server (Kennung 3f9a1c2e), Details stehen im Server-Log.") true false ignore ignore
             ]
         ]
         Html.div [
             prop.custom ("data-ds-demo", "split-editor-mobile-save")
             prop.className "max-w-sm"
             prop.children [
-                SplitEditor.sheetFooter (Some "Aufteilung nicht gespeichert: Datenbankfehler") balanced false ignore
+                SplitEditor.sheetFooter (Some "Aufteilung nicht gespeichert: Interner Fehler im Server (Kennung 3f9a1c2e), Details stehen im Server-Log.") balanced false ignore
             ]
         ]
     ]
@@ -4036,7 +4037,7 @@ let private reviewCardSection =
                     ReviewCard.linksWithDetails "demo-review-rule" "Regel anlegen" ignore ignore
                 ]
                 ReviewCard.card false [] [
-                    ReviewCard.meta "Gestern · Kreditkarte · YNAB-Spiegel"
+                    ReviewCard.meta "Gestern · Kreditkarte · Comdirect"
                     ReviewCard.payee "Markt" false "" None
                     ReviewCard.amount -42.80m "EUR"
                     ReviewCard.field "demo-review-missing" "Kategorie" None "Kategorie wählen" false (Some ignore)

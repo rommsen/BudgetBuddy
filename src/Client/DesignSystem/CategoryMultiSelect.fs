@@ -123,7 +123,9 @@ let private MultiSelectContent (props: CategoryMultiSelectProps) =
                 setActive (Some i)
             | ToggleRow i ->
                 e.preventDefault ()
-                props.OnToggle (List.item i rows)
+                match List.tryItem i rows with
+                | Some g -> props.OnToggle g
+                | None -> ()
             | KeepKey -> ())
         prop.children [
             PickerParts.comboSearchField
@@ -165,6 +167,12 @@ let private MultiSelectContent (props: CategoryMultiSelectProps) =
                                     prop.children (items |> List.map (row ""))
                                 ]
                             ]
+                        ]
+
+                    if List.isEmpty rows then
+                        Html.div [
+                            prop.className $"py-2 {Tokens.ListRoles.muted}"
+                            prop.text "Keine Treffer"
                         ]
                 ]
             ]
