@@ -21,30 +21,6 @@ let selectedCategory (month: BudgetMonth) (selected: SelectedCategory) : (Budget
 let entriesTotal (activity: Money) (entries: CategoryMonthEntry list) : Money =
     { activity with Amount = entries |> List.sumBy (fun e -> e.Amount.Amount) }
 
-/// Der Hinweis unter der Summe, wenn sie von YNABs Aktivität (`activity`) abweicht, ohne Bewertung.
-let deviationHint (total: Money) (activity: Money) : string option =
-    if total.Amount = activity.Amount then
-        None
-    else
-        Some $"Kassenbuch: {moneyText total}, YNAB: {moneyText activity}"
-
-/// Der Hinweis im Detail der Kategorie: Summe der Buchungen gegen YNABs Aktivität des Monats aus dem YNAB-Stand
-/// (`ActivityInYnab`, budgeting-m5pqn). `Activity` ist auf der Seite die des Kassenbuchs und taugt dafür nicht.
-/// Ohne YNABs Aktivität gibt es keinen Hinweis.
-let categoryDeviationHint (category: BudgetCategory) (entries: CategoryMonthEntry list) : string option =
-    category.ActivityInYnab
-    |> Option.bind (fun inYnab -> deviationHint (entriesTotal category.Activity entries) inYnab)
-
-/// Der Hinweis „Vortrag BB: x, YNAB: y“ im Detail der Kategorie (budgeting-q2h9k, budgeting-mz7gg): der Vortrag, den
-/// die Seite aus BBs Kette zeigt (`availableBuildup`), gegen YNABs Vortrag aus dem YNAB-Stand (`CarryoverInYnab`). Ohne
-/// Bewertung; gleiche Werte und ein fehlender Wert YNABs (ohne YNAB-Ziel) ergeben keinen Hinweis.
-let carryoverDeviationHint (category: BudgetCategory) : string option =
-    category.CarryoverInYnab
-    |> Option.bind (fun inYnab ->
-        let byBb = (availableBuildup category).CarryOver
-        if byBb.Amount = inYnab.Amount then None
-        else Some $"Vortrag BB: {moneyText byBb}, YNAB: {moneyText inYnab}")
-
 /// Kategorie wählen. Dieselbe Id ändert nichts, eine andere setzt die Buchungen zurück. Läuft die
 /// Vorschau, geschieht nichts.
 let selectCategory (categoryId: System.Guid) (model: Model) : Model =
@@ -458,7 +434,7 @@ let private backOnPage (model: Model) : Model * bool =
     | Some ({ Transfer = { Submission = RejectedAway text } } as tab) ->
         { watched with
             TabMoney = Some { tab with Transfer = { tab.Transfer with Submission = Editing } }
-            SheetLine = Some { Tone = LineError; Text = text; Retry = None; Undo = None } },
+            SheetLine = Some { Tone = LineError; Text = text; Undo = None } },
         true
     | _ -> watched, false
 

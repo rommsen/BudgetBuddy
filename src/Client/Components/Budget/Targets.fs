@@ -84,7 +84,7 @@ let applyApplied (result: Result<ApplyResult, string>) (model: Model) : Model =
         let sent = selectedPreview shown
         match result with
         | Ok (Applied report) ->
-            { model with Targets = ApplyDone { Sent = sent; Report = report; Retrying = false; RetryError = None } }
+            { model with Targets = ApplyDone { Sent = sent; Report = report } }
         | Ok (PreviewChanged fresh) ->
             let stillShown = fresh.Lines |> List.map (fun l -> l.CategoryId) |> Set.ofList
             let lastPause = shown.LastPause |> Option.filter (fun l -> not (stillShown.Contains l.CategoryId))
@@ -133,36 +133,16 @@ let applyFailureLine (failure: ApplyFailure) : SheetLineTone * string =
     | ApplyRefused message -> LineError, $"Nicht angewendet: {message}"
     | ApplyLost -> LineWarning, ApplyLostText
 
-/// "Fehlgeschlagene erneut senden". Gibt die Anwendung zurück, die der Server erneut senden
-/// soll; ohne fehlgeschlagene Zeile oder während eines Laufs `None`.
-let retryFailed (model: Model) : Model * string option =
-    match model.Targets with
-    | ApplyDone applied when not applied.Retrying && failedCount applied.Report > 0 ->
-        { model with Targets = ApplyDone { applied with Retrying = true; RetryError = None } }, Some applied.Report.ApplicationId
-    | _ -> model, None
-
-let applyRetried (result: Result<ApplyReport, string>) (model: Model) : Model =
-    match model.Targets with
-    | ApplyDone applied when applied.Retrying ->
-        match result with
-        | Ok report -> { model with Targets = ApplyDone { applied with Report = report; Retrying = false; RetryError = None } }
-        | Error message -> { model with Targets = ApplyDone { applied with Retrying = false; RetryError = Some message } }
-    | _ -> model
-
-/// Dialog schließen. Während Übernehmen oder erneutem Senden läuft, bleibt er offen. Nach
-/// einer Anwendung (auch nach einem gescheiterten Aufruf) muss die Seite den Monat neu
-/// lesen (`Some`), weil YNABs Stand sich geändert haben kann. Nach einem Bericht bleibt die Liste
-/// stehen, mit den geschriebenen Zeilen eingetragen, und der Monat wird still gelesen. Ist der Ausgang
-/// unklar (gescheiterter Lauf oder gescheitertes erneutes Senden), ist der alte Stand keine
-/// Rechengrundlage: `awaitMonth`.
+/// Dialog schließen. Während Übernehmen läuft, bleibt er offen. Nach einer Anwendung (auch nach einem gescheiterten
+/// Aufruf) muss die Seite den Monat neu lesen (`Some`), weil sich BBs Stand geändert haben kann. Nach einem Bericht
+/// bleibt die Liste stehen, mit den geschriebenen Zeilen eingetragen, und der Monat wird still gelesen. Ist der Ausgang
+/// unklar (gescheiterter Lauf), ist der alte Stand keine Rechengrundlage: `awaitMonth`.
 let closeTargets (model: Model) : Model * MonthReread option =
     match model.Targets with
     | Applying _ -> model, None
-    | ApplyDone applied when applied.Retrying -> model, None
-    | ApplyDone { Report = report; RetryError = None } ->
+    | ApplyDone { Report = report } ->
         let closed, reread = rereadMonth (withReport report { model with Targets = TargetsClosed })
         closed, Some reread
-    | ApplyDone _
     | ApplyFailed _ -> awaitMonth { model with Targets = TargetsClosed }, Some FullReread
     | _ -> { model with Targets = TargetsClosed }, None
 

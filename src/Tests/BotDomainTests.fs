@@ -82,14 +82,15 @@ let botCategoryTests =
             | BotCategoryUnknown candidates -> Expect.isEmpty candidates "keine Kandidaten"
             | other -> failtest $"{other}"
 
-        testCase "interne und versteckte Kategorien sind nicht wählbar" <| fun () ->
+        // budgeting-tehy1: das Merkmal „ausgeblendet“ aus YNAB filtert nicht mehr.
+        testCase "interne Kategorien sind nicht wählbar, eine in YNAB ausgeblendete schon" <| fun () ->
             match resolveBotCategory Set.empty all "Inflow: Ready to Assign" with
             | BotCategoryResolved _ -> failtest "interne Kategorie darf nicht wählbar sein"
             | _ -> ()
             match resolveBotCategory Set.empty all "Altlast" with
-            | BotCategoryResolved _ -> failtest "versteckte Kategorie darf nicht wählbar sein"
-            | _ -> ()
-            Expect.equal (selectableBotCategories Set.empty all |> List.length) 3 "drei wählbare"
+            | BotCategoryResolved _ -> ()
+            | other -> failtest $"in YNAB ausgeblendet ist wählbar: {other}"
+            Expect.equal (selectableBotCategories Set.empty all |> List.length) 4 "vier wählbare"
     ]
 
 let private guidOf (c: YnabCategory) = let (YnabCategoryId g) = c.Id in g
@@ -135,9 +136,9 @@ let botDeactivatedCategoryTests =
             | BotCategoryResolved _ -> failtest "Kategorie einer deaktivierten Gruppe darf nicht auflösen"
             | _ -> ()
 
-        testCase "ein leeres Layout lässt alle Kategorien außer intern und versteckt wählbar" <| fun () ->
+        testCase "ein leeres Layout lässt alle Kategorien außer den internen wählbar" <| fun () ->
             let off = deactivated emptyCategoryLayout
-            Expect.equal (selectableBotCategories off all |> List.length) 3 "drei wählbare wie ohne Layout"
+            Expect.equal (selectableBotCategories off all |> List.length) 4 "vier wählbare wie ohne Layout"
 
         testCase "gleicher Name aktiv und deaktiviert: die aktive wird gewählt, ohne Mehrdeutigkeit" <| fun () ->
             let off = deactivated (layoutWith [ haushaltWaesche ] [])

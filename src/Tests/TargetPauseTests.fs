@@ -1,7 +1,7 @@
 module Tests.TargetPauseTests
 
 // budgeting-t6p8z, ADR 0073, ADR 0079: Target pausieren und Pause aufheben. Reine Regeln, die Abläufe
-// gegen In-Memory-SQLite mit einem Fake-YNAB, der nie das Netz erreicht, die Grenze und die Historie.
+// gegen In-Memory-SQLite mit einem Fake für BBs Monat, die Grenze und die Historie.
 
 open System
 open System.Collections.Generic
@@ -49,7 +49,8 @@ let private budgetCategory (available: decimal) (under: decimal option) (pause: 
       Available = eur available
       Underfunded = under |> Option.map eur
       Target = Some target
-      Pause = pause; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverInYnab = None; ActivityInYnab = None }
+      Pause = pause
+      Deactivated = None }
 
 let private pauseEvent (id: Guid) : HistoryPause =
     { EventId = id
@@ -89,7 +90,7 @@ let private domainTests =
         test "Targets anwenden überspringt eine in BB pausierte Kategorie mit Fehlbetrag" {
             let paused = budgetCategory 0m (Some 50m) (Some PausedInBb)
             let open' = { budgetCategory 0m (Some 20m) None with Id = Guid.NewGuid(); Name = "Essen" }
-            let month = { Month = "2026-11-01"; ToBeBudgeted = eur 500m; ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None; Groups = [ { Name = "Alltag"; Categories = [ paused; open' ] } ] }
+            let month = { Month = "2026-11-01"; ToBeBudgeted = eur 500m; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None; Groups = [ { Name = "Alltag"; Categories = [ paused; open' ] } ] }
             match Domain.planTargetApplication month with
             | Ok preview ->
                 Expect.equal (preview.Lines |> List.map (fun l -> l.CategoryId)) [ open'.Id ] "nicht in den Zeilen"
@@ -126,49 +127,44 @@ let private domainTests =
     ]
 
 // ============================================
-// Abläufe gegen Fake-YNAB und In-Memory-SQLite
+// Abläufe gegen einen Fake für BBs Monat und In-Memory-SQLite
 // ============================================
 
-/// Ein Fake-YNAB: liefert den Monat aus der Liste, zählt jedes Lesen und jeden Schreibversuch.
-/// Kategorien als (Id, Name, Fehlbetrag in Euro, mit Target, in YNAB pausiert, ausgeblendet).
-type private FakeYnab(categories: (Guid * string * decimal * bool * bool) list) =
+/// BBs Monat als Fake (`OnlyInBb`): liefert den Monat aus der Liste und zählt jedes Lesen. Kategorien als (Id, Name,
+/// Fehlbetrag in Euro, mit Target, ausgeblendet). Eine Kategorie mit Target bekommt BBs Regel im Target-Stream, gültig
+/// seit 2020 (BB liest Targets nur aus seinem Stream).
+type private FakeMonth(categories: (Guid * string * decimal * bool * bool) list) =
+    do
+        let conn = global.Persistence.getConnection ()
+        try
+            for id, _, _, hasTarget, _ in categories do
+                if hasTarget then
+                    Budgeting.Persistence.appendOn
+                        conn
+                        (Budgeting.Events.TargetStream id)
+                        [ DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc), Budgeting.Events.BudgetEvent.TargetSet { Rule = target; EffectiveFrom = "2020-01" } ]
+                    |> ignore
+        finally
+            conn.Dispose()
     member val Reads = 0 with get, set
-    member val Writes = ResizeArray<Guid * int64>()
-    /// Jeder Aufruf, der ein Goal schreiben will (budgeting-e2z7v).
-    member val GoalWrites = ResizeArray<Guid>()
     /// Läuft bei jedem Lesen des Monats, vor der Antwort.
     member val OnRead : unit -> unit = ignore with get, set
-    member this.Port : YnabPort =
-        { FetchMonth =
-            fun monthKey ->
-                async {
-                    this.Reads <- this.Reads + 1
-                    this.OnRead ()
-                    return
-                        Ok
-                            { Month = monthKey
-                              ToBeBudgeted = eur 1000m
-                              Categories =
-                                categories
-                                |> List.map (fun (id, name, _, hasTarget, hidden) ->
-                                    { ynabCategory id name with
-                                        Target = (if hasTarget then Some target else None)
-                                        Hidden = hidden }) }
-                }
-          SetAssigned =
-            fun _ id milliunits ->
-                async {
-                    this.Writes.Add((id, milliunits))
-                    return Ok ()
-                }
-          WriteGoal = (fun id _ -> async { this.GoalWrites.Add id; return Ok () })
-          FetchCategoryGoals =
-            fun () ->
-                async {
-                    return
-                        Ok [ for id, name, _, hasTarget, _ in categories ->
-                                 { Id = id; Name = name; Target = (if hasTarget then Some target else None) } ]
-                } }
+    member _.Raw (monthKey: string) : YnabMonth =
+        { Month = monthKey
+          ToBeBudgeted = eur 1000m
+          Categories =
+            categories
+            |> List.map (fun (id, name, _, hasTarget, hidden) ->
+                { ynabCategory id name with
+                    Target = (if hasTarget then Some target else None)
+                    Hidden = hidden }) }
+    member this.Load (monthKey: string) : Async<YnabResult<YnabMonth>> =
+        async {
+            this.Reads <- this.Reads + 1
+            this.OnRead ()
+            return Ok (this.Raw monthKey)
+        }
+    member this.Destination : WriteDestination = OnlyInBb this.Load
 
 let private current = "2026-11-01"
 let private now = DateTime(2026, 11, 4, 9, 0, 0, DateTimeKind.Utc)
@@ -176,10 +172,10 @@ let private now = DateTime(2026, 11, 4, 9, 0, 0, DateTimeKind.Utc)
 /// Eine Kategorie mit Target und Fehlbetrag 50 €, frische Id je Test.
 let private fakeWith () =
     let k = Guid.NewGuid()
-    FakeYnab([ k, "Ausflug", 50m, true, false ]), k
+    FakeMonth([ k, "Ausflug", 50m, true, false ]), k
 
-let private pause (f: FakeYnab) (month: string) (id: Guid) (intent: PauseIntent) =
-    setTargetPause f.Port now current month { CategoryId = id; Intent = intent; CommandId = None } |> run
+let private pause (f: FakeMonth) (month: string) (id: Guid) (intent: PauseIntent) =
+    setTargetPauseIn global.Persistence.getConnection Budgeting.Persistence.loadPausedCategories f.Destination now current month { CategoryId = id; Intent = intent; CommandId = None } |> run
 
 let private pauseOk f month id intent : PauseSource option =
     match pause f month id intent with
@@ -203,11 +199,33 @@ let private eventRows (id: Guid) : (string * string) list =
                 Some (Budgeting.Events.monthKeyOfId p.Month, Budgeting.EventMigration.pauseKindText Domain.PauseKind.PauseLifted)
             | _ -> None)
 
-/// Nachziehen und Lesen (ADR 0101 Punkt 6): die Monate sind fest und mit anderen Tests geteilt, der YNAB-Stand eines
-/// Monats kann also von einem anderen Fake stammen. Erst beobachten, dann lesen (budgeting-m5pqn).
-let private monthOk (f: FakeYnab) (month: string) : BudgetMonth =
-    CommandHandlers.observeMonth f.Port now month |> run |> ignore
-    match QueryHandlers.budgetMonth None f.Port now (Server.Budgeting.Domain.monthKeyOf now) month |> run with
+/// Ohne Anker liest die Seite einen Monat aus dem gespeicherten Stand (`QueryHandlers.budgetMonthWithoutYnab`).
+let private noChain : QueryHandlers.RunningChainSource =
+    { Port =
+        { LoadAnchor = fun () -> async { return Ok None }
+          LoadTotals = fun _ _ _ _ -> async { return failwith "ohne Anker keine Summen" }
+          LoadBbMonths = fun _ _ -> async { return failwith "ohne Anker keine Kette" }
+          LoadUncategorizedCounts = fun _ -> async { return failwith "ohne Anker keine Kette" } }
+      CurrentMonth = current }
+
+/// Ein leeres Kassenbuch: keine Ausgaben, keine erste Buchung.
+let private noLedger : LedgerActivityPort =
+    { LoadMonthlyActivity = fun _ _ -> async { return Map.empty }
+      LoadFirstEntryDate = fun () -> async { return None } }
+
+/// Hält den Monat des Fakes als gespeicherten Stand auf der Datenbank hinter `connect` fest.
+let private holdStand (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection) (raw: YnabMonth) : unit =
+    use conn = connect ()
+    if conn.State <> Data.ConnectionState.Open then conn.Open()
+    use tx = conn.BeginTransaction()
+    Budgeting.Persistence.writeYnabMonthSnapshotOn conn tx { Raw = raw; FetchedAt = now; Validity = Domain.SnapshotValidity.Current }
+    tx.Commit()
+
+/// Lesen wie die Seite: die Monate sind fest und mit anderen Tests geteilt, deshalb hält jeder Aufruf erst den Monat
+/// des Fakes als Stand fest und liest dann.
+let private monthOk (f: FakeMonth) (month: string) : BudgetMonth =
+    holdStand global.Persistence.getConnection (f.Raw month)
+    match QueryHandlers.budgetMonthWithoutYnab noChain noLedger global.Persistence.getConnection month |> run with
     | Ok m -> m
     | Error e -> failtest $"Monat erwartet: {e}"
 
@@ -224,21 +242,13 @@ let private flowTests =
     // (`TestGroups.InMemoryDb`).
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Pause: Abläufe" [
-        testCase "GIVEN Target im laufenden Monat WHEN pausieren THEN ein Ereignis, der Monat zeigt die BB-Pause, YNAB wird nicht beschrieben" <| fun () ->
+        testCase "GIVEN Target im laufenden Monat WHEN pausieren THEN ein Ereignis, der Monat zeigt die BB-Pause" <| fun () ->
             let f, k = fakeWith ()
             Expect.equal (pauseOk f current k PauseTarget) (Some PausedInBb) "Ergebnis"
             Expect.equal (eventRows k) [ current, "Pausiert" ] "ein Ereignis"
             let shown = categoryIn (monthOk f current) k
             Expect.equal shown.Pause (Some PausedInBb) "getBudgetMonth"
             Expect.equal (missingAmount shown) None "Fehlt ohne Fehlbetrag"
-            Expect.isEmpty f.Writes "kein Schreibaufruf an YNAB"
-
-        // budgeting-e2z7v: YNABs Snooze ist über die API nicht schreibbar, die Pause bleibt in BB.
-        testCase "Pausieren und Aufheben schreiben kein Goal nach YNAB" <| fun () ->
-            let f, k = fakeWith ()
-            pauseOk f current k PauseTarget |> ignore
-            pauseOk f current k LiftPause |> ignore
-            Expect.isEmpty f.GoalWrites "kein Goal-Aufruf"
 
         testCase "GIVEN BB-Pause im Monat M WHEN der Folgemonat gelesen wird THEN gilt sie dort nicht" <| fun () ->
             let f, k = fakeWith ()
@@ -253,13 +263,13 @@ let private flowTests =
             Expect.equal (pauseOk f current k PauseTarget) (Some PausedInBb) "noch einmal pausiert"
             Expect.equal (eventRows k |> List.length) 1 "keine zweite Zeile"
 
-        testCase "Im vergangenen Monat abgelehnt, ohne YNAB zu lesen" <| fun () ->
+        testCase "Im vergangenen Monat abgelehnt, ohne den Monat zu lesen" <| fun () ->
             let f, k = fakeWith ()
             match pause f "2026-10-01" k PauseTarget with
             | Ok (Error message) -> Expect.equal message PausePastMonthText "Grund"
             | other -> failtest $"Ablehnung erwartet: {other}"
             Expect.isEmpty (eventRows k) "keine Zeile"
-            Expect.equal f.Reads 0 "kein YNAB-Aufruf"
+            Expect.equal f.Reads 0 "nicht gelesen"
 
         testCase "Ein künftiger Monat im Fenster wird wie der laufende pausiert" <| fun () ->
             let f, k = fakeWith ()
@@ -268,7 +278,7 @@ let private flowTests =
 
         testCase "Ohne Target, ausgeblendet oder unbekannt: Fehler mit Grund, keine Zeile" <| fun () ->
             let noTarget, hidden, unknown = Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()
-            let f = FakeYnab([ noTarget, "Ohne Ziel", 0m, false, false; hidden, "Versteckt", 50m, true, true ])
+            let f = FakeMonth([ noTarget, "Ohne Ziel", 0m, false, false; hidden, "Versteckt", 50m, true, true ])
             let reason id =
                 match pause f current id PauseTarget with
                 | Ok (Error message) -> message
@@ -282,35 +292,33 @@ let private flowTests =
         testCase "Eine Pause zwischen Vorschau und Übernehmen ergibt PreviewChanged, die neue Vorschau überspringt K" <| fun () ->
             let f, k = fakeWith ()
             let shown =
-                match preview f.Port now (Server.Budgeting.Domain.monthKeyOf now) current |> run with
+                match previewIn liveLedgerActivityPort global.Persistence.getConnection f.Destination now current current |> run with
                 | Ok p -> p
                 | Error e -> failtest $"{e}"
             Expect.equal (shown.Lines |> List.map (fun l -> l.CategoryId)) [ k ] "K in den Zeilen"
             pauseOk f current k PauseTarget |> ignore
-            match apply f.Port now (Server.Budgeting.Domain.monthKeyOf now) current shown |> run with
+            match applyIn liveLedgerActivityPort global.Persistence.getConnection f.Destination now current current shown |> run with
             | Ok (PreviewChanged fresh) ->
                 Expect.isEmpty fresh.Lines "nichts anzuwenden"
                 Expect.equal (fresh.Skipped |> List.map (fun l -> l.CategoryId)) [ k ] "K übersprungen"
             | other -> failtest $"PreviewChanged erwartet: {other}"
-            Expect.isEmpty f.Writes "nichts geschrieben"
 
         // budgeting-z3we7: intakte Gegenseite zum Fall oben. Pausieren aus der Vorschau nimmt die Zeile heraus, bevor
         // Übernehmen sendet: dann ist der Stand nicht geändert.
-        testCase "GIVEN eine Vorschau mit A und B WHEN B pausiert wird und Übernehmen nur A sendet THEN Applied, nur A geht nach YNAB, B steht in skippedPaused" <| fun () ->
+        testCase "GIVEN eine Vorschau mit A und B WHEN B pausiert wird und Übernehmen nur A sendet THEN Applied, nur A ist geschrieben, B steht in skippedPaused" <| fun () ->
             let a, b = Guid.NewGuid(), Guid.NewGuid()
-            let f = FakeYnab([ a, "Essen", 50m, true, false; b, "Kleidung", 50m, true, false ])
+            let f = FakeMonth([ a, "Essen", 50m, true, false; b, "Kleidung", 50m, true, false ])
             let shown =
-                match preview f.Port now (Server.Budgeting.Domain.monthKeyOf now) current |> run with
+                match previewIn liveLedgerActivityPort global.Persistence.getConnection f.Destination now current current |> run with
                 | Ok p -> p
                 | Error e -> failtest $"{e}"
             Expect.equal (shown.Lines |> List.map (fun l -> l.CategoryId) |> Set.ofList) (Set.ofList [ a; b ]) "A und B in den Zeilen"
             pauseOk f current b PauseTarget |> ignore
             let onlyA = previewWithLines shown (shown.Lines |> List.filter (fun l -> l.CategoryId = a))
-            match apply f.Port now (Server.Budgeting.Domain.monthKeyOf now) current onlyA |> run with
+            match applyIn liveLedgerActivityPort global.Persistence.getConnection f.Destination now current current onlyA |> run with
             | Ok (Applied report) ->
                 Expect.equal (report.Lines |> List.map (fun l -> l.CategoryId, l.Outcome)) [ a, Written ] "nur A geschrieben"
             | other -> failtest $"Applied erwartet: {other}"
-            Expect.equal (f.Writes |> Seq.map fst |> List.ofSeq) [ a ] "nur A geht nach YNAB"
             use conn = global.Persistence.getConnection ()
             let skipped =
                 match Budgeting.Persistence.loadBudgetEventsOn conn Budgeting.Persistence.WholeContext with
@@ -338,7 +346,7 @@ let private flowTests =
                 })
                 |> Async.StartAsTask
             holder.Wait()
-            let pausing = setTargetPause f.Port now current month { CategoryId = k; Intent = PauseTarget; CommandId = None } |> Async.StartAsTask
+            let pausing = setTargetPauseIn global.Persistence.getConnection Budgeting.Persistence.loadPausedCategories f.Destination now current month { CategoryId = k; Intent = PauseTarget; CommandId = None } |> Async.StartAsTask
             Threading.Thread.Sleep 50
             Expect.equal f.Reads 0 "gelesen wird erst unter der Sperre"
             Expect.isEmpty (eventRows k) "noch kein Ereignis"
@@ -371,7 +379,7 @@ let private flowTests =
             let p4 = event 4 Domain.PauseKind.PauseLifted current
             event 5 Domain.PauseKind.Paused "2026-12-01" |> ignore
             let port = { QueryHandlers.liveHistoryPort with LoadMonthlyActivity = fun _ _ -> async { return [] } }
-            match QueryHandlers.categoryHistory port true k (DateTime(2026, 11, 1)) |> run with
+            match QueryHandlers.categoryHistory port k (DateTime(2026, 11, 1)) |> run with
             | Ok history ->
                 let ids =
                     history.Entries
@@ -388,18 +396,21 @@ let private flowTests =
         // GIVEN pausiert, dann Target weg WHEN aufheben THEN ein Ereignis "Aufgehoben"; ein neues Target zeigt
         // keine Pause.
         testCase "GIVEN BB-Pause, Target danach entfernt WHEN aufheben THEN aufgehoben, ein neues Target ist nicht pausiert" <| fun () ->
-            let k = Guid.NewGuid()
-            let withTarget = FakeYnab([ k, "Ausflug", 50m, true, false ])
-            let withoutTarget = FakeYnab([ k, "Ausflug", 0m, false, false ])
-            Expect.equal (pauseOk withTarget current k PauseTarget) (Some PausedInBb) "pausiert"
-            Expect.equal (pauseOk withoutTarget current k LiftPause) None "aufgehoben ohne Target"
+            let f, k = fakeWith ()
+            let setTarget (event: Budgeting.Events.BudgetEvent) =
+                use conn = global.Persistence.getConnection ()
+                Budgeting.Persistence.appendOn conn (Budgeting.Events.TargetStream k) [ now, event ] |> ignore
+            Expect.equal (pauseOk f current k PauseTarget) (Some PausedInBb) "pausiert"
+            setTarget (Budgeting.Events.BudgetEvent.TargetRemoved { EffectiveFrom = "2026-11" })
+            Expect.equal (pauseOk f current k LiftPause) None "aufgehoben ohne Target"
             Expect.equal (eventRows k |> List.map snd) [ "Pausiert"; "Aufgehoben" ] "festgehalten"
-            Expect.equal (categoryIn (monthOk withTarget current) k).Pause None "neues Target ohne Pause"
+            setTarget (Budgeting.Events.BudgetEvent.TargetSet { Rule = target; EffectiveFrom = "2026-11" })
+            Expect.equal (categoryIn (monthOk f current) k).Pause None "neues Target ohne Pause"
 
         // Intakt: Pausieren verlangt weiter ein Target.
         testCase "GIVEN kein Target WHEN pausieren THEN abgelehnt, keine Zeile" <| fun () ->
             let k = Guid.NewGuid()
-            let f = FakeYnab([ k, "Ohne Ziel", 0m, false, false ])
+            let f = FakeMonth([ k, "Ohne Ziel", 0m, false, false ])
             match pause f current k PauseTarget with
             | Ok (Error message) -> Expect.equal message "Ohne Ziel hat kein Target. Pausieren geht nur mit Target." "Grund"
             | other -> failtest $"Ablehnung erwartet: {other}"
@@ -407,10 +418,9 @@ let private flowTests =
 
         testCase "Monat nicht lesbar: außen Error, keine Zeile" <| fun () ->
             let f, k = fakeWith ()
-            let port : YnabPort =
-                { f.Port with FetchMonth = fun _ -> async { return Error (YnabError.NetworkError "weg") } }
-            match setTargetPause port now current current { CategoryId = k; Intent = PauseTarget; CommandId = None } |> run with
-            | Error (YnabError.NetworkError "weg") -> ()
+            let unreadable = OnlyInBb (fun _ -> async { return Error (YnabError.LocalReadFailed "weg") })
+            match setTargetPauseIn global.Persistence.getConnection Budgeting.Persistence.loadPausedCategories unreadable now current current { CategoryId = k; Intent = PauseTarget; CommandId = None } |> run with
+            | Error (YnabError.LocalReadFailed "weg") -> ()
             | other -> failtest $"Lesefehler erwartet: {other}"
             Expect.isEmpty (eventRows k) "keine Zeile"
 
@@ -423,20 +433,23 @@ let private flowTests =
             let f, k = fakeWith ()
             let anchor, connect = BudgetEventsFixture.isolatedDb ()
             use _ = anchor
+            // Was die Seite außer den Pausen liest: BBs Kategorienliste und der gespeicherte Stand des Monats.
+            CategoryList.createSchemaOn anchor
+            holdStand connect (f.Raw month)
             BudgetEventsFixture.appendUnknown anchor (Budgeting.Events.MonthStream "2093-07")
             let loadPaused = Budgeting.Persistence.loadPausedCategoriesWith connect
             let unreadable = YnabError.LocalReadFailed "Pausen nicht lesbar"
-            Expect.equal (QueryHandlers.budgetMonthWith connect f.Port now (Server.Budgeting.Domain.monthKeyOf now) month |> run) (Error unreadable) "Monat"
+            Expect.equal (QueryHandlers.budgetMonthWithoutYnab noChain noLedger connect month |> run) (Error unreadable) "Monat"
             Expect.equal (ynabErrorText unreadable) "BB-Daten nicht lesbar: Pausen nicht lesbar" "Text für den Nutzer"
             Expect.equal
-                (setTargetPauseWith global.Persistence.getConnection loadPaused f.Port now current month { CategoryId = k; Intent = PauseTarget; CommandId = None } |> run)
+                (setTargetPauseIn global.Persistence.getConnection loadPaused f.Destination now current month { CategoryId = k; Intent = PauseTarget; CommandId = None } |> run)
                 (Error unreadable)
                 "Pausieren"
             let port =
                 { QueryHandlers.liveHistoryPort with
                     LoadMonthlyActivity = fun _ _ -> async { return [] }
                     LoadPauseEvents = Budgeting.Persistence.loadPauseEventsWith connect }
-            Expect.equal (QueryHandlers.categoryHistory port true k (DateTime(2093, 7, 1)) |> run) (Error "Pause-Ereignisse nicht lesbar") "Historie"
+            Expect.equal (QueryHandlers.categoryHistory port k (DateTime(2093, 7, 1)) |> run) (Error "Pause-Ereignisse nicht lesbar") "Historie"
     ]
 
 let private persistenceTests =
@@ -498,23 +511,18 @@ let private boundaryTests =
                 "vergangen"
             Expect.isOk (Server.Validation.validateTargetPauseRequest current "2026-11-01" (request (Guid.NewGuid()))) "laufend"
         }
-        test "Der Live-Anschluss liest Token und Budget für Pausieren aus den Settings" {
-            // Ohne Budget gibt es kein YNAB-Ziel (budgeting-mz7gg): der Weg endet vor dem Netz, weil 2099
-            // außerhalb des Fensters ohne YNAB liegt (budgeting-wjcqg).
-            let setting key = async { return (if key = "ynab_token" then Some "das-token" else None) }
-            let api = Server.Api.liveBudgetApi setting (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
+        test "Der Live-Anschluss lehnt Pausieren außerhalb von BBs Fenster ab" {
+            // Der Weg endet vor jedem Schreiben, weil 2099 außerhalb des Fensters liegt (budgeting-wjcqg).
+            let api = Server.Api.budgetApi (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
             let result = api.setTargetPause "2099-01-01" (request (Guid.NewGuid())) |> run
-            Expect.equal result (Error "Monat nicht offen") "ohne YNAB-Ziel BBs Fenster"
+            Expect.equal result (Error "Monat nicht offen") "BBs Fenster"
         }
         test "Über die BudgetApi: pausieren mit Uhr und Monatsart aus Berlin" {
             Budgeting.Persistence.initializeBudgetingSchema ()
             let f, k = fakeWith ()
-            let settings key = async { return (if key = Server.YnabTarget.WithoutYnabSettingKey then None else Some $"wert-{key}") }
-            let framePort _ _ : QueryHandlers.BudgetFramePort =
-                BudgetEventsFixture.framePortOf [] []
             // In Berlin schon der 1. Dezember: der November ist vergangen.
             let lateUtc = DateTime(2026, 11, 30, 23, 30, 0, DateTimeKind.Utc)
-            let api = Server.Api.budgetApiWith settings (fun _ _ -> f.Port) framePort (fun () -> lateUtc) (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
+            let api = Server.Api.budgetApiWith (fun _ -> f.Destination) (fun () -> lateUtc) (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
             Expect.equal (api.setTargetPause "2026-11-01" (request k) |> run) (Error PausePastMonthText) "November vergangen"
             Expect.equal (api.setTargetPause "2026-12-01" (request k) |> run) (Ok (Some PausedInBb)) "Dezember pausiert"
             use conn = global.Persistence.getConnection ()
@@ -535,21 +543,21 @@ let private commandTests =
         testCase name (fun () ->
             Budgeting.Persistence.initializeBudgetingSchema ()
             body ())
-    let pauseWithId (f: FakeYnab) (id: Guid) (k: Guid) (intent: PauseIntent) =
-        setTargetPause f.Port now current current { CategoryId = k; Intent = intent; CommandId = Some id } |> run
+    let pauseWithId (f: FakeMonth) (id: Guid) (k: Guid) (intent: PauseIntent) =
+        setTargetPauseIn global.Persistence.getConnection Budgeting.Persistence.loadPausedCategories f.Destination now current current { CategoryId = k; Intent = intent; CommandId = Some id } |> run
 
     // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
     // (`TestGroups.InMemoryDb`).
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Pause: Befehls-Id" [
-        testCase "GIVEN Pausieren mit X und danach Aufheben mit Y WHEN X verspätet wiederkommt THEN hängt nichts an, YNAB wird nicht gelesen und die Pause bleibt aufgehoben" <| fun () ->
+        testCase "GIVEN Pausieren mit X und danach Aufheben mit Y WHEN X verspätet wiederkommt THEN hängt nichts an, der Monat wird nicht gelesen und die Pause bleibt aufgehoben" <| fun () ->
             let f, k = fakeWith ()
             let x = Guid.NewGuid()
             Expect.equal (pauseWithId f x k PauseTarget) (Ok (Ok (Some PausedInBb))) "pausiert"
             Expect.equal (pauseWithId f (Guid.NewGuid()) k LiftPause) (Ok (Ok None)) "aufgehoben"
             f.Reads <- 0
             Expect.equal (pauseWithId f x k PauseTarget) (Ok (Ok (Some PausedInBb))) "Antwort aus dem Ereignis"
-            Expect.equal f.Reads 0 "YNAB nicht gelesen"
+            Expect.equal f.Reads 0 "Monat nicht gelesen"
             Expect.equal (eventRows k) [ current, "Pausiert"; current, "Aufgehoben" ] "nichts angehängt"
             Expect.equal (categoryIn (monthOk f current) k).Pause None "die Pause bleibt aufgehoben"
 
@@ -559,29 +567,29 @@ let private commandTests =
             pauseWithId f x k PauseTarget |> ignore
             f.Reads <- 0
             Expect.equal (pauseWithId f x k LiftPause) (Ok (Error ForeignCommandText)) "innen abgelehnt"
-            Expect.equal f.Reads 0 "YNAB nicht gelesen"
+            Expect.equal f.Reads 0 "Monat nicht gelesen"
             Expect.equal (eventRows k) [ current, "Pausiert" ] "nichts angehängt"
 
         // Bug: die Prüfung verglich nur Kontext, Monat und Typ. Dieselbe Id als Pausieren einer anderen Kategorie
         // meldete `Some PausedInBb` für eine nie pausierte Kategorie.
         testCase "Die Id eines Pausierens als Pausieren einer anderen Kategorie gesendet wird abgelehnt, ohne Ereignis" <| fun () ->
             let k, other = Guid.NewGuid(), Guid.NewGuid()
-            let f = FakeYnab([ k, "Ausflug", 50m, true, false; other, "Reisen", 50m, true, false ])
+            let f = FakeMonth([ k, "Ausflug", 50m, true, false; other, "Reisen", 50m, true, false ])
             let x = Guid.NewGuid()
             pauseWithId f x k PauseTarget |> ignore
             f.Reads <- 0
             Expect.equal (pauseWithId f x other PauseTarget) (Ok (Error ForeignCommandText)) "innen abgelehnt"
-            Expect.equal f.Reads 0 "YNAB nicht gelesen"
+            Expect.equal f.Reads 0 "Monat nicht gelesen"
             Expect.isEmpty (eventRows other) "nichts angehängt"
 
-        testCase "GIVEN Pausieren und Aufheben mit Y WHEN Y wiederkommt THEN antwortet der Server ohne Pause, ohne YNAB und ohne neues Ereignis" <| fun () ->
+        testCase "GIVEN Pausieren und Aufheben mit Y WHEN Y wiederkommt THEN antwortet der Server ohne Pause, ohne Lesen und ohne neues Ereignis" <| fun () ->
             let f, k = fakeWith ()
             let y = Guid.NewGuid()
             pauseWithId f (Guid.NewGuid()) k PauseTarget |> ignore
             Expect.equal (pauseWithId f y k LiftPause) (Ok (Ok None)) "aufgehoben"
             f.Reads <- 0
             Expect.equal (pauseWithId f y k LiftPause) (Ok (Ok None)) "Antwort aus dem Ereignis"
-            Expect.equal f.Reads 0 "YNAB nicht gelesen"
+            Expect.equal f.Reads 0 "Monat nicht gelesen"
             Expect.equal (eventRows k) [ current, "Pausiert"; current, "Aufgehoben" ] "nichts angehängt"
 
         testCase "Rennt die Id an der Vorabprüfung vorbei, antwortet Pausieren aus dem Stream und hängt nichts an" <| fun () ->
@@ -594,9 +602,8 @@ let private commandTests =
                 Budgeting.Persistence.recordPause (Some x) now current k "Ausflug" Domain.PauseKind.Paused |> run |> ignore
             let before = fun (_: string) -> async { return Ok Set.empty }
             let result =
-                setTargetPauseWith global.Persistence.getConnection before f.Port now current current { CategoryId = k; Intent = PauseTarget; CommandId = Some x } |> run
+                setTargetPauseIn global.Persistence.getConnection before f.Destination now current current { CategoryId = k; Intent = PauseTarget; CommandId = Some x } |> run
             Expect.equal result (Ok (Ok (Some PausedInBb))) "Antwort aus dem Ereignis"
-            Expect.isEmpty f.Writes "kein Schreibaufruf"
             Expect.equal (eventRows k) [ current, "Pausiert" ] "nur das festgehaltene Ereignis"
     ]
 

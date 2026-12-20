@@ -92,15 +92,16 @@ let checkBotDailyLimit (usedSumEur: decimal) (usedCount: int) (amountEur: decima
 // Kategorie-Auflösung
 // ============================================
 
-/// Kategorien, die Bob wählen darf: nicht die internen YNAB-Kategorien, nicht versteckte und nicht die in BB wirksam
-/// deaktivierten (ledger-xeza9, ADR 0088 Nachtrag 2026-11-20 Punkt 2, ADR 0097 Nachtrag 2026-12-06). `deactivated` ist das Set
+/// Kategorien, die Bob wählen darf: nicht die internen YNAB-Kategorien und nicht die in BB wirksam deaktivierten
+/// (ledger-xeza9, ADR 0088 Nachtrag 2026-11-20 Punkt 2, ADR 0097 Nachtrag 2026-12-06). YNABs Merkmal „ausgeblendet“
+/// filtert nicht mehr (budgeting-tehy1). `deactivated` ist das Set
 /// aus `Shared.Budgeting.effectiveDeactivated`: selbst deaktiviert oder in einer deaktivierten Gruppe. Die Ausnahme
 /// der Budget-Liste (wieder sichtbar bei Aktivität oder Verfügbarem) gilt hier nicht, das ist Auswahl.
 let selectableBotCategories (deactivated: Set<Guid>) (categories: YnabCategory list) : YnabCategory list =
     categories
     |> List.filter (fun c ->
         let (YnabCategoryId id) = c.Id
-        c.GroupName <> internalMasterGroupName && not c.Hidden && not (deactivated.Contains id))
+        c.GroupName <> internalMasterGroupName && not (deactivated.Contains id))
 
 /// Die Meldung des Commits, wenn die Kategorie der Vorschau inzwischen in BB wirksam deaktiviert ist (ledger-xeza9).
 let botCategoryDeactivatedText (name: string) =

@@ -36,7 +36,7 @@ let private previewOf (after: decimal) (lines: TargetLine list) : TargetPreview 
       ToBeBudgetedAfter = eur after
       CommandId = None }
 
-let private month : BudgetMonth = { Month = "2026-11-01"; ToBeBudgeted = eur 100m; ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None; Groups = [] }
+let private month : BudgetMonth = { Month = "2026-11-01"; ToBeBudgeted = eur 100m; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None; Groups = [] }
 let private frame : BudgetFrame =
     { CurrentMonth = "2026-11-01"; Months = [ "2026-10-01"; "2026-11-01" ]; CategoryOrder = []; MonthStartHidden = [] }
 let private loaded = { init () with Frame = Success frame; Month = Success month }
@@ -128,7 +128,7 @@ let private confirmTests =
         test "Der Ausgang wird gezeigt, eine Ablehnung des Servers bleibt sichtbar" {
             let applying = { loaded with Targets = Applying (Components.Budget.Targets.previewShownOf preview) }
             let report = reportOf [ Written; Written ] (Some preview.ToBeBudgetedAfter)
-            Expect.equal (applyApplied (Ok (Applied report)) applying).Targets (ApplyDone { Sent = preview; Report = report; Retrying = false; RetryError = None }) "fertig"
+            Expect.equal (applyApplied (Ok (Applied report)) applying).Targets (ApplyDone { Sent = preview; Report = report }) "fertig"
             Expect.equal (applyApplied (Error "Kein Budget eingerichtet.") applying).Targets (ApplyFailed (preview, ApplyRefused "Kein Budget eingerichtet.")) "Ablehnung"
         }
         // budgeting-kyxjj: `ApplyFailed` warf die Ablehnung des Servers und die fehlende Antwort zusammen, beide standen
@@ -179,43 +179,11 @@ let private confirmTests =
         }
     ]
 
-let private retryTests =
-    testList "Erneut senden und Schließen (h2zfn)" [
-        test "Erneut senden nennt die Anwendung und läuft nur, wenn etwas fehlgeschlagen ist" {
-            let failed = reportOf [ Written; Failed "Rate-Limit" ] None
-            let done' = { loaded with Targets = ApplyDone { Sent = preview; Report = failed; Retrying = false; RetryError = None } }
-            let m, id = retryFailed done'
-            Expect.equal id (Some failed.ApplicationId) "Anwendung"
-            Expect.equal m.Targets (ApplyDone { Sent = preview; Report = failed; Retrying = true; RetryError = None }) "läuft"
-            let _, again = retryFailed m
-            Expect.isNone again "nicht doppelt"
-            let ok = reportOf [ Written ] None
-            let _, none = retryFailed { loaded with Targets = ApplyDone { Sent = preview; Report = ok; Retrying = false; RetryError = None } }
-            Expect.isNone none "nichts Fehlgeschlagenes"
-        }
-        // budgeting-my8p8: Erneut senden geht auch hinaus, wenn der Monat der Anwendung inzwischen vergangen ist.
-        test "Im Folgemonat nennt erneut senden die Anwendung des Vormonats" {
-            let december = { frame with CurrentMonth = "2026-12-01"; Months = [ "2026-11-01"; "2026-12-01" ] }
-            let failed = reportOf [ Written; Failed "Rate-Limit" ] None
-            let pastMonth =
-                { loaded with
-                    Frame = Success december
-                    ChosenMonth = Some "2026-11-01"
-                    Targets = ApplyDone { Sent = preview; Report = failed; Retrying = false; RetryError = None } }
-            Expect.equal (displayedMonthKind pastMonth) (Some PastMonth) "der November ist vergangen"
-            let _, id = retryFailed pastMonth
-            Expect.equal id (Some failed.ApplicationId) "Anwendung"
-        }
-        test "Das Ergebnis des erneuten Sendens ersetzt den Bericht, ein Fehler lässt ihn stehen" {
-            let failed = reportOf [ Failed "Rate-Limit" ] None
-            let running = { loaded with Targets = ApplyDone { Sent = preview; Report = failed; Retrying = true; RetryError = None } }
-            let better = { failed with Lines = failed.Lines |> List.map (fun l -> { l with Outcome = Written }) }
-            Expect.equal (applyRetried (Ok better) running).Targets (ApplyDone { Sent = preview; Report = better; Retrying = false; RetryError = None }) "neuer Bericht"
-            Expect.equal (applyRetried (Error "weg") running).Targets (ApplyDone { Sent = preview; Report = failed; Retrying = false; RetryError = Some "weg" }) "alter Bericht, Fehler"
-        }
+let private closeTests =
+    testList "Schließen (h2zfn)" [
         test "Schließen nach einer Anwendung lädt den Monat neu, davor nicht" {
             let report = reportOf [ Written ] None
-            let _, reload = closeTargets { loaded with Targets = ApplyDone { Sent = preview; Report = report; Retrying = false; RetryError = None } }
+            let _, reload = closeTargets { loaded with Targets = ApplyDone { Sent = preview; Report = report } }
             Expect.isSome reload "nach Anwendung neu laden"
             let _, reloadFailed = closeTargets { loaded with Targets = ApplyFailed (preview, ApplyLost) }
             Expect.isSome reloadFailed "auch nach unklarem Ausgang"
@@ -228,15 +196,12 @@ let private retryTests =
         test "Während des Schreibens lässt sich der Dialog nicht schließen" {
             let applying = { loaded with Targets = Applying (Components.Budget.Targets.previewShownOf preview) }
             Expect.equal (closeTargets applying) (applying, None) "Applying bleibt"
-            let report = reportOf [ Failed "x" ] None
-            let retrying = { loaded with Targets = ApplyDone { Sent = preview; Report = report; Retrying = true; RetryError = None } }
-            Expect.equal (closeTargets retrying) (retrying, None) "erneutes Senden bleibt"
         }
         // budgeting-r7t3k: Schließen nach einem Lauf setzte `Month = Loading`. Liste und Inspektor
         // verschwanden kurz, Fokus und Scrollposition gingen verloren.
         test "Schließen nach einem Lauf lässt den Monat stehen und liest ihn still neu, die Antwort setzt die neuen Beträge" {
             let report = reportOf [ Written ] None
-            let applied = { loaded with Targets = ApplyDone { Sent = preview; Report = report; Retrying = false; RetryError = None } }
+            let applied = { loaded with Targets = ApplyDone { Sent = preview; Report = report } }
             let closed, cmd, _ = Components.Budget.State.update CloseTargets applied
             Expect.equal closed.Targets TargetsClosed "Dialog zu"
             Expect.equal closed.Month (Success month) "der alte Stand bleibt"
@@ -257,14 +222,14 @@ let private retryTests =
             let kino = Guid.Parse "00000000-0000-0000-0000-0000000a7002"
             let category id : BudgetCategory =
                 { Id = id; Name = "K"; Assigned = eur 0m; Activity = eur 0m; Available = eur 0m
-                  Underfunded = None; Target = None; Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverInYnab = None; ActivityInYnab = None }
+                  Underfunded = None; Target = None; Pause = None; Deactivated = None }
             let withCategories = { month with Groups = [ { Name = "Alltag"; Categories = [ category essen; category kino ] } ] }
             let report =
                 { reportOf [] None with
                     Lines =
                       [ { CategoryId = essen; CategoryName = "Essen"; OldAssigned = eur 0m; NewAssigned = eur 30m; Outcome = Written }
                         { CategoryId = kino; CategoryName = "Kino"; OldAssigned = eur 0m; NewAssigned = eur 20m; Outcome = Failed "x" } ] }
-            let applied = { loaded with Month = Success withCategories; Targets = ApplyDone { Sent = preview; Report = report; Retrying = false; RetryError = None } }
+            let applied = { loaded with Month = Success withCategories; Targets = ApplyDone { Sent = preview; Report = report } }
             let closed, _ = closeTargets applied
             let assigned id =
                 match closed.Month with
@@ -280,10 +245,6 @@ let private retryTests =
             let closedRefused, rereadRefused = closeTargets { loaded with Targets = ApplyFailed (preview, ApplyRefused "Kein Budget eingerichtet.") }
             Expect.equal closedRefused.Month Loading "nach einer Ablehnung ebenso"
             Expect.equal rereadRefused (Some FullReread) "über Loaded"
-            let lostRetry = { loaded with Targets = ApplyDone { Sent = preview; Report = reportOf [ Failed "x" ] None; Retrying = false; RetryError = Some "weg" } }
-            let closedAfterRetry, rereadAfterRetry = closeTargets lostRetry
-            Expect.equal closedAfterRetry.Month Loading "erneutes Senden mit unklarem Ausgang"
-            Expect.equal rereadAfterRetry (Some FullReread) "über Loaded"
         }
         test "Läuft der Lauf noch, bleibt der Dialog beim Schließen offen und nichts wird gelesen" {
             let applying = { loaded with Targets = Applying (Components.Budget.Targets.previewShownOf preview) }
@@ -418,4 +379,4 @@ let private lateAnswerTests =
 
 [<Tests>]
 let tests =
-    testList "Targets anwenden, Client (budgeting-h2zfn)" [ openTests; confirmTests; retryTests; actualTests; reportLineTests; viewSourceTests; lateAnswerTests ]
+    testList "Targets anwenden, Client (budgeting-h2zfn)" [ openTests; confirmTests; closeTests; actualTests; reportLineTests; viewSourceTests; lateAnswerTests ]

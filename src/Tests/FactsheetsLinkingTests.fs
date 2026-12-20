@@ -173,11 +173,11 @@ let private dispatched (cmd: Elmish.Cmd<State.Msg>) : State.Msg list =
 
 let private food : BudgetCategory =
     { Id = household; Name = "Hausrat"; Assigned = { Amount = 0m; Currency = "EUR" }; Activity = { Amount = 0m; Currency = "EUR" }
-      Available = { Amount = 10m; Currency = "EUR" }; Underfunded = None; Target = None; Pause = None; OpenWriteBack = None
-      TargetInYnab = None; Deactivated = None; CarryoverInYnab = None; ActivityInYnab = None }
+      Available = { Amount = 10m; Currency = "EUR" }; Underfunded = None; Target = None; Pause = None
+      Deactivated = None }
 
 let private monthOf (key: string) : BudgetMonth =
-    { Month = key; ToBeBudgeted = { Amount = 0m; Currency = "EUR" }; ToBeBudgetedInYnab = None; MonthOverspent = None
+    { Month = key; ToBeBudgeted = { Amount = 0m; Currency = "EUR" }; MonthOverspent = None
       PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None
       Groups = [ { Name = "Versicherungen"; Categories = [ food ] } ] }
 

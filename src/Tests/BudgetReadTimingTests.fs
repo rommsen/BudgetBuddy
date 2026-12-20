@@ -42,10 +42,10 @@ let private pureTests =
                     timer.Count "kette_monate" 1
                     return Ok ()
                 }
-            timedRead lines.Add timer "getBudgetMonth" (ChainRead "2031-11-01") false work |> run |> ignore
+            timedRead lines.Add timer "getBudgetMonth" (ChainRead "2031-11-01") work |> run |> ignore
             Expect.equal
                 (List.ofSeq lines)
-                [ "Budget-Ladezeit: anfrage=getBudgetMonth monat=2031-11-01 ynab=nein ergebnis=ok gesamt_ms=35 anker_ms=5 summen_ms=0 ereignisse_bis_anker_ms=0 monate_ms=10 ereignisse_monate_ms=0 kb_kategorien_ms=0 kb_erste_buchung_ms=0 kb_aktivitaet_ms=0 kb_nicht_in_ynab_ms=0 kb_unkategorisiert_ms=0 kb_salden_ms=0 rest_ms=20 kette_monate=3 kategorien=0 ereignisse_bis_anker=0 ereignisse_monate=0 buchungen_nicht_in_ynab=0" ]
+                [ "Budget-Ladezeit: anfrage=getBudgetMonth monat=2031-11-01 ergebnis=ok gesamt_ms=35 anker_ms=5 summen_ms=0 ereignisse_bis_anker_ms=0 monate_ms=10 ereignisse_monate_ms=0 kb_kategorien_ms=0 kb_erste_buchung_ms=0 kb_aktivitaet_ms=0 kb_unkategorisiert_ms=0 rest_ms=20 kette_monate=3 kategorien=0 ereignisse_bis_anker=0 ereignisse_monate=0" ]
                 "die Zeile"
 
         // Gegenprobe: in `ReadTimer.Time` die Dauer nach `return!` addiert statt im `finally`, dann fehlt `anker`.
@@ -61,18 +61,18 @@ let private pureTests =
 
         // Gegenprobe: `max 0L` in `lineOf` entfernt, dann steht `rest_ms=-10`.
         testCase "Der Rest ist nie negativ" <| fun () ->
-            let line = lineOf "getTargetCheck" (ChainRead "2031-11-01") true ReadOk 10L (Map.ofList [ "summen", 20L ]) Map.empty
+            let line = lineOf "getTargetCheck" (ChainRead "2031-11-01") ReadOk 10L (Map.ofList [ "summen", 20L ]) Map.empty
             Expect.stringContains line " rest_ms=0 " "Rest 0"
 
         // Gegenprobe: in `timedRead` das Ergebnis immer als `ok` gewertet, dann sind `fehler` und `ausnahme` rot.
         testCase "Ein Fehler steht als fehler, eine Ausnahme als ausnahme und geht weiter, der Rahmen nur mit Gesamtzeit" <| fun () ->
             let lines = Collections.Generic.List<string>()
-            timedRead lines.Add (ReadTimer(steppingTicks 1L, 1000L)) "getBudgetFrame" TotalOnly true (fun () -> async { return Error "kaputt" })
+            timedRead lines.Add (ReadTimer(steppingTicks 1L, 1000L)) "getBudgetFrame" TotalOnly (fun () -> async { return Error "kaputt" })
             |> run
             |> ignore
             let threw =
                 try
-                    timedRead lines.Add (ReadTimer(steppingTicks 1L, 1000L)) "getBudgetFrame" TotalOnly false (fun () ->
+                    timedRead lines.Add (ReadTimer(steppingTicks 1L, 1000L)) "getBudgetFrame" TotalOnly (fun () ->
                         async { return (failwith "Absturz" : Result<unit, string>) })
                     |> run
                     |> ignore
@@ -81,8 +81,8 @@ let private pureTests =
             Expect.isTrue threw "die Ausnahme geht weiter"
             Expect.equal
                 (List.ofSeq lines)
-                [ "Budget-Ladezeit: anfrage=getBudgetFrame ynab=ja ergebnis=fehler gesamt_ms=1"
-                  "Budget-Ladezeit: anfrage=getBudgetFrame ynab=nein ergebnis=ausnahme gesamt_ms=1" ]
+                [ "Budget-Ladezeit: anfrage=getBudgetFrame ergebnis=fehler gesamt_ms=1"
+                  "Budget-Ladezeit: anfrage=getBudgetFrame ergebnis=ausnahme gesamt_ms=1" ]
                 "zwei Zeilen"
     ]
 
@@ -110,10 +110,10 @@ let private apiTests =
         testCase "Monat, Targets prüfen und Rahmen schreiben je Anfrage genau eine Zeile, ein ungültiger Monat steht als ungültig" <| fun () ->
             Budgeting.Persistence.initializeBudgetingSchema ()
             Ledger.Persistence.initializeLedgerSchema ()
-            let setting (_: string) = async { return None }
-            let noPort = fun (_: string) (_: YnabBudgetId) -> failwith "ohne YNAB-Ziel kein Port"
+            let noCommand (_: DateOnly) =
+                Server.Budgeting.CommandHandlers.OnlyInBb (fun _ -> failwith "kein Befehl im Test")
             let now = DateTime(2031, 11, 20, 9, 0, 0, DateTimeKind.Utc)
-            let api = Server.Api.budgetApiWith setting noPort noPort (fun () -> now) TimeZoneInfo.Utc
+            let api = Server.Api.budgetApiWith noCommand (fun () -> now) TimeZoneInfo.Utc
             let call (work: unit -> unit) =
                 let lines = stderrOf work |> timingLines
                 Expect.hasLength lines 1 $"genau eine Zeile: {lines}"
@@ -122,35 +122,14 @@ let private apiTests =
                     Expect.isTrue (pairShape.IsMatch pair) $"Form von {pair}"
                 pairs
             let month = call (fun () -> api.getBudgetMonth "2031-11-01" |> run |> ignore)
-            Expect.containsAll month [ "anfrage=getBudgetMonth"; "monat=2031-11-01"; "ynab=nein" ] "getBudgetMonth"
+            Expect.containsAll month [ "anfrage=getBudgetMonth"; "monat=2031-11-01" ] "getBudgetMonth"
             let check = call (fun () -> api.getTargetCheck () |> run |> ignore)
-            Expect.containsAll check [ "anfrage=getTargetCheck"; "monat=2031-11-01"; "ynab=nein" ] "getTargetCheck"
+            Expect.containsAll check [ "anfrage=getTargetCheck"; "monat=2031-11-01" ] "getTargetCheck"
             let frame = call (fun () -> api.getBudgetFrame () |> run |> ignore)
-            Expect.containsAll frame [ "anfrage=getBudgetFrame"; "ynab=nein" ] "getBudgetFrame"
+            Expect.containsAll frame [ "anfrage=getBudgetFrame" ] "getBudgetFrame"
             let invalid = call (fun () -> api.getBudgetMonth "2031-13-77 Miete" |> run |> ignore)
             Expect.containsAll invalid [ "anfrage=getBudgetMonth"; "monat=ungültig"; "ergebnis=fehler" ] "ungültiger Monat"
 
-        // `ynab=ja` aus dem YNAB-Ziel der Anfrage: Token und Budget in den Fake-Einstellungen, der Port wirft vor jedem
-        // Netzaufruf. Die Einstellungen sind eine lokale Funktion, es bleibt nichts zurückzusetzen. Gegenprobe: in
-        // `budgetApiWith` `target.IsSome` durch `false` ersetzt, dann steht `ynab=nein`.
-        testCase "Mit YNAB-Ziel steht ynab=ja, ein werfender Port als ausnahme" <| fun () ->
-            let setting key =
-                async {
-                    return
-                        if key = Server.YnabTarget.TokenSettingKey then Some "t"
-                        elif key = Server.YnabTarget.BudgetSettingKey then Some "b"
-                        else None
-                }
-            let noPort = fun (_: string) (_: YnabBudgetId) -> failwith "kein YNAB im Test"
-            let api = Server.Api.budgetApiWith setting noPort noPort (fun () -> DateTime(2031, 11, 20, 9, 0, 0, DateTimeKind.Utc)) TimeZoneInfo.Utc
-            let threw = ref false
-            let lines =
-                stderrOf (fun () ->
-                    try api.getBudgetFrame () |> run |> ignore with _ -> threw.Value <- true)
-                |> timingLines
-            Expect.isTrue threw.Value "die Ausnahme geht weiter"
-            Expect.hasLength lines 1 $"genau eine Zeile: {lines}"
-            Expect.containsAll (pairsOf (List.head lines)) [ "anfrage=getBudgetFrame"; "ynab=ja"; "ergebnis=ausnahme" ] "Ziel und Ausnahme"
     ]
 
 [<Tests>]

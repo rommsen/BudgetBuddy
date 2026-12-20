@@ -24,12 +24,12 @@ const guid = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
 const monthFixture = () => ({
   Month: "2026-11-01",
   ToBeBudgeted: eur(100),
-  CopiedAt: null, ToBeBudgetedInYnab: null, MonthOverspent: null, PreviousMonthOverspent: null, MonthOverspentParts: null, PreviousMonthOverspentParts: null,
+  CopiedAt: null, MonthOverspent: null, PreviousMonthOverspent: null, MonthOverspentParts: null, PreviousMonthOverspentParts: null,
   Groups: [
     {
       Name: "Alltag h2zfn",
       Categories: [
-        { Id: guid(1), Name: "Essen h2zfn", Assigned: eur(0), Activity: eur(0), Available: eur(0), Underfunded: eur(300), Target: { Goal: eur(300), Rhythm: { Months: 1 }, Kind: "Need", Date: null, NeedsWholeAmount: true, Day: null, CreatedIn: null }, Pause: null, OpenWriteBack: null, CarryoverInYnab: null, ActivityInYnab: null },
+        { Id: guid(1), Name: "Essen h2zfn", Assigned: eur(0), Activity: eur(0), Available: eur(0), Underfunded: eur(300), Target: { Goal: eur(300), Rhythm: { Months: 1 }, Kind: "Need", Date: null, NeedsWholeAmount: true, Day: null, CreatedIn: null }, Pause: null },
       ],
     },
   ],
@@ -77,7 +77,7 @@ async function openPage(width, height, handlers) {
   const context = await browser.newContext({ viewport: { width, height } });
   const page = await context.newPage();
   page.setDefaultTimeout(30000);
-  const calls = { month: 0, preview: [], apply: [], retry: [] };
+  const calls = { month: 0, preview: [], apply: [] };
   const json = (route, body) => route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
   await page.route("**/api/**", (route) =>
     route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"not mocked in this test"}' })
@@ -100,10 +100,6 @@ async function openPage(width, height, handlers) {
   await page.route("**/api/BudgetApi/setTargetPause", (route) => {
     const body = route.request().postData() ?? "";
     json(route, handlers.pause ? handlers.pause(body) : { Error: "nicht erwartet" });
-  });
-  await page.route("**/api/BudgetApi/retryFailedTargets", (route) => {
-    calls.retry.push(JSON.parse(route.request().postData() ?? "[]"));
-    json(route, handlers.retry(calls.retry.length));
   });
   await page.goto(`http://127.0.0.1:${frontendPort}/#/budget`, { waitUntil: "load" });
   await waitForPageLoaded(page, "/budget");
@@ -130,16 +126,14 @@ after(async () => {
   await stopServer(frontend, frontendPort);
 });
 
-test("[flow:targets-anwenden] Handy: über die Leiste die Vorschau öffnen, eine Zeile abwählen, anwenden, X von N, erneutes Senden holt den Rest", async () => {
+test("[flow:targets-anwenden] Handy: über die Leiste die Vorschau öffnen, eine Zeile abwählen, anwenden, X von N", async () => {
   const preview = previewFixture(3);
   // Die zweite Zeile wird abgewählt: gesendet und berichtet werden nur die erste und dritte.
   const sent = { ...preview, Lines: [preview.Lines[0], preview.Lines[2]] };
-  const failed = reportFixture(sent, ["Written", { Failed: "Rate-Limit" }], eur(4990));
-  const healed = reportFixture(sent, ["Written", "Written"], eur(4980));
+  const applied = reportFixture(sent, ["Written", "Written"], eur(4980));
   const { context, page, calls } = await openPage(390, 844, {
     preview,
-    apply: () => ({ Ok: { Applied: failed } }),
-    retry: () => ({ Ok: healed }),
+    apply: () => ({ Ok: { Applied: applied } }),
   });
   try {
     await open(page);
@@ -149,13 +143,8 @@ test("[flow:targets-anwenden] Handy: über die Leiste die Vorschau öffnen, eine
     assert.equal(calls.apply.length, 1);
     assert.equal(calls.apply[0][0], "2026-11-01");
     assert.deepEqual(calls.apply[0][1].Lines.map((l) => l.CategoryId), sent.Lines.map((l) => l.CategoryId), "nur die gewählten Zeilen gehen mit");
-    assert.match(await text(page.locator('[data-testid="targets-count"]')), /1 von 2 angewendet/);
-    const lines = await page.locator('[data-testid="targets-result-line"]').allInnerTexts();
-    assert.match(lines[0].replace(/\s+/g, " "), /Rate-Limit/, "Fehlgeschlagene stehen oben, mit Grund");
-
-    await page.getByRole("button", { name: "Fehlgeschlagene erneut senden" }).click();
-    await page.getByText("2 von 2 angewendet").waitFor();
-    assert.deepEqual(calls.retry, [["11111111-1111-1111-1111-111111111111"]]);
+    assert.match(await text(page.locator('[data-testid="targets-count"]')), /2 von 2 angewendet/);
+    assert.equal(await page.locator('[data-testid="targets-result-line"]').count(), 2, "je gesendete Zeile eine Zeile im Bericht");
     assert.equal(await page.locator('[data-testid="targets-differs"]').count(), 0, "kein Unterschied zur gesendeten Vorschau");
 
     const reread = page.waitForResponse("**/api/BudgetApi/getBudgetMonth");
@@ -176,7 +165,6 @@ test("[fokus] Pausieren aus der Vorschau setzt den Fokus auf „Rückgängig“,
   const { context, page } = await openPage(390, 844, {
     preview,
     apply: () => ({ Error: "nicht erwartet" }),
-    retry: () => ({ Error: "nicht erwartet" }),
     pause: (body) => (body.includes("LiftPause") ? { Ok: null } : { Ok: "PausedInBb" }),
   });
   const focused = () =>

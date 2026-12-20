@@ -27,14 +27,12 @@ const category = (n, name, assigned, activity, available) => ({
   Underfunded: null,
   Target: null,
   Pause: null,
-  OpenWriteBack: null,
-  CarryoverInYnab: null, ActivityInYnab: null,
 });
 
 const monthFixture = (month, toBeBudgeted) => ({
   Month: month,
   ToBeBudgeted: eur(toBeBudgeted),
-  CopiedAt: null, ToBeBudgetedInYnab: null, MonthOverspent: null, PreviousMonthOverspent: null, MonthOverspentParts: null, PreviousMonthOverspentParts: null,
+  CopiedAt: null, MonthOverspent: null, PreviousMonthOverspent: null, MonthOverspentParts: null, PreviousMonthOverspentParts: null,
   Groups: [
     {
       Name: "Alltag k7wmd",
@@ -54,14 +52,12 @@ const withTarget = (base, target, underfunded, paused = false) => ({
   Target: target,
   Underfunded: eur(underfunded),
   Pause: paused ? "PausedInBb" : null,
-  OpenWriteBack: null,
-  CarryoverInYnab: null, ActivityInYnab: null,
 });
 const monthly = { Goal: eur(1600), Rhythm: { Months: 1 }, Kind: "Need", Date: null, NeedsWholeAmount: true, Day: null, CreatedIn: null };
 const targetFixture = (month) => ({
   Month: month,
   ToBeBudgeted: eur(10),
-  CopiedAt: null, ToBeBudgetedInYnab: null, MonthOverspent: null, PreviousMonthOverspent: null, MonthOverspentParts: null, PreviousMonthOverspentParts: null,
+  CopiedAt: null, MonthOverspent: null, PreviousMonthOverspent: null, MonthOverspentParts: null, PreviousMonthOverspentParts: null,
   Groups: [
     {
       Name: "Alltag",
@@ -84,7 +80,7 @@ const targetFixture = (month) => ({
 const longFixture = (month) => ({
   Month: month,
   ToBeBudgeted: eur(10),
-  CopiedAt: null, ToBeBudgetedInYnab: null, MonthOverspent: null, PreviousMonthOverspent: null, MonthOverspentParts: null, PreviousMonthOverspentParts: null,
+  CopiedAt: null, MonthOverspent: null, PreviousMonthOverspent: null, MonthOverspentParts: null, PreviousMonthOverspentParts: null,
   Groups: [{ Name: "Alltag", Categories: Array.from({ length: 40 }, (_, i) => category(i + 1, `Kategorie ${i + 1}`, 10, 0, 10)) }],
 });
 
@@ -195,7 +191,7 @@ const previousArrow = (page) => page.locator('[data-testid="budget-month-previou
 const filterFixture = (month) => ({
   Month: month,
   ToBeBudgeted: eur(10),
-  CopiedAt: null, ToBeBudgetedInYnab: null, MonthOverspent: null, PreviousMonthOverspent: null, MonthOverspentParts: null, PreviousMonthOverspentParts: null,
+  CopiedAt: null, MonthOverspent: null, PreviousMonthOverspent: null, MonthOverspentParts: null, PreviousMonthOverspentParts: null,
   Groups: [
     {
       Name: "Alltag",
@@ -357,7 +353,7 @@ test("[fokus] Sheet: beim Schließen ist es sofort inert und behält seinen Inha
   }
 });
 
-test("[scroll] Sheet: viele offene Verschiebungen scrollen im festen Bereich, der Inhalt behält Platz", async () => {
+test("[scroll] Sheet: ein hoher fester Bereich scrollt in sich, der Inhalt behält Platz", async () => {
   const { context, page } = await openPage(390, 844, { fixture: filterFixture });
   try {
     await pickRow(page, "Essen");

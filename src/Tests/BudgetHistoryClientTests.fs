@@ -27,12 +27,12 @@ let private budgetCategory (id: Guid) (name: string) : BudgetCategory =
       Available = eur 70m
       Underfunded = None
       Target = None
-      Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverInYnab = None; ActivityInYnab = None }
+      Pause = None; Deactivated = None }
 
 let private october : BudgetMonth =
     { Month = "2026-10-01"
       ToBeBudgeted = eur 0m
-      ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None
+      MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None
       Groups = [ { Name = "Alltag"; Categories = [ budgetCategory categoryA "Lebensmittel"; budgetCategory categoryB "Urlaub" ] } ] }
 
 let private frame : BudgetFrame =
@@ -85,16 +85,14 @@ let private report : ApplyReport =
             Outcome = Written } ]
       ActualToBeBudgeted = None }
 
-/// Jede bestätigte Bewegung: Zuweisen (Schlange), Holen und Abgeben (Verschieben), Targets anwenden,
-/// erneut senden, dazu die abgebrochenen Aufrufe mit unbekanntem Ausgang.
+/// Jede bestätigte Bewegung: Zuweisen (Schlange), Holen und Abgeben (Verschieben), Targets anwenden, dazu die
+/// abgebrochenen Aufrufe mit unbekanntem Ausgang.
 let private movementAnswers : (string * Msg) list =
     [ "Zuweisen", AssignAnswered (Ok report)
       "Zuweisen abgebrochen", AssignCallLost "weg"
       "Holen oder Abgeben", MoveAnswered (Ok report)
       "Holen oder Abgeben abgebrochen", MoveCallLost "weg"
-      "Verschieben erneut gesendet", MoveRetried (report.ApplicationId, Ok report)
-      "Targets anwenden", TargetsApplied (Ok (Applied report))
-      "Targets erneut gesendet", TargetsRetried (Ok report) ]
+      "Targets anwenden", TargetsApplied (Ok (Applied report)) ]
 
 [<Tests>]
 let tests =
@@ -222,7 +220,7 @@ let tests =
                     let answered = moved |> step (CategoryEntriesLoaded (asked.EntriesGeneration, Ok [ entry ]))
                     Expect.equal (entriesOf answered) (Success [ entry ]) $"{name}: die Antwort zählt"
                 | _ -> ()
-            Expect.isGreaterThanOrEqual checkedWays 5 "Wege mit stehendem Monat"
+            Expect.isGreaterThanOrEqual checkedWays 4 "Wege mit stehendem Monat"
         }
         test "Ein Probelauf oder ein Fehler beim Targets anwenden macht die Historie nicht neu fällig" {
             let preview : TargetPreview =

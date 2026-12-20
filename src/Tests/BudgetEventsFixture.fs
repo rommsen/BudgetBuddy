@@ -1,5 +1,5 @@
 /// Baustein für Budget-Tests (budgeting-hyn77): hält vorbereitete Zeilen über den echten Schreibweg nach
-/// `events` fest. Die Gruppen-Id und die Zeilen-Id vergibt das Schreiben (`event_id`, `lineId`); die Tests
+/// `events` fest, Ergebnisse des Altbestands direkt als Ereignis. Die Gruppen-Id und die Zeilen-Id vergibt das Schreiben (`event_id`, `lineId`); die Tests
 /// arbeiten mit den zurückgegebenen Zeilen weiter.
 module BudgetEventsFixture
 
@@ -34,7 +34,8 @@ let recordGroups (movements: Movement list) : Movement list =
         |> Map.ofList
     movements |> List.map (fun m -> Map.find m stored)
 
-/// Der Ausgang eines Rückschreibens zu einem Stand, wie ihn die Leser zeigen.
+/// Das Ergebnis-Ereignis des Altbestands zu einem Ausgang, wie es bis budgeting-tehy1 beim Rückschreiben nach YNAB
+/// entstand.
 let writeBackOf (outcome: LineOutcome) : WriteBackOutcome =
     match outcome with
     | Written -> WrittenBack
@@ -42,9 +43,16 @@ let writeBackOf (outcome: LineOutcome) : WriteBackOutcome =
     | ChangedInYnab -> SupersededInYnab
     | WithdrawnInBb -> Withdrawn
 
-/// Hängt ein Ergebnis an eine gespeicherte Zeile.
+/// Hängt ein Ergebnis des Altbestands an eine gespeicherte Zeile: direkt an den Monats-Stream ihrer Entscheidung,
+/// wie es gespeicherte Ereignisse aus der Zeit mit YNAB tragen.
 let recordResult (m: Movement) (at: System.DateTime) (outcome: LineOutcome) : unit =
-    recordWriteBack m at (writeBackOf outcome) |> Async.RunSynchronously
+    let monthId =
+        match monthIdOf m.Month with
+        | Ok id -> id
+        | Error message -> failwith message
+    let reference = { DecisionEventId = m.ApplicationId; CategoryId = m.CategoryId }
+    use conn = global.Persistence.getConnection ()
+    appendOn conn (MonthStream monthId) [ at, writeBackEvent reference (writeBackOf outcome) ] |> ignore
 
 /// Eine eigene In-Memory-Datenbank mit `events`, `budget_category_layout` und dem YNAB-Stand, getrennt von der gemeinsamen Testdatenbank: für Fälle, die
 /// ein nicht lesbares Budget-Ereignis brauchen (es träfe sonst jeden Leser über den ganzen Kontext). Die
@@ -56,33 +64,21 @@ let isolatedDb () : Microsoft.Data.Sqlite.SqliteConnection * (unit -> Microsoft.
     EventStore.createSchemaOn anchor
     // Wie beim Start (`initializeBudgetingSchema`): Targets anwenden liest BBs Deaktivieren (budgeting-t7dka).
     Budgeting.Persistence.createCategoryLayoutSchemaOn anchor
-    // Das Beobachten hält den YNAB-Stand in derselben Transaktion fest (budgeting-m5pqn).
+    // Der gespeicherte YNAB-Stand (budgeting-m5pqn) und das gehaltene Fenster (budgeting-yx51n) bleiben lesbar.
     Budgeting.Persistence.createYnabMonthSnapshotSchemaOn anchor
-    // Eine Rückschreibung kann das gehaltene Fenster erweitern (budgeting-yx51n).
     Budgeting.Persistence.createYnabFrameSchemaOn anchor
     anchor, (fun () -> new Microsoft.Data.Sqlite.SqliteConnection(connectionString))
 
-/// Ein Rahmen-Port für Tests (budgeting-yx51n): YNAB aus `fetchMonths` und `fetchPlaced`, Fenster und Platzierung in
-/// einem eigenen Speicher, der zu Beginn leer ist, BBs Layout leer, nichts ausgeblendet. Ohne gehaltenen Stand liest
-/// jeder neu gebaute Port also YNAB, wie vor dem YNAB-Stand des Rahmens.
-let framePortWith
-    (fetchMonths: unit -> Async<Shared.Domain.YnabResult<string list>>)
-    (fetchPlacements: unit -> Async<Shared.Domain.YnabResult<(System.Guid * System.Guid) list>>)
-    : Server.Budgeting.QueryHandlers.BudgetFramePort =
-    let window = ref None
-    let catalog = ref None
-    { FetchMonths = fetchMonths
-      FetchCategoryPlacements = fetchPlacements
-      LoadMonthWindow = fun () -> async { return Ok window.Value }
-      HoldMonthWindow = fun w -> async { window.Value <- Some w; return Ok () }
-      LoadCategoryCatalog = fun () -> async { return Ok catalog.Value }
-      HoldCategoryCatalog = fun c -> async { catalog.Value <- Some c; return Ok () }
+/// Ein Rahmen-Port für Tests: `months` ist das gehaltene Fenster (leer heißt: keins gehalten), BBs Layout leer,
+/// nichts ausgeblendet. Die Platzierung kommt seit budgeting-tehy1 aus BBs Kategorienliste, nicht aus dem Port.
+let framePortOf (months: string list) : Server.Budgeting.QueryHandlers.BudgetFramePort =
+    let window : Server.Budgeting.Domain.YnabMonthWindow option =
+        match months with
+        | [] -> None
+        | _ -> Some { Months = months; FetchedAt = System.DateTime(2026, 12, 1, 0, 0, 0, System.DateTimeKind.Utc) }
+    { LoadMonthWindow = fun () -> async { return Ok window }
       LoadCategoryLayout = fun () -> async { return Ok emptyCategoryLayout }
       LoadMonthStartHidden = fun _ -> async { return Ok [] } }
-
-/// `framePortWith` mit festen Antworten.
-let framePortOf (months: string list) (placements: (System.Guid * System.Guid) list) : Server.Budgeting.QueryHandlers.BudgetFramePort =
-    framePortWith (fun () -> async { return Ok months }) (fun () -> async { return Ok placements })
 
 /// Hängt ein Ereignis mit Typname `eventType` und leerer Payload `{}` an einen Budget-Stream. Für einen
 /// bekannten Typ ist das ein Ereignis mit kaputter Payload.
@@ -145,7 +141,7 @@ let processedCommandRows (commandId: System.Guid) : int64 =
 let ynabTargets (month: YnabMonth) : Map<System.Guid, Target> =
     month.Categories |> List.choose (fun c -> c.Target |> Option.map (fun t -> c.Id, t)) |> Map.ofList
 
-/// Die Goals eines Monats so, wie `/categories` sie liefert: Quelle der Target-Übernahme für Fake-Ports.
+/// Die Goals eines Monats so, wie `/categories` sie liefert.
 let goalsOf (month: YnabMonth) : YnabCategoryGoal list =
     month.Categories |> List.map (fun c -> { Id = c.Id; Name = c.Name; Target = c.Target })
 

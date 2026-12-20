@@ -50,6 +50,14 @@ let private emptyLedger () : CommandHandlers.LedgerActivityPort * int ref =
       LoadFirstEntryDate = fun () -> async { calls.Value <- calls.Value + 1; return None } },
     calls
 
+/// Hält `raw` als gespeicherten Stand auf der Datenbank hinter `connect` fest, ohne Ereignis.
+let private holdStand (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection) (fetchedAt: DateTime) (raw: YnabMonth) =
+    use conn = connect ()
+    if conn.State <> Data.ConnectionState.Open then conn.Open()
+    use tx = conn.BeginTransaction()
+    Budgeting.Persistence.writeYnabMonthSnapshotOn conn tx { Raw = raw; FetchedAt = fetchedAt; Validity = Domain.SnapshotValidity.Current }
+    tx.Commit()
+
 let private entries (result: YnabResult<YnabCategory list>) =
     match result with
     | Ok categories -> categories
@@ -117,16 +125,10 @@ let pickerTests =
                 { Month = monthKey
                   ToBeBudgeted = eur 100m
                   Categories = [ monthCategory lebensmittel "Lebensmittel" 30m -10m 45m false; monthCategory hidden "Ausgeblendet" 0m 0m 7m true ] }
-            let ynab : CommandHandlers.YnabPort =
-                { FetchMonth = fun _ -> async { return Ok raw }
-                  SetAssigned = fun _ _ _ -> async { return Ok () }
-                  WriteGoal = fun _ _ -> async { return Ok () }
-                  FetchCategoryGoals = fun () -> async { return Ok [] } }
-            // Der Stand des Monats (Beobachten), dann BBs Soll 40 statt YNABs 30.
-            match CommandHandlers.observeMonthWith connect ynab now monthKey |> run with
-            | Ok _ -> ()
-            | Error e -> failtest $"Beobachtung erwartet: {e}"
-            match CommandHandlers.assignMoneyWith connect ynab now monthKey monthKey { CategoryId = lebensmittel; Assigned = eur 40m; CommandId = None } |> run with
+            // Der gespeicherte Stand des Monats, dann BBs Soll 40 statt der 30 im Stand.
+            holdStand connect now raw
+            let destination = CommandHandlers.OnlyInBb (fun _ -> async { return Ok raw })
+            match CommandHandlers.assignMoneyIn connect destination now monthKey monthKey { CategoryId = lebensmittel; Assigned = eur 40m; CommandId = None } |> run with
             | Ok (Ok _) -> ()
             | other -> failtest $"Zuweisen erwartet: {other}"
             // Eine Buchung im Kassenbuch: −25 € auf Lebensmittel im Monat.
@@ -142,8 +144,16 @@ let pickerTests =
                    { category alltag 1 hidden "Ausgeblendet" with HiddenInYnab = true } ])
 
             let options = Server.Api.categoryPickerWith connect Server.Api.liveLedgerInputPort ledger now berlin |> run |> entries
+            // Ohne Anker liest die Seite den gespeicherten Stand.
+            let source : QueryHandlers.RunningChainSource =
+                { Port =
+                    { LoadAnchor = fun () -> async { return Ok None }
+                      LoadTotals = fun _ _ _ _ -> failwith "ohne Anker keine Summen"
+                      LoadBbMonths = fun _ _ -> failwith "ohne Anker keine Monate"
+                      LoadUncategorizedCounts = fun _ -> async { return Ok Map.empty } }
+                  CurrentMonth = monthKey }
             let page =
-                match QueryHandlers.budgetMonthWithLedger ledger connect ynab now monthKey monthKey |> run with
+                match QueryHandlers.budgetMonthWithoutYnab source ledger connect monthKey |> run with
                 | Ok month -> month
                 | Error e -> failtest $"Monat erwartet: {e}"
             let onPage id = page.Groups |> List.collect (fun g -> g.Categories) |> List.find (fun c -> c.Id = id)
@@ -152,12 +162,13 @@ let pickerTests =
                 (options |> List.map (fun c -> c.Name, c.Available, c.Hidden))
                 [ "Inflow: Ready to Assign", Some (eur 90m), false
                   "Lebensmittel", Some (eur 40m), false
-                  "Ausgeblendet", Some (eur 7m), true ]
-                "Vortrag 25 + Soll 40 − 25; Zu verteilen 100 − (40 − 30); die ausgeblendete mit ihrem Wert"
+                  "Ausgeblendet", Some (eur 7m), false ]
+                "Vortrag 25 + Soll 40 − 25; Zu verteilen 100 − (40 − 30); die in YNAB ausgeblendete mit ihrem Wert, nicht ausgeblendet"
             Expect.equal (Some (onPage lebensmittel).Available) (options |> List.find (fun c -> c.Name = "Lebensmittel")).Available "wie die Budget-Seite"
             Expect.equal (Some page.ToBeBudgeted) (options |> List.find (fun c -> c.Name = "Inflow: Ready to Assign")).Available "Zu verteilen wie die Budget-Seite"
 
-        testCase "im Picker stehen von allen Fällen genau die ausgeblendete und Inflow: Ready to Assign" <| fun () ->
+        // budgeting-tehy1: das Merkmal „ausgeblendet“ aus YNAB zählt nicht mehr, die Option ist nie ausgeblendet.
+        testCase "im Picker stehen von allen Fällen genau die in YNAB ausgeblendete und Inflow: Ready to Assign" <| fun () ->
             let anchor, connect = CategoryLayoutFixture.isolated ()
             use _ = anchor
             let now, _ = freshNow ()
@@ -189,7 +200,7 @@ let pickerTests =
             Expect.equal
                 options
                 [ { Id = YnabCategoryId rta; Name = "Inflow: Ready to Assign"; GroupName = "Internal Master Category"; Available = None; Hidden = false }
-                  { Id = YnabCategoryId hidden; Name = "Ausgeblendet"; GroupName = "Alltag"; Available = None; Hidden = true } ]
+                  { Id = YnabCategoryId hidden; Name = "Ausgeblendet"; GroupName = "Alltag"; Available = None; Hidden = false } ]
                 "genau diese zwei"
 
         testCase "eine Gruppe mit gemerkter Reihenfolge folgt BB, eine ohne der Liste, die Gruppen stehen in der Folge der Liste" <| fun () ->
@@ -219,7 +230,7 @@ let pickerTests =
                 "Freizeit wie die Liste, Alltag nach BB, ohne Gruppe am Ende"
 
         // Der laufende Monat ist der Berliner Kalendermonat: am letzten Tag eines Monats um 23:30 UTC ist in Berlin schon
-        // der Folgemonat. Eigenes Jahr 3999, damit `MonthGuard` keinen Monat mit `freshNow` teilt.
+        // der Folgemonat. Eigenes Jahr 3999, damit kein Monat mit `freshNow` geteilt wird.
         testCase "kurz vor Mitternacht UTC am Monatsende zeigt der Picker das Verfügbar des Berliner Folgemonats" <| fun () ->
             let anchor, connect = CategoryLayoutFixture.isolated ()
             use _ = anchor
@@ -239,14 +250,7 @@ let pickerTests =
                         Hidden = false
                         Deleted = false
                         Internal = false } ] }
-            let ynab : CommandHandlers.YnabPort =
-                { FetchMonth = fun _ -> async { return Ok raw }
-                  SetAssigned = fun _ _ _ -> async { return Ok () }
-                  WriteGoal = fun _ _ -> async { return Ok () }
-                  FetchCategoryGoals = fun () -> async { return Ok [] } }
-            match CommandHandlers.observeMonthWith connect ynab now "3999-02-01" |> run with
-            | Ok _ -> ()
-            | Error e -> failtest $"Beobachtung erwartet: {e}"
+            holdStand connect now raw
             fill
                 connect
                 ([ group internalGroup "Internal Master Category" 0; group alltag "Alltag" 1 ],
@@ -273,11 +277,9 @@ let pickerTests =
 let private emptyLedgerInput : QueryHandlers.LedgerInputPort =
     { KnownCategories = fun () -> async { return [] }
       MonthlyActivity = fun _ _ -> async { return Map.empty }
-      EntriesNotInYnab = fun () -> async { return [] }
       UncategorizedByMonth = fun months -> async { return months |> List.map (fun m -> m, eur 0m) }
       UncategorizedCountByMonth = fun days -> async { return days |> List.map (fun d -> d, 0) }
       InflowFromOutsideByMonth = fun _ -> async { return [] }
-      BalancesAtMonthEnds = fun _ -> async { return [] }
       FirstEntryDate = fun () -> async { return None } }
 
 [<Tests>]

@@ -115,11 +115,12 @@ let pipelineTests =
                         with _ -> false
                     Expect.isTrue parsed $"{name}: Rumpf ist kein JSON: {body}")
 
-        // budgeting-ffjk9: das Nachziehen der Budget-Seite und der Übersicht läuft durch denselben Host. Ein ungültiger
-        // Monat endet an der Grenze, ohne Settings und YNAB, als JSON mit fachlicher Meldung.
-        testCase "syncBudgetMonth antwortet über Api.webApp mit fachlicher Meldung" <| fun () ->
+        // budgeting-ffjk9, budgeting-tehy1: das Lesen eines Monats der Budget-Seite läuft durch denselben Host (das
+        // Nachziehen gibt es seit budgeting-tehy1 nicht mehr). Ein ungültiger Monat endet an der Grenze als JSON mit
+        // fachlicher Meldung.
+        testCase "getBudgetMonth antwortet über Api.webApp mit fachlicher Meldung" <| fun () ->
             withTestHost (fun client ->
-                let status, answer = send client (HttpMethod.Post, "/api/BudgetApi/syncBudgetMonth", Some "[\"kein-monat\"]")
+                let status, answer = send client (HttpMethod.Post, "/api/BudgetApi/getBudgetMonth", Some "[\"kein-monat\"]")
                 Expect.equal status 200 $"Status, Antwort {answer}"
                 Expect.stringContains answer "Error" "fachlicher Fehler im Rumpf")
 

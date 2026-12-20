@@ -238,10 +238,10 @@ let pureOverviewTests =
                   None, NotInCategoryList ]
                 "Zustände in der Folge der Liste, die fehlende am Ende"
 
-        testCase "der Eingangskorb lässt in YNAB ausgeblendete, Kreditkarten-Zahlungen und interne Kategorien weg" <| fun () ->
+        testCase "der Eingangskorb lässt Kreditkarten-Zahlungen und interne Kategorien weg, in YNAB ausgeblendete nicht mehr (budgeting-tehy1)" <| fun () ->
             let visible = listedGroup "Verträge"
             let hiddenGroup = { listedGroup "Versteckt" with HiddenInYnab = true }
-            let cards = listedGroup Server.YnabClient.CreditCardPaymentsGroupName
+            let cards = listedGroup Server.Budgeting.CategoryList.CreditCardPaymentsGroupName
             let internalGroup = listedGroup internalMasterGroupName
             let shown = listed (Some visible.Id) "Internet"
             let hidden = { listed (Some visible.Id) "Ausgeblendet" with HiddenInYnab = true }
@@ -255,8 +255,8 @@ let pureOverviewTests =
                   Ungrouped = [] }
             Expect.equal
                 ((overviewOfList list emptyLayout []).CategoriesWithoutFactsheet |> List.map (fun c -> c.CategoryName))
-                [ "Internet" ]
-                "nur die sichtbare normale Kategorie"
+                [ "Internet"; "Ausgeblendet"; "In versteckter Gruppe" ]
+                "die normalen Kategorien, auch die früher in YNAB ausgeblendeten"
 
         testCase "anheften darf man nur an Kategorien der Art Normal, die in YNAB nicht gelöscht sind" <| fun () ->
             let g = listedGroup "Verträge"
@@ -597,10 +597,7 @@ let factsheetTests =
             let rule : Target =
                 { Goal = { Amount = 600m; Currency = "EUR" }; Rhythm = Years 1; Kind = Need; Date = None
                   NeedsWholeAmount = None; Day = None; CreatedIn = None }
-            Budgeting.Persistence.appendTargetTakeoverOn
-                anchor
-                (DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc))
-                [ withTarget, BudgetEvent.TargetTakenOverFromYnab { CategoryName = "Kfz-Versicherung"; Rule = rule; YnabGoalType = goalTypeText Need } ]
+            Budgeting.Persistence.appendOn anchor (Budgeting.Events.TargetStream withTarget) [ (DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc)), BudgetEvent.TargetTakenOverFromYnab { CategoryName = "Kfz-Versicherung"; Rule = rule; YnabGoalType = goalTypeText Need } ] |> ignore
             for c in [ withTarget; without ] do
                 api.saveFactsheet { newFactsheetSave (NewFactsheet (Guid.NewGuid())) c Insurance with Provider = Some "Beispiel Assekuranz" } |> run |> ok "anlegen" |> ignore
             let targets = (overview api).Factsheets |> List.map (fun v -> v.Factsheet.CategoryId, v.Target) |> Map.ofList
@@ -622,11 +619,8 @@ let factsheetTests =
             let rule (amount: decimal) (rhythm: TargetRhythm) : Target =
                 { Goal = { Amount = amount; Currency = "EUR" }; Rhythm = rhythm; Kind = Need; Date = None
                   NeedsWholeAmount = None; Day = None; CreatedIn = None }
-            Budgeting.Persistence.appendTargetTakeoverOn
-                anchor
-                (DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc))
-                [ inInbox, BudgetEvent.TargetTakenOverFromYnab { CategoryName = "Hausrat"; Rule = rule 120m (Years 1); YnabGoalType = goalTypeText Need }
-                  marked, BudgetEvent.TargetTakenOverFromYnab { CategoryName = "Rundfunk"; Rule = rule 55.08m (Months 3); YnabGoalType = goalTypeText Need } ]
+            Budgeting.Persistence.appendOn anchor (Budgeting.Events.TargetStream inInbox) [ (DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc)), BudgetEvent.TargetTakenOverFromYnab { CategoryName = "Hausrat"; Rule = rule 120m (Years 1); YnabGoalType = goalTypeText Need } ] |> ignore
+            Budgeting.Persistence.appendOn anchor (Budgeting.Events.TargetStream marked) [ (DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc)), BudgetEvent.TargetTakenOverFromYnab { CategoryName = "Rundfunk"; Rule = rule 55.08m (Months 3); YnabGoalType = goalTypeText Need } ] |> ignore
             api.markNoFactsheetNeeded marked |> run |> ok "markieren"
             let o = overview api
             let targetsOf (cs: CategoryWithoutFactsheet list) = cs |> List.map (fun c -> c.CategoryId, c.Target)

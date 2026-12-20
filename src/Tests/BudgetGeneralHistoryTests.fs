@@ -158,15 +158,11 @@ let runTests =
 
 // ---------------- Abfrage gegen In-Memory-SQLite ----------------
 
-/// Mit YNAB-Ziel (Token und Budget gesetzt, erfunden): diese Fälle prüfen die Stände aus der Zeit mit YNAB. Ohne Ziel
-/// hieße ein fehlendes Ergebnis „geschrieben“ (budgeting-h4r7n, `BudgetWithoutYnabTests`).
-/// Die YNAB-Ports werfen: mit erfundenem Token darf kein Aufruf an YNAB gehen (Test-Doktrin Punkt 12), die Historie
-/// fragt YNAB nicht.
+/// Die Budget-Seite der Anwendung. Ein fehlendes Ergebnis heißt „geschrieben“ (budgeting-h4r7n); vorhandene Ergebnisse
+/// aus der Zeit mit YNAB bleiben, wie sie sind.
 let private budget =
     Server.Api.budgetApiWith
-        (fun key -> async { return if key = Server.YnabTarget.WithoutYnabSettingKey then None else Some "erfunden" })
-        (fun _ _ -> failwith "die Historie fragt YNAB nicht")
-        (fun _ _ -> failwith "die Historie fragt YNAB nicht")
+        (fun _ -> failwith "die Historie plant keinen Befehl")
         (fun () -> DateTime.UtcNow)
         (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
 
@@ -215,10 +211,10 @@ let queryTests =
                 let runs = historyRuns own
                 Expect.equal
                     (runs |> List.map (fun r -> r.Text, r.Status))
-                    [ "Targets anwenden, 1 Kategorie", RunOpen
+                    [ "Targets anwenden, 1 Kategorie", RunWritten
                       "Verschieben, H7 Lebensmittel → H7 Urlaub", RunFailed "Rate-Limit"
-                      "Zuweisen, H7 Urlaub", RunOpen ]
-                    "Durchläufe"
+                      "Zuweisen, H7 Urlaub", RunWritten ]
+                    "Durchläufe, ohne Ergebnis geschrieben"
         }
     ]
 
@@ -445,7 +441,7 @@ let private quietPort : Server.Budgeting.QueryHandlers.HistoryPort =
       LoadAllTargetChanges = fun () -> async { return Ok [] } }
 
 let private generalWith (port: Server.Budgeting.QueryHandlers.HistoryPort) =
-    Server.Budgeting.QueryHandlers.budgetHistory port true |> run
+    Server.Budgeting.QueryHandlers.budgetHistory port |> run
 
 [<Tests>]
 let handlerTests =

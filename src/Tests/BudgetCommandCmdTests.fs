@@ -140,7 +140,7 @@ let tests =
             let request : AssignManyRequest =
                 { Direction = ToToBeBudgeted; Lines = [ { CategoryId = Guid.NewGuid(); Amount = eur 20m } ]; CommandId = None }
             let run : Components.Budget.Balance.BalanceRun =
-                { Month = monthKey; ToBeBudgetedBefore = eur -20m; Request = request; Report = report; Retried = false; Undo = None; FollowUp = None }
+                { Month = monthKey; ToBeBudgetedBefore = eur -20m; Request = request; Report = report; Undo = None; FollowUp = None }
             let seen, call = flakyCall (Ok report)
             expectAfter 400 (BalanceMsg (Components.Budget.Balance.UndoAnswered (4, Ok report))) (balanceUndoCmdWith call 4 run)
             expectSameIdTwice seen (fun (r: AssignManyRequest) -> r.CommandId)
@@ -177,12 +177,5 @@ let tests =
             let run : Components.Budget.Overspent.CoverRun = { Month = monthKey; Request = request; Report = report; Undo = None }
             expectAfter 400 (ExplanationMsg (Components.Budget.Overspent.CoverCallLost 8)) (Elmish.Cmd.batch (explanationCmdsWith call [ Components.Budget.Overspent.SendCover (8, monthKey, request) ]))
             expectAfter 400 (ExplanationMsg (Components.Budget.Overspent.UndoLost 9)) (Elmish.Cmd.batch (explanationCmdsWith call [ Components.Budget.Overspent.SendUndo (9, run) ]))
-        }
-
-        // Review-Fund budgeting-q8m4z: ein Abbruch von Erneut senden kam als Ablehnung an und las den Monat nicht neu.
-        test "Erneut senden im Sheet Ausgleichen meldet einen Abbruch als eigene Nachricht, nicht als Ablehnung" {
-            let call (_: string) : Async<Result<ApplyReport, string>> = async { return raise (statusZero ()) }
-            let msg, _ = firstDispatchedAfter 3000 (balanceRetryCmdWith call 5 "app-1")
-            Expect.equal msg (BalanceMsg (Components.Budget.Balance.RetryLost (5, "Http error (0)"))) "Abbruch"
         }
     ]

@@ -145,7 +145,7 @@ let private RevealedLine (line: SheetLine, content: ReactElement) =
     Html.div [ prop.ref lineRef; prop.children [ content ] ]
 
 /// Die Zeile im Sheet über dem Hauptknopf (Regel R3, ADR 0098, budgeting-gtrgk): Ergebnis, Warnung oder Fehler der
-/// letzten Aktion, rot mit "Erneut senden" bei offenem Bericht, grün mit "Rückgängig" nach einer Verschiebung, deren
+/// letzten Aktion, rot bei einer Absage oder fehlgeschlagenen Zeile, grün mit "Rückgängig" nach einer Verschiebung, deren
 /// Zeilen alle geschrieben sind (budgeting-y1kkr). Am PC im Panel genauso.
 let sheetLineView (model: Model) (dispatch: Msg -> unit) =
     match model.SheetLine with
@@ -178,35 +178,9 @@ let private missingButton (model: Model) (month: BudgetMonth) (category: BudgetC
     | AssignMissing _ -> button Button.Primary (canCover model)
     | OnlyLeft _ -> button Button.Secondary false
 
-/// Die Markierung einer offenen Rückschreibung mit dem Weg zu "erneut senden" (budgeting-dgrp7). Gelb wie
-/// jedes "offen, kein Fehler" der Budget-Seite (ADR 0075).
-let private notInYnabNotice (model: Model) (category: BudgetCategory) (dispatch: Msg -> unit) =
-    match category.OpenWriteBack with
-    | None -> Html.none
-    | Some groupId ->
-        let applicationId = string groupId
-        Html.div [
-            prop.custom ("data-testid", "assign-not-in-ynab")
-            // Die Leiste reicht wie im Buchungs-Detail bis an den Rand des Panels, der Tab hat `p-4`.
-            prop.className "-mx-4"
-            prop.children [
-                Detail.notice
-                    { Tone = Detail.NoticeYellow
-                      Badge = NotInYnabText
-                      Reason = NotInYnabReason
-                      Action =
-                        Some
-                            { Label = retryMoveLabel
-                              Busy = writeBackRetryRunning applicationId model
-                              Disabled = not (canStartMove model)
-                              OnClick = fun () -> dispatch (RetryMove applicationId) } }
-            ]
-        ]
-
 let private assignMode (model: Model) (month: BudgetMonth) (category: BudgetCategory) (tab: MoneyTabState) (dispatch: Msg -> unit) =
     React.Fragment [
         assignField model category tab dispatch
-        notInYnabNotice model category dispatch
         previewSlot month category tab
         // Am PC tippt man die Rechnung, die Schritte ersetzen die fehlenden Tasten am Handy.
         if not (Viewport.isInspectorPanelViewport ()) then
@@ -350,37 +324,3 @@ let moneyMode (model: Model) (month: BudgetMonth) (category: BudgetCategory) (ta
         | TakeMode
         | GiveMode -> transferMode model month tab dispatch
     ]
-
-
-/// Verschiebungen mit fehlgeschlagener Zeile. Die Zeile im Sheet endet mit der nächsten Aktion, dieser Hinweis nicht.
-let moveRetries (model: Model) (retries: OpenMoveRetry list) (dispatch: Msg -> unit) =
-    React.Fragment (
-        retries
-        |> List.map (fun retry ->
-            Html.div [
-                prop.key retry.ApplicationId
-                prop.custom ("data-testid", "move-retry")
-                prop.className "flex items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface-card p-4"
-                prop.children [
-                    Html.div [
-                        prop.className "flex flex-col gap-1 min-w-0"
-                        prop.children [
-                            Html.span [ prop.className ListRoles.primary; prop.text $"{retry.Headline} ({retry.MonthLabel}): {retry.Summary}" ]
-                            Html.span [ prop.className ListRoles.muted; prop.text retry.Reason ]
-                        ]
-                    ]
-                    Html.span [
-                        prop.className "shrink-0"
-                        prop.children [
-                            Button.view
-                                { Button.defaultProps with
-                                    Text = retryMoveLabel
-                                    Variant = Button.Secondary
-                                    IsBusy = (retry.State = RetryRunning)
-                                    IsDisabled = not (canStartMove model)
-                                    OnClick = fun () -> dispatch (RetryMove retry.ApplicationId) }
-                        ]
-                    ]
-                ]
-            ])
-    )

@@ -446,81 +446,55 @@ type LedgerApi = {
 // Budget (budgeting-k7wmd)
 // ============================================
 
-/// Die Budget-Seite (Context `budgeting`): liest den Monat live aus YNAB. Nur "Targets
-/// anwenden" (`applyTargets`, `retryFailedTargets`), "Verschieben" (`moveMoney`) und "Zuweisen"
-/// (`assignMoney`) schreiben, nach YNAB und in die Budget-Bewegungen.
+/// Die Budget-Seite (Context `budgeting`): liest den Monat aus BBs Datenbank (bis einschließlich des Ankermonats aus dem
+/// gespeicherten YNAB-Stand, danach aus BBs Kette ab dem Anker). "Targets anwenden" (`applyTargets`), "Verschieben"
+/// (`moveMoney`), "Zuweisen" (`assignMoney`), Ausgleichen (`assignMany`), Pausen und Targets schreiben nur in BB.
 type BudgetApi = {
     /// Holt den Rahmen der Seite: laufender Monat, Monatsfenster und Kategorie-Reihenfolge
-    /// (ADR 0074). Error mit lesbarer Meldung bei fehlendem Token oder Budget und bei YNAB-Fehlern.
+    /// (ADR 0074), alles aus BBs Datenbank. Error mit lesbarer Meldung, wenn sie nicht lesbar ist.
     getBudgetFrame: unit -> Async<Result<Shared.Budgeting.BudgetFrame, string>>
 
     /// Holt den Monat ("YYYY-MM-01") mit Zu verteilen und den Kategorien nach Gruppe. Ein ungültiger
-    /// Monat wird an der Grenze abgelehnt. Error mit lesbarer Meldung bei fehlendem Token oder
-    /// Budget und bei YNAB-Fehlern, auch 429 und "Monat nicht offen" (404).
+    /// Monat wird an der Grenze abgelehnt. Error mit lesbarer Meldung, wenn BB für den Monat keine Zahlen hat oder sie
+    /// nicht lesbar sind.
     getBudgetMonth: string -> Async<Result<Shared.Budgeting.BudgetMonth, string>>
 
-    /// Zieht den Monat ("YYYY-MM-01") mit YNAB nach (budgeting-ffjk9, ADR 0101 Punkt 6), aufgerufen nach dem
-    /// sofortigen Lesen: beobachtet ihn, wenn sein Stand älter als 60 s oder veraltet ist, und liest Fenster und
-    /// Platzierung nach, wenn sie älter als 5 min sind. Liefert den Monat nur, wenn sich etwas geändert hat. Ein
-    /// ungültiger Monat wird an der Grenze abgelehnt; Error mit lesbarer Meldung bei fehlender Einrichtung und bei
-    /// YNAB-Fehlern.
-    syncBudgetMonth: string -> Async<Result<Shared.Budgeting.BudgetMonthSync, string>>
-
-    /// Vorschau von "Targets anwenden" für den Monat ("YYYY-MM-01"): liest den Monat live, schreibt
-    /// weder nach YNAB noch in die Datenbank. Ein vergangener Monat wird an der Grenze abgelehnt,
-    /// ohne YNAB zu fragen.
+    /// Vorschau von "Targets anwenden" für den Monat ("YYYY-MM-01"): liest BBs Monat und schreibt nichts. Ein
+    /// vergangener Monat wird an der Grenze abgelehnt.
     previewTargets: string -> Async<Result<Shared.Budgeting.TargetPreview, string>>
 
     /// "Übernehmen" (Monat wie bei `previewTargets`, ein vergangener wird abgelehnt): liest
     /// den Monat neu und vergleicht mit der übergebenen Vorschau. Weicht
     /// etwas ab, wird nichts geschrieben und die neue Vorschau kommt zurück. Sonst werden die
-    /// Budget-Bewegungen festgehalten und die Zuweisungen nacheinander nach YNAB geschrieben.
+    /// Budget-Bewegungen in BB festgehalten.
     applyTargets: string -> Shared.Budgeting.TargetPreview -> Async<Result<Shared.Budgeting.ApplyResult, string>>
 
-    /// "Fehlgeschlagene erneut senden" für eine Anwendung (Id aus dem `ApplyReport`).
-    retryFailedTargets: string -> Async<Result<Shared.Budgeting.ApplyReport, string>>
-
     /// Geld verschieben oder zuweisen (budgeting-afd8h, ADR 0069) im Monat, den die Seite zeigt
-    /// (`BudgetMonth.Month`, "YYYY-MM-01"): der Server liest den Monat frisch, hält die Bewegungen fest und
-    /// schreibt nacheinander nach YNAB. Error heißt: Monat nicht lesbar oder Auftrag abgelehnt, nichts
-    /// geschrieben. Einzige Ausnahme: Der Bericht ist nach dem Senden nicht lesbar, dann bleibt der
-    /// Ausgang offen und die Bewegungen stehen im Protokoll. Fehlgeschlagene Zeilen stehen im Bericht und gehen über
-    /// `retryFailedTargets` erneut hinaus.
+    /// (`BudgetMonth.Month`, "YYYY-MM-01"): der Server liest BBs Monat frisch und hält die Bewegungen in BB fest.
+    /// Error heißt: Monat nicht lesbar oder Auftrag abgelehnt, nichts geschrieben. Einzige Ausnahme: Der Bericht ist
+    /// danach nicht lesbar, dann stehen die Bewegungen schon im Protokoll.
     moveMoney: string -> Shared.Budgeting.MoveRequest -> Async<Result<Shared.Budgeting.ApplyReport, string>>
 
     /// Das Feld Zugewiesen (budgeting-c5w2n, ADR 0078): setzt das Zugewiesen einer Kategorie im Monat
-    /// absolut. Steht YNAB schon auf dem Wert, hat der Bericht keine Zeilen. Error heißt wie bei
-    /// `moveMoney`: nichts geschrieben, außer der Bericht ist nach dem Senden nicht lesbar. Eine fehlgeschlagene Zeile geht über `retryFailedTargets` erneut hinaus.
+    /// absolut. Steht BB schon auf dem Wert, hat der Bericht keine Zeilen. Error heißt wie bei `moveMoney`.
     assignMoney: string -> Shared.Budgeting.AssignRequest -> Async<Result<Shared.Budgeting.ApplyReport, string>>
 
     /// Ausgleichen (budgeting-q8m4z, ADR 0104): mehrere Kategorien gegen Zu verteilen in einem Befehl, im Monat
-    /// ("YYYY-MM-01"). Ein frisches Lesen, eine Entscheidung, eine `ApplicationId`; die Zeilen gehen einzeln nach
-    /// YNAB. Error wie bei `moveMoney`: nichts geschrieben, außer der Bericht ist nach dem Senden nicht lesbar.
-    /// Fehlgeschlagene Zeilen gehen über `retryFailedTargets` erneut hinaus.
+    /// ("YYYY-MM-01"). Ein frisches Lesen, eine Entscheidung, eine `ApplicationId`. Error wie bei `moveMoney`.
     assignMany: string -> Shared.Budgeting.AssignManyRequest -> Async<Result<Shared.Budgeting.ApplyReport, string>>
 
     /// Target pausieren oder die Pause aufheben (budgeting-t6p8z, ADR 0073, ADR 0079) im Monat
-    /// ("YYYY-MM-01"). Schreibt nur in BB, nichts nach YNAB. Unter der Sperre je Monat: liest den Monat
-    /// frisch aus YNAB und prüft, dass er nicht vergangen ist, die Kategorie im Monat sichtbar ist und ein
-    /// Target hat. Doppeltes Pausieren oder Aufheben schreibt nichts.
+    /// ("YYYY-MM-01"). Schreibt nur in BB. Unter der Sperre je Monat: liest BBs Monat frisch und prüft, dass er nicht
+    /// vergangen ist, die Kategorie im Monat sichtbar ist und ein Target hat. Doppeltes Pausieren oder Aufheben
+    /// schreibt nichts.
     /// Ok trägt die Pause der Kategorie danach, Error eine lesbare Meldung, dann ist nichts geschrieben.
     setTargetPause: string -> Shared.Budgeting.TargetPauseRequest -> Async<Result<Shared.Budgeting.PauseSource option, string>>
 
     /// Target ändern oder entfernen (budgeting-k8wq3, ADR 0080, budgeting-eh8xe) im Monat ("YYYY-MM-01"), nur
     /// im laufenden. Unter der Sperre je Kategorie: weicht das gezeigte Target von BBs Stand ab, wird abgelehnt.
-    /// Sonst ein `TargetSet` oder `TargetRemoved`, danach geht das Goal nach YNAB (budgeting-e2z7v); ein Fehlschlag
-    /// dort ändert die Antwort nicht, er steht am Target ("Nicht in YNAB", `BudgetCategory.TargetInYnab`). Eine
-    /// Wiederholung mit derselben Befehls-Id antwortet wie beim ersten Mal und sendet nichts. Error mit konkreter
-    /// Meldung.
+    /// Sonst ein `TargetSet` oder `TargetRemoved`, nur in BB. Eine Wiederholung mit derselben Befehls-Id antwortet wie
+    /// beim ersten Mal. Error mit konkreter Meldung.
     changeCategoryTarget: string -> Shared.Budgeting.TargetChangeRequest -> Async<Result<Shared.Budgeting.TargetChangeResult, string>>
-
-    /// "Erneut senden" am Target (budgeting-e2z7v): schickt die offene Target-Entscheidung der Kategorie noch einmal
-    /// nach YNAB. Ok: in YNAB. Error: der Grund, warum sie weiter nicht in YNAB ist.
-    retryTargetToYnab: System.Guid -> Async<Result<unit, string>>
-
-    /// Der einmalige Lauf "Targets nach YNAB schreiben" (budgeting-e2z7v): bringt alle BB-Targets nach YNAB, bricht bei
-    /// 429 ab. Ändert BBs Targets nicht. Error: YNAB oder BBs Targets nicht lesbar, nichts gesendet.
-    writeAllTargetsToYnab: unit -> Async<Result<Shared.Budgeting.TargetsToYnabReport, string>>
 
     /// "Zuletzt verwendet" im Picker der Gegenseite: Kategorien aus den Bewegungen mit Herkunft
     /// Verschieben, neueste zuerst, höchstens zehn. Liest nur die Datenbank, kein YNAB.
@@ -540,10 +514,10 @@ type BudgetApi = {
     getBudgetHistory: unit -> Async<Result<Shared.Budgeting.HistoryEntry list, string>>
 
     /// Targets prüfen (budgeting-p2zr6, ADR 0082): die Rohdaten für den laufenden Monat nach Berliner
-    /// Kalender. Die sichtbaren Kategorien mit Target aus YNAB, je Kategorie die Ausgaben der 12 vollen
+    /// Kalender. Die sichtbaren Kategorien aus BBs Monat mit BBs Target, je Kategorie die Ausgaben der 12 vollen
     /// Monate davor aus dem Kassenbuch und die letzte in BB geschriebene Target-Änderung, dazu der heutige
     /// Tag. Eingeordnet wird im Client (`targetCheckGroups`). Schreibt nichts. Error mit lesbarer Meldung bei
-    /// fehlender Einrichtung, YNAB-Fehlern und Lesefehlern der Datenbank.
+    /// Lesefehlern der Datenbank.
     getTargetCheck: unit -> Async<Result<Shared.Budgeting.TargetCheckData, string>>
 
     /// Der Report „Einnahmen und Ausgaben“ (budgeting-t5ke3) für den Zeitraum vom ersten bis zum letzten Monat
@@ -568,16 +542,14 @@ type BudgetApi = {
 }
 
 /// Kategorien verwalten (budgeting-pscgb, ADR 0088 Punkt 1): die Seite Kategorien unter Budget. Anlegen,
-/// Umbenennen, Gruppe wechseln und Gruppen anlegen oder umbenennen gehen nach YNAB, danach zieht der
-/// Kategorie-Spiegel die Liste nach. Kein eigenes Ereignis. Ein Fehler aus YNAB kommt als Meldung zurück,
-/// dann ist nichts geändert.
+/// Umbenennen, Gruppe wechseln und Gruppen anlegen oder umbenennen schreiben in BBs Kategorienliste. Kein eigenes
+/// Ereignis. Ein Fehler kommt als Meldung zurück, dann ist nichts geändert.
 type CategoryApi = {
-    /// Die Gruppen mit ihren Kategorien, live aus YNAB. Error mit lesbarer Meldung bei fehlender
-    /// Einrichtung und bei YNAB-Fehlern.
+    /// Die Gruppen mit ihren Kategorien aus BBs Kategorienliste. Error mit lesbarer Meldung, wenn sie nicht lesbar ist.
     getCategoryGroups: unit -> Async<Result<Shared.Budgeting.ManagedCategoryGroup list, string>>
 
     /// Kategorie anlegen oder bearbeiten. Ok trägt die Id der Kategorie. Error nennt alle Gründe
-    /// (leerer Name, Name schon in der Gruppe, unbekannte Gruppe oder Kategorie) oder den YNAB-Fehler.
+    /// (leerer Name, Name schon in der Gruppe, unbekannte Gruppe oder Kategorie) oder den Fehler beim Schreiben.
     saveCategory: Shared.Budgeting.CategorySave -> Async<Result<System.Guid, string>>
 
     /// Gruppe anlegen oder umbenennen (Name höchstens 50 Zeichen). Ok trägt die Id der Gruppe.

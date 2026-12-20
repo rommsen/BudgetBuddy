@@ -15,10 +15,10 @@ let private eur (amount: decimal) : Money = { Amount = amount; Currency = "EUR" 
 
 let private category (assigned: decimal) (activity: decimal) (available: decimal) : BudgetCategory =
     { Id = Guid.NewGuid(); Name = "K"; Assigned = eur assigned; Activity = eur activity; Available = eur available
-      Underfunded = None; Target = None; Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverInYnab = None; ActivityInYnab = None }
+      Underfunded = None; Target = None; Pause = None; Deactivated = None }
 
 let private monthOf (key: string) (categories: BudgetCategory list) : BudgetMonth =
-    { Month = key; ToBeBudgeted = eur 120m; ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None; Groups = [ { Name = "Alltag"; Categories = categories } ] }
+    { Month = key; ToBeBudgeted = eur 120m; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None; Groups = [ { Name = "Alltag"; Categories = categories } ] }
 
 let private november = monthOf "2026-11-01" [ category 1400m -747.90m 652.10m; category 80m -80.10m -0.10m; category 60m 12m 72m ]
 
@@ -300,57 +300,14 @@ let transitionTests =
             let late = Components.Overview.State.applyAnswer (MonthLoaded (0, Error "weg")) loaded
             Expect.equal late.Month (Success november) "bleibt"
 
-        // budgeting-ffjk9: nach dem sofortigen Lesen zieht die Übersicht den Monat still mit YNAB nach.
-        testCase "Nach dem gelesenen Monat startet das Nachziehen, ein gescheitertes Lesen startet nichts" <| fun () ->
-            let _, started = Components.Overview.State.update (MonthLoaded (0, Ok november)) Components.Overview.Types.init
-            Expect.equal (List.length started) 1 "ein Aufruf syncBudgetMonth"
-            let _, none = Components.Overview.State.update (MonthLoaded (0, Error "weg")) Components.Overview.Types.init
-            Expect.isEmpty none "kein Aufruf"
-
-        testCase "Das Nachziehen tauscht den gezeigten Monat still, eine Antwort für einen anderen Monat oder ein Fehlschlag ändert nichts" <| fun () ->
-            let loaded = Components.Overview.State.applyAnswer (MonthLoaded (0, Ok november)) Components.Overview.Types.init
-            let changed = { november with ToBeBudgeted = eur 80m }
-            let swapped = Components.Overview.State.applyAnswer (MonthSynced (0, "2026-11-01", Ok (MonthChanged changed))) loaded
-            Expect.equal swapped.Month (Success changed) "getauscht, ohne Laden"
-            let other = { changed with Month = "2026-12-01" }
-            Expect.equal (Components.Overview.State.applyAnswer (MonthSynced (0, "2026-12-01", Ok (MonthChanged other))) loaded) loaded "anderer Monat"
-            Expect.equal (Components.Overview.State.applyAnswer (MonthSynced (0, "2026-11-01", Error "weg")) loaded) loaded "Fehlschlag"
-            Expect.equal (Components.Overview.State.applyAnswer (MonthSynced (0, "2026-11-01", Ok MonthUnchanged)) loaded) loaded "unverändert"
-
-        // Review-Fund zu budgeting-ffjk9: die Antwort des Nachziehens war nur an den Monat gebunden. Nach zweimal
-        // Betreten oder „Erneut laden“ liefen zwei Aufrufe; kam die Antwort des ersten nach dem neuer gelesenen Monat,
-        // überschrieb sie ihn mit älterem Stand. Aufzählung: Sync 1 trifft an jeder Stelle hinter Lesen 1 ein, Sync 2
-        // ändert den Monat oder nicht. Orakel: am Ende steht, was das zweite Lesen und sein Nachziehen ergeben.
-        testCase "Eine überholte Antwort des Nachziehens überschreibt den neuer gelesenen Monat nicht, in jeder Reihenfolge" <| fun () ->
-            let read1 = november
-            let synced1 = { november with ToBeBudgeted = eur 100m }
-            let read2 = { november with ToBeBudgeted = eur 90m }
-            let synced2Changed = { november with ToBeBudgeted = eur 85m }
-            // Ein Schritt durch das echte `update`; das Neuladen nur über den reinen Teil, sein Cmd fasst den Proxy an.
-            let step (model: Model) (msg: Msg) : Model =
-                match msg with
-                | ReloadRequested -> Components.Overview.State.beginReload model
-                | other -> fst (Components.Overview.State.update other model)
+        testCase "Ein überholtes Lesen des Monats bleibt ohne Wirkung" <| fun () ->
             let entered = Components.Overview.State.beginEnter (DateTime(2026, 11, 7)) Components.Overview.Types.init
-            let first = entered.MonthRequest
-            let second = first + 1
-            for sync2, expected in [ Ok (MonthChanged synced2Changed), synced2Changed; Ok MonthUnchanged, read2 ] do
-                let tail = [ ReloadRequested; MonthLoaded (second, Ok read2); MonthSynced (second, "2026-11-01", sync2) ]
-                for position in 0 .. tail.Length do
-                    let stale = MonthSynced (first, "2026-11-01", Ok (MonthChanged synced1))
-                    let messages = MonthLoaded (first, Ok read1) :: List.insertAt position stale tail
-                    let final = messages |> List.fold step entered
-                    Expect.equal final.Month (Success expected) $"Sync 1 an Stelle {position}, Sync 2 %A{sync2}"
-
-        testCase "Die Antwort des Nachziehens zur jüngsten Anfrage tauscht den Monat, ein überholtes Lesen zieht nicht nach" <| fun () ->
-            let entered = Components.Overview.State.beginEnter (DateTime(2026, 11, 7)) Components.Overview.Types.init
-            let loaded, started = Components.Overview.State.update (MonthLoaded (entered.MonthRequest, Ok november)) entered
-            Expect.equal (List.length started) 1 "Nachziehen gestartet"
+            let loaded, _ = Components.Overview.State.update (MonthLoaded (entered.MonthRequest, Ok november)) entered
             let changed = { november with ToBeBudgeted = eur 80m }
-            let swapped, _ = Components.Overview.State.update (MonthSynced (entered.MonthRequest, "2026-11-01", Ok (MonthChanged changed))) loaded
-            Expect.equal swapped.Month (Success changed) "aktuelle Antwort übernommen"
-            let again = Components.Overview.State.beginReload swapped
-            let late, none = Components.Overview.State.update (MonthLoaded (entered.MonthRequest, Ok november)) again
+            let again = Components.Overview.State.beginReload loaded
+            let fresh, _ = Components.Overview.State.update (MonthLoaded (again.MonthRequest, Ok changed)) again
+            Expect.equal fresh.Month (Success changed) "aktuelle Antwort übernommen"
+            let late, none = Components.Overview.State.update (MonthLoaded (entered.MonthRequest, Ok november)) fresh
             Expect.equal late.Month (Success changed) "überholtes Lesen ohne Wirkung"
-            Expect.isEmpty none "kein zweites Nachziehen"
+            Expect.isEmpty none "kein Aufruf"
     ]

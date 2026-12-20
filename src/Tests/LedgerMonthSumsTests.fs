@@ -1,7 +1,8 @@
 module Tests.LedgerMonthSumsTests
 
-// ledger-w3n8d, ADR 0107: zwei Monatsabfragen des Kassenbuchs für Vortrag, Zu verteilen und die Kontrollsumme.
-// Je Monat die Summe unkategorisierter Buchungen und Split-Zeilen, je Monatsende die Summe aller Kontosalden.
+// ledger-w3n8d, ADR 0107: zwei Monatsabfragen des Kassenbuchs. Je Monat die Summe unkategorisierter Buchungen und
+// Split-Zeilen (Vortrag und Zu verteilen der Kette ab dem Anker), je Monatsende die Summe aller Kontosalden (seit
+// budgeting-tehy1 ohne Aufrufer in der Produktion, die Kontrollsumme des Ketten-Rücktests ist entfallen).
 // Gegen In-Memory-SQLite; die Jahre 2043 und 2044 gehören nur diesen Tests. Alle Zahlen und Namen sind erfunden.
 
 open System

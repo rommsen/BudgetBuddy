@@ -85,12 +85,12 @@ let monthOfValidated (validated: Result<string, 'E>) : string =
 /// `rest_ms`; `ereignisse_*` und `kb_*` liegen innerhalb von `summen` und `monate`.
 let private chainSteps =
     [ "anker"; "summen"; "ereignisse_bis_anker"; "monate"; "ereignisse_monate"; "kb_kategorien"; "kb_erste_buchung"
-      "kb_aktivitaet"; "kb_nicht_in_ynab"; "kb_unkategorisiert"; "kb_salden" ]
+      "kb_aktivitaet"; "kb_unkategorisiert" ]
 
 let private topLevelSteps = [ "anker"; "summen"; "monate" ]
 
 let private chainCounts =
-    [ "kette_monate"; "kategorien"; "ereignisse_bis_anker"; "ereignisse_monate"; "buchungen_nicht_in_ynab" ]
+    [ "kette_monate"; "kategorien"; "ereignisse_bis_anker"; "ereignisse_monate" ]
 
 let private outcomeText (outcome: ReadOutcome) : string =
     match outcome with
@@ -104,7 +104,6 @@ let private outcomeText (outcome: ReadOutcome) : string =
 let lineOf
     (request: string)
     (shape: ReadShape)
-    (ynab: bool)
     (outcome: ReadOutcome)
     (totalMs: int64)
     (millis: Map<string, int64>)
@@ -112,7 +111,7 @@ let lineOf
     : string =
     let valueIn (store: Map<string, int64>) key = store |> Map.tryFind key |> Option.defaultValue 0L
     let head = [ "anfrage", request ]
-    let common = [ "ynab", (if ynab then "ja" else "nein"); "ergebnis", outcomeText outcome; "gesamt_ms", string totalMs ]
+    let common = [ "ergebnis", outcomeText outcome; "gesamt_ms", string totalMs ]
     let pairs =
         match shape with
         | TotalOnly -> head @ common
@@ -128,14 +127,12 @@ let lineOf
 
 /// Misst die ganze Anfrage `work` mit `timer` und schreibt danach genau eine Zeile über `write`: `ok` bei `Ok`,
 /// `fehler` bei `Error`, `ausnahme`, wenn `work` wirft. Die Ausnahme geht weiter. `gesamt_ms` zählt nur `work`, also
-/// ohne das, was der Aufrufer vorher tut (in `Api.budgetApiWith` das Lesen des YNAB-Ziels), und ohne die
-/// Serialisierung der Antwort durch Fable.Remoting danach.
+/// ohne die Serialisierung der Antwort durch Fable.Remoting danach.
 let timedRead
     (write: string -> unit)
     (timer: ReadTimer)
     (request: string)
     (shape: ReadShape)
-    (ynab: bool)
     (work: unit -> Async<Result<'T, 'E>>)
     : Async<Result<'T, 'E>> =
     async {
@@ -146,5 +143,5 @@ let timedRead
             outcome.Value <- (match result with Ok _ -> ReadOk | Error _ -> ReadFailed)
             return result
         finally
-            write (lineOf request shape ynab outcome.Value (timer.MillisSince start) timer.Millis timer.Counts)
+            write (lineOf request shape outcome.Value (timer.MillisSince start) timer.Millis timer.Counts)
     }

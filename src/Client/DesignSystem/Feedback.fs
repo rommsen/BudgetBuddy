@@ -20,7 +20,7 @@ type Tone =
     | Running
     | Info
 
-/// Der Knopf einer Meldung: „Rückgängig“, „Erneut“, „Erneut senden“, „Neu laden“.
+/// Der Knopf einer Meldung: „Rückgängig“, „Erneut“, „Neu laden“.
 type Act = { Label: string; OnClick: unit -> unit }
 
 /// Eine Meldung: `Action` ist die obere Zeile (was passiert ist, nie gekürzt), `Detail` die untere (Name oder Grund).
@@ -381,7 +381,7 @@ let sheetLineInBlock (message: Message) : ReactElement = sheetLineWith true fals
 
 /// Eine Rückmeldung aus mehreren Zeilen über dem Hauptknopf (Platz 2), als eine Live-Region (`role="status"`): der
 /// Teilfehler im Sheet „Minus ausgleichen“ (budgeting-q8m4z), grüne Kopfzeile (`sheetLineInBlock`), darunter je
-/// gescheiterte Zeile der Grund (`sheetFailure`) mit „Erneut senden“ (`sheetAct`). Die Zeilen darin tragen keine eigene
+/// gescheiterte Zeile der Grund (`sheetFailure`). Die Zeilen darin tragen keine eigene
 /// Live-Region, damit nichts doppelt angesagt wird.
 let sheetBlock (testId: string) (children: ReactElement list) : ReactElement =
     Html.div [
@@ -429,10 +429,6 @@ let rowFailure (text: string) : ReactElement =
 /// Eine gescheiterte Zeile in `sheetBlock`: „<Name>: <Grund>“ 13 px in `error`, bricht um.
 let sheetFailure (text: string) : ReactElement =
     Html.span [ prop.className $"break-words {FontSizes.compact} {Colors.error}"; prop.text text ]
-
-/// Der Knopf einer Meldung (13 px halbfett im Akzent, 48 px Trefferfläche, wie „Rückgängig“ in `sheetLine`) für eine
-/// Meldung, die der Aufrufer aus mehreren Zeilen baut: „Erneut senden“ neben den gescheiterten Zeilen in `sheetBlock`.
-let sheetAct (testId: string) (act: Act) : ReactElement = actButtonIn (Some testId) ActColor.Accent false act
 
 /// Die Zeile der letzten Aktion unter dem Hauptknopf (Durchgehen, ledger-pz5wv, Skizze ledger-vf5h6 `.ph-foot.last`):
 /// eine Zeile, 12 px. Zeichen (✓ `success`, ! `attention` bei Warnung, ! `error` bei Fehler), die Aktion halbfett und

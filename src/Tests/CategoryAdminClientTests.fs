@@ -724,10 +724,10 @@ let groupDeactivationTests =
         testCase "Angepinnt (Block und Sheet) ohne Kategorien einer deaktivierten Gruppe" <| fun () ->
             let category id name activity : BudgetCategory =
                 { Id = id; Name = name; Assigned = { Amount = 0m; Currency = "EUR" }; Activity = { Amount = activity; Currency = "EUR" }
-                  Available = { Amount = 0m; Currency = "EUR" }; Underfunded = None; Target = None; Pause = None; OpenWriteBack = None
-                  TargetInYnab = None; Deactivated = None; CarryoverInYnab = None; ActivityInYnab = None }
+                  Available = { Amount = 0m; Currency = "EUR" }; Underfunded = None; Target = None; Pause = None
+                  Deactivated = None }
             let month : BudgetMonth =
-                { Month = "2026-11-01"; ToBeBudgeted = { Amount = 0m; Currency = "EUR" }; ToBeBudgetedInYnab = None; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None
+                { Month = "2026-11-01"; ToBeBudgeted = { Amount = 0m; Currency = "EUR" }; MonthOverspent = None; PreviousMonthOverspent = None; MonthOverspentParts = None; PreviousMonthOverspentParts = None; CopiedAt = None
                   Groups =
                     [ { Name = "Alltag"; Categories = [ category drogerie "Drogerie" 0m ] }
                       { Name = "Wohnen"; Categories = [ category miete "Miete" 0m; category strom "Strom" -30m ] } ] }

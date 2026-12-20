@@ -13,7 +13,7 @@ let isolated () : SqliteConnection * (unit -> SqliteConnection) =
     anchor.Open()
     EventStore.createSchemaOn anchor
     Budgeting.Persistence.createCategoryLayoutSchemaOn anchor
-    // Das Beobachten hält den YNAB-Stand in derselben Transaktion fest (budgeting-m5pqn).
+    // Der gespeicherte Stand eines Monats (Deaktivieren und Picker lesen Verfügbar daraus).
     Budgeting.Persistence.createYnabMonthSnapshotSchemaOn anchor
     Budgeting.Persistence.createYnabFrameSchemaOn anchor
     // Seite Kategorien und Picker lesen BBs Kategorienliste (budgeting-h5n8x).

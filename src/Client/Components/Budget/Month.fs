@@ -177,11 +177,6 @@ let withAssigned (categoryId: System.Guid) (assigned: Money) (month: BudgetMonth
             // Dort deckelt BB den Übertrag (min(C(M), max(0, C(L))), `Server.Budgeting.Domain`), das Zuweisen ändert
             // BBs Wert nicht eins zu eins. Den richtigen Wert bringt die frische Antwort.
             ToBeBudgeted = { month.ToBeBudgeted with Amount = month.ToBeBudgeted.Amount - delta }
-            // YNABs Zu verteilen gilt nur für den gelesenen Stand. Bis eine frische Antwort kommt, fehlt der Wert, sonst
-            // stünde „YNAB: x“ mit einer Abweichung da, die nur aus dem Zuweisen kommt. Bei delta 0 bleibt er:
-            // `withQueue` trägt auch schon bestätigte Zuweisungen über eine frische Antwort ein. `CarryoverInYnab`
-            // bleibt, der Vortrag ändert sich beim Zuweisen nicht.
-            ToBeBudgetedInYnab = if delta = 0m then month.ToBeBudgetedInYnab else None
             Groups = month.Groups |> List.map (fun g -> { g with Categories = g.Categories |> List.map written }) }
     | None -> month
 
@@ -384,93 +379,6 @@ let startStaleReread (model: Model) : Model * MonthReread option * bool =
         reread, how, model.StaleMonths.IsSome
     | _ -> model, None, false
 
-// ============================================
-// Nachziehen mit YNAB (budgeting-ffjk9, ADR 0101 Punkt 6)
-// ============================================
-
-/// Der Hinweis nach gescheitertem Nachziehen (F4): die Uhrzeit des YNAB-Stands, den die Seite zeigt, in Ortszeit
-/// (im Browser die des Geräts, unter .NET `TZ=Europe/Berlin`). Ist der Stand nicht von heute (`today`, Ortstag), steht
-/// der Tag davor: „gestern“ oder das Datum ohne Jahr (Roman, Review-Lauf 2026-11-21), sonst läse man „22:10“ als heute.
-/// Das Format ist fest numerisch, deshalb reicht die invariante Kultur (wie `Ledger.View.formatDateTime`); das Datum
-/// über `PadLeft`, weil Fable Formatangaben in interpolierten Strings nicht übersetzt.
-let ynabCopyText (today: System.DateTime) (copiedAt: System.DateTime) : string =
-    let local = copiedAt.ToLocalTime()
-    let time = local.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)
-    match (local.Date - today.Date).Days with
-    | 0 -> $"YNAB-Stand von {time}"
-    | -1 -> $"YNAB-Stand von gestern {time}"
-    | _ ->
-        let day = (string local.Day).PadLeft(2, '0')
-        let month = (string local.Month).PadLeft(2, '0')
-        $"YNAB-Stand vom {day}.{month}. {time}"
-
-/// Das Nachziehen beginnt für den gerade gelesenen Monat: ein alter Hinweis gilt nicht mehr. `Some` mit Generation
-/// und Monat, wenn die Antwort `result` zur laufenden Abfrage (`generation`, gemessen vor dem Einnehmen) gehörte und
-/// den Monat brachte; dann startet der Aufrufer `syncBudgetMonth`.
-let startYnabSync (generation: int) (result: Result<BudgetMonth, string>) (before: Model) (after: Model) : Model * (int * string) option =
-    match result with
-    | Ok month when generation = before.MonthGeneration && generation = after.MonthGeneration ->
-        { after with YnabSync = SyncQuiet; LocalSinceSync = NoLocalChange }, Some (after.MonthGeneration, month.Month)
-    | _ -> after, None
-
-/// Gilt eine Antwort des Nachziehens noch? Nur für die Abfrage, nach der es startete (keine neuere Abfrage, kein
-/// Wechsel), und nur für den Monat, den die Seite zeigt.
-let private syncCounts (generation: int) (monthKey: string) (model: Model) : bool =
-    generation = model.MonthGeneration
-    && not (monthChanging model)
-    && (match model.Month with
-        | Success shown -> shown.Month = monthKey
-        | _ -> false)
-
-/// Die Antwort des Nachziehens, still: „geändert“ tauscht den Monat wie eine Antwort der laufenden Abfrage (ohne
-/// `Loading`, die Schlange gilt weiter, die Eingabe im Feld Zugewiesen bleibt), „unverändert“ ändert nichts, ein
-/// Fehlschlag setzt den Hinweis „YNAB-Stand von <Uhrzeit>“. Eine verworfene Antwort ändert nichts. Hat die Seite seit dem
-/// Start eine Pause oder ein Target gesetzt (`LocalSinceSync`), kann „geändert“ älter sein und nähme sie zurück: dann
-/// liest die Seite still neu (`Some`), das Lesen kommt nach dem Speichern und bringt beides. Eine Antwort mit einem
-/// anderen Monat im Inhalt tauscht nichts, beendet aber ein laufendes „Neu laden“.
-let applyYnabSynced
-    (generation: int)
-    (monthKey: string)
-    (result: Result<BudgetMonthSync, string>)
-    (model: Model)
-    : Model * MonthReread option =
-    if not (syncCounts generation monthKey model) then
-        model, None
-    else
-        let quiet = { model with YnabSync = SyncQuiet }
-        match result with
-        | Ok MonthUnchanged -> quiet, None
-        | Ok (MonthChanged month) when month.Month = monthKey && model.LocalSinceSync = LocalChangeSinceSync ->
-            let rereading, how = rereadMonth { quiet with LocalSinceSync = NoLocalChange }
-            rereading, Some how
-        | Ok (MonthChanged month) when month.Month = monthKey -> applyLoaded model.MonthGeneration (Ok month) quiet, None
-        | Ok (MonthChanged _) -> quiet, None
-        | Error reason -> { model with YnabSync = SyncFailed (monthKey, ReadFailed reason) }, None
-
-/// Der Hinweis „YNAB-Stand von <Uhrzeit>“ unter „Zu verteilen“: nur nach gescheitertem Nachziehen des gezeigten
-/// Monats und nur, wenn der Monat einen Zeitpunkt des Stands trägt (ohne ihn kam der Monat gerade direkt aus YNAB).
-let private failedCopy (model: Model) : (ReadNotice * System.DateTime) option =
-    match model.YnabSync, model.Month with
-    | SyncFailed (monthKey, notice), Success month when month.Month = monthKey && not (monthChanging model) ->
-        month.CopiedAt |> Option.map (fun at -> notice, at)
-    | _ -> None
-
-/// Der Hinweis selbst; `today` ist der Ortstag für „gestern“ und das Datum (`ynabCopyText`).
-let ynabSyncHint (today: System.DateTime) (model: Model) : StaleHint option =
-    failedCopy model
-    |> Option.map (fun (notice, at) ->
-        { Text = ynabCopyText today at
-          Reasons = [ reasonOf notice ]
-          Running = running (Some notice) })
-
-/// „Neu laden“ am Hinweis: das Nachziehen noch einmal (`Some` mit Generation und Monat). Läuft es schon, geschieht
-/// nichts.
-let startYnabSyncRetry (model: Model) : Model * (int * string) option =
-    match model.YnabSync, failedCopy model with
-    | SyncFailed (monthKey, ReadFailed reason), Some _ ->
-        { model with YnabSync = SyncFailed (monthKey, Rereading reason); LocalSinceSync = NoLocalChange }, Some (model.MonthGeneration, monthKey)
-    | _ -> model, None
-
 /// Kann der Bericht das Fenster geöffnet haben?
 let frameDueAfterReport (report: ApplyReport) (model: Model) : bool =
     match model.Frame with
@@ -483,31 +391,8 @@ let frameDueAfterLostCall (model: Model) : bool =
     | Success frame, Some month -> isLastMonth frame.Months month
     | _ -> false
 
-/// Nach "Erneut senden": mit Bericht wie nach `frameDueAfterReport`. Scheiterte der Aufruf, kann der
-/// Lauf YNAB trotzdem erreicht haben, der Ausgang ist unbekannt.
-let frameDueAfterRetry (result: Result<ApplyReport, string>) (model: Model) : bool =
-    match result with
-    | Ok report -> frameDueAfterReport report model
-    | Error _ -> frameDueAfterLostCall model
-
 /// Ein Betrag als Text: "1.600,00 €".
 let moneyText (m: Money) = Money.formatAmountText false true m.Amount m.Currency
-
-/// Ab dieser Abweichung zeigt die Seite „YNAB: x“: 10 Milliunits.
-let private ynabHintThreshold = 0.01m
-
-/// Der Hinweis „YNAB: x“ unter „Zu verteilen“ im Kopf (budgeting-mz7gg, ADR 0107 Nachtrag Stufe 2): Die Seite zeigt
-/// BBs Zu verteilen, YNABs Wert aus dem YNAB-Stand (`ToBeBudgetedInYnab`) steht darunter nur, wenn er um 10 Milliunits
-/// (einen Cent) oder mehr abweicht. Ohne YNAB-Ziel fehlt der Wert, also auch der Hinweis. Steht der Hinweis
-/// „YNAB-Stand von …“ (gescheitertes Nachziehen), gibt es ihn nicht: Der Vergleich liefe gegen einen alten Stand, und
-/// zwei Hinweise übereinander gibt es nicht.
-let ynabToBeBudgetedHint (model: Model) : string option =
-    match model.Month with
-    | Success month when (failedCopy model).IsNone ->
-        month.ToBeBudgetedInYnab
-        |> Option.bind (fun inYnab ->
-            if abs (inYnab.Amount - month.ToBeBudgeted.Amount) >= ynabHintThreshold then Some $"YNAB: {moneyText inYnab}" else None)
-    | _ -> None
 
 /// Wie der Block Zu verteilen im Kopf steht (budgeting-xq9zb, Skizze „Auge führen“): über 0 grün („Geld da“), genau 0
 /// grau ohne Knopf, unter 0 rot als ein Knopf „Ausgleichen ›“. Der Betrag ist der des geladenen Monats; während eines
@@ -808,21 +693,7 @@ let amountColumns : AmountColumn list =
       { Header = "Aktivität"; Value = (fun c -> c.Activity); IsAvailable = false }
       { Header = "Verfügbar"; Value = (fun c -> c.Available); IsAvailable = true } ]
 
-/// Die Markierung einer offenen Rückschreibung (budgeting-dgrp7): Zugewiesen zeigt BBs Soll, YNAB hat es noch
-/// nicht.
-[<Literal>]
-let NotInYnabText = "noch nicht in YNAB"
+/// Die zweite Zeile am Handy: Zugewiesen und Aktivität.
 
-/// Der Grund unter der Markierung im Tab Geld.
-[<Literal>]
-let NotInYnabReason = "Zugewiesen zeigt BBs Wert, YNAB hat ihn noch nicht."
-
-/// Die zweite Zeile am Handy: Zugewiesen und Aktivität. Die Markierung steht als eigenes Element dahinter
-/// (`writeBackMark`): wird es eng, kürzen die Zahlen, nie der Status.
 let mobileFiguresText (c: BudgetCategory) : string =
     $"Zugewiesen {moneyText c.Assigned} · Aktivität {moneyText c.Activity}"
-
-/// Die Markierung der Zeile, nur bei offener Rückschreibung. PC und Handy zeigen sie gleich als neutrales
-/// Badge: Gelb bleibt in der Zeile `fehlt` vorbehalten.
-let writeBackMark (c: BudgetCategory) : string option =
-    c.OpenWriteBack |> Option.map (fun _ -> NotInYnabText)

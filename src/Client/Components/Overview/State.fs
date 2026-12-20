@@ -137,19 +137,11 @@ let applyAnswer (msg: Msg) (model: Model) : Model =
     | IngSettingsLoaded (request, _) when request <> model.TodoSourcesRequest -> model
     | PinsLoaded (read, _) when read <> model.PinsRead || model.PinsSaving.IsSome -> model
     | MonthLoaded (request, _) when request <> model.MonthRequest -> model
-    | MonthSynced (request, _, _) when request <> model.MonthRequest -> model
     | AccountsLoaded (request, _) when request <> model.AccountsRequest -> model
     | BalancesLoaded (request, _) when request <> model.BalancesRequest -> model
     | LenaFlagLoaded (request, _) when request <> model.TodoSourcesRequest -> model
     | MonthLoaded (_, Ok month) -> { model with Month = Success month }
     | MonthLoaded (_, Error message) -> { model with Month = RemoteData.lateFailure message model.Month }
-    // Das Nachziehen (budgeting-ffjk9) tauscht still, nur für den gezeigten Monat. Ein Fehlschlag lässt den Stand
-    // stehen; die Übersicht zeigt dazu keinen Hinweis.
-    | MonthSynced (_, monthKey, Ok (Shared.Budgeting.MonthChanged month)) ->
-        let shown = match model.Month with Success (m: Shared.Budgeting.BudgetMonth) -> Some m.Month | _ -> None
-        if shown = Some monthKey && month.Month = monthKey then { model with Month = Success month } else model
-    | MonthSynced (_, _, Ok Shared.Budgeting.MonthUnchanged)
-    | MonthSynced (_, _, Error _) -> model
     | RecentLoaded (_, Ok page) ->
         { model with
             Recent = Success page.Entries
@@ -351,19 +343,8 @@ let private enterCmd (entered: Model) : Cmd<Msg> =
         pinsCmd entered.PinsRead
     ]
 
-/// Das stille Nachziehen nach dem Lesen des Monats (budgeting-ffjk9), wie auf der Budget-Seite, unter der Nummer
-/// der Anfrage, deren Lesen es startet.
-let private syncCmd (request: int) (monthKey: string) : Cmd<Msg> =
-    Cmd.OfAsync.either
-        (fun key -> Retry.reading Api.budget.syncBudgetMonth key)
-        monthKey
-        (fun result -> MonthSynced (request, monthKey, result))
-        (fun ex -> MonthSynced (request, monthKey, Error ex.Message))
-
 let update (msg: Msg) (model: Model) : Model * Cmd<Msg> =
     match msg with
-    // Nur das Lesen der jüngsten Anfrage zieht nach; ein überholtes bleibt ohne Wirkung.
-    | MonthLoaded (request, Ok month) when request = model.MonthRequest -> applyAnswer msg model, syncCmd request month.Month
     | ReloadRequested ->
         let reloading = beginReload model
         reloading, enterCmd reloading

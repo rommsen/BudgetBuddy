@@ -35,8 +35,8 @@ type Model = {
     RecentRequest: int
     /// Dasselbe für die Quellen von „Zu tun“ (Sync-Historie, Lena-Farbe, Sperre der ING).
     TodoSourcesRequest: int
-    /// Dasselbe für den Monat: Betreten und „Erneut laden“ zählen hoch, das Lesen und sein Nachziehen tragen die
-    /// Nummer. Sonst überschriebe die Antwort eines älteren Nachziehens einen neuer gelesenen Monat.
+    /// Dasselbe für den Monat: Betreten und „Erneut laden“ zählen hoch, das Lesen trägt die Nummer. Sonst überschriebe
+    /// die Antwort eines älteren Lesens einen neuer gelesenen Monat.
     MonthRequest: int
     /// Wie lange der jüngste bekannte Import über beide Banken her ist, etwa „vor 2 Std.“. `None` ohne bekannten Import.
     ImportStand: string option
@@ -130,9 +130,6 @@ type Msg =
     | CountsNeeded
     /// Der gelesene Monat, mit der Nummer der Anfrage.
     | MonthLoaded of request: int * Result<BudgetMonth, string>
-    /// Antwort des stillen Nachziehens des Monats mit YNAB (budgeting-ffjk9), mit der Nummer der Anfrage, deren
-    /// Lesen es gestartet hat, und dem Monat beim Start.
-    | MonthSynced of request: int * month: string * Result<BudgetMonthSync, string>
     /// Die neuesten Buchungen samt den Zählern „zu prüfen“ und „Lena“ über alle Konten, mit der Nummer der Anfrage.
     | RecentLoaded of request: int * Result<LedgerEntryPage, string>
     /// Die letzten Sync-Sitzungen, mit der Nummer der Anfrage (`TodoSourcesRequest`, gleicher Ladezug) und

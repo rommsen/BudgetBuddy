@@ -27,7 +27,7 @@ let private cat (name: string) (available: decimal) : BudgetCategory =
       Available = eur available
       Underfunded = None
       Target = None
-      Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverInYnab = None; ActivityInYnab = None }
+      Pause = None; Deactivated = None }
 
 let private food = cat "Essen auswärts" -58m
 let private pocket = cat "Taschengeld" -5m
@@ -44,7 +44,6 @@ let private monthWith (key: string) (toBeBudgeted: decimal) (overspent: decimal 
       ToBeBudgeted = eur toBeBudgeted
       Groups = [ { Name = "Alltag"; Categories = categories } ]
       CopiedAt = None
-      ToBeBudgetedInYnab = None
       MonthOverspent = overspent |> Option.map eur
       PreviousMonthOverspent = before |> Option.map eur
       MonthOverspentParts = None

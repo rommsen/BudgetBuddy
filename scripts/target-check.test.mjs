@@ -72,7 +72,7 @@ const checkData = {
 const monthFixture = (key) => ({
   Month: key,
   ToBeBudgeted: eur(500),
-  CopiedAt: null, ToBeBudgetedInYnab: null, MonthOverspent: null, PreviousMonthOverspent: null, MonthOverspentParts: null, PreviousMonthOverspentParts: null,
+  CopiedAt: null, MonthOverspent: null, PreviousMonthOverspent: null, MonthOverspentParts: null, PreviousMonthOverspentParts: null,
   Groups: [
     {
       Name: "Haushalt q4v8n",
@@ -85,8 +85,6 @@ const monthFixture = (key) => ({
         Underfunded: null,
         Target: c.Target,
         Pause: null,
-        OpenWriteBack: null,
-        CarryoverInYnab: null, ActivityInYnab: null,
       })),
     },
   ],

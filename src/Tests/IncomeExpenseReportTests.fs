@@ -488,9 +488,7 @@ let queryTests =
                      [ { listed (Some groupId) inflowId InflowCategoryName CL.ReadyToAssign 0 with HiddenInYnab = true; DeletedInYnab = true } ])
             let api =
                 Server.Api.budgetApiWith
-                    (fun _ -> async { return None })
-                    (fun _ _ -> failwith "kein YNAB")
-                    (fun _ _ -> failwith "kein YNAB")
+                    (fun _ -> failwith "der Report plant keinen Befehl")
                     (fun () -> DateTime(2051, 3, 31, 23, 30, 0, DateTimeKind.Utc))
                     (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
             match api.getIncomeExpenseReport { FirstMonth = "2051-03-01"; LastMonth = "2051-04-01" } |> run with
