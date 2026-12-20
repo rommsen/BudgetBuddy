@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 13:37 -- Review-Lauf: ledger-pjqs6
+
+**Type:** Review / Review-Lauf
+**Bereich:** 5cf986e8 (ledger-pjqs6)
+**Agents:** review-backend, review-frontend, review-design, review-tests
+**Funde:** behoben 11, verworfen 2, Rückfrage 0, Ticket 0, Kann-Sammlung 2 (ledger-k4n2s)
+**Commits:** 928b62d3 (toter Helfer ledgerAccountOfYnab, drei veraltete Kommentare, Alias im Picker), 8290f94e (Endpoint-Test getTransferTargets, sechs ältere Ereignisversionen mit alter Split-Form, Betrag-Weg lädt die Sicht, splitPickerMsg herausgezogen und getestet, Negativzeile mit Aussage, Ablehnungen als eigene Fälle, Kommentar zur Draht-Form im Browser-Test)
+**Verworfen:** splitsOfBody mit Platzhalter-Fall (nur einmalige Migration, Folge nur ein anderer Platzhalter-Name); let mutable rewritten (reine Stilfrage)
+**Kann-Sammlung:** Prüfung der Split-Zeile lässt Konten außerhalb des Budgets zu, Sicht nicht (bei ledger-fb961/ledger-zjh7n klären); PickerAccount.Id auf LedgerAccountId typisieren mit ledger-fb961
+**Verifikation:** VERIFY: PASS (dotnet 6519, node 538) im Worktree auf dem Stand, den main per Fast-Forward übernommen hat
+
+---
+
 ## 2026-12-20 13:19 -- Task verified and completed: ledger-pjqs6 - "Split-Übertragszeile auf Kassenbuch-Konto-Id: Diskriminator ledgerTransfer, alte Form transfer per Upcaster, Umschlüsselung der Split-JSON und des Split-Index, Split-Editor wählt aus der neuen Sicht „Übertragsziele“"
 
 **Type:** Work / Task completion
