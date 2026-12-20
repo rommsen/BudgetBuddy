@@ -3817,14 +3817,22 @@ let private rowToSecurityAssignment (row: DepotSecurityRow) : Ledger.Depot.Secur
       SecurityName = row.security_name
       IsNew = row.is_new = 1L }
 
+/// Legt ein neues Konto in einer laufenden Transaktion an. Die Verknüpfung (`link_kind`, `ynab_account_id`) kommt
+/// aus dem Konto, wie in `saveMirroredAccount`. Ein vorhandenes Konto mit derselben Id lässt das Schreiben scheitern.
 let private insertAccountOn (conn: SqliteConnection) (tx: SqliteTransaction) (account: LedgerAccount) =
     let (LedgerAccountId id) = account.Id
+    let linkKind, ynabAccountId =
+        match account.Link with
+        | YnabMirrored (YnabAccountId ynabId) -> "YnabMirrored", box (ynabId.ToString())
+        | BbOwned -> "BbOwned", null
     conn.Execute(
         """INSERT INTO ledger_accounts (id, name, kind, link_kind, ynab_account_id, closed, on_budget)
-           VALUES (@id, @name, @kind, 'BbOwned', NULL, @closed, @on_budget)""",
+           VALUES (@id, @name, @kind, @link_kind, @ynab_account_id, @closed, @on_budget)""",
         {| id = id.ToString()
            name = account.Name
            kind = accountKindToText account.Kind
+           link_kind = linkKind
+           ynab_account_id = ynabAccountId
            closed = (if account.Closed then 1 else 0)
            on_budget = budgetAxisToInt account.BudgetAxis |},
         tx
@@ -3887,26 +3895,21 @@ let saveDepotSetUp (depot: Ledger.Depot.Depot) (catchAllAccount: LedgerAccount) 
         tx.Commit()
     }
 
-/// Schreibt Zuordnungen eines Depots: neue Papiere legt sie an, ein bekanntes überschreibt Konto und Marke. Ein
-/// angelegtes Konto (`openedAccount`, aus „Neues Konto“) entsteht in derselben Transaktion.
-let saveSecurityAssignments
+/// Schreibt die Zuordnungen neuer Papiere aus dem Depotabruf (reines `INSERT`). Kennt das Depot eine ISIN schon,
+/// scheitert das Schreiben mit einer Ausnahme und keine Zuordnung entsteht: ein bekanntes Papier wird nie überschrieben.
+let insertNewSecurityAssignments
     (Ledger.Depot.DepotId depotId)
-    (openedAccount: LedgerAccount option)
     (assignments: Ledger.Depot.SecurityAssignment list)
     : Async<unit> =
     async {
         use conn = Core.getConnection ()
         conn.Open()
         use tx = conn.BeginTransaction()
-        openedAccount |> Option.iter (insertAccountOn conn tx)
         for a in assignments do
             let (LedgerAccountId accountId) = a.AccountId
             conn.Execute(
                 """INSERT INTO ledger_depot_securities (depot_id, isin, account_id, security_name, is_new)
-                   VALUES (@depot_id, @isin, @account_id, @security_name, @is_new)
-                   ON CONFLICT(depot_id, isin) DO UPDATE SET
-                       account_id = excluded.account_id,
-                       is_new = excluded.is_new""",
+                   VALUES (@depot_id, @isin, @account_id, @security_name, @is_new)""",
                 {| depot_id = depotId.ToString()
                    isin = a.Isin
                    account_id = accountId.ToString()
@@ -3915,5 +3918,36 @@ let saveSecurityAssignments
                 tx
             )
             |> ignore
+        tx.Commit()
+    }
+
+/// Schreibt die Einordnung eines Papiers mit der Marke „neu“: Konto und Marke der Zuordnung, dazu ein angelegtes Konto
+/// (`openedAccount`, aus „Neues Konto“) in derselben Transaktion. Trägt das Papier die Marke nicht (mehr) oder kennt
+/// das Depot es nicht, ändert das `UPDATE` keine Zeile; dann scheitert das Schreiben mit einer Ausnahme, und weder
+/// Zuordnung noch Konto entstehen. So hält die DB fest, dass ein eingeordnetes Papier das Konto nicht wechselt.
+let saveSecurityClassification
+    (Ledger.Depot.DepotId depotId)
+    (openedAccount: LedgerAccount option)
+    (assignment: Ledger.Depot.SecurityAssignment)
+    : Async<unit> =
+    async {
+        let (LedgerAccountId accountId) = assignment.AccountId
+        use conn = Core.getConnection ()
+        conn.Open()
+        use tx = conn.BeginTransaction()
+        openedAccount |> Option.iter (insertAccountOn conn tx)
+        let changed =
+            conn.Execute(
+                """UPDATE ledger_depot_securities
+                   SET account_id = @account_id, is_new = @is_new
+                   WHERE depot_id = @depot_id AND isin = @isin AND is_new = 1""",
+                {| depot_id = depotId.ToString()
+                   isin = assignment.Isin
+                   account_id = accountId.ToString()
+                   is_new = (if assignment.IsNew then 1 else 0) |},
+                tx
+            )
+        if changed <> 1 then
+            invalidOp $"Papier {assignment.Isin} hat im Depot {depotId} keine Marke „neu“; die Einordnung wird nicht geschrieben."
         tx.Commit()
     }
