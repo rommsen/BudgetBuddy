@@ -247,6 +247,13 @@ let contractTests =
             | other -> failtestf "zwei Konten erwartet, war %A" other
         }
 
+        test "Eine leere accountNumber gilt wie eine fehlende" {
+            let body = (contract "accounts-ok.json").Replace("\"accountNumber\": \"0000202051\"", "\"accountNumber\": \"\"")
+            match judgeAccounts 200 body with
+            | Ok [ giro; _ ] -> Expect.equal giro.Kind (BankAccount None) "ohne Nummer"
+            | other -> failtestf "zwei Konten erwartet, war %A" other
+        }
+
         test "Bereitschaft: health ok und 503 ohne Produktnummer werden unterschieden" {
             Expect.equal (judgeHealth 200 (contract "health-ok.json")) (Ok SidecarReady) "bereit"
             Expect.equal (judgeHealth 503 (contract "health-503.json")) (Ok SidecarNotReady) "nicht bereit"

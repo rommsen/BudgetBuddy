@@ -2264,7 +2264,12 @@ export const STATES = [
   // (`MAX_LAYOUT_STATES` 66 von 66): nach „Verbindung testen“ die Kontenwahl mit dem Block „Depots“ (drei Depots, das
   // erste mit Häkchen), der Server lehnt den leeren Namen ab, rot am Feld „Name im Kassenbuch“, kein Toast. Das
   // Formular der Zugangsdaten zeigt weiter `einstellungen-ing-bearbeiten`; der Fehler am Feld Passwort ist unter .NET
-  // geprüft (`SettingsIngCardTests`). Die Regression bleibt: dasselbe `Input.text` mit `State = Error`.
+  // geprüft (`SettingsIngCardTests`). Die Regression bleibt: dasselbe `Input.text` mit `State = Error`, jetzt am Feld
+  // `#ing-depot-name-1234` statt `#ing-pin` (belegt im Review-Lauf zu banking-import-h6qw5: ohne `input-invalid-edge`
+  // bricht der Zustand mit „Rand des abgelehnten Felds …“ ab).
+  // Bug, gefunden mit diesem Zustand (Fix in banking-import-h6qw5): der Platzhalter von `SearchableSelect` stand in
+  // `text-muted/70` und hatte auf der Karte nur 3,16:1 (Invariante 10); seitdem `text-muted` wie
+  // `.input-field::placeholder`.
   {
     name: "einstellungen-ing-fehler",
     route: "/settings",
