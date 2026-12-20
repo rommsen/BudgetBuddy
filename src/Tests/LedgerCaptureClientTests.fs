@@ -756,6 +756,11 @@ let ownAccountTests =
             Expect.isNone layout.AccountsNotice "kein Hinweis"
             let loading = pickerLayout { model with TransferTargets = Loading }
             Expect.isNone loading.AccountsNotice "auch kein Ladehinweis"
+            // Ein Übertragsziel, das vor dem Laden der Kontenliste stehen blieb, ist ohne Abschnitt auch nicht angehakt.
+            let stale = { formOf model with Target = Some (BookAsTransfer (LedgerAccountId haushalt)) }
+            Expect.isNone
+                (Components.Ledger.View.capturePickerProps ignore model stale).CurrentAccount
+                "kein angehaktes Konto ohne Abschnitt"
 
         testCase "ein gewähltes Übertragsziel fällt beim Wechsel auf ein Konto außerhalb des Budgets weg, eine Kategorie nicht" <| fun () ->
             let withTransfer =
@@ -795,6 +800,37 @@ let ownAccountTests =
                 Expect.isNone request.Target "ohne Ziel"
                 Expect.isFalse request.IsOutflow "Einnahme"
             | other -> failtest $"ein Aufruf erwartet: {other}"
+
+        // Bug nach ledger-zhcmq: die Regel „Übertragsziel fällt auf einem Konto außerhalb weg“ stand nur in
+        // `ChooseCaptureAccount`. Kam das vorbelegte Konto erst spät (Sicht „Übertragsziele“ lud noch) und stand es
+        // außerhalb des Budgets, blieb ein in der Zwischenzeit gewähltes Übertragsziel stehen; der Server lehnt das ab.
+        // GIVEN Filter auf Depot Direkt (außerhalb), die Sicht lädt noch, WHEN ein Ziel gewählt wird und die Sicht dann
+        // ankommt, THEN ist das Konto Depot Direkt und ein Übertragsziel leer, eine Kategorie bleibt.
+        testCase "kommt das vorbelegte Konto außerhalb des Budgets spät an, fällt ein gewähltes Übertragsziel weg, eine Kategorie nicht" <| fun () ->
+            let loaded = (ownModel None).TransferTargets |> RemoteData.toOption |> Option.defaultValue []
+            let openedWhileLoading =
+                { ownModel (Some (OneAccount depot)) with TransferTargets = Loading }
+                |> step OpenCapture
+                |> step (CaptureDefaultsLoaded (Ok defaults))
+            Expect.isNone (formOf openedWhileLoading).AccountId "noch kein Konto, solange die Sicht lädt"
+            let arrive (target: LedgerBookingTarget) =
+                openedWhileLoading
+                |> step (ChooseCaptureTarget (Some target))
+                |> step (TransferTargetsLoaded (Ok loaded))
+            let transfer = arrive (BookAsTransfer (LedgerAccountId haushalt))
+            Expect.equal (formOf transfer).AccountId (Some depot) "vorbelegtes Konto aus dem Filter"
+            Expect.isNone (formOf transfer).Target "Übertragsziel leer"
+            let category = arrive (BookOnCategory food)
+            Expect.equal (formOf category).Target (Some (BookOnCategory food)) "Kategorie bleibt"
+            // Gegenstück: ein vorbelegtes Konto im Budget behält das Übertragsziel.
+            let inBudget =
+                { ownModel (Some (OneAccount bar)) with TransferTargets = Loading }
+                |> step OpenCapture
+                |> step (CaptureDefaultsLoaded (Ok defaults))
+                |> step (ChooseCaptureTarget (Some (BookAsTransfer (LedgerAccountId haushalt))))
+                |> step (TransferTargetsLoaded (Ok loaded))
+            Expect.equal (formOf inBudget).AccountId (Some bar) "Bar"
+            Expect.equal (formOf inBudget).Target (Some (BookAsTransfer (LedgerAccountId haushalt))) "im Budget bleibt das Ziel"
     ]
 
 /// „Neue Buchung“ auf der Übersicht (ledger-s1weh): ab 1024 px ein Dialog in der Mitte, darunter das Sheet. Esc im

@@ -1532,7 +1532,12 @@ let private withCaptureDefaultAccount (model: Model) : Model =
         match capture.Defaults with
         | Success defaults ->
             let form =
-                Capture.withDefaultAccount defaults capture.FilterAccount (captureAccountIds model defaults) capture.Form
+                Capture.withDefaultAccount
+                    (accountOnBudget model.Accounts)
+                    defaults
+                    capture.FilterAccount
+                    (captureAccountIds model defaults)
+                    capture.Form
             { model with Capture = Some { capture with Form = form } }
         | _ -> model
     | None -> model
@@ -3938,7 +3943,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // baute sie das Formular neu und leerte die Eingaben.
         | Some capture, _ when RemoteData.isSuccess capture.Defaults -> model, Cmd.none, NoOp
         | Some capture, Ok defaults ->
-            let form = Capture.formFromDefaults defaults capture.FilterAccount (captureAccountIds model defaults)
+            let form = Capture.formFromDefaults (accountOnBudget model.Accounts) defaults capture.FilterAccount (captureAccountIds model defaults)
             { model with Capture = Some { capture with Defaults = Success defaults; Form = form } }, Cmd.none, NoOp
         | Some capture, Error message ->
             { model with Capture = Some { capture with Defaults = Failure message } }, Cmd.none, NoOp
@@ -4013,16 +4018,12 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | ChooseCaptureAccount accountId ->
         match model.Capture with
         | Some capture ->
-            let onBudget =
-                match model.Accounts with
-                | Success view -> view.Accounts |> List.tryFind (fun a -> a.Id = accountId) |> Option.forall (fun a -> a.OnBudget)
-                | _ -> true
             { model with
                 Capture =
                     Some
                         { capture with
                             Picker = None
-                            Form = Capture.withAccount onBudget accountId capture.Form
+                            Form = Capture.withAccount (accountOnBudget model.Accounts) accountId capture.Form
                             AccountError = None } },
             Cmd.none,
             NoOp

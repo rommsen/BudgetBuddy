@@ -4417,16 +4417,17 @@ let capturePickerMsg (choice: CategoryPicker.PickerChoice) : Msg option =
 /// gewählte Konto außerhalb des Budgets, fehlt der Abschnitt „Übertrag auf Konto“ ganz, auch sein Ladehinweis: der
 /// Server lehnt jeden Übertrag mit einem Konto außerhalb ab (`transferAccountNotBudgetText`, ledger-zhcmq).
 let capturePickerProps (dispatch: Msg -> unit) (model: Model) (form: Capture.CaptureForm) : CategoryPicker.CategoryPickerProps =
-    let account = captureAccountOf model form
-    let offersTransfer = account |> Option.forall (fun a -> a.OnBudget)
+    let offersTransfer = form.AccountId |> Option.forall (State.accountOnBudget model.Accounts)
     { basePickerProps dispatch model with
         Current = (match form.Target with Some (BookOnCategory id) -> Some id | _ -> None)
         Accounts =
             if offersTransfer then
-                transferTargetsExcluding (account |> Option.map (fun a -> LedgerAccountId a.Id)) model
-                |> List.map pickerAccountOfTarget
+                transferTargetsExcluding (form.AccountId |> Option.map LedgerAccountId) model |> List.map pickerAccountOfTarget
             else []
-        CurrentAccount = (match form.Target with Some (BookAsTransfer a) -> Some a | _ -> None)
+        CurrentAccount =
+            match form.Target with
+            | Some (BookAsTransfer a) when offersTransfer -> Some a
+            | _ -> None
         AccountsLoad = if offersTransfer then transferTargetsLoadState model.TransferTargets else CategoryPicker.PickerReady
         OnSelect = fun choice -> capturePickerMsg choice |> Option.iter dispatch
         OnClose = fun () -> dispatch CloseCapturePicker }
