@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 17:03 -- Capture / Captured: infrastructure-h9xj7 - "readme-delta-check findet Bezeichner, die der Code-Diff löscht, in allen READMEs: Prüfung 9 mit --removed-from <ref>"
+
+**Type:** Capture
+**BC:** infrastructure
+**Filed to:** backlog
+**Summary:** Gate sucht im Code gelöschte Bezeichner in allen READMEs (learn nach ledger-fb961)
+
+---
+
 ## 2026-12-20 17:01 -- Work session ended
 
 **Type:** Work / Session end
