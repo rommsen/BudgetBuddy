@@ -51,3 +51,12 @@ Der Rückbau ändert kein Verhalten außer dem Wegfall von YNAB-Wörtern und tot
 - ynab-sync: In `YnabClient.fs` haben keinen Aufrufer außerhalb von YnabClient mehr (nur Tests): `updateReviewMark(Batch)`, `updateCategory(Batch)`, `updateFlag(Batch)`, `updateMemo`, `updatePayee`, `updateAmount`, `updateSplits`, `updateTransfer`, `createReplacement`, `buildReplacementBody`, `deleteTransaction`, `createTransactionOn`, `isTrackingAccount`, `transferPayeesWith`, `SplitReplacement`, `TransferAccount`, `replacementRejectedByYnab`. Fallen mit ynab-sync-h9s8f.
 - Review-Lauf ledger-cmd1j (review-tests): Der Strukturwächter „keine Datei unter src/Server/Ledger referenziert den YNAB-Client“ (`StructureGuardTests.fs`, Rückbau-Wächter, von ledger-cmd1j verlangt) fällt hier mit `YnabClient`; danach übernimmt der Compiler. Die Listen „YnabClient … (Fake-Handler)“ in elf Testdateien (etwa `LedgerAmountTests.fs` `sendAmount`/`buildAmountBody`, `LedgerSplitWriteTests.fs` `sendSplits`/`sendDeleteTransaction`/`buildReplacementBody`, Memo, Payee, Flag, Prüfvermerk, Übertrag) testen YnabClient-Funktionen ohne Aufrufer; sie fallen mit.
 - Review-Lauf ledger-cmd1j (review-frontend): `confirmEntryIsNew: Guid -> Async<Result<PushToYnabWriteBack, string>>` liefert immer `WrittenInBbOnly`; beim Schnitt am Vertrag auf `Result<unit, string>` verengen, ebenso die übrigen `…WriteBack`-Ergebnistypen (Kann-Sammlung ledger).
+
+## CLAUDE.md-Diff (von Roman freigegeben am 2026-12-20)
+Wendet der Conductor bei der Integration an; der Worker ändert CLAUDE.md nicht.
+- Zeile 4: „YNAB bleibt Projektion und Fallback, solange BB eine Fähigkeit noch nicht hat.“ → „YNAB ist seit ADR 0119 (Dezember 2026) ausgebaut; gespeicherte YNAB-Ereignisse bleiben lesbar.“
+- Kassenbuch: „Der **Spiegel** zieht YNABs Zustand nach.“ → „Bis Dezember 2026 zog ein Spiegel YNABs Zustand nach und BB pushte seine Entscheidungen zu YNAB; beides ist entfernt (ADR 0119).“; der Bullet **BB entscheidet, YNAB wird nachgezogen** entfällt.
+- **Lena fragen**: „setzt in YNAB ein Flag“ → „setzt an der Buchung ein Flag“.
+- „Live-Dienste (YNAB, Comdirect)“ → „Live-Dienste (Comdirect, ING)“.
+- Laufzeitfallen: die zwei Zeilen „Beträge sind im Modell `Money` (decimal), an der YNAB-Grenze Milliunits … verwirft YNAB die Buchung still.“ → „Beträge sind im Modell `Money` (decimal), in SQLite Milliunits (`int64`).“
+- README-Deltas, Prüfung 8: „(etwa ein Satz über den Weg mit YNAB-Ziel)“ → „(etwa ein Satz über einen stillgelegten Weg)“.
