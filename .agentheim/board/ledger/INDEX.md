@@ -10,14 +10,15 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 9
-- **Todo:** 0
+- **Backlog:** 8
+- **Todo:** 1
 - **Doing:** 0
 - **Done:** 207
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **ledger-zhcmq** — "Kontenwahl zeigt offene BB-eigene Konten: die Sicht „Übertragsziele“ nimmt die im Budget hinter den gespiegelten nach Name auf (Detail-Picker, Split-Editor, „Neue Buchung“), die Konto-Auswahl von „Neue Buchung“ alle offenen, auch außerhalb des Budgets" (feature) — `todo/ledger-zhcmq-kontenwahl-zeigt-bb-eigene-konten.md`
 <!-- todo-list:end -->
 
 ### Doing
@@ -72,7 +73,6 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
-- **ledger-zhcmq** — "Kontenwahl für Überträge zeigt offene BB-eigene Konten im Budget: neue Lesesicht aus den Kassenbuch-Konten für Detail-Picker, Split-Editor und Neue Buchung, gespiegelte Konten in unveränderter Reihenfolge" (feature) — `backlog/ledger-zhcmq-kontenwahl-zeigt-bb-eigene-konten.md`
 - **ledger-xk67j** — "Vermögen gesamt und Verlauf: Summe aller Konten getrennt nach im Budget und außerhalb, Verlauf je Monatsende aus Kontoständen und Depotbeständen" (feature) — `backlog/ledger-xk67j-vermoegen-gesamt-und-verlauf.md`
 - **ledger-qj7tk** — "Depot-Ansicht im Kassenbuch: Positionen eines Wertpapierkontos mit Stückzahl, Kurs und Kurszeitpunkt, Wert, Einstand, Gewinn oder Verlust, Marke „neu“ und Position umhängen" (feature) — `backlog/ledger-qj7tk-depot-ansicht-mit-positionen.md`
 - **ledger-tfcyr** — "Geldmarkt-ETF und Direkt-Depot glattziehen: Einstand vom Extra-Konto übertragen, Anfangsbuchung des Direkt-Depots, erste Bewertung, danach stimmt der Bankvergleich aller drei Konten" (chore) — `backlog/ledger-tfcyr-geldmarkt-etf-und-direkt-depot-glattziehen.md`

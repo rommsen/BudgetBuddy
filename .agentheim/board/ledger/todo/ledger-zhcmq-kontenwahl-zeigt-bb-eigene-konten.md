@@ -1,7 +1,7 @@
 ---
 id: ledger-zhcmq
 title: "Kontenwahl zeigt offene BB-eigene Konten: die Sicht „Übertragsziele“ nimmt die im Budget hinter den gespiegelten nach Name auf (Detail-Picker, Split-Editor, „Neue Buchung“), die Konto-Auswahl von „Neue Buchung“ alle offenen, auch außerhalb des Budgets"
-status: backlog
+status: todo
 type: feature
 context: ledger
 created: 2026-12-19
