@@ -199,11 +199,17 @@ let private rows : Row list = [
             (settings.testIngConnection () |> run)
             (Error (SettingsError.IngConnectionFailed "ING-Abruf auf diesem Server nicht eingerichtet."))
             "nicht eingerichtet" }
-    { Endpoint = "SettingsApi.saveIngImportAccounts"; Case = "Konten ohne Verbindungstest werden abgelehnt"
+    // banking-import-h6qw5: Depots in derselben Eingabe. Ohne Verbindungstest kennt der Server kein Depot; die Ablehnungen
+    // von Konten und Depots kommen gesammelt.
+    { Endpoint = "SettingsApi.saveIngImportAccounts"; Case = "Konten und Depots ohne Verbindungstest werden zusammen abgelehnt (unbekannter Schlüssel, Höchstzahl)"
       Run = fun () ->
-        match settings.saveIngImportAccounts [ { Iban = "DE02120300000000202051"; YnabAccountId = "kein-konto"; StartDate = None } ] |> run with
+        let depots = [ for key in [ "0001"; "0002"; "0003"; "0004" ] -> { ChoiceKey = key; ChoiceName = "" } ]
+        let accounts = [ { Iban = "DE02120300000000202051"; YnabAccountId = "kein-konto"; StartDate = None } ]
+        match settings.saveIngImportAccounts { ImportAccounts = accounts; ImportDepots = depots } |> run with
         | Error (SettingsError.IngSettingsInvalid errors) ->
             Expect.contains errors "Konto 1: der Stichtag fehlt." "Stichtag"
+            Expect.contains errors "Höchstens 3 Depots, gewählt sind 4." "Höchstzahl"
+            Expect.contains errors "Depot …0001: das Depot steht nicht in der Kontenliste der ING. Erst „Verbindung testen“, dann wählen." "unbekannt"
         | other -> failtestf "Ablehnung erwartet: %A" other }
 
     // ---------------- BookingSettingsApi (ynab-sync-km6rx) ----------------

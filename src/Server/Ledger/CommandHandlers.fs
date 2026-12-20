@@ -2575,7 +2575,8 @@ let recordBankBalance (accountId: LedgerAccountId) (balance: BankBalance) : Asyn
 
 /// „Depot einrichten“: legt Depot und Auffangkonto (BB-eigenes Wertpapierkonto außerhalb des Budgets, Name des Depots)
 /// an, ohne Buchung. Abgelehnt mit allen Fehlern: leere Depotnummer oder leerer Name, dieselbe Depotnummer derselben
-/// Bank ein zweites Mal, Name unter den Konten vergeben. Ohne Aufrufer in der Produktion bis banking-import-h6qw5.
+/// Bank ein zweites Mal, Name unter den Konten vergeben. Aufrufer: „Konten speichern“ der Karte ING für ein gewähltes
+/// Depot ohne Konto (`IngSettings.saveIngImportAccountsWith`, banking-import-h6qw5).
 let setUpDepot (request: Ledger.Depot.DepotSetUpRequest) : Async<Result<Ledger.Depot.Depot, string list>> =
     match Server.Validation.validateDepotSetUp request with
     | Error errors -> async { return Error errors }

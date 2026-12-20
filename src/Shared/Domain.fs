@@ -661,6 +661,50 @@ type IngBankAccount = {
     StatementsAllowed: bool
 }
 
+/// Höchstens drei Depots der ING (banking-import-h6qw5), so viele hat die Kontenliste heute.
+let ingMaxDepots = 3
+
+/// Anfang einer Meldung der Validierung zu einem gewählten Depot: „Depot …1234: “ mit den letzten vier Ziffern der
+/// Depotnummer. Die Karte ING stellt die Meldung ans Depot (Feld „Name im Kassenbuch“).
+let ingDepotErrorPrefix (key: string) : string = $"Depot …{key}: "
+
+/// Ein Depot aus der Kontenliste der ING im Verbindungstest (banking-import-h6qw5, ADR 0117 Punkt 2). Ohne Depotnummer
+/// und ohne IBAN (die IBAN enthält die Depotnummer): `Key` sind die letzten vier Ziffern der Depotnummer, Schlüssel zum
+/// Speichern und Anzeige „…1234“. `Product` ist der Produktname aus der Kontenliste. `LedgerAccountName`: der Name des
+/// Kontos im Kassenbuch, falls das Depot dort schon eingerichtet ist.
+type IngDepotOffer = {
+    Key: string
+    Product: string
+    LedgerAccountName: string option
+}
+
+/// Antwort des Verbindungstests ING: die Konten ohne die Depots und die Depots als Sicht ohne Nummer.
+type IngConnectionTest = {
+    BankAccounts: IngBankAccount list
+    OfferedDepots: IngDepotOffer list
+}
+
+/// Die Wahl eines Depots beim Speichern: Schlüssel (letzte vier Ziffern der Depotnummer) und der Name des neuen Kontos
+/// im Kassenbuch. Den Namen braucht nur ein Depot, das noch kein Konto hat.
+type IngDepotChoice = {
+    ChoiceKey: string
+    ChoiceName: string
+}
+
+/// Eingabe von „Konten speichern“ der Karte ING: Importkonten und Depots in einem Aufruf.
+type IngImportSelection = {
+    ImportAccounts: IngImportAccountChoice list
+    ImportDepots: IngDepotChoice list
+}
+
+/// Ein gewähltes Depot in der Sicht der Einstellungen, ohne Depotnummer: der Produktname aus der Kontenliste („Depot“,
+/// wenn sie das Depot nicht mehr nennt), die letzten vier Ziffern und der Name des Kontos im Kassenbuch.
+type IngChosenDepot = {
+    DepotLabel: string
+    DepotKey: string
+    DepotAccountName: string
+}
+
 /// Art einer Anmeldeablehnung der ING (ADR 0102 Punkt 6, Nachtrag 2026-11-22).
 type IngLoginRejectionKind =
     /// Code 9942: Passwort falsch. Nur „Zugangsdaten speichern“ hebt die Sperre auf.
@@ -710,6 +754,8 @@ type IngSettingsView = {
     LoginBlock: IngLoginBlock option
     /// Falsch, wenn der Server keinen FinTS-Dienst kennt (`FINTS_SIDECAR_URL` fehlt). Dann ist die ING abgeschaltet.
     SidecarConfigured: bool
+    /// Die gewählten Depots (banking-import-h6qw5), für die BB beim Abrufen den Bestand holen soll.
+    Depots: IngChosenDepot list
 }
 
 /// Einstellungen samt Secrets. Bleibt auf dem Server, an den Client geht `AppSettingsView`.

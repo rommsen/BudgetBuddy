@@ -1133,7 +1133,7 @@ let productIdGuardTests =
 
 /// Die Ports des Servers, als ganzer Record. String-Literale stehen nach `lex` als Platzhalter da.
 let private ingLivePortsPattern =
-    @"\blivePorts\s*\(\)\s*:\s*IngSettingsPorts\s*=\s*\{\s*GetSetting\s*=\s*Persistence\.Settings\.getSetting\s+SetSetting\s*=\s*Persistence\.Settings\.setSetting\s+DeleteSetting\s*=\s*Persistence\.Settings\.deleteSetting\s+Sidecar\s*=\s*liveEndpoint\s*\(\)\s+HasEncryptionKey\s*=\s*Persistence\.Encryption\.hasConfiguredKey\s+Environment\.GetEnvironmentVariable\s+MirroredYnabAccounts\s*=\s*liveMirroredYnabAccounts\s+Log\s*=\s*eprintfn\s+\u0001\d+\u0002\s+Now\s*=\s*fun\s*\(\)\s*->\s*DateTime\.UtcNow\s+LoginGate\s*=\s*liveLoginGate\s*\}"
+    @"\blivePorts\s*\(\)\s*:\s*IngSettingsPorts\s*=\s*\{\s*GetSetting\s*=\s*Persistence\.Settings\.getSetting\s+SetSetting\s*=\s*Persistence\.Settings\.setSetting\s+DeleteSetting\s*=\s*Persistence\.Settings\.deleteSetting\s+Sidecar\s*=\s*liveEndpoint\s*\(\)\s+HasEncryptionKey\s*=\s*Persistence\.Encryption\.hasConfiguredKey\s+Environment\.GetEnvironmentVariable\s+MirroredYnabAccounts\s*=\s*liveMirroredYnabAccounts\s+LoadDepots\s*=\s*Ledger\.Persistence\.loadDepots\s+LoadLedgerAccounts\s*=\s*Ledger\.Persistence\.loadAccounts\s+SetUpDepot\s*=\s*Ledger\.CommandHandlers\.setUpDepot\s+Log\s*=\s*eprintfn\s+\u0001\d+\u0002\s+Now\s*=\s*fun\s*\(\)\s*->\s*DateTime\.UtcNow\s+LoginGate\s*=\s*liveLoginGate\s*\}"
 
 /// Der Live-Port des Kassenbuchs hinter `MirroredYnabAccounts` (getestet ist `mirroredYnabAccountsWith`).
 let private ingLiveMirroredPattern =
@@ -1171,6 +1171,9 @@ let ingWiringGuardTests =
                     "    Sidecar = liveEndpoint ()"
                     "    HasEncryptionKey = Persistence.Encryption.hasConfiguredKey Environment.GetEnvironmentVariable"
                     "    MirroredYnabAccounts = liveMirroredYnabAccounts"
+                    "    LoadDepots = Ledger.Persistence.loadDepots"
+                    "    LoadLedgerAccounts = Ledger.Persistence.loadAccounts"
+                    "    SetUpDepot = Ledger.CommandHandlers.setUpDepot"
                     "    Log = eprintfn \"%s\""
                     "    Now = fun () -> DateTime.UtcNow"
                     "    LoginGate = liveLoginGate"
@@ -1197,6 +1200,10 @@ let ingWiringGuardTests =
                   "Log = eprintfn \"%s\"", "Log = ignore", "Ablehnung nicht im Log"
                   "Now = fun () -> DateTime.UtcNow", "Now = fun () -> DateTime.MinValue", "feste Uhr"
                   "LoginGate = liveLoginGate", "LoginGate = IngLoginGate()", "ein Gate je Aufruf sperrt nichts"
+                  // banking-import-h6qw5: Depots aus dem Kassenbuch und „Depot einrichten“.
+                  "LoadDepots = Ledger.Persistence.loadDepots", "LoadDepots = (fun () -> async.Return [])", "kein Depot gilt als eingerichtet"
+                  "LoadLedgerAccounts = Ledger.Persistence.loadAccounts", "LoadLedgerAccounts = (fun () -> async.Return [])", "kein Name gilt als vergeben"
+                  "SetUpDepot = Ledger.CommandHandlers.setUpDepot", "SetUpDepot = (fun _ -> async.Return (Error []))", "richtet nie ein Depot ein"
                   "mirroredYnabAccountsWith Ledger.Persistence.findAccountByYnabAccountId", "mirroredYnabAccountsWith (fun _ -> async.Return None)", "kein Konto gilt als gespiegelt" ] do
                 Expect.isNonEmpty (findMissingIngWirings (ports.Replace(original, replacement)) api) label
             for original, replacement, label in

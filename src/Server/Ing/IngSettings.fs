@@ -21,8 +21,12 @@ let pinSettingKey = "ing_fints_pin"
 let importAccountsSettingKey = "ing_import_accounts"
 /// Sperre nach Anmeldeablehnung als JSON `{ kind, codes, rejectedAt }`. Fehlt der Schlüssel, ist nichts gesperrt.
 let loginBlockSettingKey = "ing_login_block"
-/// Die zuletzt gelieferte Kontenliste der ING. Gegen sie prüft `saveIngImportAccounts` die gewählten IBANs.
+/// Die zuletzt gelieferte Kontenliste der ING, mit Depotnummer und Depot-Kennzeichen (banking-import-h6qw5). Gegen sie
+/// prüft `saveIngImportAccounts` die gewählten IBANs und löst die Schlüssel der Depots auf.
 let knownAccountsSettingKey = "ing_known_accounts"
+/// Die gewählten Depots der ING als JSON-Liste der Kassenbuch-Depot-Ids (banking-import-h6qw5). Die Depotnummer steht
+/// in `ledger_depots`. Fehlt der Schlüssel, ist kein Depot gewählt.
+let depotsSettingKey = "ing_depots"
 
 // ============================================
 // JSON der gespeicherten Werte
@@ -99,22 +103,98 @@ let private loginBlockDecoder : Decoder<IngLoginBlock> =
           Codes = get.Required.Field "codes" (Decode.list Decode.string)
           RejectedAt = get.Required.Field "rejectedAt" Decode.datetimeUtc })
 
-let encodeKnownAccounts (accounts: IngBankAccount list) : string =
+let encodeKnownAccounts (accounts: IngListedAccount list) : string =
     accounts
-    |> List.map (fun account ->
+    |> List.map (fun listed ->
         Encode.object [
-            "iban", Encode.string account.Iban
-            "productName", Encode.string account.ProductName
-            "statementsAllowed", Encode.bool account.StatementsAllowed ])
+            "iban", Encode.string listed.Account.Iban
+            "productName", Encode.string listed.Account.ProductName
+            "statementsAllowed", Encode.bool listed.Account.StatementsAllowed
+            "accountNumber", Encode.option Encode.string listed.AccountNumber
+            "depot", Encode.bool listed.IsDepot ])
     |> Encode.list
     |> Encode.toString 0
 
-let private knownAccountsDecoder : Decoder<IngBankAccount list> =
+/// Vor banking-import-h6qw5 gespeichert ohne `accountNumber` und `depot`: die Liste bleibt lesbar, ohne Depots.
+let private knownAccountsDecoder : Decoder<IngListedAccount list> =
     Decode.list (
         Decode.object (fun get ->
-            { Iban = get.Required.Field "iban" Decode.string
-              ProductName = get.Required.Field "productName" Decode.string
-              StatementsAllowed = get.Required.Field "statementsAllowed" Decode.bool }))
+            { Account =
+                { Iban = get.Required.Field "iban" Decode.string
+                  ProductName = get.Required.Field "productName" Decode.string
+                  StatementsAllowed = get.Required.Field "statementsAllowed" Decode.bool }
+              AccountNumber = get.Optional.Field "accountNumber" Decode.string
+              IsDepot = get.Optional.Field "depot" Decode.bool |> Option.defaultValue false }))
+
+/// Liest die gespeicherte Kontenliste der ING; fehlt sie oder ist sie unlesbar, `None`. Für Tests der alten Form.
+let decodeKnownAccounts (text: string) : IngListedAccount list option =
+    match Decode.fromString knownAccountsDecoder text with
+    | Ok accounts -> Some accounts
+    | Error _ -> None
+
+let encodeChosenDepots (depots: Ledger.Depot.DepotId list) : string =
+    depots |> List.map (fun (Ledger.Depot.DepotId id) -> Encode.guid id) |> Encode.list |> Encode.toString 0
+
+let private chosenDepotsDecoder : Decoder<Ledger.Depot.DepotId list> =
+    Decode.list (Decode.guid |> Decode.map Ledger.Depot.DepotId)
+
+/// Die Depots der Kontenliste mit Depotnummer, für die Prüfung beim Speichern. Ein Depot ohne Nummer ist nicht wählbar.
+let listedDepotsOf (accounts: IngListedAccount list) : Server.Validation.IngListedDepot list =
+    accounts
+    |> List.choose (fun listed ->
+        match listed.IsDepot, listed.AccountNumber with
+        | true, Some number -> Some { Server.Validation.ListedNumber = number; Server.Validation.ListedProduct = listed.Account.ProductName }
+        | _ -> None)
+
+/// Das Depot des Kassenbuchs zur ING-Depotnummer, falls es eingerichtet ist.
+let private ledgerDepotFor (depots: Ledger.Depot.Depot list) (number: string) : Ledger.Depot.Depot option =
+    let wanted = Ledger.Depot.normalizeDepotNumber number
+    depots |> List.tryFind (fun d -> d.Bank = Ledger.Depot.IngBank && d.DepotNumber = wanted)
+
+/// Der Name des Kontos eines Depots im Kassenbuch: das Auffangkonto, ohne es der Name des Depots.
+let private depotAccountName (accounts: Ledger.Domain.LedgerAccount list) (depot: Ledger.Depot.Depot) : string =
+    accounts
+    |> List.tryFind (fun a -> a.Id = depot.CatchAllAccountId)
+    |> Option.map (fun a -> a.Name)
+    |> Option.defaultValue depot.Name
+
+/// Die Antwort des Verbindungstests an den Client: die Konten ohne die Depots, die Depots als Sicht ohne Depotnummer und
+/// IBAN (letzte vier Ziffern, Produktname, Name des Kontos im Kassenbuch, falls eingerichtet). Rein.
+let connectionTestOf
+    (listed: IngListedAccount list)
+    (depots: Ledger.Depot.Depot list)
+    (accounts: Ledger.Domain.LedgerAccount list)
+    : IngConnectionTest =
+    { BankAccounts = listed |> List.filter (fun l -> not l.IsDepot) |> List.map (fun l -> l.Account)
+      OfferedDepots =
+        listedDepotsOf listed
+        |> List.map (fun depot ->
+            ({ Key = Server.Validation.ingDepotKeyOf depot.ListedNumber
+               Product = depot.ListedProduct
+               LedgerAccountName = ledgerDepotFor depots depot.ListedNumber |> Option.map (depotAccountName accounts) }
+             : IngDepotOffer)) }
+
+/// Die gewählten Depots für die Sicht der Einstellungen, ohne Depotnummer: Produktname aus der Kontenliste („Depot“
+/// ohne Eintrag dort), letzte vier Ziffern, Name des Kontos. Eine Id, die das Kassenbuch nicht mehr kennt, fällt weg.
+/// Rein.
+let chosenDepotsOf
+    (chosen: Ledger.Depot.DepotId list)
+    (listed: IngListedAccount list)
+    (depots: Ledger.Depot.Depot list)
+    (accounts: Ledger.Domain.LedgerAccount list)
+    : IngChosenDepot list =
+    let listedDepots = listedDepotsOf listed
+    chosen
+    |> List.choose (fun id -> depots |> List.tryFind (fun d -> d.Id = id))
+    |> List.map (fun depot ->
+        let label =
+            listedDepots
+            |> List.tryFind (fun l -> Ledger.Depot.normalizeDepotNumber l.ListedNumber = depot.DepotNumber)
+            |> Option.map (fun l -> l.ListedProduct)
+            |> Option.defaultValue "Depot"
+        { DepotLabel = label
+          DepotKey = Server.Validation.ingDepotKeyOf depot.DepotNumber
+          DepotAccountName = depotAccountName accounts depot })
 
 // ============================================
 // Ports
@@ -130,6 +210,12 @@ type IngSettingsPorts = {
     HasEncryptionKey: bool
     /// Die YNAB-Konten unter den genannten, die ein gespiegeltes Kassenbuch-Konto haben.
     MirroredYnabAccounts: Guid list -> Async<Set<Guid>>
+    /// Die Depots des Kassenbuchs (banking-import-h6qw5).
+    LoadDepots: unit -> Async<Ledger.Depot.Depot list>
+    /// Alle Konten des Kassenbuchs, auch geschlossene: Name eines Depot-Kontos und die Regel „Name vergeben“.
+    LoadLedgerAccounts: unit -> Async<Ledger.Domain.LedgerAccount list>
+    /// „Depot einrichten“ im Kassenbuch.
+    SetUpDepot: Ledger.Depot.DepotSetUpRequest -> Async<Result<Ledger.Depot.Depot, string list>>
     /// Server-Log. Zeilen tragen nie Kennung, PIN, IBAN oder Produktnummer.
     Log: string -> unit
     Now: unit -> DateTime
@@ -196,13 +282,33 @@ let loadIngSettings (log: string -> unit) (getSetting: string -> Async<string op
               LoginBlock = block }
     }
 
-/// Die Sicht für den Client: nur ob Kennung und PIN gesetzt sind.
-let toIngSettingsView (sidecarConfigured: bool) (settings: IngSettings) : IngSettingsView =
+/// Die gewählten Depots für die Sicht der Einstellungen (`chosenDepotsOf`). Ohne gewähltes Depot fragt sie das
+/// Kassenbuch nicht. Unlesbare Werte meldet `log` ohne Inhalt.
+let readChosenDepotsWith
+    (log: string -> unit)
+    (getSetting: string -> Async<string option>)
+    (loadDepots: unit -> Async<Ledger.Depot.Depot list>)
+    (loadAccounts: unit -> Async<Ledger.Domain.LedgerAccount list>)
+    : Async<IngChosenDepot list> =
+    async {
+        match! readJsonWith log getSetting depotsSettingKey chosenDepotsDecoder with
+        | None
+        | Some [] -> return []
+        | Some chosen ->
+            let! listed = readJsonWith log getSetting knownAccountsSettingKey knownAccountsDecoder
+            let! depots = loadDepots ()
+            let! accounts = loadAccounts ()
+            return chosenDepotsOf chosen (listed |> Option.defaultValue []) depots accounts
+    }
+
+/// Die Sicht für den Client: nur ob Kennung und PIN gesetzt sind, dazu die gewählten Depots ohne Depotnummer.
+let toIngSettingsView (sidecarConfigured: bool) (depots: IngChosenDepot list) (settings: IngSettings) : IngSettingsView =
     { HasUser = settings.UserId.IsSome
       HasPin = settings.Pin.IsSome
       Accounts = settings.Accounts
       LoginBlock = settings.LoginBlock
-      SidecarConfigured = sidecarConfigured }
+      SidecarConfigured = sidecarConfigured
+      Depots = depots }
 
 /// Fester Satz für den Client, wenn Lesen oder Schreiben der Einstellungen scheitert. Die Ausnahme steht im
 /// Server-Log, nie in der Antwort.
@@ -300,7 +406,7 @@ let liftLoginBlockWith (ports: IngSettingsPorts) (access: string) : Async<unit> 
     }
 
 /// Ein Anmeldeversuch hinter dem Gate: Sperre prüfen, Zugangsdaten lesen, anrufen, Ergebnis festhalten.
-let private attemptConnection (ports: IngSettingsPorts) (access: string) (endpoint: SidecarEndpoint) : Async<SettingsResult<IngBankAccount list>> =
+let private attemptConnection (ports: IngSettingsPorts) (access: string) (endpoint: SidecarEndpoint) : Async<SettingsResult<IngConnectionTest>> =
     async {
         match! loginBlockBehindGateWith ports access with
         | Some ({ Kind = IngWrongPassword } as block) -> return Error (SettingsError.IngLoginRejected block)
@@ -314,7 +420,11 @@ let private attemptConnection (ports: IngSettingsPorts) (access: string) (endpoi
                 | Ok accounts ->
                     do! liftLoginBlockWith ports access
                     do! ports.SetSetting knownAccountsSettingKey (encodeKnownAccounts accounts) false
-                    return Ok accounts
+                    // Das Kassenbuch nur fragen, wenn die Kontenliste ein Depot nennt.
+                    let hasDepots = not (listedDepotsOf accounts).IsEmpty
+                    let! depots = if hasDepots then ports.LoadDepots () else async.Return []
+                    let! ledgerAccounts = if hasDepots then ports.LoadLedgerAccounts () else async.Return []
+                    return Ok (connectionTestOf accounts depots ledgerAccounts)
                 | Error (LoginRejectedAtDialog codes) ->
                     // Die Ablehnung geht an die Seite, auch wenn die Sperre nicht gespeichert werden kann.
                     let! block = recordLoginRejectionWith ports access "/v1/accounts" codes
@@ -330,7 +440,8 @@ let private attemptConnection (ports: IngSettingsPorts) (access: string) (endpoi
 /// - Läuft für denselben Zugang schon ein Versuch, kein Aufruf (`IngLoginGate`).
 /// - Eine 9942-Sperre verhindert den Aufruf, bis neue Zugangsdaten gespeichert sind, auch eine nur im Gate gemerkte.
 /// - Erfolg hebt jede Sperre auf und merkt sich die Kontenliste; eine Ablehnung setzt die Sperre.
-let testIngConnectionWith (ports: IngSettingsPorts) : Async<SettingsResult<IngBankAccount list>> =
+/// - An den Client gehen die Konten und getrennt davon die Depots ohne Depotnummer und IBAN (`connectionTestOf`).
+let testIngConnectionWith (ports: IngSettingsPorts) : Async<SettingsResult<IngConnectionTest>> =
     async {
         match ports.Sidecar with
         | None -> return Error (IngConnectionFailed sidecarNotConfiguredText)
@@ -346,28 +457,65 @@ let testIngConnectionWith (ports: IngSettingsPorts) : Async<SettingsResult<IngBa
 // Importkonten speichern
 // ============================================
 
-/// Speichert die Importkonten nach der Prüfung gegen die zuletzt gelieferte Kontenliste, das Comdirect-Importkonto
-/// und die gespiegelten Kassenbuch-Konten (alle Fehler gesammelt). Das Kassenbuch wird höchstens nach
+/// Speichert Importkonten und Depots nach der Prüfung gegen die zuletzt gelieferte Kontenliste, das
+/// Comdirect-Importkonto, die gespiegelten Kassenbuch-Konten und die Depots und Konten des Kassenbuchs (alle Fehler
+/// gesammelt, `validateIngImportAccounts` und `validateIngDepots`). Das Kassenbuch wird höchstens nach
 /// `ingMaxImportAccounts` Konten gefragt; mehr Konten lehnt die Validierung ab.
+/// Erst wenn alles gültig ist, wird geschrieben: je neues Depot „Depot einrichten“, dann die Importkonten und die Ids
+/// der gewählten Depots (`ing_depots`). Ein Depot, das es im Kassenbuch schon gibt, wird übernommen; scheitert das
+/// Schreiben nach einem eingerichteten Depot, übernimmt das nächste Speichern es. Abwählen nimmt ein Depot nur aus
+/// `ing_depots`, Depot und Konto bleiben im Kassenbuch.
 let saveIngImportAccountsWith
     (ports: IngSettingsPorts)
     (comdirectImportAccount: Guid option)
-    (choices: IngImportAccountChoice list)
+    (selection: IngImportSelection)
     : Async<SettingsResult<unit>> =
     async {
         try
-            let! known = readJsonWith ports.Log ports.GetSetting knownAccountsSettingKey knownAccountsDecoder
+            let choices = selection.ImportAccounts
+            let! knownListed = readJsonWith ports.Log ports.GetSetting knownAccountsSettingKey knownAccountsDecoder
+            let known = knownListed |> Option.map (List.map (fun l -> l.Account))
             let candidates =
                 choices
                 |> List.truncate Server.Validation.ingMaxImportAccounts
                 |> List.choose (fun choice -> Server.Validation.parseYnabAccountId choice.YnabAccountId)
                 |> List.distinct
             let! mirrored = if candidates.IsEmpty then async.Return Set.empty else ports.MirroredYnabAccounts candidates
-            match Server.Validation.validateIngImportAccounts (known |> Option.defaultValue []) comdirectImportAccount mirrored choices with
-            | Error errors -> return Error (IngSettingsInvalid errors)
-            | Ok accounts ->
-                do! ports.SetSetting importAccountsSettingKey (encodeImportAccounts accounts) false
-                return Ok ()
+            // Das Kassenbuch nur fragen, wenn ein Depot gewählt ist.
+            let! depots = if selection.ImportDepots.IsEmpty then async.Return [] else ports.LoadDepots ()
+            let! ledgerAccounts = if selection.ImportDepots.IsEmpty then async.Return [] else ports.LoadLedgerAccounts ()
+            let accountsChecked =
+                Server.Validation.validateIngImportAccounts (known |> Option.defaultValue []) comdirectImportAccount mirrored choices
+            let depotsChecked =
+                Server.Validation.validateIngDepots
+                    (listedDepotsOf (knownListed |> Option.defaultValue []))
+                    depots
+                    ledgerAccounts
+                    selection.ImportDepots
+            match accountsChecked, depotsChecked with
+            | Ok accounts, Ok decisions ->
+                let! depotIds =
+                    decisions
+                    |> List.map (fun decision -> async {
+                        match decision with
+                        | Server.Validation.AdoptDepot depot -> return Ok depot.Id
+                        | Server.Validation.SetUpIngDepot request ->
+                            match! ports.SetUpDepot request with
+                            | Ok depot -> return Ok depot.Id
+                            | Error errors ->
+                                let prefix = ingDepotErrorPrefix (Server.Validation.ingDepotKeyOf request.DepotNumber)
+                                return Error (errors |> List.map (fun e -> prefix + e)) })
+                    |> Async.Sequential
+                match depotIds |> Array.toList |> List.collect (function Error e -> e | Ok _ -> []) with
+                | [] ->
+                    let ids = depotIds |> Array.toList |> List.choose (function Ok id -> Some id | Error _ -> None)
+                    do! ports.SetSetting importAccountsSettingKey (encodeImportAccounts accounts) false
+                    do! ports.SetSetting depotsSettingKey (encodeChosenDepots ids) false
+                    return Ok ()
+                | errors -> return Error (IngSettingsInvalid errors)
+            | accountsResult, depotsResult ->
+                let errorsOf = function Error e -> e | Ok _ -> []
+                return Error (IngSettingsInvalid (errorsOf accountsResult @ errorsOf depotsResult))
         with ex ->
             return Error (storageFailed ports "save_ing_import_accounts" ex)
     }
@@ -403,6 +551,9 @@ let livePorts () : IngSettingsPorts = {
     Sidecar = liveEndpoint ()
     HasEncryptionKey = Persistence.Encryption.hasConfiguredKey Environment.GetEnvironmentVariable
     MirroredYnabAccounts = liveMirroredYnabAccounts
+    LoadDepots = Ledger.Persistence.loadDepots
+    LoadLedgerAccounts = Ledger.Persistence.loadAccounts
+    SetUpDepot = Ledger.CommandHandlers.setUpDepot
     Log = eprintfn "%s"
     Now = fun () -> DateTime.UtcNow
     LoginGate = liveLoginGate

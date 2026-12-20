@@ -64,6 +64,7 @@ let init () : Model * Cmd<Msg> =
         IngPinInput = ""
         IngCall = None
         IngPick = None
+        IngDepotPick = []
         IngFaults = []
         IngYnabAccounts = NotAsked
         EditingSection = None
@@ -96,8 +97,8 @@ type SettingsPorts = {
     GetBudgetAccounts: unit -> Async<Result<YnabAccount list, string>>
     /// Karte ING: „Zugangsdaten speichern“, „Verbindung testen“ und „Konten speichern“ (banking-import-fw53m).
     SaveIngCredentials: IngCredentials -> Async<SettingsResult<unit>>
-    TestIngConnection: unit -> Async<SettingsResult<IngBankAccount list>>
-    SaveIngImportAccounts: IngImportAccountChoice list -> Async<SettingsResult<unit>>
+    TestIngConnection: unit -> Async<SettingsResult<IngConnectionTest>>
+    SaveIngImportAccounts: IngImportSelection -> Async<SettingsResult<unit>>
     /// Karte „Personen“ (factsheets-pqk6h): Lesen, Anlegen, Umbenennen, Löschen und Fokus.
     Persons: Persons.PersonsPorts
 }
@@ -210,16 +211,26 @@ let private sentence (text: string) : string =
     if String.IsNullOrEmpty text then text
     else string (Char.ToUpperInvariant text[0]) + text.Substring 1
 
-/// Die Fehler eines abgelehnten „Konten speichern“: „Konto <n>: …“ steht im Block des n-ten gesendeten Kontos, als
-/// eigener Satz; alles andere über „Konten speichern“.
-let ingAccountFaults (sent: IngImportAccountChoice list) (error: SettingsError) : (IngFaultPlace * string) list =
+/// Die Fehler eines abgelehnten „Konten speichern“: „Konto <n>: …“ steht im Block des n-ten gesendeten Kontos, „Depot
+/// …1234: …“ im Block dieses Depots am Feld „Name im Kassenbuch“, je als eigener Satz; alles andere über „Konten
+/// speichern“.
+let ingAccountFaults (sent: IngImportSelection) (error: SettingsError) : (IngFaultPlace * string) list =
     let place (message: string) =
-        sent
-        |> List.indexed
-        |> List.tryPick (fun (index, choice) ->
-            let prefix = ingAccountErrorPrefix (index + 1)
-            if message.StartsWith prefix then Some (IngAccountChoice choice.Iban, sentence (message.Substring prefix.Length))
-            else None)
+        let atAccount =
+            sent.ImportAccounts
+            |> List.indexed
+            |> List.tryPick (fun (index, choice) ->
+                let prefix = ingAccountErrorPrefix (index + 1)
+                if message.StartsWith prefix then Some (IngAccountChoice choice.Iban, sentence (message.Substring prefix.Length))
+                else None)
+        let atDepot () =
+            sent.ImportDepots
+            |> List.tryPick (fun choice ->
+                let prefix = ingDepotErrorPrefix choice.ChoiceKey
+                if message.StartsWith prefix then Some (IngDepotChoice choice.ChoiceKey, sentence (message.Substring prefix.Length))
+                else None)
+        atAccount
+        |> Option.orElseWith atDepot
         |> Option.defaultValue (IngAccountsForm, message)
     match error with
     | SettingsError.IngSettingsInvalid messages -> messages |> List.map place
@@ -332,10 +343,14 @@ let private ingStep (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * C
             (fun result -> IngConnectionTested (DateTime.Today, result))
             (fun ex -> IngTestAnswerLost ex.Message)
 
-    | IngConnectionTested (today, Ok accounts) ->
+    | IngConnectionTested (today, Ok answer) ->
         let saved = ingSettingsView model |> Option.map (fun v -> v.Accounts) |> Option.defaultValue []
+        let savedDepots = ingSettingsView model |> Option.map (fun v -> v.Depots) |> Option.defaultValue []
         let opened =
-            { model with IngCall = None; IngPick = Some (ingDraftsOf today saved accounts) }
+            { model with
+                IngCall = None
+                IngPick = Some (ingDraftsOf today saved answer.BankAccounts)
+                IngDepotPick = ingDepotDraftsOf savedDepots answer.OfferedDepots }
             |> withIngView (fun ing -> { ing with LoginBlock = None })
         loadIngYnabAccounts ports opened
 
@@ -370,28 +385,38 @@ let private ingStep (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * C
             | DateField.InvalidDate _ -> { draft with StartDateInvalid = true }
         changeDraft iban change model, Cmd.none
 
+    | ToggleIngDepot key ->
+        { model with IngDepotPick = model.IngDepotPick |> List.map (fun d -> if d.Key = key then { d with Chosen = not d.Chosen } else d) },
+        Cmd.none
+    | SetIngDepotName (key, name) ->
+        { model with IngDepotPick = model.IngDepotPick |> List.map (fun d -> if d.Key = key then { d with Name = name } else d) },
+        Cmd.none
+
     | SaveIngAccounts when model.IngCall.IsSome || model.IngPick |> Option.forall ingAccountsSaveLocked -> model, Cmd.none
     | SaveIngAccounts ->
         let drafts = model.IngPick |> Option.defaultValue []
-        let choices = ingChoicesOf drafts
+        let depots = model.IngDepotPick
+        let selection = ingSelectionOf drafts depots
         { model with IngCall = Some IngSavingAccounts },
-        saveCmd (ports.SaveIngImportAccounts choices) (fun result -> IngAccountsSaved (drafts, choices, result))
+        saveCmd (ports.SaveIngImportAccounts selection) (fun result -> IngAccountsSaved (drafts, depots, selection, result))
 
-    // Die Konten aus der Nachricht, nicht aus `IngPick`: die Liste kann inzwischen zu sein.
-    | IngAccountsSaved (drafts, sent, Ok ()) ->
-        let accounts = ingImportAccountsOf drafts sent
+    // Konten und Depots aus der Nachricht, nicht aus `IngPick`: die Liste kann inzwischen zu sein.
+    | IngAccountsSaved (drafts, depots, sent, Ok ()) ->
+        let accounts = ingImportAccountsOf drafts sent.ImportAccounts
+        let chosenDepots = ingChosenDepotsOf depots sent.ImportDepots
         { model with
             IngCall = None
             IngPick = None
+            IngDepotPick = []
             IngFaults = []
-            Feedback = Some (IngLine, SettingsNote.Done (ingAccountsSavedText sent.Length)) }
-        |> withIngView (fun ing -> { ing with Accounts = accounts }),
+            Feedback = Some (IngLine, SettingsNote.Done (ingAccountsSavedText sent.ImportAccounts.Length)) }
+        |> withIngView (fun ing -> { ing with Accounts = accounts; Depots = chosenDepots }),
         Cmd.none
 
-    | IngAccountsSaved (_, sent, Error (SaveFailure.Refused error)) ->
+    | IngAccountsSaved (_, _, sent, Error (SaveFailure.Refused error)) ->
         { model with IngCall = None; IngFaults = ingAccountFaults sent error }, Cmd.none
 
-    | IngAccountsSaved (_, _, Error (SaveFailure.AnswerMissing _)) -> ingSaveAnswerMissing model, Cmd.none
+    | IngAccountsSaved (_, _, _, Error (SaveFailure.AnswerMissing _)) -> ingSaveAnswerMissing model, Cmd.none
 
     | _ -> model, Cmd.none
 
@@ -849,6 +874,8 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
     | IngYnabAccountsLoaded _
     | ReloadIngYnabAccounts
     | ToggleIngAccount _
+    | ToggleIngDepot _
+    | SetIngDepotName _
     | SetIngAccountYnab _
     | SetIngAccountStartDate _
     | SaveIngAccounts

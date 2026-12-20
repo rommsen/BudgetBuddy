@@ -178,6 +178,9 @@ type private Probe(accounts: IngImportAccount list, respond: string -> string ->
         Sidecar = Some { Http = new HttpClient(this.Sidecar); BaseUrl = Uri "http://sidecar.test/" }
         HasEncryptionKey = true
         MirroredYnabAccounts = fun _ -> async.Return Set.empty
+        LoadDepots = fun () -> async.Return []
+        LoadLedgerAccounts = fun () -> async.Return []
+        SetUpDepot = fun _ -> async.Return (Error [ "kein Kassenbuch im Test" ])
         Log = this.LogLines.Enqueue
         Now = fun () -> now
         LoginGate = this.Gate
@@ -913,6 +916,7 @@ let liveProbeTests =
                 | Ok bankAccounts ->
                     let chosen =
                         bankAccounts
+                        |> List.map (fun listed -> listed.Account)
                         |> List.filter (fun a -> a.StatementsAllowed)
                         |> List.groupBy (fun a -> Server.Validation.ingAccountKindOf a.ProductName)
                         |> List.map (fun (kind, accounts) ->
@@ -932,6 +936,9 @@ let liveProbeTests =
                         Sidecar = Some endpoint
                         HasEncryptionKey = true
                         MirroredYnabAccounts = fun _ -> async.Return Set.empty
+                        LoadDepots = fun () -> async.Return []
+                        LoadLedgerAccounts = fun () -> async.Return []
+                        SetUpDepot = fun _ -> async.Return (Error [ "kein Kassenbuch im Test" ])
                         Log = printfn "%s"
                         Now = fun () -> DateTime.UtcNow
                         LoginGate = IngLoginGate() }

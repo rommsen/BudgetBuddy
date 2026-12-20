@@ -98,8 +98,9 @@ let normalizeDepotNumber (depotNumber: string) : string =
     depotNumber |> String.filter (fun c -> not (Char.IsWhiteSpace c))
 
 /// Ein Kontoname ist vergeben, wenn ein Konto des Kassenbuchs (auch ein geschlossenes) ihn trägt, ohne Rücksicht auf
-/// Groß- und Kleinschreibung und Leerzeichen am Rand.
-let private nameTaken (accounts: LedgerAccount list) (name: string) : bool =
+/// Groß- und Kleinschreibung und Leerzeichen am Rand. Öffentlich für die Prüfung vor „Depot einrichten“ in der Karte ING
+/// (banking-import-h6qw5), damit Regel und Satz dieselben bleiben.
+let nameTaken (accounts: LedgerAccount list) (name: string) : bool =
     let wanted = name.Trim()
     accounts |> List.exists (fun a -> String.Equals(a.Name.Trim(), wanted, StringComparison.OrdinalIgnoreCase))
 

@@ -21,10 +21,12 @@ let private contractDir = Path.Combine(repoRoot, "fints-sidecar", "contract")
 let private contract (name: string) = File.ReadAllText(Path.Combine(contractDir, name))
 
 /// Je Vertragsdatei: Status laut `fints-sidecar/README.md` und das erwartete Urteil.
-let private judgedByAccounts : (string * int * Result<IngBankAccount list, SidecarError>) list =
+let private judgedByAccounts : (string * int * Result<IngListedAccount list, SidecarError>) list =
     [ "accounts-ok.json", 200,
-      Ok [ { Iban = "DE02120300000000202051"; ProductName = "Girokonto"; StatementsAllowed = true }
-           { Iban = "DE02100100109307118603"; ProductName = "Extra-Konto"; StatementsAllowed = true } ]
+      Ok [ { Account = { Iban = "DE02120300000000202051"; ProductName = "Girokonto"; StatementsAllowed = true }
+             AccountNumber = Some "0000202051"; IsDepot = false }
+           { Account = { Iban = "DE02100100109307118603"; ProductName = "Extra-Konto"; StatementsAllowed = true }
+             AccountNumber = Some "9307118603"; IsDepot = false } ]
       "login-rejected-9942.json", 200, Error (LoginRejectedAtDialog [ "9800"; "9942" ])
       "error-400.json", 400, Error (IngRequestInvalid [ "pin-too-short" ])
       "error-404.json", 404, Error (IngResponseInvalid (404, Some "not-found"))
@@ -216,8 +218,33 @@ let contractTests =
             let body = (contract "accounts-ok.json").Replace("\"HKCAZ\",\n        \"HKKAZ\",\n        \"HKSAL\"\n", "\"HKKAZ\",\n        \"HKSAL\"\n")
             match judgeAccounts 200 body with
             | Ok [ giro; extra ] ->
-                Expect.isTrue giro.StatementsAllowed "Girokonto mit HKCAZ"
-                Expect.isFalse extra.StatementsAllowed "Extra-Konto ohne HKCAZ"
+                Expect.isTrue giro.Account.StatementsAllowed "Girokonto mit HKCAZ"
+                Expect.isFalse extra.Account.StatementsAllowed "Extra-Konto ohne HKCAZ"
+            | other -> failtestf "zwei Konten erwartet, war %A" other
+        }
+
+        // banking-import-h6qw5: die Kontenliste nennt Depots mit HKWPD, ohne HKCAZ, unterscheidbar nur an der
+        // Depotnummer (`accountNumber`). Erfundene Nummer.
+        test "Ein Konto mit HKWPD ist ein Depot, seine Depotnummer liest BB aus accountNumber" {
+            let depot =
+                "{\n      \"iban\": \"DE00000000009999123456\",\n      \"accountNumber\": \"9999123456\",\n      \"productName\": \"Direkt-Depot\",\n      \"operations\": [\"HKWPD\", \"HKSAL\"]\n    },\n    {"
+            let body = (contract "accounts-ok.json").Replace("\"accounts\": [\n    {", "\"accounts\": [\n    " + depot)
+            match judgeAccounts 200 body with
+            | Ok [ listed; giro; _ ] ->
+                Expect.isTrue listed.IsDepot "HKWPD heißt Depot"
+                Expect.equal listed.AccountNumber (Some "9999123456") "Depotnummer gelesen"
+                Expect.isFalse listed.Account.StatementsAllowed "ohne HKCAZ kein Umsatzabruf"
+                Expect.isFalse giro.IsDepot "das Girokonto ist kein Depot"
+            | other -> failtestf "drei Einträge erwartet, war %A" other
+        }
+
+        test "Ein Konto ohne accountNumber bleibt lesbar" {
+            let body = (contract "accounts-ok.json").Replace("\"accountNumber\": \"0000202051\",\n      ", "")
+            match judgeAccounts 200 body with
+            | Ok [ giro; extra ] ->
+                Expect.isNone giro.AccountNumber "ohne Nummer"
+                Expect.equal giro.Account.Iban "DE02120300000000202051" "das Konto selbst ist da"
+                Expect.equal extra.AccountNumber (Some "9307118603") "das andere Konto behält seine"
             | other -> failtestf "zwei Konten erwartet, war %A" other
         }
 

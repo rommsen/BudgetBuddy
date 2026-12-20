@@ -1223,3 +1223,82 @@ let validateSecurityClassification
         | _ -> ()
     ]
     if errors.IsEmpty then Ok { request with Isin = isin } else Error errors
+
+// ============================================
+// Depots der ING wählen (banking-import-h6qw5, ADR 0117 Punkt 2)
+// ============================================
+
+/// Ein Depot aus der zuletzt gelieferten Kontenliste der ING: Depotnummer und Produktname. Nur im Server.
+type IngListedDepot = {
+    ListedNumber: string
+    ListedProduct: string
+}
+
+/// Was „Konten speichern“ mit einem gewählten Depot tut: ein Depot, das es im Kassenbuch schon gibt, übernehmen, oder
+/// es neu einrichten (`Ledger.CommandHandlers.setUpDepot`).
+type IngDepotDecision =
+    | AdoptDepot of Ledger.Depot.Depot
+    | SetUpIngDepot of Ledger.Depot.DepotSetUpRequest
+
+/// Der Schlüssel eines Depots: die letzten vier Ziffern der Depotnummer (ohne Leerzeichen). Die Karte ING zeigt ihn als
+/// „…1234“ und schickt ihn beim Speichern zurück.
+let ingDepotKeyOf (depotNumber: string) : string =
+    let number = Ledger.Depot.normalizeDepotNumber (depotNumber |> Option.ofObj |> Option.defaultValue "")
+    if number.Length > 4 then number.Substring(number.Length - 4) else number
+
+/// Prüft die Wahl der Depots gegen die zuletzt gelieferte Kontenliste (`listed`), die Depots und Konten des
+/// Kassenbuchs. Alle Fehler gesammelt, je Depot mit „Depot …1234: “ (`ingDepotErrorPrefix`); die Depotnummer steht in
+/// keiner Meldung. Ein Depot, das die ING-Depotnummer im Kassenbuch schon hat, wird übernommen und braucht keinen Namen;
+/// sonst gelten Name nicht leer und nicht unter allen Konten vergeben (`Ledger.Depot.nameTaken`), auch nicht von einem
+/// anderen neuen Depot derselben Wahl. Rein.
+let validateIngDepots
+    (listed: IngListedDepot list)
+    (depots: Ledger.Depot.Depot list)
+    (accounts: Ledger.Domain.LedgerAccount list)
+    (choices: IngDepotChoice list)
+    : Result<IngDepotDecision list, string list> =
+    let keyOf (choice: IngDepotChoice) = (choice.ChoiceKey |> Option.ofObj |> Option.defaultValue "").Trim()
+    let nameOf (choice: IngDepotChoice) = (choice.ChoiceName |> Option.ofObj |> Option.defaultValue "").Trim()
+    let countErrors =
+        if List.length choices > ingMaxDepots then [ $"Höchstens {ingMaxDepots} Depots, gewählt sind {List.length choices}." ]
+        else []
+    let matching (key: string) = listed |> List.filter (fun d -> key <> "" && ingDepotKeyOf d.ListedNumber = key)
+    let existingFor (number: string) =
+        let wanted = Ledger.Depot.normalizeDepotNumber number
+        depots |> List.tryFind (fun d -> d.Bank = Ledger.Depot.IngBank && d.DepotNumber = wanted)
+    let indexed = choices |> List.indexed
+    let checkChoice (position: int, choice: IngDepotChoice) : Result<IngDepotDecision, string list> =
+        let key = keyOf choice
+        let prefix = ingDepotErrorPrefix key
+        let earlier = indexed |> List.takeWhile (fun (p, _) -> p < position) |> List.map snd
+        let duplicate = earlier |> List.exists (fun other -> keyOf other = key)
+        match matching key with
+        | [] -> Error [ $"{prefix}das Depot steht nicht in der Kontenliste der ING. Erst „Verbindung testen“, dann wählen." ]
+        | _ :: _ :: _ -> Error [ $"{prefix}mehr als ein Depot der ING endet auf diese Ziffern, BB kann es nicht zuordnen." ]
+        | [ depot ] ->
+            match existingFor depot.ListedNumber with
+            | _ when duplicate -> Error [ $"{prefix}dieses Depot ist schon gewählt." ]
+            | Some existing -> Ok (AdoptDepot existing)
+            | None ->
+                let name = nameOf choice
+                // Ein früheres neues Depot derselben Wahl bekommt seinen Namen zuerst.
+                let earlierNewNames =
+                    earlier
+                    |> List.filter (fun other ->
+                        match matching (keyOf other) with
+                        | [ d ] -> (existingFor d.ListedNumber).IsNone
+                        | _ -> false)
+                    |> List.map nameOf
+                let errors = [
+                    if name = "" then $"{prefix}{depotNameMissingText}"
+                    elif Ledger.Depot.nameTaken accounts name
+                         || earlierNewNames |> List.exists (fun other -> String.Equals(other, name, StringComparison.OrdinalIgnoreCase)) then
+                        $"{prefix}{Ledger.Depot.accountNameTakenText}"
+                ]
+                if errors.IsEmpty then
+                    Ok (SetUpIngDepot { Bank = Ledger.Depot.IngBank; DepotNumber = depot.ListedNumber; Name = name })
+                else Error errors
+    let results = indexed |> List.map checkChoice
+    let errors = countErrors @ (results |> List.collect (function Error e -> e | Ok _ -> []))
+    if errors.IsEmpty then Ok (results |> List.choose (function Ok d -> Some d | Error _ -> None))
+    else Error errors

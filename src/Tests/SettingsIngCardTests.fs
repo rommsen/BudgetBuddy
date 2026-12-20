@@ -21,7 +21,7 @@ let private ynabB = Guid.Parse "00000000-0000-0000-0004-00000000000b"
 let private today = DateTime(2026, 12, 2)
 
 let private ingView : IngSettingsView =
-    { HasUser = true; HasPin = true; Accounts = []; LoginBlock = None; SidecarConfigured = true }
+    { HasUser = true; HasPin = true; Accounts = []; LoginBlock = None; SidecarConfigured = true; Depots = [] }
 
 let private settingsWith (ing: IngSettingsView) : AppSettingsView =
     { Comdirect = None
@@ -49,6 +49,13 @@ let private bankAccounts : IngBankAccount list =
       { Iban = ibanDepot; ProductName = "Depot"; StatementsAllowed = false }
       { Iban = ibanExtra; ProductName = "Extra-Konto"; StatementsAllowed = true } ]
 
+/// Die Antwort des Verbindungstests ohne Depot.
+let private connected : IngConnectionTest = { BankAccounts = bankAccounts; OfferedDepots = [] }
+
+/// Eine Wahl nur mit Konten.
+let private accountsOnly (choices: IngImportAccountChoice list) : IngImportSelection =
+    { ImportAccounts = choices; ImportDepots = [] }
+
 let private wrongPassword : IngLoginBlock = { Kind = IngWrongPassword; Codes = [ "9942" ]; RejectedAt = DateTime(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc) }
 let private refused : IngLoginBlock = { Kind = IngLoginRefused; Codes = [ "9800"; "9931" ]; RejectedAt = DateTime(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc) }
 
@@ -59,7 +66,7 @@ let private noInput : IngCredentials = { UserId = ""; Pin = "" }
 let private picked () : Model =
     loadedWith ingView
     |> runAll [ TestIngConnection
-                IngConnectionTested (today, Ok bankAccounts)
+                IngConnectionTested (today, Ok connected)
                 SetIngAccountYnab (ibanGiro, string ynabA)
                 SetIngAccountYnab (ibanExtra, string ynabB) ]
 
@@ -152,11 +159,11 @@ let ingCardTests =
 
         testList "Verbindungstest" [
             test "Gelungen: Konten mit Umsatzabruf zur Wahl, die ersten zwei mit Häkchen und heutigem Stichtag" {
-                let tested, _, _ = loadedWith ingView |> runAll [ TestIngConnection ] |> run (IngConnectionTested (today, Ok bankAccounts))
+                let tested, _, _ = loadedWith ingView |> runAll [ TestIngConnection ] |> run (IngConnectionTested (today, Ok connected))
                 let drafts = tested.IngPick |> Option.defaultValue []
                 Expect.equal (drafts |> List.map (fun d -> d.Iban)) [ ibanGiro; ibanExtra ] "das Depot ohne HKCAZ fehlt"
                 Expect.isTrue (drafts |> List.forall (fun d -> d.Chosen && d.StartDate = Some today && d.YnabAccountId = "")) "vorbelegt"
-                Expect.equal (ingVerifiedText drafts.Length) "Verbunden. Die ING liefert 2 Konten mit Umsätzen." "Satz der Skizze"
+                Expect.equal (ingVerifiedText drafts.Length 0) "Verbunden. Die ING liefert 2 Konten mit Umsätzen." "Satz der Skizze"
                 // Die Konten laden schon seit dem Lesen der Einstellungen (Karte „Konten“, ynab-sync-km6rx).
                 Expect.equal tested.IngYnabAccounts Loading "die Konten mit Saldo laden"
                 Expect.isNone tested.IngCall "kein Aufruf mehr"
@@ -171,7 +178,7 @@ let ingCardTests =
             }
 
             test "Erfolg hebt eine Sperre der anderen Ablehnung auf" {
-                let tested = loadedWith { ingView with LoginBlock = Some refused } |> runAll [ TestIngConnection; IngConnectionTested (today, Ok bankAccounts) ]
+                let tested = loadedWith { ingView with LoginBlock = Some refused } |> runAll [ TestIngConnection; IngConnectionTested (today, Ok connected) ]
                 Expect.isNone (ingOf tested).LoginBlock "Eingerichtet"
             }
 
@@ -213,7 +220,7 @@ let ingCardTests =
                 let sent = ingChoicesOf (saving.IngPick |> Option.defaultValue [])
                 Expect.equal (sent |> List.map (fun c -> c.Iban, c.YnabAccountId, c.StartDate))
                     [ ibanGiro, string ynabA, Some today; ibanExtra, string ynabB, Some today ] "beide Konten"
-                let saved, _, external = run (IngAccountsSaved (saving.IngPick.Value, sent, Ok ())) saving
+                let saved, _, external = run (IngAccountsSaved (saving.IngPick.Value, [], accountsOnly sent, Ok ())) saving
                 Expect.isNone saved.IngPick "Liste zu"
                 Expect.equal saved.Feedback (Some (IngLine, SettingsNote.Done "2 Konten gespeichert")) "Zeile über den Knöpfen"
                 Expect.equal ((ingOf saved).Accounts |> List.map (fun a -> a.Label, a.Kind, a.Iban))
@@ -230,7 +237,7 @@ let ingCardTests =
                 let sent = ingChoicesOf drafts
                 let cancelled = start |> runAll [ SaveIngAccounts; CancelEditing ]
                 Expect.isNone cancelled.IngPick "die Liste ist zu, bevor die Antwort kommt"
-                let saved, _, _ = run (IngAccountsSaved (drafts, sent, Ok ())) cancelled
+                let saved, _, _ = run (IngAccountsSaved (drafts, [], accountsOnly sent, Ok ())) cancelled
                 Expect.equal ((ingOf saved).Accounts |> List.map (fun a -> a.Label, a.Iban))
                     [ "Girokonto", "DE00000000000000004711"; "Extra-Konto", ibanExtra ] "beide Konten"
             }
@@ -249,7 +256,7 @@ let ingCardTests =
                         [ "Konto 2: das Konto ist schon das Importkonto der Comdirect."
                           "Konto 1: der Stichtag fehlt."
                           "Höchstens 2 ING-Konten, gewählt sind 3." ]
-                let rejected, _, _ = run (IngAccountsSaved (saving.IngPick.Value, sent, Error (SaveFailure.Refused error))) saving
+                let rejected, _, _ = run (IngAccountsSaved (saving.IngPick.Value, [], accountsOnly sent, Error (SaveFailure.Refused error))) saving
                 Expect.equal (ingFaultsAt (IngAccountChoice ibanExtra) rejected) [ "Das Konto ist schon das Importkonto der Comdirect." ] "am Extra-Konto"
                 Expect.equal (ingFaultsAt (IngAccountChoice ibanGiro) rejected) [ "Der Stichtag fehlt." ] "am Girokonto"
                 Expect.equal (ingFaultsAt IngAccountsForm rejected) [ "Höchstens 2 ING-Konten, gewählt sind 3." ] "über dem Knopf"
@@ -263,12 +270,87 @@ let ingCardTests =
                       { Iban = ibanExtra; YnabAccountId = "keine-guid"; StartDate = None } ]
                 match Server.Validation.validateIngImportAccounts known None (Set.ofList [ ynabA ]) choices with
                 | Error messages ->
-                    let faults = SettingsState.ingAccountFaults choices (SettingsError.IngSettingsInvalid messages)
+                    let faults = SettingsState.ingAccountFaults (accountsOnly choices) (SettingsError.IngSettingsInvalid messages)
                     Expect.equal faults
                         [ IngAccountChoice ibanExtra, "Das Konto fehlt oder ist keine gültige Id."
                           IngAccountChoice ibanExtra, "Der Stichtag fehlt." ]
                         "beide Gründe am Extra-Konto, je als eigener Satz"
                 | Ok _ -> failtest "abgelehnt erwartet"
+            }
+        ]
+
+        // banking-import-h6qw5: Depots im selben Formular wie die Konten, ein Knopf „Konten speichern“.
+        testList "Depots wählen" [
+            let offers : IngDepotOffer list =
+                [ { Key = "1234"; Product = "Direkt-Depot"; LedgerAccountName = None }
+                  { Key = "5678"; Product = "Direkt-Depot"; LedgerAccountName = Some "Depot Kinder" } ]
+            let withDepots : IngConnectionTest = { connected with OfferedDepots = offers }
+            let opened () =
+                loadedWith ingView |> runAll [ TestIngConnection; IngConnectionTested (today, Ok withDepots) ]
+            let depot key (model: Model) = model.IngDepotPick |> List.find (fun d -> d.Key = key)
+
+            test "Nach dem Verbindungstest stehen die Depots ohne Häkchen da, der Name ist mit dem Produktnamen vorbelegt" {
+                let model = opened ()
+                Expect.equal (model.IngDepotPick |> List.map (fun d -> d.Key, d.Chosen, d.Name)) [ "1234", false, "Direkt-Depot"; "5678", false, "Direkt-Depot" ] "vorbelegt"
+                Expect.isFalse (model.IngDepotPick |> List.exists ingDepotNameShown) "ohne Häkchen kein Feld"
+                Expect.equal (ingVerifiedText 2 model.IngDepotPick.Length) "Verbunden. Die ING liefert 2 Konten mit Umsätzen und 2 Depots." "Satz mit Depots"
+                Expect.equal (ingVerifiedText 2 1) "Verbunden. Die ING liefert 2 Konten mit Umsätzen und 1 Depot." "Einzahl"
+                Expect.equal (ingVerifiedText 1 0) "Verbunden. Die ING liefert 1 Konto mit Umsätzen." "ohne Depot der heutige Satz"
+            }
+
+            test "Ein schon gewähltes Depot kommt mit Häkchen, damit Speichern es nicht abwählt" {
+                let chosen : IngChosenDepot = { DepotLabel = "Direkt-Depot"; DepotKey = "5678"; DepotAccountName = "Depot Kinder" }
+                let model =
+                    loadedWith { ingView with Depots = [ chosen ] }
+                    |> runAll [ TestIngConnection; IngConnectionTested (today, Ok withDepots) ]
+                Expect.equal (model.IngDepotPick |> List.map (fun d -> d.Key, d.Chosen)) [ "1234", false; "5678", true ] "nur das gewählte"
+            }
+
+            test "Das Häkchen setzt und nimmt die Wahl; das Feld steht nur bei einem Depot ohne Konto im Kassenbuch" {
+                let model = opened () |> runAll [ ToggleIngDepot "1234"; ToggleIngDepot "5678" ]
+                Expect.isTrue (depot "1234" model).Chosen "gewählt"
+                Expect.isTrue (ingDepotNameShown (depot "1234" model)) "ohne Konto: Feld"
+                Expect.isTrue (depot "5678" model).Chosen "gewählt"
+                Expect.isFalse (ingDepotNameShown (depot "5678" model)) "mit Konto: kein Feld"
+                let again = model |> runAll [ ToggleIngDepot "1234" ]
+                Expect.isFalse (depot "1234" again).Chosen "abgewählt"
+                Expect.isFalse (ingDepotNameShown (depot "1234" again)) "abgewählt: kein Feld"
+            }
+
+            test "Speichern schickt Konten und gewählte Depots mit dem Namen aus dem Feld in einem Aufruf" {
+                let model =
+                    opened ()
+                    |> runAll [ SetIngAccountYnab (ibanGiro, string ynabA); ToggleIngAccount ibanExtra
+                                ToggleIngDepot "1234"; SetIngDepotName ("1234", "Mein Depot") ]
+                let selection = ingSelectionOf model.IngPick.Value model.IngDepotPick
+                Expect.equal (selection.ImportAccounts |> List.map (fun c -> c.Iban)) [ ibanGiro ] "das gewählte Konto"
+                Expect.equal selection.ImportDepots [ { ChoiceKey = "1234"; ChoiceName = "Mein Depot" } ] "das gewählte Depot mit Namen"
+                let saving, cmd, _ = run SaveIngAccounts model
+                Expect.equal saving.IngCall (Some IngSavingAccounts) "ein Aufruf läuft"
+                Expect.isNonEmpty cmd "Speichern ruft den Server"
+            }
+
+            test "Gelungen: das gewählte Depot steht im Lesen mit dem Namen des Kontos" {
+                let model = opened () |> runAll [ ToggleIngDepot "1234"; SetIngDepotName ("1234", " Mein Depot "); ToggleIngDepot "5678" ]
+                let selection = ingSelectionOf model.IngPick.Value model.IngDepotPick
+                let saved, _, _ = run (IngAccountsSaved (model.IngPick.Value, model.IngDepotPick, selection, Ok ())) model
+                Expect.equal
+                    (ingOf saved).Depots
+                    [ { DepotLabel = "Direkt-Depot"; DepotKey = "1234"; DepotAccountName = "Mein Depot" }
+                      { DepotLabel = "Direkt-Depot"; DepotKey = "5678"; DepotAccountName = "Depot Kinder" } ]
+                    "beide Depots, das vorhandene mit seinem Konto"
+                Expect.isEmpty saved.IngDepotPick "Liste zu"
+            }
+
+            test "Abgelehnt: der Grund steht am Depot, das er nennt, als eigener Satz" {
+                let model = opened () |> runAll [ ToggleIngDepot "1234"; SetIngDepotName ("1234", "") ]
+                let selection = ingSelectionOf model.IngPick.Value model.IngDepotPick
+                let error =
+                    SettingsError.IngSettingsInvalid
+                        [ "Depot …1234: Kein Name für das Depot angegeben."; "Höchstens 3 Depots, gewählt sind 4." ]
+                let rejected, _, _ = run (IngAccountsSaved (model.IngPick.Value, model.IngDepotPick, selection, Error (SaveFailure.Refused error))) model
+                Expect.equal (ingFaultsAt (IngDepotChoice "1234") rejected) [ "Kein Name für das Depot angegeben." ] "am Depot"
+                Expect.equal (ingFaultsAt IngAccountsForm rejected) [ "Höchstens 3 Depots, gewählt sind 4." ] "über dem Knopf"
             }
         ]
 
@@ -283,7 +365,7 @@ let ingCardTests =
         // Review zu banking-import-n4z2a: nach einem Ladefehler gab es keinen Weg zurück außer einem neuen Verbindungstest
         // (ein Anmeldeversuch bei der ING).
         test "„Erneut laden“ nach einem Ladefehler lädt nur die YNAB-Konten, die Kontenliste bleibt offen" {
-            let failed = loadedWith ingView |> runAll [ TestIngConnection; IngConnectionTested (today, Ok bankAccounts); IngYnabAccountsLoaded (Error "weg") ]
+            let failed = loadedWith ingView |> runAll [ TestIngConnection; IngConnectionTested (today, Ok connected); IngYnabAccountsLoaded (Error "weg") ]
             Expect.equal failed.IngYnabAccounts (Failure "weg") "Ladefehler"
             let reloading, cmd, _ = run ReloadIngYnabAccounts failed
             Expect.equal reloading.IngYnabAccounts Loading "lädt"
@@ -351,11 +433,11 @@ let private events (oracle: Oracle) : (string * Msg * bool * Oracle) list =
           "Nicht gespeichert", IngCredentialsSaved ({ UserId = ""; Pin = "geheim1" }, Error (SaveFailure.Refused (SettingsError.IngSettingsInvalid [ "Das Passwort hat mindestens 5 Zeichen." ]))), false,
           { oracle with Pending = None }
       | Some PendingTest ->
-          "Verbunden", IngConnectionTested (today, Ok bankAccounts), false, { oracle with Pending = None; PickOpen = true }
+          "Verbunden", IngConnectionTested (today, Ok connected), false, { oracle with Pending = None; PickOpen = true }
           "Nicht verbunden", IngConnectionTested (today, Error (SettingsError.IngConnectionFailed "weg")), false, { oracle with Pending = None }
       | Some PendingAccounts ->
-          "Konten gespeichert", IngAccountsSaved (sentDrafts, sentChoices, Ok ()), false, { oracle with Pending = None; PickOpen = false }
-          "Konten abgelehnt", IngAccountsSaved (sentDrafts, sentChoices, Error (SaveFailure.Refused (SettingsError.IngSettingsInvalid [ "Konto 1: der Stichtag fehlt." ]))), false,
+          "Konten gespeichert", IngAccountsSaved (sentDrafts, [], accountsOnly sentChoices, Ok ()), false, { oracle with Pending = None; PickOpen = false }
+          "Konten abgelehnt", IngAccountsSaved (sentDrafts, [], accountsOnly sentChoices, Error (SaveFailure.Refused (SettingsError.IngSettingsInvalid [ "Konto 1: der Stichtag fehlt." ]))), false,
           { oracle with Pending = None }
       | None -> () ]
 
@@ -376,9 +458,9 @@ let rec private walk (depth: int) (path: string list) (model: Model) (oracle: Or
             // Nach einem gelungenen „Konten speichern“ zeigt das Lesen genau die gesendeten Konten, auch wenn die Liste
             // inzwischen zu ist (Bug aus dem Review zu banking-import-n4z2a).
             match msg with
-            | IngAccountsSaved (_, sent, Ok ()) ->
+            | IngAccountsSaved (_, _, sent, Ok ()) ->
                 let shown = (ingOf next).Accounts |> List.map (fun a -> compactIban a.Iban)
-                Expect.equal shown (sent |> List.map (fun c -> compactIban c.Iban)) $"angezeigte Konten = gesendete: {trail}"
+                Expect.equal shown (sent.ImportAccounts |> List.map (fun c -> compactIban c.Iban)) $"angezeigte Konten = gesendete: {trail}"
             | _ -> ()
             count.Value <- count.Value + 1
             walk (depth - 1) (name :: path) next after count
@@ -559,7 +641,7 @@ let ingLostAnswerTests =
             let saving, cmd, _ = SettingsState.updateWith ports SaveIngAccounts start
             let answer = firstDispatched cmd
             match answer with
-            | IngAccountsSaved (_, _, Error (SaveFailure.AnswerMissing _)) -> ()
+            | IngAccountsSaved (_, _, _, Error (SaveFailure.AnswerMissing _)) -> ()
             | other -> failtest $"verlorene Antwort erwartet: %A{other}"
             let model, _, _ = SettingsState.updateWith ports answer saving
             Expect.equal model.Feedback (Some (FormField IngSection, SettingsNote.Uncertain saveAnswerMissingText)) "gelb an der Liste"
@@ -578,7 +660,7 @@ let ingLostAnswerTests =
             let saving = picked () |> runAll [ SaveIngAccounts ]
             let sent = ingChoicesOf saving.IngPick.Value
             let refused, _, _ =
-                run (IngAccountsSaved (saving.IngPick.Value, sent, Error (SaveFailure.Refused (SettingsError.IngSettingsInvalid [ "Höchstens 2 ING-Konten, gewählt sind 3." ])))) saving
+                run (IngAccountsSaved (saving.IngPick.Value, [], accountsOnly sent, Error (SaveFailure.Refused (SettingsError.IngSettingsInvalid [ "Höchstens 2 ING-Konten, gewählt sind 3." ])))) saving
             Expect.equal (ingFaultsAt IngAccountsForm refused) [ "Höchstens 2 ING-Konten, gewählt sind 3." ] "rot über dem Knopf"
             Expect.isNone refused.Feedback "kein gelber Satz"
         }

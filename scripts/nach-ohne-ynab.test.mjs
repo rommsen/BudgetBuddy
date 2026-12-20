@@ -27,7 +27,7 @@ const settings = {
   DefaultAccountId: { YnabAccountId: IMPORT_ACCOUNT },
   QuickAddAccountId: { YnabAccountId: CASH_ACCOUNT },
   Sync: { DaysToFetch: 14, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 },
-  Ing: { HasUser: false, HasPin: false, Accounts: [], LoginBlock: null, SidecarConfigured: false },
+  Ing: { HasUser: false, HasPin: false, Accounts: [], LoginBlock: null, SidecarConfigured: false, Depots: [] },
 };
 
 const accounts = buildAccountsFixture(2);

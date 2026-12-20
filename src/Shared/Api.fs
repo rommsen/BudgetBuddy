@@ -51,12 +51,14 @@ type SettingsApi = {
 
     /// Verbindungstest ING: ruft die Kontenliste über den FinTS-Dienst ab, ein Aufruf ist ein Anmeldeversuch.
     /// Bei einer 9942-Sperre ruft er die ING nicht an.
-    /// Returns: die Konten der ING oder SettingsError (IngLoginRejected, IngConnectionFailed, NotConfigured).
-    testIngConnection: unit -> Async<SettingsResult<IngBankAccount list>>
+    /// Returns: die Konten der ING und getrennt davon ihre Depots ohne Depotnummer (banking-import-h6qw5) oder
+    /// SettingsError (IngLoginRejected, IngConnectionFailed, NotConfigured).
+    testIngConnection: unit -> Async<SettingsResult<IngConnectionTest>>
 
-    /// Speichert höchstens zwei Importkonten der ING mit YNAB-Ziel und Stichtag.
+    /// Speichert höchstens zwei Importkonten der ING mit YNAB-Ziel und Stichtag und höchstens drei Depots; ein Depot
+    /// ohne Konto richtet der Server im Kassenbuch ein (banking-import-h6qw5).
     /// Returns: Unit oder SettingsError (IngSettingsInvalid mit allen Gründen, DatabaseError).
-    saveIngImportAccounts: IngImportAccountChoice list -> Async<SettingsResult<unit>>
+    saveIngImportAccounts: IngImportSelection -> Async<SettingsResult<unit>>
 }
 
 // ============================================

@@ -120,7 +120,7 @@ let settingsSecretsServerTests =
         // Review banking-import-jjwms (T2): nach der Comdirect-Vorlage unten, je Feld einzeln.
         test "Die ING-Sicht meldet Kennung und PIN einzeln als nicht gesetzt" {
             let flags (settings: IngSettings) =
-                let view = Server.Ing.IngSettings.toIngSettingsView false settings
+                let view = Server.Ing.IngSettings.toIngSettingsView false [] settings
                 view.HasUser, view.HasPin
             let both = { UserId = Some "kennung"; Pin = Some "pin-12345"; Accounts = []; LoginBlock = None }
             Expect.equal (flags both) (true, true) "beide gesetzt"
@@ -137,7 +137,7 @@ let settingsSecretsServerTests =
         }
 
         test "Die Sicht meldet jedes gesetzte Feld als gesetzt" {
-            let client = toSettingsView false settingsWithEverything
+            let client = toSettingsView false [] settingsWithEverything
             let comdirect = Expect.wantSome client.Comdirect "Comdirect eingerichtet"
             Expect.isTrue comdirect.HasClientId "Client-ID"
             Expect.isTrue comdirect.HasClientSecret "Client-Secret"
@@ -148,7 +148,7 @@ let settingsSecretsServerTests =
         test "Die Sicht meldet jedes leere Feld einzeln als nicht gesetzt" {
             let comdirectWith change =
                 let settings = { settingsWithEverything with Comdirect = settingsWithEverything.Comdirect |> Option.map change }
-                Expect.wantSome (toSettingsView false settings).Comdirect "Comdirect eingerichtet"
+                Expect.wantSome (toSettingsView false [] settings).Comdirect "Comdirect eingerichtet"
             let flags (view: ComdirectSettingsView) =
                 view.HasClientId, view.HasClientSecret, view.HasUsername, view.HasPassword
             Expect.equal (flags (comdirectWith (fun c -> { c with ClientId = "" }))) (false, true, true, true) "Client-ID"
@@ -158,7 +158,7 @@ let settingsSecretsServerTests =
         }
 
         test "Ohne Einrichtung liefert die Sicht kein Comdirect und keine Konten" {
-            let client = toSettingsView false { settingsWithEverything with DefaultAccountId = None; QuickAddAccountId = None; Comdirect = None }
+            let client = toSettingsView false [] { settingsWithEverything with DefaultAccountId = None; QuickAddAccountId = None; Comdirect = None }
             Expect.isNone client.DefaultAccountId "Import-Konto"
             Expect.isNone client.QuickAddAccountId "Konto für Neue Buchung"
             Expect.isNone client.Comdirect "Comdirect"
