@@ -2109,9 +2109,8 @@ type ImportPushInput = {
 /// gemeinsamen "Unknown"-Fallback wiche `NewPayee = None` von dem ab, was YNAB
 /// tatsächlich sendet, sobald weder Override noch Bank-Payee existieren). Splits
 /// übernehmen dieselbe Memo-Kürzung
-/// (`Server.MemoFormatting.truncateSplitMemo`), die `YnabClient` beim Senden
-/// tatsächlich anwendet, sonst zeigt das Ereignis ein ungekürztes Memo, das YNAB nie
-/// bekommen hat. Kategorie-Namen kommen zuerst vom injizierten `resolveCategoryName`
+/// (`Server.MemoFormatting.truncateSplitMemo`) wie die übrigen Split-Wege des
+/// Kassenbuchs. Kategorie-Namen kommen zuerst vom injizierten `resolveCategoryName`
 /// (Muster wie die injizierten Ports der Befehle), erst wenn
 /// der keinen Namen kennt, fällt `categoryRefOf` auf `step.CategoryName` zurück; so
 /// bekommt eine Buchung auch dann eine vollständige `CategoryRef`, wenn der
@@ -2176,10 +2175,8 @@ let recordImportPush
     // lässt `Splits` aber stehen (`src/Server/Api.fs`). Ein Review-Schritt kann also
     // Kategorie UND mindestens zwei Split-Zeilen zugleich tragen. `buildTransactionRequest`
     // (bis banking-import-h71zn in `YnabClient.fs`) sandte in diesem Fall nur die Splits, nie eine `category_id` auf
-    // der Buchung selbst. Dieselbe Regel gilt hier: die Kassenbuch-Ereignisse müssen zu
-    // dem passen, was YNAB tatsächlich bekommt, sonst lehnt `apply`s Kategorie/Splits-
-    // Ausschluss (ADR 0006/0019) das Ereignis ab, obwohl genau dieser Zustand gepusht
-    // wird (Verifier-Fund, Iteration 3).
+    // der Buchung selbst. Dieselbe Regel gilt hier, sonst lehnt `apply`s Kategorie/Splits-
+    // Ausschluss (ADR 0006/0019) das Ereignis ab (Verifier-Fund, Iteration 3).
     let resolveCategoryVsSplits (category: CategoryRef option) (splits: TransactionSplit list) =
         if splits.Length >= 2 then None, splits else category, splits
 

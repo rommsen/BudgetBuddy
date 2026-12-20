@@ -111,13 +111,14 @@ let private settled (session: SyncSession) (model: Model) : Model * ExternalMsg 
     | Completed -> model, FetchFinished (Some (resultMessage session.Counts session.Banks))
     | Failed _ -> surfaced model, FetchFinished None
     | AwaitingTan -> surfaced model, BankStatusMayHaveChanged
-    | _ -> model, NoOp
+    | AwaitingBankAuth
+    | FetchingTransactions -> model, NoOp
 
 /// Eine Antwort beim Nachlesen nach verlorener Antwort oder einer laufenden Sitzung.
 let private recover (recovery: StartRecovery) (session: SyncSession option) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     let isOurs (s: SyncSession) = Some s.Id <> recovery.Before
     match session with
-    | Some s when isOurs s && (match s.Status with Completed | Failed _ | AwaitingTan -> true | _ -> false) ->
+    | Some s when isOurs s && (match s.Status with Completed | Failed _ | AwaitingTan -> true | AwaitingBankAuth | FetchingTransactions -> false) ->
         let model', external = settled s model
         model', Cmd.none, external
     | Some s when isOurs s ->

@@ -494,7 +494,7 @@ let liveEntryDeletionPorts : EntryDeletionPorts = {
 }
 
 // ============================================
-// Import-Push: Ziel aus den Settings (ledger-bk3q8)
+// Import-Ziel aus den Settings (ledger-bk3q8)
 // ============================================
 
 let importNotConfiguredText = "YNAB ist nicht vollständig eingerichtet. Token, Budget und Import-Konto in den Settings unter YNAB setzen."
@@ -503,11 +503,11 @@ let importNotConfiguredText = "YNAB ist nicht vollständig eingerichtet. Token, 
 let importAccountMissingText = "Kein Import-Konto eingerichtet. Wähle es in den Einstellungen aus."
 let importAccountInvalidText = "Das Import-Konto ist ungültig eingerichtet. Wähle es in den Einstellungen neu aus."
 let importAccountNotMirroredText =
-    "Kein gespiegeltes Kassenbuch-Konto für das Import-Konto. Einmal \"Jetzt spiegeln\" ausführen, dann erneut versuchen."
+    "Zum Import-Konto gibt es kein Kassenbuch-Konto. Wähle es in den Einstellungen neu aus."
 
-/// Das Ziel des Import-Pushs mit dem YNAB-Konto als Text (die ING nennt es je Importkonto, banking-import-t7adz);
-/// `importTargetWith` liest es über einen Settings-Schlüssel. Das YNAB-Ziel kommt aus `YnabTarget.readWith` (ADR 0112
-/// Punkt 1 und 8): ohne Ziel ist es `None`, das Kassenbuch-Konto löst trotzdem auf (banking-import-m7b3z).
+/// Das Import-Ziel mit der gespeicherten YNAB-Konto-Id als Text (die ING nennt sie je Importkonto, banking-import-t7adz;
+/// ADR 0118 Punkt 3); `importTargetWith` liest sie über einen Settings-Schlüssel. `YnabTarget.readWith` braucht es nur
+/// noch für `importNotConfiguredText`, den die Produktion nicht erreicht (fällt mit ynab-sync-h9s8f).
 let importTargetOfAccountWith
     (setting: string -> Async<string option>)
     (defaultAccountIdOpt: string option)
@@ -528,12 +528,10 @@ let importTargetOfAccountWith
                 | Some ledgerAccount -> return Ok (target, ynabAccountId, ledgerAccount)
     }
 
-/// YNAB-Ziel, YNAB-Konto und Kassenbuch-Konto des Import-Pushs (Abruf mit Buchen,
-/// `liveImportTargetWith`). Das YNAB-Ziel ist für alle Quellen gemeinsam, das YNAB-Konto nennt der
-/// Aufrufer über seinen Settings-Schlüssel (Comdirect: `Ledger.QueryHandlers.importAccountSettingKey`). Fehlt das
-/// Import-Konto, ist die Konto-Id keine Guid oder fehlt das gespiegelte Kassenbuch-Konto,
-/// ist das ein Fehler mit deutschem Satz, bevor irgendetwas geschrieben oder YNAB
-/// gefragt wird (ADR 0021: erst Kassenbuch, dann Push; kein erfundenes Konto).
+/// Das Import-Ziel über einen Settings-Schlüssel (Comdirect: `Ledger.QueryHandlers.importAccountSettingKey`). Fehlt das
+/// Import-Konto, ist die Konto-Id keine Guid oder fehlt das Kassenbuch-Konto, ist das ein Fehler mit deutschem Satz,
+/// bevor irgendetwas geschrieben wird (kein erfundenes Konto). Ohne Aufrufer in der Produktion, nur in Tests
+/// (`liveResolveTargetWith` ruft `importTargetOfAccountWith` direkt).
 let importTargetWith
     (setting: string -> Async<string option>)
     (ynabAccountSetting: string)
