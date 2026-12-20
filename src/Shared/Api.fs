@@ -187,21 +187,9 @@ type SyncApi = {
 // Ledger API (Kassenbuch)
 // ============================================
 
-/// API contract for the Kassenbuch (ledger).
-/// Purpose: exposes the manual mirror trigger and the last run's status. The
-/// freshness trigger (page open / foreground / after push, ADR 0014) is a follow-up;
-/// this contract only carries the manual fallback.
+/// API contract for the Kassenbuch (ledger). The mirror endpoints `mirrorYnabBudget` and `getLastMirrorRun` are gone
+/// since ledger-wy10y (ADR 0119).
 type LedgerApi = {
-    /// Runs the mirror YNAB -> Kassenbuch once, synchronously.
-    /// Returns: what the run moved, or a human-readable failure message.
-    mirrorYnabBudget: unit -> Async<Result<MirrorRunSummary, string>>
-
-    /// The last mirror run's status (time, outcome, error text).
-    /// Returns: None while no run has ever happened.
-    /// This is the "Lauf-Status" the Kassenbuch page shows; there is deliberately
-    /// no second `getMirrorStatus` endpoint beside it.
-    getLastMirrorRun: unit -> Async<MirrorRunStatus option>
-
     // ============================================
     // Sichten (ledger-q5w9c)
     // ============================================

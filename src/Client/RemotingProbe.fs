@@ -134,7 +134,6 @@ let private probe () : obj =
         "getLedgerEntriesPageByCategory" ==> Func<string, P>(fun categoryId ->
             run (Api.ledger.getLedgerEntriesPage (categoryPageQuery categoryId)))
         "getLedgerEntry" ==> Func<string, P>(fun entryId -> run (Api.ledger.getLedgerEntry (Guid.Parse entryId)))
-        "getLastMirrorRun" ==> Func<P>(fun () -> run (Api.ledger.getLastMirrorRun ()))
         "saveLenaFlagColor" ==> Func<string, P>(fun color -> run (Api.settings.saveLenaFlagColor (Option.ofObj color)))
         // ynab-sync-km6rx: `BookingSettingsApi` schickt die Konto-Id als Union, `getSettings` liefert sie als Option
         // eines Unions zurück. Die Antwort geht als Text (oder null) an den Wächter.

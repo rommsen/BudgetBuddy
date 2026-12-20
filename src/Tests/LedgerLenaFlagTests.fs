@@ -5,7 +5,6 @@ module LedgerLenaFlagTests
 //  * Ereignisse: Codec, Namen, Schema-Version;
 //  * Befehle gegen In-Memory-SQLite (Gruppe `TestGroups.InMemoryDb`, Schema-Init je Testfall) mit einem
 //    injizierten Push, der nie YNAB erreicht und seine Aufrufe zählt;
-//  * `observe` mit Baseline (der Spiegel);
 //  * Abfragen: Filter `OnlyAskLena`, Zähler `AskLenaCount`, Historie;
 //  * die Einstellung `lena_flag_color`;
 //  * PUT an YNAB gegen einen Fake-`HttpMessageHandler`.
@@ -24,7 +23,6 @@ open Ledger.Domain
 open Ledger.Persistence
 open Ledger.CommandHandlers
 open Ledger.QueryHandlers
-open Server.YnabObservations
 open Server.YnabClient
 
 let private eur (amount: decimal) = { Amount = amount; Currency = "EUR" }
@@ -423,7 +421,7 @@ let flagCommandTests =
     ]
 
 // ============================================
-// Schreib-Sperre gegen den Spiegel-Lauf (ADR 0055 Punkt 6, ledger-kfd5m)
+// Schreib-Sperre (ADR 0055 Punkt 6, ledger-kfd5m)
 // ============================================
 //
 // ledger-kfd5m: die Sperren an `changeFlag` (über `setLenaFlag`) und `retryFlagWriteBack`
@@ -438,11 +436,11 @@ let flagWriteGuardTests =
             global.Persistence.initializeDatabase ()
             body ())
 
-    let waitsForMirror (entryId: EntryId) (probe: FlagProbe) (command: Async<'a>) : 'a =
+    let waitsForWriteGuard (entryId: EntryId) (probe: FlagProbe) (command: Async<'a>) : 'a =
         let before = eventTypesOf entryId
-        LedgerWriteGuardProbe.commandWaitsForMirror
+        LedgerWriteGuardProbe.commandWaitsForWriteGuard
             (fun () ->
-                Expect.equal (eventTypesOf entryId) before "noch kein Ereignis während des Laufs"
+                Expect.equal (eventTypesOf entryId) before "noch kein Ereignis während der Sperre"
                 Expect.isEmpty probe.Calls "noch kein Push")
             command
 
@@ -452,128 +450,22 @@ let flagWriteGuardTests =
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Lena fragen: Schreib-Sperre" [
 
-        testCase "Lena fragen während eines Spiegel-Laufs schreibt und pusht erst nach dem Lauf" <| fun () ->
+        testCase "Lena fragen während die Schreib-Sperre gehalten ist schreibt und pusht erst nach der Freigabe" <| fun () ->
             let entryId, _ = seedLinked (freshAccount ()) None None
             let probe = okProbe ()
-            waitsForMirror entryId probe (setLenaFlag at (Some probe.Push) purple entryId AssignLena) |> unwrap |> ignore
-            Expect.equal (eventTypesOf entryId |> List.length) 2 "ein neues Ereignis erst nach dem Lauf"
+            waitsForWriteGuard entryId probe (setLenaFlag at (Some probe.Push) purple entryId AssignLena) |> unwrap |> ignore
+            Expect.equal (eventTypesOf entryId |> List.length) 2 "ein neues Ereignis erst nach der Freigabe"
             Expect.equal probe.Calls.Length 1 "ein Push"
 
-        testCase "Erneut senden des Flags während eines Spiegel-Laufs pusht erst nach dem Lauf" <| fun () ->
+        testCase "Erneut senden des Flags während die Schreib-Sperre gehalten ist pusht erst nach der Freigabe" <| fun () ->
             let entryId, _ = seedLinked (freshAccount ()) None None
             let failing = FlagProbe(Error (YnabError.NetworkError "weg"))
             assign failing.Push purple entryId |> unwrap |> ignore
             let probe = okProbe ()
-            let writeBack = waitsForMirror entryId probe (retryFlagWriteBack at (Some probe.Push) entryId) |> unwrap
+            let writeBack = waitsForWriteGuard entryId probe (retryFlagWriteBack at (Some probe.Push) entryId) |> unwrap
             Expect.equal writeBack FlagSent "angekommen"
-            Expect.equal (eventTypesOf entryId |> List.last) "EntryFlagWrittenBackToYnab" "Ereignis erst nach dem Lauf"
+            Expect.equal (eventTypesOf entryId |> List.last) "EntryFlagWrittenBackToYnab" "Ereignis erst nach der Freigabe"
             Expect.equal probe.Calls.Length 1 "ein Push"
-    ]
-
-// ============================================
-// Spiegel: observe mit Baseline (ADR 0056, Nachtrag)
-// ============================================
-
-let private observationOf (entry: Entry) (flagColor: string option) (flagName: string option) : YnabObservation = {
-    YnabTransactionId = "ynab-x"
-    AccountId = YnabAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000000d1")
-    ImportId = None
-    Date = entry.Date
-    Amount = entry.Amount
-    Payee = entry.Payee
-    Memo = entry.Memo
-    Category = entry.Category
-    Splits = entry.Splits
-    MatchedYnabTransactionId = None
-    SplitTransfers = []
-    Cleared = entry.Cleared
-    TransferAccountId = None
-    TransferYnabTransactionId = None
-    Deleted = false
-    Approved = entry.Approved
-    FlagColor = flagColor
-    FlagName = flagName
-}
-
-let private contextOf (entry: Entry) : ObservationContext =
-    { EntryId = entry.Id; AccountId = entry.AccountId; TransferAccountId = entry.TransferAccountId; ObservedAt = at }
-
-/// BB hat Lena zugewiesen, der Push ist gescheitert (Baseline: kein Flag).
-let private entryWithOpenFailure () : Entry =
-    let entryId = newEntryId ()
-    let account = freshAccount ()
-    let observed : EntryObservedInYnabPayload = {
-        AccountId = account
-        YnabTransactionId = "ynab-xfjcp-obs"
-        ImportId = None
-        Date = DateTime(2026, 10, 1, 0, 0, 0, DateTimeKind.Utc)
-        Amount = eur -12.00m
-        Payee = Some "Rewe xfjcp"
-        Memo = None
-        Category = None
-        Splits = []
-        Cleared = Cleared
-        TransferAccountId = None
-        TransferYnabTransactionId = None
-        Approved = true
-        FlagColor = None
-        FlagName = None
-    }
-    [ eventOn entryId YnabMirror (EntryObservedInYnab observed)
-      eventOn entryId UserInBb (
-          EntryFlagChangedInBb { OldFlagColor = None; OldFlagName = None; NewFlagColor = purple; NewFlagName = Some "Lena" })
-      eventOn entryId UserInBb (
-          EntryFlagWriteBackFailed { Reason = "weg"; BaselineFlagColor = None; BaselineFlagName = None }) ]
-    |> replay
-    |> Option.get
-
-let private replayWith (entry: Entry) (events: LedgerEvent list) : Entry =
-    events |> List.fold (fun state ev -> Some (apply state ev)) (Some entry) |> Option.get
-
-[<Tests>]
-let flagObserveTests =
-    testList "Lena fragen: Spiegel mit Baseline" [
-
-        testCase "YNAB zeigt den BB-Stand: der Fehlschlag endet, Actor YnabMirror, keine Beobachtung" <| fun () ->
-            let entry = entryWithOpenFailure ()
-            let events = observe (contextOf entry) (Some entry) (observationOf entry purple (Some "Lena"))
-            Expect.equal (events |> List.map (fun e -> eventTypeName e.Body)) [ "EntryFlagWrittenBackToYnab" ] "nur das Ende"
-            Expect.isTrue (events |> List.forall (fun e -> e.Actor = YnabMirror)) "Actor YnabMirror"
-            let after = replayWith entry events
-            Expect.isNone after.FlagWriteBackFailure "beendet"
-            Expect.equal (after.FlagColor, after.FlagName) (purple, Some "Lena") "Flag bleibt"
-
-        testCase "YNAB zeigt noch die Baseline (anderes Feld geändert): kein Ereignis, Flag und Fehlschlag bleiben" <| fun () ->
-            let entry = entryWithOpenFailure ()
-            let events = observe (contextOf entry) (Some entry) (observationOf entry None None)
-            Expect.isEmpty events "die Baseline ist keine Änderung in YNAB"
-            Expect.isSome entry.FlagWriteBackFailure "Fehlschlag bleibt offen"
-            Expect.equal (entry.FlagColor, entry.FlagName) (purple, Some "Lena") "Flag in BB bleibt"
-
-        testCase "YNAB zeigt ein drittes Flag: YNAB gewinnt, der Fehlschlag endet, die Beobachtung steht im Log" <| fun () ->
-            let entry = entryWithOpenFailure ()
-            let events = observe (contextOf entry) (Some entry) (observationOf entry (Some "blue") (Some "Anders"))
-            Expect.equal (events |> List.map (fun e -> eventTypeName e.Body)) [ "EntryFlagChangeObservedInYnab" ] "Beobachtung"
-            let after = replayWith entry events
-            Expect.isNone after.FlagWriteBackFailure "beendet durch die Beobachtung"
-            Expect.equal (after.FlagColor, after.FlagName) (Some "blue", Some "Anders") "YNABs Stand gilt"
-
-        testCase "ohne offenen Fehlschlag gewinnt YNAB wie bisher" <| fun () ->
-            let entry = entryWithOpenFailure () |> fun e -> { e with FlagWriteBackFailure = None }
-            let events = observe (contextOf entry) (Some entry) (observationOf entry None None)
-            Expect.equal (events |> List.map (fun e -> eventTypeName e.Body)) [ "EntryFlagChangeObservedInYnab" ] "Beobachtung"
-
-        testCase "ohne offenen Fehlschlag und unverändertem Flag entsteht nichts" <| fun () ->
-            let entry = entryWithOpenFailure () |> fun e -> { e with FlagWriteBackFailure = None }
-            Expect.isEmpty (observe (contextOf entry) (Some entry) (observationOf entry purple (Some "Lena"))) "Idempotenz"
-
-        testCase "eine falsche Farbe in den Settings fällt beim nächsten Spiegel auf: YNAB meldet einen anderen Namen, das Kennzeichen verschwindet" <| fun () ->
-            // BB schrieb Farbe "red" mit Name "Lena" (Push gelang, kein offener Fehlschlag). In YNAB
-            // heißt "red" aber anders; die Beobachtung gewinnt und das Kennzeichen fällt weg.
-            let entry = entryWithOpenFailure () |> fun e -> { e with FlagWriteBackFailure = None; FlagColor = Some "red" }
-            let events = observe (contextOf entry) (Some entry) (observationOf entry (Some "red") (Some "Anderer Name"))
-            let after = replayWith entry events
-            Expect.equal (ReadModel.flagOf after.FlagColor after.FlagName) Marked "nicht mehr Rückfrage Lena"
     ]
 
 // ============================================
@@ -717,8 +609,14 @@ let flagQueryTests =
             let probe = okProbe ()
             assign probe.Push purple entryId |> unwrap |> ignore
             let entry = entryOf entryId
-            let events = observe (contextOf entry) (Some entry) (observationOf entry (Some "blue") (Some "Anders"))
-            appendAndApply events |> Async.RunSynchronously
+            // Eine Beobachtung, wie der Spiegel sie bis ledger-wy10y schrieb: sie bleibt in der Historie lesbar.
+            appendAndApply [
+                eventOn entryId YnabMirror (
+                    EntryFlagChangeObservedInYnab {
+                        OldFlagColor = entry.FlagColor; OldFlagName = entry.FlagName
+                        NewFlagColor = Some "blue"; NewFlagName = Some "Anders" })
+            ]
+            |> Async.RunSynchronously
             let lines = getEntryHistory (guidOf entryId) |> Async.RunSynchronously |> List.map (fun l -> l.Description)
             Expect.equal (lines |> List.skip 1) [ "Lena gefragt"; "Flag in YNAB gesetzt" ] "BB-Änderung und danach die Beobachtung"
     ]

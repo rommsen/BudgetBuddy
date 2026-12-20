@@ -6,7 +6,7 @@ module LedgerCategoryChangeTests
 //  * reine Domäne: `apply`, Codec, `observe` mit offenem Fehlschlag, Lesemodell;
 //  * Befehle gegen In-Memory-SQLite (Gruppe `TestGroups.InMemoryDb`, Schema-Init je Testfall, ADR 0030),
 //    mit einem injizierten Push, der nie YNAB erreicht;
-//  * die Schreib-Sperre gegen den Spiegel-Lauf;
+//  * die Schreib-Sperre;
 //  * der PUT an YNAB gegen einen Fake-`HttpMessageHandler` (kein echter Aufruf).
 
 open System
@@ -23,7 +23,6 @@ open Ledger.Events
 open Ledger.Domain
 open Ledger.Persistence
 open Ledger.CommandHandlers
-open Server.YnabObservations
 open Server.YnabClient
 
 let private eur (amount: decimal) = { Amount = amount; Currency = "EUR" }
@@ -172,85 +171,12 @@ let categoryDomainTests =
             Expect.equal (eventTypeName EntryCategorizationWrittenBackToYnab) "EntryCategorizationWrittenBackToYnab" "Name WrittenBack"
     ]
 
-// --- observe ---
-
-let private observationOf (entry: Entry) (category: CategoryRef option) : YnabObservation = {
-    YnabTransactionId = "ynab-x"
-    AccountId = YnabAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000000d1")
-    ImportId = None
-    Date = entry.Date
-    Amount = entry.Amount
-    Payee = entry.Payee
-    Memo = entry.Memo
-    Category = category
-    Splits = []
-    MatchedYnabTransactionId = None
-    SplitTransfers = []
-    Cleared = entry.Cleared
-    TransferAccountId = None
-    TransferYnabTransactionId = None
-    Deleted = false
-    Approved = entry.Approved
-    FlagColor = entry.FlagColor
-    FlagName = entry.FlagName
-}
-
-let private contextOf (entry: Entry) : ObservationContext = {
-    EntryId = entry.Id
-    AccountId = entry.AccountId
-    TransferAccountId = entry.TransferAccountId
-    ObservedAt = at
-}
-
 /// BB hat von A auf B geändert, der Push ist gescheitert (Baseline A).
 let private entryWithOpenFailure () : Entry =
     let e0 = entryWith (Some catA)
     applyAll e0 [
         eventOn e0.Id UserInBb (recategorized (Some catA) (Some catB) e0.Payee)
         eventOn e0.Id UserInBb (failedBody "Timeout" (Some catA))
-    ]
-
-[<Tests>]
-let categoryObserveTests =
-    testList "Ledger Kategorie ändern (observe)" [
-
-        testCase "offener Fehlschlag, YNAB zeigt die Baseline: kein Ereignis, Zustand bleibt" <| fun () ->
-            let entry = entryWithOpenFailure ()
-            let events = observe (contextOf entry) (Some entry) (observationOf entry (Some catA))
-            Expect.isEmpty events "YNAB hat unseren Push nie gesehen"
-            Expect.isSome entry.CategorizationWriteBackFailure "Zustand bleibt"
-
-        testCase "offener Fehlschlag, YNAB zeigt den BB-Stand: WrittenBackToYnab mit Actor YnabMirror" <| fun () ->
-            let entry = entryWithOpenFailure ()
-            let events = observe (contextOf entry) (Some entry) (observationOf entry (Some catB))
-            Expect.equal (events |> List.map (fun e -> eventTypeName e.Body)) [ "EntryCategorizationWrittenBackToYnab" ] "ein Ereignis"
-            Expect.equal (events |> List.map (fun e -> e.Actor)) [ YnabMirror ] "Actor YnabMirror"
-            Expect.isNone (applyAll entry events).CategorizationWriteBackFailure "Fehlschlag beendet"
-
-        testCase "offener Fehlschlag, YNAB zeigt eine dritte Kategorie: Beobachtung, Fehlschlag beendet" <| fun () ->
-            let entry = entryWithOpenFailure ()
-            let events = observe (contextOf entry) (Some entry) (observationOf entry (Some catC))
-            Expect.equal (events |> List.map (fun e -> eventTypeName e.Body)) [ "EntryCategorizationChangeObservedInYnab" ] "nur Beobachtung"
-            let after = applyAll entry events
-            Expect.isNone after.CategorizationWriteBackFailure "Fehlschlag beendet"
-            Expect.equal after.Category (Some catC) "YNAB-Stand gilt"
-
-        testCase "ohne offenen Fehlschlag übernimmt observe einen abweichenden YNAB-Stand (YNAB gewinnt)" <| fun () ->
-            let e0 = entryWith (Some catA)
-            let entry = apply (Some e0) (eventOn e0.Id UserInBb (recategorized (Some catA) (Some catB) e0.Payee))
-            let events = observe (contextOf entry) (Some entry) (observationOf entry (Some catA))
-            Expect.equal (events |> List.map (fun e -> eventTypeName e.Body)) [ "EntryCategorizationChangeObservedInYnab" ] "Beobachtung"
-            Expect.equal (applyAll entry events).Category (Some catA) "YNAB gewinnt"
-
-        testCase "ohne offenen Fehlschlag und ohne Unterschied entsteht kein Ereignis" <| fun () ->
-            let entry = entryWith (Some catA)
-            Expect.isEmpty (observe (contextOf entry) (Some entry) (observationOf entry (Some catA))) "kein Ereignis"
-
-        testCase "eine Umbenennung in YNAB zählt bei offenem Fehlschlag als BB-Stand" <| fun () ->
-            let entry = entryWithOpenFailure ()
-            let renamed = Some { catB with CategoryName = "Drogerie neu" }
-            let events = observe (contextOf entry) (Some entry) (observationOf entry renamed)
-            Expect.equal (events |> List.map (fun e -> eventTypeName e.Body)) [ "EntryCategorizationWrittenBackToYnab" ] "Identität über die Id"
     ]
 
 // --- Lesemodell ---
@@ -556,14 +482,12 @@ let categoryCommandTests =
             let before = eventTypesOf entryId
             let failure = (entryOf entryId).CategorizationWriteBackFailure
             Expect.isSome failure "offener Fehlschlag aus der Zeit mit Ziel"
-            let mirrors = ref 0
             let throwingSplit : SplitWriteTools = {
                 IsTrackingAccount = fun _ -> failwith "IsTrackingAccount ohne YNAB-Ziel gerufen"
                 PutCategory = fun _ _ -> failwith "PutCategory ohne YNAB-Ziel gerufen"
                 PutSplits = fun _ _ -> failwith "PutSplits ohne YNAB-Ziel gerufen"
                 Delete = fun _ -> failwith "Delete ohne YNAB-Ziel gerufen"
                 Create = fun _ -> failwith "Create ohne YNAB-Ziel gerufen"
-                TriggerMirror = fun () -> mirrors.Value <- mirrors.Value + 1
             }
             let throwingTransfer : TransferWriteTools =
                 { Push = fun _ _ -> failwith "Übertrags-Push ohne YNAB-Ziel gerufen"
@@ -575,7 +499,6 @@ let categoryCommandTests =
             Expect.equal result CategoryNotSent "nicht gesendet"
             Expect.equal (retryCategorizationWriteBack at None entryId |> Async.RunSynchronously |> unwrap) CategoryNotSent "nicht gesendet (Kategorie-Weg)"
             Expect.equal (eventTypesOf entryId) before "kein Ereignis"
-            Expect.equal mirrors.Value 0 "kein Spiegel"
             Expect.equal (entryOf entryId).CategorizationWriteBackFailure failure "Fehlschlag bleibt"
 
         // Review ledger-p4n7c: der Fall oben endet auch ohne den Wächter „ohne Ziel“ in `pushCategory None`. Diese
@@ -586,14 +509,12 @@ let categoryCommandTests =
                 prepare entryId ynabId
                 let before = eventTypesOf entryId
                 let entryBefore = entryOf entryId
-                let mirrors = ref 0
                 let throwingSplit : SplitWriteTools = {
                     IsTrackingAccount = fun _ -> failwith "IsTrackingAccount ohne YNAB-Ziel gerufen"
                     PutCategory = fun _ _ -> failwith "PutCategory ohne YNAB-Ziel gerufen"
                     PutSplits = fun _ _ -> failwith "PutSplits ohne YNAB-Ziel gerufen"
                     Delete = fun _ -> failwith "Delete ohne YNAB-Ziel gerufen"
                     Create = fun _ -> failwith "Create ohne YNAB-Ziel gerufen"
-                    TriggerMirror = fun () -> mirrors.Value <- mirrors.Value + 1
                 }
                 let throwingTransfer : TransferWriteTools =
                     { Push = fun _ _ -> failwith "Übertrags-Push ohne YNAB-Ziel gerufen"
@@ -605,7 +526,6 @@ let categoryCommandTests =
                 Expect.equal (eventTypesOf entryId) before "kein Ereignis"
                 Expect.equal (entryOf entryId).CategorizationWriteBackFailure entryBefore.CategorizationWriteBackFailure "Fehlschlag bleibt"
                 Expect.equal (entryOf entryId).PendingReplacement entryBefore.PendingReplacement "Ersatz bleibt offen"
-                Expect.equal mirrors.Value 0 "kein Spiegel"
 
         // Review ledger-h5d2n: gemischte Lage, der Push ist da, die Werkzeuge nicht (der Endpoint liest sie getrennt).
         // Der Wächter `| None, _ | _, None` gibt `CategoryNotSent` ohne Aufruf zurück.
@@ -616,14 +536,12 @@ let categoryCommandTests =
             let before = eventTypesOf entryId
             let failure = (entryOf entryId).CategorizationWriteBackFailure
             Expect.isSome failure "offener Split-Fehlschlag"
-            let mirrors = ref 0
             let throwingSplit : SplitWriteTools = {
                 IsTrackingAccount = fun _ -> failwith "IsTrackingAccount ohne Werkzeuge gerufen"
                 PutCategory = fun _ _ -> failwith "PutCategory ohne Werkzeuge gerufen"
                 PutSplits = fun _ _ -> failwith "PutSplits ohne Werkzeuge gerufen"
                 Delete = fun _ -> failwith "Delete ohne Werkzeuge gerufen"
                 Create = fun _ -> failwith "Create ohne Werkzeuge gerufen"
-                TriggerMirror = fun () -> mirrors.Value <- mirrors.Value + 1
             }
             let throwingTransfer : TransferWriteTools =
                 { Push = fun _ _ -> failwith "Übertrags-Push ohne Werkzeuge gerufen"
@@ -639,7 +557,6 @@ let categoryCommandTests =
                 Expect.isEmpty probe.Calls $"{label}: kein Push"
                 Expect.equal (eventTypesOf entryId) before $"{label}: kein Ereignis"
                 Expect.equal (entryOf entryId).CategorizationWriteBackFailure failure $"{label}: Fehlschlag bleibt"
-            Expect.equal mirrors.Value 0 "kein Spiegel"
 
         testCase "zweite Änderung bei offenem Fehlschlag behält die erste Baseline, ein Erfolg beendet den Fehlschlag" <| fun () ->
             let entryId, _ = seedLinked (Some catA)
@@ -762,17 +679,6 @@ let categoryCommandTests =
             retryCategorizationWriteBack at (Some probe.Push) entryId |> Async.RunSynchronously |> unwrap |> ignore
             Expect.equal probe.Calls [ ynabId, None ] "None geht hinaus"
 
-        testCase "Spiegel-Lauf-Beobachtung mit offenem Fehlschlag und gleichem YNAB-Stand beendet ihn (YnabMirror)" <| fun () ->
-            let entryId, _ = seedLinked (Some catA)
-            let failing = PushProbe(Error (YnabError.NetworkError "x"))
-            setCategory failing.Push entryId (Some catB) |> unwrap |> ignore
-            let entry = entryOf entryId
-            appendAndApply (observe (contextOf entry) (Some entry) (observationOf entry (Some catB)))
-            |> Async.RunSynchronously
-            Expect.isNone (entryOf entryId).CategorizationWriteBackFailure "Fehlschlag beendet"
-            let last = loadEventsForEntry entryId |> Async.RunSynchronously |> List.last
-            Expect.equal (last.EventType, last.Event.Actor) ("EntryCategorizationWrittenBackToYnab", YnabMirror) "Ereignis des Spiegels"
-
         testCase "die Projektion trägt den offenen Fehlschlag samt Baseline durch die Datenbank" <| fun () ->
             let entryId, _ = seedLinked (Some catA)
             let failing = PushProbe(Error (YnabError.NetworkError "Verbindung weg"))
@@ -784,7 +690,7 @@ let categoryCommandTests =
     ]
 
 // ============================================
-// Schreib-Sperre gegen den Spiegel-Lauf (ADR 0055, Punkt 6)
+// Schreib-Sperre (ADR 0055, Punkt 6)
 // ============================================
 
 [<Tests>]
@@ -797,24 +703,24 @@ let categoryWriteGuardTests =
             body ())
 
     // Geteilt: die In-Memory-DB (`TestGroups.InMemoryDb`), dazu die prozessweite Schreib-Sperre: jeder Fall hält
-    // einen Spiegel-Lauf fest, und Listen, die über alle Buchungen zählen, sähen seine Buchungen.
+    // die Sperre fest.
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Ledger Kategorie ändern (Schreib-Sperre)" [
 
-        testCase "ein Befehl, der während eines Spiegel-Laufs startet, schreibt sein Ereignis erst nach dem Lauf" <| fun () ->
+        testCase "ein Befehl, der während die Schreib-Sperre gehalten ist, schreibt sein Ereignis erst nach der Freigabe" <| fun () ->
             let entryId, _ = seedLinked (Some catA)
             let probe = okProbe ()
-            LedgerWriteGuardProbe.commandWaitsForMirror
+            LedgerWriteGuardProbe.commandWaitsForWriteGuard
                 (fun () ->
-                    Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab" ] "noch kein Ereignis während des Laufs"
+                    Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab" ] "noch kein Ereignis während der Sperre"
                     Expect.isEmpty probe.Calls "noch kein Push")
                 (setEntryCategory at (Some probe.Push) (Some noTransfer) entryId (Some (idOf catB)))
             |> ignore
-            Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab"; "EntryRecategorized" ] "Ereignis erst nach dem Lauf"
+            Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab"; "EntryRecategorized" ] "Ereignis erst nach der Freigabe"
             Expect.equal (entryOf entryId).Category (Some catB) "Kategorie gesetzt"
             Expect.equal probe.Calls.Length 1 "ein Push"
 
-        testCase "Erneut senden der Kategorie während eines Spiegel-Laufs pusht erst nach dem Lauf" <| fun () ->
+        testCase "Erneut senden der Kategorie während die Schreib-Sperre gehalten ist pusht erst nach der Freigabe" <| fun () ->
             // ledger-kfd5m: die Sperre an `retryCategorizationWriteBack` war ungetestet.
             let entryId, _ = seedLinked (Some catA)
             let failing = PushProbe(Error (YnabError.NetworkError "Timeout"))
@@ -822,13 +728,13 @@ let categoryWriteGuardTests =
             let before = eventTypesOf entryId
             let probe = okProbe ()
             let result =
-                LedgerWriteGuardProbe.commandWaitsForMirror
+                LedgerWriteGuardProbe.commandWaitsForWriteGuard
                     (fun () ->
-                        Expect.equal (eventTypesOf entryId) before "noch kein Ereignis während des Laufs"
+                        Expect.equal (eventTypesOf entryId) before "noch kein Ereignis während der Sperre"
                         Expect.isEmpty probe.Calls "noch kein Push")
                     (retryCategorizationWriteBack at (Some probe.Push) entryId)
             Expect.equal (unwrap result) CategorySent "gesendet"
-            Expect.equal (eventTypesOf entryId |> List.last) "EntryCategorizationWrittenBackToYnab" "Ereignis erst nach dem Lauf"
+            Expect.equal (eventTypesOf entryId |> List.last) "EntryCategorizationWrittenBackToYnab" "Ereignis erst nach der Freigabe"
             Expect.equal probe.Calls.Length 1 "ein Push"
     ]
 

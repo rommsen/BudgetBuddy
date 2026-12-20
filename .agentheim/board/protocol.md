@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 02:15 -- Task verified and completed: ledger-wy10y - "YNAB-Rückbau 3a: Kassenbuch ohne Spiegel, Bob ohne Push. Spiegel-Lauf, Beobachtungen, Kontenabgleich und YnabObservations entfernen, Endpoints mirrorYnabBudget und getLastMirrorRun weg, Bob antwortet mit unverändertem Vertrag"
+
+**Type:** Work / Task completion
+**Task:** ledger-wy10y - "YNAB-Rückbau 3a: Kassenbuch ohne Spiegel, Bob ohne Push. Spiegel-Lauf, Beobachtungen, Kontenabgleich und YnabObservations entfernen, Endpoints mirrorYnabBudget und getLastMirrorRun weg, Bob antwortet mit unverändertem Vertrag"
+**Summary:** Kassenbuch ohne Spiegel, Bob ohne Push: Spiegel-Lauf, Beobachtung, Kontenabgleich, Lauf-Status, alle Auslöser und YnabObservations entfernt, Endpoints mirrorYnabBudget und getLastMirrorRun weg, Bob antwortet unverändert mit pushed_to_ynab false; Spiegel-Ereignisse per Replay-Test lesbar, Kontenreihenfolge per Regressionstest gesichert
+**Duration:** ca. 1h03m
+**Verification:** PASS (iteration 2; 1 FAIL wegen Präsens-Sätzen zu gelöschtem Spiegel-Code in der ledger-README)
+**Files changed:** 71
+**Tests added:** 7
+**ADRs written:** none
+
+---
+
+## 2026-12-20 02:10 -- Verification failed: ledger-wy10y - Kassenbuch ohne Spiegel, Bob ohne Push
+
+**Type:** Work / Verification failure
+**Task:** ledger-wy10y - Kassenbuch ohne Spiegel, Bob ohne Push
+**Iteration:** 1 of 3
+**Reasons:** ledger-README: mergeObservedInYnab und Offene Erfassung (isOpenCapture, matchesOpenCapture) im Präsens; 37 Einträge aus Ganz nachlesen ohne Urteil; Code und Gate grün
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker (nur RESULT-Block)
+
+---
+
 ## 2026-12-20 01:12 -- Batch started: [ledger-wy10y]
 
 **Type:** Work / Batch start

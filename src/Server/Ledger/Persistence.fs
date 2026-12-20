@@ -2914,28 +2914,6 @@ let loadEntryOrigins () : Async<Map<Guid, Actor>> =
         return loadEntryOriginsOn conn
     }
 
-/// Die offenen Erfassungen (ledger-ay81j) in einer festen Abfrage je Spiegel-Lauf: Buchungen, deren
-/// erstes Ereignis `CashExpenseAdded` ist (`isCapturedInBb`, über den JOIN auf `events`) und die nicht
-/// verknüpft, nicht in YNAB gelöscht und nicht als Duplikat gehalten sind (`isOpenCapture`, in der
-/// WHERE-Klausel).
-let loadOpenCaptures () : Async<Entry list> =
-    async {
-        use conn = Core.getConnection ()
-        let! rows =
-            conn.QueryAsync<EntryRow>(
-                """SELECT e.* FROM ledger_entries e
-                   JOIN events ev
-                     ON ev.context = @context AND ev.stream_id = @streamPrefix || e.id
-                    AND ev.stream_version = 1 AND ev.event_type = @eventType
-                   WHERE e.linked_to_ynab = 0 AND e.removed = 0 AND e.possible_duplicate IS NULL""",
-                {| context = ledgerContext
-                   streamPrefix = EventStore.streamIdOf ledgerContext entryAggregate (EventStore.TextId "")
-                   eventType = "CashExpenseAdded" |}
-            )
-            |> Async.AwaitTask
-        return rows |> Seq.map rowToEntry |> Seq.toList
-    }
-
 /// Alle Fremd-Id-Verknuepfungen einer Buchung.
 let linksForEntry (entryId: EntryId) : Async<EntryLink list> =
     async {
@@ -3357,8 +3335,8 @@ let internal probeLedgerEventMigrationOn (conn: SqliteConnection) : LedgerEventM
 
 /// Schreibt ein Konto als Upsert. `transferPayeeId` ist YNABs Übertrags-Payee des Kontos (ADR 0111 Punkt 11),
 /// `ynabPosition` seine Stelle in YNABs Kontenliste (ab 0, Reihenfolge der Kontenwahl); `None` lässt einen schon
-/// gespeicherten Wert stehen. Die Stelle eines Kontos, das aus YNABs Kontenliste fällt, leert der Spiegel-Lauf danach
-/// mit `clearYnabPositionsExcept`, sonst trüge es eine Stelle, die inzwischen ein anderes Konto hat.
+/// gespeicherten Wert stehen. Seit ledger-wy10y schreibt kein Spiegel-Lauf mehr eine Stelle; die gespeicherten Stellen
+/// sind eingefroren und bleiben der Sortierschlüssel der Kontenwahl (ADR 0119).
 let saveMirroredAccount (account: LedgerAccount) (transferPayeeId: string option) (ynabPosition: int option) : Async<unit> =
     async {
         let (LedgerAccountId id) = account.Id
@@ -3392,21 +3370,6 @@ let saveMirroredAccount (account: LedgerAccount) (transferPayeeId: string option
                     transfer_payee_id = Option.toObj transferPayeeId
                     ynab_position = ynabPosition |> Option.map int64 |> Option.toNullable
                 |}
-            )
-            |> Async.AwaitTask
-            |> Async.Ignore
-    }
-
-/// Leert die Stelle in YNABs Kontenliste bei jedem Konto außer `keep` (ledger-a7k4t). Der Spiegel-Lauf ruft das nach
-/// einem vollen Abruf der Kontenliste, wenn er die Stellen der aktuellen Liste geschrieben hat; ein Abbruch vorher lässt
-/// die alten Stellen stehen, nie eine leere Reihenfolge.
-let clearYnabPositionsExcept (keep: LedgerAccountId list) : Async<unit> =
-    async {
-        use conn = Core.getConnection ()
-        do!
-            conn.ExecuteAsync(
-                "UPDATE ledger_accounts SET ynab_position = NULL WHERE ynab_position IS NOT NULL AND id NOT IN @ids",
-                {| ids = keep |> List.map (fun (LedgerAccountId id) -> id.ToString()) |}
             )
             |> Async.AwaitTask
             |> Async.Ignore
@@ -3462,72 +3425,6 @@ let findAccountByYnabAccountId (YnabAccountId ynabId: YnabAccountId) : Async<Led
             )
             |> Async.AwaitTask
         return if isNull (box row) then None else Some (rowToAccount row)
-    }
-
-[<CLIMutable>]
-type private StoredAccountComparisonRow = {
-    ynab_account_id: string
-    ``class``: string
-    bb_value: string
-    ynab_value: string
-}
-
-/// Hält einen Kontenvergleich (ADR 0111 Punkt 4, ledger-a7k4t) in einer Transaktion fest, Zeitpunkt in UTC, aber nur,
-/// wenn seine Zeilen sich von denen des zuletzt festgehaltenen Laufs unterscheiden
-/// (`accountComparisonsDifferFromLastRecorded`). Dann kommt eine Zeile in `ledger_account_comparison_runs` (auch ohne
-/// Abweichung) und je Abweichung eine Zeile in `ledger_account_comparisons`.
-let recordAccountComparisonsOn (conn: SqliteConnection) (recordedAt: DateTime) (rows: AccountComparison list) : unit =
-    if conn.State <> System.Data.ConnectionState.Open then
-        conn.Open()
-    use tx = conn.BeginTransaction()
-    let lastRecorded =
-        conn.ExecuteScalar<string>(
-            "SELECT recorded_at FROM ledger_account_comparison_runs ORDER BY rowid DESC LIMIT 1",
-            null,
-            tx
-        )
-        |> Option.ofObj
-        |> Option.map (fun lastAt ->
-            conn.Query<StoredAccountComparisonRow>(
-                """SELECT ynab_account_id, class, bb_value, ynab_value
-                   FROM ledger_account_comparisons WHERE recorded_at = @lastAt""",
-                {| lastAt = lastAt |},
-                tx
-            )
-            |> Seq.map (fun r ->
-                { StoredAccount = r.ynab_account_id
-                  StoredDeviation = r.``class``
-                  StoredValueInBb = toOption r.bb_value
-                  StoredValueInYnab = toOption r.ynab_value })
-            |> List.ofSeq)
-    if accountComparisonsDifferFromLastRecorded lastRecorded rows then
-        let at = recordedAt.ToString("o", Globalization.CultureInfo.InvariantCulture)
-        conn.Execute(
-            "INSERT INTO ledger_account_comparison_runs (recorded_at, deviations) VALUES (@recordedAt, @deviations)",
-            {| recordedAt = at; deviations = int64 rows.Length |},
-            tx
-        )
-        |> ignore
-        for r in rows do
-            let stored = storedAccountComparison r
-            conn.Execute(
-                """INSERT INTO ledger_account_comparisons (recorded_at, ynab_account_id, class, bb_value, ynab_value)
-                   VALUES (@recordedAt, @account, @deviation, @bbValue, @ynabValue)""",
-                {| recordedAt = at
-                   account = stored.StoredAccount
-                   deviation = stored.StoredDeviation
-                   bbValue = Option.toObj stored.StoredValueInBb
-                   ynabValue = Option.toObj stored.StoredValueInYnab |},
-                tx
-            )
-            |> ignore
-    tx.Commit()
-
-/// `recordAccountComparisonsOn` auf der Standard-Verbindung.
-let recordAccountComparisons (recordedAt: DateTime) (rows: AccountComparison list) : Async<unit> =
-    async {
-        use conn = Core.getConnection ()
-        recordAccountComparisonsOn conn recordedAt rows
     }
 
 // ============================================

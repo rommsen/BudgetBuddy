@@ -4,7 +4,7 @@ module LedgerCategoryBatchTests
 //
 //  * Befehle gegen In-Memory-SQLite (Gruppe `TestGroups.InMemoryDb`, Schema-Init je Testfall), mit einem
 //    injizierten Sammel-Push, der nie YNAB erreicht und seine Aufrufe zählt;
-//  * die Schreib-Sperre gegen den Spiegel-Lauf;
+//  * die Schreib-Sperre;
 //  * JSON-Vertrag und PATCH an YNAB gegen einen Fake-`HttpMessageHandler`.
 
 open System
@@ -21,7 +21,6 @@ open Ledger.Events
 open Ledger.Domain
 open Ledger.Persistence
 open Ledger.CommandHandlers
-open Server.YnabObservations
 open Server.YnabClient
 
 let private eur (amount: decimal) = { Amount = amount; Currency = "EUR" }
@@ -345,7 +344,7 @@ let categoryBatchCommandTests =
     ]
 
 // ============================================
-// Schreib-Sperre gegen den Spiegel-Lauf
+// Schreib-Sperre
 // ============================================
 
 [<Tests>]
@@ -358,21 +357,21 @@ let categoryBatchWriteGuardTests =
             body ())
 
     // Geteilt: die In-Memory-DB (`TestGroups.InMemoryDb`), dazu die prozessweite Schreib-Sperre: jeder Fall hält
-    // einen Spiegel-Lauf fest, und Listen, die über alle Buchungen zählen, sähen seine Buchungen.
+    // die Sperre fest.
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Ledger Kategorie für die Auswahl (Schreib-Sperre)" [
 
-        testCase "ein Sammel-Befehl, der während eines Spiegel-Laufs startet, schreibt erst nach dem Lauf" <| fun () ->
+        testCase "ein Sammel-Befehl, der während die Schreib-Sperre gehalten ist startet, schreibt erst nach der Freigabe" <| fun () ->
             let account = freshAccount ()
             let a, _ = seedLinked account (Some catA) []
             let probe = okProbe ()
-            LedgerWriteGuardProbe.commandWaitsForMirror
+            LedgerWriteGuardProbe.commandWaitsForWriteGuard
                 (fun () ->
-                    Expect.equal (eventTypesOf a) [ "EntryObservedInYnab" ] "noch kein Ereignis während des Laufs"
+                    Expect.equal (eventTypesOf a) [ "EntryObservedInYnab" ] "noch kein Ereignis während der Sperre"
                     Expect.isEmpty probe.Calls "noch kein Push")
                 (setEntryCategoryBatch at (Some probe.Push) (BatchPicked [ guidOf a ]) (Some (idOf catB)))
             |> ignore
-            Expect.equal (eventTypesOf a) [ "EntryObservedInYnab"; "EntryRecategorized" ] "Ereignis erst nach dem Lauf"
+            Expect.equal (eventTypesOf a) [ "EntryObservedInYnab"; "EntryRecategorized" ] "Ereignis erst nach der Freigabe"
             Expect.equal probe.Calls.Length 1 "ein Push"
     ]
 

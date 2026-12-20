@@ -256,7 +256,7 @@ let private thirdAccount () : LedgerAccountId * YnabAccountId =
 
 /// Übertrag ohne YNAB-Ziel von der ING-Seite auf Comdirect.
 let private setTransfer (s: Scene) : CategoryChangeOutcome =
-    setEntryTransfer at None ignore s.Acting s.ComdirectYnab |> run |> unwrap
+    setEntryTransfer at None s.Acting s.ComdirectYnab |> run |> unwrap
 
 let private liveIn (account: LedgerAccountId) : Entry list =
     loadEntriesForAccount account |> run |> List.filter (fun e -> e.Removal.IsNone)
@@ -356,7 +356,7 @@ let handlerTests =
                     for side in [ s.Acting; s.Other ] do
                         let before = eventTypesOf s.Acting, eventTypesOf s.Other
                         Expect.equal
-                            (setEntryTransfer at None ignore side thirdYnab |> run |> Result.map ignore)
+                            (setEntryTransfer at None side thirdYnab |> run |> Result.map ignore)
                             (Error linkedPairRetargetReason)
                             $"{label}: abgelehnt"
                         Expect.equal (eventTypesOf s.Acting, eventTypesOf s.Other) before $"{label}: kein Ereignis"
@@ -379,7 +379,7 @@ let handlerTests =
                             Category = Some catBefore; Cleared = Cleared; Approved = true; ImportId = None } } ]
                 |> run
                 let before = eventTypesOf fitting
-                let outcome = setEntryTransfer at None ignore s.Acting thirdYnab |> run |> unwrap
+                let outcome = setEntryTransfer at None s.Acting thirdYnab |> run |> unwrap
                 Expect.isNone outcome.OtherSideEntryId "nicht verbunden"
                 Expect.equal (entryOf s.Acting).TransferEntryId (Some counterpart) "dieselbe andere Seite"
                 Expect.equal (entryOf counterpart).AccountId third "die Gegenbuchung steht jetzt im neuen Zielkonto"
@@ -398,7 +398,7 @@ let handlerTests =
             |> run
             let before = eventTypesOf orphan, eventTypesOf s.Other
             Expect.equal
-                (setEntryTransfer at None ignore orphan s.ComdirectYnab |> run |> Result.map ignore)
+                (setEntryTransfer at None orphan s.ComdirectYnab |> run |> Result.map ignore)
                 (Error transferSetAccountUnknownText)
                 "abgelehnt"
             Expect.equal (eventTypesOf orphan, eventTypesOf s.Other) before "kein Ereignis"
@@ -436,9 +436,9 @@ let handlerTests =
             withWithoutYnab (fun () ->
                 let s = sceneWith true 1.0
                 setTransfer s |> ignore
-                Expect.isOk (deleteEntry at None ignore s.Acting |> run) "gelöscht"
+                Expect.isOk (deleteEntry at None s.Acting |> run) "gelöscht"
                 Expect.equal (entryOf s.Other).Removal (Some (CounterpartRemovedInBb PartnerDeleted)) "andere Seite mit weggenommen"
-                Expect.isOk (restoreDeletedEntry at None ignore s.Acting |> run) "wiederhergestellt"
+                Expect.isOk (restoreDeletedEntry at None s.Acting |> run) "wiederhergestellt"
                 Expect.isNone (entryOf s.Acting).Removal "handelnde Seite lebt"
                 Expect.isNone (entryOf s.Other).Removal "andere Seite lebt"
                 Expect.equal (partnerId s.Acting s.Other, partnerId s.Other s.Acting) (Some s.Other, Some s.Acting) "verbunden wie vorher")

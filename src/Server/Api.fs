@@ -347,8 +347,7 @@ let saveLenaFlagColorWith
 // ============================================
 
 /// Die Umgebung von "Neue Buchung" und "Rückgängig": Einstellungen, die YNAB-Aufrufe
-/// (Kategorien als Rückfall, Einzel-Post, Löschen), die Id der neuen Buchung und der
-/// Spiegel-Auslöser. Tests setzen hier Fälschungen ein, damit kein Fall YNAB erreicht. Konto und
+/// (Kategorien als Rückfall, Einzel-Post, Löschen) und die Id der neuen Buchung. Tests setzen hier Fälschungen ein, damit kein Fall YNAB erreicht. Konto und
 /// Übertrags-Ziel kommen aus `ledger_accounts` (ledger-a7k4t); YNABs Payee-Liste nur als Rückfall für ein Ziel ohne
 /// gespeicherte Übertrags-Payee.
 type LedgerBookingPorts = {
@@ -360,7 +359,6 @@ type LedgerBookingPorts = {
     Push: string option -> string -> YnabBudgetId -> YnabAccountId -> ManualTransactionRequest -> Async<YnabResult<string>>
     Delete: string -> YnabBudgetId -> string -> Async<YnabResult<unit>>
     NewEntryId: unit -> Ledger.Events.EntryId
-    TriggerMirror: unit -> unit
 }
 
 /// "Neue Buchung" nach der Prüfung an der API-Grenze (`Validation.validateLedgerBooking`, alle
@@ -393,7 +391,6 @@ let addLedgerBookingWith
                 Push =
                     ynab (fun token budget account transferPayee request ->
                         ports.Push transferPayee token budget account request)
-                TriggerMirror = ports.TriggerMirror
             }
             return! Ledger.CommandHandlers.addLedgerBooking now (ports.NewEntryId ()) tools valid
     }
@@ -411,7 +408,6 @@ let discardCapturedBookingWith (ports: LedgerBookingPorts) (now: DateTime) (entr
                     now
                     Ledger.Persistence.loadEntryOrigin
                     (target |> Option.map (fun t -> ports.Delete t.Token t.Budget))
-                    ports.TriggerMirror
                     (Ledger.Events.EntryId entryId)
     }
 
@@ -424,19 +420,17 @@ let ledgerBookingPortsOn (http: System.Net.Http.HttpClient) : LedgerBookingPorts
     Push = YnabClient.createTransactionOn http None None
     Delete = YnabClient.deleteTransaction
     NewEntryId = Ledger.Events.newEntryId
-    TriggerMirror = Ledger.CommandHandlers.triggerMirrorInBackground
 }
 
 /// Die Umgebung des laufenden Servers für "Neue Buchung" und "Rückgängig".
 let liveLedgerBookingPorts : LedgerBookingPorts = ledgerBookingPortsOn YnabClient.sharedHttpClient
 
 /// Die Ports von "Buchung löschen" und dessen "Rückgängig" (ledger-z6sya, ADR 0092): Settings,
-/// YNAB-DELETE und YNAB-POST der Neuanlage (Token, Budget, Anfrage) und der Spiegel-Auslöser.
+/// YNAB-DELETE und YNAB-POST der Neuanlage (Token, Budget, Anfrage).
 type EntryDeletionPorts = {
     Setting: string -> Async<string option>
     Delete: string -> YnabBudgetId -> string -> Async<YnabResult<unit>>
     Create: string -> YnabBudgetId -> YnabClient.SplitReplacement -> Async<YnabResult<string>>
-    TriggerMirror: unit -> unit
 }
 
 /// "Buchung löschen" im Detail: `Ledger.CommandHandlers.deleteEntry` mit dem YNAB-Löschen aus
@@ -452,7 +446,6 @@ let deleteEntryWith (ports: EntryDeletionPorts) (now: DateTime) (entryId: Guid) 
                 Ledger.CommandHandlers.deleteEntry
                     now
                     (target |> Option.map (fun t -> ports.Delete t.Token t.Budget))
-                    ports.TriggerMirror
                     (Ledger.Events.EntryId entryId)
     }
 
@@ -469,7 +462,6 @@ let restoreDeletedEntryWith (ports: EntryDeletionPorts) (now: DateTime) (entryId
                 Ledger.CommandHandlers.restoreDeletedEntry
                     now
                     (target |> Option.map (fun t -> ports.Create t.Token t.Budget))
-                    ports.TriggerMirror
                     (Ledger.Events.EntryId entryId)
     }
 
@@ -490,7 +482,6 @@ let liveEntryDeletionPorts : EntryDeletionPorts = {
     Setting = Persistence.Settings.getSetting
     Delete = YnabClient.deleteTransaction
     Create = createReplacementWithLedgerPayees
-    TriggerMirror = Ledger.CommandHandlers.triggerMirrorInBackground
 }
 
 // ============================================
@@ -988,24 +979,21 @@ let entryPushFor (create: EntryPushCreate) (target: Result<YnabTarget.YnabTarget
 let confirmEntryIsNewWith
     (setting: string -> Async<string option>)
     (create: EntryPushCreate)
-    (triggerMirror: unit -> unit)
     (now: DateTime)
     (entryId: Guid)
     : Async<Result<PushToYnabWriteBack, string>> =
     async {
         let! push = ynabPushWith setting (entryPushOf create)
-        return! Ledger.CommandHandlers.confirmEntryIsNew now push triggerMirror (Ledger.Events.EntryId entryId)
+        return! Ledger.CommandHandlers.confirmEntryIsNew now push (Ledger.Events.EntryId entryId)
     }
 
-/// "Erneut senden" am Hinweis "Noch nicht in YNAB" mit Push, Ursprung und Spiegel des laufenden
-/// Servers (ledger-ay81j): eine in BB erfasste Buchung lässt vorher `mirrorYnabBudget` laufen. Das YNAB-Ziel wird je
+/// "Erneut senden" am Hinweis "Noch nicht in YNAB" mit dem Push des laufenden Servers. Das YNAB-Ziel wird je
 /// Aufruf einmal gelesen (`resolveTarget`) und entscheidet über beides: läuft BB ohne YNAB (ynab-sync-t62zr), antwortet
-/// es „BB läuft ohne YNAB.“ ohne Push, Spiegel und Ereignis; sonst baut `pushFor` den Push aus demselben Ergebnis (ohne
+/// es „BB läuft ohne YNAB.“ ohne Push und Ereignis; sonst baut `pushFor` den Push aus demselben Ergebnis (ohne
 /// Token oder Budget wie bisher ein Push, der mit Fehler endet).
 let retryPushToYnabWith
     (resolveTarget: unit -> Async<Result<YnabTarget.YnabTarget, YnabTarget.NoTarget>>)
     (pushFor: Result<YnabTarget.YnabTarget, YnabTarget.NoTarget> -> Ledger.CommandHandlers.EntryPush)
-    (runMirrorNow: unit -> Async<Result<MirrorRunSummary, string>>)
     (entryId: Guid)
     : Async<Result<PushToYnabWriteBack, string>> =
     async {
@@ -1015,10 +1003,7 @@ let retryPushToYnabWith
             return!
                 Ledger.CommandHandlers.retryPushToYnab
                     DateTime.UtcNow
-                    Ledger.Persistence.loadEntryOrigin
-                    runMirrorNow
                     (pushFor target)
-                    Ledger.CommandHandlers.triggerMirrorInBackground
                     (Ledger.Events.EntryId entryId)
     }
 
@@ -1035,7 +1020,6 @@ let private connectedSplitWriteTools (token: string) (budget: YnabBudgetId) : Le
                 }
         Delete = fun ynabTransactionId -> YnabClient.deleteTransaction token budget ynabTransactionId
         Create = fun replacement -> createReplacementWithLedgerPayees token budget replacement
-        TriggerMirror = Ledger.CommandHandlers.triggerMirrorInBackground
     }
 
 /// Die Split-Werkzeuge mit den echten Einstellungen (`ynabPushWith`, ADR 0112 Punkt 1). Ohne YNAB-Ziel `None`, die
@@ -1057,12 +1041,6 @@ let private transferWriteTools () : Async<Ledger.CommandHandlers.TransferWriteTo
     ynabPushWith Persistence.Settings.getSetting connectedTransferWriteTools
 
 let ledgerApi : LedgerApi = {
-    // Der manuelle Ausloeser "Jetzt spiegeln" (ADR 0014, Punkt 3). Frische-Kriterium
-    // und Lauf nach Push sind Folge-Arbeit.
-    mirrorYnabBudget = fun () -> Ledger.CommandHandlers.mirrorYnabBudget ()
-
-    getLastMirrorRun = fun () -> Ledger.CommandHandlers.loadLastMirrorRun ()
-
     // Die Sichten der Kassenbuch-Seite (ledger-q5w9c). Sie lesen die Zustandstabellen;
     // nur die Historie einer einzelnen Buchung greift auf das Ereignis-Log zu.
     getLedgerAccounts = fun () -> Ledger.QueryHandlers.getLedgerAccounts ()
@@ -1116,7 +1094,7 @@ let ledgerApi : LedgerApi = {
     }
 
     // Kategorie ändern und nach YNAB zurückschreiben (ledger-k2rbn, ADR 0055). Kassenbuch
-    // zuerst, dann der Push, beides unter der Schreib-Sperre gegen den Spiegel-Lauf.
+    // zuerst, dann der Push, beides unter der Schreib-Sperre.
     setEntryCategory = fun entryId target -> async {
         let! push = categoryPush ()
         let! transfer = transferWriteTools ()
@@ -1125,7 +1103,7 @@ let ledgerApi : LedgerApi = {
     }
 
     // Buchung zum Übertrag machen oder das Ziel wechseln (ledger-qvjvs): Kassenbuch zuerst,
-    // dann der PUT, unter der Schreib-Sperre. Nach erfolgreichem PUT der Spiegel (F4, ledger-g6x1m).
+    // dann der PUT, unter der Schreib-Sperre.
     setEntryTransfer = fun entryId target -> async {
         match Validation.validateTransferRequest entryId target with
         | Error errors -> return Error (String.concat " " errors)
@@ -1135,7 +1113,6 @@ let ledgerApi : LedgerApi = {
                 Ledger.CommandHandlers.setEntryTransfer
                     DateTime.UtcNow
                     transfer
-                    Ledger.CommandHandlers.triggerMirrorInBackground
                     (Ledger.Events.EntryId entryId)
                     target
     }
@@ -1185,7 +1162,7 @@ let ledgerApi : LedgerApi = {
     }
 
     // "Erneut senden" am Hinweis "Noch nicht in YNAB" (ledger-cks06): sofortiger Push
-    // dieser einen Buchung, danach der Spiegel.
+    // dieser einen Buchung.
     // Buchung im Kassenbuch erfassen (ledger-at63w).
     addLedgerBooking = fun request -> addLedgerBookingWith liveLedgerBookingPorts (liveBerlinDay ()) DateTime.UtcNow request
 
@@ -1202,7 +1179,6 @@ let ledgerApi : LedgerApi = {
         confirmEntryIsNewWith
             Persistence.Settings.getSetting
             (YnabClient.createTransactionOn YnabClient.sharedHttpClient)
-            Ledger.CommandHandlers.triggerMirrorInBackground
             DateTime.UtcNow
             entryId
 
@@ -1229,7 +1205,6 @@ let ledgerApi : LedgerApi = {
             retryPushToYnabWith
                 (fun () -> YnabTarget.resolveWith Persistence.Settings.getSetting)
                 (entryPushFor (YnabClient.createTransactionOn YnabClient.sharedHttpClient))
-                Ledger.CommandHandlers.mirrorYnabBudget
                 entryId
 
     // "Geprüft" für eine ganze Auswahl und das gemeinsame "Rückgängig" (ledger-nhwrt):

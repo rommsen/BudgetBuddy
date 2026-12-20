@@ -6,7 +6,6 @@ module LedgerAmountTests
 //  * Ereignisse: Codec, Namen, Schema-Version;
 //  * Befehle gegen In-Memory-SQLite (Gruppe `TestGroups.InMemoryDb`, Schema-Init je Testfall) mit einem
 //    injizierten Push und Split-Werkzeugen, die nie YNAB erreichen und ihre Aufrufe zählen;
-//  * `observe` mit Baseline (der Spiegel dreht die BB-Entscheidung nicht zurück);
 //  * Historie und Lesepfad (Sperrgrund);
 //  * PUT an YNAB gegen einen Fake-`HttpMessageHandler` (Betrag als JSON-Zahl in Milliunits).
 
@@ -24,7 +23,6 @@ open Ledger.Domain
 open Ledger.Persistence
 open Ledger.CommandHandlers
 open Ledger.QueryHandlers
-open Server.YnabObservations
 
 module Ynab = Server.YnabClient
 
@@ -194,7 +192,6 @@ type private SplitProbe() =
                     this.Creates <- this.Creates @ [ request ]
                     return this.CreateResult |> Option.defaultWith (fun () -> Ok $"ynab-m7mye-{Guid.NewGuid()}")
                 }
-        TriggerMirror = ignore
     }
 
 let private okProbe () = AmountProbe(Ok ())
@@ -590,19 +587,16 @@ let commandTests =
             let before = eventTypesOf entryId
             let failure = (entryOf entryId).AmountWriteBackFailure
             Expect.isSome failure "offener Fehlschlag aus der Zeit mit Ziel"
-            let mirrors = ref 0
             let throwing : SplitWriteTools = {
                 IsTrackingAccount = fun _ -> failwith "IsTrackingAccount ohne YNAB-Ziel gerufen"
                 PutCategory = fun _ _ -> failwith "PutCategory ohne YNAB-Ziel gerufen"
                 PutSplits = fun _ _ -> failwith "PutSplits ohne YNAB-Ziel gerufen"
                 Delete = fun _ -> failwith "Delete ohne YNAB-Ziel gerufen"
                 Create = fun _ -> failwith "Create ohne YNAB-Ziel gerufen"
-                TriggerMirror = fun () -> mirrors.Value <- mirrors.Value + 1
             }
             let result = retryAmountWriteBack at None (Some throwing) entryId |> Async.RunSynchronously |> unwrap
             Expect.equal result AmountNotSent "nicht gesendet"
             Expect.equal (eventTypesOf entryId) before "kein Ereignis"
-            Expect.equal mirrors.Value 0 "kein Spiegel"
             Expect.equal (entryOf entryId).AmountWriteBackFailure failure "Fehlschlag bleibt"
 
         // Review ledger-h5d2n: gemischte Lage, der Push ist da, die Split-Werkzeuge nicht (der Endpoint liest sie
@@ -632,19 +626,16 @@ let commandTests =
                 let before = eventTypesOf entryId
                 let failure = (entryOf entryId).AmountWriteBackFailure
                 Expect.isSome failure "offener Fehlschlag"
-                let mirrors = ref 0
                 let throwing : SplitWriteTools = {
                     IsTrackingAccount = fun _ -> failwith "IsTrackingAccount ohne YNAB-Ziel gerufen"
                     PutCategory = fun _ _ -> failwith "PutCategory ohne YNAB-Ziel gerufen"
                     PutSplits = fun _ _ -> failwith "PutSplits ohne YNAB-Ziel gerufen"
                     Delete = fun _ -> failwith "Delete ohne YNAB-Ziel gerufen"
                     Create = fun _ -> failwith "Create ohne YNAB-Ziel gerufen"
-                    TriggerMirror = fun () -> mirrors.Value <- mirrors.Value + 1
                 }
                 Expect.equal (retryAmountWriteBack at None (Some throwing) entryId |> Async.RunSynchronously) (Ok AmountNotSent) "nicht gesendet"
                 Expect.equal (eventTypesOf entryId) before "kein Ereignis"
                 Expect.equal (entryOf entryId).AmountWriteBackFailure failure "Fehlschlag bleibt"
-                Expect.equal mirrors.Value 0 "kein Spiegel"
 
         // ledger-t4rk8: die Sperrgründe nach dem Probelauf (ADR 0092, Nachtrag 2026-11-10). Ein ganzer Übertrag mit
         // Partner und ein Split mit Übertrags-Zeile sind änderbar; jede Ablehnungsregel hat eine Zeile.
@@ -721,36 +712,36 @@ let writeGuardTests =
             body ())
 
     // Geteilt: die In-Memory-DB (`TestGroups.InMemoryDb`), dazu die prozessweite Schreib-Sperre: jeder Fall hält
-    // einen Spiegel-Lauf fest, und Listen, die über alle Buchungen zählen, sähen seine Buchungen.
+    // die Sperre fest.
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Betrag: Schreib-Sperre" [
 
-        testCase "Betrag ändern während eines Spiegel-Laufs schreibt und pusht erst nach dem Lauf" <| fun () ->
+        testCase "Betrag ändern während die Schreib-Sperre gehalten ist schreibt und pusht erst nach der Freigabe" <| fun () ->
             let entryId, _ = seedPlain (freshAccount ())
             let probe = okProbe ()
             let before = eventTypesOf entryId
-            LedgerWriteGuardProbe.commandWaitsForMirror
+            LedgerWriteGuardProbe.commandWaitsForWriteGuard
                 (fun () ->
-                    Expect.equal (eventTypesOf entryId) before "noch kein Ereignis während des Laufs"
+                    Expect.equal (eventTypesOf entryId) before "noch kein Ereignis während der Sperre"
                     Expect.isEmpty probe.Calls "noch kein Push")
                 (setEntryAmount at (Some probe.Push) (Some noTracking) entryId -14.50m)
             |> unwrap
             |> ignore
-            Expect.equal probe.Calls.Length 1 "ein Push nach dem Lauf"
+            Expect.equal probe.Calls.Length 1 "ein Push nach der Freigabe"
 
-        testCase "Erneut senden während eines Spiegel-Laufs pusht und beendet den Fehlschlag erst nach dem Lauf" <| fun () ->
+        testCase "Erneut senden während die Schreib-Sperre gehalten ist pusht und beendet den Fehlschlag erst nach der Freigabe" <| fun () ->
             let entryId, _ = seedPlain (freshAccount ())
             setAmount (AmountProbe(Error (YnabError.NetworkError "weg"))).Push entryId -14.50m |> unwrap |> ignore
             let probe = okProbe ()
             let before = eventTypesOf entryId
-            LedgerWriteGuardProbe.commandWaitsForMirror
+            LedgerWriteGuardProbe.commandWaitsForWriteGuard
                 (fun () ->
-                    Expect.equal (eventTypesOf entryId) before "noch kein EntryAmountWrittenBackToYnab während des Laufs"
+                    Expect.equal (eventTypesOf entryId) before "noch kein EntryAmountWrittenBackToYnab während der Sperre"
                     Expect.isEmpty probe.Calls "noch kein Push")
                 (retryAmountWriteBack at (Some probe.Push) (Some (SplitProbe()).Tools) entryId)
             |> unwrap
             |> ignore
-            Expect.equal probe.Calls.Length 1 "ein Push nach dem Lauf"
+            Expect.equal probe.Calls.Length 1 "ein Push nach der Freigabe"
             Expect.equal (List.last (eventTypesOf entryId)) "EntryAmountWrittenBackToYnab" "Fehlschlag nach dem Lauf beendet"
     ]
 
@@ -1066,135 +1057,6 @@ let transferCommandTests =
             Expect.equal (lockIn (getReviewQueue true false |> Async.RunSynchronously) cGuid) (Some amountSplitCounterpartReason) "Durchgehen: C"
             let partners = loadTransferPartners [ entryOf pair.A; entryOf pair.B; entryOf c ] |> Async.RunSynchronously
             Expect.equal (partners |> Map.keys |> Set.ofSeq) (Set.ofList [ pair.A; pair.B; s ]) "alle Partner der Seite"
-    ]
-
-[<Tests>]
-let transferMirrorTests =
-    let testCase name body =
-        testCase name (fun () ->
-            initializeLedgerSchema ()
-            global.Persistence.initializeDatabase ()
-            body ())
-
-    let observation (ynabId: string) (account: YnabAccountId) (amount: decimal) (other: YnabAccountId) (otherId: string) : YnabObservation = {
-        YnabTransactionId = ynabId; AccountId = account; ImportId = None; Date = bookingDay; Amount = eur amount
-        Payee = Some "Transfer"; Memo = None; Category = None; Splits = []; MatchedYnabTransactionId = None
-        SplitTransfers = []; Cleared = Cleared; TransferAccountId = Some other; TransferYnabTransactionId = Some otherId
-        Deleted = false; Approved = true; FlagColor = None; FlagName = None }
-
-    // Geteilt: die In-Memory-DB (`TestGroups.InMemoryDb`), dazu die prozessweite Schreib-Sperre des Spiegel-Laufs.
-    testSequencedGroup TestGroups.InMemoryDb
-    <| testList "Betrag: Übertrag und Spiegel (ledger-t4rk8)" [
-
-        testCase "nach dem Ändern zeigt YNAB beide Seiten auf dem neuen Betrag: der Spiegel schreibt auf A und B nichts" <| fun () ->
-            let ynabA, ynabB = YnabAccountId (Guid.NewGuid()), YnabAccountId (Guid.NewGuid())
-            let idA, idB = $"ynab-t4rk8-a-{Guid.NewGuid()}", $"ynab-t4rk8-b-{Guid.NewGuid()}"
-            let budgetId = YnabBudgetId $"budget-t4rk8-{Guid.NewGuid()}"
-            let fetchers (knowledge: int64) (observations: YnabObservation list) : MirrorFetchers = {
-                emptyMirrorFetchers with
-                    FetchAccounts =
-                        fun _ ->
-                            async.Return (
-                                Ok {
-                                    Accounts = [
-                                        { AccountId = ynabA; Name = "Girokonto"; Closed = false; Deleted = false; TransferPayeeId = None }
-                                        { AccountId = ynabB; Name = "Tagesgeld"; Closed = false; Deleted = false; TransferPayeeId = None }
-                                    ]
-                                    ServerKnowledge = knowledge })
-                    FetchTransactions = fun _ -> async.Return (Ok { Observations = observations; ServerKnowledge = knowledge })
-            }
-            let pairAt (amount: decimal) = [ observation idA ynabA -amount ynabB idB; observation idB ynabB amount ynabA idA ]
-            runMirror at (fetchers 1L (pairAt 12.00m)) budgetId |> Async.RunSynchronously |> unwrap |> ignore
-            let a = findEntryByLink YnabSystem idA |> Async.RunSynchronously |> Option.get
-            let b = findEntryByLink YnabSystem idB |> Async.RunSynchronously |> Option.get
-            Expect.equal (entryOf a).TransferEntryId (Some b) "verknüpft"
-
-            setAmount (okProbe ()).Push a -20.00m |> unwrap |> ignore
-            let before = eventTypesOf a, eventTypesOf b
-            let summary = runMirror at (fetchers 2L (pairAt 20.00m)) budgetId |> Async.RunSynchronously |> unwrap
-            Expect.equal summary.ChangedEntries 0 "keine geänderte Buchung"
-            Expect.equal (eventTypesOf a, eventTypesOf b) before "kein neues Ereignis auf A und B"
-            Expect.equal ((entryOf a).Amount, (entryOf b).Amount) (eur -20.00m, eur 20.00m) "beide bleiben"
-    ]
-
-// ============================================
-// Spiegel: observe mit Baseline
-// ============================================
-
-let private observationOf (entry: Entry) (amount: Money) : YnabObservation = {
-    YnabTransactionId = "ynab-x"
-    AccountId = YnabAccountId (Guid.NewGuid())
-    ImportId = None
-    Date = entry.Date
-    Amount = amount
-    Payee = entry.Payee
-    Memo = entry.Memo
-    Category = entry.Category
-    Splits = entry.Splits
-    MatchedYnabTransactionId = None
-    SplitTransfers = []
-    Cleared = entry.Cleared
-    TransferAccountId = None
-    TransferYnabTransactionId = None
-    Deleted = false
-    Approved = entry.Approved
-    FlagColor = entry.FlagColor
-    FlagName = entry.FlagName
-}
-
-let private contextOf (entry: Entry) : ObservationContext =
-    { EntryId = entry.Id; AccountId = entry.AccountId; TransferAccountId = entry.TransferAccountId; ObservedAt = at }
-
-let private entryAfter (events: LedgerEventBody list) : Entry =
-    let entryId = newEntryId ()
-    (eventOn entryId YnabMirror (EntryObservedInYnab (observedPayload (LedgerAccountId (Guid.NewGuid())))))
-    :: (events |> List.map (eventOn entryId UserInBb))
-    |> replay
-    |> Option.get
-
-let private replayWith (entry: Entry) (events: LedgerEvent list) : Entry =
-    events |> List.fold (fun state ev -> Some (apply state ev)) (Some entry) |> Option.get
-
-[<Tests>]
-let observeTests =
-    testList "Betrag: Spiegel mit Baseline (ADR 0092, wie ADR 0055)" [
-
-        testCase "nach dem Push zeigt YNAB den neuen Betrag: kein Ereignis, die BB-Entscheidung bleibt" <| fun () ->
-            let entry = entryAfter [ changedBody ]
-            let events = observe (contextOf entry) (Some entry) (observationOf entry (eur -14.50m))
-            Expect.isEmpty events "nichts zu erzählen"
-
-        testCase "offener Fehlschlag, YNAB zeigt noch die Baseline: kein Ereignis, der Betrag bleibt" <| fun () ->
-            let entry = entryAfter [ changedBody; failedBody ]
-            let events = observe (contextOf entry) (Some entry) (observationOf entry (eur -12.00m))
-            Expect.isEmpty events "YNAB hat den Push nie gesehen"
-            Expect.equal (replayWith entry events).Amount (eur -14.50m) "BB-Betrag bleibt"
-
-        testCase "offener Fehlschlag, andere Kopfdaten ändern sich: der BB-Betrag wird nicht überschrieben" <| fun () ->
-            let entry = entryAfter [ changedBody; failedBody ]
-            let obs = { observationOf entry (eur -12.00m) with Payee = Some "Anderer Payee" }
-            let after = replayWith entry (observe (contextOf entry) (Some entry) obs)
-            Expect.equal after.Payee (Some "Anderer Payee") "Payee gespiegelt"
-            Expect.equal after.Amount (eur -14.50m) "Betrag bleibt der BB-Stand"
-            Expect.isSome after.AmountWriteBackFailure "Fehlschlag bleibt"
-
-        testCase "offener Fehlschlag, YNAB zeigt den BB-Stand: der Fehlschlag endet, Actor YnabMirror" <| fun () ->
-            let entry = entryAfter [ changedBody; failedBody ]
-            let events = observe (contextOf entry) (Some entry) (observationOf entry (eur -14.50m))
-            Expect.equal (events |> List.map (fun e -> eventTypeName e.Body, e.Actor)) [ "EntryAmountWrittenBackToYnab", YnabMirror ] "nur das Ende"
-            Expect.isNone (replayWith entry events).AmountWriteBackFailure "beendet"
-
-        testCase "ein später in YNAB geänderter Betrag wird übernommen, auch mit offenem Fehlschlag" <| fun () ->
-            let entry = entryAfter [ changedBody ]
-            let after = replayWith entry (observe (contextOf entry) (Some entry) (observationOf entry (eur -20.00m)))
-            Expect.equal after.Amount (eur -20.00m) "YNAB gewinnt"
-
-            let failing = entryAfter [ changedBody; failedBody ]
-            let events = observe (contextOf failing) (Some failing) (observationOf failing (eur -20.00m))
-            Expect.equal (events |> List.map (fun e -> eventTypeName e.Body)) [ "EntryDetailsChangeObservedInYnab" ] "Beobachtung"
-            let afterFailing = replayWith failing events
-            Expect.equal afterFailing.Amount (eur -20.00m) "YNABs Stand"
-            Expect.isNone afterFailing.AmountWriteBackFailure "Fehlschlag beendet"
     ]
 
 // ============================================

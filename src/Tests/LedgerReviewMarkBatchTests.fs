@@ -19,7 +19,6 @@ open Ledger.Events
 open Ledger.Domain
 open Ledger.Persistence
 open Ledger.CommandHandlers
-open Server.YnabObservations
 open Server.YnabClient
 
 let private eur (amount: decimal) = { Amount = amount; Currency = "EUR" }
@@ -578,7 +577,7 @@ let batchYnabClientTests =
     ]
 
 // ============================================
-// Schreib-Sperre gegen den Spiegel-Lauf (ADR 0055 Punkt 6, ledger-kfd5m)
+// Schreib-Sperre (ADR 0055 Punkt 6, ledger-kfd5m)
 // ============================================
 //
 // Bug ledger-kfd5m: der Sammel-Prüfvermerk lief ohne Schreib-Sperre. Ein Spiegel-Lauf
@@ -593,33 +592,33 @@ let reviewMarkBatchWriteGuardTests =
             global.Persistence.initializeDatabase ()
             body ())
 
-    let waitsForMirror (entryId: EntryId) (probe: BatchProbe) (command: Async<'a>) : 'a =
+    let waitsForWriteGuard (entryId: EntryId) (probe: BatchProbe) (command: Async<'a>) : 'a =
         let before = eventTypesOf entryId
-        LedgerWriteGuardProbe.commandWaitsForMirror
+        LedgerWriteGuardProbe.commandWaitsForWriteGuard
             (fun () ->
-                Expect.equal (eventTypesOf entryId) before "noch kein Ereignis während des Laufs"
+                Expect.equal (eventTypesOf entryId) before "noch kein Ereignis während der Sperre"
                 Expect.isEmpty probe.Calls "noch kein PATCH")
             command
 
     // Geteilt: die In-Memory-DB (`TestGroups.InMemoryDb`), dazu die prozessweite Schreib-Sperre: jeder Fall hält
-    // einen Spiegel-Lauf fest, und Listen, die über alle Buchungen zählen, sähen seine Buchungen.
+    // die Sperre fest.
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Ledger Prüfvermerk für die Auswahl (Schreib-Sperre)" [
 
-        testCase "Geprüft für die Auswahl während eines Spiegel-Laufs schreibt und pusht erst nach dem Lauf" <| fun () ->
+        testCase "Geprüft für die Auswahl während die Schreib-Sperre gehalten ist schreibt und pusht erst nach der Freigabe" <| fun () ->
             let a, _ = seedLinkedOn (freshAccount ()) false Uncleared
             let probe = okProbe ()
-            let outcome = waitsForMirror a probe (setReviewMarkBatch at (Some probe.Push) (BatchPicked [ guidOf a ])) |> unwrap
+            let outcome = waitsForWriteGuard a probe (setReviewMarkBatch at (Some probe.Push) (BatchPicked [ guidOf a ])) |> unwrap
             Expect.equal (List.length outcome.Changed) 1 "geändert"
-            Expect.equal (eventTypesOf a) [ "EntryObservedInYnab"; "EntryReviewMarkChangedInBb" ] "Ereignis erst nach dem Lauf"
+            Expect.equal (eventTypesOf a) [ "EntryObservedInYnab"; "EntryReviewMarkChangedInBb" ] "Ereignis erst nach der Freigabe"
             Expect.equal probe.Calls.Length 1 "ein PATCH"
 
-        testCase "Sammel-Rückgängig während eines Spiegel-Laufs schreibt und pusht erst nach dem Lauf" <| fun () ->
+        testCase "Sammel-Rückgängig während die Schreib-Sperre gehalten ist schreibt und pusht erst nach der Freigabe" <| fun () ->
             let a, _ = seedLinkedOn (freshAccount ()) true Cleared
             let probe = okProbe ()
             let items = [ { EntryId = guidOf a; Previous = { IsApproved = false; ClearedState = ReviewUncleared } } ]
-            waitsForMirror a probe (restoreReviewMarkBatch at (Some probe.Push) items) |> unwrap |> ignore
-            Expect.equal (eventTypesOf a) [ "EntryObservedInYnab"; "EntryReviewMarkChangedInBb" ] "Ereignis erst nach dem Lauf"
+            waitsForWriteGuard a probe (restoreReviewMarkBatch at (Some probe.Push) items) |> unwrap |> ignore
+            Expect.equal (eventTypesOf a) [ "EntryObservedInYnab"; "EntryReviewMarkChangedInBb" ] "Ereignis erst nach der Freigabe"
             Expect.equal probe.Calls.Length 1 "ein PATCH"
             Expect.isFalse (entryOf a).Approved "Vorzustand hergestellt"
     ]

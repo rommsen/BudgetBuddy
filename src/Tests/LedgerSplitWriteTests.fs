@@ -7,7 +7,7 @@ module LedgerSplitWriteTests
 //  * der Befehl `setEntrySplits` und "Erneut senden" gegen In-Memory-SQLite
 //    (Gruppe `TestGroups.InMemoryDb`, Schema-Init je Testfall, ADR 0030), mit einem injizierten Satz
 //    YNAB-Aufrufe, der nie YNAB erreicht;
-//  * der Spiegel nach einem Ersatz (abgelöste Id, Split-Übertrags-Verknüpfung);
+//  * nach einem Ersatz die abgelöste Id (der Spiegel dazu ist mit ledger-wy10y entfallen);
 //  * die JSON-Verträge und HTTP-Wege des YnabClient gegen einen Fake-`HttpMessageHandler`.
 
 open System
@@ -24,7 +24,6 @@ open Ledger.Events
 open Ledger.Domain
 open Ledger.Persistence
 open Ledger.CommandHandlers
-open Server.YnabObservations
 open WithoutYnabFixture
 
 module Ynab = Server.YnabClient
@@ -400,7 +399,6 @@ type private ToolsProbe() =
     /// Statt `CreateResult`: YNAB antwortet mit diesem Status und Rumpf, der echte Adapter ordnet zu.
     member val CreateHttp : (HttpStatusCode * string) option = None with get, set
     member val OnPut : unit -> unit = ignore with get, set
-    member val MirrorTriggers = 0 with get, set
     member this.WriteCalls = this.Puts.Length + this.CategoryPuts.Length + this.Deletes.Length + this.Creates.Length
     member this.Tools : SplitWriteTools = {
         IsTrackingAccount =
@@ -436,7 +434,6 @@ type private ToolsProbe() =
                     | Some (status, responseBody) -> return! postReplacementVia status responseBody request
                     | None -> return this.CreateResult |> Option.defaultWith (fun () -> Ok (freshYnabId ()))
                 }
-        TriggerMirror = fun () -> this.MirrorTriggers <- this.MirrorTriggers + 1
     }
 
 let private setSplits (probe: ToolsProbe) (entryId: EntryId) (lines: TransactionSplit list) =
@@ -454,42 +451,6 @@ let private expectRejected (probe: ToolsProbe) (entryId: EntryId) (lines: Transa
     | Ok _ -> failtest $"{what} muss abgelehnt werden"
     Expect.equal (eventTypesOf entryId) before $"{what}: kein Ereignis"
     Expect.equal probe.WriteCalls 0 $"{what}: kein schreibender YNAB-Aufruf"
-
-/// Eine Beobachtung des Spiegels auf dem Girokonto: die Felder aus `observedPayload`, Splits und
-/// Löschung nach Wahl.
-let private observation (ynabId: string) (importId: string option) (splits: TransactionSplit list) (deleted: bool) : YnabObservation = {
-    YnabTransactionId = ynabId
-    AccountId = ynabAccount
-    ImportId = importId
-    Date = DateTime(2026, 10, 1, 0, 0, 0, DateTimeKind.Utc)
-    Amount = eur -12.00m
-    Payee = Some "Rewe"
-    Memo = Some "Wocheneinkauf"
-    Category = None
-    Splits = splits
-    MatchedYnabTransactionId = None
-    SplitTransfers = []
-    Cleared = Cleared
-    TransferAccountId = None
-    TransferYnabTransactionId = None
-    Deleted = deleted
-    Approved = true
-    FlagColor = Some "blue"
-    FlagName = None
-}
-
-/// Ein Spiegel-Lauf mit festen Beobachtungen auf dem Girokonto.
-let private mirrorWith (observations: YnabObservation list) : MirrorRunSummary =
-    let fetchers : MirrorFetchers = {
-        emptyMirrorFetchers with
-            FetchAccounts =
-                fun _ ->
-                    async { return Ok { Accounts = [ { AccountId = ynabAccount; Name = "Girokonto"; Closed = false; Deleted = false; TransferPayeeId = None } ]; ServerKnowledge = 1L } }
-            FetchTransactions = fun _ -> async { return Ok { Observations = observations; ServerKnowledge = 1L } }
-    }
-    match runMirror at fetchers (YnabBudgetId "budget-f8bjm") |> Async.RunSynchronously with
-    | Ok summary -> summary
-    | Error e -> failtest $"Spiegel sollte gelingen, war: {e}"
 
 /// Die sichtbaren (nicht gelöschten) Buchungen des Girokontos.
 let private visibleEntryCount () : int =
@@ -802,56 +763,6 @@ let splitCommandTests =
             Expect.isNone (entryOf entryId).Category "ohne Kategorie"
             Expect.isNone (List.exactlyOne probe.Creates).CategoryId "kein category_id im POST"
 
-        testCase "nach einem Ersatz zeigen neue YNAB-Id und neue import_id auf denselben Eintrag, die Lösch-Beobachtung der alten Id setzt keinen Löschgrund" <| fun () ->
-            let entryId, oldId, importId = seedSplit ()
-            let newId = freshYnabId ()
-            let probe = ToolsProbe()
-            probe.CreateResult <- Some (Ok newId)
-            setSplits probe entryId [ line catA -4.00m; line catC -8.00m ] |> unwrap |> ignore
-
-            Expect.equal (findEntryByLink YnabSystem newId |> Async.RunSynchronously) (Some entryId) "neue YNAB-Id"
-            Expect.equal (findEntryByLink ImportIdSystem $"{importId}:r1" |> Async.RunSynchronously) (Some entryId) "neue import_id"
-            Expect.equal (findEntryByLink YnabSystem oldId |> Async.RunSynchronously) (Some entryId) "die alte Id findet den Eintrag weiter"
-            Expect.equal (findEntryByLink YnabSupersededSystem oldId |> Async.RunSynchronously) (Some entryId) "alte Id als abgelöst festgehalten"
-
-            let deletion (ynabId: string) : YnabObservation = {
-                YnabTransactionId = ynabId
-                AccountId = ynabAccount
-                ImportId = None
-                Date = DateTime(2026, 10, 1, 0, 0, 0, DateTimeKind.Utc)
-                Amount = eur -12.00m
-                Payee = Some "Rewe"
-                Memo = Some "Wocheneinkauf"
-                Category = None
-                Splits = []
-                MatchedYnabTransactionId = None
-                SplitTransfers = []
-                Cleared = Cleared
-                TransferAccountId = None
-                TransferYnabTransactionId = None
-                Deleted = true
-                Approved = true
-                FlagColor = Some "blue"
-                FlagName = None
-            }
-            let runWith (observations: YnabObservation list) =
-                let fetchers : MirrorFetchers = {
-                    emptyMirrorFetchers with
-                        FetchAccounts =
-                            fun _ ->
-                                async { return Ok { Accounts = [ { AccountId = ynabAccount; Name = "Girokonto"; Closed = false; Deleted = false; TransferPayeeId = None } ]; ServerKnowledge = 1L } }
-                        FetchTransactions = fun _ -> async { return Ok { Observations = observations; ServerKnowledge = 1L } }
-                }
-                runMirror at fetchers (YnabBudgetId "budget-kxme4") |> Async.RunSynchronously |> unwrap
-
-            let summary = runWith [ deletion oldId ]
-            Expect.equal summary.DeletedEntries 0 "die abgelöste Id zählt nicht als gelöscht"
-            Expect.isFalse (entryOf entryId).Removal.IsSome "kein Löschgrund"
-            Expect.isFalse (List.contains "EntryDeletionObservedInYnab" (eventTypesOf entryId)) "kein Lösch-Ereignis"
-
-            runWith [ deletion newId ] |> ignore
-            Expect.isTrue (entryOf entryId).Removal.IsSome "die Lösch-Beobachtung der neuen Id gilt weiter"
-
         testCase "POST scheitert nach gelungenem DELETE: Fehlschlag 'Neuanlage offen', Erneut senden ruft nur POST" <| fun () ->
             let entryId, oldId, importId = seedSplit ()
             let probe = ToolsProbe()
@@ -865,46 +776,6 @@ let splitCommandTests =
             Expect.equal failure.YnabDeletedTransactionId (Some oldId) "gelöschte Id gemerkt"
             Expect.equal failure.BaselineSplits twoLines "Baseline: der alte Split"
             Expect.isFalse (List.contains "EntryReplacedInYnab" (eventTypesOf entryId)) "noch kein Ersatz"
-
-            // Der Spiegel sieht das Löschen der alten Id und darf die Buchung nicht als gelöscht führen.
-            let fetchers : MirrorFetchers = {
-                emptyMirrorFetchers with
-                    FetchAccounts =
-                        fun _ ->
-                            async { return Ok { Accounts = [ { AccountId = ynabAccount; Name = "Girokonto"; Closed = false; Deleted = false; TransferPayeeId = None } ]; ServerKnowledge = 1L } }
-                    FetchTransactions =
-                        fun _ ->
-                            async {
-                                return
-                                    Ok {
-                                        Observations = [
-                                            {
-                                                YnabTransactionId = oldId
-                                                AccountId = ynabAccount
-                                                ImportId = Some importId
-                                                Date = DateTime(2026, 10, 1, 0, 0, 0, DateTimeKind.Utc)
-                                                Amount = eur -12.00m
-                                                Payee = Some "Rewe"
-                                                Memo = Some "Wocheneinkauf"
-                                                Category = None
-                                                Splits = []
-                                                MatchedYnabTransactionId = None
-                                                SplitTransfers = []
-                                                Cleared = Cleared
-                                                TransferAccountId = None
-                                                TransferYnabTransactionId = None
-                                                Deleted = true
-                                                Approved = true
-                                                FlagColor = Some "blue"
-                                                FlagName = None
-                                            }
-                                        ]
-                                        ServerKnowledge = 1L
-                                    }
-                            }
-            }
-            runMirror at fetchers (YnabBudgetId "budget-kxme4") |> Async.RunSynchronously |> unwrap |> ignore
-            Expect.isFalse (entryOf entryId).Removal.IsSome "kein Löschgrund"
 
             let retryProbe = ToolsProbe()
             retryProbe.DeleteResult <- Error (YnabError.NetworkError "darf nicht aufgerufen werden")
@@ -926,117 +797,6 @@ let splitCommandTests =
             let links = linksForEntry entryId |> Async.RunSynchronously
             Expect.equal (currentYnabTransactionId links) (Some "ynab-recreated") "neue Id gilt"
 
-        testCase "Kaputt (ledger-f8bjm): POST legt an, Antwort geht verloren; der Spiegel ordnet die Ersatzbuchung der bestehenden zu" <| fun () ->
-            let entryId, oldId, importId = seedSplit ()
-            let newLines = [ line catA -4.00m; line catC -8.00m ]
-            let probe = ToolsProbe()
-            probe.CreateResult <- Some (Error (YnabError.NetworkError "Timeout"))
-            setSplits probe entryId newLines |> unwrap |> ignore
-            let request = List.exactlyOne probe.Creates
-            Expect.equal request.ImportId (Some $"{importId}:r1") "Ersatz-import_id im POST"
-            let visibleBefore = visibleEntryCount ()
-
-            // YNAB hat angelegt: der Spiegel sieht die Ersatzbuchung und die Löschung der alten Id.
-            let newId = freshYnabId ()
-            let summary = mirrorWith [ observation newId request.ImportId newLines false; observation oldId (Some importId) [] true ]
-
-            Expect.equal summary.NewEntries 0 "keine neue Kassenbuch-Buchung"
-            Expect.equal (findEntryByLink YnabSystem newId |> Async.RunSynchronously) (Some entryId) "neue YNAB-Id an der bestehenden Buchung"
-            let links = linksForEntry entryId |> Async.RunSynchronously
-            Expect.equal (currentYnabTransactionId links) (Some newId) "die neue Id gilt"
-            Expect.isFalse (entryOf entryId).Removal.IsSome "nicht als gelöscht markiert"
-            Expect.equal (visibleEntryCount ()) visibleBefore "Zahl der sichtbaren Buchungen unverändert"
-
-        testCase "Kaputt (ledger-f8bjm): Erneut senden nach verlorener Antwort, 409 heißt angekommen" <| fun () ->
-            let entryId, oldId, importId = seedSplit ()
-            let newLines = [ line catA -4.00m; line catC -8.00m ]
-            let probe = ToolsProbe()
-            probe.CreateResult <- Some (Error (YnabError.NetworkError "Timeout"))
-            setSplits probe entryId newLines |> unwrap |> ignore
-
-            let retryProbe = ToolsProbe()
-            retryProbe.CreateHttp <- Some (HttpStatusCode.Conflict, """{"error":{"id":"409","name":"conflict","detail":"same import_id"}}""")
-            let retry =
-                retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) (Some retryProbe.Tools) (Some noTransfer) entryId
-                |> Async.RunSynchronously
-                |> unwrap
-            Expect.equal retry CategorySent "angekommen, kein Fehlschlag"
-            Expect.isEmpty retryProbe.Deletes "kein zweites DELETE"
-            Expect.equal (List.exactlyOne retryProbe.Creates).ImportId (Some $"{importId}:r1") "dieselbe Ersatz-import_id"
-            let conflictText = ynabErrorText YnabError.ImportIdAlreadyInYnab
-            let failure = (entryOf entryId).CategorizationWriteBackFailure
-            Expect.isFalse
-                (failure |> Option.exists (fun f -> f.Reason.Contains conflictText || f.Reason.Contains "409"))
-                "kein Fehlschlag mit dem 409-Text"
-            Expect.equal retryProbe.MirrorTriggers 1 "Spiegel angestoßen"
-            // ledger-f8bjm, Iteration 3: das 409 kommt über den echten Adapter; es beendet den offenen
-            // Ersatz nicht, sonst ginge der nächste Versuch mit :r2 und legte in YNAB doppelt an.
-            Expect.isFalse (List.contains "EntryReplacementRejectedByYnab" (eventTypesOf entryId)) "keine Ablehnung"
-            Expect.equal
-                ((entryOf entryId).PendingReplacement |> Option.map (fun p -> p.NewImportId))
-                (Some $"{importId}:r1")
-                "der offene Ersatz bleibt"
-            let againProbe = ToolsProbe()
-            againProbe.CreateHttp <- retryProbe.CreateHttp
-            retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) (Some againProbe.Tools) (Some noTransfer) entryId
-            |> Async.RunSynchronously
-            |> unwrap
-            |> ignore
-            Expect.equal (againProbe.Creates |> List.map (fun r -> r.ImportId)) [ Some $"{importId}:r1" ] "auch danach :r1, kein :r2"
-
-            let newId = freshYnabId ()
-            let summary = mirrorWith [ observation oldId (Some importId) [] true; observation newId (Some $"{importId}:r1") newLines false ]
-            Expect.equal summary.NewEntries 0 "keine neue Kassenbuch-Buchung"
-            let links = linksForEntry entryId |> Async.RunSynchronously
-            Expect.equal (currentYnabTransactionId links) (Some newId) "nach dem Spiegel verknüpft"
-            Expect.isFalse (entryOf entryId).Removal.IsSome "nicht als gelöscht markiert"
-            Expect.isNone (entryOf entryId).CategorizationWriteBackFailure "kein offener Fehlschlag mehr"
-
-        testCase "Replay (ledger-f8bjm): nach verlorener Antwort und Spiegel-Abschluss ergeben Log und Zustand dieselben Verknüpfungen" <| fun () ->
-            let entryId, oldId, importId = seedSplit ()
-            let newLines = [ line catA -4.00m; line catC -8.00m ]
-            let probe = ToolsProbe()
-            probe.CreateResult <- Some (Error (YnabError.NetworkError "Timeout"))
-            setSplits probe entryId newLines |> unwrap |> ignore
-            let pendingFromDb = entryOf entryId
-            let replay () =
-                loadEventsForEntry entryId |> Async.RunSynchronously |> List.map (fun r -> r.Event) |> replay |> Option.get
-            Expect.equal pendingFromDb (replay ()) "offener Ersatz: Zustand gleich Replay"
-            Expect.equal
-                (pendingFromDb.PendingReplacement |> Option.map (fun p -> p.OldYnabTransactionId, p.NewImportId))
-                (Some (oldId, $"{importId}:r1"))
-                "offener Ersatz mit alter Id und Ersatz-import_id"
-
-            let newId = freshYnabId ()
-            mirrorWith [ observation newId (Some $"{importId}:r1") newLines false ] |> ignore
-            Expect.equal (entryOf entryId) (replay ()) "nach dem Abschluss: Zustand gleich Replay"
-            let fromLog =
-                loadEventsForEntry entryId
-                |> Async.RunSynchronously
-                |> List.collect (fun r -> linksFrom r.Event)
-                |> List.map (fun l -> l.System, l.Value)
-                |> Set.ofList
-            let stored = linksForEntry entryId |> Async.RunSynchronously |> List.map (fun l -> l.System, l.Value) |> Set.ofList
-            Expect.equal stored fromLog "Verknüpfungen aus dem Log gleich den gespeicherten"
-            Expect.isTrue (Set.contains (YnabSupersededSystem, oldId) fromLog) "alte Id abgelöst"
-            Expect.isTrue (Set.contains (ImportIdSystem, $"{importId}:r1") fromLog) "Ersatz-import_id"
-            Expect.isTrue (Set.contains (YnabSystem, newId) fromLog) "neue YNAB-Id"
-            Expect.equal
-                (eventsOfEntry entryId |> List.filter (fun r -> r.EventType = "EntryReplacedInYnab") |> List.map (fun r -> r.Event.Actor))
-                [ YnabMirror ]
-                "der Spiegel schließt den Ersatz ab"
-
-        testCase "Offener Ersatz ohne Fehlschlag (ledger-f8bjm): die Lösch-Beobachtung der alten Id setzt keinen Löschgrund" <| fun () ->
-            let entryId, oldId, importId = seedSplit ()
-            // Wie nach einem Absturz zwischen Senden und Fehlschlag: nur das Sende-Ereignis steht im Log.
-            appendAndApply [
-                eventOn entryId UserInBb (EntryReplacementSentToYnab { OldYnabTransactionId = oldId; NewImportId = $"{importId}:r1" })
-            ]
-            |> Async.RunSynchronously
-            let summary = mirrorWith [ observation oldId (Some importId) [] true ]
-            Expect.equal summary.DeletedEntries 0 "die abgelöste Id zählt nicht als gelöscht"
-            Expect.isFalse (entryOf entryId).Removal.IsSome "kein Löschgrund"
-
         testCase "Kaputt: verlorene Antwort, Aufteilung erneut ändern; abgelehnt statt falscher Erfolg nach 409" <| fun () ->
             // ledger-f8bjm, Verifier-FAIL Iteration 1: C ging mit der Ersatz-import_id von B hinaus, YNAB
             // antwortete 409, BB meldete Erfolg, der Spiegel überschrieb C danach still mit B.
@@ -1055,7 +815,6 @@ let splitCommandTests =
             | Ok outcome -> failtest $"eine andere Aufteilung bei offenem Ersatz muss abgelehnt werden, war {outcome.WriteBack}"
             Expect.equal (eventTypesOf entryId) before "kein Ereignis"
             Expect.equal changeProbe.WriteCalls 0 "kein schreibender YNAB-Aufruf"
-            Expect.equal changeProbe.MirrorTriggers 0 "kein Spiegel-Anstoß"
             Expect.equal (entryOf entryId).Splits sentLines "BB hält den gesendeten Stand"
             Expect.isSome (entryOf entryId).CategorizationWriteBackFailure "der Fehlschlag bleibt offen"
 
@@ -1216,7 +975,6 @@ let splitCommandTests =
                 (entryOf entryId)
                 (loadEventsForEntry entryId |> Async.RunSynchronously |> List.map (fun r -> r.Event) |> replay |> Option.get)
                 "Zustand gleich Replay"
-            Expect.equal probe.MirrorTriggers 0 "kein Spiegel-Anstoß"
 
             // Ein neuer Inhalt ist danach möglich: nur das POST, mit der nächsten Ersatz-import_id.
             let changeProbe = ToolsProbe()
@@ -1252,7 +1010,6 @@ let splitCommandTests =
             | CategorySendFailed _ -> ()
             | other -> failtest $"erwartet Fehlschlag, war {other}"
             Expect.equal ((entryOf entryId).CategorizationWriteBackFailure |> Option.bind (fun f -> f.YnabDeletedTransactionId)) (Some oldId) "Neuanlage offen"
-            Expect.equal probe.MirrorTriggers 0 "kein Spiegel-Anstoß"
             let retryProbe = ToolsProbe()
             retryProbe.CreateResult <- Some (Error (YnabError.NetworkError "Timeout"))
             retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) (Some retryProbe.Tools) (Some noTransfer) entryId
@@ -1298,7 +1055,7 @@ let splitCommandTests =
             | Error msg -> Expect.stringContains msg "erneut senden" "Hinweis"
             | Ok _ -> failtest "muss abgelehnt werden"
 
-        testCase "Ersatz mit Übertrags-Zeile: SplitTransferCounterparts zeigt auf die neue Subtransaction-Id und die neue Gegenbuchung" <| fun () ->
+        testCase "Ersatz mit Übertrags-Zeile: der Ersatz leert SplitTransferCounterparts" <| fun () ->
             let oldId = freshYnabId ()
             let importId = freshImportId ()
             let withTransfer = [ line catA -5.00m; transferLine -7.00m ]
@@ -1327,49 +1084,6 @@ let splitCommandTests =
             setSplits probe entryId newLines |> unwrap |> ignore
             Expect.isEmpty (Map.toList (entryOf entryId).SplitTransferCounterparts) "nach dem Ersatz leer"
 
-            // YNAB hat die Gegenbuchung neu angelegt; der Spiegel sieht sie und die neue Buchung.
-            let newCounterpartYnab = freshYnabId ()
-            let newCounterpart = seed { observedPayload newCounterpartYnab None with Amount = eur 7.00m }
-            let observation : YnabObservation = {
-                YnabTransactionId = newId
-                AccountId = ynabAccount
-                ImportId = Some $"{importId}:r1"
-                Date = DateTime(2026, 10, 1, 0, 0, 0, DateTimeKind.Utc)
-                Amount = eur -12.00m
-                Payee = Some "Rewe"
-                Memo = Some "Wocheneinkauf"
-                Category = None
-                Splits = newLines
-                MatchedYnabTransactionId = None
-                SplitTransfers = [
-                    {
-                        YnabSubtransactionId = "sub-new"
-                        TransferAccountId = YnabAccountId cashAccountGuid
-                        TransferYnabTransactionId = Some newCounterpartYnab
-                        Amount = eur -7.00m
-                    }
-                ]
-                Cleared = Cleared
-                TransferAccountId = None
-                TransferYnabTransactionId = None
-                Deleted = false
-                Approved = true
-                FlagColor = Some "blue"
-                FlagName = None
-            }
-            let fetchers : MirrorFetchers = {
-                emptyMirrorFetchers with
-                    FetchAccounts =
-                        fun _ ->
-                            async { return Ok { Accounts = [ { AccountId = ynabAccount; Name = "Girokonto"; Closed = false; Deleted = false; TransferPayeeId = None } ]; ServerKnowledge = 1L } }
-                    FetchTransactions = fun _ -> async { return Ok { Observations = [ observation ]; ServerKnowledge = 1L } }
-            }
-            runMirror at fetchers (YnabBudgetId "budget-kxme4") |> Async.RunSynchronously |> unwrap |> ignore
-            Expect.equal
-                (entryOf entryId).SplitTransferCounterparts
-                (Map.ofList [ "sub-new", newCounterpart ])
-                "neue Subtransaction-Id, neue Gegenbuchung"
-            Expect.isFalse (List.contains "EntryCategorizationChangeObservedInYnab" (eventTypesOf entryId)) "der Spiegel meldet keine Änderung: BB und YNAB stimmen überein"
 
         testCase "Zustand aus der Datenbank gleich Replay des Logs nach Ersatz und Fehlschlag" <| fun () ->
             let entryId, _, _ = seedSplit ()
@@ -1535,7 +1249,7 @@ let splitWithoutYnabTests =
     ]
 
 // ============================================
-// Schreib-Sperre gegen den Spiegel-Lauf (ADR 0055 Punkt 6, ledger-kfd5m)
+// Schreib-Sperre (ADR 0055 Punkt 6, ledger-kfd5m)
 // ============================================
 //
 // ledger-kfd5m: die Sperren an `setEntrySplits` und `retryCategorizationOrSplitWriteBack`
@@ -1552,28 +1266,28 @@ let splitWriteGuardTests =
             seedAccount ()
             body ())
 
-    let waitsForMirror (entryId: EntryId) (probe: ToolsProbe) (command: Async<'a>) : 'a =
+    let waitsForWriteGuard (entryId: EntryId) (probe: ToolsProbe) (command: Async<'a>) : 'a =
         let before = eventTypesOf entryId
         let callsBefore = probe.WriteCalls
-        LedgerWriteGuardProbe.commandWaitsForMirror
+        LedgerWriteGuardProbe.commandWaitsForWriteGuard
             (fun () ->
-                Expect.equal (eventTypesOf entryId) before "noch kein Ereignis während des Laufs"
+                Expect.equal (eventTypesOf entryId) before "noch kein Ereignis während der Sperre"
                 Expect.equal probe.WriteCalls callsBefore "noch kein Push")
             command
 
     // Geteilt: die In-Memory-DB (`TestGroups.InMemoryDb`), dazu die prozessweite Schreib-Sperre: jeder Fall hält
-    // einen Spiegel-Lauf fest, und Listen, die über alle Buchungen zählen, sähen seine Buchungen.
+    // die Sperre fest.
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Ledger Split-Schreibweg (Schreib-Sperre)" [
 
-        testCase "Aufteilen während eines Spiegel-Laufs schreibt und pusht erst nach dem Lauf" <| fun () ->
+        testCase "Aufteilen während die Schreib-Sperre gehalten ist schreibt und pusht erst nach der Freigabe" <| fun () ->
             let entryId, _, _ = seedPlain ()
             let probe = ToolsProbe()
-            waitsForMirror entryId probe (setEntrySplits at (Some probe.Tools) entryId twoLines) |> unwrap |> ignore
-            Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab"; "EntryRecategorized" ] "Ereignis erst nach dem Lauf"
+            waitsForWriteGuard entryId probe (setEntrySplits at (Some probe.Tools) entryId twoLines) |> unwrap |> ignore
+            Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab"; "EntryRecategorized" ] "Ereignis erst nach der Freigabe"
             Expect.equal probe.Puts.Length 1 "ein PUT"
 
-        testCase "Erneut senden der Aufteilung während eines Spiegel-Laufs pusht erst nach dem Lauf" <| fun () ->
+        testCase "Erneut senden der Aufteilung während die Schreib-Sperre gehalten ist pusht erst nach der Freigabe" <| fun () ->
             let entryId, _, _ = seedPlain ()
             let probe = ToolsProbe()
             probe.PutResult <- Error (YnabError.NetworkError "Timeout")
@@ -1581,13 +1295,13 @@ let splitWriteGuardTests =
             Expect.isSome (entryOf entryId).CategorizationWriteBackFailure "offener Fehlschlag"
             probe.PutResult <- Ok ()
             let result =
-                waitsForMirror
+                waitsForWriteGuard
                     entryId
                     probe
                     (retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) (Some probe.Tools) (Some noTransfer) entryId)
             Expect.equal (unwrap result) CategorySent "gesendet"
-            Expect.equal (eventTypesOf entryId |> List.last) "EntryCategorizationWrittenBackToYnab" "Ereignis erst nach dem Lauf"
-            Expect.equal probe.Puts.Length 2 "zweiter PUT erst nach dem Lauf"
+            Expect.equal (eventTypesOf entryId |> List.last) "EntryCategorizationWrittenBackToYnab" "Ereignis erst nach der Freigabe"
+            Expect.equal probe.Puts.Length 2 "zweiter PUT erst nach der Freigabe"
     ]
 
 // ============================================
@@ -1850,7 +1564,6 @@ let capturedReplacementTests =
             Expect.equal retry CategorySent "angekommen, kein Fehlschlag"
             Expect.isEmpty retryProbe.Deletes "kein zweites DELETE"
             Expect.equal (retryProbe.Creates |> List.map (fun r -> r.ImportId)) [ Some replacementId ] "dieselbe Ersatz-import_id"
-            Expect.equal retryProbe.MirrorTriggers 1 "Spiegel angestoßen"
             Expect.equal
                 ((entryOf entryId).PendingReplacement |> Option.map (fun p -> p.NewImportId))
                 (Some replacementId)
@@ -1875,6 +1588,5 @@ let capturedReplacementTests =
                 |> unwrap
             Expect.equal retry AmountSent "angekommen, kein Fehlschlag"
             Expect.equal (retryProbe.Creates |> List.map (fun r -> r.ImportId)) [ Some replacementId ] "dieselbe Ersatz-import_id"
-            Expect.equal retryProbe.MirrorTriggers 1 "Spiegel angestoßen"
 
     ]

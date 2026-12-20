@@ -79,7 +79,6 @@ async function open(context) {
   await target.route("**/api/SettingsApi/getLenaFlagSettings", (route) =>
     route.fulfill({ contentType: "application/json", body: JSON.stringify({ SavedColor: null, SuggestedColor: null }) })
   );
-  await target.route("**/api/LedgerApi/mirrorYnabBudget", () => {});
   await target.route("**/api/LedgerApi/setEntryPayee", (route) => {
     const [entryId, text] = route.request().postDataJSON();
     state.setCalls.push({ entryId, text });

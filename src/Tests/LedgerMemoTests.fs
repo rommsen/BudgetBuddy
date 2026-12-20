@@ -6,7 +6,6 @@ module LedgerMemoTests
 //  * Ereignisse: Codec, Namen, Schema-Version;
 //  * Befehle gegen In-Memory-SQLite (Gruppe `TestGroups.InMemoryDb`, Schema-Init je Testfall) mit einem
 //    injizierten Push, der nie YNAB erreicht und seine Aufrufe zählt;
-//  * `observe` mit Baseline (der Spiegel);
 //  * Historie: Memo-Sätze und die Zeile nach dem Aufteilen mit Zielen und Beträgen;
 //  * PUT an YNAB gegen einen Fake-`HttpMessageHandler`.
 
@@ -24,7 +23,6 @@ open Ledger.Domain
 open Ledger.Persistence
 open Ledger.CommandHandlers
 open Ledger.QueryHandlers
-open Server.YnabObservations
 open Server.YnabClient
 
 let private eur (amount: decimal) = { Amount = amount; Currency = "EUR" }
@@ -415,7 +413,7 @@ let commandTests =
     ]
 
 // ============================================
-// Schreib-Sperre gegen den Spiegel-Lauf (ADR 0055 Punkt 6, ledger-kfd5m)
+// Schreib-Sperre (ADR 0055 Punkt 6, ledger-kfd5m)
 // ============================================
 //
 // ledger-kfd5m: die Sperren an `setEntryMemo` und `retryMemoWriteBack` waren ungetestet.
@@ -430,118 +428,35 @@ let memoWriteGuardTests =
             global.Persistence.initializeDatabase ()
             body ())
 
-    let waitsForMirror (entryId: EntryId) (probe: MemoProbe) (command: Async<'a>) : 'a =
+    let waitsForWriteGuard (entryId: EntryId) (probe: MemoProbe) (command: Async<'a>) : 'a =
         let before = eventTypesOf entryId
-        LedgerWriteGuardProbe.commandWaitsForMirror
+        LedgerWriteGuardProbe.commandWaitsForWriteGuard
             (fun () ->
-                Expect.equal (eventTypesOf entryId) before "noch kein Ereignis während des Laufs"
+                Expect.equal (eventTypesOf entryId) before "noch kein Ereignis während der Sperre"
                 Expect.isEmpty probe.Calls "noch kein Push")
             command
 
     // Geteilt: die In-Memory-DB (`TestGroups.InMemoryDb`), dazu die prozessweite Schreib-Sperre: jeder Fall hält
-    // einen Spiegel-Lauf fest, und Listen, die über alle Buchungen zählen, sähen seine Buchungen.
+    // die Sperre fest.
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Memo: Schreib-Sperre" [
 
-        testCase "Memo ändern während eines Spiegel-Laufs schreibt und pusht erst nach dem Lauf" <| fun () ->
+        testCase "Memo ändern während die Schreib-Sperre gehalten ist schreibt und pusht erst nach der Freigabe" <| fun () ->
             let entryId, _ = seedLinked (freshAccount ()) None
             let probe = okProbe ()
-            waitsForMirror entryId probe (setEntryMemo at (Some probe.Push) entryId "Notiz") |> unwrap |> ignore
-            Expect.equal (eventTypesOf entryId |> List.length) 2 "ein neues Ereignis erst nach dem Lauf"
+            waitsForWriteGuard entryId probe (setEntryMemo at (Some probe.Push) entryId "Notiz") |> unwrap |> ignore
+            Expect.equal (eventTypesOf entryId |> List.length) 2 "ein neues Ereignis erst nach der Freigabe"
             Expect.equal probe.Calls.Length 1 "ein Push"
 
-        testCase "Erneut senden des Memos während eines Spiegel-Laufs pusht erst nach dem Lauf" <| fun () ->
+        testCase "Erneut senden des Memos während die Schreib-Sperre gehalten ist pusht erst nach der Freigabe" <| fun () ->
             let entryId, _ = seedLinked (freshAccount ()) None
             let failing = MemoProbe(Error (YnabError.NetworkError "weg"))
             setMemo failing.Push entryId "Notiz" |> unwrap |> ignore
             let probe = okProbe ()
-            let result = waitsForMirror entryId probe (retryMemoWriteBack at (Some probe.Push) entryId) |> unwrap
+            let result = waitsForWriteGuard entryId probe (retryMemoWriteBack at (Some probe.Push) entryId) |> unwrap
             Expect.equal result MemoSent "gesendet"
-            Expect.equal (eventTypesOf entryId |> List.last) "EntryMemoWrittenBackToYnab" "Ereignis erst nach dem Lauf"
+            Expect.equal (eventTypesOf entryId |> List.last) "EntryMemoWrittenBackToYnab" "Ereignis erst nach der Freigabe"
             Expect.equal probe.Calls.Length 1 "ein Push"
-    ]
-
-// ============================================
-// Spiegel: observe mit Baseline (ADR 0062)
-// ============================================
-
-let private observationOf (entry: Entry) (memo: string option) : YnabObservation = {
-    YnabTransactionId = "ynab-x"
-    AccountId = YnabAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000000d1")
-    ImportId = None
-    Date = entry.Date
-    Amount = entry.Amount
-    Payee = entry.Payee
-    Memo = memo
-    Category = entry.Category
-    Splits = entry.Splits
-    MatchedYnabTransactionId = None
-    SplitTransfers = []
-    Cleared = entry.Cleared
-    TransferAccountId = None
-    TransferYnabTransactionId = None
-    Deleted = false
-    Approved = entry.Approved
-    FlagColor = entry.FlagColor
-    FlagName = entry.FlagName
-}
-
-let private contextOf (entry: Entry) : ObservationContext =
-    { EntryId = entry.Id; AccountId = entry.AccountId; TransferAccountId = entry.TransferAccountId; ObservedAt = at }
-
-/// BB hat das Memo auf "neu" gesetzt, der Push ist gescheitert (Baseline: "alt").
-let private entryWithOpenFailure () : Entry =
-    let entryId = newEntryId ()
-    [ eventOn entryId YnabMirror (EntryObservedInYnab (observedPayload (freshAccount ()) (Some "alt")))
-      eventOn entryId UserInBb (EntryMemoChangedInBb { OldMemo = Some "alt"; NewMemo = Some "neu" })
-      eventOn entryId UserInBb (EntryMemoWriteBackFailed { Reason = "weg"; BaselineMemo = Some "alt" }) ]
-    |> replay
-    |> Option.get
-
-let private replayWith (entry: Entry) (events: LedgerEvent list) : Entry =
-    events |> List.fold (fun state ev -> Some (apply state ev)) (Some entry) |> Option.get
-
-[<Tests>]
-let observeTests =
-    testList "Memo: Spiegel mit Baseline" [
-
-        testCase "YNAB zeigt den BB-Stand: der Fehlschlag endet, Actor YnabMirror, keine Beobachtung" <| fun () ->
-            let entry = entryWithOpenFailure ()
-            let events = observe (contextOf entry) (Some entry) (observationOf entry (Some "neu"))
-            Expect.equal (events |> List.map (fun e -> eventTypeName e.Body)) [ "EntryMemoWrittenBackToYnab" ] "nur das Ende"
-            Expect.equal (events |> List.map (fun e -> e.Actor)) [ YnabMirror ] "vom Spiegel"
-            Expect.isNone (replayWith entry events).MemoWriteBackFailure "beendet"
-
-        testCase "YNAB zeigt noch die Baseline: kein Ereignis, der Fehlschlag bleibt, das BB-Memo bleibt" <| fun () ->
-            let entry = entryWithOpenFailure ()
-            let events = observe (contextOf entry) (Some entry) (observationOf entry (Some "alt"))
-            Expect.isEmpty events "YNAB hat den Push nie gesehen"
-
-        testCase "YNAB zeigt ein drittes Memo: echte Änderung, der Fehlschlag endet, YNAB gewinnt" <| fun () ->
-            let entry = entryWithOpenFailure ()
-            let events = observe (contextOf entry) (Some entry) (observationOf entry (Some "ganz anders"))
-            Expect.equal (events |> List.map (fun e -> eventTypeName e.Body)) [ "EntryDetailsChangeObservedInYnab" ] "Beobachtung"
-            let after = replayWith entry events
-            Expect.equal after.Memo (Some "ganz anders") "YNABs Stand"
-            Expect.isNone after.MemoWriteBackFailure "Fehlschlag beendet"
-
-        testCase "andere Kopfdaten ändern sich bei Baseline: das BB-Memo wird nicht überschrieben" <| fun () ->
-            let entry = entryWithOpenFailure ()
-            let obs = { observationOf entry (Some "alt") with Payee = Some "Anderer Payee" }
-            let events = observe (contextOf entry) (Some entry) obs
-            let after = replayWith entry events
-            Expect.equal after.Payee (Some "Anderer Payee") "Payee gespiegelt"
-            Expect.equal after.Memo (Some "neu") "Memo bleibt der BB-Stand"
-            Expect.isSome after.MemoWriteBackFailure "Fehlschlag bleibt"
-
-        testCase "ohne offenen Fehlschlag gewinnt YNAB wie bisher" <| fun () ->
-            let entryId = newEntryId ()
-            let entry =
-                [ eventOn entryId YnabMirror (EntryObservedInYnab (observedPayload (freshAccount ()) (Some "alt"))) ]
-                |> replay
-                |> Option.get
-            let events = observe (contextOf entry) (Some entry) (observationOf entry (Some "neu in YNAB"))
-            Expect.equal (replayWith entry events).Memo (Some "neu in YNAB") "Beobachtung"
     ]
 
 // ============================================

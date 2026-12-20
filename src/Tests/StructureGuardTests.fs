@@ -725,14 +725,12 @@ let ledgerPushEndpoints =
 /// Die Endpoints des Kassenbuchs mit Split- oder Übertrags-Werkzeugen (ledger-h5d2n): Endpoint, die Bindungen
 /// (Name und Fabrik), der Befehl, die Argumente nach `DateTime.UtcNow` und die Gegenbeweise, je Bindung die Argumente
 /// mit `None` an ihrer Stelle. Ein `None` statt der Werkzeuge kompilierte, und der Befehl schriebe mit YNAB-Ziel still nur
-/// in BB. `setEntryTransfer` bekommt dazu den Spiegel-Anstoß (F4, ledger-g6x1m): mit `ignore` an seiner Stelle
-/// kompilierte er, der Befehl ist mit zählendem Anstoß getestet, die Übergabe im Endpoint erreicht kein Test.
+/// in BB.
 let ledgerToolEndpoints =
     let split = "tools", "splitWriteTools"
     let transfer = "transfer", "transferWriteTools"
     [ "setEntryCategory", [ transfer ], "setEntryCategory", "push transfer", [ "push None" ]
-      "setEntryTransfer", [ transfer ], "setEntryTransfer", "transfer Ledger.CommandHandlers.triggerMirrorInBackground",
-      [ "None Ledger.CommandHandlers.triggerMirrorInBackground"; "transfer ignore" ]
+      "setEntryTransfer", [ transfer ], "setEntryTransfer", "transfer", [ "None" ]
       "setEntrySplits", [ split ], "setEntrySplits", "tools", [ "None" ]
       "setEntrySplitsWithAmount", [ split ], "setEntrySplitsWithAmount", "tools", [ "None" ]
       "retryCategorizationWriteBack", [ split; transfer ], "retryCategorizationOrSplitWriteBack", "push tools transfer", [ "push None transfer"; "push tools None" ]
@@ -859,26 +857,26 @@ let private apiWirings =
       @"\blet\s+day\s*,\s*now\s*=\s*clock\s*\(\)\s+return!\s+syncBudgetMonthFor\s+target\s+monthKeyText\s+portFor\s+framePortFor\s+\(runningChain\s+day\)\s+day\s+now\b"
       // Schalter „ohne YNAB“ (ynab-sync-t62zr): `retryPushToYnabWith` ist mit Fake-Einstellungen und werfenden YNAB-Ports
       // getestet (WithoutYnabSwitchTests), hier bleibt der Anschluss an die echten Einstellungen und den echten Client.
-      @"\bretryPushToYnab\s*=\s*fun\s+entryId\s*->\s*retryPushToYnabWith\s+\(fun\s*\(\)\s*->\s*YnabTarget\.resolveWith\s+Persistence\.Settings\.getSetting\)\s+\(entryPushFor\s+\(YnabClient\.createTransactionOn\s+YnabClient\.sharedHttpClient\)\)\s+Ledger\.CommandHandlers\.mirrorYnabBudget\s+entryId\b"
+      @"\bretryPushToYnab\s*=\s*fun\s+entryId\s*->\s*retryPushToYnabWith\s+\(fun\s*\(\)\s*->\s*YnabTarget\.resolveWith\s+Persistence\.Settings\.getSetting\)\s+\(entryPushFor\s+\(YnabClient\.createTransactionOn\s+YnabClient\.sharedHttpClient\)\)\s+entryId\b"
       // Erneut senden und Import-Ziel (ledger-bk3q8): die `*With`-Wege sind mit Fake-Ports getestet, die Ports des
       // Servers erreichen YNAB nur im laufenden Dienst. Quick Add samt Ports ist mit ledger-ea70s entfallen.
       // „Ist neu“ (banking-import-m7b3z): `confirmEntryIsNewWith` ist mit Fake-POST und leerem Token getestet, hier
-      // bleibt der Anschluss an die echten Einstellungen, den echten POST und den Spiegel.
-      @"\bconfirmEntryIsNew\s*=\s*fun\s+entryId\s*->\s*confirmEntryIsNewWith\s+Persistence\.Settings\.getSetting\s+\(YnabClient\.createTransactionOn\s+YnabClient\.sharedHttpClient\)\s+Ledger\.CommandHandlers\.triggerMirrorInBackground\s+DateTime\.UtcNow\s+entryId\b"
+      // bleibt der Anschluss an die echten Einstellungen und den echten POST.
+      @"\bconfirmEntryIsNew\s*=\s*fun\s+entryId\s*->\s*confirmEntryIsNewWith\s+Persistence\.Settings\.getSetting\s+\(YnabClient\.createTransactionOn\s+YnabClient\.sharedHttpClient\)\s+DateTime\.UtcNow\s+entryId\b"
       // Buchung erfassen und Rückgängig (ledger-at63w): `addLedgerBookingWith`, `discardCapturedBookingWith` und die
       // Abfragen sind mit Fake-Ports getestet, die Ports des Servers erreichen YNAB nur im laufenden Dienst.
       @"\baddLedgerBooking\s*=\s*fun\s+request\s*->\s*addLedgerBookingWith\s+liveLedgerBookingPorts\s+\(liveBerlinDay\s*\(\)\)\s+DateTime\.UtcNow\s+request\b"
       @"\bdiscardCapturedBooking\s*=\s*fun\s+entryId\s*->\s*discardCapturedBookingWith\s+liveLedgerBookingPorts\s+DateTime\.UtcNow\s+entryId\b"
-      @"\bledgerBookingPortsOn\s*\(http:\s*System\.Net\.Http\.HttpClient\)\s*:\s*LedgerBookingPorts\s*=\s*\{\s*Setting\s*=\s*Persistence\.Settings\.getSetting\s+LoadYnabCategories\s*=\s*YnabClient\.getCategories\s+LoadYnabPayees\s*=\s*YnabClient\.getPayees\s+Push\s*=\s*YnabClient\.createTransactionOn\s+http\s+None\s+None\s+Delete\s*=\s*YnabClient\.deleteTransaction\s+NewEntryId\s*=\s*Ledger\.Events\.newEntryId\s+TriggerMirror\s*=\s*Ledger\.CommandHandlers\.triggerMirrorInBackground\s*\}"
+      @"\bledgerBookingPortsOn\s*\(http:\s*System\.Net\.Http\.HttpClient\)\s*:\s*LedgerBookingPorts\s*=\s*\{\s*Setting\s*=\s*Persistence\.Settings\.getSetting\s+LoadYnabCategories\s*=\s*YnabClient\.getCategories\s+LoadYnabPayees\s*=\s*YnabClient\.getPayees\s+Push\s*=\s*YnabClient\.createTransactionOn\s+http\s+None\s+None\s+Delete\s*=\s*YnabClient\.deleteTransaction\s+NewEntryId\s*=\s*Ledger\.Events\.newEntryId\s*\}"
       @"\bliveLedgerBookingPorts\s*:\s*LedgerBookingPorts\s*=\s*ledgerBookingPortsOn\s+YnabClient\.sharedHttpClient\s*(?:\n\s*\n|\z)"
       // Buchung löschen und Rückgängig (ledger-z6sya): `deleteEntryWith` und `restoreDeletedEntryWith` sind mit Fake-Ports
       // getestet, die Ports des Servers erreichen YNAB nur im laufenden Dienst.
       @"\bdeleteEntry\s*=\s*fun\s+entryId\s*->\s*deleteEntryWith\s+liveEntryDeletionPorts\s+DateTime\.UtcNow\s+entryId\b"
       @"\brestoreDeletedEntry\s*=\s*fun\s+entryId\s*->\s*restoreDeletedEntryWith\s+liveEntryDeletionPorts\s+DateTime\.UtcNow\s+entryId\b"
-      // Split-Schreibweg (ledger-f8bjm, Review rv3): `TriggerMirror` stößt nach einem 409 auf den Ersatz-POST den Spiegel an;
-      // die Befehle sind mit einem zählenden Fake-Port getestet, der Port des Servers startet einen echten Spiegel-Lauf.
-      @"\bDelete\s*=\s*fun\s+ynabTransactionId\s*->\s*YnabClient\.deleteTransaction\s+token\s+budget\s+ynabTransactionId\s+Create\s*=\s*fun\s+replacement\s*->\s*createReplacementWithLedgerPayees\s+token\s+budget\s+replacement\s+TriggerMirror\s*=\s*Ledger\.CommandHandlers\.triggerMirrorInBackground\s*\}"
-      @"\bliveEntryDeletionPorts\s*:\s*EntryDeletionPorts\s*=\s*\{\s*Setting\s*=\s*Persistence\.Settings\.getSetting\s+Delete\s*=\s*YnabClient\.deleteTransaction\s+Create\s*=\s*createReplacementWithLedgerPayees\s+TriggerMirror\s*=\s*Ledger\.CommandHandlers\.triggerMirrorInBackground\s*\}"
+      // Split-Schreibweg (ledger-f8bjm, Review rv3): Löschen und Neuanlage des Servers mit den Übertrags-Payees aus
+      // `ledger_accounts`; die Befehle sind mit Fake-Ports getestet.
+      @"\bDelete\s*=\s*fun\s+ynabTransactionId\s*->\s*YnabClient\.deleteTransaction\s+token\s+budget\s+ynabTransactionId\s+Create\s*=\s*fun\s+replacement\s*->\s*createReplacementWithLedgerPayees\s+token\s+budget\s+replacement\s*\}"
+      @"\bliveEntryDeletionPorts\s*:\s*EntryDeletionPorts\s*=\s*\{\s*Setting\s*=\s*Persistence\.Settings\.getSetting\s+Delete\s*=\s*YnabClient\.deleteTransaction\s+Create\s*=\s*createReplacementWithLedgerPayees\s*\}"
       // Übertrags-Payees beim Push eines Splits und einer Neuanlage (ledger-a7k4t): `transferPayeesWith` samt Rückfall ist
       // mit zählendem Payee-Port getestet, `loadKnownTransferPayees` gegen In-Memory-SQLite. Hier bleibt der Anschluss:
       // ohne ihn ginge jeder Push mit Übertrag wieder über YNABs Payee-Liste.
@@ -940,32 +938,6 @@ let private apiWirings =
           $@"\b{endpoint}\s*=\s*fun\b[^{{}}]*\{{{lets}[^{{}}]*?\bLedger\.CommandHandlers\.{command}\s+DateTime\.UtcNow\s+{argsPattern}(?=\s)" ]
     // Lese-Endpoints mit „wartet auf YNAB“ (ledger-w3r9d).
     @ ledgerReadWirings
-
-/// Bobs Push in `BotApi.liveDepsOn` (ledger-bk3q8, ledger-ay81j, ledger-c9j4q): `botPushOn` mit dem Client der Fabrik,
-/// das YNAB-Ziel aus den echten Einstellungen (`Setting = Persistence.Settings.getSetting`), `liveDeps` mit dem
-/// gemeinsamen Client. Den Push selbst (Konto, Request, ohne import_id, Token und Budget aus dem Ziel) belegt ein
-/// Fake-Handler am Rumpf (LedgerCashBookingTests), den Fall ohne Ziel BotApiTests; hier nur die Verdrahtung. Bobs
-/// Kategorien kommen seit ledger-b3q6w aus BBs Kategorienliste ohne YNAB; diesen Anschluss belegt BotApiTests per
-/// Verhalten gegen die Datenbank („die echte Umgebung liest BBs Kategorienliste aus der Datenbank“).
-let isBotPushWired (bot: string) : bool =
-    let code = fst (lex bot)
-    // Nur innerhalb des Records von `liveDepsOn`: bis zur schließenden Klammer auf der Einrückung der öffnenden. Ein
-    // Eintrag in einem späteren Record zählt nicht (Review ledger-c9j4q). Innere Klammern wie `Ok { … }` stehen nicht
-    // am Zeilenanfang und beenden die Suche nicht.
-    let liveDepsOn =
-        @"\bliveDepsOn\s*\(berlinZone:\s*TimeZoneInfo\)\s*\(http:\s*System\.Net\.Http\.HttpClient\)\s*:\s*BotDeps\s*=\s*\n([ \t]*)\{(?:(?!\n\1\})[\s\S])*?"
-    Regex.IsMatch(code, liveDepsOn + @"\bSetting\s*=\s*Persistence\.Settings\.getSetting[ \t]*\n")
-    && Regex.IsMatch(code, liveDepsOn + @"\bPush\s*=\s*botPushOn\s+http[ \t]*\n")
-    && Regex.IsMatch(code, @"\bliveDeps\s*\(berlinZone:\s*TimeZoneInfo\)\s*:\s*BotDeps\s*=\s*liveDepsOn\s+berlinZone\s+Server\.YnabClient\.sharedHttpClient\s*(?:\n|\z)")
-
-/// Der Spiegel-Lauf des Servers (`mirrorYnabBudget`, alle drei Auslöser aus ADR 0014) fragt das YNAB-Ziel samt Schalter
-/// „ohne YNAB“ aus den echten Einstellungen und läuft mit den echten Abrufen (ynab-sync-t62zr). `mirrorYnabBudgetWith`
-/// ist mit Fake-Einstellungen und werfendem Lauf getestet (WithoutYnabSwitchTests).
-let isMirrorOnLiveSettings (code: string) : bool =
-    Regex.IsMatch(
-        fst (lex code),
-        @"\blet\s+mirrorYnabBudget\s*\(\)\s*:\s*Async<Result<MirrorRunSummary,\s*string>>\s*=\s*mirrorYnabBudgetWith\s+Core\.Settings\.getSetting\s+\(fun\s+target\s*->\s*runMirrorGuarded\s+DateTime\.UtcNow\s+\(liveMirrorFetchers\s+target\.Token\s+target\.Budget\)\s+target\.Budget\)"
-    )
 
 /// Die Muster aus `apiWirings`, die im Quelltext fehlen.
 let findMissingApiWirings (api: string) : string list =
@@ -1074,20 +1046,6 @@ let hostedServiceGuardTests =
             let session = serverSources "ComdirectAuthSession.fs" |> List.exactlyOne |> snd
             Expect.isTrue (isSessionBoundToLivePorts session) "sonst bleibt der Name angeschlossen und tut nichts"
 
-        testCase "der Spiegel-Lauf des Servers fragt das YNAB-Ziel aus den echten Einstellungen" <| fun () ->
-            let handlers = serverSources "CommandHandlers.fs" |> List.find (fun (path, _) -> path = "Ledger/CommandHandlers.fs") |> snd
-            Expect.isTrue (isMirrorOnLiveSettings handlers) "sonst spiegelt der Server auch ohne YNAB oder nie"
-
-        testCase "Gegenbeweis: ein Spiegel-Lauf an fremden Einstellungen oder ohne den echten Lauf wird gemeldet" <| fun () ->
-            let real =
-                "let mirrorYnabBudget () : Async<Result<MirrorRunSummary, string>> =\n    mirrorYnabBudgetWith Core.Settings.getSetting (fun target ->\n        runMirrorGuarded DateTime.UtcNow (liveMirrorFetchers target.Token target.Budget) target.Budget)\n"
-            Expect.isTrue (isMirrorOnLiveSettings real) "richtig"
-            for original, replacement, label in
-                [ "mirrorYnabBudgetWith Core.Settings.getSetting", "mirrorYnabBudgetWith (fun _ -> async.Return (Some \"t\"))", "fremde Einstellungen"
-                  "runMirrorGuarded DateTime.UtcNow (liveMirrorFetchers", "runMirrorGuarded DateTime.UtcNow (fakeFetchers", "fremde Abrufe" ] do
-                Expect.isFalse (isMirrorOnLiveSettings (real.Replace(original, replacement))) label
-            Expect.isFalse (isMirrorOnLiveSettings $"// {real}") "nur im Kommentar"
-
         testCase "die Endpoints hängen an der echten Verbindung und an den echten Einstellungen" <| fun () ->
             let api = serverSources "Api.fs" |> List.exactlyOne |> snd
             Expect.isEmpty (findMissingApiWirings api) "sonst bleibt etwa der gespeicherte Wert bei geänderten Zugangsdaten liegen"
@@ -1172,19 +1130,19 @@ let hostedServiceGuardTests =
                   "Complete = SyncSessionManager.completeSession\n"
                   "Target = liveImportTargetWith Persistence.Settings.getSetting Ledger.QueryHandlers.importAccountSettingKey\n    BookImports = Ledger.CommandHandlers.pushBankImports\n"
                   "BankBalance = { Record = Ledger.CommandHandlers.recordBankBalance; Log = eprintfn \"%s\" }\n"
-                  "confirmEntryIsNew = fun entryId ->\n        confirmEntryIsNewWith\n            Persistence.Settings.getSetting\n            (YnabClient.createTransactionOn YnabClient.sharedHttpClient)\n            Ledger.CommandHandlers.triggerMirrorInBackground\n            DateTime.UtcNow\n            entryId\n"
+                  "confirmEntryIsNew = fun entryId ->\n        confirmEntryIsNewWith\n            Persistence.Settings.getSetting\n            (YnabClient.createTransactionOn YnabClient.sharedHttpClient)\n            DateTime.UtcNow\n            entryId\n"
                   "{ FetchMonth = fun monthKey -> YnabClient.getMonth token budgetId monthKey\n  SetAssigned = fun monthKey categoryId milliunits -> YnabClient.setAssigned token budgetId monthKey categoryId milliunits\n  WriteGoal = fun categoryId patch -> YnabClient.patchCategoryGoal token budgetId categoryId patch\n  FetchCategoryGoals = fun () -> YnabClient.getCategoryGoals token budgetId }\n"
                   "let liveBudgetApi (setting: string -> Async<string option>) (berlinZone: TimeZoneInfo) : BudgetApi =\n    budgetApiWith setting livePort liveFramePort (fun () -> DateTime.UtcNow) berlinZone\n\n"
                   "let budgetApi (berlinZone: TimeZoneInfo) : BudgetApi =\n    liveBudgetApi Persistence.Settings.getSetting berlinZone\n\n"
                   "|> Remoting.fromValue (budgetApi berlinZone)\n"
                   "addLedgerBooking = fun request -> addLedgerBookingWith liveLedgerBookingPorts (liveBerlinDay ()) DateTime.UtcNow request\n"
                   "discardCapturedBooking = fun entryId -> discardCapturedBookingWith liveLedgerBookingPorts DateTime.UtcNow entryId\n"
-                  "let ledgerBookingPortsOn (http: System.Net.Http.HttpClient) : LedgerBookingPorts = {\n    Setting = Persistence.Settings.getSetting\n    LoadYnabCategories = YnabClient.getCategories\n    LoadYnabPayees = YnabClient.getPayees\n    Push = YnabClient.createTransactionOn http None None\n    Delete = YnabClient.deleteTransaction\n    NewEntryId = Ledger.Events.newEntryId\n    TriggerMirror = Ledger.CommandHandlers.triggerMirrorInBackground\n}\n"
+                  "let ledgerBookingPortsOn (http: System.Net.Http.HttpClient) : LedgerBookingPorts = {\n    Setting = Persistence.Settings.getSetting\n    LoadYnabCategories = YnabClient.getCategories\n    LoadYnabPayees = YnabClient.getPayees\n    Push = YnabClient.createTransactionOn http None None\n    Delete = YnabClient.deleteTransaction\n    NewEntryId = Ledger.Events.newEntryId\n}\n"
                   "let liveLedgerBookingPorts : LedgerBookingPorts = ledgerBookingPortsOn YnabClient.sharedHttpClient\n\n"
                   "deleteEntry = fun entryId -> deleteEntryWith liveEntryDeletionPorts DateTime.UtcNow entryId\n"
                   "restoreDeletedEntry = fun entryId -> restoreDeletedEntryWith liveEntryDeletionPorts DateTime.UtcNow entryId\n"
-                  "Delete = fun ynabTransactionId -> YnabClient.deleteTransaction token budget ynabTransactionId\n                Create = fun replacement -> createReplacementWithLedgerPayees token budget replacement\n                TriggerMirror = Ledger.CommandHandlers.triggerMirrorInBackground\n            }\n"
-                  "let liveEntryDeletionPorts : EntryDeletionPorts = {\n    Setting = Persistence.Settings.getSetting\n    Delete = YnabClient.deleteTransaction\n    Create = createReplacementWithLedgerPayees\n    TriggerMirror = Ledger.CommandHandlers.triggerMirrorInBackground\n}\n"
+                  "Delete = fun ynabTransactionId -> YnabClient.deleteTransaction token budget ynabTransactionId\n                Create = fun replacement -> createReplacementWithLedgerPayees token budget replacement\n            }\n"
+                  "let liveEntryDeletionPorts : EntryDeletionPorts = {\n    Setting = Persistence.Settings.getSetting\n    Delete = YnabClient.deleteTransaction\n    Create = createReplacementWithLedgerPayees\n}\n"
                   "        let! known = Ledger.CommandHandlers.loadKnownTransferPayees ()\n        return! YnabClient.createReplacement known token budget replacement\n"
                   "                            let! known = Ledger.CommandHandlers.loadKnownTransferPayees ()\n                            return! YnabClient.updateSplits known token budget ynabTransactionId splits\n"
                   "FetchPayees = ynab (fun token budget () -> ports.LoadYnabPayees token budget)\n"
@@ -1207,7 +1165,7 @@ let hostedServiceGuardTests =
                   "let timedBbChainSource (timer: Server.Budgeting.ReadTiming.ReadTimer) (today: DateOnly) : Server.Budgeting.QueryHandlers.RunningChainSource =\n    bbChainSourceWith\n        (Server.Budgeting.QueryHandlers.runningChainPortTimedWith\n            timer\n            Persistence.getConnection\n            (Server.Budgeting.QueryHandlers.timedLedgerInput timer liveLedgerInputPort))\n        today\n\n"
                   "                targetCheckWith target portFor (Server.Budgeting.QueryHandlers.bbTargetCheckPort (timedBbChainSource timer day)) day)\n"
                   "        let day, now = clock ()\n        return! syncBudgetMonthFor target monthKeyText portFor framePortFor (runningChain day) day now\n"
-                  "    retryPushToYnab =\n        fun entryId ->\n            retryPushToYnabWith\n                (fun () -> YnabTarget.resolveWith Persistence.Settings.getSetting)\n                (entryPushFor (YnabClient.createTransactionOn YnabClient.sharedHttpClient))\n                Ledger.CommandHandlers.mirrorYnabBudget\n                entryId\n"
+                  "    retryPushToYnab =\n        fun entryId ->\n            retryPushToYnabWith\n                (fun () -> YnabTarget.resolveWith Persistence.Settings.getSetting)\n                (entryPushFor (YnabClient.createTransactionOn YnabClient.sharedHttpClient))\n                entryId\n"
                   "withYnabPort tokenOpt budgetOpt portFor (fun port -> Server.Budgeting.QueryHandlers.budgetMonth chain port now (Server.Budgeting.Domain.currentMonthKey today) key)\n"
                   "                    Server.Budgeting.QueryHandlers.syncMonth chain port framePort now (Server.Budgeting.Domain.currentMonthKey today) key)\n"
                   "let liveReferencePort : Server.Budgeting.ReferenceWorker.ReferencePort =\n    Server.Budgeting.ReferenceWorker.referencePortWith\n        Persistence.getConnection\n        (fun () -> ynabAccessWith Persistence.Settings.getSetting)\n        (fun token budgetId monthKey -> YnabClient.getMonth token budgetId monthKey)\n        (fun token budgetId -> YnabClient.getMonths token budgetId)\n        liveLedgerInputPort\n" ]
@@ -1292,8 +1250,7 @@ let hostedServiceGuardTests =
                   "BookImports = Ledger.CommandHandlers.pushBankImports", "BookImports = fakeBook", "Abruf ohne Kassenbuch"
                   "Record = Ledger.CommandHandlers.recordBankBalance", "Record = (fun _ _ -> async.Return ())", "Abruf ohne Bankstand"
                   "confirmEntryIsNewWith\n            Persistence.Settings.getSetting", "confirmEntryIsNewWith\n            (fun _ -> async.Return None)", "Ist neu ohne Settings"
-                  "(YnabClient.createTransactionOn YnabClient.sharedHttpClient)\n            Ledger", "fakeCreate\n            Ledger", "Ist neu ohne YNAB"
-                  "sharedHttpClient)\n            Ledger.CommandHandlers.triggerMirrorInBackground", "sharedHttpClient)\n            ignore", "Ist neu ohne Spiegel"
+                  "(YnabClient.createTransactionOn YnabClient.sharedHttpClient)\n            DateTime", "fakeCreate\n            DateTime", "Ist neu ohne YNAB"
                   "YnabClient.getMonth token budgetId monthKey", "async.Return (Error fehler)", "Monat ohne YNAB"
                   "YnabClient.setAssigned token budgetId monthKey categoryId milliunits", "async.Return (Ok ())", "Zuweisen ohne YNAB"
                   "YnabClient.getCategoryGoals token budgetId", "async.Return (Ok [])", "Übernahme ohne Goals"
@@ -1332,7 +1289,6 @@ let hostedServiceGuardTests =
                   "    Setting = Persistence.Settings.getSetting\n    LoadYnabCategories", "    Setting = (fun _ -> async.Return None)\n    LoadYnabCategories", "Erfassen ohne Settings"
                   "LoadYnabCategories = YnabClient.getCategories", "LoadYnabCategories = (fun _ _ -> async.Return (Ok []))", "Erfassen ohne YNAB-Kategorien"
                   "NewEntryId = Ledger.Events.newEntryId", "NewEntryId = (fun () -> festeId)", "Erfassen mit fester Id"
-                  "TriggerMirror = Ledger.CommandHandlers.triggerMirrorInBackground", "TriggerMirror = ignore", "Erfassen ohne Spiegel"
                   "(entryPushFor (YnabClient.createTransactionOn YnabClient.sharedHttpClient))", "(entryPushFor fakeCreate)", "Erneut senden ohne YNAB"
                   "(YnabClient.createTransactionOn YnabClient.sharedHttpClient)", "(YnabClient.createTransactionOn fakeHttp)", "Erneut senden mit anderem Client"
                   "addLedgerBookingWith liveLedgerBookingPorts", "addLedgerBookingWith fakeBookingPorts", "Erfassen mit anderen Ports"
@@ -1343,8 +1299,7 @@ let hostedServiceGuardTests =
                   "Delete = YnabClient.deleteTransaction", "Delete = (fun _ _ _ -> async.Return (Ok ()))", "Rückgängig ohne Löschen"
                   "deleteEntryWith liveEntryDeletionPorts", "deleteEntryWith fakeDeletionPorts", "Löschen mit anderen Ports"
                   "restoreDeletedEntryWith liveEntryDeletionPorts", "restoreDeletedEntryWith fakeDeletionPorts", "Wiederherstellen mit anderen Ports"
-                  "Create = createReplacementWithLedgerPayees\n    TriggerMirror", "Create = (fun _ _ _ -> async.Return (Ok \"x\"))\n    TriggerMirror", "Wiederherstellen ohne Neuanlage"
-                  "createReplacementWithLedgerPayees token budget replacement\n                TriggerMirror = Ledger.CommandHandlers.triggerMirrorInBackground", "createReplacementWithLedgerPayees token budget replacement\n                TriggerMirror = ignore", "Split-Schreibweg ohne Spiegel nach 409"
+                  "Create = createReplacementWithLedgerPayees\n}", "Create = (fun _ _ _ -> async.Return (Ok \"x\"))\n}", "Wiederherstellen ohne Neuanlage"
                   "Create = fun replacement -> createReplacementWithLedgerPayees token budget replacement", "Create = fun replacement -> async.Return (Ok \"x\")", "Split-Ersatz ohne Neuanlage"
                   "let! known = Ledger.CommandHandlers.loadKnownTransferPayees ()\n        return! YnabClient.createReplacement", "let! known = async.Return Map.empty\n        return! YnabClient.createReplacement", "Neuanlage ohne Payees aus dem Kassenbuch"
                   "let! known = Ledger.CommandHandlers.loadKnownTransferPayees ()\n                            return! YnabClient.updateSplits", "let! known = async.Return Map.empty\n                            return! YnabClient.updateSplits", "Aufteilen ohne Payees aus dem Kassenbuch"
@@ -1426,29 +1381,6 @@ let hostedServiceGuardTests =
                           $"{endpoint}: ohne die Hilfe" ] do
                 Expect.isNonEmpty (findMissingLedgerReadWirings (replaced original replacement)) label
             Expect.isNonEmpty (findMissingLedgerReadWirings $"// {real}") "nur im Kommentar"
-
-        testCase "Bobs Push des Servers geht über botPushOn, das YNAB-Ziel kommt aus den echten Einstellungen" <| fun () ->
-            let bot = serverSources "BotApi.fs" |> List.exactlyOne |> snd
-            Expect.isTrue (isBotPushWired bot) "sonst pusht Bob nichts oder etwas anderes"
-
-        testCase "Gegenbeweis: ein falsch verdrahteter Push für Bob wird gemeldet" <| fun () ->
-            let real =
-                "let liveDepsOn (berlinZone: TimeZoneInfo) (http: System.Net.Http.HttpClient) : BotDeps =\n    {\n        Token = fun () -> None\n        LoadCategoryList = fun () -> Budgeting.CategoryList.loadWith Persistence.getConnection\n        LoadCategoryLayout = Budgeting.Persistence.loadCategoryLayout\n        Setting = Persistence.Settings.getSetting\n        Push = botPushOn http\n        AddCashExpense = Ledger.CommandHandlers.addCashExpense\n    }\n\nlet liveDeps (berlinZone: TimeZoneInfo) : BotDeps = liveDepsOn berlinZone Server.YnabClient.sharedHttpClient\n"
-            Expect.isTrue (isBotPushWired real) "richtig"
-            for original, replacement, label in
-                [ "Push = botPushOn http", "Push = (fun _ _ -> async.Return (Ok \"x\"))", "kein Push"
-                  "Setting = Persistence.Settings.getSetting", "Setting = fun _ -> async.Return None", "feste Einstellungen"
-                  "botPushOn http", "botPushOn fakeHttp", "anderer Client in der Fabrik"
-                  "liveDepsOn berlinZone Server.YnabClient.sharedHttpClient", "liveDepsOn berlinZone fakeHttp", "anderer Client im Server"
-                  "liveDepsOn berlinZone Server.YnabClient.sharedHttpClient", "liveDepsOn TimeZoneInfo.Utc Server.YnabClient.sharedHttpClient", "andere Zone" ] do
-                Expect.isFalse (isBotPushWired (real.Replace(original, replacement))) label
-            Expect.isFalse (isBotPushWired $"// {real}") "nur im Kommentar"
-            // Der Eintrag steht nur in einem zweiten Record nach `liveDepsOn`.
-            for line, label in
-                [ "        Setting = Persistence.Settings.getSetting\n", "Einstellungen in einem späteren Record"
-                  "        Push = botPushOn http\n", "Push in einem späteren Record" ] do
-                let moved = real.Replace(line, "") + $"\nlet otherDeps : BotDeps =\n    {{\n{line}    }}\n"
-                Expect.isFalse (isBotPushWired moved) label
 
         testCase "Gegenbeweis: ein Speicher ohne echte Umgebung wird gemeldet" <| fun () ->
             let bound (body: string) = $"let liveConnectionStore: ConnectionStore =\n    {body}\n\nlet weiter = 1\n"

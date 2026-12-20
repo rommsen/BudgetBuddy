@@ -82,7 +82,6 @@ async function openPage(width, height, { lines = detailLines, entry = () => jump
   });
   await page.route("**/api/LedgerApi/getLedgerEntry", (route) => json(route, entry()));
   await page.route("**/api/LedgerApi/getEntryHistory", (route) => json(route, []));
-  await page.route("**/api/LedgerApi/mirrorYnabBudget", () => {});
   await page.goto(`http://127.0.0.1:${frontendPort}/#/budget`, { waitUntil: "load" });
   await waitForPageLoaded(page, "/budget");
   await page.locator('[data-testid="budget-to-be-budgeted"]').waitFor();

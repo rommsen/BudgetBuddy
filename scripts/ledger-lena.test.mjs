@@ -102,7 +102,6 @@ async function open(context, { onlyLenaFilter = false } = {}) {
   await target.route("**/api/LedgerApi/getEntryHistory", (route) =>
     route.fulfill({ contentType: "application/json", body: "[]" })
   );
-  await target.route("**/api/LedgerApi/mirrorYnabBudget", () => {});
   await target.route("**/api/LedgerApi/setLenaFlag", (route) => {
     const [entryId, flagTarget] = route.request().postDataJSON();
     state.setCalls.push({ entryId, flagTarget });

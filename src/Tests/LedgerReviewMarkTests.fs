@@ -3,7 +3,7 @@ module LedgerReviewMarkTests
 // Prüfvermerk setzen und nach YNAB zurückschreiben (ledger-r777c, ADR 0050).
 //
 // Drei Gruppen:
-//  * reine Domäne: Übergänge, `apply`, Replay, Codec, `observe`, Lesemodell;
+//  * reine Domäne: Übergänge, `apply`, Replay, Codec, Lesemodell;
 //  * Befehle gegen In-Memory-SQLite (Gruppe `TestGroups.InMemoryDb`, Schema-Init je Testfall, ADR 0030),
 //    mit einem injizierten Push, der nie YNAB erreicht;
 //  * der PUT an YNAB gegen einen Fake-`HttpMessageHandler` (kein echter Aufruf).
@@ -21,7 +21,6 @@ open Ledger.Events
 open Ledger.Domain
 open Ledger.Persistence
 open Ledger.CommandHandlers
-open Server.YnabObservations
 open Server.YnabClient
 
 let private eur (amount: decimal) = { Amount = amount; Currency = "EUR" }
@@ -205,67 +204,8 @@ let reviewMarkDomainTests =
             Expect.equal (eventTypeName EntryReviewMarkWrittenBackToYnab) "EntryReviewMarkWrittenBackToYnab" "WrittenBack"
     ]
 
-// --- observe (Spiegel-Lauf) ---
-
-let private observationOf (entry: Entry) (approved: bool) (cleared: ClearedState) : YnabObservation = {
-    YnabTransactionId = "ynab-x"
-    AccountId = YnabAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000000b1")
-    ImportId = None
-    Date = entry.Date
-    Amount = entry.Amount
-    Payee = entry.Payee
-    Memo = entry.Memo
-    Category = entry.Category
-    Splits = entry.Splits
-    MatchedYnabTransactionId = None
-    SplitTransfers = []
-    Cleared = cleared
-    TransferAccountId = None
-    TransferYnabTransactionId = None
-    Deleted = false
-    Approved = approved
-    FlagColor = None
-    FlagName = None
-}
-
-let private contextOf (entry: Entry) : ObservationContext = {
-    EntryId = entry.Id
-    AccountId = entry.AccountId
-    TransferAccountId = entry.TransferAccountId
-    ObservedAt = at
-}
-
 let private withOpenFailure (entry: Entry) : Entry =
     apply (Some entry) (eventOn entry.Id UserInBb (EntryReviewMarkWriteBackFailed { Reason = "Timeout" }))
-
-[<Tests>]
-let reviewMarkObserveTests =
-    testList "Ledger Prüfvermerk (observe)" [
-
-        testCase "offener Fehlschlag, YNAB zeigt den BB-Stand: WrittenBackToYnab mit Actor YnabMirror" <| fun () ->
-            let entry = entryWith true Cleared |> withOpenFailure
-            let events = observe (contextOf entry) (Some entry) (observationOf entry true Cleared)
-            Expect.equal (events |> List.map (fun e -> eventTypeName e.Body)) [ "EntryReviewMarkWrittenBackToYnab" ] "ein Ereignis"
-            Expect.equal (events |> List.map (fun e -> e.Actor)) [ YnabMirror ] "Actor YnabMirror"
-
-        testCase "offener Fehlschlag, YNAB zeigt anderen Stand: Beobachtungs-Ereignis, Fehlschlag aufgelöst" <| fun () ->
-            let entry = entryWith true Cleared |> withOpenFailure
-            let events = observe (contextOf entry) (Some entry) (observationOf entry false Cleared)
-            Expect.equal (events |> List.map (fun e -> eventTypeName e.Body)) [ "EntryApprovalChangeObservedInYnab" ] "nur Beobachtung"
-            let after = events |> List.fold (fun s ev -> Some (apply s ev)) (Some entry) |> Option.get
-            Expect.isNone after.ReviewMarkWriteBackFailure "Fehlschlag aufgelöst"
-            Expect.isFalse after.Approved "YNAB-Stand gilt"
-
-        testCase "anderer Cleared-Stand löst den Fehlschlag ebenfalls auf" <| fun () ->
-            let entry = entryWith true Cleared |> withOpenFailure
-            let events = observe (contextOf entry) (Some entry) (observationOf entry true Uncleared)
-            let after = events |> List.fold (fun s ev -> Some (apply s ev)) (Some entry) |> Option.get
-            Expect.isNone after.ReviewMarkWriteBackFailure "Fehlschlag aufgelöst"
-
-        testCase "ohne offenen Fehlschlag und ohne Unterschied entsteht kein Ereignis (ADR 0015)" <| fun () ->
-            let entry = entryWith true Cleared
-            Expect.isEmpty (observe (contextOf entry) (Some entry) (observationOf entry true Cleared)) "kein Ereignis"
-    ]
 
 // --- Lesemodell ---
 
@@ -546,16 +486,6 @@ let reviewMarkCommandTests =
             retryReviewMarkWriteBack at (Some probe.Push) entryId |> Async.RunSynchronously |> unwrap |> ignore
             Expect.equal probe.Calls [ ynabId, true, None ] "nur approved"
 
-        testCase "Spiegel-Lauf mit offenem Fehlschlag und gleichem YNAB-Stand schreibt WrittenBackToYnab (YnabMirror)" <| fun () ->
-            let entryId, _ = seedLinked false Uncleared
-            let failing = PushProbe(Error (YnabError.NetworkError "x"))
-            setReviewMark at (Some failing.Push) entryId Reviewed |> Async.RunSynchronously |> unwrap |> ignore
-            let entry = entryOf entryId
-            let events = observe (contextOf entry) (Some entry) (observationOf entry true Cleared)
-            appendAndApply events |> Async.RunSynchronously
-            Expect.isNone (entryOf entryId).ReviewMarkWriteBackFailure "Fehlschlag beendet"
-            let last = loadEventsForEntry entryId |> Async.RunSynchronously |> List.last
-            Expect.equal (last.EventType, last.Event.Actor) ("EntryReviewMarkWrittenBackToYnab", YnabMirror) "Ereignis des Spiegels"
     ]
 
 // ============================================
@@ -638,7 +568,7 @@ let reviewMarkYnabClientTests =
     ]
 
 // ============================================
-// Schreib-Sperre gegen den Spiegel-Lauf (ADR 0055 Punkt 6, ledger-kfd5m)
+// Schreib-Sperre (ADR 0055 Punkt 6, ledger-kfd5m)
 // ============================================
 //
 // Bug ledger-kfd5m: die Prüfvermerk-Befehle liefen ohne Schreib-Sperre. Liest ein
@@ -654,48 +584,48 @@ let reviewMarkWriteGuardTests =
             global.Persistence.initializeDatabase ()
             body ())
 
-    let waitsForMirror (entryId: EntryId) (probe: PushProbe) (command: Async<'a>) : 'a =
+    let waitsForWriteGuard (entryId: EntryId) (probe: PushProbe) (command: Async<'a>) : 'a =
         let before = eventTypesOf entryId
         let callsBefore = probe.Calls.Length
-        LedgerWriteGuardProbe.commandWaitsForMirror
+        LedgerWriteGuardProbe.commandWaitsForWriteGuard
             (fun () ->
-                Expect.equal (eventTypesOf entryId) before "noch kein Ereignis während des Laufs"
+                Expect.equal (eventTypesOf entryId) before "noch kein Ereignis während der Sperre"
                 Expect.equal probe.Calls.Length callsBefore "noch kein Push")
             command
 
     // Geteilt: die In-Memory-DB (`TestGroups.InMemoryDb`), dazu die prozessweite Schreib-Sperre: jeder Fall hält
-    // einen Spiegel-Lauf fest, und Listen, die über alle Buchungen zählen, sähen seine Buchungen.
+    // die Sperre fest.
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Ledger Prüfvermerk (Schreib-Sperre)" [
 
-        testCase "Geprüft während eines Spiegel-Laufs schreibt und pusht erst nach dem Lauf" <| fun () ->
+        testCase "Geprüft während die Schreib-Sperre gehalten ist schreibt und pusht erst nach der Freigabe" <| fun () ->
             let entryId, _ = seedLinked false Uncleared
             let probe = okProbe ()
-            let outcome = waitsForMirror entryId probe (setReviewMark at (Some probe.Push) entryId Reviewed) |> unwrap
+            let outcome = waitsForWriteGuard entryId probe (setReviewMark at (Some probe.Push) entryId Reviewed) |> unwrap
             Expect.equal outcome.WriteBack ReviewMarkSent "gesendet"
-            Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab"; "EntryReviewMarkChangedInBb" ] "Ereignis erst nach dem Lauf"
+            Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab"; "EntryReviewMarkChangedInBb" ] "Ereignis erst nach der Freigabe"
             Expect.equal probe.Calls.Length 1 "ein Push"
 
-        testCase "Rückgängig beim Prüfvermerk während eines Spiegel-Laufs schreibt und pusht erst nach dem Lauf" <| fun () ->
+        testCase "Rückgängig beim Prüfvermerk während die Schreib-Sperre gehalten ist schreibt und pusht erst nach der Freigabe" <| fun () ->
             let entryId, _ = seedLinked true Cleared
             let probe = okProbe ()
             let previous = { IsApproved = false; ClearedState = ReviewUncleared }
-            waitsForMirror entryId probe (restoreReviewMark at (Some probe.Push) entryId previous) |> unwrap |> ignore
-            Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab"; "EntryReviewMarkChangedInBb" ] "Ereignis erst nach dem Lauf"
+            waitsForWriteGuard entryId probe (restoreReviewMark at (Some probe.Push) entryId previous) |> unwrap |> ignore
+            Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab"; "EntryReviewMarkChangedInBb" ] "Ereignis erst nach der Freigabe"
             Expect.equal probe.Calls.Length 1 "ein Push"
             Expect.isFalse (entryOf entryId).Approved "Vorzustand hergestellt"
 
-        testCase "Erneut senden des Prüfvermerks während eines Spiegel-Laufs pusht erst nach dem Lauf" <| fun () ->
+        testCase "Erneut senden des Prüfvermerks während die Schreib-Sperre gehalten ist pusht erst nach der Freigabe" <| fun () ->
             let entryId, _ = seedLinked false Uncleared
             let failing = PushProbe(Error (YnabError.NetworkError "Timeout"))
             setReviewMark at (Some failing.Push) entryId Reviewed |> Async.RunSynchronously |> unwrap |> ignore
             Expect.isSome (entryOf entryId).ReviewMarkWriteBackFailure "offener Fehlschlag"
             let probe = okProbe ()
-            let result = waitsForMirror entryId probe (retryReviewMarkWriteBack at (Some probe.Push) entryId)
+            let result = waitsForWriteGuard entryId probe (retryReviewMarkWriteBack at (Some probe.Push) entryId)
             Expect.equal result (Ok ReviewMarkSent) "gesendet"
             Expect.equal
                 (eventTypesOf entryId |> List.last)
                 "EntryReviewMarkWrittenBackToYnab"
-                "Rückschreiben erst nach dem Lauf"
+                "Rückschreiben erst nach der Freigabe"
             Expect.equal probe.Calls.Length 1 "ein Push"
     ]

@@ -111,13 +111,12 @@
     <Compile Include="WithoutYnabFixture.fs" />
     <Compile Include="LedgerWriteGuardProbe.fs" />
     <Compile Include="LedgerTests.fs" />
-    <Compile Include="LedgerMirrorTests.fs" />
+    <Compile Include="LedgerMirrorReplayTests.fs" />
     <Compile Include="LedgerEventMigrationTests.fs" />
     <Compile Include="BudgetEventMigrationTests.fs" />
     <Compile Include="LedgerReviewMarkTests.fs" />
     <Compile Include="LedgerCategoryChangeTests.fs" />
     <Compile Include="LedgerSplitWriteTests.fs" />
-    <Compile Include="LedgerMirrorBatchTests.fs" />
     <Compile Include="LedgerOpenCaptureLinkTests.fs" />
     <Compile Include="LedgerBatchReadTests.fs" />
     <Compile Include="LedgerSplitReadTests.fs" />

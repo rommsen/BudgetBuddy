@@ -70,7 +70,6 @@ async function open(context, quickAddAccountId) {
   for (const name of ["getEntryHistory", "getPayeeCategorySuggestions"]) {
     await target.route(`**/api/LedgerApi/${name}`, (route) => route.fulfill({ contentType: "application/json", body: "[]" }));
   }
-  await target.route("**/api/LedgerApi/mirrorYnabBudget", () => {});
   await target.route("**/api/LedgerApi/getBudgetAccounts", (route) =>
     route.fulfill({ contentType: "application/json", body: JSON.stringify({ Ok: accountsList() }) })
   );

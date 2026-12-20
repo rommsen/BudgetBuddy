@@ -1,14 +1,11 @@
-/// Der Spiegel-Lauf: das Kommando `MirrorYnabBudget` (ADR 0013, ADR 0014).
+/// Die Kassenbuch-Befehle: erfassen, ändern, löschen, wiederherstellen und (bis ledger-cmd1j) die Wege mit YNAB-Ziel.
 ///
-/// Hier laeuft die unreine Seite: abrufen, Buchung suchen, Konto aufloesen, schreiben.
-/// Der Vergleich selbst ist rein und liegt in `Ledger.Domain.observe`; geschrieben wird
-/// ausschliesslich ueber `Ledger.Persistence.appendAndApply`, den einen Schreibpfad
-/// (ADR 0013, Punkt 5).
+/// Geschrieben wird ausschließlich über `Ledger.Persistence.appendAndApply`, den einen Schreibpfad (ADR 0013, Punkt 5).
+/// Den Spiegel-Lauf gibt es seit ledger-wy10y nicht mehr (ADR 0119); seine Ereignisse bleiben lesbar.
 module Ledger.CommandHandlers
 
 open System
 open Shared.Domain
-open Server.YnabObservations
 open Ledger.Events
 open Ledger.Domain
 
@@ -29,998 +26,13 @@ let private refuseRemoved (removal: EntryRemoval) : Async<Result<'T, string>> =
         return Error (removedRefusal withoutYnab removal)
     }
 
-// ============================================
-// Abrufe (injiziert)
-// ============================================
-
-/// Die Abrufe, die ein Lauf braucht. Injiziert statt fest verdrahtet, damit der Lauf
-/// ohne Netz und ohne YNAB-Token testbar ist.
-type MirrorFetchers = {
-    /// Konten des Budgets. Der Parameter ist das zuletzt gesehene `server_knowledge`;
-    /// der Lauf uebergibt hier bewusst `None` (siehe `runMirror`).
-    FetchAccounts: int64 option -> Async<YnabResult<YnabAccountObservationBatch>>
-    /// Buchungen des Budgets, ab dem uebergebenen `server_knowledge`. `None` ist die
-    /// Erstbefuellung (Vollabruf).
-    FetchTransactions: int64 option -> Async<YnabResult<YnabObservationBatch>>
-    /// Kategorie-Stammdaten des Budgets, immer voll (kein `server_knowledge`-Parameter:
-    /// `getCategories` kennt keinen, ADR 0039 Punkt 3). Bestes Bemühen: weder ein
-    /// `Error` noch eine Ausnahme aus diesem Abruf darf den Lauf scheitern lassen
-    /// (ADR 0039 Punkt 4). Liefert die flache Liste für `ledger_categories` und die Gruppen für BBs
-    /// Kategorienliste aus einem Aufruf (budgeting-c4t7k).
-    FetchCategories: unit -> Async<YnabResult<Server.YnabClient.MirroredCategories>>
-    /// Rückruf in zwei Schritten für BBs Kategorienliste: vor `FetchCategories` mit dem Zeitpunkt des Laufs gerufen, damit
-    /// der Abnehmer seinen Stand von vor dem Abruf festhält; der zurückgegebene Schritt bekommt nach einem erfolgreichen
-    /// Abruf, nachdem `ledger_categories` geschrieben ist, YNABs Gruppen mit allen Kategorien. Der Spiegel kennt den
-    /// Abnehmer nicht; `liveMirrorFetchers` schließt BBs Kategorienliste an (budgeting-c4t7k, ADR 0111, zweistufig seit
-    /// dem Review zu budgeting-h5n8x). Ein Wurf hier lässt den Lauf nicht scheitern.
-    PrepareCategoryMirror: DateTime -> Async<Server.YnabClient.YnabListedGroup list -> Async<unit>>
-    /// Der Schattenvergleich der Konten (ADR 0111 Punkt 4 und 11, ledger-a7k4t) nach einem erfolgreichen Konten-Abruf,
-    /// bevor der Spiegel `ledger_accounts` nachzieht: Zeitpunkt des Laufs und YNABs Kontenliste. Live
-    /// `compareAccountsInShadow liveAccountShadowPort`; injiziert, damit ein Test einen Wurf einsetzen kann. Ein Wurf
-    /// hier lässt den Lauf nicht scheitern.
-    CompareAccounts: DateTime -> YnabAccountObservation list -> Async<unit>
-}
-
-/// Standard-Fetchers für Testfixturen: jedes Feld liefert eine leere, erfolgreiche
-/// Antwort. Ein Test überschreibt nur das Feld, das er tatsächlich braucht, statt
-/// den ganzen Record auszuschreiben (Notes zu ledger-p3wnq).
-let emptyMirrorFetchers: MirrorFetchers = {
-    FetchAccounts = fun _ -> async { return Ok { Accounts = []; ServerKnowledge = 0L } }
-    FetchTransactions = fun _ -> async { return Ok { Observations = []; ServerKnowledge = 0L } }
-    FetchCategories = fun () -> async { return Ok { Categories = []; Groups = [] } }
-    PrepareCategoryMirror = fun _ -> async { return fun _ -> async { return () } }
-    CompareAccounts = fun _ _ -> async { return () }
-}
-
-// ============================================
-// Gedaechtnis des Spiegels (Settings)
-// ============================================
-
-/// Der Settings-Schluessel des zuletzt gesehenen `server_knowledge` je Budget (ADR 0014).
-let serverKnowledgeKey (YnabBudgetId budgetId: YnabBudgetId) =
-    $"ledger_mirror_server_knowledge_{budgetId}"
-
-[<Literal>]
-let lastMirrorRunKey = "ledger_mirror_last_run"
-
-/// Der Settings-Schlüssel der zuletzt vollständig gelesenen Vollabruf-Generation je Budget
-/// (ADR 0014, Nachtrag 2026-11-13, ledger-nkwqb).
-let fullReadGenerationKey (YnabBudgetId budgetId: YnabBudgetId) =
-    $"ledger_mirror_full_read_generation_{budgetId}"
-
-/// Die Vollabruf-Generation des Codes (ADR 0014, Nachtrag 2026-11-13). Weicht der gespeicherte
-/// Wert ab oder fehlt er, holt der nächste Lauf alle Buchungen ohne `last_knowledge_of_server`.
-/// Generation 1 holt die Abgleiche in YNAB (`matched_transaction_id`) nach, die vor ledger-nkwqb
-/// unbemerkt blieben. Vor jeder Erhöhung läuft ein Probelauf gegen eine Kopie der Produktion.
-[<Literal>]
-let currentFullReadGeneration = 1
-
-let loadServerKnowledge (budgetId: YnabBudgetId) : Async<int64 option> =
-    async {
-        let! stored = Core.Settings.getSetting (serverKnowledgeKey budgetId)
-        return
-            stored
-            |> Option.bind (fun text ->
-                match Int64.TryParse(text, Globalization.NumberStyles.Integer, Globalization.CultureInfo.InvariantCulture) with
-                | true, value -> Some value
-                | false, _ -> None)
-    }
-
-let private saveServerKnowledge (budgetId: YnabBudgetId) (knowledge: int64) : Async<unit> =
-    Core.Settings.setSetting
-        (serverKnowledgeKey budgetId)
-        (knowledge.ToString(Globalization.CultureInfo.InvariantCulture))
-        false
-
-/// Gilt die gespeicherte Vollabruf-Generation des Budgets als aktuell?
-let private isFullReadGenerationCurrent (budgetId: YnabBudgetId) : Async<bool> =
-    async {
-        let! stored = Core.Settings.getSetting (fullReadGenerationKey budgetId)
-        return stored = Some (currentFullReadGeneration.ToString(Globalization.CultureInfo.InvariantCulture))
-    }
-
-let private saveFullReadGeneration (budgetId: YnabBudgetId) : Async<unit> =
-    Core.Settings.setSetting
-        (fullReadGenerationKey budgetId)
-        (currentFullReadGeneration.ToString(Globalization.CultureInfo.InvariantCulture))
-        false
-
-// Lauf-Status als JSON-Text in den Settings. Handgeschriebene Codecs wie im
-// Ereignis-Log: die gespeicherte Form soll sich nicht hinter einem Auto-Codec
-// unbemerkt aendern.
-module private RunStatusCodec =
-    open Thoth.Json.Net
-
-    let encode (status: MirrorRunStatus) =
-        Encode.object [
-            "ranAt", Codec.encodeDate status.RanAt
-            match status.Outcome with
-            | MirrorRunSucceeded summary ->
-                "outcome", Encode.string "succeeded"
-                "newEntries", Encode.int summary.NewEntries
-                "changedEntries", Encode.int summary.ChangedEntries
-                "deletedEntries", Encode.int summary.DeletedEntries
-                "serverKnowledge", Encode.int64 summary.ServerKnowledge
-            | MirrorRunFailed message ->
-                "outcome", Encode.string "failed"
-                "message", Encode.string message
-        ]
-
-    let decoder : Decoder<MirrorRunStatus> =
-        Decode.object (fun get ->
-            let ranAt = get.Required.Field "ranAt" Codec.decodeDate
-            let outcome =
-                match get.Required.Field "outcome" Decode.string with
-                | "succeeded" ->
-                    MirrorRunSucceeded {
-                        NewEntries = get.Required.Field "newEntries" Decode.int
-                        ChangedEntries = get.Required.Field "changedEntries" Decode.int
-                        DeletedEntries = get.Required.Field "deletedEntries" Decode.int
-                        ServerKnowledge = get.Required.Field "serverKnowledge" Decode.int64
-                    }
-                | _ -> MirrorRunFailed (get.Required.Field "message" Decode.string)
-            { RanAt = ranAt; Outcome = outcome })
-
-/// Der zuletzt gelaufene Spiegel-Lauf. `None`, solange nie einer lief.
-let loadLastMirrorRun () : Async<MirrorRunStatus option> =
-    async {
-        let! stored = Core.Settings.getSetting lastMirrorRunKey
-        return
-            stored
-            |> Option.bind (fun text ->
-                match Thoth.Json.Net.Decode.fromString RunStatusCodec.decoder text with
-                | Ok status -> Some status
-                | Error _ -> None)
-    }
-
-let private saveLastMirrorRun (status: MirrorRunStatus) : Async<unit> =
-    Core.Settings.setSetting
-        lastMirrorRunKey
-        (Thoth.Json.Net.Encode.toString 0 (RunStatusCodec.encode status))
-        false
-
-// ============================================
-// Der Lauf
-// ============================================
-
-/// Legt die gespiegelten Konten an oder zieht Name, Status, YNABs `transfer_payee_id` und die Stelle in YNABs
-/// Kontenliste nach (ADR 0111 Punkt 11, Reihenfolge der Kontenwahl; ein Konto außerhalb der Liste verliert seine Stelle) und
-/// liefert die Auflösung YNAB-Konto -> Kassenbuch-Konto. Ein in YNAB geloeschtes Konto gilt als geschlossen; das
-/// Kassenbuch loescht auch hier nichts.
-let private syncAccounts
-    (accounts: YnabAccountObservation list)
-    : Async<Map<YnabAccountId, LedgerAccountId>> =
-    async {
-        let mutable resolution = Map.empty
-
-        for position, observed in List.indexed accounts do
-            let! existing = Ledger.Persistence.findAccountByYnabAccountId observed.AccountId
-
-            let account =
-                match existing with
-                | Some account ->
-                    { account with Name = observed.Name; Closed = observed.Closed || observed.Deleted }
-                | None ->
-                    {
-                        Id = newLedgerAccountId ()
-                        Name = observed.Name
-                        // v1 spiegelt ausschliesslich Bankkonten (ADR 0016); Bar und
-                        // Wertpapierkonto entstehen nicht aus dem Spiegel.
-                        Kind = BankAccount
-                        BudgetAxis = InBudget
-                        Link = YnabMirrored observed.AccountId
-                        Closed = observed.Closed || observed.Deleted
-                    }
-
-            do! Ledger.Persistence.saveMirroredAccount account observed.TransferPayeeId (Some position)
-            resolution <- Map.add observed.AccountId account.Id resolution
-
-        // `accounts` ist YNABs volle Kontenliste: ein Konto, das dort fehlt, verliert seine alte Stelle.
-        do! Ledger.Persistence.clearYnabPositionsExcept (resolution |> Map.values |> List.ofSeq)
-        return resolution
-    }
-
-/// Was der Schattenvergleich der Konten braucht, als Port, damit Tests einen Fake einsetzen.
-type AccountShadowPort = {
-    Load: unit -> Async<LedgerAccount list>
-    Record: DateTime -> AccountComparison list -> Async<unit>
-    Log: string -> unit
-}
-
-/// Der Live-Port: `ledger_accounts` und `ledger_account_comparisons` auf der Standard-Verbindung, Log ins Server-Log
-/// (stderr, wie der Vergleich der Kategorienliste und der Dubletten nach ADR 0110).
-let liveAccountShadowPort: AccountShadowPort = {
-    Load = Ledger.Persistence.loadAccounts
-    Record = Ledger.Persistence.recordAccountComparisons
-    Log = fun line -> eprintfn "%s" line
-}
-
-/// Der Schattenvergleich der Konten im Spiegel-Lauf (ADR 0111 Punkt 4, ledger-a7k4t): `ledger_accounts` gegen YNABs
-/// Kontenliste (`compareAccounts`), festhalten, eine Log-Zeile. Ohne Anzeige. Wirft etwas, nennt das Log nur den
-/// Typnamen; der Wurf erreicht den Spiegel-Lauf nicht.
-let compareAccountsInShadow (port: AccountShadowPort) (now: DateTime) (ynab: YnabAccountObservation list) : Async<unit> =
-    async {
-        try
-            let! own = port.Load ()
-            let rows = compareAccounts own ynab
-            do! port.Record now rows
-            port.Log (accountComparisonLogLine rows)
-        with ex ->
-            port.Log $"Konten: Schattenvergleich übersprungen ({ex.GetType().Name})"
-    }
-
-/// Spiegelt die Kategorie-Stammdaten, bestes Bemühen (ADR 0039, Punkt 4): weder ein
-/// `Error` des Abrufs noch eine Ausnahme darf den Lauf scheitern lassen, der seine
-/// eigentliche Arbeit (Buchungen) an dieser Stelle bereits erledigt hat. Schlägt der
-/// Abruf fehl, behält `ledger_categories` ihren letzten Stand. Vor dem Abruf hält `PrepareCategoryMirror` BBs
-/// Kategorienliste fest, nach einem erfolgreichen Abruf bekommt der zurückgegebene Schritt YNABs Gruppen
-/// (budgeting-c4t7k); ohne erfolgreichen Abruf wird er nicht aufgerufen.
-let private refreshCategories (now: DateTime) (fetchers: MirrorFetchers) : Async<unit> =
-    async {
-        try
-            let! mirrorList = fetchers.PrepareCategoryMirror now
-            match! fetchers.FetchCategories () with
-            | Ok fetched ->
-                do! Ledger.Persistence.upsertCategories fetched.Categories
-                do! mirrorList fetched.Groups
-            | Error e ->
-                printfn "Kategorie-Spiegel übersprungen (bestes Bemühen, ADR 0039 Punkt 4): %s" (ynabErrorText e)
-        with ex ->
-            printfn "Kategorie-Spiegel übersprungen (bestes Bemühen, ADR 0039 Punkt 4): %s" ex.Message
-    }
-
-/// Wie der Spiegel die Buchung zu einer Beobachtung gefunden hat (ADR 0015, Match-Reihenfolge).
-type private EntryMatch =
-    /// Über die YNAB-Id: die Verknüpfung besteht schon.
-    | MatchedByYnabId of EntryId
-    /// Über die ImportId: der Lauf hängt `EntryLinkedToYnab` an (ADR 0021 Nachtrag, ledger-r6wn3).
-    | MatchedByImportId of EntryId
-    /// Über die offene Erfassung (ledger-ay81j, ADR 0015 Nachtrag 2026-11-13): eine in BB erfasste,
-    /// noch offene Buchung mit gleichem Konto, Tag, Betrag und Payee. Der Lauf hängt
-    /// `EntryLinkedToYnab` an.
-    | MatchedByOpenCapture of EntryId
-    /// Über die Gegenbuchung aus BB (ledger-g6x1m, vierte Stufe): die Beobachtung ist YNABs Gegenbuchung eines Übertrags,
-    /// dessen andere Seite BB kennt, und BB hat dazu schon eine Gegenbuchung angelegt, die auf YNABs wartet. Der Lauf
-    /// hängt `EntryLinkedToYnab` an.
-    | MatchedByBbCounterpart of EntryId
-    /// Kein Treffer: eine neue Buchung mit frischer Id.
-    | NewEntry of EntryId
-
-/// Was der Spiegel-Lauf über die Buchungen seines Batches weiß (ledger-r8h19, kein N+1): die
-/// Verknüpfungen, die eine Beobachtung finden kann (YNAB-Id, Übertrags-Gegenbuchungen,
-/// ImportId, abgelöste Id), und die Buchungen dazu, einmal vor der Schleife geladen. Jedes
-/// Anhängen im Lauf geht über `MirrorBatchState.append`: es schreibt wie bisher und trägt
-/// dieselben Verknüpfungen (`linksFrom`) und denselben Zustand (`apply`) nach, die das
-/// Anhängen in die Tabellen schreibt. So sieht ein späterer Schritt, was ein früherer im
-/// selben Lauf angelegt hat (neue Buchung, Übertrags-Gegenbuchung, Verknüpfung über die
-/// ImportId), wie vorher über die Einzelabfragen.
-type private MirrorBatchState = {
-    mutable Links: Map<LinkSystem * string, EntryId>
-    mutable Entries: Map<EntryId, Entry>
-    /// Alle Verknüpfungen der Buchungen, auf die eine `matched_transaction_id` des Batches zeigt
-    /// (ledger-nkwqb), einmal gebündelt geladen. Keine Verknüpfung wandert bei einer
-    /// Zusammenlegung, deshalb bleibt die Map im Lauf unverändert.
-    MatchedEntryLinks: Map<EntryId, EntryLink list>
-    /// Die Verknüpfungen offener Erfassungen (ledger-ay81j, `planOpenCaptureLinks`), einmal vor der
-    /// Schleife geplant: YNAB-Id der Beobachtung auf die Buchung.
-    OpenCaptureLinks: Map<string, EntryId>
-    /// Die `import_id` je YNAB-Id der Beobachtungen des Batches (ledger-g6x1m): die vierte Stufe findet über sie die
-    /// andere Seite, die der Lauf erst über die ImportId verknüpft, auch wenn sie im Batch später kommt.
-    BatchImportIds: Map<string, string>
-    /// YNAB-Konto auf Kassenbuch-Konto, aus dem Konten-Abruf des Laufs.
-    Resolution: Map<YnabAccountId, LedgerAccountId>
-    /// Die Gegenbuchungen aus BB, die die vierte Stufe in diesem Lauf verknüpft hat. Nur für die Log-Zeile bei zwei
-    /// Kandidaten („schon verknüpft“); ob die Stufe greift, entscheidet der Zustand der Gegenbuchung, nicht diese Menge.
-    mutable CounterpartsLinkedInRun: Set<EntryId>
-}
-
-module private MirrorBatchState =
-    let load
-        (log: string -> unit)
-        (observations: YnabObservation list)
-        (resolution: Map<YnabAccountId, LedgerAccountId>)
-        : Async<MirrorBatchState> =
-        async {
-            let ynabIds = [
-                for obs in observations do
-                    obs.YnabTransactionId
-                    match obs.TransferYnabTransactionId with
-                    | Some counterpart -> counterpart
-                    | None -> ()
-                    for split in obs.SplitTransfers do
-                        match split.TransferYnabTransactionId with
-                        | Some counterpart -> counterpart
-                        | None -> ()
-                    match obs.MatchedYnabTransactionId with
-                    | Some matched -> matched
-                    | None -> ()
-            ]
-            let importIds = observations |> List.choose (fun obs -> obs.ImportId)
-            let deletedIds = observations |> List.filter (fun obs -> obs.Deleted) |> List.map (fun obs -> obs.YnabTransactionId)
-            let! byYnab = Ledger.Persistence.findEntriesByLinks YnabSystem ynabIds
-            let! byImportId = Ledger.Persistence.findEntriesByLinks ImportIdSystem importIds
-            let! bySuperseded = Ledger.Persistence.findEntriesByLinks YnabSupersededSystem deletedIds
-            let links =
-                [ for system, found in [ YnabSystem, byYnab; ImportIdSystem, byImportId; YnabSupersededSystem, bySuperseded ] do
-                      for KeyValue (value, entryId) in found -> (system, value), entryId ]
-                |> Map.ofList
-            let! entries = Ledger.Persistence.loadEntries (links |> Map.toList |> List.map snd)
-            let matchedEntryIds =
-                observations
-                |> List.choose (fun obs -> obs.MatchedYnabTransactionId)
-                |> List.choose (fun matched -> Map.tryFind matched byYnab)
-            let! matchedEntryLinks = Ledger.Persistence.linksForEntries matchedEntryIds
-            // Dritte Match-Stufe (ledger-ay81j): die offenen Erfassungen aus einer festen Abfrage, die
-            // abgelösten Ids der zulässigen Beobachtungen gebündelt, die Paare rein geplant. Eine
-            // Erfassung, die eine Beobachtung des Laufs über ihre ImportId findet, nimmt an der dritten
-            // Stufe nicht teil: sonst verknüpfte eine frühere Beobachtung ohne `import_id` sie zuerst,
-            // und die ImportId hängte danach eine zweite YNAB-Id an.
-            let claimedByImportId = byImportId |> Map.toList |> List.map snd |> Set.ofList
-            let! openCaptures =
-                async {
-                    let! loaded = Ledger.Persistence.loadOpenCaptures ()
-                    return loaded |> List.filter (fun e -> not (claimedByImportId.Contains e.Id))
-                }
-            let! openCapturePlan =
-                async {
-                    if List.isEmpty openCaptures then
-                        return OpenCaptureLinkPlan.empty
-                    else
-                        let byYnabIds = byYnab |> Map.toList |> List.map fst |> Set.ofList
-                        let unknownIds =
-                            observations
-                            |> List.filter (isOpenCaptureLinkCandidate byYnabIds)
-                            |> List.map (fun obs -> obs.YnabTransactionId)
-                        let! superseded = Ledger.Persistence.findEntriesByLinks YnabSupersededSystem unknownIds
-                        let known = Set.union byYnabIds (superseded |> Map.toList |> List.map fst |> Set.ofList)
-                        return planOpenCaptureLinks observations resolution known openCaptures
-                }
-            for ynabId in openCapturePlan.ObservationsWithManyCaptures do
-                log $"Offene Erfassung nicht verknüpft: mehrere Buchungen in BB passen zu YNAB-Buchung {ynabId}"
-            for entryId in openCapturePlan.CapturesWithManyObservations do
-                log $"Offene Erfassung nicht verknüpft: mehrere YNAB-Buchungen passen zu Buchung {entryId}"
-            let openCaptureEntries = openCaptures |> List.map (fun e -> e.Id, e) |> Map.ofList
-            let entries =
-                openCapturePlan.Links
-                |> Map.fold
-                    (fun acc _ entryId ->
-                        match Map.tryFind entryId openCaptureEntries with
-                        | Some e when not (Map.containsKey entryId acc) -> Map.add entryId e acc
-                        | _ -> acc)
-                    entries
-            // Vierte Stufe (ledger-g6x1m): die anderen Seiten der geladenen Buchungen, gebündelt. Eine Gegenbuchung aus
-            // BB, die auf YNABs wartet, hat keine Verknüpfung, über die der Batch sie fände.
-            let partnerIds =
-                entries
-                |> Map.toList
-                |> List.choose (fun (_, e) -> e.TransferEntryId)
-                |> List.filter (fun id -> not (Map.containsKey id entries))
-                |> List.distinct
-            let! partners =
-                if List.isEmpty partnerIds then async.Return Map.empty else Ledger.Persistence.loadEntries partnerIds
-            let entries = partners |> Map.fold (fun acc id e -> Map.add id e acc) entries
-            return {
-                Links = links
-                Entries = entries
-                MatchedEntryLinks = matchedEntryLinks
-                OpenCaptureLinks = openCapturePlan.Links
-                BatchImportIds =
-                    observations
-                    |> List.choose (fun obs -> obs.ImportId |> Option.map (fun importId -> obs.YnabTransactionId, importId))
-                    |> Map.ofList
-                Resolution = resolution
-                CounterpartsLinkedInRun = Set.empty
-            }
-        }
-
-    let find (state: MirrorBatchState) (system: LinkSystem) (value: string) : EntryId option =
-        Map.tryFind (system, value) state.Links
-
-    let entry (state: MirrorBatchState) (entryId: EntryId) : Entry option =
-        Map.tryFind entryId state.Entries
-
-    let append (state: MirrorBatchState) (events: LedgerEvent list) : Async<unit> =
-        async {
-            do! Ledger.Persistence.appendAndApply events
-            for event in events do
-                for link in linksFrom event do
-                    state.Links <- Map.add (link.System, link.Value) link.EntryId state.Links
-                state.Entries <- Map.add event.EntryId (apply (Map.tryFind event.EntryId state.Entries) event) state.Entries
-        }
-
-/// Die Kandidatin einer Zusammenlegung (ledger-nkwqb): die Buchung, auf die die Matched-Id über
-/// die `ynab`-Verknüpfung zeigt, mit ihren Verknüpfungen. Zu den vorab geladenen kommen die, die
-/// der Lauf selbst gestiftet hat.
-let private mergeCandidate (state: MirrorBatchState) (matchedId: string) : MergeCandidate option =
-    MirrorBatchState.find state YnabSystem matchedId
-    |> Option.bind (fun absorbedId ->
-        MirrorBatchState.entry state absorbedId
-        |> Option.map (fun absorbed ->
-            let loaded = Map.tryFind absorbedId state.MatchedEntryLinks |> Option.defaultValue []
-            let fromRun = [
-                for KeyValue ((system, value), entryId) in state.Links do
-                    if entryId = absorbedId then { EntryId = entryId; System = system; Value = value }
-            ]
-            { Entry = absorbed; Links = List.distinct (loaded @ fromRun) }))
-
-/// Ist die Buchung der Beobachtung in YNAB zusammengelegt (`MergedIntoEntryId`) oder wird sie es
-/// in diesem Batch (ledger-nkwqb)? Dann entfällt ihr `observe`.
-let private isHiddenByMerge (state: MirrorBatchState) (absorbedYnabIds: Set<string>) (obs: YnabObservation) : bool =
-    match MirrorBatchState.find state YnabSystem obs.YnabTransactionId with
-    | None -> false
-    | Some entryId ->
-        absorbedYnabIds.Contains obs.YnabTransactionId
-        || (MirrorBatchState.entry state entryId |> Option.exists (fun e -> e.MergedIntoEntryId.IsSome))
-
-/// Die Buchung in BB zur YNAB-Id `ynabId`: schon verknüpft, sonst die für diesen Lauf vor der Schleife geplante
-/// (offene Erfassung oder ImportId einer Beobachtung des Batches), auch wenn ihre Beobachtung im Batch später kommt
-/// (ledger-g6x1m).
-let private sideOfYnabId (state: MirrorBatchState) (ynabId: string) : EntryId option =
-    MirrorBatchState.find state YnabSystem ynabId
-    |> Option.orElse (Map.tryFind ynabId state.OpenCaptureLinks)
-    |> Option.orElse (Map.tryFind ynabId state.BatchImportIds |> Option.bind (MirrorBatchState.find state ImportIdSystem))
-
-/// Die andere Seite in BB, die zu YNABs Gegenbuchung `obs` gehört: die Seite zu `transfer_transaction_id` zeigt per
-/// `TransferEntryId` auf sie. `None` für eine gelöschte Beobachtung (dort ist `transfer_transaction_id` uneinheitlich,
-/// Probelauf ledger-q5p0v), eine mit `import_id` und eine ohne Übertrag. Rein über den Stand des Laufs.
-let private bbCounterpartCandidate (state: MirrorBatchState) (obs: YnabObservation) : Entry option =
-    if obs.Deleted || obs.ImportId.IsSome then
-        None
-    else
-        obs.TransferYnabTransactionId
-        |> Option.bind (sideOfYnabId state)
-        |> Option.bind (MirrorBatchState.entry state)
-        |> Option.bind (fun side -> side.TransferEntryId)
-        |> Option.bind (MirrorBatchState.entry state)
-
-/// Vierte Stufe (ledger-g6x1m): die Gegenbuchung aus BB, die noch auf YNABs wartet, nicht gelöscht ist und im
-/// Kassenbuch-Konto der Beobachtung liegt. Eine schon verknüpfte wartet nicht mehr, so gewinnt bei zwei Beobachtungen
-/// die erste.
-let private bbCounterpartOf (state: MirrorBatchState) (obs: YnabObservation) : EntryId option =
-    match bbCounterpartCandidate state obs, Map.tryFind obs.AccountId state.Resolution with
-    | Some counterpart, Some account when
-        counterpart.AwaitsCounterpartLink && counterpart.Removal.IsNone && counterpart.AccountId = account ->
-        Some counterpart.Id
-    | _ -> None
-
-/// Sucht die Buchung zu einer Beobachtung: erst über die YNAB-Id, dann über die
-/// ImportId, dann über die offene Erfassung (ledger-ay81j), dann über die Gegenbuchung aus BB (ledger-g6x1m), sonst
-/// ist sie neu. Eine offene Erfassung, die der Lauf schon anders verknüpft hat, zählt nicht mehr. Liest nur, das
-/// Anhängen übernimmt `runMirror`.
-let private resolveEntry (state: MirrorBatchState) (obs: YnabObservation) : EntryMatch =
-    match MirrorBatchState.find state YnabSystem obs.YnabTransactionId with
-    | Some entryId -> MatchedByYnabId entryId
-    | None ->
-        let byImportId = obs.ImportId |> Option.bind (MirrorBatchState.find state ImportIdSystem)
-
-        match byImportId with
-        | Some entryId -> MatchedByImportId entryId
-        | None ->
-            let stillOpen =
-                Map.tryFind obs.YnabTransactionId state.OpenCaptureLinks
-                |> Option.filter (fun entryId ->
-                    MirrorBatchState.entry state entryId |> Option.exists isOpenCapture)
-            match stillOpen with
-            | Some entryId -> MatchedByOpenCapture entryId
-            | None ->
-                match bbCounterpartOf state obs with
-                | Some entryId -> MatchedByBbCounterpart entryId
-                | None -> NewEntry (newEntryId ())
-
-/// Das Ereignis der dritten Match-Stufe (ledger-ay81j): `EntryLinkedToYnab` mit Actor
-/// `YnabMirror`, wie im Standardzweig von `importIdMatchEvents`. Es beendet einen offenen
-/// Fehlschlag. Rein.
-let openCaptureMatchEvents (now: DateTime) (entryId: EntryId) (obs: YnabObservation) : LedgerEvent list =
-    [ { EntryId = entryId
-        OccurredAt = now
-        Actor = YnabMirror
-        Body = EntryLinkedToYnab { YnabTransactionId = obs.YnabTransactionId } } ]
-
-/// Verknuepft die Gegenbuchung eines Uebertrags, nachdem die Beobachtung selbst
-/// geschrieben ist (ADR 0015, `EntryTransferCounterpartObservedInYnab`, ledger-t7v2q).
-///
-/// Bedingungen, alle erfuellt, sonst passiert nichts (kein Fehler, der Normalfall):
-/// die Beobachtung ist nicht gelöscht, trägt eine `transfer_transaction_id`, der
-/// Lookup über die YNAB-Verknüpfung findet die Gegenbuchung im Kassenbuch, und die
-/// aufgelöste Gegenbuchungs-Id weicht von der eigenen ab (fünfter Fall, ledger-v5hkt:
-/// ein Lookup über BBs eigene Verknüpfungstabelle kann auf die gerade eben
-/// beobachtete Buchung selbst zeigen, auch ohne dass YNAB das so meint, weil ADR 0015
-/// nur System plus Wert eindeutig macht, nicht Buchung plus System). Beide
-/// Zustaende werden geladen; je Seite entsteht nur dann ein Ereignis, wenn ihr
-/// `TransferEntryId` noch nicht auf die jeweils andere Buchung zeigt (Idempotenz sitzt
-/// hier, im Erzeuger, nicht in `apply`). Das heilt auch den halbseitigen Fall: kommt die
-/// Gegenseite erst in einem spaeteren Lauf, traegt dieser Aufruf die Verknuepfung auf
-/// BEIDEN Buchungen nach, obwohl nur eine der beiden in diesem Lauf tatsaechlich
-/// beobachtet wurde. Die ein oder zwei entstehenden Ereignisse gehen in einen
-/// `appendAndApply`-Aufruf (eine Transaktion).
-let private linkTransferCounterpart
-    (now: DateTime)
-    (state: MirrorBatchState)
-    (entryId: EntryId)
-    (obs: YnabObservation)
-    : Async<unit> =
-    async {
-        if obs.Deleted then
-            return ()
-        else
-            match obs.TransferYnabTransactionId with
-            | None -> return ()
-            | Some counterpartYnabTxId ->
-                match MirrorBatchState.find state YnabSystem counterpartYnabTxId with
-                | None ->
-                    // Kein Treffer ist der Normalfall: die Gegenbuchung ist im
-                    // Kassenbuch (noch) nicht bekannt.
-                    return ()
-                | Some counterpartId when counterpartId = entryId ->
-                    // Selbstbezug: der Lookup über die eigene Verknüpfungstabelle
-                    // zeigt auf die gerade eben beobachtete Buchung selbst. Kein
-                    // Ereignis bauen, denn `apply` (Domain.fs) lehnt das laut ab und
-                    // würde den ganzen Lauf abbrechen (ADR 0014: ein abgebrochener
-                    // Lauf holt beim nächsten Mal dasselbe Delta erneut, der
-                    // Selbstbezug in den Daten verschwindet nicht von allein).
-                    // Stilles Überspringen statt Abbruch: die Verknüpfung ist
-                    // ohnehin nur ein Nachtrag, kein Beobachtungsergebnis.
-                    let (EntryId id) = entryId
-                    printfn
-                        "Übertrags-Verknüpfung übersprungen: Buchung %O zeigt auf sich selbst (YNAB-Transaktion %s)"
-                        id
-                        obs.YnabTransactionId
-                    return ()
-                | Some counterpartId ->
-                    let thisEntry = MirrorBatchState.entry state entryId
-                    let counterpartEntry = MirrorBatchState.entry state counterpartId
-
-                    let linkEvent (side: EntryId) (counterpart: EntryId) (counterpartYnabTransactionId: string) =
-                        {
-                            EntryId = side
-                            OccurredAt = now
-                            Actor = YnabMirror
-                            Body =
-                                EntryTransferCounterpartObservedInYnab {
-                                    CounterpartEntryId = counterpart
-                                    CounterpartYnabTransactionId = counterpartYnabTransactionId
-                                }
-                        }
-
-                    let events =
-                        [
-                            match thisEntry with
-                            | Some e when e.TransferEntryId <> Some counterpartId ->
-                                linkEvent entryId counterpartId counterpartYnabTxId
-                            | _ -> ()
-
-                            match counterpartEntry with
-                            | Some e when e.TransferEntryId <> Some entryId ->
-                                linkEvent counterpartId entryId obs.YnabTransactionId
-                            | _ -> ()
-                        ]
-
-                    do! MirrorBatchState.append state events
-    }
-
-/// Verknüpft die Gegenbuchungen der Übertrags-Split-Zeilen einer Buchung (ADR 0046,
-/// `EntrySplitTransferCounterpartObservedInYnab`, ledger-h4nxz). Läuft in einem Nachlauf
-/// nach der Beobachtungs-Schleife, weil nur die Split-Seite die Fremd-Id trägt: liegt die
-/// Gegenbuchung im selben Batch hinter der Split-Buchung, fände ein Aufruf innerhalb der
-/// Schleife sie nicht, und kein künftiges Delta brächte beide erneut vorbei.
-///
-/// Je Zeile mit `transfer_transaction_id`: kein `findEntryByLink`-Treffer ist der
-/// Normalfall (kein Ereignis, kein Fehler), ein Selbstbezug wird still übersprungen.
-/// Ein Ereignis auf der Split-Buchung nur, wenn ihre Map den Schlüssel noch nicht auf
-/// diese Gegenbuchung zeigen hat, eines auf der Gegenbuchung (bestehendes
-/// `EntryTransferCounterpartObservedInYnab`) nur, wenn deren `TransferEntryId` noch nicht
-/// auf die Split-Buchung zeigt. Alle Ereignisse einer Beobachtung gehen in einen
-/// `appendAndApply`-Aufruf. Die Zähler des Laufs bleiben unberührt.
-let private linkSplitTransferCounterparts
-    (now: DateTime)
-    (state: MirrorBatchState)
-    (entryId: EntryId)
-    (obs: YnabObservation)
-    : Async<unit> =
-    async {
-        if not obs.Deleted then
-            let events = ResizeArray<LedgerEvent>()
-
-            for split in obs.SplitTransfers do
-                match split.TransferYnabTransactionId with
-                | None -> ()
-                | Some counterpartYnabTxId ->
-                    match MirrorBatchState.find state YnabSystem counterpartYnabTxId with
-                    | None -> ()
-                    | Some counterpartId when counterpartId = entryId ->
-                        let (EntryId id) = entryId
-                        printfn
-                            "Split-Übertrags-Verknüpfung übersprungen: Buchung %O zeigt auf sich selbst (YNAB-Transaktion %s)"
-                            id
-                            obs.YnabTransactionId
-                    | Some counterpartId ->
-                        let thisEntry = MirrorBatchState.entry state entryId
-                        let counterpartEntry = MirrorBatchState.entry state counterpartId
-
-                        match thisEntry with
-                        | Some e when
-                            Map.tryFind split.YnabSubtransactionId e.SplitTransferCounterparts
-                            <> Some counterpartId ->
-                            events.Add {
-                                EntryId = entryId
-                                OccurredAt = now
-                                Actor = YnabMirror
-                                Body =
-                                    EntrySplitTransferCounterpartObservedInYnab {
-                                        YnabSubtransactionId = split.YnabSubtransactionId
-                                        CounterpartEntryId = counterpartId
-                                        CounterpartYnabTransactionId = counterpartYnabTxId
-                                        SplitAmount = split.Amount
-                                    }
-                            }
-                        | _ -> ()
-
-                        match counterpartEntry with
-                        | Some e when e.TransferEntryId <> Some entryId ->
-                            events.Add {
-                                EntryId = counterpartId
-                                OccurredAt = now
-                                Actor = YnabMirror
-                                Body =
-                                    EntryTransferCounterpartObservedInYnab {
-                                        CounterpartEntryId = entryId
-                                        CounterpartYnabTransactionId = obs.YnabTransactionId
-                                    }
-                            }
-                        | _ -> ()
-
-            if events.Count > 0 then
-                do! MirrorBatchState.append state (List.ofSeq events)
-    }
-
-/// Die Ereignisse, wenn der Spiegel eine Buchung über die ImportId findet (ADR 0021 Nachtrag,
-/// ledger-r6wn3): `EntryLinkedToYnab`. Ist die ImportId die eines offenen Ersatzes (ledger-f8bjm),
-/// schließt der Spiegel ihn ab, mit dem Ereignis, das die POST-Antwort geschrieben hätte (Actor
-/// `YnabMirror`): `EntryReplacedInYnab` samt Ende der offenen Kategorie- und Betrags-Fehlschläge
-/// (YNAB hält jetzt den BB-Stand) bzw. `EntryRestoredInBb`. Rein.
-let importIdMatchEvents (now: DateTime) (existing: Entry option) (entryId: EntryId) (obs: YnabObservation) : LedgerEvent list =
-    let event body = { EntryId = entryId; OccurredAt = now; Actor = YnabMirror; Body = body }
-    match existing |> Option.bind (fun e -> e.PendingReplacement |> Option.map (fun p -> e, p)) with
-    | Some (entry, pending) when obs.ImportId = Some pending.NewImportId ->
-        match pending.Kind with
-        | Replace ->
-            [
-                event (
-                    EntryReplacedInYnab {
-                        OldYnabTransactionId = pending.OldYnabTransactionId
-                        NewYnabTransactionId = obs.YnabTransactionId
-                        NewImportId = Some pending.NewImportId
-                    }
-                )
-                if entry.CategorizationWriteBackFailure.IsSome then event EntryCategorizationWrittenBackToYnab
-                if entry.AmountWriteBackFailure.IsSome then event EntryAmountWrittenBackToYnab
-            ]
-        | Restore ->
-            [
-                event (
-                    EntryRestoredInBb {
-                        OldYnabTransactionId = Some pending.OldYnabTransactionId
-                        NewYnabTransactionId = Some obs.YnabTransactionId
-                        NewImportId = Some pending.NewImportId
-                    }
-                )
-            ]
-    | _ -> [ event (EntryLinkedToYnab { YnabTransactionId = obs.YnabTransactionId }) ]
-
-/// Ist diese Beobachtung die Lösch-Beobachtung einer abgelösten YNAB-Id (ADR 0058, Punkt 5)?
-/// Abgelöst ist eine Id, wenn ein Ersatz sie festgehalten hat (Verknüpfung
-/// `YnabSupersededSystem`) oder wenn das DELETE gelungen und die Neuanlage noch offen ist
-/// (`YnabDeletedTransactionId` am offenen Fehlschlag). Beides lässt `Removal` aus.
-let private isSupersededDeletion (state: MirrorBatchState) (existing: Entry option) (obs: YnabObservation) : bool =
-    if not obs.Deleted then
-        false
-    else
-        let pendingDeletion =
-            existing
-            |> Option.bind (fun e -> e.CategorizationWriteBackFailure)
-            |> Option.bind (fun f -> f.YnabDeletedTransactionId)
-        // ledger-f8bjm: auch die alte Id eines offenen Ersatzes, wenn ihre Lösch-Beobachtung im
-        // Lauf vor der Ersatzbuchung kommt und kein Fehlschlag die gelöschte Id trägt.
-        let pendingReplacement =
-            existing |> Option.bind (fun e -> e.PendingReplacement) |> Option.map (fun p -> p.OldYnabTransactionId)
-        pendingDeletion = Some obs.YnabTransactionId
-        || pendingReplacement = Some obs.YnabTransactionId
-        || (MirrorBatchState.find state YnabSupersededSystem obs.YnabTransactionId).IsSome
-
-/// Die bleibende Buchung einer Beobachtung vor der Schleife des Spiegel-Laufs, aufgelöst wie dort
-/// (`resolveEntry`, beim Treffer über die ImportId im Stand nach `importIdMatchEvents`). Ihr
-/// `observe` ändert für eine ungelöschte Beobachtung nichts, was die Regel prüft.
-let private survivorBeforeRun (now: DateTime) (state: MirrorBatchState) (obs: YnabObservation) : MergeSurvivor =
-    let existing entryId = MirrorBatchState.entry state entryId
-    match resolveEntry state obs with
-    | MatchedByYnabId entryId -> existing entryId |> Option.map ExistingSurvivor |> Option.defaultValue NewSurvivor
-    | MatchedByImportId entryId ->
-        existing entryId
-        |> Option.map (fun entry ->
-            importIdMatchEvents now (Some entry) entryId obs
-            |> List.fold (fun st ev -> apply (Some st) ev) entry
-            |> ExistingSurvivor)
-        |> Option.defaultValue NewSurvivor
-    | MatchedByOpenCapture entryId
-    | MatchedByBbCounterpart entryId ->
-        existing entryId
-        |> Option.map (fun entry ->
-            openCaptureMatchEvents now entryId obs
-            |> List.fold (fun st ev -> apply (Some st) ev) entry
-            |> ExistingSurvivor)
-        |> Option.defaultValue NewSurvivor
-    | NewEntry _ -> NewSurvivor
-
-/// Der Grund einer abgelehnten Zusammenlegung für die Log-Zeile.
-let private mergeRejectionText (rejection: MergeRejection) : string =
-    match rejection with
-    | NoMatchObserved -> "kein Abgleich"
-    | MatchedIdUnknown -> "BB kennt die abgeglichene Buchung nicht"
-    | AlreadyMerged -> "die Zusammenlegung steht schon"
-    | MutualOrMany ->
-        "mehrere YNAB-Buchungen zeigen auf dieselbe, oder die bleibende ist selbst Ziel einer anderen Zusammenlegung"
-    | NotTransferIntoBankImport -> "BB legt nur einen Bankimport (Comdirect oder ING) in einen Übertrag zusammen"
-    | AbsorbedNotEligible ->
-        "die abgeglichene Buchung ist gelöscht, schon aufgenommen, wartet als mögliches Duplikat oder hat einen offenen Ersatz"
-    | SameEntry -> "beide YNAB-Buchungen gehören zu derselben Buchung in BB"
-    | SurvivorNotEligible -> "die bleibende Buchung ist gelöscht, schon aufgenommen oder wartet als mögliches Duplikat"
-
-/// Ein Spiegel-Lauf: Beobachtungen holen, Konten nachziehen, je Beobachtung die Buchung
-/// suchen, den Snapshot gegen den Zustand vergleichen und nur bei Unterschied Ereignisse
-/// schreiben. Am Ende steht das `server_knowledge` des Laufs in den Settings und der
-/// Lauf-Status ist abrufbar — auch (und gerade) im Fehlerfall (ADR 0014).
-///
-/// `now` und die Abrufe kommen von aussen; die Funktion selbst kennt weder Uhr noch HTTP. `log`
-/// bekommt die Log-Zeilen der dritten Match-Stufe (offene Erfassung nicht verknüpft); live ist das
-/// die Konsole (`runMirror`), ein Test sammelt sie.
-let runMirrorWith
-    (log: string -> unit)
-    (now: DateTime)
-    (fetchers: MirrorFetchers)
-    (budgetId: YnabBudgetId)
-    : Async<Result<MirrorRunSummary, string>> =
-    async {
-        let finish (result: Result<MirrorRunSummary, string>) =
-            async {
-                let outcome =
-                    match result with
-                    | Ok summary -> MirrorRunSucceeded summary
-                    | Error message -> MirrorRunFailed message
-
-                do! saveLastMirrorRun { RanAt = now; Outcome = outcome }
-                return result
-            }
-
-        try
-            let! storedKnowledge = loadServerKnowledge budgetId
-            // ADR 0014, Nachtrag 2026-11-13: weicht die Vollabruf-Generation ab, liest der Lauf
-            // alles neu. Der Marker steht erst nach einem gelungenen Lauf.
-            let! generationCurrent = isFullReadGenerationCurrent budgetId
-            let knowledge = if generationCurrent then storedKnowledge else None
-
-            // Konten bewusst **vollstaendig**, ohne `last_knowledge_of_server`: ein
-            // Konten-Delta laesst unveraenderte Konten weg, und eine Buchung kann auf
-            // genau so ein Konto zeigen. Der Request kostet gleich viel (ADR 0014,
-            // Rate-Limit-Rechnung: ein Lauf = zwei Requests).
-            match! fetchers.FetchAccounts None with
-            | Error error -> return! finish (Error (ynabErrorText error))
-            | Ok accountBatch ->
-                // Erst der Schattenvergleich gegen den Stand vor diesem Lauf, dann das Nachziehen (ADR 0111 Punkt 4).
-                try
-                    do! fetchers.CompareAccounts now accountBatch.Accounts
-                with ex ->
-                    eprintfn "Konten: Schattenvergleich übersprungen (%s)" (ex.GetType().Name)
-                let! resolution = syncAccounts accountBatch.Accounts
-
-                match! fetchers.FetchTransactions knowledge with
-                | Error error -> return! finish (Error (ynabErrorText error))
-                | Ok batch ->
-                    let! state = MirrorBatchState.load log batch.Observations resolution
-                    // Die Abgleiche des Batches (ledger-nkwqb, ADR 0015 Nachtrag 2026-11-13), vor der
-                    // Schleife: nur Ziele zugelassener Abgleiche überspringen ihr `observe`.
-                    let mergeDecisions =
-                        planMergesObservedInYnab batch.Observations (survivorBeforeRun now state) (mergeCandidate state)
-                    let absorbedYnabIds = absorbedYnabIdsOf mergeDecisions
-                    let mergeDecisionOf =
-                        mergeDecisions |> List.map (fun d -> d.SurvivorYnabTransactionId, d) |> Map.ofList
-                    let mutable newEntries = 0
-                    let mutable changedEntries = 0
-                    let mutable deletedEntries = 0
-                    let mutable failure = None
-                    // Beobachtungen mit Übertrags-Split-Zeilen, für den Nachlauf (ADR 0046).
-                    let splitTransferObservations = ResizeArray<EntryId * YnabObservation>()
-
-                    for obs in batch.Observations do
-                        if failure.IsNone then
-                            // ADR 0118: YNABs Übertragsziel wird nach `syncAccounts` aufs Kassenbuch-Konto umgeschlüsselt.
-                            // Ein Ziel, das der Konten-Abruf nicht kennt, beendet den Lauf wie ein unbekanntes Konto.
-                            let transferTarget =
-                                obs.TransferAccountId |> Option.map (fun target -> target, Map.tryFind target resolution)
-                            match Map.tryFind obs.AccountId resolution, transferTarget with
-                            | None, _ ->
-                                let (YnabAccountId accountId) = obs.AccountId
-                                failure <-
-                                    Some
-                                        $"Buchung {obs.YnabTransactionId} zeigt auf das YNAB-Konto {accountId}, das der Konten-Abruf nicht kennt"
-                            | Some _, Some (YnabAccountId targetId, None) ->
-                                failure <-
-                                    Some
-                                        $"Buchung {obs.YnabTransactionId} ist ein Übertrag auf das YNAB-Konto {targetId}, das der Konten-Abruf nicht kennt"
-                            | Some _, _ when isHiddenByMerge state absorbedYnabIds obs ->
-                                // ledger-nkwqb: die Buchung ist in YNAB zusammengelegt oder wird es in
-                                // diesem Batch. Ihre YNAB-Id ist verdeckt, kein `observe` (es prüft
-                                // `Removal` bei ungelöschten Beobachtungen nicht).
-                                printfn
-                                    "Beobachtung übersprungen: YNAB-Buchung %s ist in YNAB mit einer anderen zusammengelegt"
-                                    obs.YnabTransactionId
-                            | Some ledgerAccountId, _ ->
-                                let ledgerTransferTarget = transferTarget |> Option.bind snd
-                                let entryMatch = resolveEntry state obs
-
-                                // Treffer über die ImportId: die YNAB-Verknüpfung geht als
-                                // `EntryLinkedToYnab` mit den Ereignissen der Beobachtung in
-                                // einem Anhängen ins Log, damit Replay sie herstellt
-                                // (ADR 0021 Nachtrag, ledger-r6wn3).
-                                let entryId, known, linkEvents =
-                                    match entryMatch with
-                                    | MatchedByYnabId id -> id, true, []
-                                    | MatchedByImportId id ->
-                                        id,
-                                        true,
-                                        importIdMatchEvents now (MirrorBatchState.entry state id) id obs
-                                    // ledger-ay81j: offene Erfassung, gleiche Verknüpfung wie über die ImportId.
-                                    | MatchedByOpenCapture id -> id, true, openCaptureMatchEvents now id obs
-                                    // ledger-g6x1m: Gegenbuchung aus BB, dieselbe Verknüpfung. Weicht YNABs Stand in
-                                    // Betrag oder Datum ab, gilt er (F2): `observe` schreibt ihn als Beobachtung.
-                                    | MatchedByBbCounterpart id ->
-                                        match MirrorBatchState.entry state id with
-                                        | Some counterpart when counterpart.Amount <> obs.Amount || counterpart.Date <> obs.Date ->
-                                            let day (d: DateTime) = d.ToString("yyyy-MM-dd")
-                                            log
-                                                $"Gegenbuchung aus BB mit Abweichung verknüpft: YNAB-Buchung {obs.YnabTransactionId}, in BB {counterpart.Amount.Amount} am {day counterpart.Date}, in YNAB {obs.Amount.Amount} am {day obs.Date}"
-                                        | _ -> ()
-                                        state.CounterpartsLinkedInRun <- Set.add id state.CounterpartsLinkedInRun
-                                        id, true, openCaptureMatchEvents now id obs
-                                    | NewEntry id ->
-                                        // ledger-g6x1m: zwei Beobachtungen zeigen auf dieselbe andere Seite, die erste
-                                        // hat die Gegenbuchung aus BB schon verknüpft; diese wird neu angelegt.
-                                        match bbCounterpartCandidate state obs with
-                                        | Some taken when state.CounterpartsLinkedInRun.Contains taken.Id ->
-                                            let (EntryId takenId) = taken.Id
-                                            log
-                                                $"Gegenbuchung aus BB schon verknüpft: YNAB-Buchung {obs.YnabTransactionId} wird neu angelegt, Buchung {takenId} trägt schon eine andere"
-                                        | _ -> ()
-                                        id, false, []
-
-                                // `observe` vergleicht mit dem Stand nach den Verknüpfungs-Ereignissen
-                                // (ledger-f8bjm: nach dem Abschluss eines Wiederherstellens ist die
-                                // Buchung nicht mehr gelöscht, die offenen Fehlschläge sind beendet).
-                                let existing =
-                                    if known then
-                                        MirrorBatchState.entry state entryId
-                                        |> Option.map (fun e -> linkEvents |> List.fold (fun st ev -> apply (Some st) ev) e)
-                                    else
-                                        None
-
-                                // ADR 0058, Punkt 5: das Löschen der ersetzten Id ist BBs eigenes
-                                // Werk und darf die Buchung nicht als "in YNAB gelöscht" markieren.
-                                let supersededDeletion = isSupersededDeletion state existing obs
-
-                                let events =
-                                    if supersededDeletion then []
-                                    else
-                                        observe
-                                            { EntryId = entryId
-                                              AccountId = ledgerAccountId
-                                              TransferAccountId = ledgerTransferTarget
-                                              ObservedAt = now }
-                                            existing
-                                            obs
-
-                                do! MirrorBatchState.append state (linkEvents @ events)
-
-                                // Zusammenlegung in YNAB (ledger-nkwqb): nach dem `observe` der
-                                // bleibenden Buchung, damit sie auch dann existiert, wenn sie in
-                                // diesem Lauf erst entsteht. Beide Ereignisse in einem Anhängen.
-                                // Dieselbe Regel wie vor der Schleife, jetzt mit dem Stand nach dem `observe`
-                                // und mit den Buchungen, die der Lauf bis hier gestiftet hat.
-                                match Map.tryFind obs.YnabTransactionId mergeDecisionOf, MirrorBatchState.entry state entryId with
-                                | Some decision, Some survivor ->
-                                    let candidate = mergeCandidate state decision.MatchedYnabTransactionId
-                                    let outcome =
-                                        match decision.Rejection with
-                                        | Some MutualOrMany -> Error MutualOrMany
-                                        | _ -> mergeObservedInYnab now obs survivor candidate
-                                    match outcome with
-                                    | Ok mergeEvents -> do! MirrorBatchState.append state mergeEvents
-                                    // Keine Zeile, wenn BB die Matched-Id nicht als Buchung kennt: alte
-                                    // Abgleiche innerhalb von YNAB, im Vollabruf zahlreich.
-                                    // Auch keine bei einer Zusammenlegung, die ein früherer Lauf geschrieben hat.
-                                    | Error (NoMatchObserved | MatchedIdUnknown | AlreadyMerged) -> ()
-                                    | Error _ when candidate.IsNone -> ()
-                                    | Error rejection ->
-                                        printfn
-                                            "Zusammenlegung abgelehnt: YNAB hat %s mit %s abgeglichen, %s"
-                                            obs.YnabTransactionId
-                                            decision.MatchedYnabTransactionId
-                                            (mergeRejectionText rejection)
-                                | _ -> ()
-
-                                // Uebertrags-Verknuepfung (ADR 0015): erst nachdem die
-                                // Beobachtung selbst steht, sonst findet der Lookup die
-                                // gerade eben geschriebene Buchung nicht. Zaehlt bewusst
-                                // NICHT in changedEntries/newEntries/deletedEntries: die
-                                // Zaehler beschreiben, was sich in YNAB geaendert hat,
-                                // die Verknuepfung ist BBs eigener Nachtrag.
-                                do! linkTransferCounterpart now state entryId obs
-
-                                if not (List.isEmpty obs.SplitTransfers) then
-                                    splitTransferObservations.Add((entryId, obs))
-
-                                if events |> List.exists (fun e ->
-                                        match e.Body with
-                                        | EntryObservedInYnab _ -> true
-                                        | _ -> false) then
-                                    newEntries <- newEntries + 1
-
-                                if events |> List.exists (fun e ->
-                                        match e.Body with
-                                        | EntryDetailsChangeObservedInYnab _
-                                        | EntryCategorizationChangeObservedInYnab _
-                                        | EntryClearedStateChangeObservedInYnab _
-                                        | EntryApprovalChangeObservedInYnab _
-                                        | EntryFlagChangeObservedInYnab _ -> true
-                                        | _ -> false) then
-                                    changedEntries <- changedEntries + 1
-
-                                if events |> List.exists (fun e -> e.Body = EntryDeletionObservedInYnab) then
-                                    deletedEntries <- deletedEntries + 1
-
-                    match failure with
-                    | Some message -> return! finish (Error message)
-                    | None ->
-                        // Nachlauf (ADR 0046): jetzt sind alle Buchungen des Batches
-                        // geschrieben, die Gegenbuchung ist auffindbar, egal wo sie liegt.
-                        for (entryId, obs) in splitTransferObservations do
-                            do! linkSplitTransferCounterparts now state entryId obs
-
-                        // Erst wenn alle Beobachtungen verarbeitet sind, ruecken wir das
-                        // Gedaechtnis vor: ein abgebrochener Lauf holt beim naechsten Mal
-                        // dasselbe Delta erneut, was dank Idempotenz folgenlos ist.
-                        do! saveServerKnowledge budgetId batch.ServerKnowledge
-                        do! saveFullReadGeneration budgetId
-
-                        // Nach der eigentlichen Arbeit, bestes Bemühen (ADR 0039,
-                        // Punkt 4): ein 429 aus diesem Abruf darf einen Lauf nicht
-                        // kippen, der seine Buchungen schon geschrieben hat.
-                        do! refreshCategories now fetchers
-
-                        return!
-                            finish (
-                                Ok {
-                                    NewEntries = newEntries
-                                    ChangedEntries = changedEntries
-                                    DeletedEntries = deletedEntries
-                                    ServerKnowledge = batch.ServerKnowledge
-                                })
-        with ex ->
-            return! finish (Error $"Spiegel-Lauf abgebrochen: {ex.Message}")
-    }
-
-/// Die Schreib-Sperre (ADR 0055, Punkt 6, Nachtrag 2026-11-07): der Spiegel-Lauf (Abruf und
-/// `observe`) und jeder Kassenbuch-Befehl, der ein Ereignis schreibt und danach zu YNAB
-/// pusht, laufen nicht ineinander. Sonst kann ein Lauf, der zwischen Ereignis und Push
-/// abruft, den alten YNAB-Stand als Änderung beobachten und die BB-Entscheidung
-/// zurückdrehen (Kategorie, Split, Memo, Flag, Prüfvermerk), oder er sieht eine gerade
-/// angelegte YNAB-Buchung ohne Partner und legt sie ein zweites Mal an (Neue Buchung, Bob,
-/// Erneut senden; ledger-kfd5m). Ein Befehl wartet höchstens auf einen laufenden Lauf (oder
-/// einen anderen Befehl). `internal`, damit ein Test die Sperre halten kann
-/// (`InternalsVisibleTo "Tests"`).
+/// Die Schreib-Sperre (ADR 0055, Punkt 6, Nachtrag 2026-11-07): Kassenbuch-Befehle, die ein Ereignis schreiben (und
+/// bis ledger-cmd1j mit YNAB-Ziel danach pushen), laufen nicht ineinander (ledger-kfd5m). Bis ledger-wy10y nahm auch der
+/// Spiegel-Lauf diese Sperre. Ein Befehl wartet höchstens auf einen anderen Befehl. `internal`, damit ein Test die
+/// Sperre halten kann (`InternalsVisibleTo "Tests"`).
 ///
 /// Kein Verschachteln: `SemaphoreSlim` ist nicht wiedereintrittsfähig. Kein gesperrter
-/// Befehl ruft einen anderen gesperrten Befehl, und kein gesperrter Abschnitt ruft
-/// `triggerMirror` (der Spiegel-Lauf nimmt dieselbe Sperre); der Auslöser läuft erst nach
-/// der Freigabe. Bobs `bookingGate` (`BotApi`) wird immer vor dieser Sperre genommen,
+/// Befehl ruft einen anderen gesperrten Befehl. Bobs `bookingGate` (`BotApi`) wird immer vor dieser Sperre genommen,
 /// nie umgekehrt: `bookPreview` hält `bookingGate` und ruft darin `addCashExpense`. Ebenso nimmt das
 /// Umschalten auf „ohne YNAB“ diese Sperre unter `Categories.CategoryCommandGuard` (ynab-sync-f21nv), nie umgekehrt.
 module internal WriteGuard =
@@ -1043,69 +55,6 @@ module internal WriteGuard =
             finally
                 gate.Release() |> ignore
         }
-
-// ============================================
-// Einzel-Flug-Schutz: zwei gleichzeitige Auslöser ergeben nur einen Lauf
-// ============================================
-//
-// ADR 0014 Punkt 3 verlangt, dass ein bereits laufender Spiegel nicht ein zweites Mal
-// gestartet wird. Der Client-Zustand (`MirrorRunning`) hält das nur pro Tab; zwei
-// Browser-Tabs oder ein Seiten-Öffnen, das mit einem Post-Push-Auslöser
-// zusammentrifft, müssen serverseitig geteilt werden (ledger-h4p6c, Task-Nachtrag).
-// `runGuarded` hält den gerade laufenden Task fest: ein zweiter Aufruf während eines
-// Laufs startet keinen zweiten YNAB-Abruf, sondern wartet auf denselben Task und teilt
-// sein Ergebnis (single flight). Die Freigabe steht in `finally`, damit sie auch nach
-// einem fehlgeschlagenen oder abgebrochenen Lauf greift: der nächste Auslöser darf es
-// dann erneut versuchen, statt dauerhaft zu blockieren (ledger-h4p6c, Verifier-Fund
-// Iteration 1). `internal` statt `private`, damit `runGuarded` selbst mit einem
-// werfenden Lauf getestet werden kann (`InternalsVisibleTo "Tests"`), ohne den Umweg
-// über `runMirror`s eigenes Fehlerhandling.
-module internal MirrorGuard =
-    open System.Threading.Tasks
-
-    let private gate = obj ()
-    let mutable private inFlight : Task<Result<MirrorRunSummary, string>> option = None
-
-    let runGuarded
-        (run: unit -> Async<Result<MirrorRunSummary, string>>)
-        : Async<Result<MirrorRunSummary, string>> =
-        async {
-            let task =
-                lock gate (fun () ->
-                    match inFlight with
-                    | Some running -> running
-                    | None ->
-                        let started = Async.StartAsTask(run ())
-                        inFlight <- Some started
-                        started)
-
-            try
-                return! Async.AwaitTask task
-            finally
-                // Nur der Aufrufer, dessen Task noch der aktuelle ist, räumt den
-                // Platzhalter wieder ab: ein späterer, schon neuerer Lauf darf dadurch
-                // nicht versehentlich verworfen werden. `finally` statt eines Schritts
-                // nach `let!`, damit die Freigabe auch bei einem fehlgeschlagenen oder
-                // abgebrochenen Task läuft, nicht nur beim normalen Abschluss.
-                lock gate (fun () ->
-                    match inFlight with
-                    | Some current when obj.ReferenceEquals(current, task) -> inFlight <- None
-                    | _ -> ())
-        }
-
-/// Der Spiegel-Lauf mit der Konsole als Log (`runMirrorWith`).
-let runMirror (now: DateTime) (fetchers: MirrorFetchers) (budgetId: YnabBudgetId) : Async<Result<MirrorRunSummary, string>> =
-    runMirrorWith (printfn "%s") now fetchers budgetId
-
-/// `runMirror`, aber mit dem Einzel-Flug-Schutz: der Auslöser für alle drei
-/// Wege aus ADR 0014 (Seitenaufruf/Vordergrund über den manuellen Endpunkt, Lauf nach
-/// Push, "Jetzt spiegeln").
-let runMirrorGuarded
-    (now: DateTime)
-    (fetchers: MirrorFetchers)
-    (budgetId: YnabBudgetId)
-    : Async<Result<MirrorRunSummary, string>> =
-    MirrorGuard.runGuarded (fun () -> WriteGuard.exclusive (runMirror now fetchers budgetId))
 
 // ============================================
 // Erfassen und Bob: Kassenbuch zuerst, dann Push, dann Verknuepfung (ADR 0021)
@@ -1154,38 +103,22 @@ let arrivalEvent (arrival: PushArrival) : LedgerEventBody option =
     | ArrivedWithoutId -> None
     | PushFailedBecause reason -> Some (EntryPushToYnabFailed { Reason = reason })
 
-/// Stößt der Ausgang den Spiegel an? Verknüpft und angekommen ja, gescheitert nie. Rein.
-let arrivalTriggersMirror (arrival: PushArrival) : bool =
-    match arrival with
-    | ArrivedLinked _
-    | ArrivedWithoutId -> true
-    | PushFailedBecause _ -> false
-
 /// Schreibt zuerst die Kassenbuch-Buchung (`CashExpenseAdded`, Actor `actor`: `UserInBb`
 /// für "Neue Buchung", `Bob` für die `/bot/`-Schnittstelle, ADR 0066), ruft
 /// danach `push` auf und verknüpft bei Erfolg mit `EntryLinkedToYnab` (ADR 0021): `push`
 /// liefert die YNAB-Transaction-Id aus der Antwort des Einzel-Posts. Die Buchung geht ohne
 /// `import_id` hinaus, das Ereignis trägt keine (ADR 0004 Nachtrag 2026-11-13, ledger-ay81j):
 /// YNAB glich Buchungen mit `import_id` gegen Handbuchungen ab und verschluckte echte Zahlungen.
-/// Geht die Antwort verloren oder scheitert das Schreiben der Verknüpfung, verknüpft der Spiegel
-/// die YNAB-Buchung als offene Erfassung (gleiches Konto, Tag, Betrag und Payee, ADR 0021
-/// Nachtrag 2026-11-13). Scheitert der Push, bleibt die Kassenbuch-Buchung unverändert stehen, kein
+/// Scheitert der Push, bleibt die Kassenbuch-Buchung unverändert stehen, kein
 /// Rollback (ADR 0021, Punkt 2); der Fehler wird durchgereicht, die Buchung bleibt ohne
-/// YNAB-Verknüpfung bis zu einem erneuten Push oder dem nächsten Spiegel-Lauf. Der
+/// YNAB-Verknüpfung bis zu einem erneuten Push. Der
 /// Fehlschlag steht danach als `EntryPushToYnabFailed` mit Grund im Log (ledger-rynk5). Den
 /// 409-Zweig (`singlePushArrival`, ledger-xqqnv) erreicht eine Buchung ohne `import_id` nicht mehr.
 ///
-/// Ereignis, Push und Verknüpfung laufen unter der Schreib-Sperre (`WriteGuard`,
-/// ledger-kfd5m): ein Lauf zwischen Push und `EntryLinkedToYnab` hängte sonst die
-/// Verknüpfung über die offene Erfassung an, und das Schreiben der Verknüpfung durch den
-/// Befehl scheiterte danach an der schon bestehenden.
-/// Nach erfolgreichem oder angekommenem Push stößt `triggerMirror` den Spiegel an (ADR 0014
-/// Punkt 2): erst wenn `EntryLinkedToYnab` geschrieben und die Sperre wieder frei ist, nie davor
-/// (Task-Nachtrag, ADR 0021; der Lauf nimmt dieselbe Sperre).
+/// Ereignis, Push und Verknüpfung laufen unter der Schreib-Sperre (`WriteGuard`, ledger-kfd5m).
+/// Einen Spiegel-Auslöser nach dem Push gibt es seit ledger-wy10y nicht mehr (ADR 0119).
 ///
-/// `now`, `push` und `triggerMirror` kommen von außen, damit der Ablauf ohne Uhr, ohne
-/// Netz und ohne Spiegel-Lauf testbar ist (Muster wie `MirrorFetchers` beim
-/// Spiegel-Lauf).
+/// `now` und `push` kommen von außen, damit der Ablauf ohne Uhr und ohne Netz testbar ist.
 ///
 /// Die `entryId` legt der Aufrufer vorab fest ("Neue Buchung" mit `newEntryId ()`, die
 /// Bot-Schnittstelle je Vorschau, ledger-z71ka). Sie gilt auch, wenn der Push scheitert:
@@ -1207,7 +140,6 @@ let private addCashExpenseWith
     (now: DateTime)
     (entryId: EntryId)
     (push: (unit -> Async<YnabResult<string>>) option)
-    (triggerMirror: unit -> unit)
     (input: CashExpenseInput)
     : Async<YnabResult<EntryId>> =
     async {
@@ -1265,7 +197,6 @@ let private addCashExpenseWith
             )
 
         // Der Auslöser erst nach der Freigabe: der Lauf nimmt dieselbe Sperre. Ohne Ziel gibt es keinen Lauf.
-        if Result.isOk result && push.IsSome then triggerMirror ()
         return result
     }
 
@@ -1276,10 +207,9 @@ let addCashExpense
     (now: DateTime)
     (entryId: EntryId)
     (push: (unit -> Async<YnabResult<string>>) option)
-    (triggerMirror: unit -> unit)
     (input: CashExpenseInput)
     : Async<YnabResult<EntryId>> =
-    addCashExpenseWith [] (fun _ -> []) actor now entryId push triggerMirror input
+    addCashExpenseWith [] (fun _ -> []) actor now entryId push input
 
 // ============================================
 // Barbuchung: Befehl für Bob (ledger-bk3q8)
@@ -1337,30 +267,22 @@ type AddCashExpense =
         -> DateTime
         -> EntryId
         -> (unit -> Async<YnabResult<string>>) option
-        -> (unit -> unit)
         -> CashExpenseInput
         -> Async<YnabResult<EntryId>>
 
-/// Barbuchung (Bob mit Actor `Bob`, ADR 0066): bildet Kassenbuch-Eingabe und YNAB-Request aus
-/// denselben Werten (`cashBookingParts`) und bucht über `addExpense`, in Produktion
-/// `addCashExpense`, das die Schreib-Sperre hält (ledger-kfd5m). Der Befehl nimmt die Sperre
-/// nicht selbst. Bobs Umgebung reicht `addExpense` als Port durch (`AddCashExpense`). `push`
-/// bekommt nur den Request, keine `import_id` (ledger-ay81j), und bindet Token, Budget und das
-/// YNAB-Konto an. Die `entryId` gilt wie bei `addCashExpense` auch nach einem Push-Fehler
-/// (ledger-z71ka). `push = None` heißt ohne YNAB-Ziel (ADR 0112 Punkt 7, ledger-c9j4q): kein Push, kein
-/// Fehlschlag-Ereignis, kein Spiegel-Auslöser.
+/// Barbuchung (Bob mit Actor `Bob`, ADR 0066): bildet die Kassenbuch-Eingabe (`cashBookingParts`) und bucht über
+/// `addExpense`, in Produktion `addCashExpense`, das die Schreib-Sperre hält (ledger-kfd5m). Der Befehl nimmt die Sperre
+/// nicht selbst. Bobs Umgebung reicht `addExpense` als Port durch (`AddCashExpense`). Seit ledger-wy10y ohne Push
+/// (ADR 0119 Punkt 5): der Kern schreibt nur `CashExpenseAdded`, ohne Fehlschlag-Ereignis.
 let addCashBookingWith
     (addExpense: AddCashExpense)
     (actor: Actor)
     (now: DateTime)
     (entryId: EntryId)
-    (push: (ManualTransactionRequest -> Async<YnabResult<string>>) option)
-    (triggerMirror: unit -> unit)
     (booking: CashBooking)
     : Async<YnabResult<EntryId>> =
-    let input, request = cashBookingParts booking
-    // Ohne `import_id` (ledger-ay81j): `push` kennt keine.
-    addExpense actor now entryId (push |> Option.map (fun push -> fun () -> push request)) triggerMirror input
+    let input, _ = cashBookingParts booking
+    addExpense actor now entryId None input
 
 // ============================================
 // Erneut senden: Push einer nicht verknüpften Buchung (ledger-cks06, ADR 0021)
@@ -1397,10 +319,6 @@ let private pushEntryAndRecord (now: DateTime) (push: EntryPush) (entry: Entry) 
         | ArrivedWithoutId -> return PushToYnabSent
     }
 
-/// Der Satz, wenn „Erneut senden“ einer in BB erfassten Buchung YNAB vorher nicht abfragen kann
-/// (ledger-ay81j). Er erscheint im Toast „Noch nicht in YNAB: …“.
-let retryMirrorUnavailableText = "BB konnte YNAB gerade nicht abfragen. Nichts gesendet, bitte später erneut senden."
-
 /// Der Satz, wenn „Erneut senden“ eine Gegenbuchung aus BB trifft, die auf YNABs wartet (ledger-g6x1m): sie geht nie
 /// selbst nach YNAB, ein Push legte dort eine zweite Buchung samt zweiter Gegenbuchung an.
 let retryCounterpartAwaitsText = "Die Gegenbuchung kommt mit dem Übertrag aus YNAB, sie wird nicht selbst gesendet"
@@ -1417,76 +335,35 @@ let private retryRefusal (withoutYnab: bool) (entry: Entry option) : Result<Entr
 
 /// "Erneut senden" am Hinweis "Noch nicht in YNAB" (ledger-cks06): pusht genau diese
 /// eine Buchung über denselben Weg wie die Neuanlage. Erfolg schreibt `EntryLinkedToYnab`
-/// (löst den offenen Fehlschlag auf) und stößt den Spiegel an, ein Fehlschlag schreibt
-/// `EntryPushToYnabFailed` mit Grund (ersetzt den alten Fehlschlag, Zeitpunkt `now`).
-/// Eine unbekannte, in YNAB gelöschte oder schon verknüpfte Buchung wird abgelehnt, ohne
-/// dass `push` aufgerufen wird (eine zweite YNAB-Buchung wäre die Folge). Läuft unter der
-/// Schreib-Sperre (`WriteGuard`, ledger-kfd5m), der Auslöser erst nach der Freigabe.
-///
-/// Eine in BB erfasste Buchung (`origin`, `isCapturedInBb`) geht ohne `import_id`, deshalb
-/// lässt der Befehl vorher den Spiegel laufen (`runMirrorNow`, ledger-ay81j, ADR 0021 Nachtrag
-/// 2026-11-13), außerhalb der Sperre, denn der Lauf nimmt dieselbe. Kam ein früherer Push an,
-/// verknüpft der Lauf die Buchung als offene Erfassung, und der Befehl meldet `PushToYnabSent`
-/// ohne Push. Scheitert der Lauf, sendet er nichts und schreibt nichts
-/// (`retryMirrorUnavailableText`). Ein Comdirect-Import läuft ohne Spiegel; meldet YNAB seine
-/// `import_id` als schon vorhanden (409), ist das kein Fehlschlag (ledger-p3vq8), und der
-/// Spiegel verknüpft die Buchung über die `import_id`.
+/// (löst den offenen Fehlschlag auf), ein Fehlschlag schreibt `EntryPushToYnabFailed` mit Grund
+/// (ersetzt den alten Fehlschlag, Zeitpunkt `now`). Eine unbekannte, in YNAB gelöschte oder schon
+/// verknüpfte Buchung wird abgelehnt, ohne dass `push` aufgerufen wird (eine zweite YNAB-Buchung wäre
+/// die Folge). Läuft unter der Schreib-Sperre (`WriteGuard`, ledger-kfd5m). Meldet YNAB eine
+/// `import_id` als schon vorhanden (409), ist das kein Fehlschlag (ledger-p3vq8). Den Spiegel-Lauf
+/// vor dem Senden einer in BB erfassten Buchung gibt es seit ledger-wy10y nicht mehr (ADR 0119).
 let retryPushToYnab
     (now: DateTime)
-    (origin: EntryId -> Async<(Actor * LedgerEventBody) option>)
-    (runMirrorNow: unit -> Async<Result<MirrorRunSummary, string>>)
     (push: EntryPush)
-    (triggerMirror: unit -> unit)
     (entryId: EntryId)
     : Async<Result<PushToYnabWriteBack, string>> =
     async {
-        // Ohne Sperre lesen: die Ablehnungen, dann bei einer erfassten Buchung der Spiegel.
         let! before = Ledger.Persistence.loadEntry entryId
         let! withoutYnab = Server.YnabTarget.withoutYnabNow ()
         match retryRefusal withoutYnab before with
         | Error reason -> return Error reason
         | Ok _ ->
-            let! entryOrigin = origin entryId
-            let captured = isCapturedInBb entryOrigin
-            let! mirrored =
-                if captured then
+            // Push und Verknüpfung unter der Schreib-Sperre (ledger-kfd5m), wie `addCashExpense`.
+            return!
+                WriteGuard.exclusive (
                     async {
-                        try
-                            match! runMirrorNow () with
-                            | Ok _ -> return Ok ()
-                            | Error message ->
-                                printfn "Erneut senden ohne Spiegel abgebrochen: %s" message
-                                return Error retryMirrorUnavailableText
-                        with ex ->
-                            printfn "Erneut senden ohne Spiegel abgebrochen: %s" ex.Message
-                            return Error retryMirrorUnavailableText
+                        let! current = Ledger.Persistence.loadEntry entryId
+                        match retryRefusal withoutYnab current with
+                        | Error reason -> return Error reason
+                        | Ok entry ->
+                            let! outcome = pushEntryAndRecord now push entry
+                            return Ok outcome
                     }
-                else
-                    async.Return (Ok ())
-            match mirrored with
-            | Error reason -> return Error reason
-            | Ok () ->
-                // Push und Verknüpfung unter der Schreib-Sperre (ledger-kfd5m), wie `addCashExpense`.
-                let! result =
-                    WriteGuard.exclusive (
-                        async {
-                            let! current = Ledger.Persistence.loadEntry entryId
-                            match current with
-                            // Der Spiegel hat die erfasste Buchung eben verknüpft: angekommen, kein Push.
-                            | Some entry when captured && entry.LinkedToYnab && entry.Removal.IsNone ->
-                                return Ok (PushToYnabSent, false)
-                            | _ ->
-                                match retryRefusal withoutYnab current with
-                                | Error reason -> return Error reason
-                                | Ok entry ->
-                                    let! outcome = pushEntryAndRecord now push entry
-                                    return Ok (outcome, true)
-                        }
-                    )
-
-                // Der Auslöser erst nach der Freigabe: der Lauf nimmt dieselbe Sperre.
-                if result = Ok (PushToYnabSent, true) then triggerMirror ()
-                return result |> Result.map fst
+                )
     }
 
 // ============================================
@@ -1513,13 +390,12 @@ let duplicateDecisionRefusal (entry: Entry option) : string option =
 /// und pusht die Buchung danach wie „Erneut senden“ (`EntryPush` mit ihrer `import_id`). Erfolg
 /// schreibt `EntryLinkedToYnab`, ein Fehlschlag `EntryPushToYnabFailed`; kein Rollback (ADR 0021),
 /// danach ist sie eine gewöhnliche Buchung nicht in YNAB. Abgelehnt ohne Ereignis und ohne Push,
-/// wenn sie nicht wartet (`duplicateDecisionRefusal`). Unter der Schreib-Sperre, der Spiegel erst
-/// nach der Freigabe. Ohne Push (`None`, kein YNAB-Ziel, ADR 0112 Punkt 3, banking-import-m7b3z) schreibt es nur
+/// wenn sie nicht wartet (`duplicateDecisionRefusal`). Unter der Schreib-Sperre.
+/// Ohne Push (`None`, kein YNAB-Ziel, ADR 0112 Punkt 3, banking-import-m7b3z) schreibt es nur
 /// `EntryConfirmedAsNewInBb`, ohne Push, Fehlschlag und Spiegel-Auslöser, und liefert `WrittenInBbOnly`.
 let confirmEntryIsNew
     (now: DateTime)
     (push: EntryPush option)
-    (triggerMirror: unit -> unit)
     (entryId: EntryId)
     : Async<Result<PushToYnabWriteBack, string>> =
     async {
@@ -1544,7 +420,6 @@ let confirmEntryIsNew
                                 return Ok outcome
                 }
             )
-        if result = Ok PushToYnabSent then triggerMirror ()
         return result
     }
 
@@ -1855,72 +730,6 @@ let knownImports (importIds: string list) : Async<Map<string, KnownImportDecisio
 /// Die Buchungen im Kassenbuch zu YNAB-Ids, soweit BB sie über die `ynab`-Verknüpfung kennt.
 let entriesOfYnabTransactions (ynabTransactionIds: string list) : Async<Map<string, EntryId>> =
     Ledger.Persistence.findEntriesByLinks YnabSystem ynabTransactionIds
-
-/// Die Abrufe des Spiegel-Laufs gegen den echten YNAB-Client und die Standard-Verbindung. Die einzige Stelle in ledger,
-/// die budgeting nennt: der Rückruf schließt BBs Kategorienliste an (Schattenvergleich und Upsert, budgeting-c4t7k).
-/// Sie bleibt hier, weil `mirrorYnabBudget` und `triggerMirrorInBackground` in ledger diese Abrufe bauen.
-let liveMirrorFetchers (token: string) (budgetId: YnabBudgetId) : MirrorFetchers = {
-    FetchAccounts = fun knowledge -> Server.YnabClient.getAccountsDelta token budgetId knowledge
-    FetchTransactions = fun knowledge -> Server.YnabClient.getTransactionsDelta token budgetId knowledge
-    FetchCategories = fun () -> Server.YnabClient.getMirroredCategories token budgetId
-    PrepareCategoryMirror = Server.Budgeting.CategoryList.prepareMirrorWith Server.Budgeting.CategoryList.livePort
-    CompareAccounts = compareAccountsInShadow liveAccountShadowPort
-}
-
-/// Der Lauf ohne Settings und Netz (ynab-sync-t62zr): das YNAB-Ziel aus `YnabTarget.resolveWith`, mit Ziel `run`
-/// (der Lauf samt Einzel-Flug-Schutz), ohne Ziel der Grund als Ergebnis, ohne YNAB-Aufruf und ohne Lauf-Status. Läuft BB
-/// ohne YNAB, ist der Grund „BB läuft ohne YNAB.“.
-let mirrorYnabBudgetWith
-    (setting: string -> Async<string option>)
-    (run: Server.YnabTarget.YnabTarget -> Async<Result<MirrorRunSummary, string>>)
-    : Async<Result<MirrorRunSummary, string>> =
-    async {
-        match! Server.YnabTarget.resolveWith setting with
-        | Ok target -> return! run target
-        | Error Server.YnabTarget.NoTarget.TokenMissing -> return Error "Kein YNAB-Token hinterlegt"
-        | Error Server.YnabTarget.NoTarget.BudgetMissing -> return Error "Kein Standard-Budget gewählt"
-        | Error Server.YnabTarget.NoTarget.WithoutYnab -> return Error Server.YnabTarget.WithoutYnabText
-    }
-
-/// Verdrahtet den Lauf mit dem echten YNAB-Client und den gespeicherten Einstellungen.
-/// Die eine Stelle, durch die alle drei Auslöser aus ADR 0014 laufen: der manuelle
-/// Knopf ("Jetzt spiegeln"), das Frische-Kriterium (Seitenaufruf/Vordergrund, über
-/// denselben Endpunkt vom Client angestoßen) und der Lauf nach Push
-/// (`triggerMirrorInBackground`). Der Einzel-Flug-Schutz (`runMirrorGuarded`) sorgt
-/// dafür, dass zwei gleichzeitige Auslöser nur einen YNAB-Abruf auslösen.
-let mirrorYnabBudget () : Async<Result<MirrorRunSummary, string>> =
-    mirrorYnabBudgetWith Core.Settings.getSetting (fun target ->
-        runMirrorGuarded DateTime.UtcNow (liveMirrorFetchers target.Token target.Budget) target.Budget)
-
-/// Der Async-Rumpf von `triggerMirrorInBackground`, mit `run` injiziert: testbar ohne
-/// echten Spiegel-Lauf und ohne `Async.Start`, sodass ein Test synchron auf das Ergebnis
-/// warten kann. Fängt jede Ausnahme aus `run` ab, einschließlich einer, die schon vor
-/// `runMirror`s eigenem try geworfen wird (z. B. `Core.Settings.getSetting`) oder aus
-/// einem fehlgeschlagenen Task im Einzel-Flug-Schutz kommt: `Async.Start` lässt
-/// Ausnahmen sonst unbehandelt auf dem Thread-Pool landen und kann den Prozess
-/// mitreißen (Verifier-Fund Iteration 1). Best effort wird der Fehler zusätzlich als
-/// Lauf-Status gespeichert (ADR 0014: Fehler sichtbar, nicht verschluckt); scheitert
-/// auch das (z. B. weil die Datenbank selbst der Grund war), bleibt wenigstens die
-/// Log-Ausgabe.
-let runMirrorInBackground (run: unit -> Async<Result<MirrorRunSummary, string>>) : Async<unit> =
-    async {
-        try
-            let! _ = run ()
-            return ()
-        with ex ->
-            printfn "Spiegel-Lauf im Hintergrund fehlgeschlagen: %s" ex.Message
-            try
-                do! saveLastMirrorRun { RanAt = DateTime.UtcNow; Outcome = MirrorRunFailed ex.Message }
-            with _ -> ()
-    }
-
-/// Stößt `mirrorYnabBudget` im Hintergrund an, ohne auf sein Ende zu warten: der
-/// Aufrufer (die Push-Antwort an Roman) soll nicht auf einen weiteren YNAB-Roundtrip
-/// warten (ADR 0014, "Roman wartet nie auf den Spiegel"). Der Einzel-Flug-Schutz in
-/// `mirrorYnabBudget` sorgt dafür, dass ein gleichzeitiger zweiter Auslöser (z. B.
-/// ein Seitenaufruf kurz danach) denselben Lauf teilt statt einen zweiten anzustoßen.
-let triggerMirrorInBackground () : unit =
-    Async.Start (runMirrorInBackground mirrorYnabBudget)
 
 // ============================================
 // Prüfvermerk setzen und nach YNAB zurückschreiben (ADR 0050, ledger-r777c)
@@ -2918,12 +1727,11 @@ let private setTransferWithoutYnab
 /// (`targetPairEvents`, ledger-g6x1m): eine neu angelegte Gegenbuchung im Konto des Ziels oder die bekannte andere Seite
 /// ins neue Konto verschoben. Ist diese ein Bankimport, lehnt der Befehl ab (R1, `transferPartnerBankImportReason`).
 /// Dann der PUT mit der `transfer_payee_id` des Ziels und ohne `category_id`. Unter der Schreib-Sperre; nach
-/// erfolgreichem PUT stößt `triggerMirror` den Spiegel an (F4). Ohne YNAB-Ziel (`tools = None`) geht der Befehl nach den
+/// erfolgreichem PUT kein Spiegel-Auslöser mehr (ledger-wy10y). Ohne YNAB-Ziel (`tools = None`) geht der Befehl nach den
 /// Sperren der Buchung in den eigenen Zweig `setTransferWithoutYnab` (ledger-n2c7d).
 let setEntryTransfer
     (now: DateTime)
     (tools: TransferWriteTools option)
-    (triggerMirror: unit -> unit)
     (entryId: EntryId)
     (target: YnabAccountId)
     : Async<Result<CategoryChangeOutcome, string>> =
@@ -3006,11 +1814,6 @@ let setEntryTransfer
                         | Some reason -> return Error (categoryNotChangeableText reason)
                 }
             )
-        // F4 (ledger-g6x1m): nach erfolgreichem PUT den Spiegel anstoßen, erst nach der Freigabe (der Lauf nimmt
-        // dieselbe Sperre). Er verknüpft YNABs Gegenbuchung mit der von BB angelegten.
-        match result with
-        | Ok { Change = CategoryChanged; WriteBack = CategorySent } -> triggerMirror ()
-        | _ -> ()
         return result
     }
 
@@ -3020,7 +1823,7 @@ let setEntryTransfer
 
 /// Die Umgebung des Erfassens: Kassenbuch-Konten, das Import-Konto, die Übertrags-Ziele (offen, Übertrags-Payee, aus
 /// `ledger_accounts`, `loadTransferAccounts`), YNABs Payee-Liste als Rückfall für ein Ziel ohne gespeicherte Payee
-/// (`withTransferPayeeFallback`), die Kategorie-Auflösung, der Einzel-Post und der Spiegel-Auslöser. Tests setzen
+/// (`withTransferPayeeFallback`), die Kategorie-Auflösung und der Einzel-Post. Tests setzen
 /// Fälschungen ein. Ohne YNAB-Ziel (ADR 0112 Punkt 3, ledger-t8k2h) sind `FetchPayees` und `Push` `None`.
 type LedgerBookingTools = {
     LedgerAccounts: unit -> Async<LedgerAccount list>
@@ -3031,7 +1834,6 @@ type LedgerBookingTools = {
     /// Der Einzel-Post ohne `import_id` (ledger-ay81j): YNAB-Konto, Übertrags-Payee (`None` ohne
     /// Übertrag), Request.
     Push: (YnabAccountId -> string option -> ManualTransactionRequest -> Async<YnabResult<string>>) option
-    TriggerMirror: unit -> unit
 }
 
 /// Solange ein Ersatz offen ist (ledger-f8bjm), kann die Ersatzbuchung in YNAB schon leben. Ein
@@ -3246,7 +2048,7 @@ let private addTransferBookingWithoutYnab
                     None
                     (CounterpartAdded (counterpartId, targetAccount.Id, Some account.LedgerAccountId, account.Name))
             // Ohne Push liefert `addCashExpenseWith` heute immer `Ok`; ein `Error` meldete wie der Weg mit Ziel den Grund.
-            let! result = addCashExpenseWith followUps pairEventsOf UserInBb now entryId None tools.TriggerMirror input
+            let! result = addCashExpenseWith followUps pairEventsOf UserInBb now entryId None input
             let (EntryId id) = entryId
             return
                 Ok {
@@ -3353,7 +2155,7 @@ let addLedgerBooking
                         | None -> []
                     let transferPayee = transfer |> Option.map (fun t -> t.TransferPayeeId)
                     let push = tools.Push |> Option.map (fun push () -> push account.YnabAccountId transferPayee manualRequest)
-                    let! result = addCashExpenseWith followUps pairEventsOf UserInBb now entryId push tools.TriggerMirror input
+                    let! result = addCashExpenseWith followUps pairEventsOf UserInBb now entryId push input
                     let (EntryId id) = entryId
                     return
                         Ok {
@@ -3375,7 +2177,7 @@ let discardReconciledText = "Die Buchung ist abgeglichen"
 /// für eine Buchung, die mit `CashExpenseAdded` durch `UserInBb` entstand, mit YNAB verknüpft,
 /// nicht gelöscht und nicht abgeglichen ist; sonst Ablehnung ohne Aufruf und ohne Ereignis.
 /// Eine wartende Buchung lehnt der erste Zweig mit dem Satz der Wartesperre ab (ADR 0093 Punkt 6).
-/// Scheitert das Löschen, bleibt alles, wie es war. Unter der Schreib-Sperre, der Spiegel danach.
+/// Scheitert das Löschen, bleibt alles, wie es war. Unter der Schreib-Sperre.
 /// `origin` liefert den Actor des ersten Ereignisses der Buchung.
 /// Ohne YNAB-Ziel (`deleteInYnab = None`, ADR 0112 Punkt 4, ledger-t8k2h) braucht es keine Verknüpfung: BB schreibt
 /// `EntryDiscardedInBb` ohne YNAB-Id, ohne Aufruf und ohne Spiegel, bei einem ganzen Übertrag mit dem Wegnehmen der
@@ -3391,7 +2193,6 @@ let discardCapturedBooking
     (now: DateTime)
     (origin: EntryId -> Async<(Actor * LedgerEventBody) option>)
     (deleteInYnab: (string -> Async<YnabResult<unit>>) option)
-    (triggerMirror: unit -> unit)
     (entryId: EntryId)
     : Async<Result<unit, string>> =
     async {
@@ -3466,7 +2267,6 @@ let discardCapturedBooking
                         | _ -> return Error discardNotCapturedText
                 }
             )
-        if Result.isOk result && deleteInYnab.IsSome then triggerMirror ()
         return result
     }
 
@@ -3869,9 +2669,6 @@ type SplitWriteTools = {
     Delete: string -> Async<YnabResult<unit>>
     /// POST der Ersatzbuchung (zweiter Schritt), liefert die neue YNAB-Id.
     Create: Ynab.SplitReplacement -> Async<YnabResult<string>>
-    /// Stößt den Spiegel an, nach Freigabe der Schreib-Sperre: wenn YNAB die Ersatzbuchung schon
-    /// kennt (409, ledger-f8bjm), verknüpft der Spiegel ihre neue YNAB-Id.
-    TriggerMirror: unit -> unit
 }
 
 /// Das längste `import_id`, das YNAB annimmt.
@@ -4151,17 +2948,6 @@ let splitLocksOf (withoutYnab: bool) (isTracking: bool) (importId: string option
 /// im Zweifel schließt der Spiegel ab, eine neue Ersatz-`import_id` legte in YNAB doppelt an. Rein.
 let replacementRejected (error: YnabError) : bool = Ynab.replacementRejectedByYnab error
 
-/// Führt einen Befehl des Split-Schreibwegs aus und stößt danach, nach Freigabe der
-/// Schreib-Sperre, den Spiegel an, wenn YNAB die Ersatzbuchung schon kannte (409, ledger-f8bjm).
-/// `command` bekommt die Meldung, die `pushSplitState` in diesem Fall ruft. Ohne YNAB-Ziel (`None`) kein Spiegel.
-let private withMirrorAfterArrival (tools: SplitWriteTools option) (command: (unit -> unit) -> Async<'a>) : Async<'a> =
-    async {
-        let arrived = ref false
-        let! result = command (fun () -> arrived.Value <- true)
-        if arrived.Value then tools |> Option.iter (fun t -> t.TriggerMirror ())
-        return result
-    }
-
 /// Was ein Ersatz im Split-Schreibweg nach YNAB trägt, für den Grund-Text eines Fehlschlags.
 let splitPushSubject = "die Aufteilung"
 let splitAndAmountPushSubject = "Betrag und Aufteilung"
@@ -4235,7 +3021,6 @@ let private pushSplitState
     (pendingDeleted: string option)
     (amountWrite: SplitAmountWrite option)
     (subject: string)
-    (arrivedWithoutId: unit -> unit)
     : Async<CategoryWriteBack> =
     async {
         let entryId = entry.Id
@@ -4354,9 +3139,7 @@ let private pushSplitState
                         match created, singlePushArrival created with
                         | _, ArrivedWithoutId when newImportId.IsSome ->
                             // YNAB kennt die Ersatz-import_id: ein früherer POST kam an, nur seine
-                            // Antwort nicht. Kein Fehlschlag; der Spiegel verknüpft die neue Id und
-                            // beendet die offenen Fehlschläge.
-                            arrivedWithoutId ()
+                            // Antwort nicht. Kein Fehlschlag.
                             return CategorySent
                         | Ok newId, _ ->
                             return!
@@ -4551,8 +3334,7 @@ let internal changeSplitsWith
     (lines: TransactionSplit list)
     (newAmount: decimal option)
     : Async<Result<CategoryChangeOutcome, string>> =
-    withMirrorAfterArrival tools (fun arrived ->
-      WriteGuard.exclusive (
+    WriteGuard.exclusive (
         async {
             match! Ledger.Persistence.loadEntry entryId with
             | None -> return Error "Buchung nicht gefunden"
@@ -4714,11 +3496,10 @@ let internal changeSplitsWith
                                                                     pendingDeleted
                                                                     amountWrite
                                                                     (if amountChanged then splitAndAmountPushSubject else splitPushSubject)
-                                                                    arrived
                                                     }
                                             return Ok { Previous = previous; Change = CategoryChanged; WriteBack = writeBack; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
         }
-      ))
+      )
 
 let private changeSplits = changeSplitsWith Ledger.Persistence.loadEntry
 
@@ -4765,8 +3546,7 @@ let retryCategorizationOrSplitWriteBack
     (transfer: TransferWriteTools option)
     (entryId: EntryId)
     : Async<Result<CategoryWriteBack, string>> =
-    withMirrorAfterArrival tools (fun arrived ->
-      WriteGuard.exclusive (
+    WriteGuard.exclusive (
         async {
             match! Ledger.Persistence.loadEntry entryId with
             | None -> return Error "Buchung nicht gefunden"
@@ -4788,7 +3568,7 @@ let retryCategorizationOrSplitWriteBack
                 | None when openReplacement ->
                     let baseline = categoryBaseline entry (entry.Category, entry.Splits)
                     let! writeBack =
-                        pushSplitState now tools entry baseline false None (openAmountWrite entry) subject arrived
+                        pushSplitState now tools entry baseline false None (openAmountWrite entry) subject
                     return Ok writeBack
                 | None -> return Ok CategoryNotSent
                 // Ein Übertrag betrifft den Fehlschlag (ledger-qvjvs, `categorizationFailureConcernsTransfer`, dieselbe
@@ -4827,10 +3607,9 @@ let retryCategorizationOrSplitWriteBack
                                 failure.YnabDeletedTransactionId
                                 (openAmountWrite entry)
                                 subject
-                                arrived
                         return Ok writeBack
         }
-      ))
+      )
 
 // ============================================
 // Buchung löschen und Rückgängig (ledger-z6sya, ADR 0092)
@@ -4899,7 +3678,7 @@ let pendingDeletionIn (events: LedgerEvent list) : EntryDeletedInBbPayload optio
 /// abgeglichenen, schon gelöschten und nicht mit YNAB verknüpften (dann Ablehnung ohne Aufruf und
 /// ohne Ereignis, ADR 0091 Punkt 3). Unter der Schreib-Sperre zuerst das YNAB-DELETE auf die
 /// aktuelle YNAB-Id, nur bei Erfolg danach `EntryDeletedInBb` (Actor `UserInBb`) mit dem Stand
-/// vor dem Löschen; der Spiegel-Auslöser nach der Freigabe. Scheitert das DELETE, schreibt BB
+/// vor dem Löschen. Scheitert das DELETE, schreibt BB
 /// nichts, der Fehler trägt den Grund. Ist das DELETE eines Split-Ersatzes schon gelungen und nur
 /// das POST offen (`YnabDeletedTransactionId` am Kategorie-Fehlschlag), geht kein DELETE mehr
 /// hinaus: `EntryDeletedInBb` hält die schon gelöschte Id fest, Rückgängig legt den BB-Stand neu an.
@@ -4915,7 +3694,6 @@ let pendingDeletionIn (events: LedgerEvent list) : EntryDeletedInBbPayload optio
 let deleteEntry
     (now: DateTime)
     (deleteInYnab: (string -> Async<YnabResult<unit>>) option)
-    (triggerMirror: unit -> unit)
     (entryId: EntryId)
     : Async<Result<unit, string>> =
     async {
@@ -5004,7 +3782,6 @@ let deleteEntry
                                 | Ok () -> return! record (Some ynabTransactionId)
                 }
             )
-        if Result.isOk result && deleteInYnab.IsSome then triggerMirror ()
         return result
     }
 
@@ -5124,12 +3901,9 @@ let private restoreTransferWithoutYnab (now: DateTime) (entry: Entry) (deleted: 
 let restoreDeletedEntry
     (now: DateTime)
     (createInYnab: (Ynab.SplitReplacement -> Async<YnabResult<string>>) option)
-    (triggerMirror: unit -> unit)
     (entryId: EntryId)
     : Async<Result<unit, string>> =
     async {
-        // Ging ein POST zu YNAB hinaus? Nur dann hat der Spiegel etwas nachzuziehen.
-        let sentToYnab = ref false
         let! result =
             WriteGuard.exclusive (
                 async {
@@ -5216,7 +3990,6 @@ let restoreDeletedEntry
                                             ]
                                     | _ -> ()
                                     let! created = createInYnab request
-                                    sentToYnab.Value <- true
                                     match created, singlePushArrival created with
                                     // YNAB kennt die Ersatz-import_id: ein früherer POST kam an, nur seine
                                     // Antwort nicht. Angekommen; der Spiegel findet die neue Buchung über die
@@ -5239,7 +4012,6 @@ let restoreDeletedEntry
                                         return Ok ()
                 }
             )
-        if Result.isOk result && sentToYnab.Value then triggerMirror ()
         return result
     }
 
@@ -6085,8 +4857,7 @@ let retryAmountWriteBack
     (tools: SplitWriteTools option)
     (entryId: EntryId)
     : Async<Result<AmountWriteBack, string>> =
-    withMirrorAfterArrival tools (fun arrived ->
-      WriteGuard.exclusive (
+    WriteGuard.exclusive (
         async {
             match! Ledger.Persistence.loadEntry entryId with
             | None -> return Error "Buchung nicht gefunden"
@@ -6138,10 +4909,9 @@ let retryAmountWriteBack
                             None
                             (openAmountWrite entry)
                             amountPushSubject
-                            arrived
                     return Ok (amountWriteBackOf writeBack)
         }
-      ))
+      )
 
 // ============================================
 // Lena fragen für eine ganze Auswahl, ein Sammel-PATCH (ledger-y54gr)

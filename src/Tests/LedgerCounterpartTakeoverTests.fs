@@ -277,7 +277,7 @@ let handlerTests =
                 let third = LedgerAccountId (Guid.NewGuid())
                 let thirdYnab = YnabAccountId (Guid.NewGuid())
                 saveAccount third thirdYnab $"Tagesgeld {Guid.NewGuid():N}"
-                Expect.equal (setEntryTransfer at None ignore s.Imported thirdYnab |> run |> Result.map ignore) (Error transferPartnerBankImportReason) "R1")
+                Expect.equal (setEntryTransfer at None s.Imported thirdYnab |> run |> Result.map ignore) (Error transferPartnerBankImportReason) "R1")
 
         testCase "Historie: Übernehmen, Wegnehmen, Rückgängig und Lösen mit festen Sätzen" <| fun () ->
             let s = scene ()

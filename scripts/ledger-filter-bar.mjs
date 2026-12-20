@@ -180,21 +180,6 @@ export async function mockFilterBarApi(page, { accountsFixture, balancesFixture,
   await page.route("**/api/SyncApi/getSyncHistory", (route) =>
     route.fulfill({ contentType: "application/json", body: "[]" })
   );
-  // Ein FRISCHER Lauf-Status (`RanAt` = jetzt), nicht `null`: sonst greift das
-  // Frische-Kriterium (ADR 0014) sofort, stößt `RunMirror` an: ungemockt landet
-  // der auf dem 500er-Catch-all, `MirrorFinished (Error ...)` löst erneut
-  // `LoadMirrorStatus` aus, wieder `null`/stale, wieder `RunMirror`: eine endlose
-  // Re-Render-Schleife, die Playwrights Stabilitäts-Check für `.click()` sprengt
-  // ("element was detached from the DOM, retrying" in einer Dauerschleife).
-  await page.route("**/api/LedgerApi/getLastMirrorRun", (route) =>
-    route.fulfill({
-      contentType: "application/json",
-      body: JSON.stringify({
-        RanAt: new Date().toISOString(),
-        Outcome: { MirrorRunSucceeded: { NewEntries: 0, ChangedEntries: 0, DeletedEntries: 0, ServerKnowledge: 1 } },
-      }),
-    })
-  );
   await page.route("**/api/LedgerApi/getLedgerEntriesPage", (route) => {
     // Fable.Remoting.Client sendet auch einen einzelnen Record-Parameter als
     // EIN-ELEMENTIGES JSON-Array (`[query]`), nicht als das Objekt direkt, leicht zu

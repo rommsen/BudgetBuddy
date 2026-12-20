@@ -1,9 +1,9 @@
 module Tests.LedgerAccountSourceTests
 
-// Kontenwahl aus dem Kassenbuch (ledger-a7k4t, ADR 0111 Punkt 4 und 11): Schattenvergleich der Konten und Log-Zeile
-// (rein), das Festhalten des Vergleichs (eigene In-Memory-DB), der Spiegel-Lauf mit `transfer_payee_id` und
-// Vergleich, die Kontenwahl am Endpoint und die Übertrags-Payees beim Push eines Splits (zählender Payee-Port).
-// Alle Namen und Ids sind erfunden.
+// Kontenwahl aus dem Kassenbuch (ledger-a7k4t, ADR 0111 Punkt 11): die Spalten `transfer_payee_id` und `ynab_position`
+// (eigene In-Memory-DB), das Speichern eines Kontos, die Kontenwahl am Endpoint in der eingefrorenen Folge von YNABs
+// Kontenliste und die Übertrags-Payees beim Push eines Splits (zählender Payee-Port). Schattenvergleich und Spiegel-Lauf
+// der Konten sind mit dem Spiegel entfallen (ledger-wy10y, ADR 0119). Alle Namen und Ids sind erfunden.
 
 open System
 
@@ -13,96 +13,29 @@ do Environment.SetEnvironmentVariable("USE_MEMORY_DB", "true")
 open Expecto
 open Dapper
 open Shared.Domain
-open Server.YnabObservations
 open Ledger.Events
 open Ledger.Domain
 open Ledger.CommandHandlers
 
 let private ynabId (n: int) = YnabAccountId (Guid.Parse(sprintf "0a7c4000-0000-7000-8000-%012d" n))
 
-let private observed (account: YnabAccountId) (name: string) (closed: bool) : YnabAccountObservation =
-    { AccountId = account; Name = name; Closed = closed; Deleted = false; TransferPayeeId = None }
-
 let private mirrored (account: YnabAccountId) (name: string) (closed: bool) : LedgerAccount =
     { Id = LedgerAccountId (Guid.NewGuid()); Name = name; Kind = BankAccount; BudgetAxis = InBudget; Link = YnabMirrored account; Closed = closed }
 
 let private guidOf (YnabAccountId g) = g
 
-// ============================================
-// Schattenvergleich (rein)
-// ============================================
-
-[<Tests>]
-let comparisonTests =
-    testList "Konten: Schattenvergleich" [
-        testCase "je Fall einer Klasse genau eine Zeile, für gleiche Konten und ein BB-eigenes Konto keine" <| fun () ->
-            let bb = [
-                mirrored (ynabId 1) "Girokonto" false
-                mirrored (ynabId 2) "Alter Name" false
-                mirrored (ynabId 3) "Tagesgeld" false
-                // In YNAB gelöscht gilt als geschlossen, wie im Spiegel: keine Zeile.
-                mirrored (ynabId 4) "Depot" true
-                mirrored (ynabId 5) "Nur in BB" false
-                { mirrored (ynabId 9) "Sparschwein" false with Link = BbOwned }
-            ]
-            let ynab = [
-                observed (ynabId 1) "Girokonto" false
-                observed (ynabId 2) "Neuer Name" false
-                observed (ynabId 3) "Tagesgeld" true
-                { observed (ynabId 4) "Depot" false with Deleted = true }
-                observed (ynabId 6) "Nur in YNAB" false
-            ]
-            Expect.equal
-                (compareAccounts bb ynab)
-                [ { Account = ynabId 2; Deviation = AccountNameDiffers; ValueInBb = Some "Alter Name"; ValueInYnab = Some "Neuer Name" }
-                  { Account = ynabId 3; Deviation = AccountClosedDiffers; ValueInBb = Some "nein"; ValueInYnab = Some "ja" }
-                  { Account = ynabId 6; Deviation = AccountMissingInBb; ValueInBb = None; ValueInYnab = None }
-                  { Account = ynabId 5; Deviation = AccountMissingInYnab; ValueInBb = None; ValueInYnab = None } ]
-                "vier Zeilen, je Klasse eine"
-
-        testCase "eine andere Folge in YNABs Kontenliste ergibt keine Zeile" <| fun () ->
-            let bb = [ mirrored (ynabId 1) "Girokonto" false; mirrored (ynabId 2) "Tagesgeld" false ]
-            Expect.isEmpty
-                (compareAccounts bb [ observed (ynabId 2) "Tagesgeld" false; observed (ynabId 1) "Girokonto" false ])
-                "keine Klasse Reihenfolge für Konten"
-
-        testCase "die Log-Zeile ordnet jede Zahl ihrer Klasse zu und nennt sonst nichts" <| fun () ->
-            let rows cls n =
-                List.init n (fun i -> { Account = ynabId (100 + i); Deviation = cls; ValueInBb = Some "Name erfunden"; ValueInYnab = None })
-            let all =
-                rows AccountMissingInBb 1 @ rows AccountMissingInYnab 2 @ rows AccountNameDiffers 3 @ rows AccountClosedDiffers 4
-            Expect.equal
-                (accountComparisonLogLine all)
-                "Konten im Schatten: fehlt in BB 1, fehlt in YNAB 2, Name 3, geschlossen 4"
-                "Zahl je Klasse"
-
-        testCase "ein Lauf wird festgehalten ohne Vorlauf, bei anderer Menge und ohne Abweichung nach Abweichungen, bei gleicher Menge nicht" <| fun () ->
-            let missing = { Account = ynabId 1; Deviation = AccountMissingInYnab; ValueInBb = None; ValueInYnab = None }
-            let renamed = { Account = ynabId 2; Deviation = AccountNameDiffers; ValueInBb = Some "Alt"; ValueInYnab = Some "Neu" }
-            let stored rows = Some (List.map storedAccountComparison rows)
-            Expect.isTrue (accountComparisonsDifferFromLastRecorded None [ missing ]) "ohne Vorlauf"
-            Expect.isFalse (accountComparisonsDifferFromLastRecorded (stored [ missing ]) [ missing ]) "gleiche Menge"
-            Expect.isFalse (accountComparisonsDifferFromLastRecorded (stored [ missing; renamed ]) [ renamed; missing ]) "andere Reihenfolge"
-            Expect.isTrue (accountComparisonsDifferFromLastRecorded (stored [ missing ]) [ missing; renamed ]) "andere Menge"
-            Expect.isTrue (accountComparisonsDifferFromLastRecorded (stored [ missing ]) []) "ohne Abweichung danach"
-    ]
+let private at = DateTime(2026, 12, 6, 9, 0, 0, DateTimeKind.Utc)
 
 // ============================================
-// Festhalten (eigene In-Memory-DB)
+// Spalten der Kontentabelle (eigene In-Memory-DB)
 // ============================================
-
-[<CLIMutable>]
-type private RunRow = { recorded_at: string; deviations: int64 }
-
-[<CLIMutable>]
-type private RecordedRow = { recorded_at: string; ynab_account_id: string; ``class``: string; bb_value: string; ynab_value: string }
 
 [<CLIMutable>]
 type private PayeeColumnRow = { name: string; transfer_payee_id: string }
 
 [<Tests>]
 let storageTests =
-    testList "Konten: Festhalten des Vergleichs" [
+    testList "Konten: Spalten der Kontentabelle" [
         testCase "eine bestehende Kontentabelle bekommt die Spalten transfer_payee_id und ynab_position, zweimal angelegt ohne Fehler und ohne Verlust" <| fun () ->
             let anchor, _ = BudgetEventsFixture.isolatedDb ()
             use _anchor = anchor
@@ -126,69 +59,11 @@ let storageTests =
                 (anchor.ExecuteScalar<int64>("SELECT COUNT(*) FROM ledger_accounts WHERE ynab_position IS NULL"))
                 1L
                 "die Spalte ynab_position ist da, noch ohne Stelle"
-
-        testCase "gleiche Läufe hält der Vergleich einmal fest, eine geänderte Menge und ein Lauf ohne Abweichung danach wieder" <| fun () ->
-            let anchor, _ = BudgetEventsFixture.isolatedDb ()
-            use _anchor = anchor
-            Ledger.Persistence.createLedgerSchemaOn anchor
-            // Zweimal angelegt: wiederholbar.
-            Ledger.Persistence.createLedgerSchemaOn anchor
-            let missing = { Account = ynabId 1; Deviation = AccountMissingInYnab; ValueInBb = None; ValueInYnab = None }
-            let renamed = { Account = ynabId 2; Deviation = AccountNameDiffers; ValueInBb = Some "Alt"; ValueInYnab = Some "Neu" }
-            let hour n = DateTime(2026, 12, 6, n, 0, 0, DateTimeKind.Utc)
-            let text n = (hour n).ToString("o", Globalization.CultureInfo.InvariantCulture)
-
-            Ledger.Persistence.recordAccountComparisonsOn anchor (hour 1) [ missing ]
-            Ledger.Persistence.recordAccountComparisonsOn anchor (hour 2) [ missing ]
-            Ledger.Persistence.recordAccountComparisonsOn anchor (hour 3) [ renamed; missing ]
-            Ledger.Persistence.recordAccountComparisonsOn anchor (hour 4) [ missing; renamed ]
-            Ledger.Persistence.recordAccountComparisonsOn anchor (hour 5) []
-            Ledger.Persistence.recordAccountComparisonsOn anchor (hour 6) []
-
-            Expect.equal
-                (anchor.Query<RunRow>("SELECT recorded_at, deviations FROM ledger_account_comparison_runs ORDER BY rowid")
-                 |> Seq.map (fun r -> r.recorded_at, r.deviations)
-                 |> List.ofSeq)
-                [ text 1, 1L; text 3, 2L; text 5, 0L ]
-                "ein Lauf je Änderung, auch der ohne Abweichung"
-            Expect.equal
-                (anchor.Query<RecordedRow>("SELECT recorded_at, ynab_account_id, class, bb_value, ynab_value FROM ledger_account_comparisons ORDER BY rowid")
-                 |> Seq.map (fun r -> r.recorded_at, r.ynab_account_id, r.``class``, r.bb_value, r.ynab_value)
-                 |> List.ofSeq)
-                [ text 1, string (guidOf (ynabId 1)), "fehlt in YNAB", null, null
-                  text 3, string (guidOf (ynabId 2)), "Name weicht ab", "Alt", "Neu"
-                  text 3, string (guidOf (ynabId 1)), "fehlt in YNAB", null, null ]
-                "die Zeilen nur der festgehaltenen Läufe"
     ]
 
 // ============================================
-// Spiegel-Lauf (geteilte In-Memory-DB)
+// Konto speichern (geteilte In-Memory-DB)
 // ============================================
-
-let private at = DateTime(2026, 12, 6, 9, 0, 0, DateTimeKind.Utc)
-
-/// Das Server-Log (stderr) während `work`.
-let private serverLogOf (work: unit -> 'a) : 'a * string =
-    let original = Console.Error
-    use writer = new IO.StringWriter()
-    Console.SetError writer
-    try
-        let result = work ()
-        result, writer.ToString()
-    finally
-        Console.SetError original
-
-let private fetchersWith (accounts: YnabAccountObservation list) (compare: DateTime -> YnabAccountObservation list -> Async<unit>) =
-    { emptyMirrorFetchers with
-        FetchAccounts = fun _ -> async.Return (Ok { Accounts = accounts; ServerKnowledge = 7L })
-        CompareAccounts = compare }
-
-let private runOk (fetchers: MirrorFetchers) =
-    match runMirror at fetchers (YnabBudgetId $"budget-a7k4t-{Guid.NewGuid()}") |> Async.RunSynchronously with
-    | Ok summary -> summary
-    | Error err -> failtestf "Lauf sollte gelingen, war: %s" err
-
-let private noCompare = fun (_: DateTime) (_: YnabAccountObservation list) -> async { return () }
 
 [<CLIMutable>]
 type private AccountStateRow = { id: string; name: string; closed: int64; transfer_payee_id: string }
@@ -200,145 +75,17 @@ let private accountRowsOf (accounts: YnabAccountId list) =
         {| ids = accounts |> List.map (guidOf >> string) |})
     |> List.ofSeq
 
-/// Ein Port, der jeden Aufruf mitschreibt; `load` liefert BBs Konten zur Zeit des Vergleichs.
-type private ShadowProbe(load: unit -> Async<LedgerAccount list>) =
-    let calls = Collections.Generic.List<string>()
-    let logs = Collections.Generic.List<string>()
-    let recorded = Collections.Generic.List<AccountComparison list>()
-    member _.Calls = List.ofSeq calls
-    member _.Logs = List.ofSeq logs
-    member _.Recorded = List.ofSeq recorded
-    member _.Port: AccountShadowPort = {
-        Load = fun () -> async { calls.Add "Load"; return! load () }
-        Record = fun _ rows -> async { calls.Add "Record"; recorded.Add rows }
-        Log = fun line -> logs.Add line
-    }
-
-[<CLIMutable>]
-type private ComparisonRow = { ``class``: string; bb_value: string; ynab_value: string }
-
 [<Tests>]
-let mirrorTests =
+let saveAccountTests =
     let testCase name body =
         testCase name (fun () ->
             Ledger.Persistence.initializeLedgerSchema ()
             global.Persistence.initializeDatabase ()
             body ())
 
-    // ledger-a7k4t. Geteilt: die In-Memory-DB (Kassenbuch, Spiegel-Gedächtnis) und das Server-Log (`Console.SetError`).
+    // Geteilt: die In-Memory-DB (Kassenbuch).
     testSequencedGroup TestGroups.InMemoryDb
-    <| testList "Konten im Spiegel-Lauf" [
-        testCase "der Spiegel schreibt YNABs transfer_payee_id je Konto, ein zweiter Lauf ändert nichts" <| fun () ->
-            let giro, tagesgeld = YnabAccountId (Guid.NewGuid()), YnabAccountId (Guid.NewGuid())
-            let giroPayee, tagesgeldPayee = Guid.NewGuid(), Guid.NewGuid()
-            let ynab = [
-                { observed giro "Giro erfunden" false with TransferPayeeId = Some (string giroPayee) }
-                { observed tagesgeld "Tagesgeld erfunden" false with TransferPayeeId = Some (string tagesgeldPayee) }
-            ]
-
-            runOk (fetchersWith ynab noCompare) |> ignore
-            let first = accountRowsOf [ giro; tagesgeld ]
-            runOk (fetchersWith ynab noCompare) |> ignore
-
-            Expect.equal
-                (first |> List.map (fun r -> r.name, r.transfer_payee_id))
-                [ "Giro erfunden", string giroPayee; "Tagesgeld erfunden", string tagesgeldPayee ]
-                "je Konto die Payee"
-            Expect.equal (accountRowsOf [ giro; tagesgeld ]) first "der zweite Lauf ändert nichts"
-            let known = loadKnownTransferPayees () |> Async.RunSynchronously
-            Expect.equal
-                (Map.tryFind giro known, Map.tryFind tagesgeld known)
-                (Some (YnabPayeeId giroPayee), Some (YnabPayeeId tagesgeldPayee))
-                "der Push liest dieselben Payees"
-
-        testCase "der Spiegel schreibt die Stelle in YNABs Kontenliste und zieht sie bei geänderter Folge nach, ohne Vergleichszeile" <| fun () ->
-            let x, y = YnabAccountId (Guid.NewGuid()), YnabAccountId (Guid.NewGuid())
-            let live = (liveMirrorFetchers "token-erfunden" (YnabBudgetId "budget-erfunden")).CompareAccounts
-            let positionsOf () =
-                let positions = Ledger.Persistence.loadYnabPositions () |> Async.RunSynchronously
-                let ledgerOf account = (Ledger.Persistence.findAccountByYnabAccountId account |> Async.RunSynchronously |> Option.get).Id
-                Map.tryFind (ledgerOf x) positions, Map.tryFind (ledgerOf y) positions
-
-            runOk (fetchersWith [ observed x "Konto X erfunden" false; observed y "Konto Y erfunden" false ] live) |> ignore
-            let first = positionsOf ()
-            runOk (fetchersWith [ observed y "Konto Y erfunden" false; observed x "Konto X erfunden" false ] live) |> ignore
-
-            Expect.equal first (Some 0, Some 1) "Stelle nach dem ersten Lauf"
-            Expect.equal (positionsOf ()) (Some 1, Some 0) "nachgezogen"
-            use conn = global.Persistence.getConnection ()
-            let classes =
-                conn.Query<ComparisonRow>(
-                    "SELECT class, bb_value, ynab_value FROM ledger_account_comparisons WHERE ynab_account_id IN @ids",
-                    {| ids = [ string (guidOf x); string (guidOf y) ] |})
-                |> Seq.map (fun r -> r.``class``)
-                |> List.ofSeq
-            Expect.equal classes [ "fehlt in BB"; "fehlt in BB" ] "die geänderte Folge ergibt keine Zeile, nur der erste Lauf"
-
-        testCase "wirft der Vergleich, läuft der Spiegel wie ohne ihn und das Log nennt nur den Typnamen" <| fun () ->
-            let quiet, thrown = YnabAccountId (Guid.NewGuid()), YnabAccountId (Guid.NewGuid())
-            let throwing = fun (_: DateTime) (_: YnabAccountObservation list) -> async { return raise (InvalidOperationException "Vergleich kaputt (simuliert)") }
-
-            let withoutFailure = runOk (fetchersWith [ { observed quiet "Konto erfunden" false with TransferPayeeId = Some "p-1" } ] noCompare)
-            let withFailure, log =
-                serverLogOf (fun () -> runOk (fetchersWith [ { observed thrown "Konto erfunden" false with TransferPayeeId = Some "p-1" } ] throwing))
-
-            Expect.equal withFailure withoutFailure "dasselbe Ergebnis des Laufs"
-            Expect.equal
-                (accountRowsOf [ thrown ] |> List.map (fun r -> r.name, r.transfer_payee_id))
-                [ "Konto erfunden", "p-1" ]
-                "das Konto ist gespiegelt"
-            Expect.stringContains log "Konten: Schattenvergleich übersprungen (InvalidOperationException)" "nur der Typname"
-            Expect.isFalse (log.Contains "simuliert") "nicht die Meldung"
-
-        testCase "der Vergleich sieht BBs Stand vor dem Nachziehen, hält die Zeilen fest und schreibt genau die Log-Zeile" <| fun () ->
-            let account = YnabAccountId (Guid.NewGuid())
-            let ownAccounts () =
-                async {
-                    let! all = Ledger.Persistence.loadAccounts ()
-                    return all |> List.filter (fun a -> a.Link = YnabMirrored account)
-                }
-            let first, second = ShadowProbe(ownAccounts), ShadowProbe(ownAccounts)
-            let failing = ShadowProbe(fun () -> async { return raise (InvalidOperationException "nicht lesbar (simuliert)") })
-
-            runOk (fetchersWith [ observed account "Vorher" false ] (compareAccountsInShadow first.Port)) |> ignore
-            runOk (fetchersWith [ observed account "Nachher" true ] (compareAccountsInShadow second.Port)) |> ignore
-            runOk (fetchersWith [ observed account "Nachher" true ] (compareAccountsInShadow failing.Port)) |> ignore
-
-            Expect.equal first.Recorded [ [ { Account = account; Deviation = AccountMissingInBb; ValueInBb = None; ValueInYnab = None } ] ] "erst fehlt es in BB"
-            Expect.equal first.Logs [ "Konten im Schatten: fehlt in BB 1, fehlt in YNAB 0, Name 0, geschlossen 0" ] "Log-Zeile des ersten Laufs"
-            Expect.equal
-                second.Recorded
-                [ [ { Account = account; Deviation = AccountNameDiffers; ValueInBb = Some "Vorher"; ValueInYnab = Some "Nachher" }
-                    { Account = account; Deviation = AccountClosedDiffers; ValueInBb = Some "nein"; ValueInYnab = Some "ja" } ] ]
-                "dann Name und geschlossen gegen den Stand vor dem Lauf"
-            Expect.equal second.Logs [ "Konten im Schatten: fehlt in BB 0, fehlt in YNAB 0, Name 1, geschlossen 1" ] "Log-Zeile des zweiten Laufs"
-            Expect.equal failing.Calls [ "Load" ] "nach dem Wurf kein Festhalten"
-            Expect.equal failing.Logs [ "Konten: Schattenvergleich übersprungen (InvalidOperationException)" ] "nur der Typname"
-
-        // Belegt den Anschluss in `liveMirrorFetchers` (`compareAccountsInShadow liveAccountShadowPort`): mit einem No-op
-        // dort bleibt die Tabelle ohne Zeilen zu diesem Konto und das Server-Log ohne Zeile. Gefunden hat er einen Fehler
-        // im Live-Port: `Log = eprintfn "%s"` band den stderr-Writer beim Start, die Zeile ging am umgeleiteten
-        // Server-Log vorbei; jetzt `fun line -> eprintfn "%s" line`.
-        testCase "der Live-Anschluss hält die Abweichungen in ledger_account_comparisons fest und schreibt ins Server-Log" <| fun () ->
-            let account = YnabAccountId (Guid.NewGuid())
-            let live = (liveMirrorFetchers "token-erfunden" (YnabBudgetId "budget-erfunden")).CompareAccounts
-
-            let _, log = serverLogOf (fun () -> runOk (fetchersWith [ observed account "Vorher" false ] live))
-            runOk (fetchersWith [ observed account "Nachher" true ] live) |> ignore
-
-            Expect.stringContains log "Konten im Schatten: fehlt in BB 1, fehlt in YNAB " "die Log-Zeile im Server-Log"
-            use conn = global.Persistence.getConnection ()
-            let rows =
-                conn.Query<ComparisonRow>(
-                    "SELECT class, bb_value, ynab_value FROM ledger_account_comparisons WHERE ynab_account_id = @id",
-                    {| id = string (guidOf account) |})
-                |> Seq.map (fun r -> r.``class``, r.bb_value, r.ynab_value)
-                |> Set.ofSeq
-            Expect.equal
-                rows
-                (Set.ofList [ "fehlt in BB", null, null; "Name weicht ab", "Vorher", "Nachher"; "geschlossen weicht ab", "nein", "ja" ])
-                "der Vergleich vor jedem Nachziehen steht in der Tabelle"
-
+    <| testList "Konten: Konto speichern" [
         testCase "ohne Payee im Aufruf bleibt die gespeicherte transfer_payee_id stehen" <| fun () ->
             let account = mirrored (YnabAccountId (Guid.NewGuid())) "Konto erfunden" false
             let ynab = match account.Link with YnabMirrored id -> id | BbOwned -> failwith "gespiegelt erwartet"
@@ -348,23 +95,6 @@ let mirrorTests =
                 (accountRowsOf [ ynab ] |> List.map (fun r -> r.name, r.transfer_payee_id))
                 [ "Neuer Name erfunden", "payee-erfunden" ]
                 "Name nachgezogen, Payee bleibt"
-
-        // Review ledger-a7k4t (B2): Ein Konto, das aus YNABs Kontenliste fiel, behielt seine alte Stelle, die inzwischen
-        // ein anderes Konto trug; in der Kontenwahl stand es dann nach Name vor oder zwischen den Konten mit Stelle.
-        testCase "ein Konto, das aus YNABs Kontenliste fällt, verliert seine Stelle und steht hinter den Konten mit Stelle" <| fun () ->
-            let prefix = $"a7k4t-pos-{Guid.NewGuid()}"
-            let a, b = YnabAccountId (Guid.NewGuid()), YnabAccountId (Guid.NewGuid())
-            runOk (fetchersWith [ observed a $"{prefix} A" false; observed b $"{prefix} B" false ] noCompare) |> ignore
-            runOk (fetchersWith [ observed b $"{prefix} B" false ] noCompare) |> ignore
-
-            let positions = Ledger.Persistence.loadYnabPositions () |> Async.RunSynchronously
-            let ledgerOf account = (Ledger.Persistence.findAccountByYnabAccountId account |> Async.RunSynchronously |> Option.get).Id
-            Expect.equal (Map.tryFind (ledgerOf a) positions, Map.tryFind (ledgerOf b) positions) (None, Some 0) "A ohne Stelle, B vorn"
-            let names =
-                match Server.Api.ledgerApi.getBudgetAccounts () |> Async.RunSynchronously with
-                | Ok accounts -> accounts |> List.filter (fun x -> x.Name.StartsWith prefix) |> List.map (fun x -> x.Name)
-                | Error e -> failtest e
-            Expect.equal names [ $"{prefix} B"; $"{prefix} A" ] "B vor A"
     ]
 
 // ============================================
@@ -389,8 +119,10 @@ let endpointTests =
         testCase "die offenen gespiegelten Konten in der Folge von YNABs Kontenliste, ungespiegelte dahinter nach Name, mit Stand, ohne YNAB" <| fun () ->
             let prefix = $"a7k4t-{Guid.NewGuid()}"
             let bY, aY, closedY = YnabAccountId (Guid.NewGuid()), YnabAccountId (Guid.NewGuid()), YnabAccountId (Guid.NewGuid())
-            runOk (fetchersWith [ observed bY $"{prefix} B" false; observed closedY $"{prefix} C" true; observed aY $"{prefix} A" false ] noCompare)
-            |> ignore
+            // Die Stelle in YNABs Kontenliste ist seit dem Ausbau des Spiegels eingefroren (ledger-wy10y, ADR 0119): sie
+            // steht so in `ledger_accounts`, wie der letzte Spiegel-Lauf sie schrieb.
+            for position, (account, name, closed) in List.indexed [ bY, $"{prefix} B", false; closedY, $"{prefix} C", true; aY, $"{prefix} A", false ] do
+                Ledger.Persistence.saveMirroredAccount (mirrored account name closed) None (Some position) |> Async.RunSynchronously
             // Konten ohne Stelle (seit dem Bau noch nicht gespiegelt), absichtlich nicht nach Name angelegt.
             let g = mirrored (YnabAccountId (Guid.NewGuid())) $"{prefix} G" false
             let e = mirrored (YnabAccountId (Guid.NewGuid())) $"{prefix} E" false

@@ -4,8 +4,8 @@ BudgetBuddy zerfällt in sechs fachliche Bounded Contexts plus zwei Infrastruktu
 Die Sync-Pipeline **banking-import → categorization → ynab-sync** bleibt bestehen; neu
 (Revision 2026-09-06, ADR 0012) ist das **Kassenbuch** (`ledger`) als Mitte, in der jede
 Buchung dauerhaft landet und ihre Historie behält. `ynab-sync` wird dadurch beidseitig:
-es pusht weiterhin BBs Entscheidungen nach YNAB und spiegelt zusätzlich YNABs Zustand ins
-Kassenbuch zurück. Seit der Revision 2026-10-25 (ADR 0063) kommt das **Budget**
+es pushte BBs Entscheidungen nach YNAB und spiegelte bis ledger-wy10y YNABs Zustand ins
+Kassenbuch zurück (ADR 0119). Seit der Revision 2026-10-25 (ADR 0063) kommt das **Budget**
 (`budgeting`) dazu: es liest die Aktivität pro Kategorie aus dem Kassenbuch und schreibt
 Zuweisungen über `ynab-sync` nach YNAB. Seit der Revision 2026-12-14 (ADR 0116) gibt es als sechsten
 fachlichen Context die **Steckbriefe** (`factsheets`): Sie lesen Kategorie und Target aus `budgeting` und
@@ -44,8 +44,8 @@ Buchungen aus `ledger` und besitzen nur den Steckbrief.
   Führung (BB-geführt / YNAB-geführt), Übertrag, Bewertung, Gesamtsicht.
 - **Classification:** core — das Kassenbuch ist das Gedächtnis, das BB zum führenden
   System macht.
-- **Key actors:** Roman (liest, bearbeitet nach), Frau (liest), YNAB (Spiegel-Quelle und
-  Projektionsziel), `banking-import` (Depotbestand für die Bewertung, ADR 0117).
+- **Key actors:** Roman (liest, bearbeitet nach), Frau (liest), YNAB (bis ledger-wy10y
+  Spiegel-Quelle, bis ledger-cmd1j Projektionsziel), `banking-import` (Depotbestand für die Bewertung, ADR 0117).
 
 ### budgeting *(neu, 2026-10-25)*
 - **Purpose:** Das **Budget**: Geld auf Kategorien zuweisen, zwischen Kategorien
@@ -71,13 +71,13 @@ Buchungen aus `ledger` und besitzen nur den Steckbrief.
 ### ynab-sync
 - **Purpose:** In **beide Richtungen** zwischen Kassenbuch und YNAB vermitteln. Push:
   kategorisierte Transaktionen und BB-Entscheidungen nach YNAB, mit Import-ID-Dedup.
-  Spiegel: YNABs Zustand (Konten, Buchungen, Änderungen) laufend ins Kassenbuch holen und
-  Abweichungen erkennen. Stellt YNAB-Strukturen (Budgets/Accounts/Categories/Payees) bereit.
+  Spiegel: bis ledger-wy10y YNABs Zustand (Konten, Buchungen, Änderungen) ins Kassenbuch
+  geholt und Abweichungen erkannt, seitdem entfernt. Stellt YNAB-Strukturen (Budgets/Accounts/Categories/Payees) bereit.
 - **Core language:** ImportId, YnabImportStatus, YnabRejectionReason (DuplicateImportId/
   UnknownRejection), YnabTransaction, Splits/TransactionSplit, Payee/PayeeOverride,
   Transfer-Payee, YnabBudget/Account/Category, Spiegel-Lauf, Delta.
-- **Classification:** core — ohne sauberen Push und vollständigen Spiegel ist das
-  Kassenbuch wertlos. (Conformist gegenüber der YNAB-API.)
+- **Classification:** stillgelegt nach ADR 0119 Punkt 8 (vorher core, Conformist gegenüber
+  der YNAB-API).
 - **Key actors:** Roman, YNAB (externes Upstream/Downstream-System).
 
 ### infrastructure
@@ -111,13 +111,13 @@ Buchungen aus `ledger` und besitzen nur den Steckbrief.
   Comdirect-Import + Regel/Roman). Seit ADR 0021 (2026-09-11) endet die Pipeline im
   `ledger`: `banking-import → categorization → ledger → ynab-sync`. Das Kassenbuch wird
   vor dem Push geschrieben, der Push folgt.
-- **ledger ↔ ynab-sync:** **Partnership** in zwei Richtungen. `ledger` ist Upstream für
-  den Push (BB-geführte Entscheidungen gehen nach YNAB); `ynab-sync` ist Upstream für den
-  Spiegel (YNAB-geführte Änderungen kommen ins Kassenbuch, Herkunft: YNAB-Spiegel). Die
-  **Abweichung** entsteht an dieser Naht und gehört dem `ledger`.
+- **ledger ↔ ynab-sync:** bis ledger-wy10y **Partnership** in zwei Richtungen (`ledger`
+  Upstream für den Push, `ynab-sync` Upstream für den Spiegel, Herkunft: YNAB-Spiegel; die
+  **Abweichung** entstand an dieser Naht). Seitdem nur noch der Push, als Server-Code ohne
+  Aufrufer in der Produktion bis ledger-cmd1j.
 - **ynab-sync → YNAB (extern):** **Conformist** — BB ordnet sich der YNAB-API unter
-  (ImportId-Dedup, Delta-Sync, Cleared-Verhalten, Transfer-Semantik). YNAB ist zugleich
-  Quelle (Spiegel) und Ziel (Push).
+  (ImportId-Dedup, Delta-Sync, Cleared-Verhalten, Transfer-Semantik). YNAB war Quelle
+  (Spiegel, bis ledger-wy10y) und ist Ziel (Push, ohne Aufrufer bis ledger-cmd1j).
 - **banking-import → Comdirect (extern):** **Anticorruption layer** — die rohe
   Comdirect-JSON (`RawData`) wird in das saubere `BankTransaction`-Modell übersetzt.
 - **banking-import → ledger: Depotbestand** (ADR 0117): `banking-import` holt per HKWPD den Bestand eines Depots
@@ -153,7 +153,7 @@ Buchungen aus `ledger` und besitzen nur den Steckbrief.
 
 ## Open questions
 - **ING** als zweite Quelle: eigener Adapter in `banking-import` oder Comdirect-Muster
-  generalisieren? (verschoben; bis dahin über den Spiegel)
+  generalisieren? (gelöst mit dem ING-Abruf, ADR 0102; der Spiegel ist entfernt)
 - **Quick Add** zuerst ins Kassenbuch? *Gelöst (ADR 0021, 2026-09-11):* ja, erst
   Kassenbuch, dann Push, dann Verknüpfung (`ledger-tdnpk`).
 - Ob **budgeting** ein eigener Context wird oder in `ledger` aufgeht: *Gelöst (ADR 0063,
