@@ -1221,6 +1221,19 @@ export async function measureJump(page) {
   });
 }
 
+/// Fängt jede Anfrage an `/api/` ab, für die kein später registrierter Mock greift: sie antwortet mit 500, ihr Pfad
+/// landet in der gelieferten Menge. Vor den Mocks aufrufen (Playwright fragt die zuletzt registrierte Route zuerst).
+/// Der Sweep meldet die Menge am Ende jedes Zustands; Gate-Tests prüfen damit, dass ihre Mocks reichen (ledger-zhcmq:
+/// ledger-fb961 nahm `getBudgetAccounts` aus den Mocks, nur der Sweep merkte es).
+export async function collectUnmocked(page) {
+  const unmocked = new Set();
+  await page.route("**/api/**", (route) => {
+    unmocked.add(new URL(route.request().url()).pathname);
+    return route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"nicht gemockt"}' });
+  });
+  return unmocked;
+}
+
 /// Ein Zustand bei einer Breite: neue Seite, Mocks, Zustand herstellen, alle Invarianten messen. Liefert die
 /// Verletzungen mit Zustand und Breite. Nur für Gegenbeweise: `inject` setzt zusätzliches CSS, `prepare(page)`
 /// ändert die Seite, beides bevor gemessen wird.
@@ -1231,14 +1244,11 @@ export async function runState(browser, baseUrl, state, width, { inject = null, 
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
   const found = [];
-  const unmocked = new Set();
+  let unmocked = new Set();
   const want = (n) => (checks ?? state.checks ?? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]).includes(n);
   try {
     // Was nicht gemockt ist, antwortet mit 500 und wird gemeldet: ein Fehler-Toast verfälschte die Messung.
-    await page.route("**/api/**", (route) => {
-      unmocked.add(new URL(route.request().url()).pathname);
-      return route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"im Sweep nicht gemockt"}' });
-    });
+    unmocked = await collectUnmocked(page);
     await state.mock(page);
     let release = null;
     if (state.deferred && want(9)) {
