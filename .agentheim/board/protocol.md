@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 19:24 -- Modeling / Promoted: banking-import-h6qw5 - "Depot in der Karte ING der Einstellungen wählen: Block „Depots“ unter „Konten für den Import“, je Depot Häkchen und Feld „Name im Kassenbuch“, „Konten speichern“ richtet das Depot im Kassenbuch ein, Depotnummer nur maskiert am Client"
+
+**Type:** Modeling / Promote
+**BC:** banking-import
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-20 19:21 -- Modeling / Refined: banking-import-h6qw5 - Depot in der Karte ING wählen; banking-import-rrvwj - Depotabruf im Abruflauf
 
 **Type:** Modeling / Refine

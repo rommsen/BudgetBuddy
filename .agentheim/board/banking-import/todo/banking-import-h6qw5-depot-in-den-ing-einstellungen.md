@@ -1,7 +1,7 @@
 ---
 id: banking-import-h6qw5
 title: "Depot in der Karte ING der Einstellungen wählen: Block „Depots“ unter „Konten für den Import“, je Depot Häkchen und Feld „Name im Kassenbuch“, „Konten speichern“ richtet das Depot im Kassenbuch ein, Depotnummer nur maskiert am Client"
-status: backlog
+status: todo
 type: feature
 context: banking-import
 created: 2026-12-18
@@ -51,7 +51,7 @@ sie nur an der Depotnummer (`accountNumber` in der Antwort von `/v1/accounts`, h
 - `ingIsSetUpWith` bleibt unverändert (Importkonto nötig); ein Lauf nur mit Depot kommt mit banking-import-rrvwj.
 - Bis banking-import-rrvwj ruft niemand den Bestand ab: die Wahl richtet nur das Depot ein und merkt es sich.
 
-**Client** (Skizze `design/skizzen/banking-import-h6qw5/`, Ansichten `waehlen` und `lesen`, freigegeben von Roman)
+**Client** (Skizze `design/skizzen/banking-import-h6qw5/`, Ansichten `waehlen` und `lesen`, freigegeben von Roman am 2026-12-20)
 Ansicht `waehlen` (Formular nach „Verbindung testen“, `settings-ing-pick`):
 - Rückmeldezeile: „Verbunden. Die ING liefert 2 Konten mit Umsätzen und 3 Depots.“ (`Feedback.savedLine`). Ohne Depot
   bleibt der heutige Satz; ein Depot heißt „und 1 Depot“.
@@ -117,8 +117,7 @@ Review-Lauf 2026-12-20 (ledger-zjh7n, review-backend): `Ledger.CommandHandlers.s
 Verfeinert 2026-12-20 abends gegen `main` (e5f81bfd). Entscheidungen Roman: Feld „Name im Kassenbuch“ vorbelegt statt
 festem Namen; Depots im selben Formular wie die Konten, ein Knopf; Abwählen beendet nur den Abruf. Skizze als Artifact
 zur Freigabe: Wählen https://claude.ai/artifact/C7ezLfAhpeAmi45XS83XCX, Lesen
-https://claude.ai/artifact/7zDiXGrrzK4m763p1nAvRy. Bleibt in `backlog/`, bis Roman die Skizze freigibt; Änderungen aus
-der Abnahme in die Repo-Datei und in „Client“ oben, dann promoten.
+https://claude.ai/artifact/7zDiXGrrzK4m763p1nAvRy. Von Roman am 2026-12-20 ohne Änderung freigegeben („Passt“).
 
 Abgleich mit der heutigen Karte ING (Screenshot aus dem Zustand `einstellungen-ing-bearbeiten` nach „Verbindung
 testen“): keine Funktion fällt weg. Konten-Blöcke, Stichtag, Knöpfe und Rückmeldung bleiben, die Rückmeldung nennt
