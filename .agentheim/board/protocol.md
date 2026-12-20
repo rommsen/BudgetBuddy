@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-20 15:06 -- Task verified and completed: ledger-fb961 - "Ein BB-eigenes Konto kann Übertragsziel und Konto einer erfassten Buchung sein: Befehle und Remoting des Einzelübertrags auf Kassenbuch-Konto-Id, Prüfung über die Id, Sperre für BB-eigene Konten beim Erfassen entfällt, Detail-Picker und „Neue Buchung“ aus der Sicht „Übertragsziele“"
+
+**Type:** Work / Task completion
+**Task:** ledger-fb961 - "Ein BB-eigenes Konto kann Übertragsziel und Konto einer erfassten Buchung sein: Befehle und Remoting des Einzelübertrags auf Kassenbuch-Konto-Id, Prüfung über die Id, Sperre für BB-eigene Konten beim Erfassen entfällt, Detail-Picker und „Neue Buchung“ aus der Sicht „Übertragsziele“"
+**Summary:** Einzelübertrag auf Kassenbuch-Konto-Id, BB-eigenes Konto als Übertragsziel und Buchungskonto
+**Duration:** 50m
+**Verification:** PASS (iteration 2)
+**Files changed:** 39
+**Tests added:** 18
+**ADRs written:** none
+
+---
+
+## 2026-12-20 14:58 -- Verification failed: ledger-fb961 - BB-eigenes Konto als Übertragsziel
+
+**Type:** Work / Verification failure
+**Task:** ledger-fb961 - BB-eigenes Konto als Übertragsziel
+**Iteration:** 1 of 3
+**Reasons:** ynab-sync-README Bullet Oberfläche ohne YNAB nennt noch bookingAccountBbOwnedText, kein Delta dafür
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-20 14:17 -- Batch started: [ledger-fb961]
 
 **Type:** Work / Batch start

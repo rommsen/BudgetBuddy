@@ -1607,16 +1607,6 @@ let assignCounterpartTakeovers
 let ledgerAccountNameIn (accounts: LedgerAccount list) (accountId: LedgerAccountId) : string option =
     accounts |> List.tryFind (fun a -> a.Id = accountId) |> Option.map (fun a -> a.Name)
 
-/// Die YNAB-Konto-Id je gespiegeltem Kassenbuch-Konto (ADR 0118): an der Remoting-Grenze trägt ein Übertragsziel bis
-/// ledger-fb961 noch die YNAB-Konto-Id, die Lesesicht rechnet das Kassenbuch-Konto damit zurück. Ein BB-eigenes Konto
-/// fehlt. Rein.
-let ynabAccountIdsOf (accounts: LedgerAccount list) : Map<LedgerAccountId, YnabAccountId> =
-    accounts
-    |> List.choose (fun a ->
-        match a.Link with
-        | YnabMirrored ynabId -> Some (a.Id, ynabId)
-        | BbOwned -> None)
-    |> Map.ofList
 
 /// Der Satz, wenn Aufheben die Verbindung zu einem Bankimport lösen soll, das Konto der handelnden Seite aber nicht im
 /// Kassenbuch steht (ledger-xbgv2): ohne den Namen fehlt der Historie der anderen Seite das Konto.

@@ -633,9 +633,10 @@ let viewTests =
 let private targetId = Guid.Parse "0195e500-0000-7000-8000-0000000000aa"
 let private ownYnabId = Guid.Parse "0195e500-0000-7000-8000-0000000000bb"
 
-let private budgetAccounts : YnabAccount list =
-    [ { Id = YnabAccountId ownYnabId; Name = "Girokonto"; Balance = eur 0m; OnBudget = true; Closed = false }
-      { Id = YnabAccountId targetId; Name = "Tagesgeld ING"; Balance = eur 1950m; OnBudget = true; Closed = false } ]
+/// Die Sicht „Übertragsziele“ (ledger-fb961): das eigene Konto und das Ziel, je mit Kassenbuch-Konto-Id.
+let private budgetAccounts : TransferTargetView list =
+    [ { AccountId = LedgerAccountId (entryOf 1).AccountId; Name = "Girokonto"; Balance = eur 0m; YnabAccountId = Some (YnabAccountId ownYnabId) }
+      { AccountId = LedgerAccountId targetId; Name = "Tagesgeld ING"; Balance = eur 1950m; YnabAccountId = None } ]
 
 let private withTargets (model: Model) : Model =
     let ledgerAccounts : LedgerAccountsView =
@@ -649,16 +650,16 @@ let private transferOutcome (previous: CategoryChoice option) (previousAccount: 
     { Previous = previous
       Change = CategoryChanged
       WriteBack = writeBack
-      PreviousTransferAccountId = previousAccount |> Option.map YnabAccountId; LinkedCounterpartDate = None; OtherSideEntryId = None }
+      PreviousTransferAccountId = previousAccount |> Option.map LedgerAccountId; LinkedCounterpartDate = None; OtherSideEntryId = None }
 
 [<Tests>]
 let transferClientTests =
     testList "Übertrag im Detail: Picker, Befehl, Toast (ledger-qvjvs)" [
 
         testCase "ein Konto im Picker des Details schickt setEntryTransfer, eine Kategorie weiter setEntryCategory" <| fun () ->
-            let account = YnabAccountId targetId
+            let account = LedgerAccountId targetId
             Expect.equal
-                (Components.Ledger.View.detailPickerMsg (idOf 1) (CategoryPicker.ChoseAccount targetId))
+                (Components.Ledger.View.detailPickerMsg (idOf 1) (CategoryPicker.ChoseAccount (LedgerAccountId targetId)))
                 (Some (StartSetEntryTransfer (idOf 1, account, false)))
                 "Konto: Übertrag"
             Expect.equal
@@ -681,7 +682,7 @@ let transferClientTests =
 
         testCase "nach dem Übertrag mit vorhandener Buchung: am Feld „Mit Buchung vom <dd.MM.> verbunden“ mit Rückgängig" <| fun () ->
             // ledger-g4d0b
-            let account = YnabAccountId targetId
+            let account = LedgerAccountId targetId
             let outcome = { transferOutcome (Some lebensmittel) None CategoryNotSent with LinkedCounterpartDate = Some (DateTime(2026, 12, 9)) }
             let model, _, external = run (EntryTransferSet (idOf 1, account, false, Ok outcome)) (withTargets (defaultModel ()))
             Expect.equal external NoOp "kein Toast"
@@ -694,7 +695,7 @@ let transferClientTests =
         // Regressionstest (Review nach ledger-g4d0b): nach dem Verbinden, dem Aufheben eines verbundenen Paars und
         // Rückgängig blieb die andere Seite in der geladenen Liste mit alter Kategorie und ohne Übertrag stehen.
         testCase "Verbinden, Aufheben und Rückgängig laden die andere Seite neu, wenn sie geladen ist" <| fun () ->
-            let account = YnabAccountId targetId
+            let account = LedgerAccountId targetId
             let notLoaded = Guid.Parse "0195f500-0000-7000-8000-0000000000ff"
             let withOther (other: Guid) (previousAccount: Guid option) =
                 { transferOutcome (Some lebensmittel) previousAccount CategoryNotSent with OtherSideEntryId = Some other }
@@ -710,8 +711,25 @@ let transferClientTests =
                 let _, sentNotLoaded, _ = run (msg notLoaded) (withTargets (defaultModel ()))
                 Expect.isFalse (refreshes sentNotLoaded |> List.contains notLoaded) $"{label}: nicht geladene Seite nicht"
 
+        // ledger-fb961: Rückgängig nach einem Zielwechsel stellt das alte Ziel über die Kassenbuch-Konto-Id wieder her,
+        // auch ein BB-eigenes Konto, das kein YNAB-Konto hat.
+        testCase "Rückgängig nach einem Zielwechsel stellt das alte Ziel per Kassenbuch-Konto-Id wieder her" <| fun () ->
+            let oldTarget = LedgerAccountId (Guid.Parse "0195e500-0000-7000-8000-0000000000cc")
+            let transfer =
+                { entryOf 1 with IsTransfer = true; TransferAccountId = Some oldTarget; CategoryId = None; CategoryName = None; CategoryGroupName = None }
+            let outcome = { transferOutcome None None CategoryNotSent with PreviousTransferAccountId = Some oldTarget }
+            let model, _, _ =
+                run (EntryTransferSet (idOf 1, LedgerAccountId targetId, false, Ok outcome)) (withTargets (modelWith [ transfer; entryOf 2 ]))
+            Expect.equal (rowOf 1 model).TransferAccountId (Some (LedgerAccountId targetId)) "neues Ziel in der Zeile"
+            let undo = model.DetailNote |> Option.bind (fun n -> n.Undo)
+            Expect.equal undo (Some (UndoTransfer (idOf 1, oldTarget))) "Rückgängig: Übertrag auf das alte Ziel"
+            match undo |> Option.map State.toastActionMsg with
+            | Some (State.LedgerMsg msg) ->
+                Expect.equal msg (StartSetEntryTransfer (idOf 1, oldTarget, true)) "setEntryTransfer mit der alten Kassenbuch-Konto-Id"
+            | other -> failtestf "unerwartete Nachricht: %A" other
+
         testCase "nach dem Übertrag: Zeile ist ein Übertrag, Detail zeigt Übertrag → Konto, am Feld Rückgängig auf die alte Kategorie, kein Toast" <| fun () ->
-            let account = YnabAccountId targetId
+            let account = LedgerAccountId targetId
             let model, sent, external =
                 run (EntryTransferSet (idOf 1, account, false, Ok (transferOutcome (Some lebensmittel) None CategorySent))) (withTargets (defaultModel ()))
             let row = rowOf 1 model
@@ -729,16 +747,16 @@ let transferClientTests =
 
         testCase "zurück auf eine Kategorie: Rückgängig macht wieder den Übertrag, die Zeile ist kein Übertrag mehr" <| fun () ->
             let transfer =
-                { entryOf 1 with IsTransfer = true; TransferAccountId = Some targetId; CategoryId = None; CategoryName = None; CategoryGroupName = None }
+                { entryOf 1 with IsTransfer = true; TransferAccountId = Some (LedgerAccountId targetId); CategoryId = None; CategoryName = None; CategoryGroupName = None }
             let model, sent, external =
                 run (EntryCategorySet (idOf 1, Some (catId 2), Ok (transferOutcome None (Some targetId) CategorySent))) (withTargets (modelWith [ transfer; entryOf 2 ]))
             Expect.isFalse (rowOf 1 model).IsTransfer "kein Übertrag mehr"
             Expect.contains sent (RunRefreshEntry (idOf 1)) "lädt die Buchung nach (Payee aus BB)"
             Expect.equal external NoOp "kein Toast"
-            Expect.equal (model.DetailNote |> Option.bind (fun n -> n.Undo)) (Some (UndoTransfer (idOf 1, YnabAccountId targetId))) "Rückgängig: Übertrag"
-            match State.toastActionMsg (UndoTransfer (idOf 1, YnabAccountId targetId)) with
+            Expect.equal (model.DetailNote |> Option.bind (fun n -> n.Undo)) (Some (UndoTransfer (idOf 1, LedgerAccountId targetId))) "Rückgängig: Übertrag"
+            match State.toastActionMsg (UndoTransfer (idOf 1, LedgerAccountId targetId)) with
             | State.LedgerMsg msg ->
-                Expect.equal msg (StartSetEntryTransfer (idOf 1, YnabAccountId targetId, true)) "die Rücknahme geht über setEntryTransfer, ohne neues Rückgängig"
+                Expect.equal msg (StartSetEntryTransfer (idOf 1, LedgerAccountId targetId, true)) "die Rücknahme geht über setEntryTransfer, ohne neues Rückgängig"
             | other -> failtestf "unerwartete Nachricht: %A" other
 
         // Regression (Review ledger-qvjvs): ohne bekannten Kontonamen hieß es "Übertrag zurückgesetzt: Übertrag gesetzt".
@@ -746,16 +764,16 @@ let transferClientTests =
         // Seit ledger-p5y9s gilt der Satz nur noch bei geschlossenem Detail.
         testCase "Rückgängig eines Übertrags ohne bekannten Kontonamen meldet bei geschlossenem Detail nur Übertrag zurückgesetzt" <| fun () ->
             let _, _, external =
-                run (EntryTransferSet (idOf 1, YnabAccountId targetId, true, Ok (transferOutcome (Some lebensmittel) None CategorySent))) { defaultModel () with DetailFor = None }
+                run (EntryTransferSet (idOf 1, LedgerAccountId targetId, true, Ok (transferOutcome (Some lebensmittel) None CategorySent))) { defaultModel () with DetailFor = None }
             Expect.equal external (ShowToast ("Übertrag zurückgesetzt", ToastSuccess)) "Toast"
 
         testCase "Rückgängig eines Übertrags nennt bei geschlossenem Detail das Konto, wenn es bekannt ist" <| fun () ->
             let _, _, external =
-                run (EntryTransferSet (idOf 1, YnabAccountId targetId, true, Ok (transferOutcome (Some lebensmittel) None CategorySent))) { withTargets (defaultModel ()) with DetailFor = None }
+                run (EntryTransferSet (idOf 1, LedgerAccountId targetId, true, Ok (transferOutcome (Some lebensmittel) None CategorySent))) { withTargets (defaultModel ()) with DetailFor = None }
             Expect.equal external (ShowToast ("Übertrag zurückgesetzt: Tagesgeld ING", ToastSuccess)) "Toast"
 
         testCase "Rückgängig eines Übertrags im offenen Detail: Bestätigung weg, kein Rücknahme-Toast" <| fun () ->
-            let account = YnabAccountId targetId
+            let account = LedgerAccountId targetId
             let set, _, _ = run (EntryTransferSet (idOf 1, account, false, Ok (transferOutcome (Some lebensmittel) None CategorySent))) (withTargets (defaultModel ()))
             let restoring, _, _ = update (StartSetEntryTransfer (idOf 1, account, true)) set
             Expect.isSome restoring.DetailNote "während der Rücknahme steht die Bestätigung"
@@ -765,7 +783,7 @@ let transferClientTests =
             Expect.equal external NoOp "kein Toast"
 
         testCase "ein abgelehnter Übertrag nennt den Grund rot am Feld und lässt die Zeile stehen" <| fun () ->
-            let account = YnabAccountId targetId
+            let account = LedgerAccountId targetId
             let model, _, external = run (EntryTransferSet (idOf 1, account, false, Error "Ein Übertrag auf das eigene Konto geht nicht")) (defaultModel ())
             Expect.equal (rowOf 1 model) (entryOf 1) "Zeile unverändert"
             Expect.equal external NoOp "kein Toast"
@@ -908,7 +926,7 @@ let detailNoteTests =
         testCase "Rückgängig am Feld löst für Kategorie, Übertrag und Aufteilung dieselbe Nachricht aus wie früher der Toast" <| fun () ->
             let kinds =
                 [ UndoCategory (idOf 1, Some lebensmittel)
-                  UndoTransfer (idOf 1, YnabAccountId (catGuid 9))
+                  UndoTransfer (idOf 1, LedgerAccountId (catGuid 9))
                   UndoSplit (idOf 1, []) ]
             for kind in kinds do
                 Expect.equal (detailNoteUndoMsg kind |> Option.map State.LedgerMsg) (Some (State.toastActionMsg kind)) $"%A{kind}"

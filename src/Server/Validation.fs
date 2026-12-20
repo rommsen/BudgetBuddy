@@ -707,7 +707,7 @@ let checkBotAmount (maxAmountEur: decimal) (amountEur: decimal) : Result<unit, s
 
 /// Prüft die Anfrage von `setEntryTransfer` (ledger-qvjvs): Buchung und Zielkonto brauchen eine
 /// Id. Alle Fehler gesammelt.
-let validateTransferRequest (entryId: Guid) (YnabAccountId target: YnabAccountId) : Result<unit, string list> =
+let validateTransferRequest (entryId: Guid) (Shared.Domain.LedgerAccountId target: Shared.Domain.LedgerAccountId) : Result<unit, string list> =
     let errors =
         [
             if entryId = Guid.Empty then "Die Buchung fehlt."
@@ -771,8 +771,6 @@ let bookingAccountMissingText = "Bitte ein Konto wählen."
 let bookingTargetMissingText = "Das Ziel der Buchung fehlt."
 let bookingAccountUnknownText = "Das Konto gibt es im Kassenbuch nicht."
 let bookingAccountClosedText = "Das Konto ist geschlossen."
-/// Ein Konto, das nur in BB steht, nimmt noch keine erfasste Buchung (ynab-sync-hvgyk).
-let bookingAccountBbOwnedText = "Auf einem Konto, das nur in BB steht, erfasst BB noch nicht."
 let bookingImportAccountText =
     "Auf dem Import-Konto erfasst BB noch nicht, diese Buchungen kommen mit dem Comdirect-Import."
 
@@ -799,7 +797,7 @@ let validateLedgerBooking (today: DateTime) (request: LedgerBookingRequest) : Re
             if request.AccountId = Guid.Empty then bookingAccountMissingText
             match request.Target with
             | Some (BookOnCategory (YnabCategoryId id)) when id = Guid.Empty -> bookingTargetMissingText
-            | Some (BookAsTransfer (YnabAccountId id)) when id = Guid.Empty -> bookingTargetMissingText
+            | Some (BookAsTransfer (Shared.Domain.LedgerAccountId id)) when id = Guid.Empty -> bookingTargetMissingText
             | _ -> ()
         ]
     let quickAddErrors =
@@ -810,39 +808,23 @@ let validateLedgerBooking (today: DateTime) (request: LedgerBookingRequest) : Re
     | [] -> Ok request
     | errors -> Error errors
 
-/// Das Konto einer erfassten Buchung nach der Prüfung gegen den Bestand.
+/// Das Konto einer erfassten Buchung nach der Prüfung gegen den Bestand: gespiegelt oder BB-eigen (ledger-fb961).
 type LedgerBookingAccount = {
     LedgerAccountId: Shared.Domain.LedgerAccountId
-    YnabAccountId: YnabAccountId
     Name: string
 }
 
-// Die Regeln für das Ziel eines Übertrags (ledger-qvjvs, ledger-at63w): gelten beim Setzen (`setEntryTransfer`) und
-// beim Erfassen (`resolveLedgerBookingAccounts`).
+// Die Regeln für das Ziel eines Übertrags (ledger-qvjvs, ledger-at63w): gelten beim Setzen (`setEntryTransfer`), beim
+// Erfassen (`resolveLedgerBookingAccounts`) und für die Übertragszeile einer Aufteilung (`planSplitCounterparts`).
 let transferOwnAccountText = "Ein Übertrag auf das eigene Konto geht nicht"
 let transferTargetNotBudgetText = "Das Zielkonto ist kein offenes Budget-Konto"
 
-/// Das Ziel eines Übertrags (ledger-n2c7d, bis ledger-cmd1j der Weg ohne YNAB-Ziel, seitdem der einzige, ADR 0119):
-/// gegen BBs eigene Kontenliste (`Ledger.Persistence.loadAccounts`), ohne Übertrags-Payee. Schlüssel bleibt die
-/// YNAB-Konto-Id (bis ledger-fb961, ADR 0118). Nicht das eigene Konto (`own`), sonst ein offenes Kassenbuch-Konto mit
-/// dieser YNAB-Konto-Id; die erste verletzte Regel ist der Fehler. Rein.
+/// Das Ziel eines Übertrags oder einer Split-Übertragszeile (ledger-n2c7d, ledger-pjqs6, seit ledger-fb961 für beide
+/// über die Kassenbuch-Konto-Id, ADR 0118): gegen BBs eigene Kontenliste (`Ledger.Persistence.loadAccounts`), ohne
+/// Übertrags-Payee. Nicht das eigene Konto (`own`), sonst ein bekanntes, offenes Konto im Budget
+/// (`BudgetAxis = InBudget`), gespiegelt oder BB-eigen; dieselbe Auswahl wie die Sicht „Übertragsziele“
+/// (Roman 2026-12-20). Unbekannt, geschlossen und außerhalb des Budgets melden denselben Satz. Rein.
 let checkTransferTargetInLedger
-    (accounts: Ledger.Domain.LedgerAccount list)
-    (own: YnabAccountId option)
-    (target: YnabAccountId)
-    : Result<Ledger.Domain.LedgerAccount, string> =
-    if own = Some target then
-        Error transferOwnAccountText
-    else
-        match accounts |> List.tryFind (fun a -> a.Link = Ledger.Domain.YnabMirrored target && not a.Closed) with
-        | None -> Error transferTargetNotBudgetText
-        | Some account -> Ok account
-
-/// Das Ziel einer Split-Übertragszeile (ledger-pjqs6, ADR 0118): das Kassenbuch-Konto selbst, gegen BBs eigene
-/// Kontenliste. Nicht das eigene Konto der aufgeteilten Buchung (`own`), sonst ein bekanntes, offenes, gespiegeltes
-/// Konto; ein BB-eigenes Konto bleibt bis ledger-fb961 abgelehnt. Dieselben Sätze wie beim Übertrag, die erste
-/// verletzte Regel ist der Fehler. Rein.
-let checkSplitTransferTargetInLedger
     (accounts: Ledger.Domain.LedgerAccount list)
     (own: Shared.Domain.LedgerAccountId)
     (target: Shared.Domain.LedgerAccountId)
@@ -851,33 +833,41 @@ let checkSplitTransferTargetInLedger
         Error transferOwnAccountText
     else
         match accounts |> List.tryFind (fun a -> a.Id = target) with
-        | Some account when not account.Closed ->
-            match account.Link with
-            | Ledger.Domain.YnabMirrored _ -> Ok account
-            | Ledger.Domain.BbOwned -> Error transferTargetNotBudgetText
+        | Some account when not account.Closed && account.BudgetAxis = Ledger.Domain.InBudget -> Ok account
         | _ -> Error transferTargetNotBudgetText
 
 /// Prüft Konto und Übertrags-Ziel einer erfassten Buchung gegen die Kassenbuch-Konten (ledger-a7k4t): das Konto ist
-/// bekannt, offen, kein BB-eigenes und nicht das Import-Konto; ein Ziel-Konto prüft `checkTransferTargetInLedger`. Die
-/// erste verletzte Regel ist der Fehler. Rein.
+/// bekannt, offen und nicht das Import-Konto, gespiegelt oder BB-eigen (seit ledger-fb961, auch außerhalb des Budgets);
+/// ein Ziel-Konto prüft `checkTransferTargetInLedger`. Sammelt den Fehler am Konto und den am Ziel. Rein.
 let resolveLedgerBookingAccounts
     (ledgerAccounts: Ledger.Domain.LedgerAccount list)
     (importAccount: YnabAccountId option)
     (request: LedgerBookingRequest)
-    : Result<LedgerBookingAccount * Ledger.Domain.LedgerAccount option, string> =
-    match ledgerAccounts |> List.tryFind (fun a -> a.Id = Shared.Domain.LedgerAccountId request.AccountId) with
-    | None -> Error bookingAccountUnknownText
-    | Some account when account.Closed -> Error bookingAccountClosedText
-    | Some account ->
-        match account.Link with
-        | Ledger.Domain.BbOwned -> Error bookingAccountBbOwnedText
-        | Ledger.Domain.YnabMirrored ynabId when Some ynabId = importAccount -> Error bookingImportAccountText
-        | Ledger.Domain.YnabMirrored ynabId ->
-            let resolved = { LedgerAccountId = account.Id; YnabAccountId = ynabId; Name = account.Name }
-            match request.Target with
-            | Some (BookAsTransfer target) ->
-                checkTransferTargetInLedger ledgerAccounts (Some ynabId) target |> Result.map (fun t -> resolved, Some t)
-            | _ -> Ok (resolved, None)
+    : Result<LedgerBookingAccount * Ledger.Domain.LedgerAccount option, string list> =
+    let ownId = Shared.Domain.LedgerAccountId request.AccountId
+    let account =
+        match ledgerAccounts |> List.tryFind (fun a -> a.Id = ownId) with
+        | None -> Error bookingAccountUnknownText
+        | Some account when account.Closed -> Error bookingAccountClosedText
+        | Some account ->
+            match account.Link with
+            | Ledger.Domain.YnabMirrored ynabId when Some ynabId = importAccount -> Error bookingImportAccountText
+            | _ -> Ok { LedgerAccountId = account.Id; Name = account.Name }
+    let target =
+        match request.Target with
+        | Some (BookAsTransfer target) -> checkTransferTargetInLedger ledgerAccounts ownId target |> Result.map Some
+        | _ -> Ok None
+    match account, target with
+    | Ok account, Ok target -> Ok (account, target)
+    | account, target ->
+        Error [
+            match account with
+            | Error reason -> reason
+            | Ok _ -> ()
+            match target with
+            | Error reason -> reason
+            | Ok _ -> ()
+        ]
 
 // ============================================
 // Kategorien verwalten (budgeting-pscgb, ADR 0088 Punkt 1)

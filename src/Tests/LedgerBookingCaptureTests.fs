@@ -30,8 +30,9 @@ let private food : CategoryRef =
     { CategoryId = YnabCategoryId (Guid.Parse "0195c000-0000-7000-8000-00000000ab01"); CategoryName = "Lebensmittel" }
 
 /// Konten je Testfall in `ledger_accounts` samt Übertrags-Payee (ledger-a7k4t: Konto und Ziel prüft BB gegen das
-/// Kassenbuch): Bar (wählbar), Tagesgeld (wählbar, Ziel), das Import-Konto (Girokonto), ein geschlossenes und ein
-/// BB-eigenes Konto.
+/// Kassenbuch): Bar (wählbar), Tagesgeld (wählbar, Ziel), das Import-Konto (Girokonto), ein geschlossenes, ein
+/// BB-eigenes Konto im Budget (Sparschwein), ein BB-eigenes und ein gespiegeltes Konto außerhalb des Budgets
+/// (ledger-fb961).
 type private Accounts = {
     Bar: LedgerAccountId
     BarYnab: YnabAccountId
@@ -42,22 +43,30 @@ type private Accounts = {
     Closed: LedgerAccountId
     ClosedYnab: YnabAccountId
     BbOwned: LedgerAccountId
+    /// BB-eigen, außerhalb des Budgets (etwa ein Depot als Vermögen, ADR 0117 Punkt 1).
+    OutsideBbOwned: LedgerAccountId
+    /// Gespiegelt, außerhalb des Budgets.
+    OutsideMirrored: LedgerAccountId
     Ledger: LedgerAccount list
 }
 
 let private freshAccounts () : Accounts =
     let ynab () = YnabAccountId (Guid.NewGuid())
     let ledger () = LedgerAccountId (Guid.NewGuid())
-    let barY, tagY, impY, closedY = ynab (), ynab (), ynab (), ynab ()
+    let barY, tagY, impY, closedY, outsideY = ynab (), ynab (), ynab (), ynab (), ynab ()
     let bar, tag, imp, closed, own = ledger (), ledger (), ledger (), ledger (), ledger ()
-    let account id name link isClosed : LedgerAccount =
-        { Id = id; Name = name; Kind = BankAccount; BudgetAxis = InBudget; Link = link; Closed = isClosed }
+    let outsideOwn, outsideMirrored = ledger (), ledger ()
+    let accountOn axis id name link isClosed : LedgerAccount =
+        { Id = id; Name = name; Kind = BankAccount; BudgetAxis = axis; Link = link; Closed = isClosed }
+    let account = accountOn InBudget
     let ledgerAccounts = [
         account bar "Bar" (YnabMirrored barY) false, Some "payee-bar"
         account tag "Tagesgeld ING" (YnabMirrored tagY) false, Some "payee-tagesgeld"
         account imp "Girokonto" (YnabMirrored impY) false, Some "payee-giro"
         account closed "Altes Konto" (YnabMirrored closedY) true, Some "payee-alt"
         account own "Sparschwein" BbOwned false, None
+        accountOn OutsideBudget outsideOwn "Depot" BbOwned false, None
+        accountOn OutsideBudget outsideMirrored "Bausparvertrag" (YnabMirrored outsideY) false, Some "payee-bauspar"
     ]
     for a, payee in ledgerAccounts do
         saveMirroredAccount a payee None |> Async.RunSynchronously
@@ -71,6 +80,8 @@ let private freshAccounts () : Accounts =
         Closed = closed
         ClosedYnab = closedY
         BbOwned = own
+        OutsideBbOwned = outsideOwn
+        OutsideMirrored = outsideMirrored
         Ledger = List.map fst ledgerAccounts
     }
 
@@ -127,7 +138,7 @@ let validationTests =
 
         testCase "ein Ziel ohne Id: konkrete Meldung" <| fun () ->
             Expect.contains
-                (errorsOf { valid with Target = Some (BookAsTransfer (YnabAccountId Guid.Empty)) })
+                (errorsOf { valid with Target = Some (BookAsTransfer (LedgerAccountId Guid.Empty)) })
                 Server.Validation.bookingTargetMissingText
                 "Zielkonto"
             Expect.contains
@@ -176,35 +187,47 @@ let resolveTests =
     // Konten ohne Datenbank: nur die reine Prüfung.
     let ynab () = YnabAccountId (Guid.NewGuid())
     let barY, tagY, impY = ynab (), ynab (), ynab ()
-    let bar = LedgerAccountId (Guid.NewGuid())
+    let bar, giro = LedgerAccountId (Guid.NewGuid()), LedgerAccountId (Guid.NewGuid())
     let ledgerAccounts : LedgerAccount list =
         [ { Id = bar; Name = "Bar"; Kind = BankAccount; BudgetAxis = InBudget; Link = YnabMirrored barY; Closed = false }
           { Id = LedgerAccountId (Guid.NewGuid()); Name = "Tagesgeld"; Kind = BankAccount; BudgetAxis = InBudget; Link = YnabMirrored tagY; Closed = false }
-          { Id = LedgerAccountId (Guid.NewGuid()); Name = "Giro"; Kind = BankAccount; BudgetAxis = InBudget; Link = YnabMirrored impY; Closed = false } ]
+          { Id = giro; Name = "Giro"; Kind = BankAccount; BudgetAxis = InBudget; Link = YnabMirrored impY; Closed = false } ]
     let resolve target =
         Server.Validation.resolveLedgerBookingAccounts ledgerAccounts (Some impY) { request bar with Target = target }
     testList "Buchung erfassen: Konto und Ziel gegen den Bestand (ledger-at63w)" [
-        // ynab-sync-hvgyk: Wortlaut ohne YNAB.
-        testCase "ein Konto nur in BB wird mit einem Satz ohne YNAB abgelehnt" <| fun () ->
+        // ledger-fb961: die Sperre für BB-eigene Konten ist weg (ADR 0119, ADR 0117 Punkt 11).
+        testCase "ein Konto nur in BB ist das Konto der Buchung" <| fun () ->
             let own = LedgerAccountId (Guid.NewGuid())
             let accounts = { Id = own; Name = "Sparschwein"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false } :: ledgerAccounts
-            Expect.equal
-                (Server.Validation.resolveLedgerBookingAccounts accounts (Some impY) { request own with Target = None })
-                (Error "Auf einem Konto, das nur in BB steht, erfasst BB noch nicht.")
-                "Satz ohne YNAB"
+            match Server.Validation.resolveLedgerBookingAccounts accounts (Some impY) { request own with Target = None } with
+            | Ok (account, None) -> Expect.equal account { LedgerAccountId = own; Name = "Sparschwein" } "BB-eigenes Konto"
+            | other -> failtest $"Konto ohne Übertrag erwartet: {other}"
 
         testCase "ein unbekanntes Ziel-Konto wird abgelehnt" <| fun () ->
-            Expect.equal (resolve (Some (BookAsTransfer (ynab ())))) (Error Server.Validation.transferTargetNotBudgetText) "unbekannt"
+            Expect.equal
+                (resolve (Some (BookAsTransfer (LedgerAccountId (Guid.NewGuid())))))
+                (Error [ Server.Validation.transferTargetNotBudgetText ])
+                "unbekannt"
 
         testCase "eine Kategorie als Ziel liefert das Konto ohne Übertrag" <| fun () ->
             match resolve (Some (BookOnCategory food.CategoryId)) with
-            | Ok (account, None) -> Expect.equal account.YnabAccountId barY "YNAB-Konto"
+            | Ok (account, None) -> Expect.equal account.LedgerAccountId bar "Kassenbuch-Konto"
             | other -> failtest $"Konto ohne Übertrag erwartet: {other}"
 
         testCase "das Import-Konto als Ziel eines Übertrags ist erlaubt" <| fun () ->
-            match resolve (Some (BookAsTransfer impY)) with
+            match resolve (Some (BookAsTransfer giro)) with
             | Ok (_, Some transfer) -> Expect.equal transfer.Name "Giro" "Kassenbuch-Konto des Ziels"
             | other -> failtest $"Übertrag erwartet: {other}"
+
+        // ledger-fb961: Fehler am Konto und am Ziel kommen zusammen zurück.
+        testCase "ein unbekanntes Konto mit unbekanntem Ziel meldet beide Fehler" <| fun () ->
+            Expect.equal
+                (Server.Validation.resolveLedgerBookingAccounts
+                    ledgerAccounts
+                    (Some impY)
+                    { request (LedgerAccountId (Guid.NewGuid())) with Target = Some (BookAsTransfer (LedgerAccountId (Guid.NewGuid()))) })
+                (Error [ Server.Validation.bookingAccountUnknownText; Server.Validation.transferTargetNotBudgetText ])
+                "beide Sätze"
     ]
 
 // ============================================
@@ -260,7 +283,7 @@ let commandTests =
             setup ()
             let accounts = freshAccounts ()
             let entryId = newEntryId ()
-            book accounts entryId { request accounts.Bar with Target = Some (BookAsTransfer accounts.TagesgeldYnab) } |> ignore
+            book accounts entryId { request accounts.Bar with Target = Some (BookAsTransfer accounts.Tagesgeld) } |> ignore
 
             let types = eventsOf entryId |> List.map (fun r -> r.EventType)
             Expect.equal (List.take 2 types) [ "CashExpenseAdded"; "EntryTransferTargetSetInBb" ] "Übertrag im Log"
@@ -276,10 +299,12 @@ let commandTests =
             [ "das Import-Konto", (fun (a: Accounts) (r: LedgerBookingRequest) -> { r with AccountId = guidOf a.Import }), Server.Validation.bookingImportAccountText
               "ein geschlossenes Konto", (fun a r -> { r with AccountId = guidOf a.Closed }), Server.Validation.bookingAccountClosedText
               "ein unbekanntes Konto", (fun _ r -> { r with AccountId = Guid.NewGuid() }), Server.Validation.bookingAccountUnknownText
-              "ein BB-eigenes Konto", (fun a r -> { r with AccountId = guidOf a.BbOwned }), Server.Validation.bookingAccountBbOwnedText
-              "ein Übertrag auf das eigene Konto", (fun a r -> { r with Target = Some (BookAsTransfer a.BarYnab) }), Server.Validation.transferOwnAccountText
-              "ein Übertrag auf ein geschlossenes Konto", (fun a r -> { r with Target = Some (BookAsTransfer a.ClosedYnab) }), Server.Validation.transferTargetNotBudgetText
-              "ein Übertrag auf ein unbekanntes Konto", (fun _ r -> { r with Target = Some (BookAsTransfer (YnabAccountId (Guid.NewGuid()))) }), Server.Validation.transferTargetNotBudgetText ] do
+              "ein Übertrag auf das eigene Konto", (fun a r -> { r with Target = Some (BookAsTransfer a.Bar) }), Server.Validation.transferOwnAccountText
+              "ein Übertrag auf ein geschlossenes Konto", (fun a r -> { r with Target = Some (BookAsTransfer a.Closed) }), Server.Validation.transferTargetNotBudgetText
+              "ein Übertrag auf ein unbekanntes Konto", (fun _ r -> { r with Target = Some (BookAsTransfer (LedgerAccountId (Guid.NewGuid()))) }), Server.Validation.transferTargetNotBudgetText
+              "ein Übertrag auf ein gespiegeltes Konto außerhalb des Budgets", (fun a r -> { r with Target = Some (BookAsTransfer a.OutsideMirrored) }), Server.Validation.transferTargetNotBudgetText
+              "ein Übertrag auf ein BB-eigenes Konto außerhalb des Budgets", (fun a r -> { r with Target = Some (BookAsTransfer a.OutsideBbOwned) }), Server.Validation.transferTargetNotBudgetText
+              "ein geschlossenes Konto mit Übertrag auf ein unbekanntes Konto (beide Sätze)", (fun a r -> { r with AccountId = guidOf a.Closed; Target = Some (BookAsTransfer (LedgerAccountId (Guid.NewGuid()))) }), Server.Validation.bookingAccountClosedText + " " + Server.Validation.transferTargetNotBudgetText ] do
             testCase $"Ablehnung ohne Ereignis: {label}" <| fun () ->
                 setup ()
                 let accounts = freshAccounts ()
@@ -342,8 +367,8 @@ let commandTests =
                 Server.Api.addLedgerBookingWith
                     (portsWith accounts entryId) today now { request accounts.Bar with Target = Some (BookAsTransfer target) }
                 |> Async.RunSynchronously
-            Expect.equal (book accounts.ClosedYnab) (Error Server.Validation.transferTargetNotBudgetText) "geschlossen"
-            Expect.equal (book (YnabAccountId (Guid.NewGuid()))) (Error Server.Validation.transferTargetNotBudgetText) "unbekannt"
+            Expect.equal (book accounts.Closed) (Error Server.Validation.transferTargetNotBudgetText) "geschlossen"
+            Expect.equal (book (LedgerAccountId (Guid.NewGuid()))) (Error Server.Validation.transferTargetNotBudgetText) "unbekannt"
             Expect.isEmpty (eventsOf entryId) "kein Ereignis"
     ]
 
@@ -494,16 +519,57 @@ let withoutTargetBookingTests =
     // (`TestGroups.InMemoryDb`).
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Buchung erfassen ohne YNAB-Ziel (ledger-t8k2h)" [
-        // ynab-sync-hvgyk: Wortlaut ohne YNAB.
-        testCase "ein Konto nur in BB wird mit einem Satz ohne YNAB abgelehnt, auch als Übertrag" <| fun () ->
+        // ledger-fb961: die Sperre aus ynab-sync-hvgyk ist weg (ADR 0119, ADR 0117 Punkt 11).
+        testCase "auf einem offenen BB-eigenen Konto im Budget geht Erfassen mit Kategorie und als Übertrag" <| fun () ->
             setup ()
             let accounts = freshAccounts ()
             let onOwn = { request accounts.Bar with AccountId = guidOf accounts.BbOwned }
-            for label, req in [ "Kategorie", onOwn; "Übertrag", { onOwn with Target = Some (BookAsTransfer accounts.BarYnab) } ] do
-                let entryId = newEntryId ()
-                let result = book accounts entryId req
-                Expect.equal result (Error Server.Validation.bookingAccountBbOwnedText) label
-                Expect.isEmpty (eventsOf entryId) $"{label}: kein Ereignis"
+            let withCategory = newEntryId ()
+            Expect.equal (book accounts withCategory onOwn) (created withCategory "Sparschwein") "mit Kategorie angelegt"
+            Expect.equal (entryOf withCategory).AccountId accounts.BbOwned "Konto"
+            Expect.equal (entryOf withCategory).Category (Some food) "Kategorie"
+            let asTransfer = newEntryId ()
+            Expect.equal
+                (book accounts asTransfer { onOwn with Target = Some (BookAsTransfer accounts.Bar) })
+                (created asTransfer "Sparschwein")
+                "als Übertrag angelegt"
+            let entry = entryOf asTransfer
+            Expect.equal entry.TransferAccountId (Some accounts.Bar) "Ziel"
+            let counterpart = entry.TransferEntryId |> Option.bind (fun id -> loadEntry id |> Async.RunSynchronously)
+            match counterpart with
+            | Some c ->
+                Expect.equal c.AccountId accounts.Bar "Gegenbuchung im Zielkonto"
+                Expect.equal c.TransferAccountId (Some accounts.BbOwned) "die Gegenbuchung zeigt auf das BB-eigene Konto"
+                Expect.equal c.Amount (eur 8.60m) "Gegenbetrag"
+            | None -> failtest "Gegenbuchung erwartet"
+
+        // Anfangsbuchung für ledger-tfcyr: ohne Ziel auf einem BB-eigenen Konto außerhalb des Budgets.
+        testCase "eine Buchung ohne Ziel auf einem BB-eigenen Konto außerhalb geht durch und zählt nicht zu ohne Kategorie" <| fun () ->
+            setup ()
+            let accounts = freshAccounts ()
+            let entryId = newEntryId ()
+            let opening = { request accounts.Bar with AccountId = guidOf accounts.OutsideBbOwned; Target = None; IsOutflow = false }
+            Expect.equal (book accounts entryId opening) (created entryId "Depot") "angelegt"
+            let entry = entryOf entryId
+            Expect.equal entry.AccountId accounts.OutsideBbOwned "Konto"
+            Expect.isNone entry.Category "ohne Kategorie"
+            Expect.isNone entry.TransferAccountId "ohne Ziel"
+            let boundary = BudgetBoundary.ofAccounts accounts.Ledger Map.empty
+            Expect.isNone (budgetUncategorizedShare boundary entry) "kein Anteil an „ohne Kategorie“"
+
+        testCase "ein geschlossenes BB-eigenes Konto bleibt abgelehnt" <| fun () ->
+            setup ()
+            let closedOwn = LedgerAccountId (Guid.NewGuid())
+            let accounts = freshAccounts ()
+            let accounts =
+                { accounts with
+                    Ledger = { Id = closedOwn; Name = "Altes Depot"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = true } :: accounts.Ledger }
+            let entryId = newEntryId ()
+            Expect.equal
+                (book accounts entryId { request accounts.Bar with AccountId = guidOf closedOwn })
+                (Error Server.Validation.bookingAccountClosedText)
+                "geschlossen"
+            Expect.isEmpty (eventsOf entryId) "kein Ereignis"
 
         // Ein Weg über ledger-t8k2h (Schreiben ohne Ziel) und ledger-w3r9d (Lesesicht).
         testCase "erfassen, Betrag und Payee ändern, löschen und wiederherstellen, danach ist der Betrag frei" <| fun () ->
@@ -558,7 +624,7 @@ let withoutTargetBookingTests =
             setup ()
             let accounts = freshAccounts ()
             let entryId = newEntryId ()
-            let transfer = { request accounts.Bar with Target = Some (BookAsTransfer accounts.TagesgeldYnab) }
+            let transfer = { request accounts.Bar with Target = Some (BookAsTransfer accounts.Tagesgeld) }
             Expect.equal
                 (Server.Api.addLedgerBookingWith (portsWithoutTarget accounts entryId) today now transfer |> Async.RunSynchronously)
                 (created entryId "Bar")
@@ -717,24 +783,23 @@ let defaultsTests =
         testCase "das Import-Konto wird nie vorbelegt" <| fun () ->
             Expect.equal (defaultBookingAccount (Some imp) (Some imp) (Some imp) [ bar; tag ]) None "nie das Import-Konto"
 
-        testCase "wählbar sind offene Budget-Konten mit YNAB ohne das Import-Konto" <| fun () ->
-            let y () = YnabAccountId (Guid.NewGuid())
-            let barY, impY, trackY, closedY = y (), y (), y (), y ()
+        // ledger-fb961: gespeist aus Kontenliste und Sicht „Übertragsziele“ statt aus der YNAB-Kontenliste.
+        testCase "wählbar sind die Konten der Sicht Übertragsziele ohne das Import-Konto und ohne geschlossene" <| fun () ->
+            let y () = Some (YnabAccountId (Guid.NewGuid()))
             let view id name ynab closed : LedgerAccountView =
                 { Id = id; Name = name; Kind = LedgerBankAccount; OnBudget = true; YnabAccountId = ynab; Closed = closed }
             let closedId, trackId, ownId = Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()
             let accounts =
-                [ view bar "Bar" (Some barY) false
-                  view imp "Giro" (Some impY) false
-                  view trackId "Depot" (Some trackY) false
-                  view closedId "Alt" (Some closedY) true
+                [ view bar "Bar" (y ()) false
+                  view imp "Giro" (y ()) false
+                  view trackId "Depot" (y ()) false
+                  view closedId "Alt" (y ()) true
                   view ownId "Eigen" None false ]
-            let budget : YnabAccount list =
-                [ { Id = barY; Name = "Bar"; Balance = eur 0m; OnBudget = true; Closed = false }
-                  { Id = impY; Name = "Giro"; Balance = eur 0m; OnBudget = true; Closed = false }
-                  { Id = trackY; Name = "Depot"; Balance = eur 0m; OnBudget = false; Closed = false }
-                  { Id = closedY; Name = "Alt"; Balance = eur 0m; OnBudget = true; Closed = false } ]
-            Expect.equal (bookingAccounts accounts budget (Some imp) |> List.map (fun a -> a.Id)) [ bar ] "nur Bar"
+            // Die Sicht kennt das geschlossene Konto hier nur, um zu zeigen, dass die Kontenliste es trotzdem ausschließt.
+            let targets : TransferTargetView list =
+                [ for id, name in [ bar, "Bar"; imp, "Giro"; closedId, "Alt" ] ->
+                    { AccountId = LedgerAccountId id; Name = name; Balance = eur 0m; YnabAccountId = None } ]
+            Expect.equal (bookingAccounts accounts targets (Some imp) |> List.map (fun a -> a.Id)) [ bar ] "nur Bar"
 
         testCase "die Zuletzt-Chips: je Konto neueste zuerst, ohne Doppelte" <| fun () ->
             let newestFirst =
@@ -745,7 +810,7 @@ let defaultsTests =
                   entryWith bar "Kiosk" -2m None
                   entryWith tag "Wochenmarkt" -23m None ]
             let captured = [ entryWith tag "Wochenmarkt" -23m None ]
-            let defaults = Ledger.QueryHandlers.bookingDefaultsOf today (Some imp) (Some tag) Map.empty captured newestFirst
+            let defaults = Ledger.QueryHandlers.bookingDefaultsOf today (Some imp) (Some tag) captured newestFirst
             Expect.equal
                 (defaults.Recent |> List.map (fun t -> t.Payee, t.Amount, t.IsOutflow))
                 [ "Bäckerei Lange", 8.60m, true; "Tankstelle", 60m, true; "Kiosk", 2m, true; "Wochenmarkt", 23m, true ]
@@ -757,19 +822,17 @@ let defaultsTests =
             Expect.equal defaults.QuickAddAccountId (Some tag) "Quick-Add-Konto"
 
         testCase "ein Übertrag im Chip trägt das Zielkonto und den Payee davor" <| fun () ->
-            // ADR 0118: im Kassenbuch das Kassenbuch-Konto, im Chip bis ledger-fb961 seine YNAB-Konto-Id.
-            let target = YnabAccountId (Guid.NewGuid())
+            // ADR 0118, ledger-fb961: der Chip trägt die Kassenbuch-Konto-Id, auch für ein BB-eigenes Ziel ohne YNAB-Id.
             let targetLedger = Shared.Domain.LedgerAccountId (Guid.NewGuid())
             let transfer =
-                { entryWith bar "Transfer : Tagesgeld" -100m None with
+                { entryWith bar "Transfer : Depot" -100m None with
                     TransferAccountId = Some targetLedger
                     PayeeBeforeTransfer = Some "Sparen" }
-            let defaults =
-                Ledger.QueryHandlers.bookingDefaultsOf today None None (Map [ targetLedger, target ]) [] [ transfer ]
+            let defaults = Ledger.QueryHandlers.bookingDefaultsOf today None None [] [ transfer ]
             Expect.equal
                 (defaults.Recent |> List.map (fun t -> t.Payee, t.Target))
-                [ "Sparen", Some (BookAsTransfer target) ]
-                "Zielkonto"
+                [ "Sparen", Some (BookAsTransfer targetLedger) ]
+                "Zielkonto als Kassenbuch-Konto"
 
         testCase "heute ist der Berliner Kalendertag, nicht der UTC-Tag" <| fun () ->
             initializeLedgerSchema ()
@@ -880,9 +943,9 @@ let recentPerAccountPureTests =
 
         testCase "ein leeres Memo wird keins" <| fun () ->
             let entry = { entryWith bar "Kiosk" -2m None with Memo = Some "   " }
-            Expect.equal (Ledger.QueryHandlers.bookingTemplateOf Map.empty entry |> Option.map (fun t -> t.Memo)) (Some None) "kein Memo"
+            Expect.equal (Ledger.QueryHandlers.bookingTemplateOf entry |> Option.map (fun t -> t.Memo)) (Some None) "kein Memo"
             let withMemo = { entryWith bar "Kiosk" -2m None with Memo = Some "Zeitung" }
-            Expect.equal (Ledger.QueryHandlers.bookingTemplateOf Map.empty withMemo |> Option.map (fun t -> t.Memo)) (Some (Some "Zeitung")) "Memo"
+            Expect.equal (Ledger.QueryHandlers.bookingTemplateOf withMemo |> Option.map (fun t -> t.Memo)) (Some (Some "Zeitung")) "Memo"
     ]
 
 [<Tests>]

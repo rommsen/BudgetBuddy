@@ -113,7 +113,7 @@ let pureTests =
             let bare = withoutCategory (entryOf 1)
             Expect.isFalse (reviewHasTarget bare) "ohne Ziel"
             Expect.isTrue (reviewHasTarget (entryOf 1)) "Kategorie"
-            Expect.isTrue (reviewHasTarget { bare with IsTransfer = true; TransferAccountId = Some Guid.Empty }) "Übertrag"
+            Expect.isTrue (reviewHasTarget { bare with IsTransfer = true; TransferAccountId = Some (LedgerAccountId Guid.Empty) }) "Übertrag"
             let split : TransactionSplit = { Amount = eur -5m; Memo = None; Target = Uncategorized }
             Expect.isTrue (reviewHasTarget { bare with Splits = [ split; split ] }) "Aufteilung"
 
@@ -282,7 +282,7 @@ let pureTests =
             Expect.equal (value (withoutCategory (entryOf 1))) Components.Ledger.View.ReviewMissing "ohne"
             let split : TransactionSplit = { Amount = eur -5m; Memo = None; Target = Uncategorized }
             Expect.equal (value { withoutCategory (entryOf 1) with Splits = [ split; split ] }) Components.Ledger.View.ReviewSplit "aufgeteilt"
-            match value { withoutCategory (entryOf 1) with IsTransfer = true; TransferAccountId = Some Guid.Empty } with
+            match value { withoutCategory (entryOf 1) with IsTransfer = true; TransferAccountId = Some (LedgerAccountId Guid.Empty) } with
             | Components.Ledger.View.ReviewCategoryNamed text -> Expect.stringStarts text "→ " "Übertrag"
             | other -> failtestf "Übertrag erwartet: %A" other
 
@@ -1269,7 +1269,7 @@ let lastLineTests =
 // Kategorie und Übertrag auf der Karte am Feld bestätigt (ledger-mf2bg)
 // ============================================
 
-let private tagesgeld = YnabAccountId (Guid.Parse "0195e800-0000-7000-8000-0000000000bb")
+let private tagesgeld = LedgerAccountId (Guid.Parse "0195e800-0000-7000-8000-0000000000bb")
 let private fieldNoteOf (model: Model) = model.Review |> Option.bind (fun r -> r.FieldNote)
 let private changed previous : CategoryChangeOutcome =
     { Previous = previous; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }

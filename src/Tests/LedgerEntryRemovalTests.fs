@@ -268,7 +268,7 @@ let refusalTests =
             let entryId = seedRemoved [ EntryDeletionObservedInYnab ]
             let category () = setEntryCategory at entryId None |> run |> Result.map ignore
             let transfer () =
-                setEntryTransfer at entryId (YnabAccountId (Guid.NewGuid())) |> run |> Result.map ignore
+                setEntryTransfer at entryId (LedgerAccountId (Guid.NewGuid())) |> run |> Result.map ignore
             for label, call in [ "Kategorie", category; "Übertrag", transfer ] do
                 Expect.equal (call ()) (Error "Die Buchung ist gelöscht") label
 

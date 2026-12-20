@@ -170,7 +170,7 @@ let private commands : (string * (EntryId -> Async<Result<unit, string>>)) list 
       // ledger-h5d2n: Split und Übertrag, die wartende Buchung geht vor.
       "setEntrySplits", fun id -> setEntrySplits at id [] |> ignoreOk
       "setEntrySplitsWithAmount", fun id -> setEntrySplitsWithAmount at id [] -40m |> ignoreOk
-      "setEntryTransfer", fun id -> setEntryTransfer at id (YnabAccountId (Guid.NewGuid())) |> ignoreOk
+      "setEntryTransfer", fun id -> setEntryTransfer at id (LedgerAccountId (Guid.NewGuid())) |> ignoreOk
       "setLenaFlag", fun id -> setLenaFlag at (Some "purple") id AssignLena |> ignoreOk
       "setEntryMemo", fun id -> setEntryMemo at id "neu" |> ignoreOk
       "setEntryAmount", fun id -> setEntryAmount at id -40m |> ignoreOk

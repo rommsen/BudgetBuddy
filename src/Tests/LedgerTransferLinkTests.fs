@@ -255,7 +255,7 @@ let private thirdAccount () : LedgerAccountId * YnabAccountId =
 
 /// Übertrag ohne YNAB-Ziel von der ING-Seite auf Comdirect.
 let private setTransfer (s: Scene) : CategoryChangeOutcome =
-    setEntryTransfer at s.Acting s.ComdirectYnab |> run |> unwrap
+    setEntryTransfer at s.Acting s.Comdirect |> run |> unwrap
 
 let private liveIn (account: LedgerAccountId) : Entry list =
     loadEntriesForAccount account |> run |> List.filter (fun e -> e.Removal.IsNone)
@@ -321,7 +321,7 @@ let handlerTests =
             let view = viewOf s.Other
             Expect.isTrue view.IsTransfer "Lesemodell: Übertrag"
             Expect.equal (view.Payee, view.Memo, view.CategoryId) (Some "Bargeld eingezahlt", Some "Eingang", None) "Lesemodell: Payee, Memo, keine Kategorie"
-            Expect.equal (view.TransferAccountId) (let (YnabAccountId g) = s.IngYnab in Some g) "Lesemodell: Gegenkonto"
+            Expect.equal (view.TransferAccountId) (Some s.Ing) "Lesemodell: Gegenkonto als Kassenbuch-Konto"
 
         testCase "ohne passende Buchung (5 Tage Abstand) legt BB wie bisher eine Gegenbuchung an" <| fun () ->
             let s = sceneWith true 5.0
@@ -350,11 +350,11 @@ let handlerTests =
                 let label = if otherIsImport then "Bankimporte" else "Erfassungen"
                 let s = sceneOf actingIsImport otherIsImport 1.0
                 setTransfer s |> ignore
-                let _, thirdYnab = thirdAccount ()
+                let third, _ = thirdAccount ()
                 for side in [ s.Acting; s.Other ] do
                     let before = eventTypesOf s.Acting, eventTypesOf s.Other
                     Expect.equal
-                        (setEntryTransfer at side thirdYnab |> run |> Result.map ignore)
+                        (setEntryTransfer at side third |> run |> Result.map ignore)
                         (Error linkedPairRetargetReason)
                         $"{label}: abgelehnt"
                     Expect.equal (eventTypesOf s.Acting, eventTypesOf s.Other) before $"{label}: kein Ereignis"
@@ -366,7 +366,7 @@ let handlerTests =
             let s = sceneOf false false 5.0
             setTransfer s |> ignore
             let counterpart = (entryOf s.Acting).TransferEntryId |> Option.get
-            let third, thirdYnab = thirdAccount ()
+            let third, _ = thirdAccount ()
             let fitting = newEntryId ()
             appendAndApply [
                 { EntryId = fitting; OccurredAt = at; Actor = UserInBb
@@ -376,7 +376,7 @@ let handlerTests =
                         Category = Some catBefore; Cleared = Cleared; Approved = true; ImportId = None } } ]
             |> run
             let before = eventTypesOf fitting
-            let outcome = setEntryTransfer at s.Acting thirdYnab |> run |> unwrap
+            let outcome = setEntryTransfer at s.Acting third |> run |> unwrap
             Expect.isNone outcome.OtherSideEntryId "nicht verbunden"
             Expect.equal (entryOf s.Acting).TransferEntryId (Some counterpart) "dieselbe andere Seite"
             Expect.equal (entryOf counterpart).AccountId third "die Gegenbuchung steht jetzt im neuen Zielkonto"
@@ -395,7 +395,7 @@ let handlerTests =
             |> run
             let before = eventTypesOf orphan, eventTypesOf s.Other
             Expect.equal
-                (setEntryTransfer at orphan s.ComdirectYnab |> run |> Result.map ignore)
+                (setEntryTransfer at orphan s.Comdirect |> run |> Result.map ignore)
                 (Error transferSetAccountUnknownText)
                 "abgelehnt"
             Expect.equal (eventTypesOf orphan, eventTypesOf s.Other) before "kein Ereignis"

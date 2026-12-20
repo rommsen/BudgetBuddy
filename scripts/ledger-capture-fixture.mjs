@@ -1,7 +1,7 @@
 // scripts/ledger-capture-fixture.mjs
 //
 // Gemockte Antworten für "Neue Buchung" im Kassenbuch (ledger-at63w): drei gespiegelte Konten (Bar,
-// Tagesgeld, das Import-Konto Girokonto), die Budget-Konten dazu, die Vorbelegung mit drei Zuletzt-Chips
+// Tagesgeld, das Import-Konto Girokonto), die Sicht „Übertragsziele“ dazu (ledger-fb961), die Vorbelegung mit drei Zuletzt-Chips
 // und die Antwort auf "Buchung anlegen". Rein synthetisch, nie die echte Datenbank. Genutzt vom
 // Flow-Test `ledger-capture.test.mjs` und von den Zuständen `kassenbuch-erfassen*` im Layout-Sweep.
 
@@ -66,16 +66,8 @@ export async function mockCapture(page, { catchAll = true } = {}) {
   await page.route("**/api/SyncApi/getBankConnectionStatus", (r) => json(r, "BankConnected"));
   await page.route("**/api/SyncApi/getCurrentSession", (r) => json(r, null));
   await page.route("**/api/SettingsApi/getLenaFlagSettings", (r) => json(r, { SavedColor: null, SuggestedColor: null }));
-  await page.route("**/api/LedgerApi/getBudgetAccounts", (r) =>
-    json(r, {
-      Ok: [
-        { Id: ynab(GIRO_Y), Name: "Girokonto", Balance: { Amount: 0, Currency: "EUR" }, OnBudget: true, Closed: false },
-        { Id: ynab(BAR_Y), Name: "Bar", Balance: { Amount: 0, Currency: "EUR" }, OnBudget: true, Closed: false },
-        { Id: ynab(TAGESGELD_Y), Name: "Tagesgeld ING", Balance: { Amount: 0, Currency: "EUR" }, OnBudget: true, Closed: false },
-      ],
-    })
-  );
-  // ledger-pjqs6: die Sicht „Übertragsziele“ des Split-Editors, mit Kassenbuch-Konto-Id.
+  // ledger-pjqs6, ledger-fb961: die Sicht „Übertragsziele“ mit Kassenbuch-Konto-Id, für Ziel und Konto-Auswahl von
+  // „Neue Buchung“ wie für den Split-Editor.
   await page.route("**/api/LedgerApi/getTransferTargets", (r) =>
     json(r, [
       { AccountId: { LedgerAccountId: GIRO }, Name: "Girokonto", Balance: { Amount: 0, Currency: "EUR" }, YnabAccountId: ynab(GIRO_Y) },

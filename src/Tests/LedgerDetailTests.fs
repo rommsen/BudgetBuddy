@@ -788,7 +788,7 @@ let private splitLines : TransactionSplit list =
 let private changeAnswers : (string * (Guid -> Msg)) list =
     [ "EntryCategorySet", fun id -> EntryCategorySet (id, Some (YnabCategoryId (Guid.Parse "0195d8c0-0000-7000-8000-000000000001")), Ok categoryOk)
       "EntryCategoryRestored", fun id -> EntryCategoryRestored (id, None, Ok categoryOk)
-      "EntryTransferSet", fun id -> EntryTransferSet (id, YnabAccountId (Guid.Parse "0195e8c0-0000-7000-8000-0000000000bb"), false, Ok categoryOk)
+      "EntryTransferSet", fun id -> EntryTransferSet (id, LedgerAccountId (Guid.Parse "0195e8c0-0000-7000-8000-0000000000bb"), false, Ok categoryOk)
       "LenaFlagSet", fun id -> LenaFlagSet (id, AssignLena, Ok flagOk)
       "FlagRestored", fun id -> FlagRestored (id, { Color = None; Name = None }, Ok flagOk)
       "ReviewMarkSet", fun id -> ReviewMarkSet (id, Reviewed, Ok okOutcome)

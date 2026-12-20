@@ -30,9 +30,10 @@ let private defaults : LedgerBookingDefaults =
 let private account id name ynab : LedgerAccountView =
     { Id = id; Name = name; Kind = LedgerBankAccount; OnBudget = true; YnabAccountId = Some ynab; Closed = false }
 
-let private budget : YnabAccount list =
-    [ for id, name in [ barY, "Bar"; tagesgeldY, "Tagesgeld ING"; giroY, "Girokonto" ] ->
-        { Id = id; Name = name; Balance = { Amount = 0m; Currency = "EUR" }; OnBudget = true; Closed = false } ]
+/// Die Sicht „Übertragsziele“ (ledger-fb961): Ziel und Konto-Auswahl von „Neue Buchung“, mit Kassenbuch-Konto-Id.
+let private budget : TransferTargetView list =
+    [ for id, ynab, name in [ bar, barY, "Bar"; tagesgeld, tagesgeldY, "Tagesgeld ING"; giro, giroY, "Girokonto" ] ->
+        { AccountId = LedgerAccountId id; Name = name; Balance = { Amount = 0m; Currency = "EUR" }; YnabAccountId = Some ynab } ]
 
 let private baseModel (filter: AccountFilter option) : Model =
     let model, _ = Components.Ledger.State.init ()
@@ -232,7 +233,7 @@ let recentPerAccountTests =
         // Betrag, aber anderem Ziel oder anderer Richtung bekamen denselben React-Key.
         testCase "Vorlagen mit gleichem Text, aber anderem Ziel oder anderer Richtung haben verschiedene Keys" <| fun () ->
             let a = barTemplate "Anastasia" None
-            let otherTarget = { a with Target = Some (BookAsTransfer (YnabAccountId (Guid.NewGuid()))) }
+            let otherTarget = { a with Target = Some (BookAsTransfer (LedgerAccountId (Guid.NewGuid()))) }
             let inflow = { a with IsOutflow = false }
             let keys = [ a; otherTarget; inflow ] |> List.map Components.Ledger.Capture.templateKey
             Expect.equal (List.distinct keys).Length 3 "drei Keys"
@@ -273,12 +274,12 @@ let fillTests =
         testCase "ein gewähltes Ziel überschreibt die Kategorie zum Payee nicht" <| fun () ->
             let model =
                 opened None
-                |> step (ChooseCaptureTarget (Some (BookAsTransfer barY)))
+                |> step (ChooseCaptureTarget (Some (BookAsTransfer (LedgerAccountId bar))))
                 |> step (SetCapturePayee "Tankstelle")
             let _, sent, _ = run CommitCapturePayee model
             Expect.isEmpty sent "keine Abfrage"
             let form = formOf (step (CapturePayeeCategoryLoaded ("Tankstelle", Ok (Some fuel))) model)
-            Expect.equal form.Target (Some (BookAsTransfer barY)) "Ziel bleibt"
+            Expect.equal form.Target (Some (BookAsTransfer (LedgerAccountId bar))) "Ziel bleibt"
 
         testCase "eine Antwort zu einem alten Payee wird verworfen" <| fun () ->
             let model = opened None |> step (SetCapturePayee "Bäckerei")
@@ -679,6 +680,29 @@ let accountListTests =
             | Components.Ledger.Capture.BookableAccounts accounts ->
                 Expect.equal (accounts |> List.map (fun a -> a.Id) |> Set.ofList) (Set.ofList [ bar; tagesgeld ]) "ohne Girokonto"
             | other -> failtest $"Konten erwartet: {other}"
+
+        // ledger-fb961: die Liste kommt aus Kontenliste und Sicht „Übertragsziele“ statt aus getBudgetAccounts. Sie zeigt
+        // dieselben Konten wie vorher: ein BB-eigenes Konto und ein Konto außerhalb des Budgets fehlen in der Sicht und
+        // damit auch hier (die BB-eigenen nimmt erst ledger-zhcmq auf).
+        testCase "ein BB-eigenes und ein Konto außerhalb des Budgets stehen nicht in der Liste" <| fun () ->
+            let depot, outside = Guid.NewGuid(), Guid.NewGuid()
+            let model = opened None
+            let withMore =
+                match model.Accounts with
+                | Success view ->
+                    { model with
+                        Accounts =
+                            Success
+                                { view with
+                                    Accounts =
+                                        view.Accounts
+                                        @ [ { account outside "Bausparvertrag" (YnabAccountId (Guid.NewGuid())) with OnBudget = false }
+                                            { Id = depot; Name = "Depot"; Kind = LedgerBankAccount; OnBudget = true; YnabAccountId = None; Closed = false } ] } }
+                | _ -> failtest "Konten erwartet"
+            match choice withMore with
+            | Components.Ledger.Capture.BookableAccounts accounts ->
+                Expect.equal (accounts |> List.map (fun a -> a.Id)) [ bar; tagesgeld ] "wie vorher: Bar und Tagesgeld"
+            | other -> failtest $"Konten erwartet: {other}"
     ]
 
 /// „Neue Buchung“ auf der Übersicht (ledger-s1weh): ab 1024 px ein Dialog in der Mitte, darunter das Sheet. Esc im
@@ -726,4 +750,32 @@ let overviewDialogTests =
         testCase "Esc während Buchung anlegen läuft lässt das Formular offen" <| fun () ->
             let model = opened (Some (OneAccount bar)) |> step (SetCaptureAmount "1") |> step SubmitCapture
             Expect.isSome (escape model).Capture "bleibt offen"
+    ]
+
+/// ledger-fb961: das Kassenbuch liest seine Übertragsziele nur noch aus der Sicht „Übertragsziele“, ein Feld für Detail,
+/// „Neue Buchung“ und Split-Editor. `getBudgetAccounts` bleibt für die Einstellungen (Karte „Konten“, ING-Kontenauswahl).
+[<Tests>]
+let transferTargetSourceTests =
+    let ledgerSources () =
+        let repoRoot = IO.Directory.GetParent(IO.Directory.GetParent(__SOURCE_DIRECTORY__).FullName).FullName
+        IO.Directory.GetFiles(IO.Path.Combine(repoRoot, "src", "Client", "Components", "Ledger"), "*.fs")
+        |> Array.map (fun path -> IO.Path.GetFileName path, IO.File.ReadAllText path)
+    testList "Kassenbuch: Übertragsziele aus einer Sicht (ledger-fb961)" [
+        testCase "getBudgetAccounts kommt im Kassenbuch nicht mehr vor" <| fun () ->
+            let sources = ledgerSources ()
+            Expect.isNonEmpty sources "Quellen gefunden"
+            let hits = sources |> Array.filter (fun (_, text) -> text.Contains "getBudgetAccounts") |> Array.map fst
+            Expect.isEmpty hits "kein Aufruf von getBudgetAccounts im Kassenbuch"
+
+        testCase "das Kassenbuch ruft getTransferTargets an genau einer Stelle" <| fun () ->
+            let count =
+                ledgerSources ()
+                |> Array.sumBy (fun (_, text) -> text.Split("Api.ledger.getTransferTargets").Length - 1)
+            Expect.equal count 1 "ein Aufruf"
+
+        testCase "geladene Übertragsziele lädt weder das Öffnen von „Neue Buchung“ noch ein zweites Laden neu" <| fun () ->
+            let _, sent, _ = run OpenCapture (baseModel None)
+            Expect.isFalse (sent |> List.contains RunLoadTransferTargets) "geladen: kein neuer Aufruf"
+            let _, sentEmpty, _ = run OpenCapture { baseModel None with TransferTargets = NotAsked }
+            Expect.contains sentEmpty RunLoadTransferTargets "nicht geladen: einmal laden"
     ]

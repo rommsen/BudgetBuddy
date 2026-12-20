@@ -16,7 +16,7 @@ open Components.Ledger.Types
 let private eur (amount: decimal) : Money = { Amount = amount; Currency = "EUR" }
 let private account = Guid.Parse "0195e8a0-0000-7000-8000-0000000001aa"
 let private otherAccount = Guid.Parse "0195e8a0-0000-7000-8000-0000000001bb"
-let private transferYnabAccount = Guid.Parse "0195e8a0-0000-7000-8000-0000000001cc"
+let private transferTarget = LedgerAccountId (Guid.Parse "0195e8a0-0000-7000-8000-0000000001cc")
 let private foodId = Guid.Parse "0195d8a0-0000-7000-8000-0000000001f1"
 let private homeId = Guid.Parse "0195d8a0-0000-7000-8000-0000000001f2"
 let private food : CategoryChoice = { CategoryId = YnabCategoryId foodId; CategoryName = "Lebensmittel" }
@@ -121,7 +121,7 @@ let private withHome (e: LedgerEntryView) : LedgerEntryView =
 let private asTransfer (e: LedgerEntryView) : LedgerEntryView =
     { e with
         IsTransfer = true
-        TransferAccountId = Some transferYnabAccount
+        TransferAccountId = Some transferTarget
         CategoryId = None
         CategoryName = None
         CategoryGroupName = None }
@@ -212,12 +212,12 @@ let private ways : Way list =
         Miss = Some categoryFood
         Hit = Some categoryHome }
       { Name = "Übertrag"
-        Answer = fun e -> EntryTransferSet (e.Id, YnabAccountId transferYnabAccount, false, Ok changedCategory)
+        Answer = fun e -> EntryTransferSet (e.Id, transferTarget, false, Ok changedCategory)
         After = asTransfer
         Miss = Some categoryFood
         Hit = None }
       { Name = "Übertrag Rückgängig"
-        Answer = fun e -> EntryTransferSet (e.Id, YnabAccountId transferYnabAccount, true, Ok changedCategory)
+        Answer = fun e -> EntryTransferSet (e.Id, transferTarget, true, Ok changedCategory)
         After = asTransfer
         Miss = Some categoryFood
         Hit = None }
@@ -602,7 +602,7 @@ let regressions =
 
         // Bug: die geladene Gegenbuchung bekam den Betrag, aber Summe und Filter gingen nicht mit.
         testCase "Gegenbuchung geladen: ihre Zeile geht in Summe und Filter mit, keine Summenabfrage" <| fun () ->
-            let transfer = { rowA with IsTransfer = true; TransferAccountId = Some transferYnabAccount }
+            let transfer = { rowA with IsTransfer = true; TransferAccountId = Some transferTarget }
             let counterpart = { rowB with Amount = eur 42.80m; IsTransfer = true }
             let outcome = { amountOutcome -42.80m -80m with CounterpartEntryId = Some rowB.Id }
             let model, sent =
@@ -614,7 +614,7 @@ let regressions =
             Expect.isFalse (sent |> List.contains RunRefreshTotals) "keine Summenabfrage"
 
         testCase "Gegenbuchung nicht geladen, im Umfang der Liste: Trefferzahl und Summe werden still neu geholt" <| fun () ->
-            let transfer = { rowA with IsTransfer = true; TransferAccountId = Some transferYnabAccount }
+            let transfer = { rowA with IsTransfer = true; TransferAccountId = Some transferTarget }
             let outcome = { amountOutcome -42.80m -80m with CounterpartEntryId = Some (Guid.NewGuid ()) }
             let model, sent = single transfer (AmountSet (rowA.Id, Ok outcome)) (fun m -> { m with Entries = Success [ transfer; rowB ] })
             Expect.contains sent RunRefreshTotals "Summenabfrage"
@@ -625,12 +625,13 @@ let regressions =
             Expect.equal (refreshed.TotalCount, refreshed.TotalAmount.Amount) (11, -600m) "Server-Summe"
 
         testCase "Gegenbuchung nicht geladen, auf einem anderen Konto als dem gewählten: keine Summenabfrage" <| fun () ->
-            let transfer = { rowA with IsTransfer = true; TransferAccountId = Some transferYnabAccount }
+            // ledger-fb961: das Übertragsziel ist das Kassenbuch-Konto der Gegenbuchung.
+            let transfer = { rowA with IsTransfer = true; TransferAccountId = Some (LedgerAccountId otherAccount) }
             let outcome = { amountOutcome -42.80m -80m with CounterpartEntryId = Some (Guid.NewGuid ()) }
             let accounts : LedgerAccountsView =
                 { Accounts =
                     [ { Id = account; Name = "Giro"; Kind = LedgerBankAccount; OnBudget = true; YnabAccountId = None; Closed = false }
-                      { Id = otherAccount; Name = "Tagesgeld"; Kind = LedgerBankAccount; OnBudget = true; YnabAccountId = Some (YnabAccountId transferYnabAccount); Closed = false } ]
+                      { Id = otherAccount; Name = "Tagesgeld"; Kind = LedgerBankAccount; OnBudget = true; YnabAccountId = None; Closed = false } ]
                   DefaultAccountId = None }
             let _, sent =
                 single transfer (AmountSet (rowA.Id, Ok outcome)) (fun m ->
@@ -681,7 +682,7 @@ let regressions =
         // Betrag an einem Übertrag mit nicht geladener Gegenbuchung verwarf der Client die Antwort, sobald eine andere
         // Zeile aus der Suche fiel; der Summenzeile fehlte der Anteil der Gegenbuchung bis „Neu laden“.
         testCase "Offene Summenabfrage, danach fällt eine Zeile aus der Suche: die Abfrage startet neu und gilt" <| fun () ->
-            let transfer = { rowA with IsTransfer = true; TransferAccountId = Some transferYnabAccount }
+            let transfer = { rowA with IsTransfer = true; TransferAccountId = Some transferTarget }
             let outcome = { amountOutcome -42.80m -80m with CounterpartEntryId = Some (Guid.NewGuid ()) }
             let changed, sent =
                 single transfer (AmountSet (rowA.Id, Ok outcome)) (fun m -> { m with Entries = Success [ transfer; rowB ]; Filters = (searchFor "brot").Filters })
@@ -729,7 +730,7 @@ let regressions =
         testCase "Übertrag bei Chip Ohne Kategorie und Sortierung nach Kategorie: ausgegraut und Leiste Neu laden" <| fun () ->
             let uncategorized = { rowA with CategoryId = None; CategoryName = None; CategoryGroupName = None }
             let model, _ =
-                single uncategorized (EntryTransferSet (rowA.Id, YnabAccountId transferYnabAccount, false, Ok changedCategory)) (fun m ->
+                single uncategorized (EntryTransferSet (rowA.Id, transferTarget, false, Ok changedCategory)) (fun m ->
                     { m with
                         Entries = Success [ uncategorized; rowB ]
                         Filters = { noFilters with WithoutCategory = true }

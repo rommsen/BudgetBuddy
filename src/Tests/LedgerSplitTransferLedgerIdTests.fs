@@ -370,7 +370,7 @@ let transferTargetsViewTests =
         testCase "dieselbe Reihenfolge wie getBudgetAccounts, nur offene gespiegelte Konten im Budget, mit Kassenbuch-Id" <| fun () ->
             let targets = Ledger.QueryHandlers.ReadModel.transferTargetsOf accounts positions balances
             let budget =
-                Ledger.QueryHandlers.ReadModel.budgetAccountsOf accounts positions balances |> openOnBudgetAccounts
+                Ledger.QueryHandlers.ReadModel.budgetAccountsOf accounts positions balances |> List.filter (fun a -> a.OnBudget)
             Expect.equal
                 (targets |> List.map (fun t -> t.YnabAccountId))
                 (budget |> List.map (fun a -> Some a.Id))

@@ -196,7 +196,6 @@ let init () : Model * Cmd<Msg> =
         SplitEditor = None
         QuickAddAccount = NotAsked
         TransferTargets = NotAsked
-        SplitTransferTargets = NotAsked
         Capture = None
         DiscardingCaptured = Set.empty
         DeletingEntries = Set.empty
@@ -856,7 +855,7 @@ let undoKindFor (entryId: Guid) (outcome: CategoryChangeOutcome) : ToastActionKi
 
 /// Trägt das Ergebnis von `setEntryTransfer` lokal ein (ledger-qvjvs): Übertrag auf das Konto,
 /// ohne Kategorie, Payee wie YNAB ihn nennt. Das Nachladen der Buchung bestätigt den Stand.
-let applyTransferResult (entryId: Guid) (YnabAccountId account) (outcome: CategoryChangeOutcome) (model: Model) : Model =
+let applyTransferResult (entryId: Guid) (account: LedgerAccountId) (outcome: CategoryChangeOutcome) (model: Model) : Model =
     let cleared =
         { model with
             CategoryRows = model.CategoryRows |> Map.remove entryId
@@ -962,12 +961,9 @@ let private applyAmountResult (entryId: Guid) (outcome: AmountOutcome) (model: M
         let counterpartInScope () =
             match cleared.SelectedFilter with
             | Some (OneAccount id) ->
-                let ledgerAccount =
-                    match entry |> Option.bind (fun e -> e.TransferAccountId), cleared.Accounts with
-                    | Some ynabId, Success view ->
-                        view.Accounts |> List.tryFind (fun a -> a.YnabAccountId = Some (YnabAccountId ynabId))
-                    | _ -> None
-                ledgerAccount |> Option.forall (fun a -> a.Id = id)
+                entry
+                |> Option.bind (fun e -> e.TransferAccountId)
+                |> Option.forall (fun (LedgerAccountId target) -> target = id)
             | _ -> true
         let refresh = if not loaded.Loaded && counterpartInScope () then Cmd.ofMsg RunRefreshTotals else Cmd.none
         loaded.Changed, refresh
@@ -1259,15 +1255,15 @@ let private restoredReport
 
 /// Der Name eines Übertrag-Ziels einer Split-Zeile aus der Sicht „Übertragsziele“ (ledger-pjqs6).
 let private splitTargetNameOf (model: Model) (id: LedgerAccountId) : string option =
-    match model.SplitTransferTargets with
+    match model.TransferTargets with
     | Success targets -> targets |> List.tryFind (fun t -> t.AccountId = id) |> Option.map (fun t -> t.Name)
     | _ -> None
 
-/// Lädt die Sicht „Übertragsziele“ für den Split-Editor, wenn sie weder da ist noch lädt.
-let private loadSplitTransferTargets (model: Model) : Cmd<Msg> =
-    match model.SplitTransferTargets with
+/// Lädt die Sicht „Übertragsziele“ (Detail, „Neue Buchung“, Split-Editor), wenn sie weder da ist noch lädt.
+let private loadTransferTargets (model: Model) : Cmd<Msg> =
+    match model.TransferTargets with
     | Success _ | Loading -> Cmd.none
-    | _ -> Cmd.ofMsg RunLoadSplitTransferTargets
+    | _ -> Cmd.ofMsg RunLoadTransferTargets
 
 /// Die Auswahl als Stapel-Auftrag an den Server (ledger-nhwrt). `Picked`: die Ids der
 /// gewählten Zeilen. `AllExcept`: der ganze Treffer als Seitenanfrage (derselbe Filter wie
@@ -1496,11 +1492,11 @@ let captureFilterAccount (model: Model) : Guid option =
     | Some (OneAccount id) -> Some id
     | _ -> None
 
-/// Die Konten, auf denen das Formular erfasst: gespiegelte, offene Budget-Konten ohne das
-/// Import-Konto. Leer, solange Konten oder Budget-Konten fehlen.
+/// Die Konten, auf denen das Formular erfasst: die Konten der Sicht „Übertragsziele“ ohne das Import-Konto
+/// (`bookingAccounts`, ledger-fb961). Leer, solange Konten oder Sicht fehlen.
 let captureAccounts (model: Model) (defaults: LedgerBookingDefaults) : LedgerAccountView list =
     match model.Accounts, model.TransferTargets with
-    | Success view, Success budget -> bookingAccounts view.Accounts budget defaults.ImportAccountId
+    | Success view, Success targets -> bookingAccounts view.Accounts targets defaults.ImportAccountId
     | _ -> []
 
 /// Was die Konto-Auswahl zeigt (ledger-vf6z5). Ein Ladefehler geht vor dem Laden, damit die Liste nicht "lädt",
@@ -1714,10 +1710,7 @@ let private openCapture (filterAccount: Guid option) (model: Model) : Model * Cm
     match model.Capture with
     | Some _ -> model, Cmd.none, NoOp
     | None ->
-        let loadTargets =
-            match model.TransferTargets with
-            | Success _ | Loading -> Cmd.none
-            | _ -> Cmd.ofMsg RunLoadTransferTargets
+        let loadTargets = loadTransferTargets model
         { closeDetail model with
             Capture = Some { Capture.opening with FilterAccount = filterAccount }
             CategoryPickerFor = None
@@ -2964,11 +2957,8 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 | Some payee when not (String.IsNullOrWhiteSpace payee) ->
                     Cmd.ofMsg (RunLoadCategorySuggestions (entryId, payee, current))
                 | _ -> Cmd.none
-            // Die Konten des Budgets für den Abschnitt "Übertrag auf Konto" (ledger-qvjvs).
-            let loadTargets =
-                match model.TransferTargets with
-                | Success _ | Loading -> Cmd.none
-                | _ -> Cmd.ofMsg RunLoadTransferTargets
+            // Die Sicht „Übertragsziele“ für den Abschnitt "Übertrag auf Konto" (ledger-qvjvs, ledger-fb961).
+            let loadTargets = loadTransferTargets model
             { model with CategoryPickerFor = Some entryId; CategorySuggestions = []; CategoryCard = None },
             // Der Aufruf je Öffnung lädt die Kategorien nur bei Stand über zwei Minuten nach
             // (ledger-kwwxz) und holt die Vorschläge zum Payee.
@@ -3141,8 +3131,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
 
     | EntryTransferSet (entryId, account, undo, Ok outcome) ->
         let model' = applyTransferResult entryId account outcome model
-        let (YnabAccountId accountGuid) = account
-        let name = transferAccountName model accountGuid
+        let name = transferAccountName model account
         let failed = match outcome.WriteBack with CategorySendFailed reason -> Some reason | _ -> None
         let refresh = if outcome.Change = CategoryChanged then Cmd.ofMsg (RunRefreshEntry entryId) else Cmd.none
         let model', cmd = refreshOtherSide outcome (model', Cmd.batch [ refresh; afterEntryChange entryId model' ])
@@ -3543,7 +3532,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 | AmountSaveUnchanged -> { model with AmountEdit = None }, Cmd.none, NoOp
                 | AmountSaveOpensSplitEditor newAmount ->
                     // Erst das Speichern einer gültigen Aufteilung schickt etwas (ADR 0092 Punkt 3).
-                    let loadTargets = loadSplitTransferTargets model
+                    let loadTargets = loadTransferTargets model
                     { model with
                         AmountEdit = None
                         SplitEditor = Some (SplitEditor.startStateWithAmount entry newAmount)
@@ -3887,7 +3876,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                           && entry.Removal.IsNone
                           && (SplitEditor.lockReasonFor entry).IsNone
                           && not (rowBusy CategoryLock model entryId) ->
-            let loadTargets = loadSplitTransferTargets model
+            let loadTargets = loadTransferTargets model
             { model with
                 SplitEditor = Some (SplitEditor.startState entry)
                 CategoryPickerFor = None
@@ -4215,29 +4204,16 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | RunLoadTransferTargets ->
         { model with TransferTargets = Loading },
         Cmd.OfAsync.either
-            (Retry.reading Api.ledger.getBudgetAccounts)
+            (Retry.reading Api.ledger.getTransferTargets)
             ()
-            (fun result -> TransferTargetsLoaded result)
+            (fun targets -> TransferTargetsLoaded (Ok targets))
             (fun ex -> TransferTargetsLoaded (Error ex.Message)),
         NoOp
 
-    | TransferTargetsLoaded (Ok accounts) ->
-        withCaptureDefaultAccount { model with TransferTargets = Success accounts }, Cmd.none, NoOp
+    | TransferTargetsLoaded (Ok targets) ->
+        withCaptureDefaultAccount { model with TransferTargets = Success targets }, Cmd.none, NoOp
     | TransferTargetsLoaded (Error message) ->
         { model with TransferTargets = RemoteData.lateFailure message model.TransferTargets }, Cmd.none, NoOp
-
-    | RunLoadSplitTransferTargets ->
-        { model with SplitTransferTargets = Loading },
-        Cmd.OfAsync.either
-            (Retry.reading Api.ledger.getTransferTargets)
-            ()
-            (fun targets -> SplitTransferTargetsLoaded (Ok targets))
-            (fun ex -> SplitTransferTargetsLoaded (Error ex.Message)),
-        NoOp
-
-    | SplitTransferTargetsLoaded (Ok targets) -> { model with SplitTransferTargets = Success targets }, Cmd.none, NoOp
-    | SplitTransferTargetsLoaded (Error message) ->
-        { model with SplitTransferTargets = RemoteData.lateFailure message model.SplitTransferTargets }, Cmd.none, NoOp
 
     | AddSplitLine -> editSplit SplitEditor.addLine model, Cmd.none, NoOp
     | RemoveSplitLine index -> editSplit (SplitEditor.removeLine index) model, Cmd.none, NoOp
