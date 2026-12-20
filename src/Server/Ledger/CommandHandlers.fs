@@ -2566,3 +2566,74 @@ let saveLenaFlagColor (color: string option) : Async<Result<unit, string>> =
 /// alten. Aufrufer ist der Abruf (`Server.BankImport.fetchAndBook`).
 let recordBankBalance (accountId: LedgerAccountId) (balance: BankBalance) : Async<unit> =
     Ledger.Persistence.saveBankBalance accountId balance
+
+// ============================================
+// Depot einrichten und Papier einordnen (ADR 0117 Punkt 2, Nachträge 2026-12-19 und 2026-12-20, ledger-zjh7n)
+// ============================================
+// Zustand ohne Ereignis (ADR 0083): Depot, Konten (Saldo 0, keine Buchung), Zuordnung und Marke „neu“. Unter der
+// Schreib-Sperre, damit zwei Befehle nicht denselben Kontonamen oder dieselbe Depotnummer zugleich vergeben.
+
+let depotUnknownText = "Das Depot ist nicht bekannt."
+
+/// „Depot einrichten“: legt Depot und Auffangkonto (BB-eigenes Wertpapierkonto außerhalb des Budgets, Name des Depots)
+/// an, ohne Buchung. Abgelehnt mit allen Fehlern: leere Depotnummer oder leerer Name, dieselbe Depotnummer derselben
+/// Bank ein zweites Mal, Name unter den Konten vergeben. Ohne Aufrufer in der Produktion bis banking-import-h6qw5.
+let setUpDepot (request: Ledger.Depot.DepotSetUpRequest) : Async<Result<Ledger.Depot.Depot, string list>> =
+    match Server.Validation.validateDepotSetUp request with
+    | Error errors -> async { return Error errors }
+    | Ok valid ->
+        WriteGuard.exclusive (
+            async {
+                let! depots = Ledger.Persistence.loadDepots ()
+                let! accounts = Ledger.Persistence.loadAccounts ()
+                let decision =
+                    Ledger.Depot.setUpDepot depots accounts (Ledger.Depot.DepotId (Guid.CreateVersion7())) (newLedgerAccountId ()) valid
+                match decision with
+                | Error errors -> return Error errors
+                | Ok (depot, catchAll) ->
+                    do! Ledger.Persistence.saveDepotSetUp depot catchAll
+                    return Ok depot
+            }
+        )
+
+/// Papiere aus dem Depotabruf einordnen, soweit das Depot sie nicht kennt: jedes unbekannte kommt ins Auffangkonto mit
+/// der Marke „neu“, ein bekanntes bleibt, wo es ist. Liefert die neuen Zuordnungen. Ohne Aufrufer in der Produktion bis
+/// banking-import-rrvwj.
+let recordDepotSecurities
+    (depotId: Ledger.Depot.DepotId)
+    (received: Ledger.Depot.ReceivedSecurity list)
+    : Async<Result<Ledger.Depot.SecurityAssignment list, string>> =
+    WriteGuard.exclusive (
+        async {
+            match! Ledger.Persistence.loadDepotState depotId with
+            | None -> return Error depotUnknownText
+            | Some state ->
+                let added = Ledger.Depot.assignUnknownSecurities state received
+                if not added.IsEmpty then do! Ledger.Persistence.saveSecurityAssignments depotId None added
+                return Ok added
+        }
+    )
+
+/// „Papier einordnen“ für ein Papier mit der Marke „neu“: „Vermögen“ nimmt die Marke weg, „Neues Konto“ legt ein
+/// Budget-Konto (BB-eigenes Wertpapierkonto im Budget) an und ordnet ihm das Papier zu, ohne Buchung. Abgelehnt mit
+/// allen Fehlern: ungültige ISIN, leerer Name, unbekanntes Depot, Papier unbekannt oder schon eingeordnet, Name
+/// vergeben. Ohne Aufrufer in der Produktion bis ledger-qj7tk.
+let classifySecurity
+    (request: Ledger.Depot.SecurityClassificationRequest)
+    : Async<Result<Ledger.Depot.SecurityClassification, string list>> =
+    match Server.Validation.validateSecurityClassification request with
+    | Error errors -> async { return Error errors }
+    | Ok valid ->
+        WriteGuard.exclusive (
+            async {
+                match! Ledger.Persistence.loadDepotState valid.DepotId with
+                | None -> return Error [ depotUnknownText ]
+                | Some state ->
+                    let! accounts = Ledger.Persistence.loadAccounts ()
+                    match Ledger.Depot.classifySecurity state accounts (newLedgerAccountId ()) valid.Isin valid.Choice with
+                    | Error errors -> return Error errors
+                    | Ok outcome ->
+                        do! Ledger.Persistence.saveSecurityAssignments valid.DepotId outcome.OpenedAccount [ outcome.Assignment ]
+                        return Ok outcome
+            }
+        )

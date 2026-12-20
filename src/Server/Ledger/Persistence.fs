@@ -1089,6 +1089,24 @@ let internal createLedgerSchemaOn (conn: SqliteConnection) =
             currency TEXT NOT NULL,
             observed_at TEXT NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS ledger_depots (
+            id TEXT PRIMARY KEY,
+            bank TEXT NOT NULL,
+            depot_number TEXT NOT NULL,
+            name TEXT NOT NULL,
+            catch_all_account_id TEXT NOT NULL,
+            UNIQUE (bank, depot_number)
+        );
+
+        CREATE TABLE IF NOT EXISTS ledger_depot_securities (
+            depot_id TEXT NOT NULL,
+            isin TEXT NOT NULL,
+            account_id TEXT NOT NULL,
+            security_name TEXT NOT NULL,
+            is_new INTEGER NOT NULL,
+            PRIMARY KEY (depot_id, isin)
+        );
     """,
             conn
         )
@@ -3761,4 +3779,141 @@ let loadBankComparisonInputs () : Async<BankComparisonInput list> =
                   FromBankImport = r.from_bank_import = 1L
                   Cleared = clearedFromText r.cleared } : BankComparisonInput)
             |> Seq.toList
+    }
+
+// ============================================
+// Depot und Zuordnung der Papiere (ADR 0117 Punkt 2, ledger-zjh7n)
+// ============================================
+// Zustand ohne Ereignis (ADR 0083): `ledger_depots` je Depot mit seinem Auffangkonto, `ledger_depot_securities` je
+// Depot und ISIN das Konto des Papiers und die Marke „neu“. Die Konten selbst stehen in `ledger_accounts`.
+
+[<CLIMutable>]
+type private DepotRow = {
+    id: string
+    bank: string
+    depot_number: string
+    name: string
+    catch_all_account_id: string
+}
+
+[<CLIMutable>]
+type private DepotSecurityRow = {
+    isin: string
+    account_id: string
+    security_name: string
+    is_new: int64
+}
+
+let private rowToDepot (row: DepotRow) : Ledger.Depot.Depot =
+    { Id = Ledger.Depot.DepotId (Guid.Parse row.id)
+      Bank = Ledger.Depot.depotBankFromText row.bank
+      DepotNumber = row.depot_number
+      Name = row.name
+      CatchAllAccountId = LedgerAccountId (Guid.Parse row.catch_all_account_id) }
+
+let private rowToSecurityAssignment (row: DepotSecurityRow) : Ledger.Depot.SecurityAssignment =
+    { Isin = row.isin
+      AccountId = LedgerAccountId (Guid.Parse row.account_id)
+      SecurityName = row.security_name
+      IsNew = row.is_new = 1L }
+
+let private insertAccountOn (conn: SqliteConnection) (tx: SqliteTransaction) (account: LedgerAccount) =
+    let (LedgerAccountId id) = account.Id
+    conn.Execute(
+        """INSERT INTO ledger_accounts (id, name, kind, link_kind, ynab_account_id, closed, on_budget)
+           VALUES (@id, @name, @kind, 'BbOwned', NULL, @closed, @on_budget)""",
+        {| id = id.ToString()
+           name = account.Name
+           kind = accountKindToText account.Kind
+           closed = (if account.Closed then 1 else 0)
+           on_budget = budgetAxisToInt account.BudgetAxis |},
+        tx
+    )
+    |> ignore
+
+/// Alle Depots.
+let loadDepots () : Async<Ledger.Depot.Depot list> =
+    async {
+        use conn = Core.getConnection ()
+        let! rows =
+            conn.QueryAsync<DepotRow>("SELECT id, bank, depot_number, name, catch_all_account_id FROM ledger_depots ORDER BY name")
+            |> Async.AwaitTask
+        return rows |> Seq.map rowToDepot |> Seq.toList
+    }
+
+/// Ein Depot mit allen Zuordnungen seiner Papiere, `None` für ein unbekanntes Depot.
+let loadDepotState (Ledger.Depot.DepotId depotId) : Async<Ledger.Depot.DepotState option> =
+    async {
+        use conn = Core.getConnection ()
+        let! depot =
+            conn.QueryFirstOrDefaultAsync<DepotRow>(
+                "SELECT id, bank, depot_number, name, catch_all_account_id FROM ledger_depots WHERE id = @id",
+                {| id = depotId.ToString() |}
+            )
+            |> Async.AwaitTask
+        if isNull (box depot) then
+            return None
+        else
+            let! rows =
+                conn.QueryAsync<DepotSecurityRow>(
+                    """SELECT isin, account_id, security_name, is_new FROM ledger_depot_securities
+                       WHERE depot_id = @id ORDER BY isin""",
+                    {| id = depotId.ToString() |}
+                )
+                |> Async.AwaitTask
+            return Some ({ Depot = rowToDepot depot; Assignments = rows |> Seq.map rowToSecurityAssignment |> Seq.toList } : Ledger.Depot.DepotState)
+    }
+
+/// Schreibt ein neues Depot und sein Auffangkonto in einer Transaktion.
+let saveDepotSetUp (depot: Ledger.Depot.Depot) (catchAllAccount: LedgerAccount) : Async<unit> =
+    async {
+        let (Ledger.Depot.DepotId depotId) = depot.Id
+        let (LedgerAccountId catchAllId) = depot.CatchAllAccountId
+        use conn = Core.getConnection ()
+        conn.Open()
+        use tx = conn.BeginTransaction()
+        insertAccountOn conn tx catchAllAccount
+        conn.Execute(
+            """INSERT INTO ledger_depots (id, bank, depot_number, name, catch_all_account_id)
+               VALUES (@id, @bank, @depot_number, @name, @catch_all_account_id)""",
+            {| id = depotId.ToString()
+               bank = Ledger.Depot.depotBankToText depot.Bank
+               depot_number = depot.DepotNumber
+               name = depot.Name
+               catch_all_account_id = catchAllId.ToString() |},
+            tx
+        )
+        |> ignore
+        tx.Commit()
+    }
+
+/// Schreibt Zuordnungen eines Depots: neue Papiere legt sie an, ein bekanntes überschreibt Konto und Marke. Ein
+/// angelegtes Konto (`openedAccount`, aus „Neues Konto“) entsteht in derselben Transaktion.
+let saveSecurityAssignments
+    (Ledger.Depot.DepotId depotId)
+    (openedAccount: LedgerAccount option)
+    (assignments: Ledger.Depot.SecurityAssignment list)
+    : Async<unit> =
+    async {
+        use conn = Core.getConnection ()
+        conn.Open()
+        use tx = conn.BeginTransaction()
+        openedAccount |> Option.iter (insertAccountOn conn tx)
+        for a in assignments do
+            let (LedgerAccountId accountId) = a.AccountId
+            conn.Execute(
+                """INSERT INTO ledger_depot_securities (depot_id, isin, account_id, security_name, is_new)
+                   VALUES (@depot_id, @isin, @account_id, @security_name, @is_new)
+                   ON CONFLICT(depot_id, isin) DO UPDATE SET
+                       account_id = excluded.account_id,
+                       is_new = excluded.is_new""",
+                {| depot_id = depotId.ToString()
+                   isin = a.Isin
+                   account_id = accountId.ToString()
+                   security_name = a.SecurityName
+                   is_new = (if a.IsNew then 1 else 0) |},
+                tx
+            )
+            |> ignore
+        tx.Commit()
     }
