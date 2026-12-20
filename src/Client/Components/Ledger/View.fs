@@ -4391,12 +4391,8 @@ let captureTargetLabel (model: Model) (target: LedgerBookingTarget option) : str
         |> Option.map (fun c -> c.Name)
         |> Option.orElse (Some "Kategorie")
     | Some (BookAsTransfer account) ->
-        let name =
-            model.TransferTargets
-            |> RemoteData.toOption
-            |> Option.bind (List.tryFind (fun t -> t.AccountId = account))
-            |> Option.map (fun t -> t.Name)
-            |> Option.defaultValue "Konto"
+        // Dieselbe Namensregel wie im Detail: auch ein Ziel außerhalb der Sicht „Übertragsziele“ trägt seinen Namen.
+        let name = transferAccountName model account |> Option.defaultValue "Konto"
         Some $"Übertrag → {name}"
     | None -> None
 
