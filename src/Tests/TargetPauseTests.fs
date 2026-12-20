@@ -292,12 +292,12 @@ let private flowTests =
         testCase "Eine Pause zwischen Vorschau und Übernehmen ergibt PreviewChanged, die neue Vorschau überspringt K" <| fun () ->
             let f, k = fakeWith ()
             let shown =
-                match previewIn liveLedgerActivityPort global.Persistence.getConnection f.Destination now current current |> run with
+                match previewIn liveLedgerActivityPort global.Persistence.getConnection f.Destination current |> run with
                 | Ok p -> p
                 | Error e -> failtest $"{e}"
             Expect.equal (shown.Lines |> List.map (fun l -> l.CategoryId)) [ k ] "K in den Zeilen"
             pauseOk f current k PauseTarget |> ignore
-            match applyIn liveLedgerActivityPort global.Persistence.getConnection f.Destination now current current shown |> run with
+            match applyIn liveLedgerActivityPort global.Persistence.getConnection f.Destination now current shown |> run with
             | Ok (PreviewChanged fresh) ->
                 Expect.isEmpty fresh.Lines "nichts anzuwenden"
                 Expect.equal (fresh.Skipped |> List.map (fun l -> l.CategoryId)) [ k ] "K übersprungen"
@@ -309,13 +309,13 @@ let private flowTests =
             let a, b = Guid.NewGuid(), Guid.NewGuid()
             let f = FakeMonth([ a, "Essen", 50m, true, false; b, "Kleidung", 50m, true, false ])
             let shown =
-                match previewIn liveLedgerActivityPort global.Persistence.getConnection f.Destination now current current |> run with
+                match previewIn liveLedgerActivityPort global.Persistence.getConnection f.Destination current |> run with
                 | Ok p -> p
                 | Error e -> failtest $"{e}"
             Expect.equal (shown.Lines |> List.map (fun l -> l.CategoryId) |> Set.ofList) (Set.ofList [ a; b ]) "A und B in den Zeilen"
             pauseOk f current b PauseTarget |> ignore
             let onlyA = previewWithLines shown (shown.Lines |> List.filter (fun l -> l.CategoryId = a))
-            match applyIn liveLedgerActivityPort global.Persistence.getConnection f.Destination now current current onlyA |> run with
+            match applyIn liveLedgerActivityPort global.Persistence.getConnection f.Destination now current onlyA |> run with
             | Ok (Applied report) ->
                 Expect.equal (report.Lines |> List.map (fun l -> l.CategoryId, l.Outcome)) [ a, Written ] "nur A geschrieben"
             | other -> failtest $"Applied erwartet: {other}"

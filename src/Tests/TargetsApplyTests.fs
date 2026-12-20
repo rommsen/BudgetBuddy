@@ -311,10 +311,10 @@ let private now = DateTime(2026, 10, 26, 9, 0, 0, DateTimeKind.Utc)
 let private run x = Async.RunSynchronously x
 
 let private previewIn' (f: FakeMonth) =
-    previewIn liveLedgerActivityPort global.Persistence.getConnection f.Destination now (Server.Budgeting.Domain.monthKeyOf now) monthKey
+    previewIn liveLedgerActivityPort global.Persistence.getConnection f.Destination monthKey
 
 let private applyIn' (f: FakeMonth) (shown: TargetPreview) =
-    applyIn liveLedgerActivityPort global.Persistence.getConnection f.Destination now (Server.Budgeting.Domain.monthKeyOf now) monthKey shown
+    applyIn liveLedgerActivityPort global.Persistence.getConnection f.Destination now monthKey shown
 
 let private previewOf (f: FakeMonth) =
     match run (previewIn' f) with
@@ -385,7 +385,7 @@ let private flowTests =
             let shown = previewOf f
             // Roman hat A inzwischen auf einem anderen Gerät selbst zugewiesen.
             let line : Budgeting.Persistence.PlannedLine = { CategoryId = a; CategoryName = "Essen"; OldAssigned = 0L; NewAssigned = 10000L }
-            Budgeting.Persistence.recordDecision None now monthKey MoneyAssigned [ line ] [] [] |> run |> ignore
+            Budgeting.Persistence.recordDecision None now monthKey MoneyAssigned [ line ] [] |> run |> ignore
             match run (applyIn' f shown) with
             | Ok (PreviewChanged fresh) ->
                 Expect.equal (fresh.Lines.Head.OldAssigned) (eur 10000L) "die frische Vorschau kennt den neuen Stand"
@@ -519,7 +519,7 @@ let private lastMonthTests =
             body ())
     let today = DateOnly(2026, 11, 1)
     let previewVia (f: FakeMonth) key =
-        Server.Api.previewTargetsWith f.Destination today now key |> run
+        Server.Api.previewTargetsWith f.Destination today key |> run
     let applyVia (f: FakeMonth) key shown =
         Server.Api.applyTargetsWith f.Destination today now key shown |> run
     testList "Targets anwenden in vergangenen Monaten (ADR 0074)" [
@@ -674,7 +674,7 @@ let private commandTests =
                 { CategoryId = a; CategoryName = "Essen"; OldAssigned = 0L; NewAssigned = 10000L }
             // Die Vorschau vor dem Zuweisen, sie zeigt den Stand davor.
             let shown = { previewOf f with CommandId = Some x }
-            Budgeting.Persistence.recordDecision (Some x) now monthKey MoneyAssigned [ line ] [] [] |> run |> ignore
+            Budgeting.Persistence.recordDecision (Some x) now monthKey MoneyAssigned [ line ] [] |> run |> ignore
             let ids = [ a; b; c; d; e ]
             let events = BudgetEventsFixture.eventsMentioning ids
             f.Reads <- 0
@@ -693,7 +693,7 @@ let private commandTests =
             // Während des Lesens hält ein zweiter Weg dieselbe Id fest, wie es das Netz der Transaktion abfängt.
             f.OnRead <- fun () ->
                 f.OnRead <- ignore
-                Budgeting.Persistence.recordDecision (Some x) now monthKey TargetsApplied [ line ] [] [] |> run |> ignore
+                Budgeting.Persistence.recordDecision (Some x) now monthKey TargetsApplied [ line ] [] |> run |> ignore
             let report = applyOk f shown
             Expect.equal (report.Lines |> List.map (fun l -> l.CategoryId, l.NewAssigned)) [ elsewhere, eur 50000L ] "die festgehaltene Entscheidung"
             Expect.isNone report.ActualToBeBudgeted "Zu verteilen nicht neu gelesen"

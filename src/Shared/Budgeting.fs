@@ -165,11 +165,10 @@ type BudgetGroup = {
     Categories: BudgetCategory list
 }
 
-/// Wo eine überzogene Kategorie steht (budgeting-hv4t8): in der Liste der Seite (`BudgetMonth.Groups`), in YNAB
-/// ausgeblendet oder gelöscht. Ausgeblendete und gelöschte fehlen in `Groups`.
+/// Wo eine überzogene Kategorie steht (budgeting-hv4t8): in der Liste der Seite (`BudgetMonth.Groups`) oder gelöscht.
+/// Gelöschte fehlen in `Groups`. „In YNAB ausgeblendet“ gibt es seit budgeting-tehy1 nicht mehr.
 type OverspentPlace =
     | OverspentListed
-    | OverspentHidden
     | OverspentDeleted
 
 /// Eine Kategorie mit Verfügbar unter 0 in BBs Kette (budgeting-hv4t8). `Amount` ist negativ.

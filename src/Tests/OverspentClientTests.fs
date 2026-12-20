@@ -151,17 +151,15 @@ let private explanationTests =
                     "Ursachen des Vormonats"
             | other -> failtest $"zwei Abschnitte erwartet: {other}"
 
-        testCase "Ursachen: ohne Kategorie, Liste in Listenfolge, ausgeblendet, gelöscht, mit Ziel" <| fun () ->
-            let hidden = { Id = Guid.NewGuid(); Name = "Alter Vertrag"; Amount = eur -7m; Place = OverspentHidden }
+        testCase "Ursachen: ohne Kategorie, Liste in Listenfolge, gelöscht, mit Ziel" <| fun () ->
             let deleted = { Id = Guid.NewGuid(); Name = "Weg"; Amount = eur -1m; Place = OverspentDeleted }
             // Die Teile nennen die Kategorien der Liste in anderer Folge: im gezeigten Monat gilt `Groups`.
-            let month = { decemberBoth with MonthOverspentParts = Some (partsOf -152.91m 1 [ deleted; listedPart pocket; hidden; listedPart food ]) }
+            let month = { decemberBoth with MonthOverspentParts = Some (partsOf -152.91m 1 [ deleted; listedPart pocket; listedPart food ]) }
             Expect.equal
                 (causes month december true month.MonthOverspentParts |> List.map (fun c -> c.Name, c.Meta, c.Amount, c.Target))
                 [ "Ohne Kategorie", "1 Buchung · im Kassenbuch Kategorie setzen", eur -152.91m, UncategorizedInLedger december
                   "Essen auswärts", "überzogen · Geld hineinlegen", eur -58m, CategoryInMonth (food.Id, december)
                   "Taschengeld", "überzogen · Geld hineinlegen", eur -5m, CategoryInMonth (pocket.Id, december)
-                  "Alter Vertrag", "ausgeblendet · in Kategorien verwalten", eur -7m, HiddenCategory
                   "Weg", "gelöscht", eur -1m, DeletedCategory ]
                 "Folge und Texte"
 
@@ -194,11 +192,11 @@ let private coverTests =
         testCase "Zu wenig Zu verteilen: kein decken, kein Teildecken" <| fun () ->
             Expect.isNone (coverPlan { decemberBoth with ToBeBudgeted = eur 62.99m }) "62,99 € reichen nicht"
 
-        testCase "Nur ausgeblendete überzogen oder keine Kategorie überzogen: kein decken" <| fun () ->
-            let onlyHidden =
+        testCase "Nur gelöschte überzogen oder keine Kategorie überzogen: kein decken" <| fun () ->
+            let onlyDeleted =
                 { monthWith december 100m (Some -7m) (Some 0m) [ clothes ] with
-                    MonthOverspentParts = Some (partsOf 0m 0 [ { Id = Guid.NewGuid(); Name = "Alter Vertrag"; Amount = eur -7m; Place = OverspentHidden } ]) }
-            Expect.isNone (coverPlan onlyHidden) "nur ausgeblendete"
+                    MonthOverspentParts = Some (partsOf 0m 0 [ { Id = Guid.NewGuid(); Name = "Alter Vertrag"; Amount = eur -7m; Place = OverspentDeleted } ]) }
+            Expect.isNone (coverPlan onlyDeleted) "nur gelöschte"
             let onlyUncategorized = { monthWith december 500m (Some -152.91m) (Some 0m) [ clothes ] with MonthOverspentParts = Some (partsOf -152.91m 1 []) }
             Expect.isNone (coverPlan onlyUncategorized) "keine Kategorie überzogen"
     ]
@@ -333,12 +331,12 @@ let private pageTests =
             let opened = { selected with Explanation = Some (openExplanation december) }
             Expect.equal (Components.Budget.Inspector.pageListAction opened "Escape" OtherFocus false false false) Client.DesignSystem.ListKeys.Leave "mit Erklärung nicht"
 
-        testCase "Ursachen: ohne Kategorie ins Kassenbuch, ausgeblendet zu Kategorien verwalten, Kategorie mit Tab Geld" <| fun () ->
+        testCase "Ursachen: ohne Kategorie ins Kassenbuch, gelöscht ohne Ziel, Kategorie mit Tab Geld" <| fun () ->
             let opened = { loaded decemberBoth with Explanation = Some (openExplanation december) }
             let _, _, toLedger = Components.Budget.State.update (CauseClicked (UncategorizedInLedger december)) opened
             Expect.equal toLedger (ShowUncategorizedInLedger december) "Kassenbuch"
-            let _, _, toAdmin = Components.Budget.State.update (CauseClicked HiddenCategory) opened
-            Expect.equal toAdmin ShowCategoryAdmin "Kategorien verwalten"
+            let _, _, deleted = Components.Budget.State.update (CauseClicked DeletedCategory) opened
+            Expect.equal deleted NoOp "gelöscht ohne Ziel"
             let selected, _, _ = Components.Budget.State.update (CauseClicked (CategoryInMonth (food.Id, december))) opened
             Expect.equal (selected.Selected |> Option.map (fun s -> s.CategoryId), selected.Tab) (Some food.Id, MoneyTab) "gewählt mit Tab Geld"
             Expect.isNone selected.Explanation "die Erklärung schließt"

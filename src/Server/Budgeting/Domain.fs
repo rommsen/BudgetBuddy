@@ -12,7 +12,7 @@ let monthKeyOf (day: DateTime) : string =
 
 /// Der Kalendertag, auf den sich "dieser Monat" bezieht. Der Server läuft nicht zwingend in
 /// Berliner Zeit: mit `DateTime.Today` wäre am Monatsersten bis 02:00 Uhr noch der Vormonat "dieser Monat".
-/// Budget-Seite und Übernahme im Hintergrund nutzen ihn beide.
+/// Budget-Seite, Budget-Befehle und Targets prüfen nutzen ihn.
 let berlinToday (berlinZone: TimeZoneInfo) (utcNow: DateTime) : DateOnly =
     DateOnly.FromDateTime(Ledger.Bot.Domain.berlinDayOf berlinZone utcNow)
 
@@ -878,10 +878,6 @@ let bbMonthOf (assignments: Map<Guid, AssignmentState> option) (activity: Map<Gu
         Categories = snapshot.Categories |> List.map withBb }
 
 // ============================================
-// Übernahme im Hintergrund (budgeting-dkjc5, ADR 0084 Punkt 5)
-// ============================================
-
-// ============================================
 // Vortrag und Zu verteilen als Kette, Ein-Schritt-Rücktest (budgeting-r6c4t, ADR 0107)
 // ============================================
 
@@ -1119,7 +1115,7 @@ let balanceOfAnchor (anchor: BudgetAnchor) (today: AnchorTotals) : MonthBalance 
         BudgetFigure.Computed (anchor.EndOfMonthToBeBudgeted + today.Inflow - reference.Inflow - assignedTotal) }
 
 // ============================================
-// Laufender Vergleich ab dem Anker (budgeting-q2h9k, ADR 0107 Punkt 5)
+// Laufende Kette ab dem Anker (budgeting-q2h9k, ADR 0107 Punkt 5)
 // ============================================
 
 /// Der Monat `count` Monate nach "YYYY-MM-01".
@@ -1239,10 +1235,7 @@ let overspentPartsOf (categories: YnabMonthCategory list) (uncategorizedCount: i
     let known = categories |> List.filter (fun c -> not c.Internal)
     let byId = known |> List.map (fun c -> c.Id, c) |> Map.ofList
     let rank = known |> List.mapi (fun index c -> c.Id, index) |> Map.ofList
-    let placeOf (c: YnabMonthCategory) =
-        if c.Deleted then OverspentDeleted
-        elif c.Hidden then OverspentHidden
-        else OverspentListed
+    let placeOf (c: YnabMonthCategory) = if c.Deleted then OverspentDeleted else OverspentListed
     let overspent =
         balance.Available
         |> Map.toList
@@ -1291,7 +1284,7 @@ let overspentPartsByBb
         | _, Error cause -> Error cause)
 
 /// Der Monat `month` aus BBs Kette ab dem Anker in der Form eines YNAB-Monats (budgeting-mz7gg, ADR 0107 Nachtrag
-/// Stufe 2), damit Lesen der Seite, Kategorie-Picker, Targets prüfen und die Befehle ohne YNAB-Ziel ihn wie einen Stand
+/// Stufe 2), damit Lesen der Seite, Kategorie-Picker, Targets prüfen und die Befehle ihn wie einen Stand
 /// verarbeiten. `categories` liefert Name, Gruppe und Merkmale (aus BBs Kategorienliste), ihre Beträge zählen nicht. Je
 /// Kategorie Zugewiesen und Aktivität aus BBs Eingaben des Monats und Verfügbar = Vortrag aus der Kette + Zugewiesen +
 /// Aktivität; „Uncategorized“ mit seinem Vortrag und der Aktivität ohne Kategorie, „Inflow: Ready to Assign“ mit den
@@ -1326,9 +1319,9 @@ let monthOfChain (chain: RunningChain) (month: string) (categories: YnabMonthCat
         Some { Month = month; ToBeBudgeted = euroOfMilliunits toBeBudgeted; Categories = categories |> List.map filled }
     | _ -> None
 
-/// Das Monatsfenster ohne YNAB-Ziel (budgeting-mz7gg): die Monate des gehaltenen Fensters `held`, der laufende Monat und
-/// der nächste, lückenlos vom frühesten bis zum spätesten. Ohne YNAB wächst das Fenster so mit dem Kalender, ein neuer
-/// Monat entsteht ohne Übernahme. Aufsteigend, alle Monate als "YYYY-MM-01". Rein.
+/// Das Monatsfenster (budgeting-mz7gg): die Monate des gehaltenen Fensters `held`, der laufende Monat und der nächste,
+/// lückenlos vom frühesten bis zum spätesten. Das Fenster wächst so mit dem Kalender, ein neuer Monat entsteht ohne
+/// Übernahme. Aufsteigend, alle Monate als "YYYY-MM-01". Rein.
 let monthWindowWithoutYnab (held: string list) (currentMonth: string) : string list =
     let months = currentMonth :: nextMonthKey currentMonth :: held
     let first, last = List.min months, List.max months
@@ -1479,15 +1472,15 @@ let incomeExpenseReport (inputs: IncomeExpenseInputs) : IncomeExpenseReport =
       Net = figures (List.map2 (-) incomeSum expenseSum) }
 
 // ============================================
-// Historie ohne YNAB-Ziel (budgeting-h4r7n)
+// Historie ohne Ergebnis-Ereignis (budgeting-h4r7n)
 // ============================================
 
-/// Die Historie ohne YNAB-Ziel (ADR 0112 Punkt 3 und 4): ein fehlendes Ergebnis heißt „geschrieben“, wie im Bericht nach
-/// dem Befehl (`CommandHandlers.unsentOutcome`). Ohne Ziel schreibt ein Budget-Befehl nur seine Entscheidung in BB, ein
-/// Ergebnis-Ereignis entsteht nie, und nichts wartet auf YNAB. Betroffen sind nur Bewegungen aus einer Entscheidung in BB
-/// ohne Ergebnis und ohne ersetzende Entscheidung sowie Target-Änderungen des Altbestands, die nach YNAB gingen.
-/// Vorhandene Ergebnisse (auch „fehlgeschlagen“ aus der Zeit mit Ziel), Bewegungen aus YNAB, Pausen und Änderungen nur
-/// in BB bleiben, wie sie sind.
+/// Die Historie (ADR 0112 Punkt 3 und 4): ein fehlendes Ergebnis heißt „geschrieben“, wie im Bericht nach dem Befehl
+/// (`CommandHandlers.reportWith`). Ein Budget-Befehl schreibt nur seine Entscheidung in BB, ein Ergebnis-Ereignis
+/// entsteht nie, und nichts wartet auf YNAB. Betroffen sind nur Bewegungen aus einer Entscheidung in BB ohne Ergebnis und
+/// ohne ersetzende Entscheidung sowie Target-Änderungen des Altbestands, die nach YNAB gingen. Vorhandene Ergebnisse
+/// (auch „fehlgeschlagen“ aus der Zeit mit YNAB), Bewegungen aus YNAB, Pausen und Änderungen nur in BB bleiben, wie sie
+/// sind.
 let historyWithoutYnab (entries: HistoryEntry list) : HistoryEntry list =
     let filled (latest: LineOutcome option) = latest |> Option.orElse (Some Written)
     entries

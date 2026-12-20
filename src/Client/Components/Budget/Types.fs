@@ -1,7 +1,7 @@
 /// Modell und Nachrichten der Budget-Seite (budgeting-k7wmd, Liste und Inspektor budgeting-g8s3w).
 ///
-/// Die Seite liest den Monat live aus YNAB und hält daneben nur, was gerade unterwegs ist (Schlange,
-/// laufender Aufruf, offene Verschiebungen). Der Rahmen (`BudgetFrame`) liegt je Seitenaufruf im Modell: laufender Monat,
+/// Die Seite liest den Monat aus BBs Zahlen vom Server und hält daneben nur, was gerade unterwegs ist (Schlange,
+/// laufender Aufruf). Der Rahmen (`BudgetFrame`) liegt je Seitenaufruf im Modell: laufender Monat,
 /// Monatsfenster und Kategorie-Reihenfolge. Eine Zeile wählt die Kategorie, alles zu ihr steht im
 /// Inspektor. Ob Panel oder Sheet, entscheidet allein das Rendern.
 module Components.Budget.Types
@@ -96,7 +96,7 @@ type MoveCall =
     | MoveCallRunningAway
 
 /// Gilt der Monat im Modell als gelesen? Nach einer Bewegung stimmt der Fehlbetrag nicht mehr, bis ein
-/// Neu-Lesen gelingt: YNAB rechnet ihn, das Fortschreiben kann es nicht (`withAssigned`).
+/// Neu-Lesen gelingt: der Server rechnet ihn, das Fortschreiben kann es nicht (`withAssigned`).
 type MonthFreshness =
     | MonthRead
     | MonthStale
@@ -369,7 +369,7 @@ type PageKeyAction =
 
 
 /// Die gewählte Kategorie, der einzige Auswahl-Zustand. Hält nur die Id: Zugewiesen, Aktivität und
-/// Verfügbar kommen aus `Model.Month`, also live aus YNAB. Aus der Datenbank kommen die Tab-Daten
+/// Verfügbar kommen aus `Model.Month`, also aus BBs Monat vom Server. Aus der Datenbank kommen die Tab-Daten
 /// (Buchungen, Historie), je für Kategorie und gezeigten Monat.
 type SelectedCategory = {
     CategoryId: System.Guid

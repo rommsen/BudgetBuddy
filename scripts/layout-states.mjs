@@ -248,13 +248,13 @@ const budgetMonthByBb = (key) => {
     // teilen alle Zustände; „Dezember“ ist nur ein Zeichen kürzer als „September“.
     MonthOverspent: eur(-12345.67),
     PreviousMonthOverspent: eur(-23456.78),
-    // budgeting-hv4t8: die Teile für Knopf und Erklärung: ohne Kategorie, eine ausgeblendete mit langem Namen und eine
-    // gelöschte; im Vormonat eine Kategorie der Liste.
+    // budgeting-hv4t8: die Teile für Knopf und Erklärung: ohne Kategorie und zwei gelöschte, eine mit langem Namen; im
+    // Vormonat eine Kategorie der Liste.
     MonthOverspentParts: {
       Uncategorized: eur(-10000),
       UncategorizedCount: 12,
       Categories: [
-        { Id: guid(90), Name: LONG_CATEGORY, Amount: eur(-1234.56), Place: "OverspentHidden" },
+        { Id: guid(90), Name: LONG_CATEGORY, Amount: eur(-1234.56), Place: "OverspentDeleted" },
         { Id: guid(91), Name: "Alte Kategorie", Amount: eur(-1111.11), Place: "OverspentDeleted" },
       ],
     },

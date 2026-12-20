@@ -194,8 +194,8 @@ type BotCategories = YnabCategory list * (Guid * Guid) list
 
 /// Die Kategorien, aus denen Bob wählt, aus BBs Kategorienliste (ledger-b3q6w, ADR 0111 Punkt 6): nur Art `Normal`,
 /// ohne in YNAB gelöschte und ohne die Kategorien einer gelöschten Gruppe (`Categories.pickerEntries`), in der Folge
-/// der Liste. „Inflow: Ready to Assign“ fehlt anders als im Picker. Ausgeblendete und in BB deaktivierte filtert
-/// danach `selectableBotCategories`.
+/// der Liste. „Inflow: Ready to Assign“ fehlt anders als im Picker. In BB deaktivierte filtert danach
+/// `selectableBotCategories`.
 let botCategoriesOf (list: Budgeting.CategoryList.CategoryList) : BotCategories =
     let normal (categories: Budgeting.CategoryList.ListedCategory list) =
         categories |> List.filter (fun c -> c.Kind = Budgeting.CategoryList.Normal)

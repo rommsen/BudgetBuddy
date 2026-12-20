@@ -67,7 +67,6 @@ let formProps
       Pause = pause
       SheetLine = None
       AmountNote = None
-      AmountFlash = None
       OnAmountChanged = TargetAmountChanged >> dispatch
       OnDateChanged = TargetDateChanged >> dispatch
       OnRhythmChanged = TargetRhythmChanged >> dispatch

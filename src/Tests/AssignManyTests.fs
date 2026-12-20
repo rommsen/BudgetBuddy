@@ -225,7 +225,7 @@ type private FakeMonth(categories: (Guid * string * int64) list) as this =
     member _.AssignInBb (key: string) (categoryId: Guid) (assigned: int64) : unit =
         let old = this.AssignedIn key categoryId
         let line : Budgeting.Persistence.PlannedLine = { CategoryId = categoryId; CategoryName = "K"; OldAssigned = old; NewAssigned = assigned }
-        Budgeting.Persistence.recordDecision None now key MoneyAssigned [ line ] [] [] |> Async.RunSynchronously |> ignore
+        Budgeting.Persistence.recordDecision None now key MoneyAssigned [ line ] [] |> Async.RunSynchronously |> ignore
     member _.Load (key: string) : Async<YnabResult<YnabMonth>> =
         async {
             this.Reads <- this.Reads + 1
@@ -261,7 +261,7 @@ let private fake () =
     FakeMonth([ a, "Lebensmittel", 100000L; b, "Urlaub", 40000L; c, "Kleidung", 30000L ]), a, b, c
 
 let private assignManyIn' (f: FakeMonth) (key: string) (req: AssignManyRequest) =
-    assignManyIn global.Persistence.getConnection f.Destination now (Server.Budgeting.Domain.monthKeyOf now) key req
+    assignManyIn global.Persistence.getConnection f.Destination now key req
 
 let private assignManyOk (f: FakeMonth) req : ApplyReport =
     match run (assignManyIn' f monthKey req) with
@@ -332,7 +332,7 @@ let private flowTests =
             holder.Wait()
             let balancing = assignManyIn' f key (request ToToBeBudgeted [ lineOf a 10000L; lineOf b 5000L ]) |> Async.StartAsTask
             let move : MoveRequest = { Source = CategorySide c; Target = CategorySide a; Amount = eur 3000L; CommandId = None }
-            let moving = moveMoneyIn global.Persistence.getConnection f.Destination now (Server.Budgeting.Domain.monthKeyOf now) key move |> Async.StartAsTask
+            let moving = moveMoneyIn global.Persistence.getConnection f.Destination now key move |> Async.StartAsTask
             let decided () =
                 BudgetEventsFixture.eventsMentioning [ a; b; c ]
                 |> List.filter (fun (t, _) -> t = "AssignmentChangedInBb" || t = "MoneyMoved")
@@ -402,7 +402,7 @@ let private commandTests =
         testCase "Die Id eines Zuweisens mit einer Zeile als Ausgleichen derselben Kategorie in Gegenrichtung ist fremd" <| fun () ->
             let f, a, _, _ = fake ()
             let x = Guid.NewGuid()
-            match run (assignMoneyIn global.Persistence.getConnection f.Destination now (Server.Budgeting.Domain.monthKeyOf now) monthKey { CategoryId = a; Assigned = eur 120000L; CommandId = Some x }) with
+            match run (assignMoneyIn global.Persistence.getConnection f.Destination now monthKey { CategoryId = a; Assigned = eur 120000L; CommandId = Some x }) with
             | Ok (Ok _) -> ()
             | other -> failtest $"Bericht erwartet: {other}"
             forget f
@@ -415,7 +415,7 @@ let private commandTests =
             let f, a, b, _ = fake ()
             let x = Guid.NewGuid()
             let move : MoveRequest = { Source = CategorySide a; Target = CategorySide b; Amount = eur 30000L; CommandId = Some x }
-            match run (moveMoneyIn global.Persistence.getConnection f.Destination now (Server.Budgeting.Domain.monthKeyOf now) monthKey move) with
+            match run (moveMoneyIn global.Persistence.getConnection f.Destination now monthKey move) with
             | Ok (Ok _) -> ()
             | other -> failtest $"Bericht erwartet: {other}"
             let events = BudgetEventsFixture.eventsMentioning [ a; b ]
@@ -506,7 +506,7 @@ let private versionOneTests =
             | Ok found ->
                 Expect.equal (found |> List.filter (fun m -> m.Origin = Decision MoneyAssigned) |> List.length) 1 "Historie"
             | Error message -> failtest message
-            match run (assignMoneyIn global.Persistence.getConnection f.Destination now (Server.Budgeting.Domain.monthKeyOf now) month { CategoryId = a; Assigned = eur 120000L; CommandId = Some x }) with
+            match run (assignMoneyIn global.Persistence.getConnection f.Destination now month { CategoryId = a; Assigned = eur 120000L; CommandId = Some x }) with
             | Ok (Ok report) ->
                 Expect.equal (report.Lines |> List.map (fun l -> l.CategoryId, l.NewAssigned)) [ a, eur 120000L ] "aus dem Stream"
                 Expect.equal f.Reads 0 "kein Lesen"

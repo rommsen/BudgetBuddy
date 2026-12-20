@@ -105,8 +105,6 @@ type CauseTarget =
     | UncategorizedInLedger of month: string
     /// Die Kategorie mit Tab Geld im Modus Zuweisen wählen; liegt `month` nicht im gezeigten Monat, erst dorthin wechseln.
     | CategoryInMonth of categoryId: Guid * month: string
-    /// Ausgeblendet: öffnet Kategorien verwalten (F2).
-    | HiddenCategory
     /// Gelöscht: ohne Ziel (F2).
     | DeletedCategory
 
@@ -128,7 +126,7 @@ let bookingsText (n: int) = if n = 1 then "1 Buchung" else $"{n} Buchungen"
 let private categoriesOfMonth (month: BudgetMonth) : BudgetCategory list =
     month.Groups |> List.collect (fun g -> g.Categories)
 
-/// Die Ursachen in dieser Folge: ohne Kategorie, Kategorien der Liste in Listenfolge, ausgeblendete, gelöschte. Im
+/// Die Ursachen in dieser Folge: ohne Kategorie, Kategorien der Liste in Listenfolge, gelöschte. Im
 /// gezeigten Monat (`own`) kommen die Kategorien der Liste aus `Groups` (nach einem Decken schon mit dem neuen Stand),
 /// im Vormonat aus den Teilen, geordnet nach der Folge der Liste des gezeigten Monats.
 let causes (month: BudgetMonth) (causeMonth: string) (own: bool) (parts: OverspentParts option) : Cause list =
@@ -161,7 +159,6 @@ let causes (month: BudgetMonth) (causeMonth: string) (own: bool) (parts: Overspe
         |> List.map (fun c -> { Key = string c.Id; Name = c.Name; Meta = meta; Amount = c.Amount; Target = target })
     uncategorized
     @ listed
-    @ outside OverspentHidden "ausgeblendet · in Kategorien verwalten" HiddenCategory
     @ outside OverspentDeleted "gelöscht" DeletedCategory
 
 /// Die Abschnitte der Erklärung mit dem Wortlaut der Skizze. Im laufenden Monat mit beiden Fällen zwei Abschnitte, zuerst

@@ -173,7 +173,9 @@ let private previewBody (order: System.Guid list) (model: Model) (shown: Preview
 
 /// Satz und Badge einer Zeile im Bericht je Stand (budgeting-my8p8). "in BB zurückgezogen" steht neutral und
 /// klein wie "in BB ersetzt": Roman muss nichts tun, die Gegenseite der Verschiebung trägt das gelbe "in YNAB
-/// geändert".
+/// geändert". Seit budgeting-tehy1 nicht erreichbar: `Failed`, `ChangedInYnab` und `WithdrawnInBb`. Ein neuer Lauf
+/// hält nur die Entscheidung fest, ohne Ergebnis-Ereignis meldet der Server `Written`
+/// (`CommandHandlers.reportWith`). Die Fälle fallen mit den Shared-Typen (ynab-sync-h9s8f).
 let outcomeLook (l: ApplyLineResult) : string * Badge.BadgeProps =
     let badge variant size text = { Badge.defaultProps with Text = text; Variant = variant; Size = size }
     match l.Outcome with

@@ -128,7 +128,7 @@ let pickerTests =
             // Der gespeicherte Stand des Monats, dann BBs Soll 40 statt der 30 im Stand.
             holdStand connect now raw
             let destination = CommandHandlers.OnlyInBb (fun _ -> async { return Ok raw })
-            match CommandHandlers.assignMoneyIn connect destination now monthKey monthKey { CategoryId = lebensmittel; Assigned = eur 40m; CommandId = None } |> run with
+            match CommandHandlers.assignMoneyIn connect destination now monthKey { CategoryId = lebensmittel; Assigned = eur 40m; CommandId = None } |> run with
             | Ok (Ok _) -> ()
             | other -> failtest $"Zuweisen erwartet: {other}"
             // Eine Buchung im Kassenbuch: −25 € auf Lebensmittel im Monat.

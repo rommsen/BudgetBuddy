@@ -446,7 +446,9 @@ let private failureLine (report: ApplyReport) (reason: string) : ExternalMsg =
     lineOf LineError $"{failureHeadline report}: {reason}"
 
 /// Die Zeile zu einem Bericht, aus Sicht der Kategorie `perspective`: eine fehlgeschlagene Zeile nennt den Grund, eine in
-/// YNAB geänderte warnt. Der Server schreibt nur in BB, beides kommt heute nicht vor.
+/// YNAB geänderte warnt. Der Server schreibt nur in BB, beides ist seit budgeting-tehy1 nicht erreichbar
+/// (`CommandHandlers.reportWith` meldet ohne Ergebnis-Ereignis `Written`) und fällt mit den Shared-Typen
+/// (ynab-sync-h9s8f).
 let moveLine (perspective: System.Guid option) (report: ApplyReport) : ExternalMsg =
     match failureReason report with
     | Some reason -> failureLine report reason
