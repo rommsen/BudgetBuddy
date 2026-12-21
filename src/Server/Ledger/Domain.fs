@@ -977,7 +977,7 @@ let apply (existing: Entry option) (event: LedgerEvent) : Entry =
 
     | ValuationRecorded p ->
         // ledger-nwd34: die Bewertungsbuchung, Payee „Bewertung“, ohne Memo, ohne Flag; geprüft und ausgeglichen,
-        // weil niemand sie nachsehen muss. Im Budget-Konto mit der Kategorie „Zu verteilen“.
+        // weil niemand sie nachsehen muss (das `true` ist `approved`). Im Budget-Konto mit der Kategorie „Zu verteilen“.
         { newImportedEntry event.EntryId p.AccountId p.Date p.Amount (Some valuationPayee) None Cleared true None None with
             Category = p.Category }
 

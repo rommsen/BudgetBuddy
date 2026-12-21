@@ -3299,7 +3299,7 @@ let loadTransferLinkCandidates (accountId: LedgerAccountId) (day: DateTime) : As
         let window = float (transferLinkMaxDays + 1)
         let rows =
             loadEntryCreationRows accountId false (day.Date.AddDays -window) (day.Date.AddDays window)
-            |> List.filter (fun row -> row.event_type <> "ValuationRecorded")
+            |> List.filter (fun row -> row.event_type <> valuationRecordedEventType)
         let! entries = rows |> List.map (fun r -> EntryId (Guid.Parse r.id)) |> loadEntries
         return
             rows

@@ -973,6 +973,10 @@ let eventTypeName (body: LedgerEventBody) : string =
     | TransferCounterpartLinkedInBb _ -> "TransferCounterpartLinkedInBb"
     | ValuationRecorded _ -> "ValuationRecorded"
 
+/// Der Typname der Bewertungsbuchung (`ValuationRecorded`, ledger-nwd34), aus `eventTypeName` abgeleitet wie
+/// `categorySettingEventTypes`; die leere Payload wird nie gelesen.
+let valuationRecordedEventType : string = eventTypeName (ValuationRecorded Unchecked.defaultof<_>)
+
 /// Die Typnamen der Ereignisse, die Kategorie oder Splits einer Buchung setzen oder ändern
 /// (ledger-v6s7c, Lesepfad „aus Bestellnummer“): das jüngste davon nennt, woher die heutige
 /// Kategorie kommt. Aus `eventTypeName` abgeleitet, die Payload der Muster bleibt leer und wird
