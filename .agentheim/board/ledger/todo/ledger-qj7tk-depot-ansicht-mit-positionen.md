@@ -1,7 +1,7 @@
 ---
 id: ledger-qj7tk
 title: "Depot-Ansicht im Kassenbuch: Positionen eines Wertpapierkontos mit Stückzahl, Kurs und Kurszeitpunkt, Wert, Einstand, Gewinn oder Verlust, Marke „neu“ und Papier einordnen"
-status: backlog
+status: todo
 type: feature
 context: ledger
 created: 2026-12-18
@@ -120,3 +120,11 @@ Satz ohne Basis „noch nicht bewertet“. Gefunden am Code: `deviatingAccountId
 macht heute jedes Depot-Konto mit Lücke zu „weicht ab“, das Auffangkonto also dauerhaft, solange ein Papier „neu“ ist.
 Der Bankvergleich selbst (`Card.bankDeviation` im Kopf) zeigt bei Wertpapierkonten künftig `Card.valuationGap` bzw. bei
 nicht zugeordnetem Kauf die Abweichung abzüglich Kursänderung, wie oben.
+
+Server-Seite fertig mit ledger-be7st (43d484bc, Review-Fixes 76aaccfe und d8419207): `LedgerApi.getDepotAccountView`
+(Typ `DepotAccountView` in `src/Shared/Domain.fs`; `TotalValue`, `TotalCost`, `TotalGain` sind `option`, fehlen bei
+gemischten Währungen) und `LedgerApi.classifySecurity` (`SecurityClassificationInput` mit `ClassifyAsWealth` oder
+`ClassifyIntoNewAccount`, Ablehnung als `string list`). Die Sicht liefert auch `PriceChangeSinceValuation` für die Zeile
+„Davon Kursänderung, erwartet“, `DepotId` für „Papier einordnen“, `CostPrice` je Position für „<Betrag> je Stück“ und
+beim Befund den Kauf-Kandidaten (Buchung und Konto) für „Zur Buchung ›“. Die Endpoints haben noch keinen Client-Aufrufer:
+die Fixtures in `scripts/*.test.mjs` brauchen für die Depot-Zustände eigene Antworten.
