@@ -5,6 +5,16 @@ Newest entries on top.
 
 ---
 
+## 2026-12-21 14:09 -- Modeling / Refined: ledger-nwd34 - Bewertungsbuchung einmal im Monat
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** todo
+**Summary:** Regeln der Bewertung geschärft mit Roman nach Blick in eine Lesekopie der Produktion: Basis ist die letzte Bewertung mit vollem Ausgleich, ein Monat gilt erst mit geschriebener Buchung als bewertet (Glattziehen ohne eigenen Auslöser), Papiere mit Marke „neu“ zählen nicht, die erste Bewertung des Direkt-Depots ersetzt die Anfangsbuchung, Ändern wie eine importierte Buchung. ledger-tfcyr hängt jetzt an ledger-qj7tk.
+**ADRs written:** Nachtrag 2026-12-21 zu ADR 0117
+
+---
+
 ## 2026-12-21 08:57 -- Work session ended
 
 **Type:** Work / Session end

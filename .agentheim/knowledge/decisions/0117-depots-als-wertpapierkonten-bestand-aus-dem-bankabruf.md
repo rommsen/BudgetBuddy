@@ -150,3 +150,23 @@ einen Übertrag über die Budget-Grenze mit eigener Kategorie-Frage braucht. So 
 5. **Bewertung außerhalb des Budgets** (Ergänzung zu Punkt 5): Weil Käufe und Verkäufe dort nie als Übertrag ankommen,
    ist der Betrag immer Marktwert minus Kontostand, ohne Hinweis „Kauf oder Verkauf nicht zugeordnet“. Budget-Wirkung
    hat die Buchung dort weiter nicht. Im Budget-Konto gilt Punkt 5 unverändert.
+
+## Nachtrag 2026-12-21, Bewertung geschärft (Roman, ledger-nwd34)
+Schärft Punkt 5 und ersetzt in Punkt 9 die Anfangsbuchung des Direkt-Depots.
+
+1. **Basis der Stückzahl:** „seit der letzten Bewertung“ in Punkt 5 heißt seit der letzten Bewertung mit vollem
+   Ausgleich. Eine Bewertung, die nur den Kurseffekt gebucht hat, ist nie Basis; der Kurseffekt rechnet mit der
+   Stückzahl der Basis. Sonst würde ein nicht zugeordneter Kauf im Folgemonat doch als Kursgewinn gebucht. Ein
+   Übertrag zählt, wenn er nach der Basis-Bewertung gesetzt wurde (Ereignisreihenfolge, nicht Buchungsdatum).
+2. **Takt:** ein Kalendermonat gilt erst als bewertet, wenn eine Bewertungsbuchung geschrieben ist. Ergibt ein Bestand
+   0 Cent, rechnet der nächste Bestand im selben Monat neu. Damit entsteht die Bewertung „beim Glattziehen“ ohne
+   eigenen Auslöser, und die erste Bewertung eines Kontos kommt mit dem ersten Bestand, in dem es gezählte Papiere hat.
+3. **Papiere mit der Marke „neu“** zählen in der Bewertung nicht mit (weder Marktwert noch Stückzahl), bis Roman sie
+   einordnet. So wird ein Budget-Papier nie erst im Auffangkonto bewertet und nach dem Einordnen wieder abgebucht. Der
+   Bankstand zählt sie weiter (Bankvergleich zeigt die Lücke).
+4. **Direkt-Depot:** die erste Bewertung des Auffangkontos bucht den ganzen Marktwert der eingeordneten Papiere, ohne
+   Budget-Wirkung. Die Anfangsbuchung in Höhe des Einstands aus Punkt 9 entfällt. Ein Übertrag vom Extra-Konto ins
+   Direkt-Depot ist nicht nötig: Käufe dorthin stehen als Ausgaben mit Kategorie auf dem Extra-Konto (Nachtrag
+   2026-12-20), die Abweichung des Extra-Kontos ist allein der Einstand des Geldmarkt-ETF.
+5. **Ändern:** eine Bewertungsbuchung behandeln die Befehle wie eine importierte Buchung: Betrag, Datum und Konto fest,
+   Memo und Kategorie änderbar, löschbar. Eine gelöschte Bewertung zählt weder für den Takt noch als Basis.
