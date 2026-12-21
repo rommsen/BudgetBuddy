@@ -137,6 +137,58 @@ let selectedIsSecurities (model: Model) : bool =
 /// Steht der Tab „Positionen“ offen? Nur bei einem gewählten Wertpapierkonto.
 let positionsOpen (model: Model) : bool = model.PositionsShown && selectedIsSecurities model
 
+/// Die Position unter dem Tastencursor (§7.8): die mit ↑↓ markierte, sonst die im Panel offene.
+let positionCursor (model: Model) : string option = model.FocusedPosition |> Option.orElse model.SelectedPosition
+
+/// Was die Liste der Positionen kann (§7.8): keine Mehrfachauswahl, keine Tabs im Panel, keine Suche.
+let positionListTraits : ListKeys.Traits = { MultiSelect = false; Tabs = false; Search = false; TypeToSearch = false }
+
+/// Die Tasten am PC im Tab „Positionen“ (§7.8, ledger-qj7tk) über die gemeinsame Regel `ListKeys.actionFor`: ↓ ohne
+/// Markierung wählt die erste, ↑ die letzte Position, danach die nächste bzw. vorige; Enter öffnet die markierte (das
+/// Detail, bei Marke „neu“ „Neues Papier im Depot“), außer ein Knopf oder Link hat den Fokus; Esc schließt das Detail.
+/// Liegt „Neues Papier im Depot“, „Neue Buchung“, ein Popover oder die Kontowahl darüber, gehören die Tasten ihr. Mit
+/// Alt, Strg oder Cmd (`command`) und nach `defaultPrevented` (`handled`) reagiert die Liste nicht. Rein.
+let positionKeyFor
+    (model: Model)
+    (tagName: string)
+    (isContentEditable: bool)
+    (command: bool)
+    (shift: bool)
+    (handled: bool)
+    (key: string)
+    : Msg option =
+    match selectedDepotView model with
+    | None -> None
+    | Some view ->
+        let positions = view.Positions
+        let cursor = positionCursor model |> Option.bind (fun isin -> positions |> List.tryFindIndex (fun p -> p.Isin = isin))
+        let layerOpen = model.Classify.IsSome || model.Capture.IsSome || model.OpenPopover.IsSome || model.AccountSheetOpen
+        let focus = if isTypingTarget tagName isContentEditable then ListKeys.InTextField else ListKeys.Elsewhere
+        if key = "Enter" then
+            if handled || layerOpen || command || shift || focus <> ListKeys.Elsewhere || isActivatable tagName then None
+            else cursor |> Option.bind (fun i -> List.tryItem i positions) |> Option.map PositionClicked
+        else
+            let action =
+                ListKeys.actionFor
+                    positionListTraits
+                    { Key = key
+                      Focus = focus
+                      Command = command
+                      Shift = shift
+                      Handled = handled
+                      LayerOpen = layerOpen
+                      RowSelected = cursor.IsSome
+                      PanelOpen = model.SelectedPosition.IsSome
+                      SelectionActive = false }
+            let markAt (index: int) = List.tryItem index positions |> Option.map (fun p -> PositionMarkedByKey p.Isin)
+            match action, cursor with
+            | ListKeys.FirstRow, _ -> markAt 0
+            | ListKeys.LastRow, _ -> markAt (positions.Length - 1)
+            | ListKeys.StepRow ListKeys.Forward, Some i -> markAt (min (positions.Length - 1) (i + 1))
+            | ListKeys.StepRow ListKeys.Backward, Some i -> markAt (max 0 (i - 1))
+            | ListKeys.ClosePanel, _ -> Some ClosePosition
+            | _ -> None
+
 /// Liest die gemerkte Sicht; ohne Speicher (privater Modus, .NET-Tests) `None`.
 let private readRememberedFilter () : AccountFilter option =
     try
@@ -284,6 +336,7 @@ let init () : Model * Cmd<Msg> =
         DepotViewsGeneration = 0
         PositionsShown = false
         SelectedPosition = None
+        FocusedPosition = None
         Classify = None
         ClassifyRequests = 0
     }
@@ -2338,17 +2391,21 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         { model with DepotViews = views }, Cmd.none, NoOp
 
     | ShowPositions ->
-        { closeDetail model with PositionsShown = true; SelectedPosition = None; Classify = None }, Cmd.none, NoOp
+        { closeDetail model with PositionsShown = true; SelectedPosition = None; FocusedPosition = None; Classify = None }, Cmd.none, NoOp
 
     | ShowBookingsList ->
-        { model with PositionsShown = false; SelectedPosition = None; Classify = None }, Cmd.none, NoOp
+        { model with PositionsShown = false; SelectedPosition = None; FocusedPosition = None; Classify = None }, Cmd.none, NoOp
 
     | PositionClicked position ->
+        // Eine Markierung der Tastatur bleibt nur, wenn Enter sie geöffnet hat; ein Klick auf eine andere Zeile hebt sie
+        // auf, die Pfeile gehen dann von der geöffneten aus.
+        let focused = if model.FocusedPosition = Some position.Isin then model.FocusedPosition else None
         if position.IsNew then
             match selectedDepotView model with
             | Some view ->
                 { model with
                     SelectedPosition = None
+                    FocusedPosition = focused
                     Classify =
                         Some
                             { DepotId = view.DepotId
@@ -2359,7 +2416,17 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 NoOp
             | None -> model, Cmd.none, NoOp
         else
-            { model with SelectedPosition = Some position.Isin; Classify = None }, Cmd.none, NoOp
+            { model with SelectedPosition = Some position.Isin; FocusedPosition = focused; Classify = None }, Cmd.none, NoOp
+
+    | PositionMarkedByKey isin ->
+        // Ein offenes Detail folgt der Markierung. Eine neue Position hat kein Detail (ihr Klick öffnet „Neues Papier im
+        // Depot“), dort zeigt das Panel die Übersicht.
+        let marked = selectedDepotView model |> Option.bind (fun view -> view.Positions |> List.tryFind (fun p -> p.Isin = isin))
+        let selected =
+            match model.SelectedPosition, marked with
+            | Some _, Some position when not position.IsNew -> Some position.Isin
+            | _ -> None
+        { model with FocusedPosition = Some isin; SelectedPosition = selected }, Cmd.none, NoOp
 
     | ClosePosition -> { model with SelectedPosition = None }, Cmd.none, NoOp
 
@@ -2413,7 +2480,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 model, Cmd.none, PostFeedback (failedFeedback "Papier nicht eingeordnet" (String.concat "; " reasons))
 
     | JumpToPurchaseCandidate candidate ->
-        { model with PositionsShown = false; SelectedPosition = None; Classify = None }, Cmd.none, OpenEntry candidate.EntryId
+        { model with PositionsShown = false; SelectedPosition = None; FocusedPosition = None; Classify = None }, Cmd.none, OpenEntry candidate.EntryId
 
     | LoadMonthFlow today ->
         match model.SelectedFilter with
@@ -2506,6 +2573,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                     // Ein Kontowechsel zeigt die Buchungen des Kontos (ledger-qj7tk).
                     PositionsShown = false
                     SelectedPosition = None
+                    FocusedPosition = None
                     Classify = None }
         // Die Monatssummen gehören zum Konto (ledger-rd7gb): sie laden mit dem Wechsel neu.
         rebuilt, Cmd.batch [ load; loadMonthFlowCmd; Cmd.ofEffect (fun _ -> writeRememberedFilter filter) ], NoOp
@@ -2517,6 +2585,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             AccountSheetOpen = false
             PositionsShown = false
             SelectedPosition = None
+            FocusedPosition = None
             Classify = None },
         Cmd.ofEffect (fun _ -> writeRememberedFilter filter),
         NoOp
@@ -4623,6 +4692,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 // Die Buchung steht im Tab „Buchungen“ (ledger-qj7tk): ein offener Tab „Positionen“ schließt.
                 PositionsShown = false
                 SelectedPosition = None
+                FocusedPosition = None
                 Classify = None }
         // Nicht über `SelectFilter`: das schließt das Detail und überschreibt die gemerkte Sicht.
         // Der Sprung ist ein Abstecher, die Liste kann die Buchung ohnehin nachladen.
@@ -4649,7 +4719,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         | LedgerList -> left, Cmd.none, NoOp
         // Ohne Filter zieht `resolveInitialFilter` beim nächsten Besuch die gemerkte Sicht.
         // Der Tab „Positionen“ gehört zum Besuch (ledger-qj7tk): beim Rückweg zeigt das Kassenbuch die Buchungen.
-        | OtherPage -> { left with SelectedFilter = None; PositionsShown = false; SelectedPosition = None; Classify = None }, Cmd.none, NoOp
+        | OtherPage -> { left with SelectedFilter = None; PositionsShown = false; SelectedPosition = None; FocusedPosition = None; Classify = None }, Cmd.none, NoOp
 
     // ============================================
     // Regel aus der Buchung (ledger-hg5m5)

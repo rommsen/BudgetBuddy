@@ -31,6 +31,7 @@
 
 import { heightFor, settle } from "./layout-invariants.mjs";
 import { stateNamed } from "./layout-states.mjs";
+import { depotPositionsState } from "./depot-fixture.mjs";
 
 /// Breiten des Sweeps: 1024 (Kompaktliste, Karten) und 1440 (Tabellen).
 export const KEY_WIDTHS = [1024, 1440];
@@ -259,6 +260,32 @@ export const LISTS = [
     },
   },
   {
+    // ledger-qj7tk: der Tab „Positionen“ eines Wertpapierkontos. ↑↓ markieren die Position, ein offenes Detail folgt;
+    // Enter öffnet sie, Esc schließt das Detail (`positionKeyFor`).
+    name: "positionen",
+    state: depotPositionsState,
+    // Der Name steht im ersten Element mit `title` der Zeile (dahinter kann „, alt“ mit eigenem `title` stehen).
+    rows: (page) =>
+      page.locator('[data-testid="depot-position-row"]:visible').evaluateAll((els) => els.map((el) => el.querySelector("[title]")?.textContent.replace(/\s+/g, " ").trim() ?? "")),
+    // Die markierte Zeile, sonst die Position im Panel: die Liste neben dem Panel (unter 1280 px) zeigt eine per Klick
+    // geöffnete Position nur im Panel (Skizze), der Cursor steht trotzdem dort (`positionCursor`).
+    current: (page) =>
+      page.evaluate(() => {
+        const visible = (selector) => [...document.querySelectorAll(selector)].find((el) => el.offsetParent !== null);
+        const row = visible('[data-testid="depot-position-row"][aria-selected="true"]');
+        const name = row?.querySelector("[title]") ?? visible('[data-testid="ledger-panel-position"]')?.querySelector('[data-testid="detail-title"]');
+        return name?.textContent.replace(/\s+/g, " ").trim() ?? null;
+      }),
+    click: (page, name) => page.locator('[data-testid="depot-position-row"]:visible').filter({ hasText: name }).first().click(),
+    panelShows: (page) =>
+      page.evaluate(() => {
+        const panel = [...document.querySelectorAll('[data-testid="ledger-panel-position"]')].find((el) => el.offsetParent !== null);
+        return panel?.querySelector('[data-testid="detail-title"]')?.textContent.trim() ?? null;
+      }),
+    overviewShown: (page) => page.getByTestId("ledger-panel-overview").filter({ visible: true }).count().then((n) => n > 0),
+    panelFollowsArrows: "after-click",
+  },
+  {
     name: "targets-pruefen",
     state: "targets-pruefen",
     // F5: die Seite belegt nur Esc; ein Panel öffnet „Anpassen …“.
@@ -274,6 +301,9 @@ export const LISTS = [
 ];
 
 export const listNamed = (name) => LISTS.find((l) => l.name === name);
+
+/// Der Zustand einer Liste: ein Name aus `layout-states.mjs` oder ein eigener Zustand im selben Format.
+const stateOf = (list) => (typeof list.state === "string" ? stateNamed(list.state) : list.state);
 
 // ============================================================
 // Dialog-Stufen (T9)
@@ -630,7 +660,7 @@ export async function runDialogSteps(browser, baseUrl, dialog, { initScript = nu
 /// Eine Liste bei einer Breite: je Prüfung eine frische Seite. `initScript` nur für Gegenbeweise (bricht etwas, bevor
 /// die App lädt). Liefert die Verletzungen `{ list, width, inv, key, value }`.
 export async function runList(browser, baseUrl, list, width, { initScript = null, checks = null } = {}) {
-  const state = stateNamed(list.state);
+  const state = stateOf(list);
   const found = [];
   const want = (inv) => (checks ?? ["T1", "T2", "T3", "T4", "T5", "T6", "T7"]).includes(inv);
   const report = (inv, key, value) => found.push({ list: list.name, width, inv, key, value });
@@ -922,7 +952,7 @@ export async function runList(browser, baseUrl, list, width, { initScript = null
 
 /// T8: unter 1024 px wirken die Seitentasten nicht (§7.8 „Wann nicht“), ↓ wählt nichts und öffnet kein Sheet.
 export async function runWithoutPanel(browser, baseUrl, list, { initScript = null } = {}) {
-  const state = stateNamed(list.state);
+  const state = stateOf(list);
   const width = NO_PANEL_WIDTH;
   const context = await browser.newContext({ viewport: { width, height: heightFor(width) } });
   const page = await context.newPage();

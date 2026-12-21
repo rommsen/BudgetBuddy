@@ -514,3 +514,97 @@ let classifyOrderTests =
             Expect.equal (classifyButtonState ClassifyIdle (ClassifyIntoNewAccount "")) (false, false) "vor dem Senden frei"
         }
     ]
+
+// ============================================
+// Tastatur im Tab „Positionen“ (§7.8)
+// ============================================
+
+let private keyPapers =
+    [ position "XX0000K1A011" "Papier Eins" false
+      position "XX0000K2B012" "Papier Zwei" false
+      position "XX0000K3C013" "Papier Drei" false
+      position "XX0000K4D014" "Papier Neu" true ]
+
+let private keyModel = update ShowPositions (loadedModel catchAll [ catchAll, view catchAll false keyPapers None ])
+
+/// Eine Taste ohne Feldfokus und ohne Zusatztaste.
+let private press (key: string) (model: Model) = positionKeyFor model "BODY" false false false false key
+
+let private isinOf (n: int) = keyPapers.[n].Isin
+
+[<Tests>]
+let positionKeyTests =
+    testList "Depot-Ansicht: Positionen mit der Tastatur" [
+
+        test "Ohne Markierung wählt ↓ die erste und ↑ die letzte Position" {
+            Expect.equal (press "ArrowDown" keyModel) (Some (PositionMarkedByKey (isinOf 0))) "↓"
+            Expect.equal (press "ArrowUp" keyModel) (Some (PositionMarkedByKey (isinOf 3))) "↑"
+        }
+
+        test "Nach einem Klick gehen ↑↓ von der offenen Position aus, am Ende bleibt die letzte" {
+            let clicked = update (PositionClicked keyPapers.[1]) keyModel
+            Expect.equal (press "ArrowDown" clicked) (Some (PositionMarkedByKey (isinOf 2))) "nächste"
+            Expect.equal (press "ArrowUp" clicked) (Some (PositionMarkedByKey (isinOf 0))) "vorige"
+            let atEnd = update (PositionMarkedByKey (isinOf 3)) keyModel
+            Expect.equal (press "ArrowDown" atEnd) (Some (PositionMarkedByKey (isinOf 3))) "bleibt am Ende"
+        }
+
+        test "Ein offenes Detail folgt der Markierung, auf einer neuen Position zeigt das Panel die Übersicht" {
+            let clicked = update (PositionClicked keyPapers.[1]) keyModel
+            let stepped = update (PositionMarkedByKey (isinOf 2)) clicked
+            Expect.equal stepped.SelectedPosition (Some (isinOf 2)) "Detail folgt"
+            Expect.equal (positionCursor stepped) (Some (isinOf 2)) "Cursor"
+            let onNew = update (PositionMarkedByKey (isinOf 3)) stepped
+            Expect.isNone onNew.SelectedPosition "kein Detail für die neue Position"
+            Expect.isNone onNew.Classify "kein Dialog ohne Enter"
+            Expect.equal (positionCursor onNew) (Some (isinOf 3)) "markiert"
+            let withoutDetail = update (PositionMarkedByKey (isinOf 0)) keyModel
+            Expect.isNone withoutDetail.SelectedPosition "ohne offenes Detail öffnet ↓ keins"
+        }
+
+        test "Enter öffnet die markierte Position: Detail oder „Neues Papier im Depot“" {
+            let marked = update (PositionMarkedByKey (isinOf 0)) keyModel
+            Expect.equal (press "Enter" marked) (Some (PositionClicked keyPapers.[0])) "Detail"
+            let opened = update (PositionClicked keyPapers.[0]) marked
+            Expect.equal opened.FocusedPosition (Some (isinOf 0)) "die Markierung bleibt"
+            let onNew = update (PositionMarkedByKey (isinOf 3)) keyModel
+            let dialog = update (PositionClicked keyPapers.[3]) onNew
+            Expect.equal (dialog.Classify |> Option.map (fun d -> d.Isin)) (Some (isinOf 3)) "Dialog"
+            Expect.isNone (press "Enter" keyModel) "ohne Markierung nichts"
+            Expect.isNone (positionKeyFor marked "BUTTON" false false false false "Enter") "Enter auf einem Knopf gehört dem Knopf"
+        }
+
+        test "Ein Klick auf eine andere Position hebt die Markierung auf" {
+            let marked = update (PositionMarkedByKey (isinOf 0)) keyModel
+            let clicked = update (PositionClicked keyPapers.[2]) marked
+            Expect.isNone clicked.FocusedPosition "Markierung weg"
+            Expect.equal (positionCursor clicked) (Some (isinOf 2)) "Cursor auf der geklickten"
+        }
+
+        test "Esc schließt erst das Detail, danach reagiert die Liste nicht" {
+            let opened = update (PositionClicked keyPapers.[1]) keyModel
+            Expect.equal (press "Escape" opened) (Some ClosePosition) "Detail zu"
+            let closed = update ClosePosition opened
+            Expect.isNone (press "Escape" closed) "nichts mehr"
+        }
+
+        test "Zusatztaste, Textfeld, genommene Taste und eine Ebene darüber lassen die Liste stehen" {
+            let opened = update (PositionClicked keyPapers.[1]) keyModel
+            Expect.isNone (positionKeyFor opened "BODY" false true false false "ArrowDown") "Alt, Strg oder Cmd"
+            Expect.isNone (positionKeyFor opened "INPUT" false false false false "ArrowDown") "im Feld"
+            Expect.isNone (positionKeyFor opened "BODY" false false true false "ArrowDown") "Umschalt ohne Mehrfachauswahl"
+            Expect.isNone (positionKeyFor opened "BODY" false false false true "ArrowDown") "schon genommen"
+            let dialog = update (PositionClicked keyPapers.[3]) keyModel
+            Expect.isNone (press "ArrowDown" dialog) "„Neues Papier im Depot“ offen"
+            Expect.isNone (press "Enter" dialog) "Enter im Dialog"
+            Expect.isNone (press "ArrowDown" { opened with AccountSheetOpen = true }) "Kontowahl offen"
+        }
+
+        test "Tab, Kontowechsel und Sprung zur Buchung heben die Markierung auf" {
+            let marked = update (PositionMarkedByKey (isinOf 0)) keyModel
+            Expect.isNone (update ShowBookingsList marked).FocusedPosition "Tab Buchungen"
+            Expect.isNone (update ShowPositions marked).FocusedPosition "Tab neu gewählt"
+            Expect.isNone (update (SelectFilter (OneAccount giro)) marked).FocusedPosition "Kontowechsel"
+            Expect.isNone (update (LeaveRouteEntry OtherPage) marked).FocusedPosition "Seite verlassen"
+        }
+    ]

@@ -754,7 +754,7 @@ auch in der Suche“, „Esc schließen“); der Stand gilt nur für die Sitzung
 (`ReviewCard.kbd`, Tastenleiste des Durchgehens) passte die kurze Zeile bei 1440 px nicht in eine Zeile. Die Einträge
 kommen aus `keyboardHintShort` und `keyboardHintMore`; die Belegung selbst ändert die Leiste nicht.
 
-**Wann:** Kassenbuch (Buchungen und Regeln), Budget, Kategorien (↑↓ öffnen die nächste Kategorie im Panel),
+**Wann:** Kassenbuch (Buchungen, Positionen eines Wertpapierkontos und Regeln), Budget, Kategorien (↑↓ öffnen die nächste Kategorie im Panel),
 jede neue Liste mit Panel. Targets prüfen belegt nur Esc (die Zeilen tragen eigene Knöpfe, F5).
 
 **Wann nicht:** Am Handy gibt es keine Seitentasten; dort schließt Esc nur ein offenes Sheet.
