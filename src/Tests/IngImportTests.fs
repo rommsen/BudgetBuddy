@@ -1056,6 +1056,30 @@ let depotFetchTests =
             Expect.stringContains (ingDepotFailureText unknown) "kennt das Depot" "Satz zum unbekannten Depot"
             Expect.stringContains (ingDepotFailureText rejected) "Code 9210" "Satz zur Ablehnung"
 
+        // Bug aus dem Review zu banking-import-rrvwj: warf das Laden der Depots, endete der ganze Lauf in
+        // `IngFetchFailed` und kein Konto wurde gebucht.
+        testCase "Scheitert das Laden der Depots, werden die Konten trotzdem gebucht, im Log steht nur der Typ der Ausnahme" <| fun () ->
+            let giro = importAccount giroIban IngGiro (DateTime(2026, 12, 1))
+            let probe =
+                Probe([ giro ], fun path iban ->
+                    if path = "/v1/holdings" then HttpStatusCode.OK, contract "holdings-ok.json"
+                    else okFor iban [ umsatz (DateTime(2026, 12, 3)) -3.1m "Kiosk" (fresh "Depots unlesbar") ])
+            chooseDepots probe 1 |> ignore
+            probe.LoadDepots <- fun () -> async { return raise (InvalidOperationException "kassenbuch-geheim") }
+            match probe.Run Manual with
+            | IngFetchRan ([ _, IngAccountBooked counts ], []) -> Expect.equal counts.NewEntries 1 "Konto gebucht"
+            | other -> failtestf "Konto gebucht, keine Depots erwartet: %A" other
+            Expect.equal (pathsOf probe) [ "/v1/statements" ] "kein Aufruf an /v1/holdings"
+            Expect.stringContains probe.Log "InvalidOperationException" "Typ der Ausnahme im Log"
+            Expect.isFalse (probe.Log.Contains "kassenbuch-geheim") "keine Meldung der Ausnahme im Log"
+
+        testCase "Scheitert das Laden der Depots ohne Importkonto, endet der Lauf mit dem festen Satz, nicht mit fehlender Einrichtung" <| fun () ->
+            let probe = Probe([], fun _ _ -> HttpStatusCode.OK, contract "holdings-ok.json")
+            chooseDepots probe 1 |> ignore
+            probe.LoadDepots <- fun () -> async { return raise (InvalidOperationException "kassenbuch-geheim") }
+            Expect.equal (probe.Run Manual) (IngFetchFailed ingFetchFailedText) "fester Satz"
+            Expect.equal probe.Sidecar.Calls 0 "kein Aufruf"
+
         testCase "Ohne Importkonto, aber mit gewähltem Depot ist die ING eingerichtet, ohne beides nicht" <| fun () ->
             let probe = Probe([], fun _ _ -> HttpStatusCode.OK, contract "holdings-ok.json")
             Expect.isFalse (ingIsSetUpWith probe.SettingsPorts |> run) "ohne Konto und Depot nicht eingerichtet"

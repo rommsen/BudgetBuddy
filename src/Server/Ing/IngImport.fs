@@ -572,16 +572,28 @@ let private fetchAccountsThenDepots
 
 /// Die gewählten Depots aus `ing_depots`, wie das Kassenbuch sie kennt, in der Reihenfolge der Wahl. Ohne Wahl fragt es
 /// das Kassenbuch nicht. Eine Id, die das Kassenbuch nicht kennt, fällt mit einer Logzeile ohne Depotnummer weg.
-let private chosenDepotsWith (ports: IngSettingsPorts) : Async<Ledger.Depot.Depot list> =
+/// Wirft das Laden der Depots, ist das Ergebnis `Error ()` mit einer Logzeile nur mit dem Typ der Ausnahme: die Konten
+/// laufen dann ohne Depots (Review banking-import-rrvwj).
+let private chosenDepotsWith (ports: IngSettingsPorts) : Async<Result<Ledger.Depot.Depot list, unit>> =
     async {
         match! readChosenDepotIdsWith ports.Log ports.GetSetting with
-        | [] -> return []
+        | [] -> return Ok []
         | chosen ->
-            let! depots = ports.LoadDepots ()
-            let known = chosen |> List.choose (fun id -> depots |> List.tryFind (fun d -> d.Id = id))
-            if known.Length < chosen.Length then
-                ports.Log $"ING: {chosen.Length - known.Length} gewählte Depots kennt das Kassenbuch nicht, sie werden nicht abgerufen"
-            return known
+            let! loaded = async {
+                try
+                    let! depots = ports.LoadDepots ()
+                    return Ok depots
+                with ex ->
+                    // Nur der Typ: der Text der Ausnahme könnte eine Depotnummer zitieren.
+                    ports.Log $"ING: Depots nicht lesbar ({ex.GetType().Name}), in diesem Lauf kein Depotabruf"
+                    return Error () }
+            match loaded with
+            | Error () -> return Error ()
+            | Ok depots ->
+                let known = chosen |> List.choose (fun id -> depots |> List.tryFind (fun d -> d.Id = id))
+                if known.Length < chosen.Length then
+                    ports.Log $"ING: {chosen.Length - known.Length} gewählte Depots kennt das Kassenbuch nicht, sie werden nicht abgerufen"
+                return Ok known
     }
 
 /// Ein Lauf hinter dem `IngLoginGate`: Einstellungen und Sperre lesen, dann Konto für Konto.
@@ -589,8 +601,11 @@ let private attemptFetch (ports: IngImportPorts) (endpoint: SidecarEndpoint) (tr
     async {
         let settingsPorts = ports.Settings
         let! settings = loadIngSettings settingsPorts.Log settingsPorts.GetSetting
-        let! depots = chosenDepotsWith settingsPorts
+        let! chosen = chosenDepotsWith settingsPorts
+        let depots = chosen |> Result.defaultValue []
         match settings.UserId, settings.Pin, settings.Accounts with
+        // Ohne Importkonto und mit unlesbaren Depots fehlt keine Einrichtung, der Lauf ist abgebrochen.
+        | Some _, Some _, [] when Result.isError chosen -> return IngFetchFailed ingFetchFailedText
         | Some userId, Some pin, accounts when not (accounts.IsEmpty && depots.IsEmpty) ->
             // Dieselbe Regel wie der Verbindungstest: gespeichert (unlesbar heißt Passwort falsch) oder im Gate gemerkt.
             let! block = loginBlockBehindGateWith settingsPorts access
