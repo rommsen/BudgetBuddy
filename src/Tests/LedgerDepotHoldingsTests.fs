@@ -59,6 +59,12 @@ let pureTests =
             Expect.equal (holdingTimeToUtc berlin (HeldAt (DateTime(2026, 12, 18, 12, 0, 0)))) (utc 2026 12 18 11 0) "Winterzeit"
             Expect.equal (holdingTimeToUtc berlin (HeldOn (DateOnly(2026, 7, 1)))) (utc 2026 6 30 22 0) "Sommerzeit, nur der Tag"
         }
+        // Bug aus dem Review zu banking-import-rrvwj: eine Ortszeit in der Lücke der Zeitumstellung warf eine
+        // `ArgumentException`, der Tagesbestand ging verloren.
+        test "Eine Ortszeit in der Lücke der Zeitumstellung im März gilt eine Stunde später" {
+            Expect.equal (holdingTimeToUtc berlin (HeldAt (DateTime(2027, 3, 28, 2, 30, 0)))) (utc 2027 3 28 1 30) "02:30 gibt es nicht, 03:30 Sommerzeit"
+            Expect.equal (holdingTimeToUtc berlin (HeldAt (DateTime(2027, 3, 28, 3, 0, 0)))) (utc 2027 3 28 1 0) "03:00 Sommerzeit bleibt"
+        }
         test "Der Bankstand je Konto ist die Summe der Positionswerte seiner ISINs, eine unzugeordnete zählt zum Auffangkonto" {
             let balances = depotAccountBalances "EUR" state [ position isinA (Some 100m); position isinB (Some 30m); position isinC (Some 20.5m) ]
             Expect.equal balances [ { AccountId = catchAll; Balance = Some (eur 50.5m) }; { AccountId = budget; Balance = Some (eur 100m) } ] "je Konto"

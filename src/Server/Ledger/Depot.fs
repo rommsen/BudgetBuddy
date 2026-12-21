@@ -230,13 +230,17 @@ let depotDayOf (zone: TimeZoneInfo) (observedAtUtc: DateTime) : DateOnly =
     let utc = DateTime.SpecifyKind(observedAtUtc, DateTimeKind.Utc)
     DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(utc, zone))
 
-/// Ein Zeitpunkt der Bank (Ortszeit `zone`) in UTC; nur der Tag gilt ab Mitternacht.
+/// Ein Zeitpunkt der Bank (Ortszeit `zone`) in UTC; nur der Tag gilt ab Mitternacht. Eine Ortszeit in der Lücke der
+/// Zeitumstellung (in Europe/Berlin am letzten Märzsonntag 02:00 bis 03:00) gibt es nicht, sie gilt eine Stunde später;
+/// sonst würfe die Umrechnung und der Tagesbestand ginge verloren (Review banking-import-rrvwj).
 let holdingTimeToUtc (zone: TimeZoneInfo) (time: HoldingTime) : DateTime =
     let local =
         match time with
         | HeldAt at -> at
         | HeldOn day -> day.ToDateTime(TimeOnly.MinValue)
-    TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), zone)
+    let local = DateTime.SpecifyKind(local, DateTimeKind.Unspecified)
+    let valid = if zone.IsInvalidTime local then local.AddHours 1.0 else local
+    TimeZoneInfo.ConvertTimeToUtc(valid, zone)
 
 /// Die Konten eines Depots: das Auffangkonto, dann jedes Konto mit einer Zuordnung, je einmal.
 let depotAccountsOf (state: DepotState) : LedgerAccountId list =
