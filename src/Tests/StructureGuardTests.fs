@@ -1230,7 +1230,7 @@ let ingWiringGuardTests =
 /// Die Anschlüsse der ING an den Abruflauf in `Api.fs`. String-Literale stehen nach `lex` als Platzhalter da.
 let private ingFetchRunWirings =
     [ @"\bliveImportPorts\s*:\s*BankImport\.ImportPorts\s*=\s*\{\s*liveImportPortsWithoutIng\s+with\s+Ing\s*=\s*Server\.Ing\.IngImport\.ingFetchPortWith\s+liveIngImportPorts\s*\}"
-      @"\bliveIngImportPorts\s*\(\)\s*:\s*Server\.Ing\.IngImport\.IngImportPorts\s*=\s*\{\s*Import\s*=\s*liveImportPortsWithoutIng\s+Settings\s*=\s*Server\.Ing\.IngSettings\.livePorts\s*\(\)\s+TargetOf\s*=\s*liveIngImportTargetWith\s+Persistence\.Settings\.getSetting\s+BookedOf\s*=\s*fun\s+account\s+days\s*->\s*Ledger\.Persistence\.loadIngBookedEntries\s+account\s+days\.From\s+days\.To\s*\}"
+      @"\bliveIngImportPorts\s*\(\)\s*:\s*Server\.Ing\.IngImport\.IngImportPorts\s*=\s*\{\s*Import\s*=\s*liveImportPortsWithoutIng\s+Settings\s*=\s*Server\.Ing\.IngSettings\.livePorts\s*\(\)\s+TargetOf\s*=\s*liveIngImportTargetWith\s+Persistence\.Settings\.getSetting\s+BookedOf\s*=\s*fun\s+account\s+days\s*->\s*Ledger\.Persistence\.loadIngBookedEntries\s+account\s+days\.From\s+days\.To\s+RecordDepotHoldings\s*=\s*Ledger\.CommandHandlers\.recordDepotHoldings\s+liveBerlinZone\.Value\s*\}"
       // Das Ziel aus dem Importkonto (`Resolve`) prüft das Verhalten (`adapterTests` in LedgerCashBookingTests), hier
       // bleibt, dass es das Konto des Importkontos auflöst. Der Name des Ziels (banking-import-sw1zc) steht davor, sein
       // Wert ist per Verhalten geprüft (`DuplicateCandidateTests`). Seit banking-import-rw1j5 liest das Ziel YNAB nicht.
@@ -1265,6 +1265,7 @@ let ingFetchRunWiringGuardTests =
                     "    Settings = Server.Ing.IngSettings.livePorts ()"
                     "    TargetOf = liveIngImportTargetWith Persistence.Settings.getSetting"
                     "    BookedOf = fun account days -> Ledger.Persistence.loadIngBookedEntries account days.From days.To"
+                    "    RecordDepotHoldings = Ledger.CommandHandlers.recordDepotHoldings liveBerlinZone.Value"
                     "}"
                     ""
                     "let internal liveImportPorts : BankImport.ImportPorts ="
@@ -1280,7 +1281,10 @@ let ingFetchRunWiringGuardTests =
                   "liveResolveTargetOfAccountWith setting accountIdOpt", "liveResolveTargetOfAccountWith setting (Some comdirectAccount)", "ING bucht in ein anderes Konto"
                   "AddBank = SyncSessionManager.addBank", "AddBank = ignore", "Sitzung ohne Ergebnis je Bank"
                   "BookedOf = fun account days -> Ledger.Persistence.loadIngBookedEntries account days.From days.To", "BookedOf = fun _ _ -> async.Return []", "ING ohne Netz „Bei der ING geändert?“"
-                  "loadIngBookedEntries account days.From days.To", "loadIngBookedEntries account days.To days.To", "Netz nur am heutigen Tag" ] do
+                  "loadIngBookedEntries account days.From days.To", "loadIngBookedEntries account days.To days.To", "Netz nur am heutigen Tag"
+                  // banking-import-rrvwj: der Depotbestand geht ins Kassenbuch, mit der Zone Europe/Berlin.
+                  "RecordDepotHoldings = Ledger.CommandHandlers.recordDepotHoldings liveBerlinZone.Value", "RecordDepotHoldings = fun _ -> async.Return (Error \"kein Kassenbuch\")", "Depotbestand ohne Kassenbuch"
+                  "recordDepotHoldings liveBerlinZone.Value", "recordDepotHoldings TimeZoneInfo.Utc", "Depotbestand mit UTC-Tagen" ] do
                 Expect.isNonEmpty (findMissingIngFetchRunWirings (real.Replace(original, replacement))) label
             let commented = real.Split('\n') |> Array.map (fun line -> "// " + line) |> String.concat "\n"
             Expect.equal (findMissingIngFetchRunWirings commented).Length 4 "nur im Kommentar"

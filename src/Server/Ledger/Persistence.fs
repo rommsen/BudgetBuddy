@@ -1107,6 +1107,35 @@ let internal createLedgerSchemaOn (conn: SqliteConnection) =
             is_new INTEGER NOT NULL,
             PRIMARY KEY (depot_id, isin)
         );
+
+        CREATE TABLE IF NOT EXISTS depot_snapshots (
+            depot_id TEXT NOT NULL,
+            day TEXT NOT NULL,
+            observed_at TEXT NOT NULL,
+            statement_time TEXT NULL,
+            total_amount TEXT NULL,
+            total_currency TEXT NULL,
+            PRIMARY KEY (depot_id, day)
+        );
+
+        CREATE TABLE IF NOT EXISTS depot_positions (
+            depot_id TEXT NOT NULL,
+            day TEXT NOT NULL,
+            position INTEGER NOT NULL,
+            isin TEXT NOT NULL,
+            wkn TEXT NULL,
+            name TEXT NOT NULL,
+            quantity TEXT NOT NULL,
+            price_kind TEXT NULL,
+            price TEXT NULL,
+            price_currency TEXT NULL,
+            price_time TEXT NULL,
+            value_amount TEXT NULL,
+            value_currency TEXT NULL,
+            cost_price TEXT NULL,
+            cost_currency TEXT NULL,
+            PRIMARY KEY (depot_id, day, position)
+        );
     """,
             conn
         )
@@ -3962,4 +3991,200 @@ let saveSecurityClassification
         if changed <> 1 then
             invalidOp $"Papier {assignment.Isin} hat im Depot {depotId} keine Marke „neu“; die Einordnung wird nicht geschrieben."
         tx.Commit()
+    }
+
+// ============================================
+// Depotbestand (ADR 0117 Punkt 4, banking-import-rrvwj)
+// ============================================
+// Zustand ohne Ereignis (ADR 0083): `depot_snapshots` je Depot und Berliner Kalendertag des Abrufs (Abrufzeitpunkt,
+// Stichtag, Gesamtwert), `depot_positions` je Position in der Reihenfolge des Abrufs. Ein zweiter Lauf am selben Tag
+// ersetzt den Tag, die übrigen Tage bleiben für den Verlauf.
+
+let private dayToText (day: DateOnly) = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+
+let private dayFromText (text: string) = DateOnly.ParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture)
+
+/// Ein Zeitpunkt der Bank als Text: mit Uhrzeit `yyyy-MM-ddTHH:mm:ss`, nur der Tag `yyyy-MM-dd`.
+let private holdingTimeToText (time: Ledger.Depot.HoldingTime) : string =
+    match time with
+    | Ledger.Depot.HeldAt at -> at.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture)
+    | Ledger.Depot.HeldOn day -> dayToText day
+
+let private holdingTimeFromText (text: string) : Ledger.Depot.HoldingTime =
+    match text.Length with
+    | 10 -> Ledger.Depot.HeldOn (dayFromText text)
+    | 19 -> Ledger.Depot.HeldAt (DateTime.ParseExact(text, "yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture))
+    | _ -> failwith $"Unbekannter Zeitpunkt im Depotbestand: {text}"
+
+let private moneyFromColumns (amount: string) (currency: string) : Money option =
+    match toOption amount, toOption currency with
+    | Some a, Some c -> Some { Amount = decimalFromText a; Currency = c }
+    | None, None -> None
+    | _ -> failwith "Betrag im Depotbestand ohne Währung oder Währung ohne Betrag"
+
+let private insertBankBalanceOn (conn: SqliteConnection) (tx: SqliteTransaction) (LedgerAccountId accountId) (balance: BankBalance) =
+    conn.Execute(
+        """INSERT INTO ledger_bank_balances (account_id, amount, currency, observed_at)
+           VALUES (@accountId, @amount, @currency, @observedAt)
+           ON CONFLICT(account_id) DO UPDATE SET
+               amount = excluded.amount,
+               currency = excluded.currency,
+               observed_at = excluded.observed_at""",
+        {| accountId = accountId.ToString()
+           amount = decimalToText balance.Amount.Amount
+           currency = balance.Amount.Currency
+           observedAt = dateToText balance.ObservedAt |},
+        tx
+    )
+    |> ignore
+
+/// Schreibt den Depotbestand eines Tages und die Bankstände der Konten des Depots in einer Transaktion. Ein Bestand
+/// desselben Depots am selben Tag wird ersetzt, samt seiner Positionen.
+let saveDepotSnapshot
+    (day: DateOnly)
+    (observation: Ledger.Depot.DepotHoldingsObservation)
+    (balances: (LedgerAccountId * BankBalance) list)
+    : Async<unit> =
+    async {
+        let (Ledger.Depot.DepotId depotId) = observation.DepotId
+        let key = {| depot_id = depotId.ToString(); day = dayToText day |}
+        use conn = Core.getConnection ()
+        conn.Open()
+        use tx = conn.BeginTransaction()
+        conn.Execute("DELETE FROM depot_positions WHERE depot_id = @depot_id AND day = @day", key, tx) |> ignore
+        conn.Execute(
+            """INSERT INTO depot_snapshots (depot_id, day, observed_at, statement_time, total_amount, total_currency)
+               VALUES (@depot_id, @day, @observed_at, @statement_time, @total_amount, @total_currency)
+               ON CONFLICT(depot_id, day) DO UPDATE SET
+                   observed_at = excluded.observed_at,
+                   statement_time = excluded.statement_time,
+                   total_amount = excluded.total_amount,
+                   total_currency = excluded.total_currency""",
+            {| depot_id = key.depot_id
+               day = key.day
+               observed_at = dateToText observation.ObservedAt
+               statement_time = orNull (observation.StatementTime |> Option.map holdingTimeToText)
+               total_amount = orNull (observation.Total |> Option.map (fun m -> decimalToText m.Amount))
+               total_currency = orNull (observation.Total |> Option.map (fun m -> m.Currency)) |},
+            tx
+        )
+        |> ignore
+        observation.Positions
+        |> List.iteri (fun index p ->
+            let priceKind, price, priceCurrency =
+                match p.Price with
+                | Some (Ledger.Depot.PricePerUnit money) -> Some "unit", Some (decimalToText money.Amount), Some money.Currency
+                | Some (Ledger.Depot.PriceInPercent percent) -> Some "percent", Some (decimalToText percent), None
+                | None -> None, None, None
+            conn.Execute(
+                """INSERT INTO depot_positions
+                       (depot_id, day, position, isin, wkn, name, quantity, price_kind, price, price_currency, price_time,
+                        value_amount, value_currency, cost_price, cost_currency)
+                   VALUES (@depot_id, @day, @position, @isin, @wkn, @name, @quantity, @price_kind, @price, @price_currency,
+                           @price_time, @value_amount, @value_currency, @cost_price, @cost_currency)""",
+                {| depot_id = key.depot_id
+                   day = key.day
+                   position = index
+                   isin = p.Isin
+                   wkn = orNull p.Wkn
+                   name = p.Name
+                   quantity = decimalToText p.Quantity
+                   price_kind = orNull priceKind
+                   price = orNull price
+                   price_currency = orNull priceCurrency
+                   price_time = orNull (p.PriceTime |> Option.map holdingTimeToText)
+                   value_amount = orNull (p.Value |> Option.map (fun m -> decimalToText m.Amount))
+                   value_currency = orNull (p.Value |> Option.map (fun m -> m.Currency))
+                   cost_price = orNull (p.CostPrice |> Option.map (fun m -> decimalToText m.Amount))
+                   cost_currency = orNull (p.CostPrice |> Option.map (fun m -> m.Currency)) |},
+                tx
+            )
+            |> ignore)
+        for account, balance in balances do
+            insertBankBalanceOn conn tx account balance
+        tx.Commit()
+    }
+
+[<CLIMutable>]
+type private DepotSnapshotRow = {
+    day: string
+    observed_at: string
+    statement_time: string
+    total_amount: string
+    total_currency: string
+}
+
+[<CLIMutable>]
+type private DepotPositionRow = {
+    day: string
+    isin: string
+    wkn: string
+    name: string
+    quantity: string
+    price_kind: string
+    price: string
+    price_currency: string
+    price_time: string
+    value_amount: string
+    value_currency: string
+    cost_price: string
+    cost_currency: string
+}
+
+/// Ein gespeicherter Depotbestand: sein Berliner Kalendertag und die Beobachtung, wie sie übergeben wurde.
+type StoredDepotSnapshot = {
+    Day: DateOnly
+    Observation: Ledger.Depot.DepotHoldingsObservation
+}
+
+let private rowToHoldingPosition (row: DepotPositionRow) : Ledger.Depot.HoldingPosition =
+    let price =
+        match toOption row.price_kind with
+        | None -> None
+        | Some "unit" -> Some (Ledger.Depot.PricePerUnit { Amount = decimalFromText row.price; Currency = row.price_currency })
+        | Some "percent" -> Some (Ledger.Depot.PriceInPercent (decimalFromText row.price))
+        | Some other -> failwith $"Unbekannte Kursart im Depotbestand: {other}"
+    { Isin = row.isin
+      Wkn = toOption row.wkn
+      Name = row.name
+      Quantity = decimalFromText row.quantity
+      Price = price
+      PriceTime = toOption row.price_time |> Option.map holdingTimeFromText
+      Value = moneyFromColumns row.value_amount row.value_currency
+      CostPrice = moneyFromColumns row.cost_price row.cost_currency }
+
+/// Alle Depotbestände eines Depots, ältester Tag zuerst, je Tag die Positionen in der Reihenfolge des Abrufs. Zwei
+/// Abfragen, unabhängig von der Zahl der Tage. Heute ruft ihn nur ein Test; die Depot-Ansicht kommt mit ledger-qj7tk.
+let loadDepotSnapshots (Ledger.Depot.DepotId depotId) : Async<StoredDepotSnapshot list> =
+    async {
+        use conn = Core.getConnection ()
+        let id = {| depot_id = depotId.ToString() |}
+        let! snapshots =
+            conn.QueryAsync<DepotSnapshotRow>(
+                """SELECT day, observed_at, statement_time, total_amount, total_currency FROM depot_snapshots
+                   WHERE depot_id = @depot_id ORDER BY day""",
+                id
+            )
+            |> Async.AwaitTask
+        let! positions =
+            conn.QueryAsync<DepotPositionRow>(
+                """SELECT day, isin, wkn, name, quantity, price_kind, price, price_currency, price_time, value_amount,
+                          value_currency, cost_price, cost_currency
+                   FROM depot_positions WHERE depot_id = @depot_id ORDER BY day, position""",
+                id
+            )
+            |> Async.AwaitTask
+        let positionsByDay = positions |> Seq.toList |> List.groupBy (fun p -> p.day) |> Map.ofList
+        return
+            snapshots
+            |> Seq.map (fun s ->
+                { Day = dayFromText s.day
+                  Observation =
+                    { DepotId = Ledger.Depot.DepotId depotId
+                      ObservedAt = dateFromText s.observed_at
+                      StatementTime = toOption s.statement_time |> Option.map holdingTimeFromText
+                      Total = moneyFromColumns s.total_amount s.total_currency
+                      Positions =
+                        positionsByDay |> Map.tryFind s.day |> Option.defaultValue [] |> List.map rowToHoldingPosition } })
+            |> Seq.toList
     }

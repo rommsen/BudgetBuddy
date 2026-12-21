@@ -244,7 +244,8 @@ type private Lauf(ingAccounts: IngImportAccount list) =
             { Import = withoutIng
               Settings = settingsPorts
               TargetOf = fun account -> (targetOf account.YnabAccountId).Target account.YnabAccountId
-              BookedOf = fun account days -> Ledger.Persistence.loadIngBookedEntries account days.From days.To }
+              BookedOf = fun account days -> Ledger.Persistence.loadIngBookedEntries account days.From days.To
+              RecordDepotHoldings = fun _ -> async.Return (Error "kein Depot in diesem Test") }
         { withoutIng with Ing = ingFetchPortWith (fun () -> ingPorts) }
 
 let private wrongPasswordText =
@@ -332,15 +333,15 @@ let pureTests =
             let extra = importAccount extraIban IngExtra
             let booked = { emptyFetchCounts with NewEntries = 2; WithoutCategory = 1 }
             Expect.equal
-                (ingBankOutcomeOf (IngFetchRan [ giro, IngAccountBooked booked; extra, IngAccountBooked booked ]))
+                (ingBankOutcomeOf (IngFetchRan ([ giro, IngAccountBooked booked; extra, IngAccountBooked booked ], [])))
                 (BankRan ({ emptyFetchCounts with NewEntries = 4; WithoutCategory = 2 }, None))
                 "Summe"
             Expect.equal
-                (ingBankOutcomeOf (IngFetchRan [ giro, IngAccountFailed (ServiceFailed IngUnreachable); extra, IngAccountFailed (ServiceFailed IngUnreachable) ]))
+                (ingBankOutcomeOf (IngFetchRan ([ giro, IngAccountFailed (ServiceFailed IngUnreachable); extra, IngAccountFailed (ServiceFailed IngUnreachable) ], [])))
                 (BankRan (emptyFetchCounts, Some (sidecarErrorText IngUnreachable)))
                 "dasselbe Problem einmal"
             Expect.equal
-                (ingBankOutcomeOf (IngFetchRan [ giro, IngAccountBooked booked; extra, IngAccountFailed NoAnswer ]))
+                (ingBankOutcomeOf (IngFetchRan ([ giro, IngAccountBooked booked; extra, IngAccountFailed NoAnswer ], [])))
                 (BankRan (booked, Some (sidecarErrorText IngTimeout)))
                 "gebucht und gescheitert"
             Expect.equal

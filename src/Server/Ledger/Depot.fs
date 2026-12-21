@@ -172,3 +172,99 @@ let classifySecurity
             let account = securitiesAccount newAccountId name InBudget
             Ok { Assignment = { current with AccountId = account.Id; Status = Classified }; OpenedAccount = Some account }
     | errors, _ -> Error errors
+
+// ============================================
+// Depotbestand aus dem Abruf (ADR 0117 Punkt 4, banking-import-rrvwj)
+// ============================================
+// Der **Depotbestand** ist Zustand (ADR 0083): je Depot und Berliner Kalendertag des Abrufs einer, der jüngste Lauf
+// des Tages ersetzt den des Tages, alle Tage bleiben für den Verlauf. Kein Ereignis, keine Buchung; die
+// Bewertungsbuchung kommt mit ledger-nwd34.
+
+/// Kurs einer Position im Depotbestand: je Stück als Betrag oder in Prozent vom Nennwert.
+type HoldingPrice =
+    | PricePerUnit of Money
+    | PriceInPercent of decimal
+
+/// Ein Zeitpunkt aus dem Depotbestand, Ortszeit der Bank: Tag mit Uhrzeit oder nur der Tag.
+type HoldingTime =
+    | HeldAt of DateTime
+    | HeldOn of DateOnly
+
+/// Eine Position des Depotbestands, wie der Abruf sie gelesen hat.
+type HoldingPosition = {
+    Isin: string
+    Wkn: string option
+    Name: string
+    Quantity: decimal
+    Price: HoldingPrice option
+    PriceTime: HoldingTime option
+    Value: Money option
+    CostPrice: Money option
+}
+
+/// „Depotbestand beobachten“: was der Depotabruf dem Kassenbuch übergibt. `ObservedAt` ist der Abrufzeitpunkt in UTC,
+/// `StatementTime` der Stichtag der Bank, `Total` ihr Gesamtwert.
+type DepotHoldingsObservation = {
+    DepotId: DepotId
+    ObservedAt: DateTime
+    StatementTime: HoldingTime option
+    Total: Money option
+    Positions: HoldingPosition list
+}
+
+/// Der Bankstand eines Kontos des Depots aus einem Depotbestand: die Summe der Positionswerte seiner Papiere, `None`,
+/// wenn eine seiner Positionen keinen Wert trägt oder die Währungen abweichen (dann bleibt der alte Bankstand).
+type DepotAccountBalance = {
+    AccountId: LedgerAccountId
+    Balance: Money option
+}
+
+/// Was „Depotbestand beobachten“ geschrieben hat: neue Papiere im Auffangkonto und die Bankstände je Konto.
+type DepotHoldingsRecorded = {
+    NewSecurities: SecurityAssignment list
+    Balances: DepotAccountBalance list
+}
+
+/// Der Berliner Kalendertag eines Abrufzeitpunkts in UTC: der Tag des Depotbestands.
+let depotDayOf (zone: TimeZoneInfo) (observedAtUtc: DateTime) : DateOnly =
+    let utc = DateTime.SpecifyKind(observedAtUtc, DateTimeKind.Utc)
+    DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(utc, zone))
+
+/// Ein Zeitpunkt der Bank (Ortszeit `zone`) in UTC; nur der Tag gilt ab Mitternacht.
+let holdingTimeToUtc (zone: TimeZoneInfo) (time: HoldingTime) : DateTime =
+    let local =
+        match time with
+        | HeldAt at -> at
+        | HeldOn day -> day.ToDateTime(TimeOnly.MinValue)
+    TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), zone)
+
+/// Die Konten eines Depots: das Auffangkonto, dann jedes Konto mit einer Zuordnung, je einmal.
+let depotAccountsOf (state: DepotState) : LedgerAccountId list =
+    state.Depot.CatchAllAccountId :: (state.Assignments |> List.map (fun a -> a.AccountId))
+    |> List.distinct
+
+/// Der Bankstand je Konto des Depots (ADR 0117 Punkt 4): die Summe der Positionswerte seiner ISINs nach der Zuordnung
+/// in `state` (die neuen Papiere schon im Auffangkonto). Ein Konto ohne Position bekommt 0 in `fallbackCurrency`. Eine
+/// Position, deren ISIN das Depot nicht zuordnet, zählt zum Auffangkonto. Rein.
+let depotAccountBalances
+    (fallbackCurrency: string)
+    (state: DepotState)
+    (positions: HoldingPosition list)
+    : DepotAccountBalance list =
+    let accountOf =
+        state.Assignments |> List.map (fun a -> a.Isin, a.AccountId) |> Map.ofList
+    let positionsOf account =
+        positions
+        |> List.filter (fun p -> (accountOf |> Map.tryFind p.Isin |> Option.defaultValue state.Depot.CatchAllAccountId) = account)
+    depotAccountsOf state
+    |> List.map (fun account ->
+        let values = positionsOf account |> List.map (fun p -> p.Value)
+        let balance =
+            if values |> List.exists Option.isNone then None
+            else
+                let amounts = values |> List.choose id
+                match amounts |> List.map (fun m -> m.Currency) |> List.distinct with
+                | [] -> Some { Amount = 0m; Currency = fallbackCurrency }
+                | [ _ ] -> Some (sumMoney fallbackCurrency amounts)
+                | _ -> None
+        { AccountId = account; Balance = balance })

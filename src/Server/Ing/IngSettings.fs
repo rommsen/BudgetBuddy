@@ -287,6 +287,14 @@ let loadIngSettings (log: string -> unit) (getSetting: string -> Async<string op
               LoginBlock = block }
     }
 
+/// Die gewählten Depots (`ing_depots`) als Kassenbuch-Depot-Ids, leer ohne Wahl. Ein unlesbarer Wert gilt als keine
+/// Wahl und kommt mit einer Logzeile ohne Inhalt.
+let readChosenDepotIdsWith (log: string -> unit) (getSetting: string -> Async<string option>) : Async<Ledger.Depot.DepotId list> =
+    async {
+        let! chosen = readJsonWith log getSetting depotsSettingKey chosenDepotsDecoder
+        return chosen |> Option.defaultValue []
+    }
+
 /// Die gewählten Depots für die Sicht der Einstellungen (`chosenDepotsOf`). Ohne gewähltes Depot fragt sie das
 /// Kassenbuch nicht. Unlesbare Werte meldet `log` ohne Inhalt.
 let readChosenDepotsWith
