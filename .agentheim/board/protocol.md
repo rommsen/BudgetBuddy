@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-21 20:51 -- Modeling / Refined: ledger-hhgab, ledger-k4d2r - keine Kategorien außerhalb des Budgets; „Alle im Budget“ nur aus Konten im Budget
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** todo
+**Summary:** Entscheidungen Roman 2026-12-21: An der Stelle der Kategorie steht auf Konten außerhalb „außerhalb des Budgets“ in text-muted, im Detail als Text ohne Klick; kein Weg bietet dort eine Kategorie an, der Server lehnt ab (setEntryCategory, Splits, addLedgerBooking, Batch überspringt, Regel beim Import). „Alle im Budget“ listet und summiert nur Konten im Budget über einen ausdrücklichen Umfang in Seiten- und Monatsanfrage; Übersicht und Reports bleiben. ledger-k4d2r folgt ledger-hhgab. Keine Skizze.
+
+---
+
 ## 2026-12-21 20:25 -- Task completed (verification skipped): ledger-tfcyr - "Geldmarkt-ETF und Direkt-Depot glattziehen: Papiere einordnen, Einstand per Übertrag vom Extra-Konto (ING-Tagesgeld) aufs Konto Geldmarkt-ETF, erste Bewertung, danach stimmt der Bankvergleich aller drei Konten"
 
 **Type:** Work / Task completion
