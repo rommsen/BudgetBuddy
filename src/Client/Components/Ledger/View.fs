@@ -5795,30 +5795,51 @@ let private classifyBody (dispatch: Msg -> unit) (accountName: string) (draft: C
                         (Input.text
                             { Input.textInputDefaults with
                                 Value = draft.AccountName
-                                OnChange = (fun name -> dispatch (SetClassifyAccountName name))
+                                OnChange = (fun name -> dispatch (ClassifyAccountNameEdited name))
                                 Id = Some fieldId
                                 TestId = Some fieldId
                                 EnterKeyHint = Some "done"
                                 ClassName = Some "w-full" })
                 ]
             ] ]
-      if not (List.isEmpty draft.Errors) then
+      match draft.Send with
+      | ClassifyRejected reasons when not (List.isEmpty reasons) ->
           Html.div [
               prop.custom ("data-testid", "depot-classify-error")
               prop.role "alert"
               prop.className $"pt-2 {Tokens.FontSizes.xs} {Tokens.Colors.error}"
-              prop.children [ for reason in draft.Errors -> Html.p [ prop.key reason; prop.text reason ] ]
-          ] ]
+              prop.children [ for reason in reasons -> Html.p [ prop.key reason; prop.text reason ] ]
+          ]
+      | ClassifyIdle
+      | ClassifySending _
+      | ClassifyRejected _ -> () ]
+
+/// Lauf und Sperre eines Knopfs in „Neues Papier im Depot“ als (`IsBusy`, `IsDisabled`): während „Papier einordnen“
+/// läuft, zeigt nur der gewählte Knopf den Lauf, der andere ist gesperrt. Sonst beide frei. Rein.
+let classifyButtonState (send: ClassifySend) (choice: SecurityClassificationChoice) : bool * bool =
+    match send with
+    | ClassifySending (_, sent) ->
+        let chosen =
+            match sent, choice with
+            | ClassifyAsWealth, ClassifyAsWealth
+            | ClassifyIntoNewAccount _, ClassifyIntoNewAccount _ -> true
+            | ClassifyAsWealth, ClassifyIntoNewAccount _
+            | ClassifyIntoNewAccount _, ClassifyAsWealth -> false
+        chosen, not chosen
+    | ClassifyIdle
+    | ClassifyRejected _ -> false, false
 
 /// Die zwei gleich gewichteten Knöpfe von „Neues Papier im Depot“: „Vermögen“ und „Neues Budget-Konto“.
 let private classifyButtons (dispatch: Msg -> unit) (draft: ClassifyDraft) : ReactElement list =
     let button (testId: string) (text: string) (choice: SecurityClassificationChoice) =
+        let busy, disabled = classifyButtonState draft.Send choice
         Button.view {
             Button.defaultProps with
                 Text = text
                 Variant = Button.Outline
                 TestId = Some testId
-                IsBusy = draft.Sending
+                IsBusy = busy
+                IsDisabled = disabled
                 OnClick = fun () -> dispatch (ClassifySecurity choice)
         }
     [ button "depot-assign-outside" "Vermögen" ClassifyAsWealth

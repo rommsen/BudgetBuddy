@@ -1844,15 +1844,21 @@ type DeletedEntryRow = {
     Phase: DeletedRowPhase
 }
 
+/// Wo „Papier einordnen“ im Dialog steht: noch nicht geschickt, unterwegs (mit der Nummer der Anfrage aus
+/// `ClassifyRequests` und der Wahl, deren Knopf den Lauf zeigt) oder vom Server abgelehnt (mit allen Meldungen).
+type ClassifySend =
+    | ClassifyIdle
+    | ClassifySending of request: int * SecurityClassificationChoice
+    | ClassifyRejected of string list
+
 /// Der Dialog „Neues Papier im Depot“ (ledger-qj7tk, „Papier einordnen“ aus ledger-zjh7n): das Depot und die ISIN der
-/// Position mit Marke „neu“, der Name des neuen Kontos (vorbelegt mit dem Namen des Papiers), ob „Papier einordnen“
-/// gerade läuft, und die Ablehnungen der letzten Antwort.
+/// Position mit Marke „neu“, der Name des neuen Kontos (vorbelegt mit dem Namen des Papiers) und der Stand von
+/// „Papier einordnen“.
 type ClassifyDraft = {
     DepotId: Guid
     Isin: string
     AccountName: string
-    Sending: bool
-    Errors: string list
+    Send: ClassifySend
 }
 
 type Model = {
@@ -2294,6 +2300,10 @@ type Model = {
 
     /// Der offene Dialog „Neues Papier im Depot“ (ab 1024 px Dialog, darunter Sheet), `None` wenn zu.
     Classify: ClassifyDraft option
+
+    /// Zählt die Anfragen von „Papier einordnen“. Die Antwort trägt die Nummer ihrer Anfrage und wirkt nur auf den
+    /// Dialog, der sie geschickt hat; zu einem geschlossenen oder anderen Dialog wird eine Ablehnung zur Meldung.
+    ClassifyRequests: int
 }
 
 /// Ist Von oder Bis des Zeitraum-Entwurfs ungültig eingegeben? Dann ist "Übernehmen"
@@ -2941,11 +2951,11 @@ type Msg =
     /// „Neues Papier im Depot“ schließen, ohne zu entscheiden.
     | CloseClassify
     /// Der Name des neuen Kontos im Dialog.
-    | SetClassifyAccountName of string
+    | ClassifyAccountNameEdited of string
     /// „Vermögen“ (`ClassifyAsWealth`) oder „Neues Budget-Konto“ (`ClassifyIntoNewAccount`) im Dialog.
     | ClassifySecurity of SecurityClassificationChoice
-    /// Antwort auf „Papier einordnen“.
-    | SecurityClassified of Result<SecurityClassifiedView, string list>
+    /// Antwort auf „Papier einordnen“ mit der Nummer ihrer Anfrage (`ClassifyRequests`).
+    | SecurityClassified of request: int * Result<SecurityClassifiedView, string list>
     /// „Zur Buchung ›“ am Hinweis „Kauf oder Verkauf nicht zugeordnet“: die Buchung des Kauf-Kandidaten öffnen.
     | JumpToPurchaseCandidate of DepotPurchaseCandidateView
     /// Lädt die Monatssummen des gewählten Kontos (ledger-rd7gb) im Monat des Berliner Kalendertags `today`. Ohne
