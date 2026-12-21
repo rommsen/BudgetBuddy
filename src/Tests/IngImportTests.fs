@@ -162,6 +162,11 @@ type private Probe(accounts: IngImportAccount list, respond: string -> string ->
     /// BankstandBeobachten, wie live ins Kassenbuch (ADR 0114).
     member val RecordBalance = Ledger.CommandHandlers.recordBankBalance with get, set
     member val Today = DateTime(2026, 12, 5) with get, set
+    /// Die Depots des Kassenbuchs (banking-import-rrvwj); ohne Angabe keine.
+    member val LoadDepots : unit -> Async<Ledger.Depot.Depot list> = (fun () -> async.Return []) with get, set
+    /// „Depotbestand beobachten“, wie live ins Kassenbuch mit der Zone Europe/Berlin (banking-import-rrvwj).
+    member val RecordDepot =
+        Ledger.CommandHandlers.recordDepotHoldings (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin") with get, set
     /// Wie oft der Lauf die gebuchten ING-Buchungen eines Kontos las (eine Abfrage je Konto, kein N+1).
     member val BookedReads = ref 0
     member _.Values = values
@@ -181,7 +186,7 @@ type private Probe(accounts: IngImportAccount list, respond: string -> string ->
         Sidecar = Some { Http = new HttpClient(this.Sidecar); BaseUrl = Uri "http://sidecar.test/" }
         HasEncryptionKey = true
         MirroredYnabAccounts = fun _ -> async.Return Set.empty
-        LoadDepots = fun () -> async.Return []
+        LoadDepots = fun () -> this.LoadDepots ()
         LoadLedgerAccounts = fun () -> async.Return []
         SetUpDepot = fun _ -> async.Return (Error [ "kein Kassenbuch im Test" ])
         Log = this.LogLines.Enqueue
@@ -219,6 +224,7 @@ type private Probe(accounts: IngImportAccount list, respond: string -> string ->
         BookedOf = fun account days -> async {
             Interlocked.Increment this.BookedReads |> ignore
             return! Ledger.Persistence.loadIngBookedEntries account days.From days.To }
+        RecordDepotHoldings = fun observation -> this.RecordDepot observation
     }
     member this.Run (trigger: SyncTrigger) =
         Ledger.Persistence.initializeLedgerSchema ()
@@ -226,7 +232,7 @@ type private Probe(accounts: IngImportAccount list, respond: string -> string ->
 
 let private expectRan (result: IngFetchRun) =
     match result with
-    | IngFetchRan outcomes -> outcomes |> List.map (fun (account, outcome) -> account.Iban, outcome) |> Map.ofList
+    | IngFetchRan (outcomes, _) -> outcomes |> List.map (fun (account, outcome) -> account.Iban, outcome) |> Map.ofList
     | other -> failtestf "IngFetchRan erwartet, war %A" other
 
 let private expectBooked (outcome: IngAccountOutcome) =
@@ -871,6 +877,195 @@ let loginTests =
     ]
 
 // ============================================
+// Depotabruf im Lauf (banking-import-rrvwj, ADR 0117 Punkt 4, ADR 0103)
+// ============================================
+// Der Dienst antwortet auf `/v1/holdings` mit den Vertragsdateien (erfundene ISINs, Stückzahlen und Werte); das Depot
+// ist im In-Memory-Kassenbuch eingerichtet, „Depotbestand beobachten“ läuft echt mit Europe/Berlin.
+
+/// Die erfundenen Werte aus `holdings-ok.json`.
+let private okIsins = [ "XX0000000010"; "XX0000000028" ]
+
+/// Richtet ein Depot im Kassenbuch ein (erfundene Depotnummer je Fall) und wählt es in den Einstellungen der Probe.
+let private chooseDepots (probe: Probe) (count: int) : Ledger.Depot.Depot list =
+    let depots =
+        [ for _ in 1..count do
+            let number = $"9{Random.Shared.Next(100000000, 999999999)}"
+            match Ledger.CommandHandlers.setUpDepot { Bank = Ledger.Depot.IngBank; DepotNumber = number; Name = fresh "Depot rrvwj" } |> run with
+            | Ok depot -> depot
+            | Error errors -> failtestf "Depot nicht eingerichtet: %A" errors ]
+    probe.Values[depotsSettingKey] <- encodeChosenDepots (depots |> List.map (fun d -> d.Id))
+    probe.LoadDepots <- fun () -> async.Return depots
+    depots
+
+let private expectDepots (result: IngFetchRun) =
+    match result with
+    | IngFetchRan (_, depots) -> depots |> List.map snd
+    | other -> failtestf "IngFetchRan erwartet, war %A" other
+
+let private pathsOf (probe: Probe) = probe.Sidecar.Requests |> Seq.map fst |> List.ofSeq
+
+/// `holdings-ok.json` mit einem anderen Gesamtwert (`:19A::HOLP`), damit die Summe der Positionswerte abweicht.
+let private holdingsWithOtherTotal () =
+    let ok = contract "holdings-ok.json"
+    let parts = Expect.wantOk (judgeHoldings 200 ok) "holdings-ok.json lesbar"
+    let lastPart = Text.Encoding.Latin1.GetString(List.last parts)
+    Expect.stringContains lastPart "HOLP//EUR1545,96" "Gesamtwert im zweiten Teil"
+    let changed = Text.Encoding.Latin1.GetBytes(lastPart.Replace("HOLP//EUR1545,96", "HOLP//EUR1545,97"))
+    ok.Replace(Convert.ToBase64String(List.last parts), Convert.ToBase64String changed)
+
+[<Tests>]
+let depotFetchTests =
+    // Das Kassenbuch-Schema je Fall vor „Depot einrichten“, in der Closure (infra-sdad8).
+    let testCase name body =
+        testCase name (fun () ->
+            Ledger.Persistence.initializeLedgerSchema ()
+            body ())
+    // Geteilt: die In-Memory-DB (Kassenbuch mit Depots, Depotbestand, Bankstand); Depots und Konten je Fall frisch.
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "ING-Abruf: Depotbestand nach den Konten" [
+
+        testCase "Konto und Depot: der Bestand liegt im Kassenbuch, das Auffangkonto hat die Summe der Positionswerte als Bankstand" <| fun () ->
+            let giro = importAccount giroIban IngGiro (DateTime(2026, 12, 1))
+            let probe =
+                Probe([ giro ], fun path iban ->
+                    if path = "/v1/holdings" then HttpStatusCode.OK, contract "holdings-ok.json"
+                    else okFor iban [ umsatz (DateTime(2026, 12, 3)) -4.2m "Bäckerei" (fresh "Depotlauf") ])
+            let depot = chooseDepots probe 1 |> List.exactlyOne
+            let result = probe.Run Manual
+            let counts = expectBooked ((expectRan result)[giroIban])
+            match expectDepots result with
+            | [ IngDepotRecorded recorded ] ->
+                Expect.equal (recorded.NewSecurities |> List.map (fun a -> a.Isin)) okIsins "beide Papiere neu im Auffangkonto"
+            | other -> failtestf "Depot abgelegt erwartet: %A" other
+            Expect.equal (pathsOf probe) [ "/v1/statements"; "/v1/holdings" ] "erst das Konto, dann das Depot"
+            let holdingsBody = probe.Sidecar.Requests |> Seq.find (fun (p, _) -> p = "/v1/holdings") |> snd
+            Expect.stringContains holdingsBody $"\"depotNumber\":\"{depot.DepotNumber}\"" "Depotnummer an den Dienst"
+            Expect.stringContains holdingsBody $"\"pin\":\"{pin}\"" "dieselben Zugangsdaten"
+            let snapshot = Ledger.Persistence.loadDepotSnapshots depot.Id |> run |> List.exactlyOne
+            Expect.equal (snapshot.Observation.Positions |> List.map (fun p -> p.Isin, p.Quantity, p.Value |> Option.map (fun v -> v.Amount)))
+                [ "XX0000000010", 12.345m, Some 1249.68m; "XX0000000028", 3m, Some 296.28m ] "Positionen"
+            Expect.equal snapshot.Observation.Total (Some { Amount = 1545.96m; Currency = "EUR" }) "Gesamtwert"
+            let balance = Expect.wantSome (Ledger.Persistence.loadBankBalance depot.CatchAllAccountId |> run) "Bankstand"
+            Expect.equal balance.Amount { Amount = 1545.96m; Currency = "EUR" } "Summe der Positionswerte"
+            // Stichtag 18.12.2026 12:00 Berliner Zeit, als UTC.
+            Expect.equal balance.ObservedAt (DateTime(2026, 12, 18, 11, 0, 0, DateTimeKind.Utc)) "Datum ist der Stichtag"
+            Expect.equal (ingBankOutcomeOf result) (BankRan (counts, None)) "kein Problem"
+            // Kein Bestand im Log: keine ISIN, Stückzahl, kein Wert, keine Depotnummer.
+            for text in okIsins @ [ "12,345"; "12.345"; "1249,68"; "1249.68"; "296,28"; "296.28"; "1545,96"; "1545.96"; depot.DepotNumber ] do
+                Expect.isFalse (probe.Log.Contains text) $"nicht im Log: {text}"
+
+        testCase "Weicht die Summe der Positionswerte vom Gesamtwert ab, steht der feste Satz im Log, ohne Werte" <| fun () ->
+            let probe = Probe([], fun path _ -> if path = "/v1/holdings" then HttpStatusCode.OK, holdingsWithOtherTotal () else HttpStatusCode.NotFound, "")
+            let depot = chooseDepots probe 1 |> List.exactlyOne
+            match probe.Run Manual |> expectDepots with
+            | [ IngDepotRecorded _ ] -> ()
+            | other -> failtestf "Depot abgelegt erwartet: %A" other
+            Expect.contains (List.ofSeq probe.LogLines) "ING: Depotbestand gelesen, die Summe der Positionswerte weicht vom Gesamtwert ab." "Satz im Log"
+            for text in okIsins @ [ "1545,97"; "1545.97"; "1545,96"; depot.DepotNumber ] do
+                Expect.isFalse (probe.Log.Contains text) $"nicht im Log: {text}"
+
+        testCase "Lehnt die ING die Anmeldung beim Konto ab, bleibt das Depot nicht angefragt, kein Aufruf an /v1/holdings" <| fun () ->
+            let giro = importAccount giroIban IngGiro (DateTime(2026, 12, 1))
+            let probe = Probe([ giro ], fun _ _ -> HttpStatusCode.OK, contract "login-rejected-9942.json")
+            let depot = chooseDepots probe 1 |> List.exactlyOne
+            Expect.equal (probe.Run Manual |> expectDepots) [ IngDepotNotAsked ] "Depot nicht angefragt"
+            Expect.equal (pathsOf probe) [ "/v1/statements" ] "kein Aufruf an /v1/holdings"
+            Expect.isEmpty (Ledger.Persistence.loadDepotSnapshots depot.Id |> run) "kein Bestand"
+
+        testCase "Bleibt beim Konto unklar, ob die Anmeldung ankam, wird das Depot nicht angefragt" <| fun () ->
+            let giro = importAccount giroIban IngGiro (DateTime(2026, 12, 1))
+            let probe = Probe([ giro ], fun _ _ -> HttpStatusCode.BadGateway, contract "error-502-timeout.json")
+            chooseDepots probe 1 |> ignore
+            Expect.equal (probe.Run Manual |> expectDepots) [ IngDepotNotAsked ] "Depot nicht angefragt"
+            Expect.equal (pathsOf probe) [ "/v1/statements" ] "kein Aufruf an /v1/holdings"
+
+        testCase "Belegt kein Konto die Anmeldung (ING nicht erreicht), wird das Depot nicht angefragt" <| fun () ->
+            let giro = importAccount giroIban IngGiro (DateTime(2026, 12, 1))
+            let probe = Probe([ giro ], fun _ _ -> HttpStatusCode.BadGateway, contract "error-502.json")
+            chooseDepots probe 1 |> ignore
+            Expect.equal (probe.Run Manual |> expectDepots) [ IngDepotNotAsked ] "Depot nicht angefragt"
+            Expect.equal (pathsOf probe) [ "/v1/statements" ] "kein Aufruf an /v1/holdings"
+
+        testCase "Scheitert das Depot, gelten die Konten und das Problem steht als fester Satz im Ergebnis der ING" <| fun () ->
+            let giro = importAccount giroIban IngGiro (DateTime(2026, 12, 1))
+            let probe =
+                Probe([ giro ], fun path iban ->
+                    if path = "/v1/holdings" then HttpStatusCode.OK, contract "holdings-depot-unbekannt.json"
+                    else okWithBalance iban [ umsatz (DateTime(2026, 12, 3)) -5.5m "Laden" (fresh "Depot scheitert") ] "100.00")
+            let depot = chooseDepots probe 1 |> List.exactlyOne
+            let result = probe.Run Manual
+            let counts = expectBooked ((expectRan result)[giroIban])
+            Expect.equal counts.NewEntries 1 "Konto gebucht"
+            Expect.isSome (bankBalanceOf probe giroIban) "Bankstand des Kontos abgelegt"
+            Expect.equal (expectDepots result) [ IngDepotFailed (DepotServiceFailed IngDepotNotFound) ] "Depot gescheitert"
+            Expect.equal (ingBankOutcomeOf result) (BankRan (counts, Some (ingDepotFailureText (DepotServiceFailed IngDepotNotFound)))) "Problem im Ergebnis"
+            Expect.isEmpty (Ledger.Persistence.loadDepotSnapshots depot.Id |> run) "kein Bestand"
+            Expect.isNone (Ledger.Persistence.loadBankBalance depot.CatchAllAccountId |> run) "kein Bankstand des Depots"
+
+        testCase "Scheitert ein Depot mit unlesbarem MT535, läuft das nächste Depot" <| fun () ->
+            let calls = ref 0
+            let broken = """{"dialog":[{"code":"0020","text":"Angemeldet.","stage":"init"}],"order":[],"depotFound":true,"parts":["S2VpbiBNVDUzNQ=="]}"""
+            let probe =
+                Probe([], fun path _ ->
+                    if path = "/v1/holdings" then
+                        (if Interlocked.Increment calls = 1 then HttpStatusCode.OK, broken else HttpStatusCode.OK, contract "holdings-ok.json")
+                    else HttpStatusCode.NotFound, "")
+            chooseDepots probe 2 |> ignore
+            match probe.Run Manual |> expectDepots with
+            | [ IngDepotFailed (DepotUnreadable _); IngDepotRecorded _ ] -> ()
+            | other -> failtestf "erstes unlesbar, zweites abgelegt erwartet: %A" other
+
+        testCase "Ohne Importkonto ist das Depot der erste Aufruf" <| fun () ->
+            let probe = Probe([], fun path _ -> if path = "/v1/holdings" then HttpStatusCode.OK, contract "holdings-ok.json" else HttpStatusCode.NotFound, "")
+            let depot = chooseDepots probe 1 |> List.exactlyOne
+            match probe.Run Manual with
+            | IngFetchRan ([], [ _, IngDepotRecorded _ ]) -> ()
+            | other -> failtestf "nur das Depot erwartet: %A" other
+            Expect.equal (pathsOf probe) [ "/v1/holdings" ] "das Depot ist der erste und einzige Aufruf"
+            Expect.equal (Ledger.Persistence.loadDepotSnapshots depot.Id |> run).Length 1 "Bestand abgelegt"
+
+        testCase "Lehnt die ING die Anmeldung beim ersten Depot ab, ist die Sperre gesetzt und das zweite Depot nicht angefragt" <| fun () ->
+            let probe = Probe([], fun _ _ -> HttpStatusCode.OK, contract "holdings-login-rejected.json")
+            chooseDepots probe 2 |> ignore
+            let result = probe.Run Manual
+            match expectDepots result with
+            | [ IngDepotFailed (DepotRejected block); IngDepotNotAsked ] -> Expect.equal block.Codes [ "9800"; "9942" ] "Codes"
+            | other -> failtestf "Ablehnung, dann nicht angefragt erwartet: %A" other
+            Expect.equal (pathsOf probe) [ "/v1/holdings" ] "ein Aufruf"
+            let block = Expect.wantSome (storedBlock probe) "Sperre gespeichert"
+            Expect.equal block.Kind IngWrongPassword "Passwort falsch"
+            Expect.stringContains (probe.LogLines |> Seq.find (fun l -> l.Contains "9942")) "/v1/holdings" "Endpunkt im Log"
+            // Der nächste Lauf fragt nicht mehr an.
+            match probe.Run Scheduled with
+            | IngFetchBlocked _ -> ()
+            | other -> failtestf "gesperrt erwartet: %A" other
+            Expect.equal probe.Sidecar.Calls 1 "kein zweiter Versuch"
+
+        testCase "Unbekanntes Depot und abgelehnter Auftrag (9210 mit depotFound false) haben verschiedene Sätze" <| fun () ->
+            let failureFor file =
+                let probe = Probe([], fun _ _ -> HttpStatusCode.OK, contract file)
+                chooseDepots probe 1 |> ignore
+                match probe.Run Manual |> expectDepots with
+                | [ IngDepotFailed failure ] -> failure
+                | other -> failtestf "%s: gescheitert erwartet: %A" file other
+            let unknown = failureFor "holdings-depot-unbekannt.json"
+            let rejected = failureFor "holdings-abgelehnt.json"
+            Expect.equal unknown (DepotServiceFailed IngDepotNotFound) "unbekanntes Depot"
+            Expect.equal rejected (DepotServiceFailed (IngOrderRejected [ "9210" ])) "Ablehnung im Auftrag"
+            Expect.notEqual (ingDepotFailureText unknown) (ingDepotFailureText rejected) "verschiedene Sätze"
+            Expect.stringContains (ingDepotFailureText unknown) "kennt das Depot" "Satz zum unbekannten Depot"
+            Expect.stringContains (ingDepotFailureText rejected) "Code 9210" "Satz zur Ablehnung"
+
+        testCase "Ohne Importkonto, aber mit gewähltem Depot ist die ING eingerichtet, ohne beides nicht" <| fun () ->
+            let probe = Probe([], fun _ _ -> HttpStatusCode.OK, contract "holdings-ok.json")
+            Expect.isFalse (ingIsSetUpWith probe.SettingsPorts |> run) "ohne Konto und Depot nicht eingerichtet"
+            Expect.equal (probe.Run Manual) (IngFetchNotConfigured ingNotConfiguredText) "ohne beides kein Lauf"
+            chooseDepots probe 1 |> ignore
+            Expect.isTrue (ingIsSetUpWith probe.SettingsPorts |> run) "mit Depot eingerichtet"
+            Expect.equal probe.Sidecar.Calls 0 "die Prüfung ruft die ING nicht an"
+    ]
+
+// ============================================
 // Live-Sonde (Test-Doktrin Punkt 12)
 // ============================================
 
@@ -978,10 +1173,11 @@ let liveProbeTests =
                             { Name = "ING " + kindName account.Kind
                               Resolve = fun () -> async {
                                   return Ok { LedgerAccountId = Ledger.Events.newLedgerAccountId () } } }
-                        BookedOf = fun account days -> Ledger.Persistence.loadIngBookedEntries account days.From days.To }
+                        BookedOf = fun account days -> Ledger.Persistence.loadIngBookedEntries account days.From days.To
+                        RecordDepotHoldings = fun _ -> async.Return (Error "die Sonde schreibt keinen Depotbestand") }
                     Ledger.Persistence.initializeLedgerSchema ()
                     match runIngFetchWith ports Manual |> run with
-                    | IngFetchRan outcomes ->
+                    | IngFetchRan (outcomes, _) ->
                         for account, outcome in outcomes do
                             printfn "ING-Sonde %A (%s Tage): %A" account.Kind (string (windowDaysOf account.Kind)) outcome
                         Expect.all outcomes (fun (_, o) -> match o with IngAccountBooked _ -> true | _ -> false) "jedes Konto gelesen"

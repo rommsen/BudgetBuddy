@@ -252,6 +252,7 @@
     <Compile Include="CategoryListTests.fs" />
     <Compile Include="LedgerAccountSourceTests.fs" />
     <Compile Include="LedgerDepotTests.fs" />
+    <Compile Include="LedgerDepotHoldingsTests.fs" />
     <Compile Include="IngDepotSettingsTests.fs" />
     <Compile Include="ClientCommandTests.fs" />
     <Compile Include="ConsoleDeadlockTests.fs" />

@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-21 08:40 -- Task verified and completed: banking-import-rrvwj - "Depotabruf im Abruflauf: nach den ING-Konten je gewähltem Depot `/v1/holdings`, Depotbestand je Tag an das Kassenbuch, unbekannte Papiere ins Auffangkonto, Summe der Positionswerte als Bankstand der Depot-Konten"
+
+**Type:** Work / Task completion
+**Task:** banking-import-rrvwj - "Depotabruf im Abruflauf: nach den ING-Konten je gewähltem Depot `/v1/holdings`, Depotbestand je Tag an das Kassenbuch, unbekannte Papiere ins Auffangkonto, Summe der Positionswerte als Bankstand der Depot-Konten"
+**Summary:** Depotabruf im Abruflauf: Bestand je gewähltem Depot ins Kassenbuch, Bankstand der Depot-Konten
+**Duration:** 28m
+**Verification:** PASS (iteration 1)
+**Files changed:** 13
+**Tests added:** 22
+**ADRs written:** none
+
+---
+
 ## 2026-12-21 08:11 -- Batch started: [banking-import-rrvwj]
 
 **Type:** Work / Batch start

@@ -246,7 +246,7 @@ let private holdingsPayload : Decoder<bool * string list> =
 /// Urteil über eine Antwort von `POST /v1/holdings` (ADR 0117 Punkt 4): die MT535-Teile als Bytes aus Base64,
 /// unverändert und in Reihenfolge; `Mt535.readParts` liest sie als Latin-1. Eine 9xxx im Auftrag ist eine Ablehnung
 /// (`IngOrderRejected`), auch wenn `depotFound` dann `false` ist; nur ohne Ablehnung heißt `false`, dass die ING das
-/// Depot unter diesen Zugangsdaten nicht kennt. Ein Aufrufer kommt erst mit banking-import-rrvwj.
+/// Depot unter diesen Zugangsdaten nicht kennt. Aufrufer ist `fetchHoldingsWith` im ING-Abruf.
 let judgeHoldings (status: int) (body: string) : Result<byte[] list, SidecarError> =
     match judgeAnswer status body holdingsPayload with
     | Error error -> Error error
@@ -332,6 +332,22 @@ let fetchStatementsWith
             "to", Encode.string (toDay.ToString("yyyy-MM-dd", Globalization.CultureInfo.InvariantCulture)) ]
         |> Encode.toString 0
     post endpoint "v1/statements" body judgeStatements
+
+/// Der Depotbestand eines Depots (`POST /v1/holdings`, ADR 0117 Punkt 4): die MT535-Teile, beurteilt von
+/// `judgeHoldings`. Ein Anmeldeversuch. Aufrufer ist der ING-Abruf (`IngImport.runIngFetchWith`).
+let fetchHoldingsWith
+    (endpoint: SidecarEndpoint)
+    (userId: string)
+    (pin: string)
+    (depotNumber: string)
+    : Async<Result<byte[] list, SidecarError>> =
+    let body =
+        Encode.object [
+            "userId", Encode.string (Server.Validation.normalizeIngUserId userId)
+            "pin", Encode.string pin
+            "depotNumber", Encode.string depotNumber ]
+        |> Encode.toString 0
+    post endpoint "v1/holdings" body judgeHoldings
 
 /// Ein Client für den Dienst. Großzügiges Zeitlimit: der Dienst liest je Bankantwort bis zu 60 Sekunden, ein
 /// Umsatzabruf blättert über mehrere Antworten. Läuft es ab, gilt der Aufruf als `IngTimeout`.

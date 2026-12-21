@@ -98,12 +98,13 @@ type ImportSettings = {
 /// Die ING, wie der Abruflauf sie braucht (ADR 0103). Live `IngImport.ingFetchPortWith` über `runIngFetchWith`; der
 /// ING-Abruf liegt in einem späteren Modul, deshalb hier nur als Funktionswerte.
 type IngFetchPort = {
-    /// Ob die ING eingerichtet ist: FinTS-Dienst, Zugangsdaten und mindestens ein Importkonto. Ruft die ING nicht an.
+    /// Ob die ING eingerichtet ist: FinTS-Dienst, Zugangsdaten und mindestens ein Importkonto oder ein gewähltes Depot
+    /// (banking-import-rrvwj). Ruft die ING nicht an.
     /// Lassen sich die Einstellungen nicht lesen, gilt die ING als eingerichtet (live `IngImport.ingIsSetUpWith`): so
     /// läuft sie, und der Lauf zeigt den festen Satz aus `runIngFetchWith`, statt dass „Abrufen“ sie still überspringt
     /// oder ohne Comdirect den Fehler „nicht eingerichtet“ meldet.
     IsSetUp: unit -> Async<bool>
-    /// Ein ING-Lauf über alle Importkonten, während der Aufrufer `ImportPorts.Gate` hält. Wirft nie.
+    /// Ein ING-Lauf über alle Importkonten und gewählten Depots, während der Aufrufer `ImportPorts.Gate` hält. Wirft nie.
     Run: SyncTrigger -> Async<BankOutcome>
 }
 
