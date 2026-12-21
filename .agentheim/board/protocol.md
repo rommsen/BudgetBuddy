@@ -5,6 +5,42 @@ Newest entries on top.
 
 ---
 
+## 2026-12-21 20:25 -- Task completed (verification skipped): ledger-tfcyr - "Geldmarkt-ETF und Direkt-Depot glattziehen: Papiere einordnen, Einstand per Übertrag vom Extra-Konto (ING-Tagesgeld) aufs Konto Geldmarkt-ETF, erste Bewertung, danach stimmt der Bankvergleich aller drei Konten"
+
+**Type:** Work / Task completion
+**Task:** ledger-tfcyr - "Geldmarkt-ETF und Direkt-Depot glattziehen: Papiere einordnen, Einstand per Übertrag vom Extra-Konto (ING-Tagesgeld) aufs Konto Geldmarkt-ETF, erste Bewertung, danach stimmt der Bankvergleich aller drei Konten"
+**Summary:** Geldmarkt-ETF und Direkt-Depot glattgezogen, Bankvergleich aller drei Konten stimmt
+**Duration:** 1h05m
+**Verification:** SKIPPED — von Roman in BB erledigt, kein Code
+**Files changed:** 0
+
+---
+
+## 2026-12-21 20:25 -- Batch started: [ledger-tfcyr]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-tfcyr - "Geldmarkt-ETF und Direkt-Depot glattziehen: Papiere einordnen, Einstand per Übertrag vom Extra-Konto (ING-Tagesgeld) aufs Konto Geldmarkt-ETF, erste Bewertung, danach stimmt der Bankvergleich aller drei Konten"
+**Parallel:** no (von Roman in BB erledigt, kein Worker)
+
+---
+
+## 2026-12-21 20:25 -- Modeling / Promoted: ledger-tfcyr - "Geldmarkt-ETF und Direkt-Depot glattziehen: Papiere einordnen, Einstand per Übertrag vom Extra-Konto (ING-Tagesgeld) aufs Konto Geldmarkt-ETF, erste Bewertung, danach stimmt der Bankvergleich aller drei Konten"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-21 20:25 -- Modeling / Captured: ledger-hhgab - "Konto außerhalb des Budgets: keine Kategorien im Picker, und eine Buchung ohne Kategorie erscheint nicht gelb als offener Fall"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Gefunden beim Glattziehen: Bewertung des Direkt-Depots zeigt „ohne Kategorie“ gelb, der Picker bietet dort Kategorien an. Entscheidung Roman: keine Kategorien auf Konten außerhalb des Budgets.
+
+---
+
 ## 2026-12-21 18:56 -- Work session ended
 
 **Type:** Work / Session end
