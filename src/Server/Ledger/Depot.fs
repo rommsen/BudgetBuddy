@@ -318,11 +318,13 @@ type ValuationOutcome =
     | NotDue
     /// Der Betrag ergibt 0 Cent; der nächste Bestand im selben Monat rechnet neu.
     | ZeroAmount
-    /// Keine Bewertung möglich (Position ohne Wert, verschiedene Währungen, „Zu verteilen“ fehlt), mit Grund fürs Log.
+    /// Keine Bewertung möglich (Position ohne Wert, verschiedene Währungen, Währung der Positionen ungleich der des
+    /// Kontostands, „Zu verteilen“ fehlt), mit Grund fürs Log.
     | NotValuable of reason: string
 
 let positionWithoutValueReason = "eine gezählte Position trägt keinen Wert"
 let mixedCurrenciesReason = "die gezählten Positionen haben verschiedene Währungen"
+let currencyMismatchReason = "die gezählten Positionen haben eine andere Währung als der Kontostand"
 let readyToAssignMissingReason = "die Kategorie „Zu verteilen“ fehlt in der Kategorienliste"
 
 /// Die gezählten Positionen eines Kontos: die Positionen seiner zugeordneten ISINs ohne Papiere mit der Marke „neu“
@@ -472,6 +474,7 @@ let valueAccount
     let amounts = values |> List.choose id
     if amounts.Length <> values.Length then NotValuable positionWithoutValueReason
     elif (amounts |> List.map (fun m -> m.Currency) |> List.distinct |> List.length) > 1 then NotValuable mixedCurrenciesReason
+    elif amounts |> List.exists (fun m -> m.Currency <> input.Balance.Currency) then NotValuable currencyMismatchReason
     else
     let marketValue = sumMoney input.Balance.Currency amounts
     let pricedAt = accountPricedAt zone observation counted
