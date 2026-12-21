@@ -98,6 +98,12 @@ let depotHint (view: DepotAccountView) : string option =
     elif view.UnassignedTrade.IsSome then Some "nicht zugeordnet"
     else None
 
+/// Der nicht zugeordnete Kauf oder Verkauf, den die Oberfläche zeigt: nur bei einem Konto im Budget. Ins Direkt-Depot
+/// (außerhalb) kommen Käufe und Verkäufe nie als Übertrag, dort gibt es weder Abweichung noch Hinweis (ledger-qj7tk).
+/// Gemeinsame Schutzbedingung für Kopf, Hinweis über den Positionen und Übersicht im Panel. Rein.
+let budgetUnassignedTrade (view: DepotAccountView) : DepotUnassignedTradeView option =
+    if view.OnBudget then view.UnassignedTrade else None
+
 /// Die Hinweise aller geladenen Depot-Ansichten je Konto. Eine Sicht, die lädt oder scheiterte, trägt keinen.
 let depotHints (views: Map<Guid, RemoteData<DepotAccountView>>) : Map<Guid, string> =
     views
@@ -112,9 +118,12 @@ let depotHints (views: Map<Guid, RemoteData<DepotAccountView>>) : Map<Guid, stri
 /// (`depotHints`), sonst „weicht ab“, wenn sein Stand nicht zur Bank passt. „Alle im Budget“ trägt nie einen.
 let sidebarAccountHint (deviating: Set<Guid>) (hints: Map<Guid, string>) (filter: AccountFilter) : string option =
     match filter with
-    | OneAccount id when hints.ContainsKey id -> Some hints.[id]
-    | OneAccount id when deviating.Contains id -> Some "weicht ab"
-    | _ -> None
+    | OneAccount id ->
+        match hints.TryFind id with
+        | Some hint -> Some hint
+        | None when deviating.Contains id -> Some "weicht ab"
+        | None -> None
+    | AllAccounts -> None
 
 /// Die Depot-Ansicht des gewählten Kontos, wenn sie geladen ist (ledger-qj7tk). „Alle im Budget“ und ein Konto ohne
 /// Depot: `None`.
@@ -130,7 +139,10 @@ let selectedDepotView (model: Model) : DepotAccountView option =
 /// Ist das gewählte Konto ein Wertpapierkonto? Dann gibt es den Tab „Positionen“ (ledger-qj7tk).
 let selectedIsSecurities (model: Model) : bool =
     match model.SelectedFilter with
-    | Some (OneAccount id) -> (securitiesAccountIds model.Accounts).Contains id
+    | Some (OneAccount id) ->
+        match model.Accounts with
+        | Success view -> view.Accounts |> List.exists (fun a -> a.Id = id && a.Kind = LedgerSecuritiesAccount)
+        | NotAsked | Loading | Failure _ -> false
     | Some AllAccounts
     | None -> false
 

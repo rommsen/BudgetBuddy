@@ -2170,6 +2170,7 @@ let private BottomSheetDemo () =
     let chosen, setChosen = React.useState ""
     let confirmOpen, setConfirmOpen = React.useState false
     let changeOpen, setChangeOpen = React.useState false
+    let belowLgOpen, setBelowLgOpen = React.useState false
 
     section "18. BottomSheet (mobiles Picker-Muster)" [
         note "Mobile Auswahl-/Picker-Flows (keyboard-aware, visual-viewport-Anker, Click-Commit). Baust du ein neues Sheet, erbe das Muster — erfinde Anker/Commit nicht neu. ADR 0005, styleguide.md §7.1."
@@ -2334,6 +2335,17 @@ let private BottomSheetDemo () =
                 []
                 [ Html.p [ prop.className "text-sm text-text-secondary pb-2"; prop.text "Fester Bereich" ] ]
                 [ Html.p [ prop.className "text-sm text-text-muted"; prop.text "Scrollender Inhalt" ] ]
+        subTitle "Nur unter 1024 px (BottomSheet.viewBelowLg)"
+        note "Wie BottomSheet.view mit data-testid am offenen Sheet, aber nur unter 1024 px (lg:hidden an der Hülle): ab 1024 px steht an seiner Stelle ein Panel oder Dialog (Detail einer Position, „Neues Papier im Depot“ im Kassenbuch, ledger-qj7tk). Steht an seiner Stelle ein Dialog mit Feldern, rendert die Seite je Breite nur eine Hülle. Hier ab 1024 px unsichtbar."
+        row [ Button.secondary "Sheet unter 1024 px" (fun () -> setBelowLgOpen true) ]
+        BottomSheet.viewBelowLg
+            "styleguide-sheet-below-lg"
+            { IsOpen = belowLgOpen
+              OnClose = fun () -> setBelowLgOpen false
+              Title = "Welt-ETF Beispiel (Acc)"
+              Subtitle = Some "WKN XX0A1B · ISIN XX0000A1B014"
+              Footer = None }
+            [ Detail.fieldRow "styleguide-sheet-below-lg-quantity" "Stück" (Detail.valueText Tokens.Colors.textPrimary "152,318") None ]
         subTitle "Feste Höhe (BottomSheet.inspector)"
         note "500 px hoch, wird mit offener Tastatur kleiner. Der feste Bereich bleibt stehen, nur der Inhalt scrollt. Im Kopf stehen sheetArrow neben Schließen, je 48 px, am Rand hält sheetArrowGap den Platz. Titel und Unterzeile kürzen."
         row [ Button.secondary "Sheet mit fester Höhe" (fun () -> setInspectorOpen true) ]
@@ -3485,6 +3497,15 @@ let private DetailDemo () =
         card "components-detail-head" "Detail: Kopf, Betrag mit Prüfstand, Prüf-Knopf" "Payee als Titel mit „<Tag> · <Konto>“, Kopf eines Formulars („Neue Buchung“), Kopf eines Panels, das am Handy ein Sheet ist („Minus ausgleichen“), Betrag mit „zu prüfen“ oder „geprüft“, „Geprüft“ als Hauptaktion bzw. „Als ungeprüft markieren“ neutral" [
             Detail.titleHead "REWE Mitte" false "Gestern · Girokonto" (Some ignore)
             Detail.titleHead "ohne Payee" true "10.09.2026 · Girokonto" (Some ignore)
+            // Kopf mit eigener Unterzeile (ledger-qj7tk, Detail einer Position): WKN und ISIN in Mono.
+            Detail.titleHeadWith
+                "Welt-ETF Beispiel (Acc)"
+                false
+                [ Html.text "WKN "
+                  Html.span [ prop.className Tokens.Fonts.mono; prop.text "XX0A1B" ]
+                  Html.text " · ISIN "
+                  Html.span [ prop.className Tokens.Fonts.mono; prop.text "XX0000A1B014" ] ]
+                None
             // Kopf eines Formulars im Panel („Neue Buchung“, ledger-zf6zg): ohne Unterzeile, Schließen mit eigenem Namen.
             Detail.formHead "Neue Buchung" "Formular schließen" false ignore
             // Kopf eines Panels, das am Handy ein Sheet ist (Minus ausgleichen, budgeting-q8m4z): wie der Kopf von BottomSheet.
@@ -3552,6 +3573,12 @@ let private DetailDemo () =
                 (Detail.valueText Tokens.Colors.textPrimary "Aufgeteilt")
                 (Some (Detail.pickerArrow "Kategorie ändern" false (Some "Aufgeteilt, die Kategorie steht je Zeile") ignore))
             Detail.splitCard [ "Wohnen: Möbel", "-23,40 €"; "Übertrag: Tagesgeld", "-58,50 €" ]
+            // Zwei Zeilen rechts (ledger-qj7tk, Detail einer Position): Kurs mit Kurszeit darunter.
+            Detail.fieldRowStacked
+                "styleguide-detail-stacked"
+                "Kurs"
+                (Html.span [ prop.className $"{Tokens.Fonts.mono} {Tokens.FontSizes.sm} {Tokens.Colors.textPrimary}"; prop.text "98,46 €" ])
+                (Html.span [ prop.className $"{Tokens.FontSizes.xs} {Tokens.Colors.textMuted}"; prop.text "18.12. 17:30" ])
             // Angebot unter der Kategorie nach einer Änderung (ledger-hg5m5): annehmen oder ausblenden.
             Detail.offerRow "styleguide-detail-offer" "Regel für „REWE Mitte“ anlegen?" "Anlegen" ignore "Angebot ausblenden" ignore
             // Memo als Block (design-system-x045q, Skizze ledger-vf5h6 Bild 11): ohne Memo nur die Kopfzeile, mit
@@ -3993,6 +4020,28 @@ let private multiSelectSection =
                             Detail.overviewFetchRow "ING" "heute 16:42"
                         ]
                         Button.quietMutedLink "styleguide-overview-deleted" "31 gelöschte Buchungen zeigen" ignore
+                    ]
+                ]
+            ]
+        ]
+
+        // ledger-qj7tk: die Teile der Übersicht eines Wertpapierkontos.
+        card "components-detail-overview-depot" "Kassenbuch: Übersicht eines Wertpapierkontos" "Kacheln „Einstand“ neutral und „Gewinn/Verlust“ grün mit Vorzeichen (Detail.overviewTileText), in Braucht dich offene Zeilen mit einem Wort statt einer Zahl (Detail.overviewWordRow): „Kauf oder Verkauf · nicht zugeordnet“ mit dem Satz als title, je neues Papier „<Name> · neu“, ein langer Name gekürzt mit title" [
+            Html.div [
+                prop.className "flex flex-col gap-5 max-w-md"
+                prop.children [
+                    Detail.overviewTiles [
+                        Detail.overviewTile "styleguide-overview-cost" "Einstand" (Detail.overviewTileText Tokens.Colors.textPrimary "16.110,30 €")
+                        Detail.overviewTile "styleguide-overview-gain" "Gewinn/Verlust" (Detail.overviewTileText Tokens.Colors.successSoft "+3.049,43 €")
+                    ]
+                    Detail.overviewSection "styleguide-overview-depot-needs-you" "Braucht dich" [
+                        Detail.overviewWordRow
+                            "styleguide-overview-unassigned"
+                            "Kauf oder Verkauf"
+                            "nicht zugeordnet"
+                            (Some "Welt-ETF Beispiel: 10 Stück mehr als bei der Bewertung am 01.12. Setze den Kauf als Übertrag auf dieses Konto.")
+                            ignore
+                        Detail.overviewWordRow "styleguide-overview-new" "Beispiel Geldmarkt Fonds mit einem sehr langen Namen (Acc) EUR" "neu" None ignore
                     ]
                 ]
             ]

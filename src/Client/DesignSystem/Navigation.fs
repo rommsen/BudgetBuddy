@@ -332,7 +332,7 @@ let sidebarGroupHead (label: string) (total: AccountValue option) =
                 match value with
                 | AccountAmount (amount, currency) ->
                     Html.span [
-                        prop.className $"{Fonts.mono} text-xs tabular-nums normal-case tracking-normal whitespace-nowrap"
+                        prop.className $"{Fonts.mono} {FontSizes.xs} tabular-nums normal-case tracking-normal whitespace-nowrap"
                         prop.text (Money.formatAmountText false true amount currency)
                     ]
                 | AccountPending -> Loading.amountSkeleton ()
