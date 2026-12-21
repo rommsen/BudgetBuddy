@@ -1,7 +1,7 @@
 ---
 id: ledger-be7st
 title: "Depot-Ansicht, Server: Lesesicht je Wertpapierkonto aus dem jüngsten Depotbestand, Kauf-Kandidat zu „nicht zugeordnet“ und Endpoint „Papier einordnen“"
-status: todo
+status: doing
 type: feature
 context: ledger
 created: 2026-12-21

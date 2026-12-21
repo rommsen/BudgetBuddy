@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-21 16:04 -- Batch started: [ledger-be7st]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-be7st - "Depot-Ansicht, Server: Lesesicht je Wertpapierkonto aus dem jüngsten Depotbestand, Kauf-Kandidat zu „nicht zugeordnet“ und Endpoint „Papier einordnen“"
+**Parallel:** no (1 worker — einzige bereite Task; ledger-qj7tk wartet auf sie)
+
+---
+
 ## 2026-12-21 15:56 -- Modeling / Promoted: ledger-be7st - "Depot-Ansicht, Server: Lesesicht je Wertpapierkonto aus dem jüngsten Depotbestand, Kauf-Kandidat zu „nicht zugeordnet“ und Endpoint „Papier einordnen“"
 
 **Type:** Modeling / Promote
