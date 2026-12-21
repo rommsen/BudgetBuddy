@@ -360,6 +360,29 @@ let transferTargetTests =
                 CategoryPicker.PickerLoading
                 "im Budget: Ladehinweis beim Laden"
 
+        // Bug nach ledger-nwd34: an einer Bewertungsbuchung im Budget-Konto boten Detail-Picker und Split-Zeile
+        // „Übertrag auf Konto“ an, der Server lehnt jeden Übertrag an einer Bewertung ab (`valuationTransferReason`).
+        testCase "an einer Bewertung im Budget-Konto fehlt der Abschnitt Übertrag auf Konto" <| fun () ->
+            let targets : TransferTargetView list =
+                [ { AccountId = LedgerAccountId (Guid.Parse "0195f6a3-0000-7000-8000-0000000000e3"); Name = "Bargeld"
+                    Balance = eur 0m; YnabAccountId = None } ]
+            let valuation = { entryOf 1 with Origin = ValuedFromDepot }
+            let model =
+                { modelWith [ valuation ] with
+                    TransferTargets = Success targets
+                    Accounts =
+                        Success
+                            { Accounts =
+                                [ { Id = valuation.AccountId; Name = "ETF erfunden"; Kind = LedgerBankAccount; YnabAccountId = None
+                                    Closed = false; OnBudget = true } ]
+                              DefaultAccountId = None } }
+            let detail = Components.Ledger.View.detailPickerProps ignore model valuation
+            Expect.isEmpty detail.Accounts "Detail: keine Konten"
+            let split = Components.Ledger.View.splitTargetPickerProps ignore model valuation 0 (lineWith None "")
+            Expect.isEmpty split.Accounts "Split-Zeile: keine Konten"
+            // Gegenstück: eine andere Buchung im selben Konto bietet den Übertrag weiter an.
+            Expect.equal (Components.Ledger.View.transferTargetsFor model (entryOf 1) |> List.length) 1 "andere Buchung mit Konto"
+
         testCase "solange die Liste nicht geladen ist, gibt es keine Ziele" <| fun () ->
             let model = { modelWith [ entryOf 1 ] with TransferTargets = Loading }
             Expect.isEmpty (Components.Ledger.View.transferTargetsFor model (entryOf 1)) "leer"

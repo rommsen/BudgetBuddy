@@ -233,7 +233,7 @@ let historyTests =
             let p = value InBudget 1000m [ baseNov ] [] [ position isinA 15m 1575m december ] |> due
             Expect.equal
                 (Ledger.QueryHandlers.ReadModel.describe (ValuationRecorded p))
-                $"Bewertung: Marktwert 1.575,00 EUR, Kontostand davor 1.000,00 EUR; Papier {isinA} ({isinA}): 15 Stück, Kurs 105 EUR vom 18.12.2026 17:30; nur Kursänderung, Kauf oder Verkauf nicht zugeordnet"
+                $"Bewertung angelegt: Marktwert 1.575,00 EUR, Kontostand davor 1.000,00 EUR; Papier {isinA} ({isinA}): 15 Stück, Kurs 105 EUR vom 18.12.2026 17:30; nur Kursänderung, Kauf oder Verkauf nicht zugeordnet"
                 "Satz"
             let full = value InBudget 1000m [ baseNov ] [] [ position isinA 10m 1050m december ] |> due
             Expect.isFalse ((Ledger.QueryHandlers.ReadModel.describe (ValuationRecorded full)).Contains "nur Kursänderung") "voller Ausgleich ohne Grund"
