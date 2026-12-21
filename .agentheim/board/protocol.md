@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-21 16:26 -- Task verified and completed: ledger-be7st - "Depot-Ansicht, Server: Lesesicht je Wertpapierkonto aus dem jüngsten Depotbestand, Kauf-Kandidat zu „nicht zugeordnet“ und Endpoint „Papier einordnen“"
+
+**Type:** Work / Task completion
+**Task:** ledger-be7st - "Depot-Ansicht, Server: Lesesicht je Wertpapierkonto aus dem jüngsten Depotbestand, Kauf-Kandidat zu „nicht zugeordnet“ und Endpoint „Papier einordnen“"
+**Summary:** Depot-Lesesicht je Wertpapierkonto mit Kauf-Kandidat und Endpoint Papier einordnen
+**Duration:** 23m
+**Verification:** PASS (iteration 1)
+**Files changed:** 11
+**Tests added:** 24
+**ADRs written:** none
+
+---
+
 ## 2026-12-21 16:04 -- Batch started: [ledger-be7st]
 
 **Type:** Work / Batch start

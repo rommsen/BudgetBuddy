@@ -2789,7 +2789,7 @@ let recordDepotHoldings (zone: TimeZoneInfo) (observation: Ledger.Depot.DepotHol
 /// „Papier einordnen“ für ein Papier mit der Marke „neu“: „Vermögen“ nimmt die Marke weg, „Neues Konto“ legt ein
 /// Budget-Konto (BB-eigenes Wertpapierkonto im Budget) an und ordnet ihm das Papier zu, ohne Buchung. Abgelehnt mit
 /// allen Fehlern: ungültige ISIN, leerer Name, unbekanntes Depot, Papier unbekannt oder schon eingeordnet, Name
-/// vergeben. Ohne Aufrufer in der Produktion bis ledger-qj7tk.
+/// vergeben. Aufrufer ist der Endpoint `LedgerApi.classifySecurity` (ledger-be7st), angezeigt erst mit ledger-qj7tk.
 let classifySecurity
     (request: Ledger.Depot.SecurityClassificationRequest)
     : Async<Result<Ledger.Depot.SecurityClassification, string list>> =

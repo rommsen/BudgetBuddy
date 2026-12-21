@@ -2041,6 +2041,104 @@ type BankComparisonView = {
     Difference: Money
 }
 
+/// Kurs einer Position in der Depot-Ansicht: je Stück als Betrag oder in Prozent vom Nennwert.
+type DepotPriceView =
+    | DepotPricePerUnit of Money
+    | DepotPriceInPercent of decimal
+
+/// Ein Zeitpunkt der Bank in der Depot-Ansicht, Ortszeit der Bank (Europe/Berlin): Tag mit Uhrzeit oder nur der Tag
+/// (dann 00:00).
+type DepotTimeView =
+    | DepotTimeAt of DateTime
+    | DepotTimeOn of DateTime
+
+/// Eine Position der **Depot-Ansicht** (ledger-be7st, ADR 0117 Punkt 7) aus dem jüngsten Depotbestand. `CostPrice` ist
+/// der Einstandskurs der Bank, `Cost` der **Einstand** (Stück × Einstandskurs, bei Kurs in Prozent Nennwert ×
+/// Einstandskurs / 100). `Gain` ist Wert minus Einstand, `GainPercent` in Prozent vom Einstand; ohne Einstandskurs
+/// `None`. `IsNew` ist die Marke „neu“ (noch nicht eingeordnet).
+type DepotPositionView = {
+    Isin: string
+    Wkn: string option
+    Name: string
+    Quantity: decimal
+    Price: DepotPriceView option
+    PriceTime: DepotTimeView option
+    Value: Money option
+    CostPrice: Money option
+    Cost: Money option
+    Gain: Money option
+    GainPercent: decimal option
+    IsNew: bool
+}
+
+/// Der **Kauf-Kandidat** zu „Kauf oder Verkauf nicht zugeordnet“ (ledger-be7st): die eine Buchung auf einem Konto im
+/// Budget, deren Betrag zum Kauf oder Verkauf passt, und ihr Konto.
+type DepotPurchaseCandidateView = {
+    EntryId: Guid
+    AccountId: Guid
+}
+
+/// Der Befund **Kauf oder Verkauf nicht zugeordnet** eines Kontos im Budget (ADR 0117 Punkt 5): das Papier, die
+/// Stückdifferenz (über 0 mehr, unter 0 weniger Stück als bei der Basis), der Tag der Basis-Bewertung (`None`: noch
+/// nicht bewertet) und der Kauf-Kandidat, falls es genau einen gibt.
+type DepotUnassignedTradeView = {
+    Isin: string
+    SecurityName: string
+    QuantityDifference: decimal
+    BaseValuationDate: DateTime option
+    Candidate: DepotPurchaseCandidateView option
+}
+
+/// Der Abruf des Depots: Bank, die letzten vier Ziffern der Depotnummer (nie die ganze Nummer) und der Abrufzeitpunkt
+/// des jüngsten Depotbestands in UTC (`None` ohne Bestand).
+type DepotFetchView = {
+    Bank: string
+    DepotNumberEnd: string
+    FetchedAt: DateTime option
+}
+
+/// Die Lesesicht der **Depot-Ansicht** eines Wertpapierkontos (ledger-be7st): Positionen aus dem jüngsten Depotbestand
+/// nach der heutigen Zuordnung, Summen (Wert über die Positionen mit Wert, Einstand und Gewinn/Verlust über die mit
+/// Einstand), der Kontostand, der Tag der letzten nicht gelöschten Bewertung, der **Kurswert** der Papiere ohne Marke
+/// „neu“ mit Kurszeitpunkt (UTC) und gegenüber dem Stand, die Kursänderung seit der letzten Bewertung auf die Stückzahl
+/// der Basis, der Abruf und bei einem Konto im Budget der Befund „Kauf oder Verkauf nicht zugeordnet“.
+type DepotAccountView = {
+    AccountId: Guid
+    DepotId: Guid
+    OnBudget: bool
+    Positions: DepotPositionView list
+    TotalValue: Money
+    TotalCost: Money option
+    TotalGain: Money option
+    TotalGainPercent: decimal option
+    Balance: Money
+    ValuedOn: DateTime option
+    MarketValue: Money option
+    MarketValueOverBalance: Money option
+    PricedAt: DateTime option
+    PriceChangeSinceValuation: Money option
+    Fetch: DepotFetchView
+    UnassignedTrade: DepotUnassignedTradeView option
+}
+
+/// Die Wahl bei „Papier einordnen“: „Vermögen“ (bleibt im Auffangkonto, die Marke „neu“ fällt weg) oder „Neues Konto“
+/// (ein Wertpapierkonto im Budget mit diesem Namen).
+type SecurityClassificationChoice =
+    | ClassifyAsWealth
+    | ClassifyIntoNewAccount of accountName: string
+
+/// Die Eingabe für „Papier einordnen“ (ledger-be7st): Depot, ISIN und Wahl.
+type SecurityClassificationInput = {
+    DepotId: Guid
+    Isin: string
+    Choice: SecurityClassificationChoice
+}
+
+/// Das Ergebnis von „Papier einordnen“: bei „Neues Konto“ die Id des angelegten Kontos.
+type SecurityClassifiedView = {
+    OpenedAccountId: Guid option
+}
+
 /// Anfrage der **Monatssummen** eines Kontos (ledger-rd7gb): das Konto (`None` = „Alle Konten“) und der Monat als
 /// Monatserster „YYYY-MM-01“.
 type LedgerMonthFlowQuery = {
