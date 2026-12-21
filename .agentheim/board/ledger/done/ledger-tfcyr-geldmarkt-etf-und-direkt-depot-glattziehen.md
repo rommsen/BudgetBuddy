@@ -1,11 +1,11 @@
 ---
 id: ledger-tfcyr
 title: "Geldmarkt-ETF und Direkt-Depot glattziehen: Papiere einordnen, Einstand per Übertrag vom Extra-Konto (ING-Tagesgeld) aufs Konto Geldmarkt-ETF, erste Bewertung, danach stimmt der Bankvergleich aller drei Konten"
-status: backlog
+status: done
 type: chore
 context: ledger
 created: 2026-12-18
-completed:
+completed: 2026-12-21
 depends_on: [ledger-zhcmq, banking-import-rrvwj, ledger-nwd34, ledger-qj7tk]
 blocks: []
 tags: [kassenbuch, depot, glattziehen, extra-konto]
@@ -36,14 +36,14 @@ keine Anfangsbuchung und keinen Übertrag: seine erste Bewertung bucht den ganze
 Budget-Wirkung (ADR 0117 Nachtrag 2026-12-21 Punkt 4).
 
 ## Acceptance criteria
-- [ ] Alle Papiere des Depots sind eingeordnet, keins trägt mehr die Marke „neu“.
-- [ ] Der Bankvergleich des Extra-Kontos zeigt „Bank stimmt“.
-- [ ] Nach dem nächsten Abruf: „Geldmarkt-ETF“ und „Direkt-Depot“ haben je eine Bewertung, ihr Bankvergleich zeigt
+- [x] Alle Papiere des Depots sind eingeordnet, keins trägt mehr die Marke „neu“.
+- [x] Der Bankvergleich des Extra-Kontos zeigt „Bank stimmt“.
+- [x] Nach dem nächsten Abruf: „Geldmarkt-ETF“ und „Direkt-Depot“ haben je eine Bewertung, ihr Bankvergleich zeigt
       „Bank stimmt“ (Stand = Summe der Positionswerte am Kurszeitpunkt der Bewertung).
-- [ ] „Zu verteilen“ ändert sich nur um die erste Bewertung des Geldmarkt-ETF (Marktwert minus Einstand); die
+- [x] „Zu verteilen“ ändert sich nur um die erste Bewertung des Geldmarkt-ETF (Marktwert minus Einstand); die
       Bewertung des Direkt-Depots wirkt nicht aufs Budget.
-- [ ] Ein Punkt (d) in der Prüfliste mit der Anleitung oben.
-- [ ] Stößt Roman dabei an eine Grenze der Oberfläche (etwa: Übertragsziel fehlt, Datum nicht wählbar), wird sie eine
+- [x] Ein Punkt (d) in der Prüfliste mit der Anleitung oben.
+- [x] Stößt Roman dabei an eine Grenze der Oberfläche (etwa: Übertragsziel fehlt, Datum nicht wählbar), wird sie eine
       eigene Task; diese bleibt bis dahin offen.
 
 ## Notes
@@ -64,3 +64,22 @@ seit dem Nachtrag vom Vormittag). Am Code geprüft: „Papier einordnen“ stell
 Budget-Kontos ohne Basis und ohne Übertrag ergibt 0 (`Ledger.Depot.valueAccount`, Zweig `PriceEffectOnly` ohne Basis).
 Kein `./verify.sh`-Kriterium mehr, weil kein Code entsteht. Bleibt in `backlog/`, bis ledger-qj7tk deployt ist: `work`
 würde sonst einen Worker darauf ansetzen, der weder die Produktion noch Romans Oberfläche erreicht.
+
+## Outcome
+
+Von Roman am 21.12.2026 abends in BB gemacht, nach dem Deploy von ledger-qj7tk (19:19); geprüft über
+`getBankComparison` und `getDepotAccountView` der Produktion, nur lesend.
+
+- Papiere eingeordnet: der Geldmarkt-ETF als „Neues Budget-Konto“ (Kontoname aus der Vorbelegung, der Name des Papiers),
+  die sechs Aktien als „Vermögen“; keins trägt mehr „neu“.
+- Übertrag vom Extra-Konto (Tagesgeld ING) auf das Konto des Geldmarkt-ETF über den Einstand: Lücke des Extra-Kontos
+  (Kassenbuch minus Bank) und Einstand (Stück × Einstandskurs) waren auf den Cent gleich (Sicherung 19:11, Lesekopie danach
+  gelöscht).
+- Bewertungen: Geldmarkt-ETF beim Abruf 19:40 (Ausgleich `Full`, Marktwert minus Einstand nach „Zu verteilen“), Direkt-Depot
+  beim Abruf 20:23 (ganzer Marktwert, ohne Kategorie, ohne Budget-Wirkung). Die Aktien hatte Roman erst nach dem Abruf 19:40
+  eingeordnet, deshalb kam die Bewertung des Direkt-Depots einen Abruf später.
+- Bankvergleich nach 20:23: Extra-Konto, Geldmarkt-ETF und Direkt-Depot je Abweichung 0,00 €.
+- Prüfliste: die Anleitung stand als Punkt `w21-qj7tk-einordnen-handy` (Gruppe 79); kein eigener Punkt (d) mehr nötig,
+  Roman hat es selbst nachgestellt.
+- Fund: die Bewertung des Direkt-Depots erscheint mit „ohne Kategorie“ in Gelb, und der Picker bietet dort Kategorien an;
+  dafür ledger-hhgab (Entscheidung Roman: keine Kategorien auf Konten außerhalb des Budgets). Kein Code in dieser Task.
