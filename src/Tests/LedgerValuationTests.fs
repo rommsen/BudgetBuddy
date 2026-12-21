@@ -300,8 +300,19 @@ let commandTests =
         Expect.wantSome (Ledger.CommandHandlers.readyToAssignCategoryOf (Server.Budgeting.CategoryList.loadOn conn)) "Zu verteilen"
     let valuationsIn (account: LedgerAccountId) =
         Ledger.Persistence.loadEntriesForAccount account |> run |> List.filter (fun e -> e.Payee = Some valuationPayee)
+    /// Das Server-Log (`eprintfn`) während `work`.
+    let serverLogOf (work: unit -> 'a) : 'a * string =
+        let original = Console.Error
+        use writer = new IO.StringWriter()
+        Console.SetError writer
+        try
+            let result = work ()
+            result, writer.ToString()
+        finally
+            Console.SetError original
 
-    // Geteilt: die In-Memory-DB (Kassenbuch, Depots, Depotbestand, Kategorienliste); Depots und Konten je Fall frisch.
+    // Geteilt: die In-Memory-DB (Kassenbuch, Depots, Depotbestand, Kategorienliste) und das Server-Log über
+    // `Console.SetError`; Depots und Konten je Fall frisch.
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Bewertung: Befehl" [
         testCase "Der erste Bestand mit eingeordneten Papieren schreibt je Konto eine Bewertung, ein zweiter Lauf am selben Tag nichts" <| fun () ->
@@ -372,6 +383,37 @@ let commandTests =
             Expect.isOk (Ledger.CommandHandlers.deleteEntry now entry.Id |> run) "Löschen"
             let after = Expect.wantSome (Ledger.Persistence.loadEntry entry.Id |> run) "Buchung"
             Expect.equal (after.Amount, after.Memo, after.Category, after.Removal.IsSome) (eur 50m, Some "Notiz erfunden", None, true) "Zustand"
+
+        // Regression (Review ledger-nwd34): eine Ausnahme beim Bewerten (hier beim Laden der Kontohistorie) kam beim
+        // ING-Abruf als „Bestand nicht abgelegt“ an, obwohl der Bestand schon geschrieben war.
+        testCase "Eine Ausnahme beim Bewerten eines Kontos lässt nur dessen Bewertung aus, der Bestand bleibt abgelegt" <| fun () ->
+            let _, depot = setUp ()
+            classify depot isinB KeepAsWealth |> ignore
+            let secret = $"geheim-{Guid.NewGuid():N}"
+            let ports =
+                { Ledger.CommandHandlers.liveDepotValuationPorts with
+                    LoadAccountHistory = fun _ -> async { return raise (InvalidOperationException secret) } }
+            let observed = observationOf depot (DateTime(2026, 12, 18, 17, 0, 0, DateTimeKind.Utc)) [ position isinB 4m 400m december ]
+            let result, log = serverLogOf (fun () -> Ledger.CommandHandlers.recordDepotHoldingsWith ports berlin observed |> run)
+            Expect.equal (result |> Result.map (fun r -> r.Valuations)) (Ok []) "Ok ohne Bewertung"
+            Expect.equal (Ledger.Persistence.loadDepotSnapshots depot.Id |> run |> List.map (fun s -> s.Observation)) [ observed ] "Bestand abgelegt"
+            Expect.stringContains log "ausgelassen (InvalidOperationException)" "Typname im Server-Log"
+            Expect.isFalse (log.Contains secret) "kein Text der Ausnahme im Log"
+
+        // Regression (Review ledger-nwd34): war die Kategorienliste nicht lesbar, nannte das Log „Zu verteilen“ als
+        // fehlend in der Kategorienliste, der Lesefehler stand nirgends.
+        testCase "Eine nicht lesbare Kategorienliste steht als Lesefehler im Log, nicht als fehlende Kategorie" <| fun () ->
+            let _, depot = setUp ()
+            let budget = classify depot isinA (OpenBudgetAccount $"nwd34-{Guid.NewGuid()} ETF")
+            transferInto budget 1000m
+            let ports =
+                { Ledger.CommandHandlers.liveDepotValuationPorts with
+                    LoadCategoryList = fun () -> async.Return (Error Server.Budgeting.CategoryList.CategoryListUnreadableText) }
+            let observed = observationOf depot (DateTime(2026, 12, 18, 17, 0, 0, DateTimeKind.Utc)) [ position isinA 10m 1050m december ]
+            let result, log = serverLogOf (fun () -> Ledger.CommandHandlers.recordDepotHoldingsWith ports berlin observed |> run)
+            Expect.equal (result |> Result.map (fun r -> r.Valuations)) (Ok []) "keine Bewertung im Budget-Konto"
+            Expect.stringContains log Server.Budgeting.CategoryList.CategoryListUnreadableText "Lesefehler im Log"
+            Expect.isFalse (log.Contains readyToAssignMissingReason) "nicht als fehlende Kategorie"
 
         // Regression (Verifier ledger-nwd34, Iteration 1): über einen Übertrag hätte sich der Betrag der Bewertung an der
         // Gegenbuchung ändern lassen.
