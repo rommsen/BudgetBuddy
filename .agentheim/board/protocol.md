@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-21 18:56 -- Review-Lauf: ledger-qj7tk
+
+**Type:** Review / Review-Lauf
+**Bereich:** ledger-qj7tk (d685b2df)
+**Agents:** review-frontend, review-design, review-tests
+**Funde:** behoben 38 (in sechs Themen), verworfen 1, Rückfrage 0 (drei Punkte als Fragen in die Prüfliste, Gruppe 79), Ticket 0
+**Commits:** e1429a37 (Sprung zu einer Buchung schließt Positionen), e5f7abc5 (Antwort auf Papier einordnen nur an ihren Dialog), 3f4127d2 (Dialog je Breite nur eine Hülle), 44a17f68 (Positionen mit der Tastatur, Styleguide 7.8), e93f1aaa (DS-Bausteine statt Nachbau, Inventar), fef46e74 (Tests, Depot-Zustand im Layout-Sweep, Fokusring der Positionsliste)
+**Verworfen:** Scroll-Sperre beim Drehen mit offenem Sheet (selten, nur Hinweis)
+**Hinweis:** skizze:vergleich meldet nach 3f4127d2 zusätzlich je Breite die nicht gerenderte Hülle (Skizze hat Dialog und Sheet im DOM, BB nur eine)
+**Verifikation:** VERIFY: PASS (dotnet 6742 grün, node 541 grün, BB_VERIFY_FULL=1 auf main), Sweeps 63/63 im Fix-Worktree
+
+---
+
 ## 2026-12-21 17:42 -- Task verified and completed: ledger-qj7tk - "Depot-Ansicht im Kassenbuch: Positionen eines Wertpapierkontos mit Stückzahl, Kurs und Kurszeitpunkt, Wert, Einstand, Gewinn oder Verlust, Marke „neu“ und Papier einordnen"
 
 **Type:** Work / Task completion
