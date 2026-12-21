@@ -1404,9 +1404,10 @@ let transferTargetsExcluding (own: LedgerAccountId option) (model: Model) : Tran
     | _ -> []
 
 /// Bietet die Buchung „Übertrag auf Konto“ an? Nur, wenn ihr Konto im Budget steht: der Server lehnt jeden Übertrag
-/// über die Budget-Grenze ab (`transferAccountNotBudgetText`, ledger-zhcmq).
+/// über die Budget-Grenze ab (`transferAccountNotBudgetText`, ledger-zhcmq). Eine Bewertungsbuchung nie: der Server
+/// lehnt jeden Übertrag an ihr ab (`valuationTransferReason`, ledger-nwd34).
 let entryOffersTransfer (model: Model) (entry: LedgerEntryView) : bool =
-    State.accountOnBudget model.Accounts entry.AccountId
+    entry.Origin <> ValuedFromDepot && State.accountOnBudget model.Accounts entry.AccountId
 
 /// Die Übertrag-Ziele einer Buchung (Detail, Split-Editor, „Barabhebung“): ohne das Konto, auf dem sie steht; auf einem
 /// Konto außerhalb des Budgets keine.

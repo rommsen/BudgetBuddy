@@ -495,7 +495,7 @@ module ReadModel =
             | Full -> []
             | PriceEffectOnly -> [ "nur Kursänderung, Kauf oder Verkauf nicht zugeordnet" ]
         let head = $"Marktwert {formatMoney p.MarketValue}, Kontostand davor {formatMoney p.BalanceBefore}"
-        "Bewertung: " + String.Join("; ", head :: positions @ balancing)
+        "Bewertung angelegt: " + String.Join("; ", head :: positions @ balancing)
 
     /// Ein Ereignis als Satz in der Sprache des Kassenbuchs (ADR 0013). Die Payloads
     /// tragen die alten und neuen **Namen**, deshalb braucht dieser Satz kein
