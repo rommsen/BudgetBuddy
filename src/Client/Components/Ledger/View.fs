@@ -5851,8 +5851,9 @@ let private classifyButtons (dispatch: Msg -> unit) (draft: ClassifyDraft) : Rea
 let private classifyDialog (dispatch: Msg -> unit) (accountName: string) (draft: ClassifyDraft option) (view: DepotAccountView) : ReactElement =
     let position = draft |> Option.bind (fun d -> view.Positions |> List.tryFind (fun p -> p.Isin = d.Isin))
     let question (p: DepotPositionView) = $"Ist {p.Name} Budget-Geld oder Vermögen?"
-    // Beide Formen stehen da: der Dialog ab 1024 px (`hidden lg:block`), das Sheet darunter (`lg:hidden`).
-    React.Fragment [
+    // Die Breite wird einmal je Render gelesen (ADR 0043, wie `captureSheet`): Dialog und Sheet portalen nach
+    // `document.body`, deshalb steht genau eine Hülle im DOM und das Feld „Name des Kontos“ nur einmal.
+    if Viewport.isInspectorPanelViewport () then
         match draft, position with
         | Some d, Some p ->
             Modal.view
@@ -5862,11 +5863,12 @@ let private classifyDialog (dispatch: Msg -> unit) (accountName: string) (draft:
                     Size = Modal.Medium
                     Title = Some "Neues Papier im Depot"
                     Subtitle = Some (question p)
-                    TestId = Some "depot-move-dialog"
-                    ShownFrom = Some "hidden lg:block" }
+                    TestId = Some "depot-move-dialog" }
                 [ Modal.body (classifyBody dispatch accountName d p)
                   Modal.footer (classifyButtons dispatch d) ]
-        | _ -> ()
+        | _ -> Html.none
+    else
+        // Am Handy immer gerendert, damit das Sheet ein- und ausfährt (§7.10).
         BottomSheet.viewBelowLg
             "depot-move-sheet"
             { IsOpen = position.IsSome
@@ -5880,7 +5882,6 @@ let private classifyDialog (dispatch: Msg -> unit) (accountName: string) (draft:
             (match draft, position with
              | Some d, Some p -> classifyBody dispatch accountName d p
              | _ -> [])
-    ]
 
 /// Der Hinweis „Kauf oder Verkauf nicht zugeordnet“ über den Positionen, nur bei einem Konto im Budget. „Zur Buchung ›“
 /// nur mit Kauf-Kandidat.
