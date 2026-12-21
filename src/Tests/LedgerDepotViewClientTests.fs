@@ -87,6 +87,33 @@ let private update msg model =
     let m, _, _ = Components.Ledger.State.update msg model
     m
 
+/// Eine Buchung für den Sprung über die Route einer Buchung; das Konto setzt der Test.
+let private routedEntry : LedgerEntryView =
+    { Id = Guid.Parse "0195cc00-0000-7000-8000-00000000b0e2"
+      AccountId = giro
+      Date = DateTime(2026, 12, 18)
+      Amount = eur -500m
+      Payee = Some "Sparplan Beispiel"
+      Memo = None
+      CategoryName = None
+      CategoryId = None
+      CategoryGroupName = None
+      Reconciled = false
+      SplitCategoryGroupNames = Map.empty
+      Splits = []
+      Origin = MirroredFromYnab
+      Removal = None
+      NeedsReview = false
+      Flag = NoFlag
+      IsTransfer = false
+      TransferAccountId = None
+      AmountLockReason = None
+      SplitLocks = None
+      ExternalLinks = []
+      PossibleDuplicate = None
+      CategoryFromOrderId = false
+      ReplacedCounterpartDate = None }
+
 let private updateFull msg model = Components.Ledger.State.update msg model
 
 let private loadedModel (selected: Guid) (views: (Guid * DepotAccountView) list) =
@@ -332,6 +359,23 @@ let modelTests =
             let after, _, external = updateFull (JumpToPurchaseCandidate { EntryId = candidateEntry; AccountId = extra }) model
             Expect.isFalse after.PositionsShown "Tab Buchungen"
             Expect.equal external (OpenEntry candidateEntry) "Route der Buchung"
+        }
+
+        // Bug aus dem Review von ledger-qj7tk: der Sprung zu einer Buchung auf dem Wertpapierkonto (Route der Buchung,
+        // etwa „Zur Buchung ›“ oder aus dem Kategorie-Detail) ließ den Tab „Positionen“ offen, die Buchung stand
+        // gewählt in einer Liste, die nicht zu sehen war; nach dem Verlassen der Seite stand er beim Rückweg wieder da.
+        test "Der Sprung zu einer Buchung zeigt den Tab „Buchungen“, das Verlassen der Seite schließt „Positionen“" {
+            let shown =
+                update ShowPositions (loadedModel moneyMarket [ moneyMarket, budgetWithGap ])
+                |> update (PositionClicked (position "XX0000G1M011" "Geldmarkt-ETF Beispiel (Acc)" false))
+            let onDepot = { routedEntry with AccountId = moneyMarket }
+            let jumped = update (RouteEntryLoaded (onDepot.Id, Ok (Some onDepot))) { shown with PendingRouteEntry = Some onDepot.Id }
+            Expect.isFalse (positionsOpen jumped) "Tab Buchungen"
+            Expect.isNone jumped.SelectedPosition "kein Detail einer Position"
+            Expect.equal (jumped.DetailFor |> Option.map (fun e -> e.Id)) (Some onDepot.Id) "die Buchung ist gewählt"
+            let left = update (LeaveRouteEntry OtherPage) shown
+            Expect.isFalse left.PositionsShown "nach dem Verlassen kein Tab „Positionen“"
+            Expect.isNone left.SelectedPosition "kein Detail einer Position"
         }
 
         test "Die Depot-Ansichten laden nur für Wertpapierkonten, eine späte Antwort fällt weg" {

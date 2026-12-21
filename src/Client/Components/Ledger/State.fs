@@ -4601,7 +4601,11 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 PendingRouteEntry = None
                 Selection = NoSelection
                 SelectionAnchor = None
-                SelectionMode = false }
+                SelectionMode = false
+                // Die Buchung steht im Tab „Buchungen“ (ledger-qj7tk): ein offener Tab „Positionen“ schließt.
+                PositionsShown = false
+                SelectedPosition = None
+                Classify = None }
         // Nicht über `SelectFilter`: das schließt das Detail und überschreibt die gemerkte Sicht.
         // Der Sprung ist ein Abstecher, die Liste kann die Buchung ohnehin nachladen.
         let model', listCmd =
@@ -4626,7 +4630,8 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         match leftFor with
         | LedgerList -> left, Cmd.none, NoOp
         // Ohne Filter zieht `resolveInitialFilter` beim nächsten Besuch die gemerkte Sicht.
-        | OtherPage -> { left with SelectedFilter = None }, Cmd.none, NoOp
+        // Der Tab „Positionen“ gehört zum Besuch (ledger-qj7tk): beim Rückweg zeigt das Kassenbuch die Buchungen.
+        | OtherPage -> { left with SelectedFilter = None; PositionsShown = false; SelectedPosition = None; Classify = None }, Cmd.none, NoOp
 
     // ============================================
     // Regel aus der Buchung (ledger-hg5m5)
