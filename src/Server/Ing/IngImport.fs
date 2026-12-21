@@ -180,7 +180,7 @@ type IngAccountOutcome =
 
 /// Warum ein Depot im Lauf scheiterte. Die Meldung für die Seite bildet `ingDepotFailureText`.
 type IngDepotFailure =
-    /// Die ING hat die Anmeldung beim Depot abgelehnt (erster Aufruf des Laufs), die Sperre ist gesetzt.
+    /// Die ING hat die Anmeldung beim Depot abgelehnt, die Sperre ist gesetzt und kein weiteres Depot wird angefragt.
     | DepotRejected of IngLoginBlock
     /// Keine Antwort der ING (`bank-timeout`).
     | DepotNoAnswer

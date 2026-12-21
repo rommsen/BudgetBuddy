@@ -78,6 +78,13 @@ let pureTests =
             let balances = depotAccountBalances "EUR" state [ position isinA None; position isinB (Some 30m); usd ]
             Expect.equal balances [ { AccountId = catchAll; Balance = None }; { AccountId = budget; Balance = None } ] "kein Bankstand"
         }
+        test "Sind alle Positionen eines Kontos in Fremdwährung, ist sein Bankstand in dieser Währung" {
+            let inUsd isin amount = { position isin (Some amount) with Value = Some { Amount = amount; Currency = "USD" } }
+            let balances = depotAccountBalances "EUR" state [ position isinA (Some 100m); inUsd isinB 30m; inUsd isinC 12.5m ]
+            Expect.equal balances
+                [ { AccountId = catchAll; Balance = Some { Amount = 42.5m; Currency = "USD" } }; { AccountId = budget; Balance = Some (eur 100m) } ]
+                "Auffangkonto in USD"
+        }
     ]
 
 // ============================================
