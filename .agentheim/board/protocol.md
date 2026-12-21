@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-21 16:50 -- Review-Lauf: ledger-be7st
+
+**Type:** Review / Review-Lauf
+**Bereich:** ledger-be7st (43d484bc)
+**Agents:** review-backend, review-tests
+**Funde:** behoben 13, verworfen 3, Rückfrage 0, Ticket 0, Kann-Sammlung 1 (fünf kleine Testzweige)
+**Commits:** 76aaccfe (nur jüngster Bestand, Buchungen ab der Basis, Befund einmal gerechnet, accountBalance, Summen mit Währungsprüfung, failwith bei zwei Depots), d8419207 (Tests: letzte nicht gelöschte Bewertung, Konto außerhalb, ganz verkauftes Papier, gelöschte Buchung im Stand; doppelte Prüfungen weg, ein Aufbau)
+**Verworfen:** Mapping in Api.fs als Funktion (reines Mapping ohne Logik), Bank als DU (nur Anzeige), Pipeline-Test kürzen (eigene Aussage, Doppelung schadet nicht)
+**Verifikation:** VERIFY: PASS (dotnet 6701 grün, node 465 grün auf main; voller Lauf im Fix-Worktree node 539 grün)
+
+---
+
 ## 2026-12-21 16:26 -- Task verified and completed: ledger-be7st - "Depot-Ansicht, Server: Lesesicht je Wertpapierkonto aus dem jüngsten Depotbestand, Kauf-Kandidat zu „nicht zugeordnet“ und Endpoint „Papier einordnen“"
 
 **Type:** Work / Task completion
