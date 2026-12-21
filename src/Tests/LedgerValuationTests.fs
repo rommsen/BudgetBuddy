@@ -196,6 +196,16 @@ let outsideAndTaktTests =
             let noValue = { position isinA 10m 1000m december with Value = None }
             Expect.equal (value OutsideBudget 0m [] [] [ noValue ]) (NotValuable positionWithoutValueReason) "Grund"
         }
+        test "Positionen in verschiedenen Währungen lassen das Konto ohne Bewertung" {
+            let usd = { position isinB 4m 400m december with Value = Some { Amount = 400m; Currency = "USD" } }
+            Expect.equal (value OutsideBudget 0m [] [] [ position isinA 10m 1000m december; usd ]) (NotValuable mixedCurrenciesReason) "Grund"
+        }
+        // Regression (Review ledger-nwd34): Positionen in USD auf einem Konto mit Kontostand in EUR ergaben eine
+        // Bewertung mit Marktwert minus Kontostand über zwei Währungen und einem Betrag in USD.
+        test "Positionen in einer anderen Währung als der Kontostand lassen das Konto ohne Bewertung" {
+            let usd = { position isinA 10m 1050m december with Value = Some { Amount = 1050m; Currency = "USD" } }
+            Expect.equal (value OutsideBudget 1000m [ baseNov ] [] [ usd ]) (NotValuable currencyMismatchReason) "Grund"
+        }
         test "Ein Papier mit der Marke neu zählt weder in Marktwert noch in Stückzahl, ein Konto nur mit neuen bekommt keine" {
             let catchAll = newLedgerAccountId ()
             let state =
