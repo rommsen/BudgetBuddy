@@ -988,6 +988,8 @@ type LedgerOrigin =
     /// YNAB-Historie derselben Amazon-Bestellung, weder Regel noch Roman für DIESE
     /// Buchung, Entscheidung Roman 2026-09-11).
     | MatchedByOrderId
+    /// Bewertungsbuchung aus dem Depotbestand des Bankabrufs (ADR 0117 Punkt 5, ledger-nwd34).
+    | ValuedFromDepot
 
 /// Wie eine Herkunft im Kassenbuch heisst. Wortlaut aus dem Ubiquitous Language
 /// des Contexts; die Anzeige erfindet keine eigenen Worte.
@@ -1001,6 +1003,7 @@ let originLabel (origin: LedgerOrigin) : string =
     | AddedViaQuickAdd -> "Quick Add"
     | AddedByBob -> "Bob"
     | MatchedByOrderId -> "Order-ID-Abgleich"
+    | ValuedFromDepot -> "Bewertung"
 
 /// Die Art eines Kassenbuch-Kontos (ADR 0016) in der Form, die die Anzeige braucht.
 /// v1 erzeugt nur `LedgerBankAccount`; die anderen Arten sind da, damit die

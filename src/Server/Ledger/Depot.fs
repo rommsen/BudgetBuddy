@@ -11,6 +11,7 @@ module Ledger.Depot
 
 open System
 open Shared.Domain
+open Ledger.Events
 open Ledger.Domain
 
 /// Die Id eines Depots.
@@ -177,8 +178,8 @@ let classifySecurity
 // Depotbestand aus dem Abruf (ADR 0117 Punkt 4, banking-import-rrvwj)
 // ============================================
 // Der **Depotbestand** ist Zustand (ADR 0083): je Depot und Berliner Kalendertag des Abrufs einer, der jüngste Lauf
-// des Tages ersetzt den des Tages, alle Tage bleiben für den Verlauf. Kein Ereignis, keine Buchung; die
-// Bewertungsbuchung kommt mit ledger-nwd34.
+// des Tages ersetzt den des Tages, alle Tage bleiben für den Verlauf. Kein Ereignis; die Bewertungsbuchung (unten)
+// schreibt „Depotbestand beobachten“ danach.
 
 /// Kurs einer Position im Depotbestand: je Stück als Betrag oder in Prozent vom Nennwert.
 type HoldingPrice =
@@ -219,10 +220,12 @@ type DepotAccountBalance = {
     Balance: Money option
 }
 
-/// Was „Depotbestand beobachten“ geschrieben hat: neue Papiere im Auffangkonto und die Bankstände je Konto.
+/// Was „Depotbestand beobachten“ geschrieben hat: neue Papiere im Auffangkonto, die Bankstände je Konto und die
+/// Bewertungsbuchungen (ledger-nwd34).
 type DepotHoldingsRecorded = {
     NewSecurities: SecurityAssignment list
     Balances: DepotAccountBalance list
+    Valuations: ValuationRecordedPayload list
 }
 
 /// Der Berliner Kalendertag eines Abrufzeitpunkts in UTC: der Tag des Depotbestands.
@@ -272,3 +275,285 @@ let depotAccountBalances
                 | [ _ ] -> Some (sumMoney fallbackCurrency amounts)
                 | _ -> None
         { AccountId = account; Balance = balance })
+
+// ============================================
+// Bewertung (ADR 0117 Punkt 5 mit den Nachträgen 2026-12-20 und 2026-12-21, ledger-nwd34)
+// ============================================
+// Einmal im Monat gleicht eine **Bewertungsbuchung** (`ValuationRecorded`) den Kontostand eines Kontos des Depots an
+// den Marktwert seiner gezählten Papiere an. Alles hier ist rein: Zone, Bestand, Bewertungen und Überträge kommen als
+// Parameter, `CommandHandlers.recordDepotHoldings` lädt und schreibt.
+
+/// Eine Bewertung des Kontos aus dem Log: `Position` ist die Stelle ihres Ereignisses in der Ereignisreihenfolge
+/// (`events.position`), `Removed`, ob die Buchung heute gelöscht ist.
+type RecordedValuation = {
+    Position: int64
+    Payload: ValuationRecordedPayload
+    Removed: bool
+}
+
+/// Ein Übertrag im Konto: Betrag (über 0 hinein, unter 0 hinaus) und die Stelle des Ereignisses, mit dem er gesetzt
+/// wurde, in der Ereignisreihenfolge.
+type AccountTransfer = {
+    Position: int64
+    Amount: Money
+}
+
+/// Was die Bewertung eines Kontos braucht: das Konto, seine gezählten Positionen aus dem Depotbestand, seine
+/// Bewertungen und Überträge aus dem Log und den Kontostand (Summe der nicht gelöschten Buchungen).
+type ValuationInput = {
+    Account: LedgerAccount
+    Counted: HoldingPosition list
+    Valuations: RecordedValuation list
+    Transfers: AccountTransfer list
+    Balance: Money
+}
+
+/// Das Ergebnis der Bewertung eines Kontos.
+type ValuationOutcome =
+    /// Fällig, mit der Payload der Bewertungsbuchung.
+    | ValuationDue of ValuationRecordedPayload
+    /// Kein gezähltes Papier und noch keine Bewertung.
+    | NothingToValue
+    /// Der Monat ist schon bewertet, oder der Kurszeitpunkt ist nicht jünger als der der letzten Bewertung.
+    | NotDue
+    /// Der Betrag ergibt 0 Cent; der nächste Bestand im selben Monat rechnet neu.
+    | ZeroAmount
+    /// Keine Bewertung möglich (Position ohne Wert, verschiedene Währungen, „Zu verteilen“ fehlt), mit Grund fürs Log.
+    | NotValuable of reason: string
+
+let positionWithoutValueReason = "eine gezählte Position trägt keinen Wert"
+let mixedCurrenciesReason = "die gezählten Positionen haben verschiedene Währungen"
+let readyToAssignMissingReason = "die Kategorie „Zu verteilen“ fehlt in der Kategorienliste"
+
+/// Die gezählten Positionen eines Kontos: die Positionen seiner zugeordneten ISINs ohne Papiere mit der Marke „neu“
+/// (ADR 0117 Nachtrag 2026-12-21 Punkt 3). Eine ISIN ohne Zuordnung zählt nicht.
+let countedPositions (state: DepotState) (account: LedgerAccountId) (positions: HoldingPosition list) : HoldingPosition list =
+    let counted =
+        state.Assignments
+        |> List.filter (fun a -> a.AccountId = account && a.Status = Classified)
+        |> List.map (fun a -> a.Isin)
+        |> Set.ofList
+    positions |> List.filter (fun p -> counted.Contains p.Isin)
+
+/// Stückzahl je ISIN.
+let private quantitiesOf (positions: (string * decimal) list) : Map<string, decimal> =
+    positions
+    |> List.groupBy fst
+    |> List.map (fun (isin, rows) -> isin, rows |> List.sumBy snd)
+    |> Map.ofList
+
+/// Die Stückzahl je ISIN einer Bewertung.
+let valuationQuantities (payload: ValuationRecordedPayload) : Map<string, decimal> =
+    payload.Positions |> List.map (fun p -> p.Isin, p.Quantity) |> quantitiesOf
+
+/// Die Stückzahl je ISIN gezählter Positionen.
+let holdingQuantities (positions: HoldingPosition list) : Map<string, decimal> =
+    positions |> List.map (fun p -> p.Isin, p.Quantity) |> quantitiesOf
+
+let private liveValuations (valuations: RecordedValuation list) =
+    valuations |> List.filter (fun v -> not v.Removed) |> List.sortBy (fun v -> v.Position)
+
+/// Die **Basis-Bewertung**: die letzte nicht gelöschte Bewertung mit vollem Ausgleich (`Full`). Eine Bewertung mit
+/// `PriceEffectOnly` ist nie Basis (ADR 0117 Nachtrag 2026-12-21 Punkt 1).
+let baseValuation (valuations: RecordedValuation list) : RecordedValuation option =
+    liveValuations valuations |> List.filter (fun v -> v.Payload.Balancing = Full) |> List.tryLast
+
+/// **Kauf oder Verkauf nicht zugeordnet** (ADR 0117 Punkt 5): die Stückzahl je ISIN weicht von der Basis ab (ohne Basis
+/// zählt 0), und seit der Basis-Bewertung (Ereignisreihenfolge) wurde kein Übertrag in passender Richtung im Konto
+/// gesetzt: für mehr Stück einer hinein (Betrag über 0), für weniger einer hinaus (unter 0). Die eine Regel für die
+/// Bewertung und, mit ledger-qj7tk, den Hinweis an der Depot-Ansicht.
+let unassignedTrade
+    (baseline: RecordedValuation option)
+    (transfers: AccountTransfer list)
+    (current: Map<string, decimal>)
+    : bool =
+    let before = baseline |> Option.map (fun b -> valuationQuantities b.Payload) |> Option.defaultValue Map.empty
+    let quantity isin (map: Map<string, decimal>) = map |> Map.tryFind isin |> Option.defaultValue 0m
+    let isins = Set.union (before |> Map.keys |> Set.ofSeq) (current |> Map.keys |> Set.ofSeq)
+    let increased = isins |> Set.exists (fun isin -> quantity isin current > quantity isin before)
+    let decreased = isins |> Set.exists (fun isin -> quantity isin current < quantity isin before)
+    let since =
+        match baseline with
+        | Some b -> transfers |> List.filter (fun t -> t.Position > b.Position)
+        | None -> transfers
+    let bought = since |> List.exists (fun t -> t.Amount.Amount > 0m)
+    let sold = since |> List.exists (fun t -> t.Amount.Amount < 0m)
+    (increased && not bought) || (decreased && not sold)
+
+/// Der Berliner Kalendermonat eines Zeitpunkts in UTC.
+let private monthOf (zone: TimeZoneInfo) (utc: DateTime) : int * int =
+    let day = depotDayOf zone utc
+    day.Year, day.Month
+
+/// Der Kurszeitpunkt des Kontos in UTC: der jüngste Kurszeitpunkt seiner gezählten Positionen, ohne Kurszeitpunkt der
+/// Stichtag, ohne Stichtag der Abrufzeitpunkt.
+let accountPricedAt (zone: TimeZoneInfo) (observation: DepotHoldingsObservation) (counted: HoldingPosition list) : DateTime =
+    match counted |> List.choose (fun p -> p.PriceTime) |> List.map (holdingTimeToUtc zone) with
+    | [] ->
+        observation.StatementTime
+        |> Option.map (holdingTimeToUtc zone)
+        |> Option.defaultValue (DateTime.SpecifyKind(observation.ObservedAt, DateTimeKind.Utc))
+    | times -> List.max times
+
+/// **Takt** (ADR 0117 Punkt 5, Nachtrag 2026-12-21 Punkt 2): fällig, wenn keine nicht gelöschte Bewertung im selben
+/// Berliner Kalendermonat oder später liegt und der Kurszeitpunkt jünger ist als der der letzten Bewertung.
+let valuationDue (zone: TimeZoneInfo) (valuations: RecordedValuation list) (pricedAt: DateTime) : bool =
+    let live = liveValuations valuations
+    let month = monthOf zone pricedAt
+    let monthFree = live |> List.forall (fun v -> monthOf zone v.Payload.PricedAt < month)
+    let younger = live |> List.forall (fun v -> pricedAt > v.Payload.PricedAt)
+    monthFree && younger
+
+let private toValuationTime (time: HoldingTime) : ValuationTime =
+    match time with
+    | HeldAt at -> ValuedAtTime at
+    | HeldOn day -> ValuedOnDay day
+
+let private toValuationPosition (p: HoldingPosition) (value: Money) : ValuationPosition =
+    { Isin = p.Isin
+      Name = p.Name
+      Quantity = p.Quantity
+      Price =
+        p.Price
+        |> Option.map (function
+            | PricePerUnit money -> { Kind = UnitPrice; Amount = money.Amount; Currency = money.Currency }
+            | PriceInPercent percent -> { Kind = PercentPrice; Amount = percent; Currency = value.Currency })
+      PriceTime = p.PriceTime |> Option.map toValuationTime
+      Value = value }
+
+/// Wert je Stück aus dem Positionswert (damit ein Kurs in Prozent ohne Sonderfall geht); ohne Stück 0.
+let private unitValue (quantity: decimal) (value: Money) : decimal =
+    if quantity = 0m then 0m else value.Amount / quantity
+
+/// Wert je Stück je ISIN einer Bewertung.
+let private unitValuesOf (positions: ValuationPosition list) : Map<string, decimal> =
+    positions
+    |> List.groupBy (fun p -> p.Isin)
+    |> List.map (fun (isin, rows) ->
+        isin, unitValue (rows |> List.sumBy (fun p -> p.Quantity)) { (List.head rows).Value with Amount = rows |> List.sumBy (fun p -> p.Value.Amount) })
+    |> Map.ofList
+
+/// Der Kurseffekt (`PriceEffectOnly`): je ISIN der Basis Stück der Basis × (Wert je Stück jetzt minus Wert je Stück der
+/// letzten Bewertung, ohne die ISIN dort der der Basis), summiert. Eine ISIN, die jetzt fehlt, trägt nichts bei.
+let private priceEffect
+    (baseline: RecordedValuation)
+    (last: RecordedValuation)
+    (now: ValuationPosition list)
+    : decimal =
+    let baseUnits = unitValuesOf baseline.Payload.Positions
+    let lastUnits = unitValuesOf last.Payload.Positions
+    let nowUnits = unitValuesOf now
+    valuationQuantities baseline.Payload
+    |> Map.toList
+    |> List.sumBy (fun (isin, quantity) ->
+        match Map.tryFind isin nowUnits, Map.tryFind isin lastUnits |> Option.orElse (Map.tryFind isin baseUnits) with
+        | Some unitNow, Some unitBefore -> quantity * (unitNow - unitBefore)
+        | _ -> 0m)
+
+/// Auf Cent, kaufmännisch.
+let private toCents (amount: decimal) : decimal = Math.Round(amount, 2, MidpointRounding.AwayFromZero)
+
+/// **KontoBewerten** für ein Konto des Depots (ADR 0117 Punkt 5 mit den Nachträgen 2026-12-20 Punkt 5 und 2026-12-21):
+/// Marktwert der gezählten Positionen, Kurszeitpunkt des Kontos, Takt, dann der Betrag. Außerhalb des Budgets immer
+/// Marktwert minus Kontostand (`Full`, ohne Kategorie). Im Budget-Konto Marktwert minus Kontostand, solange kein Kauf
+/// oder Verkauf unzugeordnet ist (`unassignedTrade`), sonst nur der Kurseffekt auf die Stückzahl der Basis
+/// (`PriceEffectOnly`); beides mit der Kategorie `readyToAssign`. Datum ist der Berliner Tag des Kurszeitpunkts. Rein.
+let valueAccount
+    (zone: TimeZoneInfo)
+    (observation: DepotHoldingsObservation)
+    (readyToAssign: CategoryRef option)
+    (input: ValuationInput)
+    : ValuationOutcome =
+    let live = liveValuations input.Valuations
+    match input.Counted, live with
+    | [], [] -> NothingToValue
+    | counted, _ ->
+    let values = counted |> List.map (fun p -> p.Value)
+    let amounts = values |> List.choose id
+    if amounts.Length <> values.Length then NotValuable positionWithoutValueReason
+    elif (amounts |> List.map (fun m -> m.Currency) |> List.distinct |> List.length) > 1 then NotValuable mixedCurrenciesReason
+    else
+    let marketValue = sumMoney input.Balance.Currency amounts
+    let pricedAt = accountPricedAt zone observation counted
+    if not (valuationDue zone input.Valuations pricedAt) then NotDue
+    else
+    let positions = List.map2 toValuationPosition counted amounts
+    let full = marketValue.Amount - input.Balance.Amount
+    let balancing, amount =
+        match input.Account.BudgetAxis with
+        | OutsideBudget -> Full, full
+        | InBudget ->
+            let baseline = baseValuation input.Valuations
+            if not (unassignedTrade baseline input.Transfers (holdingQuantities counted)) then Full, full
+            else
+                match baseline, List.tryLast live with
+                | Some b, Some last -> PriceEffectOnly, priceEffect b last positions
+                | _ -> PriceEffectOnly, 0m
+    let amount = toCents amount
+    let category =
+        match input.Account.BudgetAxis with
+        | OutsideBudget -> Ok None
+        | InBudget ->
+            match readyToAssign with
+            | Some category -> Ok (Some category)
+            | None -> Error readyToAssignMissingReason
+    match amount, category with
+    | 0m, _ -> ZeroAmount
+    | _, Error reason -> NotValuable reason
+    | _, Ok category ->
+        let day = depotDayOf zone pricedAt
+        ValuationDue {
+            AccountId = input.Account.Id
+            Date = DateTime(day.Year, day.Month, day.Day)
+            Amount = { Amount = amount; Currency = marketValue.Currency }
+            Category = category
+            MarketValue = marketValue
+            BalanceBefore = input.Balance
+            Balancing = balancing
+            PricedAt = pricedAt
+            ObservedAt = DateTime.SpecifyKind(observation.ObservedAt, DateTimeKind.Utc)
+            StatementTime = observation.StatementTime |> Option.map toValuationTime
+            Positions = positions
+        }
+
+/// Formt das Ereignis einen Übertrag an dieser Buchung (setzt ihn, verbindet sie als andere Seite, legt sie als
+/// Gegenbuchung an oder verschiebt sie hierher)? Das jüngste solche Ereignis ist der Zeitpunkt, zu dem der Übertrag im
+/// Konto gesetzt wurde.
+let setsTransfer (body: LedgerEventBody) : bool =
+    match body with
+    | EntryTransferTargetSetInBb _
+    | TransferCounterpartAddedInBb _
+    | TransferCounterpartLinkedInBb _
+    | TransferCounterpartMovedInBb _
+    | EntryTookOverTransferCounterpartOnImport _
+    | EntryTransferCounterpartObservedInYnab _ -> true
+    | _ -> false
+
+/// Bewertungen und Überträge eines Kontos aus seinen Buchungen (heutiger Zustand) und deren Ereignissen mit ihrer Stelle
+/// in der Ereignisreihenfolge. Ein Übertrag zählt, solange die Buchung nicht gelöscht und heute ein Übertrag ist; seine
+/// Stelle ist die des jüngsten Ereignisses, das ihn gesetzt hat (ohne ein solches die des ersten Ereignisses). Rein.
+let accountHistory
+    (entries: Entry list)
+    (events: (int64 * LedgerEvent) list)
+    : RecordedValuation list * AccountTransfer list =
+    let eventsOf = events |> List.groupBy (fun (_, e) -> e.EntryId) |> Map.ofList
+    let valuations =
+        entries
+        |> List.collect (fun entry ->
+            eventsOf
+            |> Map.tryFind entry.Id
+            |> Option.defaultValue []
+            |> List.choose (fun (position, e) ->
+                match e.Body with
+                | ValuationRecorded payload -> Some { Position = position; Payload = payload; Removed = entry.Removal.IsSome }
+                | _ -> None))
+    let transfers =
+        entries
+        |> List.filter (fun e -> e.Removal.IsNone && (e.TransferAccountId.IsSome || e.TransferEntryId.IsSome))
+        |> List.choose (fun entry ->
+            let own = eventsOf |> Map.tryFind entry.Id |> Option.defaultValue [] |> List.sortBy fst
+            let setting = own |> List.filter (fun (_, e) -> setsTransfer e.Body) |> List.tryLast
+            match setting |> Option.orElse (List.tryHead own) with
+            | Some (position, _) -> Some { Position = position; Amount = entry.Amount }
+            | None -> None)
+    valuations, transfers

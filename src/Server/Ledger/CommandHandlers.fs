@@ -737,6 +737,17 @@ let private categoryNotChangeableText (reason: CategorySkipReason) : string =
 let transferPayeeName (accountName: string) : string = transferPayeeOf accountName
 
 let transferSplitReason = "Die Buchung ist aufgeteilt, ein Übertrag geht nur für eine einzelne Buchung"
+
+/// Eine Bewertungsbuchung (ledger-nwd34, ADR 0117 Punkt 5) wird nie Seite eines Übertrags, weder ganz
+/// (`setEntryTransfer`) noch über eine Übertragszeile (`setEntrySplits`): sonst änderte sich ihr Betrag über die
+/// Gegenbuchung, und ihre Kategorie „Zu verteilen“ fiele weg.
+let valuationTransferReason = "Bewertung aus dem Depotbestand, sie lässt sich nicht zum Übertrag machen"
+
+/// Ist die Entstehung der Buchung (`originOf`) eine Bewertung? Rein.
+let isValuationOrigin (origin: (Actor * LedgerEventBody) option) : bool =
+    match origin with
+    | Some (_, ValuationRecorded _) -> true
+    | _ -> false
 /// R1 (Roman, 2026-12-07, ledger-g6x1m): Ziel wechseln und Aufheben verschöben bzw. löschten die andere Seite mit.
 /// Ist sie ein Bankimport, wiche ihr Konto danach von der Bank ab, und der Abruf brächte ihn nicht wieder.
 let transferPartnerBankImportReason = "Die andere Seite ist ein Bankimport. Ziel und Kategorie bitte dort ändern."
@@ -983,7 +994,8 @@ let private setTransferInLedger
     }
 
 /// Der Befehl `setEntryTransfer` (ledger-qvjvs): macht eine Buchung zum Übertrag auf ein anderes Budget-Konto oder
-/// wechselt das Ziel. Dieselben Ablehnungen wie `setEntryCategory` (unbekannt, gelöscht, Split), dann
+/// wechselt das Ziel. Dieselben Ablehnungen wie `setEntryCategory` (unbekannt, gelöscht, Split) und eine Bewertung
+/// (`valuationTransferReason`, ledger-nwd34), dann
 /// `setTransferInLedger` (ledger-n2c7d): das Ziel prüft BB gegen die eigene Kontenliste
 /// (`Validation.checkTransferTargetInLedger`), die andere Seite zieht im selben Anhängen mit. Unter der Schreib-Sperre.
 /// Seit ledger-cmd1j ohne PUT nach YNAB (ADR 0119): `WriteBack` ist immer `CategoryNotSent`.
@@ -998,7 +1010,9 @@ let setEntryTransfer
             | None -> return Error "Buchung nicht gefunden"
             | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
             | Some entry ->
+                let! origin = Ledger.Persistence.loadEntryOrigin entryId
                 match categoryNotChangeable entry with
+                | _ when isValuationOrigin origin -> return Error valuationTransferReason
                 | Some SkipSplit -> return Error transferSplitReason
                 | Some SkipTransfer
                 | None -> return! setTransferInLedger now entry target
@@ -1652,6 +1666,17 @@ let amountSplitCounterpartReason =
 /// `setEntrySplitsWithAmount` für eine unaufgeteilte Buchung: ihr Betrag geht über `setEntryAmount`.
 let amountNotSplitReason = "Die Buchung ist nicht aufgeteilt, der Betrag geht ohne Aufteilung"
 
+/// Eine Bewertungsbuchung (ledger-nwd34, ADR 0117 Nachtrag 2026-12-21 Punkt 5): Betrag, Datum und Konto stehen fest wie
+/// bei einer importierten Buchung; Memo und Kategorie ändern sich, löschen geht.
+let amountValuationReason = "Bewertung aus dem Depotbestand, der Betrag lässt sich nicht ändern"
+
+/// Lehnt den Befehl für eine Bewertungsbuchung ab, ohne Ereignis, sonst `run`.
+let private refuseValuationAmount (entryId: EntryId) (run: unit -> Async<Result<'T, string>>) : Async<Result<'T, string>> =
+    async {
+        let! origin = Ledger.Persistence.loadEntryOrigin entryId
+        if isValuationOrigin origin then return Error amountValuationReason else return! run ()
+    }
+
 /// Ist die Buchung ein Übertrag (ganz, auf Buchungsebene)?
 let private isWholeTransfer (entry: Entry) : bool =
     entry.TransferAccountId.IsSome || entry.TransferEntryId.IsSome
@@ -1680,6 +1705,11 @@ let amountNotChangeableReason (entry: Entry) (partner: Entry option) : string op
     | None ->
     if entry.Cleared = Reconciled then Some amountReconciledReason
     else partnerReason
+
+/// Der Sperrgrund des Betrags mit der Herkunft der Buchung: eine Bewertung ist immer gesperrt, sonst
+/// `amountNotChangeableReason`. Der Lesepfad nutzt diese Funktion mit der Herkunft der Sicht.
+let amountLockReasonFor (valuation: bool) (entry: Entry) (partner: Entry option) : string option =
+    if valuation then Some amountValuationReason else amountNotChangeableReason entry partner
 
 /// Die Gegenbuchung eines Übertrags aus dem Kassenbuch (`TransferEntryId`), oder `None`.
 let private loadTransferPartner (entry: Entry) : Async<Entry option> =
@@ -1771,8 +1801,11 @@ let private changeSplits
             | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
             | Some entry ->
                 let! partner = loadTransferPartner entry
+                let! origin = Ledger.Persistence.loadEntryOrigin entryId
                 let amountLock =
                     match newAmount with
+                    | _ when isValuationOrigin origin && not (List.isEmpty (splitTransferLines lines)) ->
+                        Some valuationTransferReason
                     | None -> None
                     | Some _ when List.isEmpty entry.Splits -> Some amountNotSplitReason
                     | Some _ -> amountNotChangeableReason entry partner
@@ -1848,7 +1881,8 @@ let private changeSplits
 
 /// Der Befehl `setEntrySplits` (ADR 0058): lädt die Buchung, lehnt Unzulässiges ab (Fehler, kein Ereignis) und schreibt
 /// bei einer Änderung `EntryRecategorized` (Actor `UserInBb`, mit `NewSplits` bzw. beim Aufheben `NewCategory`) samt den
-/// Gegenbuchungen der Übertragszeilen. Ziel gleich Ist: kein Ereignis. Läuft unter der Schreib-Sperre (`WriteGuard`).
+/// Gegenbuchungen der Übertragszeilen. Ziel gleich Ist: kein Ereignis. Eine Übertragszeile an einer Bewertung lehnt
+/// es ab (`valuationTransferReason`, ledger-nwd34). Läuft unter der Schreib-Sperre (`WriteGuard`).
 let setEntrySplits (now: DateTime) (entryId: EntryId) (lines: TransactionSplit list) : Async<Result<CategoryChangeOutcome, string>> =
     changeSplits now entryId lines None
 
@@ -1862,7 +1896,7 @@ let setEntrySplitsWithAmount
     (lines: TransactionSplit list)
     (newAmount: decimal)
     : Async<Result<CategoryChangeOutcome, string>> =
-    changeSplits now entryId lines (Some newAmount)
+    refuseValuationAmount entryId (fun () -> changeSplits now entryId lines (Some newAmount))
 
 // ============================================
 // Buchung löschen und Rückgängig (ledger-z6sya, ADR 0092)
@@ -2408,7 +2442,7 @@ let private transferAmount (now: DateTime) (entry: Entry) (newAmount: decimal) :
 /// Ereignis (`AmountUnchanged`). Sonst `EntryAmountChangedInBb`. Einen ganzen Übertrag ändert der eigene Zweig
 /// `transferAmount` an beiden Seiten (ledger-n2c7d). Läuft unter der Schreib-Sperre (`WriteGuard`). Seit ledger-cmd1j
 /// ohne Rückschreibung nach YNAB (ADR 0119): `AmountWriteBack` ist immer `AmountNotSent`.
-let setEntryAmount (now: DateTime) (entryId: EntryId) (newAmount: decimal) : Async<Result<AmountOutcome, string>> =
+let private setEntryAmountUnlessValuation (now: DateTime) (entryId: EntryId) (newAmount: decimal) : Async<Result<AmountOutcome, string>> =
     WriteGuard.exclusive (
         async {
             match! Ledger.Persistence.loadEntry entryId with
@@ -2449,6 +2483,10 @@ let setEntryAmount (now: DateTime) (entryId: EntryId) (newAmount: decimal) : Asy
                             }
         }
     )
+
+/// `setEntryAmount` mit der Sperre der Bewertungsbuchung (ledger-nwd34): ihr Betrag steht fest.
+let setEntryAmount (now: DateTime) (entryId: EntryId) (newAmount: decimal) : Async<Result<AmountOutcome, string>> =
+    refuseValuationAmount entryId (fun () -> setEntryAmountUnlessValuation now entryId newAmount)
 
 // ============================================
 // Lena fragen für eine ganze Auswahl (ledger-y54gr)
@@ -2613,12 +2651,68 @@ let recordDepotSecurities
         }
     )
 
+/// Die Kategorie der Art `ReadyToAssign` („Zu verteilen“) aus BBs Kategorienliste, oder `None`. Rein.
+let readyToAssignCategoryOf (list: Server.Budgeting.CategoryList.CategoryList) : CategoryRef option =
+    (list.Groups |> List.collect (fun g -> g.Categories)) @ list.Ungrouped
+    |> List.tryFind (fun c -> c.Kind = Server.Budgeting.CategoryList.ReadyToAssign && not c.DeletedInYnab)
+    |> Option.map (fun c -> { CategoryId = c.Id; CategoryName = c.Name })
+
+/// „Zu verteilen“ aus BBs Kategorienliste; ist sie nicht lesbar, `None` (der Grund steht im Server-Log).
+let private loadReadyToAssignCategory () : Async<CategoryRef option> =
+    async {
+        match! Server.Budgeting.CategoryList.loadWith Core.getConnection with
+        | Ok list -> return readyToAssignCategoryOf list
+        | Error _ -> return None
+    }
+
+/// *KontoBewerten* für jedes Konto des Depots (ledger-nwd34, `Ledger.Depot.valueAccount`): je Konto Buchungen und
+/// Ereignisse laden, rechnen und eine fällige Bewertungsbuchung (`ValuationRecorded`, Actor `DepotFetch`) schreiben.
+/// Eine nicht mögliche Bewertung steht mit Grund im Server-Log. Läuft unter der Schreib-Sperre des Aufrufers.
+let private valueDepotAccounts
+    (zone: TimeZoneInfo)
+    (now: DateTime)
+    (observation: Ledger.Depot.DepotHoldingsObservation)
+    (state: Ledger.Depot.DepotState)
+    : Async<ValuationRecordedPayload list> =
+    async {
+        let! accounts = Ledger.Persistence.loadAccounts ()
+        let depotAccounts =
+            Ledger.Depot.depotAccountsOf state
+            |> List.choose (fun id -> accounts |> List.tryFind (fun a -> a.Id = id))
+        let! readyToAssign =
+            if depotAccounts |> List.exists (fun a -> a.BudgetAxis = InBudget) then loadReadyToAssignCategory ()
+            else async.Return None
+        let mutable written = []
+        for account in depotAccounts do
+            let! entries, events = Ledger.Persistence.loadAccountHistory account.Id
+            let valuations, transfers = Ledger.Depot.accountHistory entries events
+            let input : Ledger.Depot.ValuationInput =
+                { Account = account
+                  Counted = Ledger.Depot.countedPositions state account.Id observation.Positions
+                  Valuations = valuations
+                  Transfers = transfers
+                  Balance = entries |> List.filter (fun e -> e.Removal.IsNone) |> List.map (fun e -> e.Amount) |> sumMoney "EUR" }
+            match Ledger.Depot.valueAccount zone observation readyToAssign input with
+            | Ledger.Depot.ValuationDue payload ->
+                do!
+                    Ledger.Persistence.appendAndApply [
+                        { EntryId = newEntryId (); OccurredAt = now; Actor = DepotFetch; Body = ValuationRecorded payload }
+                    ]
+                written <- written @ [ payload ]
+            | Ledger.Depot.NotValuable reason -> eprintfn "Bewertung des Kontos %s ausgelassen: %s" account.Name reason
+            | Ledger.Depot.NothingToValue
+            | Ledger.Depot.NotDue
+            | Ledger.Depot.ZeroAmount -> ()
+        return written
+    }
+
 /// „Depotbestand beobachten“ (ADR 0117 Punkt 4, Muster BankstandBeobachten): unter der Schreib-Sperre und in einer
 /// Transaktion die Papiere einordnen (unbekannte ISIN ins Auffangkonto mit der Marke „neu“), den **Depotbestand** des
 /// Berliner Kalendertags des Abrufs ablegen (ein zweiter Lauf am selben Tag ersetzt ihn, die anderen Tage bleiben) und je
 /// Konto des Depots die Summe seiner Positionswerte als **Bankstand** mit dem Stichtag der Bank (ohne Stichtag der
-/// Abrufzeitpunkt). Ein Konto ohne Position bekommt 0. Zustand, kein Ereignis, keine Buchung (ADR 0083). `zone` ist
-/// Europe/Berlin. Aufrufer ist der ING-Abruf (`Server.Ing.IngImport.runIngFetchWith`).
+/// Abrufzeitpunkt). Ein Konto ohne Position bekommt 0. Danach, unter derselben Sperre, je Konto des Depots die fällige
+/// **Bewertungsbuchung** (*KontoBewerten*, ledger-nwd34, `valueDepotAccounts`); `ObservedAt` ist ihr Ereigniszeitpunkt.
+/// `zone` ist Europe/Berlin. Aufrufer ist der ING-Abruf (`Server.Ing.IngImport.runIngFetchWith`).
 let recordDepotHoldings
     (zone: TimeZoneInfo)
     (observation: Ledger.Depot.DepotHoldingsObservation)
@@ -2642,7 +2736,9 @@ let recordDepotHoldings
                     |> List.choose (fun b -> b.Balance |> Option.map (fun amount -> b.AccountId, ({ Amount = amount; ObservedAt = observedAt } : BankBalance)))
                 // Zuordnungen, Bestand und Bankstände in einer Transaktion.
                 do! Ledger.Persistence.saveDepotSnapshot added (Ledger.Depot.depotDayOf zone observation.ObservedAt) observation written
-                return Ok { NewSecurities = added; Balances = balances }
+                let! valuations =
+                    valueDepotAccounts zone (DateTime.SpecifyKind(observation.ObservedAt, DateTimeKind.Utc)) observation state
+                return Ok { NewSecurities = added; Balances = balances; Valuations = valuations }
         }
     )
 

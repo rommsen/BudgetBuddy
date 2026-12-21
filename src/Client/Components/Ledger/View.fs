@@ -945,7 +945,7 @@ let historyLinesForDisplay (lines: LedgerHistoryLine list) : LedgerHistoryLine l
 
 /// Das Kürzel der Herkunft in einer Zeile der Historie (§7.11, ledger-zfj78): wer den Eintrag schrieb, neutral und
 /// kurz. In BB entschieden und über Quick Add erfasst steht als BB, weil auch Lena in BB bucht (Roman, 2026-11-15);
-/// der Order-ID-Abgleich steht als ABGLEICH.
+/// der Order-ID-Abgleich steht als ABGLEICH, die Bewertungsbuchung aus dem Depotabruf als BEWERTUNG (ledger-nwd34).
 let historyWhoTag (origin: LedgerOrigin) : string =
     match origin with
     | DecidedInBb
@@ -956,6 +956,7 @@ let historyWhoTag (origin: LedgerOrigin) : string =
     | ImportedFromComdirect
     | ImportedFromIng -> "IMPORT"
     | MatchedByOrderId -> "ABGLEICH"
+    | ValuedFromDepot -> "BEWERTUNG"
 
 /// Der Zeitpunkt einer Zeile der Historie als `TT.MM. HH:MM` in Ortszeit (§7.11).
 let historyWhenText (occurredAt: DateTime) : string =

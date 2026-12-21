@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-21 15:01 -- Task verified and completed: ledger-nwd34 - "Bewertungsbuchung einmal im Monat: der Kontostand der Depot-Konten folgt dem Marktwert, im Budget wirkt sie wie Zinsen, ein nicht zugeordneter Kauf bucht nur den Kurseffekt"
+
+**Type:** Work / Task completion
+**Task:** ledger-nwd34 - "Bewertungsbuchung einmal im Monat: der Kontostand der Depot-Konten folgt dem Marktwert, im Budget wirkt sie wie Zinsen, ein nicht zugeordneter Kauf bucht nur den Kurseffekt"
+**Summary:** Bewertungsbuchung einmal im Monat aus dem Depotbestand
+**Duration:** 51m (Dispatch 14:11, PASS 15:02, zwei Iterationen)
+**Verification:** PASS (iteration 2)
+**Files changed:** 10
+**Tests added:** 27
+**ADRs written:** none
+
+---
+
+## 2026-12-21 14:40 -- Verification failed: ledger-nwd34 - Bewertungsbuchung einmal im Monat
+
+**Type:** Work / Verification failure
+**Task:** ledger-nwd34 - Bewertungsbuchung einmal im Monat
+**Iteration:** 1 of 3
+**Reasons:** Betrag einer Bewertung über den Übertragspartner änderbar (setEntryTransfer, transferAmount), Bewertung als Übertragsseite verknüpfbar (transferLinkFor) und verliert dann „Zu verteilen“, README-Satz „Betrag, Datum und Konto stehen fest“ stimmt deshalb nicht
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-21 14:10 -- Batch started: [ledger-nwd34]
 
 **Type:** Work / Batch start

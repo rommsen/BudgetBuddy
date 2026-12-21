@@ -1969,6 +1969,29 @@ let loadEntriesForAccount (accountId: LedgerAccountId) : Async<Entry list> =
         return rows |> Seq.map rowToEntry |> Seq.toList
     }
 
+/// Die Buchungen eines Kontos samt ihrer Ereignisse mit der Stelle in der Ereignisreihenfolge (`events.position`),
+/// für die Bewertung eines Kontos des Depots (ledger-nwd34, `Ledger.Depot.accountHistory`). Zwei Abfragen: die
+/// Buchungen, dann ihre Ereignisse über die Stream-Ids.
+let loadAccountHistory (accountId: LedgerAccountId) : Async<Entry list * (int64 * LedgerEvent) list> =
+    async {
+        let! entries = loadEntriesForAccount accountId
+        match entries with
+        | [] -> return [], []
+        | _ ->
+            use conn = Core.getConnection ()
+            let resolve = ynabAccountResolutionOn conn null
+            let streams = entries |> List.map (fun e -> let (EntryId id) = e.Id in entryStreamId id)
+            let! rows =
+                conn.QueryAsync<StoredEventRow>(
+                    """SELECT position, event_id, context, stream_id, stream_version, occurred_at, actor_kind,
+                              actor_ref, event_type, schema_version, payload, command_id
+                       FROM events WHERE context = @context AND stream_id IN @streams ORDER BY position""",
+                    {| context = ledgerContext; streams = streams |}
+                )
+                |> Async.AwaitTask
+            return entries, rows |> Seq.map (fun row -> row.position, (rowToRecordedEvent resolve row).Event) |> Seq.toList
+    }
+
 /// Eine ING-Buchung eines Kassenbuch-Kontos, wie sie importiert wurde (banking-import-qyasr, ADR 0102 Punkt 4):
 /// Schlüssel, Buchungstag, Betrag und Payee aus `EntryImportedFromIng`, nicht aus dem heutigen Stand (Roman oder YNAB
 /// können sie geändert haben). Dazu die aktuelle YNAB-Id (`ynab`-Verknüpfung, die nicht abgelöst ist) und ob die
@@ -3269,11 +3292,14 @@ let loadCounterpartCandidates (accountId: LedgerAccountId) : Async<CounterpartCa
 /// Die Buchungen eines Kassenbuch-Kontos, die BB beim Setzen eines Übertrags an einer Buchung vom Tag `day` vielleicht
 /// als andere Seite verbindet (ledger-g4d0b): jede lebende Buchung des Kontos ohne Verweis auf eine andere Seite, deren
 /// Datum höchstens `transferLinkMaxDays` + 1 Tage von `day` entfernt liegt, mit der Stelle ihres ersten Ereignisses. Ob
-/// sie passt (auch die genaue Tagesgrenze), entscheidet `Ledger.Domain.transferLinkFor`.
+/// sie passt (auch die genaue Tagesgrenze), entscheidet `Ledger.Domain.transferLinkFor`. Eine Bewertungsbuchung
+/// (`ValuationRecorded`, ledger-nwd34) ist nie dabei: sie wird nie Seite eines Übertrags, BB legt dann eine Gegenbuchung an.
 let loadTransferLinkCandidates (accountId: LedgerAccountId) (day: DateTime) : Async<TransferLinkCandidate list> =
     async {
         let window = float (transferLinkMaxDays + 1)
-        let rows = loadEntryCreationRows accountId false (day.Date.AddDays -window) (day.Date.AddDays window)
+        let rows =
+            loadEntryCreationRows accountId false (day.Date.AddDays -window) (day.Date.AddDays window)
+            |> List.filter (fun row -> row.event_type <> "ValuationRecorded")
         let! entries = rows |> List.map (fun r -> EntryId (Guid.Parse r.id)) |> loadEntries
         return
             rows

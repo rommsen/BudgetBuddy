@@ -518,7 +518,8 @@ let private isCreationEvent (body: LedgerEventBody) : bool =
     | EntryImportedFromComdirect _
     | EntryImportedFromIng _
     | CashExpenseAdded _
-    | TransferCounterpartAddedInBb _ -> true
+    | TransferCounterpartAddedInBb _
+    | ValuationRecorded _ -> true
     | _ -> false
 
 /// Kategorie und Splits schliessen sich aus (ADR 0006/0019 gelten auch fuer die
@@ -539,6 +540,10 @@ let private requireCategoryXorSplits
         match mkSplits total splits with
         | Ok _ -> ()
         | Error err -> invalidOp $"{eventName}: Splits verletzen die mkSplits-Invarianten ({err})"
+
+/// Der Payee einer Bewertungsbuchung (ledger-nwd34).
+[<Literal>]
+let valuationPayee = "Bewertung"
 
 /// Die Buchung, die ein Bank-Import (`EntryImportedFromComdirect`, `EntryImportedFromIng`) anlegt: kategorielos,
 /// die Kategorisierung folgt als eigenes Ereignis (Regel oder Roman) in derselben Sequenz, noch nicht mit YNAB
@@ -969,6 +974,12 @@ let apply (existing: Entry option) (event: LedgerEvent) : Entry =
             MergedIntoEntryId = None
             AwaitsCounterpartLink = false
         }
+
+    | ValuationRecorded p ->
+        // ledger-nwd34: die Bewertungsbuchung, Payee „Bewertung“, ohne Memo, ohne Flag; geprüft und ausgeglichen,
+        // weil niemand sie nachsehen muss. Im Budget-Konto mit der Kategorie „Zu verteilen“.
+        { newImportedEntry event.EntryId p.AccountId p.Date p.Amount (Some valuationPayee) None Cleared true None None with
+            Category = p.Category }
 
     | EntryLinkedToYnab _ when existing |> Option.exists isHeldAsPossibleDuplicate ->
         // ADR 0093 Punkt 6: eine wartende Buchung geht nicht nach YNAB, eine Verknüpfung wäre ein
