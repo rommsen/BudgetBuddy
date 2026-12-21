@@ -2595,21 +2595,6 @@ let setUpDepot (request: Ledger.Depot.DepotSetUpRequest) : Async<Result<Ledger.D
             }
         )
 
-/// Ordnet die Papiere aus dem Depotabruf ein, ohne die Schreib-Sperre zu nehmen (der Aufrufer hält sie). Liefert den
-/// Stand des Depots danach und die neuen Zuordnungen.
-let private recordDepotSecuritiesUnguarded
-    (depotId: Ledger.Depot.DepotId)
-    (received: Ledger.Depot.ReceivedSecurity list)
-    : Async<Result<Ledger.Depot.DepotState * Ledger.Depot.SecurityAssignment list, string>> =
-    async {
-        match! Ledger.Persistence.loadDepotState depotId with
-        | None -> return Error Ledger.Depot.depotUnknownText
-        | Some state ->
-            let added = Ledger.Depot.assignUnknownSecurities state received
-            if not added.IsEmpty then do! Ledger.Persistence.insertNewSecurityAssignments depotId added
-            return Ok ({ state with Assignments = state.Assignments @ added }, added)
-    }
-
 /// Papiere aus dem Depotabruf einordnen, soweit das Depot sie nicht kennt: jedes unbekannte kommt ins Auffangkonto mit
 /// der Marke „neu“, ein bekanntes bleibt, wo es ist. Liefert die neuen Zuordnungen. Der Depotabruf ruft dasselbe über
 /// `recordDepotHoldings` (banking-import-rrvwj); einzeln rufen ihn nur Tests.
@@ -2619,16 +2604,19 @@ let recordDepotSecurities
     : Async<Result<Ledger.Depot.SecurityAssignment list, string>> =
     WriteGuard.exclusive (
         async {
-            match! recordDepotSecuritiesUnguarded depotId received with
-            | Error message -> return Error message
-            | Ok (_, added) -> return Ok added
+            match! Ledger.Persistence.loadDepotState depotId with
+            | None -> return Error Ledger.Depot.depotUnknownText
+            | Some state ->
+                let added = Ledger.Depot.assignUnknownSecurities state received
+                if not added.IsEmpty then do! Ledger.Persistence.insertNewSecurityAssignments depotId added
+                return Ok added
         }
     )
 
-/// „Depotbestand beobachten“ (ADR 0117 Punkt 4, Muster BankstandBeobachten): unter der Schreib-Sperre erst die Papiere
-/// einordnen (unbekannte ISIN ins Auffangkonto mit der Marke „neu“), dann den **Depotbestand** des Berliner
-/// Kalendertags des Abrufs ablegen (ein zweiter Lauf am selben Tag ersetzt ihn, die anderen Tage bleiben), dann je Konto
-/// des Depots die Summe seiner Positionswerte als **Bankstand** mit dem Stichtag der Bank (ohne Stichtag der
+/// „Depotbestand beobachten“ (ADR 0117 Punkt 4, Muster BankstandBeobachten): unter der Schreib-Sperre und in einer
+/// Transaktion die Papiere einordnen (unbekannte ISIN ins Auffangkonto mit der Marke „neu“), den **Depotbestand** des
+/// Berliner Kalendertags des Abrufs ablegen (ein zweiter Lauf am selben Tag ersetzt ihn, die anderen Tage bleiben) und je
+/// Konto des Depots die Summe seiner Positionswerte als **Bankstand** mit dem Stichtag der Bank (ohne Stichtag der
 /// Abrufzeitpunkt). Ein Konto ohne Position bekommt 0. Zustand, kein Ereignis, keine Buchung (ADR 0083). `zone` ist
 /// Europe/Berlin. Aufrufer ist der ING-Abruf (`Server.Ing.IngImport.runIngFetchWith`).
 let recordDepotHoldings
@@ -2639,9 +2627,11 @@ let recordDepotHoldings
         async {
             let received =
                 observation.Positions |> List.map (fun p -> ({ Isin = p.Isin; Name = p.Name } : Ledger.Depot.ReceivedSecurity))
-            match! recordDepotSecuritiesUnguarded observation.DepotId received with
-            | Error message -> return Error message
-            | Ok (state, added) ->
+            match! Ledger.Persistence.loadDepotState observation.DepotId with
+            | None -> return Error Ledger.Depot.depotUnknownText
+            | Some loaded ->
+                let added = Ledger.Depot.assignUnknownSecurities loaded received
+                let state = { loaded with Assignments = loaded.Assignments @ added }
                 let balances = Ledger.Depot.depotAccountBalances "EUR" state observation.Positions
                 let observedAt =
                     observation.StatementTime
@@ -2650,7 +2640,8 @@ let recordDepotHoldings
                 let written =
                     balances
                     |> List.choose (fun b -> b.Balance |> Option.map (fun amount -> b.AccountId, ({ Amount = amount; ObservedAt = observedAt } : BankBalance)))
-                do! Ledger.Persistence.saveDepotSnapshot (Ledger.Depot.depotDayOf zone observation.ObservedAt) observation written
+                // Zuordnungen, Bestand und Bankstände in einer Transaktion.
+                do! Ledger.Persistence.saveDepotSnapshot added (Ledger.Depot.depotDayOf zone observation.ObservedAt) observation written
                 return Ok { NewSecurities = added; Balances = balances }
         }
     )

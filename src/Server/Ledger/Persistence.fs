@@ -3710,27 +3710,32 @@ let upsertCategories (categories: YnabCategory list) : Async<unit> =
 [<CLIMutable>]
 type private BankBalanceRow = { amount: string; currency: string; observed_at: string }
 
+/// Schreibt einen Bankstand in einer offenen Transaktion: ein neuer Stand ersetzt den alten, je Konto eine Zeile.
+let private insertBankBalanceOn (conn: SqliteConnection) (tx: SqliteTransaction) (LedgerAccountId accountId) (balance: BankBalance) =
+    conn.Execute(
+        """INSERT INTO ledger_bank_balances (account_id, amount, currency, observed_at)
+           VALUES (@accountId, @amount, @currency, @observedAt)
+           ON CONFLICT(account_id) DO UPDATE SET
+               amount = excluded.amount,
+               currency = excluded.currency,
+               observed_at = excluded.observed_at""",
+        {| accountId = accountId.ToString()
+           amount = decimalToText balance.Amount.Amount
+           currency = balance.Amount.Currency
+           observedAt = dateToText balance.ObservedAt |},
+        tx
+    )
+    |> ignore
+
 /// Schreibt den Bankstand eines Kassenbuch-Kontos (Zustand, ADR 0083). Ein neuer Stand ersetzt den alten,
 /// je Konto eine Zeile.
 let saveBankBalance (accountId: LedgerAccountId) (balance: BankBalance) : Async<unit> =
     async {
-        let (LedgerAccountId id) = accountId
         use conn = Core.getConnection ()
-        do!
-            conn.ExecuteAsync(
-                """INSERT INTO ledger_bank_balances (account_id, amount, currency, observed_at)
-                   VALUES (@accountId, @amount, @currency, @observedAt)
-                   ON CONFLICT(account_id) DO UPDATE SET
-                       amount = excluded.amount,
-                       currency = excluded.currency,
-                       observed_at = excluded.observed_at""",
-                {| accountId = id.ToString()
-                   amount = decimalToText balance.Amount.Amount
-                   currency = balance.Amount.Currency
-                   observedAt = dateToText balance.ObservedAt |}
-            )
-            |> Async.AwaitTask
-            |> Async.Ignore
+        conn.Open()
+        use tx = conn.BeginTransaction()
+        insertBankBalanceOn conn tx accountId balance
+        tx.Commit()
     }
 
 /// Der zuletzt abgelegte Bankstand eines Kassenbuch-Kontos, `None` ohne Abruf mit Saldo. Nur Tests rufen ihn; der
@@ -3936,29 +3941,39 @@ let saveDepotSetUp (depot: Ledger.Depot.Depot) (catchAllAccount: LedgerAccount) 
         tx.Commit()
     }
 
+/// Schreibt Zuordnungen neuer Papiere in einer offenen Transaktion (reines `INSERT`). Kennt das Depot eine ISIN schon,
+/// scheitert das Schreiben mit einer Ausnahme.
+let private insertSecurityAssignmentsOn
+    (conn: SqliteConnection)
+    (tx: SqliteTransaction)
+    (Ledger.Depot.DepotId depotId)
+    (assignments: Ledger.Depot.SecurityAssignment list)
+    =
+    for a in assignments do
+        let (LedgerAccountId accountId) = a.AccountId
+        conn.Execute(
+            """INSERT INTO ledger_depot_securities (depot_id, isin, account_id, security_name, is_new)
+               VALUES (@depot_id, @isin, @account_id, @security_name, @is_new)""",
+            {| depot_id = depotId.ToString()
+               isin = a.Isin
+               account_id = accountId.ToString()
+               security_name = a.SecurityName
+               is_new = securityStatusToIsNew a.Status |},
+            tx
+        )
+        |> ignore
+
 /// Schreibt die Zuordnungen neuer Papiere aus dem Depotabruf (reines `INSERT`). Kennt das Depot eine ISIN schon,
 /// scheitert das Schreiben mit einer Ausnahme und keine Zuordnung entsteht: ein bekanntes Papier wird nie überschrieben.
 let insertNewSecurityAssignments
-    (Ledger.Depot.DepotId depotId)
+    (depotId: Ledger.Depot.DepotId)
     (assignments: Ledger.Depot.SecurityAssignment list)
     : Async<unit> =
     async {
         use conn = Core.getConnection ()
         conn.Open()
         use tx = conn.BeginTransaction()
-        for a in assignments do
-            let (LedgerAccountId accountId) = a.AccountId
-            conn.Execute(
-                """INSERT INTO ledger_depot_securities (depot_id, isin, account_id, security_name, is_new)
-                   VALUES (@depot_id, @isin, @account_id, @security_name, @is_new)""",
-                {| depot_id = depotId.ToString()
-                   isin = a.Isin
-                   account_id = accountId.ToString()
-                   security_name = a.SecurityName
-                   is_new = securityStatusToIsNew a.Status |},
-                tx
-            )
-            |> ignore
+        insertSecurityAssignmentsOn conn tx depotId assignments
         tx.Commit()
     }
 
@@ -4022,25 +4037,11 @@ let private moneyFromColumns (amount: string) (currency: string) : Money option 
     | None, None -> None
     | _ -> failwith "Betrag im Depotbestand ohne Währung oder Währung ohne Betrag"
 
-let private insertBankBalanceOn (conn: SqliteConnection) (tx: SqliteTransaction) (LedgerAccountId accountId) (balance: BankBalance) =
-    conn.Execute(
-        """INSERT INTO ledger_bank_balances (account_id, amount, currency, observed_at)
-           VALUES (@accountId, @amount, @currency, @observedAt)
-           ON CONFLICT(account_id) DO UPDATE SET
-               amount = excluded.amount,
-               currency = excluded.currency,
-               observed_at = excluded.observed_at""",
-        {| accountId = accountId.ToString()
-           amount = decimalToText balance.Amount.Amount
-           currency = balance.Amount.Currency
-           observedAt = dateToText balance.ObservedAt |},
-        tx
-    )
-    |> ignore
-
-/// Schreibt den Depotbestand eines Tages und die Bankstände der Konten des Depots in einer Transaktion. Ein Bestand
-/// desselben Depots am selben Tag wird ersetzt, samt seiner Positionen.
+/// Schreibt die Zuordnungen neuer Papiere, den Depotbestand eines Tages und die Bankstände der Konten des Depots in
+/// einer Transaktion. Ein Bestand desselben Depots am selben Tag wird ersetzt, samt seiner Positionen. Kennt das Depot
+/// eine neue ISIN schon, scheitert das Schreiben mit einer Ausnahme und nichts davon entsteht.
 let saveDepotSnapshot
+    (newAssignments: Ledger.Depot.SecurityAssignment list)
     (day: DateOnly)
     (observation: Ledger.Depot.DepotHoldingsObservation)
     (balances: (LedgerAccountId * BankBalance) list)
@@ -4051,6 +4052,7 @@ let saveDepotSnapshot
         use conn = Core.getConnection ()
         conn.Open()
         use tx = conn.BeginTransaction()
+        insertSecurityAssignmentsOn conn tx observation.DepotId newAssignments
         conn.Execute("DELETE FROM depot_positions WHERE depot_id = @depot_id AND day = @day", key, tx) |> ignore
         conn.Execute(
             """INSERT INTO depot_snapshots (depot_id, day, observed_at, statement_time, total_amount, total_currency)
