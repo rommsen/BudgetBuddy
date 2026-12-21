@@ -285,6 +285,7 @@ let init () : Model * Cmd<Msg> =
         PositionsShown = false
         SelectedPosition = None
         Classify = None
+        ClassifyRequests = 0
     }
     model, Cmd.none
 
@@ -2353,8 +2354,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                             { DepotId = view.DepotId
                               Isin = position.Isin
                               AccountName = position.Name
-                              Sending = false
-                              Errors = [] } },
+                              Send = ClassifyIdle } },
                 Cmd.none,
                 NoOp
             | None -> model, Cmd.none, NoOp
@@ -2365,34 +2365,52 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
 
     | CloseClassify -> { model with Classify = None }, Cmd.none, NoOp
 
-    | SetClassifyAccountName name ->
+    | ClassifyAccountNameEdited name ->
         { model with Classify = model.Classify |> Option.map (fun draft -> { draft with AccountName = name }) }, Cmd.none, NoOp
 
     | ClassifySecurity choice ->
         match model.Classify with
-        | Some draft when not draft.Sending ->
+        // Ein zweiter Klick schickt nichts, solange die Anfrage läuft.
+        | Some { Send = ClassifySending _ } -> model, Cmd.none, NoOp
+        | Some draft ->
+            let request = model.ClassifyRequests + 1
             let input : SecurityClassificationInput = { DepotId = draft.DepotId; Isin = draft.Isin; Choice = choice }
             let cmd =
                 Cmd.OfAsync.either
                     (fun () -> Api.ledger.classifySecurity input)
                     ()
-                    SecurityClassified
-                    (fun ex -> SecurityClassified (Error [ ex.Message ]))
-            { model with Classify = Some { draft with Sending = true; Errors = [] } }, cmd, NoOp
-        | _ -> model, Cmd.none, NoOp
+                    (fun result -> SecurityClassified (request, result))
+                    (fun ex -> SecurityClassified (request, Error [ ex.Message ]))
+            { model with
+                Classify = Some { draft with Send = ClassifySending (request, choice) }
+                ClassifyRequests = request },
+            cmd,
+            NoOp
+        | None -> model, Cmd.none, NoOp
 
-    | SecurityClassified (Ok _) ->
-        // Der Dialog schließt, die Ansicht lädt neu: Konten (ein neues Konto steht unter „Budget“), Stände und mit ihnen
-        // Bankvergleich und Depot-Ansichten (die Marke „neu“ ist weg).
-        { model with Classify = None; SelectedPosition = None },
-        Cmd.batch [ Cmd.ofMsg RefreshAccounts; Cmd.ofMsg LoadBalances ],
-        NoOp
-
-    | SecurityClassified (Error reasons) ->
-        // Die Ablehnung steht im Dialog, der bleibt offen.
-        { model with Classify = model.Classify |> Option.map (fun draft -> { draft with Sending = false; Errors = reasons }) },
-        Cmd.none,
-        NoOp
+    | SecurityClassified (request, result) ->
+        // Die Antwort gehört zum offenen Dialog nur, wenn er genau diese Anfrage geschickt hat. Ein inzwischen
+        // geschlossener oder anderer Dialog bleibt, wie er ist.
+        let ownDialog =
+            match model.Classify with
+            | Some { Send = ClassifySending (sent, _) } -> sent = request
+            | _ -> false
+        match result with
+        | Ok _ ->
+            // Die Ansicht lädt neu: Konten (ein neues Konto steht unter „Budget“), Stände und mit ihnen Bankvergleich
+            // und Depot-Ansichten (die Marke „neu“ ist weg). Nur der eigene Dialog schließt.
+            let reload = Cmd.batch [ Cmd.ofMsg RefreshAccounts; Cmd.ofMsg LoadBalances ]
+            if ownDialog then { model with Classify = None; SelectedPosition = None }, reload, NoOp
+            else model, reload, NoOp
+        | Error reasons ->
+            if ownDialog then
+                // Die Ablehnung steht im Dialog, der bleibt offen.
+                { model with Classify = model.Classify |> Option.map (fun draft -> { draft with Send = ClassifyRejected reasons }) },
+                Cmd.none,
+                NoOp
+            else
+                // Ohne ihren Dialog ginge die Ablehnung sonst still verloren.
+                model, Cmd.none, PostFeedback (failedFeedback "Papier nicht eingeordnet" (String.concat "; " reasons))
 
     | JumpToPurchaseCandidate candidate ->
         { model with PositionsShown = false; SelectedPosition = None; Classify = None }, Cmd.none, OpenEntry candidate.EntryId

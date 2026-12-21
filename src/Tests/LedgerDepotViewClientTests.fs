@@ -337,21 +337,8 @@ let modelTests =
             Expect.isNone dialog.SelectedPosition "kein Detail"
             Expect.equal
                 dialog.Classify
-                (Some { DepotId = depotId; Isin = fresh.Isin; AccountName = fresh.Name; Sending = false; Errors = [] })
+                (Some { DepotId = depotId; Isin = fresh.Isin; AccountName = fresh.Name; Send = ClassifyIdle })
                 "Dialog vorbelegt"
-        }
-
-        test "Eine Ablehnung von „Papier einordnen“ bleibt im offenen Dialog; nach Erfolg schließt er und lädt neu" {
-            let fresh = position "XX0000F3G011" "Beispiel Geldmarkt Fonds" true
-            let opened = update (PositionClicked fresh) (update ShowPositions (loadedModel catchAll [ catchAll, withNewPaper ]))
-            let sending, _, _ = updateFull (ClassifySecurity (ClassifyIntoNewAccount "")) opened
-            Expect.isTrue (sending.Classify |> Option.map (fun d -> d.Sending) |> Option.defaultValue false) "läuft"
-            let rejected = update (SecurityClassified (Error [ "Name des Kontos fehlt" ])) sending
-            Expect.equal (rejected.Classify |> Option.map (fun d -> d.Errors)) (Some [ "Name des Kontos fehlt" ]) "Fehlertext im Dialog"
-            Expect.isFalse (rejected.Classify |> Option.map (fun d -> d.Sending) |> Option.defaultValue true) "nicht mehr laufend"
-            let done', cmd, _ = updateFull (SecurityClassified (Ok { OpenedAccountId = Some extra })) sending
-            Expect.isNone done'.Classify "Dialog zu"
-            Expect.isNonEmpty cmd "lädt Konten und Stände neu"
         }
 
         test "„Zur Buchung ›“ schließt den Tab und öffnet die Buchung des Kauf-Kandidaten" {
@@ -387,5 +374,143 @@ let modelTests =
             let loaded = update (DepotViewsLoaded (started.DepotViewsGeneration, [ catchAll, Ok withNewPaper; moneyMarket, Error "x" ])) started
             Expect.equal loaded.DepotViews.[catchAll] (Success withNewPaper) "geladen"
             Expect.equal loaded.DepotViews.[moneyMarket] (Failure "x") "still gescheitert"
+        }
+    ]
+
+// ============================================
+// „Papier einordnen“: Antwort an ihren Dialog gebunden
+// ============================================
+
+// Bug aus dem Review von ledger-qj7tk: Die Antwort auf „Papier einordnen“ wirkte auf den Dialog, der gerade offen war.
+// Schloss Roman den Dialog während des Sendens, ging eine Ablehnung still verloren; ein zweiter Dialog bekam die
+// Meldungen des ersten oder wurde von dessen Erfolg geschlossen. Aufzählung aller Reihenfolgen (Test-Doktrin Punkt 20)
+// mit einem eigenen Orakel, das nur weiß, welcher Dialog welche Anfrage geschickt hat.
+
+let private paperA = position "XX0000N1A011" "Beispiel Neu A" true
+let private paperB = position "XX0000N1B012" "Beispiel Neu B" true
+let private twoNewPapers = view catchAll false [ paperA; paperB ] None
+
+/// Wo das Orakel den Dialog sieht: nichts geschickt, die k-te Anfrage unterwegs (mit Wahl) oder abgelehnt mit der
+/// Meldung der k-ten Anfrage.
+type private OraclePhase =
+    | OracleIdle
+    | OracleSending of int * SecurityClassificationChoice
+    | OracleRejected of int
+
+type private ClassifyOracle =
+    { Dialog: (string * OraclePhase) option
+      /// Die echte Nummer der k-ten Anfrage, aus dem Modell gelesen, sobald sie geschickt ist.
+      Requests: Map<int, int>
+      Answered: Set<int> }
+
+let private rejection (k: int) = [ $"Abgelehnt {k}"; "Zweiter Grund" ]
+
+let private classifySteps (oracle: ClassifyOracle) : (string * Msg) list =
+    [ "A öffnen", PositionClicked paperA
+      "B öffnen", PositionClicked paperB
+      "Vermögen", ClassifySecurity ClassifyAsWealth
+      "Neues Budget-Konto", ClassifySecurity (ClassifyIntoNewAccount "Beispiel")
+      "Schließen", CloseClassify
+      for KeyValue (k, request) in oracle.Requests do
+          if not (oracle.Answered.Contains k) then
+              $"Ok {k}", SecurityClassified (request, Ok { OpenedAccountId = None })
+              $"Fehler {k}", SecurityClassified (request, Error (rejection k)) ]
+
+/// Was nach dem Schritt gelten muss, und der neue Stand des Orakels.
+let private classifyExpect (path: string) (oracle: ClassifyOracle) (name: string) (msg: Msg) (model: Model) : Model * ClassifyOracle =
+    let after, cmd, external = Components.Ledger.State.update msg model
+    let dispatched =
+        match msg with
+        // Die Anfrage selbst läuft über den Proxy und wird nicht ausgeführt.
+        | ClassifySecurity _ -> []
+        | _ ->
+            let sent = ResizeArray<Msg>()
+            for sub in cmd do sub sent.Add
+            List.ofSeq sent
+    let next =
+        match msg with
+        | PositionClicked p -> { oracle with Dialog = Some (p.Isin, OracleIdle) }
+        | CloseClassify -> { oracle with Dialog = None }
+        | ClassifySecurity choice ->
+            match oracle.Dialog with
+            | Some (isin, phase) when (match phase with OracleSending _ -> false | _ -> true) ->
+                let k = oracle.Requests.Count + 1
+                let request =
+                    match after.Classify with
+                    | Some { Send = ClassifySending (request, _) } -> request
+                    | other -> failtest $"{path}: Anfrage erwartet, Dialog {other}"
+                Expect.isFalse (oracle.Requests |> Map.exists (fun _ r -> r = request)) $"{path}: neue Nummer je Anfrage"
+                Expect.isNonEmpty cmd $"{path}: Anfrage geht hinaus"
+                { oracle with Dialog = Some (isin, OracleSending (k, choice)); Requests = oracle.Requests.Add(k, request) }
+            | _ ->
+                Expect.isTrue (cmd.IsEmpty) $"{path}: keine zweite Anfrage"
+                oracle
+        | SecurityClassified (request, result) ->
+            let k = oracle.Requests |> Map.findKey (fun _ r -> r = request)
+            let own =
+                match oracle.Dialog with
+                | Some (_, OracleSending (sent, _)) -> sent = k
+                | _ -> false
+            let answered = { oracle with Answered = oracle.Answered.Add k }
+            match result with
+            | Ok _ ->
+                Expect.equal dispatched [ RefreshAccounts; LoadBalances ] $"{path}: lädt Konten und Stände neu"
+                Expect.equal external NoOp $"{path}: keine Meldung"
+                if own then { answered with Dialog = None } else answered
+            | Error _ ->
+                if own then
+                    Expect.equal external NoOp $"{path}: Ablehnung im Dialog"
+                    { answered with Dialog = oracle.Dialog |> Option.map (fun (isin, _) -> isin, OracleRejected k) }
+                else
+                    Expect.equal
+                        external
+                        (PostFeedback (failedFeedback "Papier nicht eingeordnet" (String.concat "; " (rejection k))))
+                        $"{path}: Ablehnung ohne ihren Dialog wird zur Meldung"
+                    answered
+        | _ -> oracle
+    let expected =
+        next.Dialog
+        |> Option.map (fun (isin, phase) ->
+            isin,
+            match phase with
+            | OracleIdle -> ClassifyIdle
+            | OracleSending (k, choice) -> ClassifySending (next.Requests.[k], choice)
+            | OracleRejected k -> ClassifyRejected (rejection k))
+    Expect.equal (after.Classify |> Option.map (fun d -> d.Isin, d.Send)) expected $"{path} → {name}: Dialog"
+    after, next
+
+/// Wie viele Schritte die Aufzählung tief geht.
+let private classifyDepth = 6
+
+[<Tests>]
+let classifyOrderTests =
+    testList "Depot-Ansicht: Antwort auf „Papier einordnen“" [
+
+        test "Jede Reihenfolge aus Öffnen, Senden, Schließen, anderem Papier und Antwort trifft nur den eigenen Dialog" {
+            let start = update ShowPositions (loadedModel catchAll [ catchAll, twoNewPapers ])
+            let mutable paths = 0
+            let mutable foreignRejections = 0
+            let rec walk (depth: int) (path: string) (oracle: ClassifyOracle) (model: Model) =
+                paths <- paths + 1
+                if depth < classifyDepth then
+                    for name, msg in classifySteps oracle do
+                        let after, next = classifyExpect path oracle name msg model
+                        match msg with
+                        | SecurityClassified (_, Error _) when next.Dialog = oracle.Dialog -> foreignRejections <- foreignRejections + 1
+                        | _ -> ()
+                        walk (depth + 1) $"{path} → {name}" next after
+            walk 0 "Start" { Dialog = None; Requests = Map.empty; Answered = Set.empty } start
+            // Die Aufzählung muss die Fälle des Bugs erreichen: Ablehnungen ohne ihren Dialog.
+            Expect.isGreaterThan foreignRejections 100 "Ablehnungen zu geschlossenen oder anderen Dialogen"
+            Expect.isGreaterThan paths 10000 "genug Reihenfolgen"
+        }
+
+        test "Während „Papier einordnen“ läuft, zeigt nur der gewählte Knopf den Lauf, der andere ist gesperrt" {
+            let sending = ClassifySending (1, ClassifyIntoNewAccount "Beispiel")
+            Expect.equal (classifyButtonState sending (ClassifyIntoNewAccount "anders")) (true, false) "gewählt: Lauf"
+            Expect.equal (classifyButtonState sending ClassifyAsWealth) (false, true) "anderer: gesperrt"
+            Expect.equal (classifyButtonState (ClassifySending (1, ClassifyAsWealth)) ClassifyAsWealth) (true, false) "Vermögen gewählt"
+            Expect.equal (classifyButtonState (ClassifyRejected [ "x" ]) ClassifyAsWealth) (false, false) "nach Ablehnung frei"
+            Expect.equal (classifyButtonState ClassifyIdle (ClassifyIntoNewAccount "")) (false, false) "vor dem Senden frei"
         }
     ]
