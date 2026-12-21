@@ -45,10 +45,7 @@ let private sidebarAccounts (model: Model) (dispatch: Msg -> unit) : Navigation.
         // „weicht ab“ unter jedem Konto, dessen Stand nicht zur Bank passt (ledger-j7ke3), bei einem Wertpapierkonto
         // stattdessen „neues Papier“ oder „nicht zugeordnet“ aus seiner Depot-Ansicht (ledger-qj7tk). Vergleich und
         // Depot-Ansichten laden mit dem Kassenbuch; vor dessen erstem Öffnen steht kein Hinweis.
-        let deviating =
-            Components.Ledger.State.deviatingAccountIds
-                (Components.Ledger.State.securitiesAccountIds model.Ledger.Accounts)
-                model.Ledger.BankComparison
+        let deviating = Components.Ledger.State.deviatingIds model.Ledger
         let hints = Components.Ledger.State.depotHints model.Ledger.DepotViews
         let value (balance: Components.Ledger.View.CardBalance) =
             match balance with

@@ -92,10 +92,15 @@ let overviewTests =
             Expect.equal overview.MonthName "Dezember" "Monat ohne Jahr"
         }
 
-        test "„Alle im Budget“ zeigt die Summe der Konten im Budget" {
-            let overview = panelOverview today accounts balances (loadedModel AllAccounts 0 0)
+        test "„Alle im Budget“ zeigt die Summe der Konten im Budget, ohne die Konten außerhalb" {
+            let depot = Guid.Parse "0195cc00-0000-7000-8000-00000000b003"
+            let withDepot =
+                accounts @ [ { Id = depot; Name = "Direkt-Depot"; Kind = LedgerSecuritiesAccount; OnBudget = false; YnabAccountId = None; Closed = false } ]
+            let withDepotBalances =
+                Success [ { AccountId = giro; Balance = eur -12.5m }; { AccountId = ing; Balance = eur 1000m }; { AccountId = depot; Balance = eur 18150.4m } ]
+            let overview = panelOverview today withDepot withDepotBalances (loadedModel AllAccounts 0 0)
             Expect.equal overview.Account "Alle im Budget" "Name (ledger-qj7tk)"
-            Expect.equal overview.Balance (BalanceShown (eur 987.5m)) "Summe"
+            Expect.equal overview.Balance (BalanceShown (eur 987.5m)) "Summe ohne das Direkt-Depot"
         }
 
         test "Solange die Stände laden, steht ein Platzhalter; nach einem Fehler fehlt der Stand" {

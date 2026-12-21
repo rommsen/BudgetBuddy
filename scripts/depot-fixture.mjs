@@ -7,6 +7,7 @@
 // erfunden: ISIN und WKN mit Land XX, nur die letzten vier Ziffern eines erfundenen Depots.
 
 import { stateNamed } from "./layout-states.mjs";
+import { berlinToday } from "./report-fixture.mjs";
 
 const json = (route, body) => route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
 const eur = (amount) => ({ Amount: amount, Currency: "EUR" });
@@ -22,21 +23,41 @@ export const NEW_PAPER_ISIN = "XX0000F3G011";
 
 const account = (Id, Name, Kind, OnBudget) => ({ Id, Name, Kind, YnabAccountId: null, Closed: false, OnBudget });
 
-/// Der letzte Werktag vor `day` (Montag bis Freitag), als lokales Datum.
+// Alle Tage hängen am Berliner Kalendertag (Test-Doktrin Punkt 5), nicht an der Zeitzone des Rechners: ein Kalendertag
+// ist hier ein `Date` um 00:00 UTC, gerechnet wird nur mit den UTC-Feldern.
+
+/// Heute als Berliner Kalendertag.
+const berlinDay = () => {
+  const [y, m, d] = berlinToday().split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d));
+};
+const pad = (n) => String(n).padStart(2, "0");
+/// „2026-12-18“ eines Kalendertags.
+const dayText = (day) => `${day.getUTCFullYear()}-${pad(day.getUTCMonth() + 1)}-${pad(day.getUTCDate())}`;
+
+/// Der letzte Werktag vor `day` (Montag bis Freitag).
 const workdayBefore = (day) => {
-  const d = new Date(day.getFullYear(), day.getMonth(), day.getDate() - 1);
-  while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() - 1);
+  const d = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate() - 1));
+  while (d.getUTCDay() === 0 || d.getUTCDay() === 6) d.setUTCDate(d.getUTCDate() - 1);
   return d;
 };
 /// Ortszeit der Bank ohne Zone („2026-12-18T17:30:00“), wie `DepotTimeView` sie trägt.
-const bankTime = (d) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}T17:30:00`;
+const bankTime = (day) => `${dayText(day)}T17:30:00`;
 
-/// Kurszeiten relativ zum heutigen Tag des Browsers: „frisch“ am letzten Werktag, „alt“ zwei Werktage davor.
+/// Der Zeitpunkt einer Berliner Uhrzeit an einem Kalendertag als ISO-Zeit in UTC (Winter- oder Sommerzeit).
+const berlinInstant = (day, time) => {
+  const noon = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), 12));
+  const zone = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Berlin", timeZoneName: "longOffset" })
+    .formatToParts(noon)
+    .find((part) => part.type === "timeZoneName").value;
+  return new Date(`${dayText(day)}T${time}${zone.replace("GMT", "") || "+00:00"}`).toISOString();
+};
+
+/// Kurszeiten relativ zum Berliner Tag: „frisch“ am letzten Werktag, „alt“ zwei Werktage davor.
 const priceTimes = () => {
-  const fresh = workdayBefore(new Date());
+  const fresh = workdayBefore(berlinDay());
   const stale = workdayBefore(workdayBefore(fresh));
-  return { fresh: bankTime(fresh), stale: bankTime(stale) };
+  return { fresh: bankTime(fresh), stale: bankTime(stale), freshAt: berlinInstant(fresh, "17:30:00") };
 };
 
 const position = (Isin, Wkn, Name, Quantity, price, time, value, costPrice, cost, IsNew = false) => ({
@@ -54,11 +75,8 @@ const position = (Isin, Wkn, Name, Quantity, price, time, value, costPrice, cost
   IsNew,
 });
 
-const fetchedAt = () => {
-  const d = new Date();
-  d.setHours(7, 19, 0, 0);
-  return d.toISOString();
-};
+/// Heute um 07:19 Berliner Zeit.
+const fetchedAt = () => berlinInstant(berlinDay(), "07:19:00");
 
 /// Die Depot-Ansicht des Direkt-Depots (außerhalb, Auffangkonto): vier Positionen, eine „neu“, ein Kurs alt.
 export const direktView = (classified = false) => {
@@ -79,10 +97,10 @@ export const direktView = (classified = false) => {
     TotalGain: eur(3049.43),
     TotalGainPercent: 18.93,
     Balance: eur(18150.4),
-    ValuedOn: `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}-01T00:00:00`,
+    ValuedOn: `${dayText(berlinDay()).slice(0, 8)}01T00:00:00`,
     MarketValue: eur(19159.73),
     MarketValueOverBalance: eur(1009.33),
-    PricedAt: new Date(`${t.fresh}`).toISOString(),
+    PricedAt: t.freshAt,
     PriceChangeSinceValuation: eur(24.73),
     Fetch: { Bank: "ING", DepotNumberEnd: "4711", FetchedAt: fetchedAt() },
     UnassignedTrade: null,
@@ -170,7 +188,8 @@ export const clickPosition = (page, name) =>
 
 /// Der Tab „Positionen“ des Direkt-Depots als Zustand im Format von `scripts/layout-states.mjs` (`route`, `mock`,
 /// `open`), für den Tasten-Sweep (`LISTS` in `scripts/key-invariants.mjs`, §7.8). Vier Positionen, die letzte „neu“.
-export const depotPositionsState = {
+/// Als Funktion: `layout-states.mjs` importiert diese Datei, `stateNamed` steht erst nach dem Laden beider bereit.
+export const depotPositionsState = () => ({
   ...stateNamed("kassenbuch"),
   name: "kassenbuch-positionen",
   mock: async (page) => {
@@ -181,5 +200,5 @@ export const depotPositionsState = {
     await openPositions(page);
     if (page.viewportSize().width >= 1024) await page.getByTestId("overview-fetch").filter({ visible: true }).waitFor();
   },
-};
+});
 
