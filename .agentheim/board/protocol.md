@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-21 16:51 -- Batch started: [ledger-qj7tk]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-qj7tk - "Depot-Ansicht im Kassenbuch: Positionen eines Wertpapierkontos mit Stückzahl, Kurs und Kurszeitpunkt, Wert, Einstand, Gewinn oder Verlust, Marke „neu“ und Papier einordnen"
+**Parallel:** no (1 worker — einzige bereite Task)
+
+---
+
 ## 2026-12-21 16:50 -- Modeling / Promoted: ledger-qj7tk - "Depot-Ansicht im Kassenbuch: Positionen eines Wertpapierkontos mit Stückzahl, Kurs und Kurszeitpunkt, Wert, Einstand, Gewinn oder Verlust, Marke „neu“ und Papier einordnen"
 
 **Type:** Modeling / Promote
