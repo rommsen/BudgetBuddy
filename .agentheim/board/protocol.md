@@ -8,7 +8,7 @@ Newest entries on top.
 ## 2026-12-21 08:57 -- Work session ended
 
 **Type:** Work / Session end
-**Duration:** 1h48m
+**Duration:** 46m
 **Completed:** 1 (first-try PASS: 1, re-dispatched: 0, skipped: 0)
 **Bounced:** 0
 **Failed:** 0
