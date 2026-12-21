@@ -2298,6 +2298,10 @@ type Model = {
     /// Die ISIN der Position, deren Detail offen steht (Panel ab 1024 px, darunter Sheet), `None` ohne.
     SelectedPosition: string option
 
+    /// Die ISIN der Position, die ↑↓ am PC markiert hat (§7.8), `None` ohne. Ohne Markierung gehen die Pfeile von der
+    /// offenen Position aus (`positionCursor`).
+    FocusedPosition: string option
+
     /// Der offene Dialog „Neues Papier im Depot“ (ab 1024 px Dialog, darunter Sheet), `None` wenn zu.
     Classify: ClassifyDraft option
 
@@ -2946,7 +2950,9 @@ type Msg =
     | ShowBookingsList
     /// Ein Klick auf eine Position: ohne Marke „neu“ öffnet ihr Detail, mit Marke „neu“ „Neues Papier im Depot“.
     | PositionClicked of DepotPositionView
-    /// Das Detail einer Position schließen („‹ Übersicht“, Schließen, Sheet zu).
+    /// ↑↓ am PC haben diese Position (ISIN) markiert; ein offenes Detail folgt.
+    | PositionMarkedByKey of isin: string
+    /// Das Detail einer Position schließen („‹ Übersicht“, Schließen, Sheet zu, Esc).
     | ClosePosition
     /// „Neues Papier im Depot“ schließen, ohne zu entscheiden.
     | CloseClassify

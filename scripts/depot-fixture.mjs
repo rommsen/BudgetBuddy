@@ -167,3 +167,19 @@ export async function openPositions(page) {
 /// Klickt die sichtbare Zeile einer Position.
 export const clickPosition = (page, name) =>
   page.locator('[data-testid="depot-position-row"]').filter({ visible: true }).filter({ hasText: name }).first().click();
+
+/// Der Tab „Positionen“ des Direkt-Depots als Zustand im Format von `scripts/layout-states.mjs` (`route`, `mock`,
+/// `open`), für den Tasten-Sweep (`LISTS` in `scripts/key-invariants.mjs`, §7.8). Vier Positionen, die letzte „neu“.
+export const depotPositionsState = {
+  ...stateNamed("kassenbuch"),
+  name: "kassenbuch-positionen",
+  mock: async (page) => {
+    await mockDepot(page);
+    await rememberAccount(page, DIREKT);
+  },
+  open: async (page) => {
+    await openPositions(page);
+    if (page.viewportSize().width >= 1024) await page.getByTestId("overview-fetch").filter({ visible: true }).waitFor();
+  },
+};
+

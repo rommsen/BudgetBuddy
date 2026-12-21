@@ -2431,6 +2431,28 @@ let private KeyboardNavigation (focusedRow: Guid option) (dispatch: Msg -> unit)
 
     Html.none
 
+/// Die Tasten am Dokument im Tab „Positionen“ (§7.8, `positionKeyFor`). Am Handy gibt es keine Seitentasten.
+let private positionKeys (model: Model) (dispatch: Msg -> unit) : ReactElement =
+    PageKeys.OnDocument (fun ke ->
+        if Viewport.isInspectorPanelViewport () then
+            let target = ke.target :?> Browser.Types.HTMLElement
+            let tagName = if isNull (box target) then "" else target.tagName
+            let editable = not (isNull (box target)) && target.isContentEditable
+            match
+                Components.Ledger.State.positionKeyFor
+                    model
+                    tagName
+                    editable
+                    (ke.ctrlKey || ke.metaKey || ke.altKey)
+                    ke.shiftKey
+                    ke.defaultPrevented
+                    ke.key
+            with
+            | Some msg ->
+                ke.preventDefault ()
+                dispatch msg
+            | None -> ())
+
 /// Die kurze Zeile der Tastenleiste am PC (ledger-dxxj7, Skizze „Kassenbuch am PC“): die sechs wichtigsten Kürzel.
 /// Tasten stehen ohne Kästchen (`ReviewCard.keyHintPlain`).
 let keyboardHintShort : ReviewCard.KeyHintPart list list =
@@ -5512,8 +5534,9 @@ let private positionsTable (today: DateTime) (dispatch: Msg -> unit) (selected: 
     ]
 
 /// Die Positionen als Liste unter 1280 px (am Handy und am PC neben dem Panel): eine Karte, je Position die Zeile wie die
-/// Handy-Zeile des Kassenbuchs mit drei Zeilen, im Fuß die Summe auf `bg-surface-elevated`.
-let private positionsList (today: DateTime) (dispatch: Msg -> unit) (view: DepotAccountView) : ReactElement =
+/// Handy-Zeile des Kassenbuchs mit drei Zeilen, im Fuß die Summe auf `bg-surface-elevated`. `marked`: die Position, die
+/// ↑↓ am PC markiert hat (§7.8), gewählt wie in der Tabelle.
+let private positionsList (today: DateTime) (dispatch: Msg -> unit) (marked: string option) (view: DepotAccountView) : ReactElement =
     let line1 = Tokens.ListRoles.mobileLine1
     Html.div [
         prop.custom ("data-testid", "depot-positions-list")
@@ -5525,7 +5548,12 @@ let private positionsList (today: DateTime) (dispatch: Msg -> unit) (view: Depot
                     prop.key position.Isin
                     prop.type' "button"
                     prop.custom ("data-testid", "depot-position-row")
-                    prop.className (entryRowClassName + (if position.IsNew then " " + Tokens.ListRoles.statusEdge else ""))
+                    if marked = Some position.Isin then prop.custom ("aria-selected", "true")
+                    prop.className (
+                        entryRowClassName
+                        + (if position.IsNew then " " + Tokens.ListRoles.statusEdge else "")
+                        + (if marked = Some position.Isin then " bg-surface-hover" else "")
+                    )
                     prop.onClick (fun _ -> dispatch (PositionClicked position))
                     prop.children [
                         Html.div [
@@ -5954,8 +5982,8 @@ let private positionsColumn
                             if List.isEmpty view.Positions then
                                 Card.emptyStateCompact "Keine Positionen" "Im letzten Depotbestand steht kein Papier für dieses Konto."
                             else
-                                positionsTable today dispatch model.SelectedPosition view
-                                positionsList today dispatch view
+                                positionsTable today dispatch (Components.Ledger.State.positionCursor model) view
+                                positionsList today dispatch model.FocusedPosition view
                         | Some (Failure message) ->
                             ErrorDisplay.cardWithTitle "Positionen konnten nicht geladen werden" message (Some (fun () -> dispatch LoadDepotViews))
                         | Some Loading
@@ -6250,7 +6278,9 @@ let view (model: Model) (dispatch: Msg -> unit) (tabs: LedgerTabs) (ruleForm: En
                     ]
                     BookingsScrollRestore model.BookingsScroll dispatch
 
-            if not (Components.Ledger.State.positionsOpen model) then
+            if Components.Ledger.State.positionsOpen model then
+                positionKeys model dispatch
+            else
                 KeyboardNavigation model.FocusedRow dispatch (ruleForm (not (Viewport.isInspectorPanelViewport ())))
        ]
       ]

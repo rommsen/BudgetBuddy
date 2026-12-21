@@ -267,12 +267,15 @@ let keyBindingTests =
             // factsheets-rxszj: die Steckbriefe hören nur mit gewähltem Steckbrief oder offenem Formular und nehmen nur Esc.
             // budgeting-hv4t8: die Erklärung zur Überziehung hört nur, solange ihr Popover offen ist, und nimmt nur Esc, und
             // nur, wenn niemand die Taste schon genommen hat; die Budget-Seite lässt Esc dann liegen (`LayerOpen`).
+            // ledger-qj7tk: der Tab „Positionen“ hört nur, solange er offen ist; die Tasten der Buchungen hängen dann
+            // nicht im DOM (`positionKeys` statt `KeyboardNavigation`).
             Expect.equal
                 pageKeysUsers
                 [| "Components/Budget/CategoriesView.fs"
                    "Components/Budget/TargetCheckView.fs"
                    "Components/Budget/View.fs"
                    "Components/Factsheets/View.fs"
+                   "Components/Ledger/View.fs"
                    "Components/Reports/View.fs"
                    "DesignSystem/Explanation.fs"
                    "DesignSystem/Modal.fs" |]
