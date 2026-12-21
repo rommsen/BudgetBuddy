@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-21 08:56 -- Review-Lauf: banking-import-rrvwj
+
+**Type:** Review / Review-Lauf
+**Bereich:** 6aa2a28a (banking-import-rrvwj)
+**Agents:** review-backend, review-tests
+**Funde:** behoben 12, verworfen 1, Rückfrage 0, Ticket 0, Kann-Sammlung 2
+**Commits:** eb08b2fd (Laden der Depots einzeln abgefangen, Konten laufen weiter), 66f87eca (Depotbestand beobachten in einer Transaktion, Upsert-SQL des Bankstands einmal), 98925c60 (Ortszeit in der Lücke der Zeitumstellung wirft nicht mehr), 3e64c290 (Kommentar DepotRejected, Tests: zweites Konto unklar, Konto unbekannt belegt die Anmeldung, Timeout beim Depot, Kassenbuch legt nicht ab, observationOf ganz, Fremdwährung)
+**Kann-Sammlung:** ledger-k4n2s (Bestandswerte als Dezimal-Text statt Milliunits), banking-import-asr13 (kein Test für unbekannte Depot-Id)
+**Verworfen:** Konto ohne Position auf zwei Ebenen getestet: das Kriterium verlangt die Handler-Ebene ausdrücklich
+**Verifikation:** VERIFY: PASS (dotnet 6635, node 465)
+
+---
+
 ## 2026-12-21 08:40 -- Task verified and completed: banking-import-rrvwj - "Depotabruf im Abruflauf: nach den ING-Konten je gewähltem Depot `/v1/holdings`, Depotbestand je Tag an das Kassenbuch, unbekannte Papiere ins Auffangkonto, Summe der Positionswerte als Bankstand der Depot-Konten"
 
 **Type:** Work / Task completion
