@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-21 16:50 -- Modeling / Promoted: ledger-qj7tk - "Depot-Ansicht im Kassenbuch: Positionen eines Wertpapierkontos mit Stückzahl, Kurs und Kurszeitpunkt, Wert, Einstand, Gewinn oder Verlust, Marke „neu“ und Papier einordnen"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-21 16:50 -- Review-Lauf: ledger-be7st
 
 **Type:** Review / Review-Lauf
