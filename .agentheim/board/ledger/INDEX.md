@@ -10,10 +10,10 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 5
+- **Backlog:** 6
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 211
+- **Doing:** 0
+- **Done:** 212
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **ledger-qj7tk** — "Depot-Ansicht im Kassenbuch: Positionen eines Wertpapierkontos mit Stückzahl, Kurs und Kurszeitpunkt, Wert, Einstand, Gewinn oder Verlust, Marke „neu“ und Papier einordnen" (feature) — `doing/ledger-qj7tk-depot-ansicht-mit-positionen.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **ledger-qj7tk** — "Depot-Ansicht im Kassenbuch: Positionen eines Wertpapierkontos mit Stückzahl, Kurs und Kurszeitpunkt, Wert, Einstand, Gewinn oder Verlust, Marke „neu“ und Papier einordnen" (feature) — `done/ledger-qj7tk-depot-ansicht-mit-positionen.md`
 - **ledger-be7st** — "Depot-Ansicht, Server: Lesesicht je Wertpapierkonto aus dem jüngsten Depotbestand, Kauf-Kandidat zu „nicht zugeordnet“ und Endpoint „Papier einordnen“" (feature) — `done/ledger-be7st-depot-lesesicht-und-papier-einordnen-api.md`
 - **ledger-nwd34** — "Bewertungsbuchung einmal im Monat: der Kontostand der Depot-Konten folgt dem Marktwert, im Budget wirkt sie wie Zinsen, ein nicht zugeordneter Kauf bucht nur den Kurseffekt" (feature) — `done/ledger-nwd34-bewertungsbuchung-einmal-im-monat.md`
 - **ledger-zjh7n** — "Depot einrichten und Papiere einordnen: Depot als Zustand mit Auffangkonto außerhalb des Budgets, Zuordnung ISIN zu Konto, unbekannte ISIN mit Marke „neu“, „Vermögen“ oder „Neues Konto“ ohne Buchung" (feature) — `done/ledger-zjh7n-depot-einrichten-und-positionen-zuordnen.md`
@@ -77,6 +77,7 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
+- **ledger-k4d2r** — "„Alle im Budget“: Liste und Monatssummen nur aus Konten im Budget" (feature) — `backlog/ledger-k4d2r-alle-im-budget-liste-und-monatssummen-nur-aus-konten-im-budg.md`
 - **ledger-xk67j** — "Vermögen gesamt und Verlauf: Summe aller Konten getrennt nach im Budget und außerhalb, Verlauf je Monatsende aus Kontoständen und Depotbeständen" (feature) — `backlog/ledger-xk67j-vermoegen-gesamt-und-verlauf.md`
 - **ledger-tfcyr** — "Geldmarkt-ETF und Direkt-Depot glattziehen: Einstand vom Extra-Konto übertragen, Anfangsbuchung des Direkt-Depots, erste Bewertung, danach stimmt der Bankvergleich aller drei Konten" (chore) — `backlog/ledger-tfcyr-geldmarkt-etf-und-direkt-depot-glattziehen.md`
 - **ledger-k4n2s** — "Kann-Sammlung ledger" (chore) — `backlog/ledger-k4n2s-kann-sammlung-ledger.md`

@@ -155,6 +155,8 @@ let tests =
                     "getLedgerAccountBalances"
                     // ledger-j7ke3: der Bankvergleich lädt mit den Kontoständen.
                     "getBankComparison"
+                    // ledger-qj7tk: die Depot-Ansichten der Wertpapierkonten laden mit dem Bankvergleich.
+                    "getDepotAccountView"
                     // ledger-rd7gb: Monatssummen und Abrufläufe der Übersicht im Panel laden mit den Kontoständen.
                     "getLedgerMonthFlow"; "getSyncHistory"
                     "getLedgerEntriesPage"; "getLedgerEntriesPage"; "getLedgerEntriesPage"

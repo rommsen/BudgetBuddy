@@ -464,6 +464,22 @@ let calmRow (statusEdge: bool) (cells: ReactElement list) =
         prop.children cells
     ]
 
+/// Zweizeilige Zeile der ruhigen Tabelle (ledger-qj7tk, Positionen eines Depots): 56 px hoch, sonst wie `calmRow`, je
+/// Zelle zwei Zeilen übereinander. Klickbar (`group`, Zeiger); gewählt wie die gewählte Buchung im Kassenbuch:
+/// `bg-surface-hover` und `aria-selected="true"`. `statusEdge`: gelbe Statuskante links (Marke „neu“).
+let calmRowTwoLine (statusEdge: bool) (selected: bool) (onClick: unit -> unit) (extra: IReactProperty list) (cells: ReactElement list) =
+    Html.tr [
+        if selected then prop.custom ("aria-selected", "true")
+        prop.className (
+            "transition-colors cursor-pointer group h-14"
+            + (if statusEdge then " " + ListRoles.statusEdge else "")
+            + (if selected then " bg-surface-hover" else "")
+        )
+        prop.onClick (fun _ -> onClick ())
+        yield! extra
+        prop.children cells
+    ]
+
 /// Zeile der ruhigen Tabelle, auf Wunsch mit Tagesgrenze darüber (`ListRoles.dayLine`, ledger-t7k2w).
 let calmDayRow (statusEdge: bool) (dayLine: bool) (cells: ReactElement list) =
     Html.tr [

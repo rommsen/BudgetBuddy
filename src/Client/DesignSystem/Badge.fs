@@ -60,12 +60,13 @@ let private sizeToClass = function
     | Large -> "text-sm px-3 py-1"
 
 /// Create a badge with the specified props
-let view (props: BadgeProps) =
+let private render (extra: IReactProperty list) (props: BadgeProps) =
     let styleClass = variantClass props.Variant
     let sizeClass = sizeToClass props.Size
     let extraClass = props.ClassName |> Option.defaultValue ""
 
     Html.span [
+        yield! extra
         prop.className $"inline-flex items-center gap-1 rounded-full border font-medium whitespace-nowrap {styleClass} {sizeClass} {extraClass}"
         prop.children [
             match props.Icon with
@@ -80,6 +81,8 @@ let view (props: BadgeProps) =
 // ============================================
 
 /// Success badge (green)
+let view (props: BadgeProps) = render [] props
+
 let success text =
     view { defaultProps with Text = text; Variant = Success }
 
@@ -105,6 +108,10 @@ let neutral text =
 
 let warningSmall text =
     view { defaultProps with Text = text; Variant = Warning; Size = Small }
+
+/// `warningSmall` mit `data-testid` an der Marke selbst: die Marke „neu“ einer Position im Depot (ledger-qj7tk).
+let warningSmallWithTestId (testId: string) text =
+    render [ prop.custom ("data-testid", testId) ] { defaultProps with Text = text; Variant = Warning; Size = Small }
 
 let errorSmall text =
     view { defaultProps with Text = text; Variant = Error; Size = Small }

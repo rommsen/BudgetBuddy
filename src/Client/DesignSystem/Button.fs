@@ -74,6 +74,8 @@ type ButtonProps = {
     /// Nur Primary: der Glow der Hauptaktion (ADR 0087 Punkt 6). `false` für einen gefüllten Knopf über die volle
     /// Breite in einer Karte (Prototyp `.btn.primary.block`, „Zu tun“ auf der Übersicht).
     Glow: bool
+    /// `data-testid` am Knopf, `None` ohne.
+    TestId: string option
 }
 
 and IconPosition = Left | Right
@@ -95,6 +97,7 @@ let defaultProps = {
     AriaExpanded = None
     KeepsFocus = false
     Glow = true
+    TestId = None
 }
 
 // ============================================
@@ -191,6 +194,9 @@ let view (props: ButtonProps) =
 
     Html.button [
         prop.className $"{displayClass} items-center justify-center gap-1.5 rounded-lg font-semibold transition-all duration-200 {variantClass} {sizeClass} {iconOnly} {widthClass} {disabledClass} {busyClass} {extraClass}"
+        match props.TestId with
+        | Some testId -> prop.custom ("data-testid", testId)
+        | None -> ()
         prop.disabled state.Disabled
         if state.AriaDisabled then prop.ariaDisabled true
         if state.AriaBusy then prop.ariaBusy true

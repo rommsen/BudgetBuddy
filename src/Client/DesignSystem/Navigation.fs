@@ -55,7 +55,15 @@ type SidebarAccount = {
     OnClick: unit -> unit
 }
 
-/// Der Abschnitt „Konten“ der Seitenleiste.
+/// Die Konten der Seitenleiste in zwei Gruppen (ledger-qj7tk, ADR 0117 Punkt 1): „Budget“ mit „Alle im Budget“ und den
+/// Konten im Budget, darunter „Vermögen“ mit den Konten außerhalb des Budgets und ihrer Summe im Kopf. Ohne Konto
+/// außerhalb fehlt die Gruppe „Vermögen“ (`Wealth = None`).
+type SidebarAccountGroups = {
+    Budget: SidebarAccount list
+    Wealth: (AccountValue * SidebarAccount list) option
+}
+
+/// Der Abschnitt „Budget“ (und „Vermögen“) der Seitenleiste.
 type SidebarAccounts =
     /// Platzhalter statt der Zeilen.
     | SidebarAccountsLoading
@@ -63,7 +71,7 @@ type SidebarAccounts =
     | SidebarAccountsFailed of message: string * retry: (unit -> unit)
     /// Noch kein Konto: kurzer leerer Zustand (Styleguide §7.12).
     | SidebarAccountsEmpty of title: string * text: string
-    | SidebarAccountsShown of SidebarAccount list
+    | SidebarAccountsShown of SidebarAccountGroups
 
 type Props = {
     /// Der markierte Ort, `None` auf Einstellungen und Styleguide.
@@ -302,7 +310,37 @@ let private accountRow (account: SidebarAccount) =
         ]
     ]
 
-/// Die Zeilen unter „Konten“ je Zustand.
+/// Kopf einer Kontengruppe der Seitenleiste: Mono 11 px, Großschrift, gesperrt, `text-muted`. `total`: die Summe der
+/// Gruppe rechts in Mono 12 px `tabular-nums` ohne Großschrift (Gruppe „Vermögen“, ledger-qj7tk); ohne Summe nur der
+/// Name (Gruppe „Budget“).
+let sidebarGroupHead (label: string) (total: AccountValue option) =
+    match total with
+    | None ->
+        Html.div [
+            prop.className $"px-2.5 pt-[18px] pb-1.5 {Fonts.mono} {FontSizes.microPlus} uppercase tracking-[0.14em] {Colors.textMuted}"
+            prop.text label
+        ]
+    | Some value ->
+        Html.div [
+            prop.custom ("data-testid", "sidebar-account-group")
+            prop.className (
+                $"flex items-baseline justify-between gap-2 px-2.5 pt-[18px] pb-1.5 {Fonts.mono} {FontSizes.microPlus} uppercase "
+                + $"tracking-[0.14em] {Colors.textMuted}"
+            )
+            prop.children [
+                Html.span [ prop.text label ]
+                match value with
+                | AccountAmount (amount, currency) ->
+                    Html.span [
+                        prop.className $"{Fonts.mono} text-xs tabular-nums normal-case tracking-normal whitespace-nowrap"
+                        prop.text (Money.formatAmountText false true amount currency)
+                    ]
+                | AccountPending -> Loading.amountSkeleton ()
+                | AccountUnavailable -> Money.balanceUnavailable ()
+            ]
+        ]
+
+/// Die Zeilen unter „Budget“ (und die Gruppe „Vermögen“) je Zustand.
 let private accountsSection (accounts: SidebarAccounts) =
     React.Fragment [
         match accounts with
@@ -316,8 +354,13 @@ let private accountsSection (accounts: SidebarAccounts) =
         | SidebarAccountsFailed (message, retry) ->
             ErrorDisplay.cardCompactWith "Erneut laden" message (Some retry)
         | SidebarAccountsEmpty (title, text) -> Card.emptyStateCompact title text
-        | SidebarAccountsShown rows ->
-            for account in rows do React.KeyedFragment (account.Key, [ accountRow account ])
+        | SidebarAccountsShown groups ->
+            for account in groups.Budget do React.KeyedFragment (account.Key, [ accountRow account ])
+            match groups.Wealth with
+            | Some (total, rows) ->
+                sidebarGroupHead "Vermögen" (Some total)
+                for account in rows do React.KeyedFragment (account.Key, [ accountRow account ])
+            | None -> ()
     ]
 
 /// Seitenleiste ab 1024 px: feste Spalte 232 px, Marke, Orte, „Konten“ und unten die Einstellungen.
@@ -337,10 +380,7 @@ let sidebar (props: Props) =
                         React.KeyedFragment (item.Label, [ sideRow (isCurrent props item.Page) item.Label item.Icon (countOf props item.Page) (fun () -> props.OnNavigate item.Page) ])
                 ]
             ]
-            Html.div [
-                prop.className $"px-2.5 pt-[18px] pb-1.5 {Fonts.mono} {FontSizes.microPlus} uppercase tracking-[0.14em] {Colors.textMuted}"
-                prop.text "Konten"
-            ]
+            sidebarGroupHead "Budget" None
             accountsSection props.Accounts
             Html.div [ prop.className "flex-1 min-h-4" ]
             sideRow props.SettingsActive "Einstellungen" gear None props.OnSettings
@@ -394,10 +434,7 @@ let sidebarPreview (props: Props) =
             brand props.OnBrand
             for item in navItems do
                 React.KeyedFragment (item.Label, [ sideRow (isCurrent props item.Page) item.Label item.Icon (countOf props item.Page) (fun () -> props.OnNavigate item.Page) ])
-            Html.div [
-                prop.className $"px-2.5 pt-[18px] pb-1.5 {Fonts.mono} {FontSizes.microPlus} uppercase tracking-[0.14em] {Colors.textMuted}"
-                prop.text "Konten"
-            ]
+            sidebarGroupHead "Budget" None
             accountsSection props.Accounts
             Html.div [ prop.className "flex-1" ]
             sideRow props.SettingsActive "Einstellungen" gear None props.OnSettings

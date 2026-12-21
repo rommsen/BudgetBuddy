@@ -393,7 +393,7 @@ let headerTests =
             Expect.equal (headerReviewCount true false 3 7) 7 "Alle Konten, lädt noch"
             Expect.equal (headerReviewCount false true 1 7) 7 "ein Konto: das ganze Kassenbuch"
 
-        testCase "die Zeile unter dem Titel: Konto oder Alle Konten und Saldo" <| fun () ->
+        testCase "die Zeile unter dem Titel: Konto oder Alle im Budget und Saldo" <| fun () ->
             let accounts: LedgerAccountView list =
                 [ { Id = Guid.Parse "0195e900-0000-7000-8000-000000000001"; Name = "Girokonto"; YnabAccountId = None; Closed = false; Kind = LedgerBankAccount; OnBudget = true }
                   { Id = Guid.Parse "0195e900-0000-7000-8000-000000000002"; Name = "Bar"; YnabAccountId = None; Closed = false; Kind = LedgerBankAccount; OnBudget = true } ]
@@ -402,7 +402,7 @@ let headerTests =
                     { AccountId = accounts.[0].Id; Balance = eur 2418.07m }
                     { AccountId = accounts.[1].Id; Balance = eur 244.33m } ]
             let all = ledgerHeaderLine accounts balances (Some AllAccounts)
-            Expect.equal all { Account = "Alle Konten"; Balance = Some (eur 2662.40m) } "Alle Konten"
+            Expect.equal all { Account = "Alle im Budget"; Balance = Some (eur 2662.40m) } "Alle im Budget (ledger-qj7tk)"
             let one = ledgerHeaderLine accounts balances (Some (OneAccount accounts.[1].Id))
             Expect.equal one { Account = "Bar"; Balance = Some (eur 244.33m) } "ein Konto"
             let loading = ledgerHeaderLine accounts Loading (Some AllAccounts)

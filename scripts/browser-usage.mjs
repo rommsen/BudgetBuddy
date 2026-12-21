@@ -92,6 +92,7 @@ export const TAGS = {
 /// Die Nutzerflüsse mit je einem Happy Path im Browser (`[flow:<name>]`). Ein neuer Flow ist eine neue
 /// Zeile hier; je Flow läuft höchstens ein Test.
 export const FLOWS = {
+  "papier-einordnen": "Im Kassenbuch beim Direkt-Depot den Tab Positionen öffnen, die Position mit Marke „neu“ wählen und im Dialog „Neues Papier im Depot“ „Neues Budget-Konto“ wählen; der Dialog schließt und das neue Konto steht in der Seitenleiste unter „Budget“.",
   "durchgehen": "Am Handy über Jetzt durchgehen ein Duplikat verwerfen, ohne Kategorie nach rechts wischen (die Karte bleibt, „Erst Kategorie wählen“ unter dem Knopf), eine Kategorie wählen, per Wisch bestätigen und bei Alles geprüft ankommen.",
   "report": "Die Reports über die Navigation öffnen, den Zeitraum mit ‹ verschieben und im Menü „Letzte 12 Monate“ wählen, eine Kategorie abwählen und eine Gruppe auf- und zuklappen.",
   "report-gruppen": "Mit dem Schalter im Kopf alle Gruppen des Reports aufklappen und wieder zuklappen; der Knopf ist per Tastatur erreichbar und sagt seinen Stand über den Namen.",

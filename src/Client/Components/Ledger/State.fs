@@ -67,19 +67,75 @@ let resolveInitialFilter
 let differs (comparison: BankComparisonView) : bool =
     roundHalfUp (comparison.Difference.Amount * 100m) <> 0m
 
+/// Die Ids der Wertpapierkonten unter den geladenen Konten (ledger-qj7tk); ohne geladene Konten keine.
+let securitiesAccountIds (accounts: RemoteData<LedgerAccountsView>) : Set<Guid> =
+    match accounts with
+    | Success view ->
+        view.Accounts
+        |> List.filter (fun a -> a.Kind = LedgerSecuritiesAccount)
+        |> List.map (fun a -> a.Id)
+        |> Set.ofList
+    | NotAsked | Loading | Failure _ -> Set.empty
+
 /// Die Konten, deren Stand von der Bank abweicht (Seitenleiste am PC: „weicht ab“ unter dem Namen). Ohne geladenen
-/// Vergleich keine.
-let deviatingAccountIds (comparisons: RemoteData<BankComparisonView list>) : Set<Guid> =
+/// Vergleich keine. Ein Wertpapierkonto (`securities`) weicht nie ab (ledger-qj7tk): Papiere mit Marke „neu“ zählen im
+/// Bankstand, nicht in der Bewertung, und zwischen zwei Bewertungen bewegt sich der Kurs. Dort stehen nur „neues
+/// Papier“ und „nicht zugeordnet“ (`depotHint`).
+let deviatingAccountIds (securities: Set<Guid>) (comparisons: RemoteData<BankComparisonView list>) : Set<Guid> =
     match comparisons with
-    | Success loaded -> loaded |> List.filter differs |> List.map (fun c -> c.AccountId) |> Set.ofList
+    | Success loaded ->
+        loaded
+        |> List.filter (fun c -> differs c && not (securities.Contains c.AccountId))
+        |> List.map (fun c -> c.AccountId)
+        |> Set.ofList
     | _ -> Set.empty
 
-/// Der Hinweis unter einem Konto der Seitenleiste: „weicht ab“, wenn sein Stand nicht zur Bank passt. „Alle Konten“
-/// trägt nie einen.
-let sidebarAccountHint (deviating: Set<Guid>) (filter: AccountFilter) : string option =
+/// Der Hinweis eines Wertpapierkontos aus seiner Depot-Ansicht (ledger-qj7tk): „neues Papier“, solange eine Position
+/// die Marke „neu“ trägt (nur im Auffangkonto), sonst „nicht zugeordnet“, solange ein Kauf oder Verkauf nicht
+/// zugeordnet ist (nur im Budget). Hat ein Konto beides, gewinnt „neues Papier“.
+let depotHint (view: DepotAccountView) : string option =
+    if view.Positions |> List.exists (fun p -> p.IsNew) then Some "neues Papier"
+    elif view.UnassignedTrade.IsSome then Some "nicht zugeordnet"
+    else None
+
+/// Die Hinweise aller geladenen Depot-Ansichten je Konto. Eine Sicht, die lädt oder scheiterte, trägt keinen.
+let depotHints (views: Map<Guid, RemoteData<DepotAccountView>>) : Map<Guid, string> =
+    views
+    |> Map.toList
+    |> List.choose (fun (id, view) ->
+        match view with
+        | Success loaded -> depotHint loaded |> Option.map (fun hint -> id, hint)
+        | NotAsked | Loading | Failure _ -> None)
+    |> Map.ofList
+
+/// Der Hinweis unter einem Konto der Seitenleiste: bei einem Wertpapierkonto der Hinweis seiner Depot-Ansicht
+/// (`depotHints`), sonst „weicht ab“, wenn sein Stand nicht zur Bank passt. „Alle im Budget“ trägt nie einen.
+let sidebarAccountHint (deviating: Set<Guid>) (hints: Map<Guid, string>) (filter: AccountFilter) : string option =
     match filter with
+    | OneAccount id when hints.ContainsKey id -> Some hints.[id]
     | OneAccount id when deviating.Contains id -> Some "weicht ab"
     | _ -> None
+
+/// Die Depot-Ansicht des gewählten Kontos, wenn sie geladen ist (ledger-qj7tk). „Alle im Budget“ und ein Konto ohne
+/// Depot: `None`.
+let selectedDepotView (model: Model) : DepotAccountView option =
+    match model.SelectedFilter with
+    | Some (OneAccount id) ->
+        match model.DepotViews.TryFind id with
+        | Some (Success view) -> Some view
+        | _ -> None
+    | Some AllAccounts
+    | None -> None
+
+/// Ist das gewählte Konto ein Wertpapierkonto? Dann gibt es den Tab „Positionen“ (ledger-qj7tk).
+let selectedIsSecurities (model: Model) : bool =
+    match model.SelectedFilter with
+    | Some (OneAccount id) -> (securitiesAccountIds model.Accounts).Contains id
+    | Some AllAccounts
+    | None -> false
+
+/// Steht der Tab „Positionen“ offen? Nur bei einem gewählten Wertpapierkonto.
+let positionsOpen (model: Model) : bool = model.PositionsShown && selectedIsSecurities model
 
 /// Liest die gemerkte Sicht; ohne Speicher (privater Modus, .NET-Tests) `None`.
 let private readRememberedFilter () : AccountFilter option =
@@ -224,6 +280,11 @@ let init () : Model * Cmd<Msg> =
         Review = None
         ReviewGeneration = 0
         RestoringDuplicates = Set.empty
+        DepotViews = Map.empty
+        DepotViewsGeneration = 0
+        PositionsShown = false
+        SelectedPosition = None
+        Classify = None
     }
     model, Cmd.none
 
@@ -2141,7 +2202,8 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         | Some chosen ->
             let rebuilt, cmd = rebuildEntries { model' with MonthFlow = monthFlowAfterSelect chosen model }
             // Die Monatssummen brauchen das Konto (ledger-rd7gb); `LoadBalances` beim Betreten kennt es noch nicht.
-            rebuilt, Cmd.batch [ cmd; loadMonthFlowCmd ], NoOp
+            // Die Depot-Ansichten brauchen die Wertpapierkonten (ledger-qj7tk).
+            rebuilt, Cmd.batch [ cmd; loadMonthFlowCmd; Cmd.ofMsg LoadDepotViews ], NoOp
         | None -> { resetEntries model' with Entries = NotAsked }, Cmd.none, NoOp
 
     | AccountsLoaded (_, Error message) ->
@@ -2165,7 +2227,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // gilt dasselbe wie nach einem Seitenaufruf.
         let filter = resolveInitialFilter model.SelectedFilter model.RememberedFilter accounts
         if filter.IsSome && filter = model.SelectedFilter && RemoteData.isSuccess model.Entries then
-            withCaptureDefaultAccount { model with Accounts = Success accounts }, Cmd.ofMsg RefreshEntries, NoOp
+            withCaptureDefaultAccount { model with Accounts = Success accounts }, Cmd.batch [ Cmd.ofMsg RefreshEntries; Cmd.ofMsg LoadDepotViews ], NoOp
         else
             updateCore (AccountsLoaded (generation, Ok accounts)) model
 
@@ -2212,7 +2274,8 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             match model.BankComparison with
             | Success _ -> model.BankComparison
             | _ -> Loading
-        { model with BankComparison = comparison; BankComparisonGeneration = generation }, cmd, NoOp
+        // Die Depot-Ansichten (ledger-qj7tk) hängen am selben Abruf wie der Bankvergleich und laden mit ihm.
+        { model with BankComparison = comparison; BankComparisonGeneration = generation }, Cmd.batch [ cmd; Cmd.ofMsg LoadDepotViews ], NoOp
 
     | BankComparisonLoaded (generation, _) when generation <> model.BankComparisonGeneration ->
         model, Cmd.none, NoOp
@@ -2223,6 +2286,116 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | BankComparisonLoaded (_, Error message) ->
         // Still: ohne Vergleich fehlt nur die Anzeige im Kopf und in der Seitenleiste (ledger-j7ke3).
         { model with BankComparison = Failure message }, Cmd.none, NoOp
+
+    // ============================================
+    // Depot-Ansicht (ledger-qj7tk, ADR 0117 Punkt 7)
+    // ============================================
+    | LoadDepotViews ->
+        match securitiesAccountIds model.Accounts |> Set.toList with
+        | [] -> model, Cmd.none, NoOp
+        | ids ->
+            let generation = model.DepotViewsGeneration + 1
+            let loadOne (id: Guid) =
+                async {
+                    try
+                        let! result = Retry.reading Api.ledger.getDepotAccountView id
+                        return id, result
+                    with ex ->
+                        return id, Error ex.Message
+                }
+            let cmd =
+                Cmd.OfAsync.either
+                    (fun () -> ids |> List.map loadOne |> Async.Parallel)
+                    ()
+                    (fun results -> DepotViewsLoaded (generation, List.ofArray results))
+                    (fun ex -> DepotViewsLoaded (generation, ids |> List.map (fun id -> id, Error ex.Message)))
+            // Eine geladene Sicht bleibt bis zur Antwort stehen: kein Sprung in Kopf, Panel und Seitenleiste.
+            let views =
+                ids
+                |> List.fold
+                    (fun (acc: Map<Guid, RemoteData<DepotAccountView>>) id ->
+                        match acc.TryFind id with
+                        | Some (Success _) -> acc
+                        | _ -> acc.Add(id, Loading))
+                    model.DepotViews
+            { model with DepotViews = views; DepotViewsGeneration = generation }, cmd, NoOp
+
+    | DepotViewsLoaded (generation, _) when generation <> model.DepotViewsGeneration ->
+        model, Cmd.none, NoOp
+
+    | DepotViewsLoaded (_, results) ->
+        let views =
+            results
+            |> List.fold
+                (fun (acc: Map<Guid, RemoteData<DepotAccountView>>) (id, result) ->
+                    match result with
+                    | Ok view -> acc.Add(id, Success view)
+                    // Still: ohne Sicht fehlen Tab-Inhalt, Lücke im Kopf und Hinweis in der Seitenleiste; eine stehende
+                    // Sicht bleibt.
+                    | Error message -> acc.Add(id, RemoteData.lateFailure message (acc.TryFind id |> Option.defaultValue NotAsked)))
+                model.DepotViews
+        { model with DepotViews = views }, Cmd.none, NoOp
+
+    | ShowPositions ->
+        { closeDetail model with PositionsShown = true; SelectedPosition = None; Classify = None }, Cmd.none, NoOp
+
+    | ShowBookingsList ->
+        { model with PositionsShown = false; SelectedPosition = None; Classify = None }, Cmd.none, NoOp
+
+    | PositionClicked position ->
+        if position.IsNew then
+            match selectedDepotView model with
+            | Some view ->
+                { model with
+                    SelectedPosition = None
+                    Classify =
+                        Some
+                            { DepotId = view.DepotId
+                              Isin = position.Isin
+                              AccountName = position.Name
+                              Sending = false
+                              Errors = [] } },
+                Cmd.none,
+                NoOp
+            | None -> model, Cmd.none, NoOp
+        else
+            { model with SelectedPosition = Some position.Isin; Classify = None }, Cmd.none, NoOp
+
+    | ClosePosition -> { model with SelectedPosition = None }, Cmd.none, NoOp
+
+    | CloseClassify -> { model with Classify = None }, Cmd.none, NoOp
+
+    | SetClassifyAccountName name ->
+        { model with Classify = model.Classify |> Option.map (fun draft -> { draft with AccountName = name }) }, Cmd.none, NoOp
+
+    | ClassifySecurity choice ->
+        match model.Classify with
+        | Some draft when not draft.Sending ->
+            let input : SecurityClassificationInput = { DepotId = draft.DepotId; Isin = draft.Isin; Choice = choice }
+            let cmd =
+                Cmd.OfAsync.either
+                    (fun () -> Api.ledger.classifySecurity input)
+                    ()
+                    SecurityClassified
+                    (fun ex -> SecurityClassified (Error [ ex.Message ]))
+            { model with Classify = Some { draft with Sending = true; Errors = [] } }, cmd, NoOp
+        | _ -> model, Cmd.none, NoOp
+
+    | SecurityClassified (Ok _) ->
+        // Der Dialog schließt, die Ansicht lädt neu: Konten (ein neues Konto steht unter „Budget“), Stände und mit ihnen
+        // Bankvergleich und Depot-Ansichten (die Marke „neu“ ist weg).
+        { model with Classify = None; SelectedPosition = None },
+        Cmd.batch [ Cmd.ofMsg RefreshAccounts; Cmd.ofMsg LoadBalances ],
+        NoOp
+
+    | SecurityClassified (Error reasons) ->
+        // Die Ablehnung steht im Dialog, der bleibt offen.
+        { model with Classify = model.Classify |> Option.map (fun draft -> { draft with Sending = false; Errors = reasons }) },
+        Cmd.none,
+        NoOp
+
+    | JumpToPurchaseCandidate candidate ->
+        { model with PositionsShown = false; SelectedPosition = None; Classify = None }, Cmd.none, OpenEntry candidate.EntryId
 
     | LoadMonthFlow today ->
         match model.SelectedFilter with
@@ -2311,7 +2484,11 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                     SelectedFilter = Some filter
                     RememberedFilter = Some filter
                     AccountSheetOpen = false
-                    MonthFlow = monthFlowAfterSelect filter model }
+                    MonthFlow = monthFlowAfterSelect filter model
+                    // Ein Kontowechsel zeigt die Buchungen des Kontos (ledger-qj7tk).
+                    PositionsShown = false
+                    SelectedPosition = None
+                    Classify = None }
         // Die Monatssummen gehören zum Konto (ledger-rd7gb): sie laden mit dem Wechsel neu.
         rebuilt, Cmd.batch [ load; loadMonthFlowCmd; Cmd.ofEffect (fun _ -> writeRememberedFilter filter) ], NoOp
 
@@ -2319,7 +2496,10 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         { closeDetail (resetEntries model) with
             SelectedFilter = Some filter
             RememberedFilter = Some filter
-            AccountSheetOpen = false },
+            AccountSheetOpen = false
+            PositionsShown = false
+            SelectedPosition = None
+            Classify = None },
         Cmd.ofEffect (fun _ -> writeRememberedFilter filter),
         NoOp
 

@@ -1,11 +1,11 @@
 ---
 id: ledger-qj7tk
 title: "Depot-Ansicht im Kassenbuch: Positionen eines Wertpapierkontos mit Stückzahl, Kurs und Kurszeitpunkt, Wert, Einstand, Gewinn oder Verlust, Marke „neu“ und Papier einordnen"
-status: doing
+status: done
 type: feature
 context: ledger
 created: 2026-12-18
-completed:
+completed: 2026-12-21
 depends_on: [design-system-001-styleguide, banking-import-rrvwj, ledger-zjh7n, ledger-nwd34, ledger-be7st]
 blocks: []
 tags: [kassenbuch, depot, frontend, skizze]
@@ -128,3 +128,76 @@ gemischten Währungen) und `LedgerApi.classifySecurity` (`SecurityClassification
 „Davon Kursänderung, erwartet“, `DepotId` für „Papier einordnen“, `CostPrice` je Position für „<Betrag> je Stück“ und
 beim Befund den Kauf-Kandidaten (Buchung und Konto) für „Zur Buchung ›“. Die Endpoints haben noch keinen Client-Aufrufer:
 die Fixtures in `scripts/*.test.mjs` brauchen für die Depot-Zustände eigene Antworten.
+
+## Verifier note (iteration 1)
+REASONS:
+- Kriterium „README ledger nachgezogen: kein „angezeigt erst mit ledger-qj7tk“ mehr“ nicht erfüllt. Nach Delta und Handänderung stehen noch: **Zuordnung eines Papiers** („… ruft der Endpoint `LedgerApi.classifySecurity` auf (ledger-be7st), angezeigt erst mit ledger-qj7tk (Dialog „Neues Papier im Depot“).“), **Depotbestand** („… von der **Depot-Ansicht** (ledger-be7st), die den jüngsten Bestand zeigt; angezeigt erst mit ledger-qj7tk.“), **Kauf oder Verkauf nicht zugeordnet** („Den Hinweis zeigt die Oberfläche erst mit ledger-qj7tk.“).
+- README-Abgleich: Der neue Bullet **Tab „Positionen“** sagt, die Gesamtsicht heiße überall „Alle im Budget“ mit Stand nur aus Budget-Konten; weiter „Alle Konten“ zitieren: Konto-Wechsler („„Alle Konten“ und Gesamtsaldo zuoberst“, „der Kontoname oder „Alle Konten““), Kassenbuch am PC („<Konto oder Alle Konten> · <Saldo>“), Übersicht im Panel („Kontoname oder „Alle Konten““), Zeile ~585 („(„Alle Konten“ zuoberst)“).
+- Sonst alles geprüft: `./verify.sh` PASS (dotnet 6724, node 540), Tests decken die Logik-Kriterien, `[flow:papier-einordnen]`, DS-Bausteine, design-system-Delta Exit 0; `skizze:vergleich` Exit 1 mit 171 Meldungen, alle unter den fünf genannten Abweichungen, die legitim sind.
+SUGGESTED_FIX: Handänderungen (ALT/NEU, mit `--hand` geprüft) für die drei Sätze, je mit dem heutigen Client-Aufrufer (Dialog, Tab „Positionen“, Hinweis); „Alle Konten“ in Konto-Wechsler, Kassenbuch am PC, Übersicht im Panel und Zeile ~585 auf „Alle im Budget“, mit Gesamtsumme nur der Budget-Konten, wo eine Summe genannt ist. Nur der RESULT-Block ändert sich, das `VERIFY: PASS` dieser Iteration gilt weiter (Ausnahme in CLAUDE.md).
+ITERATION_HINT: likely-fixable
+
+## Outcome
+
+Tab „Positionen“ im Kassenbuch gebaut, Markup 1:1 aus `design/skizzen/ledger-qj7tk/` (Client-Hälfte zu ledger-be7st).
+
+- Modell und Logik: `src/Client/Components/Ledger/Types.fs` (`DepotViews`, `PositionsShown`, `SelectedPosition`, `Classify`/`ClassifyDraft`, Nachrichten `LoadDepotViews` bis `JumpToPurchaseCandidate`, ExternalMsg `OpenEntry`), `State.fs` (`securitiesAccountIds`, `deviatingAccountIds` schließt Wertpapierkonten aus, `depotHint`/`depotHints`, `sidebarAccountHint` mit Depot-Hinweisen, `selectedDepotView`, `positionsOpen`; Laden mit jedem Bankvergleich und jedem Laden der Konten), Root `src/Client/State.fs` (`OpenEntry` → Route der Buchung) und `src/Client/View.fs` (Seitenleiste in Gruppen).
+- Ansicht: `src/Client/Components/Ledger/View.fs` (`depotTimeText`, `priceStale`/`lastWorkdayBefore`, `quantityText`, `gainText`, `gainPercentText`, `depotGapDisplay`, `unassignedTradeText`, `depotHeaderExtra`, `depotOverview`, `buildAccountGroups`, `positionsColumn` mit Tabelle, Liste, Detail-Panel, Sheet, Dialog und Hinweis; Tabs, Kopf, Panel-Übersicht, Kontowahl am Handy in Gruppen). „Alle Konten“ heißt überall „Alle im Budget“ und summiert nur Konten im Budget (`buildAccountCards`).
+- Neue DS-Bausteine: `Navigation.sidebarGroupHead` (+ `SidebarAccountGroups`), `Card.valuationGap`, `Card.unassignedTrade`, `Table.calmRowTwoLine`, auf `/styleguide` (Abschnitte Card, 8a Ruhige Listen, 21 Navigation) und im Inventar von `standards/frontend/styleguide.md`. Dazu kleine Erweiterungen: `Detail.overviewWordRow`, `Detail.overviewTileText`, `Detail.fieldRowStacked`, `Badge.warningSmallWithTestId`, `Button.ButtonProps.TestId`, `Modal.ModalProps.TestId`/`ShownFrom`, `BottomSheet.viewBelowLg`.
+- Tests: `src/Tests/LedgerDepotViewClientTests.fs` (23 Fälle: Hinweise und „weicht ab“ bei Wertpapierkonten inkl. Auffangkonto mit neuem Papier und Budget-Depot mit Lücke, „neues Papier“ gewinnt, Kurs alt Montag/Freitag/Donnerstag, Sätze mit und ohne Basis/Kandidat/Verkauf, Kopf statt Bankvergleich, Übersicht, Gruppen, Tab/Detail/Dialog/Ablehnung/Erfolg/Sprung, Laden mit Generation). Browser-Test `scripts/depot-papier-einordnen.test.mjs` `[flow:papier-einordnen]` (FLOWS-Zeile in `scripts/browser-usage.mjs`), Fixtures `scripts/depot-fixture.mjs`, Zustände in `design/skizzen/ledger-qj7tk/vergleich.mjs`. Angepasst: Erwartungen in `LedgerBackgroundRefreshTests` (zusätzlich `LoadDepotViews`), `RetryTests` (Inventar `getDepotAccountView`), `LedgerPcOrderTests`/`LedgerPanelOverviewTests` („Alle im Budget“), `LedgerBankComparisonClientTests` (neue Signaturen), `scripts/layout-states.mjs` und `scripts/ledger-account-choice.test.mjs` („Alle im Budget“).
+- Gate: `./verify.sh` endet mit `VERIFY: PASS` (dotnet 6724 grün, node 540 grün).
+
+`npm run skizze:vergleich -- ledger-qj7tk` endet mit Exit 1; die gemeldeten Unterschiede, alle mit Grund:
+1. direkt-depot und geldmarkt-etf: `sidebar-account`, `sidebar-account-hint`, `sidebar-account-group` „nur in der Skizze“. Diese Ansichten messen BB unter `<main>` (Vorgabe `wurzel: "main"` aus dem Platzhalter), die Skizze ganz; die Seitenleiste wird in position-detail und neues-papier (ganzer body) ohne Unterschied verglichen.
+2. position-detail und neues-papier: `ledger-capture-fab`, `feedback-bar` „nur in BB“: der Knopf „Buchung“ am Handy und die Meldungsleiste stehen wie heute auf jeder Kassenbuch-Seite (Kopf „wie heute“), die Skizze zeichnet sie nicht.
+3. position-detail und neues-papier: `ledger-account-sheet`, `ledger-account-choice` „nur in BB“: das Sheet der Kontowahl steht wie heute geschlossen im DOM (BottomSheet fährt über `IsOpen`).
+4. neues-papier: `depot-assign-outside`/`depot-assign-budget` Klassen nur in BB `disabled:*` und `aria-disabled:*`: `Button.view` trägt immer seine Sperr- und Lauf-Zustände (sichtbar nur gesperrt oder während „Papier einordnen“ läuft).
+5. neues-papier: `depot-move-dialog` Klasse nur in BB `animate-scale-in`: die Einblend-Animation von `Modal.view` beim ersten Rendern.
+Sonst keine Unterschiede an den 9 Breiten (Klassen, Stile, Sichtbarkeit).
+
+Entscheidungen im Rahmen der Task: „Alle im Budget“ gilt überall, wo die Gesamtsicht steht (Seitenleiste, Kontowahl, Kopf, Panel), die Liste dort zeigt weiter alle Konten (siehe Backlog-Vorschlag). Ohne Kauf-Kandidat springt die Zeile „Kauf oder Verkauf · nicht zugeordnet ›“ im Panel zum Tab „Positionen“, mit Kandidat zur Buchung. Die Kontowahl am Handy zeigt die Gruppenköpfe „Budget“/„Vermögen“ (Mono 10 px wie `ListRoles.groupHeader`) nur, wenn es ein Konto außerhalb gibt; ohne Skizze für diese Ansicht.
+
+README ledger (Iteration 2, nur RESULT-Block geändert, Worktree unverändert gegenüber Iteration 1): Delta im Block README_DELTA plus die Handänderungen unten, geprüft mit `npm run check:readme-delta -- --bc ledger --delta … --hand …`, Exit 0 (Prüfung 7 und 8 auf dem Endstand grün). Nach Delta und Handänderungen steht in der README weder „erst mit ledger-qj7tk“ noch „Alle Konten“: die drei Depot-Sätze nennen ihren heutigen Client-Aufrufer, jedes zitierte Label der Gesamtsicht heißt „Alle im Budget“, wo eine Summe genannt ist, mit der Summe der Konten im Budget; der Satz „Alle Konten beginnen mit Saldo 0“ (Depot einrichten, kein Label) ist umformuliert, damit Prüfung 7 ohne `--keep` grün ist. Liste „ganz nachlesen“: Key commands SplitSetzen (`Reconciled`) passt; Key events EntryMergedIntoOtherObservedInYnab (`comdirect`) passt. Weiteres Delta für design-system: `.worktrees/.results/ledger-qj7tk.delta-design-system.iter-1.json` (geprüft, Exit 0).
+Handänderungen in der ledger-README (per replace nicht erreichbar: Key commands *PapierEinordnen*, Teilsätze in langen Bullets und Fließtext):
+- ALT: , Ablehnung als Liste aller Meldungen), angezeigt erst mit ledger-qj7tk.
+  NEU: , Ablehnung als Liste aller Meldungen); im Client ruft ihn der Dialog „Neues Papier im Depot“ im Tab „Positionen“ (ledger-qj7tk).
+- ALT: (ledger-be7st), angezeigt erst mit ledger-qj7tk (Dialog „Neues Papier im Depot“).
+  NEU: (ledger-be7st); im Client ruft ihn der Dialog „Neues Papier im Depot“ im Tab „Positionen“ (ledger-qj7tk).
+- ALT: die den jüngsten Bestand zeigt; angezeigt erst mit ledger-qj7tk.
+  NEU: die den jüngsten Bestand zeigt; im Client steht er im Tab „Positionen“ (ledger-qj7tk).
+- ALT: Den Hinweis zeigt die Oberfläche erst mit ledger-qj7tk.
+  NEU: Den Hinweis „Kauf oder Verkauf nicht zugeordnet“ zeigt der Tab „Positionen“ eines Kontos im Budget, dazu „nicht zugeordnet“ in der Seitenleiste und in der Übersicht im Panel (ledger-qj7tk).
+- ALT: im Umfang der Liste ("Alle Konten" oder ihr Konto)
+  NEU: im Umfang der Liste („Alle im Budget“ oder ihr Konto)
+- ALT: darunter der Kontoname oder „Alle Konten“, rechts
+  NEU: darunter der Kontoname oder „Alle im Budget“, rechts
+- ALT: mit „Alle Konten“ und Gesamtsaldo zuoberst
+  NEU: mit „Alle im Budget“ und der Summe der Konten im Budget zuoberst (seit ledger-qj7tk in den Gruppen „Budget“ und „Vermögen“, wenn es ein Konto außerhalb des Budgets gibt)
+- ALT: ohne Filter ("Alle Konten", Übersicht)
+  NEU: ohne Filter („Alle im Budget“, Übersicht)
+- ALT: die Handy-Zeile nennt in „Alle Konten“ das Konto
+  NEU: die Handy-Zeile nennt in „Alle im Budget“ das Konto
+- ALT: „<Konto oder Alle Konten> · <Saldo>“ (Saldo in Mono,
+  NEU: „<Konto oder Alle im Budget> · <Saldo>“ (Saldo in Mono, bei „Alle im Budget“ die Summe der Konten im Budget,
+- ALT: im ganzen Kassenbuch: in „Alle Konten“ `NeedsReviewCount`
+  NEU: im ganzen Kassenbuch: in „Alle im Budget“ `NeedsReviewCount`
+- ALT: Konto (nur in „Alle Konten“, mit Namen)
+  NEU: Konto (nur in „Alle im Budget“, mit Namen)
+- ALT: im Umfang des Kontos („Alle Konten“ oder ihr Konto)
+  NEU: im Umfang des Kontos („Alle im Budget“ oder ihr Konto)
+- ALT: in „Alle Konten“ schrumpft neben
+  NEU: in „Alle im Budget“ schrumpft neben
+- ALT: auch nicht in „Alle Konten“, gelöschte
+  NEU: auch nicht in „Alle im Budget“, gelöschte
+- ALT: Von oben: Kontoname oder „Alle Konten“, der Stand groß (wie im Kopf
+  NEU: Von oben: Kontoname oder „Alle im Budget“, der Stand groß (bei „Alle im Budget“ die Summe der Konten im Budget, wie im Kopf
+- ALT: nur in „Alle Konten“ je Konto mit abweichendem
+  NEU: nur in „Alle im Budget“ je Konto mit abweichendem
+- ALT: ("Alle Konten" zuoberst)
+  NEU: („Alle im Budget“ mit der Summe der Konten im Budget zuoberst, seit ledger-qj7tk darunter die Gruppe „Vermögen“)
+- ALT: bleibt bei Alle Konten und beim eigenen Konto
+  NEU: bleibt bei „Alle im Budget“ und beim eigenen Konto
+- ALT: "Alle Konten" ist ein eigener
+  NEU: „Alle im Budget“ ist ein eigener
+- ALT: Alle Konten beginnen mit Saldo 0 und ohne Buchung.
+  NEU: Jedes dieser Konten beginnt mit Saldo 0 und ohne Buchung.

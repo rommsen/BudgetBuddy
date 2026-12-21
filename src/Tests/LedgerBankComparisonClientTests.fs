@@ -91,7 +91,7 @@ let displayTests =
             match bankComparisonDisplay today (withDifference 0.005m) (Some (OneAccount giro)) with
             | Some (BankDiffers (headline, _)) -> Expect.equal headline "Weicht um +0,01 € von der Bank ab" "kaufmännisch auf"
             | other -> failtest $"Abweichung bei 0,005 € erwartet, war {other}"
-            Expect.equal (deviatingAccountIds (withDifference 0.005m)) (Set.ofList [ giro ]) "auch in der Seitenleiste"
+            Expect.equal (deviatingAccountIds Set.empty (withDifference 0.005m)) (Set.ofList [ giro ]) "auch in der Seitenleiste"
         }
 
         test "Der Zeitpunkt steht wie „Gespiegelt …“: gestern oder mit Datum" {
@@ -121,16 +121,16 @@ let sidebarTests =
     testList "Bankvergleich in der Seitenleiste" [
 
         test "„weicht ab“ nur an Konten mit Differenz ungleich 0" {
-            Expect.equal (deviatingAccountIds loaded) (Set.ofList [ giro ]) "nur das Girokonto"
-            Expect.equal (deviatingAccountIds (Failure "x")) Set.empty "ohne Vergleich keins"
+            Expect.equal (deviatingAccountIds Set.empty loaded) (Set.ofList [ giro ]) "nur das Girokonto"
+            Expect.equal (deviatingAccountIds Set.empty (Failure "x")) Set.empty "ohne Vergleich keins"
         }
 
-        test "Ein abweichendes Konto trägt „weicht ab“, ein passendes und „Alle Konten“ keinen Hinweis" {
-            let deviating = deviatingAccountIds loaded
-            Expect.equal (sidebarAccountHint deviating (OneAccount giro)) (Some "weicht ab") "weicht ab"
-            Expect.isNone (sidebarAccountHint deviating (OneAccount ing)) "passt"
-            Expect.isNone (sidebarAccountHint deviating (OneAccount bar)) "ohne Bankstand"
-            Expect.isNone (sidebarAccountHint deviating AllAccounts) "Alle Konten"
+        test "Ein abweichendes Konto trägt „weicht ab“, ein passendes und „Alle im Budget“ keinen Hinweis" {
+            let deviating = deviatingAccountIds Set.empty loaded
+            Expect.equal (sidebarAccountHint deviating Map.empty (OneAccount giro)) (Some "weicht ab") "weicht ab"
+            Expect.isNone (sidebarAccountHint deviating Map.empty (OneAccount ing)) "passt"
+            Expect.isNone (sidebarAccountHint deviating Map.empty (OneAccount bar)) "ohne Bankstand"
+            Expect.isNone (sidebarAccountHint deviating Map.empty AllAccounts) "Alle im Budget"
         }
     ]
 

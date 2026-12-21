@@ -92,9 +92,9 @@ let overviewTests =
             Expect.equal overview.MonthName "Dezember" "Monat ohne Jahr"
         }
 
-        test "„Alle Konten“ zeigt die Summe aller Konten" {
+        test "„Alle im Budget“ zeigt die Summe der Konten im Budget" {
             let overview = panelOverview today accounts balances (loadedModel AllAccounts 0 0)
-            Expect.equal overview.Account "Alle Konten" "Name"
+            Expect.equal overview.Account "Alle im Budget" "Name (ledger-qj7tk)"
             Expect.equal overview.Balance (BalanceShown (eur 987.5m)) "Summe"
         }
 

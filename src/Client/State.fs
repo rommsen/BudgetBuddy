@@ -1118,6 +1118,8 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
                     Cmd.ofMsg (RulesMsg (Components.Rules.Types.EntryRuleRequested (entryId, payee, memo, categoryId)))
                     Cmd.ofMsg (RulesMsg Components.Rules.Types.LoadCategories)
                 ]
+            // „Zur Buchung ›“ am Hinweis „Kauf oder Verkauf nicht zugeordnet“ (ledger-qj7tk): die Route der Buchung.
+            | Components.Ledger.Types.OpenEntry entryId -> Cmd.ofMsg (NavigateTo (LedgerEntry entryId))
 
         let closedByUser =
             match ledgerMsg with

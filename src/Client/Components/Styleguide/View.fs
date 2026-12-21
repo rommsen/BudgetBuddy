@@ -706,6 +706,36 @@ let private cardSection =
                         ]
                     ]
                 ]
+                // Depot-Ansicht (ledger-qj7tk): bei einem Wertpapierkonto steht an der Stelle des Bankvergleichs die
+                // Bewertungslücke, neutral grau (im Budget mit dem Betrag für „Zu verteilen“, außerhalb mit dem Monat der
+                // nächsten Bewertung). Ist ein Kauf oder Verkauf nicht zugeordnet, darüber der Hinweis mit „Zur Buchung ›“.
+                subTitle "Card.valuationGap / Card.unassignedTrade"
+                note "Depot: Card.valuationGap, wenn Kurswert und Stand zwischen zwei Bewertungen auseinanderliegen (links im Budget, rechts außerhalb); Card.unassignedTrade, wenn ein Kauf oder Verkauf nicht zugeordnet ist (mit und ohne Kauf-Kandidat)."
+                Html.div [
+                    prop.className "flex flex-wrap gap-4"
+                    prop.children [
+                        Card.valuationGap "styleguide-valuation-gap" "min-w-[340px]" "Kurswert heute +162,83 € gegenüber dem Stand" [
+                            { Label = "Kurswert, 18.12. 17:30"; Value = "44.349,13 €"; ValueColor = Tokens.Colors.textPrimary; Mono = true }
+                            { Label = "Stand, bewertet am 01.12."; Value = "44.186,30 €"; ValueColor = Tokens.Colors.textPrimary; Mono = true }
+                            { Label = "Mit der nächsten Bewertung nach „Zu verteilen“"; Value = "+162,83 €"; ValueColor = Tokens.Colors.successSoft; Mono = true }
+                        ]
+                        Card.valuationGap "styleguide-valuation-gap-outside" "min-w-[340px]" "Kurswert heute +1.009,33 € gegenüber dem Stand" [
+                            { Label = "Kurswert, 18.12. 17:30"; Value = "19.159,73 €"; ValueColor = Tokens.Colors.textPrimary; Mono = true }
+                            { Label = "Stand, bewertet am 01.12."; Value = "18.150,40 €"; ValueColor = Tokens.Colors.textPrimary; Mono = true }
+                            { Label = "Nächste Bewertung, ohne Budget-Wirkung"; Value = "Januar"; ValueColor = Tokens.Colors.textSecondary; Mono = false }
+                        ]
+                    ]
+                ]
+                Card.unassignedTrade
+                    "styleguide-unassigned-trade"
+                    "Kauf oder Verkauf nicht zugeordnet"
+                    "Welt-ETF Beispiel: 10 Stück mehr als bei der Bewertung am 01.12. Ordne die Buchung vom Extra-Konto als Übertrag zu, dann bewertet BB den vollen Kurswert."
+                    (Some (Button.quietAccentText "styleguide-unassigned-trade-jump" "Zur Buchung ›" ignore))
+                Card.unassignedTrade
+                    "styleguide-unassigned-trade-plain"
+                    "Kauf oder Verkauf nicht zugeordnet"
+                    "Geldmarkt-ETF Beispiel: 12 Stück, noch nicht bewertet. Setze den Kauf als Übertrag auf dieses Konto, dann bewertet BB den vollen Kurswert."
+                    None
                 // Steckbriefe (design-system-hcexn, Skizze der Steckbriefe): Karte mit Kachel und Sammeltopf mit
                 // gemeinsamem Betrag. Am PC heben sich die Karten beim Hover (§6), am Handy nicht. Ausgedachte Daten.
                 subTitle "Card.factsheet / Card.factsheetGroup"
@@ -1059,6 +1089,33 @@ let private calmListSection =
                 ]
             ]
         ]
+    // Zweizeilige Zeile der ruhigen Tabelle (ledger-qj7tk, Table.calmRowTwoLine): Positionen eines Depots, 56 px, je
+    // Zelle zwei Zeilen; die zweite Zeile gewählt, die dritte mit Marke „neu“ und gelber Kante.
+    let twoLineDemo =
+        let cell (right: bool) (top: ReactElement) (bottom: string) =
+            Html.td [
+                prop.className (if right then "px-3 py-2 text-right" else "pl-[20px] pr-3 py-2")
+                prop.children [ top; Html.div [ prop.className $"{Tokens.Fonts.mono} {Tokens.FontSizes.xs} {Tokens.Colors.textMuted}"; prop.text bottom ] ]
+            ]
+        let name (text: string) (isNew: bool) =
+            Html.div [
+                prop.className "flex min-w-0 items-center gap-2"
+                prop.children [
+                    Html.span [ prop.className $"min-w-0 truncate {Tokens.FontSizes.sm} font-medium {Tokens.Colors.textPrimary}"; prop.text text ]
+                    if isNew then Badge.warningSmall "neu"
+                ]
+            ]
+        let value (text: string) = Html.div [ prop.className $"{Tokens.Fonts.mono} tabular-nums {Tokens.FontSizes.sm} {Tokens.Colors.textPrimary}"; prop.text text ]
+        Html.table [
+            prop.className "w-full table-fixed rounded-xl border border-border-subtle bg-surface-card"
+            prop.children [
+                Html.tbody [
+                    Table.calmRowTwoLine false false ignore [ prop.key "a" ] [ cell false (name "Welt-ETF Beispiel (Acc)" false) "XX0A1B"; cell true (value "14.997,23 €") "12.051,40 €" ]
+                    Table.calmRowTwoLine false true ignore [ prop.key "b" ] [ cell false (name "Nordwerk AG" false) "XX0N7W"; cell true (value "2.448,00 €") "2.192,00 €" ]
+                    Table.calmRowTwoLine true false ignore [ prop.key "c" ] [ cell false (name "Beispiel Geldmarkt Fonds" true) "XX0F3G"; cell true (value "1.254,00 €") "1.214,40 €" ]
+                ]
+            ]
+        ]
     section "8a. Ruhige Listen" [
         note "Farbe ist ein Signal: Payee hell, Rest gedämpft, Kante in Gelb nur bei zu prüfen, Gelb bei Keine Kategorie, Beträge neutral, nur der Eingang einer Buchung grün in success-soft. ADR 0049 mit Nachtrag 2026-12-14, ADR 0087, styleguide.md §2."
         Html.div [
@@ -1068,6 +1125,8 @@ let private calmListSection =
             prop.custom ("data-ds-group", "Components")
             prop.className "space-y-6"
             prop.children [
+                note "Table.calmRowTwoLine (ledger-qj7tk): zweizeilige Zeile der ruhigen Tabelle, 56 px, Positionen eines Depots; gewählt bg-surface-hover, mit Marke „neu“ die gelbe Kante."
+                twoLineDemo
                 PageHeader.calm "Kassenbuch" (Some "Abgerufen heute 22:24") [
                     Button.secondary "Sync" ignore
                 ]
@@ -2890,11 +2949,19 @@ let private navigationSection =
           SettingsActive = false
           OnSettings = ignore
           OnBrand = ignore
+          // Zwei Gruppen (ledger-qj7tk, Navigation.sidebarGroupHead): „Budget“ ohne Summe im Kopf, „Vermögen“ mit Summe.
           Accounts =
             Navigation.SidebarAccountsShown
-                [ { Key = "alle"; Label = "Alle Konten"; Value = Navigation.AccountAmount (4300m, "EUR"); IsActive = false; Hint = None; OnClick = ignore }
-                  { Key = "giro"; Label = "Girokonto"; Value = Navigation.AccountAmount (2418.07m, "EUR"); IsActive = true; Hint = Some "weicht ab"; OnClick = ignore }
-                  { Key = "karte"; Label = "Kreditkarte"; Value = Navigation.AccountAmount (-312.40m, "EUR"); IsActive = false; Hint = None; OnClick = ignore } ]
+                { Budget =
+                    [ { Key = "alle"; Label = "Alle im Budget"; Value = Navigation.AccountAmount (4300m, "EUR"); IsActive = false; Hint = None; OnClick = ignore }
+                      { Key = "giro"; Label = "Girokonto"; Value = Navigation.AccountAmount (2418.07m, "EUR"); IsActive = true; Hint = Some "weicht ab"; OnClick = ignore }
+                      { Key = "karte"; Label = "Kreditkarte"; Value = Navigation.AccountAmount (-312.40m, "EUR"); IsActive = false; Hint = None; OnClick = ignore }
+                      { Key = "etf"; Label = "Geldmarkt-ETF"; Value = Navigation.AccountAmount (2194.33m, "EUR"); IsActive = false; Hint = Some "nicht zugeordnet"; OnClick = ignore } ]
+                  Wealth =
+                    Some (
+                        Navigation.AccountAmount (18150.40m, "EUR"),
+                        [ { Key = "depot"; Label = "Direkt-Depot"; Value = Navigation.AccountAmount (18150.40m, "EUR"); IsActive = false; Hint = Some "neues Papier"; OnClick = ignore } ]
+                    ) }
           OverviewCount = 4
           HideBottomBar = false }
     section "21. Navigation" [

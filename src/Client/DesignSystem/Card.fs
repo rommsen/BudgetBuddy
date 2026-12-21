@@ -396,6 +396,74 @@ let bankDeviation (testId: string) (extraClass: string) (headline: string) (rows
         ]
     ]
 
+/// Eine Zeile im Block `valuationGap`: links die Bezeichnung in `text-muted`, rechts der Wert in der Farbe `ValueColor`
+/// (ein Farb-Token aus `Colors`), als Betrag in Mono (`Mono = true`) oder als Wort („Januar“).
+type ValuationGapRow = {
+    Label: string
+    Value: string
+    ValueColor: string
+    Mono: bool
+}
+
+/// Die Bewertungslücke eines Wertpapierkontos (ledger-qj7tk, ADR 0117 Punkt 5): Kurswert und Stand liegen zwischen zwei
+/// Bewertungen auseinander, das ist erwartet und braucht niemanden. Derselbe Block wie `bankDeviation`, aber neutral:
+/// Rand `border-subtle`, oben der Satz in `text-secondary` 14 px, darunter die Zeilen 12 px als Beschreibungsliste.
+/// Die Breite gibt der Aufrufer (`extraClass`) wie bei `bankDeviation`.
+let valuationGap (testId: string) (extraClass: string) (headline: string) (rows: ValuationGapRow list) =
+    Html.div [
+        prop.custom ("data-testid", testId)
+        prop.className $"flex flex-col gap-[3px] rounded-[10px] border {Borders.subtle} {Backgrounds.void'} px-3 py-2 {extraClass}"
+        prop.children [
+            Html.p [ prop.className $"{FontSizes.sm} {Colors.textSecondary} pb-0.5"; prop.text headline ]
+            Html.dl [
+                prop.className "flex flex-col gap-[3px]"
+                prop.children (
+                    rows
+                    |> List.map (fun row ->
+                        Html.div [
+                            prop.key row.Label
+                            prop.className $"flex items-baseline justify-between gap-3 {FontSizes.xs} {Colors.textMuted}"
+                            prop.children [
+                                Html.dt [ prop.className "min-w-0"; prop.text row.Label ]
+                                Html.dd [
+                                    prop.className (
+                                        (if row.Mono then $"{Fonts.mono} tabular-nums " else "")
+                                        + "whitespace-nowrap " + row.ValueColor
+                                    )
+                                    prop.text row.Value
+                                ]
+                            ]
+                        ])
+                )
+            ]
+        ]
+    ]
+
+/// Der Hinweis „Kauf oder Verkauf nicht zugeordnet“ eines Wertpapierkontos im Budget (ledger-qj7tk, ADR 0117 Punkt 5):
+/// gedämpfter gelber Rand auf `bg-app`, Radius 10 px; oben der Titel in `attention` 14 px, darunter `text` 12 px
+/// `text-muted`. `action` (etwa „Zur Buchung ›“ als `Button.quietAccentText`) steht ab `md` rechts, darunter unter dem
+/// Text; ohne `action` nur der Text.
+let unassignedTrade (testId: string) (title: string) (text: string) (action: ReactElement option) =
+    Html.div [
+        prop.custom ("data-testid", testId)
+        prop.className (
+            $"flex flex-col gap-1 rounded-[10px] border border-attention/20 {Backgrounds.void'} px-3 py-2 "
+            + "md:flex-row md:items-center md:justify-between md:gap-4"
+        )
+        prop.children [
+            Html.div [
+                prop.className "min-w-0"
+                prop.children [
+                    Html.p [ prop.className $"{FontSizes.sm} {Colors.attention}"; prop.text title ]
+                    Html.p [ prop.className $"{FontSizes.xs} {Colors.textMuted}"; prop.text text ]
+                ]
+            ]
+            match action with
+            | Some element -> Html.div [ prop.className "shrink-0 self-start md:self-center"; prop.children [ element ] ]
+            | None -> ()
+        ]
+    ]
+
 // ============================================
 // Steckbriefe (design-system-hcexn, Skizze der Steckbriefe, ADR 0116)
 // ============================================

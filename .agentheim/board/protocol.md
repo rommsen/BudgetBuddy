@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-21 17:42 -- Task verified and completed: ledger-qj7tk - "Depot-Ansicht im Kassenbuch: Positionen eines Wertpapierkontos mit Stückzahl, Kurs und Kurszeitpunkt, Wert, Einstand, Gewinn oder Verlust, Marke „neu“ und Papier einordnen"
+
+**Type:** Work / Task completion
+**Task:** ledger-qj7tk - "Depot-Ansicht im Kassenbuch: Positionen eines Wertpapierkontos mit Stückzahl, Kurs und Kurszeitpunkt, Wert, Einstand, Gewinn oder Verlust, Marke „neu“ und Papier einordnen"
+**Summary:** Depot-Ansicht mit Tab Positionen, Papier einordnen und Seitenleiste Budget/Vermögen
+**Duration:** 57m
+**Verification:** PASS (iteration 2)
+**Files changed:** 28
+**Tests added:** 23
+**ADRs written:** none
+
+---
+
+## 2026-12-21 17:38 -- Verification failed: ledger-qj7tk - Depot-Ansicht im Kassenbuch
+
+**Type:** Work / Verification failure
+**Task:** ledger-qj7tk - Depot-Ansicht im Kassenbuch
+**Iteration:** 1 of 3
+**Reasons:** README ledger: drei Sätze „angezeigt erst mit ledger-qj7tk“ stehen noch, vier Stellen zitieren noch „Alle Konten“; Code, Gate und Skizzenvergleich in Ordnung
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-21 16:51 -- Batch started: [ledger-qj7tk]
 
 **Type:** Work / Batch start

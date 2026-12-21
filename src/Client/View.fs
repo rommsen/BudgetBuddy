@@ -27,7 +27,7 @@ let private fromNavPage (navPage: Navigation.NavPage) : Page =
     | Navigation.Reports -> Reports
     | Navigation.Factsheets -> Factsheets
 
-/// Die Kontozeilen der Seitenleiste: „Alle Konten“ und jedes Konto, dieselben Karten wie im Kassenbuch.
+/// Die Kontozeilen der Seitenleiste: „Alle im Budget“ und jedes Konto, dieselben Karten wie im Kassenbuch.
 /// Markiert ist das gewählte Konto nur, solange das Kassenbuch offen ist. Laden, Fehler und leere Liste nach
 /// `accountsListState`.
 let private sidebarAccounts (model: Model) (dispatch: Msg -> unit) : Navigation.SidebarAccounts =
@@ -42,22 +42,34 @@ let private sidebarAccounts (model: Model) (dispatch: Msg -> unit) : Navigation.
         Navigation.SidebarAccountsEmpty (Components.Overview.Types.noAccountsTitle, Components.Overview.Types.noAccountsText)
     | Components.Overview.Types.AccountsListShown accounts ->
         let selected = if isLedgerPage model.CurrentPage then model.Ledger.SelectedFilter else None
-        // „weicht ab“ unter jedem Konto, dessen Stand nicht zur Bank passt (ledger-j7ke3). Der Vergleich lädt mit dem
-        // Kassenbuch; vor dessen erstem Öffnen steht kein Hinweis.
-        let deviating = Components.Ledger.State.deviatingAccountIds model.Ledger.BankComparison
+        // „weicht ab“ unter jedem Konto, dessen Stand nicht zur Bank passt (ledger-j7ke3), bei einem Wertpapierkonto
+        // stattdessen „neues Papier“ oder „nicht zugeordnet“ aus seiner Depot-Ansicht (ledger-qj7tk). Vergleich und
+        // Depot-Ansichten laden mit dem Kassenbuch; vor dessen erstem Öffnen steht kein Hinweis.
+        let deviating =
+            Components.Ledger.State.deviatingAccountIds
+                (Components.Ledger.State.securitiesAccountIds model.Ledger.Accounts)
+                model.Ledger.BankComparison
+        let hints = Components.Ledger.State.depotHints model.Ledger.DepotViews
+        let value (balance: Components.Ledger.View.CardBalance) =
+            match balance with
+            | Components.Ledger.View.BalanceShown money -> Navigation.AccountAmount (money.Amount, money.Currency)
+            | Components.Ledger.View.BalancePending -> Navigation.AccountPending
+            | Components.Ledger.View.BalanceUnavailable -> Navigation.AccountUnavailable
         let row (card: Components.Ledger.View.AccountCard) : Navigation.SidebarAccount =
             { Key = Components.Ledger.State.encodeAccountFilter card.Filter
               Label = card.Label
-              Value =
-                match card.Balance with
-                | Components.Ledger.View.BalanceShown money -> Navigation.AccountAmount (money.Amount, money.Currency)
-                | Components.Ledger.View.BalancePending -> Navigation.AccountPending
-                | Components.Ledger.View.BalanceUnavailable -> Navigation.AccountUnavailable
+              Value = value card.Balance
               IsActive = selected = Some card.Filter
-              Hint = Components.Ledger.State.sidebarAccountHint deviating card.Filter
+              Hint = Components.Ledger.State.sidebarAccountHint deviating hints card.Filter
               OnClick = fun () -> dispatch (OpenLedgerAccountFromMenu card.Filter) }
-        Components.Ledger.View.buildAccountCards accounts model.Overview.Balances
-        |> List.map row
+        // „Budget“ mit „Alle im Budget“ und den Konten im Budget, darunter „Vermögen“ mit Summe (ledger-qj7tk).
+        let groups = Components.Ledger.View.buildAccountGroups accounts model.Overview.Balances
+        ({ Budget = groups.Budget |> List.map row
+           Wealth =
+             match groups.Wealth with
+             | [] -> None
+             | cards -> Some (value groups.WealthTotal, cards |> List.map row) }
+         : Navigation.SidebarAccountGroups)
         |> Navigation.SidebarAccountsShown
 
 // ============================================

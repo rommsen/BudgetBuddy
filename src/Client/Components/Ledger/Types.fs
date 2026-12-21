@@ -1844,6 +1844,17 @@ type DeletedEntryRow = {
     Phase: DeletedRowPhase
 }
 
+/// Der Dialog „Neues Papier im Depot“ (ledger-qj7tk, „Papier einordnen“ aus ledger-zjh7n): das Depot und die ISIN der
+/// Position mit Marke „neu“, der Name des neuen Kontos (vorbelegt mit dem Namen des Papiers), ob „Papier einordnen“
+/// gerade läuft, und die Ablehnungen der letzten Antwort.
+type ClassifyDraft = {
+    DepotId: Guid
+    Isin: string
+    AccountName: string
+    Sending: bool
+    Errors: string list
+}
+
 type Model = {
     /// Die Konten samt Vorauswahl des Servers.
     Accounts: RemoteData<LedgerAccountsView>
@@ -2266,6 +2277,23 @@ type Model = {
 
     /// Buchungen, deren „Rückgängig“ nach dem Verwerfen gerade läuft: ein zweiter Tipp schickt nichts.
     RestoringDuplicates: Set<Guid>
+
+    /// Die Depot-Ansicht je Wertpapierkonto (`getDepotAccountView`, ledger-qj7tk): Tab „Positionen“, Bewertungslücke im
+    /// Kopf, Übersicht im Panel und die Hinweise „neues Papier“ und „nicht zugeordnet“ in der Seitenleiste. Lädt mit dem
+    /// Bankvergleich und nach jedem Laden der Konten, für jedes Wertpapierkonto; ein Fehler bleibt still am Konto stehen.
+    DepotViews: Map<Guid, RemoteData<DepotAccountView>>
+
+    /// Zählt die Starts von `LoadDepotViews`; eine Antwort auf einen älteren Start fällt weg.
+    DepotViewsGeneration: int
+
+    /// Steht bei einem Wertpapierkonto der Tab „Positionen“ offen (statt „Buchungen“)? Ein Kontowechsel schließt ihn.
+    PositionsShown: bool
+
+    /// Die ISIN der Position, deren Detail offen steht (Panel ab 1024 px, darunter Sheet), `None` ohne.
+    SelectedPosition: string option
+
+    /// Der offene Dialog „Neues Papier im Depot“ (ab 1024 px Dialog, darunter Sheet), `None` wenn zu.
+    Classify: ClassifyDraft option
 }
 
 /// Ist Von oder Bis des Zeitraum-Entwurfs ungültig eingegeben? Dann ist "Übernehmen"
@@ -2898,6 +2926,28 @@ type Msg =
     | LoadBankComparison
     /// Antwort auf `LoadBankComparison` mit der `BankComparisonGeneration` ihres Starts.
     | BankComparisonLoaded of int * Result<BankComparisonView list, string>
+    /// Die Depot-Ansichten aller Wertpapierkonten neu laden (ledger-qj7tk).
+    | LoadDepotViews
+    /// Antwort auf `LoadDepotViews` mit der `DepotViewsGeneration` ihres Starts: je Konto die Sicht oder der Grund.
+    | DepotViewsLoaded of int * (Guid * Result<DepotAccountView, string>) list
+    /// Tab „Positionen“ eines Wertpapierkontos gewählt.
+    | ShowPositions
+    /// Tab „Buchungen“ gewählt (schließt „Positionen“).
+    | ShowBookingsList
+    /// Ein Klick auf eine Position: ohne Marke „neu“ öffnet ihr Detail, mit Marke „neu“ „Neues Papier im Depot“.
+    | PositionClicked of DepotPositionView
+    /// Das Detail einer Position schließen („‹ Übersicht“, Schließen, Sheet zu).
+    | ClosePosition
+    /// „Neues Papier im Depot“ schließen, ohne zu entscheiden.
+    | CloseClassify
+    /// Der Name des neuen Kontos im Dialog.
+    | SetClassifyAccountName of string
+    /// „Vermögen“ (`ClassifyAsWealth`) oder „Neues Budget-Konto“ (`ClassifyIntoNewAccount`) im Dialog.
+    | ClassifySecurity of SecurityClassificationChoice
+    /// Antwort auf „Papier einordnen“.
+    | SecurityClassified of Result<SecurityClassifiedView, string list>
+    /// „Zur Buchung ›“ am Hinweis „Kauf oder Verkauf nicht zugeordnet“: die Buchung des Kauf-Kandidaten öffnen.
+    | JumpToPurchaseCandidate of DepotPurchaseCandidateView
     /// Lädt die Monatssummen des gewählten Kontos (ledger-rd7gb) im Monat des Berliner Kalendertags `today`. Ohne
     /// gewähltes Konto geschieht nichts. Den Tag reicht der Aufrufer (`loadMonthFlowCmd`, View), `update` liest keine Uhr.
     | LoadMonthFlow of today: DateTime
@@ -3610,6 +3660,9 @@ type ExternalMsg =
     /// Das Regel-Formular für diese Buchung öffnen, vorbelegt mit Payee und Kategorie (ledger-hg5m5). Das Memo braucht
     /// die Zeile „Greift auf diese Buchung“ (categorization-enp54).
     | OpenRuleForEntry of entryId: Guid * payee: string * memo: string * categoryId: YnabCategoryId option
+    /// Eine Buchung im Kassenbuch öffnen (Route der Buchung): „Zur Buchung ›“ am Hinweis „Kauf oder Verkauf nicht
+    /// zugeordnet“ (ledger-qj7tk). Die Route wählt das Konto der Buchung und öffnet ihr Detail.
+    | OpenEntry of entryId: Guid
 
 // ============================================
 // Meldungen der Liste (ledger-gwr9j, ADR 0098)

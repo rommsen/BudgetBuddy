@@ -1,0 +1,347 @@
+module LedgerDepotViewClientTests
+
+// Die Depot-Ansicht im Kassenbuch (ledger-qj7tk, ADR 0117 Punkt 7): welche Hinweise die Seitenleiste bei
+// Wertpapierkonten trägt, wann ein Kurs „alt“ ist, die Sätze des Hinweises „Kauf oder Verkauf nicht zugeordnet“, was
+// der Kopf statt des Bankvergleichs zeigt, die Gruppen „Budget“ und „Vermögen“ und wie Tab, Detail und „Neues Papier
+// im Depot“ im Modell gehen. Die View ruft nur diese reinen Funktionen auf (Test-Doktrin Punkt 1); das Gerenderte
+// belegen `npm run skizze:vergleich -- ledger-qj7tk` und der Browser-Test `[flow:papier-einordnen]`. Alle Daten sind
+// erfunden (ISIN mit Land XX).
+
+open System
+open Expecto
+open Shared.Domain
+open Types
+open Components.Ledger.Types
+open Components.Ledger.State
+open Components.Ledger.View
+open Client.DesignSystem
+
+let private eur (amount: decimal) : Money = { Amount = amount; Currency = "EUR" }
+
+let private giro = Guid.Parse "0195cc00-0000-7000-8000-00000000b001"
+let private catchAll = Guid.Parse "0195cc00-0000-7000-8000-00000000b002"
+let private moneyMarket = Guid.Parse "0195cc00-0000-7000-8000-00000000b003"
+let private extra = Guid.Parse "0195cc00-0000-7000-8000-00000000b004"
+let private depotId = Guid.Parse "0195cc00-0000-7000-8000-00000000b0d0"
+let private candidateEntry = Guid.Parse "0195cc00-0000-7000-8000-00000000b0e1"
+
+let private account (id: Guid) (name: string) (kind: LedgerAccountKindView) (onBudget: bool) : LedgerAccountView =
+    { Id = id; Name = name; Kind = kind; YnabAccountId = None; Closed = false; OnBudget = onBudget }
+
+let private accounts =
+    [ account giro "Girokonto" LedgerBankAccount true
+      account extra "Extra-Konto" LedgerBankAccount true
+      account moneyMarket "Geldmarkt-ETF" LedgerSecuritiesAccount true
+      account catchAll "Direkt-Depot" LedgerSecuritiesAccount false ]
+
+let private position (isin: string) (name: string) (isNew: bool) : DepotPositionView =
+    { Isin = isin
+      Wkn = Some (isin.Substring(2, 6))
+      Name = name
+      Quantity = 12m
+      Price = Some (DepotPricePerUnit (eur 104.5m))
+      PriceTime = Some (DepotTimeAt (DateTime(2026, 12, 18, 17, 30, 0)))
+      Value = Some (eur 1254m)
+      CostPrice = Some (eur 101.2m)
+      Cost = Some (eur 1214.4m)
+      Gain = Some (eur 39.6m)
+      GainPercent = Some 3.26m
+      IsNew = isNew }
+
+let private view (accountId: Guid) (onBudget: bool) (positions: DepotPositionView list) (trade: DepotUnassignedTradeView option) : DepotAccountView =
+    { AccountId = accountId
+      DepotId = depotId
+      OnBudget = onBudget
+      Positions = positions
+      TotalValue = Some (eur 19159.73m)
+      TotalCost = Some (eur 16110.30m)
+      TotalGain = Some (eur 3049.43m)
+      TotalGainPercent = Some 18.93m
+      Balance = eur 18150.40m
+      ValuedOn = Some (DateTime(2026, 12, 1))
+      MarketValue = Some (eur 19159.73m)
+      MarketValueOverBalance = Some (eur 1009.33m)
+      PricedAt = Some (DateTime(2026, 12, 18, 17, 30, 0, DateTimeKind.Local).ToUniversalTime())
+      PriceChangeSinceValuation = Some (eur 24.73m)
+      Fetch = { Bank = "ING"; DepotNumberEnd = "4711"; FetchedAt = Some (DateTime(2026, 12, 19, 7, 19, 0, DateTimeKind.Local).ToUniversalTime()) }
+      UnassignedTrade = trade }
+
+let private trade (difference: decimal) (baseDate: DateTime option) (candidate: DepotPurchaseCandidateView option) : DepotUnassignedTradeView =
+    { Isin = "XX0000A1B014"; SecurityName = "Welt-ETF Beispiel"; QuantityDifference = difference; BaseValuationDate = baseDate; Candidate = candidate }
+
+let private withNewPaper = view catchAll false [ position "XX0000F3G011" "Beispiel Geldmarkt Fonds" true ] None
+let private budgetWithGap = view moneyMarket true [ position "XX0000G1M011" "Geldmarkt-ETF Beispiel (Acc)" false ] None
+
+let private comparison (accountId: Guid) (difference: decimal) : BankComparisonView =
+    { AccountId = accountId
+      ConfirmedBalance = eur 100m
+      NotYetAtBank = eur 0m
+      BankBalance = eur (100m + difference)
+      BankBalanceObservedAt = DateTime(2026, 12, 19, 6, 19, 0, DateTimeKind.Utc)
+      Difference = eur difference }
+
+// Die Tests laufen mit TZ=Europe/Berlin (`src/Tests/Main.fs`).
+let private today = DateTime(2026, 12, 19, 9, 0, 0, DateTimeKind.Local)
+
+let private update msg model =
+    let m, _, _ = Components.Ledger.State.update msg model
+    m
+
+let private updateFull msg model = Components.Ledger.State.update msg model
+
+let private loadedModel (selected: Guid) (views: (Guid * DepotAccountView) list) =
+    let model = fst (Components.Ledger.State.init ())
+    { model with
+        Accounts = Success { Accounts = accounts; DefaultAccountId = Some giro }
+        SelectedFilter = Some (OneAccount selected)
+        DepotViews = views |> List.map (fun (id, v) -> id, Success v) |> Map.ofList }
+
+[<Tests>]
+let sidebarTests =
+    testList "Depot-Ansicht: Hinweise in der Seitenleiste" [
+
+        test "Ein Wertpapierkonto weicht nie ab: Auffangkonto mit neuem Papier und Budget-Depot mit Lücke" {
+            let securities = securitiesAccountIds (Success { Accounts = accounts; DefaultAccountId = None })
+            let comparisons = Success [ comparison giro 12.4m; comparison catchAll 1254m; comparison moneyMarket 162.83m ]
+            Expect.equal (deviatingAccountIds securities comparisons) (Set.ofList [ giro ]) "nur das Girokonto weicht ab"
+            let hints = depotHints (Map.ofList [ catchAll, Success withNewPaper; moneyMarket, Success budgetWithGap ])
+            let deviating = deviatingAccountIds securities comparisons
+            Expect.equal (sidebarAccountHint deviating hints (OneAccount catchAll)) (Some "neues Papier") "Auffangkonto"
+            Expect.isNone (sidebarAccountHint deviating hints (OneAccount moneyMarket)) "Budget-Depot mit Lücke: kein „weicht ab“"
+            Expect.equal (sidebarAccountHint deviating hints (OneAccount giro)) (Some "weicht ab") "Girokonto wie bisher"
+        }
+
+        test "„nicht zugeordnet“, solange ein Kauf oder Verkauf nicht zugeordnet ist" {
+            let withTrade = view moneyMarket true [] (Some (trade 10m (Some (DateTime(2026, 12, 1))) None))
+            Expect.equal (depotHint withTrade) (Some "nicht zugeordnet") "nicht zugeordnet"
+            Expect.isNone (depotHint budgetWithGap) "ohne offene Punkte kein Hinweis"
+        }
+
+        test "Hat ein Konto beides, gewinnt „neues Papier“" {
+            let both = { withNewPaper with UnassignedTrade = Some (trade 10m None None) }
+            Expect.equal (depotHint both) (Some "neues Papier") "neues Papier vor nicht zugeordnet"
+        }
+
+        test "Eine ladende oder gescheiterte Depot-Ansicht trägt keinen Hinweis" {
+            let hints = depotHints (Map.ofList [ catchAll, Loading; moneyMarket, Failure "x" ])
+            Expect.isEmpty hints "keine Hinweise"
+        }
+    ]
+
+[<Tests>]
+let groupTests =
+    testList "Depot-Ansicht: Gruppen „Budget“ und „Vermögen“" [
+
+        test "„Alle im Budget“ summiert nur die Konten im Budget, „Vermögen“ trägt die Konten außerhalb mit Summe" {
+            let balances =
+                Success
+                    [ { AccountId = giro; Balance = eur 2318.55m }
+                      { AccountId = extra; Balance = eur 5747.22m }
+                      { AccountId = moneyMarket; Balance = eur 44186.30m }
+                      { AccountId = catchAll; Balance = eur 18150.40m } ]
+            let groups = buildAccountGroups accounts balances
+            let all = groups.Budget |> List.head
+            Expect.equal all.Label "Alle im Budget" "Name"
+            Expect.equal all.Balance (BalanceShown (eur 52252.07m)) "Summe nur im Budget"
+            Expect.equal (groups.Budget |> List.map (fun c -> c.Label)) [ "Alle im Budget"; "Girokonto"; "Extra-Konto"; "Geldmarkt-ETF" ] "Budget"
+            Expect.equal (groups.Wealth |> List.map (fun c -> c.Label)) [ "Direkt-Depot" ] "Vermögen"
+            Expect.equal groups.WealthTotal (BalanceShown (eur 18150.40m)) "Summe Vermögen"
+        }
+    ]
+
+[<Tests>]
+let textTests =
+    testList "Depot-Ansicht: Texte und Zahlen" [
+
+        test "Kurs alt: am Montag ist ein Kurs vom Freitag nicht alt, einer vom Donnerstag schon" {
+            let monday = DateTime(2026, 12, 21)
+            Expect.isFalse (priceStale monday (DepotTimeAt (DateTime(2026, 12, 18, 17, 30, 0)))) "Freitag"
+            Expect.isTrue (priceStale monday (DepotTimeAt (DateTime(2026, 12, 17, 17, 30, 0)))) "Donnerstag"
+            Expect.isFalse (priceStale (DateTime(2026, 12, 19)) (DepotTimeOn (DateTime(2026, 12, 18)))) "Samstag, Kurs vom Freitag"
+            Expect.isTrue (priceStale (DateTime(2026, 12, 18)) (DepotTimeAt (DateTime(2026, 12, 16, 17, 30, 0)))) "Freitag, Kurs vom Mittwoch"
+        }
+
+        test "Stückzahl, Prozent und Gewinn deutsch mit Vorzeichen" {
+            Expect.equal (quantityText 152.318m) "152,318" "Nachkommastellen"
+            Expect.equal (quantityText 40m) "40" "ganz"
+            Expect.equal (quantityText 1250m) "1.250" "Tausenderpunkt"
+            Expect.equal (gainPercentText (Some 24.38m)) "+24,4 %" "Plus"
+            Expect.equal (gainPercentText (Some -29.43m)) "-29,4 %" "Minus"
+            Expect.equal (gainPercentText (Some 0.01m)) "0,0 %" "null"
+            Expect.equal (gainText (Some (eur -192m))) "-192,00 €" "Verlust"
+            Expect.equal (gainText (Some (eur 2945.83m))) "+2.945,83 €" "Gewinn"
+            Expect.equal (gainColor (Some (eur 1m))) Tokens.Colors.successSoft "grün"
+            Expect.equal (gainColor (Some (eur -1m))) Tokens.Colors.error "rot"
+            Expect.equal (gainColor (Some (eur 0m))) Tokens.Colors.textSecondary "neutral"
+            Expect.equal (positionCountText 1) "1 Position" "eine"
+            Expect.equal (positionCountText 4) "4 Positionen" "mehrere"
+        }
+
+        test "Satz mit Basis-Bewertung und Kauf-Kandidat nennt das Konto der Buchung" {
+            let names (id: Guid) = if id = extra then Some "Extra-Konto" else None
+            let t = trade 10m (Some (DateTime(2026, 12, 1))) (Some { EntryId = candidateEntry; AccountId = extra })
+            Expect.equal
+                (unassignedTradeText names t)
+                "Welt-ETF Beispiel: 10 Stück mehr als bei der Bewertung am 01.12. Ordne die Buchung vom Extra-Konto als Übertrag zu, dann bewertet BB den vollen Kurswert."
+                "mit Kandidat"
+        }
+
+        test "Ohne Kauf-Kandidat endet der Satz mit „Setze den Kauf als Übertrag auf dieses Konto.“, bei Verkauf „weniger“" {
+            let t = trade 10m (Some (DateTime(2026, 12, 1))) None
+            Expect.equal
+                (unassignedTradeText (fun _ -> None) t)
+                "Welt-ETF Beispiel: 10 Stück mehr als bei der Bewertung am 01.12. Setze den Kauf als Übertrag auf dieses Konto."
+                "ohne Kandidat"
+            Expect.stringContains (unassignedTradeText (fun _ -> None) (trade -2.5m (Some (DateTime(2026, 12, 1))) None)) "2,5 Stück weniger" "Verkauf"
+        }
+
+        test "Ohne Basis-Bewertung: „noch nicht bewertet“" {
+            Expect.equal
+                (unassignedTradeText (fun _ -> None) (trade 12m None None))
+                "Welt-ETF Beispiel: 12 Stück, noch nicht bewertet. Setze den Kauf als Übertrag auf dieses Konto, dann bewertet BB den vollen Kurswert."
+                "ohne Basis"
+        }
+
+        test "Kopf: Bewertung und Abruf hinter Konto und Stand" {
+            Expect.equal (depotHeaderExtra today withNewPaper) (Some " · Bewertet am 01.12. · Abgerufen heute 07:19") "beides"
+            let none = { withNewPaper with ValuedOn = None; Fetch = { withNewPaper.Fetch with FetchedAt = None } }
+            Expect.isNone (depotHeaderExtra today none) "ohne beides nichts"
+        }
+    ]
+
+[<Tests>]
+let gapTests =
+    testList "Depot-Ansicht: Kopf statt Bankvergleich" [
+
+        test "Außerhalb des Budgets: Lücke neutral mit dem Monat der nächsten Bewertung" {
+            match depotGapDisplay today withNewPaper with
+            | Some (DepotGapNeutral (headline, rows)) ->
+                Expect.equal headline "Kurswert heute +1.009,33 € gegenüber dem Stand" "Kopf"
+                Expect.equal (rows |> List.map (fun r -> r.Label)) [ "Kurswert, 18.12. 17:30"; "Stand, bewertet am 01.12."; "Nächste Bewertung, ohne Budget-Wirkung" ] "Zeilen"
+                Expect.equal (rows |> List.map (fun r -> r.Value)) [ "19.159,73 €"; "18.150,40 €"; "Januar" ] "Werte"
+                Expect.isFalse (List.last rows).Mono "der Monat ist kein Betrag"
+            | other -> failtest $"neutrale Lücke erwartet, war {other}"
+        }
+
+        test "Im Budget: dritte Zeile „Zu verteilen“ grün bei Plus, rot bei Minus" {
+            match depotGapDisplay today budgetWithGap with
+            | Some (DepotGapNeutral (_, rows)) ->
+                let third = List.last rows
+                Expect.equal third.Label "Mit der nächsten Bewertung nach „Zu verteilen“" "Bezeichnung"
+                Expect.equal third.Value "+1.009,33 €" "Betrag"
+                Expect.equal third.ValueColor Tokens.Colors.successSoft "grün"
+            | other -> failtest $"neutrale Lücke erwartet, war {other}"
+            let minus = { budgetWithGap with MarketValueOverBalance = Some (eur -50m) }
+            match depotGapDisplay today minus with
+            | Some (DepotGapNeutral (_, rows)) -> Expect.equal (List.last rows).ValueColor Tokens.Colors.error "rot"
+            | other -> failtest $"neutrale Lücke erwartet, war {other}"
+        }
+
+        test "Nicht zugeordnet im Budget: Abweichung = Kurswert − Stand − Kursänderung" {
+            let withTrade = { budgetWithGap with UnassignedTrade = Some (trade 10m (Some (DateTime(2026, 12, 1))) None) }
+            match depotGapDisplay today withTrade with
+            | Some (DepotGapDeviates (headline, rows)) ->
+                Expect.equal headline "Weicht um +984,60 € von der Bank ab" "1.009,33 − 24,73"
+                Expect.equal
+                    (rows |> List.map (fun r -> r.Label, r.Value))
+                    [ "Bank, Kurswert 18.12. 17:30", "19.159,73 €"
+                      "Stand, bewertet am 01.12.", "18.150,40 €"
+                      "Davon Kursänderung, erwartet", "+24,73 €" ]
+                    "Zeilen"
+            | other -> failtest $"Abweichung erwartet, war {other}"
+        }
+
+        test "Ohne Kurswert kein Kopf" {
+            Expect.isNone (depotGapDisplay today { withNewPaper with MarketValue = None }) "nichts"
+        }
+    ]
+
+[<Tests>]
+let overviewTests =
+    testList "Depot-Ansicht: Übersicht im Panel" [
+
+        test "Budget-Achse, Tag der Bewertung, neue Papiere und Abruf des Depots" {
+            let o = depotOverview today (fun _ -> None) withNewPaper
+            Expect.equal o.Scope "außerhalb des Budgets" "Achse"
+            Expect.equal o.ValuedNote "Stand der Bewertung vom 01.12." "Bewertung"
+            Expect.equal (o.NewPositions |> List.map (fun p -> p.Name)) [ "Beispiel Geldmarkt Fonds" ] "neu"
+            Expect.equal o.Fetch (Some ("ING, Depot ····4711", "heute 07:19")) "Abruf"
+            Expect.isNone o.Unassigned "kein Befund"
+        }
+
+        test "Im Budget mit Befund: Satz und Kauf-Kandidat" {
+            let candidate = { EntryId = candidateEntry; AccountId = extra }
+            let withTrade = { budgetWithGap with UnassignedTrade = Some (trade 10m None (Some candidate)) }
+            let o = depotOverview today (fun _ -> None) withTrade
+            Expect.equal o.Scope "im Budget" "Achse"
+            Expect.equal (o.Unassigned |> Option.bind snd) (Some candidate) "Kandidat"
+        }
+
+        test "Die Übersicht des Panels nimmt den Teil des Depots nur bei einem Wertpapierkonto" {
+            let model = loadedModel catchAll [ catchAll, withNewPaper ]
+            let overview = panelOverview today accounts (Success []) model
+            Expect.isSome overview.Depot "Direkt-Depot"
+            let onGiro = { model with SelectedFilter = Some (OneAccount giro) }
+            Expect.isNone (panelOverview today accounts (Success []) onGiro).Depot "Girokonto"
+        }
+    ]
+
+[<Tests>]
+let modelTests =
+    testList "Depot-Ansicht: Tab, Detail und „Neues Papier im Depot“" [
+
+        test "Tab „Positionen“ nur bei einem Wertpapierkonto; ein Kontowechsel schließt ihn" {
+            let model = update ShowPositions (loadedModel catchAll [ catchAll, withNewPaper ])
+            Expect.isTrue (positionsOpen model) "Direkt-Depot"
+            Expect.isFalse (positionsOpen { model with SelectedFilter = Some (OneAccount giro) }) "Girokonto hat keine Positionen"
+            let switched = update (SelectFilter (OneAccount moneyMarket)) model
+            Expect.isFalse switched.PositionsShown "Kontowechsel zeigt die Buchungen"
+            Expect.isFalse (update ShowBookingsList model).PositionsShown "Tab Buchungen"
+        }
+
+        test "Ein Klick auf eine Position öffnet ihr Detail, auf eine neue „Neues Papier im Depot“ mit dem Namen vorbelegt" {
+            let model = update ShowPositions (loadedModel catchAll [ catchAll, withNewPaper ])
+            let old = position "XX0000A1B014" "Welt-ETF Beispiel (Acc)" false
+            let detail = update (PositionClicked old) model
+            Expect.equal detail.SelectedPosition (Some old.Isin) "Detail"
+            Expect.isNone detail.Classify "kein Dialog"
+            let fresh = position "XX0000F3G011" "Beispiel Geldmarkt Fonds" true
+            let dialog = update (PositionClicked fresh) model
+            Expect.isNone dialog.SelectedPosition "kein Detail"
+            Expect.equal
+                dialog.Classify
+                (Some { DepotId = depotId; Isin = fresh.Isin; AccountName = fresh.Name; Sending = false; Errors = [] })
+                "Dialog vorbelegt"
+        }
+
+        test "Eine Ablehnung von „Papier einordnen“ bleibt im offenen Dialog; nach Erfolg schließt er und lädt neu" {
+            let fresh = position "XX0000F3G011" "Beispiel Geldmarkt Fonds" true
+            let opened = update (PositionClicked fresh) (update ShowPositions (loadedModel catchAll [ catchAll, withNewPaper ]))
+            let sending, _, _ = updateFull (ClassifySecurity (ClassifyIntoNewAccount "")) opened
+            Expect.isTrue (sending.Classify |> Option.map (fun d -> d.Sending) |> Option.defaultValue false) "läuft"
+            let rejected = update (SecurityClassified (Error [ "Name des Kontos fehlt" ])) sending
+            Expect.equal (rejected.Classify |> Option.map (fun d -> d.Errors)) (Some [ "Name des Kontos fehlt" ]) "Fehlertext im Dialog"
+            Expect.isFalse (rejected.Classify |> Option.map (fun d -> d.Sending) |> Option.defaultValue true) "nicht mehr laufend"
+            let done', cmd, _ = updateFull (SecurityClassified (Ok { OpenedAccountId = Some extra })) sending
+            Expect.isNone done'.Classify "Dialog zu"
+            Expect.isNonEmpty cmd "lädt Konten und Stände neu"
+        }
+
+        test "„Zur Buchung ›“ schließt den Tab und öffnet die Buchung des Kauf-Kandidaten" {
+            let model = update ShowPositions (loadedModel moneyMarket [ moneyMarket, budgetWithGap ])
+            let after, _, external = updateFull (JumpToPurchaseCandidate { EntryId = candidateEntry; AccountId = extra }) model
+            Expect.isFalse after.PositionsShown "Tab Buchungen"
+            Expect.equal external (OpenEntry candidateEntry) "Route der Buchung"
+        }
+
+        test "Die Depot-Ansichten laden nur für Wertpapierkonten, eine späte Antwort fällt weg" {
+            let model = loadedModel giro []
+            let started = update LoadDepotViews model
+            Expect.equal (started.DepotViews |> Map.toList |> List.map fst |> Set.ofList) (Set.ofList [ catchAll; moneyMarket ]) "zwei Depots"
+            let late = update (DepotViewsLoaded (started.DepotViewsGeneration - 1, [ catchAll, Ok withNewPaper ])) started
+            Expect.equal late.DepotViews.[catchAll] Loading "überholt"
+            let loaded = update (DepotViewsLoaded (started.DepotViewsGeneration, [ catchAll, Ok withNewPaper; moneyMarket, Error "x" ])) started
+            Expect.equal loaded.DepotViews.[catchAll] (Success withNewPaper) "geladen"
+            Expect.equal loaded.DepotViews.[moneyMarket] (Failure "x") "still gescheitert"
+        }
+    ]
