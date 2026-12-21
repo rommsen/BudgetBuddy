@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-21 15:34 -- Review-Lauf: ledger-nwd34
+
+**Type:** Review / Review-Lauf
+**Bereich:** b671373f (ledger-nwd34)
+**Agents:** review-backend, review-tests, review-frontend, review-design
+**Funde:** behoben 17, verworfen 6, Rückfrage 2, Ticket 0, Kann-Sammlung 3
+**Commits:** 1882da2e (Währung von Positionen und Konto), 4e836969 (Fehler der Bewertung loggen, Bestand bleibt abgelegt, Ports), e275235f (Ereignisname an die DU, Kommentar), 93d4df28 (Picker ohne Übertrag an einer Bewertung, „Bewertung angelegt:“), a1f82535 (sieben fehlende Tests, Kürzel-Test), 95462deb (README, Kann-Sammlung)
+**Verworfen:** Umbau von valueAccount, mutable written und doppeltes loadEntryOrigin (Lesbarkeit ohne Fehler); einheitlicher Teststil (kein Fehler); neutraler Ablehnungstext (nach dem Picker-Fix nur Absicherung); feste Nachkommastellen beim Stückkurs (Kurs bewusst ungerundet)
+**Verifikation:** VERIFY: PASS (dotnet 6674 grün, node 539 grün) auf main 95462deb; test:sweeps 63/63 grün
+
+---
+
 ## 2026-12-21 15:01 -- Task verified and completed: ledger-nwd34 - "Bewertungsbuchung einmal im Monat: der Kontostand der Depot-Konten folgt dem Marktwert, im Budget wirkt sie wie Zinsen, ein nicht zugeordneter Kauf bucht nur den Kurseffekt"
 
 **Type:** Work / Task completion
