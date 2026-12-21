@@ -2657,18 +2657,35 @@ let readyToAssignCategoryOf (list: Server.Budgeting.CategoryList.CategoryList) :
     |> List.tryFind (fun c -> c.Kind = Server.Budgeting.CategoryList.ReadyToAssign && not c.DeletedInYnab)
     |> Option.map (fun c -> { CategoryId = c.Id; CategoryName = c.Name })
 
-/// „Zu verteilen“ aus BBs Kategorienliste; ist sie nicht lesbar, `None` (der Grund steht im Server-Log).
-let private loadReadyToAssignCategory () : Async<CategoryRef option> =
+/// Die Ports der Bewertung im Depotabruf (`recordDepotHoldingsWith`): Kategorienliste und Kontohistorie lesen. Live
+/// `liveDepotValuationPorts`; Tests setzen einen Lesefehler oder eine Ausnahme ein.
+type DepotValuationPorts = {
+    LoadCategoryList: unit -> Async<Result<Server.Budgeting.CategoryList.CategoryList, string>>
+    LoadAccountHistory: LedgerAccountId -> Async<Entry list * (int64 * LedgerEvent) list>
+}
+
+let liveDepotValuationPorts : DepotValuationPorts = {
+    LoadCategoryList = fun () -> Server.Budgeting.CategoryList.loadWith Core.getConnection
+    LoadAccountHistory = Ledger.Persistence.loadAccountHistory
+}
+
+/// „Zu verteilen“ aus BBs Kategorienliste (`None`, wenn die Liste sie nicht hat). Ist die Liste nicht lesbar, der feste
+/// Satz des Lesers als `Error`; er steht hier im Server-Log, den Typ der Ausnahme loggt der Leser selbst.
+let private loadReadyToAssignCategory (ports: DepotValuationPorts) : Async<Result<CategoryRef option, string>> =
     async {
-        match! Server.Budgeting.CategoryList.loadWith Core.getConnection with
-        | Ok list -> return readyToAssignCategoryOf list
-        | Error _ -> return None
+        match! ports.LoadCategoryList () with
+        | Ok list -> return Ok (readyToAssignCategoryOf list)
+        | Error message ->
+            eprintfn "Bewertung: „Zu verteilen“ nicht gelesen (%s)" message
+            return Error message
     }
 
 /// *KontoBewerten* für jedes Konto des Depots (ledger-nwd34, `Ledger.Depot.valueAccount`): je Konto Buchungen und
 /// Ereignisse laden, rechnen und eine fällige Bewertungsbuchung (`ValuationRecorded`, Actor `DepotFetch`) schreiben.
-/// Eine nicht mögliche Bewertung steht mit Grund im Server-Log. Läuft unter der Schreib-Sperre des Aufrufers.
+/// Eine nicht mögliche Bewertung steht mit Grund im Server-Log, eine Ausnahme beim Bewerten eines Kontos mit ihrem Typ;
+/// die übrigen Konten laufen weiter. Läuft unter der Schreib-Sperre des Aufrufers.
 let private valueDepotAccounts
+    (ports: DepotValuationPorts)
     (zone: TimeZoneInfo)
     (now: DateTime)
     (observation: Ledger.Depot.DepotHoldingsObservation)
@@ -2679,30 +2696,43 @@ let private valueDepotAccounts
         let depotAccounts =
             Ledger.Depot.depotAccountsOf state
             |> List.choose (fun id -> accounts |> List.tryFind (fun a -> a.Id = id))
-        let! readyToAssign =
-            if depotAccounts |> List.exists (fun a -> a.BudgetAxis = InBudget) then loadReadyToAssignCategory ()
-            else async.Return None
+        let! categoryList =
+            if depotAccounts |> List.exists (fun a -> a.BudgetAxis = InBudget) then loadReadyToAssignCategory ports
+            else async.Return (Ok None)
+        let readyToAssign = categoryList |> Result.defaultValue None
         let mutable written = []
         for account in depotAccounts do
-            let! entries, events = Ledger.Persistence.loadAccountHistory account.Id
-            let valuations, transfers = Ledger.Depot.accountHistory entries events
-            let input : Ledger.Depot.ValuationInput =
-                { Account = account
-                  Counted = Ledger.Depot.countedPositions state account.Id observation.Positions
-                  Valuations = valuations
-                  Transfers = transfers
-                  Balance = entries |> List.filter (fun e -> e.Removal.IsNone) |> List.map (fun e -> e.Amount) |> sumMoney "EUR" }
-            match Ledger.Depot.valueAccount zone observation readyToAssign input with
-            | Ledger.Depot.ValuationDue payload ->
-                do!
-                    Ledger.Persistence.appendAndApply [
-                        { EntryId = newEntryId (); OccurredAt = now; Actor = DepotFetch; Body = ValuationRecorded payload }
-                    ]
-                written <- written @ [ payload ]
-            | Ledger.Depot.NotValuable reason -> eprintfn "Bewertung des Kontos %s ausgelassen: %s" account.Name reason
-            | Ledger.Depot.NothingToValue
-            | Ledger.Depot.NotDue
-            | Ledger.Depot.ZeroAmount -> ()
+            try
+                // Bewusste Ausnahme von „kein N+1“ (query-safety): je Konto des Depots eine Abfrage, ein Depot hat zwei
+                // bis drei Konten und der Abruf läuft einmal je Lauf.
+                let! entries, events = ports.LoadAccountHistory account.Id
+                let valuations, transfers = Ledger.Depot.accountHistory entries events
+                let input : Ledger.Depot.ValuationInput =
+                    { Account = account
+                      Counted = Ledger.Depot.countedPositions state account.Id observation.Positions
+                      Valuations = valuations
+                      Transfers = transfers
+                      Balance = entries |> List.filter (fun e -> e.Removal.IsNone) |> List.map (fun e -> e.Amount) |> sumMoney "EUR" }
+                match Ledger.Depot.valueAccount zone observation readyToAssign input with
+                | Ledger.Depot.ValuationDue payload ->
+                    do!
+                        Ledger.Persistence.appendAndApply [
+                            { EntryId = newEntryId (); OccurredAt = now; Actor = DepotFetch; Body = ValuationRecorded payload }
+                        ]
+                    written <- written @ [ payload ]
+                | Ledger.Depot.NotValuable reason ->
+                    // Fehlt „Zu verteilen“, weil die Kategorienliste nicht lesbar war, nennt das Log den Lesefehler.
+                    let reason =
+                        match categoryList with
+                        | Error unreadable when reason = Ledger.Depot.readyToAssignMissingReason -> unreadable
+                        | _ -> reason
+                    eprintfn "Bewertung des Kontos %s ausgelassen: %s" account.Name reason
+                | Ledger.Depot.NothingToValue
+                | Ledger.Depot.NotDue
+                | Ledger.Depot.ZeroAmount -> ()
+            with ex ->
+                // Nur der Typ, wie beim Abruf: der Text der Ausnahme könnte eine ISIN zitieren.
+                eprintfn "Bewertung des Kontos %s ausgelassen (%s)" account.Name (ex.GetType().Name)
         return written
     }
 
@@ -2712,8 +2742,10 @@ let private valueDepotAccounts
 /// Konto des Depots die Summe seiner Positionswerte als **Bankstand** mit dem Stichtag der Bank (ohne Stichtag der
 /// Abrufzeitpunkt). Ein Konto ohne Position bekommt 0. Danach, unter derselben Sperre, je Konto des Depots die fällige
 /// **Bewertungsbuchung** (*KontoBewerten*, ledger-nwd34, `valueDepotAccounts`); `ObservedAt` ist ihr Ereigniszeitpunkt.
-/// `zone` ist Europe/Berlin. Aufrufer ist der ING-Abruf (`Server.Ing.IngImport.runIngFetchWith`).
-let recordDepotHoldings
+/// `zone` ist Europe/Berlin. Aufrufer ist der ING-Abruf (`Server.Ing.IngImport.runIngFetchWith`) über
+/// `recordDepotHoldings`.
+let recordDepotHoldingsWith
+    (ports: DepotValuationPorts)
     (zone: TimeZoneInfo)
     (observation: Ledger.Depot.DepotHoldingsObservation)
     : Async<Result<Ledger.Depot.DepotHoldingsRecorded, string>> =
@@ -2736,11 +2768,23 @@ let recordDepotHoldings
                     |> List.choose (fun b -> b.Balance |> Option.map (fun amount -> b.AccountId, ({ Amount = amount; ObservedAt = observedAt } : BankBalance)))
                 // Zuordnungen, Bestand und Bankstände in einer Transaktion.
                 do! Ledger.Persistence.saveDepotSnapshot added (Ledger.Depot.depotDayOf zone observation.ObservedAt) observation written
+                // Der Bestand ist abgelegt: eine Ausnahme beim Bewerten (etwa beim Laden der Konten) lässt nur die
+                // Bewertung aus, der Abruf meldet den Bestand als abgelegt.
                 let! valuations =
-                    valueDepotAccounts zone (DateTime.SpecifyKind(observation.ObservedAt, DateTimeKind.Utc)) observation state
+                    async {
+                        try
+                            return! valueDepotAccounts ports zone (DateTime.SpecifyKind(observation.ObservedAt, DateTimeKind.Utc)) observation state
+                        with ex ->
+                            eprintfn "Bewertung des Depots ausgelassen (%s)" (ex.GetType().Name)
+                            return []
+                    }
                 return Ok { NewSecurities = added; Balances = balances; Valuations = valuations }
         }
     )
+
+/// `recordDepotHoldingsWith` mit den Live-Ports (`liveDepotValuationPorts`).
+let recordDepotHoldings (zone: TimeZoneInfo) (observation: Ledger.Depot.DepotHoldingsObservation) =
+    recordDepotHoldingsWith liveDepotValuationPorts zone observation
 
 /// „Papier einordnen“ für ein Papier mit der Marke „neu“: „Vermögen“ nimmt die Marke weg, „Neues Konto“ legt ein
 /// Budget-Konto (BB-eigenes Wertpapierkonto im Budget) an und ordnet ihm das Papier zu, ohne Buchung. Abgelehnt mit
