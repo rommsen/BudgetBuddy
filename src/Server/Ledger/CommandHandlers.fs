@@ -2712,7 +2712,7 @@ let private valueDepotAccounts
                       Counted = Ledger.Depot.countedPositions state account.Id observation.Positions
                       Valuations = valuations
                       Transfers = transfers
-                      Balance = entries |> List.filter (fun e -> e.Removal.IsNone) |> List.map (fun e -> e.Amount) |> sumMoney "EUR" }
+                      Balance = Ledger.Depot.accountBalance entries }
                 match Ledger.Depot.valueAccount zone observation readyToAssign input with
                 | Ledger.Depot.ValuationDue payload ->
                     do!

@@ -3957,7 +3957,12 @@ let loadDepotIdOfAccount (LedgerAccountId accountId) : Async<Ledger.Depot.DepotI
                 {| account_id = accountId.ToString() |}
             )
             |> Async.AwaitTask
-        return ids |> Seq.tryHead |> Option.map (Guid.Parse >> Ledger.Depot.DepotId)
+        // Eine ISIN gehört genau einem Konto ihres Depots und jedes Depot hat sein eigenes Auffangkonto: mehr als eine Id
+        // wäre ein Bruch dieser Invariante, keine Wahl zwischen Depots.
+        match ids |> Seq.distinct |> Seq.toList with
+        | [] -> return None
+        | [ id ] -> return Some (Ledger.Depot.DepotId (Guid.Parse id))
+        | _ -> return failwith $"Konto {accountId} gehört zu mehr als einem Depot."
     }
 
 /// Schreibt ein neues Depot und sein Auffangkonto in einer Transaktion.
@@ -4198,8 +4203,8 @@ let private rowToHoldingPosition (row: DepotPositionRow) : Ledger.Depot.HoldingP
       CostPrice = moneyFromColumns row.cost_price row.cost_currency }
 
 /// Alle Depotbestände eines Depots, ältester Tag zuerst, je Tag die Positionen in der Reihenfolge des Abrufs. Zwei
-/// Abfragen, unabhängig von der Zahl der Tage. Aufrufer ist die Lesesicht der Depot-Ansicht
-/// (`QueryHandlers.getDepotAccountView`, ledger-be7st).
+/// Abfragen, unabhängig von der Zahl der Tage. Heute rufen ihn nur Tests; die Depot-Ansicht liest
+/// `loadLatestDepotSnapshot`.
 let loadDepotSnapshots (Ledger.Depot.DepotId depotId) : Async<StoredDepotSnapshot list> =
     async {
         use conn = Core.getConnection ()
@@ -4232,4 +4237,39 @@ let loadDepotSnapshots (Ledger.Depot.DepotId depotId) : Async<StoredDepotSnapsho
                       Positions =
                         positionsByDay |> Map.tryFind s.day |> Option.defaultValue [] |> List.map rowToHoldingPosition } })
             |> Seq.toList
+    }
+
+/// Der jüngste Depotbestand eines Depots (größter Tag) mit seinen Positionen in der Reihenfolge des Abrufs, `None`
+/// ohne Bestand. Zwei Abfragen, die zweite nur für diesen Tag. Aufrufer ist die Lesesicht der Depot-Ansicht
+/// (`QueryHandlers.getDepotAccountView`, ledger-be7st).
+let loadLatestDepotSnapshot (Ledger.Depot.DepotId depotId) : Async<StoredDepotSnapshot option> =
+    async {
+        use conn = Core.getConnection ()
+        let! snapshot =
+            conn.QueryFirstOrDefaultAsync<DepotSnapshotRow>(
+                """SELECT day, observed_at, statement_time, total_amount, total_currency FROM depot_snapshots
+                   WHERE depot_id = @depot_id ORDER BY day DESC LIMIT 1""",
+                {| depot_id = depotId.ToString() |}
+            )
+            |> Async.AwaitTask
+        if isNull (box snapshot) then
+            return None
+        else
+            let! positions =
+                conn.QueryAsync<DepotPositionRow>(
+                    """SELECT day, isin, wkn, name, quantity, price_kind, price, price_currency, price_time, value_amount,
+                              value_currency, cost_price, cost_currency
+                       FROM depot_positions WHERE depot_id = @depot_id AND day = @day ORDER BY position""",
+                    {| depot_id = depotId.ToString(); day = snapshot.day |}
+                )
+                |> Async.AwaitTask
+            return
+                Some
+                    { Day = dayFromText snapshot.day
+                      Observation =
+                        { DepotId = Ledger.Depot.DepotId depotId
+                          ObservedAt = dateFromText snapshot.observed_at
+                          StatementTime = toOption snapshot.statement_time |> Option.map holdingTimeFromText
+                          Total = moneyFromColumns snapshot.total_amount snapshot.total_currency
+                          Positions = positions |> Seq.map rowToHoldingPosition |> Seq.toList } }
     }
