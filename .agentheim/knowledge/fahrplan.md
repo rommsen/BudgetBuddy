@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-21 nachmittags. Auf `main`, nicht deployt: ledger-nwd34 samt Review-Fixes (Stand 8ede54e6). Zuletzt deployt am 2026-12-21 12:43 auf Romans Auftrag (Stand 0683f557, über
+Zuletzt aktualisiert: 2026-12-21 abends. Auf `main`, nicht deployt: ledger-nwd34, ledger-be7st und ledger-qj7tk samt Review-Fixes (Stand f183b2f4). Zuletzt deployt am 2026-12-21 12:43 auf Romans Auftrag (Stand 0683f557, über
 `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach
 `/home/roman/budgetbuddy-backups/20261221-123826.db`): banking-import-h6qw5 und banking-import-rrvwj samt Review-Fixes;
 Messzeilen gesichert (24 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261221-1243.log`), alle Container
@@ -39,6 +39,25 @@ ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestand
 gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. Sweeps grün (fail 0), alle Container
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
+
+- **2026-12-21 abends (Depot, Schritt 5):** ledger-qj7tk (Depot-Ansicht) mit Roman verfeinert: Server-Seite als
+  ledger-be7st abgetrennt; Entscheidungen „Zur Buchung ›“ nur bei genau einem Kauf-Kandidaten (2 %), Satz ohne Basis
+  „noch nicht bewertet“; Wertpapierkonten zeigen nie „weicht ab“. ledger-tfcyr (Übertrag Tagesgeld ING → Geldmarkt-ETF)
+  als Anleitung für Roman umgeschrieben, bleibt im Backlog bis zum Deploy. ledger-be7st integriert (43d484bc, Verifier
+  PASS Iteration 1): `getDepotAccountView` und `classifySecurity`. Review-Lauf (review-backend, review-tests): 76aaccfe
+  (nur jüngster Bestand, Buchungen ab der Basis, Befund einmal gerechnet), d8419207 (Tests). ledger-qj7tk integriert
+  (d685b2df, Verifier Iteration 1 FAIL nur README, Iteration 2 PASS ohne Codeänderung): Tab „Positionen“, Dialog „Neues
+  Papier im Depot“, Hinweis mit Sprung zum Kauf-Kandidaten, Seitenleiste „Budget“/„Vermögen“, Gesamtsicht heißt „Alle im
+  Budget“. `skizze:vergleich` Exit 1 nur mit den genannten Abweichungen. Review-Lauf (review-frontend, review-design,
+  review-tests): e1429a37, e5f7abc5, 3f4127d2 (drei Bugs mit Regressionstest), 44a17f68 (Tastatur nach §7.8), e93f1aaa
+  (DS statt Nachbau, Inventar), fef46e74 (Tests, Layout-Sweep mit Depot-Sheet, Fokusring). Gate VERIFY: PASS (dotnet 6742,
+  node 541), Sweeps 63/63. Neu im Backlog: ledger-k4d2r („Alle im Budget“: Liste und Summen nur aus Budget-Konten,
+  Entscheidung Roman). Kann-Sammlung ledger-k4n2s: eine Zeile. Prüfliste: Gruppe 79 mit sieben Punkten (zwei
+  Sichtprüfungen, zwei Entscheidungen, drei Fragen). Nicht deployt, nicht nach GitHub gepusht.
+  **Nächster Schritt:** deployen auf Romans Auftrag (`scripts/deploy.sh`, vorher `scripts/backup-db.sh backup`); dann
+  Roman ordnet die Papiere in der Depot-Ansicht ein und setzt den Übertrag nach ledger-tfcyr (Anleitung in der Task und
+  in der Prüfliste). Danach ledger-k4d2r verfeinern. Vorschlag `/architecture-review ledger` (20 erledigte Tasks seit dem
+  letzten Bestandsreview) und `/architecture-review banking-import` (10).
 
 - **2026-12-21 nachmittags (Depot, Schritt 4):** ledger-nwd34 (Bewertungsbuchung einmal im Monat) mit Roman verfeinert
   (Nachtrag 2026-12-21 zu ADR 0117 nach Blick in eine Lesekopie der Produktion: Basis ist die letzte Bewertung mit vollem

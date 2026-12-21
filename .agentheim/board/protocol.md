@@ -5,6 +5,25 @@ Newest entries on top.
 
 ---
 
+## 2026-12-21 18:56 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** 2h52m
+**Completed:** 2 (first-try PASS: 1, re-dispatched: 1, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** ledger-be7st: 1, ledger-qj7tk: 2
+**Commits:** 17
+**Review-Läufe:** ledger-be7st (review-backend, review-tests: 13 behoben, 3 verworfen, f37af594), ledger-qj7tk (review-frontend, review-design, review-tests: 38 behoben in sechs Themen, 1 verworfen, drei Fragen in die Prüfliste, f183b2f4)
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 100% product-facing (2 tasks)
+**Carry-over:** .agentheim/knowledge/fahrplan.md: committed (Stand nach dem Lauf, mit diesem Eintrag); none sonst — working tree clean
+
+---
+
 ## 2026-12-21 18:56 -- Review-Lauf: ledger-qj7tk
 
 **Type:** Review / Review-Lauf
