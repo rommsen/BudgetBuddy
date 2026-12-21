@@ -54,10 +54,15 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   node 541), Sweeps 63/63. Neu im Backlog: ledger-k4d2r („Alle im Budget“: Liste und Summen nur aus Budget-Konten,
   Entscheidung Roman). Kann-Sammlung ledger-k4n2s: eine Zeile. Prüfliste: Gruppe 79 mit sieben Punkten (zwei
   Sichtprüfungen, zwei Entscheidungen, drei Fragen). Deployt am 2026-12-21 19:19 (siehe oben), nicht nach GitHub gepusht.
+  Danach am Abend: ledger-tfcyr (Übertrag Tagesgeld ING → Geldmarkt-ETF) erledigt, Roman hat in BB 19.986,11 € vom
+  Extra-Konto auf den Geldmarkt-ETF übertragen; Bewertungen von ETF und Direkt-Depot beim Abruf geschrieben,
+  Bankvergleich aller drei Konten 0,00 € (a496f41a). Neu im Backlog: ledger-hhgab (bug: auf Konten außerhalb des Budgets
+  bietet die Oberfläche Kategorien an und zeigt „ohne Kategorie“ gelb; Entscheidung Roman: keine Kategorien dort, der
+  Server lehnt sie ab).
   **Nächster Schritt:**
-  Roman ordnet die Papiere in der Depot-Ansicht ein und setzt den Übertrag nach ledger-tfcyr (Anleitung in der Task und
-  in der Prüfliste). Danach ledger-k4d2r verfeinern. Vorschlag `/architecture-review ledger` (20 erledigte Tasks seit dem
-  letzten Bestandsreview) und `/architecture-review banking-import` (10).
+  ledger-hhgab verfeinern (Wortlaut an der Stelle der Kategorie, was statt des Pickers steht) und bauen, zusammen mit
+  ledger-k4d2r („Alle im Budget“ nur aus Konten im Budget, Entscheidung Roman). Vorschlag `/architecture-review ledger`
+  (20 erledigte Tasks seit dem letzten Bestandsreview) und `/architecture-review banking-import` (10).
 
 - **2026-12-21 nachmittags (Depot, Schritt 4):** ledger-nwd34 (Bewertungsbuchung einmal im Monat) mit Roman verfeinert
   (Nachtrag 2026-12-21 zu ADR 0117 nach Blick in eine Lesekopie der Produktion: Basis ist die letzte Bewertung mit vollem
