@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-21 20:51 -- Modeling / Promoted: ledger-hhgab - "Konto außerhalb des Budgets: keine Kategorien im Picker, und eine Buchung ohne Kategorie erscheint nicht gelb als offener Fall"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-21 20:51 -- Modeling / Refined: ledger-hhgab, ledger-k4d2r - keine Kategorien außerhalb des Budgets; „Alle im Budget“ nur aus Konten im Budget
 
 **Type:** Modeling / Refine

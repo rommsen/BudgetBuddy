@@ -10,14 +10,15 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 6
-- **Todo:** 0
+- **Backlog:** 5
+- **Todo:** 1
 - **Doing:** 0
 - **Done:** 213
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **ledger-hhgab** — "Konto außerhalb des Budgets: keine Kategorien im Picker, und eine Buchung ohne Kategorie erscheint nicht gelb als offener Fall" (bug) — `todo/ledger-hhgab-ohne-kategorie-ausserhalb-des-budgets.md`
 <!-- todo-list:end -->
 
 ### Doing
@@ -78,7 +79,6 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
-- **ledger-hhgab** — "Konto außerhalb des Budgets: keine Kategorien im Picker, und eine Buchung ohne Kategorie erscheint nicht gelb als offener Fall" (bug) — `backlog/ledger-hhgab-ohne-kategorie-ausserhalb-des-budgets.md`
 - **ledger-k4d2r** — "„Alle im Budget“: Liste und Monatssummen nur aus Konten im Budget" (feature) — `backlog/ledger-k4d2r-alle-im-budget-liste-und-monatssummen-nur-aus-konten-im-budg.md`
 - **ledger-xk67j** — "Vermögen gesamt und Verlauf: Summe aller Konten getrennt nach im Budget und außerhalb, Verlauf je Monatsende aus Kontoständen und Depotbeständen" (feature) — `backlog/ledger-xk67j-vermoegen-gesamt-und-verlauf.md`
 - **ledger-k4n2s** — "Kann-Sammlung ledger" (chore) — `backlog/ledger-k4n2s-kann-sammlung-ledger.md`
