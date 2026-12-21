@@ -5,6 +5,34 @@ Newest entries on top.
 
 ---
 
+## 2026-12-21 15:55 -- Modeling / Refined: ledger-tfcyr - Geldmarkt-ETF und Direkt-Depot glattziehen
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** backlog
+**Summary:** Als Anleitung für Roman umgeschrieben (einordnen, Übertrag Extra-Konto → Geldmarkt-ETF per „Neue Buchung“, Abrufen), kein Code, kein verify-Kriterium. Reihenfolge Übertrag/Abruf am Code als unkritisch belegt. Bleibt in backlog bis ledger-qj7tk deployt ist.
+
+---
+
+## 2026-12-21 15:55 -- Modeling / Refined: ledger-qj7tk - Depot-Ansicht im Kassenbuch
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** backlog
+**Summary:** Gegen main nach ledger-nwd34 geprüft. Server-Leseseite fehlte ganz, abgetrennt. Entscheidungen Roman: „Zur Buchung ›“ nur bei genau einem Kauf-Kandidaten (2 %), Satz ohne Basis „noch nicht bewertet“. Neu: Wertpapierkonten zeigen nie „weicht ab“ wegen einer Bewertungslücke, Regel „Kurs alt“, Dialogverhalten bei Ablehnung.
+**Split into:** ledger-be7st (Lesesicht und Endpoints)
+
+---
+
+## 2026-12-21 15:55 -- Modeling / Captured: ledger-be7st - "Depot-Ansicht, Server: Lesesicht je Wertpapierkonto aus dem jüngsten Depotbestand, Kauf-Kandidat zu „nicht zugeordnet“ und Endpoint „Papier einordnen“"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Server-Seite der Depot-Ansicht, abgetrennt aus ledger-qj7tk: Lesesicht je Wertpapierkonto, Kauf-Kandidat zu „nicht zugeordnet“, Endpoint „Papier einordnen“.
+
+---
+
 ## 2026-12-21 15:35 -- Work session ended
 
 **Type:** Work / Session end

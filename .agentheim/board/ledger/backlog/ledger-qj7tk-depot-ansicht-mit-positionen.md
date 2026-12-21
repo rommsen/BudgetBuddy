@@ -6,7 +6,7 @@ type: feature
 context: ledger
 created: 2026-12-18
 completed:
-depends_on: [design-system-001-styleguide, banking-import-rrvwj, ledger-zjh7n, ledger-nwd34]
+depends_on: [design-system-001-styleguide, banking-import-rrvwj, ledger-zjh7n, ledger-nwd34, ledger-be7st]
 blocks: []
 tags: [kassenbuch, depot, frontend, skizze]
 related_adrs: [0117, 0016]
@@ -76,9 +76,22 @@ Markup 1:1 aus der Skizze (Klassen, Struktur, `data-testid`, Baustein laut `data
 - [ ] Feld „Name des Kontos“ (`depot-new-account-name`, `Input.text`), vorbelegt mit dem Namen des Papiers, `enterkeyhint="done"`.
 - [ ] Zwei gleich gewichtete Knöpfe `Button.view` `Outline`: „Vermögen“ (`depot-assign-outside`, nimmt die Marke „neu“ weg) und „Neues Budget-Konto“ (`depot-assign-budget`, legt über „Papier einordnen“ das Konto an, ohne Buchung). Am PC im Fuß rechts, am Handy untereinander.
 
+**Hinweis „Kauf oder Verkauf nicht zugeordnet“: Satz und Sprung (Entscheidung Roman 2026-12-21)**
+- [ ] Sprung „Zur Buchung ›“ nur, wenn die Lesesicht einen Kauf-Kandidaten liefert (Regel in ledger-be7st): Konto der Buchung wählen, Tab „Buchungen“, Buchung gewählt; sonst kein Knopf, der Satz endet mit „Setze den Kauf als Übertrag auf dieses Konto.“
+- [ ] Satz mit Basis-Bewertung wie in der Skizze („<Papier>: <n> Stück mehr als bei der Bewertung am <Datum>. …“, bei einem Verkauf „weniger“). Ohne Basis-Bewertung (frisch eingeordnetes Papier): „<Papier>: <n> Stück, noch nicht bewertet. Setze den Kauf als Übertrag auf dieses Konto, dann bewertet BB den vollen Kurswert.“ Gilt in `depot-unassigned-trade` und sinngemäß in `overview-unassigned-trade`.
+
+**„weicht ab“ bei Wertpapierkonten**
+- [ ] Ein Wertpapierkonto zeigt in der Seitenleiste (`sidebarAccountHint`) und in der Übersicht (`overview-deviating-account`) nie „weicht ab“ wegen einer Lücke zwischen Bankstand und Stand; dort stehen nur „neues Papier“ bzw. „nicht zugeordnet“. Grund: Papiere mit Marke „neu“ zählen im Bankstand, nicht in der Bewertung, und zwischen zwei Bewertungen bewegt sich der Kurs. Test in `State.fs`-Ebene (rein) für Auffangkonto mit neuem Papier und Budget-Depot mit Lücke.
+- [ ] Hat ein Konto beides (neues Papier und nicht zugeordnet), gewinnt „neues Papier“ (nur Auffangkonto, im Budget nicht möglich; Test nur, wenn der Typ es zulässt).
+
+**Kurs „alt“**
+- [ ] „älter als ein Handelstag“ heißt: der Berliner Tag der Kurszeit liegt vor dem letzten Werktag (Mo bis Fr, ohne Feiertage) vor heute. Rein, Zeit als Parameter, Test für Montag mit Kurs vom Freitag (nicht alt) und vom Donnerstag (alt).
+
 **Neue DS-Bausteine (von Roman bei der Freigabe gesehen)**
 - [ ] `Navigation.sidebarGroupHead`, `Card.valuationGap`, `Card.unassignedTrade` und `Table.calmRowTwoLine` angelegt, mit den Klassen der Skizze, je im Styleguide-Inventar eingetragen und auf `/styleguide` gezeigt.
-- [ ] Browser-Test mit Kennung im Namen.
+- [ ] Browser-Test mit Kennung im Namen: `[flow:papier-einordnen]` (Position „neu“ wählen, „Neues Budget-Konto“, Konto erscheint unter „Budget“), falls `FLOWS` in `scripts/browser-usage.mjs` noch keinen passenden Flow hat, sonst die vorhandene Kennung.
+- [ ] Dialog „Neues Papier im Depot“: eine Ablehnung von „Papier einordnen“ steht als Fehlertext im Dialog bzw. Sheet, der bleibt offen; nach Erfolg schließt er, die Ansicht lädt neu („Vermögen“: Marke „neu“ weg; „Neues Budget-Konto“: Konto steht unter „Budget“).
+- [ ] README ledger nachgezogen: kein „angezeigt erst mit ledger-qj7tk“ mehr; Depot-Ansicht, Hinweis und Sprung beschrieben.
 - [ ] `./verify.sh` endet mit `VERIFY: PASS`.
 
 ## Notes
@@ -99,3 +112,11 @@ Dialog mit neuem Satz zu „Neues Budget-Konto“; Ansicht `position-umhaengen` 
 `vergleich.mjs`, Zustand `kassenbuch-depot-neues-papier`). `Card.bankDeviation` für ein Depot-Konto, `Card.unassignedTrade`
 und `overview-unassigned-trade` gelten nur noch im Budget (etwa ein Sparplan-Kauf auf dem Geldmarkt-ETF, der noch nicht
 als Übertrag gesetzt ist) und haben keine eigene Ansicht; Markup aus 8d0890f4.
+
+Verfeinert 2026-12-21 abends gegen `main` (e45b8653), nach ledger-nwd34: alle Abhängigkeiten erledigt. Auf dem Server
+fehlte die ganze Leseseite (kein Endpoint für Positionen und für „Papier einordnen“), dafür der Abschnitt „Lesesicht und
+Endpoints“, abgetrennt als ledger-be7st (Lesesicht und Endpoints der Depot-Ansicht). Entscheidungen Roman: „Zur Buchung ›“ nur bei genau einem Kauf-Kandidaten (Toleranz 2 %), sonst kein Knopf;
+Satz ohne Basis „noch nicht bewertet“. Gefunden am Code: `deviatingAccountIds` (`src/Client/Components/Ledger/State.fs`)
+macht heute jedes Depot-Konto mit Lücke zu „weicht ab“, das Auffangkonto also dauerhaft, solange ein Papier „neu“ ist.
+Der Bankvergleich selbst (`Card.bankDeviation` im Kopf) zeigt bei Wertpapierkonten künftig `Card.valuationGap` bzw. bei
+nicht zugeordnetem Kauf die Abweichung abzüglich Kursänderung, wie oben.
