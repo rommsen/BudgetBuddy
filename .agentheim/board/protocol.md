@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-21 15:56 -- Modeling / Promoted: ledger-be7st - "Depot-Ansicht, Server: Lesesicht je Wertpapierkonto aus dem jüngsten Depotbestand, Kauf-Kandidat zu „nicht zugeordnet“ und Endpoint „Papier einordnen“"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-21 15:55 -- Modeling / Refined: ledger-tfcyr - Geldmarkt-ETF und Direkt-Depot glattziehen
 
 **Type:** Modeling / Refine
