@@ -1,7 +1,7 @@
 ---
 id: ledger-nwd34
 title: "Bewertungsbuchung einmal im Monat: der Kontostand der Depot-Konten folgt dem Marktwert, im Budget wirkt sie wie Zinsen, ein nicht zugeordneter Kauf bucht nur den Kurseffekt"
-status: todo
+status: doing
 type: feature
 context: ledger
 created: 2026-12-18
