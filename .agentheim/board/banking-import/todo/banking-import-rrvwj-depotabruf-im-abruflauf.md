@@ -1,7 +1,7 @@
 ---
 id: banking-import-rrvwj
 title: "Depotabruf im Abruflauf: nach den ING-Konten je gewähltem Depot `/v1/holdings`, Depotbestand je Tag an das Kassenbuch, unbekannte Papiere ins Auffangkonto, Summe der Positionswerte als Bankstand der Depot-Konten"
-status: backlog
+status: todo
 type: feature
 context: banking-import
 created: 2026-12-18

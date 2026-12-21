@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-21 08:10 -- Modeling / Promoted: banking-import-rrvwj - "Depotabruf im Abruflauf: nach den ING-Konten je gewähltem Depot `/v1/holdings`, Depotbestand je Tag an das Kassenbuch, unbekannte Papiere ins Auffangkonto, Summe der Positionswerte als Bankstand der Depot-Konten"
+
+**Type:** Modeling / Promote
+**BC:** banking-import
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-20 22:42 -- Work session ended
 
 **Type:** Work / Session end
