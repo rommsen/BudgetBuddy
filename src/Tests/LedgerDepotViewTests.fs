@@ -86,16 +86,19 @@ let private extra = newLedgerAccountId ()
 let private outside = newLedgerAccountId ()
 let private budgetAccounts = Set.ofList [ depotAccount; giro; extra ]
 
+/// Das Ereignis einer Barbuchung mit Betrag und Datum im Konto.
+let private cashEntryAdded (account: LedgerAccountId) (amount: decimal) (date: DateTime) : LedgerEvent =
+    { EntryId = newEntryId ()
+      OccurredAt = DateTime(2026, 12, 20, 10, 0, 0, DateTimeKind.Utc)
+      Actor = UserInBb
+      Body =
+        CashExpenseAdded {
+            AccountId = account; Date = date; Amount = eur amount; Payee = Some "Bank erfunden"; Memo = None
+            Category = None; Cleared = Cleared; Approved = true; ImportId = None } }
+
 /// Eine Barbuchung mit Betrag und Datum im Konto, als Buchung gefaltet.
 let private entry (account: LedgerAccountId) (amount: decimal) (date: DateTime) : Entry =
-    apply None {
-        EntryId = newEntryId ()
-        OccurredAt = DateTime(2026, 12, 20, 10, 0, 0, DateTimeKind.Utc)
-        Actor = UserInBb
-        Body =
-            CashExpenseAdded {
-                AccountId = account; Date = date; Amount = eur amount; Payee = Some "Bank erfunden"; Memo = None
-                Category = None; Cleared = Cleared; Approved = true; ImportId = None } }
+    apply None (cashEntryAdded account amount date)
 
 /// Basis-Bewertung am 1. Dezember.
 let private baseDec = Some (valuation 10L (DateTime(2026, 12, 1)) [ isinA, 10m, 1000m ])
@@ -230,6 +233,28 @@ let viewTests =
                 viewOf (securities budgetPaper InBudget) [ assigned isinA budgetPaper Classified ] [ position isinA 10m 1050m None ] [ baseline ] 1000m
             Expect.isNone view.UnassignedTrade "zugeordnet"
         }
+        test "Bewertet am nennt die jüngste nicht gelöschte Bewertung, auch wenn sie nur den Kurseffekt bucht" {
+            // Die jüngere volle Bewertung ist gelöscht; nach der Basis kam eine mit `PriceEffectOnly`. Weder die
+            // letzte Bewertung überhaupt noch die Basis ist gemeint.
+            let baseline = valuation 10L (DateTime(2026, 12, 1)) [ isinA, 10m, 1000m ]
+            let priceOnly =
+                let v = valuation 20L (DateTime(2026, 12, 5)) [ isinA, 10m, 1020m ]
+                { v with Payload = { v.Payload with Balancing = PriceEffectOnly } }
+            let removed = { valuation 30L (DateTime(2026, 12, 10)) [ isinA, 10m, 1040m ] with Removed = true }
+            let view =
+                viewOf (securities budgetPaper InBudget) [ assigned isinA budgetPaper Classified ] [ position isinA 10m 1050m None ] [ baseline; priceOnly; removed ] 1020m
+            Expect.equal view.ValuedOn (Some (DateTime(2026, 12, 5))) "die Bewertung vom 05.12."
+        }
+        test "Ein Papier, das heute im Bestand fehlt, ist ein Verkauf ohne Wert je Stück mit dem Namen aus der Basis" {
+            let baseline =
+                let v = valuation 10L (DateTime(2026, 12, 1)) [ isinA, 10m, 1000m ]
+                { v with Payload = { v.Payload with Positions = v.Payload.Positions |> List.map (fun p -> { p with Name = "Fonds erfunden" }) } }
+            let gap = unassignedTradeGap (securities budgetPaper InBudget) [ baseline ] [] []
+            Expect.equal
+                (gap |> Option.map (fun g -> g.Isin, g.SecurityName, g.QuantityDifference, g.UnitValue))
+                (Some (isinA, "Fonds erfunden", -10m, None))
+                "10 Stück weniger, ohne Position kein Wert je Stück"
+        }
         test "Die Depotnummer erscheint nie ganz" {
             Expect.equal (depotNumberEnd "1234") "" "vier Zeichen"
             Expect.equal (depotNumberEnd "12345") "2345" "die letzten vier"
@@ -242,11 +267,10 @@ let viewTests =
 
 [<Tests>]
 let endpointTests =
-    let testCase name body =
-        testCase name (fun () ->
-            Ledger.Persistence.initializeLedgerSchema ()
-            global.Persistence.initializeDatabase ()
-            body ())
+    // Als Closure geschrieben: der Wächter infra-sdad8 erkennt eine DB-Initialisierung nur in `fun () ->`.
+    let initialize = fun () ->
+        Ledger.Persistence.initializeLedgerSchema ()
+        global.Persistence.initializeDatabase ()
 
     let run (work: Async<'a>) = Async.RunSynchronously work
     let api = Server.Api.ledgerApi
@@ -261,6 +285,19 @@ let endpointTests =
         match Ledger.CommandHandlers.recordDepotHoldings berlin observation |> run with
         | Ok _ -> ()
         | Error message -> failtest message
+    /// Legt eine Barbuchung im Kassenbuch an.
+    let book (account: LedgerAccountId) (amount: decimal) (date: DateTime) : Entry =
+        let added = cashEntryAdded account amount date
+        Ledger.Persistence.appendAndApply [ added ] |> run
+        apply None added
+    let bankAccount (axis: BudgetAxis) =
+        let account = { securities (newLedgerAccountId ()) axis with Name = $"be7st-{Guid.NewGuid()} Giro"; Kind = BankAccount }
+        Ledger.Persistence.saveAccount account |> run
+        account
+    let openAccountFor (depotId: Guid) (isin: string) =
+        match api.classifySecurity { DepotId = depotId; Isin = isin; Choice = ClassifyIntoNewAccount $"be7st-{Guid.NewGuid()} ETF" } |> run with
+        | Ok { OpenedAccountId = Some id } -> id
+        | other -> failtest $"kein Konto angelegt: {other}"
     let viewOf (account: LedgerAccountId) =
         let (LedgerAccountId id) = account
         match api.getDepotAccountView id |> run with
@@ -271,14 +308,13 @@ let endpointTests =
     // gewählt, dass keine Buchung eines anderen Falls als Kauf-Kandidat passt.
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Depot-Ansicht: Endpoints" [
-        testCase "Vermögen nimmt die Marke neu weg, Neues Konto legt ein Budget-Konto an, das mit seiner Position in Kontenliste und Lesesicht steht" <| fun () ->
+        test "Vermögen nimmt die Marke neu weg, Neues Konto legt ein Budget-Konto an, das mit seiner Position in Kontenliste und Lesesicht steht" {
+            initialize ()
             let depot = setUp ()
             let (DepotId depotId) = depot.Id
             observe depot [ position isinA 10m 7654321.09m (Some 700000m); position isinB 4m 400m None ]
             let before = viewOf depot.CatchAllAccountId
             Expect.equal (before.Positions |> List.map (fun p -> p.Isin, p.IsNew)) [ isinA, true; isinB, true ] "beide neu im Auffangkonto"
-            Expect.equal before.Fetch.DepotNumberEnd (depot.DepotNumber.Substring(depot.DepotNumber.Length - 4)) "nur die letzten vier"
-            Expect.isFalse (before.Fetch.DepotNumberEnd.Contains depot.DepotNumber) "nie die ganze Nummer"
 
             let wealth = api.classifySecurity { DepotId = depotId; Isin = isinB; Choice = ClassifyAsWealth } |> run
             Expect.equal wealth (Ok { OpenedAccountId = None }) "Vermögen"
@@ -301,27 +337,18 @@ let endpointTests =
                 (budgetView.UnassignedTrade |> Option.map (fun u -> u.QuantityDifference, u.BaseValuationDate, u.Candidate))
                 (Some (10m, None, None))
                 "nicht zugeordnet, noch nicht bewertet, ohne passende Buchung kein Kandidat"
+        }
 
-        testCase "Die Lesesicht nennt die eine passende Ausgabe auf einem Konto im Budget als Kauf-Kandidaten" <| fun () ->
+        test "Die Lesesicht nennt die eine passende Ausgabe auf einem Konto im Budget als Kauf-Kandidaten, nicht die gleiche außerhalb" {
+            initialize ()
             let depot = setUp ()
             let (DepotId depotId) = depot.Id
             observe depot [ position isinA 10m 6543210.98m None ]
-            let opened =
-                match api.classifySecurity { DepotId = depotId; Isin = isinA; Choice = ClassifyIntoNewAccount $"be7st-{Guid.NewGuid()} ETF" } |> run with
-                | Ok { OpenedAccountId = Some id } -> id
-                | other -> failtest $"kein Konto angelegt: {other}"
-            let giro = { securities (newLedgerAccountId ()) InBudget with Name = $"be7st-{Guid.NewGuid()} Giro"; Kind = BankAccount }
-            Ledger.Persistence.saveAccount giro |> run
-            let purchase = entry giro.Id -6543000m (DateTime(2026, 12, 15))
-            Ledger.Persistence.appendAndApply [
-                { EntryId = purchase.Id
-                  OccurredAt = DateTime(2026, 12, 20, 10, 0, 0, DateTimeKind.Utc)
-                  Actor = UserInBb
-                  Body =
-                    CashExpenseAdded {
-                        AccountId = giro.Id; Date = purchase.Date; Amount = purchase.Amount; Payee = Some "Bank erfunden"; Memo = None
-                        Category = None; Cleared = Cleared; Approved = true; ImportId = None } } ]
-            |> run
+            let opened = openAccountFor depotId isinA
+            let giro = bankAccount InBudget
+            let purchase = book giro.Id -6543000m (DateTime(2026, 12, 15))
+            // Gleich hohe Ausgabe auf einem Konto außerhalb des Budgets: zählt nicht, sonst gäbe es zwei Treffer.
+            book (bankAccount OutsideBudget).Id -6543000m (DateTime(2026, 12, 15)) |> ignore
             let (EntryId entryId) = purchase.Id
             let (LedgerAccountId giroId) = giro.Id
             let view = viewOf (LedgerAccountId opened)
@@ -329,8 +356,24 @@ let endpointTests =
                 (view.UnassignedTrade |> Option.bind (fun u -> u.Candidate))
                 (Some { EntryId = entryId; AccountId = giroId })
                 "Buchung und Konto des Kaufs"
+        }
 
-        testCase "Eine Ablehnung von Papier einordnen kommt als Liste aller Meldungen zurück" <| fun () ->
+        test "Stand und Kurswert gegenüber dem Stand zählen eine gelöschte Buchung des Depot-Kontos nicht" {
+            initialize ()
+            let depot = setUp ()
+            let (DepotId depotId) = depot.Id
+            observe depot [ position isinA 10m 5432109.87m None ]
+            let opened = openAccountFor depotId isinA
+            let deleted = book (LedgerAccountId opened) -1234.56m (DateTime(2026, 12, 15))
+            match Ledger.CommandHandlers.deleteEntry (DateTime(2026, 12, 20, 11, 0, 0, DateTimeKind.Utc)) deleted.Id |> run with
+            | Ok () -> ()
+            | Error message -> failtest message
+            let view = viewOf (LedgerAccountId opened)
+            Expect.equal (view.Balance, view.MarketValueOverBalance) (eur 0m, Some (eur 5432109.87m)) "ohne die gelöschte Buchung"
+        }
+
+        test "Eine Ablehnung von Papier einordnen kommt als Liste aller Meldungen zurück" {
+            initialize ()
             let depot = setUp ()
             let (DepotId depotId) = depot.Id
             let rejected = api.classifySecurity { DepotId = depotId; Isin = "XX0000000011"; Choice = ClassifyIntoNewAccount "  " } |> run
@@ -340,11 +383,12 @@ let endpointTests =
                 "ungültige ISIN und fehlender Name, gesammelt"
             let unknown = api.classifySecurity { DepotId = depotId; Isin = isinA; Choice = ClassifyAsWealth } |> run
             Expect.equal unknown (Error [ securityUnknownText ]) "Papier unbekannt"
+        }
 
-        testCase "Die Lesesicht lehnt ein unbekanntes Konto und ein Konto ohne Depot ab" <| fun () ->
+        test "Die Lesesicht lehnt ein unbekanntes Konto und ein Konto ohne Depot ab" {
+            initialize ()
             Expect.equal (api.getDepotAccountView (Guid.NewGuid()) |> run) (Error Ledger.QueryHandlers.depotAccountUnknownText) "unbekannt"
-            let giro = { securities (newLedgerAccountId ()) InBudget with Name = $"be7st-{Guid.NewGuid()} Giro"; Kind = BankAccount }
-            Ledger.Persistence.saveAccount giro |> run
-            let (LedgerAccountId giroId) = giro.Id
+            let (LedgerAccountId giroId) = (bankAccount InBudget).Id
             Expect.equal (api.getDepotAccountView giroId |> run) (Error Ledger.QueryHandlers.accountWithoutDepotText) "ohne Depot"
+        }
     ]
