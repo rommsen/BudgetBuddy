@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-21 08:11 -- Batch started: [banking-import-rrvwj]
+
+**Type:** Work / Batch start
+**Tasks:** banking-import-rrvwj - "Depotabruf im Abruflauf: nach den ING-Konten je gewähltem Depot `/v1/holdings`, Depotbestand je Tag an das Kassenbuch, unbekannte Papiere ins Auffangkonto, Summe der Positionswerte als Bankstand der Depot-Konten"
+**Parallel:** scoped — builder named banking-import-rrvwj; 0 other ready tasks not dispatched
+
+---
+
 ## 2026-12-21 08:10 -- Modeling / Promoted: banking-import-rrvwj - "Depotabruf im Abruflauf: nach den ING-Konten je gewähltem Depot `/v1/holdings`, Depotbestand je Tag an das Kassenbuch, unbekannte Papiere ins Auffangkonto, Summe der Positionswerte als Bankstand der Depot-Konten"
 
 **Type:** Modeling / Promote

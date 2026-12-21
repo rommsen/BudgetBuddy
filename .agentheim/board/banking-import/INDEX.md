@@ -11,18 +11,18 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 4
-- **Todo:** 1
-- **Doing:** 0
+- **Todo:** 0
+- **Doing:** 1
 - **Done:** 45
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **banking-import-rrvwj** — "Depotabruf im Abruflauf: nach den ING-Konten je gewähltem Depot `/v1/holdings`, Depotbestand je Tag an das Kassenbuch, unbekannte Papiere ins Auffangkonto, Summe der Positionswerte als Bankstand der Depot-Konten" (feature) — `todo/banking-import-rrvwj-depotabruf-im-abruflauf.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **banking-import-rrvwj** — "Depotabruf im Abruflauf: nach den ING-Konten je gewähltem Depot `/v1/holdings`, Depotbestand je Tag an das Kassenbuch, unbekannte Papiere ins Auffangkonto, Summe der Positionswerte als Bankstand der Depot-Konten" (feature) — `doing/banking-import-rrvwj-depotabruf-im-abruflauf.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
