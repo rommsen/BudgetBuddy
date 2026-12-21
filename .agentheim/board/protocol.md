@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-21 14:09 -- Modeling / Promoted: ledger-nwd34 - "Bewertungsbuchung einmal im Monat: der Kontostand der Depot-Konten folgt dem Marktwert, im Budget wirkt sie wie Zinsen, ein nicht zugeordneter Kauf bucht nur den Kurseffekt"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-21 14:09 -- Modeling / Refined: ledger-nwd34 - Bewertungsbuchung einmal im Monat
 
 **Type:** Modeling / Refine
