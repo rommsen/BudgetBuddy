@@ -62,3 +62,33 @@ test("[flow:papier-einordnen] Eine neue Position wird ein eigenes Konto im Budge
     await context.close();
   }
 });
+
+// Bug aus dem Review von ledger-qj7tk: Dialog (`hidden lg:block`) und Sheet (`lg:hidden`) standen beide im DOM, mit zwei
+// Feldern `depot-new-account-name`. Das Label zeigte am Handy auf das versteckte Feld im Dialog, ein Tipp darauf
+// fokussierte nichts Sichtbares; der unsichtbare Dialog zählte als offen (Escape, Rücksprung-Fokus).
+test("[fokus] Am Handy fokussiert ein Tipp auf „Name des Kontos“ das einzige, sichtbare Feld", async () => {
+  const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  page.setDefaultTimeout(20000);
+  try {
+    await page.route("**/api/**", (r) => r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"nicht gemockt"}' }));
+    await mockDepot(page);
+    await rememberAccount(page, DIREKT);
+    await page.goto(`http://127.0.0.1:${port}/#/ledger`, { waitUntil: "load" });
+    await openPositions(page);
+
+    await clickPosition(page, "Beispiel Geldmarkt Fonds");
+    const sheet = page.getByTestId("depot-move-sheet");
+    await sheet.waitFor();
+    assert.equal(await page.locator("#depot-new-account-name").count(), 1, "genau ein Feld mit der Id");
+    assert.equal(await page.getByTestId("depot-move-dialog").count(), 0, "kein Dialog neben dem Sheet");
+    await sheet.getByText("Name des Kontos", { exact: true }).tap();
+    const focused = await page.evaluate(() => {
+      const el = document.activeElement;
+      return { id: el?.id ?? "", visible: !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden" };
+    });
+    assert.deepEqual(focused, { id: "depot-new-account-name", visible: true }, "das sichtbare Feld hat den Fokus");
+  } finally {
+    await context.close();
+  }
+});

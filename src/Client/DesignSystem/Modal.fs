@@ -40,9 +40,6 @@ type ModalProps = {
     Subtitle: string option
     /// `data-testid` an der Karte des Dialogs (`data-layer="dialog"`), `None` ohne.
     TestId: string option
-    /// Ab welcher Breite der Dialog steht, als Klassen an seiner Hülle: `Some "hidden lg:block"` für einen Dialog, der
-    /// unter 1024 px einem Sheet weicht (ledger-qj7tk, „Neues Papier im Depot“). `None`: immer.
-    ShownFrom: string option
 }
 
 let defaultProps = {
@@ -55,7 +52,6 @@ let defaultProps = {
     Title = None
     Subtitle = None
     TestId = None
-    ShownFrom = None
 }
 
 // ============================================
@@ -273,7 +269,7 @@ let private ModalInternal (input: ModalInternalProps) =
     else
         renderToBody (
             Html.div [
-                prop.className ((props.ShownFrom |> Option.map (fun shown -> shown + " ") |> Option.defaultValue "") + "fixed inset-0 z-50 overflow-hidden")
+                prop.className "fixed inset-0 z-50 overflow-hidden"
                 prop.children [
                     PageKeys.OnDocument onEscape
                     // Backdrop (no animation - prevents flicker)
