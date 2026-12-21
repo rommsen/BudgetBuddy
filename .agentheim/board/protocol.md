@@ -5,6 +5,25 @@ Newest entries on top.
 
 ---
 
+## 2026-12-21 15:35 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** 1h25m (Batch-Start 14:10 bis 15:35)
+**Completed:** 1 (first-try PASS: 0, re-dispatched: 1, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** ledger-nwd34: 2
+**Commits:** 11 (Batch-Start, Integration, fünf Review-Fixes, README, Review-Lauf, Fahrplan, dieser Eintrag)
+**Review-Lauf:** review-backend, review-tests, review-frontend, review-design über ledger-nwd34; behoben 17, verworfen 6, Rückfrage 2 (als Fragen in der Prüfliste, Gruppe 78), Ticket 0, Kann-Sammlung 3; VERIFY: PASS (dotnet 6674, node 539), Sweeps 63/63
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 100% product-facing (1 task)
+**Carry-over:** none — working tree clean
+
+---
+
 ## 2026-12-21 15:34 -- Review-Lauf: ledger-nwd34
 
 **Type:** Review / Review-Lauf
