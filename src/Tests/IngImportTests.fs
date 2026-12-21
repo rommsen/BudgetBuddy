@@ -942,8 +942,17 @@ let depotFetchTests =
             Expect.stringContains holdingsBody $"\"depotNumber\":\"{depot.DepotNumber}\"" "Depotnummer an den Dienst"
             Expect.stringContains holdingsBody $"\"pin\":\"{pin}\"" "dieselben Zugangsdaten"
             let snapshot = Ledger.Persistence.loadDepotSnapshots depot.Id |> run |> List.exactlyOne
-            Expect.equal (snapshot.Observation.Positions |> List.map (fun p -> p.Isin, p.Quantity, p.Value |> Option.map (fun v -> v.Amount)))
-                [ "XX0000000010", 12.345m, Some 1249.68m; "XX0000000028", 3m, Some 296.28m ] "Positionen"
+            // Die Positionen ganz: `observationOf` überträgt auch Kurs, Kurszeitpunkt, WKN und Einstandskurs.
+            let euro amount : Money = { Amount = amount; Currency = "EUR" }
+            let pricedAt = Some (Ledger.Depot.HeldAt (DateTime(2026, 12, 18, 17, 30, 0)))
+            Expect.equal snapshot.Observation.Positions
+                [ { Isin = "XX0000000010"; Wkn = Some "TEST01"; Name = "ERFUNDENER GELDMARKTFONDS Ä"; Quantity = 12.345m
+                    Price = Some (Ledger.Depot.PricePerUnit (euro 101.23m)); PriceTime = pricedAt
+                    Value = Some (euro 1249.68m); CostPrice = Some (euro 100.5m) }
+                  { Isin = "XX0000000028"; Wkn = Some "TEST02"; Name = "ERFUNDENER WELTFONDS"; Quantity = 3m
+                    Price = Some (Ledger.Depot.PricePerUnit (euro 98.76m)); PriceTime = pricedAt
+                    Value = Some (euro 296.28m); CostPrice = None } ]
+                "Positionen"
             Expect.equal snapshot.Observation.Total (Some { Amount = 1545.96m; Currency = "EUR" }) "Gesamtwert"
             let balance = Expect.wantSome (Ledger.Persistence.loadBankBalance depot.CatchAllAccountId |> run) "Bankstand"
             Expect.equal balance.Amount { Amount = 1545.96m; Currency = "EUR" } "Summe der Positionswerte"
@@ -972,12 +981,60 @@ let depotFetchTests =
             Expect.equal (pathsOf probe) [ "/v1/statements" ] "kein Aufruf an /v1/holdings"
             Expect.isEmpty (Ledger.Persistence.loadDepotSnapshots depot.Id |> run) "kein Bestand"
 
-        testCase "Bleibt beim Konto unklar, ob die Anmeldung ankam, wird das Depot nicht angefragt" <| fun () ->
+        // Das erste Konto ist gebucht und belegt die Anmeldung; erst die Zeitüberschreitung beim zweiten hält den Lauf an.
+        testCase "Bleibt beim zweiten Konto unklar, ob die Anmeldung ankam, wird das Depot nicht angefragt, obwohl das erste Konto gebucht ist" <| fun () ->
             let giro = importAccount giroIban IngGiro (DateTime(2026, 12, 1))
-            let probe = Probe([ giro ], fun _ _ -> HttpStatusCode.BadGateway, contract "error-502-timeout.json")
+            let extra = importAccount extraIban IngExtra (DateTime(2026, 12, 1))
+            let probe =
+                Probe([ giro; extra ], fun path iban ->
+                    if path = "/v1/holdings" then HttpStatusCode.OK, contract "holdings-ok.json"
+                    elif iban = giroIban then okFor iban [ umsatz (DateTime(2026, 12, 3)) -2.4m "Bäcker" (fresh "vor Zeitüberschreitung") ]
+                    else HttpStatusCode.BadGateway, contract "error-502-timeout.json")
             chooseDepots probe 1 |> ignore
-            Expect.equal (probe.Run Manual |> expectDepots) [ IngDepotNotAsked ] "Depot nicht angefragt"
-            Expect.equal (pathsOf probe) [ "/v1/statements" ] "kein Aufruf an /v1/holdings"
+            let result = probe.Run Manual
+            let outcomes = expectRan result
+            expectBooked (outcomes[giroIban]) |> ignore
+            Expect.equal outcomes[extraIban] (IngAccountFailed NoAnswer) "keine Antwort beim Extra-Konto"
+            Expect.equal (expectDepots result) [ IngDepotNotAsked ] "Depot nicht angefragt"
+            Expect.equal (pathsOf probe) [ "/v1/statements"; "/v1/statements" ] "kein Aufruf an /v1/holdings"
+
+        testCase "Kennt die ING das Konto nicht, ist die Anmeldung belegt und das Depot wird gefragt" <| fun () ->
+            let accountNotFound =
+                """{"dialog":[{"code":"0020","text":"Angemeldet.","stage":"init"}],"order":[],"accountFound":false,"documents":[]}"""
+            let giro = importAccount giroIban IngGiro (DateTime(2026, 12, 1))
+            let probe =
+                Probe([ giro ], fun path _ ->
+                    if path = "/v1/holdings" then HttpStatusCode.OK, contract "holdings-ok.json" else HttpStatusCode.OK, accountNotFound)
+            chooseDepots probe 1 |> ignore
+            let result = probe.Run Manual
+            Expect.equal ((expectRan result)[giroIban]) (IngAccountFailed (ServiceFailed IngAccountNotFound)) "Konto unbekannt"
+            match expectDepots result with
+            | [ IngDepotRecorded _ ] -> ()
+            | other -> failtestf "Depot abgelegt erwartet: %A" other
+            Expect.equal (pathsOf probe) [ "/v1/statements"; "/v1/holdings" ] "das Depot wird gefragt"
+
+        testCase "Antwortet die ING beim ersten Depot nicht, wird das zweite nicht angefragt und der Satz steht im Ergebnis" <| fun () ->
+            let probe = Probe([], fun _ _ -> HttpStatusCode.BadGateway, contract "holdings-timeout.json")
+            chooseDepots probe 2 |> ignore
+            let result = probe.Run Manual
+            Expect.equal (expectDepots result) [ IngDepotFailed DepotNoAnswer; IngDepotNotAsked ] "erstes ohne Antwort, zweites nicht angefragt"
+            Expect.equal (pathsOf probe) [ "/v1/holdings" ] "genau ein Aufruf an /v1/holdings"
+            Expect.equal (ingBankOutcomeOf result) (BankRan (emptyFetchCounts, Some (ingDepotFailureText DepotNoAnswer))) "Satz im Ergebnis"
+            Expect.isNone (storedBlock probe) "keine Sperre"
+
+        testCase "Legt das Kassenbuch den Bestand nicht ab, steht der feste Satz im Ergebnis und keine ISIN im Log" <| fun () ->
+            let failures : (string * (Ledger.Depot.DepotHoldingsObservation -> Async<Result<Ledger.Depot.DepotHoldingsRecorded, string>>)) list = [
+                "Ablehnung", fun _ -> async.Return (Error "Das Depot ist nicht bekannt.")
+                "Ausnahme", fun _ -> async { return raise (InvalidOperationException "Papier XX0000000010 doppelt") } ]
+            for name, recordDepot in failures do
+                let probe = Probe([], fun _ _ -> HttpStatusCode.OK, contract "holdings-ok.json")
+                chooseDepots probe 1 |> ignore
+                probe.RecordDepot <- recordDepot
+                let result = probe.Run Manual
+                Expect.equal (expectDepots result) [ IngDepotFailed DepotNotRecorded ] $"{name}: nicht abgelegt"
+                Expect.equal (ingBankOutcomeOf result) (BankRan (emptyFetchCounts, Some ingDepotNotRecordedText)) $"{name}: fester Satz"
+                for isin in okIsins do
+                    Expect.isFalse (probe.Log.Contains isin) $"{name}: keine ISIN im Log"
 
         testCase "Belegt kein Konto die Anmeldung (ING nicht erreicht), wird das Depot nicht angefragt" <| fun () ->
             let giro = importAccount giroIban IngGiro (DateTime(2026, 12, 1))
