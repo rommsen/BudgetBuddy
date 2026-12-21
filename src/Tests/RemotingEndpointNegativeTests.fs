@@ -338,6 +338,13 @@ let private rows : Row list = [
       Run = fun () -> ledgerApi.getLedgerAccountBalances () |> run |> ignore }
     { Endpoint = "LedgerApi.getBankComparison"; Case = "schwach: Abfrage ohne Absturz"
       Run = fun () -> ledgerApi.getBankComparison () |> run |> ignore }
+    // ledger-be7st: Depot-Ansicht und „Papier einordnen“.
+    { Endpoint = "LedgerApi.getDepotAccountView"; Case = "unbekanntes Konto: Fehler"
+      Run = fun () -> ledgerApi.getDepotAccountView (Guid.NewGuid()) |> run |> expectError "Konto" }
+    { Endpoint = "LedgerApi.classifySecurity"; Case = "ungültige ISIN, unbekanntes Depot: Fehler"
+      Run = fun () ->
+        ledgerApi.classifySecurity { DepotId = Guid.NewGuid(); Isin = "keine"; Choice = ClassifyAsWealth } |> run |> expectError "ISIN"
+        ledgerApi.classifySecurity { DepotId = Guid.NewGuid(); Isin = "XX0000000010"; Choice = ClassifyAsWealth } |> run |> expectError "Depot" }
     { Endpoint = "LedgerApi.getLedgerMonthFlow"; Case = "ungültiger Monat und unbekanntes Konto: Fehler"
       Run = fun () ->
         ledgerApi.getLedgerMonthFlow { AccountId = None; Month = "2061-07-15" } |> run |> expectError "Monat"

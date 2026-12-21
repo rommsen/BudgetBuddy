@@ -830,6 +830,23 @@ let ledgerApi : LedgerApi = {
     getLedgerAccountBalances = fun () -> Ledger.QueryHandlers.getLedgerAccountBalances ()
     getBankComparison = fun () -> Ledger.QueryHandlers.getBankComparison ()
 
+    // Depot-Ansicht (ledger-be7st, ADR 0117): Lesesicht je Wertpapierkonto und „Papier einordnen“. Die Prüfung an der
+    // Grenze (`Validation.validateSecurityClassification`, alle Fehler gesammelt) macht der Befehl vor der Sperre.
+    getDepotAccountView = fun accountId -> Ledger.QueryHandlers.getDepotAccountView liveBerlinZone.Value accountId
+    classifySecurity = fun input ->
+        async {
+            let choice =
+                match input.Choice with
+                | ClassifyAsWealth -> Ledger.Depot.KeepAsWealth
+                | ClassifyIntoNewAccount name -> Ledger.Depot.OpenBudgetAccount name
+            let request : Ledger.Depot.SecurityClassificationRequest =
+                { DepotId = Ledger.Depot.DepotId input.DepotId; Isin = input.Isin; Choice = choice }
+            match! Ledger.CommandHandlers.classifySecurity request with
+            | Ok outcome ->
+                return Ok { OpenedAccountId = outcome.OpenedAccount |> Option.map (fun a -> let (LedgerAccountId id) = a.Id in id) }
+            | Error errors -> return Error errors
+        }
+
     getLedgerMonthFlow = Ledger.QueryHandlers.getLedgerMonthFlow
 
     getEntryHistory = fun entryId -> Ledger.QueryHandlers.getEntryHistory entryId

@@ -360,27 +360,38 @@ let private liveValuations (valuations: RecordedValuation list) =
 let baseValuation (valuations: RecordedValuation list) : RecordedValuation option =
     liveValuations valuations |> List.filter (fun v -> v.Payload.Balancing = Full) |> List.tryLast
 
-/// **Kauf oder Verkauf nicht zugeordnet** (ADR 0117 Punkt 5): die Stückzahl je ISIN weicht von der Basis ab (ohne Basis
-/// zählt 0), und seit der Basis-Bewertung (Ereignisreihenfolge) wurde kein Übertrag in passender Richtung im Konto
-/// gesetzt: für mehr Stück einer hinein (Betrag über 0), für weniger einer hinaus (unter 0). Die eine Regel für die
-/// Bewertung und, mit ledger-qj7tk, den Hinweis an der Depot-Ansicht.
-let unassignedTrade
+/// Je ISIN die Stückdifferenz gegenüber der Basis (ohne Basis zählt 0), die nicht durch einen seit der Basis-Bewertung
+/// (Ereignisreihenfolge) gesetzten Übertrag in passender Richtung gedeckt ist: für mehr Stück einer hinein (Betrag über
+/// 0), für weniger einer hinaus (unter 0). Nach ISIN sortiert; leer, wenn alles zugeordnet ist.
+let unassignedQuantityChanges
     (baseline: RecordedValuation option)
     (transfers: AccountTransfer list)
     (current: Map<string, decimal>)
-    : bool =
+    : (string * decimal) list =
     let before = baseline |> Option.map (fun b -> valuationQuantities b.Payload) |> Option.defaultValue Map.empty
     let quantity isin (map: Map<string, decimal>) = map |> Map.tryFind isin |> Option.defaultValue 0m
     let isins = Set.union (before |> Map.keys |> Set.ofSeq) (current |> Map.keys |> Set.ofSeq)
-    let increased = isins |> Set.exists (fun isin -> quantity isin current > quantity isin before)
-    let decreased = isins |> Set.exists (fun isin -> quantity isin current < quantity isin before)
     let since =
         match baseline with
         | Some b -> transfers |> List.filter (fun t -> t.Position > b.Position)
         | None -> transfers
     let bought = since |> List.exists (fun t -> t.Amount.Amount > 0m)
     let sold = since |> List.exists (fun t -> t.Amount.Amount < 0m)
-    (increased && not bought) || (decreased && not sold)
+    isins
+    |> Set.toList
+    |> List.map (fun isin -> isin, quantity isin current - quantity isin before)
+    |> List.filter (fun (_, difference) -> (difference > 0m && not bought) || (difference < 0m && not sold))
+
+/// **Kauf oder Verkauf nicht zugeordnet** (ADR 0117 Punkt 5): die Stückzahl je ISIN weicht von der Basis ab (ohne Basis
+/// zählt 0), und seit der Basis-Bewertung (Ereignisreihenfolge) wurde kein Übertrag in passender Richtung im Konto
+/// gesetzt: für mehr Stück einer hinein (Betrag über 0), für weniger einer hinaus (unter 0). Die eine Regel für die
+/// Bewertung und den Befund der Depot-Ansicht (`unassignedTradeGap`, ledger-be7st).
+let unassignedTrade
+    (baseline: RecordedValuation option)
+    (transfers: AccountTransfer list)
+    (current: Map<string, decimal>)
+    : bool =
+    not (List.isEmpty (unassignedQuantityChanges baseline transfers current))
 
 /// Der Berliner Kalendermonat eines Zeitpunkts in UTC.
 let private monthOf (zone: TimeZoneInfo) (utc: DateTime) : int * int =
@@ -560,3 +571,239 @@ let accountHistory
             | Some (position, _) -> Some { Position = position; Amount = entry.Amount }
             | None -> None)
     valuations, transfers
+
+// ============================================
+// Depot-Ansicht (ledger-be7st, angezeigt erst mit ledger-qj7tk)
+// ============================================
+// Die Lesesicht eines Kontos des Depots aus dem jüngsten Depotbestand: Positionen mit Einstand und Gewinn/Verlust
+// (ADR 0117 Punkt 7, nur angezeigt, nie gebucht), Summen, Kurswert gegenüber dem Stand und im Budget-Konto der Befund
+// „Kauf oder Verkauf nicht zugeordnet“ mit Kauf-Kandidat. Rein; `QueryHandlers.getDepotAccountView` lädt.
+
+/// Der **Einstand** einer Position (ADR 0117 Punkt 7): Stück × Einstandskurs, bei Kurs in Prozent Nennwert ×
+/// Einstandskurs / 100, auf Cent. `None` ohne Einstandskurs.
+let positionCost (position: HoldingPosition) : Money option =
+    position.CostPrice
+    |> Option.map (fun costPrice ->
+        let amount =
+            match position.Price with
+            | Some (PriceInPercent _) -> position.Quantity * costPrice.Amount / 100m
+            | Some (PricePerUnit _)
+            | None -> position.Quantity * costPrice.Amount
+        { Amount = toCents amount; Currency = costPrice.Currency })
+
+/// Gewinn/Verlust absolut (Wert minus Einstand) und in Prozent vom Einstand; `None`, wenn Wert oder Einstand fehlen oder
+/// die Währungen abweichen, der Prozentwert auch bei Einstand 0.
+let private gainOf (value: Money option) (cost: Money option) : Money option * decimal option =
+    match value, cost with
+    | Some v, Some c when v.Currency = c.Currency ->
+        let gain = { Amount = v.Amount - c.Amount; Currency = v.Currency }
+        Some gain, (if c.Amount = 0m then None else Some (gain.Amount / c.Amount * 100m))
+    | _ -> None, None
+
+/// Die Positionen eines Kontos im Depotbestand, mit und ohne Marke „neu“: die seiner zugeordneten ISINs; im
+/// Auffangkonto dazu jede ISIN ohne Zuordnung (wie beim Bankstand, `depotAccountBalances`).
+let accountPositions (state: DepotState) (account: LedgerAccountId) (positions: HoldingPosition list) : HoldingPosition list =
+    let accountOf = state.Assignments |> List.map (fun a -> a.Isin, a.AccountId) |> Map.ofList
+    positions
+    |> List.filter (fun p -> (accountOf |> Map.tryFind p.Isin |> Option.defaultValue state.Depot.CatchAllAccountId) = account)
+
+/// Der Abstand, den ein Kauf-Kandidat höchstens zum erwarteten Betrag haben darf: 2 % (Entscheidung Roman 2026-12-21).
+let purchaseCandidateTolerance = 0.02m
+
+/// **Kauf-Kandidat** zu „Kauf oder Verkauf nicht zugeordnet“ (ledger-be7st): unter den Buchungen auf Konten im Budget
+/// (`budgetAccounts`) außer dem Depot-Konto selbst eine nicht gelöschte Buchung ohne Übertrag und ohne Split, mit
+/// Buchungsdatum ab dem Tag der Basis-Bewertung (ohne Basis jede), deren Betrag in Gegenrichtung zu `expected` liegt
+/// (ein Kauf, `expected` über 0, ist auf dem Budget-Konto eine Ausgabe) und höchstens 2 % von dessen Betrag abweicht.
+/// `expected` ist Stückdifferenz × aktueller Wert je Stück. Genau ein Treffer ist der Kandidat, sonst keiner.
+let purchaseCandidate
+    (depotAccount: LedgerAccountId)
+    (budgetAccounts: Set<LedgerAccountId>)
+    (baseline: RecordedValuation option)
+    (expected: decimal)
+    (entries: Entry list)
+    : Entry option =
+    let since = baseline |> Option.map (fun b -> b.Payload.Date.Date)
+    let fits (entry: Entry) =
+        entry.AccountId <> depotAccount
+        && budgetAccounts.Contains entry.AccountId
+        && entry.Removal.IsNone
+        && entry.TransferAccountId.IsNone
+        && entry.TransferEntryId.IsNone
+        && entry.Splits.IsEmpty
+        && (since |> Option.forall (fun day -> entry.Date.Date >= day))
+        && Math.Sign entry.Amount.Amount = -(Math.Sign expected)
+        && abs (abs entry.Amount.Amount - abs expected) <= purchaseCandidateTolerance * abs expected
+    if expected = 0m then None
+    else
+        match entries |> List.filter fits with
+        | [ single ] -> Some single
+        | _ -> None
+
+/// Ein nicht zugeordneter Kauf oder Verkauf eines Papiers im Budget-Konto: ISIN, Name, Stückdifferenz (über 0 mehr,
+/// unter 0 weniger Stück als bei der Basis), aktueller Wert je Stück (aus dem Positionswert, `None` ohne Position oder
+/// ohne Wert) und die Basis-Bewertung.
+type UnassignedTradeGap = {
+    Isin: string
+    SecurityName: string
+    QuantityDifference: decimal
+    UnitValue: decimal option
+    Baseline: RecordedValuation option
+}
+
+/// Der Befund „Kauf oder Verkauf nicht zugeordnet“ eines Kontos (dieselbe Regel wie die Bewertung,
+/// `unassignedQuantityChanges` über die gezählten Positionen): nur im Budget-Konto, außerhalb nie (ADR 0117 Nachtrag
+/// 2026-12-20 Punkt 5). Bei mehreren Papieren das erste nach ISIN.
+let unassignedTradeGap
+    (account: LedgerAccount)
+    (valuations: RecordedValuation list)
+    (transfers: AccountTransfer list)
+    (counted: HoldingPosition list)
+    : UnassignedTradeGap option =
+    match account.BudgetAxis with
+    | OutsideBudget -> None
+    | InBudget ->
+        let baseline = baseValuation valuations
+        match unassignedQuantityChanges baseline transfers (holdingQuantities counted) with
+        | [] -> None
+        | (isin, difference) :: _ ->
+            let rows = counted |> List.filter (fun p -> p.Isin = isin)
+            let quantity = rows |> List.sumBy (fun p -> p.Quantity)
+            let values = rows |> List.map (fun p -> p.Value)
+            let unitValue =
+                match rows, values |> List.choose id with
+                | [], _ -> None
+                | _, amounts when amounts.Length = values.Length && quantity <> 0m ->
+                    Some ((amounts |> List.sumBy (fun m -> m.Amount)) / quantity)
+                | _ -> None
+            let name =
+                match rows with
+                | first :: _ -> first.Name
+                | [] ->
+                    baseline
+                    |> Option.bind (fun b -> b.Payload.Positions |> List.tryFind (fun p -> p.Isin = isin))
+                    |> Option.map (fun p -> p.Name)
+                    |> Option.defaultValue isin
+            Some { Isin = isin; SecurityName = name; QuantityDifference = difference; UnitValue = unitValue; Baseline = baseline }
+
+/// Die Kursänderung seit der letzten Bewertung auf die Stückzahl der Basis (der Betrag, den eine Bewertung mit
+/// `PriceEffectOnly` buchen würde), auf Cent. `None` ohne Basis oder wenn eine gezählte Position keinen Wert trägt.
+let priceChangeSinceValuation (valuations: RecordedValuation list) (counted: HoldingPosition list) : Money option =
+    let values = counted |> List.map (fun p -> p.Value)
+    let amounts = values |> List.choose id
+    match baseValuation valuations, List.tryLast (liveValuations valuations) with
+    | Some baseline, Some last when amounts.Length = values.Length ->
+        let now = List.map2 toValuationPosition counted amounts
+        Some { Amount = toCents (priceEffect baseline last now); Currency = baseline.Payload.MarketValue.Currency }
+    | _ -> None
+
+/// Die Bank eines Depots, wie die Ansicht sie nennt.
+let depotBankName =
+    function
+    | IngBank -> "ING"
+
+/// Die letzten vier Ziffern der Depotnummer, nie die ganze Nummer: bei vier oder weniger Zeichen leer.
+let depotNumberEnd (depotNumber: string) : string =
+    if depotNumber.Length > 4 then depotNumber.Substring(depotNumber.Length - 4) else ""
+
+/// Was die Lesesicht der Depot-Ansicht braucht: Depot, Konto, jüngster Depotbestand (falls es einen gibt), Bewertungen
+/// und Überträge des Kontos, Kontostand und der Kauf-Kandidat, falls es genau einen gibt.
+type DepotAccountViewInput = {
+    State: DepotState
+    Account: LedgerAccount
+    Latest: DepotHoldingsObservation option
+    Valuations: RecordedValuation list
+    Transfers: AccountTransfer list
+    Balance: Money
+    Candidate: Entry option
+}
+
+let private toPriceView (price: HoldingPrice) : DepotPriceView =
+    match price with
+    | PricePerUnit money -> DepotPricePerUnit money
+    | PriceInPercent percent -> DepotPriceInPercent percent
+
+let private toTimeView (time: HoldingTime) : DepotTimeView =
+    match time with
+    | HeldAt at -> DepotTimeAt at
+    | HeldOn day -> DepotTimeOn (day.ToDateTime TimeOnly.MinValue)
+
+/// Die Lesesicht der Depot-Ansicht eines Kontos (ledger-be7st). Positionen aus dem jüngsten Depotbestand nach der
+/// heutigen Zuordnung (ein frisch eingeordnetes Papier steht sofort im neuen Konto). Summen: Wert über die Positionen
+/// mit Wert, Einstand über die mit Einstand, Gewinn/Verlust über die mit beidem. Kurswert, Kurszeitpunkt und
+/// Kursänderung zählen wie die Bewertung nur Papiere ohne Marke „neu“. Rein.
+let depotAccountView (zone: TimeZoneInfo) (input: DepotAccountViewInput) : DepotAccountView =
+    let (DepotId depotId) = input.State.Depot.Id
+    let (LedgerAccountId accountId) = input.Account.Id
+    let positions = input.Latest |> Option.map (fun o -> o.Positions) |> Option.defaultValue []
+    let shown = accountPositions input.State input.Account.Id positions
+    let counted = countedPositions input.State input.Account.Id positions
+    let newIsins =
+        input.State.Assignments |> List.filter (fun a -> a.Status = Unclassified) |> List.map (fun a -> a.Isin) |> Set.ofList
+    let currency = input.Balance.Currency
+    let rows =
+        shown
+        |> List.map (fun p ->
+            let cost = positionCost p
+            let gain, gainPercent = gainOf p.Value cost
+            ({ Isin = p.Isin
+               Wkn = p.Wkn
+               Name = p.Name
+               Quantity = p.Quantity
+               Price = p.Price |> Option.map toPriceView
+               PriceTime = p.PriceTime |> Option.map toTimeView
+               Value = p.Value
+               CostPrice = p.CostPrice
+               Cost = cost
+               Gain = gain
+               GainPercent = gainPercent
+               IsNew = newIsins.Contains p.Isin } : DepotPositionView))
+    let totalCost =
+        match rows |> List.choose (fun r -> r.Cost) with
+        | [] -> None
+        | costs -> Some (sumMoney currency costs)
+    let withGain = rows |> List.choose (fun r -> match r.Gain, r.Cost with | Some g, Some c -> Some (g, c) | _ -> None)
+    let totalGain, totalGainPercent =
+        match withGain with
+        | [] -> None, None
+        | pairs ->
+            let gain = sumMoney currency (pairs |> List.map fst)
+            let cost = pairs |> List.sumBy (fun (_, c) -> c.Amount)
+            Some gain, (if cost = 0m then None else Some (gain.Amount / cost * 100m))
+    let marketValue =
+        let values = counted |> List.map (fun p -> p.Value)
+        let amounts = values |> List.choose id
+        if amounts.Length <> values.Length || amounts |> List.exists (fun m -> m.Currency <> currency) then None
+        else Some (sumMoney currency amounts)
+    let valuedOn = liveValuations input.Valuations |> List.tryLast |> Option.map (fun v -> v.Payload.Date)
+    let unassigned =
+        unassignedTradeGap input.Account input.Valuations input.Transfers counted
+        |> Option.map (fun gap ->
+            ({ Isin = gap.Isin
+               SecurityName = gap.SecurityName
+               QuantityDifference = gap.QuantityDifference
+               BaseValuationDate = gap.Baseline |> Option.map (fun b -> b.Payload.Date)
+               Candidate =
+                 input.Candidate
+                 |> Option.map (fun entry ->
+                     let (EntryId entryId) = entry.Id
+                     let (LedgerAccountId candidateAccount) = entry.AccountId
+                     { EntryId = entryId; AccountId = candidateAccount }) } : DepotUnassignedTradeView))
+    { AccountId = accountId
+      DepotId = depotId
+      OnBudget = (input.Account.BudgetAxis = InBudget)
+      Positions = rows
+      TotalValue = sumMoney currency (rows |> List.choose (fun r -> r.Value))
+      TotalCost = totalCost
+      TotalGain = totalGain
+      TotalGainPercent = totalGainPercent
+      Balance = input.Balance
+      ValuedOn = valuedOn
+      MarketValue = marketValue
+      MarketValueOverBalance = marketValue |> Option.map (fun m -> { m with Amount = m.Amount - input.Balance.Amount })
+      PricedAt = input.Latest |> Option.map (fun o -> accountPricedAt zone o counted)
+      PriceChangeSinceValuation = priceChangeSinceValuation input.Valuations counted
+      Fetch =
+        { Bank = depotBankName input.State.Depot.Bank
+          DepotNumberEnd = depotNumberEnd input.State.Depot.DepotNumber
+          FetchedAt = input.Latest |> Option.map (fun o -> DateTime.SpecifyKind(o.ObservedAt, DateTimeKind.Utc)) }
+      UnassignedTrade = unassigned }

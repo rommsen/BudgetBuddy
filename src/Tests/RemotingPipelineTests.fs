@@ -144,6 +144,44 @@ let pipelineTests =
                 Expect.stringContains answer "Error" "fachlicher Fehler im Rumpf"
                 Expect.stringContains answer "mindestens eine Kategorie" "Grund der Grenze")
 
+        // ledger-be7st: Depot-Ansicht und „Papier einordnen“ laufen durch denselben Host. „Neues Konto“ legt das Konto an,
+        // die Lesesicht des neuen Kontos trägt danach seine Position und nur die letzten vier Ziffern der Depotnummer;
+        // eine Ablehnung kommt als Liste der Meldungen.
+        testCase "Papier einordnen und die Depot-Ansicht antworten über Api.webApp" <| fun () ->
+            withTestHost (fun client ->
+                let run work = Async.RunSynchronously work
+                let isin = "XX0000000010"
+                let depot =
+                    match Ledger.CommandHandlers.setUpDepot { Bank = Ledger.Depot.IngBank; DepotNumber = $"{Guid.NewGuid():N}"; Name = $"be7st-{Guid.NewGuid()}" } |> run with
+                    | Ok depot -> depot
+                    | Error errors -> failtest $"Depot nicht eingerichtet: {errors}"
+                let (Ledger.Depot.DepotId depotId) = depot.Id
+                let observation : Ledger.Depot.DepotHoldingsObservation =
+                    { DepotId = depot.Id; ObservedAt = DateTime(2026, 12, 18, 17, 0, 0, DateTimeKind.Utc); StatementTime = None; Total = None
+                      Positions =
+                        [ { Isin = isin; Wkn = Some "XX0001"; Name = "Papier erfunden"; Quantity = 3m
+                            Price = Some (Ledger.Depot.PricePerUnit { Amount = 10m; Currency = "EUR" }); PriceTime = None
+                            Value = Some { Amount = 30m; Currency = "EUR" }; CostPrice = Some { Amount = 9m; Currency = "EUR" } } ] }
+                match Ledger.CommandHandlers.recordDepotHoldings (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin") observation |> run with
+                | Ok _ -> ()
+                | Error message -> failtest message
+                let name = $"be7st-{Guid.NewGuid()} ETF"
+                let classify = $"[{{\"DepotId\":\"{depotId}\",\"Isin\":\"{isin}\",\"Choice\":{{\"ClassifyIntoNewAccount\":\"{name}\"}}}}]"
+                let status, answer = send client (HttpMethod.Post, "/api/LedgerApi/classifySecurity", Some classify)
+                Expect.equal status 200 $"Status, Antwort {answer}"
+                use parsed = JsonDocument.Parse answer
+                let opened = parsed.RootElement.GetProperty("Ok").GetProperty("OpenedAccountId").GetString()
+                let status, view = send client (HttpMethod.Post, "/api/LedgerApi/getDepotAccountView", Some $"[\"{opened}\"]")
+                Expect.equal status 200 $"Status, Antwort {view}"
+                Expect.stringContains view $"\"Isin\":\"{isin}\"" "Position im neuen Konto"
+                Expect.stringContains view $"\"DepotNumberEnd\":\"{depot.DepotNumber.Substring(depot.DepotNumber.Length - 4)}\"" "letzte vier Ziffern"
+                Expect.isFalse (view.Contains depot.DepotNumber) "nie die ganze Depotnummer"
+                let rejected = $"[{{\"DepotId\":\"{depotId}\",\"Isin\":\"XX0000000011\",\"Choice\":{{\"ClassifyIntoNewAccount\":\" \"}}}}]"
+                let status, answer = send client (HttpMethod.Post, "/api/LedgerApi/classifySecurity", Some rejected)
+                Expect.equal status 200 $"Status, Antwort {answer}"
+                Expect.stringContains answer Server.Validation.isinInvalidText "ISIN"
+                Expect.stringContains answer Server.Validation.securityAccountNameMissingText "Name")
+
         // budgeting-qm5x9, ADR 0084 Punkt 8: Ein alter Client schickt die Aufträge ohne `CommandId`. Fable.Remoting
         // liest das fehlende Optionsfeld als `None`, der Auftrag erreicht den Handler und endet an der
         // fehlenden Einrichtung, nicht beim Deserialisieren.

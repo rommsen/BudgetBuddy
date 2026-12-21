@@ -983,6 +983,62 @@ let getBankComparison () : Async<BankComparisonView list> =
         return bankComparisons "EUR" (accounts |> List.map (fun a -> a.Id)) bankBalances inputs
     }
 
+let depotAccountUnknownText = "Das Konto ist nicht bekannt."
+let accountWithoutDepotText = "Das Konto gehört zu keinem Depot."
+
+/// Die Lesesicht der **Depot-Ansicht** eines Wertpapierkontos (ledger-be7st, angezeigt erst mit ledger-qj7tk): der
+/// jüngste Depotbestand des Depots (`loadDepotSnapshots`), gefiltert nach der heutigen Zuordnung auf die ISINs des
+/// Kontos, Bewertungen, Überträge und Stand aus der Kontohistorie und bei einem nicht zugeordneten Kauf oder Verkauf
+/// der Kauf-Kandidat über alle Buchungen (`Ledger.Depot.purchaseCandidate`). Gerechnet in
+/// `Ledger.Depot.depotAccountView`. `zone` ist Europe/Berlin.
+let getDepotAccountView (zone: TimeZoneInfo) (accountId: Guid) : Async<Result<DepotAccountView, string>> =
+    async {
+        let! accounts = Ledger.Persistence.loadAccounts ()
+        match accounts |> List.tryFind (fun a -> a.Id = LedgerAccountId accountId) with
+        | None -> return Error depotAccountUnknownText
+        | Some account ->
+            let! depotId = Ledger.Persistence.loadDepotIdOfAccount account.Id
+            let! state =
+                match depotId with
+                | Some id -> Ledger.Persistence.loadDepotState id
+                | None -> async.Return None
+            match state with
+            | None -> return Error accountWithoutDepotText
+            | Some state ->
+                let! snapshots = Ledger.Persistence.loadDepotSnapshots state.Depot.Id
+                let latest = snapshots |> List.tryLast |> Option.map (fun s -> s.Observation)
+                let! entries, events = Ledger.Persistence.loadAccountHistory account.Id
+                let valuations, transfers = Ledger.Depot.accountHistory entries events
+                let positions = latest |> Option.map (fun o -> o.Positions) |> Option.defaultValue []
+                let counted = Ledger.Depot.countedPositions state account.Id positions
+                let! candidate =
+                    match Ledger.Depot.unassignedTradeGap account valuations transfers counted with
+                    | Some ({ UnitValue = Some unitValue } as gap) ->
+                        async {
+                            let! all = Ledger.Persistence.loadAllEntries ()
+                            let budgetAccounts =
+                                accounts |> List.filter (fun a -> a.BudgetAxis = InBudget) |> List.map (fun a -> a.Id) |> Set.ofList
+                            return
+                                Ledger.Depot.purchaseCandidate
+                                    account.Id budgetAccounts gap.Baseline (gap.QuantityDifference * unitValue) all
+                        }
+                    | _ -> async.Return None
+                let balance =
+                    entries |> List.filter (fun e -> e.Removal.IsNone) |> List.map (fun e -> e.Amount) |> sumMoney "EUR"
+                return
+                    Ok (
+                        Ledger.Depot.depotAccountView
+                            zone
+                            { State = state
+                              Account = account
+                              Latest = latest
+                              Valuations = valuations
+                              Transfers = transfers
+                              Balance = balance
+                              Candidate = candidate }
+                    )
+    }
+
 /// Die Kontenwahl der Einstellungen, Karte „Konten“ und ING-Kontenauswahl (ledger-a7k4t, ADR 0111 Punkt 11): die
 /// offenen gespiegelten Konten aus `ledger_accounts` in der Folge von YNABs Kontenliste (`ynab_position`, ohne Stelle
 /// dahinter nach Name), mit dem Stand aus dem Kassenbuch, ohne YNAB-Aufruf.

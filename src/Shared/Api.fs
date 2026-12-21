@@ -231,6 +231,18 @@ type LedgerApi = {
     /// Returns: accounts without a bank balance are missing.
     getBankComparison: unit -> Async<BankComparisonView list>
 
+    /// The depot view (Depot-Ansicht, ledger-be7st, ADR 0117) of one securities account: positions of the depot's
+    /// latest holdings filtered to the account's ISINs, totals, cost and gain, the last valuation, market value against
+    /// the balance, the fetch (last four digits of the depot number only) and, for an account in the budget, the finding
+    /// „Kauf oder Verkauf nicht zugeordnet“ with its purchase candidate. Purpose: the tab „Positionen“ (ledger-qj7tk).
+    /// Returns: Error for an unknown account or an account that belongs to no depot.
+    getDepotAccountView: Guid -> Async<Result<DepotAccountView, string>>
+
+    /// „Papier einordnen“ (ledger-zjh7n, ledger-be7st): a security with the mark „neu“ stays as wealth or gets its own
+    /// securities account in the budget, without a booking. Returns: the opened account, or every rejection as a
+    /// concrete message.
+    classifySecurity: SecurityClassificationInput -> Async<Result<SecurityClassifiedView, string list>>
+
     /// The month sums (Monatssummen, ledger-rd7gb) of one account or — `AccountId = None` — every account: inflows and
     /// outflows of one calendar month by booking date, gross per booking or split line, without transfers between own
     /// accounts and without deleted bookings. Independent of the list filters. Summed in F# (ADR 0017).

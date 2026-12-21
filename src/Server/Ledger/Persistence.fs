@@ -3944,6 +3944,22 @@ let loadDepotState (Ledger.Depot.DepotId depotId) : Async<Ledger.Depot.DepotStat
             return Some ({ Depot = rowToDepot depot; Assignments = rows |> Seq.map rowToSecurityAssignment |> Seq.toList } : Ledger.Depot.DepotState)
     }
 
+/// Das Depot, zu dem ein Konto gehört: als Auffangkonto oder als Konto eines zugeordneten Papiers. `None`, wenn das
+/// Konto zu keinem Depot gehört (ledger-be7st).
+let loadDepotIdOfAccount (LedgerAccountId accountId) : Async<Ledger.Depot.DepotId option> =
+    async {
+        use conn = Core.getConnection ()
+        let! ids =
+            conn.QueryAsync<string>(
+                """SELECT id FROM ledger_depots WHERE catch_all_account_id = @account_id
+                   UNION
+                   SELECT depot_id FROM ledger_depot_securities WHERE account_id = @account_id""",
+                {| account_id = accountId.ToString() |}
+            )
+            |> Async.AwaitTask
+        return ids |> Seq.tryHead |> Option.map (Guid.Parse >> Ledger.Depot.DepotId)
+    }
+
 /// Schreibt ein neues Depot und sein Auffangkonto in einer Transaktion.
 let saveDepotSetUp (depot: Ledger.Depot.Depot) (catchAllAccount: LedgerAccount) : Async<unit> =
     async {
@@ -4182,7 +4198,8 @@ let private rowToHoldingPosition (row: DepotPositionRow) : Ledger.Depot.HoldingP
       CostPrice = moneyFromColumns row.cost_price row.cost_currency }
 
 /// Alle Depotbestände eines Depots, ältester Tag zuerst, je Tag die Positionen in der Reihenfolge des Abrufs. Zwei
-/// Abfragen, unabhängig von der Zahl der Tage. Heute ruft ihn nur ein Test; die Depot-Ansicht kommt mit ledger-qj7tk.
+/// Abfragen, unabhängig von der Zahl der Tage. Aufrufer ist die Lesesicht der Depot-Ansicht
+/// (`QueryHandlers.getDepotAccountView`, ledger-be7st).
 let loadDepotSnapshots (Ledger.Depot.DepotId depotId) : Async<StoredDepotSnapshot list> =
     async {
         use conn = Core.getConnection ()
