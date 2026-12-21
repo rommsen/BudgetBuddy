@@ -2,7 +2,7 @@
 //
 // Wächter für `ledger-ybmqc`: das Kassenbuch öffnet im zuletzt gewählten Konto (auch nach
 // komplettem Neuladen, gemerkt je Gerät in localStorage), und am Handy (412x915) steht das
-// Auswahlfeld „Konto“ mit Saldo, das ein BottomSheet „Konto“ mit „Alle Konten“ und allen Konten
+// Auswahlfeld „Konto“ mit Saldo, das ein BottomSheet „Konto“ mit „Alle im Budget“ und allen Konten
 // öffnet (ledger-d9z3n). Gemessen am echten, per Vite gestarteten Fable-Client gegen gemockte
 // Ledger-Antworten.
 //
@@ -72,11 +72,11 @@ test("[flow:konto-wechseln] Handy: Feld zeigt Konto und Saldo, Sheet listet alle
   const sheet = page.locator(".bottom-sheet.active").getByTestId("ledger-account-sheet");
   await sheet.waitFor();
   const text = await sheet.innerText();
-  assert.ok(text.includes("Alle Konten"), "Alle Konten fehlt im Sheet");
+  assert.ok(text.includes("Alle im Budget"), "Alle im Budget fehlt im Sheet");
   for (const a of accountsFixture.Accounts) assert.ok(text.includes(a.Name), `${a.Name} fehlt im Sheet`);
   assert.ok(
-    text.indexOf("Alle Konten") < text.indexOf(accountsFixture.Accounts[0].Name),
-    "Alle Konten steht nicht zuoberst"
+    text.indexOf("Alle im Budget") < text.indexOf(accountsFixture.Accounts[0].Name),
+    "Alle im Budget steht nicht zuoberst"
   );
   assert.ok(/€/.test(text), "Salden stehen im Sheet");
   const chosen = sheet.locator('[aria-current="true"]');

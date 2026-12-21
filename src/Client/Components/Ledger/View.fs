@@ -157,30 +157,59 @@ type AccountCard = {
     Balance: CardBalance
 }
 
-/// Baut die Karten der Kontostände-Leiste (AC3 ledger-b1xwe): "Alle Konten" steht immer
-/// zuerst und trägt die Summe aller Konten, danach jedes Konto mit seinem eigenen Stand.
+/// Der Name der Gesamtsicht (ledger-qj7tk, Entscheidung Roman 2026-12-19): „Alle im Budget“, ihr Stand ist die Summe
+/// der Konten im Budget.
+let allInBudgetLabel = "Alle im Budget"
+
+/// Die Summe der Stände von `accounts` als Kartenstand: geladen, ausstehend oder nicht lesbar.
+let private cardsTotal (balances: RemoteData<LedgerAccountBalanceView list>) (accounts: LedgerAccountView list) : CardBalance =
+    match balances with
+    | Success loaded ->
+        let ids = accounts |> List.map (fun a -> a.Id) |> Set.ofList
+        BalanceShown (sumMoney "EUR" (loaded |> List.filter (fun b -> ids.Contains b.AccountId) |> List.map (fun b -> b.Balance)))
+    | Failure _ -> BalanceUnavailable
+    | NotAsked | Loading -> BalancePending
+
+/// Baut die Karten der Kontostände-Leiste (AC3 ledger-b1xwe): „Alle im Budget“ steht immer
+/// zuerst und trägt die Summe der Konten im Budget (ledger-qj7tk), danach jedes Konto mit seinem eigenen Stand.
 /// Die Karten stehen in jedem Ladezustand, weil sie auch der Kontofilter sind. Nur eine
 /// erfolgreiche Antwort liefert Beträge; ein Konto ohne Eintrag darin hat keine Buchungen
 /// und damit den Stand Null (ledger-vq2g8).
 let buildAccountCards (accounts: LedgerAccountView list) (balances: RemoteData<LedgerAccountBalanceView list>) : AccountCard list =
-    let balanceOf, total =
+    let balanceOf =
         match balances with
         | Success loaded ->
-            let ofAccount (accountId: Guid) =
+            fun (accountId: Guid) ->
                 loaded
                 |> List.tryFind (fun b -> b.AccountId = accountId)
                 |> Option.map (fun b -> b.Balance)
                 |> Option.defaultValue { Amount = 0m; Currency = "EUR" }
                 |> BalanceShown
-            ofAccount, BalanceShown (sumMoney "EUR" (loaded |> List.map (fun b -> b.Balance)))
-        | Failure _ -> (fun _ -> BalanceUnavailable), BalanceUnavailable
-        | NotAsked | Loading -> (fun _ -> BalancePending), BalancePending
+        | Failure _ -> fun _ -> BalanceUnavailable
+        | NotAsked | Loading -> fun _ -> BalancePending
 
     let accountCards =
         accounts
         |> List.map (fun a -> { Filter = OneAccount a.Id; Label = a.Name; Balance = balanceOf a.Id })
 
-    { Filter = AllAccounts; Label = "Alle Konten"; Balance = total } :: accountCards
+    let total = cardsTotal balances (accounts |> List.filter (fun a -> a.OnBudget))
+    { Filter = AllAccounts; Label = allInBudgetLabel; Balance = total } :: accountCards
+
+/// Die Karten in zwei Gruppen (ledger-qj7tk, Seitenleiste und Kontowahl am Handy): „Budget“ mit „Alle im Budget“ und
+/// den Konten im Budget, „Vermögen“ mit den Konten außerhalb des Budgets und ihrer Summe.
+type AccountGroups = {
+    Budget: AccountCard list
+    Wealth: AccountCard list
+    WealthTotal: CardBalance
+}
+
+let buildAccountGroups (accounts: LedgerAccountView list) (balances: RemoteData<LedgerAccountBalanceView list>) : AccountGroups =
+    let cards = buildAccountCards accounts balances
+    let outside = accounts |> List.filter (fun a -> not a.OnBudget)
+    let outsideIds = outside |> List.map (fun a -> OneAccount a.Id) |> Set.ofList
+    { Budget = cards |> List.filter (fun c -> not (outsideIds.Contains c.Filter))
+      Wealth = cards |> List.filter (fun c -> outsideIds.Contains c.Filter)
+      WealthTotal = cardsTotal balances outside }
 
 /// Die Zeile über der Kontostände-Leiste, wenn der Abruf scheiterte (ledger-vq2g8,
 /// Entscheidung Roman 2026-11-07, Variante A): Text, Beschriftung des Knopfs und die
@@ -3450,6 +3479,196 @@ let private bankComparisonView (extraClass: string) (display: BankComparisonDisp
     | BankMatches text -> Card.bankMatch "ledger-bank-match" text
     | BankDiffers (headline, rows) -> Card.bankDeviation "ledger-bank-deviation" extraClass headline rows
 
+// ============================================
+// Depot-Ansicht: Texte und Zahlen (ledger-qj7tk, ADR 0117 Punkt 7)
+// ============================================
+
+/// Ein Zeitpunkt der Bank als „18.12. 17:30“ (Kurszeit, Kurswert), nur der Tag als „18.12.“. Ohne „heute“ oder
+/// „gestern“: die Kurszeit steht in jeder Zeile gleich lesbar (Skizze). Rein.
+let depotTimeText (time: DepotTimeView) : string =
+    match time with
+    | DepotTimeAt at -> at.ToString("dd.MM. HH:mm", germanCulture ())
+    | DepotTimeOn day -> dayMonthText day
+
+/// Der letzte Werktag (Montag bis Freitag, ohne Feiertage) vor `today`. Rein.
+let lastWorkdayBefore (today: DateTime) : DateTime =
+    let rec back (day: DateTime) =
+        match day.DayOfWeek with
+        | DayOfWeek.Saturday
+        | DayOfWeek.Sunday -> back (day.AddDays -1.0)
+        | _ -> day
+    back (today.Date.AddDays -1.0)
+
+/// Ist ein Kurs älter als ein Handelstag? Ja, wenn der Berliner Tag der Kurszeit vor dem letzten Werktag vor heute
+/// liegt (`lastWorkdayBefore`): am Montag ist ein Kurs vom Freitag nicht alt, einer vom Donnerstag schon. Die Kurszeit
+/// steht schon in Berliner Ortszeit (`DepotTimeView`), `today` ist der Berliner Kalendertag. Rein.
+let priceStale (today: DateTime) (time: DepotTimeView) : bool =
+    let day =
+        match time with
+        | DepotTimeAt at -> at.Date
+        | DepotTimeOn on -> on.Date
+    day < lastWorkdayBefore today
+
+/// Eine Stückzahl deutsch: Tausenderpunkt, Komma, so viele Nachkommastellen wie nötig, höchstens sechs („152,318“,
+/// „40“, „1.250“). Rein, ohne Formatstring (Fable ignoriert die Kultur, siehe `Money.formatCount`).
+let quantityText (quantity: decimal) : string =
+    let scaled = roundHalfUp (abs quantity * 1000000m) |> int64
+    let whole = Money.formatCount (int (scaled / 1000000L))
+    let fraction = (string (scaled % 1000000L)).PadLeft(6, '0').TrimEnd('0')
+    let sign = if quantity < 0m && scaled > 0L then "-" else ""
+    if fraction = "" then $"{sign}{whole}" else $"{sign}{whole},{fraction}"
+
+/// Ein Kurs: je Stück als Betrag („98,46 €“), in Prozent vom Nennwert als „101,25 %“. Rein.
+let depotPriceText (price: DepotPriceView) : string =
+    match price with
+    | DepotPricePerUnit money -> Money.formatAmountText false true money.Amount money.Currency
+    | DepotPriceInPercent percent -> Money.formatAmountText false false percent "" + " %"
+
+/// „<Stück> × <Kurs>“, ohne Kurs nur die Stückzahl. Rein.
+let quantityTimesPriceText (position: DepotPositionView) : string =
+    match position.Price with
+    | Some price -> $"{quantityText position.Quantity} × {depotPriceText price}"
+    | None -> quantityText position.Quantity
+
+/// Ein Betrag ohne Vorzeichen („14.997,23 €“), ohne Betrag „–“. Rein.
+let depotMoneyText (money: Money option) : string =
+    match money with
+    | Some m -> Money.formatAmountText false true m.Amount m.Currency
+    | None -> "–"
+
+/// Gewinn oder Verlust mit Vorzeichen („+2.945,83 €“, „-192,00 €“, „0,00 €“), ohne Einstand „–“. Rein.
+let gainText (gain: Money option) : string =
+    match gain with
+    | Some m when roundHalfUp (m.Amount * 100m) = 0m -> Money.formatAmountText false true 0m m.Currency
+    | Some m -> Money.formatAmountText true true m.Amount m.Currency
+    | None -> "–"
+
+/// Prozent mit Vorzeichen und einer Nachkommastelle („+24,4 %“, „-29,4 %“, „0,0 %“), ohne Wert „–“. Rein.
+let gainPercentText (percent: decimal option) : string =
+    match percent with
+    | Some p ->
+        let tenths = roundHalfUp (abs p * 10m) |> int64
+        let sign = if tenths = 0L then "" elif p > 0m then "+" else "-"
+        $"{sign}{Money.formatCount (int (tenths / 10L))},{tenths % 10L}" + " %"
+    | None -> "–"
+
+/// Die Farbe von Gewinn oder Verlust: grün bei Plus, rot bei Minus, `text-secondary` bei 0 oder ohne Wert (Skizze).
+let gainColor (gain: Money option) : string =
+    match gain with
+    | Some m when roundHalfUp (m.Amount * 100m) > 0m -> Tokens.Colors.successSoft
+    | Some m when roundHalfUp (m.Amount * 100m) < 0m -> Tokens.Colors.error
+    | _ -> Tokens.Colors.textSecondary
+
+/// „1 Position“, „4 Positionen“. Rein.
+let positionCountText (count: int) : string =
+    if count = 1 then "1 Position" else $"{Money.formatCount count} Positionen"
+
+/// Was der Kopf eines Wertpapierkontos zum Abgleich mit der Bank zeigt (ledger-qj7tk): die Lücke zwischen Kurswert und
+/// Stand neutral (`Card.valuationGap`), oder bei einem nicht zugeordneten Kauf oder Verkauf die echte Abweichung
+/// (`Card.bankDeviation`): Kurswert minus Stand minus Kursänderung seit der Bewertung.
+type DepotGapDisplay =
+    | DepotGapNeutral of headline: string * rows: Card.ValuationGapRow list
+    | DepotGapDeviates of headline: string * rows: Card.BankComparisonRow list
+
+/// Der Monatsname der nächsten Bewertung: der Monat nach `today` („Januar“). Rein.
+let nextValuationMonth (today: DateTime) : string =
+    Shared.Budgeting.monthNameLabel (Client.BerlinDate.monthKey (DateTime(today.Year, today.Month, 1).AddMonths 1))
+
+/// Der Kopf eines Wertpapierkontos aus seiner Depot-Ansicht; ohne Kurswert nichts. Beträge wie im übrigen Kassenbuch,
+/// der Kurszeitpunkt als „18.12. 17:30“ (`depotTimeText`), der Tag der Bewertung als „01.12.“. Rein.
+let depotGapDisplay (today: DateTime) (view: DepotAccountView) : DepotGapDisplay option =
+    match view.MarketValue with
+    | None -> None
+    | Some market ->
+        let amount (signed: bool) (money: Money) = Money.formatAmountText signed true money.Amount money.Currency
+        let pricedAt =
+            view.PricedAt |> Option.map (fun at -> depotTimeText (DepotTimeAt (at.ToLocalTime())))
+        let balanceColor (money: Money) =
+            match Money.balanceTextColor false money.Amount with
+            | "" -> Tokens.Colors.textPrimary
+            | color -> color
+        let stand =
+            match view.ValuedOn with
+            | Some day -> $"Stand, bewertet am {dayMonthText day}"
+            | None -> "Stand, noch nicht bewertet"
+        let over =
+            view.MarketValueOverBalance
+            |> Option.defaultValue { Amount = market.Amount - view.Balance.Amount; Currency = market.Currency }
+        match view.UnassignedTrade with
+        | Some _ when view.OnBudget ->
+            let change = view.PriceChangeSinceValuation
+            let deviation =
+                { over with Amount = over.Amount - (change |> Option.map (fun c -> c.Amount) |> Option.defaultValue 0m) }
+            Some (
+                DepotGapDeviates (
+                    $"Weicht um {amount true deviation} von der Bank ab",
+                    [ ({ Label = (match pricedAt with Some at -> $"Bank, Kurswert {at}" | None -> "Bank, Kurswert")
+                         Value = amount false market
+                         ValueColor = balanceColor market } : Card.BankComparisonRow)
+                      ({ Label = stand; Value = amount false view.Balance; ValueColor = balanceColor view.Balance } : Card.BankComparisonRow)
+                      match change with
+                      | Some c ->
+                          ({ Label = "Davon Kursänderung, erwartet"; Value = amount true c; ValueColor = Tokens.Colors.textSecondary } : Card.BankComparisonRow)
+                      | None -> () ]
+                )
+            )
+        | _ ->
+            let third : Card.ValuationGapRow =
+                if view.OnBudget then
+                    { Label = "Mit der nächsten Bewertung nach „Zu verteilen“"
+                      Value = gainText (Some over)
+                      ValueColor = gainColor (Some over)
+                      Mono = true }
+                else
+                    { Label = "Nächste Bewertung, ohne Budget-Wirkung"
+                      Value = nextValuationMonth today
+                      ValueColor = Tokens.Colors.textSecondary
+                      Mono = false }
+            Some (
+                DepotGapNeutral (
+                    $"Kurswert heute {gainText (Some over)} gegenüber dem Stand",
+                    [ { Label = (match pricedAt with Some at -> $"Kurswert, {at}" | None -> "Kurswert")
+                        Value = amount false market
+                        ValueColor = balanceColor market
+                        Mono = true }
+                      { Label = stand; Value = amount false view.Balance; ValueColor = balanceColor view.Balance; Mono = true }
+                      third ]
+                )
+            )
+
+/// Der Satz des Hinweises „Kauf oder Verkauf nicht zugeordnet“ (ledger-qj7tk, Entscheidung Roman 2026-12-21). Mit
+/// Basis-Bewertung: „<Papier>: <n> Stück mehr als bei der Bewertung am <Datum>.“ (bei einem Verkauf „weniger“), dahinter
+/// mit Kauf-Kandidaten „Ordne die Buchung vom <Konto> als Übertrag zu, dann bewertet BB den vollen Kurswert.“, ohne
+/// „Setze den Kauf als Übertrag auf dieses Konto.“. Ohne Basis: „<Papier>: <n> Stück, noch nicht bewertet. Setze den
+/// Kauf als Übertrag auf dieses Konto, dann bewertet BB den vollen Kurswert.“ `accountName` nennt das Konto einer
+/// Buchung. Rein.
+let unassignedTradeText (accountName: Guid -> string option) (trade: DepotUnassignedTradeView) : string =
+    let count = quantityText (abs trade.QuantityDifference)
+    let what = if trade.QuantityDifference < 0m then "Verkauf" else "Kauf"
+    match trade.BaseValuationDate with
+    | None ->
+        $"{trade.SecurityName}: {count} Stück, noch nicht bewertet. Setze den {what} als Übertrag auf dieses Konto, dann bewertet BB den vollen Kurswert."
+    | Some day ->
+        let direction = if trade.QuantityDifference < 0m then "weniger" else "mehr"
+        // Der Tag endet mit einem Punkt („01.12.“), der zugleich den Satz schließt.
+        let head = $"{trade.SecurityName}: {count} Stück {direction} als bei der Bewertung am {dayMonthText day}"
+        match trade.Candidate |> Option.map (fun c -> accountName c.AccountId) with
+        | Some (Some name) -> $"{head} Ordne die Buchung vom {name} als Übertrag zu, dann bewertet BB den vollen Kurswert."
+        | Some None -> $"{head} Ordne die Buchung als Übertrag zu, dann bewertet BB den vollen Kurswert."
+        | None -> $"{head} Setze den {what} als Übertrag auf dieses Konto."
+
+/// „ · Bewertet am 01.12. · Abgerufen heute 07:19“ hinter Konto und Stand im Kopf am PC, bei einem Wertpapierkonto
+/// (ledger-qj7tk). Ohne Bewertung oder Abruf fehlt der jeweilige Teil; ohne beides `None`. Rein.
+let depotHeaderExtra (today: DateTime) (view: DepotAccountView) : string option =
+    let parts =
+        [ match view.ValuedOn with
+          | Some day -> $"Bewertet am {dayMonthText day}"
+          | None -> ()
+          match view.Fetch.FetchedAt with
+          | Some at -> $"Abgerufen {dayTimeText today at}"
+          | None -> () ]
+    if List.isEmpty parts then None else Some (" · " + String.Join(" · ", parts))
+
 /// Wo der Bankvergleich steht: am PC zwischen Kopfzeile und Tabs (Skizze Board B), am Handy unter dem Feld „Konto“
 /// (Skizze Board D).
 type private BankComparisonPlace =
@@ -3459,23 +3678,41 @@ type private BankComparisonPlace =
 /// Der Bankvergleich des gewählten Kontos an seinem Platz; ohne Vergleich nichts. Am PC links bündig mit mindestens
 /// 340 px, nur ab 1024 px; am Handy volle Breite, `-mt-1.5` rückt ihn auf 10 px an das Feld wie in der Skizze.
 let private bankComparisonSlot (today: DateTime) (model: Model) (place: BankComparisonPlace) : ReactElement =
-    match bankComparisonDisplay today model.BankComparison model.SelectedFilter with
-    | Some display ->
-        Html.div [
-            prop.className (
-                match place with
-                | BesideHeader -> "hidden lg:flex -mt-2 mb-3"
-                | UnderAccountField -> "-mt-1.5"
-            )
-            prop.children [
-                bankComparisonView
-                    (match place with
-                     | BesideHeader -> "min-w-[340px]"
-                     | UnderAccountField -> "w-full")
-                    display
+    let widthClass =
+        match place with
+        | BesideHeader -> "min-w-[340px]"
+        | UnderAccountField -> "w-full"
+    let wrapClass =
+        match place with
+        | BesideHeader -> "hidden lg:flex -mt-2 mb-3"
+        | UnderAccountField -> "-mt-1.5"
+    // Ein Wertpapierkonto zeigt statt des Bankvergleichs die Bewertungslücke oder die Abweichung abzüglich der
+    // Kursänderung (ledger-qj7tk), an derselben Stelle.
+    if Components.Ledger.State.selectedIsSecurities model then
+        match Components.Ledger.State.selectedDepotView model |> Option.bind (depotGapDisplay today) with
+        | Some (DepotGapNeutral (headline, rows)) ->
+            Html.div [ prop.className wrapClass; prop.children [ Card.valuationGap "ledger-valuation-gap" widthClass headline rows ] ]
+        | Some (DepotGapDeviates (headline, rows)) ->
+            Html.div [ prop.className wrapClass; prop.children [ Card.bankDeviation "ledger-bank-deviation" widthClass headline rows ] ]
+        | None -> Html.none
+    else
+        match bankComparisonDisplay today model.BankComparison model.SelectedFilter with
+        | Some display ->
+            Html.div [
+                prop.className (
+                    match place with
+                    | BesideHeader -> "hidden lg:flex -mt-2 mb-3"
+                    | UnderAccountField -> "-mt-1.5"
+                )
+                prop.children [
+                    bankComparisonView
+                        (match place with
+                         | BesideHeader -> "min-w-[340px]"
+                         | UnderAccountField -> "w-full")
+                        display
+                ]
             ]
-        ]
-    | None -> Html.none
+        | None -> Html.none
 
 // ============================================
 // Kassenbuch unter 1024 px: Kontowahl, Suche, Filter-Knopf, gesetzte Filter (ledger-d9z3n)
@@ -3517,24 +3754,42 @@ let private accountField
                   Title = "Konto"
                   Subtitle = None
                   Footer = None }
-                [ Html.div [
-                    prop.className $"flex flex-col overflow-hidden rounded-xl border {Tokens.Borders.subtle} {Tokens.Backgrounds.dark}"
-                    prop.custom ("data-testid", "ledger-account-sheet")
-                    prop.children [
-                        for card in cards ->
-                            let isActive = model.SelectedFilter = Some card.Filter
-                            React.KeyedFragment (
-                                card.Label,
-                                [ Money.accountChoiceRow
-                                      "ledger-account-choice"
-                                      card.Label
-                                      // Saldo in Primärtext auf jeder Zeile, negativ rot (Prototyp).
-                                      (cardBalanceElement true card.Balance)
-                                      isActive
-                                      (fun () -> dispatch (SelectFilter card.Filter)) ]
-                            )
+                (let groups = buildAccountGroups accounts balances
+                 let choices (testId: string option) (group: AccountCard list) =
+                    Html.div [
+                        prop.className $"flex flex-col overflow-hidden rounded-xl border {Tokens.Borders.subtle} {Tokens.Backgrounds.dark}"
+                        match testId with
+                        | Some id -> prop.custom ("data-testid", id)
+                        | None -> ()
+                        prop.children [
+                            for card in group ->
+                                let isActive = model.SelectedFilter = Some card.Filter
+                                React.KeyedFragment (
+                                    card.Label,
+                                    [ Money.accountChoiceRow
+                                          "ledger-account-choice"
+                                          card.Label
+                                          // Saldo in Primärtext auf jeder Zeile, negativ rot (Prototyp).
+                                          (cardBalanceElement true card.Balance)
+                                          isActive
+                                          (fun () -> dispatch (SelectFilter card.Filter)) ]
+                                )
+                        ]
                     ]
-                  ] ]
+                 // Getrennt wie die Seitenleiste (ledger-qj7tk): „Budget“, darunter „Vermögen“ mit den Konten außerhalb.
+                 match groups.Wealth with
+                 | [] -> [ choices (Some "ledger-account-sheet") groups.Budget ]
+                 | wealth ->
+                    [ Html.div [
+                          prop.custom ("data-testid", "ledger-account-sheet")
+                          prop.className "flex flex-col"
+                          prop.children [
+                              Html.div [ prop.className $"pb-2 {Tokens.ListRoles.groupHeader}"; prop.text "Budget" ]
+                              choices None groups.Budget
+                              Html.div [ prop.className $"pt-4 pb-2 {Tokens.ListRoles.groupHeader}"; prop.text "Vermögen" ]
+                              choices None wealth
+                          ]
+                      ] ])
         ]
 
 /// Die Werte der Zeilen im Filter-Sheet: Kategorie „alle“ oder die gewählten Namen, Zeitraum „alle“ oder kurz.
@@ -4018,7 +4273,42 @@ type PanelOverview = {
     Fetches: (string * string) list
     /// Der Text des Knopfs zu den Gelöschten; `None`: kein Knopf.
     DeletedToggle: string option
+    /// Bei einem Wertpapierkonto mit geladener Depot-Ansicht ihr Teil der Übersicht (ledger-qj7tk), sonst `None`.
+    Depot: DepotOverview option
 }
+
+/// Der Teil der Übersicht eines Wertpapierkontos (ledger-qj7tk, Skizze „Direkt-Depot“): die Budget-Achse im Kopf, der
+/// Tag der Bewertung, Einstand und Gewinn/Verlust als Kacheln, die offenen Punkte („nicht zugeordnet“ nur im Budget,
+/// je neues Papier eine Zeile) und der Abruf des Depots.
+and DepotOverview = {
+    /// „im Budget“ oder „außerhalb des Budgets“.
+    Scope: string
+    /// „Stand der Bewertung vom 01.12.“, ohne Bewertung „Noch nicht bewertet“.
+    ValuedNote: string
+    Cost: Money option
+    Gain: Money option
+    /// Satz und Kauf-Kandidat des Befunds „Kauf oder Verkauf nicht zugeordnet“.
+    Unassigned: (string * DepotPurchaseCandidateView option) option
+    NewPositions: DepotPositionView list
+    /// „ING, Depot ····4711“ und die Zeit des Abrufs, ohne Abruf `None`.
+    Fetch: (string * string) option
+}
+
+/// Der Teil der Übersicht eines Wertpapierkontos aus seiner Depot-Ansicht. `accountName` nennt das Konto des
+/// Kauf-Kandidaten im Satz. Rein.
+let depotOverview (today: DateTime) (accountName: Guid -> string option) (view: DepotAccountView) : DepotOverview =
+    { Scope = (if view.OnBudget then "im Budget" else "außerhalb des Budgets")
+      ValuedNote =
+        match view.ValuedOn with
+        | Some day -> $"Stand der Bewertung vom {dayMonthText day}"
+        | None -> "Noch nicht bewertet"
+      Cost = view.TotalCost
+      Gain = view.TotalGain
+      Unassigned = view.UnassignedTrade |> Option.map (fun t -> unassignedTradeText accountName t, t.Candidate)
+      NewPositions = view.Positions |> List.filter (fun p -> p.IsNew)
+      Fetch =
+        view.Fetch.FetchedAt
+        |> Option.map (fun at -> $"{view.Fetch.Bank}, Depot ····{view.Fetch.DepotNumberEnd}", dayTimeText today at) }
 
 /// Der Text des Knopfs zu den Gelöschten unten in der Übersicht: ausgeblendet „n gelöschte Buchungen zeigen“ (bei 1
 /// „1 gelöschte Buchung zeigen“, bei 0 kein Knopf), eingeblendet „n gelöschte Buchungen ausblenden“ (bei 0
@@ -4089,7 +4379,9 @@ let panelOverview
         |> List.tryFind (fun c -> Some c.Filter = model.SelectedFilter)
         |> Option.orElse (List.tryHead cards)
     let entriesLoaded = RemoteData.isSuccess model.Entries
-    let deviating = Components.Ledger.State.deviatingAccountIds model.BankComparison
+    let deviating =
+        Components.Ledger.State.deviatingAccountIds (Components.Ledger.State.securitiesAccountIds model.Accounts) model.BankComparison
+    let accountName (id: Guid) = accounts |> List.tryFind (fun a -> a.Id = id) |> Option.map (fun a -> a.Name)
     { Account = active |> Option.map (fun c -> c.Label) |> Option.defaultValue "Alle Konten"
       Balance = active |> Option.map (fun c -> c.Balance) |> Option.defaultValue BalancePending
       MonthName = Shared.Budgeting.monthNameLabel (Client.BerlinDate.monthKey today)
@@ -4106,7 +4398,8 @@ let panelOverview
         | Some (OneAccount _)
         | None -> []
       Fetches = fetchRows today model.SyncHistory
-      DeletedToggle = deletedToggleText model.DeletedCount model.IncludeDeleted }
+      DeletedToggle = deletedToggleText model.DeletedCount model.IncludeDeleted
+      Depot = Components.Ledger.State.selectedDepotView model |> Option.map (depotOverview today accountName) }
 
 /// Der Fehlertext an Stelle der Kacheln.
 let monthFlowFailedText = "Monatssummen konnten nicht geladen werden"
@@ -4119,22 +4412,46 @@ let private overviewPanelView (dispatch: Msg -> unit) (overview: PanelOverview) 
         | BalanceShown money -> Some (Detail.overviewBalance money.Amount money.Currency)
         | BalancePending -> Some (Detail.overviewBalancePlaceholder ())
         | BalanceUnavailable -> None
-    let tiles inflow outflow =
-        Detail.overviewTiles [
-            Detail.overviewTile "overview-inflow" $"Eingänge im {overview.MonthName}" inflow
-            Detail.overviewTile "overview-outflow" $"Ausgaben im {overview.MonthName}" outflow
-        ]
+    // Ein Wertpapierkonto (ledger-qj7tk): die Budget-Achse hinter dem Namen, der Tag der Bewertung statt des Satzes,
+    // Einstand und Gewinn/Verlust als zweite Reihe Kacheln, die offenen Punkte des Depots und sein Abruf.
+    let head, note =
+        match overview.Depot with
+        | Some depot -> $"{overview.Account} · {depot.Scope}", depot.ValuedNote
+        | None -> overview.Account, overviewNoSelectionText
+    let depotTiles (depot: DepotOverview) =
+        [ Detail.overviewTile
+              "overview-cost"
+              "Einstand"
+              (Detail.overviewTileText Tokens.Colors.textPrimary (depotMoneyText depot.Cost))
+          Detail.overviewTile
+              "overview-gain"
+              "Gewinn/Verlust"
+              (Detail.overviewTileText (gainColor depot.Gain) (gainText depot.Gain)) ]
+    let extraTiles = overview.Depot |> Option.map depotTiles |> Option.defaultValue []
     Detail.overviewPanel [
-        Detail.overviewHead overview.Account balance overviewNoSelectionText
+        Detail.overviewHead head balance note
         match overview.Flow with
         | FlowFailed ->
             ErrorDisplay.cardCompactWith "Erneut versuchen" monthFlowFailedText (Some (fun () -> dispatch (LoadMonthFlow (Client.BerlinDate.today ()))))
+            if not (List.isEmpty extraTiles) then Detail.overviewTiles extraTiles
         | FlowPending ->
-            tiles (Detail.overviewTilePlaceholder ()) (Detail.overviewTilePlaceholder ())
+            Detail.overviewTiles (
+                [ Detail.overviewTile "overview-inflow" $"Eingänge im {overview.MonthName}" (Detail.overviewTilePlaceholder ())
+                  Detail.overviewTile "overview-outflow" $"Ausgaben im {overview.MonthName}" (Detail.overviewTilePlaceholder ()) ]
+                @ extraTiles
+            )
         | FlowShown flow ->
-            tiles
-                (Detail.overviewTileAmount flow.Inflow.Amount flow.Inflow.Currency)
-                (Detail.overviewTileAmount flow.Outflow.Amount flow.Outflow.Currency)
+            Detail.overviewTiles (
+                [ Detail.overviewTile
+                      "overview-inflow"
+                      $"Eingänge im {overview.MonthName}"
+                      (Detail.overviewTileAmount flow.Inflow.Amount flow.Inflow.Currency)
+                  Detail.overviewTile
+                      "overview-outflow"
+                      $"Ausgaben im {overview.MonthName}"
+                      (Detail.overviewTileAmount flow.Outflow.Amount flow.Outflow.Currency) ]
+                @ extraTiles
+            )
         Detail.overviewSection "overview-needs-you" "Braucht dich" [
             Detail.overviewCheckRow "overview-needs-review" "Zu prüfen" overview.NeedsReview (fun () -> dispatch ShowOnlyNeedsReview)
             Detail.overviewCheckRow
@@ -4147,12 +4464,39 @@ let private overviewPanelView (dispatch: Msg -> unit) (overview: PanelOverview) 
                     prop.key (string id)
                     prop.children [ Detail.overviewAccountRow name (fun () -> dispatch (SelectFilter (OneAccount id))) ]
                 ]
+            match overview.Depot with
+            | Some depot ->
+                match depot.Unassigned with
+                | Some (sentence, candidate) ->
+                    // Mit Kauf-Kandidat springt die Zeile zur Buchung, sonst zum Hinweis im Tab „Positionen“.
+                    Detail.overviewWordRow
+                        "overview-unassigned-trade"
+                        "Kauf oder Verkauf"
+                        "nicht zugeordnet"
+                        (Some sentence)
+                        (fun () ->
+                            match candidate with
+                            | Some c -> dispatch (JumpToPurchaseCandidate c)
+                            | None -> dispatch ShowPositions)
+                | None -> ()
+                for position in depot.NewPositions do
+                    React.KeyedFragment (
+                        position.Isin,
+                        [ Detail.overviewWordRow "overview-new-position" position.Name "neu" None (fun () -> dispatch (PositionClicked position)) ]
+                    )
+                if depot.Unassigned.IsNone && List.isEmpty depot.NewPositions then
+                    Detail.overviewCheckRow "overview-depot-done" "Käufe und Verkäufe" (Detail.CheckDone "✓ zugeordnet") ignore
+            | None -> ()
         ]
-        if not (List.isEmpty overview.Fetches) then
-            Detail.overviewSection "overview-fetch" "Abruf" [
-                for bank, at in overview.Fetches do
-                    Html.div [ prop.key bank; prop.children [ Detail.overviewFetchRow bank at ] ]
-            ]
+        match overview.Depot |> Option.bind (fun d -> d.Fetch) with
+        | Some (label, at) ->
+            Detail.overviewSection "overview-fetch" "Abruf" [ Detail.overviewFetchRow label at ]
+        | None ->
+            if not (List.isEmpty overview.Fetches) then
+                Detail.overviewSection "overview-fetch" "Abruf" [
+                    for bank, at in overview.Fetches do
+                        Html.div [ prop.key bank; prop.children [ Detail.overviewFetchRow bank at ] ]
+                ]
         match overview.DeletedToggle with
         | Some text -> Button.quietMutedLink "overview-deleted-toggle" text (fun () -> dispatch ToggleIncludeDeleted)
         | None -> ()
@@ -5000,6 +5344,607 @@ let private FilterBarColumn
         ]
     ]
 
+// ============================================
+// Tab „Positionen“ (ledger-qj7tk, Skizze design/skizzen/ledger-qj7tk/)
+// ============================================
+
+/// Die Kurszeit einer Position; ist der Kurs älter als ein Handelstag (`priceStale`), mit „, alt“ in Gelb.
+let private priceTimeElement (today: DateTime) (position: DepotPositionView) : ReactElement =
+    match position.PriceTime with
+    | Some time when priceStale today time ->
+        Html.span [
+            prop.custom ("data-testid", "depot-price-stale")
+            prop.className Tokens.Colors.attention
+            prop.title "Kurs älter als ein Handelstag"
+            prop.text $"{depotTimeText time}, alt"
+        ]
+    | Some time -> Html.span [ prop.text (depotTimeText time) ]
+    | None -> Html.none
+
+/// Die Klassen einer Zelle der Positionen-Tabelle, links mit 20 px Einzug wie die ruhige Tabelle des Kassenbuchs.
+let private positionCellLeft = "pl-[20px] pr-[var(--table-cell-px,0.75rem)] py-[var(--table-cell-py,0.5rem)]"
+let private positionCellRight = "px-[var(--table-cell-px,0.75rem)] py-[var(--table-cell-py,0.5rem)] text-right"
+let private monoLine = $"{Tokens.Fonts.mono} tabular-nums whitespace-nowrap"
+
+/// Die Positionen als Tabelle ab 1280 px: „Position · WKN“, „Stück × Kurs · Zeit“, „Wert · Einstand“,
+/// „Gewinn/Verlust“, je Zeile zwei Zeilen (`Table.calmRowTwoLine`), im Fuß die Summe.
+let private positionsTable (today: DateTime) (dispatch: Msg -> unit) (selected: string option) (view: DepotAccountView) : ReactElement =
+    let head (text: string) (first: bool) =
+        Html.th [
+            prop.className (
+                $"{Tokens.ListRoles.columnHeader} bg-surface-elevated "
+                + (if first then "pl-[20px] pr-[var(--table-cell-px,0.75rem)] text-left" else "px-[var(--table-cell-px,0.75rem)] text-right")
+            )
+            prop.text text
+        ]
+    Html.table [
+        prop.custom ("data-testid", "depot-positions")
+        prop.className "hidden xl:table w-full [&_tr:hover]:bg-white/5 table-sticky-thead table-fixed rounded-xl border border-border-subtle bg-surface-card"
+        prop.children [
+            Html.colgroup [
+                Html.col []
+                Html.col [ prop.style [ style.width 176 ] ]
+                Html.col [ prop.style [ style.width 132 ] ]
+                Html.col [ prop.style [ style.width 132 ] ]
+            ]
+            Html.thead [
+                Html.tr [
+                    head "Position · WKN" true
+                    head "Stück × Kurs · Zeit" false
+                    head "Wert · Einstand" false
+                    head "Gewinn/Verlust" false
+                ]
+            ]
+            Html.tbody [
+                for position in view.Positions ->
+                    let color = gainColor position.Gain
+                    React.KeyedFragment (
+                        position.Isin,
+                        [ Table.calmRowTwoLine
+                              position.IsNew
+                              (selected = Some position.Isin)
+                              (fun () -> dispatch (PositionClicked position))
+                              [ prop.custom ("data-testid", "depot-position-row") ]
+                              [ Html.td [
+                                    prop.className positionCellLeft
+                                    prop.children [
+                                        Html.div [
+                                            prop.className "flex min-w-0 items-center gap-2"
+                                            prop.children [
+                                                Html.span [
+                                                    prop.className $"min-w-0 truncate {Tokens.FontSizes.sm} font-medium {Tokens.Colors.textPrimary}"
+                                                    prop.title position.Name
+                                                    prop.text position.Name
+                                                ]
+                                                if position.IsNew then Badge.warningSmallWithTestId "depot-position-new" "neu"
+                                            ]
+                                        ]
+                                        Html.div [
+                                            prop.className $"{Tokens.Fonts.mono} {Tokens.FontSizes.xs} {Tokens.Colors.textMuted}"
+                                            prop.text (position.Wkn |> Option.defaultValue position.Isin)
+                                        ]
+                                    ]
+                                ]
+                                Html.td [
+                                    prop.className positionCellRight
+                                    prop.children [
+                                        Html.div [
+                                            prop.className $"{monoLine} {Tokens.FontSizes.sm} {Tokens.Colors.textPrimary}"
+                                            prop.text (quantityTimesPriceText position)
+                                        ]
+                                        Html.div [
+                                            prop.className $"{monoLine} {Tokens.FontSizes.xs} {Tokens.Colors.textMuted}"
+                                            prop.children [ priceTimeElement today position ]
+                                        ]
+                                    ]
+                                ]
+                                Html.td [
+                                    prop.className positionCellRight
+                                    prop.children [
+                                        Html.div [
+                                            prop.className $"{monoLine} {Tokens.FontSizes.sm} font-medium {Tokens.Colors.textPrimary}"
+                                            prop.text (depotMoneyText position.Value)
+                                        ]
+                                        Html.div [
+                                            prop.className $"{monoLine} {Tokens.FontSizes.xs} {Tokens.Colors.textMuted}"
+                                            prop.text (depotMoneyText position.Cost)
+                                        ]
+                                    ]
+                                ]
+                                Html.td [
+                                    prop.className positionCellRight
+                                    prop.children [
+                                        Html.div [ prop.className $"{monoLine} {Tokens.FontSizes.sm} {color}"; prop.text (gainText position.Gain) ]
+                                        Html.div [
+                                            prop.className $"{monoLine} {Tokens.FontSizes.xs} {color}"
+                                            prop.text (gainPercentText position.GainPercent)
+                                        ]
+                                    ]
+                                ] ] ]
+                    )
+            ]
+            Html.tfoot [
+                Html.tr [
+                    prop.custom ("data-testid", "depot-positions-total")
+                    prop.className $"h-14 border-t {Tokens.Borders.default'}"
+                    prop.children [
+                        Html.td [
+                            prop.className $"pl-[20px] pr-[var(--table-cell-px,0.75rem)] {Tokens.FontSizes.sm} font-semibold {Tokens.Colors.textPrimary}"
+                            prop.children [
+                                Html.text "Summe "
+                                Html.span [
+                                    prop.className $"{Tokens.FontSizes.xs} font-normal {Tokens.Colors.textMuted}"
+                                    prop.text (positionCountText (List.length view.Positions))
+                                ]
+                            ]
+                        ]
+                        Html.td []
+                        Html.td [
+                            prop.className "px-[var(--table-cell-px,0.75rem)] text-right"
+                            prop.children [
+                                Html.div [
+                                    prop.className $"{monoLine} {Tokens.FontSizes.sm} font-semibold {Tokens.Colors.textPrimary}"
+                                    prop.text (depotMoneyText view.TotalValue)
+                                ]
+                                Html.div [
+                                    prop.className $"{monoLine} {Tokens.FontSizes.xs} {Tokens.Colors.textMuted}"
+                                    prop.text (depotMoneyText view.TotalCost)
+                                ]
+                            ]
+                        ]
+                        Html.td [
+                            prop.className "px-[var(--table-cell-px,0.75rem)] text-right"
+                            prop.children [
+                                Html.div [
+                                    prop.className $"{monoLine} {Tokens.FontSizes.sm} font-semibold {gainColor view.TotalGain}"
+                                    prop.text (gainText view.TotalGain)
+                                ]
+                                Html.div [
+                                    prop.className $"{monoLine} {Tokens.FontSizes.xs} {gainColor view.TotalGain}"
+                                    prop.text (gainPercentText view.TotalGainPercent)
+                                ]
+                            ]
+                        ]
+                    ]
+                ]
+            ]
+        ]
+    ]
+
+/// Die Positionen als Liste unter 1280 px (am Handy und am PC neben dem Panel): eine Karte, je Position die Zeile wie die
+/// Handy-Zeile des Kassenbuchs mit drei Zeilen, im Fuß die Summe auf `bg-surface-elevated`.
+let private positionsList (today: DateTime) (dispatch: Msg -> unit) (view: DepotAccountView) : ReactElement =
+    let line1 = Tokens.ListRoles.mobileLine1
+    Html.div [
+        prop.custom ("data-testid", "depot-positions-list")
+        prop.className $"xl:hidden rounded-xl border {Tokens.Borders.subtle} {Tokens.Backgrounds.dark} overflow-hidden"
+        prop.children [
+            for position in view.Positions do
+                let color = gainColor position.Gain
+                Html.button [
+                    prop.key position.Isin
+                    prop.type' "button"
+                    prop.custom ("data-testid", "depot-position-row")
+                    prop.className (entryRowClassName + (if position.IsNew then " " + Tokens.ListRoles.statusEdge else ""))
+                    prop.onClick (fun _ -> dispatch (PositionClicked position))
+                    prop.children [
+                        Html.div [
+                            prop.className line1
+                            prop.children [
+                                Html.span [
+                                    prop.className "flex min-w-0 items-center gap-2"
+                                    prop.children [
+                                        Html.span [
+                                            prop.className $"{Tokens.ListRoles.primary} truncate min-w-0"
+                                            prop.title position.Name
+                                            prop.text position.Name
+                                        ]
+                                        if position.IsNew then Badge.warningSmallWithTestId "depot-position-new" "neu"
+                                    ]
+                                ]
+                                Html.span [
+                                    prop.className $"shrink-0 {monoLine} {Tokens.ListRoles.primary}"
+                                    prop.text (depotMoneyText position.Value)
+                                ]
+                            ]
+                        ]
+                        Html.div [
+                            prop.className $"{line1} mt-0.5 {Tokens.FontSizes.xs}"
+                            prop.children [
+                                Html.span [
+                                    prop.className $"min-w-0 truncate {Tokens.Colors.textSecondary}"
+                                    prop.children [
+                                        Html.span [ prop.className Tokens.Fonts.mono; prop.text (quantityText position.Quantity) ]
+                                        match position.Price with
+                                        | Some price ->
+                                            Html.text " × "
+                                            Html.span [ prop.className Tokens.Fonts.mono; prop.text (depotPriceText price) ]
+                                        | None -> ()
+                                        match position.PriceTime with
+                                        | Some _ ->
+                                            Html.text " · "
+                                            priceTimeElement today position
+                                        | None -> ()
+                                    ]
+                                ]
+                                Html.span [ prop.className $"shrink-0 {monoLine} {color}"; prop.text (gainText position.Gain) ]
+                            ]
+                        ]
+                        Html.div [
+                            prop.className $"{line1} {Tokens.FontSizes.xs}"
+                            prop.children [
+                                Html.span [
+                                    prop.className $"min-w-0 truncate {Tokens.Colors.textMuted}"
+                                    prop.children [
+                                        match position.Wkn with
+                                        | Some wkn ->
+                                            Html.text "WKN "
+                                            Html.span [ prop.className Tokens.Fonts.mono; prop.text wkn ]
+                                        | None ->
+                                            Html.text "ISIN "
+                                            Html.span [ prop.className Tokens.Fonts.mono; prop.text position.Isin ]
+                                        Html.text " · Einstand "
+                                        Html.span [ prop.className Tokens.Fonts.mono; prop.text (depotMoneyText position.Cost) ]
+                                    ]
+                                ]
+                                Html.span [
+                                    prop.className $"shrink-0 {monoLine} {color}"
+                                    prop.text (gainPercentText position.GainPercent)
+                                ]
+                            ]
+                        ]
+                    ]
+                ]
+            Html.div [
+                prop.custom ("data-testid", "depot-positions-total")
+                prop.className $"{Tokens.ListRoles.mobileRowPadding} bg-surface-elevated"
+                prop.children [
+                    Html.div [
+                        prop.className line1
+                        prop.children [
+                            Html.span [ prop.className $"{Tokens.ListRoles.primarySize} font-semibold {Tokens.Colors.textPrimary}"; prop.text "Summe" ]
+                            Html.span [
+                                prop.className $"{monoLine} {Tokens.ListRoles.primarySize} font-semibold {Tokens.Colors.textPrimary}"
+                                prop.text (depotMoneyText view.TotalValue)
+                            ]
+                        ]
+                    ]
+                    Html.div [
+                        prop.className $"{line1} mt-0.5 {Tokens.FontSizes.xs}"
+                        prop.children [
+                            Html.span [
+                                prop.className Tokens.Colors.textMuted
+                                prop.children [
+                                    Html.text "Einstand "
+                                    Html.span [ prop.className Tokens.Fonts.mono; prop.text (depotMoneyText view.TotalCost) ]
+                                ]
+                            ]
+                            Html.span [
+                                prop.className $"{monoLine} {gainColor view.TotalGain}"
+                                prop.text $"{gainText view.TotalGain} · {gainPercentText view.TotalGainPercent}"
+                            ]
+                        ]
+                    ]
+                ]
+            ]
+        ]
+    ]
+
+/// „Budget-Geld“ oder „Vermögen, außerhalb des Budgets“: die Zeile „Konto“ im Detail einer Position. Rein.
+let positionAccountScope (onBudget: bool) : string =
+    if onBudget then "Budget-Geld" else "Vermögen, außerhalb des Budgets"
+
+/// „<Betrag> je Stück“ unter dem Einstand, ohne Einstandskurs nichts. Rein.
+let costPerUnitText (position: DepotPositionView) : string option =
+    match position.CostPrice, position.Price with
+    | Some cost, Some (DepotPriceInPercent _) -> Some (Money.formatAmountText false false cost.Amount "" + " %")
+    | Some cost, _ -> Some $"{Money.formatAmountText false true cost.Amount cost.Currency} je Stück"
+    | None, _ -> None
+
+/// Die Feldzeilen im Detail einer Position, im Panel wie im Sheet, ohne Knöpfe (Entscheidung Roman 2026-12-20).
+let private positionFields (today: DateTime) (accountName: string) (onBudget: bool) (position: DepotPositionView) : ReactElement list =
+    let mono (extra: string) (text: string) =
+        Html.span [ prop.className ($"{Tokens.Fonts.mono} tabular-nums {Tokens.FontSizes.sm} " + extra); prop.text text ]
+    let small (mono': bool) (extra: string) (child: ReactElement) =
+        Html.span [
+            prop.className ((if mono' then $"{Tokens.Fonts.mono} tabular-nums " else "") + $"{Tokens.FontSizes.xs} " + extra)
+            prop.children [ child ]
+        ]
+    let color = gainColor position.Gain
+    [ Detail.fieldRow "position-field-quantity" "Stück" (mono Tokens.Colors.textPrimary (quantityText position.Quantity)) None
+      Detail.fieldRowStacked
+          "position-field-price"
+          "Kurs"
+          (mono Tokens.Colors.textPrimary (position.Price |> Option.map depotPriceText |> Option.defaultValue "–"))
+          (small false Tokens.Colors.textMuted (priceTimeElement today position))
+      Detail.fieldRow "position-field-value" "Wert" (mono $"font-semibold {Tokens.Colors.textPrimary}" (depotMoneyText position.Value)) None
+      Detail.fieldRowStacked
+          "position-field-cost"
+          "Einstand"
+          (mono Tokens.Colors.textPrimary (depotMoneyText position.Cost))
+          (small true Tokens.Colors.textMuted (Html.text (costPerUnitText position |> Option.defaultValue "")))
+      Detail.fieldRowStacked
+          "position-field-gain"
+          "Gewinn/Verlust"
+          (mono color (gainText position.Gain))
+          (small true color (Html.text (gainPercentText position.GainPercent)))
+      Detail.fieldRowStacked
+          "position-field-account"
+          "Konto"
+          (Html.span [ prop.className $"{Tokens.FontSizes.sm} {Tokens.Colors.textPrimary}"; prop.text accountName ])
+          (small false Tokens.Colors.textMuted (Html.text (positionAccountScope onBudget))) ]
+
+/// „WKN <wkn> · ISIN <isin>“ unter dem Namen einer Position. Rein.
+let positionSubtitle (position: DepotPositionView) : string =
+    match position.Wkn with
+    | Some wkn -> $"WKN {wkn} · ISIN {position.Isin}"
+    | None -> $"ISIN {position.Isin}"
+
+/// Das Detail einer Position im Panel ab 1024 px: „‹ Übersicht“ und Schließen, der Name mit WKN und ISIN, die Felder.
+let private positionPanel (today: DateTime) (dispatch: Msg -> unit) (accountName: string) (onBudget: bool) (position: DepotPositionView) : ReactElement =
+    Detail.panel "Position" [
+        Html.div [
+            prop.custom ("data-testid", "ledger-panel-position")
+            prop.className "flex min-h-0 flex-1 flex-col overflow-y-auto"
+            prop.children [
+                Detail.backRow "Übersicht" "Panel schließen" (fun () -> dispatch ClosePosition)
+                Html.div [
+                    prop.className "flex items-start justify-between gap-3 px-4 pt-3.5 pb-2"
+                    prop.children [
+                        Html.div [
+                            prop.className "min-w-0"
+                            prop.children [
+                                Html.h2 [
+                                    prop.custom ("data-testid", "detail-title")
+                                    prop.className $"break-words {Tokens.FontSizes.lg} font-semibold {Tokens.Colors.textPrimary}"
+                                    prop.text position.Name
+                                ]
+                                Html.p [
+                                    prop.custom ("data-testid", "detail-subtitle")
+                                    prop.className $"mt-0.5 {Tokens.FontSizes.xs} {Tokens.Colors.textMuted}"
+                                    prop.children [
+                                        match position.Wkn with
+                                        | Some wkn ->
+                                            Html.text "WKN "
+                                            Html.span [ prop.className Tokens.Fonts.mono; prop.text wkn ]
+                                            Html.text " · "
+                                        | None -> ()
+                                        Html.text "ISIN "
+                                        Html.span [ prop.className Tokens.Fonts.mono; prop.text position.Isin ]
+                                    ]
+                                ]
+                            ]
+                        ]
+                    ]
+                ]
+                yield! positionFields today accountName onBudget position
+            ]
+        ]
+    ]
+
+/// Das Detail einer Position am Handy als Sheet: Name und „WKN · ISIN“ im Kopf, dieselben Felder, ohne Knöpfe.
+let private positionSheet (today: DateTime) (dispatch: Msg -> unit) (accountName: string) (onBudget: bool) (position: DepotPositionView option) : ReactElement =
+    BottomSheet.viewBelowLg
+        "position-sheet"
+        { IsOpen = position.IsSome
+          OnClose = (fun () -> dispatch ClosePosition)
+          Title = position |> Option.map (fun p -> p.Name) |> Option.defaultValue ""
+          Subtitle = position |> Option.map positionSubtitle
+          Footer = None }
+        (match position with
+         | Some p -> positionFields today accountName onBudget p
+         | None -> [])
+
+/// Der Inhalt von „Neues Papier im Depot“, im Dialog wie im Sheet: Zeilen „WKN“, „Stück × Kurs, <Kurszeit>“, „Wert“,
+/// der Abschnitt „Was passiert“ mit beiden Folgen und das Feld „Name des Kontos“, darunter eine Ablehnung.
+let private classifyBody (dispatch: Msg -> unit) (accountName: string) (draft: ClassifyDraft) (position: DepotPositionView) : ReactElement list =
+    let row (label: string) (mono': bool) (value: string) =
+        Html.div [
+            prop.className $"flex items-baseline justify-between gap-3 {Tokens.FontSizes.xs} {Tokens.Colors.textMuted}"
+            prop.children [
+                Html.dt [ prop.className "min-w-0"; prop.text label ]
+                Html.dd [
+                    prop.className ($"{Tokens.Fonts.mono} " + (if mono' then "tabular-nums " else "") + $"whitespace-nowrap {Tokens.Colors.textPrimary}")
+                    prop.text value
+                ]
+            ]
+        ]
+    let consequence (testId: string) (title: string) (text: string) (extra: string) (children: ReactElement list) =
+        Html.div [
+            prop.custom ("data-testid", testId)
+            prop.className ("flex flex-col gap-0.5 py-2" + extra)
+            prop.children [
+                Html.span [ prop.className $"{Tokens.FontSizes.sm} {Tokens.Colors.textPrimary}"; prop.text title ]
+                Html.span [ prop.className $"{Tokens.FontSizes.xs} {Tokens.Colors.textSecondary}"; prop.text text ]
+                yield! children
+            ]
+        ]
+    let fieldId = "depot-new-account-name"
+    [ Html.dl [
+          prop.className "flex flex-col gap-[3px] pb-4"
+          prop.children [
+              row "WKN" false (position.Wkn |> Option.defaultValue position.Isin)
+              row
+                  (match position.PriceTime with
+                   | Some time -> $"Stück × Kurs, {depotTimeText time}"
+                   | None -> "Stück × Kurs")
+                  true
+                  (quantityTimesPriceText position)
+              row "Wert" true (depotMoneyText position.Value)
+          ]
+      ]
+      Html.div [ prop.className $"pb-2 {Tokens.ListRoles.groupHeader}"; prop.text "Was passiert" ]
+      consequence
+          "depot-assign-consequence-outside"
+          "Vermögen"
+          $"Bleibt im {accountName}, außerhalb des Budgets. Im Budget ändert sich nichts."
+          $" border-b {Tokens.Borders.subtle}"
+          []
+      consequence
+          "depot-assign-consequence-budget"
+          "Neues Budget-Konto"
+          "BB legt für das Papier ein eigenes Konto im Budget an, wie ein Tagesgeld, ohne Buchung. Den Kauf setzt du danach als Übertrag auf dieses Konto."
+          ""
+          [ Html.div [
+                prop.className "pt-2"
+                prop.children [
+                    Input.groupForSmallLabel
+                        fieldId
+                        "Name des Kontos"
+                        None
+                        (Input.text
+                            { Input.textInputDefaults with
+                                Value = draft.AccountName
+                                OnChange = (fun name -> dispatch (SetClassifyAccountName name))
+                                Id = Some fieldId
+                                TestId = Some fieldId
+                                EnterKeyHint = Some "done"
+                                ClassName = Some "w-full" })
+                ]
+            ] ]
+      if not (List.isEmpty draft.Errors) then
+          Html.div [
+              prop.custom ("data-testid", "depot-classify-error")
+              prop.role "alert"
+              prop.className $"pt-2 {Tokens.FontSizes.xs} {Tokens.Colors.error}"
+              prop.children [ for reason in draft.Errors -> Html.p [ prop.key reason; prop.text reason ] ]
+          ] ]
+
+/// Die zwei gleich gewichteten Knöpfe von „Neues Papier im Depot“: „Vermögen“ und „Neues Budget-Konto“.
+let private classifyButtons (dispatch: Msg -> unit) (draft: ClassifyDraft) : ReactElement list =
+    let button (testId: string) (text: string) (choice: SecurityClassificationChoice) =
+        Button.view {
+            Button.defaultProps with
+                Text = text
+                Variant = Button.Outline
+                TestId = Some testId
+                IsBusy = draft.Sending
+                OnClick = fun () -> dispatch (ClassifySecurity choice)
+        }
+    [ button "depot-assign-outside" "Vermögen" ClassifyAsWealth
+      button "depot-assign-budget" "Neues Budget-Konto" (ClassifyIntoNewAccount draft.AccountName) ]
+
+/// „Neues Papier im Depot“ (ledger-qj7tk): ab 1024 px als Dialog (`Modal.view`, `max-w-md`), darunter als Sheet. Titel
+/// und Frage „Ist <Papier> Budget-Geld oder Vermögen?“. Die Ablehnung von „Papier einordnen“ steht im Inhalt, der Dialog
+/// bleibt offen; nach Erfolg schließt er.
+let private classifyDialog (dispatch: Msg -> unit) (accountName: string) (draft: ClassifyDraft option) (view: DepotAccountView) : ReactElement =
+    let position = draft |> Option.bind (fun d -> view.Positions |> List.tryFind (fun p -> p.Isin = d.Isin))
+    let question (p: DepotPositionView) = $"Ist {p.Name} Budget-Geld oder Vermögen?"
+    // Beide Formen stehen da: der Dialog ab 1024 px (`hidden lg:block`), das Sheet darunter (`lg:hidden`).
+    React.Fragment [
+        match draft, position with
+        | Some d, Some p ->
+            Modal.view
+                { Modal.defaultProps with
+                    IsOpen = true
+                    OnClose = (fun () -> dispatch CloseClassify)
+                    Size = Modal.Medium
+                    Title = Some "Neues Papier im Depot"
+                    Subtitle = Some (question p)
+                    TestId = Some "depot-move-dialog"
+                    ShownFrom = Some "hidden lg:block" }
+                [ Modal.body (classifyBody dispatch accountName d p)
+                  Modal.footer (classifyButtons dispatch d) ]
+        | _ -> ()
+        BottomSheet.viewBelowLg
+            "depot-move-sheet"
+            { IsOpen = position.IsSome
+              OnClose = (fun () -> dispatch CloseClassify)
+              Title = "Neues Papier im Depot"
+              Subtitle = position |> Option.map question
+              Footer =
+                match draft, position with
+                | Some d, Some _ -> Some [ Html.div [ prop.className "flex w-full flex-col gap-2.5"; prop.children (classifyButtons dispatch d) ] ]
+                | _ -> None }
+            (match draft, position with
+             | Some d, Some p -> classifyBody dispatch accountName d p
+             | _ -> [])
+    ]
+
+/// Der Hinweis „Kauf oder Verkauf nicht zugeordnet“ über den Positionen, nur bei einem Konto im Budget. „Zur Buchung ›“
+/// nur mit Kauf-Kandidat.
+let private unassignedTradeHint (dispatch: Msg -> unit) (accounts: LedgerAccountView list) (view: DepotAccountView) : ReactElement =
+    match view.UnassignedTrade with
+    | Some trade when view.OnBudget ->
+        let accountName (id: Guid) = accounts |> List.tryFind (fun a -> a.Id = id) |> Option.map (fun a -> a.Name)
+        Card.unassignedTrade
+            "depot-unassigned-trade"
+            "Kauf oder Verkauf nicht zugeordnet"
+            (unassignedTradeText accountName trade)
+            (trade.Candidate
+             |> Option.map (fun candidate ->
+                 Button.quietAccentText "depot-unassigned-trade-jump" "Zur Buchung ›" (fun () -> dispatch (JumpToPurchaseCandidate candidate))))
+    | _ -> Html.none
+
+/// Der Tab „Positionen“ eines Wertpapierkontos: links (am Handy oben) Feld „Konto“ und Lücke, der Hinweis, die
+/// Positionen als Tabelle ab 1280 px oder als Liste; ab 1024 px rechts das Panel mit der Übersicht oder dem Detail der
+/// gewählten Position, darunter das Detail als Sheet; dazu „Neues Papier im Depot“.
+let private positionsColumn
+    (today: DateTime)
+    (dispatch: Msg -> unit)
+    (model: Model)
+    (accounts: LedgerAccountView list)
+    (balances: RemoteData<LedgerAccountBalanceView list>)
+    : ReactElement =
+    let accountId = match model.SelectedFilter with Some (OneAccount id) -> Some id | _ -> None
+    let accountName =
+        accountId
+        |> Option.bind (fun id -> accounts |> List.tryFind (fun a -> a.Id = id))
+        |> Option.map (fun a -> a.Name)
+        |> Option.defaultValue ""
+    let depot = accountId |> Option.bind (fun id -> model.DepotViews.TryFind id)
+    let selected =
+        match depot, model.SelectedPosition with
+        | Some (Success view), Some isin -> view.Positions |> List.tryFind (fun p -> p.Isin = isin && not p.IsNew)
+        | _ -> None
+    let onBudget = match depot with Some (Success view) -> view.OnBudget | _ -> false
+    // Wie die Skizze stehen Panel (ab 1024 px) und Feld „Konto“ samt Lücke (darunter) in jeder Breite im DOM, die
+    // Breakpoint-Klassen blenden sie aus.
+    Html.div [
+        prop.className "flex-1 min-w-0 relative"
+        prop.children [
+            Html.div [
+                prop.className "hidden lg:block"
+                prop.children [
+                    match selected with
+                    | Some position -> positionPanel today dispatch accountName onBudget position
+                    | None -> overviewPanelView dispatch (panelOverview today accounts balances model)
+                ]
+            ]
+            positionSheet today dispatch accountName onBudget selected
+            match depot with
+            | Some (Success view) -> classifyDialog dispatch accountName model.Classify view
+            | _ -> ()
+            Html.div [
+                prop.className "lg:pr-[calc(var(--panel-w)+4px)] lg:min-h-[calc(100vh-7rem)]"
+                prop.children [
+                    Primitives.Stack.md [
+                        Html.div [
+                            prop.className "lg:hidden flex flex-col gap-4"
+                            prop.children [
+                                accountField dispatch model accounts balances
+                                bankComparisonSlot today model UnderAccountField
+                            ]
+                        ]
+                        match depot with
+                        | Some (Success view) ->
+                            unassignedTradeHint dispatch accounts view
+                            if List.isEmpty view.Positions then
+                                Card.emptyStateCompact "Keine Positionen" "Im letzten Depotbestand steht kein Papier für dieses Konto."
+                            else
+                                positionsTable today dispatch model.SelectedPosition view
+                                positionsList today dispatch view
+                        | Some (Failure message) ->
+                            ErrorDisplay.cardWithTitle "Positionen konnten nicht geladen werden" message (Some (fun () -> dispatch LoadDepotViews))
+                        | Some Loading
+                        | Some NotAsked
+                        | None -> Loading.centered "Positionen werden geladen…"
+                    ]
+                ]
+            ]
+        ]
+    ]
+
 /// Der Tab „Regeln“ (categorization-n3sxw): Untertitel, Knöpfe im Kopf und Inhalt kommen vom Regel-Tab, der Root
 /// reicht sie herein (das Kassenbuch kennt den Regel-Baustein nicht).
 type RulesTabParts = {
@@ -5084,7 +6029,7 @@ let ledgerHeaderLine
 
 /// Die Zeile als Element: am PC „Konto · Saldo“ mit dem Saldo in Mono, unter 1024 px `handy` („Abgerufen …“,
 /// ledger-rd7gb; Konto und Saldo stehen dort im Auswahlfeld „Konto“).
-let private ledgerHeaderLineView (line: LedgerHeaderLine) (handy: string option) : ReactElement =
+let private ledgerHeaderLineView (line: LedgerHeaderLine) (extra: string option) (handy: string option) : ReactElement =
     Html.span [
         prop.custom ("data-testid", "ledger-header-line")
         prop.children [
@@ -5096,6 +6041,10 @@ let private ledgerHeaderLineView (line: LedgerHeaderLine) (handy: string option)
                     | Some money ->
                         Html.span [ prop.text " · " ]
                         Money.balanceInline "ledger-header-balance" false "" money.Amount money.Currency
+                    | None -> ()
+                    // Bei einem Wertpapierkonto „ · Bewertet am … · Abgerufen …“ (ledger-qj7tk, `depotHeaderExtra`).
+                    match extra with
+                    | Some text -> Html.span [ prop.text text ]
                     | None -> ()
                 ]
             ]
@@ -5121,19 +6070,37 @@ let private BookingsScrollRestore (scroll: float option) (dispatch: Msg -> unit)
         | None -> ())
     Html.none
 
-let private tabsBar (tabs: LedgerTabs) (dispatch: Msg -> unit) =
-    let onBookings = match tabs.Active with BookingsTab -> true | RulesTab _ -> false
+/// Die Tabs „Buchungen“, „Positionen“ (nur bei einem Wertpapierkonto, ledger-qj7tk) und „Regeln“. „Positionen“ ist kein
+/// eigener Ort: der Tab steht auf der Route des Kassenbuchs, das Modell merkt ihn (`PositionsShown`).
+let private tabsBar (tabs: LedgerTabs) (model: Model) (dispatch: Msg -> unit) =
+    let onRules = match tabs.Active with RulesTab _ -> true | BookingsTab -> false
+    let securities = Components.Ledger.State.selectedIsSecurities model
+    let onPositions = not onRules && Components.Ledger.State.positionsOpen model
+    let onBookings = not onRules && not onPositions
     Html.div [
         prop.className "md:max-w-[320px] mb-3"
         prop.children [
             Tabs.bar "ledger-tabs" "Kassenbuch" [
-                { Label = "Buchungen"; IsActive = onBookings; OnClick = tabs.ShowBookings }
-                { Label = "Regeln"
-                  IsActive = not onBookings
-                  OnClick =
-                    fun () ->
-                        if onBookings then dispatch (BookingsScrollRemembered Browser.Dom.window.scrollY)
-                        tabs.ShowRules () }
+                ({ Label = "Buchungen"
+                   IsActive = onBookings
+                   OnClick =
+                     fun () ->
+                         dispatch ShowBookingsList
+                         tabs.ShowBookings () } : Tabs.Tab)
+                if securities then
+                    ({ Label = "Positionen"
+                       IsActive = onPositions
+                       OnClick =
+                         fun () ->
+                             if onBookings then dispatch (BookingsScrollRemembered Browser.Dom.window.scrollY)
+                             dispatch ShowPositions
+                             tabs.ShowBookings () } : Tabs.Tab)
+                ({ Label = "Regeln"
+                   IsActive = onRules
+                   OnClick =
+                     fun () ->
+                         if onBookings then dispatch (BookingsScrollRemembered Browser.Dom.window.scrollY)
+                         tabs.ShowRules () } : Tabs.Tab)
             ]
         ]
     ]
@@ -5155,7 +6122,8 @@ let view (model: Model) (dispatch: Msg -> unit) (tabs: LedgerTabs) (ruleForm: En
                 (match model.Entries with Success _ -> true | _ -> false)
                 model.NeedsReviewCount
                 tabs.OverviewReviewCount
-        headerActionsFor onRules reviewCount
+        // Auf „Positionen“ kein „n durchgehen“ (ledger-qj7tk).
+        headerActionsFor onRules (if Components.Ledger.State.positionsOpen model then 0 else reviewCount)
         |> List.collect (function
             // Symbolknöpfe wie auf der Übersicht (ledger-gy77x): ohne Rand, Symbol 22 px, der Name über `aria-label`.
             // Die Hülle blendet sie ab `lg` bzw. `xl` aus.
@@ -5217,7 +6185,7 @@ let view (model: Model) (dispatch: Msg -> unit) (tabs: LedgerTabs) (ruleForm: En
                             TitleStyle = PageHeader.Calm }
                 ]
             ]
-            tabsBar tabs dispatch
+            tabsBar tabs model dispatch
             parts.Content
         | BookingsTab ->
             // Unter dem Titel am PC Konto und Saldo (ledger-cnaz3, Abweichung (a)).
@@ -5228,13 +6196,14 @@ let view (model: Model) (dispatch: Msg -> unit) (tabs: LedgerTabs) (ruleForm: En
                         Some (
                             ledgerHeaderLineView
                                 (ledgerHeaderLine accounts balances model.SelectedFilter)
+                                (Components.Ledger.State.selectedDepotView model |> Option.bind (depotHeaderExtra today))
                                 (handyFetchText today model.SyncHistory))
                     Actions = headerActions []
                     TitleStyle = PageHeader.Calm }
             // Der Bankvergleich am PC zwischen Kopfzeile und Tabs (ledger-j7ke3, Skizze Board B); am Handy steht er
             // unter dem Feld „Konto“ (`handyControls`). Ohne Vergleich fehlt das Element ganz.
             bankComparisonSlot today model BesideHeader
-            tabsBar tabs dispatch
+            tabsBar tabs model dispatch
 
             match model.Accounts with
             | Failure message ->
@@ -5246,13 +6215,21 @@ let view (model: Model) (dispatch: Msg -> unit) (tabs: LedgerTabs) (ruleForm: En
                 match balancesNoticeView dispatch balances model.BalancesRefreshError with
                 | Some card when not (List.isEmpty accounts) -> Html.div [ prop.className "pb-3"; prop.children [ card ] ]
                 | _ -> ()
-                Html.div [
-                    prop.className "flex flex-col"
-                    prop.children [ FilterBarColumn today dispatch model categories accounts balances isAllAccounts ruleForm tabs.Fetch ]
-                ]
-                BookingsScrollRestore model.BookingsScroll dispatch
+                if Components.Ledger.State.positionsOpen model then
+                    // Der Tab „Positionen“ eines Wertpapierkontos (ledger-qj7tk).
+                    Html.div [
+                        prop.className "flex flex-col"
+                        prop.children [ positionsColumn today dispatch model accounts balances ]
+                    ]
+                else
+                    Html.div [
+                        prop.className "flex flex-col"
+                        prop.children [ FilterBarColumn today dispatch model categories accounts balances isAllAccounts ruleForm tabs.Fetch ]
+                    ]
+                    BookingsScrollRestore model.BookingsScroll dispatch
 
-            KeyboardNavigation model.FocusedRow dispatch (ruleForm (not (Viewport.isInspectorPanelViewport ())))
+            if not (Components.Ledger.State.positionsOpen model) then
+                KeyboardNavigation model.FocusedRow dispatch (ruleForm (not (Viewport.isInspectorPanelViewport ())))
        ]
       ]
     ]

@@ -667,9 +667,9 @@ const openAllAccounts = async (page) => {
   const loaded = page.waitForResponse("**/api/LedgerApi/getLedgerEntriesPage");
   if (page.viewportSize().width < 1024) {
     await page.getByTestId("ledger-account-field").click();
-    await page.locator('.bottom-sheet.active [data-testid="ledger-account-sheet"]').getByText("Alle Konten", { exact: true }).click();
+    await page.locator('.bottom-sheet.active [data-testid="ledger-account-sheet"]').getByText("Alle im Budget", { exact: true }).click();
   } else {
-    await page.locator("aside").getByText("Alle Konten", { exact: true }).filter({ visible: true }).first().click();
+    await page.locator("aside").getByText("Alle im Budget", { exact: true }).filter({ visible: true }).first().click();
   }
   await loaded;
   await frames(page);

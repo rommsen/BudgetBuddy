@@ -130,6 +130,14 @@ let overviewTile (testId: string) (label: string) (value: ReactElement) : ReactE
         ]
     ]
 
+/// Der Wert einer Kachel als fertiger Text mit eigener Farbe (ledger-qj7tk): Mono 17 px halbfett wie
+/// `overviewTileAmount`, etwa „Einstand“ neutral ohne Vorzeichen und „Gewinn/Verlust“ grün oder rot mit Vorzeichen.
+let overviewTileText (colorClass: string) (text: string) : ReactElement =
+    Html.div [
+        prop.className ($"mt-1 {Fonts.mono} {FontSizes.fieldFigure} font-semibold tabular-nums whitespace-nowrap " + colorClass)
+        prop.text text
+    ]
+
 /// Kacheln der Übersicht in zwei gleich breiten Spalten, 12 px Abstand: im Kassenbuch Eingänge und Ausgaben
 /// (`overviewTile`), im Budget die vier Summen (`Stats.panelFigure`).
 let overviewTiles (tiles: ReactElement list) : ReactElement =
@@ -328,6 +336,34 @@ let overviewCheckRowWith
 /// Eine Prüfzeile in „Braucht dich“ des Kassenbuchs, 44 px hoch („Zu prüfen“, „Ohne Kategorie“).
 let overviewCheckRow (testId: string) (label: string) (state: OverviewCheck) (onOpen: unit -> unit) : ReactElement =
     overviewCheckRowWith LedgerOverview RowShort testId label state onOpen
+
+/// Eine offene Zeile in „Braucht dich“ des Kassenbuchs mit einem Wort statt einer Zahl (ledger-qj7tk): links `label`
+/// 14 px `text-primary`, rechts „<word> ›“ 13 px in Gelb, 44 px hoch wie `overviewCheckRow` offen. Die ganze Zeile ist
+/// ein Knopf („Kauf oder Verkauf · nicht zugeordnet“, je neues Papier „<Name> · neu“). `title` trägt einen längeren Satz
+/// zur Zeile (oder `None`).
+let overviewWordRow (testId: string) (label: string) (word: string) (title: string option) (onClick: unit -> unit) : ReactElement =
+    Html.button [
+        prop.type' "button"
+        prop.custom ("data-testid", testId)
+        match title with
+        | Some text -> prop.title text
+        | None -> ()
+        prop.className (
+            $"{overviewRowShape} {overviewRowHeightClass RowShort} {overviewRowExtra LedgerOverview} text-left cursor-pointer " +
+            "touch-manipulation hover:bg-surface-hover"
+        )
+        prop.onClick (fun _ -> onClick ())
+        prop.children [
+            Html.span [ prop.className $"truncate {FontSizes.sm} {Colors.textPrimary}"; prop.text label ]
+            Html.span [
+                prop.className $"shrink-0 whitespace-nowrap {FontSizes.compact} {Colors.attention}"
+                prop.children [
+                    Html.text $"{word} "
+                    Html.span [ prop.ariaHidden true; prop.text "›" ]
+                ]
+            ]
+        ]
+    ]
 
 /// Eine Kontozeile in „Braucht dich“ des Kassenbuchs: „<Konto> weicht ab ›“ in Gelb, die Zeile wählt das Konto.
 let overviewAccountRow (name: string) (onClick: unit -> unit) : ReactElement =
@@ -870,6 +906,21 @@ let fieldRowWith
 
 let fieldRow (testId: string) (label: string) (value: ReactElement) (trailing: ReactElement option) : ReactElement =
     fieldRowWith None testId label value trailing
+
+/// Eine Feldzeile mit zwei Zeilen rechts (ledger-qj7tk, Detail einer Position): oben `value`, darunter `detail`, beide
+/// rechtsbündig untereinander („98,46 €“ über „18.12. 17:30“). Bezeichnung und Zeile wie `fieldRow`.
+let fieldRowStacked (testId: string) (label: string) (value: ReactElement) (detail: ReactElement) : ReactElement =
+    Html.div [
+        prop.custom ("data-testid", testId)
+        prop.className $"flex min-h-14 items-center gap-3 px-4 detail-inset detail-line py-2 border-b {Borders.subtle}"
+        prop.children [
+            Html.span [ prop.className $"shrink-0 {FontSizes.sm} {Colors.textMuted}"; prop.text label ]
+            Html.div [
+                prop.className "flex min-w-0 flex-1 flex-col items-end text-right"
+                prop.children [ value; detail ]
+            ]
+        ]
+    ]
 
 /// Der Pfeil neben einem Feld, der eine Auswahl öffnet (Kategorie-Picker, ledger-sfab0).
 /// `lockedHint`: gesperrt, der Knopf ist gedämpft, wirkt nicht und nennt den Grund als

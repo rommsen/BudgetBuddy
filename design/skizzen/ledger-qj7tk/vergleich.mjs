@@ -1,9 +1,7 @@
 // Zustände zum Vergleich Skizze gegen BB (infrastructure-xwkss): npm run skizze:vergleich -- ledger-qj7tk
 //
-// Der Worker von ledger-qj7tk baut die vier Zustände hier in dieser Datei, nicht in scripts/layout-states.mjs: dort ist
-// die Obergrenze erreicht (66 von MAX_LAYOUT_STATES 66), und diese Datei zählt nicht mit. Vorlage ist
-// stateNamed("kassenbuch") mit eigenen Feldern darüber (Depot-Fixtures in mock, Konto und Tab in open). Heute gibt es
-// weder Depot-Fixtures noch die Depot-Ansicht; bis dahin endet der Vergleich mit Exit 2.
+// Die vier Zustände stehen hier, nicht in scripts/layout-states.mjs (dort ist MAX_LAYOUT_STATES erreicht; diese Datei
+// zählt nicht mit). Vorlage ist stateNamed("kassenbuch") mit den Depot-Fixtures aus scripts/depot-fixture.mjs:
 //   - direkt-depot: Konto „Direkt-Depot“ gewählt, Tab „Positionen“, vier Positionen (eine „neu“, eine mit Kurs älter
 //     als ein Handelstag), Bewertungslücke außerhalb des Budgets.
 //   - geldmarkt-etf: Konto „Geldmarkt-ETF“ (im Budget) gewählt, Tab „Positionen“, eine Position, Bewertungslücke grau.
@@ -15,28 +13,51 @@
 // (Dialog und Sheet hängen am body), dort zählt die Seitenleiste mit den Gruppen „Budget“ und „Vermögen“ mit.
 
 import { stateNamed } from "../../../scripts/layout-states.mjs";
+import { clickPosition, DIREKT, GELDMARKT, mockDepot, openPositions, rememberAccount } from "../../../scripts/depot-fixture.mjs";
 
-// Platzhalter, bis der Worker die Zustände baut: stateNamed wirft bei einem unbekannten Namen, der Vergleich endet
-// dann mit Exit 2.
 const zeilenzahl = "Höhe hängt von der Zahl der Positionen ab";
+const ausnahmen = { "depot-positions": { hoehe: zeilenzahl }, "depot-positions-list": { hoehe: zeilenzahl } };
+
+const depotState = (accountId, { deletedCount = 0, then } = {}) => ({
+  ...stateNamed("kassenbuch"),
+  mock: async (page) => {
+    await mockDepot(page, { deletedCount });
+    await rememberAccount(page, accountId);
+  },
+  open: async (page) => {
+    await openPositions(page);
+    if (page.viewportSize().width >= 1024) await page.getByTestId("overview-fetch").filter({ visible: true }).waitFor();
+    if (deletedCount > 0 && page.viewportSize().width >= 1024)
+      await page.getByTestId("overview-deleted-toggle").filter({ visible: true }).waitFor();
+    if (then) await then(page);
+  },
+});
 
 export default {
-  "direkt-depot": {
-    ...stateNamed("kassenbuch-depot"),
-    wurzel: "main",
-    ausnahmen: { "depot-positions": { hoehe: zeilenzahl }, "depot-positions-list": { hoehe: zeilenzahl } },
-  },
-  "geldmarkt-etf": {
-    ...stateNamed("kassenbuch-depot-geldmarkt"),
-    wurzel: "main",
-    ausnahmen: { "depot-positions": { hoehe: zeilenzahl }, "depot-positions-list": { hoehe: zeilenzahl } },
-  },
+  "direkt-depot": { ...depotState(DIREKT, { deletedCount: 1 }), wurzel: "main", ausnahmen },
+  "geldmarkt-etf": { ...depotState(GELDMARKT), wurzel: "main", ausnahmen },
   "position-detail": {
-    ...stateNamed("kassenbuch-depot-position"),
-    ausnahmen: { "depot-positions": { hoehe: zeilenzahl }, "depot-positions-list": { hoehe: zeilenzahl } },
+    ...depotState(DIREKT, {
+      deletedCount: 1,
+      then: async (page) => {
+        await clickPosition(page, "Welt-ETF Beispiel");
+        // Der Zeiger verlässt die Zeile, sonst misst der Vergleich ihren Hover-Grund.
+        await page.mouse.move(0, 0);
+        const target = page.viewportSize().width >= 1024 ? "ledger-panel-position" : "position-sheet";
+        await page.getByTestId(target).filter({ visible: true }).waitFor();
+      },
+    }),
+    ausnahmen,
   },
   "neues-papier": {
-    ...stateNamed("kassenbuch-depot-neues-papier"),
-    ausnahmen: { "depot-positions": { hoehe: zeilenzahl }, "depot-positions-list": { hoehe: zeilenzahl } },
+    ...depotState(DIREKT, {
+      deletedCount: 1,
+      then: async (page) => {
+        await clickPosition(page, "Beispiel Geldmarkt Fonds");
+        const target = page.viewportSize().width >= 1024 ? "depot-move-dialog" : "depot-move-sheet";
+        await page.getByTestId(target).filter({ visible: true }).waitFor();
+      },
+    }),
+    ausnahmen,
   },
 };

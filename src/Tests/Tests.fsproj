@@ -165,6 +165,7 @@
     <Compile Include="LedgerPageTests.fs" />
     <Compile Include="LedgerViewTests.fs" />
     <Compile Include="LedgerBankComparisonClientTests.fs" />
+    <Compile Include="LedgerDepotViewClientTests.fs" />
     <Compile Include="LedgerPanelOverviewTests.fs" />
     <Compile Include="SettingsViewTests.fs" />
     <Compile Include="SettingsFeedbackTests.fs" />
