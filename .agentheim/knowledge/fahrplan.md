@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-20 nachts. Zuletzt deployt am 2026-12-18 17:21 auf Romans Auftrag (Stand 7f059f3c, über
+Zuletzt aktualisiert: 2026-12-21 vormittags. Zuletzt deployt am 2026-12-18 17:21 auf Romans Auftrag (Stand 7f059f3c, über
 `scripts/deploy.sh`, Sweeps 63/63 grün): design-system-r7e1m, design-system-f7pe3, factsheets-f5rb3 samt Review-Fixes und
 das Label „Steckbriefe“ (fd898965); Messzeilen gesichert (27 Zeilen,
 `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261218-1721.log`), alle Container healthy, Egress des Sidecars nur
@@ -35,6 +35,22 @@ ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestand
 gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. Sweeps grün (fail 0), alle Container
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
+
+- **2026-12-21 vormittags (Depot, Schritt 3):** banking-import-rrvwj (Depotabruf im Abruflauf) promotet und integriert
+  (6aa2a28a, Verifier PASS in Iteration 1): der ING-Abruf fragt nach den Importkonten je gewähltem Depot `/v1/holdings`
+  (nur nach belegter Anmeldung; ohne Importkonto ist das Depot der erste Aufruf, Ablehnung setzt die Sperre), „Depotbestand
+  beobachten“ legt unbekannte Papiere ins Auffangkonto, speichert den Tagesbestand je Depot und Berliner Tag
+  (`depot_snapshots`, `depot_positions`) und setzt je Depot-Konto die Summe der Positionswerte als Bankstand; die
+  Depot-Konten erscheinen im Bankvergleich. `ingIsSetUpWith` gilt auch mit Depot ohne Importkonto. Keine Bewertungsbuchung
+  (ledger-nwd34). Vor dem Integrieren ein Satz im ledger-Delta zur Fremdwährung korrigiert. Review-Lauf (review-backend,
+  review-tests): eb08b2fd (Laden der Depots einzeln abgefangen, die Konten laufen weiter), 66f87eca (eine Transaktion,
+  Upsert-SQL des Bankstands einmal), 98925c60 (Sommerzeit-Lücke wirft nicht mehr), 3e64c290 (sechs Tests, Kommentar).
+  Gate VERIFY: PASS (dotnet 6635, node 465). Kann-Sammlung banking-import-asr13: zwei Zeilen, ledger-k4n2s: drei Zeilen.
+  Prüfliste: kein Punkt (keine neue Ansicht; Depot-Konten im Bankvergleich erst nach einem echten Abruf mit gewähltem
+  Depot). Nicht deployt, nicht gepusht; vor dem Deploy `scripts/backup-db.sh backup`.
+  **Nächster Schritt:** ledger-nwd34 (Bewertung), dann ledger-qj7tk (Depot-Ansicht) und ledger-tfcyr. Vorschlag
+  `/architecture-review ledger` (17 erledigte Tasks seit dem letzten Bestandsreview) und `/architecture-review
+  banking-import` (10).
 
 - **2026-12-20 nachts (Depot, Schritt 2):** banking-import-h6qw5 (Depot in der Karte ING wählen) integriert (b78f3f71,
   Verifier Iteration 1 FAIL nur wegen der Aufrufrichtung in einem Satz der ledger-README, Iteration 2 PASS ohne
