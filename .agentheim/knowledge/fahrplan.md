@@ -4,7 +4,11 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-21 vormittags. Zuletzt deployt am 2026-12-18 17:21 auf Romans Auftrag (Stand 7f059f3c, über
+Zuletzt aktualisiert: 2026-12-21 mittags. Zuletzt deployt am 2026-12-21 12:43 auf Romans Auftrag (Stand 0683f557, über
+`scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach
+`/home/roman/budgetbuddy-backups/20261221-123826.db`): banking-import-h6qw5 und banking-import-rrvwj samt Review-Fixes;
+Messzeilen gesichert (24 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261221-1243.log`), alle Container
+healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-18 17:21 auf Romans Auftrag (Stand 7f059f3c, über
 `scripts/deploy.sh`, Sweeps 63/63 grün): design-system-r7e1m, design-system-f7pe3, factsheets-f5rb3 samt Review-Fixes und
 das Label „Steckbriefe“ (fd898965); Messzeilen gesichert (27 Zeilen,
 `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261218-1721.log`), alle Container healthy, Egress des Sidecars nur
@@ -47,8 +51,8 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   Upsert-SQL des Bankstands einmal), 98925c60 (Sommerzeit-Lücke wirft nicht mehr), 3e64c290 (sechs Tests, Kommentar).
   Gate VERIFY: PASS (dotnet 6635, node 465). Kann-Sammlung banking-import-asr13: zwei Zeilen, ledger-k4n2s: drei Zeilen.
   Prüfliste: kein Punkt (keine neue Ansicht; Depot-Konten im Bankvergleich erst nach einem echten Abruf mit gewähltem
-  Depot). Nicht deployt, nicht gepusht; vor dem Deploy `scripts/backup-db.sh backup`.
-  **Nächster Schritt:** ledger-nwd34 (Bewertung), dann ledger-qj7tk (Depot-Ansicht) und ledger-tfcyr. Vorschlag
+  Depot). Deployt am 2026-12-21 12:43 (siehe oben), nicht nach GitHub gepusht.
+  **Nächster Schritt:** Roman wählt in der Karte ING ein Depot und löst „Abrufen“ aus; dann ledger-nwd34 (Bewertung), dann ledger-qj7tk (Depot-Ansicht) und ledger-tfcyr. Vorschlag
   `/architecture-review ledger` (17 erledigte Tasks seit dem letzten Bestandsreview) und `/architecture-review
   banking-import` (10).
 
