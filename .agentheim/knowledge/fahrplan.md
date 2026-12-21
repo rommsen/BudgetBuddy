@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-21 abends. Auf `main`, nicht deployt: ledger-nwd34, ledger-be7st und ledger-qj7tk samt Review-Fixes (Stand f183b2f4). Zuletzt deployt am 2026-12-21 12:43 auf Romans Auftrag (Stand 0683f557, über
+Zuletzt aktualisiert: 2026-12-21 abends. Zuletzt deployt am 2026-12-21 19:19 auf Romans Auftrag (Stand db10af1b, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261221-191120.db`): ledger-nwd34, ledger-be7st und ledger-qj7tk samt Review-Fixes; Messzeilen gesichert (`~/my_apps/budgetbuddy-messung/budget-ladezeit-20261221-1915.log`), alle Container healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-21 12:43 auf Romans Auftrag (Stand 0683f557, über
 `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach
 `/home/roman/budgetbuddy-backups/20261221-123826.db`): banking-import-h6qw5 und banking-import-rrvwj samt Review-Fixes;
 Messzeilen gesichert (24 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261221-1243.log`), alle Container
@@ -53,8 +53,8 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   (DS statt Nachbau, Inventar), fef46e74 (Tests, Layout-Sweep mit Depot-Sheet, Fokusring). Gate VERIFY: PASS (dotnet 6742,
   node 541), Sweeps 63/63. Neu im Backlog: ledger-k4d2r („Alle im Budget“: Liste und Summen nur aus Budget-Konten,
   Entscheidung Roman). Kann-Sammlung ledger-k4n2s: eine Zeile. Prüfliste: Gruppe 79 mit sieben Punkten (zwei
-  Sichtprüfungen, zwei Entscheidungen, drei Fragen). Nicht deployt, nicht nach GitHub gepusht.
-  **Nächster Schritt:** deployen auf Romans Auftrag (`scripts/deploy.sh`, vorher `scripts/backup-db.sh backup`); dann
+  Sichtprüfungen, zwei Entscheidungen, drei Fragen). Deployt am 2026-12-21 19:19 (siehe oben), nicht nach GitHub gepusht.
+  **Nächster Schritt:**
   Roman ordnet die Papiere in der Depot-Ansicht ein und setzt den Übertrag nach ledger-tfcyr (Anleitung in der Task und
   in der Prüfliste). Danach ledger-k4d2r verfeinern. Vorschlag `/architecture-review ledger` (20 erledigte Tasks seit dem
   letzten Bestandsreview) und `/architecture-review banking-import` (10).
