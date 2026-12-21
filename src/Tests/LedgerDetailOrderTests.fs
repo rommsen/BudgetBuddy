@@ -37,9 +37,10 @@ let historyTests =
 
         testCase "jeder Akteur hat sein Kürzel, in BB und über Quick Add ist es BB, auch wenn Lena bucht" <| fun () ->
             let tags =
-                [ DecidedInBb; AddedViaQuickAdd; AddedByBob; MirroredFromYnab; DecidedByRule; ImportedFromComdirect; MatchedByOrderId ]
+                [ DecidedInBb; AddedViaQuickAdd; AddedByBob; MirroredFromYnab; DecidedByRule; ImportedFromComdirect; MatchedByOrderId
+                  ValuedFromDepot ]
                 |> List.map historyWhoTag
-            Expect.equal tags [ "BB"; "BB"; "BOB"; "YNAB"; "REGEL"; "IMPORT"; "ABGLEICH" ] "Kürzel je Herkunft"
+            Expect.equal tags [ "BB"; "BB"; "BOB"; "YNAB"; "REGEL"; "IMPORT"; "ABGLEICH"; "BEWERTUNG" ] "Kürzel je Herkunft"
 
         testCase "der Zeitpunkt steht als TT.MM. HH:MM in Ortszeit" <| fun () ->
             Expect.equal (historyWhenText (DateTime(2026, 11, 6, 18, 40, 0, DateTimeKind.Local))) "06.11. 18:40" "Ortszeit"
