@@ -2099,15 +2099,16 @@ type DepotFetchView = {
 
 /// Die Lesesicht der **Depot-Ansicht** eines Wertpapierkontos (ledger-be7st): Positionen aus dem jüngsten Depotbestand
 /// nach der heutigen Zuordnung, Summen (Wert über die Positionen mit Wert, Einstand und Gewinn/Verlust über die mit
-/// Einstand), der Kontostand, der Tag der letzten nicht gelöschten Bewertung, der **Kurswert** der Papiere ohne Marke
-/// „neu“ mit Kurszeitpunkt (UTC) und gegenüber dem Stand, die Kursänderung seit der letzten Bewertung auf die Stückzahl
-/// der Basis, der Abruf und bei einem Konto im Budget der Befund „Kauf oder Verkauf nicht zugeordnet“.
+/// Einstand, jede `None`, wenn ein Betrag nicht in der Währung des Kontostands steht), der Kontostand, der Tag der
+/// letzten nicht gelöschten Bewertung, der **Kurswert** der Papiere ohne Marke „neu“ mit Kurszeitpunkt (UTC) und
+/// gegenüber dem Stand, die Kursänderung seit der letzten Bewertung auf die Stückzahl der Basis, der Abruf und bei
+/// einem Konto im Budget der Befund „Kauf oder Verkauf nicht zugeordnet“.
 type DepotAccountView = {
     AccountId: Guid
     DepotId: Guid
     OnBudget: bool
     Positions: DepotPositionView list
-    TotalValue: Money
+    TotalValue: Money option
     TotalCost: Money option
     TotalGain: Money option
     TotalGainPercent: decimal option

@@ -572,6 +572,11 @@ let accountHistory
             | None -> None)
     valuations, transfers
 
+/// Der Stand eines Kontos: die Summe seiner nicht gelöschten Buchungen in EUR. Für die Bewertung
+/// (`CommandHandlers.recordDepotHoldings`) und die Lesesicht der Depot-Ansicht (`QueryHandlers.getDepotAccountView`).
+let accountBalance (entries: Entry list) : Money =
+    entries |> List.filter (fun e -> e.Removal.IsNone) |> List.map (fun e -> e.Amount) |> sumMoney "EUR"
+
 // ============================================
 // Depot-Ansicht (ledger-be7st, angezeigt erst mit ledger-qj7tk)
 // ============================================
@@ -610,7 +615,8 @@ let accountPositions (state: DepotState) (account: LedgerAccountId) (positions: 
 /// Der Abstand, den ein Kauf-Kandidat höchstens zum erwarteten Betrag haben darf: 2 % (Entscheidung Roman 2026-12-21).
 let purchaseCandidateTolerance = 0.02m
 
-/// **Kauf-Kandidat** zu „Kauf oder Verkauf nicht zugeordnet“ (ledger-be7st): unter den Buchungen auf Konten im Budget
+/// **Kauf-Kandidat** zu „Kauf oder Verkauf nicht zugeordnet“ (ledger-be7st): die eine Buchung, die zu einem Kauf
+/// oder Verkauf passt. Gesucht wird unter den Buchungen auf Konten im Budget
 /// (`budgetAccounts`) außer dem Depot-Konto selbst eine nicht gelöschte Buchung ohne Übertrag und ohne Split, mit
 /// Buchungsdatum ab dem Tag der Basis-Bewertung (ohne Basis jede), deren Betrag in Gegenrichtung zu `expected` liegt
 /// (ein Kauf, `expected` über 0, ist auf dem Budget-Konto eine Ausgabe) und höchstens 2 % von dessen Betrag abweicht.
@@ -706,7 +712,8 @@ let depotNumberEnd (depotNumber: string) : string =
     if depotNumber.Length > 4 then depotNumber.Substring(depotNumber.Length - 4) else ""
 
 /// Was die Lesesicht der Depot-Ansicht braucht: Depot, Konto, jüngster Depotbestand (falls es einen gibt), Bewertungen
-/// und Überträge des Kontos, Kontostand und der Kauf-Kandidat, falls es genau einen gibt.
+/// und Überträge des Kontos, Kontostand und der Befund „Kauf oder Verkauf nicht zugeordnet“ (`unassignedTradeGap`,
+/// einmal im QueryHandler gerechnet) samt Kauf-Kandidat, falls es genau einen gibt.
 type DepotAccountViewInput = {
     State: DepotState
     Account: LedgerAccount
@@ -714,7 +721,7 @@ type DepotAccountViewInput = {
     Valuations: RecordedValuation list
     Transfers: AccountTransfer list
     Balance: Money
-    Candidate: Entry option
+    Gap: (UnassignedTradeGap * Entry option) option
 }
 
 let private toPriceView (price: HoldingPrice) : DepotPriceView =
@@ -730,7 +737,8 @@ let private toTimeView (time: HoldingTime) : DepotTimeView =
 /// Die Lesesicht der Depot-Ansicht eines Kontos (ledger-be7st). Positionen aus dem jüngsten Depotbestand nach der
 /// heutigen Zuordnung (ein frisch eingeordnetes Papier steht sofort im neuen Konto). Summen: Wert über die Positionen
 /// mit Wert, Einstand über die mit Einstand, Gewinn/Verlust über die mit beidem. Kurswert, Kurszeitpunkt und
-/// Kursänderung zählen wie die Bewertung nur Papiere ohne Marke „neu“. Rein.
+/// Kursänderung zählen wie die Bewertung nur Papiere ohne Marke „neu“. Eine Summe über Beträge in einer anderen Währung
+/// als der des Kontostands ist `None` (wie der Kurswert), statt still zu addieren. Rein.
 let depotAccountView (zone: TimeZoneInfo) (input: DepotAccountViewInput) : DepotAccountView =
     let (DepotId depotId) = input.State.Depot.Id
     let (LedgerAccountId accountId) = input.Account.Id
@@ -757,14 +765,20 @@ let depotAccountView (zone: TimeZoneInfo) (input: DepotAccountViewInput) : Depot
                Gain = gain
                GainPercent = gainPercent
                IsNew = newIsins.Contains p.Isin } : DepotPositionView))
+    let inCurrency (amounts: Money list) = amounts |> List.forall (fun m -> m.Currency = currency)
+    let totalValue =
+        let values = rows |> List.choose (fun r -> r.Value)
+        if inCurrency values then Some (sumMoney currency values) else None
     let totalCost =
         match rows |> List.choose (fun r -> r.Cost) with
         | [] -> None
-        | costs -> Some (sumMoney currency costs)
+        | costs when inCurrency costs -> Some (sumMoney currency costs)
+        | _ -> None
     let withGain = rows |> List.choose (fun r -> match r.Gain, r.Cost with | Some g, Some c -> Some (g, c) | _ -> None)
     let totalGain, totalGainPercent =
         match withGain with
         | [] -> None, None
+        | pairs when not (inCurrency (pairs |> List.map snd)) -> None, None
         | pairs ->
             let gain = sumMoney currency (pairs |> List.map fst)
             let cost = pairs |> List.sumBy (fun (_, c) -> c.Amount)
@@ -776,14 +790,14 @@ let depotAccountView (zone: TimeZoneInfo) (input: DepotAccountViewInput) : Depot
         else Some (sumMoney currency amounts)
     let valuedOn = liveValuations input.Valuations |> List.tryLast |> Option.map (fun v -> v.Payload.Date)
     let unassigned =
-        unassignedTradeGap input.Account input.Valuations input.Transfers counted
-        |> Option.map (fun gap ->
+        input.Gap
+        |> Option.map (fun (gap, candidate) ->
             ({ Isin = gap.Isin
                SecurityName = gap.SecurityName
                QuantityDifference = gap.QuantityDifference
                BaseValuationDate = gap.Baseline |> Option.map (fun b -> b.Payload.Date)
                Candidate =
-                 input.Candidate
+                 candidate
                  |> Option.map (fun entry ->
                      let (EntryId entryId) = entry.Id
                      let (LedgerAccountId candidateAccount) = entry.AccountId
@@ -792,7 +806,7 @@ let depotAccountView (zone: TimeZoneInfo) (input: DepotAccountViewInput) : Depot
       DepotId = depotId
       OnBudget = (input.Account.BudgetAxis = InBudget)
       Positions = rows
-      TotalValue = sumMoney currency (rows |> List.choose (fun r -> r.Value))
+      TotalValue = totalValue
       TotalCost = totalCost
       TotalGain = totalGain
       TotalGainPercent = totalGainPercent

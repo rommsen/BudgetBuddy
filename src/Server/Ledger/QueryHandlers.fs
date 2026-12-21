@@ -987,10 +987,11 @@ let depotAccountUnknownText = "Das Konto ist nicht bekannt."
 let accountWithoutDepotText = "Das Konto gehört zu keinem Depot."
 
 /// Die Lesesicht der **Depot-Ansicht** eines Wertpapierkontos (ledger-be7st, angezeigt erst mit ledger-qj7tk): der
-/// jüngste Depotbestand des Depots (`loadDepotSnapshots`), gefiltert nach der heutigen Zuordnung auf die ISINs des
+/// jüngste Depotbestand des Depots (`loadLatestDepotSnapshot`), gefiltert nach der heutigen Zuordnung auf die ISINs des
 /// Kontos, Bewertungen, Überträge und Stand aus der Kontohistorie und bei einem nicht zugeordneten Kauf oder Verkauf
-/// der Kauf-Kandidat über alle Buchungen (`Ledger.Depot.purchaseCandidate`). Gerechnet in
-/// `Ledger.Depot.depotAccountView`. `zone` ist Europe/Berlin.
+/// der Befund (`Ledger.Depot.unassignedTradeGap`, hier einmal gerechnet) mit dem Kauf-Kandidaten
+/// (`Ledger.Depot.purchaseCandidate`): mit Basis-Bewertung über die Buchungen ab ihrem Tag, ohne Basis über alle.
+/// Gerechnet in `Ledger.Depot.depotAccountView`. `zone` ist Europe/Berlin.
 let getDepotAccountView (zone: TimeZoneInfo) (accountId: Guid) : Async<Result<DepotAccountView, string>> =
     async {
         let! accounts = Ledger.Persistence.loadAccounts ()
@@ -1005,26 +1006,31 @@ let getDepotAccountView (zone: TimeZoneInfo) (accountId: Guid) : Async<Result<De
             match state with
             | None -> return Error accountWithoutDepotText
             | Some state ->
-                let! snapshots = Ledger.Persistence.loadDepotSnapshots state.Depot.Id
-                let latest = snapshots |> List.tryLast |> Option.map (fun s -> s.Observation)
+                let! snapshot = Ledger.Persistence.loadLatestDepotSnapshot state.Depot.Id
+                let latest = snapshot |> Option.map (fun s -> s.Observation)
                 let! entries, events = Ledger.Persistence.loadAccountHistory account.Id
                 let valuations, transfers = Ledger.Depot.accountHistory entries events
                 let positions = latest |> Option.map (fun o -> o.Positions) |> Option.defaultValue []
                 let counted = Ledger.Depot.countedPositions state account.Id positions
+                let gap = Ledger.Depot.unassignedTradeGap account valuations transfers counted
                 let! candidate =
-                    match Ledger.Depot.unassignedTradeGap account valuations transfers counted with
+                    match gap with
                     | Some ({ UnitValue = Some unitValue } as gap) ->
                         async {
-                            let! all = Ledger.Persistence.loadAllEntries ()
+                            // Mit Basis zählen nur Buchungen ab ihrem Tag (`purchaseCandidate` filtert genauso, am Tag
+                            // der Basis einschließlich). `loadEntriesBetween` lässt gelöschte Buchungen schon weg.
+                            let! candidates =
+                                match gap.Baseline with
+                                | Some baseline ->
+                                    Ledger.Persistence.loadEntriesBetween None baseline.Payload.Date.Date DateTime.MaxValue.Date
+                                | None -> Ledger.Persistence.loadAllEntries ()
                             let budgetAccounts =
                                 accounts |> List.filter (fun a -> a.BudgetAxis = InBudget) |> List.map (fun a -> a.Id) |> Set.ofList
                             return
                                 Ledger.Depot.purchaseCandidate
-                                    account.Id budgetAccounts gap.Baseline (gap.QuantityDifference * unitValue) all
+                                    account.Id budgetAccounts gap.Baseline (gap.QuantityDifference * unitValue) candidates
                         }
                     | _ -> async.Return None
-                let balance =
-                    entries |> List.filter (fun e -> e.Removal.IsNone) |> List.map (fun e -> e.Amount) |> sumMoney "EUR"
                 return
                     Ok (
                         Ledger.Depot.depotAccountView
@@ -1034,8 +1040,8 @@ let getDepotAccountView (zone: TimeZoneInfo) (accountId: Guid) : Async<Result<De
                               Latest = latest
                               Valuations = valuations
                               Transfers = transfers
-                              Balance = balance
-                              Candidate = candidate }
+                              Balance = Ledger.Depot.accountBalance entries
+                              Gap = gap |> Option.map (fun g -> g, candidate) }
                     )
     }
 

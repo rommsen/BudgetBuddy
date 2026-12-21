@@ -165,15 +165,18 @@ let private assigned (isin: string) (account: LedgerAccountId) (status: Security
 let private securities (id: LedgerAccountId) (axis: BudgetAxis) : LedgerAccount =
     { Id = id; Name = "Konto erfunden"; Kind = SecuritiesAccount; BudgetAxis = axis; Link = BbOwned; Closed = false }
 
+/// Die Lesesicht wie `QueryHandlers.getDepotAccountView`: der Befund aus `unassignedTradeGap`, ohne Kauf-Kandidat.
 let private viewOf (account: LedgerAccount) (assignments: SecurityAssignment list) (positions: HoldingPosition list) (valuations: RecordedValuation list) (balance: decimal) =
+    let depotState = state assignments
+    let counted = countedPositions depotState account.Id positions
     depotAccountView berlin {
-        State = state assignments
+        State = depotState
         Account = account
         Latest = Some { DepotId = DepotId (Guid.NewGuid()); ObservedAt = DateTime(2026, 12, 18, 17, 0, 0, DateTimeKind.Utc); StatementTime = None; Total = None; Positions = positions }
         Valuations = valuations
         Transfers = []
         Balance = eur balance
-        Candidate = None }
+        Gap = unassignedTradeGap account valuations [] counted |> Option.map (fun gap -> gap, None) }
 
 [<Tests>]
 let viewTests =
@@ -191,7 +194,7 @@ let viewTests =
             Expect.equal (a.Cost, a.Gain, a.GainPercent) (Some (eur 1000m), Some (eur 200m), Some 20m) "Einstand und Gewinn"
             let b = view.Positions |> List.item 1
             Expect.equal (b.Cost, b.Gain, b.GainPercent) (None, None, None) "ohne Einstandskurs"
-            Expect.equal view.TotalValue (eur 1650m) "Summe Wert"
+            Expect.equal view.TotalValue (Some (eur 1650m)) "Summe Wert"
             Expect.equal view.TotalCost (Some (eur 1040m)) "Summe Einstand ohne die Position ohne Einstandskurs"
             Expect.equal (view.TotalGain, view.TotalGainPercent) (Some (eur 210m), Some (210m / 1040m * 100m)) "Gewinn gesamt"
             // Kurswert wie die Bewertung: ohne Marke „neu“, im Auffangkonto mit der nicht zugeordneten ISIN nicht.
