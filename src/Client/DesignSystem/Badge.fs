@@ -80,9 +80,10 @@ let private render (extra: IReactProperty list) (props: BadgeProps) =
 // Convenience Functions
 // ============================================
 
-/// Success badge (green)
+/// Ein Badge mit den Props `props`.
 let view (props: BadgeProps) = render [] props
 
+/// Success badge (green)
 let success text =
     view { defaultProps with Text = text; Variant = Success }
 

@@ -208,13 +208,14 @@ let private overviewRowShape = $"flex w-full items-center justify-between gap-3 
 let private overviewRowButtonText (quiet: bool) : string =
     if quiet then $"{FontSizes.sm} {Colors.textSecondary}" else ""
 
-/// Eine Zeile in „Braucht dich“ als Knopf über die ganze Breite.
+/// Eine Zeile in „Braucht dich“ als Knopf über die ganze Breite. `title`: ein längerer Satz zur Zeile beim Zeigen.
 let private overviewRowButton
     (page: OverviewPage)
     (height: OverviewRowHeight)
     (testId: string)
     (quiet: bool)
     (ariaLabel: string option)
+    (title: string option)
     (onClick: unit -> unit)
     (children: ReactElement list)
     : ReactElement =
@@ -223,6 +224,9 @@ let private overviewRowButton
         prop.custom ("data-testid", testId)
         match ariaLabel with
         | Some label -> prop.ariaLabel label
+        | None -> ()
+        match title with
+        | Some text -> prop.title text
         | None -> ()
         prop.className (
             $"{overviewRowShape} {overviewRowHeightClass height} {overviewRowExtra page} text-left cursor-pointer " +
@@ -250,7 +254,7 @@ let overviewPickRowWith
     let wordClass = needsYouToneClass wordTone
     let toneClass = needsYouToneClass valueTone
     let valueText = value |> Option.map (fun v -> $" {v}") |> Option.defaultValue ""
-    overviewRowButton page RowTall testId false (Some $"{name} {word}{valueText}, {action}") onClick [
+    overviewRowButton page RowTall testId false (Some $"{name} {word}{valueText}, {action}") None onClick [
         Html.span [
             prop.className "flex min-w-0 items-baseline gap-1.5"
             prop.children [
@@ -307,7 +311,7 @@ let overviewCheckRowWith
     let labelElement = Html.span [ prop.className $"truncate {FontSizes.sm} {Colors.textPrimary}"; prop.text label ]
     match state with
     | CheckOpen count ->
-        overviewRowButton page height testId false None onOpen [
+        overviewRowButton page height testId false None None onOpen [
             labelElement
             Html.span [
                 prop.className $"shrink-0 whitespace-nowrap {FontSizes.compact} {Colors.attention}"
@@ -338,29 +342,20 @@ let overviewCheckRow (testId: string) (label: string) (state: OverviewCheck) (on
     overviewCheckRowWith LedgerOverview RowShort testId label state onOpen
 
 /// Eine offene Zeile in „Braucht dich“ des Kassenbuchs mit einem Wort statt einer Zahl (ledger-qj7tk): links `label`
-/// 14 px `text-primary`, rechts „<word> ›“ 13 px in Gelb, 44 px hoch wie `overviewCheckRow` offen. Die ganze Zeile ist
-/// ein Knopf („Kauf oder Verkauf · nicht zugeordnet“, je neues Papier „<Name> · neu“). `title` trägt einen längeren Satz
-/// zur Zeile (oder `None`).
+/// 14 px `text-primary`, gekürzt mit `title`, rechts „<word> ›“ 13 px in Gelb, 44 px hoch wie `overviewCheckRow` offen.
+/// Die ganze Zeile ist ein Knopf („Kauf oder Verkauf · nicht zugeordnet“, je neues Papier „<Name> · neu“). `title`
+/// trägt einen längeren Satz zur Zeile (oder `None`, dann zeigt das Label beim Zeigen seinen ganzen Text).
 let overviewWordRow (testId: string) (label: string) (word: string) (title: string option) (onClick: unit -> unit) : ReactElement =
-    Html.button [
-        prop.type' "button"
-        prop.custom ("data-testid", testId)
-        match title with
-        | Some text -> prop.title text
-        | None -> ()
-        prop.className (
-            $"{overviewRowShape} {overviewRowHeightClass RowShort} {overviewRowExtra LedgerOverview} text-left cursor-pointer " +
-            "touch-manipulation hover:bg-surface-hover"
-        )
-        prop.onClick (fun _ -> onClick ())
-        prop.children [
-            Html.span [ prop.className $"truncate {FontSizes.sm} {Colors.textPrimary}"; prop.text label ]
-            Html.span [
-                prop.className $"shrink-0 whitespace-nowrap {FontSizes.compact} {Colors.attention}"
-                prop.children [
-                    Html.text $"{word} "
-                    Html.span [ prop.ariaHidden true; prop.text "›" ]
-                ]
+    overviewRowButton LedgerOverview RowShort testId false None title onClick [
+        Html.span [
+            yield! Truncate.props $"{FontSizes.sm} {Colors.textPrimary}" (title |> Option.defaultValue label)
+            prop.text label
+        ]
+        Html.span [
+            prop.className $"shrink-0 whitespace-nowrap {FontSizes.compact} {Colors.attention}"
+            prop.children [
+                Html.text $"{word} "
+                Html.span [ prop.ariaHidden true; prop.text "›" ]
             ]
         ]
     ]
@@ -430,7 +425,7 @@ let needsYouCheckRow (label: string) (count: int) (onClick: unit -> unit) : Reac
 
 /// „Alle <n> mit Fehlbetrag ›“ in „Braucht dich“: Textzeile 14 px in `text-secondary` ohne Betrag, 48 px hoch, ein Knopf.
 let needsYouAllRow (text: string) (onClick: unit -> unit) : ReactElement =
-    overviewRowButton BudgetOverview RowTall "needs-you-all" true None onClick [
+    overviewRowButton BudgetOverview RowTall "needs-you-all" true None None onClick [
         Html.span [
             prop.className "truncate"
             prop.children [
@@ -671,10 +666,9 @@ let quietBackRow (label: string) (closeLabel: string) (onBack: unit -> unit) : R
             ]
         ]
     ]
-/// Der Kopf des Details im Panel (ledger-zfj78, Prototyp Version 17 `sh-head`): der Payee als Titel (17 px
-/// halbfett, gedämpft ohne Payee), darunter „<Tag> · <Konto>“ gedämpft, rechts Schließen. Im Sheet stellt
-/// `BottomSheet.view` denselben Kopf (Titel und Unterzeile). Der Titel trägt `data-testid="detail-title"`.
-let titleHead (title: string) (muted: bool) (subtitle: string) (onClose: (unit -> unit) option) : ReactElement =
+/// Wie `titleHead`, die Unterzeile aus eigenen Elementen, etwa mit Teilen in Mono („WKN <wkn> · ISIN <isin>“ im Detail
+/// einer Position, ledger-qj7tk).
+let titleHeadWith (title: string) (muted: bool) (subtitle: ReactElement list) (onClose: (unit -> unit) option) : ReactElement =
     Html.div [
         prop.className "flex items-start justify-between gap-3 px-4 pt-3.5 pb-2"
         prop.children [
@@ -692,7 +686,7 @@ let titleHead (title: string) (muted: bool) (subtitle: string) (onClose: (unit -
                     Html.p [
                         prop.custom ("data-testid", "detail-subtitle")
                         prop.className $"mt-0.5 {FontSizes.xs} {Colors.textMuted}"
-                        prop.text subtitle
+                        prop.children subtitle
                     ]
                 ]
             ]
@@ -701,6 +695,12 @@ let titleHead (title: string) (muted: bool) (subtitle: string) (onClose: (unit -
             | None -> ()
         ]
     ]
+
+/// Der Kopf des Details im Panel (ledger-zfj78, Prototyp Version 17 `sh-head`): der Payee als Titel (17 px
+/// halbfett, gedämpft ohne Payee), darunter „<Tag> · <Konto>“ gedämpft, rechts Schließen. Im Sheet stellt
+/// `BottomSheet.view` denselben Kopf (Titel und Unterzeile). Der Titel trägt `data-testid="detail-title"`.
+let titleHead (title: string) (muted: bool) (subtitle: string) (onClose: (unit -> unit) option) : ReactElement =
+    titleHeadWith title muted [ Html.text subtitle ] onClose
 
 /// Der Kopf eines Panels, das unter 1024 px ein Sheet ist (Sheet „Minus ausgleichen“, budgeting-q8m4z): Titel und
 /// Unterzeile wie im Kopf von `BottomSheet` (Titel in der Display-Schrift 17 px halbfett, Unterzeile 13 px in
