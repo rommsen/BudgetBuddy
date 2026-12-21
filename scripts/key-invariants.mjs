@@ -302,8 +302,9 @@ export const LISTS = [
 
 export const listNamed = (name) => LISTS.find((l) => l.name === name);
 
-/// Der Zustand einer Liste: ein Name aus `layout-states.mjs` oder ein eigener Zustand im selben Format.
-const stateOf = (list) => (typeof list.state === "string" ? stateNamed(list.state) : list.state);
+/// Der Zustand einer Liste: ein Name aus `layout-states.mjs` oder eine Funktion, die einen eigenen Zustand im selben
+/// Format liefert.
+const stateOf = (list) => (typeof list.state === "string" ? stateNamed(list.state) : list.state());
 
 // ============================================================
 // Dialog-Stufen (T9)

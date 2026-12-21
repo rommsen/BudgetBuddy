@@ -389,20 +389,29 @@ let headerTests =
             Expect.equal (reviewButtonLabel 4) "4 durchgehen" "Text"
 
         testCase "die Zahl kommt in „Alle Konten“ aus dem Kassenbuch, sonst von der Übersicht" <| fun () ->
-            Expect.equal (headerReviewCount true true 3 7) 3 "Alle Konten, geladen"
-            Expect.equal (headerReviewCount true false 3 7) 7 "Alle Konten, lädt noch"
-            Expect.equal (headerReviewCount false true 1 7) 7 "ein Konto: das ganze Kassenbuch"
+            Expect.equal (headerReviewCount false true true 3 7) 3 "Alle Konten, geladen"
+            Expect.equal (headerReviewCount false true false 3 7) 7 "Alle Konten, lädt noch"
+            Expect.equal (headerReviewCount false false true 1 7) 7 "ein Konto: das ganze Kassenbuch"
 
-        testCase "die Zeile unter dem Titel: Konto oder Alle im Budget und Saldo" <| fun () ->
+        // ledger-qj7tk: auf dem Tab „Positionen“ eines Wertpapierkontos steht kein „n durchgehen“.
+        testCase "auf dem Tab „Positionen“ ist die Zahl 0, der Kopf zeigt kein „n durchgehen“" <| fun () ->
+            Expect.equal (headerReviewCount true false true 1 7) 0 "Positionen"
+            Expect.isFalse
+                (headerActionsFor false (headerReviewCount true false true 1 7) |> List.exists (function ReviewButton _ -> true | _ -> false))
+                "kein Knopf"
+
+        testCase "die Zeile unter dem Titel: Konto oder Alle im Budget mit der Summe nur der Konten im Budget" <| fun () ->
             let accounts: LedgerAccountView list =
                 [ { Id = Guid.Parse "0195e900-0000-7000-8000-000000000001"; Name = "Girokonto"; YnabAccountId = None; Closed = false; Kind = LedgerBankAccount; OnBudget = true }
-                  { Id = Guid.Parse "0195e900-0000-7000-8000-000000000002"; Name = "Bar"; YnabAccountId = None; Closed = false; Kind = LedgerBankAccount; OnBudget = true } ]
+                  { Id = Guid.Parse "0195e900-0000-7000-8000-000000000002"; Name = "Bar"; YnabAccountId = None; Closed = false; Kind = LedgerBankAccount; OnBudget = true }
+                  { Id = Guid.Parse "0195e900-0000-7000-8000-000000000003"; Name = "Direkt-Depot"; YnabAccountId = None; Closed = false; Kind = LedgerSecuritiesAccount; OnBudget = false } ]
             let balances =
                 Success [
                     { AccountId = accounts.[0].Id; Balance = eur 2418.07m }
-                    { AccountId = accounts.[1].Id; Balance = eur 244.33m } ]
+                    { AccountId = accounts.[1].Id; Balance = eur 244.33m }
+                    { AccountId = accounts.[2].Id; Balance = eur 18150.40m } ]
             let all = ledgerHeaderLine accounts balances (Some AllAccounts)
-            Expect.equal all { Account = "Alle im Budget"; Balance = Some (eur 2662.40m) } "Alle im Budget (ledger-qj7tk)"
+            Expect.equal all { Account = "Alle im Budget"; Balance = Some (eur 2662.40m) } "ohne das Konto außerhalb (ledger-qj7tk)"
             let one = ledgerHeaderLine accounts balances (Some (OneAccount accounts.[1].Id))
             Expect.equal one { Account = "Bar"; Balance = Some (eur 244.33m) } "ein Konto"
             let loading = ledgerHeaderLine accounts Loading (Some AllAccounts)

@@ -361,6 +361,13 @@ button.filter-chip:focus-visible {
   outline-offset: -2px;
 }
 
+/* Liste der Positionen eines Depots (Components/Ledger/View.fs `positionsList`, ledger-qj7tk): die Karte schneidet über
+   `overflow-hidden` ab (runde Ecken), ein Ring außen wäre an den Seiten und an der ersten Zeile oben weg. Er liegt
+   deshalb nach innen. Über die `data-testid`, damit die Zeile die Klassen der Skizze behält. Ungelayert wie oben. */
+[data-testid="depot-positions-list"] > [data-testid="depot-position-row"]:focus-visible {
+  outline-offset: -2px;
+}
+
 /* Monatsbalken (DesignSystem/Stats.fs, budgeting-v6m3z, budgeting-r3wq8): gewählt ist der Balken unter
    der Maus, sonst der mit Fokus (Tab-Taste oder Tipp) auf seinem inneren Element `.month-bar-target`.
    Ein vorgewählter Balken (`month-bar-chosen`, Styleguide) gilt, solange kein anderer Maus oder Fokus

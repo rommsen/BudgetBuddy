@@ -69,6 +69,9 @@ export async function mockCapture(page, { catchAll = true } = {}) {
     await page.route(`**/api/LedgerApi/${name}`, (r) => json(r, body));
   }
   await page.route("**/api/SyncApi/getBankConnectionStatus", (r) => json(r, "BankConnected"));
+  // Das Konto „Depot“ ist ein Wertpapierkonto: das Kassenbuch lädt seine Depot-Ansicht (ledger-qj7tk). Ohne Bestand
+  // antwortet der Server mit einer Ablehnung, die Ansicht bleibt still leer.
+  await page.route("**/api/LedgerApi/getDepotAccountView", (r) => json(r, { Error: "Für dieses Konto gibt es keinen Depotbestand." }));
   await page.route("**/api/SyncApi/getCurrentSession", (r) => json(r, null));
   await page.route("**/api/SettingsApi/getLenaFlagSettings", (r) => json(r, { SavedColor: null, SuggestedColor: null }));
   // ledger-pjqs6, ledger-fb961: die Sicht „Übertragsziele“ mit Kassenbuch-Konto-Id, für Ziel und Konto-Auswahl von

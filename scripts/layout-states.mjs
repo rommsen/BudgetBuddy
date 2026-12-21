@@ -18,10 +18,13 @@ import { HANDY_WIDTH, measure, PC_WIDTH, settle } from "./layout-invariants.mjs"
 import { mockCapture } from "./ledger-capture-fixture.mjs";
 import { mockReport } from "./report-fixture.mjs";
 import { cancelByIn, factsheetOn, mockFactsheets } from "./factsheet-fixture.mjs";
+import { clickPosition, DIREKT, mockDepot, openPositions, rememberAccount } from "./depot-fixture.mjs";
 import { buildAccountsFixture, buildBalancesFixture, buildCategoriesFixture, buildEntryFixture, CATEGORY_IDS, fixtureGuid, mockFilterBarApi } from "./ledger-filter-bar.mjs";
 
 /// Die schmalste Breite, für die der Styleguide verlangt, dass alles im Bild bleibt (§2, Zeile 2 der Handy-Zeile).
 const NARROW_WIDTH = 320;
+/// Die Breite, bei der `kassenbuch-detail` das Sheet „Neues Papier im Depot“ zeigt (ledger-qj7tk).
+const DEPOT_SHEET_WIDTH = 390;
 
 const eur = (amount) => ({ Amount: amount, Currency: "EUR" });
 const guid = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
@@ -1806,15 +1809,31 @@ export const STATES = [
   // bei rund 1288 px Fensterbreite).
   // ledger-dxxj7: im Panel oben die Zeile „‹ Übersicht“ mit ✕ (1288 und 1440 px); bei 1288 px ist dazu die Tastenleiste mit
   // „Alle Kürzel“ aufgeklappt (zweite Zeile, die Höhe misst `MeasuredBottomBar`).
+  // ledger-qj7tk (Review): bei 390 px statt einer Buchung das Sheet „Neues Papier im Depot“ im Tab „Positionen“ des
+  // Direkt-Depots, mit dem Feld „Name des Kontos“ und den zwei Knöpfen im Fuß. Bis zum Fix stand daneben unsichtbar
+  // derselbe Dialog im DOM (zwei Felder mit derselben Id); kein eigener Zustand, die Lage (Sheet über dem Kassenbuch am
+  // Handy) ist dieselbe wie beim Detail.
   {
     name: "kassenbuch-detail",
     route: "/ledger",
-    widths: [HANDY_WIDTH, 1288, PC_WIDTH],
+    widths: [DEPOT_SHEET_WIDTH, HANDY_WIDTH, 1288, PC_WIDTH],
     mock: async (page) => {
+      if (page.viewportSize().width === DEPOT_SHEET_WIDTH) {
+        await mockDepot(page);
+        await rememberAccount(page, DIREKT);
+        return;
+      }
       await mockLedger(page);
       await page.route("**/api/LedgerApi/getEntryHistory", (r) => json(r, DETAIL_HISTORY));
     },
     open: async (page, { mobile }) => {
+      if (page.viewportSize().width === DEPOT_SHEET_WIDTH) {
+        await openPositions(page);
+        await clickPosition(page, "Beispiel Geldmarkt Fonds");
+        await page.getByTestId("depot-move-sheet").waitFor();
+        await page.locator("#depot-new-account-name").waitFor();
+        return;
+      }
       let scope;
       if (mobile) {
         scope = await openLedgerDetail(page, "AMAZON PAYMENTS");

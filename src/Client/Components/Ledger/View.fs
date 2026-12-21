@@ -4320,6 +4320,13 @@ let depotOverview (today: DateTime) (accountName: Guid -> string option) (view: 
         view.Fetch.FetchedAt
         |> Option.map (fun at -> $"{view.Fetch.Bank}, Depot ····{view.Fetch.DepotNumberEnd}", dayTimeText today at) }
 
+/// Wohin die Zeile „Kauf oder Verkauf · nicht zugeordnet ›“ in der Übersicht führt: mit Kauf-Kandidat zu dessen
+/// Buchung, ohne zum Hinweis im Tab „Positionen“. Rein.
+let unassignedTradeTarget (candidate: DepotPurchaseCandidateView option) : Msg =
+    match candidate with
+    | Some c -> JumpToPurchaseCandidate c
+    | None -> ShowPositions
+
 /// Der Text des Knopfs zu den Gelöschten unten in der Übersicht: ausgeblendet „n gelöschte Buchungen zeigen“ (bei 1
 /// „1 gelöschte Buchung zeigen“, bei 0 kein Knopf), eingeblendet „n gelöschte Buchungen ausblenden“ (bei 0
 /// „Gelöschte ausblenden“). Rein.
@@ -4389,8 +4396,7 @@ let panelOverview
         |> List.tryFind (fun c -> Some c.Filter = model.SelectedFilter)
         |> Option.orElse (List.tryHead cards)
     let entriesLoaded = RemoteData.isSuccess model.Entries
-    let deviating =
-        Components.Ledger.State.deviatingAccountIds (Components.Ledger.State.securitiesAccountIds model.Accounts) model.BankComparison
+    let deviating = Components.Ledger.State.deviatingIds model
     let accountName (id: Guid) = accounts |> List.tryFind (fun a -> a.Id = id) |> Option.map (fun a -> a.Name)
     { Account = active |> Option.map (fun c -> c.Label) |> Option.defaultValue allInBudgetLabel
       Balance = active |> Option.map (fun c -> c.Balance) |> Option.defaultValue BalancePending
@@ -4478,16 +4484,12 @@ let private overviewPanelView (dispatch: Msg -> unit) (overview: PanelOverview) 
             | Some depot ->
                 match depot.Unassigned with
                 | Some (sentence, candidate) ->
-                    // Mit Kauf-Kandidat springt die Zeile zur Buchung, sonst zum Hinweis im Tab „Positionen“.
                     Detail.overviewWordRow
                         "overview-unassigned-trade"
                         "Kauf oder Verkauf"
                         "nicht zugeordnet"
                         (Some sentence)
-                        (fun () ->
-                            match candidate with
-                            | Some c -> dispatch (JumpToPurchaseCandidate c)
-                            | None -> dispatch ShowPositions)
+                        (fun () -> dispatch (unassignedTradeTarget candidate))
                 | None -> ()
                 for position in depot.NewPositions do
                     React.KeyedFragment (
@@ -6023,8 +6025,11 @@ let reviewButtonLabel (count: int) : string = $"{Money.formatCount count} durchg
 
 /// Die Zahl hinter „n durchgehen“: die zu prüfenden Buchungen im ganzen Kassenbuch. In „Alle Konten“ mit geladener
 /// Liste ist es die Zahl des Kassenbuchs selbst (sie folgt jedem Prüfen sofort), in einem Konto die der Übersicht.
-let headerReviewCount (isAllAccounts: bool) (entriesLoaded: bool) (ledgerCount: int) (overviewCount: int) : int =
-    if isAllAccounts && entriesLoaded then ledgerCount else overviewCount
+/// Auf dem Tab „Positionen“ (`positionsShown`) 0: dort steht kein „n durchgehen“ (ledger-qj7tk).
+let headerReviewCount (positionsShown: bool) (isAllAccounts: bool) (entriesLoaded: bool) (ledgerCount: int) (overviewCount: int) : int =
+    if positionsShown then 0
+    elif isAllAccounts && entriesLoaded then ledgerCount
+    else overviewCount
 
 /// Die Zeile unter dem Titel am PC (ledger-cnaz3, Prototyp Version 17 `ledgerDesk`): das Konto oder „Alle Konten“,
 /// sein Saldo (fehlt, solange die Stände laden oder nicht lesbar sind).
@@ -6139,12 +6144,12 @@ let view (model: Model) (dispatch: Msg -> unit) (tabs: LedgerTabs) (ruleForm: En
         let onRules = match tabs.Active with RulesTab _ -> true | BookingsTab -> false
         let reviewCount =
             headerReviewCount
+                (Components.Ledger.State.positionsOpen model)
                 (model.SelectedFilter = Some AllAccounts)
                 (match model.Entries with Success _ -> true | _ -> false)
                 model.NeedsReviewCount
                 tabs.OverviewReviewCount
-        // Auf „Positionen“ kein „n durchgehen“ (ledger-qj7tk).
-        headerActionsFor onRules (if Components.Ledger.State.positionsOpen model then 0 else reviewCount)
+        headerActionsFor onRules reviewCount
         |> List.collect (function
             // Symbolknöpfe wie auf der Übersicht (ledger-gy77x): ohne Rand, Symbol 22 px, der Name über `aria-label`.
             // Die Hülle blendet sie ab `lg` bzw. `xl` aus.

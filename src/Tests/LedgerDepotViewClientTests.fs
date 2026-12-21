@@ -116,6 +116,12 @@ let private routedEntry : LedgerEntryView =
 
 let private updateFull msg model = Components.Ledger.State.update msg model
 
+/// Sammelt die Nachrichten eines Cmd ein; ein Aufruf über den Proxy wirft unter .NET und fällt dabei weg.
+let private dispatched (cmd: Elmish.Cmd<'msg>) : 'msg list =
+    let collected = ResizeArray<'msg>()
+    cmd |> List.iter (fun effect -> try effect collected.Add with _ -> ())
+    List.ofSeq collected
+
 let private loadedModel (selected: Guid) (views: (Guid * DepotAccountView) list) =
     let model = fst (Components.Ledger.State.init ())
     { model with
@@ -149,9 +155,13 @@ let sidebarTests =
             Expect.equal (depotHint both) (Some "neues Papier") "neues Papier vor nicht zugeordnet"
         }
 
-        test "Eine ladende oder gescheiterte Depot-Ansicht trägt keinen Hinweis" {
-            let hints = depotHints (Map.ofList [ catchAll, Loading; moneyMarket, Failure "x" ])
-            Expect.isEmpty hints "keine Hinweise"
+        test "Eine geladene Sicht behält ihren Hinweis beim Neuladen und nach einem späten Fehler" {
+            let model = loadedModel giro [ catchAll, withNewPaper ]
+            let reloading = update LoadDepotViews model
+            Expect.equal (depotHints reloading.DepotViews) (Map.ofList [ catchAll, "neues Papier" ]) "während des Ladens"
+            let failed = update (DepotViewsLoaded (reloading.DepotViewsGeneration, [ catchAll, Error "weg"; moneyMarket, Error "weg" ])) reloading
+            Expect.equal (depotHints failed.DepotViews) (Map.ofList [ catchAll, "neues Papier" ]) "nach dem Fehler"
+            Expect.equal failed.DepotViews.[moneyMarket] (Failure "weg") "ohne stehende Sicht still gescheitert, kein Hinweis"
         }
     ]
 
@@ -219,7 +229,34 @@ let textTests =
                 (unassignedTradeText (fun _ -> None) t)
                 "Welt-ETF Beispiel: 10 Stück mehr als bei der Bewertung am 01.12. Setze den Kauf als Übertrag auf dieses Konto."
                 "ohne Kandidat"
-            Expect.stringContains (unassignedTradeText (fun _ -> None) (trade -2.5m (Some (DateTime(2026, 12, 1))) None)) "2,5 Stück weniger" "Verkauf"
+            Expect.equal
+                (unassignedTradeText (fun _ -> None) (trade -2.5m (Some (DateTime(2026, 12, 1))) None))
+                "Welt-ETF Beispiel: 2,5 Stück weniger als bei der Bewertung am 01.12. Setze den Verkauf als Übertrag auf dieses Konto."
+                "Verkauf"
+        }
+
+        test "Verkauf ohne Basis-Bewertung und Kauf-Kandidat ohne bekannten Kontonamen" {
+            Expect.equal
+                (unassignedTradeText (fun _ -> None) (trade -3m None None))
+                "Welt-ETF Beispiel: 3 Stück, noch nicht bewertet. Setze den Verkauf als Übertrag auf dieses Konto, dann bewertet BB den vollen Kurswert."
+                "Verkauf ohne Basis"
+            let unknownAccount = trade 10m (Some (DateTime(2026, 12, 1))) (Some { EntryId = candidateEntry; AccountId = Guid.NewGuid() })
+            Expect.equal
+                (unassignedTradeText (fun _ -> None) unknownAccount)
+                "Welt-ETF Beispiel: 10 Stück mehr als bei der Bewertung am 01.12. Ordne die Buchung als Übertrag zu, dann bewertet BB den vollen Kurswert."
+                "Kandidat ohne Kontonamen"
+        }
+
+        test "Einstand je Stück in drei Formen, Konto als Budget-Geld oder Vermögen" {
+            let p = position "XX0000A1B014" "Welt-ETF Beispiel (Acc)" false
+            Expect.equal (costPerUnitText p) (Some "101,20 € je Stück") "Kurs je Stück"
+            Expect.equal
+                (costPerUnitText { p with Price = Some (DepotPriceInPercent 101.25m); CostPrice = Some (eur 99.5m) })
+                (Some "99,50 %")
+                "Kurs in Prozent vom Nennwert: Einstand in Prozent"
+            Expect.isNone (costPerUnitText { p with CostPrice = None }) "ohne Einstandskurs nichts"
+            Expect.equal (positionAccountScope true) "Budget-Geld" "im Budget"
+            Expect.equal (positionAccountScope false) "Vermögen, außerhalb des Budgets" "außerhalb"
         }
 
         test "Ohne Basis-Bewertung: „noch nicht bewertet“" {
@@ -304,12 +341,30 @@ let overviewTests =
             Expect.equal (o.Unassigned |> Option.bind snd) (Some candidate) "Kandidat"
         }
 
-        test "Die Übersicht des Panels nimmt den Teil des Depots nur bei einem Wertpapierkonto" {
+        test "Der Teil des Depots steht nur bei einem gewählten Wertpapierkonto, nicht beim Girokonto und nicht in „Alle im Budget“" {
             let model = loadedModel catchAll [ catchAll, withNewPaper ]
             let overview = panelOverview today accounts (Success []) model
             Expect.isSome overview.Depot "Direkt-Depot"
             let onGiro = { model with SelectedFilter = Some (OneAccount giro) }
             Expect.isNone (panelOverview today accounts (Success []) onGiro).Depot "Girokonto"
+            let onAll = { model with SelectedFilter = Some AllAccounts }
+            Expect.isNone (panelOverview today accounts (Success []) onAll).Depot "Alle im Budget"
+        }
+
+        // Seitenleiste und Übersicht lesen dieselbe Menge (`deviatingIds`): ein Wertpapierkonto steht nie unter
+        // „weicht ab“, auch nicht mit Differenz zur Bank.
+        test "In „Alle im Budget“ steht nur das Girokonto unter „weicht ab“, nicht Auffangkonto und Geldmarkt-ETF" {
+            let model =
+                { loadedModel giro [] with
+                    SelectedFilter = Some AllAccounts
+                    BankComparison = Success [ comparison catchAll 1254m; comparison moneyMarket 162.83m; comparison giro 12.4m ] }
+            Expect.equal (panelOverview today accounts (Success []) model).Deviating [ giro, "Girokonto" ] "nur das Girokonto"
+        }
+
+        test "„Kauf oder Verkauf · nicht zugeordnet ›“ führt mit Kauf-Kandidat zur Buchung, ohne zum Tab „Positionen“" {
+            let candidate = { EntryId = candidateEntry; AccountId = extra }
+            Expect.equal (unassignedTradeTarget (Some candidate)) (JumpToPurchaseCandidate candidate) "zur Buchung"
+            Expect.equal (unassignedTradeTarget None) ShowPositions "zum Hinweis"
         }
     ]
 
@@ -374,6 +429,18 @@ let modelTests =
             let loaded = update (DepotViewsLoaded (started.DepotViewsGeneration, [ catchAll, Ok withNewPaper; moneyMarket, Error "x" ])) started
             Expect.equal loaded.DepotViews.[catchAll] (Success withNewPaper) "geladen"
             Expect.equal loaded.DepotViews.[moneyMarket] (Failure "x") "still gescheitert"
+        }
+
+        test "Mit dem Bankvergleich laden die Depot-Ansichten" {
+            let _, cmd, _ = updateFull LoadBankComparison (loadedModel catchAll [])
+            Expect.contains (dispatched cmd) LoadDepotViews "Depot-Ansichten"
+        }
+
+        test "Konten im Hintergrund nachgeladen, gleicher Filter: Liste und Depot-Ansichten laden neu" {
+            let model = { loadedModel catchAll [ catchAll, withNewPaper ] with Entries = Success [] }
+            let after, cmd, _ = updateFull (AccountsRefreshed (model.AccountsGeneration, Ok { Accounts = accounts; DefaultAccountId = Some giro })) model
+            Expect.equal after.SelectedFilter (Some (OneAccount catchAll)) "Filter bleibt"
+            Expect.equal (dispatched cmd) [ RefreshEntries; LoadDepotViews ] "genau diese"
         }
     ]
 
@@ -608,3 +675,16 @@ let positionKeyTests =
             Expect.isNone (update (LeaveRouteEntry OtherPage) marked).FocusedPosition "Seite verlassen"
         }
     ]
+
+[<Tests>]
+let rootTests =
+    testList "Depot-Ansicht: Sprung im Root-State" [
+
+        test "„Zur Buchung ›“ führt auf die Route der Buchung des Kauf-Kandidaten" {
+            let candidate = { EntryId = candidateEntry; AccountId = extra }
+            let root = RootModelFixture.rootModel Types.Page.Ledger
+            let _, cmd = State.update (State.LedgerMsg (JumpToPurchaseCandidate candidate)) root
+            Expect.contains (dispatched cmd) (State.NavigateTo (Types.Page.LedgerEntry candidateEntry)) "Route der Buchung"
+        }
+    ]
+

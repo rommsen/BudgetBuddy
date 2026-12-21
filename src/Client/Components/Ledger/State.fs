@@ -146,6 +146,11 @@ let selectedIsSecurities (model: Model) : bool =
     | Some AllAccounts
     | None -> false
 
+/// Die Konten, die „weicht ab“ tragen, aus den geladenen Konten und dem Bankvergleich des Modells: Seitenleiste und
+/// Übersicht im Panel lesen dieselbe Menge, ein Wertpapierkonto ist nie darin (`deviatingAccountIds`).
+let deviatingIds (model: Model) : Set<Guid> =
+    deviatingAccountIds (securitiesAccountIds model.Accounts) model.BankComparison
+
 /// Steht der Tab „Positionen“ offen? Nur bei einem gewählten Wertpapierkonto.
 let positionsOpen (model: Model) : bool = model.PositionsShown && selectedIsSecurities model
 
