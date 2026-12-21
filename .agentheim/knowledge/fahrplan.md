@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-21 mittags. Zuletzt deployt am 2026-12-21 12:43 auf Romans Auftrag (Stand 0683f557, über
+Zuletzt aktualisiert: 2026-12-21 nachmittags. Auf `main`, nicht deployt: ledger-nwd34 samt Review-Fixes (Stand 8ede54e6). Zuletzt deployt am 2026-12-21 12:43 auf Romans Auftrag (Stand 0683f557, über
 `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach
 `/home/roman/budgetbuddy-backups/20261221-123826.db`): banking-import-h6qw5 und banking-import-rrvwj samt Review-Fixes;
 Messzeilen gesichert (24 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261221-1243.log`), alle Container
@@ -39,6 +39,23 @@ ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestand
 gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. Sweeps grün (fail 0), alle Container
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
+
+- **2026-12-21 nachmittags (Depot, Schritt 4):** ledger-nwd34 (Bewertungsbuchung einmal im Monat) mit Roman verfeinert
+  (Nachtrag 2026-12-21 zu ADR 0117 nach Blick in eine Lesekopie der Produktion: Basis ist die letzte Bewertung mit vollem
+  Ausgleich, ein Monat gilt erst mit geschriebener Buchung als bewertet, Papiere mit Marke „neu“ zählen nicht, die erste
+  Bewertung des Direkt-Depots ersetzt die Anfangsbuchung, Ändern wie Import; ledger-tfcyr hängt jetzt an ledger-qj7tk),
+  promotet und integriert (b671373f, Verifier Iteration 1 FAIL: Betrag einer Bewertung über den Übertragspartner
+  änderbar und Bewertung als Übertragsseite verknüpfbar; Iteration 2 PASS). „Depotbestand beobachten“ schreibt je Konto
+  des Depots die fällige Bewertung (`ValuationRecorded`, Actor `DepotFetch`). Nach dem Deploy bucht BB noch nichts, weil
+  alle Papiere „neu“ sind. Review-Lauf (review-backend, review-tests, review-frontend, review-design): 1882da2e (Währung
+  von Positionen und Konto), 4e836969 (Fehler der Bewertung loggen, Bestand bleibt abgelegt), e275235f, 93d4df28 (Picker
+  ohne Übertrag an einer Bewertung, „Bewertung angelegt:“), a1f82535 (sieben Tests), 95462deb (README). Gate
+  VERIFY: PASS (dotnet 6674, node 539), Sweeps 63/63. Kann-Sammlung ledger-k4n2s: drei Zeilen. Prüfliste: Gruppe 78 mit
+  drei Punkten (Sichtprüfung, zwei Fragen). Nicht deployt, nicht nach GitHub gepusht.
+  **Nächster Schritt:** deployen auf Romans Auftrag (harmlos, bucht noch nichts); dann ledger-qj7tk (Depot-Ansicht mit
+  „Papier einordnen“), danach Papiere einordnen und ledger-tfcyr (Übertrag Tagesgeld ING → Geldmarkt-ETF). Vorschlag
+  `/architecture-review ledger` (18 erledigte Tasks seit dem letzten Bestandsreview) und `/architecture-review
+  banking-import` (10).
 
 - **2026-12-21 vormittags (Depot, Schritt 3):** banking-import-rrvwj (Depotabruf im Abruflauf) promotet und integriert
   (6aa2a28a, Verifier PASS in Iteration 1): der ING-Abruf fragt nach den Importkonten je gewähltem Depot `/v1/holdings`
@@ -2114,7 +2131,7 @@ jede Arbeit bremst.
   Direkt-Depot außerhalb), Bestand per HKWPD, Bewertung einmal im Monat. Kette: `banking-import-vypb5` (erledigt),
   `ledger-r1w23` (erledigt), `ledger-fb961` (aufteilen, Entscheidung Roman steht), `banking-import-g8j9q`,
   `budgeting-wbvzn`, `ledger-k4v9p`, `ledger-zjh7n`, dann `banking-import-h6qw5`, `banking-import-rrvwj`,
-  `ledger-nwd34`, `ledger-tfcyr` (Glattziehen mit Roman), `ledger-qj7tk` und `ledger-xk67j` (Skizzen). Consors erst
+  `ledger-nwd34` (erledigt 2026-12-21), `ledger-qj7tk`, `ledger-tfcyr` (Glattziehen mit Roman, nach dem Einordnen in ledger-qj7tk) und `ledger-xk67j` (Skizzen). Consors erst
   nach der Sonde `banking-import-krjey`.
 - Benachrichtigungen: `infrastructure-jsys4`, `banking-import-r9tfx`, `ledger-g47hp`
 - `budgeting-bk6tq` Spike Vortrag ab dem ersten Tag
