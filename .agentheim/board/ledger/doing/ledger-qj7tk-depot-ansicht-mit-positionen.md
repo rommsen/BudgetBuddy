@@ -1,7 +1,7 @@
 ---
 id: ledger-qj7tk
 title: "Depot-Ansicht im Kassenbuch: Positionen eines Wertpapierkontos mit Stückzahl, Kurs und Kurszeitpunkt, Wert, Einstand, Gewinn oder Verlust, Marke „neu“ und Papier einordnen"
-status: todo
+status: doing
 type: feature
 context: ledger
 created: 2026-12-18
