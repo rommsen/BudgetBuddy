@@ -1,0 +1,429 @@
+module Tests.LedgerValuationTests
+
+// Bewertungsbuchung einmal im Monat (ledger-nwd34, ADR 0117 Punkt 5 mit den Nachträgen 2026-12-20 und 2026-12-21): die
+// reinen Regeln in `Ledger.Depot` (Betrag, Ausgleich, Takt, Marke „neu“) und der Befehl
+// `Ledger.CommandHandlers.recordDepotHoldings` gegen die geteilte In-Memory-DB. Alle ISINs, Depotnummern, Stückzahlen
+// und Werte sind erfunden.
+
+open System
+
+// CRITICAL: Testmodus setzen, BEVOR das Persistence-Modul initialisiert wird.
+do Environment.SetEnvironmentVariable("USE_MEMORY_DB", "true")
+
+open Expecto
+open Shared.Domain
+open Ledger.Events
+open Ledger.Domain
+open Ledger.Depot
+
+let private berlin = TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin"
+
+// Erfundene ISINs mit gültiger Prüfziffer und dem Länderkürzel XX.
+let private isinA = "XX0000000010"
+let private isinB = "XX0000000028"
+
+let private eur (amount: decimal) : Money = { Amount = amount; Currency = "EUR" }
+
+let private readyToAssign : CategoryRef = { CategoryId = YnabCategoryId (Guid.NewGuid()); CategoryName = "Inflow: Ready to Assign" }
+
+let private account (axis: BudgetAxis) : LedgerAccount =
+    { Id = newLedgerAccountId (); Name = "Konto erfunden"; Kind = SecuritiesAccount; BudgetAxis = axis; Link = BbOwned; Closed = false }
+
+/// Eine Position mit Stück, Wert und Kurszeitpunkt (Berliner Ortszeit).
+let private position (isin: string) (quantity: decimal) (value: decimal) (at: DateTime) : HoldingPosition =
+    { Isin = isin
+      Wkn = None
+      Name = $"Papier {isin}"
+      Quantity = quantity
+      Price = Some (PricePerUnit (eur (value / quantity)))
+      PriceTime = Some (HeldAt at)
+      Value = Some (eur value)
+      CostPrice = None }
+
+let private observation (positions: HoldingPosition list) : DepotHoldingsObservation =
+    { DepotId = DepotId (Guid.NewGuid())
+      ObservedAt = DateTime(2026, 12, 18, 16, 0, 0, DateTimeKind.Utc)
+      StatementTime = None
+      Total = None
+      Positions = positions }
+
+/// Eine frühere Bewertung an Stelle `pos` mit Kurszeitpunkt `pricedAt` (UTC) und Positionen (ISIN, Stück, Wert).
+let private valuation (pos: int64) (balancing: ValuationBalancing) (pricedAt: DateTime) (positions: (string * decimal * decimal) list) =
+    { Position = pos
+      Removed = false
+      Payload =
+        { AccountId = newLedgerAccountId ()
+          Date = pricedAt.Date
+          Amount = eur 1m
+          Category = None
+          MarketValue = eur (positions |> List.sumBy (fun (_, _, v) -> v))
+          BalanceBefore = eur 0m
+          Balancing = balancing
+          PricedAt = pricedAt
+          ObservedAt = pricedAt
+          StatementTime = None
+          Positions =
+            positions
+            |> List.map (fun (isin, quantity, value) ->
+                { Isin = isin; Name = isin; Quantity = quantity; Price = None; PriceTime = None; Value = eur value }) } }
+
+let private november = DateTime(2026, 11, 27, 16, 0, 0, DateTimeKind.Utc)
+let private december = DateTime(2026, 12, 18, 17, 30, 0)
+
+let private value (axis: BudgetAxis) (balance: decimal) (valuations: RecordedValuation list) (transfers: AccountTransfer list) (positions: HoldingPosition list) =
+    let input =
+        { Account = account axis; Counted = positions; Valuations = valuations; Transfers = transfers; Balance = eur balance }
+    valueAccount berlin (observation positions) (Some readyToAssign) input
+
+let private due (outcome: ValuationOutcome) =
+    match outcome with
+    | ValuationDue payload -> payload
+    | other -> failtest $"keine Bewertung: {other}"
+
+let private amountAndBalancing (outcome: ValuationOutcome) =
+    let p = due outcome
+    p.Amount.Amount, p.Balancing
+
+/// Basis im November: 10 Stück zu je 100 (Wert 1.000), Kontostand 1.000.
+let private baseNov = valuation 10L Full november [ isinA, 10m, 1000m ]
+
+// ============================================
+// Rein: Betrag im Budget-Konto
+// ============================================
+
+[<Tests>]
+let budgetAmountTests =
+    testList "Bewertung im Budget-Konto (rein)" [
+        test "Gleiche Stückzahl gleicht auf den Marktwert aus, mit der Kategorie Zu verteilen und dem Tag des Kurszeitpunkts" {
+            let p = value InBudget 1000m [ baseNov ] [] [ position isinA 10m 1050m december ] |> due
+            Expect.equal (p.Amount, p.Balancing, p.Category) (eur 50m, Full, Some readyToAssign) "Ausgleich"
+            Expect.equal p.Date (DateTime(2026, 12, 18)) "Datum"
+            Expect.equal (p.MarketValue, p.BalanceBefore) (eur 1050m, eur 1000m) "Marktwert und Kontostand davor"
+        }
+        test "Ein Kauf ohne Übertrag bucht nur den Kurseffekt auf die Stückzahl der Basis" {
+            let outcome = value InBudget 1000m [ baseNov ] [] [ position isinA 15m 1575m december ]
+            Expect.equal (amountAndBalancing outcome) (50m, PriceEffectOnly) "10 × (105 − 100)"
+        }
+        test "Ein Kauf mit Übertrag hinein nach der Basis gleicht auf den Marktwert aus" {
+            let outcome = value InBudget 1500m [ baseNov ] [ { Position = 11L; Amount = eur 500m } ] [ position isinA 15m 1575m december ]
+            Expect.equal (amountAndBalancing outcome) (75m, Full) "1.575 − 1.500"
+        }
+        test "Ein Übertrag hinein vor der Basis zählt nicht" {
+            let outcome = value InBudget 1500m [ baseNov ] [ { Position = 9L; Amount = eur 500m } ] [ position isinA 15m 1575m december ]
+            Expect.equal (amountAndBalancing outcome) (50m, PriceEffectOnly) "nur Kurseffekt"
+        }
+        test "Ein Verkauf mit Gewinn und Übertrag hinaus gleicht auf den Marktwert samt realisiertem Gewinn aus" {
+            // 5 Stück zu 120 verkauft (600 hinaus), 5 Stück bleiben zu 110.
+            let outcome = value InBudget 400m [ baseNov ] [ { Position = 11L; Amount = eur -600m } ] [ position isinA 5m 550m december ]
+            Expect.equal (amountAndBalancing outcome) (150m, Full) "550 − 400"
+        }
+        test "Ein Übertrag in falscher Richtung zählt nicht" {
+            let outcome = value InBudget 500m [ baseNov ] [ { Position = 11L; Amount = eur -500m } ] [ position isinA 15m 1575m december ]
+            Expect.equal (amountAndBalancing outcome) (50m, PriceEffectOnly) "Kauf braucht einen Übertrag hinein"
+        }
+        test "Im Folgemonat nach einem nicht zugeordneten Kauf wieder nur Kurseffekt auf die Stückzahl der Basis" {
+            let priceEffectDec = valuation 12L PriceEffectOnly (DateTime(2026, 12, 18, 16, 0, 0, DateTimeKind.Utc)) [ isinA, 15m, 1575m ]
+            let outcome = value InBudget 1050m [ baseNov; priceEffectDec ] [] [ position isinA 15m 1620m (DateTime(2027, 1, 15, 17, 30, 0)) ]
+            Expect.equal (amountAndBalancing outcome) (30m, PriceEffectOnly) "10 × (108 − 105), nicht der Kauf als Gewinn"
+        }
+        test "Ein Rückgang ergibt einen negativen Betrag nach Zu verteilen" {
+            let p = value InBudget 1000m [ baseNov ] [] [ position isinA 10m 950m december ] |> due
+            Expect.equal (p.Amount, p.Category) (eur -50m, Some readyToAssign) "Rückgang"
+        }
+        test "Ohne Basis und ohne Übertrag entsteht kein Eintrag" {
+            Expect.equal (value InBudget 0m [] [] [ position isinA 10m 1000m december ]) ZeroAmount "Kurseffekt ohne Basis ist 0"
+        }
+        test "Ohne Kategorie Zu verteilen keine Bewertung im Budget-Konto" {
+            let input =
+                { Account = account InBudget; Counted = [ position isinA 10m 1050m december ]; Valuations = [ baseNov ]; Transfers = []; Balance = eur 1000m }
+            Expect.equal (valueAccount berlin (observation input.Counted) None input) (NotValuable readyToAssignMissingReason) "Grund"
+        }
+        test "Der Hinweis Kauf oder Verkauf nicht zugeordnet folgt Stückzahl der Basis und Übertrag seit der Basis" {
+            let now = Map.ofList [ isinA, 15m ]
+            Expect.isTrue (unassignedTrade (Some baseNov) [] now) "Kauf ohne Übertrag"
+            Expect.isFalse (unassignedTrade (Some baseNov) [ { Position = 11L; Amount = eur 500m } ] now) "Kauf mit Übertrag hinein"
+            Expect.isFalse (unassignedTrade (Some baseNov) [] (Map.ofList [ isinA, 10m ])) "gleiche Stückzahl"
+            Expect.isTrue (unassignedTrade None [] now) "ohne Basis zählt 0"
+        }
+    ]
+
+// ============================================
+// Rein: außerhalb des Budgets, Takt, Marke „neu“
+// ============================================
+
+[<Tests>]
+let outsideAndTaktTests =
+    testList "Bewertung außerhalb des Budgets und Takt (rein)" [
+        test "Außerhalb des Budgets gleicht ein Kauf ohne Übertrag auf den Marktwert aus, ohne Kategorie" {
+            let p = value OutsideBudget 1000m [ baseNov ] [] [ position isinA 15m 1575m december ] |> due
+            Expect.equal (p.Amount, p.Balancing, p.Category) (eur 575m, Full, None) "Ausgleich"
+        }
+        test "Die erste Bewertung außerhalb des Budgets bucht den ganzen Marktwert" {
+            Expect.equal (value OutsideBudget 0m [] [] [ position isinA 10m 1000m december ] |> amountAndBalancing) (1000m, Full) "Marktwert"
+        }
+        test "Ein zweiter Bestand im selben Monat nach einer Bewertung schreibt nichts" {
+            let decValuation = valuation 12L Full (DateTime(2026, 12, 5, 16, 0, 0, DateTimeKind.Utc)) [ isinA, 10m, 1010m ]
+            Expect.equal (value OutsideBudget 1010m [ decValuation ] [] [ position isinA 10m 1050m december ]) NotDue "Dezember ist bewertet"
+        }
+        test "Ein Kurszeitpunkt im Vormonat der letzten Bewertung oder gleich schreibt nichts" {
+            let decValuation = valuation 12L Full (DateTime(2026, 12, 18, 16, 30, 0, DateTimeKind.Utc)) [ isinA, 10m, 1010m ]
+            Expect.equal (value OutsideBudget 1010m [ decValuation ] [] [ position isinA 10m 990m (DateTime(2026, 11, 30, 17, 0, 0)) ]) NotDue "Vormonat"
+            Expect.equal (value OutsideBudget 1010m [ decValuation ] [] [ position isinA 10m 990m december ]) NotDue "gleich"
+        }
+        test "Der erste Bestand mit Kurszeitpunkt im neuen Berliner Monat schreibt, Datum ist der Berliner Tag" {
+            let p = value OutsideBudget 1000m [ baseNov ] [] [ position isinA 10m 1020m (DateTime(2027, 1, 1, 0, 30, 0)) ] |> due
+            Expect.equal p.Date (DateTime(2027, 1, 1)) "00:30 in Berlin ist schon der 1. Januar (UTC noch Dezember)"
+            Expect.equal p.PricedAt (DateTime(2026, 12, 31, 23, 30, 0, DateTimeKind.Utc)) "Kurszeitpunkt in UTC"
+        }
+        test "0 Cent schreibt nichts, der nächste Bestand im selben Monat mit Betrag schreibt" {
+            Expect.equal (value OutsideBudget 1000m [ baseNov ] [] [ position isinA 10m 1000.004m december ]) ZeroAmount "0 Cent"
+            let later = position isinA 10m 1010m (DateTime(2026, 12, 19, 17, 30, 0))
+            Expect.equal (value OutsideBudget 1000m [ baseNov ] [] [ later ] |> amountAndBalancing) (10m, Full) "neu gerechnet"
+        }
+        test "Eine gelöschte Bewertung zählt weder für den Takt noch als Basis" {
+            let deleted = { valuation 12L Full (DateTime(2026, 12, 5, 16, 0, 0, DateTimeKind.Utc)) [ isinA, 15m, 1500m ] with Removed = true }
+            let p = value InBudget 1000m [ baseNov; deleted ] [] [ position isinA 15m 1575m december ] |> due
+            Expect.equal (p.Amount.Amount, p.Balancing) (50m, PriceEffectOnly) "Basis bleibt der November, Dezember ist frei"
+        }
+        test "Ohne Kurszeitpunkt gilt der Stichtag, ohne Stichtag der Abrufzeitpunkt" {
+            let noTime = { position isinA 10m 1000m december with PriceTime = None }
+            let obs = observation [ noTime ]
+            Expect.equal (accountPricedAt berlin obs [ noTime ]) obs.ObservedAt "Abrufzeitpunkt"
+            let withStatement = { obs with StatementTime = Some (HeldOn (DateOnly(2026, 12, 17))) }
+            Expect.equal (accountPricedAt berlin withStatement [ noTime ]) (DateTime(2026, 12, 16, 23, 0, 0, DateTimeKind.Utc)) "Stichtag"
+        }
+        test "Eine gezählte Position ohne Wert lässt das Konto ohne Bewertung" {
+            let noValue = { position isinA 10m 1000m december with Value = None }
+            Expect.equal (value OutsideBudget 0m [] [] [ noValue ]) (NotValuable positionWithoutValueReason) "Grund"
+        }
+        test "Ein Papier mit der Marke neu zählt weder in Marktwert noch in Stückzahl, ein Konto nur mit neuen bekommt keine" {
+            let catchAll = newLedgerAccountId ()
+            let state =
+                { Depot = { Id = DepotId (Guid.NewGuid()); Bank = IngBank; DepotNumber = "1"; Name = "Depot erfunden"; CatchAllAccountId = catchAll }
+                  Assignments =
+                    [ { Isin = isinA; AccountId = catchAll; SecurityName = "A"; Status = Classified }
+                      { Isin = isinB; AccountId = catchAll; SecurityName = "B"; Status = Unclassified } ] }
+            let positions = [ position isinA 10m 1000m december; position isinB 7m 700m december ]
+            let counted = countedPositions state catchAll positions
+            let p = value OutsideBudget 0m [] [] counted |> due
+            Expect.equal (p.MarketValue, p.Positions |> List.map (fun x -> x.Isin)) (eur 1000m, [ isinA ]) "nur das eingeordnete Papier"
+            let onlyNew = countedPositions state catchAll [ position isinB 7m 700m december ]
+            Expect.equal (value OutsideBudget 0m [] [] onlyNew) NothingToValue "keine Bewertung"
+        }
+    ]
+
+// ============================================
+// Historie (rein)
+// ============================================
+
+[<Tests>]
+let historyTests =
+    testList "Bewertung in der Historie (rein)" [
+        test "Die Historie nennt Bewertung, je Papier Kurs und Kurszeitpunkt und bei nur Kursänderung den Grund" {
+            let p = value InBudget 1000m [ baseNov ] [] [ position isinA 15m 1575m december ] |> due
+            Expect.equal
+                (Ledger.QueryHandlers.ReadModel.describe (ValuationRecorded p))
+                $"Bewertung: Marktwert 1.575,00 EUR, Kontostand davor 1.000,00 EUR; Papier {isinA} ({isinA}): 15 Stück, Kurs 105 EUR vom 18.12.2026 17:30; nur Kursänderung, Kauf oder Verkauf nicht zugeordnet"
+                "Satz"
+            let full = value InBudget 1000m [ baseNov ] [] [ position isinA 10m 1050m december ] |> due
+            Expect.isFalse ((Ledger.QueryHandlers.ReadModel.describe (ValuationRecorded full)).Contains "nur Kursänderung") "voller Ausgleich ohne Grund"
+        }
+    ]
+
+// ============================================
+// Befehl gegen die In-Memory-DB
+// ============================================
+
+[<Tests>]
+let commandTests =
+    let testCase name body =
+        testCase name (fun () ->
+            Ledger.Persistence.initializeLedgerSchema ()
+            global.Persistence.initializeDatabase ()
+            body ())
+
+    let run (work: Async<'a>) = Async.RunSynchronously work
+    let record = Ledger.CommandHandlers.recordDepotHoldings berlin
+    let now = DateTime(2026, 12, 20, 10, 0, 0, DateTimeKind.Utc)
+    let setUp () =
+        let prefix = $"nwd34-{Guid.NewGuid()}"
+        match Ledger.CommandHandlers.setUpDepot { Bank = IngBank; DepotNumber = $"{Guid.NewGuid():N}"; Name = $"{prefix} Depot" } |> run with
+        | Ok depot -> prefix, depot
+        | Error errors -> failtest $"Depot nicht eingerichtet: {errors}"
+    let classify (depot: Depot) (isin: string) (choice: SecurityChoice) =
+        Ledger.CommandHandlers.recordDepotSecurities depot.Id [ { Isin = isin; Name = "Papier" } ] |> run |> ignore
+        match Ledger.CommandHandlers.classifySecurity { DepotId = depot.Id; Isin = isin; Choice = choice } |> run with
+        | Ok outcome -> outcome.OpenedAccount |> Option.map (fun a -> a.Id) |> Option.defaultValue depot.CatchAllAccountId
+        | Error errors -> failtest $"nicht eingeordnet: {errors}"
+    let observationOf (depot: Depot) (at: DateTime) (positions: HoldingPosition list) : DepotHoldingsObservation =
+        { DepotId = depot.Id; ObservedAt = at; StatementTime = None; Total = None; Positions = positions }
+    /// Ein Übertrag hinein ins Konto: die Gegenbuchung, wie BB sie beim Setzen eines Übertrags anlegt.
+    let transferInto (account: LedgerAccountId) (amount: decimal) =
+        Ledger.Persistence.appendAndApply [
+            { EntryId = newEntryId ()
+              OccurredAt = now
+              Actor = UserInBb
+              Body =
+                TransferCounterpartAddedInBb {
+                    AccountId = account
+                    PartnerEntryId = newEntryId ()
+                    PartnerAccountId = Some (newLedgerAccountId ())
+                    PartnerAccountName = "Extra-Konto erfunden"
+                    Date = DateTime(2026, 12, 1)
+                    Amount = eur amount
+                    Payee = None
+                    Memo = None
+                    Cleared = Cleared
+                    Approved = true } } ]
+        |> run
+    /// „Zu verteilen“ in BBs Kategorienliste, wie die Bewertung sie liest.
+    let seededReadyToAssign () =
+        use conn = global.Persistence.getConnection ()
+        let groupId = Guid.NewGuid()
+        conn.Open()
+        Server.Budgeting.CategoryList.createSchemaOn conn
+        Server.Budgeting.CategoryList.upsertOn
+            conn
+            ([ { Id = groupId; Name = internalMasterGroupName; Position = 900; HiddenInYnab = false; DeletedInYnab = false } ],
+             [ { Id = YnabCategoryId (Guid.NewGuid()); GroupId = Some groupId; Name = "Inflow: Ready to Assign"
+                 Kind = Server.Budgeting.CategoryList.ReadyToAssign; Position = 0; HiddenInYnab = false; DeletedInYnab = false } ])
+        Expect.wantSome (Ledger.CommandHandlers.readyToAssignCategoryOf (Server.Budgeting.CategoryList.loadOn conn)) "Zu verteilen"
+    let valuationsIn (account: LedgerAccountId) =
+        Ledger.Persistence.loadEntriesForAccount account |> run |> List.filter (fun e -> e.Payee = Some valuationPayee)
+
+    // Geteilt: die In-Memory-DB (Kassenbuch, Depots, Depotbestand, Kategorienliste); Depots und Konten je Fall frisch.
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Bewertung: Befehl" [
+        testCase "Der erste Bestand mit eingeordneten Papieren schreibt je Konto eine Bewertung, ein zweiter Lauf am selben Tag nichts" <| fun () ->
+            let category = seededReadyToAssign ()
+            let _, depot = setUp ()
+            let budget = classify depot isinA (OpenBudgetAccount $"nwd34-{Guid.NewGuid()} ETF")
+            classify depot isinB KeepAsWealth |> ignore
+            transferInto budget 1000m
+            let positions = [ position isinA 10m 1050m december; position isinB 4m 400m december ]
+            match record (observationOf depot (DateTime(2026, 12, 18, 17, 0, 0, DateTimeKind.Utc)) positions) |> run with
+            | Ok recorded -> Expect.equal recorded.Valuations.Length 2 "zwei Bewertungen"
+            | Error message -> failtest message
+            let budgetEntry = Expect.wantSome (valuationsIn budget |> List.tryExactlyOne) "Bewertung im Budget-Konto"
+            Expect.equal (budgetEntry.Amount, budgetEntry.Category, budgetEntry.Date) (eur 50m, Some category, DateTime(2026, 12, 18)) "Budget-Konto"
+            let catchAllEntry = Expect.wantSome (valuationsIn depot.CatchAllAccountId |> List.tryExactlyOne) "Bewertung im Auffangkonto"
+            Expect.equal (catchAllEntry.Amount, catchAllEntry.Category) (eur 400m, None) "ganzer Marktwert, ohne Kategorie"
+            let events = Ledger.Persistence.loadEventsForEntry catchAllEntry.Id |> run
+            match events with
+            | [ { Event = { Actor = DepotFetch; Body = ValuationRecorded p } } ] ->
+                Expect.equal (p.MarketValue, p.BalanceBefore, p.Balancing) (eur 400m, eur 0m, Full) "Payload"
+                Expect.equal
+                    (p.Positions |> List.map (fun x -> x.Isin, x.Quantity, x.Price, x.PriceTime, x.Value))
+                    [ isinB, 4m, Some { Kind = UnitPrice; Amount = 100m; Currency = "EUR" }, Some (ValuedAtTime december), eur 400m ]
+                    "Positionen"
+            | other -> failtest $"Ereignisse: {other}"
+            // Replay: die Projektion aus den Ereignissen ergibt dieselbe Buchung.
+            Expect.equal (replay (events |> List.map (fun r -> r.Event))) (Some catchAllEntry) "Replay"
+            let again = record (observationOf depot (DateTime(2026, 12, 18, 18, 0, 0, DateTimeKind.Utc)) [ position isinA 10m 1100m december; position isinB 4m 420m december ]) |> run
+            Expect.equal (again |> Result.map (fun r -> r.Valuations)) (Ok []) "nichts Neues"
+            Expect.equal (valuationsIn budget).Length 1 "Budget-Konto unverändert"
+            Expect.equal (valuationsIn depot.CatchAllAccountId).Length 1 "Auffangkonto unverändert"
+
+        testCase "Eine Bewertung im Budget-Konto zählt nach Zu verteilen, außerhalb weder dort noch ins Unkategorisierte" <| fun () ->
+            let category = seededReadyToAssign ()
+            let (YnabCategoryId inflowId) = category.CategoryId
+            let _, depot = setUp ()
+            let budget = classify depot isinA (OpenBudgetAccount $"nwd34-{Guid.NewGuid()} ETF")
+            classify depot isinB KeepAsWealth |> ignore
+            transferInto budget 1000m
+            let month = DateTime(2026, 12, 1)
+            let inflow () =
+                Ledger.QueryHandlers.getMonthlyActivityByCategory [ inflowId ] [ month ] |> run
+                |> Map.tryFind inflowId |> Option.bind List.tryHead |> Option.map (fun (_, m) -> m.Amount) |> Option.defaultValue 0m
+            let uncategorized () =
+                Ledger.QueryHandlers.getUncategorizedByMonth [ month ] |> run |> List.tryHead |> Option.map (fun (_, m) -> m.Amount) |> Option.defaultValue 0m
+            let inflowBefore, uncategorizedBefore = inflow (), uncategorized ()
+            record (observationOf depot (DateTime(2026, 12, 18, 17, 0, 0, DateTimeKind.Utc)) [ position isinA 10m 950m december; position isinB 4m 400m december ]) |> run |> ignore
+            Expect.equal (inflow () - inflowBefore) -50m "der Rückgang senkt Zu verteilen"
+            Expect.equal (uncategorized () - uncategorizedBefore) 0m "die Bewertung außerhalb zählt nicht ins Unkategorisierte"
+            // Die Bewertung außerhalb (400) wirkt nicht auf Zu verteilen: nur die -50 aus dem Budget-Konto kamen hinzu.
+
+        testCase "Betrag einer Bewertung lässt sich nicht ändern, Memo, Kategorie und Löschen gehen" <| fun () ->
+            seededReadyToAssign () |> ignore
+            let _, depot = setUp ()
+            let budget = classify depot isinA (OpenBudgetAccount $"nwd34-{Guid.NewGuid()} ETF")
+            transferInto budget 1000m
+            record (observationOf depot (DateTime(2026, 12, 18, 17, 0, 0, DateTimeKind.Utc)) [ position isinA 10m 1050m december ]) |> run |> ignore
+            let entry = Expect.wantSome (valuationsIn budget |> List.tryExactlyOne) "Bewertung"
+            Expect.equal (Ledger.CommandHandlers.setEntryAmount now entry.Id 70m |> run |> Result.map ignore) (Error Ledger.CommandHandlers.amountValuationReason) "Betrag"
+            let splits =
+                [ { Target = Uncategorized; Amount = eur 30m; Memo = None }; { Target = Uncategorized; Amount = eur 40m; Memo = None } ]
+            Expect.equal
+                (Ledger.CommandHandlers.setEntrySplitsWithAmount now entry.Id splits 70m |> run |> Result.map ignore)
+                (Error Ledger.CommandHandlers.amountValuationReason)
+                "Betrag mit Aufteilung"
+            Expect.isOk (Ledger.CommandHandlers.setEntryMemo now entry.Id "Notiz erfunden" |> run) "Memo"
+            Expect.isOk (Ledger.CommandHandlers.setEntryCategory now entry.Id None |> run) "Kategorie"
+            Expect.isOk (Ledger.CommandHandlers.deleteEntry now entry.Id |> run) "Löschen"
+            let after = Expect.wantSome (Ledger.Persistence.loadEntry entry.Id |> run) "Buchung"
+            Expect.equal (after.Amount, after.Memo, after.Category, after.Removal.IsSome) (eur 50m, Some "Notiz erfunden", None, true) "Zustand"
+
+        // Regression (Verifier ledger-nwd34, Iteration 1): über einen Übertrag hätte sich der Betrag der Bewertung an der
+        // Gegenbuchung ändern lassen.
+        testCase "Eine Bewertung lässt sich nicht zum Übertrag machen, auch nicht über eine Übertragszeile" <| fun () ->
+            let category = seededReadyToAssign ()
+            let _, depot = setUp ()
+            let budget = classify depot isinA (OpenBudgetAccount $"nwd34-{Guid.NewGuid()} ETF")
+            transferInto budget 1000m
+            record (observationOf depot (DateTime(2026, 12, 18, 17, 0, 0, DateTimeKind.Utc)) [ position isinA 10m 1050m december ]) |> run |> ignore
+            let entry = Expect.wantSome (valuationsIn budget |> List.tryExactlyOne) "Bewertung"
+            let tagesgeld = newLedgerAccountId ()
+            CounterpartTakeoverFixture.saveAccount tagesgeld (YnabAccountId (Guid.NewGuid())) $"Tagesgeld {Guid.NewGuid():N}"
+            Expect.equal
+                (Ledger.CommandHandlers.setEntryTransfer now entry.Id tagesgeld |> run |> Result.map ignore)
+                (Error Ledger.CommandHandlers.valuationTransferReason)
+                "Übertrag"
+            let lines =
+                [ { Target = ToTransfer (tagesgeld, "Tagesgeld"); Amount = eur 20m; Memo = None }
+                  { Target = Uncategorized; Amount = eur 30m; Memo = None } ]
+            Expect.equal
+                (Ledger.CommandHandlers.setEntrySplits now entry.Id lines |> run |> Result.map ignore)
+                (Error Ledger.CommandHandlers.valuationTransferReason)
+                "Übertragszeile"
+            let after = Expect.wantSome (Ledger.Persistence.loadEntry entry.Id |> run) "Buchung"
+            Expect.equal
+                (after.TransferAccountId, after.TransferEntryId, after.Splits, after.Category)
+                (None, None, [], Some category)
+                "unverändert"
+            Expect.isEmpty (Ledger.Persistence.loadEntriesForAccount tagesgeld |> run) "keine Gegenbuchung im Tagesgeld"
+
+        // Regression (Verifier ledger-nwd34, Iteration 1): BB verband die Bewertung als andere Seite eines Übertrags.
+        testCase "Ein Übertrag mit genau dem Gegenbetrag verbindet keine Bewertung, BB legt eine Gegenbuchung an" <| fun () ->
+            let category = seededReadyToAssign ()
+            let _, depot = setUp ()
+            let budget = classify depot isinA (OpenBudgetAccount $"nwd34-{Guid.NewGuid()} ETF")
+            transferInto budget 1000m
+            record (observationOf depot (DateTime(2026, 12, 18, 17, 0, 0, DateTimeKind.Utc)) [ position isinA 10m 1050m december ]) |> run |> ignore
+            let valuationEntry = Expect.wantSome (valuationsIn budget |> List.tryExactlyOne) "Bewertung"
+            let tagesgeld = newLedgerAccountId ()
+            CounterpartTakeoverFixture.saveAccount tagesgeld (YnabAccountId (Guid.NewGuid())) $"Tagesgeld {Guid.NewGuid():N}"
+            let purchase = newEntryId ()
+            Ledger.Persistence.appendAndApply [
+                { EntryId = purchase
+                  OccurredAt = now
+                  Actor = UserInBb
+                  Body =
+                    CashExpenseAdded {
+                        AccountId = tagesgeld; Date = DateTime(2026, 12, 19); Amount = eur -50m; Payee = Some "Sparplan erfunden"
+                        Memo = None; Category = None; Cleared = Cleared; Approved = true; ImportId = None } } ]
+            |> run
+            let outcome =
+                match Ledger.CommandHandlers.setEntryTransfer now purchase budget |> run with
+                | Ok outcome -> outcome
+                | Error message -> failtest message
+            Expect.isNone outcome.OtherSideEntryId "nicht verbunden"
+            let after = Expect.wantSome (Ledger.Persistence.loadEntry valuationEntry.Id |> run) "Bewertung"
+            Expect.equal
+                (after.TransferAccountId, after.TransferEntryId, after.Category)
+                (None, None, Some category)
+                "die Bewertung bleibt mit ihrer Kategorie"
+            let counterpart =
+                Ledger.Persistence.loadEntriesForAccount budget |> run
+                |> List.filter (fun e -> e.TransferEntryId = Some purchase)
+            Expect.equal (counterpart |> List.map (fun e -> e.Amount)) [ eur 50m ] "Gegenbuchung im Budget-Konto"
+    ]

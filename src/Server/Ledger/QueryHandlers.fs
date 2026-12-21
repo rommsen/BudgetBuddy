@@ -47,6 +47,7 @@ module ReadModel =
         | QuickAdd -> AddedViaQuickAdd
         | Bob -> AddedByBob
         | OrderIdMatch _ -> MatchedByOrderId
+        | DepotFetch -> ValuedFromDepot
 
     /// Deutet Farbe und Name eines rohen YNAB-Flags (ADR 0032): der Name "Lena" (nach
     /// Trim, ohne Beachtung der Groß-/Kleinschreibung) ist *Rückfrage Lena*, jedes
@@ -165,8 +166,9 @@ module ReadModel =
             IsTransfer = entry.TransferAccountId.IsSome || entry.TransferEntryId.IsSome
             // ADR 0118: die Sicht trägt das Ziel als Kassenbuch-Konto-Id (ledger-fb961), auch ein BB-eigenes.
             TransferAccountId = entry.TransferAccountId
-            // Ohne Partner: die Gegenbuchung eines Übertrags ergänzt `withAmountLock` (ledger-t4rk8).
-            AmountLockReason = Ledger.CommandHandlers.amountNotChangeableReason entry None
+            // Ohne Partner: die Gegenbuchung eines Übertrags ergänzt `withAmountLock` (ledger-t4rk8). Eine Bewertung
+            // ist immer gesperrt (ledger-nwd34).
+            AmountLockReason = Ledger.CommandHandlers.amountLockReasonFor (origin = ValuedFromDepot) entry None
             // Ohne Verknüpfungen: die Fremd-`import_id` ergänzt `withImportIdLock` (ledger-pafkp).
             SplitLocks = Ledger.CommandHandlers.splitLocksOf None entry
             ExternalLinks = Server.RulesEngine.detectSpecialLinksFromText entry.Payee (entry.Memo |> Option.defaultValue "")
@@ -200,7 +202,7 @@ module ReadModel =
         (view: LedgerEntryView)
         : LedgerEntryView =
         let partner = entry.TransferEntryId |> Option.bind (fun id -> Map.tryFind id partners)
-        { view with AmountLockReason = Ledger.CommandHandlers.amountNotChangeableReason entry partner }
+        { view with AmountLockReason = Ledger.CommandHandlers.amountLockReasonFor (view.Origin = ValuedFromDepot) entry partner }
 
     /// Die Kontenwahl (`getBudgetAccounts`, ledger-a7k4t, ADR 0111 Punkt 11): die offenen gespiegelten Konten des
     /// Kassenbuchs in der Folge von YNABs Kontenliste beim letzten Spiegel-Lauf (`positions`), Konten ohne Stelle
@@ -462,6 +464,39 @@ module ReadModel =
         | None, None ->
             $"Buchung vom {formatDate p.AbsorbedDate} über {formatMoney p.AbsorbedAmount} in YNAB hierher zusammengelegt"
 
+    /// Eine Zahl aus dem Depotbestand (Stück, Kurs) deutsch, ohne Rundung und ohne Nullen am Ende: `2.50m` wird „2,5“.
+    let private formatQuantity (value: decimal) =
+        value.ToString("0.############", CultureInfo.InvariantCulture).Replace('.', ',')
+
+    let private formatValuationTime (time: ValuationTime) =
+        match time with
+        | ValuedAtTime at -> at.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture)
+        | ValuedOnDay day -> day.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture)
+
+    /// Je gezählter Position Name, ISIN, Stück, Kurs und Kurszeitpunkt; ohne Kurs der Positionswert.
+    let private describeValuationPosition (p: ValuationPosition) =
+        let price =
+            match p.Price with
+            | Some { Kind = UnitPrice; Amount = amount; Currency = currency } -> $"Kurs {formatQuantity amount} {currency}"
+            | Some { Kind = PercentPrice; Amount = amount } -> $"Kurs {formatQuantity amount} %%"
+            | None -> $"Wert {formatMoney p.Value}"
+        let time =
+            match p.PriceTime with
+            | Some t -> $" vom {formatValuationTime t}"
+            | None -> ""
+        $"{p.Name} ({p.Isin}): {formatQuantity p.Quantity} Stück, {price}{time}"
+
+    /// Die Bewertungsbuchung (ledger-nwd34): Marktwert, Kontostand davor, je Papier Kurs und Kurszeitpunkt; bei einem
+    /// Ausgleich nur der Kursänderung der Grund.
+    let private describeValuationRecorded (p: ValuationRecordedPayload) =
+        let positions = p.Positions |> List.map describeValuationPosition
+        let balancing =
+            match p.Balancing with
+            | Full -> []
+            | PriceEffectOnly -> [ "nur Kursänderung, Kauf oder Verkauf nicht zugeordnet" ]
+        let head = $"Marktwert {formatMoney p.MarketValue}, Kontostand davor {formatMoney p.BalanceBefore}"
+        "Bewertung: " + String.Join("; ", head :: positions @ balancing)
+
     /// Ein Ereignis als Satz in der Sprache des Kassenbuchs (ADR 0013). Die Payloads
     /// tragen die alten und neuen **Namen**, deshalb braucht dieser Satz kein
     /// Nachschlagen.
@@ -544,6 +579,7 @@ module ReadModel =
         | CounterpartTakeoverRevokedInBb _ -> "In BB zurückgenommen: der Import der Bank ersetzt die Gegenbuchung nicht mehr"
         | TransferCounterpartUnlinkedInBb p -> $"In BB gelöst: der Übertrag mit {p.PartnerAccountName} ist aufgehoben"
         | TransferCounterpartLinkedInBb p -> $"In BB verbunden: andere Seite eines Übertrags mit {p.PartnerAccountName}"
+        | ValuationRecorded p -> describeValuationRecorded p
 
     /// Der Betrag, den ein Ereignis der Buchung gibt (ledger-zfj78, rechte Spalte der Historie nach §7.11): beim
     /// Anlegen der Betrag, bei einer Betragsänderung in BB oder in YNAB der neue. Ereignisse ohne eigenen Betrag der
@@ -555,6 +591,7 @@ module ReadModel =
         | EntryImportedFromIng p -> Some p.Amount
         | CashExpenseAdded p -> Some p.Amount
         | TransferCounterpartAddedInBb p -> Some p.Amount
+        | ValuationRecorded p -> Some p.Amount
         | EntryAmountChangedInBb p -> Some p.NewAmount
         | EntryDetailsChangeObservedInYnab p when p.OldAmount <> p.NewAmount -> Some p.NewAmount
         | _ -> None

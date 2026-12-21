@@ -64,6 +64,9 @@ type Actor =
     /// Regel-Treffer und keine Entscheidung Romans für DIESE Buchung (Entscheidung
     /// Roman, 2026-09-11, categorization-gdrx8). Anzeigename "Order-ID-Abgleich".
     | OrderIdMatch of orderId: string
+    /// Die Buchung hat „Depotbestand beobachten“ aus dem Depotabruf geschrieben: die Bewertungsbuchung (ADR 0117
+    /// Punkt 5, ledger-nwd34). Additiv, alte Ereignisse lesen sich unverändert.
+    | DepotFetch
 
 // ============================================
 // Bausteine der Payloads
@@ -310,6 +313,63 @@ type CashExpenseAddedPayload = {
     /// Schema-Version 3; ältere Ereignisse ohne sie lesen sich als `None` und pushen weiter
     /// ohne `import_id`.
     ImportId: string option
+}
+
+// ============================================
+// Bewertung eines Wertpapierkontos (ADR 0117 Punkt 5 mit den Nachträgen 2026-12-20 und 2026-12-21, ledger-nwd34)
+// ============================================
+
+/// Der Ausgleich einer Bewertung: `Full` gleicht den Kontostand auf den Marktwert aus, `PriceEffectOnly` bucht nur die
+/// Kursänderung auf die Stückzahl der Basis, weil ein Kauf oder Verkauf im Budget-Konto keinem Übertrag zugeordnet ist.
+type ValuationBalancing =
+    | Full
+    | PriceEffectOnly
+
+/// Die Art eines Kurses im Depotbestand: je Stück als Betrag oder in Prozent vom Nennwert.
+type ValuationPriceKind =
+    | UnitPrice
+    | PercentPrice
+
+/// Ein Kurs in der Bewertung: Art, Zahl und Währung (bei einem Kurs in Prozent die Währung des Positionswerts).
+type ValuationPrice = {
+    Kind: ValuationPriceKind
+    Amount: decimal
+    Currency: string
+}
+
+/// Ein Zeitpunkt der Bank in der Bewertung (Ortszeit der Bank): Tag mit Uhrzeit oder nur der Tag.
+type ValuationTime =
+    | ValuedAtTime of DateTime
+    | ValuedOnDay of DateOnly
+
+/// Eine gezählte Position der Bewertung, wie der Depotbestand sie trug.
+type ValuationPosition = {
+    Isin: string
+    Name: string
+    Quantity: decimal
+    Price: ValuationPrice option
+    PriceTime: ValuationTime option
+    /// Der Positionswert; der Wert je Stück ist `Value / Quantity`.
+    Value: Money
+}
+
+/// Bewertungsbuchung geschrieben (Actor `DepotFetch`, Schema-Version 1): Entstehungs-Ereignis einer Buchung im Konto
+/// mit Datum, Betrag (mit Vorzeichen) und, im Budget-Konto, der Kategorie „Zu verteilen“. Dazu, was die Bewertung
+/// gerechnet hat: Marktwert, Kontostand davor, Ausgleich, `PricedAt` (Kurszeitpunkt des Kontos in UTC, Grundlage des
+/// Monatstakts), Abrufzeitpunkt (UTC), Stichtag der Bank und je gezählter Position ISIN, Name, Stück, Kurs,
+/// Kurszeitpunkt und Positionswert.
+type ValuationRecordedPayload = {
+    AccountId: LedgerAccountId
+    Date: DateTime
+    Amount: Money
+    Category: CategoryRef option
+    MarketValue: Money
+    BalanceBefore: Money
+    Balancing: ValuationBalancing
+    PricedAt: DateTime
+    ObservedAt: DateTime
+    StatementTime: ValuationTime option
+    Positions: ValuationPosition list
 }
 
 /// Die YNAB-Id ist bekannt geworden: aus der Push-Antwort (Actor `ComdirectImport`
@@ -824,16 +884,8 @@ type LedgerEventBody =
     | TransferCounterpartUnlinkedInBb of TransferCounterpartUnlinkedInBbPayload
     /// Eine vorhandene Buchung ist beim Setzen eines Übertrags als andere Seite verbunden (ledger-g4d0b). Entscheidung.
     | TransferCounterpartLinkedInBb of TransferCounterpartLinkedInBbPayload
-
-// ============================================
-// Entscheidungs-Familie: noch reservierter Name
-// ============================================
-
-/// Der Name des letzten noch unmodellierten Entscheidungs-Ereignisses, reserviert damit
-/// die Sprache vollstaendig ist. Bewusst ein eigenes DU und **nicht** Teil von
-/// `LedgerEventBody`: die Payload wird erst modelliert, wenn ihr Slice (Bewertung des
-/// Wertpapierkontos) sie braucht. Wird in diesem Slice weder erzeugt noch gespeichert.
-type ReservedDecisionEventName = ValuationRecorded
+    /// Bewertungsbuchung aus dem Depotbestand (ADR 0117 Punkt 5, ledger-nwd34), Entstehungs-Ereignis.
+    | ValuationRecorded of ValuationRecordedPayload
 
 // ============================================
 // Umschlag
@@ -919,6 +971,7 @@ let eventTypeName (body: LedgerEventBody) : string =
     | CounterpartTakeoverRevokedInBb _ -> "CounterpartTakeoverRevokedInBb"
     | TransferCounterpartUnlinkedInBb _ -> "TransferCounterpartUnlinkedInBb"
     | TransferCounterpartLinkedInBb _ -> "TransferCounterpartLinkedInBb"
+    | ValuationRecorded _ -> "ValuationRecorded"
 
 /// Die Typnamen der Ereignisse, die Kategorie oder Splits einer Buchung setzen oder ändern
 /// (ledger-v6s7c, Lesepfad „aus Bestellnummer“): das jüngste davon nennt, woher die heutige
@@ -940,7 +993,9 @@ let categorySettingEventTypes : string list =
       EntryTookOverTransferCounterpartOnImport Unchecked.defaultof<_>
       TransferCounterpartUnlinkedInBb Unchecked.defaultof<_>
       // ledger-g4d0b: das Verbinden nimmt die Kategorie weg.
-      TransferCounterpartLinkedInBb Unchecked.defaultof<_> ]
+      TransferCounterpartLinkedInBb Unchecked.defaultof<_>
+      // ledger-nwd34: die Bewertungsbuchung entsteht im Budget-Konto mit der Kategorie „Zu verteilen“.
+      ValuationRecorded Unchecked.defaultof<_> ]
     |> List.map eventTypeName
 
 /// Die Schema-Version, mit der ein Ereignis heute geschrieben wird. Aendert sich die
@@ -1013,6 +1068,7 @@ let schemaVersion (body: LedgerEventBody) : int =
     | CounterpartTakeoverRevokedInBb _ -> 1
     | TransferCounterpartUnlinkedInBb _ -> 2
     | TransferCounterpartLinkedInBb _ -> 2
+    | ValuationRecorded _ -> 1
 
 // ============================================
 // JSON-Codecs
@@ -1885,6 +1941,111 @@ module Codec =
     let decodeCounterpartLinkedV1 (resolve: YnabAccountResolution) : Decoder<TransferCounterpartLinkedInBbPayload> =
         decodeCounterpartLinkedWith "partnerYnabAccountId" (ynabTargetVia resolve)
 
+    // --- Bewertung (ledger-nwd34) ---
+
+    let private encodeBalancing =
+        function
+        | Full -> Encode.string "Full"
+        | PriceEffectOnly -> Encode.string "PriceEffectOnly"
+
+    let private decodeBalancing : Decoder<ValuationBalancing> =
+        Decode.string
+        |> Decode.andThen (function
+            | "Full" -> Decode.succeed Full
+            | "PriceEffectOnly" -> Decode.succeed PriceEffectOnly
+            | other -> Decode.fail $"Unbekannter Ausgleich: {other}")
+
+    let private encodePrice (price: ValuationPrice) =
+        Encode.object [
+            "kind",
+            (match price.Kind with
+             | UnitPrice -> Encode.string "unit"
+             | PercentPrice -> Encode.string "percent")
+            "amount", Encode.decimal price.Amount
+            "currency", Encode.string price.Currency
+        ]
+
+    let private decodePrice : Decoder<ValuationPrice> =
+        Decode.object (fun get -> {
+            Kind =
+                get.Required.Field "kind" (
+                    Decode.string
+                    |> Decode.andThen (function
+                        | "unit" -> Decode.succeed UnitPrice
+                        | "percent" -> Decode.succeed PercentPrice
+                        | other -> Decode.fail $"Unbekannte Kursart: {other}")
+                )
+            Amount = get.Required.Field "amount" Decode.decimal
+            Currency = get.Required.Field "currency" Decode.string
+        })
+
+    /// Ein Zeitpunkt der Bank: `{ "at": "<Ortszeit>" }` oder `{ "on": "yyyy-MM-dd" }`.
+    let private encodeValuationTime =
+        function
+        | ValuedAtTime at -> Encode.object [ "at", encodeDate at ]
+        | ValuedOnDay day -> Encode.object [ "on", Encode.string (day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)) ]
+
+    let private decodeValuationTime : Decoder<ValuationTime> =
+        Decode.oneOf [
+            Decode.field "at" decodeDate |> Decode.map ValuedAtTime
+            Decode.field "on" Decode.string
+            |> Decode.andThen (fun text ->
+                match DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None) with
+                | true, day -> Decode.succeed (ValuedOnDay day)
+                | false, _ -> Decode.fail $"Kein Tag: {text}")
+        ]
+
+    let private encodeValuationPosition (p: ValuationPosition) =
+        Encode.object [
+            "isin", Encode.string p.Isin
+            "name", Encode.string p.Name
+            "quantity", Encode.decimal p.Quantity
+            "price", encodeOption encodePrice p.Price
+            "priceTime", encodeOption encodeValuationTime p.PriceTime
+            "value", encodeMoney p.Value
+        ]
+
+    let private decodeValuationPosition : Decoder<ValuationPosition> =
+        Decode.object (fun get -> {
+            Isin = get.Required.Field "isin" Decode.string
+            Name = get.Required.Field "name" Decode.string
+            Quantity = get.Required.Field "quantity" Decode.decimal
+            Price = get.Optional.Field "price" decodePrice
+            PriceTime = get.Optional.Field "priceTime" decodeValuationTime
+            Value = get.Required.Field "value" decodeMoney
+        })
+
+    let encodeValuationRecorded (p: ValuationRecordedPayload) =
+        Encode.object [
+            "accountId", encodeAccountId p.AccountId
+            "date", encodeDate p.Date
+            "amount", encodeMoney p.Amount
+            "category", encodeOption encodeCategory p.Category
+            "marketValue", encodeMoney p.MarketValue
+            "balanceBefore", encodeMoney p.BalanceBefore
+            "balancing", encodeBalancing p.Balancing
+            "pricedAt", encodeDate p.PricedAt
+            "observedAt", encodeDate p.ObservedAt
+            "statementTime", encodeOption encodeValuationTime p.StatementTime
+            "positions", p.Positions |> List.map encodeValuationPosition |> Encode.list
+        ]
+
+    /// Schema-Version 1 (ledger-nwd34).
+    let decodeValuationRecorded : Decoder<ValuationRecordedPayload> =
+        Decode.object (fun get -> {
+            AccountId = get.Required.Field "accountId" decodeAccountId
+            Date = get.Required.Field "date" decodeDate
+            Amount = get.Required.Field "amount" decodeMoney
+            Category = get.Optional.Field "category" decodeCategory
+            MarketValue = get.Required.Field "marketValue" decodeMoney
+            BalanceBefore = get.Required.Field "balanceBefore" decodeMoney
+            Balancing = get.Required.Field "balancing" decodeBalancing
+            PricedAt = get.Required.Field "pricedAt" decodeDate
+            ObservedAt = get.Required.Field "observedAt" decodeDate
+            StatementTime = get.Optional.Field "statementTime" decodeValuationTime
+            Positions = get.Required.Field "positions" (Decode.list decodeValuationPosition)
+        })
+
     let encodeCounterpartMovedInBb (p: TransferCounterpartMovedInBbPayload) =
         Encode.object [
             "partnerEntryId", encodeEntryId p.PartnerEntryId
@@ -2251,6 +2412,7 @@ let encodePayload (body: LedgerEventBody) : string =
         | CounterpartTakeoverRevokedInBb p -> Codec.encodeTakeoverRevoked p
         | TransferCounterpartUnlinkedInBb p -> Codec.encodeCounterpartUnlinked p
         | TransferCounterpartLinkedInBb p -> Codec.encodeCounterpartLinked p
+        | ValuationRecorded p -> Codec.encodeValuationRecorded p
     Encode.toString 0 json
 
 /// Liest eine gespeicherte Payload zurueck. Typname und Schema-Version zusammen
@@ -2382,6 +2544,8 @@ let decodePayload
         Decode.fromString (Codec.decodeCounterpartLinkedV1 resolve) payload |> Result.map TransferCounterpartLinkedInBb
     | "TransferCounterpartLinkedInBb", 2 ->
         Decode.fromString Codec.decodeCounterpartLinked payload |> Result.map TransferCounterpartLinkedInBb
+    | "ValuationRecorded", 1 ->
+        Decode.fromString Codec.decodeValuationRecorded payload |> Result.map ValuationRecorded
     | "EntryTransferTargetClearedInBb", 1 ->
         Decode.fromString (Codec.decodeTransferTargetClearedInBbV1 resolve) payload
         |> Result.map EntryTransferTargetClearedInBb
@@ -2433,6 +2597,7 @@ let actorToColumns (actor: Actor) : string * string option =
     // Die zweite Spalte ist frei benutzbares Text, kein reiner Guid-Slot: der
     // Order-ID-Abgleich legt hier die Bestell-Id ab statt einer RuleId.
     | OrderIdMatch orderId -> "OrderIdMatch", Some orderId
+    | DepotFetch -> "DepotFetch", None
 
 let actorFromColumns (kind: string) (ruleId: string option) : Result<Actor, string> =
     match kind, ruleId with
@@ -2446,4 +2611,5 @@ let actorFromColumns (kind: string) (ruleId: string option) : Result<Actor, stri
     | "Bob", _ -> Ok Bob
     | "OrderIdMatch", Some orderId -> Ok (OrderIdMatch orderId)
     | "OrderIdMatch", None -> Error "Actor 'OrderIdMatch' ohne OrderId gespeichert"
+    | "DepotFetch", _ -> Ok DepotFetch
     | other, _ -> Error $"Unbekannter Actor: {other}"
