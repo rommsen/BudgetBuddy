@@ -191,6 +191,18 @@ type HoldingTime =
     | HeldAt of DateTime
     | HeldOn of DateOnly
 
+/// Ein Zeitpunkt der Bank als Ortszeit; nur der Tag gilt ab Mitternacht.
+let localTime (time: HoldingTime) : DateTime =
+    match time with
+    | HeldAt at -> at
+    | HeldOn day -> day.ToDateTime TimeOnly.MinValue
+
+/// Ein Zeitpunkt der Bank für die Anzeige.
+let toTimeView (time: HoldingTime) : DepotTimeView =
+    match time with
+    | HeldAt at -> DepotTimeAt at
+    | HeldOn _ -> DepotTimeOn (localTime time)
+
 /// Eine Position des Depotbestands, wie der Abruf sie gelesen hat.
 type HoldingPosition = {
     Isin: string
@@ -237,11 +249,7 @@ let depotDayOf (zone: TimeZoneInfo) (observedAtUtc: DateTime) : DateOnly =
 /// Zeitumstellung (in Europe/Berlin am letzten Märzsonntag 02:00 bis 03:00) gibt es nicht, sie gilt eine Stunde später;
 /// sonst würfe die Umrechnung und der Tagesbestand ginge verloren (Review banking-import-rrvwj).
 let holdingTimeToUtc (zone: TimeZoneInfo) (time: HoldingTime) : DateTime =
-    let local =
-        match time with
-        | HeldAt at -> at
-        | HeldOn day -> day.ToDateTime(TimeOnly.MinValue)
-    let local = DateTime.SpecifyKind(local, DateTimeKind.Unspecified)
+    let local = DateTime.SpecifyKind(localTime time, DateTimeKind.Unspecified)
     let valid = if zone.IsInvalidTime local then local.AddHours 1.0 else local
     TimeZoneInfo.ConvertTimeToUtc(valid, zone)
 
@@ -249,6 +257,18 @@ let holdingTimeToUtc (zone: TimeZoneInfo) (time: HoldingTime) : DateTime =
 let depotAccountsOf (state: DepotState) : LedgerAccountId list =
     state.Depot.CatchAllAccountId :: (state.Assignments |> List.map (fun a -> a.AccountId))
     |> List.distinct
+
+/// Die Summe der Positionswerte in ihrer Währung, ohne Position 0 in `fallbackCurrency`. `None`, wenn eine Position keinen
+/// Wert trägt oder die Währungen abweichen.
+let positionsValue (fallbackCurrency: string) (positions: HoldingPosition list) : Money option =
+    let values = positions |> List.map (fun p -> p.Value)
+    if values |> List.exists Option.isNone then None
+    else
+        let amounts = values |> List.choose id
+        match amounts |> List.map (fun m -> m.Currency) |> List.distinct with
+        | []
+        | [ _ ] -> Some (sumMoney fallbackCurrency amounts)
+        | _ -> None
 
 /// Der Bankstand je Konto des Depots (ADR 0117 Punkt 4): die Summe der Positionswerte seiner ISINs nach der Zuordnung
 /// in `state` (die neuen Papiere schon im Auffangkonto). Ein Konto ohne Position bekommt 0 in `fallbackCurrency`. Eine
@@ -264,17 +284,7 @@ let depotAccountBalances
         positions
         |> List.filter (fun p -> (accountOf |> Map.tryFind p.Isin |> Option.defaultValue state.Depot.CatchAllAccountId) = account)
     depotAccountsOf state
-    |> List.map (fun account ->
-        let values = positionsOf account |> List.map (fun p -> p.Value)
-        let balance =
-            if values |> List.exists Option.isNone then None
-            else
-                let amounts = values |> List.choose id
-                match amounts |> List.map (fun m -> m.Currency) |> List.distinct with
-                | [] -> Some { Amount = 0m; Currency = fallbackCurrency }
-                | [ _ ] -> Some (sumMoney fallbackCurrency amounts)
-                | _ -> None
-        { AccountId = account; Balance = balance })
+    |> List.map (fun account -> { AccountId = account; Balance = positionsValue fallbackCurrency (positionsOf account) })
 
 // ============================================
 // Bewertung (ADR 0117 Punkt 5 mit den Nachträgen 2026-12-20 und 2026-12-21, ledger-nwd34)
@@ -728,11 +738,6 @@ let private toPriceView (price: HoldingPrice) : DepotPriceView =
     match price with
     | PricePerUnit money -> DepotPricePerUnit money
     | PriceInPercent percent -> DepotPriceInPercent percent
-
-let private toTimeView (time: HoldingTime) : DepotTimeView =
-    match time with
-    | HeldAt at -> DepotTimeAt at
-    | HeldOn day -> DepotTimeOn (day.ToDateTime TimeOnly.MinValue)
 
 /// Die Lesesicht der Depot-Ansicht eines Kontos (ledger-be7st). Positionen aus dem jüngsten Depotbestand nach der
 /// heutigen Zuordnung (ein frisch eingeordnetes Papier steht sofort im neuen Konto). Summen: Wert über die Positionen
