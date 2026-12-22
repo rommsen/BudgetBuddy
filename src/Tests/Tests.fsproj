@@ -160,6 +160,7 @@
     <Compile Include="LedgerSplitTransferWithoutYnabTests.fs" />
     <Compile Include="LedgerBookingCaptureTests.fs" />
     <Compile Include="DecisionUserTests.fs" />
+    <Compile Include="DecisionCommandTests.fs" />
     <Compile Include="LedgerEntryDeletionTests.fs" />
     <Compile Include="LedgerYnabMergeTests.fs" />
     <Compile Include="LedgerIngImportTests.fs" />

@@ -173,21 +173,28 @@ let edgeTests =
     // (`TestGroups.InMemoryDb`).
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Urheber: Befehle über die API" [
-        testCase "jede Entscheidung im Kassenbuch trägt Romans Id" <| fun () ->
+        testCase "Memo, Payee, Betrag, Prüfvermerk, Löschen und Rückgängig tragen Romans Id und die Uhrzeit des Servers" <| fun () ->
             setup ()
             let entry = seedCash Bob
             let api = Server.Api.ledgerApi
+            let before = DateTime.UtcNow
             api.setEntryMemo entry "Eis" |> run |> okOrFail "Memo"
             api.setEntryPayee entry (Some "Eisdiele") |> run |> okOrFail "Payee"
             api.setEntryAmount entry { Amount = Some 5m; Direction = AmountDirectionOutflow } |> run |> okOrFail "Betrag"
             api.setReviewMark entry Reviewed |> run |> okOrFail "Prüfvermerk"
             api.deleteEntry entry |> run |> okOrFail "Löschen"
             api.restoreDeletedEntry entry |> run |> okOrFail "Rückgängig"
+            let after = DateTime.UtcNow
 
             Expect.equal
                 (refsOf $"ledger:entry:{entry}")
                 ("Bob:" :: List.replicate 6 $"UserInBb:{romanText}")
                 "sechs Entscheidungen von Roman, die Entstehung bleibt Bobs"
+            let decisions = loadEventsForEntry (EntryId entry) |> run |> List.tail
+            for decision in decisions do
+                Expect.isTrue
+                    (before <= decision.Event.OccurredAt && decision.Event.OccurredAt <= after)
+                    $"{decision.EventType}: Zeitpunkt des Aufrufs, war {decision.Event.OccurredAt:o}"
 
         testCase "eine Target-Änderung im Budget trägt Romans Id" <| fun () ->
             setup ()

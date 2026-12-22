@@ -363,7 +363,7 @@ let commandTests =
             Expect.equal outcome.CurrentAmount (eur -14.50m) "neuer Betrag"
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab"; "EntryAmountChangedInBb" ] "ein Ereignis"
             match lastEvent entryId with
-            | { Actor = UserInBb _; Body = EntryAmountChangedInBb p } ->
+            | { Actor = actor; Body = EntryAmountChangedInBb p } when actor = romanInBb ->
                 Expect.equal (p.OldAmount, p.NewAmount) (eur -12.00m, eur -14.50m) "Alt und Neu"
             | other -> failtest $"erwartet EntryAmountChangedInBb von UserInBb, war {other}"
             Expect.equal (entryOf entryId).Amount (eur -14.50m) "Zustand"
