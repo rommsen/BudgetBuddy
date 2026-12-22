@@ -5,6 +5,25 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 16:27 -- Modeling / Refined: ledger-p507t - Aufteilung: 1 Cent Abweichung lässt sich speichern, alte Aufteilungen mit YNAB-Kennung sind gesperrt
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** todo
+**Summary:** Aus dem Bestandsreview 2026-12-22 verfeinert, 7 Kriterien.
+**ADRs written:** Nachtrag in 0058
+
+---
+
+## 2026-12-22 16:27 -- Modeling / Captured: ledger-p507t - "Aufteilung: 1 Cent Abweichung lässt sich speichern, alte Aufteilungen mit YNAB-Kennung sind gesperrt"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Von ledger-h5d5q abgetrennt: Cent-Abweichung beim Aufteilen und Sperre für fremde import_id.
+
+---
+
 ## 2026-12-22 16:27 -- Modeling / Refined: ledger-h5d5q - „Neue Buchung“: ungültiges Datum und doppeltes Absenden kommen still durch, Bob bucht auf gesperrte Konten
 
 **Type:** Modeling / Refine
