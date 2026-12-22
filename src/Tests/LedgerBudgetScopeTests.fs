@@ -29,8 +29,8 @@ let private accountWith (axis: BudgetAxis) : LedgerAccountId =
     saveAccount { Id = id; Name = $"Konto {id}"; Kind = BankAccount; BudgetAxis = axis; Link = BbOwned; Closed = false } |> run
     id
 
-/// Eine geprüfte Buchung ohne Kategorie; `lena` setzt das Flag „Lena“.
-let private seedWith (lena: bool) (account: LedgerAccountId) (payee: string) (day: DateTime) (amount: decimal) : Guid =
+/// Eine Buchung ohne Kategorie; `lena` setzt das Flag „Lena“, `reviewed` sagt, ob sie geprüft ist.
+let private seedWith (lena: bool) (reviewed: bool) (account: LedgerAccountId) (payee: string) (day: DateTime) (amount: decimal) : Guid =
     let id = newEntryId ()
     appendAndApply [
         { EntryId = id; OccurredAt = at; Actor = YnabMirror
@@ -38,12 +38,12 @@ let private seedWith (lena: bool) (account: LedgerAccountId) (payee: string) (da
             EntryObservedInYnab {
                 AccountId = account; YnabTransactionId = $"scope-{Guid.NewGuid():N}"; ImportId = None; Date = day
                 Amount = eur amount; Payee = Some payee; Memo = None; Category = None; Splits = []; Cleared = Cleared
-                TransferAccountId = None; TransferYnabTransactionId = None; Approved = true
+                TransferAccountId = None; TransferYnabTransactionId = None; Approved = reviewed
                 FlagColor = (if lena then Some "purple" else None); FlagName = (if lena then Some "Lena" else None) } } ]
     |> run
     guidOf id
 
-let private seed = seedWith false
+let private seed = seedWith false true
 
 /// Je eine Buchung auf einem Konto im Budget, einem außerhalb und einem ohne Zeile in `ledger_accounts`, alle mit
 /// demselben eigenen Payee: er grenzt den Fall in der geteilten Datenbank ab.
@@ -75,7 +75,7 @@ let serverTests =
             initializeLedgerSchema ()
             body ())
     // Geteilt: die In-Memory-DB (`TestGroups.InMemoryDb`). Isolation über eigene Konten, einen eigenen Payee je Fall und
-    // das Jahr 2063, das nur diese Liste bebucht.
+    // das Jahr 2057, das nur diese Liste bebucht.
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Umfang „nur Konten im Budget“: Abfragen und Stapel" [
 
@@ -106,10 +106,12 @@ let serverTests =
             let s = seedThree ()
             let counts scope = getLedgerEntriesPage (pageQuery s.Payee scope) |> run
             let budgetBefore, everyBefore = counts OnlyBudgetAccounts, counts EveryAccount
-            seedWith true (LedgerAccountId s.OutsideAccount) s.Payee (DateTime(2026, 5, 5)) -1m |> ignore
+            seedWith true true (LedgerAccountId s.OutsideAccount) s.Payee (DateTime(2026, 5, 5)) -1m |> ignore
             Expect.equal (counts OnlyBudgetAccounts).AskLenaCount budgetBefore.AskLenaCount "Lena außerhalb zählt im Budget nicht"
             Expect.equal (counts EveryAccount).AskLenaCount (everyBefore.AskLenaCount + 1) "über alle Konten schon"
-            Expect.equal budgetBefore.NeedsReviewCount everyBefore.NeedsReviewCount "zu prüfen: dieselbe Zahl"
+            seedWith false false (LedgerAccountId s.OutsideAccount) s.Payee (DateTime(2026, 5, 6)) -1m |> ignore
+            for scope, before in [ OnlyBudgetAccounts, budgetBefore; EveryAccount, everyBefore ] do
+                Expect.equal (counts scope).NeedsReviewCount (before.NeedsReviewCount + 1) $"{scope}: die ungeprüfte außerhalb zählt"
 
         testCase "Die Payee-Vorschläge zählen nur Konten im Budget" <| fun () ->
             let s = seedThree ()
@@ -124,13 +126,13 @@ let serverTests =
             Expect.equal (counted Unchecked.defaultof<LedgerAccountScope>) [ { Payee = s.Payee; Count = 3 } ] "alter Client"
 
         testCase "Die Monatssummen rechnen nur Konten im Budget" <| fun () ->
-            let day = DateTime(2063, 7, 9)
+            let day = DateTime(2057, 7, 9)
             seed (accountWith InBudget) "Lohn" day 300m |> ignore
             seed (LedgerAccountId (Guid.NewGuid())) "Ohne Zeile" day -4m |> ignore
             let outside = accountWith OutsideBudget
             seed outside "Bewertung" day 1000m |> ignore
             seed outside "Bewertung" day -70m |> ignore
-            let flow accountId scope = getLedgerMonthFlow { AccountId = accountId; Scope = scope; Month = "2063-07-01" } |> run
+            let flow accountId scope = getLedgerMonthFlow { AccountId = accountId; Scope = scope; Month = "2057-07-01" } |> run
             Expect.equal (flow None OnlyBudgetAccounts) (Ok { Inflow = eur 300m; Outflow = eur -4m }) "im Budget"
             Expect.equal (flow None EveryAccount) (Ok { Inflow = eur 1300m; Outflow = eur -74m }) "alle"
             Expect.equal (flow None Unchecked.defaultof<LedgerAccountScope>) (Ok { Inflow = eur 1300m; Outflow = eur -74m }) "alter Client"
@@ -253,7 +255,7 @@ let clientTests =
             Expect.equal (payeeChoicesScope all) OnlyBudgetAccounts "nur im Budget"
             let first, sent = opened all
             Expect.contains sent RunLoadPayeeChoices "lädt"
-            let query = payeeChoicesQuery first.PayeeChoicesScope
+            let query, _ = payeeChoicesRequest first
             Expect.equal (query.AccountId, query.Scope) (None, OnlyBudgetAccounts) "die Anfrage trägt den Umfang der Sicht"
             let answered, _ = send (PayeeChoicesLoaded (first.PayeeChoicesGeneration, Ok [ { Payee = "Markt"; Count = 1 } ])) first
             let _, again = opened answered
@@ -262,6 +264,29 @@ let clientTests =
             Expect.contains afterSwitch RunLoadPayeeChoices "andere Sicht: lädt neu"
             let late, _ = send (PayeeChoicesLoaded (first.PayeeChoicesGeneration, Ok [])) other
             Expect.equal late.PayeeChoices Loading "die Antwort der alten Sicht fällt weg"
+        }
+
+        test "Wechselt das Konto, solange die Payee-Vorschläge laden, lädt das nächste Öffnen neu und die alte Antwort fällt weg" {
+            let entry = { entryOn giro with Origin = ImportedFromIng }
+            let opened (model: Model) = send (OpenPayeeEdit entry.Id) { model with Entries = Success [ entry ]; DetailFor = Some entry }
+            let loading, _ = opened (shown AllAccounts)
+            let _, oldAnswer = payeeChoicesRequest loading
+            let switched, _ = send (SelectFilter (OneAccount giro)) loading
+            let reopened, sent = opened switched
+            Expect.contains sent RunLoadPayeeChoices "lädt neu"
+            let query, answer = payeeChoicesRequest reopened
+            Expect.equal (query.AccountId, query.Scope) (None, EveryAccount) "der Umfang der neuen Sicht"
+            let late, _ = send (oldAnswer (Ok [ { Payee = "Alt"; Count = 1 } ])) reopened
+            Expect.equal late.PayeeChoices Loading "die alte Antwort fällt weg"
+            let fresh = [ { Payee = "Neu"; Count = 1 } ]
+            let answered, _ = send (answer (Ok fresh)) late
+            Expect.equal answered.PayeeChoices (Success fresh) "die neue gilt"
+        }
+
+        test "Die Summen-Abfrage fragt Konto und Umfang der gewählten Sicht" {
+            for filter, expected in [ AllAccounts, (None, OnlyBudgetAccounts); OneAccount depot, (Some depot, EveryAccount) ] do
+                let asked = totalsRequest (shown filter) |> Option.map (fun (_, q, _) -> q.AccountId, q.Scope)
+                Expect.equal asked (Some expected) $"{filter}"
         }
 
         test "Im Durchgehen kommen die Payee-Vorschläge aus dem ganzen Kassenbuch" {
