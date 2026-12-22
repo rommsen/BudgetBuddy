@@ -241,8 +241,9 @@ export const prepare = (stage) => (warm ??= (async () => {
 
 // Fliegt die Route ("runde" oder "nah") aus der Kachel und zurück. Erst nach prepare() rufen. Erfüllt sich mit true,
 // wenn Buddy gelandet, der letzte Funke verloschen und die Kachel wieder ruhig ist; danach läuft kein requestAnimationFrame mehr. Hat die
-// Grafikkarte die Fläche inzwischen verworfen, fliegt er nicht (false).
-export const fly = (stage, tile, name) => new Promise((done) => {
+// Grafikkarte die Fläche inzwischen verworfen, fliegt er nicht (false). Bei einem Fehler im Flug verschwindet die Bühne,
+// der Kopf steht wieder in der Kachel, und das Promise wird abgelehnt.
+export const fly = (stage, tile, name) => new Promise((done, fail) => {
   if (view3d.lost()) { done(false); return; }
   const head = tile.querySelector("img"), box = tile.getBoundingClientRect();
   const from = { x: box.left + box.width / 2, y: box.top + box.height / 2, w: box.width };
@@ -257,7 +258,6 @@ export const fly = (stage, tile, name) => new Promise((done) => {
   const [X, Y, W, R, Dr, P] = [(k) => k.x, (k) => k.y, (k) => Math.log(k.s), (k) => k.r, (k) => k.d, (k) => k.p].map((f) => curve(keys, f));
 
   sparkle.resize(vw, vh);
-  stage.style.visibility = "visible";
   tile.getAnimations().forEach((a) => a.cancel());
   const sparks = [], eye = 2.6 * Math.max(vw, vh);
   const project = ([x, y, z]) => { const w = (eye - z) / eye; return [(x - vw / 2) / w + vw / 2, (y - vh / 2) / w + vh / 2]; };
@@ -265,7 +265,14 @@ export const fly = (stage, tile, name) => new Promise((done) => {
   let t = 0, before = 0, landed = false, lean = 0, due = 0, caught = false, quality = 1, fastest = 100, late = 0, calmed = 0, waited = 0, step = 0;
   blinkAt = performance.now() + 900;
 
+  // Ein Fehler in einem Bild erreicht das Promise nicht von selbst, der Aufruf kommt vom Browser.
   const frame = (now) => {
+    try { draw(now); } catch (e) {
+      stage.style.visibility = ""; head.style.opacity = "";
+      fail(e);
+    }
+  };
+  const draw = (now) => {
     const gap = before ? now - before : 0; before = now;
     // Erst zeichnen, dann starten: Die ersten Bilder nach dem Einblenden hängen, da steht Buddy noch deckungsgleich in der Kachel.
     if (calmed < 4 && waited++ < 40) calmed = gap > 0 && gap < 22 ? calmed + 1 : 0;
@@ -329,5 +336,6 @@ export const fly = (stage, tile, name) => new Promise((done) => {
     stage.style.visibility = "";
     landing.finished.catch(() => {}).then(() => done(true));
   };
+  stage.style.visibility = "visible"; // zuletzt: scheitert etwas davor, war sie nie zu sehen
   requestAnimationFrame(frame);
 });
