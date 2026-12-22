@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 09:59 -- Batch started: [ledger-k4d2r]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-k4d2r - "„Alle im Budget“: Liste und Monatssummen nur aus Konten im Budget"
+**Parallel:** no (1 Worker, zweite Welle nach ledger-hhgab und dessen Review)
+
+---
+
 ## 2026-12-22 09:59 -- Modeling / Promoted: ledger-k4d2r - "„Alle im Budget“: Liste und Monatssummen nur aus Konten im Budget"
 
 **Type:** Modeling / Promote
