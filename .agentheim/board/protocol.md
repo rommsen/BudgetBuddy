@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 13:38 -- Review-Lauf: ledger-p2pgd, ledger-xk67j
+
+**Type:** Review / Review-Lauf
+**Bereich:** ledger-p2pgd (f053da49), ledger-xk67j (de4514de)
+**Agents:** review-backend, review-frontend, review-design, review-tests
+**Funde:** behoben 34, verworfen 4, Rückfrage 2 (beide von Roman entschieden und gebaut), Ticket 0, Kann-Sammlung 7 Zeilen (ledger 4, design-system 3)
+**Commits:** 297091c8 (Detail der gewählten Buchung nur nach dem Schließen im Kassenbuch, „Nicht angelegt“ auch außerhalb des Formulars), 6e308e15 (Rückfrage als alertdialog), e615074b (Ende der Frage, Lage über dem Sheet), 32d6dd89 (Depotbeginn aus gewerteten Beständen), 837a75dc (Testlücken der Rechnung), ecfdb277 („kein Konto“, Jahr unter den Balken, Zeitraum am Handy), 99358d51 (Überträge nach dem letzten Depotbestand zählen mit, Entscheidung Roman), 4d1a840b (Schrittknöpfe am Handy, Entscheidung Roman), 0c9361af (README, Kann-Sammlungen)
+**Verworfen:** Satz zum Depot, wenn es im ersten Monat des Zeitraums beginnt (Wortlaut des Kriteriums), Skala je Rendern zweimal gerechnet (höchstens 24 Balken), Task-Id im Namen einer Testliste (wie die übrigen Listen der Datei), eigener Testfall für isPageReady der neuen Seite (eine Zeile, kein Verhalten)
+**Verifikation:** VERIFY: PASS (dotnet 6884 grün, node 546 grün) und Sweeps 63/63 auf dem Endstand 0c9361af
+
+---
+
 ## 2026-12-22 12:55 -- Modeling / Promoted: design-system-bf7ry - Buddy fliegt eine Runde, wenn der Zeiger auf seinem Kopf ruht und beim ersten Laden nach einem Deploy (nur am PC)
 
 **Type:** Modeling / Promote
