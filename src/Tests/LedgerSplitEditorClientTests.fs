@@ -419,7 +419,7 @@ let lockTests =
         testCase "ohne SplitLocks (älterer Server) ist nichts gesperrt" <| fun () ->
             Expect.isNone (lockReasonFor (entryOf 1)) "unaufgeteilt"
             Expect.isNone (lockReasonFor (splitEntry 1)) "aufgeteilt"
-            Expect.isTrue (Components.Ledger.View.splitActionMsg (entryOf 1)).IsSome "Aufteilen wirkt"
+            Expect.isTrue (Components.Ledger.View.splitActionMsg inBudget (entryOf 1)).IsSome "Aufteilen wirkt"
 
         testCase "abgeglichen, Tracking-Konto und Übertrag sperren Aufteilen, Ändern und den Pfeil, mit Hinweis" <| fun () ->
             for reason in [ reconciled; tracking; "Ein Übertrag zwischen Budget-Konten lässt sich nicht aufteilen" ] do
@@ -428,25 +428,25 @@ let lockTests =
                 let split = { splitEntry 1 with SplitLocks = l }
                 Expect.equal (lockReasonFor plain) (Some reason) "Aufteilen gesperrt"
                 Expect.equal (lockReasonFor split) (Some reason) "Ändern gesperrt"
-                Expect.isNone (Components.Ledger.View.splitActionMsg plain) "Aufteilen ohne Wirkung"
-                Expect.isNone (Components.Ledger.View.splitActionMsg split) "Ändern ohne Wirkung"
+                Expect.isNone (Components.Ledger.View.splitActionMsg inBudget plain) "Aufteilen ohne Wirkung"
+                Expect.isNone (Components.Ledger.View.splitActionMsg inBudget split) "Ändern ohne Wirkung"
                 Expect.equal (splitLockReason plain) (Some reason) "Hinweistext im Detail"
                 Expect.equal (categoryLockHint (categoryLockFor split)) (Some reason) "Pfeil mit Tooltip"
                 Expect.isNone (Components.Ledger.View.categoryArrowMsg (modelWith [ split ]) split) "Pfeil inaktiv"
 
         testCase "in YNAB gelöscht sperrt alles mit eigenem Hinweis" <| fun () ->
             let deleted = { entryOf 1 with Removal = Some RemovedInYnab }
-            Expect.isNone (Components.Ledger.View.splitActionMsg deleted) "gesperrt"
+            Expect.isNone (Components.Ledger.View.splitActionMsg inBudget deleted) "gesperrt"
             Expect.isSome (splitLockReason deleted) "Hinweis"
             let deletedSplit = { splitEntry 1 with Removal = Some RemovedInYnab }
-            Expect.isNone (Components.Ledger.View.splitActionMsg deletedSplit) "aufgeteilt und gelöscht"
+            Expect.isNone (Components.Ledger.View.splitActionMsg inBudget deletedSplit) "aufgeteilt und gelöscht"
 
         testCase "fremde import_id sperrt nur Ändern, nicht Aufteilen" <| fun () ->
             let l = locks None (Some foreign)
             let plain = { entryOf 1 with SplitLocks = l }
             let split = { splitEntry 1 with SplitLocks = l }
-            Expect.isSome (Components.Ledger.View.splitActionMsg plain) "Aufteilen bleibt aktiv"
-            Expect.isNone (Components.Ledger.View.splitActionMsg split) "Ändern inaktiv"
+            Expect.isSome (Components.Ledger.View.splitActionMsg inBudget plain) "Aufteilen bleibt aktiv"
+            Expect.isNone (Components.Ledger.View.splitActionMsg inBudget split) "Ändern inaktiv"
             Expect.equal (splitLockReason split) (Some foreign) "Hinweistext"
             Expect.isNone (splitLockReason plain) "kein Hinweis beim Aufteilen"
 

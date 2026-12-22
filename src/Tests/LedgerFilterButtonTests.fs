@@ -105,21 +105,21 @@ let filterButtonTests =
             }
             test "Der Kategorie-Knopf trägt die voll qualifizierte Kategorie" {
                 let entry = view (Some "REWE") (Some categoryGuid)
-                Expect.equal (categoryFilterLabel entry) (Some "Nur Buchungen in Alltag: Lebensmittel zeigen") "voller Name"
+                Expect.equal (categoryFilterLabel inBudget entry) (Some "Nur Buchungen in Alltag: Lebensmittel zeigen") "voller Name"
             }
             test "Der Kategorie-Knopf fehlt bei Split, ohne Kategorie und beim Übertrag ohne Kategorie" {
-                Expect.isNone (categoryFilterLabel (view (Some "REWE") None)) "ohne Kategorie"
+                Expect.isNone (categoryFilterLabel inBudget (view (Some "REWE") None)) "ohne Kategorie"
                 Expect.isNone
-                    (categoryFilterLabel { view (Some "REWE") (Some categoryGuid) with Splits = [ split ] })
+                    (categoryFilterLabel inBudget { view (Some "REWE") (Some categoryGuid) with Splits = [ split ] })
                     "Split"
                 Expect.isNone
-                    (categoryFilterLabel { view (Some "Umbuchung") None with IsTransfer = true })
+                    (categoryFilterLabel inBudget { view (Some "Umbuchung") None with IsTransfer = true })
                     "Übertrag ohne Kategorie"
             }
             test "Auch eine in YNAB gelöschte Buchung bekommt beide Knöpfe (Filtern ändert die Buchung nicht)" {
                 let entry = { view (Some "REWE") (Some categoryGuid) with Removal = Some RemovedInYnab }
                 Expect.isSome (payeeFilterLabel entry) "Payee"
-                Expect.isSome (categoryFilterLabel entry) "Kategorie"
+                Expect.isSome (categoryFilterLabel inBudget entry) "Kategorie"
             }
         ]
 
@@ -133,21 +133,21 @@ let filterButtonTests =
             }
             test "categoryMenuLabel nimmt den Text der PC-Zelle" {
                 let entry = view (Some "REWE") (Some categoryGuid)
-                Expect.equal (categoryMenuLabel entry) (Some "Nach Alltag: Lebensmittel filtern") "voll qualifiziert"
-                Expect.equal (categoryMenuLabel entry) (Some $"Nach {categoryLabelQualified entry} filtern") "gleicht der Zelle"
+                Expect.equal (categoryMenuLabel inBudget entry) (Some "Nach Alltag: Lebensmittel filtern") "voll qualifiziert"
+                Expect.equal (categoryMenuLabel inBudget entry) (Some $"Nach {categoryLabelQualified inBudget entry} filtern") "gleicht der Zelle"
             }
             test "categoryMenuLabel liefert None bei Buchung ohne Kategorie" {
-                Expect.isNone (categoryMenuLabel (view (Some "REWE") None)) "keine CategoryId"
+                Expect.isNone (categoryMenuLabel inBudget (view (Some "REWE") None)) "keine CategoryId"
             }
             test "categoryMenuLabel liefert None bei Split, auch mit einer einzigen Kategorie (ADR 0038)" {
                 let entry = { view (Some "REWE") None with Splits = [ split ] }
-                Expect.isNone (categoryMenuLabel entry) "Split zeigt keine einzelne Kategorie"
+                Expect.isNone (categoryMenuLabel inBudget entry) "Split zeigt keine einzelne Kategorie"
                 let withId = { view (Some "REWE") (Some categoryGuid) with Splits = [ split ] }
-                Expect.isNone (categoryMenuLabel withId) "auch mit gesetzter Id"
+                Expect.isNone (categoryMenuLabel inBudget withId) "auch mit gesetzter Id"
             }
             test "categoryMenuLabel liefert None bei Übertrag ohne Kategorie" {
                 let entry = { view (Some "Umbuchung") None with IsTransfer = true }
-                Expect.isNone (categoryMenuLabel entry) "ein Übertrag ohne Kategorie hat nichts zu filtern"
+                Expect.isNone (categoryMenuLabel inBudget entry) "ein Übertrag ohne Kategorie hat nichts zu filtern"
             }
         ]
 

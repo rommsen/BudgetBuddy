@@ -276,7 +276,7 @@ let summaryTests =
 
         testCase "Summe, Ausgaben, Einnahmen und Anzahl zu prüfen" <| fun () ->
             let summary =
-                selectionSummaryOf [
+                selectionSummaryOf inBudget [
                     category 1 "Lebensmittel" -42.80m true
                     category 2 "Gehalt" 3950m false
                     category 3 "Lebensmittel" -18.40m true
@@ -289,7 +289,7 @@ let summaryTests =
 
         testCase "nach Kategorie: zusammengefasst, von der größten Ausgabe zur größten Einnahme" <| fun () ->
             let summary =
-                selectionSummaryOf [
+                selectionSummaryOf inBudget [
                     category 1 "Geschenke" -34.99m false
                     category 2 "Lebensmittel" -42.80m false
                     category 3 "Gehalt" 3950m false
@@ -297,7 +297,7 @@ let summaryTests =
                     category 5 "Lebensmittel" -8.60m false
                 ]
             Expect.equal
-                (summary.ByCategory |> List.map (fun l -> l.Label, l.Amount, l.WithoutCategory))
+                (summary.ByCategory |> List.map (fun l -> l.Label, l.Amount, l.Tone = Client.DesignSystem.MultiSelect.SummaryNeedsYou))
                 [ "Lebensmittel", -51.40m, false
                   "Geschenke", -34.99m, false
                   "ohne Kategorie", -18.40m, true
@@ -311,7 +311,7 @@ let summaryTests =
             let splitEntry =
                 { entry 1 -100m with
                     Splits = [ split (ToCategory (catId, "Drogerie")) -60m; split (ToCategory (otherId, "Haushalt")) -30m; split Uncategorized -10m ] }
-            let summary = selectionSummaryOf [ splitEntry; category 2 "Haushalt" -5m false ]
+            let summary = selectionSummaryOf inBudget [ splitEntry; category 2 "Haushalt" -5m false ]
             Expect.equal
                 (summary.ByCategory |> List.map (fun l -> l.Label, l.Amount))
                 [ "Drogerie", -60m; "Haushalt", -35m; "ohne Kategorie", -10m ]
@@ -319,7 +319,7 @@ let summaryTests =
             Expect.equal summary.Outflows -105m "Ausgaben je Buchung"
 
         testCase "in YNAB gelöschte Buchungen zählen, gehen aber in keine Summe ein" <| fun () ->
-            let summary = selectionSummaryOf [ category 1 "Strom" -95m false; { category 2 "Strom" -10m false with Removal = Some RemovedInYnab } ]
+            let summary = selectionSummaryOf inBudget [ category 1 "Strom" -95m false; { category 2 "Strom" -10m false with Removal = Some RemovedInYnab } ]
             Expect.equal summary.Count 2 "Anzahl"
             Expect.equal summary.Sum -95m "Summe ohne die gelöschte"
 

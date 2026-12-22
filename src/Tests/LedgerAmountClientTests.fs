@@ -91,20 +91,20 @@ let amountBuildingBlockTests =
     testList "Betrag bearbeiten: Sperre, Vorbelegung und Entscheidung (reine Bausteine)" [
 
         testCase "Sperre: der Grund des Lesepfads, bei einer aufgeteilten Buchung zusätzlich die Sperre der Zeilen" <| fun () ->
-            Expect.isNone (amountLockFor (entryOf 1)) "gewöhnliche Buchung ist änderbar"
-            Expect.isNone (amountLockFor (splitEntry 1)) "aufgeteilte Buchung ohne Sperre ist änderbar"
+            Expect.isNone (amountLockFor inBudget (entryOf 1)) "gewöhnliche Buchung ist änderbar"
+            Expect.isNone (amountLockFor inBudget (splitEntry 1)) "aufgeteilte Buchung ohne Sperre ist änderbar"
             Expect.equal
-                (amountLockFor { entryOf 1 with AmountLockReason = Some "Abgeglichen" })
+                (amountLockFor inBudget { entryOf 1 with AmountLockReason = Some "Abgeglichen" })
                 (Some "Abgeglichen")
                 "Grund aus dem Lesepfad"
             let foreign =
                 { splitEntry 1 with
                     SplitLocks = Some { CannotSplitReason = None; CannotChangeReason = Some "fremde import_id" } }
-            Expect.equal (amountLockFor foreign) (Some "fremde import_id") "Zeilen lassen sich nicht ändern"
+            Expect.equal (amountLockFor inBudget foreign) (Some "fremde import_id") "Zeilen lassen sich nicht ändern"
             let plainWithSplitLock =
                 { entryOf 1 with
                     SplitLocks = Some { CannotSplitReason = Some "Tracking"; CannotChangeReason = Some "Tracking" } }
-            Expect.isNone (amountLockFor plainWithSplitLock) "die Split-Sperre gilt nur für aufgeteilte Buchungen"
+            Expect.isNone (amountLockFor inBudget plainWithSplitLock) "die Split-Sperre gilt nur für aufgeteilte Buchungen"
 
         testCase "Vorbelegung: Richtung aus dem Vorzeichen, Betrag ohne Vorzeichen und ohne Tausenderpunkt" <| fun () ->
             let edit = amountEditFor { entryOf 1 with Amount = eur -1234.50m }

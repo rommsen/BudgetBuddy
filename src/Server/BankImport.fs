@@ -280,12 +280,15 @@ let candidatesOf
                     MayReplaceCounterpart = not (Map.containsKey p.TransactionId sourceHolds)
                 } : LedgerCommands.ImportCandidate))
 
-/// Die Zahlen des Abrufs aus Plan, Vorbereitung und Ausgang je Buchung (ADR 0093 Punkt 10). Rein.
+/// Die Zahlen des Abrufs aus Plan, Vorbereitung und Ausgang je Buchung (ADR 0093 Punkt 10). Auf einem Konto außerhalb
+/// des Budgets zählen die Buchungen weder als kategorisiert noch als „ohne Kategorie“: dort gibt es keine
+/// (ledger-hhgab). Rein.
 let countsOf
     (plan: ImportPlan)
     (prepared: Server.ImportPreparation.PrepareResult)
-    (outcomes: Map<TransactionId, LedgerCommands.ImportPushOutcome>)
+    (result: LedgerCommands.ImportPushResult)
     : FetchCounts =
+    let outcomes = result.Outcomes
     let booked =
         plan.ToBook
         |> List.filter (fun tx ->
@@ -300,7 +303,7 @@ let countsOf
         |> List.filter (fun tx ->
             match Map.tryFind tx.Transaction.Id outcomes with
             | Some (LedgerCommands.ReplacedTransferCounterpart _) -> false
-            | _ -> true)
+            | _ -> not result.OutsideBudget)
     let countOutcomes predicate = outcomes |> Map.filter (fun _ o -> predicate o) |> Map.count
     {
         NewEntries = booked.Length
@@ -387,7 +390,7 @@ let private bookFetchedInto
                     | Some (count, message) -> return Some (Error (BookingFailed (count, message))), Some resolved.LedgerAccountId
                     | None ->
                         return
-                            Some (Ok { countsOf plan prepared result.Outcomes with VanishedKeys = check.VanishedKeys }),
+                            Some (Ok { countsOf plan prepared result with VanishedKeys = check.VanishedKeys }),
                             Some resolved.LedgerAccountId
     }
 

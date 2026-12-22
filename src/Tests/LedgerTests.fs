@@ -2191,6 +2191,7 @@ let summarizeLedgerWriteFailuresTests =
 
         testCase "keine LedgerWriteFailed-Fälle ergeben None" <| fun () ->
             let result : ImportPushResult = {
+                OutsideBudget = false
                 Outcomes =
                     Map.ofList [
                         TransactionId "tx-1", BookedInBbOnly (newEntryId ())
@@ -2204,6 +2205,7 @@ let summarizeLedgerWriteFailuresTests =
             // `importToYnab` unsichtbar (die SyncTransaction blieb unverändert, kein
             // Fehler, die Session schloss trotzdem ab).
             let result : ImportPushResult = {
+                OutsideBudget = false
                 Outcomes =
                     Map.ofList [
                         TransactionId "tx-1", BookedInBbOnly (newEntryId ())

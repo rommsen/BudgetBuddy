@@ -307,6 +307,9 @@ let commandTests =
               // Review ledger-fb961: kein Übertrag über die Grenze des Budgets, auch nicht vom Konto der Buchung aus.
               "ein Übertrag von einem BB-eigenen Konto außerhalb des Budgets", (fun a r -> { r with AccountId = guidOf a.OutsideBbOwned; Target = Some (BookAsTransfer a.Bar) }), Server.Validation.transferAccountNotBudgetText
               "ein Übertrag von einem gespiegelten Konto außerhalb des Budgets", (fun a r -> { r with AccountId = guidOf a.OutsideMirrored; Target = Some (BookAsTransfer a.Tagesgeld) }), Server.Validation.transferAccountNotBudgetText
+              // ledger-hhgab: außerhalb des Budgets gibt es keine Kategorien.
+              "eine Kategorie auf einem BB-eigenen Konto außerhalb des Budgets", (fun a r -> { r with AccountId = guidOf a.OutsideBbOwned; Target = Some (BookOnCategory (YnabCategoryId (Guid.NewGuid()))) }), "Ein Konto außerhalb des Budgets hat keine Kategorien."
+              "eine Kategorie auf einem gespiegelten Konto außerhalb des Budgets", (fun a r -> { r with AccountId = guidOf a.OutsideMirrored; Target = Some (BookOnCategory (YnabCategoryId (Guid.NewGuid()))) }), "Ein Konto außerhalb des Budgets hat keine Kategorien."
               "ein geschlossenes Konto mit Übertrag auf ein unbekanntes Konto (beide Sätze)", (fun a r -> { r with AccountId = guidOf a.Closed; Target = Some (BookAsTransfer (LedgerAccountId (Guid.NewGuid()))) }), Server.Validation.bookingAccountClosedText + " " + Server.Validation.transferTargetNotBudgetText ] do
             testCase $"Ablehnung ohne Ereignis: {label}" <| fun () ->
                 setup ()

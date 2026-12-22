@@ -109,9 +109,9 @@ let linkTests =
     testList "Aufteilen auf der Karte: der Link" [
 
         testCase "frei ohne Sperre, auf einer aufgeteilten Buchung ebenso" <| fun () ->
-            Expect.equal (reviewSplitLink (entryOf 1)) SplitLinkFree "unaufgeteilt"
-            Expect.equal (reviewSplitLink (splitEntry 1)) SplitLinkFree "aufgeteilt"
-            Expect.equal (reviewSplitLink { entryOf 1 with SplitLocks = locks None None }) SplitLinkFree "Sperren ohne Grund"
+            Expect.equal (reviewSplitLink inBudget (entryOf 1)) SplitLinkFree "unaufgeteilt"
+            Expect.equal (reviewSplitLink inBudget (splitEntry 1)) SplitLinkFree "aufgeteilt"
+            Expect.equal (reviewSplitLink inBudget { entryOf 1 with SplitLocks = locks None None }) SplitLinkFree "Sperren ohne Grund"
 
         testCase "gesperrt mit genau dem Text aus dem Detail, ein Fall je Sperrgrund auf der Normalkarte" <| fun () ->
             let cases =
@@ -124,10 +124,10 @@ let linkTests =
             for name, entry in cases do
                 let text = splitLockReason entry
                 Expect.isSome text $"{name}: das Detail sperrt"
-                Expect.equal (reviewSplitLink entry) (SplitLinkLocked text.Value) $"{name}: derselbe Grund wie im Detail"
+                Expect.equal (reviewSplitLink inBudget entry) (SplitLinkLocked text.Value) $"{name}: derselbe Grund wie im Detail"
 
         testCase "fremde import_id sperrt auf einer unaufgeteilten Buchung nichts" <| fun () ->
-            Expect.equal (reviewSplitLink { entryOf 1 with SplitLocks = locks None (Some foreign) }) SplitLinkFree "Aufteilen bleibt"
+            Expect.equal (reviewSplitLink inBudget { entryOf 1 with SplitLocks = locks None (Some foreign) }) SplitLinkFree "Aufteilen bleibt"
 
         testCase "auf der Duplikat-Karte versteckt, gleich welche Sperre" <| fun () ->
             let cases =
@@ -136,7 +136,7 @@ let linkTests =
                   "wartend auf Tracking-Konto", held { entryOf 1 with SplitLocks = locks (Some tracking) (Some tracking) }
                   "wartend, aufgeteilt", held (splitEntry 1) ]
             for name, entry in cases do
-                Expect.equal (reviewSplitLink entry) SplitLinkHidden name
+                Expect.equal (reviewSplitLink inBudget entry) SplitLinkHidden name
             // Im Detail sperrt die wartende Buchung mit ihrem eigenen Grund (ADR 0093 Punkt 6).
             Expect.equal (splitLockReason (held (entryOf 1))) (Some possibleDuplicateLockedText) "Detail"
 

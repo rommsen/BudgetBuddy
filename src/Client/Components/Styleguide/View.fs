@@ -1733,6 +1733,8 @@ let private InputDemo () =
                           DescribedBy = Some (Input.fieldErrorId "styleguide-picker-select-empty"); IsOpen = false; Locked = false; OnClick = ignore })
                 Input.pickerField "styleguide-picker-value" "Kategorie" (Some "Lebensmittel") "wählen" None false ignore
                 Input.pickerField "styleguide-picker-balance" "Konto" (Some "Girokonto") "wählen" (Some (Money.accountBalance 1250.40m "EUR")) false ignore
+                // staticField: das Feld ohne Auswahl, „Kategorie“ auf einem Konto außerhalb des Budgets (ledger-hhgab).
+                Input.staticField "styleguide-static-field" "Kategorie" "außerhalb des Budgets"
                 // selectField: Kontowahl im Kassenbuch unter 1024 px (ledger-d9z3n), Saldo neben dem Namen, Pfeil nach unten.
                 Input.selectField
                     "styleguide-select-field"
@@ -3877,16 +3879,17 @@ let private multiSelectSection =
             prop.className $"flex h-[620px] {Tokens.PanelWidths.panel} max-w-full flex-col border-l border-border-default bg-surface-card"
             prop.children (
                 MultiSelect.summaryPanel {
-                    Title = "3 Buchungen ausgewählt"
+                    Title = "4 Buchungen ausgewählt"
                     Hint = "Umschalt-Klick wählt einen Bereich, Strg- oder Cmd-Klick einzelne"
                     SumLabel = "Summe"
-                    Sum = { Amount = -96.19m; Currency = "EUR" }
-                    Figures = [ "Ausgaben", "-96,19 €"; "Einnahmen", "0,00 €"; "Davon zu prüfen", "3" ]
+                    Sum = { Amount = 23.81m; Currency = "EUR" }
+                    Figures = [ "Ausgaben", "-96,19 €"; "Einnahmen", "120,00 €"; "Davon zu prüfen", "3" ]
                     CategoryHeading = "Nach Kategorie"
                     Categories =
-                        [ { Label = "Lebensmittel"; Amount = { Amount = -42.80m; Currency = "EUR" }; Missing = false }
-                          { Label = "Geschenke"; Amount = { Amount = -34.99m; Currency = "EUR" }; Missing = false }
-                          { Label = "ohne Kategorie"; Amount = { Amount = -18.40m; Currency = "EUR" }; Missing = true } ]
+                        [ { Label = "Lebensmittel"; Amount = { Amount = -42.80m; Currency = "EUR" }; Tone = MultiSelect.SummaryPlain }
+                          { Label = "Geschenke"; Amount = { Amount = -34.99m; Currency = "EUR" }; Tone = MultiSelect.SummaryPlain }
+                          { Label = "ohne Kategorie"; Amount = { Amount = -18.40m; Currency = "EUR" }; Tone = MultiSelect.SummaryNeedsYou }
+                          { Label = "außerhalb des Budgets"; Amount = { Amount = 120m; Currency = "EUR" }; Tone = MultiSelect.SummaryMuted } ]
                     Note = note
                     ReviewedLabel = "Alle geprüft"
                     ReviewedBusy = false

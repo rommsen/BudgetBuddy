@@ -347,8 +347,12 @@ let private entryMoney (entry: LedgerEntryView) =
 /// eines zweiten Zweigs in den Views, weil der Entwurf für beide Ansichten
 /// unterschiedliche Formen verlangt (Blattname am Handy, volle Qualifizierung am
 /// PC).
-let categoryLabel (entry: LedgerEntryView) : string =
+///
+/// Auf einem Konto außerhalb des Budgets steht statt allem „außerhalb des Budgets“ (`entryOutsideBudget`,
+/// ledger-hhgab), auch bei einer alten Kategorie; `isOnBudget` ist `accountOnBudget`.
+let categoryLabel (isOnBudget: Guid -> bool) (entry: LedgerEntryView) : string =
     match entry.CategoryName with
+    | _ when entryOutsideBudget isOnBudget entry -> outsideBudgetText
     | Some name -> name
     | None when not (List.isEmpty entry.Splits) -> $"{List.length entry.Splits} Split-Zeilen"
     | None when entry.IsTransfer -> "Übertrag"
@@ -356,9 +360,11 @@ let categoryLabel (entry: LedgerEntryView) : string =
 
 /// Ob eine Buchung wirklich "ohne Kategorie" ist, also ein offener Fall (ADR 0048):
 /// weder Kategorie noch Split noch Übertrag. Nur dann färbt die Liste die Kategorie
-/// Gelb (ADR 0087 Punkt 3); ein Übertrag trägt ein Ziel und bleibt neutral.
-let isWithoutCategory (entry: LedgerEntryView) : bool =
-    entry.CategoryName.IsNone && List.isEmpty entry.Splits && not entry.IsTransfer
+/// Gelb (ADR 0087 Punkt 3); ein Übertrag trägt ein Ziel und bleibt neutral. Auf einem Konto außerhalb des Budgets nie:
+/// dort gibt es keine Kategorie (ADR 0117, ledger-hhgab).
+let isWithoutCategory (isOnBudget: Guid -> bool) (entry: LedgerEntryView) : bool =
+    not (entryOutsideBudget isOnBudget entry)
+    && entry.CategoryName.IsNone && List.isEmpty entry.Splits && not entry.IsTransfer
 
 /// Die gemeinsame ": "-Zusammensetzung (ADR 0045 Punkt 4): "Gruppe: Blatt" bei bekannter,
 /// nicht leerer Gruppe, sonst unverändert der Blattname. Ein leerer Blattname (nach
@@ -379,10 +385,10 @@ let qualify (groupName: string option) (leafName: string) : string =
 /// ": " und nie ein erfundener Gruppenname. Fehlt jede eigene Kategorie (Split
 /// oder Platzhaltertext), liefert `categoryLabel` unverändert dasselbe Ergebnis,
 /// weil es dann nichts zu qualifizieren gibt.
-let categoryLabelQualified (entry: LedgerEntryView) : string =
+let categoryLabelQualified (isOnBudget: Guid -> bool) (entry: LedgerEntryView) : string =
     match entry.CategoryName with
-    | Some name -> qualify entry.CategoryGroupName name
-    | None -> categoryLabel entry
+    | Some name when not (entryOutsideBudget isOnBudget entry) -> qualify entry.CategoryGroupName name
+    | _ -> categoryLabel isOnBudget entry
 
 /// Die zwei Formen einer Listenzeile: die Zeile der PC-Tabelle und die Zeile am Handy.
 type ListRowForm =
@@ -391,10 +397,10 @@ type ListRowForm =
 
 /// Die Kategorie in der Liste (ADR 0039): die PC-Tabelle qualifiziert ("Gruppe: Name"), die Handy-Zeile
 /// zeigt den Blattnamen. infrastructure-t5m2b: aus beiden Views gezogen, damit die Wahl unter .NET prüfbar ist.
-let listCategoryLabel (form: ListRowForm) (entry: LedgerEntryView) : string =
+let listCategoryLabel (form: ListRowForm) (isOnBudget: Guid -> bool) (entry: LedgerEntryView) : string =
     match form with
-    | TableRow -> categoryLabelQualified entry
-    | PhoneRow -> categoryLabel entry
+    | TableRow -> categoryLabelQualified isOnBudget entry
+    | PhoneRow -> categoryLabel isOnBudget entry
 
 /// Der Payee-Text einer Buchung: der Payee, sonst der Platzhaltertext für eine
 /// fehlende Angabe (siehe Rückfallzeile unten). Reine Funktion, analog zu
@@ -422,18 +428,22 @@ let payeeMenuLabel (entry: LedgerEntryView) : string option =
 /// Die Beschriftung des Menüeintrags "Nach <Kategorie> filtern" (ledger-rfq5p). `Some`
 /// nur bei gesetzter `CategoryId` und leerer Split-Liste: ein Split zeigt keine einzelne
 /// Kategorie (auch ein ausgeblendeter Split mit einer Kategorie, ADR 0038), ein Übertrag
-/// ohne Kategorie hat nichts zu filtern. Der Text gleicht der PC-Zelle.
-let categoryMenuLabel (entry: LedgerEntryView) : string option =
+/// ohne Kategorie hat nichts zu filtern, ebenso eine Buchung auf einem Konto außerhalb des Budgets (ledger-hhgab). Der
+/// Text gleicht der PC-Zelle.
+let categoryMenuLabel (isOnBudget: Guid -> bool) (entry: LedgerEntryView) : string option =
     match entry.CategoryId, entry.Splits with
-    | Some _, [] -> Some $"Nach {categoryLabelQualified entry} filtern"
+    | _ when entryOutsideBudget isOnBudget entry -> None
+    | Some _, [] -> Some $"Nach {categoryLabelQualified isOnBudget entry} filtern"
     | _ -> None
 
 /// Die Klassen der Kategorie in einer Listenzeile (ADR 0049 Punkt 4): die
 /// sekundäre Rolle (12px, `text-secondary`), nicht mehr violett. Nur "ohne
-/// Kategorie" ist Gelb, weil es ein offener Fall ist (ADR 0087 Punkt 3). Geteilt zwischen
-/// Handy-Zeile und PC-Tabelle.
-let categoryClassName (entry: LedgerEntryView) : string =
-    if isWithoutCategory entry then
+/// Kategorie" ist Gelb, weil es ein offener Fall ist (ADR 0087 Punkt 3). „außerhalb des Budgets“ steht in
+/// `text-muted` wie der Platzhalter „ohne Payee“ (ledger-hhgab). Geteilt zwischen Handy-Zeile und PC-Tabelle.
+let categoryClassName (isOnBudget: Guid -> bool) (entry: LedgerEntryView) : string =
+    if entryOutsideBudget isOnBudget entry then
+        $"{Tokens.FontSizes.xs} {Tokens.Colors.textMuted}"
+    elif isWithoutCategory isOnBudget entry then
         $"{Tokens.FontSizes.xs} {Tokens.Colors.attention}"
     else
         Tokens.ListRoles.secondary
@@ -507,18 +517,18 @@ let phoneCategoryKeepsFloor (entry: LedgerEntryView) : bool =
 /// Die Kategorie in Zeile 2 der Handy-Zeile (ledger-gssdy): Vorrang vor dem Memo, kürzt erst bei 62 % der Zeile, nie
 /// unter 72 px (Klassen in `Tokens.ListRoles`). Der Platzhalter hält nur die Untergrenze und ist für Screenreader
 /// verborgen. Ohne Untergrenze (`phoneCategoryKeepsFloor`) ein gekürzter Text mit derselben Obergrenze.
-let private phoneCategory (entry: LedgerEntryView) =
-    let label = listCategoryLabel PhoneRow entry
+let private phoneCategory (isOnBudget: Guid -> bool) (entry: LedgerEntryView) =
+    let label = listCategoryLabel PhoneRow isOnBudget entry
     if phoneCategoryKeepsFloor entry then
         Html.span [
-            prop.className $"{categoryClassName entry} {Tokens.ListRoles.mobileCategory}"
+            prop.className $"{categoryClassName isOnBudget entry} {Tokens.ListRoles.mobileCategory}"
             prop.children [
                 Html.span [ prop.className Tokens.ListRoles.mobileCategoryText; prop.title label; prop.text label ]
                 Html.span [ prop.className Tokens.ListRoles.mobileCategoryFloor; prop.ariaHidden true; prop.text label ]
             ]
         ]
     else
-        Truncate.text $"{categoryClassName entry} {Tokens.ListRoles.mobileCategoryYielding}" label
+        Truncate.text $"{categoryClassName isOnBudget entry} {Tokens.ListRoles.mobileCategoryYielding}" label
 
 /// Der Hinweis an der Zeile, wenn der Befehl zum Prüfvermerk selbst scheiterte (ADR 0050). Ein Wort in Gelb und der
 /// Grund gedämpft: er fällt auf, ohne die ruhige Liste (ADR 0049) zu stören.
@@ -554,6 +564,7 @@ let private entryRow
     (onClick: Browser.Types.MouseEvent -> unit)
     (selected: bool option)
     (mouse: MouseRowInfo option)
+    (isOnBudget: Guid -> bool)
     (accountNameOf: (Guid -> string) option)
     (entry: LedgerEntryView)
     =
@@ -612,7 +623,7 @@ let private entryRow
                     | None -> ()
                     // Die Kategorie hat Vorrang vor dem Memo: Breite ihres Namens, höchstens 62 % der Zeile, nie unter
                     // 72 px (ledger-gssdy, Skizze „Kassenbuch am Handy“). „zu prüfen“ bleibt auch bei 320 px im Bild.
-                    phoneCategory entry
+                    phoneCategory isOnBudget entry
                     if entry.Flag <> NoFlag then keepWidth (flagBadge entry.Flag)
                     // Das Memo startet mit Breite 0 und nimmt nur den Rest (ledger-gssdy).
                     match entry.Memo |> Option.filter (String.IsNullOrWhiteSpace >> not) with
@@ -637,6 +648,7 @@ let private entryRow
 
 let private entryRowWithReviewMark
     (dispatch: Msg -> unit)
+    (isOnBudget: Guid -> bool)
     (accountNameOf: (Guid -> string) option)
     (rowState: ReviewMarkRowState option)
     (selected: bool option)
@@ -700,6 +712,7 @@ let private entryRowWithReviewMark
                             | None, None -> dispatch (OpenDetail entry))
                         selected
                         mouse
+                        isOnBudget
                         accountNameOf
                         entry
                 ]
@@ -729,9 +742,9 @@ let private truncatedTextRoleCell (role: Table.CellRole) (text: string) =
 /// Zellfarbe, unabhängig von der Reihenfolge im kompilierten CSS (ADR 0031). Reiner Text:
 /// die Zellen sind keine eigenen Klickziele, ein Klick ist ein Zeilenklick (ADR 0053
 /// Punkt 3); das Filtern liegt als Knopf im Detail.
-let private categoryCell (entry: LedgerEntryView) =
-    let label = listCategoryLabel TableRow entry
-    truncatedRoleCell Table.Secondary label [ Html.span [ prop.className (categoryClassName entry); prop.text label ] ]
+let private categoryCell (isOnBudget: Guid -> bool) (entry: LedgerEntryView) =
+    let label = listCategoryLabel TableRow isOnBudget entry
+    truncatedRoleCell Table.Secondary label [ Html.span [ prop.className (categoryClassName isOnBudget entry); prop.text label ] ]
 
 /// Der Betrag als eigene Zelle: rechtsbündig über `Table.amountCell`, im Ton der Buchung aus `Money.entryAmount`
 /// (Eingang grün mit „+“, ADR 0049 Nachtrag 2026-12-14); gedämpft und durchgestrichen für eine Buchung, die nicht
@@ -858,6 +871,7 @@ let private entryTableRow
     (columns: LedgerColumn list)
     (isAllAccounts: bool)
     (accountAbbreviationOf: Guid -> string)
+    (isOnBudget: Guid -> bool)
     (accountNameOf: Guid -> string)
     (selected: bool)
     (isAnchor: bool)
@@ -887,7 +901,7 @@ let private entryTableRow
             if List.contains AccountColumn columns then
                 truncatedTextRoleCell Table.Muted (accountNameOf entry.AccountId)
             payeeCell (payeeAccountAbbreviation isAllAccounts columns (accountAbbreviationOf entry.AccountId)) entry
-            categoryCell entry
+            categoryCell isOnBudget entry
             if List.contains MemoColumn columns then
                 truncatedTextRoleCell Table.Muted (entry.Memo |> Option.defaultValue "")
             tdMoney entry
@@ -1025,10 +1039,10 @@ let payeeFilterLabel (entry: LedgerEntryView) : string option =
     |> Option.map (fun payee -> $"Nur Buchungen von {payee.Trim()} zeigen")
 
 /// Die Beschriftung des Filter-Knopfs an der Kategorie: `None` bei Split und bei einer
-/// Buchung ohne Kategorie (`categoryMenuLabel`, auch Übertrag ohne Kategorie).
-let categoryFilterLabel (entry: LedgerEntryView) : string option =
-    categoryMenuLabel entry
-    |> Option.map (fun _ -> $"Nur Buchungen in {categoryLabelQualified entry} zeigen")
+/// Buchung ohne Kategorie (`categoryMenuLabel`, auch Übertrag ohne Kategorie, Konto außerhalb des Budgets).
+let categoryFilterLabel (isOnBudget: Guid -> bool) (entry: LedgerEntryView) : string option =
+    categoryMenuLabel isOnBudget entry
+    |> Option.map (fun _ -> $"Nur Buchungen in {categoryLabelQualified isOnBudget entry} zeigen")
 
 /// Die Hinweisleiste des Details, höchstens eine, in dieser Rangfolge: weggenommen (gelöscht, verworfen, zusammengelegt),
 /// wartend, dann ein gescheiterter Befehl (Prüfvermerk, Kategorie, Flag, Memo, Betrag). Seit ledger-cmd1j ohne „Noch
@@ -1329,7 +1343,7 @@ let private noteFlashing (model: Model) (entry: LedgerEntryView) (field: DetailN
 
 let private detailAmountRow (dispatch: Msg -> unit) (model: Model) (entry: LedgerEntryView) =
     let amountElement =
-        match amountLockFor entry with
+        match amountLockFor (accountOnBudget model.Accounts) entry with
         | Some reason -> Detail.amountLocked entry.Amount.Amount entry.Amount.Currency (detailReadOnly entry) reason
         | None ->
             Detail.amountButton
@@ -1395,9 +1409,11 @@ let categoryCardLinesFor (model: Model) (entry: LedgerEntryView) : CategoryPicke
     | _ -> []
 
 /// Die Nachricht des Klicks auf den Pfeil oder die Kategorie-Zeile: öffnet den Picker, ein
-/// zweiter Klick schließt ihn. Gesperrte Buchungen tun nichts.
+/// zweiter Klick schließt ihn. Gesperrte Buchungen tun nichts, ebenso eine auf einem Konto außerhalb des Budgets: das
+/// Feld ist dort nur Text (ledger-hhgab).
 let categoryArrowMsg (model: Model) (entry: LedgerEntryView) : Msg option =
     match categoryLockFor entry with
+    | _ when entryOutsideBudget (accountOnBudget model.Accounts) entry -> None
     | CategoryEditable ->
         if model.CategoryPickerFor = Some entry.Id then Some CloseCategoryPicker
         else Some (OpenCategoryPicker entry.Id)
@@ -1408,14 +1424,32 @@ let categoryArrowMsg (model: Model) (entry: LedgerEntryView) : Msg option =
 /// Die Kategorie im Kopf des Details (Tafel 4.9, ledger-fa1fp): am PC voll qualifiziert
 /// ("Gruppe: Name", ADR 0039), im Sheet am Handy kurz (der Blattname). Split-Zeilen im Detail
 /// bleiben voll qualifiziert (`splitTargetLabel`, ADR 0045): dort wäre die Kurzform mehrdeutig,
-/// weil zwei Zeilen denselben Blattnamen in verschiedenen Gruppen tragen können.
-let detailCategoryLabel (form: DetailForm) (entry: LedgerEntryView) : string =
+/// weil zwei Zeilen denselben Blattnamen in verschiedenen Gruppen tragen können. Auf einem Konto außerhalb des Budgets
+/// „außerhalb des Budgets“ (ledger-hhgab).
+let detailCategoryLabel (form: DetailForm) (isOnBudget: Guid -> bool) (entry: LedgerEntryView) : string =
+    if entryOutsideBudget isOnBudget entry then outsideBudgetText else
     // Eine aufgeteilte Buchung heißt im Detail „Aufgeteilt“, ihre Zeilen stehen in der Karte darunter
     // (Prototyp Version 17, ledger-zfj78).
     if entry.CategoryName.IsNone && not (List.isEmpty entry.Splits) then "Aufgeteilt" else
     match form with
-    | DetailPanel -> categoryLabelQualified entry
-    | DetailSheet -> categoryLabel entry
+    | DetailPanel -> categoryLabelQualified isOnBudget entry
+    | DetailSheet -> categoryLabel isOnBudget entry
+
+/// Der Text im Feld „Kategorie“ des Details: „Übertrag → <Konto>“ bei einem Übertrag, sonst `detailCategoryLabel`; auf
+/// einem Konto außerhalb des Budgets auch bei einem Übertrag „außerhalb des Budgets“ (ledger-hhgab). Rein.
+let detailCategoryText (model: Model) (entry: LedgerEntryView) : string =
+    let isOnBudget = accountOnBudget model.Accounts
+    match transferCategoryLabel model entry with
+    | Some transfer when not (entryOutsideBudget isOnBudget entry) -> transfer
+    | _ -> detailCategoryLabel model.DetailForm isOnBudget entry
+
+/// Die Farbe des Werts im Feld „Kategorie“ des Details: gedämpft bei einer Buchung, die nicht mehr zählt, und bei
+/// „außerhalb des Budgets“, Gelb nur bei „ohne Kategorie“ (ADR 0087 Punkt 3). Rein.
+let detailCategoryColor (model: Model) (entry: LedgerEntryView) : string =
+    let isOnBudget = accountOnBudget model.Accounts
+    if detailReadOnly entry || entryOutsideBudget isOnBudget entry then Tokens.Colors.textMuted
+    elif isWithoutCategory isOnBudget entry then Tokens.Colors.attention
+    else Tokens.Colors.textPrimary
 
 /// Die Nachricht einer Wahl im Picker des Details (ledger-qvjvs): ein Konto macht die Buchung
 /// zum Übertrag (`setEntryTransfer`), eine Kategorie geht weiter über `setEntryCategory`.
@@ -1436,7 +1470,7 @@ let transferTargetsExcluding (own: LedgerAccountId option) (model: Model) : Tran
 /// über die Budget-Grenze ab (`transferAccountNotBudgetText`, ledger-zhcmq). Eine Bewertungsbuchung nie: der Server
 /// lehnt jeden Übertrag an ihr ab (`valuationTransferReason`, ledger-nwd34).
 let entryOffersTransfer (model: Model) (entry: LedgerEntryView) : bool =
-    entry.Origin <> ValuedFromDepot && State.accountOnBudget model.Accounts entry.AccountId
+    entry.Origin <> ValuedFromDepot && accountOnBudget model.Accounts entry.AccountId
 
 /// Die Übertrag-Ziele einer Buchung (Detail, Split-Editor, „Barabhebung“): ohne das Konto, auf dem sie steht; auf einem
 /// Konto außerhalb des Budgets keine.
@@ -1492,8 +1526,11 @@ let detailPickerProps (dispatch: Msg -> unit) (model: Model) (entry: LedgerEntry
         OnClose = fun () -> dispatch CloseCategoryPicker }
 
 /// Die Kategorie-Zeile mit Pfeil, Picker (Popover oder Sheet) und, nach einer Änderung,
-/// der Karte "Budget nach dem Wechsel" darunter.
-let private categoryField (dispatch: Msg -> unit) (model: Model) (entry: LedgerEntryView) (valueColor: string) : ReactElement =
+/// der Karte "Budget nach dem Wechsel" darunter. Auf einem Konto außerhalb des Budgets nur der Text, ohne Klick, Pfeil
+/// und Picker; ein Platzhalter hält die Breite des Pfeils (ledger-hhgab).
+let private categoryField (dispatch: Msg -> unit) (model: Model) (entry: LedgerEntryView) : ReactElement =
+    let isOnBudget = accountOnBudget model.Accounts
+    let outside = entryOutsideBudget isOnBudget entry
     let pickerOpen = model.CategoryPickerFor = Some entry.Id
     let lock = categoryLockFor entry
     let arrowMsg = categoryArrowMsg model entry
@@ -1509,20 +1546,20 @@ let private categoryField (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
                     (if arrowMsg.IsSome then Some onArrow else None)
                     "detail-category"
                     "Kategorie"
-                    (Detail.valueText
-                        valueColor
-                        (transferCategoryLabel model entry |> Option.defaultValue (detailCategoryLabel model.DetailForm entry)))
+                    (Detail.valueText (detailCategoryColor model entry) (detailCategoryText model entry))
                     (Some (
                         React.Fragment [
                             // „alle zeigen“ setzt wie zuvor der Trichter den Kategorie-Filter (ADR 0053, ledger-zfj78).
-                            match categoryFilterLabel entry, entry.CategoryId with
+                            match categoryFilterLabel isOnBudget entry, entry.CategoryId with
                             | Some label, Some categoryId ->
                                 Detail.showAllLink label (fun () -> dispatch (FilterByRowCategory categoryId))
                             | _ -> ()
-                            Detail.pickerArrow categoryArrowLabel pickerOpen (categoryLockHint lock) onArrow
+                            if outside then Detail.pickerArrowSpacer ()
+                            else Detail.pickerArrow categoryArrowLabel pickerOpen (categoryLockHint lock) onArrow
                         ]
                     ))
                 match categoryPickerPlacement model.DetailForm with
+                | PickerPopover when outside -> ()
                 | PickerPopover -> CategoryPicker.popoverInPanel pickerOpen pickerProps
                 // Im Sheet ersetzt die Auswahl den Inhalt (`detailSheetView`, §7.15).
                 | PickerSheet -> ()
@@ -1554,9 +1591,10 @@ let private categoryField (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
     ]
 
 /// Die Nachricht des festen Knopfs im Feld Split ("Aufteilen" bzw. "Ändern"): öffnet den Editor,
-/// wenn die Sperren der Buchung es erlauben, sonst nichts (ledger-pafkp).
-let splitActionMsg (entry: LedgerEntryView) : Msg option =
-    if (splitLockReason entry).IsSome then None else Some (OpenSplitEditor entry.Id)
+/// wenn die Sperren der Buchung es erlauben, sonst nichts (ledger-pafkp). Auf einem Konto außerhalb des Budgets fehlt
+/// der Knopf (ledger-hhgab).
+let splitActionMsg (isOnBudget: Guid -> bool) (entry: LedgerEntryView) : Msg option =
+    if entryOutsideBudget isOnBudget entry || (splitLockReason entry).IsSome then None else Some (OpenSplitEditor entry.Id)
 
 /// Die Nachricht des Knopfs "Lena fragen" bzw. "Rückfrage zurücknehmen" in der Knopfzeile:
 /// `None`, wenn sie gesperrt ist oder gerade ein Aufruf läuft (ledger-xfjcp, ADR 0056).
@@ -1567,26 +1605,30 @@ let lenaActionMsg (model: Model) (entry: LedgerEntryView) : Msg option =
 
 /// Die Knopfzeile unter den Feldern (Prototyp Version 17 `.btnrow`, ledger-zfj78): „Aufteilen“ (bei einer
 /// aufgeteilten Buchung „Ändern“) öffnet den Split-Editor und ersetzt das Feld Split; „Lena fragen“ mit Flagge bzw.
-/// „Rückfrage zurücknehmen“ ersetzt die Flag-Zeile. Gesperrte Knöpfe nennen ihren Grund darunter.
+/// „Rückfrage zurücknehmen“ ersetzt die Flag-Zeile. Gesperrte Knöpfe nennen ihren Grund darunter. Auf einem Konto
+/// außerhalb des Budgets steht nur Lena da, über die ganze Breite (ledger-hhgab).
 let private detailActionRow
     (dispatch: Msg -> unit)
     (model: Model)
     (flagRow: FlagRowState option)
     (entry: LedgerEntryView)
     : ReactElement =
-    let splitLock = splitLockReason entry
+    let isOnBudget = accountOnBudget model.Accounts
+    let offersSplit = not (entryOutsideBudget isOnBudget entry)
+    let splitLock = if offersSplit then splitLockReason entry else None
     let lena = lenaActionFor model.LenaFlagColor entry
     // Die Flagge in der Farbe aus den Einstellungen (`Badge.lenaFlagScope` an der Hülle, ADR 0087 Punkt 8).
     let flagIcon = Some (Icons.flag Icons.SM Icons.LenaFlag)
     Detail.actionRowWith
         (Badge.lenaFlagScope (lenaColorOf model.LenaFlagColor))
-        [ Detail.rowAction
-              "detail-split-action"
-              (SplitLogic.splitActionLabel entry)
-              None
-              splitLock
-              false
-              (fun () -> splitActionMsg entry |> Option.iter dispatch)
+        [ if offersSplit then
+              Detail.rowAction
+                  "detail-split-action"
+                  (SplitLogic.splitActionLabel entry)
+                  None
+                  splitLock
+                  false
+                  (fun () -> splitActionMsg isOnBudget entry |> Option.iter dispatch)
           // Nach „Lena fragen“ wechselt der Knopf die Beschriftung und leuchtet kurz (ledger-enjex): er ist selbst die
           // Bestätigung und das Rückgängig. Die Hülle trägt das Leuchten, der Knopf bleibt derselbe (Fokus).
           Html.div [
@@ -1721,7 +1763,7 @@ let noEntryRuleForm : EntryRuleFormSlot = fun _ -> None
 
 let ruleFromEntryLabel = "Regel anlegen"
 
-/// Der feste Eintrag „Regel anlegen“ unter den Feldern des Details; ohne Payee keiner.
+/// Der feste Eintrag „Regel anlegen“ unter den Feldern des Details; ohne Payee und außerhalb des Budgets keiner.
 let private ruleFromEntryRow (dispatch: Msg -> unit) (entry: LedgerEntryView) : ReactElement =
     let openForm = fun () -> dispatch (RuleFromEntryRequested entry.Id)
     Detail.fieldRowWith
@@ -1782,16 +1824,12 @@ let private detailContent (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
           prop.children [
               // Kategorie: voll qualifiziert am PC (ADR 0039), „alle zeigen“ setzt den Kategorie-Filter, der Pfeil
               // öffnet den Picker (ledger-sfab0). Filtern und Ändern sind getrennte Ziele (ADR 0053).
-              categoryField
-                  dispatch
-                  model
-                  entry
-                  (if muted then Tokens.Colors.textMuted
-                   elif isWithoutCategory entry then Tokens.Colors.attention
-                   else Tokens.Colors.textPrimary)
+              categoryField dispatch model entry
 
+              // Außerhalb des Budgets ohne Zeilen: sie nennen Kategorien, die dort nicht gelten (ledger-hhgab).
               match splitLineTexts entry with
               | [] -> ()
+              | _ when entryOutsideBudget (accountOnBudget model.Accounts) entry -> ()
               | lines ->
                   Html.div [
                       prop.className (if noteFlashing model entry AtSplits then Feedback.flash else "")
@@ -1843,7 +1881,7 @@ let private detailContent (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
 
               yield! externalLinksField entry
 
-              if (ruleSeedFor entry).IsSome then ruleFromEntryRow dispatch entry
+              if (Components.Ledger.State.ruleSeedIn model entry).IsSome then ruleFromEntryRow dispatch entry
           ]
       ]
 
@@ -2497,11 +2535,12 @@ let private keyboardHint (dispatch: Msg -> unit) (expanded: bool) : ReactElement
 /// bekommt keine Geste. Der barrierefreie Weg ist der Schalter im Detail.
 let private swipeableEntryRow
     (dispatch: Msg -> unit)
+    (isOnBudget: Guid -> bool)
     (accountNameOf: (Guid -> string) option)
     (rowState: ReviewMarkRowState option)
     (entry: LedgerEntryView)
     =
-    let row = entryRowWithReviewMark dispatch accountNameOf rowState None None entry
+    let row = entryRowWithReviewMark dispatch isOnBudget accountNameOf rowState None None entry
     if swipeAppliesTo entry then
         Html.div [
             prop.key (string entry.Id)
@@ -2671,6 +2710,7 @@ let private deletedEntryTableRow (dispatch: Msg -> unit) (columnCount: int) (mar
 
 let private mobileEntryRow
     (dispatch: Msg -> unit)
+    (isOnBudget: Guid -> bool)
     (accountNameOf: (Guid -> string) option)
     (selectionMode: bool)
     (selectionActive: bool)
@@ -2683,13 +2723,13 @@ let private mobileEntryRow
     let inner =
         match mobileRowMode selectionMode mouse.IsSome selectionActive with
         | MobileSelectionRow ->
-            entryRowWithReviewMark dispatch accountNameOf rowState (Some (isSelected selection entry.Id)) None entry
+            entryRowWithReviewMark dispatch isOnBudget accountNameOf rowState (Some (isSelected selection entry.Id)) None entry
         | MobileMouseRow ->
-            entryRowWithReviewMark dispatch accountNameOf rowState None mouse entry
+            entryRowWithReviewMark dispatch isOnBudget accountNameOf rowState None mouse entry
         | MobilePlainRow ->
-            entryRowWithReviewMark dispatch accountNameOf rowState None None entry
+            entryRowWithReviewMark dispatch isOnBudget accountNameOf rowState None None entry
         | MobileSwipeRow ->
-            swipeableEntryRow dispatch accountNameOf rowState entry
+            swipeableEntryRow dispatch isOnBudget accountNameOf rowState entry
     let row = LongPressRow (mobileRowLongPress selectionMode mouse.IsSome) (fun () -> dispatch (StartSelectionMode entry.Id)) inner
     React.KeyedFragment (
         string entry.Id,
@@ -2714,6 +2754,7 @@ let private mobileEntryRow
 
 let private entryListMobile
     (dispatch: Msg -> unit)
+    (isOnBudget: Guid -> bool)
     (accountNameOf: (Guid -> string) option)
     (deletedRow: DeletedEntryRow option)
     (reviewRows: Map<Guid, ReviewMarkRowState>)
@@ -2741,6 +2782,7 @@ let private entryListMobile
           | _ ->
             mobileEntryRow
                 dispatch
+                isOnBudget
                 accountNameOf
                 selectionMode
                 selectionActive
@@ -2899,6 +2941,7 @@ let private entryListDesktop
     (columns: (LedgerColumn * ColumnWidth) list)
     (isAllAccounts: bool)
     (accountAbbreviationOf: Guid -> string)
+    (isOnBudget: Guid -> bool)
     (accountNameOf: Guid -> string)
     (deletedRow: DeletedEntryRow option)
     (reviewRows: Map<Guid, ReviewMarkRowState>)
@@ -2927,6 +2970,7 @@ let private entryListDesktop
                   visible
                   isAllAccounts
                   accountAbbreviationOf
+                  isOnBudget
                   accountNameOf
                   (isSelected selection entry.Id)
                   (anchor = Some entry.Id)
@@ -3016,6 +3060,9 @@ let private entryList
         let byId = accounts |> List.map (fun a -> a.Id, a.Name) |> Map.ofList
         fun (id: Guid) -> byId |> Map.tryFind id |> Option.defaultValue "?"
 
+    // „außerhalb des Budgets“ an der Stelle der Kategorie (ledger-hhgab).
+    let isOnBudget = accountOnBudget model.Accounts
+
     // Die gelöschte Buchung steht als Zeile an ihrem Platz, auch wenn das Nachladen sie aus der Liste nahm (ledger-k68sd).
     match model.Entries |> RemoteData.map (Components.Ledger.State.withDeletedPlaced model.DeletedRow) with
     | NotAsked ->
@@ -3078,6 +3125,7 @@ let private entryList
         Html.div [
             entryListMobile
                 dispatch
+                isOnBudget
                 (if isAllAccounts then Some accountNameOf else None)
                 model.DeletedRow
                 model.ReviewMarkRows
@@ -3099,6 +3147,7 @@ let private entryList
                     columns
                     isAllAccounts
                     abbreviationOf
+                    isOnBudget
                     accountNameOf
                     model.DeletedRow
                     model.ReviewMarkRows
@@ -4143,11 +4192,11 @@ let selectionBarRun (running: BatchRun option) : SelectionBarRun =
 // Zusammenfassung der Auswahl (ledger-cnaz3, §7.7, Prototyp Version 17 `selSummary`)
 // ============================================
 
-/// Eine Zeile „Nach Kategorie“: Name und Summe, `WithoutCategory` für „ohne Kategorie“ (Gelb).
+/// Eine Zeile „Nach Kategorie“: Name, Summe und Ton: „ohne Kategorie“ in Gelb, „außerhalb des Budgets“ gedämpft.
 type SelectionCategoryLine = {
     Label: string
     Amount: decimal
-    WithoutCategory: bool
+    Tone: MultiSelect.SummaryTone
 }
 
 /// Was die Zusammenfassung über die gewählten Buchungen sagt: die geladenen, unter `Picked` dazu die nicht geladenen
@@ -4162,34 +4211,38 @@ type SelectionSummary = {
     ByCategory: SelectionCategoryLine list
 }
 
-/// Der Name einer Zeile „Nach Kategorie“ für eine Buchung ohne Split: die Kategorie wie im Kopf des Details, ein
-/// Übertrag als „Übertrag“, sonst „ohne Kategorie“.
-let private summaryCategoryKey (entry: LedgerEntryView) : string * bool =
-    if isWithoutCategory entry then "ohne Kategorie", true else categoryLabelQualified entry, false
+/// Name und Ton einer Zeile „Nach Kategorie“ für eine Buchung ohne Split: die Kategorie wie im Kopf des Details, ein
+/// Übertrag als „Übertrag“, auf einem Konto außerhalb des Budgets „außerhalb des Budgets“, sonst „ohne Kategorie“.
+let private summaryCategoryKey (isOnBudget: Guid -> bool) (entry: LedgerEntryView) : string * MultiSelect.SummaryTone =
+    let tone =
+        if entryOutsideBudget isOnBudget entry then MultiSelect.SummaryMuted
+        elif isWithoutCategory isOnBudget entry then MultiSelect.SummaryNeedsYou
+        else MultiSelect.SummaryPlain
+    categoryLabelQualified isOnBudget entry, tone
 
 /// Die Zusammenfassung der Auswahl, rein: Summe, Ausgaben, Einnahmen, Anzahl zu prüfen und die Aufteilung nach
-/// Kategorie. Eine Split-Buchung geht mit ihren Zeilen ein (eine Zeile ohne Ziel als „ohne Kategorie“). Sortiert
-/// von der größten Ausgabe zur größten Einnahme; gleiche Beträge nach Name.
-let selectionSummaryOf (entries: LedgerEntryView list) : SelectionSummary =
+/// Kategorie. Eine Split-Buchung geht mit ihren Zeilen ein (eine Zeile ohne Ziel als „ohne Kategorie“), auf einem Konto
+/// außerhalb des Budgets im Ganzen als „außerhalb des Budgets“ (ledger-hhgab). Sortiert von der größten Ausgabe zur
+/// größten Einnahme; gleiche Beträge nach Name.
+let selectionSummaryOf (isOnBudget: Guid -> bool) (entries: LedgerEntryView list) : SelectionSummary =
     let counted = entries |> List.filter (fun e -> e.Removal.IsNone)
     let amounts = counted |> List.map (fun e -> e.Amount.Amount)
     let parts =
         counted
         |> List.collect (fun entry ->
-            if List.isEmpty entry.Splits then
-                let label, missing = summaryCategoryKey entry
-                [ (label, missing), entry.Amount.Amount ]
+            if List.isEmpty entry.Splits || entryOutsideBudget isOnBudget entry then
+                [ summaryCategoryKey isOnBudget entry, entry.Amount.Amount ]
             else
                 entry.Splits
                 |> List.map (fun split ->
                     match split.Target with
-                    | Uncategorized -> ("ohne Kategorie", true), split.Amount.Amount
-                    | _ -> (splitTargetLabel entry.SplitCategoryGroupNames split, false), split.Amount.Amount))
+                    | Uncategorized -> ("ohne Kategorie", MultiSelect.SummaryNeedsYou), split.Amount.Amount
+                    | _ -> (splitTargetLabel entry.SplitCategoryGroupNames split, MultiSelect.SummaryPlain), split.Amount.Amount))
     let byCategory =
         parts
         |> List.groupBy fst
-        |> List.map (fun ((label, missing), items) ->
-            { Label = label; Amount = items |> List.sumBy snd; WithoutCategory = missing })
+        |> List.map (fun ((label, tone), items) ->
+            { Label = label; Amount = items |> List.sumBy snd; Tone = tone })
         |> List.sortBy (fun line -> line.Amount, line.Label)
     { Count = List.length entries
       Sum = List.sum amounts
@@ -4201,7 +4254,7 @@ let selectionSummaryOf (entries: LedgerEntryView list) : SelectionSummary =
 /// Die Zusammenfassung der laufenden Auswahl im Panel: die gewählten geladenen Buchungen und unter `Picked` die nicht
 /// geladenen mit ihrem gemerkten Stand (ledger-fp4wn), damit Ausgaben, Einnahmen und Kategorien zur Summe passen.
 let selectionSummaryFor (model: Model) : SelectionSummary =
-    selectionSummaryOf (selectedEntries model @ pickedRowsOutsideWindow model)
+    selectionSummaryOf (accountOnBudget model.Accounts) (selectedEntries model @ pickedRowsOutsideWindow model)
 
 /// Kopf der Zusammenfassung: „n Buchungen ausgewählt“.
 let selectionSummaryTitle (count: int) : string =
@@ -4590,7 +4643,7 @@ let private selectionSummaryPanel (dispatch: Msg -> unit) (model: Model) : React
             CategoryHeading = "Nach Kategorie"
             Categories =
                 summary.ByCategory
-                |> List.map (fun line -> { MultiSelect.SummaryLine.Label = line.Label; Amount = money line.Amount; Missing = line.WithoutCategory })
+                |> List.map (fun line -> { MultiSelect.SummaryLine.Label = line.Label; Amount = money line.Amount; Tone = line.Tone })
             Note = selectionSummaryNote model.Selection totals.Count (List.length (selectedEntries model))
             ReviewedLabel = selectionAllReviewedLabel
             ReviewedBusy = run.ReviewBusy
@@ -4775,7 +4828,7 @@ let capturePickerMsg (choice: CategoryPicker.PickerChoice) : Msg option =
 /// gewählte Konto außerhalb des Budgets, fehlt der Abschnitt „Übertrag auf Konto“ ganz, auch sein Ladehinweis: der
 /// Server lehnt jeden Übertrag mit einem Konto außerhalb ab (`transferAccountNotBudgetText`, ledger-zhcmq).
 let capturePickerProps (dispatch: Msg -> unit) (model: Model) (form: Capture.CaptureForm) : CategoryPicker.CategoryPickerProps =
-    let offersTransfer = form.AccountId |> Option.forall (State.accountOnBudget model.Accounts)
+    let offersTransfer = form.AccountId |> Option.forall (accountOnBudget model.Accounts)
     { basePickerProps dispatch model with
         Current = (match form.Target with Some (BookOnCategory id) -> Some id | _ -> None)
         Accounts =
@@ -4852,6 +4905,7 @@ let private captureFields (dispatch: Msg -> unit) (model: Model) (capture: Captu
     let account = captureAccountOf model form
     let accountOpen = capture.Picker = Some Capture.CaptureAccountPicker
     let targetOpen = capture.Picker = Some Capture.CaptureTargetPicker
+    let outsideBudget = Capture.accountOutsideBudget (accountOnBudget model.Accounts) form
     let amountInvalid = capture.AmountError.IsSome
     let label (text: string) =
         Html.span [ prop.className $"{Tokens.FontSizes.xs} {Tokens.Colors.textMuted}"; prop.text text ]
@@ -4948,15 +5002,20 @@ let private captureFields (dispatch: Msg -> unit) (model: Model) (capture: Captu
         Html.div [
             prop.className "relative"
             prop.children [
-                Input.pickerField
-                    "capture-target"
-                    "Kategorie"
-                    (captureTargetLabel model form.Target)
-                    "wählen"
-                    None
-                    targetOpen
-                    (fun () -> dispatch (if targetOpen then CloseCapturePicker else OpenCapturePicker Capture.CaptureTargetPicker))
+                // Außerhalb des Budgets gibt es kein Ziel (ledger-hhgab): der Text wie im Detail, kein Picker.
+                if outsideBudget then
+                    Input.staticField "capture-target" "Kategorie" outsideBudgetText
+                else
+                    Input.pickerField
+                        "capture-target"
+                        "Kategorie"
+                        (captureTargetLabel model form.Target)
+                        "wählen"
+                        None
+                        targetOpen
+                        (fun () -> dispatch (if targetOpen then CloseCapturePicker else OpenCapturePicker Capture.CaptureTargetPicker))
                 match place with
+                | _ when outsideBudget -> ()
                 | CaptureInPanel -> CategoryPicker.popoverInPanel targetOpen (capturePickerProps dispatch model form)
                 // Im scrollenden Körper des Dialogs rückt das Popover beim Öffnen ins Bild (FilterPopover.viewRevealed).
                 | CaptureInDialog -> CategoryPicker.popoverInPanelRevealed targetOpen (capturePickerProps dispatch model form)
@@ -6271,12 +6330,15 @@ type ReviewCategoryValue =
     | ReviewCategoryNamed of string
     /// Eine aufgeteilte Buchung: „Aufgeteilt“ ohne Pfeil, geändert wird im Detail.
     | ReviewSplit
+    /// Konto außerhalb des Budgets: „außerhalb des Budgets“ in `text-muted`, ohne Klick und Pfeil (ledger-hhgab).
+    | ReviewOutsideBudget
     /// Ohne Ziel: gedämpft-gelb „Kategorie wählen“.
     | ReviewMissing
 
 /// Der Wert des Felds: die Kategorie, „→ <Konto>“ bei einem Übertrag, „Aufgeteilt“ bei einer Aufteilung.
 let reviewCategoryValue (model: Model) (entry: LedgerEntryView) : ReviewCategoryValue =
-    if not (List.isEmpty entry.Splits) then ReviewSplit
+    if entryOutsideBudget (accountOnBudget model.Accounts) entry then ReviewOutsideBudget
+    elif not (List.isEmpty entry.Splits) then ReviewSplit
     elif entry.IsTransfer && entry.CategoryId.IsNone then
         let name = entry.TransferAccountId |> Option.bind (transferAccountName model) |> Option.defaultValue "Konto"
         ReviewCategoryNamed $"→ {name}"
@@ -6289,11 +6351,13 @@ let reviewCategoryValue (model: Model) (entry: LedgerEntryView) : ReviewCategory
 let reviewMetaText (today: DateTime) (accountName: string) (entry: LedgerEntryView) : string =
     $"{formatEntryDate today entry.Date} · {accountName} · {originLabel entry.Origin}"
 
-/// Die Vorschläge unter dem Feld: höchstens drei, ohne die aktuelle Kategorie, nur bekannte Kategorien.
+/// Die Vorschläge unter dem Feld: höchstens drei, ohne die aktuelle Kategorie, nur bekannte Kategorien. Auf einem Konto
+/// außerhalb des Budgets keine (ledger-hhgab).
 let reviewSuggestionChips (model: Model) (entry: LedgerEntryView) : YnabCategory list =
     let categories = model.Categories |> RemoteData.toOption |> Option.defaultValue []
     let current = entry.CategoryId |> Option.map YnabCategoryId
     match model.Review with
+    | Some _ when entryOutsideBudget (accountOnBudget model.Accounts) entry -> []
     | Some review ->
         review.Suggestions
         |> List.filter (fun id -> Some id <> current)
@@ -6303,8 +6367,10 @@ let reviewSuggestionChips (model: Model) (entry: LedgerEntryView) : YnabCategory
 
 /// Die Zeile der schon vorhandenen Buchung auf der Duplikat-Karte als (Payee, „<Tag> · <Konto> · <Kategorie>“,
 /// Betrag): die aufgelöste Kassenbuch-Buchung, ohne sie der Schnappschuss aus dem Ereignis (Konto dann das der
-/// wartenden Buchung).
+/// wartenden Buchung). `isOnBudget` wie in der Liste: außerhalb des Budgets steht statt der Kategorie „außerhalb des
+/// Budgets“.
 let reviewMatchRow
+    (isOnBudget: Guid -> bool)
     (today: DateTime)
     (accountName: Guid -> string)
     (held: LedgerEntryView)
@@ -6313,10 +6379,12 @@ let reviewMatchRow
     : string * string * Money =
     match resolved with
     | Some e ->
-        payeeLabel e, $"{formatEntryDate today e.Date} · {accountName e.AccountId} · {categoryLabel e}", e.Amount
+        payeeLabel e, $"{formatEntryDate today e.Date} · {accountName e.AccountId} · {categoryLabel isOnBudget e}", e.Amount
     | None ->
         let payee = duplicate.MatchPayee |> Option.filter (fun p -> p.Trim() <> "") |> Option.defaultValue "ohne Payee"
-        let category = duplicate.MatchCategoryName |> Option.defaultValue "ohne Kategorie"
+        let category =
+            if entryOutsideBudget isOnBudget held then outsideBudgetText
+            else duplicate.MatchCategoryName |> Option.defaultValue "ohne Kategorie"
         payee, $"{formatEntryDate today duplicate.MatchDate} · {accountName held.AccountId} · {category}", duplicate.MatchAmount
 
 /// Die Tastenleiste am PC (Prototyp `renderDesk`).
@@ -6408,7 +6476,7 @@ let reviewKeyFor (model: Model) (tagName: string) (isContentEditable: bool) (mod
         let card =
             match reviewCardOf model with
             | Some entry when not (model.Review |> Option.exists (fun r -> r.DetailShown)) ->
-                Some (reviewCardKindOf entry, reviewHasTarget entry)
+                Some (reviewCardKindOf entry, reviewHasTarget (accountOnBudget model.Accounts) entry)
             | _ -> None
         match model.Review with
         | Some r when r.DetailShown -> if key = "Escape" then Some KeyLeave else None
@@ -6474,7 +6542,7 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
     let needsTarget, setNeedsTarget = React.useState false
     let pickerOpen = model.CategoryPickerFor = Some entry.Id && not review.DetailShown
     let pickerProps = detailPickerProps dispatch model entry
-    let hasTarget = reviewHasTarget entry
+    let hasTarget = reviewHasTarget (accountOnBudget model.Accounts) entry
     let lena = lenaActionFor model.LenaFlagColor entry
     // Der offene Split-Editor (am PC im Panel daneben) oder eine laufende Kategorie hält die Karte fest (ledger-cyd1t).
     let held = reviewCardHeld model entry.Id
@@ -6484,10 +6552,11 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
     let fieldNote = review.FieldNote |> Option.filter (fun n -> n.EntryId = entry.Id)
     let flashing = fieldNote |> Option.exists (fun n -> n.Flashing)
     // Der Link „Aufteilen“ unter dem Feld (ledger-cyd1t); ein Tipp auf „Aufgeteilt“ tut dasselbe, wenn er frei ist.
-    let splitLink = reviewSplitLink entry
+    let splitLink = reviewSplitLink (accountOnBudget model.Accounts) entry
     let openSplit () = dispatch ReviewOpenSplit
     let field =
         match reviewCategoryValue model entry with
+        | ReviewOutsideBudget -> Input.staticField "review-category" "Kategorie" outsideBudgetText
         | ReviewSplit ->
             ReviewCard.field "review-category" "Kategorie" (Some "Aufgeteilt") "" false (if splitLink = SplitLinkFree then Some openSplit else None)
         | value ->
@@ -6563,7 +6632,7 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
                 ]
             // „Regel anlegen“ wie im Detail (ledger-hg5m5), ohne Payee keiner; neben „Details“, damit „Passt, weiter“
             // am Handy im Bild bleibt.
-            if (ruleSeedFor entry).IsSome then
+            if (Components.Ledger.State.ruleSeedIn model entry).IsSome then
                 ReviewCard.linksWithDetails
                     "review-rule"
                     ruleFromEntryLabel
@@ -6660,7 +6729,7 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
 let private reviewDuplicateCard (dispatch: Msg -> unit) (model: Model) (review: ReviewSession) (entry: LedgerEntryView) (duplicate: PossibleDuplicateView) (desk: bool) =
     let today = DateTime.Today
     let resolved = duplicate.MatchEntryId |> Option.bind (fun id -> review.Matches |> Map.tryFind id)
-    let matchPayee, matchMeta, matchAmount = reviewMatchRow today (reviewAccountName model) entry resolved duplicate
+    let matchPayee, matchMeta, matchAmount = reviewMatchRow (accountOnBudget model.Accounts) today (reviewAccountName model) entry resolved duplicate
     let buttons = duplicateButtons review entry.Id
     React.Fragment [
         (if desk then ReviewCard.card else ReviewCard.cardFill) true [ prop.custom ("data-testid", "review-duplicate-card") ] [

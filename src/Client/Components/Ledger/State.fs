@@ -1625,13 +1625,15 @@ let captureFilterAccount (model: Model) : Guid option =
     | Some (OneAccount id) -> Some id
     | _ -> None
 
-/// Steht das Konto im Budget? Ein unbekanntes Konto (Kontenliste nicht geladen, Konto fehlt darin) zählt als im
-/// Budget: der Server prüft ohnehin und lehnt einen Übertrag über die Budget-Grenze ab (`transferAccountNotBudgetText`,
-/// ledger-zhcmq). Rein.
-let accountOnBudget (accounts: RemoteData<LedgerAccountsView>) (accountId: Guid) : bool =
-    match accounts with
-    | Success view -> view.Accounts |> List.tryFind (fun a -> a.Id = accountId) |> Option.forall (fun a -> a.OnBudget)
-    | _ -> true
+/// Lässt sich die Kategorie der Buchung ändern (Picker öffnen, Kategorie oder Übertragsziel setzen)? Nicht bei einer
+/// Sperre (`categoryLockFor`) und nie auf einem Konto außerhalb des Budgets (ledger-hhgab). Rein.
+let categoryChangeable (model: Model) (entry: LedgerEntryView) : bool =
+    categoryLockFor entry = CategoryEditable && not (entryOutsideBudget (accountOnBudget model.Accounts) entry)
+
+/// Womit das Regel-Formular aus dieser Buchung vorbelegt wird (`ruleSeedFor`); `None` auch auf einem Konto außerhalb
+/// des Budgets: eine Regel vergibt eine Kategorie, dort gibt es keine (ledger-hhgab). Rein.
+let ruleSeedIn (model: Model) (entry: LedgerEntryView) : (string * YnabCategoryId option) option =
+    if entryOutsideBudget (accountOnBudget model.Accounts) entry then None else ruleSeedFor entry
 
 /// Die Konten, auf denen das Formular erfasst: die gespiegelten der Sicht „Übertragsziele“, dahinter alle offenen
 /// BB-eigenen, ohne das Import-Konto (`bookingAccounts`, ledger-fb961, ledger-zhcmq). Leer, solange Konten oder Sicht
@@ -1870,7 +1872,7 @@ let private openCapture (filterAccount: Guid option) (model: Model) : Model * Cm
 /// solange ein Aufruf zum Betrag läuft, nicht bei offenem Split-Editor (der Kopf zeigt dort den
 /// Gesamtbetrag des Editors) und nicht, solange die Buchung gelöscht wird (ledger-m7mye).
 let amountEditOpenable (model: Model) (entry: LedgerEntryView) : bool =
-    (amountLockFor entry).IsNone
+    (amountLockFor (accountOnBudget model.Accounts) entry).IsNone
     && (model.AmountRows |> Map.tryFind entry.Id) <> Some AmountSending
     && model.SplitEditor.IsNone
     && not (model.DeletingEntries.Contains entry.Id)
@@ -3248,7 +3250,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // Nur für die Buchung im offenen Detail und nur, wenn sie änderbar ist; sonst bleibt der
         // Picker zu (gesperrte Fälle haben einen Pfeil ohne Wirkung).
         match findEntry model entryId with
-        | Some entry when categoryLockFor entry = CategoryEditable
+        | Some entry when categoryChangeable model entry
                           && model.DetailFor |> Option.exists (fun d -> d.Id = entryId) ->
             let current = entry.CategoryId |> Option.map YnabCategoryId
             let suggestions =
@@ -3287,7 +3289,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | StartSetEntryCategory (entryId, newId) ->
         whenRowIdle CategoryLock entryId model (fun () ->
             match findEntry model entryId with
-            | Some entry when categoryLockFor entry = CategoryEditable ->
+            | Some entry when categoryChangeable model entry ->
                 { clearDetailNote entryId (clearReviewField entryId model) with
                     CategoryRows = model.CategoryRows |> Map.add entryId CategorySending
                     CategoryPickerFor = None
@@ -3408,7 +3410,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | StartSetEntryTransfer (entryId, account, undo) ->
         whenRowIdle CategoryLock entryId model (fun () ->
             match findEntry model entryId with
-            | Some entry when categoryLockFor entry = CategoryEditable ->
+            | Some entry when categoryChangeable model entry ->
                 let model = if undo then model else clearDetailNote entryId (clearReviewField entryId model)
                 { model with
                     CategoryRows = model.CategoryRows |> Map.add entryId CategorySending
@@ -3821,7 +3823,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         whenRowIdle AmountLock entryId model (fun () ->
             match model.AmountEdit, findEntry model entryId with
             | Some edit, Some entry when edit.AmountEntryId = entryId
-                                         && (amountLockFor entry).IsNone ->
+                                         && (amountLockFor (accountOnBudget model.Accounts) entry).IsNone ->
                 match amountSaveStep edit entry with
                 | AmountSaveRejected ->
                     // Die Meldung steht am Feld, kein Toast (Styleguide §5, ledger-q42pg).
@@ -4174,6 +4176,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         | Some entry when model.DetailFor |> Option.exists (fun d -> d.Id = entryId)
                           && entry.Removal.IsNone
                           && (SplitEditor.lockReasonFor entry).IsNone
+                          && not (entryOutsideBudget (accountOnBudget model.Accounts) entry)
                           && not (rowBusy CategoryLock model entryId) ->
             let loadTargets = loadTransferTargets model
             { model with
@@ -4247,7 +4250,11 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
 
     | CommitCapturePayee ->
         match model.Capture with
-        | Some capture when not capture.Form.TargetChosen && not (String.IsNullOrWhiteSpace capture.Form.Payee) ->
+        // Auf einem Konto außerhalb des Budgets gibt es keine Kategorie zum Payee (ledger-hhgab).
+        | Some capture when
+            not capture.Form.TargetChosen
+            && not (String.IsNullOrWhiteSpace capture.Form.Payee)
+            && not (Capture.accountOutsideBudget (accountOnBudget model.Accounts) capture.Form) ->
             let payee = capture.Form.Payee.Trim()
             { model with Capture = Some { capture with PayeeLookup = Some payee } },
             Cmd.ofMsg (RunLoadCapturePayeeCategory payee),
@@ -4270,7 +4277,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         | Some capture ->
             let lookup = if capture.PayeeLookup = Some payee then None else capture.PayeeLookup
             let capture' =
-                { capture with Form = Capture.applyPayeeCategory payee category capture.Form; PayeeLookup = lookup }
+                { capture with Form = Capture.applyPayeeCategory (accountOnBudget model.Accounts) payee category capture.Form; PayeeLookup = lookup }
             // Wartete "Buchung anlegen" auf diese Antwort, startet der Aufruf jetzt, mit der Kategorie.
             if capture'.SubmitWhenLookedUp && not (Capture.awaitsPayeeCategory capture') then
                 submitCapture { capture' with Saving = false; SubmitWhenLookedUp = false } model
@@ -4284,7 +4291,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         | Some capture ->
             { model with
                 Capture =
-                    Some { capture with Form = Capture.applyTemplate template capture.Form; AmountError = None; AccountError = None } },
+                    Some { capture with Form = Capture.applyTemplate (accountOnBudget model.Accounts) template capture.Form; AmountError = None; AccountError = None } },
             Cmd.none,
             NoOp
         | None -> model, Cmd.none, NoOp
@@ -4742,7 +4749,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     // Regel aus der Buchung (ledger-hg5m5)
     // ============================================
     | RuleFromEntryRequested entryId ->
-        match findEntry model entryId |> Option.bind (fun entry -> ruleSeedFor entry |> Option.map (fun seed -> entry, seed)) with
+        match findEntry model entryId |> Option.bind (fun entry -> ruleSeedIn model entry |> Option.map (fun seed -> entry, seed)) with
         | Some (entry, (payee, categoryId)) ->
             { model with RuleOffer = None; CategoryPickerFor = None; CategorySuggestions = [] },
             Cmd.none,
@@ -5374,7 +5381,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         match model.Review, reviewCardOf model with
         | Some review, Some card when review.Confirming.IsNone && not (reviewCardHeld model card.Id) ->
             whenRowIdle ReviewMarkLock card.Id model (fun () ->
-                if reviewCardKindOf card = NormalCard && reviewHasTarget card then
+                if reviewCardKindOf card = NormalCard && reviewHasTarget (accountOnBudget model.Accounts) card then
                     editReview (fun r -> { r with Confirming = Some card.Id; Last = None }) model,
                     Cmd.ofMsg (RunReviewConfirm card.Id),
                     NoOp
@@ -5454,6 +5461,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 | WithdrawLena -> flagged, flagCmd, external
         | _ -> model, Cmd.none, NoOp
 
+    // Auf einem Konto außerhalb des Budgets bleibt der Picker zu (`categoryChangeable` in `OpenCategoryPicker`).
     | ReviewOpenCategory ->
         match reviewCardOf model with
         | Some card when reviewCardKindOf card = NormalCard && model.CategoryPickerFor.IsNone ->
@@ -5657,7 +5665,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         match model.Review, reviewCardOf model with
         | Some review, Some card when
             review.Confirming.IsNone
-            && reviewSplitLink card = SplitLinkFree
+            && reviewSplitLink (accountOnBudget model.Accounts) card = SplitLinkFree
             && model.CategoryPickerFor.IsNone
             && not (reviewCardEditing model)
             && not (rowBusy CategoryLock model card.Id) ->
@@ -5675,7 +5683,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         match reviewCardOf model with
         | Some card when reviewCardKindOf card = NormalCard ->
             match reviewSwipeOf dx dy with
-            | SwipeConfirm when reviewHasTarget card -> updateCore ReviewConfirm model
+            | SwipeConfirm when reviewHasTarget (accountOnBudget model.Accounts) card -> updateCore ReviewConfirm model
             // Ohne Ziel steht „Erst Kategorie wählen“ während des Wischs in der Zeile unter dem Knopf (View).
             | SwipeConfirm -> model, Cmd.none, NoOp
             | SwipeSkip -> updateCore ReviewSkip model

@@ -441,7 +441,7 @@ let outsideWindowTests =
                         CategoryGroupName = Some "Alltag" }
             let lines =
                 (Components.Ledger.View.selectionSummaryFor after).ByCategory
-                |> List.map (fun line -> line.Label, line.Amount, line.WithoutCategory)
+                |> List.map (fun line -> line.Label, line.Amount, line.Tone = Client.DesignSystem.MultiSelect.SummaryNeedsYou)
             Expect.equal lines [ "Alltag: Lebensmittel", -1000m, false; "ohne Kategorie", -30m, true ] "beide Kategorien"
         }
 

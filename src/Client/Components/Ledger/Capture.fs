@@ -114,15 +114,17 @@ let opening : CaptureState = {
 }
 
 /// Wählt das Konto des Formulars. Jeder Kontowechsel läuft hier durch, von Hand (`ChooseCaptureAccount`) wie
-/// vorbelegt (`withDefaultAccount`). Steht das Konto außerhalb des Budgets (`isOnBudget` sagt `false`), fällt ein
-/// gewähltes Übertragsziel weg: der Server lehnt jeden Übertrag mit einem Konto außerhalb ab (ledger-zhcmq). Eine
-/// Kategorie bleibt. Rein.
+/// vorbelegt (`withDefaultAccount`). Steht das Konto außerhalb des Budgets (`isOnBudget` sagt `false`), fällt das Ziel
+/// weg, eine Kategorie (ledger-hhgab) wie ein Übertrag (ledger-zhcmq): der Server lehnt dort beides ab. Rein.
 let withAccount (isOnBudget: Guid -> bool) (accountId: Guid) (form: CaptureForm) : CaptureForm =
-    let target =
-        match form.Target with
-        | Some (BookAsTransfer _) when not (isOnBudget accountId) -> None
-        | other -> other
-    { form with AccountId = Some accountId; Target = target }
+    { form with
+        AccountId = Some accountId
+        Target = if isOnBudget accountId then form.Target else None }
+
+/// Steht das gewählte Konto außerhalb des Budgets? Dann zeigt das Feld „Kategorie“ den Text statt des Pickers
+/// (ledger-hhgab). Ohne Konto nein. Rein.
+let accountOutsideBudget (isOnBudget: Guid -> bool) (form: CaptureForm) : bool =
+    form.AccountId |> Option.exists (isOnBudget >> not)
 
 /// Setzt das Konto nach, wenn noch keines gewählt ist (die wählbaren Konten kommen nach der
 /// Vorbelegung an). Ein gewähltes Konto bleibt. Das vorbelegte Konto geht durch `withAccount`. Rein.
@@ -159,16 +161,17 @@ let amountText (amount: decimal) : string =
     string whole + "," + (string rest).PadLeft(2, '0')
 
 /// Ein Zuletzt-Chip füllt Richtung, Betrag, Konto, Ziel, Payee und Memo; das Memo wird genau das der
-/// Vorlage, ohne Memo leer (ledger-sre0f, kein altes Memo bleibt stehen). Das Datum bleibt. Rein.
-let applyTemplate (template: LedgerBookingTemplate) (form: CaptureForm) : CaptureForm =
+/// Vorlage, ohne Memo leer (ledger-sre0f, kein altes Memo bleibt stehen). Das Datum bleibt. Auf einem Konto außerhalb
+/// des Budgets fällt das Ziel der Vorlage weg (`withAccount`). Rein.
+let applyTemplate (isOnBudget: Guid -> bool) (template: LedgerBookingTemplate) (form: CaptureForm) : CaptureForm =
     { form with
         IsOutflow = template.IsOutflow
         AmountText = amountText template.Amount
-        AccountId = Some template.AccountId
         Target = template.Target
         TargetChosen = true
         Payee = template.Payee
         Memo = template.Memo |> Option.defaultValue "" }
+    |> withAccount isOnBudget template.AccountId
 
 /// Die Zuletzt-Chips des gewählten Kontos in der Reihenfolge vom Server, höchstens fünf; ohne Konto
 /// keine (ledger-sre0f). Wechselt das Konto, wechseln die Chips ohne neue Anfrage. Rein.
@@ -181,10 +184,11 @@ let templatesFor (accountId: Guid option) (defaults: LedgerBookingDefaults) : Le
     | None -> []
 
 /// Die Kategorie zum Payee übernehmen, solange Roman kein Ziel gewählt hat und der Payee noch
-/// derselbe ist. Ohne Vorschlag bleibt das Ziel. Rein.
-let applyPayeeCategory (payee: string) (category: YnabCategoryId option) (form: CaptureForm) : CaptureForm =
+/// derselbe ist. Ohne Vorschlag bleibt das Ziel, auf einem Konto außerhalb des Budgets auch (ledger-hhgab). Rein.
+let applyPayeeCategory (isOnBudget: Guid -> bool) (payee: string) (category: YnabCategoryId option) (form: CaptureForm) : CaptureForm =
     match category with
-    | Some id when not form.TargetChosen && form.Payee.Trim() = payee.Trim() ->
+    | Some id when
+        not form.TargetChosen && form.Payee.Trim() = payee.Trim() && not (accountOutsideBudget isOnBudget form) ->
         { form with Target = Some (BookOnCategory id) }
     | _ -> form
 

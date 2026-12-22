@@ -762,7 +762,7 @@ let ownAccountTests =
                 (Components.Ledger.View.capturePickerProps ignore model stale).CurrentAccount
                 "kein angehaktes Konto ohne Abschnitt"
 
-        testCase "ein gewähltes Übertragsziel fällt beim Wechsel auf ein Konto außerhalb des Budgets weg, eine Kategorie nicht" <| fun () ->
+        testCase "ein gewähltes Übertragsziel fällt beim Wechsel auf ein Konto außerhalb des Budgets weg, eine Kategorie ebenso" <| fun () ->
             let withTransfer =
                 openedOwn (Some (OneAccount bar)) |> step (ChooseCaptureTarget (Some (BookAsTransfer (LedgerAccountId haushalt))))
             Expect.equal (formOf withTransfer).Target (Some (BookAsTransfer (LedgerAccountId haushalt))) "Ziel gewählt"
@@ -773,7 +773,29 @@ let ownAccountTests =
             Expect.equal (formOf toOwnInBudget).Target (Some (BookAsTransfer (LedgerAccountId haushalt))) "im Budget bleibt es"
             let withCategory =
                 openedOwn (Some (OneAccount bar)) |> step (ChooseCaptureTarget (Some (BookOnCategory food))) |> step (ChooseCaptureAccount depot)
-            Expect.equal (formOf withCategory).Target (Some (BookOnCategory food)) "Kategorie bleibt"
+            // Bug ledger-hhgab: die Kategorie blieb stehen, außerhalb des Budgets gibt es keine (ADR 0117).
+            Expect.isNone (formOf withCategory).Target "Kategorie leer"
+            let categoryInBudget =
+                openedOwn (Some (OneAccount bar)) |> step (ChooseCaptureTarget (Some (BookOnCategory food))) |> step (ChooseCaptureAccount haushalt)
+            Expect.equal (formOf categoryInBudget).Target (Some (BookOnCategory food)) "im Budget bleibt die Kategorie"
+
+        // ledger-hhgab: weder ein Zuletzt-Chip noch der Payee bringt außerhalb des Budgets eine Kategorie ins Formular.
+        testCase "auf einem Konto außerhalb des Budgets füllt weder ein Zuletzt-Chip noch der Payee eine Kategorie" <| fun () ->
+            let isOnBudget = Components.Ledger.Types.accountOnBudget (ownModel None).Accounts
+            let outside = openedOwn (Some (OneAccount bar)) |> step (ChooseCaptureAccount depot)
+            Expect.isTrue (Components.Ledger.Capture.accountOutsideBudget isOnBudget (formOf outside)) "das Feld zeigt den Text"
+            Expect.isFalse
+                (Components.Ledger.Capture.accountOutsideBudget isOnBudget (formOf (openedOwn (Some (OneAccount bar)))))
+                "im Budget der Picker"
+            let fromChip = outside |> step (ApplyCaptureTemplate { template with AccountId = depot })
+            Expect.equal ((formOf fromChip).Payee, (formOf fromChip).Target) ("Wochenmarkt", None) "Chip ohne Kategorie"
+            let typed = outside |> step (SetCapturePayee "Tankstelle")
+            let committed, sent, _ = run CommitCapturePayee typed
+            Expect.isEmpty sent "keine Abfrage zum Payee"
+            Expect.isNone (captureOf committed).PayeeLookup "nichts, worauf das Anlegen wartet"
+            // Die Antwort einer Abfrage, die noch im Budget-Konto begann.
+            let late = typed |> step (CapturePayeeCategoryLoaded ("Tankstelle", Ok (Some fuel)))
+            Expect.isNone (formOf late).Target "späte Antwort ohne Wirkung"
 
         testCase "ein BB-eigenes Ziel geht als Übertrag auf seine Kassenbuch-Konto-Id an den Server" <| fun () ->
             let model =
@@ -806,7 +828,7 @@ let ownAccountTests =
         // außerhalb des Budgets, blieb ein in der Zwischenzeit gewähltes Übertragsziel stehen; der Server lehnt das ab.
         // GIVEN Filter auf Depot Direkt (außerhalb), die Sicht lädt noch, WHEN ein Ziel gewählt wird und die Sicht dann
         // ankommt, THEN ist das Konto Depot Direkt und ein Übertragsziel leer, eine Kategorie bleibt.
-        testCase "kommt das vorbelegte Konto außerhalb des Budgets spät an, fällt ein gewähltes Übertragsziel weg, eine Kategorie nicht" <| fun () ->
+        testCase "kommt das vorbelegte Konto außerhalb des Budgets spät an, fällt ein gewähltes Übertragsziel weg, eine Kategorie ebenso" <| fun () ->
             let loaded = (ownModel None).TransferTargets |> RemoteData.toOption |> Option.defaultValue []
             let openedWhileLoading =
                 { ownModel (Some (OneAccount depot)) with TransferTargets = Loading }
@@ -821,7 +843,7 @@ let ownAccountTests =
             Expect.equal (formOf transfer).AccountId (Some depot) "vorbelegtes Konto aus dem Filter"
             Expect.isNone (formOf transfer).Target "Übertragsziel leer"
             let category = arrive (BookOnCategory food)
-            Expect.equal (formOf category).Target (Some (BookOnCategory food)) "Kategorie bleibt"
+            Expect.isNone (formOf category).Target "Kategorie leer (ledger-hhgab)"
             // Gegenstück: ein vorbelegtes Konto im Budget behält das Übertragsziel.
             let inBudget =
                 { ownModel (Some (OneAccount bar)) with TransferTargets = Loading }
