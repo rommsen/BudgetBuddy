@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 17:36 -- Modeling / Promoted: ledger-p507t - "Aufteilung: 1 Cent Abweichung lässt sich speichern, alte Aufteilungen mit YNAB-Kennung sind gesperrt"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-22 17:36 -- Modeling / Promoted: ledger-h5d5q - "„Neue Buchung“: ungültiges Datum und doppeltes Absenden kommen still durch, Bob bucht auf gesperrte Konten"
 
 **Type:** Modeling / Promote
