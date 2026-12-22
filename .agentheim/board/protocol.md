@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 11:19 -- Modeling / Refined: ledger-p2pgd - Angefangene „Neue Buchung“ und Filter gehen beim Wechsel der Sicht still verloren
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** todo
+**Summary:** Entscheidung Roman 2026-12-22: Öffnet ein Detail über einer angefangenen „Neue Buchung“, fragt BB nach („Verwerfen“ oder „Weiter eingeben“). Ankreuzen fragt nicht, das Formular bleibt; beim Durchgehen bleibt es im Modell. Der Sprung aus „Zu tun“ und aus dem Report setzt auch Sortierung und „Gelöschte zeigen“ zurück. Keine Skizze.
+
+---
+
 ## 2026-12-22 11:10 -- Work session ended
 
 **Type:** Work / Session end
