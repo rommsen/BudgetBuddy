@@ -99,8 +99,9 @@ genannten Stelle nachlesen und einer Gruppe zuordnen:
     Triage zustimmt.
   - Kein Verhalten ändern, das nicht Gegenstand des Funds ist.
   - Laufzeitfallen und Security-Fallen aus `CLAUDE.md` gelten wie immer.
-- Gate: `./verify.sh` auf dem Endstand von `main` muss `VERIFY: PASS` liefern, Testzahl prüfen. Bei mehreren
-  Worktree-Fixes nach dem Übernehmen noch einmal auf dem kombinierten Stand.
+- Gate: einmal `./verify.sh` auf dem Endstand mit allen Fixes, `VERIFY: PASS`, Testzahl prüfen; bei sichtbarer
+  UI-Änderung dazu einmal `npm run test:sweeps` (`CLAUDE.md`, „Wann was läuft“). Fix-Agents lassen während der Arbeit nur
+  die betroffenen Tests laufen. Mehrere Worktree-Fixes: Gate und Sweeps erst auf dem kombinierten Stand.
 
 ## 6. Commits
 
