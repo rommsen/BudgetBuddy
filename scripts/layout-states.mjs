@@ -1977,7 +1977,8 @@ export const STATES = [
   // infrastructure-s4w7k nur noch hier, `kassenbuch-betrag-feldfehler` endet ohne Feldfehler). Seit infrastructure-s4w7k trägt der Zustand auch die Prüfungen der früheren Zustände
   // `kassenbuch-erfassen` (design-system-ak97z, Fokus bleibt bei Einnahme und Ausgabe) und
   // `kassenbuch-erfassen-memo-unter-datum` (Bug ledger-yhemh, Memo unter dem Datum) und
-  // `kassenbuch-erfassen-konten-laden` (Bug ledger-vf6z5, Ladetext der Konto-Auswahl).
+  // `kassenbuch-erfassen-konten-laden` (Bug ledger-vf6z5, Ladetext der Konto-Auswahl), dazu die Frage zur
+  // angefangenen Buchung über dem Sheet (ledger-p2pgd).
   {
     name: "kassenbuch-erfassen-feldfehler",
     route: "/ledger",
@@ -1992,6 +1993,7 @@ export const STATES = [
         await answered;
         await route.fallback();
       });
+      await page.route("**/api/LedgerApi/getLedgerEntry", (r) => json(r, buildEntryFixture(fixtureGuid(8003), 1, { Payee: "Rewe Markt" })));
     },
     open: async (page) => {
       await page.getByTestId("ledger-capture-fab").waitFor();
@@ -2012,6 +2014,31 @@ export const STATES = [
       await page.locator('.bottom-sheet.active [data-testid="capture-account-list"]').getByText("Tagesgeld ING").waitFor();
       await page.keyboard.press("Escape");
       await page.locator('.bottom-sheet.active [data-testid="capture-recent"]').waitFor();
+      // ledger-p2pgd: mit angefangener Eingabe fragt der Sprung über die Route „Angefangene Buchung verwerfen?“. Ein
+      // `Modal` liegt sonst mit `z-50` unter dem Sheet (`z-index` 60), die Frage wäre verdeckt (`AboveSheet`). Danach
+      // „Weiter eingeben“, der Zustand geht mit dem Formular weiter.
+      await page.locator('.bottom-sheet.active [data-testid="capture-amount"] input').fill("12,50");
+      await page.evaluate((id) => {
+        window.location.hash = `#/ledger/entry/${id}`;
+      }, fixtureGuid(1001));
+      const question = page.getByTestId("capture-question");
+      await question.waitFor();
+      await frames(page);
+      const covered = await question.evaluate((el) => {
+        const topAt = (x, y) => document.elementFromPoint(x, y);
+        const hidden = [...el.querySelectorAll("h2, p, button")].filter((part) => {
+          const box = part.getBoundingClientRect();
+          return !el.contains(topAt(box.left + box.width / 2, box.top + box.height / 2));
+        });
+        const sheet = document.querySelector(".bottom-sheet.active");
+        const box = sheet.getBoundingClientRect();
+        return { hidden: hidden.map((part) => part.textContent), sheetOnTop: sheet.contains(topAt(box.left + 4, box.top + box.height / 2)) };
+      });
+      if (covered.hidden.length > 0 || covered.sheetOnTop)
+        throw new Error(`Die Frage „Angefangene Buchung verwerfen?“ liegt nicht über dem Sheet: ${JSON.stringify(covered)}`);
+      await question.getByRole("button", { name: "Weiter eingeben" }).tap();
+      await question.waitFor({ state: "detached" });
+      await page.waitForURL(/#\/ledger$/);
       // Bug ledger-yhemh (in ledger-ea70s): am Handy standen Datum (mit „Heute“, „Gestern“ und Kalender) und Memo
       // nebeneinander im festen Zwei-Spalten-Raster, das Memo war zu schmal. Der Zustand bricht ab, wenn das Memo-Feld
       // wieder neben dem Datum beginnt. Beide Rechtecke im selben Frame: das Sheet fährt noch ein, getrennte Messungen

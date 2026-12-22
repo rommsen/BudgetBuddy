@@ -1220,4 +1220,33 @@ let startedInputTests =
                 let form = captureOf after.Ledger
                 Expect.equal form.ServerErrors [ "Das Konto ist geschlossen." ] $"{name}: Fehler im Formular"
                 Expect.isFalse form.Saving $"{name}: wieder frei"
+
+        testCase "„Verwerfen“ öffnet den Stand, den die Liste bei offener Frage nachgeladen hat" <| fun () ->
+            let asked = startedWithAmount () |> step (OpenDetail (rowOf 2))
+            let reloaded = { rowOf 2 with Payee = Some "Bäckerei Neu" }
+            let discarded = { asked with Entries = Success [ rowOf 1; reloaded; rowOf 3 ] } |> step DiscardCaptureInput
+            Expect.equal discarded.DetailFor (Some reloaded) "der nachgeladene Stand"
+
+        testCase "führt Zurück im Browser bei offener Frage in die Liste, endet die Frage, das Formular bleibt" <| fun () ->
+            let before = { startedWithAmount () with PendingRouteEntry = Some (rowOf 2).Id }
+            let asked = before |> step (RouteEntryLoaded ((rowOf 2).Id, Ok (Some (rowOf 2))))
+            Expect.isSome asked.CaptureQuestion "die Frage steht"
+            let back = step (LeaveRouteEntry LedgerList) asked
+            Expect.isNone back.CaptureQuestion "Frage zu"
+            Expect.equal back.Capture before.Capture "Formular bleibt"
+
+        testCase "beginnt bei offener Frage aus der Liste ein Sprung zu einer Buchung, endet die Frage" <| fun () ->
+            let asked = startedWithAmount () |> step (OpenDetail (rowOf 2))
+            // Der Cmd liest über `Client.Api` und läuft hier nicht.
+            let jumping, _, _ = Components.Ledger.State.update (OpenRouteEntry (rowOf 3).Id) asked
+            Expect.isNone jumping.CaptureQuestion "Frage zu"
+            Expect.equal jumping.Capture asked.Capture "Formular bleibt"
+            Expect.equal jumping.PendingRouteEntry (Some (rowOf 3).Id) "der Sprung läuft"
+
+        // Der Dialog hält den Fokus nicht fest: mit Tab ist „Abbrechen“ im Formular dahinter erreichbar.
+        testCase "schließt das Formular bei offener Frage, endet die Frage" <| fun () ->
+            let closed = startedWithAmount () |> step (OpenDetail (rowOf 2)) |> step CloseCapture
+            Expect.isNone closed.Capture "Formular zu"
+            Expect.isNone closed.CaptureQuestion "Frage zu"
+            Expect.isNone closed.DetailFor "kein Detail"
     ]
