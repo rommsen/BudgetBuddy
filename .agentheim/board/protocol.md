@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 16:00 -- Capture / Captured: ledger-etfe2 - "Nach einer Änderung zeigt BB alte Stände: Kontostände, Listen und Übersicht laden nicht überall nach"
+
+**Type:** Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Nach einer Änderung zeigt BB alte Stände: Kontostände, Listen und Übersicht laden nicht überall nach (Bestandsreview ledger 2026-12-22, Gruppe G1)
+
+---
+
 ## 2026-12-22 15:56 -- Bestandsreview: ledger
 
 **Type:** Review / Bestandsreview
