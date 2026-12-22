@@ -2137,7 +2137,7 @@ let recordImportPush
                     Splits = splits
                     PayeeOverride = step.PayeeOverride
                 }
-            // `ByUser` trägt keinen Nutzer. Kein Abruf schreibt ihn mehr, er kommt nur aus alten Review-Spuren von Roman.
+            // `ByUser` trägt keinen Nutzer. In der Produktion erzeugt ihn niemand mehr.
             | ByUser -> recategorizedBody (UserInBb romanUserId)
             | ByOrderIdMatch orderId -> recategorizedBody (OrderIdMatch orderId)
 

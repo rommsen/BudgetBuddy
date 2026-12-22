@@ -1580,6 +1580,7 @@ let internal appendAnchorOn (conn: SqliteConnection) (anchor: BudgetAnchor) : un
     match monthIdOf anchor.Month, monthIdOf anchor.Derivation.ChainEnd with
     | Error message, _
     | _, Error message -> invalidArg "anchor" message
+    // Der Anker kommt vom Spiegel, `toNewEvent` speichert den Nutzer hier nicht.
     | Ok monthId, Ok _ -> appendOn conn (AnchorStream monthId) [ { At = anchor.ReadAt; User = romanUserId }, BudgetEvent.BudgetAnchoredFromYnab anchor ] |> ignore
 
 let private anchorsOf (events: RecordedBudgetEvent list) : (RecordedBudgetEvent * BudgetAnchor) list =

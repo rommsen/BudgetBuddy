@@ -3080,7 +3080,7 @@ let loadLastPayeeCategory (payee: string) : Async<Guid option> =
 [<CLIMutable>]
 type private CapturedRow = { stream_id: string }
 
-/// Die Buchungen, die Roman selbst erfasst hat (`CashExpenseAdded` mit Actor `UserInBb` oder
+/// Die Buchungen, die ein Nutzer selbst erfasst hat (`CashExpenseAdded` mit Actor `UserInBb` oder
 /// `QuickAdd`), neueste zuerst, höchstens `limit` (ledger-at63w, Zuletzt-Chips und zuletzt
 /// genutztes Konto). Bob zählt nicht.
 let internal loadCapturedEntryIdsOn (conn: SqliteConnection) (limit: int) : EntryId list =
