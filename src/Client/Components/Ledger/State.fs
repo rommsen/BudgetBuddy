@@ -4799,7 +4799,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | OpenRouteEntry entryId ->
         { model with PendingRouteEntry = Some entryId },
         Cmd.OfAsync.either
-            (Retry.reading Api.ledger.getLedgerEntry)
+            (fun id -> Retry.reading Api.ledger.getLedgerEntry id)
             entryId
             (fun result -> RouteEntryLoaded (entryId, Ok result))
             (fun ex -> RouteEntryLoaded (entryId, Error ex.Message)),
