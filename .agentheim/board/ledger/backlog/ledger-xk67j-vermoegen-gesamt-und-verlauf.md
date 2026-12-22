@@ -20,37 +20,59 @@ Roman will das Vermögen auf einen Blick und seinen Verlauf über die Zeit (ADR 
 ## What
 Lesesicht Vermögen: Summe aller Konten, getrennt nach im Budget und außerhalb, je Konto mit Stand. Verlauf je Monatsende aus Kontoständen (Buchungen) und Depotbeständen (Schnappschüsse).
 
-**Ort (Entscheidung Roman 2026-12-22):** zweiter Report unter „Reports“. Kein neuer Ort der Navigation. ADR 0115 Punkt 2 sieht für den zweiten Report eine Übersicht mit Kacheln vor; die Skizze nimmt zwei Tabs, dafür bekommt ADR 0115 mit dieser Task einen Nachtrag.
+**Entscheidungen Roman 2026-12-22 (Skizze freigegeben):**
+- Zweiter Report unter „Reports“ mit zwei Tabs, kein neuer Ort der Navigation (ADR 0115, Nachtrag 2026-12-22).
+- Ein Depot zählt mit dem letzten Kurs aus dem Depotbestand. Die Seitenleiste zeigt weiter den gebuchten Stand, beide können bis zu einem Monat auseinanderliegen.
+- Über 24 Monate steht ein Balken je Jahresende statt je Monatsende.
+- Neue Tokens `--color-wealth-budget` (#4a63b5) und `--color-wealth-outside` (#a98be0), neue Bausteine `Stats.stackedMonthBars` und `Report.legendTile`.
 
-**Skizze (2026-12-22, wartet auf Freigabe):** `design/skizzen/ledger-xk67j/`
+**Skizze:** `design/skizzen/ledger-xk67j/`
 - `vermoegen.html`: zwölf Monate, heute gewählt, Depot ab Juli dabei
 - `vermoegen-monat.html`: ein Monat vor dem ersten Depotbestand gewählt
-- `vermoegen-anfang.html`: erster Depotbestand im laufenden Monat (Zustand direkt nach dem Bau)
+- `vermoegen-anfang.html`: erster Depotbestand im laufenden Monat
 - `vermoegen-alles.html`: Zeitraum über 24 Monate, Balken je Jahresende
-- `einnahmen-und-ausgaben.html`: der bestehende Report mit Titel „Reports“ und Tabs, sonst unverändert
+- `einnahmen-und-ausgaben.html`: der bestehende Report mit neuem Kopf, sonst unverändert
 
-Regeln, die die Skizze zeigt:
-- Ein Balken je Monatsende, gestapelt: im Budget unten, außerhalb darüber. Der laufende Monat zeigt den Stand von heute. Ein Klick auf einen Balken setzt Summe, Kacheln und Konten auf diesen Monat, „Heute zeigen“ geht zurück.
-- Verglichen werden nur Summen mit denselben Konten. Beginnt das Depot innerhalb des Zeitraums, trägt die Gesamtsumme keinen Vergleich, jede Kachel vergleicht mit ihrem eigenen ersten Monatsende.
-- Der Beginn der Depotbestände steht als Linie mit Text im Diagramm. Davor steht beim Depot „–“ und „noch kein Bestand“, nie 0,00 €.
-- Über 24 Monate steht ein Balken je Jahresende.
-
-**Offen bis zur Freigabe:**
-1. Wert eines Depots: letzter Kurs aus dem Depotbestand (Skizze) oder gebuchter Stand wie in der Seitenleiste.
-2. Balken je Jahresende über 24 Monate.
-3. Neue Tokens `--color-wealth-budget` (#4a63b5) und `--color-wealth-outside` (#a98be0), neue Bausteine `Stats.stackedMonthBars` und `Report.legendTile`.
+**Rechnung (rein, Stichtag und heute als Parameter):** Stand eines Kontos zu einem Stichtag (Monats- oder Jahresende, im laufenden Zeitraum heute):
+- Bankkonto und Bar: Summe der Buchungen bis zum Stichtag.
+- Wertpapierkonto: Summe der Positionswerte seiner Papiere aus dem jüngsten Depotbestand bis zum Stichtag, Papiere mit der Marke „neu“ eingeschlossen. Fehlt in einem Monat ein Abruf, gilt der letzte Bestand davor mit seinem Kursdatum.
+- Wertpapierkonto vor seinem ersten Depotbestand: Summe der Buchungen. Ist sie 0, gilt das Konto als „noch kein Bestand“. So verschwindet kein Geld, das per Übertrag schon im Konto liegt.
 
 ## Acceptance criteria
-- [ ] Skizze je Ansicht unter `design/skizzen/ledger-xk67j/` (Handy 412 px und PC), von Roman freigegeben. [human-eye]
-- [ ] `npm run skizze:vergleich -- ledger-xk67j` endet mit Exit 0, Abweichungen nur die genannten.
-- [ ] Jedes sichtbare Element der freigegebenen Skizze steht als Kriterium in dieser Task (beim Verfeinern nach der Freigabe nachgetragen).
-- [ ] Lesesicht ohne N+1, die Rechnung als reine Funktion getestet.
-- [ ] Monate vor dem ersten Depotbestand zeigen keinen Depotwert und sind gekennzeichnet.
-- [ ] `./verify.sh` endet mit `VERIFY: PASS`.
+
+### Server
+- [ ] Ein Endpoint liefert zum Zeitraum je Stichtag Summe, „Im Budget“, „Außerhalb“ und je Konto den Stand oder „noch kein Bestand“, dazu das Kursdatum und den ersten Tag mit Depotbestand. Der Zeitraum wird in `Validation.fs` geprüft (von nicht nach bis, nicht in der Zukunft).
+- [ ] Die Rechnung oben ist eine reine Funktion mit Tests: Monatsende, laufender Monat, Bestand fehlt in einem Monat, Konto vor dem ersten Bestand mit und ohne Buchungen, Papier „neu“, Kreditkarte im Minus.
+- [ ] Ein Konto ohne Zeile in `ledger_accounts` zählt wie eines im Budget (README **Konto**). Ein geschlossenes Konto erscheint an den Stichtagen, an denen sein Stand nicht 0 ist, sonst nicht. Tests.
+- [ ] Kein N+1: die Zahl der Abfragen hängt nicht von der Zahl der Monate oder Konten ab, höchstens von der Zahl der Depots. Test über die Persistenz.
+- [ ] Bis zu 24 Monate ein Stichtag je Monat, darüber einer je Jahresende plus heute. Test an der Grenze 24 und 25.
+
+### Kopf beider Reports
+- [ ] Titel „Reports“, darunter die Tabs „Einnahmen und Ausgaben“ und „Vermögen“ (`Tabs.bar`). „Vermögen“ hat eine eigene Route (`#/reports/vermoegen`), `#/reports` öffnet weiter „Einnahmen und Ausgaben“; Neuladen und Zurück behalten den Tab. In der Navigation ist an beiden „Reports“ aktiv.
+- [ ] „Einnahmen und Ausgaben“ behält unter den Tabs alles: Zeitraum, Kategorien, Gruppen aufklappen, Hinweis, Tabelle, Buchungen in Panel und Sheet.
+
+### Seite „Vermögen“ (Elemente der Skizze)
+- [ ] Zeitraum-Zeile mit ‹, Menüknopf und › wie im bestehenden Report, dieselben Optionen, eigener Zeitraum, vorbelegt „Letzte 12 Monate“. Ohne Knopf für Kategorien.
+- [ ] Hinweiszeile „Stand je Monatsende, Dezember zeigt heute. Depots zum letzten Kurs des Monats.“ mit dem laufenden Monat; über 24 Monate der Satz zum Jahresende aus `vermoegen-alles.html`. Liegt der laufende Monat nicht im Zeitraum, fällt „… zeigt heute“ weg.
+- [ ] Karte oben links: „Heute“ oder „Ende Mai 2026“, darunter die Summe in 28 px, darunter der Satz zum Depot („Vor Jul 2026 ohne Depot.“ oder „Ohne Depot, Bestände gibt es erst ab Jul 2026.“). Ist ein früherer Stichtag gewählt, steht daneben „Heute zeigen“.
+- [ ] Beginnt das Depot nicht innerhalb des Zeitraums, steht statt des Satzes die Veränderung der Summe seit dem ersten Stichtag („+4.073,45 € seit Ende Jan“). Beginnt es darin, trägt die Summe keinen Vergleich. Ergänzung zur Skizze, die diesen Fall nicht zeigt.
+- [ ] Zwei Kacheln „Im Budget“ und „Außerhalb“ mit Farbfeld, Wert und Veränderung seit dem eigenen ersten Stichtag im Zeitraum (grün, im Minus rot, 0 neutral). Ohne Bestand „–“ und „noch kein Bestand“.
+- [ ] Balken je Stichtag, im Budget unten, außerhalb darüber, 2 px Abstand, Skala links ab 0 mit runden Schritten, Beschriftung darunter, laufender Monat mit „läuft“, gewählter Balken auf getönter Spalte und im Akzent. Am Handy steht bei mehr als neun Balken jeder zweite Name, der gewählte immer.
+- [ ] Der Beginn der Depotbestände steht als senkrechte Linie mit „Depot ab <Monat Jahr>“, wenn er im Zeitraum liegt.
+- [ ] Ein Klick auf einen Balken setzt Summe, Kacheln und Kontenliste auf diesen Stichtag, ohne neue Anfrage. Jeder Balken ist ein Knopf mit `aria-label` (Monat, Summe, im Budget, außerhalb) und `aria-current`; ←→ wechseln den Balken, Enter wählt, nur der gewählte liegt in der Tab-Folge.
+- [ ] Kontenliste mit „Im Budget“ und „Außerhalb des Budgets“ samt Summe, je Konto Name und Stand, bei Wertpapierkonten der Kurszeitpunkt. Ab 1280 px rechts neben der Karte, darunter unter ihr. Ein Klick öffnet das Konto im Kassenbuch (`OpenLedgerAccount`).
+- [ ] Ist eine Summe negativ, beginnt die Skala unter 0 und das Segment hängt nach unten; der Betrag steht rot. Test der reinen Funktion für die Höhen.
+- [ ] Laden: Skeleton an der Stelle von Karte und Liste. Fehler: `ErrorDisplay.cardCompactWith` mit „Erneut laden“. Ohne Konten: `Card.emptyState` wie auf der Übersicht. Nicht in der Skizze, Bausteine wie im bestehenden Report.
+- [ ] Tokens und Bausteine stehen im Styleguide (§2, §5) und auf `/styleguide`; §7.4 nennt den zweiten Report.
+
+### Abschluss
+- [ ] Skizze je Ansicht freigegeben (Roman, 2026-12-22). [human-eye]
+- [ ] `npm run skizze:vergleich -- ledger-xk67j` endet mit Exit 0, Abweichungen nur die genannten. In `einnahmen-und-ausgaben` gilt der Vergleich für den Kopf (`reports-head`).
+- [ ] READMEs ledger (Lesesicht Vermögen) und, soweit berührt, budgeting (Reports) nachgezogen.
+- [ ] `./verify.sh` endet mit `VERIFY: PASS`; danach einmal `npm run test:sweeps` (sichtbare UI-Änderung).
 
 ## Notes
-Grundlage: ADR 0117 (Depots als Wertpapierkonten), Spike `ledger-d3p7v`. Keine echten Bestände, ISINs, Depotnummern oder Beträge in Code, Tests, Fixtures oder Doku (Repo öffentlich).
-
-Beim Verfeinern nach der Freigabe noch zu klären, die Skizze zeigt es nicht: Laden, Fehler und leerer Zustand; geschlossene Konten mit Stand in früheren Monaten; eine negative Summe im Budget; ein Monat ohne Abruf (kein Bestand trotz früherem Bestand); Tasten im Diagramm (§7.8); wohin ein Klick auf eine Kontozeile führt (Vorschlag: das Konto im Kassenbuch).
-
-`getAccountBalancesAtMonthEnds` rechnet Salden je Monatsende, zählt aber nur Konten im Budget und liefert nur die Summe (heute ohne Aufrufer in der Produktion).
+- Grundlage: ADR 0117, Spike `ledger-d3p7v`. Keine echten Bestände, ISINs, Depotnummern oder Beträge in Code, Tests, Fixtures oder Doku (Repo öffentlich).
+- `loadDatedAmountsUntil` liefert alle Beträge je Konto in einer Abfrage, `loadDepotSnapshots` alle Bestände eines Depots in zwei (heute nur von Tests gerufen). `getAccountBalancesAtMonthEnds` zählt nur Konten im Budget und liefert nur die Summe.
+- Ein Papier, das von „neu“ in ein eigenes Konto wechselt, zählt rückwirkend dort: die Zuordnung ist Zustand ohne Historie. Die Gesamtsumme ändert das nicht.
+- `MAX_LAYOUT_STATES` steht bei 66: Zustände für den Vergleich gehören in `vergleich.mjs`; braucht der Sweep einen neuen Zustand, die Zahl vorher prüfen.

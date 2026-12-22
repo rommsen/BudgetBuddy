@@ -43,9 +43,9 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
 - **2026-12-22 mittags (Modellierung):** ledger-p2pgd (angefangene „Neue Buchung“ und Filter gehen still verloren) mit
   Roman verfeinert und promotet: vor dem Öffnen eines Details fragt BB nach. ledger-xk67j (Vermögen gesamt und Verlauf):
   Entscheidung Roman, zweiter Report unter „Reports“; Skizze mit fünf Ansichten unter `design/skizzen/ledger-xk67j/`,
-  wartet auf Freigabe.
-  **Nächster Schritt:** Skizze freigeben und ledger-xk67j fertig verfeinern; ledger-p2pgd liegt in `todo/` und kann gebaut
-  werden. Deploy auf Romans Auftrag wie im Eintrag darunter.
+  von Roman freigegeben (Depot zum letzten Kurs, über 24 Monate Jahresende), Task promotet, Nachtrag zu ADR 0115 (Tabs).
+  **Nächster Schritt:** `/agentheim:work` mit ledger-p2pgd, danach ledger-xk67j. Deploy auf Romans Auftrag wie im Eintrag
+  darunter.
 
 - **2026-12-22 vormittags (Konten außerhalb des Budgets):** ledger-hhgab (keine Kategorien außerhalb des Budgets) mit
   Roman verfeinert und integriert (b63a370e, Verifier Iteration 1 FAIL: Text in „Nach Kategorie“ hell statt grau,
