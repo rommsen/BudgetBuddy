@@ -5,6 +5,25 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 15:39 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** 1h51m
+**Completed:** 2 (first-try PASS: 2, re-dispatched: 0, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** design-system-bf7ry: 1, ledger-agmkp: 1
+**Commits:** 11
+**Review-Läufe:** design-system-bf7ry (alle vier Agents: 18 behoben, 0 verworfen, 1 Rückfrage in der Prüfliste, ec834195), ledger-agmkp (review-backend, review-tests: keine Funde, e8ee82ec)
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 100% product-facing / 0% harness / 0% bookkeeping (2 tasks)
+**Carry-over:** .agentheim/knowledge/fahrplan.md: committed (Stand nach dem Lauf, mit diesem Eintrag); sonst none, working tree clean, keine Worktrees übrig. Nicht deployt, nicht gepusht. Vorschlag: /architecture-review ledger (26 erledigte Tasks seit dem letzten Bestandsreview) und /architecture-review banking-import (10)
+
+---
+
 ## 2026-12-22 15:39 -- Review-Lauf: ledger-agmkp
 
 **Type:** Review / Review-Lauf
