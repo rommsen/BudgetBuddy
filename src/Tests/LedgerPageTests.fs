@@ -1441,9 +1441,9 @@ let private balanceInputsTests =
         }
 
         test "sumMoney summiert exakt, ohne Gleitkomma-Drift" {
-            // ADR 0017: Betraege liegen als exakter Dezimal-Text. Zehn mal 0,10
-            // ergeben in `decimal` genau 1,00, in `float` nicht.
-            Expect.equal (sumMoney "EUR" (List.replicate 10 (eur 0.1m))) (eur 1.0m) "Genau 1,00, nicht 0,9999999"
+            // ADR 0017: Beträge liegen als exakter Dezimal-Text. Dieser Betrag hat 16 Stellen, in `float` geht der
+            // Cent verloren (kleine Beträge rundet die Umwandlung nach `decimal` wieder zurecht).
+            Expect.equal (sumMoney "EUR" [ eur 12345678901234.56m; eur 0.01m ]) (eur 12345678901234.57m) "auf den Cent genau"
         }
 
         test "sumMoney ohne Betraege ist null in der Fallback-Waehrung" {
