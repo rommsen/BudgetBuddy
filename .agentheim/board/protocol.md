@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 11:56 -- Modeling / Refined: design-system-bf7ry - Buddy fliegt eine Runde (3D-Figur)
+
+**Type:** Modeling / Refine
+**BC:** design-system
+**Status after:** backlog
+**Summary:** Auf Romans Wunsch ist Buddy in der Skizze eine 3D-Figur (WebGL 2 ohne Bibliothek): Er schaut in Flugrichtung und fliegt mit dem Rücken zum Betrachter zurück. Die Münze steigt beim Wurf nach außen statt zum Kopf. Rückseiten von Kopf und Rumpf sind neu. Wartet auf Freigabe.
+
+---
+
 ## 2026-12-22 11:44 -- Modeling / Refined: design-system-bf7ry - Buddy fliegt eine Runde (Skizze)
 
 **Type:** Modeling / Refine
