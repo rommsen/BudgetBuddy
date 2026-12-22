@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-22 nachmittags. Zuletzt deployt am 2026-12-22 11:23 auf Romans Auftrag (Stand 1ce17e7c, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261222-111428.db`): ledger-hhgab und ledger-k4d2r samt Review-Fixes; in der Sicherung nachgesehen, keine Buchung außerhalb des Budgets trägt eine Kategorie; Messzeilen gesichert (`~/my_apps/budgetbuddy-messung/budget-ladezeit-20261222-1119.log`), alle Container healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-21 19:19 auf Romans Auftrag (Stand db10af1b, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261221-191120.db`): ledger-nwd34, ledger-be7st und ledger-qj7tk samt Review-Fixes; Messzeilen gesichert (`~/my_apps/budgetbuddy-messung/budget-ladezeit-20261221-1915.log`), alle Container healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-21 12:43 auf Romans Auftrag (Stand 0683f557, über
+Zuletzt aktualisiert: 2026-12-22 nachmittags. Zuletzt deployt am 2026-12-22 13:53 auf Romans Auftrag (Stand 1fc80368, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261222-134244.db`): ledger-p2pgd und ledger-xk67j samt Review-Fixes; keine Messzeilen im Log, alle Container healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-22 11:23 auf Romans Auftrag (Stand 1ce17e7c, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261222-111428.db`): ledger-hhgab und ledger-k4d2r samt Review-Fixes; in der Sicherung nachgesehen, keine Buchung außerhalb des Budgets trägt eine Kategorie; Messzeilen gesichert (`~/my_apps/budgetbuddy-messung/budget-ladezeit-20261222-1119.log`), alle Container healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-21 19:19 auf Romans Auftrag (Stand db10af1b, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261221-191120.db`): ledger-nwd34, ledger-be7st und ledger-qj7tk samt Review-Fixes; Messzeilen gesichert (`~/my_apps/budgetbuddy-messung/budget-ladezeit-20261221-1915.log`), alle Container healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-21 12:43 auf Romans Auftrag (Stand 0683f557, über
 `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach
 `/home/roman/budgetbuddy-backups/20261221-123826.db`): banking-import-h6qw5 und banking-import-rrvwj samt Review-Fixes;
 Messzeilen gesichert (24 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261221-1243.log`), alle Container
@@ -49,10 +49,9 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   837a75dc, ecfdb277. Zwei Entscheidungen Roman aus dem Review: Überträge nach dem letzten Depotbestand zählen mit
   (99358d51), Schrittknöpfe am Handy bei mehr als zwölf Balken (4d1a840b). Endstand 0c9361af: VERIFY: PASS (dotnet 6884,
   node 546), Sweeps 63/63. Kann-Sammlungen: ledger-k4n2s sechs Zeilen, design-system-k8s2m vier. Prüfliste: Gruppe 81 mit acht
-  Punkten. Nicht deployt, nicht gepusht.
+  Punkten. Deployt am 2026-12-22 13:53 (siehe oben), nicht nach GitHub gepusht.
   **Nächster Schritt:** `/agentheim:work` mit design-system-bf7ry (Buddy fliegt eine Runde), von Roman promotet. Roman prüft
-  Gruppe 80 der Prüfliste, Gruppe 81 lokal oder nach dem Deploy. Deploy auf Romans Auftrag über `scripts/deploy.sh`, vorher
-  `scripts/backup-db.sh backup`. Vorschlag `/architecture-review ledger` (23 erledigte Tasks seit dem letzten Bestandsreview)
+  Gruppe 80 und 81 der Prüfliste. Vorschlag `/architecture-review ledger` (23 erledigte Tasks seit dem letzten Bestandsreview)
   und `/architecture-review banking-import` (10).
 
 - **2026-12-22 mittags (Modellierung):** ledger-p2pgd (angefangene „Neue Buchung“ und Filter gehen still verloren) mit
