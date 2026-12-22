@@ -2110,6 +2110,26 @@ let private restoreTransfer (now: DateTime) (entry: Entry) (deleted: EntryDelete
                 return Ok ()
     }
 
+let valuationRestoreSupersededText =
+    "Das Konto ist seitdem neu bewertet, die alte Bewertung lässt sich nicht zurückholen."
+
+/// Ist das Konto einer gelöschten Bewertung seit ihrem Löschen neu bewertet (nicht gelöschte Bewertung, die im Log nach
+/// dem Löschen steht)? Die neue hat ohne die alte ausgeglichen, zusammen zählten beide (ledger-eaab1). Eine spätere
+/// Bewertung von vor dem Löschen hat mit der alten gerechnet und steht dem Wiederherstellen nicht im Weg.
+let private revaluedSinceDeletion (deleted: Entry) : Async<bool> =
+    async {
+        let! entries, events = Ledger.Persistence.loadAccountHistory deleted.AccountId
+        let deletedAt =
+            events
+            |> List.choose (fun (position, e) ->
+                match e.Body with
+                | EntryDeletedInBb _ when e.EntryId = deleted.Id -> Some position
+                | _ -> None)
+            |> List.max
+        let valuations, _ = Ledger.Depot.accountHistory entries events
+        return valuations |> List.exists (fun v -> not v.Removed && v.Position > deletedAt)
+    }
+
 /// Der Befehl *GelöschteBuchungWiederherstellen* (ledger-z6sya, ADR 0092 Punkt 2, ledger-t8k2h), "Rückgängig" nach dem
 /// Löschen: unter der Schreib-Sperre `EntryRestoredInBb` (Actor `UserInBb`) ohne YNAB-Ids, auch wenn das Löschen eine
 /// YNAB-Id festhält (die alte Verknüpfung bleibt die aktuelle). Nur für eine Buchung, deren letztes Löschen ein
@@ -2117,8 +2137,9 @@ let private restoreTransfer (now: DateTime) (entry: Entry) (deleted: EntryDelete
 /// Wartesperre ab (ADR 0093 Punkt 6), eine zusammengelegte mit `entryRestoreMergedText`. Eine Buchung mit Übertrag
 /// läuft in `restoreTransfer` (ledger-w4r8t): ein ganzer Übertrag kommt samt anderer Seite zurück, eine Aufteilung mit
 /// Übertragszeilen samt ihren Gegenbuchungen (ledger-s2f8v, `restoreSplitGroup`). An der mit weggenommenen Gegenbuchung
-/// einer Übertragszeile (ohne eigenes Löschen) holt „Rückgängig“ die ganze Aufteilung zurück. Seit ledger-cmd1j ohne
-/// POST nach YNAB (ADR 0119); ein alter offener Ersatz sperrt nicht mehr.
+/// einer Übertragszeile (ohne eigenes Löschen) holt „Rückgängig“ die ganze Aufteilung zurück. Eine Bewertung kommt nicht
+/// zurück, wenn das Konto seit dem Löschen neu bewertet ist (`valuationRestoreSupersededText`, ledger-eaab1). Seit
+/// ledger-cmd1j ohne POST nach YNAB (ADR 0119); ein alter offener Ersatz sperrt nicht mehr.
 let restoreDeletedEntry (now: DateTime) (entryId: EntryId) : Async<Result<unit, string>> =
     WriteGuard.exclusive (
         async {
@@ -2145,15 +2166,20 @@ let restoreDeletedEntry (now: DateTime) (entryId: EntryId) : Async<Result<unit, 
                     ->
                     return! restoreTransfer now entry deleted
                 | Some _ ->
-                    do!
-                        Ledger.Persistence.appendAndApply [
-                            { EntryId = entryId
-                              OccurredAt = now
-                              Actor = UserInBb
-                              Body =
-                                EntryRestoredInBb { OldYnabTransactionId = None; NewYnabTransactionId = None; NewImportId = None } }
-                        ]
-                    return Ok ()
+                    let isValuation =
+                        events |> List.exists (fun e -> match e.Body with ValuationRecorded _ -> true | _ -> false)
+                    let! superseded = if isValuation then revaluedSinceDeletion entry else async.Return false
+                    if superseded then return Error valuationRestoreSupersededText
+                    else
+                        do!
+                            Ledger.Persistence.appendAndApply [
+                                { EntryId = entryId
+                                  OccurredAt = now
+                                  Actor = UserInBb
+                                  Body =
+                                    EntryRestoredInBb { OldYnabTransactionId = None; NewYnabTransactionId = None; NewImportId = None } }
+                            ]
+                        return Ok ()
         }
     )
 
@@ -2660,24 +2686,6 @@ let setUpDepot (request: Ledger.Depot.DepotSetUpRequest) : Async<Result<Ledger.D
                     return Ok depot
             }
         )
-
-/// Papiere aus dem Depotabruf einordnen, soweit das Depot sie nicht kennt: jedes unbekannte kommt ins Auffangkonto mit
-/// der Marke „neu“, ein bekanntes bleibt, wo es ist. Liefert die neuen Zuordnungen. Der Depotabruf ruft dasselbe über
-/// `recordDepotHoldings` (banking-import-rrvwj); einzeln rufen ihn nur Tests.
-let recordDepotSecurities
-    (depotId: Ledger.Depot.DepotId)
-    (received: Ledger.Depot.ReceivedSecurity list)
-    : Async<Result<Ledger.Depot.SecurityAssignment list, string>> =
-    WriteGuard.exclusive (
-        async {
-            match! Ledger.Persistence.loadDepotState depotId with
-            | None -> return Error Ledger.Depot.depotUnknownText
-            | Some state ->
-                let added = Ledger.Depot.assignUnknownSecurities state received
-                if not added.IsEmpty then do! Ledger.Persistence.insertNewSecurityAssignments depotId added
-                return Ok added
-        }
-    )
 
 /// Die Kategorie der Art `ReadyToAssign` („Zu verteilen“) aus BBs Kategorienliste, oder `None`. Rein.
 let readyToAssignCategoryOf (list: Server.Budgeting.CategoryList.CategoryList) : CategoryRef option =

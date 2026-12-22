@@ -223,7 +223,7 @@ let textTests =
                 "mit Kandidat"
         }
 
-        test "Ohne Kauf-Kandidat endet der Satz mit „Setze den Kauf als Übertrag auf dieses Konto.“, bei Verkauf „weniger“" {
+        test "Ohne Kauf-Kandidat endet der Satz mit „Setze den Kauf als Übertrag auf dieses Konto.“, bei Verkauf „weniger“ und „von diesem Konto“" {
             let t = trade 10m (Some (DateTime(2026, 12, 1))) None
             Expect.equal
                 (unassignedTradeText (fun _ -> None) t)
@@ -231,14 +231,14 @@ let textTests =
                 "ohne Kandidat"
             Expect.equal
                 (unassignedTradeText (fun _ -> None) (trade -2.5m (Some (DateTime(2026, 12, 1))) None))
-                "Welt-ETF Beispiel: 2,5 Stück weniger als bei der Bewertung am 01.12. Setze den Verkauf als Übertrag auf dieses Konto."
+                "Welt-ETF Beispiel: 2,5 Stück weniger als bei der Bewertung am 01.12. Setze den Verkauf als Übertrag von diesem Konto."
                 "Verkauf"
         }
 
         test "Verkauf ohne Basis-Bewertung und Kauf-Kandidat ohne bekannten Kontonamen" {
             Expect.equal
                 (unassignedTradeText (fun _ -> None) (trade -3m None None))
-                "Welt-ETF Beispiel: 3 Stück, noch nicht bewertet. Setze den Verkauf als Übertrag auf dieses Konto, dann bewertet BB den vollen Kurswert."
+                "Welt-ETF Beispiel: 3 Stück, noch nicht bewertet. Setze den Verkauf als Übertrag von diesem Konto, dann bewertet BB den vollen Kurswert."
                 "Verkauf ohne Basis"
             let unknownAccount = trade 10m (Some (DateTime(2026, 12, 1))) (Some { EntryId = candidateEntry; AccountId = Guid.NewGuid() })
             Expect.equal

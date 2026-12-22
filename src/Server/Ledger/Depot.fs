@@ -370,14 +370,14 @@ let private liveValuations (valuations: RecordedValuation list) =
 let baseValuation (valuations: RecordedValuation list) : RecordedValuation option =
     liveValuations valuations |> List.filter (fun v -> v.Payload.Balancing = Full) |> List.tryLast
 
-/// Je ISIN die Stückdifferenz gegenüber der Basis (ohne Basis zählt 0), die nicht durch einen seit der Basis-Bewertung
-/// (Ereignisreihenfolge) gesetzten Übertrag in passender Richtung gedeckt ist: für mehr Stück einer hinein (Betrag über
-/// 0), für weniger einer hinaus (unter 0). Nach ISIN sortiert; leer, wenn alles zugeordnet ist.
-let unassignedQuantityChanges
+/// Was sich seit der Basis-Bewertung geändert hat: je ISIN die Stückdifferenz gegenüber der Basis (ohne Basis zählt 0),
+/// nach ISIN sortiert, und ob seitdem (Ereignisreihenfolge) ein Übertrag hinein (Betrag über 0) und einer hinaus
+/// (unter 0) gesetzt wurde.
+let private changesSinceBase
     (baseline: RecordedValuation option)
     (transfers: AccountTransfer list)
     (current: Map<string, decimal>)
-    : (string * decimal) list =
+    : (string * decimal) list * bool * bool =
     let before = baseline |> Option.map (fun b -> valuationQuantities b.Payload) |> Option.defaultValue Map.empty
     let quantity isin (map: Map<string, decimal>) = map |> Map.tryFind isin |> Option.defaultValue 0m
     let isins = Set.union (before |> Map.keys |> Set.ofSeq) (current |> Map.keys |> Set.ofSeq)
@@ -385,23 +385,45 @@ let unassignedQuantityChanges
         match baseline with
         | Some b -> transfers |> List.filter (fun t -> t.Position > b.Position)
         | None -> transfers
-    let bought = since |> List.exists (fun t -> t.Amount.Amount > 0m)
-    let sold = since |> List.exists (fun t -> t.Amount.Amount < 0m)
-    isins
-    |> Set.toList
-    |> List.map (fun isin -> isin, quantity isin current - quantity isin before)
+    isins |> Set.toList |> List.map (fun isin -> isin, quantity isin current - quantity isin before),
+    since |> List.exists (fun t -> t.Amount.Amount > 0m),
+    since |> List.exists (fun t -> t.Amount.Amount < 0m)
+
+/// Je ISIN die Stückdifferenz gegenüber der Basis, die kein seitdem gesetzter Übertrag in passender Richtung deckt: für
+/// mehr Stück einer hinein, für weniger einer hinaus. Nach ISIN sortiert; leer, wenn alles zugeordnet ist. Der Befund
+/// der Depot-Ansicht (`unassignedTradeGap`, ledger-be7st).
+let unassignedQuantityChanges
+    (baseline: RecordedValuation option)
+    (transfers: AccountTransfer list)
+    (current: Map<string, decimal>)
+    : (string * decimal) list =
+    let differences, bought, sold = changesSinceBase baseline transfers current
+    differences
     |> List.filter (fun (_, difference) -> (difference > 0m && not bought) || (difference < 0m && not sold))
 
-/// **Kauf oder Verkauf nicht zugeordnet** (ADR 0117 Punkt 5): die Stückzahl je ISIN weicht von der Basis ab (ohne Basis
-/// zählt 0), und seit der Basis-Bewertung (Ereignisreihenfolge) wurde kein Übertrag in passender Richtung im Konto
-/// gesetzt: für mehr Stück einer hinein (Betrag über 0), für weniger einer hinaus (unter 0). Die eine Regel für die
-/// Bewertung und den Befund der Depot-Ansicht (`unassignedTradeGap`, ledger-be7st).
+/// Übertrag ohne Stücke im Bestand (ADR 0117 Nachtrag 2026-12-22, ledger-eaab1): seit der Basis gibt es nur Überträge
+/// hinein und keine ISIN hat mehr Stück, oder nur Überträge hinaus und keine hat weniger. Bei Überträgen in beide
+/// Richtungen nie.
+let private transferWithoutQuantityChange
+    (baseline: RecordedValuation option)
+    (transfers: AccountTransfer list)
+    (current: Map<string, decimal>)
+    : bool =
+    match changesSinceBase baseline transfers current with
+    | differences, true, false -> differences |> List.forall (fun (_, difference) -> difference <= 0m)
+    | differences, false, true -> differences |> List.forall (fun (_, difference) -> difference >= 0m)
+    | _ -> false
+
+/// **Kauf oder Verkauf nicht zugeordnet** für die Bewertung (ADR 0117 Punkt 5): Stücke ohne passenden Übertrag
+/// (`unassignedQuantityChanges`) oder ein Übertrag ohne Stücke im Bestand (`transferWithoutQuantityChange`). Die
+/// Depot-Ansicht meldet nur das erste.
 let unassignedTrade
     (baseline: RecordedValuation option)
     (transfers: AccountTransfer list)
     (current: Map<string, decimal>)
     : bool =
     not (List.isEmpty (unassignedQuantityChanges baseline transfers current))
+    || transferWithoutQuantityChange baseline transfers current
 
 /// Der Berliner Kalendermonat eines Zeitpunkts in UTC.
 let private monthOf (zone: TimeZoneInfo) (utc: DateTime) : int * int =
@@ -666,9 +688,9 @@ type UnassignedTradeGap = {
     Baseline: RecordedValuation option
 }
 
-/// Der Befund „Kauf oder Verkauf nicht zugeordnet“ eines Kontos (dieselbe Regel wie die Bewertung,
-/// `unassignedQuantityChanges` über die gezählten Positionen): nur im Budget-Konto, außerhalb nie (ADR 0117 Nachtrag
-/// 2026-12-20 Punkt 5). Bei mehreren Papieren das erste nach ISIN.
+/// Der Befund „Kauf oder Verkauf nicht zugeordnet“ eines Kontos: Stücke ohne passenden Übertrag
+/// (`unassignedQuantityChanges` über die gezählten Positionen), ohne den Fall „Übertrag ohne Stücke“ der Bewertung. Nur
+/// im Budget-Konto, außerhalb nie (ADR 0117 Nachtrag 2026-12-20 Punkt 5). Bei mehreren Papieren das erste nach ISIN.
 let unassignedTradeGap
     (account: LedgerAccount)
     (valuations: RecordedValuation list)
