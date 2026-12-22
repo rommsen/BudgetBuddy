@@ -33,7 +33,7 @@ let private entryOf (removal: EntryRemovalView option) : LedgerEntryView =
       IsTransfer = false
       TransferAccountId = None
       AmountLockReason = None
-      SplitLocks = None
+      SplitLockReason = None
       ExternalLinks = []
       PossibleDuplicate = None
       CategoryFromOrderId = false; ReplacedCounterpartDate = None }

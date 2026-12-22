@@ -35,7 +35,7 @@ let private entryOn (n: int) (date: DateTime) (amount: decimal) : LedgerEntryVie
     IsTransfer = false
     TransferAccountId = None
     AmountLockReason = None
-    SplitLocks = None
+    SplitLockReason = None
     ExternalLinks = []
     PossibleDuplicate = None; CategoryFromOrderId = false; ReplacedCounterpartDate = None
 }

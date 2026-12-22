@@ -169,8 +169,7 @@ module ReadModel =
             // Ohne Partner: die Gegenbuchung eines Übertrags ergänzt `withAmountLock` (ledger-t4rk8). Eine Bewertung
             // ist immer gesperrt (ledger-nwd34).
             AmountLockReason = Ledger.CommandHandlers.amountLockReasonFor (origin = ValuedFromDepot) entry None
-            // Ohne Verknüpfungen: die Fremd-`import_id` ergänzt `withImportIdLock` (ledger-pafkp).
-            SplitLocks = Ledger.CommandHandlers.splitLocksOf None entry
+            SplitLockReason = Ledger.CommandHandlers.splitNotChangeableReason entry
             ExternalLinks = Server.RulesEngine.detectSpecialLinksFromText entry.Payee (entry.Memo |> Option.defaultValue "")
             PossibleDuplicate = entry.PossibleDuplicate |> Option.map possibleDuplicateViewOf
             CategoryFromOrderId = false
@@ -187,12 +186,6 @@ module ReadModel =
     /// `loadOpenCounterpartTakeovers`.
     let withReplacedCounterpart (takeovers: Map<EntryId, DateTime>) (view: LedgerEntryView) : LedgerEntryView =
         { view with ReplacedCounterpartDate = Map.tryFind (EntryId view.Id) takeovers }
-
-    /// Setzt die Sperren neu, sobald die `import_id` der Buchung bekannt ist (ledger-pafkp):
-    /// eine aufgeteilte Buchung mit einer `import_id` ohne Präfix `BB:` lässt sich nicht
-    /// ändern oder aufheben.
-    let withImportIdLock (entry: Entry) (importId: string option) (view: LedgerEntryView) : LedgerEntryView =
-        { view with SplitLocks = Ledger.CommandHandlers.splitLocksOf importId entry }
 
     /// Setzt den Sperrgrund des Betrags mit der Gegenbuchung eines Übertrags (ledger-t4rk8).
     /// `partners` sind die Partner der Seite (`loadTransferPartners`), nach Buchungs-Id.
@@ -652,14 +645,6 @@ let getLedgerAccounts () : Async<LedgerAccountsView> =
         }
     }
 
-/// Die Ids der Buchungen, deren `import_id` der Lesepfad braucht: alle (die Fremd-`import_id`
-/// sperrt Ändern und Aufheben einer Aufteilung, auch einer, die erst entstehen soll).
-let private splitEntryIds (entries: Entry list) : EntryId list =
-    entries |> List.map (fun e -> e.Id)
-
-let private currentImportIdOf (links: Map<Guid, EntryLink list>) (id: Guid) : string option =
-    links |> Map.tryFind id |> Option.bind Ledger.CommandHandlers.currentImportId
-
 /// Die Gegenbuchungen der Überträge einer Seite (ledger-t4rk8), mit einer Abfrage
 /// (`loadEntries`) statt einer je Zeile. Für den Sperrgrund des Betrags (`ReadModel.withAmountLock`).
 let loadTransferPartners (entries: Entry list) : Async<Map<EntryId, Entry>> =
@@ -675,7 +660,6 @@ let getLedgerEntry (entryGuid: Guid) : Async<LedgerEntryView option> =
             let! origins = Ledger.Persistence.loadEntryOrigins ()
             let! categoryGroups = Ledger.Persistence.loadCategoryGroups ()
             let! categoryNames = Ledger.Persistence.loadCategoryNames ()
-            let! importLinks = Ledger.Persistence.importIdLinksForEntries [ entry.Id ]
             let! orderIdCategorized = Ledger.Persistence.loadOrderIdCategorizedEntries [ entry.Id ]
             let! partners = loadTransferPartners [ entry ]
             let! takeovers = Ledger.Persistence.loadOpenCounterpartTakeovers ()
@@ -683,7 +667,6 @@ let getLedgerEntry (entryGuid: Guid) : Async<LedgerEntryView option> =
                 origins |> Map.tryFind entryGuid |> Option.map ReadModel.originOf |> Option.defaultValue MirroredFromYnab
             return
                 ReadModel.toEntryView categoryNames categoryGroups origin entry
-                |> ReadModel.withImportIdLock entry (currentImportIdOf importLinks entryGuid)
                 |> ReadModel.withOrderIdCategory orderIdCategorized
                 |> ReadModel.withAmountLock partners entry
                 |> ReadModel.withReplacedCounterpart takeovers
@@ -698,8 +681,7 @@ let getReviewQueue () : Async<LedgerEntryView list> =
         let! origins = Ledger.Persistence.loadEntryOrigins ()
         let! categoryGroups = Ledger.Persistence.loadCategoryGroups ()
         let! categoryNames = Ledger.Persistence.loadCategoryNames ()
-        let! importLinks = Ledger.Persistence.importIdLinksForEntries (splitEntryIds entries)
-        let! orderIdCategorized = Ledger.Persistence.loadOrderIdCategorizedEntries (splitEntryIds entries)
+        let! orderIdCategorized = Ledger.Persistence.loadOrderIdCategorizedEntries (entries |> List.map (fun e -> e.Id))
         let! partners = loadTransferPartners entries
         let! takeovers = Ledger.Persistence.loadOpenCounterpartTakeovers ()
         return
@@ -709,7 +691,6 @@ let getReviewQueue () : Async<LedgerEntryView list> =
                 let origin =
                     origins |> Map.tryFind id |> Option.map ReadModel.originOf |> Option.defaultValue MirroredFromYnab
                 ReadModel.toEntryView categoryNames categoryGroups origin entry
-                |> ReadModel.withImportIdLock entry (currentImportIdOf importLinks id)
                 |> ReadModel.withOrderIdCategory orderIdCategorized
                 |> ReadModel.withAmountLock partners entry
                 |> ReadModel.withReplacedCounterpart takeovers)
@@ -847,8 +828,7 @@ let getLedgerEntriesPage (query: LedgerEntryPageQuery) : Async<LedgerEntryPage> 
         let! categoryGroups = Ledger.Persistence.loadCategoryGroups ()
         let! categoryNames = Ledger.Persistence.loadCategoryNames ()
 
-        let! importLinks = Ledger.Persistence.importIdLinksForEntries (splitEntryIds pageEntries)
-        let! orderIdCategorized = Ledger.Persistence.loadOrderIdCategorizedEntries (splitEntryIds pageEntries)
+        let! orderIdCategorized = Ledger.Persistence.loadOrderIdCategorizedEntries (pageEntries |> List.map (fun e -> e.Id))
         let! partners = loadTransferPartners pageEntries
         let! takeovers = Ledger.Persistence.loadOpenCounterpartTakeovers ()
 
@@ -859,7 +839,6 @@ let getLedgerEntriesPage (query: LedgerEntryPageQuery) : Async<LedgerEntryPage> 
                 let origin =
                     origins |> Map.tryFind id |> Option.map ReadModel.originOf |> Option.defaultValue MirroredFromYnab
                 ReadModel.toEntryView categoryNames categoryGroups origin entry
-                |> ReadModel.withImportIdLock entry (currentImportIdOf importLinks id)
                 |> ReadModel.withOrderIdCategory orderIdCategorized
                 |> ReadModel.withAmountLock partners entry
                 |> ReadModel.withReplacedCounterpart takeovers)

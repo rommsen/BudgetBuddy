@@ -200,7 +200,7 @@ let private entryOn (accountId: Guid) : LedgerEntryView =
     { Id = Guid.NewGuid(); AccountId = accountId; Date = DateTime(2026, 12, 21); Amount = eur -12.50m; Payee = Some "Bewertung"
       Memo = None; CategoryName = None; CategoryId = None; CategoryGroupName = None; Reconciled = false
       SplitCategoryGroupNames = Map.empty; Splits = []; Origin = ValuedFromDepot; Removal = None; NeedsReview = false
-      Flag = NoFlag; IsTransfer = false; TransferAccountId = None; AmountLockReason = None; SplitLocks = None
+      Flag = NoFlag; IsTransfer = false; TransferAccountId = None; AmountLockReason = None; SplitLockReason = None
       ExternalLinks = []; PossibleDuplicate = None; CategoryFromOrderId = false; ReplacedCounterpartDate = None }
 
 let private shown (filter: AccountFilter) : Model =

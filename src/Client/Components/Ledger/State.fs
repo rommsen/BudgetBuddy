@@ -4110,7 +4110,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         match findEntry model entryId with
         | Some entry when model.DetailFor |> Option.exists (fun d -> d.Id = entryId)
                           && entry.Removal.IsNone
-                          && (SplitEditor.lockReasonFor entry).IsNone
+                          && entry.SplitLockReason.IsNone
                           && not (entryOutsideBudget (accountOnBudget model.Accounts) entry)
                           && not (rowBusy CategoryLock model entryId) ->
             let loadTargets = loadTransferTargets model
@@ -4552,11 +4552,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         match outcome.Change, entryBefore with
         | CategoryChanged, Some entry ->
             let text = SplitEditor.savedToastText lines
-            let undo =
-                if SplitEditor.undoAvailable entry.SplitLocks lines then
-                    Some (UndoSplit (entryId, SplitEditor.undoLines (SplitEditor.startState entry).Before entry.Amount))
-                else
-                    None
+            let undo = UndoSplit (entryId, SplitEditor.undoLines (SplitEditor.startState entry).Before entry.Amount)
             reportSplitNote route (splitSavedNote entryId text unsplit entry.Payee undo) (model', cmd)
         | CategoryChanged, None
         | CategoryUnchanged, _ -> model', cmd, NoOp

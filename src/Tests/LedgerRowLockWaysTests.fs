@@ -42,7 +42,7 @@ let private entryOf (n: int) : LedgerEntryView =
       IsTransfer = false
       TransferAccountId = None
       AmountLockReason = None
-      SplitLocks = None
+      SplitLockReason = None
       ExternalLinks = []
       PossibleDuplicate = None
       CategoryFromOrderId = false; ReplacedCounterpartDate = None }

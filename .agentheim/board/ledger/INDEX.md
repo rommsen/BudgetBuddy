@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 4
 - **Todo:** 0
-- **Doing:** 3
-- **Done:** 220
+- **Doing:** 2
+- **Done:** 221
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,13 +22,13 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **ledger-p507t** — "Aufteilung: 1 Cent Abweichung lässt sich speichern, alte Aufteilungen mit YNAB-Kennung sind gesperrt" (bug) — `doing/ledger-p507t-aufteilung-cent-und-alte-sperre.md`
 - **ledger-h5d5q** — "„Neue Buchung“: ungültiges Datum und doppeltes Absenden kommen still durch, Bob bucht auf gesperrte Konten" (bug) — `doing/ledger-h5d5q-buchung-anlegen-und-aufteilen-falsches-kommt-durch.md`
 - **ledger-etfe2** — "Nach einer Änderung zeigt BB alte Stände: Kontostände, Listen und Übersicht laden nicht überall nach" (bug) — `doing/ledger-etfe2-nach-einer-aenderung-zeigt-bb-alte-staende.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **ledger-p507t** — "Aufteilung: 1 Cent Abweichung lässt sich speichern, alte Aufteilungen mit YNAB-Kennung sind gesperrt" (bug) — `done/ledger-p507t-aufteilung-cent-und-alte-sperre.md`
 - **ledger-t7ghn** — "Kassenbuch: Reste von YNAB und Code, den nur Tests rufen, streichen" (refactor) — `done/ledger-t7ghn-reste-von-ynab-und-code-nur-fuer-tests.md`
 - **ledger-eaab1** — "Depotbewertung bucht in Randfällen falsche Beträge" (bug) — `done/ledger-eaab1-depotbewertung-bucht-falsche-betraege.md`
 - **ledger-agmkp** — "Budget lädt schneller: Monatsaktivität je Kategorie in einem Durchgang statt je Kategorie über alle Buchungen" (refactor) — `done/ledger-agmkp-monatsaktivitaet-in-einem-durchgang.md`

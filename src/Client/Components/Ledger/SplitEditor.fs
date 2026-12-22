@@ -194,13 +194,6 @@ let undoLines (before: SplitBefore) (total: Money) : TransactionSplit list =
         [ { Target = ToCategory (choice.CategoryId, choice.CategoryName); Amount = total; Memo = None } ]
     | WasPlain None -> [ { Target = Uncategorized; Amount = total; Memo = None } ]
 
-/// Bietet der Toast "Rückgängig" an? Entsteht eine Aufteilung (zwei oder mehr Zeilen), ist der
-/// Rückweg ein Ersatz in YNAB (DELETE und POST). Der ist bei einer fremden `import_id` gesperrt
-/// (ADR 0058 Punkt 2); dann fehlt der Knopf, statt in einen Fehler zu laufen.
-let undoAvailable (lockBefore: SplitLocks option) (savedLines: TransactionSplit list) : bool =
-    let changeBlocked = lockBefore |> Option.exists (fun l -> l.CannotChangeReason.IsSome)
-    isUnsplitResult savedLines || not changeBlocked
-
 /// Der Entwurf zu einer Buchung: eine aufgeteilte Buchung mit ihren Zeilen, eine unaufgeteilte
 /// mit der bisherigen Kategorie in der ersten und einer leeren zweiten Zeile.
 let startState (entry: LedgerEntryView) : SplitEditorState =
@@ -248,15 +241,6 @@ let targetLabel (line: SplitDraftLine) : string =
     | Some (ToTransfer (_, name)) -> $"→ {name}"
     | Some Uncategorized -> "Ohne Kategorie"
     | None -> "Kategorie oder Konto wählen"
-
-
-/// Der Grund, aus dem "Aufteilen" (unaufgeteilte Buchung) bzw. "Ändern" (aufgeteilte) gesperrt
-/// ist, aus den Sperren der Buchung (`LedgerEntryView.SplitLocks`); `None`, wenn der Knopf wirkt.
-/// Auch der Pfeil an der Kategorie einer Split-Buchung folgt dem.
-let lockReasonFor (entry: LedgerEntryView) : string option =
-    match entry.SplitLocks with
-    | None -> None
-    | Some locks -> if List.isEmpty entry.Splits then locks.CannotSplitReason else locks.CannotChangeReason
 
 /// Die Beschriftung des festen Knopfs im Detail-Feld Split.
 let splitActionLabel (entry: LedgerEntryView) : string =

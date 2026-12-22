@@ -1573,7 +1573,7 @@ let classifySplitLines (total: Money) (lines: TransactionSplit list) : Result<Sp
     match lines with
     | [] -> Error "Es fehlen die Zeilen des Splits"
     | [ single ] ->
-        if single.Amount.Currency <> total.Currency || abs (single.Amount.Amount - total.Amount) > 0.01m then
+        if single.Amount.Currency <> total.Currency || single.Amount.Amount <> total.Amount then
             Error "Eine einzelne Zeile muss den ganzen Buchungsbetrag tragen"
         else
             match single.Target with
@@ -1620,7 +1620,8 @@ let private resolveSplitNames
         | None -> Ok (None, resolved |> List.choose (function Ok l -> Some l | Error _ -> None))
 
 /// Warum eine Buchung nicht aufgeteilt oder in ihrem Split geändert werden kann (ADR 0058,
-/// Punkt 6 und 7), oder `None`. Rein.
+/// Punkt 6 und 7), oder `None`. Der Befehl und der Lesepfad (`LedgerEntryView.SplitLockReason`) fragen dieselbe Regel.
+/// Rein.
 let splitNotChangeableReason (entry: Entry) : string option =
     match entry.Removal with
     | Some removal -> Some (removedRefusal removal)
@@ -1631,35 +1632,6 @@ let splitNotChangeableReason (entry: Entry) : string option =
          && (entry.TransferAccountId.IsSome || entry.TransferEntryId.IsSome) then
         Some "Ein Übertrag zwischen Budget-Konten lässt sich nicht aufteilen"
     else None
-
-/// Der Sperrsatz für eine Split-Buchung mit einer `import_id` aus YNAB (ADR 0058, Punkt 2): sie lässt sich nur aufteilen,
-/// nicht ändern oder aufheben.
-let foreignImportIdChangeReason =
-    "Eine Split-Buchung mit einer import_id aus YNAB lässt sich nur aufteilen, nicht ändern oder aufheben"
-
-/// Hat die Buchung eine `import_id`, die nicht von BB stammt (`isBbOwnImportId`)? Rein.
-let private hasForeignImportId (importId: string option) : bool =
-    match importId with
-    | Some id -> not (isBbOwnImportId id)
-    | None -> false
-
-/// Die Sperren des Split-Schreibwegs für den Lesepfad (ledger-pafkp), nach denselben Regeln wie `setEntrySplits`: lokale
-/// Sperren aus `splitNotChangeableReason` und eine Fremd-`import_id` (sperrt nur Ändern und Aufheben; bei einer
-/// unaufgeteilten Buchung heißt das: eine Aufteilung ließe sich danach nicht mehr zurücknehmen, der Client lässt
-/// "Rückgängig" dann weg). `importId` kommt von außen (Verknüpfungen), die Funktion bleibt rein. `None`, wenn nichts
-/// gesperrt ist. Ein alter offener Ersatz zählt seit ledger-cmd1j nicht mehr (ADR 0119).
-let splitLocksOf (importId: string option) (entry: Entry) : SplitLocks option =
-    let cannotSplit = splitNotChangeableReason entry
-
-    let cannotChange =
-        match cannotSplit with
-        | Some reason -> Some reason
-        | None -> if hasForeignImportId importId then Some foreignImportIdChangeReason else None
-
-    if cannotSplit.IsNone && cannotChange.IsNone then
-        None
-    else
-        Some { CannotSplitReason = cannotSplit; CannotChangeReason = cannotChange }
 
 // ============================================
 // Betrag ändern: Sperren (ADR 0092, ledger-m7mye)
@@ -1799,10 +1771,8 @@ let private planSplitCounterparts
 /// Vorzeichen (ADR 0092 Punkt 3), dann gelten zusätzlich die Betrags-Sperren, die Zeilen werden gegen den neuen Betrag
 /// geprüft, und vor `EntryRecategorized` steht `EntryAmountChangedInBb`. Die Gegenbuchungen der Übertragszeilen führt BB
 /// selbst (ledger-s2f8v, `planSplitCounterparts`): ihre Ereignisse stehen im selben Anhängen hinter `EntryRecategorized`,
-/// das die neue Zuordnung trägt (`SplitTransferCounterparts = Some`). Eine aufgeteilte Buchung mit Fremd-`import_id`
-/// lässt sich nicht ändern oder aufheben (`foreignImportIdChangeReason`). Seit ledger-cmd1j ohne Push (ADR 0119):
-/// ein alter offener Ersatz oder Fehlschlag sperrt nicht mehr. Unter der
-/// Schreib-Sperre. Eine Zeile mit Kategorie auf einem Konto außerhalb des Budgets lehnt sie ab
+/// das die neue Zuordnung trägt (`SplitTransferCounterparts = Some`). Seit ledger-cmd1j ohne Push (ADR 0119): ein
+/// alter offener Ersatz oder Fehlschlag sperrt nicht mehr. Unter der Schreib-Sperre. Eine Zeile mit Kategorie auf einem Konto außerhalb des Budgets lehnt sie ab
 /// (`categoryAccountNotBudgetText`, ledger-hhgab).
 let private changeSplits
     (now: DateTime)
@@ -1851,7 +1821,6 @@ let private changeSplits
                         match resolveSplitNames names request with
                         | Error reason -> return Error reason
                         | Ok (newCategory, newSplits) ->
-                            let! links = Ledger.Persistence.linksForEntry entryId
                             let previous = entry.Category |> Option.map (categoryChoiceOf names)
                             let outcome change =
                                 { Previous = previous
@@ -1865,8 +1834,6 @@ let private changeSplits
 
                             if not categorizationChanged && not amountChanged then
                                 return Ok (outcome CategoryUnchanged)
-                            elif not (List.isEmpty entry.Splits) && hasForeignImportId (currentImportId links) then
-                                return Error foreignImportIdChangeReason
                             else
                                 // Der Betrag zuerst: `EntryRecategorized` prüft die Zeilen gegen den Betrag der Buchung
                                 // (`requireCategoryXorSplits`).

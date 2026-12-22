@@ -354,20 +354,6 @@ let splitCommandTests =
             let reconciledId = seed { observedPayload (freshYnabId ()) (Some (freshImportId ())) with Cleared = Reconciled }
             expectRejected reconciledId twoLines "abgeglichene Buchung"
 
-        testCase "Sperre: Ändern und Aufheben einer Split-Buchung mit import_id YNAB:" <| fun () ->
-            let ynabId = freshYnabId ()
-            let entryId =
-                seed { observedPayload ynabId (Some "YNAB:-12000:2026-10-01:1") with Splits = twoLines }
-            expectRejected entryId [ line catA -4.00m; line catC -8.00m ] "Ändern mit fremder import_id"
-            expectRejected entryId [ line catA -12.00m ] "Aufheben mit fremder import_id"
-
-        testCase "Aufteilen einer unaufgeteilten Buchung mit import_id YNAB: ist erlaubt" <| fun () ->
-            let ynabId = freshYnabId ()
-            let entryId = seed (observedPayload ynabId (Some "YNAB:-12000:2026-10-01:2"))
-            let outcome = setSplits entryId twoLines |> unwrap
-            Expect.equal outcome.Change CategoryChanged "geändert"
-            Expect.equal (entryOf entryId).Splits twoLines "Zeilen in BB"
-
         // ledger-jebte: eine ING-Buchung trägt den BB-eigenen Schlüssel `ING:` (ADR 0102 Punkt 4). Mit dem festen
         // Präfix `BB:` galt er als fremd, Ändern und Aufheben einer aufgeteilten ING-Buchung waren gesperrt.
         testCase "Ändern einer aufgeteilten ING-Buchung ist nicht gesperrt" <| fun () ->
@@ -591,11 +577,71 @@ let splitWithoutYnabTests =
                 |> Async.RunSynchronously
             Expect.equal result (Error sentence) "mit Betrag: abgelehnt mit dem Satz"
 
-        testCase "es bleiben gesperrt: abgeglichen, fremde import_id" <| fun () ->
+        testCase "es bleibt gesperrt: abgeglichen" <| fun () ->
             let reconciled = seed { observedPayload (freshYnabId ()) (Some (freshImportId ())) with Cleared = Reconciled }
             expectRejectedWithoutTarget reconciled twoLines "Abgeglichene Buchungen lassen sich nicht aufteilen" "abgeglichen"
-            let foreign = seed { observedPayload (freshYnabId ()) (Some $"YNAB:-12000:2026-10-01:{Guid.NewGuid():N}") with Splits = twoLines }
-            expectRejectedWithoutTarget foreign [ line catA -4.00m; line catC -8.00m ] foreignImportIdChangeReason "fremde import_id"
+
+        // Bug ledger-p507t: eine Aufteilung mit einer import_id aus YNAB war gesperrt, obwohl BB seit ADR 0119 nicht mehr
+        // nach YNAB schreibt. Rückgängig nach dem Aufteilen ist derselbe Befehl mit einer Zeile.
+        testCase "eine Buchung mit import_id aus YNAB lässt sich aufteilen, ändern und aufheben" <| fun () ->
+            let foreignImportId () = Some $"YNAB:-12000:2026-10-01:{Guid.NewGuid():N}"
+            let split = seed { observedPayload (freshYnabId ()) (foreignImportId ()) with Splits = twoLines }
+            expectWrittenOnlyInBb split [ line catA -4.00m; line catC -8.00m ] "ändern"
+            expectWrittenOnlyInBb split [ line catB -12.00m ] "aufheben"
+            Expect.equal (entryOf split).Category (Some catB) "Kategorie nach dem Aufheben"
+            let plain = seed (observedPayload (freshYnabId ()) (foreignImportId ()))
+            expectWrittenOnlyInBb plain twoLines "aufteilen"
+            expectWrittenOnlyInBb plain [ { Target = Uncategorized; Amount = eur -12.00m; Memo = None } ] "Rückgängig nach dem Aufteilen"
+            Expect.isEmpty (entryOf plain).Splits "wieder unaufgeteilt"
+
+        // Bug ledger-p507t: 1 Cent Abweichung ging durch, danach passten Kontostand und Kategorien nicht zusammen.
+        testCase "1 Cent Abweichung wird beim Speichern abgelehnt, die genaue Summe geht" <| fun () ->
+            let hundred () = seed { observedPayload (freshYnabId ()) (Some (freshImportId ())) with Amount = eur -100.00m }
+            let entryId = hundred ()
+            expectRejectedWithoutTarget
+                entryId [ line catA -60.00m; line catB -39.99m ]
+                "Die Summe der Zeilen (-99.99) weicht vom Betrag (-100.00) ab" "1 Cent zu wenig"
+            expectRejected entryId [ line catA -60.00m; line catB -40.01m ] "1 Cent zu viel"
+            expectRejectedWithoutTarget
+                entryId [ line catA -99.99m ] "Eine einzelne Zeile muss den ganzen Buchungsbetrag tragen" "einzelne Zeile"
+            expectWrittenOnlyInBb entryId [ line catA -60.00m; line catB -40.00m ] "genaue Summe"
+
+        testCase "Betrag und Aufteilung zusammen: 1 Cent Abweichung vom neuen Betrag wird abgelehnt" <| fun () ->
+            let entryId, _, _ = seedSplit ()
+            let before = eventTypesOf entryId
+            for lines, what in
+                [ [ line catA -60.00m; line catB -39.99m ], "zwei Zeilen"
+                  [ line catA -99.99m ], "einzelne Zeile" ] do
+                Expect.isError (setEntrySplitsWithAmount at entryId lines -100.00m |> Async.RunSynchronously) what
+            Expect.equal (eventTypesOf entryId) before "kein Ereignis"
+            setEntrySplitsWithAmount at entryId [ line catA -60.00m; line catB -40.00m ] -100.00m
+            |> Async.RunSynchronously
+            |> unwrap
+            |> ignore
+            Expect.equal (entryOf entryId).Amount (eur -100.00m) "die genaue Summe geht"
+
+        // Bis ledger-p507t ließ BB 1 Cent Abweichung zu: ein solches Ereignis im Log bleibt anwendbar und ladbar.
+        testCase "ein gespeichertes Ereignis mit 1 Cent Abweichung lässt sich anwenden, laden und berichtigen" <| fun () ->
+            let entryId, _, _ = seedPlain ()
+            let stored = [ line catA -5.00m; line catB -6.99m ]
+            appendAndApply [
+                eventOn entryId UserInBb (
+                    EntryRecategorized {
+                        OldCategory = None
+                        NewCategory = None
+                        OldSplits = []
+                        NewSplits = stored
+                        OldPayee = Some "Rewe"
+                        NewPayee = Some "Rewe"
+                        SplitTransferCounterparts = None
+                    }
+                )
+            ]
+            |> Async.RunSynchronously
+            Expect.equal (entryOf entryId).Splits stored "geladen"
+            let replayed = replayAll () |> Async.RunSynchronously |> List.find (fun e -> e.Id = entryId)
+            Expect.equal replayed.Splits stored "aus dem Log neu aufgebaut"
+            expectWrittenOnlyInBb entryId twoLines "mit genauer Summe geändert"
     ]
 
 // ============================================

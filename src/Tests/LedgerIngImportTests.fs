@@ -78,15 +78,6 @@ let pureTests =
                 [ ImportIdSystem, key; IngSystem, key ]
                 "ohne importid fände knownImports die Buchung nicht"
 
-        // Der Erzeuger (`IngImportKey`, kompiliert nach dem Kassenbuch) und die Prüfung (`isBbOwnImportId`) teilen
-        // den Präfix nur über `IngImportIdPrefix`. Ein abweichender Präfix ließe ING-Buchungen als fremd gelten,
-        // die Split-Sperre griffe und der Ersatz-Schreibweg wäre zu.
-        testCase "ein echt erzeugter ING-Schlüssel ist BB-eigen" <| fun () ->
-            let key = Server.Ing.IngImportKey.keyOfNumberedLine "v1|2026-11-19|-23.45|EUR|Beispielmarkt|1"
-            Expect.isTrue (isBbOwnImportId key) $"{key} ist BB-eigen"
-            Expect.equal Server.Ing.IngImportKey.KeyPrefix IngImportIdPrefix "Erzeuger und Prüfung mit demselben Präfix"
-            Expect.isFalse (isBbOwnImportId "YNAB:-23450:2026-11-19:1") "eine YNAB-import_id bleibt fremd"
-
         testCase "die Verknüpfung ing liest sich aus ihrer gespeicherten Form zurück" <| fun () ->
             Expect.equal (linkSystemToString IngSystem) "ing" "gespeicherte Form"
             Expect.equal (linkSystemFromString "ing") (Ok IngSystem) "Rückweg"

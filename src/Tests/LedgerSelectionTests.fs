@@ -33,7 +33,7 @@ let entryOf (n: int) (amount: decimal) (needsReview: bool) (deleted: bool) : Led
     IsTransfer = false
     TransferAccountId = None
     AmountLockReason = None
-    SplitLocks = None
+    SplitLockReason = None
     ExternalLinks = []
     PossibleDuplicate = None; CategoryFromOrderId = false; ReplacedCounterpartDate = None
 }

@@ -305,9 +305,7 @@ type LedgerApi = {
     /// line or an uncategorized line for the full amount) removes the split, the booking then
     /// carries that category. Error without event when the list is empty, a single transfer line,
     /// the sum differs from the booking amount, a category is unknown, the booking is deleted,
-    /// reconciled or a transfer between budget accounts, or an already split booking whose
-    /// import_id is not BB-own (`isBbOwnImportId`; changing and removing it is blocked,
-    /// splitting it is allowed). Same outcome type as setEntryCategory.
+    /// reconciled or a transfer between budget accounts. Same outcome type as setEntryCategory.
     setEntrySplits: Guid -> TransactionSplit list -> Async<Result<CategoryChangeOutcome, string>>
 
     /// Die Kontenwahl (ledger-a7k4t, ADR 0111 Punkt 11): die offenen gespiegelten Konten aus

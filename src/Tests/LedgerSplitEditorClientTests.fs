@@ -2,7 +2,7 @@ module LedgerSplitEditorClientTests
 
 // ledger-pafkp: Split-Editor im Kassenbuch-Detail, Client-Seite (ADR 0058, ADR 0006).
 // Gruppen: die reinen Rechen- und Prüffunktionen des Entwurfs, die Sperren aus
-// `LedgerEntryView.SplitLocks`, der Reducer ohne Proxy (`Start...` rein, `Run...` unrein, ADR 0020)
+// `LedgerEntryView.SplitLockReason`, der Reducer ohne Proxy (`Start...` rein, `Run...` unrein, ADR 0020)
 // und die Verdrahtung der Ansicht. Feliz-Elemente lassen sich unter .NET nicht inspizieren; die
 // Ansicht prüfen reine Funktionen und Quelltext-Zusicherungen, die gerenderten Elemente das
 // Playwright-Skript `scripts/ledger-split-editor.test.mjs`.
@@ -26,8 +26,6 @@ let private category (n: int) (group: string) (name: string) : YnabCategory =
 let private categories =
     [ category 1 "Alltag" "Haushalt"; category 2 "Wohnen" "Möbel"; category 3 "Alltag" "Lebensmittel" ]
 
-let private unlocked : SplitLocks option = None
-
 let private entryOf (n: int) : LedgerEntryView =
     { Id = Guid.Parse $"0195f6a1-0000-7000-8000-{n:D12}"
       AccountId = Guid.Parse "0195f6a2-0000-7000-8000-000000000001"
@@ -48,7 +46,7 @@ let private entryOf (n: int) : LedgerEntryView =
       IsTransfer = false
       TransferAccountId = None
       AmountLockReason = None
-      SplitLocks = unlocked
+      SplitLockReason = None
       ExternalLinks = []
       PossibleDuplicate = None; CategoryFromOrderId = false; ReplacedCounterpartDate = None }
 
@@ -67,9 +65,6 @@ let private splitEntry (n: int) : LedgerEntryView =
         CategoryGroupName = None
         Splits = [ moebel; haushalt ]
         SplitCategoryGroupNames = Map.ofList [ catGuid 2, "Wohnen"; catGuid 1, "Alltag" ] }
-
-let private locks (split: string option) (change: string option) : SplitLocks option =
-    Some { CannotSplitReason = split; CannotChangeReason = change }
 
 let private modelWith (rows: LedgerEntryView list) : Model =
     let model, _ = Components.Ledger.State.init ()
@@ -179,6 +174,17 @@ let arithmeticTests =
             let junk = stateOf -81.90m [ lineWith toMoebel "23,40"; lineWith toHaushalt "abc" ]
             Expect.isFalse (canSave junk) "unlesbarer Betrag"
 
+        // Bug ledger-p507t: bei 1 Cent Rest war „Speichern“ frei.
+        testCase "bei 1 Cent Rest bleibt Speichern gesperrt und der Rest steht da, auch mit neuem Betrag" <| fun () ->
+            let lines second = [ lineWith toMoebel "60,00"; lineWith toHaushalt second ]
+            let withAmount second = { startStateWithAmount (splitEntry 1) (eur -100m) with Lines = lines second }
+            for name, state in [ "Aufteilung", (fun second -> stateOf -100m (lines second)); "Betrag und Aufteilung", withAmount ] do
+                Expect.isFalse (canSave (state "39,99")) $"{name}: 1 Cent offen"
+                Expect.equal (Components.Ledger.View.splitSummaryProps (state "39,99")).RestText "0,01 €" $"{name}: Rest"
+                Expect.isFalse (canSave (state "40,01")) $"{name}: 1 Cent zu viel"
+                Expect.isTrue (canSave (state "40,00")) $"{name}: genaue Summe"
+            Expect.isFalse (canSave (stateOf -100m [ lineWith toHaushalt "99,99" ])) "einzelne Zeile"
+
         testCase "die Zeilen gehen mit dem Vorzeichen des Gesamtbetrags an setEntrySplits" <| fun () ->
             let state = fillRest 1 (stateOf -81.90m [ { lineWith toMoebel "23,40" with Memo = " Lampe " }; lineWith toHaushalt "" ])
             match requestLines state with
@@ -234,13 +240,6 @@ let arithmeticTests =
                 [ { Target = Uncategorized; Amount = total; Memo = None } ]
                 "Uncategorized ohne Kategorie"
             Expect.equal (undoLines (WasSplit [ moebel; haushalt ]) total) [ moebel; haushalt ] "die alten Zeilen"
-
-        testCase "Rückgängig fehlt, wenn der Rückweg gesperrt wäre (fremde import_id)" <| fun () ->
-            let foreign = locks None (Some "Eine Split-Buchung mit einer import_id aus YNAB lässt sich nur aufteilen, nicht ändern oder aufheben")
-            Expect.isFalse (undoAvailable foreign [ moebel; haushalt ]) "Aufteilen: der Rückweg wäre ein Ersatz"
-            Expect.isTrue (undoAvailable foreign [ haushalt ]) "Aufheben: der Rückweg ist ein Aufteilen"
-            Expect.isTrue (undoAvailable None [ moebel; haushalt ]) "ohne Sperre"
-            Expect.isTrue (undoAvailable (locks None None) [ moebel; haushalt ]) "Sperren ohne Änderungs-Sperre"
 
         testCase "startState: unaufgeteilt mit der Kategorie in Zeile 1, aufgeteilt mit den Zeilen" <| fun () ->
             let plain = startState (entryOf 1)
@@ -412,25 +411,22 @@ let transferTargetTests =
 let lockTests =
     let reconciled = "Abgeglichene Buchungen lassen sich nicht aufteilen"
     let tracking = "Auf einem Tracking-Konto lassen sich Buchungen nicht aufteilen"
-    let foreign = "Eine Split-Buchung mit einer import_id aus YNAB lässt sich nur aufteilen, nicht ändern oder aufheben"
 
     testList "Split-Editor: Sperren (ledger-pafkp)" [
 
-        testCase "ohne SplitLocks (älterer Server) ist nichts gesperrt" <| fun () ->
-            Expect.isNone (lockReasonFor (entryOf 1)) "unaufgeteilt"
-            Expect.isNone (lockReasonFor (splitEntry 1)) "aufgeteilt"
+        testCase "ohne SplitLockReason (älterer Server) ist nichts gesperrt" <| fun () ->
+            Expect.isNone (splitLockReason (entryOf 1)) "unaufgeteilt"
+            Expect.isNone (splitLockReason (splitEntry 1)) "aufgeteilt"
             Expect.isTrue (Components.Ledger.View.splitActionMsg inBudget (entryOf 1)).IsSome "Aufteilen wirkt"
 
         testCase "abgeglichen, Tracking-Konto und Übertrag sperren Aufteilen, Ändern und den Pfeil, mit Hinweis" <| fun () ->
             for reason in [ reconciled; tracking; "Ein Übertrag zwischen Budget-Konten lässt sich nicht aufteilen" ] do
-                let l = locks (Some reason) (Some reason)
-                let plain = { entryOf 1 with SplitLocks = l }
-                let split = { splitEntry 1 with SplitLocks = l }
-                Expect.equal (lockReasonFor plain) (Some reason) "Aufteilen gesperrt"
-                Expect.equal (lockReasonFor split) (Some reason) "Ändern gesperrt"
+                let plain = { entryOf 1 with SplitLockReason = Some reason }
+                let split = { splitEntry 1 with SplitLockReason = Some reason }
                 Expect.isNone (Components.Ledger.View.splitActionMsg inBudget plain) "Aufteilen ohne Wirkung"
                 Expect.isNone (Components.Ledger.View.splitActionMsg inBudget split) "Ändern ohne Wirkung"
-                Expect.equal (splitLockReason plain) (Some reason) "Hinweistext im Detail"
+                Expect.equal (splitLockReason plain) (Some reason) "Hinweistext im Detail, Aufteilen"
+                Expect.equal (splitLockReason split) (Some reason) "Hinweistext im Detail, Ändern"
                 Expect.equal (categoryLockHint (categoryLockFor split)) (Some reason) "Pfeil mit Tooltip"
                 Expect.isNone (Components.Ledger.View.categoryArrowMsg (modelWith [ split ]) split) "Pfeil inaktiv"
 
@@ -440,15 +436,6 @@ let lockTests =
             Expect.isSome (splitLockReason deleted) "Hinweis"
             let deletedSplit = { splitEntry 1 with Removal = Some RemovedInYnab }
             Expect.isNone (Components.Ledger.View.splitActionMsg inBudget deletedSplit) "aufgeteilt und gelöscht"
-
-        testCase "fremde import_id sperrt nur Ändern, nicht Aufteilen" <| fun () ->
-            let l = locks None (Some foreign)
-            let plain = { entryOf 1 with SplitLocks = l }
-            let split = { splitEntry 1 with SplitLocks = l }
-            Expect.isSome (Components.Ledger.View.splitActionMsg inBudget plain) "Aufteilen bleibt aktiv"
-            Expect.isNone (Components.Ledger.View.splitActionMsg inBudget split) "Ändern inaktiv"
-            Expect.equal (splitLockReason split) (Some foreign) "Hinweistext"
-            Expect.isNone (splitLockReason plain) "kein Hinweis beim Aufteilen"
 
         testCase "der Pfeil an der Kategorie öffnet bei einer Split-Buchung den Editor" <| fun () ->
             let model = modelWith [ splitEntry 1 ]
@@ -489,8 +476,8 @@ let reducerTests =
                 let model, sent, _ = run (OpenSplitEditor e.Id) (modelWith [ e; entryOf 2 ])
                 Expect.isNone model.SplitEditor "zu"
                 Expect.isEmpty sent "kein Folgebefehl"
-            blocked { entryOf 1 with SplitLocks = locks (Some "abgeglichen") (Some "abgeglichen") }
-            blocked { splitEntry 1 with SplitLocks = locks None (Some "fremde import_id") }
+            blocked { entryOf 1 with SplitLockReason = Some "abgeglichen" }
+            blocked { splitEntry 1 with SplitLockReason = Some "abgeglichen" }
             blocked { entryOf 1 with Removal = Some RemovedInYnab }
             // Eine Buchung, die nicht im Detail steht, öffnet nichts.
             let model, _, _ = run (OpenSplitEditor (idOf 2)) (modelWith [ entryOf 1; entryOf 2 ])
@@ -682,12 +669,6 @@ let reducerTests =
                 Expect.equal (note.Field, note.Text) (AtCategory, "Aufteilung aufgehoben") "unter Kategorie, es gibt keine Split-Zeilen mehr"
                 Expect.equal note.Undo (Some (UndoSplit (idOf 1, [ moebel; haushalt ]))) "Rückweg: die alten Zeilen"
             | None -> failtest "Bestätigung erwartet"
-
-        testCase "Rückgängig fehlt, wenn der Rückweg gesperrt wäre (import_id ohne BB:)" <| fun () ->
-            let foreign = { entryOf 1 with SplitLocks = locks None (Some "Eine Split-Buchung mit einer import_id aus YNAB lässt sich nur aufteilen, nicht ändern oder aufheben") }
-            let model = { opened foreign with CategoryRows = Map.ofList [ idOf 1, CategorySending ] }
-            let after, _, _ = update (SplitsSaved (idOf 1, [ moebel; haushalt ], Ok (changedOutcome (Some haushaltChoice)))) model
-            Expect.equal (after.DetailNote |> Option.map (fun n -> n.Text, n.Undo)) (Some ("Aufgeteilt in 2 Zeilen", None)) "nur der Text"
 
         testCase "Filter-Nichttreffer: die Zeile bleibt ausgegraut an ihrem Platz, Trefferzahl und Summe gehen mit" <| fun () ->
             let filters = { noFilters with CategoryIds = Set.singleton (catGuid 1) }

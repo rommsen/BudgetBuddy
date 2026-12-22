@@ -33,14 +33,9 @@ type TransactionId = TransactionId of string
 // ============================================
 
 /// Präfix der BB-eigenen `import_id` (Comdirect-Import, Barbuchung; bis ynab-sync-h9s8f auch der Schlüssel gegen
-/// Dubletten in YNAB). Erzeugt über `generateImportId`, gelesen von `Ledger.Domain.isBbOwnImportId`.
+/// Dubletten in YNAB). Erzeugt über `generateImportId`.
 [<Literal>]
 let ImportIdPrefix = "BB"
-
-/// Präfix der `import_id` eines ING-Imports (ADR 0102 Punkt 4). Erzeugt in `Server.Ing.IngImportKey.KeyPrefix`,
-/// geprüft in `isBbOwnImportId` (Kassenbuch); ein Test hält beide Stellen gleich.
-[<Literal>]
-let IngImportIdPrefix = "ING:"
 
 /// Erzeugt die Import-Id einer Buchung für BBs eigene Dublettenerkennung.
 /// Format: "BB:{transactionId}" ohne Bindestriche. Die Grenze von 36 Zeichen stammt aus der YNAB-Zeit; diese
@@ -143,11 +138,6 @@ type SplitError =
     /// The split lines (or the total) mix more than one currency.
     | CurrencyMismatch
 
-/// Tolerance for the split sum comparison (one cent), matching the existing
-/// server-side split validation tolerance. Not a [<Literal>]: decimal cannot be a
-/// literal in F# and an attempted decimal literal breaks the module's static init.
-let private splitSumTolerance = 0.01m
-
 /// The amount still unallocated when `enteredLines` are subtracted from `total`.
 /// A negative result means over-allocation (the entered lines exceed the total).
 /// Used by the split editor in the client for the remaining amount.
@@ -158,7 +148,7 @@ let splitRemainder (total: Money) (enteredLines: TransactionSplit list) : decima
 /// ADR 0006 so that an invalid split is unrepresentable at the boundary:
 ///   * at least two lines (a "split" of one line is not a split),
 ///   * one currency across the total and every line,
-///   * the sign-correct sum of all lines (transfer lines included) equals the total.
+///   * the sign-correct sum of all lines (transfer lines included) equals the total exactly.
 /// The "category and transfer at once" case is already unrepresentable in the
 /// `SplitTarget` DU; an `Uncategorized` line counts towards the sum like any other.
 /// Returns the validated splits unchanged on success.
@@ -169,7 +159,7 @@ let mkSplits (total: Money) (lines: TransactionSplit list) : Result<TransactionS
         Error CurrencyMismatch
     else
         let sum = lines |> List.sumBy (fun s -> s.Amount.Amount)
-        if abs (sum - total.Amount) > splitSumTolerance then
+        if sum <> total.Amount then
             Error (SumMismatch (total.Amount, sum))
         else
             Ok lines
@@ -1030,18 +1020,6 @@ type LedgerPushFailure = {
     FailedAt: DateTime
 }
 
-/// Die Sperren des Split-Schreibwegs für eine Buchung, abgeleitet im Lesepfad nach denselben
-/// Regeln wie der Befehl `setEntrySplits` (ledger-pafkp, ADR 0058 Punkt 2, 6 und 7). `None` an
-/// der Buchung heißt: nichts gesperrt (auch bei Antworten eines älteren Servers).
-type SplitLocks = {
-    /// Grund, warum die Buchung sich nicht aufteilen lässt (gelöscht, abgeglichen, Übertrag zwischen Budget-Konten).
-    /// `None`, wenn Aufteilen erlaubt ist.
-    CannotSplitReason: string option
-    /// Grund, warum die Zeilen einer Split-Buchung sich nicht ändern oder aufheben lassen:
-    /// alle Gründe von `CannotSplitReason` plus eine `import_id`, die nicht mit `BB:` beginnt.
-    CannotChangeReason: string option
-}
-
 /// Warum eine Buchung als unsicheres Duplikat wartet (ADR 0093 Punkt 3): der Grund als Satz und
 /// der Treffer in YNAB, wie er beim Abruf aussah. `MatchEntryId` ist die Buchung des Treffers im
 /// Kassenbuch, falls BB sie kennt.
@@ -1166,9 +1144,11 @@ type LedgerEntryView = {
     /// setzt ihn nach denselben Regeln wie der Befehl `setEntryAmount`. `None`: änderbar (auch für
     /// Antworten eines älteren Servers, der das Feld nicht kennt).
     AmountLockReason: string option
-    /// Die Sperren des Split-Schreibwegs (ledger-pafkp). `None`: nichts gesperrt und nichts
-    /// offen, auch für Antworten eines älteren Servers, der das Feld nicht kennt.
-    SplitLocks: SplitLocks option
+    /// Warum sich die Buchung nicht aufteilen und ihre Aufteilung sich nicht ändern oder aufheben lässt (ledger-pafkp,
+    /// ledger-p507t): gelöscht, abgeglichen, Übertrag zwischen Budget-Konten. Der Lesepfad setzt ihn nach denselben
+    /// Regeln wie der Befehl `setEntrySplits`. `None`: nichts gesperrt (auch für Antworten eines älteren Servers, der
+    /// das Feld nicht kennt).
+    SplitLockReason: string option
     /// Externe Links der Buchung (ledger-rjhwp): Amazon-Bestellung bzw. Bestellübersicht und
     /// PayPal-Aktivitäten, im Lesepfad aus Payee und aktuellem Memo erkannt (dieselbe Regel
     /// wie im Sync). Reines Read-Model-Feld, kein Ereignis, kein Schema. Nur das Buchungs-Detail

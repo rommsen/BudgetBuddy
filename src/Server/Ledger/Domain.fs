@@ -545,7 +545,9 @@ let private isCreationEvent (body: LedgerEventBody) : bool =
 /// Splits, nie beides gleichzeitig. Gesetzte Splits muessen ausserdem die
 /// `mkSplits`-Invarianten aus ADR 0006 erfuellen (mindestens zwei Zeilen,
 /// vorzeichenrichtige Summe gleich dem Buchungsbetrag, eine Waehrung); `mkSplits`
-/// selbst ist die einzige Stelle, die diese Regeln kennt, `apply` fragt sie nur ab.
+/// selbst ist die einzige Stelle, die diese Regeln kennt, `apply` fragt sie nur ab. Bis
+/// ledger-p507t speicherte BB auch Aufteilungen mit 1 Cent Abweichung: `apply` nimmt sie
+/// weiter an, damit das Log ladbar bleibt.
 let private requireCategoryXorSplits
     (eventName: string)
     (total: Money)
@@ -557,6 +559,7 @@ let private requireCategoryXorSplits
     if not (List.isEmpty splits) then
         match mkSplits total splits with
         | Ok _ -> ()
+        | Error (SumMismatch (expected, actual)) when abs (expected - actual) <= 0.01m -> ()
         | Error err -> invalidOp $"{eventName}: Splits verletzen die mkSplits-Invarianten ({err})"
 
 /// Der Payee einer Bewertungsbuchung (ledger-nwd34).
@@ -1958,13 +1961,6 @@ let monthFlow (currency: string) (entries: Entry list) : LedgerMonthFlow =
 type ImportOrigin =
     | FromComdirect of reference: string
     | FromIng
-
-/// Ist diese `import_id` BB-eigen? `BB:` (Comdirect-Import, Barbuchung, erzwungener Import) und `ING:`
-/// (ING-Import, ADR 0102 Punkt 4) vergibt BB selbst, jede andere (etwa `YNAB:`) stammt aus YNAB. Nur eine
-/// BB-eigene darf der Split-Schreibweg löschen und mit Ersatz-`import_id` neu anlegen (ADR 0058). Rein.
-let isBbOwnImportId (importId: string) : bool =
-    importId.StartsWith($"{ImportIdPrefix}:", StringComparison.Ordinal)
-    || importId.StartsWith(IngImportIdPrefix, StringComparison.Ordinal)
 
 /// Der Actor, den der Import-Push für eine Buchung dieser Herkunft an Entstehung, Wartemarke, Verknüpfung und
 /// Push-Fehlschlag schreibt. Die Ereignisse der Review-Schritte behalten ihren eigenen Actor (`Rule`, `UserInBb`,
