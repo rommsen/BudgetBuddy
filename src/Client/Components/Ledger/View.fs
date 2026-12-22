@@ -442,7 +442,7 @@ let categoryMenuLabel (isOnBudget: Guid -> bool) (entry: LedgerEntryView) : stri
 /// `text-muted` wie der Platzhalter „ohne Payee“ (ledger-hhgab). Geteilt zwischen Handy-Zeile und PC-Tabelle.
 let categoryClassName (isOnBudget: Guid -> bool) (entry: LedgerEntryView) : string =
     if entryOutsideBudget isOnBudget entry then
-        $"{Tokens.FontSizes.xs} {Tokens.Colors.textMuted}"
+        Tokens.ListRoles.muted
     elif isWithoutCategory isOnBudget entry then
         $"{Tokens.FontSizes.xs} {Tokens.Colors.attention}"
     else
@@ -4607,6 +4607,7 @@ let private categoryAction (dispatch: Msg -> unit) (model: Model) (totals: Selec
     { Label = selectionCategoryLabel
       IsBusy = run.CategoryBusy
       IsLocked = run.Locked
+      Reason = selectionCategoryDisabledReason model
       OnClick = fun () -> dispatch ToggleBatchCategoryPicker
       Popover = popover pickerProps |> Option.defaultValue Html.none
       Sheet =
@@ -6387,9 +6388,22 @@ let reviewMatchRow
             else duplicate.MatchCategoryName |> Option.defaultValue "ohne Kategorie"
         payee, $"{formatEntryDate today duplicate.MatchDate} · {accountName held.AccountId} · {category}", duplicate.MatchAmount
 
-/// Die Tastenleiste am PC (Prototyp `renderDesk`).
-let reviewKeys : (string * string) list =
-    [ "Enter", "passt"; "S", "später"; "K", "Kategorie"; "A", "aufteilen"; "L", "Lena"; "Z", "rückgängig"; "Esc", "zurück" ]
+/// Die Tastenleiste am PC zur Karte (Prototyp `renderDesk`). Auf einem Konto außerhalb des Budgets ohne K und A: beide
+/// tun dort nichts (ledger-hhgab). Rein.
+let reviewKeysFor (isOnBudget: Guid -> bool) (entry: LedgerEntryView) : (string * string) list =
+    [ "Enter", "passt"
+      "S", "später"
+      if not (entryOutsideBudget isOnBudget entry) then
+          "K", "Kategorie"
+          "A", "aufteilen"
+      "L", "Lena"
+      "Z", "rückgängig"
+      "Esc", "zurück" ]
+
+/// Steht „aus Bestellnummer“ unter dem Feld „Kategorie“ der Karte? Nicht auf einem Konto außerhalb des Budgets: der Satz
+/// nennt die Herkunft einer Kategorie, die dort nicht steht (ledger-hhgab). Rein.
+let reviewShowsOrderIdOrigin (isOnBudget: Guid -> bool) (entry: LedgerEntryView) : bool =
+    entry.CategoryFromOrderId && not (entryOutsideBudget isOnBudget entry)
 
 let reviewSwipeHintText = "Wischen: rechts „Passt“, links „Später“"
 /// Während eines Wischs nach rechts ohne Kategorie in der Zeile unter dem Knopf (ledger-s2cg3, statt eines Toasts).
@@ -6599,7 +6613,7 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
                     { Label = undoToastLabel; OnClick = fun () -> dispatch (StartRevokeCounterpartTakeover entry.Id) }
                     (counterpartTakeoverRunning model entry.Id)
             | None -> ()
-            if entry.CategoryFromOrderId then ReviewCard.caption "review-order-id" "aus Bestellnummer"
+            if reviewShowsOrderIdOrigin (accountOnBudget model.Accounts) entry then ReviewCard.caption "review-order-id" "aus Bestellnummer"
             match reviewSuggestionChips model entry with
             | [] -> ()
             | chips ->
@@ -6880,8 +6894,13 @@ let ReviewPage (model: Model) (dispatch: Msg -> unit) (onBack: unit -> unit) (ru
                     prop.className "mx-auto flex min-h-0 w-full max-w-[620px] flex-1 flex-col gap-3"
                     prop.children [ header; yield! body ]
                 ]
-                if desk && card.IsSome then
-                    Html.div [ prop.className "mx-auto mt-4 w-full max-w-[620px]"; prop.children [ ReviewCard.keyBar reviewKeys ] ]
+                match card with
+                | Some entry when desk ->
+                    Html.div [
+                        prop.className "mx-auto mt-4 w-full max-w-[620px]"
+                        prop.children [ ReviewCard.keyBar (reviewKeysFor (accountOnBudget model.Accounts) entry) ]
+                    ]
+                | _ -> ()
                 detail
                 ruleSheetOverCard
                 // Über dem Regel-Formular gelten die Tasten des Durchgehens nicht, Esc führt zur Karte zurück (`reviewKeyRoute`).

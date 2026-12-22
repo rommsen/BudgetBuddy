@@ -2771,6 +2771,23 @@ let selectionWithdrawLabel (count: int) : string =
 let selectionLenaDisabledReason (lenaColor: RemoteData<string option>) : string option =
     lenaColorBlockReason lenaColor
 
+/// Der Grund am gesperrten „Kategorie setzen“ einer Auswahl, die nur Buchungen außerhalb des Budgets meint.
+let selectionOutsideBudgetReason = "Außerhalb des Budgets gibt es keine Kategorien"
+
+/// Warum „Kategorie setzen“ für die Auswahl gesperrt ist, oder `None` (ledger-hhgab): nur, wenn sicher jede gewählte
+/// Buchung außerhalb des Budgets steht. Sicher ist es bei einer Liste, die nur ein solches Konto zeigt, und sonst, wenn
+/// jede gewählte Buchung bekannt ist (geladen oder gemerkt). Fehlt eine, unter `AllExcept` etwa eine nicht geladene
+/// Seite, bleibt die Aktion frei, und der Server überspringt die Buchungen außerhalb (`SkipOutsideBudget`). Rein.
+let selectionCategoryDisabledReason (model: Model) : string option =
+    let isOnBudget = accountOnBudget model.Accounts
+    let onlyOutside =
+        match model.SelectedFilter with
+        | Some (OneAccount id) when not (isOnBudget id) -> true
+        | _ ->
+            let known = selectedEntries model @ pickedRowsOutsideWindow model
+            List.length known = (selectionTotals model).Count && known |> List.forall (entryOutsideBudget isOnBudget)
+    if hasSelection model && onlyOutside then Some selectionOutsideBudgetReason else None
+
 /// Die Buchungen des Stapels, deren Weg nach YNAB gescheitert ist, mit ihrem Grund.
 let flagBatchSendFailures (outcome: Shared.Domain.FlagBatchOutcome) : string list =
     outcome.Changed
