@@ -274,6 +274,16 @@ let followUpTests =
             let _, calm = run (EntryCategorySet (row.Id, Some home.CategoryId, Ok plain)) (ledger ())
             Expect.isFalse (List.contains LoadCategories calm) "ohne laufenden Abruf nicht"
 
+        // Regression: ein unveränderter Betrag machte die Antwort eines laufenden Abrufs alt, ohne einen neuen zu starten;
+        // ohne geladene Kategorien gibt es nichts fortzuschreiben, die Antwort des ersten Abrufs zählt.
+        testCase "Ein Betrag verwirft einen laufenden Abruf der Kategorien nur, wenn er Available fortschreibt" <| fun () ->
+            let fetching stand = { ledger () with Categories = stand; CategoriesFetch = CategoriesFetching 3; CategoriesGeneration = 3 }
+            let read = categories |> List.map (fun c -> { c with Available = Some (eur 7m) })
+            let settled answer model = (model |> step (AmountSet (row.Id, Ok answer)) |> step (CategoriesLoaded (3, Ok read))).Categories
+            let unchanged = { amountOutcome -40m with AmountChange = AmountUnchanged }
+            Expect.equal (settled unchanged (fetching (Success categories))) (Success read) "unverändert: die Antwort zählt"
+            Expect.equal (settled (amountOutcome -60m) (fetching Loading)) (Success read) "erster Abruf: die Antwort zählt"
+
         // Regression: „aus Bestellnummer“ blieb nach eigener Wahl auf der Karte stehen.
         testCase "Nach eigener Kategoriewahl auf der Karte steht aus Bestellnummer nicht mehr da" <| fun () ->
             let card = { row with CategoryFromOrderId = true }
@@ -294,7 +304,7 @@ let followUpTests =
 
         // Die Buchung liest jetzt nach jeder Kategorieänderung neu. Kennt die Antwort schon „Geprüft“ oder „Lena“, bevor deren
         // eigene Antwort da ist, zählte der Zähler die Änderung sonst nie.
-        testCase "Läuft an der Buchung ein Prüfvermerk oder Lena, trägt das Neulesen nichts ein, die Zähler stimmen" <| fun () ->
+        testCase "Läuft an der Buchung ein Prüfvermerk oder Lena, trägt das Neulesen ihn nicht ein, die Zähler stimmen" <| fun () ->
             let marking = ledger () |> step (StartSetReviewMark (row.Id, Reviewed))
             let reread = answerRereads { row with NeedsReview = false } [ RunRefreshEntry row.Id ] marking
             let marked = step (ReviewMarkSet (row.Id, Reviewed, Ok markOutcome)) reread
@@ -303,6 +313,33 @@ let followUpTests =
             let reread = answerRereads { row with Flag = AskLena } [ RunRefreshEntry row.Id ] flagging
             let flagged = step (LenaFlagSet (row.Id, AssignLena, Ok flagOutcome)) reread
             Expect.equal flagged.AskLenaCount 1 "eine Rückfrage"
+
+        // Regression: lief „Geprüft“ oder „Lena fragen“ oder kam deren Antwort dazwischen, fiel das Neulesen weg und kam nie
+        // nach; der Hinweis auf die ersetzte Gegenbuchung und „aus Bestellnummer“ blieben stehen.
+        testCase "Ein Prüfvermerk oder Lena vor der Antwort des Neulesens hält die abgeleiteten Angaben nicht alt" <| fun () ->
+            let derived = { row with CategoryFromOrderId = true; ReplacedCounterpartDate = Some (DateTime (2026, 12, 9)) }
+            let stored = { row with CategoryFromOrderId = false; ReplacedCounterpartDate = None }
+            let opened = { ledger () with Entries = Success [ derived; other ]; DetailFor = Some derived }
+            for name, start, answer in
+                [ "Geprüft", StartSetReviewMark (row.Id, Reviewed), ReviewMarkSet (row.Id, Reviewed, Ok markOutcome)
+                  "Lena", StartSetLenaFlag (row.Id, AssignLena), LenaFlagSet (row.Id, AssignLena, Ok flagOutcome) ] do
+                let reread = Components.Ledger.State.entryRefreshAnswer opened row.Id (Ok (Some stored))
+                let marked = opened |> step start |> step answer
+                for order, model in
+                    [ "Neulesen zuerst", opened |> step start |> step reread |> step answer
+                      "Neulesen zuletzt", marked |> step reread ] do
+                    let shown = model.DetailFor.Value
+                    Expect.equal (shown.CategoryFromOrderId, shown.ReplacedCounterpartDate) (false, None) $"{name}, {order}: Stand des Servers"
+                    Expect.equal
+                        (shown.NeedsReview, shown.Flag, model.NeedsReviewCount, model.AskLenaCount)
+                        (marked.DetailFor.Value.NeedsReview, marked.DetailFor.Value.Flag, marked.NeedsReviewCount, marked.AskLenaCount)
+                        $"{name}, {order}: Prüfvermerk, Flag und Zähler"
+
+        testCase "Hat sich die Buchung sonst geändert, fällt das Neulesen weg" <| fun () ->
+            let opened = ledger ()
+            let reread = Components.Ledger.State.entryRefreshAnswer opened row.Id (Ok (Some row))
+            let after = opened |> step (MemoSet (row.Id, Ok memoOutcome)) |> step reread
+            Expect.equal after.DetailFor.Value.Memo (Some "Milch") "das neue Memo bleibt"
     ]
 
 // ============================================
@@ -400,6 +437,40 @@ let filteredOutTests =
             Expect.isTrue after.OrderStale "Leiste"
             Expect.equal (idsOf after) [ row.Id; other.Id ] "Reihenfolge bleibt"
             Expect.isFalse (List.contains RefreshEntries sent) "kein neues Nachladen"
+
+        // Regression: ein Nachladen, das auf „Weitere laden“ wartete, achtete nicht auf die Leiste. Die Liste sprang um, die
+        // Leiste verschwand.
+        testCase "Verschiebt eine Änderung die Reihenfolge, während ein Nachladen auf Weitere laden wartet, bleibt die Leiste" <| fun () ->
+            for page in [ Ok { pageOf [ for n in 101..200 -> bare n ] with TotalCount = 250 }; Error "Netz" ] do
+                let list = { uncategorizedList () with Filters = noFilters; Sort = { Field = SortByAmount; Direction = SortDesc } }
+                let waiting = list |> step LoadMoreEntries |> step RefreshEntries
+                Expect.equal waiting.ListActivity LoadingMoreThenRefresh "das Nachladen wartet"
+                let changed = step (AmountSet ((bare 2).Id, Ok (amountOutcome -500m))) waiting
+                let after, sent = run (EntriesPageLoaded (changed.EntriesGeneration, 1, page)) changed
+                Expect.isTrue after.OrderStale "Leiste"
+                Expect.equal (sent |> List.filter (fun m -> m = RefreshEntries || m = RunRefreshTotals)) [ RunRefreshTotals ] "nur Trefferzahl und Summe"
+
+        // Regression: das Nachladen bringt Trefferzahl und Summe mit. Scheiterte danach eine ältere Summenabfrage, stand die
+        // Leiste über einer frischen Liste.
+        testCase "Scheitert eine Summenabfrage nach dem Nachladen, kommt keine Leiste" <| fun () ->
+            let asked, totalsAnswer = Components.Ledger.State.startTotalsRefresh (uncategorizedList ())
+            let reloaded = answerRefresh [ for n in 1..100 -> bare n ] 250 [ RefreshEntries ] asked
+            Expect.isFalse reloaded.TotalsPending "keine Abfrage mehr offen"
+            Expect.isFalse (step (totalsAnswer (Error "Netz")) reloaded).OrderStale "keine Leiste"
+
+        // Regression: wurde eine ausgegraute Zeile auf dem Server wieder zum Treffer und kam mit „Weitere laden“, blieb sie
+        // ausgegraut und im alten Stand.
+        testCase "Bringt Weitere laden eine ausgegraute Zeile als Treffer, steht sie im neuen Stand an ihrem Platz" <| fun () ->
+            let moved, sent = run (EntryTransferSet ((bare 100).Id, toB, false, Ok plain)) (uncategorizedList ())
+            let reloaded = answerRefresh [ for n in 1..101 do if n <> 100 then bare n ] 200 sent moved
+            let loading = step LoadMoreEntries reloaded
+            let back = { bare 100 with Memo = Some "wieder ohne Kategorie" }
+            let page = { pageOf (back :: [ for n in 102..200 -> bare n ]) with TotalCount = 200 }
+            let after = step (EntriesPageLoaded (loading.EntriesGeneration, 1, Ok page)) loading
+            Expect.isEmpty after.FilteredOut "nicht mehr ausgegraut"
+            Expect.equal (idsOf after) (bareIds [ 1..200 ]) "an ihrem Platz, nicht doppelt"
+            Expect.equal (after.Entries |> RemoteData.withDefault [] |> List.item 99) back "der neue Stand"
+            Expect.isFalse after.HasMoreEntries "alles geladen"
 
         testCase "Eine ausgegraute Buchung, die gelöscht oder verworfen wird, bleibt nach dem Nachladen nicht stehen" <| fun () ->
             for answer in
@@ -646,6 +717,13 @@ let foregroundTests =
                 Expect.equal reloading.Month root.Overview.Month "der Monat steht bis zur Antwort"
                 Expect.equal reloading.MonthRequest (root.Overview.MonthRequest + 1) "er wird neu gelesen"
             | sent -> failtest $"{sent}"
+
+        testCase "Budget: das stille Nachladen zählt als frischer Stand" <| fun () ->
+            let old = { budgetPage () with MonthLoadedAt = Some (DateTime.Now.AddHours -1.0) }
+            let reading = budgetRun [ Components.Budget.Types.QuietReloadRequested ] old
+            let read = budgetRun [ Components.Budget.Types.Reloaded (reading.MonthGeneration, Ok (monthWith november 25m)) ] reading
+            Expect.isNonEmpty (sentBy (foreground 1.0) { rootOn Budget with Budget = old }) "vorher alt"
+            Expect.isEmpty (sentBy (foreground 1.0) { rootOn Budget with Budget = read }) "frisch"
 
         testCase "Budget: mit altem Stand liest der Monat still neu, mit frischem nicht" <| fun () ->
             let root = { rootOn Budget with Budget = budgetPage () }

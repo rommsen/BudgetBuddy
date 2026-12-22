@@ -127,7 +127,7 @@ let startAccounts (model: Model) : Model * AccountsAnswers =
     let started = beginAccounts model
     started, accountsAnswers started
 
-/// Die Antworten, rein. Ein spätes Scheitern ersetzt keinen geladenen Stand. Eine Antwort auf eine überholte Anfrage
+/// Die Antworten, rein bis auf die Uhr für `MonthLoadedAt`. Ein spätes Scheitern ersetzt keinen geladenen Stand. Eine Antwort auf eine überholte Anfrage
 /// (Nummer älter als die jüngste) bleibt ohne Wirkung. Gelesene Pins zählen nicht, solange ein Speichern läuft: die
 /// Antwort kann den Stand vor oder nach dem Speichern tragen.
 let applyAnswer (msg: Msg) (model: Model) : Model =

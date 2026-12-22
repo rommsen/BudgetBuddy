@@ -612,30 +612,20 @@ let regressions =
             Expect.equal (model.TotalCount, model.TotalAmount.Amount) (8, -500m + 42.80m - 42.80m) "Treffer und Summe"
             Expect.isFalse (sent |> List.contains RunRefreshTotals) "keine Summenabfrage"
 
-        testCase "Gegenbuchung nicht geladen, im Umfang der Liste: Trefferzahl und Summe werden still neu geholt" <| fun () ->
+        testCase "Gegenbuchung nicht geladen: Trefferzahl und Summe kommen mit dem stillen Nachladen, ohne Leiste" <| fun () ->
             let transfer = { rowA with IsTransfer = true; TransferAccountId = Some transferTarget }
             let outcome = { amountOutcome -42.80m -80m with CounterpartEntryId = Some (Guid.NewGuid ()) }
             let model, sent = single transfer (AmountSet (rowA.Id, Ok outcome)) (fun m -> { m with Entries = Success [ transfer; rowB ] })
-            Expect.contains sent RunRefreshTotals "Summenabfrage"
+            Expect.equal (sent |> List.filter (fun m -> m = RefreshEntries || m = RunRefreshTotals)) [ RefreshEntries ] "eine Abfrage"
             Expect.isFalse model.OrderStale "keine Hinweisleiste"
-            // Die stille Abfrage greift auch ohne veraltete Reihenfolge.
+            let loading = step RefreshEntries model
+            let reloaded =
+                step (Components.Ledger.State.entriesRefreshAnswer loading (Ok { page 11 -600m with Entries = [ transfer; rowB ] })) loading
+            Expect.equal (reloaded.TotalCount, reloaded.TotalAmount.Amount) (11, -600m) "Server-Summe mit der Gegenbuchung"
+            // Eine Summenabfrage greift auch ohne veraltete Reihenfolge.
             let started, answer = Components.Ledger.State.startTotalsRefresh model
             let refreshed = step (answer (Ok (page 11 -600m))) started
             Expect.equal (refreshed.TotalCount, refreshed.TotalAmount.Amount) (11, -600m) "Server-Summe"
-
-        testCase "Gegenbuchung nicht geladen, auf einem anderen Konto als dem gewählten: keine Summenabfrage" <| fun () ->
-            // ledger-fb961: das Übertragsziel ist das Kassenbuch-Konto der Gegenbuchung.
-            let transfer = { rowA with IsTransfer = true; TransferAccountId = Some (LedgerAccountId otherAccount) }
-            let outcome = { amountOutcome -42.80m -80m with CounterpartEntryId = Some (Guid.NewGuid ()) }
-            let accounts : LedgerAccountsView =
-                { Accounts =
-                    [ { Id = account; Name = "Giro"; Kind = LedgerBankAccount; OnBudget = true; YnabAccountId = None; Closed = false }
-                      { Id = otherAccount; Name = "Tagesgeld"; Kind = LedgerBankAccount; OnBudget = true; YnabAccountId = None; Closed = false } ]
-                  DefaultAccountId = None }
-            let _, sent =
-                single transfer (AmountSet (rowA.Id, Ok outcome)) (fun m ->
-                    { m with Entries = Success [ transfer; rowB ]; SelectedFilter = Some (OneAccount account); Accounts = Success accounts })
-            Expect.isFalse (sent |> List.contains RunRefreshTotals) "Gegenbuchung außerhalb der Liste"
 
         // Bug: `applyMemoResult` und `applyPayeeResult` riefen den Filter nicht auf; eine Zeile, die nicht mehr zur
         // Suche passte, blieb gewählt und zählte im Treffer.
@@ -677,15 +667,15 @@ let regressions =
             let model = step (answer (Ok (page 7 -70m))) changed
             Expect.equal (model.TotalCount, model.TotalAmount.Amount) (10, -500m - 37.20m) "die lokale Fortschreibung bleibt"
 
-        // Bug: eine lokale Fortschreibung machte die offene Summenabfrage alt, ohne sie neu zu starten. Nach einem
-        // Betrag an einem Übertrag mit nicht geladener Gegenbuchung verwarf der Client die Antwort, sobald eine andere
-        // Zeile aus der Suche fiel; der Summenzeile fehlte der Anteil der Gegenbuchung bis „Neu laden“.
+        // Bug: eine lokale Fortschreibung machte die offene Summenabfrage alt, ohne sie neu zu starten. Der
+        // Client verwarf die Antwort, sobald eine andere Zeile aus der Suche fiel; der Summenzeile fehlte der Anteil der
+        // nicht geladenen Buchungen bis „Neu laden“.
         testCase "Offene Summenabfrage, danach fällt eine Zeile aus der Suche: die Abfrage startet neu und gilt" <| fun () ->
             let transfer = { rowA with IsTransfer = true; TransferAccountId = Some transferTarget }
             let outcome = { amountOutcome -42.80m -80m with CounterpartEntryId = Some (Guid.NewGuid ()) }
             let changed, sent =
                 single transfer (AmountSet (rowA.Id, Ok outcome)) (fun m -> { m with Entries = Success [ transfer; rowB ]; Filters = (searchFor "brot").Filters })
-            Expect.contains sent RunRefreshTotals "Summenabfrage für die Gegenbuchung"
+            Expect.contains sent RefreshEntries "die Liste lädt nach"
             let started, staleAnswer = Components.Ledger.State.startTotalsRefresh changed
             let memoOnB = { memoOutcome with PreviousMemo = Some "Brot"; CurrentMemo = Some "Milch" }
             let fallen, restart = run (MemoSet (rowB.Id, Ok memoOnB)) started

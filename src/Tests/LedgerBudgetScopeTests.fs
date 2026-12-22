@@ -327,14 +327,17 @@ let clientTests =
             Expect.isFalse (List.contains RunRefreshTotals sent) "ohne Abfrage"
         }
 
-        test "Eine nicht geladene Gegenbuchung holt die Summe in „Alle im Budget“ nur neu, wenn ihr Konto im Budget steht" {
-            for target, refreshes in [ depot, false; giro, true; Guid.NewGuid(), true ] do
+        test "Eine nicht geladene Gegenbuchung lädt die Liste einmal nach, gleich ob ihr Konto im Budget steht, ohne eigene Summenabfrage" {
+            for target in [ depot; giro; Guid.NewGuid() ] do
                 let entry = { entryOn giro with IsTransfer = true; TransferAccountId = Some (LedgerAccountId target) }
                 let outcome =
                     { PreviousAmount = eur -12.50m; CurrentAmount = eur -20m; AmountChange = AmountChanged
                       CounterpartEntryId = Some (Guid.NewGuid()) }
                 let _, sent = send (AmountSet (entry.Id, Ok outcome)) { shown AllAccounts with Entries = Success [ entry ] }
-                Expect.equal (List.contains RunRefreshTotals sent) refreshes $"Gegenkonto {target}"
+                Expect.equal
+                    (sent |> List.filter (fun m -> m = RefreshEntries || m = RunRefreshTotals))
+                    [ RefreshEntries ]
+                    $"Gegenkonto {target}"
         }
 
         // Regression: `rowMatchesFilters` hielt eine Buchung außerhalb für einen Treffer von „Ohne Kategorie“.
