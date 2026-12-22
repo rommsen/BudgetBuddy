@@ -298,6 +298,15 @@ let stateTests =
             Expect.isFalse (showsTodayButton past 0) "reicht der Zeitraum nicht bis heute, gibt es kein Heute"
         }
 
+        test "‹ und › stehen erst ab dreizehn Balken und gehen je einen Stichtag, am Anfang und Ende nicht weiter" {
+            let months count = view false None [ for i in 1..count -> point (december - count + i) (i = count) (Some 1m) None ]
+            Expect.equal (showsPointSteps (months 12), showsPointSteps (months 13)) (false, true) "Grenze"
+            let steps index = steppedPoint Report.Earlier (months 13) index, steppedPoint Report.Later (months 13) index
+            Expect.equal (steps 5) (Some 4, Some 6) "dazwischen"
+            Expect.equal (steps 0) (None, Some 1) "am Anfang"
+            Expect.equal (steps 12) (Some 11, None) "am Ende"
+        }
+
         test "Ein neuer Zeitraum lädt neu und hebt die Wahl auf, eine späte Antwort des alten gilt nicht" {
             let chosen = update (SelectPoint 0) loaded
             let moved, cmd = step (ChoosePreset LastThree) { chosen with MenuOpen = true }
