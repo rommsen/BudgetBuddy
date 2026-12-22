@@ -40,6 +40,13 @@ gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. 
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
 
+- **2026-12-22 mittags (Modellierung):** ledger-p2pgd (angefangene „Neue Buchung“ und Filter gehen still verloren) mit
+  Roman verfeinert und promotet: vor dem Öffnen eines Details fragt BB nach. ledger-xk67j (Vermögen gesamt und Verlauf):
+  Entscheidung Roman, zweiter Report unter „Reports“; Skizze mit fünf Ansichten unter `design/skizzen/ledger-xk67j/`,
+  wartet auf Freigabe.
+  **Nächster Schritt:** Skizze freigeben und ledger-xk67j fertig verfeinern; ledger-p2pgd liegt in `todo/` und kann gebaut
+  werden. Deploy auf Romans Auftrag wie im Eintrag darunter.
+
 - **2026-12-22 vormittags (Konten außerhalb des Budgets):** ledger-hhgab (keine Kategorien außerhalb des Budgets) mit
   Roman verfeinert und integriert (b63a370e, Verifier Iteration 1 FAIL: Text in „Nach Kategorie“ hell statt grau,
   README-Satz; Iteration 2 PASS): an der Stelle der Kategorie steht grau „außerhalb des Budgets“, kein Weg bietet dort eine

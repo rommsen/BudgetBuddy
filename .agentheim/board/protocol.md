@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 11:24 -- Modeling / Refined: ledger-xk67j - Vermögen gesamt und Verlauf (Skizze)
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** backlog
+**Summary:** Entscheidung Roman 2026-12-22: zweiter Report unter „Reports“, kein neuer Ort. Skizze mit fünf Ansichten unter design/skizzen/ledger-xk67j/, wartet auf Freigabe. Offen: Depotwert (letzter Kurs oder gebuchter Stand), Balken je Jahresende über 24 Monate, neue Farben und Bausteine.
+
+---
+
 ## 2026-12-22 11:19 -- Modeling / Promoted: ledger-p2pgd - "Angefangene „Neue Buchung“ und Filter gehen beim Wechsel der Sicht still verloren"
 
 **Type:** Modeling / Promote
