@@ -90,7 +90,7 @@ let private entriesOf (model: Model) : LedgerEntryView list = model.Entries |> R
 // --- Antworten der Server-Befehle -------------------------------------------------------------------------
 
 let private changedCategory : CategoryChangeOutcome =
-    { Previous = Some food; Change = CategoryChanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
+    { Previous = Some food; Change = CategoryChanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; ChangedEntries = None }
 
 let private flagOutcome : FlagOutcome =
     { Previous = { Color = Some "purple"; Name = Some lenaFlagName }; Change = FlagChanged }
@@ -713,8 +713,9 @@ let regressions =
             Expect.equal (failed.TotalCount, failed.TotalAmount.Amount) (10, -500m) "Treffer und Summe bleiben"
             let _, more = run LoadMoreEntries failed
             Expect.isEmpty more "keine weitere Seite vor Neu laden"
-            // Danach ist keine Abfrage mehr offen.
-            let _, sent = run (AmountSet (rowA.Id, Ok (amountOutcome -42.80m -80m))) failed
+            // Danach ist keine Abfrage mehr offen: eine Fortschreibung der Trefferzahl startet keine neu. Ein neuer Betrag
+            // fragt bei stehender Leiste selbst nach Trefferzahl und Summe (ledger-etfe2).
+            let _, sent = run (MemoSet (rowA.Id, Ok memoOutcome)) { failed with Filters = (searchFor "brot").Filters }
             Expect.isFalse (sent |> List.contains RunRefreshTotals) "kein Neustart"
 
         testCase "Eine ältere Summenabfrage scheitert, die neuere läuft: keine Leiste" <| fun () ->

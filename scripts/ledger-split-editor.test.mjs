@@ -37,7 +37,8 @@ const CAT = {
 };
 
 /// Veränderlicher Server-Zustand der Mocks.
-const state = { saveCalls: [], accountCalls: 0, saveResult: null };
+/// `splits`: die gespeicherten Zeilen, sobald aufgeteilt ist. Nach dem Speichern lädt die Liste nach (ledger-etfe2).
+const state = { saveCalls: [], accountCalls: 0, saveResult: null, splits: null };
 
 const eur = (amount) => ({ Amount: amount, Currency: "EUR" });
 const toCategory = (cat, amount) => ({
@@ -55,8 +56,9 @@ function entries(accountId) {
       ...extra,
     });
   const plain = { CategoryId: CAT.lebensmittel.id, CategoryName: "Lebensmittel", CategoryGroupName: "Alltag" };
+  const uncategorized = { CategoryId: null, CategoryName: null, CategoryGroupName: null };
   return [
-    base(1, { Payee: "Bauhaus", ...plain }),
+    base(1, { Payee: "Bauhaus", ...(state.splits ? { ...uncategorized, Splits: state.splits } : plain) }),
   ];
 }
 
@@ -102,6 +104,8 @@ async function open(context) {
       entryId,
       lines: lines.map((l) => ({ ...l, Amount: { ...l.Amount, Amount: Number(l.Amount.Amount) } })),
     });
+    // Eine einzelne Zeile hebt die Aufteilung auf.
+    state.splits = lines.length > 1 ? lines : null;
     route.fulfill({
       contentType: "application/json",
       body: JSON.stringify(
@@ -118,6 +122,7 @@ function resetState() {
   state.saveCalls.length = 0;
   state.accountCalls = 0;
   state.saveResult = null;
+  state.splits = null;
 }
 
 before(async () => {

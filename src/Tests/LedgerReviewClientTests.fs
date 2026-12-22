@@ -102,7 +102,7 @@ let private categorySet (entryId: Guid) : Msg list =
       EntryCategorySet (
           entryId,
           Some (YnabCategoryId food),
-          Ok { Previous = None; Change = CategoryChanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
+          Ok { Previous = None; Change = CategoryChanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; ChangedEntries = None }
       ) ]
 
 [<Tests>]
@@ -708,11 +708,11 @@ let caseTests =
             Expect.equal (rowOf after) (Some None) "Wartemarke weg"
 
         // Bug (Review ledger-w3r9d): nach „Ist neu“ mit verlassenem Durchgehen setzte der Client nur `AwaitsYnab`
-        // zurück; die Betragssperre des Servers blieb bis zum nächsten Laden stehen. Jetzt holt er die Buchung neu.
-        testCase "Ist neu angekommen nach verlassenem Durchgehen holt die Buchung neu vom Server" <| fun () ->
+        // zurück; die Betragssperre des Servers blieb bis zum nächsten Laden stehen. Jetzt lädt die Liste nach.
+        testCase "Ist neu angekommen nach verlassenem Durchgehen holt die Liste neu vom Server" <| fun () ->
             let newOne = reviewing [ dupD; cardA ] |> step ReviewConfirmNew
             let _, sent, _ = run (ReviewConfirmedNew (idOf dupD, Ok ())) (newOne |> step ReviewLeft)
-            Expect.contains sent (RunRefreshEntry (idOf dupD)) "lädt die Buchung nach"
+            Expect.contains sent RefreshEntries "die Liste lädt nach (ledger-etfe2)"
             let _, inReview, _ = run (ReviewConfirmedNew (idOf dupD, Ok ())) newOne
             Expect.contains inReview (RunReviewRefresh (idOf dupD)) "im Durchgehen lädt die Karte nach"
             Expect.isFalse (inReview |> List.contains (RunRefreshEntry (idOf dupD))) "im Durchgehen nicht doppelt"
@@ -795,7 +795,7 @@ let caseTests =
             let changedInDetails =
                 details
                 |> step (StartSetEntryCategory (idOf cardA, Some (YnabCategoryId food)))
-                |> step (EntryCategorySet (idOf cardA, Some (YnabCategoryId food), Ok { Previous = None; Change = CategoryChanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }))
+                |> step (EntryCategorySet (idOf cardA, Some (YnabCategoryId food), Ok { Previous = None; Change = CategoryChanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; ChangedEntries = None }))
             Expect.isSome changedInDetails.DetailNote "Bestätigung am Feld im Detail"
             let closed, _, external = run CloseDetail changedInDetails
             Expect.equal external NoOp "keine Leiste, kein Toast"
@@ -810,7 +810,7 @@ let caseTests =
             let changedInDetails =
                 details
                 |> step (StartSetEntryCategory (idOf cardA, Some (YnabCategoryId food)))
-                |> step (EntryCategorySet (idOf cardA, Some (YnabCategoryId food), Ok { Previous = None; Change = CategoryChanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }))
+                |> step (EntryCategorySet (idOf cardA, Some (YnabCategoryId food), Ok { Previous = None; Change = CategoryChanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; ChangedEntries = None }))
             let skipped, _, external = run ReviewSkip changedInDetails
             Expect.equal external NoOp "keine Leiste, kein Toast"
             Expect.isNone skipped.DetailNote "Bestätigung weg"
@@ -1267,7 +1267,7 @@ let lastLineTests =
 let private tagesgeld = LedgerAccountId (Guid.Parse "0195e800-0000-7000-8000-0000000000bb")
 let private fieldNoteOf (model: Model) = model.Review |> Option.bind (fun r -> r.FieldNote)
 let private changed previous : CategoryChangeOutcome =
-    { Previous = previous; Change = CategoryChanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
+    { Previous = previous; Change = CategoryChanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; ChangedEntries = None }
 let private foodChoice : CategoryChoice = { CategoryId = YnabCategoryId food; CategoryName = "Lebensmittel" }
 
 /// Die Karte bekommt eine Kategorie über den Vorschlag, die Antwort ist da.

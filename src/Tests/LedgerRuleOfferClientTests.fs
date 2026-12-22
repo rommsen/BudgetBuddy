@@ -71,7 +71,7 @@ let private step (msg: Msg) (model: Model) : Model = let m, _, _ = update msg mo
 let private changed : CategoryChangeOutcome =
     { Previous = Some { CategoryId = haushalt; CategoryName = "Haushalt" }
       Change = CategoryChanged
-      PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
+      PreviousTransferAccountId = None; LinkedCounterpartDate = None; ChangedEntries = None }
 
 /// Roman ändert im Detail die Kategorie der Buchung auf Lebensmittel, das Speichern gelingt.
 let private changedTo (entry: LedgerEntryView) (model: Model) : Model * Msg list =

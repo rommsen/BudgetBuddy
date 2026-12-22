@@ -97,7 +97,7 @@ let private entriesOf (model: Model) =
 let private rowOf (n: int) (model: Model) = entriesOf model |> List.find (fun e -> e.Id = idOf n)
 
 let private changedOutcome (previous: CategoryChoice option) : CategoryChangeOutcome =
-    { Previous = previous; Change = CategoryChanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
+    { Previous = previous; Change = CategoryChanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; ChangedEntries = None }
 
 let private haushaltChoice : CategoryChoice = { CategoryId = catId 1; CategoryName = "Haushalt" }
 
@@ -609,9 +609,13 @@ let reducerTests =
             let sent = ResizeArray<Msg>()
             for sub in cmd do
                 sub sent.Add
-            // Das Detail ist offen: es holt die Historie mit der neuen Zeile (ledger-nc708), sonst nichts.
+            // Das Detail ist offen: es holt die Historie mit der neuen Zeile (ledger-nc708). Eine Aufteilung kann
+            // Gegenbuchungen anlegen: Stände, Liste und Kategorien laden nach, die Buchung liest neu (ledger-etfe2).
             // Das Ende des Leuchtens (ledger-p5y9s) kommt erst nach 0,7 s.
-            Expect.equal (List.ofSeq sent) [ LoadHistory (idOf 1) ] "bei Erfolg nur das Neuladen der Historie"
+            Expect.equal
+                (List.ofSeq sent)
+                [ LoadHistory (idOf 1); LoadBalances; RefreshEntries; LoadCategories; RunRefreshEntry (idOf 1) ]
+                "Historie und Folgen der Änderung"
             let row = rowOf 1 after
             Expect.equal row.Splits lines "Splits in der Liste"
             Expect.isNone row.CategoryId "keine Einzelkategorie mehr"
@@ -693,7 +697,7 @@ let reducerTests =
 
         testCase "Ziel gleich Ist: keine Änderung, Editor zu, kein Toast" <| fun () ->
             let model = { opened (splitEntry 1) with CategoryRows = Map.ofList [ idOf 1, CategorySending ] }
-            let unchanged : CategoryChangeOutcome = { Previous = None; Change = CategoryUnchanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
+            let unchanged : CategoryChangeOutcome = { Previous = None; Change = CategoryUnchanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; ChangedEntries = None }
             let after, _, external = update (SplitsSaved (idOf 1, [ moebel; haushalt ], Ok unchanged)) model
             Expect.isNone after.SplitEditor "zu"
             Expect.equal (rowOf 1 after).Splits [ moebel; haushalt ] "unverändert"

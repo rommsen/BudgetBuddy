@@ -297,7 +297,6 @@ let handlerTests =
             let outcome = setTransfer s
             Expect.equal outcome.Change CategoryChanged "geändert"
             Expect.equal outcome.LinkedCounterpartDate (Some (day.AddDays 1.0)) "Antwort nennt das Datum der verbundenen Buchung"
-            Expect.equal outcome.OtherSideEntryId (Some (guidOf s.Other)) "Antwort nennt die verbundene Buchung"
             let recorded = loadEventsForEntry s.Acting |> run |> List.last
             match recorded.Event.Body with
             | EntryTransferTargetSetInBb p -> Expect.equal p.CounterpartEntryId (Some s.Other) "zeigt auf die vorhandene Buchung"
@@ -328,7 +327,6 @@ let handlerTests =
             let countBefore = (liveIn s.Comdirect).Length
             let outcome = setTransfer s
             Expect.isNone outcome.LinkedCounterpartDate "nicht verbunden"
-            Expect.isNone outcome.OtherSideEntryId "keine verbundene Seite"
             let counterpart = (entryOf s.Acting).TransferEntryId |> Option.get
             Expect.notEqual counterpart s.Other "nicht die vorhandene Buchung"
             Expect.equal (eventTypesOf counterpart) [ "TransferCounterpartAddedInBb" ] "neu angelegt"
@@ -340,7 +338,7 @@ let handlerTests =
             for offset in [ -4.0; 4.0 ] do
                 let s = sceneWith false offset
                 let outcome = setTransfer s
-                Expect.equal outcome.OtherSideEntryId (Some (guidOf s.Other)) $"{offset} Tage: verbunden"
+                Expect.equal outcome.LinkedCounterpartDate (Some (day.AddDays offset)) $"{offset} Tage: verbunden"
 
         // Regressionstest (Review nach ledger-g4d0b, Entscheidung Roman 2026-12-13): Ziel wechseln an einem verbundenen
         // Paar zog die verbundene Buchung (eine echte Buchung ihres Kontos) als Gegenbuchung ins neue Zielkonto, das
@@ -377,7 +375,6 @@ let handlerTests =
             |> run
             let before = eventTypesOf fitting
             let outcome = setEntryTransfer at s.Acting third |> run |> unwrap
-            Expect.isNone outcome.OtherSideEntryId "nicht verbunden"
             Expect.equal (entryOf s.Acting).TransferEntryId (Some counterpart) "dieselbe andere Seite"
             Expect.equal (entryOf counterpart).AccountId third "die Gegenbuchung steht jetzt im neuen Zielkonto"
             Expect.equal (eventTypesOf fitting) before "die passende Buchung bleibt unberührt"
@@ -400,11 +397,49 @@ let handlerTests =
                 "abgelehnt"
             Expect.equal (eventTypesOf orphan, eventTypesOf s.Other) before "kein Ereignis"
 
+        // ledger-etfe2: der Client trägt den Stand aller Seiten ein, bevor die Liste nachlädt.
+        testCase "Setzen, Wechseln, Lösen und Aufteilen nennen die Buchung und ihre anderen Seiten mit neuem Stand, eine reine Kategorie nicht" <| fun () ->
+            let api = Server.Api.ledgerApi
+            let changed (command: Async<Result<CategoryChangeOutcome, string>>) =
+                match run command with
+                | Ok outcome -> outcome.ChangedEntries
+                | Error message -> failtest message
+            let expectViews name (ids: EntryId list) (views: LedgerEntryView list option) =
+                Expect.equal views (Some (ids |> List.map viewOf)) $"{name}: wie gelesen"
+            // Verbunden mit einer vorhandenen Buchung.
+            let linked = sceneOf false false 1.0
+            api.setEntryTransfer (guidOf linked.Acting) linked.Comdirect |> changed |> expectViews "Verbinden" [ linked.Acting; linked.Other ]
+            let released = api.setEntryCategory (guidOf linked.Acting) None |> changed
+            released |> expectViews "Lösen eines verbundenen Paars" [ linked.Acting; linked.Other ]
+            Expect.equal (released.Value |> List.map (fun v -> v.Payee)) [ Some "Roman Beispiel"; Some "Bargeld eingezahlt" ] "Payees von davor"
+            // Mit eigener Gegenbuchung, die umzieht und beim Lösen wegfällt.
+            let own = sceneOf false false 5.0
+            let set = api.setEntryTransfer (guidOf own.Acting) own.Comdirect |> changed
+            let counterpart = (entryOf own.Acting).TransferEntryId |> Option.get
+            set |> expectViews "Setzen" [ own.Acting; counterpart ]
+            let third, _ = thirdAccount ()
+            let moved = api.setEntryTransfer (guidOf own.Acting) third |> changed
+            moved |> expectViews "Wechseln" [ own.Acting; counterpart ]
+            Expect.equal (LedgerAccountId moved.Value.[1].AccountId) third "Gegenbuchung im neuen Konto"
+            let cleared = api.setEntryCategory (guidOf own.Acting) (Some catChosen.CategoryId) |> changed
+            cleared |> expectViews "Lösen" [ own.Acting; counterpart ]
+            Expect.isSome cleared.Value.[1].Removal "Gegenbuchung weggenommen"
+            // Aufteilen mit Übertragszeile, danach aufheben.
+            let line target amount : TransactionSplit = { Target = target; Amount = eur amount; Memo = None }
+            let split =
+                api.setEntrySplits (guidOf own.Acting)
+                    [ line (ToCategory (catChosen.CategoryId, catChosen.CategoryName)) -3m; line (ToTransfer (third, "Tagesgeld")) -2m ]
+                |> changed
+            let lineSide = (entryOf own.Acting).SplitTransferCounterparts |> Map.toList |> List.map snd |> List.exactlyOne
+            split |> expectViews "Aufteilen" [ own.Acting; lineSide ]
+            let unsplit = api.setEntrySplits (guidOf own.Acting) [ line (ToCategory (catChosen.CategoryId, catChosen.CategoryName)) -5m ] |> changed
+            unsplit |> expectViews "Aufheben" [ own.Acting; lineSide ]
+            Expect.isNone (api.setEntryCategory (guidOf own.Acting) (Some catOwn.CategoryId) |> changed) "reine Kategorieänderung"
+
         testCase "Aufheben an der handelnden Seite löst, auch wenn die verbundene Seite kein Bankimport ist; sie trägt ihre Kategorie davor" <| fun () ->
             let s = sceneWith false 1.0
             setTransfer s |> ignore
             let outcome = setEntryCategory at s.Acting (Some catChosen.CategoryId) |> run |> unwrap
-            Expect.equal outcome.OtherSideEntryId (Some (guidOf s.Other)) "Antwort nennt die gelöste Seite"
             let acting, other = entryOf s.Acting, entryOf s.Other
             Expect.equal (eventTypesOf s.Other |> List.last) "TransferCounterpartUnlinkedInBb" "gelöst"
             Expect.isNone other.Removal "verbundene Seite lebt"
@@ -419,7 +454,6 @@ let handlerTests =
             setEntryCategory at s.Acting (Some catOwn.CategoryId) |> run |> unwrap |> ignore
             setTransfer s |> ignore
             let outcome = setEntryCategory at s.Other (Some catChosen.CategoryId) |> run |> unwrap
-            Expect.equal outcome.OtherSideEntryId (Some (guidOf s.Acting)) "Antwort nennt die gelöste Seite"
             let acting, other = entryOf s.Acting, entryOf s.Other
             Expect.equal (eventTypesOf s.Acting |> List.last) "TransferCounterpartUnlinkedInBb" "gelöst"
             Expect.isNone acting.Removal "handelnde Seite lebt"

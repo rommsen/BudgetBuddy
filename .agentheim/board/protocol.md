@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 19:02 -- Task verified and completed: ledger-etfe2 - "Nach einer Änderung zeigt BB alte Stände: Kontostände, Listen und Übersicht laden nicht überall nach"
+
+**Type:** Work / Task completion
+**Task:** ledger-etfe2 - "Nach einer Änderung zeigt BB alte Stände: Kontostände, Listen und Übersicht laden nicht überall nach"
+**Summary:** Nach jeder Änderung, die Geld bewegt, laden Kontostände, Liste und Kategorien an einer Stelle nach, nach einer reinen Kategorie- oder Memoänderung liest nur die Buchung neu. Kassenbuch, Übersicht und Budget laden im Vordergrund mit altem Stand und nach einem Abruf still nach.
+**Duration:** 85m
+**Verification:** PASS (iteration 3)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 32
+**Tests added:** 76
+**ADRs written:** none
+
+---
+
+## 2026-12-22 18:49 -- Verification failed: ledger-etfe2 - "Nach einer Änderung zeigt BB alte Stände: Kontostände, Listen und Übersicht laden nicht überall nach"
+
+**Type:** Work / Verification failure
+**Task:** ledger-etfe2
+**Iteration:** 2 of max 3
+**Reasons:** Beim Lösen eines Übertrags lädt die Liste nach, bevor der Client den zurückgesetzten Payee kennt: Zeile springt bei Sortierung nach Payee oder verschwindet bei aktiver Suche. Dazu zwei Sätze im README-Delta.
+**Next:** Worker bessert im selben Worktree nach (Iteration 3)
+
+---
+
 ## 2026-12-22 18:27 -- Task verified and completed: ledger-h5d5q - "„Neue Buchung“: ungültiges Datum und doppeltes Absenden kommen still durch, Bob bucht auf gesperrte Konten"
 
 **Type:** Work / Task completion

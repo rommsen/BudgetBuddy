@@ -909,7 +909,7 @@ let private transferPairOriginOf (entry: Entry) (other: Entry) : Async<TransferP
 /// Anhängen (`targetPairEvents`). Ist die Buchung noch kein Übertrag und steht im
 /// Kassenbuch-Konto des Ziels eine passende Buchung (`transferLinkFor`, ledger-g4d0b), verbindet BB sie als andere Seite
 /// (`TransferCounterpartLinkedInBb`) statt eine Gegenbuchung anzulegen; die Antwort trägt dann ihr Datum
-/// (`LinkedCounterpartDate`, `OtherSideEntryId`). Dafür braucht BB den Namen des eigenen Kontos; fehlt es im Kassenbuch,
+/// (`LinkedCounterpartDate`). Dafür braucht BB den Namen des eigenen Kontos; fehlt es im Kassenbuch,
 /// `transferSetAccountUnknownText`. Ziel wechseln an einem Paar mit vorhandener Buchung (`transferPairOrigin`: verbunden
 /// oder ein Import, der die Gegenbuchung ersetzt hat) lehnt ohne Ereignis ab (`linkedPairRetargetReason`, Roman
 /// 2026-12-13, ledger-s5ytq): die vorhandene Buchung ist eine echte Buchung ihres Kontos und zöge sonst mit ins neue
@@ -933,7 +933,7 @@ let private setTransferInLedger
                   Change = change
                   PreviousTransferAccountId = entry.TransferAccountId
                   LinkedCounterpartDate = linked |> Option.map (fun e -> e.Date)
-                  OtherSideEntryId = linked |> Option.map (fun e -> let (EntryId g) = e.Id in g) }
+                  ChangedEntries = None }
             if unchanged then
                 return Ok (outcome CategoryUnchanged None)
             else
@@ -1331,8 +1331,7 @@ let discardCapturedBooking
 /// ein Bankimport: dann löst BB die Verbindung (`TransferCounterpartUnlinkedInBb`, ledger-xbgv2, Roman 2026-12-13), beide
 /// bleiben als normale Buchungen stehen. Ist das Paar durch Verbinden entstanden (ledger-g4d0b), löst BB immer, auch ohne
 /// Bankimport, und die andere Seite trägt ihre Kategorie von vor dem Verbinden (`linkedPairCategory`). Fehlt dafür das
-/// eigene Konto im Kassenbuch, `transferUnlinkAccountUnknownText`. Nach dem Lösen nennt die Antwort die gelöste Seite
-/// (`OtherSideEntryId`), damit der Client ihre Zeile neu lädt.
+/// eigene Konto im Kassenbuch, `transferUnlinkAccountUnknownText`.
 /// Läuft innerhalb von `setEntryCategory`.
 let private clearTransfer
     (now: DateTime)
@@ -1351,20 +1350,14 @@ let private clearTransfer
                 async {
                     match ledgerAccountNameIn accounts entry.AccountId with
                     | None -> return Error transferUnlinkAccountUnknownText
-                    | Some ownName ->
-                        let (EntryId other) = p.Id
-                        return
-                            Ok (
-                                transferPairEvents now entry partner (CounterpartUnlinked (ownName, newCategory)),
-                                Some other
-                            )
+                    | Some ownName -> return Ok (transferPairEvents now entry partner (CounterpartUnlinked (ownName, newCategory)))
                 }
             let! otherSide =
                 async {
                     match linkedCategory with
                     | Some newCategory -> return! unlink newCategory
                     | None when not partnerIsImport ->
-                        return Ok (transferPairEvents now entry partner (CounterpartRemoved TransferCleared), None)
+                        return Ok (transferPairEvents now entry partner (CounterpartRemoved TransferCleared))
                     | None ->
                         let! selfIsImport = entryIsBankImport entry.Id
                         if not selfIsImport then return Error transferPartnerBankImportReason
@@ -1372,7 +1365,7 @@ let private clearTransfer
                 }
             match otherSide with
             | Error reason -> return Error reason
-            | Ok (otherSideEvents, unlinkedSide) ->
+            | Ok otherSideEvents ->
                 do!
                     Ledger.Persistence.appendAndApply (
                         reviewMarkEvent entry.Id now UserInBb (
@@ -1391,7 +1384,7 @@ let private clearTransfer
                           Change = CategoryChanged
                           PreviousTransferAccountId = Some oldTarget
                           LinkedCounterpartDate = None
-                          OtherSideEntryId = unlinkedSide }
+                          ChangedEntries = None }
         | _ ->
             let! refusal = removalRefusalInLedger splitCounterpartTransferReason entry partner
             return Error (refusal |> Option.defaultValue transferPartnerUnknownReason)
@@ -1441,7 +1434,7 @@ let setEntryCategory
                               Change = change
                               PreviousTransferAccountId = None
                               LinkedCounterpartDate = None
-                              OtherSideEntryId = None }
+                              ChangedEntries = None }
 
                         if categorizationIdentity entry.Category entry.Splits = categorizationIdentity newCategory [] then
                             return Ok (outcome CategoryUnchanged)
@@ -1840,7 +1833,7 @@ let private changeSplits
                                   Change = change
                                   PreviousTransferAccountId = None
                                   LinkedCounterpartDate = None
-                                  OtherSideEntryId = None }
+                                  ChangedEntries = None }
                             let categorizationChanged =
                                 categorizationIdentity entry.Category entry.Splits
                                 <> categorizationIdentity newCategory newSplits

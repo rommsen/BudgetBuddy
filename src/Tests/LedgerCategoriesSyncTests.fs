@@ -122,7 +122,7 @@ let bankStatusOnForegroundTests =
 
 
         test "Auf den Einstellungen wird der Stand der Bank neu gelesen" {
-            let _, cmd = State.update VisibilityChanged (baseModel Settings)
+            let _, cmd = State.update (VisibilityChanged (System.DateTime.Now, System.DateTime.Today)) (baseModel Settings)
             Expect.contains (dispatched cmd) (SettingsMsg Components.Settings.Types.LoadBankStatus) "der Stand folgt"
         }
     ]
