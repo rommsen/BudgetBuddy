@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 12:18 -- Modeling / Refined: design-system-bf7ry - Buddy fliegt eine Runde (Entscheidungen, flüssiger)
+
+**Type:** Modeling / Refine
+**BC:** design-system
+**Status after:** backlog
+**Summary:** Entscheidungen Roman 2026-12-22: „Runde“ beim Halten, „Nah vorbei“ nach jedem Deploy (auch reiner Server-Deploy), Tempo „Normal“, Ausnahme von den Markenregeln. Skizze zeichnet nur noch den Ausschnitt um Buddy, Bahnen ruhiger, Messwert nach jedem Flug. Offen: Bestätigung, dass der Flug weich genug ist.
+
+---
+
 ## 2026-12-22 12:07 -- Modeling / Refined: design-system-bf7ry - Buddy fliegt eine Runde (Strich und Ruckeln)
 
 **Type:** Modeling / Refine
