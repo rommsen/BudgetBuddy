@@ -941,11 +941,16 @@ let memoRestoredToastText : string = "Memo zurückgesetzt"
 
 /// Steht das Konto im Budget? Ein unbekanntes Konto (Kontenliste nicht geladen, Konto fehlt darin) zählt als im
 /// Budget: der Server prüft ohnehin und lehnt dort eine Kategorie (`categoryAccountNotBudgetText`, ledger-hhgab) und
-/// einen Übertrag über die Budget-Grenze (`transferAccountNotBudgetText`, ledger-zhcmq) ab. Rein.
-let accountOnBudget (accounts: RemoteData<LedgerAccountsView>) (accountId: Guid) : bool =
-    match accounts with
-    | Success view -> view.Accounts |> List.tryFind (fun a -> a.Id = accountId) |> Option.forall (fun a -> a.OnBudget)
-    | _ -> true
+/// einen Übertrag über die Budget-Grenze (`transferAccountNotBudgetText`, ledger-zhcmq) ab.
+///
+/// `accountOnBudget accounts` geht die Kontenliste einmal durch und liefert die Funktion für beliebig viele Konten: über
+/// Zeilen (Liste, Auswahl, „Neueste Buchungen“) wird sie einmal vor der Schleife gebildet. Rein.
+let accountOnBudget (accounts: RemoteData<LedgerAccountsView>) : Guid -> bool =
+    let outside =
+        match accounts with
+        | Success view -> view.Accounts |> List.filter (fun a -> not a.OnBudget) |> List.map (fun a -> a.Id) |> Set.ofList
+        | _ -> Set.empty
+    fun accountId -> not (Set.contains accountId outside)
 
 /// Was an der Stelle der Kategorie steht, wenn es keine geben kann: leise in `text-muted` wie „ohne Payee“, nie Gelb.
 let outsideBudgetText = "außerhalb des Budgets"
