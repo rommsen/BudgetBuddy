@@ -31,10 +31,16 @@ type BotTarget = {
 let botAccountOutsideBudgetText =
     "Das Quick-Add-Konto steht außerhalb des Budgets und hat keine Kategorien. Wähle in den Einstellungen ein Konto im Budget."
 
-/// Das Quick-Add-Konto als Ziel für Bob. Bobs Buchung trägt immer eine Kategorie, deshalb lehnt er ein Konto außerhalb
-/// des Budgets ab (ledger-hhgab, ADR 0117). Rein.
-let botTargetOf (account: Ledger.QueryHandlers.QuickAddAccount) : Result<BotTarget, string> =
+/// Das Quick-Add-Konto als Ziel für Bob. Ein geschlossenes Konto und das Import-Konto (`importAccount`) lehnt er mit den
+/// Sätzen von „Neue Buchung“ ab (ledger-h5d5q). Bobs Buchung trägt immer eine Kategorie, deshalb lehnt er auch ein Konto
+/// außerhalb des Budgets ab (ledger-hhgab, ADR 0117). Rein.
+let botTargetOf
+    (importAccount: YnabAccountId option)
+    (account: Ledger.QueryHandlers.QuickAddAccount)
+    : Result<BotTarget, string> =
     match account.BudgetAxis with
+    | _ when account.Closed -> Error bookingAccountClosedText
+    | _ when Some account.YnabAccountId = importAccount -> Error bookingImportAccountText
     | Ledger.Domain.OutsideBudget -> Error botAccountOutsideBudgetText
     | Ledger.Domain.InBudget -> Ok { LedgerAccountId = account.LedgerAccountId; AccountName = account.AccountName }
 
@@ -658,7 +664,8 @@ let liveDeps (berlinZone: TimeZoneInfo) : BotDeps =
             fun () ->
                 async {
                     let! account = Ledger.QueryHandlers.resolveQuickAddAccount ()
-                    return account |> Result.bind botTargetOf
+                    let! importAccount = Ledger.QueryHandlers.importYnabAccountWith Persistence.Settings.getSetting
+                    return account |> Result.bind (botTargetOf importAccount)
                 }
         AddCashExpense = Ledger.CommandHandlers.addCashExpense
         Store = BotPreviewStore()

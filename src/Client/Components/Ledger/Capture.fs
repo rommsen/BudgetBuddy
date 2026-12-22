@@ -7,6 +7,7 @@ module Components.Ledger.Capture
 open System
 open Shared.Domain
 open Types
+open Client.DesignSystem
 
 /// Welche Auswahl aus dem Formular heraus offen ist.
 type CapturePicker =
@@ -23,7 +24,8 @@ type CaptureForm = {
     /// überschreibt es dann nicht mehr.
     TargetChosen: bool
     Payee: string
-    Date: DateTime
+    /// Die Eingabe im Datumsfeld, auch leer oder ungültig (ledger-h5d5q): „Buchung anlegen“ geht nur mit einem Datum.
+    Date: DateField.DateEntry
     Memo: string
 }
 
@@ -39,6 +41,9 @@ type CapturePlace =
 
 /// Das offene Formular samt Vorbelegung, offener Auswahl, laufendem Aufruf und Fehlern.
 type CaptureState = {
+    /// Die Id der Buchung (ledger-h5d5q): kommt beim Öffnen aus einem Effekt (`CaptureIdDrawn`) und bleibt bis zum Erfolg,
+    /// damit ein zweites Absenden nach verlorener Antwort nicht noch einmal bucht.
+    EntryId: Guid option
     Defaults: RemoteData<LedgerBookingDefaults>
     Form: CaptureForm
     Picker: CapturePicker option
@@ -78,10 +83,15 @@ let amountErrorId = "capture-amount-error"
 /// Das Betragsfeld des Formulars, für Fokus und Meldung ins Bild.
 let amountFieldSelector = "[data-testid='capture-amount'] input"
 
+/// Die Id des Datumsfelds; sein Hinweis trägt `DateField.hintId` davon (ledger-h5d5q).
+let dateFieldId = "capture-date-input"
+
 /// Die Fehler, die der Client vor dem Aufruf kennt, je Feld.
 type CaptureFieldErrors = {
     AmountMessage: string option
     AccountMessage: string option
+    /// Kein Datum im Feld. Hinweis und roten Rand zeigt das Feld selbst (`dateInvalid`).
+    DateInvalid: bool
 }
 
 /// Was die Konto-Auswahl zeigt (ledger-vf6z5): lädt, Ladefehler, kein wählbares Konto oder die Konten.
@@ -103,12 +113,13 @@ let emptyForm (today: DateTime) : CaptureForm = {
     Target = None
     TargetChosen = false
     Payee = ""
-    Date = today.Date
+    Date = DateField.ValidDate today.Date
     Memo = ""
 }
 
 /// Das gerade geöffnete Formular: die Vorbelegung lädt noch.
 let opening : CaptureState = {
+    EntryId = None
     Defaults = Loading
     Form = emptyForm DateTime.MinValue
     Picker = None
@@ -207,30 +218,44 @@ let applyPayeeCategory (isOnBudget: Guid -> bool) (payee: string) (category: Yna
         { form with Target = Some (BookOnCategory id) }
     | _ -> form
 
-/// Der Aufruf aus dem Formular, oder die Fehler, die der Client schon kennt, je Feld (Betrag, Konto).
+/// Steht im Datumsfeld kein Datum? Dann ist es rot mit Hinweis, leer wie unlesbar: ohne Datum gibt es keine Buchung
+/// (ledger-h5d5q). Rein.
+let dateInvalid (form: CaptureForm) : bool =
+    match form.Date with
+    | DateField.ValidDate _ -> false
+    | DateField.EmptyDate
+    | DateField.InvalidDate _ -> true
+
+/// Der Betrag des Formulars ohne Vorzeichen, oder der Satz für das Betragsfeld. Rein.
+let private readAmount (form: CaptureForm) : Result<decimal, string> =
+    match parseAmountInput form.AmountText with
+    | None when String.IsNullOrWhiteSpace form.AmountText -> Error amountEmptyText
+    | None -> Error amountInvalidText
+    | Some a when a <= 0m -> Error amountZeroText
+    | Some a -> Ok a
+
+/// Der Aufruf aus dem Formular, oder die Fehler, die der Client schon kennt, je Feld (Betrag, Konto, Datum).
 /// Die übrigen Regeln prüft der Server (`Validation.validateLedgerBooking`). Rein.
-let captureRequest (form: CaptureForm) : Result<LedgerBookingRequest, CaptureFieldErrors> =
-    let amount =
-        match parseAmountInput form.AmountText with
-        | None when String.IsNullOrWhiteSpace form.AmountText -> Error amountEmptyText
-        | None -> Error amountInvalidText
-        | Some a when a <= 0m -> Error amountZeroText
-        | Some a -> Ok a
-    match amount, form.AccountId with
-    | Ok a, Some account ->
+let captureRequest (capture: CaptureState) : Result<LedgerBookingRequest, CaptureFieldErrors> =
+    let form = capture.Form
+    let amount = readAmount form
+    match amount, form.AccountId, form.Date with
+    | Ok a, Some account, DateField.ValidDate date ->
         Ok {
+            EntryId = capture.EntryId
             AccountId = account
             Amount = a
             IsOutflow = form.IsOutflow
             PayeeName = form.Payee.Trim()
             Target = form.Target
-            Date = form.Date
+            Date = date
             Memo = if String.IsNullOrWhiteSpace form.Memo then None else Some (form.Memo.Trim())
         }
     | _ ->
         Error {
             AmountMessage = (match amount with Error e -> Some e | Ok _ -> None)
             AccountMessage = (if form.AccountId.IsNone then Some accountMissingText else None)
+            DateInvalid = dateInvalid form
         }
 
 /// Wartet "Buchung anlegen" auf die Kategorie zum Payee? Nur, wenn die Abfrage zum Payee im Feld
@@ -269,13 +294,13 @@ let createdDetail (payee: string option) (accountName: string) (amount: decimal 
 /// Der Betrag des gerade angelegten Formulars mit Vorzeichen: eine Ausgabe negativ. `None`, wenn er nicht lesbar
 /// ist. Rein.
 let signedAmount (form: CaptureForm) : decimal option =
-    match captureRequest form with
-    | Ok request -> Some (if request.IsOutflow then -request.Amount else request.Amount)
+    match readAmount form with
+    | Ok amount -> Some (if form.IsOutflow then -amount else amount)
     | Error _ -> None
 
 /// Hat Roman im Formular etwas angefangen, das ein Neuladen verlöre (ledger-ea70s, vorher der Schutz von Quick Add)?
-/// Betrag, Payee, Memo oder ein selbst gewähltes Ziel, oder "Buchung anlegen" läuft. Die Vorbelegung allein zählt
-/// nicht. Rein.
+/// Betrag, Payee, Memo, ein selbst gewähltes Ziel oder ein ungültig getipptes Datum (ledger-h5d5q), oder "Buchung
+/// anlegen" läuft. Die Vorbelegung allein zählt nicht. Rein.
 let inputStarted (capture: CaptureState) : bool =
     let filled (text: string) = not (String.IsNullOrWhiteSpace text)
     capture.Saving
@@ -283,3 +308,4 @@ let inputStarted (capture: CaptureState) : bool =
     || filled capture.Form.Payee
     || filled capture.Form.Memo
     || capture.Form.TargetChosen
+    || (match capture.Form.Date with DateField.InvalidDate _ -> true | _ -> false)

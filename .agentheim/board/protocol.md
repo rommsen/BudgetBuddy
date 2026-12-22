@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 18:27 -- Task verified and completed: ledger-h5d5q - "„Neue Buchung“: ungültiges Datum und doppeltes Absenden kommen still durch, Bob bucht auf gesperrte Konten"
+
+**Type:** Work / Task completion
+**Task:** ledger-h5d5q - "„Neue Buchung“: ungültiges Datum und doppeltes Absenden kommen still durch, Bob bucht auf gesperrte Konten"
+**Summary:** „Neue Buchung“ hält ein ungültiges oder leeres Datum rot im Feld und bucht nicht, jedes Formular bucht unter seiner Id höchstens einmal, nach einem Fehlschlag laden Liste und Kontostände nach, und Bobs Vorschau lehnt ein geschlossenes Konto und das Import-Konto ab.
+**Duration:** 50m
+**Verification:** PASS (iteration 1)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 20
+**Tests added:** 13
+**ADRs written:** none
+
+---
+
 ## 2026-12-22 18:06 -- Task verified and completed: ledger-p507t - "Aufteilung: 1 Cent Abweichung lässt sich speichern, alte Aufteilungen mit YNAB-Kennung sind gesperrt"
 
 **Type:** Work / Task completion

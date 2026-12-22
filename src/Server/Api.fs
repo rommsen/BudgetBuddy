@@ -355,7 +355,7 @@ let saveLenaFlagColorWith
 // Buchung im Kassenbuch erfassen (ledger-at63w)
 // ============================================
 
-/// Die Umgebung von "Neue Buchung" und "Rückgängig": Einstellungen und die Id der neuen Buchung. Konto und
+/// Die Umgebung von "Neue Buchung" und "Rückgängig": Einstellungen und die Id einer Buchung, deren Aufruf keine nennt. Konto und
 /// Übertrags-Ziel kommen aus `ledger_accounts` (ledger-a7k4t).
 type LedgerBookingPorts = {
     Setting: string -> Async<string option>
@@ -381,7 +381,9 @@ let addLedgerBookingWith
                 ImportAccount = fun () -> Ledger.QueryHandlers.importYnabAccountWith ports.Setting
                 ResolveCategory = Ledger.QueryHandlers.resolveCategoryRefWith Ledger.Persistence.loadCategoryNames
             }
-            return! Ledger.CommandHandlers.addLedgerBooking now (ports.NewEntryId ()) tools valid
+            // Die Id aus dem Formular, damit ein zweites Absenden dieselbe Buchung meint (ledger-h5d5q).
+            let entryId = valid.EntryId |> Option.map Ledger.Events.EntryId |> Option.defaultWith ports.NewEntryId
+            return! Ledger.CommandHandlers.addLedgerBooking now entryId tools valid
     }
 
 /// "Rückgängig" nach dem Erfassen: `Ledger.CommandHandlers.discardCapturedBooking`. Eine leere Buchungs-Id ist ein

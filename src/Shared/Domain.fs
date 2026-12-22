@@ -1222,6 +1222,9 @@ type LedgerBookingTarget =
 /// Eine im Kassenbuch erfasste Buchung. `AccountId` ist das Kassenbuch-Konto, `Amount` ist
 /// ohne Vorzeichen, die Richtung steht in `IsOutflow` (Ausgabe oder Einnahme).
 type LedgerBookingRequest = {
+    /// Die Id, unter der die Buchung entsteht (ledger-h5d5q). „Neue Buchung“ zieht sie beim Öffnen und behält sie bis zum
+    /// Erfolg; steht sie schon im Kassenbuch, lehnt der Server ab. `None` (älterer Client): der Server vergibt eine neue.
+    EntryId: Guid option
     AccountId: Guid
     Amount: decimal
     IsOutflow: bool

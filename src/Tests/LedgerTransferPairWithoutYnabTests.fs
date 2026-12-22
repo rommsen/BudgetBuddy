@@ -184,6 +184,7 @@ let private bookingToolsWithout : LedgerBookingTools = {
 }
 
 let private transferRequest (from: LedgerAccountId) (target: LedgerAccountId) : LedgerBookingRequest = {
+    EntryId = None
     AccountId = (let (LedgerAccountId g) = from in g)
     Amount = 40m
     IsOutflow = true

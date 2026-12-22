@@ -3254,6 +3254,8 @@ type Msg =
     | DiscardCaptureInput
     /// Der Fokus geht nach „Weiter eingeben“ zurück ins Betragsfeld des Formulars.
     | FocusCaptureAmount
+    /// Die Id der Buchung für das gerade geöffnete Formular (ledger-h5d5q), aus einem Effekt beim Öffnen.
+    | CaptureIdDrawn of Guid
     | RunLoadCaptureDefaults
     /// "Erneut versuchen" nach einer gescheiterten Vorbelegung.
     | RetryCaptureDefaults
@@ -3265,7 +3267,8 @@ type Msg =
     | CommitCapturePayee
     | RunLoadCapturePayeeCategory of payee: string
     | CapturePayeeCategoryLoaded of payee: string * Result<YnabCategoryId option, string>
-    | SetCaptureDate of DateTime
+    /// Jede Eingabe im Datumsfeld, auch leer oder ungültig (ledger-h5d5q), sowie „Heute“ und „Gestern“.
+    | SetCaptureDate of Client.DesignSystem.DateField.DateEntry
     | SetCaptureMemo of string
     | ApplyCaptureTemplate of LedgerBookingTemplate
     | OpenCapturePicker of Capture.CapturePicker
@@ -3276,6 +3279,8 @@ type Msg =
     | SubmitCapture
     /// Abgelehntes "Buchung anlegen" wegen des Betrags: Fokus ins Betragsfeld, Meldung ins Bild (ledger-vf6z5).
     | RevealCaptureAmountError
+    /// Abgelehntes "Buchung anlegen" nur wegen des Datums: Fokus ins Datumsfeld, Hinweis ins Bild (ledger-h5d5q).
+    | RevealCaptureDateError
     | RunSubmitCapture of LedgerBookingRequest
     | CaptureSubmitted of Result<LedgerBookingCreated, string>
     /// "Rückgängig" an der Rückmeldung nach dem Anlegen.

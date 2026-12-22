@@ -590,8 +590,9 @@ let private ownActions : (string * Msg) list = [
     "Rückgängig nach dem Löschen", EntryRestoreFinished (idOf 120, Ok ())
 ]
 
+/// Ohne „Buchung anlegen“: dort lädt BB seit ledger-h5d5q auch nach einem Fehler nach, weil die Buchung nach verlorener
+/// Antwort stehen kann (`LedgerCaptureClientTests`).
 let private ownActionErrors : (string * Msg) list = [
-    "Buchung anlegen", CaptureSubmitted (Error "Netz weg")
     "Rückgängig nach dem Anlegen", CapturedDiscarded (createdEntry.Id, Error "Netz weg")
     "Buchung löschen", EntryDeleteFinished (idOf 120, Error "Netz weg")
     "Rückgängig nach dem Löschen", EntryRestoreFinished (idOf 120, Error "Netz weg")

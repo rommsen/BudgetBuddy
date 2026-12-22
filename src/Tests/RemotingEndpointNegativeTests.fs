@@ -425,13 +425,13 @@ let private rows : Row list = [
     { Endpoint = "LedgerApi.addLedgerBooking"; Case = "Betrag 0 ohne Konto und Kategorie auf einem Konto außerhalb des Budgets: Fehler"
       Run = fun () ->
         ledgerApi.addLedgerBooking
-            { AccountId = Guid.Empty; Amount = 0m; IsOutflow = true; PayeeName = ""; Target = None
+            { EntryId = None; AccountId = Guid.Empty; Amount = 0m; IsOutflow = true; PayeeName = ""; Target = None
               Date = DateTime(2026, 1, 1); Memo = None }
         |> run |> expectError "Buchung erfassen"
         let accountId, _ = entryOutsideBudget ()
         let result =
             ledgerApi.addLedgerBooking
-                { AccountId = accountId; Amount = 1m; IsOutflow = true; PayeeName = "hhgab"
+                { EntryId = None; AccountId = accountId; Amount = 1m; IsOutflow = true; PayeeName = "hhgab"
                   Target = Some (BookOnCategory (YnabCategoryId (Guid.NewGuid()))); Date = DateTime.Today; Memo = None }
             |> run
         Expect.equal (Result.map ignore result) (Error outsideBudgetSentence) "außerhalb des Budgets" }
