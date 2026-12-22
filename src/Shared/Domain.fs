@@ -150,8 +150,7 @@ let private splitSumTolerance = 0.01m
 
 /// The amount still unallocated when `enteredLines` are subtracted from `total`.
 /// A negative result means over-allocation (the entered lines exceed the total).
-/// Used by the UI/cashback builder to compute the transfer line that "soaks up"
-/// the rest of a transaction.
+/// Used by the split editor in the client for the remaining amount.
 let splitRemainder (total: Money) (enteredLines: TransactionSplit list) : decimal =
     total.Amount - (enteredLines |> List.sumBy (fun s -> s.Amount.Amount))
 
@@ -1381,8 +1380,8 @@ type LenaFlagTarget =
     | AssignLena
     | WithdrawLena
 
-/// Eine Buchung, deren Flag der Stapel geändert hat: ihr Vorzustand (für das gemeinsame
-/// "Rückgängig", ledger-y54gr).
+/// Eine Buchung, deren Flag der Stapel geändert hat: ihr Vorzustand, zugleich die Eingabe
+/// des gemeinsamen "Rückgängig" (`restoreFlagBatch`, ledger-y54gr).
 type FlagBatchChange = {
     EntryId: Guid
     Previous: FlagState
@@ -1397,12 +1396,6 @@ type FlagBatchOutcome = {
     FailedCount: int
     /// Übersprungen, weil die Buchung als unsicheres Duplikat wartet (ADR 0093 Punkt 6).
     HeldCount: int
-}
-
-/// Eine Buchung mit dem Flag, auf das "Rückgängig" sie zurückstellen soll.
-type FlagRestoreItem = {
-    EntryId: Guid
-    Previous: FlagState
 }
 
 /// Die Einstellung für "Lena fragen" (ADR 0056, Punkt 1): die Farbe, die Roman in YNAB
@@ -1882,8 +1875,8 @@ type ReviewMarkBatchSelection =
     | BatchPicked of Guid list
     | BatchAllExcept of query: LedgerEntryPageQuery * excluded: Guid list
 
-/// Eine Buchung, deren Prüfvermerk der Stapel geändert hat: ihr Vorzustand (für das
-/// gemeinsame "Rückgängig").
+/// Eine Buchung, deren Prüfvermerk der Stapel geändert hat: ihr Vorzustand, zugleich
+/// die Eingabe des gemeinsamen "Rückgängig" (`restoreReviewMarkBatch`).
 type ReviewMarkBatchChange = {
     EntryId: Guid
     Previous: ReviewMarkState
@@ -1898,12 +1891,6 @@ type ReviewMarkBatchOutcome = {
     FailedCount: int
     /// Übersprungen, weil die Buchung als unsicheres Duplikat wartet (ADR 0093 Punkt 6).
     HeldCount: int
-}
-
-/// Eine Buchung mit dem Prüfvermerk, auf den "Rückgängig" sie zurückstellen soll.
-type ReviewMarkRestoreItem = {
-    EntryId: Guid
-    Previous: ReviewMarkState
 }
 
 /// Der Rohwert einer Buchung, wie ihn die Kontostaende-Abfrage braucht: Konto, Betrag

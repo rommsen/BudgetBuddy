@@ -700,7 +700,7 @@ let setReviewMarkBatch (now: DateTime) (selection: ReviewMarkBatchSelection) : A
 /// Ein "Rückgängig" für den ganzen Stapel: stellt für jede genannte Buchung den Vorzustand wieder her (Logik von
 /// `restoreReviewMark`, `Reconciled` bleibt unberührt), je ein Ereignis. Buchungen, die schon im Vorzustand stehen,
 /// bleiben unangetastet.
-let restoreReviewMarkBatch (now: DateTime) (items: ReviewMarkRestoreItem list) : Async<Result<ReviewMarkBatchOutcome, string>> =
+let restoreReviewMarkBatch (now: DateTime) (items: ReviewMarkBatchChange list) : Async<Result<ReviewMarkBatchOutcome, string>> =
     changeReviewMarkBatch now [
         for item in items ->
             let previousState = item.Previous.IsApproved, fromReviewClearedState item.Previous.ClearedState
@@ -2108,7 +2108,8 @@ let valuationRestoreSupersededText =
 
 /// Ist das Konto einer gelöschten Bewertung seit ihrem Löschen neu bewertet (nicht gelöschte Bewertung, die im Log nach
 /// dem Löschen steht)? Die neue hat ohne die alte ausgeglichen, zusammen zählten beide (ledger-eaab1). Eine spätere
-/// Bewertung von vor dem Löschen hat mit der alten gerechnet und steht dem Wiederherstellen nicht im Weg.
+/// Bewertung von vor dem Löschen hat mit der alten gerechnet und steht dem Wiederherstellen nicht im Weg. Fehlt das
+/// Löschen im Log, zählt jede nicht gelöschte Bewertung als neuere.
 let private revaluedSinceDeletion (deleted: Entry) : Async<bool> =
     async {
         let! entries, events = Ledger.Persistence.loadAccountHistory deleted.AccountId
@@ -2118,9 +2119,9 @@ let private revaluedSinceDeletion (deleted: Entry) : Async<bool> =
                 match e.Body with
                 | EntryDeletedInBb _ when e.EntryId = deleted.Id -> Some position
                 | _ -> None)
-            |> List.max
+            |> List.tryLast
         let valuations, _ = Ledger.Depot.accountHistory entries events
-        return valuations |> List.exists (fun v -> not v.Removed && v.Position > deletedAt)
+        return valuations |> List.exists (fun v -> not v.Removed && deletedAt |> Option.forall (fun at -> v.Position > at))
     }
 
 /// Der Befehl *GelöschteBuchungWiederherstellen* (ledger-z6sya, ADR 0092 Punkt 2, ledger-t8k2h), "Rückgängig" nach dem
@@ -2159,9 +2160,9 @@ let restoreDeletedEntry (now: DateTime) (entryId: EntryId) : Async<Result<unit, 
                     ->
                     return! restoreTransfer now entry deleted
                 | Some _ ->
-                    let isValuation =
-                        events |> List.exists (fun e -> match e.Body with ValuationRecorded _ -> true | _ -> false)
-                    let! superseded = if isValuation then revaluedSinceDeletion entry else async.Return false
+                    let! superseded =
+                        if isValuationOrigin (Ledger.Domain.originOf events) then revaluedSinceDeletion entry
+                        else async.Return false
                     if superseded then return Error valuationRestoreSupersededText
                     else
                         do!
@@ -2607,7 +2608,7 @@ let setLenaFlagBatch
 
 /// Ein "Rückgängig" für den ganzen Stapel: stellt für jede genannte Buchung Farbe und Name des Vorzustands wieder her
 /// (Logik von `restoreFlag`), je ein Ereignis. Buchungen, die schon im Vorzustand stehen, bleiben unangetastet.
-let restoreFlagBatch (now: DateTime) (items: FlagRestoreItem list) : Async<Result<FlagBatchOutcome, string>> =
+let restoreFlagBatch (now: DateTime) (items: FlagBatchChange list) : Async<Result<FlagBatchOutcome, string>> =
     changeFlagBatch now [
         for item in items -> EntryId item.EntryId, (fun _ -> Some (item.Previous.Color, item.Previous.Name))
     ]

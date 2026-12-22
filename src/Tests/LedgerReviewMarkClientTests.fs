@@ -186,7 +186,7 @@ let swipeReviewedTests =
             Expect.equal slot.Action "3 geprüft" "zusammengefasst"
             Expect.equal slot.Detail None "ohne zweite Zeile"
             Expect.equal slot.Tone FeedbackOk "✓"
-            let items : ReviewMarkRestoreItem list = [ a; b; c ] |> List.map (fun e -> { EntryId = e.Id; Previous = uncleared })
+            let items : ReviewMarkBatchChange list = [ a; b; c ] |> List.map (fun e -> { EntryId = e.Id; Previous = uncleared })
             Expect.equal slot.Act (Some { Label = "Rückgängig"; Kind = UndoReviewMarkBatch items }) "ein Rückgängig für alle"
 
         testCase "Rückgängig nach drei Wischen: alle wieder zu prüfen an ihrem Platz, die Liste bleibt geladen (ledger-gwr9j)" <| fun () ->
@@ -197,7 +197,7 @@ let swipeReviewedTests =
                 m'
             let swiped = [ b; a; d ] |> List.fold swipe start
             Expect.equal (entriesOf swiped |> List.map (fun e -> e.Id)) [ c.Id ] "drei Zeilen verlassen die Liste (Chip)"
-            let items : ReviewMarkRestoreItem list = [ b; a; d ] |> List.map (fun e -> { EntryId = e.Id; Previous = uncleared })
+            let items : ReviewMarkBatchChange list = [ b; a; d ] |> List.map (fun e -> { EntryId = e.Id; Previous = uncleared })
             let outcome : ReviewMarkBatchOutcome =
                 { Changed = items |> List.map (fun i -> { EntryId = i.EntryId; Previous = { IsApproved = true; ClearedState = ReviewCleared } })
                   UnchangedCount = 0; FailedCount = 0; HeldCount = 0 }

@@ -163,14 +163,14 @@ let lenaFlagBatchCommandTests =
             Expect.equal (eventTypesOf deleted |> List.last) "EntryDeletionObservedInYnab" "kein Flag-Ereignis"
 
         // ledger-p4n7c (ADR 0112 Punkt 3): es schreibt nur BB, kein Fehlvermerk „nicht verknüpft“.
-        testCase "Auswahl und Sammel-Rückgängig schreiben verknüpft und nicht verknüpft je Buchung nur EntryFlagChangedInBb, alles NotSent" <| fun () ->
+        testCase "Auswahl und Sammel-Rückgängig schreiben verknüpft und nicht verknüpft je Buchung nur EntryFlagChangedInBb" <| fun () ->
             let account = freshAccount ()
             let linked, _ = seedLinked account None None
             let unlinked = seedUnlinked account
             let ids = [ linked; unlinked ]
             let befores = ids |> List.map eventTypesOf
             let outcome = assignBatch purple ids |> unwrap
-            let items : FlagRestoreItem list = outcome.Changed |> List.map (fun c -> { EntryId = c.EntryId; Previous = c.Previous })
+            let items : FlagBatchChange list = outcome.Changed |> List.map (fun c -> { EntryId = c.EntryId; Previous = c.Previous })
             let undone = restoreFlagBatch at items |> Async.RunSynchronously |> unwrap
             for entryId, before in List.zip ids befores do
                 Expect.equal
@@ -216,7 +216,7 @@ let lenaFlagBatchCommandTests =
             let plain, _ = seedLinked account None None
             let marked, _ = seedLinked account (Some "red") (Some "Markiert")
             let outcome = assignBatch purple [ plain; marked ] |> unwrap
-            let items : FlagRestoreItem list =
+            let items : FlagBatchChange list =
                 [ for c in outcome.Changed -> { EntryId = c.EntryId; Previous = c.Previous } ]
 
             let undone = restoreFlagBatch at items |> Async.RunSynchronously |> unwrap

@@ -404,7 +404,7 @@ type LedgerApi = {
 
     /// One undo for a whole batch: restores each booking's previous state (one event per
     /// booking). Never writes from or to Reconciled.
-    restoreReviewMarkBatch: ReviewMarkRestoreItem list -> Async<Result<ReviewMarkBatchOutcome, string>>
+    restoreReviewMarkBatch: ReviewMarkBatchChange list -> Async<Result<ReviewMarkBatchOutcome, string>>
 
     /// Sets one category (or none) for a whole selection (ledger-w29y6): the server resolves
     /// the selection like setReviewMarkBatch and writes one EntryRecategorized per changed
@@ -470,7 +470,7 @@ type LedgerApi = {
 
     /// One undo for a whole flag batch: restores colour and name of each booking's previous
     /// flag (one event per booking).
-    restoreFlagBatch: FlagRestoreItem list -> Async<Result<FlagBatchOutcome, string>>
+    restoreFlagBatch: FlagBatchChange list -> Async<Result<FlagBatchOutcome, string>>
 }
 
 // ============================================

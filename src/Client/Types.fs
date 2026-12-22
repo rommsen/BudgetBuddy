@@ -355,7 +355,7 @@ type ToastActionKind =
     | UndoReviewMark of entryId: Guid * previous: Shared.Domain.ReviewMarkState
     /// "Rückgängig" nach "Geprüft" für eine ganze Auswahl (ledger-nhwrt): ein Klick stellt
     /// den Vorzustand jeder geänderten Buchung wieder her.
-    | UndoReviewMarkBatch of items: Shared.Domain.ReviewMarkRestoreItem list
+    | UndoReviewMarkBatch of items: Shared.Domain.ReviewMarkBatchChange list
     /// "Rückgängig" nach einer Kategorieänderung im Detail (ledger-sfab0, ADR 0055 Nachtrag):
     /// die vorherige Kategorie kommt aus der Antwort des Befehls (`None`: ohne Kategorie).
     | UndoCategory of entryId: Guid * previous: Shared.Domain.CategoryChoice option
@@ -544,7 +544,7 @@ module FeedbackSlot =
 
     /// Die Rückgängig-Schritte zweier Meldungen derselben Gruppe als einer, falls sie sich vereinen lassen.
     let private mergeActs (current: ToastAction option) (incoming: ToastAction option) : ToastAction option =
-        let items (act: ToastAction option) : Shared.Domain.ReviewMarkRestoreItem list option =
+        let items (act: ToastAction option) : Shared.Domain.ReviewMarkBatchChange list option =
             match act with
             | Some { Kind = UndoReviewMark (entryId, previous) } -> Some [ { EntryId = entryId; Previous = previous } ]
             | Some { Kind = UndoReviewMarkBatch batch } -> Some batch
