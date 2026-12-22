@@ -10,7 +10,7 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 6
+- **Backlog:** 7
 - **Todo:** 0
 - **Doing:** 0
 - **Done:** 218
@@ -83,6 +83,7 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
+- **ledger-t7ghn** — "Kassenbuch: Reste von YNAB und Code, den nur Tests rufen, streichen" (refactor) — `backlog/ledger-t7ghn-reste-von-ynab-und-code-nur-fuer-tests.md`
 - **ledger-t0na2** — "Konten in Übersicht und Kontowahl am Handy: Summe passt nicht zur Liste, Hinweise fehlen" (bug) — `backlog/ledger-t0na2-konten-in-uebersicht-und-kontowahl-am-handy.md`
 - **ledger-eaab1** — "Depotbewertung bucht in Randfällen falsche Beträge" (bug) — `backlog/ledger-eaab1-depotbewertung-bucht-falsche-betraege.md`
 - **ledger-h5d5q** — "Buchung anlegen und aufteilen: falsches Datum, 1 Cent Abweichung und doppeltes Absenden kommen still durch" (bug) — `backlog/ledger-h5d5q-buchung-anlegen-und-aufteilen-falsches-kommt-durch.md`
