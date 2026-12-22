@@ -5,6 +5,22 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 23:00 -- Batch started: [infrastructure-hndrc]
+
+**Type:** Work / Batch start
+**Tasks:** infrastructure-hndrc - "„Wer bist du?“ je Gerät, Nutzer in den Einstellungen, Name in der Historie"
+**Parallel:** no (1 worker), Reihe Multi-User, drei weitere Tasks hängen daran
+
+---
+
+## 2026-12-22 23:00 -- Modeling / Promoted: infrastructure-hndrc - "„Wer bist du?“ je Gerät, Nutzer in den Einstellungen, Name in der Historie"
+
+**Type:** Modeling / Promote
+**BC:** infrastructure
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-22 23:00 -- Review-Lauf: infrastructure-dt2ta (Welle 1)
 
 **Type:** Review / Review-Lauf

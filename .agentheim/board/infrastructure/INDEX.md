@@ -10,9 +10,9 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 7
+- **Backlog:** 6
 - **Todo:** 0
-- **Doing:** 0
+- **Doing:** 1
 - **Done:** 72
 <!-- task-counts:end -->
 
@@ -22,6 +22,7 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
+- **infrastructure-hndrc** — "„Wer bist du?“ je Gerät, Nutzer in den Einstellungen, Name in der Historie" (feature) — `doing/infrastructure-hndrc-wer-bist-du-und-nutzer-in-den-einstellungen.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
@@ -50,7 +51,6 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
-- **infrastructure-hndrc** — "„Wer bist du?“ je Gerät, Nutzer in den Einstellungen, Name in der Historie" (feature) — `backlog/infrastructure-hndrc-wer-bist-du-und-nutzer-in-den-einstellungen.md`
 - **infrastructure-h9xj7** — "readme-delta-check findet Bezeichner, die der Code-Diff löscht, in allen READMEs: Prüfung 9 mit --removed-from <ref>" (feature) — `backlog/infrastructure-h9xj7-readme-gate-geloeschte-bezeichner.md`
 - **infrastructure-p8pt8** — "check:readme-delta Prüfung 9: Begriffe, die der Diff aus src entfernt, in der README melden" (chore) — `backlog/infrastructure-p8pt8-readme-delta-pruefung-entfernte-begriffe.md`
 - **infrastructure-p4wa4** — README-Delta-Gate, Liste „ganz nachlesen“ über die ganze README (chore) — `backlog/infrastructure-p4wa4-readme-nachlesen-ganze-readme.md`

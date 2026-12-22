@@ -1,7 +1,7 @@
 ---
 id: infrastructure-hndrc
 title: "„Wer bist du?“ je Gerät, Nutzer in den Einstellungen, Name in der Historie"
-status: backlog
+status: doing
 type: feature
 context: infrastructure
 created: 2026-12-22
@@ -51,11 +51,15 @@ Erst mit der Auswahl trägt eine Änderung den richtigen Menschen.
 - [ ] `RemotingPipelineTests`, `RemotingEndpointNegativeTests` und die Verdrahtungsmuster sind nachgezogen, Bob unter `/bot/` läuft ohne Header.
 - [ ] `npm run skizze:vergleich -- infrastructure-hndrc` endet mit Exit 0, Abweichungen nur die genannten. Eingaben bei 412 px bedienbar.
 - [ ] Ab `lg` steht der Name des Nutzers dieses Geräts am Eintrag „Einstellungen“ der Seitenleiste.
+- [ ] GIVEN ein frisch gestarteter Server THEN liefert `getUsers` Roman und Lena (belegt den Aufruf von `initializeUsersSchema` in `Program.fs`, `scripts/remoting-roundtrip.test.mjs`).
+- [ ] Jeder schreibende Endpoint von Kassenbuch und Budget reicht den Nutzer aus dem Header durch, belegt mit Lena.
 - [ ] `./verify.sh` zeigt `VERIFY: PASS`.
 
 ## Notes
 Entscheidungen Roman, 2026-12-22: Nutzer ohne Login, Rechte und Passwort. Nur zuweisen, ohne Fragetext und Antwort. Nachricht 5 Minuten nach der letzten Frage, nur Name und Zahl. Skizzen vor dem Bau.
 
 Skizze von Roman freigegeben am 2026-12-22. Skizzen: `design/skizzen/infrastructure-hndrc/` (`wer-bist-du`, `einstellungen`). Die Karte „Kassenbuch: Lena fragen“ entfällt erst mit ledger-p2hd0 („<Nutzer> fragen“).
+
+Aus dem Review von infrastructure-dt2ta: `byRomanNow` und `byRoman` in `Server/Api.fs` ersetzt eine gemeinsame Funktion, die den Nutzer aus dem Header bestimmt (Zeitpunkt als Parameter, die Budget-API hat eine eingespeiste Uhr). Mit `getUsers`, Anlegen und Umbenennen die reinen Teile von `Server/Users.fs` (`Decision`, Ids) vom Datenbankzugriff trennen. Die Zuletzt-Chips bleiben gemeinsam für alle Nutzer.
 
 Dateien: `Shared/{Api,Domain,Budgeting}.fs`, `Server/{Api,Users,Validation}.fs`, `Server/{Ledger,Budgeting}/QueryHandlers.fs`, `Client/{Api,State,Types,View}.fs`, `Client/Components/Settings/*`, `Client/Components/Ledger/View.fs`, `Client/Components/Budget/HistoryView.fs`, Fixtures in `scripts/`.
