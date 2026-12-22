@@ -762,6 +762,13 @@ type UpdatePorts =
       /// Das Lesemodell der Steckbriefe für die Zeile im Kategorie-Detail des Budgets (factsheets-zpdet).
       LoadFactsheetOverview: unit -> Async<Result<Shared.Factsheets.FactsheetOverview, string>> }
 
+/// Wo die Seite das Formular „Neue Buchung“ zeigt (ledger-p2pgd): das Kassenbuch selbst, die Übersicht über
+/// `Ledger.View.captureSheet`, sonst nirgends.
+let private capturePlace (page: Page) : Components.Ledger.Capture.CapturePlace =
+    if isLedgerPage page then Components.Ledger.Capture.InLedger
+    elif page = Overview then Components.Ledger.Capture.OnOverview
+    else Components.Ledger.Capture.OffPage
+
 let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> =
     match msg with
     // ============================================
@@ -1103,12 +1110,9 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
             { model with Ledger = { model.Ledger with Categories = Loading; CategoriesAwaitSettings = true } }, cmd
 
     | LedgerMsg ledgerMsg ->
-        // Ob nach dem Anlegen das Detail kommt, entscheidet die Seite, auf der die Antwort ankommt (ledger-s1weh).
-        let ledgerBefore =
-            match ledgerMsg with
-            | Components.Ledger.Types.CaptureSubmitted (Ok _) ->
-                Components.Ledger.State.captureAnsweredOn (isLedgerPage model.CurrentPage) model.Ledger
-            | _ -> model.Ledger
+        // Was „Neue Buchung“ beim Anlegen, Scheitern und Schließen tut, entscheidet die Seite, auf der die Nachricht
+        // ankommt (ledger-s1weh, ledger-p2pgd).
+        let ledgerBefore = Components.Ledger.State.captureShownAt (capturePlace model.CurrentPage) model.Ledger
         let ledgerModel', ledgerCmd, externalMsg = Components.Ledger.State.update ledgerMsg ledgerBefore
 
         let externalCmd =

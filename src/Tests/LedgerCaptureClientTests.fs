@@ -1147,4 +1147,77 @@ let startedInputTests =
             Expect.isNone after.CaptureQuestion "keine Frage mitten in der Eingabe"
             Expect.equal after.Capture typing.Capture "Formular unverändert"
             Expect.isNone after.DetailFor "kein Detail"
+
+        // Review ledger-p2pgd: „schließt das Formular, kommt das Detail der gewählten Buchung“ griff auch nach dem Anlegen.
+        // Kurz stand das falsche Detail im Panel, und es blieb, wenn das Lesen der neuen Buchung scheiterte.
+        testCase "nach dem Anlegen öffnet das Detail der angekreuzten Buchung nicht" <| fun () ->
+            let saving = startedWithAmount () |> step (ClickRowCheckbox ((rowOf 2).Id, false)) |> step SubmitCapture
+            let after, sent, _ = run (CaptureSubmitted (Ok (created None))) saving
+            Expect.isNone after.Capture "Formular zu"
+            Expect.isNone after.DetailFor "kein Detail der angekreuzten Buchung"
+            Expect.isFalse (sent |> List.contains (LoadHistory (rowOf 2).Id)) "keine Historie dazu"
+            Expect.contains sent (OpenRouteEntry (created None).EntryId) "die neue Buchung kommt"
+
+        // Review ledger-p2pgd: `LedgerLeft` lässt die Auswahl stehen, das Schließen auf der Übersicht lud ihr Detail.
+        testCase "auf der Übersicht geschlossen lädt „Neue Buchung“ kein Detail zur Auswahl im Kassenbuch, im Kassenbuch schon" <| fun () ->
+            let picked = startedWithAmount () |> step (ClickRowCheckbox ((rowOf 2).Id, false))
+            for page, expected in
+                [ Overview, None
+                  Ledger, Some (rowOf 2).Id
+                  LedgerEntry (rowOf 1).Id, Some (rowOf 2).Id ] do
+                let root = { RootModelFixture.rootModel page with Ledger = picked }
+                let closed, _ = State.update (State.LedgerMsg CloseCapture) root
+                Expect.isNone closed.Ledger.Capture $"{page}: Formular zu"
+                Expect.equal (detailId closed.Ledger) expected $"{page}: Detail"
+                Expect.equal closed.Ledger.Selection picked.Selection $"{page}: Auswahl bleibt"
+
+        // Verifier ledger-p2pgd: hinter dem Formular stand noch das Detail, das während „Buchung anlegen“ geöffnet wurde.
+        testCase "nach einem gescheiterten Anlegen zeigt das Panel beim Schließen die angekreuzte Buchung statt des alten Details" <| fun () ->
+            let picked =
+                startedWithAmount ()
+                |> step SubmitCapture
+                |> step (OpenDetail (rowOf 2))
+                |> step (CaptureSubmitted (Error "Server nicht erreichbar"))
+                |> step (ClickRowCheckbox ((rowOf 3).Id, false))
+            let closed, sent, _ = run CloseCapture picked
+            Expect.equal (detailId closed) (Some (rowOf 3).Id) "Detail der angekreuzten Buchung"
+            Expect.contains sent (LoadHistory (rowOf 3).Id) "Historie"
+
+        // Review ledger-p2pgd: „Buchung anlegen“, sofort „n durchgehen“, der Server lehnt ab. Der Fehler stand nur im
+        // Formular, das die Seite nicht zeigt.
+        testCase "scheitert das Anlegen, meldet BB es dort, wo „Neue Buchung“ nicht zu sehen ist, der Fehler steht immer im Formular" <| fun () ->
+            let saving = startedWithAmount () |> step SubmitCapture
+            // Der Tab „Positionen“ eines Wertpapierkontos zeigt kein Formular.
+            let onPositions =
+                let own = ownModel (Some (OneAccount depot))
+                let accounts =
+                    own.Accounts
+                    |> RemoteData.map (fun view ->
+                        { view with
+                            Accounts =
+                                view.Accounts
+                                |> List.map (fun a -> if a.Id = depot then { a with Kind = LedgerSecuritiesAccount } else a) })
+                { saving with Accounts = accounts; SelectedFilter = Some (OneAccount depot); PositionsShown = true }
+            for name, page, ledger, told in
+                [ "Durchgehen", Review, saving, true
+                  "Budget", Budget, saving, true
+                  "Regeln", LedgerRules, saving, true
+                  "Positionen", Ledger, onPositions, true
+                  "Kassenbuch", Ledger, saving, false
+                  "Buchung im Kassenbuch", LedgerEntry (rowOf 1).Id, saving, false
+                  "Übersicht", Overview, saving, false ] do
+                let root = { RootModelFixture.rootModel page with Ledger = ledger }
+                let after, cmd = State.update (State.LedgerMsg (CaptureSubmitted (Error "Das Konto ist geschlossen."))) root
+                let sent = ResizeArray<State.Msg>()
+                for sub in cmd do
+                    sub sent.Add
+                let notes =
+                    sent
+                    |> Seq.choose (function State.ShowFeedback m -> Some (m.Tone, m.Action, m.Detail) | _ -> None)
+                    |> List.ofSeq
+                let expected = if told then [ FeedbackError, "Nicht angelegt", Some "Das Konto ist geschlossen." ] else []
+                Expect.equal notes expected $"{name}: Meldung"
+                let form = captureOf after.Ledger
+                Expect.equal form.ServerErrors [ "Das Konto ist geschlossen." ] $"{name}: Fehler im Formular"
+                Expect.isFalse form.Saving $"{name}: wieder frei"
     ]
