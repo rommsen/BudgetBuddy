@@ -33,8 +33,16 @@ let outDir;
 let browser;
 let server;
 let origin;
-/// Der Server liefert ab `true` einen geänderten Worker aus, wie nach einem Deploy.
-let newWorker = false;
+/// Nach einem Deploy: der Server liefert einen geänderten Worker aus, aber erst nach `release`. `asked` erfüllt sich mit
+/// der ersten Anfrage danach.
+let newWorker = null;
+
+function holdNewWorker() {
+  const held = {};
+  held.asked = new Promise((resolve) => (held.ask = resolve));
+  held.released = new Promise((resolve) => (held.release = resolve));
+  return held;
+}
 
 const TYPES = { ".js": "text/javascript", ".html": "text/html", ".css": "text/css", ".webp": "image/webp", ".png": "image/png", ".svg": "image/svg+xml" };
 
@@ -58,9 +66,10 @@ before(async () => {
       return;
     }
     res.writeHead(200, { "Content-Type": TYPES[path.extname(file)] ?? "application/octet-stream", "Cache-Control": "no-cache" });
-    // Der neue Worker kommt spät: ohne Warten auf ihn wäre Buddy da längst unterwegs.
-    if (pathname === "/sw.js" && newWorker) setTimeout(() => res.end(`${fs.readFileSync(file, "utf8")}\n// neuer Stand\n`), 4000);
-    else res.end(fs.readFileSync(file));
+    if (pathname === "/sw.js" && newWorker) {
+      newWorker.ask();
+      newWorker.released.then(() => res.end(`${fs.readFileSync(file, "utf8")}\n// neuer Stand\n`));
+    } else res.end(fs.readFileSync(file));
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   origin = `http://127.0.0.1:${server.address().port}`;
@@ -72,6 +81,15 @@ after(async () => {
   if (server) await new Promise((resolve) => server.close(resolve));
   if (outDir && !sharedDist) fs.rmSync(outDir, { recursive: true, force: true });
 });
+
+const versionRead = (page) => page.waitForResponse(/ServerInfoApi\/getServerVersion/);
+
+/// Sammelt, welche Dateien des Flugs die Seite anfragt.
+function flightFiles(page) {
+  const loaded = [];
+  page.on("request", (r) => /buddy-(flug|teile|flamme)/.test(r.url()) && loaded.push(path.basename(new URL(r.url()).pathname).replace(/-[\w-]{8}(\.\w+)$/, "$1")));
+  return loaded;
+}
 
 /// Zählt im Fenster, wie oft die Bühne sichtbar wurde (`__flights`) und wie oft ein Bild angefordert wird (`__frames`).
 function watch({ key, remembered, noWebgl }) {
@@ -98,18 +116,18 @@ async function openApp({ version, remembered, noWebgl = false, width = 1280, red
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
   const errors = [];
-  const loaded = [];
+  const loaded = flightFiles(page);
+  const drawerAsked = page.waitForRequest(/buddy-flug/).catch(() => null);
   page.on("pageerror", (e) => errors.push(e.message));
-  page.on("request", (r) => /buddy-(flug|teile|flamme)/.test(r.url()) && loaded.push(path.basename(new URL(r.url()).pathname).replace(/-[\w-]{8}(\.\w+)$/, "$1")));
   // Die Uhr der Seite läuft nur, wenn der Test sie weiterstellt (`runFor`): „es passiert nichts“ ist damit eine Aussage
   // über die Zeit der Seite, und ein Flug hängt nicht an der Geschwindigkeit des Rechners.
   await page.clock.install({ time: START });
   await page.addInitScript(watch, { key: KEY, remembered, noWebgl });
   await stateNamed("uebersicht").mock(page);
   await page.route("**/api/ServerInfoApi/getServerVersion", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(version) }));
-  await page.goto(`${origin}/#/budget`, { waitUntil: "networkidle" });
+  await Promise.all([versionRead(page), page.goto(`${origin}/#/budget`, { waitUntil: "networkidle" })]);
   await page.clock.pauseAt(new Date(START.getTime() + 3600_000));
-  return { context, page, errors, loaded, remembered: () => page.evaluate((key) => localStorage.getItem(key), KEY) };
+  return { context, page, errors, loaded, drawerAsked, remembered: () => page.evaluate((key) => localStorage.getItem(key), KEY) };
 }
 
 const tileOf = (page) => page.locator('[data-testid="buddy-kachel"]');
@@ -127,7 +145,8 @@ async function flyToEnd(page) {
   assert.ok(await hidden(page), "nach der Landung ist die Bühne unsichtbar");
 }
 
-/// Nach der Landung: der Kopf steht in der Kachel, und niemand fordert mehr Bilder an.
+/// Nach der Landung: der Kopf steht in der Kachel, und niemand fordert mehr Bilder an. Der Kopf blieb einmal unsichtbar,
+/// wenn bei der Landung kein Funke mehr da war.
 async function expectQuiet(page) {
   assert.equal(await tileOf(page).locator("img").evaluate((img) => getComputedStyle(img).opacity), "1", "der Kopf steht wieder in der Kachel");
   const before = await page.evaluate(() => window.__frames);
@@ -161,7 +180,8 @@ test("[flow:buddy-runde] Eine Sekunde auf der Kachel startet genau einen Flug, v
     await page.clock.runFor(1100);
     await started(page);
     await page.clock.runFor(1000);
-    // Während des Flugs bleibt die Seite bedienbar: der Klick auf einen Ort geht durch die Bühne.
+    // Während des Flugs bleibt die Seite bedienbar: der Klick auf einen Ort geht durch die Bühne, Screenreader sehen sie nicht.
+    assert.equal(await page.getByTestId("buddy-buehne").getAttribute("aria-hidden"), "true");
     assert.equal(await tile.locator("img").evaluate((img) => getComputedStyle(img).opacity), "0", "der Kopf ist unterwegs");
     await page.locator("aside").getByRole("button", { name: "Budget", exact: true }).click();
     await page.waitForURL(/#\/budget$/);
@@ -171,6 +191,30 @@ test("[flow:buddy-runde] Eine Sekunde auf der Kachel startet genau einen Flug, v
     await expectQuiet(page);
     await page.clock.runFor(2000);
     assert.equal(await flights(page), 1, "für einen zweiten Flug muss der Zeiger die Kachel verlassen");
+
+    // Ein Fehler mitten im Flug räumt auf: Bühne weg, Kopf zurück, und das nächste Halten fliegt wieder.
+    // Bis dahin blieb die Bühne stehen, der Kopf fehlte, und bis zum Neuladen startete kein Flug mehr.
+    const again = async (count) => {
+      await page.mouse.move(700, 500);
+      // Die Kachel federt nach der Landung in echter Zeit nach, erst danach ist der Flug zu Ende.
+      await tile.evaluate((el) => Promise.allSettled(el.getAnimations().map((a) => a.finished)));
+      await tile.hover();
+      await page.clock.runFor(1100);
+      await page.waitForFunction((n) => window.__flights === n, count);
+    };
+    await again(2);
+    await page.evaluate(() => {
+      const draw = WebGL2RenderingContext.prototype.drawElements;
+      WebGL2RenderingContext.prototype.drawElements = function () {
+        WebGL2RenderingContext.prototype.drawElements = draw;
+        throw new Error("Fehler im Flug (Test)");
+      };
+    });
+    await page.clock.runFor(100);
+    assert.ok(await hidden(page), "nach einem Fehler im Flug ist die Bühne unsichtbar");
+    await expectQuiet(page);
+    await again(3);
+    await flyToEnd(page);
     assert.deepEqual(errors, []);
   } finally {
     await context.close();
@@ -178,7 +222,7 @@ test("[flow:buddy-runde] Eine Sekunde auf der Kachel startet genau einen Flug, v
 });
 
 test("[flow:buddy-deploy] Nach einem Deploy fliegt Buddy beim Laden einmal und merkt die Version nach der Landung", async () => {
-  const { context, page, errors, remembered } = await openApp({ version: NEW, remembered: OLD });
+  const { context, page, errors, loaded, remembered } = await openApp({ version: NEW, remembered: OLD });
   try {
     await prepared(page);
     await page.clock.runFor(1000);
@@ -187,12 +231,27 @@ test("[flow:buddy-deploy] Nach einem Deploy fliegt Buddy beim Laden einmal und m
     await flyToEnd(page);
     await page.waitForFunction(([key, version]) => localStorage.getItem(key) === version, [KEY, NEW]);
     await expectQuiet(page);
-    await page.reload({ waitUntil: "networkidle" });
+    loaded.length = 0;
+    // Mit angehaltener Uhr käme die App nach dem Neuladen nicht bis zur Abfrage der Version.
+    await page.clock.resume();
+    await Promise.all([versionRead(page), page.reload({ waitUntil: "networkidle" })]);
     await page.clock.runFor(3000);
     assert.equal(await flights(page), 0, "dieselbe Version, kein zweiter Flug");
+    assert.deepEqual(loaded, [], "dieselbe Version, nichts geladen");
     assert.deepEqual(errors, []);
   } finally {
     await context.close();
+  }
+
+  // Erster Besuch: sofort merken, ohne Flug. Bliebe die Version ungemerkt, flöge Buddy nach keinem Deploy.
+  const first = await openApp({ version: NEW });
+  try {
+    await first.page.waitForFunction(([key, version]) => localStorage.getItem(key) === version, [KEY, NEW]);
+    await first.page.clock.runFor(3000);
+    assert.equal(await flights(first.page), 0, "erster Besuch, kein Flug");
+    assert.deepEqual(first.loaded, [], "erster Besuch, nichts geladen");
+  } finally {
+    await first.context.close();
   }
 
   // Ohne Flug: reduzierte Bewegung, schmales Fenster, kein WebGL 2. Kein Fehler, die Version bleibt ungemerkt.
@@ -200,11 +259,13 @@ test("[flow:buddy-deploy] Nach einem Deploy fliegt Buddy beim Laden einmal und m
     const quiet = await openApp({ version: NEW, remembered: OLD, ...options });
     try {
       const what = JSON.stringify(options);
+      // Ohne WebGL 2 lädt der Zeichner und lehnt dann ab, sonst lädt gar nichts.
+      if (options.noWebgl) await quiet.drawerAsked;
       await quiet.page.clock.runFor(3000);
       assert.equal(await flights(quiet.page), 0, what);
       assert.equal(await quiet.remembered(), OLD, what);
       assert.deepEqual(quiet.errors, [], what);
-      assert.deepEqual(quiet.loaded.filter((file) => file.endsWith(".webp")), [], `${what}: keine Bilder`);
+      assert.deepEqual(quiet.loaded, options.noWebgl ? ["buddy-flug.js"] : [], `${what}: keine Bilder`);
     } finally {
       await quiet.context.close();
     }
@@ -226,19 +287,27 @@ test("[worker] Wartet nach einem Deploy ein neuer Service Worker, fliegt Buddy e
     assert.ok(cached.length > 0, "der Precache fehlt");
     assert.deepEqual(cached.filter((url) => /buddy-(flug|teile|flamme)/.test(url)), []);
 
-    newWorker = true;
+    newWorker = holdNewWorker();
+    const loaded = flightFiles(page);
+    await page.clock.install();
     // Je Laden der Seite eine Zeile: war Buddy unterwegs?
     await page.addInitScript(watch, { key: KEY, remembered: OLD, noWebgl: false });
     await page.addInitScript(() => {
       const loads = JSON.parse(sessionStorage.getItem("loads") ?? "[]");
       addEventListener("pagehide", () => sessionStorage.setItem("loads", JSON.stringify([...loads, window.__flights])));
     });
-    await page.goto(`${origin}/`);
+    // Der neue Worker ist unterwegs, die Version gelesen: Buddy wartet, er lädt nicht einmal den Zeichner.
+    await Promise.all([newWorker.asked, versionRead(page), page.goto(`${origin}/`, { waitUntil: "networkidle" })]);
+    await page.clock.runFor(3000);
+    assert.equal(await flights(page), 0, "solange der neue Worker lädt, kein Flug");
+    assert.deepEqual(loaded, [], "solange der neue Worker lädt, kein Zeichner");
+    newWorker.release();
     await page.waitForFunction(() => JSON.parse(sessionStorage.getItem("loads") ?? "[]").length >= 1 && window.__flights === 1, null, { timeout: 60000 });
     const loads = await page.evaluate(() => JSON.parse(sessionStorage.getItem("loads")));
     assert.deepEqual(loads, [0], "genau ein Neuladen, davor kein Flug");
   } finally {
-    newWorker = false;
+    newWorker?.release();
+    newWorker = null;
     await context.close();
   }
 });

@@ -13,6 +13,10 @@ open Browser.Types
 [<Literal>]
 let stageTestId = "buddy-buehne"
 
+/// `data-testid` der Kachel in der Seitenleiste, aus der Buddy startet.
+[<Literal>]
+let tileTestId = "buddy-kachel"
+
 /// So lange ruht der Zeiger auf der Kachel, bis Buddy startet.
 [<Literal>]
 let holdMs = 1000
@@ -38,7 +42,8 @@ type private Drawer =
 
 let mutable private flying = false
 
-let private allowedNow () : bool =
+/// `allowed` mit dem Fenster, wie es gerade ist.
+let allowedNow () : bool =
     let reduced: obj = window?matchMedia "(prefers-reduced-motion: reduce)"
     allowed (Viewport.isInspectorPanelViewport ()) (unbox<bool> reduced?matches) flying
 
@@ -50,11 +55,12 @@ let private prepare () : Async<(HTMLElement * Drawer) option> =
             let stage = document.querySelector $"[data-testid=\"{stageTestId}\"]" :?> HTMLElement
             let! ready = drawer.prepare stage |> Async.AwaitPromise
             return if ready then Some (stage, drawer) else None
-        with _ ->
+        with ex ->
+            console.warn ("Buddy fliegt nicht:", ex)
             return None
     }
 
-/// Fliegt die Route ab `tile`. `true` nach der Landung, `false`, wenn Buddy nicht geflogen ist.
+/// Fliegt die Route ab `tile`. `true` nach der Landung, `false`, wenn Buddy nicht geflogen ist oder der Flug scheiterte.
 let private fly (stage: HTMLElement) (drawer: Drawer) (tile: HTMLElement) (route: string) : Async<bool> =
     async {
         if not (allowedNow ()) then
@@ -62,7 +68,11 @@ let private fly (stage: HTMLElement) (drawer: Drawer) (tile: HTMLElement) (route
         else
             flying <- true
             try
-                return! drawer.fly (stage, tile, route) |> Async.AwaitPromise
+                try
+                    return! drawer.fly (stage, tile, route) |> Async.AwaitPromise
+                with ex ->
+                    console.warn ("Buddys Flug ist abgebrochen:", ex)
+                    return false
             finally
                 flying <- false
     }
@@ -102,6 +112,7 @@ let flyBy () : Async<bool> =
             | None -> return false
             | Some (stage, drawer) ->
                 do! Async.Sleep settleMs
-                let tile = document.querySelector "[data-testid=\"buddy-kachel\"]" :?> HTMLElement
-                return! fly stage drawer tile "nah"
+                match document.querySelector $"[data-testid=\"{tileTestId}\"]" |> Option.ofObj with
+                | None -> return false
+                | Some tile -> return! fly stage drawer (tile :?> HTMLElement) "nah"
     }

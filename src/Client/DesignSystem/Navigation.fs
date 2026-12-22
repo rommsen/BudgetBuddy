@@ -206,14 +206,7 @@ type BrandMarkSize =
     | MarkSide
     | MarkLarge
 
-/// Das Zeichen der Marke: Buddys Kopf, eng zugeschnitten aus `buddy-kopf-2048.jpeg` (`npm run brand:icons`), als
-/// Kachel mit dem Grund der App, ohne Rand (ADR 0087, Nachtrag 2026-12-18: der Akzent steht als Marke nur im
-/// Schriftzug „Buddy“). Das Bild wird nicht freigestellt oder umgefärbt; 64 px und 128 px liegen unter
-/// `public/brand/`, der Browser wählt nach Pixeldichte.
-///
-/// Einzige Ausnahme (Roman, 2026-12-22, design-system-bf7ry): Im Flug (`buddyFlight`) erscheint die ganze Figur,
-/// freigestellt, als 3D-Form mit Schattierung und mit neu gestalteten Rückseiten von Kopf und Rumpf. Regeln in
-/// `standards/frontend/brand/README.md`.
+/// `brandMark` mit Eigenschaften für die Kachel, etwa dem Auslöser für den Flug.
 let private brandMarkWith (size: BrandMarkSize) (trigger: IReactProperty list) =
     let sizeClass, displayPx =
         match size with
@@ -235,7 +228,14 @@ let private brandMarkWith (size: BrandMarkSize) (trigger: IReactProperty list) =
         ]
     ]
 
-/// Das Zeichen der Marke ohne Auslöser für den Flug.
+/// Das Zeichen der Marke: Buddys Kopf, eng zugeschnitten aus `buddy-kopf-2048.jpeg` (`npm run brand:icons`), als
+/// Kachel mit dem Grund der App, ohne Rand (ADR 0087, Nachtrag 2026-12-18: der Akzent steht als Marke nur im
+/// Schriftzug „Buddy“). Das Bild wird nicht freigestellt oder umgefärbt; 64 px und 128 px liegen unter
+/// `public/brand/`, der Browser wählt nach Pixeldichte.
+///
+/// Einzige Ausnahme (Roman, 2026-12-22, design-system-bf7ry): Im Flug (`buddyFlight`) erscheint die ganze Figur,
+/// freigestellt, als 3D-Form mit Schattierung und mit neu gestalteten Rückseiten von Kopf und Rumpf. Regeln in
+/// `standards/frontend/brand/README.md`.
 let brandMark (size: BrandMarkSize) = brandMarkWith size []
 
 /// Die Marke: Zeichen 30 × 30 px (`brandMark MarkSide`), „BudgetBuddy“ in der Display-Schrift 17 px, „Buddy“ im Akzent.
@@ -265,7 +265,7 @@ let private FlyingBrand (onClick: unit -> unit) =
         cancel.current <- None
     let mark =
         brandMarkWith MarkSide [
-            prop.custom ("data-testid", "buddy-kachel")
+            prop.custom ("data-testid", BuddyFlight.tileTestId)
             prop.onPointerEnter (fun event ->
                 calm ()
                 cancel.current <- BuddyFlight.hold (string event.pointerType) (event.currentTarget :?> Browser.Types.HTMLElement))
@@ -275,8 +275,8 @@ let private FlyingBrand (onClick: unit -> unit) =
         calm ()
         onClick ())
 
-/// Die Bühne für Buddys Flug (Styleguide §6): Figur, Flamme und Funken über der ganzen App, nimmt keine Klicks an, ist für
-/// Screenreader verborgen und außerhalb eines Flugs unsichtbar. Einmal in der Haupt-`View.fs`. Die Bilder haben erst eine
+/// Die Bühne für Buddys Flug (Styleguide §6): Figur, Flamme und Funken über Seite, Navigation und Dialogen, unter Toast,
+/// offenem Sheet und der Rückfrage über einem Sheet. Sie nimmt keine Klicks an, ist für Screenreader verborgen und außerhalb eines Flugs unsichtbar. Einmal in der Haupt-`View.fs`. Die Bilder haben erst eine
 /// Quelle, wenn das Modul mit dem Zeichner geladen ist (`BuddyFlight`).
 let buddyFlight () =
     let testId (name: string) = prop.custom ("data-testid", name)
