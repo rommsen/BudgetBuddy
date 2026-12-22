@@ -182,8 +182,7 @@ type SyncApi = {
     getSyncHistory: int -> Async<SyncSession list>
 }
 
-// Note: Each API (SettingsApi, BookingSettingsApi, RulesApi, SyncApi) is registered
-// as a separate Fable.Remoting endpoint. See Server/Api.fs for implementation.
+// Jeder Vertrag ist ein eigener Fable.Remoting-Endpoint, siehe `webApp` in `src/Server/Api.fs`.
 
 // ============================================
 // Auskunft über den Server

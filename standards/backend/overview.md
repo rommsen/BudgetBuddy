@@ -5,7 +5,7 @@ Was der Code nicht von selbst erklärt. Alles andere: den Code lesen.
 ## Aufbau
 
 - `src/Server/Program.fs`: Start. Prüft die Zeitzone `Europe/Berlin` (Abbruch ohne tzdata), ruft `Persistence.initializeDatabase()`, liefert `dist/public` statisch aus, hängt `Server.Api.webApp()` per `UseGiraffe` ein, danach SPA-Fallback auf `index.html`. Port aus `ASPNETCORE_URLS`, sonst 5081 (`Server.ServerConfig.resolveUrls`); `app.Run()` ohne Argument.
-- `src/Server/Api.fs`: die Remoting-Werte (`settingsApi`, `bookingSettingsApi`, `rulesApi`, `syncApi`, `ledgerApi`, `budgetApi`, `categoryApi`, `factsheetApi`) und `webApp`. Routen: `/api/<Interface>/<Methode>`.
+- `src/Server/Api.fs`: die Remoting-Werte (`settingsApi`, `bookingSettingsApi`, `rulesApi`, `syncApi`, `ledgerApi`, `budgetApi`, `categoryApi`, `factsheetApi`, `serverInfoApi`) und `webApp`. Routen: `/api/<Interface>/<Methode>`.
 - Bounded Contexts mit eigener Schichtung: `src/Server/Ledger/` (`Domain.fs`, `Events.fs`, `CommandHandlers.fs`, `QueryHandlers.fs`, `Persistence.fs`) und `src/Server/Budgeting/`. Älterer Code (Sync, Regeln, Einstellungen) liegt flach in `src/Server/` mit `src/Server/Persistence.fs`.
 - `src/Server/BotApi.fs`: HTTP-Schnittstelle unter `/bot/` für den Bot (ADR 0066), Bearer-Token aus `BOT_API_TOKEN`, Obergrenze aus `BOT_MAX_AMOUNT_EUR`.
 

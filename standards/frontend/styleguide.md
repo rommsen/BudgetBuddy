@@ -505,7 +505,8 @@ Bewegung ist subtil, schnell und respektiert Nutzerpräferenzen. Quelle:
 - **Buddys Flug (`Navigation.buddyFlight`): die eine Ausnahme von „subtil, schnell“.** Buddy klettert aus der Kachel in
   der Seitenleiste, fliegt als 3D-Figur über den Bildschirm und landet wieder in der Kachel. **Wann:** Ruht der Mauszeiger
   1 Sekunde auf der Kachel (der Kopf wird dabei unruhig), fliegt er die „Runde“ (rund 9 s); beim ersten Laden nach einem
-  Deploy fliegt er einmal „Nah vorbei“ (rund 8 s). Die Bühne liegt über allem, nimmt keine Klicks an und ist für
+  Deploy fliegt er einmal „Nah vorbei“ (rund 8 s). Die Bühne liegt über Seite, Navigation und Dialogen
+  (`z-[60]`), unter Toast, offenem Sheet und der Rückfrage über einem Sheet. Sie nimmt keine Klicks an und ist für
   Screenreader verborgen, BB bleibt währenddessen bedienbar. **Wann nicht:** unter 1024 px, mit
   `prefers-reduced-motion: reduce` und ohne WebGL 2 gibt es keinen Flug, auch keinen Ersatz. Kein weiterer Auslöser, nie als
   Rückmeldung auf eine Aktion, als Ladeanzeige oder als Hinweis, und keine zweite Animation dieser Art. Die Regeln der

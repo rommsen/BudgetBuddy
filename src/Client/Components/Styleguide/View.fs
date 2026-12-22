@@ -3044,6 +3044,7 @@ let private navigationSection =
                             ]
                     ]
                 ]
+                note "Ruht der Mauszeiger 1 Sekunde auf der Kachel der echten Seitenleiste (ab 1024 px), fliegt Buddy eine Runde (Navigation.buddyFlight), bei reduzierter Bewegung nicht. Regeln in styleguide.md §6."
                 subTitle "Seitenleiste (ab 1024 px)"
                 Navigation.sidebarPreview demoProps
                 subTitle "Rail (768 bis 1023 px)"

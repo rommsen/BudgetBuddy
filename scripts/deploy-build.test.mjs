@@ -150,6 +150,16 @@ test("baut alle drei Images, startet den Stack und endet mit 0, wenn alle health
   assert.ok(r.calls.slice(0, up).filter((c) => c.startsWith("build")).length === 3, "alle drei Builds vor compose up");
 });
 
+/// Was an `BB_VERSION` im Dockerfile nicht stimmt, `null`, wenn alles stimmt.
+function versionStepProblem(dockerfile) {
+  const lines = dockerfile.split("\n");
+  const args = lines.flatMap((l, i) => (/^ARG BB_VERSION\b/.test(l) ? [i] : []));
+  if (args.length !== 1) return `ARG BB_VERSION steht ${args.length} mal da, nicht einmal`;
+  if (lines[args[0] + 1] !== "ENV BB_VERSION=${BB_VERSION}") return "auf ARG folgt kein ENV";
+  const later = lines.slice(args[0]).find((l) => /^(FROM|RUN|COPY|ADD)\b/.test(l));
+  return later ? `Bauschritt nach dem ARG: ${later}` : null;
+}
+
 // design-system-bf7ry: an der Version erkennt der Client einen Deploy. Der Server liest sie aus dem Image, ein Neustart
 // ohne Deploy ändert sie also nicht. Die Angabe steht im Dockerfile hinter allen Schritten, die etwas kopieren oder
 // ausführen: davor verwürfe der neue Wert bei jedem Deploy deren Cache.
@@ -162,11 +172,11 @@ test("die App bekommt den Zeitpunkt des Baus (UTC) als BB_VERSION, das Dockerfil
   assert.ok(Date.parse(version) >= before && Date.parse(version) <= Date.now(), `${version} ist nicht der Zeitpunkt des Baus`);
   assert.equal(r.calls.filter((c) => c.includes("BB_VERSION")).length, 1, "nur der Bau der App");
 
-  const dockerfile = fs.readFileSync(path.join(here, "..", "Dockerfile"), "utf8").split("\n");
-  const arg = dockerfile.findIndex((l) => /^ARG BB_VERSION\b/.test(l));
-  assert.ok(arg > 0 && dockerfile.filter((l) => /^ARG BB_VERSION\b/.test(l)).length === 1, "ARG genau einmal");
-  assert.equal(dockerfile[arg + 1], "ENV BB_VERSION=${BB_VERSION}");
-  assert.ok(!dockerfile.slice(arg).some((l) => /^(FROM|RUN|COPY|ADD)\b/.test(l)), "nach dem ARG läuft kein Bauschritt mehr");
+  const dockerfile = fs.readFileSync(path.join(here, "..", "Dockerfile"), "utf8");
+  assert.equal(versionStepProblem(dockerfile), null);
+  // Gegenbeweis: steht die Angabe vor einem Bauschritt oder fehlt sie, meldet die Prüfung es.
+  assert.match(versionStepProblem(`FROM a\nARG BB_VERSION\nENV BB_VERSION=\${BB_VERSION}\nCOPY . .\n`), /COPY/);
+  assert.match(versionStepProblem("FROM a\nCOPY . .\n"), /ARG/);
 });
 
 test("meldet der Sidecar nicht healthy, endet das Skript mit Fehler und nennt ihn", () => {
