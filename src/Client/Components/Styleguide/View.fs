@@ -1793,12 +1793,14 @@ let private InputDemo () =
                         Input.valueRow "styleguide-value-row" "Kategorie" "alle" false ignore
                     ]
                 ]
-                // accountChoiceRow: Zeile im Sheet „Konto“, die gewählte mit Haken und Akzentrahmen (ledger-d9z3n).
+                // accountChoiceRow: Zeile im Sheet „Konto“, die gewählte mit Haken und Akzentrahmen (ledger-d9z3n), die
+                // dritte mit Hinweis unter dem Namen (ledger-t0na2).
                 Html.div [
                     prop.className "flex flex-col overflow-hidden rounded-xl border border-border-subtle bg-surface-card"
                     prop.children [
-                        Money.accountChoiceRow "styleguide-account-choice" "Girokonto" (Money.accountBalanceFor true 1250.40m "EUR") true ignore
-                        Money.accountChoiceRow "styleguide-account-choice" "Kreditkarte" (Money.accountBalanceFor true -312.55m "EUR") false ignore
+                        Money.accountChoiceRow "styleguide-account-choice" "Girokonto" None (Money.accountBalanceFor true 1250.40m "EUR") true ignore
+                        Money.accountChoiceRow "styleguide-account-choice" "Kreditkarte" None (Money.accountBalanceFor true -312.55m "EUR") false ignore
+                        Money.accountChoiceRow "styleguide-account-choice" "Tagesgeld" (Some "weicht ab") (Money.accountBalanceFor true 8400m "EUR") false ignore
                     ]
                 ]
                 // input-amount-hero: der große Betrag im Formular "Neue Buchung" (Mono, rechtsbündig, 30 px).

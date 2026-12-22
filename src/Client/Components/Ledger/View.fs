@@ -195,7 +195,7 @@ let buildAccountCards (accounts: LedgerAccountView list) (balances: RemoteData<L
     let total = cardsTotal balances (accounts |> List.filter (fun a -> a.OnBudget))
     { Filter = AllAccounts; Label = allInBudgetLabel; Balance = total } :: accountCards
 
-/// Die Karten in zwei Gruppen (ledger-qj7tk, Seitenleiste und Kontowahl am Handy): „Budget“ mit „Alle im Budget“ und
+/// Die Karten in zwei Gruppen (ledger-qj7tk, Seitenleiste, Kontowahl am Handy und Übersicht): „Budget“ mit „Alle im Budget“ und
 /// den Konten im Budget, „Vermögen“ mit den Konten außerhalb des Budgets und ihrer Summe.
 type AccountGroups = {
     Budget: AccountCard list
@@ -3839,6 +3839,7 @@ let private accountField
                   Subtitle = None
                   Footer = None }
                 (let groups = buildAccountGroups accounts balances
+                 let hintOf = Components.Ledger.State.accountHint model.Accounts model
                  let choices (testId: string option) (group: AccountCard list) =
                     Html.div [
                         prop.className $"flex flex-col overflow-hidden rounded-xl border {Tokens.Borders.subtle} {Tokens.Backgrounds.dark}"
@@ -3853,6 +3854,7 @@ let private accountField
                                     [ Money.accountChoiceRow
                                           "ledger-account-choice"
                                           card.Label
+                                          (hintOf card.Filter)
                                           // Saldo in Primärtext auf jeder Zeile, negativ rot (Prototyp).
                                           (cardBalanceElement true card.Balance)
                                           isActive
@@ -3860,7 +3862,8 @@ let private accountField
                                 )
                         ]
                     ]
-                 // Getrennt wie die Seitenleiste (ledger-qj7tk): „Budget“, darunter „Vermögen“ mit den Konten außerhalb.
+                 // Getrennt wie die Seitenleiste (ledger-qj7tk): „Budget“, darunter „Vermögen“ mit den Konten außerhalb und
+                 // ihrer Summe (ledger-t0na2).
                  match groups.Wealth with
                  | [] -> [ choices (Some "ledger-account-sheet") groups.Budget ]
                  | wealth ->
@@ -3870,7 +3873,14 @@ let private accountField
                           prop.children [
                               Html.div [ prop.className $"pb-2 {Tokens.ListRoles.groupHeader}"; prop.text "Budget" ]
                               choices None groups.Budget
-                              Html.div [ prop.className $"pt-4 pb-2 {Tokens.ListRoles.groupHeader}"; prop.text "Vermögen" ]
+                              Html.div [
+                                  prop.custom ("data-testid", "ledger-account-wealth-head")
+                                  prop.className "flex items-baseline justify-between gap-3 pt-4 pb-2"
+                                  prop.children [
+                                      Html.span [ prop.className Tokens.ListRoles.groupHeader; prop.text "Vermögen" ]
+                                      cardBalanceElement false groups.WealthTotal
+                                  ]
+                              ]
                               choices None wealth
                           ]
                       ] ])
@@ -4909,6 +4919,7 @@ let private captureAccountList (dispatch: Msg -> unit) (model: Model) (capture: 
                     [ Money.accountChoiceRow
                           "capture-account-choice"
                           account.Name
+                          None
                           (match captureBalanceOf model account.Id with
                            | Some balance -> cardBalanceElement true (BalanceShown balance)
                            | None -> Html.none)

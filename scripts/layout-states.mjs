@@ -19,13 +19,16 @@ import { mockCapture } from "./ledger-capture-fixture.mjs";
 import { mockReport } from "./report-fixture.mjs";
 import { mockWealth } from "./wealth-fixture.mjs";
 import { cancelByIn, factsheetOn, mockFactsheets } from "./factsheet-fixture.mjs";
-import { clickPosition, DIREKT, mockDepot, openPositions, rememberAccount } from "./depot-fixture.mjs";
+import { clickPosition, DIREKT, direktView, geldmarktView, mockDepot, openPositions, rememberAccount } from "./depot-fixture.mjs";
 import { buildAccountsFixture, buildBalancesFixture, buildCategoriesFixture, buildEntryFixture, CATEGORY_IDS, fixtureGuid, mockFilterBarApi } from "./ledger-filter-bar.mjs";
 
 /// Die schmalste Breite, für die der Styleguide verlangt, dass alles im Bild bleibt (§2, Zeile 2 der Handy-Zeile).
 const NARROW_WIDTH = 320;
 /// Die Breite, bei der `kassenbuch-detail` das Sheet „Neues Papier im Depot“ zeigt (ledger-qj7tk).
 const DEPOT_SHEET_WIDTH = 390;
+/// Die Breiten, bei denen `kassenbuch-detail` das Sheet „Konto“ zeigt (ledger-t0na2): 320 px und knapp unter 412 px, die
+/// dort das Detail zeigen; was bei 411 px passt, passt auch bei 412.
+const ACCOUNT_SHEET_WIDTHS = [NARROW_WIDTH, 411];
 
 const eur = (amount) => ({ Amount: amount, Currency: "EUR" });
 const guid = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
@@ -81,6 +84,8 @@ async function mockApp(page) {
   await page.route("**/api/LedgerApi/getLedgerAccountBalances", (r) =>
     json(r, NAV_ACCOUNTS.Accounts.map((a, i) => ({ AccountId: a.Id, Balance: eur(i === 1 ? -31240.4 : 123456.78) })))
   );
+  // ledger-t0na2: die Übersicht lädt den Bankvergleich für die Hinweise unter den Konten mit; hier stimmt alles.
+  await page.route("**/api/LedgerApi/getBankComparison", (r) => json(r, []));
   // ledger-rd7gb: Monatssummen und Abrufläufe laden mit den Kontoständen, auch im Durchgehen (geteiltes Kassenbuch-Modell).
   await page.route("**/api/LedgerApi/getLedgerMonthFlow", (r) => json(r, { Ok: { Inflow: eur(0), Outflow: eur(0) } }));
   await page.route("**/api/SyncApi/getSyncHistory", (r) => json(r, []));
@@ -467,6 +472,31 @@ function bankComparisons(accounts, bank) {
     row(accounts[2], 100, 112.4, 0),
   ];
 }
+
+/// Konten mit jedem Hinweis (ledger-t0na2), nach dem Mock der Seite: die Kreditkarte mit langem Namen und großem Betrag
+/// „weicht ab“, ein Depot im Budget „nicht zugeordnet“, eines außerhalb „neues Papier“.
+export async function mockAccountHints(page) {
+  const moneyMarket = { Id: fixtureGuid(8004), Name: "Geldmarkt-ETF mit einem sehr langen Namen für die Zeile", Kind: "LedgerSecuritiesAccount", YnabAccountId: null, Closed: false, OnBudget: true };
+  const outside = { ...moneyMarket, Id: fixtureGuid(8005), Name: "Direkt-Depot", OnBudget: false };
+  const accounts = [...NAV_ACCOUNTS.Accounts, moneyMarket, outside];
+  const trade = { Isin: "XX0000G1M011", SecurityName: "Geldmarkt-ETF Beispiel (Acc)", QuantityDifference: 12, BaseValuationDate: null, Candidate: null };
+  await page.route("**/api/LedgerApi/getLedgerAccounts", (r) => json(r, { ...NAV_ACCOUNTS, Accounts: accounts }));
+  await page.route("**/api/LedgerApi/getLedgerAccountBalances", (r) =>
+    json(r, accounts.map((a, i) => ({ AccountId: a.Id, Balance: eur([2318.55, -31240.4, 84.2, 123456.78, 18150.4][i]) })))
+  );
+  await page.route("**/api/LedgerApi/getBankComparison", (r) =>
+    json(r, [{ AccountId: accounts[1].Id, ConfirmedBalance: eur(-31240.4), NotYetAtBank: eur(0), BankBalance: eur(-31228), BankBalanceObservedAt: new Date().toISOString(), Difference: eur(12.4) }])
+  );
+  await page.route("**/api/LedgerApi/getDepotAccountView", (r) => {
+    const [id] = r.request().postDataJSON();
+    return json(r, { Ok: id === outside.Id ? { ...direktView(), AccountId: id } : { ...geldmarktView(), AccountId: id, UnassignedTrade: trade } });
+  });
+}
+
+/// Wartet, bis unter den Konten in `scope` alle drei Hinweise stehen; sie laden mit eigenen Antworten.
+const allHints = async (scope) => {
+  for (const hint of ["weicht ab", "nicht zugeordnet", "neues Papier"]) await scope.getByText(hint, { exact: true }).waitFor();
+};
 
 /// Zwei Abrufläufe (ledger-rd7gb): ING und Comdirect je mit Erfolg, damit „Abruf“ zwei Bankzeilen hat.
 const LEDGER_SYNC_HISTORY = (() => {
@@ -1862,11 +1892,18 @@ export const STATES = [
   // Direkt-Depots, mit dem Feld „Name des Kontos“ und den zwei Knöpfen im Fuß. Bis zum Fix stand daneben unsichtbar
   // derselbe Dialog im DOM (zwei Felder mit derselben Id); kein eigener Zustand, die Lage (Sheet über dem Kassenbuch am
   // Handy) ist dieselbe wie beim Detail.
+  // ledger-t0na2: bei 320 und 411 px das Sheet „Konto“ mit Hinweisen unter den Namen und der Summe am Kopf „Vermögen“,
+  // aus demselben Grund kein eigener Zustand: Betrag und Hinweis bleiben im Bild, der lange Name kürzt.
   {
     name: "kassenbuch-detail",
     route: "/ledger",
-    widths: [DEPOT_SHEET_WIDTH, HANDY_WIDTH, 1288, PC_WIDTH],
+    widths: [...ACCOUNT_SHEET_WIDTHS, DEPOT_SHEET_WIDTH, HANDY_WIDTH, 1288, PC_WIDTH],
     mock: async (page) => {
+      if (ACCOUNT_SHEET_WIDTHS.includes(page.viewportSize().width)) {
+        await mockLedger(page);
+        await mockAccountHints(page);
+        return;
+      }
       if (page.viewportSize().width === DEPOT_SHEET_WIDTH) {
         await mockDepot(page);
         await rememberAccount(page, DIREKT);
@@ -1876,6 +1913,12 @@ export const STATES = [
       await page.route("**/api/LedgerApi/getEntryHistory", (r) => json(r, DETAIL_HISTORY));
     },
     open: async (page, { mobile }) => {
+      if (ACCOUNT_SHEET_WIDTHS.includes(page.viewportSize().width)) {
+        await openLedger(page);
+        await page.getByTestId("ledger-account-field").click();
+        await allHints(page.locator('.bottom-sheet.active [data-testid="ledger-account-sheet"]'));
+        return;
+      }
       if (page.viewportSize().width === DEPOT_SHEET_WIDTH) {
         await openPositions(page);
         await clickPosition(page, "Beispiel Geldmarkt Fonds");
@@ -2479,12 +2522,20 @@ export const STATES = [
     },
   },
   // design-system-k6kfw: die Übersicht als Einstieg, mit Leiste unten, Rail und Seitenleiste je nach Breite.
+  // ledger-t0na2: die Konten in „Budget“ und „Vermögen“ mit allen drei Hinweisen, auch bei 320 px; am PC stehen dieselben
+  // in der Seitenleiste. Ohne Kassenbuch davor: bis zum Fix luden die Hinweise erst dort.
   {
     name: "uebersicht",
     route: "/",
-    widths: [HANDY_WIDTH, PC_WIDTH],
-    mock: mockOverview,
-    open: openOverview,
+    widths: [NARROW_WIDTH, HANDY_WIDTH, PC_WIDTH],
+    mock: async (page) => {
+      await mockOverview(page);
+      await mockAccountHints(page);
+    },
+    open: async (page, { mobile }) => {
+      await openOverview(page);
+      await allHints(mobile ? page.getByTestId("overview-page") : page.locator("aside").filter({ visible: true }));
+    },
     // design-system-k6kfw, Verifier iteration 1: die Karte „Monat“ hat eine feste Höhe, beim Laden rutschen Konten
     // (Handy) und Neueste Buchungen (PC) nicht nach unten. Der Monat kommt mit „Im Minus“.
     // Zu verteilen über 0 (budgeting-q8m4z): mit „Zu verteilen ist im Minus“ stünde ein Eintrag mehr als im Platzhalter,
@@ -2496,6 +2547,11 @@ export const STATES = [
     },
     // „Zu tun“ steht unter 1024 px über dem Monat und wächst mit seinem Inhalt (§7.4). Bei 412 px bricht der Satz des
     // ersten Eintrags nicht um, die Konten bleiben stehen; die Ausnahmen für 320 und 390 px fielen mit diesen Breiten.
+    // Seit ledger-t0na2 ist 320 px wieder dabei: dort bricht der Satz um, alles darunter rutscht 20 px.
+    exceptions: [
+      { width: NARROW_WIDTH, inv: 9, selector: '[data-testid="overview-account"]' },
+      { width: NARROW_WIDTH, inv: 9, selector: '[data-testid="overview-pins-empty"]' },
+    ],
   },
   // budgeting-q8m4z: Zu verteilen im Minus steht als erster Eintrag in „Zu tun“ mit dem Knopf „Ausgleichen“.
   {

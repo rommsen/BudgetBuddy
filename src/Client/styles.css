@@ -358,6 +358,12 @@ button.filter-chip:focus-visible {
   outline-offset: -2px;
 }
 
+/* Zeile der Kontowahl (DesignSystem/Money.fs `accountChoiceRow`): die Karte darum schneidet über `overflow-hidden` ab,
+   ein Ring außen wäre weg (ledger-t0na2). Ungelayert wie oben. */
+.account-choice-row:focus-visible {
+  outline-offset: -2px;
+}
+
 /* Kompakte Segmentleiste (DesignSystem/Segmented.fs `viewCompact`, factsheets-rxszj): die Leiste schneidet über
    `overflow-hidden` ab, ein Ring außen wäre oben, unten und an den Enden weg. Er liegt deshalb nach innen. Ungelayert wie
    oben. */

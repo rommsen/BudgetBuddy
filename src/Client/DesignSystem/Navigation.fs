@@ -346,11 +346,7 @@ let private accountRow (account: SidebarAccount) =
                     prop.className "flex min-w-0 flex-col"
                     prop.children [
                         Truncate.text "min-w-0" account.Label
-                        Html.span [
-                            prop.custom ("data-testid", "sidebar-account-hint")
-                            prop.className $"{FontSizes.microPlus} {Colors.attention}"
-                            prop.text hint
-                        ]
+                        Money.accountHint "sidebar-account-hint" hint
                     ]
                 ]
             | None -> Truncate.text "min-w-0" account.Label

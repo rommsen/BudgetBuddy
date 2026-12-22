@@ -688,3 +688,116 @@ let rootTests =
         }
     ]
 
+// ledger-t0na2: Übersicht und Kontowahl zeigen die Gruppen und Hinweise der Seitenleiste.
+
+let private balancesOf (amounts: (Guid * decimal) list) =
+    amounts |> List.map (fun (id, amount) -> ({ AccountId = id; Balance = eur amount } : LedgerAccountBalanceView))
+
+let private loadedAccounts = Success { Accounts = accounts; DefaultAccountId = Some giro }
+
+/// Die App startet auf der Übersicht, das Kassenbuch war nie offen: ihre Ladekommandos laufen durch das echte
+/// Root-`update`, danach kommen die Konten der Übersicht.
+let private overviewStarted () : State.Model =
+    let entered =
+        dispatched (State.pageLoadCmd Types.Page.Overview)
+        |> List.fold (fun model msg -> State.update msg model |> fst) (RootModelFixture.rootModel Types.Page.Overview)
+    let answer = Components.Overview.Types.AccountsLoaded (entered.Overview.AccountsRequest, Ok { Accounts = accounts; DefaultAccountId = Some giro })
+    State.update (State.OverviewMsg answer) entered |> fst
+
+let private ledgerAnswer (msg: Msg) (model: State.Model) : State.Model = State.update (State.LedgerMsg msg) model |> fst
+
+let private overviewHint (model: State.Model) = accountHint model.Overview.Accounts model.Ledger
+
+[<Tests>]
+let overviewAccountsTests =
+    testList "Konten der Übersicht: Gruppen und Hinweise" [
+
+        // Bug ledger-t0na2: der Kopf „Konten“ nannte die Summe im Budget, darunter stand auch das Depot außerhalb.
+        test "Die Summe unter jedem Kopf ergibt genau die Konten darunter" {
+            let amounts = Map.ofList [ giro, 2318.55m; extra, 5747.22m; moneyMarket, 44186.30m; catchAll, 18150.40m ]
+            let groups = Components.Overview.View.accountsGroups accounts (Success (balancesOf (Map.toList amounts)))
+            for group in groups do
+                let rows = group.Rows |> List.sumBy (fun row -> match row.Filter with OneAccount id -> amounts[id] | AllAccounts -> 0m)
+                Expect.equal group.Total (BalanceShown (eur rows)) $"Summe unter „{group.Title}“"
+            Expect.equal
+                (groups |> List.map (fun g -> g.Title, g.Rows |> List.map (fun r -> r.Label)))
+                [ "Budget", [ "Girokonto"; "Extra-Konto"; "Geldmarkt-ETF" ]; "Vermögen", [ "Direkt-Depot" ] ]
+                "Köpfe und Konten"
+        }
+
+        test "Ohne Konto außerhalb des Budgets bleibt es bei einem Kopf „Konten“ mit allen Konten" {
+            let inBudget = accounts |> List.filter (fun a -> a.OnBudget)
+            let groups = Components.Overview.View.accountsGroups inBudget (Success (balancesOf [ giro, 10m; extra, 5m ]))
+            Expect.equal
+                (groups |> List.map (fun g -> g.Title, g.Total, g.Rows |> List.map (fun r -> r.Label)))
+                [ "Konten", BalanceShown (eur 15m), [ "Girokonto"; "Extra-Konto"; "Geldmarkt-ETF" ] ]
+                "ein Block"
+        }
+
+        test "Beim Laden und nach einem Fehler tragen beide Köpfe dasselbe wie ihre Kontozeilen" {
+            for balances, expected in [ Loading, BalancePending; Failure "weg", BalanceUnavailable ] do
+                let groups = Components.Overview.View.accountsGroups accounts balances
+                Expect.equal groups.Length 2 "Budget und Vermögen"
+                for group in groups do
+                    Expect.equal group.Total expected $"Kopf „{group.Title}“"
+                    for row in group.Rows do
+                        Expect.equal row.Balance expected row.Label
+                Expect.equal (buildAccountGroups accounts balances).WealthTotal expected "Kopf „Vermögen“ der Kontowahl"
+        }
+
+        // Bug ledger-t0na2: Bankvergleich und Depot-Ansichten luden erst mit dem Kassenbuch. Das Depot-Konto weicht ab
+        // wie das Girokonto, trägt aber nie „weicht ab“, auch wenn nur die Übersicht die Konten kennt.
+        test "Nach dem Start auf der Übersicht stehen die Hinweise, ohne dass das Kassenbuch offen war" {
+            let started = overviewStarted ()
+            Expect.equal started.Ledger.BankComparison Loading "der Bankvergleich lädt"
+            Expect.equal started.Ledger.DepotViews (Map.ofList [ catchAll, Loading; moneyMarket, Loading ]) "die Depot-Ansichten laden"
+            let compared =
+                started
+                |> ledgerAnswer (BankComparisonLoaded (started.Ledger.BankComparisonGeneration, Ok [ comparison giro 12.4m; comparison moneyMarket 162.83m ]))
+            Expect.equal (overviewHint compared (OneAccount giro)) (Some "weicht ab") "Girokonto"
+            Expect.isNone (overviewHint compared (OneAccount moneyMarket)) "Depot im Budget"
+            Expect.isNone (overviewHint compared AllAccounts) "Alle im Budget"
+            let withDepots = compared |> ledgerAnswer (DepotViewsLoaded (compared.Ledger.DepotViewsGeneration, [ catchAll, Ok withNewPaper; moneyMarket, Ok budgetWithGap ]))
+            Expect.equal (overviewHint withDepots (OneAccount catchAll)) (Some "neues Papier") "Direkt-Depot"
+        }
+
+        test "Scheitert das Laden der Hinweise, bleiben Konten und Stände der Übersicht stehen" {
+            let started = overviewStarted ()
+            let balances = Components.Overview.Types.BalancesLoaded (started.Overview.BalancesRequest, Ok (balancesOf [ giro, 1m ]))
+            let shown = State.update (State.OverviewMsg balances) started |> fst
+            let failed =
+                shown
+                |> ledgerAnswer (BankComparisonLoaded (shown.Ledger.BankComparisonGeneration, Error "weg"))
+                |> ledgerAnswer (DepotViewsLoaded (shown.Ledger.DepotViewsGeneration, [ catchAll, Error "weg"; moneyMarket, Error "weg" ]))
+            Expect.equal failed.Overview shown.Overview "Übersicht unverändert"
+            Expect.equal failed.Overview.Accounts loadedAccounts "Konten"
+            Expect.isTrue (RemoteData.isSuccess failed.Overview.Balances) "Stände"
+            Expect.isNone failed.Feedback "keine Meldung"
+            for account in accounts do
+                Expect.isNone (overviewHint failed (OneAccount account.Id)) account.Name
+        }
+
+        test "Hat das Kassenbuch die Konten schon, lädt die Antwort der Übersicht die Depot-Ansichten nicht ein zweites Mal" {
+            let root = RootModelFixture.rootModel Types.Page.Overview
+            let known = { root with Ledger = { root.Ledger with Accounts = loadedAccounts } }
+            let answer = Components.Overview.Types.AccountsLoaded (known.Overview.AccountsRequest, Ok { Accounts = accounts; DefaultAccountId = Some giro })
+            let after = State.update (State.OverviewMsg answer) known |> fst
+            Expect.equal after.Ledger.DepotViewsGeneration known.Ledger.DepotViewsGeneration "sie laden mit dem Bankvergleich"
+        }
+
+        // Seitenleiste und Übersicht fragen mit den Konten der Übersicht, die Kontowahl mit denen des Kassenbuchs.
+        test "Der Hinweis eines Kontos ist in Seitenleiste, Übersicht und Kontowahl derselbe" {
+            let root = RootModelFixture.rootModel Types.Page.Ledger
+            let ledger =
+                { root.Ledger with
+                    Accounts = loadedAccounts
+                    BankComparison = Success [ comparison giro 12.4m; comparison moneyMarket 162.83m; comparison catchAll 1254m ]
+                    DepotViews = Map.ofList [ catchAll, Success withNewPaper; moneyMarket, Success (view moneyMarket true [] (Some (trade 3m None None))) ] }
+            let expected =
+                [ OneAccount giro, Some "weicht ab"; OneAccount extra, None; OneAccount moneyMarket, Some "nicht zugeordnet"
+                  OneAccount catchAll, Some "neues Papier"; AllAccounts, None ]
+            for filter, hint in expected do
+                Expect.equal (accountHint ledger.Accounts ledger filter) hint "Kontowahl"
+                Expect.equal (accountHint loadedAccounts { ledger with Accounts = NotAsked } filter) hint "Seitenleiste und Übersicht"
+        }
+    ]

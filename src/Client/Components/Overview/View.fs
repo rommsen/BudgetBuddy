@@ -230,7 +230,24 @@ let private monthError (actions: Actions) (message: string) =
         ]
     ]
 
-let private accountsBlock (actions: Actions) (model: Model) =
+/// Eine Gruppe im Block „Konten“: Kopf mit Summe, darunter genau die Konten, die sie zählt.
+type AccountsGroup = {
+    Title: string
+    Total: Components.Ledger.View.CardBalance
+    Rows: Components.Ledger.View.AccountCard list
+}
+
+/// Die Gruppen wie in der Seitenleiste (ledger-t0na2): „Budget“ und „Vermögen“, je mit Summe. Ohne Konto außerhalb des
+/// Budgets ein Kopf „Konten“. Rein.
+let accountsGroups (accounts: LedgerAccountView list) (balances: RemoteData<LedgerAccountBalanceView list>) : AccountsGroup list =
+    let groups = Components.Ledger.View.buildAccountGroups accounts balances
+    // Vorn steht immer „Alle im Budget“: hier der Kopf, keine Zeile.
+    let inBudget (title: string) = { Title = title; Total = groups.Budget.Head.Balance; Rows = groups.Budget.Tail }
+    match groups.Wealth with
+    | [] -> [ inBudget "Konten" ]
+    | wealth -> [ inBudget "Budget"; { Title = "Vermögen"; Total = groups.WealthTotal; Rows = wealth } ]
+
+let private accountsBlock (actions: Actions) (hintOf: Components.Ledger.Types.AccountFilter -> string option) (model: Model) =
     match accountsListState model.Accounts with
     | AccountsListFailed message -> ErrorDisplay.cardCompact $"Konten konnten nicht geladen werden: {message}" (Some actions.Retry)
     | AccountsListLoading -> Loading.txListSkeleton 3
@@ -243,7 +260,6 @@ let private accountsBlock (actions: Actions) (model: Model) =
             ]
         ]
     | AccountsListShown accounts ->
-        let cards = Components.Ledger.View.buildAccountCards accounts model.Balances
         let valueOf (balance: Components.Ledger.View.CardBalance) (bold: bool) =
             match balance with
             | Components.Ledger.View.BalanceShown money ->
@@ -256,33 +272,46 @@ let private accountsBlock (actions: Actions) (model: Model) =
                 ]
             | Components.Ledger.View.BalancePending -> Loading.amountSkeleton ()
             | Components.Ledger.View.BalanceUnavailable -> Money.balanceUnavailable ()
-        match cards with
-        | total :: rows ->
-            Html.section [
-                prop.className "flex flex-col gap-2.5"
-                prop.children [
-                    sectionHead "Konten" (Some (valueOf total.Balance true))
-                    Html.div [
-                        prop.className cardClass
+        Html.div [
+            prop.className "flex flex-col gap-2.5"
+            prop.children [
+                for group in accountsGroups accounts model.Balances ->
+                    Html.section [
+                        prop.key group.Title
+                        prop.custom ("data-testid", "overview-accounts")
+                        prop.className "flex flex-col gap-2.5"
                         prop.children [
-                            for card in rows ->
-                                Html.button [
-                                    prop.key (Components.Ledger.State.encodeAccountFilter card.Filter)
-                                    prop.type' "button"
-                                    prop.custom ("data-testid", "overview-account")
-                                    prop.className $"w-full flex items-center justify-between gap-2.5 px-3 min-h-[48px] text-left border-b {Borders.subtle} last:border-b-0 {rowHover}"
-                                    prop.onClick (fun _ -> actions.OpenAccount card.Filter)
-                                    prop.children [
-                                        Truncate.text $"min-w-0 {Colors.textPrimary}" card.Label
-                                        valueOf card.Balance false
-                                    ]
+                            sectionHead group.Title (Some (valueOf group.Total true))
+                            Html.div [
+                                prop.className cardClass
+                                prop.children [
+                                    for card in group.Rows ->
+                                        Html.button [
+                                            prop.key (Components.Ledger.State.encodeAccountFilter card.Filter)
+                                            prop.type' "button"
+                                            prop.custom ("data-testid", "overview-account")
+                                            prop.className $"w-full flex items-center justify-between gap-2.5 px-3 min-h-[48px] text-left border-b {Borders.subtle} last:border-b-0 {rowHover}"
+                                            prop.onClick (fun _ -> actions.OpenAccount card.Filter)
+                                            prop.children [
+                                                // Mit Hinweis bleibt die Zeile 48 px hoch: kommt er nach, springt nichts.
+                                                Html.span [
+                                                    prop.className "flex min-w-0 flex-col"
+                                                    prop.children [
+                                                        Truncate.text $"min-w-0 {Colors.textPrimary}" card.Label
+                                                        match hintOf card.Filter with
+                                                        | Some hint -> Money.accountHint "overview-account-hint" hint
+                                                        | None -> ()
+                                                    ]
+                                                ]
+                                                valueOf card.Balance false
+                                            ]
+                                        ]
                                 ]
+                            ]
                         ]
                     ]
-                ]
             ]
-        // `buildAccountCards` liefert immer „Alle Konten“; ohne Konto greift oben der leere Zustand.
-        | [] -> Html.none
+        ]
 
 /// Die Farbklasse der Kategorie unter „Neueste Buchungen“: „außerhalb des Budgets“ gedämpft (ledger-hhgab), „ohne
 /// Kategorie“ Gelb, sonst die Farbe der Zeile (leer). Gelb erst mit geladenen Konten: vorher ist offen, ob das Konto im
@@ -793,7 +822,8 @@ let captureQuiet (model: Model) : bool =
     | TodosShown [] -> false
     | _ -> true
 
-let view (model: Model) (actions: Actions) =
+/// `hintOf` ist der Hinweis unter einem Konto (`Ledger.State.accountHint`), den die Wurzel aus dem Kassenbuch bildet.
+let view (model: Model) (hintOf: Components.Ledger.Types.AccountFilter -> string option) (actions: Actions) =
     Primitives.Container.full [
         Html.div [
             prop.custom ("data-testid", "overview-page")
@@ -822,7 +852,7 @@ let view (model: Model) (actions: Actions) =
                                 // Angepinnt nach dem Monat, am Handy vor den Konten, am PC vor den neuesten Buchungen.
                                 pinBlock actions model
                                 // Die Konten stehen unter 1024 px hier, darüber in der Seitenleiste (Styleguide §7.15).
-                                Html.div [ prop.className "lg:hidden"; prop.children [ accountsBlock actions model ] ]
+                                Html.div [ prop.className "lg:hidden"; prop.children [ accountsBlock actions hintOf model ] ]
                                 // Ab 768 px die neuesten Buchungen, ab 1024 px rechts unter dem Monat.
                                 Html.div [ prop.className "hidden md:block"; prop.children [ recentBlock actions model.Today model.Accounts model.Recent ] ]
                             ]
