@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-22 vormittags. Zuletzt deployt am 2026-12-22 11:23 auf Romans Auftrag (Stand 1ce17e7c, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261222-111428.db`): ledger-hhgab und ledger-k4d2r samt Review-Fixes; in der Sicherung nachgesehen, keine Buchung außerhalb des Budgets trägt eine Kategorie; Messzeilen gesichert (`~/my_apps/budgetbuddy-messung/budget-ladezeit-20261222-1119.log`), alle Container healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-21 19:19 auf Romans Auftrag (Stand db10af1b, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261221-191120.db`): ledger-nwd34, ledger-be7st und ledger-qj7tk samt Review-Fixes; Messzeilen gesichert (`~/my_apps/budgetbuddy-messung/budget-ladezeit-20261221-1915.log`), alle Container healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-21 12:43 auf Romans Auftrag (Stand 0683f557, über
+Zuletzt aktualisiert: 2026-12-22 nachmittags. Zuletzt deployt am 2026-12-22 11:23 auf Romans Auftrag (Stand 1ce17e7c, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261222-111428.db`): ledger-hhgab und ledger-k4d2r samt Review-Fixes; in der Sicherung nachgesehen, keine Buchung außerhalb des Budgets trägt eine Kategorie; Messzeilen gesichert (`~/my_apps/budgetbuddy-messung/budget-ladezeit-20261222-1119.log`), alle Container healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-21 19:19 auf Romans Auftrag (Stand db10af1b, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261221-191120.db`): ledger-nwd34, ledger-be7st und ledger-qj7tk samt Review-Fixes; Messzeilen gesichert (`~/my_apps/budgetbuddy-messung/budget-ladezeit-20261221-1915.log`), alle Container healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-21 12:43 auf Romans Auftrag (Stand 0683f557, über
 `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach
 `/home/roman/budgetbuddy-backups/20261221-123826.db`): banking-import-h6qw5 und banking-import-rrvwj samt Review-Fixes;
 Messzeilen gesichert (24 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261221-1243.log`), alle Container
@@ -40,12 +40,26 @@ gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. 
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
 
+- **2026-12-22 nachmittags (Neue Buchung und Report „Vermögen“):** beide Tasks in einer Welle gebaut (Auftrag Roman).
+  ledger-p2pgd (angefangene „Neue Buchung“ und Filter gehen still verloren) integriert (f053da49, Verifier Iteration 1 FAIL:
+  zwei README-Einträge, Iteration 2 PASS): mit Eingabe fragt BB „Angefangene Buchung verwerfen?“, Ankreuzen und Durchgehen
+  lassen das Formular stehen, Sprünge setzen Sortierung und „Gelöschte zeigen“ zurück. ledger-xk67j (Vermögen gesamt und
+  Verlauf) integriert (de4514de, Verifier Iteration 1 FAIL: README-Satz und fehlender Währungstest, Iteration 2 PASS): Tab
+  „Vermögen“ unter Reports (`#/reports/vermoegen`). Review-Lauf (alle vier Agents): 297091c8, 6e308e15, e615074b, 32d6dd89,
+  837a75dc, ecfdb277. Zwei Entscheidungen Roman aus dem Review: Überträge nach dem letzten Depotbestand zählen mit
+  (99358d51), Schrittknöpfe am Handy bei mehr als zwölf Balken (4d1a840b). Endstand 0c9361af: VERIFY: PASS (dotnet 6884,
+  node 546), Sweeps 63/63. Kann-Sammlungen: ledger-k4n2s sechs Zeilen, design-system-k8s2m vier. Prüfliste: Gruppe 81 mit acht
+  Punkten. Nicht deployt, nicht gepusht.
+  **Nächster Schritt:** `/agentheim:work` mit design-system-bf7ry (Buddy fliegt eine Runde), von Roman promotet. Roman prüft
+  Gruppe 80 der Prüfliste, Gruppe 81 lokal oder nach dem Deploy. Deploy auf Romans Auftrag über `scripts/deploy.sh`, vorher
+  `scripts/backup-db.sh backup`. Vorschlag `/architecture-review ledger` (23 erledigte Tasks seit dem letzten Bestandsreview)
+  und `/architecture-review banking-import` (10).
+
 - **2026-12-22 mittags (Modellierung):** ledger-p2pgd (angefangene „Neue Buchung“ und Filter gehen still verloren) mit
   Roman verfeinert und promotet: vor dem Öffnen eines Details fragt BB nach. ledger-xk67j (Vermögen gesamt und Verlauf):
   Entscheidung Roman, zweiter Report unter „Reports“; Skizze mit fünf Ansichten unter `design/skizzen/ledger-xk67j/`,
   von Roman freigegeben (Depot zum letzten Kurs, über 24 Monate Jahresende), Task promotet, Nachtrag zu ADR 0115 (Tabs).
-  **Nächster Schritt:** `/agentheim:work` mit ledger-p2pgd, danach ledger-xk67j. Deploy auf Romans Auftrag wie im Eintrag
-  darunter.
+  Beide gebaut, siehe den Eintrag darüber.
 
 - **2026-12-22 vormittags (Konten außerhalb des Budgets):** ledger-hhgab (keine Kategorien außerhalb des Budgets) mit
   Roman verfeinert und integriert (b63a370e, Verifier Iteration 1 FAIL: Text in „Nach Kategorie“ hell statt grau,
@@ -2160,8 +2174,8 @@ jede Arbeit bremst.
   offen (Vision, Open questions). Server factsheets-bzan0 erledigt (15.12.), Skizze factsheets-mww7f wartet auf Freigabe,
   Seite factsheets-rxszj und Verzahnung factsheets-zpdet danach.
 - Weitere Reports (Roman, 2026-12-04): die Aufteilung der Ausgaben als Anteile (YNABs „Spending Breakdown“) nutzt er
-  selten, also erst, wenn sie fehlt. Vermögen über die Zeit („Net Worth“) kommt mit den Depots
-  (`ledger-xk67j`, ADR 0117), der Immobilienkredit später. Der eine Report, den er braucht, steht in Etappe 4 Punkt 6.
+  selten, also erst, wenn sie fehlt. Vermögen über die Zeit („Net Worth“) ist da
+  (`ledger-xk67j`, erledigt 2026-12-22, ADR 0117), der Immobilienkredit später. Der eine Report, den er braucht, steht in Etappe 4 Punkt 6.
 - Budget-Stufe 3: erwartete Einnahme, Leihen, Entwurf, Targets mit Deckel.
   Die erwartete Einnahme braucht Betrag und Datum (Kindergeld am 15.). YNABs „Expected Income“ ist nach den Quellen
   nur ein Monatswert neben der Summe der Targets und ändert Zu verteilen vermutlich nicht.
@@ -2178,7 +2192,7 @@ jede Arbeit bremst.
   Direkt-Depot außerhalb), Bestand per HKWPD, Bewertung einmal im Monat. Kette: `banking-import-vypb5` (erledigt),
   `ledger-r1w23` (erledigt), `ledger-fb961` (aufteilen, Entscheidung Roman steht), `banking-import-g8j9q`,
   `budgeting-wbvzn`, `ledger-k4v9p`, `ledger-zjh7n`, dann `banking-import-h6qw5`, `banking-import-rrvwj`,
-  `ledger-nwd34` (erledigt 2026-12-21), `ledger-qj7tk`, `ledger-tfcyr` (Glattziehen mit Roman, nach dem Einordnen in ledger-qj7tk) und `ledger-xk67j` (Skizzen). Consors erst
+  `ledger-nwd34` (erledigt 2026-12-21), `ledger-qj7tk`, `ledger-tfcyr` (Glattziehen mit Roman, nach dem Einordnen in ledger-qj7tk) und `ledger-xk67j` (erledigt 2026-12-22). Consors erst
   nach der Sonde `banking-import-krjey`.
 - Benachrichtigungen: `infrastructure-jsys4`, `banking-import-r9tfx`, `ledger-g47hp`
 - `budgeting-bk6tq` Spike Vortrag ab dem ersten Tag
