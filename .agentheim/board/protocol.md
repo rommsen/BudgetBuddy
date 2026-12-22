@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 16:00 -- Capture / Captured: ledger-eaab1 - "Depotbewertung bucht in Randfällen falsche Beträge"
+
+**Type:** Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Depotbewertung bucht in Randfällen falsche Beträge (Bestandsreview ledger 2026-12-22, Gruppe G3)
+
+---
+
 ## 2026-12-22 16:00 -- Capture / Captured: ledger-h5d5q - "Buchung anlegen und aufteilen: falsches Datum, 1 Cent Abweichung und doppeltes Absenden kommen still durch"
 
 **Type:** Capture
