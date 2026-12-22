@@ -551,7 +551,7 @@ export const swipeReviewed = async (page, payee) => {
   await cdp.detach();
 };
 
-/// Der Prüfvermerk antwortet „gesetzt und zu YNAB geschickt“, vorher war die Buchung ungeprüft.
+/// Der Prüfvermerk antwortet „gesetzt“, vorher war die Buchung ungeprüft.
 const mockReviewMark = (page) =>
   page.route("**/api/LedgerApi/setReviewMark", (r) =>
     json(r, { Ok: { Previous: { IsApproved: false, ClearedState: "ReviewUncleared" }, Change: "ReviewMarkChanged" } })

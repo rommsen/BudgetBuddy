@@ -203,7 +203,7 @@ let reducerTests =
             let withdrawn, _, _ =
                 run (LenaBatchDone (WithdrawLena, Ok (outcome [ change 1 lenaState ]))) model
             Expect.isTrue (withdrawn.FilteredOut.Contains (idOf 1)) "ausgegraut"
-            let items : FlagRestoreItem list = [ { EntryId = idOf 1; Previous = lenaState } ]
+            let items : FlagBatchChange list = [ { EntryId = idOf 1; Previous = lenaState } ]
             let restored, _, _ =
                 run (FlagBatchRestored (items, Ok (outcome [ change 1 noFlagState ]))) { withdrawn with BatchRunning = Some LenaBatchRun }
             Expect.equal (rowOf 1 restored).Flag AskLena "wieder Lena"
@@ -212,7 +212,7 @@ let reducerTests =
 
         testCase "Rückgängig lässt eine neue Auswahl stehen; ein Fehler gibt die Sperre frei" <| fun () ->
             let model = { (modelWith [ entryOf 1; entryOf 2 ] |> selecting [ 2 ]) with BatchRunning = Some LenaBatchRun }
-            let items : FlagRestoreItem list = [ { EntryId = idOf 1; Previous = noFlagState } ]
+            let items : FlagBatchChange list = [ { EntryId = idOf 1; Previous = noFlagState } ]
             let restored, _, _ =
                 run (FlagBatchRestored (items, Ok (outcome [ change 1 lenaState ]))) model
             Expect.notEqual restored.Selection NoSelection "Auswahl bleibt"

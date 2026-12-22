@@ -817,7 +817,7 @@ type NoticeAction = {
 
 type NoticeProps = {
     Tone: NoticeTone
-    /// Das Wort im Badge, z. B. "Noch nicht in YNAB".
+    /// Das Wort im Badge, z. B. "Vielleicht doppelt".
     Badge: string
     Reason: string
     Action: NoticeAction option

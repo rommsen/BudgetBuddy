@@ -115,7 +115,7 @@ let batchCommandTests =
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Ledger Prüfvermerk für die Auswahl (Befehle)" [
 
-        testCase "Picked mit drei Buchungen: je Buchung ein eigenes Changed-Ereignis, alles NotSent" <| fun () ->
+        testCase "Picked mit drei Buchungen: je Buchung ein eigenes Changed-Ereignis" <| fun () ->
             let account = freshAccount ()
             let seeded = [ for _ in 1..3 -> seedLinkedOn account false Uncleared ]
             let ids = seeded |> List.map (fst >> guidOf)

@@ -808,7 +808,6 @@ let ledgerApi : LedgerApi = {
     // nur die Historie einer einzelnen Buchung greift auf das Ereignis-Log zu.
     getLedgerAccounts = fun () -> Ledger.QueryHandlers.getLedgerAccounts ()
 
-
     getLedgerEntriesPage = Ledger.QueryHandlers.getLedgerEntriesPage
 
     getLedgerPayeeSuggestions = fun query -> Ledger.QueryHandlers.getLedgerPayeeSuggestions query

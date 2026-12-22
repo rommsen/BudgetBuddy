@@ -1950,8 +1950,8 @@ let loadAllEntries () : Async<Entry list> =
         return rows |> Seq.map rowToEntry |> Seq.toList
     }
 
-/// Alle Buchungen eines Kontos, neueste zuerst. Liest ausschliesslich die
-/// Zustandstabelle: der Lesepfad der Kassenbuch-Seite faltet kein Log (ADR 0013).
+/// Alle Buchungen eines Kontos, neueste zuerst, aus der Zustandstabelle (ADR 0013). In der Produktion ruft sie nur
+/// `loadAccountHistory` (Bewertung und Depot-Ansicht); die Kassenbuch-Seite lädt seitenweise.
 ///
 /// Bewusst **kein** `SUM(amount)` und kein `CAST(amount AS REAL)`: der Betrag bleibt
 /// exakter Dezimal-Text, der Kontostand wird in F# ueber die geladenen Buchungen

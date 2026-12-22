@@ -287,7 +287,7 @@ let depotAccountBalances
     |> List.map (fun account -> { AccountId = account; Balance = positionsValue fallbackCurrency (positionsOf account) })
 
 // ============================================
-// Bewertung (ADR 0117 Punkt 5 mit den Nachträgen 2026-12-20 und 2026-12-21, ledger-nwd34)
+// Bewertung (ADR 0117 Punkt 5 mit den Nachträgen 2026-12-20, 2026-12-21 und 2026-12-22, ledger-nwd34)
 // ============================================
 // Einmal im Monat gleicht eine **Bewertungsbuchung** (`ValuationRecorded`) den Kontostand eines Kontos des Depots an
 // den Marktwert seiner gezählten Papiere an. Alles hier ist rein: Zone, Bestand, Bewertungen und Überträge kommen als
@@ -498,11 +498,12 @@ let private priceEffect
 /// Auf Cent, kaufmännisch.
 let private toCents (amount: decimal) : decimal = Math.Round(amount, 2, MidpointRounding.AwayFromZero)
 
-/// **KontoBewerten** für ein Konto des Depots (ADR 0117 Punkt 5 mit den Nachträgen 2026-12-20 Punkt 5 und 2026-12-21):
+/// **KontoBewerten** für ein Konto des Depots (ADR 0117 Punkt 5 mit den Nachträgen 2026-12-20 Punkt 5, 2026-12-21 und
+/// 2026-12-22):
 /// Marktwert der gezählten Positionen, Kurszeitpunkt des Kontos, Takt, dann der Betrag. Außerhalb des Budgets immer
 /// Marktwert minus Kontostand (`Full`, ohne Kategorie). Im Budget-Konto Marktwert minus Kontostand, solange kein Kauf
-/// oder Verkauf unzugeordnet ist (`unassignedTrade`), sonst nur der Kurseffekt auf die Stückzahl der Basis
-/// (`PriceEffectOnly`); beides mit der Kategorie `readyToAssign`. Datum ist der Berliner Tag des Kurszeitpunkts. Rein.
+/// oder Verkauf unzugeordnet ist und kein Übertrag ohne Stücke im Bestand steht (`unassignedTrade`), sonst nur der
+/// Kurseffekt auf die Stückzahl der Basis (`PriceEffectOnly`); beides mit der Kategorie `readyToAssign`. Datum ist der Berliner Tag des Kurszeitpunkts. Rein.
 let valueAccount
     (zone: TimeZoneInfo)
     (observation: DepotHoldingsObservation)

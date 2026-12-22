@@ -314,7 +314,7 @@ let clientTests =
             let asked = { Color = Some "purple"; Name = Some "Lena" }
             let none : FlagState = { Color = None; Name = None }
             let undo (ids: Guid list) (model: Model) =
-                let items = ids |> List.map (fun id -> ({ EntryId = id; Previous = none }: FlagRestoreItem))
+                let items = ids |> List.map (fun id -> ({ EntryId = id; Previous = none }: FlagBatchChange))
                 let changed = ids |> List.map (fun id -> ({ EntryId = id; Previous = asked }: FlagBatchChange))
                 send (FlagBatchRestored (items, Ok { Changed = changed; UnchangedCount = 0; FailedCount = 0; HeldCount = 0 })) model
             let row = { entryOn giro with Flag = AskLena }

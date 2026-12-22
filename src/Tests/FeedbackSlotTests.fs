@@ -26,7 +26,7 @@ let private swipe (id: Guid) (entryId: Guid) (payee: string) : FeedbackMessage =
 
 let private plain (id: Guid) (text: string) : FeedbackMessage = FeedbackSlot.ofToast id text ToastSuccess None
 
-let private restore (entryId: Guid) : Shared.Domain.ReviewMarkRestoreItem = { EntryId = entryId; Previous = previous }
+let private restore (entryId: Guid) : Shared.Domain.ReviewMarkBatchChange = { EntryId = entryId; Previous = previous }
 
 let private rootModel (page: Page) : State.Model =
     let settings, _ = Components.Settings.State.init ()

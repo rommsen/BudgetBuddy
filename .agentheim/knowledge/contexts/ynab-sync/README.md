@@ -32,8 +32,9 @@
   Barabhebung) ohne Budget-Wirkung. Beim Push ging sie bis ledger-cmd1j als Subtransaction mit `payee_id`
   hinaus, **ohne** `category_id`-Key (YNAB-Conformist); der Encoder in `YnabClient` ist mit ynab-sync-h9s8f gelöscht.
 - **Cashback-Split** — der häufigste Fall (~80%): eine Buchung in 1 Kategorie-Zeile
-  (echter Einkauf) + 1 Transfer-Zeile (Barabhebung, nimmt den Rest auf). Gebaut über
-  **`buildCashbackSplit`** (`splitRemainder` berechnet den Rest), validiert durch `mkSplits`.
+  (echter Einkauf) + 1 Transfer-Zeile (Barabhebung, nimmt den Rest auf). Im Split-Editor
+  des Kassenbuchs erfasst (`splitRemainder` berechnet den Rest), validiert durch `mkSplits`; den Baustein
+  `buildCashbackSplit` gibt es seit ledger-t7ghn nicht mehr.
 - **Payee / PayeeOverride** — der bis ledger-cmd1j an YNAB gemeldete Zahlungsempfänger; optional überschrieben.
 - **Transfer-Payee** — YNABs auto-erzeugte "Transfer : <Konto>"-Payee. Ein Transfer wurde bei YNAB **ausschließlich** über deren `payee_id` kodiert (kein `transfer_account_id`). BB spiegelte Payees nie; die `YnabAccountId → payee_id`-Auflösung passierte bis ledger-cmd1j **beim Push** eines Splits oder einer Neuanlage (Join auf `TransferAccountId`, README ledger **Kontenwahl (aus dem Kassenbuch)**); seitdem fragt das Kassenbuch keine Payees mehr ab, `transferPayeeByAccount` und `resolveSplits` sind mit `YnabClient` in ynab-sync-h9s8f gelöscht. Den Batch-Weg des Comdirect-Imports (einmal pro Batch via `GET /payees`, eine Buchung ohne Transfer-Payee `RejectedByYnab (UnknownRejection)` und aus dem Request-Body ausgeschlossen, ADR 0006) gibt es seit banking-import-h71zn nicht mehr. *Für Split-Transfer-Zeilen
   bis ledger-cmd1j genutzt (Push-Fundament, ynab-001).*

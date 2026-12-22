@@ -696,33 +696,32 @@ let private inAccountScope (model: Model) (accountId: Guid) : bool =
     | Some AllAccounts
     | None -> true
 
-/// Trägt das Ergebnis eines Prüfvermerk-Befehls ein (ledger-r777c): setzt `NeedsReview` (wenn `needsReview` gesetzt
-/// ist) in Zeile und offenem Detail, auch für eine Buchung, die nur über
+/// Trägt das Ergebnis eines Prüfvermerk-Befehls ein (ledger-r777c): setzt `NeedsReview` in Zeile
+/// und offenem Detail, auch für eine Buchung, die nur über
 /// `#/ledger/entry/<id>` im Detail steht (ledger-mmh7k, über `applyEntryChange`). Der Zähler "Zu prüfen (n)" folgt
 /// für eine geladene Buchung immer, für eine nur im Detail stehende nur im Umfang des Kontos (`inAccountScope`).
 /// Ist der Chip "Zu prüfen" aktiv und die geladene Zeile nicht mehr zu prüfen, verlässt sie die Liste. Der
 /// Zeilenzustand (Laden/Fehler) wird dabei zurückgesetzt. Rein, ohne Proxy.
 let private applyReviewMarkResult
     (entryId: Guid)
-    (needsReview: bool option)
+    (needsReview: bool)
     (model: Model)
     : Model =
     let cleared = { model with ReviewMarkRows = model.ReviewMarkRows |> Map.remove entryId }
     match findEntry cleared entryId with
     | None -> cleared
     | Some entry ->
-        let newNeedsReview = needsReview |> Option.defaultValue entry.NeedsReview
-        let updated = { entry with NeedsReview = newNeedsReview }
+        let updated = { entry with NeedsReview = needsReview }
         let change = applyEntryChange entry updated cleared
         let changed = change.Changed
         let countDelta =
-            match entry.NeedsReview, newNeedsReview with
+            match entry.NeedsReview, needsReview with
             | true, false -> -1
             | false, true -> 1
             | _ -> 0
         let countDelta = if change.Loaded || inAccountScope changed entry.AccountId then countDelta else 0
         let counted = { changed with NeedsReviewCount = max 0 (changed.NeedsReviewCount + countDelta) }
-        let leavesList = change.Loaded && counted.OnlyNeedsReview && not newNeedsReview
+        let leavesList = change.Loaded && counted.OnlyNeedsReview && not needsReview
         match counted.Entries with
         | Success entries when leavesList ->
             let remaining = entries |> List.filter (fun e -> e.Id <> entryId)
@@ -751,13 +750,13 @@ let private applyReviewMarkResult
 /// Ergebnis der Wisch-Geste (ledger-th36h): trägt den Prüfvermerk wie die Schaltfläche
 /// ein und merkt sich eine Zeile, die dadurch die Liste verlässt, samt Platz, damit
 /// "Rückgängig" sie zurückholen kann. Rein, ohne Proxy.
-let private applySwipeReviewed (entryId: Guid) (outcome: ReviewMarkOutcome) (model: Model) : Model =
+let private applySwipeReviewed (entryId: Guid) (model: Model) : Model =
     let before =
         match model.Entries with
         | Success entries ->
             entries |> List.tryFindIndex (fun e -> e.Id = entryId) |> Option.map (fun i -> i, List.item i entries)
         | _ -> None
-    let applied = applyReviewMarkResult entryId (Some false) model
+    let applied = applyReviewMarkResult entryId false model
     match before, applied.Entries with
     | Some (index, entry), Success remaining when not (remaining |> List.exists (fun e -> e.Id = entryId)) ->
         { applied with SwipedAway = applied.SwipedAway |> Map.add entryId (entry, index) }
@@ -790,33 +789,28 @@ let private reinsertSwipedAway (entryId: Guid) (model: Model) : Model =
 /// Ergebnis von "Rückgängig": holt die Zeile zurück, falls die Geste sie aus der Liste
 /// nahm, und setzt dann den Vorzustand ein, den der Client mitgeschickt hat. Der Zähler
 /// "Zu prüfen" folgt dem BB-Stand. Rein.
-let private applyUndoReviewMark
-    (entryId: Guid)
-    (previous: ReviewMarkState)
-    (outcome: ReviewMarkOutcome)
-    (model: Model)
-    : Model =
+let private applyUndoReviewMark (entryId: Guid) (previous: ReviewMarkState) (model: Model) : Model =
     let reinserted = reinsertSwipedAway entryId model
-    applyReviewMarkResult entryId (Some (needsReviewOf previous)) reinserted
+    applyReviewMarkResult entryId (needsReviewOf previous) reinserted
 
 /// Ergebnis von "Rückgängig" für mehrere Prüfvermerke (Wische hintereinander oder die Auswahl, ledger-gwr9j): jede
 /// geänderte geladene Zeile bekommt ihren Vorzustand, weggewischte kommen an ihren Platz zurück, die zuletzt
 /// gewischte zuerst. Die Liste bleibt geladen, damit sie an ihrer Stelle stehen bleibt. Rein.
 let private applyUndoReviewMarkBatch
-    (items: ReviewMarkRestoreItem list)
+    (items: ReviewMarkBatchChange list)
     (outcome: ReviewMarkBatchOutcome)
     (model: Model)
     : Model =
-    let changeById = outcome.Changed |> List.map (fun c -> c.EntryId, c) |> Map.ofList
+    let changedIds = outcome.Changed |> List.map (fun c -> c.EntryId) |> Set.ofList
     items
     |> List.rev
     |> List.fold
         (fun current item ->
-            match changeById |> Map.tryFind item.EntryId with
-            | Some _ ->
+            if changedIds.Contains item.EntryId then
                 reinsertSwipedAway item.EntryId current
-                |> applyReviewMarkResult item.EntryId (Some (needsReviewOf item.Previous))
-            | None -> current)
+                |> applyReviewMarkResult item.EntryId (needsReviewOf item.Previous)
+            else
+                current)
         model
 
 // ============================================
@@ -3139,7 +3133,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         rebuildWith (clearAllFilters model)
 
     // ============================================
-    // Prüfvermerk setzen und zurückschreiben (ledger-r777c, ADR 0050)
+    // Prüfvermerk setzen (ledger-r777c, ADR 0050)
     // ============================================
 
     | StartSetReviewMark (entryId, target) ->
@@ -3161,8 +3155,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // Nach "Geprüft" ist nichts mehr zu prüfen (approved, cleared mindestens bestätigt),
         // nach "Ungeprüft" ist die Buchung wieder zu prüfen (approved = false). Ziel gleich
         // Ist ändert daran nichts.
-        let needsReview = Some (target = Unreviewed)
-        let model' = applyReviewMarkResult entryId needsReview model
+        let model' = applyReviewMarkResult entryId (target = Unreviewed) model
         model', afterEntryChange entryId model', NoOp
 
     | ReviewMarkSet (entryId, _, Error message) ->
@@ -3203,7 +3196,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         model, cmd, NoOp
 
     | SwipeReviewedDone (entryId, payee, Ok outcome) ->
-        let model' = applySwipeReviewed entryId outcome model
+        let model' = applySwipeReviewed entryId model
         let external =
             match outcome.Change with
             | ReviewMarkUnchanged -> NoOp
@@ -3234,7 +3227,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // „Rückgängig“ nach „Passt“ im Durchgehen (ledger-pz5wv): die Karte steht schon wieder da, die Zeile zeigt den
         // Hinweis, ohne Meldung wie in der Liste.
         let settled = takeAwait ((=) (AwaitUndo (UndoConfirmed (entryId, previous)))) model |> Option.map snd |> Option.defaultValue model
-        let model' = applyUndoReviewMark entryId previous outcome settled
+        let model' = applyUndoReviewMark entryId previous settled
         model', afterEntryChange entryId model', NoOp
 
     | ReviewMarkRestored (entryId, previous, Error message) ->
@@ -3383,11 +3376,12 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             |> refreshOtherSide outcome
         let name = categoryOfId model newId |> Option.map (fun c -> c.Name) |> Option.orElse fallback
         let cmd = Cmd.batch [ cmd; afterEntryChange entryId model' ]
-        if detailNoteRoute model entryId = NoteOnReviewCard then
+        let route = detailNoteRoute model entryId
+        if route = NoteOnReviewCard then
             clearReviewField entryId model', cmd, NoOp
         else
             restoredAtField
-                (detailNoteRoute model entryId)
+                route
                 (outcome.Change = CategoryChanged)
                 (categoryRestoredToastText name)
                 (clearDetailNote entryId model', cmd)
@@ -5048,8 +5042,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         if model.BatchRunning.IsSome then
             model, Cmd.none, NoOp
         else
-            let items = changes |> List.map (fun (c: FlagBatchChange) -> ({ EntryId = c.EntryId; Previous = c.Previous }: FlagRestoreItem))
-            { model with BatchRunning = Some LenaBatchRun }, Cmd.ofMsg (RunUndoFlagBatch items), NoOp
+            { model with BatchRunning = Some LenaBatchRun }, Cmd.ofMsg (RunUndoFlagBatch changes), NoOp
 
     | RunUndoFlagBatch items ->
         let cmd =
@@ -5096,7 +5089,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         match focused with
         // Im Auswahl-Modus ist G aus: unklar, ob es die Fokuszeile oder die Auswahl meint.
         | Some entry when not (keyboardBlocked model) && not (reviewKeyBlocked model entry) ->
-            // Derselbe Weg wie der Klick auf die Schaltfläche (Fehlschlag-Hinweis inbegriffen);
+            // Derselbe Weg wie der Klick auf die Schaltfläche, auch wenn der Befehl scheitert;
             // der Fokus springt sofort auf die nächste Zeile.
             updateCore (StartSetReviewMark (entry.Id, target)) { model with FocusedRow = Some (nextFocusAfter entries entry.Id) }
             |> followFocusWithPanel
@@ -5345,7 +5338,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | ReviewConfirmed (entryId, Ok outcome) ->
         let released = model |> editReview (fun r -> if r.Confirming = Some entryId then { r with Confirming = None } else r)
         // Die Liste des Kassenbuchs zieht mit, falls die Buchung dort geladen ist.
-        let listed = applyReviewMarkResult entryId (Some false) released
+        let listed = applyReviewMarkResult entryId false released
         // Im Durchgehen steht das Ergebnis in der Zeile unter „Passt, weiter“ (ledger-pz5wv); nach dem Verlassen ändert
         // die Zeile nichts mehr.
         let line = reviewLastFor listed entryId LastConfirmed LastDone (Some (LastUndo (UndoConfirmed (entryId, outcome.Previous))))

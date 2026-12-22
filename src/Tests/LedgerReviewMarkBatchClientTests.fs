@@ -187,7 +187,7 @@ let toastTests =
             | other -> failtest $"erwartet Info-Meldung ohne Aktion, war {other}"
 
         testCase "die Wurzel übersetzt die Aktion in die Rückgängig-Nachricht mit den Vorzuständen" <| fun () ->
-            let items : ReviewMarkRestoreItem list =
+            let items : ReviewMarkBatchChange list =
                 [ { EntryId = (row 1).Id; Previous = { IsApproved = true; ClearedState = ReviewUncleared } } ]
             match State.toastActionMsg (UndoReviewMarkBatch items) with
             | State.LedgerMsg (StartUndoReviewMarkBatch got) -> Expect.equal got items "unverändert"
@@ -199,7 +199,7 @@ let undoTests =
     testList "Geprüft für die Auswahl: Rückgängig (ledger-nhwrt)" [
 
         testCase "Rückgängig löst den Sammel-Aufruf mit den Vorzuständen aus der Antwort aus" <| fun () ->
-            let items : ReviewMarkRestoreItem list =
+            let items : ReviewMarkBatchChange list =
                 [ { EntryId = (row 1).Id; Previous = { IsApproved = true; ClearedState = ReviewUncleared } }
                   { EntryId = (row 2).Id; Previous = { IsApproved = false; ClearedState = ReviewCleared } } ]
             let _, cmd, _ = update (StartUndoReviewMarkBatch items) (modelWith false 2 2)
@@ -210,7 +210,7 @@ let undoTests =
         testCase "nach Erfolg bleibt die Liste stehen, die Zeilen sind wieder zu prüfen, sie lädt im Hintergrund nach" <| fun () ->
             let model = { modelWith false 2 2 with NextPage = 1 }
             let reviewed = { model with Entries = Success (entriesOf model |> List.map (fun e -> { e with NeedsReview = false })) }
-            let items : ReviewMarkRestoreItem list = [ { EntryId = (row 1).Id; Previous = { IsApproved = false; ClearedState = ReviewUncleared } } ]
+            let items : ReviewMarkBatchChange list = [ { EntryId = (row 1).Id; Previous = { IsApproved = false; ClearedState = ReviewUncleared } } ]
             let outcome = outcomeOf [ change 1 ] 0 0
             let model', cmd, external = update (ReviewMarkBatchRestored (items, Ok outcome)) reviewed
             Expect.isTrue (entriesOf model' |> List.find (fun e -> e.Id = (row 1).Id)).NeedsReview "Zeile 1 wieder zu prüfen"
@@ -264,9 +264,9 @@ let private flagChange : FlagBatchChange = { EntryId = (row 1).Id; Previous = no
 
 let private flagOutcome : FlagBatchOutcome = { Changed = [ flagChange ]; UnchangedCount = 0; FailedCount = 0; HeldCount = 0 }
 
-let private flagItems : FlagRestoreItem list = [ { EntryId = (row 1).Id; Previous = noFlag } ]
+let private flagItems : FlagBatchChange list = [ { EntryId = (row 1).Id; Previous = noFlag } ]
 
-let private reviewItems : ReviewMarkRestoreItem list =
+let private reviewItems : ReviewMarkBatchChange list =
     [ { EntryId = (row 1).Id; Previous = { IsApproved = false; ClearedState = ReviewUncleared } } ]
 
 /// Alle Sammelstarts und ihr Rückgängig. Der Picker der Kategorie zählt nicht dazu: er gibt keinen

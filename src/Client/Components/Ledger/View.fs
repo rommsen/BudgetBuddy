@@ -1296,9 +1296,6 @@ let detailBackLabel = "Übersicht"
 let private detailTitleHead (today: DateTime) (model: Model) (entry: LedgerEntryView) (onClose: (unit -> unit) option) =
     Detail.titleHead (payeeLabel entry) (payeeMissing entry) (detailSubtitleFor today (accountNameOf model entry) entry) onClose
 
-/// Die Betragszeile: der Betrag als Knopf, der das Sheet "Betrag" öffnet; gesperrt steht er ohne Pfeil, mit dem
-/// Grund darunter (ADR 0092). Rechts der Prüfstand, nicht bei einer Buchung, die nicht mehr zählt: sie ist ein
-/// Lesezustand ohne Prüf-Knopf, ein „zu prüfen“ daneben verspräche eine Aktion, die es nicht gibt.
 /// Der Ton der Bestätigung am Feld im Design-System.
 let private noteTone (tone: FeedbackTone) : Feedback.Tone =
     match tone with
@@ -1308,8 +1305,7 @@ let private noteTone (tone: FeedbackTone) : Feedback.Tone =
     | FeedbackRunning -> Feedback.Tone.Running
     | FeedbackInfo -> Feedback.Tone.Info
 
-/// Die Bestätigung unter einem Feld des Details (ledger-p5y9s, R3 Platz 1): „✓ Geändert · Rückgängig“, rot
-/// bei einem Fehler. „Rückgängig“ schickt dieselbe Nachricht wie früher der Toast.
+/// Das Feld als Wert von `data-note-field` an der Bestätigung.
 let private noteFieldName (field: DetailNoteField) : string =
     match field with
     | AtCategory -> "category"
@@ -1319,11 +1315,13 @@ let private noteFieldName (field: DetailNoteField) : string =
     | AtPayee -> "payee"
     | AtLena -> "lena"
 
-/// Text und „Rückgängig“ der Bestätigung (`Feedback.fieldNoteWith`), mit `data-testid="detail-note"` und dem Feld.
-/// `asRow`: als eigene Zeile unter einem Feld (mit Einzug und Linie), sonst in der Knopfzeile unter dem Knopf.
 /// Die Klassen einer Zeile unter einem Feld des Details: Einzug wie die Felder, Linie unten.
 let private detailUnderFieldRow = $"px-4 detail-inset py-1.5 border-b {Tokens.Borders.subtle}"
 
+/// Die Bestätigung unter einem Feld des Details (ledger-p5y9s, R3 Platz 1): „✓ Geändert · Rückgängig“, rot
+/// bei einem Fehler. „Rückgängig“ schickt dieselbe Nachricht wie früher der Toast.
+/// Text und „Rückgängig“ der Bestätigung (`Feedback.fieldNoteWith`), mit `data-testid="detail-note"` und dem Feld.
+/// `asRow`: als eigene Zeile unter einem Feld (mit Einzug und Linie), sonst in der Knopfzeile unter dem Knopf.
 let private detailNoteLine (dispatch: Msg -> unit) (asRow: bool) (note: DetailNote) : ReactElement =
     let act =
         note.Undo
@@ -1346,6 +1344,9 @@ let private detailNoteView (dispatch: Msg -> unit) (model: Model) (entry: Ledger
 let private noteFlashing (model: Model) (entry: LedgerEntryView) (field: DetailNoteField) : bool =
     detailNoteAt model entry.Id field |> Option.exists (fun note -> note.Flashing)
 
+/// Die Betragszeile: der Betrag als Knopf, der das Sheet "Betrag" öffnet; gesperrt steht er ohne Pfeil, mit dem
+/// Grund darunter (ADR 0092). Rechts der Prüfstand, nicht bei einer Buchung, die nicht mehr zählt: sie ist ein
+/// Lesezustand ohne Prüf-Knopf, ein „zu prüfen“ daneben verspräche eine Aktion, die es nicht gibt.
 let private detailAmountRow (dispatch: Msg -> unit) (model: Model) (entry: LedgerEntryView) =
     let amountElement =
         match amountLockFor (accountOnBudget model.Accounts) entry with
@@ -2091,7 +2092,7 @@ let private directionSegments (testId: string) (isOutflow: bool) (onChange: bool
 
 /// Der Inhalt des Sheets "Betrag": Ausgabe oder Einnahme, das Betragsfeld ohne Vorzeichen
 /// (Zifferntastatur `decimal`, rechtsbündig, Mono, groß), bei einer aufgeteilten Buchung der
-/// Hinweis, darunter der Satz zu YNAB. Handy (Sheet) und PC (Dialog) teilen ihn. Ein abgelehntes
+/// Hinweis, darunter der Satz zur Bank-Referenz. Handy (Sheet) und PC (Dialog) teilen ihn. Ein abgelehntes
 /// Speichern zeigt den Feldfehler direkt unter dem Feld (`ErrorDisplay.inline'`, Styleguide §5,
 /// ledger-q42pg), das Feld verweist per `aria-describedby` darauf, bekommt den Fokus und der Fehler
 /// rollt ins Bild (`RevealAmountFieldError`).

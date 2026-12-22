@@ -1387,8 +1387,8 @@ type ReviewLastKind =
     /// Übertrag auf der Karte: nur als Fehler.
     | LastTransferSet
     /// Eine Bestätigung aus „Details“ (Kategorie, Memo, Betrag, Payee, Lena, Aufteilung), die beim Schließen in die Zeile
-    /// kam: Ton, Aktion und zweiter Teil wie in der Leiste (`detailNoteBar`).
-    | LastFromDetail of tone: FeedbackTone * action: string * detail: string
+    /// kam: Aktion und zweiter Teil wie in der Leiste (`detailNoteBar`), immer ein Erfolg (Fehler wandern nicht mit).
+    | LastFromDetail of action: string * detail: string
 
 /// Wie die Aktion ausging: erledigt oder gescheitert (rot, mit Grund).
 type ReviewLastOutcome =
@@ -1548,7 +1548,7 @@ let reviewLastLine (last: ReviewLast) : ReviewLastLine =
         | LastUndone -> "Rückgängig"
         | LastCategoryChanged -> "Kategorie geändert"
         | LastTransferSet -> "Übertrag gesetzt"
-        | LastFromDetail (_, action, _) -> action
+        | LastFromDetail (action, _) -> action
     let failedText =
         match last.Kind with
         | LastConfirmed -> "Nicht geprüft"
@@ -1560,14 +1560,14 @@ let reviewLastLine (last: ReviewLast) : ReviewLastLine =
         | LastUndone -> "Rückgängig nicht möglich"
         | LastCategoryChanged -> "Kategorie nicht geändert"
         | LastTransferSet -> "Übertrag nicht gesetzt"
-        | LastFromDetail (_, action, _) -> action
+        | LastFromDetail (action, _) -> action
     let button =
         match last.Act with
         | Some (LastUndo _) | Some (LastFieldUndo _) -> Some "Rückgängig"
         | Some (LastRetry _) -> Some "Erneut"
         | None -> None
     match last.Kind, last.Outcome with
-    | LastFromDetail (tone, action, detail), _ -> { Tone = tone; Action = action; Detail = detail; Button = button }
+    | LastFromDetail (action, detail), _ -> { Tone = FeedbackOk; Action = action; Detail = detail; Button = button }
     | _, LastDone ->
         { Tone = FeedbackOk; Action = doneText; Detail = last.Payee |> Option.defaultValue "ohne Payee"; Button = button }
     | _, LastFailed reason ->
@@ -2619,10 +2619,7 @@ let reviewBatchFeedback (outcome: Shared.Domain.ReviewMarkBatchOutcome) : Feedba
       Detail = (if List.isEmpty notes then None else Some (String.concat ", " notes))
       Act =
         if changed = 0 then None
-        else
-            let items : Shared.Domain.ReviewMarkRestoreItem list =
-                outcome.Changed |> List.map (fun c -> { EntryId = c.EntryId; Previous = c.Previous })
-            Some { Label = undoToastLabel; Kind = UndoReviewMarkBatch items } }
+        else Some { Label = undoToastLabel; Kind = UndoReviewMarkBatch outcome.Changed } }
 
 // ============================================
 // "Kategorie setzen" für die ganze Auswahl (ledger-w29y6)
@@ -3179,7 +3176,7 @@ type Msg =
     | ClearAllFilters
 
     // ============================================
-    // Prüfvermerk setzen und zurückschreiben (ledger-r777c, ADR 0050)
+    // Prüfvermerk setzen (ledger-r777c, ADR 0050)
     // ============================================
     // Dieselbe Teilung wie bei den Filtern (ADR 0020): `Start...` ist rein und setzt
     // den Zeilenzustand, `Run...` ruft den Proxy auf.
@@ -3320,7 +3317,8 @@ type Msg =
     | StartUndoSplit of Guid * TransactionSplit list
     | RunUndoSplit of Guid * TransactionSplit list
     | SplitsRestored of Guid * TransactionSplit list * Result<CategoryChangeOutcome, string>
-    /// Holt eine Buchung neu (nach einem gescheiterten Split-Versand), um die offene Neuanlage zu sehen.
+    /// Holt eine Buchung neu, wenn der Server mehr geändert hat, als der Client selbst einträgt (Übertrag, andere
+    /// Seite, „Ist neu“).
     | RunRefreshEntry of Guid
     /// `basis` ist die Zeile beim Start der Abfrage. Hat sie sich seitdem geändert, ist die
     /// Antwort veraltet.
@@ -3356,8 +3354,8 @@ type Msg =
     | LenaBatchDone of LenaFlagTarget * Result<FlagBatchOutcome, string>
     /// Klick auf "Rückgängig" im Toast: stellt Farbe und Name jeder geänderten Buchung her.
     | StartUndoFlagBatch of FlagBatchChange list
-    | RunUndoFlagBatch of FlagRestoreItem list
-    | FlagBatchRestored of FlagRestoreItem list * Result<FlagBatchOutcome, string>
+    | RunUndoFlagBatch of FlagBatchChange list
+    | FlagBatchRestored of FlagBatchChange list * Result<FlagBatchOutcome, string>
     /// "Rückgängig" im Toast: stellt Farbe und Name des Vorzustands her.
     | StartUndoFlag of Guid * FlagState
     | RunUndoFlag of Guid * FlagState
@@ -3412,10 +3410,10 @@ type Msg =
     | RunReviewMarkBatch of ReviewMarkBatchSelection
     | ReviewMarkBatchDone of Result<ReviewMarkBatchOutcome, string>
     /// Klick auf "Rückgängig" im Toast: stellt die Vorzustände des Stapels wieder her.
-    | StartUndoReviewMarkBatch of ReviewMarkRestoreItem list
-    | RunUndoReviewMarkBatch of ReviewMarkRestoreItem list
+    | StartUndoReviewMarkBatch of ReviewMarkBatchChange list
+    | RunUndoReviewMarkBatch of ReviewMarkBatchChange list
     /// Antwort, mit den Vorzuständen, auf die die Zeilen zurückgehen.
-    | ReviewMarkBatchRestored of ReviewMarkRestoreItem list * Result<ReviewMarkBatchOutcome, string>
+    | ReviewMarkBatchRestored of ReviewMarkBatchChange list * Result<ReviewMarkBatchOutcome, string>
 
     // ============================================
     // Tastaturfokus und Taste G (ledger-rjb8w, PC)
@@ -3852,7 +3850,7 @@ let detailNoteBar (note: DetailNote) : FeedbackNote =
 let withDetailNoteLine (note: DetailNote) (review: ReviewSession) : ReviewSession =
     let line =
         { EntryId = note.EntryId
-          Kind = LastFromDetail (note.Tone, note.BarAction, note.BarDetail |> Option.defaultValue "")
+          Kind = LastFromDetail (note.BarAction, note.BarDetail |> Option.defaultValue "")
           Payee = None
           Outcome = LastDone
           Act = note.Undo |> Option.map LastFieldUndo }
