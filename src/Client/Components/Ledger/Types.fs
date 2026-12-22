@@ -2278,7 +2278,8 @@ type Model = {
     TotalsGeneration: int
 
     /// Läuft eine Summenabfrage, deren Antwort noch aussteht? Gesetzt beim Start (`startTotalsRefresh`), gelöscht mit
-    /// der angenommenen Antwort, mit dem Scheitern der zuletzt gestarteten und mit einer neu aufgesetzten Liste. Macht
+    /// der angenommenen Antwort, mit dem Scheitern der zuletzt gestarteten, mit der Antwort des Nachladens (sie bringt
+    /// Trefferzahl und Summe mit) und mit einer neu aufgesetzten Liste. Macht
     /// eine lokale Fortschreibung die offene Abfrage alt, startet der Client sie neu: sie fehlt gerade für Anteile,
     /// die lokal nicht bekannt sind (nicht geladene Gegenbuchung, nie geladene Zeilen unter `AllExcept`).
     TotalsPending: bool

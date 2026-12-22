@@ -747,6 +747,7 @@ type private Step =
 type private Pending =
     | PagePending of LedgerEntryPageQuery * (Result<LedgerEntryPage, string> -> Msg) * LedgerEntryView list
     | RefreshPending of LedgerEntryPageQuery * (Result<LedgerEntryPage, string> -> Msg) * LedgerEntryView list
+    | TotalsPending of LedgerEntryPageQuery * (Result<LedgerEntryPage, string> -> Msg) * LedgerEntryView list
 
 /// Der Server nach dem Spiegel-Lauf: eine neue Buchung oben, Buchung 5 gelöscht, alle Beträge geändert.
 let private serverRows : LedgerEntryView list =
@@ -758,7 +759,10 @@ let private grownServerRows : LedgerEntryView list =
     [ for n in 1000..1002 -> entryWith n -1m ] @ [ for n in 1..250 do if n <> 5 then yield entryWith n -2m ]
 
 let private serve (server: LedgerEntryView list) (query: LedgerEntryPageQuery) : LedgerEntryPage =
-    let matching = server |> List.filter (fun e -> not query.OnlyNeedsReview || e.NeedsReview)
+    let fits (e: LedgerEntryView) =
+        (not query.OnlyNeedsReview || e.NeedsReview) && (not query.WithoutCategory || (e.CategoryId.IsNone && not e.IsTransfer))
+    let sorted = if query.Sort.Field = SortByAmount then server |> List.sortByDescending (fun e -> e.Amount.Amount) else server
+    let matching = sorted |> List.filter fits
     let offset = max 0 (query.Page * query.PageSize - query.LocallyRemoved)
     let rows = matching |> List.skip (min offset (List.length matching)) |> List.truncate query.PageSize
     { pageOf rows (List.length matching) (sumOf matching) with NeedsReviewCount = 0; AskLenaCount = 0 }
@@ -778,6 +782,14 @@ let rec private send (msg: Msg) (world: World) : World =
         match Components.Ledger.State.refreshRequest world.Model with
         | Some (query, answer) -> { world with Pending = world.Pending @ [ RefreshPending (query, answer, world.Server) ] }
         | None -> world
+    | RunRefreshTotals ->
+        match Components.Ledger.State.totalsRequest world.Model with
+        | Some (started, query, answer) ->
+            { world with Model = started; Pending = world.Pending @ [ TotalsPending (query, answer, world.Server) ] }
+        | None -> world
+    | RunRefreshEntry id ->
+        let stored = world.Server |> List.tryFind (fun e -> e.Id = id)
+        send (Components.Ledger.State.entryRefreshAnswer world.Model id (Ok stored)) world
     | RunSetReviewMark _ -> world
     | RefreshAccounts ->
         let started, reply = Components.Ledger.State.startAccountsRefresh world.Model
@@ -791,6 +803,7 @@ let private answer (pending: Pending) (world: World) : World =
     let world' = { world with Pending = world.Pending |> List.filter (fun p -> not (obj.ReferenceEquals (p, pending))) }
     match pending with
     | PagePending (query, reply, server)
+    | TotalsPending (query, reply, server)
     | RefreshPending (query, reply, server) -> send (reply (Ok (serve server query))) world'
 
 let private applyStep (world: World) (step: Step) : World =
@@ -834,7 +847,7 @@ let rec private permutations (xs: 'a list) : 'a list list =
             permutations rest |> List.map (fun p -> x :: p))
         |> List.concat
 
-let private before (a: Step) (b: Step) (order: Step list) =
+let private before (a: 'step) (b: 'step) (order: 'step list) =
     List.findIndex ((=) a) order < List.findIndex ((=) b) order
 
 [<Tests>]
@@ -968,5 +981,114 @@ let orderTests =
                     Expect.equal rows (List.truncate (List.length rows) settled.Server) $"Präfix des Servers nach dem Befehl: {label}"
                     Expect.isFalse (refreshRunning settled.Model) $"das Nachladen ist zu Ende: {label}"
                 | other -> failtestf "Erwartet Success, war %A: %s" other label
+        }
+    ]
+
+// ============================================
+// Reihenfolgen mit ausgegrauter Zeile und Leiste „Neu laden“ (ledger-etfe2, ADR 0055 Punkt 9 samt Nachtrag)
+// ============================================
+
+[<RequireQualifiedAccess>]
+type private ListStep =
+    /// Buchung 2 fällt aus „Ohne Kategorie“, samt Antwort.
+    | Grey
+    /// „Rückgängig“ dazu.
+    | Undo
+    /// Buchung 5 bekommt einen Betrag, der sie bei Sortierung nach Betrag ans Ende schiebt.
+    | Shift
+    | StartRefresh
+    | AnswerRefresh
+    | LoadMore
+    | AnswerLoadMore
+
+let private changeOutcome (from: LedgerAccountId option) : CategoryChangeOutcome =
+    { Previous = None; Change = CategoryChanged; PreviousTransferAccountId = from; LinkedCounterpartDate = None; ChangedEntries = None }
+
+/// `asTransfer`: Buchung 2 wird ein Übertrag (die Liste lädt nach), sonst bekommt sie eine Kategorie (nur sie liest neu).
+let private applyListStep (asTransfer: bool) (world: World) (step: ListStep) : World =
+    let target = LedgerAccountId otherAccountId
+    let categoryId = Guid.Parse "0195ac70-0000-7000-8000-0000000000c1"
+    let onServer (n: int) (change: LedgerEntryView -> LedgerEntryView) =
+        { world with Server = world.Server |> List.map (fun e -> if e.Id = idOf n then change e else e) }
+    match step with
+    | ListStep.StartRefresh -> applyStep world StartRefresh
+    | ListStep.AnswerRefresh -> applyStep world AnswerRefresh
+    | ListStep.LoadMore -> applyStep world LoadMore
+    | ListStep.AnswerLoadMore -> applyStep world AnswerLoadMore
+    | ListStep.Grey when asTransfer ->
+        onServer 2 (fun e -> { e with IsTransfer = true; TransferAccountId = Some target })
+        |> send (EntryTransferSet (idOf 2, target, false, Ok (changeOutcome None)))
+    | ListStep.Grey ->
+        onServer 2 (fun e -> { e with CategoryId = Some categoryId })
+        |> send (EntryCategorySet (idOf 2, Some (YnabCategoryId categoryId), Ok (changeOutcome None)))
+    | ListStep.Undo ->
+        onServer 2 (fun e -> { e with IsTransfer = false; TransferAccountId = None; CategoryId = None })
+        |> send (EntryCategoryRestored (idOf 2, None, Ok (changeOutcome (if asTransfer then Some target else None))))
+    | ListStep.Shift ->
+        let outcome : AmountOutcome =
+            { PreviousAmount = eur -5m; CurrentAmount = eur -999m; AmountChange = AmountChanged; CounterpartEntryId = None }
+        onServer 5 (fun e -> { e with Amount = eur -999m }) |> send (AmountSet (idOf 5, Ok outcome))
+
+[<Tests>]
+let greyedOrderTests =
+    testList "Kassenbuch: Reihenfolgen mit ausgegrauter Zeile und Leiste „Neu laden“" [
+        test "Über alle Reihenfolgen steht keine Zeile doppelt, keine fehlt, die ausgegraute steht an ihrem Platz und nichts springt ohne Leiste" {
+            // Buchung n mit dem Betrag -n, nach Betrag sortiert: die Liste des Servers ist 1, 2, 3 und so fort.
+            let stored =
+                [ for n in 1..205 -> { entryWith n (-1m * decimal n) with CategoryId = None; CategoryName = None; CategoryGroupName = None } ]
+            let initial =
+                { loadedModel (List.truncate pageSize stored) 205 1 with
+                    TotalAmount = eur (sumOf stored)
+                    Filters = { noFilters with WithoutCategory = true }
+                    Sort = { Field = SortByAmount; Direction = SortDesc } }
+            // „Rückgängig“ und jede Antwort erst nach ihrem Start.
+            let first = Map.ofList [ ListStep.Undo, ListStep.Grey; ListStep.AnswerRefresh, ListStep.StartRefresh; ListStep.AnswerLoadMore, ListStep.LoadMore ]
+            // Orakel: die Reihenfolge des Servers samt Buchung 2, auch wenn sie gerade kein Treffer ist.
+            let orderBefore = [ for n in 1..205 -> idOf n ]
+            let orderAfterShift = [ for n in 1..205 do if n <> 5 then idOf n ] @ [ idOf 5 ]
+            // `path`: die Schritte bisher, der letzte zuerst.
+            let check (asTransfer: bool) (path: ListStep list) (previous: World) (world: World) =
+                let fail (reason: string) = failtest (sprintf "%s: Übertrag %b, %A" reason asTransfer (List.rev path))
+                let shown = idsOf world.Model
+                let shifted = List.contains ListStep.Shift path
+                let expected = if shifted then orderAfterShift else orderBefore
+                if List.length (List.distinct shown) <> List.length shown then fail "Zeile doppelt"
+                if not world.Model.OrderStale && shown <> List.truncate (List.length shown) expected then
+                    fail "ohne Leiste fehlt eine Zeile oder steht am falschen Platz"
+                let old = idsOf previous.Model
+                if world.Model.OrderStale && List.truncate (List.length old) shown <> old then fail "eine Zeile springt unter der Leiste"
+                // Hat Buchung 5 den Platz gewechselt, bleibt die Leiste, bis ein danach gestartetes Nachladen (App im
+                // Vordergrund, „Abrufen“) die Liste neu ordnet.
+                let refreshedSince = path |> List.takeWhile ((<>) ListStep.Shift) |> List.contains ListStep.StartRefresh
+                if shifted && not refreshedSince && not world.Model.OrderStale then fail "die Leiste verschwindet von selbst"
+                let greyed = List.contains ListStep.Grey path && not (List.contains ListStep.Undo path)
+                if world.Model.FilteredOut <> (if greyed then Set.singleton (idOf 2) else Set.empty) then fail "ausgegraut ist nur Buchung 2"
+                world
+            // Beantwortet, was noch läuft, und lädt ohne Leiste bis zum Ende weiter.
+            let rec finish (rounds: int) (asTransfer: bool) (path: ListStep list) (world: World) =
+                let next change = change world |> check asTransfer path world |> finish (rounds - 1) asTransfer path
+                match world.Pending with
+                | _ when rounds = 0 -> failtest $"die Abfragen kommen nicht zur Ruhe: {List.rev path}"
+                | pending :: _ -> next (answer pending)
+                | [] when world.Model.HasMoreEntries && not world.Model.OrderStale -> next (send LoadMoreEntries)
+                | [] ->
+                    Expect.equal world.Model.TotalCount 205 "Trefferzahl"
+                    if not world.Model.OrderStale then Expect.hasLength (idsOf world.Model) 205 $"alle Buchungen geladen: {List.rev path}"
+            // Gemeinsame Anfänge laufen einmal. Zahl der zu Ende geführten Reihenfolgen, mit und ohne `Shift`.
+            let rec walk (asTransfer: bool) (path: ListStep list) (remaining: ListStep list) (world: World) : int =
+                let ends = remaining = [] || remaining = [ ListStep.Shift ]
+                if ends then finish 20 asTransfer path world
+                let further =
+                    remaining
+                    |> List.filter (fun step -> first |> Map.tryFind step |> Option.forall (fun s -> List.contains s path))
+                    |> List.sumBy (fun step ->
+                        let path' = step :: path
+                        applyListStep asTransfer world step |> check asTransfer path' world |> walk asTransfer path' (List.except [ step ] remaining))
+                further + (if ends then 1 else 0)
+            let steps =
+                [ ListStep.Grey; ListStep.Undo; ListStep.StartRefresh; ListStep.AnswerRefresh; ListStep.LoadMore; ListStep.AnswerLoadMore; ListStep.Shift ]
+            for asTransfer in [ true; false ] do
+                let count = walk asTransfer [] steps { Model = initial; Pending = []; Server = stored }
+                Expect.equal count (90 + 630) "alle zulässigen Reihenfolgen"
         }
     ]

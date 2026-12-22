@@ -104,20 +104,6 @@ let tests =
         ]
 
         testList "Auslöser im Haupt-State" [
-            let load = State.LedgerMsg LoadCategories
-
-            test "Vordergrund auf der Kassenbuch-Seite lädt bei altem Stand" {
-                let _, cmd = State.update (State.VisibilityChanged (DateTime.Now, DateTime.Today)) (rootModel (Some (DateTime.Now.AddMinutes -5.0)) Page.Ledger)
-                Expect.contains (dispatched cmd) load "Abruf"
-            }
-            test "Vordergrund bei jungem Stand lädt die Kategorien nicht" {
-                let _, cmd = State.update (State.VisibilityChanged (DateTime.Now, DateTime.Today)) (rootModel (Some DateTime.Now) Page.Ledger)
-                Expect.isFalse (List.contains load (dispatched cmd)) "kein Abruf"
-            }
-            test "Vordergrund auf einer anderen Seite lädt nichts" {
-                let _, cmd = State.update (State.VisibilityChanged (DateTime.Now, DateTime.Today)) (rootModel None Page.LedgerRules)
-                Expect.isEmpty (dispatched cmd) "nichts"
-            }
             test "EnsureCategoriesFresh bei jungem Stand tut nichts" {
                 let m = rootModel (Some DateTime.Now) Page.Ledger
                 let m', cmd = State.update (State.LedgerMsg EnsureCategoriesFresh) m

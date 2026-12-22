@@ -635,7 +635,7 @@ let private answerEntryAction (counts: bool) (model: Model) : Model * Cmd<Msg> =
     let acted, cmd = takeEntryAction model
     (if counts then { acted with EntryAction = None } else acted), cmd
 
-/// Merkt sich, wann der gezeigte Monat gelesen wurde (`MonthLoadedAt`). Eine überholte oder gescheiterte Antwort zählt nicht.
+/// Merkt sich, wann der gezeigte Monat gelesen wurde (`MonthLoadedAt`), nach der Uhr, also nicht rein. Eine überholte oder gescheiterte Antwort zählt nicht.
 let private stampMonth (generation: int) (result: Result<BudgetMonth, string>) (model: Model) : Model =
     if generation = model.MonthGeneration && Result.isOk result then { model with MonthLoadedAt = Some System.DateTime.Now }
     else model
