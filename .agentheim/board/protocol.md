@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 10:42 -- Task verified and completed: ledger-k4d2r - "„Alle im Budget“: Liste und Monatssummen nur aus Konten im Budget"
+
+**Type:** Work / Task completion
+**Task:** ledger-k4d2r - "„Alle im Budget“: Liste und Monatssummen nur aus Konten im Budget"
+**Summary:** „Alle im Budget“ listet, zählt und summiert nur Konten im Budget, „Ohne Kategorie“ zählt keine Buchung außerhalb mehr
+**Duration:** 43m
+**Verification:** PASS (iteration 1)
+**Files changed:** 47
+**Tests added:** 19
+**ADRs written:** none
+
+---
+
 ## 2026-12-22 09:59 -- Batch started: [ledger-k4d2r]
 
 **Type:** Work / Batch start

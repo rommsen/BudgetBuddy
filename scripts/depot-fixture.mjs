@@ -180,7 +180,11 @@ export async function mockDepotEntries(page) {
       CategoryId: null, Origin: "ValuedFromDepot", NeedsReview: true,
     }),
   ];
-  const requested = (r) => (r.request().postData() ?? "").includes(GELDMARKT) ? GELDMARKT : DIREKT;
+  // „Alle im Budget“ fragt ohne Konto mit dem Umfang „nur Konten im Budget“ (ledger-k4d2r): nie das Direkt-Depot.
+  const requested = (r) => {
+    const [query] = r.request().postDataJSON();
+    return query.AccountId ?? (query.Scope === "OnlyBudgetAccounts" ? GELDMARKT : DIREKT);
+  };
   await page.route("**/api/LedgerApi/getLedgerEntriesPage", (r) => json(r, entriesPage(entriesOf(requested(r)))));
   await page.route("**/api/LedgerApi/getLedgerEntry", (r) => json(r, null));
   await page.route("**/api/LedgerApi/getEntryHistory", (r) => json(r, []));

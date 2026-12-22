@@ -769,6 +769,7 @@ let drillRequest (drill: Drill) : Result<DrillRequest, string> =
         Ok (
             UncategorizedRequest
                 { AccountId = None
+                  Scope = EveryAccount
                   Page = 0
                   PageSize = UncategorizedPageSize
                   LocallyRemoved = 0

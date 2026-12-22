@@ -222,13 +222,23 @@ let private writeRememberedFilter (filter: AccountFilter) : unit =
 /// je Bank den letzten Erfolg zu finden. 50 ist die Obergrenze von `getSyncHistory`.
 let syncHistoryCount = 50
 
-/// Die Anfrage der Monatssummen (ledger-rd7gb): das gewählte Konto (`None` = „Alle Konten“) und der Monatserste des
+let private accountIdOf (filter: AccountFilter) : Guid option =
+    match filter with
+    | AllAccounts -> None
+    | OneAccount id -> Some id
+
+/// Der Umfang einer Anfrage zum Konto-Filter (ledger-k4d2r): „Alle im Budget“ schickt „nur Konten im Budget“
+/// ausdrücklich mit, bei einem gewählten Konto, auch außerhalb, sagt das Konto alles. Rein.
+let accountScopeOf (filter: AccountFilter) : LedgerAccountScope =
+    match filter with
+    | AllAccounts -> OnlyBudgetAccounts
+    | OneAccount _ -> EveryAccount
+
+/// Die Anfrage der Monatssummen (ledger-rd7gb): das gewählte Konto oder „Alle im Budget“ und der Monatserste des
 /// Berliner Kalendertags `today`. Rein.
 let monthFlowQuery (filter: AccountFilter) (today: DateTime) : LedgerMonthFlowQuery =
-    { AccountId =
-        match filter with
-        | AllAccounts -> None
-        | OneAccount id -> Some id
+    { AccountId = accountIdOf filter
+      Scope = accountScopeOf filter
       Month = Client.BerlinDate.monthKey today }
 
 /// Startet `LoadMonthFlow` mit dem Berliner Kalendertag. Die Uhr liest der Effekt beim Ausführen, nicht `update`; der
@@ -283,6 +293,7 @@ let init () : Model * Cmd<Msg> =
         PayeeRows = Map.empty
         PayeeChoices = NotAsked
         PayeeChoicesGeneration = 0
+        PayeeChoicesScope = EveryAccount
         ListInteraction = TableRows
         KeyHintsExpanded = false
         History = NotAsked
@@ -531,13 +542,14 @@ let clearAllFilters (model: Model) : Model =
         AmountMaxDraft = ""
         AmountVersion = model.AmountVersion + 1 }
 
-/// Die Seitenanfrage an den Server. Rein, damit der Versatz testbar ist. Die
+/// Die Seitenanfrage an den Server zum Konto-Filter `filter`. Rein, damit der Versatz testbar ist. Die
 /// Such-Filter (Kategorie/Zeitraum/Betrag, ledger-vgfw3) und die freie Suche (ledger-d9z3n)
 /// sind Server-seitig da (ADR 0036). `LocallyRemoved` stammt aus dem Modell: jede Aktion, die Zeilen lokal
 /// aus der Liste nimmt, zählt dort hoch, und die Anfrage gleicht den Versatz damit aus
 /// (ledger-be1yh), sonst fehlt die Buchung an der Seitengrenze.
-let buildPageQuery (model: Model) (accountId: Guid option) (page: int) : LedgerEntryPageQuery = {
-    AccountId = accountId
+let buildPageQuery (model: Model) (filter: AccountFilter) (page: int) : LedgerEntryPageQuery = {
+    AccountId = accountIdOf filter
+    Scope = accountScopeOf filter
     Page = page
     PageSize = pageSize
     LocallyRemoved = model.LocallyRemoved
@@ -579,7 +591,7 @@ let private replaceEntry (updated: LedgerEntryView) (model: Model) : Model =
 /// für den Seitenversatz wie eine entfernte Zeile; Trefferzahl und Summe gehen sofort mit.
 /// Macht eine Rücknahme sie wieder zum Treffer, kehrt alles um. Rein.
 let private applyFilterEffect (updated: LedgerEntryView) (model: Model) : Model =
-    let matches = rowMatchesFilters model.Filters updated
+    let matches = rowMatchesFilters (accountOnBudget model.Accounts) model.Filters updated
     let wasOut = model.FilteredOut.Contains updated.Id
     let amount = if updated.Removal.IsSome then 0m else updated.Amount.Amount
     let loadedCount (m: Model) =
@@ -666,8 +678,8 @@ let private applyEntryChange (before: LedgerEntryView) (after: LedgerEntryView) 
 let private changeEntry (before: LedgerEntryView) (after: LedgerEntryView) (model: Model) : Model =
     (applyEntryChange before after model).Changed
 
-/// Liegt eine Buchung dieses Kontos im Umfang der Liste ("Alle Konten" oder ihr Konto)? Umfang wie
-/// `NeedsReviewCount` und die Summenzeile.
+/// Zählt eine Buchung dieses Kontos in `NeedsReviewCount` („Alle im Budget“ oder ihr Konto)? Der Zähler geht in „Alle im
+/// Budget“ über alle Konten, anders als Liste und Summenzeile (ledger-k4d2r).
 let private inAccountScope (model: Model) (accountId: Guid) : bool =
     match model.SelectedFilter with
     | Some (OneAccount id) -> id = accountId
@@ -863,15 +875,10 @@ let entriesRefreshAnswer (model: Model) : Result<LedgerEntryPage, string> -> Msg
     let refresh = model.RefreshGeneration
     fun result -> EntriesRefreshed (generation, refresh, result)
 
-let private accountIdOf (filter: AccountFilter) : Guid option =
-    match filter with
-    | AllAccounts -> None
-    | OneAccount id -> Some id
-
 /// Anfrage und Antwort einer Seite, wie `RunLoadEntriesPage` sie absetzt. Rein; `None` ohne Konto-Filter.
 let pageRequest (model: Model) (page: int) : (LedgerEntryPageQuery * (Result<LedgerEntryPage, string> -> Msg)) option =
     model.SelectedFilter
-    |> Option.map (fun filter -> buildPageQuery model (accountIdOf filter) page, entriesPageAnswer model page)
+    |> Option.map (fun filter -> buildPageQuery model filter page, entriesPageAnswer model page)
 
 /// Anfrage und Antwort des Nachladens im Hintergrund, wie `RunRefreshEntries` sie absetzt (ledger-ct3cx):
 /// dieselbe Filterung und Sortierung ab Zeile 0, so viele Zeilen wie die geladenen Seiten fassen, ohne
@@ -880,7 +887,7 @@ let refreshRequest (model: Model) : (LedgerEntryPageQuery * (Result<LedgerEntryP
     match model.SelectedFilter with
     | Some filter when refreshRunning model ->
         let query =
-            { buildPageQuery model (accountIdOf filter) 0 with
+            { buildPageQuery model filter 0 with
                 PageSize = max 1 model.NextPage * pageSize
                 LocallyRemoved = 0 }
         Some (query, entriesRefreshAnswer model)
@@ -1068,7 +1075,7 @@ let private afterEntryChange (entryId: Guid) (model: Model) : Cmd<Msg> =
 /// und Sortierung gehen über `applyEntryChange` mit (ledger-mmh7k). Hat der Server die Gegenbuchung
 /// eines Übertrags mitgezogen (`CounterpartEntryId`, ledger-t4rk8), gilt dasselbe für ihre geladene
 /// Zeile, mit umgekehrtem Vorzeichen, ohne Neuladen. Ist sie nicht geladen, aber im Umfang der Liste
-/// ("Alle Konten" oder ihr Konto), holt der Folgebefehl Trefferzahl und Summe still neu. Rein.
+/// („Alle im Budget“ oder ihr Konto), holt der Folgebefehl Trefferzahl und Summe still neu. Rein.
 let private applyAmountResult (entryId: Guid) (outcome: AmountOutcome) (model: Model) : Model * Cmd<Msg> =
     let cleared =
         { model with
@@ -1128,9 +1135,17 @@ let payeeChoicesAnswer (model: Model) : Result<LedgerPayeeSuggestion list, strin
     let generation = model.PayeeChoicesGeneration
     fun result -> PayeeChoicesLoaded (generation, result)
 
-/// Die Abfrage der Payee-Auswahl: das ganze Kassenbuch, ohne Filter und ohne gelöschte Buchungen.
-let payeeChoicesQuery : LedgerPayeeSuggestionQuery = {
+/// Der Umfang der Payee-Auswahl (ledger-k4d2r): in „Alle im Budget“ nur die Konten im Budget, sonst das ganze
+/// Kassenbuch. Das Durchgehen geht über alle Konten, unabhängig von der Sicht dahinter. Rein.
+let payeeChoicesScope (model: Model) : LedgerAccountScope =
+    match model.SelectedFilter, model.Review with
+    | Some AllAccounts, None -> OnlyBudgetAccounts
+    | _ -> EveryAccount
+
+/// Die Abfrage der Payee-Auswahl: die Konten aus `scope`, ohne Filter und ohne gelöschte Buchungen.
+let payeeChoicesQuery (scope: LedgerAccountScope) : LedgerPayeeSuggestionQuery = {
     AccountId = None
+    Scope = scope
     IncludeDeleted = false
     OnlyNeedsReview = false
     OnlyAskLena = false
@@ -1403,16 +1418,13 @@ let private loadTransferTargets (model: Model) : Cmd<Msg> =
 /// die Liste, Seite 0, ohne lokalen Versatz) plus die abgewählten Ids; der Server löst ihn
 /// auf, weil der Client die Ids nicht geladener Buchungen nicht kennt. `None` ohne Auswahl.
 let reviewMarkBatchSelection (model: Model) : ReviewMarkBatchSelection option =
-    let accountId =
-        match model.SelectedFilter with
-        | Some (OneAccount id) -> Some id
-        | _ -> None
+    let filter = model.SelectedFilter |> Option.defaultValue AllAccounts
     match model.Selection with
     | NoSelection -> None
     | Picked ids when Set.isEmpty ids -> None
     | Picked ids -> Some (BatchPicked (Set.toList ids))
     | AllExcept excluded ->
-        let query = { buildPageQuery model accountId 0 with LocallyRemoved = 0 }
+        let query = { buildPageQuery model filter 0 with LocallyRemoved = 0 }
         Some (BatchAllExcept (query, Set.toList excluded))
 
 /// Trägt das Ergebnis von "Geprüft" für die Auswahl in die geladene Liste und das offene Detail ein
@@ -1924,7 +1936,7 @@ let private reviewKeyBlocked (model: Model) (entry: LedgerEntryView) : bool =
     || entry.Removal.IsSome
     || rowBusy ReviewMarkLock model entry.Id
 
-/// Das Kassenbuch über alle Konten mit genau `filters` und dem Chip „Zu prüfen“ nach `onlyNeedsReview`, die übrigen
+/// Das Kassenbuch in „Alle im Budget“ mit genau `filters` und dem Chip „Zu prüfen“ nach `onlyNeedsReview`, die übrigen
 /// Filter leer. Das Suchfeld zeigt die Suche aus `filters`. Rein.
 let private presetWith (filters: Filters) (onlyNeedsReview: bool) (model: Model) : Model =
     { closeDetail (resetEntries model) with
@@ -1943,12 +1955,12 @@ let private presetWith (filters: Filters) (onlyNeedsReview: bool) (model: Model)
         AmountVersion = model.AmountVersion + 1
         OnlyNeedsReview = onlyNeedsReview }
 
-/// Das Kassenbuch für einen Eintrag aus „Zu tun“ (ledger-s1weh): alle Konten, genau der eine Filter, die übrigen
-/// Filter leer, damit die Liste die Zahl aus der Übersicht zeigt. Rein.
+/// Das Kassenbuch für einen Eintrag aus „Zu tun“ (ledger-s1weh): „Alle im Budget“, genau der eine Filter, die übrigen
+/// Filter leer. Die Übersicht zählt über alle Konten, die Liste nur im Budget (ledger-k4d2r). Rein.
 let presetQuickFilter (preset: QuickFilterPreset) (model: Model) : Model =
     presetWith { noFilters with OnlyAskLena = (preset = PresetAskLena) } (preset = PresetNeedsReview) model
 
-/// Das Kassenbuch für „Im Kassenbuch zeigen“ im Report (budgeting-rp097): alle Konten, genau `filters`, die Chips
+/// Das Kassenbuch für „Im Kassenbuch zeigen“ im Report (budgeting-rp097): „Alle im Budget“, genau `filters`, die Chips
 /// „Zu prüfen“ und „Rückfrage Lena“ aus, wenn `filters` sie nicht setzt. Rein.
 let presetFilters (filters: Filters) (model: Model) : Model = presetWith filters false model
 
@@ -2263,12 +2275,18 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | AccountsLoaded (_, Ok accounts) ->
         // Die Vorauswahl kommt vom Server (YNAB-Standardkonto, sonst das erste) —
         // die Seite entscheidet das nicht selbst. Eine bereits getroffene Auswahl
-        // (auch "Alle Konten") ueberlebt ein Neuladen, solange das gewaehlte Konto
+        // (auch „Alle im Budget“) ueberlebt ein Neuladen, solange das gewaehlte Konto
         // noch existiert: sonst springt die Seite nach jedem Spiegel-Lauf zurueck
         // auf das Standardkonto, waehrend Roman einen anderen Filter ansieht.
         // Beim ersten Öffnen kommt die gemerkte Sicht des Geräts vor dem Standardkonto
         // (ledger-ybmqc); ist das gemerkte Konto weg, gilt das Standardkonto.
         let filter = resolveInitialFilter model.SelectedFilter model.RememberedFilter accounts
+        // Kam die Buchung eines Sprungs vor den Konten, war ihre Budget-Achse unbekannt: steht sie außerhalb, wechselt
+        // die Sicht jetzt auf ihr Konto (ledger-k4d2r).
+        let filter =
+            match filter, model.DetailFor, model.Review with
+            | Some AllAccounts, Some entry, None -> Some (filterForEntry (accountOnBudget (Success accounts)) filter entry)
+            | _ -> filter
         // Kommen die Konten nach der Vorbelegung (Deep Link), wird das Konto des Formulars nachgesetzt.
         let model' = withCaptureDefaultAccount { model with Accounts = Success accounts; SelectedFilter = filter }
         match filter with
@@ -3945,14 +3963,20 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | OpenPayeeEdit entryId ->
         match findEntry model entryId with
         | Some entry when model.DetailFor |> Option.exists (fun d -> d.Id = entryId) && payeeEditOpenable model entry ->
-            let load =
+            // Der Stand gilt nur für den Umfang, für den er geladen ist (ledger-k4d2r): in einer anderen Sicht lädt er
+            // neu, und eine Antwort zum alten Umfang fällt weg.
+            let scope = payeeChoicesScope model
+            let sameScope = scope = model.PayeeChoicesScope
+            let choices, load =
                 match model.PayeeChoices with
-                | Success _ | Loading -> Cmd.none
-                | _ -> Cmd.ofMsg RunLoadPayeeChoices
+                | Success _ | Loading when sameScope -> model.PayeeChoices, Cmd.none
+                | _ -> Loading, Cmd.ofMsg RunLoadPayeeChoices
             { model with
                 PayeeEdit = Some { PayeeEntryId = entryId; PayeeFieldError = None }
                 PayeeRows = model.PayeeRows |> Map.remove entryId
-                PayeeChoices = (match model.PayeeChoices with Success _ -> model.PayeeChoices | _ -> Loading)
+                PayeeChoices = choices
+                PayeeChoicesScope = scope
+                PayeeChoicesGeneration = (if sameScope then model.PayeeChoicesGeneration else model.PayeeChoicesGeneration + 1)
                 MemoEdit = None
                 AmountEdit = None
                 CategoryPickerFor = None
@@ -3965,7 +3989,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         let cmd =
             Cmd.OfAsync.either
                 (Retry.reading Api.ledger.getLedgerPayeeSuggestions)
-                payeeChoicesQuery
+                (payeeChoicesQuery model.PayeeChoicesScope)
                 (Ok >> payeeChoicesAnswer model)
                 (fun ex -> payeeChoicesAnswer model (Error ex.Message))
         model, cmd, NoOp
@@ -4363,7 +4387,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         let payee = model.Capture |> Option.map (fun c -> c.Form.Payee)
         let bookedAccount = model.Capture |> Option.bind (fun c -> c.Form.AccountId)
         // Gezeigt ist ein Konto nur im Kassenbuch mit Filter auf genau dieses Konto; auf der Übersicht oder bei
-        // „Alle Konten“ steht das Konto mit in der Meldung.
+        // „Alle im Budget“ steht das Konto mit in der Meldung.
         let inShownAccount =
             match model.SelectedFilter, bookedAccount with
             | Some (OneAccount shown), Some booked -> showsEntry && shown = booked
@@ -4702,7 +4726,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         NoOp
 
     | RouteEntryLoaded (entryId, Ok (Some entry)) when model.PendingRouteEntry = Some entryId ->
-        let filter = filterForEntry model.SelectedFilter entry
+        let filter = filterForEntry (accountOnBudget model.Accounts) model.SelectedFilter entry
         let settled =
             { model with
                 PendingRouteEntry = None
@@ -4720,7 +4744,10 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             if model.SelectedFilter = Some filter then
                 settled, Cmd.none
             else
-                rebuildEntries { settled with SelectedFilter = Some filter }
+                // Die Monatssummen gehören zum Konto, wie in `SelectFilter`.
+                let rebuilt, load =
+                    rebuildEntries { settled with SelectedFilter = Some filter; MonthFlow = monthFlowAfterSelect filter model }
+                rebuilt, Cmd.batch [ load; loadMonthFlowCmd ]
         let model'', historyCmd = showDetail entry model'
         model'', Cmd.batch [ listCmd; historyCmd ], NoOp
 
@@ -4789,8 +4816,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         match model.SelectedFilter with
         | None -> model, Cmd.none, NoOp
         | Some filter ->
-            let accountId = accountIdOf filter
-            let query = { buildPageQuery model accountId 0 with LocallyRemoved = 0 }
+            let query = { buildPageQuery model filter 0 with LocallyRemoved = 0 }
             let started, answer = startTotalsRefresh model
             let cmd =
                 Cmd.OfAsync.either

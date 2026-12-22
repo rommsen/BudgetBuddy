@@ -201,6 +201,7 @@ let entryTests =
                 Expect.isTrue query.WithoutCategory "Chip"
                 Expect.equal (query.DateFrom, query.DateTo) (Some (DateTime(2026, 2, 1)), Some (DateTime(2026, 2, 28))) "Februar"
                 Expect.equal (query.AccountId, query.CategoryIds, query.Search) (None, [], None) "alle Konten, sonst nichts"
+                Expect.equal query.Scope EveryAccount "ohne Umfang „nur Konten im Budget“"
                 Expect.isFalse query.IncludeDeleted "ohne gelöschte"
                 Expect.equal query.Page 0 "erste Seite"
             | other -> failtest $"Buchungsliste erwartet: %A{other}"

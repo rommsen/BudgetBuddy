@@ -121,6 +121,7 @@ let private unknownSession () = SyncSessionId (Guid.NewGuid())
 
 let private emptyPageQuery (accountId: Guid) : LedgerEntryPageQuery =
     { AccountId = Some accountId
+      Scope = EveryAccount
       Page = 0
       PageSize = 50
       LocallyRemoved = 0
@@ -356,7 +357,7 @@ let private rows : Row list = [
         let q = emptyPageQuery (Guid.NewGuid())
         let suggestions =
             ledgerApi.getLedgerPayeeSuggestions
-                { AccountId = q.AccountId; IncludeDeleted = false; OnlyNeedsReview = false; OnlyAskLena = false
+                { AccountId = q.AccountId; Scope = EveryAccount; IncludeDeleted = false; OnlyNeedsReview = false; OnlyAskLena = false
                   WithoutCategory = false; CategoryIds = []; DateFrom = None; DateTo = None; Search = None
                   AmountMin = None; AmountMax = None; AmountDirection = AllDirections }
             |> run
@@ -374,8 +375,8 @@ let private rows : Row list = [
         ledgerApi.classifySecurity { DepotId = Guid.NewGuid(); Isin = "XX0000000010"; Choice = ClassifyAsWealth } |> run |> expectError "Depot" }
     { Endpoint = "LedgerApi.getLedgerMonthFlow"; Case = "ungültiger Monat und unbekanntes Konto: Fehler"
       Run = fun () ->
-        ledgerApi.getLedgerMonthFlow { AccountId = None; Month = "2061-07-15" } |> run |> expectError "Monat"
-        ledgerApi.getLedgerMonthFlow { AccountId = Some (Guid.NewGuid()); Month = "2061-07-01" } |> run |> expectError "Konto" }
+        ledgerApi.getLedgerMonthFlow { AccountId = None; Scope = EveryAccount; Month = "2061-07-15" } |> run |> expectError "Monat"
+        ledgerApi.getLedgerMonthFlow { AccountId = Some (Guid.NewGuid()); Scope = EveryAccount; Month = "2061-07-01" } |> run |> expectError "Konto" }
     { Endpoint = "LedgerApi.getEntryHistory"; Case = "unbekannte Buchung: leere Historie"
       Run = fun () -> Expect.isEmpty (ledgerApi.getEntryHistory (Guid.NewGuid()) |> run) "keine Historie" }
     { Endpoint = "LedgerApi.setReviewMark"; Case = "unbekannte Buchung: Fehler"

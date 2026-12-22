@@ -262,7 +262,7 @@ let transferCommandTests =
             let (EntryId entryGuid), (LedgerAccountId own) = entryId, accounts.Ledger
             let pick (views: Shared.Domain.LedgerEntryView list) = views |> List.tryFind (fun v -> v.Id = entryGuid)
             let query : LedgerEntryPageQuery =
-                { AccountId = Some own; Page = 0; PageSize = 100; LocallyRemoved = 0; IncludeDeleted = false
+                { AccountId = Some own; Scope = EveryAccount; Page = 0; PageSize = 100; LocallyRemoved = 0; IncludeDeleted = false
                   OnlyNeedsReview = false; OnlyAskLena = false; WithoutCategory = false; CategoryIds = []; DateFrom = None
                   DateTo = None; Search = None; AmountMin = None; AmountMax = None; AmountDirection = AllDirections
                   Sort = LedgerSort.defaultSort }

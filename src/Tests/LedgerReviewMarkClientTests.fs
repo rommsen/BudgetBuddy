@@ -282,7 +282,7 @@ let swipeReviewedTests =
             Expect.equal swiped.LocallyRemoved 1 "Zeile hat die Liste verlassen"
             let restored, _, _ = update (ReviewMarkRestored (a.Id, uncleared, Ok (swipeOutcome uncleared))) swiped
             Expect.equal restored.LocallyRemoved 0 "Zeile ist zurück, Versatz zurückgenommen"
-            let query = Components.Ledger.State.buildPageQuery restored None 1
+            let query = Components.Ledger.State.buildPageQuery restored Components.Ledger.Types.AllAccounts 1
             Expect.equal query.LocallyRemoved 0 "die Seitenabfrage rechnet ohne Versatz"
 
         testCase "Ohne aktiven Chip bleibt die Zeile stehen, Rückgängig setzt sie auf zu prüfen und hebt den Zähler" <| fun () ->

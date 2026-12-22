@@ -71,7 +71,7 @@ let sortClientTests =
 
         test "buildPageQuery trägt die wirksame Sortierung" {
             let model = { baseModel () with Sort = { Field = SortByAmount; Direction = SortAsc } }
-            let query = buildPageQuery model None 0
+            let query = buildPageQuery model Components.Ledger.Types.AllAccounts 0
             Expect.equal query.Sort { Field = SortByAmount; Direction = SortAsc } "Betrag aufsteigend"
         }
 
@@ -81,7 +81,7 @@ let sortClientTests =
                     Sort = { Field = SortByAccount; Direction = SortDesc }
                     SelectedFilter = Some (OneAccount accountId) }
             Expect.equal (effectiveSort model) LedgerSort.defaultSort "Spalte gibt es dort nicht"
-            Expect.equal (buildPageQuery model (Some accountId) 0).Sort LedgerSort.defaultSort "Anfrage trägt defaultSort"
+            Expect.equal (buildPageQuery model (Components.Ledger.Types.OneAccount accountId) 0).Sort LedgerSort.defaultSort "Anfrage trägt defaultSort"
             Expect.equal model.Sort { Field = SortByAccount; Direction = SortDesc } "Modell behält die Wahl"
         }
 

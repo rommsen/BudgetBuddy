@@ -201,6 +201,7 @@ let splitLocksViewTests =
             let (EntryId id) = entryId
             let query : LedgerEntryPageQuery =
                 { AccountId = Some ledgerGuidPafkp
+                  Scope = EveryAccount
                   Page = 0
                   PageSize = 50
                   LocallyRemoved = 0

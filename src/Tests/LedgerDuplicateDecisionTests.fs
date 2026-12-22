@@ -84,6 +84,7 @@ let private pageIdsOf (account: LedgerAccountId) (includeDeleted: bool) : Guid l
     let (LedgerAccountId id) = account
     let query : LedgerEntryPageQuery =
         { AccountId = Some id
+          Scope = EveryAccount
           Page = 0
           PageSize = 100
           LocallyRemoved = 0

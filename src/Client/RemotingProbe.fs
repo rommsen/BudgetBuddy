@@ -84,6 +84,7 @@ let private categoryIdOrNone (id: string) : YnabCategoryId option =
 /// Die Seite des Kassenbuchs mit genau einer Kategorie im Filter: eine gefüllte Liste als Feld eines Anfrage-Records.
 let private categoryPageQuery (categoryId: string) : LedgerEntryPageQuery = {
     AccountId = None
+    Scope = EveryAccount
     Page = 0
     PageSize = 50
     LocallyRemoved = 0

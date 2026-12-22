@@ -1016,7 +1016,7 @@ type Msg =
     | PotHighlightEnded of categoryId: Guid
     /// „Kategorie „X“ im Budget ›“ im Detail: die Wurzel öffnet das Budget im laufenden Monat auf der Kategorie.
     | ShowCategoryInBudget of categoryId: Guid
-    /// „Buchungen der Kategorie ›“ im Detail: die Wurzel öffnet das Kassenbuch, alle Konten, nur diese Kategorie.
+    /// „Buchungen der Kategorie ›“ im Detail: die Wurzel öffnet das Kassenbuch in „Alle im Budget“, nur diese Kategorie.
     | ShowCategoryEntries of categoryId: Guid
 
 /// Eine Sprung-Zeile unter den Feldern eines Steckbriefs: Kennung, Text und Nachricht.

@@ -294,7 +294,7 @@ let handlerTests =
 /// Eine Seite nur dieses Kontos.
 let private pageQueryOn (account: LedgerAccountId) : LedgerEntryPageQuery =
     let (LedgerAccountId id) = account
-    { AccountId = Some id; Page = 0; PageSize = 100; LocallyRemoved = 0; IncludeDeleted = false; OnlyNeedsReview = false
+    { AccountId = Some id; Scope = EveryAccount; Page = 0; PageSize = 100; LocallyRemoved = 0; IncludeDeleted = false; OnlyNeedsReview = false
       OnlyAskLena = false; WithoutCategory = false; CategoryIds = []; DateFrom = None; DateTo = None; Search = None
       AmountMin = None; AmountMax = None; AmountDirection = AllDirections; Sort = LedgerSort.defaultSort }
 

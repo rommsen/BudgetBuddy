@@ -207,8 +207,8 @@ type LedgerApi = {
     /// Parameters: the Kassenbuch account id.
     getLedgerEntriesForAccount: Guid -> Async<LedgerEntryView list>
 
-    /// One page of the booking list: one account or — `AccountId = None` — every
-    /// account, newest first. Purpose: the seitenweise Kassenbuch-Liste (ledger-b1xwe).
+    /// One page of the booking list: one account or, with `AccountId = None`, the accounts of `Scope` (every account or
+    /// only those in the budget), newest first. Purpose: the seitenweise Kassenbuch-Liste (ledger-b1xwe).
     /// Returns: the page's bookings, the total hit count and the sum over the WHOLE
     /// hit set — summed in F#, never in SQL (ADR 0017), never just the page's sum.
     getLedgerEntriesPage: LedgerEntryPageQuery -> Async<LedgerEntryPage>
@@ -243,9 +243,9 @@ type LedgerApi = {
     /// concrete message.
     classifySecurity: SecurityClassificationInput -> Async<Result<SecurityClassifiedView, string list>>
 
-    /// The month sums (Monatssummen, ledger-rd7gb) of one account or — `AccountId = None` — every account: inflows and
-    /// outflows of one calendar month by booking date, gross per booking or split line, without transfers between own
-    /// accounts and without deleted bookings. Independent of the list filters. Summed in F# (ADR 0017).
+    /// The month sums (Monatssummen, ledger-rd7gb) of one account or, with `AccountId = None`, the accounts of `Scope`
+    /// (every account or only those in the budget): inflows and outflows of one calendar month by booking date, gross
+    /// per booking or split line, without transfers between own accounts and without deleted bookings. Independent of the list filters. Summed in F# (ADR 0017).
     /// Purpose: the tiles „Eingänge im …“ and „Ausgaben im …“ in the Kassenbuch panel.
     /// Returns: the two sums (outflow negative), or Error for a month that is not „YYYY-MM-01“ or an unknown account.
     getLedgerMonthFlow: LedgerMonthFlowQuery -> Async<Result<LedgerMonthFlow, string>>

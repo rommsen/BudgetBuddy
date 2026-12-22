@@ -50,7 +50,7 @@ type CaptureState = {
     /// ankommt (ledger-s1weh): dort bleibt man auf der Seite. Der Rahmen setzt es mit der Antwort
     /// (`State.captureAnsweredOn`), es hängt nicht an der Seite, auf der das Formular geöffnet wurde.
     ShowsCreatedEntry: bool
-    /// Das Konto des Kassenbuch-Filters beim Öffnen (ledger-ea70s): auf der Übersicht und bei "Alle Konten" keines,
+    /// Das Konto des Kassenbuch-Filters beim Öffnen (ledger-ea70s): auf der Übersicht und bei „Alle im Budget“ keines,
     /// dann gilt das Quick-Add-Konto.
     FilterAccount: Guid option
 }

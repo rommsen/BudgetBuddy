@@ -190,6 +190,7 @@ let lenaFlagBatchCommandTests =
             let (LedgerAccountId accountId) = account
             let query : LedgerEntryPageQuery = {
                 AccountId = Some accountId
+                Scope = EveryAccount
                 Page = 3
                 PageSize = 2
                 LocallyRemoved = 4

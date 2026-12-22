@@ -105,7 +105,7 @@ let handyFilterTests =
             let outflows, load = step (SetAmountDirection OnlyOutflows) (baseModel ())
             Expect.equal outflows.Filters.AmountDirection OnlyOutflows "gesetzt"
             Expect.contains load (RunLoadEntriesPage 0) "lädt ohne Verzögerung neu"
-            Expect.equal (buildPageQuery outflows (Some accountId) 0).AmountDirection OnlyOutflows "die Anfrage trägt die Richtung"
+            Expect.equal (buildPageQuery outflows (Components.Ledger.Types.OneAccount accountId) 0).AmountDirection OnlyOutflows "die Anfrage trägt die Richtung"
             let same, noLoad = step (SetAmountDirection OnlyOutflows) outflows
             Expect.equal same.Filters.AmountDirection OnlyOutflows "unverändert"
             Expect.isEmpty noLoad "gleiche Richtung, keine neue Abfrage"
@@ -190,7 +190,7 @@ let handyFilterTests =
             let committed, load = step (CommitSearch ("  Rewe ", typing.SearchVersion)) typing
             Expect.equal committed.Filters.Search (Some "Rewe") "getrimmt"
             Expect.contains load (RunLoadEntriesPage 0) "lädt neu"
-            Expect.equal (buildPageQuery committed (Some accountId) 0).Search (Some "Rewe") "die Anfrage trägt die Suche"
+            Expect.equal (buildPageQuery committed (Components.Ledger.Types.OneAccount accountId) 0).Search (Some "Rewe") "die Anfrage trägt die Suche"
             let again, noLoad = step (CommitSearch ("Rewe", committed.SearchVersion)) committed
             Expect.equal again.Filters.Search (Some "Rewe") "unverändert"
             Expect.isEmpty noLoad "gleiche Suche, keine neue Abfrage"

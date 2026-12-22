@@ -149,7 +149,7 @@ type CardBalance =
     | BalancePending
     | BalanceUnavailable
 
-/// Eine Karte der Kontostände-Leiste: ein Filter (Konto oder "Alle Konten"), ihr
+/// Eine Karte der Kontostände-Leiste: ein Filter (Konto oder „Alle im Budget“), ihr
 /// Anzeigename und ihr Stand.
 type AccountCard = {
     Filter: AccountFilter
@@ -611,7 +611,7 @@ let private entryRow
                 prop.children [
                     // Das Datum vorn in Zeile 2, bei jeder Sortierung: die Handy-Liste ist flach (ledger-t7k2w).
                     Html.span [ prop.className $"{Tokens.ListRoles.muted} shrink-0"; prop.text (formatEntryDate DateTime.Today entry.Date) ]
-                    // Das Konto als gedämpfter Text, nur in „Alle Konten“ (ledger-d9z3n, Prototyp `txRow`).
+                    // Das Konto als gedämpfter Text, nur in „Alle im Budget“ (ledger-d9z3n, Prototyp `txRow`).
                     match accountNameOf with
                     // Das Konto schrumpft als letztes, wenn die Zeile sonst überliefe (320 px, langer Kontoname,
                     // ledger-gssdy). Das gilt auch neben einer Kategorie ohne Untergrenze: mit Lena-Marke oder
@@ -3023,16 +3023,29 @@ let private entryListDesktop
             ]
     ]
 
-/// Das Konto für den Klartext-Filter: Kontoname oder "alle Konten".
+/// Wie „Alle im Budget“ im Satz heißt (ledger-k4d2r).
+let budgetAccountsScope = "alle Konten im Budget"
+
+/// Das Konto für den Klartext-Filter: Kontoname oder "alle Konten im Budget".
 let accountScopeText (accounts: LedgerAccountView list) (selected: AccountFilter option) : string =
     match selected with
     | Some (OneAccount id) ->
-        accounts |> List.tryFind (fun a -> a.Id = id) |> Option.map (fun a -> a.Name) |> Option.defaultValue "alle Konten"
-    | _ -> "alle Konten"
+        accounts |> List.tryFind (fun a -> a.Id = id) |> Option.map (fun a -> a.Name) |> Option.defaultValue budgetAccountsScope
+    | _ -> budgetAccountsScope
+
+/// Der Umfang im Dativ: „In allen Konten im Budget …“, „In Girokonto …“.
+let private inScope (scope: string) : string =
+    if scope = budgetAccountsScope then "In allen Konten im Budget" else $"In {scope}"
 
 /// Text der Karte "Alles geprüft" nach dem letzten Prüfen (ledger-v9rq3).
 let allReviewedText (scope: string) : string =
-    if scope = "alle Konten" then "In allen Konten steht nichts mehr zu prüfen." else $"In {scope} steht nichts mehr zu prüfen."
+    $"{inScope scope} steht nichts mehr zu prüfen."
+
+/// Titel und Text der Karte bei „Ohne Kategorie“ ohne Treffer. Ein Konto außerhalb des Budgets hat nie einen
+/// (ledger-k4d2r), dort hat aber auch keine Buchung eine Kategorie.
+let allCategorizedTexts (scope: string) (onBudget: bool) : string * string =
+    if onBudget then "Alles kategorisiert", $"{inScope scope} hat jede Buchung eine Kategorie."
+    else "Nichts zu kategorisieren", $"{scope} steht außerhalb des Budgets, dort hat keine Buchung eine Kategorie."
 
 /// Satz im leeren Zustand „Kein Treffer“ (ledger-d9z3n, §7.12).
 let noMatchText = "Keine Buchung passt zu Suche und Filtern."
@@ -3097,10 +3110,13 @@ let private entryList
 
     | Success [] when emptyListKind model.OnlyNeedsReview model.Filters = EmptyListKind.AllCategorized ->
         let scope = accountScopeText accounts model.SelectedFilter
-        Card.allDone
-            "ledger-all-categorized"
-            "Alles kategorisiert"
-            (if scope = "alle Konten" then "In allen Konten hat jede Buchung eine Kategorie." else $"In {scope} hat jede Buchung eine Kategorie.")
+        let onBudget =
+            match model.SelectedFilter with
+            | Some (OneAccount id) -> isOnBudget id
+            | Some AllAccounts
+            | None -> true
+        let title, text = allCategorizedTexts scope onBudget
+        Card.allDone "ledger-all-categorized" title text
 
     | Success [] when emptyListKind model.OnlyNeedsReview model.Filters = EmptyListKind.NoMatch ->
         // AC "Leerzustand ohne Treffer": nennt eine nächste Handlung, statt nur
@@ -3514,7 +3530,7 @@ type BankComparisonDisplay =
     /// Differenz ungleich 0: „Weicht um +12,40 € von der Bank ab“ und die Zeilen Bank, Bestätigt, Noch nicht bei der Bank.
     | BankDiffers of headline: string * rows: Card.BankComparisonRow list
 
-/// Der Bankvergleich im Kopf: nur bei einem gewählten Konto mit Bankstand und geladenem Vergleich. „Alle Konten“, ein
+/// Der Bankvergleich im Kopf: nur bei einem gewählten Konto mit Bankstand und geladenem Vergleich. „Alle im Budget“, ein
 /// Konto ohne Bankstand, ein laufender oder gescheiterter Abruf: nichts. Die Differenz trägt immer ein Vorzeichen, die
 /// Beträge stehen wie im übrigen Kassenbuch (`Money.formatAmountText`), der Zeitpunkt wie „Abgerufen …“ (`dayTimeText`).
 let bankComparisonDisplay
@@ -3787,7 +3803,7 @@ let private accountFieldBalance (balance: CardBalance) : (decimal * string) opti
     | BalanceUnavailable -> None
 
 /// Die eine Kontowahl unter 1024 px (ledger-d9z3n, §7.5): ein Auswahlfeld „Konto“ mit Saldo, das ein Sheet
-/// „Konto“ öffnet: „Alle Konten“ mit Gesamtsaldo, danach jedes Konto mit Saldo. Ein Tipp wählt und schließt.
+/// „Konto“ öffnet: „Alle im Budget“ mit Gesamtsaldo, danach jedes Konto mit Saldo. Ein Tipp wählt und schließt.
 let private accountField
     (dispatch: Msg -> unit)
     (model: Model)
@@ -4323,7 +4339,7 @@ type OverviewFlow =
 /// Was die Übersicht im Panel zeigt, wenn keine Buchung gewählt ist (`PanelEmpty`). Rein aus dem Modell
 /// (`panelOverview`); die View ruft nur die Bausteine `Detail.overview*` damit auf.
 type PanelOverview = {
-    /// Kontoname oder „Alle Konten“.
+    /// Kontoname oder „Alle im Budget“.
     Account: string
     Balance: CardBalance
     /// Der laufende Monat ohne Jahr („Dezember“).
@@ -4331,7 +4347,7 @@ type PanelOverview = {
     Flow: OverviewFlow
     NeedsReview: Detail.OverviewCheck
     WithoutCategory: Detail.OverviewCheck
-    /// Nur in „Alle Konten“: je Konto, dessen Stand von der Bank abweicht, Id und Name.
+    /// Nur in „Alle im Budget“: je Konto, dessen Stand von der Bank abweicht, Id und Name.
     Deviating: (Guid * string) list
     /// Je Bank (Comdirect, ING) ihr Name und die Zeit des letzten erfolgreichen Abrufs.
     Fetches: (string * string) list
@@ -6086,7 +6102,7 @@ let headerActionsFor (onRules: bool) (reviewCount: int) : LedgerHeaderAction lis
 /// Der Text von „n durchgehen“.
 let reviewButtonLabel (count: int) : string = $"{Money.formatCount count} durchgehen"
 
-/// Die Zahl hinter „n durchgehen“: die zu prüfenden Buchungen im ganzen Kassenbuch. In „Alle Konten“ mit geladener
+/// Die Zahl hinter „n durchgehen“: die zu prüfenden Buchungen im ganzen Kassenbuch. In „Alle im Budget“ mit geladener
 /// Liste ist es die Zahl des Kassenbuchs selbst (sie folgt jedem Prüfen sofort), in einem Konto die der Übersicht.
 /// Auf dem Tab „Positionen“ (`positionsShown`) 0: dort steht kein „n durchgehen“ (ledger-qj7tk).
 let headerReviewCount (positionsShown: bool) (isAllAccounts: bool) (entriesLoaded: bool) (ledgerCount: int) (overviewCount: int) : int =
@@ -6094,7 +6110,7 @@ let headerReviewCount (positionsShown: bool) (isAllAccounts: bool) (entriesLoade
     elif isAllAccounts && entriesLoaded then ledgerCount
     else overviewCount
 
-/// Die Zeile unter dem Titel am PC (ledger-cnaz3, Prototyp Version 17 `ledgerDesk`): das Konto oder „Alle Konten“,
+/// Die Zeile unter dem Titel am PC (ledger-cnaz3, Prototyp Version 17 `ledgerDesk`): das Konto oder „Alle im Budget“,
 /// sein Saldo (fehlt, solange die Stände laden oder nicht lesbar sind).
 type LedgerHeaderLine = {
     Account: string

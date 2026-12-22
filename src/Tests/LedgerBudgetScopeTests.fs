@@ -1,0 +1,324 @@
+module LedgerBudgetScopeTests
+
+// „Alle im Budget“ (ledger-k4d2r, ADR 0117): Liste, Trefferzahl, Summe, Payee-Vorschläge, Monatssummen und die Auflösung
+// einer Auswahl nur aus Konten im Budget. Und: „Ohne Kategorie“ trifft nie eine Buchung auf einem Konto außerhalb.
+//
+//  * Abfragen und Stapel-Befehl gegen In-Memory-SQLite (Gruppe `TestGroups.InMemoryDb`);
+//  * die Anfragen des Clients als reine Funktionen und das echte `update` unter .NET.
+
+open System
+
+// CRITICAL: Testmodus setzen, BEVOR das Persistence-Modul initialisiert wird.
+do Environment.SetEnvironmentVariable("USE_MEMORY_DB", "true")
+
+open Expecto
+open Shared.Domain
+open Ledger.Events
+open Ledger.Domain
+open Ledger.Persistence
+open Ledger.QueryHandlers
+
+let private eur (amount: decimal) : Money = { Amount = amount; Currency = "EUR" }
+let private run (a: Async<'a>) : 'a = Async.RunSynchronously a
+let private at = DateTime(2026, 12, 21, 10, 0, 0, DateTimeKind.Utc)
+let private guidOf (EntryId id) = id
+let private accountGuid (LedgerAccountId id) = id
+
+let private accountWith (axis: BudgetAxis) : LedgerAccountId =
+    let id = LedgerAccountId (Guid.NewGuid())
+    saveAccount { Id = id; Name = $"Konto {id}"; Kind = BankAccount; BudgetAxis = axis; Link = BbOwned; Closed = false } |> run
+    id
+
+/// Eine geprüfte Buchung ohne Kategorie; `lena` setzt das Flag „Lena“.
+let private seedWith (lena: bool) (account: LedgerAccountId) (payee: string) (day: DateTime) (amount: decimal) : Guid =
+    let id = newEntryId ()
+    appendAndApply [
+        { EntryId = id; OccurredAt = at; Actor = YnabMirror
+          Body =
+            EntryObservedInYnab {
+                AccountId = account; YnabTransactionId = $"scope-{Guid.NewGuid():N}"; ImportId = None; Date = day
+                Amount = eur amount; Payee = Some payee; Memo = None; Category = None; Splits = []; Cleared = Cleared
+                TransferAccountId = None; TransferYnabTransactionId = None; Approved = true
+                FlagColor = (if lena then Some "purple" else None); FlagName = (if lena then Some "Lena" else None) } } ]
+    |> run
+    guidOf id
+
+let private seed = seedWith false
+
+/// Je eine Buchung auf einem Konto im Budget, einem außerhalb und einem ohne Zeile in `ledger_accounts`, alle mit
+/// demselben eigenen Payee: er grenzt den Fall in der geteilten Datenbank ab.
+type private Seeded = { Payee: string; Budget: Guid; Outside: Guid; Unknown: Guid; OutsideAccount: Guid }
+
+let private seedThree () : Seeded =
+    let payee = $"Umfang {Guid.NewGuid():N}"
+    let day = DateTime(2026, 5, 4)
+    let outside = accountWith OutsideBudget
+    { Payee = payee
+      Budget = seed (accountWith InBudget) payee day -10m
+      Outside = seed outside payee day -200m
+      Unknown = seed (LedgerAccountId (Guid.NewGuid())) payee day -3m
+      OutsideAccount = accountGuid outside }
+
+let private pageQuery (payee: string) (scope: LedgerAccountScope) : LedgerEntryPageQuery =
+    { AccountId = None; Scope = scope; Page = 0; PageSize = 100; LocallyRemoved = 0; IncludeDeleted = false
+      OnlyNeedsReview = false; OnlyAskLena = false; WithoutCategory = false; CategoryIds = []; DateFrom = None
+      DateTo = None; Search = Some payee; AmountMin = None; AmountMax = None; AmountDirection = AllDirections
+      Sort = LedgerSort.defaultSort }
+
+let private idsOf (page: LedgerEntryPage) : Set<Guid> = page.Entries |> List.map (fun e -> e.Id) |> Set.ofList
+
+[<Tests>]
+let serverTests =
+    let testCase name body =
+        testCase name (fun () ->
+            global.Persistence.initializeDatabase ()
+            initializeLedgerSchema ()
+            body ())
+    // Geteilt: die In-Memory-DB (`TestGroups.InMemoryDb`). Isolation über eigene Konten, einen eigenen Payee je Fall und
+    // das Jahr 2063, das nur diese Liste bebucht.
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Umfang „nur Konten im Budget“: Abfragen und Stapel" [
+
+        testCase "Die Seite listet, zählt und summiert nur Konten im Budget, ein Konto ohne Zeile zählt dazu" <| fun () ->
+            let s = seedThree ()
+            let budget = getLedgerEntriesPage (pageQuery s.Payee OnlyBudgetAccounts) |> run
+            Expect.equal (idsOf budget) (Set.ofList [ s.Budget; s.Unknown ]) "Buchungen"
+            Expect.equal budget.TotalCount 2 "Trefferzahl"
+            Expect.equal budget.TotalAmount (eur -13m) "Summe"
+            let withAmount = getLedgerEntriesPage { pageQuery s.Payee OnlyBudgetAccounts with AmountMin = Some 5m } |> run
+            Expect.equal (idsOf withAmount, withAmount.TotalCount) (Set.ofList [ s.Budget ], 1) "auch mit Betragsfilter"
+
+        testCase "Mit allen Konten bleibt die Seite wie vorher, auch ohne das Feld von einem alten Client" <| fun () ->
+            let s = seedThree ()
+            for label, scope in [ "alle", EveryAccount; "fehlendes Feld", Unchecked.defaultof<LedgerAccountScope> ] do
+                let page = getLedgerEntriesPage (pageQuery s.Payee scope) |> run
+                Expect.equal (idsOf page) (Set.ofList [ s.Budget; s.Outside; s.Unknown ]) label
+                Expect.equal (page.TotalCount, page.TotalAmount) (3, eur -213m) label
+
+        testCase "Die Gelöschten zählen im selben Umfang" <| fun () ->
+            let s = seedThree ()
+            for id in [ s.Budget; s.Outside ] do
+                appendAndApply [ { EntryId = EntryId id; OccurredAt = at; Actor = YnabMirror; Body = EntryDeletionObservedInYnab } ] |> run
+            Expect.equal (getLedgerEntriesPage (pageQuery s.Payee OnlyBudgetAccounts) |> run).DeletedCount 1 "nur im Budget"
+            Expect.equal (getLedgerEntriesPage (pageQuery s.Payee EveryAccount) |> run).DeletedCount 2 "alle Konten"
+
+        testCase "Die Zahl an „Lena“ folgt dem Umfang, „Zu prüfen“ zählt weiter alle Konten" <| fun () ->
+            let s = seedThree ()
+            let counts scope = getLedgerEntriesPage (pageQuery s.Payee scope) |> run
+            let budgetBefore, everyBefore = counts OnlyBudgetAccounts, counts EveryAccount
+            seedWith true (LedgerAccountId s.OutsideAccount) s.Payee (DateTime(2026, 5, 5)) -1m |> ignore
+            Expect.equal (counts OnlyBudgetAccounts).AskLenaCount budgetBefore.AskLenaCount "Lena außerhalb zählt im Budget nicht"
+            Expect.equal (counts EveryAccount).AskLenaCount (everyBefore.AskLenaCount + 1) "über alle Konten schon"
+            Expect.equal budgetBefore.NeedsReviewCount everyBefore.NeedsReviewCount "zu prüfen: dieselbe Zahl"
+
+        testCase "Die Payee-Vorschläge zählen nur Konten im Budget" <| fun () ->
+            let s = seedThree ()
+            let counted (scope: LedgerAccountScope) =
+                getLedgerPayeeSuggestions
+                    { AccountId = None; Scope = scope; IncludeDeleted = false; OnlyNeedsReview = false; OnlyAskLena = false
+                      WithoutCategory = false; CategoryIds = []; DateFrom = None; DateTo = None; Search = Some s.Payee
+                      AmountMin = None; AmountMax = None; AmountDirection = AllDirections }
+                |> run
+            Expect.equal (counted OnlyBudgetAccounts) [ { Payee = s.Payee; Count = 2 } ] "im Budget"
+            Expect.equal (counted EveryAccount) [ { Payee = s.Payee; Count = 3 } ] "alle"
+            Expect.equal (counted Unchecked.defaultof<LedgerAccountScope>) [ { Payee = s.Payee; Count = 3 } ] "alter Client"
+
+        testCase "Die Monatssummen rechnen nur Konten im Budget" <| fun () ->
+            let day = DateTime(2063, 7, 9)
+            seed (accountWith InBudget) "Lohn" day 300m |> ignore
+            seed (LedgerAccountId (Guid.NewGuid())) "Ohne Zeile" day -4m |> ignore
+            let outside = accountWith OutsideBudget
+            seed outside "Bewertung" day 1000m |> ignore
+            seed outside "Bewertung" day -70m |> ignore
+            let flow accountId scope = getLedgerMonthFlow { AccountId = accountId; Scope = scope; Month = "2063-07-01" } |> run
+            Expect.equal (flow None OnlyBudgetAccounts) (Ok { Inflow = eur 300m; Outflow = eur -4m }) "im Budget"
+            Expect.equal (flow None EveryAccount) (Ok { Inflow = eur 1300m; Outflow = eur -74m }) "alle"
+            Expect.equal (flow None Unchecked.defaultof<LedgerAccountScope>) (Ok { Inflow = eur 1300m; Outflow = eur -74m }) "alter Client"
+            Expect.equal
+                (flow (Some (accountGuid outside)) EveryAccount)
+                (Ok { Inflow = eur 1000m; Outflow = eur -70m })
+                "das Konto außerhalb allein"
+
+        testCase "AllExcept in „Alle im Budget“ löst nur Buchungen auf Konten im Budget auf" <| fun () ->
+            let s = seedThree ()
+            let resolved scope excluded =
+                Ledger.CommandHandlers.resolveReviewMarkBatchSelection (BatchAllExcept (pageQuery s.Payee scope, excluded))
+                |> run
+                |> List.map guidOf
+                |> Set.ofList
+            Expect.equal (resolved OnlyBudgetAccounts []) (Set.ofList [ s.Budget; s.Unknown ]) "ohne die außerhalb"
+            Expect.equal (resolved OnlyBudgetAccounts [ s.Unknown ]) (Set.ofList [ s.Budget ]) "ohne die Ausnahme"
+            Expect.equal (resolved EveryAccount []) (Set.ofList [ s.Budget; s.Outside; s.Unknown ]) "alle Konten"
+
+        // Der Bug: jede Bewertung des Depots war ein Treffer von „Ohne Kategorie“, obwohl dort keine Kategorie hingehört.
+        testCase "„Ohne Kategorie“ trifft keine Buchung auf einem Konto außerhalb, in jedem Umfang und am Konto selbst" <| fun () ->
+            let s = seedThree ()
+            for scope in [ EveryAccount; OnlyBudgetAccounts ] do
+                let hits = getLedgerEntriesPage { pageQuery s.Payee scope with WithoutCategory = true } |> run
+                Expect.equal (idsOf hits) (Set.ofList [ s.Budget; s.Unknown ]) $"{scope}: im Budget bleibt Treffer"
+                Expect.equal hits.TotalCount 2 $"{scope}: Trefferzahl"
+                let united =
+                    getLedgerEntriesPage { pageQuery s.Payee scope with WithoutCategory = true; CategoryIds = [ Guid.NewGuid() ] } |> run
+                Expect.equal (idsOf united) (Set.ofList [ s.Budget; s.Unknown ]) $"{scope}: mit Kategorie-Filter"
+            let own =
+                getLedgerEntriesPage
+                    { pageQuery s.Payee EveryAccount with AccountId = Some s.OutsideAccount; WithoutCategory = true }
+                |> run
+            Expect.equal (own.TotalCount, own.WithoutCategoryCount) (0, 0) "am Konto außerhalb"
+
+        testCase "Die Anzahl „Ohne Kategorie“ steigt mit einer Buchung im Budget, nicht mit einer außerhalb" <| fun () ->
+            let count () = (getLedgerEntriesPage (pageQuery "egal" EveryAccount) |> run).WithoutCategoryCount
+            let before = count ()
+            seed (accountWith OutsideBudget) "Bewertung" (DateTime(2026, 5, 6)) 5m |> ignore
+            Expect.equal (count ()) before "außerhalb"
+            seed (accountWith InBudget) "Markt" (DateTime(2026, 5, 6)) -5m |> ignore
+            Expect.equal (count ()) (before + 1) "im Budget"
+    ]
+
+// ============================================
+// Client
+// ============================================
+
+open Types
+open Components.Ledger.Types
+open Components.Ledger.State
+open Components.Ledger.View
+
+let private giro = Guid.Parse "0195cc00-0000-7000-8000-00000000d401"
+let private depot = Guid.Parse "0195cc00-0000-7000-8000-00000000d402"
+
+let private accountViews : LedgerAccountView list =
+    [ { Id = giro; Name = "Girokonto"; Kind = LedgerBankAccount; OnBudget = true; YnabAccountId = None; Closed = false }
+      { Id = depot; Name = "Depot erfunden"; Kind = LedgerSecuritiesAccount; OnBudget = false; YnabAccountId = None; Closed = false } ]
+
+let private accountsView : LedgerAccountsView = { Accounts = accountViews; DefaultAccountId = Some giro }
+let private isOnBudget = accountOnBudget (Success accountsView)
+
+let private entryOn (accountId: Guid) : LedgerEntryView =
+    { Id = Guid.NewGuid(); AccountId = accountId; Date = DateTime(2026, 12, 21); Amount = eur -12.50m; Payee = Some "Bewertung"
+      Memo = None; CategoryName = None; CategoryId = None; CategoryGroupName = None; Reconciled = false
+      SplitCategoryGroupNames = Map.empty; Splits = []; Origin = ValuedFromDepot; Removal = None; NeedsReview = false
+      Flag = NoFlag; IsTransfer = false; TransferAccountId = None; AmountLockReason = None; SplitLocks = None
+      ExternalLinks = []; PossibleDuplicate = None; CategoryFromOrderId = false; ReplacedCounterpartDate = None }
+
+let private shown (filter: AccountFilter) : Model =
+    { fst (init ()) with Accounts = Success accountsView; SelectedFilter = Some filter; Entries = Success [ entryOn giro ] }
+
+let private send (msg: Msg) (model: Model) : Model * Msg list =
+    let model', cmd, _ = Components.Ledger.State.update msg model
+    let sent = ResizeArray<Msg>()
+    for effect in cmd do
+        try effect sent.Add with _ -> ()
+    model', List.ofSeq sent
+
+let private isMonthFlowLoad (msg: Msg) = match msg with LoadMonthFlow _ -> true | _ -> false
+
+[<Tests>]
+let clientTests =
+    testList "Umfang „nur Konten im Budget“: der Client" [
+
+        test "„Alle im Budget“ schickt den Umfang mit der Seite, dem Nachladen, der Auswahl und den Monatssummen" {
+            let all = shown AllAccounts
+            let page = pageRequest all 1 |> Option.map (fun (q, _) -> q.AccountId, q.Scope, q.Page)
+            Expect.equal page (Some (None, OnlyBudgetAccounts, 1)) "Seite"
+            let refresh = refreshRequest { all with ListActivity = Refreshing [] } |> Option.map (fun (q, _) -> q.AccountId, q.Scope)
+            Expect.equal refresh (Some (None, OnlyBudgetAccounts)) "Nachladen im Hintergrund"
+            match reviewMarkBatchSelection { all with Selection = AllExcept Set.empty } with
+            | Some (BatchAllExcept (query, _)) -> Expect.equal (query.AccountId, query.Scope) (None, OnlyBudgetAccounts) "Auswahl"
+            | other -> failtest $"Auswahl als Anfrage erwartet, war {other}"
+            let flow = monthFlowQuery AllAccounts (DateTime(2026, 12, 21))
+            Expect.equal (flow.AccountId, flow.Scope) (None, OnlyBudgetAccounts) "Monatssummen"
+        }
+
+        test "Die Übersicht fragt ihre neuesten Buchungen weiter über alle Konten" {
+            let query = Components.Overview.Types.recentQuery
+            Expect.equal (query.AccountId, query.Scope) (None, EveryAccount) "ohne Umfang"
+        }
+
+        test "Mit gewähltem Konto gilt nur das Konto, auch außerhalb des Budgets" {
+            for account in [ giro; depot ] do
+                let one = shown (OneAccount account)
+                let page = pageRequest one 0 |> Option.map (fun (q, _) -> q.AccountId, q.Scope)
+                Expect.equal page (Some (Some account, EveryAccount)) "Seite"
+                let flow = monthFlowQuery (OneAccount account) (DateTime(2026, 12, 21))
+                Expect.equal (flow.AccountId, flow.Scope) (Some account, EveryAccount) "Monatssummen"
+                Expect.equal (payeeChoicesScope one) EveryAccount "Payee-Vorschläge"
+        }
+
+        test "Die Payee-Vorschläge folgen der Sicht: nach einem Wechsel laden sie neu, sonst nicht" {
+            let opened (model: Model) =
+                let entry = { entryOn giro with Origin = ImportedFromIng }
+                send (OpenPayeeEdit entry.Id) { model with Entries = Success [ entry ]; DetailFor = Some entry }
+            let all = shown AllAccounts
+            Expect.equal (payeeChoicesScope all) OnlyBudgetAccounts "nur im Budget"
+            let first, sent = opened all
+            Expect.contains sent RunLoadPayeeChoices "lädt"
+            let query = payeeChoicesQuery first.PayeeChoicesScope
+            Expect.equal (query.AccountId, query.Scope) (None, OnlyBudgetAccounts) "die Anfrage trägt den Umfang der Sicht"
+            let answered, _ = send (PayeeChoicesLoaded (first.PayeeChoicesGeneration, Ok [ { Payee = "Markt"; Count = 1 } ])) first
+            let _, again = opened answered
+            Expect.isFalse (List.contains RunLoadPayeeChoices again) "dieselbe Sicht: der Stand bleibt"
+            let other, afterSwitch = opened { answered with SelectedFilter = Some (OneAccount giro) }
+            Expect.contains afterSwitch RunLoadPayeeChoices "andere Sicht: lädt neu"
+            let late, _ = send (PayeeChoicesLoaded (first.PayeeChoicesGeneration, Ok [])) other
+            Expect.equal late.PayeeChoices Loading "die Antwort der alten Sicht fällt weg"
+        }
+
+        test "Im Durchgehen kommen die Payee-Vorschläge aus dem ganzen Kassenbuch" {
+            let reviewing, _ = send ReviewOpened (shown AllAccounts)
+            Expect.equal (payeeChoicesScope reviewing) EveryAccount "alle Konten"
+        }
+
+        // Regression: `rowMatchesFilters` hielt eine Buchung außerhalb für einen Treffer von „Ohne Kategorie“.
+        test "„Ohne Kategorie“ passt nie zu einer Buchung außerhalb, zu einer im Budget weiter" {
+            let filters = { noFilters with WithoutCategory = true }
+            Expect.isFalse (rowMatchesFilters isOnBudget filters (entryOn depot)) "außerhalb"
+            Expect.isTrue (rowMatchesFilters isOnBudget filters (entryOn giro)) "im Budget"
+            Expect.isTrue (rowMatchesFilters isOnBudget noFilters (entryOn depot)) "ohne den Filter passt sie"
+        }
+
+        test "Der Sprung zu einer Buchung außerhalb wechselt aus „Alle im Budget“ auf ihr Konto und lädt Liste und Summen" {
+            let target = entryOn depot
+            let all = { shown AllAccounts with PendingRouteEntry = Some target.Id; MonthFlow = Success { Inflow = eur 1m; Outflow = eur 0m } }
+            let model, sent = send (RouteEntryLoaded (target.Id, Ok (Some target))) all
+            Expect.equal model.SelectedFilter (Some (OneAccount depot)) "ihr Konto"
+            Expect.equal (model.DetailFor |> Option.map (fun e -> e.Id)) (Some target.Id) "das Detail steht"
+            Expect.contains sent (RunLoadEntriesPage 0) "Liste"
+            Expect.isTrue (List.exists isMonthFlowLoad sent) "Monatssummen"
+            Expect.equal model.MonthFlow Loading "nicht die Summen der alten Sicht"
+        }
+
+        test "Der Sprung zu einer Buchung im Budget lässt „Alle im Budget“ und die Summen stehen" {
+            let target = entryOn giro
+            let all = { shown AllAccounts with PendingRouteEntry = Some target.Id }
+            let model, sent = send (RouteEntryLoaded (target.Id, Ok (Some target))) all
+            Expect.equal model.SelectedFilter (Some AllAccounts) "bleibt"
+            Expect.isFalse (List.exists isMonthFlowLoad sent) "kein Nachladen"
+        }
+
+        test "Kommt die Buchung des Sprungs vor den Konten, wechselt die Sicht mit den Konten auf ihr Konto" {
+            let target = entryOn depot
+            let started, _ = startAccountsLoad { shown AllAccounts with PendingRouteEntry = Some target.Id }
+            let jumped, _ = send (RouteEntryLoaded (target.Id, Ok (Some target))) started
+            let model, _ = send (AccountsLoaded (started.AccountsGeneration, Ok accountsView)) jumped
+            Expect.equal model.SelectedFilter (Some (OneAccount depot)) "ihr Konto"
+            Expect.equal (model.DetailFor |> Option.map (fun e -> e.Id)) (Some target.Id) "das Detail steht"
+        }
+
+        test "Die leere Liste nennt in „Alle im Budget“ die Konten im Budget, außerhalb verspricht sie keine Kategorie" {
+            let scope filter = accountScopeText accountViews (Some filter)
+            Expect.equal (allReviewedText (scope AllAccounts)) "In allen Konten im Budget steht nichts mehr zu prüfen." "geprüft"
+            Expect.equal
+                (allCategorizedTexts (scope AllAccounts) true)
+                ("Alles kategorisiert", "In allen Konten im Budget hat jede Buchung eine Kategorie.")
+                "kategorisiert"
+            Expect.equal
+                (allCategorizedTexts (scope (OneAccount giro)) true)
+                ("Alles kategorisiert", "In Girokonto hat jede Buchung eine Kategorie.")
+                "ein Konto im Budget"
+            Expect.equal
+                (allCategorizedTexts (scope (OneAccount depot)) false)
+                ("Nichts zu kategorisieren", "Depot erfunden steht außerhalb des Budgets, dort hat keine Buchung eine Kategorie.")
+                "ein Konto außerhalb"
+        }
+    ]

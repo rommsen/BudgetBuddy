@@ -67,7 +67,7 @@ let private markReviewed (id: Guid) (model: Model) : Model =
     model
 
 let private nextQuery (model: Model) : LedgerEntryPageQuery =
-    Components.Ledger.State.buildPageQuery model None model.NextPage
+    Components.Ledger.State.buildPageQuery model Components.Ledger.Types.AllAccounts model.NextPage
 
 [<Tests>]
 let clientTests =
@@ -144,6 +144,7 @@ let private observed (n: int) : LedgerEvent =
 
 let private query (page: int) (removed: int) : LedgerEntryPageQuery = {
     AccountId = Some accountGuid
+    Scope = EveryAccount
     Page = page
     PageSize = 2
     LocallyRemoved = removed

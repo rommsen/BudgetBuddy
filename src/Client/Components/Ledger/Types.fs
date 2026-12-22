@@ -16,7 +16,7 @@ module ListKeys = Client.DesignSystem.ListKeys
 /// eines Literals: `RunLoadEntriesPage` und die Tests teilen sich diese eine Zahl.
 let pageSize = 100
 
-/// Der Konto-Filter der Liste: "Alle Konten" ist ein eigener Eintrag, kein Schalter
+/// Der Konto-Filter der Liste: „Alle im Budget“ (`AllAccounts`, nur Konten im Budget, ledger-k4d2r) ist ein eigener Eintrag, kein Schalter
 /// (Entscheidung bei der Verfeinerung, siehe Task-Notes) — er traegt die Summe aller
 /// Konten und steht immer zuerst in der Kontostaende-Leiste.
 type AccountFilter =
@@ -232,7 +232,7 @@ let directionOptions : (AmountDirection * string) list =
 
 /// Der Filter in Worten für die PC-Summenzeile (Tafeln Ablauf 1 und 2): Konto, Chips,
 /// Kategorien, Zeitraum, Suche, Betrag, getrennt durch " · ". `scope` ist der
-/// Kontoname oder "alle Konten"; `categoryNames` die Namen der gewählten Kategorien.
+/// Kontoname oder "alle Konten im Budget"; `categoryNames` die Namen der gewählten Kategorien.
 let filterPlainText (scope: string) (onlyNeedsReview: bool) (categoryNames: string list) (f: Filters) : string =
     [ yield scope
       if onlyNeedsReview then yield "zu prüfen"
@@ -1282,8 +1282,10 @@ let private amountMatches (filters: Filters) (amount: decimal) : bool =
 
 /// Passt die Buchung nach der Änderung noch zu den aktiven Filtern? Suche, Betrag und Richtung und der Chip
 /// "Rückfrage Lena" sind Und-Bedingungen. Ohne Kategorie-Filter und ohne Chip "Ohne Kategorie" passt sie bei
-/// der Kategorie immer, mit beiden gilt Oder (ADR 0048). "Ohne Kategorie" trifft keinen Übertrag und keinen Split.
-let rowMatchesFilters (filters: Filters) (entry: LedgerEntryView) : bool =
+/// der Kategorie immer, mit beiden gilt Oder (ADR 0048). "Ohne Kategorie" trifft keinen Übertrag, keinen Split
+/// und keine Buchung auf einem Konto außerhalb des Budgets (ledger-k4d2r, wie der Server). `isOnBudget` ist
+/// `accountOnBudget`.
+let rowMatchesFilters (isOnBudget: Guid -> bool) (filters: Filters) (entry: LedgerEntryView) : bool =
     let hasCategoryFilter = not (Set.isEmpty filters.CategoryIds)
     // Der Chip "Rückfrage Lena" ist eine Und-Bedingung (ADR 0056, Punkt 6).
     if filters.OnlyAskLena && entry.Flag <> AskLena then
@@ -1300,6 +1302,7 @@ let rowMatchesFilters (filters: Filters) (entry: LedgerEntryView) : bool =
                 | None -> false)
         let withoutCategory =
             filters.WithoutCategory
+            && not (entryOutsideBudget isOnBudget entry)
             && entry.CategoryId.IsNone
             && not entry.IsTransfer
             && List.isEmpty entry.Splits
@@ -2035,13 +2038,17 @@ type Model = {
     /// Der Zustand der Payee-Aktion je Buchung (ledger-fxt09): unterwegs oder Befehl gescheitert.
     PayeeRows: Map<Guid, PayeeRowState>
 
-    /// Die Payees des ganzen Kassenbuchs für die Payee-Auswahl, häufigste zuerst
-    /// (`getLedgerPayeeSuggestions` ohne Filter). Lädt beim ersten Öffnen und nach jeder Änderung neu.
+    /// Die Payees der Konten aus `PayeeChoicesScope` für die Payee-Auswahl, häufigste zuerst
+    /// (`getLedgerPayeeSuggestions` ohne Filter). Lädt beim ersten Öffnen, nach jeder Änderung und in einer Sicht mit
+    /// anderem Umfang neu.
     PayeeChoices: RemoteData<LedgerPayeeSuggestion list>
 
     /// Die Lade-Nummer der Payee-Auswahl: jede Änderung eines Payees zählt sie weiter, eine ältere
     /// Ladeantwort gilt dann nicht mehr.
     PayeeChoicesGeneration: int
+
+    /// Der Umfang, für den `PayeeChoices` geladen ist oder lädt (ledger-k4d2r).
+    PayeeChoicesScope: LedgerAccountScope
 
     /// Wie die Liste bei der gemessenen Breite und dem Eingabegerät bedient wird (ledger-m6zpd).
     /// Die Ansicht meldet es mit `ListInteractionChanged`; der Fußzeilen-Hinweis liest nur dieses Feld.
@@ -2399,11 +2406,12 @@ type RouteLeftFor =
     /// Das Kassenbuch ist verlassen: der Filter des Sprungs war nur ein Abstecher.
     | OtherPage
 
-/// Der Konto-Filter, unter dem die Buchung einer Route steht: "Alle Konten" und ihr eigenes Konto
-/// bleiben, sonst ihr Konto.
-let filterForEntry (current: AccountFilter option) (entry: LedgerEntryView) : AccountFilter =
+/// Der Konto-Filter, unter dem die Buchung einer Route steht: „Alle im Budget“ bleibt, wenn ihr Konto im Budget steht,
+/// und ihr eigenes Konto bleibt, sonst ihr Konto. Eine Buchung außerhalb stünde in „Alle im Budget“ nicht in der Liste
+/// (ledger-k4d2r). `isOnBudget` ist `accountOnBudget`.
+let filterForEntry (isOnBudget: Guid -> bool) (current: AccountFilter option) (entry: LedgerEntryView) : AccountFilter =
     match current with
-    | Some AllAccounts -> AllAccounts
+    | Some AllAccounts when not (entryOutsideBudget isOnBudget entry) -> AllAccounts
     | _ -> OneAccount entry.AccountId
 
 /// Der aktuelle Stand der Buchung im Detail: die Zeile aus der geladenen Liste, wenn sie
@@ -3029,11 +3037,11 @@ type Msg =
     /// Konto aus der Seitenleiste oder der Übersicht, bevor das Kassenbuch betreten wird (design-system-k6kfw):
     /// setzt und merkt den Filter, ohne zu laden. Das Betreten lädt Konten und danach die Buchungen.
     | PresetFilter of AccountFilter
-    /// Ein Eintrag aus „Zu tun“ der Übersicht (ledger-s1weh), bevor das Kassenbuch betreten wird: alle Konten mit
+    /// Ein Eintrag aus „Zu tun“ der Übersicht (ledger-s1weh), bevor das Kassenbuch betreten wird: „Alle im Budget“ mit
     /// genau diesem Filter, die übrigen Filter leer. Lädt nicht, wie `PresetFilter`.
     | PresetQuickFilter of QuickFilterPreset
     /// „Im Kassenbuch zeigen“ im Report „Einnahmen und Ausgaben“ (budgeting-rp097), bevor das Kassenbuch betreten wird:
-    /// alle Konten mit genau diesen Filtern (Kategorie oder Chip „Ohne Kategorie“, Zeitraum, Suche), Chips und übrige
+    /// „Alle im Budget“ mit genau diesen Filtern (Kategorie oder Chip „Ohne Kategorie“, Zeitraum, Suche), Chips und übrige
     /// Filter zurückgesetzt. Lädt nicht, wie `PresetFilter`.
     | PresetFilters of Filters
     /// Konto-Wechsler am Handy (ledger-ybmqc): Titel antippen öffnet, Schließen oder Wahl schließt.

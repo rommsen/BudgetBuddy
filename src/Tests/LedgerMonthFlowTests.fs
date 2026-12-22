@@ -121,28 +121,28 @@ let validationTests =
     testList "Kassenbuch: Anfrage der Monatssummen prüfen" [
         test "Ein bekanntes Konto und ein Monatserster gehen durch" {
             Expect.equal
-                (Server.Validation.validateLedgerMonthFlowQuery (Set.ofList [ known ]) { AccountId = Some known; Month = "2061-03-01" })
+                (Server.Validation.validateLedgerMonthFlowQuery (Set.ofList [ known ]) { AccountId = Some known; Scope = EveryAccount; Month = "2061-03-01" })
                 (Ok (Some (LedgerAccountId known), DateTime(2061, 3, 1)))
                 "gültig"
         }
 
         test "„Alle Konten“ braucht kein bekanntes Konto" {
             Expect.equal
-                (Server.Validation.validateLedgerMonthFlowQuery Set.empty { AccountId = None; Month = "2061-03-01" })
+                (Server.Validation.validateLedgerMonthFlowQuery Set.empty { AccountId = None; Scope = EveryAccount; Month = "2061-03-01" })
                 (Ok (None, DateTime(2061, 3, 1)))
                 "gültig"
         }
 
         test "Ein Monat, der kein Monatserster ist, wird abgelehnt" {
             for month in [ "2061-03-02"; "2061-3-1"; "März"; "" ] do
-                match Server.Validation.validateLedgerMonthFlowQuery Set.empty { AccountId = None; Month = month } with
+                match Server.Validation.validateLedgerMonthFlowQuery Set.empty { AccountId = None; Scope = EveryAccount; Month = month } with
                 | Error [ message ] -> Expect.stringContains message "JJJJ-MM-01" month
                 | other -> failtest $"{month}: ein Fehler erwartet, war {other}"
         }
 
         test "Ein unbekanntes Konto wird abgelehnt, mit einem falschen Monat beide Fehler zugleich" {
             let unknown = Guid.NewGuid()
-            match Server.Validation.validateLedgerMonthFlowQuery (Set.ofList [ known ]) { AccountId = Some unknown; Month = "2061-13-01" } with
+            match Server.Validation.validateLedgerMonthFlowQuery (Set.ofList [ known ]) { AccountId = Some unknown; Scope = EveryAccount; Month = "2061-13-01" } with
             | Error [ monthError; accountError ] ->
                 Expect.stringContains monthError "2061-13-01" "Monat"
                 Expect.stringContains accountError (string unknown) "Konto"
@@ -168,17 +168,17 @@ let handlerTests =
             let (LedgerAccountId giroId) = giro
 
             Expect.equal
-                (Ledger.QueryHandlers.getLedgerMonthFlow { AccountId = Some giroId; Month = "2061-07-01" } |> run)
+                (Ledger.QueryHandlers.getLedgerMonthFlow { AccountId = Some giroId; Scope = EveryAccount; Month = "2061-07-01" } |> run)
                 (Ok (flow 300m -40m))
                 "ein Konto"
             Expect.equal
-                (Ledger.QueryHandlers.getLedgerMonthFlow { AccountId = None; Month = "2061-07-01" } |> run)
+                (Ledger.QueryHandlers.getLedgerMonthFlow { AccountId = None; Scope = EveryAccount; Month = "2061-07-01" } |> run)
                 (Ok (flow 311m -47m))
                 "alle Konten"
 
         testCase "Ein unbekanntes Konto ergibt einen Fehler, keine Summen" <| fun () ->
             freshAccount () |> ignore
-            match Ledger.QueryHandlers.getLedgerMonthFlow { AccountId = Some (Guid.NewGuid()); Month = "2061-07-01" } |> run with
+            match Ledger.QueryHandlers.getLedgerMonthFlow { AccountId = Some (Guid.NewGuid()); Scope = EveryAccount; Month = "2061-07-01" } |> run with
             | Error message -> Expect.stringContains message "Unbekanntes Konto" "Meldung"
             | Ok value -> failtest $"Fehler erwartet, war {value}"
     ]

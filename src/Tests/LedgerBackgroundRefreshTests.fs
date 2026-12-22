@@ -115,7 +115,7 @@ let refreshTests =
             let started, _ = startRefresh model
             match Components.Ledger.State.refreshRequest started with
             | Some (query, _) ->
-                let page = Components.Ledger.State.buildPageQuery model (Some accountId) 0
+                let page = Components.Ledger.State.buildPageQuery model (Components.Ledger.Types.OneAccount accountId) 0
                 Expect.equal query { page with PageSize = 2 * pageSize; LocallyRemoved = 0 } "Seite 0, zwei Seiten groß, ohne Abzug"
             | None -> failtest "keine Abfrage"
         }

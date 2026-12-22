@@ -95,6 +95,7 @@ for chunk in events |> List.chunkBySize 1000 do
 
 let query field direction pageIndex : LedgerEntryPageQuery = {
     AccountId = None
+    Scope = EveryAccount
     Page = pageIndex
     PageSize = 100
     LocallyRemoved = 0

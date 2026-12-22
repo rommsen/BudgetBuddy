@@ -835,7 +835,8 @@ let private toEntryFilter (query: LedgerEntryPageQuery) : Ledger.Persistence.Ent
     Ledger.Persistence.entryFilterOfPageQuery query
 
 /// Eine Seite der Buchungsliste (ledger-b1xwe): ein Konto (`query.AccountId`) oder,
-/// wenn `None`, die Gesamtsicht ueber alle Konten. Die Summe deckt den gesamten
+/// wenn `None`, die Konten aus `query.Scope`: alle oder nur die im Budget (ledger-k4d2r). `NeedsReviewCount` folgt
+/// dem Umfang nicht, alle übrigen Zahlen schon. Die Summe deckt den gesamten
 /// Treffer ab, nicht die geladene Seite (ADR 0017, AC1) — dafuer laedt diese Funktion
 /// zusaetzlich zur Seite alle Betraege des Treffers und summiert in F#.
 ///
@@ -873,7 +874,7 @@ let getLedgerEntriesPage (query: LedgerEntryPageQuery) : Async<LedgerEntryPage> 
         let! totalAmounts = Ledger.Persistence.loadAmountsForQuery accountId filter
         let! deletedCount = Ledger.Persistence.countDeletedEntries accountId filter
         let! needsReviewCount = Ledger.Persistence.countNeedsReviewEntries accountId
-        let! askLenaCount = Ledger.Persistence.countAskLenaEntries accountId
+        let! askLenaCount = Ledger.Persistence.countAskLenaEntries filter.Scope accountId
         let! withoutCategoryCount = Ledger.Persistence.countWithoutCategoryEntries accountId
         let! origins = Ledger.Persistence.loadEntryOrigins ()
         let! categoryGroups = Ledger.Persistence.loadCategoryGroups ()
@@ -913,6 +914,7 @@ let getLedgerPayeeSuggestions (query: LedgerPayeeSuggestionQuery) : Async<Ledger
     async {
         let accountId = query.AccountId |> Option.map LedgerAccountId
         let filter : Ledger.Persistence.EntryFilter = {
+            Scope = LedgerAccountScope.orDefault query.Scope
             IncludeDeleted = query.IncludeDeleted
             OnlyNeedsReview = query.OnlyNeedsReview
             OnlyAskLena = query.OnlyAskLena
@@ -1022,7 +1024,7 @@ let getDepotAccountView (zone: TimeZoneInfo) (accountId: Guid) : Async<Result<De
                             let! candidates =
                                 match gap.Baseline with
                                 | Some baseline ->
-                                    Ledger.Persistence.loadEntriesBetween None baseline.Payload.Date.Date DateTime.MaxValue.Date
+                                    Ledger.Persistence.loadEntriesBetween EveryAccount None baseline.Payload.Date.Date DateTime.MaxValue.Date
                                 | None -> Ledger.Persistence.loadAllEntries ()
                             let budgetAccounts =
                                 accounts |> List.filter (fun a -> a.BudgetAxis = InBudget) |> List.map (fun a -> a.Id) |> Set.ofList
@@ -1094,18 +1096,18 @@ let private monthFirsts (days: DateTime list) : DateTime list =
 let private lastDayOfMonth (first: DateTime) : DateTime =
     DateTime(first.Year, first.Month, DateTime.DaysInMonth(first.Year, first.Month))
 
-/// Die **Monatssummen** eines Kontos oder (`None`) aller Konten im Monat von `month` (ledger-rd7gb): eine Abfrage
+/// Die **Monatssummen** eines Kontos oder (`None`) der Konten aus `scope` im Monat von `month` (ledger-rd7gb): eine Abfrage
 /// für die Buchungen vom Ersten bis zum letzten Tag, gerechnet in `Ledger.Domain.monthFlow`. Konto und Monat prüft
 /// der Aufrufer (`Validation.validateLedgerMonthFlowQuery`).
-let private monthFlowOf (accountId: LedgerAccountId option) (month: DateTime) : Async<LedgerMonthFlow> =
+let private monthFlowOf (scope: LedgerAccountScope) (accountId: LedgerAccountId option) (month: DateTime) : Async<LedgerMonthFlow> =
     async {
         let first = DateTime(month.Year, month.Month, 1)
-        let! entries = Ledger.Persistence.loadEntriesBetween accountId first (lastDayOfMonth first)
+        let! entries = Ledger.Persistence.loadEntriesBetween scope accountId first (lastDayOfMonth first)
         return monthFlow "EUR" entries
     }
 
 /// Der Endpoint `getLedgerMonthFlow`: Monat und Konto an der Grenze prüfen (`Server.Validation.validateLedgerMonthFlowQuery`,
-/// alle Fehler zugleich), dann lesen. Die Konten liest er nur, wenn die Anfrage eines nennt; „Alle Konten“ braucht nur die
+/// alle Fehler zugleich), dann lesen. Die Konten liest er nur, wenn die Anfrage eines nennt; ohne Konto braucht er nur die
 /// Buchungen des Monats.
 let getLedgerMonthFlow (query: LedgerMonthFlowQuery) : Async<Result<LedgerMonthFlow, string>> =
     async {
@@ -1120,7 +1122,7 @@ let getLedgerMonthFlow (query: LedgerMonthFlowQuery) : Async<Result<LedgerMonthF
         match Server.Validation.validateLedgerMonthFlowQuery known query with
         | Error errors -> return Error (String.concat " " errors)
         | Ok (accountId, month) ->
-            let! flow = monthFlowOf accountId month
+            let! flow = monthFlowOf (LedgerAccountScope.orDefault query.Scope) accountId month
             return Ok flow
     }
 

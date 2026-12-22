@@ -426,6 +426,7 @@ let sqlAllowList : (string * string * string) list =
       // Konstante Klauseln auf Modulebene (`let private ... = "..."`).
       "Ledger/Persistence.fs", "needsReviewSqlClause", "konstante Klausel für \"zu prüfen\""
       "Ledger/Persistence.fs", "askLenaSqlClause", "konstante Klausel für \"Rückfrage Lena\""
+      "Ledger/Persistence.fs", "onBudgetSqlClause", "konstante Klausel für ein Konto im Budget"
       // In `buildFilterClause` lokal aus Literalen gebaute Teilklauseln.
       "Ledger/Persistence.fs", "categoryClause", "Literal mit @categoryIds/@splitCategoryIds"
       "Ledger/Persistence.fs", "withoutCategoryClause", "Verkettung reiner Literale"
