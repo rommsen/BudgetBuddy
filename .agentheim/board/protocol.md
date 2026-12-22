@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 16:00 -- Capture / Captured: ledger-h5d5q - "Buchung anlegen und aufteilen: falsches Datum, 1 Cent Abweichung und doppeltes Absenden kommen still durch"
+
+**Type:** Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Buchung anlegen und aufteilen: falsches Datum, 1 Cent Abweichung und doppeltes Absenden kommen still durch (Bestandsreview ledger 2026-12-22, Gruppe G2)
+
+---
+
 ## 2026-12-22 16:00 -- Capture / Captured: ledger-etfe2 - "Nach einer Änderung zeigt BB alte Stände: Kontostände, Listen und Übersicht laden nicht überall nach"
 
 **Type:** Capture
