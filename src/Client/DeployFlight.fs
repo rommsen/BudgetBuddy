@@ -43,15 +43,26 @@ let private storageKey = "bb-server-version"
 let remember (version: string) : unit =
     try Browser.Dom.window.localStorage.setItem (storageKey, version) with _ -> ()
 
-/// Liest Version und gemerkte Version, bei einem Unterschied auch den Stand des Service Workers. Kann scheitern.
+/// Liest Version und gemerkte Version, bei einem Unterschied auch den Stand des Service Workers, wenn Buddy hier überhaupt
+/// fliegen darf. Kann scheitern.
 let read () : Async<Check> =
     async {
         let! serverVersion = Api.serverInfo.getServerVersion ()
         let remembered = Browser.Dom.window.localStorage.getItem storageKey |> Option.ofObj
         let! pending =
-            if serverVersion.IsSome && remembered.IsSome && serverVersion <> remembered then Pwa.newWorkerPending ()
-            else async { return false }
+            if serverVersion.IsSome && remembered.IsSome && serverVersion <> remembered
+               && Client.DesignSystem.BuddyFlight.allowedNow () then
+                Pwa.newWorkerPending ()
+            else
+                async { return false }
         return { ServerVersion = serverVersion; Remembered = remembered; NewWorkerPending = pending }
+    }
+
+/// `reading`, ein Fehler dabei zählt als `unknown`: kein Flug und keine Meldung.
+let readOrUnknown (reading: unit -> Async<Check>) : Async<Check> =
+    async {
+        try return! reading ()
+        with _ -> return unknown
     }
 
 /// Fliegt „Nah vorbei“ und merkt die Version nach der Landung. Ohne Flug (schmales Fenster, reduzierte Bewegung, kein

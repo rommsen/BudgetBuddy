@@ -525,7 +525,7 @@ let private checkForUpdateCmd : Cmd<Msg> = [ fun _ -> Pwa.checkForUpdate () ]
 
 /// Liest einmal beim Start, ob es seit dem letzten Laden einen Deploy gab. Ein Fehler zählt wie „keine Version“.
 let private checkDeployFlightCmd : Cmd<Msg> =
-    Cmd.OfAsync.either DeployFlight.read () DeployFlightChecked (fun _ -> DeployFlightChecked DeployFlight.unknown)
+    Cmd.OfAsync.perform DeployFlight.readOrUnknown DeployFlight.read DeployFlightChecked
 
 /// Wertet `Pwa.decide` über dem aktuellen Modell aus und führt das Ergebnis aus.
 let private applyPwaDecision (model: Model) : Model * Cmd<Msg> =

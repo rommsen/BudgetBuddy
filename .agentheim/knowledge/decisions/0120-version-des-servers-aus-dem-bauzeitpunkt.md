@@ -39,4 +39,4 @@ Service Worker meldet nur Änderungen am Client (ADR 0057), der Server kannte bi
 
 - Jeder Deploy ergibt ein neues Image der App, auch ohne geänderten Code. Compose erstellt den Container dann neu.
 - Auf Geräten, auf denen Buddy nie fliegt (Handy, reduzierte Bewegung), bleibt nach dem ersten Deploy die alte Version
-  gemerkt. Folge ist eine zusätzliche Frage nach einem neuen Service Worker je Laden, sonst nichts.
+  gemerkt, ohne Folgen: Ohne Flug fragt der Client dort auch nicht nach einem neuen Service Worker.
