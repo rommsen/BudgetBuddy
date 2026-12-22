@@ -27,6 +27,16 @@ type CaptureForm = {
     Memo: string
 }
 
+/// Die Seite, auf der „Neue Buchung“ steht (ledger-p2pgd). Das Formular bleibt bei jedem Seitenwechsel im Modell.
+type CapturePlace =
+    /// Kassenbuch: Panel oder Sheet. Nach dem Anlegen kommt am PC die neue Buchung, nach dem Schließen das Detail der
+    /// einen gewählten.
+    | InLedger
+    /// Übersicht: Dialog oder Sheet, man bleibt dort.
+    | OnOverview
+    /// Jede andere Seite (etwa das Durchgehen): das Formular ist nicht zu sehen.
+    | OffPage
+
 /// Das offene Formular samt Vorbelegung, offener Auswahl, laufendem Aufruf und Fehlern.
 type CaptureState = {
     Defaults: RemoteData<LedgerBookingDefaults>
@@ -46,10 +56,9 @@ type CaptureState = {
     AccountError: string option
     /// Fehler vom Server, gesammelt über "Buchung anlegen": `validateLedgerBooking` liefert Texte ohne Feldbezug.
     ServerErrors: string list
-    /// Zeigt das Kassenbuch nach dem Anlegen die neue Buchung im Panel? Nicht, wenn die Antwort auf der Übersicht
-    /// ankommt (ledger-s1weh): dort bleibt man auf der Seite. Der Rahmen setzt es mit der Antwort
-    /// (`State.captureAnsweredOn`), es hängt nicht an der Seite, auf der das Formular geöffnet wurde.
-    ShowsCreatedEntry: bool
+    /// Wo das Formular gerade steht. Der Rahmen kennt die Seite und setzt es vor jeder Nachricht
+    /// (`State.captureShownAt`), es hängt nicht an der Seite, auf der das Formular geöffnet wurde (ledger-s1weh).
+    Place: CapturePlace
     /// Das Konto des Kassenbuch-Filters beim Öffnen (ledger-ea70s): auf der Übersicht und bei „Alle im Budget“ keines,
     /// dann gilt das Quick-Add-Konto.
     FilterAccount: Guid option
@@ -109,7 +118,7 @@ let opening : CaptureState = {
     AmountError = None
     AccountError = None
     ServerErrors = []
-    ShowsCreatedEntry = true
+    Place = InLedger
     FilterAccount = None
 }
 

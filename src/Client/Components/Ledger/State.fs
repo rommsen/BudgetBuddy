@@ -1879,6 +1879,14 @@ let detailCloseStep (model: Model) (entry: LedgerEntryView) : Msg =
 let private captureStarted (model: Model) : bool =
     model.Capture |> Option.exists Capture.inputStarted
 
+/// Zeigt die aktuelle Seite das Formular „Neue Buchung“? Der Tab „Positionen“ im Kassenbuch hat keinen Platz dafür.
+let private captureVisible (model: Model) : bool =
+    match model.Capture |> Option.map (fun c -> c.Place) with
+    | Some Capture.InLedger -> not (positionsOpen model)
+    | Some Capture.OnOverview -> true
+    | Some Capture.OffPage
+    | None -> false
+
 /// Fragt BB vor dem Öffnen eines Details „Angefangene Buchung verwerfen?“ (ledger-p2pgd)? Während „Buchung anlegen“
 /// läuft, nicht: das Formular bleibt dann ohnehin stehen, bis die Antwort da ist.
 let private asksBeforeDetail (model: Model) : bool =
@@ -4447,7 +4455,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
 
     | CaptureSubmitted (Ok created) ->
         // Am PC zeigt das Panel danach die neue Buchung (Styleguide §7.6).
-        let showsEntry = model.Capture |> Option.forall (fun c -> c.ShowsCreatedEntry)
+        let showsEntry = model.Capture |> Option.forall (fun c -> c.Place = Capture.InLedger)
         let amount = model.Capture |> Option.bind (fun c -> Capture.signedAmount c.Form)
         let openDetail =
             if showsEntry && model.DetailForm = DetailPanel then Cmd.ofMsg (OpenRouteEntry created.EntryId) else Cmd.none
@@ -4465,7 +4473,11 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
 
     | CaptureSubmitted (Error message) ->
         match model.Capture with
-        | Some capture -> { model with Capture = Some { capture with Saving = false; ServerErrors = [ message ] } }, Cmd.none, NoOp
+        | Some capture ->
+            { model with Capture = Some { capture with Saving = false; ServerErrors = [ message ] } },
+            Cmd.none,
+            // Der Fehler steht im Formular; ist es nicht zu sehen, meldet ihn auch die Leiste (ledger-p2pgd).
+            (if captureVisible model then NoOp else PostFeedback (failedFeedback "Nicht angelegt" message))
         | None -> model, Cmd.none, PostFeedback (failedFeedback "Nicht angelegt" message)
 
     | StartDiscardCaptured entryId ->
@@ -5948,11 +5960,12 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 | ListKeys.ClearSelection -> updateCore ClearSelection model
                 | _ -> model, Cmd.none, NoOp
 
-/// Die Antwort auf „Buchung anlegen“ kommt auf dieser Seite an (ledger-s1weh): Nur im Kassenbuch zeigt das Panel danach
-/// die neue Buchung, auf der Übersicht bleibt die Seite stehen. Der Rahmen kennt die Seite und setzt es vor der Antwort,
-/// gleich wo das Formular geöffnet wurde.
-let captureAnsweredOn (onLedgerPage: bool) (model: Model) : Model =
-    { model with Capture = model.Capture |> Option.map (fun c -> { c with ShowsCreatedEntry = onLedgerPage }) }
+/// Wo „Neue Buchung“ bei dieser Nachricht steht (ledger-s1weh, ledger-p2pgd). Davon hängt ab, ob nach dem Anlegen die
+/// neue Buchung und nach dem Schließen die gewählte ins Panel kommt und wo ein Fehler des Servers steht.
+let captureShownAt (place: Capture.CapturePlace) (model: Model) : Model =
+    match model.Capture with
+    | Some capture when capture.Place <> place -> { model with Capture = Some { capture with Place = place } }
+    | _ -> model
 
 /// Eine beginnende Auswahl (von leer auf nicht leer) schließt ein offenes Panel oder Sheet
 /// (ADR 0053 Punkt 4, ledger-w4vte). Der Vergleich von Zustand vor und nach dem Schritt
@@ -6000,9 +6013,15 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     // geändert hat, sonst könnte Esc das Detail einer gewählten Buchung nie schließen. Mit Sheet bleibt ADR 0053
     // Punkt 2: eine beginnende Auswahl schließt das Detail.
     // Mit angefangener „Neue Buchung“ bleibt das Formular stehen, Ankreuzen ist kein Wunsch nach dem Detail
-    // (ledger-p2pgd); schließt es danach, kommt das Detail der einen gewählten Buchung.
+    // (ledger-p2pgd); schließt Roman es danach im Kassenbuch (✕, „Abbrechen“, Esc), kommt das Detail der einen gewählten
+    // Buchung. Nicht nach dem Anlegen, da kommt die neue Buchung, und nicht beim Schließen auf der Übersicht.
     let captureClosed =
-        model.Capture.IsSome && model'.Capture.IsNone && model'.DetailFor.IsNone && model'.Review.IsNone
+        match msg with
+        | CloseCapture
+        | EscapePressed
+        | EscapePressedInField ->
+            model.Capture |> Option.exists (fun c -> c.Place = Capture.InLedger) && model'.Capture.IsNone
+        | _ -> false
     let model', cmd =
         if model'.DetailForm = DetailPanel && not model'.SelectionMode then
             if model'.Selection = model.Selection && not captureClosed then model', cmd
