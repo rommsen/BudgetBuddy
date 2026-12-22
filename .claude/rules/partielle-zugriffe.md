@@ -39,7 +39,7 @@ fachlich vertretbaren Ergebnis.
 Der Zugriff ist strukturell sicher, weil der Guard im selben Ausdruck steht oder die Herkunft den Wert garantiert:
 
 - Direkt nach `List.groupBy` auf die Elemente einer Gruppe (jede Gruppe ist nicht leer), etwa `List.head` oder
-  `List.maxBy` im `List.map` über die Gruppen (`monthlyActivity` in `src/Server/Ledger/QueryHandlers.fs`,
+  `List.maxBy` im `List.map` über die Gruppen (`sumByMonth` in `src/Server/Ledger/QueryHandlers.fs`,
   `src/Server/OrderIdMatcher.fs`).
 - Nach einem `| [] ->`-Zweig desselben `match`.
 - Hinter einem Guard im selben Ausdruck: `if List.isEmpty xs then … else List.head xs` (`findNextSelectable` in

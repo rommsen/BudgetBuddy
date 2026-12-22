@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 15:30 -- Task verified and completed: ledger-agmkp - "Budget lädt schneller: Monatsaktivität je Kategorie in einem Durchgang statt je Kategorie über alle Buchungen"
+
+**Type:** Work / Task completion
+**Task:** ledger-agmkp - "Budget lädt schneller: Monatsaktivität je Kategorie in einem Durchgang statt je Kategorie über alle Buchungen"
+**Summary:** Budget lädt schneller: Monatsaktivität aller Kategorien in einem Durchgang über die Buchungen
+**Duration:** 12m
+**Verification:** PASS (iteration 1)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 3
+**Tests added:** 3
+**ADRs written:** none
+
+---
+
 ## 2026-12-22 15:17 -- Batch started: [ledger-agmkp]
 
 **Type:** Work / Batch start

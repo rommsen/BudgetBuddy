@@ -93,6 +93,88 @@ let shareTests =
             Expect.isNone (categoryShare category.CategoryId (entry { base' with Splits = splits })) "nichts"
     ]
 
+/// Die Aktivität aller Kategorien in einem Durchgang (ledger-agmkp) gegen `monthlyActivity` je Kategorie, dazu die
+/// erwarteten Beträge als feste Werte.
+[<Tests>]
+let activityByCategoryTests =
+    let household = freshCategory ()
+    let leisure = freshCategory ()
+    let salary = freshCategory ()
+    let withoutEntry = freshCategory ()
+    let notRequested = freshCategory ()
+    let guid (c: CategoryRef) = let (YnabCategoryId id) = c.CategoryId in id
+    let entry (date: DateTime) (amount: decimal) (change: EntryObservedInYnabPayload -> EntryObservedInYnabPayload) : Entry =
+        Ledger.Domain.apply None
+            { EntryId = newEntryId ()
+              OccurredAt = at
+              Actor = YnabMirror
+              Body = EntryObservedInYnab (change (observed (freshAccount ()) date amount)) }
+    let whole category (payload: EntryObservedInYnabPayload) = { payload with Category = Some category }
+    let split lines (payload: EntryObservedInYnabPayload) = { payload with Splits = lines }
+    let inDollar (payload: EntryObservedInYnabPayload) =
+        { payload with Amount = { payload.Amount with Currency = "USD" } }
+    let transferLine (amount: decimal) : TransactionSplit =
+        { Target = ToTransfer (freshAccount (), "Sparkonto"); Amount = eur amount; Memo = None }
+    let uncategorizedLine (amount: decimal) : TransactionSplit =
+        { Target = Uncategorized; Amount = eur amount; Memo = None }
+    let entries =
+        [ // Der jüngste Monat zuerst: die Folge der Monate kommt nicht aus der Folge der Buchungen.
+          entry (utc 2026 11 3) -12.34m (whole household)
+          entry (utc 2026 10 1) -50m (whole household)
+          entry (utc 2026 10 31) 20m (whole household) // Erstattung
+          // Zwei Zeilen derselben Kategorie, dazu Übertrags-Zeile, Zeile ohne Kategorie und eine nicht angefragte.
+          entry (utc 2026 10 7) -100m
+              (split
+                  [ splitLine household -10m
+                    splitLine leisure -20m
+                    splitLine household -5m
+                    transferLine -40m
+                    uncategorizedLine -15m
+                    splitLine notRequested -10m ])
+          // Bei einem Split zählen nur die Zeilen, nicht die Kategorie der Buchung.
+          entry (utc 2026 10 8) -7m (whole salary >> split [ splitLine leisure -7m ])
+          // Die Währung eines Monats kommt aus seiner ersten Buchung.
+          entry (utc 2026 9 2) 30m (whole salary >> inDollar)
+          entry (utc 2026 9 1) 5m (whole salary)
+          entry (utc 2026 10 2) 1m (whole salary)
+          // Ein Monat, der sich zu 0 aufhebt, steht mit 0 da.
+          entry (utc 2025 12 1) -8m (whole leisure)
+          entry (utc 2025 12 2) 8m (whole leisure)
+          entry (utc 2026 10 9) -3m (whole notRequested)
+          entry (utc 2026 10 10) -500m id ]
+
+    testList "Aktivität je Monat für mehrere Kategorien" [
+        testCase "Jede angefragte Kategorie hat dieselben Monatssummen wie allein gelesen" <| fun () ->
+            let requested = [ household; leisure; salary; withoutEntry ]
+            let expected =
+                requested
+                |> List.map (fun c -> guid c, Ledger.QueryHandlers.monthlyActivity c.CategoryId entries)
+                |> List.filter (fun (_, sums) -> not (List.isEmpty sums))
+                |> Map.ofList
+            Expect.equal
+                (Ledger.QueryHandlers.monthlyActivityByCategory (requested |> List.map guid) entries)
+                expected
+                "wie monthlyActivity je Kategorie"
+
+        testCase "Anteile, Erstattung und Währung stimmen, Kategorien ohne Buchung und nicht angefragte fehlen" <| fun () ->
+            let dollar (amount: decimal) = { Amount = amount; Currency = "USD" }
+            Expect.equal
+                (Ledger.QueryHandlers.monthlyActivityByCategory
+                    (List.map guid [ household; leisure; salary; withoutEntry ])
+                    entries)
+                (Map.ofList
+                    [ guid household, [ DateTime(2026, 10, 1), eur -45m; DateTime(2026, 11, 1), eur -12.34m ]
+                      guid leisure, [ DateTime(2025, 12, 1), eur 0m; DateTime(2026, 10, 1), eur -27m ]
+                      guid salary, [ DateTime(2026, 9, 1), dollar 35m; DateTime(2026, 10, 1), eur 1m ] ])
+                "nur die angefragten Kategorien mit Anteil, Monate aufsteigend"
+
+        testCase "Eine doppelt angefragte Kategorie zählt einmal" <| fun () ->
+            Expect.equal
+                (Ledger.QueryHandlers.monthlyActivityByCategory [ guid leisure; guid leisure ] entries)
+                (Map.ofList [ guid leisure, [ DateTime(2025, 12, 1), eur 0m; DateTime(2026, 10, 1), eur -27m ] ])
+                "keine doppelten Beträge"
+    ]
+
 [<Tests>]
 let queryTests =
     let testCase name body =

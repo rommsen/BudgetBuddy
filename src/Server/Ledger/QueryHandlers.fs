@@ -1186,17 +1186,40 @@ let private monthlyShare (categoryId: YnabCategoryId) (entry: Entry) : (DateTime
             | SplitShare amount -> amount
         DateTime(entry.Date.Year, entry.Date.Month, 1), amount)
 
-/// Die Netto-Aktivität einer Kategorie je Monat aus den Buchungen (budgeting-dyn8g): Summe der
-/// Anteile wie im Kategorie-Detail, Erstattungen mindern. Nur Monate mit einem Anteil stehen drin,
-/// Schlüssel ist der Monatserste.
-let monthlyActivity (categoryId: YnabCategoryId) (entries: Entry list) : (DateTime * Money) list =
-    entries
-    |> List.choose (monthlyShare categoryId)
+/// Die Summe der Anteile je Monatserstem, aufsteigend. Die Währung eines Monats kommt aus seinem ersten Anteil.
+let private sumByMonth (shares: (DateTime * Money) list) : (DateTime * Money) list =
+    shares
     |> List.groupBy fst
     |> List.map (fun (month, shares) ->
         let amounts = shares |> List.map snd
         month, { (List.head amounts) with Amount = amounts |> List.sumBy (fun a -> a.Amount) })
     |> List.sortBy fst
+
+/// Die Netto-Aktivität einer Kategorie je Monat aus den Buchungen (budgeting-dyn8g): Summe der
+/// Anteile wie im Kategorie-Detail, Erstattungen mindern. Nur Monate mit einem Anteil stehen drin,
+/// Schlüssel ist der Monatserste.
+let monthlyActivity (categoryId: YnabCategoryId) (entries: Entry list) : (DateTime * Money) list =
+    entries |> List.choose (monthlyShare categoryId) |> sumByMonth
+
+/// Die Kategorien, an denen eine Buchung einen Anteil haben kann, jede einmal: bei einem Split die seiner Zeilen, sonst
+/// die der Buchung. Wie groß der Anteil ist, sagt allein `categoryShare`.
+let private shareCategoryIds (entry: Entry) : Guid list =
+    match entry.Splits with
+    | [] -> entry.Category |> Option.map (fun c -> let (YnabCategoryId id) = c.CategoryId in id) |> Option.toList
+    | _ -> splitCategoryIds entry
+
+/// `monthlyActivity` für mehrere Kategorien in einem Durchgang über die Buchungen (ledger-agmkp): je Buchung nur die
+/// Anteile ihrer eigenen Kategorien, unabhängig von der Zahl der angefragten. Eine Kategorie ohne Anteil fehlt in der Map.
+let monthlyActivityByCategory (categoryIds: Guid list) (entries: Entry list) : Map<Guid, (DateTime * Money) list> =
+    let requested = Set.ofList categoryIds
+    entries
+    |> List.collect (fun entry ->
+        shareCategoryIds entry
+        |> List.filter (fun id -> Set.contains id requested)
+        |> List.choose (fun id -> monthlyShare (YnabCategoryId id) entry |> Option.map (fun share -> id, share)))
+    |> List.groupBy fst
+    |> List.map (fun (id, shares) -> id, shares |> List.map snd |> sumByMonth)
+    |> Map.ofList
 
 /// Die Netto-Aktivität einer Kategorie in den Monaten ab `firstDays` (aufsteigend), in einer Abfrage
 /// vom ersten bis zum letzten Tag des letzten Monats. Gelöschte Buchungen fehlen schon beim Laden, Buchungen auf einem
@@ -1216,7 +1239,7 @@ let getCategoryMonthlyActivity (categoryId: YnabCategoryId) (firstDays: DateTime
 
 /// Die Netto-Aktivität mehrerer Kategorien in den Monaten ab `firstDays` (aufsteigend), in einer Abfrage für
 /// alle (budgeting-p2zr6, Targets prüfen). Je Kategorie wie `monthlyActivity`, also mit Split-Anteil und ohne
-/// Überträge. Eine Kategorie ohne Buchung fehlt in der Map. Buchungen auf einem Konto außerhalb des Budgets (Budget-Achse,
+/// Überträge, gerechnet in einem Durchgang (`monthlyActivityByCategory`). Eine Kategorie ohne Buchung fehlt in der Map. Buchungen auf einem Konto außerhalb des Budgets (Budget-Achse,
 /// ADR 0117 Punkt 1) und Überträge von außerhalb ins Budget (Punkt 8, sie zählen nach Zu verteilen) zählen nicht
 /// (`budgetCategoryEntries`); ein Konto ohne Zeile in `ledger_accounts` zählt wie eines im Budget.
 let getMonthlyActivityByCategory (categoryIds: Guid list) (firstDays: DateTime list) : Async<Map<Guid, (DateTime * Money) list>> =
@@ -1230,14 +1253,7 @@ let getMonthlyActivityByCategory (categoryIds: Guid list) (firstDays: DateTime l
             let lastDay = DateTime(last.Year, last.Month, DateTime.DaysInMonth(last.Year, last.Month))
             let! loaded = Ledger.Persistence.loadCategoriesEntries categoryIds first lastDay
             let! _, entries = loadBudgetCategoryEntries loaded
-            return
-                categoryIds
-                |> List.distinct
-                |> List.choose (fun id ->
-                    match monthlyActivity (YnabCategoryId id) entries with
-                    | [] -> None
-                    | sums -> Some (id, sums))
-                |> Map.ofList
+            return monthlyActivityByCategory categoryIds entries
     }
 
 /// Die Anteile einer Kategorie je Payee und Monat (budgeting-t5ke3, Einnahmen im Report „Einnahmen und Ausgaben“): je
