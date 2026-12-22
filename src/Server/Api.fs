@@ -805,6 +805,33 @@ let syncApi : SyncApi = {
 // Ledger API (Kassenbuch)
 // ============================================
 
+/// Führt einen Befehl auf Übertrag oder Aufteilung aus und gibt mit der Antwort die Buchung und alle anderen Seiten von
+/// davor und danach mit ihrem neuen Stand zurück (`ChangedEntries`, ledger-etfe2). Scheitert das Lesen nach dem Schreiben,
+/// bleibt die Antwort ein Erfolg ohne sie: die Änderung steht, der Client lädt ohnehin nach.
+let private withChangedEntries
+    (entryGuid: Guid)
+    (command: unit -> Async<Result<CategoryChangeOutcome, string>>)
+    : Async<Result<CategoryChangeOutcome, string>> =
+    async {
+        let entryId = Ledger.Events.EntryId entryGuid
+        let! before = Ledger.QueryHandlers.otherSidesOf entryId
+        match! command () with
+        | Ok outcome when outcome.Change = CategoryChanged ->
+            try
+                let! after = Ledger.QueryHandlers.otherSidesOf entryId
+                match List.distinct (before @ after) with
+                // Weder davor noch danach eine andere Seite (Kategorie einer einfachen Buchung, Aufteilung ohne
+                // Übertragszeile): der Client liest die Buchung selbst neu.
+                | [] -> return Ok outcome
+                | others ->
+                    let! views = Ledger.QueryHandlers.getLedgerEntriesByIds (entryId :: others)
+                    return Ok { outcome with ChangedEntries = Some views }
+            with ex ->
+                eprintfn "Buchung nach dem Ändern nicht gelesen: %s" ex.Message
+                return Ok outcome
+        | result -> return result
+    }
+
 let ledgerApi : LedgerApi = {
     // Die Sichten der Kassenbuch-Seite (ledger-q5w9c). Sie lesen die Zustandstabellen;
     // nur die Historie einer einzelnen Buchung greift auf das Ereignis-Log zu.
@@ -859,7 +886,7 @@ let ledgerApi : LedgerApi = {
 
     // Kategorie ändern (ledger-k2rbn, ADR 0055), bei einem Übertrag der Weg zurück, unter der Schreib-Sperre.
     setEntryCategory = fun entryId target ->
-        Ledger.QueryHandlers.withChangedEntries entryId (fun () ->
+        withChangedEntries entryId (fun () ->
             Ledger.CommandHandlers.setEntryCategory DateTime.UtcNow (Ledger.Events.EntryId entryId) target)
 
     // Buchung zum Übertrag machen oder das Ziel wechseln (ledger-qvjvs), unter der Schreib-Sperre.
@@ -868,13 +895,13 @@ let ledgerApi : LedgerApi = {
         | Error errors -> return Error (String.concat " " errors)
         | Ok () ->
             return!
-                Ledger.QueryHandlers.withChangedEntries entryId (fun () ->
+                withChangedEntries entryId (fun () ->
                     Ledger.CommandHandlers.setEntryTransfer DateTime.UtcNow (Ledger.Events.EntryId entryId) target)
     }
 
     // Split setzen oder aufheben (ledger-kxme4, ADR 0058).
     setEntrySplits = fun entryId lines ->
-        Ledger.QueryHandlers.withChangedEntries entryId (fun () ->
+        withChangedEntries entryId (fun () ->
             Ledger.CommandHandlers.setEntrySplits DateTime.UtcNow (Ledger.Events.EntryId entryId) lines)
 
     // Die Kontenwahl aus `ledger_accounts`, ohne YNAB-Aufruf (ledger-a7k4t, ADR 0111 Punkt 11).
@@ -970,7 +997,7 @@ let ledgerApi : LedgerApi = {
         | Error errors -> return Error (String.concat " " errors)
         | Ok amount ->
             return!
-                Ledger.QueryHandlers.withChangedEntries entryId (fun () ->
+                withChangedEntries entryId (fun () ->
                     Ledger.CommandHandlers.setEntrySplitsWithAmount
                         DateTime.UtcNow
                         (Ledger.Events.EntryId entryId)

@@ -650,11 +650,9 @@ let getLedgerAccounts () : Async<LedgerAccountsView> =
 let loadTransferPartners (entries: Entry list) : Async<Map<EntryId, Entry>> =
     entries |> List.choose (fun e -> e.TransferEntryId) |> Ledger.Persistence.loadEntries
 
-/// Genannte Buchungen als Sichten, in ihrer Reihenfolge; unbekannte fehlen.
-let private entryViewsOf (entryIds: EntryId list) : Async<LedgerEntryView list> =
+/// Geladene Buchungen als Sichten, in ihrer Reihenfolge. Jeder Leser baut seine Sichten hier.
+let private entryViewsOf (entries: Entry list) : Async<LedgerEntryView list> =
     async {
-        let! loaded = Ledger.Persistence.loadEntries entryIds
-        let entries = entryIds |> List.choose (fun id -> Map.tryFind id loaded)
         let! origins = Ledger.Persistence.loadEntryOrigins ()
         let! categoryGroups = Ledger.Persistence.loadCategoryGroups ()
         let! categoryNames = Ledger.Persistence.loadCategoryNames ()
@@ -673,16 +671,23 @@ let private entryViewsOf (entryIds: EntryId list) : Async<LedgerEntryView list> 
                 |> ReadModel.withReplacedCounterpart takeovers)
     }
 
+/// Genannte Buchungen als Sichten, in ihrer Reihenfolge; unbekannte fehlen.
+let getLedgerEntriesByIds (entryIds: EntryId list) : Async<LedgerEntryView list> =
+    async {
+        let! loaded = Ledger.Persistence.loadEntries entryIds
+        return! entryIds |> List.choose (fun id -> Map.tryFind id loaded) |> entryViewsOf
+    }
+
 /// Eine einzelne Buchung als Sicht (ledger-pafkp): der Client lädt damit eine Buchung neu (nach einer
 /// Änderung, beim Sprung aus dem Budget, für die Karte im Durchgehen). `None` für eine unbekannte Buchung.
 let getLedgerEntry (entryGuid: Guid) : Async<LedgerEntryView option> =
     async {
-        let! views = entryViewsOf [ EntryId entryGuid ]
+        let! views = getLedgerEntriesByIds [ EntryId entryGuid ]
         return List.tryHead views
     }
 
 /// Die anderen Seiten einer Buchung: die eines ganzen Übertrags und die Gegenbuchungen der Übertragszeilen.
-let private otherSidesOf (entryId: EntryId) : Async<EntryId list> =
+let otherSidesOf (entryId: EntryId) : Async<EntryId list> =
     async {
         let! entry = Ledger.Persistence.loadEntry entryId
         return
@@ -691,54 +696,13 @@ let private otherSidesOf (entryId: EntryId) : Async<EntryId list> =
             |> Option.defaultValue []
     }
 
-/// Führt einen Befehl auf Übertrag oder Aufteilung aus und gibt mit der Antwort die Buchung und alle anderen Seiten von
-/// davor und danach mit ihrem neuen Stand zurück (`ChangedEntries`, ledger-etfe2). Scheitert das Lesen nach dem Schreiben,
-/// bleibt die Antwort ein Erfolg ohne sie: die Änderung steht, der Client lädt ohnehin nach.
-let withChangedEntries
-    (entryGuid: Guid)
-    (command: unit -> Async<Result<CategoryChangeOutcome, string>>)
-    : Async<Result<CategoryChangeOutcome, string>> =
-    async {
-        let entryId = EntryId entryGuid
-        let! before = otherSidesOf entryId
-        match! command () with
-        // Eine reine Kategorieänderung bewegt keine andere Seite, dort liest der Client die Buchung selbst neu.
-        | Ok outcome when outcome.Change = CategoryChanged ->
-            try
-                let! after = otherSidesOf entryId
-                match List.distinct (before @ after) with
-                | [] -> return Ok outcome
-                | others ->
-                    let! views = entryViewsOf (entryId :: others)
-                    return Ok { outcome with ChangedEntries = Some views }
-            with ex ->
-                eprintfn "Buchung nach dem Ändern nicht gelesen: %s" ex.Message
-                return Ok outcome
-        | result -> return result
-    }
-
 /// Die Warteschlange des Durchgehens (ledger-v6s7c): alle zu prüfenden, nicht gelöschten Buchungen
 /// über alle Konten, jede Herkunft, in der Folge von `reviewQueueOrder`.
 let getReviewQueue () : Async<LedgerEntryView list> =
     async {
         let! entries = Ledger.Persistence.loadNeedsReviewEntries ()
-        let! origins = Ledger.Persistence.loadEntryOrigins ()
-        let! categoryGroups = Ledger.Persistence.loadCategoryGroups ()
-        let! categoryNames = Ledger.Persistence.loadCategoryNames ()
-        let! orderIdCategorized = Ledger.Persistence.loadOrderIdCategorizedEntries (entries |> List.map (fun e -> e.Id))
-        let! partners = loadTransferPartners entries
-        let! takeovers = Ledger.Persistence.loadOpenCounterpartTakeovers ()
-        return
-            entries
-            |> List.map (fun entry ->
-                let (EntryId id) = entry.Id
-                let origin =
-                    origins |> Map.tryFind id |> Option.map ReadModel.originOf |> Option.defaultValue MirroredFromYnab
-                ReadModel.toEntryView categoryNames categoryGroups origin entry
-                |> ReadModel.withOrderIdCategory orderIdCategorized
-                |> ReadModel.withAmountLock partners entry
-                |> ReadModel.withReplacedCounterpart takeovers)
-            |> reviewQueueOrder
+        let! views = entryViewsOf entries
+        return reviewQueueOrder views
     }
 
 /// Die Zeilen des Kategorie-Details aus den Buchungen: der Anteil dieser Kategorie je Buchung, in der
@@ -868,24 +832,7 @@ let getLedgerEntriesPage (query: LedgerEntryPageQuery) : Async<LedgerEntryPage> 
         let! needsReviewCount = Ledger.Persistence.countNeedsReviewEntries accountId
         let! askLenaCount = Ledger.Persistence.countAskLenaEntries filter.Scope accountId
         let! withoutCategoryCount = Ledger.Persistence.countWithoutCategoryEntries accountId
-        let! origins = Ledger.Persistence.loadEntryOrigins ()
-        let! categoryGroups = Ledger.Persistence.loadCategoryGroups ()
-        let! categoryNames = Ledger.Persistence.loadCategoryNames ()
-
-        let! orderIdCategorized = Ledger.Persistence.loadOrderIdCategorizedEntries (pageEntries |> List.map (fun e -> e.Id))
-        let! partners = loadTransferPartners pageEntries
-        let! takeovers = Ledger.Persistence.loadOpenCounterpartTakeovers ()
-
-        let views =
-            pageEntries
-            |> List.map (fun entry ->
-                let (EntryId id) = entry.Id
-                let origin =
-                    origins |> Map.tryFind id |> Option.map ReadModel.originOf |> Option.defaultValue MirroredFromYnab
-                ReadModel.toEntryView categoryNames categoryGroups origin entry
-                |> ReadModel.withOrderIdCategory orderIdCategorized
-                |> ReadModel.withAmountLock partners entry
-                |> ReadModel.withReplacedCounterpart takeovers)
+        let! views = entryViewsOf pageEntries
 
         return {
             Entries = views
