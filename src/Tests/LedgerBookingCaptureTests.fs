@@ -390,6 +390,22 @@ let commandTests =
                 Expect.equal (countOn accounts.Bar) 1 "eine Buchung"
                 Expect.equal (countOn accounts.Tagesgeld) entriesOnTarget "Gegenbuchungen"
 
+        // Bug ledger-h5d5q: auch eine weggenommene Buchung belegt ihre Id, ein verspätetes Absenden bucht nicht neu.
+        testCase "API-Adapter: nach dem Verwerfen oder Löschen bucht derselbe Aufruf nicht noch einmal" <| fun () ->
+            setup ()
+            for name, remove in
+                [ "verworfen", Server.Api.discardCapturedBookingWith now
+                  "gelöscht", Server.Api.deleteEntryWith now ] do
+                let accounts = freshAccounts ()
+                let id = Guid.NewGuid()
+                let req = { request accounts.Bar with EntryId = Some id; Target = None }
+                let submit () = Server.Api.addLedgerBookingWith (emptyPorts (newEntryId ())) today now req |> Async.RunSynchronously
+                Expect.isOk (submit ()) $"{name}: gebucht"
+                Expect.equal (remove id |> Async.RunSynchronously) (Ok ()) name
+                let events = eventsOf (EntryId id)
+                Expect.equal (submit ()) (Error "Diese Buchung steht schon im Kassenbuch.") $"{name}: abgelehnt"
+                Expect.equal (eventsOf (EntryId id)) events $"{name}: kein weiteres Ereignis"
+
         testCase "API-Adapter: zwei gleichzeitige Aufrufe mit derselben Id buchen einmal" <| fun () ->
             setup ()
             let accounts = freshAccounts ()

@@ -377,6 +377,28 @@ let ledgerDomainTests =
                 (fun () -> apply (Some before) (eventOn entryId UserInBb wrongSum) |> ignore)
                 "mkSplits: die Summe der neuen Splits muss dem Buchungsbetrag entsprechen"
 
+        // ledger-p507t: gespeicherte Ereignisse dürfen höchstens 1 Cent abweichen (der Fall mit 1 Cent steht in
+        // LedgerSplitWriteTests).
+        testCase "Recategorized: Splits mit 2 Cent Abweichung werden abgelehnt" <| fun () ->
+            let entryId = newEntryId ()
+            let before = apply None (observedEvent entryId (observedPayload "ynab-14d" None))
+            let lineOf amount : TransactionSplit =
+                { Target = ToCategory (YnabCategoryId (Guid.NewGuid()), "Posten"); Amount = eur amount; Memo = None }
+            for second in [ -2.48m; -2.52m ] do
+                let twoCentsOff =
+                    EntryRecategorized {
+                        OldCategory = before.Category
+                        NewCategory = None
+                        OldSplits = []
+                        NewSplits = [ lineOf -40.00m; lineOf second ]
+                        OldPayee = before.Payee
+                        NewPayee = before.Payee
+                        SplitTransferCounterparts = None
+                    }
+                Expect.throws
+                    (fun () -> apply (Some before) (eventOn entryId UserInBb twoCentsOff) |> ignore)
+                    $"zweite Zeile {second}: 2 Cent neben dem Betrag"
+
         testCase "Recategorized: eine einzelne Split-Zeile wird abgelehnt (mkSplits: mindestens zwei Zeilen)" <| fun () ->
             let entryId = newEntryId ()
             let before = apply None (observedEvent entryId (observedPayload "ynab-14c" None))

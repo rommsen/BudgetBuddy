@@ -1091,6 +1091,27 @@ const budgetHeadRow = (page, { width } = {}) =>
 /// Je Seite das Tor der Sicht „Übertragsziele“ im Zustand `kassenbuch-erfassen-feldfehler` (ledger-fb961).
 const budgetAccountsGate = new WeakMap();
 
+/// Bug ledger-h5d5q: „Neue Buchung“ buchte mit ungültigem Datum am letzten gültigen Tag. Das Absenden mit „31.02.2026“
+/// setzt den Fokus ins Datumsfeld, das Feld ist rot und trägt den Hinweis. Danach gilt wieder „Heute“, der Zustand geht
+/// mit dem Betragsfehler weiter. `form`: Sheet oder Panel, `press`: Tipp oder Klick.
+async function expectCaptureDateError(form, press) {
+  const date = form.locator("#capture-date-input");
+  await form.locator('[data-testid="capture-amount"] input').fill("12,50");
+  await date.fill("31.02.2026");
+  await date.evaluate((el) => el.blur());
+  await press(form.getByRole("button", { name: "Buchung anlegen", exact: true }));
+  await orFail(
+    form.locator('#capture-date-input:focus[aria-invalid="true"]').waitFor({ timeout: 5000 }),
+    "Datumsfeld in Neue Buchung hat nach „31.02.2026“ und Absenden keinen Fokus oder kein aria-invalid"
+  );
+  await orFail(
+    form.locator('[data-testid="capture-date"]').getByText("Datum als TT.MM.JJJJ").waitFor({ timeout: 5000 }),
+    "Unter dem Datumsfeld in Neue Buchung fehlt „Datum als TT.MM.JJJJ“"
+  );
+  await press(form.getByTestId("capture-date-today"));
+  await form.locator('#capture-date-input:not([aria-invalid="true"])').waitFor();
+}
+
 export const STATES = [
   // Bug F3 (budgeting-kjsht), Bug D3, budgeting-c6vn4: Zeilen mit Target am Handy, sticky Kopf, Breiten.
   // budgeting-baw01 (bis infrastructure-s4w7k eigener Zustand `budget-monatserster-minus`), budgeting-xq9zb: Zu verteilen
@@ -2073,6 +2094,7 @@ export const STATES = [
         if ((await page.evaluate(() => window.__captureAmountBlurs)) > 0)
           throw new Error(`Betragsfeld in Neue Buchung verlor bei ${direction} den Fokus`);
       }
+      await expectCaptureDateError(page.locator(".bottom-sheet.active").first(), (el) => el.tap());
       await field.fill("");
       await field.evaluate((el) => el.blur());
       await submit.tap();
@@ -2132,6 +2154,7 @@ export const STATES = [
       const panel = page.locator('[data-testid="ledger-detail-panel"]');
       await panel.locator('[data-testid="capture-recent"]').waitFor();
       const field = panel.locator('[data-testid="capture-amount"] input');
+      await expectCaptureDateError(panel, (el) => el.click());
       await field.fill("");
       await panel.getByRole("button", { name: "Buchung anlegen", exact: true }).click();
       await panel.locator('[data-testid="capture-amount-error"]').waitFor();

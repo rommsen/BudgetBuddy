@@ -354,33 +354,6 @@ let splitCommandTests =
             let reconciledId = seed { observedPayload (freshYnabId ()) (Some (freshImportId ())) with Cleared = Reconciled }
             expectRejected reconciledId twoLines "abgeglichene Buchung"
 
-        // ledger-jebte: eine ING-Buchung trägt den BB-eigenen Schlüssel `ING:` (ADR 0102 Punkt 4). Mit dem festen
-        // Präfix `BB:` galt er als fremd, Ändern und Aufheben einer aufgeteilten ING-Buchung waren gesperrt.
-        testCase "Ändern einer aufgeteilten ING-Buchung ist nicht gesperrt" <| fun () ->
-            let key = "ING:" + Guid.NewGuid().ToString("N").Substring(0, 28)
-            let ynabId = freshYnabId ()
-            let entryId = newEntryId ()
-            appendAndApply [
-                eventOn entryId IngImport (
-                    EntryImportedFromIng {
-                        AccountId = accountId
-                        ImportId = key
-                        Date = DateTime(2026, 10, 1, 0, 0, 0, DateTimeKind.Utc)
-                        Amount = eur -12.00m
-                        Payee = Some "Rewe"
-                        Memo = Some "Wocheneinkauf"
-                        Cleared = Uncleared
-                        Approved = false
-                    })
-                eventOn entryId IngImport (EntryLinkedToYnab { YnabTransactionId = ynabId })
-            ]
-            |> Async.RunSynchronously
-            setSplits entryId twoLines |> unwrap |> ignore
-            let newLines = [ line catA -4.00m; line catC -8.00m ]
-            let outcome = setSplits entryId newLines |> unwrap
-            Expect.equal outcome.Change CategoryChanged "geändert, nicht gesperrt"
-            Expect.equal (entryOf entryId).Splits newLines "Zustand"
-
         testCase "eine Split-Buchung ohne import_id lässt sich ändern" <| fun () ->
             let ynabId = freshYnabId ()
             let entryId = seed { observedPayload ynabId None with Splits = twoLines }
@@ -582,17 +555,23 @@ let splitWithoutYnabTests =
             expectRejectedWithoutTarget reconciled twoLines "Abgeglichene Buchungen lassen sich nicht aufteilen" "abgeglichen"
 
         // Bug ledger-p507t: eine Aufteilung mit einer import_id aus YNAB war gesperrt, obwohl BB seit ADR 0119 nicht mehr
-        // nach YNAB schreibt. Rückgängig nach dem Aufteilen ist derselbe Befehl mit einer Zeile.
-        testCase "eine Buchung mit import_id aus YNAB lässt sich aufteilen, ändern und aufheben" <| fun () ->
-            let foreignImportId () = Some $"YNAB:-12000:2026-10-01:{Guid.NewGuid():N}"
-            let split = seed { observedPayload (freshYnabId ()) (foreignImportId ()) with Splits = twoLines }
-            expectWrittenOnlyInBb split [ line catA -4.00m; line catC -8.00m ] "ändern"
-            expectWrittenOnlyInBb split [ line catB -12.00m ] "aufheben"
-            Expect.equal (entryOf split).Category (Some catB) "Kategorie nach dem Aufheben"
-            let plain = seed (observedPayload (freshYnabId ()) (foreignImportId ()))
-            expectWrittenOnlyInBb plain twoLines "aufteilen"
-            expectWrittenOnlyInBb plain [ { Target = Uncategorized; Amount = eur -12.00m; Memo = None } ] "Rückgängig nach dem Aufteilen"
-            Expect.isEmpty (entryOf plain).Splits "wieder unaufgeteilt"
+        // nach YNAB schreibt. Bug ledger-jebte: ebenso eine ING-Buchung mit BBs Schlüssel `ING:` (ADR 0102 Punkt 4).
+        // Rückgängig nach dem Aufteilen ist derselbe Befehl mit einer Zeile.
+        testCase "eine Buchung mit import_id aus YNAB, von BB oder von der ING lässt sich aufteilen, ändern und aufheben" <| fun () ->
+            for name, newImportId in
+                [ "YNAB", fun () -> $"YNAB:-12000:2026-10-01:{Guid.NewGuid():N}"
+                  "BB", freshImportId
+                  "ING", fun () -> "ING:" + Guid.NewGuid().ToString("N").Substring(0, 28) ] do
+                let split = seed { observedPayload (freshYnabId ()) (Some (newImportId ())) with Splits = twoLines }
+                expectWrittenOnlyInBb split [ line catA -4.00m; line catC -8.00m ] $"{name}, ändern"
+                Expect.equal (entryOf split).Splits [ line catA -4.00m; line catC -8.00m ] $"{name}: neue Zeilen"
+                expectWrittenOnlyInBb split [ line catB -12.00m ] $"{name}, aufheben"
+                Expect.equal (entryOf split).Category (Some catB) $"{name}: Kategorie nach dem Aufheben"
+                let plain = seed (observedPayload (freshYnabId ()) (Some (newImportId ())))
+                expectWrittenOnlyInBb plain twoLines $"{name}, aufteilen"
+                expectWrittenOnlyInBb
+                    plain [ { Target = Uncategorized; Amount = eur -12.00m; Memo = None } ] $"{name}, Rückgängig nach dem Aufteilen"
+                Expect.isEmpty (entryOf plain).Splits $"{name}: wieder unaufgeteilt"
 
         // Bug ledger-p507t: 1 Cent Abweichung ging durch, danach passten Kontostand und Kategorien nicht zusammen.
         testCase "1 Cent Abweichung wird beim Speichern abgelehnt, die genaue Summe geht" <| fun () ->

@@ -739,6 +739,7 @@ let commandTests =
                 match Ledger.CommandHandlers.setEntryTransfer now purchase budget |> run with
                 | Ok outcome -> outcome
                 | Error message -> failtest message
+            Expect.isNone outcome.LinkedCounterpartDate "nicht verbunden"
             let after = Expect.wantSome (Ledger.Persistence.loadEntry valuationEntry.Id |> run) "Bewertung"
             Expect.equal
                 (after.TransferAccountId, after.TransferEntryId, after.Category)
