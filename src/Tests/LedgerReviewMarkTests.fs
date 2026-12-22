@@ -240,7 +240,6 @@ let reviewMarkCommandTests =
             let outcome = setReviewMark at entryId Reviewed |> Async.RunSynchronously |> unwrap
 
             Expect.equal outcome.Change ReviewMarkChanged "geändert"
-            Expect.equal outcome.WriteBack ReviewMarkNotSent "nicht gesendet"
             Expect.equal
                 outcome.Previous
                 { IsApproved = false; ClearedState = ReviewUncleared }
@@ -317,22 +316,19 @@ let reviewMarkCommandTests =
             let entryId, _ = seedLinked true Cleared
             let outcome = setReviewMark at entryId Reviewed |> Async.RunSynchronously |> unwrap
             Expect.equal outcome.Change ReviewMarkUnchanged "keine Änderung"
-            Expect.equal outcome.WriteBack ReviewMarkNotSent "nichts gesendet"
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab" ] "kein Ereignis"
 
         // ledger-p4n7c (ADR 0112 Punkt 3): es schreibt nur BB, auch auf einer nicht verknüpften Buchung entsteht kein
         // Fehlschlag „nicht verknüpft“.
-        testCase "Setzen und Rückgängig schreiben verknüpft und nicht verknüpft nur EntryReviewMarkChangedInBb, ReviewMarkNotSent" <| fun () ->
+        testCase "Setzen und Rückgängig schreiben verknüpft und nicht verknüpft nur EntryReviewMarkChangedInBb" <| fun () ->
             let linked, _ = seedLinked false Uncleared
             let unlinked = seedUnlinked ()
             for entryId in [ linked; unlinked ] do
                 let before = eventTypesOf entryId
                 let outcome = setReviewMark at entryId Reviewed |> Async.RunSynchronously |> unwrap
                 Expect.equal outcome.Change ReviewMarkChanged "geändert"
-                Expect.equal outcome.WriteBack ReviewMarkNotSent "nicht gesendet"
                 let restored = restoreReviewMark at entryId outcome.Previous |> Async.RunSynchronously |> unwrap
                 Expect.equal restored.Change ReviewMarkChanged "zurückgenommen"
-                Expect.equal restored.WriteBack ReviewMarkNotSent "nicht gesendet (Rückgängig)"
                 Expect.equal
                     (eventTypesOf entryId)
                     (before @ [ "EntryReviewMarkChangedInBb"; "EntryReviewMarkChangedInBb" ])

@@ -485,30 +485,6 @@ let readModelTests =
             Expect.isTrue view.Removal.IsSome "Das Kennzeichen ueberlebt die Abbildung"
         }
 
-        test "Kontostand ist die Summe der nicht geloeschten Buchungen" {
-            let entries = [ entryView 1 -42.5m false; entryView 2 100m false; entryView 3 -7.25m false ]
-            Expect.equal (ledgerBalance "EUR" entries) (eur 50.25m) "100 - 42,50 - 7,25"
-        }
-
-        test "Geloeschte Buchungen zaehlen nicht zum Kontostand" {
-            let entries = [ entryView 1 -42.5m false; entryView 2 1000m true ]
-            Expect.equal
-                (ledgerBalance "EUR" entries)
-                (eur -42.5m)
-                "Die in YNAB geloeschte Buchung bleibt sichtbar, aber ausserhalb des Stands"
-        }
-
-        test "Kontostand ohne Buchungen ist null in der Fallback-Waehrung" {
-            Expect.equal (ledgerBalance "EUR" []) (eur 0m) "Leeres Konto, kein Fehler"
-        }
-
-        test "Kontostand summiert exakt, ohne Gleitkomma-Drift" {
-            // ADR 0017: Betraege liegen als exakter Dezimal-Text. Zehn mal 0,10
-            // ergeben in `decimal` genau 1,00 — in `float` nicht.
-            let entries = List.init 10 (fun i -> entryView (i + 1) 0.1m false)
-            Expect.equal (ledgerBalance "EUR" entries) (eur 1.0m) "Genau 1,00, nicht 0,9999999"
-        }
-
         test "Vorauswahl ist das gespiegelte YNAB-Standardkonto" {
             let accounts =
                 [ ledgerAccount 1 "Comdirect" (YnabMirrored (ynabAccount 11))
@@ -568,7 +544,7 @@ let private freshModel () : Model =
 let private page (entries: LedgerEntryView list) (totalCount: int) : LedgerEntryPage = {
     Entries = entries
     TotalCount = totalCount
-    TotalAmount = ledgerBalance "EUR" entries
+    TotalAmount = entries |> List.filter (fun e -> e.Removal.IsNone) |> List.map (fun e -> e.Amount) |> sumMoney "EUR"
     DeletedCount = entries |> List.filter (fun e -> e.Removal.IsSome) |> List.length
     NeedsReviewCount = entries |> List.filter (fun e -> e.NeedsReview) |> List.length
     AskLenaCount = 0
@@ -1029,13 +1005,6 @@ let reducerTests =
             Expect.equal updated.Filters.Search None "Leer (nach Trim) heißt: kein Filter"
         }
 
-        test "Das Entfernen der Suche entfernt den Filter und leert das Eingabefeld" {
-            let withFilter = { (freshModel ()) with Filters = { noFilters with Search = Some "Kuchen" }; SearchDraft = "Kuchen" }
-            let updated, _, _ = Components.Ledger.State.update RemoveSearch withFilter
-            Expect.equal updated.Filters.Search None "Filter ist weg"
-            Expect.equal updated.SearchDraft "" "Eingabefeld ist auch leer"
-        }
-
         test "Betrags-Commit mit aktueller Version setzt Von und Bis" {
             let typing, _, _ = Components.Ledger.State.update (SetAmountMinDraft "5") (freshModel ())
             Expect.equal typing.AmountVersion 1 "Erste Eingabe: Version 1"
@@ -1069,14 +1038,6 @@ let reducerTests =
 
         // Regression ledger-ct3cx: Entfernen hob die Version nicht an. Das noch wartende Commit der letzten
         // Eingabe setzte den gerade entfernten Filter wieder und lud die Liste neu.
-        test "Eine entfernte Suche kommt durch die wartende Eingabe nicht zurück" {
-            let typing, _, _ = Components.Ledger.State.update (SetSearchDraft "abc") (freshModel ())
-            let removed, _, _ = Components.Ledger.State.update RemoveSearch typing
-            let after, cmd, _ = Components.Ledger.State.update (CommitSearch ("abc", typing.SearchVersion)) removed
-            Expect.equal after.Filters.Search None "der Filter bleibt entfernt"
-            Expect.isEmpty (dispatched cmd) "keine neue Abfrage"
-        }
-
         test "Ein entfernter Betrags-Filter kommt durch die wartende Eingabe nicht zurück" {
             let typing, _, _ = Components.Ledger.State.update (SetAmountMinDraft "5") (freshModel ())
             let removed, _, _ = Components.Ledger.State.update RemoveAmountFilter typing
@@ -1476,11 +1437,17 @@ let private balanceInputsTests =
 
         test "sumMoney summiert exakt und uebernimmt die Waehrung der ersten Buchung" {
             let amounts = [ eur -42.5m; eur 100m; eur -7.25m ]
-            Expect.equal (sumMoney "EUR" amounts) (eur 50.25m) "Summe wie ledgerBalance, aber ohne Ausschluss"
+            Expect.equal (sumMoney "CHF" amounts) (eur 50.25m) "100 - 42,50 - 7,25, Währung aus den Beträgen"
+        }
+
+        test "sumMoney summiert exakt, ohne Gleitkomma-Drift" {
+            // ADR 0017: Betraege liegen als exakter Dezimal-Text. Zehn mal 0,10
+            // ergeben in `decimal` genau 1,00, in `float` nicht.
+            Expect.equal (sumMoney "EUR" (List.replicate 10 (eur 0.1m))) (eur 1.0m) "Genau 1,00, nicht 0,9999999"
         }
 
         test "sumMoney ohne Betraege ist null in der Fallback-Waehrung" {
-            Expect.equal (sumMoney "EUR" []) (eur 0m) "Leerer Treffer, kein Fehler"
+            Expect.equal (sumMoney "CHF" []) { Amount = 0m; Currency = "CHF" } "Leerer Treffer, kein Fehler"
         }
 
         test "ledgerBalancesByAccount gruppiert je Konto und schliesst Geloeschte aus" {
@@ -3399,8 +3366,8 @@ let categoryGroupLookupTests =
             let ohne = ReadModel.toEntryView Map.empty Map.empty MirroredFromYnab { entry 1 -10m with Category = None }
             Expect.equal ohne.CategoryName None "ohne Kategorie bleibt CategoryName None"
 
-        testCase "getLedgerEntriesPage und getLedgerEntriesForAccount lösen den Blattnamen live aus ledger_categories auf" <| fun () ->
-            // Schützt ADR 0044 Punkt 3 für beide Aufrufer.
+        testCase "getLedgerEntriesPage löst den Blattnamen live aus ledger_categories auf" <| fun () ->
+            // Schützt ADR 0044 Punkt 3.
             let cat = category 94 "Alter Name"
             seedEntryFull pageTestAccountAK 504 -7m (DateTime(2026, 5, 4)) (Some "Edeka") None (Some cat)
             |> Async.RunSynchronously
@@ -3415,11 +3382,6 @@ let categoryGroupLookupTests =
             Expect.isFalse
                 (page.Entries |> List.exists (fun e -> e.CategoryName = Some "Alter Name"))
                 "der veraltete gespeicherte Name taucht nicht mehr auf"
-
-            let alle = Ledger.QueryHandlers.getLedgerEntriesForAccount rawAK |> Async.RunSynchronously
-            Expect.isTrue
-                (alle |> List.exists (fun e -> e.CategoryName = Some "Neuer Name"))
-                "getLedgerEntriesForAccount zeigt den heutigen Namen"
 
         testCase "toEntryView bleibt rein: dieselbe Zuordnung liefert bei gleicher Eingabe immer dasselbe Ergebnis" <| fun () ->
             // AC: die Zuordnung kommt als Parameter herein, keine I/O in toEntryView

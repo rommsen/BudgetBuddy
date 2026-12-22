@@ -246,7 +246,6 @@ let reducerTests =
             let outcome : ReviewMarkOutcome = {
                 Previous = { IsApproved = false; ClearedState = ReviewUncleared }
                 Change = ReviewMarkChanged
-                WriteBack = ReviewMarkSent
             }
             let after = model |> step (ReviewMarkSet (a.Id, Reviewed, Ok outcome))
             Expect.equal after.Selection (Picked (Set.singleton b.Id)) "Zeile a ist aus der Auswahl"
@@ -266,7 +265,6 @@ let reducerTests =
             let outcome : ReviewMarkOutcome = {
                 Previous = { IsApproved = false; ClearedState = ReviewUncleared }
                 Change = ReviewMarkChanged
-                WriteBack = ReviewMarkSent
             }
             let afterSelected = model |> step (ReviewMarkSet (a.Id, Reviewed, Ok outcome))
             Expect.equal (countOf afterSelected) 1 "die gewählte Zeile a ist weg, c bleibt"

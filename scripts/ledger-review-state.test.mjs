@@ -59,7 +59,6 @@ async function openLedger(viewport) {
         Ok: {
           Previous: { IsApproved: false, ClearedState: "ReviewUncleared" },
           Change: "ReviewMarkChanged",
-          WriteBack: "ReviewMarkSent",
         },
       }),
     });

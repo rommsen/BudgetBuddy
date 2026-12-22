@@ -9,7 +9,7 @@
 ///   reichen ihn durch `ReadModel`. Gelesen wird die Zustandstabelle, nicht das Log —
 ///   das Log wird nur fuer die Historie einer einzelnen Buchung angefasst (ADR 0013).
 ///
-/// Der Kontostand wird in F# summiert (`Shared.Domain.ledgerBalance`), nie per
+/// Der Kontostand wird in F# summiert (`Shared.Domain.sumMoney`), nie per
 /// SQL-`SUM`: die Betraege liegen als exakter Dezimal-Text (ADR 0017).
 module Ledger.QueryHandlers
 
@@ -664,39 +664,6 @@ let private currentImportIdOf (links: Map<Guid, EntryLink list>) (id: Guid) : st
 /// (`loadEntries`) statt einer je Zeile. Für den Sperrgrund des Betrags (`ReadModel.withAmountLock`).
 let loadTransferPartners (entries: Entry list) : Async<Map<EntryId, Entry>> =
     entries |> List.choose (fun e -> e.TransferEntryId) |> Ledger.Persistence.loadEntries
-
-/// Die Buchungen eines Kontos, neueste zuerst. Geloeschte Buchungen bleiben in der
-/// Liste (mit Kennzeichen) — das Kassenbuch verliert nichts (ADR 0013).
-let getLedgerEntriesForAccount (accountId: Guid) : Async<LedgerEntryView list> =
-    async {
-        let! entries = Ledger.Persistence.loadEntriesForAccount (LedgerAccountId accountId)
-        let! origins = Ledger.Persistence.loadEntryOrigins ()
-        let! categoryGroups = Ledger.Persistence.loadCategoryGroups ()
-        let! categoryNames = Ledger.Persistence.loadCategoryNames ()
-
-        let! importLinks = Ledger.Persistence.importIdLinksForEntries (splitEntryIds entries)
-        let! orderIdCategorized = Ledger.Persistence.loadOrderIdCategorizedEntries (splitEntryIds entries)
-        let! partners = loadTransferPartners entries
-        let! takeovers = Ledger.Persistence.loadOpenCounterpartTakeovers ()
-
-        return
-            entries
-            |> List.map (fun entry ->
-                let (EntryId id) = entry.Id
-                // Ohne Ereignis im Log gibt es keine Herkunft zu zeigen; der Spiegel
-                // ist der einzige Erzeuger in v1, also ist er die ehrliche Annahme.
-                let origin =
-                    origins
-                    |> Map.tryFind id
-                    |> Option.map ReadModel.originOf
-                    |> Option.defaultValue MirroredFromYnab
-
-                ReadModel.toEntryView categoryNames categoryGroups origin entry
-                |> ReadModel.withImportIdLock entry (currentImportIdOf importLinks id)
-                |> ReadModel.withOrderIdCategory orderIdCategorized
-                |> ReadModel.withAmountLock partners entry
-                |> ReadModel.withReplacedCounterpart takeovers)
-    }
 
 /// Eine einzelne Buchung als Sicht (ledger-pafkp): der Client lädt damit eine Buchung neu (nach einer
 /// Änderung, beim Sprung aus dem Budget, für die Karte im Durchgehen). `None` für eine unbekannte Buchung.

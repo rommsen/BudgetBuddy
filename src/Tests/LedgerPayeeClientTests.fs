@@ -63,11 +63,11 @@ let private rowOf (n: int) (model: Model) =
     | Success entries -> entries |> List.find (fun e -> e.Id = idOf n)
     | _ -> failtest "Entries sollte geladen sein"
 
-let private outcomeTo (previous: string option) (current: string option) (writeBack: PayeeWriteBack) : PayeeOutcome =
-    { PreviousPayee = previous; CurrentPayee = current; PayeeChange = PayeeChanged; PayeeWriteBack = writeBack }
+let private outcomeTo (previous: string option) (current: string option) : PayeeOutcome =
+    { PreviousPayee = previous; CurrentPayee = current; PayeeChange = PayeeChanged }
 
-let private outcome (previous: string option) (current: string) (writeBack: PayeeWriteBack) : PayeeOutcome =
-    outcomeTo previous (Some current) writeBack
+let private outcome (previous: string option) (current: string) : PayeeOutcome =
+    outcomeTo previous (Some current)
 
 /// Detail offen, Auswahl offen, Payees geladen.
 let private opened () : Model =
@@ -251,7 +251,7 @@ let reducerTests =
 
         testCase "PayeeSet Ok: Payee in Zeile und Detail, Auswahl zu, „✓ Geändert“ mit Rückgängig unter „Payee“, Historie neu" <| fun () ->
             let sending, _, _ = run (StartSavePayee (idOf 1, Some "Rewe")) (opened ())
-            let model, msgs, external = run (PayeeSet (idOf 1, Ok (outcome (Some "REWE SAGT DANKE 4711") "Rewe" PayeeSent))) sending
+            let model, msgs, external = run (PayeeSet (idOf 1, Ok (outcome (Some "REWE SAGT DANKE 4711") "Rewe"))) sending
             Expect.equal (rowOf 1 model).Payee (Some "Rewe") "Zeile"
             Expect.equal (model.DetailFor |> Option.bind (fun d -> d.Payee)) (Some "Rewe") "Detail zieht mit"
             Expect.isNone model.PayeeEdit "zu"
@@ -269,7 +269,7 @@ let reducerTests =
         testCase "Payee entfernen stößt den Befehl ohne Payee an; die Antwort leert Zeile und Detail, „✓ Entfernt“ mit Rückgängig auf den alten Payee" <| fun () ->
             let sending, msgs, _ = run (StartSavePayee (idOf 1, None)) (opened ())
             Expect.equal msgs [ RunSetPayee (idOf 1, None) ] "Aufruf ohne Payee"
-            let model, _, external = run (PayeeSet (idOf 1, Ok (outcomeTo (Some "REWE SAGT DANKE 4711") None PayeeSent))) sending
+            let model, _, external = run (PayeeSet (idOf 1, Ok (outcomeTo (Some "REWE SAGT DANKE 4711") None))) sending
             Expect.equal (rowOf 1 model).Payee None "Zeile ohne Payee"
             Expect.equal (model.DetailFor |> Option.bind (fun d -> d.Payee)) None "Detail zieht mit"
             Expect.isNone model.PayeeEdit "zu"
@@ -280,7 +280,7 @@ let reducerTests =
                 "Rückgängig setzt den alten Payee"
             let undo, undoMsgs, _ = run (StartUndoPayee (idOf 1, Some "REWE SAGT DANKE 4711")) model
             Expect.equal undoMsgs [ RunUndoPayee (idOf 1, Some "REWE SAGT DANKE 4711") ] "derselbe Befehl mit dem alten Payee"
-            let restored, _, _ = run (PayeeRestored (idOf 1, Ok (outcome None "REWE SAGT DANKE 4711" PayeeSent))) undo
+            let restored, _, _ = run (PayeeRestored (idOf 1, Ok (outcome None "REWE SAGT DANKE 4711"))) undo
             Expect.equal (rowOf 1 restored).Payee (Some "REWE SAGT DANKE 4711") "wieder da"
 
         testCase "Payee entfernen bei einer Buchung ohne Payee schließt die Auswahl ohne Aufruf" <| fun () ->
@@ -292,12 +292,12 @@ let reducerTests =
         // Review ledger-pkrwd: Bekam eine Buchung ohne Payee einen Payee, fehlte im Toast „Rückgängig“, obwohl
         // `setEntryPayee` seit ledger-pkrwd auch `None` nimmt (§7.13).
         testCase "ohne alten Payee nimmt Rückgängig den Payee wieder weg" <| fun () ->
-            let model, _, _ = run (PayeeSet (idOf 1, Ok (outcome None "Rewe" PayeeSent))) (opened ())
+            let model, _, _ = run (PayeeSet (idOf 1, Ok (outcome None "Rewe"))) (opened ())
             Expect.equal
                 (model.DetailNote |> Option.bind (fun n -> n.Undo))
                 (Some (UndoPayee (idOf 1, None)))
                 "Rückgängig ohne alten Payee"
-            let _, _, closedExternal = run (PayeeSet (idOf 1, Ok (outcome None "Rewe" PayeeSent))) { opened () with DetailFor = None }
+            let _, _, closedExternal = run (PayeeSet (idOf 1, Ok (outcome None "Rewe"))) { opened () with DetailFor = None }
             Expect.equal
                 closedExternal
                 (PostFeedback
@@ -324,11 +324,11 @@ let reducerTests =
             Expect.equal msgs [ RunUndoPayee (idOf 1, Some "REWE SAGT DANKE 4711") ] "Aufruf mit dem alten Payee"
             let _, twice, _ = run (StartUndoPayee (idOf 1, Some "REWE SAGT DANKE 4711")) model
             Expect.isEmpty twice "ein zweiter Tipp schickt nichts"
-            let restored, _, external = run (PayeeRestored (idOf 1, Ok (outcome (Some "Rewe") "REWE SAGT DANKE 4711" PayeeSent))) model
+            let restored, _, external = run (PayeeRestored (idOf 1, Ok (outcome (Some "Rewe") "REWE SAGT DANKE 4711"))) model
             Expect.equal (rowOf 1 restored).Payee (Some "REWE SAGT DANKE 4711") "alter Payee"
             Expect.equal external NoOp "kein Toast (ledger-enjex)"
             let _, _, closedExternal =
-                run (PayeeRestored (idOf 1, Ok (outcome (Some "Rewe") "REWE SAGT DANKE 4711" PayeeSent))) { model with DetailFor = None }
+                run (PayeeRestored (idOf 1, Ok (outcome (Some "Rewe") "REWE SAGT DANKE 4711"))) { model with DetailFor = None }
             Expect.equal closedExternal (ShowToast (payeeRestoredToastText, ToastSuccess)) "Detail zu: Toast ohne Rückgängig"
 
         testCase "ein anderes Detail oder Schließen verwirft die Auswahl" <| fun () ->
@@ -361,7 +361,7 @@ let reducerTests =
             let oldAnswer = Components.Ledger.State.payeeChoicesAnswer opening
             let oldList = [ { Payee = "REWE SAGT DANKE 4711"; Count = 3 } ]
             let sending, _, _ = run (StartSavePayee (idOf 1, Some "Rewe")) opening
-            let changed, _, _ = run (PayeeSet (idOf 1, Ok (outcome (Some "REWE SAGT DANKE 4711") "Rewe" PayeeSent))) sending
+            let changed, _, _ = run (PayeeSet (idOf 1, Ok (outcome (Some "REWE SAGT DANKE 4711") "Rewe"))) sending
             let late, _, _ = run (oldAnswer (Ok oldList)) changed
             Expect.equal late.PayeeChoices NotAsked "die alte Liste bleibt draußen"
             let reopened, msgs, _ = run (OpenPayeeEdit (idOf 1)) late
@@ -382,14 +382,14 @@ let payeeDetailNoteTests =
         testCase "Sheet am Handy und Panel am PC zeigen dasselbe, ohne Toast" <| fun () ->
             let save form =
                 let sending, _, _ = run (StartSavePayee (idOf 1, Some "Rewe")) { opened () with DetailForm = form }
-                let m, _, ext = run (PayeeSet (idOf 1, Ok (outcome (Some "REWE SAGT DANKE 4711") "Rewe" PayeeSent))) sending
+                let m, _, ext = run (PayeeSet (idOf 1, Ok (outcome (Some "REWE SAGT DANKE 4711") "Rewe"))) sending
                 m.DetailNote, ext
             Expect.equal (save DetailSheet) (save DetailPanel) "gleich"
             Expect.equal (snd (save DetailSheet)) NoOp "kein Toast"
 
         testCase "Rückgängig am Feld ist StartUndoPayee wie früher im Toast; Schließen übergibt „Payee geändert“ an die Leiste" <| fun () ->
             let sending, _, _ = run (StartSavePayee (idOf 1, Some "Rewe")) (opened ())
-            let model, _, _ = run (PayeeSet (idOf 1, Ok (outcome (Some "REWE SAGT DANKE 4711") "Rewe" PayeeSent))) sending
+            let model, _, _ = run (PayeeSet (idOf 1, Ok (outcome (Some "REWE SAGT DANKE 4711") "Rewe"))) sending
             let kind = model.DetailNote.Value.Undo.Value
             Expect.equal (detailNoteUndoMsg kind) (Some (StartUndoPayee (idOf 1, Some "REWE SAGT DANKE 4711"))) "am Feld"
             Expect.equal (State.toastActionMsg kind) (State.LedgerMsg (StartUndoPayee (idOf 1, Some "REWE SAGT DANKE 4711"))) "wie der Toast"
@@ -398,7 +398,7 @@ let payeeDetailNoteTests =
             | PostFeedback note -> Expect.equal (note.Action, note.Detail, note.Act.IsSome) ("Payee geändert", Some "Rewe", true) "Leiste"
             | other -> failtest $"erwartet Leiste, war {other}"
             let undone, _, _ = run (StartUndoPayee (idOf 1, Some "REWE SAGT DANKE 4711")) model
-            let restored, _, _ = run (PayeeRestored (idOf 1, Ok (outcome (Some "Rewe") "REWE SAGT DANKE 4711" PayeeSent))) undone
+            let restored, _, _ = run (PayeeRestored (idOf 1, Ok (outcome (Some "Rewe") "REWE SAGT DANKE 4711"))) undone
             Expect.isNone restored.DetailNote "Bestätigung weg"
 
         testCase "Rückgängig gescheitert: rot unter „Payee“, kein Toast" <| fun () ->
@@ -410,7 +410,7 @@ let payeeDetailNoteTests =
 
         testCase "ein neues Übernehmen nimmt die stehende Bestätigung weg" <| fun () ->
             let sending, _, _ = run (StartSavePayee (idOf 1, Some "Rewe")) (opened ())
-            let model, _, _ = run (PayeeSet (idOf 1, Ok (outcome (Some "REWE SAGT DANKE 4711") "Rewe" PayeeSent))) sending
+            let model, _, _ = run (PayeeSet (idOf 1, Ok (outcome (Some "REWE SAGT DANKE 4711") "Rewe"))) sending
             let reopened, _, _ = run (OpenPayeeEdit (idOf 1)) model
             let again, _, _ = run (StartSavePayee (idOf 1, Some "Edeka")) reopened
             Expect.isNone again.DetailNote "weg"
@@ -449,10 +449,10 @@ let private payeeEvents (model: Model) (pending: PayeeCall option) : (string * M
       "Rückgängig", StartUndoPayee (id, Some "REWE SAGT DANKE 4711")
       match pending with
       | Some (SaveCall payee) ->
-          "Antwort", PayeeSet (id, Ok (outcomeTo current.Payee payee PayeeSent))
+          "Antwort", PayeeSet (id, Ok (outcomeTo current.Payee payee))
           "Fehler", PayeeSet (id, Error "weg")
       | Some (UndoCall payee) ->
-          "Antwort", PayeeRestored (id, Ok (outcomeTo current.Payee payee PayeeSent))
+          "Antwort", PayeeRestored (id, Ok (outcomeTo current.Payee payee))
           "Fehler", PayeeRestored (id, Error "weg")
       | None -> () ]
 

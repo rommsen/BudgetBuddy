@@ -94,35 +94,3 @@ let splitRemainderTests =
             let entered = [ createTestSplit "A" -60.00m; createTestSplit "B" -60.00m ]  // -120 entered
             Expect.equal (splitRemainder total entered) 20.00m "Over-allocation yields a remainder of opposite sign"
     ]
-
-// ============================================
-// buildCashbackSplit
-// ============================================
-
-[<Tests>]
-let buildCashbackSplitTests =
-    testList "buildCashbackSplit" [
-        testCase "produces a valid two-line split (category + transfer remainder) that passes mkSplits" <| fun () ->
-            let total = eur -217.00m
-            let categoryId = YnabCategoryId (Guid.NewGuid())
-            let cashAccountId = LedgerAccountId (Guid.NewGuid())
-            match buildCashbackSplit total categoryId "Groceries" (eur -17.00m) cashAccountId "Cash" None with
-            | Ok lines ->
-                Expect.equal lines.Length 2 "Should be two lines"
-                // First line is the category, second is the transfer soaking up the rest.
-                match lines.[0].Target, lines.[1].Target with
-                | ToCategory (_, "Groceries"), ToTransfer (acc, "Cash") ->
-                    Expect.equal acc cashAccountId "Transfer should target the cash account"
-                | other -> failtest $"Unexpected targets: %A{other}"
-                Expect.equal lines.[0].Amount.Amount -17.00m "Category line keeps its amount"
-                Expect.equal lines.[1].Amount.Amount -200.00m "Transfer line soaks up the remainder"
-                // And the result is itself a valid split.
-                Expect.isOk (mkSplits total lines) "buildCashbackSplit output must pass mkSplits"
-            | other -> failtest $"Expected Ok, got %A{other}"
-
-        testCase "carries the transfer memo onto the transfer line" <| fun () ->
-            let total = eur -217.00m
-            match buildCashbackSplit total (YnabCategoryId (Guid.NewGuid())) "Groceries" (eur -17.00m) (LedgerAccountId (Guid.NewGuid())) "Cash" (Some "Barabhebung") with
-            | Ok lines -> Expect.equal lines.[1].Memo (Some "Barabhebung") "Transfer memo should be carried"
-            | other -> failtest $"Expected Ok, got %A{other}"
-    ]

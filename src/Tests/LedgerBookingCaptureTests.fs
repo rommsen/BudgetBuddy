@@ -257,7 +257,7 @@ let commandTests =
             let entryId = newEntryId ()
             let result = book accounts entryId (request accounts.Bar)
 
-            Expect.equal result (Ok { EntryId = (let (EntryId g) = entryId in g); AccountName = "Bar"; PushFailure = None }) "angelegt"
+            Expect.equal result (Ok { EntryId = (let (EntryId g) = entryId in g); AccountName = "Bar" }) "angelegt"
             let events = eventsOf entryId
             Expect.equal (events |> List.map (fun r -> r.EventType)) [ "CashExpenseAdded" ] "Ereignisse"
             Expect.isTrue (events |> List.forall (fun r -> r.Event.Actor = UserInBb)) "Actor UserInBb"
@@ -520,7 +520,7 @@ let private freshListedCategory (name: string) : CategoryRef =
 
 [<Tests>]
 let withoutTargetBookingTests =
-    let created (entryId: EntryId) name = Ok { EntryId = (let (EntryId g) = entryId in g); AccountName = name; PushFailure = None }
+    let created (entryId: EntryId) name = Ok { EntryId = (let (EntryId g) = entryId in g); AccountName = name }
     // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
     // (`TestGroups.InMemoryDb`).
     testSequencedGroup TestGroups.InMemoryDb
@@ -605,7 +605,7 @@ let withoutTargetBookingTests =
                     now
                     { request accounts.Bar with Target = Some (BookOnCategory listed.CategoryId) }
                 |> Async.RunSynchronously
-            Expect.equal result (created entryId "Bar") "angelegt, PushFailure = None"
+            Expect.equal result (created entryId "Bar") "angelegt"
             Expect.equal (eventsOf entryId |> List.map (fun r -> r.EventType)) [ "CashExpenseAdded" ] "kein EntryPushToYnabFailed, kein EntryLinkedToYnab"
             Expect.equal (entryOf entryId).Category (Some listed) "mit dem Namen aus BBs Kategorienliste"
             Expect.isFalse (entryOf entryId).LinkedToYnab "nicht verknüpft"

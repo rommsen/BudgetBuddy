@@ -37,7 +37,7 @@ const CAT = {
 };
 
 /// Veränderlicher Server-Zustand der Mocks.
-const state = { saveCalls: [], accountCalls: 0, writeBack: "CategorySent", saveResult: null };
+const state = { saveCalls: [], accountCalls: 0, saveResult: null };
 
 const eur = (amount) => ({ Amount: amount, Currency: "EUR" });
 const toCategory = (cat, amount) => ({
@@ -105,7 +105,7 @@ async function open(context) {
     route.fulfill({
       contentType: "application/json",
       body: JSON.stringify(
-        state.saveResult ?? { Ok: { Previous: null, Change: "CategoryChanged", WriteBack: state.writeBack } }
+        state.saveResult ?? { Ok: { Previous: null, Change: "CategoryChanged" } }
       ),
     });
   });
@@ -117,7 +117,6 @@ async function open(context) {
 function resetState() {
   state.saveCalls.length = 0;
   state.accountCalls = 0;
-  state.writeBack = "CategorySent";
   state.saveResult = null;
 }
 

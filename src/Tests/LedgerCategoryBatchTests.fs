@@ -150,7 +150,6 @@ let categoryBatchCommandTests =
             let outcome = runBatch (BatchPicked ids) (Some catB) |> unwrap
 
             Expect.equal (outcome.Changed |> List.map (fun c -> c.EntryId) |> List.sort) ([ changedA; changedB ] |> List.map guidOf |> List.sort) "Changed"
-            Expect.isTrue (outcome.Changed |> List.forall (fun c -> c.WriteBack = CategoryNotSent)) "nicht gesendet"
             Expect.equal outcome.UnchangedCount 1 "eine gleich Ziel"
             Expect.equal outcome.Skipped [ SkipSplit ] "Grund der Übersprungenen"
             for id in [ changedA; changedB ] do
@@ -205,7 +204,6 @@ let categoryBatchCommandTests =
                 setEntryCategoryBatch at (BatchPicked ((ids @ [ transfer ]) |> List.map guidOf)) (Some (idOf catA))
                 |> Async.RunSynchronously
                 |> unwrap
-            Expect.equal (outcome.Changed |> List.map (fun c -> c.WriteBack)) [ CategoryNotSent; CategoryNotSent ] "nicht gesendet"
             Expect.equal outcome.Skipped [ SkipTransfer ] "der Übertrag ist übersprungen"
             Expect.equal (eventTypesOf transfer) transferBefore "kein Ereignis auf dem Übertrag"
             for entryId, before in List.zip ids befores do

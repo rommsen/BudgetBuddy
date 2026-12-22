@@ -279,7 +279,6 @@ let commandTests =
             let outcome = setPayee entryId "Rewe" |> unwrap
 
             Expect.equal outcome.PayeeChange PayeeChanged "geändert"
-            Expect.equal outcome.PayeeWriteBack PayeeNotSent "nicht gesendet"
             Expect.equal outcome.PreviousPayee (Some bankPayee) "Vorzustand für Rückgängig"
             Expect.equal outcome.CurrentPayee (Some "Rewe") "neuer Payee"
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab"; "EntryPayeeChangedInBb" ] "ein Ereignis"
@@ -298,7 +297,7 @@ let commandTests =
             let entryId, _ = seedLinked (freshAccount ()) (Some "Rewe")
             for text in [ "  Rewe "; "rewe"; " REWE" ] do
                 let outcome = setPayee entryId text |> unwrap
-                Expect.equal (outcome.PayeeChange, outcome.PayeeWriteBack) (PayeeUnchanged, PayeeNotSent) $"unverändert: '{text}'"
+                Expect.equal outcome.PayeeChange PayeeUnchanged $"unverändert: '{text}'"
                 Expect.equal outcome.CurrentPayee (Some "Rewe") "der Stand bleibt"
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab" ] "kein Ereignis"
 
@@ -326,18 +325,16 @@ let commandTests =
 
         // ledger-p4n7c (ADR 0112 Punkt 3): es schreibt nur BB. Seit ledger-w3r9d (Punkt 4) wartet keine Buchung auf
         // YNAB: auch eine nicht verknüpfte ist änderbar.
-        testCase "verknüpft und nicht verknüpft nur EntryPayeeChangedInBb, PayeeNotSent, kein Fehlschlag" <| fun () ->
+        testCase "verknüpft und nicht verknüpft nur EntryPayeeChangedInBb, kein Fehlschlag" <| fun () ->
             let account = freshAccount ()
             let linked, _ = seedLinked account (Some bankPayee)
             let outcome = setPayee linked "Rewe" |> unwrap
-            Expect.equal outcome.PayeeWriteBack PayeeNotSent "nicht gesendet"
             Expect.equal outcome.PayeeChange PayeeChanged "geändert"
             Expect.equal (eventTypesOf linked) [ "EntryObservedInYnab"; "EntryPayeeChangedInBb" ] "nur das Entscheidungs-Ereignis"
             Expect.isNone (entryOf linked).PayeeWriteBackFailure "kein Fehlschlag"
             let unlinked = seedUnlinked account
             let unlinkedOutcome = setPayee unlinked "Rewe" |> unwrap
             Expect.equal unlinkedOutcome.PayeeChange PayeeChanged "nicht verknüpft: geändert"
-            Expect.equal unlinkedOutcome.PayeeWriteBack PayeeNotSent "nicht verknüpft: nicht gesendet"
             Expect.equal (eventTypesOf unlinked) [ "CashExpenseAdded"; "EntryPayeeChangedInBb" ] "nicht verknüpft: nur das Entscheidungs-Ereignis"
             Expect.isNone (entryOf unlinked).PayeeWriteBackFailure "nicht verknüpft: kein Fehlschlag"
             Expect.equal (entryOf unlinked).Payee (Some "Rewe") "nicht verknüpft: Payee gesetzt"
@@ -367,7 +364,7 @@ let commandTests =
         testCase "Payee entfernen: EntryPayeeChangedInBb mit Alt „Rewe“ und ohne Neu, die Buchung hat keinen Payee" <| fun () ->
             let entryId, _ = seedLinked (freshAccount ()) (Some "Rewe")
             let outcome = removePayee entryId |> unwrap
-            Expect.equal (outcome.PayeeChange, outcome.PayeeWriteBack) (PayeeChanged, PayeeNotSent) "entfernt, nicht gesendet"
+            Expect.equal outcome.PayeeChange PayeeChanged "entfernt"
             Expect.equal (outcome.PreviousPayee, outcome.CurrentPayee) (Some "Rewe", None) "Alt und Neu in der Antwort"
             match (eventsOf entryId |> List.last).Event with
             | { Actor = UserInBb; Body = EntryPayeeChangedInBb p } ->
@@ -381,7 +378,7 @@ let commandTests =
         testCase "Payee entfernen bei einer Buchung ohne Payee: PayeeUnchanged, kein Ereignis" <| fun () ->
             let entryId, _ = seedLinked (freshAccount ()) None
             let outcome = removePayee entryId |> unwrap
-            Expect.equal (outcome.PayeeChange, outcome.PayeeWriteBack) (PayeeUnchanged, PayeeNotSent) "unverändert"
+            Expect.equal outcome.PayeeChange PayeeUnchanged "unverändert"
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab" ] "kein Ereignis"
 
         testCase "Payee entfernen bei unbekannter, gelöschter Buchung und Übertrag: Fehler, kein Ereignis" <| fun () ->

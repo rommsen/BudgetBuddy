@@ -67,8 +67,8 @@ let private rowOf (n: int) (model: Model) =
     | Success entries -> entries |> List.find (fun e -> e.Id = idOf n)
     | _ -> failtest "Entries sollte geladen sein"
 
-let private outcome (previous: string option) (current: string option) (writeBack: MemoWriteBack) : MemoOutcome =
-    { PreviousMemo = previous; CurrentMemo = current; MemoChange = MemoChanged; MemoWriteBack = writeBack }
+let private outcome (previous: string option) (current: string option) : MemoOutcome =
+    { PreviousMemo = previous; CurrentMemo = current; MemoChange = MemoChanged }
 
 // ============================================
 // Reine Bausteine
@@ -209,7 +209,7 @@ let memoReducerTests =
 
         testCase "MemoSet Ok: Memo in Zeile und Detail, Feld zu, „✓ Gesetzt“ mit Rückgängig unter „Memo“, Historie neu" <| fun () ->
             let opened, _, _ = run (StartMemoEdit (idOf 1)) (modelWith [ entryOf 1 ])
-            let model', msgs, external = run (MemoSet (idOf 1, Ok (outcome None (Some "Werkzeug") MemoSent))) opened
+            let model', msgs, external = run (MemoSet (idOf 1, Ok (outcome None (Some "Werkzeug")))) opened
             Expect.equal (rowOf 1 model').Memo (Some "Werkzeug") "Zeile"
             Expect.equal (model'.DetailFor |> Option.bind (fun d -> d.Memo)) (Some "Werkzeug") "Detail zieht mit"
             Expect.isNone model'.MemoEdit "Feld zu"
@@ -222,18 +222,18 @@ let memoReducerTests =
                 "unter „Memo“, Rückgängig kennt das alte Memo"
 
         testCase "MemoSet Ok beim Leeren: Memo weg, „✓ Entfernt“ mit dem alten Text zum Zurückholen; Ändern heißt „✓ Geändert“" <| fun () ->
-            let model', _, external = run (MemoSet (idOf 1, Ok (outcome (Some "Lampe") None MemoSent))) (modelWith [ withMemo 1 "Lampe" ])
+            let model', _, external = run (MemoSet (idOf 1, Ok (outcome (Some "Lampe") None))) (modelWith [ withMemo 1 "Lampe" ])
             Expect.isNone (rowOf 1 model').Memo "kein Memo"
             Expect.equal external NoOp "kein Toast"
             Expect.equal
                 (model'.DetailNote |> Option.map (fun n -> n.Text, n.Undo))
                 (Some ("Entfernt", Some (UndoMemo (idOf 1, Some "Lampe"))))
                 "altes Memo"
-            let edited, _, _ = run (MemoSet (idOf 1, Ok (outcome (Some "Lampe") (Some "Kabel") MemoSent))) (modelWith [ withMemo 1 "Lampe" ])
+            let edited, _, _ = run (MemoSet (idOf 1, Ok (outcome (Some "Lampe") (Some "Kabel")))) (modelWith [ withMemo 1 "Lampe" ])
             Expect.equal (edited.DetailNote |> Option.map (fun n -> n.Text)) (Some "Geändert") "geändert"
 
         testCase "MemoSet ohne Änderung: kein Toast, kein Historie-Abruf" <| fun () ->
-            let unchanged = { PreviousMemo = Some "x"; CurrentMemo = Some "x"; MemoChange = MemoUnchanged; MemoWriteBack = MemoNotSent }
+            let unchanged = { PreviousMemo = Some "x"; CurrentMemo = Some "x"; MemoChange = MemoUnchanged }
             let model', msgs, external = run (MemoSet (idOf 1, Ok unchanged)) (modelWith [ withMemo 1 "x" ])
             Expect.equal external NoOp "kein Toast"
             Expect.isEmpty msgs "kein Abruf"
@@ -259,18 +259,18 @@ let memoReducerTests =
             let model, msgs, _ = run (StartUndoMemo (idOf 1, Some "alt")) (modelWith [ withMemo 1 "neu" ])
             Expect.equal (model.MemoRows |> Map.tryFind (idOf 1)) (Some MemoSending) "läuft"
             Expect.equal msgs [ RunUndoMemo (idOf 1, Some "alt") ] "Aufruf"
-            let restored, _, external = run (MemoRestored (idOf 1, Ok (outcome (Some "neu") (Some "alt") MemoSent))) model
+            let restored, _, external = run (MemoRestored (idOf 1, Ok (outcome (Some "neu") (Some "alt")))) model
             Expect.equal (rowOf 1 restored).Memo (Some "alt") "altes Memo"
             Expect.isEmpty restored.MemoRows "Sperre gelöst"
             Expect.equal external NoOp "im offenen Detail kein Rücknahme-Toast (ledger-enjex)"
             let _, _, closedExternal =
-                run (MemoRestored (idOf 1, Ok (outcome (Some "neu") (Some "alt") MemoSent))) { model with DetailFor = None }
+                run (MemoRestored (idOf 1, Ok (outcome (Some "neu") (Some "alt")))) { model with DetailFor = None }
             match closedExternal with
             | ShowToast ("Memo zurückgesetzt", ToastSuccess) -> ()
             | other -> failtest $"Detail zu: erwartet Toast ohne Rückgängig, war {other}"
 
         testCase "Rückgängig auf kein Memo: das Memo ist danach weg" <| fun () ->
-            let restored, _, _ = run (MemoRestored (idOf 1, Ok (outcome (Some "neu") None MemoSent))) (modelWith [ withMemo 1 "neu" ])
+            let restored, _, _ = run (MemoRestored (idOf 1, Ok (outcome (Some "neu") None))) (modelWith [ withMemo 1 "neu" ])
             Expect.isNone (rowOf 1 restored).Memo "kein Memo"
 
         testCase "die Tastatur der Liste ist gesperrt, solange das Memo-Feld offen ist" <| fun () ->
@@ -287,7 +287,7 @@ let memoReducerTests =
 [<Tests>]
 let memoDetailNoteTests =
     let saved (model: Model) =
-        let m, _, _ = run (MemoSet (idOf 1, Ok (outcome None (Some "Werkzeug") MemoSent))) model
+        let m, _, _ = run (MemoSet (idOf 1, Ok (outcome None (Some "Werkzeug")))) model
         m
     testList "Memo: Bestätigung am Feld im Detail (ledger-enjex)" [
 
@@ -310,18 +310,12 @@ let memoDetailNoteTests =
                 Expect.equal (note.Act |> Option.map (fun a -> a.Kind)) (Some kind) "Rückgängig in der Leiste"
             | other -> failtest $"erwartet Leiste, war {other}"
 
-        testCase "Rückgängig gelingt: Bestätigung weg, kein Toast; mit YNAB-Fehler gelb am Feld" <| fun () ->
+        testCase "Rückgängig gelingt: Bestätigung weg, kein Toast" <| fun () ->
             let model = saved (modelWith [ entryOf 1 ])
             let restoring, _, _ = run (StartUndoMemo (idOf 1, None)) model
-            let restored, _, external = run (MemoRestored (idOf 1, Ok (outcome (Some "Werkzeug") None MemoSent))) restoring
+            let restored, _, external = run (MemoRestored (idOf 1, Ok (outcome (Some "Werkzeug") None))) restoring
             Expect.isNone restored.DetailNote "Bestätigung weg"
             Expect.equal external NoOp "kein Toast"
-            let warned, _, warnExternal = run (MemoRestored (idOf 1, Ok (outcome (Some "Werkzeug") None (MemoSendFailed "weg")))) restoring
-            Expect.equal warnExternal NoOp "kein Toast"
-            Expect.equal
-                (warned.DetailNote |> Option.map (fun n -> n.Field, n.Tone, n.Text))
-                (Some (AtMemo, FeedbackWarning, "Zurückgesetzt, nicht in YNAB: weg"))
-                "gelb am Feld"
 
         testCase "Rückgängig gescheitert: rot unter „Memo“, ohne Zeile in der Hinweisleiste und ohne Toast" <| fun () ->
             let model = saved (modelWith [ entryOf 1 ])

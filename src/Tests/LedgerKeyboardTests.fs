@@ -43,8 +43,7 @@ let private step (msg: Msg) (model: Model) : Model = run msg model |> fst
 
 let private okOutcome : ReviewMarkOutcome =
     { Previous = { IsApproved = false; ClearedState = ReviewUncleared }
-      Change = ReviewMarkChanged
-      WriteBack = ReviewMarkSent }
+      Change = ReviewMarkChanged }
 
 let private repoRoot =
     Directory.GetParent(Directory.GetParent(__SOURCE_DIRECTORY__).FullName).FullName

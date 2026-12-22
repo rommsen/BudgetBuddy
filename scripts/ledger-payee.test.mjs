@@ -87,7 +87,7 @@ async function open(context) {
     route.fulfill({
       contentType: "application/json",
       body: JSON.stringify({
-        Ok: { PreviousPayee: previous, CurrentPayee: state.payee, PayeeChange: "PayeeChanged", PayeeWriteBack: "PayeeSent" },
+        Ok: { PreviousPayee: previous, CurrentPayee: state.payee, PayeeChange: "PayeeChanged" },
       }),
     });
   });

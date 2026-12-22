@@ -70,8 +70,8 @@ let private rowOf (n: int) (model: Model) =
 let private none : FlagState = { Color = None; Name = None }
 let private lenaState : FlagState = { Color = Some "purple"; Name = Some "Lena" }
 
-let private changed (previous: FlagState) (writeBack: FlagWriteBack) : FlagOutcome =
-    { Previous = previous; Change = FlagChanged; WriteBack = writeBack }
+let private changed (previous: FlagState) : FlagOutcome =
+    { Previous = previous; Change = FlagChanged }
 
 [<Tests>]
 let lenaActionTests =
@@ -176,7 +176,7 @@ let lenaReducerTests =
 
         testCase "LenaFlagSet Ok: Kennzeichen, Zähler; im offenen Detail wechselt nur der Knopf, kein Toast" <| fun () ->
             let model = modelWith [ entryOf 1; entryOf 2 ]
-            let model', _, external = run (LenaFlagSet (idOf 1, AssignLena, Ok (changed none FlagSent))) model
+            let model', _, external = run (LenaFlagSet (idOf 1, AssignLena, Ok (changed none))) model
             Expect.equal (rowOf 1 model').Flag AskLena "Rückfrage Lena"
             Expect.equal model'.AskLenaCount 1 "Zähler steigt"
             Expect.equal (model'.DetailFor |> Option.map (fun d -> d.Flag)) (Some AskLena) "Detail zieht mit"
@@ -186,7 +186,7 @@ let lenaReducerTests =
 
         testCase "LenaFlagSet Ok bei geschlossenem Detail: der Toast mit Rückgängig wie bisher (unter 1024 px die Leiste)" <| fun () ->
             let model = { modelWith [ entryOf 1; entryOf 2 ] with DetailFor = None }
-            let _, _, external = run (LenaFlagSet (idOf 1, AssignLena, Ok (changed none FlagSent))) model
+            let _, _, external = run (LenaFlagSet (idOf 1, AssignLena, Ok (changed none))) model
             match external with
             | ShowToastWithAction ("Lena gefragt", ToastSuccess, { Kind = UndoFlag (id, previous) }) ->
                 Expect.equal id (idOf 1) "Buchung"
@@ -194,7 +194,7 @@ let lenaReducerTests =
             | other -> failtest $"erwartet Toast mit Rückgängig, war {other}"
 
         testCase "NoChange: kein Toast, Zähler und Kennzeichen bleiben" <| fun () ->
-            let outcome : FlagOutcome = { Previous = lenaState; Change = FlagUnchanged; WriteBack = FlagNotSent }
+            let outcome : FlagOutcome = { Previous = lenaState; Change = FlagUnchanged }
             let model', _, external = run (LenaFlagSet (idOf 1, AssignLena, Ok outcome)) (modelWith [ lenaEntry 1 ])
             Expect.equal external NoOp "kein Toast"
             Expect.equal model'.AskLenaCount 1 "Zähler gleich"
@@ -221,7 +221,7 @@ let lenaReducerTests =
         testCase "Zurücknehmen bei aktivem Chip: die Zeile bleibt ausgegraut stehen, bis das nächste Laden sie herausnimmt" <| fun () ->
             let model =
                 { modelWith [ lenaEntry 1; lenaEntry 2 ] with Filters = { noFilters with OnlyAskLena = true } }
-            let model', _, _ = run (LenaFlagSet (idOf 1, WithdrawLena, Ok (changed lenaState FlagSent))) model
+            let model', _, _ = run (LenaFlagSet (idOf 1, WithdrawLena, Ok (changed lenaState))) model
             Expect.equal (rowOf 1 model').Flag NoFlag "Rückfrage zurückgenommen"
             Expect.isTrue (model'.FilteredOut.Contains (idOf 1)) "ausgegraut"
             Expect.equal (match model'.Entries with Success l -> List.length l | _ -> -1) 2 "bleibt in der Liste"
@@ -235,8 +235,8 @@ let lenaReducerTests =
         testCase "Rückgängig am ausgegrauten Eintrag macht ihn wieder zum Treffer" <| fun () ->
             let model =
                 { modelWith [ lenaEntry 1; lenaEntry 2 ] with Filters = { noFilters with OnlyAskLena = true } }
-            let withdrawn, _, _ = run (LenaFlagSet (idOf 1, WithdrawLena, Ok (changed lenaState FlagSent))) model
-            let restored, _, _ = run (FlagRestored (idOf 1, lenaState, Ok (changed none FlagSent))) withdrawn
+            let withdrawn, _, _ = run (LenaFlagSet (idOf 1, WithdrawLena, Ok (changed lenaState))) model
+            let restored, _, _ = run (FlagRestored (idOf 1, lenaState, Ok (changed none))) withdrawn
             Expect.equal (rowOf 1 restored).Flag AskLena "wieder Rückfrage Lena"
             Expect.isFalse (restored.FilteredOut.Contains (idOf 1)) "nicht mehr ausgegraut"
             Expect.equal restored.TotalCount 2 "Trefferzahl zurück"
@@ -245,11 +245,11 @@ let lenaReducerTests =
         testCase "Rückgängig stellt auch ein anderes Flag wieder her (Markiert)" <| fun () ->
             let previous = { Color = Some "orange"; Name = Some "Markiert" }
             let model = modelWith [ lenaEntry 1 ]
-            let model', _, external = run (FlagRestored (idOf 1, previous, Ok (changed lenaState FlagSent))) model
+            let model', _, external = run (FlagRestored (idOf 1, previous, Ok (changed lenaState))) model
             Expect.equal (rowOf 1 model').Flag Marked "Markiert"
             Expect.equal model'.AskLenaCount 0 "kein Lena mehr"
             Expect.equal external NoOp "im offenen Detail kein Rücknahme-Toast (ledger-enjex)"
-            let _, _, closedExternal = run (FlagRestored (idOf 1, previous, Ok (changed lenaState FlagSent))) { model with DetailFor = None }
+            let _, _, closedExternal = run (FlagRestored (idOf 1, previous, Ok (changed lenaState))) { model with DetailFor = None }
             match closedExternal with
             | ShowToast (text, ToastSuccess) -> Expect.equal text flagRestoredToastText "Detail zu: Toast ohne Rückgängig"
             | other -> failtest $"erwartet Toast, war {other}"
@@ -306,22 +306,22 @@ let lenaButtonNoteTests =
     testList "Lena fragen: der Knopf ist die Bestätigung (ledger-enjex)" [
 
         testCase "rein: ohne vorheriges Flag kein Text und kein Rückgängig, mit fremdem Flag „Lena gefragt“ mit Rückgängig auf das alte Flag" <| fun () ->
-            let plain = lenaFlagNote (idOf 1) AssignLena none (Some "Rewe") None
+            let plain = lenaFlagNote (idOf 1) AssignLena none (Some "Rewe")
             Expect.equal (plain.Field, plain.Tone, plain.Text, plain.Undo) (AtLena, FeedbackOk, "", None) "ohne Flag: nur der Knopf"
             Expect.isTrue plain.Flashing "der Knopf leuchtet"
-            let foreign = lenaFlagNote (idOf 1) AssignLena marked (Some "Rewe") None
+            let foreign = lenaFlagNote (idOf 1) AssignLena marked (Some "Rewe")
             Expect.equal
                 (foreign.Tone, foreign.Text, foreign.Undo)
                 (FeedbackOk, "Lena gefragt", Some (UndoFlag (idOf 1, marked)))
                 "fremdes Flag: ✓ Lena gefragt · Rückgängig"
-            let withdrawn = lenaFlagNote (idOf 1) WithdrawLena lenaState None None
+            let withdrawn = lenaFlagNote (idOf 1) WithdrawLena lenaState None
             Expect.equal (withdrawn.Text, withdrawn.Undo) ("", None) "Zurücknehmen: nur der Knopf"
             Expect.isTrue (hadForeignFlag AssignLena { Color = None; Name = Some "Markiert" }) "auch ein Flag nur mit Namen"
             Expect.isFalse (hadForeignFlag WithdrawLena marked) "nie beim Zurücknehmen"
 
         testCase "Lena fragen auf einer Buchung mit fremdem Flag: „✓ Lena gefragt“ unter dem Knopf, Rückgängig stellt das alte Flag her" <| fun () ->
             let model = modelWith [ { entryOf 1 with Flag = Marked } ]
-            let asked, _, external = run (LenaFlagSet (idOf 1, AssignLena, Ok (changed marked FlagSent))) model
+            let asked, _, external = run (LenaFlagSet (idOf 1, AssignLena, Ok (changed marked))) model
             Expect.equal external NoOp "kein Toast"
             let note = asked.DetailNote |> Option.get
             Expect.equal (note.Field, note.Tone, note.Text) (AtLena, FeedbackOk, "Lena gefragt") "unter dem Knopf"
@@ -333,13 +333,13 @@ let lenaButtonNoteTests =
                 "dieselbe Nachricht wie früher im Toast"
             let restoring, msgs, _ = run undo.Value asked
             Expect.equal msgs [ RunUndoFlag (idOf 1, marked) ] "Aufruf mit dem alten Flag"
-            let restored, _, restoredExternal = run (FlagRestored (idOf 1, marked, Ok (changed lenaState FlagSent))) restoring
+            let restored, _, restoredExternal = run (FlagRestored (idOf 1, marked, Ok (changed lenaState))) restoring
             Expect.equal (rowOf 1 restored).Flag Marked "das alte Flag steht wieder"
             Expect.isNone restored.DetailNote "Bestätigung weg"
             Expect.equal restoredExternal NoOp "kein Rücknahme-Toast"
 
         testCase "Lena fragen ohne vorheriges Flag: nur der Knopf wechselt und leuchtet, kein Text, kein Toast" <| fun () ->
-            let asked, _, external = run (LenaFlagSet (idOf 1, AssignLena, Ok (changed none FlagSent))) (modelWith [ entryOf 1 ])
+            let asked, _, external = run (LenaFlagSet (idOf 1, AssignLena, Ok (changed none))) (modelWith [ entryOf 1 ])
             Expect.equal external NoOp "kein Toast"
             Expect.equal (asked.DetailNote |> Option.map (fun n -> n.Text, n.Undo, n.Flashing)) (Some ("", None, true)) "nur Leuchten"
             let ended, _, _ = run (DetailNoteFlashEnded asked.DetailNote.Value.Version) asked
@@ -347,24 +347,24 @@ let lenaButtonNoteTests =
 
         testCase "Sheet am Handy und Panel am PC zeigen dasselbe" <| fun () ->
             let run' form =
-                let m, _, ext = run (LenaFlagSet (idOf 1, AssignLena, Ok (changed marked FlagSent))) { modelWith [ entryOf 1 ] with DetailForm = form }
+                let m, _, ext = run (LenaFlagSet (idOf 1, AssignLena, Ok (changed marked))) { modelWith [ entryOf 1 ] with DetailForm = form }
                 m.DetailNote, ext
             Expect.equal (run' DetailSheet) (run' DetailPanel) "gleich"
 
         testCase "Schließen: mit fremdem Flag wandert „Lena gefragt · Rückgängig“ in die Leiste, ohne endet die Bestätigung still" <| fun () ->
-            let foreign, _, _ = run (LenaFlagSet (idOf 1, AssignLena, Ok (changed marked FlagSent))) (modelWith [ entryOf 1 ])
+            let foreign, _, _ = run (LenaFlagSet (idOf 1, AssignLena, Ok (changed marked))) (modelWith [ entryOf 1 ])
             let closed, _, external = run CloseDetail foreign
             Expect.isNone closed.DetailNote "am Knopf weg"
             match external with
             | PostFeedback note ->
                 Expect.equal (note.Action, note.Act |> Option.map (fun a -> a.Kind)) ("Lena gefragt", Some (UndoFlag (idOf 1, marked))) "Leiste mit Rückgängig"
             | other -> failtest $"erwartet Leiste, war {other}"
-            let plain, _, _ = run (LenaFlagSet (idOf 1, AssignLena, Ok (changed none FlagSent))) (modelWith [ entryOf 1 ])
+            let plain, _, _ = run (LenaFlagSet (idOf 1, AssignLena, Ok (changed none))) (modelWith [ entryOf 1 ])
             let _, _, plainExternal = run CloseDetail plain
             Expect.equal plainExternal NoOp "ohne fremdes Flag nichts in der Leiste"
 
         testCase "Lena fragen nimmt eine stehende Bestätigung weg; Rückgängig gescheitert steht rot unter dem Knopf" <| fun () ->
-            let foreign, _, _ = run (LenaFlagSet (idOf 1, AssignLena, Ok (changed marked FlagSent))) (modelWith [ { entryOf 1 with Flag = Marked } ])
+            let foreign, _, _ = run (LenaFlagSet (idOf 1, AssignLena, Ok (changed marked))) (modelWith [ { entryOf 1 with Flag = Marked } ])
             let failed, _, external = run (FlagRestored (idOf 1, marked, Error "YNAB weg")) foreign
             Expect.equal external NoOp "kein Toast"
             Expect.equal

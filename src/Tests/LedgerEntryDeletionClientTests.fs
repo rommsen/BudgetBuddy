@@ -285,7 +285,7 @@ let deleteWithDetailNoteTests =
     testList "Buchung löschen mit offener Bestätigung am Feld (ledger-p5y9s)" [
 
         testCase "Löschen gelingt bei offener Bestätigung mit Rückgängig: nur die Zeile am Platz, keine Meldung" <| fun () ->
-            let note = categoryChangedNote (idOf 1) (Some "Payee 1") false None (UndoCategory (idOf 1, None))
+            let note = categoryChangedNote (idOf 1) (Some "Payee 1") false (UndoCategory (idOf 1, None))
             let model = { modelWith [ entryOf 1; entryOf 2 ] with DetailNote = Some note; DeletingEntries = Set.singleton (idOf 1) }
             let after, _, external = run (EntryDeleteFinished (idOf 1, Ok ())) model
             Expect.isSome after.DeletedRow "Zeile am Platz"
@@ -293,7 +293,7 @@ let deleteWithDetailNoteTests =
             Expect.equal external NoOp "kein Rückgängig für die gelöschte Buchung in der Leiste"
 
         testCase "Löschen einer Buchung außerhalb der Liste: nur „gelöscht“ in der Leiste, nicht die Bestätigung" <| fun () ->
-            let note = categoryChangedNote (idOf 9) (Some "Payee 9") false None (UndoCategory (idOf 9, None))
+            let note = categoryChangedNote (idOf 9) (Some "Payee 9") false (UndoCategory (idOf 9, None))
             let model =
                 { modelWith [ entryOf 1; entryOf 2 ] with
                     DetailFor = Some (entryOf 9)

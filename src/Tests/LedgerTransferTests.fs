@@ -228,7 +228,6 @@ let transferCommandTests =
             let entryId, _ = seedLinked accounts
             let outcome = setTransfer entryId accounts.TargetLedger |> unwrap
             Expect.equal outcome.Change CategoryChanged "geändert"
-            Expect.equal outcome.WriteBack CategoryNotSent "nicht gesendet"
             Expect.equal outcome.Previous (Some { CategoryId = catA.CategoryId; CategoryName = catA.CategoryName }) "vorher Kategorie A"
             Expect.isNone outcome.PreviousTransferAccountId "vorher kein Übertrag"
             let recorded = loadEventsForEntry entryId |> Async.RunSynchronously |> List.last
@@ -267,7 +266,6 @@ let transferCommandTests =
                   DateTo = None; Search = None; AmountMin = None; AmountMax = None; AmountDirection = AllDirections
                   Sort = LedgerSort.defaultSort }
             let ways : (string * (unit -> Shared.Domain.LedgerEntryView option)) list = [
-                "getLedgerEntriesForAccount", fun () -> Ledger.QueryHandlers.getLedgerEntriesForAccount own |> Async.RunSynchronously |> pick
                 "getReviewQueue", fun () -> Ledger.QueryHandlers.getReviewQueue () |> Async.RunSynchronously |> pick
                 "getLedgerEntriesPage", fun () -> (Ledger.QueryHandlers.getLedgerEntriesPage query |> Async.RunSynchronously).Entries |> pick
                 "getLedgerEntry", fun () -> Ledger.QueryHandlers.getLedgerEntry entryGuid |> Async.RunSynchronously
@@ -330,7 +328,6 @@ let transferCommandTests =
             setTransfer entryId accounts.TargetLedger |> unwrap |> ignore
             let outcome = setCategory entryId (Some catB) |> unwrap
             Expect.equal outcome.Change CategoryChanged "geändert"
-            Expect.equal outcome.WriteBack CategoryNotSent "nicht gesendet"
             Expect.equal outcome.PreviousTransferAccountId (Some accounts.TargetLedger) "vorher Übertrag, für Rückgängig, als Kassenbuch-Konto"
             Expect.equal (eventTypesOf entryId |> List.last) "EntryTransferTargetClearedInBb" "Ereignis"
             let entry = entryOf entryId
@@ -363,7 +360,6 @@ let transferCommandTests =
                     [ accounts.TargetLedger, "mit Übertrags-Payee"
                       accounts.NoPayeeLedger, "ohne Übertrags-Payee" ] do
                     let outcome = setEntryTransfer at entryId targetLedger |> Async.RunSynchronously |> unwrap
-                    Expect.equal outcome.WriteBack CategoryNotSent $"{name}, {targetName}: nicht gesendet"
                     let entry = entryOf entryId
                     Expect.equal entry.TransferAccountId (Some targetLedger) $"{name}, {targetName}: Übertrag gesetzt"
                     Expect.isNone entry.CategorizationWriteBackFailure $"{name}, {targetName}: kein Fehlschlag"
@@ -424,7 +420,6 @@ let transferWriteGuardTests =
                 LedgerWriteGuardProbe.commandWaitsForWriteGuard
                     (fun () -> Expect.equal (eventTypesOf entryId) before "noch kein Ereignis während der Sperre")
                     (setEntryTransfer at entryId accounts.TargetLedger)
-            Expect.equal (unwrap result).WriteBack CategoryNotSent "nicht gesendet"
             Expect.equal (eventTypesOf entryId) (before @ [ "EntryTransferTargetSetInBb" ]) "ein Ereignis nach der Freigabe"
     ]
 

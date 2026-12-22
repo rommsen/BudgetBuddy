@@ -59,7 +59,6 @@ let private loadedModel (onlyNeedsReview: bool) (entries: LedgerEntryView list) 
 let private outcome : ReviewMarkOutcome = {
     Previous = { IsApproved = false; ClearedState = ReviewUncleared }
     Change = ReviewMarkChanged
-    WriteBack = ReviewMarkSent
 }
 
 let private markReviewed (id: Guid) (model: Model) : Model =

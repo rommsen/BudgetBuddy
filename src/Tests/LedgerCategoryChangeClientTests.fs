@@ -94,8 +94,8 @@ let private availableOf (n: int) (model: Model) : decimal =
     | Success cs -> (cs |> List.find (fun c -> c.Id = catId n)).Available.Value.Amount
     | _ -> failtest "Kategorien sollten geladen sein"
 
-let private changed (previous: CategoryChoice option) (writeBack: CategoryWriteBack) : CategoryChangeOutcome =
-    { Previous = previous; Change = CategoryChanged; WriteBack = writeBack; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
+let private changed (previous: CategoryChoice option) : CategoryChangeOutcome =
+    { Previous = previous; Change = CategoryChanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
 
 let private lebensmittel : CategoryChoice = { CategoryId = catId 1; CategoryName = "Lebensmittel" }
 
@@ -206,7 +206,7 @@ let changeTests =
 
         testCase "CategoryChanged setzt Kategorie in Liste und Detail, schreibt Available fort und zeigt die Karte" <| fun () ->
             let model, _, external =
-                update (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed (Some lebensmittel) CategorySent))) (defaultModel ())
+                update (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed (Some lebensmittel)))) (defaultModel ())
             let row = rowOf 1 model
             Expect.equal row.CategoryId (Some (catGuid 3)) "Liste: Id"
             Expect.equal row.CategoryName (Some "Möbel") "Liste: Name"
@@ -236,7 +236,7 @@ let changeTests =
             | None -> failtest "Bestätigung am Feld erwartet"
 
         testCase "CategoryUnchanged erzeugt weder Karte noch Toast und lässt Available stehen" <| fun () ->
-            let outcome = { Previous = Some lebensmittel; Change = CategoryUnchanged; WriteBack = CategoryNotSent; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
+            let outcome = { Previous = Some lebensmittel; Change = CategoryUnchanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
             let model, _, external = update (EntryCategorySet (idOf 1, Some (catId 1), Ok outcome)) (defaultModel ())
             Expect.isNone model.CategoryCard "keine Karte"
             Expect.equal external NoOp "kein Toast"
@@ -244,7 +244,7 @@ let changeTests =
             Expect.isFalse (model.CategoryRows |> Map.containsKey (idOf 1)) "Zeilenzustand zurückgesetzt"
 
         testCase "Ohne Kategorie: am Feld steht „Entfernt“, die Leiste nach dem Schließen sagt „Kategorie entfernt“" <| fun () ->
-            let model, _, external = update (EntryCategorySet (idOf 1, None, Ok (changed (Some lebensmittel) CategorySent))) (defaultModel ())
+            let model, _, external = update (EntryCategorySet (idOf 1, None, Ok (changed (Some lebensmittel)))) (defaultModel ())
             let row = rowOf 1 model
             Expect.isNone row.CategoryId "ohne Kategorie"
             Expect.isNone row.CategoryName "ohne Namen"
@@ -259,7 +259,7 @@ let changeTests =
         testCase "Die Karte zeigt nur die Zeilen mit Zahlen für Buchungen des laufenden Monats" <| fun () ->
             let old = { entryOf 1 with Date = DateTime.Today.AddMonths -2 }
             let model, _, _ =
-                update (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed (Some lebensmittel) CategorySent))) (modelWith [ old; entryOf 2 ])
+                update (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed (Some lebensmittel)))) (modelWith [ old; entryOf 2 ])
             Expect.equal (availableOf 1 model) 100m "ältere Buchung schreibt Available nicht fort"
             match model.CategoryCard with
             | Some card ->
@@ -269,7 +269,7 @@ let changeTests =
         // infrastructure-t5m2b, Iteration 2: der Zeitgeber selbst lief bisher in keinem Test ab.
         testCase "Der Zeitgeber der Karte meldet nach ihrer Dauer den Ablauf mit ihrer Version" <| fun () ->
             let model, cmd, _ =
-                Components.Ledger.State.update (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed (Some lebensmittel) CategorySent))) (defaultModel ())
+                Components.Ledger.State.update (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed (Some lebensmittel)))) (defaultModel ())
             // Das offene Detail lädt daneben sofort seine Historie neu (ledger-nc708) und fragt nach dem Regel-Angebot
             // (ledger-hg5m5); gemessen wird der Zeitgeber.
             // (ledger-hg5m5) und beendet das Leuchten des Felds (ledger-p5y9s); gemessen wird der Zeitgeber der Karte.
@@ -278,7 +278,7 @@ let changeTests =
 
         testCase "Die Karte läuft ab, aber nur die mit ihrer Version" <| fun () ->
             let model, _, _ =
-                update (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed (Some lebensmittel) CategorySent))) (defaultModel ())
+                update (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed (Some lebensmittel)))) (defaultModel ())
             let version = model.CategoryCard.Value.Version
             let other, _, _ = update (CategoryCardExpired (version + 1)) model
             Expect.isSome other.CategoryCard "eine andere Version schließt nicht"
@@ -288,7 +288,7 @@ let changeTests =
 
         testCase "Die Karte endet mit dem Detail, beim Wechsel der Buchung und bei der nächsten Änderung" <| fun () ->
             let model, _, _ =
-                update (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed (Some lebensmittel) CategorySent))) (defaultModel ())
+                update (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed (Some lebensmittel)))) (defaultModel ())
             let closed, _, _ = update CloseDetail model
             Expect.isNone closed.CategoryCard "Detail zu"
             let switched, _, _ = update (OpenDetail (entryOf 2)) model
@@ -342,10 +342,10 @@ let undoTests =
 
         testCase "Nach der Änderung und Rücknahme trägt die Zeile wieder die alte Kategorie, Available ist zurück, ohne Karte und ohne Aktion" <| fun () ->
             let afterChange, _, _ =
-                update (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed (Some lebensmittel) CategorySent))) (defaultModel ())
+                update (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed (Some lebensmittel)))) (defaultModel ())
             let restoring, _, _ = update (StartUndoCategory (idOf 1, Some lebensmittel)) afterChange
             Expect.isSome restoring.CategoryCard "vor der Rücknahme steht die Karte noch"
-            let outcome = changed (Some { CategoryId = catId 3; CategoryName = "Möbel" }) CategorySent
+            let outcome = changed (Some { CategoryId = catId 3; CategoryName = "Möbel" })
             let model, _, external = update (EntryCategoryRestored (idOf 1, Some lebensmittel, Ok outcome)) restoring
             let row = rowOf 1 model
             Expect.equal row.CategoryId (Some (catGuid 1)) "alte Kategorie"
@@ -360,8 +360,8 @@ let undoTests =
 
         testCase "Rücknahme auf ohne Kategorie setzt die Zeile auf keine Kategorie" <| fun () ->
             let afterChange, _, _ =
-                update (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed None CategorySent))) { defaultModel () with Categories = Success categories }
-            let outcome = changed (Some { CategoryId = catId 3; CategoryName = "Möbel" }) CategorySent
+                update (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed None))) { defaultModel () with Categories = Success categories }
+            let outcome = changed (Some { CategoryId = catId 3; CategoryName = "Möbel" })
             let model, _, external = update (EntryCategoryRestored (idOf 1, None, Ok outcome)) afterChange
             Expect.isNone (rowOf 1 model).CategoryId "ohne Kategorie"
             Expect.equal external NoOp "kein Rücknahme-Toast im offenen Detail"
@@ -391,7 +391,7 @@ let listTests =
 
         testCase "Filter-Nichttreffer: Zeile bleibt, wird ausgegraut, Versatz und Zähler gehen mit, kein OrderStale" <| fun () ->
             let model0 = filteredModel { noFilters with CategoryIds = Set.singleton (catGuid 1) } [ entryOf 1; entryOf 2 ]
-            let model, _, _ = update (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed (Some lebensmittel) CategorySent))) model0
+            let model, _, _ = update (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed (Some lebensmittel)))) model0
             Expect.hasLength (entriesOf model) 2 "beide Zeilen bleiben gerendert"
             Expect.isTrue (model.FilteredOut.Contains (idOf 1)) "Merkmal: passt nicht mehr zum Filter"
             Expect.equal model.LocallyRemoved 1 "Versatz steigt"
@@ -404,8 +404,8 @@ let listTests =
 
         testCase "Rücknahme macht die Zeile wieder zum Treffer: Merkmal, Versatz und Zähler kehren zurück" <| fun () ->
             let model0 = filteredModel { noFilters with CategoryIds = Set.singleton (catGuid 1) } [ entryOf 1; entryOf 2 ]
-            let out, _, _ = update (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed (Some lebensmittel) CategorySent))) model0
-            let outcome = changed (Some { CategoryId = catId 3; CategoryName = "Möbel" }) CategorySent
+            let out, _, _ = update (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed (Some lebensmittel)))) model0
+            let outcome = changed (Some { CategoryId = catId 3; CategoryName = "Möbel" })
             let model, _, _ = update (EntryCategoryRestored (idOf 1, Some lebensmittel, Ok outcome)) out
             Expect.isFalse (model.FilteredOut.Contains (idOf 1)) "Merkmal weg"
             Expect.equal model.LocallyRemoved 0 "Versatz zurück"
@@ -415,13 +415,13 @@ let listTests =
         testCase "Chip Ohne Kategorie: eine Zeile mit neuer Kategorie fällt heraus" <| fun () ->
             let blank = { entryOf 1 with CategoryId = None; CategoryName = None; CategoryGroupName = None }
             let model0 = filteredModel { noFilters with WithoutCategory = true } [ blank; entryOf 2 ]
-            let model, _, _ = update (EntryCategorySet (idOf 1, Some (catId 2), Ok (changed None CategorySent))) model0
+            let model, _, _ = update (EntryCategorySet (idOf 1, Some (catId 2), Ok (changed None))) model0
             Expect.isTrue (model.FilteredOut.Contains (idOf 1)) "passt nicht mehr"
             Expect.equal model.LocallyRemoved 1 "Versatz"
 
         testCase "Ohne Filterwirkung ändert sich an der Liste nichts" <| fun () ->
             let model, _, _ =
-                update (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed (Some lebensmittel) CategorySent))) (defaultModel ())
+                update (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed (Some lebensmittel)))) (defaultModel ())
             Expect.isEmpty model.FilteredOut "nichts ausgegraut"
             Expect.equal model.LocallyRemoved 0 "Versatz unverändert"
             Expect.equal model.TotalCount 2 "Zähler unverändert"
@@ -490,23 +490,23 @@ let listTests =
                     Categories = NotAsked
                     SelectedFilter = Some AllAccounts }
             let model, sent, _ =
-                run (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed (Some lebensmittel) CategorySent))) model0
+                run (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed (Some lebensmittel)))) model0
             Expect.isTrue model.OrderStale "veraltet"
             Expect.contains sent RunRefreshTotals "Treffer und Summe werden neu geladen"
             let withFilter =
                 { model0 with Filters = { noFilters with CategoryIds = Set.singleton (catGuid 1) } }
-            let both, _, _ = update (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed (Some lebensmittel) CategorySent))) withFilter
+            let both, _, _ = update (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed (Some lebensmittel)))) withFilter
             Expect.isTrue both.OrderStale "auch wenn die Zeile zugleich aus dem Filter fällt"
             Expect.isTrue (both.FilteredOut.Contains (idOf 1)) "und ausgegraut"
 
         testCase "OrderStale: bei Sortierung nach Datum nicht, die Rücknahme löscht es nicht" <| fun () ->
             let byDate, _, _ =
-                update (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed (Some lebensmittel) CategorySent))) (defaultModel ())
+                update (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed (Some lebensmittel)))) (defaultModel ())
             Expect.isFalse byDate.OrderStale "Datum"
             let model0 =
                 { defaultModel () with Sort = { Field = SortByCategory; Direction = SortAsc }; Categories = NotAsked }
-            let stale, _, _ = update (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed (Some lebensmittel) CategorySent))) model0
-            let outcome = changed (Some { CategoryId = catId 3; CategoryName = "Möbel" }) CategorySent
+            let stale, _, _ = update (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed (Some lebensmittel)))) model0
+            let outcome = changed (Some { CategoryId = catId 3; CategoryName = "Möbel" })
             let undone, _, _ = update (EntryCategoryRestored (idOf 1, Some lebensmittel, Ok outcome)) stale
             Expect.isTrue undone.OrderStale "bleibt gesetzt"
 
@@ -577,7 +577,7 @@ let viewTests =
             // scripts/ledger-category-change.test.mjs (PC- und Handy-Hälfte) und der Layout-Sweep
             // (Zustand kassenbuch-kategorie-rueckgaengig).
             let model, _, _ =
-                update (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed (Some lebensmittel) CategorySent))) (defaultModel ())
+                update (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed (Some lebensmittel)))) (defaultModel ())
             let lines = Components.Ledger.View.categoryCardLinesFor model (entryOf 1)
             Expect.hasLength lines 2 "zwei Zeilen"
             Expect.isTrue (CategoryPicker.CategoryChangeCard.hasContent lines) "Karte hat Inhalt"
@@ -647,10 +647,9 @@ let private withTargets (model: Model) : Model =
           DefaultAccountId = Some (entryOf 1).AccountId }
     { model with TransferTargets = Success budgetAccounts; Accounts = Success ledgerAccounts }
 
-let private transferOutcome (previous: CategoryChoice option) (previousAccount: Guid option) (writeBack: CategoryWriteBack) =
+let private transferOutcome (previous: CategoryChoice option) (previousAccount: Guid option) =
     { Previous = previous
       Change = CategoryChanged
-      WriteBack = writeBack
       PreviousTransferAccountId = previousAccount |> Option.map LedgerAccountId; LinkedCounterpartDate = None; OtherSideEntryId = None }
 
 [<Tests>]
@@ -684,7 +683,7 @@ let transferClientTests =
         testCase "nach dem Übertrag mit vorhandener Buchung: am Feld „Mit Buchung vom <dd.MM.> verbunden“ mit Rückgängig" <| fun () ->
             // ledger-g4d0b
             let account = LedgerAccountId targetId
-            let outcome = { transferOutcome (Some lebensmittel) None CategoryNotSent with LinkedCounterpartDate = Some (DateTime(2026, 12, 9)) }
+            let outcome = { transferOutcome (Some lebensmittel) None with LinkedCounterpartDate = Some (DateTime(2026, 12, 9)) }
             let model, _, external = run (EntryTransferSet (idOf 1, account, false, Ok outcome)) (withTargets (defaultModel ()))
             Expect.equal external NoOp "kein Toast"
             match model.DetailNote with
@@ -699,7 +698,7 @@ let transferClientTests =
             let account = LedgerAccountId targetId
             let notLoaded = Guid.Parse "0195f500-0000-7000-8000-0000000000ff"
             let withOther (other: Guid) (previousAccount: Guid option) =
-                { transferOutcome (Some lebensmittel) previousAccount CategoryNotSent with OtherSideEntryId = Some other }
+                { transferOutcome (Some lebensmittel) previousAccount with OtherSideEntryId = Some other }
             let refreshes (sent: Msg list) = sent |> List.choose (function RunRefreshEntry id -> Some id | _ -> None)
             let ways : (string * (Guid -> Msg)) list =
                 [ "Verbinden", fun other -> EntryTransferSet (idOf 1, account, false, Ok (withOther other None))
@@ -718,7 +717,7 @@ let transferClientTests =
             let oldTarget = LedgerAccountId (Guid.Parse "0195e500-0000-7000-8000-0000000000cc")
             let transfer =
                 { entryOf 1 with IsTransfer = true; TransferAccountId = Some oldTarget; CategoryId = None; CategoryName = None; CategoryGroupName = None }
-            let outcome = { transferOutcome None None CategoryNotSent with PreviousTransferAccountId = Some oldTarget }
+            let outcome = { transferOutcome None None with PreviousTransferAccountId = Some oldTarget }
             let model, _, _ =
                 run (EntryTransferSet (idOf 1, LedgerAccountId targetId, false, Ok outcome)) (withTargets (modelWith [ transfer; entryOf 2 ]))
             Expect.equal (rowOf 1 model).TransferAccountId (Some (LedgerAccountId targetId)) "neues Ziel in der Zeile"
@@ -732,7 +731,7 @@ let transferClientTests =
         testCase "nach dem Übertrag: Zeile ist ein Übertrag, Detail zeigt Übertrag → Konto, am Feld Rückgängig auf die alte Kategorie, kein Toast" <| fun () ->
             let account = LedgerAccountId targetId
             let model, sent, external =
-                run (EntryTransferSet (idOf 1, account, false, Ok (transferOutcome (Some lebensmittel) None CategorySent))) (withTargets (defaultModel ()))
+                run (EntryTransferSet (idOf 1, account, false, Ok (transferOutcome (Some lebensmittel) None))) (withTargets (defaultModel ()))
             let row = rowOf 1 model
             Expect.isTrue row.IsTransfer "Übertrag"
             Expect.isNone row.CategoryId "ohne Kategorie"
@@ -765,7 +764,7 @@ let transferClientTests =
             let transfer =
                 { entryOf 1 with IsTransfer = true; TransferAccountId = Some (LedgerAccountId targetId); CategoryId = None; CategoryName = None; CategoryGroupName = None }
             let model, sent, external =
-                run (EntryCategorySet (idOf 1, Some (catId 2), Ok (transferOutcome None (Some targetId) CategorySent))) (withTargets (modelWith [ transfer; entryOf 2 ]))
+                run (EntryCategorySet (idOf 1, Some (catId 2), Ok (transferOutcome None (Some targetId)))) (withTargets (modelWith [ transfer; entryOf 2 ]))
             Expect.isFalse (rowOf 1 model).IsTransfer "kein Übertrag mehr"
             Expect.contains sent (RunRefreshEntry (idOf 1)) "lädt die Buchung nach (Payee aus BB)"
             Expect.equal external NoOp "kein Toast"
@@ -780,21 +779,21 @@ let transferClientTests =
         // Seit ledger-p5y9s gilt der Satz nur noch bei geschlossenem Detail.
         testCase "Rückgängig eines Übertrags ohne bekannten Kontonamen meldet bei geschlossenem Detail nur Übertrag zurückgesetzt" <| fun () ->
             let _, _, external =
-                run (EntryTransferSet (idOf 1, LedgerAccountId targetId, true, Ok (transferOutcome (Some lebensmittel) None CategorySent))) { defaultModel () with DetailFor = None }
+                run (EntryTransferSet (idOf 1, LedgerAccountId targetId, true, Ok (transferOutcome (Some lebensmittel) None))) { defaultModel () with DetailFor = None }
             Expect.equal external (ShowToast ("Übertrag zurückgesetzt", ToastSuccess)) "Toast"
 
         testCase "Rückgängig eines Übertrags nennt bei geschlossenem Detail das Konto, wenn es bekannt ist" <| fun () ->
             let _, _, external =
-                run (EntryTransferSet (idOf 1, LedgerAccountId targetId, true, Ok (transferOutcome (Some lebensmittel) None CategorySent))) { withTargets (defaultModel ()) with DetailFor = None }
+                run (EntryTransferSet (idOf 1, LedgerAccountId targetId, true, Ok (transferOutcome (Some lebensmittel) None))) { withTargets (defaultModel ()) with DetailFor = None }
             Expect.equal external (ShowToast ("Übertrag zurückgesetzt: Tagesgeld ING", ToastSuccess)) "Toast"
 
         testCase "Rückgängig eines Übertrags im offenen Detail: Bestätigung weg, kein Rücknahme-Toast" <| fun () ->
             let account = LedgerAccountId targetId
-            let set, _, _ = run (EntryTransferSet (idOf 1, account, false, Ok (transferOutcome (Some lebensmittel) None CategorySent))) (withTargets (defaultModel ()))
+            let set, _, _ = run (EntryTransferSet (idOf 1, account, false, Ok (transferOutcome (Some lebensmittel) None))) (withTargets (defaultModel ()))
             let restoring, _, _ = update (StartSetEntryTransfer (idOf 1, account, true)) set
             Expect.isSome restoring.DetailNote "während der Rücknahme steht die Bestätigung"
             let restored, _, external =
-                run (EntryTransferSet (idOf 1, account, true, Ok (transferOutcome (Some lebensmittel) None CategorySent))) restoring
+                run (EntryTransferSet (idOf 1, account, true, Ok (transferOutcome (Some lebensmittel) None))) restoring
             Expect.isNone restored.DetailNote "Bestätigung weg"
             Expect.equal external NoOp "kein Toast"
 
@@ -813,7 +812,7 @@ let transferClientTests =
 
 /// Nach einer Kategorie-Änderung im offenen Detail: die Bestätigung steht unter „Kategorie“.
 let private changedInDetail (model: Model) : Model =
-    let changedModel, _, _ = update (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed (Some lebensmittel) CategorySent))) model
+    let changedModel, _, _ = update (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed (Some lebensmittel)))) model
     changedModel
 
 [<Tests>]
@@ -881,7 +880,7 @@ let detailNoteTests =
 
         testCase "Kommt die Antwort bei geschlossenem Detail, geht die Meldung mit Rückgängig in die Leiste" <| fun () ->
             let closed = { defaultModel () with DetailFor = None }
-            let model, _, external = update (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed (Some lebensmittel) CategorySent))) closed
+            let model, _, external = update (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed (Some lebensmittel)))) closed
             Expect.isNone model.DetailNote "kein Feld"
             Expect.equal
                 external
@@ -898,7 +897,7 @@ let detailNoteTests =
             let started, _, _ = update (StartSetEntryCategory (idOf 1, Some (catId 2))) first
             Expect.isNone started.DetailNote "die neue Aktion nimmt die alte Bestätigung weg"
             let second, _, _ =
-                update (EntryCategorySet (idOf 1, Some (catId 2), Ok (changed (Some { CategoryId = catId 3; CategoryName = "Möbel" }) CategorySent))) started
+                update (EntryCategorySet (idOf 1, Some (catId 2), Ok (changed (Some { CategoryId = catId 3; CategoryName = "Möbel" })))) started
             Expect.equal (second.DetailNote |> Option.map (fun n -> n.Undo)) (Some (Some (UndoCategory (idOf 1, Some { CategoryId = catId 3; CategoryName = "Möbel" })))) "neue Rücknahme"
             Expect.isGreaterThan second.DetailNote.Value.Version version "neue Nummer"
             let stale, _, _ = update (DetailNoteFlashEnded version) second
@@ -909,7 +908,7 @@ let detailNoteTests =
 
         testCase "Der Zeitgeber des Leuchtens meldet nach 0,7 s das Ende mit der Nummer der Bestätigung" <| fun () ->
             let model, cmd, _ =
-                Components.Ledger.State.update (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed (Some lebensmittel) CategorySent))) (defaultModel ())
+                Components.Ledger.State.update (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed (Some lebensmittel)))) (defaultModel ())
             let other = function DetailNoteFlashEnded _ -> false | _ -> true
             Expect.equal detailNoteFlashMs 700 "0,7 s wie `feedbackFlash`"
             Tests.CmdTiming.expectAfterIgnoring other detailNoteFlashMs (DetailNoteFlashEnded model.DetailNote.Value.Version) cmd
@@ -923,21 +922,11 @@ let detailNoteTests =
             Expect.equal again restoring "unverändert"
             Expect.isEmpty sentAgain "kein zweiter Aufruf"
 
-        testCase "Rückgängig gescheitert: rot unter Kategorie; nach Rückgängig mit YNAB-Fehler gelb am Feld" <| fun () ->
+        testCase "Rückgängig gescheitert: rot unter Kategorie" <| fun () ->
             let model = changedInDetail (defaultModel ())
             let failed, _, external = update (EntryCategoryRestored (idOf 1, Some lebensmittel, Error "YNAB weg")) model
             Expect.equal external NoOp "kein Toast"
             Expect.equal (failed.DetailNote |> Option.map (fun n -> n.Tone, n.Text, n.Undo)) (Some (FeedbackError, "Rückgängig nicht möglich: YNAB weg", None)) "rot"
-            let outcome = changed (Some { CategoryId = catId 3; CategoryName = "Möbel" }) (CategorySendFailed "HTTP 500")
-            let warned, _, warnExternal = update (EntryCategoryRestored (idOf 1, Some lebensmittel, Ok outcome)) model
-            Expect.equal warnExternal NoOp "kein Toast"
-            Expect.equal (warned.DetailNote |> Option.map (fun n -> n.Tone, n.Text)) (Some (FeedbackWarning, "Zurückgesetzt, nicht in YNAB: HTTP 500")) "gelb"
-
-        testCase "Kategorie unverändert, aber nicht in YNAB: gelb unter Kategorie" <| fun () ->
-            let outcome = { Previous = Some lebensmittel; Change = CategoryUnchanged; WriteBack = CategorySendFailed "HTTP 500"; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
-            let model, _, external = update (EntryCategorySet (idOf 1, Some (catId 1), Ok outcome)) (defaultModel ())
-            Expect.equal external NoOp "kein Toast"
-            Expect.equal (model.DetailNote |> Option.map (fun n -> n.Field, n.Tone, n.Text)) (Some (AtCategory, FeedbackWarning, "Nicht in YNAB: HTTP 500")) "gelb"
 
         testCase "Rückgängig am Feld löst für Kategorie, Übertrag und Aufteilung dieselbe Nachricht aus wie früher der Toast" <| fun () ->
             let kinds =

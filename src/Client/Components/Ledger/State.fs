@@ -1191,8 +1191,7 @@ let private afterAmountChange (entryId: Guid) (model: Model) : Cmd<Msg> =
 /// geschickten Zeilen: eine Zeile hebt die Aufteilung auf (die Buchung trägt dann diese
 /// Kategorie), mehrere teilen auf oder ersetzen die Zeilen. Die Zeile bleibt an ihrem Platz und
 /// ungeprüft, sie wird über `LedgerEntryView.Id` ersetzt. Filter und Sortierung verhalten sich
-/// wie bei der Kategorieänderung. Scheitert der Versand nach YNAB, holt der Folgebefehl die
-/// Buchung neu (sichtbar wird so eine offene Neuanlage). `amount`: der neue Betrag bei "Betrag und
+/// wie bei der Kategorieänderung. `amount`: der neue Betrag bei "Betrag und
 /// Aufteilung" (ADR 0092 Punkt 3); Summe und Betragsfilter rechnen dann mit ihm (ledger-mmh7k). Rein.
 let private applySplitResult
     (entryId: Guid)
@@ -1365,32 +1364,16 @@ let private detailNoteFieldOf (model: Model) (entryId: Guid) : DetailNoteField =
     |> Option.map (fun note -> note.Field)
     |> Option.defaultValue AtCategory
 
-/// Nach einer gelungenen Rücknahme (Kategorie, Memo, Betrag, Payee, Lena): im offenen Detail steht der alte Wert im
-/// Feld, die Bestätigung ist weg und der Rücknahme-Toast entfällt; eine YNAB-Warnung bleibt gelb am Feld (`hintTitle`
-/// ist ihre obere Zeile in der Leiste). Ist das Detail zu, meldet es wie bisher (`closedText`, ledger-enjex). Auf der
-/// Karte des Durchgehens meldet nur eine YNAB-Warnung (wie bisher), die gelungene Rücknahme bleibt ohne Meldung.
+/// Nach einer gelungenen Rücknahme: im offenen Detail steht der alte Wert im Feld, auf der Karte des Durchgehens auf der
+/// Karte (dort gibt es keinen Toast, ledger-pz5wv Abschnitt 5), beide ohne Meldung. Ist das Detail zu, meldet es der
+/// Toast (`closedText`, ledger-enjex).
 let private restoredAtField
     (route: DetailNoteRoute)
-    (entryId: Guid)
-    (field: DetailNoteField)
-    (hintTitle: string)
-    (sendFailure: string option)
     (changed: bool)
     (closedText: string)
     (model: Model, cmd: Cmd<Msg>)
     : Model * Cmd<Msg> * ExternalMsg =
-    match sendFailure with
-    | Some reason ->
-        reportDetailNote
-            route
-            (restoredNotInYnabNoteFor hintTitle entryId field reason)
-            (ShowToast ($"{hintTitle}: {reason}", ToastWarning))
-            (model, cmd)
-    | None when not changed -> model, cmd, NoOp
-    // Auf der Karte des Durchgehens ohne Meldung, wie `reviewFieldRestored`: der alte Wert steht auf der Karte, im
-    // Durchgehen gibt es keinen Toast (ledger-pz5wv Abschnitt 5).
-    | None when route = NoteAtField || route = NoteOnReviewCard -> model, cmd, NoOp
-    | None -> model, cmd, ShowToast (closedText, ToastSuccess)
+    model, cmd, (if changed && route = NoteInBar then ShowToast (closedText, ToastSuccess) else NoOp)
 
 /// Ein Befehl auf Memo, Betrag, Payee oder Lena scheiterte (ledger-enjex, Muster `categoryCommandFailed`). Im offenen
 /// Detail steht der rote Fehler `note` unter dem Feld, ohne Toast und ohne zweite Zeile in der Hinweisleiste
@@ -1410,20 +1393,6 @@ let private fieldCommandFailed
         model', timer, NoOp
     | NoteOnReviewCard -> failRow model, Cmd.none, onCard
     | NoteInBar -> failRow model, Cmd.none, PostFeedback (detailNoteBar note)
-
-/// Nach einer gelungenen Rücknahme: im offenen Detail steht der alte Wert im Feld und die Bestätigung ist weg (die
-/// Rücknahme-Toasts entfallen); eine YNAB-Warnung bleibt gelb am Feld. Ist das Detail zu, meldet die Leiste wie
-/// bisher (`closedText`).
-let private restoredReport
-    (route: DetailNoteRoute)
-    (entryId: Guid)
-    (field: DetailNoteField)
-    (outcome: CategoryChangeOutcome)
-    (closedText: string)
-    (model: Model, cmd: Cmd<Msg>)
-    : Model * Cmd<Msg> * ExternalMsg =
-    let failure = match outcome.WriteBack with CategorySendFailed reason -> Some reason | _ -> None
-    restoredAtField route entryId field categoryHintTitle failure (outcome.Change = CategoryChanged) closedText (model, cmd)
 
 /// Der Name eines Übertrag-Ziels einer Split-Zeile aus der Sicht „Übertragsziele“ (ledger-pjqs6).
 let private splitTargetNameOf (model: Model) (id: LedgerAccountId) : string option =
@@ -1452,9 +1421,9 @@ let reviewMarkBatchSelection (model: Model) : ReviewMarkBatchSelection option =
         Some (BatchAllExcept (query, Set.toList excluded))
 
 /// Trägt das Ergebnis von "Geprüft" für die Auswahl in die geladene Liste und das offene Detail ein
-/// (ledger-mmh7k): die Auswahl endet (samt Auswahl-Modus), jede geänderte Zeile ist nicht mehr zu prüfen und
-/// trägt ihren Fehlschlag, der Zähler "Zu prüfen" sinkt um die Zahl der geänderten
-/// Buchungen. Bei aktivem Chip verlassen die Zeilen ohne Fehlschlag die Liste
+/// (ledger-mmh7k): die Auswahl endet (samt Auswahl-Modus), jede geänderte Zeile ist nicht mehr zu prüfen,
+/// der Zähler "Zu prüfen" sinkt um die Zahl der geänderten
+/// Buchungen. Bei aktivem Chip verlassen die Zeilen die Liste
 /// (`LocallyRemoved` steigt um ihre Zahl, Treffer und Summe sinken). Das zweite Ergebnis
 /// sagt, ob die Liste nachzuladen ist: bei aktivem Chip waren geänderte Buchungen nie
 /// geladen (`AllExcept`), der Versatz der nächsten Seite stimmt dann nur nach dem Nachladen.
@@ -1519,7 +1488,7 @@ let private applyReviewMarkBatch (outcome: ReviewMarkBatchOutcome) (model: Model
 /// Trägt das Ergebnis von "Kategorie setzen" für die Auswahl (oder einer Gruppe der Rücknahme)
 /// in die geladene Liste ein (ledger-w29y6). `target`: die Kategorie, auf die der Befehl
 /// gesetzt hat (`None`: ohne Kategorie). Die Auswahl endet samt Auswahl-Modus und Picker.
-/// Jede geänderte geladene Zeile trägt die neue Kategorie und ihren Fehlschlag; fällt sie aus
+/// Jede geänderte geladene Zeile trägt die neue Kategorie; fällt sie aus
 /// dem aktiven Filter, bleibt sie ausgegraut stehen (`applyFilterEffect`), eine Rücknahme macht
 /// sie wieder zum Treffer. Ändert sich der Schlüssel der Sortierung (`SortByCategory`), oder
 /// waren geänderte Buchungen nie geladen (`AllExcept`) und ein Kategorie-Filter ist aktiv,
@@ -1582,7 +1551,7 @@ let private applyCategoryBatch
 /// ihrer Rücknahme) in die geladene Liste ein (ledger-y54gr). `newStateOf` liefert das Flag, das
 /// der Befehl für die Buchung gesetzt hat. `endSelection`: die Auswahl endet samt Auswahl-Modus
 /// (die Aktion selbst); die Rücknahme lässt eine neue Auswahl stehen. Jede geänderte geladene
-/// Zeile trägt das neue Flag und ihren Fehlschlag; fällt sie aus dem aktiven Filter, bleibt sie
+/// Zeile trägt das neue Flag; fällt sie aus dem aktiven Filter, bleibt sie
 /// ausgegraut stehen (`applyFilterEffect`, wie im Detail), eine Rücknahme macht sie wieder zum
 /// Treffer. Der Zähler "Rückfrage Lena (n)" folgt bei geladenen Zeilen den Vorzuständen der Antwort. Eine nicht
 /// geladene Buchung steht vielleicht auf einem Konto außerhalb der gewählten Sicht, und die Antwort nennt kein Konto:
@@ -1836,7 +1805,6 @@ let endsDeletedRow (msg: Msg) : bool =
     | ApplyDateFilter
     | RemoveDateFilter
     | CommitSearch _
-    | RemoveSearch
     | CommitAmountFilter _
     | RemoveAmountFilter
     | SetAmountDirection _
@@ -2160,7 +2128,7 @@ let private takeAwait (matches: ReviewAwait -> bool) (model: Model) : (ReviewAwa
     |> Option.bind (fun r -> r.Awaiting |> Seq.tryFind matches)
     |> Option.map (fun found -> found, editReview (fun r -> { r with Awaiting = r.Awaiting.Remove found }) model)
 
-/// Meldet die Zeile unter dem Knopf eine Aktion am Feld „Kategorie“ dieser Buchung (Warnung, Fehler, gescheiterte
+/// Meldet die Zeile unter dem Knopf eine Aktion am Feld „Kategorie“ dieser Buchung (Fehler, gescheiterte
 /// Rücknahme am Feld)?
 let private isFieldLine (entryId: Guid) (last: ReviewLast) : bool =
     last.EntryId = entryId
@@ -2189,11 +2157,6 @@ let private postReviewFieldNote (entryId: Guid) (text: string, available: string
         Cmd.OfAsync.perform (fun () -> async { do! Async.Sleep detailNoteFlashMs }) () (fun () -> ReviewFieldFlashEnded stamp)
     | None -> model, Cmd.none
 
-/// Eine Aktion am Feld der Karte ging nach BB, aber nicht nach YNAB: gelb in der Zeile unter dem Knopf, ohne Knopf (das
-/// Rückgängig steht am Feld).
-let private reviewFieldNotInYnab (entryId: Guid) (kind: ReviewLastKind) (reason: string) (model: Model) : Model =
-    setReviewLast (Some (reviewLastFor model entryId kind (LastNotInYnab reason) None)) model
-
 /// Ein Befehl am Feld der Karte scheiterte: das Feld behält den alten Wert, rot in der Zeile unter dem Knopf mit
 /// „Erneut“, kein Toast. Die Zeile der Buchung trägt den Befehlsfehler wie bisher (Hinweisleiste in „Details“).
 let private reviewFieldFailed (entryId: Guid) (reason: string) (kind: ReviewLastKind) (retry: ReviewRetry) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
@@ -2219,14 +2182,6 @@ let private categoryCommandFailed
         model', timer, NoOp
     | NoteOnReviewCard -> reviewFieldFailed entryId reason (fst onCard) (snd onCard) model
     | NoteInBar -> failedRow, Cmd.none, PostFeedback (detailNoteBar note)
-
-/// Nach einer gelungenen Rücknahme am Feld der Karte: der alte Wert steht im Feld, die Bestätigung ist weg, keine
-/// Meldung („… zurückgesetzt“ entfällt). Nimmt YNAB sie nicht, steht das gelb unter dem Knopf.
-let private reviewFieldRestored (entryId: Guid) (outcome: CategoryChangeOutcome) (model: Model, cmd: Cmd<Msg>) : Model * Cmd<Msg> * ExternalMsg =
-    let cleared = clearReviewField entryId model
-    match outcome.WriteBack with
-    | CategorySendFailed reason -> reviewFieldNotInYnab entryId LastUndone reason cleared, cmd, NoOp
-    | _ -> cleared, cmd, NoOp
 
 /// Die zurückgeholte Karte kommt von dieser Seite herein, falls sie jetzt gezeigt wird.
 let private markReturn (undo: ReviewUndo) (entryId: Guid) (model: Model) : Model =
@@ -3102,14 +3057,6 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             else
                 rebuildWith { model with Filters = { model.Filters with Search = search } }
 
-    | RemoveSearch ->
-        // Die Version steigt: ein wartendes `CommitSearch` holt die entfernte Suche nicht zurück (ledger-ct3cx).
-        rebuildWith
-            { model with
-                Filters = { model.Filters with Search = None }
-                SearchDraft = ""
-                SearchVersion = model.SearchVersion + 1 }
-
     // -------- Filter-Sheet unter 1024 px (ledger-d9z3n) --------
 
     | OpenFilterSheet ->
@@ -3172,7 +3119,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
 
     | RemoveAmountFilter ->
         let filters = { model.Filters with AmountMin = None; AmountMax = None }
-        // Wie `RemoveSearch`: ein wartendes `CommitAmountFilter` ist überholt (ledger-ct3cx).
+        // Ein wartendes `CommitAmountFilter` ist überholt (ledger-ct3cx).
         rebuildWith { model with Filters = filters; AmountMinDraft = ""; AmountMaxDraft = ""; AmountVersion = model.AmountVersion + 1 }
 
     | RemoveAmountAndDirection ->
@@ -3258,10 +3205,9 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | SwipeReviewedDone (entryId, payee, Ok outcome) ->
         let model' = applySwipeReviewed entryId outcome model
         let external =
-            match outcome.WriteBack with
-            | ReviewMarkSendFailed reason -> PostFeedback (reviewMarkNotInYnabFeedback false reason)
-            | _ when outcome.Change = ReviewMarkUnchanged -> NoOp
-            | _ -> PostFeedback (swipeReviewedFeedback payee entryId outcome.Previous)
+            match outcome.Change with
+            | ReviewMarkUnchanged -> NoOp
+            | ReviewMarkChanged -> PostFeedback (swipeReviewedFeedback payee entryId outcome.Previous)
         model', afterEntryChange entryId model', external
 
     | SwipeReviewedDone (entryId, _, Error message) ->
@@ -3285,23 +3231,11 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         model, cmd, NoOp
 
     | ReviewMarkRestored (entryId, previous, Ok outcome) ->
-        match takeAwait ((=) (AwaitUndo (UndoConfirmed (entryId, previous)))) model with
         // „Rückgängig“ nach „Passt“ im Durchgehen (ledger-pz5wv): die Karte steht schon wieder da, die Zeile zeigt den
-        // Hinweis; nur eine YNAB-Warnung steht gelb in der Zeile, kein Toast.
-        | Some (_, settled) ->
-            let model' = applyUndoReviewMark entryId previous outcome settled
-            let model' =
-                match outcome.WriteBack with
-                | ReviewMarkSendFailed reason -> setReviewLast (Some (reviewLastFor model' entryId LastUndone (LastNotInYnab reason) None)) model'
-                | _ -> model'
-            model', afterEntryChange entryId model', NoOp
-        | None ->
-            let model' = applyUndoReviewMark entryId previous outcome model
-            let external =
-                match outcome.WriteBack with
-                | ReviewMarkSendFailed reason -> PostFeedback (reviewMarkNotInYnabFeedback true reason)
-                | _ -> NoOp
-            model', afterEntryChange entryId model', external
+        // Hinweis, ohne Meldung wie in der Liste.
+        let settled = takeAwait ((=) (AwaitUndo (UndoConfirmed (entryId, previous)))) model |> Option.map snd |> Option.defaultValue model
+        let model' = applyUndoReviewMark entryId previous outcome settled
+        model', afterEntryChange entryId model', NoOp
 
     | ReviewMarkRestored (entryId, previous, Error message) ->
         let failed = { model with ReviewMarkRows = model.ReviewMarkRows |> Map.add entryId (ReviewMarkCommandFailed message) }
@@ -3401,29 +3335,18 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         let route = detailNoteRoute model entryId
         let payee = findEntry model entryId |> Option.bind (fun e -> e.Payee)
         let cmd = Cmd.batch [ cmd; afterEntryChange entryId model' ]
-        match outcome.Change, outcome.WriteBack with
-        // Die Karte des Durchgehens ohne „Details“ (ledger-mf2bg): gelb unter dem Knopf statt Toast.
-        | CategoryUnchanged, CategorySendFailed reason when route = NoteOnReviewCard ->
-            reviewFieldNotInYnab entryId LastCategoryChanged reason model', cmd, NoOp
-        | CategoryUnchanged, CategorySendFailed reason ->
-            reportDetailNote
-                route
-                (notInYnabDetailNote entryId AtCategory reason)
-                (ShowToast ($"{categoryHintTitle}: {reason}", ToastWarning))
-                (model', cmd)
-        | CategoryUnchanged, _ -> model', cmd, NoOp
-        | CategoryChanged, writeBack ->
-            let failure = match writeBack with CategorySendFailed reason -> Some reason | _ -> None
+        match outcome.Change with
+        | CategoryUnchanged -> model', cmd, NoOp
+        | CategoryChanged ->
             let undo = undoKindFor entryId outcome
             match route with
             // Die Karte des Durchgehens ohne „Details“ (ledger-mf2bg): das Feld leuchtet, darunter Name und Verfügbares
-            // mit „Rückgängig“; nimmt YNAB sie nicht, steht das gelb unter dem Knopf. Kein Toast.
+            // mit „Rückgängig“. Kein Toast.
             | NoteOnReviewCard ->
                 let text = reviewCategoryNoteText newName (categoryOfId model' newId |> Option.bind (fun c -> c.Available))
                 let noted, timer = postReviewFieldNote entryId text undo model'
-                let noted = failure |> Option.fold (fun m reason -> reviewFieldNotInYnab entryId LastCategoryChanged reason m) noted
                 noted, Cmd.batch [ cmd; timer ], NoOp
-            | _ -> reportDetailNote route (categoryChangedNote entryId payee newId.IsNone failure undo) NoOp (model', cmd)
+            | _ -> reportDetailNote route (categoryChangedNote entryId payee newId.IsNone undo) NoOp (model', cmd)
 
     | EntryCategorySet (entryId, newId, Error message) ->
         categoryCommandFailed
@@ -3451,7 +3374,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
 
     | EntryCategoryRestored (entryId, previous, Ok outcome) ->
         // Ohne neue Karte, mit vertauschten Kategorien in Available. Im Detail steht danach die alte Kategorie im Feld,
-        // die Bestätigung verschwindet (ledger-p5y9s); eine YNAB-Warnung bleibt gelb am Feld.
+        // die Bestätigung verschwindet (ledger-p5y9s).
         let newId = previous |> Option.map (fun p -> p.CategoryId)
         let fallback = previous |> Option.map (fun p -> p.CategoryName)
         let model', cmd =
@@ -3461,13 +3384,11 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         let name = categoryOfId model newId |> Option.map (fun c -> c.Name) |> Option.orElse fallback
         let cmd = Cmd.batch [ cmd; afterEntryChange entryId model' ]
         if detailNoteRoute model entryId = NoteOnReviewCard then
-            reviewFieldRestored entryId outcome (model', cmd)
+            clearReviewField entryId model', cmd, NoOp
         else
-            restoredReport
+            restoredAtField
                 (detailNoteRoute model entryId)
-                entryId
-                AtCategory
-                outcome
+                (outcome.Change = CategoryChanged)
                 (categoryRestoredToastText name)
                 (clearDetailNote entryId model', cmd)
 
@@ -3505,35 +3426,25 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | EntryTransferSet (entryId, account, undo, Ok outcome) ->
         let model' = applyTransferResult entryId account outcome model
         let name = transferAccountName model account
-        let failed = match outcome.WriteBack with CategorySendFailed reason -> Some reason | _ -> None
         let refresh = if outcome.Change = CategoryChanged then Cmd.ofMsg (RunRefreshEntry entryId) else Cmd.none
         let model', cmd = refreshOtherSide outcome (model', Cmd.batch [ refresh; afterEntryChange entryId model' ])
         let route = detailNoteRoute model entryId
-        match outcome.Change, failed with
+        match outcome.Change with
+        | CategoryUnchanged -> model', cmd, NoOp
         // Die Karte des Durchgehens ohne „Details“ (ledger-mf2bg): „Gegenbuchung angelegt“ (oder „Mit Buchung vom …
-        // verbunden“) am Feld, Warnung gelb und Rücknahme ohne Meldung wie bei der Kategorie. Kein Toast.
-        | CategoryUnchanged, Some reason when route = NoteOnReviewCard ->
-            reviewFieldNotInYnab entryId (if undo then LastUndone else LastTransferSet) reason model', cmd, NoOp
-        | CategoryChanged, _ when undo && route = NoteOnReviewCard -> reviewFieldRestored entryId outcome (model', cmd)
-        | CategoryChanged, _ when route = NoteOnReviewCard ->
+        // verbunden“) am Feld, Rücknahme ohne Meldung wie bei der Kategorie. Kein Toast.
+        | CategoryChanged when undo && route = NoteOnReviewCard -> clearReviewField entryId model', cmd, NoOp
+        | CategoryChanged when route = NoteOnReviewCard ->
             // Ohne YNAB-Ziel kann BB eine vorhandene Buchung verbunden haben (ledger-g4d0b), dann deren Satz.
             let noteText = transferSetNoteText outcome.LinkedCounterpartDate
             let noted, timer = postReviewFieldNote entryId (noteText, None) (undoKindFor entryId outcome) model'
-            let noted = failed |> Option.fold (fun m reason -> reviewFieldNotInYnab entryId LastTransferSet reason m) noted
             noted, Cmd.batch [ cmd; timer ], NoOp
-        | CategoryUnchanged, Some reason ->
-            reportDetailNote
-                route
-                (notInYnabDetailNote entryId AtCategory reason)
-                (ShowToast ($"{categoryHintTitle}: {reason}", ToastWarning))
-                (model', cmd)
-        | CategoryUnchanged, None -> model', cmd, NoOp
-        | CategoryChanged, _ when undo ->
-            restoredReport route entryId AtCategory outcome (transferUndoneToastText name) (clearDetailNote entryId model', cmd)
-        | CategoryChanged, _ ->
+        | CategoryChanged when undo ->
+            restoredAtField route true (transferUndoneToastText name) (clearDetailNote entryId model', cmd)
+        | CategoryChanged ->
             let kind = undoKindFor entryId outcome
             let payee = findEntry model entryId |> Option.bind (fun e -> e.Payee)
-            reportDetailNote route (transferSetNote entryId name payee failed outcome.LinkedCounterpartDate kind) NoOp (model', cmd)
+            reportDetailNote route (transferSetNote entryId name payee outcome.LinkedCounterpartDate kind) NoOp (model', cmd)
 
     | EntryTransferSet (entryId, account, undo, Error message) ->
         let note, onCard =
@@ -3604,34 +3515,27 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             let model' =
                 match target with
                 | AssignLena ->
-                    let result =
-                        match outcome.WriteBack with
-                        | FlagSendFailed reason -> LastNotInYnab reason
-                        | _ -> LastDone
                     let undo = Some (LastUndo (UndoLenaAsked (entryId, outcome.Previous)))
-                    setReviewLast (Some (reviewLastFor model' entryId LastLenaAsked result undo)) model'
+                    setReviewLast (Some (reviewLastFor model' entryId LastLenaAsked LastDone undo)) model'
                 | WithdrawLena -> model'
             model', afterEntryChange entryId model', NoOp
         | None ->
             let model' = applyFlagResult entryId newState outcome model
             let cmd = afterEntryChange entryId model'
-            match outcome.Change, outcome.WriteBack with
-            | FlagUnchanged, _ -> model', cmd, NoOp
-            | FlagChanged, writeBack ->
-                let failure = match writeBack with FlagSendFailed reason -> Some reason | _ -> None
+            match outcome.Change with
+            | FlagUnchanged -> model', cmd, NoOp
+            | FlagChanged ->
                 // Im offenen Detail wechselt nur der Knopf und leuchtet; bei vorherigem fremdem Flag steht darunter
                 // „✓ Lena gefragt · Rückgängig“ (ledger-enjex). Sonst (Detail zu, Taste L) meldet der Toast wie
                 // bisher, unter 1024 px in der Leiste.
                 if detailShows model entryId then
                     let payee = findEntry model entryId |> Option.bind (fun e -> e.Payee)
-                    let model'', timer = postDetailNote (lenaFlagNote entryId target outcome.Previous payee failure) model'
+                    let model'', timer = postDetailNote (lenaFlagNote entryId target outcome.Previous payee) model'
                     model'', Cmd.batch [ cmd; timer ], NoOp
                 else
                     let text = lenaFlagToastText target
                     let action = { Label = undoToastLabel; Kind = UndoFlag (entryId, outcome.Previous) }
-                    match failure with
-                    | Some reason -> model', cmd, ShowToastWithAction ($"{text}. {flagHintTitle}: {reason}", ToastWarning, action)
-                    | None -> model', cmd, ShowToastWithAction (text, ToastSuccess, action)
+                    model', cmd, ShowToastWithAction (text, ToastSuccess, action)
 
     // Im Durchgehen ist die Karte nach „Lena fragen“ schon weiter: der Fehler holt sie zurück, damit Roman
     // ihn an der Buchung sieht (ledger-nc708). Außerhalb des Durchgehens bleibt alles, wo es ist. Steht auf
@@ -3677,26 +3581,16 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
 
     | FlagRestored (entryId, previous, Ok outcome) ->
         match takeAwait ((=) (AwaitUndo (UndoLenaAsked (entryId, previous)))) model with
-        // „Rückgängig“ aus der Zeile im Durchgehen (ledger-pz5wv): die Karte steht wieder da, kein Toast; nur eine
-        // YNAB-Warnung steht gelb in der Zeile.
+        // „Rückgängig“ aus der Zeile im Durchgehen (ledger-pz5wv): die Karte steht wieder da, kein Toast.
         | Some (_, settled) ->
             let model' = applyFlagResult entryId previous outcome settled
-            let model' =
-                match outcome.WriteBack with
-                | FlagSendFailed reason -> setReviewLast (Some (reviewLastFor model' entryId LastUndone (LastNotInYnab reason) None)) model'
-                | _ -> model'
             model', afterEntryChange entryId model', NoOp
         | None ->
             // Der Rücknahme-Toast hat kein "Rückgängig" (eine Aktion, ein Toast, eine Rücknahme); im offenen Detail
-            // entfällt er, eine YNAB-Warnung steht gelb unter dem Knopf (ledger-enjex).
+            // entfällt er (ledger-enjex).
             let model' = applyFlagResult entryId previous outcome model
-            let failure = match outcome.WriteBack with FlagSendFailed reason -> Some reason | _ -> None
             restoredAtField
                 (detailNoteRoute model entryId)
-                entryId
-                AtLena
-                flagHintTitle
-                failure
                 (outcome.Change = FlagChanged)
                 flagRestoredToastText
                 (clearDetailNote entryId model', afterEntryChange entryId model')
@@ -3781,20 +3675,17 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         | MemoUnchanged -> model', Cmd.none, NoOp
         | MemoChanged ->
             let cmd = afterEntryChange entryId model'
-            let failure = match outcome.MemoWriteBack with MemoSendFailed reason -> Some reason | _ -> None
             // Die Karte des Durchgehens ohne „Details“ meldet wie bisher (ledger-pz5wv).
             let onCard =
                 let text =
                     if isReviewCard model' entryId then reviewMemoToastText outcome.CurrentMemo
                     else memoToastText outcome.PreviousMemo outcome.CurrentMemo
                 let action = { Label = undoToastLabel; Kind = UndoMemo (entryId, outcome.PreviousMemo) }
-                match failure with
-                | Some reason -> ShowToastWithAction ($"{text}. {memoHintTitle}: {reason}", ToastWarning, action)
-                | None -> ShowToastWithAction (text, ToastSuccess, action)
+                ShowToastWithAction (text, ToastSuccess, action)
             let payee = findEntry model entryId |> Option.bind (fun e -> e.Payee)
             reportDetailNote
                 (detailNoteRoute model entryId)
-                (memoChangedNote entryId outcome.PreviousMemo outcome.CurrentMemo payee failure)
+                (memoChangedNote entryId outcome.PreviousMemo outcome.CurrentMemo payee)
                 onCard
                 (model', cmd)
 
@@ -3833,14 +3724,9 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // Der Rücknahme-Toast hat kein "Rückgängig" (eine Aktion, ein Toast, eine Rücknahme); im offenen Detail entfällt
         // er (ledger-enjex).
         let model' = applyMemoResult entryId outcome model
-        let failure = match outcome.MemoWriteBack with MemoSendFailed reason -> Some reason | _ -> None
         let changed = outcome.MemoChange = MemoChanged
         restoredAtField
             (detailNoteRoute model entryId)
-            entryId
-            AtMemo
-            memoHintTitle
-            failure
             changed
             memoRestoredToastText
             (clearDetailNote entryId model', (if changed then afterEntryChange entryId model' else Cmd.none))
@@ -3942,18 +3828,15 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         | AmountUnchanged -> model', totals, NoOp
         | AmountChanged ->
             let cmd = Cmd.batch [ afterAmountChange entryId model'; totals ]
-            let failure = match outcome.AmountWriteBack with AmountSendFailed reason -> Some reason | _ -> None
             let undo = UndoAmount (entryId, outcome.PreviousAmount.Amount)
             // Die Karte des Durchgehens ohne „Details“ meldet wie bisher (ledger-pz5wv).
             let onCard =
                 let text = amountToastText outcome.CurrentAmount
                 let action = { Label = undoToastLabel; Kind = undo }
-                match failure with
-                | Some reason -> ShowToastWithAction ($"{text}. {amountHintTitle}: {reason}", ToastWarning, action)
-                | None -> ShowToastWithAction (text, ToastSuccess, action)
+                ShowToastWithAction (text, ToastSuccess, action)
             let amountText =
                 Client.DesignSystem.Money.formatAmountText false true outcome.CurrentAmount.Amount outcome.CurrentAmount.Currency
-            reportDetailNote (detailNoteRoute model entryId) (amountChangedNote entryId amountText failure (Some undo)) onCard (model', cmd)
+            reportDetailNote (detailNoteRoute model entryId) (amountChangedNote entryId amountText (Some undo)) onCard (model', cmd)
 
     // Das Sheet bleibt mit dem Entwurf offen, der Grund steht rot im Sheet über dem Fuß (R3 Platz 2), kein Toast
     // (ledger-enjex). Ist das Sheet zur Antwort schon zu, steht er rot am Betrag, bei geschlossenem Detail in der Leiste.
@@ -3989,14 +3872,9 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // Der Rücknahme-Toast hat kein "Rückgängig" (eine Aktion, ein Toast, eine Rücknahme); im offenen Detail entfällt
         // er (ledger-enjex).
         let model', totals = applyAmountResult entryId outcome model
-        let failure = match outcome.AmountWriteBack with AmountSendFailed reason -> Some reason | _ -> None
         let changed = outcome.AmountChange = AmountChanged
         restoredAtField
             (detailNoteRoute model entryId)
-            entryId
-            AtAmount
-            amountHintTitle
-            failure
             changed
             amountRestoredToastText
             (clearDetailNote entryId model', Cmd.batch [ (if changed then afterAmountChange entryId model' else Cmd.none); totals ])
@@ -4134,16 +4012,11 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         | PayeeUnchanged -> model', cmd, NoOp
         // Von der Karte aus steht die Bestätigung in der Zeile unter „Passt, weiter“ (ledger-pz5wv).
         | PayeeChanged when awaited.IsSome ->
-            let result =
-                match outcome.PayeeWriteBack with
-                | PayeeSendFailed reason -> LastNotInYnab reason
-                | _ -> LastDone
             let line =
-                { reviewLastFor model' entryId LastPayeeChanged result (Some (LastUndo (UndoPayeeChanged (entryId, outcome.PreviousPayee))))
+                { reviewLastFor model' entryId LastPayeeChanged LastDone (Some (LastUndo (UndoPayeeChanged (entryId, outcome.PreviousPayee))))
                     with Payee = outcome.CurrentPayee }
             setReviewLast (Some line) model', cmd, NoOp
         | PayeeChanged ->
-            let failure = match outcome.PayeeWriteBack with PayeeSendFailed reason -> Some reason | _ -> None
             // Die Karte des Durchgehens ohne „Details“ meldet wie bisher (ledger-pz5wv).
             let onCard =
                 let text =
@@ -4152,12 +4025,10 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                     | None -> payeeRemovedToastText
                 // Auch ohne alten Payee gibt es „Rückgängig“: es nimmt den Payee wieder weg (ledger-pkrwd, §7.13).
                 let action = { Label = undoToastLabel; Kind = UndoPayee (entryId, outcome.PreviousPayee) }
-                match failure with
-                | Some reason -> ShowToastWithAction ($"{text}. {payeeHintTitle}: {reason}", ToastWarning, action)
-                | None -> ShowToastWithAction (text, ToastSuccess, action)
+                ShowToastWithAction (text, ToastSuccess, action)
             reportDetailNote
                 (detailNoteRoute model entryId)
-                (payeeChangedNote entryId outcome.PreviousPayee outcome.CurrentPayee failure)
+                (payeeChangedNote entryId outcome.PreviousPayee outcome.CurrentPayee)
                 onCard
                 (model', cmd)
 
@@ -4204,26 +4075,17 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | PayeeRestored (entryId, Ok outcome) ->
         let awaited = takeAwait (function AwaitUndo (UndoPayeeChanged (id, _)) -> id = entryId | _ -> false) model
         match awaited with
-        // „Rückgängig“ aus der Zeile im Durchgehen (ledger-pz5wv): kein Toast, eine YNAB-Warnung steht gelb in der Zeile.
+        // „Rückgängig“ aus der Zeile im Durchgehen (ledger-pz5wv): kein Toast.
         | Some (_, settled) ->
             let model' = applyPayeeResult entryId outcome settled
-            let model' =
-                match outcome.PayeeWriteBack with
-                | PayeeSendFailed reason -> setReviewLast (Some (reviewLastFor model' entryId LastUndone (LastNotInYnab reason) None)) model'
-                | _ -> model'
             model', (if outcome.PayeeChange = PayeeChanged then afterEntryChange entryId model' else Cmd.none), NoOp
         | None ->
             // Der Rücknahme-Toast hat kein "Rückgängig" (eine Aktion, ein Toast, eine Rücknahme); im offenen Detail
             // entfällt er (ledger-enjex).
             let model' = applyPayeeResult entryId outcome model
-            let failure = match outcome.PayeeWriteBack with PayeeSendFailed reason -> Some reason | _ -> None
             let changed = outcome.PayeeChange = PayeeChanged
             restoredAtField
                 (detailNoteRoute model entryId)
-                entryId
-                AtPayee
-                payeeHintTitle
-                failure
                 changed
                 payeeRestoredToastText
                 (clearDetailNote entryId model', (if changed then afterEntryChange entryId model' else Cmd.none))
@@ -4693,20 +4555,17 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         let model', cmd, route = closeSplitDetail entryId model (model', cmd)
         let cmd = Cmd.batch [ cmd; afterEntryChange entryId model' ]
         let unsplit = SplitEditor.isUnsplitResult lines
-        let field = if unsplit then AtCategory else AtSplits
-        match outcome.Change, outcome.WriteBack, entryBefore with
-        | CategoryUnchanged, CategorySendFailed reason, _ -> reportSplitNote route (notInYnabDetailNote entryId field reason) (model', cmd)
-        | CategoryUnchanged, _, _ -> model', cmd, NoOp
-        | CategoryChanged, writeBack, Some entry ->
+        match outcome.Change, entryBefore with
+        | CategoryChanged, Some entry ->
             let text = SplitEditor.savedToastText lines
-            let failure = match writeBack with CategorySendFailed reason -> Some reason | _ -> None
             let undo =
                 if SplitEditor.undoAvailable entry.SplitLocks lines then
                     Some (UndoSplit (entryId, SplitEditor.undoLines (SplitEditor.startState entry).Before entry.Amount))
                 else
                     None
-            reportSplitNote route (splitSavedNote entryId text unsplit entry.Payee failure undo) (model', cmd)
-        | CategoryChanged, _, None -> model', cmd, NoOp
+            reportSplitNote route (splitSavedNote entryId text unsplit entry.Payee undo) (model', cmd)
+        | CategoryChanged, None
+        | CategoryUnchanged, _ -> model', cmd, NoOp
 
     | RunSaveSplitsWithAmount (entryId, lines, amount) ->
         let cmd =
@@ -4726,13 +4585,10 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // offenem Detail.
         let model'', cmd, route = closeSplitDetail entryId model (model'', cmd)
         let follow = if changed then afterAmountChange entryId model'' else Cmd.none
-        // Ein Fehlschlag holt die Buchung ohnehin neu (`applySplitResult`); sonst die Sperren nach dem Ersatz.
         let cmd = Cmd.batch [ cmd; follow ]
         let amountText = Client.DesignSystem.Money.formatAmountText false true amount.Amount amount.Currency
-        match outcome.WriteBack with
-        | CategorySendFailed reason -> reportSplitNote route (amountChangedNote entryId amountText (Some reason) None) (model'', cmd)
-        | _ when changed -> reportSplitNote route (amountChangedNote entryId amountText None None) (model'', cmd)
-        | _ -> model'', cmd, NoOp
+        if changed then reportSplitNote route (amountChangedNote entryId amountText None) (model'', cmd)
+        else model'', cmd, NoOp
 
     // Der Editor bleibt offen: der Entwurf geht nicht verloren.
     | SplitsWithAmountSaved (entryId, _, _, Error message) ->
@@ -4758,11 +4614,9 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | SplitsRestored (entryId, lines, Ok outcome) ->
         // Ohne neuen Knopf: eine Aktion, eine Rücknahme. Im Detail steht die alte Aufteilung, die Bestätigung ist weg.
         let model', cmd = applySplitResult entryId lines None outcome model
-        restoredReport
+        restoredAtField
             (detailNoteRoute model entryId)
-            entryId
-            (if SplitEditor.isUnsplitResult lines then AtCategory else AtSplits)
-            outcome
+            (outcome.Change = CategoryChanged)
             "Aufteilung zurückgenommen"
             (clearDetailNote entryId model', Cmd.batch [ cmd; afterEntryChange entryId model' ])
 
@@ -5036,17 +4890,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // Die geladenen Zeilen stehen sofort wieder auf ihrem Vorzustand, weggewischte an ihrem Platz (ledger-gwr9j):
         // die Liste bleibt stehen, auch ihr Scrollstand. Unter `AllExcept` waren viele Buchungen nie geladen; das
         // Nachladen im Hintergrund holt sie und setzt Seitenversatz und Zähler auf den Stand des Servers.
-        let sendFailed =
-            outcome.Changed
-            |> List.tryPick (fun c ->
-                match c.WriteBack with
-                | ReviewMarkSendFailed reason -> Some reason
-                | _ -> None)
-        let external =
-            match sendFailed with
-            | Some reason -> PostFeedback (reviewMarkNotInYnabFeedback true reason)
-            | None -> NoOp
-        applyUndoReviewMarkBatch items outcome { model with BatchRunning = None }, Cmd.ofMsg RefreshEntries, external
+        applyUndoReviewMarkBatch items outcome { model with BatchRunning = None }, Cmd.ofMsg RefreshEntries, NoOp
 
     | ReviewMarkBatchRestored (_, Error message) ->
         { model with BatchRunning = None }, Cmd.none, PostFeedback (undoFailedFeedback message)
@@ -5154,13 +4998,11 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         let outcomes = results |> List.choose (fun (_, r) -> match r with Ok o -> Some o | Error _ -> None)
         let firstError = results |> List.tryPick (fun (_, r) -> match r with Error e -> Some e | Ok _ -> None)
         let restored = outcomes |> List.sumBy (fun o -> List.length o.Changed)
-        let firstFailure = outcomes |> List.tryPick (fun o -> categoryBatchSendFailures o |> List.tryHead)
         let external =
-            match firstError, firstFailure with
-            | Some message, _ -> PostFeedback (undoFailedFeedback message)
-            | None, Some reason -> PostFeedback (feedbackNote FeedbackWarning categoryHintTitle (Some reason))
-            | None, None when restored = 0 -> NoOp
-            | None, None -> PostFeedback (batchRestoredFeedback "Kategorie" restored)
+            match firstError with
+            | Some message -> PostFeedback (undoFailedFeedback message)
+            | None when restored = 0 -> NoOp
+            | None -> PostFeedback (batchRestoredFeedback "Kategorie" restored)
         model', cmd, external
 
     // ============================================
@@ -5224,10 +5066,8 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         let newStateOf id = previousById |> Map.tryFind id |> Option.defaultValue { Color = None; Name = None }
         let model', refresh = applyFlagBatch newStateOf false outcome model
         let external =
-            match flagBatchSendFailures outcome |> List.tryHead with
-            | Some reason -> PostFeedback (feedbackNote FeedbackWarning flagHintTitle (Some reason))
-            | None when List.isEmpty outcome.Changed -> NoOp
-            | None -> PostFeedback (batchRestoredFeedback "Flag" (List.length outcome.Changed))
+            if List.isEmpty outcome.Changed then NoOp
+            else PostFeedback (batchRestoredFeedback "Flag" (List.length outcome.Changed))
         model', refresh, external
 
     | FlagBatchRestored (_, Error message) ->
@@ -5506,21 +5346,15 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         let released = model |> editReview (fun r -> if r.Confirming = Some entryId then { r with Confirming = None } else r)
         // Die Liste des Kassenbuchs zieht mit, falls die Buchung dort geladen ist.
         let listed = applyReviewMarkResult entryId (Some false) released
-        // Im Durchgehen steht das Ergebnis in der Zeile unter „Passt, weiter“, gelb bei YNAB-Warnung (ledger-pz5wv);
-        // nur eine Antwort nach dem Verlassen meldet die Warnung noch als Toast.
-        let listed, warning =
-            match listed.Review, outcome.WriteBack with
-            | Some _, writeBack ->
-                let result = match writeBack with ReviewMarkSendFailed reason -> LastNotInYnab reason | _ -> LastDone
-                let line = reviewLastFor listed entryId LastConfirmed result (Some (LastUndo (UndoConfirmed (entryId, outcome.Previous))))
-                setReviewLast (Some line) listed, NoOp
-            | None, ReviewMarkSendFailed reason -> listed, ShowToast ($"{reviewMarkHintTitle}: {reason}", ToastWarning)
-            | None, _ -> listed, NoOp
+        // Im Durchgehen steht das Ergebnis in der Zeile unter „Passt, weiter“ (ledger-pz5wv); nach dem Verlassen ändert
+        // die Zeile nichts mehr.
+        let line = reviewLastFor listed entryId LastConfirmed LastDone (Some (LastUndo (UndoConfirmed (entryId, outcome.Previous))))
+        let listed = setReviewLast (Some line) listed
         if isReviewCard released entryId then
             let model', cmd = advanceReview listed
-            model', cmd, warning
+            model', cmd, NoOp
         else
-            listed, Cmd.none, warning
+            listed, Cmd.none, NoOp
 
     // Die Karte bleibt stehen (federt zurück), die Zeile nennt rot den Grund mit „Erneut“ (ledger-pz5wv).
     | ReviewConfirmed (entryId, Error message) ->
@@ -5594,7 +5428,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         NoOp
 
     // Die Buchung wartet nicht mehr: dieselbe Stelle zeigt jetzt ihre normale Karte.
-    | ReviewConfirmedNew (entryId, Ok _) ->
+    | ReviewConfirmedNew (entryId, Ok ()) ->
         let released = releaseDeciding entryId model
         let withoutHold =
             match findEntry released entryId with

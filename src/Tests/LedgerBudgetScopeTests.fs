@@ -302,9 +302,9 @@ let clientTests =
                 let card = { entryOn account with NeedsReview = true }
                 let opened, _ = send ReviewOpened { shown AllAccounts with AskLenaCount = 2; LenaFlagColor = Success (Some "purple") }
                 let walking, _ = send (ReviewQueueLoaded (opened.ReviewGeneration, Ok [ card ])) opened
-                let flagged, _ = send (LenaFlagSet (card.Id, AssignLena, Ok { Previous = none; Change = FlagChanged; WriteBack = FlagNotSent })) walking
+                let flagged, _ = send (LenaFlagSet (card.Id, AssignLena, Ok { Previous = none; Change = FlagChanged })) walking
                 Expect.equal flagged.AskLenaCount (2 + change) $"gefragt, {card.AccountId}"
-                let restored, _ = send (FlagRestored (card.Id, none, Ok { Previous = asked; Change = FlagChanged; WriteBack = FlagNotSent })) flagged
+                let restored, _ = send (FlagRestored (card.Id, none, Ok { Previous = asked; Change = FlagChanged })) flagged
                 Expect.equal restored.AskLenaCount 2 $"zurückgenommen, {card.AccountId}"
         }
 
@@ -315,7 +315,7 @@ let clientTests =
             let none : FlagState = { Color = None; Name = None }
             let undo (ids: Guid list) (model: Model) =
                 let items = ids |> List.map (fun id -> ({ EntryId = id; Previous = none }: FlagRestoreItem))
-                let changed = ids |> List.map (fun id -> ({ EntryId = id; Previous = asked; WriteBack = FlagNotSent }: FlagBatchChange))
+                let changed = ids |> List.map (fun id -> ({ EntryId = id; Previous = asked }: FlagBatchChange))
                 send (FlagBatchRestored (items, Ok { Changed = changed; UnchangedCount = 0; FailedCount = 0; HeldCount = 0 })) model
             let row = { entryOn giro with Flag = AskLena }
             let all = { shown AllAccounts with Entries = Success [ row ]; AskLenaCount = 3 }
@@ -331,7 +331,7 @@ let clientTests =
             for target, refreshes in [ depot, false; giro, true; Guid.NewGuid(), true ] do
                 let entry = { entryOn giro with IsTransfer = true; TransferAccountId = Some (LedgerAccountId target) }
                 let outcome =
-                    { PreviousAmount = eur -12.50m; CurrentAmount = eur -20m; AmountChange = AmountChanged; AmountWriteBack = AmountNotSent
+                    { PreviousAmount = eur -12.50m; CurrentAmount = eur -20m; AmountChange = AmountChanged
                       CounterpartEntryId = Some (Guid.NewGuid()) }
                 let _, sent = send (AmountSet (entry.Id, Ok outcome)) { shown AllAccounts with Entries = Success [ entry ] }
                 Expect.equal (List.contains RunRefreshTotals sent) refreshes $"Gegenkonto {target}"

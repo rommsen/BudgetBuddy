@@ -121,7 +121,6 @@ let lenaFlagBatchCommandTests =
             Expect.equal (eventTypesOf already) [ "EntryObservedInYnab" ] "kein Ereignis bei schon Lena"
             let markedChange = outcome.Changed |> List.find (fun c -> c.EntryId = guidOf marked)
             Expect.equal markedChange.Previous { Color = Some "red"; Name = Some "Markiert" } "Vorzustand fürs Rückgängig"
-            Expect.isTrue (outcome.Changed |> List.forall (fun c -> c.WriteBack = FlagNotSent)) "nichts gesendet"
 
         testCase "ohne gültige Farbe wird 'Lena fragen' für den ganzen Stapel abgelehnt, ohne Ereignis" <| fun () ->
             let account = freshAccount ()
@@ -171,10 +170,8 @@ let lenaFlagBatchCommandTests =
             let ids = [ linked; unlinked ]
             let befores = ids |> List.map eventTypesOf
             let outcome = assignBatch purple ids |> unwrap
-            Expect.equal (outcome.Changed |> List.map (fun c -> c.WriteBack)) [ FlagNotSent; FlagNotSent ] "nicht gesendet"
             let items : FlagRestoreItem list = outcome.Changed |> List.map (fun c -> { EntryId = c.EntryId; Previous = c.Previous })
             let undone = restoreFlagBatch at items |> Async.RunSynchronously |> unwrap
-            Expect.equal (undone.Changed |> List.map (fun c -> c.WriteBack)) [ FlagNotSent; FlagNotSent ] "nicht gesendet (Rückgängig)"
             for entryId, before in List.zip ids befores do
                 Expect.equal
                     (eventTypesOf entryId)

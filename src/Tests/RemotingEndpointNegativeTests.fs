@@ -346,8 +346,6 @@ let private rows : Row list = [
     // ---------------- LedgerApi ----------------
     { Endpoint = "LedgerApi.getLedgerAccounts"; Case = "schwach: Abfrage ohne Absturz"
       Run = fun () -> ledgerApi.getLedgerAccounts () |> run |> ignore }
-    { Endpoint = "LedgerApi.getLedgerEntriesForAccount"; Case = "unbekanntes Konto: leere Liste"
-      Run = fun () -> Expect.isEmpty (ledgerApi.getLedgerEntriesForAccount (Guid.NewGuid()) |> run) "keine Buchungen" }
     { Endpoint = "LedgerApi.getLedgerEntriesPage"; Case = "unbekanntes Konto: leere Seite"
       Run = fun () ->
         let page = ledgerApi.getLedgerEntriesPage (emptyPageQuery (Guid.NewGuid())) |> run

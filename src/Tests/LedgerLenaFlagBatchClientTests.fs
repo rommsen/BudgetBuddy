@@ -72,8 +72,8 @@ let private noFlagState : FlagState = { Color = None; Name = None }
 let private lenaState : FlagState = { Color = Some "purple"; Name = Some "Lena" }
 let private markedState : FlagState = { Color = Some "red"; Name = Some "Markiert" }
 
-let private change (n: int) (previous: FlagState) (writeBack: FlagWriteBack) : FlagBatchChange =
-    { EntryId = idOf n; Previous = previous; WriteBack = writeBack }
+let private change (n: int) (previous: FlagState) : FlagBatchChange =
+    { EntryId = idOf n; Previous = previous }
 
 let private outcome (changes: FlagBatchChange list) : FlagBatchOutcome =
     { Changed = changes; UnchangedCount = 0; FailedCount = 0; HeldCount = 0 }
@@ -119,7 +119,7 @@ let reducerTests =
 
         testCase "Ergebnis: geladene Zeilen tragen Lena, die Auswahl endet, der Zähler wächst, ein Toast mit Rückgängig" <| fun () ->
             let model = { (modelWith [ entryOf 1; entryOf 2; entryOf 3 ] |> selecting [ 1; 2 ]) with BatchRunning = Some LenaBatchRun }
-            let result = outcome [ change 1 noFlagState FlagSent; change 2 markedState FlagSent ]
+            let result = outcome [ change 1 noFlagState; change 2 markedState ]
             let model', _, external = run (LenaBatchDone (AssignLena, Ok result)) model
             Expect.equal (rowOf 1 model').Flag AskLena "Zeile 1"
             Expect.equal (rowOf 2 model').Flag AskLena "Zeile 2"
@@ -159,7 +159,7 @@ let reducerTests =
                 { (modelWith rows |> selecting [ 1; 2 ]) with
                     BatchRunning = Some LenaBatchRun
                     Filters = { (modelWith rows).Filters with OnlyAskLena = true } }
-            let result = outcome [ change 1 lenaState FlagSent; change 2 lenaState FlagSent ]
+            let result = outcome [ change 1 lenaState; change 2 lenaState ]
             let model', _, _ = run (LenaBatchDone (WithdrawLena, Ok result)) model
             Expect.equal (rowOf 1 model').Flag NoFlag "Flag weg"
             Expect.isTrue (model'.FilteredOut.Contains (idOf 1)) "Zeile 1 ausgegraut"
@@ -173,7 +173,7 @@ let reducerTests =
             let rows = [ entryOf 1; entryOf 2 ]
             let model =
                 { (modelWith rows |> selecting [ 1; 2 ]) with BatchRunning = Some LenaBatchRun }
-            let result = outcome [ change 1 noFlagState FlagSent; change 2 markedState FlagSent ]
+            let result = outcome [ change 1 noFlagState; change 2 markedState ]
             let assigned, _, _ = run (LenaBatchDone (AssignLena, Ok result)) model
             let started, msgs, _ = run (StartUndoFlagBatch result.Changed) assigned
             Expect.equal started.BatchRunning (Some LenaBatchRun) "Rücknahme sperrt"
@@ -182,7 +182,7 @@ let reducerTests =
                 | [ RunUndoFlagBatch items ] -> items
                 | other -> failtest $"RunUndoFlagBatch erwartet, war {other}"
             Expect.equal (items |> List.map (fun i -> i.Previous)) [ noFlagState; markedState ] "Vorzustände"
-            let restoredOutcome = outcome [ change 1 lenaState FlagSent; change 2 lenaState FlagSent ]
+            let restoredOutcome = outcome [ change 1 lenaState; change 2 lenaState ]
             let restored, _, external = run (FlagBatchRestored (items, Ok restoredOutcome)) started
             Expect.equal (rowOf 1 restored).Flag NoFlag "ohne Flag zurück"
             Expect.equal (rowOf 2 restored).Flag Marked "Markiert zurück"
@@ -201,11 +201,11 @@ let reducerTests =
                     BatchRunning = Some LenaBatchRun
                     Filters = { baseModel.Filters with OnlyAskLena = true } }
             let withdrawn, _, _ =
-                run (LenaBatchDone (WithdrawLena, Ok (outcome [ change 1 lenaState FlagSent ]))) model
+                run (LenaBatchDone (WithdrawLena, Ok (outcome [ change 1 lenaState ]))) model
             Expect.isTrue (withdrawn.FilteredOut.Contains (idOf 1)) "ausgegraut"
             let items : FlagRestoreItem list = [ { EntryId = idOf 1; Previous = lenaState } ]
             let restored, _, _ =
-                run (FlagBatchRestored (items, Ok (outcome [ change 1 noFlagState FlagSent ]))) { withdrawn with BatchRunning = Some LenaBatchRun }
+                run (FlagBatchRestored (items, Ok (outcome [ change 1 noFlagState ]))) { withdrawn with BatchRunning = Some LenaBatchRun }
             Expect.equal (rowOf 1 restored).Flag AskLena "wieder Lena"
             Expect.isFalse (restored.FilteredOut.Contains (idOf 1)) "wieder Treffer"
             Expect.equal restored.TotalCount 2 "Trefferzahl zurück"
@@ -214,7 +214,7 @@ let reducerTests =
             let model = { (modelWith [ entryOf 1; entryOf 2 ] |> selecting [ 2 ]) with BatchRunning = Some LenaBatchRun }
             let items : FlagRestoreItem list = [ { EntryId = idOf 1; Previous = noFlagState } ]
             let restored, _, _ =
-                run (FlagBatchRestored (items, Ok (outcome [ change 1 lenaState FlagSent ]))) model
+                run (FlagBatchRestored (items, Ok (outcome [ change 1 lenaState ]))) model
             Expect.notEqual restored.Selection NoSelection "Auswahl bleibt"
             let failed, _, external = run (FlagBatchRestored (items, Error "kaputt")) model
             Expect.isNone failed.BatchRunning "Sperre frei"
@@ -223,7 +223,7 @@ let reducerTests =
             | other -> failtest $"rote Meldung erwartet, war {other}"
 
         testCase "Der Toast-Knopf Rückgängig wird zur Nachricht des Kassenbuchs" <| fun () ->
-            let changes = [ change 1 noFlagState FlagSent ]
+            let changes = [ change 1 noFlagState ]
             match State.toastActionMsg (UndoFlagBatch changes) with
             | State.LedgerMsg (StartUndoFlagBatch received) -> Expect.equal received changes "Vorzustände"
             | other -> failtestf "unerwartete Nachricht: %A" other
@@ -242,16 +242,12 @@ let textTests =
             Expect.isNone (selectionLenaDisabledReason (Success (Some "purple"))) "frei"
 
         testCase "Meldung für Zurücknehmen: Zähler in der zweiten Zeile" <| fun () ->
-            let result : FlagBatchOutcome = { Changed = [ change 1 lenaState FlagSent ]; UnchangedCount = 2; FailedCount = 1; HeldCount = 0 }
+            let result : FlagBatchOutcome = { Changed = [ change 1 lenaState ]; UnchangedCount = 2; FailedCount = 1; HeldCount = 0 }
             let note = flagBatchFeedback WithdrawLena result
             Expect.equal note.Action "Rückfrage bei 1 Buchung zurückgenommen" "Aktion"
             Expect.equal note.Detail (Some "2 ohne Änderung, 1 gelöscht oder unbekannt") "Zähler"
             Expect.equal note.Tone FeedbackWarning "gelb"
-            Expect.equal (flagBatchToastType result) ToastWarning "nicht in YNAB ist eine Warnung"
+            Expect.equal (flagBatchToastType result) ToastWarning "gelöscht oder unbekannt ist eine Warnung"
             Expect.equal (flagBatchToastType { result with FailedCount = 0 }) ToastSuccess "Erfolg"
             Expect.equal (flagBatchToastType ({ Changed = []; UnchangedCount = 3; FailedCount = 0; HeldCount = 0 }: FlagBatchOutcome)) ToastInfo "Info"
-
-        testCase "mehrere Fehlschläge nennen den ersten Grund und die Zahl" <| fun () ->
-            let result = outcome [ change 1 noFlagState (FlagSendFailed "weg"); change 2 noFlagState (FlagSendFailed "weg") ]
-            Expect.equal (flagBatchFeedback AssignLena result).Detail (Some "Flag nicht in YNAB: weg (bei 2 Buchungen)") "zweite Zeile"
     ]

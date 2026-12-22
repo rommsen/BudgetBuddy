@@ -211,13 +211,6 @@ type LedgerApi = {
     /// Returns: all accounts (never fails — an empty book is an empty list).
     getLedgerAccounts: unit -> Async<LedgerAccountsView>
 
-    /// The bookings of one account, newest first, deleted ones included.
-    /// Purpose: the booking list and — summed in F#, never in SQL (ADR 0017) —
-    /// the account balance. Superseded by `getLedgerEntriesPage` for the page (paged,
-    /// all-accounts-capable) view; kept until nothing calls it anymore (ledger-b1xwe).
-    /// Parameters: the Kassenbuch account id.
-    getLedgerEntriesForAccount: Guid -> Async<LedgerEntryView list>
-
     /// One page of the booking list: one account or, with `AccountId = None`, the accounts of `Scope` (every account or
     /// only those in the budget), newest first. Purpose: the seitenweise Kassenbuch-Liste (ledger-b1xwe).
     /// Returns: the page's bookings, the total hit count and the sum over the WHOLE
@@ -348,8 +341,7 @@ type LedgerApi = {
     getCategoryMonthEntries: CategoryMonthQuery -> Async<Result<CategoryMonthEntry list, string>>
 
     /// "Neue Buchung" im Kassenbuch (ledger-at63w): erfasst eine Buchung auf einem offenen
-    /// Budget-Konto ohne Import, nur im Kassenbuch (seit ledger-cmd1j ohne Push, ADR 0119;
-    /// `PushFailure` ist immer `None`). Ein Konto als Ziel bucht einen Übertrag samt
+    /// Budget-Konto ohne Import, nur im Kassenbuch (ADR 0119). Ein Konto als Ziel bucht einen Übertrag samt
     /// Gegenbuchung. Error ohne Ereignis bei ungültiger Eingabe, dem Import-Konto, einem
     /// geschlossenen oder unbekannten Konto oder Ziel.
     addLedgerBooking: LedgerBookingRequest -> Async<Result<LedgerBookingCreated, string>>
@@ -368,9 +360,9 @@ type LedgerApi = {
     restoreDeletedEntry: Guid -> Async<Result<unit, string>>
 
     /// „Ist neu“ für eine wartende Buchung (ledger-r7h2w, ADR 0093 Punkt 4): sie wartet nicht mehr,
-    /// ohne YNAB-Aufruf (Ok ist immer `WrittenInBbOnly`). Error bei einer abgelehnten Buchung
+    /// ohne YNAB-Aufruf. Error bei einer abgelehnten Buchung
     /// (unbekannt, wartet nicht, schon verworfen, schon mit YNAB verknüpft).
-    confirmEntryIsNew: Guid -> Async<Result<PushToYnabWriteBack, string>>
+    confirmEntryIsNew: Guid -> Async<Result<unit, string>>
 
     /// „Ist doppelt, verwerfen“ für eine wartende Buchung (ledger-r7h2w): sie zählt danach nirgends,
     /// kein YNAB-Aufruf. Error bei einer Buchung, die nicht wartet.

@@ -133,7 +133,6 @@ let batchCommandTests =
             Expect.equal outcome.UnchangedCount 0 "keine ohne Änderung"
             Expect.equal outcome.FailedCount 0 "keine gescheitert"
             for change in outcome.Changed do
-                Expect.equal change.WriteBack ReviewMarkNotSent "nicht gesendet"
                 Expect.equal change.Previous { IsApproved = false; ClearedState = ReviewUncleared } "Vorzustand"
 
         testCase "AllExcept löst Filter und Ausnahmen auf dem Server auf, auch nie geladene Buchungen" <| fun () ->
@@ -190,18 +189,16 @@ let batchCommandTests =
 
         // ledger-p4n7c (ADR 0112 Punkt 3): es schreibt nur BB. Regression ledger-y67ys: eine nicht verknüpfte Buchung
         // zählte als gescheitert, ohne Ereignis; sie wird wie jede andere in BB geprüft.
-        testCase "Auswahl und Sammel-Rückgängig schreiben verknüpft und nicht verknüpft je Buchung nur EntryReviewMarkChangedInBb, alles NotSent" <| fun () ->
+        testCase "Auswahl und Sammel-Rückgängig schreiben verknüpft und nicht verknüpft je Buchung nur EntryReviewMarkChangedInBb" <| fun () ->
             let account = freshAccount ()
             let unlinked = seedUnlinked account
             let linked, _ = seedLinkedOn account false Uncleared
             let ids = [ unlinked; linked ]
             let befores = ids |> List.map eventTypesOf
             let batch = setReviewMarkBatch at (BatchPicked (ids |> List.map guidOf)) |> Async.RunSynchronously |> unwrap
-            Expect.equal (batch.Changed |> List.map (fun c -> c.WriteBack)) [ ReviewMarkNotSent; ReviewMarkNotSent ] "nicht gesendet"
             Expect.equal batch.FailedCount 0 "keine gescheitert"
             let restoreItems = batch.Changed |> List.map (fun ch -> { EntryId = ch.EntryId; Previous = ch.Previous })
             let undo = restoreReviewMarkBatch at restoreItems |> Async.RunSynchronously |> unwrap
-            Expect.equal (undo.Changed |> List.map (fun c -> c.WriteBack)) [ ReviewMarkNotSent; ReviewMarkNotSent ] "nicht gesendet (Rückgängig)"
             for entryId, before in List.zip ids befores do
                 Expect.equal
                     (eventTypesOf entryId)

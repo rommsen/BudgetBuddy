@@ -95,14 +95,14 @@ let private lineOf (model: Model) =
         line.Tone, line.Action, line.Detail, line.Button)
 
 let private reviewed (entryId: Guid) : Msg =
-    ReviewConfirmed (entryId, Ok { Previous = { IsApproved = false; ClearedState = ReviewUncleared }; Change = ReviewMarkChanged; WriteBack = ReviewMarkSent })
+    ReviewConfirmed (entryId, Ok { Previous = { IsApproved = false; ClearedState = ReviewUncleared }; Change = ReviewMarkChanged })
 
 let private categorySet (entryId: Guid) : Msg list =
     [ StartSetEntryCategory (entryId, Some (YnabCategoryId food))
       EntryCategorySet (
           entryId,
           Some (YnabCategoryId food),
-          Ok { Previous = None; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
+          Ok { Previous = None; Change = CategoryChanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
       ) ]
 
 [<Tests>]
@@ -431,12 +431,12 @@ let private events (w: Walk) : (string * (Model -> Msg list) * Walk) list =
                if current w = Some id then moveTo (w.Index + 1) after else after)
               "Verwerfen-Fehler", always [ ReviewDiscarded (id, Error "Netz") ], { answered with LastUndo = None }
           | DecisionConfirmNew ->
-              "Ist-neu-Antwort", always [ ReviewConfirmedNew (id, Ok WrittenInBbOnly) ], { answered with DupHeld = false; LastUndo = None }
+              "Ist-neu-Antwort", always [ ReviewConfirmedNew (id, Ok ()) ], { answered with DupHeld = false; LastUndo = None }
               "Ist-neu-Fehler", always [ ReviewConfirmedNew (id, Error "Netz") ], { answered with LastUndo = None }
       for id in w.LenaAsked do
           let noFlag = { Color = None; Name = None }
           $"Lena-Antwort {id}",
-          always [ LenaFlagSet (id, AssignLena, Ok { Previous = noFlag; Change = FlagChanged; WriteBack = FlagSent }) ],
+          always [ LenaFlagSet (id, AssignLena, Ok { Previous = noFlag; Change = FlagChanged }) ],
           { w with LenaAsked = w.LenaAsked |> List.filter ((<>) id); LastUndo = Some (WLena id) }
       match w.LastUndo with
       | Some (WSkip id) -> "Später-Rückgängig", always [ ReviewUndoLast ], { backTo id w with LastUndo = None }
@@ -452,7 +452,7 @@ let private events (w: Walk) : (string * (Model -> Msg list) * Walk) list =
       match w.Restoring with
       | Some id ->
           "Rücknahme-Antwort",
-          always [ ReviewMarkRestored (id, unreviewed, Ok { Previous = { IsApproved = true; ClearedState = ReviewUncleared }; Change = ReviewMarkChanged; WriteBack = ReviewMarkSent }) ],
+          always [ ReviewMarkRestored (id, unreviewed, Ok { Previous = { IsApproved = true; ClearedState = ReviewUncleared }; Change = ReviewMarkChanged }) ],
           { w with Restoring = None }
           // Der Fehler ersetzt die Zeile (rot mit „Erneut“), auch wenn inzwischen eine andere Aktion in ihr stand.
           "Rücknahme-Fehler", always [ ReviewMarkRestored (id, unreviewed, Error "Netz") ], { w with Restoring = None; LastUndo = None }
@@ -689,29 +689,28 @@ let caseTests =
             Expect.equal external NoOp "kein Toast"
             Expect.equal (lineOf after) (Some (FeedbackOk, "Verworfen", "Payee v6s7c 1", Some "Rückgängig")) "Zeile"
             let newOne = reviewing [ dupD; cardA ] |> step ReviewConfirmNew
-            let confirmed, _, external = run (ReviewConfirmedNew (idOf dupD, Ok WrittenInBbOnly)) newOne
+            let confirmed, _, external = run (ReviewConfirmedNew (idOf dupD, Ok ())) newOne
             Expect.equal external NoOp "kein Toast"
             Expect.equal (lineOf confirmed) (Some (FeedbackOk, "Als neu übernommen", "Payee v6s7c 1", None)) "ohne Rückgängig"
             Expect.equal (reviewCardOf confirmed |> Option.map reviewCardKindOf) (Some NormalCard) "normale Karte an derselben Stelle"
             // Nach dem Verlassen bleibt der Toast (es gibt keine Zeile mehr).
-            let _, _, outside = run (ReviewConfirmedNew (idOf dupD, Ok WrittenInBbOnly)) (newOne |> step ReviewLeft)
+            let _, _, outside = run (ReviewConfirmedNew (idOf dupD, Ok ())) (newOne |> step ReviewLeft)
             Expect.equal outside (ShowToast (reviewConfirmedNewText, ToastSuccess)) "Toast außerhalb"
 
-        // banking-import-m7b3z: „Ist neu“ antwortet mit `WrittenInBbOnly` (seit ledger-cmd1j immer). Die Wartemarke geht,
-        // der Toast sagt nichts von YNAB.
+        // banking-import-m7b3z: Die Wartemarke geht, der Toast sagt nichts von YNAB.
         testCase "Ist neu nur in BB: Wartemarke weg, Zeile wie gesendet, außerhalb der Toast Als neu übernommen" <| fun () ->
             let newOne = reviewing [ dupD; cardA ] |> step ReviewConfirmNew
-            let confirmed, inReview, external = run (ReviewConfirmedNew (idOf dupD, Ok WrittenInBbOnly)) newOne
+            let confirmed, inReview, external = run (ReviewConfirmedNew (idOf dupD, Ok ())) newOne
             Expect.equal external NoOp "im Durchgehen kein Toast"
             Expect.equal (lineOf confirmed) (Some (FeedbackOk, "Als neu übernommen", "Payee v6s7c 1", None)) "Zeile wie gesendet"
             Expect.equal (reviewCardOf confirmed |> Option.map reviewCardKindOf) (Some NormalCard) "normale Karte"
             Expect.contains inReview (RunReviewRefresh (idOf dupD)) "die Karte lädt nach"
-            let _, sent, external = run (ReviewConfirmedNew (idOf dupD, Ok WrittenInBbOnly)) (newOne |> step ReviewLeft)
+            let _, sent, external = run (ReviewConfirmedNew (idOf dupD, Ok ())) (newOne |> step ReviewLeft)
             Expect.equal external (ShowToast ("Als neu übernommen", ToastSuccess)) "Toast außerhalb, ohne geht nach YNAB"
             Expect.contains sent (RunRefreshEntry (idOf dupD)) "lädt die Buchung nach"
             // In der Liste: dieselbe Zeile ohne Wartemarke.
             let listed = { fst (Components.Ledger.State.init ()) with Entries = Success [ dupD ] }
-            let after, _, _ = run (ReviewConfirmedNew (idOf dupD, Ok WrittenInBbOnly)) listed
+            let after, _, _ = run (ReviewConfirmedNew (idOf dupD, Ok ())) listed
             let rowOf (model: Model) =
                 match model.Entries with
                 | Success entries -> entries |> List.tryFind (fun e -> e.Id = idOf dupD) |> Option.map (fun e -> e.PossibleDuplicate)
@@ -722,9 +721,9 @@ let caseTests =
         // zurück; die Betragssperre des Servers blieb bis zum nächsten Laden stehen. Jetzt holt er die Buchung neu.
         testCase "Ist neu angekommen nach verlassenem Durchgehen holt die Buchung neu vom Server" <| fun () ->
             let newOne = reviewing [ dupD; cardA ] |> step ReviewConfirmNew
-            let _, sent, _ = run (ReviewConfirmedNew (idOf dupD, Ok WrittenInBbOnly)) (newOne |> step ReviewLeft)
+            let _, sent, _ = run (ReviewConfirmedNew (idOf dupD, Ok ())) (newOne |> step ReviewLeft)
             Expect.contains sent (RunRefreshEntry (idOf dupD)) "lädt die Buchung nach"
-            let _, inReview, _ = run (ReviewConfirmedNew (idOf dupD, Ok WrittenInBbOnly)) newOne
+            let _, inReview, _ = run (ReviewConfirmedNew (idOf dupD, Ok ())) newOne
             Expect.contains inReview (RunReviewRefresh (idOf dupD)) "im Durchgehen lädt die Karte nach"
             Expect.isFalse (inReview |> List.contains (RunRefreshEntry (idOf dupD))) "im Durchgehen nicht doppelt"
 
@@ -733,7 +732,7 @@ let caseTests =
         testCase "die späte Antwort zu einer verlassenen Karte gibt die Entscheidung der neuen Karte nicht frei" <| fun () ->
             let dupE = held 5
             let answers =
-                [ ReviewConfirmedNew (idOf dupD, Ok WrittenInBbOnly)
+                [ ReviewConfirmedNew (idOf dupD, Ok ())
                   ReviewConfirmedNew (idOf dupD, Error "Netz")
                   ReviewDiscarded (idOf dupD, Ok ())
                   ReviewDiscarded (idOf dupD, Error "Netz") ]
@@ -761,7 +760,7 @@ let caseTests =
             Expect.equal (buttonsOf confirming) (DuplicateButtonBusy, DuplicateButtonLocked) "Ist neu dreht, verwerfen gesperrt"
             let discarding = fresh |> step ReviewDiscard
             Expect.equal (buttonsOf discarding) (DuplicateButtonLocked, DuplicateButtonBusy) "verwerfen dreht, Ist neu gesperrt"
-            for answer in [ ReviewConfirmedNew (idOf dupD, Ok WrittenInBbOnly); ReviewConfirmedNew (idOf dupD, Error "Netz") ] do
+            for answer in [ ReviewConfirmedNew (idOf dupD, Ok ()); ReviewConfirmedNew (idOf dupD, Error "Netz") ] do
                 Expect.equal (buttonsOf (step answer confirming)) (DuplicateButtonFree, DuplicateButtonFree) $"{answer}: beide frei"
             for answer in [ ReviewDiscarded (idOf dupD, Ok ()); ReviewDiscarded (idOf dupD, Error "Netz") ] do
                 Expect.equal (buttonsOf (step answer discarding)) (DuplicateButtonFree, DuplicateButtonFree) $"{answer}: beide frei"
@@ -806,7 +805,7 @@ let caseTests =
             let changedInDetails =
                 details
                 |> step (StartSetEntryCategory (idOf cardA, Some (YnabCategoryId food)))
-                |> step (EntryCategorySet (idOf cardA, Some (YnabCategoryId food), Ok { Previous = None; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }))
+                |> step (EntryCategorySet (idOf cardA, Some (YnabCategoryId food), Ok { Previous = None; Change = CategoryChanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }))
             Expect.isSome changedInDetails.DetailNote "Bestätigung am Feld im Detail"
             let closed, _, external = run CloseDetail changedInDetails
             Expect.equal external NoOp "keine Leiste, kein Toast"
@@ -821,7 +820,7 @@ let caseTests =
             let changedInDetails =
                 details
                 |> step (StartSetEntryCategory (idOf cardA, Some (YnabCategoryId food)))
-                |> step (EntryCategorySet (idOf cardA, Some (YnabCategoryId food), Ok { Previous = None; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }))
+                |> step (EntryCategorySet (idOf cardA, Some (YnabCategoryId food), Ok { Previous = None; Change = CategoryChanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }))
             let skipped, _, external = run ReviewSkip changedInDetails
             Expect.equal external NoOp "keine Leiste, kein Toast"
             Expect.isNone skipped.DetailNote "Bestätigung weg"
@@ -948,7 +947,7 @@ let lenaFailureTests =
 
         testCase "nach Erfolg bleibt B sichtbar" <| fun () ->
             let asked = reviewing [ lenaA; lenaB ] |> step ReviewLena
-            let ok = LenaFlagSet (idOf lenaA, AssignLena, Ok { Previous = { Color = None; Name = None }; Change = FlagChanged; WriteBack = FlagSent })
+            let ok = LenaFlagSet (idOf lenaA, AssignLena, Ok { Previous = { Color = None; Name = None }; Change = FlagChanged })
             Expect.equal (cardId (asked |> step ok)) (Some (idOf lenaB)) "B bleibt"
     ]
 
@@ -1027,30 +1026,26 @@ let answerResultTests =
 
 let private reviewMark (approved: bool) : ReviewMarkState = { IsApproved = approved; ClearedState = ReviewUncleared }
 let private noFlag : FlagState = { Color = None; Name = None }
-let private lenaSet (entryId: Guid) (writeBack: FlagWriteBack) : Msg =
-    LenaFlagSet (entryId, AssignLena, Ok { Previous = noFlag; Change = FlagChanged; WriteBack = writeBack })
+let private lenaSet (entryId: Guid) : Msg =
+    LenaFlagSet (entryId, AssignLena, Ok { Previous = noFlag; Change = FlagChanged })
 let private hasMsg (pick: Msg -> bool) (msgs: Msg list) = msgs |> List.exists pick
 
 [<Tests>]
 let lastLineTests =
     testList "Durchgehen: Zeile der letzten Aktion (ledger-pz5wv)" [
 
-        testCase "jede Aktion hat ihren Text, Warnungen und Fehler tragen den Grund" <| fun () ->
+        testCase "jede Aktion hat ihren Text, Fehler tragen den Grund" <| fun () ->
             let id = idOf cardA
             let line kind outcome act = reviewLastLine { EntryId = id; Kind = kind; Payee = Some "REWE"; Outcome = outcome; Act = act }
             let undo = Some (LastUndo (UndoSkipped id))
             let retry = Some (LastRetry (RetryConfirm id))
             let cases =
                 [ line LastConfirmed LastDone undo, (FeedbackOk, "Passt", "REWE", Some "Rückgängig")
-                  line LastConfirmed (LastNotInYnab "Zeitüberschreitung") undo, (FeedbackWarning, "Passt, nicht in YNAB", "Zeitüberschreitung", Some "Rückgängig")
                   line LastSkipped LastDone undo, (FeedbackOk, "Später", "REWE", Some "Rückgängig")
                   line LastLenaAsked LastDone undo, (FeedbackOk, "Lena gefragt", "REWE", Some "Rückgängig")
-                  line LastLenaAsked (LastNotInYnab "Timeout") undo, (FeedbackWarning, "Lena gefragt, nicht in YNAB", "Timeout", Some "Rückgängig")
                   line LastDiscarded LastDone undo, (FeedbackOk, "Verworfen", "REWE", Some "Rückgängig")
                   line LastConfirmedNew LastDone None, (FeedbackOk, "Als neu übernommen", "REWE", None)
-                  line LastConfirmedNew (LastNotInYnab "Timeout") None, (FeedbackWarning, "Als neu übernommen, nicht in YNAB", "Timeout", None)
                   line LastPayeeChanged LastDone undo, (FeedbackOk, "Payee geändert", "REWE", Some "Rückgängig")
-                  line LastPayeeChanged (LastNotInYnab "Timeout") undo, (FeedbackWarning, "Payee geändert, nicht in YNAB", "Timeout", Some "Rückgängig")
                   line LastConfirmed (LastFailed "Netz") retry, (FeedbackError, "Nicht geprüft", "Netz", Some "Erneut")
                   line LastConfirmedNew (LastFailed "Netz") retry, (FeedbackError, "Nicht übernommen", "Netz", Some "Erneut")
                   line LastDiscarded (LastFailed "Netz") retry, (FeedbackError, "Nicht verworfen", "Netz", Some "Erneut")
@@ -1062,13 +1057,12 @@ let lastLineTests =
             let noPayee = reviewLastLine { EntryId = id; Kind = LastConfirmed; Payee = None; Outcome = LastDone; Act = undo }
             Expect.equal noPayee.Detail "ohne Payee" "ohne Payee"
 
-        testCase "die Endansicht zeigt eine gelbe oder rote letzte Aktion ohne Knopf, eine grüne gar nicht" <| fun () ->
+        testCase "die Endansicht zeigt eine rote letzte Aktion ohne Knopf, eine grüne gar nicht" <| fun () ->
             let id = idOf cardA
             let endLine outcome act =
                 reviewEndLine { reviewStarting with Last = Some { EntryId = id; Kind = LastConfirmed; Payee = Some "REWE"; Outcome = outcome; Act = act } }
                 |> Option.map (fun line -> line.Tone, line.Action, line.Detail, line.Button)
             let undo = Some (LastUndo (UndoSkipped id))
-            Expect.equal (endLine (LastNotInYnab "Timeout") undo) (Some (FeedbackWarning, "Passt, nicht in YNAB", "Timeout", None)) "gelb ohne Rückgängig"
             Expect.equal (endLine (LastFailed "Netz") (Some (LastRetry (RetryConfirm id)))) (Some (FeedbackError, "Nicht geprüft", "Netz", None)) "rot ohne Erneut"
             Expect.isNone (endLine LastDone undo) "grün nicht"
             Expect.isNone (reviewEndLine reviewStarting) "ohne letzte Aktion nichts"
@@ -1091,16 +1085,12 @@ let lastLineTests =
             let atEnd = reviewing [ cardA ] |> step ReviewSkip
             Expect.equal (key atEnd "BODY" false false "z") None "Endansicht"
 
-        testCase "Passt schreibt die Zeile ohne Toast, gelb mit Grund, wenn YNAB den Prüfvermerk nicht nimmt" <| fun () ->
+        testCase "Passt schreibt die Zeile ohne Toast, die nächste Karte steht da" <| fun () ->
             let confirming = reviewing [ cardA; cardC ] |> step ReviewConfirm
             let ok, _, external = run (reviewed (idOf cardA)) confirming
             Expect.equal external NoOp "kein Toast"
             Expect.equal (lineOf ok) (Some (FeedbackOk, "Passt", "Payee v6s7c 2", Some "Rückgängig")) "Zeile"
-            let warned, _, external =
-                run (ReviewConfirmed (idOf cardA, Ok { Previous = reviewMark false; Change = ReviewMarkChanged; WriteBack = ReviewMarkSendFailed "Zeitüberschreitung" })) confirming
-            Expect.equal external NoOp "auch die Warnung ohne Toast"
-            Expect.equal (lineOf warned) (Some (FeedbackWarning, "Passt, nicht in YNAB", "Zeitüberschreitung", Some "Rückgängig")) "gelb"
-            Expect.equal (cardId warned) (Some (idOf cardC)) "weiter"
+            Expect.equal (cardId ok) (Some (idOf cardC)) "weiter"
             // Eine neue Aktion nimmt die Zeile weg, die nächste Antwort setzt die neue.
             let next = ok |> step ReviewConfirm
             Expect.isNone (lineOf next) "„Passt“ auf der nächsten Karte leert die Zeile"
@@ -1110,7 +1100,7 @@ let lastLineTests =
             let confirmed =
                 reviewing [ cardA; cardC ]
                 |> step ReviewConfirm
-                |> step (ReviewConfirmed (idOf cardA, Ok { Previous = previous; Change = ReviewMarkChanged; WriteBack = ReviewMarkSent }))
+                |> step (ReviewConfirmed (idOf cardA, Ok { Previous = previous; Change = ReviewMarkChanged }))
             Expect.equal (cardId confirmed) (Some (idOf cardC)) "C steht"
             let undone, msgs, external = run ReviewUndoLast confirmed
             Expect.equal (cardId undone) (Some (idOf cardA)) "A ist zurück"
@@ -1120,14 +1110,10 @@ let lastLineTests =
             Expect.contains msgs (RunUndoReviewMark (idOf cardA, previous)) "genau der Vorzustand"
             Expect.equal external NoOp "kein Toast"
             let restored, _, external =
-                run (ReviewMarkRestored (idOf cardA, previous, Ok { Previous = reviewMark true; Change = ReviewMarkChanged; WriteBack = ReviewMarkSent })) undone
+                run (ReviewMarkRestored (idOf cardA, previous, Ok { Previous = reviewMark true; Change = ReviewMarkChanged })) undone
             Expect.equal external NoOp "kein Toast nach der Rücknahme"
             Expect.equal (cardId restored) (Some (idOf cardA)) "A bleibt"
             Expect.isNone (lineOf restored) "weiter der Hinweis"
-            let warned, _, external =
-                run (ReviewMarkRestored (idOf cardA, previous, Ok { Previous = reviewMark true; Change = ReviewMarkChanged; WriteBack = ReviewMarkSendFailed "Timeout" })) undone
-            Expect.equal external NoOp "Warnung ohne Toast"
-            Expect.equal (lineOf warned) (Some (FeedbackWarning, "Rückgängig, nicht in YNAB", "Timeout", None)) "gelb in der Zeile"
 
         testCase "scheitert die Rücknahme nach Passt, bleibt die Karte, rot „Rückgängig nicht möglich“, Erneut schickt sie noch einmal" <| fun () ->
             let previous = reviewMark false
@@ -1183,16 +1169,14 @@ let lastLineTests =
 
         testCase "Lena fragen meldet sich in der Zeile, Rückgängig holt die Karte und schickt das Flag zurück, ohne Toast" <| fun () ->
             let asked = reviewing [ lenaA; lenaB ] |> step ReviewLena
-            let answered, _, external = run (lenaSet (idOf lenaA) FlagSent) asked
+            let answered, _, external = run (lenaSet (idOf lenaA)) asked
             Expect.equal external NoOp "kein Toast"
             Expect.equal (lineOf answered) (Some (FeedbackOk, "Lena gefragt", "Payee v6s7c 5", Some "Rückgängig")) "Zeile"
-            let warned, _, _ = run (lenaSet (idOf lenaA) (FlagSendFailed "Timeout")) asked
-            Expect.equal (lineOf warned) (Some (FeedbackWarning, "Lena gefragt, nicht in YNAB", "Timeout", Some "Rückgängig")) "gelb"
             let undone, msgs, _ = run ReviewUndoLast answered
             Expect.equal (cardId undone) (Some (idOf lenaA)) "A ist zurück"
             Expect.equal undone.Review.Value.ReturnFrom (Some ReturnFromLeft) "von links"
             Expect.contains msgs (RunUndoFlag (idOf lenaA, noFlag)) "Flag zurück"
-            let restored, _, external = run (FlagRestored (idOf lenaA, noFlag, Ok { Previous = noFlag; Change = FlagChanged; WriteBack = FlagSent })) undone
+            let restored, _, external = run (FlagRestored (idOf lenaA, noFlag, Ok { Previous = noFlag; Change = FlagChanged })) undone
             Expect.equal external NoOp "kein Toast"
             Expect.isNone (lineOf restored) "Hinweis"
             let failed, _, external = run (FlagRestored (idOf lenaA, noFlag, Error "Netz")) undone
@@ -1214,7 +1198,7 @@ let lastLineTests =
             let withdrawing, msgs, _ = run ReviewLena skipped
             Expect.contains msgs (RunSetLenaFlag (idOf flagged, WithdrawLena)) "Rücknahme"
             Expect.equal (cardId withdrawing) (Some (idOf flagged)) "Karte bleibt"
-            let answer = LenaFlagSet (idOf flagged, WithdrawLena, Ok { Previous = { Color = Some "purple"; Name = Some "Lena" }; Change = FlagChanged; WriteBack = FlagSent })
+            let answer = LenaFlagSet (idOf flagged, WithdrawLena, Ok { Previous = { Color = Some "purple"; Name = Some "Lena" }; Change = FlagChanged })
             let answered, _, external = run answer withdrawing
             Expect.equal external NoOp "kein Toast"
             Expect.equal (lineOf answered) before "die Zeile von „Später“ bleibt"
@@ -1236,7 +1220,7 @@ let lastLineTests =
             Expect.isSome editing.PayeeEdit "Auswahl über der Karte offen"
             let sending, msgs, _ = run (StartSavePayee (idOf cardA, Some "Bäckerei Lange")) editing
             Expect.contains msgs (RunSetPayee (idOf cardA, Some "Bäckerei Lange")) "gesendet"
-            let outcome = { PreviousPayee = cardA.Payee; CurrentPayee = Some "Bäckerei Lange"; PayeeChange = PayeeChanged; PayeeWriteBack = PayeeSent }
+            let outcome = { PreviousPayee = cardA.Payee; CurrentPayee = Some "Bäckerei Lange"; PayeeChange = PayeeChanged }
             let saved, _, external = run (PayeeSet (idOf cardA, Ok outcome)) sending
             Expect.equal external NoOp "kein Toast"
             Expect.equal (lineOf saved) (Some (FeedbackOk, "Payee geändert", "Bäckerei Lange", Some "Rückgängig")) "neuer Payee"
@@ -1246,8 +1230,6 @@ let lastLineTests =
                 run (PayeeRestored (idOf cardA, Ok { outcome with PreviousPayee = Some "Bäckerei Lange"; CurrentPayee = cardA.Payee })) undone
             Expect.equal external NoOp "kein Toast"
             Expect.isNone (lineOf restored) "Hinweis"
-            let warned, _, _ = run (PayeeSet (idOf cardA, Ok { outcome with PayeeWriteBack = PayeeSendFailed "Timeout" })) sending
-            Expect.equal (lineOf warned) (Some (FeedbackWarning, "Payee geändert, nicht in YNAB", "Timeout", Some "Rückgängig")) "gelb"
             // Offene Auswahl: der Fehler steht am Feld (Styleguide §5), nicht in der Zeile.
             let atField, _, external = run (PayeeSet (idOf cardA, Error "Netz")) sending
             Expect.equal external NoOp "kein Toast"
@@ -1263,7 +1245,7 @@ let lastLineTests =
         testCase "der Payee in „Details“ schreibt keine Zeile, die Bestätigung steht unter „Payee“" <| fun () ->
             let editing = reviewing [ cardA; cardC ] |> step ReviewShowDetails |> step (OpenPayeeEdit (idOf cardA))
             let sending = editing |> step (StartSavePayee (idOf cardA, Some "Bäckerei Lange"))
-            let outcome = { PreviousPayee = cardA.Payee; CurrentPayee = Some "Bäckerei Lange"; PayeeChange = PayeeChanged; PayeeWriteBack = PayeeSent }
+            let outcome = { PreviousPayee = cardA.Payee; CurrentPayee = Some "Bäckerei Lange"; PayeeChange = PayeeChanged }
             let saved, _, external = run (PayeeSet (idOf cardA, Ok outcome)) sending
             Expect.isNone (lineOf saved) "keine Zeile"
             Expect.equal external NoOp "kein Toast"
@@ -1273,13 +1255,13 @@ let lastLineTests =
             let model, _ = Components.Ledger.State.init ()
             let ledger = { model with Entries = Success [ lenaA ]; LenaFlagColor = Success (Some "purple") }
             let sending = ledger |> step (StartSetLenaFlag (idOf lenaA, AssignLena))
-            let _, _, external = run (lenaSet (idOf lenaA) FlagSent) sending
+            let _, _, external = run (lenaSet (idOf lenaA)) sending
             match external with
             | ShowToastWithAction (_, ToastSuccess, { Kind = UndoFlag (id, _) }) -> Expect.equal id (idOf lenaA) "Toast mit Rückgängig"
             | other -> failtestf "Toast erwartet: %A" other
 
         testCase "nach „Ist neu“ bietet die Zeile kein Rückgängig an" <| fun () ->
-            let newOnly = reviewing [ dupD ] |> step ReviewConfirmNew |> step (ReviewConfirmedNew (idOf dupD, Ok WrittenInBbOnly))
+            let newOnly = reviewing [ dupD ] |> step ReviewConfirmNew |> step (ReviewConfirmedNew (idOf dupD, Ok ()))
             Expect.isNone (newOnly.Review |> Option.bind reviewUndoOffered) "nach Ist neu kein Rückgängig"
 
         testCase "Verlassen verwirft die Zeile mit der Sitzung, ein neues Durchgehen beginnt mit dem Hinweis" <| fun () ->
@@ -1295,7 +1277,7 @@ let lastLineTests =
 let private tagesgeld = LedgerAccountId (Guid.Parse "0195e800-0000-7000-8000-0000000000bb")
 let private fieldNoteOf (model: Model) = model.Review |> Option.bind (fun r -> r.FieldNote)
 let private changed previous : CategoryChangeOutcome =
-    { Previous = previous; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
+    { Previous = previous; Change = CategoryChanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
 let private foodChoice : CategoryChoice = { CategoryId = YnabCategoryId food; CategoryName = "Lebensmittel" }
 
 /// Die Karte bekommt eine Kategorie über den Vorschlag, die Antwort ist da.
@@ -1393,17 +1375,6 @@ let fieldNoteTests =
             let restored, _, external = run (EntryTransferSet (idOf cardA, tagesgeld, true, Ok (changed (Some foodChoice)))) undoing
             Expect.equal external NoOp "keine Meldung"
             Expect.isNone (fieldNoteOf restored) "Zeile weg"
-
-        testCase "YNAB nimmt die Kategorie nicht: Zeile am Feld bleibt, gelb unter dem Knopf" <| fun () ->
-            let failedSend = { changed None with WriteBack = CategorySendFailed "Zeitüberschreitung" }
-            let after, _, external = reviewing [ cardB ] |> picked failedSend (Some (YnabCategoryId food))
-            Expect.equal external NoOp "kein Toast"
-            Expect.isSome (fieldNoteOf after) "Zeile am Feld bleibt"
-            Expect.equal (lineOf after) (Some (FeedbackWarning, "Kategorie geändert, nicht in YNAB", "Zeitüberschreitung", None)) "gelb"
-            let transfer, _, external = reviewing [ cardA ] |> transferred { failedSend with Previous = Some foodChoice }
-            Expect.equal external NoOp "kein Toast"
-            Expect.isSome (fieldNoteOf transfer) "Zeile am Feld"
-            Expect.equal (lineOf transfer) (Some (FeedbackWarning, "Übertrag gesetzt, nicht in YNAB", "Zeitüberschreitung", None)) "gelb"
 
         testCase "Kategorie scheitert: alter Wert, rot unter dem Knopf, Erneut schickt sie noch einmal" <| fun () ->
             let model = reviewing [ cardB ] |> step (StartSetEntryCategory (idOf cardB, Some (YnabCategoryId food)))

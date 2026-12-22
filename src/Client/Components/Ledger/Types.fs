@@ -509,17 +509,6 @@ type ReviewMarkRowState =
     /// zum eigenen Server). Der Vermerk blieb unverändert.
     | ReviewMarkCommandFailed of message: string
 
-/// Die Aktion der Schaltfläche einer Zeile: "Geprüft" für eine zu prüfende Buchung,
-/// "Ungeprüft" für eine geprüfte. Rein, damit die Beschriftung ohne React testbar ist.
-type ReviewMarkAction = {
-    Label: string
-    Target: ReviewMarkTarget
-}
-
-let reviewMarkActionFor (entry: LedgerEntryView) : ReviewMarkAction =
-    if entry.NeedsReview then { Label = "Geprüft"; Target = Reviewed }
-    else { Label = "Ungeprüft"; Target = Unreviewed }
-
 /// Der Hinweis an einer Zeile, wenn der Befehl zum Prüfvermerk selbst scheiterte (ADR 0050). Seit ledger-cmd1j gibt es
 /// keinen Hinweis „Prüfvermerk nicht in YNAB“ mit „Erneut senden“ mehr (ADR 0119).
 type ReviewMarkHint = {
@@ -581,9 +570,6 @@ let heldLockReason (entry: LedgerEntryView) : string option =
 let swipeAppliesTo (entry: LedgerEntryView) : bool =
     entry.NeedsReview && entry.Removal.IsNone && (heldLockReason entry).IsNone
 
-let reviewMarkHintTitle = "Prüfvermerk nicht in YNAB"
-
-
 /// Welchen Hinweis trägt die Zeile? Nur ein Befehlsfehler (`ReviewMarkCommandFailed`).
 let reviewMarkHintFor (rowState: ReviewMarkRowState option) : ReviewMarkHint option =
     match rowState with
@@ -611,8 +597,6 @@ type CategoryHint = {
     Title: string
     Reason: string
 }
-
-let categoryHintTitle = "Kategorie nicht in YNAB"
 
 /// Welchen Hinweis trägt die Buchung? Nur ein Befehlsfehler. Rein, wie `reviewMarkHintFor`.
 let categoryHintFor (rowState: CategoryRowState option) : CategoryHint option =
@@ -688,27 +672,15 @@ let failedDetailNote (entryId: Guid) (field: DetailNoteField) (fieldText: string
 let undoFailedDetailNote (entryId: Guid) (field: DetailNoteField) (reason: string) : DetailNote =
     failedDetailNote entryId field "Rückgängig nicht möglich" "Rückgängig nicht möglich" reason
 
-/// Eine YNAB-Warnung ohne Änderung in BB (Kategorie unverändert, Versand gescheitert): gelb am Feld, ohne Leuchten.
-let notInYnabDetailNote (entryId: Guid) (field: DetailNoteField) (reason: string) : DetailNote =
-    { changeNote entryId field FeedbackWarning $"Nicht in YNAB: {reason}" None categoryHintTitle (Some reason) with
-        Flashing = false }
-
-/// Nach einer Änderung: „✓ <ok>“, bei gescheitertem Versand gelb „<ok>, nicht in YNAB: Grund“.
-let private changedNote
-    entryId field (okText: string) (barAction: string) (payee: string option) (sendFailure: string option) undo
-    : DetailNote =
-    match sendFailure with
-    | Some reason ->
-        changeNote entryId field FeedbackWarning $"{okText}, nicht in YNAB: {reason}" undo $"{barAction}, nicht in YNAB" (Some reason)
-    | None -> changeNote entryId field FeedbackOk okText undo barAction (notePayee payee)
+/// Nach einer Änderung: „✓ <ok>“, in der Leiste mit dem Payee.
+let private changedNote entryId field (okText: string) (barAction: string) (payee: string option) undo : DetailNote =
+    changeNote entryId field FeedbackOk okText undo barAction (notePayee payee)
 
 /// Kategorie geändert (Tabelle der Task, Zeile 2577/2578): „✓ Geändert“ unter „Kategorie“ mit „Rückgängig“; ohne
 /// neue Kategorie „✓ Entfernt“. In der Leiste „Kategorie geändert“ bzw. „Kategorie entfernt“ mit dem Payee.
-let categoryChangedNote
-    (entryId: Guid) (payee: string option) (removed: bool) (sendFailure: string option) (undo: ToastActionKind)
-    : DetailNote =
-    if removed then changedNote entryId AtCategory "Entfernt" "Kategorie entfernt" payee sendFailure (Some undo)
-    else changedNote entryId AtCategory "Geändert" "Kategorie geändert" payee sendFailure (Some undo)
+let categoryChangedNote (entryId: Guid) (payee: string option) (removed: bool) (undo: ToastActionKind) : DetailNote =
+    if removed then changedNote entryId AtCategory "Entfernt" "Kategorie entfernt" payee (Some undo)
+    else changedNote entryId AtCategory "Geändert" "Kategorie geändert" payee (Some undo)
 
 /// Der Satz am Feld nach einem gesetzten Übertrag: „Gegenbuchung angelegt“, oder hat BB ohne YNAB-Ziel eine vorhandene
 /// Buchung im Zielkonto verbunden (ledger-g4d0b, `LinkedCounterpartDate`) „Mit Buchung vom <dd.MM.> verbunden“. Rein.
@@ -723,7 +695,6 @@ let transferSetNote
     (entryId: Guid)
     (account: string option)
     (payee: string option)
-    (sendFailure: string option)
     (linkedCounterpartDate: DateTime option)
     (undo: ToastActionKind)
     : DetailNote =
@@ -731,27 +702,19 @@ let transferSetNote
         match account with
         | Some name -> $"Übertrag auf {name}"
         | None -> "Übertrag gesetzt"
-    changedNote entryId AtCategory (transferSetNoteText linkedCounterpartDate) barAction payee sendFailure (Some undo)
+    changedNote entryId AtCategory (transferSetNoteText linkedCounterpartDate) barAction payee (Some undo)
 
 /// Aufteilung gespeichert (Zeile 3759/3761): „✓ Aufgeteilt in n Zeilen“ unter den Split-Zeilen, „✓ Aufteilung
 /// aufgehoben“ unter „Kategorie“ (dann gibt es keine Split-Zeilen mehr). „Rückgängig“ nur, wo der Toast es hatte.
 let splitSavedNote
-    (entryId: Guid) (text: string) (unsplit: bool) (payee: string option) (sendFailure: string option) (undo: ToastActionKind option)
+    (entryId: Guid) (text: string) (unsplit: bool) (payee: string option) (undo: ToastActionKind option)
     : DetailNote =
-    changedNote entryId (if unsplit then AtCategory else AtSplits) text text payee sendFailure undo
+    changedNote entryId (if unsplit then AtCategory else AtSplits) text text payee undo
 
 /// Betrag geändert: „✓ Geändert“ am Betrag. Aus dem Sheet „Betrag“ mit „Rückgängig“ (`UndoAmount`, ledger-enjex),
 /// mit Aufteilung ohne (ADR 0092). In der Leiste „Betrag geändert“ mit dem neuen Betrag.
-let amountChangedNote (entryId: Guid) (amountText: string) (sendFailure: string option) (undo: ToastActionKind option) : DetailNote =
-    match sendFailure with
-    | Some reason -> changeNote entryId AtAmount FeedbackWarning $"Geändert, nicht in YNAB: {reason}" undo "Betrag geändert, nicht in YNAB" (Some reason)
-    | None -> changeNote entryId AtAmount FeedbackOk "Geändert" undo "Betrag geändert" (Some amountText)
-
-/// Nach „Rückgängig“ mit gescheitertem Versand: gelb am Feld, ohne neues Rückgängig. `hintTitle` ist die obere Zeile
-/// der Leiste, falls das Detail zur Antwort schon zu ist („Memo nicht in YNAB“).
-let restoredNotInYnabNoteFor (hintTitle: string) (entryId: Guid) (field: DetailNoteField) (reason: string) : DetailNote =
-    { changeNote entryId field FeedbackWarning $"Zurückgesetzt, nicht in YNAB: {reason}" None hintTitle (Some reason) with
-        Flashing = true }
+let amountChangedNote (entryId: Guid) (amountText: string) (undo: ToastActionKind option) : DetailNote =
+    changeNote entryId AtAmount FeedbackOk "Geändert" undo "Betrag geändert" (Some amountText)
 
 // ============================================
 // Lena fragen im Detail (ledger-xfjcp, ADR 0056)
@@ -771,8 +734,6 @@ type FlagHint = {
     Title: string
     Reason: string
 }
-
-let flagHintTitle = "Flag nicht in YNAB"
 
 /// Welchen Hinweis trägt die Buchung? Nur ein Befehlsfehler. Rein, wie `categoryHintFor`.
 let flagHintFor (rowState: FlagRowState option) : FlagHint option =
@@ -856,17 +817,13 @@ let hadForeignFlag (target: LenaFlagTarget) (previous: FlagState) : bool =
 
 /// Lena fragen bzw. Rückfrage zurücknehmen im Detail (ledger-enjex): der Knopf wechselt die Beschriftung und leuchtet,
 /// er ist selbst das Rückgängig, darunter steht kein Text (`Text` leer). Bei einem vorherigen fremden Flag steht unter
-/// dem Knopf „✓ Lena gefragt“ mit „Rückgängig“, das das alte Flag wiederherstellt (`UndoFlag` mit `Previous`). Gelb
-/// bei gescheitertem Versand: „Lena gefragt, nicht in YNAB: Grund“.
+/// dem Knopf „✓ Lena gefragt“ mit „Rückgängig“, das das alte Flag wiederherstellt (`UndoFlag` mit `Previous`).
 let lenaFlagNote
-    (entryId: Guid) (target: LenaFlagTarget) (previous: FlagState) (payee: string option) (sendFailure: string option)
+    (entryId: Guid) (target: LenaFlagTarget) (previous: FlagState) (payee: string option)
     : DetailNote =
     let undo = if hadForeignFlag target previous then Some (UndoFlag (entryId, previous)) else None
     let text = lenaFlagToastText target
-    match sendFailure, undo with
-    | Some reason, _ -> changeNote entryId AtLena FeedbackWarning $"{text}, nicht in YNAB: {reason}" undo $"{text}, nicht in YNAB" (Some reason)
-    | None, Some _ -> changeNote entryId AtLena FeedbackOk text undo text (notePayee payee)
-    | None, None -> changeNote entryId AtLena FeedbackOk "" None text (notePayee payee)
+    changeNote entryId AtLena FeedbackOk (if undo.IsSome then text else "") undo text (notePayee payee)
 
 // ============================================
 // Memo bearbeiten im Detail (ledger-fa1fp, ADR 0062)
@@ -892,8 +849,6 @@ type MemoHint = {
     Title: string
     Reason: string
 }
-
-let memoHintTitle = "Memo nicht in YNAB"
 
 /// Welchen Hinweis trägt die Buchung? Nur ein Befehlsfehler. Rein, wie `categoryHintFor`.
 let memoHintFor (rowState: MemoRowState option) : MemoHint option =
@@ -1003,8 +958,6 @@ type AmountHint = {
     Reason: string
 }
 
-let amountHintTitle = "Betrag nicht in YNAB"
-
 /// Welchen Hinweis trägt die Buchung? Nur ein Befehlsfehler. Rein, wie `categoryHintFor`.
 let amountHintFor (rowState: AmountRowState option) : AmountHint option =
     match rowState with
@@ -1109,8 +1062,6 @@ type PayeeEdit = {
     PayeeFieldError: string option
 }
 
-let payeeHintTitle = "Payee nicht in YNAB"
-
 /// Warum sich der Payee nicht ändern lässt, oder `None` (dieselbe Regel wie der Befehl:
 /// zuerst die wartende Buchung, ADR 0093 Punkt 6, dann `Shared.Domain.payeeLockReason`).
 let payeeLockFor (entry: LedgerEntryView) : string option =
@@ -1134,29 +1085,23 @@ let payeeRestoredToastText : string = "Payee zurückgesetzt"
 // Bestätigung am Feld für Memo, Payee und Lena (ledger-enjex, R3 Platz 1, ADR 0098)
 // ============================================
 
-/// Memo gespeichert: unter „Memo“ „✓ Gesetzt“, „✓ Geändert“ oder „✓ Entfernt“ mit „Rückgängig“ (`UndoMemo`); gelb
-/// „…, nicht in YNAB: Grund“. In der Leiste „Memo gesetzt“ usw. mit dem Payee.
+/// Memo gespeichert: unter „Memo“ „✓ Gesetzt“, „✓ Geändert“ oder „✓ Entfernt“ mit „Rückgängig“ (`UndoMemo`).
+/// In der Leiste „Memo gesetzt“ usw. mit dem Payee.
 let memoChangedNote
-    (entryId: Guid) (previous: string option) (current: string option) (payee: string option) (sendFailure: string option)
+    (entryId: Guid) (previous: string option) (current: string option) (payee: string option)
     : DetailNote =
     let okText =
         match previous, current with
         | None, Some _ -> "Gesetzt"
         | Some _, None -> "Entfernt"
         | _ -> "Geändert"
-    changedNote entryId AtMemo okText (memoToastText previous current) payee sendFailure (Some (UndoMemo (entryId, previous)))
+    changedNote entryId AtMemo okText (memoToastText previous current) payee (Some (UndoMemo (entryId, previous)))
 
 /// Payee geändert oder entfernt: unter „Payee“ „✓ Geändert“ bzw. „✓ Entfernt“ mit „Rückgängig“ (`UndoPayee`, auch
 /// ohne alten Payee, ledger-pkrwd). In der Leiste „Payee geändert“ mit dem neuen Payee bzw. „Payee entfernt“.
-let payeeChangedNote
-    (entryId: Guid) (previous: string option) (current: string option) (sendFailure: string option)
-    : DetailNote =
-    let undo = Some (UndoPayee (entryId, previous))
+let payeeChangedNote (entryId: Guid) (previous: string option) (current: string option) : DetailNote =
     let okText, barAction = if current.IsSome then "Geändert", "Payee geändert" else "Entfernt", payeeRemovedToastText
-    match sendFailure with
-    | Some reason ->
-        changeNote entryId AtPayee FeedbackWarning $"{okText}, nicht in YNAB: {reason}" undo $"{barAction}, nicht in YNAB" (Some reason)
-    | None -> changeNote entryId AtPayee FeedbackOk okText undo barAction current
+    changeNote entryId AtPayee FeedbackOk okText (Some (UndoPayee (entryId, previous))) barAction current
 
 /// Der Pfeil der Payee-Zeile im Detail: dorthin kehrt der Fokus zurück, wenn die Auswahl schließt.
 let payeeRowSelector = "[data-testid='detail-payee-arrow']"
@@ -1437,18 +1382,17 @@ type ReviewLastKind =
     | LastPayeeChanged
     /// Nur als Fehler: „Rückgängig nicht möglich“.
     | LastUndone
-    /// Kategorie auf der Karte (ledger-mf2bg): nur als Warnung oder Fehler, die Bestätigung steht am Feld.
+    /// Kategorie auf der Karte (ledger-mf2bg): nur als Fehler, die Bestätigung steht am Feld.
     | LastCategoryChanged
-    /// Übertrag auf der Karte: nur als Warnung oder Fehler.
+    /// Übertrag auf der Karte: nur als Fehler.
     | LastTransferSet
     /// Eine Bestätigung aus „Details“ (Kategorie, Memo, Betrag, Payee, Lena, Aufteilung), die beim Schließen in die Zeile
     /// kam: Ton, Aktion und zweiter Teil wie in der Leiste (`detailNoteBar`).
     | LastFromDetail of tone: FeedbackTone * action: string * detail: string
 
-/// Wie die Aktion ausging: erledigt, erledigt, aber nicht in YNAB (gelb, mit Grund), gescheitert (rot, mit Grund).
+/// Wie die Aktion ausging: erledigt oder gescheitert (rot, mit Grund).
 type ReviewLastOutcome =
     | LastDone
-    | LastNotInYnab of reason: string
     | LastFailed of reason: string
 
 /// Die letzte Aktion im Durchgehen (ledger-pz5wv, ADR 0098 Ausnahme Durchgehen): sie steht unter „Passt, weiter“, bis
@@ -1590,8 +1534,8 @@ type ReviewLastLine = {
     Button: string option
 }
 
-/// Die Zeile der letzten Aktion (ledger-pz5wv, Tabelle in Abschnitt 1): „✓ Passt · Payee · Rückgängig“, gelb
-/// „! Passt, nicht in YNAB · Grund · Rückgängig“, rot „! Nicht geprüft · Grund · Erneut“. Ohne Payee „ohne Payee“. Rein.
+/// Die Zeile der letzten Aktion (ledger-pz5wv, Tabelle in Abschnitt 1): „✓ Passt · Payee · Rückgängig“, rot
+/// „! Nicht geprüft · Grund · Erneut“. Ohne Payee „ohne Payee“. Rein.
 let reviewLastLine (last: ReviewLast) : ReviewLastLine =
     let doneText =
         match last.Kind with
@@ -1626,13 +1570,11 @@ let reviewLastLine (last: ReviewLast) : ReviewLastLine =
     | LastFromDetail (tone, action, detail), _ -> { Tone = tone; Action = action; Detail = detail; Button = button }
     | _, LastDone ->
         { Tone = FeedbackOk; Action = doneText; Detail = last.Payee |> Option.defaultValue "ohne Payee"; Button = button }
-    | _, LastNotInYnab reason ->
-        { Tone = FeedbackWarning; Action = $"{doneText}, nicht in YNAB"; Detail = reason; Button = button }
     | _, LastFailed reason ->
         { Tone = FeedbackError; Action = failedText; Detail = reason; Button = button }
 
 /// Die Zeile der letzten Aktion in der Endansicht „Alles geprüft“: ohne Knopf, weil dort nichts mehr zurückgenommen
-/// oder wiederholt wird (Roman am 20.11.), und nur, wenn ihr Ton nicht grün ist, damit eine Warnung nicht verloren geht.
+/// oder wiederholt wird (Roman am 20.11.), und nur, wenn ihr Ton nicht grün ist, damit ein Fehler nicht verloren geht.
 /// Grün oder ohne letzte Aktion `None`. Rein.
 let reviewEndLine (review: ReviewSession) : ReviewLastLine option =
     review.Last
@@ -2444,7 +2386,7 @@ let filterForEntry (isOnBudget: Guid -> bool) (current: AccountFilter option) (e
     | _ -> OneAccount entry.AccountId
 
 /// Der aktuelle Stand der Buchung im Detail: die Zeile aus der geladenen Liste, wenn sie
-/// dort steht (Prüfvermerk und Fehlschlag sind dort aktuell), sonst die Momentaufnahme vom
+/// dort steht (der Prüfvermerk ist dort aktuell), sonst die Momentaufnahme vom
 /// Öffnen. Nach einem Sortierwechsel kann die Buchung auf den geladenen Seiten fehlen; das
 /// Detail zeigt sie dann weiter.
 let detailEntryOf (model: Model) : LedgerEntryView option =
@@ -2659,33 +2601,19 @@ let selectionReviewedLabel = "Geprüft"
 /// Die Art des Toasts nach "Geprüft" für die Auswahl: Warnung, sobald etwas nicht
 /// geklappt hat (gelöscht oder unbekannt, vielleicht doppelt), Info ohne Änderung, sonst Erfolg.
 let reviewBatchToastType (outcome: Shared.Domain.ReviewMarkBatchOutcome) : ToastType =
-    let anySendFailed =
-        outcome.Changed
-        |> List.exists (fun c ->
-            match c.WriteBack with
-            | Shared.Domain.ReviewMarkSendFailed _ -> true
-            | _ -> false)
-    if anySendFailed || outcome.FailedCount > 0 || outcome.HeldCount > 0 then ToastWarning
+    if outcome.FailedCount > 0 || outcome.HeldCount > 0 then ToastWarning
     elif List.isEmpty outcome.Changed then ToastInfo
     else ToastSuccess
 
 /// Die Meldung nach "Geprüft" für die Auswahl (Handoff 1.12, ledger-gwr9j): oben "n geprüft", darunter bei Bedarf
-/// die Zahlen ohne Änderung, gelöscht oder unbekannt, vielleicht doppelt und nicht an YNAB gesendet; "Rückgängig", wenn sich
+/// die Zahlen ohne Änderung, gelöscht oder unbekannt und vielleicht doppelt; "Rückgängig", wenn sich
 /// etwas geändert hat. Der Ton kommt aus `reviewBatchToastType`.
 let reviewBatchFeedback (outcome: Shared.Domain.ReviewMarkBatchOutcome) : FeedbackNote =
     let changed = List.length outcome.Changed
-    let sendFailed =
-        outcome.Changed
-        |> List.filter (fun c ->
-            match c.WriteBack with
-            | Shared.Domain.ReviewMarkSendFailed _ -> true
-            | _ -> false)
-        |> List.length
     let notes =
         [ if outcome.UnchangedCount > 0 then $"{outcome.UnchangedCount} ohne Änderung"
           if outcome.FailedCount > 0 then $"{outcome.FailedCount} gelöscht oder unbekannt"
-          if outcome.HeldCount > 0 then $"{outcome.HeldCount} vielleicht doppelt"
-          if sendFailed > 0 then $"{sendFailed} nicht an YNAB gesendet" ]
+          if outcome.HeldCount > 0 then $"{outcome.HeldCount} vielleicht doppelt" ]
     { Tone = feedbackToneOf (reviewBatchToastType outcome)
       Action = (if changed = 0 then "Keine geprüft" else $"{Client.DesignSystem.Money.formatCount changed} geprüft")
       Detail = (if List.isEmpty notes then None else Some (String.concat ", " notes))
@@ -2731,31 +2659,14 @@ let categoryBatchSkipReasons (outcome: Shared.Domain.CategoryBatchOutcome) : str
       if has Shared.Domain.SkipPossibleDuplicate then "vielleicht doppelt"
       if outcome.UnchangedCount > 0 then "schon dort" ]
 
-/// Die Buchungen des Stapels, deren Weg nach YNAB gescheitert ist, mit ihrem Grund.
-let categoryBatchSendFailures (outcome: Shared.Domain.CategoryBatchOutcome) : string list =
-    outcome.Changed
-    |> List.choose (fun c ->
-        match c.WriteBack with
-        | Shared.Domain.CategorySendFailed reason -> Some reason
-        | _ -> None)
-
-/// Die Art des Toasts: Warnung, sobald der Weg nach YNAB gescheitert ist, Info ohne Änderung,
-/// sonst Erfolg.
+/// Die Art des Toasts: Info ohne Änderung, sonst Erfolg.
 let categoryBatchToastType (outcome: Shared.Domain.CategoryBatchOutcome) : ToastType =
-    if not (List.isEmpty (categoryBatchSendFailures outcome)) then ToastWarning
-    elif List.isEmpty outcome.Changed then ToastInfo
+    if List.isEmpty outcome.Changed then ToastInfo
     else ToastSuccess
 
-/// Wie viele Buchungen der Weg nach YNAB betrifft, als Zusatz zum ersten Grund: " (bei n Buchungen)" ab zwei.
-let private sendFailureText (title: string) (failures: string list) : string option =
-    match failures with
-    | [] -> None
-    | [ reason ] -> Some $"{title}: {reason}"
-    | reason :: rest -> Some $"{title}: {reason} (bei {List.length rest + 1} Buchungen)"
-
 /// Die Meldung nach "Kategorie setzen" für die Auswahl (ledger-gwr9j): oben "n Buchungen nach <Kategorie> verschoben"
-/// (bei `None`: "Kategorie bei n Buchungen entfernt"), darunter bei Bedarf "m übersprungen (Split, Übertrag, gelöscht)"
-/// und "Kategorie nicht in YNAB: <erster Grund>"; "Rückgängig", wenn sich etwas geändert hat.
+/// (bei `None`: "Kategorie bei n Buchungen entfernt"), darunter bei Bedarf "m übersprungen (Split, Übertrag, gelöscht)";
+/// "Rückgängig", wenn sich etwas geändert hat.
 let categoryBatchFeedback (targetName: string option) (outcome: Shared.Domain.CategoryBatchOutcome) : FeedbackNote =
     let changed = List.length outcome.Changed
     let countText = Client.DesignSystem.Money.formatCount changed
@@ -2767,14 +2678,12 @@ let categoryBatchFeedback (targetName: string option) (outcome: Shared.Domain.Ca
         | 1, None -> "Kategorie bei 1 Buchung entfernt"
         | _, None -> $"Kategorie bei {countText} Buchungen entfernt"
     let skipped = categoryBatchSkippedCount outcome
-    let notes =
-        [ if skipped > 0 then
-              let reasonText = String.concat ", " (categoryBatchSkipReasons outcome)
-              yield $"{Client.DesignSystem.Money.formatCount skipped} übersprungen ({reasonText})"
-          yield! sendFailureText categoryHintTitle (categoryBatchSendFailures outcome) |> Option.toList ]
+    let reasonText = String.concat ", " (categoryBatchSkipReasons outcome)
     { Tone = feedbackToneOf (categoryBatchToastType outcome)
       Action = head
-      Detail = (if List.isEmpty notes then None else Some (String.concat ". " notes))
+      Detail =
+        (if skipped = 0 then None
+         else Some $"{Client.DesignSystem.Money.formatCount skipped} übersprungen ({reasonText})")
       Act = (if changed = 0 then None else Some { Label = undoToastLabel; Kind = UndoCategoryBatch outcome.Changed }) }
 
 /// Die Gruppen der Rücknahme: die geänderten Buchungen nach ihrer vorherigen Kategorie
@@ -2825,24 +2734,16 @@ let selectionCategoryDisabledReason (model: Model) : string option =
             List.length known = (selectionTotals model).Count && known |> List.forall (entryOutsideBudget isOnBudget)
     if hasSelection model && onlyOutside then Some selectionOutsideBudgetReason else None
 
-/// Die Buchungen des Stapels, deren Weg nach YNAB gescheitert ist, mit ihrem Grund.
-let flagBatchSendFailures (outcome: Shared.Domain.FlagBatchOutcome) : string list =
-    outcome.Changed
-    |> List.choose (fun c ->
-        match c.WriteBack with
-        | Shared.Domain.FlagSendFailed reason -> Some reason
-        | _ -> None)
-
 /// Die Art des Toasts: Warnung, sobald etwas nicht geklappt hat (gelöscht oder unbekannt, vielleicht doppelt),
 /// Info ohne Änderung, sonst Erfolg.
 let flagBatchToastType (outcome: Shared.Domain.FlagBatchOutcome) : ToastType =
-    if not (List.isEmpty (flagBatchSendFailures outcome)) || outcome.FailedCount > 0 || outcome.HeldCount > 0 then ToastWarning
+    if outcome.FailedCount > 0 || outcome.HeldCount > 0 then ToastWarning
     elif List.isEmpty outcome.Changed then ToastInfo
     else ToastSuccess
 
 /// Die Meldung nach "Lena fragen" bzw. "Rückfrage zurücknehmen" für die Auswahl (ledger-gwr9j): oben "n Buchungen an
 /// Lena gefragt" bzw. "Rückfrage bei n Buchungen zurückgenommen", darunter bei Bedarf die Zahlen ohne Änderung, gelöscht
-/// oder unbekannt und vielleicht doppelt sowie "Flag nicht in YNAB: <erster Grund>"; "Rückgängig", wenn sich etwas geändert hat.
+/// oder unbekannt und vielleicht doppelt; "Rückgängig", wenn sich etwas geändert hat.
 let flagBatchFeedback (target: Shared.Domain.LenaFlagTarget) (outcome: Shared.Domain.FlagBatchOutcome) : FeedbackNote =
     let changed = List.length outcome.Changed
     let count = Client.DesignSystem.Money.formatCount changed
@@ -2858,12 +2759,9 @@ let flagBatchFeedback (target: Shared.Domain.LenaFlagTarget) (outcome: Shared.Do
         [ if outcome.UnchangedCount > 0 then $"{Client.DesignSystem.Money.formatCount outcome.UnchangedCount} ohne Änderung"
           if outcome.FailedCount > 0 then $"{Client.DesignSystem.Money.formatCount outcome.FailedCount} gelöscht oder unbekannt"
           if outcome.HeldCount > 0 then $"{Client.DesignSystem.Money.formatCount outcome.HeldCount} vielleicht doppelt" ]
-    let notes =
-        [ if not (List.isEmpty counts) then yield String.concat ", " counts
-          yield! sendFailureText flagHintTitle (flagBatchSendFailures outcome) |> Option.toList ]
     { Tone = feedbackToneOf (flagBatchToastType outcome)
       Action = head
-      Detail = (if List.isEmpty notes then None else Some (String.concat ". " notes))
+      Detail = (if List.isEmpty counts then None else Some (String.concat ", " counts))
       Act = (if changed = 0 then None else Some { Label = undoToastLabel; Kind = UndoFlagBatch outcome.Changed }) }
 
 /// Die Meldung nach dem gemeinsamen "Rückgängig" einer Sammelaktion (ledger-gwr9j): „✓ Zurückgesetzt“, darunter
@@ -3257,7 +3155,6 @@ type Msg =
     /// Verzögerung (`CommitSearch` mit der Version des Tastendrucks).
     | SetSearchDraft of string
     | CommitSearch of string * int
-    | RemoveSearch
 
     /// Der Knopf „Filter“ unter 1024 px öffnet das Filter-Sheet (ledger-d9z3n).
     | OpenFilterSheet
@@ -3600,7 +3497,7 @@ type Msg =
     /// „Ist neu“ auf der Duplikat-Karte.
     | ReviewConfirmNew
     | RunReviewConfirmNew of Guid
-    | ReviewConfirmedNew of Guid * Result<PushToYnabWriteBack, string>
+    | ReviewConfirmedNew of Guid * Result<unit, string>
     /// „Ist doppelt, verwerfen“ auf der Duplikat-Karte.
     | ReviewDiscard
     | RunReviewDiscard of Guid
@@ -3787,26 +3684,17 @@ let refreshFailedFeedback (reason: string) : FeedbackNote =
     { feedbackNote FeedbackWarning "Liste nicht aktualisiert" (Some reason) with
         Act = Some { Label = retryLabel; Kind = RetryRefreshEntries } }
 
-/// Die Meldung nach "Buchung anlegen" (ledger-gwr9j, Skizze 27): „✓ Angelegt“ mit „Rückgängig“; scheiterte der Weg
-/// nach YNAB, gelb „Angelegt, nicht in YNAB“ mit dem Grund und ohne Rückgängig.
+/// Die Meldung nach "Buchung anlegen" (ledger-gwr9j, Skizze 27): „✓ Angelegt“ mit „Rückgängig“.
 let createdFeedback
     (created: LedgerBookingCreated)
     (payee: string option)
     (amount: decimal option)
     (inShownAccount: bool)
     : FeedbackNote =
-    match created.PushFailure with
-    | None ->
-        { Tone = FeedbackOk
-          Action = "Angelegt"
-          Detail = Some (Capture.createdDetail payee created.AccountName amount inShownAccount)
-          Act = Some { Label = undoToastLabel; Kind = UndoCapturedBooking created.EntryId } }
-    | Some reason -> feedbackNote FeedbackWarning "Angelegt, nicht in YNAB" (Some reason)
-
-/// Der Prüfvermerk steht in BB, YNAB hat ihn nicht: gelb mit Grund. Nach dem Wisch „Geprüft, nicht in YNAB“, nach
-/// „Rückgängig“ der Titel des Hinweises an der Zeile, weil die Buchung dann wieder zu prüfen ist.
-let reviewMarkNotInYnabFeedback (afterUndo: bool) (reason: string) : FeedbackNote =
-    feedbackNote FeedbackWarning (if afterUndo then reviewMarkHintTitle else "Geprüft, nicht in YNAB") (Some reason)
+    { Tone = FeedbackOk
+      Action = "Angelegt"
+      Detail = Some (Capture.createdDetail payee created.AccountName amount inShownAccount)
+      Act = Some { Label = undoToastLabel; Kind = UndoCapturedBooking created.EntryId } }
 
 // ============================================
 // Available je Kategorie frisch halten (ledger-kwwxz, ADR 0055 Punkt 8)
@@ -3974,7 +3862,7 @@ let withDetailNoteLine (note: DetailNote) (review: ReviewSession) : ReviewSessio
 /// Detail schließt mit offener Bestätigung (Entscheidung Roman 2026-11-19): steht ihre Buchung nicht mehr im Detail,
 /// endet sie. Trägt sie „Rückgängig“, wandert sie in die Leiste (am PC in den Toast), außer der Schritt meldet selbst
 /// etwas (eine neue Aktion ersetzt sie). Im Durchgehen gibt es keinen Toast (ledger-pz5wv Abschnitt 5): dort wandert sie
-/// in die Zeile unter „Passt, weiter“, mit „Rückgängig“ wie am Feld. Ohne „Rückgängig“ (Fehler, Warnung) endet sie
+/// in die Zeile unter „Passt, weiter“, mit „Rückgängig“ wie am Feld. Ohne „Rückgängig“ (Fehler) endet sie
 /// still. Rein.
 let handOverDetailNote (model: Model, external: ExternalMsg) : Model * ExternalMsg =
     match model.DetailNote with

@@ -620,17 +620,7 @@ let transactionValidationTests =
         ]
     ]
 
-let splitErrorTextTests =
-    testList "splitErrorText" [
-        testCase "zu wenige Positionen nennt die Mindestzahl" <| fun () ->
-            Expect.equal (splitErrorText (TooFewLines 1)) "Eine Aufteilung braucht mindestens 2 Positionen" "Text"
-        testCase "falsche Währung nennt die Buchung" <| fun () ->
-            Expect.equal (splitErrorText CurrencyMismatch) "Alle Positionen müssen die Währung der Buchung haben" "Text"
-        testCase "falsche Summe nennt Ist und Soll in dieser Reihenfolge" <| fun () ->
-            Expect.equal (splitErrorText (SumMismatch (50m, 40m))) "Die Positionen ergeben 40, die Buchung beträgt aber 50" "Text"
-    ]
-
-// budgeting-wyhhr: Kategorie-Ids und Anwendungs-Id der Budget-Endpoints an der Grenze.
+// budgeting-wyhhr: Kategorie-Ids der Budget-Endpoints an der Grenze.
 let categoryIdTests =
     let id = Guid.NewGuid()
     testList "Kategorie-Id an der Grenze" [
@@ -641,14 +631,6 @@ let categoryIdTests =
         test "Aktivieren und Deaktivieren mit Kategorie geht durch" {
             Expect.equal (validateCategoryActiveSave { CategoryId = id; Active = true }) (Ok ()) "aktivieren"
             Expect.equal (validateCategoryActiveSave { CategoryId = id; Active = false }) (Ok ()) "deaktivieren"
-        }
-        test "Erneut senden ohne Kategorie wird abgelehnt, mit Kategorie geht es durch" {
-            Expect.equal (validateTargetRetry Guid.Empty) (Error [ "Keine Kategorie angegeben." ]) "leer"
-            Expect.equal (validateTargetRetry id) (Ok ()) "gültig"
-        }
-        test "Die Anwendungs-Id ist eine Guid, sonst nennt die Meldung den Text" {
-            Expect.equal (parseApplicationId (string id)) (Ok id) "gültig"
-            Expect.equal (parseApplicationId "keine-guid") (Error "Ungültige Anwendung: 'keine-guid'") "ungültig"
         }
     ]
 
@@ -770,6 +752,5 @@ let tests =
         settingsValidationTests
         rulesValidationTests
         transactionValidationTests
-        splitErrorTextTests
         transferTargetInLedgerTests
     ]

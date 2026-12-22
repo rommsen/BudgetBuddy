@@ -316,19 +316,16 @@ let apiTests =
     testSequencedGroup TestGroups.InMemoryDb <| testList "Grund der Löschung: Lese-Endpoints (ledger-k2p9w)" [
 
         // `getReviewQueue` liest nur Buchungen, die zählen (`removed = 0`), und liefert deshalb nie eine weggenommene.
-        testCase "Konto, Seite und Einzelbuchung nennen den Spiegel-Fall gelöscht" <| fun () ->
+        testCase "Seite und Einzelbuchung nennen den Spiegel-Fall gelöscht" <| fun () ->
             let account = freshAccount ()
             let entryId = newEntryId ()
             let (EntryId id) = entryId
-            let (LedgerAccountId accountId) = account
             [ cash account; EntryDeletionObservedInYnab ] |> List.map (ev entryId) |> appendAndApply |> run
             let api = Server.Api.ledgerApi
             let removals () =
-                let forAccount = api.getLedgerEntriesForAccount accountId |> run |> List.filter (fun e -> e.Id = id)
                 let page = (api.getLedgerEntriesPage (pageQueryOn account) |> run).Entries |> List.filter (fun e -> e.Id = id)
                 let single = api.getLedgerEntry id |> run |> Option.toList
-                [ "Konto", forAccount |> List.map (fun e -> e.Removal)
-                  "Seite", page |> List.map (fun e -> e.Removal)
+                [ "Seite", page |> List.map (fun e -> e.Removal)
                   "Einzelbuchung", single |> List.map (fun e -> e.Removal) ]
             for label, shown in removals () do
                 Expect.equal shown [ Some RemovedDeleted ] label

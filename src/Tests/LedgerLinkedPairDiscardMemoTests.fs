@@ -233,6 +233,12 @@ let private expectDiscardedAndUnlinked (s: Scene) (category: CategoryRef option)
     Expect.equal (other.Payee, other.Memo, other.Category) (Some bankPayee, Some bankMemo, category) "Payee, Memo und Kategorie von davor"
     Expect.equal (balanceOf s.Savings) balanceBefore "Saldo des Zielkontos unverändert"
 
+let private pageQueryOn (account: LedgerAccountId) : LedgerEntryPageQuery =
+    let (LedgerAccountId id) = account
+    { AccountId = Some id; Scope = EveryAccount; Page = 0; PageSize = 100; LocallyRemoved = 0; IncludeDeleted = false; OnlyNeedsReview = false
+      OnlyAskLena = false; WithoutCategory = false; CategoryIds = []; DateFrom = None; DateTo = None; Search = None
+      AmountMin = None; AmountMax = None; AmountDirection = AllDirections; Sort = LedgerSort.defaultSort }
+
 [<Tests>]
 let handlerTests =
     let testCase name body =
@@ -334,10 +340,9 @@ let handlerTests =
             let s = sceneOf true
             link s
             discard s.Captured |> unwrap
-            let (LedgerAccountId savings), (EntryId other) = s.Savings, s.Other
+            let (EntryId other) = s.Other
             let row =
-                Ledger.QueryHandlers.getLedgerEntriesForAccount savings
-                |> run
+                (Ledger.QueryHandlers.getLedgerEntriesPage (pageQueryOn s.Savings) |> run).Entries
                 |> List.find (fun e -> e.Id = other)
             Expect.isNone row.TransferAccountId "kein Übertrag"
             Expect.equal (row.Payee, row.CategoryName) (Some bankPayee, Some catBefore.CategoryName) "Payee und Kategorie"
