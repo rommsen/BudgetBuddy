@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 23:00 -- Review-Lauf: infrastructure-dt2ta (Welle 1)
+
+**Type:** Review / Review-Lauf
+**Bereich:** infrastructure-dt2ta (22d39436)
+**Agents:** review-backend, review-tests, review-complexity (Modus Diff, keine Funde)
+**Funde:** behoben 7, verworfen 1, Rückfrage 0, Ticket 0, an infrastructure-hndrc weitergegeben 3
+**Commits:** e45f33be, 43971014
+**Verworfen:** ByUser aus ReviewActor entfernen (liegt in Shared, heute ohne Wirkung, nur der Kommentar war falsch)
+**Verifikation:** VERIFY: PASS (dotnet 7043 grün, node 550 grün, dotnet build, npm run build, guard:classes, guard:tokens grün)
+
+---
+
 ## 2026-12-22 22:40 -- Task verified and completed: infrastructure-dt2ta - "Nutzer anlegen und den Urheber durch alle Befehle führen"
 
 **Type:** Work / Task completion
