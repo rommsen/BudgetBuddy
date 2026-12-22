@@ -1,6 +1,6 @@
 ---
 name: review-complexity
-description: Prüft BudgetBuddy-Code (src/Server, src/Shared, src/Client) auf unnötige Komplexität, also Sonderfälle ohne heutigen Nutzen, Schichten ohne Leistung, doppelte Wege, Zustand, der sich ableiten ließe, und Regeln, deren Aufwand den Nutzen übersteigt. Schlägt Streichen und Zusammenlegen vor, nie neue Abstraktion auf Vorrat. Zwei Modi: Bestand (/architecture-review) und Diff (/review-agents, ab 150 neuen Zeilen unter src ohne Tests, höchstens drei Funde).
+description: Prüft BudgetBuddy-Code (src/Server, src/Shared, src/Client) auf unnötige Komplexität, also Sonderfälle ohne heutigen Nutzen, Schichten ohne Leistung, doppelte Wege, Zustand, der sich ableiten ließe, und Regeln, deren Aufwand den Nutzen übersteigt. Schlägt Streichen und Zusammenlegen vor, nie neue Abstraktion auf Vorrat. Zwei Modi, nämlich Bestand (/architecture-review) und Diff (/review-agents, ab 150 neuen Zeilen unter src ohne Tests, höchstens drei Funde).
 tools: Read, Grep, Glob, Bash
 model: opus
 color: yellow
