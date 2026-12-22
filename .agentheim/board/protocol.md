@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 09:27 -- Task verified and completed: ledger-hhgab - "Konto außerhalb des Budgets: keine Kategorien im Picker, und eine Buchung ohne Kategorie erscheint nicht gelb als offener Fall"
+
+**Type:** Work / Task completion
+**Task:** ledger-hhgab - "Konto außerhalb des Budgets: keine Kategorien im Picker, und eine Buchung ohne Kategorie erscheint nicht gelb als offener Fall"
+**Summary:** Buchungen auf Konten außerhalb des Budgets zeigen leise „außerhalb des Budgets“, bieten keine Kategorie an, und der Server lehnt sie ab
+**Duration:** 1h02m
+**Verification:** PASS (iteration 2)
+**Files changed:** 40
+**Tests added:** 18
+**ADRs written:** none
+
+---
+
+## 2026-12-22 09:04 -- Verification failed: ledger-hhgab - Konto außerhalb des Budgets: keine Kategorien
+
+**Type:** Work / Verification failure
+**Task:** ledger-hhgab - Konto außerhalb des Budgets: keine Kategorien
+**Iteration:** 1 of 3
+**Reasons:** „außerhalb des Budgets“ in der Zusammenfassung „Nach Kategorie“ hell statt text-muted, README-Satz nennt 12 px für alle Stellen, 14 px im Detail nicht als Abweichung genannt
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-22 08:23 -- Batch started: [ledger-hhgab]
 
 **Type:** Work / Batch start

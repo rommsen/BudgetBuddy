@@ -346,6 +346,9 @@ type ImportPushOutcome =
 /// Ergebnis eines Imports: der Ausgang je Buchung.
 type ImportPushResult = {
     Outcomes: Map<TransactionId, ImportPushOutcome>
+    /// Das Konto steht außerhalb des Budgets (ledger-hhgab): keine der Buchungen hat eine Kategorie, und keine zählt im
+    /// Ergebnis des Abrufs als „ohne Kategorie“.
+    OutsideBudget: bool
 }
 
 /// Die offenen Gegenbuchungen, die neue Umsätze ersetzen (ledger-xbgv2, `assignCounterpartTakeovers`):
@@ -387,6 +390,9 @@ let private counterpartTakeoversOf
 /// (`HeldAsPossibleDuplicate`) oder ohne (`BookedInBbOnly`). Scheitert das Schreiben, ist die Buchung
 /// `LedgerWriteFailed`, die übrigen behalten ihren Ausgang.
 ///
+/// Auf einem Konto außerhalb des Budgets setzt keine Regel und kein Bestellnummer-Treffer eine Kategorie
+/// (ledger-hhgab): die Review-Schritte entfallen, der Payee der Regel bleibt an der Entstehung.
+///
 /// Alles läuft unter der Schreib-Sperre (`WriteGuard`): kein Befehl ändert eine Gegenbuchung zwischen Lesen und
 /// Ersetzen.
 let pushBankImports
@@ -402,6 +408,8 @@ let pushBankImports
             // erneut nachzuschlagen.
             let! categoryNames = Ledger.Persistence.loadCategoryNames ()
             let resolveCategoryName (YnabCategoryId id) = Map.tryFind id categoryNames
+            let! accounts = Ledger.Persistence.loadAccounts ()
+            let outsideBudget = Server.Validation.accountOutsideBudget accounts accountId
 
             // Dieselbe ImportId zweimal in einem Aufruf entstünde sonst zweimal.
             let candidates = candidates |> List.distinctBy (fun c -> c.Prepared.ImportId)
@@ -454,7 +462,7 @@ let pushBankImports
                                     RawPayee = candidate.RawPayee
                                     Memo = candidate.Memo
                                     PushedAt = now
-                                    ReviewSteps = if takeover.IsSome then [] else candidate.ReviewSteps
+                                    ReviewSteps = if takeover.IsSome || outsideBudget then [] else candidate.ReviewSteps
                                     // Kein Flag beim Import: "Lena fragen" geht im Kassenbuch (ADR 0093).
                                     LenaFlagColor = None
                                 }
@@ -485,7 +493,7 @@ let pushBankImports
                     })
                 |> Async.Sequential
 
-            return { Outcomes = Map.ofArray outcomes }
+            return { Outcomes = Map.ofArray outcomes; OutsideBudget = outsideBudget }
         }
     )
 
@@ -726,6 +734,7 @@ let private categoryNotChangeableText (reason: CategorySkipReason) : string =
     | SkipRemoved removal -> removedRefusalText removal
     | SkipSplit -> "Die Buchung ist aufgeteilt, die Kategorien ändert der Split-Editor"
     | SkipTransfer -> "Ein Übertrag zwischen Budget-Konten hat keine Kategorie"
+    | SkipOutsideBudget -> Server.Validation.categoryAccountNotBudgetText
     | SkipNotFound -> "Buchung nicht gefunden"
     | SkipPossibleDuplicate -> possibleDuplicateLockedText
 
@@ -1379,7 +1388,8 @@ let private clearTransfer
 /// schreibt bei einer Änderung `EntryRecategorized` (Actor `UserInBb`). Ziel gleich Ist (`categorizationIdentity`): kein
 /// Ereignis, `CategoryUnchanged`. Läuft unter der Schreib-Sperre (`WriteGuard`). Bei einem Übertrag zwischen
 /// Budget-Konten ist es der Weg zurück zur normalen Buchung (`clearTransfer`, ledger-qvjvs). Seit ledger-cmd1j ohne
-/// Rückschreibung nach YNAB (ADR 0119): `WriteBack` ist immer `CategoryNotSent`.
+/// Rückschreibung nach YNAB (ADR 0119): `WriteBack` ist immer `CategoryNotSent`. Eine Kategorie auf einem Konto
+/// außerhalb des Budgets lehnt er ab (`categoryAccountNotBudgetText`, ledger-hhgab), `None` räumt dort eine alte ab.
 let setEntryCategory
     (now: DateTime)
     (entryId: EntryId)
@@ -1395,10 +1405,13 @@ let setEntryCategory
                 | Some reason when reason <> SkipTransfer -> return Error (categoryNotChangeableText reason)
                 | blocked ->
                     let! names = Ledger.Persistence.loadCategoryNames ()
+                    let! accounts = Ledger.Persistence.loadAccounts ()
 
                     let targetRef : Result<CategoryRef option, string> =
                         match target with
                         | None -> Ok None
+                        | Some _ when Server.Validation.accountOutsideBudget accounts entry.AccountId ->
+                            Error (categoryNotChangeableText SkipOutsideBudget)
                         | Some categoryId ->
                             let (YnabCategoryId id) = categoryId
                             match Map.tryFind id names with
@@ -1445,7 +1458,8 @@ let setEntryCategory
 
 /// Setzt die Kategorie (oder "ohne Kategorie") für die ganze Auswahl. Eine unbekannte Ziel-Kategorie lehnt den ganzen
 /// Befehl ab (Fehler, kein Ereignis). Je Buchung wie `setEntryCategory`: nicht änderbar (`categoryNotChangeable`) oder
-/// Ziel gleich Ist (`categorizationIdentity`) wird übersprungen, ohne Ereignis. Für jede geänderte Buchung steht ein
+/// Ziel gleich Ist (`categorizationIdentity`) wird übersprungen, ohne Ereignis; eine Buchung auf einem Konto außerhalb
+/// des Budgets immer (`SkipOutsideBudget`, ledger-hhgab), auch bei "ohne Kategorie". Für jede geänderte Buchung steht ein
 /// eigenes `EntryRecategorized`, alle in einem Schreiben; jedes `WriteBack` ist `CategoryNotSent` (ohne Rückschreibung
 /// seit ledger-cmd1j, ADR 0119). Läuft unter der Schreib-Sperre (`WriteGuard`).
 let setEntryCategoryBatch
@@ -1475,6 +1489,8 @@ let setEntryCategoryBatch
                 let mutable unchanged = 0
 
                 let! entries = Ledger.Persistence.loadEntries ids
+                let! accounts = Ledger.Persistence.loadAccounts ()
+                let outsideBudget = outsideBudgetAccountIds accounts
 
                 for entryId in ids do
                     match Map.tryFind entryId entries with
@@ -1483,6 +1499,7 @@ let setEntryCategoryBatch
                     | Some entry ->
                         match categoryNotChangeable entry with
                         | Some reason -> skipped.Add reason
+                        | None when outsideBudget.Contains entry.AccountId -> skipped.Add SkipOutsideBudget
                         | None ->
                             if categorizationIdentity entry.Category entry.Splits = categorizationIdentity newCategory [] then
                                 unchanged <- unchanged + 1
@@ -1787,7 +1804,8 @@ let private planSplitCounterparts
 /// das die neue Zuordnung trägt (`SplitTransferCounterparts = Some`). Eine aufgeteilte Buchung mit Fremd-`import_id`
 /// lässt sich nicht ändern oder aufheben (`foreignImportIdChangeReason`). Seit ledger-cmd1j ohne Push (ADR 0119):
 /// `WriteBack` ist immer `CategoryNotSent`; ein alter offener Ersatz oder Fehlschlag sperrt nicht mehr. Unter der
-/// Schreib-Sperre.
+/// Schreib-Sperre. Eine Zeile mit Kategorie auf einem Konto außerhalb des Budgets lehnt sie ab
+/// (`categoryAccountNotBudgetText`, ledger-hhgab).
 let private changeSplits
     (now: DateTime)
     (entryId: EntryId)
@@ -1802,6 +1820,9 @@ let private changeSplits
             | Some entry ->
                 let! partner = loadTransferPartner entry
                 let! origin = Ledger.Persistence.loadEntryOrigin entryId
+                let! accounts = Ledger.Persistence.loadAccounts ()
+                let hasCategoryLine =
+                    lines |> List.exists (fun line -> match line.Target with ToCategory _ -> true | _ -> false)
                 let amountLock =
                     match newAmount with
                     | _ when isValuationOrigin origin && not (List.isEmpty (splitTransferLines lines)) ->
@@ -1822,6 +1843,9 @@ let private changeSplits
                     let! counterpartPlan = planSplitCounterparts now entry lines
                     match counterpartPlan, classifySplitLines total lines with
                     | Error reason, _ -> return Error reason
+                    // Nach dem Plan: eine Übertragszeile nennt ihren eigenen Grund (`transferAccountNotBudgetText`).
+                    | _ when hasCategoryLine && Server.Validation.accountOutsideBudget accounts entry.AccountId ->
+                        return Error Server.Validation.categoryAccountNotBudgetText
                     | _, Error reason -> return Error reason
                     | Ok counterpartPlan, Ok request ->
                         let! names = Ledger.Persistence.loadCategoryNames ()

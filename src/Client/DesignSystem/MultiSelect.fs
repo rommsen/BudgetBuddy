@@ -357,11 +357,27 @@ let barDesktopCompact
 // Zusammenfassung der Auswahl im Panel (ledger-cnaz3, §7.7, Prototyp Version 17 `selSummary`)
 // ============================================
 
-/// Eine Zeile „Nach Kategorie“: Name und Summe; `Missing` färbt „ohne Kategorie“ Gelb (ADR 0087 Punkt 3).
+/// Der Ton des Namens einer Zeile „Nach Kategorie“.
+type SummaryTone =
+    /// Eine Kategorie, Aufteilung oder ein Übertrag.
+    | SummaryPlain
+    /// „ohne Kategorie“ in Gelb: braucht dich (ADR 0087 Punkt 3).
+    | SummaryNeedsYou
+    /// „außerhalb des Budgets“ gedämpft: dort gibt es keine Kategorie (ledger-hhgab).
+    | SummaryMuted
+
+/// Die Farbe zum Ton. Rein.
+let summaryToneClass (tone: SummaryTone) : string =
+    match tone with
+    | SummaryPlain -> Colors.textPrimary
+    | SummaryNeedsYou -> Colors.attention
+    | SummaryMuted -> Colors.textMuted
+
+/// Eine Zeile „Nach Kategorie“: Name in seinem Ton und Summe.
 type SummaryLine = {
     Label: string
     Amount: Shared.Domain.Money
-    Missing: bool
+    Tone: SummaryTone
 }
 
 /// Was die Zusammenfassung zeigt. `Note`: ein Satz unter der Karte, etwa wenn nicht alle gewählten Buchungen
@@ -448,7 +464,7 @@ let summaryPanel (props: SummaryPanelProps) : ReactElement list =
               summaryCard [
                   for line in props.Categories ->
                       summaryRowView
-                          (if line.Missing then Colors.attention else Colors.textPrimary)
+                          (summaryToneClass line.Tone)
                           line.Label
                           (Money.formatAmountText false true line.Amount.Amount line.Amount.Currency)
               ]

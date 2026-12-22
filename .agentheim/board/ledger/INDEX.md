@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 5
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 213
+- **Doing:** 0
+- **Done:** 214
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **ledger-hhgab** — "Konto außerhalb des Budgets: keine Kategorien im Picker, und eine Buchung ohne Kategorie erscheint nicht gelb als offener Fall" (bug) — `doing/ledger-hhgab-ohne-kategorie-ausserhalb-des-budgets.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **ledger-hhgab** — "Konto außerhalb des Budgets: keine Kategorien im Picker, und eine Buchung ohne Kategorie erscheint nicht gelb als offener Fall" (bug) — `done/ledger-hhgab-ohne-kategorie-ausserhalb-des-budgets.md`
 - **ledger-tfcyr** — "Geldmarkt-ETF und Direkt-Depot glattziehen: Papiere einordnen, Einstand per Übertrag vom Extra-Konto (ING-Tagesgeld) aufs Konto Geldmarkt-ETF, erste Bewertung, danach stimmt der Bankvergleich aller drei Konten" (chore) — `done/ledger-tfcyr-geldmarkt-etf-und-direkt-depot-glattziehen.md`
 - **ledger-qj7tk** — "Depot-Ansicht im Kassenbuch: Positionen eines Wertpapierkontos mit Stückzahl, Kurs und Kurszeitpunkt, Wert, Einstand, Gewinn oder Verlust, Marke „neu“ und Papier einordnen" (feature) — `done/ledger-qj7tk-depot-ansicht-mit-positionen.md`
 - **ledger-be7st** — "Depot-Ansicht, Server: Lesesicht je Wertpapierkonto aus dem jüngsten Depotbestand, Kauf-Kandidat zu „nicht zugeordnet“ und Endpoint „Papier einordnen“" (feature) — `done/ledger-be7st-depot-lesesicht-und-papier-einordnen-api.md`

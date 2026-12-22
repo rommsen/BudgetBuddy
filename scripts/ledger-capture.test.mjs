@@ -75,8 +75,9 @@ test("[flow:buchung-erfassen] Handy: ein Zuletzt-Chip füllt das Formular, Buchu
 });
 
 // ledger-zhcmq: BB-eigene Konten in „Neue Buchung“. Die Haushaltskasse (im Budget) steht als Übertragsziel hinter den
-// gespiegelten Konten, das Depot (außerhalb) nur in der Konto-Auswahl; dort bietet der Ziel-Picker keinen Übertrag an.
-// Reihenfolge der Ziele, den fehlenden Abschnitt auf dem Depot und das Wegfallen eines Ziels prüft
+// gespiegelten Konten, das Depot (außerhalb) nur in der Konto-Auswahl; dort steht im Feld „Kategorie“
+// der Text „außerhalb des Budgets“ statt der Auswahl (ledger-hhgab).
+// Reihenfolge der Ziele und das Wegfallen eines Ziels prüft
 // `LedgerCaptureClientTests.fs` unter .NET; hier bleibt der Weg bis zu den gesendeten Anfragen.
 // Nach einer Wahl im Sheet schluckt das Formular 350 ms lang den nächsten Klick (ADR 0005, `Viewport.swallowNextClick`).
 // Ein Tipp auf den Titel des Sheets, der nichts bewirkt, nimmt die Sperre weg, statt ihre Dauer abzuwarten (wie
@@ -115,11 +116,9 @@ test("[flow:uebertrag-bb-konto] Handy: Übertrag auf ein BB-eigenes Konto anlege
     await accounts.getByText("Depot").tap();
     await sheet.locator('[data-testid="capture-account"]', { hasText: "Depot" }).waitFor();
     await afterChoice(page);
-    await sheet.getByTestId("capture-target").tap();
-    await sheet.getByText("Ohne Kategorie").waitFor();
-    await sheet.getByText("Ohne Kategorie").tap();
-    await sheet.getByTestId("capture-account").waitFor();
-    await afterChoice(page);
+    // Kein Ziel zur Wahl: ein Tipp auf den Text öffnet nichts, das Formular bleibt stehen.
+    await sheet.getByTestId("capture-target").filter({ hasText: "außerhalb des Budgets" }).tap();
+    assert.equal(await sheet.locator('button[data-testid="capture-target"]').count(), 0, "das Feld Kategorie ist kein Knopf");
     await sheet.getByRole("button", { name: "Einnahme" }).tap();
     await sheet.locator('[data-testid="capture-amount"] input').fill("1000");
     await sheet.getByRole("button", { name: "Buchung anlegen" }).tap();

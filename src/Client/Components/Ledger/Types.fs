@@ -936,6 +936,26 @@ let memoToastText (previous: string option) (current: string option) : string =
 let memoRestoredToastText : string = "Memo zurückgesetzt"
 
 // ============================================
+// Buchung auf einem Konto außerhalb des Budgets (ledger-hhgab, ADR 0117)
+// ============================================
+
+/// Steht das Konto im Budget? Ein unbekanntes Konto (Kontenliste nicht geladen, Konto fehlt darin) zählt als im
+/// Budget: der Server prüft ohnehin und lehnt dort eine Kategorie (`categoryAccountNotBudgetText`, ledger-hhgab) und
+/// einen Übertrag über die Budget-Grenze (`transferAccountNotBudgetText`, ledger-zhcmq) ab. Rein.
+let accountOnBudget (accounts: RemoteData<LedgerAccountsView>) (accountId: Guid) : bool =
+    match accounts with
+    | Success view -> view.Accounts |> List.tryFind (fun a -> a.Id = accountId) |> Option.forall (fun a -> a.OnBudget)
+    | _ -> true
+
+/// Was an der Stelle der Kategorie steht, wenn es keine geben kann: leise in `text-muted` wie „ohne Payee“, nie Gelb.
+let outsideBudgetText = "außerhalb des Budgets"
+
+/// Steht an der Stelle der Kategorie „außerhalb des Budgets“? Genau dann, wenn das Konto der Buchung außerhalb steht,
+/// auch bei einer alten Kategorie, einer Aufteilung oder einem Übertrag. `isOnBudget` ist `accountOnBudget`. Rein.
+let entryOutsideBudget (isOnBudget: Guid -> bool) (entry: LedgerEntryView) : bool =
+    not (isOnBudget entry.AccountId)
+
+// ============================================
 // Betrag bearbeiten im Detail (ledger-m7mye, ADR 0092)
 // ============================================
 
@@ -969,14 +989,19 @@ let amountHintFor (rowState: AmountRowState option) : AmountHint option =
     | Some (AmountCommandFailed message) -> Some { Title = "Betrag nicht geändert"; Reason = message }
     | _ -> None
 
+/// Der Grund am Betrag einer aufgeteilten Buchung auf einem Konto außerhalb des Budgets (ledger-hhgab).
+let amountSplitOutsideBudgetText = "Aufgeteilt und außerhalb des Budgets, der Betrag lässt sich nicht ändern"
+
 /// Warum der Betrag kein Knopf ist (ADR 0092 Punkt 3 und 4), oder `None`: der Grund aus dem
 /// Lesepfad (gelöscht, abgeglichen, Übertrag, Split mit Übertrags-Zeile), bei
 /// einer aufgeteilten Buchung zusätzlich die Sperre ihrer Zeilen (Tracking-Konto, fremde
 /// `import_id`): der Betrag geht dort nur mit einer neuen Aufteilung. Rein, wie `categoryLockFor`.
-let amountLockFor (entry: LedgerEntryView) : string option =
+/// Steht die aufgeteilte Buchung außerhalb des Budgets, gibt es dort keine neue Aufteilung (ledger-hhgab).
+let amountLockFor (isOnBudget: Guid -> bool) (entry: LedgerEntryView) : string option =
     match entry.AmountLockReason with
     | _ when (heldLockReason entry).IsSome -> heldLockReason entry
     | Some reason -> Some reason
+    | None when not (List.isEmpty entry.Splits) && entryOutsideBudget isOnBudget entry -> Some amountSplitOutsideBudgetText
     | None when not (List.isEmpty entry.Splits) -> Components.Ledger.SplitEditor.lockReasonFor entry
     | None -> None
 
@@ -1629,16 +1654,17 @@ let splitLockReason (entry: LedgerEntryView) : string option =
 
 /// Der Textlink „Aufteilen“ unter dem Feld „Kategorie“ der Karte (ledger-cyd1t).
 type ReviewSplitLink =
-    /// Auf der Duplikat-Karte gibt es keinen Link.
+    /// Auf der Duplikat-Karte und auf einem Konto außerhalb des Budgets gibt es keinen Link.
     | SplitLinkHidden
     | SplitLinkFree
     /// Gedämpft und ohne Wirkung, der Grund steht darunter und als `title`.
     | SplitLinkLocked of reason: string
 
-/// Wie der Link „Aufteilen“ auf der Karte dieser Buchung steht: versteckt auf der Duplikat-Karte, sonst frei oder
-/// gesperrt mit genau dem Grund aus dem Detail (`splitLockReason`). Rein.
-let reviewSplitLink (entry: LedgerEntryView) : ReviewSplitLink =
-    if reviewCardKindOf entry = DuplicateCard then SplitLinkHidden
+/// Wie der Link „Aufteilen“ auf der Karte dieser Buchung steht: versteckt auf der Duplikat-Karte und auf einem Konto
+/// außerhalb des Budgets (ledger-hhgab), sonst frei oder gesperrt mit genau dem Grund aus dem Detail
+/// (`splitLockReason`). Rein.
+let reviewSplitLink (isOnBudget: Guid -> bool) (entry: LedgerEntryView) : ReviewSplitLink =
+    if reviewCardKindOf entry = DuplicateCard || entryOutsideBudget isOnBudget entry then SplitLinkHidden
     else
         match splitLockReason entry with
         | Some reason -> SplitLinkLocked reason
@@ -1677,9 +1703,10 @@ let counterpartTakeoverRevokedNote (entryId: Guid) : DetailNote =
       Version = 0 }
 
 /// Hat die Buchung ein Ziel, ist „Passt“ frei: eine Kategorie, ein Übertrag oder eine Aufteilung
-/// (Sinn von „Ohne Kategorie“, ADR 0048). Ohne Ziel steht „Erst Kategorie wählen“.
-let reviewHasTarget (entry: LedgerEntryView) : bool =
-    entry.CategoryId.IsSome || entry.CategoryName.IsSome || entry.IsTransfer || not (List.isEmpty entry.Splits)
+/// (Sinn von „Ohne Kategorie“, ADR 0048). Auf einem Konto außerhalb des Budgets fehlt nichts, „Passt“ ist dort immer
+/// frei (ledger-hhgab). Ohne Ziel steht „Erst Kategorie wählen“.
+let reviewHasTarget (isOnBudget: Guid -> bool) (entry: LedgerEntryView) : bool =
+    entryOutsideBudget isOnBudget entry || entry.CategoryId.IsSome || entry.CategoryName.IsSome || entry.IsTransfer || not (List.isEmpty entry.Splits)
 
 /// Muss die Karte beim Erreichen übersprungen werden? Inzwischen geprüft, gelöscht oder unbekannt.
 let reviewSkipsEntry (entry: LedgerEntryView option) : bool =
@@ -2353,7 +2380,7 @@ let counterpartTakeoverRunning (model: Model) (entryId: Guid) : bool =
 /// (`reviewCardHeld`) rastet sie nie ein. Sonst flöge die Karte hinaus und käme ohne Wirkung zurück (ledger-cyd1t). Rein.
 let reviewStageSurface (model: Model) (entry: LedgerEntryView) : float -> float -> Client.DesignSystem.ReviewCard.SwipeSurface =
     let held = reviewCardHeld model entry.Id
-    let hasTarget = reviewHasTarget entry
+    let hasTarget = reviewHasTarget (accountOnBudget model.Accounts) entry
     fun dx dy ->
         match reviewSwipeSurface hasTarget dx dy with
         | Client.DesignSystem.ReviewCard.SurfaceConfirm _ when held -> Client.DesignSystem.ReviewCard.SurfaceConfirm false
@@ -2647,12 +2674,13 @@ let categoryBatchSkippedCount (outcome: Shared.Domain.CategoryBatchOutcome) : in
     outcome.UnchangedCount + List.length outcome.Skipped
 
 /// Die Gründe der übersprungenen Buchungen für den Toast, ohne Wiederholung und in fester
-/// Reihenfolge: "Split, Übertrag, gelöscht". Eine Buchung, die nicht mehr zählt, nennt das Wort ihres Grunds
+/// Reihenfolge: "Split, Übertrag, außerhalb des Budgets, gelöscht". Eine Buchung, die nicht mehr zählt, nennt das Wort ihres Grunds
 /// (ledger-k2p9w), jedes Wort einmal. Ziel gleich Ist heißt "schon dort".
 let categoryBatchSkipReasons (outcome: Shared.Domain.CategoryBatchOutcome) : string list =
     let has reason = List.contains reason outcome.Skipped
     [ if has Shared.Domain.SkipSplit then "Split"
       if has Shared.Domain.SkipTransfer then "Übertrag"
+      if has Shared.Domain.SkipOutsideBudget then outsideBudgetText
       yield!
           Shared.Domain.allRemovalViews
           |> List.filter (fun removal -> has (Shared.Domain.SkipRemoved removal))

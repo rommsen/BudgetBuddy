@@ -80,6 +80,33 @@ let private plainLedgerEntry () : Guid =
     |> run
     id
 
+/// Eine Buchung über 1 € auf einem eigenen Konto außerhalb des Budgets (ledger-hhgab): Konto-Id und Buchungs-Id.
+let private entryOutsideBudget () : Guid * Guid =
+    let accountId = Guid.NewGuid()
+    Ledger.Persistence.saveMirroredAccount
+        { Id = LedgerAccountId accountId; Name = $"Vermögen {accountId}"; Kind = Ledger.Domain.BankAccount
+          BudgetAxis = Ledger.Domain.OutsideBudget; Link = Ledger.Domain.BbOwned; Closed = false } None None
+    |> run
+    let entryId = Ledger.Events.newEntryId ()
+    let (Ledger.Events.EntryId id) = entryId
+    Ledger.Persistence.appendAndApply [
+        { EntryId = entryId
+          OccurredAt = DateTime(2026, 12, 21, 9, 0, 0, DateTimeKind.Utc)
+          Actor = Ledger.Events.UserInBb
+          Body =
+            Ledger.Events.CashExpenseAdded {
+                AccountId = LedgerAccountId accountId; Date = DateTime(2026, 12, 21); Amount = { Amount = -1m; Currency = "EUR" }
+                Payee = Some "hhgab"; Memo = None; Category = None; Cleared = Ledger.Events.Uncleared; Approved = false
+                ImportId = None } }
+    ]
+    |> run
+    accountId, id
+
+let private outsideBudgetSentence = "Ein Konto außerhalb des Budgets hat keine Kategorien."
+
+let private categoryLine (amount: decimal) : TransactionSplit =
+    { Target = ToCategory (YnabCategoryId (Guid.NewGuid()), "erfunden"); Amount = { Amount = amount; Currency = "EUR" }; Memo = None }
+
 /// Setzt eine Einstellung nach dem Fall auf den vorherigen Wert zurück.
 let private restoringSetting (key: string) (body: unit -> unit) =
     let previous = Persistence.Settings.getSetting key |> run
@@ -355,12 +382,21 @@ let private rows : Row list = [
       Run = fun () -> ledgerApi.setReviewMark (Guid.NewGuid()) Reviewed |> run |> expectError "Prüfvermerk" }
     { Endpoint = "LedgerApi.restoreReviewMark"; Case = "unbekannte Buchung: Fehler"
       Run = fun () -> ledgerApi.restoreReviewMark (Guid.NewGuid()) reviewState |> run |> expectError "Prüfvermerk zurück" }
-    { Endpoint = "LedgerApi.setEntryCategory"; Case = "unbekannte Buchung: Fehler"
-      Run = fun () -> ledgerApi.setEntryCategory (Guid.NewGuid()) None |> run |> expectError "Kategorie" }
+    // ledger-hhgab: auf einem Konto außerhalb des Budgets gibt es keine Kategorie, auf keinem Weg.
+    { Endpoint = "LedgerApi.setEntryCategory"; Case = "unbekannte Buchung und Kategorie auf einem Konto außerhalb des Budgets: Fehler"
+      Run = fun () ->
+        ledgerApi.setEntryCategory (Guid.NewGuid()) None |> run |> expectError "Kategorie"
+        let _, id = entryOutsideBudget ()
+        let result = ledgerApi.setEntryCategory id (Some (YnabCategoryId (Guid.NewGuid()))) |> run
+        Expect.equal (Result.map ignore result) (Error outsideBudgetSentence) "außerhalb des Budgets" }
     { Endpoint = "LedgerApi.setEntryTransfer"; Case = "leeres Zielkonto: Fehler"
       Run = fun () -> ledgerApi.setEntryTransfer (Guid.NewGuid()) (LedgerAccountId Guid.Empty) |> run |> expectError "Zielkonto" }
-    { Endpoint = "LedgerApi.setEntrySplits"; Case = "unbekannte Buchung: Fehler"
-      Run = fun () -> ledgerApi.setEntrySplits (Guid.NewGuid()) [] |> run |> expectError "Aufteilung" }
+    { Endpoint = "LedgerApi.setEntrySplits"; Case = "unbekannte Buchung und Kategorie-Zeilen auf einem Konto außerhalb des Budgets: Fehler"
+      Run = fun () ->
+        ledgerApi.setEntrySplits (Guid.NewGuid()) [] |> run |> expectError "Aufteilung"
+        let _, id = entryOutsideBudget ()
+        let result = ledgerApi.setEntrySplits id [ categoryLine -0.4m; categoryLine -0.6m ] |> run
+        Expect.equal (Result.map ignore result) (Error outsideBudgetSentence) "außerhalb des Budgets" }
     // ledger-a7k4t: die Kontenwahl liest `ledger_accounts`, ohne YNAB; ohne Token gibt es keinen Fehler mehr.
     { Endpoint = "LedgerApi.getBudgetAccounts"; Case = "ohne Einrichtung: die offenen Konten aus dem Kassenbuch, kein Fehler"
       Run = fun () -> Expect.isOk (ledgerApi.getBudgetAccounts () |> run) "Konten aus dem Kassenbuch" }
@@ -382,12 +418,19 @@ let private rows : Row list = [
         ledgerApi.getCategoryMonthEntries { CategoryId = Guid.NewGuid(); Month = "kein-monat" }
         |> run
         |> expectError "Monat" }
-    { Endpoint = "LedgerApi.addLedgerBooking"; Case = "Betrag 0 ohne Konto: Fehler ohne YNAB"
+    { Endpoint = "LedgerApi.addLedgerBooking"; Case = "Betrag 0 ohne Konto und Kategorie auf einem Konto außerhalb des Budgets: Fehler"
       Run = fun () ->
         ledgerApi.addLedgerBooking
             { AccountId = Guid.Empty; Amount = 0m; IsOutflow = true; PayeeName = ""; Target = None
               Date = DateTime(2026, 1, 1); Memo = None }
-        |> run |> expectError "Buchung erfassen" }
+        |> run |> expectError "Buchung erfassen"
+        let accountId, _ = entryOutsideBudget ()
+        let result =
+            ledgerApi.addLedgerBooking
+                { AccountId = accountId; Amount = 1m; IsOutflow = true; PayeeName = "hhgab"
+                  Target = Some (BookOnCategory (YnabCategoryId (Guid.NewGuid()))); Date = DateTime.Today; Memo = None }
+            |> run
+        Expect.equal (Result.map ignore result) (Error outsideBudgetSentence) "außerhalb des Budgets" }
     { Endpoint = "LedgerApi.discardCapturedBooking"; Case = "leere Buchungs-Id: Fehler"
       Run = fun () -> ledgerApi.discardCapturedBooking Guid.Empty |> run |> expectError "Rückgängig" }
     { Endpoint = "LedgerApi.deleteEntry"; Case = "leere Buchungs-Id: Fehler"
@@ -447,13 +490,29 @@ let private rows : Row list = [
     { Endpoint = "LedgerApi.setEntryAmount"; Case = "ungültige Eingabe (leer, unbekannte Richtung): Fehler"
       Run = fun () ->
         ledgerApi.setEntryAmount (Guid.NewGuid()) { Amount = None; Direction = "x" } |> run |> expectError "Betrag ungültig" }
-    { Endpoint = "LedgerApi.setEntrySplitsWithAmount"; Case = "unbekannte Buchung: Fehler"
+    { Endpoint = "LedgerApi.setEntrySplitsWithAmount"; Case = "unbekannte Buchung und aufgeteilte auf einem Konto außerhalb des Budgets: Fehler"
       Run = fun () ->
         ledgerApi.setEntrySplitsWithAmount
             (Guid.NewGuid())
             { Amount = { Amount = Some 5m; Direction = AmountDirectionOutflow }; Lines = [] }
         |> run
-        |> expectError "Betrag und Aufteilung" }
+        |> expectError "Betrag und Aufteilung"
+        // Eine Aufteilung aus der Zeit vor der Regel, direkt als Ereignis.
+        let _, id = entryOutsideBudget ()
+        Ledger.Persistence.appendAndApply [
+            { EntryId = Ledger.Events.EntryId id; OccurredAt = DateTime(2026, 12, 21, 10, 0, 0, DateTimeKind.Utc)
+              Actor = Ledger.Events.UserInBb
+              Body =
+                Ledger.Events.EntryRecategorized {
+                    OldCategory = None; NewCategory = None; OldSplits = []; NewSplits = [ categoryLine -0.4m; categoryLine -0.6m ]
+                    OldPayee = None; NewPayee = None; SplitTransferCounterparts = None } } ]
+        |> run
+        let result =
+            ledgerApi.setEntrySplitsWithAmount
+                id
+                { Amount = { Amount = Some 2m; Direction = AmountDirectionOutflow }; Lines = [ categoryLine -1m; categoryLine -1m ] }
+            |> run
+        Expect.equal (Result.map ignore result) (Error outsideBudgetSentence) "außerhalb des Budgets" }
     { Endpoint = "LedgerApi.setLenaFlagBatch"; Case = "Auswahl nur aus unbekannten Buchungen: Fehler"
       Run = fun () -> ledgerApi.setLenaFlagBatch (BatchPicked [ Guid.NewGuid() ]) AssignLena |> run |> expectError "Lena Auswahl" }
     { Endpoint = "LedgerApi.restoreFlagBatch"; Case = "unbekannte Buchung ändert nichts"

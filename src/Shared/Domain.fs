@@ -1720,6 +1720,8 @@ type CategorySkipReason =
     | SkipRemoved of EntryRemovalView
     | SkipSplit
     | SkipTransfer
+    /// Das Konto der Buchung steht außerhalb des Budgets, dort gibt es keine Kategorien (ledger-hhgab, ADR 0117).
+    | SkipOutsideBudget
     | SkipNotFound
     /// Die Buchung wartet als unsicheres Duplikat (ADR 0093 Punkt 6).
     | SkipPossibleDuplicate

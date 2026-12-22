@@ -429,8 +429,8 @@ let contentTests =
                     CategoryGroupName = None
                     Splits = [ zeile; zeile ]
                     SplitCategoryGroupNames = Map.ofList [ id, "Alltag" ] }
-            Expect.equal (categoryLabel split) "2 Split-Zeilen" "Handy-Zeile"
-            Expect.equal (categoryLabelQualified split) "2 Split-Zeilen" "PC-Zeile"
+            Expect.equal (categoryLabel inBudget split) "2 Split-Zeilen" "Handy-Zeile"
+            Expect.equal (categoryLabelQualified inBudget split) "2 Split-Zeilen" "PC-Zeile"
 
         testCase "ohne Splits gibt es keine Zeilen" <| fun () ->
             Expect.isEmpty (splitLineTexts (entry 1)) "keine Zeilen"
@@ -471,7 +471,7 @@ let deletedTests =
         testCase "die gelöschte Buchung bekommt trotzdem beide Filter-Knöpfe" <| fun () ->
             let deleted = { entry 1 with Removal = Some RemovedInYnab; Payee = Some "Café Lotte"; CategoryId = Some (Guid.NewGuid()); CategoryName = Some "Restaurants" }
             Expect.isSome (payeeFilterLabel deleted) "Payee"
-            Expect.isSome (categoryFilterLabel deleted) "Kategorie"
+            Expect.isSome (categoryFilterLabel inBudget deleted) "Kategorie"
     ]
 
 // ============================================

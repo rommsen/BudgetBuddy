@@ -301,6 +301,10 @@ let textTests =
     testList "Kategorie setzen für die Auswahl: Texte (ledger-w29y6)" [
 
         testCase "Meldung: Aktion mit Zahl und Kategorie, zweite Zeile die übersprungenen mit Gründen (ledger-gwr9j)" <| fun () ->
+            Expect.equal
+                (categoryBatchSkipReasons (outcomeOf [] 0 [ SkipOutsideBudget; SkipOutsideBudget; SkipTransfer ]))
+                [ "Übertrag"; "außerhalb des Budgets" ]
+                "Konto außerhalb des Budgets (ledger-hhgab), einmal genannt"
             let outcome = outcomeOf [ for n in 1..2 -> change n None CategorySent ] 1 [ SkipSplit; SkipTransfer; SkipRemoved RemovedDeleted ]
             let note = categoryBatchFeedback (Some "Drogerie") outcome
             Expect.equal note.Action "2 Buchungen nach Drogerie verschoben" "Aktion"

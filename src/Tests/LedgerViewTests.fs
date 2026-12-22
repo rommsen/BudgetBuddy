@@ -235,7 +235,7 @@ let private categoryLabelTests =
 
         test "Eine Buchung mit Kategorie zeigt den Kategorienamen" {
             let entry = { entryView (accountId 1) (DateTime(2026, 9, 12)) "REWE" with CategoryName = Some "Lebensmittel" }
-            Expect.equal (categoryLabel entry) "Lebensmittel" "Kategoriename direkt"
+            Expect.equal (categoryLabel inBudget entry) "Lebensmittel" "Kategoriename direkt"
         }
 
         test "Eine aufgeteilte Buchung ohne eigene Kategorie zeigt die Anzahl der Split-Zeilen" {
@@ -243,7 +243,7 @@ let private categoryLabelTests =
                 { entryView (accountId 1) (DateTime(2026, 9, 12)) "REWE" with
                     CategoryName = None
                     Splits = [ splitLine -5m; splitLine -3m ] }
-            Expect.equal (categoryLabel entry) "2 Split-Zeilen" "Split-Zeilenanzahl statt Kategoriename"
+            Expect.equal (categoryLabel inBudget entry) "2 Split-Zeilen" "Split-Zeilenanzahl statt Kategoriename"
         }
 
         // infrastructure-t5m2b, Iteration 2: vorher nur im Browser (ledger-category-qualified).
@@ -252,10 +252,10 @@ let private categoryLabelTests =
                 { entryView (accountId 1) (DateTime(2026, 9, 12)) "REWE" with
                     CategoryName = Some "Lebensmittel"
                     CategoryGroupName = Some "Alltag" }
-            Expect.equal (listCategoryLabel TableRow entry) "Alltag: Lebensmittel" "PC"
-            Expect.equal (listCategoryLabel PhoneRow entry) "Lebensmittel" "Handy"
+            Expect.equal (listCategoryLabel TableRow inBudget entry) "Alltag: Lebensmittel" "PC"
+            Expect.equal (listCategoryLabel PhoneRow inBudget entry) "Lebensmittel" "Handy"
             let noGroup = { entry with CategoryName = Some "Bahn"; CategoryGroupName = None }
-            Expect.equal (listCategoryLabel TableRow noGroup) "Bahn" "PC ohne Gruppe"
+            Expect.equal (listCategoryLabel TableRow inBudget noGroup) "Bahn" "PC ohne Gruppe"
         }
 
         // ledger-gssdy: die Untergrenze 72 px gilt nur, wenn außer „zu prüfen“ kein Kennzeichen in Zeile 2 steht;
@@ -269,7 +269,7 @@ let private categoryLabelTests =
 
         test "Ohne Kategorie und ohne Splits steht 'ohne Kategorie'" {
             let entry = { entryView (accountId 1) (DateTime(2026, 9, 12)) "Amazon Marketplace" with CategoryName = None }
-            Expect.equal (categoryLabel entry) "ohne Kategorie" "Platzhaltertext"
+            Expect.equal (categoryLabel inBudget entry) "ohne Kategorie" "Platzhaltertext"
         }
     ]
 
@@ -303,7 +303,7 @@ let private categoryLabelQualifiedTests =
                 { entryView (accountId 1) (DateTime(2026, 9, 12)) "REWE" with
                     CategoryName = Some "Lebensmittel"
                     CategoryGroupName = Some "Alltag" }
-            Expect.equal (categoryLabelQualified entry) "Alltag: Lebensmittel" "Volle Qualifizierung wie im Handoff"
+            Expect.equal (categoryLabelQualified inBudget entry) "Alltag: Lebensmittel" "Volle Qualifizierung wie im Handoff"
         }
 
         test "Gruppe None fällt auf den Blattnamen zurück" {
@@ -311,7 +311,7 @@ let private categoryLabelQualifiedTests =
                 { entryView (accountId 1) (DateTime(2026, 9, 12)) "REWE" with
                     CategoryName = Some "Lebensmittel"
                     CategoryGroupName = None }
-            Expect.equal (categoryLabelQualified entry) "Lebensmittel" "Keine gespiegelte Kategorie, also nur der Blattname"
+            Expect.equal (categoryLabelQualified inBudget entry) "Lebensmittel" "Keine gespiegelte Kategorie, also nur der Blattname"
         }
 
         test "Gruppe leer oder nur Leerzeichen fällt auf den Blattnamen zurück, kein führendes ': '" {
@@ -320,7 +320,7 @@ let private categoryLabelQualifiedTests =
                     { entryView (accountId 1) (DateTime(2026, 9, 12)) "REWE" with
                         CategoryName = Some "Lebensmittel"
                         CategoryGroupName = leereGruppe }
-                Expect.equal (categoryLabelQualified entry) "Lebensmittel" "Eine leere Gruppe zählt wie keine Gruppe"
+                Expect.equal (categoryLabelQualified inBudget entry) "Lebensmittel" "Eine leere Gruppe zählt wie keine Gruppe"
         }
 
         test "Keine Kategorie, aber Splits zeigt weiterhin die Split-Zeilenanzahl" {
@@ -329,7 +329,7 @@ let private categoryLabelQualifiedTests =
                     CategoryName = None
                     CategoryGroupName = None
                     Splits = [ splitLine -5m; splitLine -3m ] }
-            Expect.equal (categoryLabelQualified entry) "2 Split-Zeilen" "Keine Kategorie, also nichts zu qualifizieren"
+            Expect.equal (categoryLabelQualified inBudget entry) "2 Split-Zeilen" "Keine Kategorie, also nichts zu qualifizieren"
         }
 
         test "Keine Kategorie und keine Splits zeigt 'ohne Kategorie'" {
@@ -337,7 +337,7 @@ let private categoryLabelQualifiedTests =
                 { entryView (accountId 1) (DateTime(2026, 9, 12)) "Amazon Marketplace" with
                     CategoryName = None
                     CategoryGroupName = None }
-            Expect.equal (categoryLabelQualified entry) "ohne Kategorie" "Platzhaltertext, wie categoryLabel"
+            Expect.equal (categoryLabelQualified inBudget entry) "ohne Kategorie" "Platzhaltertext, wie categoryLabel"
         }
 
         test "categoryLabel und categoryLabelQualified liefern bei gesetzter Gruppe unterschiedliche Ergebnisse" {
@@ -345,9 +345,9 @@ let private categoryLabelQualifiedTests =
                 { entryView (accountId 1) (DateTime(2026, 9, 12)) "REWE" with
                     CategoryName = Some "Lebensmittel"
                     CategoryGroupName = Some "Alltag" }
-            Expect.equal (categoryLabel entry) "Lebensmittel" "Handy-Zeile bleibt beim Blattnamen"
-            Expect.equal (categoryLabelQualified entry) "Alltag: Lebensmittel" "PC-Tabelle qualifiziert voll"
-            Expect.notEqual (categoryLabel entry) (categoryLabelQualified entry)
+            Expect.equal (categoryLabel inBudget entry) "Lebensmittel" "Handy-Zeile bleibt beim Blattnamen"
+            Expect.equal (categoryLabelQualified inBudget entry) "Alltag: Lebensmittel" "PC-Tabelle qualifiziert voll"
+            Expect.notEqual (categoryLabel inBudget entry) (categoryLabelQualified inBudget entry)
                 "Der Unterschied ist über zwei benannte Funktionen ausgedrückt, nicht über Zweige in den Views"
         }
     ]
@@ -361,29 +361,29 @@ let private categoryColorTests =
 
         test "Eine Buchung mit Kategorie nutzt die sekundäre Rolle, ohne Farbe" {
             let entry = { entryView (accountId 1) (DateTime(2026, 3, 10)) "Rewe" with CategoryName = Some "Essen" }
-            Expect.equal (categoryClassName entry) Client.DesignSystem.Tokens.ListRoles.secondary
+            Expect.equal (categoryClassName inBudget entry) Client.DesignSystem.Tokens.ListRoles.secondary
                 "Kategorie in text-secondary, 12px"
         }
 
         test "Ohne Kategorie ist Gelb (ADR 0087 Punkt 3)" {
             let entry = entryView (accountId 1) (DateTime(2026, 3, 10)) "Amazon"
-            Expect.isTrue (isWithoutCategory entry) "Weder Kategorie noch Split noch Übertrag"
-            Expect.stringContains (categoryClassName entry) Client.DesignSystem.Tokens.Colors.attention
+            Expect.isTrue (isWithoutCategory inBudget entry) "Weder Kategorie noch Split noch Übertrag"
+            Expect.stringContains (categoryClassName inBudget entry) Client.DesignSystem.Tokens.Colors.attention
                 "Ein offener Fall ist Gelb: braucht dich"
         }
 
         test "Ein Übertrag ist nicht 'ohne Kategorie' (ADR 0048), in Label und Farbe" {
             let entry = { entryView (accountId 1) (DateTime(2026, 3, 10)) "Transfer : Tagesgeld ING" with IsTransfer = true }
-            Expect.isFalse (isWithoutCategory entry) "Ein Übertrag trägt ein Ziel"
-            Expect.notEqual (categoryLabel entry) "ohne Kategorie" "Handy-Label"
-            Expect.notEqual (categoryLabelQualified entry) "ohne Kategorie" "PC-Label"
-            Expect.equal (categoryClassName entry) Client.DesignSystem.Tokens.ListRoles.secondary
+            Expect.isFalse (isWithoutCategory inBudget entry) "Ein Übertrag trägt ein Ziel"
+            Expect.notEqual (categoryLabel inBudget entry) "ohne Kategorie" "Handy-Label"
+            Expect.notEqual (categoryLabelQualified inBudget entry) "ohne Kategorie" "PC-Label"
+            Expect.equal (categoryClassName inBudget entry) Client.DesignSystem.Tokens.ListRoles.secondary
                 "Neutral statt Gelb"
         }
 
         test "Eine Split-Buchung ist nicht 'ohne Kategorie'" {
             let entry = { entryView (accountId 1) (DateTime(2026, 3, 10)) "Rewe" with Splits = [ splitLine -5m; splitLine -5m ] }
-            Expect.isFalse (isWithoutCategory entry) "Die Split-Zeilen sind das Ziel"
+            Expect.isFalse (isWithoutCategory inBudget entry) "Die Split-Zeilen sind das Ziel"
         }
     ]
 

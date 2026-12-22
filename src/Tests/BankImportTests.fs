@@ -1308,6 +1308,32 @@ let bookingTests =
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Abruf bucht ins Kassenbuch" [
 
+        // Bug ledger-hhgab: eine Regel setzte auch auf einem Konto außerhalb des Budgets eine Kategorie, und der Rest
+        // zählte im Ergebnis als „ohne Kategorie“. Dort gibt es keine (ADR 0117).
+        testCase "auf einem Konto außerhalb des Budgets setzen Regel und Bestellnummer keine Kategorie" <| fun () ->
+            let probe = Probe(connected)
+            Ledger.Persistence.saveMirroredAccount
+                { Id = probe.LedgerAccount; Name = "Vermögen hhgab"; Kind = Ledger.Domain.BankAccount
+                  BudgetAxis = Ledger.Domain.OutsideBudget; Link = Ledger.Domain.BbOwned; Closed = false } None None
+            |> run
+            let ruleRef, orderRef, plainRef = uniqueRef "regel", uniqueRef "bestellung", uniqueRef "nichts"
+            let orderId = "302-7654321-1234567"
+            probe.Rules <- [ { ruleFor "Rewe" (Guid.NewGuid()) with PayeeOverride = Some "Rewe (Regel)" } ]
+            probe.LoadCandidates <- fun _ _ -> async.Return [ ledgerCandidate $"Amazon {orderId}" -99m (Some (Guid.NewGuid(), "Elektronik")) ]
+            probe.FetchAnswer <-
+                Ok [ bankTransaction ruleRef "Rewe Markt" "Einkauf"
+                     bankTransaction orderRef "AMAZON" $"Bestellung {orderId}"
+                     bankTransaction plainRef "Kiosk" "Zeitung" ]
+            let result = startSyncWith (probe.Build()) |> run
+            Expect.equal (Booking.counts result) { emptyFetchCounts with NewEntries = 3 } "3 neu, keine kategorisiert, keine „ohne Kategorie“"
+            for reference in [ ruleRef; orderRef; plainRef ] do
+                let entryId = Booking.entryOf reference |> Option.get
+                Expect.equal (Booking.typesOf entryId) [ "EntryImportedFromComdirect" ] $"{reference}: nur die Entstehung"
+                let entry = Ledger.Persistence.loadEntry entryId |> run |> Option.get
+                Expect.isNone entry.Category $"{reference}: ohne Kategorie"
+            let ruleEntry = Ledger.Persistence.loadEntry (Booking.entryOf ruleRef |> Option.get) |> run |> Option.get
+            Expect.equal ruleEntry.Payee (Some "Rewe (Regel)") "der Payee der Regel bleibt"
+
         testCase "drei neue Umsätze: je Buchung Entstehung und Kategorisierung" <| fun () ->
             let probe = Probe(connected)
             let ruleRef, orderRef, plainRef = uniqueRef "regel", uniqueRef "bestellung", uniqueRef "nichts"

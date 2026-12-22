@@ -111,11 +111,11 @@ let pureTests =
 
         testCase "Passt ist ohne Ziel gesperrt und mit Kategorie, Übertrag oder Aufteilung frei" <| fun () ->
             let bare = withoutCategory (entryOf 1)
-            Expect.isFalse (reviewHasTarget bare) "ohne Ziel"
-            Expect.isTrue (reviewHasTarget (entryOf 1)) "Kategorie"
-            Expect.isTrue (reviewHasTarget { bare with IsTransfer = true; TransferAccountId = Some (LedgerAccountId Guid.Empty) }) "Übertrag"
+            Expect.isFalse (reviewHasTarget inBudget bare) "ohne Ziel"
+            Expect.isTrue (reviewHasTarget inBudget (entryOf 1)) "Kategorie"
+            Expect.isTrue (reviewHasTarget inBudget { bare with IsTransfer = true; TransferAccountId = Some (LedgerAccountId Guid.Empty) }) "Übertrag"
             let split : TransactionSplit = { Amount = eur -5m; Memo = None; Target = Uncategorized }
-            Expect.isTrue (reviewHasTarget { bare with Splits = [ split; split ] }) "Aufteilung"
+            Expect.isTrue (reviewHasTarget inBudget { bare with Splits = [ split; split ] }) "Aufteilung"
 
         // ledger-hme9k Punkt 5: das Detail-Sheet am Handy steht immer im DOM, offen ist es nur mit Karte und „Details“.
         // Aus scripts/regel-aus-buchung.test.mjs gezogen.
@@ -302,12 +302,12 @@ let pureTests =
             let today = DateTime(2026, 11, 12)
             let dup = (held 5).PossibleDuplicate.Value
             let name _ = "Girokonto"
-            let payee, meta, amount = Components.Ledger.View.reviewMatchRow today name (held 5) None dup
+            let payee, meta, amount = Components.Ledger.View.reviewMatchRow inBudget today name (held 5) None dup
             Expect.equal payee "Markt" "Payee aus dem Ereignis"
             Expect.equal meta "01.11. · Girokonto · Lebensmittel" "Tag, Konto, Kategorie"
             Expect.equal amount.Amount -10m "Betrag des Treffers"
             let resolved = { entryOf 12 with Payee = Some "Markt im Kassenbuch" }
-            let payee', meta', _ = Components.Ledger.View.reviewMatchRow today name (held 5) (Some resolved) dup
+            let payee', meta', _ = Components.Ledger.View.reviewMatchRow inBudget today name (held 5) (Some resolved) dup
             Expect.equal payee' "Markt im Kassenbuch" "aufgelöst"
             Expect.equal meta' "Heute · Girokonto · Lebensmittel" "Tag der aufgelösten Buchung"
     ]

@@ -148,7 +148,23 @@ let quickAddAccountTests =
             let account = mirroredAccount ()
             let (YnabAccountId guid) = ynabIdOf account
             let result = resolveQuickAddAccountWith (settingsFrom [ quickAddAccountSettingKey, guid.ToString() ]) |> Async.RunSynchronously
-            Expect.equal result (Ok { LedgerAccountId = account.Id; YnabAccountId = ynabIdOf account; AccountName = account.Name }) "aufgelöst"
+            Expect.equal result (Ok { LedgerAccountId = account.Id; YnabAccountId = ynabIdOf account; AccountName = account.Name; OutsideBudget = false }) "aufgelöst"
+
+        // ledger-hhgab: Bobs Buchung trägt immer eine Kategorie, ein Konto außerhalb des Budgets hat keine.
+        testCase "ein Quick-Add-Konto außerhalb des Budgets löst auf, ist für Bob aber kein Ziel" <| fun () ->
+            let ynabId = Guid.NewGuid()
+            let outside : LedgerAccount =
+                { Id = LedgerAccountId (Guid.NewGuid()); Name = "Bausparvertrag hhgab"; Kind = BankAccount
+                  BudgetAxis = OutsideBudget; Link = YnabMirrored (YnabAccountId ynabId); Closed = false }
+            Ledger.Persistence.saveMirroredAccount outside None None |> Async.RunSynchronously
+            let resolve (id: Guid) =
+                resolveQuickAddAccountWith (settingsFrom [ quickAddAccountSettingKey, id.ToString() ])
+                |> Async.RunSynchronously
+                |> Result.bind Server.BotApi.botTargetOf
+            Expect.equal (resolve ynabId) (Error Server.BotApi.botAccountOutsideBudgetText) "Bob lehnt ab"
+            let inside = mirroredAccount ()
+            let (YnabAccountId insideId) = ynabIdOf inside
+            Expect.isOk (resolve insideId) "im Budget bleibt es Bobs Ziel"
     ]
 
 let private guidOf (YnabCategoryId id) = id

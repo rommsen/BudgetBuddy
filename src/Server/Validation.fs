@@ -823,6 +823,15 @@ let transferTargetNotBudgetText = "Das Zielkonto ist kein offenes Budget-Konto."
 /// mit Kategorie, ein Verkauf eine Einnahme.
 let transferAccountNotBudgetText = "Ein Konto außerhalb des Budgets kann noch an keinem Übertrag teilnehmen."
 
+/// Eine Kategorie auf einem Konto außerhalb des Budgets (ledger-hhgab, ADR 0117): dort gibt es keine. Gilt beim Setzen
+/// (`setEntryCategory`), beim Aufteilen und beim Erfassen. Der Stapel überspringt mit `SkipOutsideBudget`.
+let categoryAccountNotBudgetText = "Ein Konto außerhalb des Budgets hat keine Kategorien."
+
+/// Steht das Konto außerhalb des Budgets? Ein unbekanntes Konto zählt wie eines im Budget (`outsideBudgetAccountIds`).
+/// Rein.
+let accountOutsideBudget (accounts: Ledger.Domain.LedgerAccount list) (accountId: Shared.Domain.LedgerAccountId) : bool =
+    Ledger.Domain.outsideBudgetAccountIds accounts |> Set.contains accountId
+
 /// Das Ziel eines Übertrags oder einer Split-Übertragszeile (ledger-n2c7d, ledger-pjqs6, seit ledger-fb961 für beide
 /// über die Kassenbuch-Konto-Id, ADR 0118): gegen BBs eigene Kontenliste (`Ledger.Persistence.loadAccounts`), ohne
 /// Übertrags-Payee. Nicht das eigene Konto (`own`), sonst ein bekanntes, offenes Konto im Budget
@@ -835,11 +844,9 @@ let checkTransferTargetInLedger
     (own: Shared.Domain.LedgerAccountId)
     (target: Shared.Domain.LedgerAccountId)
     : Result<Ledger.Domain.LedgerAccount, string> =
-    let ownOutsideBudget =
-        accounts |> List.exists (fun a -> a.Id = own && a.BudgetAxis <> Ledger.Domain.InBudget)
     if own = target then
         Error transferOwnAccountText
-    elif ownOutsideBudget then
+    elif accountOutsideBudget accounts own then
         Error transferAccountNotBudgetText
     else
         match accounts |> List.tryFind (fun a -> a.Id = target) with
@@ -848,7 +855,7 @@ let checkTransferTargetInLedger
 
 /// Prüft Konto und Übertrags-Ziel einer erfassten Buchung gegen die Kassenbuch-Konten (ledger-a7k4t): das Konto ist
 /// bekannt, offen und nicht das Import-Konto, gespiegelt oder BB-eigen (seit ledger-fb961, auch außerhalb des Budgets,
-/// dort aber ohne Übertrag); ein Ziel-Konto prüft `checkTransferTargetInLedger`. Sammelt den Fehler am Konto und den am Ziel. Rein.
+/// dort aber ohne Übertrag und ohne Kategorie, ledger-hhgab); ein Ziel-Konto prüft `checkTransferTargetInLedger`. Sammelt den Fehler am Konto und den am Ziel. Rein.
 let resolveLedgerBookingAccounts
     (ledgerAccounts: Ledger.Domain.LedgerAccount list)
     (importAccount: YnabAccountId option)
@@ -866,6 +873,7 @@ let resolveLedgerBookingAccounts
     let target =
         match request.Target with
         | Some (BookAsTransfer target) -> checkTransferTargetInLedger ledgerAccounts ownId target |> Result.map Some
+        | Some (BookOnCategory _) when accountOutsideBudget ledgerAccounts ownId -> Error categoryAccountNotBudgetText
         | _ -> Ok None
     match account, target with
     | Ok account, Ok target -> Ok (account, target)
