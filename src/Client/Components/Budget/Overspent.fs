@@ -101,7 +101,7 @@ let overspentButton (currentMonth: string) (month: BudgetMonth) : OverspentButto
 
 /// Wohin ein Klick auf eine Ursache führt.
 type CauseTarget =
-    /// Ins Kassenbuch über alle Konten mit Chip „Ohne Kategorie“ und dem Monat.
+    /// Ins Kassenbuch, „Alle im Budget“, mit Chip „Ohne Kategorie“ und dem Monat.
     | UncategorizedInLedger of month: string
     /// Die Kategorie mit Tab Geld im Modus Zuweisen wählen; liegt `month` nicht im gezeigten Monat, erst dorthin wechseln.
     | CategoryInMonth of categoryId: Guid * month: string

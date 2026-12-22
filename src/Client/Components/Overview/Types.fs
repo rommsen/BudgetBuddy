@@ -247,9 +247,10 @@ let daysLeftText (daysLeft: int) : string =
     | 1 -> "noch 1 Tag"
     | n -> $"noch {n} Tage"
 
-/// Die Abfrage der neuesten Buchungen: alle Konten, Seite 0, ohne gelöschte, nach Datum absteigend.
+/// Die Abfrage der neuesten Buchungen: alle Konten, auch außerhalb des Budgets, Seite 0, ohne gelöschte, nach Datum absteigend.
 let recentQuery : LedgerEntryPageQuery =
     { AccountId = None
+      Scope = EveryAccount
       Page = 0
       PageSize = recentCount
       LocallyRemoved = 0
@@ -284,7 +285,7 @@ type TodoTarget =
     | TodoCover of categoryId: Guid
     /// 3: der Dialog Targets anwenden im Budget.
     | TodoApplyTargets
-    /// 4: das Kassenbuch über alle Konten mit Filter Lena.
+    /// 4: das Kassenbuch in „Alle im Budget“ mit Filter Lena.
     | TodoAskLena
     /// 6: das Budget. (5, „Buchung nicht in YNAB“, ist mit ynab-sync-km6rx entfallen; die Nummern folgen der README.)
     | TodoDistribute

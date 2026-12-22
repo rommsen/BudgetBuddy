@@ -256,8 +256,8 @@ let loadTests =
         }
 
         test "Die Anfrage nennt das gewählte Konto und den Monatsersten des Berliner Tags" {
-            Expect.equal (monthFlowQuery (OneAccount giro) (DateTime(2026, 1, 31))) { AccountId = Some giro; Month = "2026-01-01" } "Konto"
-            Expect.equal (monthFlowQuery AllAccounts (DateTime(2026, 12, 1))) { AccountId = None; Month = "2026-12-01" } "alle"
+            Expect.equal (monthFlowQuery (OneAccount giro) (DateTime(2026, 1, 31))) { AccountId = Some giro; Scope = EveryAccount; Month = "2026-01-01" } "Konto"
+            Expect.equal (monthFlowQuery AllAccounts (DateTime(2026, 12, 1))) { AccountId = None; Scope = OnlyBudgetAccounts; Month = "2026-12-01" } "alle im Budget"
         }
 
         test "Ohne gewähltes Konto fragt das Kassenbuch keine Monatssummen" {

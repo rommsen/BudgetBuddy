@@ -1842,8 +1842,21 @@ module AmountDirection =
     let orDefault (direction: AmountDirection) : AmountDirection =
         if isNull (box direction) then AllDirections else direction
 
-/// Parameter einer Seiten-Abfrage der Buchungsliste: ein Konto (optional — `None`
-/// heisst alle Konten, die Gesamtsicht), ein 0-basierter Seitenzeiger und die
+/// Der Umfang einer Abfrage über das Kassenbuch (ledger-k4d2r, ADR 0117): alle Konten oder nur die im Budget. Ein
+/// fehlendes Konto allein heißt alle Konten; „Alle im Budget“ schickt `OnlyBudgetAccounts` ausdrücklich mit. Ein Konto
+/// ohne Zeile in `ledger_accounts` zählt wie eines im Budget.
+type LedgerAccountScope =
+    | EveryAccount
+    | OnlyBudgetAccounts
+
+module LedgerAccountScope =
+    /// Ein alter Client (aus dem PWA-Cache) schickt die Abfrage noch ohne `Scope`, Fable.Remoting setzt das Feld dann
+    /// auf null. Das gilt als alle Konten, wie `AmountDirection.orDefault` für die Richtung.
+    let orDefault (scope: LedgerAccountScope) : LedgerAccountScope =
+        if isNull (box scope) then EveryAccount else scope
+
+/// Parameter einer Seiten-Abfrage der Buchungsliste: ein Konto (optional, `None`
+/// heißt kein einzelnes Konto, `Scope` sagt dann, welche), ein 0-basierter Seitenzeiger und die
 /// Seitengröße. `IncludeDeleted` (ledger-p3n8k): in YNAB gelöschte Buchungen
 /// gehören standardmäßig NICHT in den Treffer (`false`), damit die sichtbare
 /// Liste sich zum angezeigten Kontostand summiert; der Schalter der Seite setzt
@@ -1866,6 +1879,8 @@ module AmountDirection =
 /// per SQL-Vergleich (ADR 0036).
 type LedgerEntryPageQuery = {
     AccountId: Guid option
+    /// Alle Konten oder nur die im Budget. Null von einem alten Client gilt als alle (`LedgerAccountScope.orDefault`).
+    Scope: LedgerAccountScope
     Page: int
     PageSize: int
     /// Zahl der Zeilen, die der Client aus den schon geladenen Seiten lokal entfernt hat
@@ -1879,7 +1894,8 @@ type LedgerEntryPageQuery = {
     /// deutet (getrimmt, ohne Groß-/Kleinschreibung). Und-Verknüpfung mit den übrigen Filtern.
     OnlyAskLena: bool
     /// Chip "Ohne Kategorie" (ADR 0048): nur Buchungen ohne Ziel (weder Kategorie noch
-    /// Übertrag). Mit nicht leeren `CategoryIds` gilt die Vereinigung beider Mengen.
+    /// Übertrag), nie eine auf einem Konto außerhalb des Budgets (ledger-k4d2r). Mit nicht leeren `CategoryIds` gilt
+    /// die Vereinigung beider Mengen.
     WithoutCategory: bool
     CategoryIds: Guid list
     DateFrom: DateTime option
@@ -1934,9 +1950,10 @@ type LedgerEntryPage = {
     DeletedCount: int
     NeedsReviewCount: int
     /// Die Zahl der Buchungen mit Flag "Lena" im Filter (Konto oder alle), unabhängig von
-    /// `OnlyAskLena` (ADR 0056, Punkt 6): der Zähler des Chips "Rückfrage Lena (n)".
+    /// `OnlyAskLena` (ADR 0056, Punkt 6): der Zähler des Chips "Rückfrage Lena (n)". Folgt `Scope`, anders als
+    /// `NeedsReviewCount` (ledger-k4d2r).
     AskLenaCount: int
-    /// Die Zahl der Buchungen ohne Kategorie im Konto (oder allen Konten), unabhängig von den Filtern
+    /// Die Zahl der Buchungen ohne Kategorie im Konto (oder allen im Budget, ledger-k4d2r), unabhängig von den Filtern
     /// (ledger-d9z3n): die Anzahl hinter dem Schalter „Ohne Kategorie“ im Filter-Sheet.
     WithoutCategoryCount: int
 }
@@ -1956,12 +1973,15 @@ type LedgerPayeeSuggestion = {
 /// Seite). Heute fragt nur die Payee-Auswahl im Detail, ohne Filter.
 type LedgerPayeeSuggestionQuery = {
     AccountId: Guid option
+    /// Wie in `LedgerEntryPageQuery`.
+    Scope: LedgerAccountScope
     IncludeDeleted: bool
     OnlyNeedsReview: bool
     /// Chip "Rückfrage Lena (n)" (ADR 0056, Punkt 6), wie in `LedgerEntryPageQuery`.
     OnlyAskLena: bool
     /// Chip "Ohne Kategorie" (ADR 0048): nur Buchungen ohne Ziel (weder Kategorie noch
-    /// Übertrag). Mit nicht leeren `CategoryIds` gilt die Vereinigung beider Mengen.
+    /// Übertrag), nie eine auf einem Konto außerhalb des Budgets (ledger-k4d2r). Mit nicht leeren `CategoryIds` gilt
+    /// die Vereinigung beider Mengen.
     WithoutCategory: bool
     CategoryIds: Guid list
     DateFrom: DateTime option
@@ -2142,10 +2162,12 @@ type SecurityClassifiedView = {
     OpenedAccountId: Guid option
 }
 
-/// Anfrage der **Monatssummen** eines Kontos (ledger-rd7gb): das Konto (`None` = „Alle Konten“) und der Monat als
+/// Anfrage der **Monatssummen** (ledger-rd7gb): das Konto oder, mit `None`, die Konten aus `Scope`, und der Monat als
 /// Monatserster „YYYY-MM-01“.
 type LedgerMonthFlowQuery = {
     AccountId: Guid option
+    /// Alle Konten oder nur die im Budget. Null von einem alten Client gilt als alle (`LedgerAccountScope.orDefault`).
+    Scope: LedgerAccountScope
     Month: string
 }
 

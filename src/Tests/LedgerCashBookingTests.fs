@@ -456,6 +456,7 @@ let private pageQueryOn (account: LedgerAccountId) : LedgerEntryPageQuery =
     let (LedgerAccountId id) = account
     {
         AccountId = Some id
+        Scope = EveryAccount
         Page = 0
         PageSize = 100
         LocallyRemoved = 0

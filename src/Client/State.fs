@@ -741,7 +741,7 @@ let private pushJump (target: Page) (model: Model) : Model =
     let jump = { Origin = model.CurrentPage; Target = target; BudgetSpot = spot }
     { model with Linking = { model.Linking with Jumps = jump :: model.Linking.Jumps } }
 
-/// Die Filter des Kassenbuchs für „Buchungen der Kategorie“: alle Konten, genau diese Kategorie, ohne Zeitraum (über alle
+/// Die Filter des Kassenbuchs für „Buchungen der Kategorie“: „Alle im Budget“, genau diese Kategorie, ohne Zeitraum (über alle
 /// Monate), die übrigen Filter leer.
 let categoryEntriesFilters (categoryId: Guid) : Components.Ledger.Types.Filters =
     { Components.Ledger.Types.noFilters with CategoryIds = Set.singleton categoryId }
@@ -1179,7 +1179,7 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
             Cmd.map OverviewMsg cmd
         | _ -> { model with Overview = overview' }, Cmd.map OverviewMsg cmd
 
-    // „Im Kassenbuch zeigen“ im Report (budgeting-rp097): das Kassenbuch über alle Konten mit Kategorie (oder Chip „Ohne
+    // „Im Kassenbuch zeigen“ im Report (budgeting-rp097): das Kassenbuch in „Alle im Budget“ mit Kategorie (oder Chip „Ohne
     // Kategorie“), Zeitraum und Suche des Betrags; die übrigen Filter und Chips sind zurückgesetzt. Ein neuer Eintrag im
     // Verlauf: Zurück führt auf die Reports.
     | ReportsMsg Components.Reports.Types.ShowDrillInLedger ->
@@ -1199,7 +1199,7 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
             updateWith ports (BudgetMsg (Components.Budget.Types.EnterWithAction (Components.Budget.Types.OpenFromFactsheet categoryId))) pushed
         model', Cmd.batch [ cmd; Cmd.ofMsg (NavigateTo Budget) ]
 
-    // „Buchungen der Kategorie ›“: das Kassenbuch über alle Konten, nur diese Kategorie, über alle Monate. Weg wie
+    // „Buchungen der Kategorie ›“: das Kassenbuch in „Alle im Budget“, nur diese Kategorie, über alle Monate. Weg wie
     // „Im Kassenbuch zeigen“ im Report.
     | FactsheetsMsg (Components.Factsheets.Types.ShowCategoryEntries categoryId) ->
         let pushed = pushJump Ledger model

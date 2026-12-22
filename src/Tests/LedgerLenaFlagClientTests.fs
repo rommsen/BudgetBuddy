@@ -133,9 +133,9 @@ let lenaActionTests =
         testCase "Chip-Reihenfolge und Zeilentreffer" <| fun () ->
             Expect.equal (List.item 1 fixedChipOrder) AskLenaChip "der Chip steht hinter Zu prüfen"
             let on = { noFilters with OnlyAskLena = true }
-            Expect.isTrue (rowMatchesFilters on (lenaEntry 1)) "Lena passt"
-            Expect.isFalse (rowMatchesFilters on (entryOf 1)) "ohne Flag passt nicht"
-            Expect.isTrue (rowMatchesFilters noFilters (entryOf 1)) "ohne Chip passt alles"
+            Expect.isTrue (rowMatchesFilters (fun _ -> true) on (lenaEntry 1)) "Lena passt"
+            Expect.isFalse (rowMatchesFilters (fun _ -> true) on (entryOf 1)) "ohne Flag passt nicht"
+            Expect.isTrue (rowMatchesFilters (fun _ -> true) noFilters (entryOf 1)) "ohne Chip passt alles"
             Expect.isFalse (hasAnyFilter on) "zählt nicht zu den fünf Such-Filtern"
 
         testCase "Toast Rückgängig wird zur Nachricht StartUndoFlag" <| fun () ->
@@ -265,8 +265,8 @@ let lenaReducerTests =
             Expect.isTrue on.Filters.OnlyAskLena "an"
             Expect.equal msgs [ RunLoadEntriesPage 0 ] "Neuladen"
             Expect.equal on.Entries Loading "Liste wird neu geladen"
-            Expect.isTrue (Components.Ledger.State.buildPageQuery on None 0).OnlyAskLena "Seitenanfrage"
-            Expect.isFalse (Components.Ledger.State.buildPageQuery model None 0).OnlyAskLena "ohne Chip aus"
+            Expect.isTrue (Components.Ledger.State.buildPageQuery on Components.Ledger.Types.AllAccounts 0).OnlyAskLena "Seitenanfrage"
+            Expect.isFalse (Components.Ledger.State.buildPageQuery model Components.Ledger.Types.AllAccounts 0).OnlyAskLena "ohne Chip aus"
             let off, _, _ = run ToggleOnlyAskLena on
             Expect.isFalse off.Filters.OnlyAskLena "wieder aus"
 

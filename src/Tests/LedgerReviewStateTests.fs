@@ -77,8 +77,8 @@ let tests =
             Expect.equal (summaryLineText true 1 (fun () -> "alle Konten, zu prüfen")) "1 Buchung · alle Konten, zu prüfen" "PC"
             Expect.equal (summaryLineText false 1 (fun () -> failwith "am Handy nicht gebraucht")) "1 Buchung" "Handy"
 
-        testCase "Alles geprüft nennt das Konto oder alle Konten" <| fun () ->
-            Expect.equal (allReviewedText "alle Konten") "In allen Konten steht nichts mehr zu prüfen." "alle"
+        testCase "Alles geprüft nennt das Konto oder alle Konten im Budget" <| fun () ->
+            Expect.equal (allReviewedText budgetAccountsScope) "In allen Konten im Budget steht nichts mehr zu prüfen." "alle"
             Expect.equal (allReviewedText "Giro") "In Giro steht nichts mehr zu prüfen." "ein Konto"
 
         testCase "Klartext: freier Zeitraum" <| fun () ->

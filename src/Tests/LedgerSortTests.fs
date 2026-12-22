@@ -95,6 +95,7 @@ let private seed (tag: int) (specs: Spec list) =
 
 let private baseQuery (tag: int) (sort: LedgerSort) : LedgerEntryPageQuery = {
     AccountId = None
+    Scope = EveryAccount
     Page = 0
     PageSize = 100
     LocallyRemoved = 0

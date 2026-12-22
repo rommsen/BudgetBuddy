@@ -73,6 +73,7 @@ let private baseQuery (acc: LedgerAccountId) : LedgerEntryPageQuery =
     let (LedgerAccountId raw) = acc
     {
         AccountId = Some raw
+        Scope = EveryAccount
         Page = 0
         PageSize = 100
         LocallyRemoved = 0
@@ -279,6 +280,7 @@ let persistenceTests =
             let (LedgerAccountId raw) = acc
             let suggestionQuery wc : LedgerPayeeSuggestionQuery = {
                 AccountId = Some raw
+                Scope = EveryAccount
                 IncludeDeleted = false
                 OnlyNeedsReview = false
                 OnlyAskLena = false

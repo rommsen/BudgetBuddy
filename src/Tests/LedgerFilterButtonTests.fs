@@ -254,14 +254,14 @@ let filterButtonTests =
 
             test "Nach FilterByRowPayee trägt die Seitenanfrage den Payee als Suche" {
                 let updated, _, _ = update (FilterByRowPayee "REWE") filtered
-                let query = Components.Ledger.State.buildPageQuery updated None 0
+                let query = Components.Ledger.State.buildPageQuery updated Components.Ledger.Types.AllAccounts 0
                 Expect.equal query.Search (Some "REWE") "Anfrage mit Suche"
                 Expect.equal query.Page 0 "ab Seite 0"
             }
 
             test "Nach FilterByRowCategory trägt die Seitenanfrage genau die Kategorie ohne Ohne-Kategorie" {
                 let updated, _, _ = update (FilterByRowCategory categoryGuid) filtered
-                let query = Components.Ledger.State.buildPageQuery updated None 0
+                let query = Components.Ledger.State.buildPageQuery updated Components.Ledger.Types.AllAccounts 0
                 Expect.equal query.CategoryIds [ categoryGuid ] "Anfrage mit einer Kategorie"
                 Expect.isFalse query.WithoutCategory "ohne Ohne-Kategorie"
             }

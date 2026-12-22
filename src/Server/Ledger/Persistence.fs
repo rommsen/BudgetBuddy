@@ -2191,6 +2191,11 @@ let private needsReviewSqlClause = "(approved = 0 OR cleared = 'Uncleared')"
 let private askLenaSqlClause =
     "bb_lower(trim(flag_name, ' ' || char(9) || char(10) || char(13))) = 'lena'"
 
+/// Eine Buchung auf einem Konto im Budget (ledger-k4d2r, ADR 0117). Verneint formuliert: ein Konto ohne Zeile in
+/// `ledger_accounts` zählt wie eines im Budget (`Ledger.Domain.outsideBudgetAccountIds`).
+let private onBudgetSqlClause =
+    "account_id NOT IN (SELECT id FROM ledger_accounts WHERE on_budget = 0)"
+
 /// Die Such-Filter Kategorie, Zeitraum, Suche und Betrag mit Richtung (ledger-vgfw3, ADR 0036,
 /// ledger-d9z3n, ADR 0095), dazu die Schalter Gelöschte, Zu prüfen, Rückfrage Lena und Ohne
 /// Kategorie. Gebündelt, weil die meisten Lese-Funktionen unten dieselben Kriterien anwenden
@@ -2202,11 +2207,13 @@ let private askLenaSqlClause =
 /// (`amountMatches`) auf die SQL-vorgefilterte Treffermenge — ADR 0017 sah diesen
 /// Fall bereits vor ("wenn [Vergleich nach Betrag] auftritt, wird in F# sortiert").
 type EntryFilter = {
+    /// Alle Konten oder nur die im Budget (ledger-k4d2r).
+    Scope: LedgerAccountScope
     IncludeDeleted: bool
     OnlyNeedsReview: bool
     /// Chip "Rückfrage Lena" (ADR 0056, Punkt 6): Buchungen mit Flag-Name "Lena".
     OnlyAskLena: bool
-    /// Chip "Ohne Kategorie" (ADR 0048): Buchungen ohne Ziel (weder Kategorie noch Übertrag).
+    /// Chip "Ohne Kategorie" (ADR 0048): Buchungen ohne Ziel (weder Kategorie noch Übertrag) auf einem Konto im Budget.
     WithoutCategory: bool
     CategoryIds: Guid list
     DateFrom: DateTime option
@@ -2224,6 +2231,7 @@ type EntryFilter = {
 /// mit `noFilter` (plus `IncludeDeleted`/`OnlyNeedsReview` wie zuvor) liefert
 /// dasselbe Ergebnis wie vor ledger-vgfw3.
 let noFilter = {
+    Scope = EveryAccount
     IncludeDeleted = false
     OnlyNeedsReview = false
     OnlyAskLena = false
@@ -2241,6 +2249,8 @@ let noFilter = {
 /// `getLedgerEntriesPage`, `getLedgerPayeeSuggestions` und die Auflösung einer Auswahl
 /// `AllExcept` im Stapel-Befehl (ledger-nhwrt), damit alle drei denselben Treffer meinen.
 let entryFilterOfPageQuery (query: LedgerEntryPageQuery) : EntryFilter = {
+    // Null von einem alten Client ohne das Feld gilt als alle Konten.
+    Scope = LedgerAccountScope.orDefault query.Scope
     IncludeDeleted = query.IncludeDeleted
     OnlyNeedsReview = query.OnlyNeedsReview
     OnlyAskLena = query.OnlyAskLena
@@ -2289,6 +2299,10 @@ let private buildFilterClause (accountId: LedgerAccountId option) (filter: Entry
         ps.Add("accountId", id.ToString())
     | None -> ()
 
+    match filter.Scope with
+    | EveryAccount -> ()
+    | OnlyBudgetAccounts -> clause.Append(" AND ").Append(onBudgetSqlClause) |> ignore
+
     if not filter.IncludeDeleted then
         clause.Append(" AND removed = 0") |> ignore
 
@@ -2298,11 +2312,15 @@ let private buildFilterClause (accountId: LedgerAccountId option) (filter: Entry
     if filter.OnlyAskLena then
         clause.Append($" AND {askLenaSqlClause}") |> ignore
 
-    // Chip "Ohne Kategorie" (ADR 0048): kein Ziel, weder Kategorie noch Übertrag.
+    // Chip "Ohne Kategorie" (ADR 0048): kein Ziel, weder Kategorie noch Übertrag. Außerhalb des Budgets gibt es keine
+    // Kategorien, dort ist das kein offener Fall (ADR 0117, ledger-k4d2r), in keinem Umfang.
     let withoutCategoryClause =
         "(category_id IS NULL AND transfer_account_id IS NULL AND transfer_entry_id IS NULL"
         + " AND id NOT IN (SELECT entry_id FROM ledger_entry_split_categories)"
-        + " AND id NOT IN (SELECT entry_id FROM ledger_entry_split_transfers))"
+        + " AND id NOT IN (SELECT entry_id FROM ledger_entry_split_transfers)"
+        + " AND "
+        + onBudgetSqlClause
+        + ")"
 
     match filter.CategoryIds with
     | [] -> if filter.WithoutCategory then clause.Append(" AND ").Append(withoutCategoryClause) |> ignore
@@ -2591,22 +2609,29 @@ let loadTransfersBetween (firstDay: DateTime) (lastDay: DateTime) : Async<Entry 
         return rows |> Seq.map rowToEntry |> Seq.toList
     }
 
-/// Die Buchungen eines Kontos oder (`None`) aller Konten zwischen zwei Kalendertagen nach Buchungsdatum, beide
+/// Die Buchungen eines Kontos oder (`None`) der Konten aus `scope` zwischen zwei Kalendertagen nach Buchungsdatum, beide
 /// einschließlich, ohne in YNAB gelöschte, in einer Abfrage (ledger-rd7gb, Monatssummen). Ob eine Buchung oder
 /// Split-Zeile zählt, entscheidet `Ledger.Domain.monthFlow`; Splits stehen nur im JSON, das SQL nicht liest.
-let loadEntriesBetween (accountId: LedgerAccountId option) (firstDay: DateTime) (lastDay: DateTime) : Async<Entry list> =
+let loadEntriesBetween
+    (scope: LedgerAccountScope)
+    (accountId: LedgerAccountId option)
+    (firstDay: DateTime)
+    (lastDay: DateTime)
+    : Async<Entry list> =
     async {
         use conn = Core.getConnection ()
         let accountParam = accountId |> Option.map (fun (LedgerAccountId id) -> id.ToString()) |> Option.toObj
         let! rows =
             conn.QueryAsync<EntryRow>(
-                """SELECT * FROM ledger_entries
+                $"""SELECT * FROM ledger_entries
                    WHERE removed = 0
                      AND substr(date, 1, 10) >= @dateFrom AND substr(date, 1, 10) <= @dateTo
-                     AND (@accountId IS NULL OR account_id = @accountId)""",
+                     AND (@accountId IS NULL OR account_id = @accountId)
+                     AND (@onlyBudget = 0 OR {onBudgetSqlClause})""",
                 {| dateFrom = firstDay.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
                    dateTo = lastDay.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-                   accountId = accountParam |}
+                   accountId = accountParam
+                   onlyBudget = (match scope with OnlyBudgetAccounts -> 1 | EveryAccount -> 0) |}
             )
             |> Async.AwaitTask
         return rows |> Seq.map rowToEntry |> Seq.toList
@@ -2823,7 +2848,8 @@ let countDeletedEntries (accountId: LedgerAccountId option) (filter: EntryFilter
     }
 
 /// Die Zahl der Buchungen ohne Kategorie (weder Kategorie noch Übertrag) eines Kontos oder aller
-/// Konten, ohne in YNAB gelöschte, unabhängig von den übrigen Filtern (ledger-d9z3n): die Anzahl
+/// Konten, nie auf einem Konto außerhalb des Budgets (ledger-k4d2r), ohne in YNAB gelöschte, unabhängig von den
+/// übrigen Filtern (ledger-d9z3n): die Anzahl
 /// hinter dem Schalter „Ohne Kategorie“ im Filter-Sheet, dasselbe Muster wie `countNeedsReviewEntries`.
 let countWithoutCategoryEntries (accountId: LedgerAccountId option) : Async<int> =
     countEntries accountId { noFilter with WithoutCategory = true }
@@ -2898,26 +2924,12 @@ let loadOrderIdCategorizedEntries (entryIds: EntryId list) : Async<Set<Guid>> =
         return Set.ofSeq found
     }
 
-/// Die Zahl der Buchungen mit Flag "Lena" eines Kontos oder aller Konten (ADR 0056, Punkt 6),
+/// Die Zahl der Buchungen mit Flag "Lena" eines Kontos oder der Konten aus `scope` (ADR 0056, Punkt 6),
 /// unabhängig vom Chip `OnlyAskLena` und ohne die Such-Filter: wie `countNeedsReviewEntries`
-/// ein fester Zähler für den Chip "Rückfrage Lena (n)". Gelöschte Buchungen zählen nie mit.
-let countAskLenaEntries (accountId: LedgerAccountId option) : Async<int> =
-    async {
-        use conn = Core.getConnection ()
-        let! count =
-            match accountId with
-            | Some (LedgerAccountId id) ->
-                conn.ExecuteScalarAsync<int64>(
-                    $"SELECT COUNT(*) FROM ledger_entries WHERE account_id = @accountId AND removed = 0 AND {askLenaSqlClause}",
-                    {| accountId = id.ToString() |}
-                )
-                |> Async.AwaitTask
-            | None ->
-                conn.ExecuteScalarAsync<int64>(
-                    $"SELECT COUNT(*) FROM ledger_entries WHERE removed = 0 AND {askLenaSqlClause}")
-                |> Async.AwaitTask
-        return int count
-    }
+/// ein fester Zähler für den Chip "Rückfrage Lena (n)", aber im Umfang der Liste (ledger-k4d2r). Gelöschte Buchungen
+/// zählen nie mit.
+let countAskLenaEntries (scope: LedgerAccountScope) (accountId: LedgerAccountId option) : Async<int> =
+    countEntries accountId { noFilter with Scope = scope; OnlyAskLena = true }
 
 /// Die Farbe des Flags "Lena" aus dem Spiegel (ADR 0056, Punkt 1): die `flag_color` der
 /// jüngsten gespiegelten Buchung (nach Datum, dann Id), deren Flag-Name "Lena" deutet und

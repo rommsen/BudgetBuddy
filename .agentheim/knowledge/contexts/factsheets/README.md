@@ -175,8 +175,8 @@ Im Vertrag `FactsheetApi` (factsheets-bzan0 und factsheets-aa7y2): `addPerson`, 
 - **Liest `budgeting`**: Kategorienliste und Target (Betrag, Rhythmus). Schreibt dort nichts. Die Zeile zum Steckbrief im
   Kategorie-Detail des Budgets rechnet die Wurzel der App aus dem Lesemodell und reicht sie fertig hinein; das Budget
   kennt die Steckbriefe nicht (factsheets-zpdet).
-- **Liest `ledger`**: Sprung von der Kategorie zu den Buchungen: „Buchungen der Kategorie ›“ öffnet das Kassenbuch über
-  alle Konten mit dem Filter auf genau diese Kategorie, ohne Zeitraum (factsheets-zpdet). Schreibt dort nichts.
+- **Liest `ledger`**: Sprung von der Kategorie zu den Buchungen: „Buchungen der Kategorie ›“ öffnet das Kassenbuch in
+  „Alle im Budget“ mit dem Filter auf genau diese Kategorie, ohne Zeitraum (factsheets-zpdet). Schreibt dort nichts.
 - **`design-system`**: Jede UI-Task hängt am Styleguide-Gate (`design-system-001`). Die Karte mit Logo gibt es im
   Design System noch nicht.
 - Details in `context-map.md`.

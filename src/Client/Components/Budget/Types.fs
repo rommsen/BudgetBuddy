@@ -758,7 +758,7 @@ type ExternalMsg =
     | StepBackToBudgetPage
     /// Zur Seite Kategorien `#/budget/categories` (budgeting-pscgb).
     | ShowCategoryAdmin
-    /// Ins Kassenbuch über alle Konten mit Chip „Ohne Kategorie“ und dem Monat "YYYY-MM-01" (budgeting-hv4t8), Weg wie
+    /// Ins Kassenbuch, „Alle im Budget“, mit Chip „Ohne Kategorie“ und dem Monat "YYYY-MM-01" (budgeting-hv4t8), Weg wie
     /// „Im Kassenbuch zeigen“ im Report.
     | ShowUncategorizedInLedger of month: string
 

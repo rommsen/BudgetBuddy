@@ -841,7 +841,7 @@ let reducerTests =
             Expect.equal (Components.Ledger.View.chipLabel applied CategoryChip) "Kategorie: 2" "Der Chip nennt die Zahl der Kategorien"
             Expect.equal (Components.Ledger.View.chipLabel opened CategoryChip) "Kategorie" "Ohne Filter heißt der Chip nur Kategorie"
             Expect.equal
-                (Set.ofList (Components.Ledger.State.buildPageQuery applied None 0).CategoryIds)
+                (Set.ofList (Components.Ledger.State.buildPageQuery applied Components.Ledger.Types.AllAccounts 0).CategoryIds)
                 (Set.ofList [ catA; catB ])
                 "Die Seitenanfrage trägt beide Kategorien"
         }
@@ -1793,6 +1793,7 @@ let private catGuid (n: int) = let (YnabCategoryId g) = catId n in g
 /// per `with` überschreibt, statt alle zwölf Felder auszuschreiben.
 let private baseQuery (accountId: Guid option) : LedgerEntryPageQuery = {
     AccountId = accountId
+    Scope = EveryAccount
     Page = 0
     PageSize = 100
     LocallyRemoved = 0
@@ -1814,6 +1815,7 @@ let private baseQuery (accountId: Guid option) : LedgerEntryPageQuery = {
 /// kein `Payee` (der ist ja gerade das, was gleich ausgewählt wird).
 let private baseSuggestionQuery (accountId: Guid option) : LedgerPayeeSuggestionQuery = {
     AccountId = accountId
+    Scope = EveryAccount
     IncludeDeleted = false
     OnlyNeedsReview = false
     OnlyAskLena = false
