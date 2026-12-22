@@ -1,0 +1,56 @@
+module Tests.BuddyFlightTests
+
+// design-system-bf7ry: wann Buddy fliegt. Reine Entscheidungen (`DeployFlight.decide`, `BuddyFlight.allowed`,
+// `BuddyFlight.holdStarts`) und ihr Anschluss in `State.update`. Laden, Zeichnen und Merken laufen nur im Browser
+// (`scripts/buddy-flug.test.mjs`).
+
+open Expecto
+open DeployFlight
+open Client.DesignSystem
+
+let private newDeploy : Check =
+    { ServerVersion = Some "2026-12-22T12:00:00Z"; Remembered = Some "2026-12-21T08:00:00Z"; NewWorkerPending = false }
+
+let private quiet = Pwa.initialState
+
+[<Tests>]
+let decideTests =
+    testList "DeployFlight.decide" [
+        testCase "eine andere Version als die gemerkte lässt Buddy fliegen und wird danach gemerkt" <| fun () ->
+            Expect.equal (decide newDeploy quiet) (FlyThenRemember "2026-12-22T12:00:00Z") "Flug"
+        testCase "dieselbe Version wie die gemerkte: kein Flug" <| fun () ->
+            Expect.equal (decide { newDeploy with Remembered = newDeploy.ServerVersion } quiet) Stay "Neustart ohne Deploy"
+        testCase "erster Besuch: sofort merken, ohne Flug" <| fun () ->
+            Expect.equal (decide { newDeploy with Remembered = None } quiet) (RememberNow "2026-12-22T12:00:00Z") "merken"
+        testCase "ohne Version vom Server weder Flug noch Merken" <| fun () ->
+            Expect.equal (decide { newDeploy with ServerVersion = None } quiet) Stay "gemerkte Version bleibt"
+            Expect.equal (decide unknown quiet) Stay "Fehler beim Lesen"
+        testCase "wartet ein neuer Service Worker oder läuft das Neuladen, startet nichts und die Version bleibt ungemerkt" <| fun () ->
+            Expect.equal (decide { newDeploy with NewWorkerPending = true } quiet) Stay "Worker wartet laut Browser"
+            Expect.equal (decide newDeploy { quiet with UpdateWaiting = true }) Stay "Worker hat sich gemeldet"
+            Expect.equal (decide newDeploy { quiet with Reloading = true }) Stay "Neuladen läuft"
+    ]
+
+[<Tests>]
+let triggerTests =
+    testList "BuddyFlight" [
+        testCase "Buddy fliegt nur ab 1024 px, ohne reduzierte Bewegung und nie zweimal zugleich" <| fun () ->
+            Expect.isTrue (BuddyFlight.allowed true false false) "PC, nichts läuft"
+            Expect.isFalse (BuddyFlight.allowed false false false) "schmales Fenster"
+            Expect.isFalse (BuddyFlight.allowed true true false) "reduzierte Bewegung"
+            Expect.isFalse (BuddyFlight.allowed true false true) "ein Flug läuft"
+        testCase "nur die Maus löst das Halten aus, und nur, wenn Buddy fliegen darf" <| fun () ->
+            Expect.isTrue (BuddyFlight.holdStarts "mouse" true) "Maus"
+            Expect.isFalse (BuddyFlight.holdStarts "touch" true) "Finger"
+            Expect.isFalse (BuddyFlight.holdStarts "mouse" false) "Flug nicht erlaubt"
+    ]
+
+[<Tests>]
+let updateTests =
+    testList "State.update (Flug nach einem Deploy)" [
+        testCase "neue Version: genau ein Cmd, bei wartendem Worker im Modell keiner" <| fun () ->
+            let model = RootModelFixture.rootModel Types.Overview
+            Expect.equal (State.update (State.DeployFlightChecked newDeploy) model |> snd |> List.length) 1 "Flug"
+            let waiting = { model with Pwa = { model.Pwa with UpdateWaiting = true } }
+            Expect.isEmpty (State.update (State.DeployFlightChecked newDeploy) waiting |> snd) "erst neu laden"
+    ]

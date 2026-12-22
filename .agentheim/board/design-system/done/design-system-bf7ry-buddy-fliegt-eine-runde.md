@@ -1,7 +1,7 @@
 ---
 id: design-system-bf7ry
 title: Buddy fliegt eine Runde, wenn der Zeiger auf seinem Kopf ruht und beim ersten Laden nach einem Deploy (nur am PC)
-status: doing
+status: done
 type: feature
 context: design-system
 created: 2026-12-22
@@ -9,7 +9,7 @@ completed:
 depends_on: [design-system-001]
 blocks: []
 tags: [design-system, marke, motion]
-related_adrs: [0057, 0087]
+related_adrs: [0057, 0087, 0120]
 related_research: []
 prior_art: [design-system-x1abn, design-system-f7pe3]
 ---
@@ -89,3 +89,47 @@ das Feld unten rechts bleiben nur in der Skizze.
 - Neuer Lesezugriff: Laufzeitfallen zu Remoting-Fixtures und Giraffe `choose` in `CLAUDE.md` beachten.
 - Die Flamme ist einmalig freigestellt (Transparenz aus dem Abstand zum Grund) und kommt als fertige Datei dazu.
 - In Firefox kostet jedes Hochladen eines Canvas zur Grafikkarte bis 50 ms, deshalb setzt der Shader Augen und Mund.
+
+## Outcome
+
+Buddy fliegt am PC eine „Runde“, wenn der Mauszeiger 1 Sekunde auf der Kachel ruht, und nach jedem Deploy beim Laden einmal „Nah vorbei“.
+
+Code
+- `src/Client/DesignSystem/buddy/buddy-flug.mjs`: Zeichner aus `flug.html`, Formen, Routen, Zeiten und Shader unverändert übernommen. Weggelassen sind Looping, „Auf der Stelle“, die Tempi, der Messwert und das Feld der Skizze. Ergänzt: Ohne WebGL 2 lädt er keine Bilder, und hat die Grafikkarte die Fläche verworfen, fliegt er nicht. Daneben `buddy-teile.webp`, `buddy-flamme.webp`, `buddy-teile.json` (`TEILE`).
+- `src/Client/DesignSystem/BuddyFlight.fs`: Halten, Zittern, Start, Nachladen des Moduls. `Navigation.buddyFlight` ist die Bühne, die Marke der Seitenleiste der Auslöser. Der Knopf hat keinen `title` mehr, `aria-label` bleibt.
+- `src/Client/DeployFlight.fs`: reine Entscheidung `decide`, Merken in `localStorage` (`bb-server-version`). `Pwa.newWorkerPending` fragt den Browser nach einem neuen Service Worker und wartet dessen Installation ab.
+- Version: `scripts/deploy-build.sh` (Build-Argument `BB_VERSION`, UTC), `Dockerfile` (ARG und ENV in der letzten Stufe hinter allen COPY- und RUN-Schritten), `ServerConfig.resolveServerVersion`, neuer Vertrag `ServerInfoApi.getServerVersion`. ADR 0120 (vorläufige Nummer). Ein echter Docker-Bau lief nicht, geprüft sind Skript und Dockerfile über den Stellvertreter für `docker` in `scripts/deploy-build.test.mjs`.
+- `vite.config.js`: `globIgnores` für `assets/buddy-flug-*.js`. Im Bau ein eigenes Stück (31 KB, 13 KB gzip), weder Modul noch Bilder stehen im Precache.
+- `scripts/teile.mjs` (`npm run brand:teile`): ein Lauf erzeugt `buddy-teile.webp` bytegleich zur Skizze, `buddy-teile.json` ist inhaltlich gleich `TEILE` in `flug.html`. Die Kopie neben der Skizze bleibt als Beleg.
+- Doku: `standards/frontend/brand/README.md` (Abschnitt „Ausnahme: der Flug“), Styleguide §6 und Inventar Navigation, Kommentar an `Navigation.brandMark`.
+
+Tests
+- Expecto: `src/Tests/BuddyFlightTests.fs` (8), `ServerConfigTests.fs` (2), Zeile in `RemotingEndpointNegativeTests.fs`, Aufruf in `RemotingPipelineTests.fs`.
+- Browser: `scripts/buddy-flug.test.mjs` mit `[flow:buddy-runde]`, `[flow:buddy-deploy]`, `[worker]` (neuer Service Worker kommt spät: genau ein Neuladen, davor kein Flug). Beide Flows stehen in `FLOWS`.
+- Reihenfolge: Der Code stand vor den Tests, nicht umgekehrt. Rot gesehen sind nur die beiden Fälle der Gegenprobe und der Fehler am Kopf, die übrigen neuen Tests waren von Anfang an grün.
+- Gegenprobe: ohne Prüfung „Zeiger noch da“ wird `[flow:buddy-runde]` rot, ohne Warten auf den Service Worker `[worker]`.
+- `[flow:buddy-deploy]` fand einen Fehler aus der Übernahme: War bei der Landung kein Funke mehr da, blieb der Kopf in der Kachel unsichtbar. Behoben.
+- Fixtures: `mockApp` in `scripts/layout-states.mjs` und `scripts/nach-ohne-ynab.test.mjs` kennen den neuen Aufruf.
+
+Messung (1440 × 900, 120 Hz, M1 Pro, je 3 Läufe im Wechsel mit einer leeren Seite, Systemlast 7 bis 16; Median überall 8,3 ms; „zu spät“ heißt mehr als das 1,6-Fache des Medians)
+
+| Browser | leere Seite | Runde | Nah vorbei |
+|---|---|---|---|
+| Chromium 141, ohne Fenster, Metal | 0 bis 2 von rund 1130 zu spät, längste Pause 12 bis 21 ms | 0 bis 1 von rund 1170, 12 bis 17 ms | 0 von rund 1050, 9 bis 12 ms |
+| Firefox 139 (Playwright), ohne Fenster, Grafikkarte aktiv | 3 bis 8 von rund 1125 zu spät, längste Pause 17 bis 51 ms | 5 bis 11 von rund 1170, 17 bis 26 ms | 8 von 9 Läufen: 1 bis 9 von rund 1050, 17 bis 58 ms |
+
+Ein Lauf „Nah vorbei“ in Firefox war deutlich schlechter: 112 von 905 zu spät, längste Pause 80 ms. In sechs Wiederholungen kam das nicht wieder, die Ursache ist nicht geklärt (die Systemlast lag kurz danach bei 15,7). Gemessen ist mit den Browsern von Playwright ohne Fenster, nicht mit den installierten Chrome und Firefox.
+
+Skizzenvergleich: `npm run skizze:vergleich -- design-system-bf7ry` endet mit Exit 1, für `buddy-*` ohne Unterschied. Die 180 gemeldeten Zeilen (9 Breiten):
+- Regler, nur in der Skizze: `skizze-regler`, `skizze-start`, `skizze-deploy`, `skizze-messung`, `skizze-ruhe`, `skizze-ohne-3d`, dazu die Hülle `skizze-seite`.
+- Seite Reports dahinter, nur in BB: `report-categories`, `report-earlier`, `report-later`, `report-fold`, `report-groups-toggle`, `report-note`, `report-period`, `report-row`, `report-table`. Nur in der Skizze: `report-unveraendert`, `sidebar-account-group` (Kontengruppe „Vermögen“ in der Seitenleiste, der BB-Zustand hat kein Depot). `reports-page`: Klasse `md:gap-[18px]` nur in BB, Höhe 6 bis 8 px größer.
+
+Bilder für Roman [human-eye], aus der gebauten App, unter `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/design-system-bf7ry-shots/`: `runde-1-start.png`, `runde-2-winken.png`, `runde-3-zwinkern.png`, `runde-4-muenzwurf.png`, `runde-5-rueckflug-ruecken.png`, `runde-6-landung.png`, `runde-7-gelandet.png`, `nah-1-winken-zwinkern.png`, `nah-2-rueckflug-ruecken.png`, Bildfolgen `uebersicht-runde-app.png`, `uebersicht-runde-skizze.png`, `uebersicht-nah-app.png`. Auf den Bildern zeigt er auf dem Rückflug den Rücken, und die Münze steigt neben dem Kopf. Bilder und Messung stammen aus dem Bau vor zwei letzten Änderungen am Client (Kopf nach der Landung, Klassen der Bühne direkt am Element), die am Flug nichts ändern. Das Zittern beim Halten ist nicht im Bild.
+
+README: Delta für design-system im Block, Delta für infrastructure in `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/design-system-bf7ry.delta-infrastructure.iter-1.json` (PWA, Deploy prüfen, Fehler über die Grenze, neu: Version des Servers). `check:readme-delta` für beide Exit 0, „Ganz nachlesen: keine Einträge“. Keine Handänderungen.
+
+Gate: `VERIFY: PASS` (dotnet 6895 grün, node 550 grün), Protokoll `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/design-system-bf7ry.gate.log`, danach keine Datei geändert. Es brauchte mehr als einen Lauf: Der erste war rot (Klassen-Wächter, feste Wartezeiten im neuen Browser-Test, fehlende Antwort in `nach-ohne-ynab`), ein zweiter wurde für eine Korrektur an `vergleich.mjs` abgebrochen, lief aber weiter und blockierte den Bau des dritten. Der vierte lief durch. Die Sweeps liefen nicht, sie stehen für den Endstand noch aus.
+
+Kann-Sammlung (design-system)
+- Wird das Fenster während eines Flugs unter 1024 px verkleinert, fliegt Buddy zu Ende und landet an der alten Stelle.
+- Liegt der Zeiger genau am Rand der Kachel, kann das Zittern sie unter ihm wegdrehen, das Halten beginnt dann neu (wie in der Skizze).

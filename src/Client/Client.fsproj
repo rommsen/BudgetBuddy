@@ -32,6 +32,7 @@
     <Compile Include="DesignSystem/Feedback.fs" />
     <Compile Include="DesignSystem/Modal.fs" />
     <Compile Include="DesignSystem/BottomSheet.fs" />
+    <Compile Include="DesignSystem/BuddyFlight.fs" />
     <Compile Include="DesignSystem/Navigation.fs" />
     <Compile Include="DesignSystem/PageHeader.fs" />
     <Compile Include="DesignSystem/JumpRow.fs" />
@@ -61,6 +62,7 @@
     <Compile Include="Api.fs" />
     <Compile Include="RemotingProbe.fs" />
     <Compile Include="Pwa.fs" />
+    <Compile Include="DeployFlight.fs" />
 
     <!-- Component: Settings -->
     <Compile Include="Components/BankConnectionBadge.fs" />

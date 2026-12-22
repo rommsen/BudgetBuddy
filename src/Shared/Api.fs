@@ -186,6 +186,18 @@ type SyncApi = {
 // as a separate Fable.Remoting endpoint. See Server/Api.fs for implementation.
 
 // ============================================
+// Auskunft über den Server
+// ============================================
+
+/// Auskunft über den laufenden Server, ohne Einrichtung und ohne Secrets (design-system-bf7ry).
+type ServerInfoApi = {
+    /// Die Version des Servers: der Zeitpunkt (UTC), zu dem `scripts/deploy-build.sh` das Image gebaut hat. Jeder Deploy
+    /// hat eine neue, ein Neustart behält sie.
+    /// Returns: `None` ohne Angabe im Image, also lokal.
+    getServerVersion: unit -> Async<string option>
+}
+
+// ============================================
 // Ledger API (Kassenbuch)
 // ============================================
 

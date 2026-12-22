@@ -122,3 +122,5 @@ Geschnitten und priorisiert wird im Refinement.
 - Review-Lauf 2026-12-22 (ledger-p2pgd, review-design und Fix-Agent): `Modal` hält den Fokus nicht fest, mit Tab ist das verdeckte Formular dahinter erreichbar; außer `confirmDangerWith` trägt kein `Modal` eine Rolle. Folge bei der Frage zur angefangenen Buchung über die Route: Schließt man das Formular dahinter per Tab, bleiben `PendingRouteEntry` und die Adresse stehen.
 - Review-Lauf 2026-12-22 (ledger-xk67j, review-design): `Tabs.bar` setzt `aria-controls` auf ein Panel, das es auf den Seiten Reports und Kassenbuch nicht gibt.
 - Review-Lauf 2026-12-22 (ledger-xk67j, review-design): `wealth-budget` hat auf der Hover-Fläche eines Balkens 2,87:1, unter 3:1 (Kontrast-Wächter prüft nur Karte und gewählte Spalte).
+- Work-Lauf 2026-12-22 (design-system-bf7ry, Worker): Wird das Fenster während Buddys Flug unter 1024 px verkleinert, fliegt er zu Ende und landet an der alten Stelle.
+- Work-Lauf 2026-12-22 (design-system-bf7ry, Worker): Liegt der Zeiger genau am Rand der Kachel, kann das Zittern sie unter ihm wegdrehen, das Halten beginnt dann neu (wie in der Skizze).

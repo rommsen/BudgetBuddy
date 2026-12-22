@@ -150,6 +150,25 @@ test("baut alle drei Images, startet den Stack und endet mit 0, wenn alle health
   assert.ok(r.calls.slice(0, up).filter((c) => c.startsWith("build")).length === 3, "alle drei Builds vor compose up");
 });
 
+// design-system-bf7ry: an der Version erkennt der Client einen Deploy. Der Server liest sie aus dem Image, ein Neustart
+// ohne Deploy ändert sie also nicht. Die Angabe steht im Dockerfile hinter allen Schritten, die etwas kopieren oder
+// ausführen: davor verwürfe der neue Wert bei jedem Deploy deren Cache.
+test("die App bekommt den Zeitpunkt des Baus (UTC) als BB_VERSION, das Dockerfile legt ihn als Letztes ab", () => {
+  const before = Math.floor(Date.now() / 1000) * 1000;
+  const r = run({ health: healthy });
+  const build = r.calls.find((c) => c.includes("-t budgetbuddy:latest"));
+  const version = / --build-arg BB_VERSION=(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ) /.exec(build)?.[1];
+  assert.ok(version, build);
+  assert.ok(Date.parse(version) >= before && Date.parse(version) <= Date.now(), `${version} ist nicht der Zeitpunkt des Baus`);
+  assert.equal(r.calls.filter((c) => c.includes("BB_VERSION")).length, 1, "nur der Bau der App");
+
+  const dockerfile = fs.readFileSync(path.join(here, "..", "Dockerfile"), "utf8").split("\n");
+  const arg = dockerfile.findIndex((l) => /^ARG BB_VERSION\b/.test(l));
+  assert.ok(arg > 0 && dockerfile.filter((l) => /^ARG BB_VERSION\b/.test(l)).length === 1, "ARG genau einmal");
+  assert.equal(dockerfile[arg + 1], "ENV BB_VERSION=${BB_VERSION}");
+  assert.ok(!dockerfile.slice(arg).some((l) => /^(FROM|RUN|COPY|ADD)\b/.test(l)), "nach dem ARG läuft kein Bauschritt mehr");
+});
+
 test("meldet der Sidecar nicht healthy, endet das Skript mit Fehler und nennt ihn", () => {
   const r = run({ health: { ...healthy, "budgetbuddy-fints": "unhealthy" } });
   assert.notEqual(r.status, 0);

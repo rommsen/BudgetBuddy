@@ -79,6 +79,7 @@ async function mockAll(page, calls) {
     "SyncApi/getSyncHistory": [],
     "SyncApi/startSync": { Ok: { Fetched: syncSession } },
     "BudgetApi/getPinnedCategories": { Ok: [] },
+    "ServerInfoApi/getServerVersion": null,
     "BudgetApi/getTargetCheck": { Ok: { Month: CURRENT, Today: "2026-12-12", Categories: [] } },
     "BudgetApi/getBudgetFrame": { Ok: { CurrentMonth: CURRENT, Months: ["2026-11-01", CURRENT], CategoryOrder: [guid(1), guid(2)], MonthStartHidden: [] } },
     "BudgetApi/getRecentMoveCategories": { Ok: [] },

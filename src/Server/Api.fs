@@ -1495,6 +1495,16 @@ let factsheetApiWith
 let factsheetApi (berlinZone: TimeZoneInfo) : FactsheetApi =
     factsheetApiWith Persistence.getConnection Guid.NewGuid (fun () -> DateTime.UtcNow) berlinZone
 
+/// Auskunft über den laufenden Server (design-system-bf7ry): nur die Version, keine weitere Angabe aus der Umgebung.
+let serverInfoApi : ServerInfoApi = {
+    getServerVersion = fun () -> async {
+        return
+            Server.ServerConfig.resolveServerVersion (
+                System.Environment.GetEnvironmentVariable Server.ServerConfig.serverVersionVariable
+            )
+    }
+}
+
 /// `berlinZone` ist die beim Start aufgelöste Zeitzone Europe/Berlin (Bob-Tagesgrenze).
 let webApp (berlinZone: System.TimeZoneInfo) =
     // Die Bot-Schnittstelle (ADR 0066) steht vor Fable.Remoting; Pfade außerhalb von
@@ -1550,5 +1560,11 @@ let webApp (berlinZone: System.TimeZoneInfo) =
         |> Remoting.withRouteBuilder routeBuilder
         |> Remoting.withErrorHandler errorHandler
         |> Remoting.fromValue (factsheetApi berlinZone)
+        |> Remoting.buildHttpHandler
+
+        Remoting.createApi()
+        |> Remoting.withRouteBuilder routeBuilder
+        |> Remoting.withErrorHandler errorHandler
+        |> Remoting.fromValue serverInfoApi
         |> Remoting.buildHttpHandler
     ]

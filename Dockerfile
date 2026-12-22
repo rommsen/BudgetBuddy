@@ -65,6 +65,11 @@ COPY --from=frontend-build /app/dist/public ./dist/public
 # Create data directory for persistence
 RUN mkdir -p /app/data
 
+# Version des Servers (design-system-bf7ry): der Zeitpunkt des Baus aus scripts/deploy-build.sh. Steht hinter allen
+# COPY- und RUN-Schritten, damit der neue Wert je Deploy ihren Cache nicht verwirft. Ohne Argument leer.
+ARG BB_VERSION=""
+ENV BB_VERSION=${BB_VERSION}
+
 # Expose port
 EXPOSE 5081
 

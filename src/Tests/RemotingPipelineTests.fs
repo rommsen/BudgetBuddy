@@ -59,6 +59,8 @@ let private pipelineCalls : Map<string, HttpMethod * string * string option> =
         "CategoryApi", (HttpMethod.Post, "/api/CategoryApi/saveCategoryGroup", Some "[{\"GroupId\":null,\"Name\":\"\"}]")
         // factsheets-bzan0: die Personenliste der Steckbriefe, ohne Einrichtung lesbar.
         "FactsheetApi", (HttpMethod.Post, "/api/FactsheetApi/getPersons", Some "[]")
+        // design-system-bf7ry: ohne BB_VERSION `null`.
+        "ServerInfoApi", (HttpMethod.Post, "/api/ServerInfoApi/getServerVersion", Some "[]")
     ]
 
 let private withTestHost (body: HttpClient -> unit) =

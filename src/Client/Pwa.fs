@@ -103,6 +103,34 @@ let checkForUpdate () : unit =
             p.catch (fun _ -> null) |> ignore
         with _ -> ()
 
+/// Steht ein Neuladen für einen neuen Service Worker bevor? Fragt den Browser nach einem neuen Worker, wartet, bis er
+/// installiert ist, und meldet `true`, wenn er dann auf Freigabe wartet. Ohne Service Worker (Dev, erster Besuch) `false`.
+let newWorkerPending () : Async<bool> =
+    async {
+        let container: obj = Browser.Dom.window?navigator?serviceWorker
+        if isNull container then
+            return false
+        else
+            let! (current: obj) = container?getRegistration () |> Async.AwaitPromise
+            if isNull current then
+                return false
+            else
+                // Scheitert die Prüfung (offline), zählt, was schon da ist.
+                let! _ = (current?update (): JS.Promise<obj>).catch (fun _ -> null) |> Async.AwaitPromise
+                let installing: obj = current?installing
+                if not (isNull installing) then
+                    do!
+                        Async.FromContinuations (fun (resume, _, _) ->
+                            let waiting = ref true
+                            let check () =
+                                if waiting.Value && installing?state <> "installing" then
+                                    waiting.Value <- false
+                                    resume ()
+                            installing?addEventListener ("statechange", check)
+                            check ())
+                return not (isNull current?waiting) && not (isNull current?active)
+    }
+
 /// Gibt den wartenden Worker frei; die Seite lädt dann neu. Ohne Registrierung ein No-op.
 let applyUpdate () : unit =
     match updateSW with

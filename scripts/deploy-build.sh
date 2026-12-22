@@ -16,10 +16,14 @@ set -euo pipefail
 #      Sidecars) und budgetbuddy:latest (Dockerfile im Repo). Scheitert ein Build,
 #      bricht das Skript ab, bevor `docker compose up` läuft; der laufende Stack
 #      bleibt unberührt.
+#      budgetbuddy:latest bekommt den Zeitpunkt (UTC) als Build-Argument BB_VERSION. Damit hat
+#      jeder Deploy ein neues Image der App und eine neue Version des Servers, auch ohne
+#      geänderten Code (design-system-bf7ry).
 #   2. kopiert compose.yaml ins Stack-Verzeichnis und startet `docker compose up -d`.
 #      War das Netz `budgetbuddy_fints` noch nicht `internal` (Stack von vor
 #      infrastructure-wn83c), legt Compose es dabei neu an und startet die App dafür
-#      nur neu, ohne sie neu zu erstellen, wenn ihr Image gleich geblieben ist.
+#      nur neu, ohne sie neu zu erstellen, wenn ihr Image gleich geblieben ist (seit
+#      design-system-bf7ry hat sie je Deploy ein neues Image, die Prüfung bleibt als Netz).
 #      tailscale_budgetbuddy säße dann im alten, leeren Netz-Namensraum der App, und
 #      BB wäre über Tailscale nicht erreichbar. Deshalb: ist die App nach dem
 #      Tailscale-Container gestartet, startet das Skript ihn neu.
@@ -57,7 +61,7 @@ echo "==> Baue budgetbuddy-fints-egress:latest (fints-egress/)..."
 docker build -t budgetbuddy-fints-egress:latest "$BUILD_DIR/fints-egress"
 
 echo "==> Baue budgetbuddy:latest..."
-docker build -t budgetbuddy:latest "$BUILD_DIR"
+docker build -t budgetbuddy:latest --build-arg "BB_VERSION=$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$BUILD_DIR"
 
 echo "==> Kopiere compose.yaml ins Stack-Verzeichnis..."
 cp "$BUILD_DIR/compose.yaml" "$STACK_DIR/compose.yaml"

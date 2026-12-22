@@ -13,6 +13,15 @@ let defaultUrls = "http://0.0.0.0:5081"
 let resolveUrls (currentValue: string) =
     if System.String.IsNullOrEmpty(currentValue) then defaultUrls else currentValue
 
+/// Name der Umgebungsvariable mit der Version des Servers. Das Dockerfile legt sie aus dem Build-Argument von
+/// scripts/deploy-build.sh ab (design-system-bf7ry).
+[<Literal>]
+let serverVersionVariable = "BB_VERSION"
+
+/// Die Version des Servers aus der Umgebung. Leer oder nur Leerraum heißt: keine Angabe (lokal, Image ohne Argument).
+let resolveServerVersion (currentValue: string) : string option =
+    if System.String.IsNullOrWhiteSpace currentValue then None else Some (currentValue.Trim())
+
 // ============================================
 // Bot-Schnittstelle (ledger-b0b7q, ADR 0066)
 // ============================================

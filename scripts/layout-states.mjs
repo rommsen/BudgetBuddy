@@ -54,6 +54,8 @@ async function mockApp(page) {
   );
   await page.route("**/api/SettingsApi/getLenaFlagSettings", (r) => json(r, { SavedColor: "Purple", SuggestedColor: null }));
   await page.route("**/api/SyncApi/getBankConnectionStatus", (r) => json(r, "BankConnected"));
+  // design-system-bf7ry: ohne Version vom Server fliegt Buddy nach dem Laden nicht.
+  await page.route("**/api/ServerInfoApi/getServerVersion", (r) => json(r, null));
   await page.route("**/api/SyncApi/getCurrentSession", (r) => json(r, null));
   // categorization-enp54: das Regel-Formular aus einer Buchung (Kassenbuch, Durchgehen) zeigt, ob die Regel greift.
   await page.route("**/api/RulesApi/testRuleOnEntry", (r) => json(r, { Ok: true }));
