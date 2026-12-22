@@ -1,7 +1,7 @@
 ---
 id: ledger-k4d2r
 title: "„Alle im Budget“: Liste und Monatssummen nur aus Konten im Budget"
-status: backlog
+status: todo
 type: feature
 context: ledger
 created: 2026-12-21

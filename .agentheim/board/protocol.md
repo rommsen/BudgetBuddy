@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 09:59 -- Modeling / Promoted: ledger-k4d2r - "„Alle im Budget“: Liste und Monatssummen nur aus Konten im Budget"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-22 09:59 -- Review-Lauf: ledger-hhgab
 
 **Type:** Review / Review-Lauf
