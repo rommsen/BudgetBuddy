@@ -32,6 +32,16 @@ let decideTests =
     ]
 
 [<Tests>]
+let readTests =
+    testList "DeployFlight.readOrUnknown" [
+        testCase "ein Fehler beim Lesen zählt als unbekannt, also weder Flug noch Meldung" <| fun () ->
+            let failing () : Async<Check> = async { return failwith "Server nicht erreichbar" }
+            Expect.equal (readOrUnknown failing |> Async.RunSynchronously) unknown "Fehler"
+        testCase "ohne Fehler kommt das Gelesene unverändert an" <| fun () ->
+            Expect.equal (readOrUnknown (fun () -> async { return newDeploy }) |> Async.RunSynchronously) newDeploy "gelesen"
+    ]
+
+[<Tests>]
 let triggerTests =
     testList "BuddyFlight" [
         testCase "Buddy fliegt nur ab 1024 px, ohne reduzierte Bewegung und nie zweimal zugleich" <| fun () ->
@@ -48,7 +58,7 @@ let triggerTests =
 [<Tests>]
 let updateTests =
     testList "State.update (Flug nach einem Deploy)" [
-        testCase "neue Version: genau ein Cmd, bei wartendem Worker im Modell keiner" <| fun () ->
+        testCase "ein wartender Worker im Modell hält den Flug auf" <| fun () ->
             let model = RootModelFixture.rootModel Types.Overview
             Expect.equal (State.update (State.DeployFlightChecked newDeploy) model |> snd |> List.length) 1 "Flug"
             let waiting = { model with Pwa = { model.Pwa with UpdateWaiting = true } }
