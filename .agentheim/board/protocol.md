@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 19:43 -- Modeling / Promoted: ledger-t0na2 - "Konten in Übersicht und Kontowahl am Handy: Summe passt nicht zur Liste, Hinweise fehlen"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-22 19:43 -- Review-Lauf: ledger-etfe2, ledger-h5d5q, ledger-p507t (Welle 2)
 
 **Type:** Review / Review-Lauf

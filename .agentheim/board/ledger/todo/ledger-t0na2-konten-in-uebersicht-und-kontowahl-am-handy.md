@@ -1,7 +1,7 @@
 ---
 id: ledger-t0na2
 title: "Konten in Übersicht und Kontowahl am Handy: Summe passt nicht zur Liste, Hinweise fehlen"
-status: backlog
+status: todo
 type: bug
 context: ledger
 created: 2026-12-22
