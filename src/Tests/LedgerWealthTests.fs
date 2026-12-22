@@ -80,6 +80,12 @@ let keyDateTests =
             let _, dates = keyDates today (month 2023 3) (month 2026 5)
             Expect.equal (dates |> List.map (fun d -> d.Day)) [ day 2023 12 31; day 2024 12 31; day 2025 12 31 ] "ohne heute"
         }
+        test "Über 24 Monate steht der laufende Monat neben den Jahresenden, auch wenn er nicht Dezember ist" {
+            let today = day 2026 5 15
+            let yearly, dates = keyDates today (month 2024 1) (month 2026 5)
+            Expect.isTrue yearly "29 Monate"
+            Expect.equal (dates |> List.map (fun d -> d.Day, d.IsToday)) [ day 2024 12 31, false; day 2025 12 31, false; today, true ] "Jahresenden und heute"
+        }
     ]
 
 [<Tests>]
@@ -126,6 +132,70 @@ let calculationTests =
                 "August ohne Bestand, Oktober und November mit dem Bestand vom September"
             Expect.equal (view.Points |> List.map (fun p -> p.Outside)) [ None; Some (eur 1010m); Some (eur 1010m); Some (eur 1010m); Some (eur 1200m) ] "außerhalb"
             Expect.equal view.FirstHoldingsDay (Some (day 2026 9 29)) "erster Tag mit Bestand"
+        }
+
+        test "Im Budget und außerhalb zählen getrennt nach der Budget-Achse, nicht nach der Art des Kontos" {
+            let giro = account "Giro" BankAccount InBudget
+            let etf = account "ETF" SecuritiesAccount InBudget
+            let savings = account "Rücklage" BankAccount OutsideBudget
+            let at = DateTime(2026, 12, 21, 17, 30, 0)
+            let input =
+                { Accounts = [ giro; etf; savings ]
+                  Bookings = [ giro.Id, day 2026 12 1, eur 100m; savings.Id, day 2026 12 2, eur 30m ]
+                  Depots = [ depotOf etf [ isinA, etf, Classified ] [ holdings (day 2026 12 21) [ position isinA 7m at ] ] ] }
+            let point = wealthView today (month 2026 12) (month 2026 12) input |> fun v -> List.exactlyOne v.Points
+            Expect.equal (point.InBudget, point.Outside) (Some (eur 107m), Some (eur 30m)) "Giro und ETF im Budget, Rücklage außerhalb"
+            Expect.equal point.Total (eur 137m) "zusammen"
+        }
+
+        test "Der jüngste Kurs der Papiere gilt, ohne Kurszeit der Stichtag der Bank, ohne beides der Tag des Bestands" {
+            let depot = account "Depot" SecuritiesAccount OutsideBudget
+            let middle, youngest, oldest = DateTime(2026, 11, 27, 9, 0, 0), DateTime(2026, 11, 30, 17, 30, 0), DateTime(2026, 11, 20, 17, 30, 0)
+            let standWith (statement: HoldingTime option) (positions: HoldingPosition list) =
+                { Accounts = [ depot ]
+                  Bookings = []
+                  Depots =
+                    [ depotOf depot [ isinA, depot, Classified ] [ { holdings (day 2026 11 30) positions with StatementTime = statement } ] ] }
+                |> wealthView today (month 2026 11) (month 2026 11)
+                |> fun v -> standOf depot (List.exactlyOne v.Points)
+            let bankDay = Some (HeldOn (DateOnly(2026, 11, 28)))
+            let unpriced = { position isinA 5m middle with PriceTime = None }
+            Expect.equal (standWith bankDay [ position isinA 1m middle; position isinB 2m youngest; position "XX0000000036" 3m oldest ]) (priced 6m youngest) "der jüngste"
+            Expect.equal (standWith bankDay [ unpriced ]) (Some (StandOf (eur 5m, Some (DepotTimeOn (day 2026 11 28))))) "Stichtag der Bank"
+            Expect.equal (standWith None [ unpriced ]) (Some (StandOf (eur 5m, Some (DepotTimeOn (day 2026 11 30))))) "Tag des Bestands"
+        }
+
+        // Review zu ledger-xk67j: die Seite nannte als Depotbeginn einen Bestand, den die Stände überspringen.
+        test "Der erste Tag mit Bestand ist der erste, der sich in Euro rechnen lässt" {
+            let depot = account "Depot" SecuritiesAccount OutsideBudget
+            let at = DateTime(2026, 10, 30, 17, 30, 0)
+            let inDollar = { position isinA 300m at with Value = Some { Amount = 300m; Currency = "USD" } }
+            let input =
+                { Accounts = [ depot ]
+                  Bookings = []
+                  Depots =
+                    [ depotOf depot [ isinA, depot, Classified ]
+                          [ holdings (day 2026 9 30) [ inDollar ]
+                            holdings (day 2026 10 30) [ position isinA 280m at ] ] ] }
+            let view = wealthView today (month 2026 9) (month 2026 10) input
+            Expect.equal (view.Points |> List.map (standOf depot)) [ Some NoHoldingsYet; priced 280m at ] "im September noch kein Stand"
+            Expect.equal view.FirstHoldingsDay (Some (day 2026 10 30)) "derselbe Beginn"
+        }
+
+        test "Bei zwei Depots gilt der frühere erste Bestand, ein leerer Bestand davor zählt nicht" {
+            let late = account "Depot spät" SecuritiesAccount OutsideBudget
+            let early = account "Depot früh" SecuritiesAccount OutsideBudget
+            let at = DateTime(2026, 11, 3, 17, 30, 0)
+            let input =
+                { Accounts = [ late; early ]
+                  Bookings = []
+                  Depots =
+                    [ depotOf late [ isinA, late, Classified ] [ holdings (day 2026 11 3) [ position isinA 10m at ] ]
+                      depotOf early [ isinB, early, Classified ]
+                          [ holdings (day 2026 9 1) []
+                            holdings (day 2026 10 5) [ position isinB 20m at ] ] ] }
+            let view = wealthView today (month 2026 9) (month 2026 11) input
+            Expect.equal view.FirstHoldingsDay (Some (day 2026 10 5)) "das frühere Depot, ab seinem ersten Papier"
         }
 
         test "Vor seinem ersten Bestand zählt ein Wertpapierkonto seine Buchungen, bei Summe 0 hat es noch keinen Bestand" {
@@ -199,6 +269,7 @@ let calculationTests =
             Expect.equal (view.Points |> List.map (fun p -> p.InBudget)) [ Some (eur 15m); Some (eur 10m) ] "im Budget"
             let rows = view.Points |> List.map (fun p -> p.Accounts |> List.filter (fun a -> a.AccountId = unknownId) |> List.map (fun a -> a.Name, a.OnBudget))
             Expect.equal rows [ [ None, true ]; [] ] "eigene Zeile, bei 0 keine"
+            Expect.isTrue view.HasAccounts "es gibt Konten"
         }
 
         test "Ein geschlossenes Konto steht nur an Stichtagen mit Stand ungleich 0" {
@@ -271,6 +342,37 @@ let endpointTests =
     // Geteilt: die In-Memory-DB (Kassenbuch, Depots, Depotbestand); Konten und Depots je Fall frisch.
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Vermögen: Endpoint und Abfragen" [
+        test "Geladen werden die Buchungen bis heute, und der Stichtag der Bank kommt am Stand an" {
+            let giro = account "Giro" BankAccount InBudget
+            let depotAccount = account "Depot" SecuritiesAccount OutsideBudget
+            let history = depotOf depotAccount [ isinA, depotAccount, Classified ] []
+            let bookings = [ giro.Id, day 2026 12 1, eur 100m; giro.Id, day 2026 12 22, eur 20m; giro.Id, day 2026 12 23, eur 3m ]
+            let asked = ref []
+            let port : Ledger.QueryHandlers.WealthPort =
+                { LoadAccounts = fun () -> async.Return [ giro; depotAccount ]
+                  LoadBookingsUntil =
+                    fun until ->
+                        asked.Value <- until :: asked.Value
+                        async.Return (bookings |> List.filter (fun (_, day, _) -> day <= until))
+                  LoadDepots = fun () -> async.Return [ history.State.Depot ]
+                  LoadDepotState = fun _ -> async.Return (Some history.State)
+                  LoadDepotSnapshots =
+                    fun id ->
+                        async.Return
+                            [ { Day = DateOnly(2026, 12, 21)
+                                Observation =
+                                  { DepotId = id
+                                    ObservedAt = DateTime(2026, 12, 21, 18, 0, 0, DateTimeKind.Utc)
+                                    StatementTime = Some (HeldAt (DateTime(2026, 12, 18, 20, 0, 0)))
+                                    Total = None
+                                    Positions = [ { position isinA 50m today with PriceTime = None } ] } } ] }
+            let view = Ledger.QueryHandlers.getWealthWith port (DateOnly.FromDateTime today) (month 2026 12) (month 2026 12) |> run
+            let point = List.exactlyOne view.Points
+            Expect.equal asked.Value [ today ] "eine Abfrage bis heute"
+            Expect.equal (standOf giro point) (booked 120m) "mit der Buchung von heute"
+            Expect.equal (standOf depotAccount point) (priced 50m (DateTime(2026, 12, 18, 20, 0, 0))) "Stichtag der Bank"
+        }
+
         test "Der Endpoint liefert Konten aus Buchungen und ein Depot aus seinem Bestand" {
             initialize ()
             let giro = bankAccount ()
