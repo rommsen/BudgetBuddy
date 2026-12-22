@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 11:10 -- Review-Lauf: ledger-k4d2r
+
+**Type:** Review / Review-Lauf
+**Bereich:** ledger-k4d2r (c2c1e649)
+**Agents:** review-backend, review-frontend, review-design, review-tests
+**Funde:** behoben 10 (in drei Themen), verworfen 5 (Kosmetik), Rückfrage 0 (eine Frage in die Prüfliste), Ticket 0, Kann-Sammlung 3 Zeilen
+**Commits:** bccf3d10 (Zahl an Lena zählt keine Buchung außerhalb mit, Bug mit Regressionstest), 0ab3dc2c (Nichts zu kategorisieren als leerer Zustand statt grün erledigt, Styleguide-Beispiele), a011d881 (Testlücken)
+**Verworfen:** Ersatztext bei unbekanntem Konto (am Bildschirm nicht erreichbar), doppelte Abfrage nach Buchung anlegen auf dem Depot (selten, Endzustand stimmt), doppelte Prüfungen und Hilfsfunktion in Tests, Sprung-Test um Ladebefehle ergänzen (nebenan geprüft)
+**Verifikation:** VERIFY: PASS und Sweeps 63/63 einmal auf dem Endstand a011d881, per Fast-Forward auf main
+
+---
+
 ## 2026-12-22 10:42 -- Task verified and completed: ledger-k4d2r - "„Alle im Budget“: Liste und Monatssummen nur aus Konten im Budget"
 
 **Type:** Work / Task completion
