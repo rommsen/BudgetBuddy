@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 16:00 -- Capture / Captured: ledger-t7ghn - "Kassenbuch: Reste von YNAB und Code, den nur Tests rufen, streichen"
+
+**Type:** Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Kassenbuch: Reste von YNAB und Code, den nur Tests rufen, streichen (Bestandsreview ledger 2026-12-22, Gruppe G5)
+
+---
+
 ## 2026-12-22 16:00 -- Capture / Captured: ledger-t0na2 - "Konten in Übersicht und Kontowahl am Handy: Summe passt nicht zur Liste, Hinweise fehlen"
 
 **Type:** Capture
