@@ -185,7 +185,7 @@ let private noFailureInGroup (label: string) (accounts: Accounts) (split: EntryI
     |> List.iter (fun e -> noFailure $"{label}, Gegenbuchung" e.Id)
 
 let private splitsWithout (entryId: EntryId) (lines: TransactionSplit list) =
-    setEntrySplits at entryId lines |> run
+    setEntrySplits (romanAt at) entryId lines |> run
 
 let private counterpartsOf (split: EntryId) : Map<string, EntryId> = (entryOf split).SplitTransferCounterparts
 
@@ -194,13 +194,13 @@ let private counterpartIn (accounts: Accounts) (split: EntryId) (account: Ledger
     liveCounterpartsOf accounts split |> List.filter (fun c -> c.AccountId = account) |> List.exactlyOne
 
 let private deleteWithout (entryId: EntryId) =
-    deleteEntry at entryId |> run
+    deleteEntry (romanAt at) entryId |> run
 
 let private discardWithout (entryId: EntryId) =
-    discardCapturedBooking at loadEntryOrigin entryId |> run
+    discardCapturedBooking (romanAt at) loadEntryOrigin entryId |> run
 
 let private restoreWithout (entryId: EntryId) =
-    restoreDeletedEntry at entryId |> run
+    restoreDeletedEntry (romanAt at) entryId |> run
 
 let private expectRefused (label: string) (expected: string) (result: Result<'a, string>) =
     Expect.equal (result |> Result.map ignore) (Error expected) label
@@ -257,7 +257,7 @@ let private seedStaleCounterpart (accounts: Accounts) : EntryId * EntryId * Entr
     let freshYnab = $"ynab-s2f8v-{Guid.NewGuid()}"
     let key = $"sub-s2f8v-{Guid.NewGuid()}"
     appendAndApply [
-        { EntryId = split; OccurredAt = at; Actor = UserInBb
+        { EntryId = split; OccurredAt = at; Actor = romanInBb
           Body = EntryReplacedInYnab { OldYnabTransactionId = splitYnab; NewYnabTransactionId = replacedYnab; NewImportId = None } }
         { EntryId = fresh; OccurredAt = at; Actor = YnabMirror
           Body =
@@ -307,7 +307,7 @@ let private merged : string * (unit -> LedgerEventBody) * LockTexts =
 let private deletedWhileYnabWasDestination (entryId: EntryId) =
     let entry = entryOf entryId
     appendAndApply [
-        { EntryId = entryId; OccurredAt = at; Actor = UserInBb
+        { EntryId = entryId; OccurredAt = at; Actor = romanInBb
           Body = EntryDeletedInBb { deletedInBbPayloadOf entry None with YnabTransactionId = Some $"ynab-s2f8v-{Guid.NewGuid()}" } } ]
     |> run
 
@@ -315,7 +315,7 @@ let private deletedWhileYnabWasDestination (entryId: EntryId) =
 let private seedCapturedSplit (accounts: Accounts) : EntryId =
     let captured = newEntryId ()
     appendAndApply [
-        { EntryId = captured; OccurredAt = at; Actor = UserInBb
+        { EntryId = captured; OccurredAt = at; Actor = romanInBb
           Body =
             CashExpenseAdded {
                 AccountId = accounts.LedgerA; Date = day; Amount = eur -50m; Payee = Some "Markt"; Memo = None
@@ -461,7 +461,7 @@ let splitTransferWithoutTargetTests =
             let accounts = freshAccounts ()
             let outside = newEntryId ()
             appendAndApply [
-                { EntryId = outside; OccurredAt = at; Actor = UserInBb
+                { EntryId = outside; OccurredAt = at; Actor = romanInBb
                   Body =
                     CashExpenseAdded {
                         AccountId = accounts.LedgerOutsideBbOwned; Date = day; Amount = eur -50m; Payee = Some "Markt"; Memo = None
@@ -519,7 +519,7 @@ let splitTransferWithoutTargetTests =
             let accounts = freshAccounts ()
             let split = seedCashSplit accounts
             let bar = counterpartIn accounts split accounts.LedgerB
-            setEntrySplitsWithAmount at split [ cat -40m None; tr accounts accounts.LedgerB -15m None; tr accounts accounts.LedgerC -5m None ] -60m
+            setEntrySplitsWithAmount (romanAt at) split [ cat -40m None; tr accounts accounts.LedgerB -15m None; tr accounts accounts.LedgerC -5m None ] -60m
             |> run |> unwrap |> ignore
             Expect.equal (entryOf split).Amount (eur -60m) "neuer Gesamtbetrag"
             Expect.equal (counterpartIn accounts split accounts.LedgerB).Id bar.Id "Bar: dieselbe"
@@ -544,7 +544,7 @@ let splitTransferWithoutTargetTests =
             Expect.equal (lastBody bar.Id) (EntryMemoChangedInBb { OldMemo = Some "Pfand"; NewMemo = Some "Leergut" }) "Zeilen-Memo folgt"
             let dayEvents = eventTypesOf dayAcc.Id
             // Memo der Buchung geändert: nur die Gegenbuchung der Zeile ohne Memo folgt.
-            setEntryMemo at split "Wocheneinkauf" |> run |> unwrap |> ignore
+            setEntryMemo (romanAt at) split "Wocheneinkauf" |> run |> unwrap |> ignore
             Expect.equal
                 (lastBody dayAcc.Id)
                 (EntryMemoChangedInBb { OldMemo = Some "Einkauf"; NewMemo = Some "Wocheneinkauf" })
@@ -569,7 +569,7 @@ let splitTransferWithoutTargetTests =
                         MatchEntryId = None; Match = { Date = day; Amount = eur 7m; Payee = None; CategoryName = None } } } ]
             |> run
             let barBefore = eventTypesOf bar.Id
-            setEntryMemo at split "Ohne Ziel" |> run |> unwrap |> ignore
+            setEntryMemo (romanAt at) split "Ohne Ziel" |> run |> unwrap |> ignore
             Expect.equal (entryOf split).Memo (Some "Ohne Ziel") "das Memo der Buchung ist gesetzt"
             Expect.equal (eventTypesOf bar.Id) barBefore "die gesperrte Gegenbuchung bekommt kein Ereignis"
             Expect.equal
@@ -584,9 +584,9 @@ let splitTransferWithoutTargetTests =
             let accounts = freshAccounts ()
             let single, _ = seedPayment accounts
             let batch, _ = seedPayment accounts
-            setEntryCategory at single None |> run |> unwrap |> ignore
+            setEntryCategory (romanAt at) single None |> run |> unwrap |> ignore
             let (EntryId batchGuid) = batch
-            setEntryCategoryBatch at (BatchPicked [ batchGuid ]) None |> run |> unwrap |> ignore
+            setEntryCategoryBatch (romanAt at) (BatchPicked [ batchGuid ]) None |> run |> unwrap |> ignore
             for entryId, label in [ single, "einzeln"; batch, "Stapel" ] do
                 match lastBody entryId with
                 | EntryRecategorized p -> Expect.isNone p.SplitTransferCounterparts $"{label}: None"
@@ -614,7 +614,7 @@ let splitTransferWithoutTargetTests =
             let accounts = freshAccounts ()
             let captured = newEntryId ()
             appendAndApply [
-                { EntryId = captured; OccurredAt = at; Actor = UserInBb
+                { EntryId = captured; OccurredAt = at; Actor = romanInBb
                   Body =
                     CashExpenseAdded {
                         AccountId = accounts.LedgerA; Date = day; Amount = eur -20m; Payee = Some "Markt"; Memo = None
@@ -665,7 +665,7 @@ let splitTransferWithoutTargetTests =
                 let split, _ = seedPayment accounts
                 splitsWithout split [ cat -30m (Some "Obst"); tr accounts accounts.LedgerB -7m None; tr accounts accounts.LedgerC -13m None ]
                 |> unwrap |> ignore
-                setReviewMark at split Reviewed |> run |> unwrap |> ignore
+                setReviewMark (romanAt at) split Reviewed |> run |> unwrap |> ignore
                 let group () =
                     split :: (liveCounterpartsOf accounts split |> List.map (fun c -> c.Id))
                     |> List.map (fun id -> entryOf id, linksForEntry id |> run)
@@ -778,16 +778,16 @@ let splitTransferWithoutTargetTests =
             let split = seedCashSplit accounts
             let bar = (counterpartIn accounts split accounts.LedgerB).Id
             let before = eventTypesOf split @ eventTypesOf bar
-            expectRefused "Ziel wechseln" splitCounterpartTransferReason (setEntryTransfer at bar accounts.LedgerC |> run)
-            expectRefused "Aufheben" splitCounterpartTransferReason (setEntryCategory at bar (Some catS.CategoryId) |> run)
-            expectRefused "Betrag" amountSplitCounterpartReason (setEntryAmount at bar 9m |> run)
+            expectRefused "Ziel wechseln" splitCounterpartTransferReason (setEntryTransfer (romanAt at) bar accounts.LedgerC |> run)
+            expectRefused "Aufheben" splitCounterpartTransferReason (setEntryCategory (romanAt at) bar (Some catS.CategoryId) |> run)
+            expectRefused "Betrag" amountSplitCounterpartReason (setEntryAmount (romanAt at) bar 9m |> run)
             Expect.equal (eventTypesOf split @ eventTypesOf bar) before "kein Ereignis"
-            setEntryMemo at bar "Kleingeld" |> run |> unwrap |> ignore
+            setEntryMemo (romanAt at) bar "Kleingeld" |> run |> unwrap |> ignore
             Expect.equal (entryOf bar).Memo (Some "Kleingeld") "Memo"
             Expect.equal (entryOf split).Memo (Some "Einkauf") "die Aufteilung behält ihr Memo"
-            setReviewMark at bar Reviewed |> run |> unwrap |> ignore
+            setReviewMark (romanAt at) bar Reviewed |> run |> unwrap |> ignore
             Expect.isFalse (needsReview (entryOf bar)) "Prüfvermerk"
-            setLenaFlag at (Some "purple") bar AssignLena |> run |> unwrap |> ignore
+            setLenaFlag (romanAt at) (Some "purple") bar AssignLena |> run |> unwrap |> ignore
             Expect.equal (entryOf bar).FlagColor (Some "purple") "Flag"
             Expect.equal (balances accounts) (-50m, 7m, 0m) "Salden"
             expectInvariant "an der Gegenbuchung" accounts split
@@ -884,7 +884,7 @@ let splitTransferWithoutTargetTests =
             // In BB erfasst und als Aufteilung gespeichert, dann ist eine Gegenbuchung weg (vom Spiegel gelöscht gesehen).
             let captured = newEntryId ()
             appendAndApply [
-                { EntryId = captured; OccurredAt = at; Actor = UserInBb
+                { EntryId = captured; OccurredAt = at; Actor = romanInBb
                   Body =
                     CashExpenseAdded {
                         AccountId = accounts.LedgerA; Date = day; Amount = eur -20m; Payee = Some "Markt"; Memo = None
@@ -962,7 +962,7 @@ let private planTests =
     let split : Entry =
         let created =
             apply None {
-                EntryId = splitId; OccurredAt = at; Actor = UserInBb
+                EntryId = splitId; OccurredAt = at; Actor = romanInBb
                 Body =
                     CashExpenseAdded {
                         AccountId = LedgerAccountId (Guid.Parse "0195c000-0000-7000-8000-0000000b5f11"); Date = day
@@ -977,7 +977,7 @@ let private planTests =
             TransferEntryId = Some splitId; TransferAccountId = Some ownLedger }
     let line target amount memo = { Target = ToTransfer (target, "x"); Amount = eur amount; Memo = memo }
     let newIds = [ for n in 1..4 -> EntryId (Guid.Parse $"0195c000-0000-7000-8000-0000000b5f{50 + n}") ]
-    let plan counterparts lines = splitCounterpartEvents at split (Some ownLedger) "Giro" counterparts lines targets newIds
+    let plan counterparts lines = splitCounterpartEvents (romanAt at) split (Some ownLedger) "Giro" counterparts lines targets newIds
     let shape (p: SplitCounterpartPlan) = p.Events |> List.map (fun e -> e.EntryId, eventTypeName e.Body)
 
     testList "Planung der Gegenbuchungen einer Aufteilung (ledger-s2f8v)" [
@@ -1022,7 +1022,7 @@ let private planTests =
             Expect.isEmpty (plan [ k1, c1 ] [ line ledgerB -7m None ]).Events "Memo der Buchung schon da"
             Expect.equal
                 (plan [ k1, c1 ] [ line ledgerB -7m (Some "Pfand") ]).Events
-                [ { EntryId = c1.Id; OccurredAt = at; Actor = UserInBb
+                [ { EntryId = c1.Id; OccurredAt = at; Actor = romanInBb
                     Body = EntryMemoChangedInBb { OldMemo = Some "Einkauf"; NewMemo = Some "Pfand" } } ]
                 "Zeilen-Memo"
         }
@@ -1054,14 +1054,14 @@ let private codecTests =
             let id = newEntryId ()
             let created =
                 apply None {
-                    EntryId = id; OccurredAt = at; Actor = UserInBb
+                    EntryId = id; OccurredAt = at; Actor = romanInBb
                     Body =
                         CashExpenseAdded {
                             AccountId = LedgerAccountId (Guid.NewGuid()); Date = day; Amount = eur -2m; Payee = None; Memo = None
                             Category = Some catS; Cleared = Uncleared; Approved = true; ImportId = None } }
             let existing = { created with SplitTransferCounterparts = Map.ofList [ "sub-alt", newEntryId () ] }
             let replaced = Map.ofList [ "bb:neu", newEntryId () ]
-            let on b = apply (Some existing) { EntryId = id; OccurredAt = at; Actor = UserInBb; Body = b }
+            let on b = apply (Some existing) { EntryId = id; OccurredAt = at; Actor = romanInBb; Body = b }
             Expect.equal (on (body (Some replaced))).SplitTransferCounterparts replaced "Some ersetzt"
             Expect.equal (on (body None)).SplitTransferCounterparts existing.SplitTransferCounterparts "None lässt stehen"
         }

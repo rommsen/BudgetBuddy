@@ -219,18 +219,18 @@ let private change (conn: Microsoft.Data.Sqlite.SqliteConnection) (categoryId: G
               NewGoalTarget = None
               OldDate = None
               NewDate = None }
-    let recorded = Budgeting.Persistence.appendOn conn (Budgeting.Events.TargetStream categoryId) [ utcOf at, event ]
+    let recorded = Budgeting.Persistence.appendOn conn (Budgeting.Events.TargetStream categoryId) [ romanAt (utcOf at), event ]
     categoryId, (List.exactlyOne recorded).EventId
 
 /// Ein Ergebnis zu einem Schritt der Änderung aus dem Altbestand.
 let private result (conn: Microsoft.Data.Sqlite.SqliteConnection) (categoryId: Guid, changeId: Guid) (step: int) (outcome: LineOutcome) =
     let event = Budgeting.Events.goalStepEvent { DecisionEventId = changeId; Step = step } outcome
-    Budgeting.Persistence.appendOn conn (Budgeting.Events.TargetStream categoryId) [ DateTime(2026, 7, 1, 10, 0, 0, DateTimeKind.Utc), event ]
+    Budgeting.Persistence.appendOn conn (Budgeting.Events.TargetStream categoryId) [ romanAt (DateTime(2026, 7, 1, 10, 0, 0, DateTimeKind.Utc)), event ]
     |> ignore
 
 /// Ein Ereignis im Target-Stream, `at` wie bei `change` (budgeting-eh8xe).
 let private appendTarget (conn: Microsoft.Data.Sqlite.SqliteConnection) (categoryId: Guid) (at: string) (event: Budgeting.Events.BudgetEvent) =
-    Budgeting.Persistence.appendOn conn (Budgeting.Events.TargetStream categoryId) [ utcOf at, event ] |> ignore
+    Budgeting.Persistence.appendOn conn (Budgeting.Events.TargetStream categoryId) [ romanAt (utcOf at), event ] |> ignore
 
 let private rule : Target = { Goal = eur 50m; Rhythm = Months 1; Kind = Need; Date = None; NeedsWholeAmount = None; Day = None; CreatedIn = None }
 
@@ -473,7 +473,7 @@ let endpointTests =
             Budgeting.Persistence.recordTargetChangeOn
                 (global.Persistence.getConnection ())
                 None
-                (DateTime(2026, 8, 10, 8, 0, 0, DateTimeKind.Utc))
+                (romanAt (DateTime(2026, 8, 10, 8, 0, 0, DateTimeKind.Utc)))
                 category.Id
                 (Budgeting.Events.BudgetEvent.TargetSet { Rule = rule; EffectiveFrom = "2026-08" })
             |> ignore

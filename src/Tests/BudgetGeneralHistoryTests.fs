@@ -323,7 +323,7 @@ let private takeoverTarget (goal: decimal) : Target =
 
 let private appendTarget (k: Guid) (events: (DateTime * Budgeting.Events.BudgetEvent) list) : unit =
     use conn = global.Persistence.getConnection ()
-    Budgeting.Persistence.appendOn conn (Budgeting.Events.TargetStream k) events |> ignore
+    Budgeting.Persistence.appendOn conn (Budgeting.Events.TargetStream k) (events |> List.map (fun (at, event) -> romanAt at, event)) |> ignore
 
 let private generalHistory () : HistoryEntry list =
     match budget.getBudgetHistory () |> run with
@@ -365,8 +365,8 @@ let allStreamsQueryTests =
                 | [ a; b ] -> a, b
                 | other -> failtest $"zwei Zeilen erwartet, kamen {List.length other}"
             let paused = Guid.NewGuid()
-            Budgeting.Persistence.recordPause None (time 8) "2026-09-01" paused "R5 Urlaub" Server.Budgeting.Domain.PauseKind.Paused |> run |> ignore
-            Budgeting.Persistence.recordPause None (time 10) "2026-10-01" paused "R5 Urlaub" Server.Budgeting.Domain.PauseKind.PauseLifted |> run |> ignore
+            Budgeting.Persistence.recordPause None (romanAt (time 8)) "2026-09-01" paused "R5 Urlaub" Server.Budgeting.Domain.PauseKind.Paused |> run |> ignore
+            Budgeting.Persistence.recordPause None (romanAt (time 10)) "2026-10-01" paused "R5 Urlaub" Server.Budgeting.Domain.PauseKind.PauseLifted |> run |> ignore
             let changed = Guid.NewGuid()
             appendTarget changed [ time 9, Budgeting.Events.BudgetEvent.TargetSet { Rule = takeoverTarget 50m; EffectiveFrom = "2026-10" } ]
             let mine = Set.ofList [ earlier.CategoryId; later.CategoryId; paused; changed ]

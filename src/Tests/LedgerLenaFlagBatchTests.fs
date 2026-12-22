@@ -82,10 +82,10 @@ let private unwrap (r: Result<'a, string>) : 'a =
 let private purple = Some "purple"
 
 let private assignBatch (color: string option) (ids: EntryId list) =
-    setLenaFlagBatch at color (BatchPicked (ids |> List.map guidOf)) AssignLena |> Async.RunSynchronously
+    setLenaFlagBatch (romanAt at) color (BatchPicked (ids |> List.map guidOf)) AssignLena |> Async.RunSynchronously
 
 let private withdrawBatch (color: string option) (ids: EntryId list) =
-    setLenaFlagBatch at color (BatchPicked (ids |> List.map guidOf)) WithdrawLena |> Async.RunSynchronously
+    setLenaFlagBatch (romanAt at) color (BatchPicked (ids |> List.map guidOf)) WithdrawLena |> Async.RunSynchronously
 
 [<Tests>]
 let lenaFlagBatchCommandTests =
@@ -171,7 +171,7 @@ let lenaFlagBatchCommandTests =
             let befores = ids |> List.map eventTypesOf
             let outcome = assignBatch purple ids |> unwrap
             let items : FlagBatchChange list = outcome.Changed |> List.map (fun c -> { EntryId = c.EntryId; Previous = c.Previous })
-            let undone = restoreFlagBatch at items |> Async.RunSynchronously |> unwrap
+            let undone = restoreFlagBatch (romanAt at) items |> Async.RunSynchronously |> unwrap
             for entryId, before in List.zip ids befores do
                 Expect.equal
                     (eventTypesOf entryId)
@@ -205,7 +205,7 @@ let lenaFlagBatchCommandTests =
                 Sort = LedgerSort.defaultSort
             }
             let outcome =
-                setLenaFlagBatch at purple (BatchAllExcept (query, [ guidOf c ])) AssignLena
+                setLenaFlagBatch (romanAt at) purple (BatchAllExcept (query, [ guidOf c ])) AssignLena
                 |> Async.RunSynchronously
                 |> unwrap
             Expect.equal (outcome.Changed |> List.map (fun x -> x.EntryId) |> List.sort) ([ a; b ] |> List.map guidOf |> List.sort) "alle Seiten ohne Ausnahme"
@@ -219,7 +219,7 @@ let lenaFlagBatchCommandTests =
             let items : FlagBatchChange list =
                 [ for c in outcome.Changed -> { EntryId = c.EntryId; Previous = c.Previous } ]
 
-            let undone = restoreFlagBatch at items |> Async.RunSynchronously |> unwrap
+            let undone = restoreFlagBatch (romanAt at) items |> Async.RunSynchronously |> unwrap
 
             Expect.equal undone.Changed.Length 2 "beide zurückgestellt"
             Expect.equal (entryOf plain).FlagColor None "kein Flag"
@@ -230,7 +230,7 @@ let lenaFlagBatchCommandTests =
             let account = freshAccount ()
             let a, _ = seedLinked account None None
             let undone =
-                restoreFlagBatch at [ { EntryId = guidOf a; Previous = { Color = None; Name = None } } ]
+                restoreFlagBatch (romanAt at) [ { EntryId = guidOf a; Previous = { Color = None; Name = None } } ]
                 |> Async.RunSynchronously
                 |> unwrap
             Expect.equal undone.UnchangedCount 1 "unverändert"
@@ -264,7 +264,7 @@ let lenaFlagBatchWriteGuardTests =
             let before = eventTypesOf a
             LedgerWriteGuardProbe.commandWaitsForWriteGuard
                 (fun () -> Expect.equal (eventTypesOf a) before "noch kein Ereignis während der Sperre")
-                (setLenaFlagBatch at purple (BatchPicked [ guidOf a ]) AssignLena)
+                (setLenaFlagBatch (romanAt at) purple (BatchPicked [ guidOf a ]) AssignLena)
             |> unwrap
             |> ignore
             Expect.equal (eventTypesOf a |> List.length) (before.Length + 1) "ein neues Ereignis erst nach der Freigabe"

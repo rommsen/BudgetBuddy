@@ -56,7 +56,7 @@ let seedPair
     let setTarget =
         { EntryId = partner
           OccurredAt = at
-          Actor = UserInBb
+          Actor = romanInBb
           Body =
             EntryTransferTargetSetInBb {
                 OldCategory = None
@@ -68,7 +68,7 @@ let seedPair
                 NewPayee = Some (transferPayeeOf targetName)
                 CounterpartEntryId = Some counterpart } }
     let partnerEntry = replay [ creation; setTarget ] |> Option.get
-    let added = transferPairEvents at partnerEntry None (CounterpartAdded (counterpart, targetAccount, Some partnerAccount, partnerName))
+    let added = transferPairEvents (romanAt at) partnerEntry None (CounterpartAdded (counterpart, targetAccount, Some partnerAccount, partnerName))
     Ledger.Persistence.appendAndApply ([ creation; setTarget ] @ added) |> run
     { Partner = partner; Counterpart = counterpart }
 

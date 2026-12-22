@@ -1,7 +1,7 @@
 ---
 id: infrastructure-dt2ta
 title: "Nutzer anlegen und den Urheber durch alle Befehle führen"
-status: doing
+status: done
 type: feature
 context: infrastructure
 created: 2026-12-22
@@ -9,7 +9,7 @@ completed:
 depends_on: []
 blocks: [infrastructure-hndrc]
 tags: [backend, multi-user, events, urheber]
-related_adrs: [0083, 0084, 0066]
+related_adrs: [0083, 0084, 0066, 0121]
 related_research: []
 prior_art: []
 ---
@@ -73,3 +73,41 @@ Entscheidungen Roman, 2026-12-22: Nutzer ohne Login, Rechte und Passwort. Nur zu
 Header, `fromContext`, Ablehnung und Anzeige der Namen baut erst infrastructure-hndrc („Wer bist du?“). Keine sichtbare Änderung, keine Skizze.
 
 Dateien: `Shared/Domain.fs`, neu `Server/Users.fs`, `Server/Program.fs`, `Server/Api.fs`, `Server/Ledger/{Events,Domain,CommandHandlers,Persistence,QueryHandlers}.fs`, `Server/Budgeting/{Events,Persistence,CommandHandlers}.fs`, rund 45 Testdateien, `StructureGuardTests.fs`. README-Deltas: infrastructure, ledger, budgeting.
+
+## Outcome
+
+Nutzer und Urheber stehen, die Oberfläche ist unverändert.
+
+- `src/Server/Users.fs` (neu): `romanUserId`, `lenaUserId`, `Decision = { At; User }`, Tabelle `users` mit wiederholbarer Saat. `Program.fs` legt sie beim Start an. `UserId` steht in `src/Shared/Domain.fs`, kein Remoting-Typ ändert sich.
+- Kassenbuch: `UserInBb of UserId`, Lesen und Schreiben in `Ledger/Events.fs` (`actorToColumns`, `actorFromColumns`). Alle Befehle mit Entscheidung bekommen `Decision`; Bob, Import und Depot behalten Actor und Zeitpunkt.
+- Budget: `toNewEvent` setzt `actor_ref` nur bei `UserInBb`. `EventMigration.fs` ist unberührt.
+- Rand: `byRomanNow` und `byRoman` in `src/Server/Api.fs`, fest Roman bis infrastructure-hndrc.
+- Tests: `src/Tests/DecisionUserTests.fs` (12 neue), Helfer `romanAt`, `lenaAt`, `romanInBb` in `src/Tests/DecisionFixture.fs`, die übrigen Testdateien mechanisch umgestellt. `StructureGuardTests.fs` prüft die Verdrahtung von `byRomanNow` mit zwei Gegenbeweisen.
+- Die neuen Tests entstanden nach dem Typumbau, nicht davor. Gegenprobe in einem Lauf mit vier Mutanten: Saat überschreibt den Namen, ungültige Id gilt als Roman, Verwerfen nur bei Romans Buchung, Budget ohne `actor_ref`. Jeder machte mindestens einen neuen Test rot, danach zurückgesetzt. Nicht per Test belegt ist der Aufruf in `Program.fs`.
+
+Gate: `VERIFY: PASS`, Protokoll `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/infrastructure-dt2ta.gate.log`. Danach keine Datei geändert.
+
+### Entscheidungen und Abweichungen
+
+- `hideMonthStartWith` (Leiste Monatserster) und die Befehle der Kategorien behalten `now`: Sie schreiben nur Zustand, ein Nutzer ginge dort ungenutzt durch. Die Ablehnung ohne Nutzer betrifft sie in infrastructure-hndrc trotzdem am Rand.
+- `ReviewActor.ByUser` trägt keinen Nutzer. Kein Abruf schreibt ihn mehr, `recordImportPush` ordnet ihn Roman zu.
+- `actor_ref` wird im Budget geschrieben, aber noch nirgends gelesen. Alte Entscheidungen des Budgets ohne `actor_ref` und ungültige Ids deutet dort erst der Leser aus infrastructure-hndrc; die Regel dafür ist `Ledger.Events.actorFromColumns`.
+
+### README-Deltas
+
+- infrastructure: Block `README_DELTA`.
+- ledger: `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/infrastructure-dt2ta.delta-ledger.iter-1.json`, dazu die Handänderungen unten.
+- budgeting: `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/infrastructure-dt2ta.delta-budgeting.iter-1.json`.
+
+Alle drei liefen mit Exit 0 durch `check:readme-delta`, „Ganz nachlesen“ ohne Einträge. Vergibt der Conductor eine andere ADR-Nummer als 0121, ist sie in den drei Deltas und den Handänderungen nachzuziehen.
+
+Handänderungen ledger-README:
+
+- ALT: Rule of RuleId | UserInBb | QuickAdd |
+  NEU: Rule of RuleId | UserInBb of UserId | QuickAdd |
+- ALT: Urheber als Roman. Anzeigename "Order-ID-Abgleich" (`Shared.Domain.originLabel
+  NEU: Urheber als ein Nutzer. `UserInBb` (infrastructure-dt2ta, ADR 0121) trägt die Id des Nutzers, der entschieden hat, gespeichert in `actor_ref`; ohne `actor_ref` (alle Ereignisse davor) ist es Roman, eine ungültige Id ist ein Lesefehler. `QuickAdd` bleibt eine eigene Art ohne Nutzer. Anzeigename für jeden Nutzer bis infrastructure-hndrc "Roman in BB". „Rückgängig“ nach dem Erfassen geht bei einer Buchung jedes Nutzers, bei einer von Bob nicht. Anzeigename für `OrderIdMatch` "Order-ID-Abgleich" (`Shared.Domain.originLabel
+
+### Nachtrag ADR 0083
+
+**Nachtrag 2026-12-22 (infrastructure-dt2ta, ADR 0121):** Bei `UserInBb` trägt `actor_ref` die Id des Nutzers, der entschieden hat (Guid im Format `D`), in Kassenbuch und Budget. Abschnitt 2 nannte die Referenz dort leer. Ein Ereignis ohne Referenz stammt aus der Zeit davor und ist von Roman, eine ungültige Referenz ist beim Lesen des Kassenbuchs ein Fehler. Bestehende Zeilen, Schema und die übrigen Actor-Arten bleiben unverändert. Die Nutzer selbst sind Zustand (Tabelle `users`, Abschnitt 8).

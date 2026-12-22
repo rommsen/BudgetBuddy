@@ -92,7 +92,7 @@ let private entryOutsideBudget () : Guid * Guid =
     Ledger.Persistence.appendAndApply [
         { EntryId = entryId
           OccurredAt = DateTime(2026, 12, 21, 9, 0, 0, DateTimeKind.Utc)
-          Actor = Ledger.Events.UserInBb
+          Actor = romanInBb
           Body =
             Ledger.Events.CashExpenseAdded {
                 AccountId = LedgerAccountId accountId; Date = DateTime(2026, 12, 21); Amount = { Amount = -1m; Currency = "EUR" }
@@ -505,7 +505,7 @@ let private rows : Row list = [
         let _, id = entryOutsideBudget ()
         Ledger.Persistence.appendAndApply [
             { EntryId = Ledger.Events.EntryId id; OccurredAt = DateTime(2026, 12, 21, 10, 0, 0, DateTimeKind.Utc)
-              Actor = Ledger.Events.UserInBb
+              Actor = romanInBb
               Body =
                 Ledger.Events.EntryRecategorized {
                     OldCategory = None; NewCategory = None; OldSplits = []; NewSplits = [ categoryLine -0.4m; categoryLine -0.6m ]

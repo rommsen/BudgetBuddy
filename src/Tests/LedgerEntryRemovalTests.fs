@@ -30,7 +30,7 @@ let private at = DateTime(2026, 12, 12, 9, 0, 0, DateTimeKind.Utc)
 let private day = DateTime(2026, 12, 12)
 
 let private ev (entryId: EntryId) (body: LedgerEventBody) : LedgerEvent =
-    { EntryId = entryId; OccurredAt = at; Actor = UserInBb; Body = body }
+    { EntryId = entryId; OccurredAt = at; Actor = romanInBb; Body = body }
 
 let private cash (account: LedgerAccountId) : LedgerEventBody =
     CashExpenseAdded {
@@ -113,7 +113,7 @@ let private seedRemoved (bodies: LedgerEventBody list) : EntryId =
     entryId
 
 let private memoRefusal (entryId: EntryId) : Result<MemoOutcome, string> =
-    setEntryMemo at entryId "Notiz" |> run
+    setEntryMemo (romanAt at) entryId "Notiz" |> run
 
 /// Die Nummern der Historie-Einträge mit `Removes`, wie `getEntryHistory` sie liefert.
 let private removingSequences (entryId: EntryId) : int list =
@@ -232,7 +232,7 @@ let refusalTests =
         testCase "der Betrag nennt den Spiegel-Fall gelöscht" <| fun () ->
             let entryId = seedRemoved [ EntryDeletionObservedInYnab ]
             Expect.equal
-                (setEntryAmount at entryId 5m |> run)
+                (setEntryAmount (romanAt at) entryId 5m |> run)
                 (Error "Gelöscht, der Betrag lässt sich nicht ändern")
                 "Betrag"
 
@@ -252,29 +252,29 @@ let refusalTests =
             // ADR 0093 Punkt 6: die Wartesperre ist der erste Zweig jeder Sperre; die Buchung behält die Wartemarke.
             let entryId = seedRemoved discardedAsDuplicate
             Expect.equal (memoRefusal entryId) (Error possibleDuplicateLockedText) "Wartesperre zuerst"
-            match discardDuplicateEntry at entryId |> run with
+            match discardDuplicateEntry (romanAt at) entryId |> run with
             | Error reason -> Expect.stringContains reason "als doppelt verworfen" "schon verworfen"
             | Ok _ -> failtest "erwartet: Ablehnung, die Buchung ist schon als doppelt verworfen"
 
         // Der Spiegel-Fall in jedem Befehl, der den Grund nennt (Review ledger-k2p9w).
         testCase "Payee setzen und entfernen nennen den Spiegel-Fall gelöscht" <| fun () ->
             let entryId = seedRemoved [ EntryDeletionObservedInYnab ]
-            let setPayee () = setEntryPayee at entryId (Some "Markt") |> run |> Result.map ignore
-            let removePayee () = setEntryPayee at entryId None |> run |> Result.map ignore
+            let setPayee () = setEntryPayee (romanAt at) entryId (Some "Markt") |> run |> Result.map ignore
+            let removePayee () = setEntryPayee (romanAt at) entryId None |> run |> Result.map ignore
             for label, call in [ "setzen", setPayee; "entfernen", removePayee ] do
                 Expect.equal (call ()) (Error "Gelöscht, der Payee lässt sich nicht ändern") label
 
         testCase "Kategorie und Übertrag nennen den Spiegel-Fall gelöscht" <| fun () ->
             let entryId = seedRemoved [ EntryDeletionObservedInYnab ]
-            let category () = setEntryCategory at entryId None |> run |> Result.map ignore
+            let category () = setEntryCategory (romanAt at) entryId None |> run |> Result.map ignore
             let transfer () =
-                setEntryTransfer at entryId (LedgerAccountId (Guid.NewGuid())) |> run |> Result.map ignore
+                setEntryTransfer (romanAt at) entryId (LedgerAccountId (Guid.NewGuid())) |> run |> Result.map ignore
             for label, call in [ "Kategorie", category; "Übertrag", transfer ] do
                 Expect.equal (call ()) (Error "Die Buchung ist gelöscht") label
 
         testCase "der Kategorie-Stapel überspringt den Spiegel-Fall als gelöscht" <| fun () ->
             let (EntryId id) = seedRemoved [ EntryDeletionObservedInYnab ]
-            match setEntryCategoryBatch at (BatchPicked [ id ]) None |> run with
+            match setEntryCategoryBatch (romanAt at) (BatchPicked [ id ]) None |> run with
             | Ok outcome -> Expect.equal outcome.Skipped [ SkipRemoved RemovedDeleted ] "gelöscht"
             | Error reason -> failtest $"Stapel abgelehnt: {reason}"
 
@@ -283,7 +283,7 @@ let refusalTests =
             let line amount =
                 { Target = ToCategory (YnabCategoryId (Guid.NewGuid()), "Lebensmittel"); Amount = eur amount; Memo = None }
             Expect.equal
-                (setEntrySplits at entryId [ line -7m; line -5m ] |> run |> Result.map ignore)
+                (setEntrySplits (romanAt at) entryId [ line -7m; line -5m ] |> run |> Result.map ignore)
                 (Error "Die Buchung ist gelöscht")
                 "Split"
     ]

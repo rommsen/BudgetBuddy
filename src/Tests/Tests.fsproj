@@ -24,6 +24,7 @@
     <Compile Include="TestDatabaseGuardTests.fs" />
     <!-- Gruppennamen für testSequencedGroup (infrastructure-x7p2e), vor jeder Datei, die sie nutzt. -->
     <Compile Include="TestGroups.fs" />
+    <Compile Include="DecisionFixture.fs" />
     <Compile Include="CounterpartTakeoverFixture.fs" />
     <Compile Include="BudgetAxisFixture.fs" />
     <!-- Mechanisierte Durchsetzung der Konvention "DB-Setup nur in testCase-Closures"
@@ -158,6 +159,7 @@
     <Compile Include="LedgerLinkedPairDiscardMemoTests.fs" />
     <Compile Include="LedgerSplitTransferWithoutYnabTests.fs" />
     <Compile Include="LedgerBookingCaptureTests.fs" />
+    <Compile Include="DecisionUserTests.fs" />
     <Compile Include="LedgerEntryDeletionTests.fs" />
     <Compile Include="LedgerYnabMergeTests.fs" />
     <Compile Include="LedgerIngImportTests.fs" />

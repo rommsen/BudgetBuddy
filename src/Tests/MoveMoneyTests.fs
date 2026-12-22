@@ -146,7 +146,7 @@ type private FakeMonth(categories: (Guid * string * int64) list) as this =
                 Budgeting.Persistence.appendOn
                     conn
                     (Budgeting.Events.MonthStream monthId)
-                    [ DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc),
+                    [ romanAt (DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc)),
                       Budgeting.Events.BudgetEvent.AssignmentChangeObservedInYnab
                           { Month = monthId; CategoryId = id; CategoryName = name; PreviousAssigned = 0L; Assigned = assigned } ]
                 |> ignore
@@ -161,7 +161,7 @@ type private FakeMonth(categories: (Guid * string * int64) list) as this =
     member _.AssignInBb (key: string) (categoryId: Guid) (assigned: int64) : unit =
         let old = this.AssignedIn key categoryId
         let line : Budgeting.Persistence.PlannedLine = { CategoryId = categoryId; CategoryName = "K"; OldAssigned = old; NewAssigned = assigned }
-        Budgeting.Persistence.recordDecision None now key MoneyAssigned [ line ] [] |> Async.RunSynchronously |> ignore
+        Budgeting.Persistence.recordDecision None (romanAt now) key MoneyAssigned [ line ] [] |> Async.RunSynchronously |> ignore
     member _.Load (key: string) : Async<YnabResult<YnabMonth>> =
         async {
             this.Reads <- this.Reads + 1
@@ -197,10 +197,10 @@ let private fake () =
     FakeMonth([ a, "Lebensmittel", 100000L; b, "Urlaub", 20000L ]), a, b
 
 let private moveIn (f: FakeMonth) (key: string) (req: MoveRequest) =
-    moveMoneyIn global.Persistence.getConnection f.Destination now key req
+    moveMoneyIn global.Persistence.getConnection f.Destination (romanAt now) key req
 
 let private assignIn (f: FakeMonth) (key: string) (req: AssignRequest) =
-    assignMoneyIn global.Persistence.getConnection f.Destination now key req
+    assignMoneyIn global.Persistence.getConnection f.Destination (romanAt now) key req
 
 let private moveOk (f: FakeMonth) req : ApplyReport =
     match run (moveIn f monthKey req) with
@@ -371,7 +371,7 @@ let private originTests =
 // budgeting-nfrds: die API-Grenze von "Verschieben", ohne Netz.
 let private boundaryTests =
     let moveWith (f: FakeMonth) (monthKeyText: string) req =
-        Server.Api.moveMoneyWith f.Destination (DateOnly.FromDateTime now) now monthKeyText req |> run
+        Server.Api.moveMoneyWith f.Destination (DateOnly.FromDateTime now) (romanAt now) monthKeyText req |> run
 
     let rejected (f: FakeMonth) (ids: Guid list) monthKeyText req : string =
         match moveWith f monthKeyText req with
@@ -402,7 +402,7 @@ let private boundaryTests =
 
         testCase "Ist der Monat nicht offen, kommt der Fehler zurück und nichts wird festgehalten" <| fun () ->
             let _, a, b = fake ()
-            match Server.Api.moveMoneyWith notOpen (DateOnly.FromDateTime now) now "2031-02-01" (request (CategorySide a) (CategorySide b) 30000L) |> run with
+            match Server.Api.moveMoneyWith notOpen (DateOnly.FromDateTime now) (romanAt now) "2031-02-01" (request (CategorySide a) (CategorySide b) 30000L) |> run with
             | Error message -> Expect.equal message "Monat nicht offen" "Grund"
             | Ok _ -> failtest "Fehler erwartet"
             Expect.equal (movementRows [ a; b ]) 0 "keine Bewegung"
@@ -460,7 +460,7 @@ let private boundaryTests =
             let _, a, b = fake ()
             let req = request (CategorySide a) (CategorySide b) 30000L
             let today = DateOnly(2098, 2, 10)
-            let result = Server.Api.moveMoneyWith (Server.Api.destinationFor today) today now "2098-02-01" req |> run
+            let result = Server.Api.moveMoneyWith (Server.Api.destinationFor today) today (romanAt now) "2098-02-01" req |> run
             Expect.equal result (Error Server.Budgeting.QueryHandlers.NoBbMonthText) "ohne Anker und Stand"
 
         testCase "Jeder YNAB-Fehler hat einen deutschen Satz" <| fun () ->
@@ -564,7 +564,7 @@ let private assignFlowTests =
 
         testCase "Monat nicht offen: der Fehler kommt zurück, nichts festgehalten" <| fun () ->
             let _, a, b = fake ()
-            match run (assignMoneyIn global.Persistence.getConnection notOpen now monthKey (assign a 120000L)) with
+            match run (assignMoneyIn global.Persistence.getConnection notOpen (romanAt now) monthKey (assign a 120000L)) with
             | Error (YnabError.MonthNotOpen _) -> ()
             | other -> failtest $"Monat nicht offen erwartet: {other}"
             Expect.equal (movementRows [ a; b ]) 0 "keine Bewegung"
@@ -606,7 +606,7 @@ let private assignFlowTests =
 
 let private assignBoundaryTests =
     let assignWith (f: FakeMonth) (monthKeyText: string) req =
-        Server.Api.assignMoneyWith f.Destination (DateOnly.FromDateTime now) now monthKeyText req |> run
+        Server.Api.assignMoneyWith f.Destination (DateOnly.FromDateTime now) (romanAt now) monthKeyText req |> run
     let rejected (f: FakeMonth) (ids: Guid list) monthKeyText req : string =
         match assignWith f monthKeyText req with
         | Ok report -> failtest $"Ablehnung erwartet: {report}"
@@ -668,7 +668,7 @@ let private assignBoundaryTests =
         testCase "Zuweisen über den Live-Monat liest BBs Monat, ohne Anker und Stand kommt der Satz dazu" <| fun () ->
             let _, a, _ = fake ()
             let today = DateOnly(2098, 2, 10)
-            let result = Server.Api.assignMoneyWith (Server.Api.destinationFor today) today now "2098-02-01" (assign a 120000L) |> run
+            let result = Server.Api.assignMoneyWith (Server.Api.destinationFor today) today (romanAt now) "2098-02-01" (assign a 120000L) |> run
             Expect.equal result (Error Server.Budgeting.QueryHandlers.NoBbMonthText) "ohne Anker und Stand"
     ]
 
@@ -690,7 +690,7 @@ let private recentTests =
                   CategoryName = "K"
                   OldAssigned = 10000L
                   NewAssigned = (if i = 0 && origin = MoneyMoved then 0L else 20000L) })
-        Budgeting.Persistence.recordDecisionOn conn None (DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc).AddHours(float hour.Value)) monthKey origin lines []
+        Budgeting.Persistence.recordDecisionOn conn None (romanAt (DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc).AddHours(float hour.Value))) monthKey origin lines []
         |> ignore
     let query conn =
         match Budgeting.Persistence.queryRecentCategories conn MoneyMoved 10 with
@@ -894,7 +894,7 @@ let private commandTests =
             // Während des Lesens hält ein zweiter Weg dieselbe Id fest, wie es das Netz der Transaktion abfängt.
             f.OnRead <- fun () ->
                 f.OnRead <- ignore
-                Budgeting.Persistence.recordDecision (Some x) now monthKey MoneyAssigned [ line ] [] |> run |> ignore
+                Budgeting.Persistence.recordDecision (Some x) (romanAt now) monthKey MoneyAssigned [ line ] [] |> run |> ignore
             let report = assignIdOk f x (assign a 120000L)
             Expect.equal (report.Lines |> List.map (fun l -> l.CategoryId, l.NewAssigned)) [ a, eur 90000L ] "die festgehaltene Entscheidung"
     ]

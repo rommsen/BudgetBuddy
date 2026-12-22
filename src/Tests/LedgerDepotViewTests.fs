@@ -90,7 +90,7 @@ let private budgetAccounts = Set.ofList [ depotAccount; giro; extra ]
 let private cashEntryAdded (account: LedgerAccountId) (amount: decimal) (date: DateTime) : LedgerEvent =
     { EntryId = newEntryId ()
       OccurredAt = DateTime(2026, 12, 20, 10, 0, 0, DateTimeKind.Utc)
-      Actor = UserInBb
+      Actor = romanInBb
       Body =
         CashExpenseAdded {
             AccountId = account; Date = date; Amount = eur amount; Payee = Some "Bank erfunden"; Memo = None
@@ -375,7 +375,7 @@ let endpointTests =
             observe depot [ position isinA 10m 5432109.87m None ]
             let opened = openAccountFor depotId isinA
             let deleted = book (LedgerAccountId opened) -1234.56m (DateTime(2026, 12, 15))
-            match Ledger.CommandHandlers.deleteEntry (DateTime(2026, 12, 20, 11, 0, 0, DateTimeKind.Utc)) deleted.Id |> run with
+            match Ledger.CommandHandlers.deleteEntry (romanAt (DateTime(2026, 12, 20, 11, 0, 0, DateTimeKind.Utc))) deleted.Id |> run with
             | Ok () -> ()
             | Error message -> failtest message
             let view = viewOf (LedgerAccountId opened)

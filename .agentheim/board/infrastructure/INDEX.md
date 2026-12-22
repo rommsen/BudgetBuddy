@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 7
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 71
+- **Doing:** 0
+- **Done:** 72
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **infrastructure-dt2ta** — "Nutzer anlegen und den Urheber durch alle Befehle führen" (feature) — `doing/infrastructure-dt2ta-nutzer-und-urheber.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **infrastructure-dt2ta** — "Nutzer anlegen und den Urheber durch alle Befehle führen" (feature) — `done/infrastructure-dt2ta-nutzer-und-urheber.md`
 - **infrastructure-wjwqv** — "`IsSome` plus `.Value` und ausgelagerte Guards im Client durch Pattern Matching ersetzen" (chore) — `done/infrastructure-wjwqv-partielle-zugriffe-client.md`
 - **infrastructure-hmg3f** — Partielle Zugriffe im Server durch Pattern Matching ersetzen, wo der Guard nicht am Zugriff steht (chore) — `done/infrastructure-hmg3f-partielle-zugriffe-server.md`
 - **infrastructure-gc8t7** — Rule für partielle Zugriffe, auf die review-backend und review-frontend verweisen, damit Worker sie vermeiden und Reviews sie melden (chore) — `done/infrastructure-gc8t7-review-agents-partielle-zugriffe.md`

@@ -52,7 +52,7 @@ let candidateTests =
             let inWindow = DateTime(2026, 12, 2)
             let discarded = importedOn anchor account inWindow "Verworfen"
             appendOn anchor discarded IngImport (EntryHeldAsPossibleDuplicate held)
-            appendOn anchor discarded UserInBb (EntryDiscardedAsDuplicateInBb { MatchedYnabTransactionId = None; MatchedEntryId = None })
+            appendOn anchor discarded romanInBb (EntryDiscardedAsDuplicateInBb { MatchedYnabTransactionId = None; MatchedEntryId = None })
             let merged = importedOn anchor account inWindow "Zusammengelegt"
             appendOn anchor merged IngImport (EntryLinkedToYnab { YnabTransactionId = $"ynab-{Guid.NewGuid():N}" })
             appendOn anchor merged YnabMirror (
@@ -89,7 +89,7 @@ let candidateTests =
                       TransferAccountId = Some transferAccount; TransferYnabTransactionId = None; Approved = true
                       FlagColor = None; FlagName = None })
             // Die Ersatz-import_id kommt als zweite Verknüpfung dazu, die Gegenbuchung über den Spiegel.
-            appendOn anchor entryId UserInBb (
+            appendOn anchor entryId romanInBb (
                 EntryReplacementSentToYnab { OldYnabTransactionId = "ynab-alt-erfunden"; NewImportId = "BB:ERFUNDEN:r1" })
             appendOn anchor entryId YnabMirror (
                 EntryTransferCounterpartObservedInYnab
@@ -120,7 +120,7 @@ let candidateTests =
                       Memo = None; Category = None; Splits = []; Cleared = Uncleared
                       TransferAccountId = None; TransferYnabTransactionId = None; Approved = true
                       FlagColor = None; FlagName = None })
-            appendOn anchor entryId UserInBb (
+            appendOn anchor entryId romanInBb (
                 EntryReplacedInYnab { OldYnabTransactionId = oldId; NewYnabTransactionId = newId; NewImportId = None })
 
             match Ledger.Persistence.loadDuplicateCandidatesOn anchor account (DateTime(2026, 12, 1)) with

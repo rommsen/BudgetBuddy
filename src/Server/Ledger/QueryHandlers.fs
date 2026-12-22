@@ -43,7 +43,7 @@ module ReadModel =
         | ComdirectImport -> ImportedFromComdirect
         | IngImport -> ImportedFromIng
         | Rule _ -> DecidedByRule
-        | UserInBb -> DecidedInBb
+        | UserInBb _ -> DecidedInBb
         | QuickAdd -> AddedViaQuickAdd
         | Bob -> AddedByBob
         | OrderIdMatch _ -> MatchedByOrderId

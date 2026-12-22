@@ -9,6 +9,7 @@ module Ledger.Domain
 open System
 open Shared.Domain
 open Ledger.Events
+open Server.Users
 open Server.MemoFormatting
 open Server.PayeeFormatting
 
@@ -1371,9 +1372,9 @@ type TransferPairChange =
 /// (`wholeTransferPartner`, beim Wiederherstellen `wholeTransferPartnerEvenIfDeleted`); beim Anlegen gibt es sie noch
 /// nicht. Ändert die Handlung an ihr nichts (gleiches Konto, gleiches Memo) oder fehlt sie, entsteht kein Ereignis.
 /// Actor `UserInBb`. Rein.
-let transferPairEvents (now: DateTime) (side: Entry) (other: Entry option) (change: TransferPairChange) : LedgerEvent list =
+let transferPairEvents (by: Decision) (side: Entry) (other: Entry option) (change: TransferPairChange) : LedgerEvent list =
     let on (entryId: EntryId) (body: LedgerEventBody) =
-        { EntryId = entryId; OccurredAt = now; Actor = UserInBb; Body = body }
+        { EntryId = entryId; OccurredAt = by.At; Actor = UserInBb by.User; Body = body }
     match change, other with
     | CounterpartAdded (counterpartId, account, partnerAccount, partnerAccountName), _ ->
         [ on counterpartId (
@@ -1731,8 +1732,8 @@ let counterpartTakeoverUndo
 /// Die Ereignisse des Rückgängig (ledger-xbgv2, Actor `UserInBb`): `CounterpartTakeoverRevokedInBb` an Import,
 /// Gegenbuchung und Partnerseite, danach am Import `EntryHeldAsPossibleDuplicate` mit der Gegenbuchung als Treffer
 /// (Übertrags-Satz, ohne YNAB-Id). Rein.
-let counterpartTakeoverRevokedEvents (now: DateTime) (importId: EntryId) (counterpart: Entry) (partnerId: EntryId) : LedgerEvent list =
-    let on (entryId: EntryId) (body: LedgerEventBody) = { EntryId = entryId; OccurredAt = now; Actor = UserInBb; Body = body }
+let counterpartTakeoverRevokedEvents (by: Decision) (importId: EntryId) (counterpart: Entry) (partnerId: EntryId) : LedgerEvent list =
+    let on (entryId: EntryId) (body: LedgerEventBody) = { EntryId = entryId; OccurredAt = by.At; Actor = UserInBb by.User; Body = body }
     let revoked = CounterpartTakeoverRevokedInBb { ImportEntryId = importId; CounterpartEntryId = counterpart.Id; PartnerEntryId = partnerId }
     [ on importId revoked
       on counterpart.Id revoked
@@ -1789,7 +1790,7 @@ let splitCounterpartMemo (split: Entry) (line: TransactionSplit) : string option
 /// Befehl geprüft, `Validation.checkTransferTargetInLedger`). `newIds`: frische Ids, mindestens eine je Übertragszeile.
 /// Actor `UserInBb`. Rein.
 let splitCounterpartEvents
-    (now: DateTime)
+    (by: Decision)
     (split: Entry)
     (ownTransferAccount: LedgerAccountId option)
     (ownAccountName: string)
@@ -1828,13 +1829,13 @@ let splitCounterpartEvents
     let toAdd = toAdd |> List.map (fun (_, target, line) -> target, line)
 
     let pairEvents ((target: SplitLineTarget, line: TransactionSplit), (_, cp: Entry)) =
-        let moveEvents = transferPairEvents now split (Some cp) (CounterpartMoved (target.Account, target.AccountName))
+        let moveEvents = transferPairEvents by split (Some cp) (CounterpartMoved (target.Account, target.AccountName))
         let amountEvents =
             if cp.Amount = wanted line then []
             else
-                [ { EntryId = cp.Id; OccurredAt = now; Actor = UserInBb
+                [ { EntryId = cp.Id; OccurredAt = by.At; Actor = UserInBb by.User
                     Body = EntryAmountChangedInBb { OldAmount = cp.Amount; NewAmount = wanted line } } ]
-        let memoEvents = transferPairEvents now split (Some cp) (MemoFollowed (splitCounterpartMemo split line))
+        let memoEvents = transferPairEvents by split (Some cp) (MemoFollowed (splitCounterpartMemo split line))
         moveEvents @ amountEvents @ memoEvents
 
     if List.length newIds < List.length toAdd then
@@ -1843,9 +1844,9 @@ let splitCounterpartEvents
     let addEvents ((target: SplitLineTarget, line: TransactionSplit), counterpartId: EntryId) =
         // Wie beim ganzen Übertrag (`CounterpartAdded`), mit Betrag und Memo der Zeile statt der Buchung.
         let side = { split with Amount = line.Amount; Memo = splitCounterpartMemo split line }
-        transferPairEvents now side None (CounterpartAdded (counterpartId, target.Account, ownTransferAccount, ownAccountName))
+        transferPairEvents by side None (CounterpartAdded (counterpartId, target.Account, ownTransferAccount, ownAccountName))
 
-    let removeEvents (_, cp: Entry) = transferPairEvents now split (Some cp) (CounterpartRemoved TransferCleared)
+    let removeEvents (_, cp: Entry) = transferPairEvents by split (Some cp) (CounterpartRemoved TransferCleared)
 
     let kept = paired |> List.map (fun (_, (key, cp: Entry)) -> key, cp.Id)
     let fresh = added |> List.map (fun (_, id) -> bbSplitCounterpartKey id, id)
@@ -1855,8 +1856,8 @@ let splitCounterpartEvents
 /// Die Ereignisse an den Gegenbuchungen der Übertragszeilen, wenn die aufgeteilte Buchung gelöscht oder verworfen wird
 /// (`CounterpartRemoved`) oder zurückkommt (`CounterpartRestored`, nur an gelöschten) (ledger-s2f8v). `PartnerEntryId`
 /// ist immer die aufgeteilte Buchung, auch wenn Roman an einer Gegenbuchung handelt. Rein.
-let splitGroupEvents (now: DateTime) (split: Entry) (counterparts: Entry list) (change: TransferPairChange) : LedgerEvent list =
-    counterparts |> List.collect (fun cp -> transferPairEvents now split (Some cp) change)
+let splitGroupEvents (by: Decision) (split: Entry) (counterparts: Entry list) (change: TransferPairChange) : LedgerEvent list =
+    counterparts |> List.collect (fun cp -> transferPairEvents by split (Some cp) change)
 
 // ============================================
 // Bankstand (ADR 0114)
@@ -2136,7 +2137,8 @@ let recordImportPush
                     Splits = splits
                     PayeeOverride = step.PayeeOverride
                 }
-            | ByUser -> recategorizedBody UserInBb
+            // `ByUser` trägt keinen Nutzer. Kein Abruf schreibt ihn mehr, er kommt nur aus alten Review-Spuren von Roman.
+            | ByUser -> recategorizedBody (UserInBb romanUserId)
             | ByOrderIdMatch orderId -> recategorizedBody (OrderIdMatch orderId)
 
         let event = { EntryId = input.EntryId; OccurredAt = step.At; Actor = actor; Body = body }

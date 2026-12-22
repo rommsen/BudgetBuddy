@@ -13,6 +13,7 @@ open Dapper
 open Shared.Budgeting
 open Server.Budgeting.Domain
 open Budgeting.Events
+open Server.Users
 
 module Core = global.Persistence
 
@@ -1312,7 +1313,7 @@ let private appendCommandOn
     (conn: SqliteConnection)
     (commandId: Guid option)
     (stream: BudgetStream)
-    (events: (DateTime * BudgetEvent) list)
+    (events: (Decision * BudgetEvent) list)
     : Recorded<EventStore.RecordedEvent list> =
     if conn.State <> Data.ConnectionState.Open then
         conn.Open()
@@ -1323,7 +1324,7 @@ let private appendCommandOn
           Streams =
             [ { Aggregate = aggregate
                 Id = id
-                Events = events |> List.map (fun (at, event) -> toNewEvent at event) } ] }
+                Events = events |> List.map (fun (by, event) -> toNewEvent by event) } ] }
     use tx = conn.BeginTransaction()
     match EventStore.appendOn conn tx request EventStore.noReadModels with
     | EventStore.Appended recorded ->
@@ -1336,7 +1337,7 @@ let private appendCommandOn
 
 /// Hängt Ereignisse ohne Befehls-Id an, etwa die Ergebnis-Ereignisse einer Rückschreibung (ADR 0084
 /// Punkt 8). Liefert die gespeicherten Ereignisse samt `event_id`.
-let internal appendOn (conn: SqliteConnection) (stream: BudgetStream) (events: (DateTime * BudgetEvent) list) : EventStore.RecordedEvent list =
+let internal appendOn (conn: SqliteConnection) (stream: BudgetStream) (events: (Decision * BudgetEvent) list) : EventStore.RecordedEvent list =
     match appendCommandOn conn None stream events with
     | Recorded recorded -> recorded
     | CommandAlreadyProcessed _ -> failwith "Ein Anhängen ohne Befehls-Id kann nicht schon festgehalten sein"
@@ -1391,7 +1392,7 @@ let internal decisionEvent
 let internal recordDecisionOn
     (conn: SqliteConnection)
     (commandId: Guid option)
-    (at: DateTime)
+    (by: Decision)
     (monthKey: string)
     (origin: MovementOrigin)
     (lines: PlannedLine list)
@@ -1399,7 +1400,7 @@ let internal recordDecisionOn
     : Recorded<RecordedDecision> =
     let monthId, stream = monthStreamOrFail monthKey
     let event = decisionEvent monthId origin lines skippedPaused
-    match appendCommandOn conn commandId stream [ at, event ] with
+    match appendCommandOn conn commandId stream [ by, event ] with
     | Recorded (recorded :: _) ->
         Recorded
             { ApplicationId = recorded.EventId
@@ -1408,7 +1409,7 @@ let internal recordDecisionOn
                     { EventId = recorded.EventId
                       StreamId = recorded.StreamId
                       StreamVersion = recorded.StreamVersion
-                      OccurredAt = at
+                      OccurredAt = by.At
                       Event = event } }
     | Recorded [] -> failwith "Ein Entscheidungsereignis erwartet, keins gespeichert"
     | CommandAlreadyProcessed (id, firstPosition) -> CommandAlreadyProcessed (id, firstPosition)
@@ -1417,7 +1418,7 @@ let internal recordDecisionOn
 let recordDecisionWith
     (connect: unit -> SqliteConnection)
     (commandId: Guid option)
-    (at: DateTime)
+    (by: Decision)
     (monthKey: string)
     (origin: MovementOrigin)
     (lines: PlannedLine list)
@@ -1425,19 +1426,19 @@ let recordDecisionWith
     : Async<Recorded<RecordedDecision>> =
     async {
         use conn = connect ()
-        return recordDecisionOn conn commandId at monthKey origin lines skippedPaused
+        return recordDecisionOn conn commandId by monthKey origin lines skippedPaused
     }
 
 /// `recordDecisionOn` auf der Datenbank der Anwendung.
 let recordDecision
     (commandId: Guid option)
-    (at: DateTime)
+    (by: Decision)
     (monthKey: string)
     (origin: MovementOrigin)
     (lines: PlannedLine list)
     (skippedPaused: SkippedPausedLine list)
     : Async<Recorded<RecordedDecision>> =
-    recordDecisionWith Core.getConnection commandId at monthKey origin lines skippedPaused
+    recordDecisionWith Core.getConnection commandId by monthKey origin lines skippedPaused
 
 /// Die Ereignisse des Monats-Streams zu "YYYY-MM-01" in Stream-Reihenfolge, je mit `event_id`, für die
 /// Faltung (budgeting-dgrp7). Ein nicht lesbares Ereignis wird gemeldet.
@@ -1502,7 +1503,7 @@ let internal queryMonthsWithEventsAfter (conn: SqliteConnection) (month: string)
 let internal recordPauseOn
     (conn: SqliteConnection)
     (commandId: Guid option)
-    (at: DateTime)
+    (by: Decision)
     (monthKey: string)
     (categoryId: Guid)
     (categoryName: string)
@@ -1514,7 +1515,7 @@ let internal recordPauseOn
         match kind with
         | PauseKind.Paused -> BudgetEvent.TargetPaused pause
         | PauseKind.PauseLifted -> BudgetEvent.TargetPauseLifted pause
-    match appendCommandOn conn commandId stream [ at, event ] with
+    match appendCommandOn conn commandId stream [ by, event ] with
     | Recorded recorded -> Recorded (List.exactlyOne recorded).EventId
     | CommandAlreadyProcessed (id, firstPosition) -> CommandAlreadyProcessed (id, firstPosition)
 
@@ -1522,7 +1523,7 @@ let internal recordPauseOn
 let recordPauseWith
     (connect: unit -> SqliteConnection)
     (commandId: Guid option)
-    (at: DateTime)
+    (by: Decision)
     (monthKey: string)
     (categoryId: Guid)
     (categoryName: string)
@@ -1530,30 +1531,30 @@ let recordPauseWith
     : Async<Recorded<Guid>> =
     async {
         use conn = connect ()
-        return recordPauseOn conn commandId at monthKey categoryId categoryName kind
+        return recordPauseOn conn commandId by monthKey categoryId categoryName kind
     }
 
 /// `recordPauseOn` auf der Datenbank der Anwendung.
 let recordPause
     (commandId: Guid option)
-    (at: DateTime)
+    (by: Decision)
     (monthKey: string)
     (categoryId: Guid)
     (categoryName: string)
     (kind: PauseKind)
     : Async<Recorded<Guid>> =
-    recordPauseWith Core.getConnection commandId at monthKey categoryId categoryName kind
+    recordPauseWith Core.getConnection commandId by monthKey categoryId categoryName kind
 
 /// Hält eine Target-Änderung in BB (`TargetSet` oder `TargetRemoved`) im Target-Stream der Kategorie fest
 /// (budgeting-eh8xe). Das Ereignis trägt die Befehls-Id; ist sie schon festgehalten, entsteht nichts.
 let internal recordTargetChangeOn
     (conn: SqliteConnection)
     (commandId: Guid option)
-    (at: DateTime)
+    (by: Decision)
     (categoryId: Guid)
     (event: BudgetEvent)
     : Recorded<Guid> =
-    match appendCommandOn conn commandId (TargetStream categoryId) [ at, event ] with
+    match appendCommandOn conn commandId (TargetStream categoryId) [ by, event ] with
     | Recorded recorded -> Recorded (List.exactlyOne recorded).EventId
     | CommandAlreadyProcessed (id, firstPosition) -> CommandAlreadyProcessed (id, firstPosition)
 
@@ -1579,7 +1580,7 @@ let internal appendAnchorOn (conn: SqliteConnection) (anchor: BudgetAnchor) : un
     match monthIdOf anchor.Month, monthIdOf anchor.Derivation.ChainEnd with
     | Error message, _
     | _, Error message -> invalidArg "anchor" message
-    | Ok monthId, Ok _ -> appendOn conn (AnchorStream monthId) [ anchor.ReadAt, BudgetEvent.BudgetAnchoredFromYnab anchor ] |> ignore
+    | Ok monthId, Ok _ -> appendOn conn (AnchorStream monthId) [ { At = anchor.ReadAt; User = romanUserId }, BudgetEvent.BudgetAnchoredFromYnab anchor ] |> ignore
 
 let private anchorsOf (events: RecordedBudgetEvent list) : (RecordedBudgetEvent * BudgetAnchor) list =
     events

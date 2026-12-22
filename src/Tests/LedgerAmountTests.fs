@@ -151,7 +151,7 @@ let private unwrap (r: Result<'a, string>) : 'a =
     | Error e -> failtest $"Befehl sollte gelingen, war: {e}"
 
 let private setAmount (entryId: EntryId) (amount: decimal) =
-    setEntryAmount at entryId amount |> Async.RunSynchronously
+    setEntryAmount (romanAt at) entryId amount |> Async.RunSynchronously
 
 // ============================================
 // Überträge (ledger-t4rk8)
@@ -326,9 +326,9 @@ let eventTests =
             let entryId = newEntryId ()
             let entry =
                 [ eventOn entryId YnabMirror (EntryObservedInYnab (observedPayload (LedgerAccountId (Guid.NewGuid()))))
-                  eventOn entryId UserInBb changedBody
-                  eventOn entryId UserInBb failedBody
-                  eventOn entryId UserInBb (EntryAmountWriteBackFailed { Reason = "zwei"; BaselineAmount = eur -14.50m }) ]
+                  eventOn entryId romanInBb changedBody
+                  eventOn entryId romanInBb failedBody
+                  eventOn entryId romanInBb (EntryAmountWriteBackFailed { Reason = "zwei"; BaselineAmount = eur -14.50m }) ]
                 |> replay
                 |> Option.get
             Expect.equal entry.Amount (eur -14.50m) "neuer Betrag"
@@ -363,7 +363,7 @@ let commandTests =
             Expect.equal outcome.CurrentAmount (eur -14.50m) "neuer Betrag"
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab"; "EntryAmountChangedInBb" ] "ein Ereignis"
             match lastEvent entryId with
-            | { Actor = UserInBb; Body = EntryAmountChangedInBb p } ->
+            | { Actor = UserInBb _; Body = EntryAmountChangedInBb p } ->
                 Expect.equal (p.OldAmount, p.NewAmount) (eur -12.00m, eur -14.50m) "Alt und Neu"
             | other -> failtest $"erwartet EntryAmountChangedInBb von UserInBb, war {other}"
             Expect.equal (entryOf entryId).Amount (eur -14.50m) "Zustand"
@@ -499,7 +499,7 @@ let writeGuardTests =
             let before = eventTypesOf entryId
             LedgerWriteGuardProbe.commandWaitsForWriteGuard
                 (fun () -> Expect.equal (eventTypesOf entryId) before "noch kein Ereignis während der Sperre")
-                (setEntryAmount at entryId -14.50m)
+                (setEntryAmount (romanAt at) entryId -14.50m)
             |> unwrap
             |> ignore
             Expect.equal (eventTypesOf entryId) (before @ [ "EntryAmountChangedInBb" ]) "das Ereignis nach der Freigabe"
@@ -519,7 +519,7 @@ let splitCommandTests =
             body ())
 
     let setWithAmount (entryId: EntryId) (lines: TransactionSplit list) (amount: decimal) =
-        setEntrySplitsWithAmount at entryId lines amount |> Async.RunSynchronously
+        setEntrySplitsWithAmount (romanAt at) entryId lines amount |> Async.RunSynchronously
 
     // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
     // (`TestGroups.InMemoryDb`).
@@ -585,8 +585,8 @@ let transferCommandTests =
             Expect.equal outcome.CurrentAmount (eur -20.00m) "geändert"
             let (EntryId bGuid) = pair.B
             Expect.equal outcome.CounterpartEntryId (Some bGuid) "die Antwort nennt die mitgezogene Gegenbuchung"
-            Expect.equal (lastAmountEvent pair.A) (UserInBb, eur -12.00m, eur -20.00m) "A: Alt und Neu"
-            Expect.equal (lastAmountEvent pair.B) (UserInBb, eur 12.00m, eur 20.00m) "B: Alt und Neu, Actor UserInBb"
+            Expect.equal (lastAmountEvent pair.A) (romanInBb, eur -12.00m, eur -20.00m) "A: Alt und Neu"
+            Expect.equal (lastAmountEvent pair.B) (romanInBb, eur 12.00m, eur 20.00m) "B: Alt und Neu, Actor UserInBb"
             Expect.equal ((entryOf pair.A).Amount, (entryOf pair.B).Amount) (eur -20.00m, eur 20.00m) "Zustand beider Seiten"
             Expect.equal (balanceOf pair.AAccount, balanceOf pair.BAccount) (eur -20.00m, eur 20.00m) "Kontostände beider Konten"
             for entryId in [ pair.A; pair.B ] do
@@ -606,12 +606,12 @@ let transferCommandTests =
             Expect.equal outcome.AmountChange AmountChanged "geändert"
             Expect.equal ((entryOf pair.A).Amount, (entryOf pair.B).Amount) (eur -12.00m, eur 12.00m) "beide zurück"
             Expect.equal ((amountEventsOf pair.A).Length, (amountEventsOf pair.B).Length) (2, 2) "je zwei Änderungen"
-            Expect.equal (lastAmountEvent pair.B) (UserInBb, eur 20.00m, eur 12.00m) "B zurück"
+            Expect.equal (lastAmountEvent pair.B) (romanInBb, eur 20.00m, eur 12.00m) "B zurück"
 
         testCase "Gegenbuchung schon auf dem Ziel: kein Ereignis an B" <| fun () ->
             let pair = seedTransferPair ()
             appendAndApply [
-                eventOn pair.B UserInBb (EntryAmountChangedInBb { OldAmount = eur 12.00m; NewAmount = eur 20.00m })
+                eventOn pair.B romanInBb (EntryAmountChangedInBb { OldAmount = eur 12.00m; NewAmount = eur 20.00m })
             ]
             |> Async.RunSynchronously
             let before = eventTypesOf pair.B

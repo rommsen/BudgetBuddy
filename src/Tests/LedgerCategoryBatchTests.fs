@@ -102,7 +102,7 @@ let private unwrap (r: Result<'a, string>) : 'a =
     | Error e -> failtest $"Befehl sollte gelingen, war: {e}"
 
 let private runBatch (selection: ReviewMarkBatchSelection) (target: CategoryRef option) =
-    setEntryCategoryBatch at selection (target |> Option.map idOf) |> Async.RunSynchronously
+    setEntryCategoryBatch (romanAt at) selection (target |> Option.map idOf) |> Async.RunSynchronously
 
 let private pageQueryOn (account: LedgerAccountId) : LedgerEntryPageQuery =
     let (LedgerAccountId id) = account
@@ -183,7 +183,7 @@ let categoryBatchCommandTests =
             // Review ledger-p4n7c: ein Übertrag in der Auswahl bleibt auch ohne Ziel übersprungen, ohne Ereignis.
             let transfer, _ = seedLinked account None []
             appendAndApply [
-                eventOn transfer UserInBb (
+                eventOn transfer romanInBb (
                     EntryTransferTargetSetInBb {
                         OldCategory = None
                         OldPayee = Some "Rewe"
@@ -201,7 +201,7 @@ let categoryBatchCommandTests =
             let ids = [ unlinked; linked ]
             let befores = ids |> List.map eventTypesOf
             let outcome =
-                setEntryCategoryBatch at (BatchPicked ((ids @ [ transfer ]) |> List.map guidOf)) (Some (idOf catA))
+                setEntryCategoryBatch (romanAt at) (BatchPicked ((ids @ [ transfer ]) |> List.map guidOf)) (Some (idOf catA))
                 |> Async.RunSynchronously
                 |> unwrap
             Expect.equal outcome.Skipped [ SkipTransfer ] "der Übertrag ist übersprungen"
@@ -214,7 +214,7 @@ let categoryBatchCommandTests =
         testCase "unbekannte Ziel-Kategorie lehnt den ganzen Befehl ab, ohne Ereignis" <| fun () ->
             let account = freshAccount ()
             let a, _ = seedLinked account (Some catA) []
-            let result = setEntryCategoryBatch at (BatchPicked [ guidOf a ]) (Some (YnabCategoryId (Guid.NewGuid()))) |> Async.RunSynchronously
+            let result = setEntryCategoryBatch (romanAt at) (BatchPicked [ guidOf a ]) (Some (YnabCategoryId (Guid.NewGuid()))) |> Async.RunSynchronously
             Expect.isTrue (Result.isError result) "abgelehnt"
             Expect.equal (eventTypesOf a) [ "EntryObservedInYnab" ] "kein Ereignis"
 
@@ -258,7 +258,7 @@ let categoryBatchWriteGuardTests =
             let a, _ = seedLinked account (Some catA) []
             LedgerWriteGuardProbe.commandWaitsForWriteGuard
                 (fun () -> Expect.equal (eventTypesOf a) [ "EntryObservedInYnab" ] "noch kein Ereignis während der Sperre")
-                (setEntryCategoryBatch at (BatchPicked [ guidOf a ]) (Some (idOf catB)))
+                (setEntryCategoryBatch (romanAt at) (BatchPicked [ guidOf a ]) (Some (idOf catB)))
             |> ignore
             Expect.equal (eventTypesOf a) [ "EntryObservedInYnab"; "EntryRecategorized" ] "Ereignis erst nach der Freigabe"
     ]

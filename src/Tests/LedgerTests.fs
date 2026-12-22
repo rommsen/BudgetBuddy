@@ -353,7 +353,7 @@ let ledgerDomainTests =
         testCase "Recategorized uebernimmt neue Kategorie, Splits und Payee" <| fun () ->
             let entryId = newEntryId ()
             let before = apply None (observedEvent entryId (observedPayload "ynab-14" None))
-            let after = apply (Some before) (eventOn entryId UserInBb recategorized)
+            let after = apply (Some before) (eventOn entryId romanInBb recategorized)
 
             Expect.equal after.Category (Some categoryHaushalt) "neue Kategorie uebernommen"
             Expect.isEmpty after.Splits "keine Splits nach dieser Umkategorisierung"
@@ -374,7 +374,7 @@ let ledgerDomainTests =
                     SplitTransferCounterparts = None
                 }
             Expect.throws
-                (fun () -> apply (Some before) (eventOn entryId UserInBb wrongSum) |> ignore)
+                (fun () -> apply (Some before) (eventOn entryId romanInBb wrongSum) |> ignore)
                 "mkSplits: die Summe der neuen Splits muss dem Buchungsbetrag entsprechen"
 
         // ledger-p507t: gespeicherte Ereignisse dürfen höchstens 1 Cent abweichen (der Fall mit 1 Cent steht in
@@ -396,7 +396,7 @@ let ledgerDomainTests =
                         SplitTransferCounterparts = None
                     }
                 Expect.throws
-                    (fun () -> apply (Some before) (eventOn entryId UserInBb twoCentsOff) |> ignore)
+                    (fun () -> apply (Some before) (eventOn entryId romanInBb twoCentsOff) |> ignore)
                     $"zweite Zeile {second}: 2 Cent neben dem Betrag"
 
         testCase "Recategorized: eine einzelne Split-Zeile wird abgelehnt (mkSplits: mindestens zwei Zeilen)" <| fun () ->
@@ -418,7 +418,7 @@ let ledgerDomainTests =
                     SplitTransferCounterparts = None
                 }
             Expect.throws
-                (fun () -> apply (Some before) (eventOn entryId UserInBb oneLine) |> ignore)
+                (fun () -> apply (Some before) (eventOn entryId romanInBb oneLine) |> ignore)
                 "mkSplits: ein Split von nur einer Zeile ist keiner"
 
         testCase "EntryLinkedToYnab setzt nur LinkedToYnab, verlangt aber eine bestehende" <| fun () ->
@@ -610,9 +610,9 @@ let ledgerDomainTests =
             for firstBody in creationBodies () do
                 for secondBody in creationBodies () do
                     let entryId = newEntryId ()
-                    let first = apply None (eventOn entryId UserInBb firstBody)
+                    let first = apply None (eventOn entryId romanInBb firstBody)
                     Expect.throws
-                        (fun () -> apply (Some first) (eventOn entryId UserInBb secondBody) |> ignore)
+                        (fun () -> apply (Some first) (eventOn entryId romanInBb secondBody) |> ignore)
                         $"ein zweites Entstehungs-Ereignis ({eventTypeName firstBody} gefolgt von {eventTypeName secondBody}) darf nicht durchgehen"
 
         testCase "replay faltet eine ganze Historie" <| fun () ->
@@ -871,7 +871,7 @@ let ledgerDomainTests =
         testCase "Actor ueberlebt die Persistenzform" <| fun () ->
             let ruleId = RuleId (Guid.NewGuid())
             let actors =
-                [ YnabMirror; ComdirectImport; IngImport; Rule ruleId; UserInBb; QuickAdd; OrderIdMatch "order-42" ]
+                [ YnabMirror; ComdirectImport; IngImport; Rule ruleId; romanInBb; QuickAdd; OrderIdMatch "order-42" ]
             for actor in actors do
                 let kind, rule = actorToColumns actor
                 match actorFromColumns kind rule with
@@ -1110,7 +1110,7 @@ let recordImportPushTests =
                 "Entstehung, dann Regel, dann Korrektur, in dieser Reihenfolge"
             Expect.equal
                 (events |> List.map (fun e -> e.Actor))
-                [ ComdirectImport; Rule ruleId; UserInBb ]
+                [ ComdirectImport; Rule ruleId; romanInBb ]
                 "Herkunft je Ereignis"
             Expect.equal
                 (events |> List.map (fun e -> e.OccurredAt))
@@ -1525,7 +1525,7 @@ let ledgerPersistenceTests =
             appendAndApply [
                 // Entstehung 1: YNAB-Beobachtung, danach in BB umkategorisiert.
                 observedEvent observedId (observedPayload $"ynab-{entryIdText observedId}" None)
-                eventOn observedId UserInBb recategorized
+                eventOn observedId romanInBb recategorized
 
                 // Entstehung 2: Comdirect-Import (kategorielos), per Regel kategorisiert,
                 // dann per Push-Antwort mit YNAB verknuepft (ADR 0021).
@@ -2076,7 +2076,7 @@ let ledgerImportPushCommandTests =
                 "Import, Regel, Korrektur in dieser Reihenfolge, kein Push"
             Expect.equal
                 (recorded |> List.map (fun r -> r.Event.Actor))
-                [ ComdirectImport; Rule ruleId; UserInBb ]
+                [ ComdirectImport; Rule ruleId; romanInBb ]
                 "Herkunft je Ereignis"
 
         testCase "ein zweiter Versuch für dieselbe ImportId erzeugt keine zweite Buchung und kein Ereignis" <| fun () ->

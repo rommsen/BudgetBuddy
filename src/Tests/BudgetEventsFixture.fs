@@ -29,7 +29,7 @@ let recordGroups (movements: Movement list) : Movement list =
                       CategoryName = m.CategoryName
                       OldAssigned = m.OldAssigned
                       NewAssigned = m.NewAssigned })
-            let recorded = recordDecision None first.OccurredAt first.Month first.Origin lines [] |> Async.RunSynchronously |> recordedOrFail |> _.Movements
+            let recorded = recordDecision None (romanAt first.OccurredAt) first.Month first.Origin lines [] |> Async.RunSynchronously |> recordedOrFail |> _.Movements
             List.zip group recorded)
         |> Map.ofList
     movements |> List.map (fun m -> Map.find m stored)
@@ -52,7 +52,7 @@ let recordResult (m: Movement) (at: System.DateTime) (outcome: LineOutcome) : un
         | Error message -> failwith message
     let reference = { DecisionEventId = m.ApplicationId; CategoryId = m.CategoryId }
     use conn = global.Persistence.getConnection ()
-    appendOn conn (MonthStream monthId) [ at, writeBackEvent reference (writeBackOf outcome) ] |> ignore
+    appendOn conn (MonthStream monthId) [ romanAt at, writeBackEvent reference (writeBackOf outcome) ] |> ignore
 
 /// Eine eigene In-Memory-Datenbank mit `events`, `budget_category_layout` und dem YNAB-Stand, getrennt von der gemeinsamen Testdatenbank: für Fälle, die
 /// ein nicht lesbares Budget-Ereignis brauchen (es träfe sonst jeden Leser über den ganzen Kontext). Die
@@ -157,7 +157,7 @@ let recordLegacyGoalChangeOn
     (at: System.DateTime)
     (change: YnabGoalChange)
     : System.Guid =
-    (appendOn conn (TargetStream categoryId) [ at, BudgetEvent.YnabGoalChangedFromBb change ] |> List.exactlyOne).EventId
+    (appendOn conn (TargetStream categoryId) [ romanAt at, BudgetEvent.YnabGoalChangedFromBb change ] |> List.exactlyOne).EventId
 
 /// Hängt ein Schritt-Ergebnis des Altbestands an den Target-Stream.
 let recordLegacyStepOn
@@ -168,4 +168,4 @@ let recordLegacyStepOn
     (at: System.DateTime)
     (outcome: LineOutcome)
     : unit =
-    appendOn conn (TargetStream categoryId) [ at, goalStepEvent { DecisionEventId = changeId; Step = step } outcome ] |> ignore
+    appendOn conn (TargetStream categoryId) [ romanAt at, goalStepEvent { DecisionEventId = changeId; Step = step } outcome ] |> ignore

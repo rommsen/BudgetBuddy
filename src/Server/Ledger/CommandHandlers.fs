@@ -8,6 +8,7 @@ module Ledger.CommandHandlers
 open System
 open Shared.Domain
 open Ledger.Events
+open Server.Users
 open Ledger.Domain
 
 /// Das Kern-Persistenz-Modul (Settings, Verbindungen). Alias, weil der einfache Name
@@ -200,7 +201,7 @@ let duplicateDecisionRefusal (entry: Entry option) : string option =
 /// „Ist neu“ (ledger-r7h2w, ADR 0093 Punkt 4): schreibt `EntryConfirmedAsNewInBb` (Actor `UserInBb`), danach ist sie
 /// eine gewöhnliche Buchung. Abgelehnt ohne Ereignis, wenn sie nicht wartet (`duplicateDecisionRefusal`). Unter der
 /// Schreib-Sperre.
-let confirmEntryIsNew (now: DateTime) (entryId: EntryId) : Async<Result<unit, string>> =
+let confirmEntryIsNew (by: Decision) (entryId: EntryId) : Async<Result<unit, string>> =
     WriteGuard.exclusive (
         async {
             let! loaded = Ledger.Persistence.loadEntry entryId
@@ -209,7 +210,7 @@ let confirmEntryIsNew (now: DateTime) (entryId: EntryId) : Async<Result<unit, st
             | None ->
                 do!
                     Ledger.Persistence.appendAndApply [
-                        { EntryId = entryId; OccurredAt = now; Actor = UserInBb; Body = EntryConfirmedAsNewInBb }
+                        { EntryId = entryId; OccurredAt = by.At; Actor = UserInBb by.User; Body = EntryConfirmedAsNewInBb }
                     ]
                 return Ok ()
         }
@@ -225,7 +226,7 @@ let discardedAsDuplicatePayloadOf (held: EntryHeldAsPossibleDuplicatePayload) : 
 /// „Ist doppelt, verwerfen“ (ledger-r7h2w, ADR 0093 Punkt 4): schreibt
 /// `EntryDiscardedAsDuplicateInBb` (Actor `UserInBb`). Kein YNAB-Aufruf, sie war nie in YNAB; danach
 /// zählt sie nirgends. Abgelehnt ohne Ereignis wie „Ist neu“. Unter der Schreib-Sperre.
-let discardDuplicateEntry (now: DateTime) (entryId: EntryId) : Async<Result<unit, string>> =
+let discardDuplicateEntry (by: Decision) (entryId: EntryId) : Async<Result<unit, string>> =
     WriteGuard.exclusive (
         async {
             let! loaded = Ledger.Persistence.loadEntry entryId
@@ -236,8 +237,8 @@ let discardDuplicateEntry (now: DateTime) (entryId: EntryId) : Async<Result<unit
                 do!
                     Ledger.Persistence.appendAndApply [
                         { EntryId = entryId
-                          OccurredAt = now
-                          Actor = UserInBb
+                          OccurredAt = by.At
+                          Actor = UserInBb by.User
                           Body = EntryDiscardedAsDuplicateInBb (discardedAsDuplicatePayloadOf held) }
                     ]
                 return Ok ()
@@ -247,7 +248,7 @@ let discardDuplicateEntry (now: DateTime) (entryId: EntryId) : Async<Result<unit
 /// Rückgängig des Verwerfens (ledger-r7h2w, ADR 0093 Punkt 4): schreibt `EntryDiscardRevokedInBb`
 /// (Actor `UserInBb`), die Buchung wartet wieder. Ohne Zeitgrenze (wie ADR 0091 Punkt 4), kein
 /// YNAB-Aufruf. Nur für eine als doppelt verworfene Buchung. Unter der Schreib-Sperre.
-let restoreDiscardedDuplicate (now: DateTime) (entryId: EntryId) : Async<Result<unit, string>> =
+let restoreDiscardedDuplicate (by: Decision) (entryId: EntryId) : Async<Result<unit, string>> =
     WriteGuard.exclusive (
         async {
             match! Ledger.Persistence.loadEntry entryId with
@@ -256,7 +257,7 @@ let restoreDiscardedDuplicate (now: DateTime) (entryId: EntryId) : Async<Result<
             | Some _ ->
                 do!
                     Ledger.Persistence.appendAndApply [
-                        { EntryId = entryId; OccurredAt = now; Actor = UserInBb; Body = EntryDiscardRevokedInBb }
+                        { EntryId = entryId; OccurredAt = by.At; Actor = UserInBb by.User; Body = EntryDiscardRevokedInBb }
                     ]
                 return Ok ()
         }
@@ -272,7 +273,7 @@ let restoreDiscardedDuplicate (now: DateTime) (entryId: EntryId) : Async<Result<
 /// seit dem Ersetzen an der Buchung und an der Partnerseite nichts geändert wurde (`counterpartTakeoverUndo`); sonst
 /// Ablehnung ohne Ereignis mit `counterpartTakeoverChangedText`. Kein YNAB-Aufruf: ersetzt wird nur ohne YNAB-Ziel. Unter
 /// der Schreib-Sperre.
-let revokeCounterpartTakeover (now: DateTime) (entryId: EntryId) : Async<Result<unit, string>> =
+let revokeCounterpartTakeover (by: Decision) (entryId: EntryId) : Async<Result<unit, string>> =
     WriteGuard.exclusive (
         async {
             match! Ledger.Persistence.loadEntry entryId with
@@ -289,7 +290,7 @@ let revokeCounterpartTakeover (now: DateTime) (entryId: EntryId) : Async<Result<
                     match counterpartTakeoverUndo entryId bodies partnerLast counterpart with
                     | Error reason -> return Error reason
                     | Ok (p, counterpart) ->
-                        do! Ledger.Persistence.appendAndApply (counterpartTakeoverRevokedEvents now entryId counterpart p.PartnerEntryId)
+                        do! Ledger.Persistence.appendAndApply (counterpartTakeoverRevokedEvents by entryId counterpart p.PartnerEntryId)
                         return Ok ()
         }
     )
@@ -549,15 +550,15 @@ let private fromReviewClearedState (c: ReviewClearedState) : ClearedState =
 let private toReviewMarkState (approved: bool, cleared: ClearedState) : ReviewMarkState =
     { IsApproved = approved; ClearedState = toReviewClearedState cleared }
 
-let private reviewMarkEvent (entryId: EntryId) (now: DateTime) (actor: Actor) (body: LedgerEventBody) : LedgerEvent =
-    { EntryId = entryId; OccurredAt = now; Actor = actor; Body = body }
+let private reviewMarkEvent (entryId: EntryId) (by: Decision) (body: LedgerEventBody) : LedgerEvent =
+    { EntryId = entryId; OccurredAt = by.At; Actor = UserInBb by.User; Body = body }
 
 /// Gemeinsamer Ablauf für `setReviewMark` und `restoreReviewMark`: lädt die Buchung, lehnt gelöschte ab, bestimmt den
 /// Zielzustand (`resolveTarget`) und schreibt bei einer Änderung `EntryReviewMarkChangedInBb` (ADR 0050, Punkt 3 bis 5).
 /// Ziel gleich Ist: kein Ereignis, `ReviewMarkUnchanged`. Seit ledger-cmd1j ohne Rückschreibung nach YNAB (ADR 0119).
 /// Läuft unter der Schreib-Sperre (`WriteGuard`, ledger-kfd5m).
 let private changeReviewMark
-    (now: DateTime)
+    (by: Decision)
     (entryId: EntryId)
     (resolveTarget: Entry -> bool * ClearedState)
     : Async<Result<ReviewMarkOutcome, string>> =
@@ -581,7 +582,7 @@ let private changeReviewMark
                 else
                     do!
                         Ledger.Persistence.appendAndApply [
-                            reviewMarkEvent entryId now UserInBb (
+                            reviewMarkEvent entryId by (
                                 EntryReviewMarkChangedInBb {
                                     OldApproved = oldApproved
                                     NewApproved = newApproved
@@ -600,18 +601,18 @@ let private changeReviewMark
     )
 
 /// "Geprüft" / "Ungeprüft" (ADR 0050).
-let setReviewMark (now: DateTime) (entryId: EntryId) (target: ReviewMarkTarget) : Async<Result<ReviewMarkOutcome, string>> =
-    changeReviewMark now entryId (reviewMarkTarget target)
+let setReviewMark (by: Decision) (entryId: EntryId) (target: ReviewMarkTarget) : Async<Result<ReviewMarkOutcome, string>> =
+    changeReviewMark by entryId (reviewMarkTarget target)
 
 /// "Rückgängig": stellt `approved` und `cleared` des Vorzustands her. Fasst `Reconciled`
 /// nie an (ADR 0050, Punkt 2 und 10).
 let restoreReviewMark
-    (now: DateTime)
+    (by: Decision)
     (entryId: EntryId)
     (previous: ReviewMarkState)
     : Async<Result<ReviewMarkOutcome, string>> =
     let previousState = previous.IsApproved, fromReviewClearedState previous.ClearedState
-    changeReviewMark now entryId (reviewMarkRestoreTarget previousState)
+    changeReviewMark by entryId (reviewMarkRestoreTarget previousState)
 
 // ============================================
 // Prüfvermerk für eine ganze Auswahl (ledger-nhwrt)
@@ -644,7 +645,7 @@ let resolveReviewMarkBatchSelection (selection: ReviewMarkBatchSelection) : Asyn
 /// Seit ledger-cmd1j ohne Rückschreibung nach YNAB (ADR 0119). Läuft unter der
 /// Schreib-Sperre (`WriteGuard`, ledger-kfd5m).
 let private changeReviewMarkBatch
-    (now: DateTime)
+    (by: Decision)
     (targets: (EntryId * (Entry -> bool * ClearedState)) list)
     : Async<Result<ReviewMarkBatchOutcome, string>> =
     WriteGuard.exclusive (
@@ -672,7 +673,7 @@ let private changeReviewMarkBatch
                 do!
                     Ledger.Persistence.appendAndApply [
                         for entryId, previous, target in changed ->
-                            reviewMarkEvent entryId now UserInBb (
+                            reviewMarkEvent entryId by (
                                 EntryReviewMarkChangedInBb {
                                     OldApproved = fst previous
                                     NewApproved = fst target
@@ -691,19 +692,19 @@ let private changeReviewMarkBatch
     )
 
 /// "Geprüft" für die ganze Auswahl (ledger-nhwrt): löst die Auswahl auf dem Server auf und setzt `Reviewed` je Buchung.
-let setReviewMarkBatch (now: DateTime) (selection: ReviewMarkBatchSelection) : Async<Result<ReviewMarkBatchOutcome, string>> =
+let setReviewMarkBatch (by: Decision) (selection: ReviewMarkBatchSelection) : Async<Result<ReviewMarkBatchOutcome, string>> =
     async {
         // Die Auflösung der Auswahl liegt vor der Sperre, wie bei `setLenaFlagBatch`: sie bestimmt nur die Ids. Ist- und
         // Zielstand jeder Buchung liest `changeReviewMarkBatch` erst unter der Sperre (ledger-kfd5m).
         let! ids = resolveReviewMarkBatchSelection selection
-        return! changeReviewMarkBatch now [ for id in ids -> id, reviewMarkTarget Reviewed ]
+        return! changeReviewMarkBatch by [ for id in ids -> id, reviewMarkTarget Reviewed ]
     }
 
 /// Ein "Rückgängig" für den ganzen Stapel: stellt für jede genannte Buchung den Vorzustand wieder her (Logik von
 /// `restoreReviewMark`, `Reconciled` bleibt unberührt), je ein Ereignis. Buchungen, die schon im Vorzustand stehen,
 /// bleiben unangetastet.
-let restoreReviewMarkBatch (now: DateTime) (items: ReviewMarkBatchChange list) : Async<Result<ReviewMarkBatchOutcome, string>> =
-    changeReviewMarkBatch now [
+let restoreReviewMarkBatch (by: Decision) (items: ReviewMarkBatchChange list) : Async<Result<ReviewMarkBatchOutcome, string>> =
+    changeReviewMarkBatch by [
         for item in items ->
             let previousState = item.Previous.IsApproved, fromReviewClearedState item.Previous.ClearedState
             EntryId item.EntryId, reviewMarkRestoreTarget previousState
@@ -812,7 +813,7 @@ let private counterpartTransferTargetOf (own: LedgerAccount) : LedgerAccountId o
 /// kein Übertrag, legt BB im Konto des Ziels eine neue an (`newCounterpartId`). Ein Übertrag, dessen andere Seite BB
 /// nicht kennt, bleibt ohne (wie vor ledger-g6x1m).
 let private targetPairEvents
-    (now: DateTime)
+    (by: Decision)
     (accounts: LedgerAccount list)
     (entry: Entry)
     (partner: Entry option)
@@ -822,11 +823,11 @@ let private targetPairEvents
     let isTransfer = entry.TransferAccountId.IsSome || entry.TransferEntryId.IsSome
     match partner, accounts |> List.tryFind (fun a -> a.Id = target), accounts |> List.tryFind (fun a -> a.Id = entry.AccountId) with
     | Some p, Some targetAccount, _ ->
-        Some p.Id, transferPairEvents now entry (Some p) (CounterpartMoved (targetAccount.Id, targetAccount.Name))
+        Some p.Id, transferPairEvents by entry (Some p) (CounterpartMoved (targetAccount.Id, targetAccount.Name))
     | None, Some targetAccount, Some own when not isTransfer ->
         Some newCounterpartId,
         transferPairEvents
-            now
+            by
             entry
             None
             (CounterpartAdded (newCounterpartId, targetAccount.Id, counterpartTransferTargetOf own, own.Name))
@@ -916,7 +917,7 @@ let private transferPairOriginOf (entry: Entry) (other: Entry) : Async<TransferP
 /// Zielkonto. An der Partnerseite eines ersetzten Paars ist die andere Seite der Bankimport, dort gilt R1
 /// (`transferPartnerBankImportReason`), weil Aufheben erst am Import die Verbindung löst.
 let private setTransferInLedger
-    (now: DateTime)
+    (by: Decision)
     (entry: Entry)
     (target: LedgerAccountId)
     : Async<Result<CategoryChangeOutcome, string>> =
@@ -980,15 +981,15 @@ let private setTransferInLedger
                         | Some other, Some own ->
                             Some other.Id,
                             transferPairEvents
-                                now
+                                by
                                 entry
                                 (Some other)
                                 (CounterpartLinked (counterpartTransferTargetOf own, own.Name))
                         // Ohne Treffer anlegen oder mitziehen; ein Treffer ohne eigenes Konto ist oben abgelehnt.
-                        | _ -> targetPairEvents now accounts entry partner targetAccount.Id (newEntryId ())
+                        | _ -> targetPairEvents by accounts entry partner targetAccount.Id (newEntryId ())
                     do!
                         Ledger.Persistence.appendAndApply (
-                            reviewMarkEvent entry.Id now UserInBb (
+                            reviewMarkEvent entry.Id by (
                                 EntryTransferTargetSetInBb {
                                     OldCategory = entry.Category
                                     OldPayee = entry.Payee
@@ -1012,7 +1013,7 @@ let private setTransferInLedger
 /// (`Validation.checkTransferTargetInLedger`), die andere Seite zieht im selben Anhängen mit. Unter der Schreib-Sperre.
 /// Seit ledger-cmd1j ohne PUT nach YNAB (ADR 0119).
 let setEntryTransfer
-    (now: DateTime)
+    (by: Decision)
     (entryId: EntryId)
     (target: LedgerAccountId)
     : Async<Result<CategoryChangeOutcome, string>> =
@@ -1027,7 +1028,7 @@ let setEntryTransfer
                 | _ when isValuationOrigin origin -> return Error valuationTransferReason
                 | Some SkipSplit -> return Error transferSplitReason
                 | Some SkipTransfer
-                | None -> return! setTransferInLedger now entry target
+                | None -> return! setTransferInLedger by entry target
                 | Some reason -> return Error (categoryNotChangeableText reason)
         }
     )
@@ -1155,7 +1156,7 @@ let private groupRemovalRefusal (acting: Entry) (group: SplitGroup) : string opt
 /// Die Ereignisse beim Löschen oder Verwerfen einer Gruppe: an der aufgeteilten Buchung `splitEvent`, an jeder lebenden
 /// Gegenbuchung `TransferCounterpartRemovedInBb` mit `reason` (`PartnerEntryId` ist die aufgeteilte Buchung).
 let private groupRemovalEvents
-    (now: DateTime)
+    (by: Decision)
     (group: SplitGroup)
     (splitEvent: LedgerEventBody)
     (reason: TransferCounterpartRemovalReason)
@@ -1163,8 +1164,8 @@ let private groupRemovalEvents
     // Hier nur nicht gelöschte, anders als `liveSplitCounterparts`: eine zusammengelegte hat `groupRemovalRefusal` vorher
     // abgelehnt, und eine gelöschte bekommt kein zweites Wegnehmen.
     let live = group.Counterparts |> List.map snd |> List.filter (fun c -> c.Removal.IsNone)
-    { EntryId = group.Split.Id; OccurredAt = now; Actor = UserInBb; Body = splitEvent }
-    :: splitGroupEvents now group.Split live (CounterpartRemoved reason)
+    { EntryId = group.Split.Id; OccurredAt = by.At; Actor = UserInBb by.User; Body = splitEvent }
+    :: splitGroupEvents by group.Split live (CounterpartRemoved reason)
 
 /// Ein zweites Absenden desselben Formulars (ledger-h5d5q).
 let bookingAlreadyRecordedText = "Diese Buchung steht schon im Kassenbuch."
@@ -1179,7 +1180,7 @@ let bookingAlreadyRecordedText = "Diese Buchung steht schon im Kassenbuch."
 /// anderes prüft und ohne die Inhalte zu vergleichen (ledger-h5d5q). Prüfen und Schreiben laufen unter einer Sperre, damit
 /// auch zwei gleichzeitige Aufrufe nur einmal buchen.
 let addLedgerBooking
-    (now: DateTime)
+    (by: Decision)
     (entryId: EntryId)
     (tools: LedgerBookingTools)
     (request: LedgerBookingRequest)
@@ -1234,12 +1235,12 @@ let addLedgerBooking
                             match counterpart with
                             | Some (counterpartId, targetAccount) ->
                                 transferPairEvents
-                                    now
+                                    by
                                     side
                                     None
                                     (CounterpartAdded (counterpartId, targetAccount.Id, Some account.LedgerAccountId, account.Name))
                             | None -> []
-                        do! recordCashExpense followUps pairEventsOf UserInBb now entryId input
+                        do! recordCashExpense followUps pairEventsOf (UserInBb by.User) by.At entryId input
                         let (EntryId id) = entryId
                         return Ok { EntryId = id; AccountName = account.Name }
         }
@@ -1263,7 +1264,7 @@ let discardReconciledText = "Die Buchung ist abgeglichen"
 /// (`groupRemovalRefusal`) lehnen ab. Seit ledger-cmd1j ohne YNAB-Löschen (ADR 0119); ein alter offener Ersatz sperrt
 /// nicht mehr.
 let discardCapturedBooking
-    (now: DateTime)
+    (by: Decision)
     (origin: EntryId -> Async<(Actor * LedgerEventBody) option>)
     (entryId: EntryId)
     : Async<Result<unit, string>> =
@@ -1275,8 +1276,8 @@ let discardCapturedBooking
             | Some (Removed removal) -> return! refuseRemoved removal
             | Some entry ->
                 match! origin entryId with
-                | Some (UserInBb, CashExpenseAdded _) when entry.Cleared = Reconciled -> return Error discardReconciledText
-                | Some (UserInBb, CashExpenseAdded _) ->
+                | Some (UserInBb _, CashExpenseAdded _) when entry.Cleared = Reconciled -> return Error discardReconciledText
+                | Some (UserInBb _, CashExpenseAdded _) ->
                     // ledger-g6x1m: die andere Seite eines Übertrags fällt im selben Schritt weg.
                     let! partner = loadPairPartner entry
                     let record (otherSide: TransferPairChange) =
@@ -1284,10 +1285,10 @@ let discardCapturedBooking
                             do!
                                 Ledger.Persistence.appendAndApply (
                                     { EntryId = entryId
-                                      OccurredAt = now
-                                      Actor = UserInBb
+                                      OccurredAt = by.At
+                                      Actor = UserInBb by.User
                                       Body = EntryDiscardedInBb { YnabTransactionId = None } }
-                                    :: transferPairEvents now entry partner otherSide
+                                    :: transferPairEvents by entry partner otherSide
                                 )
                             return Ok ()
                         }
@@ -1299,7 +1300,7 @@ let discardCapturedBooking
                         | None ->
                             do!
                                 Ledger.Persistence.appendAndApply (
-                                    groupRemovalEvents now group (EntryDiscardedInBb { YnabTransactionId = None }) PartnerDiscarded
+                                    groupRemovalEvents by group (EntryDiscardedInBb { YnabTransactionId = None }) PartnerDiscarded
                                 )
                             return Ok ()
                     | None ->
@@ -1334,7 +1335,7 @@ let discardCapturedBooking
 /// eigene Konto im Kassenbuch, `transferUnlinkAccountUnknownText`.
 /// Läuft innerhalb von `setEntryCategory`.
 let private clearTransfer
-    (now: DateTime)
+    (by: Decision)
     (entry: Entry)
     (names: Map<Guid, string>)
     (newCategory: CategoryRef option)
@@ -1350,14 +1351,14 @@ let private clearTransfer
                 async {
                     match ledgerAccountNameIn accounts entry.AccountId with
                     | None -> return Error transferUnlinkAccountUnknownText
-                    | Some ownName -> return Ok (transferPairEvents now entry partner (CounterpartUnlinked (ownName, newCategory)))
+                    | Some ownName -> return Ok (transferPairEvents by entry partner (CounterpartUnlinked (ownName, newCategory)))
                 }
             let! otherSide =
                 async {
                     match linkedCategory with
                     | Some newCategory -> return! unlink newCategory
                     | None when not partnerIsImport ->
-                        return Ok (transferPairEvents now entry partner (CounterpartRemoved TransferCleared))
+                        return Ok (transferPairEvents by entry partner (CounterpartRemoved TransferCleared))
                     | None ->
                         let! selfIsImport = entryIsBankImport entry.Id
                         if not selfIsImport then return Error transferPartnerBankImportReason
@@ -1368,7 +1369,7 @@ let private clearTransfer
             | Ok otherSideEvents ->
                 do!
                     Ledger.Persistence.appendAndApply (
-                        reviewMarkEvent entry.Id now UserInBb (
+                        reviewMarkEvent entry.Id by (
                             EntryTransferTargetClearedInBb {
                                 OldTransferAccountId = oldTarget
                                 NewCategory = newCategory
@@ -1397,7 +1398,7 @@ let private clearTransfer
 /// Rückschreibung nach YNAB (ADR 0119). Eine Kategorie auf einem Konto
 /// außerhalb des Budgets lehnt er ab (`categoryAccountNotBudgetText`, ledger-hhgab), `None` räumt dort eine alte ab.
 let setEntryCategory
-    (now: DateTime)
+    (by: Decision)
     (entryId: EntryId)
     (target: YnabCategoryId option)
     : Async<Result<CategoryChangeOutcome, string>> =
@@ -1426,7 +1427,7 @@ let setEntryCategory
 
                     match targetRef with
                     | Error reason -> return Error reason
-                    | Ok newCategory when blocked = Some SkipTransfer -> return! clearTransfer now entry names newCategory
+                    | Ok newCategory when blocked = Some SkipTransfer -> return! clearTransfer by entry names newCategory
                     | Ok newCategory ->
                         let previous = entry.Category |> Option.map (categoryChoiceOf names)
                         let outcome change =
@@ -1441,7 +1442,7 @@ let setEntryCategory
                         else
                             do!
                                 Ledger.Persistence.appendAndApply [
-                                    reviewMarkEvent entryId now UserInBb (
+                                    reviewMarkEvent entryId by (
                                         EntryRecategorized {
                                             OldCategory = entry.Category
                                             NewCategory = newCategory
@@ -1468,7 +1469,7 @@ let setEntryCategory
 /// eigenes `EntryRecategorized`, alle in einem Schreiben (ohne Rückschreibung
 /// seit ledger-cmd1j, ADR 0119). Läuft unter der Schreib-Sperre (`WriteGuard`).
 let setEntryCategoryBatch
-    (now: DateTime)
+    (by: Decision)
     (selection: ReviewMarkBatchSelection)
     (target: YnabCategoryId option)
     : Async<Result<CategoryBatchOutcome, string>> =
@@ -1517,7 +1518,7 @@ let setEntryCategoryBatch
                     do!
                         Ledger.Persistence.appendAndApply [
                             for entry in changed ->
-                                reviewMarkEvent entry.Id now UserInBb (
+                                reviewMarkEvent entry.Id by (
                                     EntryRecategorized {
                                         OldCategory = entry.Category
                                         NewCategory = newCategory
@@ -1719,7 +1720,7 @@ let private loadTransferPartner (entry: Entry) : Async<Entry option> =
 /// Ereignis stünde, ist zurückgehalten oder zusammengelegt (`groupMemberLockReason`, die Sätze
 /// `splitCounterpart…`).
 let private planSplitCounterparts
-    (now: DateTime)
+    (by: Decision)
     (entry: Entry)
     (lines: TransactionSplit list)
     : Async<Result<SplitCounterpartPlan, string>> =
@@ -1757,7 +1758,7 @@ let private planSplitCounterparts
                     |> Map.ofList
                 let newIds = lines |> List.map (fun _ -> newEntryId ())
                 let plan =
-                    splitCounterpartEvents now entry (counterpartTransferTargetOf own) own.Name live lines targets newIds
+                    splitCounterpartEvents by entry (counterpartTransferTargetOf own) own.Name live lines targets newIds
                 let touched = plan.Events |> List.map (fun e -> e.EntryId) |> Set.ofList
                 // `live` sind Gegenbuchungen, `entry` ist die aufgeteilte Buchung: der Zweig für `acting` in
                 // `groupMemberLockReason` ist unerreichbar.
@@ -1781,7 +1782,7 @@ let private planSplitCounterparts
 /// alter offener Ersatz oder Fehlschlag sperrt nicht mehr. Unter der Schreib-Sperre. Eine Zeile mit Kategorie auf einem Konto außerhalb des Budgets lehnt sie ab
 /// (`categoryAccountNotBudgetText`, ledger-hhgab).
 let private changeSplits
-    (now: DateTime)
+    (by: Decision)
     (entryId: EntryId)
     (lines: TransactionSplit list)
     (newAmount: decimal option)
@@ -1814,7 +1815,7 @@ let private changeSplits
                         | None -> entry.Amount
                     let amountChanged = total <> entry.Amount
                     // Die Übertragszeilen ändert die Namensauflösung nicht, deshalb plant BB auf den eingegangenen Zeilen.
-                    let! counterpartPlan = planSplitCounterparts now entry lines
+                    let! counterpartPlan = planSplitCounterparts by entry lines
                     match counterpartPlan, classifySplitLines total lines with
                     | Error reason, _ -> return Error reason
                     // Nach dem Plan: eine Übertragszeile nennt ihren eigenen Grund (`transferAccountNotBudgetText`).
@@ -1845,14 +1846,14 @@ let private changeSplits
                                 // (`requireCategoryXorSplits`).
                                 let amountEvent =
                                     if amountChanged then
-                                        [ reviewMarkEvent entryId now UserInBb (
+                                        [ reviewMarkEvent entryId by (
                                               EntryAmountChangedInBb { OldAmount = entry.Amount; NewAmount = total }
                                           ) ]
                                     else
                                         []
                                 let recategorized =
                                     if categorizationChanged then
-                                        [ reviewMarkEvent entryId now UserInBb (
+                                        [ reviewMarkEvent entryId by (
                                               EntryRecategorized {
                                                   OldCategory = entry.Category
                                                   NewCategory = newCategory
@@ -1877,20 +1878,20 @@ let private changeSplits
 /// bei einer Änderung `EntryRecategorized` (Actor `UserInBb`, mit `NewSplits` bzw. beim Aufheben `NewCategory`) samt den
 /// Gegenbuchungen der Übertragszeilen. Ziel gleich Ist: kein Ereignis. Eine Übertragszeile an einer Bewertung lehnt
 /// es ab (`valuationTransferReason`, ledger-nwd34). Läuft unter der Schreib-Sperre (`WriteGuard`).
-let setEntrySplits (now: DateTime) (entryId: EntryId) (lines: TransactionSplit list) : Async<Result<CategoryChangeOutcome, string>> =
-    changeSplits now entryId lines None
+let setEntrySplits (by: Decision) (entryId: EntryId) (lines: TransactionSplit list) : Async<Result<CategoryChangeOutcome, string>> =
+    changeSplits by entryId lines None
 
 /// Betrag und Aufteilung einer aufgeteilten Buchung zusammen (ADR 0092 Punkt 3, ledger-m7mye): wie `setEntrySplits`, die
 /// Zeilen werden gegen `newAmount` (mit Vorzeichen) geprüft (`mkSplits`). Zuerst `EntryAmountChangedInBb`, dann
 /// `EntryRecategorized`. Abgelehnt ohne Ereignis, was `amountNotChangeableReason` sperrt, und eine unaufgeteilte Buchung
 /// (ihr Betrag geht über `setEntryAmount`).
 let setEntrySplitsWithAmount
-    (now: DateTime)
+    (by: Decision)
     (entryId: EntryId)
     (lines: TransactionSplit list)
     (newAmount: decimal)
     : Async<Result<CategoryChangeOutcome, string>> =
-    refuseValuationAmount entryId (fun () -> changeSplits now entryId lines (Some newAmount))
+    refuseValuationAmount entryId (fun () -> changeSplits by entryId lines (Some newAmount))
 
 // ============================================
 // Buchung löschen und Rückgängig (ledger-z6sya, ADR 0092)
@@ -1937,7 +1938,7 @@ let pendingDeletionIn (events: LedgerEvent list) : EntryDeletedInBbPayload optio
 /// Zeile löscht und auch, wenn die aufgeteilte Buchung ein Bankimport ist. Abgelehnt mit `groupRemovalRefusal`: eine
 /// Übertragszeile ohne bekannte Gegenbuchung, eine gesperrte Buchung der Gruppe, eine schon gelöschte Aufteilung. Seit
 /// ledger-cmd1j ohne YNAB-DELETE (ADR 0119); ein alter offener Ersatz sperrt nicht mehr.
-let deleteEntry (now: DateTime) (entryId: EntryId) : Async<Result<unit, string>> =
+let deleteEntry (by: Decision) (entryId: EntryId) : Async<Result<unit, string>> =
     WriteGuard.exclusive (
         async {
             match! Ledger.Persistence.loadEntry entryId with
@@ -1961,7 +1962,7 @@ let deleteEntry (now: DateTime) (entryId: EntryId) : Async<Result<unit, string>>
                         do!
                             Ledger.Persistence.appendAndApply (
                                 groupRemovalEvents
-                                    now
+                                    by
                                     group
                                     (EntryDeletedInBb (deletedInBbPayloadOf group.Split (currentImportId splitLinks)))
                                     PartnerDeleted
@@ -1974,10 +1975,10 @@ let deleteEntry (now: DateTime) (entryId: EntryId) : Async<Result<unit, string>>
                         do!
                             Ledger.Persistence.appendAndApply (
                                 { EntryId = entryId
-                                  OccurredAt = now
-                                  Actor = UserInBb
+                                  OccurredAt = by.At
+                                  Actor = UserInBb by.User
                                   Body = EntryDeletedInBb (deletedInBbPayloadOf entry (currentImportId links)) }
-                                :: transferPairEvents now entry partner (CounterpartRemoved PartnerDeleted)
+                                :: transferPairEvents by entry partner (CounterpartRemoved PartnerDeleted)
                             )
                         return Ok ()
         }
@@ -1991,7 +1992,7 @@ let deleteEntry (now: DateTime) (entryId: EntryId) : Async<Result<unit, string>>
 /// (`groupMemberLockReason`), oder BB kennt zu einer Übertragszeile keine Gegenbuchung (im Zustand oder im
 /// Lösch-Ereignis, `splitCounterpartUnknownReason`).
 let private restoreSplitGroup
-    (now: DateTime)
+    (by: Decision)
     (acting: Entry)
     (group: SplitGroup)
     (actingDeletion: EntryDeletedInBbPayload option)
@@ -2019,10 +2020,10 @@ let private restoreSplitGroup
                 do!
                     Ledger.Persistence.appendAndApply (
                         { EntryId = split.Id
-                          OccurredAt = now
-                          Actor = UserInBb
+                          OccurredAt = by.At
+                          Actor = UserInBb by.User
                           Body = EntryRestoredInBb { OldYnabTransactionId = None; NewYnabTransactionId = None; NewImportId = None } }
-                        :: splitGroupEvents now split counterparts CounterpartRestored
+                        :: splitGroupEvents by split counterparts CounterpartRestored
                     )
                 return Ok ()
         | _ when actingDeletion.IsSome -> return Error splitCounterpartUnknownReason
@@ -2038,10 +2039,10 @@ let private restoreSplitGroup
 /// unbekannter anderer Seite
 /// (`transferPartnerUnknownReason`, auch wenn nur das Lösch-Ereignis das Ziel trägt) und eine andere Seite, die
 /// zusammengelegt oder zurückgehalten ist (die Sätze, die für die Buchung selbst gelten).
-let private restoreTransfer (now: DateTime) (entry: Entry) (deleted: EntryDeletedInBbPayload) : Async<Result<unit, string>> =
+let private restoreTransfer (by: Decision) (entry: Entry) (deleted: EntryDeletedInBbPayload) : Async<Result<unit, string>> =
     async {
         match! loadSplitGroup entry with
-        | Some group -> return! restoreSplitGroup now entry group (Some deleted)
+        | Some group -> return! restoreSplitGroup by entry group (Some deleted)
         | None ->
             let! partner =
                 match entry.TransferEntryId with
@@ -2068,10 +2069,10 @@ let private restoreTransfer (now: DateTime) (entry: Entry) (deleted: EntryDelete
                 do!
                     Ledger.Persistence.appendAndApply (
                         { EntryId = entry.Id
-                          OccurredAt = now
-                          Actor = UserInBb
+                          OccurredAt = by.At
+                          Actor = UserInBb by.User
                           Body = EntryRestoredInBb { OldYnabTransactionId = None; NewYnabTransactionId = None; NewImportId = None } }
-                        :: transferPairEvents now entry partner CounterpartRestored
+                        :: transferPairEvents by entry partner CounterpartRestored
                     )
                 return Ok ()
     }
@@ -2107,7 +2108,7 @@ let private revaluedSinceDeletion (deleted: Entry) : Async<bool> =
 /// einer Übertragszeile (ohne eigenes Löschen) holt „Rückgängig“ die ganze Aufteilung zurück. Eine Bewertung kommt nicht
 /// zurück, wenn das Konto seit dem Löschen neu bewertet ist (`valuationRestoreSupersededText`, ledger-eaab1). Seit
 /// ledger-cmd1j ohne POST nach YNAB (ADR 0119); ein alter offener Ersatz sperrt nicht mehr.
-let restoreDeletedEntry (now: DateTime) (entryId: EntryId) : Async<Result<unit, string>> =
+let restoreDeletedEntry (by: Decision) (entryId: EntryId) : Async<Result<unit, string>> =
     WriteGuard.exclusive (
         async {
             match! Ledger.Persistence.loadEntry entryId with
@@ -2124,14 +2125,14 @@ let restoreDeletedEntry (now: DateTime) (entryId: EntryId) : Async<Result<unit, 
                     // ledger-s2f8v: die mit weggenommene Gegenbuchung einer Übertragszeile hat kein eigenes Löschen;
                     // sie holt die ganze Aufteilung zurück.
                     match! loadSplitGroup entry with
-                    | Some group when group.Split.Id <> entryId -> return! restoreSplitGroup now entry group None
+                    | Some group when group.Split.Id <> entryId -> return! restoreSplitGroup by entry group None
                     | _ -> return Error entryRestoreNotDeletedInBbText
                 // Zustand und Lösch-Ereignis können sich unterscheiden (bis ledger-wy10y änderte der Spiegel auch eine
                 // gelöschte Buchung): deshalb beide Prüfungen.
                 | Some deleted when
                     touchesTransfer entry || deleted.TransferAccountId.IsSome || hasTransferLine deleted.Splits
                     ->
-                    return! restoreTransfer now entry deleted
+                    return! restoreTransfer by entry deleted
                 | Some _ ->
                     let! superseded =
                         if isValuationOrigin (Ledger.Domain.originOf events) then revaluedSinceDeletion entry
@@ -2141,8 +2142,8 @@ let restoreDeletedEntry (now: DateTime) (entryId: EntryId) : Async<Result<unit, 
                         do!
                             Ledger.Persistence.appendAndApply [
                                 { EntryId = entryId
-                                  OccurredAt = now
-                                  Actor = UserInBb
+                                  OccurredAt = by.At
+                                  Actor = UserInBb by.User
                                   Body =
                                     EntryRestoredInBb { OldYnabTransactionId = None; NewYnabTransactionId = None; NewImportId = None } }
                             ]
@@ -2164,7 +2165,7 @@ let private flagStateOf (entry: Entry) : FlagState = { Color = entry.FlagColor; 
 /// ohne Rückschreibung nach YNAB (ADR 0119). Läuft unter der Schreib-Sperre
 /// (`WriteGuard`).
 let private changeFlag
-    (now: DateTime)
+    (by: Decision)
     (entryId: EntryId)
     (resolveTarget: Entry -> Result<(string option * string option) option, string>)
     : Async<Result<FlagOutcome, string>> =
@@ -2184,7 +2185,7 @@ let private changeFlag
                 | Ok (Some (newColor, newName)) ->
                     do!
                         Ledger.Persistence.appendAndApply [
-                            reviewMarkEvent entryId now UserInBb (
+                            reviewMarkEvent entryId by (
                                 EntryFlagChangedInBb {
                                     OldFlagColor = entry.FlagColor
                                     OldFlagName = entry.FlagName
@@ -2224,17 +2225,17 @@ let private lenaFlagTargetOf
 /// schreibt "kein Flag", aber nur, wenn die Buchung *Rückfrage Lena* ist; ein anderes Flag
 /// bleibt stehen, weil "Rückfrage zurücknehmen" nur die Lena-Rückfrage meint.
 let setLenaFlag
-    (now: DateTime)
+    (by: Decision)
     (lenaColor: string option)
     (entryId: EntryId)
     (target: LenaFlagTarget)
     : Async<Result<FlagOutcome, string>> =
-    changeFlag now entryId (lenaFlagTargetOf lenaColor target)
+    changeFlag by entryId (lenaFlagTargetOf lenaColor target)
 
 /// "Rückgängig": stellt Farbe und Name des Vorzustands her, auch ein anderes Flag wie
 /// *Markiert* (ADR 0056, Punkt 2).
-let restoreFlag (now: DateTime) (entryId: EntryId) (previous: FlagState) : Async<Result<FlagOutcome, string>> =
-    changeFlag now entryId (fun _ -> Ok (Some (previous.Color, previous.Name)))
+let restoreFlag (by: Decision) (entryId: EntryId) (previous: FlagState) : Async<Result<FlagOutcome, string>> =
+    changeFlag by entryId (fun _ -> Ok (Some (previous.Color, previous.Name)))
 
 // ============================================
 // Memo bearbeiten (ADR 0062, ledger-fa1fp)
@@ -2244,7 +2245,7 @@ let restoreFlag (now: DateTime) (entryId: EntryId) (previous: FlagState) : Async
 /// (ledger-s2f8v, `splitCounterpartMemo`). Kennt BB nicht zu jeder Übertragszeile eine lebende Gegenbuchung (Alt-Split),
 /// folgt keine; eine gesperrte Gegenbuchung (`groupMemberLockReason`) folgt nicht. Die Zuordnung von Zeile und
 /// Gegenbuchung ist die von `splitCounterpartEvents`, davon zählen nur die Memo-Ereignisse.
-let private splitCounterpartMemoEvents (now: DateTime) (entry: Entry) (newMemo: string option) : Async<LedgerEvent list> =
+let private splitCounterpartMemoEvents (by: Decision) (entry: Entry) (newMemo: string option) : Async<LedgerEvent list> =
     async {
         match! loadSplitGroup entry with
         | Some group when group.Split.Id = entry.Id ->
@@ -2269,7 +2270,7 @@ let private splitCounterpartMemoEvents (now: DateTime) (entry: Entry) (newMemo: 
                     let unlocked = live |> List.filter (fun (_, c) -> (groupMemberLockReason group entry c).IsNone)
                     let plan =
                         splitCounterpartEvents
-                            now { entry with Memo = newMemo } None "" live entry.Splits targets
+                            by { entry with Memo = newMemo } None "" live entry.Splits targets
                             (entry.Splits |> List.map (fun _ -> newEntryId ()))
                     let unlockedIds = unlocked |> List.map (fun (_, c) -> c.Id) |> Set.ofList
                     return
@@ -2289,7 +2290,7 @@ let private splitCounterpartMemoEvents (now: DateTime) (entry: Entry) (newMemo: 
 /// selben Anhängen dasselbe Memo (ledger-g6x1m), nur im Paar mit BBs eigener Gegenbuchung (`transferPairOrigin`,
 /// ledger-s5ytq); an einer Aufteilung folgt die Gegenbuchung jeder Übertragszeile ohne eigenes Memo
 /// (`splitCounterpartMemoEvents`, ledger-s2f8v). Seit ledger-cmd1j ohne Rückschreibung nach YNAB (ADR 0119).
-let setEntryMemo (now: DateTime) (entryId: EntryId) (text: string) : Async<Result<MemoOutcome, string>> =
+let setEntryMemo (by: Decision) (entryId: EntryId) (text: string) : Async<Result<MemoOutcome, string>> =
     match normalizeMemo text with
     | Error reason -> async { return Error reason }
     | Ok newMemo ->
@@ -2311,7 +2312,7 @@ let setEntryMemo (now: DateTime) (entryId: EntryId) (text: string) : Async<Resul
                     else
                         // ledger-g6x1m: die andere Seite eines Übertrags trägt im selben Schritt dasselbe Memo.
                         let! partner = loadPairPartner entry
-                        let! splitMemoEvents = splitCounterpartMemoEvents now entry newMemo
+                        let! splitMemoEvents = splitCounterpartMemoEvents by entry newMemo
                         // ledger-s5ytq: das Memo folgt nur im Paar mit BBs eigener Gegenbuchung; eine vorhandene Buchung
                         // (verbunden oder ein Import, der ersetzt hat) behält ihr Memo. Ohne bekannte andere Seite plant
                         // `transferPairEvents` ohnehin kein Ereignis.
@@ -2321,11 +2322,11 @@ let setEntryMemo (now: DateTime) (entryId: EntryId) (text: string) : Async<Resul
                             | None -> async.Return WithOwnCounterpart
                         let pairMemoEvents =
                             match origin with
-                            | WithOwnCounterpart -> transferPairEvents now entry partner (MemoFollowed newMemo)
+                            | WithOwnCounterpart -> transferPairEvents by entry partner (MemoFollowed newMemo)
                             | WithExistingEntry _ -> []
                         do!
                             Ledger.Persistence.appendAndApply (
-                                reviewMarkEvent entryId now UserInBb (
+                                reviewMarkEvent entryId by (
                                     EntryMemoChangedInBb { OldMemo = previous; NewMemo = newMemo }
                                 )
                                 :: pairMemoEvents
@@ -2358,7 +2359,7 @@ let payeeNotChangeableReason (entry: Entry) : string option =
 /// (getrimmt, ohne Groß- und Kleinschreibung, `payeeKey`): kein Ereignis (`PayeeUnchanged`). Sonst
 /// `EntryPayeeChangedInBb`. Läuft unter der Schreib-Sperre (`WriteGuard`). Seit ledger-cmd1j ohne Rückschreibung nach YNAB
 /// (ADR 0119).
-let setEntryPayee (now: DateTime) (entryId: EntryId) (target: string option) : Async<Result<PayeeOutcome, string>> =
+let setEntryPayee (by: Decision) (entryId: EntryId) (target: string option) : Async<Result<PayeeOutcome, string>> =
     match normalizePayeeTarget target with
     | Error reason -> async { return Error reason }
     | Ok newPayee ->
@@ -2382,7 +2383,7 @@ let setEntryPayee (now: DateTime) (entryId: EntryId) (target: string option) : A
                         else
                             do!
                                 Ledger.Persistence.appendAndApply [
-                                    reviewMarkEvent entryId now UserInBb (
+                                    reviewMarkEvent entryId by (
                                         EntryPayeeChangedInBb { OldPayee = previous; NewPayee = newPayee }
                                     )
                                 ]
@@ -2408,7 +2409,7 @@ let amountSplitRouteReason =
 /// `setEntryAmount`: dieselben Sperren wie im Lesepfad (`amountNotChangeableReason`), dazu muss BB die andere Seite als
 /// Partner führen (`wholeTransferPartner`, sonst `amountTransferUnlinkedReason`). Dann `EntryAmountChangedInBb` an beiden
 /// Seiten in einem Anhängen, die andere mit dem Gegenbetrag (I2).
-let private transferAmount (now: DateTime) (entry: Entry) (newAmount: decimal) : Async<Result<AmountOutcome, string>> =
+let private transferAmount (by: Decision) (entry: Entry) (newAmount: decimal) : Async<Result<AmountOutcome, string>> =
     async {
         let! loaded = loadTransferPartner entry
         match amountNotChangeableReason entry loaded, wholeTransferPartner entry loaded with
@@ -2431,12 +2432,12 @@ let private transferAmount (now: DateTime) (entry: Entry) (newAmount: decimal) :
                     if partnerTarget = partner.Amount then
                         []
                     else
-                        [ reviewMarkEvent partner.Id now UserInBb (
+                        [ reviewMarkEvent partner.Id by (
                               EntryAmountChangedInBb { OldAmount = partner.Amount; NewAmount = partnerTarget }
                           ) ]
                 do!
                     Ledger.Persistence.appendAndApply (
-                        reviewMarkEvent entry.Id now UserInBb (EntryAmountChangedInBb { OldAmount = previous; NewAmount = target })
+                        reviewMarkEvent entry.Id by (EntryAmountChangedInBb { OldAmount = previous; NewAmount = target })
                         :: partnerEvents
                     )
                 let (EntryId partnerId) = partner.Id
@@ -2456,13 +2457,13 @@ let private transferAmount (now: DateTime) (entry: Entry) (newAmount: decimal) :
 /// Ereignis (`AmountUnchanged`). Sonst `EntryAmountChangedInBb`. Einen ganzen Übertrag ändert der eigene Zweig
 /// `transferAmount` an beiden Seiten (ledger-n2c7d). Läuft unter der Schreib-Sperre (`WriteGuard`). Seit ledger-cmd1j
 /// ohne Rückschreibung nach YNAB (ADR 0119).
-let private setEntryAmountUnlessValuation (now: DateTime) (entryId: EntryId) (newAmount: decimal) : Async<Result<AmountOutcome, string>> =
+let private setEntryAmountUnlessValuation (by: Decision) (entryId: EntryId) (newAmount: decimal) : Async<Result<AmountOutcome, string>> =
     WriteGuard.exclusive (
         async {
             match! Ledger.Persistence.loadEntry entryId with
             | None -> return Error "Buchung nicht gefunden"
             | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
-            | Some entry when isWholeTransfer entry && List.isEmpty entry.Splits -> return! transferAmount now entry newAmount
+            | Some entry when isWholeTransfer entry && List.isEmpty entry.Splits -> return! transferAmount by entry newAmount
             | Some entry ->
                 let! partner = loadTransferPartner entry
                 match amountNotChangeableReason entry partner with
@@ -2482,7 +2483,7 @@ let private setEntryAmountUnlessValuation (now: DateTime) (entryId: EntryId) (ne
                     else
                         do!
                             Ledger.Persistence.appendAndApply [
-                                reviewMarkEvent entryId now UserInBb (
+                                reviewMarkEvent entryId by (
                                     EntryAmountChangedInBb { OldAmount = previous; NewAmount = target }
                                 )
                             ]
@@ -2497,8 +2498,8 @@ let private setEntryAmountUnlessValuation (now: DateTime) (entryId: EntryId) (ne
     )
 
 /// `setEntryAmount` mit der Sperre der Bewertungsbuchung (ledger-nwd34): ihr Betrag steht fest.
-let setEntryAmount (now: DateTime) (entryId: EntryId) (newAmount: decimal) : Async<Result<AmountOutcome, string>> =
-    refuseValuationAmount entryId (fun () -> setEntryAmountUnlessValuation now entryId newAmount)
+let setEntryAmount (by: Decision) (entryId: EntryId) (newAmount: decimal) : Async<Result<AmountOutcome, string>> =
+    refuseValuationAmount entryId (fun () -> setEntryAmountUnlessValuation by entryId newAmount)
 
 // ============================================
 // Lena fragen für eine ganze Auswahl (ledger-y54gr)
@@ -2509,7 +2510,7 @@ let setEntryAmount (now: DateTime) (entryId: EntryId) (newAmount: decimal) : Asy
 /// schreibt für jede geänderte Buchung ein eigenes `EntryFlagChangedInBb`, alle in einem Schreiben. Seit ledger-cmd1j
 /// ohne Rückschreibung nach YNAB (ADR 0119). Läuft unter der Schreib-Sperre.
 let private changeFlagBatch
-    (now: DateTime)
+    (by: Decision)
     (targets: (EntryId * (Entry -> (string option * string option) option)) list)
     : Async<Result<FlagBatchOutcome, string>> =
     WriteGuard.exclusive (
@@ -2537,7 +2538,7 @@ let private changeFlagBatch
                 do!
                     Ledger.Persistence.appendAndApply [
                         for entry, (newColor, newName) in changed ->
-                            reviewMarkEvent entry.Id now UserInBb (
+                            reviewMarkEvent entry.Id by (
                                 EntryFlagChangedInBb {
                                     OldFlagColor = entry.FlagColor
                                     OldFlagName = entry.FlagName
@@ -2561,7 +2562,7 @@ let private changeFlagBatch
 /// Farbe lehnt den ganzen Befehl ab (Fehler, kein Ereignis). `lenaColor` ist die Einstellung
 /// `lena_flag_color`.
 let setLenaFlagBatch
-    (now: DateTime)
+    (by: Decision)
     (lenaColor: string option)
     (selection: ReviewMarkBatchSelection)
     (target: LenaFlagTarget)
@@ -2576,13 +2577,13 @@ let setLenaFlagBatch
                 match lenaFlagTargetOf lenaColor target entry with
                 | Ok t -> t
                 | Error _ -> None
-            return! changeFlagBatch now [ for id in ids -> id, resolve ]
+            return! changeFlagBatch by [ for id in ids -> id, resolve ]
     }
 
 /// Ein "Rückgängig" für den ganzen Stapel: stellt für jede genannte Buchung Farbe und Name des Vorzustands wieder her
 /// (Logik von `restoreFlag`), je ein Ereignis. Buchungen, die schon im Vorzustand stehen, bleiben unangetastet.
-let restoreFlagBatch (now: DateTime) (items: FlagBatchChange list) : Async<Result<FlagBatchOutcome, string>> =
-    changeFlagBatch now [
+let restoreFlagBatch (by: Decision) (items: FlagBatchChange list) : Async<Result<FlagBatchOutcome, string>> =
+    changeFlagBatch by [
         for item in items -> EntryId item.EntryId, (fun _ -> Some (item.Previous.Color, item.Previous.Name))
     ]
 

@@ -24,6 +24,7 @@ For BC-scoped artifacts, see each BC's `INDEX.md`.
 ## Global ADRs (scope: global)
 
 <!-- adr-global:start -->
+- **0121** — Nutzer ohne Anmeldung als Zustand (`users`, Roman und Lena mit festen Ids, kein Löschen); der Urheber jeder Entscheidung steht als Id in `actor_ref`, ohne Id gilt Roman, Schreiben ohne gültigen Nutzer wird abgelehnt (ab infrastructure-hndrc) — 2026-12-22 — `knowledge/decisions/0121-nutzer-ohne-anmeldung-urheber-im-ereignis.md`
 - **0120** — Die Version des Servers ist der Bauzeitpunkt im Image (`BB_VERSION`), der Client erkennt daran einen Deploy (`ServerInfoApi.getServerVersion`, gemerkt in `localStorage`) — 2026-12-22 — `knowledge/decisions/0120-version-des-servers-aus-dem-bauzeitpunkt.md`
 - **0119** — YNAB wird aus dem Code entfernt: Wege ohne YNAB-Ziel bleiben allein, YNAB-Ereignisse und -Tabellen bleiben als Historie lesbar, fünf Rückbau-Tasks vor ledger-pjqs6 — 2026-12-19 — `knowledge/decisions/0119-ynab-wird-aus-dem-code-entfernt.md`
 - **0117** — Depots als Wertpapierkonten im Kassenbuch (Budget-Achse am Konto, Geldmarkt-ETF im Budget, Direkt-Depot außerhalb, Zuordnung je ISIN), Bestand aus dem ING-Abruf (HKWPD), Bewertung einmal im Monat als Buchung, Käufe als Übertrag; `wealth` entfällt — 2026-12-18 — `knowledge/decisions/0117-depots-als-wertpapierkonten-bestand-aus-dem-bankabruf.md`

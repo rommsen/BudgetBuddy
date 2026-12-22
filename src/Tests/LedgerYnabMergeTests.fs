@@ -118,7 +118,7 @@ let domainTests =
                   EntryPayeeWriteBackFailed { Reason = "YNAB nicht erreichbar"; BaselinePayee = None }
                   EntryReviewMarkWriteBackFailed { Reason = "YNAB nicht erreichbar" }
                   EntryPushToYnabFailed { Reason = "YNAB nicht erreichbar" } ]
-                |> List.fold (fun e body -> applyBody e UserInBb body) absorbed
+                |> List.fold (fun e body -> applyBody e romanInBb body) absorbed
             Expect.isSome withFailures.CategorizationWriteBackFailure "Vorbedingung: Kategorie-Fehlschlag"
             Expect.isSome withFailures.PushToYnabFailure "Vorbedingung: Push-Fehlschlag"
             let merged = applyBody withFailures YnabMirror (EntryMergedIntoOtherObservedInYnab (mergedIntoPayload survivor))

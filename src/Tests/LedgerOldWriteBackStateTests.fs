@@ -28,7 +28,7 @@ let private household =
     { CategoryId = YnabCategoryId (Guid.Parse "0195e000-0000-7000-8000-0000000d0c02"); CategoryName = "Haushalt" }
 
 let private ev (entryId: EntryId) (body: LedgerEventBody) : LedgerEvent =
-    { EntryId = entryId; OccurredAt = at; Actor = UserInBb; Body = body }
+    { EntryId = entryId; OccurredAt = at; Actor = romanInBb; Body = body }
 
 /// Eine in BB erfasste Buchung auf einem eigenen, gespiegelten Konto, danach die Ereignisse `afterwards`.
 let private seed (afterwards: LedgerEventBody list) : EntryId =
@@ -106,11 +106,11 @@ let private expectNoHintNorLock (entryId: EntryId) =
     Expect.isNone v.AmountLockReason "keine Betragssperre"
 
 let private expectSplitAndDeleteGo (entryId: EntryId) =
-    match setEntrySplits at entryId twoLines |> run with
+    match setEntrySplits (romanAt at) entryId twoLines |> run with
     | Ok outcome -> Expect.equal outcome.Change CategoryChanged "Split geändert"
     | Error reason -> failtest $"Split gesperrt: {reason}"
     Expect.equal (loadEntry entryId |> run |> Option.map (fun e -> e.Splits)) (Some twoLines) "Zeilen im Kassenbuch"
-    Expect.equal (deleteEntry at entryId |> run) (Ok ()) "Löschen geht"
+    Expect.equal (deleteEntry (romanAt at) entryId |> run) (Ok ()) "Löschen geht"
     Expect.equal (loadEntry entryId |> run |> Option.bind (fun e -> e.Removal)) (Some DeletedInBb) "gelöscht"
 
 [<Tests>]

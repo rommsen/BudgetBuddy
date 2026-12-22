@@ -96,10 +96,10 @@ let private unwrap (r: Result<'a, string>) : 'a =
 let private purple = Some "purple"
 
 let private assign (color: string option) (entryId: EntryId) =
-    setLenaFlag at color entryId AssignLena |> Async.RunSynchronously
+    setLenaFlag (romanAt at) color entryId AssignLena |> Async.RunSynchronously
 
 let private withdraw (entryId: EntryId) =
-    setLenaFlag at purple entryId WithdrawLena |> Async.RunSynchronously
+    setLenaFlag (romanAt at) purple entryId WithdrawLena |> Async.RunSynchronously
 
 let private none : FlagState = { Color = None; Name = None }
 
@@ -171,7 +171,7 @@ let flagCommandTests =
             Expect.equal outcome.Previous none "Vorzustand: kein Flag"
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab"; "EntryFlagChangedInBb" ] "ein Ereignis"
             match (eventsOf entryId |> List.last).Event with
-            | { Actor = UserInBb; Body = EntryFlagChangedInBb p } ->
+            | { Actor = UserInBb _; Body = EntryFlagChangedInBb p } ->
                 Expect.equal (p.OldFlagColor, p.OldFlagName) (None, None) "Alt"
                 Expect.equal (p.NewFlagColor, p.NewFlagName) (purple, Some "Lena") "Neu"
             | other -> failtest $"erwartet EntryFlagChangedInBb von UserInBb, war {other}"
@@ -221,7 +221,7 @@ let flagCommandTests =
             Expect.equal outcome.Previous { Color = Some "orange"; Name = Some "Markiert" } "Vorzustand aus der Antwort"
             Expect.equal (entryOf entryId).FlagName (Some "Lena") "überschrieben"
 
-            let restored = restoreFlag at entryId outcome.Previous |> Async.RunSynchronously |> unwrap
+            let restored = restoreFlag (romanAt at) entryId outcome.Previous |> Async.RunSynchronously |> unwrap
             Expect.equal restored.Change FlagChanged "zurückgesetzt"
             let entry = entryOf entryId
             Expect.equal (entry.FlagColor, entry.FlagName) (Some "orange", Some "Markiert") "Farbe und Name wie vorher"
@@ -251,9 +251,9 @@ let flagCommandTests =
             let unlinked = seedUnlinked account
             for entryId in [ linked; unlinked ] do
                 let before = eventTypesOf entryId
-                let outcome = setLenaFlag at purple entryId AssignLena |> Async.RunSynchronously |> unwrap
+                let outcome = setLenaFlag (romanAt at) purple entryId AssignLena |> Async.RunSynchronously |> unwrap
                 Expect.equal outcome.Change FlagChanged "geändert"
-                let restored = restoreFlag at entryId outcome.Previous |> Async.RunSynchronously |> unwrap
+                let restored = restoreFlag (romanAt at) entryId outcome.Previous |> Async.RunSynchronously |> unwrap
                 Expect.equal restored.Change FlagChanged "zurückgenommen"
                 Expect.equal
                     (eventTypesOf entryId)
@@ -291,7 +291,7 @@ let flagWriteGuardTests =
 
         testCase "Lena fragen während die Schreib-Sperre gehalten ist schreibt erst nach der Freigabe" <| fun () ->
             let entryId, _ = seedLinked (freshAccount ()) None None
-            waitsForWriteGuard entryId (setLenaFlag at purple entryId AssignLena) |> unwrap |> ignore
+            waitsForWriteGuard entryId (setLenaFlag (romanAt at) purple entryId AssignLena) |> unwrap |> ignore
             Expect.equal (eventTypesOf entryId |> List.length) 2 "ein neues Ereignis erst nach der Freigabe"
     ]
 
@@ -414,12 +414,12 @@ let flagQueryTests =
             assign purple entryId |> unwrap |> ignore
             withdraw entryId |> unwrap |> ignore
             // Rückgängig auf ein anderes Flag als Vorzustand.
-            restoreFlag at entryId { Color = Some "orange"; Name = Some "Markiert" } |> Async.RunSynchronously |> unwrap |> ignore
+            restoreFlag (romanAt at) entryId { Color = Some "orange"; Name = Some "Markiert" } |> Async.RunSynchronously |> unwrap |> ignore
             assign purple entryId |> unwrap |> ignore
             // Alte Ereignisse der Rückschreibung (bis ledger-cmd1j) bleiben in der Historie lesbar.
             appendAndApply [
-                eventOn entryId UserInBb (EntryFlagWriteBackFailed { Reason = "weg"; BaselineFlagColor = None; BaselineFlagName = None })
-                eventOn entryId UserInBb EntryFlagWrittenBackToYnab
+                eventOn entryId romanInBb (EntryFlagWriteBackFailed { Reason = "weg"; BaselineFlagColor = None; BaselineFlagName = None })
+                eventOn entryId romanInBb EntryFlagWrittenBackToYnab
             ]
             |> Async.RunSynchronously
 
@@ -487,7 +487,7 @@ let lenaSettingTests =
                 ]
             appendAndApply [
                 for entryId, color, name in lenaFlagged ->
-                    eventOn entryId UserInBb (
+                    eventOn entryId romanInBb (
                         EntryFlagChangedInBb {
                             OldFlagColor = color
                             OldFlagName = name

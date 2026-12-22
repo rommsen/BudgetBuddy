@@ -263,7 +263,7 @@ let handlerTests =
             let anchor, connect = isolatedWithList ()
             use _ = anchor
             let line : Budgeting.Persistence.PlannedLine = { CategoryId = internet; CategoryName = "Internet"; OldAssigned = 0L; NewAssigned = 50000L }
-            Budgeting.Persistence.recordDecisionWith connect None now december MoneyAssigned [ line ] []
+            Budgeting.Persistence.recordDecisionWith connect None (romanAt now) december MoneyAssigned [ line ] []
             |> run
             |> BudgetEventsFixture.recordedOrFail
             |> ignore
@@ -425,7 +425,7 @@ let private holdTargets (conn: Microsoft.Data.Sqlite.SqliteConnection) =
         Budgeting.Persistence.appendOn
             conn
             (Budgeting.Events.TargetStream category)
-            [ now, Budgeting.Events.BudgetEvent.TargetSet { Rule = monthlyNeed; EffectiveFrom = "2026-11" } ]
+            [ romanAt now, Budgeting.Events.BudgetEvent.TargetSet { Rule = monthlyNeed; EffectiveFrom = "2026-11" } ]
         |> ignore
 
 let private quietLedger : CommandHandlers.LedgerActivityPort =
@@ -448,7 +448,7 @@ let targetsTests =
                 | Error e -> failtest $"Vorschau erwartet: {e}"
             Expect.equal (shown.Lines |> List.map (fun l -> l.CategoryId)) [ kino ] "nur Kino"
             Expect.isEmpty shown.Skipped "Miete steht nicht unter übersprungen"
-            match CommandHandlers.applyIn quietLedger connect targetDestination now november { shown with CommandId = Some (Guid.NewGuid()) } |> run with
+            match CommandHandlers.applyIn quietLedger connect targetDestination (romanAt now) november { shown with CommandId = Some (Guid.NewGuid()) } |> run with
             | Ok (Applied report) -> Expect.equal (report.Lines |> List.map (fun l -> l.CategoryId)) [ kino ] "nur Kino bekommt Geld"
             | other -> failtest $"Applied erwartet: {other}"
     ]

@@ -11,6 +11,7 @@ open System.Text.RegularExpressions
 open Newtonsoft.Json.Linq
 open Thoth.Json.Net
 open Shared.Budgeting
+open Server.Users
 
 // ============================================
 // Kontext, Stream und Monat
@@ -311,7 +312,7 @@ let schemaVersionOf (event: BudgetEvent) : int =
     | _ -> 1
 
 /// Die Actor-Art (ADR 0084 Punkt 2): Entscheidungen, Pausen und ungesendet geschlossene Ziele
-/// kommen von Roman, Rückschreib- und Schritt-Ergebnisse vom Spiegel.
+/// kommen von einem Nutzer (`toNewEvent` setzt seine Id), Rückschreib- und Schritt-Ergebnisse vom Spiegel.
 let actorKindOf (event: BudgetEvent) : string =
     match event with
     | BudgetEvent.AssignmentChangedInBb _
@@ -865,12 +866,13 @@ let decodePayload (eventType: string) (version: int) (payload: string) : Result<
     | "BudgetAnchoredFromYnab", 1 -> decode Codec.decodeAnchor BudgetEvent.BudgetAnchoredFromYnab
     | t, v -> Error $"Unbekannter Budget-Ereignistyp '{t}' in Schema-Version {v}"
 
-/// Ein Ereignis für `EventStore.append`. Der Zeitpunkt muss UTC sein (`EventStore.validate`).
-let toNewEvent (occurredAt: DateTime) (event: BudgetEvent) : EventStore.NewEvent = {
+/// Ein Ereignis für `EventStore.append`. Der Zeitpunkt muss UTC sein (`EventStore.validate`). Der Nutzer steht nur an
+/// einer Entscheidung (`UserInBb`), ein Ereignis des Spiegels bleibt ohne Referenz.
+let toNewEvent (by: Decision) (event: BudgetEvent) : EventStore.NewEvent = {
     EventType = eventTypeName event
     SchemaVersion = schemaVersionOf event
     Payload = encodePayload event
-    OccurredAt = occurredAt
+    OccurredAt = by.At
     ActorKind = actorKindOf event
-    ActorRef = None
+    ActorRef = if actorKindOf event = "UserInBb" then Some (userIdText by.User) else None
 }

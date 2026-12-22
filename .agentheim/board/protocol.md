@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 22:40 -- Task verified and completed: infrastructure-dt2ta - "Nutzer anlegen und den Urheber durch alle Befehle führen"
+
+**Type:** Work / Task completion
+**Task:** infrastructure-dt2ta - "Nutzer anlegen und den Urheber durch alle Befehle führen"
+**Summary:** BudgetBuddy kennt Roman und Lena als Nutzer mit festen Ids, und jede Entscheidung in Kassenbuch und Budget trägt die Id ihres Urhebers im Ereignis. Bis infrastructure-hndrc setzt der Rand fest Roman, alte Entscheidungen ohne Id lesen sich als Roman.
+**Duration:** 38m
+**Verification:** PASS (iteration 1)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 75
+**Tests added:** 12
+**ADRs written:** 0121
+
+---
+
 ## 2026-12-22 21:59 -- Batch started: [infrastructure-dt2ta]
 
 **Type:** Work / Batch start

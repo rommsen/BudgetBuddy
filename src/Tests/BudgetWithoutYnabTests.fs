@@ -317,7 +317,7 @@ let private readTests =
             // C(Januar) = 80 − 10 (Überziehung Dezember).
             Expect.equal first.ToBeBudgeted (eur 70000L) "Zu verteilen"
             let target = CommandHandlers.OnlyInBb (QueryHandlers.bbMonthOrStandWith source connect)
-            match CommandHandlers.assignMoneyIn connect target t0 january { CategoryId = food; Assigned = eur 30000L; CommandId = None } |> run with
+            match CommandHandlers.assignMoneyIn connect target (romanAt t0) january { CategoryId = food; Assigned = eur 30000L; CommandId = None } |> run with
             | Ok (Ok _) -> ()
             | other -> failtest $"Zuweisen erwartet: {other}"
             let after = readWithout source ledger connect january
@@ -464,7 +464,7 @@ let private readTests =
             let target = CommandHandlers.OnlyInBb (QueryHandlers.bbMonthOrStandWith source connect)
             for m in months do
                 for id, amount in [ food, 10000L; rent, 20000L ] do
-                    match CommandHandlers.assignMoneyIn connect target t0 m { CategoryId = id; Assigned = eur amount; CommandId = None } |> run with
+                    match CommandHandlers.assignMoneyIn connect target (romanAt t0) m { CategoryId = id; Assigned = eur amount; CommandId = None } |> run with
                     | Ok (Ok _) -> ()
                     | other -> failtest $"Zuweisen {m} erwartet: {other}"
             let watch = Diagnostics.Stopwatch.StartNew()
@@ -500,7 +500,7 @@ let private allWritten (report: ApplyReport) =
 
 /// Ein Target in BB anlegen, ohne Ereignis im Monats-Stream.
 let private writeTarget connect (category: Guid) (month: string) (wanted: TargetDraft) =
-    match CommandHandlers.changeTargetIn connect t0 month month { CategoryId = category; Shown = None; Wanted = Some wanted; CommandId = None } |> run with
+    match CommandHandlers.changeTargetIn connect (romanAt t0) month month { CategoryId = category; Shown = None; Wanted = Some wanted; CommandId = None } |> run with
     | Ok (Ok (TargetWritten (Some _))) -> ()
     | other -> failtest $"Target erwartet: {other}"
 
@@ -515,7 +515,7 @@ let private setAsideTarget (conn: SqliteConnection) (category: Guid) (dueYear: i
     Budgeting.Persistence.appendOn
         conn
         (Budgeting.Events.TargetStream category)
-        [ t0, Budgeting.Events.BudgetEvent.TargetSet { Rule = rule; EffectiveFrom = $"{dueYear}-01" } ]
+        [ romanAt t0, Budgeting.Events.BudgetEvent.TargetSet { Rule = rule; EffectiveFrom = $"{dueYear}-01" } ]
     |> ignore
 
 /// Der Monat der Befehle, wie der Server ihn baut, für den Berliner Tag `today`.
@@ -546,24 +546,24 @@ let private commandsIn ledger connect destination (currentMonth: string) (month:
         match result with
         | Ok inner -> inner |> Result.map ignore
         | Error e -> Error (ynabErrorText e)
-    let assign = CommandHandlers.assignMoneyIn connect destination t0 month { CategoryId = rent; Assigned = eur 20000L; CommandId = None } |> run |> flat
+    let assign = CommandHandlers.assignMoneyIn connect destination (romanAt t0) month { CategoryId = rent; Assigned = eur 20000L; CommandId = None } |> run |> flat
     let move =
-        CommandHandlers.moveMoneyIn connect destination t0 month { Source = CategorySide rent; Target = CategorySide food; Amount = eur 5000L; CommandId = None }
+        CommandHandlers.moveMoneyIn connect destination (romanAt t0) month { Source = CategorySide rent; Target = CategorySide food; Amount = eur 5000L; CommandId = None }
         |> run
         |> flat
     let balance =
-        CommandHandlers.assignManyIn connect destination t0 month { Direction = ToToBeBudgeted; Lines = [ { CategoryId = rent; Amount = eur 5000L } ]; CommandId = None }
+        CommandHandlers.assignManyIn connect destination (romanAt t0) month { Direction = ToToBeBudgeted; Lines = [ { CategoryId = rent; Amount = eur 5000L } ]; CommandId = None }
         |> run
         |> flat
     let preview = CommandHandlers.previewIn ledger connect destination month |> run
     let shown = preview |> Result.defaultValue (emptyPreview month)
-    let apply = CommandHandlers.applyIn ledger connect destination t0 month shown |> run |> Result.map Ok |> flat
+    let apply = CommandHandlers.applyIn ledger connect destination (romanAt t0) month shown |> run |> Result.map Ok |> flat
     let pause =
         CommandHandlers.setTargetPauseIn
             connect
             (Budgeting.Persistence.loadPausedCategoriesWith connect)
             destination
-            t0
+            (romanAt t0)
             currentMonth
             month
             { CategoryId = rent; Intent = PauseTarget; CommandId = None }
@@ -606,7 +606,7 @@ let private commandTests =
             let input, _ = ledgerOf []
             let destination = Server.Api.destinationWith (QueryHandlers.runningChainPortWith connect input) connect (DateOnly(y, 12, 20))
             for month, id, amount in [ november, food, 10000L; nextDecember, rent, 30000L ] do
-                CommandHandlers.assignMoneyIn connect destination t0 month { CategoryId = id; Assigned = eur amount; CommandId = None }
+                CommandHandlers.assignMoneyIn connect destination (romanAt t0) month { CategoryId = id; Assigned = eur amount; CommandId = None }
                 |> run
                 |> reportOf
                 |> allWritten
@@ -628,7 +628,7 @@ let private commandTests =
             let input, ledger = ledgerOf []
             let source = sourceOf connect input $"{y}-11-01"
             let destination = CommandHandlers.OnlyInBb (QueryHandlers.bbMonthOrStandWith source connect)
-            CommandHandlers.assignMoneyIn connect destination t0 october { CategoryId = food; Assigned = eur 5000L; CommandId = None }
+            CommandHandlers.assignMoneyIn connect destination (romanAt t0) october { CategoryId = food; Assigned = eur 5000L; CommandId = None }
             |> run
             |> reportOf
             |> allWritten
@@ -639,7 +639,7 @@ let private commandTests =
         testCase "Zuweisen schreibt nur in BB, nichts offen" <| fun () ->
             let conn, connect, source, ledger, target, november = commandSetup ()
             use _ = conn
-            let report = CommandHandlers.assignMoneyIn connect target t0 november { CategoryId = rent; Assigned = eur 40000L; CommandId = None } |> run |> reportOf
+            let report = CommandHandlers.assignMoneyIn connect target (romanAt t0) november { CategoryId = rent; Assigned = eur 40000L; CommandId = None } |> run |> reportOf
             allWritten report
             let month = readWithout source ledger connect november
             Expect.equal (categoryIn month rent).Assigned (eur 40000L) "Soll in BB"
@@ -657,7 +657,7 @@ let private commandTests =
             let source = sourceOf connect input december
             let target = CommandHandlers.OnlyInBb (QueryHandlers.bbMonthOrStandWith source connect)
             let assign amount =
-                CommandHandlers.assignMoneyIn connect target t0 december { CategoryId = onlyInList; Assigned = eur amount; CommandId = None }
+                CommandHandlers.assignMoneyIn connect target (romanAt t0) december { CategoryId = onlyInList; Assigned = eur amount; CommandId = None }
                 |> run |> reportOf |> allWritten
             Expect.equal (readWithout source ledger connect december).ToBeBudgeted (eur 78700L) "vorher 78,70 €"
             assign 70000L
@@ -679,7 +679,7 @@ let private commandTests =
                 { healthy with
                     Port = { healthy.Port with LoadUncategorizedCounts = fun _ -> async { return Error "Zählen gescheitert" } } }
             let target = CommandHandlers.OnlyInBb (QueryHandlers.bbMonthOrStandWith source connect)
-            CommandHandlers.assignMoneyIn connect target t0 december { CategoryId = onlyInList; Assigned = eur 70000L; CommandId = None }
+            CommandHandlers.assignMoneyIn connect target (romanAt t0) december { CategoryId = onlyInList; Assigned = eur 70000L; CommandId = None }
             |> run
             |> reportOf
             |> allWritten
@@ -691,7 +691,7 @@ let private commandTests =
             let conn, connect, source, ledger, target, november = commandSetup ()
             use _ = conn
             let request = { Direction = FromToBeBudgeted; Lines = [ { CategoryId = food; Amount = eur 5000L }; { CategoryId = rent; Amount = eur 7000L } ]; CommandId = None }
-            let report = CommandHandlers.assignManyIn connect target t0 november request |> run |> reportOf
+            let report = CommandHandlers.assignManyIn connect target (romanAt t0) november request |> run |> reportOf
             allWritten report
             let month = readWithout source ledger connect november
             Expect.equal ((categoryIn month food).Assigned, (categoryIn month rent).Assigned) (eur 5000L, eur 7000L) "Soll in BB"
@@ -701,8 +701,8 @@ let private commandTests =
             let conn, connect, source, ledger, target, november = commandSetup ()
             use _ = conn
             let move amount = { Source = CategorySide food; Target = CategorySide rent; Amount = eur amount; CommandId = None }
-            CommandHandlers.moveMoneyIn connect target t0 november (move 8000L) |> run |> reportOf |> allWritten
-            CommandHandlers.moveMoneyIn connect target t0 november (move 2000L) |> run |> reportOf |> allWritten
+            CommandHandlers.moveMoneyIn connect target (romanAt t0) november (move 8000L) |> run |> reportOf |> allWritten
+            CommandHandlers.moveMoneyIn connect target (romanAt t0) november (move 2000L) |> run |> reportOf |> allWritten
             let month = readWithout source ledger connect november
             Expect.equal ((categoryIn month food).Available, (categoryIn month rent).Available) (eur 10000L, eur 10000L) "Essen 20 − 10, Miete 0 + 10"
             expectNoYnabEvents conn
@@ -719,10 +719,10 @@ let private commandTests =
             let inNovember = CommandHandlers.OnlyInBb (QueryHandlers.bbMonthOrStandWith (sourceOf connect input november) connect)
             let wanted =
                 { NewGoal = eur 365000L; NewDate = Some $"{y + 1}-01-01"; NewRhythm = SetRhythm Yearly; NewDay = None; NewNeedsWholeAmount = Some true }
-            match CommandHandlers.changeTargetIn connect t0 november november { CategoryId = rent; Shown = None; Wanted = Some wanted; CommandId = None } |> run with
+            match CommandHandlers.changeTargetIn connect (romanAt t0) november november { CategoryId = rent; Shown = None; Wanted = Some wanted; CommandId = None } |> run with
             | Ok (Ok (TargetWritten _)) -> ()
             | other -> failtest $"Target erwartet: {other}"
-            CommandHandlers.assignMoneyIn connect inNovember t0 november { CategoryId = rent; Assigned = eur 200000L; CommandId = None }
+            CommandHandlers.assignMoneyIn connect inNovember (romanAt t0) november { CategoryId = rent; Assigned = eur 200000L; CommandId = None }
             |> run
             |> reportOf
             |> allWritten
@@ -731,7 +731,7 @@ let private commandTests =
                 match CommandHandlers.previewIn ledger connect inDecember december |> run with
                 | Ok p -> p
                 | Error e -> failtest $"Vorschau erwartet: {ynabErrorText e}"
-            match CommandHandlers.applyIn ledger connect inDecember t0 december preview |> run with
+            match CommandHandlers.applyIn ledger connect inDecember (romanAt t0) december preview |> run with
             | Ok (Applied report) ->
                 allWritten report
                 Expect.equal (report.Lines |> List.map (fun l -> l.CategoryId, l.NewAssigned)) [ rent, eur 82500L ] "geschrieben: 82,50"
@@ -748,7 +748,7 @@ let private commandTests =
             Expect.equal row.Underfunded (Some (eur 182500L)) "Seite"
             let preview = previewOf ledger connect destination february
             Expect.equal (preview.Lines |> List.map (fun l -> l.CategoryId, l.Underfunded)) [ rent, eur 182500L ] "Vorschau"
-            match CommandHandlers.applyIn ledger connect destination t0 february preview |> run with
+            match CommandHandlers.applyIn ledger connect destination (romanAt t0) february preview |> run with
             | Ok (Applied report) ->
                 allWritten report
                 Expect.equal (report.Lines |> List.map (fun l -> l.CategoryId, l.NewAssigned)) [ rent, eur 182500L ] "Bericht"
@@ -777,7 +777,7 @@ let private commandTests =
             let destination = CommandHandlers.OnlyInBb (fun _ -> async { return Ok stand })
             let unreadable = Error (YnabError.LocalReadFailed CommandHandlers.PeriodAssignedUnreadableText)
             Expect.equal (CommandHandlers.previewIn ledger connect destination february |> run) unreadable "Vorschau"
-            Expect.equal (CommandHandlers.applyIn ledger connect destination t0 february (emptyPreview february) |> run |> Result.map ignore) unreadable "Targets anwenden"
+            Expect.equal (CommandHandlers.applyIn ledger connect destination (romanAt t0) february (emptyPreview february) |> run |> Result.map ignore) unreadable "Targets anwenden"
 
         // budgeting-wjcqg: Ohne YNAB zog niemand mehr die Grenze des Monatsfensters (früher YNABs 404), ein direkter Aufruf
         // schrieb in jeden Monat.
@@ -801,7 +801,7 @@ let private commandTests =
             for month in [ december; january ] do
                 for name, result in commandsIn ledger connect destination december month do
                     Expect.equal result (Ok ()) $"{name} in {month}"
-            CommandHandlers.assignMoneyIn connect destination t0 october { CategoryId = rent; Assigned = eur 1000L; CommandId = None }
+            CommandHandlers.assignMoneyIn connect destination (romanAt t0) october { CategoryId = rent; Assigned = eur 1000L; CommandId = None }
             |> run
             |> reportOf
             |> allWritten
@@ -815,7 +815,7 @@ let private commandTests =
                 let input, _ = ledgerOf []
                 let destination = destinationOn connect input (DateOnly(y, 12, 20))
                 let assign month =
-                    CommandHandlers.assignMoneyIn connect destination t0 month { CategoryId = rent; Assigned = eur 1000L; CommandId = None } |> run
+                    CommandHandlers.assignMoneyIn connect destination (romanAt t0) month { CategoryId = rent; Assigned = eur 1000L; CommandId = None } |> run
                 Expect.equal (assign $"{y}-11-01") (Error (YnabError.MonthNotOpen $"{y}-11-01")) $"November, unlesbar: {unreadable}"
                 for month in [ $"{y}-12-01"; $"{y + 1}-01-01" ] do
                     assign month |> reportOf |> allWritten
@@ -826,19 +826,19 @@ let private commandTests =
             let conn, connect, _, _, target, november = commandSetup ()
             use _ = conn
             let request = { CategoryId = rent; Assigned = eur 40000L; CommandId = Some (Guid.NewGuid()) }
-            twiceOnce conn "AssignmentChangedInBb" (fun () -> CommandHandlers.assignMoneyIn connect target t0 november request |> run |> reportOf)
+            twiceOnce conn "AssignmentChangedInBb" (fun () -> CommandHandlers.assignMoneyIn connect target (romanAt t0) november request |> run |> reportOf)
 
         testCase "Verschieben mit derselben Befehls-Id entscheidet ohne YNAB-Ziel einmal und meldet beide Male geschrieben" <| fun () ->
             let conn, connect, _, _, target, november = commandSetup ()
             use _ = conn
             let request = { Source = CategorySide food; Target = CategorySide rent; Amount = eur 8000L; CommandId = Some (Guid.NewGuid()) }
-            twiceOnce conn "MoneyMoved" (fun () -> CommandHandlers.moveMoneyIn connect target t0 november request |> run |> reportOf)
+            twiceOnce conn "MoneyMoved" (fun () -> CommandHandlers.moveMoneyIn connect target (romanAt t0) november request |> run |> reportOf)
 
         testCase "Ausgleichen nach Zu verteilen mit derselben Befehls-Id entscheidet ohne YNAB-Ziel einmal und meldet beide Male geschrieben" <| fun () ->
             let conn, connect, source, ledger, target, november = commandSetup ()
             use _ = conn
             let request = { Direction = ToToBeBudgeted; Lines = [ { CategoryId = food; Amount = eur 5000L } ]; CommandId = Some (Guid.NewGuid()) }
-            twiceOnce conn "AssignmentChangedInBb" (fun () -> CommandHandlers.assignManyIn connect target t0 november request |> run |> reportOf)
+            twiceOnce conn "AssignmentChangedInBb" (fun () -> CommandHandlers.assignManyIn connect target (romanAt t0) november request |> run |> reportOf)
             let month = readWithout source ledger connect november
             Expect.equal ((categoryIn month food).Available, month.ToBeBudgeted) (eur 15000L, eur 105000L) "Essen 20 − 5, Zu verteilen 100 + 5"
 
@@ -848,7 +848,7 @@ let private commandTests =
             monthlyTarget connect rent november
             let preview = { previewOf ledger connect target november with CommandId = Some (Guid.NewGuid()) }
             twiceOnce conn "TargetsApplied" (fun () ->
-                match CommandHandlers.applyIn ledger connect target t0 november preview |> run with
+                match CommandHandlers.applyIn ledger connect target (romanAt t0) november preview |> run with
                 | Ok (Applied report) -> report
                 | other -> failtest $"Angewendet erwartet: {other}")
 
@@ -856,7 +856,7 @@ let private commandTests =
             let conn, connect, source, ledger, target, november = commandSetup ()
             use _ = conn
             let wanted = { NewGoal = eur 50000L; NewDate = None; NewRhythm = SetRhythm Monthly; NewDay = None; NewNeedsWholeAmount = None }
-            match CommandHandlers.changeTargetIn connect t0 november november { CategoryId = rent; Shown = None; Wanted = Some wanted; CommandId = None } |> run with
+            match CommandHandlers.changeTargetIn connect (romanAt t0) november november { CategoryId = rent; Shown = None; Wanted = Some wanted; CommandId = None } |> run with
             | Ok (Ok (TargetWritten (Some _))) -> ()
             | other -> failtest $"Target erwartet: {other}"
             let withTarget = readWithout source ledger connect november
@@ -864,15 +864,15 @@ let private commandTests =
 
             let pause intent = { CategoryId = rent; Intent = intent; CommandId = None }
             let loadPaused = Budgeting.Persistence.loadPausedCategoriesWith connect
-            Expect.equal (CommandHandlers.setTargetPauseIn connect loadPaused target t0 november november (pause PauseTarget) |> run) (Ok (Ok (Some PausedInBb))) "pausiert"
-            Expect.equal (CommandHandlers.setTargetPauseIn connect loadPaused target t0 november november (pause LiftPause) |> run) (Ok (Ok None)) "Pause aufgehoben"
+            Expect.equal (CommandHandlers.setTargetPauseIn connect loadPaused target (romanAt t0) november november (pause PauseTarget) |> run) (Ok (Ok (Some PausedInBb))) "pausiert"
+            Expect.equal (CommandHandlers.setTargetPauseIn connect loadPaused target (romanAt t0) november november (pause LiftPause) |> run) (Ok (Ok None)) "Pause aufgehoben"
 
             let preview =
                 match CommandHandlers.previewIn ledger connect target november |> run with
                 | Ok p -> p
                 | Error e -> failtest $"Vorschau erwartet: {ynabErrorText e}"
             Expect.equal (preview.Lines |> List.map (fun l -> l.CategoryId, l.NewAssigned)) [ rent, eur 50000L ] "Miete bekommt 50"
-            match CommandHandlers.applyIn ledger connect target t0 november preview |> run with
+            match CommandHandlers.applyIn ledger connect target (romanAt t0) november preview |> run with
             | Ok (Applied report) ->
                 allWritten report
                 Expect.equal report.ActualToBeBudgeted (Some (eur 50000L)) "Zu verteilen aus BBs Monat"
@@ -990,18 +990,18 @@ let private historyHandlerTests =
         testCase "Zuweisen, Verschieben und Targets anwenden stehen in beiden Historien als geschrieben" <| fun () ->
             let conn, connect, _, ledger, target, november = commandSetup ()
             use _ = conn
-            CommandHandlers.assignMoneyIn connect target t0 november { CategoryId = rent; Assigned = eur 40000L; CommandId = None } |> run |> reportOf |> allWritten
+            CommandHandlers.assignMoneyIn connect target (romanAt t0) november { CategoryId = rent; Assigned = eur 40000L; CommandId = None } |> run |> reportOf |> allWritten
             let move = { Source = CategorySide food; Target = CategorySide rent; Amount = eur 8000L; CommandId = None }
-            CommandHandlers.moveMoneyIn connect target t0 november move |> run |> reportOf |> allWritten
+            CommandHandlers.moveMoneyIn connect target (romanAt t0) november move |> run |> reportOf |> allWritten
             let wanted = { NewGoal = eur 60000L; NewDate = None; NewRhythm = SetRhythm Monthly; NewDay = None; NewNeedsWholeAmount = None }
-            match CommandHandlers.changeTargetIn connect t0 november november { CategoryId = rent; Shown = None; Wanted = Some wanted; CommandId = None } |> run with
+            match CommandHandlers.changeTargetIn connect (romanAt t0) november november { CategoryId = rent; Shown = None; Wanted = Some wanted; CommandId = None } |> run with
             | Ok (Ok (TargetWritten (Some _))) -> ()
             | other -> failtest $"Target erwartet: {other}"
             let preview =
                 match CommandHandlers.previewIn ledger connect target november |> run with
                 | Ok p -> p
                 | Error e -> failtest $"Vorschau erwartet: {ynabErrorText e}"
-            match CommandHandlers.applyIn ledger connect target t0 november preview |> run with
+            match CommandHandlers.applyIn ledger connect target (romanAt t0) november preview |> run with
             | Ok (Applied report) -> allWritten report
             | other -> failtest $"Angewendet erwartet: {other}"
             let port = historyPortOn connect
@@ -1067,7 +1067,7 @@ let private sharedTests =
                 { stand with Categories = stand.Categories |> List.map (fun c -> if c.Id = food then { c with Id = category } else c) }
             let now = DateTime(day.Year, day.Month, day.Day, 9, 0, 0, DateTimeKind.Utc)
             let report =
-                match Server.Api.assignMoneyWith (Server.Api.destinationFor day) day now month { CategoryId = category; Assigned = eur 25000L; CommandId = None } |> run with
+                match Server.Api.assignMoneyWith (Server.Api.destinationFor day) day (romanAt now) month { CategoryId = category; Assigned = eur 25000L; CommandId = None } |> run with
                 | Ok report -> report
                 | Error e -> failtest $"Bericht erwartet: {e}"
             allWritten report
@@ -1158,13 +1158,13 @@ let private sharedTests =
             Budgeting.Persistence.appendOn
                 conn
                 (Budgeting.Events.MonthStream octoberId)
-                [ t0, Budgeting.Events.BudgetEvent.BudgetTakenOverFromYnab
+                [ romanAt t0, Budgeting.Events.BudgetEvent.BudgetTakenOverFromYnab
                           { Month = octoberId; Categories = [ { CategoryId = food; CategoryName = "Essen"; Assigned = 20000L } ] } ]
             |> ignore
             // Drei Entscheidungen in zwei Monaten der Kette (November, Dezember), eine mit dem auffälligen Betrag.
             let target = CommandHandlers.OnlyInBb (QueryHandlers.bbMonthOrStandWith (sourceOf connect input december) connect)
             for month, id, amount in [ november, food, striking; december, food, 10000L; december, rent, 20000L ] do
-                match CommandHandlers.assignMoneyIn connect target t0 month { CategoryId = id; Assigned = eur amount; CommandId = None } |> run with
+                match CommandHandlers.assignMoneyIn connect target (romanAt t0) month { CategoryId = id; Assigned = eur amount; CommandId = None } |> run with
                 | Ok (Ok _) -> ()
                 | other -> failtest $"Zuweisen {month} erwartet: {other}"
             let now = ref 0L
@@ -1258,7 +1258,7 @@ let private pageLines (month: BudgetMonth) : string list =
 let private oldNovemberStream (conn: SqliteConnection) (november: string) =
     let monthId = november.Substring(0, 7)
     let append event =
-        match Budgeting.Persistence.appendOn conn (Budgeting.Events.MonthStream monthId) [ t0, event ] with
+        match Budgeting.Persistence.appendOn conn (Budgeting.Events.MonthStream monthId) [ romanAt t0, event ] with
         | [ recorded ] -> recorded.EventId
         | other -> failtest $"ein Ereignis erwartet: {other.Length}"
     let line id name previous assigned : Budgeting.Events.BudgetLine =
@@ -1290,7 +1290,7 @@ let private takeOverStand (conn: SqliteConnection) (month: string) =
     Budgeting.Persistence.appendOn
         conn
         (Budgeting.Events.MonthStream monthId)
-        [ t0,
+        [ romanAt t0,
           Budgeting.Events.BudgetEvent.BudgetTakenOverFromYnab
               { Month = monthId
                 Categories = [ { CategoryId = food; CategoryName = "Essen"; Assigned = 0L }; { CategoryId = rent; CategoryName = "Miete"; Assigned = 3000L } ] } ]

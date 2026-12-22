@@ -634,7 +634,7 @@ let private seedTarget (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection)
     Budgeting.Persistence.appendOn
         conn
         (Budgeting.Events.TargetStream categoryId)
-        [ readAt, Budgeting.Events.BudgetEvent.TargetTakenOverFromYnab { CategoryName = name; Rule = target; YnabGoalType = goalTypeText target.Kind } ]
+        [ romanAt readAt, Budgeting.Events.BudgetEvent.TargetTakenOverFromYnab { CategoryName = name; Rule = target; YnabGoalType = goalTypeText target.Kind } ]
     |> ignore
 
 /// Hält den Monat `raw` in BB fest, wie es das Lesen bis budgeting-tehy1 tat: die Targets der Kategorien als BBs
@@ -652,7 +652,7 @@ let private stage (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection) (raw
     Budgeting.Persistence.appendOn
         conn
         (Budgeting.Events.MonthStream monthId)
-        [ readAt,
+        [ romanAt readAt,
           Budgeting.Events.BudgetEvent.BudgetTakenOverFromYnab
               { Month = monthId
                 Categories =
@@ -928,7 +928,7 @@ let private applyTests =
                 | Error e -> failtest $"Vorschau erwartet: {e}"
             // Übertrag 25, Ausgaben im Juni 10: (60 − 35) / 5 = 5. Ohne die Ausgaben wären es 7.
             Expect.equal (shown.Lines |> List.map (fun l -> l.CategoryId, l.Underfunded)) [ id, eur 5m ] "Vorschau"
-            match CommandHandlers.applyIn CommandHandlers.liveLedgerActivityPort global.Persistence.getConnection destination readAt november shown |> run with
+            match CommandHandlers.applyIn CommandHandlers.liveLedgerActivityPort global.Persistence.getConnection destination (romanAt readAt) november shown |> run with
             | Ok (Applied report) ->
                 Expect.equal (report.Lines |> List.map (fun l -> l.CategoryId, l.NewAssigned)) [ id, eur 5m ] "zugewiesen"
             | other -> failtest $"Applied erwartet: {other}"
@@ -963,7 +963,7 @@ let private applyTests =
                 | Ok p -> p
                 | Error e -> failtest $"Vorschau erwartet: {e}"
             Expect.equal (shown.Lines |> List.map (fun l -> l.CategoryId, l.Underfunded)) [ id, eur 121.67m ] "Vorschau"
-            match CommandHandlers.applyIn CommandHandlers.liveLedgerActivityPort global.Persistence.getConnection destination readAt january shown |> run with
+            match CommandHandlers.applyIn CommandHandlers.liveLedgerActivityPort global.Persistence.getConnection destination (romanAt readAt) january shown |> run with
             | Ok (Applied report) ->
                 Expect.equal (report.Lines |> List.map (fun l -> l.CategoryId, l.NewAssigned)) [ id, eur 121.67m ] "zugewiesen"
             | other -> failtest $"Applied erwartet: {other}"
@@ -1042,7 +1042,7 @@ let private applyTests =
 
             let preview, _ = stderrOf (fun () -> CommandHandlers.previewIn flipping connect destination january |> run)
             broken.Value <- false
-            let applied, _ = stderrOf (fun () -> CommandHandlers.applyIn flipping connect destination readAt january shown |> run)
+            let applied, _ = stderrOf (fun () -> CommandHandlers.applyIn flipping connect destination (romanAt readAt) january shown |> run)
 
             Expect.equal preview unreadable "Vorschau abgelehnt"
             Expect.equal (applied |> Result.map ignore) unreadable "Targets anwenden abgelehnt"
@@ -1068,7 +1068,7 @@ let private applyTests =
             let preview, previewLog =
                 stderrOf (fun () -> CommandHandlers.previewIn brokenLedger global.Persistence.getConnection destination november |> run)
             let applied, applyLog =
-                stderrOf (fun () -> CommandHandlers.applyIn brokenLedger global.Persistence.getConnection destination readAt november shown |> run)
+                stderrOf (fun () -> CommandHandlers.applyIn brokenLedger global.Persistence.getConnection destination (romanAt readAt) november shown |> run)
 
             Expect.equal preview unreadable "Vorschau abgelehnt"
             Expect.equal (applied |> Result.map ignore) unreadable "Targets anwenden abgelehnt"

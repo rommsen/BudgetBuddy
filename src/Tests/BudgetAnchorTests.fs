@@ -97,7 +97,7 @@ let private takeOver (conn: SqliteConnection) (month: string) (assigned: (Guid *
             Budgeting.Events.BudgetEvent.BudgetTakenOverFromYnab
                 { Month = monthId
                   Categories = assigned |> List.map (fun (id, name, value) -> ({ CategoryId = id; CategoryName = name; Assigned = value } : Budgeting.Events.TakenOverCategory)) }
-        Budgeting.Persistence.appendOn conn (Budgeting.Events.MonthStream monthId) [ december, event ] |> ignore
+        Budgeting.Persistence.appendOn conn (Budgeting.Events.MonthStream monthId) [ romanAt december, event ] |> ignore
 
 // ============================================
 // Reine Regeln: Anker nachführen
@@ -198,7 +198,7 @@ let private totalsTests =
             takeOver conn "2031-10-01" [ k, "Essen", 30000L; k2, "Urlaub", 15000L ]
             takeOver conn "2031-11-01" [ k, "Essen", 100000L; k2, "Urlaub", 0L; k3, "Alt", 0L ]
             takeOver conn "2031-12-01" [ k, "Essen", 999000L ]
-            match Budgeting.Persistence.recordDecisionOn conn None december "2031-11-01" MoneyAssigned [ { Budgeting.Persistence.PlannedLine.CategoryId = k2; CategoryName = "Urlaub"; OldAssigned = 0L; NewAssigned = 6000L } ] [] with
+            match Budgeting.Persistence.recordDecisionOn conn None (romanAt december) "2031-11-01" MoneyAssigned [ { Budgeting.Persistence.PlannedLine.CategoryId = k2; CategoryName = "Urlaub"; OldAssigned = 0L; NewAssigned = 6000L } ] [] with
             | Budgeting.Persistence.Recorded _ -> ()
             | other -> failtest $"{other}"
             let totals =

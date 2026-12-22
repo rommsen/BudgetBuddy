@@ -91,11 +91,11 @@ let private unwrap (r: Result<'a, string>) : 'a =
     | Error e -> failtest $"Befehl sollte gelingen, war: {e}"
 
 let private setPayee (entryId: EntryId) (text: string) =
-    setEntryPayee at entryId (Some text) |> Async.RunSynchronously
+    setEntryPayee (romanAt at) entryId (Some text) |> Async.RunSynchronously
 
 /// "Payee entfernen" (ledger-pkrwd): derselbe Befehl mit `None`.
 let private removePayee (entryId: EntryId) =
-    setEntryPayee at entryId None |> Async.RunSynchronously
+    setEntryPayee (romanAt at) entryId None |> Async.RunSynchronously
 
 // ============================================
 // Regeln
@@ -218,7 +218,7 @@ let eventTests =
             let entryId = newEntryId ()
             let decoded (version: int) (json: string) =
                 match decodePayload noYnabAccountResolution "EntryPayeeChangedInBb" version json with
-                | Ok body -> eventOn entryId UserInBb body
+                | Ok body -> eventOn entryId romanInBb body
                 | Error e -> failtest e
             let events = [
                 eventOn entryId YnabMirror (EntryObservedInYnab (observedPayload (freshAccount ()) (Some bankPayee)))
@@ -232,13 +232,13 @@ let eventTests =
             let entryId = newEntryId ()
             let events = [
                 eventOn entryId YnabMirror (EntryObservedInYnab (observedPayload (freshAccount ()) (Some bankPayee)))
-                eventOn entryId UserInBb changedBody
-                eventOn entryId UserInBb failedBody
-                eventOn entryId UserInBb (EntryPayeeChangedInBb { OldPayee = Some "Rewe"; NewPayee = Some "Rewe Markt" })
-                eventOn entryId UserInBb (EntryPayeeWriteBackFailed { Reason = "zwei"; BaselinePayee = Some "Rewe" })
+                eventOn entryId romanInBb changedBody
+                eventOn entryId romanInBb failedBody
+                eventOn entryId romanInBb (EntryPayeeChangedInBb { OldPayee = Some "Rewe"; NewPayee = Some "Rewe Markt" })
+                eventOn entryId romanInBb (EntryPayeeWriteBackFailed { Reason = "zwei"; BaselinePayee = Some "Rewe" })
                 eventOn entryId YnabMirror EntryPayeeWrittenBackToYnab
-                eventOn entryId UserInBb (EntryPayeeChangedInBb { OldPayee = Some "Rewe Markt"; NewPayee = Some "Rewe City" })
-                eventOn entryId UserInBb (EntryPayeeWriteBackFailed { Reason = "drei"; BaselinePayee = Some "Rewe Markt" })
+                eventOn entryId romanInBb (EntryPayeeChangedInBb { OldPayee = Some "Rewe Markt"; NewPayee = Some "Rewe City" })
+                eventOn entryId romanInBb (EntryPayeeWriteBackFailed { Reason = "drei"; BaselinePayee = Some "Rewe Markt" })
             ]
             let folded = events |> List.fold (fun s ev -> Some (apply s ev)) None
             Expect.equal (replay events) folded "Replay gleich Faltung"
@@ -250,9 +250,9 @@ let eventTests =
             let entryId = newEntryId ()
             let entry =
                 [ eventOn entryId YnabMirror (EntryObservedInYnab (observedPayload (freshAccount ()) (Some bankPayee)))
-                  eventOn entryId UserInBb changedBody
-                  eventOn entryId UserInBb failedBody
-                  eventOn entryId UserInBb (EntryPayeeWriteBackFailed { Reason = "zwei"; BaselinePayee = Some "Rewe" }) ]
+                  eventOn entryId romanInBb changedBody
+                  eventOn entryId romanInBb failedBody
+                  eventOn entryId romanInBb (EntryPayeeWriteBackFailed { Reason = "zwei"; BaselinePayee = Some "Rewe" }) ]
                 |> replay
                 |> Option.get
             Expect.equal entry.PayeeWriteBackFailure (Some { Reason = "zwei"; BaselinePayee = Some bankPayee }) "erste Baseline"
@@ -283,7 +283,7 @@ let commandTests =
             Expect.equal outcome.CurrentPayee (Some "Rewe") "neuer Payee"
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab"; "EntryPayeeChangedInBb" ] "ein Ereignis"
             match (eventsOf entryId |> List.last).Event with
-            | { Actor = UserInBb; Body = EntryPayeeChangedInBb p } ->
+            | { Actor = UserInBb _; Body = EntryPayeeChangedInBb p } ->
                 Expect.equal (p.OldPayee, p.NewPayee) (Some bankPayee, Some "Rewe") "Alt und Neu"
             | other -> failtest $"erwartet EntryPayeeChangedInBb von UserInBb, war {other}"
             Expect.equal (entryOf entryId).Payee (Some "Rewe") "Zustand"
@@ -367,7 +367,7 @@ let commandTests =
             Expect.equal outcome.PayeeChange PayeeChanged "entfernt"
             Expect.equal (outcome.PreviousPayee, outcome.CurrentPayee) (Some "Rewe", None) "Alt und Neu in der Antwort"
             match (eventsOf entryId |> List.last).Event with
-            | { Actor = UserInBb; Body = EntryPayeeChangedInBb p } ->
+            | { Actor = UserInBb _; Body = EntryPayeeChangedInBb p } ->
                 Expect.equal (p.OldPayee, p.NewPayee) (Some "Rewe", None) "Alt und Neu"
             | other -> failtest $"erwartet EntryPayeeChangedInBb von UserInBb, war {other}"
             Expect.equal (entryOf entryId).Payee None "ohne Payee"
@@ -411,7 +411,7 @@ let commandTests =
             let entryId, _ = seedLinked (freshAccount ()) (Some bankPayee)
             setPayee entryId "Rewe" |> unwrap |> ignore
             appendAndApply [
-                eventOn entryId UserInBb (EntryPayeeWriteBackFailed { Reason = "Netzwerkfehler: weg"; BaselinePayee = Some bankPayee })
+                eventOn entryId romanInBb (EntryPayeeWriteBackFailed { Reason = "Netzwerkfehler: weg"; BaselinePayee = Some bankPayee })
             ]
             |> Async.RunSynchronously
             let loaded = entryOf entryId
@@ -459,7 +459,7 @@ let importTests =
                 | other -> failtest $"erwartet BookedInBbOnly, war {other}"
             let linksBefore = linksForEntry entryId |> Async.RunSynchronously
 
-            setEntryPayee at entryId (Some "Rewe") |> Async.RunSynchronously |> unwrap |> ignore
+            setEntryPayee (romanAt at) entryId (Some "Rewe") |> Async.RunSynchronously |> unwrap |> ignore
             let links = linksForEntry entryId |> Async.RunSynchronously
             Expect.equal (Set.ofList links) (Set.ofList linksBefore) "Verknüpfungen unverändert"
             Expect.isTrue (links |> List.exists (fun l -> l.System = ImportIdSystem && l.Value = importId)) "import_id bleibt"
@@ -498,7 +498,7 @@ let payeeWriteGuardTests =
             let before = eventTypesOf entryId
             LedgerWriteGuardProbe.commandWaitsForWriteGuard
                 (fun () -> Expect.equal (eventTypesOf entryId) before "noch kein Ereignis während der Sperre")
-                (setEntryPayee at entryId (Some "Rewe"))
+                (setEntryPayee (romanAt at) entryId (Some "Rewe"))
             |> unwrap
             |> ignore
             Expect.equal (eventTypesOf entryId |> List.length) 2 "ein neues Ereignis erst nach der Freigabe"

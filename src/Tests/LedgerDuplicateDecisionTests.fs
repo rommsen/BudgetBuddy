@@ -134,13 +134,13 @@ let domainTests =
                 replay [ ev entryId ComdirectImport (imported account "dom")
                          ev entryId ComdirectImport (EntryHeldAsPossibleDuplicate heldPayload) ]
                 |> Option.get
-            let confirmed = apply (Some held) (ev entryId UserInBb EntryConfirmedAsNewInBb)
+            let confirmed = apply (Some held) (ev entryId romanInBb EntryConfirmedAsNewInBb)
             Expect.isNone confirmed.PossibleDuplicate "wartet nicht mehr"
             Expect.isFalse confirmed.Removal.IsSome "zählt"
-            let discarded = apply (Some held) (ev entryId UserInBb (EntryDiscardedAsDuplicateInBb discardedPayload))
+            let discarded = apply (Some held) (ev entryId romanInBb (EntryDiscardedAsDuplicateInBb discardedPayload))
             Expect.isTrue discarded.Removal.IsSome "zählt nirgends"
             Expect.isTrue (isDiscardedAsDuplicate discarded) "verworfen"
-            let revoked = apply (Some discarded) (ev entryId UserInBb EntryDiscardRevokedInBb)
+            let revoked = apply (Some discarded) (ev entryId romanInBb EntryDiscardRevokedInBb)
             Expect.equal revoked held "wartet wieder wie vorher"
 
         testCase "apply: Ist neu und Verwerfen nur bei wartender, Rückgängig nur bei verworfener Buchung" <| fun () ->
@@ -148,10 +148,10 @@ let domainTests =
             let entryId = newEntryId ()
             let plain = replay [ ev entryId ComdirectImport (imported account "inv") ] |> Option.get
             let held = apply (Some plain) (ev entryId ComdirectImport (EntryHeldAsPossibleDuplicate heldPayload))
-            let discarded = apply (Some held) (ev entryId UserInBb (EntryDiscardedAsDuplicateInBb discardedPayload))
+            let discarded = apply (Some held) (ev entryId romanInBb (EntryDiscardedAsDuplicateInBb discardedPayload))
             let linked = apply (Some plain) (ev entryId ComdirectImport (EntryLinkedToYnab { YnabTransactionId = "ynab-x" }))
             let throws entry body label =
-                Expect.throws (fun () -> apply (Some entry) (ev entryId UserInBb body) |> ignore) label
+                Expect.throws (fun () -> apply (Some entry) (ev entryId romanInBb body) |> ignore) label
             throws plain EntryConfirmedAsNewInBb "Ist neu ohne Warten"
             throws discarded EntryConfirmedAsNewInBb "Ist neu nach dem Verwerfen"
             throws linked EntryConfirmedAsNewInBb "Ist neu einer verknüpften"
@@ -160,7 +160,7 @@ let domainTests =
             throws held EntryDiscardRevokedInBb "Rückgängig ohne Verwerfen"
             throws plain EntryDiscardRevokedInBb "Rückgängig einer gewöhnlichen Buchung"
             Expect.throws
-                (fun () -> apply None (ev entryId UserInBb EntryConfirmedAsNewInBb) |> ignore)
+                (fun () -> apply None (ev entryId romanInBb EntryConfirmedAsNewInBb) |> ignore)
                 "unbekannte Buchung"
 
         testCase "erneuter Abruf: verworfen und wieder wartend übersprungen, übernommen und verknüpft schon importiert" <| fun () ->
@@ -170,10 +170,10 @@ let domainTests =
                 replay [ ev entryId ComdirectImport (imported account "abruf")
                          ev entryId ComdirectImport (EntryHeldAsPossibleDuplicate heldPayload) ]
                 |> Option.get
-            let discarded = apply (Some held) (ev entryId UserInBb (EntryDiscardedAsDuplicateInBb discardedPayload))
-            let revoked = apply (Some discarded) (ev entryId UserInBb EntryDiscardRevokedInBb)
-            let confirmed = apply (Some held) (ev entryId UserInBb EntryConfirmedAsNewInBb)
-            let linked = apply (Some confirmed) (ev entryId UserInBb (EntryLinkedToYnab { YnabTransactionId = "ynab-neu" }))
+            let discarded = apply (Some held) (ev entryId romanInBb (EntryDiscardedAsDuplicateInBb discardedPayload))
+            let revoked = apply (Some discarded) (ev entryId romanInBb EntryDiscardRevokedInBb)
+            let confirmed = apply (Some held) (ev entryId romanInBb EntryConfirmedAsNewInBb)
+            let linked = apply (Some confirmed) (ev entryId romanInBb (EntryLinkedToYnab { YnabTransactionId = "ynab-neu" }))
             Expect.equal (knownImportDecision discarded) SkipKnownImport "verworfen"
             Expect.equal (knownImportDecision revoked) SkipKnownImport "wieder wartend"
             Expect.equal (knownImportDecision linked) AlreadyLinkedImport "übernommen und verknüpft"
@@ -199,14 +199,14 @@ let commandTests =
         // banking-import-m7b3z (ADR 0112 Punkt 3): kein Push, nur die Entscheidung. Seit ledger-cmd1j der einzige Weg.
         testCase "Ist neu: nur die Entscheidung, kein Push, kein Fehlschlag, nur in BB" <| fun () ->
             let account, _, entryId = seedHeld ()
-            let result = confirmEntryIsNew at entryId |> run
+            let result = confirmEntryIsNew (romanAt at) entryId |> run
             Expect.equal result (Ok ()) "nur in BB"
             Expect.equal
                 (typesOf entryId)
                 [ "EntryImportedFromComdirect"; "EntryHeldAsPossibleDuplicate"; "EntryConfirmedAsNewInBb" ]
                 "nur die Entscheidung"
             let recorded = loadEventsForEntry entryId |> run
-            Expect.equal (recorded |> List.last).Event.Actor UserInBb "Actor"
+            Expect.equal (recorded |> List.last).Event.Actor romanInBb "Actor"
             Expect.isFalse (entryOf entryId |> isHeldAsPossibleDuplicate) "wartet nicht mehr"
             Expect.equal (balanceOf account) (Some (eur -50m)) "zählt im Kontostand"
             Expect.equal (countNeedsReviewEntries (Some account) |> run) 1 "bleibt zu prüfen"
@@ -215,10 +215,10 @@ let commandTests =
             let account, _, entryId = seedHeld ()
             let (EntryId entryGuid) = entryId
             Expect.equal (countNeedsReviewEntries (Some account) |> run) 1 "vorher zu prüfen"
-            Expect.equal (discardDuplicateEntry at entryId |> run) (Ok ()) "verworfen"
+            Expect.equal (discardDuplicateEntry (romanAt at) entryId |> run) (Ok ()) "verworfen"
             let recorded = loadEventsForEntry entryId |> run |> List.last
             Expect.equal recorded.Event.Body (EntryDiscardedAsDuplicateInBb discardedPayload) "Payload mit Treffer"
-            Expect.equal recorded.Event.Actor UserInBb "Actor"
+            Expect.equal recorded.Event.Actor romanInBb "Actor"
             Expect.equal (countNeedsReviewEntries (Some account) |> run) 0 "nicht zu prüfen"
             Expect.equal (balanceOf account |> Option.defaultValue (eur 0m)) (eur 0m) "nicht im Kontostand"
             Expect.isFalse (pageIdsOf account false |> List.contains entryGuid) "fehlt ohne gelöschte zeigen"
@@ -226,7 +226,7 @@ let commandTests =
 
         testCase "Ist doppelt, verwerfen ohne wiedergefundenen Treffer: das Payload trägt keine leere YNAB-Id" <| fun () ->
             let _, _, entryId = seedHeldWith { heldPayload with MatchYnabTransactionId = ""; MatchEntryId = None }
-            Expect.equal (discardDuplicateEntry at entryId |> run) (Ok ()) "verworfen"
+            Expect.equal (discardDuplicateEntry (romanAt at) entryId |> run) (Ok ()) "verworfen"
             Expect.equal
                 (loadEventsForEntry entryId |> run |> List.last).Event.Body
                 (EntryDiscardedAsDuplicateInBb { MatchedYnabTransactionId = None; MatchedEntryId = None })
@@ -234,8 +234,8 @@ let commandTests =
 
         testCase "Rückgängig des Verwerfens: die Buchung wartet wieder und zählt wieder in zu prüfen" <| fun () ->
             let account, _, entryId = seedHeld ()
-            discardDuplicateEntry at entryId |> run |> ignore
-            Expect.equal (restoreDiscardedDuplicate at entryId |> run) (Ok ()) "zurückgeholt"
+            discardDuplicateEntry (romanAt at) entryId |> run |> ignore
+            Expect.equal (restoreDiscardedDuplicate (romanAt at) entryId |> run) (Ok ()) "zurückgeholt"
             Expect.equal (List.last (typesOf entryId)) "EntryDiscardRevokedInBb" "Ereignis"
             let entry = entryOf entryId
             Expect.isTrue (isAwaitingDuplicateDecision entry) "wartet wieder"
@@ -244,9 +244,9 @@ let commandTests =
 
         testCase "die Historie nennt jede Entscheidung" <| fun () ->
             let _, _, entryId = seedHeld ()
-            discardDuplicateEntry at entryId |> run |> ignore
-            restoreDiscardedDuplicate at entryId |> run |> ignore
-            confirmEntryIsNew at entryId |> run |> ignore
+            discardDuplicateEntry (romanAt at) entryId |> run |> ignore
+            restoreDiscardedDuplicate (romanAt at) entryId |> run |> ignore
+            confirmEntryIsNew (romanAt at) entryId |> run |> ignore
             let (EntryId id) = entryId
             let lines = Ledger.QueryHandlers.getEntryHistory id |> run |> List.map (fun l -> l.Description)
             Expect.contains lines $"Vielleicht doppelt, zurückgehalten: {heldPayload.Reason}" "zurückgehalten"
@@ -255,9 +255,9 @@ let commandTests =
 
         testCase "Replay mit allen drei Typen ergibt denselben Zustand wie die Zustandstabelle" <| fun () ->
             let _, _, entryId = seedHeld ()
-            discardDuplicateEntry at entryId |> run |> ignore
-            restoreDiscardedDuplicate at entryId |> run |> ignore
-            confirmEntryIsNew at entryId |> run |> ignore
+            discardDuplicateEntry (romanAt at) entryId |> run |> ignore
+            restoreDiscardedDuplicate (romanAt at) entryId |> run |> ignore
+            confirmEntryIsNew (romanAt at) entryId |> run |> ignore
             let fromLog = loadEventsForEntry entryId |> run |> List.map (fun r -> r.Event) |> replay
             Expect.equal fromLog (loadEntry entryId |> run) "gleich"
             Expect.containsAll
@@ -269,14 +269,14 @@ let commandTests =
 /// Je Regel ein Fall: Befehl, Buchung, erwarteter Satz. Kein Ereignis.
 [<Tests>]
 let refusalTests =
-    let confirm id = confirmEntryIsNew at id |> run |> Result.map ignore
-    let discard id = discardDuplicateEntry at id |> run
-    let restore id = restoreDiscardedDuplicate at id |> run
+    let confirm id = confirmEntryIsNew (romanAt at) id |> run |> Result.map ignore
+    let discard id = discardDuplicateEntry (romanAt at) id |> run
+    let restore id = restoreDiscardedDuplicate (romanAt at) id |> run
     let plain () = let _, _, id = seed (fun _ -> []) in id
     let linked () = let _, _, id = seed (fun _ -> [ EntryLinkedToYnab { YnabTransactionId = $"ynab-{Guid.NewGuid():N}" } ]) in id
     let discarded () =
         let _, _, id = seedHeld ()
-        discardDuplicateEntry at id |> run |> ignore
+        discardDuplicateEntry (romanAt at) id |> run |> ignore
         id
     let held () = let _, _, id = seedHeld () in id
     let cases =
@@ -314,7 +314,7 @@ let writeGuardTests =
             let result =
                 LedgerWriteGuardProbe.commandWaitsForWriteGuard
                     (fun () -> Expect.equal (typesOf entryId) before "noch kein Ereignis während der Sperre")
-                    (confirmEntryIsNew at entryId)
+                    (confirmEntryIsNew (romanAt at) entryId)
             Expect.equal result (Ok ()) "nur in BB"
             Expect.equal (List.last (typesOf entryId)) "EntryConfirmedAsNewInBb" "Entscheidung nach der Freigabe"
 
@@ -326,12 +326,12 @@ let writeGuardTests =
                 LedgerWriteGuardProbe.commandWaitsForWriteGuard
                     (fun () -> Expect.equal (typesOf entryId) before "noch kein Ereignis während der Sperre")
                     command
-            Expect.equal (waits (discardDuplicateEntry at entryId)) (Ok ()) "verworfen"
+            Expect.equal (waits (discardDuplicateEntry (romanAt at) entryId)) (Ok ()) "verworfen"
             let afterDiscard = typesOf entryId
             Expect.equal
                 (LedgerWriteGuardProbe.commandWaitsForWriteGuard
                     (fun () -> Expect.equal (typesOf entryId) afterDiscard "noch kein Ereignis während der Sperre")
-                    (restoreDiscardedDuplicate at entryId))
+                    (restoreDiscardedDuplicate (romanAt at) entryId))
                 (Ok ())
                 "zurückgeholt"
     ]

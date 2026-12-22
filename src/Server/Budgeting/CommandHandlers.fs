@@ -12,6 +12,7 @@ open Shared.Domain
 open Shared.Budgeting
 open Server.Budgeting.Domain
 open Budgeting.Events
+open Server.Users
 open Budgeting.Persistence
 open Server.Budgeting.Assignments
 open Server.Budgeting.TargetRules
@@ -527,7 +528,7 @@ let applyIn
     (ledger: LedgerActivityPort)
     (connect: unit -> SqliteConnection)
     (destination: WriteDestination)
-    (now: DateTime)
+    (by: Decision)
     (monthKey: string)
     (shown: TargetPreview)
     : Async<Result<ApplyResult, YnabError>> =
@@ -565,7 +566,7 @@ let applyIn
                             { CategoryId = s.CategoryId
                               CategoryName = s.CategoryName
                               Underfunded = toMilliunits s.Underfunded })
-                    match! recordDecisionWith connect shown.CommandId now fresh.Month TargetsApplied lines skipped with
+                    match! recordDecisionWith connect shown.CommandId by fresh.Month TargetsApplied lines skipped with
                     | CommandAlreadyProcessed (id, _) -> return! answerAgain connect id answer
                     | Recorded decision ->
                         let! report = reportOf connect destination decision.ApplicationId fresh.Month
@@ -580,7 +581,7 @@ let applyIn
 /// Zu verteilen nicht neu, die Seite lädt den Monat ohnehin.
 let private recordPlan
     (connect: unit -> SqliteConnection)
-    (now: DateTime)
+    (by: Decision)
     (monthKey: string)
     (commandId: Guid option)
     (answer: EventStore.RecordedEvent -> Async<Result<Result<ApplyReport, string>, YnabError>>)
@@ -594,7 +595,7 @@ let private recordPlan
                   CategoryName = l.CategoryName
                   OldAssigned = toMilliunits l.OldAssigned
                   NewAssigned = toMilliunits l.NewAssigned })
-        match! recordDecisionWith connect commandId now monthKey plan.Origin lines [] with
+        match! recordDecisionWith connect commandId by monthKey plan.Origin lines [] with
         | CommandAlreadyProcessed (id, _) -> return! answerAgain connect id answer
         | Recorded decision ->
             let! report = reportWith connect decision.ApplicationId monthKey None
@@ -608,7 +609,7 @@ let private recordPlan
 let moveMoneyIn
     (connect: unit -> SqliteConnection)
     (destination: WriteDestination)
-    (now: DateTime)
+    (by: Decision)
     (monthKey: string)
     (request: MoveRequest)
     : Async<Result<Result<ApplyReport, string>, YnabError>> =
@@ -619,7 +620,7 @@ let moveMoneyIn
         | Ok (month, _, _) ->
             match planMove month request with
             | Error message -> return Ok (Error message)
-            | Ok plan -> return! recordPlan connect now monthKey request.CommandId answer plan
+            | Ok plan -> return! recordPlan connect by monthKey request.CommandId answer plan
     }))
 
 /// Zuweisen (ADR 0078): setzt das Zugewiesen absolut. Wie `moveMoneyIn` unter der Monats-Sperre und mit denselben
@@ -628,7 +629,7 @@ let moveMoneyIn
 let assignMoneyIn
     (connect: unit -> SqliteConnection)
     (destination: WriteDestination)
-    (now: DateTime)
+    (by: Decision)
     (monthKey: string)
     (request: AssignRequest)
     : Async<Result<Result<ApplyReport, string>, YnabError>> =
@@ -646,7 +647,7 @@ let assignMoneyIn
                       Lines = []
                       ActualToBeBudgeted = None }
                 return Ok (Ok unchanged)
-            | Ok (Some plan) -> return! recordPlan connect now monthKey request.CommandId answer plan
+            | Ok (Some plan) -> return! recordPlan connect by monthKey request.CommandId answer plan
     }))
 
 // ============================================
@@ -675,7 +676,7 @@ let private sameRun (direction: AssignDirection) (categories: Guid list) (event:
 let assignManyIn
     (connect: unit -> SqliteConnection)
     (destination: WriteDestination)
-    (now: DateTime)
+    (by: Decision)
     (monthKey: string)
     (request: AssignManyRequest)
     : Async<Result<Result<ApplyReport, string>, YnabError>> =
@@ -701,7 +702,7 @@ let assignManyIn
         | Ok (month, _, _) ->
             match planAssignMany month request with
             | Error message -> return Ok (Error message)
-            | Ok plan -> return! recordPlan connect now monthKey request.CommandId answer plan
+            | Ok plan -> return! recordPlan connect by monthKey request.CommandId answer plan
     }))
 
 // ============================================
@@ -716,7 +717,7 @@ let setTargetPauseIn
     (connect: unit -> SqliteConnection)
     (loadPaused: string -> Async<Result<Set<Guid>, string>>)
     (destination: WriteDestination)
-    (now: DateTime)
+    (by: Decision)
     (currentMonth: string)
     (monthKey: string)
     (request: TargetPauseRequest)
@@ -743,7 +744,7 @@ let setTargetPauseIn
                 | Ok plan ->
                     match plan.Event with
                     | Some event ->
-                        match! recordPauseWith connect request.CommandId now monthKey plan.Category.Id plan.Category.Name event with
+                        match! recordPauseWith connect request.CommandId by monthKey plan.Category.Id plan.Category.Name event with
                         | CommandAlreadyProcessed (id, _) -> return! answerAgain connect id answer
                         | Recorded _ -> return Ok (Ok plan.After)
                     | None -> return Ok (Ok plan.After)
@@ -779,10 +780,10 @@ let TargetChangeNotRecordedText = "Target nicht gespeichert: BB konnte die Ände
 /// die Antwort trägt BBs Stand (`TargetChangedMeanwhile`). Sonst höchstens ein Ereignis: `TargetSet` mit der
 /// vollständigen Regel, gültig ab dem laufenden Monat, oder `TargetRemoved`. Außen `Error`: BBs Stand war nicht lesbar
 /// (`LocalReadFailed`) oder das Ereignis ließ sich nicht festhalten (`LocalWriteFailed`). Innen `Error`: abgelehnt.
-/// `currentMonth` ist der laufende Monat ("YYYY-MM-01"), `now` stempelt die Ereignisse.
+/// `currentMonth` ist der laufende Monat ("YYYY-MM-01"), `by` nennt Nutzer und Zeitpunkt der Ereignisse.
 let changeTargetIn
     (connect: unit -> SqliteConnection)
-    (now: DateTime)
+    (by: Decision)
     (currentMonth: string)
     (monthKey: string)
     (request: TargetChangeRequest)
@@ -809,7 +810,7 @@ let changeTargetIn
                             let recorded =
                                 try
                                     use conn = connect ()
-                                    Ok (recordTargetChangeOn conn request.CommandId now request.CategoryId event)
+                                    Ok (recordTargetChangeOn conn request.CommandId by request.CategoryId event)
                                 with ex ->
                                     Error ex.Message
                             match recorded with

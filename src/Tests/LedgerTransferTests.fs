@@ -110,10 +110,10 @@ let private unwrap (r: Result<'a, string>) : 'a =
     | Error e -> failtest $"Befehl sollte gelingen, war: {e}"
 
 let private setTransfer (entryId: EntryId) (target: LedgerAccountId) =
-    setEntryTransfer at entryId target |> Async.RunSynchronously
+    setEntryTransfer (romanAt at) entryId target |> Async.RunSynchronously
 
 let private setCategory (entryId: EntryId) (target: CategoryRef option) =
-    setEntryCategory at entryId (target |> Option.map (fun c -> c.CategoryId)) |> Async.RunSynchronously
+    setEntryCategory (romanAt at) entryId (target |> Option.map (fun c -> c.CategoryId)) |> Async.RunSynchronously
 
 // ============================================
 // Domäne
@@ -150,7 +150,7 @@ let transferDomainTests =
         testCase "zum Übertrag: ohne Kategorie, mit Ziel, Payee wie YNAB, der Payee davor bleibt gemerkt" <| fun () ->
             let entry = baseEntry ()
             let target = LedgerAccountId (Guid.NewGuid())
-            let after = apply (Some entry) (eventOn entry.Id UserInBb (setBody None target "Tagesgeld ING" entry.Payee))
+            let after = apply (Some entry) (eventOn entry.Id romanInBb (setBody None target "Tagesgeld ING" entry.Payee))
             Expect.isNone after.Category "keine Kategorie"
             Expect.equal after.TransferAccountId (Some target) "Ziel"
             Expect.equal after.Payee (Some "Transfer : Tagesgeld ING") "Payee wie YNAB"
@@ -159,19 +159,19 @@ let transferDomainTests =
         testCase "ein Zielwechsel behält den Payee vor dem ersten Übertrag" <| fun () ->
             let entry = baseEntry ()
             let a, b = LedgerAccountId (Guid.NewGuid()), LedgerAccountId (Guid.NewGuid())
-            let first = apply (Some entry) (eventOn entry.Id UserInBb (setBody None a "A" entry.Payee))
-            let second = apply (Some first) (eventOn entry.Id UserInBb (setBody (Some a) b "B" first.Payee))
+            let first = apply (Some entry) (eventOn entry.Id romanInBb (setBody None a "A" entry.Payee))
+            let second = apply (Some first) (eventOn entry.Id romanInBb (setBody (Some a) b "B" first.Payee))
             Expect.equal second.TransferAccountId (Some b) "neues Ziel"
             Expect.equal second.PayeeBeforeTransfer (Some "Rewe") "nicht \"Transfer : A\""
 
         testCase "zurück: Kategorie und Payee aus BB, kein Ziel, keine Gegenbuchung" <| fun () ->
             let entry = baseEntry ()
             let a = LedgerAccountId (Guid.NewGuid())
-            let transfer = apply (Some entry) (eventOn entry.Id UserInBb (setBody None a "A" entry.Payee))
+            let transfer = apply (Some entry) (eventOn entry.Id romanInBb (setBody None a "A" entry.Payee))
             let linked = { transfer with TransferEntryId = Some (newEntryId ()) }
             let back =
                 apply (Some linked) (
-                    eventOn entry.Id UserInBb (
+                    eventOn entry.Id romanInBb (
                         EntryTransferTargetClearedInBb {
                             OldTransferAccountId = a
                             NewCategory = Some catB
@@ -231,7 +231,7 @@ let transferCommandTests =
             Expect.equal outcome.Previous (Some { CategoryId = catA.CategoryId; CategoryName = catA.CategoryName }) "vorher Kategorie A"
             Expect.isNone outcome.PreviousTransferAccountId "vorher kein Übertrag"
             let recorded = loadEventsForEntry entryId |> Async.RunSynchronously |> List.last
-            Expect.equal recorded.Event.Actor UserInBb "Actor"
+            Expect.equal recorded.Event.Actor romanInBb "Actor"
             match recorded.Event.Body with
             | EntryTransferTargetSetInBb p ->
                 Expect.equal p.NewTransferAccountId accounts.TargetLedger "Ziel als Kassenbuch-Konto (ADR 0118)"
@@ -301,7 +301,7 @@ let transferCommandTests =
             // Split: die Kategorie ist nicht änderbar
             let split, _ = seedLinked accounts
             appendAndApply [
-                eventOn split UserInBb (
+                eventOn split romanInBb (
                     EntryRecategorized {
                         OldCategory = Some catA; NewCategory = None; OldSplits = []
                         NewSplits = [
@@ -340,7 +340,7 @@ let transferCommandTests =
             let linked, _ = seedLinked accounts
             let unlinked = newEntryId ()
             appendAndApply [
-                eventOn unlinked UserInBb (
+                eventOn unlinked romanInBb (
                     CashExpenseAdded {
                         AccountId = accounts.Ledger
                         Date = DateTime(2026, 11, 4, 0, 0, 0, DateTimeKind.Utc)
@@ -359,7 +359,7 @@ let transferCommandTests =
                 for targetLedger, targetName in
                     [ accounts.TargetLedger, "mit Übertrags-Payee"
                       accounts.NoPayeeLedger, "ohne Übertrags-Payee" ] do
-                    let outcome = setEntryTransfer at entryId targetLedger |> Async.RunSynchronously |> unwrap
+                    let outcome = setEntryTransfer (romanAt at) entryId targetLedger |> Async.RunSynchronously |> unwrap
                     let entry = entryOf entryId
                     Expect.equal entry.TransferAccountId (Some targetLedger) $"{name}, {targetName}: Übertrag gesetzt"
                     Expect.isNone entry.CategorizationWriteBackFailure $"{name}, {targetName}: kein Fehlschlag"
@@ -387,7 +387,7 @@ let transferCommandTests =
                   deleted, "Die Buchung ist gelöscht" ] do
                 let before = eventTypesOf entryId
                 Expect.equal
-                    (setEntryTransfer at entryId accounts.TargetLedger |> Async.RunSynchronously)
+                    (setEntryTransfer (romanAt at) entryId accounts.TargetLedger |> Async.RunSynchronously)
                     (Error expected)
                     $"abgelehnt mit „{expected}“"
                 Expect.equal (eventTypesOf entryId) before $"kein Ereignis ({expected})"
@@ -419,7 +419,7 @@ let transferWriteGuardTests =
             let result =
                 LedgerWriteGuardProbe.commandWaitsForWriteGuard
                     (fun () -> Expect.equal (eventTypesOf entryId) before "noch kein Ereignis während der Sperre")
-                    (setEntryTransfer at entryId accounts.TargetLedger)
+                    (setEntryTransfer (romanAt at) entryId accounts.TargetLedger)
             Expect.equal (eventTypesOf entryId) (before @ [ "EntryTransferTargetSetInBb" ]) "ein Ereignis nach der Freigabe"
     ]
 
