@@ -1,7 +1,7 @@
 ---
 id: design-system-bf7ry
 title: Buddy fliegt eine Runde, wenn der Zeiger auf seinem Kopf ruht und beim ersten Laden nach einem Deploy (nur am PC)
-status: backlog
+status: todo
 type: feature
 context: design-system
 created: 2026-12-22

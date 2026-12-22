@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 12:55 -- Modeling / Promoted: design-system-bf7ry - Buddy fliegt eine Runde, wenn der Zeiger auf seinem Kopf ruht und beim ersten Laden nach einem Deploy (nur am PC)
+
+**Type:** Modeling / Promote
+**BC:** design-system
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-22 12:55 -- Modeling / Refined: design-system-bf7ry - Buddy fliegt eine Runde
 
 **Type:** Modeling / Refine
