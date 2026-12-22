@@ -299,11 +299,14 @@ let countsOf
     // Ein Umsatz, der die Gegenbuchung eines Übertrags ersetzt hat (ledger-xbgv2), ist gebucht, aber ohne Regel,
     // Bestellnummer und Kategorie: ein Übertrag hat keine.
     let categorized =
-        booked
-        |> List.filter (fun tx ->
-            match Map.tryFind tx.Transaction.Id outcomes with
-            | Some (LedgerCommands.ReplacedTransferCounterpart _) -> false
-            | _ -> not result.OutsideBudget)
+        match result.BudgetAxis with
+        | Ledger.Domain.OutsideBudget -> []
+        | Ledger.Domain.InBudget ->
+            booked
+            |> List.filter (fun tx ->
+                match Map.tryFind tx.Transaction.Id outcomes with
+                | Some (LedgerCommands.ReplacedTransferCounterpart _) -> false
+                | _ -> true)
     let countOutcomes predicate = outcomes |> Map.filter (fun _ o -> predicate o) |> Map.count
     {
         NewEntries = booked.Length

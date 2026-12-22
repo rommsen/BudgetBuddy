@@ -1372,8 +1372,8 @@ type QuickAddAccount = {
     LedgerAccountId: LedgerAccountId
     YnabAccountId: YnabAccountId
     AccountName: string
-    /// Das Konto steht außerhalb des Budgets: "Neue Buchung" bucht dort ohne Ziel, Bob gar nicht (ledger-hhgab).
-    OutsideBudget: bool
+    /// Außerhalb des Budgets bucht "Neue Buchung" ohne Ziel und Bob gar nicht (ledger-hhgab).
+    BudgetAxis: BudgetAxis
 }
 
 /// Der Settings-Schlüssel des Quick-Add-Kontos (YNAB-Konto-Id als Guid).
@@ -1403,7 +1403,7 @@ let resolveQuickAddAccountWith (setting: string -> Async<string option>) : Async
                     Ok { LedgerAccountId = account.Id
                          YnabAccountId = ynabAccountId
                          AccountName = account.Name
-                         OutsideBudget = (account.BudgetAxis = OutsideBudget) }
+                         BudgetAxis = account.BudgetAxis }
     }
 
 /// `resolveQuickAddAccountWith` mit den echten Einstellungen.

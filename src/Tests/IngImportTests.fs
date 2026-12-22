@@ -516,7 +516,7 @@ let fetchTests =
                          candidates
                          |> List.map (fun c -> c.Prepared.TransactionId, Ledger.CommandHandlers.LedgerWriteFailed "Tabelle events gesperrt")
                          |> Map.ofList
-                       OutsideBudget = false } : Ledger.CommandHandlers.ImportPushResult) }
+                       BudgetAxis = Ledger.Domain.InBudget } : Ledger.CommandHandlers.ImportPushResult) }
             let outcomes = probe.Run Manual |> expectRan
             match outcomes[giroIban] with
             | IngAccountFailed (NotBooked (BookingFailed (2, _)) as failure) ->
@@ -1233,7 +1233,7 @@ let liveProbeTests =
                                 | Some _ -> Ledger.CommandHandlers.HeldAsPossibleDuplicate (Ledger.Events.newEntryId ())
                                 | None -> Ledger.CommandHandlers.BookedInBbOnly (Ledger.Events.newEntryId ()))
                             |> Map.ofList
-                        return ({ Outcomes = outcomes; OutsideBudget = false } : Ledger.CommandHandlers.ImportPushResult) }
+                        return ({ Outcomes = outcomes; BudgetAxis = Ledger.Domain.InBudget } : Ledger.CommandHandlers.ImportPushResult) }
                     let today = DateTime.Today
                     let ports : IngImportPorts = {
                         Import = {
