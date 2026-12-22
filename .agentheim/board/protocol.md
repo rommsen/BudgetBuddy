@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 19:43 -- Batch started: [ledger-t0na2]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-t0na2 - "Konten in Übersicht und Kontowahl am Handy: Summe passt nicht zur Liste, Hinweise fehlen"
+**Parallel:** no (1 worker, Welle 3)
+
+---
+
 ## 2026-12-22 19:43 -- Modeling / Promoted: ledger-t0na2 - "Konten in Übersicht und Kontowahl am Handy: Summe passt nicht zur Liste, Hinweise fehlen"
 
 **Type:** Modeling / Promote
