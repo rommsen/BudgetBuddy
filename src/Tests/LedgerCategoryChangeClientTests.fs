@@ -95,7 +95,7 @@ let private availableOf (n: int) (model: Model) : decimal =
     | _ -> failtest "Kategorien sollten geladen sein"
 
 let private changed (previous: CategoryChoice option) : CategoryChangeOutcome =
-    { Previous = previous; Change = CategoryChanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
+    { Previous = previous; Change = CategoryChanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; ChangedEntries = None }
 
 let private lebensmittel : CategoryChoice = { CategoryId = catId 1; CategoryName = "Lebensmittel" }
 
@@ -236,7 +236,7 @@ let changeTests =
             | None -> failtest "Bestätigung am Feld erwartet"
 
         testCase "CategoryUnchanged erzeugt weder Karte noch Toast und lässt Available stehen" <| fun () ->
-            let outcome = { Previous = Some lebensmittel; Change = CategoryUnchanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
+            let outcome = { Previous = Some lebensmittel; Change = CategoryUnchanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; ChangedEntries = None }
             let model, _, external = update (EntryCategorySet (idOf 1, Some (catId 1), Ok outcome)) (defaultModel ())
             Expect.isNone model.CategoryCard "keine Karte"
             Expect.equal external NoOp "kein Toast"
@@ -270,10 +270,9 @@ let changeTests =
         testCase "Der Zeitgeber der Karte meldet nach ihrer Dauer den Ablauf mit ihrer Version" <| fun () ->
             let model, cmd, _ =
                 Components.Ledger.State.update (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed (Some lebensmittel)))) (defaultModel ())
-            // Das offene Detail lädt daneben sofort seine Historie neu (ledger-nc708) und fragt nach dem Regel-Angebot
-            // (ledger-hg5m5); gemessen wird der Zeitgeber.
-            // (ledger-hg5m5) und beendet das Leuchten des Felds (ledger-p5y9s); gemessen wird der Zeitgeber der Karte.
-            let reload = function LoadHistory _ | RunCheckRuleOffer _ | DetailNoteFlashEnded _ -> true | _ -> false
+            // Das offene Detail lädt daneben sofort seine Historie und die Buchung neu (ledger-nc708, ledger-etfe2), fragt
+            // nach dem Regel-Angebot (ledger-hg5m5) und beendet das Leuchten des Felds (ledger-p5y9s); gemessen wird der Zeitgeber der Karte.
+            let reload = function LoadHistory _ | RunRefreshEntry _ | RunCheckRuleOffer _ | DetailNoteFlashEnded _ -> true | _ -> false
             Tests.CmdTiming.expectAfterIgnoring reload categoryCardDurationMs (CategoryCardExpired model.CategoryCard.Value.Version) cmd
 
         testCase "Die Karte läuft ab, aber nur die mit ihrer Version" <| fun () ->
@@ -650,7 +649,7 @@ let private withTargets (model: Model) : Model =
 let private transferOutcome (previous: CategoryChoice option) (previousAccount: Guid option) =
     { Previous = previous
       Change = CategoryChanged
-      PreviousTransferAccountId = previousAccount |> Option.map LedgerAccountId; LinkedCounterpartDate = None; OtherSideEntryId = None }
+      PreviousTransferAccountId = previousAccount |> Option.map LedgerAccountId; LinkedCounterpartDate = None; ChangedEntries = None }
 
 [<Tests>]
 let transferClientTests =
@@ -693,23 +692,20 @@ let transferClientTests =
             | None -> failtest "Bestätigung am Feld erwartet"
 
         // Regressionstest (Review nach ledger-g4d0b): nach dem Verbinden, dem Aufheben eines verbundenen Paars und
-        // Rückgängig blieb die andere Seite in der geladenen Liste mit alter Kategorie und ohne Übertrag stehen.
-        testCase "Verbinden, Aufheben und Rückgängig laden die andere Seite neu, wenn sie geladen ist" <| fun () ->
+        // Rückgängig blieb die andere Seite in der geladenen Liste mit alter Kategorie und ohne Übertrag stehen. Seit
+        // ledger-etfe2 bringt die Antwort ihren Stand mit.
+        testCase "Verbinden, Aufheben und Rückgängig zeigen sofort den neuen Stand der anderen Seite" <| fun () ->
             let account = LedgerAccountId targetId
-            let notLoaded = Guid.Parse "0195f500-0000-7000-8000-0000000000ff"
-            let withOther (other: Guid) (previousAccount: Guid option) =
-                { transferOutcome (Some lebensmittel) previousAccount with OtherSideEntryId = Some other }
-            let refreshes (sent: Msg list) = sent |> List.choose (function RunRefreshEntry id -> Some id | _ -> None)
-            let ways : (string * (Guid -> Msg)) list =
-                [ "Verbinden", fun other -> EntryTransferSet (idOf 1, account, false, Ok (withOther other None))
-                  "Rückgängig des Aufhebens", fun other -> EntryTransferSet (idOf 1, account, true, Ok (withOther other None))
-                  "Aufheben", fun other -> EntryCategorySet (idOf 1, Some (catId 2), Ok (withOther other (Some targetId)))
-                  "Rückgängig des Verbindens", fun other -> EntryCategoryRestored (idOf 1, Some lebensmittel, Ok (withOther other (Some targetId))) ]
-            for label, msg in ways do
-                let _, sent, _ = run (msg (idOf 2)) (withTargets (defaultModel ()))
-                Expect.contains (refreshes sent) (idOf 2) $"{label}: geladene andere Seite neu"
-                let _, sentNotLoaded, _ = run (msg notLoaded) (withTargets (defaultModel ()))
-                Expect.isFalse (refreshes sentNotLoaded |> List.contains notLoaded) $"{label}: nicht geladene Seite nicht"
+            let changed = { entryOf 2 with Payee = Some "Neuer Stand"; CategoryId = None; CategoryName = None }
+            let withOther (previousAccount: Guid option) =
+                { transferOutcome (Some lebensmittel) previousAccount with ChangedEntries = Some [ changed ] }
+            for label, msg in
+                [ "Verbinden", EntryTransferSet (idOf 1, account, false, Ok (withOther None))
+                  "Rückgängig des Aufhebens", EntryTransferSet (idOf 1, account, true, Ok (withOther None))
+                  "Aufheben", EntryCategorySet (idOf 1, Some (catId 2), Ok (withOther (Some targetId)))
+                  "Rückgängig des Verbindens", EntryCategoryRestored (idOf 1, Some lebensmittel, Ok (withOther (Some targetId))) ] do
+                let model, _, _ = run msg (withTargets (defaultModel ()))
+                Expect.equal (rowOf 2 model) changed $"{label}: neuer Stand"
 
         // ledger-fb961: Rückgängig nach einem Zielwechsel stellt das alte Ziel über die Kassenbuch-Konto-Id wieder her,
         // auch ein BB-eigenes Konto, das kein YNAB-Konto hat.

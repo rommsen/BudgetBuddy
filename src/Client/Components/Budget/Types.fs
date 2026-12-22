@@ -446,6 +446,9 @@ type Model = {
     /// Zählt die Abfragen des Monats: eine späte Antwort ersetzt keinen neueren Stand, auch nicht
     /// bei gleicher Monatswahl (zwei Reloads nach schnellen Verschiebungen, Wechsel A, B, A).
     MonthGeneration: int
+    /// Wann der gezeigte Monat zuletzt gelesen wurde. Danach entscheidet der Vordergrund, ob er nachlädt
+    /// (`foregroundReloadDue`, ledger-etfe2).
+    MonthLoadedAt: System.DateTime option
     /// Der Kopfknopf Monatserster (budgeting-m3x7f).
     MonthStartToggle: MonthStartToggle
     /// Monate, in denen "Ausblenden" auf dieser Seite gedrückt wurde. Dazu kommen die aus dem Rahmen
@@ -493,6 +496,9 @@ type Model = {
 type Msg =
     /// Die Seite wird betreten: Rahmen und Monat holen, bei erhaltener Seite nur den Monat (`KeptPage`).
     | PageEntered
+    /// Der Monat und der Rahmen lesen still neu (ledger-etfe2): nach einem Abruf auf dieser Seite und im Vordergrund mit
+    /// altem Stand.
+    | QuietReloadRequested
     /// Rahmen und Monat (neu) holen: "Wiederholen".
     | Load
     /// Antwort auf den Rahmen. Danach kommt der Monat.
@@ -797,6 +803,7 @@ let init () : Model =
       EntriesGeneration = 0
       HistoryGeneration = 0
       MonthGeneration = 0
+      MonthLoadedAt = None
       MonthStartToggle = MonthStartByRule
       MonthStartHidden = Set.empty
       MonthStartCheck = NotAsked

@@ -38,6 +38,9 @@ type Model = {
     /// Dasselbe für den Monat: Betreten und „Erneut laden“ zählen hoch, das Lesen trägt die Nummer. Sonst überschriebe
     /// die Antwort eines älteren Lesens einen neuer gelesenen Monat.
     MonthRequest: int
+    /// Wann der Monat zuletzt gelesen wurde. Danach entscheidet der Vordergrund, ob die Übersicht nachlädt
+    /// (`foregroundReloadDue`, ledger-etfe2).
+    MonthLoadedAt: DateTime option
     /// Wie lange der jüngste bekannte Import über beide Banken her ist, etwa „vor 2 Std.“. `None` ohne bekannten Import.
     ImportStand: string option
     /// Je Bank mit bekanntem Import, wie lange er her ist, ING zuerst (`lastImportByBank`). Leer ohne bekannten Import.
@@ -97,6 +100,7 @@ let init : Model =
       RecentRequest = 0
       TodoSourcesRequest = 0
       MonthRequest = 0
+      MonthLoadedAt = None
       ImportStand = None
       ImportStands = []
       IngLoginBlock = None
@@ -123,6 +127,8 @@ type Msg =
     | Entered of today: DateTime
     /// „Erneut laden“ nach einem Ladefehler: wie das Betreten, mit dem Tag von dort.
     | ReloadRequested
+    /// Die App kam mit altem Stand in den Vordergrund (ledger-etfe2): wie `ReloadRequested`, mit dem heutigen Tag.
+    | ForegroundReload of today: DateTime
     /// Die Seitenleiste braucht Konten und Stände: beim Start der App, nach einem Import, „Erneut laden“.
     | SidebarNeedsAccounts
     /// Die Zahl an der Übersicht in Rail und Seitenleiste braucht die zu prüfenden Buchungen: beim Start der App auf

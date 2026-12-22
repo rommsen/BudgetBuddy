@@ -140,7 +140,7 @@ let applyAnswer (msg: Msg) (model: Model) : Model =
     | AccountsLoaded (request, _) when request <> model.AccountsRequest -> model
     | BalancesLoaded (request, _) when request <> model.BalancesRequest -> model
     | LenaFlagLoaded (request, _) when request <> model.TodoSourcesRequest -> model
-    | MonthLoaded (_, Ok month) -> { model with Month = Success month }
+    | MonthLoaded (_, Ok month) -> { model with Month = Success month; MonthLoadedAt = Some DateTime.Now }
     | MonthLoaded (_, Error message) -> { model with Month = RemoteData.lateFailure message model.Month }
     | RecentLoaded (_, Ok page) ->
         { model with
@@ -181,6 +181,7 @@ let applyAnswer (msg: Msg) (model: Model) : Model =
     | PinFlashEnded _
     | Entered _
     | ReloadRequested
+    | ForegroundReload _
     | SidebarNeedsAccounts
     | CountsNeeded -> model
 
@@ -347,6 +348,9 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> =
     match msg with
     | ReloadRequested ->
         let reloading = beginReload model
+        reloading, enterCmd reloading
+    | ForegroundReload today ->
+        let reloading = beginReload { model with Today = today }
         reloading, enterCmd reloading
     | Entered today ->
         let entered = beginEnter today (notePinsShown model)

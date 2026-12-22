@@ -635,6 +635,11 @@ let private answerEntryAction (counts: bool) (model: Model) : Model * Cmd<Msg> =
     let acted, cmd = takeEntryAction model
     (if counts then { acted with EntryAction = None } else acted), cmd
 
+/// Merkt sich, wann der gezeigte Monat gelesen wurde (`MonthLoadedAt`). Eine überholte oder gescheiterte Antwort zählt nicht.
+let private stampMonth (generation: int) (result: Result<BudgetMonth, string>) (model: Model) : Model =
+    if generation = model.MonthGeneration && Result.isOk result then { model with MonthLoadedAt = Some System.DateTime.Now }
+    else model
+
 /// Ein einziges `match` ohne Sammelzweig: eine neue Nachricht ohne Zweig meldet der Compiler.
 let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     let quiet (model': Model, cmd: Cmd<Msg>) = model', cmd, NoOp
@@ -653,6 +658,16 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             let rereading, reread = rereadMonth model'
             let withRequest, tabDataCmd = withTabData rereading
             withRequest, Cmd.batch [ rereadCmd reread withRequest; tabDataCmd; checkCmd ], NoOp
+    | QuietReloadRequested ->
+        match model.Month with
+        // Lädt der Monat gerade, ist seine Antwort frisch.
+        | NotAsked
+        | Loading -> model, Cmd.none, NoOp
+        | Success _
+        | Failure _ ->
+            // Der Rahmen bringt nach dem Monatsersten den neuen Monat.
+            let rereading, how = rereadMonth model
+            rereading, Cmd.batch [ rereadCmd how rereading; frameRefreshCmd true ], NoOp
     | Load -> beginLoad model, frameCmd (), NoOp
     | FrameLoaded result ->
         match applyFrameLoaded result model with
@@ -774,7 +789,7 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | EnterWithFilter filter -> { model with EntryFilter = Some filter }, Cmd.none, NoOp
     | EnterWithAction action -> enterWithAction action model, Cmd.none, NoOp
     | Loaded (generation, result) ->
-        let loaded, tabCmd = withTabData (applyLoaded generation result model)
+        let loaded, tabCmd = withTabData (applyLoaded generation result (stampMonth generation result model))
         let acted, actionCmd = answerEntryAction (generation = model.MonthGeneration) loaded
         acted, Cmd.batch [ tabCmd; actionCmd ], NoOp
     | OpenTargets ->
@@ -1030,7 +1045,7 @@ let rec private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         afterMovement (model', afterAnswer true (frameDueAfterLostCall model) model', external)
     // Gewinnt `Reloaded` den Lauf gegen `Loaded`, ist nur hier die Stelle, die Tab-Daten zu holen.
     | Reloaded (generation, result) ->
-        let withRequest, cmd = withTabData (applyReloaded generation result model)
+        let withRequest, cmd = withTabData (applyReloaded generation result (stampMonth generation result model))
         let acted, actionCmd = answerEntryAction (generation = model.MonthGeneration) withRequest
         acted, Cmd.batch [ cmd; actionCmd ], NoOp
 
@@ -1079,6 +1094,7 @@ let private routeOf (msg: Msg) (model: Model) : MsgRoute =
     | AssignFieldLeft
     | AssignDiscarded -> MsgRoute.TouchesField
     | PageEntered
+    | QuietReloadRequested
     | OpenGeneralHistory
     | OpenCategoryAdmin
     | CategoryAdminMsg _

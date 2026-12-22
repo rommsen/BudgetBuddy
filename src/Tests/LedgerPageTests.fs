@@ -1293,23 +1293,27 @@ let private rootModel (page: Types.Page) : State.Model =
 let private visibilityTests =
     testList "PWA-Vordergrund (VisibilityChanged)" [
 
-        // ynab-sync-km6rx: der Vordergrund-Wechsel lud den Lauf-Status, der einen Spiegel-Lauf anstieß; das entfällt.
-        test "Auf der Kassenbuch-Seite lädt der Vordergrund-Wechsel keinen Lauf-Status, ohne Kategorien die Kategorien" {
-            let updated, cmd = State.update State.VisibilityChanged (rootModel Types.Page.Ledger)
+        // Ohne geladene Liste gibt es nichts nachzuladen. Mit altem Stand laden Liste und Stände still nach
+        // (ledger-etfe2, LedgerChangeFollowUpsTests).
+        test "Auf der Kassenbuch-Seite lädt der Vordergrund-Wechsel ohne geladene Liste nur die fehlenden Kategorien" {
+            let updated, cmd = State.update (State.VisibilityChanged (DateTime.Now, DateTime.Today)) (rootModel Types.Page.Ledger)
             Expect.equal updated.CurrentPage Types.Page.Ledger "die Seite selbst ändert sich nicht"
             Expect.equal (dispatched cmd) [ State.LedgerMsg LoadCategories ] "nur die Kategorien"
         }
 
         test "Auf der Route einer Buchung verhält sich der Vordergrund-Wechsel wie auf der Liste" {
-            let _, cmd = State.update State.VisibilityChanged (rootModel (Types.Page.LedgerEntry Guid.Empty))
+            let _, cmd = State.update (State.VisibilityChanged (DateTime.Now, DateTime.Today)) (rootModel (Types.Page.LedgerEntry Guid.Empty))
             Expect.equal (dispatched cmd) [ State.LedgerMsg LoadCategories ] "wie die Liste"
         }
 
-        test "Auf den übrigen Seiten tut der Vordergrund-Wechsel nichts" {
+        test "Auf Regeln ohne geladene Liste und auf den übrigen Seiten tut der Vordergrund-Wechsel nichts" {
             let onRules = rootModel Types.Page.LedgerRules
-            let updated, cmd = State.update State.VisibilityChanged onRules
+            let updated, cmd = State.update (State.VisibilityChanged (DateTime.Now, DateTime.Today)) onRules
             Expect.equal updated onRules "kein Zustandswechsel"
-            Expect.isEmpty (dispatched cmd) "kein Kommando außerhalb von Kassenbuch, Sync und Einstellungen"
+            Expect.isEmpty (dispatched cmd) "kein Kommando"
+            for page in [ Types.Page.Reports; Types.Page.Factsheets; Types.Page.Review ] do
+                let _, cmd = State.update (State.VisibilityChanged (DateTime.Now, DateTime.Today)) (rootModel page)
+                Expect.isEmpty (dispatched cmd) $"{page}: kein Kommando"
         }
     ]
 

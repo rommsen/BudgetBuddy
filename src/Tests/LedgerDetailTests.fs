@@ -763,7 +763,7 @@ let historyWalkTests =
 // ============================================
 
 let private categoryOk : CategoryChangeOutcome =
-    { Previous = None; Change = CategoryChanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
+    { Previous = None; Change = CategoryChanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; ChangedEntries = None }
 
 let private flagOk : FlagOutcome =
     { Previous = { Color = None; Name = None }; Change = FlagChanged }

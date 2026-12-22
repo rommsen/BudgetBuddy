@@ -27,7 +27,7 @@ let private visibilitySubscription (_model: State.Model) : Elmish.Sub<State.Msg>
                 fun (_: Browser.Types.Event) ->
                     let state: string = document?visibilityState
                     if state = "visible" then
-                        dispatch State.VisibilityChanged
+                        dispatch (State.VisibilityChanged (System.DateTime.Now, Client.BerlinDate.today ()))
                         // Installierte PWA übernimmt einen neuen Deploy (ADR 0057).
                         dispatch (State.PwaForegrounded (int64 (Fable.Core.JS.Constructors.Date.now ())))
             document.addEventListener ("visibilitychange", handler)

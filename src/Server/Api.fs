@@ -859,18 +859,23 @@ let ledgerApi : LedgerApi = {
 
     // Kategorie ändern (ledger-k2rbn, ADR 0055), bei einem Übertrag der Weg zurück, unter der Schreib-Sperre.
     setEntryCategory = fun entryId target ->
-        Ledger.CommandHandlers.setEntryCategory DateTime.UtcNow (Ledger.Events.EntryId entryId) target
+        Ledger.QueryHandlers.withChangedEntries entryId (fun () ->
+            Ledger.CommandHandlers.setEntryCategory DateTime.UtcNow (Ledger.Events.EntryId entryId) target)
 
     // Buchung zum Übertrag machen oder das Ziel wechseln (ledger-qvjvs), unter der Schreib-Sperre.
     setEntryTransfer = fun entryId target -> async {
         match Validation.validateTransferRequest entryId target with
         | Error errors -> return Error (String.concat " " errors)
-        | Ok () -> return! Ledger.CommandHandlers.setEntryTransfer DateTime.UtcNow (Ledger.Events.EntryId entryId) target
+        | Ok () ->
+            return!
+                Ledger.QueryHandlers.withChangedEntries entryId (fun () ->
+                    Ledger.CommandHandlers.setEntryTransfer DateTime.UtcNow (Ledger.Events.EntryId entryId) target)
     }
 
     // Split setzen oder aufheben (ledger-kxme4, ADR 0058).
     setEntrySplits = fun entryId lines ->
-        Ledger.CommandHandlers.setEntrySplits DateTime.UtcNow (Ledger.Events.EntryId entryId) lines
+        Ledger.QueryHandlers.withChangedEntries entryId (fun () ->
+            Ledger.CommandHandlers.setEntrySplits DateTime.UtcNow (Ledger.Events.EntryId entryId) lines)
 
     // Die Kontenwahl aus `ledger_accounts`, ohne YNAB-Aufruf (ledger-a7k4t, ADR 0111 Punkt 11).
     getBudgetAccounts = fun () -> Ledger.QueryHandlers.getBudgetAccounts ()
@@ -965,11 +970,12 @@ let ledgerApi : LedgerApi = {
         | Error errors -> return Error (String.concat " " errors)
         | Ok amount ->
             return!
-                Ledger.CommandHandlers.setEntrySplitsWithAmount
-                    DateTime.UtcNow
-                    (Ledger.Events.EntryId entryId)
-                    request.Lines
-                    amount
+                Ledger.QueryHandlers.withChangedEntries entryId (fun () ->
+                    Ledger.CommandHandlers.setEntrySplitsWithAmount
+                        DateTime.UtcNow
+                        (Ledger.Events.EntryId entryId)
+                        request.Lines
+                        amount)
     }
 
     // Lena fragen für eine ganze Auswahl und das gemeinsame "Rückgängig" (ledger-y54gr): ein Ereignis je Buchung, unter

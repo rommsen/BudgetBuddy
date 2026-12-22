@@ -150,6 +150,19 @@ module RemoteData =
         | Some x -> Success x
         | None -> Failure errorMsg
 
+/// Ab diesem Alter gilt ein geladener Stand als alt: der Vordergrund lädt ihn nach (ledger-etfe2), der Picker-Auslöser
+/// die Kategorien (ledger-kwwxz).
+let dataFreshness = System.TimeSpan.FromMinutes 2.0
+
+/// Lädt der Stand einer Seite nach, wenn die App in den Vordergrund kommt? Ab `dataFreshness` und nach einem Fehler.
+/// Nicht, solange er zum ersten Mal lädt oder nie angefragt war.
+let foregroundReloadDue (data: RemoteData<'a>) (loadedAt: System.DateTime option) (now: System.DateTime) : bool =
+    match data with
+    | NotAsked
+    | Loading -> false
+    | Failure _ -> true
+    | Success _ -> loadedAt |> Option.forall (fun at -> now - at > dataFreshness)
+
 /// Application pages/routes
 type Page =
     /// Die Übersicht, Einstieg der App unter `/` (design-system-k6kfw, ADR 0087 Punkt 9).

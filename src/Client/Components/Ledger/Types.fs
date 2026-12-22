@@ -2051,6 +2051,10 @@ type Model = {
     /// `LoadCategories`), nicht hinter dem Fable.Remoting-Proxy dieses Moduls.
     Categories: RemoteData<YnabCategory list>
 
+    /// Zeitpunkt der letzten Antwort mit der Liste (Seite 0 oder das Nachladen im Hintergrund). Danach entscheidet der
+    /// Vordergrund, ob das Kassenbuch nachlädt (`foregroundReloadDue`, ledger-etfe2).
+    EntriesLoadedAt: DateTime option
+
     /// Zeitpunkt des letzten erfolgreichen `getCategories`-Abrufs (ledger-kwwxz,
     /// ADR 0055 Punkt 8). `None`, solange noch nie einer gelang. Ein Fehler beim
     /// Nachladen lässt ihn und `Categories` stehen.
@@ -3703,9 +3707,6 @@ let createdFeedback
 // Available je Kategorie frisch halten (ledger-kwwxz, ADR 0055 Punkt 8)
 // ============================================
 
-/// Ab diesem Alter lädt der Picker-Auslöser und der PWA-Vordergrund die Kategorien neu.
-let categoriesFreshness = TimeSpan.FromMinutes 2.0
-
 /// Reine Nachlade-Entscheidung. Nie bei laufendem Abruf; sonst bei fehlendem Stand oder
 /// einem Stand älter als zwei Minuten.
 let shouldReloadCategories
@@ -3722,7 +3723,7 @@ let shouldReloadCategories
     else
         match loadedAt with
         | None -> true
-        | Some at -> now - at > categoriesFreshness
+        | Some at -> now - at > dataFreshness
 
 /// Nachlade-Entscheidung über dem Kassenbuch-Modell.
 let categoriesReloadDue (model: Model) (now: DateTime) : bool =

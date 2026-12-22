@@ -90,9 +90,9 @@ type Msg =
     | NavigateTo of Page        // Triggers URL change (does NOT directly change state)
     | UrlChanged of string list // Handles URL changes from router or initial load
 
-    // PWA kommt in den Vordergrund (ADR 0014, Frische-Kriterium): verhält sich auf der
-    // Kassenbuch-Seite wie ein Seitenaufruf, sonst tut sie nichts (ledger-h4p6c).
-    | VisibilityChanged
+    // PWA kommt in den Vordergrund (ADR 0014, Frische-Kriterium): Kassenbuch, Übersicht und Budget laden still nach,
+    // wenn ihr Stand alt ist (ledger-etfe2). `today` ist der Berliner Kalendertag.
+    | VisibilityChanged of now: DateTime * today: DateTime
 
     // Installierte PWA übernimmt einen neuen Deploy (infrastructure-bnbdc, ADR 0057).
     // Die PWA kam in den Vordergrund; Parameter: `Date.now()` in ms.
@@ -680,15 +680,19 @@ let fetchExternalCmd (model: Model) (external: Components.Fetch.Types.ExternalMs
                 Cmd.ofMsg (ShowFeedback { message with Act = act })
             | None -> ()
             Cmd.map OverviewMsg (Cmd.ofMsg Components.Overview.Types.ReloadRequested)
-            if isLedgerPage model.CurrentPage then
+            if pageKey model.CurrentPage = pageKey Ledger then
                 // Im Hintergrund: Auswahl, Seiten und Scrollstand bleiben (ledger-ct3cx). `LoadBalances` lädt den
-                // Bankvergleich mit.
+                // Bankvergleich mit. Auch auf dem Tab „Regeln“: zurück auf „Buchungen“ lädt die Liste nicht neu
+                // (ledger-etfe2).
                 Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.RefreshEntries)
                 Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.LoadBalances)
             else
                 // Der Abruf bringt einen neuen Bankstand; „weicht ab“ in der Seitenleiste steht auf jeder Seite
                 // (ledger-j7ke3, Verifier iteration 1).
                 Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.LoadBankComparison)
+            // Die neuen Buchungen ändern die Beträge des gezeigten Monats (ledger-etfe2).
+            if model.CurrentPage = Budget then
+                Cmd.map BudgetMsg (Cmd.ofMsg Components.Budget.Types.QuietReloadRequested)
         ]
 
 // ============================================
@@ -848,19 +852,31 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
                 Rules = Components.Rules.State.followEntry None model.Rules },
             urlChangedCmd model.Ledger model.CurrentPage page
 
-    // Die PWA kam in den Vordergrund: auf der Kassenbuch-Seite laden die Kategorien nach, wenn ihr Stand alt ist. Die
-    // Einstellungen lesen den Stand der Bankverbindung nach, sie kann im Hintergrund verfallen sein. Auf jeder anderen
-    // Seite passiert nichts.
-    | VisibilityChanged ->
+    // Die PWA kam in den Vordergrund: Kassenbuch, Übersicht und Budget laden still nach, wenn ihr Stand älter als zwei
+    // Minuten ist (`foregroundReloadDue`, ledger-etfe2), die Übersicht auch nach einem Tageswechsel. Die Einstellungen
+    // lesen den Stand der Bankverbindung nach, sie kann im Hintergrund verfallen sein. Auf jeder anderen Seite passiert
+    // nichts.
+    | VisibilityChanged (now, today) ->
+        let ledger = model.Ledger
+        let overview = model.Overview
         match model.CurrentPage with
         | Ledger
-        | LedgerEntry _ ->
+        | LedgerEntry _
+        | LedgerRules ->
             model,
             Cmd.batch [
-                // Available je Kategorie (ledger-kwwxz): nur bei Stand älter als zwei Minuten.
-                if Components.Ledger.Types.categoriesReloadDue model.Ledger DateTime.Now then
+                // Auf „Regeln“ steht die Liste von „Buchungen“ dahinter, der Rückweg lädt sie nicht neu.
+                if foregroundReloadDue ledger.Entries ledger.EntriesLoadedAt now then
+                    Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.RefreshEntries)
+                    Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.LoadBalances)
+                // Available je Kategorie (ledger-kwwxz).
+                if isLedgerPage model.CurrentPage && Components.Ledger.Types.categoriesReloadDue ledger now then
                     Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.LoadCategories)
             ]
+        | Overview when overview.Today <> today || foregroundReloadDue overview.Month overview.MonthLoadedAt now ->
+            model, Cmd.map OverviewMsg (Cmd.ofMsg (Components.Overview.Types.ForegroundReload today))
+        | Budget when foregroundReloadDue model.Budget.Month model.Budget.MonthLoadedAt now ->
+            model, Cmd.map BudgetMsg (Cmd.ofMsg Components.Budget.Types.QuietReloadRequested)
         | Settings -> model, Cmd.map SettingsMsg (Cmd.ofMsg Components.Settings.Types.LoadBankStatus)
         | _ -> model, Cmd.none
 
@@ -1179,11 +1195,12 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
             | BackToBudget -> Cmd.navigateBack ()
             | ToLedgerList -> Cmd.ofMsg (NavigateTo Ledger)
 
-        // Nach dem Erfassen aus der Übersicht (ledger-s1weh) bleibt man dort; „Zu tun“, Zähler und neueste Buchungen
-        // ziehen nach.
+        // Nach dem Erfassen aus der Übersicht (ledger-s1weh) und nach seinem „Rückgängig“ bleibt man dort; „Zu tun“,
+        // Zähler und neueste Buchungen ziehen nach.
         let overviewCmd =
             match ledgerMsg with
-            | Components.Ledger.Types.CaptureSubmitted (Ok _) when model.CurrentPage = Overview ->
+            | Components.Ledger.Types.CaptureSubmitted (Ok _)
+            | Components.Ledger.Types.CapturedDiscarded (_, Ok ()) when model.CurrentPage = Overview ->
                 Cmd.map OverviewMsg (Cmd.ofMsg Components.Overview.Types.ReloadRequested)
             | _ -> Cmd.none
 

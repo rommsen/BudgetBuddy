@@ -650,27 +650,71 @@ let getLedgerAccounts () : Async<LedgerAccountsView> =
 let loadTransferPartners (entries: Entry list) : Async<Map<EntryId, Entry>> =
     entries |> List.choose (fun e -> e.TransferEntryId) |> Ledger.Persistence.loadEntries
 
+/// Genannte Buchungen als Sichten, in ihrer Reihenfolge; unbekannte fehlen.
+let private entryViewsOf (entryIds: EntryId list) : Async<LedgerEntryView list> =
+    async {
+        let! loaded = Ledger.Persistence.loadEntries entryIds
+        let entries = entryIds |> List.choose (fun id -> Map.tryFind id loaded)
+        let! origins = Ledger.Persistence.loadEntryOrigins ()
+        let! categoryGroups = Ledger.Persistence.loadCategoryGroups ()
+        let! categoryNames = Ledger.Persistence.loadCategoryNames ()
+        let! orderIdCategorized = Ledger.Persistence.loadOrderIdCategorizedEntries (entries |> List.map (fun e -> e.Id))
+        let! partners = loadTransferPartners entries
+        let! takeovers = Ledger.Persistence.loadOpenCounterpartTakeovers ()
+        return
+            entries
+            |> List.map (fun entry ->
+                let (EntryId entryGuid) = entry.Id
+                let origin =
+                    origins |> Map.tryFind entryGuid |> Option.map ReadModel.originOf |> Option.defaultValue MirroredFromYnab
+                ReadModel.toEntryView categoryNames categoryGroups origin entry
+                |> ReadModel.withOrderIdCategory orderIdCategorized
+                |> ReadModel.withAmountLock partners entry
+                |> ReadModel.withReplacedCounterpart takeovers)
+    }
+
 /// Eine einzelne Buchung als Sicht (ledger-pafkp): der Client lädt damit eine Buchung neu (nach einer
 /// Änderung, beim Sprung aus dem Budget, für die Karte im Durchgehen). `None` für eine unbekannte Buchung.
 let getLedgerEntry (entryGuid: Guid) : Async<LedgerEntryView option> =
     async {
-        match! Ledger.Persistence.loadEntry (EntryId entryGuid) with
-        | None -> return None
-        | Some entry ->
-            let! origins = Ledger.Persistence.loadEntryOrigins ()
-            let! categoryGroups = Ledger.Persistence.loadCategoryGroups ()
-            let! categoryNames = Ledger.Persistence.loadCategoryNames ()
-            let! orderIdCategorized = Ledger.Persistence.loadOrderIdCategorizedEntries [ entry.Id ]
-            let! partners = loadTransferPartners [ entry ]
-            let! takeovers = Ledger.Persistence.loadOpenCounterpartTakeovers ()
-            let origin =
-                origins |> Map.tryFind entryGuid |> Option.map ReadModel.originOf |> Option.defaultValue MirroredFromYnab
-            return
-                ReadModel.toEntryView categoryNames categoryGroups origin entry
-                |> ReadModel.withOrderIdCategory orderIdCategorized
-                |> ReadModel.withAmountLock partners entry
-                |> ReadModel.withReplacedCounterpart takeovers
-                |> Some
+        let! views = entryViewsOf [ EntryId entryGuid ]
+        return List.tryHead views
+    }
+
+/// Die anderen Seiten einer Buchung: die eines ganzen Übertrags und die Gegenbuchungen der Übertragszeilen.
+let private otherSidesOf (entryId: EntryId) : Async<EntryId list> =
+    async {
+        let! entry = Ledger.Persistence.loadEntry entryId
+        return
+            entry
+            |> Option.map (fun e -> Option.toList e.TransferEntryId @ (e.SplitTransferCounterparts |> Map.toList |> List.map snd))
+            |> Option.defaultValue []
+    }
+
+/// Führt einen Befehl auf Übertrag oder Aufteilung aus und gibt mit der Antwort die Buchung und alle anderen Seiten von
+/// davor und danach mit ihrem neuen Stand zurück (`ChangedEntries`, ledger-etfe2). Scheitert das Lesen nach dem Schreiben,
+/// bleibt die Antwort ein Erfolg ohne sie: die Änderung steht, der Client lädt ohnehin nach.
+let withChangedEntries
+    (entryGuid: Guid)
+    (command: unit -> Async<Result<CategoryChangeOutcome, string>>)
+    : Async<Result<CategoryChangeOutcome, string>> =
+    async {
+        let entryId = EntryId entryGuid
+        let! before = otherSidesOf entryId
+        match! command () with
+        // Eine reine Kategorieänderung bewegt keine andere Seite, dort liest der Client die Buchung selbst neu.
+        | Ok outcome when outcome.Change = CategoryChanged ->
+            try
+                let! after = otherSidesOf entryId
+                match List.distinct (before @ after) with
+                | [] -> return Ok outcome
+                | others ->
+                    let! views = entryViewsOf (entryId :: others)
+                    return Ok { outcome with ChangedEntries = Some views }
+            with ex ->
+                eprintfn "Buchung nach dem Ändern nicht gelesen: %s" ex.Message
+                return Ok outcome
+        | result -> return result
     }
 
 /// Die Warteschlange des Durchgehens (ledger-v6s7c): alle zu prüfenden, nicht gelöschten Buchungen
