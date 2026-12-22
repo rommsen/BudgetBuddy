@@ -27,6 +27,7 @@ let private periodMenu (model: Model) (dispatch: Msg -> unit) : PeriodMenu.Props
 
 let private periodRow (desktop: bool) (model: Model) (dispatch: Msg -> unit) : ReactElement =
     let first, last = rangeOf model
+    let span = periodSpanText model.CurrentMonth first last
     Html.div [
         // Esc schließt das offene Menü auch, wenn der Fokus im Popover steht: dort hält `FilterPopover` das Esc an,
         // deshalb hört die Zeile in der Capture-Phase (wie der Kopf von „Einnahmen und Ausgaben“).
@@ -42,8 +43,9 @@ let private periodRow (desktop: bool) (model: Model) (dispatch: Msg -> unit) : R
                 prop.children [
                     Report.menuButtonFluid
                         (menuTrigger PeriodMenu)
+                        (periodPhoneName span model.Period)
                         (periodName model.Period)
-                        (periodSpanText first last)
+                        span
                         model.MenuOpen
                         (fun () -> dispatch (if model.MenuOpen then CloseMenu else OpenMenu))
                     if desktop then PeriodMenu.popover (periodMenu model dispatch)
@@ -100,14 +102,15 @@ let private total (first: MonthIndex) (last: MonthIndex) (view: WealthView) (ind
         ]
     ]
 
-let private tile (testId: string) (label: string) (swatch: Report.Swatch) (view: WealthView) (index: int) (point: WealthPoint) (side: WealthPoint -> Money option) : ReactElement =
-    let change = sideChange view index side
+let private tile (testId: string) (label: string) (swatch: Report.Swatch) (view: WealthView) (index: int) (point: WealthPoint) (onBudget: bool) : ReactElement =
+    let change = sideChange view index onBudget
+    let amount = sideOf onBudget point
     Report.legendTile
         { TestId = testId
           Label = label
           Swatch = swatch
-          Value = side point |> Option.map moneyText |> Option.defaultValue "–"
-          IsNegative = side point |> Option.exists (fun m -> m.Amount < 0m)
+          Value = amount |> Option.map moneyText |> Option.defaultValue "–"
+          IsNegative = amount |> Option.exists (fun m -> m.Amount < 0m)
           Change = change.Amount |> Option.map (fun m -> m.Amount, changeText m)
           Since = change.Text }
 
@@ -124,8 +127,8 @@ let private card (first: MonthIndex) (last: MonthIndex) (view: WealthView) (inde
                     Html.div [
                         prop.className "grid grid-cols-2 gap-2.5 md:w-[340px] md:shrink-0"
                         prop.children [
-                            tile "wealth-tile-budget" "Im Budget" Report.BudgetSwatch view index point (fun p -> p.InBudget)
-                            tile "wealth-tile-outside" "Außerhalb" Report.OutsideSwatch view index point (fun p -> p.Outside)
+                            tile "wealth-tile-budget" "Im Budget" Report.BudgetSwatch view index point true
+                            tile "wealth-tile-outside" "Außerhalb" Report.OutsideSwatch view index point false
                         ]
                     ]
                 ]
@@ -145,31 +148,41 @@ let private card (first: MonthIndex) (last: MonthIndex) (view: WealthView) (inde
 // ============================================
 
 let private accountRow (dispatch: Msg -> unit) (row: AccountRow) : ReactElement =
-    Html.button [
-        prop.key (string row.Id)
-        prop.type' "button"
-        prop.custom ("data-testid", "wealth-account")
-        prop.className "flex min-h-[48px] w-full items-center justify-between gap-3 border-b border-border-subtle px-4 md:px-3.5 py-1.5 text-left last:border-b-0 touch-manipulation hover:bg-surface-hover"
-        prop.onClick (fun _ -> dispatch (OpenAccount row.Id))
-        prop.children [
-            Html.span [
-                prop.className "flex min-w-0 flex-col"
-                prop.children [
-                    Html.span [ prop.className $"truncate {FontSizes.sm} {Colors.textPrimary}"; prop.title row.Name; prop.text row.Name ]
-                    Html.span [ prop.className $"truncate {FontSizes.xs} {Colors.textMuted}"; prop.text row.Hint ]
-                ]
-            ]
-            Html.span [
-                prop.className (
-                    $"shrink-0 {Fonts.mono} {FontSizes.compact} tabular-nums whitespace-nowrap "
-                    + (match row.Stand with
-                       | Some stand -> standClass stand.Amount
-                       | None -> Colors.textMuted)
-                )
-                prop.text (row.Stand |> Option.map moneyText |> Option.defaultValue "–")
+    let rowClass = "flex min-h-[48px] w-full items-center justify-between gap-3 border-b border-border-subtle px-4 md:px-3.5 py-1.5 text-left last:border-b-0"
+    let content = [
+        Html.span [
+            prop.className "flex min-w-0 flex-col"
+            prop.children [
+                Html.span [ prop.className $"truncate {FontSizes.sm} {Colors.textPrimary}"; prop.title row.Name; prop.text row.Name ]
+                Html.span [ prop.className $"truncate {FontSizes.xs} {Colors.textMuted}"; prop.text row.Hint ]
             ]
         ]
+        Html.span [
+            prop.className (
+                $"shrink-0 {Fonts.mono} {FontSizes.compact} tabular-nums whitespace-nowrap "
+                + (match row.Stand with
+                   | Some stand -> standClass stand.Amount
+                   | None -> Colors.textMuted)
+            )
+            prop.text (row.Stand |> Option.map moneyText |> Option.defaultValue "–")
+        ]
     ]
+    if row.CanOpen then
+        Html.button [
+            prop.key (string row.Id)
+            prop.type' "button"
+            prop.custom ("data-testid", "wealth-account")
+            prop.className $"{rowClass} touch-manipulation hover:bg-surface-hover"
+            prop.onClick (fun _ -> dispatch (OpenAccount row.Id))
+            prop.children content
+        ]
+    else
+        Html.div [
+            prop.key (string row.Id)
+            prop.custom ("data-testid", "wealth-account")
+            prop.className rowClass
+            prop.children content
+        ]
 
 let private accountGroup (testId: string) (title: string) (sum: Money option) (rows: AccountRow list) (dispatch: Msg -> unit) : ReactElement =
     match rows with
@@ -220,6 +233,7 @@ let private columns (children: ReactElement list) : ReactElement =
 let private skeleton () : ReactElement =
     Html.div [
         prop.custom ("data-testid", "wealth-loading")
+        prop.role "status"
         prop.ariaLabel "Wird geladen"
         prop.ariaBusy true
         prop.children [

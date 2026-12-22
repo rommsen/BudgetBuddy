@@ -8,6 +8,8 @@
 //   - Text/Rolle (`--color-text-*` und die Rollenfarben): mindestens 4,5:1 gegen jede Fläche,
 //   - Rand (border-strong, Rand eines Bedienelements): mindestens 3:1 gegen jede Fläche,
 //   - Flag (`--color-flag-*`, nur im Flag-Symbol, ADR 0087 Punkt 8): mindestens 3:1 wie ein Bedienelement,
+//   - Balken im Report „Vermögen“ (`--color-wealth-*`): mindestens 3:1 gegen die Karte und die Spalte des gewählten
+//     Balkens, also die Flächen, auf denen ihre Segmente stehen (WCAG 1.4.11),
 //   - bewusst ausgenommen, je Token mit Grund.
 // Dazu: der Text auf dem Akzent (`on-accent`, also bg-app) hat mindestens 4,5:1 auf dem Akzent, und jeder
 // geprüfte Wert (auch die `:root`-Werte, auf die ein Token per `var()` zeigt) ist genau einmal deklariert.
@@ -167,14 +169,14 @@ const CLASSES = {
   },
   rand: { tokens: { "--color-border-strong": "Rand eines Bedienelements (WCAG 1.4.11)" } },
   flag: { prefix: "--color-flag-" },
+  // ledger-xk67j: Segmente der Balken und Farbfelder der Kacheln, nie Schrift.
+  balkenVermoegen: { prefix: "--color-wealth-" },
   ausgenommen: {
     tokens: {
       "--color-border-default": "Trennlinie zwischen Flächen, kein Bedienelement (WCAG 1.4.11 gilt nicht)",
       "--color-border-subtle": "Trennlinie zwischen Flächen, kein Bedienelement (WCAG 1.4.11 gilt nicht)",
       "--color-on-accent": "steht nur auf dem Akzent, eigener Test unten",
       "--color-report-bar": "Balken je Monat im Sheet eines Reports, der Betrag steht als Text daneben (budgeting-rp097)",
-      "--color-wealth-budget": "Balken und Farbfeld „Im Budget“ im Report „Vermögen“, nie Schrift, Name und Betrag stehen als Text daneben (ledger-xk67j)",
-      "--color-wealth-outside": "Balken und Farbfeld „Außerhalb“ im Report „Vermögen“, nie Schrift, Name und Betrag stehen als Text daneben (ledger-xk67j)",
       "--color-report-bar-running": "Balken des laufenden Monats im Sheet eines Reports, der Betrag steht als Text daneben (budgeting-rp097)",
     },
   },
@@ -192,7 +194,7 @@ test("Jeder --color-* aus @theme steht in genau einer Klasse", () => {
   assert.deepEqual(ambiguous, [], `in mehr als einer Klasse: ${ambiguous.join(", ")}`);
   const stale = Object.values(CLASSES).flatMap((c) => Object.keys(c.tokens ?? {})).filter((t) => !themeTokens.includes(t));
   assert.deepEqual(stale, [], "in CLASSES, aber nicht in @theme");
-  for (const k of ["flaeche", "flaecheTextPrimary", "flaecheAusreisser", "flaechePilleGruen", "flaechePilleRot", "flaecheVerteilen", "textRolle", "rand", "flag"]) assert.ok(byClass.get(k).length > 0, `Klasse ${k} ist leer`);
+  for (const k of ["flaeche", "flaecheTextPrimary", "flaecheAusreisser", "flaechePilleGruen", "flaechePilleRot", "flaecheVerteilen", "textRolle", "rand", "flag", "balkenVermoegen"]) assert.ok(byClass.get(k).length > 0, `Klasse ${k} ist leer`);
 });
 
 test("Jeder geprüfte Farbwert ist in styles.css genau einmal deklariert", () => {
@@ -251,6 +253,11 @@ test("Text auf dem Grün (on-accent) hat mindestens 4,5:1", () => {
 
 test("Die Flag-Farben haben im Flag-Symbol mindestens 3:1 gegen jede Fläche", () => {
   const bad = failures(props, byClass.get("flag"), SURFACES, 3);
+  assert.deepEqual(bad, [], show(bad));
+});
+
+test("Die Balken des Reports „Vermögen“ haben mindestens 3:1 gegen die Karte und die Spalte des gewählten Balkens", () => {
+  const bad = failures(props, byClass.get("balkenVermoegen"), ["--color-surface-card", "--color-surface-elevated"], 3);
   assert.deepEqual(bad, [], show(bad));
 });
 

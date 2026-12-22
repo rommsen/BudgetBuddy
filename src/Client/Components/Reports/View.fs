@@ -369,7 +369,7 @@ let private header (desktop: bool) (model: Model) (shown: IncomeExpenseReport op
                         earlier
                         Html.div [
                             prop.className "flex-1 min-w-0"
-                            prop.children [ menuButtonFor model dispatch true PeriodMenu (periodName model.Period) None ]
+                            prop.children [ menuButtonFor model dispatch true PeriodMenu (periodPhoneName (spanText first last) model.Period) None ]
                         ]
                         later
                     ]

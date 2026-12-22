@@ -185,7 +185,7 @@ let accountsListState (accounts: RemoteData<LedgerAccountsView>) : AccountsListS
 
 /// Kopf und Satz des leeren Zustands der Konten.
 let noAccountsTitle = "Keine Konten"
-let noAccountsText = "Konten erscheinen hier nach dem ersten Spiegeln."
+let noAccountsText = "Ein Konto entsteht, wenn du in den Einstellungen unter „ING-Verbindung“ ein Depot wählst."
 
 /// Der Monat ("YYYY-MM-01"), zu dem `today` gehört.
 /// Den Monatsersten als "JJJJ-MM-01". Ohne Formatangabe wie `:D2`: die übersetzt Fable nicht, im Client käme

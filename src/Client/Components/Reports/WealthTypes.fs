@@ -80,9 +80,14 @@ let canShiftEarlier (model: Model) : bool =
 /// Steht der Zeitraum je Jahresende (`WealthMaxMonthlyPoints`)?
 let isYearly (first: MonthIndex) (last: MonthIndex) : bool = last - first + 1 > WealthMaxMonthlyPoints
 
-/// Der Zeitraum neben seinem Namen im Menüknopf: „Jan – Dez 2026“, je Jahresende „2018 – 2026“.
-let periodSpanText (first: MonthIndex) (last: MonthIndex) : string =
-    if isYearly first last then $"{first / 12} – {last / 12}" else spanText first last
+/// Der Zeitraum neben seinem Namen im Menüknopf: „Jan – Dez 2026“, je Jahresende „2018 – 2026“. Das zweite Jahr ist das
+/// des letzten Stichtags: das laufende, wenn der Zeitraum bis heute reicht, sonst das letzte mit Jahresende im Zeitraum.
+let periodSpanText (current: MonthIndex) (first: MonthIndex) (last: MonthIndex) : string =
+    if isYearly first last then
+        let lastYear = if last >= current || last % 12 = 11 then last / 12 else last / 12 - 1
+        $"{first / 12} – {lastYear}"
+    else
+        spanText first last
 
 /// Die Hinweiszeile unter dem Zeitraum. Liegt der laufende Monat nicht im Zeitraum, fehlt „… zeigt heute“.
 let noteText (current: MonthIndex) (first: MonthIndex) (last: MonthIndex) : string =
@@ -102,6 +107,15 @@ let noteText (current: MonthIndex) (first: MonthIndex) (last: MonthIndex) : stri
 let moneyText (money: Money) : string = Money.formatAmountText false true money.Amount money.Currency
 
 let NoHoldingsText = "noch kein Bestand"
+let NoAccountText = "kein Konto"
+
+/// Der Betrag einer Seite an einem Stichtag: im Budget oder außerhalb.
+let sideOf (onBudget: bool) (point: WealthPoint) : Money option = if onBudget then point.InBudget else point.Outside
+
+/// Warum eine Seite an diesem Stichtag keinen Betrag hat: ein Wertpapierkonto wartet auf seinen ersten Bestand, oder dort
+/// steht kein Konto.
+let private missingText (onBudget: bool) (point: WealthPoint) : string =
+    if point.Accounts |> List.exists (fun a -> a.OnBudget = onBudget && a.Stand = NoHoldingsYet) then NoHoldingsText else NoAccountText
 
 /// Der Monat eines Stichtags.
 let monthOf (point: WealthPoint) : MonthIndex = tryMonthIndex point.Month |> Option.defaultValue 0
@@ -122,8 +136,8 @@ let barLabel (yearly: bool) (point: WealthPoint) : string =
 /// läuft“.
 let barAriaLabel (yearly: bool) (point: WealthPoint) : string =
     let name = if point.IsToday then $"{monthLabel point.Month}, läuft" else endOf yearly (monthOf point)
-    let side (money: Money option) = money |> Option.map moneyText |> Option.defaultValue NoHoldingsText
-    $"{name}: {moneyText point.Total}, im Budget {side point.InBudget}, außerhalb {side point.Outside}"
+    let side onBudget = sideOf onBudget point |> Option.map moneyText |> Option.defaultValue (missingText onBudget point)
+    $"{name}: {moneyText point.Total}, im Budget {side true}, außerhalb {side false}"
 
 /// Eine Veränderung seit einem früheren Stichtag: der Betrag (`None` ohne Vergleich) und der Text dazu.
 type Change = { Amount: Money option; Text: string }
@@ -147,15 +161,16 @@ let private firstPointWithDepot (view: WealthView) : int option =
 
 /// Die Veränderung einer Seite („Im Budget“, „Außerhalb“) seit ihrem ersten Stichtag mit Stand im Zeitraum. An diesem
 /// Stichtag selbst sagt der Text, warum es keinen Vergleich gibt: Beginn des Zeitraums, „erster Monat mit Depot“ oder ab
-/// wann die Seite dabei ist.
-let sideChange (view: WealthView) (index: int) (side: WealthPoint -> Money option) : Change =
+/// wann die Seite dabei ist. Ohne Betrag sagt er, was fehlt (`missingText`).
+let sideChange (view: WealthView) (index: int) (onBudget: bool) : Change =
+    let side = sideOf onBudget
     let firstWithStand = view.Points |> List.tryFindIndex (fun p -> (side p).IsSome)
     match firstWithStand, List.tryItem index view.Points with
     | Some start, Some shown when start <= index ->
         match List.tryItem start view.Points, side shown with
         | Some from, Some now when start < index ->
             { Amount = side from |> Option.map (fun before -> difference before now); Text = sinceText view.Yearly from shown }
-        | _, None -> { Amount = None; Text = NoHoldingsText }
+        | _, None -> { Amount = None; Text = missingText onBudget shown }
         | _ when start = 0 -> { Amount = None; Text = PeriodStartText }
         | _ ->
             let text =
@@ -165,7 +180,8 @@ let sideChange (view: WealthView) (index: int) (side: WealthPoint -> Money optio
                 | _ when view.Yearly -> $"dabei seit {monthOf shown / 12}"
                 | _ -> $"dabei seit {shortMonthYear (monthOf shown)}"
             { Amount = None; Text = text }
-    | _ -> { Amount = None; Text = NoHoldingsText }
+    | _, Some shown -> { Amount = None; Text = missingText onBudget shown }
+    | _, None -> { Amount = None; Text = "" }
 
 /// Was unter der Summe steht: der Satz zum Depot, wenn dessen Bestände im Zeitraum beginnen (die Summe trägt dann keinen
 /// Vergleich, sonst sähe das neue Depot wie ein Gewinn aus), sonst die Veränderung seit dem ersten Stichtag.
@@ -206,8 +222,9 @@ let priceText (yearly: bool) (point: WealthPoint) (pricedAt: DepotTimeView) : st
     elif sameYear then $"Kurs vom {date}"
     else $"Kurs vom {date}{day.Year}"
 
-/// Eine Zeile der Kontenliste.
-type AccountRow = { Id: Guid; Name: string; Hint: string; Stand: Money option }
+/// Eine Zeile der Kontenliste. `CanOpen`: führt sie ins Kassenbuch? Ein Konto ohne Zeile (ohne Namen) kennt das
+/// Kassenbuch nicht, es öffnete still das Standardkonto.
+type AccountRow = { Id: Guid; Name: string; Hint: string; Stand: Money option; CanOpen: bool }
 
 let NamelessAccountText = "Konto ohne Namen"
 
@@ -221,7 +238,11 @@ let accountRows (yearly: bool) (onBudget: bool) (point: WealthPoint) : AccountRo
             | NoHoldingsYet -> NoHoldingsText, None
             | StandOf (amount, None) -> "", Some amount
             | StandOf (amount, Some at) -> priceText yearly point at, Some amount
-        { Id = a.AccountId; Name = a.Name |> Option.defaultValue NamelessAccountText; Hint = hint; Stand = stand })
+        { Id = a.AccountId
+          Name = a.Name |> Option.defaultValue NamelessAccountText
+          Hint = hint
+          Stand = stand
+          CanOpen = a.Name.IsSome })
 
 /// Der gewählte Stichtag (Stelle in `Points`): der gewählte, sonst der letzte.
 let selectedIndex (model: Model) (view: WealthView) : int =
@@ -270,6 +291,12 @@ let axisOf (scale: Scale) : Stats.StackedAxis =
     { Ticks = [ for i in 0..steps -> let value = scale.Min + decimal i * scale.Step in Money.formatCount (int value), percentOf scale (value - scale.Min) ]
       Zero = percentOf scale -scale.Min }
 
+/// Das Jahr unter einem Balken: ab dem dreizehnten Monat kommen Namen doppelt vor, dann trägt es der erste Balken und
+/// jeder Januar. Je Jahresende steht das Jahr schon als Name da.
+let private yearUnder (view: WealthView) (index: int) (point: WealthPoint) : string option =
+    let month = monthOf point
+    if not view.Yearly && view.Points.Length > 12 && (index = 0 || month % 12 = 0) then Some (string (month / 12)) else None
+
 /// Die Balken in der Folge der Stichtage.
 let barsOf (view: WealthView) (index: int) : Stats.StackedBar list =
     let scale = scaleOf view.Points
@@ -277,6 +304,7 @@ let barsOf (view: WealthView) (index: int) : Stats.StackedBar list =
     |> List.mapi (fun i point ->
         { Key = point.Month
           Label = barLabel view.Yearly point
+          Year = yearUnder view i point
           AriaLabel = barAriaLabel view.Yearly point
           Running = point.IsToday
           Selected = (i = index)
