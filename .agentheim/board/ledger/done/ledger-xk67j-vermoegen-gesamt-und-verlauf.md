@@ -122,3 +122,9 @@ Kann-Sammlung ledger: der leere Zustand sagt „Konten erscheinen hier nach dem 
 **REASONS:** (1) README_DELTA ledger, Eintrag **Vermögen**: „beide können bis zur nächsten **Bewertung** auseinanderliegen“ stimmt nicht, zwei Unterschiede bleiben auch danach (Papiere mit der Marke „neu“, vordatierte Buchungen). (2) Der Währungszweig in `valuedHoldings` hat keinen Test.
 **SUGGESTED_FIX:** Satz ersetzen, `check:readme-delta` erneut; einen USD-Fall ergänzen.
 **ITERATION_HINT:** likely-fixable
+
+## Nachtrag nach dem Review-Lauf (2026-12-22)
+Zwei Entscheidungen Roman, beide gebaut:
+- **Überträge nach dem letzten Depotbestand zählen mit** (99358d51), ändert die Rechenregel oben: Ein Wertpapierkonto zählt den jüngsten Bestand bis zum Stichtag plus seine Überträge mit Buchungsdatum danach. Bekannte Grenze: Enthält der Bestand das Papier schon vor dem Buchungsdatum, zählt der Betrag bis zum nächsten Abruf doppelt.
+- **Schrittknöpfe am Handy bei mehr als zwölf Balken** (4d1a840b), nicht in der Skizze.
+Aus dem Review dazu (ecfdb277): Jahr unter dem ersten Balken und jedem Januar, am Handy der Zeitraum statt „Frei“, „kein Konto“ statt „noch kein Bestand“, wo es kein Konto gibt, „Konto ohne Namen“ nicht klickbar.
