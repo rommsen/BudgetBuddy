@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 18:06 -- Task verified and completed: ledger-p507t - "Aufteilung: 1 Cent Abweichung lässt sich speichern, alte Aufteilungen mit YNAB-Kennung sind gesperrt"
+
+**Type:** Work / Task completion
+**Task:** ledger-p507t - "Aufteilung: 1 Cent Abweichung lässt sich speichern, alte Aufteilungen mit YNAB-Kennung sind gesperrt"
+**Summary:** Eine Aufteilung lässt sich nur noch speichern, wenn die Zeilen den Betrag auf den Cent treffen, gespeicherte Ereignisse mit 1 Cent Abweichung bleiben ladbar. Aufteilungen mit einer import_id aus YNAB lassen sich wieder ändern und aufheben, „Rückgängig“ steht nach jedem gewöhnlichen Aufteilen.
+**Duration:** 29m
+**Verification:** PASS (iteration 1)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 44
+**Tests added:** 6
+**ADRs written:** none
+
+---
+
 ## 2026-12-22 17:36 -- Batch started: [ledger-etfe2, ledger-h5d5q, ledger-p507t]
 
 **Type:** Work / Batch start

@@ -705,11 +705,11 @@ let transferSetNote
     changedNote entryId AtCategory (transferSetNoteText linkedCounterpartDate) barAction payee (Some undo)
 
 /// Aufteilung gespeichert (Zeile 3759/3761): „✓ Aufgeteilt in n Zeilen“ unter den Split-Zeilen, „✓ Aufteilung
-/// aufgehoben“ unter „Kategorie“ (dann gibt es keine Split-Zeilen mehr). „Rückgängig“ nur, wo der Toast es hatte.
+/// aufgehoben“ unter „Kategorie“ (dann gibt es keine Split-Zeilen mehr). Immer mit „Rückgängig“ (ledger-p507t).
 let splitSavedNote
-    (entryId: Guid) (text: string) (unsplit: bool) (payee: string option) (undo: ToastActionKind option)
+    (entryId: Guid) (text: string) (unsplit: bool) (payee: string option) (undo: ToastActionKind)
     : DetailNote =
-    changedNote entryId (if unsplit then AtCategory else AtSplits) text text payee undo
+    changedNote entryId (if unsplit then AtCategory else AtSplits) text text payee (Some undo)
 
 /// Betrag geändert: „✓ Geändert“ am Betrag. Aus dem Sheet „Betrag“ mit „Rückgängig“ (`UndoAmount`, ledger-enjex),
 /// mit Aufteilung ohne (ADR 0092). In der Leiste „Betrag geändert“ mit dem neuen Betrag.
@@ -969,15 +969,15 @@ let amountSplitOutsideBudgetText = "Aufgeteilt und außerhalb des Budgets, der B
 
 /// Warum der Betrag kein Knopf ist (ADR 0092 Punkt 3 und 4), oder `None`: der Grund aus dem
 /// Lesepfad (gelöscht, abgeglichen, Übertrag, Split mit Übertrags-Zeile), bei
-/// einer aufgeteilten Buchung zusätzlich die Sperre ihrer Zeilen (Tracking-Konto, fremde
-/// `import_id`): der Betrag geht dort nur mit einer neuen Aufteilung. Rein, wie `categoryLockFor`.
+/// einer aufgeteilten Buchung zusätzlich die Sperre ihrer Zeilen
+/// (`SplitLockReason`): der Betrag geht dort nur mit einer neuen Aufteilung. Rein, wie `categoryLockFor`.
 /// Steht die aufgeteilte Buchung außerhalb des Budgets, gibt es dort keine neue Aufteilung (ledger-hhgab).
 let amountLockFor (isOnBudget: Guid -> bool) (entry: LedgerEntryView) : string option =
     match entry.AmountLockReason with
     | _ when (heldLockReason entry).IsSome -> heldLockReason entry
     | Some reason -> Some reason
     | None when not (List.isEmpty entry.Splits) && entryOutsideBudget isOnBudget entry -> Some amountSplitOutsideBudgetText
-    | None when not (List.isEmpty entry.Splits) -> Components.Ledger.SplitEditor.lockReasonFor entry
+    | None when not (List.isEmpty entry.Splits) -> entry.SplitLockReason
     | None -> None
 
 /// Das Sheet "Betrag" vorbelegt aus der Buchung: Richtung aus dem Vorzeichen, Betrag ohne
@@ -1130,8 +1130,8 @@ type CategoryLock =
     | CategoryLockedHeld
     /// Split-Buchung: der Pfeil öffnet den Split-Editor (ledger-pafkp).
     | CategoryOpensSplitEditor
-    /// Split-Buchung, deren Zeilen sich nicht ändern lassen (abgeglichen, Tracking-Konto,
-    /// fremde `import_id`): der Pfeil bleibt ohne Wirkung, der Grund steht im Tooltip.
+    /// Split-Buchung, deren Zeilen sich nicht ändern lassen (abgeglichen): der Pfeil bleibt ohne Wirkung, der Grund steht
+    /// im Tooltip.
     | CategoryLockedSplit of reason: string
 
 let categoryLockFor (entry: LedgerEntryView) : CategoryLock =
@@ -1140,7 +1140,7 @@ let categoryLockFor (entry: LedgerEntryView) : CategoryLock =
         match entry.Removal with
         | Some removal -> CategoryLockedRemoved removal
         | None when not (List.isEmpty entry.Splits) ->
-            match Components.Ledger.SplitEditor.lockReasonFor entry with
+            match entry.SplitLockReason with
             | Some reason -> CategoryLockedSplit reason
             | None -> CategoryOpensSplitEditor
         // Ein Übertrag zwischen Budget-Konten ist änderbar (ledger-qvjvs): ein Konto wechselt das
@@ -1610,14 +1610,14 @@ let duplicateButtons (review: ReviewSession) (entryId: Guid) : DuplicateButtons 
     | _ -> { ConfirmNew = DuplicateButtonFree; Discard = DuplicateButtonFree }
 
 /// Der Grund, aus dem Aufteilen gesperrt ist, im Detail wie auf der Karte: eine wartende Buchung nennt die Sperre
-/// „doppelt?“, eine Buchung, die nicht mehr zählt, das Wort ihres Grunds, sonst kommt der Grund aus den Sperren, die der Lesepfad
-/// liefert (`SplitEditor.lockReasonFor`). `None`: Aufteilen wirkt. Rein.
+/// „doppelt?“, eine Buchung, die nicht mehr zählt, das Wort ihres Grunds, sonst kommt der Grund aus dem Lesepfad
+/// (`SplitLockReason`). `None`: Aufteilen wirkt. Rein.
 let splitLockReason (entry: LedgerEntryView) : string option =
     if (heldLockReason entry).IsSome then heldLockReason entry
     else
         match entry.Removal with
         | Some removal -> Some (removedLockReason removal "die Buchung lässt sich nicht aufteilen")
-        | None -> Components.Ledger.SplitEditor.lockReasonFor entry
+        | None -> entry.SplitLockReason
 
 /// Der Textlink „Aufteilen“ unter dem Feld „Kategorie“ der Karte (ledger-cyd1t).
 type ReviewSplitLink =

@@ -39,7 +39,7 @@ let private entryOf (n: int) : LedgerEntryView =
       IsTransfer = false
       TransferAccountId = None
       AmountLockReason = None
-      SplitLocks = None
+      SplitLockReason = None
       ExternalLinks = []
       PossibleDuplicate = None
       CategoryFromOrderId = false; ReplacedCounterpartDate = None }
@@ -61,9 +61,6 @@ let private held (e: LedgerEntryView) : LedgerEntryView =
                    MatchPayee = Some "Markt"
                    MatchCategoryName = Some "Lebensmittel"
                    MatchEntryId = None } }
-
-let private locks (split: string option) (change: string option) : SplitLocks option =
-    Some { CannotSplitReason = split; CannotChangeReason = change }
 
 let private categories : YnabCategory list =
     [ { Id = YnabCategoryId foodId; Name = "Lebensmittel"; GroupName = "Alltag"; Available = Some (eur 120m); Hidden = false }
@@ -101,7 +98,6 @@ let private detailShown (model: Model) = model.Review |> Option.exists (fun r ->
 let private reconciled = "Abgeglichene Buchungen lassen sich nicht aufteilen"
 let private tracking = "Auf einem Tracking-Konto lassen sich Buchungen nicht aufteilen"
 let private transfer = "Ein Übertrag zwischen Budget-Konten lässt sich nicht aufteilen"
-let private foreign = "Eine Split-Buchung mit einer import_id aus YNAB lässt sich nur aufteilen, nicht ändern oder aufheben"
 
 // ledger-cyd1t
 [<Tests>]
@@ -111,29 +107,25 @@ let linkTests =
         testCase "frei ohne Sperre, auf einer aufgeteilten Buchung ebenso" <| fun () ->
             Expect.equal (reviewSplitLink inBudget (entryOf 1)) SplitLinkFree "unaufgeteilt"
             Expect.equal (reviewSplitLink inBudget (splitEntry 1)) SplitLinkFree "aufgeteilt"
-            Expect.equal (reviewSplitLink inBudget { entryOf 1 with SplitLocks = locks None None }) SplitLinkFree "Sperren ohne Grund"
 
         testCase "gesperrt mit genau dem Text aus dem Detail, ein Fall je Sperrgrund auf der Normalkarte" <| fun () ->
             let cases =
                 [ "in YNAB gelöscht", { entryOf 1 with Removal = Some RemovedInYnab }
                   "in YNAB gelöscht, aufgeteilt", { splitEntry 1 with Removal = Some RemovedInYnab }
-                  "Tracking-Konto", { entryOf 1 with SplitLocks = locks (Some tracking) (Some tracking) }
-                  "Abgleich", { entryOf 1 with SplitLocks = locks (Some reconciled) (Some reconciled) }
-                  "Übertrag", { entryOf 1 with SplitLocks = locks (Some transfer) (Some transfer) }
-                  "fremde import_id, aufgeteilt", { splitEntry 1 with SplitLocks = locks None (Some foreign) } ]
+                  "Tracking-Konto", { entryOf 1 with SplitLockReason = Some tracking }
+                  "Abgleich", { entryOf 1 with SplitLockReason = Some reconciled }
+                  "Übertrag", { entryOf 1 with SplitLockReason = Some transfer }
+                  "Abgleich, aufgeteilt", { splitEntry 1 with SplitLockReason = Some reconciled } ]
             for name, entry in cases do
                 let text = splitLockReason entry
                 Expect.isSome text $"{name}: das Detail sperrt"
                 Expect.equal (reviewSplitLink inBudget entry) (SplitLinkLocked text.Value) $"{name}: derselbe Grund wie im Detail"
 
-        testCase "fremde import_id sperrt auf einer unaufgeteilten Buchung nichts" <| fun () ->
-            Expect.equal (reviewSplitLink inBudget { entryOf 1 with SplitLocks = locks None (Some foreign) }) SplitLinkFree "Aufteilen bleibt"
-
         testCase "auf der Duplikat-Karte versteckt, gleich welche Sperre" <| fun () ->
             let cases =
                 [ "wartend", held (entryOf 1)
                   "wartend und gelöscht", held { entryOf 1 with Removal = Some RemovedInYnab }
-                  "wartend auf Tracking-Konto", held { entryOf 1 with SplitLocks = locks (Some tracking) (Some tracking) }
+                  "wartend auf Tracking-Konto", held { entryOf 1 with SplitLockReason = Some tracking }
                   "wartend, aufgeteilt", held (splitEntry 1) ]
             for name, entry in cases do
                 Expect.equal (reviewSplitLink inBudget entry) SplitLinkHidden name
@@ -190,8 +182,8 @@ let openTests =
             let card = (entryOf 1).Id
             let cases =
                 [ "gelöscht", reviewing [ { entryOf 1 with Removal = Some RemovedInYnab } ]
-                  "Tracking-Konto", reviewing [ { entryOf 1 with SplitLocks = locks (Some tracking) (Some tracking) } ]
-                  "fremde import_id, aufgeteilt", reviewing [ { splitEntry 1 with SplitLocks = locks None (Some foreign) } ]
+                  "Tracking-Konto", reviewing [ { entryOf 1 with SplitLockReason = Some tracking } ]
+                  "Abgleich, aufgeteilt", reviewing [ { splitEntry 1 with SplitLockReason = Some reconciled } ]
                   "Duplikat-Karte", reviewing [ held (entryOf 1) ]
                   "Kategorieauswahl offen", step ReviewOpenCategory normal
                   "Payee-Auswahl offen", { normal with PayeeEdit = Some { PayeeEntryId = card; PayeeFieldError = None } }

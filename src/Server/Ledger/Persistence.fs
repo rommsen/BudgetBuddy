@@ -2898,7 +2898,7 @@ let loadNeedsReviewEntries () : Async<Entry list> =
 /// Die Buchungen unter `entryIds`, deren jüngste Kategorisierung `EntryRecategorized` mit Actor
 /// `OrderIdMatch` ist (ledger-v6s7c, „aus Bestellnummer“). Eine spätere Änderung durch Roman, eine
 /// Regel oder den Spiegel nimmt die Buchung heraus. Gelesen werden nur die Streams der übergebenen
-/// Buchungen (die Seite, die Schlange, die eine Buchung), in Stücken wie `importIdLinksForEntries`.
+/// Buchungen (die Seite, die Schlange, die eine Buchung), in Stücken.
 let loadOrderIdCategorizedEntries (entryIds: EntryId list) : Async<Set<Guid>> =
     async {
         use conn = Core.getConnection ()
@@ -3388,31 +3388,6 @@ let findEntriesByLinks (system: LinkSystem) (values: string list) : Async<Map<st
                 for row in rows do
                     found <- Map.add row.value (EntryId (Guid.Parse row.entry_id)) found
             return found
-    }
-
-/// Die `import_id`-Verknüpfungen mehrerer Buchungen in wenigen Abfragen (ledger-pafkp,
-/// Lesepfad der Split-Sperren). Buchungen ohne Verknüpfung fehlen in der Map.
-let importIdLinksForEntries (entryIds: EntryId list) : Async<Map<Guid, EntryLink list>> =
-    async {
-        use conn = Core.getConnection ()
-        let ids = entryIds |> List.map (fun (EntryId id) -> id.ToString())
-        let mutable acc : EntryLink list = []
-        for chunk in List.chunkBySize 400 ids do
-            let! rows =
-                conn.QueryAsync<LinkRow>(
-                    "SELECT * FROM ledger_entry_links WHERE system = @system AND entry_id IN @ids",
-                    {| system = linkSystemToString ImportIdSystem; ids = chunk |}
-                )
-                |> Async.AwaitTask
-            acc <-
-                acc
-                @ (rows
-                   |> Seq.map (fun r -> { EntryId = EntryId (Guid.Parse r.entry_id); System = ImportIdSystem; Value = r.value })
-                   |> Seq.toList)
-        return
-            acc
-            |> List.groupBy (fun l -> let (EntryId id) = l.EntryId in id)
-            |> Map.ofList
     }
 
 /// Sucht die Buchung zu einer Fremd-Id. Der Spiegel matcht damit YNAB-Id vor ImportId

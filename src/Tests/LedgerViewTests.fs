@@ -40,7 +40,7 @@ let private entryView (accId: Guid) (date: DateTime) (payee: string) : LedgerEnt
     IsTransfer = false
     TransferAccountId = None
     AmountLockReason = None
-    SplitLocks = None
+    SplitLockReason = None
     ExternalLinks = []
     PossibleDuplicate = None; CategoryFromOrderId = false; ReplacedCounterpartDate = None
 }

@@ -40,7 +40,7 @@ let private entryView (n: int) (needsReview: bool) : LedgerEntryView = {
     IsTransfer = false
     TransferAccountId = None
     AmountLockReason = None
-    SplitLocks = None
+    SplitLockReason = None
     ExternalLinks = []
     PossibleDuplicate = None; CategoryFromOrderId = false; ReplacedCounterpartDate = None
 }

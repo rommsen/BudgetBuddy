@@ -40,7 +40,7 @@ let private view (payee: string option) (categoryId: Guid option) : LedgerEntryV
     IsTransfer = false
     TransferAccountId = None
     AmountLockReason = None
-    SplitLocks = None
+    SplitLockReason = None
     ExternalLinks = []
     PossibleDuplicate = None; CategoryFromOrderId = false; ReplacedCounterpartDate = None
 }

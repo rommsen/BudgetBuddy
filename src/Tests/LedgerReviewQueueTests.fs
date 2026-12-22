@@ -52,7 +52,7 @@ let private view (id: string) (date: DateTime) (held: bool) : LedgerEntryView =
       IsTransfer = false
       TransferAccountId = None
       AmountLockReason = None
-      SplitLocks = None
+      SplitLockReason = None
       ExternalLinks = []
       PossibleDuplicate =
         if held then

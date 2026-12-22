@@ -1,8 +1,9 @@
 module LedgerSplitReadTests
 
-// Lesepfad der Split-Sperren (ledger-pafkp, ADR 0058 Punkt 2, 6 und 7): `LedgerEntryView.SplitLocks`
-// trägt, wann Aufteilen und Ändern/Aufheben gesperrt sind (die offene Neuanlage in YNAB entfiel mit ledger-cmd1j).
-// Gruppen: die reine Regel (`splitLocksOf`), die Sichten gegen In-Memory-SQLite
+// Lesepfad der Split-Sperre (ledger-pafkp, ADR 0058 Punkt 6 und 7): `LedgerEntryView.SplitLockReason`
+// trägt, warum Aufteilen, Ändern und Aufheben gesperrt sind (die offene Neuanlage in YNAB entfiel mit ledger-cmd1j,
+// die Sperre für eine import_id aus YNAB mit ledger-p507t).
+// Gruppen: die reine Regel (`splitNotChangeableReason`), die Sichten gegen In-Memory-SQLite
 // (Gruppe `TestGroups.InMemoryDb`, Schema-Init je Testfall, ADR 0030). Der Tracking-Anteil im Lesepfad
 // entfiel mit ledger-a7k4t (keine Tracking-Konten mehr, ADR 0107 Nachtrag Punkt 2).
 
@@ -72,13 +73,10 @@ let private viewOf (entryId: EntryId) : LedgerEntryView =
     let (EntryId id) = entryId
     Ledger.QueryHandlers.getLedgerEntry id |> Async.RunSynchronously |> Option.get
 
-let private locksOf (entryId: EntryId) : SplitLocks option = (viewOf entryId).SplitLocks
-
-let private blockedSplit (l: SplitLocks option) = l |> Option.bind (fun x -> x.CannotSplitReason)
-let private blockedChange (l: SplitLocks option) = l |> Option.bind (fun x -> x.CannotChangeReason)
+let private lockOf (entryId: EntryId) : string option = (viewOf entryId).SplitLockReason
 
 [<Tests>]
-let splitLocksRuleTests =
+let splitLockRuleTests =
     // Reine Regel, ohne Datenbank: der Entry kommt aus `apply` eines Beobachtungs-Ereignisses.
     let entryFrom (payload: EntryObservedInYnabPayload) : Entry =
         let entryId = newEntryId ()
@@ -87,54 +85,35 @@ let splitLocksRuleTests =
 
     testList "Ledger Split-Sperren (Regel)" [
 
-        testCase "eine gewöhnliche Buchung mit BB-import_id ist nicht gesperrt (None)" <| fun () ->
-            let entry = entryFrom (observedPayload (freshYnabId ()) (Some (freshBbImportId ())))
-            Expect.isNone (splitLocksOf (Some "BB:abc") entry) "nichts gesperrt, nichts offen"
+        testCase "eine gewöhnliche und eine aufgeteilte Buchung sind nicht gesperrt" <| fun () ->
+            let plain = observedPayload (freshYnabId ()) None
+            Expect.isNone (splitNotChangeableReason (entryFrom plain)) "gewöhnlich"
+            Expect.isNone (splitNotChangeableReason (entryFrom { plain with Splits = twoLines })) "aufgeteilt"
 
-        testCase "abgeglichen sperrt Aufteilen und Ändern" <| fun () ->
-            let entry = entryFrom { observedPayload (freshYnabId ()) None with Cleared = Reconciled }
-            let locks = splitLocksOf None entry
-            Expect.equal (blockedSplit locks) (Some "Abgeglichene Buchungen lassen sich nicht aufteilen") "Aufteilen"
-            Expect.equal (blockedChange locks) (blockedSplit locks) "Ändern gleich"
+        testCase "abgeglichen sperrt, unaufgeteilt wie aufgeteilt" <| fun () ->
+            let reconciled = { observedPayload (freshYnabId ()) None with Cleared = Reconciled }
+            for payload, name in [ reconciled, "unaufgeteilt"; { reconciled with Splits = twoLines }, "aufgeteilt" ] do
+                Expect.equal
+                    (splitNotChangeableReason (entryFrom payload))
+                    (Some "Abgeglichene Buchungen lassen sich nicht aufteilen")
+                    name
 
-        testCase "Übertrag zwischen Budget-Konten sperrt Aufteilen und Ändern" <| fun () ->
+        testCase "Übertrag zwischen Budget-Konten sperrt" <| fun () ->
             let entry =
                 entryFrom { observedPayload (freshYnabId ()) None with TransferAccountId = Some (Shared.Domain.LedgerAccountId cashAccountPafkp) }
-            let locks = splitLocksOf None entry
-            Expect.isSome (blockedSplit locks) "Aufteilen gesperrt"
-            Expect.isSome (blockedChange locks) "Ändern gesperrt"
+            Expect.equal
+                (splitNotChangeableReason entry)
+                (Some "Ein Übertrag zwischen Budget-Konten lässt sich nicht aufteilen")
+                "gesperrt"
 
-        testCase "vom Spiegel gesehen gelöscht sperrt Aufteilen und Ändern" <| fun () ->
+        testCase "vom Spiegel gesehen gelöscht sperrt" <| fun () ->
             let entry = entryFrom (observedPayload (freshYnabId ()) None)
             let deleted = { entry with Removal = Some DeletionObservedInYnab }
-            let locks = splitLocksOf None deleted
-            Expect.equal (blockedSplit locks) (Some "Die Buchung ist gelöscht") "Aufteilen"
-            Expect.equal (blockedChange locks) (Some "Die Buchung ist gelöscht") "Ändern"
-
-        testCase "fremde import_id sperrt nur Ändern und Aufheben einer Split-Buchung" <| fun () ->
-            let split = entryFrom { observedPayload (freshYnabId ()) (Some "YNAB:-12000:2026-10-01:1") with Splits = twoLines }
-            let locks = splitLocksOf (Some "YNAB:-12000:2026-10-01:1") split
-            Expect.isNone (blockedSplit locks) "Aufteilen bleibt erlaubt"
-            Expect.equal (blockedChange locks) (Some foreignImportIdChangeReason) "Ändern gesperrt"
-            let plain = entryFrom (observedPayload (freshYnabId ()) (Some "YNAB:-12000:2026-10-01:2"))
-            let plainLocks = splitLocksOf (Some "YNAB:-12000:2026-10-01:2") plain
-            Expect.isNone (blockedSplit plainLocks) "unaufgeteilt: Aufteilen erlaubt"
-            Expect.equal (blockedChange plainLocks) (Some foreignImportIdChangeReason) "aber eine Aufteilung ließe sich nicht zurücknehmen"
-
-        testCase "eine Split-Buchung ohne import_id oder mit BB-import_id ist änderbar" <| fun () ->
-            let split = entryFrom { observedPayload (freshYnabId ()) None with Splits = twoLines }
-            Expect.isNone (splitLocksOf None split) "ohne import_id"
-            Expect.isNone (splitLocksOf (Some "BB:abc:r1") split) "mit BB-import_id und Ersatz-Suffix"
-
-        // ledger-jebte: den `ING:`-Schlüssel vergibt BB selbst (ADR 0102 Punkt 4), er gilt wie `BB:`.
-        testCase "eine Split-Buchung mit ING-Schlüssel ist änderbar wie eine mit BB-import_id" <| fun () ->
-            let split = entryFrom { observedPayload (freshYnabId ()) None with Splits = twoLines }
-            Expect.isNone (splitLocksOf (Some "ING:0123456789abcdef0123456789ab") split) "ING-Schlüssel"
-            Expect.isNone (splitLocksOf (Some "ING:0123456789abcdef0123456789ab:r1") split) "ING-Schlüssel mit Ersatz-Suffix"
+            Expect.equal (splitNotChangeableReason deleted) (Some "Die Buchung ist gelöscht") "gesperrt"
     ]
 
 [<Tests>]
-let splitLocksViewTests =
+let splitLockViewTests =
     let testCase name body =
         testCase name (fun () ->
             initializeLedgerSchema ()
@@ -155,46 +134,38 @@ let splitLocksViewTests =
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Ledger Split-Sperren (Lesepfad)" [
 
-        testCase "gewöhnliche Buchung: SplitLocks ist None" <| fun () ->
+        testCase "gewöhnliche Buchung: SplitLockReason ist None" <| fun () ->
             let entryId = seed (observedPayload (freshYnabId ()) (Some (freshBbImportId ())))
-            Expect.isNone (locksOf entryId) "nichts gesperrt"
+            Expect.isNone (lockOf entryId) "nichts gesperrt"
 
         testCase "abgeglichen" <| fun () ->
             let entryId = seed { observedPayload (freshYnabId ()) None with Cleared = Reconciled }
-            let locks = locksOf entryId
-            Expect.isSome (blockedSplit locks) "Aufteilen gesperrt"
-            Expect.isSome (blockedChange locks) "Ändern gesperrt"
+            Expect.isSome (lockOf entryId) "gesperrt"
 
         testCase "Übertrag zwischen Budget-Konten" <| fun () ->
             let entryId =
                 seed { observedPayload (freshYnabId ()) None with TransferAccountId = Some (Shared.Domain.LedgerAccountId cashAccountPafkp) }
-            Expect.isSome (blockedSplit (locksOf entryId)) "Aufteilen gesperrt"
+            Expect.isSome (lockOf entryId) "gesperrt"
 
         testCase "vom Spiegel gesehen gelöscht" <| fun () ->
             let entryId = seed (observedPayload (freshYnabId ()) None)
             appendAndApply [ eventOn entryId YnabMirror EntryDeletionObservedInYnab ] |> Async.RunSynchronously
-            Expect.isSome (blockedSplit (locksOf entryId)) "Aufteilen gesperrt"
-            Expect.isSome (blockedChange (locksOf entryId)) "Ändern gesperrt"
+            Expect.isSome (lockOf entryId) "gesperrt"
 
-        testCase "Split-Buchung mit import_id YNAB: sperrt nur Ändern, aus der Verknüpfung gelesen" <| fun () ->
+        // Bug ledger-p507t: mit einer import_id aus YNAB waren Ändern und Aufheben gesperrt.
+        testCase "Split-Buchung mit import_id aus YNAB: nicht gesperrt" <| fun () ->
             let entryId = seed { observedPayload (freshYnabId ()) (Some "YNAB:-12000:2026-10-01:7") with Splits = twoLines }
-            let locks = locksOf entryId
-            Expect.isNone (blockedSplit locks) "Aufteilen nicht gesperrt"
-            Expect.equal (blockedChange locks) (Some foreignImportIdChangeReason) "Ändern gesperrt"
+            Expect.isNone (lockOf entryId) "nichts gesperrt"
 
-        testCase "Split-Buchung mit BB-import_id: nicht gesperrt" <| fun () ->
-            let entryId = seed { observedPayload (freshYnabId ()) (Some (freshBbImportId ())) with Splits = twoLines }
-            Expect.isNone (locksOf entryId) "nichts gesperrt"
-
-        testCase "getLedgerEntry liefert die einzelne Buchung mit ihren Sperren, eine unbekannte Id None" <| fun () ->
+        testCase "getLedgerEntry liefert die einzelne Buchung mit ihrer Sperre, eine unbekannte Id None" <| fun () ->
             let entryId = seed { observedPayload (freshYnabId ()) None with Cleared = Reconciled }
             let (EntryId id) = entryId
             let single = Ledger.QueryHandlers.getLedgerEntry id |> Async.RunSynchronously
             Expect.equal (single |> Option.map (fun v -> v.Id)) (Some id) "die Buchung"
-            Expect.isSome (blockedSplit (single |> Option.bind (fun v -> v.SplitLocks))) "Aufteilen gesperrt"
+            Expect.isSome (single |> Option.bind (fun v -> v.SplitLockReason)) "gesperrt"
             Expect.isNone (Ledger.QueryHandlers.getLedgerEntry (Guid.NewGuid()) |> Async.RunSynchronously) "unbekannt"
 
-        testCase "Seitenabfrage trägt dieselben Sperren" <| fun () ->
+        testCase "Seitenabfrage trägt dieselbe Sperre" <| fun () ->
             let entryId = seed { observedPayload (freshYnabId ()) None with Cleared = Reconciled }
             let (EntryId id) = entryId
             let query : LedgerEntryPageQuery =
@@ -217,5 +188,5 @@ let splitLocksViewTests =
                   Sort = LedgerSort.defaultSort }
             let page = Ledger.QueryHandlers.getLedgerEntriesPage query |> Async.RunSynchronously
             let view = page.Entries |> List.find (fun v -> v.Id = id)
-            Expect.isSome (blockedSplit view.SplitLocks) "Aufteilen gesperrt"
+            Expect.isSome view.SplitLockReason "gesperrt"
     ]

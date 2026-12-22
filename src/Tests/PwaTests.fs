@@ -79,7 +79,7 @@ let private anEntry : Shared.Domain.LedgerEntryView = {
     Reconciled = false
     SplitCategoryGroupNames = Map.empty
     AmountLockReason = None
-    SplitLocks = None
+    SplitLockReason = None
     ExternalLinks = []
     PossibleDuplicate = None; CategoryFromOrderId = false; ReplacedCounterpartDate = None
 }

@@ -102,7 +102,7 @@ let private view (EntryId id) : LedgerEntryView =
 /// Die Sicht trägt keinen Hinweis und keine Sperre: keine Split-Sperre, keine Betragssperre.
 let private expectNoHintNorLock (entryId: EntryId) =
     let v = view entryId
-    Expect.isNone v.SplitLocks "keine Split-Sperre, kein offener Ersatz"
+    Expect.isNone v.SplitLockReason "keine Split-Sperre, kein offener Ersatz"
     Expect.isNone v.AmountLockReason "keine Betragssperre"
 
 let private expectSplitAndDeleteGo (entryId: EntryId) =
