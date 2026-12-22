@@ -145,8 +145,9 @@ let startDepotViews (securities: Set<Guid>) (model: Model) : Model * Cmd<Msg> =
                 model.DepotViews
         { model with DepotViews = views; DepotViewsGeneration = generation }, cmd
 
-/// Der Hinweis unter einem Konto (Seitenleiste, Kontowahl, Übersicht über `accountHint`): bei einem Wertpapierkonto der Hinweis seiner Depot-Ansicht
-/// (`depotHints`), sonst „weicht ab“, wenn sein Stand nicht zur Bank passt. „Alle im Budget“ trägt nie einen.
+/// Der Hinweis unter einem Konto (Seitenleiste, Kontowahl, Übersicht über `accountHint`): bei einem Wertpapierkonto der
+/// Hinweis seiner Depot-Ansicht (`depotHints`), sonst „weicht ab“, wenn sein Stand nicht zur Bank passt. „Alle im Budget“
+/// trägt nie einen.
 let sidebarAccountHint (deviating: Set<Guid>) (hints: Map<Guid, string>) (filter: AccountFilter) : string option =
     match filter with
     | OneAccount id ->
@@ -177,8 +178,8 @@ let selectedIsSecurities (model: Model) : bool =
     | Some AllAccounts
     | None -> false
 
-/// Die Konten, die „weicht ab“ tragen, aus den geladenen Konten und dem Bankvergleich des Modells: Seitenleiste und
-/// Übersicht im Panel lesen dieselbe Menge, ein Wertpapierkonto ist nie darin (`deviatingAccountIds`).
+/// Die Konten, die „weicht ab“ tragen, aus den geladenen Konten und dem Bankvergleich des Modells, für die
+/// Übersicht im Panel. Ein Wertpapierkonto ist nie darin (`deviatingAccountIds`).
 let deviatingIds (model: Model) : Set<Guid> =
     deviatingAccountIds (securitiesAccountIds model.Accounts) model.BankComparison
 

@@ -1233,18 +1233,19 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
                         SheetLine = Some { Tone = Components.Budget.Types.LineError; Text = text; Undo = None } } },
             Cmd.map OverviewMsg cmd
         | _ ->
-            // Die Hinweise der Depots brauchen die Wertpapierkonten (ledger-t0na2). Kennt das Kassenbuch die Konten schon,
-            // lädt `LoadBankComparison` die Depot-Ansichten mit; sonst nennt sie hier die Übersicht.
+            // Die Hinweise der Depots brauchen die Wertpapierkonten (ledger-t0na2). `LoadBankComparison` lädt die
+            // Depot-Ansichten der Konten, die das Kassenbuch kennt; nennt die Übersicht andere (Kassenbuch nie offen, Depot
+            // neu gewählt), laden sie hier. Auf jeder Seite, die Seitenleiste zeigt sie überall; das Kassenbuch lädt selbst.
             let ledger, depotCmd =
                 match overviewMsg with
                 | Components.Overview.Types.AccountsLoaded (request, Ok accounts) when
                     request = model.Overview.AccountsRequest
-                    && model.CurrentPage = Overview
-                    && not (RemoteData.isSuccess model.Ledger.Accounts)
+                    && not (isLedgerPage model.CurrentPage)
+                    && model.Ledger.BankComparison <> NotAsked
                     ->
-                    Components.Ledger.State.startDepotViews
-                        (Components.Ledger.State.securitiesAccountIds (Success accounts))
-                        model.Ledger
+                    let securities = Components.Ledger.State.securitiesAccountIds (Success accounts)
+                    if securities = Components.Ledger.State.securitiesAccountIds model.Ledger.Accounts then model.Ledger, Cmd.none
+                    else Components.Ledger.State.startDepotViews securities model.Ledger
                 | _ -> model.Ledger, Cmd.none
             { model with Overview = overview'; Ledger = ledger },
             Cmd.batch [ Cmd.map OverviewMsg cmd; Cmd.map LedgerMsg depotCmd ]

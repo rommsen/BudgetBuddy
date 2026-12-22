@@ -1880,8 +1880,8 @@ type Model = {
     BalancesGeneration: int
 
     /// Der Bankvergleich je Konto mit Bankstand (`getBankComparison`, ledger-j7ke3): lädt per `LoadBankComparison`, das
-    /// jedes `LoadBalances` mitschickt und der Root nach jedem beendeten Abruf auch außerhalb des Kassenbuchs (die
-    /// Seitenleiste zeigt „weicht ab“ auf jeder Seite). Ein geladener Stand bleibt beim Nachladen stehen; ein Fehler
+    /// jedes `LoadBalances` mitschickt und der Root mit der Übersicht und nach jedem beendeten Abruf auch außerhalb des
+    /// Kassenbuchs (die Seitenleiste zeigt „weicht ab“ auf jeder Seite). Ein geladener Stand bleibt beim Nachladen stehen; ein Fehler
     /// macht die Anzeige still leer (`Failure`), das Kassenbuch arbeitet weiter.
     BankComparison: RemoteData<BankComparisonView list>
 
@@ -2300,8 +2300,9 @@ type Model = {
     RestoringDuplicates: Set<Guid>
 
     /// Die Depot-Ansicht je Wertpapierkonto (`getDepotAccountView`, ledger-qj7tk): Tab „Positionen“, Bewertungslücke im
-    /// Kopf, Übersicht im Panel und die Hinweise „neues Papier“ und „nicht zugeordnet“ in der Seitenleiste. Lädt mit dem
-    /// Bankvergleich und nach jedem Laden der Konten, für jedes Wertpapierkonto; ein Fehler bleibt still am Konto stehen.
+    /// Kopf, Übersicht im Panel und die Hinweise „neues Papier“ und „nicht zugeordnet“ in Seitenleiste, Kontowahl und
+    /// Übersicht. Lädt mit dem Bankvergleich und nach jedem Laden der Konten, für jedes Wertpapierkonto; ein Fehler bleibt
+    /// still am Konto stehen.
     DepotViews: Map<Guid, RemoteData<DepotAccountView>>
 
     /// Zählt die Starts von `LoadDepotViews`; eine Antwort auf einen älteren Start fällt weg.

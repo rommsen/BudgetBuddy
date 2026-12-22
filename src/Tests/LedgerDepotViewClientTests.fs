@@ -696,13 +696,17 @@ let private balancesOf (amounts: (Guid * decimal) list) =
 let private loadedAccounts = Success { Accounts = accounts; DefaultAccountId = Some giro }
 
 /// Die App startet auf der Übersicht, das Kassenbuch war nie offen: ihre Ladekommandos laufen durch das echte
-/// Root-`update`, danach kommen die Konten der Übersicht.
-let private overviewStarted () : State.Model =
-    let entered =
-        dispatched (State.pageLoadCmd Types.Page.Overview)
-        |> List.fold (fun model msg -> State.update msg model |> fst) (RootModelFixture.rootModel Types.Page.Overview)
-    let answer = Components.Overview.Types.AccountsLoaded (entered.Overview.AccountsRequest, Ok { Accounts = accounts; DefaultAccountId = Some giro })
-    State.update (State.OverviewMsg answer) entered |> fst
+/// Root-`update`.
+let private overviewEntered () : State.Model =
+    dispatched (State.pageLoadCmd Types.Page.Overview)
+    |> List.fold (fun model msg -> State.update msg model |> fst) (RootModelFixture.rootModel Types.Page.Overview)
+
+/// Die Antwort mit den Konten der Übersicht auf die laufende Anfrage.
+let private overviewAccountsAnswer (model: State.Model) =
+    let answer = Components.Overview.Types.AccountsLoaded (model.Overview.AccountsRequest, Ok { Accounts = accounts; DefaultAccountId = Some giro })
+    State.update (State.OverviewMsg answer) model
+
+let private overviewStarted () : State.Model = overviewEntered () |> overviewAccountsAnswer |> fst
 
 let private ledgerAnswer (msg: Msg) (model: State.Model) : State.Model = State.update (State.LedgerMsg msg) model |> fst
 
@@ -778,11 +782,37 @@ let overviewAccountsTests =
         }
 
         test "Hat das Kassenbuch die Konten schon, lädt die Antwort der Übersicht die Depot-Ansichten nicht ein zweites Mal" {
-            let root = RootModelFixture.rootModel Types.Page.Overview
-            let known = { root with Ledger = { root.Ledger with Accounts = loadedAccounts } }
-            let answer = Components.Overview.Types.AccountsLoaded (known.Overview.AccountsRequest, Ok { Accounts = accounts; DefaultAccountId = Some giro })
-            let after = State.update (State.OverviewMsg answer) known |> fst
+            let entered = overviewEntered ()
+            let known = { entered with Ledger = { entered.Ledger with Accounts = loadedAccounts } }
+            let after, cmd = overviewAccountsAnswer known
             Expect.equal after.Ledger.DepotViewsGeneration known.Ledger.DepotViewsGeneration "sie laden mit dem Bankvergleich"
+            Expect.isEmpty cmd "kein Abruf"
+        }
+
+        test "Die Antwort der Übersicht schickt den Abruf der Depot-Ansichten ab, eine überholte nicht" {
+            let entered = overviewEntered ()
+            Expect.isNonEmpty (overviewAccountsAnswer entered |> snd) "Abruf"
+            let stale = Components.Overview.Types.AccountsLoaded (entered.Overview.AccountsRequest - 1, Ok { Accounts = accounts; DefaultAccountId = Some giro })
+            let after, cmd = State.update (State.OverviewMsg stale) entered
+            Expect.equal after.Ledger.DepotViews entered.Ledger.DepotViews "überholt: nichts lädt"
+            Expect.isEmpty cmd "überholt: kein Abruf"
+        }
+
+        // Review zu ledger-t0na2: nach dem Wechsel ins Budget (auch nach „Abrufen“ dort) blieben „neues Papier“ und „nicht
+        // zugeordnet“ in der Seitenleiste alt oder fehlten.
+        test "Kommen die Konten der Übersicht erst im Budget an, laden die Depot-Ansichten trotzdem" {
+            let inBudget = { overviewEntered () with CurrentPage = Types.Page.Budget }
+            let after, cmd = overviewAccountsAnswer inBudget
+            Expect.equal after.Ledger.DepotViews (Map.ofList [ catchAll, Loading; moneyMarket, Loading ]) "Depot-Ansichten"
+            Expect.isNonEmpty cmd "Abruf"
+        }
+
+        // Review zu ledger-t0na2: ein in den Einstellungen gewähltes Depot kennt das Kassenbuch erst, wenn es wieder offen war.
+        test "Kennt das Kassenbuch ein neues Depot noch nicht, lädt die Antwort der Übersicht dessen Ansicht" {
+            let entered = overviewEntered ()
+            let old = Success { Accounts = accounts |> List.filter (fun a -> a.Id <> catchAll); DefaultAccountId = Some giro }
+            let after, _ = overviewAccountsAnswer { entered with Ledger = { entered.Ledger with Accounts = old } }
+            Expect.equal (after.Ledger.DepotViews.TryFind catchAll) (Some Loading) "das neue Depot"
         }
 
         // Seitenleiste und Übersicht fragen mit den Konten der Übersicht, die Kontowahl mit denen des Kassenbuchs.
