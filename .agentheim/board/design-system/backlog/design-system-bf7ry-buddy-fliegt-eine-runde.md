@@ -38,44 +38,54 @@ Kontur ist eine etwas größere Hülle. Dazu `buddy-flamme.webp`. Beide Bilder z
 Skizze erzeugt `buddy-teile.webp` und `TEILE` neu. Neu gestaltet sind die Rückseiten von Kopf (Lüftungsschlitze) und
 Rumpf (Klappe mit Leuchte), in keinem Entwurf gab es sie.
 
+**Version des Servers:** `scripts/deploy-build.sh` gibt dem Bau von `budgetbuddy:latest` den Zeitpunkt (UTC) als Build-Argument
+mit, das Dockerfile legt ihn als `BB_VERSION` in der letzten Stufe ab. Jeder Deploy hat damit eine neue Version, ein
+Neustart des Containers behält sie. Der Server gibt sie über einen eigenen Lesezugriff heraus, ohne Secrets. Lokal fehlt
+sie, dann gibt es keinen Flug nach einem Deploy.
+
+**Freigegeben (Roman, 2026-12-22):** Skizze samt 3D-Form und neuer Rückseite, „Runde“ beim Halten, „Nah vorbei“ nach jedem
+Deploy, Tempo „Normal“, Ausnahme von den Markenregeln. Looping, „Auf der Stelle“, die anderen Tempi, der Messwert und
+das Feld unten rechts bleiben nur in der Skizze.
+
 ## Acceptance criteria
-- [ ] Ruht der Mauszeiger 1 Sekunde auf der Kachel, startet der Flug. Geht er vorher weg oder klickt Roman, passiert
-      kein Flug, der Klick führt wie heute zur Übersicht.
-- [ ] Beim Halten fliegt er die „Runde“, nach einem Deploy „Nah vorbei“, beide im Tempo „Normal“ (Roman, 2026-12-22).
-- [ ] Nach jedem Deploy, auch einem reinen Server-Deploy, fliegt Buddy beim ersten Laden genau einmal, beim nächsten
-      Laden desselben Stands nicht. Der Server nennt dafür seine Version, der Client merkt sich die zuletzt gesehene.
-      Ohne gemerkte Version (erster Besuch) fliegt er nicht. Ein Neustart ohne Deploy löst keinen Flug aus.
-- [ ] Während des Flugs bleibt BB bedienbar: Die Bühne nimmt keine Klicks an, ein zweiter Auslöser startet nichts.
+- [ ] Ruht der Mauszeiger 1 Sekunde auf der Kachel, startet die „Runde“ im Tempo „Normal“, vorher zittert der Kopf wie in
+      der Skizze. Geht der Zeiger vorher weg oder klickt Roman, gibt es keinen Flug, der Klick führt wie heute zur
+      Übersicht. Für einen zweiten Flug muss der Zeiger die Kachel verlassen und neu ruhen.
+- [ ] Nach jedem Deploy, auch einem reinen Server-Deploy, fliegt Buddy beim Laden genau einmal „Nah vorbei“: Die Version
+      des Servers weicht von der zuletzt gemerkten ab (`localStorage`). Ohne gemerkte Version (erster Besuch), ohne
+      Version vom Server oder bei einem Fehler beim Lesen gibt es keinen Flug und keine Meldung.
+- [ ] Gemerkt wird die Version nach der Landung (beim ersten Besuch sofort). Lädt die PWA nach dem Deploy noch einmal neu
+      (ADR 0057), fliegt Buddy nach dem Neuladen, nicht davor: Solange ein neuer Service Worker wartet, startet nichts.
+- [ ] Der Zeitstempel kommt beim Bauen ins Image: `scripts/deploy-build.sh` übergibt ihn, ein Neustart ohne Deploy ändert
+      ihn nicht.
+- [ ] Während des Flugs bleibt BB bedienbar: Die Bühne nimmt keine Klicks an und ist für Screenreader verborgen, ein
+      zweiter Auslöser startet nichts.
 - [ ] Mit `prefers-reduced-motion: reduce`, unter 1024 px und ohne WebGL 2 gibt es keinen Flug und keinen Fehler.
 - [ ] Nach der Landung ist die Bühne unsichtbar, der Kopf steht wieder in der Kachel, es läuft kein `requestAnimationFrame`.
-- [ ] Die Flugbilder lädt der Client erst für den Flug, nicht beim Start der App.
-- [ ] Der Flug ruckelt nicht (Roman, 2026-12-22, Firefox bei 120 Hz): Bilder und Zeichner sind beim Abflug fertig geladen
-      (beim Halten vorab), gezeichnet wird nur der Ausschnitt um Buddy in eine feste Fläche von 1600 × 1280 px, die
-      Bahn ist ein Spline mit stetiger Beschleunigung. Im Flug wird kein Bild zur Grafikkarte hochgeladen (Augen und Mund
-      setzt der Shader), Funken laufen in WebGL, die Uhr ist geglättet und startet erst nach vier ruhigen Bildern. In
-      Firefox und Chrome gegen eine leere Seite unter gleicher Last gemessen, Werte im OUTCOME. [human-eye]
-- [ ] `npm run skizze:vergleich -- design-system-bf7ry` endet mit Exit 0, Abweichungen nur die genannten: Der Regler der
-      Skizze (`skizze-*`) und die Seite dahinter gehören nicht zu BB.
+- [ ] Zeichner und Bilder (`buddy-teile.webp`, `buddy-flamme.webp`, `TEILE`) lädt der Client erst beim Halten oder vor dem Flug
+      nach einem Deploy, als eigenes JS-Modul außerhalb des App-Bündels. Die Bilder stehen nicht im Precache.
+- [ ] Der Knopf der Marke hat keinen `title` mehr (der Tooltip läge beim Halten über dem Kopf), `aria-label` bleibt.
+- [ ] `standards/frontend/brand/README.md` und der Kommentar an `Navigation.brandMark` nennen die Ausnahme für den Flug
+      (ganze Figur, freigestellt, 3D-Form, neue Rückseiten, Schattierung). Styleguide §6 hat einen Eintrag für diese
+      eine Ausnahme von „subtil, schnell“ mit Auslösern, Wann und Wann nicht, das Inventar nennt `Navigation.buddyFlight`.
+- [ ] `teile.mjs` liegt unter `scripts/` neben `brand-icons.mjs` und schreibt Bild und `TEILE` für die App, die Marken-README
+      nennt den Aufruf.
+- [ ] Der Flug ruckelt nicht: Aufbau wie in der Skizze (Ausschnitt in fester Fläche von 1600 × 1280 px, kein Hochladen von
+      Bildern im Flug, Funken in WebGL, geglättete Uhr mit Start nach vier ruhigen Bildern, Spline mit stetiger
+      Beschleunigung). In Firefox und Chrome gegen eine leere Seite unter gleicher Last gemessen, Werte im OUTCOME.
+- [ ] `npm run skizze:vergleich -- design-system-bf7ry`: für `buddy-*` keine Unterschiede. Abweichungen nur `skizze-*` (Regler)
+      und die Seite Reports dahinter, beide gehören nicht zu dieser Task.
 - [ ] Auf dem Rückflug zeigt Buddy den Rücken, bei der Landung schaut er wieder nach vorn. Die Münze berührt beim Wurf
       den Kopf nicht. [human-eye]
-- [ ] Winken, Zwinkern, Münzwurf und Jubeln laufen auf den freigegebenen Routen wie in der Skizze, ohne sichtbare Naht
-      an Hals, Schultern, Ellbogen und Daumen. [human-eye]
-- [ ] Der Flug wirkt weich und sieht aus wie in der freigegebenen Skizze. [human-eye]
+- [ ] Flug, Winken, Zwinkern und Münzwurf wirken weich und sehen aus wie in der Skizze, ohne sichtbare Naht oder
+      dunkle Striche. [human-eye]
 
 ## Notes
-**Entschieden (Roman, 2026-12-22):** Routen und Tempo wie oben, Flug nach jedem Deploy, Ausnahme von den Markenregeln mit
-3D-Form und neuer Rückseite. Looping und „Auf der Stelle“ bleiben nur in der Skizze.
-**Offen:** Bestätigung, dass der Flug jetzt weich genug ist.
-
-Zu klären beim Verfeinern:
-- Woher der Server seine Version kennt (Commit beim Bauen des Images), im bestehenden Deploy-Weg.
-- Markenregeln (`standards/frontend/brand/README.md`): „In der App erscheint nur der Kopf“ und das Verbot im Kommentar
-  von `brandMark`, das Bild freizustellen, bekommen die Ausnahme für den Flug (freigegeben). „Nie nachgezeichnet“ ist durch
-  3D-Form, Rückseiten und Schattierung beim Drehen berührt.
-- Styleguide §6 („Bewegung ist subtil, schnell“) braucht einen Eintrag für diese eine Ausnahme.
-- Der Tooltip „Zur Übersicht“ (`title` am Knopf der Marke) erschiene beim Halten über dem Kopf. In der Skizze fehlt er,
-  `aria-label` bleibt.
-- `teile.mjs` gehört beim Bauen nach `scripts/` neben `brand-icons.mjs`. Die Flamme ist einmalig freigestellt (Transparenz
-  aus dem Abstand zum Grund) und kommt als fertige Datei dazu.
-- Der Zeichner wird ein eigenes JS-Modul, das F# nur startet. Er lädt erst beim ersten Flug.
-- Precache des Service Workers: Die Flugbilder nicht aufnehmen oder bewusst entscheiden.
+- Skizze zum Ansehen: https://claude.ai/artifact/B3aJ1PpSwdFowJRqdotNpP. Aus dem Repo per `file://` geöffnet sperrt der
+  Browser die Bilder für WebGL, dafür `npm run skizze:artifact -- design-system-bf7ry flug`.
+- Der Zeichner aus `flug.html` wird das JS-Modul, F# startet ihn nur (Route, Kachel). Ob geflogen wird, entscheidet eine
+  reine Funktion wie `Pwa.decide`, ohne Browser testbar.
+- `globPatterns` in `vite.config.js` enthält kein `webp`, die Bilder kommen also ohne Änderung nicht in den Precache.
+- Neuer Lesezugriff: Laufzeitfallen zu Remoting-Fixtures und Giraffe `choose` in `CLAUDE.md` beachten.
+- Die Flamme ist einmalig freigestellt (Transparenz aus dem Abstand zum Grund) und kommt als fertige Datei dazu.
+- In Firefox kostet jedes Hochladen eines Canvas zur Grafikkarte bis 50 ms, deshalb setzt der Shader Augen und Mund.
