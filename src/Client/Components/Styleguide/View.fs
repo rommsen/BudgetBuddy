@@ -1877,6 +1877,7 @@ let private FormDemo () =
 [<ReactComponent>]
 let private ModalDemo () =
     let isOpen, setOpen = React.useState false
+    let isAsking, setAsking = React.useState false
 
     section "16. Modal (Desktop-Dialog)" [
         note "Zentrierte Dialoge auf Desktop. Mobile Auswahl-Flows → BottomSheet (keyboard-fest). styleguide.md §5/§7.1."
@@ -1897,6 +1898,17 @@ let private ModalDemo () =
                 Button.primary "OK" (fun () -> setOpen false)
             ]
         ]
+        note "confirmDangerWith: wie confirmDanger, der linke Knopf mit eigenem Text und dem Fokus beim Öffnen. Ein Klick neben den Dialog wirkt wie er."
+        Button.secondary "Rückfrage öffnen" (fun () -> setAsking true)
+        Modal.confirmDangerWith
+            { IsOpen = isAsking
+              Title = "Angefangene Buchung verwerfen?"
+              Message = "Deine Eingaben in „Neue Buchung“ gehen verloren."
+              CancelText = "Weiter eingeben"
+              ConfirmText = "Verwerfen"
+              OnConfirm = fun () -> setAsking false
+              OnCancel = fun () -> setAsking false
+              TestId = None }
     ]
 
 /// Toast-Demo per useState: der eine Toast am PC (`Toast.single`, ab 1024 px). Ein neuer Toast ersetzt den alten,

@@ -1004,3 +1004,147 @@ let transferTargetSourceTests =
             let _, sentEmpty, _ = run OpenCapture { baseModel None with TransferTargets = NotAsked }
             Expect.contains sentEmpty RunLoadTransferTargets "nicht geladen: einmal laden"
     ]
+
+// ============================================
+// Angefangene Eingabe und Detail (ledger-p2pgd)
+// ============================================
+
+let private rowOf (n: int) : LedgerEntryView = LedgerSelectionTests.entryOf n -5m false false
+
+/// Das Kassenbuch am PC mit drei Zeilen und dem Formular nach „+ Buchung“ samt Vorbelegung.
+let private openedBesideList () : Model =
+    let form = opened (Some AllAccounts)
+    { form with Entries = Success [ rowOf 1; rowOf 2; rowOf 3 ]; TotalCount = 3; DetailForm = DetailPanel }
+
+/// Jede Eingabe, die als angefangen zählt.
+let private startedForms : (string * Msg) list =
+    [ "Betrag", SetCaptureAmount "12,50"
+      "Payee", SetCapturePayee "Bäckerei Beispiel"
+      "Memo", SetCaptureMemo "Brötchen"
+      "Ziel", ChooseCaptureTarget (Some (BookOnCategory food)) ]
+
+let private startedWithAmount () : Model = openedBesideList () |> step (SetCaptureAmount "12,50")
+
+/// Jeder Weg zu Buchung 2, mit den Schritten davor.
+let private waysToDetail : (string * (Model -> Model * Msg)) list =
+    [ "Klick auf die Zeile", fun m -> m, EntryRowClicked (rowOf 2, { CtrlOrMeta = false; Shift = false })
+      "Enter", fun m -> { m with FocusedRow = Some (rowOf 2).Id }, OpenFocusedDetail
+      "Route", fun m -> { m with PendingRouteEntry = Some (rowOf 2).Id }, RouteEntryLoaded ((rowOf 2).Id, Ok (Some (rowOf 2))) ]
+
+let private detailId (model: Model) = model.DetailFor |> Option.map (fun d -> d.Id)
+
+[<Tests>]
+let startedInputTests =
+    testList "Neue Buchung: angefangene Eingabe und Detail (ledger-p2pgd)" [
+        // Bug G1 (Bestandsreview 2026-12-10): jedes geöffnete Detail schloss das Formular, die Eingabe war weg.
+        testCase "mit angefangenem Formular fragt jeder Weg ins Detail nach, das Formular bleibt" <| fun () ->
+            for input, typed in startedForms do
+                for way, toDetail in waysToDetail do
+                    let before, msg = openedBesideList () |> step typed |> toDetail
+                    let asked, sent, _ = run msg before
+                    Expect.equal asked.Capture before.Capture $"{input}, {way}: Formular unverändert"
+                    Expect.isNone asked.DetailFor $"{input}, {way}: kein Detail"
+                    Expect.isSome asked.CaptureQuestion $"{input}, {way}: die Frage steht"
+                    Expect.isFalse (sent |> List.exists (function LoadHistory _ -> true | _ -> false)) $"{input}, {way}: keine Historie"
+
+        testCase "„Verwerfen“ schließt das Formular und öffnet die gewünschte Buchung samt Historie" <| fun () ->
+            for way, toDetail in waysToDetail do
+                let before, msg = startedWithAmount () |> toDetail
+                let discarded, sent, _ = before |> step msg |> run DiscardCaptureInput
+                Expect.isNone discarded.Capture $"{way}: Formular zu"
+                Expect.isNone discarded.CaptureQuestion $"{way}: Frage zu"
+                Expect.equal (detailId discarded) (Some (rowOf 2).Id) $"{way}: Buchung 2"
+                Expect.contains sent (LoadHistory (rowOf 2).Id) $"{way}: Historie"
+                Expect.isNone discarded.PendingRouteEntry $"{way}: keine offene Route"
+
+        testCase "„Weiter eingeben“ und Esc schließen nur die Frage, der Fokus geht ins Formular" <| fun () ->
+            for way, toDetail in waysToDetail do
+                for keep in [ KeepCaptureInput; EscapePressed; EscapePressedInField ] do
+                    let before, msg = startedWithAmount () |> toDetail
+                    let kept, sent, _ = before |> step msg |> run keep
+                    Expect.equal kept.Capture before.Capture $"{way}, {keep}: Formular unverändert"
+                    Expect.isNone kept.CaptureQuestion $"{way}, {keep}: Frage zu"
+                    Expect.isNone kept.DetailFor $"{way}, {keep}: kein Detail"
+                    Expect.isNone kept.PendingRouteEntry $"{way}, {keep}: der Sprung ist erledigt"
+                    Expect.equal sent [ FocusCaptureAmount ] $"{way}, {keep}: Fokus"
+
+        testCase "ohne Eingabe öffnet jeder Weg das Detail sofort und schließt das Formular" <| fun () ->
+            for way, toDetail in waysToDetail do
+                let before, msg = openedBesideList () |> toDetail
+                let shown = step msg before
+                Expect.isNone shown.Capture $"{way}: Formular zu"
+                Expect.isNone shown.CaptureQuestion $"{way}: keine Frage"
+                Expect.equal (detailId shown) (Some (rowOf 2).Id) $"{way}: Detail offen"
+
+        testCase "während „Buchung anlegen“ läuft, öffnet das Detail ohne Frage und das Formular bleibt" <| fun () ->
+            for way, toDetail in waysToDetail do
+                let saving = startedWithAmount () |> step SubmitCapture
+                Expect.isTrue (captureOf saving).Saving "läuft"
+                let before, msg = toDetail saving
+                let shown = step msg before
+                Expect.equal shown.Capture before.Capture $"{way}: Formular bleibt"
+                Expect.isNone shown.CaptureQuestion $"{way}: keine Frage"
+                Expect.equal (detailId shown) (Some (rowOf 2).Id) $"{way}: Detail offen"
+
+        testCase "solange die Frage offen ist, wirken die Tasten der Liste nicht" <| fun () ->
+            let asked = startedWithAmount () |> step (OpenDetail (rowOf 2))
+            for key in [ MoveFocus 1; ExtendSelection 1; ToggleFocusedSelected; OpenFocusedDetail; ReviewKeyPressed Reviewed; LenaKeyPressed ] do
+                let after, sent, _ = run key { asked with FocusedRow = Some (rowOf 1).Id }
+                Expect.equal after.FocusedRow (Some (rowOf 1).Id) $"{key}: Markierung bleibt"
+                Expect.equal after.Selection NoSelection $"{key}: keine Auswahl"
+                Expect.equal after.CaptureQuestion asked.CaptureQuestion $"{key}: Frage bleibt"
+                Expect.isEmpty sent $"{key}: nichts gestartet"
+
+        // Vor dem Fix lud das Ankreuzen das Detail hinter das Formular, der nächste neue Stand der Buchung schloss es.
+        testCase "Einzelauswahl mit angefangenem Formular fragt nicht, das Formular bleibt" <| fun () ->
+            for way, msg in [ "Kästchen", ClickRowCheckbox ((rowOf 2).Id, false); "Leertaste", ToggleFocusedSelected ] do
+                let before = { startedWithAmount () with FocusedRow = Some (rowOf 2).Id }
+                let picked = step msg before
+                Expect.equal picked.Selection (Picked (Set.singleton (rowOf 2).Id)) $"{way}: gewählt"
+                Expect.equal picked.Capture before.Capture $"{way}: Formular unverändert"
+                Expect.isNone picked.CaptureQuestion $"{way}: keine Frage"
+                Expect.isNone picked.DetailFor $"{way}: kein Detail hinter dem Formular"
+
+        testCase "nach dem Schließen des Formulars zeigt das Panel bei genau einer gewählten Buchung ihr Detail" <| fun () ->
+            let picked = startedWithAmount () |> step (ClickRowCheckbox ((rowOf 2).Id, false))
+            let closed, sent, _ = run CloseCapture picked
+            Expect.equal (detailId closed) (Some (rowOf 2).Id) "Detail der gewählten Buchung"
+            Expect.contains sent (LoadHistory (rowOf 2).Id) "Historie"
+            let two = picked |> step (ClickRowCheckbox ((rowOf 3).Id, false)) |> step CloseCapture
+            Expect.isNone two.DetailFor "bei zwei gewählten die Zusammenfassung"
+            Expect.isNone (startedWithAmount () |> step CloseCapture).DetailFor "ohne Auswahl kein Detail"
+
+        testCase "Einzelauswahl ohne Eingabe schließt das Formular und zeigt das Detail" <| fun () ->
+            let picked = openedBesideList () |> step (ClickRowCheckbox ((rowOf 2).Id, false))
+            Expect.isNone picked.Capture "Formular zu"
+            Expect.equal (detailId picked) (Some (rowOf 2).Id) "Detail"
+
+        testCase "nach einem gescheiterten Anlegen wechselt ein Pfeil das Detail hinter dem Formular nicht, ein Klick fragt" <| fun () ->
+            let failed =
+                startedWithAmount ()
+                |> step SubmitCapture
+                |> step (OpenDetail (rowOf 2))
+                |> step (CaptureSubmitted (Error "Server nicht erreichbar"))
+            let moved = step (MoveFocus 1) failed
+            Expect.equal moved.Capture failed.Capture "Pfeil: Formular bleibt"
+            let clicked = step (EntryRowClicked (rowOf 2, { CtrlOrMeta = false; Shift = false })) failed
+            Expect.isSome clicked.CaptureQuestion "Klick auf dieselbe Buchung fragt"
+            Expect.equal clicked.Capture failed.Capture "Klick: Formular bleibt"
+
+        testCase "verlässt man das Kassenbuch bei offener Frage, ist sie bei der Rückkehr zu, das Formular steht noch" <| fun () ->
+            for way, toDetail in waysToDetail do
+                let before, msg = startedWithAmount () |> toDetail
+                let left = before |> step msg |> step LedgerLeft |> step (LeaveRouteEntry OtherPage)
+                Expect.isNone left.CaptureQuestion $"{way}: Frage zu"
+                Expect.equal left.Capture before.Capture $"{way}: Formular bleibt"
+
+        testCase "ein neues „+ Buchung“ überholt den Sprung zur gerade angelegten Buchung" <| fun () ->
+            let jumping =
+                startedWithAmount () |> step SubmitCapture |> step (CaptureSubmitted (Ok (created None)))
+                |> fun m -> { m with PendingRouteEntry = Some (rowOf 2).Id }
+            let typing = jumping |> step OpenCapture |> step (CaptureDefaultsLoaded (Ok defaults)) |> step (SetCaptureAmount "3")
+            let after = typing |> step (RouteEntryLoaded ((rowOf 2).Id, Ok (Some (rowOf 2))))
+            Expect.isNone after.CaptureQuestion "keine Frage mitten in der Eingabe"
+            Expect.equal after.Capture typing.Capture "Formular unverändert"
+            Expect.isNone after.DetailFor "kein Detail"
+    ]

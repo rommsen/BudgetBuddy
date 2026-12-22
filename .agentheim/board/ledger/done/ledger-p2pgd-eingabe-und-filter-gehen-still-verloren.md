@@ -1,7 +1,7 @@
 ---
 id: ledger-p2pgd
 title: "Angefangene „Neue Buchung“ und Filter gehen beim Wechsel der Sicht still verloren"
-status: doing
+status: done
 type: bug
 context: ledger
 created: 2026-12-10
@@ -92,3 +92,45 @@ künftig auf `clearAllFilters` auf und setzen danach nur ihre eigenen Filter.
 - Keine Skizze: der Dialog ist ein vorhandener Baustein, die Seite ändert sich sonst nicht.
 - Heimat der Tests: `src/Tests/LedgerCaptureClientTests.fs`, `LedgerReviewClientTests.fs`,
   `LedgerBackgroundRefreshTests.fs`.
+
+## Outcome
+
+**Neue Buchung.** Ist etwas angefangen, öffnet kein Detail mehr sofort. Klick auf eine Zeile, Enter und der Sprung über `#/ledger/entry/<id>` stellen die Frage „Angefangene Buchung verwerfen?“.
+
+- Das gewünschte Detail wartet in `Model.CaptureQuestion` (`DetailFromList`, `DetailFromRoute`), Nachrichten `KeepCaptureInput`, `DiscardCaptureInput`, `FocusCaptureAmount` (`src/Client/Components/Ledger/Types.fs`, `State.fs`).
+- Beim Sprung hält `PendingRouteEntry` die Route, bis die Frage beantwortet ist. „Weiter eingeben“ und Esc führen in die Liste (`#/ledger`), auch wenn das Budget auf die Rückkehr wartet (`src/Client/State.fs`).
+- Der Fokus geht nach „Weiter eingeben“ in den Betrag, nicht in das zuletzt benutzte Feld.
+- Ankreuzen fragt nicht, das Formular bleibt. Schließt es und ist genau eine Buchung gewählt, zeigt das Panel ihr Detail.
+- `ReviewOpened` lässt „Neue Buchung“ im Modell, der Nachlauf schließt sie bei den Karten nicht. Nach dem Durchgehen führt „Zur Übersicht“ auf die Übersicht, dort steht das Formular wie bei jedem Seitenwechsel als Dialog oder Sheet.
+
+**Filter.** `presetWith` baut auf `clearAllFilters` auf, „Zu tun“ und die Sprünge aus Report, Budget und Steckbrief setzen Sortierung und „Gelöschte zeigen“ zurück.
+
+**Dialog.** Neu ist `Modal.confirmDangerWith` (`src/Client/DesignSystem/Modal.fs`, Styleguide §5 und Galerie Abschnitt 16): eigener Text und Fokus für den linken Knopf, Aussehen wie `confirmDanger`. Dazu zwei Schalter an `ModalProps`, beide sonst aus:
+
+- `AboveSheet`: ein `Modal` liegt sonst mit `z-50` unter dem Sheet (`z-index` 60), die Frage wäre am Handy verdeckt.
+- `CloseOnClickBeside`: `CloseOnBackdropClick` wirkt heute bei keinem `Modal`, weil der zentrierende Behälter über der Abdunklung liegt. Im Browser-Test war der Klick daneben zuerst wirkungslos. Bewusst nur für diese Frage gelöst: allgemein würde ein Klick neben „Neue Buchung“ auf der Übersicht den Entwurf verwerfen.
+
+**Über den Wortlaut der Task hinaus**, beides mit Test:
+
+- „+ Buchung“ überholt den Sprung zur gerade angelegten Buchung, sonst käme die Frage mitten im Tippen.
+- Ankreuzen ohne Eingabe schließt das Formular jetzt und zeigt das Detail. Vorher blieb das leere Formular vor dem Detail stehen.
+
+**Tests.** 16 Tests unter .NET, einer im Browser.
+
+- Vor dem Fix rot gesehen, mit der alten `State.fs` samt leeren Nachrichten (14 rot): in `LedgerCaptureClientTests` „mit angefangenem Formular fragt jeder Weg …“ (Betrag, Payee, Memo, Ziel je mit Klick, Enter, Route), „„Verwerfen“ …“, „„Weiter eingeben“ und Esc …“, „solange die Frage offen ist, wirken die Tasten …“, „Einzelauswahl mit angefangenem Formular …“, „Einzelauswahl ohne Eingabe …“, „nach dem Schließen des Formulars …“, „nach einem gescheiterten Anlegen …“, „verlässt man das Kassenbuch …“, „ein neues „+ Buchung“ überholt …“; in `LedgerReviewClientTests` „… übersteht das Durchgehen über mehrere Karten“; in `LedgerPageTests` die beiden Filter-Sprünge und die Route.
+- Intakt-Fälle, vorher und nachher grün: „ohne Eingabe öffnet jeder Weg …“ und „während „Buchung anlegen“ läuft …“.
+- Browser `[fokus]` in `scripts/ledger-capture.test.mjs`: Knopf, Esc und Klick daneben. Er wurde erst nach dem Fix geschrieben und nicht gegen den alten Stand gefahren.
+- Zusätzlich von Hand mit gemockter API bei 1440 und 412 px: Sprung über die Route, „Weiter eingeben“ bzw. Klick daneben, danach „Verwerfen“. Bilder: `/private/tmp/claude-501/s/095939580046/scratchpad/p2pgd/pc-frage.png`, `/private/tmp/claude-501/s/095939580046/scratchpad/p2pgd/handy-frage.png`.
+
+**Gate:** `VERIFY: PASS`, Protokoll `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/ledger-p2pgd.gate.log`. Danach keine Datei geändert. Die Sweeps sind nicht gelaufen.
+
+**README-Delta:** `check:readme-delta` Exit 0, keine Handänderungen. Ganz nachgelesen: *BuchungÜbernehmen* passt, *BuchungErfassen* passt. Der Satz zu „Im Kassenbuch zeigen“ in der budgeting-README passt weiter.
+
+Kann-Sammlung design-system: `Modal.CloseOnBackdropClick` wirkt nicht (siehe oben); entfernen oder je Dialog entscheiden, die Galerie verspricht „Schließen über Button oder Backdrop“.
+
+**Nachbesserung nach Verifier-FAIL (Conductor):** zwei weitere README-Einträge, **Fokuszeile (keyboardCursor)** (Enter fragt, das angefangene Formular bleibt im Panel) und **Sortierung im Client (Kassenbuch)** (auch die Sprünge setzen sie zurück), dazu der Kommentar an `Model.Sort` in `Types.fs`. `check:readme-delta` Exit 0. Das Gate oben lief vor der Kommentaränderung, das volle Gate folgt auf dem Endstand nach dem Review.
+
+## Verifier note (iteration 1)
+**REASONS:** README-Abgleich. (1) **Sortierung im Client (Kassenbuch)** nannte „Filter löschen“ als einzige Ausnahme, `presetWith` setzt die Sortierung jetzt auch bei den Sprüngen zurück; ebenso der Kommentar an `Model.Sort`. (2) **Fokuszeile (keyboardCursor)** sagte ohne Bedingung, dass Enter das Detail öffnet und das Panel bei genau einer gewählten Buchung ihr Detail zeigt.
+**SUGGESTED_FIX:** zwei weitere `replace` im README-Delta, Kommentar korrigieren, `check:readme-delta` erneut.
+**ITERATION_HINT:** likely-fixable

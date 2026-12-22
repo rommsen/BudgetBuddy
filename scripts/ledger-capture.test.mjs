@@ -172,3 +172,43 @@ test("[fokus] Neue Buchung: am PC Fokus im Betrag, am Handy kein Autofokus", asy
     }
   }
 });
+
+// ledger-p2pgd: „Neue Buchung“ ist angefangen, ein Klick auf eine Zeile fragt nach. Wann gefragt wird und was danach
+// offen ist, prüft LedgerCaptureClientTests; hier der Fokus und dass der Klick neben den Dialog ankommt.
+test("[fokus] Neue Buchung angefangen: die Frage startet auf „Weiter eingeben“ und gibt den Fokus ins Formular zurück", async () => {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(30000);
+    await mockCapture(page);
+    await page.goto(`http://127.0.0.1:${frontendPort}/#/ledger`, { waitUntil: "load" });
+    await waitForPageLoaded(page, "/ledger");
+    await page.getByRole("button", { name: "Neue Buchung" }).locator("visible=true").first().click();
+    const amount = page.locator('[data-testid="capture-amount"] input');
+    await amount.fill("12,50");
+    const row = page.getByText("Rewe Markt").locator("visible=true").first();
+    const question = page.getByTestId("capture-question");
+    const keep = question.getByRole("button", { name: "Weiter eingeben" });
+    const focused = async (locator) =>
+      page.waitForFunction((el) => document.activeElement === el, await locator.elementHandle(), { timeout: 5000 }).then(
+        () => true,
+        () => false
+      );
+
+    for (const [way, close] of [
+      ["Knopf", () => keep.click()],
+      ["Esc", () => page.keyboard.press("Escape")],
+      ["Klick daneben", () => page.mouse.click(20, 20)],
+    ]) {
+      await row.click();
+      await question.waitFor();
+      assert.ok(await focused(keep), `${way}: Fokus auf „Weiter eingeben“`);
+      await close();
+      await question.waitFor({ state: "detached" });
+      assert.ok(await focused(amount), `${way}: Fokus wieder im Betrag`);
+      assert.equal(await amount.inputValue(), "12,50", `${way}: Eingabe steht`);
+    }
+  } finally {
+    await context.close();
+  }
+});
