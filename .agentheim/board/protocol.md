@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 11:44 -- Modeling / Refined: design-system-bf7ry - Buddy fliegt eine Runde (Skizze)
+
+**Type:** Modeling / Refine
+**BC:** design-system
+**Status after:** backlog
+**Summary:** Auf Romans Wunsch bewegt sich Buddy selbst: Die Figur ist in Teile mit Gelenken zerlegt, er winkt, zwinkert, wirft und fängt die Münze und reißt im Looping die Arme hoch. Skizze aktualisiert, wartet auf Freigabe (Route, Tempo, Deploy-Erkennung, Ausnahme von den Markenregeln).
+
+---
+
 ## 2026-12-22 11:37 -- Modeling / Captured: design-system-bf7ry - Buddy fliegt eine Runde, wenn der Zeiger auf seinem Kopf ruht und beim ersten Laden nach einem Deploy (nur am PC)
 
 **Type:** Modeling / Capture
