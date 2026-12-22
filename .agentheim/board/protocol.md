@@ -5,6 +5,25 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 11:10 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** 2h48m
+**Completed:** 2 (first-try PASS: 1, re-dispatched: 1, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** ledger-hhgab: 2, ledger-k4d2r: 1
+**Commits:** 18
+**Review-Läufe:** ledger-hhgab (alle vier Agents: 22 behoben, 2 verworfen, 3051659b), ledger-k4d2r (alle vier Agents: 10 behoben, 5 verworfen, eine Frage in die Prüfliste, b61a6dcf)
+**Vision-conformance:** none, batch aligns with vision
+**Batch mix:** 100% product-facing (2 tasks)
+**Carry-over:** .agentheim/knowledge/fahrplan.md: committed (Stand nach dem Lauf, mit diesem Eintrag); sonst none, working tree clean
+
+---
+
 ## 2026-12-22 11:10 -- Review-Lauf: ledger-k4d2r
 
 **Type:** Review / Review-Lauf

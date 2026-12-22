@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-21 abends. Zuletzt deployt am 2026-12-21 19:19 auf Romans Auftrag (Stand db10af1b, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261221-191120.db`): ledger-nwd34, ledger-be7st und ledger-qj7tk samt Review-Fixes; Messzeilen gesichert (`~/my_apps/budgetbuddy-messung/budget-ladezeit-20261221-1915.log`), alle Container healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-21 12:43 auf Romans Auftrag (Stand 0683f557, über
+Zuletzt aktualisiert: 2026-12-22 vormittags. Zuletzt deployt am 2026-12-21 19:19 auf Romans Auftrag (Stand db10af1b, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261221-191120.db`): ledger-nwd34, ledger-be7st und ledger-qj7tk samt Review-Fixes; Messzeilen gesichert (`~/my_apps/budgetbuddy-messung/budget-ladezeit-20261221-1915.log`), alle Container healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-21 12:43 auf Romans Auftrag (Stand 0683f557, über
 `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach
 `/home/roman/budgetbuddy-backups/20261221-123826.db`): banking-import-h6qw5 und banking-import-rrvwj samt Review-Fixes;
 Messzeilen gesichert (24 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261221-1243.log`), alle Container
@@ -39,6 +39,23 @@ ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestand
 gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. Sweeps grün (fail 0), alle Container
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
+
+- **2026-12-22 vormittags (Konten außerhalb des Budgets):** ledger-hhgab (keine Kategorien außerhalb des Budgets) mit
+  Roman verfeinert und integriert (b63a370e, Verifier Iteration 1 FAIL: Text in „Nach Kategorie“ hell statt grau,
+  README-Satz; Iteration 2 PASS): an der Stelle der Kategorie steht grau „außerhalb des Budgets“, kein Weg bietet dort eine
+  Kategorie an, der Server lehnt sie ab. Review-Lauf (alle vier Agents): 85e6ed05 (Kategorie zum Payee nach Kontowechsel),
+  8dc9d038, b4ff2fd7 („Kategorie setzen“ gesperrt mit Grund, ruhigeres Textfeld), 1730ba7c, f54a48bf. ledger-k4d2r („Alle im
+  Budget“ nur aus Konten im Budget) integriert (c2c1e649, Verifier PASS): ausdrücklicher Umfang in Seiten-, Payee- und
+  Monatsanfrage, „Ohne Kategorie“ zählt keine Buchung außerhalb mehr. Review-Lauf (alle vier): bccf3d10 (Zahl an „Lena“),
+  0ab3dc2c (leerer Zustand am Depot), a011d881 (Tests). Endstand: VERIFY: PASS (dotnet 6799, node 542), Sweeps 63/63.
+  Regel „Wann was läuft“ in `CLAUDE.md` (1c3179b3, Entscheidung Roman): je Task zwei volle Gates und höchstens ein
+  Sweep-Lauf. Kann-Sammlung ledger-k4n2s: acht Zeilen. Prüfliste: Gruppe 80 mit sechs Punkten (zwei Sichtprüfungen, drei
+  Entscheidungen, eine Frage). Nicht deployt, nicht nach GitHub gepusht.
+  **Nächster Schritt:** deployen auf Romans Auftrag; vorher lesend nachsehen, ob in der Produktion Buchungen außerhalb des
+  Budgets eine Kategorie tragen (die Anzeige deckt den Fall ab). Danach ledger-p2pgd (angefangene „Neue Buchung“ und Filter
+  gehen still verloren) verfeinern oder eine Skizze zu ledger-xk67j (Vermögen gesamt und Verlauf). Vorschlag
+  `/architecture-review ledger` (22 erledigte Tasks seit dem letzten Bestandsreview) und `/architecture-review
+  banking-import` (10).
 
 - **2026-12-21 abends (Depot, Schritt 5):** ledger-qj7tk (Depot-Ansicht) mit Roman verfeinert: Server-Seite als
   ledger-be7st abgetrennt; Entscheidungen „Zur Buchung ›“ nur bei genau einem Kauf-Kandidaten (2 %), Satz ohne Basis
