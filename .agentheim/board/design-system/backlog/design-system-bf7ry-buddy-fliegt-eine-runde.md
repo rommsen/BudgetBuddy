@@ -47,6 +47,8 @@ Rumpf (Klappe mit Leuchte), in keinem Entwurf gab es sie.
 - [ ] Mit `prefers-reduced-motion: reduce`, unter 1024 px und ohne WebGL 2 gibt es keinen Flug und keinen Fehler.
 - [ ] Nach der Landung ist die Bühne unsichtbar, der Kopf steht wieder in der Kachel, es läuft kein `requestAnimationFrame`.
 - [ ] Die Flugbilder lädt der Client erst für den Flug, nicht beim Start der App.
+- [ ] Der Flug ruckelt nicht (Roman, 2026-12-22): Bilder und Zeichner sind beim Abflug fertig geladen (beim Halten
+      vorab), die Bahn ist ein Spline mit stetiger Beschleunigung wie in der Skizze. [human-eye]
 - [ ] Auf dem Rückflug zeigt Buddy den Rücken, bei der Landung schaut er wieder nach vorn. Die Münze berührt beim Wurf
       den Kopf nicht. [human-eye]
 - [ ] Winken, Zwinkern, Münzwurf und Jubeln laufen auf den freigegebenen Routen wie in der Skizze, ohne sichtbare Naht

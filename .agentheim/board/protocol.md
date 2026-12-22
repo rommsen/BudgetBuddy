@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 12:07 -- Modeling / Refined: design-system-bf7ry - Buddy fliegt eine Runde (Strich und Ruckeln)
+
+**Type:** Modeling / Refine
+**BC:** design-system
+**Status after:** backlog
+**Summary:** Rückmeldung Roman zur Skizze: schwarzer Strich in der Hüfte behoben (Kontur-Hülle kreuzte sich in Kerben), Ruckeln verringert (Figur vorab geladen, Bahn als Spline mit stetiger Beschleunigung). Neues Kriterium dazu. Wartet auf Freigabe.
+
+---
+
 ## 2026-12-22 12:02 -- Task verified and completed: ledger-p2pgd - "Angefangene „Neue Buchung“ und Filter gehen beim Wechsel der Sicht still verloren"
 
 **Type:** Work / Task completion

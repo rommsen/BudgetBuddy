@@ -83,14 +83,14 @@
     const program = (vs, fs) => {
       const p = gl.createProgram();
       for (const [type, text] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const s = gl.createShader(type); gl.shaderSource(s, "#version 300 es\nprecision highp float;\n" + text); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); }
-      ["pos", "nrm", "uv"].forEach((n, i) => gl.bindAttribLocation(p, i, n)); gl.linkProgram(p);
+      ["pos", "nrm", "uv", "out_"].forEach((n, i) => gl.bindAttribLocation(p, i, n)); gl.linkProgram(p);
       const u = {}; for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n); }
       return { p, u };
     };
     const VIEW = "uniform vec4 view; vec4 project(vec3 q){ float w=(view.z-q.z)/view.z; return vec4((q.x-view.x*.5)/(view.x*.5), -(q.y-view.y*.5)/(view.y*.5), -q.z/view.w*w, w); }";
-    const solid = program(`in vec3 pos,nrm; in vec2 uv; uniform mat4 world,local; uniform float grow; ${VIEW}
+    const solid = program(`in vec3 pos,nrm,out_; in vec2 uv; uniform mat4 world,local; uniform float grow; ${VIEW}
       out vec2 t; out vec3 n0,n1; out vec2 fig;
-      void main(){ vec4 l=local*vec4(pos+nrm*grow,1.); fig=l.xy; t=uv; n0=nrm; n1=mat3(world)*mat3(local)*nrm; gl_Position=project((world*l).xyz); }`,
+      void main(){ vec4 l=local*vec4(pos+out_*grow,1.); fig=l.xy; t=uv; n0=nrm; n1=mat3(world)*mat3(local)*nrm; gl_Position=project((world*l).xyz); }`,
       `in vec2 t; in vec3 n0,n1; in vec2 fig; uniform sampler2D tex; uniform vec4 flank; uniform float line; uniform vec2 clip; out vec4 c;
       void main(){ if(fig.x>clip.x||fig.y>clip.y) discard; if(line>.5){ c=vec4(.059,.129,.243,1.); return; }
         vec3 L=normalize(vec3(.5,-.6,.62)), a=normalize(n0), b=normalize(n1);
@@ -102,11 +102,11 @@
 
     const mesh = (rows) => { // rows: Ringe aus { pos, nrm, uv }, gleich viele Punkte je Ring; null trennt
       const v = [], ix = []; let last = -1;
-      for (const row of rows) { if (!row) { last = -1; continue; } const start = v.length / 8; row.forEach((q) => v.push(...q.pos, ...q.nrm, ...q.uv));
+      for (const row of rows) { if (!row) { last = -1; continue; } const start = v.length / 11; row.forEach((q) => v.push(...q.pos, ...q.nrm, ...q.uv, ...(q.out ?? q.nrm)));
         if (last >= 0) for (let i = 0; i < row.length - 1; i++) ix.push(last + i, start + i, last + i + 1, last + i + 1, start + i, start + i + 1); last = start; }
       const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW);
-      [[0, 3, 0], [1, 3, 12], [2, 2, 24]].forEach(([i, n, o]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 32, o); });
+      [[0, 3, 0], [1, 3, 12], [2, 2, 24], [3, 3, 32]].forEach(([i, n, o]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 44, o); });
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(ix), gl.STATIC_DRAW);
       return { vao, n: ix.length };
     };
@@ -121,7 +121,9 @@
         let nrm = f < 0.03 ? [0, 0, 1] : f > Math.PI - 0.03 ? [0, 0, -1] : unit([s[1] * t[2] - s[2] * t[1], s[2] * t[0] - s[0] * t[2], s[0] * t[1] - s[1] * t[0]]);
         if (nrm[0] * (pos[0] - cx) + nrm[1] * (pos[1] - cy) + nrm[2] * (pos[2] - cz) < 0) nrm = nrm.map((k) => -k);
         const u = (pos[0] - d.box[0]) / d.box[2], v = (pos[1] - d.box[1]) / d.box[3], [px, py, pw, ph] = TEILE.pos[back && d.back ? n + "-rueck" : n];
-        return { pos, nrm, uv: n === "kopf" && !back ? [u, v] : [(px + u * pw) / AW, (py + v * ph) / AH] };
+        // Die Kontur wächst auf dem Strahl aus der Mitte, nicht entlang der Normalen: So kreuzt sie sich in Kerben nicht.
+        const ray = unit([pos[0] - cx, pos[1] - cy, pos[2] - cz]), far = 1 / Math.max(0.6, ray[0] * nrm[0] + ray[1] * nrm[1] + ray[2] * nrm[2]);
+        return { pos, nrm, out: ray.map((k) => k * far), uv: n === "kopf" && !back ? [u, v] : [(px + u * pw) / AW, (py + v * ph) / AH] };
       });
       const M = 9, f = (j) => (j / M) * (Math.PI / 2);
       const front = Array.from({ length: M + 1 }, (_, j) => ring(Math.max(0.001, f(j)), false)), rear = Array.from({ length: M + 1 }, (_, j) => ring(Math.min(Math.PI - 0.001, Math.PI / 2 + f(j)), true));
@@ -144,7 +146,11 @@
     const face = document.createElement("canvas"), fc = face.getContext("2d"), [hx, hy, hw, hh] = TEILE.pos.kopf, box = TEILE.parts.kopf.box, k = hw / box[2];
     face.width = hw; face.height = hh; fc.drawImage(atlas, hx, hy, hw, hh, 0, 0, hw, hh);
     const faceTex = texture(face);
+    let shown = "";
     const paintFace = (p) => {
+      const key = [p.eyeX, p.eyeY, p.lidL * 40, p.lidR * 40, p.mouthX * 40, p.mouthY * 40].map(Math.round).join();
+      if (key === shown) return;
+      shown = key;
       fc.setTransform(1, 0, 0, 1, 0, 0); fc.drawImage(atlas, hx, hy, hw, hh, 0, 0, hw, hh);
       for (const [n, dx, dy, sx, sy] of [["auge-l", p.eyeX, p.eyeY, 1, p.lidL], ["auge-r", p.eyeX, p.eyeY, 1, p.lidR], ["mund", p.eyeX * 0.6, p.eyeY * 0.6, p.mouthX, p.mouthY]]) {
         const { c, s } = TEILE.sprites[n], [px, py, pw, ph] = TEILE.pos[n];
@@ -155,8 +161,9 @@
     };
     gl.enable(gl.DEPTH_TEST); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     return {
+      finish() { gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); }, // wartet, bis die Grafikkarte fertig ist
       clear() { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); },
-      resize(vw, vh, dpr) { scene.width = vw * dpr; scene.height = vh * dpr; gl.viewport(0, 0, scene.width, scene.height); },
+      resize(vw, vh, dpr) { if (scene.width === Math.round(vw * dpr) && scene.height === Math.round(vh * dpr)) return; scene.width = Math.round(vw * dpr); scene.height = Math.round(vh * dpr); gl.viewport(0, 0, scene.width, scene.height); },
       // list: [Teil, Matrix in der Figur]; coinM: Matrix der Münze; flameM: Fläche der Flamme im Fenster
       draw(world, list, coinM, flameM, p, view, clip) {
         this.clear(); paintFace(p);
@@ -173,6 +180,7 @@
 
   // Wegpunkte: t (0 bis 1), x/y als Anteil des Fensters, s als Breite der Figur (Anteil der Fensterhöhe), r Rolle,
   // d Drehung (0 = schaut dich an, + nach rechts, -90 Profil nach links, -180 Rücken), p Beugung nach vorn, je in Grad.
+  // t0 und t1: wann er neben der Kachel ist (Abflug, Landung), ohne Angabe 0,11 und 0,94.
   // Start und Landung (Kachel) kommen dazu. Am Ende steht d auf -360: Er dreht sich vor der Kachel fertig um.
   // acts: was Buddy unterwegs tut, mit Anfang und Ende als Anteil des Flugs.
   const ROUTES = {
@@ -189,24 +197,28 @@
       { t: 0.56, x: 0.58, y: 0.22, s: 0.48, d: 50, p: 14, r: -180 }, { t: 0.65, x: 0.43, y: 0.46, s: 0.46, d: 40, p: 14, r: -270 }, { t: 0.74, x: 0.54, y: 0.67, s: 0.46, d: 10, p: 10, r: -360 },
       { t: 0.86, x: 0.42, y: 0.3, s: 0.3, d: -140, p: 28, r: -360 } ],
       acts: [["jubeln", 0.34, 0.76]] },
-    stelle: { ms: 16000, d0: 40, d1: -262 - 360, keys: [
-      { t: 0.11, x: 0.44, y: 0.62, s: 0.66, d: 30, p: 10 }, { t: 0.16, x: 0.52, y: 0.56, s: 0.84, d: 0 }, { t: 0.44, x: 0.52, y: 0.56, s: 0.85, d: 0 }, { t: 0.52, x: 0.52, y: 0.56, s: 0.85, d: -120 }, { t: 0.58, x: 0.52, y: 0.56, s: 0.85, d: -240 },
-      { t: 0.65, x: 0.52, y: 0.56, s: 0.85, d: -360 }, { t: 0.84, x: 0.52, y: 0.56, s: 0.84, d: -360 }, { t: 0.92, x: 0.32, y: 0.3, s: 0.36, d: -500, p: 28 } ],
-      acts: [["winken", 0.16, 0.28], ["zwinkern", 0.23, 0.255], ["umsehen", 0.29, 0.42], ["wurf", 0.65, 0.76], ["jubeln", 0.76, 0.86]] },
+    stelle: { ms: 16000, t0: 0.055, t1: 0.97, d0: 40, d1: -262 - 360, keys: [
+      { t: 0.115, x: 0.36, y: 0.62, s: 0.42, d: 50, p: 20 }, { t: 0.17, x: 0.5, y: 0.57, s: 0.76, d: 14, p: 5 }, { t: 0.22, x: 0.52, y: 0.56, s: 0.84, d: 0 }, { t: 0.33, x: 0.52, y: 0.56, s: 0.85, d: 0 }, { t: 0.44, x: 0.52, y: 0.56, s: 0.85, d: 0 }, { t: 0.52, x: 0.52, y: 0.56, s: 0.85, d: -120 }, { t: 0.58, x: 0.52, y: 0.56, s: 0.85, d: -240 },
+      { t: 0.65, x: 0.52, y: 0.56, s: 0.85, d: -360 }, { t: 0.75, x: 0.52, y: 0.56, s: 0.85, d: -360 }, { t: 0.84, x: 0.52, y: 0.54, s: 0.82, d: -362 }, { t: 0.885, x: 0.48, y: 0.4, s: 0.6, d: -445, p: 16 }, { t: 0.93, x: 0.3, y: 0.23, s: 0.3, d: -505, p: 28 } ],
+      acts: [["winken", 0.19, 0.31], ["zwinkern", 0.255, 0.28], ["umsehen", 0.32, 0.44], ["wurf", 0.65, 0.76], ["jubeln", 0.76, 0.86]] },
   };
   const TEMPO = { ruhig: 1.3, normal: 1, flott: 0.75 };
   const choice = { route: "runde", tempo: "normal" };
   let flying = false, view3d = null;
 
-  // Weiche Kurve durch alle Punkte (kubisch, Tangenten aus den Nachbarn, an den Enden Stillstand).
+  // Kubischer Spline durch alle Punkte, an den Enden Stillstand. Auch die Beschleunigung ist stetig: kein Ruck am Wegpunkt.
   const curve = (ks, f) => {
-    const v = ks.map(f), n = ks.length;
-    const m = v.map((_, i) => (i === 0 || i === n - 1 || v[i] === v[i - 1] || v[i] === v[i + 1] ? 0 : (v[i + 1] - v[i - 1]) / (ks[i + 1].t - ks[i - 1].t)));
+    const v = ks.map(f), n = ks.length, h = ks.slice(1).map((k, i) => k.t - ks[i].t), m = new Array(n).fill(0), c = new Array(n).fill(0), g = new Array(n).fill(0);
+    for (let i = 1; i < n - 1; i++) { // Steigungen m: h[i] m[i-1] + 2 (h[i-1] + h[i]) m[i] + h[i-1] m[i+1] = q
+      const q = 3 * ((h[i] * (v[i] - v[i - 1])) / h[i - 1] + (h[i - 1] * (v[i + 1] - v[i])) / h[i]), w = 2 * (h[i - 1] + h[i]) - h[i] * c[i - 1];
+      c[i] = h[i - 1] / w; g[i] = (q - h[i] * g[i - 1]) / w;
+    }
+    for (let i = n - 2; i > 0; i--) m[i] = g[i] - c[i] * m[i + 1];
     return (t) => {
       let i = 0;
       while (i < n - 2 && t > ks[i + 1].t) i++;
-      const h = ks[i + 1].t - ks[i].t, u = Math.min(1, Math.max(0, (t - ks[i].t) / h)), u2 = u * u, u3 = u2 * u;
-      return (2 * u3 - 3 * u2 + 1) * v[i] + (u3 - 2 * u2 + u) * h * m[i] + (3 * u2 - 2 * u3) * v[i + 1] + (u3 - u2) * h * m[i + 1];
+      const u = Math.min(1, Math.max(0, (t - ks[i].t) / h[i])), u2 = u * u, u3 = u2 * u;
+      return (2 * u3 - 3 * u2 + 1) * v[i] + (u3 - 2 * u2 + u) * h[i] * m[i] + (3 * u2 - 2 * u3) * v[i + 1] + (u3 - u2) * h[i] * m[i + 1];
     };
   };
   const smooth = (a, b, t) => { const u = Math.min(1, Math.max(0, (t - a) / (b - a))); return u * u * (3 - 2 * u); };
@@ -265,37 +277,49 @@
     return r.width > 0 ? { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width } : { x: -30, y: -30, w: 30 };
   };
 
+  // Laden, übersetzen und einmal unsichtbar zeichnen, damit beim Abflug nichts mehr stockt. Läuft beim Halten schon mit.
+  let warm = null;
+  const prepare = () => (warm ??= (async () => {
+    await Promise.all([atlas.decode(), fire.decode()]);
+    const scene3d = createScene(); if (!scene3d) return null;
+    const p = pose(0, performance.now(), [], { lean: 0, speed: 0, away: 0 }), j = joints(p);
+    scene3d.resize(innerWidth, innerHeight, Math.min(2, devicePixelRatio || 1));
+    scene3d.draw(S(0.2), j.list, j.coin, S(100, 100, 1), p, [innerWidth, innerHeight, 4000, 1000], [1e6, 1e6]); scene3d.finish(); scene3d.clear();
+    return scene3d;
+  })().catch((e) => { console.warn("Buddy fliegt nicht:", e); return null; }));
+
   async function fly() {
     if (flying || reduced.matches) return;
     flying = true;
-    try { await Promise.all([atlas.decode(), fire.decode()]); view3d ??= createScene(); } catch (e) { console.warn("Buddy fliegt nicht:", e); }
+    view3d = await prepare();
     if (!view3d) { flying = false; $("skizze-ohne-3d").classList.remove("hidden"); return; }
     const vw = innerWidth, vh = innerHeight, unit = Math.min(vh, vw * 0.8), dpr = Math.min(2, devicePixelRatio || 1);
-    const route = ROUTES[choice.route], total = route.ms * TEMPO[choice.tempo], from = home();
+    const route = ROUTES[choice.route], total = route.ms * TEMPO[choice.tempo], from = home(), t0 = route.t0 ?? 0.11, t1 = route.t1 ?? 0.94;
     const w0 = (from.w * 0.94) / HEAD.w; // in dieser Größe deckt sich der Kopf der Figur mit dem Kopf in der Kachel
     const dock = { x: from.x + (0.5 - HEAD.x) * w0, y: from.y + (0.5 - HEAD.y) * w0, s: w0, r: 0, d: 0, p: 0 };
     const beside = (t, d) => ({ t, x: from.x + vw * 0.06, y: from.y + vh * 0.09, s: Math.max(w0 * 1.6, unit * 0.11), r: 0, d, p: 8 });
     const last = route.keys.at(-1), lastRoll = last.r ?? 0, turns = Math.round((route.d1 - 98) / 360) * 360;
-    const keys = [{ t: 0, ...dock }, beside(0.11, route.d0), ...route.keys.map((k) => ({ t: k.t, x: k.x * vw, y: k.y * vh, s: k.s * unit, r: k.r ?? 0, d: k.d ?? 0, p: k.p ?? 0 })),
-      { ...beside(0.94, route.d1), y: from.y + vh * 0.05, r: lastRoll }, { t: 1, ...dock, r: lastRoll, d: turns }];
+    const keys = [{ t: 0, ...dock }, beside(t0, route.d0), ...route.keys.map((k) => ({ t: k.t, x: k.x * vw, y: k.y * vh, s: k.s * unit, r: k.r ?? 0, d: k.d ?? 0, p: k.p ?? 0 })),
+      { ...beside(t1, route.d1), y: from.y + vh * 0.05, r: lastRoll }, { t: 1, ...dock, r: lastRoll, d: turns }];
     const [X, Y, W, R, Dr, P] = [(k) => k.x, (k) => k.y, (k) => Math.log(k.s), (k) => k.r, (k) => k.d, (k) => k.p].map((f) => curve(keys, f));
 
-    canvas.width = vw * dpr; canvas.height = vh * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    canvas.width = vw; canvas.height = vh; // Funken und Schein sind weich, einfache Auflösung reicht
     view3d.resize(vw, vh, dpr);
     stage.style.visibility = "visible";
     tile.getAnimations().forEach((a) => a.cancel());
     const sparks = [], eye = 2.6 * Math.max(vw, vh);
     const project = ([x, y, z]) => { const w = (eye - z) / eye; return [(x - vw / 2) / w + vw / 2, (y - vh / 2) / w + vh / 2]; };
-    let t = 0, before = performance.now(), landed = false, lean = 0, due = 0, caught = false;
-    blinkAt = before + 900;
+    let t = 0, before = 0, landed = false, lean = 0, due = 0, caught = false;
+    blinkAt = performance.now() + 900;
 
     const frame = (now) => {
-      const dt = Math.min(48, now - before); before = now;
+      const dt = before ? Math.min(48, now - before) : 0; before = now; // nur die Uhr der Bilder, sonst springt das erste
       t = Math.min(1, t + dt / total);
       const x = X(t), y = Y(t), w = Math.exp(W(t)), e = 0.004, per = 2 * e * (total / 1000);
       const vx = (X(Math.min(1, t + e)) - X(Math.max(0, t - e))) / per, vy = (Y(Math.min(1, t + e)) - Y(Math.max(0, t - e))) / per;
       const speed = Math.min(1, Math.hypot(vx, vy) / (vw * 0.5));
-      const away = smooth(0, 0.1, t) * (1 - smooth(0.92, 1, t)); // 0 an der Kachel, 1 im freien Flug
+      const go = t * (0.11 / t0), back = 1 - (1 - t) * (0.06 / (1 - t1)); // Zeit von Abflug und Landung, für jede Route gleich gezählt
+      const away = smooth(0, 0.1, go) * (1 - smooth(0.92, 1, back)); // 0 an der Kachel, 1 im freien Flug
       lean += (Math.tanh(vx / (vw * 0.45)) - lean) * Math.min(1, dt / 90);
       const bob = Math.sin(now / 260) * w * 0.012 * away * (1 - speed);
 
@@ -308,7 +332,7 @@
         const long = Math.max(0.5, Math.hypot(dx, dy) / k), thrust = (0.82 + speed * 0.75 + Math.sin(now / 31) * 0.05 + Math.sin(now / 17) * 0.04) * long;
         const flameM = all(T(n0[0], n0[1], n0[2]), RZ(ang), S(k * SIZE * (0.94 + speed * 0.12), k * SIZE * thrust, 1), T(-970 / SIZE, -1615 / SIZE));
         // Aus der Kachel klettern: erst ist nur der Kopf da, dann schieben sich Körper und Münze nach.
-        const free = smooth(0.01, 0.09, t) * (1 - smooth(0.95, 0.995, t)), coinFree = smooth(0.04, 0.1, t) * (1 - smooth(0.93, 0.98, t));
+        const free = smooth(0.01, 0.09, go) * (1 - smooth(0.95, 0.995, back)), coinFree = smooth(0.04, 0.1, go) * (1 - smooth(0.93, 0.98, back));
         view3d.draw(world, j.list, j.coin, free > 0.6 ? flameM : S(0), p, [vw, vh, eye, 1.4 * w + 10], [free > 0.99 && coinFree > 0.99 ? 1e6 : 1440 + 500 * coinFree, free > 0.99 ? 1e6 : 925 + 900 * free]);
 
         // Lichtschein der Düse und Funken
@@ -355,6 +379,7 @@
   tile.addEventListener("pointerenter", (ev) => {
     if (ev.pointerType !== "mouse" || flying || reduced.matches) return;
     const steps = Array.from({ length: 25 }, (_, i) => { const k = (i / 24) ** 2; return { transform: `scale(${1 + 0.2 * k}) rotate(${i % 2 ? 7 * k : -7 * k}deg)` }; });
+    prepare();
     tremble = tile.animate(steps, { duration: HOLD_MS, fill: "forwards" });
     timer = setTimeout(() => { calm(); fly(); }, HOLD_MS);
   });
@@ -364,6 +389,7 @@
   // Auslöser 2: das erste Laden nach einem Deploy, hier nachgestellt.
   $("skizze-deploy").addEventListener("click", () => {
     if (flying) return;
+    prepare();
     page.animate([{ opacity: 1 }, { opacity: 0, offset: 0.15 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }], { duration: 900 });
     setTimeout(fly, 1700);
   });
