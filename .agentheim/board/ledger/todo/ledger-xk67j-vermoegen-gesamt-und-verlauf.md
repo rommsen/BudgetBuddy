@@ -1,7 +1,7 @@
 ---
 id: ledger-xk67j
 title: "Vermögen gesamt und Verlauf: Summe aller Konten getrennt nach im Budget und außerhalb, Verlauf je Monatsende aus Kontoständen und Depotbeständen"
-status: backlog
+status: todo
 type: feature
 context: ledger
 created: 2026-12-18

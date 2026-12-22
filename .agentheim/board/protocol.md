@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 11:29 -- Modeling / Promoted: ledger-xk67j - "Vermögen gesamt und Verlauf: Summe aller Konten getrennt nach im Budget und außerhalb, Verlauf je Monatsende aus Kontoständen und Depotbeständen"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-22 11:29 -- Modeling / Refined: ledger-xk67j - Vermögen gesamt und Verlauf
 
 **Type:** Modeling / Refine
