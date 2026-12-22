@@ -30,15 +30,17 @@ let tests =
             Expect.equal (summaryState { freshModel () with Entries = Success [] }) SummaryState.Hidden "nichts aktiv"
             Expect.isFalse (hasAnyFilter { noFilters with WithoutCategory = true }) "Chip zählt nicht zu hasAnyFilter"
 
+        let kindOf = emptyListKind (fun _ -> true) (Some AllAccounts)
+
         testCase "Leerzustand: nur Chip aktiv ist Alles geprüft bzw. Alles kategorisiert" <| fun () ->
-            Expect.equal (emptyListKind true noFilters) EmptyListKind.AllReviewed "Zu prüfen"
-            Expect.equal (emptyListKind false { noFilters with WithoutCategory = true }) EmptyListKind.AllCategorized "Ohne Kategorie"
-            Expect.equal (emptyListKind false noFilters) EmptyListKind.NoEntries "kein Filter"
+            Expect.equal (kindOf true noFilters) EmptyListKind.AllReviewed "Zu prüfen"
+            Expect.equal (kindOf false { noFilters with WithoutCategory = true }) EmptyListKind.AllCategorized "Ohne Kategorie"
+            Expect.equal (kindOf false noFilters) EmptyListKind.NoEntries "kein Filter"
 
         testCase "Leerzustand: Chip mit weiterem Filter oder beide Chips ist Kein Treffer" <| fun () ->
-            Expect.equal (emptyListKind true { noFilters with Search = Some "x" }) EmptyListKind.NoMatch "Chip plus Suche"
-            Expect.equal (emptyListKind true { noFilters with WithoutCategory = true }) EmptyListKind.NoMatch "beide Chips"
-            Expect.equal (emptyListKind false { noFilters with Search = Some "x" }) EmptyListKind.NoMatch "nur Suche"
+            Expect.equal (kindOf true { noFilters with Search = Some "x" }) EmptyListKind.NoMatch "Chip plus Suche"
+            Expect.equal (kindOf true { noFilters with WithoutCategory = true }) EmptyListKind.NoMatch "beide Chips"
+            Expect.equal (kindOf false { noFilters with Search = Some "x" }) EmptyListKind.NoMatch "nur Suche"
 
         testCase "Leerzustand: Aktion je Fall, ohne Filter Abrufen statt Jetzt spiegeln (ledger-rb3xw)" <| fun () ->
             Expect.equal (emptyListAction EmptyListKind.NoEntries) (Some EmptyListAction.Fetch) "kein Filter: Abrufen"

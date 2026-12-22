@@ -17,8 +17,8 @@ module ListKeys = Client.DesignSystem.ListKeys
 let pageSize = 100
 
 /// Der Konto-Filter der Liste: „Alle im Budget“ (`AllAccounts`, nur Konten im Budget, ledger-k4d2r) ist ein eigener Eintrag, kein Schalter
-/// (Entscheidung bei der Verfeinerung, siehe Task-Notes) — er traegt die Summe aller
-/// Konten und steht immer zuerst in der Kontostaende-Leiste.
+/// (Entscheidung bei der Verfeinerung, siehe Task-Notes). Er traegt die Summe der Konten im Budget
+/// und steht immer zuerst in der Kontostaende-Leiste.
 type AccountFilter =
     | AllAccounts
     | OneAccount of Guid
@@ -352,19 +352,35 @@ type EmptyListKind =
     | AllReviewed
     /// Nur "Ohne Kategorie" aktiv: alles hat eine Kategorie.
     | AllCategorized
+    /// Nur "Ohne Kategorie" aktiv, an einem Konto außerhalb des Budgets: dort hat keine Buchung eine Kategorie.
+    | NothingToCategorize
     /// Filter aktiv, aber kein Treffer.
     | NoMatch
     /// Kein Filter: das Konto hat keine Buchungen.
     | NoEntries
 
-let emptyListKind (onlyNeedsReview: bool) (f: Filters) : EmptyListKind =
+/// Der Leerzustand der gewählten Sicht. `isOnBudget` ist `accountOnBudget`: „Ohne Kategorie“ hat an einem Konto außerhalb
+/// des Budgets nie einen Treffer (ledger-k4d2r). Rein.
+let emptyListKind
+    (isOnBudget: Guid -> bool)
+    (selected: AccountFilter option)
+    (onlyNeedsReview: bool)
+    (f: Filters)
+    : EmptyListKind =
+    let outside =
+        match selected with
+        | Some (OneAccount id) -> not (isOnBudget id)
+        | Some AllAccounts
+        | None -> false
     if hasAnyFilter f then EmptyListKind.NoMatch
     elif onlyNeedsReview && f.WithoutCategory then EmptyListKind.NoMatch
     elif onlyNeedsReview then EmptyListKind.AllReviewed
+    elif f.WithoutCategory && outside then EmptyListKind.NothingToCategorize
     elif f.WithoutCategory then EmptyListKind.AllCategorized
     else EmptyListKind.NoEntries
 
-/// Die Aktion im leeren Zustand (ledger-rb3xw, styleguide §7.12): „Filter löschen“ bei einem Filter ohne Treffer,
+/// Die Aktion im leeren Zustand (ledger-rb3xw, styleguide §7.12): „Filter löschen“ bei einem Filter ohne Treffer
+/// und bei „Ohne Kategorie“ an einem Konto außerhalb des Budgets,
 /// „Abrufen“ ohne jeden Filter (Import direkt ins Kassenbuch, ADR 0093).
 [<RequireQualifiedAccess>]
 type EmptyListAction =
@@ -374,7 +390,8 @@ type EmptyListAction =
 /// Welche Aktion ein leerer Zustand anbietet. „Alles geprüft“ und „Alles kategorisiert“ sind erledigt, ohne Aktion.
 let emptyListAction (kind: EmptyListKind) : EmptyListAction option =
     match kind with
-    | EmptyListKind.NoMatch -> Some EmptyListAction.ClearFilters
+    | EmptyListKind.NoMatch
+    | EmptyListKind.NothingToCategorize -> Some EmptyListAction.ClearFilters
     | EmptyListKind.NoEntries -> Some EmptyListAction.Fetch
     | EmptyListKind.AllReviewed
     | EmptyListKind.AllCategorized -> None

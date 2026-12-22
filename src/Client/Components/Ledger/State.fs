@@ -597,9 +597,10 @@ let private replaceEntry (updated: LedgerEntryView) (model: Model) : Model =
 
 /// Fällt die geänderte Zeile aus dem aktiven Filter, bleibt sie ausgegraut stehen und zählt
 /// für den Seitenversatz wie eine entfernte Zeile; Trefferzahl und Summe gehen sofort mit.
-/// Macht eine Rücknahme sie wieder zum Treffer, kehrt alles um. Rein.
-let private applyFilterEffect (updated: LedgerEntryView) (model: Model) : Model =
-    let matches = rowMatchesFilters (accountOnBudget model.Accounts) model.Filters updated
+/// Macht eine Rücknahme sie wieder zum Treffer, kehrt alles um. `isOnBudget` ist `accountOnBudget`, über mehrere Zeilen
+/// einmal vorher gebildet. Rein.
+let private applyFilterEffect (isOnBudget: Guid -> bool) (updated: LedgerEntryView) (model: Model) : Model =
+    let matches = rowMatchesFilters isOnBudget model.Filters updated
     let wasOut = model.FilteredOut.Contains updated.Id
     let amount = if updated.Removal.IsSome then 0m else updated.Amount.Amount
     let loadedCount (m: Model) =
@@ -676,7 +677,7 @@ let private applyEntryChange (before: LedgerEntryView) (after: LedgerEntryView) 
         let withSum =
             if diff = 0m then replaced
             else { replaced with TotalAmount = { replaced.TotalAmount with Amount = replaced.TotalAmount.Amount + diff } }
-        let filtered = applyFilterEffect after withSum
+        let filtered = applyFilterEffect (accountOnBudget withSum.Accounts) after withSum
         let orderChanged = sortKeyChanged (effectiveSort filtered).Field before after
         { Changed = (if orderChanged then { filtered with OrderStale = true } else filtered)
           Loaded = true
@@ -1551,7 +1552,8 @@ let private applyCategoryBatch
             { withDetail with
                 Entries = Success (entries |> List.map (fun e -> updatedById |> Map.tryFind e.Id |> Option.defaultValue e)) }
         | _ -> withDetail
-    let filtered = updatedById |> Map.toList |> List.fold (fun m (_, e) -> applyFilterEffect e m) withRows
+    let isOnBudget = accountOnBudget withRows.Accounts
+    let filtered = updatedById |> Map.toList |> List.fold (fun m (_, e) -> applyFilterEffect isOnBudget e m) withRows
     let unloadedChanged = changedCount - List.length loaded
     let sortKeyMoved = changedCount > 0 && (effectiveSort filtered).Field = SortByCategory
     let totalsStale = unloadedChanged > 0 && categoryFilterActive filtered.Filters
@@ -1611,7 +1613,8 @@ let private applyFlagBatch
                 Entries = Success (entries |> List.map (fun e -> updatedById |> Map.tryFind e.Id |> Option.defaultValue e))
                 DetailFor = withCount.DetailFor |> Option.map (fun d -> update d |> Option.defaultValue d) }
         | _ -> withCount
-    updatedById |> Map.toList |> List.fold (fun m (_, e) -> applyFilterEffect e m) withRows, refresh
+    let isOnBudget = accountOnBudget withRows.Accounts
+    updatedById |> Map.toList |> List.fold (fun m (_, e) -> applyFilterEffect isOnBudget e m) withRows, refresh
 
 /// Was das Filter-Sheet unter 1024 px zeigt (ledger-npqcb): bei offenem Sheet die Sortierung, die Kategorie- oder die
 /// Zeitraum-Auswahl an Stelle der Filter, sonst die Filter.

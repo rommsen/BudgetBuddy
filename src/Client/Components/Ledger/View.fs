@@ -3041,11 +3041,13 @@ let private inScope (scope: string) : string =
 let allReviewedText (scope: string) : string =
     $"{inScope scope} steht nichts mehr zu prüfen."
 
-/// Titel und Text der Karte bei „Ohne Kategorie“ ohne Treffer. Ein Konto außerhalb des Budgets hat nie einen
-/// (ledger-k4d2r), dort hat aber auch keine Buchung eine Kategorie.
-let allCategorizedTexts (scope: string) (onBudget: bool) : string * string =
-    if onBudget then "Alles kategorisiert", $"{inScope scope} hat jede Buchung eine Kategorie."
-    else "Nichts zu kategorisieren", $"{scope} steht außerhalb des Budgets, dort hat keine Buchung eine Kategorie."
+/// Text der Karte "Alles kategorisiert" bei „Ohne Kategorie“ ohne Treffer.
+let allCategorizedText (scope: string) : string =
+    $"{inScope scope} hat jede Buchung eine Kategorie."
+
+/// Satz im leeren Zustand „Nichts zu kategorisieren“ an einem Konto außerhalb des Budgets (ledger-k4d2r).
+let nothingToCategorizeText (accountName: string) : string =
+    $"{accountName} steht außerhalb des Budgets, dort hat keine Buchung eine Kategorie."
 
 /// Satz im leeren Zustand „Kein Treffer“ (ledger-d9z3n, §7.12).
 let noMatchText = "Keine Buchung passt zu Suche und Filtern."
@@ -3078,6 +3080,7 @@ let private entryList
 
     // „außerhalb des Budgets“ an der Stelle der Kategorie (ledger-hhgab).
     let isOnBudget = accountOnBudget model.Accounts
+    let emptyKind = emptyListKind isOnBudget model.SelectedFilter model.OnlyNeedsReview model.Filters
 
     // Die gelöschte Buchung steht als Zeile an ihrem Platz, auch wenn das Nachladen sie aus der Liste nahm (ledger-k68sd).
     match model.Entries |> RemoteData.map (Components.Ledger.State.withDeletedPlaced model.DeletedRow) with
@@ -3102,23 +3105,25 @@ let private entryList
             message
             (Some (fun () -> dispatch LoadEntries))
 
-    | Success [] when emptyListKind model.OnlyNeedsReview model.Filters = EmptyListKind.AllReviewed ->
+    | Success [] when emptyKind = EmptyListKind.AllReviewed ->
         // Nach dem letzten Prüfen fehlt nichts, eine Aktion gibt es hier nicht (ledger-v9rq3).
         let scope = accountScopeText accounts model.SelectedFilter
         // Eine Aufgabenliste, die leer ist, weil alles erledigt ist (§5 Card, ledger-ef068).
         Card.allDone "ledger-all-reviewed" "Alles geprüft" (allReviewedText scope)
 
-    | Success [] when emptyListKind model.OnlyNeedsReview model.Filters = EmptyListKind.AllCategorized ->
+    | Success [] when emptyKind = EmptyListKind.AllCategorized ->
         let scope = accountScopeText accounts model.SelectedFilter
-        let onBudget =
-            match model.SelectedFilter with
-            | Some (OneAccount id) -> isOnBudget id
-            | Some AllAccounts
-            | None -> true
-        let title, text = allCategorizedTexts scope onBudget
-        Card.allDone "ledger-all-categorized" title text
+        Card.allDone "ledger-all-categorized" "Alles kategorisiert" (allCategorizedText scope)
 
-    | Success [] when emptyListKind model.OnlyNeedsReview model.Filters = EmptyListKind.NoMatch ->
+    | Success [] when emptyKind = EmptyListKind.NothingToCategorize ->
+        // Hier ist nichts erledigt, also kein grüner Punkt (§5 Card).
+        Card.emptyState
+            (Icons.banknotes Icons.XL Icons.Default)
+            "Nichts zu kategorisieren"
+            (nothingToCategorizeText (accountScopeText accounts model.SelectedFilter))
+            (emptyListButton dispatch fetch EmptyListKind.NothingToCategorize)
+
+    | Success [] when emptyKind = EmptyListKind.NoMatch ->
         // AC "Leerzustand ohne Treffer": nennt eine nächste Handlung, statt nur
         // Leere zu melden. „Filter löschen“ nimmt alle Filter und die Suche zurück, das Konto bleibt
         // (ledger-d9z3n, §7.12). Ohne jeden Filter (Zweig darunter) bietet der Zustand den Abruf an.
