@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 08:23 -- Batch started: [ledger-hhgab]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-hhgab - "Konto außerhalb des Budgets: keine Kategorien im Picker, und eine Buchung ohne Kategorie erscheint nicht gelb als offener Fall"
+**Parallel:** no (1 Worker; ledger-k4d2r folgt nach Integration und Review als nächste Welle, gleiche Dateien)
+
+---
+
 ## 2026-12-21 20:51 -- Modeling / Promoted: ledger-hhgab - "Konto außerhalb des Budgets: keine Kategorien im Picker, und eine Buchung ohne Kategorie erscheint nicht gelb als offener Fall"
 
 **Type:** Modeling / Promote
