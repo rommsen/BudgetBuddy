@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 12:28 -- Modeling / Refined: design-system-bf7ry - Buddy fliegt eine Runde (Aussetzer in Firefox)
+
+**Type:** Modeling / Refine
+**BC:** design-system
+**Status after:** backlog
+**Summary:** Aussetzer in Firefox gefunden und behoben: Hochladen des Gesichts beim Blinzeln (bis 50 ms), Funken in Canvas 2D, erstes Bild beim Abflug. Augen setzt jetzt der Shader, Funken laufen in WebGL, die Uhr ist geglättet. Unter gleicher Last so flüssig wie eine leere Seite. Offen: Romans Bestätigung.
+
+---
+
 ## 2026-12-22 12:18 -- Modeling / Refined: design-system-bf7ry - Buddy fliegt eine Runde (Entscheidungen, flüssiger)
 
 **Type:** Modeling / Refine

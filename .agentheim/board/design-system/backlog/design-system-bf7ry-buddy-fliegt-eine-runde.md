@@ -51,8 +51,9 @@ Rumpf (Klappe mit Leuchte), in keinem Entwurf gab es sie.
 - [ ] Die Flugbilder lädt der Client erst für den Flug, nicht beim Start der App.
 - [ ] Der Flug ruckelt nicht (Roman, 2026-12-22, Firefox bei 120 Hz): Bilder und Zeichner sind beim Abflug fertig geladen
       (beim Halten vorab), gezeichnet wird nur der Ausschnitt um Buddy in eine feste Fläche von 1600 × 1280 px, die
-      Bahn ist ein Spline mit stetiger Beschleunigung, und bei Überlast sinkt die Schärfe statt der Bildrate. In
-      Firefox und Chrome gemessen, Werte im OUTCOME. [human-eye]
+      Bahn ist ein Spline mit stetiger Beschleunigung. Im Flug wird kein Bild zur Grafikkarte hochgeladen (Augen und Mund
+      setzt der Shader), Funken laufen in WebGL, die Uhr ist geglättet und startet erst nach vier ruhigen Bildern. In
+      Firefox und Chrome gegen eine leere Seite unter gleicher Last gemessen, Werte im OUTCOME. [human-eye]
 - [ ] `npm run skizze:vergleich -- design-system-bf7ry` endet mit Exit 0, Abweichungen nur die genannten: Der Regler der
       Skizze (`skizze-*`) und die Seite dahinter gehören nicht zu BB.
 - [ ] Auf dem Rückflug zeigt Buddy den Rücken, bei der Landung schaut er wieder nach vorn. Die Münze berührt beim Wurf
