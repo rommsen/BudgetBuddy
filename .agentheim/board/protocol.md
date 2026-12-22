@@ -5,6 +5,16 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 16:27 -- Modeling / Refined: ledger-h5d5q - „Neue Buchung“: ungültiges Datum und doppeltes Absenden kommen still durch, Bob bucht auf gesperrte Konten
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** todo
+**Summary:** Aus dem Bestandsreview 2026-12-22 verfeinert, 9 Kriterien.
+**Split into:** ledger-p507t
+
+---
+
 ## 2026-12-22 16:27 -- Modeling / Refined: ledger-etfe2 - Nach einer Änderung zeigt BB alte Stände: Kontostände, Listen und Übersicht laden nicht überall nach
 
 **Type:** Modeling / Refine
