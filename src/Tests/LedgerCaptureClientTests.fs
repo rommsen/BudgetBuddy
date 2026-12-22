@@ -797,6 +797,69 @@ let ownAccountTests =
             let late = typed |> step (CapturePayeeCategoryLoaded ("Tankstelle", Ok (Some fuel)))
             Expect.isNone (formOf late).Target "späte Antwort ohne Wirkung"
 
+        // Bug nach ledger-hhgab: auf einem Konto außerhalb des Budgets startet keine Abfrage zum Payee, und nach dem Wechsel
+        // auf ein Konto im Budget holte sie niemand nach.
+        // GIVEN Depot vorbelegt und ein Payee eingegeben, WHEN ein Budget-Konto gewählt wird, THEN kommt die Kategorie zum Payee.
+        testCase "nach dem Wechsel vom Depot auf ein Budget-Konto kommt die Kategorie zum schon eingegebenen Payee" <| fun () ->
+            let typed = openedOwn (Some (OneAccount depot)) |> step (SetCapturePayee "Tankstelle") |> step CommitCapturePayee
+            Expect.equal (formOf typed).AccountId (Some depot) "Depot vorbelegt"
+            let switched, sent, _ = run (ChooseCaptureAccount bar) typed
+            Expect.equal sent [ RunLoadCapturePayeeCategory "Tankstelle" ] "Abfrage nachgeholt"
+            Expect.equal (captureOf switched).PayeeLookup (Some "Tankstelle") "das Anlegen wartet darauf"
+            let answered = switched |> step (CapturePayeeCategoryLoaded ("Tankstelle", Ok (Some fuel)))
+            Expect.equal (formOf answered).Target (Some (BookOnCategory fuel)) "Kategorie zum Payee"
+
+        // Derselbe Bug auf dem Rückweg: die Kategorie fiel beim Wechsel auf das Depot weg und kam nicht wieder, egal ob
+        // sie vom Payee, von Hand oder aus einem Zuletzt-Chip kam und ob die Antwort erst am Depot eintraf.
+        testCase "über das Depot zurück auf ein Budget-Konto kommt die Kategorie zum Payee wieder" <| fun () ->
+            let start = openedOwn (Some (OneAccount bar)) |> step (SetCapturePayee "Tankstelle")
+            let answer = CapturePayeeCategoryLoaded ("Tankstelle", Ok (Some fuel))
+            let ways =
+                [ "vom Payee", start |> step CommitCapturePayee |> step answer |> step (ChooseCaptureAccount depot)
+                  "Antwort erst am Depot", start |> step CommitCapturePayee |> step (ChooseCaptureAccount depot) |> step answer
+                  "von Hand gewählt", start |> step (ChooseCaptureTarget (Some (BookOnCategory food))) |> step (ChooseCaptureAccount depot)
+                  "Chip im Budget",
+                  start
+                  |> step (ApplyCaptureTemplate { template with AccountId = bar; Payee = "Tankstelle" })
+                  |> step (ChooseCaptureAccount depot)
+                  "Chip am Depot",
+                  start
+                  |> step (ChooseCaptureAccount depot)
+                  |> step (ApplyCaptureTemplate { template with AccountId = depot; Payee = "Tankstelle"; Target = None }) ]
+            for label, atDepot in ways do
+                Expect.isNone (formOf atDepot).Target $"{label}: am Depot ohne Kategorie"
+                let back, sent, _ = run (ChooseCaptureAccount bar) atDepot
+                Expect.equal sent [ RunLoadCapturePayeeCategory "Tankstelle" ] $"{label}: Abfrage nachgeholt"
+                Expect.equal (formOf (step answer back)).Target (Some (BookOnCategory fuel)) $"{label}: Kategorie zum Payee"
+
+        // Dasselbe, wenn das vorbelegte Depot erst nach der Wahl von Hand ankommt (`withDefaultAccount`).
+        testCase "räumt ein spät vorbelegtes Depot die gewählte Kategorie ab, kommt danach der Vorschlag zum Payee" <| fun () ->
+            let loaded = (ownModel None).TransferTargets |> RemoteData.toOption |> Option.defaultValue []
+            let late =
+                { ownModel (Some (OneAccount depot)) with TransferTargets = Loading }
+                |> step OpenCapture
+                |> step (CaptureDefaultsLoaded (Ok defaults))
+                |> step (SetCapturePayee "Tankstelle")
+                |> step (ChooseCaptureTarget (Some (BookOnCategory food)))
+                |> step (TransferTargetsLoaded (Ok loaded))
+            Expect.equal ((formOf late).AccountId, (formOf late).Target) (Some depot, None) "Depot ohne Kategorie"
+            let _, sent, _ = run (ChooseCaptureAccount bar) late
+            Expect.equal sent [ RunLoadCapturePayeeCategory "Tankstelle" ] "Abfrage nachgeholt"
+
+        // Das muss weiter gehen: eine Wahl im Budget bleibt, auch „ohne Kategorie“ über das Depot hinweg.
+        testCase "ein Kontowechsel holt keine Kategorie, wenn das Formular ein Ziel oder eine eigene Wahl hat oder der Payee fehlt" <| fun () ->
+            let start = openedOwn (Some (OneAccount bar)) |> step (SetCapturePayee "Tankstelle")
+            let chosen = start |> step (ChooseCaptureTarget (Some (BookOnCategory food)))
+            let without = start |> step (ChooseCaptureTarget None)
+            for label, model, account in
+                [ "gewählte Kategorie, im Budget", chosen, haushalt
+                  "ohne Kategorie gewählt, im Budget", without, haushalt
+                  "ohne Kategorie gewählt, über das Depot", step (ChooseCaptureAccount depot) without, bar
+                  "auf das Depot", start, depot
+                  "ohne Payee", openedOwn (Some (OneAccount depot)), bar ] do
+                let _, sent, _ = run (ChooseCaptureAccount account) model
+                Expect.isEmpty sent label
+
         testCase "ein BB-eigenes Ziel geht als Übertrag auf seine Kassenbuch-Konto-Id an den Server" <| fun () ->
             let model =
                 openedOwn (Some (OneAccount bar))
@@ -827,7 +890,7 @@ let ownAccountTests =
         // `ChooseCaptureAccount`. Kam das vorbelegte Konto erst spät (Sicht „Übertragsziele“ lud noch) und stand es
         // außerhalb des Budgets, blieb ein in der Zwischenzeit gewähltes Übertragsziel stehen; der Server lehnt das ab.
         // GIVEN Filter auf Depot Direkt (außerhalb), die Sicht lädt noch, WHEN ein Ziel gewählt wird und die Sicht dann
-        // ankommt, THEN ist das Konto Depot Direkt und ein Übertragsziel leer, eine Kategorie bleibt.
+        // ankommt, THEN ist das Konto Depot Direkt und das Ziel leer, ein Übertrag wie eine Kategorie (ledger-hhgab).
         testCase "kommt das vorbelegte Konto außerhalb des Budgets spät an, fällt ein gewähltes Übertragsziel weg, eine Kategorie ebenso" <| fun () ->
             let loaded = (ownModel None).TransferTargets |> RemoteData.toOption |> Option.defaultValue []
             let openedWhileLoading =

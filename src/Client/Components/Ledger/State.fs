@@ -4309,15 +4309,11 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | ChooseCaptureAccount accountId ->
         match model.Capture with
         | Some capture ->
-            { model with
-                Capture =
-                    Some
-                        { capture with
-                            Picker = None
-                            Form = Capture.withAccount (accountOnBudget model.Accounts) accountId capture.Form
-                            AccountError = None } },
-            Cmd.none,
-            NoOp
+            let form = Capture.withAccount (accountOnBudget model.Accounts) accountId capture.Form
+            let model' = { model with Capture = Some { capture with Picker = None; Form = form; AccountError = None } }
+            // Außerhalb des Budgets startet keine Abfrage zum Payee, und ein Wechsel dorthin räumt das Ziel ab: ohne Ziel
+            // wird sie hier nachgeholt, unter den Bedingungen von `CommitCapturePayee` (Bug nach ledger-hhgab).
+            if form.Target.IsNone then updateCore CommitCapturePayee model' else model', Cmd.none, NoOp
         | None -> model, Cmd.none, NoOp
 
     | ChooseCaptureTarget target ->
