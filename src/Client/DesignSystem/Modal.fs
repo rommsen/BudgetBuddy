@@ -28,6 +28,12 @@ type ModalSize =
     | ExtraLarge  // max-w-xl
     | Full        // Full screen on mobile, large on desktop
 
+/// Die Ids von Titel und Text einer Rückfrage, auf die der Dialog verweist.
+type ModalQuestion = {
+    TitleId: string
+    MessageId: string
+}
+
 /// Modal properties
 type ModalProps = {
     IsOpen: bool
@@ -46,6 +52,9 @@ type ModalProps = {
     /// der Abdunklung und nimmt den Klick. Eigener Schalter, damit Formulare im Dialog keinen Entwurf durch einen Klick
     /// daneben verlieren (ledger-p2pgd).
     CloseOnClickBeside: bool
+    /// Eine Rückfrage, deren Knopf beim Öffnen den Fokus nimmt: `role "alertdialog"` mit `aria-modal`, Titel und Text,
+    /// sonst liest ein Screenreader nur den Knopf vor (ledger-p2pgd). `None` ohne Rolle.
+    Question: ModalQuestion option
 }
 
 let defaultProps = {
@@ -60,6 +69,7 @@ let defaultProps = {
     TestId = None
     AboveSheet = false
     CloseOnClickBeside = false
+    Question = None
 }
 
 // ============================================
@@ -93,8 +103,7 @@ let private backdrop (onClick: unit -> unit) (closeOnClick: bool) =
             )
     ]
 
-/// Modal header with title, subtitle, and close button
-let header (title: string) (subtitle: string option) (showClose: bool) (onClose: unit -> unit) =
+let private headerWithId (titleId: string option) (title: string) (subtitle: string option) (showClose: bool) (onClose: unit -> unit) =
     Html.div [
         prop.className "flex items-start justify-between gap-4 p-4 md:p-6 border-b border-border-default"
         prop.children [
@@ -102,6 +111,9 @@ let header (title: string) (subtitle: string option) (showClose: bool) (onClose:
                 prop.className "flex-1 min-w-0"
                 prop.children [
                     Html.h2 [
+                        match titleId with
+                        | Some id -> prop.id id
+                        | None -> ()
                         prop.className "text-lg md:text-xl font-semibold font-display text-text-primary"
                         prop.text title
                     ]
@@ -126,6 +138,10 @@ let header (title: string) (subtitle: string option) (showClose: bool) (onClose:
                 ]
         ]
     ]
+
+/// Modal header with title, subtitle, and close button
+let header (title: string) (subtitle: string option) (showClose: bool) (onClose: unit -> unit) =
+    headerWithId None title subtitle showClose onClose
 
 /// Modal body (scrollable content area)
 let body (children: ReactElement list) =
@@ -299,6 +315,13 @@ let private ModalInternal (input: ModalInternalProps) =
                                 match props.TestId with
                                 | Some testId -> prop.custom ("data-testid", testId)
                                 | None -> ()
+                                match props.Question with
+                                | Some question ->
+                                    prop.role "alertdialog"
+                                    prop.custom ("aria-modal", "true")
+                                    prop.ariaLabelledBy question.TitleId
+                                    prop.ariaDescribedBy question.MessageId
+                                | None -> ()
                                 prop.className (
                                     "relative z-50 w-full bg-surface-card border border-border-default shadow-2xl " +
                                     (if shouldAnimate then "animate-scale-in " else "") +
@@ -311,7 +334,7 @@ let private ModalInternal (input: ModalInternalProps) =
                                     // Header (if title provided)
                                     match props.Title with
                                     | Some title ->
-                                        header title props.Subtitle props.ShowCloseButton props.OnClose
+                                        headerWithId (props.Question |> Option.map (fun q -> q.TitleId)) title props.Subtitle props.ShowCloseButton props.OnClose
                                     | None ->
                                         // Just show close button if no title
                                         if props.ShowCloseButton then
@@ -454,6 +477,9 @@ type ConfirmDangerProps = {
 
 let private confirmCancelTestId = "confirm-danger-cancel"
 
+/// Feste Ids: höchstens eine Rückfrage ist zugleich offen.
+let private confirmQuestion = { TitleId = "confirm-danger-title"; MessageId = "confirm-danger-message" }
+
 /// Setzt den Fokus beim Einhängen auf den linken Knopf: ein versehentliches Enter löst nichts aus (wie
 /// `BottomSheet.confirmDanger`).
 [<ReactComponent>]
@@ -467,7 +493,8 @@ let private FocusConfirmCancel () =
     Html.none
 
 /// Wie `confirmDanger`, mit eigenem Text für den linken Knopf, Fokus darauf und über einem offenen Sheet
-/// (ledger-p2pgd, „Angefangene Buchung verwerfen?“). Wohin der Fokus nach dem Schließen geht, setzt der Aufrufer.
+/// (ledger-p2pgd, „Angefangene Buchung verwerfen?“), für Screenreader ein `alertdialog` mit Titel und Text.
+/// Wohin der Fokus nach dem Schließen geht, setzt der Aufrufer.
 let confirmDangerWith (props: ConfirmDangerProps) =
     view {
         defaultProps with
@@ -478,9 +505,11 @@ let confirmDangerWith (props: ConfirmDangerProps) =
             TestId = props.TestId
             AboveSheet = true
             CloseOnClickBeside = true
+            Question = Some confirmQuestion
     } [
         body [
             Html.p [
+                prop.id confirmQuestion.MessageId
                 prop.className "text-text-secondary"
                 prop.text props.Message
             ]
