@@ -1,7 +1,7 @@
 ---
 id: budgeting-c0kty
 title: Ladezeit des Budgets auswerten und entscheiden, was sie senkt (Monat im Client aufheben, eine Anfrage, Readmodel)
-status: backlog
+status: todo
 type: spike
 context: budgeting
 created: 2026-12-14

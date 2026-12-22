@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 14:20 -- Modeling / Promoted: budgeting-c0kty - Ladezeit des Budgets auswerten und entscheiden, was sie senkt (Monat im Client aufheben, eine Anfrage, Readmodel)
+
+**Type:** Modeling / Promote
+**BC:** budgeting
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-22 13:49 -- Batch started: [design-system-bf7ry]
 
 **Type:** Work / Batch start
