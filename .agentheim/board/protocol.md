@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 19:43 -- Review-Lauf: ledger-etfe2, ledger-h5d5q, ledger-p507t (Welle 2)
+
+**Type:** Review / Review-Lauf
+**Bereich:** 58948ff8..d0f63e7f
+**Agents:** review-backend, review-frontend, review-design, review-tests, review-complexity (Modus Diff)
+**Funde:** behoben in vier Commits (Zahl je Fund nicht festgehalten), verworfen 1, Rückfrage 0, Ticket 0, Kann-Sammlung 7
+**Behoben:** Antworten in ungünstiger Reihenfolge verfälschten Liste und Detail, doppelte Summenabfrage, Ablehnung von „Neue Buchung“ am Handy nicht sichtbar, Übersicht lud nach einem gescheiterten Anlegen nicht nach, Lesemodul führte einen Befehl aus, dazu ergänzte und gestraffte Tests
+**Commits:** f0e0bcc8, 289c0a18, 19b6c852, 3d21b4c1 (Kann-Sammlung: db29e24f, 3d21b4c1)
+**Verworfen:** Test, der Monat und Rahmen beim Nachladen im Budget unterscheidet (ginge nur mit neuem Code in der Produktion)
+**Verifikation:** VERIFY: PASS (dotnet 6980, node 550), Sweeps 63 von 63 grün
+
+---
+
 ## 2026-12-22 19:02 -- Task verified and completed: ledger-etfe2 - "Nach einer Änderung zeigt BB alte Stände: Kontostände, Listen und Übersicht laden nicht überall nach"
 
 **Type:** Work / Task completion
