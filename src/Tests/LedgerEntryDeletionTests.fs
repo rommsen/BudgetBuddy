@@ -500,7 +500,7 @@ let withoutTargetCommandTests =
                 let before = types entryId
                 deleteWithoutTarget entryId |> expectOk "Löschen"
                 match (eventsOf entryId |> List.last).Event with
-                | { Actor = UserInBb _; Body = EntryDeletedInBb p } -> Expect.isNone p.YnabTransactionId "ohne YNAB-Id"
+                | { Actor = actor; Body = EntryDeletedInBb p } when actor = romanInBb -> Expect.isNone p.YnabTransactionId "ohne YNAB-Id"
                 | other -> failtest $"EntryDeletedInBb von Roman erwartet, war {eventTypeName other.Body}"
                 Expect.isTrue (entryOf entryId).Removal.IsSome "gilt als gelöscht"
                 Expect.equal (balanceOf account) 0m "zählt nicht mehr im Kontostand"

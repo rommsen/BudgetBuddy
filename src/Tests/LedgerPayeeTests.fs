@@ -283,7 +283,7 @@ let commandTests =
             Expect.equal outcome.CurrentPayee (Some "Rewe") "neuer Payee"
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab"; "EntryPayeeChangedInBb" ] "ein Ereignis"
             match (eventsOf entryId |> List.last).Event with
-            | { Actor = UserInBb _; Body = EntryPayeeChangedInBb p } ->
+            | { Actor = actor; Body = EntryPayeeChangedInBb p } when actor = romanInBb ->
                 Expect.equal (p.OldPayee, p.NewPayee) (Some bankPayee, Some "Rewe") "Alt und Neu"
             | other -> failtest $"erwartet EntryPayeeChangedInBb von UserInBb, war {other}"
             Expect.equal (entryOf entryId).Payee (Some "Rewe") "Zustand"
@@ -367,7 +367,7 @@ let commandTests =
             Expect.equal outcome.PayeeChange PayeeChanged "entfernt"
             Expect.equal (outcome.PreviousPayee, outcome.CurrentPayee) (Some "Rewe", None) "Alt und Neu in der Antwort"
             match (eventsOf entryId |> List.last).Event with
-            | { Actor = UserInBb _; Body = EntryPayeeChangedInBb p } ->
+            | { Actor = actor; Body = EntryPayeeChangedInBb p } when actor = romanInBb ->
                 Expect.equal (p.OldPayee, p.NewPayee) (Some "Rewe", None) "Alt und Neu"
             | other -> failtest $"erwartet EntryPayeeChangedInBb von UserInBb, war {other}"
             Expect.equal (entryOf entryId).Payee None "ohne Payee"

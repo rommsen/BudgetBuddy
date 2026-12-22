@@ -177,7 +177,7 @@ let commandTests =
             Expect.equal outcome.CurrentMemo (Some "Werkzeug + Lampe") "getrimmt gespeichert"
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab"; "EntryMemoChangedInBb" ] "ein Ereignis"
             match (eventsOf entryId |> List.last).Event with
-            | { Actor = UserInBb _; Body = EntryMemoChangedInBb p } ->
+            | { Actor = actor; Body = EntryMemoChangedInBb p } when actor = romanInBb ->
                 Expect.equal (p.OldMemo, p.NewMemo) (None, Some "Werkzeug + Lampe") "Alt und Neu"
             | other -> failtest $"erwartet EntryMemoChangedInBb von UserInBb, war {other}"
             Expect.equal (entryOf entryId).Memo (Some "Werkzeug + Lampe") "Zustand"

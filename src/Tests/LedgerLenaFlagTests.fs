@@ -171,7 +171,7 @@ let flagCommandTests =
             Expect.equal outcome.Previous none "Vorzustand: kein Flag"
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab"; "EntryFlagChangedInBb" ] "ein Ereignis"
             match (eventsOf entryId |> List.last).Event with
-            | { Actor = UserInBb _; Body = EntryFlagChangedInBb p } ->
+            | { Actor = actor; Body = EntryFlagChangedInBb p } when actor = romanInBb ->
                 Expect.equal (p.OldFlagColor, p.OldFlagName) (None, None) "Alt"
                 Expect.equal (p.NewFlagColor, p.NewFlagName) (purple, Some "Lena") "Neu"
             | other -> failtest $"erwartet EntryFlagChangedInBb von UserInBb, war {other}"
