@@ -56,6 +56,6 @@ Erst mit der Auswahl trägt eine Änderung den richtigen Menschen.
 ## Notes
 Entscheidungen Roman, 2026-12-22: Nutzer ohne Login, Rechte und Passwort. Nur zuweisen, ohne Fragetext und Antwort. Nachricht 5 Minuten nach der letzten Frage, nur Name und Zahl. Skizzen vor dem Bau.
 
-Wartet auf Romans Freigabe der Skizze. Skizzen: `design/skizzen/infrastructure-hndrc/` (`wer-bist-du`, `einstellungen`). Die Karte „Kassenbuch: Lena fragen“ entfällt erst mit ledger-p2hd0 („<Nutzer> fragen“).
+Skizze von Roman freigegeben am 2026-12-22. Skizzen: `design/skizzen/infrastructure-hndrc/` (`wer-bist-du`, `einstellungen`). Die Karte „Kassenbuch: Lena fragen“ entfällt erst mit ledger-p2hd0 („<Nutzer> fragen“).
 
 Dateien: `Shared/{Api,Domain,Budgeting}.fs`, `Server/{Api,Users,Validation}.fs`, `Server/{Ledger,Budgeting}/QueryHandlers.fs`, `Client/{Api,State,Types,View}.fs`, `Client/Components/Settings/*`, `Client/Components/Ledger/View.fs`, `Client/Components/Budget/HistoryView.fs`, Fixtures in `scripts/`.

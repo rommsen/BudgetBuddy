@@ -59,6 +59,6 @@ Der Entwurf unten.
 ## Notes
 Entscheidungen Roman, 2026-12-22: Nutzer ohne Login, Rechte und Passwort. Nur zuweisen, ohne Fragetext und Antwort. Nachricht 5 Minuten nach der letzten Frage, nur Name und Zahl. Skizzen vor dem Bau.
 
-Wartet auf Romans Freigabe der Skizze. Skizze: `design/skizzen/ledger-g47hp/` (`einstellungen`). Offen: Romans Freigabe der Ausnahme von „Secrets gehen nie an den Client“ für das eigene Topic. Der Web-Push-Kanal `infrastructure-jsys4` ist dafür nicht nötig.
+Skizze von Roman freigegeben am 2026-12-22. Skizze: `design/skizzen/ledger-g47hp/` (`einstellungen`). Die Ausnahme von „Secrets gehen nie an den Client“ für das eigene Topic ist freigegeben und steht in `CLAUDE.md`. Der Web-Push-Kanal `infrastructure-jsys4` ist dafür nicht nötig.
 
 Dateien: neu `Server/Notifications.fs` und `Server/NtfyWorker.fs`, `Server/{Program,ServerConfig,Api,Users}.fs`, `Shared/Api.fs`, `Client/Components/Settings/*`, `compose.yaml`, `.env.example`, `NetworkCallGuardTests.fs`, `StructureGuardTests.fs`.

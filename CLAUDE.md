@@ -30,6 +30,8 @@ raus. Vision: `.agentheim/knowledge/vision.md`.
   Diese Grenzen nicht lockern und nicht konfigurierbar machen.
 - Secrets gehen nie an den Client. `/api` hat keine eigene Anmeldung, Schutz nur über Tailscale.
   `getSettings` liefert `AppSettingsView` ohne Secrets, `AppSettings` bleibt auf dem Server.
+  Einzige Ausnahme (Roman, 2026-12-22, ledger-g47hp): das ntfy-Thema. Ein eigener Endpoint gibt es nur an den auf dem
+  Gerät gewählten Nutzer heraus, damit er es abonnieren kann; es steht nie im Log, in `AppSettingsView` oder der Nutzerliste.
 - Live-Dienste (Comdirect, ING) nur in Integrationstests hinter `RUN_INTEGRATION_TESTS`.
   Ein normaler Testlauf ruft nie echte APIs auf und schreibt nie in eine echte Datenbank
   (`USE_MEMORY_DB` in `src/Tests/Main.fs`).
