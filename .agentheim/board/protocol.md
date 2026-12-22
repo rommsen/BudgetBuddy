@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 16:27 -- Modeling / Refined: ledger-etfe2 - Nach einer Änderung zeigt BB alte Stände: Kontostände, Listen und Übersicht laden nicht überall nach
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** todo
+**Summary:** Aus dem Bestandsreview 2026-12-22 verfeinert, 11 Kriterien.
+
+---
+
 ## 2026-12-22 16:27 -- Modeling / Refined: ledger-t7ghn - Kassenbuch: Reste von YNAB und Code, den nur Tests rufen, streichen
 
 **Type:** Modeling / Refine

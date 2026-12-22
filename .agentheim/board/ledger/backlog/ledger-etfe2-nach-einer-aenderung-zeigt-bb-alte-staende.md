@@ -6,41 +6,52 @@ type: bug
 context: ledger
 created: 2026-12-22
 completed:
-depends_on: []
-blocks: []
-tags: [captured]
-related_adrs: []
+depends_on: [ledger-t7ghn]
+blocks: [ledger-t0na2]
+tags: [client, kassenbuch, uebersicht, bestandsreview]
+related_adrs: [0055, 0014]
 related_research: []
-prior_art: []
+prior_art: [ledger-g6x1m, ledger-s2f8v, ledger-s1weh, ledger-ct3cx, ledger-rd7gb, ynab-sync-km6rx]
 ---
 
 ## Why
-Gruppe G1 aus dem Bestandsreview ledger vom 2026-12-22, von Roman zur Task gewählt.
+Gruppe G1 aus dem Bestandsreview ledger vom 2026-12-22 (Bericht: `.agentheim/knowledge/reviews/2026-12-22-ledger.md`). Die gespeicherten Daten stimmen, die Anzeige nicht: Jede Antwort zählt ihre Folgeabfragen von Hand auf, und an acht Stellen fehlen die Kontostände.
 
 ## What
-Bericht: `.agentheim/knowledge/reviews/2026-12-22-ledger.md`, Gruppe G1.
+Entscheidung Roman, 2026-12-22: gezielte Reparatur, kein Umbau. Dass der Server die geänderten Buchungen fertig zurückgibt, steht in der Kann-Sammlung ledger.
 
-Der Server meldet nach einem Befehl nur ein Teilergebnis. Der Client baut Zeile und Folgeabfragen je Befehl von Hand nach und
-vergisst dabei Stellen. Die gespeicherten Daten stimmen, falsch ist die Anzeige.
+### 1. Eine Stelle für die Folgen einer Änderung
+Eine Funktion neben `afterEntryChange` (`src/Client/Components/Ledger/State.fs:1088`) nennt die Folgen einer gelungenen Änderung, alle Antworten rufen sie:
+- Ändern sich Beträge, Konten oder Gegenbuchungen (Übertrag setzen, wechseln und lösen, auch über die Kategorie; Aufteilung; Betrag; Anlegen, Verwerfen, Löschen, Wiederherstellen; Dubletten; Gegenbuchung zurückholen): `LoadBalances`, `RefreshEntries` und `LoadCategories`.
+- Ändert sich nur Kategorie oder Memo: die Buchung selbst neu lesen. So verschwinden „aus Bestellnummer“ nach eigener Wahl und „Ersetzt die Gegenbuchung …“, sobald es kein Rückgängig mehr gibt.
 
-- src/Client/Components/Ledger/State.fs:3505 (auch 3388, 3452, 4688, 4758, 5640, 5685, 5733) | .claude/rules/elmish-state.md, Cross-Feature-Zustand; Kommentar State.fs:2401 | hoch | Nach jedem Befehl, der eine Gegenbuchung anlegt, verschiebt oder wegnimmt, `LoadBalances` schicken, bei Übertrag und Aufteilung dazu `RefreshEntries`.
-  Nach „Übertrag auf Konto B“ bleiben der Stand von B, der Bankvergleich und die Monatssummen alt, in „Alle im Budget“ fehlt die Gegenbuchung.
-- src/Client/State.fs:1184 | .claude/rules/elmish-state.md, Cross-Feature nur im Root-State | hoch | Auf der Übersicht auch `CapturedDiscarded (_, Ok ())` mit `ReloadRequested` beantworten.
-  „Rückgängig“ nach „+ Buchung“ verwirft die Buchung, die Übersicht zeigt sie weiter.
-- src/Client/Components/Ledger/State.fs:918 (auch 988, 1001, 1016, 1099, 1197) | review-complexity 4 Zustand, der sich ableiten ließe | mittel | Jeder schreibende Befehl gibt die betroffenen Buchungen als fertige `LedgerEntryView` zurück, ein Handler trägt sie ein und lädt Stände und Historie.
-  Ursache des ersten Befunds. Weiterer Schaden: „aus Bestellnummer“ bleibt nach eigener Kategoriewahl auf der Karte stehen (`CategoryFromOrderId`), der Hinweis „Ersetzt die Gegenbuchung …“ ebenso. Rund 160 Zeilen weniger. Kleine Vorstufe: eine Funktion `afterBookingChange` neben `afterEntryChange`.
-- src/Client/State.fs:854 | .claude/rules/elmish-state.md, RouteChanged Data-Loading | mittel | Kommt die PWA in den Vordergrund, Kassenbuch, Übersicht und Budget still nachladen, mit Altersgrenze.
-  Seit a1f9ebac (ynab-sync-km6rx) laden nur noch die Kategorien. Nach Stunden fehlen Buchungen aus Abruf oder von Bob, die Übersicht hat noch den alten Tag. LedgerPageTests.fs:1333 hält das heutige Verhalten fest.
-- src/Client/State.fs:683 (mit 391) | ledger-README „Nachladen im Hintergrund“ | mittel | In `FetchFinished` auch auf dem Tab „Regeln“ `RefreshEntries` und `LoadBalances` schicken, auf der Budget-Seite den Monat still neu lesen.
-  Endet der Abruf auf „Regeln“, fehlen die neuen Buchungen zurück auf „Buchungen“.
-- src/Client/Components/Ledger/Types.fs:3837 (Auslöser State.fs:1016, 1099, 1197, 4456, 4532) | ledger-README „Available frisch halten“, ADR 0055 Punkt 8 | mittel | Nach Betrag, Aufteilung, Übertrag, Anlegen, Löschen und Wiederherstellen `LoadCategories` schicken.
-- src/Client/Components/Ledger/State.fs:2670 (auch 1997) | Kommentar an `monthFlowAfterSelect` (State.fs:257, ledger-rd7gb) | mittel | In `PresetFilter` und `presetWith` `MonthFlow` über `monthFlowAfterSelect` setzen.
-  Beim Sprung aus einer anderen Seite stehen unter Konto B kurz die Monatssummen von Konto A.
+Heute fehlen die Kontostände an State.fs:3388, 3452, 3505, 4688, 4758, 5640, 5685, 5733.
 
-Zusammenhang: Die Task zu G5 (Reste von YNAB im Kassenbuch) zuerst zu bauen macht den Umbau „fertige Buchungen zurückgeben“ kleiner. Die beiden hohen Befunde lassen sich auch vorher einzeln beheben.
+### 2. Übersicht nach „Rückgängig“
+`src/Client/State.fs:1184`: Auch `CapturedDiscarded (_, Ok ())` lädt die Übersicht neu.
+
+### 3. App kommt in den Vordergrund
+`VisibilityChanged` (`src/Client/State.fs:854`) lädt Kassenbuch, Übersicht und Budget still nach, wenn der Stand älter als zwei Minuten ist (gleiche Grenze wie bei den Kategorien). Die Übersicht rechnet mit dem neuen Tag. Seit ynab-sync-km6rx (Client ohne YNAB) laden nur noch die Kategorien.
+
+### 4. Abruf endet auf einer anderen Seite
+`FetchFinished` (`src/Client/State.fs:683`): Auf dem Tab „Regeln“ laden Liste und Kontostände wie auf „Buchungen“, auf der Budget-Seite liest BB den Monat still neu.
+
+### 5. Monatssummen beim Kontowechsel
+`PresetFilter` (State.fs:2670) und `presetWith` (1997) setzen `MonthFlow` über `monthFlowAfterSelect`.
 
 ## Acceptance criteria
-- [ ] To be defined during refinement.
+- [ ] Regressionstests, vor dem Fix rot: Nach jedem der acht genannten Wege schickt der Client `LoadBalances`. Eine Tabelle zählt alle Antworten auf ändernde Befehle auf, damit eine neue auffällt.
+- [ ] „Übertrag auf Konto B“ ohne passende Buchung dort: In „Alle im Budget“ steht danach die Gegenbuchung, der Stand von B stimmt. Test.
+- [ ] Betrag ändern und sofort danach umbuchen: Die Karte „Budget nach dem Wechsel“ rechnet mit dem neuen Betrag. Test, vor dem Fix rot.
+- [ ] Nach eigener Kategoriewahl auf der Karte des Durchgehens steht „aus Bestellnummer“ nicht mehr da. Regressionstest, vor dem Fix rot.
+- [ ] „Rückgängig“ nach „+ Buchung“ auf der Übersicht schickt `ReloadRequested`. Regressionstest, vor dem Fix rot.
+- [ ] Vordergrund mit altem Stand: Kassenbuch, Übersicht und Budget laden still nach, mit frischem Stand nicht. Über Mitternacht zeigt die Übersicht den neuen Tag. Die Uhrzeit kommt als Parameter. Die heutigen Tests in `LedgerPageTests.fs` (Liste „PWA-Vordergrund“) sind an die neue Regel angepasst.
+- [ ] Stilles Nachladen lässt Auswahl, Scrollstand, offenes Detail, angefangene „Neue Buchung“ und eine laufende oder angefangene Zuweisung im Budget stehen. Tests je Seite.
+- [ ] Abruf endet auf „Regeln“: Zurück auf „Buchungen“ stehen die neuen Buchungen da. Abruf endet auf der Budget-Seite: Der Monat liest neu. Je ein Regressionstest, vor dem Fix rot.
+- [ ] Sprung aus einer anderen Seite auf Konto B zeigt nie die Monatssummen von Konto A. Regressionstest, vor dem Fix rot.
+- [ ] README „Available frisch halten“ sagt, wann die Kategorien laden: beim Betreten des Kassenbuchs immer, im Vordergrund ab zwei Minuten, nach einer Änderung am Geld.
+- [ ] `./verify.sh` endet mit `VERIFY: PASS`; die ledger-README beschreibt den neuen Stand (`npm run check:readme-delta`).
 
 ## Notes
-Captured via `quick-capture` on 2026-12-22, raw, unrefined. Needs a `modeling` refine pass before it can be promoted. Die Task ist bewusst groß, kleiner geschnitten wird beim Verfeinern.
+Verfeinert am 2026-12-22. Zeilennummern gelten für Stand 457cb440.
+Kein neues sichtbares Element. Beim Durchgehen mit vielen Karten auf die Zahl der Abfragen je Karte achten: Eine reine Kategorieänderung lädt keine Kontostände.
