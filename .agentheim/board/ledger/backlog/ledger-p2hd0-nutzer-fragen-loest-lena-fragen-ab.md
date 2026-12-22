@@ -80,6 +80,6 @@ Deshalb beim Start einmal das Log falten und Flag- und Frage-Spalten schreiben, 
 ## Notes
 Entscheidungen Roman, 2026-12-22: Nutzer ohne Login, Rechte und Passwort. Nur zuweisen, ohne Fragetext und Antwort. Nachricht 5 Minuten nach der letzten Frage, nur Name und Zahl. Skizzen vor dem Bau.
 
-Wartet auf Romans Freigabe der Skizze. Skizzen: `design/skizzen/ledger-p2hd0/` (`kassenbuch-dich`, `kassenbuch-gefragt`, `kassenbuch-drei`). Vor dem Deploy: Sicherung der Datenbank und Zahl der offenen Lena-Flags auf einer Kopie prüfen.
+Skizze von Roman freigegeben am 2026-12-22. Skizzen: `design/skizzen/ledger-p2hd0/` (`kassenbuch-dich`, `kassenbuch-gefragt`, `kassenbuch-drei`). Vor dem Deploy: Sicherung der Datenbank und Zahl der offenen Lena-Flags auf einer Kopie prüfen.
 
 Dateien: `Shared/{Domain,Api}.fs`, `Server/Ledger/{Events,Domain,CommandHandlers,Persistence,QueryHandlers}.fs`, `Server/{Api,Validation,Persistence,Program}.fs`, `Client/Components/Ledger/*`, `Client/Components/Settings/*`, `Client/Components/Overview/*` (Zähler, Marke), `Client/DesignSystem/{Badge,MultiSelect,Icons}.fs`, `Client/styles.css`, `LedgerLenaFlag*Tests.fs`, `scripts/ledger-lena.test.mjs`, `scripts/layout-states.mjs` und elf Stellen mit `getLenaFlagSettings` in `scripts/`. Größte Task der Reihe.

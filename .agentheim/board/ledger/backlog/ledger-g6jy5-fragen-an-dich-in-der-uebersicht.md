@@ -36,6 +36,6 @@ Texte und Aufbau nach der Skizze: Der Eintrag heißt „n Fragen an dich“ und 
 ## Notes
 Entscheidungen Roman, 2026-12-22: Nutzer ohne Login, Rechte und Passwort. Nur zuweisen, ohne Fragetext und Antwort. Nachricht 5 Minuten nach der letzten Frage, nur Name und Zahl. Skizzen vor dem Bau.
 
-Wartet auf Romans Freigabe der Skizze. Skizzen: `design/skizzen/ledger-g6jy5/` (`uebersicht`, `fragen`).
+Skizze von Roman freigegeben am 2026-12-22. Skizzen: `design/skizzen/ledger-g6jy5/` (`uebersicht`, `fragen`).
 
 Dateien: `Shared/Api.fs`, `Server/Api.fs`, `Server/Ledger/{QueryHandlers,Persistence}.fs`, `Client/Components/Overview/*`, `Client/Components/Ledger/{Types,State,View}.fs`, `Client/{State,Types}.fs`, `scripts/durchgehen.test.mjs`.
