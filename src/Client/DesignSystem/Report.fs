@@ -71,6 +71,31 @@ let menuButton (testId: string) (label: string) (detail: string option) (isOpen:
         ]
     ]
 
+/// `menuButton` in einer Klassenliste für beide Geräte (Report „Vermögen“, ledger-xk67j): am Handy füllt er die Zeile
+/// zwischen den Pfeilen und zeigt nur den Namen, ab `md` ist er so breit wie sein Text mit dem Zeitraum dahinter. Der
+/// Aufrufer legt ihn in eine Flex-Zeile.
+let menuButtonFluid (testId: string) (label: string) (detail: string) (isOpen: bool) (onClick: unit -> unit) : ReactElement =
+    Html.button [
+        prop.type' "button"
+        prop.custom ("data-testid", testId)
+        prop.custom ("aria-haspopup", "dialog")
+        prop.ariaExpanded isOpen
+        prop.className
+            $"flex min-w-0 flex-1 items-center justify-between gap-2 h-12 md:h-9 md:flex-none px-3 rounded-lg border border-border-strong bg-surface-card {FontSizes.compactFromMd} font-medium text-text-primary cursor-pointer touch-manipulation hover:bg-surface-hover"
+        prop.onClick (fun _ -> onClick ())
+        prop.children [
+            Html.span [
+                prop.className "min-w-0 truncate"
+                prop.title $"{label} · {detail}"
+                prop.children [
+                    Html.text label
+                    Html.span [ prop.className "hidden md:inline font-normal text-text-secondary"; prop.text $" · {detail}" ]
+                ]
+            ]
+            Icons.chevronDown Icons.XS Icons.Default
+        ]
+    ]
+
 // ============================================
 // Auswahl des Zeitraums (Board E links)
 // ============================================
@@ -800,5 +825,74 @@ let monthEntriesHead (text: string) (deviation: (string * bool) option) : ReactE
             | Some (d, outlier) ->
                 Html.span [ prop.custom ("data-testid", "report-drill-deviation"); prop.className $"shrink-0 text-xs {deviationClass outlier}"; prop.text d ]
             | None -> Html.none
+        ]
+    ]
+
+// ============================================
+// Kachel mit Farbfeld (Report „Vermögen“, ledger-xk67j)
+// ============================================
+
+/// Die Farbe einer Veränderung: über 0 grün, im Minus rot, 0 neutral in der Farbe der Umgebung.
+let private changeClass (amount: decimal) : string =
+    if amount > 0m then Colors.successSoft
+    elif amount < 0m then Colors.error
+    else ""
+
+/// Eine Veränderung in Mono in ihrer Farbe („+4.073,45 €“), in der Kachel und unter der Summe des Reports „Vermögen“.
+let changeFigure (amount: decimal) (text: string) : ReactElement =
+    Html.span [ prop.className $"{Fonts.mono} tabular-nums whitespace-nowrap {changeClass amount}"; prop.text text ]
+
+/// Das Farbfeld einer Kachel, wie ihr Segment im Balken.
+type Swatch =
+    | BudgetSwatch
+    | OutsideSwatch
+
+let private swatchClass (swatch: Swatch) : string =
+    match swatch with
+    | BudgetSwatch -> WealthTones.budget
+    | OutsideSwatch -> WealthTones.outside
+
+/// Eine Kachel mit dem Farbfeld ihres Segments im Balken. `Change`: Betrag und Text der Veränderung, `None` ohne
+/// Vergleich; `Since` sagt, seit wann, oder warum es keinen gibt.
+type LegendTile = {
+    TestId: string
+    Label: string
+    Swatch: Swatch
+    Value: string
+    /// Ein Wert im Minus steht rot.
+    IsNegative: bool
+    Change: (decimal * string) option
+    Since: string
+}
+
+let private tileValueClass (isNegative: bool) : string = if isNegative then Colors.error else Colors.textPrimary
+
+/// Kachel als Legende der gestapelten Balken (`Stats.stackedMonthBars`): Farbfeld 10 px und Name, darunter der Wert in
+/// Mono 17 px halbfett, darunter in zwei Zeilen die Veränderung und ihr Bezug. Die Höhe bleibt ohne Veränderung gleich.
+let legendTile (tile: LegendTile) : ReactElement =
+    Html.div [
+        prop.custom ("data-testid", tile.TestId)
+        prop.className $"min-w-0 {Radius.tile} border border-border-subtle bg-surface-app px-3 py-2.5"
+        prop.children [
+            Html.div [
+                prop.className $"flex items-center gap-1.5 {FontSizes.xs} {Colors.textSecondary}"
+                prop.children [
+                    Html.span [ prop.ariaHidden true; prop.className $"h-2.5 w-2.5 shrink-0 rounded-[2px] {swatchClass tile.Swatch}" ]
+                    Html.span [ prop.className "truncate"; prop.text tile.Label ]
+                ]
+            ]
+            Html.div [
+                prop.className $"mt-1 {Fonts.mono} {FontSizes.fieldFigure} font-semibold tabular-nums whitespace-nowrap {tileValueClass tile.IsNegative}"
+                prop.text tile.Value
+            ]
+            Html.div [
+                prop.className $"mt-0.5 flex min-h-8 flex-col {FontSizes.xs} {Colors.textMuted}"
+                prop.children [
+                    match tile.Change with
+                    | Some (amount, text) -> changeFigure amount text
+                    | None -> Html.none
+                    Html.span [ prop.className "truncate"; prop.title tile.Since; prop.text tile.Since ]
+                ]
+            ]
         ]
     ]

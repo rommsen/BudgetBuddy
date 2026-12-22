@@ -17,6 +17,7 @@
 import { HANDY_WIDTH, measure, PC_WIDTH, settle } from "./layout-invariants.mjs";
 import { mockCapture } from "./ledger-capture-fixture.mjs";
 import { mockReport } from "./report-fixture.mjs";
+import { mockWealth } from "./wealth-fixture.mjs";
 import { cancelByIn, factsheetOn, mockFactsheets } from "./factsheet-fixture.mjs";
 import { clickPosition, DIREKT, mockDepot, openPositions, rememberAccount } from "./depot-fixture.mjs";
 import { buildAccountsFixture, buildBalancesFixture, buildCategoriesFixture, buildEntryFixture, CATEGORY_IDS, fixtureGuid, mockFilterBarApi } from "./ledger-filter-bar.mjs";
@@ -1470,6 +1471,31 @@ export const STATES = [
         await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
         const shell = width < 1280 ? "report-drill-sheet" : "report-drill-panel";
         await page.locator(`[data-testid="${shell}"] [data-testid="report-drill-entry"]`).first().waitFor();
+      }
+    },
+  },
+  // ledger-xk67j: der Report „Vermögen“, zweiter Tab der Seite Reports. Am Handy ein früherer Monat gewählt („Heute
+  // zeigen“ neben dem Namen), am PC heute. Neu ohne Wegfall: Karte mit Balken und Kontenliste zeigt kein Zustand.
+  {
+    name: "reports-vermoegen",
+    route: "/reports/vermoegen",
+    widths: [HANDY_WIDTH, PC_WIDTH],
+    // Zwölf Balken teilen sich am Handy die Breite (25 px je Knopf bei 218 px Höhe), „Heute zeigen“ steht 16 px hoch in
+    // seiner Zeile und ragt nur mit `::before` darüber hinaus. Beides wie die freigegebene Skizze, Kann-Sammlung ledger.
+    exceptions: [
+      { width: HANDY_WIDTH, inv: 2, selector: 'button[data-testid="wealth-month"]' },
+      { width: HANDY_WIDTH, inv: 2, selector: 'button[data-testid="wealth-today"]' },
+    ],
+    mock: async (page) => {
+      await mockApp(page);
+      await mockDepot(page);
+      await mockWealth(page);
+    },
+    open: async (page, { mobile }) => {
+      await page.getByTestId("wealth-card").waitFor();
+      if (mobile) {
+        await page.getByTestId("wealth-month").nth(4).click();
+        await page.getByTestId("wealth-today").waitFor();
       }
     },
   },

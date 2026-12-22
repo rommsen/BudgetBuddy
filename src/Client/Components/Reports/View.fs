@@ -1,4 +1,4 @@
-/// Die Seite „Reports“ mit dem Report „Einnahmen und Ausgaben“ (budgeting-jjy6p, Skizze Board A am PC, C am Handy, E
+/// Der Report „Einnahmen und Ausgaben“ der Seite „Reports“ (budgeting-jjy6p, Skizze Board A am PC, C am Handy, E
 /// für Zeitraum und Kategorien). Bausteine aus `DesignSystem/Report.fs`; was angezeigt wird, rechnen die reinen
 /// Funktionen in `Components.Reports.Types`.
 module Components.Reports.View
@@ -8,10 +8,6 @@ open Shared.Budgeting
 open Types
 open Client.DesignSystem
 open Components.Reports.Types
-
-/// Der Titel der Seite, bis zum zweiten Report zugleich der Report.
-[<Literal>]
-let Title = "Einnahmen und Ausgaben"
 
 // ============================================
 // Tabelle
@@ -203,41 +199,16 @@ let private drillSheet (incomeCategory: System.Guid option) (shell: DrillShape o
 // Menüs
 // ============================================
 
-let private periodBody (model: Model) (dispatch: Msg -> unit) : ReactElement =
-    let first, last = rangeOf model
-    let isCustom =
-        match model.Period with
-        | Custom _ -> true
-        | Preset _ -> false
-    let choices = monthChoices model.CurrentMonth model.FirstBooking model.Period |> List.map (fun m -> monthKeyOf m, shortMonthYear m)
-    let onMonth (msg: MonthIndex -> Msg) (value: string) = tryMonthIndex value |> Option.iter (msg >> dispatch)
-    Html.div [
-        prop.custom ("data-testid", "report-period-menu")
-        prop.className "flex flex-col gap-3"
-        prop.children [
-            // Eine kurze Auswahl (§7.9): am PC steht der Fokus beim Öffnen auf der gewählten Vorgabe, ↑↓ bewegen ihn,
-            // Enter wählt; schließt das Menü, geht der Fokus zurück auf den Knopf.
-            PickerParts.ShortChoiceFor "report-period-options" (Some $"[data-testid=\"{menuTrigger PeriodMenu}\"]") [
-                Report.periodOptions [
-                    for preset in presets do
-                        Report.periodOption
-                            "report-period-option"
-                            (periodName (Preset preset))
-                            (presetHint model.CurrentMonth model.FirstBooking preset)
-                            (model.Period = Preset preset)
-                            (fun () -> dispatch (ChoosePreset preset))
-                    Report.periodOption "report-period-option" "Frei" "" isCustom (fun () -> dispatch ChooseCustom)
-                ]
-            ]
-            Html.div [
-                prop.className "flex gap-2"
-                prop.children [
-                    Report.monthSelect "report-period-from" "Von" (monthKeyOf first) choices (onMonth ChooseFrom)
-                    Report.monthSelect "report-period-to" "Bis" (monthKeyOf last) choices (onMonth ChooseTo)
-                ]
-            ]
-        ]
-    ]
+let private periodMenu (model: Model) (dispatch: Msg -> unit) : PeriodMenu.Props =
+    { Current = model.CurrentMonth
+      FirstBooking = model.FirstBooking
+      Period = model.Period
+      IsOpen = model.Menu = Some PeriodMenu
+      OnPreset = ChoosePreset >> dispatch
+      OnCustom = fun () -> dispatch ChooseCustom
+      OnFrom = ChooseFrom >> dispatch
+      OnTo = ChooseTo >> dispatch
+      OnClose = fun () -> dispatch CloseMenu }
 
 let private categoryBody (model: Model) (dispatch: Msg -> unit) : ReactElement =
     // Die Kategorien der letzten Antwort: lädt ein anderer Zeitraum, bleibt das offene Menü stehen.
@@ -351,10 +322,9 @@ let private header (desktop: bool) (model: Model) (shown: IncomeExpenseReport op
         Html.div [
             prop.className "flex flex-col gap-3"
             prop.children [
-                PageHeader.top None Title None []
                 Html.div [
                     escape
-                    prop.className "flex flex-wrap items-center gap-2 -mt-1"
+                    prop.className "flex flex-wrap items-center gap-2"
                     prop.children [
                         Html.div [
                             prop.className "flex items-center gap-1"
@@ -365,7 +335,7 @@ let private header (desktop: bool) (model: Model) (shown: IncomeExpenseReport op
                                     prop.className "relative"
                                     prop.children [
                                         menuButtonFor model dispatch false PeriodMenu (periodName model.Period) (Some (spanText first last))
-                                        popover model PeriodMenu dispatch (periodBody model dispatch)
+                                        PeriodMenu.popover (periodMenu model dispatch)
                                     ]
                                 ]
                                 later
@@ -392,10 +362,9 @@ let private header (desktop: bool) (model: Model) (shown: IncomeExpenseReport op
         Html.div [
             prop.className "flex flex-col gap-2.5"
             prop.children [
-                PageHeader.top None Title None []
                 Html.div [
                     // 8 px zwischen ‹, Zeitraum und › (§7.15, Skizze Board C).
-                    prop.className "flex items-center gap-2 -mt-1"
+                    prop.className "flex items-center gap-2"
                     prop.children [
                         earlier
                         Html.div [
@@ -421,7 +390,7 @@ let private header (desktop: bool) (model: Model) (shown: IncomeExpenseReport op
                     prop.className "text-xs text-text-muted"
                     prop.text (mobileNoteText first last months)
                 ]
-                sheet model PeriodMenu "Zeitraum" dispatch (periodBody model dispatch)
+                PeriodMenu.sheet (periodMenu model dispatch)
                 sheet model CategoryMenu "Kategorien" dispatch (categoryBody model dispatch)
             ]
         ]
@@ -431,8 +400,8 @@ let private header (desktop: bool) (model: Model) (shown: IncomeExpenseReport op
 // ============================================
 
 /// Die Seite. `incomeCategory`: die Id von „Inflow: Ready to Assign“ aus der Kategorienliste, für die Buchungen eines
-/// Payees (budgeting-rp097).
-let view (incomeCategory: System.Guid option) (model: Model) (dispatch: Msg -> unit) : ReactElement =
+/// Payees (budgeting-rp097). `head`: der Kopf mit den Tabs beider Reports (`Head.view`).
+let view (head: ReactElement) (incomeCategory: System.Guid option) (model: Model) (dispatch: Msg -> unit) : ReactElement =
     let desktop = Viewport.isDesktopViewport ()
     // Die Reports zeigen das Panel erst ab 1280 px (`ReportPanelMinWidth`), nicht ab 1024 px wie die anderen Seiten.
     let viewportWidth = Viewport.viewportWidth ()
@@ -456,6 +425,7 @@ let view (incomeCategory: System.Guid option) (model: Model) (dispatch: Msg -> u
             prop.custom ("data-testid", "reports-page")
             prop.className "flex flex-col gap-4 py-2 md:gap-[18px]"
             prop.children [
+                head
                 header desktop model shown dispatch
                 // Esc schließt das Panel und gibt den Fokus an die Zelle zurück (§7.8 Punkt 6); ein offenes Menü nimmt
                 // Esc zuerst (`drillEscapeTarget`).

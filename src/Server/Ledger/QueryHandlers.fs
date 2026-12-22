@@ -1047,6 +1047,55 @@ let getDepotAccountView (zone: TimeZoneInfo) (accountId: Guid) : Async<Result<De
                     )
     }
 
+/// Die Lese-Quellen der Lesesicht **Vermögen** (ledger-xk67j). Angeschlossen in `liveWealthPort`.
+type WealthPort = {
+    LoadAccounts: unit -> Async<LedgerAccount list>
+    LoadBookingsUntil: DateTime -> Async<(LedgerAccountId * DateTime * Money) list>
+    LoadDepots: unit -> Async<Ledger.Depot.Depot list>
+    LoadDepotState: Ledger.Depot.DepotId -> Async<Ledger.Depot.DepotState option>
+    LoadDepotSnapshots: Ledger.Depot.DepotId -> Async<Ledger.Persistence.StoredDepotSnapshot list>
+}
+
+let liveWealthPort : WealthPort =
+    { LoadAccounts = Ledger.Persistence.loadAccounts
+      LoadBookingsUntil = Ledger.Persistence.loadDatedAmountsUntil
+      LoadDepots = Ledger.Persistence.loadDepots
+      LoadDepotState = Ledger.Persistence.loadDepotState
+      LoadDepotSnapshots = Ledger.Persistence.loadDepotSnapshots }
+
+/// Die Lesesicht **Vermögen** von Monat `first` bis Monat `last` (Monatserste), gerechnet in `Ledger.Wealth.wealthView`.
+/// Konten, Buchungen bis `today` und Depots mit je einer Abfrage, dazu je Depot Zuordnung und alle Bestände: die Zahl der
+/// Abfragen hängt nur an der Zahl der Depots. `today` ist der Berliner Kalendertag.
+let getWealthWith (port: WealthPort) (today: DateOnly) (first: DateTime) (last: DateTime) : Async<WealthView> =
+    async {
+        let today = today.ToDateTime TimeOnly.MinValue
+        let! accounts = port.LoadAccounts ()
+        let! bookings = port.LoadBookingsUntil today
+        let! depots = port.LoadDepots ()
+        let! histories =
+            depots
+            |> List.map (fun depot ->
+                async {
+                    let! state = port.LoadDepotState depot.Id
+                    let! snapshots = port.LoadDepotSnapshots depot.Id
+                    return
+                        state
+                        |> Option.map (fun state ->
+                            ({ State = state
+                               Holdings =
+                                 snapshots
+                                 |> List.map (fun s ->
+                                     ({ Day = s.Day
+                                        StatementTime = s.Observation.StatementTime
+                                        Positions = s.Observation.Positions } : Ledger.Wealth.HoldingsOfDay)) }
+                             : Ledger.Wealth.DepotHistory))
+                })
+            |> Async.Sequential
+        return
+            Ledger.Wealth.wealthView today first last
+                { Accounts = accounts; Bookings = bookings; Depots = histories |> Array.toList |> List.choose id }
+    }
+
 /// Die Kontenwahl der Einstellungen, Karte „Konten“ und ING-Kontenauswahl (ledger-a7k4t, ADR 0111 Punkt 11): die
 /// offenen gespiegelten Konten aus `ledger_accounts` in der Folge von YNABs Kontenliste (`ynab_position`, ohne Stelle
 /// dahinter nach Name), mit dem Stand aus dem Kassenbuch, ohne YNAB-Aufruf.

@@ -2,8 +2,8 @@
   {
     "file": "src/Client/DesignSystem/Tokens.fs",
     "pattern": "text-arbitrary-size",
-    "count": 20,
-    "reason": "Definitionsstelle der Typografie-Skala (FontSizes, ListRoles): text-[10px], text-[11px], text-[13px], text-[15px], text-[17px] und text-[22px] stehen nur hier (ADR 0049, Styleguide §2); dazu die Rollen der Budget-Liste in ListRoles (budgeting-c9z7h) sowie fieldFigure und fieldName für `Input.selectFieldWithAmount` (ledger-gssdy) und overviewBalance (28 px) für die Übersicht im Panel des Kassenbuchs (ledger-rd7gb), tileInitial (17 px) für die Kachel der Karte eines Steckbriefs (design-system-hcexn)."
+    "count": 21,
+    "reason": "Definitionsstelle der Typografie-Skala (FontSizes, ListRoles): text-[10px], text-[11px], text-[13px], text-[15px], text-[17px] und text-[22px] stehen nur hier (ADR 0049, Styleguide §2); dazu die Rollen der Budget-Liste in ListRoles (budgeting-c9z7h) sowie fieldFigure und fieldName für `Input.selectFieldWithAmount` (ledger-gssdy) und overviewBalance (28 px) für die Übersicht im Panel des Kassenbuchs (ledger-rd7gb), reportTotal (28 px) für die Summe des Reports „Vermögen“ (ledger-xk67j), tileInitial (17 px) für die Kachel der Karte eines Steckbriefs (design-system-hcexn)."
   },
   {
     "file": "src/Client/DesignSystem/Input.fs",

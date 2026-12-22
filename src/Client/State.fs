@@ -68,6 +68,8 @@ type Model = {
 
     // Die Reports (budgeting-jjy6p).
     Reports: Components.Reports.Types.Model
+    // Der Report „Vermögen“ (ledger-xk67j).
+    Wealth: Components.Reports.WealthTypes.Model
 
     // Die Steckbriefe (factsheets-rxszj).
     Factsheets: Components.Factsheets.Types.Model
@@ -119,6 +121,7 @@ type Msg =
     | BudgetMsg of Components.Budget.Types.Msg
     | OverviewMsg of Components.Overview.Types.Msg
     | ReportsMsg of Components.Reports.Types.Msg
+    | WealthMsg of Components.Reports.WealthTypes.Msg
     | FactsheetsMsg of Components.Factsheets.Types.Msg
 
     // Übergänge aus Übersicht und Seitenleiste (design-system-k6kfw)
@@ -301,6 +304,9 @@ let rec pageLoadCmd (page: Page) : Cmd<Msg> =
             Cmd.map ReportsMsg (Cmd.ofMsg (Components.Reports.Types.Entered (Client.BerlinDate.today ())))
             Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.EnsureCategoriesFresh)
         ]
+    | ReportsWealth ->
+        // Bei jedem Betreten von vorn: „Letzte 12 Monate“, der letzte Stichtag (ledger-xk67j).
+        Cmd.map WealthMsg (Cmd.ofMsg (Components.Reports.WealthTypes.Entered (Client.BerlinDate.today ())))
     | Factsheets ->
         // Bei jedem Betreten von vorn mit dem Berliner Tag: Lesemodell und Personen (factsheets-rxszj).
         Cmd.map FactsheetsMsg (Cmd.ofMsg (Components.Factsheets.Types.Entered (Client.BerlinDate.today ())))
@@ -457,6 +463,7 @@ let isPageReady (model: Model) : bool =
     | BudgetTargetCheck -> notLoading model.Budget.TargetCheck.Data
     | BudgetCategories -> notLoading model.Budget.CategoryAdmin.Groups
     | Reports -> notLoading model.Reports.Report
+    | ReportsWealth -> notLoading model.Wealth.Wealth
     | Factsheets -> notLoading model.Factsheets.Overview
     | Review ->
         match model.Ledger.Review with
@@ -547,6 +554,7 @@ let init () : Model * Cmd<Msg> =
         Budget = Components.Budget.State.init ()
         Overview = Components.Overview.Types.init
         Reports = Components.Reports.Types.initAt (Client.BerlinDate.today ())
+        Wealth = Components.Reports.WealthTypes.initAt (Client.BerlinDate.today ())
         Factsheets = Components.Factsheets.Types.initAt (Client.BerlinDate.today ())
         SettingsReturn = Overview
         Linking = noLinking
@@ -1215,6 +1223,14 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
     | ReportsMsg reportsMsg ->
         let reports', cmd = Components.Reports.State.update reportsMsg model.Reports
         { model with Reports = reports' }, Cmd.map ReportsMsg cmd
+
+    // Ein Konto der Liste im Report „Vermögen“: das Kassenbuch mit diesem Konto, Zurück führt auf den Report.
+    | WealthMsg (Components.Reports.WealthTypes.OpenAccount accountId) ->
+        model, Cmd.ofMsg (OpenLedgerAccount (Components.Ledger.Types.OneAccount accountId))
+
+    | WealthMsg wealthMsg ->
+        let wealth', cmd = Components.Reports.WealthState.update wealthMsg model.Wealth
+        { model with Wealth = wealth' }, Cmd.map WealthMsg cmd
 
     | OpenPinnedCategory categoryId ->
         let model', cmd =

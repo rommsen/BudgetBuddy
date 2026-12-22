@@ -367,6 +367,11 @@ let private rows : Row list = [
     { Endpoint = "LedgerApi.getBankComparison"; Case = "schwach: Abfrage ohne Absturz"
       Run = fun () -> ledgerApi.getBankComparison () |> run |> ignore }
     // ledger-be7st: Depot-Ansicht und „Papier einordnen“.
+    { Endpoint = "LedgerApi.getWealth"; Case = "ungültiger Zeitraum und Zukunft: Fehler mit Grund; gültiger: keine Ausnahme"
+      Run = fun () ->
+        ledgerApi.getWealth { FirstMonth = "2026-03-01"; LastMonth = "2026-02-01" } |> run |> expectError "von nach bis"
+        ledgerApi.getWealth { FirstMonth = "2026-01-01"; LastMonth = "2999-01-01" } |> run |> expectError "Zukunft"
+        ledgerApi.getWealth { FirstMonth = "2026-01-01"; LastMonth = "2026-02-01" } |> run |> ignore }
     { Endpoint = "LedgerApi.getDepotAccountView"; Case = "unbekanntes Konto: Fehler"
       Run = fun () -> ledgerApi.getDepotAccountView (Guid.NewGuid()) |> run |> expectError "Konto" }
     { Endpoint = "LedgerApi.classifySecurity"; Case = "ungültige ISIN, unbekanntes Depot: Fehler"

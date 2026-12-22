@@ -372,6 +372,15 @@ export const POPOVERS = [
     isOpen: (page) => page.locator('[data-testid="report-period-menu"]').count().then((n) => n > 0),
     inside: (page) => page.locator('[data-testid="report-period-from"]').focus(),
   },
+  // ledger-xk67j: dieselbe Auswahl im Report „Vermögen“, mit eigenem Hörer für Esc.
+  {
+    name: "Vermögen: Zeitraum",
+    state: "reports-vermoegen",
+    ready: (page) => page.getByTestId("wealth-card").waitFor(),
+    trigger: (page) => page.locator('[data-testid="report-period"]').locator("visible=true").first(),
+    isOpen: (page) => page.locator('[data-testid="report-period-menu"]').count().then((n) => n > 0),
+    inside: (page) => page.locator('[data-testid="report-period-from"]').focus(),
+  },
   {
     name: "Reports: Kategorien",
     state: "reports",

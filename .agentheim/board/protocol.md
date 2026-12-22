@@ -5,6 +5,31 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 12:47 -- Task verified and completed: ledger-xk67j - "Vermögen gesamt und Verlauf: Summe aller Konten getrennt nach im Budget und außerhalb, Verlauf je Monatsende aus Kontoständen und Depotbeständen"
+
+**Type:** Work / Task completion
+**Task:** ledger-xk67j - "Vermögen gesamt und Verlauf: Summe aller Konten getrennt nach im Budget und außerhalb, Verlauf je Monatsende aus Kontoständen und Depotbeständen"
+**Summary:** Report „Vermögen“ unter Reports: Summe aller Konten getrennt nach im Budget und außerhalb, Verlauf je Monats- oder Jahresende, Kontenliste je Stichtag
+**Duration:** rund 1h 15m
+**Verification:** PASS (iteration 2)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 64
+**Tests added:** 40
+**ADRs written:** none
+
+---
+
+## 2026-12-22 12:47 -- Verification failed: ledger-xk67j - Vermögen gesamt und Verlauf: Summe aller Konten getrennt nach im Budget und außerhalb, Verlauf je Monatsende aus Kontoständen und Depotbeständen
+
+**Type:** Work / Verification failure
+**Task:** ledger-xk67j - Vermögen gesamt und Verlauf: Summe aller Konten getrennt nach im Budget und außerhalb, Verlauf je Monatsende aus Kontoständen und Depotbeständen
+**Iteration:** 1 of 3
+**Reasons:** README-Satz zur Abweichung von der Seitenleiste falsch, Währungszweig der Rechnung ohne Test
+**Iteration hint:** likely-fixable
+**Next:** vom Conductor im Worktree behoben (CLAUDE.md, „Nachbesserung nach Verifier-FAIL“)
+
+---
+
 ## 2026-12-22 12:28 -- Modeling / Refined: design-system-bf7ry - Buddy fliegt eine Runde (Aussetzer in Firefox)
 
 **Type:** Modeling / Refine

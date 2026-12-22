@@ -42,6 +42,7 @@ let private rootModel (page: Page) : State.Model =
       Budget = Components.Budget.State.init ()
       Overview = Components.Overview.Types.init
       Reports = Components.Reports.Types.initAt (System.DateTime(2026, 12, 1))
+      Wealth = Components.Reports.WealthTypes.initAt (System.DateTime(2026, 12, 1))
       Factsheets = Components.Factsheets.Types.initAt (System.DateTime(2026, 12, 1))
       SettingsReturn = Page.Overview; Linking = State.noLinking }
 

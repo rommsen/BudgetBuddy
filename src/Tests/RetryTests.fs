@@ -173,6 +173,8 @@ let tests =
                     "getReviewQueue"; "getLedgerEntry"; "getPayeeCategorySuggestions"; "getLedgerEntry"
                     // ledger-hg5m5: das Urteil „passt schon“ für das Regel-Angebot.
                     "ruleCategoryFor" ]
+                  // ledger-xk67j: der Report „Vermögen“ liest nur.
+                  "Components/Reports/WealthState.fs", [ "getWealth" ]
                   // banking-import-d0fey: das Sheet „Abrufen“ liest nur die Sitzung.
                   "Components/Fetch/State.fs", [ "getCurrentSession" ]
                   "Components/Budget/State.fs",

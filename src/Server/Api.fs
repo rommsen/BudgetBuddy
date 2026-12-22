@@ -830,6 +830,17 @@ let ledgerApi : LedgerApi = {
     getLedgerAccountBalances = fun () -> Ledger.QueryHandlers.getLedgerAccountBalances ()
     getBankComparison = fun () -> Ledger.QueryHandlers.getBankComparison ()
 
+    // Vermögen (ledger-xk67j, ADR 0117): Zeitraum an der Grenze prüfen, alle Fehler zugleich, dann lesen.
+    getWealth = fun query ->
+        async {
+            let today = DateOnly.FromDateTime (liveBerlinDay ())
+            match Validation.validateWealthQuery today query with
+            | Error errors -> return Error (String.concat " " errors)
+            | Ok (first, last) ->
+                let! wealth = Ledger.QueryHandlers.getWealthWith Ledger.QueryHandlers.liveWealthPort today first last
+                return Ok wealth
+        }
+
     // Depot-Ansicht (ledger-be7st, ADR 0117): Lesesicht je Wertpapierkonto und „Papier einordnen“. Die Prüfung an der
     // Grenze (`Validation.validateSecurityClassification`, alle Fehler gesammelt) macht der Befehl vor der Sperre.
     getDepotAccountView = fun accountId -> Ledger.QueryHandlers.getDepotAccountView liveBerlinZone.Value accountId

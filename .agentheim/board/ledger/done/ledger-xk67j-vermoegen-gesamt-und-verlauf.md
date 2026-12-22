@@ -1,7 +1,7 @@
 ---
 id: ledger-xk67j
 title: "Vermögen gesamt und Verlauf: Summe aller Konten getrennt nach im Budget und außerhalb, Verlauf je Monatsende aus Kontoständen und Depotbeständen"
-status: doing
+status: done
 type: feature
 context: ledger
 created: 2026-12-18
@@ -76,3 +76,49 @@ Lesesicht Vermögen: Summe aller Konten, getrennt nach im Budget und außerhalb,
 - `loadDatedAmountsUntil` liefert alle Beträge je Konto in einer Abfrage, `loadDepotSnapshots` alle Bestände eines Depots in zwei (heute nur von Tests gerufen). `getAccountBalancesAtMonthEnds` zählt nur Konten im Budget und liefert nur die Summe.
 - Ein Papier, das von „neu“ in ein eigenes Konto wechselt, zählt rückwirkend dort: die Zuordnung ist Zustand ohne Historie. Die Gesamtsumme ändert das nicht.
 - `MAX_LAYOUT_STATES` steht bei 66: Zustände für den Vergleich gehören in `vergleich.mjs`; braucht der Sweep einen neuen Zustand, die Zahl vorher prüfen.
+
+## Outcome
+
+Der Report „Vermögen“ ist gebaut und angeschlossen (Tab der Seite Reports, `#/reports/vermoegen`).
+
+- **Server:** reine Rechnung in `src/Server/Ledger/Wealth.fs` (`keyDates`, `wealthView`), Laden in `Ledger.QueryHandlers.getWealthWith` mit `liveWealthPort`, Endpoint `LedgerApi.getWealth`, Prüfung `Validation.validateWealthQuery` (gemeinsamer Kern mit dem Report „Einnahmen und Ausgaben“). Konten, Buchungen und Depots je eine Abfrage, dazu je Depot Zuordnung und Bestände.
+- **Client:** `src/Client/Components/Reports/` mit `WealthTypes.fs`, `WealthState.fs`, `WealthView.fs`, gemeinsam `Head.fs` (Titel und Tabs) und `PeriodMenu.fs` (Auswahl des Zeitraums, aus `View.fs` gezogen). Neue Seite `ReportsWealth` in `Types.fs`, Klick auf ein Konto über `OpenLedgerAccount`.
+- **DS:** `Stats.stackedMonthBars`, `Report.legendTile`, `Report.changeFigure`, `Report.menuButtonFluid`, `Button.inlineAccentLink`, `PageHeader.topAboveTabs`, `FontSizes.reportTotal`, `WealthTones`, Tokens `--color-wealth-budget` und `--color-wealth-outside`. Eingetragen im Styleguide (§2, §5, §7.4), Beispiele auf `/styleguide` (Stats, Report).
+- **Tests:** `src/Tests/LedgerWealthTests.fs` (14, vor der Rechnung mit stummgelegter Logik 11 davon rot gesehen), `src/Tests/WealthClientTests.fs` (23, nach dem Code geschrieben), `scripts/vermoegen.test.mjs` (`[flow:vermoegen]`, `[tastatur]`), dazu Zeilen in Routing-, Negativ- und Retry-Tabelle. Fixture `scripts/wealth-fixture.mjs`.
+- **Sweeps:** Zustand `reports-vermoegen` in `scripts/layout-states.mjs` (jetzt 66 von 66), Popover „Vermögen: Zeitraum“ in `scripts/key-invariants.mjs`. Beide einzeln ohne Fund gelaufen, `npm run test:sweeps` nicht.
+- **Gate:** VERIFY: PASS (dotnet 6838 grün, node 544 grün, dotnet build, npm run build, guard:classes, guard:tokens grün). Protokoll: `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/ledger-xk67j.gate.log`, danach keine Datei geändert. Es waren drei volle Läufe: Der erste war rot wegen eines Importkreises in der neuen Fixture und wegen `remoting-roundtrip`, der zweite wegen `panel-width-guard`.
+
+**Skizzen-Vergleich:** `npm run skizze:vergleich -- ledger-xk67j` endet mit Exit 1 und 36 Zeilen (`/Users/romansachse/src/BudgetBuddy/.worktrees/.results/ledger-xk67j.vergleich.log`). Die vier Vermögen-Ansichten haben an allen neun Breiten keinen Unterschied. Alle 36 Zeilen stammen aus `einnahmen-und-ausgaben`: `report-unveraendert`, `reports-page`, `sidebar-account`, `sidebar-account-group` „nur in der Skizze“, weil BB dort laut Kriterium nur unter `reports-head` gemessen wird. Der Kopf selbst ist gleich.
+Screenshots neben der Skizze (412 und 1440 px) und die Zustände ohne Skizze (`zz-…`: 24 Monate, Minus, Vergleich der Summe, ohne Konten, Fehler, Laden): `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/ledger-xk67j-shots/`.
+
+**Abweichungen von der Skizze:** „Heute zeigen“ nennt in `data-ds` `Button.quietToggle`, hat aber andere Klassen. Die Klassen der Skizze gelten, daraus wurde `Button.inlineAccentLink`. In „Einnahmen und Ausgaben“ bleibt der heutige Abstand zur Tabelle, am Handy 6 px mehr als in der Skizze.
+
+**Selbst entschieden:**
+1. Ein Zeitraum über 24 Monate, der nicht bis heute reicht, endet mit seinem letzten Jahresende. Die Monate danach haben keinen Balken (Kriterium „einer je Jahresende plus heute“ wörtlich).
+2. „Erster Depotbestand“ eines Kontos ist der erste Bestand mit einem seiner Papiere. So zählt ein neues Budget-Papier bis dahin mit seinen Buchungen, auch wenn das Depot schon Bestände hat.
+3. Ein Bestand mit einer Position ohne Wert oder in anderer Währung zählt nicht, es gilt der davor.
+4. Vordatierte Buchungen zählen heute noch nicht. Die Seitenleiste zählt sie, das kann ein weiterer Unterschied zu ihr sein.
+5. Ein Konto ohne Zeile heißt „Konto ohne Namen“ und steht nur mit Stand ungleich 0.
+6. Höchstens 120 Monate, auch bei „Alles“, wie im bestehenden Report.
+7. ‹ ist gesperrt, wenn der Zeitraum mit der ersten Buchung beginnt (Skizze `vermoegen-alles`).
+8. Über zwölf Balken steht am Handy kein Name direkt neben dem gewählten, sonst überlappen sie. Der Text zur Depot-Linie steht rechts der Linie, wenn sie weit links liegt.
+9. Ist der Kurs älter als der Monat des Stichtags, steht „Kurs vom 30.09.“ statt „letzter Kurs im Monat“.
+10. Ein Tabwechsel beginnt den Report neu (Zeitraum, Filter), wie jedes Betreten bisher.
+
+**Außerhalb der Task geändert:** `scripts/remoting-roundtrip.test.mjs` schließt seine Kontexte jetzt nach `unrouteAll`. Die Datei wurde rot, wenn beim Schließen noch eine Anfrage lief (`getFactsheetOverview`): vorher in drei von vier Einzelläufen, danach fünfmal grün. Ob das ohne diese Task auch auftritt, habe ich nicht geprüft, das Gate von ledger-p2pgd war grün. `scripts/panel-width-guard.mjs` hat eine Ausnahme mit Grund für `md:w-[340px]` (die zwei Kacheln der Skizze).
+
+**READMEs:** Delta ledger unten, Delta budgeting in `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/ledger-xk67j.delta-budgeting.iter-1.json`. Beide mit `check:readme-delta` Exit 0, „Ganz nachlesen: keine Einträge“, keine Handänderungen.
+
+Kann-Sammlung ledger: Balken im Report „Vermögen“ sind am Handy bei zwölf Monaten 25 px breit, „Heute zeigen“ hat 44 statt 48 px Trefferhöhe (beides wie die Skizze, Ausnahmen im Zustand `reports-vermoegen`).
+Kann-Sammlung ledger: ab 1.000.000 ist die Beschriftung der Skala breiter als ihre Spalte.
+Kann-Sammlung ledger: der leere Zustand sagt „Konten erscheinen hier nach dem ersten Spiegeln.“ (Text der Übersicht), den Spiegel gibt es nicht mehr.
+
+**Nachbesserung durch den Conductor:**
+- Skizze `einnahmen-und-ausgaben.html`: `data-testid` und `data-ds` an den Hüllen außerhalb des Kopfes entfernt (Klassen, Text und Struktur unverändert). `npm run skizze:vergleich -- ledger-xk67j` endet seitdem mit Exit 0, alle fünf Ansichten, neun Breiten (Lauf des Verifiers). Die 36 Zeilen oben sind damit überholt.
+- Nach Verifier-FAIL: README-Satz zur Seitenleiste berichtigt (vordatierte Buchungen, Papiere mit der Marke „neu“); neuer Test „Ein Bestand mit einer Position in fremder Währung zählt nicht, es gilt der davor“, ohne die Währungsprüfung in `Wealth.fs` rot, mit ihr grün.
+- Das Gate oben lief vor diesen Änderungen, das volle Gate und die Sweeps folgen auf dem Endstand nach dem Review.
+
+## Verifier note (iteration 1)
+**REASONS:** (1) README_DELTA ledger, Eintrag **Vermögen**: „beide können bis zur nächsten **Bewertung** auseinanderliegen“ stimmt nicht, zwei Unterschiede bleiben auch danach (Papiere mit der Marke „neu“, vordatierte Buchungen). (2) Der Währungszweig in `valuedHoldings` hat keinen Test.
+**SUGGESTED_FIX:** Satz ersetzen, `check:readme-delta` erneut; einen USD-Fall ergänzen.
+**ITERATION_HINT:** likely-fixable

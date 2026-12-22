@@ -33,6 +33,7 @@
     <Compile Include="Securities.fs" />
     <Compile Include="Ledger/Domain.fs" />
     <Compile Include="Ledger/Depot.fs" />
+    <Compile Include="Ledger/Wealth.fs" />
     <Compile Include="Ledger/Bot/Domain.fs" />
     <Compile Include="Ledger/Persistence.fs" />
     <Compile Include="Budgeting/Domain.fs" />

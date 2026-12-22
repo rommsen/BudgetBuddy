@@ -77,6 +77,10 @@
      dunkler. Ein Ausreißer nimmt attention. */
   --color-report-bar: #4b5b8a;
   --color-report-bar-running: #3a3a5e;
+  /* Vermögen (ledger-xk67j, Skizze `vermoegen`): Balken und Farbfeld für „Im Budget“ und „Außerhalb“. Nur Flächen, nie
+     Schrift; Name und Betrag stehen als Text daneben. */
+  --color-wealth-budget: #4a63b5;
+  --color-wealth-outside: #a98be0;
   /* Schatten der festen ersten Spalte am Handy, wenn die Monate darunter wischen (Skizze Board C). */
   --shadow-sticky-column: 4px 0 6px -4px rgba(0, 0, 0, 0.6);
   /* Karte hebt sich beim Hover (§6, design-system-hcexn, Skizze der Steckbriefe „anheben“): weicher Schatten nach

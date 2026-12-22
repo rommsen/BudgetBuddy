@@ -240,6 +240,8 @@
     <Compile Include="CategoryAdminClientTests.fs" />
     <Compile Include="ReportsClientTests.fs" />
     <Compile Include="ReportsDrillClientTests.fs" />
+    <Compile Include="LedgerWealthTests.fs" />
+    <Compile Include="WealthClientTests.fs" />
     <Compile Include="DesignSystemStartupTests.fs" />
     <Compile Include="FeedbackDesignTests.fs" />
     <Compile Include="RuhigeListenTests.fs" />
