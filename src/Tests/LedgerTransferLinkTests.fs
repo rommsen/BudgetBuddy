@@ -375,6 +375,7 @@ let handlerTests =
             |> run
             let before = eventTypesOf fitting
             let outcome = setEntryTransfer at s.Acting third |> run |> unwrap
+            Expect.isNone outcome.LinkedCounterpartDate "nicht verbunden"
             Expect.equal (entryOf s.Acting).TransferEntryId (Some counterpart) "dieselbe andere Seite"
             Expect.equal (entryOf counterpart).AccountId third "die Gegenbuchung steht jetzt im neuen Zielkonto"
             Expect.equal (eventTypesOf fitting) before "die passende Buchung bleibt unberührt"
@@ -432,7 +433,16 @@ let handlerTests =
                 |> changed
             let lineSide = (entryOf own.Acting).SplitTransferCounterparts |> Map.toList |> List.map snd |> List.exactlyOne
             split |> expectViews "Aufteilen" [ own.Acting; lineSide ]
-            let unsplit = api.setEntrySplits (guidOf own.Acting) [ line (ToCategory (catChosen.CategoryId, catChosen.CategoryName)) -5m ] |> changed
+            // Dieselbe Aufteilung mit neuem Betrag: ein eigener Endpoint.
+            let resized =
+                api.setEntrySplitsWithAmount (guidOf own.Acting)
+                    { Amount = { Amount = Some 6m; Direction = AmountDirectionOutflow }
+                      Lines = [ line (ToCategory (catChosen.CategoryId, catChosen.CategoryName)) -3m; line (ToTransfer (third, "Tagesgeld")) -3m ] }
+                |> changed
+            let resizedSide = (entryOf own.Acting).SplitTransferCounterparts |> Map.toList |> List.map snd |> List.exactlyOne
+            resized |> expectViews "Aufteilen mit neuem Betrag" (List.distinct [ own.Acting; lineSide; resizedSide ])
+            Expect.equal (resized.Value |> List.map (fun v -> v.Amount) |> List.take 2) [ eur -6m; eur 3m ] "neue Beträge"
+            let unsplit = api.setEntrySplits (guidOf own.Acting) [ line (ToCategory (catChosen.CategoryId, catChosen.CategoryName)) -6m ] |> changed
             unsplit |> expectViews "Aufheben" [ own.Acting; lineSide ]
             Expect.isNone (api.setEntryCategory (guidOf own.Acting) (Some catOwn.CategoryId) |> changed) "reine Kategorieänderung"
 
