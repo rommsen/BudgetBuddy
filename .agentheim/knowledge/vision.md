@@ -1,5 +1,11 @@
 # Vision: BudgetBuddy
 
+> **Revision 2026-12-22.** Mehrere Nutzer sind jetzt Ziel (Roman). Nutzer werden in den Einstellungen angelegt, jedes Gerät
+> merkt sich, wer es benutzt, und jede Entscheidung in Kassenbuch und Budget trägt ihren Urheber. „Lena fragen“ wird zu
+> „<Nutzer> fragen“, dazu kommt eine Nachricht über ntfy. Kein Login, keine Rechte, kein Konfliktmodell. Tasks:
+> infrastructure-dt2ta, infrastructure-hndrc, ledger-p2hd0, ledger-g6jy5, ledger-g47hp. Bis sie gebaut sind, beschreiben
+> die Sätze weiter unten das heutige Verhalten.
+>
 > **Revision 2026-12-20 (ADR 0119, ynab-sync-h9s8f).** YNAB ist ausgebaut: kein Code ruft YNAB, der Kontext `ynab-sync` ist stillgelegt, gespeicherte Ereignisse mit YNAB-Herkunft bleiben lesbar. Sätze weiter unten, die YNAB als Projektion, Spiegel, Fallback, Nachzieh-Ziel oder Ort für Reports nennen, beschreiben die Zeit bis Dezember 2026.
 >
 > **Revision 2026-12-14.** Erweitert die Vision um die **Steckbriefe**: eine Übersicht aller Verträge und
@@ -313,8 +319,7 @@ Kassenbuch-Begriffe gelten unverändert; verbindliche Definitionen in den BC-REA
   (open since 2026-12-14)
 - **Steckbriefe und Lena:** nutzt sie die Übersicht mit? Viele Policen laufen auf sie. Befund 2026-12-14: Sie nutzt
   BB heute gar nicht, der erste Schritt ist der Zugang (Non-goals, „Nutzer“ Schritt 1). (open since 2026-12-14)
-- **Nutzer und Person:** eine gemeinsame Liste oder zwei? Klärt sich, wenn „Wer bin ich“ gebaut wird.
-  (open since 2026-12-14)
+- ~~**Nutzer und Person:** eine gemeinsame Liste oder zwei?~~ Zwei Listen (2026-12-22).
 - **Bankverbindung ohne Roman:** zweiter Zugang je Nutzer, oder FinTS für Comdirect? Ob FinTS dort ohne
   regelmäßige TAN auskommt, ist ungeprüft. (open since 2026-12-14)
 - ~~**Kursquelle für den Geldmarkt-ETF:** vertagt (ADR 0016, Research-Spike `ledger-c7j8e`),

@@ -1,0 +1,29 @@
+<!doctype html>
+<!--
+  Erstes Öffnen auf einem Gerät ohne gewählten Nutzer. Steht vor jeder Seite, ohne Navigation.
+  Alle Daten sind erfunden. Teile ohne data-testid sind die heutige Umgebung und gehören nicht zur Vorlage.
+-->
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Skizze: Wer bist du?</title>
+  <link rel="stylesheet" href="../skizze.css">
+  
+</head>
+<body class="bg-surface-app text-text-primary font-sans">
+  <main class="flex min-h-screen items-center justify-center p-4">
+    <section data-testid="who-page" data-ds="Card.view" class="flex w-full max-w-md flex-col gap-4 rounded-xl border border-border-default bg-surface-card p-4 md:p-6">
+      <div class="flex flex-col gap-1">
+        <h1 data-testid="who-title" data-ds="frei" class="font-display text-xl font-semibold text-text-primary">Wer bist du?</h1>
+        <p data-testid="who-intro" data-ds="frei" class="text-sm text-text-secondary">BB merkt sich das auf diesem Gerät. Was du hier buchst und änderst, trägt deinen Namen.</p>
+      </div>
+      <div class="flex flex-col gap-2">
+      <button type="button" data-testid="who-user" data-ds="neu: Button.choiceRow" class="flex w-full min-h-14 items-center justify-between gap-3 rounded-lg border border-border-strong bg-surface-elevated px-4 py-2 text-left text-base font-semibold text-text-primary touch-manipulation hover:bg-surface-hover active:scale-[0.98]"><span class="min-w-0 truncate">Roman</span><svg class="w-5 h-5 text-text-secondary inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5"></path></svg></button>
+      <button type="button" data-testid="who-user" data-ds="neu: Button.choiceRow" class="flex w-full min-h-14 items-center justify-between gap-3 rounded-lg border border-border-strong bg-surface-elevated px-4 py-2 text-left text-base font-semibold text-text-primary touch-manipulation hover:bg-surface-hover active:scale-[0.98]"><span class="min-w-0 truncate">Lena</span><svg class="w-5 h-5 text-text-secondary inline-block flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5"></path></svg></button>
+      </div>
+      <p data-testid="who-hint" data-ds="frei" class="text-xs text-text-muted">Ändern und weitere Nutzer anlegen: Einstellungen, „Nutzer“.</p>
+    </section>
+  </main>
+</body>
+</html>
