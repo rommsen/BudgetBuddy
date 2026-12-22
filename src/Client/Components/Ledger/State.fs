@@ -341,6 +341,7 @@ let init () : Model * Cmd<Msg> =
         QuickAddAccount = NotAsked
         TransferTargets = NotAsked
         Capture = None
+        CaptureQuestion = None
         DiscardingCaptured = Set.empty
         DeletingEntries = Set.empty
         RestoringEntries = Set.empty
@@ -1642,11 +1643,12 @@ let filterSheetView (model: Model) : FilterSheetView =
         | Some DateChip -> FilterSheetDate
         | _ -> FilterSheetFilters
 
-/// Sind die Tasten der Liste gerade aus? Ein offenes Filter-Popover und ein offenes Sheet
-/// gehören der Tastatur; ein offenes Seitenpanel nicht, es folgt der Markierung
+/// Sind die Tasten der Liste gerade aus? Ein offenes Filter-Popover, ein offenes Sheet und die Frage zur
+/// angefangenen Buchung gehören der Tastatur; ein offenes Seitenpanel nicht, es folgt der Markierung
 /// (ledger-q1hw2, ADR 0053 Punkt 5).
 let private keyboardBlocked (model: Model) : bool =
-    model.OpenPopover.IsSome
+    model.CaptureQuestion.IsSome
+    || model.OpenPopover.IsSome
     || model.FilterSheetOpen
     || model.BatchCategoryPickerOpen
     || model.CategoryPickerFor.IsSome
@@ -1872,6 +1874,16 @@ let detailCloseStep (model: Model) (entry: LedgerEntryView) : Msg =
     elif model.SplitEditor |> Option.exists (fun editor -> editor.EntryId = entry.Id) then CloseSplitEditor
     else CloseDetail
 
+/// Hat Roman „Neue Buchung“ angefangen (`Capture.inputStarted`)? Dann schließt kein Detail das Formular still
+/// (ledger-p2pgd).
+let private captureStarted (model: Model) : bool =
+    model.Capture |> Option.exists Capture.inputStarted
+
+/// Fragt BB vor dem Öffnen eines Details „Angefangene Buchung verwerfen?“ (ledger-p2pgd)? Während „Buchung anlegen“
+/// läuft, nicht: das Formular bleibt dann ohnehin stehen, bis die Antwort da ist.
+let private asksBeforeDetail (model: Model) : bool =
+    captureStarted model && model.Capture |> Option.forall (fun c -> not c.Saving)
+
 /// Was ein Klick auf eine Zeile am PC auslöst (§7.7, ledger-cnaz3): Strg oder Cmd nimmt sie in die Auswahl oder
 /// heraus, Umschalt wählt den Bereich ab dem Anker, ein Klick ohne Taste öffnet das Detail. Ein Klick ohne Taste auf
 /// die Zeile, deren Detail im Panel offen ist (`openInPanel`), schickt den Schließschritt wie „‹ Übersicht“ und ✕
@@ -1890,11 +1902,14 @@ let rowClickMsg
     else OpenDetail entry
 
 /// `rowClickMsg` mit dem Stand des Modells, wie `update` einen `EntryRowClicked` übersetzt: offen im Panel zählt nur
-/// ein Detail in Panel-Form außerhalb des Durchgehens, laufende Auswahl ist eine nicht leere Auswahl oder der
-/// Auswahl-Modus, der Schließschritt ist der von ✕ (`detailCloseStep`).
+/// ein Detail in Panel-Form außerhalb des Durchgehens und nicht hinter einer angefangenen „Neue Buchung“, laufende
+/// Auswahl ist eine nicht leere Auswahl oder der Auswahl-Modus, der Schließschritt ist der von ✕ (`detailCloseStep`).
 let rowClickFor (model: Model) (entry: LedgerEntryView) (keys: Client.DesignSystem.Table.RowClickKeys) : Msg =
     let openInPanel =
-        if detailPanelOpen model && model.Review.IsNone then model.DetailFor |> Option.map (fun d -> d.Id) else None
+        if detailPanelOpen model && model.Review.IsNone && not (asksBeforeDetail model) then
+            model.DetailFor |> Option.map (fun d -> d.Id)
+        else
+            None
     rowClickMsg openInPanel (model.SelectionMode || hasSelection model) (detailCloseStep model) entry keys
 
 /// Öffnet „Neue Buchung“; `filterAccount` belegt das Konto vor (der Kassenbuch-Filter, `None` ohne Filter). Ein
@@ -1949,10 +1964,11 @@ let private showDetail (entry: LedgerEntryView) (model: Model) : Model * Cmd<Msg
 
 /// Folgt ein offenes Panel der Markierung? Zeigt es eine andere Buchung als die markierte
 /// Zeile, wechselt es auf diese und lädt deren Historie. Gleicher Stand, Sheet oder keine
-/// Markierung ändern nichts.
+/// Markierung ändern nichts, ebenso eine angefangene „Neue Buchung“, die davor steht.
 let private followFocusWithPanel (model: Model, cmd: Cmd<Msg>, external: ExternalMsg) : Model * Cmd<Msg> * ExternalMsg =
     match model.DetailFor, model.FocusedRow, model.Entries with
-    | Some detail, Some focusId, Success entries when model.DetailForm = DetailPanel && detail.Id <> focusId ->
+    | Some detail, Some focusId, Success entries
+        when model.DetailForm = DetailPanel && detail.Id <> focusId && not (asksBeforeDetail model) ->
         match entries |> List.tryFind (fun e -> e.Id = focusId) with
         | Some entry ->
             let model', loadCmd = showDetail entry model
@@ -1969,22 +1985,18 @@ let private reviewKeyBlocked (model: Model) (entry: LedgerEntryView) : bool =
     || rowBusy ReviewMarkLock model entry.Id
 
 /// Das Kassenbuch in „Alle im Budget“ mit genau `filters` und dem Chip „Zu prüfen“ nach `onlyNeedsReview`, die übrigen
-/// Filter leer. Das Suchfeld zeigt die Suche aus `filters`. Rein.
+/// Filter leer, Standardsortierung, ohne gelöschte. Das Suchfeld zeigt die Suche aus `filters`. Rein.
 let private presetWith (filters: Filters) (onlyNeedsReview: bool) (model: Model) : Model =
-    { closeDetail (resetEntries model) with
+    // Alles Übrige fällt weg wie bei „Filter löschen“, auch „Gelöschte zeigen“ und die Sortierung (ledger-p2pgd). Die
+    // Entwürfe leeren sich und ihre Versionen steigen: sonst setzte eine wartende Eingabe einen Filter in die neue
+    // Sicht (ledger-ct3cx), und ein stehender Entwurf hielte `isInputActive` wahr und „Neu laden“ zurück.
+    { clearAllFilters (closeDetail (resetEntries model)) with
         SelectedFilter = Some AllAccounts
         RememberedFilter = Some AllAccounts
         AccountSheetOpen = false
         Filters = filters
-        // Eine wartende Such- oder Betragseingabe setzte sonst einen Filter in die neue Sicht (ledger-ct3cx).
-        // Die Felder leeren sich wie bei „Filter löschen“; ein stehender Entwurf hielte sonst
-        // `isInputActive` wahr und „Neu laden“ zurück.
         SearchDraft = filters.Search |> Option.defaultValue ""
-        SearchVersion = model.SearchVersion + 1
         FilterSheetOpen = false
-        AmountMinDraft = ""
-        AmountMaxDraft = ""
-        AmountVersion = model.AmountVersion + 1
         OnlyNeedsReview = onlyNeedsReview }
 
 /// Das Kassenbuch für einen Eintrag aus „Zu tun“ (ledger-s1weh): „Alle im Budget“, genau der eine Filter, die übrigen
@@ -2851,6 +2863,8 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             model, Cmd.none, NoOp
         elif hasSelection model then
             { model with FocusedRow = Some entry.Id }, Cmd.none, NoOp
+        elif asksBeforeDetail model then
+            { model with CaptureQuestion = Some (DetailFromList entry) }, Cmd.none, NoOp
         else
             let model', cmd = showDetail entry model
             model', cmd, NoOp
@@ -4265,6 +4279,26 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         | Some capture when capture.Saving -> model, Cmd.none, NoOp
         | _ -> { model with Capture = None }, Cmd.none, NoOp
 
+    | KeepCaptureInput ->
+        // Der Sprung über die Route ist damit erledigt; der Rahmen führt danach in die Liste (`entryRouteExit`).
+        let pending =
+            match model.CaptureQuestion with
+            | Some (DetailFromRoute _) -> None
+            | _ -> model.PendingRouteEntry
+        { model with CaptureQuestion = None; PendingRouteEntry = pending }, Cmd.ofMsg FocusCaptureAmount, NoOp
+
+    | DiscardCaptureInput ->
+        let closed = { model with Capture = None; CaptureQuestion = None }
+        match model.CaptureQuestion with
+        // Der Stand aus der Liste, falls sie bei offener Frage nachgeladen hat.
+        | Some (DetailFromList entry) ->
+            updateCore (OpenDetail (findEntry model entry.Id |> Option.defaultValue entry)) closed
+        | Some (DetailFromRoute entry) -> updateCore (RouteEntryLoaded (entry.Id, Ok (Some entry))) closed
+        | None -> model, Cmd.none, NoOp
+
+    | FocusCaptureAmount ->
+        model, Cmd.ofEffect (fun _ -> Client.DesignSystem.Viewport.focusField Capture.amountFieldSelector), NoOp
+
     | RunLoadCaptureDefaults ->
         model,
         Cmd.OfAsync.either
@@ -4558,7 +4592,8 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // Die Zeile am Platz nimmt `update` vorher über `endsDeletedRow` weg. Die Bestätigung am Feld endet still: sonst
         // schickte der nächste Schritt, der das Detail schließt (Erfassen auf der Übersicht, Durchgehen), sie samt
         // „Rückgängig“ in die Leiste (`handOverDetailNote`).
-        { model with DetailNote = None }, Cmd.none, NoOp
+        // Die Frage zur angefangenen Buchung gehört zur Liste; das Formular bleibt.
+        { model with DetailNote = None; CaptureQuestion = None }, Cmd.none, NoOp
 
     | RunLoadTransferTargets ->
         { model with TransferTargets = Loading },
@@ -4757,6 +4792,10 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             (fun result -> RouteEntryLoaded (entryId, Ok result))
             (fun ex -> RouteEntryLoaded (entryId, Error ex.Message)),
         NoOp
+
+    // Die Route bleibt über `PendingRouteEntry` stehen, bis die Frage beantwortet ist.
+    | RouteEntryLoaded (entryId, Ok (Some entry)) when model.PendingRouteEntry = Some entryId && asksBeforeDetail model ->
+        { model with CaptureQuestion = Some (DetailFromRoute entry) }, Cmd.none, NoOp
 
     | RouteEntryLoaded (entryId, Ok (Some entry)) when model.PendingRouteEntry = Some entryId ->
         let filter = filterForEntry (accountOnBudget model.Accounts) model.SelectedFilter entry
@@ -5218,8 +5257,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             |> Option.bind (fun id -> entries |> List.tryFind (fun e -> e.Id = id))
         match focused with
         | Some entry when not (keyboardBlocked model) && not model.SelectionMode && not (hasSelection model) ->
-            let model', cmd = showDetail entry model
-            model', cmd, NoOp
+            updateCore (OpenDetail entry) model
         | _ -> model, Cmd.none, NoOp
 
     | ToggleFocusedSelected ->
@@ -5307,6 +5345,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     // Durchgehen (ledger-v6s7c)
     // ============================================
 
+    // „Neue Buchung“ bleibt im Modell wie bei jedem Seitenwechsel und steht nach der Rückkehr wieder da (ledger-p2pgd).
     | ReviewOpened ->
         let generation = model.ReviewGeneration + 1
         let opened =
@@ -5316,8 +5355,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 CategoryPickerFor = None
                 CategorySuggestions = []
                 CategoryCard = None
-                SplitEditor = None
-                Capture = None }
+                SplitEditor = None }
         let loads =
             [ yield Cmd.ofMsg (RunLoadReviewQueue generation)
               match model.Accounts with
@@ -5870,7 +5908,9 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // Ein Esc schließt genau eine Stufe: Popover, dann Detail, dann Auswahl. Liegt der
         // Fokus im Popover, behandelt es Esc selbst und das Ereignis erreicht das Dokument
         // nicht; liegt er auf dem Chip, schließt diese Stufe es.
-        if model.OpenPopover.IsSome then
+        if model.CaptureQuestion.IsSome then
+            updateCore KeepCaptureInput model
+        elif model.OpenPopover.IsSome then
             { model with OpenPopover = None }, Cmd.none, NoOp
         elif model.FilterSheetOpen && model.SortSheetOpen then
             // Die Sortierung im Filter-Sheet: Esc führt wie „Zurück“ zu den Filtern (ledger-npqcb).
@@ -5954,21 +5994,21 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
             let shown, showCmd = showReviewCardAt review.Index model'
             shown, Cmd.batch [ cmd; showCmd ]
         | _ -> model', cmd
-    // Detail und Formular teilen sich Panel und Sheet: öffnet eine Buchung, schließt das Formular.
-    let model' =
-        match model'.Capture, model'.DetailFor with
-        | Some capture, Some detail when model.DetailFor <> Some detail && not capture.Saving -> { model' with Capture = None }
-        | _ -> model'
     let selectionBegan = not (hasSelection model) && hasSelection model'
     // Am PC (Panel, kein Handy-Modus) zeigt das Panel die Auswahl (ledger-cnaz3, ADR 0087 Punkt 17): bei genau einer
     // gewählten Buchung ihr Detail, ab zwei die Zusammenfassung (das Detail schließt). Nur wenn sich die Auswahl
     // geändert hat, sonst könnte Esc das Detail einer gewählten Buchung nie schließen. Mit Sheet bleibt ADR 0053
     // Punkt 2: eine beginnende Auswahl schließt das Detail.
+    // Mit angefangener „Neue Buchung“ bleibt das Formular stehen, Ankreuzen ist kein Wunsch nach dem Detail
+    // (ledger-p2pgd); schließt es danach, kommt das Detail der einen gewählten Buchung.
+    let captureClosed =
+        model.Capture.IsSome && model'.Capture.IsNone && model'.DetailFor.IsNone && model'.Review.IsNone
     let model', cmd =
         if model'.DetailForm = DetailPanel && not model'.SelectionMode then
-            if model'.Selection = model.Selection then model', cmd
+            if model'.Selection = model.Selection && not captureClosed then model', cmd
             else
                 match singleSelectedEntry model' with
+                | Some _ when captureStarted model' -> model', cmd
                 | Some entry when model'.DetailFor |> Option.forall (fun d -> d.Id <> entry.Id) ->
                     let shown, loadCmd = showDetail entry model'
                     shown, Cmd.batch [ cmd; loadCmd ]
@@ -5977,6 +6017,15 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
                 | None -> model', cmd
         elif model'.DetailFor.IsSome && selectionBegan then closeDetail model', cmd
         else model', cmd
+    // Detail und Formular teilen sich Panel und Sheet: öffnet eine Buchung, schließt ein Formular ohne Eingabe. Ein
+    // angefangenes schließt hier nie still (ledger-p2pgd), und die Karte des Durchgehens (auch in `DetailFor`) zählt nicht.
+    let model' =
+        let idOf (m: Model) = m.DetailFor |> Option.map (fun d -> d.Id)
+        if model'.Capture.IsSome && model'.DetailFor.IsSome && idOf model' <> idOf model
+           && model'.Review.IsNone && not (captureStarted model') then
+            { model' with Capture = None }
+        else
+            model'
     // Eine neuere Eingabe überholt den Sprung: die späte Antwort der Route darf sie nicht überschreiben.
     let routeOvertaken =
         match msg with
@@ -5984,8 +6033,18 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
         | PresetFilter _
         | OpenDetail _
         | OpenFocusedDetail -> true
+        // Ein neues Formular überholt den Sprung zur gerade angelegten Buchung, sonst käme die Frage mitten im Tippen.
+        | OpenCapture
+        | OpenCaptureUnfiltered -> model.Capture.IsNone
         | _ -> selectionBegan
     let model' = if routeOvertaken then { model' with PendingRouteEntry = None } else model'
+    // Die Frage zur angefangenen Buchung endet mit dem Formular und mit dem Sprung, zu dem sie gehört.
+    let model' =
+        match model'.CaptureQuestion with
+        | Some (DetailFromRoute entry) when model'.PendingRouteEntry <> Some entry.Id -> { model' with CaptureQuestion = None }
+        | Some (DetailFromList _) when model'.PendingRouteEntry.IsSome -> { model' with CaptureQuestion = None }
+        | Some _ when model'.Capture.IsNone -> { model' with CaptureQuestion = None }
+        | _ -> model'
     // Der Picker der Auswahl gehört zur Auswahl: endet sie (Aufheben, Esc, Konto- oder
     // Filterwechsel), endet er mit ihr (ledger-w29y6), ebenso, wenn sie nur noch Buchungen außerhalb des Budgets meint:
     // der Knopf ist dann gesperrt (ledger-hhgab).

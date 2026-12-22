@@ -5,6 +5,32 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 12:02 -- Task verified and completed: ledger-p2pgd - "Angefangene „Neue Buchung“ und Filter gehen beim Wechsel der Sicht still verloren"
+
+**Type:** Work / Task completion
+**Task:** ledger-p2pgd - "Angefangene „Neue Buchung“ und Filter gehen beim Wechsel der Sicht still verloren"
+**Summary:** Angefangene „Neue Buchung“ fragt vor dem Öffnen eines Details, Ankreuzen und Durchgehen lassen das Formular stehen, Sprünge setzen Sortierung und „Gelöschte zeigen“ zurück
+**Duration:** rund 29m
+**Verification:** PASS (iteration 2)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**README length:** ledger README hat 685 Zeilen (ADR-0041 trigger: ~600), consider `modeling` CONSOLIDATE
+**Files changed:** 11
+**Tests added:** 17
+**ADRs written:** none
+
+---
+
+## 2026-12-22 12:02 -- Verification failed: ledger-p2pgd - Angefangene „Neue Buchung“ und Filter gehen beim Wechsel der Sicht still verloren
+
+**Type:** Work / Verification failure
+**Task:** ledger-p2pgd - Angefangene „Neue Buchung“ und Filter gehen beim Wechsel der Sicht still verloren
+**Iteration:** 1 of 3
+**Reasons:** zwei README-Einträge (Fokuszeile, Sortierung im Client) und der Kommentar an `Model.Sort` durch die Änderung falsch geworden
+**Iteration hint:** likely-fixable
+**Next:** vom Conductor im Worktree behoben (CLAUDE.md, „Nachbesserung nach Verifier-FAIL“)
+
+---
+
 ## 2026-12-22 11:56 -- Modeling / Refined: design-system-bf7ry - Buddy fliegt eine Runde (3D-Figur)
 
 **Type:** Modeling / Refine

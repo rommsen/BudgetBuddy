@@ -1123,8 +1123,9 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
 
         let closedByUser =
             match ledgerMsg with
-            | Components.Ledger.Types.CloseDetail
-            | Components.Ledger.Types.EscapePressed -> true
+            | Components.Ledger.Types.CloseDetail -> true
+            // Esc in der Frage zur angefangenen Buchung schließt nur sie: das Kassenbuch bleibt (ledger-p2pgd).
+            | Components.Ledger.Types.EscapePressed -> model.Ledger.CaptureQuestion.IsNone
             | _ -> false
 
         let routeOpen (ledger: Components.Ledger.Types.Model) =

@@ -553,6 +553,25 @@ let caseTests =
             Expect.contains msgs (RunReviewRefresh (idOf cardA)) "neu lesen"
             Expect.contains msgs (RunReviewSuggestions (idOf cardA, "Payee v6s7c 2")) "Vorschläge"
 
+        // Bug ledger-p2pgd: „n durchgehen“ warf eine angefangene „Neue Buchung“ weg, danach auch jede neue Karte
+        // (die Karte liegt in `DetailFor`).
+        testCase "eine angefangene „Neue Buchung“ übersteht das Durchgehen über mehrere Karten" <| fun () ->
+            let model, _ = Components.Ledger.State.init ()
+            let typing =
+                { model with DetailForm = DetailPanel; Categories = Success categories }
+                |> step OpenCapture
+                |> step (SetCaptureAmount "12,50")
+                |> step (SetCaptureMemo "Brötchen")
+            let opened = step ReviewOpened typing
+            let first = step (ReviewQueueLoaded (opened.ReviewGeneration, Ok [ cardA; cardB ])) opened
+            Expect.equal (cardId first) (Some (idOf cardA)) "erste Karte"
+            let second = step (ReviewEntryRefreshed (idOf cardA, first.DetailFor, Ok (Some { cardA with NeedsReview = false }))) first
+            Expect.equal (cardId second) (Some (idOf cardB)) "zweite Karte"
+            let back = step ReviewLeft second
+            Expect.equal back.Capture typing.Capture "dieselben Werte im Formular"
+            Expect.isNone back.CaptureQuestion "keine Frage"
+            Expect.isNone back.DetailFor "kein Detail"
+
         testCase "eine inzwischen geprüfte oder gelöschte Buchung wird beim Erreichen übersprungen" <| fun () ->
             let model = reviewing [ cardA; cardB ]
             let basis = model.DetailFor

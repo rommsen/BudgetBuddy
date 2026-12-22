@@ -1107,6 +1107,25 @@ let reducerTests =
             Expect.equal (preset.SearchDraft, preset.AmountMinDraft, preset.AmountMaxDraft) ("", "", "") "Eingabefelder leer"
         }
 
+        // Bug ledger-p2pgd: beide Sprünge ließen „Gelöschte zeigen“ und die Sortierung stehen. „Lena“ aus der Übersicht
+        // zeigte dann gelöschte Buchungen mit und wich vom Zähler ab.
+        for name, jump, chip in
+            [ "Ein Eintrag aus „Zu tun“", Components.Ledger.State.presetQuickFilter PresetAskLena, ActiveFilter.AskLena
+              "„Im Kassenbuch zeigen“ im Report",
+              Components.Ledger.State.presetFilters { noFilters with WithoutCategory = true },
+              ActiveFilter.WithoutCategory ] do
+            test $"{name} setzt „Gelöschte zeigen“ und die Sortierung zurück" {
+                let before =
+                    { freshModel () with
+                        IncludeDeleted = true
+                        Sort = { Field = SortByAmount; Direction = SortAsc } }
+                let after = jump before
+                let query = Components.Ledger.State.buildPageQuery after AllAccounts 0
+                Expect.isFalse query.IncludeDeleted "ohne gelöschte"
+                Expect.equal query.Sort LedgerSort.defaultSort "Standardsortierung"
+                Expect.equal (Components.Ledger.State.activeFilters after |> List.map fst) [ chip ] "nur der Chip des Sprungs"
+            }
+
         test "Ein Eintrag aus „Zu tun“ überholt wartende Such- und Betragseingaben" {
             let search, _, _ = Components.Ledger.State.update (SetSearchDraft "abc") (freshModel ())
             let typing, _, _ = Components.Ledger.State.update (SetAmountMinDraft "5") search
@@ -1386,6 +1405,23 @@ let private routeTests =
         test "Eine überholte Abfrage verlässt die Route" {
             let root = onRoute false |> pending
             Expect.contains (sent (State.LedgerMsg (SelectFilter AllAccounts)) root) toList "Liste"
+        }
+
+        // ledger-p2pgd: Die Frage „Angefangene Buchung verwerfen?“ hält die Route. „Weiter eingeben“ und Esc bleiben im
+        // Kassenbuch beim Formular, auch wenn das Budget auf die Rückkehr wartet.
+        test "Die Frage zur angefangenen Buchung hält die Route, „Weiter eingeben“ und Esc führen in die Liste" {
+            let waiting = onRoute true |> pending
+            let started, _, _ = Components.Ledger.State.update OpenCapture { waiting.Ledger with PendingRouteEntry = None }
+            let typed, _, _ = Components.Ledger.State.update (SetCaptureAmount "5") started
+            let root = { waiting with Ledger = { typed with PendingRouteEntry = Some shown.Id } }
+            let asked, cmd = State.update (State.LedgerMsg (RouteEntryLoaded (shown.Id, Ok (Some shown)))) root
+            Expect.isSome asked.Ledger.CaptureQuestion "gefragt"
+            Expect.isEmpty (dispatched cmd) "die Route bleibt"
+            Expect.isTrue (State.isInputActive asked) "eine laufende Eingabe: kein Neuladen"
+            for keep in [ KeepCaptureInput; EscapePressed ] do
+                Expect.contains (sent (State.LedgerMsg keep) asked) toList $"{keep}: Liste"
+            let discarded, _ = State.update (State.LedgerMsg DiscardCaptureInput) asked
+            Expect.equal (discarded.Ledger.DetailFor |> Option.map (fun d -> d.Id)) (Some shown.Id) "Verwerfen: Detail"
         }
 
         test "Solange die Buchung geholt wird, bleibt die Route" {

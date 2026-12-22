@@ -40,6 +40,12 @@ type ModalProps = {
     Subtitle: string option
     /// `data-testid` an der Karte des Dialogs (`data-layer="dialog"`), `None` ohne.
     TestId: string option
+    /// Über einem offenen `BottomSheet` (`z-index` 60): eine Frage, die auch unter 1024 px als Dialog kommt (ledger-p2pgd).
+    AboveSheet: bool
+    /// Ein Klick neben die Karte schließt. `CloseOnBackdropClick` erreicht das nicht: der zentrierende Behälter liegt über
+    /// der Abdunklung und nimmt den Klick. Eigener Schalter, damit Formulare im Dialog keinen Entwurf durch einen Klick
+    /// daneben verlieren (ledger-p2pgd).
+    CloseOnClickBeside: bool
 }
 
 let defaultProps = {
@@ -52,6 +58,8 @@ let defaultProps = {
     Title = None
     Subtitle = None
     TestId = None
+    AboveSheet = false
+    CloseOnClickBeside = false
 }
 
 // ============================================
@@ -269,7 +277,7 @@ let private ModalInternal (input: ModalInternalProps) =
     else
         renderToBody (
             Html.div [
-                prop.className "fixed inset-0 z-50 overflow-hidden"
+                prop.className ("fixed inset-0 overflow-hidden " + (if props.AboveSheet then "z-[70]" else "z-50"))
                 prop.children [
                     PageKeys.OnDocument onEscape
                     // Backdrop (no animation - prevents flicker)
@@ -278,6 +286,11 @@ let private ModalInternal (input: ModalInternalProps) =
                     // Modal container (centered)
                     Html.div [
                         prop.className "fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 overflow-y-auto"
+                        // Die Karte hält ihre eigenen Klicks an, hier kommt nur der Klick daneben an.
+                        if props.CloseOnClickBeside then
+                            prop.onClick (fun e ->
+                                e.stopPropagation ()
+                                props.OnClose ())
                         prop.children [
                             // Modal content
                             Html.div [
@@ -423,6 +436,65 @@ let confirmDanger
             Button.ghost "Abbrechen" onCancel
             Button.danger confirmText onConfirm
         ]
+    ]
+
+/// Eine Rückfrage vor dem Verwerfen, deren linker Knopf einen eigenen Text trägt.
+type ConfirmDangerProps = {
+    IsOpen: bool
+    Title: string
+    Message: string
+    /// Der linke Knopf statt „Abbrechen“, etwa „Weiter eingeben“. Er hat beim Öffnen den Fokus.
+    CancelText: string
+    ConfirmText: string
+    OnConfirm: unit -> unit
+    /// Linker Knopf, ✕, Esc und Klick neben den Dialog.
+    OnCancel: unit -> unit
+    TestId: string option
+}
+
+let private confirmCancelTestId = "confirm-danger-cancel"
+
+/// Setzt den Fokus beim Einhängen auf den linken Knopf: ein versehentliches Enter löst nichts aus (wie
+/// `BottomSheet.confirmDanger`).
+[<ReactComponent>]
+let private FocusConfirmCancel () =
+    React.useEffect (
+        (fun () ->
+            let cancel = Browser.Dom.document.querySelector $"[data-testid='{confirmCancelTestId}']"
+            if not (isNull cancel) then (cancel :?> Browser.Types.HTMLElement).focus ()),
+        [||]
+    )
+    Html.none
+
+/// Wie `confirmDanger`, mit eigenem Text für den linken Knopf, Fokus darauf und über einem offenen Sheet
+/// (ledger-p2pgd, „Angefangene Buchung verwerfen?“). Wohin der Fokus nach dem Schließen geht, setzt der Aufrufer.
+let confirmDangerWith (props: ConfirmDangerProps) =
+    view {
+        defaultProps with
+            IsOpen = props.IsOpen
+            Title = Some props.Title
+            OnClose = props.OnCancel
+            Size = Small
+            TestId = props.TestId
+            AboveSheet = true
+            CloseOnClickBeside = true
+    } [
+        body [
+            Html.p [
+                prop.className "text-text-secondary"
+                prop.text props.Message
+            ]
+        ]
+        footer [
+            Button.view
+                { Button.defaultProps with
+                    Text = props.CancelText
+                    Variant = Button.Ghost
+                    TestId = Some confirmCancelTestId
+                    OnClick = props.OnCancel }
+            Button.danger props.ConfirmText props.OnConfirm
+        ]
+        FocusConfirmCancel ()
     ]
 
 /// Alert/info dialog (single button)

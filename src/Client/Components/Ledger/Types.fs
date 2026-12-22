@@ -1913,6 +1913,13 @@ type ClassifyDraft = {
     Send: ClassifySend
 }
 
+/// Das Detail, auf das die Frage „Angefangene Buchung verwerfen?“ wartet (ledger-p2pgd).
+type CaptureQuestion =
+    /// Klick oder Enter auf eine Zeile der Liste.
+    | DetailFromList of LedgerEntryView
+    /// Sprung über `#/ledger/entry/<id>`. `PendingRouteEntry` hält die Route, solange die Frage offen ist.
+    | DetailFromRoute of LedgerEntryView
+
 type Model = {
     /// Die Konten samt Vorauswahl des Servers.
     Accounts: RemoteData<LedgerAccountsView>
@@ -2009,8 +2016,9 @@ type Model = {
 
     /// Die gewählte Sortierung der Liste (ledger-bn913, ADR 0051). Standard
     /// `LedgerSort.defaultSort`. Lebt nur im Client-Zustand, übersteht Konto- und
-    /// Filterwechsel und wird nicht gespeichert. Gesendet und gezeigt wird
-    /// `effectiveSort`, nicht dieses Feld unmittelbar.
+    /// Filterwechsel und wird nicht gespeichert; „Filter löschen“ und die Sprünge mit eigenem
+    /// Filter (`presetWith`) setzen sie zurück. Gesendet und gezeigt wird `effectiveSort`,
+    /// nicht dieses Feld unmittelbar.
     Sort: LedgerSort
 
     /// Ist das Sortier-Sheet am Handy offen (ledger-skpcx)? Es hat keinen Popover-Platz in
@@ -2233,6 +2241,10 @@ type Model = {
     /// Das offene Formular "Neue Buchung" (ledger-at63w), `None` wenn zu. Am PC im Panel, am Handy
     /// als Sheet (dieselbe Form wie das Detail, `DetailForm`). Höchstens eines von Detail und Formular.
     Capture: Capture.CaptureState option
+
+    /// Die offene Frage „Angefangene Buchung verwerfen?“ (ledger-p2pgd) mit dem Detail, das nach „Verwerfen“ öffnet;
+    /// `None` ohne Frage. Nur bei angefangener „Neue Buchung“ (`Capture.inputStarted`).
+    CaptureQuestion: CaptureQuestion option
 
     /// Buchungen, deren "Rückgängig" nach dem Anlegen gerade läuft: ein zweiter Tipp schickt nichts.
     DiscardingCaptured: Set<Guid>
@@ -3341,6 +3353,13 @@ type Msg =
     /// ist vorbelegt.
     | OpenCaptureUnfiltered
     | CloseCapture
+    /// „Weiter eingeben“, Esc oder Klick neben die Frage „Angefangene Buchung verwerfen?“ (ledger-p2pgd): nur die Frage
+    /// schließt, das Formular bleibt, das gewünschte Detail öffnet nicht.
+    | KeepCaptureInput
+    /// „Verwerfen“ in dieser Frage: das Formular schließt, das gewünschte Detail öffnet.
+    | DiscardCaptureInput
+    /// Der Fokus geht nach „Weiter eingeben“ zurück ins Betragsfeld des Formulars.
+    | FocusCaptureAmount
     | RunLoadCaptureDefaults
     /// "Erneut versuchen" nach einer gescheiterten Vorbelegung.
     | RetryCaptureDefaults

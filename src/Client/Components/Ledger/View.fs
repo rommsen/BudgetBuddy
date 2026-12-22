@@ -5232,6 +5232,19 @@ let private captureSheetView (dispatch: Msg -> unit) (model: Model) (capture: Ca
                   ]
           | _ -> () ]
 
+/// Die Frage vor dem Öffnen eines Details, solange in „Neue Buchung“ etwas angefangen ist (ledger-p2pgd). Auch unter
+/// 1024 px ein Dialog, dort über dem Sheet: der Fall kommt nur über die Route vor.
+let private captureQuestionView (dispatch: Msg -> unit) (model: Model) : ReactElement =
+    Modal.confirmDangerWith
+        { IsOpen = model.CaptureQuestion.IsSome
+          Title = "Angefangene Buchung verwerfen?"
+          Message = "Deine Eingaben in „Neue Buchung“ gehen verloren."
+          CancelText = "Weiter eingeben"
+          ConfirmText = "Verwerfen"
+          OnConfirm = fun () -> dispatch DiscardCaptureInput
+          OnCancel = fun () -> dispatch KeepCaptureInput
+          TestId = Some "capture-question" }
+
 /// Die Form des Formulars außerhalb des Kassenbuchs (ledger-s1weh): ab 1024 px (`panelViewport`, dieselbe Schwelle
 /// wie das Panel im Kassenbuch, §7.6) ein Dialog in der Mitte, darunter das Sheet.
 let captureShellFor (panelViewport: bool) : CaptureShell =
@@ -6337,6 +6350,8 @@ let view (model: Model) (dispatch: Msg -> unit) (tabs: LedgerTabs) (ruleForm: En
                         prop.children [ FilterBarColumn today dispatch model categories accounts balances isAllAccounts ruleForm tabs.Fetch ]
                     ]
                     BookingsScrollRestore model.BookingsScroll dispatch
+
+            captureQuestionView dispatch model
 
             if Components.Ledger.State.positionsOpen model then
                 positionKeys model dispatch
