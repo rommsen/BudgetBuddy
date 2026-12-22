@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 21:59 -- Batch started: [infrastructure-dt2ta]
+
+**Type:** Work / Batch start
+**Tasks:** infrastructure-dt2ta - "Nutzer anlegen und den Urheber durch alle Befehle führen"
+**Parallel:** no (1 worker), Reihe Multi-User, vier weitere Tasks hängen daran
+
+---
+
 ## 2026-12-22 21:57 -- Modeling / Refined: ledger-g47hp - Nachricht über ntfy bei neuen Fragen
 
 **Type:** Modeling / Refine

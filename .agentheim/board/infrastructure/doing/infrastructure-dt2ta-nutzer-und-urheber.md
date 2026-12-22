@@ -1,7 +1,7 @@
 ---
 id: infrastructure-dt2ta
 title: "Nutzer anlegen und den Urheber durch alle Befehle führen"
-status: todo
+status: doing
 type: feature
 context: infrastructure
 created: 2026-12-22
