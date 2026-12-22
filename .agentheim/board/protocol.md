@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 17:36 -- Modeling / Promoted: ledger-h5d5q - "„Neue Buchung“: ungültiges Datum und doppeltes Absenden kommen still durch, Bob bucht auf gesperrte Konten"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-22 17:36 -- Modeling / Promoted: ledger-etfe2 - "Nach einer Änderung zeigt BB alte Stände: Kontostände, Listen und Übersicht laden nicht überall nach"
 
 **Type:** Modeling / Promote
