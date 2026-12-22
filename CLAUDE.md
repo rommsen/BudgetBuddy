@@ -214,7 +214,7 @@ Anweisung Roman, 2026-12-02) und genauso nach der letzten Welle, bevor der Sessi
 wird (Anweisung Roman, 2026-12-11). Der Session-End-Eintrag nennt den Review-Lauf mit Agents und Ergebnis.
 Der Skill (`.claude/skills/review-agents/SKILL.md`) wählt die Agents (`review-tests` bei geänderten Tests,
 `review-backend` bei `src/Server/**`, `review-frontend` bei `src/Client/**`, `review-design` bei sichtbaren
-UI-Änderungen), lässt sie laufen und behebt die Funde selbst. Ausgelassen wird der Lauf nur, wenn seit dem
+UI-Änderungen, `review-complexity` ab 150 neuen Zeilen unter `src/` ohne Tests), lässt sie laufen und behebt die Funde selbst. Ausgelassen wird der Lauf nur, wenn seit dem
 letzten Review-Lauf nichts integriert wurde oder der work-Lauf mit einer Eskalation an Roman abbricht; dann
 steht der offene Review im Session-End-Eintrag und in „Stand“. Liegen seit dem letzten `Bestandsreview: <bc>`
 im Protokoll zehn oder mehr erledigte Tasks des BC, zusätzlich `/architecture-review <bc>` vorschlagen (das

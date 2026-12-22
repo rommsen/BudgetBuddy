@@ -1,6 +1,6 @@
 ---
 name: review-agents
-description: Wählt für die aktuelle Arbeit die passenden Review-Agents (review-backend, review-frontend, review-design, review-tests), lässt sie laufen, prüft jeden Fund am Code und behebt ihn selbst. Tickets nur in Ausnahmefällen. Aufruf mit /review-agents, optional mit Task-Id, Commit-Bereich oder BC. Läuft nach jeder Welle von /agentheim:work ohne Rückfrage, auch nach der letzten (CLAUDE.md, Override C).
+description: Wählt für die aktuelle Arbeit die passenden Review-Agents (review-backend, review-frontend, review-design, review-tests, bei größeren Wellen review-complexity), lässt sie laufen, prüft jeden Fund am Code und behebt ihn selbst. Tickets nur in Ausnahmefällen. Aufruf mit /review-agents, optional mit Task-Id, Commit-Bereich oder BC. Läuft nach jeder Welle von /agentheim:work ohne Rückfrage, auch nach der letzten (CLAUDE.md, Override C).
 ---
 
 # /review-agents: Review der aktuellen Arbeit, Funde selbst beheben
@@ -45,6 +45,14 @@ Bleiben keine Dateien übrig: eine Zeile "nichts zu prüfen" und Ende, ohne Prot
 | `src/Client/**` | `review-frontend` |
 | sichtbares UI: Views, `src/Client/DesignSystem/**`, CSS, Microcopy | `review-design` |
 | `src/Tests/**`, `scripts/*.test.mjs`, oder ein Bugfix-Commit (`bug(...)`) ohne Teständerung | `review-tests` |
+| mindestens 150 neue Zeilen unter `src/` ohne `src/Tests/` (Befehl unten) | `review-complexity` im Modus Diff |
+
+```bash
+git diff --numstat "$FROM"..HEAD -- src ':(exclude)src/Tests' | awk '{n+=$1} END{print n+0}'
+```
+
+Bei uncommitteten Änderungen die Zeilen aus `git diff --numstat HEAD` mit denselben Pfaden dazuzählen, bei einer Task-Id
+oder einem BC die Zeilen der gewählten Commits (`git show --numstat --format=`).
 
 Reine Doku-, Skript- oder Konfigurationsänderungen brauchen keinen Agent. Danach eine Zeile ausgeben (Bereich,
 Anzahl Dateien, gewählte Agents mit Grund) und ohne Rückfrage weitermachen.
@@ -62,7 +70,8 @@ Alle gewählten Agents in einer Nachricht parallel starten (`Agent`, `subagent_t
 - die Dateiliste, gefiltert auf seinen Bereich,
 - die Task-Ids mit Pfad der Task-Dateien (Akzeptanzkriterien und Notes erklären bewusste Entscheidungen),
 - den Hinweis: nur den Diff und seine direkte Umgebung prüfen, nicht den ganzen Bestand; Bericht im Format aus der
-  eigenen Agent-Definition, jeder Fund mit `datei:zeile`.
+  eigenen Agent-Definition, jeder Fund mit `datei:zeile`,
+- für `review-complexity` dazu: „Modus Diff“.
 
 ## 4. Triage: jeden Fund am Code prüfen
 
@@ -81,6 +90,10 @@ genannten Stelle nachlesen und einer Gruppe zuordnen:
   Backlog, mit Verweis auf den Fund.
 - **Kann-Sammlung**: ein Fund, der stimmt, aber nicht in den Rahmen passt und die Schwelle nicht erfüllt, wird eine
   Zeile in der Kann-Sammlung des BC (Task mit dem Titel „Kann-Sammlung <bc>“ im Backlog, sonst neu anlegen).
+
+Für Funde von `review-complexity` gilt enger: Behoben wird nur, was im Diff und seinen direkten Aufrufern bleibt, das
+Verhalten nicht ändert und danach weniger Code ist. Vorher die Suche nach Aufrufern selbst wiederholen. Alles Größere
+wird eine Zeile in der Kann-Sammlung, nie ein Umbau in diesem Lauf.
 
 "Gute Muster" aus den Berichten bleiben unangetastet. Vorschläge ohne klaren Nutzen fallen unter Verwerfen.
 
