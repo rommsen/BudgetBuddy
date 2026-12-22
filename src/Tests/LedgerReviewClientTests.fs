@@ -310,6 +310,10 @@ let pureTests =
             let payee', meta', _ = Components.Ledger.View.reviewMatchRow inBudget today name (held 5) (Some resolved) dup
             Expect.equal payee' "Markt im Kassenbuch" "aufgelöst"
             Expect.equal meta' "Heute · Girokonto · Lebensmittel" "Tag der aufgelösten Buchung"
+            // Auf einem Konto außerhalb des Budgets nennt keiner der beiden Wege eine Kategorie (ledger-hhgab).
+            for label, match' in [ "Schnappschuss", None; "aufgelöst", Some resolved ] do
+                let _, meta, _ = Components.Ledger.View.reviewMatchRow outsideBudget today name (held 5) match' dup
+                Expect.stringEnds meta " · Girokonto · außerhalb des Budgets" label
     ]
 
 // ============================================

@@ -171,8 +171,7 @@ export async function mockDepot(page, { deletedCount = 0 } = {}) {
   return state;
 }
 
-/// Ungeprüfte Buchungen ohne Kategorie auf jedem Konto (ledger-hhgab), nach `mockDepot`: eine Bewertung und eine zweite,
-/// die eine alte Kategorie trägt. Außerhalb des Budgets steht bei beiden „außerhalb des Budgets“.
+/// Eine ungeprüfte Bewertung ohne Kategorie auf jedem Konto (ledger-hhgab), nach `mockDepot`.
 export async function mockDepotEntries(page) {
   const day = `${dayText(workdayBefore(berlinDay()))}T00:00:00.0000000`;
   const entriesOf = (accountId) => [
@@ -180,7 +179,6 @@ export async function mockDepotEntries(page) {
       Date: day, Amount: eur(1009.33), Payee: "Bewertung Beispiel", CategoryName: null, CategoryGroupName: null,
       CategoryId: null, Origin: "ValuedFromDepot", NeedsReview: true,
     }),
-    buildEntryFixture(accountId, 2, { Date: day, Amount: eur(-12.5), Payee: "Depotgebühr Beispiel", CategoryId: guid(9191) }),
   ];
   const requested = (r) => (r.request().postData() ?? "").includes(GELDMARKT) ? GELDMARKT : DIREKT;
   await page.route("**/api/LedgerApi/getLedgerEntriesPage", (r) => json(r, entriesPage(entriesOf(requested(r)))));
