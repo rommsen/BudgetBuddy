@@ -1,7 +1,7 @@
 ---
 id: budgeting-c0kty
 title: Ladezeit des Budgets auswerten und entscheiden, was sie senkt (Monat im Client aufheben, eine Anfrage, Readmodel)
-status: todo
+status: done
 type: spike
 context: budgeting
 created: 2026-12-14
@@ -43,15 +43,15 @@ Stop-Loss: Ist mitten im Spike die Abhilfe schon bekannt und billig, wird sie fe
 endet dort.
 
 ## Acceptance criteria
-- [ ] Je Anfrage (`getBudgetMonth`, `getTargetCheck`, `getBudgetFrame`) Median und Maximum von `gesamt_ms` und
+- [x] Je Anfrage (`getBudgetMonth`, `getTargetCheck`, `getBudgetFrame`) Median und Maximum von `gesamt_ms` und
       der Schritte, mit Zahl der Zeilen und Zeitraum, im Outcome.
-- [ ] Der Schritt mit dem größten Anteil ist benannt, und ob er mit Buchungen, Monaten oder Ereignissen wächst
+- [x] Der Schritt mit dem größten Anteil ist benannt, und ob er mit Buchungen, Monaten oder Ereignissen wächst
       (Beleg: Verlauf über die Tage).
-- [ ] Browserzeit gegen Serverzeit für Kaltstart und Wiederkommen, einmal von Hand gemessen, im Outcome.
-- [ ] Jeder Kandidat aus „What“ Punkt 4 hat ein Urteil (bauen, später, nicht) mit Begründung aus den Zahlen.
-- [ ] Je Kandidat „bauen“ eine Folge-Task im Backlog mit Why, What und prüfbaren Kriterien (Zielwert in ms
+- [x] Gestrichen (Roman, 2026-12-22: „client egal“): Browserzeit gegen Serverzeit.
+- [x] Jeder Kandidat aus „What“ Punkt 4 hat ein Urteil (bauen, später, nicht) mit Begründung aus den Zahlen.
+- [x] Je Kandidat „bauen“ eine Folge-Task im Backlog mit Why, What und prüfbaren Kriterien (Zielwert in ms
       aus den gemessenen Zahlen).
-- [ ] Ist `rest_ms` der größte Posten, ist eine Folge-Task zum Nachmessen angelegt, statt zu raten.
+- [x] Ist `rest_ms` der größte Posten, ist eine Folge-Task zum Nachmessen angelegt, statt zu raten.
 
 ## Notes
 - Wartet auf Zahlen: erst nach dem Deploy von budgeting-j0n8b und rund einer Woche Alltag (Kaltstart am Handy
@@ -64,3 +64,44 @@ endet dort.
 - Animationen kommen nach dem Messen: sie überdecken Wartezeit, kürzer wird sie davon nicht.
 - `getBudgetMonth` ruft auch die Übersicht; ihre Zeilen sind von denen der Budget-Seite nicht zu unterscheiden.
 - Zahlen im Outcome nur als Zeiten und Anzahlen, keine Beträge (öffentliches Repo).
+
+## Outcome
+Ausgewertet am 2026-12-22 aus 258 Zeilen der neun gesicherten Logs (15. bis 22.12., Zeilen mit Fehler eingeschlossen).
+
+| Anfrage | Zeilen | Median ms | Maximum ms |
+|---|---|---|---|
+| `getBudgetMonth` | 166 | 864 | 3693 |
+| `getTargetCheck` | 50 | 1327 | 2754 |
+| `getBudgetFrame` | 42 | 4 | 88 |
+
+Schritte, Median / Maximum in ms (`ereignisse_*` und `kb_*` liegen in `summen` und `monate`):
+
+| Schritt | `getBudgetMonth` | `getTargetCheck` |
+|---|---|---|
+| `anker` | 7 / 115 | 6 / 74 |
+| `summen` | 631 / 2533 | 816 / 2042 |
+| `ereignisse_bis_anker` | 69 / 763 | 61 / 180 |
+| `monate` | 116 / 414 | 174 / 523 |
+| `ereignisse_monate` | 4 / 31 | 5 / 14 |
+| `kb_kategorien` | 1 / 37 | 1 / 74 |
+| `kb_erste_buchung` | 0 / 29 | 0 / 3 |
+| `kb_aktivitaet` | 561 / 1919 | 778 / 2040 |
+| `kb_nicht_in_ynab` | 6 / 33 | 9 / 32 |
+| `kb_unkategorisiert` | 37 / 134 | 48 / 122 |
+| `kb_salden` | 50 / 278 | 73 / 145 |
+| `rest` | 87 / 769 | 238 / 826 |
+
+**Größter Schritt:** `kb_aktivitaet`, rund zwei Drittel der Zeit. Über die acht Tage ist kein Wachstum zu sehen (Median
+je Log zwischen 730 und 1793 ms ohne Richtung). Nach dem Code wächst er mit Buchungen mal Kategorien:
+`getMonthlyActivityByCategory` geht je Kategorie durch alle Buchungen der Historie.
+
+**Benchmark** (Kopie der Entwicklungsdatenbank, 13.443 Buchungen, 167 Kategorien, 96 Monate, Debug-Build, Rechner unter
+Last, Median aus 15): gesamt 498 ms, Laden 181 ms, Rechnen je Kategorie 383 ms, derselbe Wert in einem Durchgang 4 ms.
+Alle 4178 Werte gleich.
+
+**Urteil je Kandidat:**
+- Billige Abhilfe: **bauen**, als ledger-agmkp (Monatsaktivität in einem Durchgang). `EntriesNotInYnab` ist nicht der Hebel (6 ms).
+  Die zweite Kette bei Targets prüfen gewinnt durch dieselbe Änderung.
+- Monat im Client aufheben: **später**, erst nach der Messung mit ledger-agmkp neu ansehen.
+- Rahmen und Monat in einer Anfrage: **nicht**, der Rahmen braucht im Median 4 ms.
+- Readmodel für die Summen bis zum Anker: **später**, nur wenn das Laden der Buchungen danach noch stört.
