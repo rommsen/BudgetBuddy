@@ -128,6 +128,39 @@ let budgetAmountTests =
             let outcome = value InBudget 500m [ baseNov ] [ { Position = 11L; Amount = eur -500m } ] [ position isinA 15m 1575m december ]
             Expect.equal (amountAndBalancing outcome) (50m, PriceEffectOnly) "Kauf braucht einen Übertrag hinein"
         }
+        // Regression (ledger-eaab1): der Übertrag eines Kaufs, dessen Stücke noch nicht im Bestand standen, ging als
+        // Verlust nach „Zu verteilen“ (−500 statt 0).
+        test "Ein Übertrag hinein ohne neue Stücke im Bestand bucht nur den Kurseffekt" {
+            let transfers = [ { Position = 11L; Amount = eur 500m } ]
+            Expect.equal (value InBudget 1500m [ baseNov ] transfers [ position isinA 10m 1000m december ]) ZeroAmount "gleicher Kurs, keine Buchung"
+            let outcome = value InBudget 1500m [ baseNov ] transfers [ position isinA 10m 1010m december ]
+            Expect.equal (amountAndBalancing outcome) (10m, PriceEffectOnly) "10 × (101 − 100)"
+        }
+        test "Stehen die Stücke im Folgemonat im Bestand, gleicht BB voll aus, in Summe bleibt nur der Kursgewinn" {
+            let transfers = [ { Position = 11L; Amount = eur 500m } ]
+            let december = value InBudget 1500m [ baseNov ] transfers [ position isinA 10m 1010m december ] |> due
+            let recorded = { Position = 12L; Removed = false; Payload = december }
+            let january =
+                value InBudget (1500m + december.Amount.Amount) [ baseNov; recorded ] transfers [ position isinA 15m 1530m (DateTime(2027, 1, 15, 17, 30, 0)) ]
+            Expect.equal (amountAndBalancing january) (20m, Full) "1.530 − 1.510"
+            Expect.equal (december.Amount.Amount + (due january).Amount.Amount) 30m "Marktwert 1.530 minus Basis 1.000 minus Kauf 500"
+        }
+        test "Ein Übertrag hinaus, solange die verkauften Stücke noch im Bestand stehen, bucht nur den Kurseffekt" {
+            let outcome = value InBudget 500m [ baseNov ] [ { Position = 11L; Amount = eur -500m } ] [ position isinA 10m 1010m december ]
+            Expect.equal (amountAndBalancing outcome) (10m, PriceEffectOnly) "10 × (101 − 100), nicht 510"
+        }
+        test "Überträge in beide Richtungen bei gleicher Stückzahl gleichen auf den Marktwert aus" {
+            let transfers = [ { Position = 11L; Amount = eur 500m }; { Position = 12L; Amount = eur -490m } ]
+            let outcome = value InBudget 1010m [ baseNov ] transfers [ position isinA 10m 1000m december ]
+            Expect.equal (amountAndBalancing outcome) (-10m, Full) "1.000 − 1.010"
+        }
+        test "Ein Komplettverkauf mit Übertrag hinaus bucht den realisierten Gewinn" {
+            let sold = value InBudget -100m [ baseNov ] [ { Position = 11L; Amount = eur -1100m } ] []
+            Expect.equal (amountAndBalancing sold) (100m, Full) "0 − (−100)"
+        }
+        test "Ein Komplettverkauf ohne Übertrag hinaus bucht nichts" {
+            Expect.equal (value InBudget 1000m [ baseNov ] [] []) ZeroAmount "kein Verlust von 1.000"
+        }
         test "Im Folgemonat nach einem nicht zugeordneten Kauf wieder nur Kurseffekt auf die Stückzahl der Basis" {
             let priceEffectDec = valuation 12L PriceEffectOnly (DateTime(2026, 12, 18, 16, 0, 0, DateTimeKind.Utc)) [ isinA, 15m, 1575m ]
             let outcome = value InBudget 1050m [ baseNov; priceEffectDec ] [] [ position isinA 15m 1620m (DateTime(2027, 1, 15, 17, 30, 0)) ]
@@ -277,6 +310,34 @@ let accountHistoryTests =
             let _, transfers = accountHistory [ entry ] events
             Expect.equal transfers [ { Position = 20L; Amount = eur 500m } ] "Stelle des jüngsten Setzens"
         }
+        test "Eine nach der Basis in dieses Konto verschobene Gegenbuchung zählt als nach der Basis gesetzt" {
+            let id, partner = newEntryId (), newEntryId ()
+            let otherAccount = newLedgerAccountId ()
+            let added =
+                eventOf id (TransferCounterpartAddedInBb {
+                    AccountId = otherAccount; PartnerEntryId = partner; PartnerAccountId = Some (newLedgerAccountId ())
+                    PartnerAccountName = "Extra-Konto erfunden"; Date = DateTime(2026, 11, 1); Amount = eur 500m; Payee = None
+                    Memo = None; Cleared = Cleared; Approved = true })
+            let moved =
+                eventOf id (TransferCounterpartMovedInBb {
+                    PartnerEntryId = partner; OldAccountId = otherAccount; NewAccountId = accountId; NewAccountName = "ETF erfunden" })
+            let entry = Expect.wantSome (replay [ added; moved ]) "Gegenbuchung"
+            let _, transfers = accountHistory [ entry ] [ 5L, added; 20L, moved ]
+            Expect.equal transfers [ { Position = 20L; Amount = eur 500m } ] "Stelle des Verschiebens"
+            Expect.isFalse (unassignedTrade (Some baseNov) transfers (Map.ofList [ isinA, 15m ])) "deckt den Kauf nach der Basis (Stelle 10)"
+        }
+        test "Eine nach der Basis als andere Seite verbundene Buchung zählt als nach der Basis gesetzt" {
+            let id = newEntryId ()
+            let creation = cashAdded accountId id
+            let linked =
+                eventOf id (TransferCounterpartLinkedInBb {
+                    PartnerEntryId = newEntryId (); PartnerAccountId = Some (newLedgerAccountId ())
+                    PartnerAccountName = "Extra-Konto erfunden"; PreviousCategory = None })
+            let entry = Expect.wantSome (replay [ creation; linked ]) "Buchung"
+            let _, transfers = accountHistory [ entry ] [ 5L, creation; 20L, linked ]
+            Expect.equal transfers [ { Position = 20L; Amount = eur 500m } ] "Stelle des Verbindens"
+            Expect.isFalse (unassignedTrade (Some baseNov) transfers (Map.ofList [ isinA, 15m ])) "deckt den Kauf nach der Basis (Stelle 10)"
+        }
         test "Ein gelöschter Übertrag zählt nicht" {
             let id = newEntryId ()
             let creation = cashAdded accountId id
@@ -369,13 +430,14 @@ let commandTests =
         match Ledger.CommandHandlers.setUpDepot { Bank = IngBank; DepotNumber = $"{Guid.NewGuid():N}"; Name = $"{prefix} Depot" } |> run with
         | Ok depot -> prefix, depot
         | Error errors -> failtest $"Depot nicht eingerichtet: {errors}"
+    let observationOf (depot: Depot) (at: DateTime) (positions: HoldingPosition list) : DepotHoldingsObservation =
+        { DepotId = depot.Id; ObservedAt = at; StatementTime = None; Total = None; Positions = positions }
+    /// Das Papier kommt am 18.12. mit einem Bestand ohne Wert ins Depot (schreibt keine Bewertung) und wird eingeordnet.
     let classify (depot: Depot) (isin: string) (choice: SecurityChoice) =
-        Ledger.CommandHandlers.recordDepotSecurities depot.Id [ { Isin = isin; Name = "Papier" } ] |> run |> ignore
+        record (observationOf depot (DateTime(2026, 12, 18, 8, 0, 0, DateTimeKind.Utc)) [ { position isin 1m 1m december with Value = None } ]) |> run |> ignore
         match Ledger.CommandHandlers.classifySecurity { DepotId = depot.Id; Isin = isin; Choice = choice } |> run with
         | Ok outcome -> outcome.OpenedAccount |> Option.map (fun a -> a.Id) |> Option.defaultValue depot.CatchAllAccountId
         | Error errors -> failtest $"nicht eingeordnet: {errors}"
-    let observationOf (depot: Depot) (at: DateTime) (positions: HoldingPosition list) : DepotHoldingsObservation =
-        { DepotId = depot.Id; ObservedAt = at; StatementTime = None; Total = None; Positions = positions }
     /// Ein Übertrag hinein ins Konto: die Gegenbuchung, wie BB sie beim Setzen eines Übertrags anlegt.
     let transferInto (account: LedgerAccountId) (amount: decimal) =
         Ledger.Persistence.appendAndApply [
@@ -501,6 +563,45 @@ let commandTests =
             Expect.isOk (Ledger.CommandHandlers.deleteEntry now entry.Id |> run) "Löschen"
             let after = Expect.wantSome (Ledger.Persistence.loadEntry entry.Id |> run) "Buchung"
             Expect.equal (after.Amount, after.Memo, after.Category, after.Removal.IsSome) (eur 50m, Some "Notiz erfunden", None, true) "Zustand"
+
+        // Regression (ledger-eaab1): nach dem Löschen und einer neuen Bewertung holte „Rückgängig“ die alte zurück, beide
+        // zählten.
+        testCase "Eine gelöschte Bewertung lässt sich nicht wiederherstellen, wenn das Konto seitdem neu bewertet ist" <| fun () ->
+            seededReadyToAssign () |> ignore
+            let _, depot = setUp ()
+            let budget = classify depot isinA (OpenBudgetAccount $"eaab1-{Guid.NewGuid()} ETF")
+            transferInto budget 1000m
+            record (observationOf depot (DateTime(2026, 12, 18, 17, 0, 0, DateTimeKind.Utc)) [ position isinA 10m 1050m december ]) |> run |> ignore
+            let old = Expect.wantSome (valuationsIn budget |> List.tryExactlyOne) "erste Bewertung"
+            Expect.isOk (Ledger.CommandHandlers.deleteEntry now old.Id |> run) "Löschen"
+            record (observationOf depot (DateTime(2026, 12, 21, 17, 0, 0, DateTimeKind.Utc)) [ position isinA 10m 1060m (DateTime(2026, 12, 21, 17, 30, 0)) ]) |> run |> ignore
+            let eventsBefore = Ledger.Persistence.loadEventsForEntry old.Id |> run
+            Expect.equal
+                (Ledger.CommandHandlers.restoreDeletedEntry now old.Id |> run)
+                (Error "Das Konto ist seitdem neu bewertet, die alte Bewertung lässt sich nicht zurückholen.")
+                "abgelehnt"
+            Expect.equal (Ledger.Persistence.loadEventsForEntry old.Id |> run) eventsBefore "kein Ereignis"
+            // Ist auch die neue gelöscht, zählt nur noch die alte.
+            let newer = Expect.wantSome (valuationsIn budget |> List.tryFind (fun e -> e.Removal.IsNone)) "neue Bewertung"
+            Expect.isOk (Ledger.CommandHandlers.deleteEntry now newer.Id |> run) "neue Bewertung löschen"
+            Expect.isOk (Ledger.CommandHandlers.restoreDeletedEntry now old.Id |> run) "wiederhergestellt"
+            Expect.equal (accountBalance (Ledger.Persistence.loadEntriesForAccount budget |> run)) (eur 1050m) "Stand der alten Bewertung"
+
+        // Intakt-Szenario dazu: die spätere Bewertung entstand vor dem Löschen und rechnet mit der alten.
+        testCase "Eine gelöschte Bewertung lässt sich wiederherstellen, solange seit dem Löschen keine neue dazukam" <| fun () ->
+            seededReadyToAssign () |> ignore
+            let _, depot = setUp ()
+            let budget = classify depot isinA (OpenBudgetAccount $"eaab1-{Guid.NewGuid()} ETF")
+            transferInto budget 1000m
+            record (observationOf depot (DateTime(2026, 12, 18, 17, 0, 0, DateTimeKind.Utc)) [ position isinA 10m 1050m december ]) |> run |> ignore
+            let first = Expect.wantSome (valuationsIn budget |> List.tryExactlyOne) "Dezember"
+            Expect.isOk (Ledger.CommandHandlers.deleteEntry now first.Id |> run) "Löschen"
+            Expect.isOk (Ledger.CommandHandlers.restoreDeletedEntry now first.Id |> run) "ohne weitere Bewertung"
+            record (observationOf depot (DateTime(2027, 1, 15, 17, 0, 0, DateTimeKind.Utc)) [ position isinA 10m 1080m (DateTime(2027, 1, 15, 17, 30, 0)) ]) |> run |> ignore
+            Expect.equal (valuationsIn budget).Length 2 "Januar bewertet"
+            Expect.isOk (Ledger.CommandHandlers.deleteEntry now first.Id |> run) "Dezember löschen"
+            Expect.isOk (Ledger.CommandHandlers.restoreDeletedEntry now first.Id |> run) "Januar entstand vor dem Löschen"
+            Expect.equal (accountBalance (Ledger.Persistence.loadEntriesForAccount budget |> run)) (eur 1080m) "Marktwert vom Januar"
 
         // Regression (Review ledger-nwd34): eine Ausnahme beim Bewerten (hier beim Laden der Kontohistorie) kam beim
         // ING-Abruf als „Bestand nicht abgelegt“ an, obwohl der Bestand schon geschrieben war.

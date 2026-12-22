@@ -3734,15 +3734,17 @@ let depotGapDisplay (today: DateTime) (view: DepotAccountView) : DepotGapDisplay
 /// Der Satz des Hinweises „Kauf oder Verkauf nicht zugeordnet“ (ledger-qj7tk, Entscheidung Roman 2026-12-21). Mit
 /// Basis-Bewertung: „<Papier>: <n> Stück mehr als bei der Bewertung am <Datum>.“ (bei einem Verkauf „weniger“), dahinter
 /// mit Kauf-Kandidaten „Ordne die Buchung vom <Konto> als Übertrag zu, dann bewertet BB den vollen Kurswert.“, ohne
-/// „Setze den Kauf als Übertrag auf dieses Konto.“. Ohne Basis: „<Papier>: <n> Stück, noch nicht bewertet. Setze den
-/// Kauf als Übertrag auf dieses Konto, dann bewertet BB den vollen Kurswert.“ `accountName` nennt das Konto einer
-/// Buchung. Rein.
+/// „Setze den Kauf als Übertrag auf dieses Konto.“, bei einem Verkauf „Setze den Verkauf als Übertrag von diesem
+/// Konto.“. Ohne Basis: „<Papier>: <n> Stück, noch nicht bewertet. Setze den Kauf als Übertrag auf dieses Konto, dann
+/// bewertet BB den vollen Kurswert.“ `accountName` nennt das Konto einer Buchung. Rein.
 let unassignedTradeText (accountName: Guid -> string option) (trade: DepotUnassignedTradeView) : string =
     let count = quantityText (abs trade.QuantityDifference)
-    let what = if trade.QuantityDifference < 0m then "Verkauf" else "Kauf"
+    let instruction =
+        if trade.QuantityDifference < 0m then "Setze den Verkauf als Übertrag von diesem Konto"
+        else "Setze den Kauf als Übertrag auf dieses Konto"
     match trade.BaseValuationDate with
     | None ->
-        $"{trade.SecurityName}: {count} Stück, noch nicht bewertet. Setze den {what} als Übertrag auf dieses Konto, dann bewertet BB den vollen Kurswert."
+        $"{trade.SecurityName}: {count} Stück, noch nicht bewertet. {instruction}, dann bewertet BB den vollen Kurswert."
     | Some day ->
         let direction = if trade.QuantityDifference < 0m then "weniger" else "mehr"
         // Der Tag endet mit einem Punkt („01.12.“), der zugleich den Satz schließt.
@@ -3750,7 +3752,7 @@ let unassignedTradeText (accountName: Guid -> string option) (trade: DepotUnassi
         match trade.Candidate |> Option.map (fun c -> accountName c.AccountId) with
         | Some (Some name) -> $"{head} Ordne die Buchung vom {name} als Übertrag zu, dann bewertet BB den vollen Kurswert."
         | Some None -> $"{head} Ordne die Buchung als Übertrag zu, dann bewertet BB den vollen Kurswert."
-        | None -> $"{head} Setze den {what} als Übertrag auf dieses Konto."
+        | None -> $"{head} {instruction}."
 
 /// „ · Bewertet am 01.12. · Abgerufen heute 07:19“ hinter Konto und Stand im Kopf am PC, bei einem Wertpapierkonto
 /// (ledger-qj7tk). Ohne Bewertung oder Abruf fehlt der jeweilige Teil; ohne beides `None`. Rein.

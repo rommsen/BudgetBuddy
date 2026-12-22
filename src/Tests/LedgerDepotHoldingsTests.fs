@@ -114,7 +114,7 @@ let commandTests =
           Positions = positions }
     let bankBalanceOf account = Ledger.Persistence.loadBankBalance account |> run
     let budgetAccountFor (prefix: string) (depot: Depot) (isin: string) =
-        Ledger.CommandHandlers.recordDepotSecurities depot.Id [ { Isin = isin; Name = "A" } ] |> run |> ignore
+        record (observation depot (utc 2026 12 18 8 0) [ position isin None ]) |> run |> ignore
         match Ledger.CommandHandlers.classifySecurity { DepotId = depot.Id; Isin = isin; Choice = OpenBudgetAccount $"{prefix} Budget" } |> run with
         | Ok { OpenedAccount = Some account } -> account.Id
         | other -> failtest $"Budget-Konto nicht angelegt: {other}"

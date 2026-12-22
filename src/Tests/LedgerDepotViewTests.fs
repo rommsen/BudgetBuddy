@@ -245,6 +245,16 @@ let viewTests =
                 viewOf (securities budgetPaper InBudget) [ assigned isinA budgetPaper Classified ] [ position isinA 10m 1050m None ] [ baseline; priceOnly; removed ] 1020m
             Expect.equal view.ValuedOn (Some (DateTime(2026, 12, 5))) "die Bewertung vom 05.12."
         }
+        // ledger-eaab1: die Bewertung bucht hier nur den Kurseffekt, einen Hinweis am Konto gibt es nicht.
+        test "Ein Übertrag ohne Stücke im Bestand ist kein Befund, eine Stückdifferenz ohne Übertrag bleibt einer" {
+            let baseline = valuation 10L (DateTime(2026, 12, 1)) [ isinA, 10m, 1000m ]
+            let gap amount quantity =
+                unassignedTradeGap (securities budgetPaper InBudget) [ baseline ] [ { Position = 11L; Amount = eur amount } ] [ position isinA quantity 1000m None ]
+                |> Option.map (fun g -> g.QuantityDifference)
+            Expect.isNone (gap 500m 10m) "Kauf ohne Stücke"
+            Expect.isNone (gap -500m 10m) "Verkauf, Stücke noch im Bestand"
+            Expect.equal (gap 500m 5m) (Some -5m) "weniger Stück, nur ein Übertrag hinein"
+        }
         test "Ein Papier, das heute im Bestand fehlt, ist ein Verkauf ohne Wert je Stück mit dem Namen aus der Basis" {
             let baseline =
                 let v = valuation 10L (DateTime(2026, 12, 1)) [ isinA, 10m, 1000m ]

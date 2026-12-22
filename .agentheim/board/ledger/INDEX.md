@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 6
 - **Todo:** 0
-- **Doing:** 2
-- **Done:** 218
+- **Doing:** 1
+- **Done:** 219
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,12 +22,12 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **ledger-eaab1** — "Depotbewertung bucht in Randfällen falsche Beträge" (bug) — `doing/ledger-eaab1-depotbewertung-bucht-falsche-betraege.md`
 - **ledger-t7ghn** — "Kassenbuch: Reste von YNAB und Code, den nur Tests rufen, streichen" (refactor) — `doing/ledger-t7ghn-reste-von-ynab-und-code-nur-fuer-tests.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **ledger-eaab1** — "Depotbewertung bucht in Randfällen falsche Beträge" (bug) — `done/ledger-eaab1-depotbewertung-bucht-falsche-betraege.md`
 - **ledger-agmkp** — "Budget lädt schneller: Monatsaktivität je Kategorie in einem Durchgang statt je Kategorie über alle Buchungen" (refactor) — `done/ledger-agmkp-monatsaktivitaet-in-einem-durchgang.md`
 - **ledger-xk67j** — "Vermögen gesamt und Verlauf: Summe aller Konten getrennt nach im Budget und außerhalb, Verlauf je Monatsende aus Kontoständen und Depotbeständen" (feature) — `done/ledger-xk67j-vermoegen-gesamt-und-verlauf.md`
 - **ledger-p2pgd** — "Angefangene „Neue Buchung“ und Filter gehen beim Wechsel der Sicht still verloren" (bug) — `done/ledger-p2pgd-eingabe-und-filter-gehen-still-verloren.md`

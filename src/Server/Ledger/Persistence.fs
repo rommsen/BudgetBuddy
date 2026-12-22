@@ -4025,20 +4025,6 @@ let private insertSecurityAssignmentsOn
         )
         |> ignore
 
-/// Schreibt die Zuordnungen neuer Papiere aus dem Depotabruf (reines `INSERT`). Kennt das Depot eine ISIN schon,
-/// scheitert das Schreiben mit einer Ausnahme und keine Zuordnung entsteht: ein bekanntes Papier wird nie überschrieben.
-let insertNewSecurityAssignments
-    (depotId: Ledger.Depot.DepotId)
-    (assignments: Ledger.Depot.SecurityAssignment list)
-    : Async<unit> =
-    async {
-        use conn = Core.getConnection ()
-        conn.Open()
-        use tx = conn.BeginTransaction()
-        insertSecurityAssignmentsOn conn tx depotId assignments
-        tx.Commit()
-    }
-
 /// Schreibt die Einordnung eines Papiers mit der Marke „neu“: Konto und Marke der Zuordnung, dazu ein angelegtes Konto
 /// (`openedAccount`, aus „Neues Konto“) in derselben Transaktion. Trägt das Papier die Marke nicht (mehr) oder kennt
 /// das Depot es nicht, ändert das `UPDATE` keine Zeile; dann scheitert das Schreiben mit einer Ausnahme, und weder

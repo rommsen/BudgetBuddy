@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 17:11 -- Task verified and completed: ledger-eaab1 - "Depotbewertung bucht in Randfällen falsche Beträge"
+
+**Type:** Work / Task completion
+**Task:** ledger-eaab1 - "Depotbewertung bucht in Randfällen falsche Beträge"
+**Summary:** Steht im Budget-Konto ein Übertrag ohne Stücke im Bestand, bucht die Bewertung nur noch den Kurseffekt; eine gelöschte Bewertung kommt nicht zurück, wenn das Konto seitdem neu bewertet ist.
+**Duration:** 39m
+**Verification:** PASS (iteration 1)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 9
+**Tests added:** 11
+**ADRs written:** none
+
+---
+
 ## 2026-12-22 16:32 -- Batch started: [ledger-t7ghn, ledger-eaab1]
 
 **Type:** Work / Batch start

@@ -195,6 +195,19 @@ let commandTests =
         match Ledger.CommandHandlers.setUpDepot { Bank = IngBank; DepotNumber = $"{Guid.NewGuid():N}"; Name = $"{prefix} Depot" } |> run with
         | Ok depot -> depot
         | Error errors -> failtest $"Depot nicht eingerichtet: {errors}"
+    /// Ein Depotbestand mit diesen Papieren (ohne Wert, also ohne Bankstand und Bewertung); liefert die neuen Zuordnungen.
+    let receive (depotId: DepotId) (received: ReceivedSecurity list) =
+        Ledger.CommandHandlers.recordDepotHoldings (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin") {
+            DepotId = depotId
+            ObservedAt = DateTime(2026, 12, 18, 8, 0, 0, DateTimeKind.Utc)
+            StatementTime = None
+            Total = None
+            Positions =
+                [ for r in received ->
+                    { Isin = r.Isin; Wkn = None; Name = r.Name; Quantity = 1m; Price = None; PriceTime = None; Value = None; CostPrice = None } ]
+        }
+        |> run
+        |> Result.map (fun recorded -> recorded.NewSecurities)
 
     // „Papier einordnen“ je Ablehnungsregel: ein frisches Depot mit isinA eingeordnet („Vermögen“) und isinB mit der
     // Marke „neu“; jeder Fall prüft die Meldung und dass Zuordnungen und Konten des Depots unverändert bleiben.
@@ -221,7 +234,7 @@ let commandTests =
             testCase $"„Papier einordnen“: {name}, der Zustand bleibt unverändert" <| fun () ->
                 let prefix = $"zjh7n-{Guid.NewGuid()}"
                 let depot = setUp prefix
-                Ledger.CommandHandlers.recordDepotSecurities depot.Id [ { Isin = isinA; Name = "A" }; { Isin = isinB; Name = "B" } ] |> run |> ignore
+                receive depot.Id [ { Isin = isinA; Name = "A" }; { Isin = isinB; Name = "B" } ] |> ignore
                 Ledger.CommandHandlers.classifySecurity { DepotId = depot.Id; Isin = isinA; Choice = KeepAsWealth } |> run |> ignore
                 let accountsOfCase () =
                     Ledger.Persistence.loadAccounts () |> run |> List.filter (fun a -> a.Name.StartsWith prefix)
@@ -266,24 +279,24 @@ let commandTests =
             let depot = setUp $"zjh7n-{Guid.NewGuid()}"
             let received = [ { Isin = isinA; Name = "Fonds erfunden" } ]
             Expect.equal
-                (Ledger.CommandHandlers.recordDepotSecurities depot.Id received |> run)
+                (receive depot.Id received)
                 (Ok [ { Isin = isinA; AccountId = depot.CatchAllAccountId; SecurityName = "Fonds erfunden"; Status = Unclassified } ])
                 "neu"
             Ledger.CommandHandlers.classifySecurity { DepotId = depot.Id; Isin = isinA; Choice = KeepAsWealth } |> run |> ignore
-            Expect.equal (Ledger.CommandHandlers.recordDepotSecurities depot.Id received |> run) (Ok []) "bekannt"
+            Expect.equal (receive depot.Id received) (Ok []) "bekannt"
             Expect.equal
                 (Ledger.Persistence.loadDepotState depot.Id |> run |> Option.map (fun s -> s.Assignments))
                 (Some [ { Isin = isinA; AccountId = depot.CatchAllAccountId; SecurityName = "Fonds erfunden"; Status = Classified } ])
                 "bleibt eingeordnet im Auffangkonto"
             Expect.equal
-                (Ledger.CommandHandlers.recordDepotSecurities (DepotId (Guid.NewGuid())) received |> run)
+                (receive (DepotId (Guid.NewGuid())) received)
                 (Error depotUnknownText)
                 "unbekanntes Depot"
 
         testCase "„Neues Konto“ legt ein Budget-Konto ohne Buchung an, das in der Sicht Übertragsziele steht; das Auffangkonto steht dort nicht" <| fun () ->
             let prefix = $"zjh7n-{Guid.NewGuid()}"
             let depot = setUp prefix
-            Ledger.CommandHandlers.recordDepotSecurities depot.Id [ { Isin = isinB; Name = "Geldmarkt erfunden" } ] |> run |> ignore
+            receive depot.Id [ { Isin = isinB; Name = "Geldmarkt erfunden" } ] |> ignore
             let outcome =
                 match Ledger.CommandHandlers.classifySecurity { DepotId = depot.Id; Isin = isinB; Choice = OpenBudgetAccount $"{prefix} Geldmarkt" } |> run with
                 | Ok outcome -> outcome
@@ -323,7 +336,7 @@ let commandTests =
 
         testCase "„Papier einordnen“ nimmt die ISIN mit Rand an und ordnet das Papier ein" <| fun () ->
             let depot = setUp $"zjh7n-{Guid.NewGuid()}"
-            Ledger.CommandHandlers.recordDepotSecurities depot.Id [ { Isin = isinA; Name = "Fonds erfunden" } ] |> run |> ignore
+            receive depot.Id [ { Isin = isinA; Name = "Fonds erfunden" } ] |> ignore
             Expect.isOk
                 (Ledger.CommandHandlers.classifySecurity { DepotId = depot.Id; Isin = $" {isinA} "; Choice = KeepAsWealth } |> run)
                 "angenommen"
@@ -337,7 +350,7 @@ let commandTests =
         testCase "eine Einordnung für ein schon eingeordnetes Papier scheitert auch direkt im Schreibweg, Zuordnung und Konten bleiben unverändert" <| fun () ->
             let prefix = $"zjh7n-{Guid.NewGuid()}"
             let depot = setUp prefix
-            Ledger.CommandHandlers.recordDepotSecurities depot.Id [ { Isin = isinA; Name = "Fonds erfunden" } ] |> run |> ignore
+            receive depot.Id [ { Isin = isinA; Name = "Fonds erfunden" } ] |> ignore
             Ledger.CommandHandlers.classifySecurity { DepotId = depot.Id; Isin = isinA; Choice = KeepAsWealth } |> run |> ignore
             let before = Ledger.Persistence.loadDepotState depot.Id |> run
             let moved = { Id = newLedgerAccountId (); Name = $"{prefix} Umgehängt"; Kind = SecuritiesAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
