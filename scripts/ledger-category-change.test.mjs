@@ -37,7 +37,6 @@ const state = {
   setCalls: [],
   suggestionCalls: [],
   queries: [],
-  writeBack: "CategorySent",
   categoryOf: {},
 };
 
@@ -117,7 +116,7 @@ async function open(context) {
     state.categoryOf[n] = choice === null ? null : choice.YnabCategoryId;
     route.fulfill({
       contentType: "application/json",
-      body: JSON.stringify({ Ok: { Previous: previous, Change: "CategoryChanged", WriteBack: state.writeBack } }),
+      body: JSON.stringify({ Ok: { Previous: previous, Change: "CategoryChanged" } }),
     });
   });
   await target.goto(`http://127.0.0.1:${frontendPort}/#/ledger`, { waitUntil: "load" });
@@ -129,7 +128,6 @@ function resetState() {
   state.setCalls.length = 0;
   state.suggestionCalls.length = 0;
   state.queries.length = 0;
-  state.writeBack = "CategorySent";
   state.categoryOf = {};
 }
 

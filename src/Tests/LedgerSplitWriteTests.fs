@@ -366,7 +366,6 @@ let splitCommandTests =
             let entryId = seed (observedPayload ynabId (Some "YNAB:-12000:2026-10-01:2"))
             let outcome = setSplits entryId twoLines |> unwrap
             Expect.equal outcome.Change CategoryChanged "geändert"
-            Expect.equal outcome.WriteBack CategoryNotSent "nicht gesendet"
             Expect.equal (entryOf entryId).Splits twoLines "Zeilen in BB"
 
         // ledger-jebte: eine ING-Buchung trägt den BB-eigenen Schlüssel `ING:` (ADR 0102 Punkt 4). Mit dem festen
@@ -393,7 +392,7 @@ let splitCommandTests =
             setSplits entryId twoLines |> unwrap |> ignore
             let newLines = [ line catA -4.00m; line catC -8.00m ]
             let outcome = setSplits entryId newLines |> unwrap
-            Expect.equal (outcome.Change, outcome.WriteBack) (CategoryChanged, CategoryNotSent) "geändert, nicht gesperrt"
+            Expect.equal outcome.Change CategoryChanged "geändert, nicht gesperrt"
             Expect.equal (entryOf entryId).Splits newLines "Zustand"
 
         testCase "eine Split-Buchung ohne import_id lässt sich ändern" <| fun () ->
@@ -401,7 +400,7 @@ let splitCommandTests =
             let entryId = seed { observedPayload ynabId None with Splits = twoLines }
             let newLines = [ line catA -4.00m; line catC -8.00m ]
             let outcome = setSplits entryId newLines |> unwrap
-            Expect.equal (outcome.Change, outcome.WriteBack) (CategoryChanged, CategoryNotSent) "geändert"
+            Expect.equal outcome.Change CategoryChanged "geändert"
             Expect.equal (entryOf entryId).Splits newLines "Zustand"
 
         testCase "Ziel gleich Ist ergibt CategoryUnchanged ohne Ereignis" <| fun () ->
@@ -409,7 +408,6 @@ let splitCommandTests =
             let plainId, _, _ = seedPlain ()
             let sameSplit = setSplits splitId twoLines |> unwrap
             Expect.equal sameSplit.Change CategoryUnchanged "Split unverändert"
-            Expect.equal sameSplit.WriteBack CategoryNotSent "nichts gesendet"
             Expect.equal (eventTypesOf splitId) [ "EntryObservedInYnab" ] "kein Ereignis (Split)"
             let sameCategory = setSplits plainId [ { Target = Uncategorized; Amount = eur -12.00m; Memo = None } ] |> unwrap
             Expect.equal sameCategory.Change CategoryUnchanged "ohne Kategorie bleibt ohne Kategorie"
@@ -421,7 +419,6 @@ let splitCommandTests =
             let outcome = setSplits entryId twoLines |> unwrap
 
             Expect.equal outcome.Change CategoryChanged "geändert"
-            Expect.equal outcome.WriteBack CategoryNotSent "nicht gesendet"
             let recorded = loadEventsForEntry entryId |> Async.RunSynchronously
             Expect.equal (recorded |> List.map (fun r -> r.EventType)) [ "EntryObservedInYnab"; "EntryRecategorized" ] "ein Ereignis"
             let changed = recorded |> List.last
@@ -443,7 +440,6 @@ let splitCommandTests =
         testCase "Aufheben (eine Zeile): EntryRecategorized mit alten Zeilen und neuer Kategorie, Eintrag trägt die Kategorie" <| fun () ->
             let entryId, _, _ = seedSplit ()
             let outcome = setSplits entryId [ line catC -12.00m ] |> unwrap
-            Expect.equal outcome.WriteBack CategoryNotSent "nicht gesendet"
             let e = entryOf entryId
             Expect.equal e.Category (Some catC) "Kategorie"
             Expect.isEmpty e.Splits "keine Splits"
@@ -508,12 +504,11 @@ let private seedBbOwnedAccount () : LedgerAccountId =
 
 let private splitsWithoutTarget (entryId: EntryId) (lines: TransactionSplit list) = setSplits entryId lines
 
-/// Ein Schritt ohne Ziel: geändert, nicht gesendet, genau ein `EntryRecategorized` dazu, kein Fehlschlag.
+/// Ein Schritt ohne Ziel: geändert, genau ein `EntryRecategorized` dazu, kein Fehlschlag.
 let private expectWrittenOnlyInBb (entryId: EntryId) (lines: TransactionSplit list) (what: string) =
     let before = eventTypesOf entryId
     let outcome = splitsWithoutTarget entryId lines |> unwrap
     Expect.equal outcome.Change CategoryChanged $"{what}: geändert"
-    Expect.equal outcome.WriteBack CategoryNotSent $"{what}: nicht gesendet"
     Expect.equal (eventTypesOf entryId) (before @ [ "EntryRecategorized" ]) $"{what}: nur das Entscheidungs-Ereignis"
     Expect.isNone (entryOf entryId).CategorizationWriteBackFailure $"{what}: kein Fehlschlag"
 
@@ -566,7 +561,6 @@ let splitWithoutYnabTests =
                     setEntrySplitsWithAmount at entryId [ line catA -5.00m; line catC -10.00m ] -15.00m
                     |> Async.RunSynchronously
                     |> unwrap
-                Expect.equal outcome.WriteBack CategoryNotSent $"{name}: nicht gesendet"
                 Expect.equal
                     (eventTypesOf entryId)
                     (before @ [ "EntryAmountChangedInBb"; "EntryRecategorized" ])

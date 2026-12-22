@@ -345,7 +345,6 @@ let splitTransferWithoutTargetTests =
             let split, _ = seedPayment accounts
             let outcome = splitsWithout split [ cat -43m None; tr accounts accounts.LedgerB -7m None ] |> unwrap
             Expect.equal outcome.Change CategoryChanged "geändert"
-            Expect.equal outcome.WriteBack CategoryNotSent "nicht gesendet"
             let counterpart = counterpartIn accounts split accounts.LedgerB
             match bodiesOf counterpart.Id with
             | [ TransferCounterpartAddedInBb p ] ->

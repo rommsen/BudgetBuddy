@@ -168,7 +168,6 @@ let flagCommandTests =
             let outcome = assign purple entryId |> unwrap
 
             Expect.equal outcome.Change FlagChanged "geändert"
-            Expect.equal outcome.WriteBack FlagNotSent "nicht gesendet"
             Expect.equal outcome.Previous none "Vorzustand: kein Flag"
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab"; "EntryFlagChangedInBb" ] "ein Ereignis"
             match (eventsOf entryId |> List.last).Event with
@@ -186,9 +185,9 @@ let flagCommandTests =
             let plain, _ = seedLinked account None None
 
             let again = assign purple lena |> unwrap
-            Expect.equal (again.Change, again.WriteBack) (FlagUnchanged, FlagNotSent) "Zuweisen ist idempotent"
+            Expect.equal again.Change FlagUnchanged "Zuweisen ist idempotent"
             let nothing = withdraw plain |> unwrap
-            Expect.equal (nothing.Change, nothing.WriteBack) (FlagUnchanged, FlagNotSent) "Zurücknehmen ist idempotent"
+            Expect.equal nothing.Change FlagUnchanged "Zurücknehmen ist idempotent"
 
             Expect.equal (eventTypesOf lena) [ "EntryObservedInYnab" ] "kein Ereignis auf der Lena-Buchung"
             Expect.equal (eventTypesOf plain) [ "EntryObservedInYnab" ] "kein Ereignis auf der flaglosen Buchung"
@@ -246,7 +245,7 @@ let flagCommandTests =
 
         // ledger-p4n7c (ADR 0112 Punkt 3): es schreibt nur BB, auch auf einer nicht verknüpften Buchung entsteht kein
         // Fehlschlag „nicht verknüpft“.
-        testCase "Lena fragen und Rückgängig schreiben verknüpft und nicht verknüpft nur EntryFlagChangedInBb, FlagNotSent" <| fun () ->
+        testCase "Lena fragen und Rückgängig schreiben verknüpft und nicht verknüpft nur EntryFlagChangedInBb" <| fun () ->
             let account = freshAccount ()
             let linked, _ = seedLinked account None None
             let unlinked = seedUnlinked account
@@ -254,10 +253,8 @@ let flagCommandTests =
                 let before = eventTypesOf entryId
                 let outcome = setLenaFlag at purple entryId AssignLena |> Async.RunSynchronously |> unwrap
                 Expect.equal outcome.Change FlagChanged "geändert"
-                Expect.equal outcome.WriteBack FlagNotSent "nicht gesendet"
                 let restored = restoreFlag at entryId outcome.Previous |> Async.RunSynchronously |> unwrap
                 Expect.equal restored.Change FlagChanged "zurückgenommen"
-                Expect.equal restored.WriteBack FlagNotSent "nicht gesendet (Rückgängig)"
                 Expect.equal
                     (eventTypesOf entryId)
                     (before @ [ "EntryFlagChangedInBb"; "EntryFlagChangedInBb" ])

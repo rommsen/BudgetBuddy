@@ -100,9 +100,6 @@ let fillRest (index: int) (state: SplitEditorState) : SplitEditorState =
             state.Lines
             |> List.mapi (fun i l -> if i = index then { l with AmountText = amountText value } else l) }
 
-/// Ist der Rest ausgeglichen (null auf den Cent)?
-let isBalanced (state: SplitEditorState) : bool = remainder state = 0m
-
 /// Zeile hinzufügen: ausgegraut, wenn nichts mehr offen ist.
 let canAddLine (state: SplitEditorState) : bool = remainder state <> 0m
 

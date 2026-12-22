@@ -192,6 +192,12 @@ let categoryResolutionTests =
 // Adapter mit Ports (`Server.Api`)
 // ============================================
 
+/// Das Import-Konto wie im Abruf: über `liveImportTargetWith`, den Produktionsweg (ledger-t7ghn).
+let private resolveImportTarget (setting: string -> Async<string option>) (key: string) : Result<LedgerAccountId, string> =
+    (Server.Api.liveImportTargetWith setting key).Resolve ()
+    |> Async.RunSynchronously
+    |> Result.map (fun target -> target.LedgerAccountId)
+
 [<Tests>]
 let adapterTests =
     let testCase name body = testCase name (fun () -> initialize (); body ())
@@ -202,7 +208,7 @@ let adapterTests =
     <| testList "Ledger Barbuchung (Adapter mit Ports)" [
         testCase "Import-Push und erzwungener Import ohne gespiegeltes Kassenbuch-Konto: Fehler vor jedem Schreiben" <| fun () ->
             let setting = settingsFrom [ "ynab_default_account_id", Guid.NewGuid().ToString() ]
-            match Server.Api.importTargetWith setting "ynab_default_account_id" |> Async.RunSynchronously with
+            match resolveImportTarget setting "ynab_default_account_id" with
             | Error message ->
                 Expect.stringContains message "in den Einstellungen neu aus" "sagt, was zu tun ist"
             | other -> failtest $"Fehler erwartet, war: {other}"
@@ -211,7 +217,7 @@ let adapterTests =
             // Verhindert den Bug, dass `Guid.Parse` bei kaputtem `ynab_default_account_id` warf und
             // Roman nur "Interner Fehler im Server" sah (Review rv/backend).
             let setting = settingsFrom [ "ynab_default_account_id", "keine-guid" ]
-            match Server.Api.importTargetWith setting "ynab_default_account_id" |> Async.RunSynchronously with
+            match resolveImportTarget setting "ynab_default_account_id" with
             | Error message ->
                 Expect.equal message Server.Api.importAccountInvalidText "fester Satz"
             | other -> failtest $"Fehler erwartet, war: {other}"
@@ -222,27 +228,13 @@ let adapterTests =
             let account = mirroredAccount ()
             let (YnabAccountId guid) = ynabIdOf account
             let setting = settingsFrom [ "ynab_ing_account_id", guid.ToString() ]
-            match Server.Api.importTargetWith setting "ynab_ing_account_id" |> Async.RunSynchronously with
-            | Ok (ynabAccount, ledgerAccount) ->
-                Expect.equal (ynabAccount, ledgerAccount.Id) (ynabIdOf account, account.Id) "Konto unter dem genannten Schlüssel"
-            | other -> failtest $"Ziel erwartet, war: {other}"
-            match (Server.Api.liveImportTargetWith setting "ynab_ing_account_id").Resolve () |> Async.RunSynchronously with
-            | Ok resolved ->
-                Expect.equal resolved.LedgerAccountId account.Id "das Ziel des Abrufs"
-            | Error reason -> failtest $"Ziel erwartet, war: {reason}"
+            Expect.equal (resolveImportTarget setting "ynab_ing_account_id") (Ok account.Id) "Konto unter dem genannten Schlüssel"
 
         testCase "ist nur das Comdirect-Import-Konto gesetzt, fehlt das Ziel unter einem anderen Schlüssel" <| fun () ->
             let account = mirroredAccount ()
             let (YnabAccountId guid) = ynabIdOf account
             let setting = settingsFrom [ importAccountSettingKey, guid.ToString() ]
-            match Server.Api.importTargetWith setting "ynab_ing_account_id" |> Async.RunSynchronously with
-            | Error message ->
-                Expect.equal message Server.Api.importAccountMissingText "nicht eingerichtet"
-            | other -> failtest $"Fehler erwartet, war: {other}"
-            Expect.equal
-                ((Server.Api.liveImportTargetWith setting "ynab_ing_account_id").Resolve () |> Async.RunSynchronously |> Result.map ignore)
-                (Error Server.Api.importAccountMissingText)
-                "das Ziel des Abrufs ebenso"
+            Expect.equal (resolveImportTarget setting "ynab_ing_account_id") (Error Server.Api.importAccountMissingText) "nicht eingerichtet"
 
         // Review-Fund zu banking-import-t7adz: das Ziel eines ING-Importkontos ist sein eigenes YNAB-Konto. Ein Ziel über einen
         // Settings-Schlüssel buchte die ING ins Import-Konto von Comdirect.
@@ -269,14 +261,7 @@ let adapterTests =
             let ingAccount = mirroredAccount ()
             let (YnabAccountId comdirectGuid) = ynabIdOf comdirectAccount
             let setting = settingsFrom [ importAccountSettingKey, comdirectGuid.ToString() ]
-            match Server.Api.importTargetWith setting importAccountSettingKey |> Async.RunSynchronously with
-            | Ok (ynabAccount, ledgerAccount) ->
-                Expect.equal (ynabAccount, ledgerAccount.Id) (ynabIdOf comdirectAccount, comdirectAccount.Id) "Konto"
-            | other -> failtest $"Ziel erwartet, war: {other}"
-            match (Server.Api.liveImportTargetWith setting importAccountSettingKey).Resolve () |> Async.RunSynchronously with
-            | Ok resolved ->
-                Expect.equal resolved.LedgerAccountId comdirectAccount.Id "Comdirect"
-            | Error reason -> failtest $"Ziel erwartet, war: {reason}"
+            Expect.equal (resolveImportTarget setting importAccountSettingKey) (Ok comdirectAccount.Id) "Comdirect"
             let importAccount : IngImportAccount =
                 { Iban = "DE02120300000000202051"; Label = "Girokonto"; Kind = IngGiro
                   YnabAccountId = ynabIdOf ingAccount; StartDate = DateTime(2026, 12, 1) }
@@ -287,21 +272,17 @@ let adapterTests =
 
         testCase "ohne Import-Konto: der Satz nennt nur das Konto, nicht Token und Budget" <| fun () ->
             let setting = settingsFrom []
-            match Server.Api.importTargetWith setting importAccountSettingKey |> Async.RunSynchronously with
-            | Error message ->
-                Expect.equal message "Kein Import-Konto eingerichtet. Wähle es in den Einstellungen aus." "eigener Satz ohne Token und Budget"
-            | other -> failtest $"Fehler erwartet, war: {other}"
             Expect.equal
-                ((Server.Api.liveImportTargetWith setting importAccountSettingKey).Resolve () |> Async.RunSynchronously |> Result.map ignore)
+                (resolveImportTarget setting importAccountSettingKey)
                 (Error "Kein Import-Konto eingerichtet. Wähle es in den Einstellungen aus.")
-                "das Ziel des Abrufs ebenso"
+                "eigener Satz ohne Token und Budget"
 
         testCase "ungültige Konto-Id und fehlendes gespiegeltes Konto scheitern mit eigenem Satz" <| fun () ->
-            match Server.Api.importTargetWith (settingsFrom [ importAccountSettingKey, "keine-guid" ]) importAccountSettingKey |> Async.RunSynchronously with
+            match resolveImportTarget (settingsFrom [ importAccountSettingKey, "keine-guid" ]) importAccountSettingKey with
             | Error message ->
                 Expect.equal message "Das Import-Konto ist ungültig eingerichtet. Wähle es in den Einstellungen neu aus." "ungültig, ohne „unter YNAB“ (ynab-sync-hvgyk)"
             | other -> failtest $"Fehler erwartet, war: {other}"
-            match Server.Api.importTargetWith (settingsFrom [ importAccountSettingKey, Guid.NewGuid().ToString() ]) importAccountSettingKey |> Async.RunSynchronously with
+            match resolveImportTarget (settingsFrom [ importAccountSettingKey, Guid.NewGuid().ToString() ]) importAccountSettingKey with
             | Error message ->
                 Expect.stringContains message "kein Kassenbuch-Konto" "kein Kassenbuch-Konto zum Import-Konto"
             | other -> failtest $"Fehler erwartet, war: {other}"
@@ -487,10 +468,6 @@ let unlinkedReaderTests =
                   (getLedgerEntriesPage (pageQueryOn account.Id) |> Async.RunSynchronously).Entries
                   |> List.tryFind (fun e -> e.Id = id)
               "getLedgerEntry", fun _ id -> getLedgerEntry id |> Async.RunSynchronously
-              "getLedgerEntriesForAccount",
-              fun account id ->
-                  let (LedgerAccountId accountGuid) = account.Id
-                  getLedgerEntriesForAccount accountGuid |> Async.RunSynchronously |> List.tryFind (fun e -> e.Id = id)
               "getReviewQueue",
               fun _ id -> getReviewQueue () |> Async.RunSynchronously |> List.tryFind (fun e -> e.Id = id) ]
         for name, read in readers ->

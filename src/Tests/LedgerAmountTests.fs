@@ -352,13 +352,12 @@ let commandTests =
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Betrag: Befehl setEntryAmount (ADR 0092)" [
 
-        testCase "gewöhnliche Buchung: ein Ereignis mit Alt und Neu, AmountNotSent, kein Fehlschlag" <| fun () ->
+        testCase "gewöhnliche Buchung: ein Ereignis mit Alt und Neu, kein Fehlschlag" <| fun () ->
             let account = freshAccount ()
             let entryId, _ = seedPlain account
             let outcome = setAmount entryId -14.50m |> unwrap
 
             Expect.equal outcome.AmountChange AmountChanged "geändert"
-            Expect.equal outcome.AmountWriteBack AmountNotSent "nicht gesendet"
             Expect.equal outcome.CounterpartEntryId None "keine Gegenbuchung"
             Expect.equal outcome.PreviousAmount (eur -12.00m) "Vorzustand für Rückgängig"
             Expect.equal outcome.CurrentAmount (eur -14.50m) "neuer Betrag"
@@ -408,7 +407,7 @@ let commandTests =
             let entryId, _, importId, reference = seedImported account
             let linksBefore = linksForEntry entryId |> Async.RunSynchronously
             let outcome = setAmount entryId -31.20m |> unwrap
-            Expect.equal (outcome.AmountChange, outcome.AmountWriteBack) (AmountChanged, AmountNotSent) "geändert, nicht gesendet"
+            Expect.equal outcome.AmountChange AmountChanged "geändert"
             let links = linksForEntry entryId |> Async.RunSynchronously
             Expect.equal (Set.ofList links) (Set.ofList linksBefore) "Verknüpfungen unverändert"
             Expect.equal (currentImportId links) (Some importId) "import_id bleibt"
@@ -418,18 +417,17 @@ let commandTests =
             let account = freshAccount ()
             let entryId, _ = seedPlain account
             let outcome = setAmount entryId -12.00m |> unwrap
-            Expect.equal (outcome.AmountChange, outcome.AmountWriteBack) (AmountUnchanged, AmountNotSent) "unverändert"
+            Expect.equal outcome.AmountChange AmountUnchanged "unverändert"
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab" ] "kein Ereignis"
 
         // ledger-p4n7c (ADR 0112 Punkt 3), ledger-w3r9d (Punkt 4): keine Buchung wartet auf YNAB, auch eine nicht
         // verknüpfte ist änderbar.
-        testCase "eine nicht mit YNAB verknüpfte Buchung: nur EntryAmountChangedInBb, AmountNotSent, kein Fehlschlag" <| fun () ->
+        testCase "eine nicht mit YNAB verknüpfte Buchung: nur EntryAmountChangedInBb, kein Fehlschlag" <| fun () ->
             let account = freshAccount ()
             let unlinked = seedUnlinked account
             let before = eventTypesOf unlinked
             let unlinkedOutcome = setAmount unlinked -4.00m |> unwrap
             Expect.equal unlinkedOutcome.AmountChange AmountChanged "geändert"
-            Expect.equal unlinkedOutcome.AmountWriteBack AmountNotSent "nicht gesendet"
             Expect.equal (eventTypesOf unlinked) (before @ [ "EntryAmountChangedInBb" ]) "nur das Entscheidungs-Ereignis"
             Expect.equal (entryOf unlinked).Amount (eur -4.00m) "BB trägt den Betrag"
             Expect.isNone (entryOf unlinked).AmountWriteBackFailure "kein Fehlschlag"
@@ -528,13 +526,12 @@ let splitCommandTests =
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Betrag: aufgeteilte Buchung mit neuem Betrag (ADR 0092 Punkt 3)" [
 
-        testCase "neuer Betrag mit gültiger Aufteilung: Betrag und Zeilen in BB, CategoryNotSent" <| fun () ->
+        testCase "neuer Betrag mit gültiger Aufteilung: Betrag und Zeilen in BB" <| fun () ->
             let account = freshAccount ()
             let entryId, _ = seedSplit account [ line catA -5.00m; line catB -7.00m ]
             let newLines = [ line catA -5.00m; line catB -9.50m ]
             let outcome = setWithAmount entryId newLines -14.50m |> unwrap
             Expect.equal outcome.Change CategoryChanged "geändert"
-            Expect.equal outcome.WriteBack CategoryNotSent "nicht gesendet"
             Expect.equal
                 (eventTypesOf entryId)
                 [ "EntryObservedInYnab"; "EntryAmountChangedInBb"; "EntryRecategorized" ]
@@ -585,7 +582,7 @@ let transferCommandTests =
         testCase "Seite A ändern: BB zieht die Gegenbuchung B im selben Schritt mit, Kontostände folgen" <| fun () ->
             let pair = seedTransferPair ()
             let outcome = setAmount pair.A -20.00m |> unwrap
-            Expect.equal (outcome.CurrentAmount, outcome.AmountWriteBack) (eur -20.00m, AmountNotSent) "geändert, nicht gesendet"
+            Expect.equal outcome.CurrentAmount (eur -20.00m) "geändert"
             let (EntryId bGuid) = pair.B
             Expect.equal outcome.CounterpartEntryId (Some bGuid) "die Antwort nennt die mitgezogene Gegenbuchung"
             Expect.equal (lastAmountEvent pair.A) (UserInBb, eur -12.00m, eur -20.00m) "A: Alt und Neu"
@@ -640,12 +637,9 @@ let transferCommandTests =
             Expect.isNone (lockOf pageA pair.A) "A frei"
             Expect.isNone (lockOf pageB pair.B) "B frei"
             Expect.equal (lockOf pageC c) (Some amountSplitCounterpartReason) "C gesperrt"
-            // Dieselbe Regel in den übrigen Listen des Lesepfads.
-            let (EntryId cGuid), (EntryId aGuid) = c, pair.A
-            let (LedgerAccountId cAccount), (LedgerAccountId aAccount) = (entryOf c).AccountId, pair.AAccount
+            // Dieselbe Regel im Durchgehen.
+            let (EntryId cGuid) = c
             let lockIn (views: LedgerEntryView list) (id: Guid) = (views |> List.find (fun v -> v.Id = id)).AmountLockReason
-            Expect.equal (lockIn (getLedgerEntriesForAccount cAccount |> Async.RunSynchronously) cGuid) (Some amountSplitCounterpartReason) "Kontoliste: C"
-            Expect.isNone (lockIn (getLedgerEntriesForAccount aAccount |> Async.RunSynchronously) aGuid) "Kontoliste: A"
             Expect.equal (lockIn (getReviewQueue () |> Async.RunSynchronously) cGuid) (Some amountSplitCounterpartReason) "Durchgehen: C"
             let partners = loadTransferPartners [ entryOf pair.A; entryOf pair.B; entryOf c ] |> Async.RunSynchronously
             Expect.equal (partners |> Map.keys |> Set.ofSeq) (Set.ofList [ pair.A; pair.B; s ]) "alle Partner der Seite"

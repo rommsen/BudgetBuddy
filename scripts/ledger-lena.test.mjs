@@ -34,7 +34,6 @@ const state = {
   restoreCalls: [],
   pageQueries: [],
   flagOf: {},
-  setWriteBack: "FlagSent",
   savedColors: [],
 };
 
@@ -108,14 +107,14 @@ async function open(context, { onlyLenaFilter = false } = {}) {
       : "NoFlag";
     route.fulfill({
       contentType: "application/json",
-      body: JSON.stringify({ Ok: { Previous: previous, Change: "FlagChanged", WriteBack: state.setWriteBack } }),
+      body: JSON.stringify({ Ok: { Previous: previous, Change: "FlagChanged" } }),
     });
   });
   await target.route("**/api/LedgerApi/restoreFlag", (route) => {
     state.restoreCalls.push(route.request().postDataJSON());
     route.fulfill({
       contentType: "application/json",
-      body: JSON.stringify({ Ok: { Previous: { Color: "purple", Name: "Lena" }, Change: "FlagChanged", WriteBack: "FlagSent" } }),
+      body: JSON.stringify({ Ok: { Previous: { Color: "purple", Name: "Lena" }, Change: "FlagChanged" } }),
     });
   });
   await target.goto(`http://127.0.0.1:${frontendPort}/#/ledger`, { waitUntil: "load" });
@@ -135,7 +134,6 @@ function resetState() {
   state.pageQueries.length = 0;
   state.savedColors.length = 0;
   state.flagOf = {};
-  state.setWriteBack = "FlagSent";
 }
 
 before(async () => {

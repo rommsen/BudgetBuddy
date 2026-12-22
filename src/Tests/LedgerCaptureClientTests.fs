@@ -109,8 +109,8 @@ let rec private permutations (xs: 'a list) : 'a list list =
 let private submitCalls (sent: Msg list) : LedgerBookingRequest list =
     sent |> List.choose (function RunSubmitCapture r -> Some r | _ -> None)
 
-let private created (pushFailure: string option) : LedgerBookingCreated =
-    { EntryId = Guid.Parse "0195c000-0000-7000-8000-0000000000e1"; AccountName = "Bar"; PushFailure = pushFailure }
+let private created : LedgerBookingCreated =
+    { EntryId = Guid.Parse "0195c000-0000-7000-8000-0000000000e1"; AccountName = "Bar" }
 
 [<Tests>]
 let openTests =
@@ -420,7 +420,7 @@ let submitTests =
 
         testCase "nach dem Anlegen schließt das Formular, die Rückmeldung bietet Rückgängig" <| fun () ->
             let model = opened (Some (OneAccount bar)) |> step (SetCaptureAmount "1") |> step SubmitCapture
-            let model', sent, external = run (CaptureSubmitted (Ok (created None))) model
+            let model', sent, external = run (CaptureSubmitted (Ok created)) model
             Expect.isNone model'.Capture "zu"
             Expect.contains sent RefreshEntries "Liste lädt im Hintergrund nach"
             match external with
@@ -428,7 +428,7 @@ let submitTests =
                 Expect.equal note.Tone FeedbackOk "✓"
                 Expect.equal note.Action "Angelegt" "Aktion (ledger-gwr9j)"
                 Expect.equal note.Detail (Some "Bar · -1,00 €") "ohne Payee: Konto · Betrag"
-                Expect.equal note.Act (Some { Label = "Rückgängig"; Kind = UndoCapturedBooking (created None).EntryId }) "Rückgängig"
+                Expect.equal note.Act (Some { Label = "Rückgängig"; Kind = UndoCapturedBooking created.EntryId }) "Rückgängig"
             | other -> failtest $"Rückmeldung mit Rückgängig erwartet: {other}"
 
         testCase "nach dem Anlegen mit Payee in einem anderen als dem gezeigten Konto: „Payee · Betrag · Konto“" <| fun () ->
@@ -438,7 +438,7 @@ let submitTests =
                 |> step (SetCapturePayee "Bäckerei Kuhn")
                 |> step (SetCaptureAmount "4,20")
                 |> step SubmitCapture
-            match run (CaptureSubmitted (Ok (created None))) model with
+            match run (CaptureSubmitted (Ok created)) model with
             | _, _, PostFeedback note -> Expect.equal note.Detail (Some "Bäckerei Kuhn · -4,20 € · Bar") "Konto dahinter"
             | _, _, other -> failtest $"Meldung erwartet: {other}"
 
@@ -452,20 +452,13 @@ let submitTests =
 
         testCase "am PC zeigt das Panel danach die neue Buchung" <| fun () ->
             let model = { (opened (Some (OneAccount bar))) with DetailForm = DetailPanel } |> step (SetCaptureAmount "1") |> step SubmitCapture
-            let _, sent, _ = run (CaptureSubmitted (Ok (created None))) model
-            Expect.contains sent (OpenRouteEntry (created None).EntryId) "Detail der neuen Buchung"
+            let _, sent, _ = run (CaptureSubmitted (Ok created)) model
+            Expect.contains sent (OpenRouteEntry created.EntryId) "Detail der neuen Buchung"
 
         testCase "am Handy öffnet danach kein Detail" <| fun () ->
             let model = { (opened (Some (OneAccount bar))) with DetailForm = DetailSheet } |> step (SetCaptureAmount "1") |> step SubmitCapture
-            let _, sent, _ = run (CaptureSubmitted (Ok (created None))) model
+            let _, sent, _ = run (CaptureSubmitted (Ok created)) model
             Expect.isFalse (sent |> List.exists (function OpenRouteEntry _ -> true | _ -> false)) "kein Detail"
-
-        testCase "ein gescheiterter Push meldet sich als Warnung ohne Rückgängig" <| fun () ->
-            let model = opened (Some (OneAccount bar)) |> step (SetCaptureAmount "1") |> step SubmitCapture
-            match run (CaptureSubmitted (Ok (created (Some "YNAB nicht erreichbar")))) model with
-            | _, _, PostFeedback note ->
-                Expect.equal note { Tone = FeedbackWarning; Action = "Angelegt, nicht in YNAB"; Detail = Some "YNAB nicht erreichbar"; Act = None } "gelb, ohne Rückgängig"
-            | _, _, other -> failtest $"Warnung erwartet: {other}"
 
         testCase "Fehler beim Anlegen nach geschlossenem Formular: „Nicht angelegt“ rot mit Grund" <| fun () ->
             match run (CaptureSubmitted (Error "Das Konto ist geschlossen.")) (baseModel None) with
@@ -474,13 +467,13 @@ let submitTests =
             | _, _, other -> failtest $"Meldung erwartet: {other}"
 
         testCase "Rückgängig an der Rückmeldung startet das Verwerfen der Buchung" <| fun () ->
-            let id = (created None).EntryId
+            let id = created.EntryId
             Expect.equal (State.toastActionMsg (UndoCapturedBooking id)) (State.LedgerMsg (StartDiscardCaptured id)) "Nachricht"
             let _, sent, _ = run (StartDiscardCaptured id) (baseModel None)
             Expect.equal sent [ RunDiscardCaptured id ] "Aufruf"
 
         testCase "nach dem Verwerfen lädt die Liste im Hintergrund nach und das Detail der Buchung schließt" <| fun () ->
-            let entry = { LedgerSelectionTests.entryOf 1 -5m false false with Id = (created None).EntryId }
+            let entry = { LedgerSelectionTests.entryOf 1 -5m false false with Id = created.EntryId }
             let model = { baseModel None with DetailFor = Some entry }
             let model', sent, external = run (CapturedDiscarded (entry.Id, Ok ())) model
             Expect.isNone model'.DetailFor "Detail zu"
@@ -488,7 +481,7 @@ let submitTests =
             Expect.equal external NoOp "keine Meldung: die Zeile ist weg, die Leiste ist seit dem Tipp leer (ledger-gwr9j)"
 
         testCase "Verwerfen gescheitert: „Rückgängig nicht möglich“ rot mit Grund" <| fun () ->
-            let id = (created None).EntryId
+            let id = created.EntryId
             let _, _, external = run (CapturedDiscarded (id, Error "weg")) (baseModel None)
             Expect.equal external (PostFeedback { Tone = FeedbackError; Action = "Rückgängig nicht möglich"; Detail = Some "weg"; Act = None }) "Meldung"
     ]
@@ -499,7 +492,7 @@ let submitTests =
 [<Tests>]
 let lockOrderTests =
     let ways =
-        [ for answer in [ CaptureSubmitted (Ok (created None)); CaptureSubmitted (Error "kaputt") ] do
+        [ for answer in [ CaptureSubmitted (Ok created); CaptureSubmitted (Error "kaputt") ] do
               yield! permutations [ SubmitCapture; SubmitCapture; answer ] ]
         |> List.distinct
     testList "Neue Buchung: Sperre während Buchung anlegen (ledger-at63w)" [
@@ -587,7 +580,7 @@ let defaultsOrderTests =
 /// einmal, die zweite scheiterte und meldete "Rückgängig nicht möglich".
 [<Tests>]
 let discardOrderTests =
-    let id = (created None).EntryId
+    let id = created.EntryId
     let ways =
         [ for answer in [ CapturedDiscarded (id, Ok ()); CapturedDiscarded (id, Error "kaputt") ] do
               yield! permutations [ StartDiscardCaptured id; StartDiscardCaptured id; answer ] ]
@@ -1140,7 +1133,7 @@ let startedInputTests =
 
         testCase "ein neues „+ Buchung“ überholt den Sprung zur gerade angelegten Buchung" <| fun () ->
             let jumping =
-                startedWithAmount () |> step SubmitCapture |> step (CaptureSubmitted (Ok (created None)))
+                startedWithAmount () |> step SubmitCapture |> step (CaptureSubmitted (Ok created))
                 |> fun m -> { m with PendingRouteEntry = Some (rowOf 2).Id }
             let typing = jumping |> step OpenCapture |> step (CaptureDefaultsLoaded (Ok defaults)) |> step (SetCaptureAmount "3")
             let after = typing |> step (RouteEntryLoaded ((rowOf 2).Id, Ok (Some (rowOf 2))))
@@ -1152,11 +1145,11 @@ let startedInputTests =
         // Kurz stand das falsche Detail im Panel, und es blieb, wenn das Lesen der neuen Buchung scheiterte.
         testCase "nach dem Anlegen öffnet das Detail der angekreuzten Buchung nicht" <| fun () ->
             let saving = startedWithAmount () |> step (ClickRowCheckbox ((rowOf 2).Id, false)) |> step SubmitCapture
-            let after, sent, _ = run (CaptureSubmitted (Ok (created None))) saving
+            let after, sent, _ = run (CaptureSubmitted (Ok created)) saving
             Expect.isNone after.Capture "Formular zu"
             Expect.isNone after.DetailFor "kein Detail der angekreuzten Buchung"
             Expect.isFalse (sent |> List.contains (LoadHistory (rowOf 2).Id)) "keine Historie dazu"
-            Expect.contains sent (OpenRouteEntry (created None).EntryId) "die neue Buchung kommt"
+            Expect.contains sent (OpenRouteEntry created.EntryId) "die neue Buchung kommt"
 
         // Review ledger-p2pgd: `LedgerLeft` lässt die Auswahl stehen, das Schließen auf der Übersicht lud ihr Detail.
         testCase "auf der Übersicht geschlossen lädt „Neue Buchung“ kein Detail zur Auswahl im Kassenbuch, im Kassenbuch schon" <| fun () ->

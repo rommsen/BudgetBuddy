@@ -82,7 +82,7 @@ async function open(context, quickAddAccountId) {
     });
     route.fulfill({
       contentType: "application/json",
-      body: JSON.stringify({ Ok: { Previous: null, Change: "CategoryChanged", WriteBack: "CategorySent" } }),
+      body: JSON.stringify({ Ok: { Previous: null, Change: "CategoryChanged" } }),
     });
   });
   await target.goto(`http://127.0.0.1:${frontendPort}/#/ledger`, { waitUntil: "load" });

@@ -197,8 +197,8 @@ let duplicateDecisionRefusal (entry: Entry option) : string option =
 
 /// „Ist neu“ (ledger-r7h2w, ADR 0093 Punkt 4): schreibt `EntryConfirmedAsNewInBb` (Actor `UserInBb`), danach ist sie
 /// eine gewöhnliche Buchung. Abgelehnt ohne Ereignis, wenn sie nicht wartet (`duplicateDecisionRefusal`). Unter der
-/// Schreib-Sperre. Seit ledger-cmd1j ohne Push (ADR 0119): das Ergebnis ist immer `WrittenInBbOnly`.
-let confirmEntryIsNew (now: DateTime) (entryId: EntryId) : Async<Result<PushToYnabWriteBack, string>> =
+/// Schreib-Sperre.
+let confirmEntryIsNew (now: DateTime) (entryId: EntryId) : Async<Result<unit, string>> =
     WriteGuard.exclusive (
         async {
             let! loaded = Ledger.Persistence.loadEntry entryId
@@ -209,7 +209,7 @@ let confirmEntryIsNew (now: DateTime) (entryId: EntryId) : Async<Result<PushToYn
                     Ledger.Persistence.appendAndApply [
                         { EntryId = entryId; OccurredAt = now; Actor = UserInBb; Body = EntryConfirmedAsNewInBb }
                     ]
-                return Ok WrittenInBbOnly
+                return Ok ()
         }
     )
 /// Das Payload des Verwerfens aus der Wartemarke: eine leere YNAB-Id des Treffers (der Abruf fand
@@ -552,8 +552,8 @@ let private reviewMarkEvent (entryId: EntryId) (now: DateTime) (actor: Actor) (b
 
 /// Gemeinsamer Ablauf für `setReviewMark` und `restoreReviewMark`: lädt die Buchung, lehnt gelöschte ab, bestimmt den
 /// Zielzustand (`resolveTarget`) und schreibt bei einer Änderung `EntryReviewMarkChangedInBb` (ADR 0050, Punkt 3 bis 5).
-/// Ziel gleich Ist: kein Ereignis, `ReviewMarkUnchanged`. Seit ledger-cmd1j ohne Rückschreibung nach YNAB (ADR 0119):
-/// `WriteBack` ist immer `ReviewMarkNotSent`. Läuft unter der Schreib-Sperre (`WriteGuard`, ledger-kfd5m).
+/// Ziel gleich Ist: kein Ereignis, `ReviewMarkUnchanged`. Seit ledger-cmd1j ohne Rückschreibung nach YNAB (ADR 0119).
+/// Läuft unter der Schreib-Sperre (`WriteGuard`, ledger-kfd5m).
 let private changeReviewMark
     (now: DateTime)
     (entryId: EntryId)
@@ -575,7 +575,6 @@ let private changeReviewMark
                         Ok {
                             Previous = toReviewMarkState previous
                             Change = ReviewMarkUnchanged
-                            WriteBack = ReviewMarkNotSent
                         }
                 else
                     do!
@@ -594,7 +593,6 @@ let private changeReviewMark
                         Ok {
                             Previous = toReviewMarkState previous
                             Change = ReviewMarkChanged
-                            WriteBack = ReviewMarkNotSent
                         }
         }
     )
@@ -641,7 +639,7 @@ let resolveReviewMarkBatchSelection (selection: ReviewMarkBatchSelection) : Asyn
 /// Gemeinsamer Ablauf für `setReviewMarkBatch` und `restoreReviewMarkBatch`: prüft jede Buchung wie `changeReviewMark`
 /// (gelöscht oder unbekannt: gescheitert, ohne Ereignis; wartend: zurückgehalten; Ziel gleich Ist: unverändert, ohne
 /// Ereignis) und schreibt für jede geänderte Buchung ein eigenes `EntryReviewMarkChangedInBb`, alle in einem Schreiben.
-/// Jede geänderte Buchung meldet `ReviewMarkNotSent` (ohne Rückschreibung seit ledger-cmd1j, ADR 0119). Läuft unter der
+/// Seit ledger-cmd1j ohne Rückschreibung nach YNAB (ADR 0119). Läuft unter der
 /// Schreib-Sperre (`WriteGuard`, ledger-kfd5m).
 let private changeReviewMarkBatch
     (now: DateTime)
@@ -684,7 +682,7 @@ let private changeReviewMarkBatch
 
             let (outcomes: ReviewMarkBatchChange list) =
                 [ for EntryId id, previous, _ in changed ->
-                    { EntryId = id; Previous = toReviewMarkState previous; WriteBack = ReviewMarkNotSent } ]
+                    { EntryId = id; Previous = toReviewMarkState previous } ]
 
             return Ok { Changed = outcomes; UnchangedCount = unchanged; FailedCount = failed; HeldCount = held }
         }
@@ -931,7 +929,6 @@ let private setTransferInLedger
             let outcome change (linked: Entry option) =
                 { Previous = entry.Category |> Option.map (categoryChoiceOf names)
                   Change = change
-                  WriteBack = CategoryNotSent
                   PreviousTransferAccountId = entry.TransferAccountId
                   LinkedCounterpartDate = linked |> Option.map (fun e -> e.Date)
                   OtherSideEntryId = linked |> Option.map (fun e -> let (EntryId g) = e.Id in g) }
@@ -1011,7 +1008,7 @@ let private setTransferInLedger
 /// (`valuationTransferReason`, ledger-nwd34), dann
 /// `setTransferInLedger` (ledger-n2c7d): das Ziel prüft BB gegen die eigene Kontenliste
 /// (`Validation.checkTransferTargetInLedger`), die andere Seite zieht im selben Anhängen mit. Unter der Schreib-Sperre.
-/// Seit ledger-cmd1j ohne PUT nach YNAB (ADR 0119): `WriteBack` ist immer `CategoryNotSent`.
+/// Seit ledger-cmd1j ohne PUT nach YNAB (ADR 0119).
 let setEntryTransfer
     (now: DateTime)
     (entryId: EntryId)
@@ -1172,7 +1169,7 @@ let private groupRemovalEvents
 /// `Validation.resolveLedgerBookingAccounts` gegen die Kassenbuch-Konten; jede Ablehnung ohne Ereignis. Dann derselbe
 /// Weg wie Bob (`addCashExpenseWith`): `CashExpenseAdded` ohne `import_id` (ledger-ay81j). Ist das Ziel ein Konto
 /// (ledger-n2c7d), stehen `EntryTransferTargetSetInBb` ohne `TransferPayeeId` und die Gegenbuchung im Konto des Ziels
-/// (ledger-g6x1m) im selben Anhängen. Seit ledger-cmd1j ohne Push (ADR 0119): `PushFailure` ist immer `None`.
+/// (ledger-g6x1m) im selben Anhängen. Seit ledger-cmd1j ohne Push (ADR 0119).
 let addLedgerBooking
     (now: DateTime)
     (entryId: EntryId)
@@ -1232,7 +1229,7 @@ let addLedgerBooking
                     | None -> []
                 do! addCashExpenseWith followUps pairEventsOf UserInBb now entryId input |> Async.Ignore
                 let (EntryId id) = entryId
-                return Ok { EntryId = id; AccountName = account.Name; PushFailure = None }
+                return Ok { EntryId = id; AccountName = account.Name }
     }
 
 let discardNotCapturedText = "Nur eine in BB erfasste Buchung lässt sich so zurücknehmen"
@@ -1379,7 +1376,6 @@ let private clearTransfer
                     Ok
                         { Previous = entry.Category |> Option.map (categoryChoiceOf names)
                           Change = CategoryChanged
-                          WriteBack = CategoryNotSent
                           PreviousTransferAccountId = Some oldTarget
                           LinkedCounterpartDate = None
                           OtherSideEntryId = unlinkedSide }
@@ -1392,7 +1388,7 @@ let private clearTransfer
 /// schreibt bei einer Änderung `EntryRecategorized` (Actor `UserInBb`). Ziel gleich Ist (`categorizationIdentity`): kein
 /// Ereignis, `CategoryUnchanged`. Läuft unter der Schreib-Sperre (`WriteGuard`). Bei einem Übertrag zwischen
 /// Budget-Konten ist es der Weg zurück zur normalen Buchung (`clearTransfer`, ledger-qvjvs). Seit ledger-cmd1j ohne
-/// Rückschreibung nach YNAB (ADR 0119): `WriteBack` ist immer `CategoryNotSent`. Eine Kategorie auf einem Konto
+/// Rückschreibung nach YNAB (ADR 0119). Eine Kategorie auf einem Konto
 /// außerhalb des Budgets lehnt er ab (`categoryAccountNotBudgetText`, ledger-hhgab), `None` räumt dort eine alte ab.
 let setEntryCategory
     (now: DateTime)
@@ -1430,7 +1426,6 @@ let setEntryCategory
                         let outcome change =
                             { Previous = previous
                               Change = change
-                              WriteBack = CategoryNotSent
                               PreviousTransferAccountId = None
                               LinkedCounterpartDate = None
                               OtherSideEntryId = None }
@@ -1464,7 +1459,7 @@ let setEntryCategory
 /// Befehl ab (Fehler, kein Ereignis). Je Buchung wie `setEntryCategory`: nicht änderbar (`categoryNotChangeable`) oder
 /// Ziel gleich Ist (`categorizationIdentity`) wird übersprungen, ohne Ereignis; eine Buchung auf einem Konto außerhalb
 /// des Budgets immer (`SkipOutsideBudget`, ledger-hhgab), auch bei "ohne Kategorie". Für jede geänderte Buchung steht ein
-/// eigenes `EntryRecategorized`, alle in einem Schreiben; jedes `WriteBack` ist `CategoryNotSent` (ohne Rückschreibung
+/// eigenes `EntryRecategorized`, alle in einem Schreiben (ohne Rückschreibung
 /// seit ledger-cmd1j, ADR 0119). Läuft unter der Schreib-Sperre (`WriteGuard`).
 let setEntryCategoryBatch
     (now: DateTime)
@@ -1533,8 +1528,7 @@ let setEntryCategoryBatch
                     [ for entry in changed ->
                         let (EntryId id) = entry.Id
                         { EntryId = id
-                          Previous = entry.Category |> Option.map (categoryChoiceOf names)
-                          WriteBack = CategoryNotSent } ]
+                          Previous = entry.Category |> Option.map (categoryChoiceOf names) } ]
 
                 return Ok { Changed = outcomes; UnchangedCount = unchanged; Skipped = skipped |> Seq.toList }
         }
@@ -1807,7 +1801,7 @@ let private planSplitCounterparts
 /// selbst (ledger-s2f8v, `planSplitCounterparts`): ihre Ereignisse stehen im selben Anhängen hinter `EntryRecategorized`,
 /// das die neue Zuordnung trägt (`SplitTransferCounterparts = Some`). Eine aufgeteilte Buchung mit Fremd-`import_id`
 /// lässt sich nicht ändern oder aufheben (`foreignImportIdChangeReason`). Seit ledger-cmd1j ohne Push (ADR 0119):
-/// `WriteBack` ist immer `CategoryNotSent`; ein alter offener Ersatz oder Fehlschlag sperrt nicht mehr. Unter der
+/// ein alter offener Ersatz oder Fehlschlag sperrt nicht mehr. Unter der
 /// Schreib-Sperre. Eine Zeile mit Kategorie auf einem Konto außerhalb des Budgets lehnt sie ab
 /// (`categoryAccountNotBudgetText`, ledger-hhgab).
 let private changeSplits
@@ -1862,7 +1856,6 @@ let private changeSplits
                             let outcome change =
                                 { Previous = previous
                                   Change = change
-                                  WriteBack = CategoryNotSent
                                   PreviousTransferAccountId = None
                                   LinkedCounterpartDate = None
                                   OtherSideEntryId = None }
@@ -2194,7 +2187,7 @@ let private flagStateOf (entry: Entry) : FlagState = { Color = entry.FlagColor; 
 /// Gemeinsamer Ablauf für `setLenaFlag` und `restoreFlag`: lädt die Buchung, lehnt gelöschte ab, bestimmt das Ziel
 /// (`resolveTarget`: `Error` lehnt ab, `Ok None` heißt nichts zu tun) und schreibt bei einer Änderung
 /// `EntryFlagChangedInBb` (ADR 0056, Punkt 2 bis 4). Ziel gleich Ist: kein Ereignis, `FlagUnchanged`. Seit ledger-cmd1j
-/// ohne Rückschreibung nach YNAB (ADR 0119): `WriteBack` ist immer `FlagNotSent`. Läuft unter der Schreib-Sperre
+/// ohne Rückschreibung nach YNAB (ADR 0119). Läuft unter der Schreib-Sperre
 /// (`WriteGuard`).
 let private changeFlag
     (now: DateTime)
@@ -2211,9 +2204,9 @@ let private changeFlag
                 match resolveTarget entry with
                 | Error reason -> return Error reason
                 | Ok None ->
-                    return Ok { Previous = flagStateOf entry; Change = FlagUnchanged; WriteBack = FlagNotSent }
+                    return Ok { Previous = flagStateOf entry; Change = FlagUnchanged }
                 | Ok (Some (newColor, newName)) when (newColor, newName) = flagPairOf entry ->
-                    return Ok { Previous = flagStateOf entry; Change = FlagUnchanged; WriteBack = FlagNotSent }
+                    return Ok { Previous = flagStateOf entry; Change = FlagUnchanged }
                 | Ok (Some (newColor, newName)) ->
                     do!
                         Ledger.Persistence.appendAndApply [
@@ -2226,7 +2219,7 @@ let private changeFlag
                                 }
                             )
                         ]
-                    return Ok { Previous = flagStateOf entry; Change = FlagChanged; WriteBack = FlagNotSent }
+                    return Ok { Previous = flagStateOf entry; Change = FlagChanged }
         }
     )
 
@@ -2321,8 +2314,7 @@ let private splitCounterpartMemoEvents (now: DateTime) (entry: Entry) (newMemo: 
 /// `EntryMemoChangedInBb`. Läuft unter der Schreib-Sperre (`WriteGuard`). Die andere Seite eines ganzen Übertrags trägt im
 /// selben Anhängen dasselbe Memo (ledger-g6x1m), nur im Paar mit BBs eigener Gegenbuchung (`transferPairOrigin`,
 /// ledger-s5ytq); an einer Aufteilung folgt die Gegenbuchung jeder Übertragszeile ohne eigenes Memo
-/// (`splitCounterpartMemoEvents`, ledger-s2f8v). Seit ledger-cmd1j ohne Rückschreibung nach YNAB (ADR 0119):
-/// `MemoWriteBack` ist immer `MemoNotSent`.
+/// (`splitCounterpartMemoEvents`, ledger-s2f8v). Seit ledger-cmd1j ohne Rückschreibung nach YNAB (ADR 0119).
 let setEntryMemo (now: DateTime) (entryId: EntryId) (text: string) : Async<Result<MemoOutcome, string>> =
     match normalizeMemo text with
     | Error reason -> async { return Error reason }
@@ -2341,7 +2333,6 @@ let setEntryMemo (now: DateTime) (entryId: EntryId) (text: string) : Async<Resul
                                 PreviousMemo = previous
                                 CurrentMemo = previous
                                 MemoChange = MemoUnchanged
-                                MemoWriteBack = MemoNotSent
                             }
                     else
                         // ledger-g6x1m: die andere Seite eines Übertrags trägt im selben Schritt dasselbe Memo.
@@ -2371,7 +2362,6 @@ let setEntryMemo (now: DateTime) (entryId: EntryId) (text: string) : Async<Resul
                                 PreviousMemo = previous
                                 CurrentMemo = newMemo
                                 MemoChange = MemoChanged
-                                MemoWriteBack = MemoNotSent
                             }
             }
         )
@@ -2393,7 +2383,7 @@ let payeeNotChangeableReason (entry: Entry) : string option =
 /// was `payeeNotChangeableReason` sperrt (gelöscht, Übertrag). Abgeglichene Buchungen bleiben änderbar. Ziel gleich Ist
 /// (getrimmt, ohne Groß- und Kleinschreibung, `payeeKey`): kein Ereignis (`PayeeUnchanged`). Sonst
 /// `EntryPayeeChangedInBb`. Läuft unter der Schreib-Sperre (`WriteGuard`). Seit ledger-cmd1j ohne Rückschreibung nach YNAB
-/// (ADR 0119): `PayeeWriteBack` ist immer `PayeeNotSent`.
+/// (ADR 0119).
 let setEntryPayee (now: DateTime) (entryId: EntryId) (target: string option) : Async<Result<PayeeOutcome, string>> =
     match normalizePayeeTarget target with
     | Error reason -> async { return Error reason }
@@ -2414,7 +2404,6 @@ let setEntryPayee (now: DateTime) (entryId: EntryId) (target: string option) : A
                                     PreviousPayee = previous
                                     CurrentPayee = previous
                                     PayeeChange = PayeeUnchanged
-                                    PayeeWriteBack = PayeeNotSent
                                 }
                         else
                             do!
@@ -2428,7 +2417,6 @@ let setEntryPayee (now: DateTime) (entryId: EntryId) (target: string option) : A
                                     PreviousPayee = previous
                                     CurrentPayee = newPayee
                                     PayeeChange = PayeeChanged
-                                    PayeeWriteBack = PayeeNotSent
                                 }
             }
         )
@@ -2445,7 +2433,7 @@ let amountSplitRouteReason =
 /// Der Betrag eines ganzen Übertrags (ledger-n2c7d; bis ledger-cmd1j der Zweig ohne YNAB-Ziel), ein eigener Zweig in
 /// `setEntryAmount`: dieselben Sperren wie im Lesepfad (`amountNotChangeableReason`), dazu muss BB die andere Seite als
 /// Partner führen (`wholeTransferPartner`, sonst `amountTransferUnlinkedReason`). Dann `EntryAmountChangedInBb` an beiden
-/// Seiten in einem Anhängen, die andere mit dem Gegenbetrag (I2), `AmountNotSent`.
+/// Seiten in einem Anhängen, die andere mit dem Gegenbetrag (I2).
 let private transferAmount (now: DateTime) (entry: Entry) (newAmount: decimal) : Async<Result<AmountOutcome, string>> =
     async {
         let! loaded = loadTransferPartner entry
@@ -2461,7 +2449,6 @@ let private transferAmount (now: DateTime) (entry: Entry) (newAmount: decimal) :
                         PreviousAmount = previous
                         CurrentAmount = previous
                         AmountChange = AmountUnchanged
-                        AmountWriteBack = AmountNotSent
                         CounterpartEntryId = None
                     }
             else
@@ -2484,7 +2471,6 @@ let private transferAmount (now: DateTime) (entry: Entry) (newAmount: decimal) :
                         PreviousAmount = previous
                         CurrentAmount = target
                         AmountChange = AmountChanged
-                        AmountWriteBack = AmountNotSent
                         CounterpartEntryId = Some partnerId
                     }
     }
@@ -2495,7 +2481,7 @@ let private transferAmount (now: DateTime) (entry: Entry) (newAmount: decimal) :
 /// (ihr Betrag geht mit der Aufteilung, `setEntrySplitsWithAmount`, `amountSplitRouteReason`). Ziel gleich Ist: kein
 /// Ereignis (`AmountUnchanged`). Sonst `EntryAmountChangedInBb`. Einen ganzen Übertrag ändert der eigene Zweig
 /// `transferAmount` an beiden Seiten (ledger-n2c7d). Läuft unter der Schreib-Sperre (`WriteGuard`). Seit ledger-cmd1j
-/// ohne Rückschreibung nach YNAB (ADR 0119): `AmountWriteBack` ist immer `AmountNotSent`.
+/// ohne Rückschreibung nach YNAB (ADR 0119).
 let private setEntryAmountUnlessValuation (now: DateTime) (entryId: EntryId) (newAmount: decimal) : Async<Result<AmountOutcome, string>> =
     WriteGuard.exclusive (
         async {
@@ -2517,7 +2503,6 @@ let private setEntryAmountUnlessValuation (now: DateTime) (entryId: EntryId) (ne
                                 PreviousAmount = previous
                                 CurrentAmount = previous
                                 AmountChange = AmountUnchanged
-                                AmountWriteBack = AmountNotSent
                                 CounterpartEntryId = None
                             }
                     else
@@ -2532,7 +2517,6 @@ let private setEntryAmountUnlessValuation (now: DateTime) (entryId: EntryId) (ne
                                 PreviousAmount = previous
                                 CurrentAmount = target
                                 AmountChange = AmountChanged
-                                AmountWriteBack = AmountNotSent
                                 CounterpartEntryId = None
                             }
         }
@@ -2548,8 +2532,8 @@ let setEntryAmount (now: DateTime) (entryId: EntryId) (newAmount: decimal) : Asy
 
 /// Gemeinsamer Ablauf für `setLenaFlagBatch` und `restoreFlagBatch`: prüft jede Buchung wie `changeFlag` (unbekannt oder
 /// gelöscht: gescheitert, ohne Ereignis; wartend: zurückgehalten; Ziel gleich Ist: unverändert, ohne Ereignis) und
-/// schreibt für jede geänderte Buchung ein eigenes `EntryFlagChangedInBb`, alle in einem Schreiben. Jede geänderte Buchung
-/// meldet `FlagNotSent` (ohne Rückschreibung seit ledger-cmd1j, ADR 0119). Läuft unter der Schreib-Sperre.
+/// schreibt für jede geänderte Buchung ein eigenes `EntryFlagChangedInBb`, alle in einem Schreiben. Seit ledger-cmd1j
+/// ohne Rückschreibung nach YNAB (ADR 0119). Läuft unter der Schreib-Sperre.
 let private changeFlagBatch
     (now: DateTime)
     (targets: (EntryId * (Entry -> (string option * string option) option)) list)
@@ -2592,7 +2576,7 @@ let private changeFlagBatch
             let outcomes : FlagBatchChange list =
                 [ for entry, _ in changed ->
                     let (EntryId id) = entry.Id
-                    { EntryId = id; Previous = flagStateOf entry; WriteBack = FlagNotSent } ]
+                    { EntryId = id; Previous = flagStateOf entry } ]
 
             return Ok { Changed = outcomes; UnchangedCount = unchanged; FailedCount = failed; HeldCount = held }
         }

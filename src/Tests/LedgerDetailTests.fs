@@ -47,8 +47,7 @@ let private step (msg: Msg) (model: Model) : Model = run msg model |> fst
 
 let private okOutcome : ReviewMarkOutcome =
     { Previous = { IsApproved = false; ClearedState = ReviewUncleared }
-      Change = ReviewMarkChanged
-      WriteBack = ReviewMarkSent }
+      Change = ReviewMarkChanged }
 
 let private historyLine (sequence: int) (origin: LedgerOrigin) (description: string) : LedgerHistoryLine =
     { Sequence = sequence
@@ -764,21 +763,21 @@ let historyWalkTests =
 // ============================================
 
 let private categoryOk : CategoryChangeOutcome =
-    { Previous = None; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
+    { Previous = None; Change = CategoryChanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
 
 let private flagOk : FlagOutcome =
-    { Previous = { Color = None; Name = None }; Change = FlagChanged; WriteBack = FlagSent }
+    { Previous = { Color = None; Name = None }; Change = FlagChanged }
 
 let private memoOk : MemoOutcome =
-    { PreviousMemo = None; CurrentMemo = Some "Wocheneinkauf"; MemoChange = MemoChanged; MemoWriteBack = MemoSent }
+    { PreviousMemo = None; CurrentMemo = Some "Wocheneinkauf"; MemoChange = MemoChanged }
 
 let private eurOf (amount: decimal) : Money = { Amount = amount; Currency = "EUR" }
 
 let private amountOk : AmountOutcome =
-    { PreviousAmount = eurOf -10m; CurrentAmount = eurOf -12m; AmountChange = AmountChanged; AmountWriteBack = AmountSent; CounterpartEntryId = None }
+    { PreviousAmount = eurOf -10m; CurrentAmount = eurOf -12m; AmountChange = AmountChanged; CounterpartEntryId = None }
 
 let private payeeOk : PayeeOutcome =
-    { PreviousPayee = Some "Bäckerei"; CurrentPayee = Some "Markt"; PayeeChange = PayeeChanged; PayeeWriteBack = PayeeSent }
+    { PreviousPayee = Some "Bäckerei"; CurrentPayee = Some "Markt"; PayeeChange = PayeeChanged }
 
 let private splitLines : TransactionSplit list =
     [ { Target = ToCategory (YnabCategoryId (Guid.Parse "0195d8c0-0000-7000-8000-000000000001"), "Lebensmittel"); Amount = eurOf -6m; Memo = None }

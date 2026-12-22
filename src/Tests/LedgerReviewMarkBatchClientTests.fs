@@ -42,10 +42,9 @@ let private messagesOf (cmd: Elmish.Cmd<Msg>) : Msg list =
         sub received.Add
     List.ofSeq received
 
-let private change (n: int) (writeBack: ReviewMarkWriteBack) : ReviewMarkBatchChange = {
+let private change (n: int) : ReviewMarkBatchChange = {
     EntryId = (row n).Id
     Previous = { IsApproved = false; ClearedState = ReviewUncleared }
-    WriteBack = writeBack
 }
 
 let private outcomeOf (changes: ReviewMarkBatchChange list) (unchanged: int) (failed: int) : ReviewMarkBatchOutcome =
@@ -99,7 +98,7 @@ let doneTests =
                     Selection = Picked (Set.ofList (rowIds [ 1; 2; 3 ]))
                     SelectionMode = true
                     BatchRunning = Some ReviewMarkBatchRun }
-            let outcome = outcomeOf [ change 1 ReviewMarkSent; change 2 ReviewMarkSent; change 3 ReviewMarkSent ] 0 0
+            let outcome = outcomeOf [ change 1; change 2; change 3 ] 0 0
             let model', cmd, _ = update (ReviewMarkBatchDone (Ok outcome)) model
             Expect.equal model'.Selection NoSelection "Auswahl aufgehoben"
             Expect.isFalse model'.SelectionMode "Auswahl-Modus beendet"
@@ -113,7 +112,7 @@ let doneTests =
 
         testCase "Erfolg ohne Chip: Zeilen bleiben, sind nicht mehr zu prüfen, LocallyRemoved bleibt" <| fun () ->
             let model = { modelWith false 3 3 with Selection = Picked (Set.ofList (rowIds [ 1; 2 ])) }
-            let outcome = outcomeOf [ change 1 ReviewMarkSent; change 2 ReviewMarkSent ] 0 0
+            let outcome = outcomeOf [ change 1; change 2 ] 0 0
             let model', _, _ = update (ReviewMarkBatchDone (Ok outcome)) model
             Expect.hasLength (entriesOf model') 3 "alle bleiben"
             Expect.equal (entriesOf model' |> List.map (fun e -> e.NeedsReview)) [ false; false; true ] "zwei geprüft"
@@ -124,7 +123,7 @@ let doneTests =
             let model =
                 { modelWith true 2 30 with Selection = AllExcept (Set.ofList (rowIds [ 2 ])) }
             // 29 Buchungen gesetzt, davon nur Zeile 1 geladen
-            let changes = (change 1 ReviewMarkSent) :: [ for n in 100..127 -> change n ReviewMarkSent ]
+            let changes = (change 1) :: [ for n in 100..127 -> change n ]
             let model', cmd, _ = update (ReviewMarkBatchDone (Ok (outcomeOf changes 0 0))) model
             Expect.equal model'.TotalCount 1 "30 minus 29"
             Expect.equal model'.NeedsReviewCount 1 "30 minus 29"
@@ -147,7 +146,7 @@ let toastTests =
 
         testCase "die Meldung nennt „n geprüft“ und trägt Rückgängig mit allen Vorzuständen (ledger-gwr9j)" <| fun () ->
             let model = { modelWith false 3 3 with Selection = Picked (Set.ofList (rowIds [ 1; 2; 3 ])) }
-            let outcome = outcomeOf [ change 1 ReviewMarkSent; change 2 ReviewMarkSent; change 3 ReviewMarkSent ] 0 0
+            let outcome = outcomeOf [ change 1; change 2; change 3 ] 0 0
             let _, _, external = update (ReviewMarkBatchDone (Ok outcome)) model
             match external with
             | PostFeedback { Tone = FeedbackOk; Action = text; Detail = None; Act = Some action } ->
@@ -160,12 +159,12 @@ let toastTests =
                 | other -> failtest $"erwartet UndoReviewMarkBatch, war {other}"
             | other -> failtest $"erwartet Meldung mit Rückgängig, war {other}"
 
-        testCase "ohne Änderung und mit Fehlschlägen nennt die zweite Zeile die Zahlen" <| fun () ->
-            let note = reviewBatchFeedback (outcomeOf [ change 1 ReviewMarkSent; change 2 (ReviewMarkSendFailed "x") ] 2 3)
+        testCase "ohne Änderung und mit gelöschten nennt die zweite Zeile die Zahlen" <| fun () ->
+            let note = reviewBatchFeedback (outcomeOf [ change 1; change 2 ] 2 3)
             Expect.equal note.Action "2 geprüft" "Aktion"
-            Expect.equal note.Detail (Some "2 ohne Änderung, 3 gelöscht oder unbekannt, 1 nicht an YNAB gesendet") "alle Zahlen"
+            Expect.equal note.Detail (Some "2 ohne Änderung, 3 gelöscht oder unbekannt") "alle Zahlen"
             Expect.equal note.Tone FeedbackWarning "gelb"
-            Expect.equal (reviewBatchFeedback (outcomeOf [ change 1 ReviewMarkSent ] 0 0)).Action "1 geprüft" "Einzahl"
+            Expect.equal (reviewBatchFeedback (outcomeOf [ change 1 ] 0 0)).Action "1 geprüft" "Einzahl"
             let none = reviewBatchFeedback (outcomeOf [] 2 3)
             Expect.equal (none.Action, none.Detail) ("Keine geprüft", Some "2 ohne Änderung, 3 gelöscht oder unbekannt") "nichts geändert"
             Expect.isNone none.Act "ohne Änderung kein Rückgängig"
@@ -176,9 +175,8 @@ let toastTests =
             Expect.equal external (PostFeedback { Tone = FeedbackError; Action = "Nicht geprüft"; Detail = Some "weg"; Act = None }) "Meldung"
 
         testCase "die Art des Toasts: Erfolg, Warnung bei Problemen, Info ohne Änderung" <| fun () ->
-            Expect.equal (reviewBatchToastType (outcomeOf [ change 1 ReviewMarkSent ] 1 0)) ToastSuccess "Erfolg"
-            Expect.equal (reviewBatchToastType (outcomeOf [ change 1 ReviewMarkSent ] 0 1)) ToastWarning "gelöscht oder unbekannt"
-            Expect.equal (reviewBatchToastType (outcomeOf [ change 1 (ReviewMarkSendFailed "x") ] 0 0)) ToastWarning "nicht gesendet"
+            Expect.equal (reviewBatchToastType (outcomeOf [ change 1 ] 1 0)) ToastSuccess "Erfolg"
+            Expect.equal (reviewBatchToastType (outcomeOf [ change 1 ] 0 1)) ToastWarning "gelöscht oder unbekannt"
             Expect.equal (reviewBatchToastType (outcomeOf [] 2 0)) ToastInfo "nichts zu tun"
 
         testCase "ohne geänderte Buchung gibt es keine Rückgängig-Aktion" <| fun () ->
@@ -213,7 +211,7 @@ let undoTests =
             let model = { modelWith false 2 2 with NextPage = 1 }
             let reviewed = { model with Entries = Success (entriesOf model |> List.map (fun e -> { e with NeedsReview = false })) }
             let items : ReviewMarkRestoreItem list = [ { EntryId = (row 1).Id; Previous = { IsApproved = false; ClearedState = ReviewUncleared } } ]
-            let outcome = outcomeOf [ change 1 ReviewMarkSent ] 0 0
+            let outcome = outcomeOf [ change 1 ] 0 0
             let model', cmd, external = update (ReviewMarkBatchRestored (items, Ok outcome)) reviewed
             Expect.isTrue (entriesOf model' |> List.find (fun e -> e.Id = (row 1).Id)).NeedsReview "Zeile 1 wieder zu prüfen"
             Expect.isFalse (entriesOf model' |> List.find (fun e -> e.Id = (row 2).Id)).NeedsReview "Zeile 2 nicht betroffen"
@@ -221,12 +219,6 @@ let undoTests =
             Expect.equal model'.BatchRunning None "Aktion frei"
             Expect.equal (messagesOf cmd) [ RefreshEntries ] "Nachladen im Hintergrund"
             Expect.equal external NoOp "keine Meldung bei Erfolg"
-
-        testCase "ein Fehlschlag beim Zurückschreiben zeigt gelb „Prüfvermerk nicht in YNAB“, die Liste lädt nach" <| fun () ->
-            let outcome = outcomeOf [ change 1 (ReviewMarkSendFailed "Limit") ] 0 0
-            let _, cmd, external = update (ReviewMarkBatchRestored ([], Ok outcome)) (modelWith true 2 2)
-            Expect.equal (messagesOf cmd) [ RefreshEntries ] "Nachladen im Hintergrund"
-            Expect.equal external (PostFeedback { Tone = FeedbackWarning; Action = "Prüfvermerk nicht in YNAB"; Detail = Some "Limit"; Act = None }) "Meldung"
 
         testCase "Fehler des Aufrufs: „Rückgängig nicht möglich“ rot, Liste bleibt" <| fun () ->
             let model = modelWith true 2 2
@@ -262,13 +254,13 @@ let private batchCallOf (msg: Msg) : BatchCall option =
 
 let private batchCategory = YnabCategoryId (Guid.Parse "0195e900-0000-7000-8000-0000000000c1")
 
-let private categoryChange : CategoryBatchChange = { EntryId = (row 1).Id; Previous = None; WriteBack = CategorySent }
+let private categoryChange : CategoryBatchChange = { EntryId = (row 1).Id; Previous = None }
 
 let private categoryOutcome : CategoryBatchOutcome = { Changed = [ categoryChange ]; UnchangedCount = 0; Skipped = [] }
 
 let private noFlag : FlagState = { Color = None; Name = None }
 
-let private flagChange : FlagBatchChange = { EntryId = (row 1).Id; Previous = noFlag; WriteBack = FlagSent }
+let private flagChange : FlagBatchChange = { EntryId = (row 1).Id; Previous = noFlag }
 
 let private flagOutcome : FlagBatchOutcome = { Changed = [ flagChange ]; UnchangedCount = 0; FailedCount = 0; HeldCount = 0 }
 
@@ -302,7 +294,7 @@ let private callName (call: BatchCall) : string =
 let private answersOf (call: BatchCall) : (string * Msg) list =
     match call with
     | ReviewCall ->
-        [ "Geprüft Ok", ReviewMarkBatchDone (Ok (outcomeOf [ change 1 ReviewMarkSent ] 0 0))
+        [ "Geprüft Ok", ReviewMarkBatchDone (Ok (outcomeOf [ change 1 ] 0 0))
           "Geprüft Error", ReviewMarkBatchDone (Error "weg") ]
     | CategoryCall ->
         [ "Kategorie Ok", CategoryBatchDone (Some batchCategory, Ok categoryOutcome)
@@ -311,7 +303,7 @@ let private answersOf (call: BatchCall) : (string * Msg) list =
         [ "Lena Ok", LenaBatchDone (AssignLena, Ok flagOutcome)
           "Lena Error", LenaBatchDone (AssignLena, Error "weg") ]
     | UndoReviewCall ->
-        [ "Rückgängig Geprüft Ok", ReviewMarkBatchRestored ([], Ok (outcomeOf [ change 1 ReviewMarkSent ] 0 0))
+        [ "Rückgängig Geprüft Ok", ReviewMarkBatchRestored ([], Ok (outcomeOf [ change 1 ] 0 0))
           "Rückgängig Geprüft Error", ReviewMarkBatchRestored ([], Error "weg") ]
     | UndoCategoryCall ->
         [ "Rückgängig Kategorie Ok", CategoryBatchRestored [ None, Ok categoryOutcome ]

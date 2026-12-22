@@ -273,7 +273,6 @@ let withoutTargetPairTests =
                 let beforeA, beforeB = balanceOf accounts.LedgerA, balanceOf accounts.LedgerB
                 let outcome = setTargetWithout x accounts.LedgerB |> unwrap
                 Expect.equal outcome.Change CategoryChanged $"{label}: geändert"
-                Expect.equal outcome.WriteBack CategoryNotSent $"{label}: nicht gesendet"
                 let y = (entryOf x).TransferEntryId |> Option.get
                 match lastBody x with
                 | EntryTransferTargetSetInBb p ->
@@ -299,7 +298,6 @@ let withoutTargetPairTests =
             Expect.equal (eventTypesOf y) [ "TransferCounterpartAddedInBb" ] "gleiches Ziel: kein Ereignis"
             // An der Quelle: B → C, die Gegenbuchung zieht nach C.
             let outcome = setTargetWithout x accounts.LedgerC |> unwrap
-            Expect.equal outcome.WriteBack CategoryNotSent "an der Quelle: nicht gesendet"
             Expect.equal (entryOf y).AccountId accounts.LedgerC "an der Quelle: Gegenbuchung in C"
             Expect.equal (eventTypesOf y |> List.last) "TransferCounterpartMovedInBb" "an der Quelle: verschoben"
             Expect.equal (entryOf x).TransferEntryId (Some y) "dieselbe Gegenbuchung"
@@ -373,7 +371,6 @@ let withoutTargetPairTests =
             let accounts = freshAccounts ()
             let x1, y1 = seedPair accounts
             let outcome = clearWithout x1 |> unwrap
-            Expect.equal outcome.WriteBack CategoryNotSent "an der Quelle: nicht gesendet"
             Expect.equal outcome.PreviousTransferAccountId (Some accounts.LedgerB) "vorher B"
             let source = entryOf x1
             Expect.equal source.Category (Some catN) "Quelle mit Kategorie"
@@ -397,7 +394,6 @@ let withoutTargetPairTests =
             let x, y = seedPair accounts
             let outcome = setEntryAmount at x -70m |> run |> unwrap
             Expect.equal outcome.AmountChange AmountChanged "geändert"
-            Expect.equal outcome.AmountWriteBack AmountNotSent "nicht gesendet"
             Expect.equal outcome.CounterpartEntryId (Some (let (EntryId g) = y in g)) "Gegenbuchung nachgezogen"
             Expect.equal (entryOf y).Amount (eur 70m) "Gegenbuchung +70"
             setEntryAmount at y 30m |> run |> unwrap |> ignore
@@ -412,7 +408,6 @@ let withoutTargetPairTests =
             let before = eventTypesOf x, eventTypesOf y
             let outcome = setEntryAmount at x -50m |> run |> unwrap
             Expect.equal outcome.AmountChange AmountUnchanged "unverändert"
-            Expect.equal outcome.AmountWriteBack AmountNotSent "nicht gesendet"
             Expect.equal (eventTypesOf x, eventTypesOf y) before "kein Ereignis"
 
         // Dieselben Sperren wie im Lesepfad (`amountNotChangeableReason` ohne Ziel), mit Partner.
@@ -437,7 +432,6 @@ let withoutTargetPairTests =
             let accounts = freshAccounts ()
             let x = newEntryId ()
             let created = addLedgerBooking at x (bookingToolsWithout) (transferRequest accounts.LedgerA accounts.LedgerB) |> run |> unwrap
-            Expect.isNone created.PushFailure "kein Push-Fehler"
             Expect.equal created.AccountName accounts.NameA "Konto"
             Expect.equal (eventTypesOf x) [ "CashExpenseAdded"; "EntryTransferTargetSetInBb" ] "Erfassen und Übertrag"
             match lastBody x with

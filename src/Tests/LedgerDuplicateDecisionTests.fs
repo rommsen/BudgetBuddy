@@ -200,7 +200,7 @@ let commandTests =
         testCase "Ist neu: nur die Entscheidung, kein Push, kein Fehlschlag, nur in BB" <| fun () ->
             let account, _, entryId = seedHeld ()
             let result = confirmEntryIsNew at entryId |> run
-            Expect.equal result (Ok WrittenInBbOnly) "nur in BB"
+            Expect.equal result (Ok ()) "nur in BB"
             Expect.equal
                 (typesOf entryId)
                 [ "EntryImportedFromComdirect"; "EntryHeldAsPossibleDuplicate"; "EntryConfirmedAsNewInBb" ]
@@ -315,7 +315,7 @@ let writeGuardTests =
                 LedgerWriteGuardProbe.commandWaitsForWriteGuard
                     (fun () -> Expect.equal (typesOf entryId) before "noch kein Ereignis während der Sperre")
                     (confirmEntryIsNew at entryId)
-            Expect.equal result (Ok WrittenInBbOnly) "nur in BB"
+            Expect.equal result (Ok ()) "nur in BB"
             Expect.equal (List.last (typesOf entryId)) "EntryConfirmedAsNewInBb" "Entscheidung nach der Freigabe"
 
         testCase "Verwerfen und Rückgängig warten auf die Schreib-Sperre" <| fun () ->

@@ -48,10 +48,9 @@ let private modelWith (onlyNeedsReview: bool) (entries: LedgerEntryView list) : 
 
 let private update = Components.Ledger.State.update
 
-let private outcome (change: ReviewMarkChange) (writeBack: ReviewMarkWriteBack) : ReviewMarkOutcome = {
+let private outcome (change: ReviewMarkChange) : ReviewMarkOutcome = {
     Previous = { IsApproved = false; ClearedState = ReviewUncleared }
     Change = change
-    WriteBack = writeBack
 }
 
 let private entriesOf (model: Model) =
@@ -71,7 +70,7 @@ let reviewMarkReducerTests =
         testCase "Erfolg ohne aktiven Chip: Zeile bleibt, ist nicht mehr zu prüfen, Zähler sinkt" <| fun () ->
             let a, b = entryView 1 true, entryView 2 true
             let start, _, _ = update (StartSetReviewMark (a.Id, Reviewed)) (modelWith false [ a; b ])
-            let model, _, _ = update (ReviewMarkSet (a.Id, Reviewed, Ok (outcome ReviewMarkChanged ReviewMarkSent))) start
+            let model, _, _ = update (ReviewMarkSet (a.Id, Reviewed, Ok (outcome ReviewMarkChanged))) start
             Expect.hasLength (entriesOf model) 2 "beide Zeilen bleiben"
             Expect.isFalse (entriesOf model |> List.find (fun e -> e.Id = a.Id)).NeedsReview "geprüft"
             Expect.equal model.NeedsReviewCount 1 "Zähler sinkt um eins"
@@ -80,7 +79,7 @@ let reviewMarkReducerTests =
         testCase "Erfolg bei aktivem Chip Zu prüfen: Zeile verschwindet, Zähler und Treffer sinken" <| fun () ->
             let a, b = entryView 1 true, entryView 2 true
             let start, _, _ = update (StartSetReviewMark (a.Id, Reviewed)) (modelWith true [ a; b ])
-            let model, _, _ = update (ReviewMarkSet (a.Id, Reviewed, Ok (outcome ReviewMarkChanged ReviewMarkSent))) start
+            let model, _, _ = update (ReviewMarkSet (a.Id, Reviewed, Ok (outcome ReviewMarkChanged))) start
             Expect.equal (entriesOf model |> List.map (fun e -> e.Id)) [ b.Id ] "die Zeile verlässt die Liste"
             Expect.equal model.NeedsReviewCount 1 "Chipzähler sinkt um eins"
             Expect.equal model.TotalCount 1 "Trefferzahl sinkt"
@@ -89,7 +88,7 @@ let reviewMarkReducerTests =
         testCase "Ungeprüft macht die Zeile wieder zu prüfen und hebt den Zähler" <| fun () ->
             let a = entryView 1 false
             let model, _, _ =
-                update (ReviewMarkSet (a.Id, Unreviewed, Ok (outcome ReviewMarkChanged ReviewMarkSent))) (modelWith false [ a ])
+                update (ReviewMarkSet (a.Id, Unreviewed, Ok (outcome ReviewMarkChanged))) (modelWith false [ a ])
             Expect.isTrue (entriesOf model |> List.head).NeedsReview "wieder zu prüfen"
             Expect.equal model.NeedsReviewCount 1 "Zähler steigt um eins"
 
@@ -112,12 +111,6 @@ let reviewMarkReducerTests =
 let reviewMarkViewTests =
     testList "Kassenbuch-Seite Prüfvermerk (Ansicht)" [
 
-        testCase "Zeile zu prüfen zeigt Geprüft, geprüfte Zeile zeigt Ungeprüft" <| fun () ->
-            let toReview = reviewMarkActionFor (entryView 1 true)
-            let reviewed = reviewMarkActionFor (entryView 2 false)
-            Expect.equal (toReview.Label, toReview.Target) ("Geprüft", Reviewed) "Zeile zu prüfen"
-            Expect.equal (reviewed.Label, reviewed.Target) ("Ungeprüft", Unreviewed) "geprüfte Zeile"
-
         testCase "Zeile ohne gescheiterten Befehl zeigt keinen Hinweis" <| fun () ->
             Expect.isNone (reviewMarkHintFor None) "kein Hinweis"
     ]
@@ -128,7 +121,7 @@ let reviewMarkViewTests =
 // ============================================
 
 let private swipeOutcome (previous: ReviewMarkState) : ReviewMarkOutcome =
-    { Previous = previous; Change = ReviewMarkChanged; WriteBack = ReviewMarkSent }
+    { Previous = previous; Change = ReviewMarkChanged }
 
 let private uncleared = { IsApproved = false; ClearedState = ReviewUncleared }
 
@@ -178,12 +171,6 @@ let swipeReviewedTests =
             let _, _, external = update (ReviewMarkRestored (e.Id, uncleared, Error "weg")) (modelWith false [ e ])
             Expect.equal external (PostFeedback { Tone = FeedbackError; Action = "Rückgängig nicht möglich"; Detail = Some "weg"; Act = None }) "Meldung"
 
-        testCase "Rückgängig, YNAB nimmt es nicht an: gelb „Prüfvermerk nicht in YNAB“ mit Grund" <| fun () ->
-            let e = entryView 1 false
-            let failed = { swipeOutcome uncleared with WriteBack = ReviewMarkSendFailed "Limit" }
-            let _, _, external = update (ReviewMarkRestored (e.Id, uncleared, Ok failed)) (modelWith false [ e ])
-            Expect.equal external (PostFeedback { Tone = FeedbackWarning; Action = "Prüfvermerk nicht in YNAB"; Detail = Some "Limit"; Act = None }) "Meldung"
-
         testCase "Drei Wische: eine Meldung „3 geprüft“ ohne zweite Zeile, Rückgängig nimmt alle drei zurück (ledger-gwr9j)" <| fun () ->
             let a, b, c = entryView 1 true, entryView 2 true, entryView 3 true
             let notes =
@@ -212,7 +199,7 @@ let swipeReviewedTests =
             Expect.equal (entriesOf swiped |> List.map (fun e -> e.Id)) [ c.Id ] "drei Zeilen verlassen die Liste (Chip)"
             let items : ReviewMarkRestoreItem list = [ b; a; d ] |> List.map (fun e -> { EntryId = e.Id; Previous = uncleared })
             let outcome : ReviewMarkBatchOutcome =
-                { Changed = items |> List.map (fun i -> { EntryId = i.EntryId; Previous = { IsApproved = true; ClearedState = ReviewCleared }; WriteBack = ReviewMarkSent })
+                { Changed = items |> List.map (fun i -> { EntryId = i.EntryId; Previous = { IsApproved = true; ClearedState = ReviewCleared } })
                   UnchangedCount = 0; FailedCount = 0; HeldCount = 0 }
             let restored, cmd, external = update (ReviewMarkBatchRestored (items, Ok outcome)) swiped
             Expect.equal (entriesOf restored |> List.map (fun e -> e.Id)) [ a.Id; b.Id; c.Id; d.Id ] "jede Zeile an ihrem Platz, Liste nicht neu aufgebaut"
@@ -257,7 +244,7 @@ let swipeReviewedTests =
 
         testCase "Antwort ohne Änderung erzeugt keinen Toast mit Rückgängig" <| fun () ->
             let e = entryView 1 true
-            let unchanged = { swipeOutcome uncleared with Change = ReviewMarkUnchanged; WriteBack = ReviewMarkNotSent }
+            let unchanged = { swipeOutcome uncleared with Change = ReviewMarkUnchanged }
             let _, _, external = update (SwipeReviewedDone (e.Id, None, Ok unchanged)) (modelWith false [ e ])
             Expect.equal external NoOp "NoChange"
 

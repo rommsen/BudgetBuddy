@@ -253,7 +253,6 @@ let categoryCommandTests =
             let outcome = setCategory entryId (Some catB) |> unwrap
 
             Expect.equal outcome.Change CategoryChanged "geändert"
-            Expect.equal outcome.WriteBack CategoryNotSent "nicht gesendet"
             Expect.equal outcome.Previous (Some (choice catA)) "Vorherige Kategorie mit Id und Namen"
             let recorded = loadEventsForEntry entryId |> Async.RunSynchronously
             Expect.equal
@@ -295,7 +294,6 @@ let categoryCommandTests =
             let entryId, _ = seedLinked (Some catA)
             let outcome = setCategory entryId (Some catA) |> unwrap
             Expect.equal outcome.Change CategoryUnchanged "keine Änderung"
-            Expect.equal outcome.WriteBack CategoryNotSent "nichts gesendet"
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab" ] "kein Ereignis"
 
         testCase "Ziel 'ohne Kategorie' bei einer Buchung ohne Kategorie ist ebenfalls unverändert" <| fun () ->
@@ -306,14 +304,13 @@ let categoryCommandTests =
 
         // ledger-p4n7c (ADR 0112 Punkt 3): ohne YNAB-Ziel schreibt nur BB, auch auf einer nicht verknüpften Buchung
         // entsteht kein Fehlschlag „nicht verknüpft“.
-        testCase "ohne YNAB-Ziel: verknüpft und nicht verknüpft nur EntryRecategorized, kein Fehlschlag, CategoryNotSent" <| fun () ->
+        testCase "ohne YNAB-Ziel: verknüpft und nicht verknüpft nur EntryRecategorized, kein Fehlschlag" <| fun () ->
             let linked, _ = seedLinked (Some catA)
             let unlinked = seedUnlinked ()
             for entryId in [ linked; unlinked ] do
                 let before = eventTypesOf entryId
                 let outcome = setEntryCategory at entryId (Some (idOf catB)) |> Async.RunSynchronously |> unwrap
                 Expect.equal outcome.Change CategoryChanged "geändert"
-                Expect.equal outcome.WriteBack CategoryNotSent "nicht gesendet"
                 Expect.equal (eventTypesOf entryId) (before @ [ "EntryRecategorized" ]) "nur das Entscheidungs-Ereignis"
                 Expect.equal (entryOf entryId).Category (Some catB) "Kategorie in BB"
                 Expect.isNone (entryOf entryId).CategorizationWriteBackFailure "kein Fehlschlag"

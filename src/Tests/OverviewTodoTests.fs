@@ -634,7 +634,7 @@ let captureTests =
                         { opened.Ledger with
                             DetailForm = Components.Ledger.Types.DetailPanel
                             Capture = Some { capture with Form = { capture.Form with AmountText = "8,60"; AccountId = Some (Guid.NewGuid()) } } } }
-            let created : LedgerBookingCreated = { EntryId = entryId; AccountName = "Bar"; PushFailure = None }
+            let created : LedgerBookingCreated = { EntryId = entryId; AccountName = "Bar" }
             let model, cmd = State.update (State.LedgerMsg (Components.Ledger.Types.CaptureSubmitted (Ok created))) filled
             let messages = dispatched cmd
             Expect.isNone model.Ledger.Capture "Formular zu"
@@ -653,7 +653,7 @@ let captureTests =
         // Kassenbuch begonnen und auf der Übersicht gespeichert, lud es das Detail im Kassenbuch; aus der Übersicht
         // begonnen und im Kassenbuch gespeichert, fehlte es. Es entscheidet die Seite, auf der gespeichert wird.
         testCase "Nach dem Anlegen entscheidet die Seite, auf der gespeichert wird, ob das Detail der Buchung kommt" <| fun () ->
-            let created : LedgerBookingCreated = { EntryId = entryId; AccountName = "Bar"; PushFailure = None }
+            let created : LedgerBookingCreated = { EntryId = entryId; AccountName = "Bar" }
             let savedOn (opening: State.Model -> State.Model) (page: Page) =
                 let opened = opening (rootModel page)
                 let capture = opened.Ledger.Capture.Value

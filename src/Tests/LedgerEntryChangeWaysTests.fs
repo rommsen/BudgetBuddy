@@ -90,26 +90,25 @@ let private entriesOf (model: Model) : LedgerEntryView list = model.Entries |> R
 // --- Antworten der Server-Befehle -------------------------------------------------------------------------
 
 let private changedCategory : CategoryChangeOutcome =
-    { Previous = Some food; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
+    { Previous = Some food; Change = CategoryChanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
 
 let private flagOutcome : FlagOutcome =
-    { Previous = { Color = Some "purple"; Name = Some lenaFlagName }; Change = FlagChanged; WriteBack = FlagSent }
+    { Previous = { Color = Some "purple"; Name = Some lenaFlagName }; Change = FlagChanged }
 
 let private memoOutcome : MemoOutcome =
-    { PreviousMemo = Some "Brot"; CurrentMemo = Some "Milch"; MemoChange = MemoChanged; MemoWriteBack = MemoSent }
+    { PreviousMemo = Some "Brot"; CurrentMemo = Some "Milch"; MemoChange = MemoChanged }
 
 let private payeeOutcome : PayeeOutcome =
-    { PreviousPayee = Some "Rewe"; CurrentPayee = Some "Aldi"; PayeeChange = PayeeChanged; PayeeWriteBack = PayeeSent }
+    { PreviousPayee = Some "Rewe"; CurrentPayee = Some "Aldi"; PayeeChange = PayeeChanged }
 
 let private amountOutcome (before: decimal) (after: decimal) : AmountOutcome =
     { PreviousAmount = eur before
       CurrentAmount = eur after
       AmountChange = AmountChanged
-      AmountWriteBack = AmountSent
       CounterpartEntryId = None }
 
 let private reviewOutcome : ReviewMarkOutcome =
-    { Previous = { IsApproved = false; ClearedState = ReviewUncleared }; Change = ReviewMarkChanged; WriteBack = ReviewMarkSent }
+    { Previous = { IsApproved = false; ClearedState = ReviewUncleared }; Change = ReviewMarkChanged }
 
 let private splitLines : TransactionSplit list =
     [ { Target = ToCategory (YnabCategoryId foodId, "Lebensmittel"); Amount = eur -30.00m; Memo = None }
@@ -543,7 +542,7 @@ let regressions =
         // Auswahl weiter „zu prüfen“ und den Knopf „Geprüft“.
         testCase "Geprüft für die Auswahl mit Chip schreibt das offene Detail fort" <| fun () ->
             let batch : ReviewMarkBatchOutcome =
-                { Changed = [ { EntryId = rowA.Id; Previous = reviewOutcome.Previous; WriteBack = ReviewMarkSent } ]
+                { Changed = [ { EntryId = rowA.Id; Previous = reviewOutcome.Previous } ]
                   UnchangedCount = 0
                   FailedCount = 0
                   HeldCount = 0 }
@@ -555,7 +554,7 @@ let regressions =
 
         testCase "Geprüft für die Auswahl schreibt das Detail einer nie geladenen Buchung fort" <| fun () ->
             let batch : ReviewMarkBatchOutcome =
-                { Changed = [ { EntryId = rowD.Id; Previous = reviewOutcome.Previous; WriteBack = ReviewMarkSent } ]
+                { Changed = [ { EntryId = rowD.Id; Previous = reviewOutcome.Previous } ]
                   UnchangedCount = 0
                   FailedCount = 0
                   HeldCount = 0 }
@@ -565,7 +564,7 @@ let regressions =
         // Bug N6: `applyCategoryBatch` schrieb das Detail nur für geladene Buchungen fort.
         testCase "Kategorie setzen für die Auswahl schreibt das Detail einer nicht geladenen Buchung fort" <| fun () ->
             let batch : CategoryBatchOutcome =
-                { Changed = [ { EntryId = rowD.Id; Previous = Some food; WriteBack = CategorySent } ]; UnchangedCount = 0; Skipped = [] }
+                { Changed = [ { EntryId = rowD.Id; Previous = Some food } ]; UnchangedCount = 0; Skipped = [] }
             let model, _ = single rowD (CategoryBatchDone (Some home.CategoryId, Ok batch)) (fun m -> { m with Selection = AllExcept Set.empty })
             Expect.equal model.DetailFor.Value.CategoryId (Some homeId) "Detail zeigt die neue Kategorie"
 

@@ -439,7 +439,7 @@ let importAccountNotMirroredText =
 /// Kassenbuch-Konto, ist das ein Fehler mit deutschem Satz, bevor irgendetwas geschrieben wird (kein erfundenes Konto).
 let importTargetOfAccountWith
     (defaultAccountIdOpt: string option)
-    : Async<Result<YnabAccountId * Ledger.Domain.LedgerAccount, string>> =
+    : Async<Result<Ledger.Domain.LedgerAccount, string>> =
     async {
         match defaultAccountIdOpt with
         | None -> return Error importAccountMissingText
@@ -447,21 +447,9 @@ let importTargetOfAccountWith
             match Guid.TryParse(accountIdText: string) with
             | false, _ -> return Error importAccountInvalidText
             | true, accountGuid ->
-                let ynabAccountId = YnabAccountId accountGuid
-                match! Ledger.Persistence.findAccountByYnabAccountId ynabAccountId with
+                match! Ledger.Persistence.findAccountByYnabAccountId (YnabAccountId accountGuid) with
                 | None -> return Error importAccountNotMirroredText
-                | Some ledgerAccount -> return Ok (ynabAccountId, ledgerAccount)
-    }
-
-/// Das Import-Ziel über einen Settings-Schlüssel (Comdirect: `Ledger.QueryHandlers.importAccountSettingKey`). Ohne
-/// Aufrufer in der Produktion, nur in Tests (`liveResolveTargetWith` liest den Schlüssel selbst).
-let importTargetWith
-    (setting: string -> Async<string option>)
-    (accountSetting: string)
-    : Async<Result<YnabAccountId * Ledger.Domain.LedgerAccount, string>> =
-    async {
-        let! defaultAccountIdOpt = setting accountSetting
-        return! importTargetOfAccountWith defaultAccountIdOpt
+                | Some ledgerAccount -> return Ok ledgerAccount
     }
 
 // ============================================
@@ -684,7 +672,7 @@ let liveResolveTargetOfAccountWith (_setting: string -> Async<string option>) (a
     async {
         match! importTargetOfAccountWith accountIdOpt with
         | Error message -> return Error message
-        | Ok (_, ledgerAccount) -> return Ok { LedgerAccountId = ledgerAccount.Id }
+        | Ok ledgerAccount -> return Ok { LedgerAccountId = ledgerAccount.Id }
     }
 
 /// Das aufgelöste Ziel des Buchens: das Konto aus dem Settings-Schlüssel `ynabAccountSetting` (Comdirect:
@@ -820,7 +808,6 @@ let ledgerApi : LedgerApi = {
     // nur die Historie einer einzelnen Buchung greift auf das Ereignis-Log zu.
     getLedgerAccounts = fun () -> Ledger.QueryHandlers.getLedgerAccounts ()
 
-    getLedgerEntriesForAccount = Ledger.QueryHandlers.getLedgerEntriesForAccount
 
     getLedgerEntriesPage = Ledger.QueryHandlers.getLedgerEntriesPage
 

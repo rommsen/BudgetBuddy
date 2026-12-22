@@ -175,33 +175,6 @@ let mkSplits (total: Money) (lines: TransactionSplit list) : Result<TransactionS
         else
             Ok lines
 
-/// Builds the canonical "cashback" split: one category line for the actual purchase
-/// plus one transfer line to the cash account that soaks up the remainder of the
-/// transaction (the amount that was withdrawn as cash). The result is validated
-/// through `mkSplits`, so a degenerate input (e.g. the category line already equal
-/// to the total, leaving a zero transfer) is rejected as `TooFewLines`-safe only by
-/// the caller's amounts — callers should ensure both lines carry a non-trivial
-/// amount. Returns `Ok` only for a structurally valid two-line split.
-let buildCashbackSplit
-    (total: Money)
-    (categoryId: YnabCategoryId)
-    (categoryName: string)
-    (categoryAmount: Money)
-    (cashAccountId: LedgerAccountId)
-    (cashAccountName: string)
-    (transferMemo: string option)
-    : Result<TransactionSplit list, SplitError> =
-    let categoryLine =
-        { Target = ToCategory (categoryId, categoryName)
-          Amount = categoryAmount
-          Memo = None }
-    let remainder = splitRemainder total [ categoryLine ]
-    let transferLine =
-        { Target = ToTransfer (cashAccountId, cashAccountName)
-          Amount = { Amount = remainder; Currency = total.Currency }
-          Memo = transferMemo }
-    mkSplits total [ categoryLine; transferLine ]
-
 // ============================================
 // Duplicate Detection (BudgetBuddy's pre-import analysis)
 // ============================================
@@ -1226,7 +1199,7 @@ let reviewQueueOrder (entries: LedgerEntryView list) : LedgerEntryView list =
     |> List.sortBy (fun e -> (e.PossibleDuplicate.IsNone, -e.Date.Ticks, e.Id.ToString()))
 
 // ============================================
-// Prüfvermerk setzen und zurückschreiben (ADR 0050, ledger-r777c)
+// Prüfvermerk setzen (ADR 0050, ledger-r777c)
 // ============================================
 
 /// Das Ziel einer Geste auf dem Prüfvermerk: `Reviewed` setzt `approved = true`
@@ -1257,26 +1230,6 @@ type ReviewMarkChange =
     | ReviewMarkChanged
     | ReviewMarkUnchanged
 
-/// Was mit dem Zurückschreiben nach YNAB passiert ist.
-type ReviewMarkWriteBack =
-    /// Nichts zu senden (Ziel gleich Ist, kein offener Fehlschlag beim erneuten Senden, oder ohne YNAB-Ziel: BB schreibt
-    /// nur sein Ereignis, ADR 0112).
-    | ReviewMarkNotSent
-    /// YNAB hat den Prüfvermerk angenommen.
-    | ReviewMarkSent
-    /// Der Weg nach YNAB ist gescheitert oder nicht möglich; der Prüfvermerk bleibt in BB.
-    | ReviewMarkSendFailed of reason: string
-
-/// Was beim erneuten Senden einer nicht verknüpften Buchung nach YNAB passiert ist
-/// (ledger-cks06).
-type PushToYnabWriteBack =
-    /// YNAB hat die Buchung angelegt, sie ist jetzt verknüpft.
-    | PushToYnabSent
-    /// Der Push ist gescheitert; Grund und Zeitpunkt stehen an der Buchung.
-    | PushToYnabFailed of reason: string
-    /// Ohne YNAB-Ziel nur in BB geschrieben, nichts gesendet (ADR 0112 Punkt 3, banking-import-m7b3z): „Ist neu“.
-    | WrittenInBbOnly
-
 // ============================================
 // Buchung im Kassenbuch erfassen (ledger-at63w)
 // ============================================
@@ -1299,12 +1252,10 @@ type LedgerBookingRequest = {
     Memo: string option
 }
 
-/// Antwort auf eine erfasste Buchung: sie steht im Kassenbuch. `PushFailure` nennt den Grund,
-/// wenn der Push nach YNAB scheiterte (die Buchung zeigt dann "Noch nicht in YNAB").
+/// Antwort auf eine erfasste Buchung: sie steht im Kassenbuch.
 type LedgerBookingCreated = {
     EntryId: Guid
     AccountName: string
-    PushFailure: string option
 }
 
 /// Eine Kombination aus den letzten Buchungen eines Kontos für die Zuletzt-Chips: ein Tipp füllt alles,
@@ -1387,11 +1338,10 @@ type ReviewMarkOutcome = {
     /// Der Prüfvermerk vor der Geste, Grundlage für "Rückgängig".
     Previous: ReviewMarkState
     Change: ReviewMarkChange
-    WriteBack: ReviewMarkWriteBack
 }
 
 // ============================================
-// Lena fragen: Flag setzen und zurückschreiben (ADR 0056, ledger-xfjcp)
+// Lena fragen: Flag setzen (ADR 0056, ledger-xfjcp)
 // ============================================
 
 /// Die sechs Farben, die YNAB für ein Flag kennt (Wert wie in `flag_color`).
@@ -1419,22 +1369,11 @@ type FlagChange =
     | FlagChanged
     | FlagUnchanged
 
-/// Was mit dem Zurückschreiben des Flags nach YNAB passiert ist.
-type FlagWriteBack =
-    /// Nichts zu senden (Ziel gleich Ist, kein offener Fehlschlag beim erneuten Senden, oder ohne YNAB-Ziel: BB schreibt
-    /// nur sein Ereignis, ADR 0112).
-    | FlagNotSent
-    /// YNAB hat das Flag angenommen.
-    | FlagSent
-    /// Der Weg nach YNAB ist gescheitert oder nicht möglich; das Flag bleibt in BB.
-    | FlagSendFailed of reason: string
-
 /// Antwort von `setLenaFlag` und `restoreFlag` (ADR 0056, Punkt 3).
 type FlagOutcome = {
     /// Das Flag vor dem Befehl, Grundlage für "Rückgängig".
     Previous: FlagState
     Change: FlagChange
-    WriteBack: FlagWriteBack
 }
 
 /// Ziel von `setLenaFlag`: die Rückfrage setzen oder zurücknehmen.
@@ -1443,11 +1382,10 @@ type LenaFlagTarget =
     | WithdrawLena
 
 /// Eine Buchung, deren Flag der Stapel geändert hat: ihr Vorzustand (für das gemeinsame
-/// "Rückgängig") und das Ergebnis des Sammel-PATCH für sie (ledger-y54gr).
+/// "Rückgängig", ledger-y54gr).
 type FlagBatchChange = {
     EntryId: Guid
     Previous: FlagState
-    WriteBack: FlagWriteBack
 }
 
 /// Antwort der Flag-Stapel-Befehle. `Changed`: je geänderter Buchung ein Eintrag.
@@ -1506,16 +1444,6 @@ type MemoChange =
     | MemoChanged
     | MemoUnchanged
 
-/// Was mit dem Zurückschreiben des Memos nach YNAB passiert ist.
-type MemoWriteBack =
-    /// Nichts zu senden (Ziel gleich Ist, kein offener Fehlschlag beim erneuten Senden, oder ohne YNAB-Ziel: BB schreibt
-    /// nur sein Ereignis, ADR 0112).
-    | MemoNotSent
-    /// YNAB hat das Memo angenommen.
-    | MemoSent
-    /// Der Weg nach YNAB ist gescheitert oder nicht möglich; das Memo bleibt in BB.
-    | MemoSendFailed of reason: string
-
 /// Antwort von `setEntryMemo`.
 type MemoOutcome = {
     /// Das Memo vor dem Befehl, Grundlage für "Rückgängig".
@@ -1523,7 +1451,6 @@ type MemoOutcome = {
     /// Das gespeicherte Memo nach dem Befehl (getrimmt, `None` für "kein Memo").
     CurrentMemo: string option
     MemoChange: MemoChange
-    MemoWriteBack: MemoWriteBack
 }
 
 // ============================================
@@ -1587,16 +1514,6 @@ type PayeeChange =
     | PayeeChanged
     | PayeeUnchanged
 
-/// Was mit dem Zurückschreiben des Payees nach YNAB passiert ist.
-type PayeeWriteBack =
-    /// Nichts zu senden (Ziel gleich Ist, kein offener Fehlschlag beim erneuten Senden, oder ohne YNAB-Ziel: BB schreibt
-    /// nur sein Ereignis, ADR 0112).
-    | PayeeNotSent
-    /// YNAB hat den Payee angenommen.
-    | PayeeSent
-    /// Der Weg nach YNAB ist gescheitert; der Payee bleibt in BB.
-    | PayeeSendFailed of reason: string
-
 /// Antwort von `setEntryPayee`.
 type PayeeOutcome = {
     /// Der Payee vor dem Befehl, Grundlage für "Rückgängig".
@@ -1604,7 +1521,6 @@ type PayeeOutcome = {
     /// Der Payee nach dem Befehl (getrimmt), `None` nach "Payee entfernen".
     CurrentPayee: string option
     PayeeChange: PayeeChange
-    PayeeWriteBack: PayeeWriteBack
 }
 
 // ============================================
@@ -1641,16 +1557,6 @@ type AmountChange =
     | AmountChanged
     | AmountUnchanged
 
-/// Was mit dem Zurückschreiben des Betrags nach YNAB passiert ist.
-type AmountWriteBack =
-    /// Nichts zu senden (Ziel gleich Ist, kein offener Fehlschlag beim erneuten Senden, oder ohne YNAB-Ziel: BB schreibt
-    /// nur sein Ereignis, ADR 0112).
-    | AmountNotSent
-    /// YNAB hat den Betrag angenommen.
-    | AmountSent
-    /// Der Weg nach YNAB ist gescheitert; der Betrag bleibt in BB.
-    | AmountSendFailed of reason: string
-
 /// Antwort von `setEntryAmount`.
 type AmountOutcome = {
     /// Der Betrag vor dem Befehl (mit Vorzeichen), Grundlage für "Rückgängig".
@@ -1658,7 +1564,6 @@ type AmountOutcome = {
     /// Der Betrag nach dem Befehl (mit Vorzeichen).
     CurrentAmount: Money
     AmountChange: AmountChange
-    AmountWriteBack: AmountWriteBack
     /// Die Gegenbuchung eines ganzen Übertrags, deren Betrag BB nach dem erfolgreichen Update
     /// mitgezogen hat (ledger-t4rk8): sie trägt jetzt `CurrentAmount` mit umgekehrtem Vorzeichen.
     /// `None` ohne Übertrag oder wenn nichts mitgezogen wurde (Fehlschlag, unverändert).
@@ -1683,22 +1588,11 @@ type CategoryChange =
     | CategoryChanged
     | CategoryUnchanged
 
-/// Was mit dem Zurückschreiben der Kategorie nach YNAB passiert ist.
-type CategoryWriteBack =
-    /// Nichts zu senden (Ziel gleich Ist, kein offener Fehlschlag beim erneuten Senden, oder ohne YNAB-Ziel: BB schreibt
-    /// nur sein Ereignis, ADR 0112).
-    | CategoryNotSent
-    /// YNAB hat die Kategorie angenommen.
-    | CategorySent
-    /// Der Weg nach YNAB ist gescheitert oder nicht möglich; die Kategorie bleibt in BB.
-    | CategorySendFailed of reason: string
-
 /// Antwort von `setEntryCategory` (ADR 0055).
 type CategoryChangeOutcome = {
     /// Die Kategorie vor dem Befehl (`None`: ohne Kategorie), Grundlage für "Rückgängig".
     Previous: CategoryChoice option
     Change: CategoryChange
-    WriteBack: CategoryWriteBack
     /// War die Buchung vor dem Befehl ein Übertrag, das Zielkonto von damals (ledger-qvjvs).
     /// "Rückgängig" macht sie dann wieder zum Übertrag auf dieses Konto (`setEntryTransfer`). Die Kassenbuch-Konto-Id
     /// seit ledger-fb961 (ADR 0118). `None` sonst, auch für Antworten eines älteren Servers.
@@ -1727,11 +1621,10 @@ type CategorySkipReason =
     | SkipPossibleDuplicate
 
 /// Eine Buchung, deren Kategorie der Stapel geändert hat: ihre vorherige Kategorie (für
-/// die gemeinsame Rücknahme) und das Ergebnis des Sammel-PATCH für sie.
+/// die gemeinsame Rücknahme).
 type CategoryBatchChange = {
     EntryId: Guid
     Previous: CategoryChoice option
-    WriteBack: CategoryWriteBack
 }
 
 /// Antwort von `setEntryCategoryBatch` (ledger-w29y6). `Changed`: je geänderter Buchung ein
@@ -1760,35 +1653,16 @@ type LedgerHistoryLine = {
     Removes: bool
 }
 
-/// Kontostand: die Summe der Buchungen, die zählen (ADR 0016).
-///
-/// Bewusst hier in F# summiert und nie per SQL-`SUM` oder `CAST(amount AS REAL)`:
-/// die Betraege liegen als exakter Dezimal-Text im Log und im Zustand, damit ein
-/// auditierbares Kassenbuch keine Gleitkomma-Drift zeigt (ADR 0017). `decimal`
-/// summiert exakt, `REAL` nicht.
-///
-/// Die Waehrung ist die der ersten mitzaehlenden Buchung; ohne Buchungen bleibt der
-/// Stand null in `fallbackCurrency`.
-let ledgerBalance (fallbackCurrency: string) (entries: LedgerEntryView list) : Money =
-    let counted = entries |> List.filter (fun e -> e.Removal.IsNone)
-    let currency =
-        counted
-        |> List.tryHead
-        |> Option.map (fun e -> e.Amount.Currency)
-        |> Option.defaultValue fallbackCurrency
-    { Amount = counted |> List.sumBy (fun e -> e.Amount.Amount); Currency = currency }
-
 // ============================================
 // Seitenweise Liste und Kontostaende (ledger-b1xwe)
 // ============================================
 // Fundament der zweiten Scheibe: eine seitenweise Sicht ueber ein Konto oder alle
 // Konten, plus die Kontostaende aller Konten in einem Aufruf. Beide Summen werden in
-// F# ueber `decimal` gebildet, nie per SQL-`SUM` (ADR 0017) — dieselbe Regel wie bei
-// `ledgerBalance` oben, hier auf zwei weitere Faelle angewandt (Treffer-Summe,
-// Kontostand je Konto).
+// F# ueber `decimal` gebildet, nie per SQL-`SUM` oder `CAST(amount AS REAL)`: die
+// Betraege liegen als exakter Dezimal-Text im Log und im Zustand (ADR 0017).
 
-/// Summe einer Liste von Betraegen, exakt in `decimal` gebildet. Anders als
-/// `ledgerBalance` schliesst diese Funktion nichts aus — welche Betraege zaehlen,
+/// Summe einer Liste von Betraegen, exakt in `decimal` gebildet. Die Waehrung ist die des
+/// ersten Betrags, ohne Betraege `fallbackCurrency`. Welche Betraege zaehlen,
 /// entscheidet der Aufrufer vorher (z. B. "alle Treffer einer Seiten-Abfrage" oder
 /// "die Kontostaende aller Konten" fuer die Summe "Alle Konten").
 let sumMoney (fallbackCurrency: string) (amounts: Money list) : Money =
@@ -2009,11 +1883,10 @@ type ReviewMarkBatchSelection =
     | BatchAllExcept of query: LedgerEntryPageQuery * excluded: Guid list
 
 /// Eine Buchung, deren Prüfvermerk der Stapel geändert hat: ihr Vorzustand (für das
-/// gemeinsame "Rückgängig") und das Ergebnis des Sammel-PATCH für sie.
+/// gemeinsame "Rückgängig").
 type ReviewMarkBatchChange = {
     EntryId: Guid
     Previous: ReviewMarkState
-    WriteBack: ReviewMarkWriteBack
 }
 
 /// Antwort der Stapel-Befehle. `Changed`: je geänderter Buchung ein Eintrag.

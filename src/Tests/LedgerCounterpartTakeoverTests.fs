@@ -303,7 +303,7 @@ let readerTests =
     // Geteilt: die In-Memory-DB, nacheinander in `TestGroups.InMemoryDb`; jeder Testfall hat eigene Konten und Ids.
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Import ersetzt Gegenbuchung: Tag der ersetzten Gegenbuchung je Leser" [
-        // Review ledger-xbgv2: jeder der vier Leser hängt `withReplacedCounterpart` an; ein vergessener Leser zeigte den
+        // Review ledger-xbgv2: jeder der drei Leser hängt `withReplacedCounterpart` an; ein vergessener Leser zeigte den
         // Hinweis mit „Rückgängig“ dort nicht.
         let readers : (string * (LedgerAccountId -> EntryId -> LedgerEntryView option)) list =
             [ "getLedgerEntriesPage",
@@ -311,9 +311,6 @@ let readerTests =
                   (Ledger.QueryHandlers.getLedgerEntriesPage (pageQueryOn account) |> run).Entries
                   |> List.tryFind (fun e -> e.Id = id)
               "getLedgerEntry", fun _ (EntryId id) -> Ledger.QueryHandlers.getLedgerEntry id |> run
-              "getLedgerEntriesForAccount",
-              fun (LedgerAccountId account) (EntryId id) ->
-                  Ledger.QueryHandlers.getLedgerEntriesForAccount account |> run |> List.tryFind (fun e -> e.Id = id)
               "getReviewQueue",
               fun _ (EntryId id) -> Ledger.QueryHandlers.getReviewQueue () |> run |> List.tryFind (fun e -> e.Id = id) ]
         for name, read in readers ->

@@ -87,14 +87,14 @@ let private entriesOf (model: Model) =
 
 let private rowOf (n: int) (model: Model) = entriesOf model |> List.find (fun e -> e.Id = idOf n)
 
-let private change (n: int) (previous: CategoryChoice option) (writeBack: CategoryWriteBack) : CategoryBatchChange =
-    { EntryId = idOf n; Previous = previous; WriteBack = writeBack }
+let private change (n: int) (previous: CategoryChoice option) : CategoryBatchChange =
+    { EntryId = idOf n; Previous = previous }
 
 let private outcomeOf (changes: CategoryBatchChange list) (unchanged: int) (skipped: CategorySkipReason list) : CategoryBatchOutcome =
     { Changed = changes; UnchangedCount = unchanged; Skipped = skipped }
 
 let private threeChanged =
-    outcomeOf [ for n in 1..3 -> change n (Some (choice 1)) CategorySent ] 0 []
+    outcomeOf [ for n in 1..3 -> change n (Some (choice 1)) ] 0 []
 
 [<Tests>]
 let pickerTests =
@@ -238,14 +238,14 @@ let doneTests =
                     TotalCount = 40
                     Selection = AllExcept Set.empty }
             // 40 geänderte Buchungen, nur eine davon geladen.
-            let outcome = outcomeOf [ for n in 1..40 -> { EntryId = (if n = 1 then idOf 1 else Guid.NewGuid()); Previous = Some (choice 1); WriteBack = CategorySent } ] 0 []
+            let outcome = outcomeOf [ for n in 1..40 -> { EntryId = (if n = 1 then idOf 1 else Guid.NewGuid()); Previous = Some (choice 1) } ] 0 []
             let m, sent, _ = run (CategoryBatchDone (Some (catId 2), Ok outcome)) model
             Expect.contains sent RunRefreshTotals "Treffer und Summe neu holen"
             Expect.isTrue m.OrderStale "die Liste ist veraltet, damit die neuen Zahlen gelten"
 
         testCase "AllExcept ohne Kategorie-Filter braucht keine Neuberechnung" <| fun () ->
             let model = { selectedModel () with Selection = AllExcept Set.empty; TotalCount = 40 }
-            let outcome = outcomeOf [ for n in 1..40 -> { EntryId = (if n = 1 then idOf 1 else Guid.NewGuid()); Previous = Some (choice 1); WriteBack = CategorySent } ] 0 []
+            let outcome = outcomeOf [ for n in 1..40 -> { EntryId = (if n = 1 then idOf 1 else Guid.NewGuid()); Previous = Some (choice 1) } ] 0 []
             let m, sent, _ = run (CategoryBatchDone (Some (catId 2), Ok outcome)) model
             Expect.isFalse (List.contains RunRefreshTotals sent) "Zahlen unverändert"
             Expect.isFalse m.OrderStale "nichts veraltet"
@@ -257,9 +257,9 @@ let undoTests =
 
         testCase "Rückgängig ruft den Sammel-Befehl je Gruppe gleicher vorheriger Kategorie auf" <| fun () ->
             let changes =
-                [ change 1 (Some (choice 1)) CategorySent
-                  change 2 None CategorySent
-                  change 3 (Some (choice 1)) CategorySent ]
+                [ change 1 (Some (choice 1))
+                  change 2 None
+                  change 3 (Some (choice 1)) ]
             let m, sent, _ = run (StartUndoCategoryBatch changes) (selectedModel ())
             Expect.equal m.BatchRunning (Some CategoryBatchRun) "gesperrt"
             match sent with
@@ -273,7 +273,7 @@ let undoTests =
                 run (CategoryBatchDone (Some (catId 2), Ok threeChanged)) { selectedModel () with Filters = filtered }
             Expect.equal afterDo.TotalCount 2 "Ausgangslage: drei ausgegraut"
             let undoOutcome =
-                outcomeOf [ for n in 1..3 -> change n (Some (choice 2)) CategorySent ] 0 []
+                outcomeOf [ for n in 1..3 -> change n (Some (choice 2)) ] 0 []
             let restored, sent, external =
                 run (CategoryBatchRestored [ Some (choice 1), Ok undoOutcome ]) { afterDo with BatchRunning = Some CategoryBatchRun }
             Expect.isNone restored.BatchRunning "frei"
@@ -288,7 +288,7 @@ let undoTests =
             | other -> failtest $"erwartet Meldung ohne Aktion, war {other}"
 
         testCase "scheitert eine Gruppe der Rücknahme, meldet der Toast den Fehler" <| fun () ->
-            let ok = outcomeOf [ change 1 (Some (choice 2)) CategorySent ] 0 []
+            let ok = outcomeOf [ change 1 (Some (choice 2)) ] 0 []
             let _, _, external =
                 run (CategoryBatchRestored [ Some (choice 1), Ok ok; None, Error "kaputt" ]) (selectedModel ())
             match external with
@@ -301,14 +301,14 @@ let textTests =
     testList "Kategorie setzen für die Auswahl: Texte (ledger-w29y6)" [
 
         testCase "Meldung: Aktion mit Zahl und Kategorie, zweite Zeile die übersprungenen mit Gründen (ledger-gwr9j)" <| fun () ->
-            let outcome = outcomeOf [ for n in 1..2 -> change n None CategorySent ] 1 [ SkipSplit; SkipTransfer; SkipRemoved RemovedDeleted ]
+            let outcome = outcomeOf [ for n in 1..2 -> change n None ] 1 [ SkipSplit; SkipTransfer; SkipRemoved RemovedDeleted ]
             let note = categoryBatchFeedback (Some "Drogerie") outcome
             Expect.equal note.Action "2 Buchungen nach Drogerie verschoben" "Aktion"
             Expect.equal note.Detail (Some "4 übersprungen (Split, Übertrag, gelöscht, schon dort)") "Zusätze"
-            let one = categoryBatchFeedback (Some "Drogerie") (outcomeOf [ change 1 None CategorySent ] 0 [])
+            let one = categoryBatchFeedback (Some "Drogerie") (outcomeOf [ change 1 None ] 0 [])
             Expect.equal (one.Action, one.Detail) ("1 Buchung nach Drogerie verschoben", None) "Einzahl, nichts übersprungen"
             Expect.equal
-                (categoryBatchFeedback None (outcomeOf [ change 1 None CategorySent; change 2 None CategorySent ] 0 [])).Action
+                (categoryBatchFeedback None (outcomeOf [ change 1 None; change 2 None ] 0 [])).Action
                 "Kategorie bei 2 Buchungen entfernt"
                 "ohne Kategorie"
 
@@ -319,14 +319,6 @@ let textTests =
                 [ "Übertrag"; "außerhalb des Budgets" ]
                 "einmal genannt"
 
-        testCase "zweite Zeile: übersprungene und der Weg nach YNAB mit Punkt getrennt" <| fun () ->
-            let outcome =
-                outcomeOf [ change 1 None (CategorySendFailed "weg"); change 2 None (CategorySendFailed "weg") ] 0 [ SkipTransfer ]
-            Expect.equal
-                (categoryBatchFeedback (Some "X") outcome).Detail
-                (Some "1 übersprungen (Übertrag). Kategorie nicht in YNAB: weg (bei 2 Buchungen)")
-                "beide Zusätze"
-
         testCase "Unterzeile des Sheets: n Buchungen · Summe" <| fun () ->
             let text = selectionPickerSubtitle 12 (eur -340.20m)
             Expect.stringStarts text "12 Buchungen · " "Zahl und Trenner"
@@ -335,7 +327,7 @@ let textTests =
 
         testCase "Gruppen der Rücknahme halten die Reihenfolge des ersten Auftretens" <| fun () ->
             let groups =
-                categoryBatchUndoGroups [ change 1 None CategorySent; change 2 (Some (choice 1)) CategorySent; change 3 None CategorySent ]
+                categoryBatchUndoGroups [ change 1 None; change 2 (Some (choice 1)); change 3 None ]
             Expect.equal groups [ None, idsOf [ 1; 3 ]; Some (choice 1), idsOf [ 2 ] ] "gruppiert"
     ]
 
@@ -344,7 +336,7 @@ let undoWiringTests =
     testList "Kategorie setzen für die Auswahl: Rücknahme (ledger-w29y6)" [
 
         testCase "Rücknahme und Toast sind verdrahtet" <| fun () ->
-            let changes = [ change 1 None CategorySent ]
+            let changes = [ change 1 None ]
             match State.toastActionMsg (UndoCategoryBatch changes) with
             | State.LedgerMsg (StartUndoCategoryBatch received) ->
                 Expect.equal received changes "Toast-Aktion wird zur Nachricht des Kassenbuchs"

@@ -110,7 +110,7 @@ export async function mockCapture(page, { catchAll = true } = {}) {
   );
   await page.route("**/api/LedgerApi/addLedgerBooking", (r) => {
     calls.add.push(r.request().postDataJSON());
-    json(r, { Ok: { EntryId: fixtureGuid(8999), AccountName: "Bar", PushFailure: null } });
+    json(r, { Ok: { EntryId: fixtureGuid(8999), AccountName: "Bar" } });
   });
   return calls;
 }

@@ -173,7 +173,6 @@ let commandTests =
             let outcome = setMemo entryId "  Werkzeug + Lampe " |> unwrap
 
             Expect.equal outcome.MemoChange MemoChanged "geändert"
-            Expect.equal outcome.MemoWriteBack MemoNotSent "nicht gesendet"
             Expect.equal outcome.PreviousMemo None "Vorzustand: kein Memo"
             Expect.equal outcome.CurrentMemo (Some "Werkzeug + Lampe") "getrimmt gespeichert"
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab"; "EntryMemoChangedInBb" ] "ein Ereignis"
@@ -205,9 +204,9 @@ let commandTests =
             let withMemo, _ = seedLinked account (Some "gleich")
             let without, _ = seedLinked account None
             let same = setMemo withMemo " gleich " |> unwrap
-            Expect.equal (same.MemoChange, same.MemoWriteBack) (MemoUnchanged, MemoNotSent) "gleiches Memo"
+            Expect.equal same.MemoChange MemoUnchanged "gleiches Memo"
             let empty = setMemo without "" |> unwrap
-            Expect.equal (empty.MemoChange, empty.MemoWriteBack) (MemoUnchanged, MemoNotSent) "gleich leer"
+            Expect.equal empty.MemoChange MemoUnchanged "gleich leer"
             Expect.equal (eventTypesOf withMemo) [ "EntryObservedInYnab" ] "kein Ereignis"
             Expect.equal (eventTypesOf without) [ "EntryObservedInYnab" ] "kein Ereignis"
 
@@ -239,14 +238,13 @@ let commandTests =
 
         // ledger-p4n7c (ADR 0112 Punkt 3): es schreibt nur BB, auch auf einer nicht verknüpften Buchung entsteht kein
         // Fehlschlag „nicht verknüpft“.
-        testCase "verknüpft und nicht verknüpft nur EntryMemoChangedInBb, kein Fehlschlag, MemoNotSent" <| fun () ->
+        testCase "verknüpft und nicht verknüpft nur EntryMemoChangedInBb, kein Fehlschlag" <| fun () ->
             let account = freshAccount ()
             let linked, _ = seedLinked account (Some "alt")
             let unlinked = seedUnlinked account
             for entryId in [ linked; unlinked ] do
                 let before = eventTypesOf entryId
                 let outcome = setMemo entryId "Notiz" |> unwrap
-                Expect.equal outcome.MemoWriteBack MemoNotSent "nicht gesendet"
                 Expect.equal outcome.MemoChange MemoChanged "geändert"
                 Expect.equal (eventTypesOf entryId) (before @ [ "EntryMemoChangedInBb" ]) "nur das Entscheidungs-Ereignis"
                 Expect.equal (entryOf entryId).Memo (Some "Notiz") "BB trägt das Memo"

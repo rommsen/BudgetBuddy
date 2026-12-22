@@ -512,7 +512,7 @@ async function mockLedger(page, { accounts = 3, bank = "abweichung" } = {}) {
   // ledger-hg5m5: nach einer Kategorie-Änderung fragt das Detail, ob eine Regel sie schon gibt; keine heißt Angebot.
   await page.route("**/api/RulesApi/ruleCategoryFor", (r) => json(r, null));
   await page.route("**/api/LedgerApi/setEntryCategory", (r) =>
-    json(r, { Ok: { Previous: { CategoryId: { YnabCategoryId: CATEGORY_IDS.lebensmittel }, CategoryName: "Lebensmittel" }, Change: "CategoryChanged", WriteBack: "CategorySent", PreviousTransferAccountId: null, LinkedCounterpartDate: null, OtherSideEntryId: null } })
+    json(r, { Ok: { Previous: { CategoryId: { YnabCategoryId: CATEGORY_IDS.lebensmittel }, CategoryName: "Lebensmittel" }, Change: "CategoryChanged", PreviousTransferAccountId: null, LinkedCounterpartDate: null, OtherSideEntryId: null } })
   );
 }
 
@@ -554,7 +554,7 @@ export const swipeReviewed = async (page, payee) => {
 /// Der Prüfvermerk antwortet „gesetzt und zu YNAB geschickt“, vorher war die Buchung ungeprüft.
 const mockReviewMark = (page) =>
   page.route("**/api/LedgerApi/setReviewMark", (r) =>
-    json(r, { Ok: { Previous: { IsApproved: false, ClearedState: "ReviewUncleared" }, Change: "ReviewMarkChanged", WriteBack: "ReviewMarkSent" } })
+    json(r, { Ok: { Previous: { IsApproved: false, ClearedState: "ReviewUncleared" }, Change: "ReviewMarkChanged" } })
   );
 
 /// Eine Wartebedingung mit Bugbezug meldet ihren Bug (Review-Lauf über infrastructure-s4w7k): `sweep` zeigt je Lauf
@@ -992,25 +992,25 @@ export async function mockReview(page, queue) {
     const entry = state.byId.get(id);
     const categoryId = category && category.YnabCategoryId;
     state.byId.set(id, { ...entry, CategoryId: categoryId, CategoryName: "Lebensmittel", CategoryGroupName: "Alltag" });
-    return answer(r, { Ok: { Previous: null, Change: "CategoryChanged", WriteBack: "CategorySent", PreviousTransferAccountId: null, LinkedCounterpartDate: null, OtherSideEntryId: null } });
+    return answer(r, { Ok: { Previous: null, Change: "CategoryChanged", PreviousTransferAccountId: null, LinkedCounterpartDate: null, OtherSideEntryId: null } });
   });
   await page.route("**/api/LedgerApi/setReviewMark", (r) => {
     const [id] = r.request().postDataJSON();
     state.calls.push({ endpoint: "setReviewMark", id });
     state.byId.set(id, { ...state.byId.get(id), NeedsReview: false });
-    return answer(r, { Ok: { Previous: { IsApproved: false, ClearedState: "ReviewUncleared" }, Change: "ReviewMarkChanged", WriteBack: "ReviewMarkSent" } });
+    return answer(r, { Ok: { Previous: { IsApproved: false, ClearedState: "ReviewUncleared" }, Change: "ReviewMarkChanged" } });
   });
   // „Rückgängig“ nach „Passt“ (ledger-pz5wv): der Vorzustand aus der Antwort kommt zurück.
   await page.route("**/api/LedgerApi/restoreReviewMark", (r) => {
     const [id, previous] = r.request().postDataJSON();
     state.calls.push({ endpoint: "restoreReviewMark", id, previous });
     state.byId.set(id, { ...state.byId.get(id), NeedsReview: true });
-    return answer(r, { Ok: { Previous: { IsApproved: true, ClearedState: "ReviewUncleared" }, Change: "ReviewMarkChanged", WriteBack: "ReviewMarkSent" } });
+    return answer(r, { Ok: { Previous: { IsApproved: true, ClearedState: "ReviewUncleared" }, Change: "ReviewMarkChanged" } });
   });
   await page.route("**/api/LedgerApi/setLenaFlag", (r) => {
     const [id, target] = r.request().postDataJSON();
     state.calls.push({ endpoint: "setLenaFlag", id, target });
-    return answer(r, { Ok: { Previous: { Color: null, Name: null }, Change: "FlagChanged", WriteBack: "FlagSent" } });
+    return answer(r, { Ok: { Previous: { Color: null, Name: null }, Change: "FlagChanged" } });
   });
   await page.route("**/api/LedgerApi/discardDuplicateEntry", (r) => {
     const [id] = r.request().postDataJSON();

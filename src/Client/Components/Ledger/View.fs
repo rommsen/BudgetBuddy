@@ -1308,8 +1308,8 @@ let private noteTone (tone: FeedbackTone) : Feedback.Tone =
     | FeedbackRunning -> Feedback.Tone.Running
     | FeedbackInfo -> Feedback.Tone.Info
 
-/// Die Bestätigung unter einem Feld des Details (ledger-p5y9s, R3 Platz 1): „✓ Geändert · Rückgängig“, gelb bei
-/// einer YNAB-Warnung, rot bei einem Fehler. „Rückgängig“ schickt dieselbe Nachricht wie früher der Toast.
+/// Die Bestätigung unter einem Feld des Details (ledger-p5y9s, R3 Platz 1): „✓ Geändert · Rückgängig“, rot
+/// bei einem Fehler. „Rückgängig“ schickt dieselbe Nachricht wie früher der Toast.
 let private noteFieldName (field: DetailNoteField) : string =
     match field with
     | AtCategory -> "category"
@@ -1655,7 +1655,7 @@ let private detailActionRow
           match lena.DisabledReason with
           | Some reason -> "detail-flag-lock-hint", reason
           | None -> () ]
-        // Unter dem Knopf nur bei vorherigem fremdem Flag „✓ Lena gefragt · Rückgängig“, gelb bei einem YNAB-Fehler,
+        // Unter dem Knopf nur bei vorherigem fremdem Flag „✓ Lena gefragt · Rückgängig“,
         // rot bei einem abgelehnten Befehl (wie die Sperrgründe).
         [ match detailNoteAt model entry.Id AtLena with
           | Some note when note.Text <> "" -> detailNoteLine dispatch false note

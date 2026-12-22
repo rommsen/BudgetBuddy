@@ -101,8 +101,8 @@ let private entriesOf (model: Model) =
 
 let private rowOf (n: int) (model: Model) = entriesOf model |> List.find (fun e -> e.Id = idOf n)
 
-let private changedOutcome (previous: CategoryChoice option) (writeBack: CategoryWriteBack) : CategoryChangeOutcome =
-    { Previous = previous; Change = CategoryChanged; WriteBack = writeBack; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
+let private changedOutcome (previous: CategoryChoice option) : CategoryChangeOutcome =
+    { Previous = previous; Change = CategoryChanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
 
 let private haushaltChoice : CategoryChoice = { CategoryId = catId 1; CategoryName = "Haushalt" }
 
@@ -252,7 +252,7 @@ let arithmeticTests =
             Expect.equal (split.Lines |> List.map (fun l -> l.AmountText)) [ "23,40"; "58,50" ] "positive Beträge"
             Expect.equal (split.Lines |> List.map (fun l -> l.Memo)) [ "Lampe"; "Werkzeug" ] "Memo"
             Expect.equal split.Before (WasSplit [ moebel; haushalt ]) "Stand davor"
-            Expect.isTrue (isBalanced split) "verteilt"
+            Expect.equal (remainder split) 0m "verteilt"
             Expect.isTrue (canSave split) "unverändert speicherbar"
     ]
 
@@ -618,7 +618,7 @@ let reducerTests =
         testCase "Aufgeteilt: Bestätigung mit Rückgängig unter den Split-Zeilen, Zeile bleibt, ungeprüft, Liste und Detail zeigen die Splits" <| fun () ->
             let model = { opened (entryOf 1) with CategoryRows = Map.ofList [ idOf 1, CategorySending ] }
             let lines = [ moebel; haushalt ]
-            let after, cmd, external = update (SplitsSaved (idOf 1, lines, Ok (changedOutcome (Some haushaltChoice) CategorySent))) model
+            let after, cmd, external = update (SplitsSaved (idOf 1, lines, Ok (changedOutcome (Some haushaltChoice)))) model
             let sent = ResizeArray<Msg>()
             for sub in cmd do
                 sub sent.Add
@@ -650,7 +650,7 @@ let reducerTests =
             let started, sent, _ = run (StartUndoSplit (idOf 1, restore)) model
             Expect.equal sent [ RunUndoSplit (idOf 1, restore) ] "genau ein Aufruf mit den alten Zeilen"
             Expect.equal (started.CategoryRows |> Map.tryFind (idOf 1)) (Some CategorySending) "sendet"
-            let after, _, external = update (SplitsRestored (idOf 1, restore, Ok (changedOutcome None CategorySent))) started
+            let after, _, external = update (SplitsRestored (idOf 1, restore, Ok (changedOutcome None))) started
             let row = rowOf 1 after
             Expect.isEmpty row.Splits "keine Splits mehr"
             Expect.equal row.CategoryId (Some (catGuid 1)) "Kategorie zurück"
@@ -658,20 +658,20 @@ let reducerTests =
             // ledger-p5y9s: im offenen Detail entfällt der Rücknahme-Toast, bei geschlossenem bleibt er.
             Expect.equal external NoOp "kein Rücknahme-Toast im Detail"
             Expect.isNone after.DetailNote "keine Bestätigung"
-            let _, _, closedExternal = update (SplitsRestored (idOf 1, restore, Ok (changedOutcome None CategorySent))) { started with DetailFor = None }
+            let _, _, closedExternal = update (SplitsRestored (idOf 1, restore, Ok (changedOutcome None))) { started with DetailFor = None }
             Expect.equal closedExternal (ShowToast ("Aufteilung zurückgenommen", ToastSuccess)) "Detail zu: ohne neuen Knopf"
 
         testCase "Rückgängig nach Ändern schickt die alten Zeilen" <| fun () ->
             let entry = splitEntry 1
             let model = { opened entry with CategoryRows = Map.ofList [ idOf 1, CategorySending ] }
             let changedLines = [ { moebel with Amount = eur -40.00m }; { haushalt with Amount = eur -41.90m } ]
-            let after, _, _ = update (SplitsSaved (idOf 1, changedLines, Ok (changedOutcome None CategorySent))) model
+            let after, _, _ = update (SplitsSaved (idOf 1, changedLines, Ok (changedOutcome None))) model
             Expect.equal (after.DetailNote |> Option.bind (fun n -> n.Undo)) (Some (UndoSplit (idOf 1, [ moebel; haushalt ]))) "die Zeilen vor dem Speichern"
 
         testCase "Aufheben: eine Zeile, „Aufteilung aufgehoben“ unter Kategorie, die Buchung trägt die Kategorie" <| fun () ->
             let model = { opened (splitEntry 1) with CategoryRows = Map.ofList [ idOf 1, CategorySending ] }
             let single = [ { Target = ToCategory (catId 1, "Haushalt"); Amount = eur -81.90m; Memo = None } ]
-            let after, _, external = update (SplitsSaved (idOf 1, single, Ok (changedOutcome None CategorySent))) model
+            let after, _, external = update (SplitsSaved (idOf 1, single, Ok (changedOutcome None))) model
             let row = rowOf 1 after
             Expect.isEmpty row.Splits "Split aufgehoben"
             Expect.equal row.CategoryId (Some (catGuid 1)) "Kategorie"
@@ -686,13 +686,13 @@ let reducerTests =
         testCase "Rückgängig fehlt, wenn der Rückweg gesperrt wäre (import_id ohne BB:)" <| fun () ->
             let foreign = { entryOf 1 with SplitLocks = locks None (Some "Eine Split-Buchung mit einer import_id aus YNAB lässt sich nur aufteilen, nicht ändern oder aufheben") }
             let model = { opened foreign with CategoryRows = Map.ofList [ idOf 1, CategorySending ] }
-            let after, _, _ = update (SplitsSaved (idOf 1, [ moebel; haushalt ], Ok (changedOutcome (Some haushaltChoice) CategorySent))) model
+            let after, _, _ = update (SplitsSaved (idOf 1, [ moebel; haushalt ], Ok (changedOutcome (Some haushaltChoice)))) model
             Expect.equal (after.DetailNote |> Option.map (fun n -> n.Text, n.Undo)) (Some ("Aufgeteilt in 2 Zeilen", None)) "nur der Text"
 
         testCase "Filter-Nichttreffer: die Zeile bleibt ausgegraut an ihrem Platz, Trefferzahl und Summe gehen mit" <| fun () ->
             let filters = { noFilters with CategoryIds = Set.singleton (catGuid 1) }
             let model0 = { opened (entryOf 1) with Filters = filters; CategoryRows = Map.ofList [ idOf 1, CategorySending ] }
-            let after, _, _ = update (SplitsSaved (idOf 1, [ moebel; haushalt ], Ok (changedOutcome (Some haushaltChoice) CategorySent))) model0
+            let after, _, _ = update (SplitsSaved (idOf 1, [ moebel; haushalt ], Ok (changedOutcome (Some haushaltChoice)))) model0
             Expect.contains after.FilteredOut (idOf 1) "ausgegraut"
             Expect.equal (entriesOf after |> List.map (fun e -> e.Id)) [ idOf 1; idOf 2 ] "Platz"
             Expect.equal after.TotalCount (model0.TotalCount - 1) "Trefferzahl"
@@ -702,17 +702,17 @@ let reducerTests =
             let sortByCategory = { Field = SortByCategory; Direction = SortAsc }
             let model0 = { opened (entryOf 1) with Sort = sortByCategory; CategoryRows = Map.ofList [ idOf 1, CategorySending ] }
             let stale, sent, _ =
-                run (SplitsSaved (idOf 1, [ moebel; haushalt ], Ok (changedOutcome None CategorySent))) model0
+                run (SplitsSaved (idOf 1, [ moebel; haushalt ], Ok (changedOutcome None))) model0
             Expect.isTrue stale.OrderStale "Reihenfolge veraltet"
             Expect.contains sent RunRefreshTotals "Zähler neu holen"
             let normal, _, _ =
-                run (SplitsSaved (idOf 1, [ moebel; haushalt ], Ok (changedOutcome None CategorySent)))
+                run (SplitsSaved (idOf 1, [ moebel; haushalt ], Ok (changedOutcome None)))
                     { model0 with Sort = LedgerSort.defaultSort }
             Expect.isFalse normal.OrderStale "andere Sortierung bleibt stehen"
 
         testCase "Ziel gleich Ist: keine Änderung, Editor zu, kein Toast" <| fun () ->
             let model = { opened (splitEntry 1) with CategoryRows = Map.ofList [ idOf 1, CategorySending ] }
-            let unchanged : CategoryChangeOutcome = { Previous = None; Change = CategoryUnchanged; WriteBack = CategoryNotSent; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
+            let unchanged : CategoryChangeOutcome = { Previous = None; Change = CategoryUnchanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
             let after, _, external = update (SplitsSaved (idOf 1, [ moebel; haushalt ], Ok unchanged)) model
             Expect.isNone after.SplitEditor "zu"
             Expect.equal (rowOf 1 after).Splits [ moebel; haushalt ] "unverändert"
@@ -720,7 +720,7 @@ let reducerTests =
 
         testCase "Rückgängig gescheitert: rot am Platz der Bestätigung (ledger-p5y9s)" <| fun () ->
             let model = { opened (entryOf 1) with CategoryRows = Map.ofList [ idOf 1, CategorySending ] }
-            let saved, _, _ = update (SplitsSaved (idOf 1, [ moebel; haushalt ], Ok (changedOutcome (Some haushaltChoice) CategorySent))) model
+            let saved, _, _ = update (SplitsSaved (idOf 1, [ moebel; haushalt ], Ok (changedOutcome (Some haushaltChoice)))) model
             let restore = saved.DetailNote.Value.Undo |> Option.bind detailNoteUndoMsg |> Option.get
             let started, _, _ = update restore saved
             let failed, _, external = update (SplitsRestored (idOf 1, [], Error "YNAB weg")) started
@@ -907,7 +907,7 @@ let cashbackTests =
             let typed = setAmountText 1 "50,00" state
             let balanced = fillRest 0 typed
             Expect.equal balanced.Lines.[0].AmountText "31,90" "Rest an der Kategorie-Zeile"
-            Expect.isTrue (isBalanced balanced) "ausgeglichen"
+            Expect.equal (remainder balanced) 0m "ausgeglichen"
             Expect.isTrue (canSave balanced) "speicherbar über den bestehenden Schreibweg"
             match requestLines balanced with
             | Some [ cat; transfer ] ->
@@ -1022,7 +1022,7 @@ let private saveWays : SaveWay list =
             model <- m
         model
     let lines = [ moebel; haushalt ]
-    let ok = Ok (changedOutcome (Some haushaltChoice) CategorySent)
+    let ok = Ok (changedOutcome (Some haushaltChoice))
     [ { Name = "Aufteilen"
         Base = ready
         Ok = SplitsSaved (idOf 1, lines, ok)

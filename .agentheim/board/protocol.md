@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 17:17 -- Task verified and completed: ledger-t7ghn - "Kassenbuch: Reste von YNAB und Code, den nur Tests rufen, streichen"
+
+**Type:** Work / Task completion
+**Task:** ledger-t7ghn - "Kassenbuch: Reste von YNAB und Code, den nur Tests rufen, streichen"
+**Summary:** Die Kassenbuch-Befehle antworten ohne Sendeergebnis nach YNAB, der Client hat keine Zweige mehr für gescheitertes Senden, und zehn Funktionen, die nur Tests riefen, sind gelöscht. Sichtbares Verhalten und gespeicherte YNAB-Ereignisse sind unverändert.
+**Duration:** 45m
+**Verification:** PASS (iteration 1)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 70
+**Tests added:** 1
+**ADRs written:** none
+
+---
+
 ## 2026-12-22 17:12 -- Modeling / Captured: ledger-qg85z - "Depotbewertung: Kopf kündigt einen falschen Betrag an, zwei gelöschte Bewertungen zählen doppelt"
 
 **Type:** Modeling / Capture

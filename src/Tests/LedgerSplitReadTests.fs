@@ -70,9 +70,7 @@ let private entryOf (entryId: EntryId) : Entry = loadEntry entryId |> Async.RunS
 
 let private viewOf (entryId: EntryId) : LedgerEntryView =
     let (EntryId id) = entryId
-    Ledger.QueryHandlers.getLedgerEntriesForAccount ledgerGuidPafkp
-    |> Async.RunSynchronously
-    |> List.find (fun v -> v.Id = id)
+    Ledger.QueryHandlers.getLedgerEntry id |> Async.RunSynchronously |> Option.get
 
 let private locksOf (entryId: EntryId) : SplitLocks option = (viewOf entryId).SplitLocks
 

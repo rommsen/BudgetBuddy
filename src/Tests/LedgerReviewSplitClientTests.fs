@@ -291,10 +291,10 @@ let escapeTests =
     ]
 
 let private changedOk : Result<CategoryChangeOutcome, string> =
-    Ok { Previous = None; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
+    Ok { Previous = None; Change = CategoryChanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
 
 let private unchangedOk : Result<CategoryChangeOutcome, string> =
-    Ok { Previous = None; Change = CategoryUnchanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
+    Ok { Previous = None; Change = CategoryUnchanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
 
 /// Die Zeile unter „Passt, weiter“, wie die Karte sie zeigt.
 let private lastLine (model: Model) : ReviewLastLine option =
@@ -437,11 +437,11 @@ type private Pending = { Ok: Msg; Error: Msg }
 let private pendingOf (msg: Msg) : Pending option =
     match msg with
     | RunSaveSplits (id, lines) ->
-        Some { Ok = SplitsSaved (id, lines, Ok { Previous = None; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None })
+        Some { Ok = SplitsSaved (id, lines, Ok { Previous = None; Change = CategoryChanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None })
                Error = SplitsSaved (id, lines, Error "weg") }
     | RunReviewConfirm id ->
         let outcome : ReviewMarkOutcome =
-            { Previous = { IsApproved = false; ClearedState = ReviewUncleared }; Change = ReviewMarkChanged; WriteBack = ReviewMarkSent }
+            { Previous = { IsApproved = false; ClearedState = ReviewUncleared }; Change = ReviewMarkChanged }
         Some { Ok = ReviewConfirmed (id, Ok outcome); Error = ReviewConfirmed (id, Error "weg") }
     | _ -> None
 

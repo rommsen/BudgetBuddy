@@ -163,7 +163,7 @@ let private walk (group: LockGroup) (depth: int) : Set<string> * Set<string> =
     fired, answered'
 
 let private changedCategory : CategoryChangeOutcome =
-    { Previous = Some food; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
+    { Previous = Some food; Change = CategoryChanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
 
 let private splitLines : TransactionSplit list =
     [ { Target = ToCategory (YnabCategoryId foodId, "Lebensmittel"); Amount = eur -30.00m; Memo = None }
@@ -225,7 +225,7 @@ let private categoryReviewGroup : LockGroup =
       CallOf = categoryGroup.CallOf }
 
 let private reviewMarkOutcome : ReviewMarkOutcome =
-    { Previous = { IsApproved = false; ClearedState = ReviewUncleared }; Change = ReviewMarkChanged; WriteBack = ReviewMarkSent }
+    { Previous = { IsApproved = false; ClearedState = ReviewUncleared }; Change = ReviewMarkChanged }
 
 let private reviewMarkGroup : LockGroup =
     { Name = "Prüfvermerk"
@@ -249,7 +249,7 @@ let private reviewMarkGroup : LockGroup =
         | _ -> None }
 
 let private noFlag : FlagState = { Color = None; Name = None }
-let private flagOutcome : FlagOutcome = { Previous = noFlag; Change = FlagChanged; WriteBack = FlagSent }
+let private flagOutcome : FlagOutcome = { Previous = noFlag; Change = FlagChanged }
 
 let private lenaGroup : LockGroup =
     { Name = "Lena"
@@ -269,7 +269,7 @@ let private lenaGroup : LockGroup =
         | _ -> None }
 
 let private memoOutcome : MemoOutcome =
-    { PreviousMemo = None; CurrentMemo = Some "Wocheneinkauf"; MemoChange = MemoChanged; MemoWriteBack = MemoSent }
+    { PreviousMemo = None; CurrentMemo = Some "Wocheneinkauf"; MemoChange = MemoChanged }
 
 let private memoGroup : LockGroup =
     let ledger = ledgerWith [ entryOf 1; entryOf 2 ]
@@ -286,7 +286,7 @@ let private memoGroup : LockGroup =
         | _ -> None }
 
 let private amountOutcome : AmountOutcome =
-    { PreviousAmount = eur -42.80m; CurrentAmount = eur -45m; AmountChange = AmountChanged; AmountWriteBack = AmountSent; CounterpartEntryId = None }
+    { PreviousAmount = eur -42.80m; CurrentAmount = eur -45m; AmountChange = AmountChanged; CounterpartEntryId = None }
 
 let private amountGroup : LockGroup =
     let ledger = ledgerWith [ entryOf 1; entryOf 2 ]

@@ -277,7 +277,6 @@ let refreshTests =
             let outcome : ReviewMarkOutcome = {
                 Previous = { IsApproved = false; ClearedState = ReviewUncleared }
                 Change = ReviewMarkChanged
-                WriteBack = ReviewMarkSent
             }
             let marked, _, _ = update (ReviewMarkSet (a.Id, Reviewed, Ok outcome)) marking
             Expect.equal marked.NeedsReviewCount 0 "der Zähler folgt dem Prüfvermerk"
@@ -305,7 +304,6 @@ let refreshTests =
             let outcome : ReviewMarkOutcome = {
                 Previous = { IsApproved = false; ClearedState = ReviewUncleared }
                 Change = ReviewMarkChanged
-                WriteBack = ReviewMarkSent
             }
             let marked, _, _ = update (ReviewMarkSet (a.Id, Reviewed, Ok outcome)) after
             Expect.equal marked.NeedsReviewCount 6 "der Zähler aus der Antwort, um A vermindert"
@@ -581,7 +579,7 @@ let accountsTests =
 let private createdEntry : LedgerEntryView = entryWith 2000 -7m
 
 let private createdBooking : LedgerBookingCreated =
-    { EntryId = createdEntry.Id; AccountName = "Giro"; PushFailure = None }
+    { EntryId = createdEntry.Id; AccountName = "Giro" }
 
 /// Die Antworten auf Romans eigene Aktionen, die die Liste nachladen. `Ok` je Aktion; die gelöschte bzw.
 /// wiederhergestellte Buchung ist Buchung 120 auf der zweiten Seite.
@@ -614,7 +612,7 @@ let private batchModel () : Model =
         BatchRunning = Some ReviewMarkBatchRun }
 
 let private batchChange (id: Guid) : ReviewMarkBatchChange =
-    { EntryId = id; Previous = { IsApproved = false; ClearedState = ReviewUncleared }; WriteBack = ReviewMarkSent }
+    { EntryId = id; Previous = { IsApproved = false; ClearedState = ReviewUncleared } }
 
 let private batchOutcome (unloaded: bool) : ReviewMarkBatchOutcome =
     let ids = idOf 1 :: (if unloaded then [ for n in 500..510 -> (entry n).Id ] else [])
@@ -814,7 +812,6 @@ let private applyStep (world: World) (step: Step) : World =
         let outcome : ReviewMarkOutcome = {
             Previous = { IsApproved = false; ClearedState = ReviewUncleared }
             Change = ReviewMarkChanged
-            WriteBack = ReviewMarkSent
         }
         let server = marking.Server |> List.map (fun e -> if e.Id = idOf 1 then { e with NeedsReview = false } else e)
         send (ReviewMarkSet (idOf 1, Reviewed, Ok outcome)) { marking with Server = server }

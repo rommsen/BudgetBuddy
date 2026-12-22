@@ -75,11 +75,10 @@ let private typed (rows: LedgerEntryView list) (draft: string) : Model =
     let model, _, _ = run (AmountDraftChanged draft) opened
     model
 
-let private outcome (previous: decimal) (current: decimal) (writeBack: AmountWriteBack) : AmountOutcome =
+let private outcome (previous: decimal) (current: decimal) : AmountOutcome =
     { PreviousAmount = eur previous
       CurrentAmount = eur current
       AmountChange = AmountChanged
-      AmountWriteBack = writeBack
       CounterpartEntryId = None }
 
 // ============================================
@@ -300,7 +299,7 @@ let amountReducerTests =
                 [ { Target = ToCategory (catId 1, "Lebensmittel"); Amount = eur -30.00m; Memo = None }
                   { Target = ToCategory (catId 2, "Drogerie"); Amount = eur -20.00m; Memo = None } ]
             let changed : CategoryChangeOutcome =
-                { Previous = None; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
+                { Previous = None; Change = CategoryChanged; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
             let model, msgs, external = run (SplitsWithAmountSaved (idOf 1, lines, eur -50m, Ok changed)) opened
             Expect.equal (rowOf 1 model).Amount (eur -50m) "neuer Betrag"
             Expect.equal (rowOf 1 model).Splits lines "neue Zeilen"
@@ -312,9 +311,6 @@ let amountReducerTests =
                 (model.DetailNote |> Option.map (fun n -> n.Field, n.Tone, n.Text, n.Undo))
                 (Some (AtAmount, FeedbackOk, "Geändert", None))
                 "am Betrag, ohne Rückgängig"
-            let warned, _, _ =
-                run (SplitsWithAmountSaved (idOf 1, lines, eur -50m, Ok { changed with WriteBack = CategorySendFailed "HTTP 500" })) opened
-            Expect.equal (warned.DetailNote |> Option.map (fun n -> n.Tone, n.Text)) (Some (FeedbackWarning, "Geändert, nicht in YNAB: HTTP 500")) "gelb"
             let _, _, closedExternal = run (SplitsWithAmountSaved (idOf 1, lines, eur -50m, Ok changed)) { opened with DetailFor = None }
             match closedExternal with
             | PostFeedback note -> Expect.equal (note.Action, note.Act) ("Betrag geändert", None) "Detail zu: Leiste ohne Rückgängig"
@@ -322,7 +318,7 @@ let amountReducerTests =
 
         testCase "AmountSet Ok: Betrag in Zeile und Detail, Sheet zu, „✓ Geändert“ mit Rückgängig am Betrag, Historie und Kontostände neu" <| fun () ->
             let before, _, _ = run (StartSaveAmount (idOf 1)) (typed [ entryOf 1 ] "45")
-            let model, msgs, external = run (AmountSet (idOf 1, Ok (outcome -42.80m -45m AmountSent))) before
+            let model, msgs, external = run (AmountSet (idOf 1, Ok (outcome -42.80m -45m))) before
             Expect.equal (rowOf 1 model).Amount (eur -45m) "Zeile"
             Expect.equal (model.DetailFor |> Option.map (fun d -> d.Amount)) (Some (eur -45m)) "Detail zieht mit"
             Expect.isNone model.AmountEdit "Sheet zu"
@@ -356,7 +352,7 @@ let amountReducerTests =
             let a = { entryOf 1 with IsTransfer = true }
             let b = { entryOf 2 with IsTransfer = true; Amount = eur 42.80m }
             let answer (msg: string) (counterpart: Guid option) (previous: decimal) (current: decimal) =
-                let result = Ok { outcome previous current AmountSent with CounterpartEntryId = counterpart }
+                let result = Ok { outcome previous current with CounterpartEntryId = counterpart }
                 if msg = "AmountSet" then AmountSet (idOf 1, result) else AmountRestored (idOf 1, result)
             for msg, counterpart, previous, current, expectedB in
                 [ "AmountSet", Some (idOf 2), -42.80m, -45m, eur 45m
@@ -371,7 +367,7 @@ let amountReducerTests =
         // ledger-t4rk8: die Seite ist nach Konto gefiltert, nur die Gegenbuchung B ist geladen, A nicht. B zieht trotzdem mit.
         testCase "nur die Gegenbuchung geladen: sie zeigt nach dem Speichern den Betrag mit umgekehrtem Vorzeichen" <| fun () ->
             let b = { entryOf 2 with IsTransfer = true; Amount = eur 42.80m }
-            let result = Ok { outcome -42.80m -45m AmountSent with CounterpartEntryId = Some (idOf 2) }
+            let result = Ok { outcome -42.80m -45m with CounterpartEntryId = Some (idOf 2) }
             let model, _, _ = run (AmountSet (idOf 1, result)) (modelWith [ b ])
             Expect.equal (rowOf 2 model).Amount (eur 45m) "B zieht mit"
 
@@ -379,10 +375,10 @@ let amountReducerTests =
             let started, msgs, _ = run (StartUndoAmount (idOf 1, -42.80m)) (modelWith [ { entryOf 1 with Amount = eur -45m } ])
             Expect.equal msgs [ RunUndoAmount (idOf 1, -42.80m) ] "Aufruf mit altem Betrag"
             Expect.equal (started.AmountRows |> Map.tryFind (idOf 1)) (Some AmountSending) "läuft"
-            let restored, _, external = run (AmountRestored (idOf 1, Ok (outcome -45m -42.80m AmountSent))) started
+            let restored, _, external = run (AmountRestored (idOf 1, Ok (outcome -45m -42.80m))) started
             Expect.equal (rowOf 1 restored).Amount (eur -42.80m) "alter Betrag"
             Expect.equal external NoOp "kein Toast"
-            let _, _, closedExternal = run (AmountRestored (idOf 1, Ok (outcome -45m -42.80m AmountSent))) { started with DetailFor = None }
+            let _, _, closedExternal = run (AmountRestored (idOf 1, Ok (outcome -45m -42.80m))) { started with DetailFor = None }
             Expect.equal closedExternal (ShowToast (amountRestoredToastText, ToastSuccess)) "Detail zu: Toast ohne Aktion"
 
         // Bug: bei offenem Split-Editor setzte der Betrags-Knopf `AmountEdit`, ohne dass ein Dialog erschien;
@@ -427,7 +423,7 @@ let amountReducerTests =
         testCase "Sheet und Panel gleich; Schließen übergibt „Betrag geändert“ mit Rückgängig an die Leiste" <| fun () ->
             let save form =
                 let before, _, _ = run (StartSaveAmount (idOf 1)) { typed [ entryOf 1 ] "45" with DetailForm = form }
-                let m, _, _ = run (AmountSet (idOf 1, Ok (outcome -42.80m -45m AmountSent))) before
+                let m, _, _ = run (AmountSet (idOf 1, Ok (outcome -42.80m -45m))) before
                 m
             Expect.equal (save DetailSheet).DetailNote (save DetailPanel).DetailNote "gleich"
             let closed, _, external = run CloseDetail (save DetailSheet)
@@ -443,7 +439,7 @@ let amountReducerTests =
 
         testCase "Speichern eines neuen Betrags nimmt die stehende Bestätigung weg" <| fun () ->
             let before, _, _ = run (StartSaveAmount (idOf 1)) (typed [ entryOf 1 ] "45")
-            let saved, _, _ = run (AmountSet (idOf 1, Ok (outcome -42.80m -45m AmountSent))) before
+            let saved, _, _ = run (AmountSet (idOf 1, Ok (outcome -42.80m -45m))) before
             let reopened, _, _ = run (OpenAmountEdit (idOf 1)) saved
             let retyped, _, _ = run (AmountDraftChanged "46") reopened
             let saving, _, _ = run (StartSaveAmount (idOf 1)) retyped
