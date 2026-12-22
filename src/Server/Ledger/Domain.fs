@@ -417,6 +417,17 @@ let uncategorizedShare (entry: Entry) : Money option =
         else
             Some { entry.Amount with Amount = lines |> List.sumBy (fun s -> s.Amount.Amount) }
 
+/// Konto, Kalendertag und Betrag einer nicht gelöschten Buchung, dazu, ob sie heute eine Seite eines Übertrags ist. Eine
+/// Bewertungsbuchung ist nie eine. Ohne `DatedAmount.` sind die Felder nicht
+/// ansprechbar, `Amount` und `AccountId` tragen viele Typen.
+[<RequireQualifiedAccess>]
+type DatedAmount = {
+    AccountId: LedgerAccountId
+    Day: DateTime
+    Amount: Money
+    IsTransfer: bool
+}
+
 // ============================================
 // Übertrag über die Budget-Grenze (budgeting-wbvzn, ADR 0117 Punkt 8)
 // ============================================

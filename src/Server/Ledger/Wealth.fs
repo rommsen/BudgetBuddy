@@ -4,6 +4,11 @@
 /// Papiere aus dem jüngsten Depotbestand bis zum Stichtag, auch der Papiere mit der Marke „neu“. Vor seinem ersten
 /// Depotbestand zählt auch ein Wertpapierkonto seine Buchungen, damit kein Geld verschwindet, das schon im Konto liegt.
 ///
+/// Nach dem Tag des Bestands zählen die Überträge des Kontos bis zum Stichtag dazu (Entscheidung Roman 2026-12-22): Geld,
+/// das schon vom Giro weg ist, steht sonst bis zum nächsten Abruf nirgends. Bewertungen und andere Buchungen zählen nicht.
+/// Bekannte Grenze: Enthält der Bestand das Papier schon vor dem Buchungsdatum des Übertrags, zählt der Betrag bis zum
+/// nächsten Abruf doppelt.
+///
 /// Rein, ohne I/O: Buchungen, Depotbestände und „heute“ kommen als Parameter, `QueryHandlers.getWealthWith` lädt.
 module Ledger.Wealth
 
@@ -43,11 +48,10 @@ type DepotHistory = {
     Holdings: HoldingsOfDay list
 }
 
-/// Was die Rechnung braucht: die Konten in der Folge der Anzeige, Konto, Tag und Betrag jeder nicht gelöschten Buchung
-/// und die Depots.
+/// Was die Rechnung braucht: die Konten in der Folge der Anzeige, jede nicht gelöschte Buchung und die Depots.
 type WealthInput = {
     Accounts: LedgerAccount list
-    Bookings: (LedgerAccountId * DateTime * Money) list
+    Bookings: DatedAmount list
     Depots: DepotHistory list
 }
 
@@ -75,12 +79,16 @@ let private valuedHoldings (depots: DepotHistory list) (account: LedgerAccountId
             |> Option.filter (fun value -> value.Currency = "EUR")
             |> Option.map (fun value -> { Day = h.Day; Value = value; PricedAt = pricedAt h positions })))
 
-/// Der Stand eines Kontos an einem Stichtag. `bookings` sind seine Buchungen, `valued` seine Werte aus Depotbeständen.
-let private standAt (isSecurities: bool) (bookings: (DateTime * Money) list) (valued: ValuedHoldings list) (day: DateTime) : WealthStand =
+/// Der Stand eines Kontos an einem Stichtag: der jüngste Wert aus einem Depotbestand und die Überträge nach dessen Tag,
+/// ohne Bestand die Buchungen. `bookings` sind seine Buchungen, `valued` seine Werte aus Depotbeständen.
+let private standAt (isSecurities: bool) (bookings: DatedAmount list) (valued: ValuedHoldings list) (day: DateTime) : WealthStand =
+    let untilDay = bookings |> List.filter (fun b -> b.Day.Date <= day.Date)
     match valued |> List.filter (fun v -> v.Day <= DateOnly.FromDateTime day) |> List.tryLast with
-    | Some latest -> StandOf (latest.Value, Some latest.PricedAt)
+    | Some latest ->
+        let transfers = untilDay |> List.filter (fun b -> b.IsTransfer && DateOnly.FromDateTime b.Day > latest.Day) |> List.map (fun b -> b.Amount)
+        StandOf (sumMoney "EUR" (latest.Value :: transfers), Some latest.PricedAt)
     | None ->
-        let booked = bookings |> List.filter (fun (bookedOn, _) -> bookedOn.Date <= day.Date) |> List.map snd |> sumMoney "EUR"
+        let booked = untilDay |> List.map (fun b -> b.Amount) |> sumMoney "EUR"
         if isSecurities && booked.Amount = 0m then NoHoldingsYet else StandOf (booked, None)
 
 let private amountOf (stand: WealthStand) : Money option =
@@ -95,10 +103,7 @@ let private monthKeyOf (day: DateTime) : string = Shared.Budgeting.monthOfNumber
 /// Stichtagen, an denen ihr Stand nicht 0 ist.
 let wealthView (today: DateTime) (first: DateTime) (last: DateTime) (input: WealthInput) : WealthView =
     let bookingsOf =
-        input.Bookings
-        |> List.groupBy (fun (account, _, _) -> account)
-        |> List.map (fun (account, rows) -> account, rows |> List.map (fun (_, day, amount) -> day, amount))
-        |> Map.ofList
+        input.Bookings |> List.groupBy (fun b -> b.AccountId) |> Map.ofList
     let known = input.Accounts |> List.map (fun a -> a.Id) |> Set.ofList
     let outside = outsideBudgetAccountIds input.Accounts
     let withoutRow = bookingsOf |> Map.toList |> List.map fst |> List.filter (fun id -> not (known.Contains id))
@@ -144,5 +149,5 @@ let wealthView (today: DateTime) (first: DateTime) (last: DateTime) (input: Weal
         |> List.sort
         |> List.tryHead
       FirstBookingMonth =
-        input.Bookings |> List.map (fun (_, day, _) -> day) |> List.sort |> List.tryHead |> Option.map monthKeyOf
+        input.Bookings |> List.map (fun b -> b.Day) |> List.sort |> List.tryHead |> Option.map monthKeyOf
       HasAccounts = not accounts.IsEmpty }
