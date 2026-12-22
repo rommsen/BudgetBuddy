@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 09:59 -- Review-Lauf: ledger-hhgab
+
+**Type:** Review / Review-Lauf
+**Bereich:** ledger-hhgab (b63a370e)
+**Agents:** review-backend, review-frontend, review-design, review-tests
+**Funde:** behoben 22 (in fünf Themen), verworfen 2, Rückfrage 0, Ticket 0, Kann-Sammlung 3 Zeilen (mit Hinweisen von Worker und Fix-Agent)
+**Commits:** 85e6ed05 (Kategorie zum Payee nach Kontowechsel, Bug mit Regressionstest), 8dc9d038 (Kontenliste einmal statt je Zeile), b4ff2fd7 (Textfeld ruhiger, Kategorie setzen gesperrt mit Grund, Tastenleiste, Styleguide), 1730ba7c (Budget-Achse statt Bool), f54a48bf (Testlücken)
+**Verworfen:** Aufteilung nur aus Zeilen ohne Kategorie auf dem Server ablehnen (es entsteht keine Kategorie); Prüfung in ChooseCaptureTarget und OpenCapturePicker (kein Bedienweg dorthin, der Server lehnt ab)
+**Verifikation:** VERIFY: PASS (dotnet 6774, node 542), Sweeps 63/63, auf f54a48bf, per Fast-Forward auf main
+
+---
+
 ## 2026-12-22 09:27 -- Task verified and completed: ledger-hhgab - "Konto außerhalb des Budgets: keine Kategorien im Picker, und eine Buchung ohne Kategorie erscheint nicht gelb als offener Fall"
 
 **Type:** Work / Task completion
