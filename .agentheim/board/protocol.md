@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 16:27 -- Modeling / Promoted: ledger-t7ghn - "Kassenbuch: Reste von YNAB und Code, den nur Tests rufen, streichen"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-22 16:27 -- Modeling / Refined: ledger-t0na2 - Konten in Übersicht und Kontowahl am Handy: Summe passt nicht zur Liste, Hinweise fehlen
 
 **Type:** Modeling / Refine
