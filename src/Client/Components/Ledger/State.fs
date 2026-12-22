@@ -1696,9 +1696,10 @@ let private withoutCaptureErrors (capture: Capture.CaptureState) : Capture.Captu
     { capture with AmountError = None; AccountError = None; ServerErrors = [] }
 
 /// Startet "Buchung anlegen" aus dem Formular, oder zeigt die Fehler, die der Client schon kennt, am Feld
-/// (Styleguide §5, ledger-vf6z5). Ein Betragsfehler holt den Fokus ins Feld und rollt die Meldung ins Bild.
+/// (Styleguide §5, ledger-vf6z5). Ein Betragsfehler, sonst ein fehlendes Datum, holt den Fokus ins Feld und rollt die
+/// Meldung ins Bild.
 let private submitCapture (capture: Capture.CaptureState) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
-    match Capture.captureRequest capture.Form with
+    match Capture.captureRequest capture with
     | Ok request ->
         { model with Capture = Some { withoutCaptureErrors capture with Saving = true } },
         Cmd.ofMsg (RunSubmitCapture request),
@@ -1707,7 +1708,9 @@ let private submitCapture (capture: Capture.CaptureState) (model: Model) : Model
         { model with
             Capture =
                 Some { capture with AmountError = errors.AmountMessage; AccountError = errors.AccountMessage; ServerErrors = [] } },
-        (if errors.AmountMessage.IsSome then Cmd.ofMsg RevealCaptureAmountError else Cmd.none),
+        (if errors.AmountMessage.IsSome then Cmd.ofMsg RevealCaptureAmountError
+         elif errors.DateInvalid then Cmd.ofMsg RevealCaptureDateError
+         else Cmd.none),
         NoOp
 
 /// Die Meldung nach „Buchung löschen“, wenn die Buchung nicht in der geladenen Liste steht (über die Route geöffnet,
@@ -1894,7 +1897,12 @@ let private openCapture (filterAccount: Guid option) (model: Model) : Model * Cm
             CategoryPickerFor = None
             CategorySuggestions = []
             CategoryCard = None },
-        Cmd.batch [ Cmd.ofMsg RunLoadCaptureDefaults; loadTargets; Cmd.ofMsg EnsureCategoriesFresh ],
+        Cmd.batch [
+            Cmd.ofEffect (fun dispatch -> dispatch (CaptureIdDrawn (Guid.NewGuid())))
+            Cmd.ofMsg RunLoadCaptureDefaults
+            loadTargets
+            Cmd.ofMsg EnsureCategoriesFresh
+        ],
         NoOp
 
 /// Darf der Betrags-Knopf im Kopf das Sheet "Betrag" öffnen? Nicht bei gesperrtem Betrag, nicht
@@ -4163,6 +4171,12 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | FocusCaptureAmount ->
         model, Cmd.ofEffect (fun _ -> Client.DesignSystem.Viewport.focusField Capture.amountFieldSelector), NoOp
 
+    | CaptureIdDrawn entryId ->
+        match model.Capture with
+        | Some capture when capture.EntryId.IsNone ->
+            { model with Capture = Some { capture with EntryId = Some entryId } }, Cmd.none, NoOp
+        | _ -> model, Cmd.none, NoOp
+
     | RunLoadCaptureDefaults ->
         model,
         Cmd.OfAsync.either
@@ -4200,7 +4214,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             NoOp
         | None -> model, Cmd.none, NoOp
     | SetCapturePayee text -> updateCaptureForm (fun f -> { f with Payee = text }) model, Cmd.none, NoOp
-    | SetCaptureDate date -> updateCaptureForm (fun f -> { f with Date = date.Date }) model, Cmd.none, NoOp
+    | SetCaptureDate entry -> updateCaptureForm (fun f -> { f with Date = entry }) model, Cmd.none, NoOp
     | SetCaptureMemo text -> updateCaptureForm (fun f -> { f with Memo = text }) model, Cmd.none, NoOp
 
     | CommitCapturePayee ->
@@ -4284,7 +4298,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | SubmitCapture ->
         match model.Capture with
         | Some capture when not capture.Saving ->
-            match Capture.captureRequest capture.Form with
+            match Capture.captureRequest capture with
             // Lädt die Kategorie zum Payee noch (Tipp direkt nach dem Payee-Feld), wartet der Aufruf
             // auf die Antwort; der Knopf ist so lange belegt.
             | Ok _ when Capture.awaitsPayeeCategory capture ->
@@ -4298,6 +4312,14 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         model,
         Cmd.ofEffect (fun _ ->
             Client.DesignSystem.Viewport.focusAndReveal Capture.amountFieldSelector Capture.amountErrorId),
+        NoOp
+
+    | RevealCaptureDateError ->
+        model,
+        Cmd.ofEffect (fun _ ->
+            Client.DesignSystem.Viewport.focusAndReveal
+                $"#{Capture.dateFieldId}"
+                (Client.DesignSystem.DateField.hintId Capture.dateFieldId)),
         NoOp
 
     | RunSubmitCapture request ->
@@ -4328,13 +4350,16 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         PostFeedback (createdFeedback created payee amount inShownAccount)
 
     | CaptureSubmitted (Error message) ->
+        // Ging nur die Antwort verloren, steht die Buchung trotzdem im Kassenbuch: Liste und Kontostände zeigen sie dann
+        // (ledger-h5d5q).
+        let reload = Cmd.batch [ Cmd.ofMsg RefreshEntries; Cmd.ofMsg LoadBalances ]
         match model.Capture with
         | Some capture ->
             { model with Capture = Some { capture with Saving = false; ServerErrors = [ message ] } },
-            Cmd.none,
+            reload,
             // Der Fehler steht im Formular; ist es nicht zu sehen, meldet ihn auch die Leiste (ledger-p2pgd).
             (if captureVisible model then NoOp else PostFeedback (failedFeedback "Nicht angelegt" message))
-        | None -> model, Cmd.none, PostFeedback (failedFeedback "Nicht angelegt" message)
+        | None -> model, reload, PostFeedback (failedFeedback "Nicht angelegt" message)
 
     | StartDiscardCaptured entryId ->
         // Ein zweiter Tipp auf "Rückgängig" schickt nichts, solange die Rücknahme läuft.

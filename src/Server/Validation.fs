@@ -769,6 +769,7 @@ let validateAmountChange (request: AmountChangeRequest) : Result<decimal, string
 // Buchung im Kassenbuch erfassen (ledger-at63w)
 // ============================================
 
+let bookingIdEmptyText = "Die Id der Buchung ist leer."
 let bookingAccountMissingText = "Bitte ein Konto wählen."
 let bookingTargetMissingText = "Das Ziel der Buchung fehlt."
 let bookingAccountUnknownText = "Das Konto gibt es im Kassenbuch nicht."
@@ -790,12 +791,13 @@ let ledgerBookingManualRequest (request: LedgerBookingRequest) : ManualTransacti
     Memo = request.Memo
 }
 
-/// Prüft die Form einer erfassten Buchung an der API-Grenze: ein Konto ist gewählt, ein Ziel
-/// trägt eine Id, und Betrag, Payee, Datum und Memo folgen `validateManualTransaction`. Sammelt alle Fehler. Konto und Ziel gegen den Bestand prüft
+/// Prüft die Form einer erfassten Buchung an der API-Grenze: eine genannte Id ist nicht leer, ein Konto ist gewählt,
+/// ein Ziel trägt eine Id, und Betrag, Payee, Datum und Memo folgen `validateManualTransaction`. Sammelt alle Fehler. Konto und Ziel gegen den Bestand prüft
 /// `resolveLedgerBookingAccounts`.
 let validateLedgerBooking (today: DateTime) (request: LedgerBookingRequest) : Result<LedgerBookingRequest, string list> =
     let ownErrors =
         [
+            if request.EntryId = Some Guid.Empty then bookingIdEmptyText
             if request.AccountId = Guid.Empty then bookingAccountMissingText
             match request.Target with
             | Some (BookOnCategory (YnabCategoryId id)) when id = Guid.Empty -> bookingTargetMissingText

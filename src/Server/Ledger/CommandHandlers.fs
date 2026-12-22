@@ -64,64 +64,66 @@ type CashExpenseInput = {
 
 /// Schreibt die Kassenbuch-Buchung (`CashExpenseAdded`, Actor `actor`: `UserInBb` für "Neue Buchung", `Bob` für die
 /// `/bot/`-Schnittstelle, ADR 0066), ohne `import_id` (ADR 0004 Nachtrag 2026-11-13, ledger-ay81j). Seit ledger-cmd1j
-/// geht nichts mehr nach YNAB (ADR 0119): kein Push, kein Fehlschlag-Ereignis, das Ergebnis ist die `entryId`.
+/// geht nichts mehr nach YNAB (ADR 0119): kein Push, kein Fehlschlag-Ereignis.
 ///
-/// Die Ereignisse laufen unter der Schreib-Sperre (`WriteGuard`, ledger-kfd5m). `now` kommt von außen, damit der
-/// Ablauf ohne Uhr testbar ist.
+/// Der Aufrufer hält die Schreib-Sperre (`WriteGuard`, ledger-kfd5m): `addCashExpense` für Bob, `addLedgerBooking` samt
+/// Prüfung der Id. `now` kommt von außen, damit der Ablauf ohne Uhr testbar ist.
 ///
-/// Die `entryId` legt der Aufrufer vorab fest ("Neue Buchung" mit `newEntryId ()`, die Bot-Schnittstelle je Vorschau,
+/// Die `entryId` legt der Aufrufer vorab fest ("Neue Buchung" je Formular, ledger-h5d5q, die Bot-Schnittstelle je Vorschau,
 /// ledger-z71ka). So kann ein Aufrufer nach einem Abbruch im Kassenbuch nachsehen, ob die Buchung schon steht.
 ///
 /// `followUps` (ledger-at63w): Ereignisse, die mit `CashExpenseAdded` im selben Schritt stehen, etwa
 /// `EntryTransferTargetSetInBb` für eine erfasste Buchung auf ein anderes Konto. `pairEventsOf` (ledger-g6x1m):
 /// Ereignisse an anderen Buchungen im selben Anhängen, aus dem Stand der neuen Buchung nach den Folge-Ereignissen, etwa
 /// die Gegenbuchung eines Übertrags (`transferPairEvents`).
-let private addCashExpenseWith
+let private recordCashExpense
     (followUps: LedgerEventBody list)
     (pairEventsOf: Entry -> LedgerEvent list)
     (actor: Actor)
     (now: DateTime)
     (entryId: EntryId)
     (input: CashExpenseInput)
-    : Async<EntryId> =
+    : Async<unit> =
+    async {
+        let cashExpenseAdded = {
+            EntryId = entryId
+            OccurredAt = now
+            Actor = actor
+            Body =
+                CashExpenseAdded {
+                    AccountId = input.AccountId
+                    Date = input.Date
+                    Amount = input.Amount
+                    Payee = input.Payee
+                    Memo = input.Memo
+                    Category = input.Category
+                    // Manuelle Eintraege sind immer uncleared (ADR 0004, Punkt 4).
+                    Cleared = Uncleared
+                    // Eine erfasste Buchung ist unbestätigt (ADR 0032).
+                    Approved = false
+                    // In BB erfasst: ohne `import_id` (ADR 0004 Nachtrag 2026-11-13, ledger-ay81j).
+                    ImportId = None
+                }
+        }
+        let followUpEvents =
+            followUps |> List.map (fun body -> { EntryId = entryId; OccurredAt = now; Actor = actor; Body = body })
+        let ownEvents = cashExpenseAdded :: followUpEvents
+        let pairEvents =
+            match replay ownEvents with
+            | Some entry -> pairEventsOf entry
+            | None -> []
+        do! Ledger.Persistence.appendAndApply (ownEvents @ pairEvents)
+    }
+
+/// Die Barbuchung ohne Folge-Ereignisse (Bob), unter der Schreib-Sperre. Schreibt nur `CashExpenseAdded`
+/// (ADR 0119 Punkt 5). Das Ergebnis ist die `entryId`.
+let addCashExpense (actor: Actor) (now: DateTime) (entryId: EntryId) (input: CashExpenseInput) : Async<EntryId> =
     WriteGuard.exclusive (
         async {
-            let cashExpenseAdded = {
-                EntryId = entryId
-                OccurredAt = now
-                Actor = actor
-                Body =
-                    CashExpenseAdded {
-                        AccountId = input.AccountId
-                        Date = input.Date
-                        Amount = input.Amount
-                        Payee = input.Payee
-                        Memo = input.Memo
-                        Category = input.Category
-                        // Manuelle Eintraege sind immer uncleared (ADR 0004, Punkt 4).
-                        Cleared = Uncleared
-                        // Eine erfasste Buchung ist unbestätigt (ADR 0032).
-                        Approved = false
-                        // In BB erfasst: ohne `import_id` (ADR 0004 Nachtrag 2026-11-13, ledger-ay81j).
-                        ImportId = None
-                    }
-            }
-            let followUpEvents =
-                followUps |> List.map (fun body -> { EntryId = entryId; OccurredAt = now; Actor = actor; Body = body })
-            let ownEvents = cashExpenseAdded :: followUpEvents
-            let pairEvents =
-                match replay ownEvents with
-                | Some entry -> pairEventsOf entry
-                | None -> []
-            do! Ledger.Persistence.appendAndApply (ownEvents @ pairEvents)
+            do! recordCashExpense [] (fun _ -> []) actor now entryId input
             return entryId
         }
     )
-
-/// Die Barbuchung ohne Folge-Ereignisse (Bob). "Neue Buchung" nimmt `addCashExpenseWith`. Schreibt nur
-/// `CashExpenseAdded` (ADR 0119 Punkt 5).
-let addCashExpense (actor: Actor) (now: DateTime) (entryId: EntryId) (input: CashExpenseInput) : Async<EntryId> =
-    addCashExpenseWith [] (fun _ -> []) actor now entryId input
 
 // ============================================
 // Barbuchung: Befehl für Bob (ledger-bk3q8)
@@ -1164,73 +1166,84 @@ let private groupRemovalEvents
     { EntryId = group.Split.Id; OccurredAt = now; Actor = UserInBb; Body = splitEvent }
     :: splitGroupEvents now group.Split live (CounterpartRemoved reason)
 
+/// Ein zweites Absenden desselben Formulars (ledger-h5d5q).
+let bookingAlreadyRecordedText = "Diese Buchung steht schon im Kassenbuch."
+
 /// Der Befehl "Buchung erfassen" (ledger-at63w): eine Buchung auf einem Konto ohne Import, mit Actor `UserInBb`.
 /// `request` ist an der API-Grenze geprüft (`Validation.validateLedgerBooking`). Konto und Ziel prüft
 /// `Validation.resolveLedgerBookingAccounts` gegen die Kassenbuch-Konten; jede Ablehnung ohne Ereignis. Dann derselbe
-/// Weg wie Bob (`addCashExpenseWith`): `CashExpenseAdded` ohne `import_id` (ledger-ay81j). Ist das Ziel ein Konto
+/// Weg wie Bob (`recordCashExpense`): `CashExpenseAdded` ohne `import_id` (ledger-ay81j). Ist das Ziel ein Konto
 /// (ledger-n2c7d), stehen `EntryTransferTargetSetInBb` ohne `TransferPayeeId` und die Gegenbuchung im Konto des Ziels
 /// (ledger-g6x1m) im selben Anhängen. Seit ledger-cmd1j ohne Push (ADR 0119).
+/// Steht unter `entryId` schon eine Buchung (auch eine gelöschte oder verworfene), lehnt der Befehl ab, bevor er etwas
+/// anderes prüft und ohne die Inhalte zu vergleichen (ledger-h5d5q). Prüfen und Schreiben laufen unter einer Sperre, damit
+/// auch zwei gleichzeitige Aufrufe nur einmal buchen.
 let addLedgerBooking
     (now: DateTime)
     (entryId: EntryId)
     (tools: LedgerBookingTools)
     (request: LedgerBookingRequest)
     : Async<Result<LedgerBookingCreated, string>> =
-    async {
-        let! ledgerAccounts = tools.LedgerAccounts ()
-        let! importAccount = tools.ImportAccount ()
-        match Server.Validation.resolveLedgerBookingAccounts ledgerAccounts importAccount request with
-        // Die Sätze durch ein Leerzeichen getrennt wie bei `validateLedgerBooking` an der API-Grenze.
-        | Error reasons -> return Error (String.concat " " reasons)
-        | Ok (account, transferTarget) ->
-            let! category =
-                match request.Target with
-                | Some (BookOnCategory categoryId) ->
-                    async {
-                        let! resolved = tools.ResolveCategory categoryId
-                        return resolved |> Result.map Some
-                    }
-                | _ -> async.Return (Ok None)
-            match category with
-            | Error reason -> return Error reason
-            | Ok category ->
-                let input =
-                    cashBookingInput {
-                        AccountId = account.LedgerAccountId
-                        Date = request.Date
-                        Amount = request.Amount
-                        IsOutflow = request.IsOutflow
-                        Payee = request.PayeeName
-                        Memo = request.Memo
-                        Category = category
-                    }
-                let counterpart = transferTarget |> Option.map (fun targetAccount -> newEntryId (), targetAccount)
-                let followUps =
-                    match counterpart with
-                    | None -> []
-                    | Some (counterpartId, targetAccount) ->
-                        [ EntryTransferTargetSetInBb {
-                              OldCategory = None
-                              OldPayee = input.Payee
-                              OldTransferAccountId = None
-                              NewTransferAccountId = targetAccount.Id
-                              NewTransferAccountName = targetAccount.Name
-                              TransferPayeeId = None
-                              NewPayee = Some (transferPayeeName targetAccount.Name)
-                              CounterpartEntryId = Some counterpartId } ]
-                let pairEventsOf (side: Entry) =
-                    match counterpart with
-                    | Some (counterpartId, targetAccount) ->
-                        transferPairEvents
-                            now
-                            side
-                            None
-                            (CounterpartAdded (counterpartId, targetAccount.Id, Some account.LedgerAccountId, account.Name))
-                    | None -> []
-                do! addCashExpenseWith followUps pairEventsOf UserInBb now entryId input |> Async.Ignore
-                let (EntryId id) = entryId
-                return Ok { EntryId = id; AccountName = account.Name }
-    }
+    WriteGuard.exclusive (
+        async {
+            match! Ledger.Persistence.loadEntry entryId with
+            | Some _ -> return Error bookingAlreadyRecordedText
+            | None ->
+                let! ledgerAccounts = tools.LedgerAccounts ()
+                let! importAccount = tools.ImportAccount ()
+                match Server.Validation.resolveLedgerBookingAccounts ledgerAccounts importAccount request with
+                // Die Sätze durch ein Leerzeichen getrennt wie bei `validateLedgerBooking` an der API-Grenze.
+                | Error reasons -> return Error (String.concat " " reasons)
+                | Ok (account, transferTarget) ->
+                    let! category =
+                        match request.Target with
+                        | Some (BookOnCategory categoryId) ->
+                            async {
+                                let! resolved = tools.ResolveCategory categoryId
+                                return resolved |> Result.map Some
+                            }
+                        | _ -> async.Return (Ok None)
+                    match category with
+                    | Error reason -> return Error reason
+                    | Ok category ->
+                        let input =
+                            cashBookingInput {
+                                AccountId = account.LedgerAccountId
+                                Date = request.Date
+                                Amount = request.Amount
+                                IsOutflow = request.IsOutflow
+                                Payee = request.PayeeName
+                                Memo = request.Memo
+                                Category = category
+                            }
+                        let counterpart = transferTarget |> Option.map (fun targetAccount -> newEntryId (), targetAccount)
+                        let followUps =
+                            match counterpart with
+                            | None -> []
+                            | Some (counterpartId, targetAccount) ->
+                                [ EntryTransferTargetSetInBb {
+                                      OldCategory = None
+                                      OldPayee = input.Payee
+                                      OldTransferAccountId = None
+                                      NewTransferAccountId = targetAccount.Id
+                                      NewTransferAccountName = targetAccount.Name
+                                      TransferPayeeId = None
+                                      NewPayee = Some (transferPayeeName targetAccount.Name)
+                                      CounterpartEntryId = Some counterpartId } ]
+                        let pairEventsOf (side: Entry) =
+                            match counterpart with
+                            | Some (counterpartId, targetAccount) ->
+                                transferPairEvents
+                                    now
+                                    side
+                                    None
+                                    (CounterpartAdded (counterpartId, targetAccount.Id, Some account.LedgerAccountId, account.Name))
+                            | None -> []
+                        do! recordCashExpense followUps pairEventsOf UserInBb now entryId input
+                        let (EntryId id) = entryId
+                        return Ok { EntryId = id; AccountName = account.Name }
+        }
+    )
 
 let discardNotCapturedText = "Nur eine in BB erfasste Buchung lässt sich so zurücknehmen"
 let discardReconciledText = "Die Buchung ist abgeglichen"

@@ -124,7 +124,7 @@ let openTests =
         testCase "das Konto kommt aus dem Kassenbuch-Filter, das Datum ist heute" <| fun () ->
             let form = formOf (opened (Some (OneAccount bar)))
             Expect.equal form.AccountId (Some bar) "Filter-Konto"
-            Expect.equal form.Date today "heute"
+            Expect.equal form.Date (DateField.ValidDate today) "heute"
 
         testCase "ohne Filter-Konto gilt das zuletzt genutzte" <| fun () ->
             Expect.equal (formOf (opened (Some AllAccounts))).AccountId (Some tagesgeld) "zuletzt genutzt"
@@ -195,6 +195,27 @@ let openTests =
                 Expect.equal (formOf model').AccountId (Some bar) "nachgesetzt"
             | _ -> failtest "Konten erwartet"
 
+        // Bug ledger-h5d5q: ohne Id am Aufruf bucht ein zweiter Tipp nach verlorener Antwort noch einmal.
+        testCase "zwei nacheinander geöffnete Formulare haben verschiedene Ids, ein Formular behält seine bis zum Erfolg" <| fun () ->
+            /// "+ Buchung" samt den Nachrichten, die beim Öffnen kommen.
+            let openWithId model =
+                let opened, sent, _ = run OpenCapture model
+                let withId = sent |> List.filter (function CaptureIdDrawn _ -> true | _ -> false) |> List.fold (fun m msg -> step msg m) opened
+                withId |> step (CaptureDefaultsLoaded (Ok defaults)) |> step (SetCaptureAmount "8,60")
+            let submittedId model =
+                let sending, sent, _ = run SubmitCapture model
+                match submitCalls sent with
+                | [ request ] -> sending, request.EntryId
+                | other -> failtest $"genau ein Aufruf erwartet: {other}"
+            let sending, first = submittedId (openWithId (baseModel None))
+            Expect.isSome first "Id am Aufruf"
+            let failed = sending |> step (CaptureSubmitted (Error "Antwort fehlt")) |> step (SetCaptureAmount "9,60")
+            let sendingAgain, again = submittedId failed
+            Expect.equal again first "dieselbe Id nach dem Fehlschlag, auch mit geändertem Betrag"
+            let _, afterSuccess = submittedId (sendingAgain |> step (CaptureSubmitted (Ok created)) |> openWithId)
+            Expect.isSome afterSuccess "Id im zweiten Formular"
+            Expect.notEqual afterSuccess first "neues Formular, neue Id"
+
         testCase "ein Detail schließt das Formular" <| fun () ->
             let entry = LedgerSelectionTests.entryOf 1 -5m false false
             let model = step (OpenDetail entry) (opened None)
@@ -249,7 +270,7 @@ let recentPerAccountTests =
             Expect.equal (formOf first).Memo "Putzen" "Memo der Vorlage"
             let second = first |> step (ApplyCaptureTemplate (barTemplate "Kiosk" None))
             Expect.equal (formOf second).Memo "" "kein altes Memo"
-            Expect.equal (formOf second).Date today "Datum bleibt"
+            Expect.equal (formOf second).Date (DateField.ValidDate today) "Datum bleibt"
 
         testCase "der Text des Chips bleibt Payee und Betrag, ohne Memo" <| fun () ->
             Expect.equal (Components.Ledger.Capture.templateLabel (barTemplate "Anastasia" (Some "Putzen"))) "Anastasia · 5,00" "ohne Memo"
@@ -378,6 +399,34 @@ let submitTests =
             Expect.equal (List.length cmd) 1 "genau ein Effekt"
             Expect.equal external NoOp "kein Toast"
 
+        // Bug ledger-h5d5q: das Formular verwarf eine ungültige oder leere Eingabe im Datumsfeld und buchte still das
+        // alte Datum. Die Eingabe geht hier als Text durch `classifyDateText`, wie das Feld sie meldet.
+        testCase "mit ungültigem oder leerem Datum schickt Buchung anlegen nichts ab, das Feld ist rot, die Eingabe bleibt" <| fun () ->
+            for text in [ "31.02.2026"; "2026-11-08"; "" ] do
+                let entry = DateField.classifyDateText text
+                let model = opened (Some (OneAccount bar)) |> step (SetCaptureAmount "8,60") |> step (SetCaptureDate entry)
+                let model', sent, external = run SubmitCapture model
+                Expect.equal sent [ RevealCaptureDateError ] $"kein Aufruf, nur Fokus ins Datumsfeld bei '{text}'"
+                Expect.equal external NoOp "kein Toast"
+                Expect.isFalse (captureOf model').Saving "bedienbar"
+                Expect.equal (formOf model').Date entry $"Eingabe bleibt bei '{text}'"
+                Expect.isTrue (Components.Ledger.Capture.dateInvalid (formOf model')) $"Feld rot bei '{text}'"
+
+        testCase "fehlen Betrag und Datum, geht der Fokus in das obere Feld, den Betrag" <| fun () ->
+            let _, sent, _ = opened (Some (OneAccount bar)) |> step (SetCaptureDate DateField.EmptyDate) |> run SubmitCapture
+            Expect.equal sent [ RevealCaptureAmountError ] "Betrag zuerst"
+
+        testCase "ein gültiges Datum nach einer ungültigen Eingabe geht an den Server" <| fun () ->
+            let yesterday = today.AddDays -1.0
+            let model =
+                opened (Some (OneAccount bar))
+                |> step (SetCaptureAmount "8,60")
+                |> step (SetCaptureDate (DateField.InvalidDate "31.02.2026"))
+                |> step (SetCaptureDate (DateField.ValidDate yesterday))
+            Expect.isFalse (Components.Ledger.Capture.dateInvalid (formOf model)) "nicht mehr rot"
+            let _, sent, _ = run SubmitCapture model
+            Expect.equal (submitCalls sent |> List.map (fun r -> r.Date)) [ yesterday ] "Datum am Aufruf"
+
         testCase "Tippen im Betragsfeld nimmt den Betragsfehler zurück, der Kontofehler bleibt" <| fun () ->
             let rejected =
                 { opened None with
@@ -413,6 +462,13 @@ let submitTests =
             Expect.equal (capture.AmountError, capture.AccountError) (None, None) "kein Feldfehler"
             Expect.isFalse capture.Saving "wieder bedienbar"
             Expect.equal capture.Form.AmountText "8,60" "Eingabe bleibt"
+
+        // Bug ledger-h5d5q: ging nur die Antwort verloren, stand die Buchung im Kassenbuch, war aber nirgends zu sehen.
+        testCase "nach einem Fehlschlag laden Liste und Kontostände nach, auch bei geschlossenem Formular" <| fun () ->
+            let saving = opened (Some (OneAccount bar)) |> step (SetCaptureAmount "8,60") |> step SubmitCapture
+            for name, model in [ "offen", saving; "geschlossen", baseModel None ] do
+                let _, sent, _ = run (CaptureSubmitted (Error "Antwort fehlt")) model
+                Expect.equal sent [ RefreshEntries; LoadBalances ] name
 
         testCase "Schließen ist gesperrt, solange der Aufruf läuft" <| fun () ->
             let model = opened (Some (OneAccount bar)) |> step (SetCaptureAmount "1") |> step SubmitCapture
@@ -1014,6 +1070,8 @@ let private startedForms : (string * Msg) list =
     [ "Betrag", SetCaptureAmount "12,50"
       "Payee", SetCapturePayee "Bäckerei Beispiel"
       "Memo", SetCaptureMemo "Brötchen"
+      // ledger-h5d5q
+      "ungültiges Datum", SetCaptureDate (DateField.InvalidDate "31.02.2026")
       "Ziel", ChooseCaptureTarget (Some (BookOnCategory food)) ]
 
 let private startedWithAmount () : Model = openedBesideList () |> step (SetCaptureAmount "12,50")

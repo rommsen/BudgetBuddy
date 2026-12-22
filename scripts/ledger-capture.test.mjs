@@ -69,6 +69,8 @@ test("[flow:buchung-erfassen] Handy: ein Zuletzt-Chip füllt das Formular, Buchu
     assert.deepEqual(request.Target, { BookOnCategory: { YnabCategoryId: calls.categoryId } }, "Kategorie aus dem Chip");
     assert.equal(request.AccountId, calls.barId, "Konto aus dem Chip");
     assert.equal(request.Memo, "Brötchen", "Memo aus dem Chip");
+    // ledger-h5d5q: die Id aus dem Formular, unter der der Server nur einmal bucht.
+    assert.match(String(request.EntryId), /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/, "Id der Buchung");
   } finally {
     await context.close();
   }

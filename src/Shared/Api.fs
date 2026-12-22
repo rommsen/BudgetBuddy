@@ -341,7 +341,7 @@ type LedgerApi = {
     /// "Neue Buchung" im Kassenbuch (ledger-at63w): erfasst eine Buchung auf einem offenen
     /// Budget-Konto ohne Import, nur im Kassenbuch (ADR 0119). Ein Konto als Ziel bucht einen Übertrag samt
     /// Gegenbuchung. Error ohne Ereignis bei ungültiger Eingabe, dem Import-Konto, einem
-    /// geschlossenen oder unbekannten Konto oder Ziel.
+    /// geschlossenen oder unbekannten Konto oder Ziel und bei einer Id, die schon im Kassenbuch steht.
     addLedgerBooking: LedgerBookingRequest -> Async<Result<LedgerBookingCreated, string>>
 
     /// "Rückgängig" nach dem Erfassen (ledger-at63w): die Buchung gilt im Kassenbuch als

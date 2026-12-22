@@ -148,7 +148,7 @@ let quickAddAccountTests =
             let account = mirroredAccount ()
             let (YnabAccountId guid) = ynabIdOf account
             let result = resolveQuickAddAccountWith (settingsFrom [ quickAddAccountSettingKey, guid.ToString() ]) |> Async.RunSynchronously
-            Expect.equal result (Ok { LedgerAccountId = account.Id; YnabAccountId = ynabIdOf account; AccountName = account.Name; BudgetAxis = Ledger.Domain.InBudget }) "aufgelöst"
+            Expect.equal result (Ok { LedgerAccountId = account.Id; YnabAccountId = ynabIdOf account; AccountName = account.Name; BudgetAxis = Ledger.Domain.InBudget; Closed = false }) "aufgelöst"
 
         // ledger-hhgab: Bobs Buchung trägt immer eine Kategorie, ein Konto außerhalb des Budgets hat keine.
         testCase "ein Quick-Add-Konto außerhalb des Budgets löst auf, ist für Bob aber kein Ziel" <| fun () ->
@@ -160,7 +160,7 @@ let quickAddAccountTests =
             let resolve (id: Guid) =
                 resolveQuickAddAccountWith (settingsFrom [ quickAddAccountSettingKey, id.ToString() ])
                 |> Async.RunSynchronously
-                |> Result.bind Server.BotApi.botTargetOf
+                |> Result.bind (Server.BotApi.botTargetOf None)
             Expect.equal (resolve ynabId) (Error Server.BotApi.botAccountOutsideBudgetText) "Bob lehnt ab"
             let inside = mirroredAccount ()
             let (YnabAccountId insideId) = ynabIdOf inside
@@ -320,6 +320,32 @@ let botLiveTargetTests =
                 match previous with
                 | Some value -> global.Persistence.Settings.setSetting quickAddAccountSettingKey value false |> Async.RunSynchronously
                 | None -> global.Persistence.Settings.deleteSetting quickAddAccountSettingKey |> Async.RunSynchronously
+
+        // Bug ledger-h5d5q: Bob buchte auf ein geschlossenes Konto und auf das Import-Konto, „Neue Buchung“ lehnt beide ab.
+        testCase "die echte Umgebung lehnt ein geschlossenes Quick-Add-Konto und das Import-Konto ab" <| fun () ->
+            initialize ()
+            let live = Server.BotApi.liveDeps (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
+            let keys = [ quickAddAccountSettingKey; importAccountSettingKey ]
+            let read key = global.Persistence.Settings.getSetting key |> Async.RunSynchronously
+            let write key value = global.Persistence.Settings.setSetting key value false |> Async.RunSynchronously
+            let previous = keys |> List.map (fun key -> key, read key)
+            let resolveWith (quickAdd: LedgerAccount) (import: LedgerAccount) =
+                let text account = let (YnabAccountId id) = ynabIdOf account in id.ToString()
+                write quickAddAccountSettingKey (text quickAdd)
+                write importAccountSettingKey (text import)
+                live.ResolveTarget () |> Async.RunSynchronously |> Result.map (fun target -> target.LedgerAccountId)
+            let bar, giro = mirroredAccount (), mirroredAccount ()
+            let closed = { mirroredAccount () with Closed = true }
+            saveAccount closed |> Async.RunSynchronously
+            try
+                Expect.equal (resolveWith closed giro) (Error Server.Validation.bookingAccountClosedText) "geschlossen"
+                Expect.equal (resolveWith giro giro) (Error Server.Validation.bookingImportAccountText) "Import-Konto"
+                Expect.equal (resolveWith bar giro) (Ok bar.Id) "ein offenes Konto ohne Import bleibt das Ziel"
+            finally
+                for key, value in previous do
+                    match value with
+                    | Some text -> write key text
+                    | None -> global.Persistence.Settings.deleteSetting key |> Async.RunSynchronously
 
         testCase "die echte Umgebung löst das Quick-Add-Konto über die gemeinsame Lesefunktion auf" <| fun () ->
             // Belegt den Live-Port `ResolveTarget` (Test-Doktrin Punkt 3). Die Test-Datenbank

@@ -5084,29 +5084,27 @@ let private captureFields (dispatch: Msg -> unit) (model: Model) (capture: Captu
                                     Html.div [
                                         prop.className "flex items-center gap-3"
                                         prop.children [
-                                            Button.quietText "capture-date-today" "Heute" (fun () -> dispatch (SetCaptureDate defaults.Today))
+                                            Button.quietText "capture-date-today" "Heute" (fun () -> dispatch (SetCaptureDate (DateField.ValidDate defaults.Today)))
                                             Button.quietText
                                                 "capture-date-yesterday"
                                                 "Gestern"
-                                                (fun () -> dispatch (SetCaptureDate (defaults.Today.AddDays -1.0)))
+                                                (fun () -> dispatch (SetCaptureDate (DateField.ValidDate (defaults.Today.AddDays -1.0))))
                                         ]
                                     ]
                                 | _ -> ()
                             ]
                         ]
                         DateField.view
-                            { Value = Some form.Date
-                              OnChange =
-                                fun entry ->
-                                    match entry with
-                                    | DateField.ValidDate d -> dispatch (SetCaptureDate d)
-                                    | _ -> ()
-                              Invalid = false
+                            { Value = (match form.Date with DateField.ValidDate day -> Some day | _ -> None)
+                              OnChange = fun entry -> dispatch (SetCaptureDate entry)
+                              Invalid = Capture.dateInvalid form
                               Disabled = false
                               ReadOnly = false
                               Label = "Datum"
-                              Id = None
-                              Text = None
+                              Id = Some Capture.dateFieldId
+                              // Am Handy zeichnet die Auswahl von Konto oder Kategorie das Feld neu: die ungültige
+                              // Eingabe steht danach wieder da.
+                              Text = (match form.Date with DateField.InvalidDate text -> Some text | _ -> None)
                               Flagged = false
                               DescribedBy = None }
                     ]

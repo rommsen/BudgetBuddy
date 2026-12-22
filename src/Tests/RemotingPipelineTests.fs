@@ -184,6 +184,27 @@ let pipelineTests =
                 Expect.stringContains answer Server.Validation.isinInvalidText "ISIN"
                 Expect.stringContains answer Server.Validation.securityAccountNameMissingText "Name")
 
+        // ledger-h5d5q: „Neue Buchung“ eines alten Clients kommt ohne `EntryId` und bucht wie vorher, ein Aufruf mit Id
+        // läuft durch den echten Host nur einmal.
+        testCase "Neue Buchung ohne Id im JSON bucht, dieselbe Id zweimal bucht einmal" <| fun () ->
+            withTestHost (fun client ->
+                let accountId = Guid.NewGuid()
+                let account : Ledger.Domain.LedgerAccount =
+                    { Id = Shared.Domain.LedgerAccountId accountId; Name = "Bar h5d5q"; Kind = Ledger.Domain.BankAccount
+                      BudgetAxis = Ledger.Domain.InBudget; Link = Ledger.Domain.BbOwned; Closed = false }
+                Ledger.Persistence.saveAccount account |> Async.RunSynchronously
+                let booking idField =
+                    let day = DateTime.Today.AddDays(-1.0).ToString "yyyy-MM-dd"
+                    let body =
+                        $"[{{{idField}\"AccountId\":\"{accountId}\",\"Amount\":\"5\",\"IsOutflow\":true,\"PayeeName\":\"Kiosk\",\"Target\":null,\"Date\":\"{day}T00:00:00\",\"Memo\":null}}]"
+                    send client (HttpMethod.Post, "/api/LedgerApi/addLedgerBooking", Some body)
+                let status, answer = booking ""
+                Expect.equal status 200 $"Status, Antwort {answer}"
+                Expect.stringContains answer "\"Ok\"" "ohne Id gebucht"
+                let withId = $"\"EntryId\":\"{Guid.NewGuid()}\","
+                Expect.stringContains (booking withId |> snd) "\"Ok\"" "mit Id gebucht"
+                Expect.stringContains (booking withId |> snd) Ledger.CommandHandlers.bookingAlreadyRecordedText "zweites Mal abgelehnt")
+
         // budgeting-qm5x9, ADR 0084 Punkt 8: Ein alter Client schickt die Aufträge ohne `CommandId`. Fable.Remoting
         // liest das fehlende Optionsfeld als `None`, der Auftrag erreicht den Handler und endet an der
         // fehlenden Einrichtung, nicht beim Deserialisieren.

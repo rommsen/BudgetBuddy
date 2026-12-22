@@ -586,6 +586,26 @@ let botApiTests =
             Expect.equal status 422 "422"
             Expect.equal (str json "message") "Kein Quick-Add-Konto eingerichtet" "Grund"
 
+        // Bug ledger-h5d5q: Bob bekam eine Vorschau auf ein Konto, auf das „Neue Buchung“ nicht bucht.
+        let quickAdd closed : Ledger.QueryHandlers.QuickAddAccount =
+            { LedgerAccountId = accountId; YnabAccountId = YnabAccountId (Guid.NewGuid()); AccountName = "Bar"
+              BudgetAxis = Ledger.Domain.InBudget; Closed = closed }
+        let expectNoPreview (target: Result<BotTarget, string>) (reason: string) =
+            let env = Env(target = target)
+            let status, json = call env.Deps "POST" "/bot/transactions/preview" bearer (bodyOf env.Deps "x" "5" "outflow")
+            Expect.equal status 422 "abgelehnt"
+            Expect.equal (str json "message") reason "Satz von „Neue Buchung“"
+            Expect.equal env.Deps.Store.Count 0 "keine Vorschau gespeichert"
+
+        testCase "Vorschau auf ein geschlossenes Quick-Add-Konto: 422, ohne Vorschau anzulegen" <| fun () ->
+            expectNoPreview (botTargetOf None (quickAdd true)) "Das Konto ist geschlossen."
+
+        testCase "Vorschau auf das Import-Konto als Quick-Add-Konto: 422, ohne Vorschau anzulegen" <| fun () ->
+            let account = quickAdd false
+            expectNoPreview
+                (botTargetOf (Some account.YnabAccountId) account)
+                "Auf dem Import-Konto erfasst BB noch nicht, diese Buchungen kommen mit dem Comdirect-Import."
+
         testCase "Commit einer unbekannten Vorschau ergibt 404, einer abgelaufenen 410" <| fun () ->
             let env = Env()
             Expect.equal (fst (commit env.Deps (Guid.NewGuid()))) 404 "unbekannt"

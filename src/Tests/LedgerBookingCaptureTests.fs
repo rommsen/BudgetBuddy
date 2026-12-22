@@ -88,6 +88,7 @@ let private freshAccounts () : Accounts =
 let private guidOf (LedgerAccountId id) = id
 
 let private request (account: LedgerAccountId) : LedgerBookingRequest = {
+    EntryId = None
     AccountId = guidOf account
     Amount = 8.60m
     IsOutflow = true
@@ -135,6 +136,9 @@ let validationTests =
 
         testCase "ohne Konto: konkrete Meldung" <| fun () ->
             Expect.contains (errorsOf { valid with AccountId = Guid.Empty }) Server.Validation.bookingAccountMissingText "Konto"
+
+        testCase "eine leere Id der Buchung: konkrete Meldung" <| fun () ->
+            Expect.equal (errorsOf { valid with EntryId = Some Guid.Empty }) [ Server.Validation.bookingIdEmptyText ] "Id"
 
         testCase "ein Ziel ohne Id: konkrete Meldung" <| fun () ->
             Expect.contains
@@ -363,6 +367,48 @@ let commandTests =
                 Server.Api.addLedgerBookingWith (portsWith accounts entryId) today now (request accounts.Import) |> Async.RunSynchronously
             Expect.equal refused (Error Server.Validation.bookingImportAccountText) "Import-Konto aus den Settings"
             Expect.isEmpty (eventsOf entryId) "kein Ereignis"
+
+        // Bug ledger-h5d5q: ging am Handy die Antwort verloren, buchte ein zweiter Tipp noch einmal. Über den API-Adapter,
+        // weil dort die Id aus dem Aufruf zur Id der Buchung wird; `NewEntryId` liefert je Aufruf eine neue.
+        testCase "API-Adapter: derselbe Aufruf zweimal bucht einmal, bei einem Übertrag mit genau einer Gegenbuchung" <| fun () ->
+            setup ()
+            for asTransfer, entriesOnTarget in [ false, 0; true, 1 ] do
+                let accounts = freshAccounts ()
+                let id = Guid.NewGuid()
+                let ports = { emptyPorts (newEntryId ()) with NewEntryId = newEntryId }
+                let first =
+                    { request accounts.Bar with
+                        EntryId = Some id
+                        Target = if asTransfer then Some (BookAsTransfer accounts.Tagesgeld) else None }
+                let submit req = Server.Api.addLedgerBookingWith ports today now req |> Async.RunSynchronously
+                Expect.equal (submit first) (Ok { EntryId = id; AccountName = "Bar" }) "erster Aufruf unter der Id"
+                let events = eventsOf (EntryId id)
+                Expect.equal (submit first) (Error "Diese Buchung steht schon im Kassenbuch.") "zweiter Aufruf"
+                Expect.equal (submit { first with Amount = 99m }) (Error "Diese Buchung steht schon im Kassenbuch.") "geänderter Betrag"
+                Expect.equal (eventsOf (EntryId id)) events "kein weiteres Ereignis"
+                let countOn account = loadEntriesForAccount account |> Async.RunSynchronously |> List.length
+                Expect.equal (countOn accounts.Bar) 1 "eine Buchung"
+                Expect.equal (countOn accounts.Tagesgeld) entriesOnTarget "Gegenbuchungen"
+
+        testCase "API-Adapter: zwei gleichzeitige Aufrufe mit derselben Id buchen einmal" <| fun () ->
+            setup ()
+            let accounts = freshAccounts ()
+            let req = { request accounts.Bar with EntryId = Some (Guid.NewGuid()); Target = None }
+            let results =
+                [ for _ in 1..5 -> Server.Api.addLedgerBookingWith (emptyPorts (newEntryId ())) today now req ]
+                |> Async.Parallel
+                |> Async.RunSynchronously
+            Expect.equal (results |> Array.filter Result.isOk |> Array.length) 1 "ein Erfolg"
+            Expect.equal (loadEntriesForAccount accounts.Bar |> Async.RunSynchronously |> List.length) 1 "eine Buchung"
+
+        testCase "API-Adapter: gleiche Werte mit verschiedenen Ids oder ohne Id buchen je Aufruf einmal" <| fun () ->
+            setup ()
+            let accounts = freshAccounts ()
+            let ports = { emptyPorts (newEntryId ()) with NewEntryId = newEntryId }
+            for id in [ Some (Guid.NewGuid()); Some (Guid.NewGuid()); None; None ] do
+                let req = { request accounts.Bar with EntryId = id; Target = None }
+                Expect.isOk (Server.Api.addLedgerBookingWith ports today now req |> Async.RunSynchronously) $"{id}"
+            Expect.equal (loadEntriesForAccount accounts.Bar |> Async.RunSynchronously |> List.length) 4 "vier Buchungen"
 
         // ledger-a7k4t (ADR 0111 Punkt 11): Konto und Ziel kommen aus `ledger_accounts`.
         testCase "API-Adapter: ein Übertrag auf ein geschlossenes oder unbekanntes Konto wird abgelehnt" <| fun () ->
