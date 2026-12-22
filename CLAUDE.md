@@ -97,9 +97,9 @@ Styles, `vite.config.js`, `index.html` noch `package*.json`, laufen dort nur die
 `BB_VERIFY_FULL=1`, läuft alles aus `test:scripts` (Auswahl in `scripts/gate-scope.mjs`).
 
 Layout-Sweep und Tasten-Sweep samt Gegenbeweisen und Werkzeug-Tests (`scripts/*-invariants.test.mjs`) laufen nicht
-im Gate, sondern über `npm run test:sweeps`: bei einer Task mit sichtbarer UI-Änderung einmal im Verifier und vor
-einem Deploy über `scripts/deploy.sh` (bricht bei Rot ab, `--skip-sweeps` überspringt). Ein direkter `git push deploy`
-läuft ohne Sweeps.
+im Gate, sondern über `npm run test:sweeps`: bei sichtbarer UI-Änderung einmal auf dem Endstand nach dem Review-Lauf
+(„Wann was läuft“) und vor einem Deploy über `scripts/deploy.sh` (bricht bei Rot ab, `--skip-sweeps` überspringt). Ein
+direkter `git push deploy` läuft ohne Sweeps.
 
 Hintergrundläufe haben eine Zeitgrenze. `./verify.sh` bricht den Expecto-Schritt selbst nach 15 Minuten ab
 und endet rot (`BB_EXPECTO_TIMEOUT`, infrastructure-h4q8n); die Ursache des früheren Hängers ist behoben. Ein
@@ -107,12 +107,21 @@ solcher Abbruch ist ein neuer Fall: einmal neu starten, im Bericht nennen. Wer e
 startet, startet im selben Schritt einen Wächter, der sich spätestens nach 20 Minuten meldet, und wartet nie
 allein auf die Abschluss-Benachrichtigung (2026-12-03: 3 h 51 min ohne Ausgabe).
 
-Ausnahme für eine Wiederholung nach Verifier-FAIL: ändert sie gegenüber der vorigen Iteration nur den
-RESULT-Block (README_DELTA, OUTCOME, ADRS, BACKLOG_ITEMS), gilt das `VERIFY: PASS` der vorigen Iteration
-weiter. Beleg: `git diff --quiet <wip-Commit der vorigen Iteration> HEAD` im Worktree endet mit Exit 0 (den
-Commit nennt der Conductor), die vorige Iteration hatte auf diesem Stand `VERIFY: PASS`, und
-`npm run check:readme-delta` endet mit Exit 0. Ist irgendein Pfad geändert, auch nur ein Kommentar, eine
-Fixture oder ein Test, läuft das volle Gate. Auf `main` läuft vor dem Integrieren nichts anderes als bisher.
+**Wann was läuft** (Roman, 2026-12-22; ledger-hhgab brauchte fünf volle Gates und drei Sweep-Läufe, die Hälfte der Zeit).
+Je Task zwei volle Gates und höchstens ein Sweep-Lauf:
+
+- **Worker:** ein volles `./verify.sh` am Ende. Die Ausgabe schreibt er in eine Datei außerhalb des Worktrees und nennt im
+  OUTCOME deren Pfad. Danach ändert er keine Datei mehr.
+- **Verifier:** startet weder Gate noch Sweeps. Er prüft Kriterien, Diff, Tests und README-Sätze, liest `VERIFY: PASS` im
+  Gate-Protokoll und belegt, dass seitdem kein Pfad geändert ist (Worktree sauber, keine Datei des Diffs jünger als das
+  Protokoll). Fehlt das Protokoll, ist der Stand ein anderer oder fällt ihm etwas auf, läuft das volle Gate.
+- **Nachbesserung nach Verifier-FAIL:** kleine Funde (ein Text, eine Farbe, eine fehlende Prüfung) behebt der Conductor
+  selbst im Worktree, größere der Worker. Danach laufen nur die betroffenen Tests, bei einem Bug mit Nachweis „rot vor dem
+  Fix“, bei README-Texten `npm run check:readme-delta`. Der Verifier prüft nur die geänderte Stelle.
+- **Endstand:** nach dem Review-Lauf einmal das volle Gate auf dem Stand samt Review-Fixes, bei sichtbarer UI-Änderung
+  dazu einmal die Sweeps. Dieses Gate läuft auch, wenn der Review nichts geändert hat, aber seit dem Gate des Workers
+  nachgebessert wurde oder `main` andere Änderungen enthält. Vorher gilt die Task nicht als fertig, und die nächste Welle
+  beginnt nicht. Ist es rot, wird die Ursache auf `main` behoben, bevor etwas anderes integriert wird.
 
 ## Ablauf
 
