@@ -13,6 +13,7 @@
     "export:design-system": "node scripts/export-design-system.mjs",
     "screenshot:route": "node scripts/screenshot-route.mjs",
     "brand:icons": "node scripts/brand-icons.mjs",
+    "brand:teile": "node scripts/teile.mjs",
     "check:readme-delta": "node scripts/readme-delta-check.mjs",
     "guard:classes": "node scripts/tailwind-class-guard.mjs",
     "guard:tokens": "node scripts/token-guard.mjs",

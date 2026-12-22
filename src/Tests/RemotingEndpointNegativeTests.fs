@@ -841,6 +841,19 @@ let private rows : Row list = [
           use _ = anchor
           Expect.equal ((FactsheetFixture.api connect).unmarkNoFactsheetNeeded (Guid.NewGuid()) |> run) (Ok ()) "idempotent"
           expectError "nicht lesbar" ((FactsheetFixture.api (fun () -> failwith "kaputt")).unmarkNoFactsheetNeeded (Guid.NewGuid()) |> run) }
+
+    // ---------------- ServerInfoApi (design-system-bf7ry) ----------------
+    { Endpoint = "ServerInfoApi.getServerVersion"; Case = "ohne BB_VERSION keine Version, mit BB_VERSION genau dieser Wert"
+      Run = fun () ->
+          let name = "BB_VERSION"
+          let before = Environment.GetEnvironmentVariable name
+          try
+              Environment.SetEnvironmentVariable (name, null)
+              Expect.isNone (Server.Api.serverInfoApi.getServerVersion () |> run) "lokal"
+              Environment.SetEnvironmentVariable (name, "2026-12-22T12:00:00Z")
+              Expect.equal (Server.Api.serverInfoApi.getServerVersion () |> run) (Some "2026-12-22T12:00:00Z") "nach einem Deploy"
+          finally
+              Environment.SetEnvironmentVariable (name, before) }
 ]
 
 /// Endpoints aus der Reflection, als "Interface.methode".

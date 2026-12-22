@@ -102,6 +102,9 @@ type Msg =
     // Klick auf "Neu laden" oder sofortiges Neuladen: den wartenden Worker freigeben.
     | PwaApplyUpdate
 
+    // Buddys Flug nach einem Deploy (design-system-bf7ry): die Version des Servers ist gelesen.
+    | DeployFlightChecked of DeployFlight.Check
+
     // Rückmeldung (design-system-gkded). Die Seiten melden weiter per Toast-Text, die Wurzel setzt den Platz.
     | ShowToast of string * ToastType
     | ShowToastWithAction of string * ToastType * ToastAction  // mit Schaltfläche (ledger-th36h)
@@ -520,6 +523,10 @@ let private updateNotice (id: Guid) : FeedbackMessage =
 let private applyUpdateCmd : Cmd<Msg> = [ fun _ -> Pwa.applyUpdate () ]
 let private checkForUpdateCmd : Cmd<Msg> = [ fun _ -> Pwa.checkForUpdate () ]
 
+/// Liest einmal beim Start, ob es seit dem letzten Laden einen Deploy gab. Ein Fehler zählt wie „keine Version“.
+let private checkDeployFlightCmd : Cmd<Msg> =
+    Cmd.OfAsync.either DeployFlight.read () DeployFlightChecked (fun _ -> DeployFlightChecked DeployFlight.unknown)
+
 /// Wertet `Pwa.decide` über dem aktuellen Modell aus und führt das Ergebnis aus.
 let private applyPwaDecision (model: Model) : Model * Cmd<Msg> =
     match Pwa.decide model.Pwa (isInputActive model) with
@@ -583,6 +590,7 @@ let init () : Model * Cmd<Msg> =
         // lädt sie selbst mit.
         if initialLoadsOverviewCount initialPage then
             Cmd.map OverviewMsg (Cmd.ofMsg Components.Overview.Types.PinsNeeded)
+        checkDeployFlightCmd
     ]
     model, cmd
 
@@ -873,6 +881,14 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
     | PwaApplyUpdate ->
         if model.Pwa.Reloading then model, Cmd.none
         else { model with Pwa = { model.Pwa with Reloading = true } }, applyUpdateCmd
+
+    // Buddy fliegt nach einem Deploy einmal vorbei (design-system-bf7ry).
+    | DeployFlightChecked check ->
+        match DeployFlight.decide check model.Pwa with
+        | DeployFlight.Stay -> model, Cmd.none
+        | DeployFlight.RememberNow version -> model, [ fun _ -> DeployFlight.remember version ]
+        | DeployFlight.FlyThenRemember version ->
+            model, [ fun _ -> DeployFlight.flyThenRemember version |> Async.StartImmediate ]
 
     // ============================================
     // Toast

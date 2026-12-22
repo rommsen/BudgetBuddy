@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 1
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 61
+- **Doing:** 0
+- **Done:** 62
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **design-system-bf7ry** — Buddy fliegt eine Runde, wenn der Zeiger auf seinem Kopf ruht und beim ersten Laden nach einem Deploy (nur am PC) (feature) — `doing/design-system-bf7ry-buddy-fliegt-eine-runde.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **design-system-bf7ry** — Buddy fliegt eine Runde, wenn der Zeiger auf seinem Kopf ruht und beim ersten Laden nach einem Deploy (nur am PC) (feature) — `done/design-system-bf7ry-buddy-fliegt-eine-runde.md`
 - **design-system-f7pe3** — Buddy-Marke ohne Akzentrand (feature) — `done/design-system-f7pe3-buddy-marke-mehr-luft.md`
 - **design-system-r7e1m** — Hover aus „Braucht dich“ für alle ganz klickbaren Zeilen ohne Hover (feature) — `done/design-system-r7e1m-hover-fuer-ganze-zeilen.md`
 - **design-system-x1abn** — "Logo und Icon: Buddy aus den Gemini-Mastern als Marke und PWA-Icon" (feature) — `done/design-system-x1abn-logo-und-icon.md`

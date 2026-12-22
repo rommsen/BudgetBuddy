@@ -124,6 +124,8 @@ export const FLOWS = {
   "regel-aus-buchung": "Am Handy aus einer Buchung im Kassenbuch eine Regel anlegen, vorbelegt mit Payee und Kategorie, danach steht wieder die Buchung da.",
   "zugangsdaten-speichern": "In den Einstellungen Zugangsdaten speichern.",
   "nach-ohne-ynab": "Übersicht, Abruf-Karte, Kassenbuch, Budget und Einstellungen öffnen, nirgends steht YNAB außer in der Herkunft alter Ereignisse, und das Konto für Neue Buchung ändern.",
+  "buddy-runde": "Am PC den Zeiger eine Sekunde auf Buddys Kopf in der Seitenleiste ruhen lassen, Buddy fliegt eine Runde, die Seite bleibt bedienbar, danach steht der Kopf wieder in der Kachel.",
+  "buddy-deploy": "Am PC die App nach einem Deploy laden, Buddy fliegt einmal vorbei, beim nächsten Laden nicht mehr.",
   "design-system-export": "Das Design-System als Bundle exportieren.",
 };
 

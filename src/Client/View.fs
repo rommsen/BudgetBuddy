@@ -278,6 +278,9 @@ let view (model: Model) (dispatch: Msg -> unit) =
                     HideBottomBar = bottomNavHidden
                 }
 
+                // Die Bühne für Buddys Flug (design-system-bf7ry): außerhalb eines Flugs unsichtbar.
+                Navigation.buddyFlight ()
+
                 // Main content with padding for fixed navbar
                 pageShell [
                     // Each page has enter animation using key for re-triggering on page change

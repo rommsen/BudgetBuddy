@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 14:46 -- Task verified and completed: design-system-bf7ry - Buddy fliegt eine Runde, wenn der Zeiger auf seinem Kopf ruht und beim ersten Laden nach einem Deploy (nur am PC)
+
+**Type:** Work / Task completion
+**Task:** design-system-bf7ry - Buddy fliegt eine Runde, wenn der Zeiger auf seinem Kopf ruht und beim ersten Laden nach einem Deploy (nur am PC)
+**Summary:** Buddy fliegt am PC eine „Runde“, wenn der Zeiger 1 Sekunde auf der Kachel ruht, und nach jedem Deploy beim Laden einmal „Nah vorbei“
+**Duration:** 57m
+**Verification:** PASS (iteration 1)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 33
+**Tests added:** 15
+**ADRs written:** 0120
+
+---
+
 ## 2026-12-22 14:24 -- Task verified and completed: budgeting-c0kty - Ladezeit des Budgets auswerten und entscheiden, was sie senkt (Monat im Client aufheben, eine Anfrage, Readmodel)
 
 **Type:** Work / Task completion

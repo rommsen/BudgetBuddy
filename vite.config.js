@@ -64,6 +64,9 @@ export default defineConfig({
         // Precache ONLY the built app shell. offline.html is a public asset and is
         // matched by the html glob below so it gets precached as the navigate floor.
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+        // Buddys Flug (design-system-bf7ry) lädt der Client erst beim Halten oder nach einem Deploy, nicht mit der
+        // Installation. Seine Bilder sind webp und stehen damit nicht in globPatterns.
+        globIgnores: ['**/node_modules/**/*', 'assets/buddy-flug-*.js'],
         // Navigation floor: if a navigation can be served from neither network nor
         // precache, fall back to the branded offline page (NOT index.html — index
         // needs the server/Tailscale to be useful, offline.html is honest about it).

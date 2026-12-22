@@ -36,6 +36,18 @@ let private resolveUrlsTests =
         }
     ]
 
+let private serverVersionTests =
+    testList "BB_VERSION" [
+        test "ohne Angabe (null, leer, nur Leerraum) hat der Server keine Version" {
+            for raw in [ null; ""; "  " ] do
+                Expect.isNone (resolveServerVersion raw) "keine Version"
+        }
+
+        test "ein gesetzter Wert ist die Version, ohne Leerraum am Rand" {
+            Expect.equal (resolveServerVersion " 2026-12-22T12:00:00Z\n") (Some "2026-12-22T12:00:00Z") "Version"
+        }
+    ]
+
 // ledger-mj3a9 (ADR 0068, Nachtrag 2026-11-10): ein gesetzter, aber ungültiger
 // BOT_MAX_AMOUNT_EUR fiel auf 500 EUR zurück, also auf den harten Deckel. Ein
 // Tippfehler beim Absenken ("50,00") gab Bob so die höchste Grenze.
@@ -103,4 +115,4 @@ let private botMaxAmountTests =
     ]
 
 [<Tests>]
-let tests = testList "ServerConfig" [ resolveUrlsTests; botMaxAmountTests ]
+let tests = testList "ServerConfig" [ resolveUrlsTests; serverVersionTests; botMaxAmountTests ]

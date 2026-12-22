@@ -210,7 +210,11 @@ type BrandMarkSize =
 /// Kachel mit dem Grund der App, ohne Rand (ADR 0087, Nachtrag 2026-12-18: der Akzent steht als Marke nur im
 /// Schriftzug „Buddy“). Das Bild wird nicht freigestellt oder umgefärbt; 64 px und 128 px liegen unter
 /// `public/brand/`, der Browser wählt nach Pixeldichte.
-let brandMark (size: BrandMarkSize) =
+///
+/// Einzige Ausnahme (Roman, 2026-12-22, design-system-bf7ry): Im Flug (`buddyFlight`) erscheint die ganze Figur,
+/// freigestellt, als 3D-Form mit Schattierung und mit neu gestalteten Rückseiten von Kopf und Rumpf. Regeln in
+/// `standards/frontend/brand/README.md`.
+let private brandMarkWith (size: BrandMarkSize) (trigger: IReactProperty list) =
     let sizeClass, displayPx =
         match size with
         | MarkSmall -> BrandMark.small, BrandMark.smallPx
@@ -219,6 +223,7 @@ let brandMark (size: BrandMarkSize) =
     Html.span [
         prop.ariaHidden true
         prop.className $"{sizeClass} shrink-0 overflow-hidden {BrandMark.radius} {Backgrounds.void'} flex"
+        yield! trigger
         prop.children [
             Html.img [
                 prop.src "/brand/buddy-kopf-64.png"
@@ -230,20 +235,63 @@ let brandMark (size: BrandMarkSize) =
         ]
     ]
 
+/// Das Zeichen der Marke ohne Auslöser für den Flug.
+let brandMark (size: BrandMarkSize) = brandMarkWith size []
+
 /// Die Marke: Zeichen 30 × 30 px (`brandMark MarkSide`), „BudgetBuddy“ in der Display-Schrift 17 px, „Buddy“ im Akzent.
-let private brand (onClick: unit -> unit) =
+/// Ohne `title`: der Tooltip läge beim Halten über Buddys Kopf.
+let private brandWith (mark: ReactElement) (onClick: unit -> unit) =
     Html.button [
         prop.type' "button"
-        prop.title "Zur Übersicht"
         prop.ariaLabel "Zur Übersicht"
         prop.className $"flex items-center gap-2.5 px-2 pt-1 pb-[18px] text-left {Fonts.display} {FontWeights.semibold} {FontSizes.brand}"
         prop.onClick (fun _ -> onClick ())
         prop.children [
-            brandMark MarkSide
+            mark
             Html.span [
                 prop.className Colors.textPrimary
                 prop.children [ Html.text "Budget"; Html.span [ prop.className Colors.accent; prop.text "Buddy" ] ]
             ]
+        ]
+    ]
+
+/// Die Marke der Seitenleiste mit Auslöser: Ruht der Mauszeiger eine Sekunde auf der Kachel, fliegt Buddy eine Runde
+/// (`BuddyFlight.hold`). Geht der Zeiger vorher weg oder kommt ein Klick, passiert nichts, der Klick führt zur Übersicht.
+[<ReactComponent>]
+let private FlyingBrand (onClick: unit -> unit) =
+    let cancel = React.useRef<(unit -> unit) option> None
+    let calm () =
+        cancel.current |> Option.iter (fun stop -> stop ())
+        cancel.current <- None
+    let mark =
+        brandMarkWith MarkSide [
+            prop.custom ("data-testid", "buddy-kachel")
+            prop.onPointerEnter (fun event ->
+                calm ()
+                cancel.current <- BuddyFlight.hold (string event.pointerType) (event.currentTarget :?> Browser.Types.HTMLElement))
+            prop.onPointerLeave (fun _ -> calm ())
+        ]
+    brandWith mark (fun () ->
+        calm ()
+        onClick ())
+
+/// Die Bühne für Buddys Flug (Styleguide §6): Figur, Flamme und Funken über der ganzen App, nimmt keine Klicks an, ist für
+/// Screenreader verborgen und außerhalb eines Flugs unsichtbar. Einmal in der Haupt-`View.fs`. Die Bilder haben erst eine
+/// Quelle, wenn das Modul mit dem Zeichner geladen ist (`BuddyFlight`).
+let buddyFlight () =
+    let testId (name: string) = prop.custom ("data-testid", name)
+    Html.div [
+        testId BuddyFlight.stageTestId
+        prop.ariaHidden true
+        prop.className "fixed inset-0 z-[60] overflow-hidden pointer-events-none invisible"
+        prop.children [
+            Html.canvas [ testId "buddy-funken"; prop.className "absolute inset-0 w-full h-full" ]
+            Html.canvas [
+                testId "buddy-figur"
+                prop.className "absolute top-0 left-0 origin-top-left max-w-none will-change-transform"
+            ]
+            Html.img [ testId "buddy-teile"; prop.alt ""; prop.className "hidden" ]
+            Html.img [ testId "buddy-flamme"; prop.alt ""; prop.className "hidden" ]
         ]
     ]
 
@@ -371,7 +419,7 @@ let sidebar (props: Props) =
             + $"border-r border-border-default {Backgrounds.dark}"
         )
         prop.children [
-            brand props.OnBrand
+            FlyingBrand props.OnBrand
             Html.nav [
                 prop.ariaLabel "Orte"
                 prop.className "flex flex-col gap-0.5"
@@ -431,7 +479,7 @@ let sidebarPreview (props: Props) =
     Html.div [
         prop.className $"flex {NavWidths.sidebar} h-[520px] flex-col gap-0.5 px-3 py-4 border border-border-default rounded-lg {Backgrounds.dark}"
         prop.children [
-            brand props.OnBrand
+            brandWith (brandMark MarkSide) props.OnBrand
             for item in navItems do
                 React.KeyedFragment (item.Label, [ sideRow (isCurrent props item.Page) item.Label item.Icon (countOf props item.Page) (fun () -> props.OnNavigate item.Page) ])
             sidebarGroupHead "Budget" None
