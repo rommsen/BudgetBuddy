@@ -115,11 +115,17 @@ let opening : CaptureState = {
 
 /// Wählt das Konto des Formulars. Jeder Kontowechsel läuft hier durch, von Hand (`ChooseCaptureAccount`) wie
 /// vorbelegt (`withDefaultAccount`). Steht das Konto außerhalb des Budgets (`isOnBudget` sagt `false`), fällt das Ziel
-/// weg, eine Kategorie (ledger-hhgab) wie ein Übertrag (ledger-zhcmq): der Server lehnt dort beides ab. Rein.
+/// weg, eine Kategorie (ledger-hhgab) wie ein Übertrag (ledger-zhcmq): der Server lehnt dort beides ab. Mit dem Ziel
+/// verfällt auch die Wahl (`TargetChosen`), damit die Kategorie zum Payee zurück im Budget wieder kommt. Ein selbst
+/// gewähltes „ohne Kategorie“ bleibt eine Wahl. Rein.
 let withAccount (isOnBudget: Guid -> bool) (accountId: Guid) (form: CaptureForm) : CaptureForm =
-    { form with
-        AccountId = Some accountId
-        Target = if isOnBudget accountId then form.Target else None }
+    if isOnBudget accountId then
+        { form with AccountId = Some accountId }
+    else
+        { form with
+            AccountId = Some accountId
+            Target = None
+            TargetChosen = form.TargetChosen && form.Target.IsNone }
 
 /// Steht das gewählte Konto außerhalb des Budgets? Dann zeigt das Feld „Kategorie“ den Text statt des Pickers
 /// (ledger-hhgab). Ohne Konto nein. Rein.
@@ -162,13 +168,13 @@ let amountText (amount: decimal) : string =
 
 /// Ein Zuletzt-Chip füllt Richtung, Betrag, Konto, Ziel, Payee und Memo; das Memo wird genau das der
 /// Vorlage, ohne Memo leer (ledger-sre0f, kein altes Memo bleibt stehen). Das Datum bleibt. Auf einem Konto außerhalb
-/// des Budgets fällt das Ziel der Vorlage weg (`withAccount`). Rein.
+/// des Budgets fällt das Ziel der Vorlage weg (`withAccount`), und der Chip gilt nicht als Wahl eines Ziels. Rein.
 let applyTemplate (isOnBudget: Guid -> bool) (template: LedgerBookingTemplate) (form: CaptureForm) : CaptureForm =
     { form with
         IsOutflow = template.IsOutflow
         AmountText = amountText template.Amount
         Target = template.Target
-        TargetChosen = true
+        TargetChosen = isOnBudget template.AccountId
         Payee = template.Payee
         Memo = template.Memo |> Option.defaultValue "" }
     |> withAccount isOnBudget template.AccountId
