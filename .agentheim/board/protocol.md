@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 12:55 -- Modeling / Refined: design-system-bf7ry - Buddy fliegt eine Runde
+
+**Type:** Modeling / Refine
+**BC:** design-system
+**Status after:** todo
+**Summary:** Roman hat die Skizze freigegeben. Version des Servers als Zeitstempel beim Bauen des Images, gemerkt nach der Landung, Zusammenspiel mit dem Neuladen der PWA festgelegt. Kriterien zu Nachladen, Markenregeln, Styleguide und Messung ergänzt.
+
+---
+
 ## 2026-12-22 12:47 -- Task verified and completed: ledger-xk67j - "Vermögen gesamt und Verlauf: Summe aller Konten getrennt nach im Budget und außerhalb, Verlauf je Monatsende aus Kontoständen und Depotbeständen"
 
 **Type:** Work / Task completion
