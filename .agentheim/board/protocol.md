@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 20:09 -- Task verified and completed: ledger-t0na2 - "Konten in Übersicht und Kontowahl am Handy: Summe passt nicht zur Liste, Hinweise fehlen"
+
+**Type:** Work / Task completion
+**Task:** ledger-t0na2 - "Konten in Übersicht und Kontowahl am Handy: Summe passt nicht zur Liste, Hinweise fehlen"
+**Summary:** Übersicht und Kontowahl zeigen Konten in „Budget“ und „Vermögen“ mit passender Summe je Kopf und tragen dieselben Hinweise wie die Seitenleiste, auch wenn das Kassenbuch noch nie offen war.
+**Duration:** 34m
+**Verification:** PASS (iteration 1)
+**Result source:** sidecar · layout both+sentinel · sidecar present
+**Files changed:** 14
+**Tests added:** 7
+**ADRs written:** none
+
+---
+
 ## 2026-12-22 19:43 -- Batch started: [ledger-t0na2]
 
 **Type:** Work / Batch start

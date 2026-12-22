@@ -705,13 +705,14 @@ let foregroundTests =
         testCase "Übersicht: mit altem Stand lädt sie mit dem heutigen Tag, mit frischem nicht" <| fun () ->
             let root = { rootOn Overview with Overview = overviewOn today }
             let reload = State.OverviewMsg (Components.Overview.Types.ForegroundReload today)
-            Expect.equal (sentBy (foreground 3.0) root) [ reload ] "alt"
+            // Der Bankvergleich trägt die Hinweise unter den Konten (ledger-t0na2).
+            Expect.equal (sentBy (foreground 3.0) root) [ reload; ledgerMsg LoadBankComparison ] "alt"
             Expect.isEmpty (sentBy (foreground 1.0) root) "frisch"
 
         testCase "Übersicht: über Mitternacht zeigt sie den neuen Tag, auch mit frischem Stand" <| fun () ->
             let root = { rootOn Overview with Overview = overviewOn (today.AddDays -1.0) }
             match sentBy (foreground 1.0) root with
-            | [ State.OverviewMsg msg ] ->
+            | [ State.OverviewMsg msg; State.LedgerMsg LoadBankComparison ] ->
                 let reloading, _ = Components.Overview.State.update msg root.Overview
                 Expect.equal reloading.Today today "der neue Tag"
                 Expect.equal reloading.Month root.Overview.Month "der Monat steht bis zur Antwort"

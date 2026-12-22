@@ -251,8 +251,12 @@ let initialLoadsOverviewCount (initialPage: Page) : bool =
 let rec pageLoadCmd (page: Page) : Cmd<Msg> =
     match page with
     | Overview ->
-        // Monat, neueste Buchungen, Konten und Stände; „heute“ geht als Parameter in die reine Rechnung.
-        Cmd.map OverviewMsg (Cmd.ofMsg (Components.Overview.Types.Entered (Components.Overview.State.berlinToday ())))
+        // Monat, neueste Buchungen, Konten und Stände; „heute“ geht als Parameter in die reine Rechnung. Dazu der
+        // Bankvergleich für die Hinweise unter den Konten (ledger-t0na2).
+        Cmd.batch [
+            Cmd.map OverviewMsg (Cmd.ofMsg (Components.Overview.Types.Entered (Components.Overview.State.berlinToday ())))
+            Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.LoadBankComparison)
+        ]
     | LedgerRules ->
         Cmd.batch [
             Cmd.map RulesMsg (Cmd.ofMsg Components.Rules.Types.LoadRules)
@@ -874,7 +878,11 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
                     Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.LoadCategories)
             ]
         | Overview when overview.Today <> today || foregroundReloadDue overview.Month overview.MonthLoadedAt now ->
-            model, Cmd.map OverviewMsg (Cmd.ofMsg (Components.Overview.Types.ForegroundReload today))
+            model,
+            Cmd.batch [
+                Cmd.map OverviewMsg (Cmd.ofMsg (Components.Overview.Types.ForegroundReload today))
+                Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.LoadBankComparison)
+            ]
         | Budget when foregroundReloadDue model.Budget.Month model.Budget.MonthLoadedAt now ->
             model, Cmd.map BudgetMsg (Cmd.ofMsg Components.Budget.Types.QuietReloadRequested)
         | Settings -> model, Cmd.map SettingsMsg (Cmd.ofMsg Components.Settings.Types.LoadBankStatus)
@@ -1224,7 +1232,22 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
                     { model.Budget with
                         SheetLine = Some { Tone = Components.Budget.Types.LineError; Text = text; Undo = None } } },
             Cmd.map OverviewMsg cmd
-        | _ -> { model with Overview = overview' }, Cmd.map OverviewMsg cmd
+        | _ ->
+            // Die Hinweise der Depots brauchen die Wertpapierkonten (ledger-t0na2). Kennt das Kassenbuch die Konten schon,
+            // lädt `LoadBankComparison` die Depot-Ansichten mit; sonst nennt sie hier die Übersicht.
+            let ledger, depotCmd =
+                match overviewMsg with
+                | Components.Overview.Types.AccountsLoaded (request, Ok accounts) when
+                    request = model.Overview.AccountsRequest
+                    && model.CurrentPage = Overview
+                    && not (RemoteData.isSuccess model.Ledger.Accounts)
+                    ->
+                    Components.Ledger.State.startDepotViews
+                        (Components.Ledger.State.securitiesAccountIds (Success accounts))
+                        model.Ledger
+                | _ -> model.Ledger, Cmd.none
+            { model with Overview = overview'; Ledger = ledger },
+            Cmd.batch [ Cmd.map OverviewMsg cmd; Cmd.map LedgerMsg depotCmd ]
 
     // „Im Kassenbuch zeigen“ im Report (budgeting-rp097): das Kassenbuch in „Alle im Budget“ mit Kategorie (oder Chip „Ohne
     // Kategorie“), Zeitraum und Suche des Betrags; die übrigen Filter und Chips sind zurückgesetzt. Ein neuer Eintrag im

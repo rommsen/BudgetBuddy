@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 3
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 223
+- **Doing:** 0
+- **Done:** 224
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **ledger-t0na2** — "Konten in Übersicht und Kontowahl am Handy: Summe passt nicht zur Liste, Hinweise fehlen" (bug) — `doing/ledger-t0na2-konten-in-uebersicht-und-kontowahl-am-handy.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **ledger-t0na2** — "Konten in Übersicht und Kontowahl am Handy: Summe passt nicht zur Liste, Hinweise fehlen" (bug) — `done/ledger-t0na2-konten-in-uebersicht-und-kontowahl-am-handy.md`
 - **ledger-etfe2** — "Nach einer Änderung zeigt BB alte Stände: Kontostände, Listen und Übersicht laden nicht überall nach" (bug) — `done/ledger-etfe2-nach-einer-aenderung-zeigt-bb-alte-staende.md`
 - **ledger-h5d5q** — "„Neue Buchung“: ungültiges Datum und doppeltes Absenden kommen still durch, Bob bucht auf gesperrte Konten" (bug) — `done/ledger-h5d5q-buchung-anlegen-und-aufteilen-falsches-kommt-durch.md`
 - **ledger-p507t** — "Aufteilung: 1 Cent Abweichung lässt sich speichern, alte Aufteilungen mit YNAB-Kennung sind gesperrt" (bug) — `done/ledger-p507t-aufteilung-cent-und-alte-sperre.md`

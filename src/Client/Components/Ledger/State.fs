@@ -114,7 +114,38 @@ let depotHints (views: Map<Guid, RemoteData<DepotAccountView>>) : Map<Guid, stri
         | NotAsked | Loading | Failure _ -> None)
     |> Map.ofList
 
-/// Der Hinweis unter einem Konto der Seitenleiste: bei einem Wertpapierkonto der Hinweis seiner Depot-Ansicht
+/// Die Depot-Ansichten der Wertpapierkonten `securities` laden (ledger-qj7tk). Ohne ein solches Konto passiert nichts.
+/// Eine geladene Sicht bleibt bis zur Antwort stehen: kein Sprung in Kopf, Panel und Hinweisen.
+let startDepotViews (securities: Set<Guid>) (model: Model) : Model * Cmd<Msg> =
+    match Set.toList securities with
+    | [] -> model, Cmd.none
+    | ids ->
+        let generation = model.DepotViewsGeneration + 1
+        let loadOne (id: Guid) =
+            async {
+                try
+                    let! result = Retry.reading Api.ledger.getDepotAccountView id
+                    return id, result
+                with ex ->
+                    return id, Error ex.Message
+            }
+        let cmd =
+            Cmd.OfAsync.either
+                (fun () -> ids |> List.map loadOne |> Async.Parallel)
+                ()
+                (fun results -> DepotViewsLoaded (generation, List.ofArray results))
+                (fun ex -> DepotViewsLoaded (generation, ids |> List.map (fun id -> id, Error ex.Message)))
+        let views =
+            ids
+            |> List.fold
+                (fun (acc: Map<Guid, RemoteData<DepotAccountView>>) id ->
+                    match acc.TryFind id with
+                    | Some (Success _) -> acc
+                    | _ -> acc.Add(id, Loading))
+                model.DepotViews
+        { model with DepotViews = views; DepotViewsGeneration = generation }, cmd
+
+/// Der Hinweis unter einem Konto (Seitenleiste, Kontowahl, Übersicht über `accountHint`): bei einem Wertpapierkonto der Hinweis seiner Depot-Ansicht
 /// (`depotHints`), sonst „weicht ab“, wenn sein Stand nicht zur Bank passt. „Alle im Budget“ trägt nie einen.
 let sidebarAccountHint (deviating: Set<Guid>) (hints: Map<Guid, string>) (filter: AccountFilter) : string option =
     match filter with
@@ -150,6 +181,14 @@ let selectedIsSecurities (model: Model) : bool =
 /// Übersicht im Panel lesen dieselbe Menge, ein Wertpapierkonto ist nie darin (`deviatingAccountIds`).
 let deviatingIds (model: Model) : Set<Guid> =
     deviatingAccountIds (securitiesAccountIds model.Accounts) model.BankComparison
+
+/// Der Hinweis je Konto, dieselbe Quelle für Seitenleiste, Kontowahl und Übersicht (ledger-t0na2). `accounts` sind die
+/// Konten, die der Ort zeigt: Seitenleiste und Übersicht haben eigene, auch bevor das Kassenbuch offen war. Sie sagen,
+/// welches Konto ein Wertpapierkonto ist und deshalb nie „weicht ab“ trägt. Einmal vor den Zeilen bilden.
+let accountHint (accounts: RemoteData<LedgerAccountsView>) (ledger: Model) : AccountFilter -> string option =
+    sidebarAccountHint
+        (deviatingAccountIds (securitiesAccountIds accounts) ledger.BankComparison)
+        (depotHints ledger.DepotViews)
 
 /// Steht der Tab „Positionen“ offen? Nur bei einem gewählten Wertpapierkonto.
 let positionsOpen (model: Model) : bool = model.PositionsShown && selectedIsSecurities model
@@ -2493,34 +2532,8 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     // Depot-Ansicht (ledger-qj7tk, ADR 0117 Punkt 7)
     // ============================================
     | LoadDepotViews ->
-        match securitiesAccountIds model.Accounts |> Set.toList with
-        | [] -> model, Cmd.none, NoOp
-        | ids ->
-            let generation = model.DepotViewsGeneration + 1
-            let loadOne (id: Guid) =
-                async {
-                    try
-                        let! result = Retry.reading Api.ledger.getDepotAccountView id
-                        return id, result
-                    with ex ->
-                        return id, Error ex.Message
-                }
-            let cmd =
-                Cmd.OfAsync.either
-                    (fun () -> ids |> List.map loadOne |> Async.Parallel)
-                    ()
-                    (fun results -> DepotViewsLoaded (generation, List.ofArray results))
-                    (fun ex -> DepotViewsLoaded (generation, ids |> List.map (fun id -> id, Error ex.Message)))
-            // Eine geladene Sicht bleibt bis zur Antwort stehen: kein Sprung in Kopf, Panel und Seitenleiste.
-            let views =
-                ids
-                |> List.fold
-                    (fun (acc: Map<Guid, RemoteData<DepotAccountView>>) id ->
-                        match acc.TryFind id with
-                        | Some (Success _) -> acc
-                        | _ -> acc.Add(id, Loading))
-                    model.DepotViews
-            { model with DepotViews = views; DepotViewsGeneration = generation }, cmd, NoOp
+        let started, cmd = startDepotViews (securitiesAccountIds model.Accounts) model
+        started, cmd, NoOp
 
     | DepotViewsLoaded (generation, _) when generation <> model.DepotViewsGeneration ->
         model, Cmd.none, NoOp

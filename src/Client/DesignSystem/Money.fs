@@ -552,12 +552,21 @@ let balanceUnavailable () =
         ]
     ]
 
+/// Der kurze Hinweis unter einem Kontonamen („weicht ab“, „neues Papier“, „nicht zugeordnet“): 11 px in `attention`,
+/// gleich in Seitenleiste, Kontowahl und Übersicht (ledger-j7ke3, ledger-t0na2).
+let accountHint (testId: string) (text: string) =
+    Html.span [
+        prop.custom ("data-testid", testId)
+        prop.className $"block {Tokens.FontSizes.microPlus} {Tokens.Colors.attention}"
+        prop.text text
+    ]
+
 /// Eine Zeile der Kontowahl im Sheet (ledger-d9z3n, Prototyp Sheet „Konto“): links der Name, rechts der Saldo
 /// (negativ in Rot) und beim gewählten Konto ein Haken im Akzent. Name und Saldo stehen auf jeder Zeile in Primärtext,
 /// die Zeilen trennt eine Linie. Die gewählte Zeile trägt einen Akzentrahmen, die übrigen einen Rahmen gleicher Stärke,
-/// der nur unten sichtbar ist, damit nichts springt. 56 px hoch wie die Zeile im Prototyp. Der Aufrufer legt die Karte
-/// darum (`rounded-xl border border-border-subtle bg-surface-card`).
-let accountChoiceRow (testId: string) (label: string) (value: ReactElement) (isActive: bool) (onClick: unit -> unit) =
+/// der nur unten sichtbar ist, damit nichts springt. 56 px hoch wie die Zeile im Prototyp, auch mit `hint` unter dem
+/// Namen (ledger-t0na2). Der Aufrufer legt die Karte darum (`rounded-xl border border-border-subtle bg-surface-card`).
+let accountChoiceRow (testId: string) (label: string) (hint: string option) (value: ReactElement) (isActive: bool) (onClick: unit -> unit) =
     Html.button [
         prop.type' "button"
         prop.custom ("data-testid", testId)
@@ -567,7 +576,7 @@ let accountChoiceRow (testId: string) (label: string) (value: ReactElement) (isA
         prop.className (
             // Alle Zeilen in Primärtext mit Trennlinie (Prototyp `.row`: 56 px, 500); das gewählte Konto
             // markieren nur Haken und Akzentrahmen (ledger-d9z3n, Iteration 2).
-            "w-full flex items-center gap-3 px-3 py-2 min-h-14 text-left transition-colors hover:bg-surface-hover "
+            "account-choice-row w-full flex items-center gap-3 px-3 py-2 min-h-14 text-left transition-colors hover:bg-surface-hover "
             + if isActive then $"border rounded-xl {Tokens.Borders.accent}" else "border border-transparent border-b-border-subtle last:border-b-transparent"
         )
         prop.children [
@@ -575,6 +584,9 @@ let accountChoiceRow (testId: string) (label: string) (value: ReactElement) (isA
                 prop.className "flex-1 min-w-0"
                 prop.children [
                     Truncate.text $"block text-sm font-medium {Tokens.Colors.textPrimary}" label
+                    match hint with
+                    | Some text -> accountHint "account-choice-hint" text
+                    | None -> ()
                 ]
             ]
             Html.span [ prop.className "shrink-0"; prop.children [ value ] ]

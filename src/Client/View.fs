@@ -44,9 +44,8 @@ let private sidebarAccounts (model: Model) (dispatch: Msg -> unit) : Navigation.
         let selected = if isLedgerPage model.CurrentPage then model.Ledger.SelectedFilter else None
         // „weicht ab“ unter jedem Konto, dessen Stand nicht zur Bank passt (ledger-j7ke3), bei einem Wertpapierkonto
         // stattdessen „neues Papier“ oder „nicht zugeordnet“ aus seiner Depot-Ansicht (ledger-qj7tk). Vergleich und
-        // Depot-Ansichten laden mit dem Kassenbuch; vor dessen erstem Öffnen steht kein Hinweis.
-        let deviating = Components.Ledger.State.deviatingIds model.Ledger
-        let hints = Components.Ledger.State.depotHints model.Ledger.DepotViews
+        // Depot-Ansichten laden mit Übersicht und Kassenbuch; vor deren erstem Öffnen steht kein Hinweis.
+        let hintOf = Components.Ledger.State.accountHint model.Overview.Accounts model.Ledger
         let value (balance: Components.Ledger.View.CardBalance) =
             match balance with
             | Components.Ledger.View.BalanceShown money -> Navigation.AccountAmount (money.Amount, money.Currency)
@@ -57,7 +56,7 @@ let private sidebarAccounts (model: Model) (dispatch: Msg -> unit) : Navigation.
               Label = card.Label
               Value = value card.Balance
               IsActive = selected = Some card.Filter
-              Hint = Components.Ledger.State.sidebarAccountHint deviating hints card.Filter
+              Hint = hintOf card.Filter
               OnClick = fun () -> dispatch (OpenLedgerAccountFromMenu card.Filter) }
         // „Budget“ mit „Alle im Budget“ und den Konten im Budget, darunter „Vermögen“ mit Summe (ledger-qj7tk).
         let groups = Components.Ledger.View.buildAccountGroups accounts model.Overview.Balances
@@ -293,13 +292,17 @@ let view (model: Model) (dispatch: Msg -> unit) =
                             | Overview ->
                                 Components.Overview.View.view
                                     model.Overview
+                                    (Components.Ledger.State.accountHint model.Overview.Accounts model.Ledger)
                                     { Fetch = fun () -> dispatch FetchFromBank
                                       OpenSettings = fun () -> dispatch (NavigateTo Settings)
                                       OpenBudget = fun () -> dispatch (NavigateTo Budget)
                                       OpenOverdrawn = fun () -> dispatch OpenBudgetOverdrawn
                                       OpenAccount = fun filter -> dispatch (OpenLedgerAccount filter)
                                       OpenEntry = fun entryId -> dispatch (NavigateTo (LedgerEntry entryId))
-                                      Retry = fun () -> dispatch (OverviewMsg Components.Overview.Types.ReloadRequested)
+                                      Retry =
+                                        fun () ->
+                                            dispatch (OverviewMsg Components.Overview.Types.ReloadRequested)
+                                            dispatch (LedgerMsg Components.Ledger.Types.LoadBankComparison)
                                       OpenTodo = fun target -> dispatch (OpenOverviewTodo target)
                                       Capture = fun () -> dispatch CaptureFromOverview
                                       OpenPinned = fun categoryId -> dispatch (OpenPinnedCategory categoryId)
