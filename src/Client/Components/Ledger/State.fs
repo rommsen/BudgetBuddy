@@ -889,6 +889,14 @@ let pageRequest (model: Model) (page: int) : (LedgerEntryPageQuery * (Result<Led
     model.SelectedFilter
     |> Option.map (fun filter -> buildPageQuery model filter page, entriesPageAnswer model page)
 
+/// Zustand nach dem Start, Anfrage und Antwort einer Summen-Abfrage, wie `RunRefreshTotals` sie absetzt: Seite 0 der
+/// gewählten Sicht ohne Abzug lokal entfernter Zeilen. Rein; `None` ohne Konto-Filter.
+let totalsRequest (model: Model) : (Model * LedgerEntryPageQuery * (Result<LedgerEntryPage, string> -> Msg)) option =
+    model.SelectedFilter
+    |> Option.map (fun filter ->
+        let started, answer = startTotalsRefresh model
+        started, { buildPageQuery model filter 0 with LocallyRemoved = 0 }, answer)
+
 /// Anfrage und Antwort des Nachladens im Hintergrund, wie `RunRefreshEntries` sie absetzt (ledger-ct3cx):
 /// dieselbe Filterung und Sortierung ab Zeile 0, so viele Zeilen wie die geladenen Seiten fassen, ohne
 /// Abzug lokal entfernter Zeilen. `None` ohne Konto-Filter oder wenn kein Nachladen mehr läuft. Rein.
@@ -1166,6 +1174,13 @@ let payeeChoicesQuery (scope: LedgerAccountScope) : LedgerPayeeSuggestionQuery =
     AmountMax = None
     AmountDirection = AllDirections
 }
+
+/// Anfrage und Antwort der Payee-Auswahl, wie `RunLoadPayeeChoices` sie absetzt: der Umfang, für den die Auswahl zuletzt
+/// geöffnet wurde. Rein.
+let payeeChoicesRequest
+    (model: Model)
+    : LedgerPayeeSuggestionQuery * (Result<LedgerPayeeSuggestion list, string> -> Msg) =
+    payeeChoicesQuery model.PayeeChoicesScope, payeeChoicesAnswer model
 
 /// Nach einer Änderung des Betrags: Historie der offenen Buchung und Kontostände neu holen.
 let private afterAmountChange (entryId: Guid) (model: Model) : Cmd<Msg> =
@@ -4003,12 +4018,13 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         | _ -> model, Cmd.none, NoOp
 
     | RunLoadPayeeChoices ->
+        let query, answer = payeeChoicesRequest model
         let cmd =
             Cmd.OfAsync.either
                 (Retry.reading Api.ledger.getLedgerPayeeSuggestions)
-                (payeeChoicesQuery model.PayeeChoicesScope)
-                (Ok >> payeeChoicesAnswer model)
-                (fun ex -> payeeChoicesAnswer model (Error ex.Message))
+                query
+                (Ok >> answer)
+                (fun ex -> answer (Error ex.Message))
         model, cmd, NoOp
 
     | PayeeChoicesLoaded (generation, _) when generation <> model.PayeeChoicesGeneration -> model, Cmd.none, NoOp
@@ -4830,11 +4846,9 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         | _ -> model, Cmd.none, NoOp
 
     | RunRefreshTotals ->
-        match model.SelectedFilter with
+        match totalsRequest model with
         | None -> model, Cmd.none, NoOp
-        | Some filter ->
-            let query = { buildPageQuery model filter 0 with LocallyRemoved = 0 }
-            let started, answer = startTotalsRefresh model
+        | Some (started, query, answer) ->
             let cmd =
                 Cmd.OfAsync.either
                     (Retry.reading Api.ledger.getLedgerEntriesPage)
