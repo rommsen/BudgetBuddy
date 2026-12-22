@@ -1239,9 +1239,10 @@ let getCategoryMonthlyActivity (categoryId: YnabCategoryId) (firstDays: DateTime
 
 /// Die Netto-Aktivität mehrerer Kategorien in den Monaten ab `firstDays` (aufsteigend), in einer Abfrage für
 /// alle (budgeting-p2zr6, Targets prüfen). Je Kategorie wie `monthlyActivity`, also mit Split-Anteil und ohne
-/// Überträge, gerechnet in einem Durchgang (`monthlyActivityByCategory`). Eine Kategorie ohne Buchung fehlt in der Map. Buchungen auf einem Konto außerhalb des Budgets (Budget-Achse,
-/// ADR 0117 Punkt 1) und Überträge von außerhalb ins Budget (Punkt 8, sie zählen nach Zu verteilen) zählen nicht
-/// (`budgetCategoryEntries`); ein Konto ohne Zeile in `ledger_accounts` zählt wie eines im Budget.
+/// Überträge, gerechnet in einem Durchgang (`monthlyActivityByCategory`). Eine Kategorie ohne Buchung fehlt in der Map.
+/// Buchungen auf einem Konto außerhalb des Budgets (Budget-Achse, ADR 0117 Punkt 1) und Überträge von außerhalb ins
+/// Budget (Punkt 8, sie zählen nach Zu verteilen) zählen nicht (`budgetCategoryEntries`); ein Konto ohne Zeile in
+/// `ledger_accounts` zählt wie eines im Budget.
 let getMonthlyActivityByCategory (categoryIds: Guid list) (firstDays: DateTime list) : Async<Map<Guid, (DateTime * Money) list>> =
     async {
         match firstDays, categoryIds with
