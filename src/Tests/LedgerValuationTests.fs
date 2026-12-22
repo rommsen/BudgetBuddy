@@ -154,6 +154,15 @@ let budgetAmountTests =
             let outcome = value InBudget 1010m [ baseNov ] transfers [ position isinA 10m 1000m december ]
             Expect.equal (amountAndBalancing outcome) (-10m, Full) "1.000 − 1.010"
         }
+        // Ein Konto mit zwei Papieren: hat nur eines mehr (weniger) Stück, ist der Übertrag trotzdem gedeckt.
+        test "Kauf oder Verkauf eines von zwei Papieren mit passendem Übertrag gleicht auf den Marktwert aus" {
+            let baseline = valuation 10L Full november [ isinA, 10m, 1000m; isinB, 4m, 400m ]
+            let unchanged = position isinB 4m 400m december
+            let bought = value InBudget 1900m [ baseline ] [ { Position = 11L; Amount = eur 500m } ] [ position isinA 15m 1575m december; unchanged ]
+            Expect.equal (amountAndBalancing bought) (75m, Full) "1.975 − 1.900"
+            let sold = value InBudget 800m [ baseline ] [ { Position = 11L; Amount = eur -600m } ] [ position isinA 5m 550m december; unchanged ]
+            Expect.equal (amountAndBalancing sold) (150m, Full) "950 − 800"
+        }
         test "Ein Komplettverkauf mit Übertrag hinaus bucht den realisierten Gewinn" {
             let sold = value InBudget -100m [ baseNov ] [ { Position = 11L; Amount = eur -1100m } ] []
             Expect.equal (amountAndBalancing sold) (100m, Full) "0 − (−100)"
@@ -602,6 +611,34 @@ let commandTests =
             Expect.isOk (Ledger.CommandHandlers.deleteEntry now first.Id |> run) "Dezember löschen"
             Expect.isOk (Ledger.CommandHandlers.restoreDeletedEntry now first.Id |> run) "Januar entstand vor dem Löschen"
             Expect.equal (accountBalance (Ledger.Persistence.loadEntriesForAccount budget |> run)) (eur 1080m) "Marktwert vom Januar"
+
+        // Intakt-Szenario dazu: die Sperre gilt nur für Bewertungen.
+        testCase "Eine gewöhnliche Buchung lässt sich wiederherstellen, auch wenn das Konto seitdem neu bewertet ist" <| fun () ->
+            seededReadyToAssign () |> ignore
+            let _, depot = setUp ()
+            let budget = classify depot isinA (OpenBudgetAccount $"eaab1-{Guid.NewGuid()} ETF")
+            transferInto budget 1000m
+            let ordinary = newEntryId ()
+            Ledger.Persistence.appendAndApply [
+                { EntryId = ordinary
+                  OccurredAt = now
+                  Actor = UserInBb
+                  Body =
+                    CashExpenseAdded {
+                        AccountId = budget
+                        Date = DateTime(2026, 12, 2)
+                        Amount = eur -12m
+                        Payee = Some "Gebühr erfunden"
+                        Memo = None
+                        Category = None
+                        Cleared = Uncleared
+                        Approved = false
+                        ImportId = None } } ]
+            |> run
+            Expect.isOk (Ledger.CommandHandlers.deleteEntry now ordinary |> run) "Löschen"
+            record (observationOf depot (DateTime(2026, 12, 18, 17, 0, 0, DateTimeKind.Utc)) [ position isinA 10m 1050m december ]) |> run |> ignore
+            Expect.equal (valuationsIn budget).Length 1 "bewertet nach dem Löschen"
+            Expect.isOk (Ledger.CommandHandlers.restoreDeletedEntry now ordinary |> run) "wiederhergestellt"
 
         // Regression (Review ledger-nwd34): eine Ausnahme beim Bewerten (hier beim Laden der Kontohistorie) kam beim
         // ING-Abruf als „Bestand nicht abgelegt“ an, obwohl der Bestand schon geschrieben war.

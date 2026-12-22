@@ -697,18 +697,8 @@ let caseTests =
             let _, _, outside = run (ReviewConfirmedNew (idOf dupD, Ok ())) (newOne |> step ReviewLeft)
             Expect.equal outside (ShowToast (reviewConfirmedNewText, ToastSuccess)) "Toast außerhalb"
 
-        // banking-import-m7b3z: Die Wartemarke geht, der Toast sagt nichts von YNAB.
-        testCase "Ist neu nur in BB: Wartemarke weg, Zeile wie gesendet, außerhalb der Toast Als neu übernommen" <| fun () ->
-            let newOne = reviewing [ dupD; cardA ] |> step ReviewConfirmNew
-            let confirmed, inReview, external = run (ReviewConfirmedNew (idOf dupD, Ok ())) newOne
-            Expect.equal external NoOp "im Durchgehen kein Toast"
-            Expect.equal (lineOf confirmed) (Some (FeedbackOk, "Als neu übernommen", "Payee v6s7c 1", None)) "Zeile wie gesendet"
-            Expect.equal (reviewCardOf confirmed |> Option.map reviewCardKindOf) (Some NormalCard) "normale Karte"
-            Expect.contains inReview (RunReviewRefresh (idOf dupD)) "die Karte lädt nach"
-            let _, sent, external = run (ReviewConfirmedNew (idOf dupD, Ok ())) (newOne |> step ReviewLeft)
-            Expect.equal external (ShowToast ("Als neu übernommen", ToastSuccess)) "Toast außerhalb, ohne geht nach YNAB"
-            Expect.contains sent (RunRefreshEntry (idOf dupD)) "lädt die Buchung nach"
-            // In der Liste: dieselbe Zeile ohne Wartemarke.
+        // banking-import-m7b3z
+        testCase "Ist neu nimmt der Zeile in der Liste die Wartemarke" <| fun () ->
             let listed = { fst (Components.Ledger.State.init ()) with Entries = Success [ dupD ] }
             let after, _, _ = run (ReviewConfirmedNew (idOf dupD, Ok ())) listed
             let rowOf (model: Model) =

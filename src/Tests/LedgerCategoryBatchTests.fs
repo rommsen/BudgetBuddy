@@ -176,7 +176,7 @@ let categoryBatchCommandTests =
             Expect.isNone (entryOf keptOut).Category "die Ausnahme bleibt"
 
         // ledger-p4n7c (ADR 0112 Punkt 3): ohne YNAB-Ziel schreibt nur BB, kein Fehlvermerk „nicht verknüpft“.
-        testCase "ohne YNAB-Ziel: je Buchung nur EntryRecategorized, alles NotSent, kein Fehlvermerk" <| fun () ->
+        testCase "ohne YNAB-Ziel: je Buchung nur EntryRecategorized, kein Fehlvermerk" <| fun () ->
             let account = freshAccount ()
             let unlinked = seedUnlinked account
             let linked, _ = seedLinked account None []
