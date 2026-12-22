@@ -1579,8 +1579,10 @@ type CategoryChangeOutcome = {
     /// Nach einem Übertrag oder einer Aufteilung (Setzen, Wechseln, Lösen, Aufteilen, Aufheben): die Buchung und jede andere
     /// Seite, die davor oder danach zu ihr gehört, mit ihrem Stand nach dem Befehl (ledger-etfe2). Der Client trägt ihn
     /// ein, bevor die Liste nachlädt, damit eine Zeile, die aus dem Filter fällt oder umsortiert würde, stehen bleibt (ADR
-    /// 0055 Punkt 9). Eine weggenommene Gegenbuchung trägt `Removal`. `None` ohne Änderung, bei einer reinen
-    /// Kategorieänderung und wenn das Lesen nach dem Schreiben scheitert.
+    /// 0055 Punkt 9). Eine weggenommene Gegenbuchung trägt `Removal`. `None` ohne Änderung, wenn weder davor noch danach
+    /// eine andere Seite dazugehört (Kategorie einer einfachen Buchung, Aufteilung ohne Übertragszeile) und wenn das Lesen
+    /// nach dem Schreiben scheitert. Trägt ein Übertrag eine Kategorie (die andere Seite liegt außerhalb des Budgets),
+    /// kommt das Feld auch nach einer reinen Kategorieänderung.
     ChangedEntries: LedgerEntryView list option
 }
 
