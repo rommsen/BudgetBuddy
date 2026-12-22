@@ -960,6 +960,7 @@ let private statsSection =
                         let stacked key label running selected lower upper : Stats.StackedBar =
                             { Key = key
                               Label = label
+                              Year = None
                               AriaLabel = $"{label}: im Budget und außerhalb"
                               Running = running
                               Selected = selected
@@ -3366,7 +3367,7 @@ let private ReportDemo () =
                 Html.div [
                     prop.className "flex max-w-[420px] items-center gap-2"
                     prop.children [
-                        Report.menuButtonFluid "demo-period-fluid" "Letzte 12 Monate" "Jan – Dez 2026" false ignore
+                        Report.menuButtonFluid "demo-period-fluid" "Letzte 12 Monate" "Letzte 12 Monate" "Jan – Dez 2026" false ignore
                         Button.inlineAccentLink "demo-inline-link" "Heute zeigen" true ignore
                     ]
                 ]

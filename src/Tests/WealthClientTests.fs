@@ -28,10 +28,16 @@ let private point (month: MonthIndex) (isToday: bool) (budget: decimal option) (
 let private view (yearly: bool) (firstHoldings: DateTime option) (points: WealthPoint list) : WealthView =
     { Yearly = yearly; Points = points; FirstHoldingsDay = firstHoldings; FirstBookingMonth = Some "2018-01-01"; HasAccounts = true }
 
+let private accountAt (onBudget: bool) (stand: WealthStand) : WealthAccount =
+    { AccountId = depotId; Name = Some "Depot"; OnBudget = onBudget; Stand = stand }
+
+/// Außerhalb liegt schon ein Depot, aber noch ohne Bestand.
+let private awaitingDepot (p: WealthPoint) : WealthPoint = { p with Accounts = [ accountAt false NoHoldingsYet ] }
+
 /// Oktober bis Dezember, das Depot ab November.
 let private withDepotStart =
     view false (Some (DateTime(2026, 11, 3)))
-        [ point (m 2026 10) false (Some 100m) None
+        [ point (m 2026 10) false (Some 100m) None |> awaitingDepot
           point (m 2026 11) false (Some 90m) (Some 50m)
           point (m 2026 12) true (Some 130m) (Some 45m) ]
 
@@ -54,8 +60,35 @@ let textTests =
         }
 
         test "24 Monate zeigen Monate, 25 Monate Jahre" {
-            Expect.equal (periodSpanText (m 2025 1) december) "Jan 2025 – Dez 2026" "24"
-            Expect.equal (periodSpanText (m 2024 12) december) "2024 – 2026" "25"
+            Expect.equal (periodSpanText december (m 2025 1) december) "Jan 2025 – Dez 2026" "24"
+            Expect.equal (periodSpanText december (m 2024 12) december) "2024 – 2026" "25"
+        }
+
+        // Review zu ledger-xk67j: „2023 – 2026“ stand im Knopf, der letzte Balken war Ende 2025.
+        test "Über 24 Monate nennt der Knopf das Jahr des letzten Balkens" {
+            Expect.equal (periodSpanText december (m 2023 3) (m 2026 5)) "2023 – 2025" "endet mitten im Jahr"
+            Expect.equal (periodSpanText december (m 2020 1) (m 2025 12)) "2020 – 2025" "endet im Dezember"
+            Expect.equal (periodSpanText (m 2026 5) (m 2024 1) (m 2026 5)) "2024 – 2026" "reicht bis heute"
+        }
+
+        test "Am Handy nennt der Knopf bei einem freien Zeitraum die Monate statt „Frei“, eine Vorgabe ihren Namen" {
+            Expect.equal (periodPhoneName "Jan – Dez 2025" (Custom (m 2025 1, m 2025 12))) "Jan – Dez 2025" "frei"
+            Expect.equal (periodPhoneName "Jan – Dez 2026" (Preset LastTwelve)) "Letzte 12 Monate" "Vorgabe"
+        }
+
+        // Review zu ledger-xk67j: ohne ein Konto auf der Seite stand „noch kein Bestand“.
+        test "Ohne Konto auf einer Seite steht „kein Konto“, „noch kein Bestand“ nur bei einem Depot ohne Bestand" {
+            let empty = view false None [ point october false (Some 100m) None; point december true (Some 130m) None ]
+            Expect.equal (sideChange empty 1 false) { Amount = None; Text = "kein Konto" } "Kachel"
+            Expect.stringEnds (barAriaLabel false empty.Points.[1]) "außerhalb kein Konto" "Ansage"
+            let budgetDepot = { empty.Points.[1] with Accounts = [ accountAt true NoHoldingsYet ] }
+            Expect.stringEnds (barAriaLabel false budgetDepot) "außerhalb kein Konto" "das Depot liegt im Budget"
+        }
+
+        test "Hatte eine Seite einen Stand und hat am gewählten Stichtag keinen, sagt die Kachel, warum" {
+            let ended last = view false None [ point october false None (Some 50m); last ]
+            Expect.equal (sideChange (ended (point december true None None)) 1 false) { Amount = None; Text = "kein Konto" } "Konto geschlossen und leer"
+            Expect.equal (sideChange (ended (point december true None None |> awaitingDepot)) 1 false) { Amount = None; Text = "noch kein Bestand" } "Geld wieder weg, noch kein Bestand"
         }
 
         test "Name und Ansage eines Stichtags" {
@@ -73,6 +106,12 @@ let textTests =
             Expect.equal (note 2) (DepotNote "Vor Nov 2026 ohne Depot.") "heute"
         }
 
+        test "Beginnt das Depot genau im ersten Monat, steht der Satz und die Linie am ersten Balken" {
+            let fromStart = { withDepotStart with FirstHoldingsDay = Some (DateTime(2026, 10, 1)) }
+            Expect.equal (totalNote october december fromStart 2) (DepotNote "Vor Okt 2026 ohne Depot.") "Satz"
+            Expect.equal (depotLine october december fromStart) (Some (0, "Depot ab Okt 2026")) "Linie"
+        }
+
         test "Beginnt das Depot nicht im Zeitraum, steht die Veränderung der Summe seit dem ersten Stichtag" {
             let expected = TotalChange { Amount = Some (eur 75m); Text = "seit Ende Okt" }
             Expect.equal (totalNote october december { withDepotStart with FirstHoldingsDay = None } 2) expected "ohne Depot"
@@ -85,33 +124,34 @@ let textTests =
 
         test "Eine Kachel vergleicht mit dem ersten eigenen Stichtag im Zeitraum" {
             let budget = sideChange withDepotStart
-            Expect.equal (budget 0 _.InBudget) { Amount = None; Text = "Beginn des Zeitraums" } "Beginn"
-            Expect.equal (budget 1 _.InBudget) { Amount = Some (eur -10m); Text = "seit Ende Okt" } "im Minus"
-            Expect.equal (budget 0 _.Outside) { Amount = None; Text = "noch kein Bestand" } "noch kein Bestand"
-            Expect.equal (budget 1 _.Outside) { Amount = None; Text = "erster Monat mit Depot" } "erster Bestand"
-            Expect.equal (budget 2 _.Outside) { Amount = Some (eur -5m); Text = "seit Ende Nov" } "seit dem ersten Bestand"
+            Expect.equal (budget 0 true) { Amount = None; Text = "Beginn des Zeitraums" } "Beginn"
+            Expect.equal (budget 1 true) { Amount = Some (eur -10m); Text = "seit Ende Okt" } "im Minus"
+            Expect.equal (budget 0 false) { Amount = None; Text = "noch kein Bestand" } "noch kein Bestand"
+            Expect.equal (budget 1 false) { Amount = None; Text = "erster Monat mit Depot" } "erster Bestand"
+            Expect.equal (budget 2 false) { Amount = Some (eur -5m); Text = "seit Ende Nov" } "seit dem ersten Bestand"
         }
 
         test "Je Jahresende heißt es „dabei seit“ und „seit Ende 2024“, über den Jahreswechsel steht das Jahr dabei" {
             let years =
                 view true (Some (DateTime(2026, 7, 2)))
                     [ point (m 2024 12) false (Some 10m) None; point (m 2025 12) false (Some 20m) None; point december true (Some 30m) (Some 5m) ]
-            Expect.equal (sideChange years 2 _.Outside) { Amount = None; Text = "dabei seit Jul 2026" } "erster Bestand"
-            Expect.equal (sideChange years 2 _.InBudget) { Amount = Some (eur 20m); Text = "seit Ende 2024" } "Jahr"
+            Expect.equal (sideChange years 2 false) { Amount = None; Text = "dabei seit Jul 2026" } "erster Bestand"
+            Expect.equal (sideChange years 2 true) { Amount = Some (eur 20m); Text = "seit Ende 2024" } "Jahr"
             let turn = view false None [ point (m 2025 12) false (Some 10m) None; point (m 2026 1) true (Some 12m) None ]
-            Expect.equal (sideChange turn 1 _.InBudget).Text "seit Ende Dez 2025" "anderes Jahr"
+            Expect.equal (sideChange turn 1 true).Text "seit Ende Dez 2025" "anderes Jahr"
         }
 
         test "Hatte die Seite schon vor dem Depot Geld, heißt der erste Stichtag nicht „erster Monat mit Depot“" {
             let earlier =
                 { withDepotStart with Points = point (m 2026 9) false (Some 1m) None :: { withDepotStart.Points.[0] with Outside = Some (eur 7m) } :: withDepotStart.Points.Tail }
-            Expect.equal (sideChange earlier 1 _.Outside) { Amount = None; Text = "dabei seit Okt 2026" } "aus Buchungen"
+            Expect.equal (sideChange earlier 1 false) { Amount = None; Text = "dabei seit Okt 2026" } "aus Buchungen"
         }
 
         test "Der Kurszeitpunkt: heute mit Uhrzeit, am Monatsende der letzte Kurs, ohne Abruf im Monat der alte Kurs" {
             let at = DepotTimeAt (DateTime(2026, 11, 30, 17, 30, 0))
             let november = point (m 2026 11) false None None
             Expect.equal (priceText false (point december true None None) at) "Kurs vom 30.11. 17:30" "heute"
+            Expect.equal (priceText false (point (m 2027 1) true None None) at) "Kurs vom 30.11.2026 17:30" "heute, Kurs aus dem Vorjahr"
             Expect.equal (priceText false november at) "letzter Kurs im Monat, 30.11." "Monatsende"
             Expect.equal (priceText false november (DepotTimeOn (DateTime(2026, 9, 3)))) "Kurs vom 03.09." "kein Abruf im Monat"
             Expect.equal (priceText false (point (m 2027 1) false None None) at) "Kurs vom 30.11.2026" "aus dem Vorjahr"
@@ -124,8 +164,8 @@ let textTests =
                     Accounts =
                         [ { AccountId = giroId; Name = None; OnBudget = true; Stand = StandOf (eur -3m, None) }
                           { AccountId = depotId; Name = Some "Depot"; OnBudget = false; Stand = NoHoldingsYet } ] }
-            Expect.equal (accountRows false true p) [ { Id = giroId; Name = "Konto ohne Namen"; Hint = ""; Stand = Some (eur -3m) } ] "im Budget"
-            Expect.equal (accountRows false false p) [ { Id = depotId; Name = "Depot"; Hint = "noch kein Bestand"; Stand = None } ] "außerhalb"
+            Expect.equal (accountRows false true p) [ { Id = giroId; Name = "Konto ohne Namen"; Hint = ""; Stand = Some (eur -3m); CanOpen = false } ] "im Budget, das Kassenbuch kennt es nicht"
+            Expect.equal (accountRows false false p) [ { Id = depotId; Name = "Depot"; Hint = "noch kein Bestand"; Stand = None; CanOpen = true } ] "außerhalb"
         }
 
         test "Die Linie zum Depot steht am ersten Stichtag mit Bestand, nur wenn er im Zeitraum beginnt" {
@@ -134,6 +174,19 @@ let textTests =
             Expect.isNone (depotLine october december { withDepotStart with FirstHoldingsDay = None }) "ohne Depot"
         }
     ]
+
+/// Balken ab Monat `start`, der letzte läuft, Balken `selected` ist gewählt.
+let private monthBars (start: MonthIndex) (count: int) (selected: int) : Stats.StackedBar list =
+    barsOf (view false None [ for i in 0 .. count - 1 -> point (start + i) (i = count - 1) (Some 1m) None ]) selected
+
+let private phoneNames (bars: Stats.StackedBar list) : string list =
+    List.zip bars (Stats.stackedPhoneTexts bars) |> List.filter (fun (_, t) -> t.ShowsName) |> List.map (fun (b, _) -> b.Label)
+
+/// Die zweite Zeile am Handy mit dem Namen ihres Balkens.
+let private phoneNotes (bars: Stats.StackedBar list) : string list =
+    List.zip bars (Stats.stackedPhoneTexts bars)
+    |> List.filter (fun (b, t) -> t.ShowsNote && (b.Year.IsSome || b.Running))
+    |> List.map (fun (b, _) -> b.Label + " " + (b.Year |> Option.defaultValue Stats.RunningMonthText))
 
 [<Tests>]
 let scaleTests =
@@ -164,12 +217,53 @@ let scaleTests =
             Expect.equal (scaleOf [ point december true (Some -40m) None ]) { Min = -40m; Max = 0m; Step = 10m } "nur im Minus"
         }
 
+        test "Nur eine Skala unter 0 hat eine Nulllinie" {
+            let lines (scale: Scale) = let axis = axisOf scale in axis.Ticks |> List.filter (snd >> Stats.isStackedZeroLine axis) |> List.map fst
+            Expect.equal (lines { Min = -500m; Max = 1000m; Step = 500m }) [ "0" ] "unter 0"
+            Expect.isEmpty (lines { Min = 0m; Max = 1000m; Step = 500m }) "ab 0"
+        }
+
         test "Am Handy steht ab zehn Balken jeder zweite Name, vom letzten an gezählt, und der gewählte immer" {
-            let shown count selected = [ for i in 0 .. count - 1 do if not (Stats.stackedNameHidden count selected i) then i ]
-            Expect.equal (shown 9 8) [ 0..8 ] "neun: alle"
-            Expect.equal (shown 10 9) [ 1; 3; 5; 7; 9 ] "zehn: jeder zweite"
-            Expect.equal (shown 12 4) [ 1; 3; 4; 5; 7; 9; 11 ] "der gewählte dazu"
-            Expect.equal (shown 14 4) [ 1; 4; 7; 9; 11; 13 ] "über zwölf ohne die Nachbarn"
+            let shown count selected = phoneNames (monthBars (december - count + 1) count selected)
+            Expect.equal (shown 9 8) [ "Apr"; "Mai"; "Jun"; "Jul"; "Aug"; "Sep"; "Okt"; "Nov"; "Dez" ] "neun: alle"
+            Expect.equal (shown 10 9) [ "Apr"; "Jun"; "Aug"; "Okt"; "Dez" ] "zehn: jeder zweite"
+            Expect.equal (shown 12 4) [ "Feb"; "Apr"; "Mai"; "Jun"; "Aug"; "Okt"; "Dez" ] "der gewählte dazu"
+        }
+
+        // Review zu ledger-xk67j: bei 13 bis 24 Balken kam jeder Name zweimal vor, ohne Jahr.
+        test "Ab dreizehn Monaten steht am ersten Balken und an jedem Januar das Jahr, bis zwölf und je Jahresende nicht" {
+            let years bars = bars |> List.choose (fun (b: Stats.StackedBar) -> b.Year |> Option.map (fun y -> b.Label, y))
+            Expect.isEmpty (years (monthBars (m 2026 1) 12 11)) "zwölf"
+            Expect.equal (years (monthBars (m 2025 12) 13 12)) [ "Dez", "2025"; "Jan", "2026" ] "dreizehn"
+            Expect.equal (years (monthBars (m 2025 1) 24 23)) [ "Jan", "2025"; "Jan", "2026" ] "vierundzwanzig"
+            let yearly = view true None [ for i in 0..12 -> point (m (2014 + i) 12) false (Some 1m) None ]
+            Expect.isEmpty (years (barsOf yearly 12)) "je Jahresende"
+        }
+
+        test "Am Handy steht über zwölf Balken jeder dritte Name mit jedem Januar, der gewählte räumt die Namen neben sich" {
+            Expect.equal (phoneNames (monthBars (m 2025 1) 24 23)) [ "Jan"; "Apr"; "Jul"; "Okt"; "Jan"; "Apr"; "Jul"; "Dez" ] "Dezember gewählt"
+            Expect.equal (phoneNames (monthBars (m 2025 2) 23 22)) [ "Feb"; "Jul"; "Okt"; "Jan"; "Apr"; "Jul"; "Dez" ] "der erste räumt den April"
+            Expect.equal (phoneNotes (monthBars (m 2025 2) 23 13)) [ "Feb 2025"; "Jan 2026"; "Dez läuft" ] "das Jahr am Januar bleibt neben dem gewählten März"
+        }
+
+        // Alle Zeiträume von 13 bis 24 Monaten, jeder Beginn, jeder gewählte Balken: Texte einer Zeile brauchen am Handy
+        // drei Balken Abstand, jeder Januar behält sein Jahr und seinen Namen, solange kein Nachbar gewählt ist.
+        test "Am Handy überlappt sich über zwölf Balken nichts, und jeder Januar ist zu lesen" {
+            for start in m 2025 1 .. m 2025 12 do
+                for count in 13..24 do
+                    for selected in 0 .. count - 1 do
+                        let bars = monthBars start count selected
+                        let texts = Stats.stackedPhoneTexts bars
+                        let at pick = List.zip bars texts |> List.indexed |> List.filter (snd >> pick) |> List.map fst
+                        let names = at (fun (_, t) -> t.ShowsName)
+                        let notes = at (fun (b, t) -> t.ShowsNote && (b.Year.IsSome || b.Running))
+                        for row in [ names; notes ] do
+                            Expect.all (List.pairwise row) (fun (a, b) -> b - a >= 3) $"Abstand ab {start}, {count} Balken, gewählt {selected}"
+                        Expect.contains names selected "der gewählte"
+                        for i in 0 .. count - 1 do
+                            if (start + i) % 12 = 0 then
+                                Expect.contains notes i "Jahr am Januar"
+                                if i = selected || abs (i - selected) > 2 then Expect.contains names i "Name am Januar"
         }
 
         test "Pfeile tragen den Fokus bis zu den Rändern, andere Tasten nicht" {
@@ -224,6 +318,25 @@ let stateTests =
             Expect.isTrue (canShiftEarlier loaded) "bei zwölf Monaten geht ‹"
             Expect.equal (rangeOf (update ShiftEarlier loaded)) (m 2025 1, m 2025 12) "eine Länge früher"
             Expect.equal (update ShiftLater loaded) loaded "› im laufenden Monat gesperrt"
+        }
+
+        test "› geht nach ‹ wieder vor bis zum laufenden Monat" {
+            let earlier = update ShiftEarlier loaded
+            let later, cmd = step ShiftLater earlier
+            Expect.isNonEmpty cmd "lädt"
+            Expect.equal (queryOf later) { FirstMonth = "2026-01-01"; LastMonth = "2026-12-01" } "wieder die letzten zwölf Monate"
+        }
+
+        test "„Frei“ behält den Zeitraum, „Von“ und „Bis“ ändern ihn und laden ihn" {
+            let custom, none = step ChooseCustom loaded
+            Expect.isEmpty none "derselbe Zeitraum lädt nicht"
+            Expect.equal custom.Period (Custom (m 2026 1, december)) "frei mit denselben Monaten"
+            let from, cmd = step (ChooseFrom (m 2025 3)) custom
+            Expect.isNonEmpty cmd "Von lädt"
+            Expect.equal (queryOf from) { FirstMonth = "2025-03-01"; LastMonth = "2026-12-01" } "ab März 2025"
+            let until, cmd = step (ChooseTo (m 2026 5)) from
+            Expect.isNonEmpty cmd "Bis lädt"
+            Expect.equal (queryOf until) { FirstMonth = "2025-03-01"; LastMonth = "2026-05-01" } "bis Mai 2026"
         }
 
         // Wie im Report „Einnahmen und Ausgaben“: kennt die Seite die erste Buchung noch nicht, bringt sie die Antwort.

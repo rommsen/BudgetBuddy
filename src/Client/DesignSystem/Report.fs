@@ -72,9 +72,9 @@ let menuButton (testId: string) (label: string) (detail: string option) (isOpen:
     ]
 
 /// `menuButton` in einer Klassenliste für beide Geräte (Report „Vermögen“, ledger-xk67j): am Handy füllt er die Zeile
-/// zwischen den Pfeilen und zeigt nur den Namen, ab `md` ist er so breit wie sein Text mit dem Zeitraum dahinter. Der
+/// zwischen den Pfeilen und zeigt nur `phoneLabel` (meist der Name, bei „Frei“ der Zeitraum), ab `md` ist er so breit wie sein Text mit dem Zeitraum dahinter. Der
 /// Aufrufer legt ihn in eine Flex-Zeile.
-let menuButtonFluid (testId: string) (label: string) (detail: string) (isOpen: bool) (onClick: unit -> unit) : ReactElement =
+let menuButtonFluid (testId: string) (phoneLabel: string) (label: string) (detail: string) (isOpen: bool) (onClick: unit -> unit) : ReactElement =
     Html.button [
         prop.type' "button"
         prop.custom ("data-testid", testId)
@@ -88,7 +88,11 @@ let menuButtonFluid (testId: string) (label: string) (detail: string) (isOpen: b
                 prop.className "min-w-0 truncate"
                 prop.title $"{label} · {detail}"
                 prop.children [
-                    Html.text label
+                    if phoneLabel = label then
+                        Html.text label
+                    else
+                        Html.span [ prop.className "md:hidden"; prop.text phoneLabel ]
+                        Html.span [ prop.className "hidden md:inline"; prop.text label ]
                     Html.span [ prop.className "hidden md:inline font-normal text-text-secondary"; prop.text $" · {detail}" ]
                 ]
             ]

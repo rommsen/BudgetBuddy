@@ -560,10 +560,12 @@ let sparkBarsPlaceholder () =
 type StackedAxis = { Ticks: (string * float) list; Zero: float }
 
 /// Ein Balken aus zwei Segmenten: `Lower` unten (im Budget), `Upper` darüber (außerhalb), beide in Prozent der ganzen
-/// Höhe. Unter 0 hängt ein Segment von der Nulllinie nach unten, bei 0 fehlt es.
+/// Höhe. Unter 0 hängt ein Segment von der Nulllinie nach unten, bei 0 fehlt es. `Year`: das Jahr in der zweiten Zeile
+/// unter dem Namen, bei mehr als zwölf Monaten am ersten Balken und an jedem Januar; es geht „läuft“ vor.
 type StackedBar = {
     Key: string
     Label: string
+    Year: string option
     AriaLabel: string
     Running: bool
     Selected: bool
@@ -573,15 +575,40 @@ type StackedBar = {
 
 /// So viele Balken stehen am Handy mit allen Namen, darüber nur jeder zweite.
 let private MaxNamedBars = 9
-/// Ab so vielen Balken ist eine Spalte am Handy schmaler als ein Name: neben dem gewählten steht dann keiner.
+/// Über so vielen Balken ist eine Spalte am Handy halb so breit wie ein Name: Texte brauchen dann drei Balken Abstand.
 let private MaxWideBars = 12
+let private PhoneTextDistance = 3
 
-/// Steht am Handy kein Name unter Balken `index`? Ab zehn Balken steht jeder zweite, vom letzten an gezählt, der gewählte
-/// immer. Über zwölf Balken räumt der gewählte die Namen direkt neben sich.
-let stackedNameHidden (count: int) (selected: int) (index: int) : bool =
-    count > MaxNamedBars
-    && index <> selected
-    && ((count - 1 - index) % 2 = 1 || (count > MaxWideBars && abs (index - selected) = 1))
+/// Was am Handy unter einem Balken steht: der Name und die zweite Zeile (Jahr oder „läuft“).
+type PhoneTexts = { ShowsName: bool; ShowsNote: bool }
+
+/// Bis neun Balken alle Namen, bis zwölf jeder zweite, vom letzten an gezählt, und der gewählte.
+let private everySecondText (count: int) (selected: int) (index: int) : PhoneTexts =
+    { ShowsName = count <= MaxNamedBars || index = selected || (count - 1 - index) % 2 = 0
+      ShowsNote = true }
+
+/// Über zwölf Balken jeder dritte Name, vom Januar an gezählt, dazu der erste und der gewählte. Der gewählte räumt die
+/// Namen neben sich, das Jahr eines Januars bleibt immer stehen. Liegt der erste Balken direkt vor einem Januar, steht
+/// dort nichts, direkt nach einem Januar fehlt „läuft“. `january`: die Stelle des letzten Januars.
+let private everyThirdText (january: int) (hasYear: int -> bool) (selected: int) (index: int) : PhoneTexts =
+    let near (a: int) (b: int) = a <> b && abs (a - b) < PhoneTextDistance
+    let firstShown = not (near 0 (january % 12))
+    let inStep = if index = 0 then firstShown else (january - index) % 3 = 0 && not (firstShown && near index 0)
+    { ShowsName = index = selected || (inStep && not (near index selected))
+      ShowsNote = if hasYear index then index > 0 || firstShown else not (near index january) }
+
+/// Was am Handy unter jedem Balken steht, so dass sich nichts überlappt. Ab `md` steht alles.
+let stackedPhoneTexts (bars: StackedBar list) : PhoneTexts list =
+    let count = bars.Length
+    let selected = bars |> List.tryFindIndex (fun b -> b.Selected) |> Option.defaultValue (count - 1)
+    let years = bars |> List.map (fun b -> b.Year.IsSome)
+    // Das letzte Jahr steht immer an einem Januar: mehr als zwölf Monate enthalten einen nach dem ersten Balken.
+    match years |> List.tryFindIndexBack id with
+    | Some january when count > MaxWideBars -> bars |> List.mapi (fun i _ -> everyThirdText january (fun at -> years.[at]) selected i)
+    | _ -> bars |> List.mapi (fun i _ -> everySecondText count selected i)
+
+/// Ist der Strich auf Höhe `position` die Nulllinie einer Skala unter 0? Sie trennt dann die Segmente und steht kräftiger.
+let isStackedZeroLine (axis: StackedAxis) (position: float) : bool = axis.Zero > 0.0 && abs (position - axis.Zero) < 0.01
 
 /// Welches Segment: unten (im Budget) oder darüber (außerhalb).
 type private Segment =
@@ -668,7 +695,7 @@ let private onStackedKey (index: int) (count: int) (e: Browser.Types.KeyboardEve
             button?focus ()
         | None -> ()
 
-let private stackedBarButton (testId: string) (zero: float) (count: int) (selected: int) (onSelect: int -> unit) (index: int) (bar: StackedBar) : ReactElement =
+let private stackedBarButton (testId: string) (zero: float) (count: int) (onSelect: int -> unit) (index: int) (bar: StackedBar, onPhone: PhoneTexts) : ReactElement =
     Html.button [
         prop.key bar.Key
         prop.type' "button"
@@ -687,18 +714,22 @@ let private stackedBarButton (testId: string) (zero: float) (count: int) (select
             stackedColumn zero bar
             Html.span [
                 prop.className (
-                    "mt-1.5 h-4 text-xs whitespace-nowrap "
+                    // `relative`: der Text ragt über seine schmale Spalte und liegt so über dem Grund der Nachbarspalte.
+                    "relative mt-1.5 h-4 text-xs whitespace-nowrap "
                     + (if bar.Selected then "font-semibold text-accent" else "text-text-secondary")
-                    + (if stackedNameHidden count selected index then " max-md:invisible" else "")
+                    + (if onPhone.ShowsName then "" else " max-md:invisible")
                 )
                 prop.text bar.Label
             ]
-            Html.span [ prop.className "h-4 text-xs whitespace-nowrap text-text-muted"; prop.text (if bar.Running then RunningMonthText else "") ]
+            Html.span [
+                prop.className ("relative h-4 text-xs whitespace-nowrap text-text-muted" + (if onPhone.ShowsNote then "" else " max-md:invisible"))
+                prop.text (bar.Year |> Option.defaultValue (if bar.Running then RunningMonthText else ""))
+            ]
         ]
     ]
 
 /// Gestapelte Balken je Stichtag mit Auswahl (Report „Vermögen“): links die Skala mit runden Schritten, je Stichtag eine
-/// Säule aus zwei Segmenten mit 2 px Abstand, darunter der Name und „läuft“ am laufenden. Der gewählte steht auf getönter
+/// Säule aus zwei Segmenten mit 2 px Abstand, darunter der Name und das Jahr (`Year`) oder „läuft“ am laufenden. Der gewählte steht auf getönter
 /// Spalte, sein Name im Akzent. `marker`: eine senkrechte Linie vor Balken `index` mit Text („Depot ab Jul 2026“), links
 /// der Linie, weit links im Bild rechts von ihr. Jeder Balken ist ein Knopf; nur der gewählte liegt in der Tab-Folge, ←→
 /// (Pos1, Ende) tragen den Fokus, Enter wählt.
@@ -711,7 +742,6 @@ let stackedMonthBars
     (onSelect: int -> unit)
     : ReactElement =
     let count = bars.Length
-    let selected = bars |> List.tryFindIndex (fun b -> b.Selected) |> Option.defaultValue (count - 1)
     Html.div [
         prop.custom ("data-testid", $"{testId}-chart")
         prop.role "group"
@@ -746,7 +776,10 @@ let stackedMonthBars
                             for text, position in axis.Ticks do
                                 Html.span [
                                     prop.key text
-                                    prop.className "absolute inset-x-0 border-t border-border-subtle"
+                                    prop.className (
+                                        "absolute inset-x-0 border-t "
+                                        + (if isStackedZeroLine axis position then "border-border-strong" else "border-border-subtle")
+                                    )
                                     prop.style [ style.bottom (length.percent position) ]
                                 ]
                         ]
@@ -772,7 +805,7 @@ let stackedMonthBars
                     | _ -> Html.none
                     Html.div [
                         prop.className "relative flex"
-                        prop.children (bars |> List.mapi (stackedBarButton testId axis.Zero count selected onSelect))
+                        prop.children (List.zip bars (stackedPhoneTexts bars) |> List.mapi (stackedBarButton testId axis.Zero count onSelect))
                     ]
                 ]
             ]

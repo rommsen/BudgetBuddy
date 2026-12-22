@@ -89,6 +89,13 @@ let periodName (period: Period) : string =
     | Preset Everything -> "Alles"
     | Custom _ -> "Frei"
 
+/// Die Beschriftung des Knopfs am Handy, wo neben dem Namen kein Zeitraum steht: ein freier Zeitraum zeigt sich selbst
+/// (`span`, „Jan – Dez 2025“), „Frei“ allein sagte nichts.
+let periodPhoneName (span: string) (period: Period) : string =
+    match period with
+    | Custom _ -> span
+    | Preset _ -> periodName period
+
 /// Der Zeitraum einer Vorgabe rechts im Menü, gedämpft: „Jul – Dez“, „2026“, „2025“, „ab Jan 2021“. Ohne bekannte erste
 /// Buchung steht bei „Alles“ nichts.
 let presetHint (current: MonthIndex) (firstBooking: MonthIndex option) (preset: PeriodPreset) : string =
