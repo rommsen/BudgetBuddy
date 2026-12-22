@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 16:27 -- Modeling / Refined: ledger-t0na2 - Konten in Übersicht und Kontowahl am Handy: Summe passt nicht zur Liste, Hinweise fehlen
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** todo
+**Summary:** Aus dem Bestandsreview 2026-12-22 verfeinert, 9 Kriterien.
+
+---
+
 ## 2026-12-22 16:27 -- Modeling / Refined: ledger-eaab1 - Depotbewertung bucht in Randfällen falsche Beträge
 
 **Type:** Modeling / Refine
