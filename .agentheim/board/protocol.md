@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 16:00 -- Capture / Captured: ledger-t0na2 - "Konten in Übersicht und Kontowahl am Handy: Summe passt nicht zur Liste, Hinweise fehlen"
+
+**Type:** Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Konten in Übersicht und Kontowahl am Handy: Summe passt nicht zur Liste, Hinweise fehlen (Bestandsreview ledger 2026-12-22, Gruppe G4)
+
+---
+
 ## 2026-12-22 16:00 -- Capture / Captured: ledger-eaab1 - "Depotbewertung bucht in Randfällen falsche Beträge"
 
 **Type:** Capture
