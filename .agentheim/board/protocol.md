@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 11:19 -- Modeling / Promoted: ledger-p2pgd - "Angefangene „Neue Buchung“ und Filter gehen beim Wechsel der Sicht still verloren"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-22 11:19 -- Modeling / Refined: ledger-p2pgd - Angefangene „Neue Buchung“ und Filter gehen beim Wechsel der Sicht still verloren
 
 **Type:** Modeling / Refine
