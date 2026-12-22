@@ -134,11 +134,13 @@ let private countAndSum (countText: string) (amount: Shared.Domain.Money) : Reac
 /// `IsBusy`: der Aufruf läuft, der Knopf zeigt den Spinner. `IsLocked`: irgendein Sammelaufruf
 /// läuft, beide Aktionen der Leiste sind gesperrt. `Popover`: der Picker am PC (steht in einem
 /// Wrapper am Knopf und öffnet über der Leiste), `Html.none` am Handy. `Sheet`: der Picker am
-/// Handy (portalt in den Body), `Html.none` am PC.
+/// Handy (portalt in den Body), `Html.none` am PC. `Reason` wie bei `LenaAction`: der Grund, aus dem keine der
+/// gewählten Buchungen eine Kategorie haben kann.
 type CategoryAction = {
     Label: string
     IsBusy: bool
     IsLocked: bool
+    Reason: string option
     OnClick: unit -> unit
     Popover: ReactElement
     Sheet: ReactElement
@@ -180,7 +182,7 @@ let private reviewedButton
             ClassName = Some className
     }
 
-/// Die sekundäre Sammelaktion (Akzent-Rand aus dem Design-System).
+/// Die sekundäre Sammelaktion (Akzent-Rand aus dem Design-System). Ein Grund sperrt sie und steht im Tooltip.
 let private categoryButton (action: CategoryAction) (size: Button.ButtonSize) (className: string) : ReactElement =
     Button.view {
         Button.defaultProps with
@@ -189,7 +191,8 @@ let private categoryButton (action: CategoryAction) (size: Button.ButtonSize) (c
             OnClick = action.OnClick
             Variant = Button.Secondary
             IsBusy = action.IsBusy
-            IsDisabled = action.IsLocked
+            IsDisabled = action.IsLocked || action.Reason.IsSome
+            Title = action.Reason
             ClassName = Some className
     }
 
@@ -216,7 +219,8 @@ let private lenaButton (action: LenaAction) (size: Button.ButtonSize) (className
 /// Die Auswahl-Leiste am Handy: ersetzt die Tab-Bar. Reihe 1 "n ausgewählt" und Summe,
 /// Reihe 2 "Alle" (Akzent, wenn der ganze Treffer gewählt ist), "Geprüft" (primär),
 /// "Kategorie setzen" (sekundär) und "Auswahl aufheben", Reihe 3 die beiden Lena-Aktionen
-/// (sekundär) und, wenn eine gesperrt ist, deren Grund. `locked`: ein Sammelaufruf läuft.
+/// (sekundär), darunter die Gründe gesperrter Aktionen („Kategorie setzen“, „Lena fragen“). `locked`: ein Sammelaufruf
+/// läuft.
 let barMobile
     (countText: string)
     (amount: Shared.Domain.Money)
@@ -261,14 +265,16 @@ let barMobile
                     lenaButton withdraw Button.Small "flex-1 whitespace-nowrap"
                 ]
             ]
-            match lena.Reason with
-            | Some reason ->
-                Html.p [
-                    prop.custom ("data-testid", "selection-lena-reason")
-                    prop.className $"{FontSizes.xs} {Colors.textMuted}"
-                    prop.text reason
-                ]
-            | None -> ()
+            for testId, reason in [ "selection-category-reason", category.Reason; "selection-lena-reason", lena.Reason ] do
+                match reason with
+                | Some text ->
+                    Html.p [
+                        prop.key testId
+                        prop.custom ("data-testid", testId)
+                        prop.className $"{FontSizes.xs} {Colors.textMuted}"
+                        prop.text text
+                    ]
+                | None -> ()
             category.Sheet
         ]
     ]

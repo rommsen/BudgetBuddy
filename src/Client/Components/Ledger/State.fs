@@ -4952,9 +4952,10 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             { model with BatchCategoryPickerOpen = false }, Cmd.none, NoOp
         else
             // Nur mit nicht leerer Auswahl und ohne laufenden Sammelaufruf (einer sperrt alle
-            // Sammelaktionen der Leiste). Öffnen lädt die Kategorien bei Stand über zwei Minuten nach.
+            // Sammelaktionen der Leiste), nicht für eine Auswahl nur außerhalb des Budgets (ledger-hhgab). Öffnen lädt
+            // die Kategorien bei Stand über zwei Minuten nach.
             match reviewMarkBatchSelection model with
-            | Some _ when model.BatchRunning.IsNone ->
+            | Some _ when model.BatchRunning.IsNone && (selectionCategoryDisabledReason model).IsNone ->
                 { model with BatchCategoryPickerOpen = true; OpenPopover = None },
                 Cmd.ofMsg EnsureCategoriesFresh,
                 NoOp
@@ -4964,7 +4965,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
 
     | StartCategoryBatch target ->
         match reviewMarkBatchSelection model with
-        | Some selection when model.BatchRunning.IsNone ->
+        | Some selection when model.BatchRunning.IsNone && (selectionCategoryDisabledReason model).IsNone ->
             { model with
                 BatchRunning = Some CategoryBatchRun
                 BatchCategoryPickerOpen = false
@@ -5929,9 +5930,11 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
         | _ -> selectionBegan
     let model' = if routeOvertaken then { model' with PendingRouteEntry = None } else model'
     // Der Picker der Auswahl gehört zur Auswahl: endet sie (Aufheben, Esc, Konto- oder
-    // Filterwechsel), endet er mit ihr (ledger-w29y6).
+    // Filterwechsel), endet er mit ihr (ledger-w29y6), ebenso, wenn sie nur noch Buchungen außerhalb des Budgets meint:
+    // der Knopf ist dann gesperrt (ledger-hhgab).
     let model' =
-        if model'.BatchCategoryPickerOpen && not (hasSelection model') then
+        if model'.BatchCategoryPickerOpen
+           && (not (hasSelection model') || (selectionCategoryDisabledReason model').IsSome) then
             { model' with BatchCategoryPickerOpen = false }
         else
             model'

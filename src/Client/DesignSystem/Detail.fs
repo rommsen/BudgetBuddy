@@ -966,8 +966,8 @@ let forwardArrow (testId: string) (label: string) (lockedHint: string option) (o
         prop.children [ Icons.chevronRight Icons.SM Icons.Default ]
     ]
 
-/// Ein unsichtbarer Platzhalter in der Breite des Pfeils: Feldzeilen ohne Pfeil (Payee) halten
-/// damit ihren Filter-Knopf bündig mit dem der Kategorie-Zeile.
+/// Ein unsichtbarer Platzhalter in der Breite des Pfeils: eine Feldzeile ohne Klick („Kategorie“ auf einem Konto
+/// außerhalb des Budgets, ledger-hhgab) hält damit ihren Wert bündig mit den Zeilen mit Pfeil.
 let pickerArrowSpacer () : ReactElement =
     Html.span [ prop.className $"{TouchTargets.mobileSquare} md:h-11 md:w-8 shrink-0"; prop.ariaHidden true ]
 

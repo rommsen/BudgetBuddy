@@ -962,6 +962,15 @@ button.filter-chip:focus-visible {
 .input-field::placeholder {
   color: var(--text-muted);
 }
+/* Das Feld ohne Auswahl (`Input.staticField`, ledger-hhgab): Innenabstand, Randbreite und Radius wie `.input-field`,
+   damit beim Kontowechsel nichts springt; feiner Rand und keine Fläche, damit es nicht wie ein leeres Feld aussieht. */
+.input-static {
+  width: 100%;
+  padding: 10px 14px;
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
 /* Suchfeld mit Lupe links (`Input.searchField`, ledger-d9z3n): ohne Layer wie `.input-field`, sonst schlüge dessen
    `padding` jede Tailwind-Klasse. */
 .input-field.input-search {

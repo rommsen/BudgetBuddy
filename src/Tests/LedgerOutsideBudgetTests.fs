@@ -292,4 +292,91 @@ let viewTests =
             let inside = { withSuggestions with Accounts = Screen.accountsWith true }
             Expect.equal (reviewSuggestionChips inside Screen.valuation |> List.length) 1 "im Budget bleiben die Vorschläge"
             Expect.equal (reviewCategoryValue inside Screen.valuation) ReviewMissing "im Budget fehlt die Kategorie"
+
+        testCase "die Tastenleiste im Durchgehen nennt K und A nur im Budget" <| fun () ->
+            let keys isOnBudget = reviewKeysFor isOnBudget Screen.valuation |> List.map fst
+            Expect.equal (keys outsideBudget) [ "Enter"; "S"; "L"; "Z"; "Esc" ] "außerhalb"
+            Expect.equal (keys inBudget) [ "Enter"; "S"; "K"; "A"; "L"; "Z"; "Esc" ] "im Budget"
+
+        testCase "„aus Bestellnummer“ steht auf der Karte nur im Budget" <| fun () ->
+            let byOrder = { Screen.oldCategory with CategoryFromOrderId = true }
+            Expect.isFalse (reviewShowsOrderIdOrigin outsideBudget byOrder) "außerhalb"
+            Expect.isTrue (reviewShowsOrderIdOrigin inBudget byOrder) "im Budget"
+            Expect.isFalse (reviewShowsOrderIdOrigin inBudget Screen.oldCategory) "Kategorie anderer Herkunft"
+
+        testCase "„Neueste Buchungen“: gedämpft außerhalb, Gelb ohne Kategorie erst mit geladenen Konten" <| fun () ->
+            let color accounts entry = Components.Overview.View.recentCategoryColor accounts entry
+            let outside, inside = Screen.accountsWith false, Screen.accountsWith true
+            for label, entry in Screen.all do
+                Expect.equal (color outside entry) Client.DesignSystem.Tokens.Colors.textMuted $"{label}: außerhalb"
+            Expect.equal (color inside Screen.valuation) Client.DesignSystem.Tokens.Colors.attention "ohne Kategorie"
+            Expect.equal (color inside Screen.oldCategory) "" "mit Kategorie"
+            for accounts in [ Types.NotAsked; Types.Loading; Types.Failure "x" ] do
+                Expect.equal (color accounts Screen.valuation) "" $"{accounts}: noch offen, ob es im Budget steht"
+    ]
+
+/// „Kategorie setzen“ für die Auswahl: gesperrt, wenn sicher jede gewählte Buchung außerhalb des Budgets steht.
+[<Tests>]
+let selectionTests =
+    let depot = Screen.accountId
+    let giro = Guid.Parse "0195e8a4-0000-7000-8000-0000000000ab"
+    let entryOn (account: Guid) (n: int) =
+        { Screen.valuation with Id = Guid.Parse $"0195f8a4-0000-7000-8000-0000000001{n:D2}"; AccountId = account }
+    let depotRows = [ entryOn depot 1; entryOn depot 2 ]
+    let giroRow = entryOn giro 3
+    let accounts : Types.RemoteData<LedgerAccountsView> =
+        let account id name onBudget : LedgerAccountView =
+            { Id = id; Name = name; Kind = LedgerBankAccount; OnBudget = onBudget; YnabAccountId = None; Closed = false }
+        Types.Success { Accounts = [ account depot "Depot erfunden" false; account giro "Giro erfunden" true ]; DefaultAccountId = None }
+    /// „Alle Konten“ mit den geladenen Zeilen `rows`, der Treffer hat `total`.
+    let listed (rows: LedgerEntryView list) (total: int) (selection: Selection) : Model =
+        let model, _ = Components.Ledger.State.init ()
+        { model with
+            Accounts = accounts
+            SelectedFilter = Some AllAccounts
+            Entries = Types.Success rows
+            TotalCount = total
+            HasMoreEntries = total > List.length rows
+            Categories = Types.Success []
+            CategoriesLoadedAt = Some DateTime.Now
+            Selection = selection }
+    let picked rows = Picked (rows |> List.map (fun (e: LedgerEntryView) -> e.Id) |> Set.ofList)
+    let onDepot (model: Model) = { model with SelectedFilter = Some (OneAccount depot) }
+
+    let locked =
+        [ "gewählt, geladen", listed (giroRow :: depotRows) 3 (picked depotRows)
+          "gewählt, eine nur gemerkt",
+          { listed [ depotRows.[0] ] 1 (picked depotRows) with PickedRows = Map.ofList [ depotRows.[1].Id, depotRows.[1] ] }
+          "alle außer der im Budget, alles geladen", listed (giroRow :: depotRows) 3 (AllExcept (Set.singleton giroRow.Id))
+          "alle im Depot, nicht alles geladen", onDepot (listed depotRows 40 (AllExcept Set.empty)) ]
+    let free =
+        [ "gemischt", listed (giroRow :: depotRows) 3 (picked (giroRow :: depotRows))
+          "eine gewählte ist unbekannt", listed [ depotRows.[0] ] 1 (picked depotRows)
+          "alle, nicht alles geladen", listed depotRows 40 (AllExcept Set.empty)
+          "Konten nicht geladen", { listed depotRows 2 (picked depotRows) with Accounts = Types.Loading } ]
+
+    testList "Konto außerhalb des Budgets: „Kategorie setzen“ für die Auswahl" [
+        // Der Knopf blieb frei und bot Kategorien an, die der Server für jede gewählte Buchung überspringt.
+        testCase "gesperrt mit Grund, wenn sicher alle gewählten Buchungen außerhalb stehen, sonst frei" <| fun () ->
+            for label, model in locked do
+                Expect.equal (selectionCategoryDisabledReason model) (Some "Außerhalb des Budgets gibt es keine Kategorien") label
+            for label, model in free do
+                Expect.isNone (selectionCategoryDisabledReason model) label
+            Expect.isNone (selectionCategoryDisabledReason (onDepot (listed depotRows 2 NoSelection))) "ohne Auswahl kein Grund"
+
+        testCase "gesperrt öffnet `update` keinen Picker und schickt keine Kategorie" <| fun () ->
+            let isBatch = function RunCategoryBatch _ -> true | _ -> false
+            for expected, cases in [ false, locked; true, free ] do
+                for label, model in cases do
+                    let opened, _, _ = Screen.run ToggleBatchCategoryPicker model
+                    Expect.equal opened.BatchCategoryPickerOpen expected $"{label}: Picker"
+                    let started, sent, _ = Screen.run (StartCategoryBatch (Some (YnabCategoryId Screen.categoryId))) model
+                    Expect.equal (started.BatchRunning.IsSome, List.exists isBatch sent) (expected, expected) $"{label}: Aufruf"
+
+        testCase "bleiben bei offenem Picker nur Buchungen außerhalb gewählt, schließt er" <| fun () ->
+            let opened, _, _ = Screen.run ToggleBatchCategoryPicker (listed (giroRow :: depotRows) 3 (picked (giroRow :: depotRows)))
+            Expect.isTrue opened.BatchCategoryPickerOpen "gemischt offen"
+            let left, _, _ = Screen.run (ToggleRowSelected giroRow.Id) opened
+            Expect.equal left.Selection (picked depotRows) "Auswahl"
+            Expect.isFalse left.BatchCategoryPickerOpen "Picker zu"
     ]

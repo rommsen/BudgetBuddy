@@ -907,12 +907,13 @@ let pickerField
     : ReactElement =
     pickerFieldWith false testId label value placeholder extra isOpen onClick
 
-/// Das Auswahlfeld ohne Auswahl (ledger-hhgab, „Kategorie“ auf einem Konto außerhalb des Budgets): Höhe und Aufbau wie
-/// `pickerField`, der Wert ist ein gedämpfter Text. Kein Knopf, kein Pfeil, kein Tab-Stopp.
+/// Das Auswahlfeld ohne Auswahl (ledger-hhgab, „Kategorie“ auf einem Konto außerhalb des Budgets): Höhe, Innenabstand und
+/// Radius wie `pickerField`, der Wert ist ein gedämpfter Text. Feiner Rand ohne Fläche (`.input-static`), damit es nicht
+/// wie ein leeres Eingabefeld aussieht. Kein Knopf, kein Pfeil, kein Tab-Stopp.
 let staticField (testId: string) (label: string) (text: string) : ReactElement =
     Html.div [
         prop.custom ("data-testid", testId)
-        prop.className "input-field w-full flex items-center gap-3 px-4 py-2 min-h-[52px] text-left"
+        prop.className "input-static flex items-center gap-3 min-h-[52px] text-left"
         prop.children [
             Html.span [
                 prop.className "flex min-w-0 flex-1 flex-col"

@@ -3545,7 +3545,7 @@ let private DetailDemo () =
                 (fun () -> setReviewed (not reviewed))
             Detail.reviewButton "Geprüft" true true ignore
         ]
-        card "components-detail-fields" "Detail: Felder mit „alle zeigen“" "Kategorie mit Pfeil, Split-Karte, Angebot, Memo als Block, Payee mit „alle zeigen“ und Pfeil, gesperrte Zeilen" [
+        card "components-detail-fields" "Detail: Felder mit „alle zeigen“" "Kategorie mit Pfeil, gesperrt und ohne Klick, Split-Karte, Angebot, Memo als Block, Payee mit „alle zeigen“ und Pfeil, gesperrte Zeilen" [
             // Kategorie: „alle zeigen“ setzt den Filter, der Pfeil öffnet den Picker (ledger-sfab0, ledger-zfj78).
             Detail.fieldRowWith
                 (Some ignore)
@@ -3574,6 +3574,12 @@ let private DetailDemo () =
                 "Kategorie"
                 (Detail.valueText Tokens.Colors.textPrimary "Aufgeteilt")
                 (Some (Detail.pickerArrow "Kategorie ändern" false (Some "Aufgeteilt, die Kategorie steht je Zeile") ignore))
+            // Ohne Klick und Pfeil (ledger-hhgab): auf einem Konto außerhalb des Budgets gibt es nichts zu wählen.
+            Detail.fieldRow
+                "styleguide-detail-category-outside"
+                "Kategorie"
+                (Detail.valueText Tokens.Colors.textMuted "außerhalb des Budgets")
+                (Some (Detail.pickerArrowSpacer ()))
             Detail.splitCard [ "Wohnen: Möbel", "-23,40 €"; "Übertrag: Tagesgeld", "-58,50 €" ]
             // Zwei Zeilen rechts (ledger-qj7tk, Detail einer Position): Kurs mit Kurszeit darunter.
             Detail.fieldRowStacked
@@ -3859,6 +3865,7 @@ let private multiSelectSection =
         { Label = "Kategorie setzen"
           IsBusy = false
           IsLocked = false
+          Reason = None
           OnClick = ignore
           Popover = Html.none
           Sheet = Html.none }
@@ -3943,8 +3950,9 @@ let private multiSelectSection =
             MultiSelect.summaryRow "Auswahl: 3 von 34 Buchungen" sum
         ]
 
-        card "components-multiselect-bar-mobile" "Mehrfachauswahl: Leiste am Handy" "Zwei Reihen: Anzahl und Summe, dann Alle, Geprüft, Kategorie setzen, Auswahl aufheben (nur unter md sichtbar)" [
+        card "components-multiselect-bar-mobile" "Mehrfachauswahl: Leiste am Handy" "Zwei Reihen: Anzahl und Summe, dann Alle, Geprüft, Kategorie setzen, Auswahl aufheben (nur unter md sichtbar). Darunter gesperrt mit Grund: nur Buchungen außerhalb des Budgets gewählt" [
             barFrame [ demoBarMobile sum category ]
+            barFrame [ demoBarMobile sum { category with Reason = Some "Außerhalb des Budgets gibt es keine Kategorien" } ]
         ]
 
         card "components-multiselect-bar-desktop" "Mehrfachauswahl: Leiste am PC" "Eine Buchung: Anzahl und Summe links, rechts Geprüft, Kategorie setzen, Lena fragen mit Flag, Rückfrage zurücknehmen, Auswahl aufheben mit Taste (ab md sichtbar, ab 1024 px endet sie am Panel)" [

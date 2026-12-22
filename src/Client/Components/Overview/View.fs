@@ -284,7 +284,20 @@ let private accountsBlock (actions: Actions) (model: Model) =
         // `buildAccountCards` liefert immer „Alle Konten“; ohne Konto greift oben der leere Zustand.
         | [] -> Html.none
 
-let private recentBlock (actions: Actions) (today: DateTime) (isOnBudget: Guid -> bool) (recent: RemoteData<LedgerEntryView list>) =
+/// Die Farbklasse der Kategorie unter „Neueste Buchungen“: „außerhalb des Budgets“ gedämpft (ledger-hhgab), „ohne
+/// Kategorie“ Gelb, sonst die Farbe der Zeile (leer). Gelb erst mit geladenen Konten: vorher ist offen, ob das Konto im
+/// Budget steht. `recentCategoryColor accounts` wird einmal vor den Zeilen gebildet. Rein.
+let recentCategoryColor (accounts: RemoteData<LedgerAccountsView>) : LedgerEntryView -> string =
+    let isOnBudget = Components.Ledger.Types.accountOnBudget accounts
+    let accountsLoaded = RemoteData.isSuccess accounts
+    fun entry ->
+        if Components.Ledger.Types.entryOutsideBudget isOnBudget entry then Colors.textMuted
+        elif accountsLoaded && Components.Ledger.View.isWithoutCategory isOnBudget entry then Colors.attention
+        else ""
+
+let private recentBlock (actions: Actions) (today: DateTime) (accounts: RemoteData<LedgerAccountsView>) (recent: RemoteData<LedgerEntryView list>) =
+    let isOnBudget = Components.Ledger.Types.accountOnBudget accounts
+    let categoryColor = recentCategoryColor accounts
     Html.section [
         prop.className "flex flex-col gap-2.5"
         prop.children [
@@ -318,11 +331,7 @@ let private recentBlock (actions: Actions) (today: DateTime) (isOnBudget: Guid -
                                                 prop.children [
                                                     Html.text $"{Components.Ledger.View.formatEntryDate today entry.Date} · "
                                                     Html.span [
-                                                        prop.className (
-                                                            if Components.Ledger.Types.entryOutsideBudget isOnBudget entry then Colors.textMuted
-                                                            elif Components.Ledger.View.isWithoutCategory isOnBudget entry then Colors.attention
-                                                            else ""
-                                                        )
+                                                        prop.className (categoryColor entry)
                                                         prop.text (Components.Ledger.View.categoryLabel isOnBudget entry)
                                                     ]
                                                 ]
@@ -815,7 +824,7 @@ let view (model: Model) (actions: Actions) =
                                 // Die Konten stehen unter 1024 px hier, darüber in der Seitenleiste (Styleguide §7.15).
                                 Html.div [ prop.className "lg:hidden"; prop.children [ accountsBlock actions model ] ]
                                 // Ab 768 px die neuesten Buchungen, ab 1024 px rechts unter dem Monat.
-                                Html.div [ prop.className "hidden md:block"; prop.children [ recentBlock actions model.Today (Components.Ledger.Types.accountOnBudget model.Accounts) model.Recent ] ]
+                                Html.div [ prop.className "hidden md:block"; prop.children [ recentBlock actions model.Today model.Accounts model.Recent ] ]
                             ]
                         ]
                     ]
