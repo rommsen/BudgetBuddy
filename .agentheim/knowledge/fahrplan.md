@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-22 nachmittags. Zuletzt deployt am 2026-12-22 13:53 auf Romans Auftrag (Stand 1fc80368, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261222-134244.db`): ledger-p2pgd und ledger-xk67j samt Review-Fixes; keine Messzeilen im Log, alle Container healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-22 11:23 auf Romans Auftrag (Stand 1ce17e7c, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261222-111428.db`): ledger-hhgab und ledger-k4d2r samt Review-Fixes; in der Sicherung nachgesehen, keine Buchung außerhalb des Budgets trägt eine Kategorie; Messzeilen gesichert (`~/my_apps/budgetbuddy-messung/budget-ladezeit-20261222-1119.log`), alle Container healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-21 19:19 auf Romans Auftrag (Stand db10af1b, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261221-191120.db`): ledger-nwd34, ledger-be7st und ledger-qj7tk samt Review-Fixes; Messzeilen gesichert (`~/my_apps/budgetbuddy-messung/budget-ladezeit-20261221-1915.log`), alle Container healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-21 12:43 auf Romans Auftrag (Stand 0683f557, über
+Zuletzt aktualisiert: 2026-12-22 spätnachmittags. Zuletzt deployt am 2026-12-22 13:53 auf Romans Auftrag (Stand 1fc80368, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261222-134244.db`): ledger-p2pgd und ledger-xk67j samt Review-Fixes; keine Messzeilen im Log, alle Container healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-22 11:23 auf Romans Auftrag (Stand 1ce17e7c, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261222-111428.db`): ledger-hhgab und ledger-k4d2r samt Review-Fixes; in der Sicherung nachgesehen, keine Buchung außerhalb des Budgets trägt eine Kategorie; Messzeilen gesichert (`~/my_apps/budgetbuddy-messung/budget-ladezeit-20261222-1119.log`), alle Container healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-21 19:19 auf Romans Auftrag (Stand db10af1b, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261221-191120.db`): ledger-nwd34, ledger-be7st und ledger-qj7tk samt Review-Fixes; Messzeilen gesichert (`~/my_apps/budgetbuddy-messung/budget-ladezeit-20261221-1915.log`), alle Container healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-21 12:43 auf Romans Auftrag (Stand 0683f557, über
 `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach
 `/home/roman/budgetbuddy-backups/20261221-123826.db`): banking-import-h6qw5 und banking-import-rrvwj samt Review-Fixes;
 Messzeilen gesichert (24 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261221-1243.log`), alle Container
@@ -39,6 +39,23 @@ ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestand
 gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. Sweeps grün (fail 0), alle Container
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
+
+- **2026-12-22 spätnachmittags (Buddy fliegt, Budget lädt schneller):** zwei Wellen mit je einer Task. design-system-bf7ry
+  (Buddy fliegt eine Runde) integriert (86ef3d22, Verifier PASS Iteration 1, ADR 0120): am PC fliegt Buddy, wenn der Zeiger
+  1 Sekunde auf der Kachel ruht, und nach jedem Deploy beim Laden einmal „Nah vorbei“. Beim ersten Deploy mit dieser
+  Funktion fliegt er noch nicht, der Browser merkt sich die Version da erst. Review-Lauf (alle vier Agents): 74d0db4c
+  (Fehler im Flug räumt auf), 1f53ce9b, c367ff18. Endstand c367ff18: VERIFY: PASS (dotnet 6897, node 550), Sweeps 63/63.
+  Kann-Sammlung design-system-k8s2m: zwei Kleinigkeiten zu Buddy. Prüfliste: Gruppe 82 mit vier Punkten, darunter die Frage,
+  ob Buddy vor offenen Dialogen fliegen darf. budgeting-c0kty (Ladezeit auswerten) ist mit Roman erledigt: 561 von 864 ms
+  steckten in der Aktivität je Kategorie. Daraus ledger-agmkp (Budget lädt schneller) integriert (d9c92061, Verifier PASS
+  Iteration 1): ein Durchgang über die Buchungen statt einem je Kategorie, Rechnen in der Messung im Median 30 statt 245 ms.
+  Review-Lauf (review-backend, review-tests) ohne Funde, b093e911 nur ein Kommentar. Endstand b093e911: VERIFY: PASS
+  (dotnet 6900, node 550). Nicht deployt, nicht nach GitHub gepusht.
+  **Nächster Schritt:** Deploy auf Romans Auftrag (`scripts/deploy.sh`), dabei baut Docker zum ersten Mal mit `BB_VERSION`.
+  Danach prüfen: `getServerVersion` liefert einen Wert, und der Median von `kb_aktivitaet_ms` bei `getBudgetMonth` liegt
+  unter 250 ms (vorher 561 ms); sonst ist das Readmodel für die Summen bis zum Anker der nächste Schritt. Roman prüft Gruppe
+  80 bis 82 der Prüfliste. In `todo/` liegt nichts. Vorschlag `/architecture-review ledger` (26 erledigte Tasks seit dem
+  letzten Bestandsreview) und `/architecture-review banking-import` (10).
 
 - **2026-12-22 nachmittags (Neue Buchung und Report „Vermögen“):** beide Tasks in einer Welle gebaut (Auftrag Roman).
   ledger-p2pgd (angefangene „Neue Buchung“ und Filter gehen still verloren) integriert (f053da49, Verifier Iteration 1 FAIL:
