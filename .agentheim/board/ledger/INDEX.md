@@ -10,14 +10,15 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 7
-- **Todo:** 1
+- **Backlog:** 6
+- **Todo:** 2
 - **Doing:** 0
 - **Done:** 218
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **ledger-eaab1** — "Depotbewertung bucht in Randfällen falsche Beträge" (bug) — `todo/ledger-eaab1-depotbewertung-bucht-falsche-betraege.md`
 - **ledger-t7ghn** — "Kassenbuch: Reste von YNAB und Code, den nur Tests rufen, streichen" (refactor) — `todo/ledger-t7ghn-reste-von-ynab-und-code-nur-fuer-tests.md`
 <!-- todo-list:end -->
 
@@ -86,7 +87,6 @@ research touching this BC, and concept synthesis pages.
 <!-- backlog-list:start -->
 - **ledger-p507t** — "Aufteilung: 1 Cent Abweichung lässt sich speichern, alte Aufteilungen mit YNAB-Kennung sind gesperrt" (bug) — `backlog/ledger-p507t-aufteilung-cent-und-alte-sperre.md`
 - **ledger-t0na2** — "Konten in Übersicht und Kontowahl am Handy: Summe passt nicht zur Liste, Hinweise fehlen" (bug) — `backlog/ledger-t0na2-konten-in-uebersicht-und-kontowahl-am-handy.md`
-- **ledger-eaab1** — "Depotbewertung bucht in Randfällen falsche Beträge" (bug) — `backlog/ledger-eaab1-depotbewertung-bucht-falsche-betraege.md`
 - **ledger-h5d5q** — "Buchung anlegen und aufteilen: falsches Datum, 1 Cent Abweichung und doppeltes Absenden kommen still durch" (bug) — `backlog/ledger-h5d5q-buchung-anlegen-und-aufteilen-falsches-kommt-durch.md`
 - **ledger-etfe2** — "Nach einer Änderung zeigt BB alte Stände: Kontostände, Listen und Übersicht laden nicht überall nach" (bug) — `backlog/ledger-etfe2-nach-einer-aenderung-zeigt-bb-alte-staende.md`
 - **ledger-k4n2s** — "Kann-Sammlung ledger" (chore) — `backlog/ledger-k4n2s-kann-sammlung-ledger.md`

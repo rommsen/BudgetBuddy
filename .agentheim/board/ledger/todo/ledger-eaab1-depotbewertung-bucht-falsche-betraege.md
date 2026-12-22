@@ -1,7 +1,7 @@
 ---
 id: ledger-eaab1
 title: "Depotbewertung bucht in Randfällen falsche Beträge"
-status: backlog
+status: todo
 type: bug
 context: ledger
 created: 2026-12-22
