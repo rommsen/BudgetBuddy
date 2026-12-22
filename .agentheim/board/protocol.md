@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 20:25 -- Review-Lauf: ledger-t0na2 (Welle 3)
+
+**Type:** Review / Review-Lauf
+**Bereich:** ledger-t0na2 (edeff6c6)
+**Agents:** review-frontend, review-design, review-tests, review-complexity (Modus Diff, keine Funde)
+**Funde:** behoben 9, verworfen 2, Rückfrage 0 (eine Frage in der Prüfliste), Ticket 0, Kann-Sammlung 1
+**Commits:** c8ac4488, 3c262599 (Kann-Sammlung: 80eb4905)
+**Verworfen:** Sperrung der Summe am Kopf der Übersicht (die Task verlangt den Block ohne Konto außerhalb wie bisher), leere Karte „Budget“ ohne ein Konto im Budget (kommt bei Roman nicht vor)
+**Verifikation:** VERIFY: PASS (dotnet 6990, node 550), Sweeps 63 von 63 grün. Zwei neue Regressionstests vor dem Fix rot (Hinweise der Depots nach „Abrufen“ im Budget und nach einem neu gewählten Depot)
+
+---
+
 ## 2026-12-22 20:09 -- Task verified and completed: ledger-t0na2 - "Konten in Übersicht und Kontowahl am Handy: Summe passt nicht zur Liste, Hinweise fehlen"
 
 **Type:** Work / Task completion
