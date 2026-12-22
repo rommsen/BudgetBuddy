@@ -22,10 +22,15 @@ dem Roboter liegt.
 ## What
 Buddy klettert aus der Kachel in der Seitenleiste (`Navigation.brandMark`, ab 1024 px), fliegt eine Route und landet
 wieder in der Kachel. Vorlage ist die Skizze `design/skizzen/design-system-bf7ry/flug.html` mit drei Routen (Runde, Nah
-vorbei, Looping) und drei Tempi. Das Feld unten rechts gehört nur zur Skizze.
+vorbei, Looping), der Ansicht „Auf der Stelle“ und drei Tempi. Das Feld unten rechts gehört nur zur Skizze.
 
-Bilder: `buddy-koerper.webp` und `buddy-flamme.webp` neben der Skizze (1280 px, zusammen rund 125 KB), freigestellt aus
-`buddy-figur-2048.jpeg`.
+Buddy ist unterwegs selbst aktiv (Roman, 2026-12-22: „wenn er selber ein bisschen aktiv Dinger tun würde“). Er blinzelt,
+schaut in Flugrichtung, der freie Arm schwingt nach. Dazu je Route: winken, zwinkern, die Münze werfen und fangen
+(Runde), winken und zwinkern (Nah vorbei), beide Arme hoch (Looping).
+
+Bilder: zwölf Teile `buddy-*.webp` neben der Skizze (zusammen rund 180 KB), zerlegt aus `buddy-figur-2048.jpeg`. Lage und
+Drehpunkte stehen im Markup der Skizze (`data-teil`). Ergänzt ist nur, was hinter beweglichen Teilen fehlte: Hals,
+linke Schulterkugel, dunkle Fläche in den Ellbogen, Visier hinter Augen und Mund, Münze hinter dem Daumen.
 
 ## Acceptance criteria
 - [ ] Ruht der Mauszeiger 1 Sekunde auf der Kachel, startet der Flug. Geht er vorher weg oder klickt Roman, passiert
@@ -36,6 +41,8 @@ Bilder: `buddy-koerper.webp` und `buddy-flamme.webp` neben der Skizze (1280 px, 
 - [ ] Mit `prefers-reduced-motion: reduce` und unter 1024 px gibt es keinen Flug.
 - [ ] Nach der Landung ist die Bühne unsichtbar, der Kopf steht wieder in der Kachel, es läuft kein `requestAnimationFrame`.
 - [ ] Die Flugbilder lädt der Client erst für den Flug, nicht beim Start der App.
+- [ ] Winken, Zwinkern, Münzwurf und Jubeln laufen auf den freigegebenen Routen wie in der Skizze, ohne sichtbare Naht
+      an Hals, Schultern, Ellbogen und Daumen. [human-eye]
 - [ ] Der Flug wirkt weich und sieht aus wie in der freigegebenen Skizze. [human-eye]
 
 ## Notes
@@ -46,10 +53,11 @@ Bilder: `buddy-koerper.webp` und `buddy-flamme.webp` neben der Skizze (1280 px, 
 
 Zu klären beim Verfeinern:
 - Markenregeln (`standards/frontend/brand/README.md`): „In der App erscheint nur der Kopf“ und das Verbot im Kommentar
-  von `brandMark`, das Bild freizustellen, brauchen eine Ausnahme für den Flug. Umgefärbt oder nachgezeichnet wird nichts.
+  von `brandMark`, das Bild freizustellen, brauchen eine Ausnahme für den Flug. „Nie nachgezeichnet“ ist durch die ergänzten Stellen berührt, umgefärbt wird nichts.
 - Styleguide §6 („Bewegung ist subtil, schnell“) braucht einen Eintrag für diese eine Ausnahme.
 - Der Tooltip „Zur Übersicht“ (`title` am Knopf der Marke) erschiene beim Halten über dem Kopf. In der Skizze fehlt er,
   `aria-label` bleibt.
 - Freistellen gehört nach `scripts/brand-icons.mjs`: Füllung vom Bildrand bis Abweichung 24 vom Grund, unten zusätzlich
-  durch warme Pixel (Rot mindestens Blau). Diese warmen Pixel werden die Flamme, Transparenz aus dem Abstand zum Grund.
+  durch warme Pixel (Rot mindestens Blau). Diese warmen Pixel werden die Flamme, Transparenz aus dem Abstand zum Grund. Das Zerlegen in Teile
+  (Schnittkanten in der dunklen Kontur) braucht dort ein eigenes Skript oder die fertigen Teile kommen als Dateien dazu.
 - Precache des Service Workers: Die Flugbilder nicht aufnehmen oder bewusst entscheiden.
