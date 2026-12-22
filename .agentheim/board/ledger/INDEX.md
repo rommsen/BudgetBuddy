@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 2
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 217
+- **Doing:** 0
+- **Done:** 218
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **ledger-agmkp** — "Budget lädt schneller: Monatsaktivität je Kategorie in einem Durchgang statt je Kategorie über alle Buchungen" (refactor) — `doing/ledger-agmkp-monatsaktivitaet-in-einem-durchgang.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **ledger-agmkp** — "Budget lädt schneller: Monatsaktivität je Kategorie in einem Durchgang statt je Kategorie über alle Buchungen" (refactor) — `done/ledger-agmkp-monatsaktivitaet-in-einem-durchgang.md`
 - **ledger-xk67j** — "Vermögen gesamt und Verlauf: Summe aller Konten getrennt nach im Budget und außerhalb, Verlauf je Monatsende aus Kontoständen und Depotbeständen" (feature) — `done/ledger-xk67j-vermoegen-gesamt-und-verlauf.md`
 - **ledger-p2pgd** — "Angefangene „Neue Buchung“ und Filter gehen beim Wechsel der Sicht still verloren" (bug) — `done/ledger-p2pgd-eingabe-und-filter-gehen-still-verloren.md`
 - **ledger-k4d2r** — "„Alle im Budget“: Liste und Monatssummen nur aus Konten im Budget" (feature) — `done/ledger-k4d2r-alle-im-budget-liste-und-monatssummen-nur-aus-konten-im-budg.md`
