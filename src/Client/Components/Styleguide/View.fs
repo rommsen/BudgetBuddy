@@ -1137,7 +1137,7 @@ let private calmListSection =
                         SubtitleView =
                             Some (
                                 Html.span [
-                                    Html.span [ prop.text "Alle Konten · " ]
+                                    Html.span [ prop.text "Alle im Budget · " ]
                                     Html.span [ prop.className $"{Tokens.Fonts.mono} tabular-nums"; prop.text "4.300,00 €" ]
                                 ]
                             )
@@ -1739,7 +1739,7 @@ let private InputDemo () =
                 Input.selectField
                     "styleguide-select-field"
                     "Konto"
-                    "Alle Konten"
+                    "Alle im Budget"
                     (Some (Html.span [ prop.className $"{Tokens.FontSizes.xs} {Tokens.Fonts.mono} {Tokens.Colors.textMuted}"; prop.text "4.300,00 €" ]))
                     false
                     ignore
@@ -4016,7 +4016,7 @@ let private multiSelectSection =
                 prop.className "relative h-[620px] overflow-hidden transform-gpu"
                 prop.children [
                     Detail.overviewPanel [
-                        Detail.overviewHead "Alle Konten" (Some (Detail.overviewBalance 27318.31m "EUR")) "Keine Buchung gewählt"
+                        Detail.overviewHead "Alle im Budget" (Some (Detail.overviewBalance 27318.31m "EUR")) "Keine Buchung gewählt"
                         Detail.overviewTiles [
                             Detail.overviewTile "styleguide-overview-inflow" "Eingänge im Dezember" (Detail.overviewTileAmount 835.90m "EUR")
                             Detail.overviewTile "styleguide-overview-outflow" "Ausgaben im Dezember" (Detail.overviewTileAmount -6862.99m "EUR")

@@ -352,16 +352,25 @@ let clientTests =
             let scope filter = accountScopeText accountViews (Some filter)
             Expect.equal (allReviewedText (scope AllAccounts)) "In allen Konten im Budget steht nichts mehr zu prüfen." "geprüft"
             Expect.equal
-                (allCategorizedTexts (scope AllAccounts) true)
-                ("Alles kategorisiert", "In allen Konten im Budget hat jede Buchung eine Kategorie.")
+                (allCategorizedText (scope AllAccounts))
+                "In allen Konten im Budget hat jede Buchung eine Kategorie."
                 "kategorisiert"
+            Expect.equal (allCategorizedText (scope (OneAccount giro))) "In Girokonto hat jede Buchung eine Kategorie." "ein Konto im Budget"
             Expect.equal
-                (allCategorizedTexts (scope (OneAccount giro)) true)
-                ("Alles kategorisiert", "In Girokonto hat jede Buchung eine Kategorie.")
-                "ein Konto im Budget"
-            Expect.equal
-                (allCategorizedTexts (scope (OneAccount depot)) false)
-                ("Nichts zu kategorisieren", "Depot erfunden steht außerhalb des Budgets, dort hat keine Buchung eine Kategorie.")
+                (nothingToCategorizeText (scope (OneAccount depot)))
+                "Depot erfunden steht außerhalb des Budgets, dort hat keine Buchung eine Kategorie."
                 "ein Konto außerhalb"
+        }
+
+        test "„Ohne Kategorie“ ohne Treffer ist im Budget erledigt, am Konto außerhalb leer mit „Filter löschen“" {
+            let kindOf filter = emptyListKind isOnBudget (Some filter) false { noFilters with WithoutCategory = true }
+            Expect.equal (kindOf AllAccounts) EmptyListKind.AllCategorized "„Alle im Budget“"
+            Expect.equal (kindOf (OneAccount giro)) EmptyListKind.AllCategorized "ein Konto im Budget"
+            Expect.equal (kindOf (OneAccount depot)) EmptyListKind.NothingToCategorize "ein Konto außerhalb"
+            Expect.equal (emptyListAction (kindOf (OneAccount depot))) (Some EmptyListAction.ClearFilters) "Filter löschen"
+            Expect.isNone (emptyListAction (kindOf (OneAccount giro))) "erledigt: ohne Aktion"
+            let atDepot = emptyListKind isOnBudget (Some (OneAccount depot))
+            Expect.equal (atDepot true noFilters) EmptyListKind.AllReviewed "nur „Zu prüfen“"
+            Expect.equal (atDepot false noFilters) EmptyListKind.NoEntries "ohne Filter"
         }
     ]
