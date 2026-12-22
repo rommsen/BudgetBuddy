@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-22 spätnachmittags. Zuletzt deployt am 2026-12-22 13:53 auf Romans Auftrag (Stand 1fc80368, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261222-134244.db`): ledger-p2pgd und ledger-xk67j samt Review-Fixes; keine Messzeilen im Log, alle Container healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-22 11:23 auf Romans Auftrag (Stand 1ce17e7c, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261222-111428.db`): ledger-hhgab und ledger-k4d2r samt Review-Fixes; in der Sicherung nachgesehen, keine Buchung außerhalb des Budgets trägt eine Kategorie; Messzeilen gesichert (`~/my_apps/budgetbuddy-messung/budget-ladezeit-20261222-1119.log`), alle Container healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-21 19:19 auf Romans Auftrag (Stand db10af1b, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261221-191120.db`): ledger-nwd34, ledger-be7st und ledger-qj7tk samt Review-Fixes; Messzeilen gesichert (`~/my_apps/budgetbuddy-messung/budget-ladezeit-20261221-1915.log`), alle Container healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-21 12:43 auf Romans Auftrag (Stand 0683f557, über
+Zuletzt aktualisiert: 2026-12-22 spätabends. Zuletzt deployt am 2026-12-22 13:53 auf Romans Auftrag (Stand 1fc80368, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261222-134244.db`): ledger-p2pgd und ledger-xk67j samt Review-Fixes; keine Messzeilen im Log, alle Container healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-22 11:23 auf Romans Auftrag (Stand 1ce17e7c, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261222-111428.db`): ledger-hhgab und ledger-k4d2r samt Review-Fixes; in der Sicherung nachgesehen, keine Buchung außerhalb des Budgets trägt eine Kategorie; Messzeilen gesichert (`~/my_apps/budgetbuddy-messung/budget-ladezeit-20261222-1119.log`), alle Container healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-21 19:19 auf Romans Auftrag (Stand db10af1b, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261221-191120.db`): ledger-nwd34, ledger-be7st und ledger-qj7tk samt Review-Fixes; Messzeilen gesichert (`~/my_apps/budgetbuddy-messung/budget-ladezeit-20261221-1915.log`), alle Container healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-21 12:43 auf Romans Auftrag (Stand 0683f557, über
 `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach
 `/home/roman/budgetbuddy-backups/20261221-123826.db`): banking-import-h6qw5 und banking-import-rrvwj samt Review-Fixes;
 Messzeilen gesichert (24 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261221-1243.log`), alle Container
@@ -39,6 +39,22 @@ ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestand
 gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. Sweeps grün (fail 0), alle Container
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
+
+- **2026-12-22 spätabends (sechs Tasks aus dem Bestandsreview ledger gebaut):** Auftrag Roman, drei Wellen, alles auf `main`.
+  Welle 1: ledger-eaab1 (Depotbewertung bucht in Randfällen falsche Beträge, a2676e56), ledger-t7ghn (YNAB-Reste streichen,
+  635a8ccb). Welle 2: ledger-p507t (Aufteilung auf den Cent, alte Sperre weg, a9c7cc2a), ledger-h5d5q („Neue Buchung“: Datum,
+  doppeltes Absenden, Bobs Zielkonto, d71f1f99), ledger-etfe2 (alte Stände nach einer Änderung, d0f63e7f). Welle 3:
+  ledger-t0na2 (Konten in Übersicht und Kontowahl am Handy, edeff6c6). Verifier PASS in Iteration 1, nur ledger-etfe2 erst in
+  Iteration 3. Nach jeder Welle ein Review-Lauf mit Fixes. Endstand 80eb4905: VERIFY: PASS (dotnet 6990, node 550), Sweeps
+  63/63. Ausnahme zur Entscheidung „nur gezielte Reparatur“ bei ledger-etfe2: `CategoryChangeOutcome.ChangedEntries` für
+  Übertrag und Aufteilung, der Ausbau auf alle Befehle steht in der Kann-Sammlung ledger-k4n2s. Neu im Backlog: ledger-qg85z
+  (Kopf des Wertpapierkontos kündigt einen falschen Betrag an, zwei gelöschte Bewertungen zählen doppelt). Prüfliste: Gruppe
+  83 mit vier Punkten. Nicht deployt, nicht nach GitHub gepusht.
+  **Nächster Schritt:** Deploy auf Romans Auftrag (`scripts/deploy.sh`), zusammen mit design-system-bf7ry (Buddy fliegt) und
+  ledger-agmkp (Budget lädt schneller), Prüfungen danach im Eintrag „2026-12-22 spätnachmittags“. Ein beim Deploy noch
+  offenes BB neu laden, die Remoting-Typen haben sich geändert. Roman prüft Gruppe 80 bis 83 der Prüfliste. Danach
+  ledger-qg85z verfeinern. In `todo/` liegt nichts. Kein `/architecture-review` fällig (6 erledigte ledger-Tasks seit dem
+  letzten Bestandsreview).
 
 - **2026-12-22 abends (Bestandsreview ledger und budgeting):** 50 Befunde, davon 5 hoch, alle in ledger. Berichte
   `2026-12-22-ledger.md` und `2026-12-22-budgeting.md` unter `.agentheim/knowledge/reviews/`. Roman hat fünf Gruppen gewählt,
