@@ -1,7 +1,7 @@
 ---
 id: ledger-hhgab
 title: "Konto außerhalb des Budgets: keine Kategorien im Picker, und eine Buchung ohne Kategorie erscheint nicht gelb als offener Fall"
-status: todo
+status: doing
 type: bug
 context: ledger
 created: 2026-12-21
