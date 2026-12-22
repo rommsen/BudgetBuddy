@@ -1,7 +1,7 @@
 ---
 id: ledger-agmkp
 title: "Budget lädt schneller: Monatsaktivität je Kategorie in einem Durchgang statt je Kategorie über alle Buchungen"
-status: todo
+status: doing
 type: refactor
 context: ledger
 created: 2026-12-22
