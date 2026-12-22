@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 17:12 -- Modeling / Captured: ledger-qg85z - "Depotbewertung: Kopf kündigt einen falschen Betrag an, zwei gelöschte Bewertungen zählen doppelt"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Zwei Hinweise aus ledger-eaab1 zu Beträgen der Depotbewertung
+
+---
+
 ## 2026-12-22 17:11 -- Task verified and completed: ledger-eaab1 - "Depotbewertung bucht in Randfällen falsche Beträge"
 
 **Type:** Work / Task completion
