@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 11:37 -- Modeling / Captured: design-system-bf7ry - Buddy fliegt eine Runde, wenn der Zeiger auf seinem Kopf ruht und beim ersten Laden nach einem Deploy (nur am PC)
+
+**Type:** Modeling / Capture
+**BC:** design-system
+**Filed to:** backlog
+**Summary:** Buddy kommt aus der Kachel in der Seitenleiste, fliegt eine Runde und landet wieder: beim Halten des Zeigers und beim ersten Laden nach einem Deploy, nur am PC. Skizze mit drei Routen und drei Tempi unter design/skizzen/design-system-bf7ry/, wartet auf Freigabe.
+
+---
+
 ## 2026-12-22 11:32 -- Batch started: [ledger-p2pgd, ledger-xk67j]
 
 **Type:** Work / Batch start
