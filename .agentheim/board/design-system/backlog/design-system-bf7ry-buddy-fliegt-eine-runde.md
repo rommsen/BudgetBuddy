@@ -41,14 +41,20 @@ Rumpf (Klappe mit Leuchte), in keinem Entwurf gab es sie.
 ## Acceptance criteria
 - [ ] Ruht der Mauszeiger 1 Sekunde auf der Kachel, startet der Flug. Geht er vorher weg oder klickt Roman, passiert
       kein Flug, der Klick führt wie heute zur Übersicht.
-- [ ] Beim ersten Laden eines neuen Client-Stands fliegt Buddy genau einmal, beim nächsten Laden desselben Stands nicht.
-      Ohne gemerkten Stand (erster Besuch) fliegt er nicht.
+- [ ] Beim Halten fliegt er die „Runde“, nach einem Deploy „Nah vorbei“, beide im Tempo „Normal“ (Roman, 2026-12-22).
+- [ ] Nach jedem Deploy, auch einem reinen Server-Deploy, fliegt Buddy beim ersten Laden genau einmal, beim nächsten
+      Laden desselben Stands nicht. Der Server nennt dafür seine Version, der Client merkt sich die zuletzt gesehene.
+      Ohne gemerkte Version (erster Besuch) fliegt er nicht. Ein Neustart ohne Deploy löst keinen Flug aus.
 - [ ] Während des Flugs bleibt BB bedienbar: Die Bühne nimmt keine Klicks an, ein zweiter Auslöser startet nichts.
 - [ ] Mit `prefers-reduced-motion: reduce`, unter 1024 px und ohne WebGL 2 gibt es keinen Flug und keinen Fehler.
 - [ ] Nach der Landung ist die Bühne unsichtbar, der Kopf steht wieder in der Kachel, es läuft kein `requestAnimationFrame`.
 - [ ] Die Flugbilder lädt der Client erst für den Flug, nicht beim Start der App.
-- [ ] Der Flug ruckelt nicht (Roman, 2026-12-22): Bilder und Zeichner sind beim Abflug fertig geladen (beim Halten
-      vorab), die Bahn ist ein Spline mit stetiger Beschleunigung wie in der Skizze. [human-eye]
+- [ ] Der Flug ruckelt nicht (Roman, 2026-12-22, Firefox bei 120 Hz): Bilder und Zeichner sind beim Abflug fertig geladen
+      (beim Halten vorab), gezeichnet wird nur der Ausschnitt um Buddy in eine feste Fläche von 1600 × 1280 px, die
+      Bahn ist ein Spline mit stetiger Beschleunigung, und bei Überlast sinkt die Schärfe statt der Bildrate. In
+      Firefox und Chrome gemessen, Werte im OUTCOME. [human-eye]
+- [ ] `npm run skizze:vergleich -- design-system-bf7ry` endet mit Exit 0, Abweichungen nur die genannten: Der Regler der
+      Skizze (`skizze-*`) und die Seite dahinter gehören nicht zu BB.
 - [ ] Auf dem Rückflug zeigt Buddy den Rücken, bei der Landung schaut er wieder nach vorn. Die Münze berührt beim Wurf
       den Kopf nicht. [human-eye]
 - [ ] Winken, Zwinkern, Münzwurf und Jubeln laufen auf den freigegebenen Routen wie in der Skizze, ohne sichtbare Naht
@@ -56,14 +62,14 @@ Rumpf (Klappe mit Leuchte), in keinem Entwurf gab es sie.
 - [ ] Der Flug wirkt weich und sieht aus wie in der freigegebenen Skizze. [human-eye]
 
 ## Notes
-**Wartet auf Romans Freigabe der Skizze.** Offen:
-- Welche Route, welches Tempo? Oder alle drei im Wechsel?
-- Woran BB einen Deploy erkennt. Vorschlag: der Hash im Namen des gebauten Client-Skripts, gemerkt in `localStorage`.
-  Ein Deploy, der nur den Server ändert, löst dann keinen Flug aus.
+**Entschieden (Roman, 2026-12-22):** Routen und Tempo wie oben, Flug nach jedem Deploy, Ausnahme von den Markenregeln mit
+3D-Form und neuer Rückseite. Looping und „Auf der Stelle“ bleiben nur in der Skizze.
+**Offen:** Bestätigung, dass der Flug jetzt weich genug ist.
 
 Zu klären beim Verfeinern:
+- Woher der Server seine Version kennt (Commit beim Bauen des Images), im bestehenden Deploy-Weg.
 - Markenregeln (`standards/frontend/brand/README.md`): „In der App erscheint nur der Kopf“ und das Verbot im Kommentar
-  von `brandMark`, das Bild freizustellen, brauchen eine Ausnahme für den Flug. „Nie nachgezeichnet“ ist durch
+  von `brandMark`, das Bild freizustellen, bekommen die Ausnahme für den Flug (freigegeben). „Nie nachgezeichnet“ ist durch
   3D-Form, Rückseiten und Schattierung beim Drehen berührt.
 - Styleguide §6 („Bewegung ist subtil, schnell“) braucht einen Eintrag für diese eine Ausnahme.
 - Der Tooltip „Zur Übersicht“ (`title` am Knopf der Marke) erschiene beim Halten über dem Kopf. In der Skizze fehlt er,

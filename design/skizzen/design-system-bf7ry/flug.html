@@ -36,7 +36,7 @@
 
 <div data-testid="buddy-buehne" data-ds="neu: Navigation.buddyFlight" aria-hidden="true" class="fixed inset-0 z-[60] overflow-hidden pointer-events-none invisible">
   <canvas data-testid="buddy-funken" data-ds="frei" class="absolute inset-0 w-full h-full"></canvas>
-  <canvas data-testid="buddy-figur" data-ds="frei" class="absolute inset-0 w-full h-full"></canvas>
+  <canvas data-testid="buddy-figur" data-ds="frei" class="absolute top-0 left-0 origin-top-left max-w-none will-change-transform"></canvas>
   <img data-testid="buddy-teile" data-ds="frei" src="buddy-teile.webp" alt="" class="hidden">
   <img data-testid="buddy-flamme" data-ds="frei" src="buddy-flamme.webp" alt="" class="hidden">
 </div>
@@ -48,6 +48,7 @@
     <button type="button" data-testid="skizze-start" data-ds="frei" class="rounded-lg bg-accent px-2 py-2 font-semibold text-on-accent cursor-pointer">Losfliegen</button>
     <button type="button" data-testid="skizze-deploy" data-ds="frei" class="rounded-lg border border-border-strong px-2 py-2 font-semibold text-text-primary cursor-pointer hover:bg-surface-hover">Nach Deploy</button>
   </div>
+  <p data-testid="skizze-messung" data-ds="frei">Nach einem Flug steht hier, wie flüssig er war.</p>
   <p data-testid="skizze-ruhe" data-ds="frei" class="hidden text-attention">Dein System bittet um weniger Bewegung. Dann fliegt Buddy nicht.</p>
   <p data-testid="skizze-ohne-3d" data-ds="frei" class="hidden text-attention">Dieser Browser zeigt hier kein 3D. Dann fliegt Buddy nicht.</p>
 </section>
@@ -61,6 +62,7 @@
   const TEILE = {"size":[1408,1207],"pos":{"rumpf":[4,4,440,480],"rumpf-rueck":[452,4,440,480],"kopf":[4,492,505,410],"kopf-rueck":[517,492,505,410],"muenze":[1030,492,240,240],"unterarm-l":[4,910,145,190],"unterarm-r":[157,910,155,165],"ohr-l":[320,910,80,150],"ohr-r":[408,910,85,145],"auge-l":[501,910,105,128],"auge-r":[614,910,90,125],"kugel-l":[712,910,105,125],"kugel-r":[825,910,110,120],"oberarm-l":[943,910,90,110],"duese":[1041,910,220,100],"oberarm-r":[1269,910,85,100],"finger-l1":[4,1108,75,95],"daumen":[87,1108,60,90],"mund":[155,1108,138,85],"hals":[301,1108,210,80],"elbogen-r":[519,1108,70,80],"finger-r":[597,1108,100,70],"finger-l2":[705,1108,50,60],"muenzrand":[763,1108,256,16]},"parts":{"kopf":{"c":[955,590,0],"H":335,"R":[392.5,393.7,394.8,396,397.2,398.3,399.5,400.7,401.9,403.4,404.9,406,406.4,405.5,403.3,399.8,394.9,389,382.5,375.5,368.3,361.2,354.5,348.1,342.2,336.6,331.5,326.9,322.8,319.3,316.3,313.8,311.8,310.1,308.8,308,307.8,308,308.7,309.9,311.5,313.6,316.2,319.1,322.5,326.3,330.6,335.5,340.8,346.4,352.1,358,364.1,370.2,376.3,382,387.2,391.8,395.2,397.3,398,397.8,397.3,396.8,396.3,395.7,395.2,394.6,394.1,393.5,393,392.4,391.8,391.3,390.8,390.2,389.7,389.1,388.5,387.7,386.5,384.9,383,380.9,378.5,375.9,373,369.8,366.3,362.5,358.4,354.3,350.2,346.4,342.9,339.7,336.9,334.3,331.9,329.7,327.8,326,324.5,323.2,322.4,321.8,321.4,321.1,321,321.1,321.5,322.1,323,324,325.1,326.5,328.1,330.1,332.4,334.8,337.4,340.1,343.1,346.5,350.1,353.9,357.5,360.8,363.6,366.3,369.1,372,374.9,377.5,379.8,381.6,383.1,384.3,385.5,386.7,387.8,389,390.2,391.3],"box":[552,258,808,656],"back":true},"ohr-l":{"c":[555,628,0],"H":100,"R":[53,53,53.2,53.3,53.6,54,54.4,54.9,55.5,56.2,57,57.9,58.9,60,61.2,62.6,64.1,65.7,67.4,69.3,71.3,73.5,75.9,78.4,81.1,83.9,86.8,89.8,92.9,95.9,98.8,101.6,104.1,106.1,107.7,108.7,109,108.7,107.7,106.1,104.1,101.6,98.8,95.9,92.9,89.8,86.8,83.9,81.1,78.4,75.9,73.5,71.3,69.3,67.4,65.7,64.1,62.6,61.2,60,58.9,57.9,57,56.2,55.5,54.9,54.4,54,53.6,53.3,53.2,53,53,53,53.2,53.3,53.6,54,54.4,54.9,55.5,56.2,57,57.9,58.9,60,61.2,62.6,64.1,65.7,67.4,69.3,71.3,73.5,75.9,78.4,81.1,83.9,86.8,89.8,92.9,95.9,98.8,101.6,104.1,106.1,107.7,108.7,109,108.7,107.7,106.1,104.1,101.6,98.8,95.9,92.9,89.8,86.8,83.9,81.1,78.4,75.9,73.5,71.3,69.3,67.4,65.7,64.1,62.6,61.2,60,58.9,57.9,57,56.2,55.5,54.9,54.4,54,53.6,53.3,53.2,53],"box":[492,509,128,240],"back":false},"ohr-r":{"c":[1346,628,0],"H":100,"R":[56,56,56.2,56.3,56.6,57,57.4,57.9,58.5,59.2,59.9,60.8,61.7,62.8,64,65.2,66.6,68.1,69.7,71.5,73.3,75.3,77.4,79.6,81.9,84.3,86.7,89.2,91.7,94.1,96.4,98.5,100.4,101.9,103,103.8,104,103.8,103,101.9,100.4,98.5,96.4,94.1,91.7,89.2,86.7,84.3,81.9,79.6,77.4,75.3,73.3,71.5,69.7,68.1,66.6,65.2,64,62.8,61.7,60.8,59.9,59.2,58.5,57.9,57.4,57,56.6,56.3,56.2,56,56,56,56.2,56.3,56.6,57,57.4,57.9,58.5,59.2,59.9,60.8,61.7,62.8,64,65.2,66.6,68.1,69.7,71.5,73.3,75.3,77.4,79.6,81.9,84.3,86.7,89.2,91.7,94.1,96.4,98.5,100.4,101.9,103,103.8,104,103.8,103,101.9,100.4,98.5,96.4,94.1,91.7,89.2,86.7,84.3,81.9,79.6,77.4,75.3,73.3,71.5,69.7,68.1,66.6,65.2,64,62.8,61.7,60.8,59.9,59.2,58.5,57.9,57.4,57,56.6,56.3,56.2,56],"box":[1280,514,136,232],"back":false},"rumpf":{"c":[960,1230,0],"H":235,"R":[271,271,281.5,297.3,312,323.8,334,344,353.8,362.5,370.3,377.3,383.3,388.8,393.8,398,401.5,403.8,404.8,405,404.3,402,399,395.5,391.5,387.5,382.5,376,369.5,364,359.3,355.3,352.3,350,348.3,347.3,347,347.3,348.3,350,352.3,355.3,359.3,364,367.8,361.8,347.3,350.5,374,389.5,392,391.5,390.3,388.5,385.8,382,378,373.8,369,364,359,354.3,349.8,345.5,342,339,336.5,334.8,333.3,332,331.3,331.8,334.1,337.2,340.3,343.4,346.5,349.5,352.6,355.7,358.8,361.9,365,368.1,371.2,374.3,377.4,380.5,383.5,386.6,389.7,392.8,395.8,398,398.6,398.3,398,397.7,397.3,397,396.7,396.3,396,395.7,395.3,395,394.7,394.3,394,393.7,393.3,393,392.7,392.3,392,391.7,391.3,391,390.7,390.3,390,389.7,389.4,390.3,392.6,394.5,395,394.8,393.8,391.5,388,383.5,378,371.8,365,358,350.8,342.8,334.5,326.3,317,306.5,294.3,280.8],"box":[608,826,704,768],"back":true},"hals":{"c":[975,893,0],"H":150,"R":[158,156.9,153.6,148.7,142.6,135.8,128.7,121.8,115.1,108.8,103.1,97.8,92.9,88.6,84.6,81,77.8,74.9,72.3,69.9,67.8,65.8,64.1,62.6,61.2,59.9,58.8,57.9,57,56.3,55.7,55.2,54.7,54.4,54.2,54,54,54,54.2,54.4,54.7,55.2,55.7,56.3,57,57.9,58.8,59.9,61.2,62.6,64.1,65.8,67.8,69.9,72.3,74.9,77.8,81,84.6,88.6,92.9,97.8,103.1,108.8,115.1,121.8,128.7,135.8,142.6,148.7,153.6,156.9,158,156.9,153.6,148.7,142.6,135.8,128.7,121.8,115.1,108.8,103.1,97.8,92.9,88.6,84.6,81,77.8,74.9,72.3,69.9,67.8,65.8,64.1,62.6,61.2,59.9,58.8,57.9,57,56.3,55.7,55.2,54.7,54.4,54.2,54,54,54,54.2,54.4,54.7,55.2,55.7,56.3,57,57.9,58.8,59.9,61.2,62.6,64.1,65.8,67.8,69.9,72.3,74.9,77.8,81,84.6,88.6,92.9,97.8,103.1,108.8,115.1,121.8,128.7,135.8,142.6,148.7,153.6,156.9],"box":[807,829,336,128],"back":false},"duese":{"c":[970,1588,0],"H":160,"R":[166,165.2,163,159.4,154.8,149.5,143.8,137.9,132.1,126.3,120.9,115.7,110.9,106.5,102.3,98.5,95.1,91.9,89,86.3,83.9,81.8,79.8,78,76.4,75,73.7,72.6,71.6,70.7,70,69.4,68.9,68.5,68.2,68.1,68,68.1,68.2,68.5,68.9,69.4,70,70.7,71.6,72.6,73.7,75,76.4,78,79.8,81.8,83.9,86.3,89,91.9,95.1,98.5,102.3,106.5,110.9,115.7,120.9,126.3,132.1,137.9,143.8,149.5,154.8,159.4,163,165.2,166,165.2,163,159.4,154.8,149.5,143.8,137.9,132.1,126.3,120.9,115.7,110.9,106.5,102.3,98.5,95.1,91.9,89,86.3,83.9,81.8,79.8,78,76.4,75,73.7,72.6,71.6,70.7,70,69.4,68.9,68.5,68.2,68.1,68,68.1,68.2,68.5,68.9,69.4,70,70.7,71.6,72.6,73.7,75,76.4,78,79.8,81.8,83.9,86.3,89,91.9,95.1,98.5,102.3,106.5,110.9,115.7,120.9,126.3,132.1,137.9,143.8,149.5,154.8,159.4,163,165.2],"box":[794,1510,352,160],"back":false},"kugel-l":{"c":[628,1040,25],"H":82,"R":[73,73,73.1,73.2,73.3,73.5,73.8,74.1,74.4,74.7,75.1,75.6,76,76.5,77.1,77.6,78.2,78.8,79.5,80.1,80.8,81.4,82.1,82.8,83.4,84,84.6,85.2,85.8,86.3,86.7,87.1,87.4,87.7,87.8,88,88,88,87.8,87.7,87.4,87.1,86.7,86.3,85.8,85.2,84.6,84,83.4,82.8,82.1,81.4,80.8,80.1,79.5,78.8,78.2,77.6,77.1,76.5,76,75.6,75.1,74.7,74.4,74.1,73.8,73.5,73.3,73.2,73.1,73,73,73,73.1,73.2,73.3,73.5,73.8,74.1,74.4,74.7,75.1,75.6,76,76.5,77.1,77.6,78.2,78.8,79.5,80.1,80.8,81.4,82.1,82.8,83.4,84,84.6,85.2,85.8,86.3,86.7,87.1,87.4,87.7,87.8,88,88,88,87.8,87.7,87.4,87.1,86.7,86.3,85.8,85.2,84.6,84,83.4,82.8,82.1,81.4,80.8,80.1,79.5,78.8,78.2,77.6,77.1,76.5,76,75.6,75.1,74.7,74.4,74.1,73.8,73.5,73.3,73.2,73.1,73],"box":[545,942,168,200],"back":false},"oberarm-l":{"c":[548,1108,78],"H":52,"R":[53.9,54,54,54,53.9,53.5,53,52.3,51.8,51.3,50.8,50.3,50,49.7,49.3,49.1,49,49,49.1,49.3,49.7,50,50.3,50.8,51.5,52.3,53.4,54.5,55.8,57.5,59.4,61.5,63.9,66.8,70.2,73.5,75.8,76.1,74.4,70.8,66,61,56.9,53.8,51.2,49,47.1,45.4,43.8,42.5,41.5,40.8,40.3,39.8,39.3,38.8,38.4,38.1,38,38,38.2,38.7,39.3,39.9,40.3,40.9,41.7,42.9,44.4,46.2,48.5,51.2,54.2,57.6,60.9,63.1,63.8,63.3,62.3,61.3,60.3,59.2,58.5,58,57.6,57,56.4,56,55.7,55.4,55.2,55.4,55.7,56,56.4,57,57.6,58,58.6,59.5,60.7,61.8,62.9,64.1,65.8,67.7,69.5,71.3,72.7,73.5,73.8,73.6,73.2,72.6,71.9,71,70,69.1,68.3,67.6,66.7,65.7,64.8,63.9,63,62,61,60,59,58.1,57.5,57,56.6,56,55.3,54.8,54.4,54.1,54,53.9,53.7,53.5,53.5,53.7],"box":[475,1024,144,176],"back":false},"unterarm-l":{"c":[440,1262,74],"H":88,"R":[103.4,102.2,101.4,100.7,100,99.5,99.1,99.1,99.4,99.8,100.4,101.1,102,103,104.1,105.4,106.8,108.3,110,111.8,113.7,115.9,118.1,120.3,122.2,124,125.5,126.9,128,129,130,131,132,132.9,133.5,134,134.3,134.8,135.2,135.6,135.9,136,136,136,136,136,136,135.9,135.6,135.1,134.3,133.2,132.1,130.8,129.1,126.8,124.2,121.2,117.8,114,110.1,106.3,102.5,98.9,95.5,92.4,89.6,87.1,85,83,81.1,79.5,78,76.8,75.6,74.5,73.6,72.9,72.3,71.8,71.4,71.1,71,71.1,71.3,71.7,72,72.5,73.1,74,75,76.1,77.4,78.8,80.3,81.9,83.8,86.1,88.8,91.6,94.5,97.7,101.3,105.5,110.3,115.5,121.1,127,133,138.6,142.8,145,145.4,144.8,143.8,142.2,140.2,137.8,135,131.5,127.7,123.8,120,116.6,113.7,111.5,109.9,108.8,108.4,108.6,109.7,111.7,114.2,116.6,118,118.3,117.5,116.1,114.3,112.2,110.1,108.1,106.4,104.8],"box":[333,1108,232,304],"back":false},"finger-l1":{"c":[378,1455,74],"H":40,"R":[39.9,39.4,39,38.6,38.3,38.1,37.9,37.8,37.8,37.9,38,38.2,38.6,39,39.4,40,40.6,41.4,42.2,43.2,44.3,45.5,46.9,48.4,50,51.8,53.7,55.6,57.5,59.3,61,62.4,63.5,64.3,64.8,65,64.9,64.6,64.2,63.7,63.1,62.5,61.9,61.3,60.7,60.1,59.4,58.7,58.1,57.5,56.9,56.3,55.7,55.2,54.6,54,53.4,52.9,52.4,52,51.6,51.2,50.9,50.7,50.5,50.3,50.2,50.1,50,50,50,50.1,50.2,50.4,50.6,51,51.4,51.9,52.4,53,53.7,54.5,55.4,56.4,57.5,58.7,60,61.4,62.9,64.6,66.3,68,69.5,70.6,71.2,70.9,69.8,67.9,65.4,62.6,59.6,56.8,54.3,52,50,48.2,46.7,45.5,44.5,43.6,42.9,42.3,41.9,41.6,41.4,41.3,41.2,41.3,41.5,41.9,42.3,42.8,43.5,44.3,45.2,46.3,47.6,49,50.4,51.7,52.8,53.3,53.3,52.7,51.6,50.2,48.6,47,45.6,44.3,43.1,42.1,41.3,40.5],"box":[317,1384,120,152],"back":false},"finger-l2":{"c":[478,1446,86],"H":30,"R":[28,28.1,28.2,28.3,28.4,28.6,28.8,29.1,29.3,29.7,30.1,30.6,31.1,31.7,32.3,32.9,33.5,34.1,34.7,35.2,35.6,36.1,36.4,36.7,36.9,37.1,37.2,37.2,37.2,37,36.8,36.4,35.9,35.3,34.7,34,33.2,32.4,31.7,30.9,30.1,29.4,28.6,27.8,27,26.2,25.5,24.9,24.3,23.8,23.3,22.8,22.3,21.8,21.4,21.1,20.8,20.5,20.4,20.2,20.1,20.1,20,20,20,20,20,20.1,20.2,20.3,20.5,20.8,21.1,21.5,21.9,22.4,23,23.7,24.5,25.4,26.4,27.5,28.6,29.9,31.2,32.4,33.5,34.3,34.8,34.9,34.8,34.4,33.9,33.5,33,32.7,32.4,32.2,32.1,32.1,32.1,32.2,32.4,32.7,33.1,33.6,34.2,34.9,35.6,36.5,37.4,38.4,39.4,40.3,41.1,41.6,41.8,41.7,41.3,40.6,39.7,38.8,37.8,36.9,36,35.2,34.4,33.7,33,32.4,31.8,31.2,30.6,30.1,29.7,29.3,28.9,28.6,28.4,28.2,28.1,28.1,28,28],"box":[440,1396,80,96],"back":false},"kugel-r":{"c":[1262,1036,0],"H":78,"R":[76,76,76.1,76.1,76.2,76.3,76.5,76.6,76.8,77,77.3,77.5,77.8,78.1,78.4,78.7,79,79.4,79.7,80,80.4,80.7,81.1,81.4,81.8,82.1,82.4,82.7,82.9,83.2,83.4,83.6,83.7,83.8,83.9,84,84,84,83.9,83.8,83.7,83.6,83.4,83.2,82.9,82.7,82.4,82.1,81.8,81.4,81.1,80.7,80.4,80,79.7,79.4,79,78.7,78.4,78.1,77.8,77.5,77.3,77,76.8,76.6,76.5,76.3,76.2,76.1,76.1,76,76,76,76.1,76.1,76.2,76.3,76.5,76.6,76.8,77,77.3,77.5,77.8,78.1,78.4,78.7,79,79.4,79.7,80,80.4,80.7,81.1,81.4,81.8,82.1,82.4,82.7,82.9,83.2,83.4,83.6,83.7,83.8,83.9,84,84,84,83.9,83.8,83.7,83.6,83.4,83.2,82.9,82.7,82.4,82.1,81.8,81.4,81.1,80.7,80.4,80,79.7,79.4,79,78.7,78.4,78.1,77.8,77.5,77.3,77,76.8,76.6,76.5,76.3,76.2,76.1,76.1,76],"box":[1176,942,176,192],"back":false},"oberarm-r":{"c":[1384,1090,0],"H":52,"R":[32.1,32,32,32,32,32,32.1,32.5,33,33.7,34.3,35.1,36.1,37.4,38.9,40.7,42.9,45.9,51.6,61.2,72.2,79.3,80.5,78.6,76,73.6,71.5,69.6,67.8,66,64.5,63.2,62.3,61.3,60.3,59.5,58.8,58.3,57.8,57.4,57.1,57,57,57,57,57,57.1,57.5,58.1,58.9,59.7,60.3,61.1,62.1,63.3,64.7,66,67.3,68.8,70.3,71.8,72.3,71.1,67.7,63.3,59,55.5,52.7,50.5,48.4,46.6,45.1,44,43.1,42.5,42,41.6,41,40.5,40.1,40.1,40.3,40.7,40.9,41.2,41.7,42.5,43.3,44.3,45.4,46.5,47.9,49.8,52.1,54.7,57.8,61.6,65.8,69.6,71.6,71.5,69.9,67.8,65.9,64.3,62.9,61.7,60.8,59.9,59.1,58.5,58.1,58,58,58.1,58.4,58.9,59.6,60.4,61.4,62.6,64.1,65.8,67,67.2,65.8,63.1,59.5,55.7,52.2,49.2,46.5,44.1,42.1,40.3,38.5,37,35.9,35,34.3,33.8,33.3,32.8,32.4],"box":[1309,1012,136,160],"back":false},"elbogen-r":{"c":[1454,1101,0],"H":46,"R":[46,46,46,46.1,46.2,46.2,46.3,46.5,46.6,46.8,46.9,47.1,47.3,47.5,47.7,48,48.2,48.5,48.7,49,49.2,49.5,49.8,50,50.3,50.5,50.8,51,51.2,51.4,51.5,51.7,51.8,51.9,51.9,52,52,52,51.9,51.9,51.8,51.7,51.5,51.4,51.2,51,50.8,50.5,50.3,50,49.8,49.5,49.2,49,48.7,48.5,48.2,48,47.7,47.5,47.3,47.1,46.9,46.8,46.6,46.5,46.3,46.2,46.2,46.1,46,46,46,46,46,46.1,46.2,46.2,46.3,46.5,46.6,46.8,46.9,47.1,47.3,47.5,47.7,48,48.2,48.5,48.7,49,49.2,49.5,49.8,50,50.3,50.5,50.8,51,51.2,51.4,51.5,51.7,51.8,51.9,51.9,52,52,52,51.9,51.9,51.8,51.7,51.5,51.4,51.2,51,50.8,50.5,50.3,50,49.8,49.5,49.2,49,48.7,48.5,48.2,48,47.7,47.5,47.3,47.1,46.9,46.8,46.6,46.5,46.3,46.2,46.2,46.1,46,46],"box":[1398,1039,112,128],"back":false},"unterarm-r":{"c":[1566,1040,0],"H":88,"R":[103.2,100.9,98.7,96.8,94.9,93,91.1,89.5,88,86.7,85.4,84.2,83.4,82.7,82,81.3,80.8,80.4,80.1,80,80,80.1,80.3,80.7,81,81.5,82.1,83,84,85,86.1,87.5,89.1,91,93.1,95.4,97.8,100.5,103.6,107.1,111,115,119.2,123.7,128.7,134,139.4,144.5,147.9,147.6,142.2,132.1,120.7,111.1,103.9,98.8,95.2,92.5,90.7,89.5,88.8,88.5,88.6,89.2,90.1,91.5,93.3,95.6,98.6,102,105.4,108.4,110.7,112.4,113.4,113.6,113,111.7,109.9,107.8,105.6,103.4,101.4,99.5,97.9,96.6,95.5,94.6,93.9,93.3,92.8,92.3,92,91.7,91.5,91.6,92.1,92.9,93.6,94.3,94.9,95.7,96.9,98.3,99.7,101,102.4,104,105.5,106.6,107.7,108.8,109.8,110.5,111,111.4,112,112.7,113.2,113.8,114.3,114.8,115.2,115.7,116,116.3,116.7,117,117.3,117.7,117.9,118,118,118,118,117.9,117.5,116.8,115.5,113.9,111.9,109.8,107.6,105.4],"box":[1443,921,248,264],"back":false},"daumen":{"c":[1592,868,58],"H":30,"R":[36.7,35.5,34.4,33.6,33.3,33.2,33.5,33.9,34.5,35.2,36,36.9,38.1,39.5,41.3,43.2,45.3,47.4,49.5,51.5,53.2,54.6,55.4,55.7,55.3,54.4,53.2,51.8,50.5,49.3,48.3,47.3,46.5,45.8,45.1,44.6,44.2,43.9,43.8,43.8,44,44.3,44.8,45.4,46,46.6,47.2,47.6,47.7,47.5,47,46.2,45.1,44,42.8,41.6,40.5,39.5,38.6,37.8,37,36.2,35.6,34.9,34.4,33.8,33.3,32.9,32.5,32.1,31.8,31.4,31.2,30.9,30.7,30.5,30.3,30.2,30.1,30.1,30.1,30.2,30.3,30.5,30.7,31,31.4,32,33.1,34.9,37.6,41.2,45.6,50.3,54.8,58.6,61.6,63.8,65.4,66.7,67.7,68.5,69.1,69.5,69.6,69.6,69.5,69.4,69.3,69.3,69.3,69.2,68.9,68.3,67.3,66,64.5,62.8,61,59.3,57.7,56.3,55,53.9,53,52.1,51.3,50.5,49.7,48.9,48,47.1,46.2,45.3,44.4,43.6,42.9,42.3,41.8,41.3,40.7,40,39.1,38],"box":[1549,788,96,144],"back":false},"finger-r":{"c":[1712,926,-42],"H":38,"R":[52.6,51.1,49.7,48.3,47.1,46,45,44.1,43.3,42.5,41.8,41.2,40.7,40.2,39.9,39.6,39.4,39.2,39.1,39.1,39.1,39.2,39.4,39.6,39.9,40.3,40.7,41.2,41.7,42.3,43,43.8,44.7,45.7,46.8,47.9,49.2,50.6,52.1,53.7,55.3,56.7,57.7,58.3,58.4,57.9,57,55.9,54.8,53.7,52.7,51.9,51.2,50.8,50.5,50.3,50.1,50.1,50.1,50.3,50.5,50.9,51.4,52.2,53.2,54.5,56.1,57.9,60,62.1,64.4,66.5,68.5,70.1,71.4,72.1,72.2,71.5,69.9,67.1,63.4,59,54.1,49.3,44.9,40.9,37.6,34.7,32.3,30.3,28.5,27.1,25.8,24.7,23.8,23.1,22.6,22.2,21.9,21.6,21.5,21.3,21.2,21.1,21.1,21.2,21.3,21.5,21.7,21.9,22.2,22.5,22.9,23.3,23.8,24.4,25,25.7,26.6,27.5,28.5,29.7,31,32.6,34.4,36.5,39.1,42.1,45.5,49.5,53.8,58,61.9,64.9,66.7,67.4,67,65.7,64,62,59.9,57.9,56.1,54.3],"box":[1630,884,160,112],"back":false}},"sprites":{"auge-l":{"c":[846,592],"s":[168,204]},"auge-r":{"c":[1146,592],"s":[144,200]},"mund":{"c":[996,706],"s":[220,136]}}};
   const SIZE = 2048; // Maß der Figur: Koordinaten der Vorlage, x nach rechts, y nach unten, z zum Betrachter
   const AXIS = [970, 1024, 0]; // Drehachse der Figur
+  const BUFFER = [1600, 1280]; // Zeichenfläche der 3D-Figur in Pixeln
   const HOLD_MS = 1000; // so lange ruht der Zeiger auf dem Kopf, bis Buddy startet
   const HEAD = { x: 0.465, y: 0.29, w: 0.456 }; // Kopf im Bild der Figur (Mitte, Breite), zum Andocken an die Kachel
 
@@ -78,6 +80,7 @@
 
   // ---- Zeichner: WebGL 2 ohne Bibliothek ----
   function createScene() {
+    [scene.width, scene.height] = BUFFER;
     const gl = scene.getContext("webgl2", { alpha: true, antialias: true, premultipliedAlpha: true });
     if (!gl) return null;
     const program = (vs, fs) => {
@@ -87,7 +90,7 @@
       const u = {}; for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n); }
       return { p, u };
     };
-    const VIEW = "uniform vec4 view; vec4 project(vec3 q){ float w=(view.z-q.z)/view.z; return vec4((q.x-view.x*.5)/(view.x*.5), -(q.y-view.y*.5)/(view.y*.5), -q.z/view.w*w, w); }";
+    const VIEW = "uniform vec4 view, crop; vec4 project(vec3 q){ float w=(view.z-q.z)/view.z; vec2 s=(q.xy-view.xy*.5)+(view.xy*.5-crop.xy)*w; return vec4(s.x/crop.z*2.-w, w-s.y/crop.w*2., -q.z/view.w*w, w); }"; // crop: Ausschnitt des Fensters (x, y, Breite, Höhe)
     const solid = program(`in vec3 pos,nrm,out_; in vec2 uv; uniform mat4 world,local; uniform float grow; ${VIEW}
       out vec2 t; out vec3 n0,n1; out vec2 fig;
       void main(){ vec4 l=local*vec4(pos+out_*grow,1.); fig=l.xy; t=uv; n0=nrm; n1=mat3(world)*mat3(local)*nrm; gl_Position=project((world*l).xyz); }`,
@@ -163,13 +166,18 @@
     return {
       finish() { gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); }, // wartet, bis die Grafikkarte fertig ist
       clear() { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); },
-      resize(vw, vh, dpr) { if (scene.width === Math.round(vw * dpr) && scene.height === Math.round(vh * dpr)) return; scene.width = Math.round(vw * dpr); scene.height = Math.round(vh * dpr); gl.viewport(0, 0, scene.width, scene.height); },
+      // Zeichnet nur den Ausschnitt um Buddy und schiebt die Fläche per CSS an ihre Stelle. Ihre Größe in Pixeln bleibt fest,
+      // sonst legt der Browser sie im Flug neu an. Passt der Ausschnitt nicht in voller Schärfe hinein, wird er gröber.
+      place([x, y, w, h], dpr, quality) {
+        const k = Math.min(dpr * quality, BUFFER[0] / w, BUFFER[1] / h), pw = Math.max(1, Math.round(w * k)), ph = Math.max(1, Math.round(h * k));
+        gl.viewport(0, BUFFER[1] - ph, pw, ph); scene.style.transform = `translate3d(${x}px,${y}px,0) scale(${w / pw},${h / ph})`;
+      },
       // list: [Teil, Matrix in der Figur]; coinM: Matrix der Münze; flameM: Fläche der Flamme im Fenster
-      draw(world, list, coinM, flameM, p, view, clip) {
+      draw(world, list, coinM, flameM, p, view, clip, crop) {
         this.clear(); paintFace(p);
-        gl.useProgram(flat.p); gl.uniform4fv(flat.u.view, view); gl.uniformMatrix4fv(flat.u.world, false, flameM);
+        gl.useProgram(flat.p); gl.uniform4fv(flat.u.view, view); gl.uniform4fv(flat.u.crop, crop); gl.uniformMatrix4fv(flat.u.world, false, flameM);
         gl.bindTexture(gl.TEXTURE_2D, fireTex); gl.enable(gl.BLEND); gl.depthMask(false); gl.disable(gl.CULL_FACE); gl.bindVertexArray(quad.vao); gl.drawElements(gl.TRIANGLES, quad.n, gl.UNSIGNED_SHORT, 0); gl.depthMask(true); gl.disable(gl.BLEND);
-        gl.useProgram(solid.p); gl.uniform4fv(solid.u.view, view); gl.uniform2fv(solid.u.clip, clip); gl.uniformMatrix4fv(solid.u.world, false, world); gl.enable(gl.CULL_FACE);
+        gl.useProgram(solid.p); gl.uniform4fv(solid.u.view, view); gl.uniform4fv(solid.u.crop, crop); gl.uniform2fv(solid.u.clip, clip); gl.uniformMatrix4fv(solid.u.world, false, world); gl.enable(gl.CULL_FACE);
         const pass = (line) => { gl.uniform1f(solid.u.line, line); gl.uniform1f(solid.u.grow, line ? 21 : 0); gl.cullFace(line ? gl.BACK : gl.FRONT);
           for (const [n, m] of list) { gl.uniformMatrix4fv(solid.u.local, false, m); gl.uniform4fv(solid.u.flank, FLANK[n] ?? [0, 0, 0, 0]); for (const g of parts[n]) { gl.bindTexture(gl.TEXTURE_2D, g.face ? faceTex : atlasTex); gl.bindVertexArray(g.vao); gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_SHORT, 0); } } };
         pass(1); pass(0);
@@ -178,29 +186,34 @@
     };
   }
 
+  // Funken und Schein als fertige Bilder: stempeln ist billiger, als je Funken Kreise und Verläufe zu zeichnen
+  const glow = (px, stops) => { const c = document.createElement("canvas"); c.width = c.height = px; const g = c.getContext("2d"), f = g.createRadialGradient(px / 2, px / 2, 0, px / 2, px / 2, px / 2); stops.forEach(([o, v]) => f.addColorStop(o, v)); g.fillStyle = f; g.fillRect(0, 0, px, px); return c; };
+  const spark = (h) => glow(32, [[0, `hsla(${h + 10},100%,86%,1)`], [0.26, `hsla(${h + 8},100%,68%,.95)`], [0.36, `hsla(${h},100%,58%,.28)`], [1, `hsla(${h},100%,50%,0)`]]);
+  const GLOW = { orange: spark(22), gelb: spark(35), gold: spark(44), schein: glow(256, [[0, "rgba(255,140,60,.2)"], [0.45, "rgba(255,120,50,.06)"], [1, "rgba(255,110,40,0)"]]) };
+
   // Wegpunkte: t (0 bis 1), x/y als Anteil des Fensters, s als Breite der Figur (Anteil der Fensterhöhe), r Rolle,
   // d Drehung (0 = schaut dich an, + nach rechts, -90 Profil nach links, -180 Rücken), p Beugung nach vorn, je in Grad.
   // t0 und t1: wann er neben der Kachel ist (Abflug, Landung), ohne Angabe 0,11 und 0,94.
   // Start und Landung (Kachel) kommen dazu. Am Ende steht d auf -360: Er dreht sich vor der Kachel fertig um.
   // acts: was Buddy unterwegs tut, mit Anfang und Ende als Anteil des Flugs.
   const ROUTES = {
-    runde: { ms: 7800, d0: 40, d1: -262, keys: [
-      { t: 0.23, x: 0.38, y: 0.7, s: 0.44, d: 58, p: 24 }, { t: 0.35, x: 0.64, y: 0.57, s: 0.76, d: 26, p: 10 }, { t: 0.43, x: 0.69, y: 0.54, s: 0.84, d: -4 },
-      { t: 0.55, x: 0.7, y: 0.54, s: 0.85, d: -6 }, { t: 0.68, x: 0.7, y: 0.52, s: 0.82, d: -4 }, { t: 0.76, x: 0.68, y: 0.38, s: 0.64, d: -92, p: 14 }, { t: 0.86, x: 0.42, y: 0.22, s: 0.36, d: -142, p: 30 } ],
-      acts: [["winken", 0.35, 0.53], ["zwinkern", 0.45, 0.5], ["wurf", 0.53, 0.7]] },
-    nah: { ms: 6400, d0: 60, d1: -262, keys: [
-      { t: 0.3, x: 0.64, y: 0.2, s: 0.18, d: 118, p: 28 }, { t: 0.43, x: 0.87, y: 0.38, s: 0.36, d: 40, p: 12 }, { t: 0.57, x: 0.62, y: 0.62, s: 1.45, d: -8 }, { t: 0.67, x: 0.52, y: 0.62, s: 1.5, d: -6 },
-      { t: 0.79, x: 0.28, y: 0.5, s: 0.72, d: -98, p: 18 }, { t: 0.88, x: 0.15, y: 0.27, s: 0.28, d: -150, p: 26 } ],
-      acts: [["winken", 0.5, 0.72], ["zwinkern", 0.6, 0.66]] },
-    looping: { ms: 6400, d0: 45, d1: -262, keys: [
-      { t: 0.26, x: 0.36, y: 0.72, s: 0.38, d: 62, p: 26 }, { t: 0.38, x: 0.58, y: 0.76, s: 0.46, d: 66, p: 20, r: 0 }, { t: 0.47, x: 0.74, y: 0.48, s: 0.5, d: 60, p: 14, r: -90 },
-      { t: 0.56, x: 0.58, y: 0.22, s: 0.48, d: 50, p: 14, r: -180 }, { t: 0.65, x: 0.43, y: 0.46, s: 0.46, d: 40, p: 14, r: -270 }, { t: 0.74, x: 0.54, y: 0.67, s: 0.46, d: 10, p: 10, r: -360 },
-      { t: 0.86, x: 0.42, y: 0.3, s: 0.3, d: -140, p: 28, r: -360 } ],
-      acts: [["jubeln", 0.34, 0.76]] },
-    stelle: { ms: 16000, t0: 0.055, t1: 0.97, d0: 40, d1: -262 - 360, keys: [
-      { t: 0.115, x: 0.36, y: 0.62, s: 0.42, d: 50, p: 20 }, { t: 0.17, x: 0.5, y: 0.57, s: 0.76, d: 14, p: 5 }, { t: 0.22, x: 0.52, y: 0.56, s: 0.84, d: 0 }, { t: 0.33, x: 0.52, y: 0.56, s: 0.85, d: 0 }, { t: 0.44, x: 0.52, y: 0.56, s: 0.85, d: 0 }, { t: 0.52, x: 0.52, y: 0.56, s: 0.85, d: -120 }, { t: 0.58, x: 0.52, y: 0.56, s: 0.85, d: -240 },
-      { t: 0.65, x: 0.52, y: 0.56, s: 0.85, d: -360 }, { t: 0.75, x: 0.52, y: 0.56, s: 0.85, d: -360 }, { t: 0.84, x: 0.52, y: 0.54, s: 0.82, d: -362 }, { t: 0.885, x: 0.48, y: 0.4, s: 0.6, d: -445, p: 16 }, { t: 0.93, x: 0.3, y: 0.23, s: 0.3, d: -505, p: 28 } ],
-      acts: [["winken", 0.19, 0.31], ["zwinkern", 0.255, 0.28], ["umsehen", 0.32, 0.44], ["wurf", 0.65, 0.76], ["jubeln", 0.76, 0.86]] },
+    runde: { ms: 9400, t0: 0.115, t1: 0.89, d0: 34, d1: -238, keys: [
+      { t: 0.215, x: 0.36, y: 0.68, s: 0.36, d: 56, p: 22 }, { t: 0.32, x: 0.61, y: 0.6, s: 0.7, d: 30, p: 11 }, { t: 0.4, x: 0.69, y: 0.55, s: 0.83, d: 2 },
+      { t: 0.5, x: 0.7, y: 0.54, s: 0.85, d: -6 }, { t: 0.61, x: 0.7, y: 0.52, s: 0.82, d: -10 }, { t: 0.7, x: 0.64, y: 0.38, s: 0.6, d: -84, p: 14 }, { t: 0.8, x: 0.36, y: 0.21, s: 0.27, d: -150, p: 28 } ],
+      acts: [["winken", 0.32, 0.48], ["zwinkern", 0.41, 0.45], ["wurf", 0.48, 0.63]] },
+    nah: { ms: 8200, t0: 0.12, t1: 0.88, d0: 60, d1: -238, keys: [
+      { t: 0.29, x: 0.6, y: 0.2, s: 0.17, d: 112, p: 26 }, { t: 0.41, x: 0.84, y: 0.36, s: 0.34, d: 54, p: 13 }, { t: 0.53, x: 0.66, y: 0.58, s: 1.05, d: -4 }, { t: 0.62, x: 0.53, y: 0.62, s: 1.4, d: -8 },
+      { t: 0.72, x: 0.33, y: 0.52, s: 0.8, d: -84, p: 14 }, { t: 0.8, x: 0.19, y: 0.31, s: 0.33, d: -150, p: 24 } ],
+      acts: [["winken", 0.48, 0.68], ["zwinkern", 0.58, 0.63]] },
+    looping: { ms: 8600, t0: 0.12, t1: 0.89, d0: 40, d1: -238, keys: [
+      { t: 0.23, x: 0.32, y: 0.68, s: 0.31, d: 60, p: 24 }, { t: 0.34, x: 0.56, y: 0.76, s: 0.46, d: 66, p: 20, r: 0 }, { t: 0.42, x: 0.74, y: 0.5, s: 0.5, d: 60, p: 14, r: -90 },
+      { t: 0.5, x: 0.6, y: 0.24, s: 0.48, d: 50, p: 14, r: -180 }, { t: 0.58, x: 0.45, y: 0.46, s: 0.46, d: 36, p: 14, r: -270 }, { t: 0.67, x: 0.55, y: 0.65, s: 0.46, d: 0, p: 10, r: -360 },
+      { t: 0.79, x: 0.38, y: 0.29, s: 0.28, d: -140, p: 26, r: -360 } ],
+      acts: [["jubeln", 0.3, 0.68]] },
+    stelle: { ms: 16000, t0: 0.06, t1: 0.94, d0: 34, d1: -238 - 360, keys: [
+      { t: 0.115, x: 0.36, y: 0.62, s: 0.42, d: 50, p: 20 }, { t: 0.17, x: 0.5, y: 0.57, s: 0.76, d: 14, p: 5 }, { t: 0.22, x: 0.52, y: 0.56, s: 0.84, d: 0 }, { t: 0.33, x: 0.52, y: 0.56, s: 0.85, d: 0 }, { t: 0.44, x: 0.52, y: 0.56, s: 0.85, d: 0 }, { t: 0.5, x: 0.52, y: 0.56, s: 0.85, d: -120 }, { t: 0.56, x: 0.52, y: 0.56, s: 0.85, d: -240 },
+      { t: 0.62, x: 0.52, y: 0.56, s: 0.85, d: -360 }, { t: 0.71, x: 0.52, y: 0.56, s: 0.85, d: -360 }, { t: 0.79, x: 0.52, y: 0.54, s: 0.82, d: -362 }, { t: 0.84, x: 0.48, y: 0.4, s: 0.6, d: -438, p: 16 }, { t: 0.893, x: 0.29, y: 0.23, s: 0.28, d: -508, p: 28 } ],
+      acts: [["winken", 0.19, 0.31], ["zwinkern", 0.255, 0.28], ["umsehen", 0.32, 0.44], ["wurf", 0.62, 0.72], ["jubeln", 0.72, 0.81]] },
   };
   const TEMPO = { ruhig: 1.3, normal: 1, flott: 0.75 };
   const choice = { route: "runde", tempo: "normal" };
@@ -283,18 +296,18 @@
     await Promise.all([atlas.decode(), fire.decode()]);
     const scene3d = createScene(); if (!scene3d) return null;
     const p = pose(0, performance.now(), [], { lean: 0, speed: 0, away: 0 }), j = joints(p);
-    scene3d.resize(innerWidth, innerHeight, Math.min(2, devicePixelRatio || 1));
-    scene3d.draw(S(0.2), j.list, j.coin, S(100, 100, 1), p, [innerWidth, innerHeight, 4000, 1000], [1e6, 1e6]); scene3d.finish(); scene3d.clear();
+    scene3d.place([0, 0, 960, 768], 2, 1);
+    scene3d.draw(S(0.2), j.list, j.coin, S(100, 100, 1), p, [960, 768, 4000, 1000], [1e6, 1e6], [0, 0, 960, 768]); scene3d.finish(); scene3d.clear();
     return scene3d;
   })().catch((e) => { console.warn("Buddy fliegt nicht:", e); return null; }));
 
-  async function fly() {
+  async function fly(name = choice.route) {
     if (flying || reduced.matches) return;
     flying = true;
     view3d = await prepare();
     if (!view3d) { flying = false; $("skizze-ohne-3d").classList.remove("hidden"); return; }
     const vw = innerWidth, vh = innerHeight, unit = Math.min(vh, vw * 0.8), dpr = Math.min(2, devicePixelRatio || 1);
-    const route = ROUTES[choice.route], total = route.ms * TEMPO[choice.tempo], from = home(), t0 = route.t0 ?? 0.11, t1 = route.t1 ?? 0.94;
+    const route = ROUTES[name], total = route.ms * TEMPO[choice.tempo], from = home(), t0 = route.t0 ?? 0.11, t1 = route.t1 ?? 0.94;
     const w0 = (from.w * 0.94) / HEAD.w; // in dieser Größe deckt sich der Kopf der Figur mit dem Kopf in der Kachel
     const dock = { x: from.x + (0.5 - HEAD.x) * w0, y: from.y + (0.5 - HEAD.y) * w0, s: w0, r: 0, d: 0, p: 0 };
     const beside = (t, d) => ({ t, x: from.x + vw * 0.06, y: from.y + vh * 0.09, s: Math.max(w0 * 1.6, unit * 0.11), r: 0, d, p: 8 });
@@ -303,17 +316,21 @@
       { ...beside(t1, route.d1), y: from.y + vh * 0.05, r: lastRoll }, { t: 1, ...dock, r: lastRoll, d: turns }];
     const [X, Y, W, R, Dr, P] = [(k) => k.x, (k) => k.y, (k) => Math.log(k.s), (k) => k.r, (k) => k.d, (k) => k.p].map((f) => curve(keys, f));
 
-    canvas.width = vw; canvas.height = vh; // Funken und Schein sind weich, einfache Auflösung reicht
-    view3d.resize(vw, vh, dpr);
+    const SOFT = 0.6; // Funken und Schein sind weich, geringe Auflösung reicht
+    canvas.width = Math.round(vw * SOFT); canvas.height = Math.round(vh * SOFT); ctx.setTransform(SOFT, 0, 0, SOFT, 0, 0);
     stage.style.visibility = "visible";
     tile.getAnimations().forEach((a) => a.cancel());
     const sparks = [], eye = 2.6 * Math.max(vw, vh);
     const project = ([x, y, z]) => { const w = (eye - z) / eye; return [(x - vw / 2) / w + vw / 2, (y - vh / 2) / w + vh / 2]; };
-    let t = 0, before = 0, landed = false, lean = 0, due = 0, caught = false;
+    let t = 0, before = 0, landed = false, lean = 0, due = 0, caught = false, quality = 1, fastest = 100, late = 0;
+    const gaps = []; // nur für die Anzeige in der Skizze
     blinkAt = performance.now() + 900;
 
     const frame = (now) => {
-      const dt = before ? Math.min(48, now - before) : 0; before = now; // nur die Uhr der Bilder, sonst springt das erste
+      const dt = before ? Math.min(100, now - before) : 0; before = now; // nur die Uhr der Bilder, sonst springt das erste
+      // Kommt der Rechner nicht nach, wird Buddy gröber gezeichnet statt zu ruckeln.
+      if (dt > 0 && !landed) gaps.push(dt);
+      if (dt > 4) { fastest = Math.min(fastest, dt); late = Math.max(0, late + (dt > fastest * 1.5 ? 3 : -1)); if (late > 12 && quality > 0.5) { quality *= 0.8; late = 0; } }
       t = Math.min(1, t + dt / total);
       const x = X(t), y = Y(t), w = Math.exp(W(t)), e = 0.004, per = 2 * e * (total / 1000);
       const vx = (X(Math.min(1, t + e)) - X(Math.max(0, t - e))) / per, vy = (Y(Math.min(1, t + e)) - Y(Math.max(0, t - e))) / per;
@@ -333,14 +350,14 @@
         const flameM = all(T(n0[0], n0[1], n0[2]), RZ(ang), S(k * SIZE * (0.94 + speed * 0.12), k * SIZE * thrust, 1), T(-970 / SIZE, -1615 / SIZE));
         // Aus der Kachel klettern: erst ist nur der Kopf da, dann schieben sich Körper und Münze nach.
         const free = smooth(0.01, 0.09, go) * (1 - smooth(0.95, 0.995, back)), coinFree = smooth(0.04, 0.1, go) * (1 - smooth(0.93, 0.98, back));
-        view3d.draw(world, j.list, j.coin, free > 0.6 ? flameM : S(0), p, [vw, vh, eye, 1.4 * w + 10], [free > 0.99 && coinFree > 0.99 ? 1e6 : 1440 + 500 * coinFree, free > 0.99 ? 1e6 : 925 + 900 * free]);
+        const half = 0.68 * w, cx = Math.max(0, Math.floor(x - half)), cy = Math.max(0, Math.floor(y + bob - half)), crop = [cx, cy, Math.max(1, Math.min(vw, Math.ceil(x + half)) - cx), Math.max(1, Math.min(vh, Math.ceil(y + bob + half)) - cy)];
+        view3d.place(crop, dpr, quality);
+        view3d.draw(world, j.list, j.coin, free > 0.6 ? flameM : S(0), p, [vw, vh, eye, 1.4 * w + 10], [free > 0.99 && coinFree > 0.99 ? 1e6 : 1440 + 500 * coinFree, free > 0.99 ? 1e6 : 925 + 900 * free], crop);
 
         // Lichtschein der Düse und Funken
         const [jx, jy] = project(at(world, [970, 1720, 0])), a = Math.atan2(dy, dx) - Math.PI / 2;
         ctx.globalCompositeOperation = "lighter";
-        const g = ctx.createRadialGradient(jx, jy, 0, jx, jy, w * 0.75);
-        g.addColorStop(0, `rgba(255,140,60,${0.2 * away})`); g.addColorStop(0.45, `rgba(255,120,50,${0.06 * away})`); g.addColorStop(1, "rgba(255,110,40,0)");
-        ctx.fillStyle = g; ctx.fillRect(jx - w, jy - w, w * 2, w * 2);
+        ctx.globalAlpha = away; ctx.drawImage(GLOW.schein, jx - w * 0.75, jy - w * 0.75, w * 1.5, w * 1.5);
         due += (dt / 1000) * (25 + 130 * speed) * away;
         for (; due >= 1; due--) {
           const sp = w * (0.5 + Math.random() * 0.7) * long, da = a + (Math.random() - 0.5) * 0.5;
@@ -358,13 +375,14 @@
         if (p.life >= p.max) { sparks.splice(i, 1); continue; }
         const k = 1 - p.life / p.max, drag = Math.exp(-dt / 500);
         p.vx *= drag; p.vy *= drag; p.x += (p.vx * dt) / 1000; p.y += (p.vy * dt) / 1000;
-        ctx.fillStyle = `hsla(${p.hue},100%,${50 + 25 * k}%,${k * 0.22})`; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 3 * k + 0.5, 0, 7); ctx.fill();
-        ctx.fillStyle = `hsla(${p.hue + 10},100%,${62 + 25 * k}%,${k})`; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * k + 0.2, 0, 7); ctx.fill();
+const size = p.r * 7 * k + 1.5;
+        ctx.globalAlpha = k; ctx.drawImage(p.hue > 40 ? GLOW.gold : p.hue > 30 ? GLOW.gelb : GLOW.orange, p.x - size / 2, p.y - size / 2, size, size);
       }
+      ctx.globalAlpha = 1;
 
       head.style.opacity = landed ? "1" : "0";
       if (t >= 1 && !landed) {
-        landed = true; view3d.clear(); head.style.opacity = "1";
+        landed = true; view3d.clear(); report(gaps, quality); head.style.opacity = "1";
         tile.animate([{ transform: "scale(1)" }, { transform: "scale(1.22,.86)", offset: 0.2 }, { transform: "scale(.93,1.1)", offset: 0.5 }, { transform: "scale(1.04,.98)", offset: 0.76 }, { transform: "scale(1)" }], { duration: 480, easing: "ease-out" });
       }
       if (!landed || sparks.length) return requestAnimationFrame(frame);
@@ -372,6 +390,12 @@
     };
     requestAnimationFrame(frame);
   }
+
+  // Nur in der Skizze: wie flüssig der letzte Flug in diesem Browser war
+  const report = (gaps, quality) => {
+    const mid = [...gaps].sort((a, b) => a - b)[gaps.length >> 1], drops = gaps.filter((g) => g > mid * 1.6).length;
+    $("skizze-messung").textContent = `Letzter Flug: ${Math.round((1000 * gaps.length) / gaps.reduce((a, b) => a + b, 0))} Bilder/s, ${drops} von ${gaps.length} zu spät, längste Pause ${Math.round(Math.max(...gaps))} ms, Schärfe ${Math.round(quality * 100)} %`;
+  };
 
   // Auslöser 1: der Zeiger ruht auf dem Kopf. Er wird unruhig, nach HOLD_MS geht es los. Vorher weg heißt: nichts passiert.
   let timer = 0, tremble = null;
@@ -391,9 +415,9 @@
     if (flying) return;
     prepare();
     page.animate([{ opacity: 1 }, { opacity: 0, offset: 0.15 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }], { duration: 900 });
-    setTimeout(fly, 1700);
+    setTimeout(() => fly("nah"), 1700); // entschieden: nach einem Deploy „Nah vorbei“
   });
-  $("skizze-start").addEventListener("click", fly);
+  $("skizze-start").addEventListener("click", () => fly());
 
   const pick = (group) => document.querySelectorAll(`[data-${group}]`).forEach((b) => b.addEventListener("click", () => {
     if (group === "route" && flying) return;
