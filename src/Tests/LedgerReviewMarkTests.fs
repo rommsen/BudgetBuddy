@@ -129,14 +129,14 @@ let reviewMarkDomainTests =
 
         testCase "apply: EntryReviewMarkChangedInBb setzt beide Felder und löscht einen offenen Fehlschlag" <| fun () ->
             let e0 = entryWith false Uncleared
-            let failed = apply (Some e0) (eventOn e0.Id UserInBb (EntryReviewMarkWriteBackFailed { Reason = "Timeout" }))
+            let failed = apply (Some e0) (eventOn e0.Id romanInBb (EntryReviewMarkWriteBackFailed { Reason = "Timeout" }))
             Expect.equal failed.ReviewMarkWriteBackFailure (Some "Timeout") "Fehlschlag offen"
             let changed =
                 apply
                     (Some failed)
                     (eventOn
                         e0.Id
-                        UserInBb
+                        romanInBb
                         (EntryReviewMarkChangedInBb {
                             OldApproved = false
                             NewApproved = true
@@ -148,19 +148,19 @@ let reviewMarkDomainTests =
 
         testCase "apply: WrittenBackToYnab beendet den Fehlschlag" <| fun () ->
             let e0 = entryWith true Cleared
-            let failed = apply (Some e0) (eventOn e0.Id UserInBb (EntryReviewMarkWriteBackFailed { Reason = "x" }))
-            let done' = apply (Some failed) (eventOn e0.Id UserInBb EntryReviewMarkWrittenBackToYnab)
+            let failed = apply (Some e0) (eventOn e0.Id romanInBb (EntryReviewMarkWriteBackFailed { Reason = "x" }))
+            let done' = apply (Some failed) (eventOn e0.Id romanInBb EntryReviewMarkWrittenBackToYnab)
             Expect.isNone done'.ReviewMarkWriteBackFailure "beendet"
 
         testCase "Replay ergibt denselben Zustand wie apply nacheinander" <| fun () ->
             let entryId = newEntryId ()
             let events = [
                 eventOn entryId YnabMirror (EntryObservedInYnab (observedPayload "ynab-r" false Uncleared))
-                eventOn entryId UserInBb (EntryReviewMarkChangedInBb {
+                eventOn entryId romanInBb (EntryReviewMarkChangedInBb {
                     OldApproved = false; NewApproved = true; OldCleared = Uncleared; NewCleared = Cleared })
-                eventOn entryId UserInBb (EntryReviewMarkWriteBackFailed { Reason = "Timeout" })
-                eventOn entryId UserInBb EntryReviewMarkWrittenBackToYnab
-                eventOn entryId UserInBb (EntryReviewMarkWriteBackFailed { Reason = "429" })
+                eventOn entryId romanInBb (EntryReviewMarkWriteBackFailed { Reason = "Timeout" })
+                eventOn entryId romanInBb EntryReviewMarkWrittenBackToYnab
+                eventOn entryId romanInBb (EntryReviewMarkWriteBackFailed { Reason = "429" })
             ]
             let folded = events |> List.fold (fun s ev -> Some (apply s ev)) None
             Expect.equal (replay events) folded "Replay gleich Faltung"
@@ -189,7 +189,7 @@ let reviewMarkDomainTests =
     ]
 
 let private withOpenFailure (entry: Entry) : Entry =
-    apply (Some entry) (eventOn entry.Id UserInBb (EntryReviewMarkWriteBackFailed { Reason = "Timeout" }))
+    apply (Some entry) (eventOn entry.Id romanInBb (EntryReviewMarkWriteBackFailed { Reason = "Timeout" }))
 
 // --- Lesemodell ---
 
@@ -237,7 +237,7 @@ let reviewMarkCommandTests =
 
         testCase "Reviewed schreibt genau ein Changed-Ereignis (UserInBb) und setzt approved und Cleared" <| fun () ->
             let entryId, _ = seedLinked false Uncleared
-            let outcome = setReviewMark at entryId Reviewed |> Async.RunSynchronously |> unwrap
+            let outcome = setReviewMark (romanAt at) entryId Reviewed |> Async.RunSynchronously |> unwrap
 
             Expect.equal outcome.Change ReviewMarkChanged "geändert"
             Expect.equal
@@ -250,7 +250,7 @@ let reviewMarkCommandTests =
                 [ "EntryObservedInYnab"; "EntryReviewMarkChangedInBb" ]
                 "genau ein neues Ereignis"
             let changed = recorded |> List.last
-            Expect.equal changed.Event.Actor UserInBb "Actor"
+            Expect.equal changed.Event.Actor romanInBb "Actor"
             Expect.equal
                 changed.Event.Body
                 (EntryReviewMarkChangedInBb {
@@ -262,7 +262,7 @@ let reviewMarkCommandTests =
 
         testCase "Reviewed auf Reconciled: nur approved, Cleared bleibt" <| fun () ->
             let entryId, _ = seedLinked false Reconciled
-            setReviewMark at entryId Reviewed |> Async.RunSynchronously |> unwrap |> ignore
+            setReviewMark (romanAt at) entryId Reviewed |> Async.RunSynchronously |> unwrap |> ignore
             let e = entryOf entryId
             Expect.equal (e.Approved, e.Cleared) (true, Reconciled) "Reconciled bleibt"
             let changed =
@@ -274,25 +274,25 @@ let reviewMarkCommandTests =
 
         testCase "Unreviewed auf Reconciled setzt nur approved, auf Cleared setzt Uncleared" <| fun () ->
             let reconciledId, _ = seedLinked true Reconciled
-            setReviewMark at reconciledId Unreviewed |> Async.RunSynchronously |> unwrap |> ignore
+            setReviewMark (romanAt at) reconciledId Unreviewed |> Async.RunSynchronously |> unwrap |> ignore
             let r = entryOf reconciledId
             Expect.equal (r.Approved, r.Cleared) (false, Reconciled) "Reconciled bleibt"
 
             let clearedId, _ = seedLinked true Cleared
-            setReviewMark at clearedId Unreviewed |> Async.RunSynchronously |> unwrap |> ignore
+            setReviewMark (romanAt at) clearedId Unreviewed |> Async.RunSynchronously |> unwrap |> ignore
             let c = entryOf clearedId
             Expect.equal (c.Approved, c.Cleared) (false, Uncleared) "Cleared wird Uncleared"
 
         testCase "restoreReviewMark stellt den Vorzustand exakt her (Rundreise)" <| fun () ->
             let entryId, _ = seedLinked true Uncleared
-            let outcome = setReviewMark at entryId Reviewed |> Async.RunSynchronously |> unwrap
+            let outcome = setReviewMark (romanAt at) entryId Reviewed |> Async.RunSynchronously |> unwrap
             Expect.equal
                 outcome.Previous
                 { IsApproved = true; ClearedState = ReviewUncleared }
                 "Vorzustand approved true, Uncleared"
             Expect.equal (entryOf entryId).Cleared Cleared "nach Reviewed bestätigt"
 
-            let restored = restoreReviewMark at entryId outcome.Previous |> Async.RunSynchronously |> unwrap
+            let restored = restoreReviewMark (romanAt at) entryId outcome.Previous |> Async.RunSynchronously |> unwrap
             Expect.equal restored.Change ReviewMarkChanged "Rückgängig ändert"
             let e = entryOf entryId
             Expect.equal (e.Approved, e.Cleared) (true, Uncleared) "Ausgangszustand wieder da"
@@ -300,12 +300,12 @@ let reviewMarkCommandTests =
         testCase "restoreReviewMark schreibt nie von oder nach Reconciled" <| fun () ->
             let entryId, _ = seedLinked true Reconciled
             let previous = { IsApproved = false; ClearedState = ReviewCleared }
-            restoreReviewMark at entryId previous |> Async.RunSynchronously |> unwrap |> ignore
+            restoreReviewMark (romanAt at) entryId previous |> Async.RunSynchronously |> unwrap |> ignore
             let e = entryOf entryId
             Expect.equal (e.Approved, e.Cleared) (false, Reconciled) "Reconciled bleibt, approved zurück"
 
             let toReconciledId, _ = seedLinked true Cleared
-            restoreReviewMark at toReconciledId { IsApproved = true; ClearedState = ReviewReconciled }
+            restoreReviewMark (romanAt at) toReconciledId { IsApproved = true; ClearedState = ReviewReconciled }
             |> Async.RunSynchronously
             |> unwrap
             |> fun o -> Expect.equal o.Change ReviewMarkUnchanged "Vorzustand Reconciled: nichts zu tun"
@@ -314,7 +314,7 @@ let reviewMarkCommandTests =
 
         testCase "Ziel gleich Ist: kein Ereignis, NoChange" <| fun () ->
             let entryId, _ = seedLinked true Cleared
-            let outcome = setReviewMark at entryId Reviewed |> Async.RunSynchronously |> unwrap
+            let outcome = setReviewMark (romanAt at) entryId Reviewed |> Async.RunSynchronously |> unwrap
             Expect.equal outcome.Change ReviewMarkUnchanged "keine Änderung"
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab" ] "kein Ereignis"
 
@@ -325,9 +325,9 @@ let reviewMarkCommandTests =
             let unlinked = seedUnlinked ()
             for entryId in [ linked; unlinked ] do
                 let before = eventTypesOf entryId
-                let outcome = setReviewMark at entryId Reviewed |> Async.RunSynchronously |> unwrap
+                let outcome = setReviewMark (romanAt at) entryId Reviewed |> Async.RunSynchronously |> unwrap
                 Expect.equal outcome.Change ReviewMarkChanged "geändert"
-                let restored = restoreReviewMark at entryId outcome.Previous |> Async.RunSynchronously |> unwrap
+                let restored = restoreReviewMark (romanAt at) entryId outcome.Previous |> Async.RunSynchronously |> unwrap
                 Expect.equal restored.Change ReviewMarkChanged "zurückgenommen"
                 Expect.equal
                     (eventTypesOf entryId)
@@ -338,7 +338,7 @@ let reviewMarkCommandTests =
         testCase "eine in YNAB gelöschte Buchung wird abgelehnt, ohne Ereignis" <| fun () ->
             let entryId, _ = seedLinked false Uncleared
             appendAndApply [ eventOn entryId YnabMirror EntryDeletionObservedInYnab ] |> Async.RunSynchronously
-            match setReviewMark at entryId Reviewed |> Async.RunSynchronously with
+            match setReviewMark (romanAt at) entryId Reviewed |> Async.RunSynchronously with
             | Error _ -> ()
             | Ok _ -> failtest "gelöschte Buchung muss abgelehnt werden"
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab"; "EntryDeletionObservedInYnab" ] "kein Ereignis"
@@ -375,14 +375,14 @@ let reviewMarkWriteGuardTests =
 
         testCase "Geprüft während die Schreib-Sperre gehalten ist schreibt erst nach der Freigabe" <| fun () ->
             let entryId, _ = seedLinked false Uncleared
-            let outcome = waitsForWriteGuard entryId (setReviewMark at entryId Reviewed) |> unwrap
+            let outcome = waitsForWriteGuard entryId (setReviewMark (romanAt at) entryId Reviewed) |> unwrap
             Expect.equal outcome.Change ReviewMarkChanged "geändert"
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab"; "EntryReviewMarkChangedInBb" ] "Ereignis erst nach der Freigabe"
 
         testCase "Rückgängig beim Prüfvermerk während die Schreib-Sperre gehalten ist schreibt erst nach der Freigabe" <| fun () ->
             let entryId, _ = seedLinked true Cleared
             let previous = { IsApproved = false; ClearedState = ReviewUncleared }
-            waitsForWriteGuard entryId (restoreReviewMark at entryId previous) |> unwrap |> ignore
+            waitsForWriteGuard entryId (restoreReviewMark (romanAt at) entryId previous) |> unwrap |> ignore
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab"; "EntryReviewMarkChangedInBb" ] "Ereignis erst nach der Freigabe"
             Expect.isFalse (entryOf entryId).Approved "Vorzustand hergestellt"
     ]

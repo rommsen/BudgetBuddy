@@ -132,7 +132,7 @@ let endpointTests =
             let aLedger =
                 Ledger.Persistence.findAccountByYnabAccountId aY |> Async.RunSynchronously |> Option.get
             Ledger.Persistence.appendAndApply [
-                { EntryId = newEntryId (); OccurredAt = at; Actor = UserInBb
+                { EntryId = newEntryId (); OccurredAt = at; Actor = romanInBb
                   Body =
                     CashExpenseAdded {
                         AccountId = aLedger.Id; Date = at; Amount = { Amount = -8.60m; Currency = "EUR" }; Payee = Some "Laden erfunden"
@@ -183,7 +183,7 @@ let transferTargetEndpointTests =
             let ledgerOf ynab = Ledger.Persistence.findAccountByYnabAccountId ynab |> Async.RunSynchronously |> Option.get
             let aLedger, bLedger = ledgerOf aY, ledgerOf bY
             Ledger.Persistence.appendAndApply [
-                { EntryId = newEntryId (); OccurredAt = at; Actor = UserInBb
+                { EntryId = newEntryId (); OccurredAt = at; Actor = romanInBb
                   Body =
                     CashExpenseAdded {
                         AccountId = aLedger.Id; Date = at; Amount = { Amount = -8.60m; Currency = "EUR" }; Payee = Some "Laden erfunden"

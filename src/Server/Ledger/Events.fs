@@ -9,6 +9,7 @@ open System
 open System.Globalization
 open Thoth.Json.Net
 open Shared.Domain
+open Server.Users
 
 // ============================================
 // Identitaeten (ADR 0015)
@@ -39,7 +40,6 @@ let noYnabAccountResolution : YnabAccountResolution = fun _ -> None
 // ============================================
 
 /// Woher eine Aenderung stammt. Pflichtfeld auf jedem Ereignis (ADR 0013, Punkt 3).
-/// "UserInBb" statt "Roman": Single-User-Modell, die Frau nutzt mit.
 type Actor =
     /// Der Spiegel hat die Aenderung in YNAB gesehen.
     | YnabMirror
@@ -50,8 +50,8 @@ type Actor =
     | IngImport
     /// Eine Kategorisierungs-Regel hat entschieden.
     | Rule of RuleId
-    /// Ein Mensch hat in BB entschieden.
-    | UserInBb
+    /// Ein Nutzer hat in BB entschieden. Die Id steht in `actor_ref`; ein Ereignis ohne sie ist von Roman.
+    | UserInBb of UserId
     /// Die Buchung wurde ueber Quick Add erfasst. Kommt seit ledger-ea70s (Quick Add entfällt)
     /// nur noch in bestehenden Ereignissen vor; neue Erfassungen tragen `UserInBb` oder `Bob`.
     | QuickAdd
@@ -2587,7 +2587,7 @@ let decodePayload
 // Actor: Persistenzform
 // ============================================
 
-/// Der Actor wird in zwei Spalten gespeichert (Art und optionale RuleId), damit sich
+/// Der Actor wird in zwei Spalten gespeichert (Art und optionale Referenz), damit sich
 /// spaeter ohne JSON-Funktionen nach Herkunft filtern laesst (ADR 0013, Punkt 8).
 let actorToColumns (actor: Actor) : string * string option =
     match actor with
@@ -2595,7 +2595,7 @@ let actorToColumns (actor: Actor) : string * string option =
     | ComdirectImport -> "ComdirectImport", None
     | IngImport -> "IngImport", None
     | Rule (RuleId id) -> "Rule", Some (id.ToString())
-    | UserInBb -> "UserInBb", None
+    | UserInBb userId -> "UserInBb", Some (userIdText userId)
     | QuickAdd -> "QuickAdd", None
     | Bob -> "Bob", None
     // Die zweite Spalte ist frei benutzbares Text, kein reiner Guid-Slot: der
@@ -2603,14 +2603,19 @@ let actorToColumns (actor: Actor) : string * string option =
     | OrderIdMatch orderId -> "OrderIdMatch", Some orderId
     | DepotFetch -> "DepotFetch", None
 
-let actorFromColumns (kind: string) (ruleId: string option) : Result<Actor, string> =
-    match kind, ruleId with
+let actorFromColumns (kind: string) (actorRef: string option) : Result<Actor, string> =
+    match kind, actorRef with
     | "YnabMirror", _ -> Ok YnabMirror
     | "ComdirectImport", _ -> Ok ComdirectImport
     | "IngImport", _ -> Ok IngImport
     | "Rule", Some id -> Ok (Rule (RuleId (Guid.Parse id)))
     | "Rule", None -> Error "Actor 'Rule' ohne RuleId gespeichert"
-    | "UserInBb", _ -> Ok UserInBb
+    // Bis infrastructure-dt2ta schrieb BB keine Referenz; alle diese Ereignisse sind von Roman.
+    | "UserInBb", None -> Ok (UserInBb romanUserId)
+    | "UserInBb", Some id ->
+        match Guid.TryParse id with
+        | true, guid -> Ok (UserInBb (UserId guid))
+        | false, _ -> Error $"Actor 'UserInBb' mit ungültiger Nutzer-Id gespeichert: '{id}'"
     | "QuickAdd", _ -> Ok QuickAdd
     | "Bob", _ -> Ok Bob
     | "OrderIdMatch", Some orderId -> Ok (OrderIdMatch orderId)

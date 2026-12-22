@@ -407,7 +407,7 @@ let historyLanguageTests =
             Expect.equal (ReadModel.originOf Actor.YnabMirror) MirroredFromYnab "Spiegel"
             Expect.equal (ReadModel.originOf Actor.ComdirectImport) ImportedFromComdirect "Import"
             Expect.equal (ReadModel.originOf (Actor.Rule (RuleId (Guid.NewGuid())))) DecidedByRule "Regel"
-            Expect.equal (ReadModel.originOf Actor.UserInBb) DecidedInBb "Mensch in BB"
+            Expect.equal (ReadModel.originOf romanInBb) DecidedInBb "Mensch in BB"
             Expect.equal (ReadModel.originOf Actor.QuickAdd) AddedViaQuickAdd "Quick Add"
             Expect.equal (originLabel ImportedFromComdirect) "Comdirect-Import" "Wortlaut aus dem README"
         }

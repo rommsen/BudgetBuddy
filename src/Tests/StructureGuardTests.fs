@@ -735,7 +735,9 @@ let private apiWirings =
       @"\bbbTargetCheckPort\s+\(timedBbChainSource\s+timer\s+day\)\)\s+day\)"
       // Buchung erfassen (ledger-at63w): `addLedgerBookingWith` und die Abfragen sind mit Fake-Ports getestet, hier bleibt
       // der Anschluss an die echten Einstellungen und die echte Id.
-      @"\baddLedgerBooking\s*=\s*fun\s+request\s*->\s*addLedgerBookingWith\s+liveLedgerBookingPorts\s+\(liveBerlinDay\s*\(\)\)\s+DateTime\.UtcNow\s+request\b"
+      @"\baddLedgerBooking\s*=\s*fun\s+request\s*->\s*addLedgerBookingWith\s+liveLedgerBookingPorts\s+\(liveBerlinDay\s*\(\)\)\s+\(byRomanNow\s*\(\)\)\s+request\b"
+      // Der Urheber jeder Entscheidung im Kassenbuch (infrastructure-dt2ta): fest Roman, zur Uhrzeit des Servers.
+      @"\bbyRomanNow\s*\(\)\s*:\s*Decision\s*=\s*\{\s*At\s*=\s*DateTime\.UtcNow\s*;\s*User\s*=\s*romanUserId\s*\}"
       @"\bliveLedgerBookingPorts\s*:\s*LedgerBookingPorts\s*=\s*\{\s*Setting\s*=\s*Persistence\.Settings\.getSetting\s+NewEntryId\s*=\s*Ledger\.Events\.newEntryId\s*\}"
       @"\bgetLedgerBookingDefaultsWith\s+Persistence\.Settings\.getSetting\s+liveBerlinZone\.Value\s+DateTime\.UtcNow\b"
       @"\bgetBookingCategoryForPayeeWith\s+Ledger\.Persistence\.loadLastPayeeCategory\s+Persistence\.Rules\.getAllRules\s+payee\b"
@@ -924,7 +926,8 @@ let hostedServiceGuardTests =
                   "Target = liveImportTargetWith Persistence.Settings.getSetting Ledger.QueryHandlers.importAccountSettingKey\n    BookImports = Ledger.CommandHandlers.pushBankImports\n"
                   "BankBalance = { Record = Ledger.CommandHandlers.recordBankBalance; Log = eprintfn \"%s\" }\n"
                   "|> Remoting.fromValue (budgetApi berlinZone)\n"
-                  "addLedgerBooking = fun request -> addLedgerBookingWith liveLedgerBookingPorts (liveBerlinDay ()) DateTime.UtcNow request\n"
+                  "addLedgerBooking = fun request -> addLedgerBookingWith liveLedgerBookingPorts (liveBerlinDay ()) (byRomanNow ()) request\n"
+                  "let private byRomanNow () : Decision = { At = DateTime.UtcNow; User = romanUserId }\n"
                   "let liveLedgerBookingPorts : LedgerBookingPorts = {\n    Setting = Persistence.Settings.getSetting\n    NewEntryId = Ledger.Events.newEntryId\n}\n"
                   "Ledger.QueryHandlers.getLedgerBookingDefaultsWith Persistence.Settings.getSetting liveBerlinZone.Value DateTime.UtcNow\n"
                   "Ledger.QueryHandlers.getBookingCategoryForPayeeWith\n            Ledger.Persistence.loadLastPayeeCategory\n            Persistence.Rules.getAllRules\n            payee\n"
@@ -1013,7 +1016,9 @@ let hostedServiceGuardTests =
                   "    Setting = Persistence.Settings.getSetting\n    NewEntryId", "    Setting = (fun _ -> async.Return None)\n    NewEntryId", "Erfassen ohne Settings"
                   "NewEntryId = Ledger.Events.newEntryId", "NewEntryId = (fun () -> festeId)", "Erfassen mit fester Id"
                   "addLedgerBookingWith liveLedgerBookingPorts", "addLedgerBookingWith fakeBookingPorts", "Erfassen mit anderen Ports"
-                  "(liveBerlinDay ()) DateTime.UtcNow request", "DateTime.UtcNow DateTime.UtcNow request", "Erfassen mit UTC-Tag"
+                  "(liveBerlinDay ()) (byRomanNow ()) request", "DateTime.UtcNow (byRomanNow ()) request", "Erfassen mit UTC-Tag"
+                  "User = romanUserId", "User = lenaUserId", "Entscheidungen mit falschem Urheber"
+                  "At = DateTime.UtcNow", "At = DateTime.MinValue", "Entscheidungen mit fester Uhr"
                   "getLedgerBookingDefaultsWith Persistence.Settings.getSetting liveBerlinZone.Value", "getLedgerBookingDefaultsWith Persistence.Settings.getSetting TimeZoneInfo.Utc", "Vorbelegung in UTC"
                   "Persistence.Rules.getAllRules\n            payee", "(fun () -> async.Return [])\n            payee", "Kategorie zum Payee ohne Regeln" ] do
                 Expect.isNonEmpty (findMissingApiWirings (replaced original replacement)) label

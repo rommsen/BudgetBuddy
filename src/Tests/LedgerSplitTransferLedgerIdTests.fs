@@ -220,14 +220,14 @@ let private seedBeforeMigration (conn: SqliteConnection) : Entry list =
             OldPayee = Some "Markt"; NewPayee = Some "Markt"; SplitTransferCounterparts = None }
     let toBar, toOrphan, failed = EntryId (guid 401), EntryId (guid 402), EntryId (guid 403)
     appendAndApplyOn conn [
-        on toBar UserInBb (cashOn "Markt")
-        on toBar UserInBb (recategorized (splitOn barYnab "Bargeld pjqs6"))
+        on toBar romanInBb (cashOn "Markt")
+        on toBar romanInBb (recategorized (splitOn barYnab "Bargeld pjqs6"))
         // Ein Ziel, das kein Kassenbuch-Konto trägt; nur die Zeile nennt seinen Namen.
-        on toOrphan UserInBb (cashOn "Kiosk")
-        on toOrphan UserInBb (recategorized (splitOn orphanYnab orphanName))
+        on toOrphan romanInBb (cashOn "Kiosk")
+        on toOrphan romanInBb (recategorized (splitOn orphanYnab orphanName))
         // Ein gespeicherter Kategorie-Fehlschlag mit einer Übertragszeile in den `baselineSplits`.
-        on failed UserInBb (cashOn "Bäcker")
-        on failed UserInBb (
+        on failed romanInBb (cashOn "Bäcker")
+        on failed romanInBb (
             EntryCategorizationWriteBackFailed {
                 Reason = "Zeitüberschreitung"; BaselineCategory = None; BaselineSplits = splitOn barYnab "Bargeld pjqs6"
                 YnabDeletedTransactionId = None; BaselineTransferAccountId = None })

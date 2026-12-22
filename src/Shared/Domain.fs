@@ -28,6 +28,10 @@ let roundHalfUp (value: decimal) : decimal =
 /// Purpose: Prevents mixing transaction IDs with other ID types at compile time.
 type TransactionId = TransactionId of string
 
+/// Ein Nutzer von BudgetBuddy (ohne Anmeldung und Passwort). Name und Reihenfolge stehen in der Tabelle `users`
+/// (`Server.Users`), in Ereignissen steht nur die Id.
+type UserId = UserId of Guid
+
 // ============================================
 // Import-Ids (BBs eigene Dublettenerkennung)
 // ============================================

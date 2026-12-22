@@ -118,23 +118,23 @@ let splitDomainTests =
 
             let entryId = newEntryId ()
             Expect.equal
-                (linksFrom (eventOn entryId UserInBb (EntryReplacementSentToYnab sent)) |> List.map (fun l -> l.System, l.Value))
+                (linksFrom (eventOn entryId romanInBb (EntryReplacementSentToYnab sent)) |> List.map (fun l -> l.System, l.Value))
                 [ ImportIdSystem, "BB:abc:r1" ]
                 "nur die Ersatz-import_id, die alte Id gilt noch nicht als abgelöst"
 
             let observed = apply None (eventOn entryId YnabMirror (EntryObservedInYnab (observedPayload "alt" None)))
-            let pending = apply (Some observed) (eventOn entryId UserInBb (EntryReplacementSentToYnab sent))
+            let pending = apply (Some observed) (eventOn entryId romanInBb (EntryReplacementSentToYnab sent))
             Expect.equal
                 pending.PendingReplacement
                 (Some { Kind = Replace; OldYnabTransactionId = "alt"; NewImportId = "BB:abc:r1" })
                 "offener Ersatz"
             Expect.equal
-                (apply (Some pending) (eventOn entryId UserInBb (EntryReplacementSentToYnab sent))).PendingReplacement
+                (apply (Some pending) (eventOn entryId romanInBb (EntryReplacementSentToYnab sent))).PendingReplacement
                 pending.PendingReplacement
                 "dasselbe Senden noch einmal ändert nichts"
             Expect.throws
                 (fun () ->
-                    apply (Some pending) (eventOn entryId UserInBb (EntryReplacementSentToYnab { sent with NewImportId = "BB:abc:r2" }))
+                    apply (Some pending) (eventOn entryId romanInBb (EntryReplacementSentToYnab { sent with NewImportId = "BB:abc:r2" }))
                     |> ignore)
                 "ein zweiter Ersatz mit anderer import_id ist ein kaputter Ablauf"
             let replaced =
@@ -144,7 +144,7 @@ let splitDomainTests =
                     )
                 )
             Expect.isNone replaced.PendingReplacement "EntryReplacedInYnab schließt ab"
-            let restorePending = apply (Some observed) (eventOn entryId UserInBb (EntryRestoreSentToYnab sent))
+            let restorePending = apply (Some observed) (eventOn entryId romanInBb (EntryRestoreSentToYnab sent))
             Expect.equal (restorePending.PendingReplacement |> Option.map (fun p -> p.Kind)) (Some Restore) "Art Wiederherstellen"
             let restored =
                 apply (Some restorePending) (
@@ -159,13 +159,13 @@ let splitDomainTests =
             Expect.equal (decodePayload noYnabAccountResolution (eventTypeName rejected) (schemaVersion rejected) (encodePayload rejected)) (Ok rejected) "Rundreise Ablehnung"
             Expect.equal (eventTypeName rejected) "EntryReplacementRejectedByYnab" "Name Ablehnung"
             Expect.equal (Ledger.QueryHandlers.ReadModel.describe rejected) "Ersatz von YNAB abgelehnt" "Historie Ablehnung"
-            Expect.isEmpty (linksFrom (eventOn entryId UserInBb rejected)) "keine Verknüpfung"
-            Expect.isNone (apply (Some pending) (eventOn entryId UserInBb rejected)).PendingReplacement "Ablehnung schließt ab"
+            Expect.isEmpty (linksFrom (eventOn entryId romanInBb rejected)) "keine Verknüpfung"
+            Expect.isNone (apply (Some pending) (eventOn entryId romanInBb rejected)).PendingReplacement "Ablehnung schließt ab"
             Expect.throws
-                (fun () -> apply (Some pending) (eventOn entryId UserInBb (EntryReplacementRejectedByYnab { sent with NewImportId = "BB:abc:r2" })) |> ignore)
+                (fun () -> apply (Some pending) (eventOn entryId romanInBb (EntryReplacementRejectedByYnab { sent with NewImportId = "BB:abc:r2" })) |> ignore)
                 "Ablehnung einer anderen import_id"
             Expect.throws
-                (fun () -> apply (Some restorePending) (eventOn entryId UserInBb rejected) |> ignore)
+                (fun () -> apply (Some restorePending) (eventOn entryId romanInBb rejected) |> ignore)
                 "kein Ende eines offenen Wiederherstellens"
 
         testCase "ein gespeicherter Fehlschlag ohne ynabDeletedTransactionId liest sich als None" <| fun () ->
@@ -178,7 +178,7 @@ let splitDomainTests =
             let entryId = newEntryId ()
             let links =
                 linksFrom (
-                    eventOn entryId UserInBb (
+                    eventOn entryId romanInBb (
                         EntryReplacedInYnab {
                             OldYnabTransactionId = "alt"
                             NewYnabTransactionId = "neu"
@@ -200,7 +200,7 @@ let splitDomainTests =
             let after =
                 apply
                     (Some withCounterpart)
-                    (eventOn entryId UserInBb (EntryReplacedInYnab { OldYnabTransactionId = "alt"; NewYnabTransactionId = "neu"; NewImportId = None }))
+                    (eventOn entryId romanInBb (EntryReplacedInYnab { OldYnabTransactionId = "alt"; NewYnabTransactionId = "neu"; NewImportId = None }))
             Expect.isEmpty (Map.toList after.SplitTransferCounterparts) "alte Subtransaction-Ids gelten nicht mehr"
 
         // Ersatz-import_ids aus der Zeit mit YNAB-Ziel (bis ledger-cmd1j) stehen im Bestand, auch mit gekürztem Stamm
@@ -297,7 +297,7 @@ let private eventTypesOf (entryId: EntryId) : string list =
     loadEventsForEntry entryId |> Async.RunSynchronously |> List.map (fun r -> r.EventType)
 
 let private setSplits (entryId: EntryId) (lines: TransactionSplit list) =
-    setEntrySplits at entryId lines |> Async.RunSynchronously
+    setEntrySplits (romanAt at) entryId lines |> Async.RunSynchronously
 
 let private unwrap (r: Result<'a, string>) : 'a =
     match r with
@@ -381,7 +381,7 @@ let splitCommandTests =
             let recorded = loadEventsForEntry entryId |> Async.RunSynchronously
             Expect.equal (recorded |> List.map (fun r -> r.EventType)) [ "EntryObservedInYnab"; "EntryRecategorized" ] "ein Ereignis"
             let changed = recorded |> List.last
-            Expect.equal changed.Event.Actor UserInBb "Actor"
+            Expect.equal changed.Event.Actor romanInBb "Actor"
             match changed.Event.Body with
             | EntryRecategorized p ->
                 Expect.equal p.NewSplits twoLines "NewSplits"
@@ -437,7 +437,7 @@ let splitCommandTests =
 let private seedUnlinkedOn (account: LedgerAccountId) : EntryId =
     let entryId = newEntryId ()
     appendAndApply [
-        eventOn entryId UserInBb (
+        eventOn entryId romanInBb (
             CashExpenseAdded {
                 AccountId = account
                 Date = DateTime(2026, 10, 1, 0, 0, 0, DateTimeKind.Utc)
@@ -517,7 +517,7 @@ let splitWithoutYnabTests =
             for entryId, name in [ linked, "verknüpft"; unlinked, "nicht verknüpft" ] do
                 let before = eventTypesOf entryId
                 let outcome =
-                    setEntrySplitsWithAmount at entryId [ line catA -5.00m; line catC -10.00m ] -15.00m
+                    setEntrySplitsWithAmount (romanAt at) entryId [ line catA -5.00m; line catC -10.00m ] -15.00m
                     |> Async.RunSynchronously
                     |> unwrap
                 Expect.equal
@@ -546,7 +546,7 @@ let splitWithoutYnabTests =
             expectRejectedWithoutTarget withTransfer twoLines sentence "vorhandene Übertragszeile, ändern"
             expectRejectedWithoutTarget withTransfer [ line catA -12.00m ] sentence "vorhandene Übertragszeile, aufheben"
             let result =
-                setEntrySplitsWithAmount at withTransfer [ line catA -5.00m; line catB -10.00m ] -15.00m
+                setEntrySplitsWithAmount (romanAt at) withTransfer [ line catA -5.00m; line catB -10.00m ] -15.00m
                 |> Async.RunSynchronously
             Expect.equal result (Error sentence) "mit Betrag: abgelehnt mit dem Satz"
 
@@ -591,9 +591,9 @@ let splitWithoutYnabTests =
             for lines, what in
                 [ [ line catA -60.00m; line catB -39.99m ], "zwei Zeilen"
                   [ line catA -99.99m ], "einzelne Zeile" ] do
-                Expect.isError (setEntrySplitsWithAmount at entryId lines -100.00m |> Async.RunSynchronously) what
+                Expect.isError (setEntrySplitsWithAmount (romanAt at) entryId lines -100.00m |> Async.RunSynchronously) what
             Expect.equal (eventTypesOf entryId) before "kein Ereignis"
-            setEntrySplitsWithAmount at entryId [ line catA -60.00m; line catB -40.00m ] -100.00m
+            setEntrySplitsWithAmount (romanAt at) entryId [ line catA -60.00m; line catB -40.00m ] -100.00m
             |> Async.RunSynchronously
             |> unwrap
             |> ignore
@@ -604,7 +604,7 @@ let splitWithoutYnabTests =
             let entryId, _, _ = seedPlain ()
             let stored = [ line catA -5.00m; line catB -6.99m ]
             appendAndApply [
-                eventOn entryId UserInBb (
+                eventOn entryId romanInBb (
                     EntryRecategorized {
                         OldCategory = None
                         NewCategory = None
@@ -652,6 +652,6 @@ let splitWriteGuardTests =
 
         testCase "Aufteilen während die Schreib-Sperre gehalten ist schreibt erst nach der Freigabe" <| fun () ->
             let entryId, _, _ = seedPlain ()
-            waitsForWriteGuard entryId (setEntrySplits at entryId twoLines) |> unwrap |> ignore
+            waitsForWriteGuard entryId (setEntrySplits (romanAt at) entryId twoLines) |> unwrap |> ignore
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab"; "EntryRecategorized" ] "Ereignis erst nach der Freigabe"
     ]

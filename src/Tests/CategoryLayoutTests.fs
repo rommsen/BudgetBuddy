@@ -194,7 +194,7 @@ let private holdStand (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection) 
 /// BB weist `category` in `month` `milliunits` zu (eine Entscheidung „Zuweisen“).
 let private assignIn connect (month: string) (category: Guid) (name: string) (milliunits: int64) =
     let line : Budgeting.Persistence.PlannedLine = { CategoryId = category; CategoryName = name; OldAssigned = 0L; NewAssigned = milliunits }
-    Budgeting.Persistence.recordDecisionWith connect None now month MoneyAssigned [ line ] []
+    Budgeting.Persistence.recordDecisionWith connect None (romanAt now) month MoneyAssigned [ line ] []
     |> run
     |> BudgetEventsFixture.recordedOrFail
     |> ignore
@@ -465,7 +465,7 @@ let private holdTargets (conn: Microsoft.Data.Sqlite.SqliteConnection) =
         Budgeting.Persistence.appendOn
             conn
             (Budgeting.Events.TargetStream category)
-            [ now, Budgeting.Events.BudgetEvent.TargetSet { Rule = monthlyNeed; EffectiveFrom = "2026-11" } ]
+            [ romanAt now, Budgeting.Events.BudgetEvent.TargetSet { Rule = monthlyNeed; EffectiveFrom = "2026-11" } ]
         |> ignore
 
 let private currentMonth = Server.Budgeting.Domain.monthKeyOf now
@@ -501,7 +501,7 @@ let targetsHandlerTests =
             Expect.isEmpty shown.Skipped "Restaurant steht nicht unter übersprungen"
             // Fester Wert statt Summe der Zeilen: `Total` ist selbst die Summe der Zeilen und bliebe sonst immer grün.
             Expect.equal shown.Total (eur 50m) "Summe ohne Restaurant: nur der Fehlbetrag von Lebensmittel"
-            match CommandHandlers.applyIn quietLedger connect targetDestination now november { shown with CommandId = Some (Guid.NewGuid()) } |> run with
+            match CommandHandlers.applyIn quietLedger connect targetDestination (romanAt now) november { shown with CommandId = Some (Guid.NewGuid()) } |> run with
             | Ok (Applied report) -> Expect.equal (report.Lines |> List.map (fun l -> l.CategoryId)) [ lebensmittel ] "nur Lebensmittel bekommt Geld"
             | other -> failtest $"Applied erwartet: {other}"
             Expect.isEmpty (decisionsFor connect restaurant) "für Restaurant kein Ereignis"
@@ -516,7 +516,7 @@ let targetsHandlerTests =
             holdTargets conn
             let unreadable = Error (YnabError.LocalReadFailed Budgeting.Persistence.CategoryLayoutUnreadableText)
             Expect.equal (CommandHandlers.previewIn quietLedger connect targetDestination november |> run) unreadable "Vorschau abgelehnt"
-            let applied = CommandHandlers.applyIn quietLedger connect targetDestination now november emptyShown |> run
+            let applied = CommandHandlers.applyIn quietLedger connect targetDestination (romanAt now) november emptyShown |> run
             Expect.equal (applied |> Result.map ignore) unreadable "Anwenden abgelehnt"
             Expect.isEmpty (decisionsFor connect lebensmittel) "keine Entscheidung festgehalten"
 
@@ -527,7 +527,7 @@ let targetsHandlerTests =
             Budgeting.Persistence.setCategoryActiveOn conn restaurant false now
             let request : MoveRequest =
                 { Source = CategorySide restaurant; Target = CategorySide lebensmittel; Amount = eur 10m; CommandId = Some (Guid.NewGuid()) }
-            match CommandHandlers.moveMoneyIn connect targetDestination now november request |> run with
+            match CommandHandlers.moveMoneyIn connect targetDestination (romanAt now) november request |> run with
             | Ok (Ok _) -> ()
             | other -> failtest $"Verschieben erwartet: {other}"
             Expect.isNonEmpty (decisionsFor connect restaurant) "Restaurant gibt ab"

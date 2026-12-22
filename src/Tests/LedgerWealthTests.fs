@@ -363,7 +363,7 @@ let endpointTests =
         Ledger.Persistence.appendAndApply
             [ { EntryId = newEntryId ()
                 OccurredAt = DateTime.SpecifyKind(date, DateTimeKind.Utc)
-                Actor = UserInBb
+                Actor = romanInBb
                 Body =
                   CashExpenseAdded
                       { AccountId = a.Id; Date = date; Amount = eur amount; Payee = Some "Erfunden"; Memo = None
@@ -441,7 +441,7 @@ let endpointTests =
             let today = Ledger.Bot.Domain.berlinDayOf berlin DateTime.UtcNow
             let lastMonth = month today.Year today.Month |> fun m -> m.AddMonths -1
             let append entryId body =
-                Ledger.Persistence.appendAndApply [ { EntryId = entryId; OccurredAt = DateTime.UtcNow; Actor = UserInBb; Body = body } ] |> run
+                Ledger.Persistence.appendAndApply [ { EntryId = entryId; OccurredAt = DateTime.UtcNow; Actor = romanInBb; Body = body } ] |> run
             let transferInto (amount: decimal) =
                 let id = newEntryId ()
                 append id (TransferCounterpartAddedInBb

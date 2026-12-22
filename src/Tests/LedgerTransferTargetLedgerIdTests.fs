@@ -201,16 +201,16 @@ let private seedBeforeMigration (conn: SqliteConnection) : EntryId list =
         // Ein gespiegelter Übertrag Giro -> Tagesgeld.
         on observed YnabMirror (EntryObservedInYnab (observedPayload giro "ynab-bvrw9-1" probe.TagesgeldYnab))
         // In BB erfasst und zum Übertrag auf ein YNAB-Konto ohne Kassenbuch-Konto gemacht, mit Gegenbuchung im Giro.
-        on cash UserInBb (
+        on cash romanInBb (
             CashExpenseAdded {
                 AccountId = tagesgeld; Date = day; Amount = eur -25m; Payee = Some "Automat"; Memo = None
                 Category = Some catA; Cleared = Uncleared; Approved = true; ImportId = None })
-        on cash UserInBb (
+        on cash romanInBb (
             EntryTransferTargetSetInBb {
                 OldCategory = Some catA; OldPayee = Some "Automat"; OldTransferAccountId = None
                 NewTransferAccountId = old probe.NamedOrphan; NewTransferAccountName = "Altes Sparkonto bvrw9"
                 TransferPayeeId = None; NewPayee = Some "Transfer : Altes Sparkonto bvrw9"; CounterpartEntryId = Some counterpart })
-        on counterpart UserInBb (
+        on counterpart romanInBb (
             TransferCounterpartAddedInBb {
                 AccountId = giro; PartnerEntryId = cash; PartnerAccountId = Some (old probe.TagesgeldYnab)
                 PartnerAccountName = "Tagesgeld bvrw9"; Date = day; Amount = eur 25m; Payee = Some "Transfer : Tagesgeld bvrw9"
@@ -219,33 +219,33 @@ let private seedBeforeMigration (conn: SqliteConnection) : EntryId list =
         on unnamed YnabMirror (EntryObservedInYnab (observedPayload tagesgeld "ynab-bvrw9-2" probe.UnnamedOrphan))
         // Ein offener Kategorie-Fehlschlag eines Zielwechsels: die Baseline trägt das alte Ziel.
         on failed YnabMirror (EntryObservedInYnab (observedPayload giro "ynab-bvrw9-3" probe.TagesgeldYnab))
-        on failed UserInBb (EntryCategorizationWriteBackFailed (failedWith (old probe.TagesgeldYnab)))
+        on failed romanInBb (EntryCategorizationWriteBackFailed (failedWith (old probe.TagesgeldYnab)))
         // Ein gelöschter Übertrag.
         on deleted YnabMirror (EntryObservedInYnab (observedPayload giro "ynab-bvrw9-4" probe.GiroYnab))
-        on deleted UserInBb (EntryDeletedInBb (deletedWith (old probe.GiroYnab)))
+        on deleted romanInBb (EntryDeletedInBb (deletedWith (old probe.GiroYnab)))
         // Mit einem YNAB-Konto ohne Kassenbuch-Konto verbunden und das Ziel danach entfernt: das Ziel steht nur im Log.
-        on linkedThenCleared UserInBb (cashOn giro "Kiosk")
-        on linkedThenCleared UserInBb (
+        on linkedThenCleared romanInBb (cashOn giro "Kiosk")
+        on linkedThenCleared romanInBb (
             TransferCounterpartLinkedInBb {
                 PartnerEntryId = cash; PartnerAccountId = Some (old probe.LogOnlyOrphan); PartnerAccountName = logOnlyOrphanName
                 PreviousCategory = Some catA })
-        on linkedThenCleared UserInBb (
+        on linkedThenCleared romanInBb (
             EntryTransferTargetClearedInBb {
                 OldTransferAccountId = old probe.LogOnlyOrphan; NewCategory = Some catA
                 OldPayee = Some "Kiosk"; NewPayee = Some "Kiosk" })
         // Ein Import, der die Gegenbuchung ersetzt hat: sein Ziel bleibt im Zustand.
-        on tookOver UserInBb (cashOn giro "Bank")
-        on tookOver UserInBb (
+        on tookOver romanInBb (cashOn giro "Bank")
+        on tookOver romanInBb (
             EntryTookOverTransferCounterpartOnImport {
                 PartnerEntryId = cash; PartnerAccountId = Some (old probe.TagesgeldYnab); PartnerAccountName = "Tagesgeld bvrw9"
                 ReplacedCounterpartEntryId = counterpart; ReplacedCounterpartDate = day })
         // Verbunden und wieder gelöst.
-        on unlinked UserInBb (cashOn giro "Bäcker")
-        on unlinked UserInBb (
+        on unlinked romanInBb (cashOn giro "Bäcker")
+        on unlinked romanInBb (
             TransferCounterpartLinkedInBb {
                 PartnerEntryId = cash; PartnerAccountId = Some (old probe.TagesgeldYnab); PartnerAccountName = "Tagesgeld bvrw9"
                 PreviousCategory = Some catA })
-        on unlinked UserInBb (
+        on unlinked romanInBb (
             TransferCounterpartUnlinkedInBb {
                 PartnerEntryId = cash; PartnerAccountName = "Tagesgeld bvrw9"; OldTransferAccountId = Some (old probe.TagesgeldYnab)
                 OldPayee = Some "Bäcker"; NewPayee = Some "Bäcker"; NewCategory = Some catA })
@@ -459,7 +459,7 @@ let loadPathTests =
                     { tookOverWith (storedAs partnerYnab) with PartnerEntryId = partner; ReplacedCounterpartEntryId = replaced })
                 1
             appendAndApply [
-                { EntryId = partner; OccurredAt = at; Actor = UserInBb
+                { EntryId = partner; OccurredAt = at; Actor = romanInBb
                   Body = TransferCounterpartReplacedOnImport { OldCounterpartEntryId = replaced; NewCounterpartEntryId = import } }
             ]
             |> Async.RunSynchronously

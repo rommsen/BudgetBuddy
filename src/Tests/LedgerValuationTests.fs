@@ -287,7 +287,7 @@ let outsideAndTaktTests =
 let private occurredAt = DateTime(2026, 12, 20, 10, 0, 0, DateTimeKind.Utc)
 
 let private eventOf (entryId: EntryId) (body: LedgerEventBody) : LedgerEvent =
-    { EntryId = entryId; OccurredAt = occurredAt; Actor = UserInBb; Body = body }
+    { EntryId = entryId; OccurredAt = occurredAt; Actor = romanInBb; Body = body }
 
 /// Eine Buchung über 500 im Konto, entstanden als Barbuchung.
 let private cashAdded (accountId: LedgerAccountId) (entryId: EntryId) : LedgerEvent =
@@ -452,7 +452,7 @@ let commandTests =
         Ledger.Persistence.appendAndApply [
             { EntryId = newEntryId ()
               OccurredAt = now
-              Actor = UserInBb
+              Actor = romanInBb
               Body =
                 TransferCounterpartAddedInBb {
                     AccountId = account
@@ -560,16 +560,16 @@ let commandTests =
                 (view.Origin, view.AmountLockReason)
                 (ValuedFromDepot, Some Ledger.CommandHandlers.amountValuationReason)
                 "der Betrag ist in der Sicht gesperrt"
-            Expect.equal (Ledger.CommandHandlers.setEntryAmount now entry.Id 70m |> run |> Result.map ignore) (Error Ledger.CommandHandlers.amountValuationReason) "Betrag"
+            Expect.equal (Ledger.CommandHandlers.setEntryAmount (romanAt now) entry.Id 70m |> run |> Result.map ignore) (Error Ledger.CommandHandlers.amountValuationReason) "Betrag"
             let splits =
                 [ { Target = Uncategorized; Amount = eur 30m; Memo = None }; { Target = Uncategorized; Amount = eur 40m; Memo = None } ]
             Expect.equal
-                (Ledger.CommandHandlers.setEntrySplitsWithAmount now entry.Id splits 70m |> run |> Result.map ignore)
+                (Ledger.CommandHandlers.setEntrySplitsWithAmount (romanAt now) entry.Id splits 70m |> run |> Result.map ignore)
                 (Error Ledger.CommandHandlers.amountValuationReason)
                 "Betrag mit Aufteilung"
-            Expect.isOk (Ledger.CommandHandlers.setEntryMemo now entry.Id "Notiz erfunden" |> run) "Memo"
-            Expect.isOk (Ledger.CommandHandlers.setEntryCategory now entry.Id None |> run) "Kategorie"
-            Expect.isOk (Ledger.CommandHandlers.deleteEntry now entry.Id |> run) "Löschen"
+            Expect.isOk (Ledger.CommandHandlers.setEntryMemo (romanAt now) entry.Id "Notiz erfunden" |> run) "Memo"
+            Expect.isOk (Ledger.CommandHandlers.setEntryCategory (romanAt now) entry.Id None |> run) "Kategorie"
+            Expect.isOk (Ledger.CommandHandlers.deleteEntry (romanAt now) entry.Id |> run) "Löschen"
             let after = Expect.wantSome (Ledger.Persistence.loadEntry entry.Id |> run) "Buchung"
             Expect.equal (after.Amount, after.Memo, after.Category, after.Removal.IsSome) (eur 50m, Some "Notiz erfunden", None, true) "Zustand"
 
@@ -582,18 +582,18 @@ let commandTests =
             transferInto budget 1000m
             record (observationOf depot (DateTime(2026, 12, 18, 17, 0, 0, DateTimeKind.Utc)) [ position isinA 10m 1050m december ]) |> run |> ignore
             let old = Expect.wantSome (valuationsIn budget |> List.tryExactlyOne) "erste Bewertung"
-            Expect.isOk (Ledger.CommandHandlers.deleteEntry now old.Id |> run) "Löschen"
+            Expect.isOk (Ledger.CommandHandlers.deleteEntry (romanAt now) old.Id |> run) "Löschen"
             record (observationOf depot (DateTime(2026, 12, 21, 17, 0, 0, DateTimeKind.Utc)) [ position isinA 10m 1060m (DateTime(2026, 12, 21, 17, 30, 0)) ]) |> run |> ignore
             let eventsBefore = Ledger.Persistence.loadEventsForEntry old.Id |> run
             Expect.equal
-                (Ledger.CommandHandlers.restoreDeletedEntry now old.Id |> run)
+                (Ledger.CommandHandlers.restoreDeletedEntry (romanAt now) old.Id |> run)
                 (Error "Das Konto ist seitdem neu bewertet, die alte Bewertung lässt sich nicht zurückholen.")
                 "abgelehnt"
             Expect.equal (Ledger.Persistence.loadEventsForEntry old.Id |> run) eventsBefore "kein Ereignis"
             // Ist auch die neue gelöscht, zählt nur noch die alte.
             let newer = Expect.wantSome (valuationsIn budget |> List.tryFind (fun e -> e.Removal.IsNone)) "neue Bewertung"
-            Expect.isOk (Ledger.CommandHandlers.deleteEntry now newer.Id |> run) "neue Bewertung löschen"
-            Expect.isOk (Ledger.CommandHandlers.restoreDeletedEntry now old.Id |> run) "wiederhergestellt"
+            Expect.isOk (Ledger.CommandHandlers.deleteEntry (romanAt now) newer.Id |> run) "neue Bewertung löschen"
+            Expect.isOk (Ledger.CommandHandlers.restoreDeletedEntry (romanAt now) old.Id |> run) "wiederhergestellt"
             Expect.equal (accountBalance (Ledger.Persistence.loadEntriesForAccount budget |> run)) (eur 1050m) "Stand der alten Bewertung"
 
         // Intakt-Szenario dazu: die spätere Bewertung entstand vor dem Löschen und rechnet mit der alten.
@@ -604,12 +604,12 @@ let commandTests =
             transferInto budget 1000m
             record (observationOf depot (DateTime(2026, 12, 18, 17, 0, 0, DateTimeKind.Utc)) [ position isinA 10m 1050m december ]) |> run |> ignore
             let first = Expect.wantSome (valuationsIn budget |> List.tryExactlyOne) "Dezember"
-            Expect.isOk (Ledger.CommandHandlers.deleteEntry now first.Id |> run) "Löschen"
-            Expect.isOk (Ledger.CommandHandlers.restoreDeletedEntry now first.Id |> run) "ohne weitere Bewertung"
+            Expect.isOk (Ledger.CommandHandlers.deleteEntry (romanAt now) first.Id |> run) "Löschen"
+            Expect.isOk (Ledger.CommandHandlers.restoreDeletedEntry (romanAt now) first.Id |> run) "ohne weitere Bewertung"
             record (observationOf depot (DateTime(2027, 1, 15, 17, 0, 0, DateTimeKind.Utc)) [ position isinA 10m 1080m (DateTime(2027, 1, 15, 17, 30, 0)) ]) |> run |> ignore
             Expect.equal (valuationsIn budget).Length 2 "Januar bewertet"
-            Expect.isOk (Ledger.CommandHandlers.deleteEntry now first.Id |> run) "Dezember löschen"
-            Expect.isOk (Ledger.CommandHandlers.restoreDeletedEntry now first.Id |> run) "Januar entstand vor dem Löschen"
+            Expect.isOk (Ledger.CommandHandlers.deleteEntry (romanAt now) first.Id |> run) "Dezember löschen"
+            Expect.isOk (Ledger.CommandHandlers.restoreDeletedEntry (romanAt now) first.Id |> run) "Januar entstand vor dem Löschen"
             Expect.equal (accountBalance (Ledger.Persistence.loadEntriesForAccount budget |> run)) (eur 1080m) "Marktwert vom Januar"
 
         // Intakt-Szenario dazu: die Sperre gilt nur für Bewertungen.
@@ -622,7 +622,7 @@ let commandTests =
             Ledger.Persistence.appendAndApply [
                 { EntryId = ordinary
                   OccurredAt = now
-                  Actor = UserInBb
+                  Actor = romanInBb
                   Body =
                     CashExpenseAdded {
                         AccountId = budget
@@ -635,10 +635,10 @@ let commandTests =
                         Approved = false
                         ImportId = None } } ]
             |> run
-            Expect.isOk (Ledger.CommandHandlers.deleteEntry now ordinary |> run) "Löschen"
+            Expect.isOk (Ledger.CommandHandlers.deleteEntry (romanAt now) ordinary |> run) "Löschen"
             record (observationOf depot (DateTime(2026, 12, 18, 17, 0, 0, DateTimeKind.Utc)) [ position isinA 10m 1050m december ]) |> run |> ignore
             Expect.equal (valuationsIn budget).Length 1 "bewertet nach dem Löschen"
-            Expect.isOk (Ledger.CommandHandlers.restoreDeletedEntry now ordinary |> run) "wiederhergestellt"
+            Expect.isOk (Ledger.CommandHandlers.restoreDeletedEntry (romanAt now) ordinary |> run) "wiederhergestellt"
 
         // Regression (Review ledger-nwd34): eine Ausnahme beim Bewerten (hier beim Laden der Kontohistorie) kam beim
         // ING-Abruf als „Bestand nicht abgelegt“ an, obwohl der Bestand schon geschrieben war.
@@ -683,14 +683,14 @@ let commandTests =
             let tagesgeld = newLedgerAccountId ()
             CounterpartTakeoverFixture.saveAccount tagesgeld (YnabAccountId (Guid.NewGuid())) $"Tagesgeld {Guid.NewGuid():N}"
             Expect.equal
-                (Ledger.CommandHandlers.setEntryTransfer now entry.Id tagesgeld |> run |> Result.map ignore)
+                (Ledger.CommandHandlers.setEntryTransfer (romanAt now) entry.Id tagesgeld |> run |> Result.map ignore)
                 (Error Ledger.CommandHandlers.valuationTransferReason)
                 "Übertrag"
             let lines =
                 [ { Target = ToTransfer (tagesgeld, "Tagesgeld"); Amount = eur 20m; Memo = None }
                   { Target = Uncategorized; Amount = eur 30m; Memo = None } ]
             Expect.equal
-                (Ledger.CommandHandlers.setEntrySplits now entry.Id lines |> run |> Result.map ignore)
+                (Ledger.CommandHandlers.setEntrySplits (romanAt now) entry.Id lines |> run |> Result.map ignore)
                 (Error Ledger.CommandHandlers.valuationTransferReason)
                 "Übertragszeile"
             let after = Expect.wantSome (Ledger.Persistence.loadEntry entry.Id |> run) "Buchung"
@@ -711,7 +711,7 @@ let commandTests =
             let lines =
                 [ { Target = Uncategorized; Amount = eur 20m; Memo = Some "Teil A" }
                   { Target = Uncategorized; Amount = eur 30m; Memo = Some "Teil B" } ]
-            Expect.isOk (Ledger.CommandHandlers.setEntrySplits now entry.Id lines |> run) "Aufteilung"
+            Expect.isOk (Ledger.CommandHandlers.setEntrySplits (romanAt now) entry.Id lines |> run) "Aufteilung"
             let after = Expect.wantSome (Ledger.Persistence.loadEntry entry.Id |> run) "Buchung"
             Expect.equal (after.Amount, after.Splits |> List.map (fun l -> l.Amount)) (eur 50m, [ eur 20m; eur 30m ]) "aufgeteilt, Betrag gleich"
 
@@ -729,14 +729,14 @@ let commandTests =
             Ledger.Persistence.appendAndApply [
                 { EntryId = purchase
                   OccurredAt = now
-                  Actor = UserInBb
+                  Actor = romanInBb
                   Body =
                     CashExpenseAdded {
                         AccountId = tagesgeld; Date = DateTime(2026, 12, 19); Amount = eur -50m; Payee = Some "Sparplan erfunden"
                         Memo = None; Category = None; Cleared = Cleared; Approved = true; ImportId = None } } ]
             |> run
             let outcome =
-                match Ledger.CommandHandlers.setEntryTransfer now purchase budget |> run with
+                match Ledger.CommandHandlers.setEntryTransfer (romanAt now) purchase budget |> run with
                 | Ok outcome -> outcome
                 | Error message -> failtest message
             Expect.isNone outcome.LinkedCounterpartDate "nicht verbunden"

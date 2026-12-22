@@ -49,7 +49,7 @@ let private candidate (account: LedgerAccountId) (amount: decimal) (date: DateTi
            |> Option.get) with
             TransferEntryId = Some counterpartId }
     let counterpart =
-        transferPairEvents at partner None (CounterpartAdded (counterpartId, account, None, "ING"))
+        transferPairEvents (romanAt at) partner None (CounterpartAdded (counterpartId, account, None, "ING"))
         |> replay
         |> Option.get
     { Entry = counterpart; CreatedAsCounterpartInBb = true; IsBankImport = false; Partner = Some partner; CreatedAt = createdAt }
@@ -211,7 +211,7 @@ let handlerTests =
 
         testCase "Rückgängig: Gegenbuchung lebt und ist Partner, der Umsatz ist kein Übertrag und wartet mit ihr als Treffer" <| fun () ->
             let s = scene ()
-            Expect.equal (revokeCounterpartTakeover at s.Imported |> run) (Ok ()) "zurückgenommen"
+            Expect.equal (revokeCounterpartTakeover (romanAt at) s.Imported |> run) (Ok ()) "zurückgenommen"
             let import, partner, counterpart = entryOf s.Imported, entryOf s.Pair.Partner, entryOf s.Pair.Counterpart
             Expect.isNone counterpart.Removal "Gegenbuchung lebt"
             Expect.equal (wholeTransferPartner partner (Some counterpart) |> Option.map (fun e -> e.Id)) (Some s.Pair.Counterpart) "wieder Partner"
@@ -225,19 +225,19 @@ let handlerTests =
         testCase "Rückgängig nach einer Änderung am Umsatz oder an der Partnerseite lehnt ohne Ereignis ab" <| fun () ->
             for changeImport in [ true; false ] do
                 let s = scene ()
-                if changeImport then setEntryMemo at s.Imported "anders" |> run |> ignore
-                else setEntryMemo at s.Pair.Partner "anders" |> run |> ignore
+                if changeImport then setEntryMemo (romanAt at) s.Imported "anders" |> run |> ignore
+                else setEntryMemo (romanAt at) s.Pair.Partner "anders" |> run |> ignore
                 let before = eventTypesOf s.Imported, eventTypesOf s.Pair.Counterpart, eventTypesOf s.Pair.Partner
-                Expect.equal (revokeCounterpartTakeover at s.Imported |> run) (Error counterpartTakeoverChangedText) $"abgelehnt (Import geändert: {changeImport})"
+                Expect.equal (revokeCounterpartTakeover (romanAt at) s.Imported |> run) (Error counterpartTakeoverChangedText) $"abgelehnt (Import geändert: {changeImport})"
                 Expect.equal (eventTypesOf s.Imported, eventTypesOf s.Pair.Counterpart, eventTypesOf s.Pair.Partner) before "kein Ereignis"
 
         testCase "Rückgängig an einer Buchung, die nichts ersetzt hat, lehnt mit eigenem Satz ab" <| fun () ->
             let s = scene ()
-            Expect.equal (revokeCounterpartTakeover at s.Pair.Partner |> run) (Error counterpartTakeoverMissingText) "nichts ersetzt"
+            Expect.equal (revokeCounterpartTakeover (romanAt at) s.Pair.Partner |> run) (Error counterpartTakeoverMissingText) "nichts ersetzt"
 
         testCase "Aufheben am Import löst die Verbindung: die ING-Seite lebt, ist kein Übertrag und trägt ihren Payee" <| fun () ->
             let s = scene ()
-            Expect.isOk (setEntryCategory at s.Imported None |> run) "aufgehoben"
+            Expect.isOk (setEntryCategory (romanAt at) s.Imported None |> run) "aufgehoben"
             let import, partner = entryOf s.Imported, entryOf s.Pair.Partner
             Expect.isNone partner.Removal "andere Seite lebt"
             Expect.equal (partner.TransferEntryId, partner.TransferAccountId) (None, None) "andere Seite kein Übertrag"
@@ -250,7 +250,7 @@ let handlerTests =
             let category : CategoryRef =
                 { CategoryId = YnabCategoryId (Guid.Parse "0195c000-0000-7000-8000-00000000b9a2"); CategoryName = "Umbuchung xbgv2" }
             upsertCategories [ { Id = category.CategoryId; Name = category.CategoryName; GroupName = "Alltag"; Available = None; Hidden = false } ] |> run
-            Expect.isOk (setEntryCategory at s.Pair.Partner (Some category.CategoryId) |> run) "aufgehoben"
+            Expect.isOk (setEntryCategory (romanAt at) s.Pair.Partner (Some category.CategoryId) |> run) "aufgehoben"
             let import, partner = entryOf s.Imported, entryOf s.Pair.Partner
             Expect.equal partner.Category (Some category) "handelnde Seite mit der gewählten Kategorie"
             Expect.isNone import.Removal "Import lebt"
@@ -262,7 +262,7 @@ let handlerTests =
             let s = sceneWith false |> fst
             let before = eventTypesOf s.Imported, eventTypesOf s.Pair.Partner
             Expect.equal
-                (setEntryCategory at s.Imported None |> run |> Result.map ignore)
+                (setEntryCategory (romanAt at) s.Imported None |> run |> Result.map ignore)
                 (Error transferUnlinkAccountUnknownText)
                 "abgelehnt"
             Expect.equal (eventTypesOf s.Imported, eventTypesOf s.Pair.Partner) before "kein Ereignis"
@@ -272,18 +272,18 @@ let handlerTests =
             let third = LedgerAccountId (Guid.NewGuid())
             let thirdYnab = YnabAccountId (Guid.NewGuid())
             saveAccount third thirdYnab $"Tagesgeld {Guid.NewGuid():N}"
-            Expect.equal (setEntryTransfer at s.Imported third |> run |> Result.map ignore) (Error transferPartnerBankImportReason) "R1"
+            Expect.equal (setEntryTransfer (romanAt at) s.Imported third |> run |> Result.map ignore) (Error transferPartnerBankImportReason) "R1"
 
         testCase "Historie: Übernehmen, Wegnehmen, Rückgängig und Lösen mit festen Sätzen" <| fun () ->
             let s = scene ()
             Expect.contains (descriptions s.Imported) $"Beim Abruf als andere Seite des Übertrags mit {s.IngName} übernommen" "am Import"
             Expect.contains (descriptions s.Pair.Counterpart) "Weggenommen: durch den Import der Bank ersetzt" "an der Gegenbuchung"
-            revokeCounterpartTakeover at s.Imported |> run |> ignore
+            revokeCounterpartTakeover (romanAt at) s.Imported |> run |> ignore
             let revoked = "In BB zurückgenommen: der Import der Bank ersetzt die Gegenbuchung nicht mehr"
             Expect.contains (descriptions s.Imported) revoked "Rückgängig am Import"
             Expect.contains (descriptions s.Pair.Counterpart) revoked "Rückgängig an der Gegenbuchung"
             let t = scene ()
-            setEntryCategory at t.Imported None |> run |> ignore
+            setEntryCategory (romanAt at) t.Imported None |> run |> ignore
             Expect.contains (descriptions t.Pair.Partner) $"In BB gelöst: der Übertrag mit {t.ComdirectName} ist aufgehoben" "nach dem Lösen"
     ]
 
@@ -325,6 +325,6 @@ let readerTests =
                 |> Option.iter (fun v -> Expect.isNone v.ReplacedCounterpartDate "an der Partnerseite nicht")
                 for changeImport in [ true; false ] do
                     let t = scene ()
-                    setEntryMemo at (if changeImport then t.Imported else t.Pair.Partner) "geändert" |> run |> ignore
+                    setEntryMemo (romanAt at) (if changeImport then t.Imported else t.Pair.Partner) "geändert" |> run |> ignore
                     Expect.isNone (importView t).ReplacedCounterpartDate $"nach der Änderung nicht mehr (Import geändert: {changeImport})"
     ]

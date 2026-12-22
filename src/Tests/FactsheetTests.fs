@@ -597,7 +597,7 @@ let factsheetTests =
             let rule : Target =
                 { Goal = { Amount = 600m; Currency = "EUR" }; Rhythm = Years 1; Kind = Need; Date = None
                   NeedsWholeAmount = None; Day = None; CreatedIn = None }
-            Budgeting.Persistence.appendOn anchor (Budgeting.Events.TargetStream withTarget) [ (DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc)), BudgetEvent.TargetTakenOverFromYnab { CategoryName = "Kfz-Versicherung"; Rule = rule; YnabGoalType = goalTypeText Need } ] |> ignore
+            Budgeting.Persistence.appendOn anchor (Budgeting.Events.TargetStream withTarget) [ romanAt (DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc)), BudgetEvent.TargetTakenOverFromYnab { CategoryName = "Kfz-Versicherung"; Rule = rule; YnabGoalType = goalTypeText Need } ] |> ignore
             for c in [ withTarget; without ] do
                 api.saveFactsheet { newFactsheetSave (NewFactsheet (Guid.NewGuid())) c Insurance with Provider = Some "Beispiel Assekuranz" } |> run |> ok "anlegen" |> ignore
             let targets = (overview api).Factsheets |> List.map (fun v -> v.Factsheet.CategoryId, v.Target) |> Map.ofList
@@ -619,8 +619,8 @@ let factsheetTests =
             let rule (amount: decimal) (rhythm: TargetRhythm) : Target =
                 { Goal = { Amount = amount; Currency = "EUR" }; Rhythm = rhythm; Kind = Need; Date = None
                   NeedsWholeAmount = None; Day = None; CreatedIn = None }
-            Budgeting.Persistence.appendOn anchor (Budgeting.Events.TargetStream inInbox) [ (DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc)), BudgetEvent.TargetTakenOverFromYnab { CategoryName = "Hausrat"; Rule = rule 120m (Years 1); YnabGoalType = goalTypeText Need } ] |> ignore
-            Budgeting.Persistence.appendOn anchor (Budgeting.Events.TargetStream marked) [ (DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc)), BudgetEvent.TargetTakenOverFromYnab { CategoryName = "Rundfunk"; Rule = rule 55.08m (Months 3); YnabGoalType = goalTypeText Need } ] |> ignore
+            Budgeting.Persistence.appendOn anchor (Budgeting.Events.TargetStream inInbox) [ romanAt (DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc)), BudgetEvent.TargetTakenOverFromYnab { CategoryName = "Hausrat"; Rule = rule 120m (Years 1); YnabGoalType = goalTypeText Need } ] |> ignore
+            Budgeting.Persistence.appendOn anchor (Budgeting.Events.TargetStream marked) [ romanAt (DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc)), BudgetEvent.TargetTakenOverFromYnab { CategoryName = "Rundfunk"; Rule = rule 55.08m (Months 3); YnabGoalType = goalTypeText Need } ] |> ignore
             api.markNoFactsheetNeeded marked |> run |> ok "markieren"
             let o = overview api
             let targetsOf (cs: CategoryWithoutFactsheet list) = cs |> List.map (fun c -> c.CategoryId, c.Target)

@@ -86,7 +86,7 @@ let private unwrap (r: Result<'a, string>) : 'a =
     | Error e -> failtest $"Befehl sollte gelingen, war: {e}"
 
 let private setMemo (entryId: EntryId) (text: string) =
-    setEntryMemo at entryId text |> Async.RunSynchronously
+    setEntryMemo (romanAt at) entryId text |> Async.RunSynchronously
 
 // ============================================
 // Regel: normalizeMemo
@@ -177,7 +177,7 @@ let commandTests =
             Expect.equal outcome.CurrentMemo (Some "Werkzeug + Lampe") "getrimmt gespeichert"
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab"; "EntryMemoChangedInBb" ] "ein Ereignis"
             match (eventsOf entryId |> List.last).Event with
-            | { Actor = UserInBb; Body = EntryMemoChangedInBb p } ->
+            | { Actor = UserInBb _; Body = EntryMemoChangedInBb p } ->
                 Expect.equal (p.OldMemo, p.NewMemo) (None, Some "Werkzeug + Lampe") "Alt und Neu"
             | other -> failtest $"erwartet EntryMemoChangedInBb von UserInBb, war {other}"
             Expect.equal (entryOf entryId).Memo (Some "Werkzeug + Lampe") "Zustand"
@@ -255,7 +255,7 @@ let commandTests =
             let entryId, _ = seedLinked account (Some "alt")
             setMemo entryId "neu" |> unwrap |> ignore
             appendAndApply [
-                eventOn entryId UserInBb (EntryMemoWriteBackFailed { Reason = "Netzwerkfehler: weg"; BaselineMemo = Some "alt" })
+                eventOn entryId romanInBb (EntryMemoWriteBackFailed { Reason = "Netzwerkfehler: weg"; BaselineMemo = Some "alt" })
             ]
             |> Async.RunSynchronously
             let loaded = entryOf entryId
@@ -288,7 +288,7 @@ let memoWriteGuardTests =
             let before = eventTypesOf entryId
             LedgerWriteGuardProbe.commandWaitsForWriteGuard
                 (fun () -> Expect.equal (eventTypesOf entryId) before "noch kein Ereignis während der Sperre")
-                (setEntryMemo at entryId "Notiz")
+                (setEntryMemo (romanAt at) entryId "Notiz")
             |> unwrap
             |> ignore
             Expect.equal (eventTypesOf entryId |> List.length) 2 "ein neues Ereignis erst nach der Freigabe"

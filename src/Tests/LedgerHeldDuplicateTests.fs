@@ -112,7 +112,7 @@ let domainTests =
             let decide events = replay events |> Option.get |> knownImportDecision
             Expect.equal (decide (heldLog account entryId)) SkipKnownImport "wartend"
             Expect.equal
-                (decide (base' @ [ ev entryId UserInBb (EntryDiscardedInBb { YnabTransactionId = Some "nie" }) ]))
+                (decide (base' @ [ ev entryId romanInBb (EntryDiscardedInBb { YnabTransactionId = Some "nie" }) ]))
                 SkipKnownImport
                 "verworfen"
             Expect.equal
@@ -165,18 +165,18 @@ let readTests =
 /// Ereignis.
 let private commands : (string * (EntryId -> Async<Result<unit, string>>)) list =
     let ignoreOk (work: Async<Result<'T, string>>) = async { let! r = work in return r |> Result.map ignore }
-    [ "setReviewMark", fun id -> setReviewMark at id Reviewed |> ignoreOk
-      "setEntryCategory", fun id -> setEntryCategory at id None |> ignoreOk
+    [ "setReviewMark", fun id -> setReviewMark (romanAt at) id Reviewed |> ignoreOk
+      "setEntryCategory", fun id -> setEntryCategory (romanAt at) id None |> ignoreOk
       // ledger-h5d2n: Split und Übertrag, die wartende Buchung geht vor.
-      "setEntrySplits", fun id -> setEntrySplits at id [] |> ignoreOk
-      "setEntrySplitsWithAmount", fun id -> setEntrySplitsWithAmount at id [] -40m |> ignoreOk
-      "setEntryTransfer", fun id -> setEntryTransfer at id (LedgerAccountId (Guid.NewGuid())) |> ignoreOk
-      "setLenaFlag", fun id -> setLenaFlag at (Some "purple") id AssignLena |> ignoreOk
-      "setEntryMemo", fun id -> setEntryMemo at id "neu" |> ignoreOk
-      "setEntryAmount", fun id -> setEntryAmount at id -40m |> ignoreOk
-      "deleteEntry", fun id -> deleteEntry at id |> ignoreOk
+      "setEntrySplits", fun id -> setEntrySplits (romanAt at) id [] |> ignoreOk
+      "setEntrySplitsWithAmount", fun id -> setEntrySplitsWithAmount (romanAt at) id [] -40m |> ignoreOk
+      "setEntryTransfer", fun id -> setEntryTransfer (romanAt at) id (LedgerAccountId (Guid.NewGuid())) |> ignoreOk
+      "setLenaFlag", fun id -> setLenaFlag (romanAt at) (Some "purple") id AssignLena |> ignoreOk
+      "setEntryMemo", fun id -> setEntryMemo (romanAt at) id "neu" |> ignoreOk
+      "setEntryAmount", fun id -> setEntryAmount (romanAt at) id -40m |> ignoreOk
+      "deleteEntry", fun id -> deleteEntry (romanAt at) id |> ignoreOk
       // ledger-fxt09 (Payee ändern): ADR 0093 Punkt 6 nennt den Payee ausdrücklich.
-      "setEntryPayee", fun id -> setEntryPayee at id (Some "Neuer Payee") |> ignoreOk ]
+      "setEntryPayee", fun id -> setEntryPayee (romanAt at) id (Some "Neuer Payee") |> ignoreOk ]
 
 [<Tests>]
 let commandTests =
@@ -200,7 +200,7 @@ let batchTests =
         testCase "setReviewMarkBatch zählt sie als vielleicht doppelt" <| fun () ->
             let _, entryId = seedHeld ()
             let (EntryId id) = entryId
-            match setReviewMarkBatch at (BatchPicked [ id ]) |> run with
+            match setReviewMarkBatch (romanAt at) (BatchPicked [ id ]) |> run with
             | Ok outcome ->
                 Expect.equal (outcome.HeldCount, outcome.FailedCount, outcome.Changed) (1, 0, []) "eigener Grund"
             | Error e -> failtest e
@@ -209,7 +209,7 @@ let batchTests =
         testCase "setEntryCategoryBatch überspringt sie als vielleicht doppelt" <| fun () ->
             let _, entryId = seedHeld ()
             let (EntryId id) = entryId
-            match setEntryCategoryBatch at (BatchPicked [ id ]) None |> run with
+            match setEntryCategoryBatch (romanAt at) (BatchPicked [ id ]) None |> run with
             | Ok outcome -> Expect.equal (outcome.Skipped, outcome.Changed) ([ SkipPossibleDuplicate ], []) "eigener Grund"
             | Error e -> failtest e
             Expect.equal (eventCount entryId) 3 "kein Ereignis"
@@ -217,7 +217,7 @@ let batchTests =
         testCase "setLenaFlagBatch zählt sie als vielleicht doppelt" <| fun () ->
             let _, entryId = seedHeld ()
             let (EntryId id) = entryId
-            match setLenaFlagBatch at (Some "purple") (BatchPicked [ id ]) AssignLena |> run with
+            match setLenaFlagBatch (romanAt at) (Some "purple") (BatchPicked [ id ]) AssignLena |> run with
             | Ok outcome -> Expect.equal (outcome.HeldCount, outcome.FailedCount, outcome.Changed) (1, 0, []) "eigener Grund"
             | Error e -> failtest e
             Expect.equal (eventCount entryId) 3 "kein Ereignis"

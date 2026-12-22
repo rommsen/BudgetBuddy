@@ -12,6 +12,7 @@ open Server.RulesEngine
 open Server.Validation
 open Server.SyncSessionManager
 open Server.DuplicateDetection
+open Server.Users
 
 module RuleCommands = Server.Rules.CommandHandlers
 
@@ -31,6 +32,10 @@ let private liveBerlinZone =
 /// Prozesses ist also kein Berliner Tag (infrastructure-p747v).
 let private liveBerlinDay () : DateTime =
     Ledger.Bot.Domain.berlinDayOf liveBerlinZone.Value DateTime.UtcNow
+
+/// Der Urheber einer Entscheidung aus der Oberfläche, jetzt. Fest Roman, bis der Client mit infrastructure-hndrc den
+/// Nutzer mitschickt.
+let private byRomanNow () : Decision = { At = DateTime.UtcNow; User = romanUserId }
 
 // ============================================
 // Settings API Implementation
@@ -368,7 +373,7 @@ type LedgerBookingPorts = {
 let addLedgerBookingWith
     (ports: LedgerBookingPorts)
     (today: DateTime)
-    (now: DateTime)
+    (by: Decision)
     (request: LedgerBookingRequest)
     : Async<Result<LedgerBookingCreated, string>> =
     async {
@@ -383,19 +388,19 @@ let addLedgerBookingWith
             }
             // Die Id aus dem Formular, damit ein zweites Absenden dieselbe Buchung meint (ledger-h5d5q).
             let entryId = valid.EntryId |> Option.map Ledger.Events.EntryId |> Option.defaultWith ports.NewEntryId
-            return! Ledger.CommandHandlers.addLedgerBooking now entryId tools valid
+            return! Ledger.CommandHandlers.addLedgerBooking by entryId tools valid
     }
 
 /// "Rückgängig" nach dem Erfassen: `Ledger.CommandHandlers.discardCapturedBooking`. Eine leere Buchungs-Id ist ein
 /// Fehler.
-let discardCapturedBookingWith (now: DateTime) (entryId: Guid) : Async<Result<unit, string>> =
+let discardCapturedBookingWith (by: Decision) (entryId: Guid) : Async<Result<unit, string>> =
     async {
         if entryId = Guid.Empty then
             return Error "Die Buchung fehlt."
         else
             return!
                 Ledger.CommandHandlers.discardCapturedBooking
-                    now
+                    by
                     Ledger.Persistence.loadEntryOrigin
                     (Ledger.Events.EntryId entryId)
     }
@@ -408,22 +413,22 @@ let liveLedgerBookingPorts : LedgerBookingPorts = {
 
 /// "Buchung löschen" im Detail: `Ledger.CommandHandlers.deleteEntry` (ledger-z6sya, ADR 0092). Eine leere Buchungs-Id ist
 /// ein Fehler.
-let deleteEntryWith (now: DateTime) (entryId: Guid) : Async<Result<unit, string>> =
+let deleteEntryWith (by: Decision) (entryId: Guid) : Async<Result<unit, string>> =
     async {
         if entryId = Guid.Empty then
             return Error "Die Buchung fehlt."
         else
-            return! Ledger.CommandHandlers.deleteEntry now (Ledger.Events.EntryId entryId)
+            return! Ledger.CommandHandlers.deleteEntry by (Ledger.Events.EntryId entryId)
     }
 
 /// "Rückgängig" nach "Buchung löschen": `Ledger.CommandHandlers.restoreDeletedEntry`. Eine leere Buchungs-Id ist ein
 /// Fehler.
-let restoreDeletedEntryWith (now: DateTime) (entryId: Guid) : Async<Result<unit, string>> =
+let restoreDeletedEntryWith (by: Decision) (entryId: Guid) : Async<Result<unit, string>> =
     async {
         if entryId = Guid.Empty then
             return Error "Die Buchung fehlt."
         else
-            return! Ledger.CommandHandlers.restoreDeletedEntry now (Ledger.Events.EntryId entryId)
+            return! Ledger.CommandHandlers.restoreDeletedEntry by (Ledger.Events.EntryId entryId)
     }
 
 // ============================================
@@ -879,15 +884,15 @@ let ledgerApi : LedgerApi = {
 
     // Prüfvermerk setzen (ledger-r777c, ADR 0050), unter der Schreib-Sperre.
     setReviewMark = fun entryId target ->
-        Ledger.CommandHandlers.setReviewMark DateTime.UtcNow (Ledger.Events.EntryId entryId) target
+        Ledger.CommandHandlers.setReviewMark (byRomanNow ()) (Ledger.Events.EntryId entryId) target
 
     restoreReviewMark = fun entryId previous ->
-        Ledger.CommandHandlers.restoreReviewMark DateTime.UtcNow (Ledger.Events.EntryId entryId) previous
+        Ledger.CommandHandlers.restoreReviewMark (byRomanNow ()) (Ledger.Events.EntryId entryId) previous
 
     // Kategorie ändern (ledger-k2rbn, ADR 0055), bei einem Übertrag der Weg zurück, unter der Schreib-Sperre.
     setEntryCategory = fun entryId target ->
         withChangedEntries entryId (fun () ->
-            Ledger.CommandHandlers.setEntryCategory DateTime.UtcNow (Ledger.Events.EntryId entryId) target)
+            Ledger.CommandHandlers.setEntryCategory (byRomanNow ()) (Ledger.Events.EntryId entryId) target)
 
     // Buchung zum Übertrag machen oder das Ziel wechseln (ledger-qvjvs), unter der Schreib-Sperre.
     setEntryTransfer = fun entryId target -> async {
@@ -896,13 +901,13 @@ let ledgerApi : LedgerApi = {
         | Ok () ->
             return!
                 withChangedEntries entryId (fun () ->
-                    Ledger.CommandHandlers.setEntryTransfer DateTime.UtcNow (Ledger.Events.EntryId entryId) target)
+                    Ledger.CommandHandlers.setEntryTransfer (byRomanNow ()) (Ledger.Events.EntryId entryId) target)
     }
 
     // Split setzen oder aufheben (ledger-kxme4, ADR 0058).
     setEntrySplits = fun entryId lines ->
         withChangedEntries entryId (fun () ->
-            Ledger.CommandHandlers.setEntrySplits DateTime.UtcNow (Ledger.Events.EntryId entryId) lines)
+            Ledger.CommandHandlers.setEntrySplits (byRomanNow ()) (Ledger.Events.EntryId entryId) lines)
 
     // Die Kontenwahl aus `ledger_accounts`, ohne YNAB-Aufruf (ledger-a7k4t, ADR 0111 Punkt 11).
     getBudgetAccounts = fun () -> Ledger.QueryHandlers.getBudgetAccounts ()
@@ -923,27 +928,27 @@ let ledgerApi : LedgerApi = {
     }
 
     // Buchung im Kassenbuch erfassen (ledger-at63w).
-    addLedgerBooking = fun request -> addLedgerBookingWith liveLedgerBookingPorts (liveBerlinDay ()) DateTime.UtcNow request
+    addLedgerBooking = fun request -> addLedgerBookingWith liveLedgerBookingPorts (liveBerlinDay ()) (byRomanNow ()) request
 
-    discardCapturedBooking = fun entryId -> discardCapturedBookingWith DateTime.UtcNow entryId
+    discardCapturedBooking = fun entryId -> discardCapturedBookingWith (byRomanNow ()) entryId
 
     // Buchung löschen im Detail und Rückgängig (ledger-z6sya, ADR 0092).
-    deleteEntry = fun entryId -> deleteEntryWith DateTime.UtcNow entryId
+    deleteEntry = fun entryId -> deleteEntryWith (byRomanNow ()) entryId
 
-    restoreDeletedEntry = fun entryId -> restoreDeletedEntryWith DateTime.UtcNow entryId
+    restoreDeletedEntry = fun entryId -> restoreDeletedEntryWith (byRomanNow ()) entryId
 
     // Wartende Buchung (ledger-r7h2w, ADR 0093 Punkt 4): „Ist neu“, Verwerfen und Rückgängig.
     confirmEntryIsNew = fun entryId ->
-        Ledger.CommandHandlers.confirmEntryIsNew DateTime.UtcNow (Ledger.Events.EntryId entryId)
+        Ledger.CommandHandlers.confirmEntryIsNew (byRomanNow ()) (Ledger.Events.EntryId entryId)
 
     discardDuplicateEntry = fun entryId ->
-        Ledger.CommandHandlers.discardDuplicateEntry DateTime.UtcNow (Ledger.Events.EntryId entryId)
+        Ledger.CommandHandlers.discardDuplicateEntry (byRomanNow ()) (Ledger.Events.EntryId entryId)
 
     restoreDiscardedDuplicate = fun entryId ->
-        Ledger.CommandHandlers.restoreDiscardedDuplicate DateTime.UtcNow (Ledger.Events.EntryId entryId)
+        Ledger.CommandHandlers.restoreDiscardedDuplicate (byRomanNow ()) (Ledger.Events.EntryId entryId)
 
     revokeCounterpartTakeover = fun entryId ->
-        Ledger.CommandHandlers.revokeCounterpartTakeover DateTime.UtcNow (Ledger.Events.EntryId entryId)
+        Ledger.CommandHandlers.revokeCounterpartTakeover (byRomanNow ()) (Ledger.Events.EntryId entryId)
 
     getLedgerBookingDefaults = fun () ->
         Ledger.QueryHandlers.getLedgerBookingDefaultsWith Persistence.Settings.getSetting liveBerlinZone.Value DateTime.UtcNow
@@ -955,40 +960,40 @@ let ledgerApi : LedgerApi = {
             payee
 
     // "Geprüft" für eine ganze Auswahl und das gemeinsame "Rückgängig" (ledger-nhwrt): ein Ereignis je Buchung.
-    setReviewMarkBatch = fun selection -> Ledger.CommandHandlers.setReviewMarkBatch DateTime.UtcNow selection
+    setReviewMarkBatch = fun selection -> Ledger.CommandHandlers.setReviewMarkBatch (byRomanNow ()) selection
 
-    restoreReviewMarkBatch = fun items -> Ledger.CommandHandlers.restoreReviewMarkBatch DateTime.UtcNow items
+    restoreReviewMarkBatch = fun items -> Ledger.CommandHandlers.restoreReviewMarkBatch (byRomanNow ()) items
 
     // Kategorie für eine ganze Auswahl (ledger-w29y6): ein Ereignis je Buchung, unter der Schreib-Sperre.
     setEntryCategoryBatch = fun selection target ->
-        Ledger.CommandHandlers.setEntryCategoryBatch DateTime.UtcNow selection target
+        Ledger.CommandHandlers.setEntryCategoryBatch (byRomanNow ()) selection target
 
     // Lena fragen: Flag setzen und zurücknehmen (ledger-xfjcp, ADR 0056), unter der Schreib-Sperre.
     setLenaFlag = fun entryId target -> async {
         let! lenaColor = Persistence.Settings.getSetting Ledger.CommandHandlers.lenaFlagColorSettingKey
-        return! Ledger.CommandHandlers.setLenaFlag DateTime.UtcNow lenaColor (Ledger.Events.EntryId entryId) target
+        return! Ledger.CommandHandlers.setLenaFlag (byRomanNow ()) lenaColor (Ledger.Events.EntryId entryId) target
     }
 
     restoreFlag = fun entryId previous ->
-        Ledger.CommandHandlers.restoreFlag DateTime.UtcNow (Ledger.Events.EntryId entryId) previous
+        Ledger.CommandHandlers.restoreFlag (byRomanNow ()) (Ledger.Events.EntryId entryId) previous
 
     // Memo bearbeiten (ledger-fa1fp, ADR 0062), unter der Schreib-Sperre. Das Rückgängig läuft über denselben Befehl.
     setEntryMemo = fun entryId text ->
-        Ledger.CommandHandlers.setEntryMemo DateTime.UtcNow (Ledger.Events.EntryId entryId) text
+        Ledger.CommandHandlers.setEntryMemo (byRomanNow ()) (Ledger.Events.EntryId entryId) text
 
     // Payee ändern (ledger-fxt09) und entfernen (ledger-pkrwd, `None`): Prüfung an der Grenze, dann das Kassenbuch,
     // unter der Schreib-Sperre. Das Rückgängig läuft über denselben Befehl.
     setEntryPayee = fun entryId payee -> async {
         match Validation.validatePayeeChange entryId payee with
         | Error errors -> return Error (String.concat " " errors)
-        | Ok target -> return! Ledger.CommandHandlers.setEntryPayee DateTime.UtcNow (Ledger.Events.EntryId entryId) target
+        | Ok target -> return! Ledger.CommandHandlers.setEntryPayee (byRomanNow ()) (Ledger.Events.EntryId entryId) target
     }
 
     // Betrag ändern (ledger-m7mye, ADR 0092): Prüfung an der Grenze, dann das Kassenbuch, unter der Schreib-Sperre.
     setEntryAmount = fun entryId request -> async {
         match Validation.validateAmountChange request with
         | Error errors -> return Error (String.concat " " errors)
-        | Ok amount -> return! Ledger.CommandHandlers.setEntryAmount DateTime.UtcNow (Ledger.Events.EntryId entryId) amount
+        | Ok amount -> return! Ledger.CommandHandlers.setEntryAmount (byRomanNow ()) (Ledger.Events.EntryId entryId) amount
     }
 
     // Betrag und Aufteilung einer aufgeteilten Buchung zusammen (ADR 0092 Punkt 3).
@@ -999,7 +1004,7 @@ let ledgerApi : LedgerApi = {
             return!
                 withChangedEntries entryId (fun () ->
                     Ledger.CommandHandlers.setEntrySplitsWithAmount
-                        DateTime.UtcNow
+                        (byRomanNow ())
                         (Ledger.Events.EntryId entryId)
                         request.Lines
                         amount)
@@ -1009,10 +1014,10 @@ let ledgerApi : LedgerApi = {
     // der Schreib-Sperre.
     setLenaFlagBatch = fun selection target -> async {
         let! lenaColor = Persistence.Settings.getSetting Ledger.CommandHandlers.lenaFlagColorSettingKey
-        return! Ledger.CommandHandlers.setLenaFlagBatch DateTime.UtcNow lenaColor selection target
+        return! Ledger.CommandHandlers.setLenaFlagBatch (byRomanNow ()) lenaColor selection target
     }
 
-    restoreFlagBatch = fun items -> Ledger.CommandHandlers.restoreFlagBatch DateTime.UtcNow items
+    restoreFlagBatch = fun items -> Ledger.CommandHandlers.restoreFlagBatch (byRomanNow ()) items
 }
 
 // ============================================
@@ -1116,11 +1121,11 @@ let previewTargetsWith
     }
 
 /// "Übernehmen" von "Targets anwenden" ohne Netz, Prüfung wie `previewTargetsWith` und dazu die Befehls-Id der
-/// Vorschau. `today` ist der Kalendertag in Berlin für die Monatsart, `now` stempelt die Bewegung (UTC).
+/// Vorschau. `today` ist der Kalendertag in Berlin für die Monatsart, `by` nennt Nutzer und Zeitpunkt (UTC) für die Bewegung.
 let applyTargetsWith
     (destination: Server.Budgeting.CommandHandlers.WriteDestination)
     (today: DateOnly)
-    (now: DateTime)
+    (by: Decision)
     (monthKeyText: string)
     (shown: Shared.Budgeting.TargetPreview)
     : Async<Result<Shared.Budgeting.ApplyResult, string>> =
@@ -1135,7 +1140,7 @@ let applyTargetsWith
                         Server.Budgeting.CommandHandlers.liveLedgerActivityPort
                         Persistence.getConnection
                         destination
-                        now
+                        by
                         key
                         shown)
     }
@@ -1146,7 +1151,7 @@ let applyTargetsWith
 let moveMoneyWith
     (destination: Server.Budgeting.CommandHandlers.WriteDestination)
     (today: DateOnly)
-    (now: DateTime)
+    (by: Decision)
     (monthKeyText: string)
     (request: Shared.Budgeting.MoveRequest)
     : Async<Result<Shared.Budgeting.ApplyReport, string>> =
@@ -1156,7 +1161,7 @@ let moveMoneyWith
         | Ok () ->
             let! result =
                 inDestination destination (fun destination ->
-                    Server.Budgeting.CommandHandlers.moveMoneyIn Persistence.getConnection destination now monthKeyText request)
+                    Server.Budgeting.CommandHandlers.moveMoneyIn Persistence.getConnection destination by monthKeyText request)
             return result |> Result.bind id
     }
 
@@ -1164,7 +1169,7 @@ let moveMoneyWith
 let assignMoneyWith
     (destination: Server.Budgeting.CommandHandlers.WriteDestination)
     (today: DateOnly)
-    (now: DateTime)
+    (by: Decision)
     (monthKeyText: string)
     (request: Shared.Budgeting.AssignRequest)
     : Async<Result<Shared.Budgeting.ApplyReport, string>> =
@@ -1174,7 +1179,7 @@ let assignMoneyWith
         | Ok () ->
             let! result =
                 inDestination destination (fun destination ->
-                    Server.Budgeting.CommandHandlers.assignMoneyIn Persistence.getConnection destination now monthKeyText request)
+                    Server.Budgeting.CommandHandlers.assignMoneyIn Persistence.getConnection destination by monthKeyText request)
             return result |> Result.bind id
     }
 
@@ -1182,7 +1187,7 @@ let assignMoneyWith
 let assignManyWith
     (destination: Server.Budgeting.CommandHandlers.WriteDestination)
     (today: DateOnly)
-    (now: DateTime)
+    (by: Decision)
     (monthKeyText: string)
     (request: Shared.Budgeting.AssignManyRequest)
     : Async<Result<Shared.Budgeting.ApplyReport, string>> =
@@ -1192,16 +1197,16 @@ let assignManyWith
         | Ok () ->
             let! result =
                 inDestination destination (fun destination ->
-                    Server.Budgeting.CommandHandlers.assignManyIn Persistence.getConnection destination now monthKeyText request)
+                    Server.Budgeting.CommandHandlers.assignManyIn Persistence.getConnection destination by monthKeyText request)
             return result |> Result.bind id
     }
 
 /// Der Weg von Target pausieren und Pause aufheben ohne Netz (budgeting-t6p8z, ADR 0079). Geprüft wird vor allem
-/// anderen. `today` ist der Kalendertag in Berlin für die Monatsart, `now` stempelt das Ereignis (UTC).
+/// anderen. `today` ist der Kalendertag in Berlin für die Monatsart, `by` nennt Nutzer und Zeitpunkt (UTC) für das Ereignis.
 let setTargetPauseWith
     (destination: Server.Budgeting.CommandHandlers.WriteDestination)
     (today: DateOnly)
-    (now: DateTime)
+    (by: Decision)
     (monthKeyText: string)
     (request: Shared.Budgeting.TargetPauseRequest)
     : Async<Result<Shared.Budgeting.PauseSource option, string>> =
@@ -1216,7 +1221,7 @@ let setTargetPauseWith
                         Persistence.getConnection
                         Budgeting.Persistence.loadPausedCategories
                         destination
-                        now
+                        by
                         current
                         monthKeyText
                         request)
@@ -1224,11 +1229,11 @@ let setTargetPauseWith
     }
 
 /// Der Weg von Target ändern und entfernen (budgeting-k8wq3, ADR 0080), nur in BB. Geprüft wird vor allem anderen.
-/// `today` ist der Kalendertag in Berlin für die Monatsart, `now` stempelt die Target-Änderung (UTC).
+/// `today` ist der Kalendertag in Berlin für die Monatsart, `by` nennt Nutzer und Zeitpunkt (UTC) für die Target-Änderung.
 let changeCategoryTargetWith
-    (change: DateTime -> string -> string -> Shared.Budgeting.TargetChangeRequest -> Async<Result<Result<Shared.Budgeting.TargetChangeResult, string>, YnabError>>)
+    (change: Decision -> string -> string -> Shared.Budgeting.TargetChangeRequest -> Async<Result<Result<Shared.Budgeting.TargetChangeResult, string>, YnabError>>)
     (today: DateOnly)
-    (now: DateTime)
+    (by: Decision)
     (monthKeyText: string)
     (request: Shared.Budgeting.TargetChangeRequest)
     : Async<Result<Shared.Budgeting.TargetChangeResult, string>> =
@@ -1237,7 +1242,7 @@ let changeCategoryTargetWith
         match Validation.validateTargetChange current monthKeyText request with
         | Error errors -> return Error (String.concat " " errors)
         | Ok () ->
-            match! change now current monthKeyText request with
+            match! change by current monthKeyText request with
             | Error e -> return Error (ynabErrorText e)
             | Ok result -> return result
     }
@@ -1295,6 +1300,8 @@ let budgetApiWith
     (berlinZone: TimeZoneInfo)
     : BudgetApi =
     let today () = Server.Budgeting.Domain.berlinToday berlinZone (utcNow ())
+    // Fest Roman, bis der Client mit infrastructure-hndrc den Nutzer mitschickt.
+    let byRoman () : Decision = { At = utcNow (); User = romanUserId }
     // Ladezeit im Server-Log (budgeting-j0n8b): je Anfrage ein eigener Timer, nach der Anfrage genau eine Zeile.
     // `gesamt_ms` endet vor der Serialisierung durch Fable.Remoting.
     let newTimer () = Server.Budgeting.ReadTiming.ReadTimer(Diagnostics.Stopwatch.GetTimestamp, Diagnostics.Stopwatch.Frequency)
@@ -1316,26 +1323,26 @@ let budgetApiWith
 
       applyTargets = fun monthKeyText shown ->
         let day = today ()
-        applyTargetsWith (destinationOf day) day (utcNow ()) monthKeyText shown
+        applyTargetsWith (destinationOf day) day (byRoman ()) monthKeyText shown
 
       moveMoney = fun monthKeyText request ->
         let day = today ()
-        moveMoneyWith (destinationOf day) day (utcNow ()) monthKeyText request
+        moveMoneyWith (destinationOf day) day (byRoman ()) monthKeyText request
 
       assignMoney = fun monthKeyText request ->
         let day = today ()
-        assignMoneyWith (destinationOf day) day (utcNow ()) monthKeyText request
+        assignMoneyWith (destinationOf day) day (byRoman ()) monthKeyText request
 
       assignMany = fun monthKeyText request ->
         let day = today ()
-        assignManyWith (destinationOf day) day (utcNow ()) monthKeyText request
+        assignManyWith (destinationOf day) day (byRoman ()) monthKeyText request
 
       setTargetPause = fun monthKeyText request ->
         let day = today ()
-        setTargetPauseWith (destinationOf day) day (utcNow ()) monthKeyText request
+        setTargetPauseWith (destinationOf day) day (byRoman ()) monthKeyText request
 
       changeCategoryTarget = fun monthKeyText request ->
-        changeCategoryTargetWith (Server.Budgeting.CommandHandlers.changeTargetIn Persistence.getConnection) (today ()) (utcNow ()) monthKeyText request
+        changeCategoryTargetWith (Server.Budgeting.CommandHandlers.changeTargetIn Persistence.getConnection) (today ()) (byRoman ()) monthKeyText request
 
       getRecentMoveCategories = fun () -> Server.Budgeting.QueryHandlers.recentMoveCategories ()
 

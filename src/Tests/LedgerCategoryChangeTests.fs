@@ -90,33 +90,33 @@ let categoryDomainTests =
 
         testCase "Recategorized mit leeren Splits setzt die Kategorie und lässt die übrigen Felder" <| fun () ->
             let e0 = entryWith (Some catA)
-            let e1 = apply (Some e0) (eventOn e0.Id UserInBb (recategorized (Some catA) (Some catB) e0.Payee))
+            let e1 = apply (Some e0) (eventOn e0.Id romanInBb (recategorized (Some catA) (Some catB) e0.Payee))
             Expect.equal e1.Category (Some catB) "neue Kategorie"
             Expect.equal { e1 with Category = e0.Category } e0 "alle anderen Felder unverändert"
 
         testCase "Recategorized auf keine Kategorie leert die Kategorie" <| fun () ->
             let e0 = entryWith (Some catA)
-            let e1 = apply (Some e0) (eventOn e0.Id UserInBb (recategorized (Some catA) None e0.Payee))
+            let e1 = apply (Some e0) (eventOn e0.Id romanInBb (recategorized (Some catA) None e0.Payee))
             Expect.isNone e1.Category "ohne Kategorie"
 
         testCase "WriteBackFailed setzt den Zustand samt Baseline, WrittenBack löscht ihn" <| fun () ->
             let e0 = entryWith (Some catA)
-            let failed = apply (Some e0) (eventOn e0.Id UserInBb (failedBody "Timeout" (Some catA)))
+            let failed = apply (Some e0) (eventOn e0.Id romanInBb (failedBody "Timeout" (Some catA)))
             Expect.equal
                 failed.CategorizationWriteBackFailure
                 (Some { Reason = "Timeout"; BaselineCategory = Some catA; BaselineSplits = []; YnabDeletedTransactionId = None; BaselineTransferAccountId = None })
                 "Grund und Baseline"
-            let done' = apply (Some failed) (eventOn e0.Id UserInBb EntryCategorizationWrittenBackToYnab)
+            let done' = apply (Some failed) (eventOn e0.Id romanInBb EntryCategorizationWrittenBackToYnab)
             Expect.isNone done'.CategorizationWriteBackFailure "beendet"
 
         testCase "eine zweite Änderung bei offenem Fehlschlag behält die erste Baseline" <| fun () ->
             let e0 = entryWith (Some catA)
             let events = [
-                eventOn e0.Id UserInBb (recategorized (Some catA) (Some catB) e0.Payee)
-                eventOn e0.Id UserInBb (failedBody "erster" (Some catA))
-                eventOn e0.Id UserInBb (recategorized (Some catB) (Some catC) e0.Payee)
+                eventOn e0.Id romanInBb (recategorized (Some catA) (Some catB) e0.Payee)
+                eventOn e0.Id romanInBb (failedBody "erster" (Some catA))
+                eventOn e0.Id romanInBb (recategorized (Some catB) (Some catC) e0.Payee)
                 // Der zweite Push scheitert ebenfalls; der Befehl nennt hier (fälschlich) B als Baseline.
-                eventOn e0.Id UserInBb (failedBody "zweiter" (Some catB))
+                eventOn e0.Id romanInBb (failedBody "zweiter" (Some catB))
             ]
             let after = applyAll e0 events
             let failure = after.CategorizationWriteBackFailure |> Option.get
@@ -126,18 +126,18 @@ let categoryDomainTests =
 
         testCase "eine Recategorized-Änderung allein beendet den offenen Fehlschlag nicht" <| fun () ->
             let e0 = entryWith (Some catA)
-            let failed = applyAll e0 [ eventOn e0.Id UserInBb (failedBody "x" (Some catA)) ]
-            let after = apply (Some failed) (eventOn e0.Id UserInBb (recategorized (Some catA) (Some catB) e0.Payee))
+            let failed = applyAll e0 [ eventOn e0.Id romanInBb (failedBody "x" (Some catA)) ]
+            let after = apply (Some failed) (eventOn e0.Id romanInBb (recategorized (Some catA) (Some catB) e0.Payee))
             Expect.isSome after.CategorizationWriteBackFailure "bleibt offen"
 
         testCase "Replay ergibt denselben Zustand wie apply nacheinander" <| fun () ->
             let entryId = newEntryId ()
             let events = [
                 eventOn entryId YnabMirror (EntryObservedInYnab (observedPayload "ynab-r" (Some catA)))
-                eventOn entryId UserInBb (recategorized (Some catA) (Some catB) (Some "Rewe"))
-                eventOn entryId UserInBb (failedBody "Timeout" (Some catA))
-                eventOn entryId UserInBb EntryCategorizationWrittenBackToYnab
-                eventOn entryId UserInBb (failedBody "429" (Some catB))
+                eventOn entryId romanInBb (recategorized (Some catA) (Some catB) (Some "Rewe"))
+                eventOn entryId romanInBb (failedBody "Timeout" (Some catA))
+                eventOn entryId romanInBb EntryCategorizationWrittenBackToYnab
+                eventOn entryId romanInBb (failedBody "429" (Some catB))
             ]
             let folded = events |> List.fold (fun s ev -> Some (apply s ev)) None
             Expect.equal (replay events) folded "Replay gleich Faltung"
@@ -232,7 +232,7 @@ let private unwrap (r: Result<'a, string>) : 'a =
 let private choice (c: CategoryRef) : CategoryChoice = { CategoryId = c.CategoryId; CategoryName = c.CategoryName }
 
 let private setCategory (entryId: EntryId) (target: CategoryRef option) =
-    setEntryCategory at entryId (target |> Option.map idOf) |> Async.RunSynchronously
+    setEntryCategory (romanAt at) entryId (target |> Option.map idOf) |> Async.RunSynchronously
 
 [<Tests>]
 let categoryCommandTests =
@@ -260,7 +260,7 @@ let categoryCommandTests =
                 [ "EntryObservedInYnab"; "EntryRecategorized" ]
                 "kein weiteres Ereignis"
             let changed = recorded |> List.last
-            Expect.equal changed.Event.Actor UserInBb "Actor"
+            Expect.equal changed.Event.Actor romanInBb "Actor"
             Expect.equal
                 changed.Event.Body
                 (recategorized (Some catA) (Some catB) (Some "Rewe"))
@@ -309,7 +309,7 @@ let categoryCommandTests =
             let unlinked = seedUnlinked ()
             for entryId in [ linked; unlinked ] do
                 let before = eventTypesOf entryId
-                let outcome = setEntryCategory at entryId (Some (idOf catB)) |> Async.RunSynchronously |> unwrap
+                let outcome = setEntryCategory (romanAt at) entryId (Some (idOf catB)) |> Async.RunSynchronously |> unwrap
                 Expect.equal outcome.Change CategoryChanged "geändert"
                 Expect.equal (eventTypesOf entryId) (before @ [ "EntryRecategorized" ]) "nur das Entscheidungs-Ereignis"
                 Expect.equal (entryOf entryId).Category (Some catB) "Kategorie in BB"
@@ -322,7 +322,7 @@ let categoryCommandTests =
         testCase "ohne YNAB-Ziel: Kategorie auf einem Übertrag ohne bekannte andere Seite abgelehnt, kein Ereignis" <| fun () ->
             let entryId, _ = seedLinked (Some catA)
             appendAndApply [
-                eventOn entryId UserInBb (
+                eventOn entryId romanInBb (
                     EntryTransferTargetSetInBb {
                         OldCategory = Some catA
                         OldPayee = Some "Rewe"
@@ -338,7 +338,7 @@ let categoryCommandTests =
             |> Async.RunSynchronously
             let before = eventTypesOf entryId
             Expect.equal
-                (setEntryCategory at entryId (Some (idOf catB)) |> Async.RunSynchronously)
+                (setEntryCategory (romanAt at) entryId (Some (idOf catB)) |> Async.RunSynchronously)
                 (Error "BB kennt die andere Seite dieses Übertrags nicht.")
                 "abgelehnt"
             Expect.equal (eventTypesOf entryId) before "kein Ereignis"
@@ -406,8 +406,8 @@ let categoryCommandTests =
         testCase "die Projektion trägt einen offenen Fehlschlag aus der Zeit mit YNAB-Ziel samt Baseline durch die Datenbank" <| fun () ->
             let entryId, _ = seedLinked (Some catA)
             appendAndApply [
-                eventOn entryId UserInBb (recategorized (Some catA) (Some catB) (Some "Rewe"))
-                eventOn entryId UserInBb (failedBody "Verbindung weg" (Some catA)) ]
+                eventOn entryId romanInBb (recategorized (Some catA) (Some catB) (Some "Rewe"))
+                eventOn entryId romanInBb (failedBody "Verbindung weg" (Some catA)) ]
             |> Async.RunSynchronously
             let fromDb = entryOf entryId
             Expect.isSome fromDb.CategorizationWriteBackFailure "Fehlschlag gelesen"
@@ -438,7 +438,7 @@ let categoryWriteGuardTests =
             let entryId, _ = seedLinked (Some catA)
             LedgerWriteGuardProbe.commandWaitsForWriteGuard
                 (fun () -> Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab" ] "noch kein Ereignis während der Sperre")
-                (setEntryCategory at entryId (Some (idOf catB)))
+                (setEntryCategory (romanAt at) entryId (Some (idOf catB)))
             |> ignore
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab"; "EntryRecategorized" ] "Ereignis erst nach der Freigabe"
             Expect.equal (entryOf entryId).Category (Some catB) "Kategorie gesetzt"

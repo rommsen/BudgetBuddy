@@ -137,7 +137,7 @@ let private ingImport (account: LedgerAccountId) (amount: decimal) : LedgerEvent
 let private captured (account: LedgerAccountId) (amount: decimal) (cleared: ClearedState) : LedgerEvent list =
     let entryId = newEntryId ()
     let (EntryId g) = entryId
-    [ ev entryId UserInBb (CashExpenseAdded {
+    [ ev entryId romanInBb (CashExpenseAdded {
         AccountId = account; Date = at.Date; Amount = eur amount; Payee = Some "Bäcker"; Memo = None
         Category = None; Cleared = cleared; Approved = false; ImportId = Some $"BB:{g:N}" }) ]
 

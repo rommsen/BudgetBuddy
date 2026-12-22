@@ -119,7 +119,7 @@ let batchCommandTests =
             let account = freshAccount ()
             let seeded = [ for _ in 1..3 -> seedLinkedOn account false Uncleared ]
             let ids = seeded |> List.map (fst >> guidOf)
-            let outcome = setReviewMarkBatch at (BatchPicked ids) |> Async.RunSynchronously |> unwrap
+            let outcome = setReviewMarkBatch (romanAt at) (BatchPicked ids) |> Async.RunSynchronously |> unwrap
 
             for entryId, _ in seeded do
                 Expect.equal
@@ -141,7 +141,7 @@ let batchCommandTests =
             let seeded = [ for _ in 1..25 -> seedLinkedOn account false Uncleared ]
             let kept = seeded |> List.take 2 |> List.map fst
             let selection = BatchAllExcept (pageQueryOn account, kept |> List.map guidOf)
-            let outcome = setReviewMarkBatch at selection |> Async.RunSynchronously |> unwrap
+            let outcome = setReviewMarkBatch (romanAt at) selection |> Async.RunSynchronously |> unwrap
 
             Expect.equal (List.length outcome.Changed) 23 "alle 25 minus die zwei Ausnahmen"
             for entryId in kept do
@@ -155,7 +155,7 @@ let batchCommandTests =
             let other = freshAccount ()
             let inHit = seedLinkedOn account false Uncleared |> fst
             let outside = seedLinkedOn other false Uncleared |> fst
-            setReviewMarkBatch at (BatchAllExcept (pageQueryOn account, []))
+            setReviewMarkBatch (romanAt at) (BatchAllExcept (pageQueryOn account, []))
             |> Async.RunSynchronously
             |> unwrap
             |> ignore
@@ -167,7 +167,7 @@ let batchCommandTests =
             let done_, _ = seedLinkedOn account true Cleared
             let todo, _ = seedLinkedOn account false Uncleared
             let outcome =
-                setReviewMarkBatch at (BatchPicked [ guidOf done_; guidOf todo ])
+                setReviewMarkBatch (romanAt at) (BatchPicked [ guidOf done_; guidOf todo ])
                 |> Async.RunSynchronously
                 |> unwrap
             Expect.equal outcome.UnchangedCount 1 "eine ohne Änderung"
@@ -180,7 +180,7 @@ let batchCommandTests =
             appendAndApply [ eventOn deleted YnabMirror EntryDeletionObservedInYnab ] |> Async.RunSynchronously
             let good, _ = seedLinkedOn account false Uncleared
             let outcome =
-                setReviewMarkBatch at (BatchPicked [ guidOf deleted; guidOf good ])
+                setReviewMarkBatch (romanAt at) (BatchPicked [ guidOf deleted; guidOf good ])
                 |> Async.RunSynchronously
                 |> unwrap
             Expect.equal outcome.FailedCount 1 "eine gescheitert"
@@ -195,10 +195,10 @@ let batchCommandTests =
             let linked, _ = seedLinkedOn account false Uncleared
             let ids = [ unlinked; linked ]
             let befores = ids |> List.map eventTypesOf
-            let batch = setReviewMarkBatch at (BatchPicked (ids |> List.map guidOf)) |> Async.RunSynchronously |> unwrap
+            let batch = setReviewMarkBatch (romanAt at) (BatchPicked (ids |> List.map guidOf)) |> Async.RunSynchronously |> unwrap
             Expect.equal batch.FailedCount 0 "keine gescheitert"
             let restoreItems = batch.Changed |> List.map (fun ch -> { EntryId = ch.EntryId; Previous = ch.Previous })
-            let undo = restoreReviewMarkBatch at restoreItems |> Async.RunSynchronously |> unwrap
+            let undo = restoreReviewMarkBatch (romanAt at) restoreItems |> Async.RunSynchronously |> unwrap
             for entryId, before in List.zip ids befores do
                 Expect.equal
                     (eventTypesOf entryId)
@@ -212,7 +212,7 @@ let batchCommandTests =
         testCase "Lese-Sicht nach dem Befehl: nicht verknüpfte Buchung nicht mehr zu prüfen" <| fun () ->
             let account = freshAccount ()
             let unlinked = seedUnlinked account
-            setReviewMarkBatch at (BatchPicked [ guidOf unlinked ])
+            setReviewMarkBatch (romanAt at) (BatchPicked [ guidOf unlinked ])
             |> Async.RunSynchronously
             |> unwrap
             |> ignore
@@ -229,7 +229,7 @@ let batchCommandTests =
             let deleted, _ = seedLinkedOn account false Uncleared
             appendAndApply [ eventOn deleted YnabMirror EntryDeletionObservedInYnab ] |> Async.RunSynchronously
             let outcome =
-                setReviewMarkBatch at (BatchPicked [ guidOf done_; guidOf deleted ])
+                setReviewMarkBatch (romanAt at) (BatchPicked [ guidOf done_; guidOf deleted ])
                 |> Async.RunSynchronously
                 |> unwrap
             Expect.isEmpty outcome.Changed "nichts geändert"
@@ -242,7 +242,7 @@ let batchCommandTests =
             let b, _ = seedLinkedOn account false Cleared
             let c, _ = seedLinkedOn account false Reconciled
             let batch =
-                setReviewMarkBatch at (BatchPicked [ guidOf a; guidOf b; guidOf c ])
+                setReviewMarkBatch (romanAt at) (BatchPicked [ guidOf a; guidOf b; guidOf c ])
                 |> Async.RunSynchronously
                 |> unwrap
             let restoreItems =
@@ -252,7 +252,7 @@ let batchCommandTests =
             let dItem = { EntryId = guidOf d; Previous = { IsApproved = true; ClearedState = ReviewCleared } }
 
             let undo =
-                restoreReviewMarkBatch at (restoreItems @ [ dItem ])
+                restoreReviewMarkBatch (romanAt at) (restoreItems @ [ dItem ])
                 |> Async.RunSynchronously
                 |> unwrap
 
@@ -293,14 +293,14 @@ let reviewMarkBatchWriteGuardTests =
 
         testCase "Geprüft für die Auswahl während die Schreib-Sperre gehalten ist schreibt erst nach der Freigabe" <| fun () ->
             let a, _ = seedLinkedOn (freshAccount ()) false Uncleared
-            let outcome = waitsForWriteGuard a (setReviewMarkBatch at (BatchPicked [ guidOf a ])) |> unwrap
+            let outcome = waitsForWriteGuard a (setReviewMarkBatch (romanAt at) (BatchPicked [ guidOf a ])) |> unwrap
             Expect.equal (List.length outcome.Changed) 1 "geändert"
             Expect.equal (eventTypesOf a) [ "EntryObservedInYnab"; "EntryReviewMarkChangedInBb" ] "Ereignis erst nach der Freigabe"
 
         testCase "Sammel-Rückgängig während die Schreib-Sperre gehalten ist schreibt erst nach der Freigabe" <| fun () ->
             let a, _ = seedLinkedOn (freshAccount ()) true Cleared
             let items = [ { EntryId = guidOf a; Previous = { IsApproved = false; ClearedState = ReviewUncleared } } ]
-            waitsForWriteGuard a (restoreReviewMarkBatch at items) |> unwrap |> ignore
+            waitsForWriteGuard a (restoreReviewMarkBatch (romanAt at) items) |> unwrap |> ignore
             Expect.equal (eventTypesOf a) [ "EntryObservedInYnab"; "EntryReviewMarkChangedInBb" ] "Ereignis erst nach der Freigabe"
             Expect.isFalse (entryOf a).Approved "Vorzustand hergestellt"
     ]

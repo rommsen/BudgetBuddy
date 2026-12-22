@@ -159,22 +159,22 @@ let private sceneOf (otherIsImport: bool) : Scene =
                 AccountId = savings; Date = day.AddDays 1.0; Amount = eur 200m; Payee = Some bankPayee
                 Memo = Some bankMemo; Category = Some catBefore; Cleared = Cleared; Approved = true; ImportId = None }
     appendAndApply [
-        { EntryId = captured; OccurredAt = at; Actor = UserInBb
+        { EntryId = captured; OccurredAt = at; Actor = romanInBb
           Body =
             CashExpenseAdded {
                 AccountId = cash; Date = day; Amount = eur -200m; Payee = Some "Roman Beispiel"; Memo = Some "Einzahlung"
                 Category = Some catOwn; Cleared = Cleared; Approved = true; ImportId = None } }
-        { EntryId = other; OccurredAt = at; Actor = (if otherIsImport then ComdirectImport else UserInBb); Body = otherBody }
+        { EntryId = other; OccurredAt = at; Actor = (if otherIsImport then ComdirectImport else romanInBb); Body = otherBody }
     ]
     |> run
     if otherIsImport then
         // Der Import bekommt vor dem Verbinden eine Kategorie, damit „Kategorie von davor“ etwas prüft.
-        setEntryCategory at other (Some catBefore.CategoryId) |> run |> unwrap |> ignore
+        setEntryCategory (romanAt at) other (Some catBefore.CategoryId) |> run |> unwrap |> ignore
     { Cash = cash; CashName = cashName; Savings = savings; SavingsYnab = savingsYnab; Captured = captured; Other = other }
 
 /// Übertrag ohne YNAB-Ziel von der Erfassung auf Tagesgeld: BB verbindet die andere Seite.
 let private link (s: Scene) : unit =
-    let outcome = setEntryTransfer at s.Captured s.Savings |> run |> unwrap
+    let outcome = setEntryTransfer (romanAt at) s.Captured s.Savings |> run |> unwrap
     Expect.equal outcome.LinkedCounterpartDate (Some (day.AddDays 1.0)) "verbunden, nicht angelegt"
 
 /// Die Szene mit einem Import, der BBs Gegenbuchung ersetzt hat: die Erfassung bekommt zuerst eine Gegenbuchung (kein
@@ -190,13 +190,13 @@ let private takeoverScene () : TakeoverScene =
     saveAccount savings savingsYnab $"Tagesgeld {suffix}"
     let captured = newEntryId ()
     appendAndApply [
-        { EntryId = captured; OccurredAt = at; Actor = UserInBb
+        { EntryId = captured; OccurredAt = at; Actor = romanInBb
           Body =
             CashExpenseAdded {
                 AccountId = cash; Date = day; Amount = eur -200m; Payee = Some "Roman Beispiel"; Memo = Some "Einzahlung"
                 Category = Some catOwn; Cleared = Cleared; Approved = true; ImportId = None } } ]
     |> run
-    setEntryTransfer at captured savings |> run |> unwrap |> ignore
+    setEntryTransfer (romanAt at) captured savings |> run |> unwrap |> ignore
     let counterpart = (entryOf captured).TransferEntryId |> Option.get
     let imported = newEntryId ()
     let creation =
@@ -214,10 +214,10 @@ let private takeoverScene () : TakeoverScene =
       Imported = imported }
 
 let private discard (entryId: EntryId) : Result<unit, string> =
-    discardCapturedBooking at loadEntryOrigin entryId |> run
+    discardCapturedBooking (romanAt at) loadEntryOrigin entryId |> run
 
 let private memoAt (entryId: EntryId) (text: string) : unit =
-    setEntryMemo at entryId text |> run |> unwrap |> ignore
+    setEntryMemo (romanAt at) entryId text |> run |> unwrap |> ignore
 
 /// Die Prüfung aus den Kriterien zum Verwerfen: an der Erfassung das Verwerfen, an der anderen Seite das Lösen und kein
 /// Wegnehmen; sie lebt, ist kein Übertrag, trägt Payee, Memo und Kategorie von davor; der Saldo ihres Kontos bleibt.
@@ -305,13 +305,13 @@ let handlerTests =
             // Eine zweite Erfassung ohne passende Buchung: BB legt die Gegenbuchung an.
             let captured = newEntryId ()
             appendAndApply [
-                { EntryId = captured; OccurredAt = at; Actor = UserInBb
+                { EntryId = captured; OccurredAt = at; Actor = romanInBb
                   Body =
                     CashExpenseAdded {
                         AccountId = t.Scene.Cash; Date = day.AddDays 20.0; Amount = eur -30m; Payee = None; Memo = None
                         Category = Some catOwn; Cleared = Cleared; Approved = true; ImportId = None } } ]
             |> run
-            setEntryTransfer at captured t.Scene.Savings |> run |> unwrap |> ignore
+            setEntryTransfer (romanAt at) captured t.Scene.Savings |> run |> unwrap |> ignore
             let counterpart = (entryOf captured).TransferEntryId |> Option.get
             Expect.equal (discard captured) (Ok ()) "verworfen"
             Expect.equal (entryOf counterpart).Removal (Some (CounterpartRemovedInBb PartnerDiscarded)) "Gegenbuchung weggenommen"
@@ -320,15 +320,15 @@ let handlerTests =
             let s = sceneOf true
             let orphan = newEntryId ()
             let created =
-                { EntryId = orphan; OccurredAt = at; Actor = UserInBb
+                { EntryId = orphan; OccurredAt = at; Actor = romanInBb
                   Body =
                     CashExpenseAdded {
                         AccountId = LedgerAccountId (Guid.NewGuid()); Date = day; Amount = eur -200m; Payee = None
                         Memo = None; Category = Some catOwn; Cleared = Cleared; Approved = true; ImportId = None } }
-            let set = { EntryId = orphan; OccurredAt = at; Actor = UserInBb; Body = targetSet (Some catOwn) s.Other }
+            let set = { EntryId = orphan; OccurredAt = at; Actor = romanInBb; Body = targetSet (Some catOwn) s.Other }
             let orphanEntry = replay [ created; set ] |> Option.get
             appendAndApply (
-                [ created; set ] @ transferPairEvents at orphanEntry (Some (entryOf s.Other)) (CounterpartLinked (None, "Bargeld")))
+                [ created; set ] @ transferPairEvents (romanAt at) orphanEntry (Some (entryOf s.Other)) (CounterpartLinked (None, "Bargeld")))
             |> run
             let before = eventTypesOf orphan, eventTypesOf s.Other
             Expect.equal (discard orphan) (Error discardUnlinkAccountUnknownText) "abgelehnt"
@@ -354,7 +354,7 @@ let handlerTests =
             link s
             memoAt s.Captured "Bargeld zur Bank"
             Expect.equal (entryOf s.Other).Memo (Some bankMemo) "von der handelnden Seite aus"
-            setEntryCategory at s.Captured None |> run |> unwrap |> ignore
+            setEntryCategory (romanAt at) s.Captured None |> run |> unwrap |> ignore
             Expect.isNone (entryOf s.Other).TransferEntryId "gelöst"
             Expect.equal (entryOf s.Other).Memo (Some bankMemo) "nach dem Aufheben ihr ursprüngliches Memo"
             let t = sceneOf true
@@ -374,13 +374,13 @@ let handlerTests =
             let t = takeoverScene ()
             let captured = newEntryId ()
             appendAndApply [
-                { EntryId = captured; OccurredAt = at; Actor = UserInBb
+                { EntryId = captured; OccurredAt = at; Actor = romanInBb
                   Body =
                     CashExpenseAdded {
                         AccountId = t.Scene.Cash; Date = day.AddDays 20.0; Amount = eur -30m; Payee = None; Memo = None
                         Category = Some catOwn; Cleared = Cleared; Approved = true; ImportId = None } } ]
             |> run
-            setEntryTransfer at captured t.Scene.Savings |> run |> unwrap |> ignore
+            setEntryTransfer (romanAt at) captured t.Scene.Savings |> run |> unwrap |> ignore
             let counterpart = (entryOf captured).TransferEntryId |> Option.get
             memoAt captured "Kasse"
             Expect.equal (entryOf counterpart).Memo (Some "Kasse") "Gegenbuchung nachgeführt"
@@ -397,13 +397,13 @@ let handlerTests =
             let before () = eventTypesOf t.Imported, eventTypesOf t.Scene.Captured
             let snapshot = before ()
             Expect.equal
-                (setEntryTransfer at t.Imported third |> run)
+                (setEntryTransfer (romanAt at) t.Imported third |> run)
                 (Error linkedPairRetargetReason)
                 "am Import abgelehnt"
             // An der Partnerseite ist die andere Seite der Bankimport: R1 lehnt schon ab und verweist auf den Import, an dem
             // Aufheben die Verbindung löst.
             Expect.equal
-                (setEntryTransfer at t.Scene.Captured third |> run)
+                (setEntryTransfer (romanAt at) t.Scene.Captured third |> run)
                 (Error transferPartnerBankImportReason)
                 "an der Partnerseite abgelehnt"
             Expect.equal (before ()) snapshot "kein Ereignis"

@@ -31,7 +31,7 @@ let private (|YnabGuid|) (YnabAccountId id) = id
 /// Ein gespeichertes Ereignis, gelesen wie aus `events`; ein Lesefehler lässt den Test scheitern.
 let private stored (eventType: string) (version: int) (json: string) : LedgerEvent =
     match decodePayload resolution eventType version json with
-    | Ok body -> { EntryId = entry; OccurredAt = at; Actor = UserInBb; Body = body }
+    | Ok body -> { EntryId = entry; OccurredAt = at; Actor = romanInBb; Body = body }
     | Error error -> failtest $"{eventType} Version {version} nicht lesbar: {error}"
 
 /// Die in BB erfasste Buchung, mit der jedes Log beginnt (Version 3, mit `importId`).

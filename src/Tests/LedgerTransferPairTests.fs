@@ -64,7 +64,7 @@ let pairDomainTests =
                 Expect.equal p.TransferPayeeId (Some "payee-bar") "Übertrags-Payee"
                 Expect.isNone p.CounterpartEntryId "keine andere Seite in BB"
                 let source = sourceEntry ()
-                let after = apply (Some source) { EntryId = source.Id; OccurredAt = at; Actor = UserInBb; Body = body }
+                let after = apply (Some source) { EntryId = source.Id; OccurredAt = at; Actor = romanInBb; Body = body }
                 Expect.isNone after.TransferEntryId "wie vor ledger-g6x1m: ohne Gegenbuchung, bis der Spiegel YNABs verknüpft"
                 Expect.equal after.TransferAccountId (Some bar) "Ziel als Kassenbuch-Konto"
                 Expect.equal after.PayeeBeforeTransfer (Some "Automat") "Payee davor"
@@ -105,8 +105,8 @@ let pairDomainTests =
             let counterpartId = newEntryId ()
             let target = LedgerAccountId (Guid.NewGuid())
             let giro = LedgerAccountId (Guid.NewGuid())
-            let events = transferPairEvents at source None (CounterpartAdded (counterpartId, target, Some giro, "Giro"))
-            Expect.equal (events |> List.map (fun e -> e.EntryId, e.Actor)) [ counterpartId, UserInBb ] "ein Ereignis an der neuen Seite"
+            let events = transferPairEvents (romanAt at) source None (CounterpartAdded (counterpartId, target, Some giro, "Giro"))
+            Expect.equal (events |> List.map (fun e -> e.EntryId, e.Actor)) [ counterpartId, romanInBb ] "ein Ereignis an der neuen Seite"
             let y = replay events |> Option.get
             Expect.equal y.AccountId target "Konto des Ziels"
             Expect.equal y.Amount (eur 50m) "Gegenbetrag"
@@ -125,28 +125,28 @@ let pairDomainTests =
             let x0 = sourceEntry ()
             let yId = newEntryId ()
             let y0 =
-                transferPairEvents at x0 None (CounterpartAdded (yId, LedgerAccountId (Guid.NewGuid()), None, "Giro"))
+                transferPairEvents (romanAt at) x0 None (CounterpartAdded (yId, LedgerAccountId (Guid.NewGuid()), None, "Giro"))
                 |> replay |> Option.get
             let x = { x0 with TransferEntryId = Some yId; Category = None }
             let newAccount = LedgerAccountId (Guid.NewGuid())
             for side, other, label in [ x, y0, "an der Quelle"; y0, x, "an der Gegenbuchung" ] do
-                match transferPairEvents at side (Some other) (CounterpartMoved (newAccount, "Tagesgeld")) with
+                match transferPairEvents (romanAt at) side (Some other) (CounterpartMoved (newAccount, "Tagesgeld")) with
                 | [ e ] ->
                     Expect.equal e.EntryId other.Id $"{label}: Ereignis an der anderen Seite"
                     Expect.equal (apply (Some other) e).AccountId newAccount $"{label}: andere Seite im neuen Konto"
                 | other -> failtest $"{label}: {other}"
-                Expect.isEmpty (transferPairEvents at side (Some other) (CounterpartMoved (other.AccountId, "gleich"))) $"{label}: gleiches Konto"
+                Expect.isEmpty (transferPairEvents (romanAt at) side (Some other) (CounterpartMoved (other.AccountId, "gleich"))) $"{label}: gleiches Konto"
                 for reason in [ PartnerDeleted; PartnerDiscarded; TransferCleared ] do
-                    match transferPairEvents at side (Some other) (CounterpartRemoved reason) with
+                    match transferPairEvents (romanAt at) side (Some other) (CounterpartRemoved reason) with
                     | [ e ] ->
                         Expect.equal e.EntryId other.Id $"{label}: {reason} an der anderen Seite"
                         Expect.isTrue (apply (Some other) e).Removal.IsSome $"{label}: {reason} weggenommen"
                     | other -> failtest $"{label}: {other}"
-                Expect.isEmpty (transferPairEvents at side None (CounterpartRemoved PartnerDeleted)) $"{label}: ohne andere Seite nichts"
-                match transferPairEvents at side (Some other) (MemoFollowed (Some "neu")) with
+                Expect.isEmpty (transferPairEvents (romanAt at) side None (CounterpartRemoved PartnerDeleted)) $"{label}: ohne andere Seite nichts"
+                match transferPairEvents (romanAt at) side (Some other) (MemoFollowed (Some "neu")) with
                 | [ e ] -> Expect.equal (apply (Some other) e).Memo (Some "neu") $"{label}: Memo an der anderen Seite"
                 | other -> failtest $"{label}: {other}"
-                Expect.isEmpty (transferPairEvents at side (Some other) (MemoFollowed other.Memo)) $"{label}: gleiches Memo"
+                Expect.isEmpty (transferPairEvents (romanAt at) side (Some other) (MemoFollowed other.Memo)) $"{label}: gleiches Memo"
 
         testCase "Partner ist nur die gegenseitig verknüpfte, ungeteilte, lebende andere Seite" <| fun () ->
             let x0 = sourceEntry ()

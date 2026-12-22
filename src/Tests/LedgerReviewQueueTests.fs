@@ -185,7 +185,7 @@ let categorySettingTests =
         // Fehlt dort ein Ereignis, das die Kategorie ändert, bliebe „aus Bestellnummer“ nach der Änderung stehen.
         testCase "genau die Ereignisse der Liste ändern Kategorie oder Splits, jedes Ereignis wird geprüft" <| fun () ->
             let entryId = newEntryId ()
-            let eventOf (body: LedgerEventBody) = ev entryId UserInBb body
+            let eventOf (body: LedgerEventBody) = ev entryId romanInBb body
             let bodies =
                 Reflection.FSharpType.GetUnionCases typeof<LedgerEventBody>
                 |> Array.map (fun c ->
@@ -281,12 +281,12 @@ let queueTests =
             seed [ ev earlier ComdirectImport (comdirect account (DateTime(2026, 11, 1))) ]
             seed [ ev discarded ComdirectImport (comdirect account (DateTime(2026, 11, 9)))
                    ev discarded ComdirectImport (EntryHeldAsPossibleDuplicate held)
-                   ev discarded UserInBb (EntryDiscardedAsDuplicateInBb { MatchedYnabTransactionId = Some held.MatchYnabTransactionId; MatchedEntryId = None }) ]
+                   ev discarded romanInBb (EntryDiscardedAsDuplicateInBb { MatchedYnabTransactionId = Some held.MatchYnabTransactionId; MatchedEntryId = None }) ]
             let (LedgerAccountId accountGuid) = account
             let queueIds () =
                 Ledger.QueryHandlers.getReviewQueue () |> run |> List.filter (fun v -> v.AccountId = accountGuid) |> List.map (fun v -> v.Id)
             Expect.equal (queueIds ()) [ guidOf earlier ] "verworfen: nicht in der Schlange"
-            seed [ ev discarded UserInBb EntryDiscardRevokedInBb ]
+            seed [ ev discarded romanInBb EntryDiscardRevokedInBb ]
             Expect.equal (queueIds ()) [ guidOf discarded; guidOf earlier ] "nach Rückgängig: wartend vorn"
 
         testCase "aus Bestellnummer nur bei Kategorie aus OrderIdMatch, weg nach einer Änderung durch Roman" <| fun () ->
@@ -304,7 +304,7 @@ let queueTests =
             Expect.isTrue (read byOrder).CategoryFromOrderId "Order-ID-Abgleich: Einzelabfrage"
             Expect.isTrue (inQueue byOrder).CategoryFromOrderId "Order-ID-Abgleich: Schlange"
             Expect.isFalse (read byRule).CategoryFromOrderId "Regel"
-            seed [ recategorized UserInBb (Some toys) (Some food) byOrder ]
+            seed [ recategorized romanInBb (Some toys) (Some food) byOrder ]
             Expect.isFalse (read byOrder).CategoryFromOrderId "nach Romans Änderung"
             Expect.isFalse (inQueue byOrder).CategoryFromOrderId "nach Romans Änderung, Schlange"
     ]

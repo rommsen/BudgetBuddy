@@ -142,7 +142,7 @@ type private FakeMonth(categories: (Guid * string * decimal * bool * bool) list)
                     Budgeting.Persistence.appendOn
                         conn
                         (Budgeting.Events.TargetStream id)
-                        [ DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc), Budgeting.Events.BudgetEvent.TargetSet { Rule = target; EffectiveFrom = "2020-01" } ]
+                        [ romanAt (DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc)), Budgeting.Events.BudgetEvent.TargetSet { Rule = target; EffectiveFrom = "2020-01" } ]
                     |> ignore
         finally
             conn.Dispose()
@@ -175,7 +175,7 @@ let private fakeWith () =
     FakeMonth([ k, "Ausflug", 50m, true, false ]), k
 
 let private pause (f: FakeMonth) (month: string) (id: Guid) (intent: PauseIntent) =
-    setTargetPauseIn global.Persistence.getConnection Budgeting.Persistence.loadPausedCategories f.Destination now current month { CategoryId = id; Intent = intent; CommandId = None } |> run
+    setTargetPauseIn global.Persistence.getConnection Budgeting.Persistence.loadPausedCategories f.Destination (romanAt now) current month { CategoryId = id; Intent = intent; CommandId = None } |> run
 
 let private pauseOk f month id intent : PauseSource option =
     match pause f month id intent with
@@ -297,7 +297,7 @@ let private flowTests =
                 | Error e -> failtest $"{e}"
             Expect.equal (shown.Lines |> List.map (fun l -> l.CategoryId)) [ k ] "K in den Zeilen"
             pauseOk f current k PauseTarget |> ignore
-            match applyIn liveLedgerActivityPort global.Persistence.getConnection f.Destination now current shown |> run with
+            match applyIn liveLedgerActivityPort global.Persistence.getConnection f.Destination (romanAt now) current shown |> run with
             | Ok (PreviewChanged fresh) ->
                 Expect.isEmpty fresh.Lines "nichts anzuwenden"
                 Expect.equal (fresh.Skipped |> List.map (fun l -> l.CategoryId)) [ k ] "K übersprungen"
@@ -315,7 +315,7 @@ let private flowTests =
             Expect.equal (shown.Lines |> List.map (fun l -> l.CategoryId) |> Set.ofList) (Set.ofList [ a; b ]) "A und B in den Zeilen"
             pauseOk f current b PauseTarget |> ignore
             let onlyA = previewWithLines shown (shown.Lines |> List.filter (fun l -> l.CategoryId = a))
-            match applyIn liveLedgerActivityPort global.Persistence.getConnection f.Destination now current onlyA |> run with
+            match applyIn liveLedgerActivityPort global.Persistence.getConnection f.Destination (romanAt now) current onlyA |> run with
             | Ok (Applied report) ->
                 Expect.equal (report.Lines |> List.map (fun l -> l.CategoryId, l.Outcome)) [ a, Written ] "nur A geschrieben"
             | other -> failtest $"Applied erwartet: {other}"
@@ -346,7 +346,7 @@ let private flowTests =
                 })
                 |> Async.StartAsTask
             holder.Wait()
-            let pausing = setTargetPauseIn global.Persistence.getConnection Budgeting.Persistence.loadPausedCategories f.Destination now current month { CategoryId = k; Intent = PauseTarget; CommandId = None } |> Async.StartAsTask
+            let pausing = setTargetPauseIn global.Persistence.getConnection Budgeting.Persistence.loadPausedCategories f.Destination (romanAt now) current month { CategoryId = k; Intent = PauseTarget; CommandId = None } |> Async.StartAsTask
             Threading.Thread.Sleep 50
             Expect.equal f.Reads 0 "gelesen wird erst unter der Sperre"
             Expect.isEmpty (eventRows k) "noch kein Ereignis"
@@ -370,7 +370,7 @@ let private flowTests =
                   OldAssigned = 0L
                   NewAssigned = 10000L }
             let event hour kind (month: string) : Guid =
-                Budgeting.Persistence.recordPause None (at hour) month k "Ausflug" kind |> run |> BudgetEventsFixture.recordedOrFail
+                Budgeting.Persistence.recordPause None (romanAt (at hour)) month k "Ausflug" kind |> run |> BudgetEventsFixture.recordedOrFail
             let m1, m3 =
                 match BudgetEventsFixture.recordGroups [ movement 1; movement 3 ] with
                 | [ a; b ] -> a, b
@@ -399,7 +399,7 @@ let private flowTests =
             let f, k = fakeWith ()
             let setTarget (event: Budgeting.Events.BudgetEvent) =
                 use conn = global.Persistence.getConnection ()
-                Budgeting.Persistence.appendOn conn (Budgeting.Events.TargetStream k) [ now, event ] |> ignore
+                Budgeting.Persistence.appendOn conn (Budgeting.Events.TargetStream k) [ romanAt now, event ] |> ignore
             Expect.equal (pauseOk f current k PauseTarget) (Some PausedInBb) "pausiert"
             setTarget (Budgeting.Events.BudgetEvent.TargetRemoved { EffectiveFrom = "2026-11" })
             Expect.equal (pauseOk f current k LiftPause) None "aufgehoben ohne Target"
@@ -419,7 +419,7 @@ let private flowTests =
         testCase "Monat nicht lesbar: außen Error, keine Zeile" <| fun () ->
             let f, k = fakeWith ()
             let unreadable = OnlyInBb (fun _ -> async { return Error (YnabError.LocalReadFailed "weg") })
-            match setTargetPauseIn global.Persistence.getConnection Budgeting.Persistence.loadPausedCategories unreadable now current current { CategoryId = k; Intent = PauseTarget; CommandId = None } |> run with
+            match setTargetPauseIn global.Persistence.getConnection Budgeting.Persistence.loadPausedCategories unreadable (romanAt now) current current { CategoryId = k; Intent = PauseTarget; CommandId = None } |> run with
             | Error (YnabError.LocalReadFailed "weg") -> ()
             | other -> failtest $"Lesefehler erwartet: {other}"
             Expect.isEmpty (eventRows k) "keine Zeile"
@@ -442,7 +442,7 @@ let private flowTests =
             Expect.equal (QueryHandlers.budgetMonthWithoutYnab noChain noLedger connect month |> run) (Error unreadable) "Monat"
             Expect.equal (ynabErrorText unreadable) "BB-Daten nicht lesbar: Pausen nicht lesbar" "Text für den Nutzer"
             Expect.equal
-                (setTargetPauseIn global.Persistence.getConnection loadPaused f.Destination now current month { CategoryId = k; Intent = PauseTarget; CommandId = None } |> run)
+                (setTargetPauseIn global.Persistence.getConnection loadPaused f.Destination (romanAt now) current month { CategoryId = k; Intent = PauseTarget; CommandId = None } |> run)
                 (Error unreadable)
                 "Pausieren"
             let port =
@@ -464,7 +464,7 @@ let private persistenceTests =
         testCase "Das Schema läuft zweimal, eine festgehaltene Pause bleibt" <| fun () ->
             Budgeting.Persistence.initializeBudgetingSchema ()
             let k = Guid.NewGuid()
-            Budgeting.Persistence.recordPause None now current k "A" Domain.PauseKind.Paused |> run |> ignore
+            Budgeting.Persistence.recordPause None (romanAt now) current k "A" Domain.PauseKind.Paused |> run |> ignore
             Budgeting.Persistence.initializeBudgetingSchema ()
             Expect.equal (Budgeting.Persistence.loadPausedCategories current |> run |> Result.map (Set.contains k)) (Ok true) "pausiert"
 
@@ -472,7 +472,7 @@ let private persistenceTests =
         testCase "Ein unbekannter Ereignistyp beim Lesen wird gemeldet, nicht übersprungen" <| fun () ->
             let anchor, connect = BudgetEventsFixture.isolatedDb ()
             use _ = anchor
-            Budgeting.Persistence.recordPauseOn anchor None now current (Guid.NewGuid()) "A" Domain.PauseKind.Paused |> ignore
+            Budgeting.Persistence.recordPauseOn anchor None (romanAt now) current (Guid.NewGuid()) "A" Domain.PauseKind.Paused |> ignore
             BudgetEventsFixture.appendUnknown anchor (Budgeting.Events.MonthStream "2026-11")
             Expect.equal (Budgeting.Persistence.loadPausedCategoriesWith connect current |> run) (Error "Pausen nicht lesbar") "unbekannter Typ"
 
@@ -483,7 +483,7 @@ let private persistenceTests =
             let month = "2092-03-01"
             let k = Guid.NewGuid()
             let event hour kind =
-                Budgeting.Persistence.recordPause None (DateTime(2026, 11, 4, hour, 0, 0, DateTimeKind.Utc)) month k "A" kind |> run |> ignore
+                Budgeting.Persistence.recordPause None (romanAt (DateTime(2026, 11, 4, hour, 0, 0, DateTimeKind.Utc))) month k "A" kind |> run |> ignore
             event 10 Domain.PauseKind.Paused
             event 9 Domain.PauseKind.PauseLifted
             Expect.equal (Budgeting.Persistence.loadPausedCategories month |> run |> Result.map (Set.contains k)) (Ok false) "Stand: aufgehoben"
@@ -544,7 +544,7 @@ let private commandTests =
             Budgeting.Persistence.initializeBudgetingSchema ()
             body ())
     let pauseWithId (f: FakeMonth) (id: Guid) (k: Guid) (intent: PauseIntent) =
-        setTargetPauseIn global.Persistence.getConnection Budgeting.Persistence.loadPausedCategories f.Destination now current current { CategoryId = k; Intent = intent; CommandId = Some id } |> run
+        setTargetPauseIn global.Persistence.getConnection Budgeting.Persistence.loadPausedCategories f.Destination (romanAt now) current current { CategoryId = k; Intent = intent; CommandId = Some id } |> run
 
     // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
     // (`TestGroups.InMemoryDb`).
@@ -599,10 +599,10 @@ let private commandTests =
             // Die Pausen kommen aus dem Stand vor diesem Festhalten, sonst sähe die Planung nichts mehr zu tun.
             f.OnRead <- fun () ->
                 f.OnRead <- ignore
-                Budgeting.Persistence.recordPause (Some x) now current k "Ausflug" Domain.PauseKind.Paused |> run |> ignore
+                Budgeting.Persistence.recordPause (Some x) (romanAt now) current k "Ausflug" Domain.PauseKind.Paused |> run |> ignore
             let before = fun (_: string) -> async { return Ok Set.empty }
             let result =
-                setTargetPauseIn global.Persistence.getConnection before f.Destination now current current { CategoryId = k; Intent = PauseTarget; CommandId = Some x } |> run
+                setTargetPauseIn global.Persistence.getConnection before f.Destination (romanAt now) current current { CategoryId = k; Intent = PauseTarget; CommandId = Some x } |> run
             Expect.equal result (Ok (Ok (Some PausedInBb))) "Antwort aus dem Ereignis"
             Expect.equal (eventRows k) [ current, "Pausiert" ] "nur das festgehaltene Ereignis"
     ]

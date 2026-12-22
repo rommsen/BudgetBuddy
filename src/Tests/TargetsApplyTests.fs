@@ -173,13 +173,13 @@ type private FakeMonth(initial: (Guid * string * int64 * int64 * bool) list, tbb
                 Budgeting.Persistence.appendOn
                     conn
                     (Budgeting.Events.TargetStream id)
-                    [ at, Budgeting.Events.BudgetEvent.TargetSet { Rule = goalOf target; EffectiveFrom = "2020-01" } ]
+                    [ romanAt at, Budgeting.Events.BudgetEvent.TargetSet { Rule = goalOf target; EffectiveFrom = "2020-01" } ]
                 |> ignore
                 if assigned <> 0L then
                     Budgeting.Persistence.appendOn
                         conn
                         (Budgeting.Events.MonthStream monthId)
-                        [ at,
+                        [ romanAt at,
                           Budgeting.Events.BudgetEvent.AssignmentChangeObservedInYnab
                               { Month = monthId; CategoryId = id; CategoryName = name; PreviousAssigned = 0L; Assigned = assigned } ]
                     |> ignore
@@ -247,7 +247,7 @@ let private fake (tbb0: int64) =
             tbb0
         )
     // C ist in BB pausiert.
-    Budgeting.Persistence.recordPause None (DateTime(2026, 10, 20, 9, 0, 0, DateTimeKind.Utc)) "2026-11-01" c "Ausflug" Domain.PauseKind.Paused
+    Budgeting.Persistence.recordPause None (romanAt (DateTime(2026, 10, 20, 9, 0, 0, DateTimeKind.Utc))) "2026-11-01" c "Ausflug" Domain.PauseKind.Paused
     |> Async.RunSynchronously
     |> ignore
     f, (a, b, c, d, e)
@@ -260,7 +260,7 @@ let private previewIn' (f: FakeMonth) =
     previewIn liveLedgerActivityPort global.Persistence.getConnection f.Destination monthKey
 
 let private applyIn' (f: FakeMonth) (shown: TargetPreview) =
-    applyIn liveLedgerActivityPort global.Persistence.getConnection f.Destination now monthKey shown
+    applyIn liveLedgerActivityPort global.Persistence.getConnection f.Destination (romanAt now) monthKey shown
 
 let private previewOf (f: FakeMonth) =
     match run (previewIn' f) with
@@ -309,7 +309,7 @@ let private flowTests =
             let f = FakeMonth([ a, "Essen h", 0L, 50000L, false ], 200000L)
             // BBs Regel ist 50, Roman ändert sie in BB auf 80.
             let wanted = { NewGoal = eur 80000L; NewDate = None; NewRhythm = KeepRhythm; NewDay = None; NewNeedsWholeAmount = None }
-            match changeTargetIn global.Persistence.getConnection now monthKey monthKey { CategoryId = a; Shown = Some (goalOf 50000L); Wanted = Some wanted; CommandId = None } |> run with
+            match changeTargetIn global.Persistence.getConnection (romanAt now) monthKey monthKey { CategoryId = a; Shown = Some (goalOf 50000L); Wanted = Some wanted; CommandId = None } |> run with
             | Ok (Ok (TargetWritten _)) -> ()
             | other -> failtest $"Target geändert erwartet: {other}"
             let shown = previewOf f
@@ -331,7 +331,7 @@ let private flowTests =
             let shown = previewOf f
             // Roman hat A inzwischen auf einem anderen Gerät selbst zugewiesen.
             let line : Budgeting.Persistence.PlannedLine = { CategoryId = a; CategoryName = "Essen"; OldAssigned = 0L; NewAssigned = 10000L }
-            Budgeting.Persistence.recordDecision None now monthKey MoneyAssigned [ line ] [] |> run |> ignore
+            Budgeting.Persistence.recordDecision None (romanAt now) monthKey MoneyAssigned [ line ] [] |> run |> ignore
             match run (applyIn' f shown) with
             | Ok (PreviewChanged fresh) ->
                 Expect.equal (fresh.Lines.Head.OldAssigned) (eur 10000L) "die frische Vorschau kennt den neuen Stand"
@@ -467,7 +467,7 @@ let private lastMonthTests =
     let previewVia (f: FakeMonth) key =
         Server.Api.previewTargetsWith f.Destination today key |> run
     let applyVia (f: FakeMonth) key shown =
-        Server.Api.applyTargetsWith f.Destination today now key shown |> run
+        Server.Api.applyTargetsWith f.Destination today (romanAt now) key shown |> run
     testList "Targets anwenden in vergangenen Monaten (ADR 0074)" [
         testCase "Die Vorschau lehnt einen vergangenen Monat ab, ohne den Monat zu lesen" <| fun () ->
             let f, _ = fake 500000L
@@ -620,7 +620,7 @@ let private commandTests =
                 { CategoryId = a; CategoryName = "Essen"; OldAssigned = 0L; NewAssigned = 10000L }
             // Die Vorschau vor dem Zuweisen, sie zeigt den Stand davor.
             let shown = { previewOf f with CommandId = Some x }
-            Budgeting.Persistence.recordDecision (Some x) now monthKey MoneyAssigned [ line ] [] |> run |> ignore
+            Budgeting.Persistence.recordDecision (Some x) (romanAt now) monthKey MoneyAssigned [ line ] [] |> run |> ignore
             let ids = [ a; b; c; d; e ]
             let events = BudgetEventsFixture.eventsMentioning ids
             f.Reads <- 0
@@ -639,7 +639,7 @@ let private commandTests =
             // Während des Lesens hält ein zweiter Weg dieselbe Id fest, wie es das Netz der Transaktion abfängt.
             f.OnRead <- fun () ->
                 f.OnRead <- ignore
-                Budgeting.Persistence.recordDecision (Some x) now monthKey TargetsApplied [ line ] [] |> run |> ignore
+                Budgeting.Persistence.recordDecision (Some x) (romanAt now) monthKey TargetsApplied [ line ] [] |> run |> ignore
             let report = applyOk f shown
             Expect.equal (report.Lines |> List.map (fun l -> l.CategoryId, l.NewAssigned)) [ elsewhere, eur 50000L ] "die festgehaltene Entscheidung"
             Expect.isNone report.ActualToBeBudgeted "Zu verteilen nicht neu gelesen"
@@ -650,7 +650,7 @@ let private commandTests =
             let shown = { previewOf f with CommandId = Some Guid.Empty }
             f.Reads <- 0
             let result =
-                Server.Api.applyTargetsWith f.Destination (DateOnly(2026, 11, 1)) now monthKey shown
+                Server.Api.applyTargetsWith f.Destination (DateOnly(2026, 11, 1)) (romanAt now) monthKey shown
                 |> run
             Expect.equal result (Error Server.Validation.EmptyCommandIdText) "Grund"
             Expect.equal f.Reads 0 "kein Lesen"

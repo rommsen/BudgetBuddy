@@ -126,7 +126,7 @@ let pureTests =
                 (events |> List.map (fun e -> eventTypeName e.Body, e.Actor))
                 [ "EntryImportedFromIng", IngImport
                   "EntryCategorizedByRule", Rule ruleId
-                  "EntryRecategorized", UserInBb ]
+                  "EntryRecategorized", romanInBb ]
                 "Entstehung mit IngImport, Regel und Roman mit eigenem Actor"
             match events.Head.Body with
             | EntryImportedFromIng p -> Expect.equal p (ingPayload key) "Payload wie im Request, unbestätigt"
@@ -219,7 +219,7 @@ let commandTests =
                     (Push.logOf entryId)
                     [ "EntryImportedFromIng", IngImport
                       "EntryCategorizedByRule", Rule ruleId
-                      "EntryRecategorized", UserInBb ]
+                      "EntryRecategorized", romanInBb ]
                     "Herkunft je Ereignis"
             | other -> failtest $"erwartete BookedInBbOnly, war {other}"
 

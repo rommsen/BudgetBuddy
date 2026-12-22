@@ -103,10 +103,10 @@ let private balanceOf (account: Account) : decimal =
     |> fun b -> b.Balance.Amount
 
 let private delete (entryId: EntryId) =
-    deleteEntry at entryId |> Async.RunSynchronously
+    deleteEntry (romanAt at) entryId |> Async.RunSynchronously
 
 let private restore (entryId: EntryId) =
-    restoreDeletedEntry at entryId |> Async.RunSynchronously
+    restoreDeletedEntry (romanAt at) entryId |> Async.RunSynchronously
 
 let private expectOk (label: string) (result: Result<unit, string>) =
     match result with
@@ -213,9 +213,9 @@ let deletionDomainTests =
             let fromOldLog = [
                 ev YnabMirror (EntryObservedInYnab observedPayload)
                 ev YnabMirror (EntryTransferCounterpartObservedInYnab { CounterpartEntryId = counterpart; CounterpartYnabTransactionId = "ynab-gegen" })
-                ev UserInBb (EntryMemoWriteBackFailed { Reason = "weg"; BaselineMemo = None })
-                ev UserInBb (decoded "EntryDeletedInBb" deletedV1Json)
-                ev UserInBb (decoded "EntryRestoredInBb" restoredV1Json)
+                ev romanInBb (EntryMemoWriteBackFailed { Reason = "weg"; BaselineMemo = None })
+                ev romanInBb (decoded "EntryDeletedInBb" deletedV1Json)
+                ev romanInBb (decoded "EntryRestoredInBb" restoredV1Json)
             ]
             let entry = replay fromOldLog |> Option.get
             Expect.isFalse entry.Removal.IsSome "nicht mehr gelöscht"
@@ -230,14 +230,14 @@ let deletionDomainTests =
             let entryId = newEntryId ()
             let links =
                 linksFrom {
-                    EntryId = entryId; OccurredAt = at; Actor = UserInBb
+                    EntryId = entryId; OccurredAt = at; Actor = romanInBb
                     Body = EntryRestoredInBb { OldYnabTransactionId = Some "alt"; NewYnabTransactionId = Some "neu"; NewImportId = Some "BB:abc:r1" }
                 }
             Expect.equal
                 (links |> List.map (fun l -> l.System, l.Value) |> Set.ofList)
                 (Set.ofList [ YnabSystem, "neu"; YnabSupersededSystem, "alt"; ImportIdSystem, "BB:abc:r1" ])
                 "drei Verknüpfungen"
-            Expect.isEmpty (linksFrom { EntryId = entryId; OccurredAt = at; Actor = UserInBb; Body = EntryDeletedInBb deletedPayload }) "Löschen stiftet nichts"
+            Expect.isEmpty (linksFrom { EntryId = entryId; OccurredAt = at; Actor = romanInBb; Body = EntryDeletedInBb deletedPayload }) "Löschen stiftet nichts"
 
         testCase "Historie: In BB gelöscht und In BB wiederhergestellt, Actor Roman" <| fun () ->
             Expect.equal (Ledger.QueryHandlers.ReadModel.describe (EntryDeletedInBb deletedPayload)) "In BB gelöscht" "Löschen"
@@ -250,13 +250,13 @@ let deletionDomainTests =
             let line =
                 Ledger.QueryHandlers.ReadModel.toHistoryLine false {
                     Sequence = 2; EventType = "EntryDeletedInBb"; SchemaVersion = 1
-                    Event = { EntryId = newEntryId (); OccurredAt = at; Actor = UserInBb; Body = EntryDeletedInBb deletedPayload }
+                    Event = { EntryId = newEntryId (); OccurredAt = at; Actor = romanInBb; Body = EntryDeletedInBb deletedPayload }
                 }
             Expect.equal line.Origin DecidedInBb "Actor Roman (in BB)"
 
         testCase "pendingDeletionIn: nur ein Löschen ohne folgendes Wiederherstellen zählt" <| fun () ->
             let entryId = newEntryId ()
-            let ev body = { EntryId = entryId; OccurredAt = at; Actor = UserInBb; Body = body }
+            let ev body = { EntryId = entryId; OccurredAt = at; Actor = romanInBb; Body = body }
             let restored = EntryRestoredInBb { OldYnabTransactionId = Some "a"; NewYnabTransactionId = Some "b"; NewImportId = None }
             Expect.equal (pendingDeletionIn [ ev (EntryDeletedInBb deletedPayload) ]) (Some deletedPayload) "offen"
             Expect.isNone (pendingDeletionIn [ ev (EntryDeletedInBb deletedPayload); ev restored ]) "zurückgenommen"
@@ -282,8 +282,8 @@ let deletionDomainTests =
                     ev YnabMirror (EntrySplitTransferCounterpartObservedInYnab {
                         YnabSubtransactionId = "sub-1"; CounterpartEntryId = splitCounterpart
                         CounterpartYnabTransactionId = "ynab-gegen-split"; SplitAmount = eur -10m })
-                    ev UserInBb (EntryDeletedInBb deletedPayload)
-                    ev UserInBb (EntryRestoredInBb { OldYnabTransactionId = Some "ynab-alt"; NewYnabTransactionId = Some "ynab-neu"; NewImportId = None })
+                    ev romanInBb (EntryDeletedInBb deletedPayload)
+                    ev romanInBb (EntryRestoredInBb { OldYnabTransactionId = Some "ynab-alt"; NewYnabTransactionId = Some "ynab-neu"; NewImportId = None })
                 ]
                 |> Option.get
             Expect.isNone entry.TransferEntryId "Gegenbuchung gelöst"
@@ -307,15 +307,15 @@ let deletionDomainTests =
             let entry =
                 replay [
                     ev YnabMirror (EntryObservedInYnab observedPayload)
-                    ev UserInBb (EntryCategorizationWriteBackFailed {
+                    ev romanInBb (EntryCategorizationWriteBackFailed {
                         Reason = "POST gescheitert"; BaselineCategory = None; BaselineSplits = observedPayload.Splits
                         YnabDeletedTransactionId = Some "ynab-alt"; BaselineTransferAccountId = None })
-                    ev UserInBb (EntryMemoWriteBackFailed { Reason = "weg"; BaselineMemo = None })
-                    ev UserInBb (EntryAmountWriteBackFailed { Reason = "weg"; BaselineAmount = eur -42.80m })
-                    ev UserInBb (EntryFlagWriteBackFailed { Reason = "weg"; BaselineFlagColor = None; BaselineFlagName = None })
-                    ev UserInBb (EntryReviewMarkWriteBackFailed { Reason = "weg" })
-                    ev UserInBb (EntryDeletedInBb deletedPayload)
-                    ev UserInBb (EntryRestoredInBb { OldYnabTransactionId = Some "ynab-alt"; NewYnabTransactionId = Some "ynab-neu"; NewImportId = None })
+                    ev romanInBb (EntryMemoWriteBackFailed { Reason = "weg"; BaselineMemo = None })
+                    ev romanInBb (EntryAmountWriteBackFailed { Reason = "weg"; BaselineAmount = eur -42.80m })
+                    ev romanInBb (EntryFlagWriteBackFailed { Reason = "weg"; BaselineFlagColor = None; BaselineFlagName = None })
+                    ev romanInBb (EntryReviewMarkWriteBackFailed { Reason = "weg" })
+                    ev romanInBb (EntryDeletedInBb deletedPayload)
+                    ev romanInBb (EntryRestoredInBb { OldYnabTransactionId = Some "ynab-alt"; NewYnabTransactionId = Some "ynab-neu"; NewImportId = None })
                 ]
                 |> Option.get
             Expect.isNone entry.CategorizationWriteBackFailure "Kategorie/Split"
@@ -346,7 +346,7 @@ let deletionCommandTests =
             let before = balanceOf account
             delete entryId |> expectOk "Löschen"
             let last = eventsOf entryId |> List.last
-            Expect.equal last.Event.Actor UserInBb "Actor"
+            Expect.equal last.Event.Actor romanInBb "Actor"
             Expect.equal
                 last.Event.Body
                 (EntryDeletedInBb { deletedPayload with YnabTransactionId = None; ImportId = Some "BB:z6sya-1" })
@@ -420,19 +420,19 @@ let withoutTargetDomainTests =
                 ev YnabMirror (EntrySplitTransferCounterpartObservedInYnab {
                     YnabSubtransactionId = "sub-1"; CounterpartEntryId = splitCounterpart
                     CounterpartYnabTransactionId = "ynab-gegen-split"; SplitAmount = eur -10m })
-                ev UserInBb (EntryMemoWriteBackFailed { Reason = "weg"; BaselineMemo = None })
+                ev romanInBb (EntryMemoWriteBackFailed { Reason = "weg"; BaselineMemo = None })
             ]
             let restored =
                 replay (
                     beforeDeletion
-                    @ [ ev UserInBb (EntryDeletedInBb { deletedPayload with YnabTransactionId = None })
-                        ev UserInBb (EntryRestoredInBb { OldYnabTransactionId = None; NewYnabTransactionId = None; NewImportId = None }) ]
+                    @ [ ev romanInBb (EntryDeletedInBb { deletedPayload with YnabTransactionId = None })
+                        ev romanInBb (EntryRestoredInBb { OldYnabTransactionId = None; NewYnabTransactionId = None; NewImportId = None }) ]
                 )
                 |> Option.get
             Expect.equal restored (replay beforeDeletion |> Option.get) "derselbe Zustand wie vor dem Löschen"
 
         testCase "linksFrom von EntryRestoredInBb ohne neue Id stiftet nichts" <| fun () ->
-            let event body = { EntryId = newEntryId (); OccurredAt = at; Actor = UserInBb; Body = body }
+            let event body = { EntryId = newEntryId (); OccurredAt = at; Actor = romanInBb; Body = body }
             Expect.isEmpty
                 (linksFrom (event (EntryRestoredInBb { OldYnabTransactionId = None; NewYnabTransactionId = None; NewImportId = None })))
                 "ohne YNAB"
@@ -464,13 +464,13 @@ let private seedUnlinked (account: Account) : EntryId =
     let entryId = newEntryId ()
     let input : CashExpenseInput =
         { AccountId = account.Ledger; Date = DateTime(2026, 11, 9); Amount = eur -3m; Payee = Some "Kiosk"; Memo = None; Category = None }
-    addCashExpense UserInBb at entryId input |> Async.RunSynchronously |> ignore
+    addCashExpense romanInBb at entryId input |> Async.RunSynchronously |> ignore
     entryId
 
 /// Schreibt das Löschen in BB direkt ins Log (der Stand, den `deleteEntry` früher mit YNAB-Ziel hinterließ).
 let private markDeletedInBb (entryId: EntryId) =
     appendAndApply [
-        { EntryId = entryId; OccurredAt = at; Actor = UserInBb
+        { EntryId = entryId; OccurredAt = at; Actor = romanInBb
           Body = EntryDeletedInBb (deletedInBbPayloadOf (entryOf entryId) None) }
     ]
     |> Async.RunSynchronously
@@ -500,7 +500,7 @@ let withoutTargetCommandTests =
                 let before = types entryId
                 deleteWithoutTarget entryId |> expectOk "Löschen"
                 match (eventsOf entryId |> List.last).Event with
-                | { Actor = UserInBb; Body = EntryDeletedInBb p } -> Expect.isNone p.YnabTransactionId "ohne YNAB-Id"
+                | { Actor = UserInBb _; Body = EntryDeletedInBb p } -> Expect.isNone p.YnabTransactionId "ohne YNAB-Id"
                 | other -> failtest $"EntryDeletedInBb von Roman erwartet, war {eventTypeName other.Body}"
                 Expect.isTrue (entryOf entryId).Removal.IsSome "gilt als gelöscht"
                 Expect.equal (balanceOf account) 0m "zählt nicht mehr im Kontostand"
@@ -578,7 +578,7 @@ let withoutTargetCommandTests =
             let account = freshAccount ()
             let deletedWith (payload: EntryDeletedInBbPayload) =
                 let entryId = seed (observed account (freshYnabId ()) None)
-                appendAndApply [ { EntryId = entryId; OccurredAt = at; Actor = UserInBb; Body = EntryDeletedInBb payload } ]
+                appendAndApply [ { EntryId = entryId; OccurredAt = at; Actor = romanInBb; Body = EntryDeletedInBb payload } ]
                 |> Async.RunSynchronously
                 entryId
             let wholeTransfer =
@@ -626,7 +626,7 @@ let withoutTargetCommandTests =
             let captured () =
                 let entryId = newEntryId ()
                 appendAndApply [
-                    { EntryId = entryId; OccurredAt = at; Actor = UserInBb
+                    { EntryId = entryId; OccurredAt = at; Actor = romanInBb
                       Body =
                         CashExpenseAdded {
                             AccountId = ledger; Date = DateTime(2026, 11, 9); Amount = eur -3m; Payee = Some "Kiosk"; Memo = None
@@ -635,7 +635,7 @@ let withoutTargetCommandTests =
                 |> Async.RunSynchronously
                 entryId
             let toDiscard = captured ()
-            discardCapturedBooking at loadEntryOrigin toDiscard
+            discardCapturedBooking (romanAt at) loadEntryOrigin toDiscard
             |> Async.RunSynchronously
             |> expectOk "Verwerfen"
             Expect.equal (eventsOf toDiscard |> List.last).Event.Body (EntryDiscardedInBb { YnabTransactionId = None }) "verworfen"
@@ -672,14 +672,14 @@ let deletionWriteGuardTests =
         testCase "Löschen während die Schreib-Sperre gehalten ist schreibt EntryDeletedInBb erst nach der Freigabe" <| fun () ->
             let account = freshAccount ()
             let entryId = seed (observed account (freshYnabId ()) None)
-            waitsForWriteGuard entryId (deleteEntry at entryId) |> expectOk "Löschen"
+            waitsForWriteGuard entryId (deleteEntry (romanAt at) entryId) |> expectOk "Löschen"
             Expect.equal (eventsOf entryId |> List.last).EventType "EntryDeletedInBb" "Ereignis nach der Freigabe"
 
         testCase "Wiederherstellen während die Schreib-Sperre gehalten ist schreibt EntryRestoredInBb erst nach der Freigabe" <| fun () ->
             let account = freshAccount ()
             let entryId = seed (observed account (freshYnabId ()) None)
             delete entryId |> expectOk "Löschen"
-            waitsForWriteGuard entryId (restoreDeletedEntry at entryId) |> expectOk "Wiederherstellen"
+            waitsForWriteGuard entryId (restoreDeletedEntry (romanAt at) entryId) |> expectOk "Wiederherstellen"
             Expect.equal (eventsOf entryId |> List.last).EventType "EntryRestoredInBb" "Ereignis nach der Freigabe"
 
     ]
@@ -701,11 +701,11 @@ let deletionApiTests =
             let entryId = seed (observed account (freshYnabId ()) None)
             let (EntryId id) = entryId
             let linksBefore = linksForEntry entryId |> Async.RunSynchronously
-            Server.Api.deleteEntryWith at id |> Async.RunSynchronously |> expectOk "Löschen"
+            Server.Api.deleteEntryWith (romanAt at) id |> Async.RunSynchronously |> expectOk "Löschen"
             match (eventsOf entryId |> List.last).Event.Body with
             | EntryDeletedInBb p -> Expect.isNone p.YnabTransactionId "ohne YNAB-Id"
             | other -> failtest $"EntryDeletedInBb erwartet, war {eventTypeName other}"
-            Server.Api.restoreDeletedEntryWith at id |> Async.RunSynchronously |> expectOk "Wiederherstellen"
+            Server.Api.restoreDeletedEntryWith (romanAt at) id |> Async.RunSynchronously |> expectOk "Wiederherstellen"
             Expect.equal
                 (eventsOf entryId |> List.last).Event.Body
                 (EntryRestoredInBb { OldYnabTransactionId = None; NewYnabTransactionId = None; NewImportId = None })

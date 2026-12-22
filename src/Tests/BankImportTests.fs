@@ -1720,7 +1720,7 @@ let repeatedFetchTests =
                 Booking.seedImported probe.LedgerAccount discardedRef (fun id ->
                     [ Booking.ev id Ledger.Events.ComdirectImport (Ledger.Events.EntryHeldAsPossibleDuplicate heldPayload) ])
             Expect.equal
-                (Ledger.CommandHandlers.discardDuplicateEntry (DateTime(2026, 10, 30, 9, 0, 0, DateTimeKind.Utc)) discarded |> run)
+                (Ledger.CommandHandlers.discardDuplicateEntry (romanAt (DateTime(2026, 10, 30, 9, 0, 0, DateTimeKind.Utc))) discarded |> run)
                 (Ok ())
                 "verworfen"
             Expect.equal (List.last (Booking.typesOf discarded)) "EntryDiscardedAsDuplicateInBb" "das echte Ereignis"

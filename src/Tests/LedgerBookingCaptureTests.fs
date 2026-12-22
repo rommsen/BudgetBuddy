@@ -112,7 +112,7 @@ let private eventsOf (entryId: EntryId) : RecordedLedgerEvent list =
 let private entryOf (entryId: EntryId) : Entry = loadEntry entryId |> Async.RunSynchronously |> Option.get
 
 let private book (accounts: Accounts) (entryId: EntryId) (req: LedgerBookingRequest) =
-    addLedgerBooking now entryId (toolsOf accounts) req |> Async.RunSynchronously
+    addLedgerBooking (romanAt now) entryId (toolsOf accounts) req |> Async.RunSynchronously
 
 let private setup () =
     global.Persistence.initializeDatabase ()
@@ -264,7 +264,7 @@ let commandTests =
             Expect.equal result (Ok { EntryId = (let (EntryId g) = entryId in g); AccountName = "Bar" }) "angelegt"
             let events = eventsOf entryId
             Expect.equal (events |> List.map (fun r -> r.EventType)) [ "CashExpenseAdded" ] "Ereignisse"
-            Expect.isTrue (events |> List.forall (fun r -> r.Event.Actor = UserInBb)) "Actor UserInBb"
+            Expect.isTrue (events |> List.forall (fun r -> r.Event.Actor = romanInBb)) "Actor UserInBb"
             match events.Head.Event.Body with
             | CashExpenseAdded p ->
                 Expect.equal p.AccountId accounts.Bar "gewähltes Konto"
@@ -329,7 +329,7 @@ let commandTests =
             let entryId = newEntryId ()
             let tools = toolsWith accounts (Error Ledger.QueryHandlers.categoryUnknownText)
             Expect.equal
-                (addLedgerBooking now entryId tools (request accounts.Bar) |> Async.RunSynchronously)
+                (addLedgerBooking (romanAt now) entryId tools (request accounts.Bar) |> Async.RunSynchronously)
                 (Error Ledger.QueryHandlers.categoryUnknownText)
                 "Satz"
             Expect.isEmpty (eventsOf entryId) "kein Ereignis"
@@ -338,7 +338,7 @@ let commandTests =
             setup ()
             let entryId = newEntryId ()
             let result =
-                Server.Api.addLedgerBookingWith (emptyPorts entryId) today now { request (LedgerAccountId (Guid.NewGuid())) with Amount = 0m }
+                Server.Api.addLedgerBookingWith (emptyPorts entryId) today (romanAt now) { request (LedgerAccountId (Guid.NewGuid())) with Amount = 0m }
                 |> Async.RunSynchronously
             Expect.equal result (Error Server.Validation.AmountNotPositiveText) "Satz aus Validation.fs"
             Expect.isEmpty (eventsOf entryId) "kein Ereignis"
@@ -353,7 +353,7 @@ let commandTests =
                 Server.Api.addLedgerBookingWith
                     (emptyPorts entryId)
                     today
-                    now
+                    (romanAt now)
                     { request (LedgerAccountId (Guid.NewGuid())) with Amount = 1_000_000.01m; Date = today.AddDays 1.0 }
                 |> Async.RunSynchronously
             Expect.equal result (Error "Der Betrag ist zu groß. Das Datum liegt in der Zukunft.") "beide Sätze"
@@ -364,7 +364,7 @@ let commandTests =
             let accounts = freshAccounts ()
             let entryId = newEntryId ()
             let refused =
-                Server.Api.addLedgerBookingWith (portsWith accounts entryId) today now (request accounts.Import) |> Async.RunSynchronously
+                Server.Api.addLedgerBookingWith (portsWith accounts entryId) today (romanAt now) (request accounts.Import) |> Async.RunSynchronously
             Expect.equal refused (Error Server.Validation.bookingImportAccountText) "Import-Konto aus den Settings"
             Expect.isEmpty (eventsOf entryId) "kein Ereignis"
 
@@ -380,7 +380,7 @@ let commandTests =
                     { request accounts.Bar with
                         EntryId = Some id
                         Target = if asTransfer then Some (BookAsTransfer accounts.Tagesgeld) else None }
-                let submit req = Server.Api.addLedgerBookingWith ports today now req |> Async.RunSynchronously
+                let submit req = Server.Api.addLedgerBookingWith ports today (romanAt now) req |> Async.RunSynchronously
                 Expect.equal (submit first) (Ok { EntryId = id; AccountName = "Bar" }) "erster Aufruf unter der Id"
                 let events = eventsOf (EntryId id)
                 Expect.equal (submit first) (Error "Diese Buchung steht schon im Kassenbuch.") "zweiter Aufruf"
@@ -394,12 +394,12 @@ let commandTests =
         testCase "API-Adapter: nach dem Verwerfen oder Löschen bucht derselbe Aufruf nicht noch einmal" <| fun () ->
             setup ()
             for name, remove in
-                [ "verworfen", Server.Api.discardCapturedBookingWith now
-                  "gelöscht", Server.Api.deleteEntryWith now ] do
+                [ "verworfen", Server.Api.discardCapturedBookingWith (romanAt now)
+                  "gelöscht", Server.Api.deleteEntryWith (romanAt now) ] do
                 let accounts = freshAccounts ()
                 let id = Guid.NewGuid()
                 let req = { request accounts.Bar with EntryId = Some id; Target = None }
-                let submit () = Server.Api.addLedgerBookingWith (emptyPorts (newEntryId ())) today now req |> Async.RunSynchronously
+                let submit () = Server.Api.addLedgerBookingWith (emptyPorts (newEntryId ())) today (romanAt now) req |> Async.RunSynchronously
                 Expect.isOk (submit ()) $"{name}: gebucht"
                 Expect.equal (remove id |> Async.RunSynchronously) (Ok ()) name
                 let events = eventsOf (EntryId id)
@@ -411,7 +411,7 @@ let commandTests =
             let accounts = freshAccounts ()
             let req = { request accounts.Bar with EntryId = Some (Guid.NewGuid()); Target = None }
             let results =
-                [ for _ in 1..5 -> Server.Api.addLedgerBookingWith (emptyPorts (newEntryId ())) today now req ]
+                [ for _ in 1..5 -> Server.Api.addLedgerBookingWith (emptyPorts (newEntryId ())) today (romanAt now) req ]
                 |> Async.Parallel
                 |> Async.RunSynchronously
             Expect.equal (results |> Array.filter Result.isOk |> Array.length) 1 "ein Erfolg"
@@ -423,7 +423,7 @@ let commandTests =
             let ports = { emptyPorts (newEntryId ()) with NewEntryId = newEntryId }
             for id in [ Some (Guid.NewGuid()); Some (Guid.NewGuid()); None; None ] do
                 let req = { request accounts.Bar with EntryId = id; Target = None }
-                Expect.isOk (Server.Api.addLedgerBookingWith ports today now req |> Async.RunSynchronously) $"{id}"
+                Expect.isOk (Server.Api.addLedgerBookingWith ports today (romanAt now) req |> Async.RunSynchronously) $"{id}"
             Expect.equal (loadEntriesForAccount accounts.Bar |> Async.RunSynchronously |> List.length) 4 "vier Buchungen"
 
         // ledger-a7k4t (ADR 0111 Punkt 11): Konto und Ziel kommen aus `ledger_accounts`.
@@ -433,7 +433,7 @@ let commandTests =
             let entryId = newEntryId ()
             let book target =
                 Server.Api.addLedgerBookingWith
-                    (portsWith accounts entryId) today now { request accounts.Bar with Target = Some (BookAsTransfer target) }
+                    (portsWith accounts entryId) today (romanAt now) { request accounts.Bar with Target = Some (BookAsTransfer target) }
                 |> Async.RunSynchronously
             Expect.equal (book accounts.Closed) (Error Server.Validation.transferTargetNotBudgetText) "geschlossen"
             Expect.equal (book (LedgerAccountId (Guid.NewGuid()))) (Error Server.Validation.transferTargetNotBudgetText) "unbekannt"
@@ -477,7 +477,7 @@ let private captured (accounts: Accounts) : EntryId =
 let private capturedLinked (accounts: Accounts) : EntryId =
     let entryId = captured accounts
     appendAndApply [
-        { EntryId = entryId; OccurredAt = now; Actor = UserInBb
+        { EntryId = entryId; OccurredAt = now; Actor = romanInBb
           Body = EntryLinkedToYnab { YnabTransactionId = $"ynab-t8k2h-{Guid.NewGuid()}" } }
     ]
     |> Async.RunSynchronously
@@ -498,7 +498,7 @@ let private reconcile (entryId: EntryId) =
     |> Async.RunSynchronously
 
 let private discard (entryId: EntryId) =
-    discardCapturedBooking now loadEntryOrigin entryId |> Async.RunSynchronously
+    discardCapturedBooking (romanAt now) loadEntryOrigin entryId |> Async.RunSynchronously
 
 [<Tests>]
 let discardTests =
@@ -645,10 +645,10 @@ let withoutTargetBookingTests =
             let accounts = freshAccounts ()
             let entryId = newEntryId ()
             book accounts entryId (request accounts.Bar) |> ignore
-            Expect.isOk (setEntryAmount now entryId -7.50m |> Async.RunSynchronously) "Betrag"
-            Expect.isOk (setEntryPayee now entryId (Some "Bäcker Nord") |> Async.RunSynchronously) "Payee"
-            Expect.isOk (deleteEntry now entryId |> Async.RunSynchronously) "Löschen"
-            Expect.isOk (restoreDeletedEntry now entryId |> Async.RunSynchronously) "Wiederherstellen"
+            Expect.isOk (setEntryAmount (romanAt now) entryId -7.50m |> Async.RunSynchronously) "Betrag"
+            Expect.isOk (setEntryPayee (romanAt now) entryId (Some "Bäcker Nord") |> Async.RunSynchronously) "Payee"
+            Expect.isOk (deleteEntry (romanAt now) entryId |> Async.RunSynchronously) "Löschen"
+            Expect.isOk (restoreDeletedEntry (romanAt now) entryId |> Async.RunSynchronously) "Wiederherstellen"
             let (EntryId guid) = entryId
             let view = Ledger.QueryHandlers.getLedgerEntry guid |> Async.RunSynchronously |> Option.get
             Expect.equal view.Amount.Amount -7.50m "Betrag in BB"
@@ -664,7 +664,7 @@ let withoutTargetBookingTests =
                 Server.Api.addLedgerBookingWith
                     (portsWithoutTarget accounts entryId)
                     today
-                    now
+                    (romanAt now)
                     { request accounts.Bar with Target = Some (BookOnCategory listed.CategoryId) }
                 |> Async.RunSynchronously
             Expect.equal result (created entryId "Bar") "angelegt"
@@ -680,7 +680,7 @@ let withoutTargetBookingTests =
                 Server.Api.addLedgerBookingWith
                     (portsWithoutTarget accounts entryId)
                     today
-                    now
+                    (romanAt now)
                     { request accounts.Bar with Target = Some (BookOnCategory (YnabCategoryId (Guid.NewGuid()))) }
                 |> Async.RunSynchronously
             Expect.equal result (Error "Die Kategorie gibt es nicht mehr.") "der Satz ohne YNAB-Bezug"
@@ -694,7 +694,7 @@ let withoutTargetBookingTests =
             let entryId = newEntryId ()
             let transfer = { request accounts.Bar with Target = Some (BookAsTransfer accounts.Tagesgeld) }
             Expect.equal
-                (Server.Api.addLedgerBookingWith (portsWithoutTarget accounts entryId) today now transfer |> Async.RunSynchronously)
+                (Server.Api.addLedgerBookingWith (portsWithoutTarget accounts entryId) today (romanAt now) transfer |> Async.RunSynchronously)
                 (created entryId "Bar")
                 "angelegt, ohne Push-Fehler"
             let counterpart = (entryOf entryId).TransferEntryId |> Option.get
@@ -723,7 +723,7 @@ let withoutTargetDiscardTests =
                 Expect.equal (discardWithoutTarget entryId) (Ok ()) "verworfen"
                 let last = eventsOf entryId |> List.last
                 Expect.equal last.Event.Body (EntryDiscardedInBb { YnabTransactionId = None }) "ohne YNAB-Id"
-                Expect.equal last.Event.Actor UserInBb "Actor"
+                Expect.equal last.Event.Actor romanInBb "Actor"
                 Expect.isTrue (entryOf entryId).Removal.IsSome "gilt als gelöscht"
 
         testCase "API-Adapter: Rückgängig gelingt nur in BB" <| fun () ->
@@ -732,7 +732,7 @@ let withoutTargetDiscardTests =
             let entryId = capturedLinked accounts
             let (EntryId id) = entryId
             Expect.equal
-                (Server.Api.discardCapturedBookingWith now id |> Async.RunSynchronously)
+                (Server.Api.discardCapturedBookingWith (romanAt now) id |> Async.RunSynchronously)
                 (Ok ())
                 "verworfen"
             Expect.equal (eventsOf entryId |> List.last).Event.Body (EntryDiscardedInBb { YnabTransactionId = None }) "ohne YNAB-Id"
@@ -788,7 +788,7 @@ let discardWriteGuardTests =
                 LedgerWriteGuardProbe.commandWaitsForWriteGuard
                     (fun () ->
                         Expect.equal (eventsOf entryId |> List.map (fun r -> r.EventType)) before "noch kein Ereignis während der Sperre")
-                    (discardCapturedBooking now loadEntryOrigin entryId)
+                    (discardCapturedBooking (romanAt now) loadEntryOrigin entryId)
             Expect.equal result (Ok ()) "verworfen"
             Expect.equal
                 (eventsOf entryId |> List.map (fun r -> r.EventType))
@@ -1057,7 +1057,7 @@ let recentPerAccountTests =
                 seedMirrored accounts.Bar (today.AddDays (float -day)) $"Bar {day}" -(decimal day) [] |> ignore
             // Tagesgeld: alle am selben Tag, die zuletzt verbuchte zuerst.
             for i in 1..7 do
-                seedCash UserInBb accounts.Tagesgeld today $"Tag {i}" -(decimal i) |> ignore
+                seedCash romanInBb accounts.Tagesgeld today $"Tag {i}" -(decimal i) |> ignore
             let defaults = recentDefaults None
             Expect.equal (payeesOf accounts.Bar defaults) [ "Bar 1"; "Bar 2"; "Bar 3"; "Bar 4"; "Bar 5" ] "Datum absteigend"
             Expect.equal (payeesOf accounts.Tagesgeld defaults) [ "Tag 7"; "Tag 6"; "Tag 5"; "Tag 4"; "Tag 3" ] "zuletzt verbucht zuerst"
@@ -1145,7 +1145,7 @@ let payeeCategoryTests =
             let add (date: DateTime) (category: CategoryRef) =
                 let input : CashExpenseInput =
                     { AccountId = accounts.Bar; Date = date; Amount = eur -1m; Payee = Some payee; Memo = None; Category = Some category }
-                addCashExpense UserInBb now (newEntryId ()) input |> Async.RunSynchronously |> ignore
+                addCashExpense romanInBb now (newEntryId ()) input |> Async.RunSynchronously |> ignore
             add (today.AddDays -1.0) food
             add (today.AddDays -10.0) other
             Expect.equal (loadLastPayeeCategory (payee.ToUpperInvariant()) |> Async.RunSynchronously) (Some foodId) "jüngste"

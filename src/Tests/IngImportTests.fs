@@ -1405,7 +1405,7 @@ let changedAtIngPureTests =
 let private discardNow = DateTime(2026, 12, 5, 9, 0, 0, DateTimeKind.Utc)
 
 let private appendEvent (entryId: Ledger.Events.EntryId) (body: Ledger.Events.LedgerEventBody) =
-    Ledger.Persistence.appendAndApply [ { EntryId = entryId; OccurredAt = discardNow; Actor = Ledger.Events.UserInBb; Body = body } ] |> run
+    Ledger.Persistence.appendAndApply [ { EntryId = entryId; OccurredAt = discardNow; Actor = romanInBb; Body = body } ] |> run
 
 let private heldPayloadOf (entryId: Ledger.Events.EntryId) =
     eventsOf entryId
@@ -1532,7 +1532,7 @@ let changedAtIngFetchTests =
             (probe.TargetOf giroIban).Candidates <- Some [ transferCandidate day -100m ]
             probe.Run Manual |> expectRan |> ignore
             let entryA = Expect.wantSome (entryOf (keysOf giroIban [ a ]).Head) "A wartet"
-            Expect.isOk (Ledger.CommandHandlers.discardDuplicateEntry discardNow entryA |> run) "verworfen"
+            Expect.isOk (Ledger.CommandHandlers.discardDuplicateEntry (romanAt discardNow) entryA |> run) "verworfen"
             (probe.TargetOf giroIban).Candidates <- None
             statement <- [ b ]
             let counts = expectBooked (probe.Run Manual |> expectRan).[giroIban]
@@ -1654,7 +1654,7 @@ let ingBookedReadTests =
             // verworfen
             let discarded = importIng account day -12m "Verworfen" (noonOf day)
             holdAsDuplicate (fst discarded) (noonOf day) day -12m
-            appendAt (fst discarded) Ledger.Events.UserInBb (noonOf day) (
+            appendAt (fst discarded) romanInBb (noonOf day) (
                 Ledger.Events.EntryDiscardedAsDuplicateInBb { MatchedYnabTransactionId = None; MatchedEntryId = None })
             expect "verworfen" discarded day -12m "Verworfen" None false
 
@@ -1679,7 +1679,7 @@ let ingBookedReadTests =
             let changed = importIng account day -15m "Geändert" (noonOf day)
             let ynabChanged = freshYnabId "geaendert"
             linkYnab (fst changed) (noonOf day) ynabChanged
-            appendAt (fst changed) Ledger.Events.UserInBb (noonOf day) (
+            appendAt (fst changed) romanInBb (noonOf day) (
                 Ledger.Events.EntryAmountChangedInBb { OldAmount = eur -15m; NewAmount = eur -16m })
             appendAt (fst changed) Ledger.Events.YnabMirror (noonOf day) (
                 Ledger.Events.EntryDetailsChangeObservedInYnab
@@ -1694,7 +1694,7 @@ let ingBookedReadTests =
             let stem = Guid.NewGuid().ToString("N")
             let ynabOld, ynabNew = $"ynab-{stem}-1-alt", $"ynab-{stem}-2-neu"
             linkYnab (fst replaced) (noonOf day) ynabOld
-            appendAt (fst replaced) Ledger.Events.UserInBb (noonOf day) (
+            appendAt (fst replaced) romanInBb (noonOf day) (
                 Ledger.Events.EntryReplacedInYnab { OldYnabTransactionId = ynabOld; NewYnabTransactionId = ynabNew; NewImportId = None })
             expect "abgelöst mit neuer" replaced day -18m "Abgelöst" (Some ynabNew) false
 

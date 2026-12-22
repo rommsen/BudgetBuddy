@@ -238,7 +238,7 @@ let private takeOverOn (conn: Microsoft.Data.Sqlite.SqliteConnection) (at: DateT
     Budgeting.Persistence.appendOn
         conn
         (TargetStream k)
-        [ at, BudgetEvent.TargetTakenOverFromYnab { CategoryName = "Urlaub"; Rule = target; YnabGoalType = goalTypeText target.Kind } ]
+        [ romanAt at, BudgetEvent.TargetTakenOverFromYnab { CategoryName = "Urlaub"; Rule = target; YnabGoalType = goalTypeText target.Kind } ]
     |> ignore
 
 let private takeOver (k: Guid) (target: Target) =
@@ -246,7 +246,7 @@ let private takeOver (k: Guid) (target: Target) =
     takeOverOn conn (DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc)) k target
 
 let private change (month: string) (r: TargetChangeRequest) =
-    CommandHandlers.changeTargetIn global.Persistence.getConnection now current month r |> run
+    CommandHandlers.changeTargetIn global.Persistence.getConnection (romanAt now) current month r |> run
 
 let private changeOk month r : Target option =
     match change month r with
@@ -372,8 +372,8 @@ let private flowTests =
                 })
                 |> Async.StartAsTask
             holder.Wait()
-            let sixty = CommandHandlers.changeTargetIn global.Persistence.getConnection now current current (request k (Some fifty) (Some (draft 60m None))) |> Async.StartAsTask
-            let seventy = CommandHandlers.changeTargetIn global.Persistence.getConnection now current current (request k (Some fifty) (Some (draft 70m None))) |> Async.StartAsTask
+            let sixty = CommandHandlers.changeTargetIn global.Persistence.getConnection (romanAt now) current current (request k (Some fifty) (Some (draft 60m None))) |> Async.StartAsTask
+            let seventy = CommandHandlers.changeTargetIn global.Persistence.getConnection (romanAt now) current current (request k (Some fifty) (Some (draft 70m None))) |> Async.StartAsTask
             Expect.isFalse (sixty.Wait 200 || seventy.Wait 0) "beide warten an der Sperre"
             release.Release() |> ignore
             held.Wait()
@@ -396,9 +396,9 @@ let private flowTests =
                 })
                 |> Async.StartAsTask
             holder.Wait()
-            let blocked = CommandHandlers.changeTargetIn global.Persistence.getConnection now current current (request a (Some fifty) (Some (draft 60m None))) |> Async.StartAsTask
+            let blocked = CommandHandlers.changeTargetIn global.Persistence.getConnection (romanAt now) current current (request a (Some fifty) (Some (draft 60m None))) |> Async.StartAsTask
             // Mit Zeitgrenze: eine globale Sperre macht den Test rot, statt ihn hängen zu lassen.
-            let free = CommandHandlers.changeTargetIn global.Persistence.getConnection now current current (request b (Some fifty) (Some (draft 60m None))) |> Async.StartAsTask
+            let free = CommandHandlers.changeTargetIn global.Persistence.getConnection (romanAt now) current current (request b (Some fifty) (Some (draft 60m None))) |> Async.StartAsTask
             let finished = free.Wait(TimeSpan.FromSeconds 10.0)
             if not finished then release.Release() |> ignore
             Expect.isTrue finished "b endet, obwohl a gesperrt ist"
@@ -426,7 +426,7 @@ let private flowTests =
             let k = Guid.NewGuid()
             Dapper.SqlMapper.Execute(anchor, "CREATE TRIGGER no_events BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT, 'Platte voll'); END") |> ignore
             let result =
-                CommandHandlers.changeTargetIn connect now current current
+                CommandHandlers.changeTargetIn connect (romanAt now) current current
                     { request k None (Some (created Monthly 50m None)) with CommandId = Some (Guid.NewGuid()) }
                 |> run
             Expect.equal result (Error (YnabError.LocalWriteFailed CommandHandlers.TargetChangeNotRecordedText)) "sauberer Fehler"
@@ -438,7 +438,7 @@ let private flowTests =
             use _ = anchor
             let k = Guid.NewGuid()
             BudgetEventsFixture.appendUnreadable anchor (TargetStream k) "TargetSet"
-            let result = CommandHandlers.changeTargetIn connect now current current (request k None (Some (created Monthly 50m None))) |> run
+            let result = CommandHandlers.changeTargetIn connect (romanAt now) current current (request k None (Some (created Monthly 50m None))) |> run
             Expect.equal result (Error (YnabError.LocalReadFailed Budgeting.Persistence.TargetRulesUnreadableText)) "gemeldet"
             Expect.equal (Dapper.SqlMapper.ExecuteScalar<int64>(anchor, "SELECT COUNT(*) FROM events")) 1L "nichts angehängt"
     ]
@@ -474,7 +474,7 @@ let private readTests =
             takeOverOn anchor now k fifty
             let sixty = { fifty with Goal = eur 60m }
             Expect.equal
-                (CommandHandlers.changeTargetIn connect now current current (request k (Some fifty) (Some (draft 60m None))) |> run)
+                (CommandHandlers.changeTargetIn connect (romanAt now) current current (request k (Some fifty) (Some (draft 60m None))) |> run)
                 (Ok (Ok (TargetWritten (Some sixty))))
                 "ab November 60"
             let targetIn monthKey =

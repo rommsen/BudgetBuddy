@@ -40,7 +40,7 @@ let private accountWith (axis: BudgetAxis) : LedgerAccountId =
 let private seed (account: LedgerAccountId) (category: CategoryRef option) : EntryId =
     let id = newEntryId ()
     appendAndApply [
-        { EntryId = id; OccurredAt = at; Actor = UserInBb
+        { EntryId = id; OccurredAt = at; Actor = romanInBb
           Body =
             CashExpenseAdded {
                 AccountId = account; Date = at.Date; Amount = eur -50m; Payee = Some "Markt"; Memo = None; Category = category
@@ -57,7 +57,7 @@ let private onCategory (category: CategoryRef) = ToCategory (category.CategoryId
 /// Teilt die Buchung (50 €) auf zwei Kategorien auf, wie vor der Regel möglich: direkt als Ereignis.
 let private oldSplit (entry: EntryId) : unit =
     appendAndApply [
-        { EntryId = entry; OccurredAt = at; Actor = UserInBb
+        { EntryId = entry; OccurredAt = at; Actor = romanInBb
           Body =
             EntryRecategorized {
                 OldCategory = None; NewCategory = None; OldSplits = []
@@ -83,14 +83,14 @@ let commandTests =
         testCase "setEntryCategory: eine Kategorie wird ohne Ereignis abgelehnt, None räumt eine alte ab" <| fun () ->
             let entry = seed (accountWith OutsideBudget) (Some food)
             let before = eventCount entry
-            Expect.equal (setEntryCategory at entry (Some home.CategoryId) |> run |> Result.map ignore) (Error sentence) "Satz"
+            Expect.equal (setEntryCategory (romanAt at) entry (Some home.CategoryId) |> run |> Result.map ignore) (Error sentence) "Satz"
             Expect.equal (eventCount entry) before "kein Ereignis"
-            Expect.isOk (setEntryCategory at entry None |> run) "abräumen geht"
+            Expect.isOk (setEntryCategory (romanAt at) entry None |> run) "abräumen geht"
             Expect.isNone (entryOf entry).Category "ohne Kategorie"
 
         testCase "setEntryCategory im Budget bleibt, wie es war" <| fun () ->
             let entry = seed (accountWith InBudget) None
-            Expect.isOk (setEntryCategory at entry (Some food.CategoryId) |> run) "gesetzt"
+            Expect.isOk (setEntryCategory (romanAt at) entry (Some food.CategoryId) |> run) "gesetzt"
             Expect.equal (entryOf entry).Category (Some food) "Kategorie"
 
         testCase "setEntrySplits: eine Zeile mit Kategorie wird ohne Ereignis abgelehnt, auch allein und neben einer ohne" <| fun () ->
@@ -100,14 +100,14 @@ let commandTests =
                 [ "zwei Kategorien", [ line (onCategory food) -20m; line (onCategory home) -30m ]
                   "eine Kategorie, eine ohne", [ line Uncategorized -20m; line (onCategory home) -30m ]
                   "eine Zeile", [ line (onCategory food) -50m ] ] do
-                Expect.equal (setEntrySplits at entry lines |> run |> Result.map ignore) (Error sentence) label
+                Expect.equal (setEntrySplits (romanAt at) entry lines |> run |> Result.map ignore) (Error sentence) label
             Expect.equal (eventCount entry) before "kein Ereignis"
 
         testCase "setEntrySplits: eine einzige Zeile ohne Kategorie über den ganzen Betrag hebt eine alte Aufteilung auf" <| fun () ->
             let entry = seed (accountWith OutsideBudget) None
             oldSplit entry
             Expect.equal (entryOf entry).Splits.Length 2 "alte Aufteilung"
-            Expect.isOk (setEntrySplits at entry [ line Uncategorized -50m ] |> run) "angenommen"
+            Expect.isOk (setEntrySplits (romanAt at) entry [ line Uncategorized -50m ] |> run) "angenommen"
             Expect.isEmpty (entryOf entry).Splits "aufgehoben"
             Expect.isNone (entryOf entry).Category "ohne Kategorie"
 
@@ -116,7 +116,7 @@ let commandTests =
             oldSplit entry
             let before = eventCount entry
             Expect.equal
-                (setEntrySplitsWithAmount at entry [ line (onCategory food) -20m; line (onCategory home) -40m ] -60m |> run |> Result.map ignore)
+                (setEntrySplitsWithAmount (romanAt at) entry [ line (onCategory food) -20m; line (onCategory home) -40m ] -60m |> run |> Result.map ignore)
                 (Error sentence)
                 "Satz"
             Expect.equal (eventCount entry) before "kein Ereignis"
@@ -128,7 +128,7 @@ let commandTests =
             let inside = seed (accountWith InBudget) None
             let before = eventCount outside, eventCount old
             let outcome =
-                match setEntryCategoryBatch at (BatchPicked [ guidOf outside; guidOf old; guidOf inside ]) (Some home.CategoryId) |> run with
+                match setEntryCategoryBatch (romanAt at) (BatchPicked [ guidOf outside; guidOf old; guidOf inside ]) (Some home.CategoryId) |> run with
                 | Ok outcome -> outcome
                 | Error e -> failtest e
             Expect.equal outcome.Skipped [ SkipOutsideBudget; SkipOutsideBudget ] "übersprungen"
@@ -140,7 +140,7 @@ let commandTests =
             let inside = seed (accountWith InBudget) (Some food)
             let before = eventCount old
             let outcome =
-                match setEntryCategoryBatch at (BatchPicked [ guidOf old; guidOf inside ]) None |> run with
+                match setEntryCategoryBatch (romanAt at) (BatchPicked [ guidOf old; guidOf inside ]) None |> run with
                 | Ok outcome -> outcome
                 | Error e -> failtest e
             Expect.equal outcome.Skipped [ SkipOutsideBudget ] "übersprungen"
