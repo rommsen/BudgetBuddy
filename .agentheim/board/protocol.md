@@ -5,6 +5,51 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 21:57 -- Modeling / Refined: ledger-g47hp - Nachricht über ntfy bei neuen Fragen
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** backlog
+**Summary:** Kanal ist ntfy statt Web-Push, gebündelt 5 Minuten nach der letzten Frage, nur Name und Zahl. Wartet auf Skizzenfreigabe und die Ausnahme zum Topic in CLAUDE.md.
+
+---
+
+## 2026-12-22 21:57 -- Modeling / Captured: ledger-g6jy5 - "„Fragen an dich“ in der Übersicht, eine nach der anderen"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Fragen an mich zuerst in Zu tun, Karte für Karte beantworten. Wartet auf Skizzenfreigabe.
+
+---
+
+## 2026-12-22 21:57 -- Modeling / Captured: ledger-p2hd0 - "„<Nutzer> fragen“ löst „Lena fragen“ ab"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Rückfrage an einen Nutzer als eigenes Ereignis statt YNAB-Flag, Migration der offenen Lena-Flags. Wartet auf Skizzenfreigabe.
+
+---
+
+## 2026-12-22 21:57 -- Modeling / Captured: infrastructure-hndrc - "„Wer bist du?“ je Gerät, Nutzer in den Einstellungen, Name in der Historie"
+
+**Type:** Modeling / Capture
+**BC:** infrastructure
+**Filed to:** backlog
+**Summary:** Nutzerwahl je Gerät, Karte Nutzer in den Einstellungen, Namen in den Historien. Wartet auf Skizzenfreigabe.
+
+---
+
+## 2026-12-22 21:57 -- Modeling / Captured: infrastructure-dt2ta - "Nutzer anlegen und den Urheber durch alle Befehle führen"
+
+**Type:** Modeling / Capture
+**BC:** infrastructure
+**Filed to:** todo
+**Summary:** Tabelle users, Roman und Lena mit festen Ids, Urheber als Parameter durch alle Schreibbefehle von Kassenbuch und Budget.
+
+---
+
 ## 2026-12-22 20:25 -- Work session ended
 
 **Type:** Work / Session end

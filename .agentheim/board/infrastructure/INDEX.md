@@ -10,14 +10,15 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 6
-- **Todo:** 0
+- **Backlog:** 7
+- **Todo:** 1
 - **Doing:** 0
 - **Done:** 71
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **infrastructure-dt2ta** — "Nutzer anlegen und den Urheber durch alle Befehle führen" (feature) — `todo/infrastructure-dt2ta-nutzer-und-urheber.md`
 <!-- todo-list:end -->
 
 ### Doing
@@ -49,6 +50,7 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
+- **infrastructure-hndrc** — "„Wer bist du?“ je Gerät, Nutzer in den Einstellungen, Name in der Historie" (feature) — `backlog/infrastructure-hndrc-wer-bist-du-und-nutzer-in-den-einstellungen.md`
 - **infrastructure-h9xj7** — "readme-delta-check findet Bezeichner, die der Code-Diff löscht, in allen READMEs: Prüfung 9 mit --removed-from <ref>" (feature) — `backlog/infrastructure-h9xj7-readme-gate-geloeschte-bezeichner.md`
 - **infrastructure-p8pt8** — "check:readme-delta Prüfung 9: Begriffe, die der Diff aus src entfernt, in der README melden" (chore) — `backlog/infrastructure-p8pt8-readme-delta-pruefung-entfernte-begriffe.md`
 - **infrastructure-p4wa4** — README-Delta-Gate, Liste „ganz nachlesen“ über die ganze README (chore) — `backlog/infrastructure-p4wa4-readme-nachlesen-ganze-readme.md`

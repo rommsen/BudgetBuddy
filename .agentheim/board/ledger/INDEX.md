@@ -10,7 +10,7 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 3
+- **Backlog:** 5
 - **Todo:** 0
 - **Doing:** 0
 - **Done:** 224
@@ -89,9 +89,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
+- **ledger-g6jy5** — "„Fragen an dich“ in der Übersicht, eine nach der anderen" (feature) — `backlog/ledger-g6jy5-fragen-an-dich-in-der-uebersicht.md`
+- **ledger-p2hd0** — "„<Nutzer> fragen“ löst „Lena fragen“ ab" (feature) — `backlog/ledger-p2hd0-nutzer-fragen-loest-lena-fragen-ab.md`
 - **ledger-qg85z** — "Depotbewertung: Kopf kündigt einen falschen Betrag an, zwei gelöschte Bewertungen zählen doppelt" (bug) — `backlog/ledger-qg85z-bewertung-kopf-und-doppeltes-wiederherstellen.md`
 - **ledger-k4n2s** — "Kann-Sammlung ledger" (chore) — `backlog/ledger-k4n2s-kann-sammlung-ledger.md`
-- **ledger-g47hp** — "Benachrichtigung für Lena bei neuer Rückfrage" (feature) — `backlog/ledger-g47hp-benachrichtigung-fuer-lena.md`
+- **ledger-g47hp** — "Nachricht über ntfy bei neuen Fragen" (feature) — `backlog/ledger-g47hp-benachrichtigung-fuer-lena.md`
 <!-- backlog-list:end -->
 
 
