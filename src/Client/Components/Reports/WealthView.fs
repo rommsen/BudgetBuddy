@@ -70,11 +70,26 @@ let private standClass (amount: decimal) : string = if amount < 0m then Colors.e
 let private changeText (money: Money) : string =
     Money.formatAmountText (money.Amount <> 0m) true money.Amount money.Currency
 
+/// ‹ und › von Stichtag zu Stichtag, nur am Handy. Sie stehen rechts über der Karte, ohne Platz in der Spalte zu nehmen:
+/// die Summe darunter bleibt an ihrer Stelle.
+let private pointSteps (view: WealthView) (index: int) (dispatch: Msg -> unit) : ReactElement =
+    let button testId label step =
+        let target = steppedPoint step view index
+        Report.stepButton testId label step target.IsNone (fun () -> target |> Option.iter (SelectPoint >> dispatch))
+    Html.div [
+        prop.className "absolute right-0 top-0 flex gap-2 md:hidden"
+        prop.children [
+            button "wealth-earlier" "Früherer Stichtag" Report.Earlier
+            button "wealth-later" "Späterer Stichtag" Report.Later
+        ]
+    ]
+
 let private total (first: MonthIndex) (last: MonthIndex) (view: WealthView) (index: int) (point: WealthPoint) (dispatch: Msg -> unit) : ReactElement =
     Html.div [
         prop.custom ("data-testid", "wealth-total")
-        prop.className "min-w-0"
+        prop.className (if showsPointSteps view then "relative min-w-0" else "min-w-0")
         prop.children [
+            if showsPointSteps view then pointSteps view index dispatch
             Html.div [
                 prop.className $"flex h-5 items-center gap-2 {FontSizes.xs} {Colors.textSecondary}"
                 prop.children [

@@ -576,7 +576,7 @@ type StackedBar = {
 /// So viele Balken stehen am Handy mit allen Namen, darüber nur jeder zweite.
 let private MaxNamedBars = 9
 /// Über so vielen Balken ist eine Spalte am Handy halb so breit wie ein Name: Texte brauchen dann drei Balken Abstand.
-let private MaxWideBars = 12
+let MaxWideBars = 12
 let private PhoneTextDistance = 3
 
 /// Was am Handy unter einem Balken steht: der Name und die zweite Zeile (Jahr oder „läuft“).

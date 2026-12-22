@@ -255,6 +255,18 @@ let selectedIndex (model: Model) (view: WealthView) : int =
 let showsTodayButton (view: WealthView) (index: int) : bool =
     index < view.Points.Length - 1 && (List.tryLast view.Points |> Option.exists (fun p -> p.IsToday))
 
+/// Stehen am Handy ‹ und › neben dem Namen des Stichtags? Bei mehr als zwölf Balken: dort ist ein Balken schmaler als
+/// ein Finger (Entscheidung Roman 2026-12-22).
+let showsPointSteps (view: WealthView) : bool = view.Points.Length > Stats.MaxWideBars
+
+/// Der Stichtag vor oder nach dem gewählten, `None` am Anfang und am Ende: dann ist der Knopf gesperrt.
+let steppedPoint (step: Report.Step) (view: WealthView) (index: int) : int option =
+    let next =
+        match step with
+        | Report.Earlier -> index - 1
+        | Report.Later -> index + 1
+    if next >= 0 && next < view.Points.Length then Some next else None
+
 // ============================================
 // Skala und Höhen
 // ============================================
@@ -295,7 +307,7 @@ let axisOf (scale: Scale) : Stats.StackedAxis =
 /// jeder Januar. Je Jahresende steht das Jahr schon als Name da.
 let private yearUnder (view: WealthView) (index: int) (point: WealthPoint) : string option =
     let month = monthOf point
-    if not view.Yearly && view.Points.Length > 12 && (index = 0 || month % 12 = 0) then Some (string (month / 12)) else None
+    if not view.Yearly && view.Points.Length > Stats.MaxWideBars && (index = 0 || month % 12 = 0) then Some (string (month / 12)) else None
 
 /// Die Balken in der Folge der Stichtage.
 let barsOf (view: WealthView) (index: int) : Stats.StackedBar list =
