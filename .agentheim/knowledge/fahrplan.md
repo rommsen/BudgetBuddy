@@ -40,6 +40,16 @@ gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. 
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
 
+- **2026-12-22 abends (Bestandsreview ledger und budgeting):** 50 Befunde, davon 5 hoch, alle in ledger. Berichte
+  `2026-12-22-ledger.md` und `2026-12-22-budgeting.md` unter `.agentheim/knowledge/reviews/`. Roman hat fünf Gruppen gewählt,
+  jetzt im Backlog: ledger-etfe2 (nach einer Änderung zeigt BB alte Stände), ledger-h5d5q (falsches Datum, 1 Cent Abweichung und
+  doppeltes Absenden kommen durch, dazu fällt die Sperre für alte Aufteilungen mit YNAB-Kennung), ledger-eaab1 (Depotbewertung
+  bucht in Randfällen falsche Beträge), ledger-t0na2 (Konten in Übersicht und Kontowahl am Handy), ledger-t7ghn (Reste von YNAB im
+  Kassenbuch). Der Rest steht in den Kann-Sammlungen ledger-k4n2s und budgeting-h9c3w. Neu ist die Dimension
+  `komplexitaet` mit dem Agent `review-complexity`, fest in `/architecture-review`. Nur Doku, kein Code geändert.
+  **Nächster Schritt:** die fünf Tasks verfeinern (`/agentheim:modeling`), ledger-t7ghn vor ledger-etfe2 bauen. Der Deploy aus dem
+  Eintrag darunter steht weiter aus.
+
 - **2026-12-22 spätnachmittags (Buddy fliegt, Budget lädt schneller):** zwei Wellen mit je einer Task. design-system-bf7ry
   (Buddy fliegt eine Runde) integriert (86ef3d22, Verifier PASS Iteration 1, ADR 0120): am PC fliegt Buddy, wenn der Zeiger
   1 Sekunde auf der Kachel ruht, und nach jedem Deploy beim Laden einmal „Nah vorbei“. Beim ersten Deploy mit dieser

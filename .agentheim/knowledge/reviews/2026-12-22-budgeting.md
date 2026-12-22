@@ -11,6 +11,8 @@ Test und kein Build gelaufen. Zeilenersparnisse sind Schätzungen des Agents.
 
 ## G1 „Zu verteilen“ und der Monat werden auf zwei Wegen gerechnet (mittel, 3 Befunde, budgeting)
 
+Task: keine, Kann-Sammlung budgeting (budgeting-h9c3w)
+
 - src/Server/Budgeting/QueryHandlers.fs:357 (auch 376, 434, 467; Domain.fs:846, 862) | ADR 0107 Nachtrag Stufe 2, review-complexity 3 | mittel | Nach dem Ankermonat den Monat aus `monthOfChain` unverändert zeigen, `bbMonthOf` und `derivedToBeBudgeted` nur für den gespeicherten YNAB-Stand.
   Von review-backend und review-complexity unabhängig gefunden. Steht eine Kategorie mit Soll nicht in der Kategorienliste, wird ihr Soll zweimal abgezogen. Ein heutiger Weg in diesen Zustand ist nicht gefunden.
 - src/Server/Budgeting/CommandHandlers.fs:249 (Aufrufer 608, 628, 675, 715) | review-complexity 6 und 2 | mittel | Zuweisen, Verschieben, Ausgleichen und Pausieren nur mit Soll, Kategorienliste und Targets planen.
@@ -19,10 +21,14 @@ Test und kein Build gelaufen. Zeilenersparnisse sind Schätzungen des Agents.
 
 ## G2 Geld bewegen: zwei Automaten für denselben Befehl (mittel, 1 Befund, budgeting)
 
+Task: keine, Kann-Sammlung budgeting (budgeting-h9c3w)
+
 - src/Client/Components/Budget/Overspent.fs:239 (dazu Balance.fs:140, Types.fs:417, 419, 479, 482, 486, 490, State.fs:959, 996) | review-complexity 3 und 4 | mittel | Ein gemeinsamer Lauf für „Minus ausgleichen“ und „decken“, die laufende Bewegung in einem Feld.
   Laut Agent mussten Korrekturen doppelt gebaut werden (0db54cdd, ee35404b), eine kam bei „decken“ erst später (24abf155, 8611a771). Rund 250 bis 300 Zeilen weniger.
 
 ## G3 Reste von YNAB im Budget (niedrig, 4 Befunde, budgeting)
+
+Task: keine, Kann-Sammlung budgeting (budgeting-h9c3w)
 
 - src/Shared/Budgeting.fs:372 (dazu 968, 1136, Domain.fs:1484, TargetsView.fs:179, Moves.fs:438, Balance.fs:312) | ADR 0119 Punkt 1 und 2, review-complexity 1 | niedrig | Antworten auf Befehle ohne `Failed`, `ChangedInYnab`, `WithdrawnInBb`, tote Client-Zweige löschen. Rund 200 bis 250 Zeilen weniger (teilweise bekannt, budgeting-h9c3w).
 - src/Server/Budgeting/EventMigrationProbe.fs:310 (dazu EventMigration.fs) | review-complexity 1 | niedrig | Die Probe löschen (396 Zeilen, nur Tests rufen sie), die Startmigration erst nach einer Prüfung der Sicherungen.
@@ -31,10 +37,14 @@ Test und kein Build gelaufen. Zeilenersparnisse sind Schätzungen des Agents.
 
 ## G4 Target-Formular und Pause doppelt (niedrig, 2 Befunde, budgeting)
 
+Task: keine, Kann-Sammlung budgeting (budgeting-h9c3w)
+
 - src/Client/Components/Budget/Types.fs:697 (dazu 644, TargetCheck.fs `changePanel`, TargetEdit.fs `changeForm`) | review-complexity 3 | niedrig | Die doppelten Nachrichten des Target-Formulars zu einer mit Herkunft zusammenlegen. Rund 120 bis 150 Zeilen weniger.
 - src/Client/Components/Budget/TargetsPause.fs:1 (dazu Types.fs:37, 427) | review-complexity 3 und 4 | niedrig | Pausieren aus Inspektor und Vorschau über eine Antwort mit Herkunft. Rund 60 bis 80 Zeilen weniger.
 
 ## G5 Kleinkram (niedrig, 3 Befunde, budgeting)
+
+Task: keine, Kann-Sammlung budgeting (budgeting-h9c3w)
 
 - src/Client/Components/Reports/Types.fs:762 | standards/frontend/styleguide.md §8, ADR 0119 | niedrig | „Die Einnahmen sind noch nicht geladen. In ein paar Sekunden erneut laden.“ statt „Inflow: Ready to Assign“.
 - src/Server/Budgeting/Categories.fs:316 | src/Shared/Domain.fs:866 | niedrig | `LocalWriteFailed` statt `LocalReadFailed` (bekannt, G5 vom 2026-12-17 in budgeting-h9c3w).
