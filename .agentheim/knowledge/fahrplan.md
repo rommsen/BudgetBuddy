@@ -47,8 +47,13 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   bucht in Randfällen falsche Beträge), ledger-t0na2 (Konten in Übersicht und Kontowahl am Handy), ledger-t7ghn (Reste von YNAB im
   Kassenbuch). Der Rest steht in den Kann-Sammlungen ledger-k4n2s und budgeting-h9c3w. Neu ist die Dimension
   `komplexitaet` mit dem Agent `review-complexity`, fest in `/architecture-review`. Nur Doku, kein Code geändert.
-  **Nächster Schritt:** die fünf Tasks verfeinern (`/agentheim:modeling`), ledger-t7ghn vor ledger-etfe2 bauen. Der Deploy aus dem
-  Eintrag darunter steht weiter aus.
+  Danach mit Roman verfeinert, aus fünf Tasks wurden sechs: ledger-p507t (1 Cent Abweichung beim Aufteilen, Sperre für alte
+  Aufteilungen fällt) ist von ledger-h5d5q abgetrennt. Entscheidungen Roman: Übertrag ohne Stücke im Bestand bucht nur den
+  Kurseffekt (Nachtrag ADR 0117, Depots), Hinweise an der Kontozeile auch am Handy ohne Skizze, bei den alten Ständen nur
+  die Reparatur. Nachtrag auch in ADR 0058 (Split-Schreibweg).
+  **Nächster Schritt:** `/agentheim:work` mit ledger-t7ghn (YNAB-Reste) und ledger-eaab1 (Depotbewertung), beide in `todo/`.
+  Danach ledger-etfe2 (alte Stände), ledger-h5d5q („Neue Buchung“) und ledger-p507t promoten, sie warten auf ledger-t7ghn.
+  Zuletzt ledger-t0na2 (Konten am Handy), wartet auf ledger-etfe2. Der Deploy aus dem Eintrag darunter steht weiter aus.
 
 - **2026-12-22 spätnachmittags (Buddy fliegt, Budget lädt schneller):** zwei Wellen mit je einer Task. design-system-bf7ry
   (Buddy fliegt eine Runde) integriert (86ef3d22, Verifier PASS Iteration 1, ADR 0120): am PC fliegt Buddy, wenn der Zeiger

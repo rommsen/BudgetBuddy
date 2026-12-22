@@ -87,7 +87,7 @@ research touching this BC, and concept synthesis pages.
 <!-- backlog-list:start -->
 - **ledger-p507t** — "Aufteilung: 1 Cent Abweichung lässt sich speichern, alte Aufteilungen mit YNAB-Kennung sind gesperrt" (bug) — `backlog/ledger-p507t-aufteilung-cent-und-alte-sperre.md`
 - **ledger-t0na2** — "Konten in Übersicht und Kontowahl am Handy: Summe passt nicht zur Liste, Hinweise fehlen" (bug) — `backlog/ledger-t0na2-konten-in-uebersicht-und-kontowahl-am-handy.md`
-- **ledger-h5d5q** — "Buchung anlegen und aufteilen: falsches Datum, 1 Cent Abweichung und doppeltes Absenden kommen still durch" (bug) — `backlog/ledger-h5d5q-buchung-anlegen-und-aufteilen-falsches-kommt-durch.md`
+- **ledger-h5d5q** — "„Neue Buchung“: ungültiges Datum und doppeltes Absenden kommen still durch, Bob bucht auf gesperrte Konten" (bug) — `backlog/ledger-h5d5q-buchung-anlegen-und-aufteilen-falsches-kommt-durch.md`
 - **ledger-etfe2** — "Nach einer Änderung zeigt BB alte Stände: Kontostände, Listen und Übersicht laden nicht überall nach" (bug) — `backlog/ledger-etfe2-nach-einer-aenderung-zeigt-bb-alte-staende.md`
 - **ledger-k4n2s** — "Kann-Sammlung ledger" (chore) — `backlog/ledger-k4n2s-kann-sammlung-ledger.md`
 - **ledger-g47hp** — "Benachrichtigung für Lena bei neuer Rückfrage" (feature) — `backlog/ledger-g47hp-benachrichtigung-fuer-lena.md`
