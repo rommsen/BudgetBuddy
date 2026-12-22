@@ -1127,6 +1127,13 @@ let startedInputTests =
                 Expect.isNone shown.CaptureQuestion $"{way}: keine Frage"
                 Expect.equal (detailId shown) (Some (rowOf 2).Id) $"{way}: Detail offen"
 
+        testCase "ein nur geleertes Datum zählt nicht als angefangen" <| fun () ->
+            for way, toDetail in waysToDetail do
+                let before, msg = openedBesideList () |> step (SetCaptureDate DateField.EmptyDate) |> toDetail
+                let shown = step msg before
+                Expect.isNone shown.CaptureQuestion $"{way}: keine Frage"
+                Expect.equal (detailId shown) (Some (rowOf 2).Id) $"{way}: Detail offen"
+
         testCase "während „Buchung anlegen“ läuft, öffnet das Detail ohne Frage und das Formular bleibt" <| fun () ->
             for way, toDetail in waysToDetail do
                 let saving = startedWithAmount () |> step SubmitCapture

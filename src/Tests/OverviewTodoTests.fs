@@ -649,6 +649,16 @@ let captureTests =
                     | _ -> None)
             Expect.equal feedback (Some ("Angelegt", Some "Bar · -8,60 €")) "Konto und Betrag (ledger-gwr9j)"
 
+        // Bug (Review ledger-h5d5q): nach einem Fehlschlag lud die Übersicht nicht neu. Ging nur die Antwort verloren, fehlte
+        // die angelegte Buchung dort.
+        testCase "Nach einem gescheiterten Anlegen lädt die Übersicht neu, im Kassenbuch nicht" <| fun () ->
+            let reloads (page: Page) =
+                let opened, _ = State.update State.CaptureFromOverview (rootModel page)
+                let failed = State.LedgerMsg (Components.Ledger.Types.CaptureSubmitted (Error "Zeitüberschreitung"))
+                State.update failed opened |> snd |> dispatched |> List.contains (State.OverviewMsg ReloadRequested)
+            Expect.isTrue (reloads Overview) "auf der Übersicht"
+            Expect.isFalse (reloads Ledger) "im Kassenbuch"
+
         // Bug (Review ledger-s1weh): das Formular trug beim Öffnen fest, ob nach dem Anlegen das Detail kommt. Am PC im
         // Kassenbuch begonnen und auf der Übersicht gespeichert, lud es das Detail im Kassenbuch; aus der Übersicht
         // begonnen und im Kassenbuch gespeichert, fehlte es. Es entscheidet die Seite, auf der gespeichert wird.
