@@ -34,13 +34,15 @@ das sind, steht in `src/Client/public/icons/README.md`. Ein neuer Master muss qu
 ## Ausnahme: der Flug
 
 Roman hat am 2026-12-22 für Buddys Flug (`Navigation.buddyFlight`, design-system-bf7ry, Styleguide §6) eine Ausnahme von
-diesen Regeln freigegeben. Sie gilt nur dort und nur, solange er fliegt:
+diesen Regeln freigegeben. Sie gilt nur dort:
 
 - Die ganze Figur erscheint in der App, freigestellt über der Seite, auch kleiner als 64 px beim Abflug und bei der
   Landung.
 - Sie ist eine 3D-Form: Jedes Teil ist ein aufgeblasener Umriss aus dem Master, mit einer dunklen Kontur und einer
   Schattierung, die der Drehung folgt. Von vorn sind die Farben die des Masters.
 - Die Rückseiten von Kopf (Lüftungsschlitze) und Rumpf (Klappe mit Leuchte) sind neu gestaltet, kein Entwurf zeigt sie.
+- Er bewegt sich: Er blinzelt, zwinkert, winkt und wirft die Münze. Beim Halten zittert die Kachel mit dem Kopf, nach der
+  Landung federt sie nach.
 
 `npm run brand:teile` (`scripts/teile.mjs`) zerlegt `buddy-figur-2048.jpeg` und schreibt `buddy-teile.webp` (Farben je
 Teil) und `buddy-teile.json` (Umriss, Tiefe und Lage je Teil) nach `src/Client/DesignSystem/buddy/`. Beide Dateien gehören
