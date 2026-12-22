@@ -47,7 +47,12 @@ let private depotOf (catchAll: LedgerAccount) (assignments: (string * LedgerAcco
             assignments |> List.map (fun (isin, a, status) -> { Isin = isin; AccountId = a.Id; SecurityName = isin; Status = status }) }
       Holdings = days }
 
-let private noDepots accounts bookings : WealthInput = { Accounts = accounts; Bookings = bookings; Depots = [] }
+let private bookedAs (isTransfer: bool) (rows: (LedgerAccountId * DateTime * Money) list) : DatedAmount list =
+    rows |> List.map (fun (account, day, amount) -> { DatedAmount.AccountId = account; DatedAmount.Day = day; DatedAmount.Amount = amount; DatedAmount.IsTransfer = isTransfer })
+let private plain = bookedAs false
+let private transfers = bookedAs true
+
+let private noDepots accounts bookings : WealthInput = { Accounts = accounts; Bookings = plain bookings; Depots = [] }
 
 let private today = day 2026 12 22
 
@@ -119,7 +124,7 @@ let calculationTests =
             let input =
                 { Accounts = [ depot ]
                   // Die Bewertung ist eine Buchung: ab dem ersten Bestand zählt sie nicht zusätzlich.
-                  Bookings = [ depot.Id, day 2026 9 30, eur 900m ]
+                  Bookings = plain [ depot.Id, day 2026 9 30, eur 900m ]
                   Depots =
                     [ depotOf depot [ isinA, depot, Classified ]
                           [ holdings (day 2026 9 29) [ position isinA 1000m september ]
@@ -141,7 +146,7 @@ let calculationTests =
             let at = DateTime(2026, 12, 21, 17, 30, 0)
             let input =
                 { Accounts = [ giro; etf; savings ]
-                  Bookings = [ giro.Id, day 2026 12 1, eur 100m; savings.Id, day 2026 12 2, eur 30m ]
+                  Bookings = plain [ giro.Id, day 2026 12 1, eur 100m; savings.Id, day 2026 12 2, eur 30m ]
                   Depots = [ depotOf etf [ isinA, etf, Classified ] [ holdings (day 2026 12 21) [ position isinA 7m at ] ] ] }
             let point = wealthView today (month 2026 12) (month 2026 12) input |> fun v -> List.exactlyOne v.Points
             Expect.equal (point.InBudget, point.Outside) (Some (eur 107m), Some (eur 30m)) "Giro und ETF im Budget, Rücklage außerhalb"
@@ -206,7 +211,7 @@ let calculationTests =
             // Das Depot hat schon ab Oktober Bestände, der ETF kommt erst im Dezember dazu.
             let input =
                 { Accounts = [ giro; etf; depot ]
-                  Bookings = [ giro.Id, day 2026 10 1, eur 1000m; giro.Id, day 2026 11 10, eur -600m; etf.Id, day 2026 11 10, eur 600m ]
+                  Bookings = plain [ giro.Id, day 2026 10 1, eur 1000m; giro.Id, day 2026 11 10, eur -600m; etf.Id, day 2026 11 10, eur 600m ]
                   Depots =
                     [ depotOf depot [ isinA, depot, Classified; isinB, etf, Classified ]
                           [ holdings (day 2026 10 20) [ position isinA 50m at ]
@@ -216,12 +221,48 @@ let calculationTests =
             Expect.equal (view.Points |> List.map (fun p -> p.Total.Amount)) [ 1050m; 1050m; 1070m ] "beim Kauf verschwindet kein Geld"
         }
 
+        // Entscheidung Roman 2026-12-22: ohne die Überträge fehlten die 600 € Ende November in der Summe, dauerhaft.
+        test "Ein Übertrag nach dem jüngsten Bestand zählt mit, bis der nächste Bestand ihn enthält" {
+            let giro = account "Giro" BankAccount InBudget
+            let etf = account "ETF" SecuritiesAccount InBudget
+            let old, renewed = DateTime(2026, 11, 27, 17, 30, 0), DateTime(2026, 12, 2, 17, 30, 0)
+            let input =
+                { Accounts = [ giro; etf ]
+                  Bookings =
+                    plain [ giro.Id, day 2026 10 1, eur 5000m; giro.Id, day 2026 11 1, eur -5000m ]
+                    @ transfers [ giro.Id, day 2026 11 29, eur -600m; etf.Id, day 2026 11 29, eur 600m ]
+                  Depots =
+                    [ depotOf etf [ isinA, etf, Classified ]
+                          [ holdings (day 2026 11 27) [ position isinA 1000m old ]
+                            holdings (day 2026 12 2) [ position isinA 1600m renewed ] ] ] }
+            let view = wealthView today (month 2026 11) (month 2026 12) input
+            Expect.equal (view.Points |> List.map (standOf giro)) [ booked -600m; booked -600m ] "Giro"
+            Expect.equal (view.Points |> List.map (standOf etf)) [ priced 1600m old; priced 1600m renewed ] "im November mit dem Übertrag zum alten Kurs, im Dezember nur der Bestand"
+            Expect.equal (view.Points |> List.map (fun p -> p.Total.Amount)) [ 1000m; 1000m ] "die Summe bleibt"
+        }
+
+        test "Nach dem Bestand zählt ein Verkauf als Übertrag hinaus, eine Bewertung, andere Buchungen und spätere Überträge nicht" {
+            let depot = account "Depot" SecuritiesAccount OutsideBudget
+            let at = DateTime(2026, 11, 27, 17, 30, 0)
+            let standWith bookings =
+                { Accounts = [ depot ]
+                  Bookings = bookings
+                  Depots = [ depotOf depot [ isinA, depot, Classified ] [ holdings (day 2026 11 27) [ position isinA 1000m at ] ] ] }
+                |> wealthView today (month 2026 11) (month 2026 11)
+                |> fun v -> standOf depot (List.exactlyOne v.Points)
+            Expect.equal (standWith (transfers [ depot.Id, day 2026 11 28, eur -250m ])) (priced 750m at) "Verkauf"
+            Expect.equal (standWith (transfers [ depot.Id, day 2026 11 30, eur 40m ])) (priced 1040m at) "am Stichtag selbst"
+            Expect.equal (standWith (transfers [ depot.Id, day 2026 11 27, eur 600m ])) (priced 1000m at) "am Tag des Bestands steckt er schon darin"
+            Expect.equal (standWith (transfers [ depot.Id, day 2026 12 1, eur 600m ])) (priced 1000m at) "nach dem Stichtag"
+            Expect.equal (standWith (plain [ depot.Id, day 2026 11 29, eur 900m ])) (priced 1000m at) "Bewertung oder andere Buchung"
+        }
+
         test "Ein Papier mit der Marke neu zählt im Auffangkonto mit, nach dem Verkauf aller Papiere ist der Stand 0" {
             let depot = account "Depot" SecuritiesAccount OutsideBudget
             let at = DateTime(2026, 11, 30, 17, 30, 0)
             let input =
                 { Accounts = [ depot ]
-                  Bookings = [ depot.Id, day 2026 11 30, eur 700m ]
+                  Bookings = plain [ depot.Id, day 2026 11 30, eur 700m ]
                   Depots =
                     [ depotOf depot [ isinA, depot, Classified; isinB, depot, Unclassified ]
                           [ holdings (day 2026 11 30) [ position isinA 700m at; position isinB 80m at ]
@@ -346,14 +387,14 @@ let endpointTests =
             let giro = account "Giro" BankAccount InBudget
             let depotAccount = account "Depot" SecuritiesAccount OutsideBudget
             let history = depotOf depotAccount [ isinA, depotAccount, Classified ] []
-            let bookings = [ giro.Id, day 2026 12 1, eur 100m; giro.Id, day 2026 12 22, eur 20m; giro.Id, day 2026 12 23, eur 3m ]
+            let bookings = plain [ giro.Id, day 2026 12 1, eur 100m; giro.Id, day 2026 12 22, eur 20m; giro.Id, day 2026 12 23, eur 3m ]
             let asked = ref []
             let port : Ledger.QueryHandlers.WealthPort =
                 { LoadAccounts = fun () -> async.Return [ giro; depotAccount ]
                   LoadBookingsUntil =
                     fun until ->
                         asked.Value <- until :: asked.Value
-                        async.Return (bookings |> List.filter (fun (_, day, _) -> day <= until))
+                        async.Return (bookings |> List.filter (fun b -> b.Day <= until))
                   LoadDepots = fun () -> async.Return [ history.State.Depot ]
                   LoadDepotState = fun _ -> async.Return (Some history.State)
                   LoadDepotSnapshots =
@@ -391,6 +432,39 @@ let endpointTests =
                 let catchAll = { giro with Id = depot.CatchAllAccountId }
                 Expect.equal (view.Points |> List.map (standOf catchAll)) [ priced 800m observedAt; priced 800m observedAt ] "Depot aus dem Bestand, mit dem Papier „neu“"
                 Expect.equal (view.Points |> List.map (rowOf catchAll >> Option.map (fun r -> r.OnBudget))) [ Some false; Some false ] "außerhalb"
+        }
+
+        // Der Ladeweg zu den Überträgen nach dem Bestand: welche Buchung ein Übertrag ist, liest die eine Abfrage mit.
+        test "Der Endpoint zählt einen Übertrag nach dem Bestand, einen gelöschten Übertrag und eine Bewertung nicht" {
+            initialize ()
+            let depot = setUpDepot ()
+            let today = Ledger.Bot.Domain.berlinDayOf berlin DateTime.UtcNow
+            let lastMonth = month today.Year today.Month |> fun m -> m.AddMonths -1
+            let append entryId body =
+                Ledger.Persistence.appendAndApply [ { EntryId = entryId; OccurredAt = DateTime.UtcNow; Actor = UserInBb; Body = body } ] |> run
+            let transferInto (amount: decimal) =
+                let id = newEntryId ()
+                append id (TransferCounterpartAddedInBb
+                    { AccountId = depot.CatchAllAccountId; PartnerEntryId = newEntryId (); PartnerAccountId = Some (newLedgerAccountId ())
+                      PartnerAccountName = "Giro erfunden"; Date = lastMonth.AddDays 10.0; Amount = eur amount; Payee = None; Memo = None
+                      Cleared = Cleared; Approved = true })
+                id
+            let observedAt = lastMonth.AddDays(5.0).AddHours 12.0
+            observe depot observedAt 800m
+            transferInto 600m |> ignore
+            let deleted = transferInto 70m
+            append deleted (TransferCounterpartRemovedInBb
+                { PartnerEntryId = newEntryId (); Reason = PartnerDeleted; Amount = eur 70m; Date = lastMonth.AddDays 10.0 })
+            append (newEntryId ()) (ValuationRecorded
+                { AccountId = depot.CatchAllAccountId; Date = lastMonth.AddDays 11.0; Amount = eur 9m; Category = None; MarketValue = eur 809m
+                  BalanceBefore = eur 800m; Balancing = Full; PricedAt = lastMonth.AddDays 11.0; ObservedAt = lastMonth.AddDays 11.0
+                  StatementTime = None; Positions = [] })
+            let query = { FirstMonth = lastMonth.ToString "yyyy-MM-dd"; LastMonth = lastMonth.ToString "yyyy-MM-dd" }
+            match Server.Api.ledgerApi.getWealth query |> run with
+            | Error message -> failtest message
+            | Ok view ->
+                let catchAll = { account "Depot" SecuritiesAccount OutsideBudget with Id = depot.CatchAllAccountId }
+                Expect.equal (standOf catchAll (List.exactlyOne view.Points)) (priced 1400m observedAt) "800 aus dem Bestand und 600 aus dem Übertrag"
         }
 
         // Kein N+1: jede Quelle ist eine feste Zahl von Abfragen (`Persistence`), gezählt werden ihre Aufrufe.

@@ -1050,7 +1050,7 @@ let getDepotAccountView (zone: TimeZoneInfo) (accountId: Guid) : Async<Result<De
 /// Die Lese-Quellen der Lesesicht **Vermögen** (ledger-xk67j). Angeschlossen in `liveWealthPort`.
 type WealthPort = {
     LoadAccounts: unit -> Async<LedgerAccount list>
-    LoadBookingsUntil: DateTime -> Async<(LedgerAccountId * DateTime * Money) list>
+    LoadBookingsUntil: DateTime -> Async<DatedAmount list>
     LoadDepots: unit -> Async<Ledger.Depot.Depot list>
     LoadDepotState: Ledger.Depot.DepotId -> Async<Ledger.Depot.DepotState option>
     LoadDepotSnapshots: Ledger.Depot.DepotId -> Async<Ledger.Persistence.StoredDepotSnapshot list>
@@ -1411,7 +1411,12 @@ let getAccountBalancesAtMonthEndsWith
 /// `getAccountBalancesAtMonthEndsWith` gegen das Kassenbuch. Ohne Aufrufer in der Produktion, seit budgeting-tehy1 die
 /// Kontrollsumme des Ketten-Rücktests (budgeting-f9m2x) mit dem Vergleich gegen YNAB entfallen ist.
 let getAccountBalancesAtMonthEnds (firstDays: DateTime list) : Async<(DateTime * Money) list> =
-    getAccountBalancesAtMonthEndsWith Ledger.Persistence.loadDatedAmountsUntil Ledger.Persistence.loadAccounts firstDays
+    let load lastDay =
+        async {
+            let! loaded = Ledger.Persistence.loadDatedAmountsUntil lastDay
+            return loaded |> List.map (fun b -> b.AccountId, b.Day, b.Amount)
+        }
+    getAccountBalancesAtMonthEndsWith load Ledger.Persistence.loadAccounts firstDays
 
 // ============================================
 // Quick-Add-Konto und Kategorie einer Barbuchung (ledger-bk3q8)

@@ -2638,17 +2638,19 @@ let loadEntriesBetween
     }
 
 [<CLIMutable>]
-type private DatedAmountRow = { account_id: string; day: string; amount: string; currency: string }
+type private DatedAmountRow = { account_id: string; day: string; amount: string; currency: string; is_transfer: int64 }
 
-/// Konto, Kalendertag und Betrag jeder Buchung aller Konten bis einschließlich `lastDay`, ohne in YNAB gelöschte, in
+/// Konto, Kalendertag, Betrag und die Marke Übertrag jeder Buchung aller Konten bis einschließlich `lastDay`, ohne in YNAB gelöschte, in
 /// einer Abfrage (ledger-w3n8d, Konto für die Budget-Achse seit ledger-k4v9p). Summiert wird in F# (ADR 0017:
 /// Beträge sind Dezimal-Text, kein SQL-`SUM`).
-let loadDatedAmountsUntil (lastDay: DateTime) : Async<(LedgerAccountId * DateTime * Money) list> =
+let loadDatedAmountsUntil (lastDay: DateTime) : Async<DatedAmount list> =
     async {
         use conn = Core.getConnection ()
         let! rows =
             conn.QueryAsync<DatedAmountRow>(
-                """SELECT account_id, substr(date, 1, 10) AS day, amount, currency FROM ledger_entries
+                """SELECT account_id, substr(date, 1, 10) AS day, amount, currency,
+                          (transfer_account_id IS NOT NULL OR transfer_entry_id IS NOT NULL) AS is_transfer
+                   FROM ledger_entries
                    WHERE removed = 0 AND substr(date, 1, 10) <= @dateTo""",
                 {| dateTo = lastDay.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) |}
             )
@@ -2656,9 +2658,10 @@ let loadDatedAmountsUntil (lastDay: DateTime) : Async<(LedgerAccountId * DateTim
         return
             rows
             |> Seq.map (fun r ->
-                LedgerAccountId (Guid.Parse r.account_id),
-                DateTime.ParseExact(r.day, "yyyy-MM-dd", CultureInfo.InvariantCulture),
-                { Amount = decimalFromText r.amount; Currency = r.currency })
+                { DatedAmount.AccountId = LedgerAccountId (Guid.Parse r.account_id)
+                  DatedAmount.Day = DateTime.ParseExact(r.day, "yyyy-MM-dd", CultureInfo.InvariantCulture)
+                  DatedAmount.Amount = { Amount = decimalFromText r.amount; Currency = r.currency }
+                  DatedAmount.IsTransfer = r.is_transfer <> 0L })
             |> Seq.toList
     }
 
