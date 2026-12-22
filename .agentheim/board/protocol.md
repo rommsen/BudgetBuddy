@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 11:29 -- Modeling / Refined: ledger-xk67j - Vermögen gesamt und Verlauf
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** todo
+**Summary:** Skizze von Roman freigegeben: Depot zum letzten Kurs, über 24 Monate ein Balken je Jahresende, neue Tokens und Bausteine. Elemente der Skizze als Kriterien nachgetragen, Rechnung je Stichtag festgelegt, Laden, Fehler, geschlossene Konten und negative Summe geklärt. Nachtrag zu ADR 0115: Tabs statt Kacheln.
+
+---
+
 ## 2026-12-22 11:24 -- Modeling / Refined: ledger-xk67j - Vermögen gesamt und Verlauf (Skizze)
 
 **Type:** Modeling / Refine

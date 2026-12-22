@@ -6,7 +6,7 @@ status: accepted
 date: 2026-12-10
 supersedes: []
 superseded_by: []
-related_tasks: [budgeting-jjy6p, budgeting-rp097]
+related_tasks: [budgeting-jjy6p, budgeting-rp097, ledger-xk67j]
 related_adrs: [0087, 0086]
 related_research: [reports-apps-im-vergleich-2026-12-10, reports-muster-handy-nutzerstimmen-2026-12-10]
 ---
@@ -35,3 +35,9 @@ YNAB nicht mehr, BB braucht den Report selbst (budgeting-jjy6p). Roman hat am 20
 
 ### Neutral
 - Styleguide §7.4 heißt „Vier Orte und Navigation“; `Types.Place` hat `ReportsPlace`, `Navigation.NavPage` hat `Reports`.
+
+## Nachtrag 2026-12-22, zweiter Report mit Tabs (Roman, ledger-xk67j)
+Ersetzt in Punkt 2 die Übersicht mit Kacheln. Mit dem zweiten Report „Vermögen“ heißt die Seite „Reports“ und hat zwei
+Tabs, „Einnahmen und Ausgaben“ und „Vermögen“. `#/reports` öffnet weiter „Einnahmen und Ausgaben“. Grund: bei zwei
+Reports wäre eine Kachelseite ein Tipp mehr ohne eigenen Inhalt. Wächst die Zahl der Reports über das hinaus, was am
+Handy in eine Tab-Leiste passt, wird die Frage neu entschieden.
