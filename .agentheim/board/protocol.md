@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 17:36 -- Review-Lauf: ledger-eaab1, ledger-t7ghn (Welle 1)
+
+**Type:** Review / Review-Lauf
+**Bereich:** 7c753b46..635a8ccb
+**Agents:** review-backend, review-frontend, review-design, review-tests, review-complexity (Modus Diff)
+**Funde:** behoben 19, verworfen 3, Rückfrage 0, Ticket 0, Kann-Sammlung 1
+**Commits:** c23a7c73, 271babed, d156d2ea
+**Verworfen:** `restoredAtField` umbauen (kein erkennbarer Nutzen), Kommentare neu umbrechen, unerreichbare Texte in `reviewLastLine` (am Typ erklärt)
+**Verifikation:** VERIFY: PASS (dotnet 6890, node 550), Sweeps 63 von 63 grün. Drei Mutanten machen je genau den zuständigen neuen Test rot.
+
+---
+
 ## 2026-12-22 17:17 -- Task verified and completed: ledger-t7ghn - "Kassenbuch: Reste von YNAB und Code, den nur Tests rufen, streichen"
 
 **Type:** Work / Task completion
