@@ -134,8 +134,15 @@ Ist die Liste leer (heute `banking-import`), abbrechen und den Owner nach den Da
 | `semantik` | `review-backend`, `review-frontend` | Ubiquitous Language der BC-README, `.claude/rules/domain-purity.md`, `.claude/rules/semantic-messaging.md`, `.claude/rules/elmish-state.md`, `.claude/rules/fable-pitfalls.md`, `standards/backend/overview.md`, `standards/frontend/overview.md` |
 | `tests` | `review-tests` | `.claude/rules/test-doctrine.md`: Heimat-Ebene, Tautologien, Doppelungen über Ebenen, Szenarien aus `## Szenarien und Tests` der BC-README |
 | `design` | `review-design` | `standards/frontend/styleguide.md`, `.claude/rules/design-tokens.md`, `.claude/rules/css-animation-safety.md`; nur Code unter `src/Client/` |
+| `komplexitaet` | `review-complexity` | Unnötige Komplexität nach dem Maßstab in `.claude/agents/review-complexity.md`: ohne heutigen Nutzen, mehrere Wege für dasselbe, ableitbarer Zustand, Schichten ohne Leistung; höchstens zehn Befunde und drei Fragen |
 
 `semantik` hat zwei Agents, einen je Code-Ebene (`src/Server/` und `src/Shared/` an `review-backend`, `src/Client/`
-an `review-frontend`). Bei `/architecture-review <bc>` laufen damit vier Agents: `review-backend` mit
-`security` und dem Server-Teil von `semantik`, `review-frontend`, `review-tests`, `review-design`. Hat
+an `review-frontend`). Bei `/architecture-review <bc>` laufen damit fünf Agents: `review-backend` mit
+`security` und dem Server-Teil von `semantik`, `review-frontend`, `review-tests`, `review-design`, `review-complexity`. Hat
 der BC keinen Client-Code in seiner Dateiliste, entfallen `review-frontend` und `review-design`.
+
+`komplexitaet` darf Produktregeln und ADRs anzweifeln, aber nur als Frage. Die Fragen stehen im Bericht als letzter
+Abschnitt „Fragen an Roman aus dem Komplexitäts-Review“ und zählen nicht als Befunde. Regel eines Befunds ist
+„review-complexity <Nummer> <Name>“, wenn keine Rule passt. Seine Zeilenersparnisse sind Schätzungen und so zu nennen.
+Umbauten ohne sichtbaren Nutzen gehen nach der Backlog-Disziplin in die Kann-Sammlung. Meldet er die Ursache hinter
+Befunden anderer Agents, stehen beide in einer Gruppe.
