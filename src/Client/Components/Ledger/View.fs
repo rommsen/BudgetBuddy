@@ -5126,8 +5126,10 @@ let private captureFields (dispatch: Msg -> unit) (model: Model) (capture: Captu
         ]
 
         // Fehler vom Server bleiben gesammelt über "Buchung anlegen": `validateLedgerBooking` liefert sie ohne Feldbezug.
+        // Im Sheet stehen sie im festen Fuß (`captureSheetFooter`), hier lägen sie unter dem Bildrand.
         match capture.ServerErrors with
         | [] -> ()
+        | _ when place = CaptureInSheet -> ()
         | errors ->
             Html.div [
                 prop.custom ("data-testid", "capture-errors")
@@ -5189,6 +5191,29 @@ let private capturePanelView (dispatch: Msg -> unit) (model: Model) (capture: Ca
 /// Die Unterzeile der Auswahlen aus dem Formular im Sheet (Skizze `capAcct`).
 let captureChoiceSubtitle = "Für die neue Buchung"
 
+/// Der Fuß des Sheets: lehnt der Server die Buchung ab, steht der Grund rot über den Knöpfen (§7.13 Platz 2, wie
+/// `amountFooter`), sichtbar ohne Scrollen.
+let private captureSheetFooter (dispatch: Msg -> unit) (capture: Capture.CaptureState) : ReactElement =
+    Html.div [
+        prop.className "flex w-full flex-col gap-2"
+        prop.children [
+            match capture.ServerErrors with
+            | [] -> ()
+            | errors ->
+                Html.div [
+                    prop.custom ("data-testid", "capture-errors")
+                    prop.children [
+                        Feedback.sheetLine
+                            { Tone = Feedback.Tone.Error; Action = "Nicht angelegt"; Detail = Some (String.concat " " errors); Act = None }
+                    ]
+                ]
+            Html.div [
+                prop.className "grid w-full grid-cols-2 gap-3"
+                prop.children [ captureCancelButton dispatch capture true; captureSubmitButton dispatch capture true ]
+            ]
+        ]
+    ]
+
 /// Das Formular als Sheet (Handy, schmales Fenster). Die Auswahl von Konto und Kategorie ersetzt den Inhalt des
 /// Sheets (§7.15, ledger-ea70s); Wahl oder Schließen führt zum Formular zurück, die Eingaben stehen im Modell und
 /// bleiben.
@@ -5206,11 +5231,7 @@ let private captureSheetView (dispatch: Msg -> unit) (model: Model) (capture: Ca
           Subtitle = (if picker.IsSome then Some captureChoiceSubtitle else None)
           Footer =
             match picker, capture with
-            | None, Some c ->
-                Some [ Html.div [
-                           prop.className "grid w-full grid-cols-2 gap-3"
-                           prop.children [ captureCancelButton dispatch c true; captureSubmitButton dispatch c true ]
-                       ] ]
+            | None, Some c -> Some [ captureSheetFooter dispatch c ]
             | _ -> None }
         [ match capture with
           | Some c when isOpen ->

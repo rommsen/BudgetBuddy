@@ -3,9 +3,10 @@
 // Wächter für `ledger-at63w`: "Neue Buchung" im Kassenbuch, der eine Happy Path am Handy (412 px, Touch).
 // Gemessen am echten, per Vite gestarteten Fable-Client gegen gemockte Antworten (nie die echte
 // Entwicklungsdatenbank, nie YNAB): "+ Buchung" öffnet das Sheet, ein Zuletzt-Chip füllt das Formular,
-// der Betrag wird ohne Vorzeichen geändert, "Buchung anlegen" schickt die Buchung, die Rückmeldung
-// bietet "Rückgängig". Vorbelegung, Sperre und Fehler prüft `src/Tests/LedgerCaptureClientTests.fs`
-// unter .NET, das Layout der Sweep (`kassenbuch-erfassen*` in `scripts/layout-states.mjs`).
+// der Betrag wird ohne Vorzeichen geändert, der erste Aufruf wird abgelehnt und der Grund steht im Bild über den
+// Knöpfen, der zweite "Buchung anlegen" schickt die Buchung, die Rückmeldung bietet "Rückgängig". Vorbelegung,
+// Sperre und Fehler prüft `src/Tests/LedgerCaptureClientTests.fs` unter .NET, das Layout der Sweep
+// (`kassenbuch-erfassen*` in `scripts/layout-states.mjs`).
 //
 // Ausführen: node --test scripts/ledger-capture.test.mjs
 // (Teil von `npm run test:scripts`.)
@@ -51,7 +52,22 @@ test("[flow:buchung-erfassen] Handy: ein Zuletzt-Chip füllt das Formular, Buchu
     await sheet.getByRole("button", { name: "Bäckerei Lange · 8,60" }).tap();
     const amount = sheet.locator('[data-testid="capture-amount"] input');
     await amount.fill("9,20");
-    await sheet.getByRole("button", { name: "Buchung anlegen" }).tap();
+
+    // Bug (Review ledger-h5d5q): der Grund einer Ablehnung stand am Ende des rollenden Inhalts, am Handy unter dem
+    // Bildrand, und keine Leiste nannte ihn. Er steht fest über den Knöpfen.
+    const refusal = "Diese Buchung steht schon im Kassenbuch.";
+    await page.route("**/api/LedgerApi/addLedgerBooking", (r) => r.fulfill({ json: { Error: refusal } }), { times: 1 });
+    const submit = sheet.getByRole("button", { name: "Buchung anlegen" });
+    await submit.tap();
+    const reason = page.getByText(refusal);
+    await reason.waitFor();
+    assert.equal(await reason.count(), 1, "der Grund steht genau einmal da");
+    const [reasonBox, submitBox] = [await reason.boundingBox(), await submit.boundingBox()];
+    assert.ok(
+      reasonBox.y >= 0 && reasonBox.y + reasonBox.height <= submitBox.y && submitBox.y + submitBox.height <= 915,
+      `der Grund steht im Bild über den Knöpfen: ${JSON.stringify({ reasonBox, submitBox })}`
+    );
+    await submit.tap();
 
     // Regel R3 (design-system-gkded): am Handy steht die Rückmeldung in der Leiste, Aktion und Detail getrennt, kein
     // Toast. ledger-gwr9j: „✓ Angelegt“, darunter „Payee · Betrag“, „· Konto“, weil die Buchung nicht im gezeigten Konto liegt.

@@ -1196,10 +1196,11 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
             | ToLedgerList -> Cmd.ofMsg (NavigateTo Ledger)
 
         // Nach dem Erfassen aus der Übersicht (ledger-s1weh) und nach seinem „Rückgängig“ bleibt man dort; „Zu tun“,
-        // Zähler und neueste Buchungen ziehen nach.
+        // Zähler und neueste Buchungen ziehen nach. Auch nach einem Fehlschlag: ging nur die Antwort verloren, steht die
+        // Buchung im Kassenbuch (ledger-h5d5q).
         let overviewCmd =
             match ledgerMsg with
-            | Components.Ledger.Types.CaptureSubmitted (Ok _)
+            | Components.Ledger.Types.CaptureSubmitted _
             | Components.Ledger.Types.CapturedDiscarded (_, Ok ()) when model.CurrentPage = Overview ->
                 Cmd.map OverviewMsg (Cmd.ofMsg Components.Overview.Types.ReloadRequested)
             | _ -> Cmd.none
