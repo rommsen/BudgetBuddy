@@ -174,7 +174,8 @@ test("[fokus] Neue Buchung: am PC Fokus im Betrag, am Handy kein Autofokus", asy
 });
 
 // ledger-p2pgd: „Neue Buchung“ ist angefangen, ein Klick auf eine Zeile fragt nach. Wann gefragt wird und was danach
-// offen ist, prüft LedgerCaptureClientTests; hier der Fokus und dass der Klick neben den Dialog ankommt.
+// offen ist, prüft LedgerCaptureClientTests; hier der Fokus, dass ein Screenreader mit ihm die Frage samt Text vorliest
+// (Rolle und Bezüge des Dialogs), und dass der Klick neben den Dialog ankommt.
 test("[fokus] Neue Buchung angefangen: die Frage startet auf „Weiter eingeben“ und gibt den Fokus ins Formular zurück", async () => {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   try {
@@ -203,6 +204,20 @@ test("[fokus] Neue Buchung angefangen: die Frage startet auf „Weiter eingeben�
       await row.click();
       await question.waitFor();
       assert.ok(await focused(keep), `${way}: Fokus auf „Weiter eingeben“`);
+      const announced = await question.evaluate((el) => {
+        const text = (attribute) => document.getElementById(el.getAttribute(attribute))?.textContent;
+        return { role: el.getAttribute("role"), modal: el.getAttribute("aria-modal"), title: text("aria-labelledby"), message: text("aria-describedby") };
+      });
+      assert.deepEqual(
+        announced,
+        {
+          role: "alertdialog",
+          modal: "true",
+          title: "Angefangene Buchung verwerfen?",
+          message: "Deine Eingaben in „Neue Buchung“ gehen verloren.",
+        },
+        `${way}: der Dialog nennt Frage und Text`
+      );
       await close();
       await question.waitFor({ state: "detached" });
       assert.ok(await focused(amount), `${way}: Fokus wieder im Betrag`);
