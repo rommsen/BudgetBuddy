@@ -11,14 +11,13 @@ Catalog of this bounded context's tasks by status.
 
 <!-- task-counts:start -->
 - **Backlog:** 3
-- **Todo:** 1
+- **Todo:** 0
 - **Doing:** 0
-- **Done:** 114
+- **Done:** 115
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **budgeting-c0kty** — Ladezeit des Budgets auswerten und entscheiden, was sie senkt (Monat im Client aufheben, eine Anfrage, Readmodel) (spike) — `todo/budgeting-c0kty-ladezeit-budget-auswerten.md`
 <!-- todo-list:end -->
 
 ### Doing
@@ -27,6 +26,7 @@ Catalog of this bounded context's tasks by status.
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **budgeting-c0kty** — Ladezeit des Budgets auswerten und entscheiden, was sie senkt (Monat im Client aufheben, eine Anfrage, Readmodel) (spike) — `done/budgeting-c0kty-ladezeit-budget-auswerten.md`
 - **budgeting-tehy1** — "YNAB-Rückbau 4: Budget ohne YNAB. Zweig WithYnab, Rahmen und Monat aus YNAB, Vergleich mit YNAB, Targets nach YNAB, Übernahme- und Referenz-Dienst, Kategorie-Port nach YNAB und Filter „ausgeblendet“ entfernen; Stand, Monatsfenster und Anker bleiben lesbar" (refactor) — `done/budgeting-tehy1-budget-ohne-ynab.md`
 - **budgeting-wbvzn** — "Ein Übertrag über die Budget-Grenze wirkt im Budget: ins Konto außerhalb ist eine Ausgabe mit frei wählbarer Kategorie, zurück eine Einnahme nach „Zu verteilen“" (feature) — `done/budgeting-wbvzn-uebertrag-ueber-die-budget-grenze.md`
 - **budgeting-rfa0h** — "Regel-Formular zeigt alte Kategorien bis zum Neuladen der App" (bug) — `done/budgeting-rfa0h-regel-formular-zeigt-alte-kategorien.md`

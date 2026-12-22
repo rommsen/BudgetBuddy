@@ -5,6 +5,44 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 14:24 -- Task verified and completed: budgeting-c0kty - Ladezeit des Budgets auswerten und entscheiden, was sie senkt (Monat im Client aufheben, eine Anfrage, Readmodel)
+
+**Type:** Work / Task completion
+**Task:** budgeting-c0kty - Ladezeit des Budgets auswerten und entscheiden, was sie senkt (Monat im Client aufheben, eine Anfrage, Readmodel)
+**Summary:** Größter Schritt ist die Aktivität je Kategorie (561 von 864 ms); Abhilfe als Folge-Task, Browsermessung von Roman gestrichen
+**Duration:** (unknown)
+**Verification:** ohne Verifier, Zahlen aus Log und Benchmark
+**Files changed:** 0
+**Tests added:** 0
+**ADRs written:** none
+
+---
+
+## 2026-12-22 14:24 -- Batch started: [budgeting-c0kty]
+
+**Type:** Work / Batch start
+**Tasks:** budgeting-c0kty - Ladezeit des Budgets auswerten und entscheiden, was sie senkt (Monat im Client aufheben, eine Anfrage, Readmodel)
+**Parallel:** no (in der Sitzung mit Roman ausgewertet, kein Worker)
+
+---
+
+## 2026-12-22 14:24 -- Modeling / Promoted: ledger-agmkp - "Budget lädt schneller: Monatsaktivität je Kategorie in einem Durchgang statt je Kategorie über alle Buchungen"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-22 14:24 -- Modeling / Captured: ledger-agmkp - "Budget lädt schneller: Monatsaktivität je Kategorie in einem Durchgang statt je Kategorie über alle Buchungen"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Aus budgeting-c0kty (Ladezeit ausgewertet): Aktivität je Kategorie in einem Durchgang summieren.
+
+---
+
 ## 2026-12-22 14:20 -- Modeling / Promoted: budgeting-c0kty - Ladezeit des Budgets auswerten und entscheiden, was sie senkt (Monat im Client aufheben, eine Anfrage, Readmodel)
 
 **Type:** Modeling / Promote
