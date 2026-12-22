@@ -234,6 +234,14 @@ let accountScopeOf (filter: AccountFilter) : LedgerAccountScope =
     | AllAccounts -> OnlyBudgetAccounts
     | OneAccount _ -> EveryAccount
 
+/// Gehört ein Konto in die gewählte Sicht (ledger-k4d2r)? Bei einem gewählten Konto nur es selbst, in „Alle im Budget“
+/// jedes Konto im Budget; ein unbekanntes zählt als im Budget (`accountOnBudget`). Rein.
+let private accountInView (model: Model) : Guid -> bool =
+    match model.SelectedFilter with
+    | Some (OneAccount id) -> (=) id
+    | Some AllAccounts
+    | None -> accountOnBudget model.Accounts
+
 /// Die Anfrage der Monatssummen (ledger-rd7gb): das gewählte Konto oder „Alle im Budget“ und der Monatserste des
 /// Berliner Kalendertags `today`. Rein.
 let monthFlowQuery (filter: AccountFilter) (today: DateTime) : LedgerMonthFlowQuery =
@@ -1024,7 +1032,8 @@ let applyTransferResult (entryId: Guid) (account: LedgerAccountId) (outcome: Cat
 /// `newState` ist das Flag, das der Befehl gesetzt hat. Die Zeile bleibt an ihrem Platz; passt
 /// sie bei aktivem Chip "Rückfrage Lena" nicht mehr zum Filter, bleibt sie ausgegraut stehen
 /// (`applyFilterEffect`, wie bei der Kategorie), erst das nächste Laden nimmt sie heraus. Der
-/// Zähler "Rückfrage Lena (n)" folgt dem BB-Stand. Rein, ohne Proxy.
+/// Zähler "Rückfrage Lena (n)" folgt dem BB-Stand, wenn das Konto der Buchung in die gewählte Sicht gehört
+/// (`accountInView`): im Durchgehen steht auch eine Karte eines anderen Kontos. Rein, ohne Proxy.
 let private applyFlagResult (entryId: Guid) (newState: FlagState) (outcome: FlagOutcome) (model: Model) : Model =
     let cleared = { model with FlagRows = model.FlagRows |> Map.remove entryId }
     match findEntry cleared entryId with
@@ -1033,10 +1042,11 @@ let private applyFlagResult (entryId: Guid) (newState: FlagState) (outcome: Flag
     | Some entry ->
         let updated = { entry with Flag = flagOfState newState }
         let isLena (e: LedgerEntryView) = if e.Flag = AskLena then 1 else 0
+        let delta = if accountInView cleared entry.AccountId then isLena updated - isLena entry else 0
         changeEntry
             entry
             updated
-            { cleared with AskLenaCount = max 0 (cleared.AskLenaCount + isLena updated - isLena entry) }
+            { cleared with AskLenaCount = max 0 (cleared.AskLenaCount + delta) }
 
 /// Trägt das Ergebnis von `setEntryMemo` in den Zustand ein (ADR 0062): die Zeile bekommt das
 /// gespeicherte Memo, das Eingabefeld dieser Buchung
@@ -1075,7 +1085,7 @@ let private afterEntryChange (entryId: Guid) (model: Model) : Cmd<Msg> =
 /// und Sortierung gehen über `applyEntryChange` mit (ledger-mmh7k). Hat der Server die Gegenbuchung
 /// eines Übertrags mitgezogen (`CounterpartEntryId`, ledger-t4rk8), gilt dasselbe für ihre geladene
 /// Zeile, mit umgekehrtem Vorzeichen, ohne Neuladen. Ist sie nicht geladen, aber im Umfang der Liste
-/// („Alle im Budget“ oder ihr Konto), holt der Folgebefehl Trefferzahl und Summe still neu. Rein.
+/// (`accountInView`: ihr Konto ist gewählt oder steht in „Alle im Budget“ im Budget), holt der Folgebefehl Trefferzahl und Summe still neu. Rein.
 let private applyAmountResult (entryId: Guid) (outcome: AmountOutcome) (model: Model) : Model * Cmd<Msg> =
     let cleared =
         { model with
@@ -1099,12 +1109,9 @@ let private applyAmountResult (entryId: Guid) (outcome: AmountOutcome) (model: M
         // Das Konto der Gegenbuchung: das Konto des Kassenbuchs zum Übertragsziel der Buchung. Unbekannt zählt als im
         // Umfang, eine überflüssige Summenabfrage schadet nicht.
         let counterpartInScope () =
-            match cleared.SelectedFilter with
-            | Some (OneAccount id) ->
-                entry
-                |> Option.bind (fun e -> e.TransferAccountId)
-                |> Option.forall (fun (LedgerAccountId target) -> target = id)
-            | _ -> true
+            entry
+            |> Option.bind (fun e -> e.TransferAccountId)
+            |> Option.forall (fun (LedgerAccountId target) -> accountInView cleared target)
         let refresh = if not loaded.Loaded && counterpartInScope () then Cmd.ofMsg RunRefreshTotals else Cmd.none
         loaded.Changed, refresh
 
@@ -1559,14 +1566,15 @@ let private applyCategoryBatch
 /// (die Aktion selbst); die Rücknahme lässt eine neue Auswahl stehen. Jede geänderte geladene
 /// Zeile trägt das neue Flag und ihren Fehlschlag; fällt sie aus dem aktiven Filter, bleibt sie
 /// ausgegraut stehen (`applyFilterEffect`, wie im Detail), eine Rücknahme macht sie wieder zum
-/// Treffer. Der Zähler "Rückfrage Lena (n)" folgt den Vorzuständen der Antwort, auch bei
-/// Buchungen, die nie geladen waren. Rein, ohne Proxy.
+/// Treffer. Der Zähler "Rückfrage Lena (n)" folgt bei geladenen Zeilen den Vorzuständen der Antwort. Eine nicht
+/// geladene Buchung steht vielleicht auf einem Konto außerhalb der gewählten Sicht, und die Antwort nennt kein Konto:
+/// ändert sich dort eine Rückfrage, holt der Folgebefehl die Zähler neu (`RunRefreshTotals`). Rein, ohne Proxy.
 let private applyFlagBatch
     (newStateOf: Guid -> FlagState)
     (endSelection: bool)
     (outcome: FlagBatchOutcome)
     (model: Model)
-    : Model =
+    : Model * Cmd<Msg> =
     let ended =
         if endSelection then
             { model with
@@ -1577,8 +1585,14 @@ let private applyFlagBatch
         else
             { model with BatchRunning = None }
     let isLena (state: FlagState) = if flagOfState state = AskLena then 1 else 0
-    let askLenaDelta =
-        outcome.Changed |> List.sumBy (fun c -> isLena (newStateOf c.EntryId) - isLena c.Previous)
+    let loadedIds =
+        match ended.Entries with
+        | Success entries -> entries |> List.map (fun e -> e.Id) |> Set.ofList
+        | _ -> Set.empty
+    let deltaOf (c: FlagBatchChange) = isLena (newStateOf c.EntryId) - isLena c.Previous
+    let loadedChanges, otherChanges = outcome.Changed |> List.partition (fun c -> loadedIds.Contains c.EntryId)
+    let askLenaDelta = loadedChanges |> List.sumBy deltaOf
+    let refresh = if otherChanges |> List.exists (fun c -> deltaOf c <> 0) then Cmd.ofMsg RunRefreshTotals else Cmd.none
     let withCount = { ended with AskLenaCount = max 0 (ended.AskLenaCount + askLenaDelta) }
     let changeById = outcome.Changed |> List.map (fun c -> c.EntryId, c) |> Map.ofList
     let update (e: LedgerEntryView) : LedgerEntryView option =
@@ -1597,7 +1611,7 @@ let private applyFlagBatch
                 Entries = Success (entries |> List.map (fun e -> updatedById |> Map.tryFind e.Id |> Option.defaultValue e))
                 DetailFor = withCount.DetailFor |> Option.map (fun d -> update d |> Option.defaultValue d) }
         | _ -> withCount
-    updatedById |> Map.toList |> List.fold (fun m (_, e) -> applyFilterEffect e m) withRows
+    updatedById |> Map.toList |> List.fold (fun m (_, e) -> applyFilterEffect e m) withRows, refresh
 
 /// Was das Filter-Sheet unter 1024 px zeigt (ledger-npqcb): bei offenem Sheet die Sortierung, die Kategorie- oder die
 /// Zeitraum-Auswahl an Stelle der Filter, sonst die Filter.
@@ -5112,8 +5126,8 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             match target with
             | AssignLena -> { Color = lenaColorOf model.LenaFlagColor; Name = Some lenaFlagName }
             | WithdrawLena -> { Color = None; Name = None }
-        let model' = applyFlagBatch (fun _ -> newState) true outcome model
-        model', Cmd.none, PostFeedback (flagBatchFeedback target outcome)
+        let model', refresh = applyFlagBatch (fun _ -> newState) true outcome model
+        model', refresh, PostFeedback (flagBatchFeedback target outcome)
 
     | LenaBatchDone (_, Error message) ->
         { model with BatchRunning = None },
@@ -5140,13 +5154,13 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // Ohne neue Aktion: eine Aktion, ein Toast, eine Rücknahme.
         let previousById = items |> List.map (fun i -> i.EntryId, i.Previous) |> Map.ofList
         let newStateOf id = previousById |> Map.tryFind id |> Option.defaultValue { Color = None; Name = None }
-        let model' = applyFlagBatch newStateOf false outcome model
+        let model', refresh = applyFlagBatch newStateOf false outcome model
         let external =
             match flagBatchSendFailures outcome |> List.tryHead with
             | Some reason -> PostFeedback (feedbackNote FeedbackWarning flagHintTitle (Some reason))
             | None when List.isEmpty outcome.Changed -> NoOp
             | None -> PostFeedback (batchRestoredFeedback "Flag" (List.length outcome.Changed))
-        model', Cmd.none, external
+        model', refresh, external
 
     | FlagBatchRestored (_, Error message) ->
         { model with BatchRunning = None },

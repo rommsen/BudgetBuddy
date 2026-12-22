@@ -269,6 +269,49 @@ let clientTests =
             Expect.equal (payeeChoicesScope reviewing) EveryAccount "alle Konten"
         }
 
+        // Bug (Review zu ledger-k4d2r): `applyFlagResult` zählte jede Buchung mit, auch eine, die nicht in die Sicht gehört.
+        test "Im Durchgehen ändert ein Lena-Flag die Zahl in „Alle im Budget“ nur bei einer Buchung im Budget" {
+            let asked = { Color = Some "purple"; Name = Some "Lena" }
+            let none : FlagState = { Color = None; Name = None }
+            for account, change in [ depot, 0; giro, 1 ] do
+                let card = { entryOn account with NeedsReview = true }
+                let opened, _ = send ReviewOpened { shown AllAccounts with AskLenaCount = 2; LenaFlagColor = Success (Some "purple") }
+                let walking, _ = send (ReviewQueueLoaded (opened.ReviewGeneration, Ok [ card ])) opened
+                let flagged, _ = send (LenaFlagSet (card.Id, AssignLena, Ok { Previous = none; Change = FlagChanged; WriteBack = FlagNotSent })) walking
+                Expect.equal flagged.AskLenaCount (2 + change) $"gefragt, {card.AccountId}"
+                let restored, _ = send (FlagRestored (card.Id, none, Ok { Previous = asked; Change = FlagChanged; WriteBack = FlagNotSent })) flagged
+                Expect.equal restored.AskLenaCount 2 $"zurückgenommen, {card.AccountId}"
+        }
+
+        // Bug (Review zu ledger-k4d2r): `applyFlagBatch` zog jede Buchung der Antwort ab, auch die eines anderen Kontos.
+        // Die Antwort kennt nur Ids: nicht geladene zählt der Server neu.
+        test "Rückgängig einer Sammel-Rückfrage vom Depot lässt die Zahl in „Alle im Budget“ stehen und fragt sie neu ab" {
+            let asked = { Color = Some "purple"; Name = Some "Lena" }
+            let none : FlagState = { Color = None; Name = None }
+            let undo (ids: Guid list) (model: Model) =
+                let items = ids |> List.map (fun id -> ({ EntryId = id; Previous = none }: FlagRestoreItem))
+                let changed = ids |> List.map (fun id -> ({ EntryId = id; Previous = asked; WriteBack = FlagNotSent }: FlagBatchChange))
+                send (FlagBatchRestored (items, Ok { Changed = changed; UnchangedCount = 0; FailedCount = 0; HeldCount = 0 })) model
+            let row = { entryOn giro with Flag = AskLena }
+            let all = { shown AllAccounts with Entries = Success [ row ]; AskLenaCount = 3 }
+            let elsewhere, sent = undo [ Guid.NewGuid(); Guid.NewGuid() ] all
+            Expect.equal elsewhere.AskLenaCount 3 "nicht geladen: bleibt bis zur Antwort"
+            Expect.contains sent RunRefreshTotals "neu abgefragt"
+            let loaded, sent = undo [ row.Id ] all
+            Expect.equal loaded.AskLenaCount 2 "geladen: zählt sofort"
+            Expect.isFalse (List.contains RunRefreshTotals sent) "ohne Abfrage"
+        }
+
+        test "Eine nicht geladene Gegenbuchung holt die Summe in „Alle im Budget“ nur neu, wenn ihr Konto im Budget steht" {
+            for target, refreshes in [ depot, false; giro, true; Guid.NewGuid(), true ] do
+                let entry = { entryOn giro with IsTransfer = true; TransferAccountId = Some (LedgerAccountId target) }
+                let outcome =
+                    { PreviousAmount = eur -12.50m; CurrentAmount = eur -20m; AmountChange = AmountChanged; AmountWriteBack = AmountNotSent
+                      CounterpartEntryId = Some (Guid.NewGuid()) }
+                let _, sent = send (AmountSet (entry.Id, Ok outcome)) { shown AllAccounts with Entries = Success [ entry ] }
+                Expect.equal (List.contains RunRefreshTotals sent) refreshes $"Gegenkonto {target}"
+        }
+
         // Regression: `rowMatchesFilters` hielt eine Buchung außerhalb für einen Treffer von „Ohne Kategorie“.
         test "„Ohne Kategorie“ passt nie zu einer Buchung außerhalb, zu einer im Budget weiter" {
             let filters = { noFilters with WithoutCategory = true }
