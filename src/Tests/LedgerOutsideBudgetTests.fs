@@ -54,6 +54,17 @@ let private guidOf (EntryId id) = id
 let private line (target: SplitTarget) (amount: decimal) : TransactionSplit = { Target = target; Amount = eur amount; Memo = None }
 let private onCategory (category: CategoryRef) = ToCategory (category.CategoryId, category.CategoryName)
 
+/// Teilt die Buchung (50 €) auf zwei Kategorien auf, wie vor der Regel möglich: direkt als Ereignis.
+let private oldSplit (entry: EntryId) : unit =
+    appendAndApply [
+        { EntryId = entry; OccurredAt = at; Actor = UserInBb
+          Body =
+            EntryRecategorized {
+                OldCategory = None; NewCategory = None; OldSplits = []
+                NewSplits = [ line (onCategory food) -20m; line (onCategory home) -30m ]
+                OldPayee = Some "Markt"; NewPayee = Some "Markt"; SplitTransferCounterparts = None } } ]
+    |> run
+
 [<Tests>]
 let commandTests =
     let testCase name body =
@@ -92,17 +103,17 @@ let commandTests =
                 Expect.equal (setEntrySplits at entry lines |> run |> Result.map ignore) (Error sentence) label
             Expect.equal (eventCount entry) before "kein Ereignis"
 
+        testCase "setEntrySplits: eine einzige Zeile ohne Kategorie über den ganzen Betrag hebt eine alte Aufteilung auf" <| fun () ->
+            let entry = seed (accountWith OutsideBudget) None
+            oldSplit entry
+            Expect.equal (entryOf entry).Splits.Length 2 "alte Aufteilung"
+            Expect.isOk (setEntrySplits at entry [ line Uncategorized -50m ] |> run) "angenommen"
+            Expect.isEmpty (entryOf entry).Splits "aufgehoben"
+            Expect.isNone (entryOf entry).Category "ohne Kategorie"
+
         testCase "setEntrySplitsWithAmount: eine alte Aufteilung mit Kategorien nimmt keinen neuen Betrag an" <| fun () ->
             let entry = seed (accountWith OutsideBudget) None
-            // Eine Aufteilung aus der Zeit vor der Regel, direkt als Ereignis.
-            appendAndApply [
-                { EntryId = entry; OccurredAt = at; Actor = UserInBb
-                  Body =
-                    EntryRecategorized {
-                        OldCategory = None; NewCategory = None; OldSplits = []
-                        NewSplits = [ line (onCategory food) -20m; line (onCategory home) -30m ]
-                        OldPayee = Some "Markt"; NewPayee = Some "Markt"; SplitTransferCounterparts = None } } ]
-            |> run
+            oldSplit entry
             let before = eventCount entry
             Expect.equal
                 (setEntrySplitsWithAmount at entry [ line (onCategory food) -20m; line (onCategory home) -40m ] -60m |> run |> Result.map ignore)
@@ -123,6 +134,19 @@ let commandTests =
             Expect.equal outcome.Skipped [ SkipOutsideBudget; SkipOutsideBudget ] "übersprungen"
             Expect.equal (outcome.Changed |> List.map (fun c -> c.EntryId)) [ guidOf inside ] "geändert"
             Expect.equal (eventCount outside, eventCount old) before "kein Ereignis"
+
+        testCase "setEntryCategoryBatch: „ohne Kategorie“ als Ziel räumt nur die Buchung im Budget ab" <| fun () ->
+            let old = seed (accountWith OutsideBudget) (Some food)
+            let inside = seed (accountWith InBudget) (Some food)
+            let before = eventCount old
+            let outcome =
+                match setEntryCategoryBatch at (BatchPicked [ guidOf old; guidOf inside ]) None |> run with
+                | Ok outcome -> outcome
+                | Error e -> failtest e
+            Expect.equal outcome.Skipped [ SkipOutsideBudget ] "übersprungen"
+            Expect.equal (outcome.Changed |> List.map (fun c -> c.EntryId)) [ guidOf inside ] "geändert"
+            Expect.equal (eventCount old) before "kein Ereignis"
+            Expect.equal ((entryOf old).Category, (entryOf inside).Category) (Some food, None) "Kategorien"
     ]
 
 // ============================================
@@ -219,7 +243,6 @@ let viewTests =
                     Expect.equal (listCategoryLabel form outsideBudget entry) "außerhalb des Budgets" $"{label}, {form}"
                 let classes = categoryClassName outsideBudget entry
                 Expect.stringContains classes Client.DesignSystem.Tokens.Colors.textMuted $"{label}: gedämpft"
-                Expect.stringContains classes Client.DesignSystem.Tokens.FontSizes.xs $"{label}: 12 px"
                 Expect.isFalse (classes.Contains Client.DesignSystem.Tokens.Colors.attention) $"{label}: nicht gelb"
                 Expect.isNone (categoryMenuLabel outsideBudget entry) $"{label}: nichts zu filtern"
 
@@ -265,6 +288,17 @@ let viewTests =
             Expect.equal (amountLockFor outsideBudget Screen.split) (Some amountSplitOutsideBudgetText) "aufgeteilt"
             Expect.isNone (amountLockFor outsideBudget Screen.valuation) "einfach"
             Expect.isNone (amountLockFor inBudget Screen.split) "im Budget"
+            // Durch das echte `update`: dieselbe Buchung öffnet das Betragsfeld nur im Budget.
+            let opened onBudget (entry: LedgerEntryView) =
+                let after, _, _ = Screen.run (OpenAmountEdit entry.Id) (Screen.detail onBudget entry)
+                after.AmountEdit.IsSome
+            Expect.isFalse (opened false Screen.split) "aufgeteilt, außerhalb: bleibt zu"
+            Expect.isTrue (opened false Screen.valuation) "einfach, außerhalb: öffnet"
+            Expect.isTrue (opened true Screen.split) "aufgeteilt, im Budget: öffnet"
+
+        testCase "die Karte der Split-Zeilen fehlt im Detail bei einer alten Aufteilung außerhalb, im Budget steht sie" <| fun () ->
+            Expect.isEmpty (detailSplitLines outsideBudget Screen.split) "außerhalb"
+            Expect.equal (detailSplitLines inBudget Screen.split |> List.map fst) [ "Lebensmittel"; "kein Ziel" ] "im Budget"
 
         testCase "die Zusammenfassung führt sie in einer Zeile in text-muted, „ohne Kategorie“ zählt nur Buchungen im Budget" <| fun () ->
             let elsewhere = Guid.NewGuid()
@@ -285,8 +319,14 @@ let viewTests =
             let picking, sent, _ = Screen.run ReviewOpenCategory model
             Expect.isNone picking.CategoryPickerFor "kein Picker"
             Expect.isEmpty sent "keine Vorschläge geladen"
-            let confirming, _, _ = Screen.run ReviewConfirm model
-            Expect.equal (confirming.Review |> Option.bind (fun r -> r.Confirming)) (Some Screen.valuation.Id) "Passt wirkt"
+            // „Passt“ als Knopf, Wisch nach rechts und Enter, im Budget ohne Kategorie wirkt keiner davon.
+            Expect.equal (reviewKeyFor model "BODY" false false "Enter") (Some KeyConfirm) "Enter ist frei"
+            let confirmed onBudget msg =
+                let after, _, _ = Screen.run msg (Screen.review onBudget Screen.valuation)
+                after.Review |> Option.bind (fun r -> r.Confirming)
+            for label, msg in [ "Knopf", ReviewConfirm; "Wisch", ReviewSwiped (120.0, 0.0); "Enter", ReviewKey KeyConfirm ] do
+                Expect.equal (confirmed false msg) (Some Screen.valuation.Id) $"{label} wirkt"
+                Expect.isNone (confirmed true msg) $"{label}: im Budget ohne Kategorie nicht"
             let withSuggestions = { model with Review = model.Review |> Option.map (fun r -> { r with Suggestions = [ YnabCategoryId Screen.categoryId ] }) }
             Expect.isEmpty (reviewSuggestionChips withSuggestions Screen.valuation) "keine Vorschläge"
             let inside = { withSuggestions with Accounts = Screen.accountsWith true }

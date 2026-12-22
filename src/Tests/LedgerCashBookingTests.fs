@@ -313,7 +313,33 @@ let adapterTests =
 
 [<Tests>]
 let botLiveTargetTests =
-    testList "Bot echte Umgebung (Quick-Add-Konto)" [
+    // Geteilt: die In-Memory-DB (`TestGroups.InMemoryDb`), hier die Einstellung des Quick-Add-Kontos.
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Bot echte Umgebung (Quick-Add-Konto)" [
+        // Belegt, dass der Live-Port die Budget-Achse prüft (ledger-hhgab): `botTargetOf` allein ist oben geprüft, ohne
+        // den Anschluss buchte Bob eine Kategorie auf ein Konto außerhalb des Budgets.
+        testCase "die echte Umgebung lehnt ein Quick-Add-Konto außerhalb des Budgets ab, im Budget ist es das Ziel" <| fun () ->
+            initialize ()
+            let live = Server.BotApi.liveDeps (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
+            let resolveWith (account: LedgerAccount) =
+                let (YnabAccountId id) = ynabIdOf account
+                global.Persistence.Settings.setSetting quickAddAccountSettingKey (id.ToString()) false |> Async.RunSynchronously
+                live.ResolveTarget () |> Async.RunSynchronously
+            let inside = mirroredAccount ()
+            let outside = { mirroredAccount () with BudgetAxis = OutsideBudget }
+            saveAccount outside |> Async.RunSynchronously
+            let previous = global.Persistence.Settings.getSetting quickAddAccountSettingKey |> Async.RunSynchronously
+            try
+                Expect.equal (resolveWith outside) (Error Server.BotApi.botAccountOutsideBudgetText) "außerhalb"
+                Expect.equal
+                    (resolveWith inside |> Result.map (fun target -> target.LedgerAccountId, target.AccountName))
+                    (Ok (inside.Id, inside.Name))
+                    "im Budget"
+            finally
+                match previous with
+                | Some value -> global.Persistence.Settings.setSetting quickAddAccountSettingKey value false |> Async.RunSynchronously
+                | None -> global.Persistence.Settings.deleteSetting quickAddAccountSettingKey |> Async.RunSynchronously
+
         testCase "die echte Umgebung löst das Quick-Add-Konto über die gemeinsame Lesefunktion auf" <| fun () ->
             // Belegt den Live-Port `ResolveTarget` (Test-Doktrin Punkt 3). Die Test-Datenbank
             // hat kein gespiegeltes Quick-Add-Konto; die Negativtabelle setzt die Einstellung

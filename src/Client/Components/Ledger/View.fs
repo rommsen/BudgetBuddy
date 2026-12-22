@@ -1202,6 +1202,11 @@ let splitLineTexts (entry: LedgerEntryView) : (string * string) list =
     |> List.map (fun split ->
         splitTargetLabel entry.SplitCategoryGroupNames split, Money.formatAmountText false true split.Amount.Amount split.Amount.Currency)
 
+/// Die Karte der Split-Zeilen im Detail; leer heißt keine Karte. Auf einem Konto außerhalb des Budgets keine, auch bei
+/// einer alten Aufteilung: die Zeilen nennen Kategorien, die dort nicht gelten (ledger-hhgab). Rein.
+let detailSplitLines (isOnBudget: Guid -> bool) (entry: LedgerEntryView) : (string * string) list =
+    if entryOutsideBudget isOnBudget entry then [] else splitLineTexts entry
+
 let private accountNameOf (model: Model) (entry: LedgerEntryView) : string =
     match model.Accounts with
     | Success view ->
@@ -1826,10 +1831,8 @@ let private detailContent (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
               // öffnet den Picker (ledger-sfab0). Filtern und Ändern sind getrennte Ziele (ADR 0053).
               categoryField dispatch model entry
 
-              // Außerhalb des Budgets ohne Zeilen: sie nennen Kategorien, die dort nicht gelten (ledger-hhgab).
-              match splitLineTexts entry with
+              match detailSplitLines (accountOnBudget model.Accounts) entry with
               | [] -> ()
-              | _ when entryOutsideBudget (accountOnBudget model.Accounts) entry -> ()
               | lines ->
                   Html.div [
                       prop.className (if noteFlashing model entry AtSplits then Feedback.flash else "")
