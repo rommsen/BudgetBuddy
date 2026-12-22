@@ -1,7 +1,7 @@
 ---
 id: ledger-etfe2
 title: "Nach einer Änderung zeigt BB alte Stände: Kontostände, Listen und Übersicht laden nicht überall nach"
-status: backlog
+status: todo
 type: bug
 context: ledger
 created: 2026-12-22
