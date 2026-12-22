@@ -3875,10 +3875,20 @@ let private accountField
                               choices None groups.Budget
                               Html.div [
                                   prop.custom ("data-testid", "ledger-account-wealth-head")
-                                  prop.className "flex items-baseline justify-between gap-3 pt-4 pb-2"
+                                  // So hoch wie der Platzhalter: kommt die Summe nach, springt nichts.
+                                  prop.className "mt-4 mb-2 flex min-h-5 items-center justify-between gap-3 md:min-h-6"
                                   prop.children [
                                       Html.span [ prop.className Tokens.ListRoles.groupHeader; prop.text "Vermögen" ]
-                                      cardBalanceElement false groups.WealthTotal
+                                      // Größe und Farbe wie am Kopf der Seitenleiste.
+                                      match groups.WealthTotal with
+                                      | BalanceShown money ->
+                                          Money.balanceInline
+                                              "ledger-account-wealth-total"
+                                              true
+                                              $"{Tokens.FontSizes.xs} whitespace-nowrap"
+                                              money.Amount
+                                              money.Currency
+                                      | other -> cardBalanceElement false other
                                   ]
                               ]
                               choices None wealth

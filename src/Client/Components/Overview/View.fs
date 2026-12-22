@@ -241,8 +241,11 @@ type AccountsGroup = {
 /// Budgets ein Kopf „Konten“. Rein.
 let accountsGroups (accounts: LedgerAccountView list) (balances: RemoteData<LedgerAccountBalanceView list>) : AccountsGroup list =
     let groups = Components.Ledger.View.buildAccountGroups accounts balances
-    // Vorn steht immer „Alle im Budget“: hier der Kopf, keine Zeile.
-    let inBudget (title: string) = { Title = title; Total = groups.Budget.Head.Balance; Rows = groups.Budget.Tail }
+    // Vorn steht „Alle im Budget“: hier der Kopf, keine Zeile.
+    let inBudget (title: string) =
+        match groups.Budget with
+        | total :: rows -> { Title = title; Total = total.Balance; Rows = rows }
+        | [] -> { Title = title; Total = Components.Ledger.View.BalancePending; Rows = [] }
     match groups.Wealth with
     | [] -> [ inBudget "Konten" ]
     | wealth -> [ inBudget "Budget"; { Title = "Vermögen"; Total = groups.WealthTotal; Rows = wealth } ]

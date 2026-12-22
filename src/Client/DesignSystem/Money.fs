@@ -576,7 +576,7 @@ let accountChoiceRow (testId: string) (label: string) (hint: string option) (val
         prop.className (
             // Alle Zeilen in Primärtext mit Trennlinie (Prototyp `.row`: 56 px, 500); das gewählte Konto
             // markieren nur Haken und Akzentrahmen (ledger-d9z3n, Iteration 2).
-            "account-choice-row w-full flex items-center gap-3 px-3 py-2 min-h-14 text-left transition-colors hover:bg-surface-hover "
+            "account-choice-row w-full flex items-center gap-3 px-3 py-2 min-h-14 text-left transition-colors hover:bg-surface-hover first:rounded-t-xl last:rounded-b-xl "
             + if isActive then $"border rounded-xl {Tokens.Borders.accent}" else "border border-transparent border-b-border-subtle last:border-b-transparent"
         )
         prop.children [

@@ -1917,6 +1917,8 @@ export const STATES = [
         await openLedger(page);
         await page.getByTestId("ledger-account-field").click();
         await allHints(page.locator('.bottom-sheet.active [data-testid="ledger-account-sheet"]'));
+        // Die Summe am Kopf „Vermögen“ prüft kein anderer Test (Review zu ledger-t0na2).
+        await page.getByTestId("ledger-account-wealth-total").filter({ hasText: "18.150,40" }).waitFor();
         return;
       }
       if (page.viewportSize().width === DEPOT_SHEET_WIDTH) {
