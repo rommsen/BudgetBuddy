@@ -311,6 +311,10 @@ let schemaVersionOf (event: BudgetEvent) : int =
     | BudgetEvent.AssignmentChangedInBb _ -> 2
     | _ -> 1
 
+/// Die Actor-Art einer Entscheidung in BB. Nur sie trägt einen Nutzer in `actor_ref` (ADR 0121).
+[<Literal>]
+let private UserDecisionKind = "UserInBb"
+
 /// Die Actor-Art (ADR 0084 Punkt 2): Entscheidungen, Pausen und ungesendet geschlossene Ziele
 /// kommen von einem Nutzer (`toNewEvent` setzt seine Id), Rückschreib- und Schritt-Ergebnisse vom Spiegel.
 let actorKindOf (event: BudgetEvent) : string =
@@ -323,7 +327,7 @@ let actorKindOf (event: BudgetEvent) : string =
     | BudgetEvent.AssignmentWriteBackWithdrawn _
     | BudgetEvent.YnabGoalChangedFromBb _
     | BudgetEvent.TargetSet _
-    | BudgetEvent.TargetRemoved _ -> "UserInBb"
+    | BudgetEvent.TargetRemoved _ -> UserDecisionKind
     | BudgetEvent.AssignmentWrittenBackToYnab _
     | BudgetEvent.AssignmentWriteBackFailed _
     | BudgetEvent.AssignmentWriteBackSupersededInYnab _
@@ -868,11 +872,13 @@ let decodePayload (eventType: string) (version: int) (payload: string) : Result<
 
 /// Ein Ereignis für `EventStore.append`. Der Zeitpunkt muss UTC sein (`EventStore.validate`). Der Nutzer steht nur an
 /// einer Entscheidung (`UserInBb`), ein Ereignis des Spiegels bleibt ohne Referenz.
-let toNewEvent (by: Decision) (event: BudgetEvent) : EventStore.NewEvent = {
-    EventType = eventTypeName event
-    SchemaVersion = schemaVersionOf event
-    Payload = encodePayload event
-    OccurredAt = by.At
-    ActorKind = actorKindOf event
-    ActorRef = if actorKindOf event = "UserInBb" then Some (userIdText by.User) else None
-}
+let toNewEvent (by: Decision) (event: BudgetEvent) : EventStore.NewEvent =
+    let actorKind = actorKindOf event
+    {
+        EventType = eventTypeName event
+        SchemaVersion = schemaVersionOf event
+        Payload = encodePayload event
+        OccurredAt = by.At
+        ActorKind = actorKind
+        ActorRef = if actorKind = UserDecisionKind then Some (userIdText by.User) else None
+    }
