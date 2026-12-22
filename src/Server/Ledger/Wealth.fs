@@ -4,7 +4,7 @@
 /// Papiere aus dem jüngsten Depotbestand bis zum Stichtag, auch der Papiere mit der Marke „neu“. Vor seinem ersten
 /// Depotbestand zählt auch ein Wertpapierkonto seine Buchungen, damit kein Geld verschwindet, das schon im Konto liegt.
 ///
-/// Rein, ohne I/O: Buchungen, Depotbestände und „heute“ kommen als Parameter, `QueryHandlers.getWealth` lädt.
+/// Rein, ohne I/O: Buchungen, Depotbestände und „heute“ kommen als Parameter, `QueryHandlers.getWealthWith` lädt.
 module Ledger.Wealth
 
 open System
@@ -54,16 +54,6 @@ type WealthInput = {
 /// Der Wert eines Kontos aus einem Depotbestand mit dem Kurszeitpunkt dazu.
 type private ValuedHoldings = { Day: DateOnly; Value: Money; PricedAt: DepotTimeView }
 
-let private toTimeView (time: HoldingTime) : DepotTimeView =
-    match time with
-    | HeldAt at -> DepotTimeAt at
-    | HeldOn day -> DepotTimeOn (day.ToDateTime TimeOnly.MinValue)
-
-let private localTime (time: HoldingTime) : DateTime =
-    match time with
-    | HeldAt at -> at
-    | HeldOn day -> day.ToDateTime TimeOnly.MinValue
-
 /// Der jüngste Kurszeitpunkt der Positionen, ohne Kurszeitpunkt der Stichtag der Bank, ohne Stichtag der Tag des Bestands.
 let private pricedAt (holdings: HoldingsOfDay) (positions: HoldingPosition list) : DepotTimeView =
     match positions |> List.choose (fun p -> p.PriceTime) with
@@ -81,11 +71,9 @@ let private valuedHoldings (depots: DepotHistory list) (account: LedgerAccountId
         |> List.map (fun h -> h, accountPositions depot.State account h.Positions)
         |> List.skipWhile (fun (_, positions) -> positions.IsEmpty)
         |> List.choose (fun (h, positions) ->
-            let values = positions |> List.choose (fun p -> p.Value)
-            if values.Length = positions.Length && values |> List.forall (fun v -> v.Currency = "EUR") then
-                Some { Day = h.Day; Value = sumMoney "EUR" values; PricedAt = pricedAt h positions }
-            else
-                None))
+            positionsValue "EUR" positions
+            |> Option.filter (fun value -> value.Currency = "EUR")
+            |> Option.map (fun value -> { Day = h.Day; Value = value; PricedAt = pricedAt h positions })))
 
 /// Der Stand eines Kontos an einem Stichtag. `bookings` sind seine Buchungen, `valued` seine Werte aus Depotbeständen.
 let private standAt (isSecurities: bool) (bookings: (DateTime * Money) list) (valued: ValuedHoldings list) (day: DateTime) : WealthStand =
@@ -114,7 +102,7 @@ let wealthView (today: DateTime) (first: DateTime) (last: DateTime) (input: Weal
     let known = input.Accounts |> List.map (fun a -> a.Id) |> Set.ofList
     let outside = outsideBudgetAccountIds input.Accounts
     let withoutRow = bookingsOf |> Map.toList |> List.map fst |> List.filter (fun id -> not (known.Contains id))
-    // Je Konto: Id, Name, ob es auch mit Stand 0 dasteht, und sein Stand je Tag.
+    // Je Konto: Id, Name, ob es auch mit Stand 0 dasteht, seine Werte aus Depotbeständen und sein Stand je Tag.
     let accounts =
         [ for account in input.Accounts do
               let isSecurities = account.Kind = SecuritiesAccount
@@ -123,13 +111,13 @@ let wealthView (today: DateTime) (first: DateTime) (last: DateTime) (input: Weal
               id, None, false, false ]
         |> List.map (fun (id, name, always, isSecurities) ->
             let bookings = bookingsOf |> Map.tryFind id |> Option.defaultValue []
-            let stand = standAt isSecurities bookings (valuedHoldings input.Depots id)
-            id, name, always, stand)
+            let valued = valuedHoldings input.Depots id
+            id, name, always, valued, standAt isSecurities bookings valued)
     let yearly, dates = keyDates today first last
     let point (date: KeyDate) : WealthPoint =
         let shown =
             accounts
-            |> List.choose (fun (id, name, always, stand) ->
+            |> List.choose (fun (id, name, always, _, stand) ->
                 let stand = stand date.Day
                 let (LedgerAccountId accountId) = id
                 let hasMoney = amountOf stand |> Option.exists (fun m -> m.Amount <> 0m)
@@ -149,9 +137,10 @@ let wealthView (today: DateTime) (first: DateTime) (last: DateTime) (input: Weal
           Accounts = shown }
     { Yearly = yearly
       Points = dates |> List.map point
+      // Aus den gewerteten Beständen, damit der genannte Beginn zu den Ständen passt.
       FirstHoldingsDay =
-        input.Depots
-        |> List.collect (fun d -> d.Holdings |> List.filter (fun h -> not h.Positions.IsEmpty) |> List.map (fun h -> h.Day.ToDateTime TimeOnly.MinValue))
+        accounts
+        |> List.collect (fun (_, _, _, valued, _) -> valued |> List.map (fun v -> v.Day.ToDateTime TimeOnly.MinValue))
         |> List.sort
         |> List.tryHead
       FirstBookingMonth =
