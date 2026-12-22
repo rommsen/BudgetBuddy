@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 15:17 -- Batch started: [ledger-agmkp]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-agmkp - "Budget lädt schneller: Monatsaktivität je Kategorie in einem Durchgang statt je Kategorie über alle Buchungen"
+**Parallel:** no (1 Worker, einzige bereite Task, während des Laufs dazugekommen)
+
+---
+
 ## 2026-12-22 15:17 -- Review-Lauf: design-system-bf7ry
 
 **Type:** Review / Review-Lauf
