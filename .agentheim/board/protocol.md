@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 17:36 -- Batch started: [ledger-etfe2, ledger-h5d5q, ledger-p507t]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-etfe2 - "Nach einer Änderung zeigt BB alte Stände: Kontostände, Listen und Übersicht laden nicht überall nach", ledger-h5d5q - "„Neue Buchung“: ungültiges Datum und doppeltes Absenden kommen still durch, Bob bucht auf gesperrte Konten", ledger-p507t - "Aufteilung: 1 Cent Abweichung lässt sich speichern, alte Aufteilungen mit YNAB-Kennung sind gesperrt"
+**Parallel:** yes (3 workers, Welle 2; ledger-t0na2 wartet auf ledger-etfe2)
+
+---
+
 ## 2026-12-22 17:36 -- Modeling / Promoted: ledger-p507t - "Aufteilung: 1 Cent Abweichung lässt sich speichern, alte Aufteilungen mit YNAB-Kennung sind gesperrt"
 
 **Type:** Modeling / Promote

@@ -1,7 +1,7 @@
 ---
 id: ledger-p507t
 title: "Aufteilung: 1 Cent Abweichung lässt sich speichern, alte Aufteilungen mit YNAB-Kennung sind gesperrt"
-status: todo
+status: doing
 type: bug
 context: ledger
 created: 2026-12-22

@@ -1,7 +1,7 @@
 ---
 id: ledger-h5d5q
 title: "„Neue Buchung“: ungültiges Datum und doppeltes Absenden kommen still durch, Bob bucht auf gesperrte Konten"
-status: todo
+status: doing
 type: bug
 context: ledger
 created: 2026-12-22
