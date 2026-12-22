@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 11:32 -- Batch started: [ledger-p2pgd, ledger-xk67j]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-p2pgd - "Angefangene „Neue Buchung“ und Filter gehen beim Wechsel der Sicht still verloren", ledger-xk67j - "Vermögen gesamt und Verlauf: Summe aller Konten getrennt nach im Budget und außerhalb, Verlauf je Monatsende aus Kontoständen und Depotbeständen"
+**Parallel:** yes (2 Worker; Romans Auftrag: beide in einer Welle, volle Gates nacheinander per Sperre, ledger-p2pgd wird zuerst integriert)
+
+---
+
 ## 2026-12-22 11:29 -- Modeling / Promoted: ledger-xk67j - "Vermögen gesamt und Verlauf: Summe aller Konten getrennt nach im Budget und außerhalb, Verlauf je Monatsende aus Kontoständen und Depotbeständen"
 
 **Type:** Modeling / Promote
