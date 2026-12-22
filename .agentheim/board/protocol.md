@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 16:32 -- Batch started: [ledger-t7ghn, ledger-eaab1]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-t7ghn - "Kassenbuch: Reste von YNAB und Code, den nur Tests rufen, streichen", ledger-eaab1 - "Depotbewertung bucht in Randfällen falsche Beträge"
+**Parallel:** yes (2 workers); ledger-etfe2, ledger-h5d5q, ledger-p507t und ledger-t0na2 warten auf ihre Vorgänger und werden im selben Lauf nachgezogen (Auftrag Roman)
+
+---
+
 ## 2026-12-22 16:27 -- Modeling / Promoted: ledger-eaab1 - "Depotbewertung bucht in Randfällen falsche Beträge"
 
 **Type:** Modeling / Promote

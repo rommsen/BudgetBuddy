@@ -1,7 +1,7 @@
 ---
 id: ledger-t7ghn
 title: "Kassenbuch: Reste von YNAB und Code, den nur Tests rufen, streichen"
-status: todo
+status: doing
 type: refactor
 context: ledger
 created: 2026-12-22

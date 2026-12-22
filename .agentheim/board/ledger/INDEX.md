@@ -11,19 +11,19 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 6
-- **Todo:** 2
-- **Doing:** 0
+- **Todo:** 0
+- **Doing:** 2
 - **Done:** 218
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **ledger-eaab1** — "Depotbewertung bucht in Randfällen falsche Beträge" (bug) — `todo/ledger-eaab1-depotbewertung-bucht-falsche-betraege.md`
-- **ledger-t7ghn** — "Kassenbuch: Reste von YNAB und Code, den nur Tests rufen, streichen" (refactor) — `todo/ledger-t7ghn-reste-von-ynab-und-code-nur-fuer-tests.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **ledger-eaab1** — "Depotbewertung bucht in Randfällen falsche Beträge" (bug) — `doing/ledger-eaab1-depotbewertung-bucht-falsche-betraege.md`
+- **ledger-t7ghn** — "Kassenbuch: Reste von YNAB und Code, den nur Tests rufen, streichen" (refactor) — `doing/ledger-t7ghn-reste-von-ynab-und-code-nur-fuer-tests.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
