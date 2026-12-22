@@ -30,6 +30,12 @@ ohne Konto ab und behalten ihr Verhalten. Ein alter Client ohne das Feld (Null) 
 `AmountDirection.orDefault`). Der Filter gilt in `entryFilterOfPageQuery`, also gleich für Liste, Payee-Vorschläge und
 die Auflösung einer Auswahl `AllExcept` im Stapel-Befehl (ledger-nhwrt): alle drei meinen dieselben Treffer.
 
+Der Filter „Ohne Kategorie“ und seine Anzahl zählen heute auch Buchungen auf Konten außerhalb des Budgets
+(`withoutCategoryClause` und `countWithoutCategoryEntries` in `src/Server/Ledger/Persistence.fs`, `rowMatchesFilters` im
+Client). Seit ledger-hhgab zeigen diese Zeilen „außerhalb des Budgets“, jede Bewertung des Depots bliebe trotzdem ein
+Treffer. Solche Buchungen sind kein offener Fall (ADR 0117), also nehmen Filter und Anzahl sie überall aus, auch am
+einzelnen Konto außerhalb.
+
 Nicht Teil dieser Task: Zähler und Warteschlange „zu prüfen“ (`NeedsReviewCount`, `getReviewQueue`) und die Übersicht.
 
 ## Acceptance criteria
@@ -42,7 +48,10 @@ Nicht Teil dieser Task: Zähler und Warteschlange „zu prüfen“ (`NeedsReview
 - [ ] Der Client setzt den Umfang in der Gesamtsicht „Alle im Budget“ für Liste, Nachladen, Payee-Vorschläge und die
       Kacheln „Eingänge/Ausgaben“; mit gewähltem Konto (auch außerhalb) gilt wie heute nur dieses Konto. Test der
       Anfrage im Client (reine Funktion).
-- [ ] Übersicht und Reports schicken den Umfang nicht und zeigen dieselben Zahlen wie vorher; bestehende Tests grün.
+- [ ] Der Filter „Ohne Kategorie“ und seine Anzahl enthalten keine Buchung auf einem Konto außerhalb des Budgets, auf dem
+      Server und in `rowMatchesFilters` gleich; Regressionstest vor dem Fix rot. Buchungen im Budget bleiben Treffer.
+- [ ] Übersicht und Reports schicken den Umfang nicht und zeigen dieselben Zahlen wie vorher (Ausnahme:
+      „ohne Kategorie“ ohne Buchungen auf Konten außerhalb); bestehende Tests grün.
 - [ ] README ledger: die Bullets zur Gesamtsicht und zum Monatsfluss beschreiben Liste, Trefferzahl und Summen nur aus
       Konten im Budget.
 - [ ] `./verify.sh` endet mit `VERIFY: PASS`.
