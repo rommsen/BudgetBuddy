@@ -346,9 +346,9 @@ type ImportPushOutcome =
 /// Ergebnis eines Imports: der Ausgang je Buchung.
 type ImportPushResult = {
     Outcomes: Map<TransactionId, ImportPushOutcome>
-    /// Das Konto steht außerhalb des Budgets (ledger-hhgab): keine der Buchungen hat eine Kategorie, und keine zählt im
-    /// Ergebnis des Abrufs als „ohne Kategorie“.
-    OutsideBudget: bool
+    /// Wo das Konto steht (ledger-hhgab): außerhalb des Budgets hat keine der Buchungen eine Kategorie, und keine zählt
+    /// im Ergebnis des Abrufs als „ohne Kategorie“.
+    BudgetAxis: BudgetAxis
 }
 
 /// Die offenen Gegenbuchungen, die neue Umsätze ersetzen (ledger-xbgv2, `assignCounterpartTakeovers`):
@@ -409,7 +409,7 @@ let pushBankImports
             let! categoryNames = Ledger.Persistence.loadCategoryNames ()
             let resolveCategoryName (YnabCategoryId id) = Map.tryFind id categoryNames
             let! accounts = Ledger.Persistence.loadAccounts ()
-            let outsideBudget = Server.Validation.accountOutsideBudget accounts accountId
+            let budgetAxis = budgetAxisOf accounts accountId
 
             // Dieselbe ImportId zweimal in einem Aufruf entstünde sonst zweimal.
             let candidates = candidates |> List.distinctBy (fun c -> c.Prepared.ImportId)
@@ -462,7 +462,11 @@ let pushBankImports
                                     RawPayee = candidate.RawPayee
                                     Memo = candidate.Memo
                                     PushedAt = now
-                                    ReviewSteps = if takeover.IsSome || outsideBudget then [] else candidate.ReviewSteps
+                                    ReviewSteps =
+                                        (match takeover, budgetAxis with
+                                         | None, InBudget -> candidate.ReviewSteps
+                                         | Some _, _
+                                         | None, OutsideBudget -> [])
                                     // Kein Flag beim Import: "Lena fragen" geht im Kassenbuch (ADR 0093).
                                     LenaFlagColor = None
                                 }
@@ -493,7 +497,7 @@ let pushBankImports
                     })
                 |> Async.Sequential
 
-            return { Outcomes = Map.ofArray outcomes; OutsideBudget = outsideBudget }
+            return { Outcomes = Map.ofArray outcomes; BudgetAxis = budgetAxis }
         }
     )
 

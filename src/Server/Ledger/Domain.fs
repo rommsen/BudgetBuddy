@@ -427,6 +427,13 @@ let uncategorizedShare (entry: Entry) : Money option =
 let outsideBudgetAccountIds (accounts: LedgerAccount list) : Set<LedgerAccountId> =
     accounts |> List.filter (fun a -> a.BudgetAxis = OutsideBudget) |> List.map (fun a -> a.Id) |> Set.ofList
 
+/// Die Budget-Achse eines Kontos; ein Konto ohne Zeile in `accounts` zählt wie eines im Budget. Rein.
+let budgetAxisOf (accounts: LedgerAccount list) (accountId: LedgerAccountId) : BudgetAxis =
+    accounts
+    |> List.tryFind (fun a -> a.Id = accountId)
+    |> Option.map (fun a -> a.BudgetAxis)
+    |> Option.defaultValue InBudget
+
 /// Die Budget-Grenze, wie sie eine Lesesicht der Aktivität braucht: welche Konten außerhalb des Budgets liegen und wie
 /// das Konto auf der anderen Seite eines Übertrags gefunden wird. Zuerst über die aufgelöste Gegenbuchung
 /// (`PartnerAccounts`, nach Buchungs-Id), sonst über das Übertragsziel der Buchung (`TransferAccountId`, seit ADR 0118 das

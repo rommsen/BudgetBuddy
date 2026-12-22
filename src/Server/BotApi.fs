@@ -34,8 +34,9 @@ let botAccountOutsideBudgetText =
 /// Das Quick-Add-Konto als Ziel für Bob. Bobs Buchung trägt immer eine Kategorie, deshalb lehnt er ein Konto außerhalb
 /// des Budgets ab (ledger-hhgab, ADR 0117). Rein.
 let botTargetOf (account: Ledger.QueryHandlers.QuickAddAccount) : Result<BotTarget, string> =
-    if account.OutsideBudget then Error botAccountOutsideBudgetText
-    else Ok { LedgerAccountId = account.LedgerAccountId; AccountName = account.AccountName }
+    match account.BudgetAxis with
+    | Ledger.Domain.OutsideBudget -> Error botAccountOutsideBudgetText
+    | Ledger.Domain.InBudget -> Ok { LedgerAccountId = account.LedgerAccountId; AccountName = account.AccountName }
 
 /// Eine aufgelöste, noch nicht gebuchte Buchung. `AmountEur` ist positiv, die Richtung
 /// steht in `Direction`.

@@ -148,7 +148,7 @@ let quickAddAccountTests =
             let account = mirroredAccount ()
             let (YnabAccountId guid) = ynabIdOf account
             let result = resolveQuickAddAccountWith (settingsFrom [ quickAddAccountSettingKey, guid.ToString() ]) |> Async.RunSynchronously
-            Expect.equal result (Ok { LedgerAccountId = account.Id; YnabAccountId = ynabIdOf account; AccountName = account.Name; OutsideBudget = false }) "aufgelöst"
+            Expect.equal result (Ok { LedgerAccountId = account.Id; YnabAccountId = ynabIdOf account; AccountName = account.Name; BudgetAxis = Ledger.Domain.InBudget }) "aufgelöst"
 
         // ledger-hhgab: Bobs Buchung trägt immer eine Kategorie, ein Konto außerhalb des Budgets hat keine.
         testCase "ein Quick-Add-Konto außerhalb des Budgets löst auf, ist für Bob aber kein Ziel" <| fun () ->
