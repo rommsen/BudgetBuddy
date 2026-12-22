@@ -957,6 +957,36 @@ let private statsSection =
                         caption "Stats.monthBarsChosen: Juli gewählt, die Wertzeile zeigt Monat und genauen Betrag"
                         Stats.monthBarsPlaceholder 6
                         caption "Stats.monthBarsPlaceholder: beim Laden, gleich hoch"
+                        let stacked key label running selected lower upper : Stats.StackedBar =
+                            { Key = key
+                              Label = label
+                              AriaLabel = $"{label}: im Budget und außerhalb"
+                              Running = running
+                              Selected = selected
+                              Lower = lower
+                              Upper = upper }
+                        Stats.stackedMonthBars
+                            "styleguide-wealth"
+                            "Vermögen je Monatsende"
+                            { Ticks = [ "0", 0.0; "20.000", 25.0; "40.000", 50.0; "60.000", 75.0; "80.000", 100.0 ]; Zero = 0.0 }
+                            (Some (2, "Depot ab Okt 2026"))
+                            [ stacked "aug" "Aug" false false 61.0 0.0
+                              stacked "sep" "Sep" false false 62.0 0.0
+                              stacked "okt" "Okt" false false 63.0 19.0
+                              stacked "nov" "Nov" false false 64.0 22.0
+                              stacked "dez" "Dez" true true 65.0 24.0 ]
+                            ignore
+                        caption "Stats.stackedMonthBars: Report „Vermögen“, im Budget unten, außerhalb darüber. Der gewählte Balken auf getönter Spalte, ←→ tragen den Fokus, Enter wählt"
+                        Stats.stackedMonthBars
+                            "styleguide-wealth-minus"
+                            "Vermögen je Monatsende, einmal im Minus"
+                            { Ticks = [ "-50.000", 0.0; "0", 33.33; "50.000", 66.67; "100.000", 100.0 ]; Zero = 33.33 }
+                            None
+                            [ stacked "aug" "Aug" false false -15.0 0.0
+                              stacked "sep" "Sep" false false 32.0 0.0
+                              stacked "okt" "Okt" false true 34.0 12.0 ]
+                            ignore
+                        caption "Stats.stackedMonthBars mit negativer Summe: die Skala beginnt unter 0, das Segment hängt nach unten"
                         let spark i percent tone : Stats.SparkBar =
                             { Key = $"spark-{i}"; Percent = percent; Tone = tone; MonthText = [| "Nov"; "Dez"; "Jan"; "Feb"; "Mär"; "Apr"; "Mai"; "Jun"; "Jul"; "Aug"; "Sep"; "Okt" |].[i] }
                         let sparks =
@@ -3331,6 +3361,34 @@ let private ReportDemo () =
                             [ Report.GroupChoice ("g", "Alltag", (if foodOn then MultiSelect.Checked else MultiSelect.Partial), (if foodOn then "2" else "1 von 2"), fun () -> setFoodOn (not foodOn))
                               Report.CategoryChoice ("a", "Lebensmittel", foodOn, fun () -> setFoodOn (not foodOn))
                               Report.CategoryChoice ("b", "Drogerie", true, ignore) ]
+                    ]
+                ]
+                Html.div [
+                    prop.className "flex max-w-[420px] items-center gap-2"
+                    prop.children [
+                        Report.menuButtonFluid "demo-period-fluid" "Letzte 12 Monate" "Jan – Dez 2026" false ignore
+                        Button.inlineAccentLink "demo-inline-link" "Heute zeigen" true ignore
+                    ]
+                ]
+                Html.div [
+                    prop.className "grid max-w-[340px] grid-cols-2 gap-2.5"
+                    prop.children [
+                        Report.legendTile
+                            { TestId = "demo-legend-budget"
+                              Label = "Im Budget"
+                              Swatch = Report.BudgetSwatch
+                              Value = "52.297,57 €"
+                              IsNegative = false
+                              Change = Some (4073.45m, "+4.073,45 €")
+                              Since = "seit Ende Jan" }
+                        Report.legendTile
+                            { TestId = "demo-legend-outside"
+                              Label = "Außerhalb"
+                              Swatch = Report.OutsideSwatch
+                              Value = "–"
+                              IsNegative = false
+                              Change = None
+                              Since = "noch kein Bestand" }
                     ]
                 ]
                 Report.table "demo-report-table" Report.Wide "Kategorie" columns rows

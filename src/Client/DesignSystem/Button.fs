@@ -1088,6 +1088,21 @@ let quietText (testId: string) (text: string) (onClick: unit -> unit) = textButt
 /// den der Aufrufer nach dem Stand setzt, ohne `aria-expanded` und `aria-pressed` (wie `pinToggle`).
 let quietToggle (testId: string) (text: string) (onClick: unit -> unit) = textButton true testId None text onClick
 
+/// Ein kurzer Textlink im Akzent in einer Zeile mit fester Höhe („Heute zeigen“ neben dem Stichtag im Report „Vermögen“,
+/// ledger-xk67j): 12 px, die Trefferfläche ragt unsichtbar über die Zeile hinaus. Ohne Bedarf (`isShown` falsch) steht er
+/// ausgeblendet da und liegt nicht in der Tab-Folge.
+let inlineAccentLink (testId: string) (text: string) (isShown: bool) (onClick: unit -> unit) =
+    Html.button [
+        prop.type' "button"
+        prop.custom ("data-testid", testId)
+        prop.className (
+            "relative cursor-pointer text-xs text-accent before:absolute before:-inset-x-2 before:-inset-y-3.5 before:content-['']"
+            + (if isShown then "" else " hidden")
+        )
+        prop.onClick (fun _ -> onClick ())
+        prop.text text
+    ]
+
 /// `quietText` noch leiser in `text-muted`: „Ausblenden“ der Zeile Monatserster am PC (budgeting-xq9zb, Skizze). Das
 /// Paar zu `quietMutedLink`: `quietMutedText` ist ein Knopf am Ende einer Zeile, zentriert, ohne Unterstreichung;
 /// `quietMutedLink` ein Link unten in einem Panel, links ausgerichtet und unterstrichen.

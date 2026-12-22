@@ -238,6 +238,12 @@ type LedgerApi = {
     /// Returns: Error for an unknown account or an account that belongs to no depot.
     getDepotAccountView: Guid -> Async<Result<DepotAccountView, string>>
 
+    /// The wealth view (Vermögen, ledger-xk67j, ADR 0117): per key date of the period (month end, year end above 24
+    /// months, today in the running month) the total, both sides of the budget axis and the stand per account. Bank and
+    /// cash accounts count their bookings, securities accounts their latest holdings. Purpose: the report „Vermögen“.
+    /// Returns: Error with every reason for an invalid period.
+    getWealth: WealthQuery -> Async<Result<WealthView, string>>
+
     /// „Papier einordnen“ (ledger-zjh7n, ledger-be7st): a security with the mark „neu“ stays as wealth or gets its own
     /// securities account in the budget, without a booking. Returns: the opened account, or every rejection as a
     /// concrete message.

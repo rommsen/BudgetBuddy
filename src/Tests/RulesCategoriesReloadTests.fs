@@ -46,6 +46,7 @@ let private rootModel (page: Page) (categories: YnabCategory list) : State.Model
       Budget = Components.Budget.State.init ()
       Overview = Components.Overview.Types.init
       Reports = Components.Reports.Types.initAt (DateTime(2026, 12, 1))
+      Wealth = Components.Reports.WealthTypes.initAt (System.DateTime(2026, 12, 1))
       Factsheets = Components.Factsheets.Types.initAt (DateTime(2026, 12, 1))
       SettingsReturn = Page.Overview
       Linking = State.noLinking }

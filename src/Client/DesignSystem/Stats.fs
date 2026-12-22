@@ -1,6 +1,7 @@
 module Client.DesignSystem.Stats
 
 open Feliz
+open Fable.Core.JsInterop
 open Client.DesignSystem.Tokens
 open Client.DesignSystem.Icons
 
@@ -549,3 +550,232 @@ let sparkBarsPlaceholder () =
         prop.ariaHidden true
         prop.className "h-full rounded-[2px] bg-surface-elevated animate-pulse"
     ]
+
+// ============================================
+// Gestapelte Balken mit Auswahl (Report „Vermögen“, ledger-xk67j)
+// ============================================
+
+/// Die Skala: je Schritt der Text und seine Höhe in Prozent über dem unteren Rand, dazu die Höhe der Nulllinie (0, solange
+/// nichts im Minus ist). Gerechnet wird außerhalb.
+type StackedAxis = { Ticks: (string * float) list; Zero: float }
+
+/// Ein Balken aus zwei Segmenten: `Lower` unten (im Budget), `Upper` darüber (außerhalb), beide in Prozent der ganzen
+/// Höhe. Unter 0 hängt ein Segment von der Nulllinie nach unten, bei 0 fehlt es.
+type StackedBar = {
+    Key: string
+    Label: string
+    AriaLabel: string
+    Running: bool
+    Selected: bool
+    Lower: float
+    Upper: float
+}
+
+/// So viele Balken stehen am Handy mit allen Namen, darüber nur jeder zweite.
+let private MaxNamedBars = 9
+/// Ab so vielen Balken ist eine Spalte am Handy schmaler als ein Name: neben dem gewählten steht dann keiner.
+let private MaxWideBars = 12
+
+/// Steht am Handy kein Name unter Balken `index`? Ab zehn Balken steht jeder zweite, vom letzten an gezählt, der gewählte
+/// immer. Über zwölf Balken räumt der gewählte die Namen direkt neben sich.
+let stackedNameHidden (count: int) (selected: int) (index: int) : bool =
+    count > MaxNamedBars
+    && index <> selected
+    && ((count - 1 - index) % 2 = 1 || (count > MaxWideBars && abs (index - selected) = 1))
+
+/// Welches Segment: unten (im Budget) oder darüber (außerhalb).
+type private Segment =
+    | LowerSegment
+    | UpperSegment
+
+/// Welche Ecken ein Segment rundet: die am äußeren Ende der Säule.
+type private SegmentEnd =
+    | TopEnd
+    | BottomEnd
+    | Between
+
+let private segmentColorClass (segment: Segment) : string =
+    match segment with
+    | LowerSegment -> WealthTones.budget
+    | UpperSegment -> WealthTones.outside
+
+let private segmentEndClass (segmentEnd: SegmentEnd) : string =
+    match segmentEnd with
+    | TopEnd -> "rounded-t-[4px]"
+    | BottomEnd -> "rounded-b-[4px]"
+    | Between -> ""
+
+/// Ein Stück der Säule: oben oder unten gerundet, wenn es außen liegt.
+let private stackedSegment (segment: Segment) (segmentEnd: SegmentEnd) (height: float) : ReactElement =
+    Html.span [
+        prop.className $"w-3/5 max-w-6 shrink-0 {segmentColorClass segment} {segmentEndClass segmentEnd}"
+        prop.style [ style.height (length.percent height) ]
+    ]
+
+/// Die Segmente über oder unter der Nulllinie, von oben nach unten. `share`: der Anteil dieses Teils an der ganzen Höhe.
+let private stackedSegments (share: float) (parts: (Segment * float) list) (roundFirst: bool) : ReactElement list =
+    let shown = parts |> List.filter (fun (_, height) -> height > 0.0)
+    shown
+    |> List.mapi (fun i (segment, height) ->
+        let segmentEnd =
+            if roundFirst && i = 0 then TopEnd
+            elif not roundFirst && i = shown.Length - 1 then BottomEnd
+            else Between
+        stackedSegment segment segmentEnd (if share > 0.0 then height / share * 100.0 else 0.0))
+
+let private stackedColumnClass = "flex h-[180px] w-full flex-col items-center justify-end gap-0.5 md:h-[240px]"
+
+/// Die Säule. Ohne Minus stehen die Segmente direkt auf dem unteren Rand; mit Minus teilt die Nulllinie die Höhe in zwei
+/// Teile, die Segmente darunter hängen von ihr herab.
+let private stackedColumn (zero: float) (bar: StackedBar) : ReactElement =
+    let above = [ UpperSegment, bar.Upper; LowerSegment, bar.Lower ]
+    if zero <= 0.0 then
+        Html.span [ prop.className stackedColumnClass; prop.children (stackedSegments 100.0 above true) ]
+    else
+        let below = [ LowerSegment, -bar.Lower; UpperSegment, -bar.Upper ]
+        Html.span [
+            prop.className "flex h-[180px] w-full flex-col md:h-[240px]"
+            prop.children [
+                Html.span [
+                    prop.className "flex w-full flex-col items-center justify-end gap-0.5"
+                    prop.style [ style.height (length.percent (100.0 - zero)) ]
+                    prop.children (stackedSegments (100.0 - zero) above true)
+                ]
+                Html.span [
+                    prop.className "flex w-full flex-col items-center justify-start gap-0.5"
+                    prop.style [ style.height (length.percent zero) ]
+                    prop.children (stackedSegments zero below false)
+                ]
+            ]
+        ]
+
+/// Wohin eine Pfeiltaste den Fokus trägt, `None` für jede andere Taste. An den Rändern bleibt er stehen.
+let stackedKeyTarget (key: string) (index: int) (count: int) : int option =
+    match key with
+    | "ArrowRight" -> Some (min (count - 1) (index + 1))
+    | "ArrowLeft" -> Some (max 0 (index - 1))
+    | "Home" -> Some 0
+    | "End" -> Some (count - 1)
+    | _ -> None
+
+let private onStackedKey (index: int) (count: int) (e: Browser.Types.KeyboardEvent) : unit =
+    // Mit Zusatztaste gehört der Pfeil dem Browser (Alt und Links: zurück).
+    if not (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) then
+        match stackedKeyTarget e.key index count with
+        | Some next ->
+            e.preventDefault ()
+            let button: obj = e.currentTarget?parentElement?children?(next)
+            button?focus ()
+        | None -> ()
+
+let private stackedBarButton (testId: string) (zero: float) (count: int) (selected: int) (onSelect: int -> unit) (index: int) (bar: StackedBar) : ReactElement =
+    Html.button [
+        prop.key bar.Key
+        prop.type' "button"
+        prop.custom ("data-testid", $"{testId}-month")
+        prop.ariaLabel bar.AriaLabel
+        prop.title bar.AriaLabel
+        prop.custom ("aria-current", (if bar.Selected then "true" else "false"))
+        prop.tabIndex (if bar.Selected then 0 else -1)
+        prop.className (
+            "group flex min-w-0 flex-1 cursor-pointer flex-col items-center rounded-t-sm touch-manipulation transition-colors "
+            + (if bar.Selected then "bg-surface-elevated" else "hover:bg-surface-hover")
+        )
+        prop.onClick (fun _ -> onSelect index)
+        prop.onKeyDown (onStackedKey index count)
+        prop.children [
+            stackedColumn zero bar
+            Html.span [
+                prop.className (
+                    "mt-1.5 h-4 text-xs whitespace-nowrap "
+                    + (if bar.Selected then "font-semibold text-accent" else "text-text-secondary")
+                    + (if stackedNameHidden count selected index then " max-md:invisible" else "")
+                )
+                prop.text bar.Label
+            ]
+            Html.span [ prop.className "h-4 text-xs whitespace-nowrap text-text-muted"; prop.text (if bar.Running then RunningMonthText else "") ]
+        ]
+    ]
+
+/// Gestapelte Balken je Stichtag mit Auswahl (Report „Vermögen“): links die Skala mit runden Schritten, je Stichtag eine
+/// Säule aus zwei Segmenten mit 2 px Abstand, darunter der Name und „läuft“ am laufenden. Der gewählte steht auf getönter
+/// Spalte, sein Name im Akzent. `marker`: eine senkrechte Linie vor Balken `index` mit Text („Depot ab Jul 2026“), links
+/// der Linie, weit links im Bild rechts von ihr. Jeder Balken ist ein Knopf; nur der gewählte liegt in der Tab-Folge, ←→
+/// (Pos1, Ende) tragen den Fokus, Enter wählt.
+let stackedMonthBars
+    (testId: string)
+    (label: string)
+    (axis: StackedAxis)
+    (marker: (int * string) option)
+    (bars: StackedBar list)
+    (onSelect: int -> unit)
+    : ReactElement =
+    let count = bars.Length
+    let selected = bars |> List.tryFindIndex (fun b -> b.Selected) |> Option.defaultValue (count - 1)
+    Html.div [
+        prop.custom ("data-testid", $"{testId}-chart")
+        prop.role "group"
+        prop.ariaLabel label
+        prop.className "flex gap-2"
+        prop.children [
+            Html.div [
+                prop.ariaHidden true
+                prop.className "relative h-[200px] w-11 shrink-0 md:h-[260px]"
+                prop.children [
+                    Html.div [
+                        prop.className "absolute inset-x-0 bottom-0 h-[180px] md:h-[240px]"
+                        prop.children [
+                            for text, position in axis.Ticks do
+                                Html.span [
+                                    prop.key text
+                                    prop.className $"absolute right-0 translate-y-1/2 font-mono {FontSizes.microPlus} tabular-nums text-text-muted"
+                                    prop.style [ style.bottom (length.percent position) ]
+                                    prop.text text
+                                ]
+                        ]
+                    ]
+                ]
+            ]
+            Html.div [
+                prop.className "relative min-w-0 flex-1 pt-5"
+                prop.children [
+                    Html.div [
+                        prop.ariaHidden true
+                        prop.className "pointer-events-none absolute inset-x-0 top-5 h-[180px] md:h-[240px]"
+                        prop.children [
+                            for text, position in axis.Ticks do
+                                Html.span [
+                                    prop.key text
+                                    prop.className "absolute inset-x-0 border-t border-border-subtle"
+                                    prop.style [ style.bottom (length.percent position) ]
+                                ]
+                        ]
+                    ]
+                    match marker with
+                    | Some (index, text) when count > 0 ->
+                        let position = float index / float count * 100.0
+                        Html.div [
+                            prop.custom ("data-testid", $"{testId}-depot-start")
+                            prop.ariaHidden true
+                            prop.className "pointer-events-none absolute top-0 z-[1] h-[200px] border-l border-border-strong md:h-[260px]"
+                            prop.style [ style.left (length.percent position) ]
+                            prop.children [
+                                Html.span [
+                                    prop.className (
+                                        "absolute top-0 whitespace-nowrap text-xs text-text-muted "
+                                        + (if position < 40.0 then "left-1.5" else "right-1.5")
+                                    )
+                                    prop.text text
+                                ]
+                            ]
+                        ]
+                    | _ -> Html.none
+                    Html.div [
+                        prop.className "relative flex"
+                        prop.children (bars |> List.mapi (stackedBarButton testId axis.Zero count selected onSelect))
+                    ]
+                ]
+            ]
+        ]
+    ]
+

@@ -97,6 +97,7 @@ export const FLOWS = {
   "report": "Die Reports über die Navigation öffnen, den Zeitraum mit ‹ verschieben und im Menü „Letzte 12 Monate“ wählen, eine Kategorie abwählen und eine Gruppe auf- und zuklappen.",
   "report-gruppen": "Mit dem Schalter im Kopf alle Gruppen des Reports aufklappen und wieder zuklappen; der Knopf ist per Tastatur erreichbar und sagt seinen Stand über den Namen.",
   "report-buchungen": "Am PC einen Monatsbetrag im Report anklicken, die Buchungen im Panel sehen, eine andere Zelle wählen, mit „Im Kassenbuch zeigen“ das gefilterte Kassenbuch öffnen und mit Zurück auf die Reports kommen.",
+  "vermoegen": "In den Reports den Tab Vermögen öffnen, einen früheren Monat anklicken, mit „Heute zeigen“ zurück, neu laden und ein Konto im Kassenbuch öffnen; Zurück führt auf den Tab.",
   "steckbrief": "Auf der Seite Steckbriefe aus dem Eingangskorb mit „+ Steckbrief“ einen Steckbrief anlegen, speichern und die neue Karte in der Übersicht sehen.",
   "steckbrief-verzahnt": "Am Handy vom Kategorie-Detail im Budget zum Steckbrief, von dort zu den Buchungen der Kategorie im Kassenbuch und zweimal zurück bis ins Budget.",
   "navigation": "Die fünf Orte über Leiste (Handy), Rail (Tablet) und Seitenleiste (PC) erreichen, ein Konto aus der Seitenleiste öffnen und über das Zahnrad in die Einstellungen.",

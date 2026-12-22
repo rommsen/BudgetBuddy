@@ -2144,6 +2144,56 @@ type DepotAccountView = {
     UnassignedTrade: DepotUnassignedTradeView option
 }
 
+// ============================================
+// Vermögen (ledger-xk67j, ADR 0117)
+// ============================================
+
+/// Der Zeitraum der Lesesicht **Vermögen**: erster und letzter Monat als Monatserste "YYYY-MM-01", aufsteigend, der
+/// letzte höchstens der laufende, höchstens 120 Monate.
+type WealthQuery = { FirstMonth: string; LastMonth: string }
+
+/// Bis zu so vielen Monaten steht im Verlauf ein Stichtag je Monatsende, darüber einer je Jahresende (Roman, 2026-12-22).
+[<Literal>]
+let WealthMaxMonthlyPoints = 24
+
+/// Der Stand eines Kontos an einem Stichtag. `NoHoldingsYet` („noch kein Bestand“): ein Wertpapierkonto vor seinem
+/// ersten Depotbestand ohne Geld aus Buchungen. `PricedAt` ist der Kurszeitpunkt (Ortszeit der Bank), wenn der Stand aus
+/// einem Depotbestand kommt; bei einem Stand aus Buchungen `None`.
+type WealthStand =
+    | NoHoldingsYet
+    | StandOf of amount: Money * pricedAt: DepotTimeView option
+
+/// Ein Konto an einem Stichtag. Ein Konto ohne Zeile in `ledger_accounts` hat keinen Namen und zählt im Budget.
+type WealthAccount = {
+    AccountId: Guid
+    Name: string option
+    OnBudget: bool
+    Stand: WealthStand
+}
+
+/// Ein **Stichtag** des Verlaufs: das Ende eines Monats oder Jahres, im laufenden Zeitraum heute (`IsToday`). `Month`
+/// ist der Monat des Stichtags ("YYYY-MM-01"). `InBudget` und `Outside` sind die Summen beider Seiten, `None` ohne ein
+/// Konto mit Stand. Geschlossene Konten fehlen, wenn ihr Stand 0 ist.
+type WealthPoint = {
+    Month: string
+    IsToday: bool
+    Total: Money
+    InBudget: Money option
+    Outside: Money option
+    Accounts: WealthAccount list
+}
+
+/// Die Lesesicht **Vermögen** (ledger-xk67j): die Stichtage, ältester zuerst, je Monatsende oder über 24 Monate je
+/// Jahresende (`Yearly`). `FirstHoldingsDay` ist der erste Tag mit Depotbestand, `FirstBookingMonth` der Monat der ersten
+/// Buchung (Beginn von „Alles“), beide unabhängig vom Zeitraum. `HasAccounts`: gibt es überhaupt ein Konto?
+type WealthView = {
+    Yearly: bool
+    Points: WealthPoint list
+    FirstHoldingsDay: DateTime option
+    FirstBookingMonth: string option
+    HasAccounts: bool
+}
+
 /// Die Wahl bei „Papier einordnen“: „Vermögen“ (bleibt im Auffangkonto, die Marke „neu“ fällt weg) oder „Neues Konto“
 /// (ein Wertpapierkonto im Budget mit diesem Namen).
 type SecurityClassificationChoice =

@@ -4215,8 +4215,8 @@ let private rowToHoldingPosition (row: DepotPositionRow) : Ledger.Depot.HoldingP
       CostPrice = moneyFromColumns row.cost_price row.cost_currency }
 
 /// Alle Depotbestände eines Depots, ältester Tag zuerst, je Tag die Positionen in der Reihenfolge des Abrufs. Zwei
-/// Abfragen, unabhängig von der Zahl der Tage. Heute rufen ihn nur Tests; die Depot-Ansicht liest
-/// `loadLatestDepotSnapshot`.
+/// Abfragen, unabhängig von der Zahl der Tage. Aufrufer ist die Lesesicht Vermögen (`QueryHandlers.getWealthWith`,
+/// ledger-xk67j); die Depot-Ansicht liest `loadLatestDepotSnapshot`.
 let loadDepotSnapshots (Ledger.Depot.DepotId depotId) : Async<StoredDepotSnapshot list> =
     async {
         use conn = Core.getConnection ()

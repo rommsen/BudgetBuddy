@@ -126,6 +126,7 @@ module FontSizes =
     let resultTitle = "text-lg"         // 18 px: Kopf des Ergebnisses in `Card.sheetResult` (Skizze ING, Sheet „Abrufen“, banking-import-kxjj1)
     let summary = "text-3xl"           // 30 px: Summe einer Mehrfachauswahl im Panel, Mono (§7.7, Prototyp `selSummary`, ledger-cnaz3)
     let overviewBalance = "text-[28px] leading-[34px]"  // 28 px auf 34 px: Stand des Kontos in der Übersicht im Panel des Kassenbuchs, Mono 600 (Skizze „Kassenbuch am PC“, ledger-rd7gb). Feste Zeilenhöhe, damit der Platzhalter beim Laden gleich hoch ist (`Detail.overviewBalancePlaceholder`); 34 px liegt zwischen text-2xl (24 auf 32) und text-3xl (30 auf 36) der Tailwind-Skala, ohne feste Höhe erbte der Stand 1,5 (42 px)
+    let reportTotal = "text-[28px]"      // 28 px: Summe des Reports „Vermögen“, Mono 600 (Skizze ledger-xk67j), ohne feste Zeilenhöhe wie die Skizze
     let overviewBalanceHeight = "h-[34px]"  // Höhe einer Zeile von `overviewBalance`: der Platzhalter des Stands beim Laden (`Detail.overviewBalancePlaceholder`)
     let reportSection = "text-[15px]"     // 15 px: Kopf eines Abschnitts („Einnahmen“, „Ausgaben“) in der Tabelle eines Reports, Display-Schrift (Skizze budgeting-jjy6p)
     let compactFromMd = "text-sm md:text-[13px]" // 14 px am Handy, 13 px ab md: Knöpfe im Kopf eines Reports (Skizze budgeting-jjy6p)
@@ -505,6 +506,13 @@ module ReportTones =
     let outlierLine = "bg-attention/10"
     /// Die gewählte Zelle, deren Buchungen das Panel zeigt: Rahmen im Akzent (Skizze Board B).
     let selectedCell = "ring-[1.5px] ring-inset ring-accent"
+
+/// Die zwei Farben des Reports „Vermögen“ (ledger-xk67j): Balken und Farbfeld, nie Schrift.
+module WealthTones =
+    /// Im Budget, unten im Balken.
+    let budget = "bg-wealth-budget"
+    /// Außerhalb des Budgets, darüber.
+    let outside = "bg-wealth-outside"
 
 // ============================================
 // Common Utility Combinations

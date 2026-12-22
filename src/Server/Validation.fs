@@ -404,27 +404,40 @@ let validateLedgerMonthFlowQuery
     | Some firstDay when errors.IsEmpty -> Ok (query.AccountId |> Option.map Shared.Domain.LedgerAccountId, firstDay)
     | _ -> Error errors
 
-/// Prüft den Zeitraum des Reports „Einnahmen und Ausgaben“ (budgeting-t5ke3): beide Monate als Monatserste, der erste
-/// nicht nach dem letzten, höchstens `MaxReportMonths` Monate. Alle Fehler zugleich.
-let validateIncomeExpenseQuery (query: Shared.Budgeting.IncomeExpenseQuery) : Result<DateTime * DateTime, string list> =
-    let first = tryParseMonthKey query.FirstMonth
-    let last = tryParseMonthKey query.LastMonth
+/// Prüft den Zeitraum eines Reports: beide Monate als Monatserste, der erste nicht nach dem letzten, höchstens
+/// `MaxReportMonths` Monate. Mit `current` (Monatserster) darf der letzte Monat nicht danach liegen. Alle Fehler zugleich.
+let private validateReportMonths (current: DateTime option) (firstMonth: string) (lastMonth: string) : Result<DateTime * DateTime, string list> =
+    let first = tryParseMonthKey firstMonth
+    let last = tryParseMonthKey lastMonth
     let maxMonths = Server.Budgeting.Domain.MaxReportMonths
     /// Die Zahl der Monate von `f` bis `l`, beide eingeschlossen.
     let monthSpan (f: DateTime) (l: DateTime) = (l.Year - f.Year) * 12 + l.Month - f.Month + 1
     let errors =
         [ if first.IsNone then
-              monthKeyError query.FirstMonth
+              monthKeyError firstMonth
           if last.IsNone then
-              monthKeyError query.LastMonth
+              monthKeyError lastMonth
           match first, last with
-          | Some f, Some l when f > l -> $"Der erste Monat {query.FirstMonth} liegt nach dem letzten {query.LastMonth}."
+          | Some f, Some l when f > l -> $"Der erste Monat {firstMonth} liegt nach dem letzten {lastMonth}."
           | Some f, Some l when monthSpan f l > maxMonths ->
               $"Der Zeitraum umfasst {monthSpan f l} Monate, höchstens {maxMonths} sind möglich."
+          | _ -> ()
+          match current, last with
+          | Some c, Some l when l > c -> $"Der letzte Monat {lastMonth} liegt in der Zukunft."
           | _ -> () ]
     match first, last with
     | Some f, Some l when errors.IsEmpty -> Ok (f, l)
     | _ -> Error errors
+
+/// Prüft den Zeitraum des Reports „Einnahmen und Ausgaben“ (budgeting-t5ke3, `validateReportMonths`). Künftige Monate
+/// gehen: der Report zeigt auch vordatierte Buchungen.
+let validateIncomeExpenseQuery (query: Shared.Budgeting.IncomeExpenseQuery) : Result<DateTime * DateTime, string list> =
+    validateReportMonths None query.FirstMonth query.LastMonth
+
+/// Prüft den Zeitraum der Lesesicht Vermögen (ledger-xk67j, `validateReportMonths`): zusätzlich nicht in der Zukunft,
+/// gemessen am Berliner Kalendertag `today`.
+let validateWealthQuery (today: DateOnly) (query: Shared.Domain.WealthQuery) : Result<DateTime * DateTime, string list> =
+    validateReportMonths (Some (DateTime(today.Year, today.Month, 1))) query.FirstMonth query.LastMonth
 
 /// Obergrenze eines Betrags in Verschieben und Zuweisen. Liegt weit über jedem echten Betrag und weit unter dem, was
 /// beim Rechnen in Milliunits überliefe.

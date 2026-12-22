@@ -191,12 +191,11 @@ let iconButtonBusy
         ]
     ]
 
-/// Der Kopf eines Orts oder einer Unterseite (Prototyp `.top`): optional „Zurück“, Titel 20 px in der
-/// Display-Schrift, darunter optional ein Untertitel 12 px gedämpft, rechts die Aktionen.
-let top (back: ReactElement option) (title: string) (subtitle: string option) (actions: ReactElement list) =
+/// Der gemeinsame Aufbau von `top` und `topAboveTabs`, `aboveTabs`: ohne Abstand nach unten.
+let private topWith (aboveTabs: bool) (back: ReactElement option) (title: string) (subtitle: string option) (actions: ReactElement list) =
     Html.div [
         prop.custom ("data-testid", "page-top")
-        prop.className "flex items-center gap-2 mb-3 min-w-0"
+        prop.className (if aboveTabs then "flex items-center gap-2 min-w-0" else "flex items-center gap-2 mb-3 min-w-0")
         prop.children [
             match back with
             | Some b -> b
@@ -219,3 +218,13 @@ let top (back: ReactElement option) (title: string) (subtitle: string option) (a
                 Html.div [ prop.className $"flex shrink-0 items-center {Spacing.sm}"; prop.children actions ]
         ]
     ]
+
+/// Der Kopf eines Orts oder einer Unterseite (Prototyp `.top`): optional „Zurück“, Titel 20 px in der
+/// Display-Schrift, darunter optional ein Untertitel 12 px gedämpft, rechts die Aktionen.
+let top (back: ReactElement option) (title: string) (subtitle: string option) (actions: ReactElement list) =
+    topWith false back title subtitle actions
+
+/// `top` direkt über einer Tab-Leiste (Seite Reports, ledger-xk67j): nur der Titel, ohne Abstand nach unten, den setzt
+/// die Hülle um Titel und Tabs.
+let topAboveTabs (title: string) =
+    topWith true None title None []

@@ -127,7 +127,12 @@
     <!-- Component: Styleguide (living component gallery — presentational) -->
     <Compile Include="Components/Reports/Types.fs" />
     <Compile Include="Components/Reports/State.fs" />
+    <Compile Include="Components/Reports/PeriodMenu.fs" />
+    <Compile Include="Components/Reports/Head.fs" />
     <Compile Include="Components/Reports/View.fs" />
+    <Compile Include="Components/Reports/WealthTypes.fs" />
+    <Compile Include="Components/Reports/WealthState.fs" />
+    <Compile Include="Components/Reports/WealthView.fs" />
     <Compile Include="Components/Factsheets/Types.fs" />
     <Compile Include="Components/Factsheets/State.fs" />
     <Compile Include="Components/Factsheets/View.fs" />

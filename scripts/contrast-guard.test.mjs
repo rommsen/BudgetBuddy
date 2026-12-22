@@ -173,6 +173,8 @@ const CLASSES = {
       "--color-border-subtle": "Trennlinie zwischen Flächen, kein Bedienelement (WCAG 1.4.11 gilt nicht)",
       "--color-on-accent": "steht nur auf dem Akzent, eigener Test unten",
       "--color-report-bar": "Balken je Monat im Sheet eines Reports, der Betrag steht als Text daneben (budgeting-rp097)",
+      "--color-wealth-budget": "Balken und Farbfeld „Im Budget“ im Report „Vermögen“, nie Schrift, Name und Betrag stehen als Text daneben (ledger-xk67j)",
+      "--color-wealth-outside": "Balken und Farbfeld „Außerhalb“ im Report „Vermögen“, nie Schrift, Name und Betrag stehen als Text daneben (ledger-xk67j)",
       "--color-report-bar-running": "Balken des laufenden Monats im Sheet eines Reports, der Betrag steht als Text daneben (budgeting-rp097)",
     },
   },

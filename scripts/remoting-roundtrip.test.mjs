@@ -100,6 +100,13 @@ function seedLedger(dbFile) {
   }
 }
 
+/// Schließt einen Kontext, dessen Anfragen an den echten Server gehen. Eine Anfrage, die die Seite im Hintergrund noch
+/// offen hat (etwa `getFactsheetOverview`), scheiterte sonst nach dem Ende des Tests und machte die Datei rot.
+async function closeRouted(page, context) {
+  await page?.unrouteAll({ behavior: "ignoreErrors" });
+  await context.close();
+}
+
 before(async () => {
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "bb-remoting-roundtrip-"));
   backendPort = await getFreePort();
@@ -113,7 +120,7 @@ before(async () => {
 });
 
 after(async () => {
-  if (probeContext) await probeContext.close();
+  if (probeContext) await closeRouted(probePage, probeContext);
   if (browser) await browser.close();
   if (frontend) await stopServer(frontend, frontendPort);
   if (backend) await stopServer(backend, backendPort);
@@ -199,7 +206,7 @@ test("[fable] Ein Remoting-Aufruf mit Record, Option, decimal und DateTime geht 
 
     assert.deepEqual(errors, [], "kein Fehler im Kompilat");
   } finally {
-    await context.close();
+    await closeRouted(page, context);
   }
 });
 
@@ -491,7 +498,7 @@ test("[fable] Ein im Client gewählter Tag kommt im Rundlauf unverändert in run
       assert.equal(stored, "2027-01-31", `${timezoneId}: runs_until`);
       assert.deepEqual(errors, [], "kein Fehler im Kompilat");
     } finally {
-      await context.close();
+      await closeRouted(page, context);
     }
   }
 });

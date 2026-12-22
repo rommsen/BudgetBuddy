@@ -561,6 +561,7 @@ let menuTests =
                   Budget = Components.Budget.Types.init ()
                   Overview = Components.Overview.Types.init
                   Reports = { loaded with Report = report }
+                  Wealth = Components.Reports.WealthTypes.initAt (System.DateTime(2026, 12, 1))
                   Factsheets = Components.Factsheets.Types.initAt (System.DateTime(2026, 12, 1))
                   SettingsReturn = Page.Overview; Linking = State.noLinking }
             Expect.isFalse (State.isPageReady (model Loading)) "lädt"

@@ -240,9 +240,11 @@ let view (model: Model) (dispatch: Msg -> unit) =
     // wo die Buchung steht.
     let entryRuleForm : Components.Ledger.View.EntryRuleFormSlot =
         Components.Rules.View.entryForm model.Rules (RulesMsg >> dispatch)
+    // Der Kopf der Seite Reports: jeder Tab ist eine Route (ledger-xk67j).
+    let reportsHead (page: Page) = Components.Reports.Head.view page (NavigateTo >> dispatch)
     let pageShell =
         match model.CurrentPage with
-        | Overview | Ledger | LedgerEntry _ | LedgerRules | Budget | BudgetHistory | BudgetTargetCheck | BudgetCategories | Reports | Factsheets -> Navigation.pageContentFull
+        | Overview | Ledger | LedgerEntry _ | LedgerRules | Budget | BudgetHistory | BudgetTargetCheck | BudgetCategories | Reports | ReportsWealth | Factsheets -> Navigation.pageContentFull
         // Das Durchgehen blendet die Leiste unten aus und passt am Handy ohne Scrollen (ledger-s2cg3).
         | Review -> Navigation.pageContentFlush
         | _ -> Navigation.pageContent
@@ -347,7 +349,9 @@ let view (model: Model) (dispatch: Msg -> unit) =
                                     match model.Ledger.Categories with
                                     | Success categories -> Components.Reports.Types.incomeCategoryOf categories
                                     | _ -> None
-                                Components.Reports.View.view incomeCategory model.Reports (ReportsMsg >> dispatch)
+                                Components.Reports.View.view (reportsHead Reports) incomeCategory model.Reports (ReportsMsg >> dispatch)
+                            | ReportsWealth ->
+                                Components.Reports.WealthView.view (reportsHead ReportsWealth) model.Wealth (WealthMsg >> dispatch)
                             | Factsheets -> Components.Factsheets.View.view model.Factsheets (FactsheetsMsg >> dispatch)
                             | BudgetHistory ->
                                 Components.Budget.HistoryView.view
