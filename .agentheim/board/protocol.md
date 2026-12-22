@@ -5,6 +5,16 @@ Newest entries on top.
 
 ---
 
+## 2026-12-22 16:27 -- Modeling / Refined: ledger-eaab1 - Depotbewertung bucht in Randfällen falsche Beträge
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** todo
+**Summary:** Aus dem Bestandsreview 2026-12-22 verfeinert, 10 Kriterien.
+**ADRs written:** Nachtrag in 0117
+
+---
+
 ## 2026-12-22 16:27 -- Modeling / Refined: ledger-p507t - Aufteilung: 1 Cent Abweichung lässt sich speichern, alte Aufteilungen mit YNAB-Kennung sind gesperrt
 
 **Type:** Modeling / Refine

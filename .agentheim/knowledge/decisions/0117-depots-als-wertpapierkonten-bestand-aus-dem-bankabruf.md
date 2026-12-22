@@ -7,7 +7,7 @@ date: 2026-12-18
 supersedes: []
 superseded_by: []
 amends: [0016, 0102, 0103, 0114]
-related_tasks: [ledger-d3p7v, banking-import-vypb5, banking-import-g8j9q, ledger-fb961, ledger-r1w23, budgeting-wbvzn, ledger-zjh7n, banking-import-h6qw5, banking-import-rrvwj, ledger-nwd34, ledger-tfcyr, ledger-qj7tk, ledger-xk67j, banking-import-krjey]
+related_tasks: [ledger-d3p7v, banking-import-vypb5, banking-import-g8j9q, ledger-fb961, ledger-r1w23, budgeting-wbvzn, ledger-zjh7n, banking-import-h6qw5, banking-import-rrvwj, ledger-nwd34, ledger-tfcyr, ledger-qj7tk, ledger-xk67j, banking-import-krjey, ledger-eaab1]
 related_adrs: [0016, 0083, 0102, 0103, 0114]
 related_research: [depots-neben-budget-2026-12-18, consors-depot-und-kursquellen-2026-12-18, ing-fints-anbindung-2026-11-06]
 ---
@@ -170,3 +170,12 @@ Schärft Punkt 5 und ersetzt in Punkt 9 die Anfangsbuchung des Direkt-Depots.
    2026-12-20), die Abweichung des Extra-Kontos ist allein der Einstand des Geldmarkt-ETF.
 5. **Ändern:** eine Bewertungsbuchung behandeln die Befehle wie eine importierte Buchung: Betrag, Datum und Konto fest,
    Memo und Kategorie änderbar, löschbar. Eine gelöschte Bewertung zählt weder für den Takt noch als Basis.
+
+## Nachtrag 2026-12-22, Übertrag ohne Stücke im Bestand (Roman, umgesetzt mit ledger-eaab1)
+Ergänzt Punkt 5. Steht im Budget-Konto seit der Basis ein Übertrag, zu dem im Bestand noch keine Stücke dazugekommen (Kauf)
+oder weggefallen (Verkauf) sind, bucht BB nur den Kurseffekt. Sonst ginge der Kaufbetrag als Verlust nach „Zu verteilen“, und
+nach dem Eintreffen des Papiers holte ihn keine Bewertung zurück. Eine Bewertung mit Kurseffekt ist nie Basis (Nachtrag
+2026-12-21 Punkt 1), deshalb gleicht die nächste volle Bewertung aus. Bei Überträgen in beide Richtungen bleibt es beim vollen
+Ausgleich. Einen eigenen Hinweis am Konto gibt es nicht.
+
+Verworfen: die Bewertung auslassen, bis die Stücke da sind (kommt das Papier nie, bliebe das Konto ohne Bewertung).
