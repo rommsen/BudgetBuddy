@@ -4,7 +4,7 @@ title: Split-Schreibweg nach YNAB: bestehende Split-Buchungen werden gelöscht u
 scope: ledger
 status: accepted
 date: 2026-10-24
-related_tasks: [ledger-mas5g, ledger-kxme4, ledger-pafkp, ledger-m7k2d, ledger-f8bjm, ledger-ay81j, ledger-h5d2n]
+related_tasks: [ledger-mas5g, ledger-kxme4, ledger-pafkp, ledger-m7k2d, ledger-f8bjm, ledger-ay81j, ledger-h5d2n, ledger-p507t]
 related_adrs: [0006, 0028, 0046, 0054, 0055]
 ---
 
@@ -122,3 +122,7 @@ Erneut senden einer Erfassung gehen ohne `import_id` (ADR 0004 Nachtrag 2026-11-
 
 ## Nachtrag 2026-12-07 (ledger-h5d2n)
 Ohne YNAB-Ziel (ADR 0112 Punkt 3 und 4) bekommt der Split-Schreibweg keine Werkzeuge (`SplitWriteTools option`, `None`). `setEntrySplits` und `setEntrySplitsWithAmount` schreiben dann nur `EntryRecategorized` (mit Betrag davor `EntryAmountChangedInBb`): kein Verknüpfungszwang, keine Prüfung auf ein Tracking-Konto, kein PUT, kein DELETE und POST, kein Fehlschlag, kein Spiegel-Anstoß, Antwort `CategoryNotSent`. Gesperrt bleiben abgeglichene Buchungen, Ändern und Aufheben mit fremder `import_id`, ein offener Ersatz (ohne Ziel mit „Der Ersatz ist in YNAB noch nicht bestätigt. Das geht erst wieder mit YNAB.“) und eine wartende Buchung. Trägt die alte oder die neue Aufteilung eine Übertragszeile, lehnt der Befehl ohne Ziel ab („Eine Aufteilung mit Übertrag lässt sich ohne YNAB noch nicht ändern.“), bis ledger-s2f8v die Gegenbuchungen der Zeilen in BB anlegt (ADR 0112 Punkt 6). „Erneut senden“ tut ohne Ziel nichts. Mit YNAB-Ziel bleibt der Weg dieses ADR unverändert. In der Produktion sind Token und Budget eingerichtet, der Fall ohne Ziel hat dort bis Etappe 4 Punkt 7 (Schalter „ohne YNAB“) keinen Aufrufer.
+
+## Nachtrag 2026-12-22, Sperre für fremde import_id entfällt (Roman, umgesetzt mit ledger-p507t)
+Hebt die Sperre aus Punkt 2 auf: Eine Aufteilung mit einer `import_id` aus YNAB lässt sich wieder ändern und aufheben. Der
+Grund war YNABs Verhalten beim Löschen und Neuanlegen, und BB schreibt seit ADR 0119 (YNAB aus dem Code) nicht mehr nach YNAB.
