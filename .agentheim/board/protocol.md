@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 13:12 -- Batch started: [budgeting-wks7m, budgeting-nnn6y, ledger-k5g7c]
+
+**Type:** Work / Batch start
+**Tasks:** budgeting-wks7m - "„Minus ausgleichen“ nimmt nach einem abgebrochenen Aufruf den Betrag ein zweites Mal zurück", budgeting-nnn6y - "Budget-Historie nennt in BB angelegte Targets „unbekannte Kategorie“", ledger-k5g7c - "Speichern einer Aufteilung überschreibt das eigene Memo der Gegenbuchung"
+**Parallel:** scoped, 4 ids genannt: 3 Worker in dieser Welle (cap 3), ledger-q8a02 folgt in Welle 2
+
+---
+
 ## 2026-12-23 13:12 -- Modeling / Promoted: ledger-q8a02 - "Zahl „zu prüfen“ in der Seitenleiste und „n durchgehen“ im Kopf bleiben nach dem Prüfen stehen"
 
 **Type:** Modeling / Promote

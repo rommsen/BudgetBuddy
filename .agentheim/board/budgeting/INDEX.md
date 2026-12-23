@@ -11,19 +11,19 @@ Catalog of this bounded context's tasks by status.
 
 <!-- task-counts:start -->
 - **Backlog:** 4
-- **Todo:** 2
-- **Doing:** 0
+- **Todo:** 0
+- **Doing:** 2
 - **Done:** 115
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **budgeting-nnn6y** — "Budget-Historie nennt in BB angelegte Targets „unbekannte Kategorie“" (bug) — `todo/budgeting-nnn6y-historie-unbekannte-kategorie.md`
-- **budgeting-wks7m** — "„Minus ausgleichen“ nimmt nach einem abgebrochenen Aufruf den Betrag ein zweites Mal zurück" (bug) — `todo/budgeting-wks7m-minus-ausgleichen-nimmt-doppelt-zurueck.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **budgeting-nnn6y** — "Budget-Historie nennt in BB angelegte Targets „unbekannte Kategorie“" (bug) — `doing/budgeting-nnn6y-historie-unbekannte-kategorie.md`
+- **budgeting-wks7m** — "„Minus ausgleichen“ nimmt nach einem abgebrochenen Aufruf den Betrag ein zweites Mal zurück" (bug) — `doing/budgeting-wks7m-minus-ausgleichen-nimmt-doppelt-zurueck.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)

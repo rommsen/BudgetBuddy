@@ -1,7 +1,7 @@
 ---
 id: ledger-k5g7c
 title: "Speichern einer Aufteilung überschreibt das eigene Memo der Gegenbuchung"
-status: todo
+status: doing
 type: bug
 context: ledger
 created: 2026-12-23
