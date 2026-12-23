@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 16:37 -- Task verified and completed: infrastructure-h9xj7 - "check:readme-delta Prüfung 9: Namen in den READMEs, die es im Code nicht mehr gibt"
+
+**Type:** Work / Task completion
+**Task:** infrastructure-h9xj7 - "check:readme-delta Prüfung 9: Namen in den READMEs, die es im Code nicht mehr gibt"
+**Summary:** Das README-Gate meldet mit Prüfung 9 Namen in den READMEs aller BCs, die es im Code nicht mehr gibt, und Ankündigungen mit der eigenen Task-Id nach „erst mit“ oder „erst ab“
+**Duration:** 48m
+**Verification:** PASS (iteration 2)
+**Files changed:** 3
+**Tests added:** 13
+**ADRs written:** none
+
+---
+
+## 2026-12-23 16:36 -- Verification failed: infrastructure-h9xj7 - check:readme-delta Prüfung 9
+
+**Type:** Work / Verification failure
+**Task:** infrastructure-h9xj7 - check:readme-delta Prüfung 9: Namen in den READMEs, die es im Code nicht mehr gibt
+**Iteration:** 1 of 3
+**Reasons:** falsche Sätze im Bullet „Filter-Chips und Summenzeile“ der ledger-README, Code ohne Fund
+**Iteration hint:** likely-fixable
+**Next:** vom Conductor behoben, Verifier prüft die Stelle
+
+---
+
 ## 2026-12-23 15:52 -- Batch started: [budgeting-nv1td, infrastructure-h9xj7]
 
 **Type:** Work / Batch start

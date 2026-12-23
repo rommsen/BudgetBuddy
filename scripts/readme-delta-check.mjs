@@ -5,7 +5,7 @@
 // infrastructure-b6kzp). Nimmt ein Paar aus README (oder context-map.md) und
 // einem README_DELTA-Block (references/worker-return-format.md), wendet das
 // Delta über das ECHTE Plugin-Modul (lib/readme-delta.mjs aus dem
-// Agentheim-Plugin-Cache) an, prüft das Ergebnis gegen sieben Kriterien und
+// Agentheim-Plugin-Cache) an, prüft das Ergebnis gegen neun Kriterien und
 // urteilt. Schreibt nie: das Schreiben bleibt beim Conductor (ADR 0054,
 // compute-then-write).
 //
@@ -509,7 +509,7 @@ export function splitSentences(text) {
 
 /** Regex für Task-Ids `<bc>-<5 Zeichen>` zu den gegebenen BC-Namen. */
 export function taskIdRegex(bcNames) {
-  const alt = [...bcNames].sort((a, b) => b.length - a.length).map((b) => b.replace(/[-]/g, "\\-")).join("|");
+  const alt = [...bcNames].sort((a, b) => b.length - a.length).join("|");
   return new RegExp(`(?<![\\w-])(?:${alt})-[a-z0-9]{5}(?![\\w-])`, "g");
 }
 
@@ -554,6 +554,136 @@ export function findUnwiredSentences({ texts, unwired = [], keepSentences = [], 
   return { active: true, taskIds, hits, usedKeeps };
 }
 
+// ---------------------------------------------------------------------------
+// Prüfung 9: Namen in den READMEs aller BCs, die es im Code nicht mehr gibt,
+// und Ankündigungen („erst mit <Id>“), die mit der eigenen Task eintreten.
+// ---------------------------------------------------------------------------
+
+/** Was als Code zählt. `vite.config.js` gehört dazu, weil die READMEs seine Schlüssel nennen. */
+export const CODE_ROOTS = ["src", "scripts", "fints-sidecar", "vite.config.js"];
+const SKIPPED_DIRS = new Set(["node_modules", "fable_modules", "bin", "obj", "dist"]);
+const NOT_CODE_RE = /\.(md|png|webp|ico|woff2|lock|db)$/i;
+/** Die Tests dieses Gates zitieren README-Text, ein gelöschter Name lebte dort weiter. */
+const OWN_TESTS_RE = /^readme-delta-/;
+const WORD_RE = /[\p{L}_][\p{L}\p{N}_]*/gu;
+
+/** Alle ganzen Wörter aus Inhalt und Dateinamen des Codes; `null`, wenn es unter `repoRoot` keinen Code gibt. */
+export function collectCodeWords(repoRoot) {
+  const words = new Set();
+  let files = 0;
+  const visit = (full, name) => {
+    if (statSync(full).isDirectory()) {
+      for (const n of readdirSync(full)) {
+        if (!SKIPPED_DIRS.has(n) && !OWN_TESTS_RE.test(n)) visit(path.join(full, n), n);
+      }
+      return;
+    }
+    if (/\.md$/i.test(name)) return;
+    files++;
+    for (const m of name.matchAll(WORD_RE)) words.add(m[0]);
+    if (NOT_CODE_RE.test(name)) return;
+    for (const m of readFileSync(full, "utf8").matchAll(WORD_RE)) words.add(m[0]);
+  };
+  for (const root of CODE_ROOTS) {
+    const full = path.join(repoRoot, root);
+    if (existsSync(full)) visit(full, root);
+  }
+  return files === 0 ? null : words;
+}
+
+/** Sätze einer README mit der Zeile je Zeichen: getrennt je Absatz, Listenpunkt und Tabellenzeile, ohne Codeblöcke. */
+function sentencesWithLines(content) {
+  const blocks = [];
+  let current = null;
+  let fenced = false;
+  String(content).split("\n").forEach((text, i) => {
+    if (/^\s*```/.test(text)) {
+      fenced = !fenced;
+      current = null;
+    } else if (fenced || text.trim() === "") {
+      current = null;
+    } else if (!current || /^\s*([-*+]|\d+\.) |^\s*\||^#/.test(text)) {
+      current = { line: i + 1, lines: [text] };
+      blocks.push(current);
+    } else {
+      current.lines.push(text);
+    }
+  });
+  const out = [];
+  for (const b of blocks) {
+    const collapsed = collapsedWithLines(b.lines.join("\n"));
+    let from = 0;
+    for (const sentence of splitSentences(collapsed.text)) {
+      const at = collapsed.text.indexOf(sentence, from);
+      from = at + sentence.length;
+      out.push({ sentence, lineAt: (offset) => b.line - 1 + collapsed.lineAt[at + offset] });
+    }
+  }
+  return out;
+}
+
+/** Satz für die Meldung; ein langer nur um die Stelle `at` herum, damit der Fund im Text steht. */
+function excerpt(sentence, at, max = 240) {
+  if (sentence.length <= max) return sentence;
+  const start = Math.max(0, Math.min(at - max / 2, sentence.length - max));
+  const end = start + max;
+  return `${start > 0 ? "…" : ""}${sentence.slice(start, end)}${end < sentence.length ? "…" : ""}`;
+}
+
+const DATE_SOURCE =
+  "\\d{4}-\\d{2}-\\d{2}|\\d{1,2}\\.\\d{1,2}\\.\\d{4}|" +
+  "(?:Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember) \\d{4}";
+
+/** camelCase oder PascalCase mit mindestens zwei Teilen; einzelne Wörter wie `Push` sind zu mehrdeutig. */
+const COMPOUND_NAME_RE = /[a-z0-9][A-Z]|[A-Z]{2}[a-z]/;
+
+/**
+ * Namen in Backticks, die in `codeWords` nicht als ganzes Wort stehen, in
+ * Sätzen ohne Vermerk („nicht mehr“, „entfallen“, „gelöscht“, „bis <Datum
+ * oder Task>“). Liefert `{ name, line, sentence }`, `line` 1-basiert, lange
+ * Sätze als Ausschnitt um den Namen.
+ */
+export function findDeadNames(content, codeWords, bcNames) {
+  const taskId = taskIdRegex(bcNames).source;
+  const noted = new RegExp(
+    `(?<!\\p{L})(?:nicht mehr|entfallen|gelöscht|bis (?:zum )?(?:${DATE_SOURCE}|\`?${taskId}))(?!\\p{L})`,
+    "iu"
+  );
+  const hits = [];
+  for (const { sentence, lineAt } of sentencesWithLines(content)) {
+    if (noted.test(sentence)) continue;
+    for (const span of sentence.matchAll(/`([^`]+)`/g)) {
+      for (const m of span[1].matchAll(/(?<![\p{L}\p{N}_-])[A-Za-z][A-Za-z0-9]*(?![\p{L}\p{N}_-])/gu)) {
+        if (!COMPOUND_NAME_RE.test(m[0]) || codeWords.has(m[0])) continue;
+        const at = span.index + 1 + m.index;
+        hits.push({ name: m[0], line: lineAt(at), sentence: excerpt(sentence, at) });
+      }
+    }
+  }
+  return hits;
+}
+
+/** Sätze, die eine der Task-Ids nach „erst mit“ oder „erst ab“ nennen, auch in einer Aufzählung. */
+export function findOwnTaskPromises(content, taskIds) {
+  if (taskIds.length === 0) return [];
+  const re = new RegExp(`(?<!\\p{L})erst (?:mit|ab) (?:[\\w\`-]+(?:, | und | oder ))*\`?(?:${taskIds.join("|")})(?![\\w-])`, "iu");
+  const hits = [];
+  for (const { sentence, lineAt } of sentencesWithLines(content)) {
+    const m = sentence.match(re);
+    if (m) hits.push({ line: lineAt(m.index), sentence: excerpt(sentence, m.index) });
+  }
+  return hits;
+}
+
+/** Eigene Task-Ids: `--task`, sonst aus Worktree-Verzeichnis, Dateinamen `<id>.…` und `TASK_ID:` im RESULT-Block. */
+export function ownTaskIds({ task, cwd, files, handText, bcNames }) {
+  if (task) return [task];
+  const candidates = [path.basename(cwd), ...files.map((f) => path.basename(f).split(".")[0])];
+  for (const m of String(handText ?? "").matchAll(/^TASK_ID:\s*(\S+)/gm)) candidates.push(m[1]);
+  const whole = new RegExp(`^${taskIdRegex(bcNames).source}$`);
+  return [...new Set(candidates.filter((c) => whole.test(c)))];
+}
+
 /** Knapper, lesbarer Diff (Präfix/Suffix-getrimmt), [human-eye] only, keine Anwend-Entscheidung. */
 export function simpleUnifiedDiff(label, beforeLines, afterLines) {
   let i = 0;
@@ -577,7 +707,7 @@ export function simpleUnifiedDiff(label, beforeLines, afterLines) {
 }
 
 // ---------------------------------------------------------------------------
-// Die sechs Prüfungen
+// Prüfung 1 bis 6, je Op
 // ---------------------------------------------------------------------------
 
 /**
@@ -720,7 +850,7 @@ export function resolveDocumentPath(repoRoot, bc, document) {
 }
 
 function parseArgs(argv) {
-  const args = { bc: null, delta: null, help: false, keep: [], hand: null, unwired: [], keepSentence: [] };
+  const args = { bc: null, delta: null, help: false, keep: [], hand: null, unwired: [], keepSentence: [], also: [], task: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--help" || a === "-h") args.help = true;
@@ -729,6 +859,8 @@ function parseArgs(argv) {
     else if (a === "--keep") args.keep.push(argv[++i]);
     else if (a === "--hand") args.hand = argv[++i];
     else if (a === "--unwired") args.unwired.push(argv[++i]);
+    else if (a === "--also") args.also.push(argv[++i]);
+    else if (a === "--task") args.task = argv[++i];
     else if (a === "--keep-sentence") args.keepSentence.push(argv[++i]);
   }
   return args;
@@ -744,7 +876,7 @@ Optionen:
   --bc <kontext>     Bounded-Context-Name (löst "README.md" auf
                       .agentheim/knowledge/contexts/<kontext>/README.md auf)
   --delta <datei|->  Pfad zur README_DELTA-JSON-Datei, oder "-" für stdin
-  --keep "<begriff>" nimmt einen Treffer aus Prüfung 7 bewusst aus (mehrfach
+  --keep "<begriff>" nimmt einen Treffer aus Prüfung 7 oder 9 bewusst aus (mehrfach
                       erlaubt). Jeder genutzte --keep wird ausgegeben, ein
                       --keep ohne Treffer ist eine ungültige Eingabe (Exit 2).
   --hand <datei>     Handänderungen: OUTCOME oder ganzer RESULT-Block mit Paaren
@@ -757,6 +889,12 @@ Optionen:
   --keep-sentence "<anfang>"
                      nimmt einen Satz, der so beginnt, aus Prüfung 8 aus
                       (mehrfach erlaubt; ohne Treffer Exit 2)
+  --also <bc>=<datei>
+                     rechnet für Prüfung 9 ein weiteres Delta (.json) oder
+                      Handänderungen (jede andere Endung) der README eines
+                      anderen BC mit (mehrfach erlaubt, der Reihe nach)
+  --task <id>        eigene Task-Id für Prüfung 9; ohne Angabe aus dem
+                      Worktree-Verzeichnis, den Dateinamen und TASK_ID
   --help             diese Hilfe
 
 Prüfungen je Op: 1 Disposition, 2 Abschnitt vorhanden, 3 Einfügepunkt bei
@@ -780,6 +918,16 @@ Prüfung 8 (nicht angeschlossen): Trägt ein body oder NEU „ohne Aufrufer in
   Hinweis. Ein Satz endet an „. “, „; “ oder am Textende; was in Klammern
   oder „…“ steht, gehört zum Satz. Treffer ergeben Exit 1, außer per
   --keep-sentence.
+
+Prüfung 9 (Namen ohne Code, eigene Task-Id), über die READMEs aller BCs nach
+  Delta, --hand und --also:
+  Jeder Name in Backticks aus mehreren Teilen (camelCase, PascalCase), der in
+  ${CODE_ROOTS.join(", ")} nicht als ganzes Wort steht, ist
+  ein Treffer (Datei, Zeile, Satz). Kein Treffer, wenn sein Satz „nicht mehr“,
+  „entfallen“, „gelöscht“ oder „bis <Datum oder Task>“ sagt. --keep "<name>"
+  gilt nur für diesen Lauf, der nächste meldet den Namen wieder.
+  Steht die eigene Task-Id nach „erst mit“ oder „erst ab“, ist der Satz nach
+  der Integration falsch. Treffer ergeben Exit 1.
 
 Liste "ganz nachlesen" (ändert den Exit-Code nie):
   Jeder Eintrag unter ## ${REREAD_SECTIONS.join(", ## ")} mit kursivem oder
@@ -847,6 +995,43 @@ export function validateOpShape(op, section) {
   return null;
 }
 
+/** `<bc>=<datei>` aus --also. */
+function splitAlso(value) {
+  const at = String(value).indexOf("=");
+  return at < 1 ? { bc: null, file: null } : { bc: value.slice(0, at), file: value.slice(at + 1) };
+}
+
+/**
+ * Wendet eine --also-Datei auf `content` an: `.json` als Delta (nur Einträge
+ * für README.md), alles andere als ALT/NEU-Paare. Liefert `{ content }` oder
+ * `{ error }`, wenn sie nicht auf den Stand passt; wirft bei ungültiger Form.
+ */
+function applyAlso(content, file, text, applyReadmeDelta) {
+  if (!file.endsWith(".json")) {
+    const { pairs, error } = parseHandPairs(text);
+    if (error) throw new Error(error);
+    const applied = applyHandPairs(content, pairs);
+    const [first] = applied.errors;
+    return first
+      ? { error: `ALT „${shorten(first.alt, 160)}“ steht ${first.count}-mal in der README.` }
+      : { content: applied.content };
+  }
+  let out = content;
+  for (const { document, section, ops } of JSON.parse(text)) {
+    if (document !== "README.md") continue;
+    for (const op of ops) {
+      const shapeError = validateOpShape(op, section);
+      if (shapeError) throw new Error(shapeError);
+      const { content: after, dispositions } = applyReadmeDelta(out, { section, ops: [op] });
+      if (dispositions[0] !== "applied" && dispositions[0] !== "noop-already") {
+        return { error: `Op "${op.op}" ${op.anchor ? `auf "${op.anchor}" ` : ""}in "${section}" ergibt "${dispositions[0]}".` };
+      }
+      out = after;
+    }
+  }
+  return { content: out };
+}
+
 async function main(argv) {
   const args = parseArgs(argv);
   if (args.help) {
@@ -904,8 +1089,8 @@ async function main(argv) {
   }
 
   let handPairs = null;
+  let handText = null;
   if (args.hand) {
-    let handText;
     try {
       handText = readFileSync(args.hand, "utf8");
     } catch (err) {
@@ -1064,6 +1249,59 @@ async function main(argv) {
     return;
   }
 
+  // Prüfung 9 über die READMEs aller BCs, im Endstand samt --also.
+  const finalReadmes = new Map(); // docPath -> content
+  for (const bc of bcNames) {
+    const readmePath = resolveDocumentPath(repoRoot, bc, "README.md");
+    if (currentContent.has(readmePath)) finalReadmes.set(readmePath, currentContent.get(readmePath));
+    else if (existsSync(readmePath)) finalReadmes.set(readmePath, readFileSync(readmePath, "utf8"));
+  }
+  for (const value of args.also) {
+    const { bc, file } = splitAlso(value);
+    const readmePath = bc && resolveDocumentPath(repoRoot, bc, "README.md");
+    if (!finalReadmes.has(readmePath)) {
+      fail2(`Grund: --also "${value}" ungültig, erwartet <bc>=<datei> mit einem BC, der eine README hat.`);
+      return;
+    }
+    let result;
+    try {
+      result = applyAlso(finalReadmes.get(readmePath), file, readFileSync(file, "utf8"), applyReadmeDelta);
+    } catch (err) {
+      fail2(`Grund: --also "${value}" konnte nicht gelesen oder angewendet werden: ${err.message}`);
+      return;
+    }
+    if (result.error) {
+      process.stderr.write(`--also ${bc}: ${result.error}\nDiese Datei zuerst mit --bc ${bc} prüfen.\n`);
+      process.exit(1);
+      return;
+    }
+    finalReadmes.set(readmePath, result.content);
+  }
+  const codeWords = collectCodeWords(repoRoot);
+  if (!codeWords) {
+    fail2(`Grund: kein Code unter ${CODE_ROOTS.join(", ")} in ${repoRoot}, Prüfung 9 kann nicht urteilen.`);
+    return;
+  }
+  const taskIds = ownTaskIds({
+    task: args.task,
+    cwd: repoRoot,
+    files: [args.delta, args.hand ?? ""],
+    handText,
+    bcNames: [...bcNames],
+  });
+  const taskIdShape = new RegExp(`^${taskIdRegex([...bcNames]).source}$`);
+  if (args.task && !taskIdShape.test(args.task)) {
+    fail2(`Grund: --task "${args.task}" ist keine Task-Id (<bc>-<5 Zeichen>).`);
+    return;
+  }
+  const deadNames = [];
+  const promises = [];
+  for (const [docPath, content] of finalReadmes) {
+    const relDoc = path.relative(repoRoot, docPath);
+    for (const h of findDeadNames(content, codeWords, [...bcNames])) deadNames.push({ ...h, relDoc });
+    for (const h of findOwnTaskPromises(content, taskIds)) promises.push({ ...h, relDoc });
+  }
+
   // Prüfung 7 und Liste "ganz nachlesen", über den Endzustand jeder Zieldatei.
   const hits = [];
   const reread = [];
@@ -1074,15 +1312,18 @@ async function main(argv) {
     for (const e of findRereadEntries({ replaceOps, contentAfter })) reread.push({ ...e, relDoc });
   }
   const keeps = args.keep.map(normalizeKeep);
-  const unusedKeeps = keeps.filter((k) => !hits.some((h) => h.term === k));
+  const unusedKeeps = keeps.filter(
+    (k) => !hits.some((h) => h.term === k) && !deadNames.some((h) => h.name === k)
+  );
   if (unusedKeeps.length > 0) {
     fail2(
-      `Grund: --keep ohne Treffer in Prüfung 7: ${unusedKeeps.map((k) => `"${k}"`).join(", ")}. ` +
+      `Grund: --keep ohne Treffer in Prüfung 7 und 9: ${unusedKeeps.map((k) => `"${k}"`).join(", ")}. ` +
         `Tote Ausnahmen werden nicht angenommen.`
     );
     return;
   }
   const remaining = hits.filter((h) => !keeps.includes(h.term));
+  const remainingNames = deadNames.filter((h) => !keeps.includes(h.name));
 
   process.stdout.write(`Plugin-Version: ${resolved.version}\n\n`);
   process.stdout.write(diffBlocks.join("\n\n") + "\n");
@@ -1090,6 +1331,12 @@ async function main(argv) {
   if (unwired.active) {
     process.stdout.write(`\nPrüfung 8 (nicht angeschlossen) für: ${unwired.taskIds.join(", ") || "keine Task-Id gefunden"}\n`);
   }
+  process.stdout.write(
+    `\nPrüfung 9: ${finalReadmes.size} READMEs, ` +
+      (taskIds.length > 0
+        ? `eigene Task-Id ${taskIds.join(", ")}\n`
+        : `eigene Task-Id unbekannt, --task <id> angeben („erst mit <id>“ ist ungeprüft)\n`)
+  );
   for (const k of unwired.usedKeeps) process.stdout.write(`\n--keep-sentence genutzt: "${k}"`);
   if (unwired.usedKeeps.length > 0) process.stdout.write("\n");
   for (const k of keeps) process.stdout.write(`\n--keep genutzt: "${k}"`);
@@ -1115,6 +1362,24 @@ async function main(argv) {
     process.stderr.write(
       `Jeder Satz über die nicht angeschlossene Fähigkeit sagt „ohne Aufrufer“ (mit der Task-Id des Anschlusses); ` +
         `eine begründete Ausnahme per --keep-sentence "<anfang>" (Grund ins OUTCOME).\n`
+    );
+    failed = true;
+  }
+  const place = (h) => `${h.relDoc} Zeile ${h.line}: „${h.sentence}“`;
+  if (remainingNames.length > 0) {
+    process.stderr.write(
+      `Prüfung 9 (Namen ohne Code) verletzt:\n` +
+        remainingNames.map((h) => `  \`${h.name}\` in ${place(h)}\n`).join("") +
+        `Den Satz kürzen oder nachziehen; nur wenn die Geschichte noch hilft, ein Vermerk im selben Satz ` +
+        `(„entfallen“, „nicht mehr“, „gelöscht“, „bis <Datum oder Task>“). Steht die Änderung in der Datei ` +
+        `eines anderen BC, diese per --also <bc>=<datei> mitgeben. --keep "<name>" gilt nur für diesen Lauf.\n`
+    );
+    failed = true;
+  }
+  if (promises.length > 0) {
+    process.stderr.write(
+      `Prüfung 9 (eigene Task-Id) verletzt, nach der Integration gilt der Satz schon:\n` +
+        promises.map((h) => `  ${place(h)}\n`).join("")
     );
     failed = true;
   }
