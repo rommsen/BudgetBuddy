@@ -353,10 +353,23 @@ let staleHint (model: Model) : StaleHint option =
           Reasons = [ model.StaleAmounts; model.StaleMonths ] |> List.choose (Option.map reasonOf) |> List.distinct
           Running = running model.StaleAmounts || running model.StaleMonths })
 
+/// Ist der geladene Monat neu gelesen? Sonst startet kein Zurücknehmen (`Balance.submitButton`, budgeting-wks7m).
+let monthIsFresh (model: Model) : bool = model.Freshness = MonthRead
+
+/// Nennt das Sheet „Minus ausgleichen“ die Sperre? Nur nach einer verlorenen Antwort oder einem gescheiterten
+/// Neu-Lesen. Ein stilles Neu-Lesen ohne Anlass (Rückkehr in den Vordergrund, nach „Abrufen“) sperrt kurz ohne Satz.
+let balanceNamesLock (model: Model) : bool =
+    not (monthIsFresh model) && (model.Freshness = MonthUnclear || model.StaleAmounts.IsSome)
+
 /// Der Hinweis im Sheet „Minus ausgleichen“ (budgeting-wks7m): scheiterte das Neu-Lesen, ist Zurücknehmen gesperrt, und
-/// am Handy liegt der Hinweis der Seite unter dem Sheet. Nach dem Lauf („Fertig“) sperrt nichts.
+/// am Handy liegt der Hinweis der Seite unter dem Sheet. Solange er dort steht, lässt die Seite ihren weg (`pageStaleHint`). Nach dem Lauf („Fertig“) sperrt nichts.
 let balanceStaleHint (model: Model) : StaleHint option =
     if model.StaleAmounts.IsSome && model.Balance |> Option.exists (fun s -> s.Run.IsNone) then staleHint model else None
+
+/// Der Hinweis der Seite unter „Zu verteilen“: `staleHint`, außer das Sheet „Minus ausgleichen“ zeigt ihn schon. Am PC
+/// stünde er sonst doppelt und schöbe das Panel samt Knopf nach unten.
+let pageStaleHint (model: Model) : StaleHint option =
+    if (balanceStaleHint model).IsSome then None else staleHint model
 
 /// Der Hinweis oben im Tab Historie.
 let staleHistoryHint (model: Model) : StaleHint option =

@@ -198,8 +198,7 @@ let private resultView (sheet: BalanceSheet) (dispatch: Msg -> unit) =
 
 /// Ergebnis, Hinweis und Knopf unten, fest über dem Rand.
 let private footer (model: Model) (month: BudgetMonth) (sheet: BalanceSheet) (dispatch: Msg -> unit) =
-    let fresh = (model.Freshness = MonthRead)
-    let button = submitButton fresh month sheet
+    let button = submitButton (Components.Budget.Month.monthIsFresh model) month sheet
     Html.div [
         prop.custom ("data-testid", "balance-footer")
         prop.className "flex min-w-0 flex-1 flex-col gap-2.5"
@@ -218,7 +217,7 @@ let private footer (model: Model) (month: BudgetMonth) (sheet: BalanceSheet) (di
                     (Some { Label = "Neu laden"; OnClick = fun () -> dispatch RereadStale })
                     hint.Running
             | None -> ()
-            match submitHint fresh month sheet with
+            match submitHint (Components.Budget.Month.balanceNamesLock model) month sheet with
             | Some hint -> Html.p [ prop.className $"{FontSizes.xs} {Colors.textMuted}"; prop.text hint ]
             | None -> ()
             Html.div [

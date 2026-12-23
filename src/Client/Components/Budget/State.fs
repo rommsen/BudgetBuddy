@@ -491,7 +491,7 @@ let private afterMovementWhen (reload: bool) (model: Model, cmd: Cmd<Msg>, exter
 /// die Nummer für den nächsten Aufruf.
 let private balanceContext (model: Model) : Components.Budget.Balance.BalanceContext =
     { Month = (match model.Month with Success month -> Some month | _ -> None)
-      Fresh = (model.Freshness = MonthRead)
+      Fresh = monthIsFresh model
       Recent = (match model.RecentCounterparts with Success ids -> ids | _ -> [])
       NextCall = model.BalanceCalls + 1 }
 

@@ -128,7 +128,7 @@ let private searchRow (model: Model) (month: BudgetMonth) (wide: bool) (dispatch
 /// Der Hinweis „nicht neu gelesen“ unter dem Kopf mit „Zu verteilen“ (budgeting-gtrgk, Skizze ledger-vf5h6 Ansicht 32):
 /// ein Zustand der Seite, an PC und Handy gleich, bis ein Neu-Lesen gelingt.
 let private staleHintView (model: Model) (dispatch: Msg -> unit) =
-    match staleHint model with
+    match pageStaleHint model with
     | Some hint ->
         Feedback.stateHint
             "budget-stale"

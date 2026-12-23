@@ -277,12 +277,12 @@ let toBeBudgetedButtonLabel (toBeBudgeted: Money) : string = $"Zu verteilen {mon
 [<Literal>]
 let AwaitsReadText = "Zurücknehmen geht erst wieder, wenn die Beträge neu geladen sind."
 
-/// Der Hinweis über dem gesperrten Knopf: der Monat ist nicht neu gelesen (`fresh`), oder ein Feld hat einen Fehler
-/// (Skizze `Pc.dc.html`). Während des eigenen Aufrufs zeigt der Knopf, dass er läuft.
-let submitHint (fresh: bool) (month: BudgetMonth) (sheet: BalanceSheet) : string option =
+/// Der Hinweis über dem gesperrten Knopf: der Monat ist nach einer verlorenen Antwort oder einem gescheiterten Versuch
+/// nicht neu gelesen (`namesLock`, `Month.balanceNamesLock`), oder ein Feld hat einen Fehler (Skizze `Pc.dc.html`). Während des eigenen Aufrufs zeigt der Knopf, dass er läuft.
+let submitHint (namesLock: bool) (month: BudgetMonth) (sheet: BalanceSheet) : string option =
     if sheet.Run.IsSome then
         None
-    elif not fresh && sheet.Call = BalanceIdle then
+    elif namesLock && sheet.Call = BalanceIdle then
         Some AwaitsReadText
     elif anyFieldError (shownCandidates month sheet) sheet.Texts then
         Some "Fehler am Feld sperrt den Knopf, bis der Betrag passt."
@@ -370,7 +370,11 @@ let private closedUndoResult (undo: ApplyReport) : BalanceResult =
 /// Die Zeile über dem Knopf.
 let result (sheet: BalanceSheet) : BalanceResult option =
     match sheet.Run with
-    | None -> sheet.Failure |> Option.map (failureLine "Nicht zurückgenommen" "zurückgenommen")
+    // Ob der Stand neu gelesen wird, sagen hier `submitHint` und der Hinweis mit „Neu laden“.
+    | None ->
+        match sheet.Failure with
+        | Some (CallBroken message) -> Some (ResultUnclear $"Unklar, ob zurückgenommen wurde: {message}.")
+        | failure -> failure |> Option.map (failureLine "Nicht zurückgenommen" "zurückgenommen")
     | Some run ->
         match run.Undo with
         | Some undo -> Some (undoResult undo)
