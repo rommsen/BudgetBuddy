@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 17:49 -- Modeling / Captured: budgeting-v7e3k - "Am Handy steht die Ablehnung zu einer anderen Kategorie auch im offenen Sheet, mit deren Namen"
+
+**Type:** Modeling / Capture
+**BC:** budgeting
+**Filed to:** todo
+**Summary:** Entscheidung Roman (Prüfliste, Option B): Eine Ablehnung zu einer anderen Kategorie steht am Handy zusätzlich im offenen Sheet, mit Namen. Wartet auf infrastructure-wk8wp, weil beide Budget/State.fs ändern.
+
+---
+
 ## 2026-12-23 17:37 -- Batch started: [infrastructure-wk8wp]
 
 **Type:** Work / Batch start
