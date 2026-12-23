@@ -10,7 +10,7 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 2
+- **Backlog:** 3
 - **Todo:** 0
 - **Doing:** 0
 - **Done:** 227
@@ -92,6 +92,7 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
+- **ledger-fkbqw** — "Nachrichten bei neuen Fragen über Web-Push statt ntfy" (feature) — `backlog/ledger-fkbqw-nachrichten-ueber-web-push-statt-ntfy.md`
 - **ledger-qg85z** — "Depotbewertung: Kopf kündigt einen falschen Betrag an, zwei gelöschte Bewertungen zählen doppelt" (bug) — `backlog/ledger-qg85z-bewertung-kopf-und-doppeltes-wiederherstellen.md`
 - **ledger-k4n2s** — "Kann-Sammlung ledger" (chore) — `backlog/ledger-k4n2s-kann-sammlung-ledger.md`
 <!-- backlog-list:end -->
