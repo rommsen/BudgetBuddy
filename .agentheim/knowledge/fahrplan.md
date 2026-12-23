@@ -54,8 +54,8 @@ healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. De
   **Nächster Schritt:** budgeting-nv1td (Ablehnung geht beim Seitenwechsel verloren) promoten und bauen, danach infrastructure-wk8wp
   (deutsche Fehlertexte) allein in einer Welle, dann infrastructure-pdp2v (toter Code nach YNAB) und design-system-cz7w7 (Bausteine ohne
   Aufrufer). Danach `/architecture-review ledger` (fällig, 14 erledigte ledger-Tasks seit dem letzten Bestandsreview). Bereit zum Promoten
-  sind auch banking-import-r9tfx (Verlust der Bankverbindung melden) und budgeting-wnkgj (Budget-Ansichten). Offen bei Roman:
-  budgeting-bk6tq (Auffüllen am Monatswechsel). Deploy nur auf Auftrag. Vor dem 2. Februar von Hand: Export und Notizen aus YNAB sichern.
+  sind auch banking-import-r9tfx (Verlust der Bankverbindung melden) und budgeting-wnkgj (Budget-Ansichten). budgeting-bk6tq
+  (Auffüllen am Monatswechsel) ist verworfen (Roman). Vor dem 2. Februar von Hand: Export und Notizen aus YNAB sichern.
 
 - **2026-12-23 nachmittags (Backlog aufgeräumt):** Auftrag Roman. Alle Kann-Sammlungen und Backlog-Tasks am Code geprüft, rund 880 Einträge
   mit gut 1.000 Teilbefunden. Von 280 KB bleiben 42 KB in 20 Dateien. Die Sammlungen von ledger, budgeting, design-system, infrastructure und
@@ -2314,4 +2314,4 @@ jede Arbeit bremst.
   nach der Sonde `banking-import-krjey`.
 - Benachrichtigungen: ✓ `ledger-fkbqw` (neue Fragen über Web-Push, 2026-12-23, löst `ledger-g47hp` über ntfy ab), offen `banking-import-r9tfx` (Verlust der
   Bankverbindung melden, über Web-Push)
-- `budgeting-bk6tq` Auffüllen auf einen festen Betrag am Monatswechsel, wartet auf Romans Antwort, ob er es nutzen will
+- ~~`budgeting-bk6tq`~~ Auffüllen auf einen festen Betrag am Monatswechsel, verworfen (Roman, 2026-12-23): „Zurücklegen“ reicht

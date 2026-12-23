@@ -342,9 +342,9 @@ Kassenbuch-Begriffe gelten unverändert; verbindliche Definitionen in den BC-REA
 - **Woher kennt BB Verfügbar und Zu verteilen?** Selbst rechnen aus Kassenbuch und
   Budget-Bewegungen, oder von YNAB übernehmen und abgleichen? Eng verbunden mit
   "unerklärter Widerspruch" als Scheiter-Kriterium. (open since 2026-10-25)
-- **Löst BB das "Auffüllen bis"-Problem** über den Monatswechsel (vorgemerkte Umsätze,
-  Buchungsdatum)? Nur relevant, wenn es mit den Targets in BB ohne Aufwand mitkommt.
-  (open since 2026-10-25)
+- ~~**Löst BB das "Auffüllen bis"-Problem** über den Monatswechsel (vorgemerkte Umsätze,
+  Buchungsdatum)?~~ Nein (Roman, 2026-12-23): zu komplex. Kategorien wie Lebensmittel bekommen jeden Monat einen festen
+  Betrag („Zurücklegen“), dafür gibt es die verschiedenen Target-Arten.
 - **Gibt es bei YNAB schon ein Target mit Deckel?** Ändert nichts am Wunsch, aber an der
   Frage, ob BB es beim Spiegeln der Targets schon vorfindet. (open since 2026-10-25)
 - **Import im Kassenbuch:** läuft er automatisch, und in welchem Takt? Von Hand anstoßen

@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 15:30 -- Modeling / Dismissed: budgeting-bk6tq
+
+**Type:** Modeling / Dismiss
+**Dismissed:**
+- budgeting-bk6tq - "Auffüllen auf einen festen Betrag rechnet am Monatswechsel falsch, weil späte Abbuchungen im neuen Monat landen" (budgeting)
+
+---
+
 ## 2026-12-23 14:30 -- Work session ended
 
 **Type:** Work / Session end
