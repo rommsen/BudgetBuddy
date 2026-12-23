@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 12:38 -- Review-Lauf: ledger-qg85z
+
+**Type:** Review / Review-Lauf
+**Bereich:** 41a8e3ba..845cd889 (ledger-qg85z)
+**Agents:** review-backend, review-frontend, review-design, review-tests (review-complexity entfällt, 120 neue Zeilen)
+**Funde:** behoben 8, verworfen 0, Rückfrage 0, Ticket 0, Kann-Sammlung 1
+**Commits:** acf18e0e
+**Wichtigste:** Gab es nichts zu bewerten, kündigte der Kopf trotzdem Kurswert minus Stand an. Der Anschluss der Überträge an die Ankündigung hatte keinen Test. Die Ausschlussregel ist jetzt über alle Folgen mit bis zu drei Bewertungen geprüft
+**Verworfen:** keine
+**Verifikation:** VERIFY: PASS (dotnet 7274, node 567), Sweeps 63/63
+
+---
+
 ## 2026-12-23 12:22 -- Task verified and completed: ledger-qg85z - "Depotbewertung: Kopf kündigt einen falschen Betrag an, zwei gelöschte Bewertungen zählen doppelt"
 
 **Type:** Work / Task completion
