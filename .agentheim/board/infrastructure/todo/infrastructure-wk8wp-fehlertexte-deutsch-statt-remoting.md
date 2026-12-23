@@ -37,4 +37,9 @@ Hat das Handy kein Netz oder ist Tailscale aus, steht auf jeder Seite „Http er
 - [ ] `./verify.sh` zeigt `VERIFY: PASS`, Sweeps einmal am Endstand.
 
 ## Notes
+Stand nach budgeting-nv1td (Ablehnung geht beim Verlassen verloren) samt Review:
+- Außerhalb des Panels steht oben die Aktion, darunter Kategorie und Grund (`namedLine` in `Budget/State.fs` setzt den Namen an das erste „: “). Jeder Satz mit Grund behält deshalb die Form „<Aktion>: <Grund>“, der Grund selbst beginnt nicht mit einem Punkt.
+- Eine Ablehnung des Targets ist heute rot bei offenem Tab Target, sonst gelb. Mit „Ablehnung überall rot“ fällt der Unterschied weg, dann vereinfacht sich `feedbackWhereSeen`. In `BudgetAnswerPlaceTests.fs` wird `RefusedTone` dort `Some ToastError`, der Ton des Abbruchs gelb.
+- `ApplyLostText` und `ruleTestLostText` haben schon einen festen deutschen Grund.
+
 Verfeinert am 2026-12-23, Fundstellen am Code geprüft. Aus der Backlog-Triage vom selben Tag, nicht im Browser nachgestellt. Berührt fast alle Client-Komponenten, deshalb allein in einer Welle.

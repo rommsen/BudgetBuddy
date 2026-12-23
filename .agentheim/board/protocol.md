@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 17:37 -- Review-Lauf: 932545b8..b3f4ead1
+
+**Type:** Review / Review-Lauf
+**Bereich:** 932545b8..b3f4ead1 (budgeting-nv1td, infrastructure-h9xj7)
+**Agents:** review-frontend, review-design, review-tests, review-complexity
+**Funde:** behoben 21, verworfen 2, Rückfrage 1, Ticket 0
+**Commits:** ee04a367, 2e32a19a, b3f4ead1
+**Verworfen:** Aufzählung zum doppelten Senden (durch den Doppeltipp-Test gedeckt); Toast am PC geht nach 5 s (Regel aus Styleguide §7.13)
+**Rückfrage:** Am Handy deckt das offene Sheet einer anderen Kategorie die Meldung (Prüfliste)
+**Verifikation:** VERIFY: PASS (dotnet 7346, node 580), Sweeps 63/63
+
+---
+
 ## 2026-12-23 17:02 -- Task verified and completed: budgeting-nv1td - "Lehnt BB eine Zuweisung ab, nachdem Roman die Budget-Seite oder die Kategorie gewechselt hat, erfährt er es nicht"
 
 **Type:** Work / Task completion
