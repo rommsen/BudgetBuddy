@@ -281,9 +281,6 @@ let private movementRows (ids: Guid list) : int =
         | Ok found -> found |> List.filter (fun m -> not (isFromYnab m.Origin)) |> List.length
         | Error message -> failtest message)
 
-let private outcomeOf (report: ApplyReport) (id: Guid) =
-    (report.Lines |> List.find (fun l -> l.CategoryId = id)).Outcome
-
 let private flowTests =
     let testCase name body =
         testCase name (fun () ->
@@ -345,9 +342,9 @@ let private flowTests =
             let chosen = previewWithLines full (full.Lines |> List.filter (fun l -> l.CategoryId <> b))
             let report = applyOk f chosen
             Expect.equal
-                (report.Lines |> List.map (fun l -> l.CategoryId, l.NewAssigned, l.Outcome))
-                [ a, eur 50000L, Written; e, eur 10000L, Written ]
-                "Bericht nur für A und E, absolute Zielwerte, geschrieben"
+                (report.Lines |> List.map (fun l -> l.CategoryId, l.NewAssigned))
+                [ a, eur 50000L; e, eur 10000L ]
+                "Bericht nur für A und E, absolute Zielwerte"
             Expect.equal (movementRows [ b ]) 0 "für B keine Bewegung"
             Expect.equal (movementRows [ a; b; c; d; e ]) 2 "Bewegungen nur für A und E"
 
@@ -370,7 +367,7 @@ let private flowTests =
             let shown = previewOf f
             Expect.isTrue (shown.ToBeBudgetedAfter.Amount < 0m) "Vorschau ist negativ"
             let report = applyOk f shown
-            Expect.equal (writtenCount report) 3 "trotzdem angewendet"
+            Expect.equal report.Lines.Length 3 "trotzdem angewendet"
             Expect.isTrue ((Option.get report.ActualToBeBudgeted).Amount < 0m) "BB liest negativ"
 
         testCase "Zwei gleichzeitige Anwendungen für denselben Monat laufen nicht ineinander" <| fun () ->

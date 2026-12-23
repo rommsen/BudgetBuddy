@@ -160,10 +160,10 @@ let private groupByDateTests =
 
         test "Intakt: eine nach Datum geordnete Liste mit gelöschter Zeile gruppiert wie vorher" {
             // ledger-pnjz3, intakt-Szenario: die Ansicht reicht alle Zeilen der Liste weiter, auch
-            // eine in YNAB gelöschte (bei „Gelöschte zeigen“). Sie bleibt unter ihrem Tag.
+            // eine gelöschte (bei „Gelöschte zeigen“). Sie bleibt unter ihrem Tag.
             let d10, d9 = DateTime(2026, 11, 10), DateTime(2026, 11, 9)
             let rewe = { entryView (accountId 1) d10 "Rewe" with Amount = eur -20m }
-            let deleted = { entryView (accountId 1) d10 "Gelöscht" with Amount = eur -500m; Removal = Some RemovedInYnab }
+            let deleted = { entryView (accountId 1) d10 "Gelöscht" with Amount = eur -500m; Removal = Some RemovedDeleted }
             let ninth = { entryView (accountId 1) d9 "Edeka" with Amount = eur -7m }
             let groups = groupByDate SortDesc [ rewe; deleted; ninth ]
             Expect.equal (groups |> List.map fst) [ d10; d9 ] "Zwei Tage wie vorher"
@@ -476,7 +476,7 @@ let private statusColumnTests =
                   MatchCategoryName = None
                   MatchEntryId = None }
             let unsure = { linked with PossibleDuplicate = Some duplicate }
-            Expect.equal (payeeMarks { unsure with Removal = Some RemovedInYnab }) [ PayeeRemoved RemovedInYnab ] "gelöscht vor doppelt?"
+            Expect.equal (payeeMarks { unsure with Removal = Some RemovedDeleted }) [ PayeeRemoved RemovedDeleted ] "gelöscht vor doppelt?"
             Expect.equal (payeeMarks unsure) [ PayeePossibleDuplicate ] "doppelt?"
         }
     ]

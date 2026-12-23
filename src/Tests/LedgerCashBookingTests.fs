@@ -142,7 +142,7 @@ let quickAddAccountTests =
 
         testCase "ohne gespiegeltes Kassenbuch-Konto: fester Satz" <| fun () ->
             let setting = settingsFrom [ quickAddAccountSettingKey, Guid.NewGuid().ToString() ]
-            Expect.equal (resolveQuickAddAccountWith setting |> Async.RunSynchronously) (Error quickAddAccountNotMirroredText) "nicht gespiegelt"
+            Expect.equal (resolveQuickAddAccountWith setting |> Async.RunSynchronously) (Error quickAddAccountUnknownText) "nicht gespiegelt"
 
         testCase "mit gespiegeltem Konto: Kassenbuch-Konto, YNAB-Konto und Name" <| fun () ->
             let account = mirroredAccount ()
@@ -249,7 +249,7 @@ let adapterTests =
             let importAccount : IngImportAccount =
                 { Iban = "DE02120300000000202051"; Label = "Girokonto"; Kind = IngGiro
                   YnabAccountId = ynabIdOf ingAccount; StartDate = DateTime(2026, 12, 1) }
-            match (Server.Api.liveIngImportTargetWith setting importAccount).Resolve () |> Async.RunSynchronously with
+            match (Server.Api.liveIngImportTargetWith importAccount).Resolve () |> Async.RunSynchronously with
             | Ok resolved ->
                 Expect.equal resolved.LedgerAccountId ingAccount.Id "das Konto des Importkontos"
             | Error reason -> failtest $"Ziel erwartet, war: {reason}"
@@ -265,7 +265,7 @@ let adapterTests =
             let importAccount : IngImportAccount =
                 { Iban = "DE02120300000000202051"; Label = "Girokonto"; Kind = IngGiro
                   YnabAccountId = ynabIdOf ingAccount; StartDate = DateTime(2026, 12, 1) }
-            match (Server.Api.liveIngImportTargetWith setting importAccount).Resolve () |> Async.RunSynchronously with
+            match (Server.Api.liveIngImportTargetWith importAccount).Resolve () |> Async.RunSynchronously with
             | Ok resolved ->
                 Expect.equal resolved.LedgerAccountId ingAccount.Id "ING"
             | Error reason -> failtest $"Ziel erwartet, war: {reason}"
@@ -355,7 +355,7 @@ let botLiveTargetTests =
             let live = Server.BotApi.liveDeps (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
             match live.ResolveTarget () |> Async.RunSynchronously with
             | Error reason ->
-                Expect.contains [ quickAddAccountMissingText; quickAddAccountNotMirroredText ] reason "Satz der Lesefunktion"
+                Expect.contains [ quickAddAccountMissingText; quickAddAccountUnknownText ] reason "Satz der Lesefunktion"
             | Ok target -> failtest $"kein Konto erwartet, war: {target}"
     ]
 

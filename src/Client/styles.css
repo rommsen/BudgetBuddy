@@ -3088,25 +3088,6 @@ body:has(.jump-back) .list-panel {
 }
 .split-add-line:active { border-color: var(--color-accent); color: var(--sf-text-primary); }
 
-.split-remainder {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  margin-top: 16px;
-  padding: 12px 14px;
-  border-radius: var(--sf-radius-md);
-  /* Neutraler Rahmen (ADR 0049): nur die Beschriftung wechselt "Rest"/"Stimmt" */
-  background: transparent;
-  border: 1px solid var(--sf-border);
-}
-.split-remainder-label {
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--sf-text-muted);
-}
-
 /* Auswahl mit Summe (ledger-r1d2f): Schatten der Auswahl-Leiste nach oben, damit sie sich
    von der Liste abhebt, und der Schutz gegen Textmarkierung und das System-Menü, das beim
    langen Drücken auf eine Zeile sonst aufgeht. */

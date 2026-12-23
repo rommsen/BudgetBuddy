@@ -368,48 +368,28 @@ let previewWithLines (preview: TargetPreview) (lines: TargetLine list) : TargetP
         Total = total
         ToBeBudgetedAfter = { preview.ToBeBudgeted with Amount = preview.ToBeBudgeted.Amount - total.Amount } }
 
-/// Stand einer Zeile einer Anwendung (das jüngste Ergebnis).
-type LineOutcome =
-    /// Nach YNAB geschrieben.
-    | Written
-    /// Nicht geschrieben, mit Grund (auch Rate-Limit). Erneut sendbar.
-    | Failed of reason: string
-    /// YNAB stand weder auf dem alten noch auf dem Zielwert: YNAB gewinnt, nichts geschrieben.
-    | ChangedInYnab
-    /// BB schloss die Zeile ungesendet, YNAB blieb unverändert (budgeting-my8p8): die Gegenseite einer
-    /// Verschiebung ist verloren, oder eine spätere Entscheidung in BB setzte dieselbe Kategorie.
-    | WithdrawnInBb
-
+/// Eine geschriebene Zeile einer Entscheidung.
 type ApplyLineResult = {
     CategoryId: Guid
     CategoryName: string
     OldAssigned: Money
     NewAssigned: Money
-    Outcome: LineOutcome
 }
 
-/// Ausgang einer Anwendung oder eines erneuten Sendens.
+/// Was eine Entscheidung in BB geschrieben hat: jede Zeile des Berichts ist geschrieben.
 type ApplyReport = {
     ApplicationId: string
     Month: string
     Lines: ApplyLineResult list
-    /// Zu verteilen, wie YNAB es nach dem Lauf meldet (`None`, wenn das erneute Lesen scheiterte).
+    /// Zu verteilen aus BBs Monat nach dem Lauf (`None`, wenn das erneute Lesen scheiterte).
     ActualToBeBudgeted: Money option
 }
 
 /// Antwort auf "Übernehmen": entweder ist der Stand gleich geblieben und es wurde
-/// angewendet, oder YNAB steht anders als in der Vorschau und es wurde nichts geschrieben.
+/// angewendet, oder BBs Monat steht anders als in der Vorschau und es wurde nichts geschrieben.
 type ApplyResult =
     | Applied of ApplyReport
     | PreviewChanged of TargetPreview
-
-/// Anzahl der Zeilen im Zustand `Written`.
-let writtenCount (report: ApplyReport) : int =
-    report.Lines |> List.filter (fun l -> l.Outcome = Written) |> List.length
-
-/// Anzahl der Zeilen im Zustand `Failed`.
-let failedCount (report: ApplyReport) : int =
-    report.Lines |> List.filter (fun l -> match l.Outcome with Failed _ -> true | _ -> false) |> List.length
 
 /// Ist dieser Monat der letzte im Fenster? `months` steht aufsteigend.
 let isLastMonth (months: string list) (month: string) : bool =
@@ -419,7 +399,7 @@ let isLastMonth (months: string list) (month: string) : bool =
 /// Monat öffnet den nächsten (ADR 0074). Nur dann liest der Client den Rahmen neu.
 let windowMayHaveGrown (months: string list) (report: ApplyReport) : bool =
     isLastMonth months report.Month
-    && report.Lines |> List.exists (fun l -> l.Outcome = Written && l.NewAssigned.Amount <> 0m)
+    && report.Lines |> List.exists (fun l -> l.NewAssigned.Amount <> 0m)
 
 // ============================================
 // Geld verschieben (budgeting-afd8h, ADR 0069)
@@ -818,6 +798,19 @@ let isFromYnab (origin: HistoryOrigin) : bool =
     | ObservedInYnab
     | TakenOverFromYnab -> true
     | Decision _ -> false
+
+/// Das jüngste Ergebnis einer Zeile oder eines Target-Schritts aus der Zeit mit YNAB (bis Dezember 2026). Nur die
+/// Historie liest es, neue Entscheidungen bekommen kein Ergebnis-Ereignis und gelten als `Written`.
+type LineOutcome =
+    /// Nach YNAB geschrieben, ohne Ergebnis-Ereignis in BB geschrieben.
+    | Written
+    /// Nicht geschrieben, mit Grund (auch Rate-Limit).
+    | Failed of reason: string
+    /// YNAB stand weder auf dem alten noch auf dem Zielwert: YNAB gewann, nichts geschrieben.
+    | ChangedInYnab
+    /// BB schloss die Zeile ungesendet, YNAB blieb unverändert (budgeting-my8p8): die Gegenseite einer
+    /// Verschiebung war verloren, oder eine spätere Entscheidung in BB setzte dieselbe Kategorie.
+    | WithdrawnInBb
 
 /// Eine festgehaltene Budget-Bewegung, wie die Historie sie liest.
 type HistoryMovement = {

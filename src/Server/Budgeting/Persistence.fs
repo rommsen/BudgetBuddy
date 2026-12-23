@@ -355,48 +355,6 @@ let createYnabFrameSchemaOn (conn: SqliteConnection) : unit =
     )
     |> ignore
 
-/// Die YNAB-Referenz und der Vergleich von Vortrag und Zu verteilen (budgeting-r6c4t, ADR 0107 Punkt 3 und 5):
-/// `ynab_reference_month` und `ynab_reference_month_categories` halten die nachgelesenen Monate,
-/// `budget_balance_comparisons` die Vergleichszeilen (Milliunits), `ynab_reference_chain_end` das Kettenende der
-/// Referenz (budgeting-f9m2x, höchstens eine Zeile). Zustand, kein Ereignis (ADR 0083). Wiederholbar.
-let createYnabReferenceSchemaOn (conn: SqliteConnection) : unit =
-    conn.Execute(
-        """CREATE TABLE IF NOT EXISTS ynab_reference_month (
-               month          TEXT    NOT NULL PRIMARY KEY,
-               to_be_budgeted INTEGER NOT NULL,
-               fetched_at     TEXT    NOT NULL
-           );
-           CREATE TABLE IF NOT EXISTS ynab_reference_month_categories (
-               month       TEXT    NOT NULL,
-               category_id TEXT    NOT NULL,
-               name        TEXT    NOT NULL,
-               group_name  TEXT    NOT NULL,
-               assigned    INTEGER NOT NULL,
-               activity    INTEGER NOT NULL,
-               available   INTEGER NOT NULL,
-               hidden      INTEGER NOT NULL,
-               deleted     INTEGER NOT NULL,
-               is_internal INTEGER NOT NULL,
-               PRIMARY KEY (month, category_id)
-           );
-           CREATE TABLE IF NOT EXISTS budget_balance_comparisons (
-               month       TEXT    NOT NULL,
-               key         TEXT    NOT NULL,
-               kind        TEXT    NOT NULL,
-               value_bb    INTEGER,
-               value_ynab  INTEGER,
-               breakdown   TEXT    NOT NULL,
-               cause       TEXT    NOT NULL,
-               compared_at TEXT    NOT NULL,
-               PRIMARY KEY (month, kind, key)
-           );
-           CREATE TABLE IF NOT EXISTS ynab_reference_chain_end (
-               id        INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
-               chain_end TEXT    NOT NULL
-           )"""
-    )
-    |> ignore
-
 /// Legt `events` (ADR 0083) an und überführt die früheren Budget-Tabellen nach `events` (budgeting-hyn77). Entfernt
 /// `category_month_activity` (budgeting-k5q2w: die Ausgaben der Periode kommen aus dem Kassenbuch) und
 /// `underfunded_comparisons` (budgeting-hbhzf: BB rechnet den Fehlbetrag selbst, die Parallelrechnung entfällt),
@@ -410,7 +368,6 @@ let initializeBudgetingSchemaOn (conn: SqliteConnection) =
     createPinnedCategoriesSchemaOn conn
     createYnabMonthSnapshotSchemaOn conn
     createYnabFrameSchemaOn conn
-    createYnabReferenceSchemaOn conn
     // budgeting-c4t7k (ADR 0111): die Kategorienliste. Die einmalige Befüllung beim Start ist mit budgeting-tehy1
     // entfallen, die Liste der Produktion ist gefüllt.
     Server.Budgeting.CategoryList.createSchemaOn conn
@@ -701,27 +658,8 @@ let loadYnabMonthSnapshotWith (connect: unit -> SqliteConnection) (month: string
 // Fenster und Platzierung als YNAB-Stand (budgeting-yx51n, ADR 0101 Punkt 3)
 // ============================================
 
-let private timestampText (at: DateTime) : string = at.ToString("o", CultureInfo.InvariantCulture)
-
 let private timestampOf (text: string) : DateTime =
     DateTime.Parse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)
-
-/// Hält das Fenster fest und ersetzt das bisherige ganz, in einer Transaktion.
-let holdMonthWindowOn (conn: SqliteConnection) (window: YnabMonthWindow) : unit =
-    if conn.State <> Data.ConnectionState.Open then
-        conn.Open()
-    use tx = conn.BeginTransaction()
-    conn.Execute(
-        """INSERT INTO ynab_month_window (id, fetched_at) VALUES (1, @at)
-           ON CONFLICT (id) DO UPDATE SET fetched_at = excluded.fetched_at""",
-        {| at = timestampText window.FetchedAt |},
-        tx
-    )
-    |> ignore
-    conn.Execute("DELETE FROM ynab_month_window_months", transaction = tx) |> ignore
-    for month in List.distinct window.Months do
-        conn.Execute("INSERT INTO ynab_month_window_months (month) VALUES (@month)", {| month = month |}, tx) |> ignore
-    tx.Commit()
 
 /// Das gehaltene Fenster, ohne Stand `None`. Die Monate aufsteigend.
 let loadMonthWindowOn (conn: SqliteConnection) : YnabMonthWindow option =

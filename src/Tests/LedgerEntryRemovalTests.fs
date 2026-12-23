@@ -174,7 +174,7 @@ let domainTests =
         testCase "die Wörter je Grund und die Sätze der Ablehnung" <| fun () ->
             Expect.equal
                 [ for r in allRemovalViews -> removalWord r ]
-                [ "gelöscht"; "verworfen"; "als doppelt verworfen"; "zusammengelegt"; "in YNAB gelöscht"; "Übertrag aufgehoben"; "durch Import ersetzt" ]
+                [ "gelöscht"; "verworfen"; "als doppelt verworfen"; "zusammengelegt"; "Übertrag aufgehoben"; "durch Import ersetzt" ]
                 "Wörter"
             Expect.equal (removedRefusalText RemovedMerged) "Die Buchung ist mit einer anderen zusammengelegt" "zusammengelegt"
             Expect.equal (removedRefusalText RemovedTransferCleared) "Der Übertrag ist aufgehoben" "Übertrag aufgehoben"

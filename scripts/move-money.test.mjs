@@ -45,12 +45,12 @@ const monthFixture = (food, trip, month = "2026-11-01") => ({
   ],
 });
 
-const report = (outcome) => ({
+const report = () => ({
   ApplicationId: "11111111-1111-1111-1111-111111111111",
   Month: "2026-11-01",
   Lines: [
-    { CategoryId: guid(1), CategoryName: "Lebensmittel afd8h", OldAssigned: eur(80), NewAssigned: eur(60), Outcome: "Written" },
-    { CategoryId: guid(2), CategoryName: "Urlaub afd8h", OldAssigned: eur(-30), NewAssigned: eur(-10), Outcome: outcome },
+    { CategoryId: guid(1), CategoryName: "Lebensmittel afd8h", OldAssigned: eur(80), NewAssigned: eur(60) },
+    { CategoryId: guid(2), CategoryName: "Urlaub afd8h", OldAssigned: eur(-30), NewAssigned: eur(-10) },
   ],
   ActualToBeBudgeted: null,
 });
@@ -129,8 +129,8 @@ const undoReport = () => ({
   ApplicationId: "22222222-2222-2222-2222-222222222222",
   Month: "2026-11-01",
   Lines: [
-    { CategoryId: guid(2), CategoryName: "Urlaub afd8h", OldAssigned: eur(-10), NewAssigned: eur(-30), Outcome: "Written" },
-    { CategoryId: guid(1), CategoryName: "Lebensmittel afd8h", OldAssigned: eur(60), NewAssigned: eur(80), Outcome: "Written" },
+    { CategoryId: guid(2), CategoryName: "Urlaub afd8h", OldAssigned: eur(-10), NewAssigned: eur(-30) },
+    { CategoryId: guid(1), CategoryName: "Lebensmittel afd8h", OldAssigned: eur(60), NewAssigned: eur(80) },
   ],
   ActualToBeBudgeted: null,
 });
@@ -143,7 +143,7 @@ test("[flow:geld-verschieben] Handy: Zeile wählen, Abgeben, Gegenseite suchen, 
       const delta = (back ? -1 : 1) * Number(sent.Amount.Amount);
       state.food -= delta;
       state.trip += delta;
-      return { Ok: back ? undoReport() : report("Written") };
+      return { Ok: back ? undoReport() : report() };
     },
   };
   const { context, page, calls } = await openPage(390, 844, handlers);

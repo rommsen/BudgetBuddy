@@ -268,8 +268,6 @@ let private assignManyOk (f: FakeMonth) req : ApplyReport =
     | Ok (Ok report) -> report
     | other -> failtest $"Bericht erwartet: {other}"
 
-let private outcomes (report: ApplyReport) = report.Lines |> List.map (fun l -> l.Outcome)
-
 let private decisionsOf (ids: Guid list) =
     BudgetEventsFixture.eventsMentioning ids |> List.filter (fun (t, _) -> t = "AssignmentChangedInBb")
 
@@ -295,7 +293,6 @@ let private flowTests =
                 (report.Lines |> List.map (fun l -> l.CategoryId, l.NewAssigned))
                 [ a, eur 90000L; b, eur 20000L; c, eur 25000L ]
                 "neu = alt − Betrag"
-            Expect.equal (outcomes report) [ Written; Written; Written ] "geschrieben"
             match Budgeting.Persistence.loadApplication (Guid.Parse report.ApplicationId) |> run with
             | Ok states ->
                 Expect.equal (states |> List.map (fun s -> s.Movement.CategoryId)) [ a; b; c ] "drei Zeilen in einer Anwendung"
@@ -352,7 +349,6 @@ let private flowTests =
             let lines = (threeLines a b c).Lines
             assignManyOk f (request ToToBeBudgeted lines) |> ignore
             let back = assignManyOk f { request FromToBeBudgeted lines with CommandId = Some (Guid.NewGuid()) }
-            Expect.equal (outcomes back) [ Written; Written; Written ] "geschrieben"
             Expect.equal [ f.AssignedIn monthKey a; f.AssignedIn monthKey b; f.AssignedIn monthKey c ] [ 100000L; 40000L; 30000L ] "alter Stand"
     ]
 

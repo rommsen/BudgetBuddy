@@ -335,7 +335,6 @@ let private anchorOf (month: string) (endOfMonth: int64) (available: int64) (unc
 /// Eine eigene Datenbank mit BBs Kategorienliste und dem Anker.
 let private chainDb (anchor: BudgetAnchor) =
     let conn, connect = BudgetEventsFixture.isolatedDb ()
-    Budgeting.Persistence.createYnabReferenceSchemaOn conn
     CategoryList.createSchemaOn conn
     CategoryList.upsertOn conn listRows
     Budgeting.Persistence.appendAnchorOn conn anchor

@@ -269,19 +269,12 @@ type ExplanationState = {
 let openExplanation (month: string) : ExplanationState =
     { Month = month; Call = CoverIdle; Run = None; Failure = None; StartBlocked = false }
 
-let private allWritten (report: ApplyReport) =
-    not report.Lines.IsEmpty && report.Lines |> List.forall (fun l -> l.Outcome = Written)
-
 let private writtenSum (report: ApplyReport) : decimal =
     report.Lines
-    |> List.filter (fun l -> l.Outcome = Written)
     |> List.sumBy (fun l -> abs (l.NewAssigned.Amount - l.OldAssigned.Amount))
 
-let private writtenCount (report: ApplyReport) =
-    report.Lines |> List.filter (fun l -> l.Outcome = Written) |> List.length
-
-/// Rückgängig gibt es für den ganzen Lauf, nur wenn jede Zeile geschrieben ist, und nur einmal (ADR 0104 Punkt 6).
-let undoOffered (run: CoverRun) : bool = run.Undo.IsNone && allWritten run.Report
+/// Rückgängig gibt es für den ganzen Lauf und nur einmal (ADR 0104 Punkt 6).
+let undoOffered (run: CoverRun) : bool = run.Undo.IsNone
 
 /// Der Auftrag des Rückgängig: dieselben Zeilen nach Zu verteilen, an den Monat des Laufs, mit eigener Befehls-Id.
 let undoRequest (commandId: Guid) (run: CoverRun) : string * AssignManyRequest =
@@ -301,17 +294,10 @@ let CoverLostText = "Ob gedeckt wurde, ist unklar: keine Antwort vom Server. Der
 let UndoLostText = "Ob zurückgenommen wurde, ist unklar: keine Antwort vom Server. Der Monat wird neu gelesen."
 
 let private runResult (report: ApplyReport) (undo: bool) : CoverResult =
-    let n = report.Lines.Length
-    if allWritten report then
-        CoverDone ($"{moneyText (eur (writtenSum report))} in {categoriesText n}", undo)
-    else
-        CoverUnclear $"{writtenCount report} von {n} gedeckt, {moneyText (eur (writtenSum report))}"
+    CoverDone ($"{moneyText (eur (writtenSum report))} in {categoriesText report.Lines.Length}", undo)
 
 let private undoResult (undo: ApplyReport) : CoverResult =
-    if allWritten undo then
-        CoverDone ($"Zurückgenommen: {moneyText (eur (writtenSum undo))} aus {categoriesText undo.Lines.Length}", false)
-    else
-        CoverUnclear $"Rückgängig: {writtenCount undo} von {undo.Lines.Length} zurück, {moneyText (eur (writtenSum undo))}"
+    CoverDone ($"Zurückgenommen: {moneyText (eur (writtenSum undo))} aus {categoriesText undo.Lines.Length}", false)
 
 let private failureResult (refused: string) (lost: string) (failure: CoverFailure) : CoverResult =
     match failure with
@@ -368,8 +354,8 @@ type Effect =
 
 let private written (result: Result<ApplyReport, string>) =
     match result with
-    | Ok report when report.Lines |> List.exists (fun l -> l.Outcome = Written) -> [ Reread ]
-    | _ -> []
+    | Ok _ -> [ Reread ]
+    | Error _ -> []
 
 /// Was eine Antwort ohne offene Erklärung meldet.
 let private closedLine (msg: Msg) : Effect list =

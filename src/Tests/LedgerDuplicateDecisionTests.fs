@@ -281,10 +281,10 @@ let refusalTests =
     let held () = let _, _, id = seedHeld () in id
     let cases =
         [ "Ist neu: nicht wartend", confirm, plain, duplicateNotAwaitingText
-          "Ist neu: verknüpft", confirm, linked, duplicateAlreadyInYnabText
+          "Ist neu: verknüpft", confirm, linked, duplicateAlreadyTakenOverText
           "Ist neu: schon verworfen", confirm, discarded, duplicateAlreadyDiscardedText
           "Verwerfen: nicht wartend", discard, plain, duplicateNotAwaitingText
-          "Verwerfen: verknüpft", discard, linked, duplicateAlreadyInYnabText
+          "Verwerfen: verknüpft", discard, linked, duplicateAlreadyTakenOverText
           "Verwerfen: schon verworfen", discard, discarded, duplicateAlreadyDiscardedText
           "Rückgängig: nicht verworfen", restore, held, duplicateNotDiscardedText ]
     // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest

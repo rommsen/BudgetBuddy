@@ -43,7 +43,7 @@ type PrepareResult = {
     FutureDatedTransactionIds: TransactionId list
 }
 
-/// Bereitet die Umsätze vor: übersprungene fallen weg, Umsätze mit einem Tag nach `today` stehen nur unter
+/// Bereitet die Umsätze vor: Umsätze mit einem Tag nach `today` stehen nur unter
 /// `FutureDatedTransactionIds`, die übrigen bekommen `import_id` (`importIdOf`), Memo (`memoOf`) und Payee. Die
 /// Reihenfolge bleibt. `today` ist der Berliner Kalendertag, die Uhrzeit eines Umsatzes zählt nicht.
 let prepareImport
@@ -54,7 +54,6 @@ let prepareImport
     : PrepareResult =
     let futureDated, due =
         transactions
-        |> List.filter (fun tx -> tx.Status <> Skipped)
         |> List.partition (fun tx -> tx.Transaction.BookingDate.Date > today.Date)
     {
         ToBook =

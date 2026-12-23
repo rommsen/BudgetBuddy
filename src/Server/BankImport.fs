@@ -205,19 +205,19 @@ let planImport
     let marked = DuplicateDetection.markDuplicates scheme.ReferenceOf scheme.ImportIdOf candidates fresh
     let isSafeDuplicate (tx: SyncTransaction) =
         match tx.DuplicateStatus with
-        | ConfirmedDuplicate _ -> true
-        | NotDuplicate _ | PossibleDuplicate _ -> false
+        | ConfirmedDuplicate -> true
+        | NotDuplicate | PossibleDuplicate -> false
     let possibleDuplicates =
         marked
         |> List.choose (fun (tx, hit) ->
             match tx.DuplicateStatus, hit with
-            | PossibleDuplicate _, Some matched -> Some (tx.Transaction.Id, matched)
+            | PossibleDuplicate, Some matched -> Some (tx.Transaction.Id, matched)
             // Ohne Treffer gäbe es keine Wartemarke, und der Umsatz stünde still als gebucht da (Review-Fund zu
-            // banking-import-d0fey). `judge` liefert das nie; kommt es doch, endet der Abruf sichtbar.
-            | PossibleDuplicate _, None ->
+            // banking-import-d0fey). `detectDuplicateInLedger` liefert das nie; kommt es doch, endet der Abruf sichtbar.
+            | PossibleDuplicate, None ->
                 failwith $"Unsicheres Duplikat ohne Treffer im Kassenbuch: {tx.Transaction.Id}"
-            | ConfirmedDuplicate _, _
-            | NotDuplicate _, _ -> None)
+            | ConfirmedDuplicate, _
+            | NotDuplicate, _ -> None)
         |> Map.ofList
     let toBook =
         marked
@@ -346,8 +346,15 @@ type FetchFailure =
     /// Das Kassenbuch-Schreiben scheiterte für so viele Buchungen (`summarizeLedgerWriteFailures`).
     | BookingFailed of count: int * message: string
 
-/// `bookFetched` mit dem Kassenbuch-Konto, in das gebucht wurde (`None`, wenn das Ziel nicht aufgelöst wurde). Das
-/// Konto kommt auch bei `BookingFailed` zurück; den Bankstand legt `fetchAndBook` trotzdem nur bei Erfolg ab.
+/// Bucht abgerufene Umsätze in ein Ziel (ADR 0093 Punkt 1 bis 7, ADR 0110 Punkt 3): Regeln, Ziel auflösen, Kandidaten
+/// aus dem Kassenbuch-Konto des Ziels, Kassenbuch-Abgleich über die `import_id`, Duplikate, Order-ID, dann das
+/// Kassenbuch (ADR 0021, seit banking-import-h71zn ohne Push, ADR 0119).
+/// `import_id`, Memo und Herkunft kommen aus dem Schema der Quelle. Ein unsicheres Duplikat bekommt
+/// `EntryHeldAsPossibleDuplicate`. `checkLedger` prüft die neuen Umsätze gegen das Kassenbuch-Konto
+/// des Ziels; ihre Wartemarken gehen einem Treffer der Duplikatprüfung vor, ihre Zahl steht in `VanishedKeys`.
+/// `beforeBooking` läuft nach der Duplikatprüfung, bevor gebucht wird; liefert es `false` (Sitzung abgebrochen), bucht
+/// der Abruf nichts. Dazu das Kassenbuch-Konto, in das gebucht wurde (`None`, wenn das Ziel nicht aufgelöst wurde). Es
+/// kommt auch bei `BookingFailed` zurück; den Bankstand legt `bookAndRecordBalance` trotzdem nur bei Erfolg ab.
 let private bookFetchedInto
     (ports: ImportPorts)
     (scheme: ImportScheme)
@@ -397,28 +404,6 @@ let private bookFetchedInto
                             Some resolved.LedgerAccountId
     }
 
-/// Bucht abgerufene Umsätze in ein Ziel (ADR 0093 Punkt 1 bis 7, ADR 0110 Punkt 3): Regeln, Ziel auflösen, Kandidaten
-/// aus dem Kassenbuch-Konto des Ziels, Kassenbuch-Abgleich über die `import_id`, Duplikate, Order-ID, dann das
-/// Kassenbuch (ADR 0021, seit banking-import-h71zn ohne Push, ADR 0119).
-/// `import_id`, Memo und Herkunft kommen aus dem Schema der Quelle. Ein unsicheres Duplikat bekommt
-/// `EntryHeldAsPossibleDuplicate`. `checkLedger` prüft die neuen Umsätze gegen das Kassenbuch-Konto
-/// des Ziels; ihre Wartemarken gehen einem Treffer der Duplikatprüfung vor, ihre Zahl steht in `VanishedKeys`.
-/// `beforeBooking` läuft nach der Duplikatprüfung, bevor gebucht wird; liefert es `false` (Sitzung abgebrochen), bucht
-/// der Abruf nichts.
-let bookFetched
-    (ports: ImportPorts)
-    (scheme: ImportScheme)
-    (target: ImportTarget)
-    (checkLedger: CheckLedger)
-    (request: FetchRequest)
-    (beforeBooking: unit -> bool)
-    (bankTransactions: BankTransaction list)
-    : Async<Result<FetchCounts, FetchFailure> option> =
-    async {
-        let! result, _ = bookFetchedInto ports scheme target checkLedger request beforeBooking bankTransactions
-        return result
-    }
-
 /// Der Saldo aus der Antwort einer Quelle, oder bei einem Log-Detail eine Log-Zeile und `None`: der Abruf läuft weiter
 /// wie ohne Saldo.
 let private balanceOrLog (ports: ImportPorts) (target: ImportTarget) (answer: Result<Money, string>) : Money option =
@@ -461,7 +446,7 @@ let private recordBalance
             ports.BankBalance.Log $"Bankstand {target.Name} nicht abgelegt ({ex.GetType().Name}), der alte Stand bleibt."
     }
 
-/// Bucht wie `bookFetched` und legt danach den Saldo als Bankstand des Kassenbuch-Kontos ab, nur wenn das Buchen gelang.
+/// Bucht (`bookFetchedInto`) und legt danach den Saldo als Bankstand des Kassenbuch-Kontos ab, nur wenn das Buchen gelang.
 let private bookAndRecordBalance
     (ports: ImportPorts)
     (scheme: ImportScheme)
@@ -481,7 +466,7 @@ let private bookAndRecordBalance
         return result
     }
 
-/// `bookFetched` für eine Quelle, die den Saldo mit den Umsätzen liefert (die ING, ADR 0114): `balance` ist der Saldo
+/// Bucht die Umsätze einer Quelle, die den Saldo mit den Umsätzen liefert (die ING, ADR 0114): `balance` ist der Saldo
 /// oder das Log-Detail, warum er fehlt. Ein fehlender Saldo ergibt eine Log-Zeile. Gelingt das Buchen, wird der Saldo
 /// mit dem Zeitpunkt des Abrufs (`request.Now`) der Bankstand des Kassenbuch-Kontos des Ziels; sonst bleibt der alte.
 let bookFetchedWithBalance
@@ -499,7 +484,7 @@ let bookFetchedWithBalance
         return! bookAndRecordBalance ports scheme target checkLedger request beforeBooking observed bankTransactions
     }
 
-/// Holt die Umsätze einer Quelle und bucht sie in ihr Ziel (`bookFetched`). Der Abruf ist eine
+/// Holt die Umsätze einer Quelle und bucht sie in ihr Ziel (`bookFetchedInto`). Der Abruf ist eine
 /// quellneutrale Funktion (ADR 0102 Punkt 7), bei Comdirect `comdirectFetch` über den Bank-Port.
 /// Liefert die Quelle einen Saldo (ADR 0114), fragt der Abruf ihn direkt nach den Umsätzen und legt ihn nach
 /// gelungenem Buchen als Bankstand des Kassenbuch-Kontos ab. Scheitert der Umsatzabruf, wird kein Saldo gefragt;

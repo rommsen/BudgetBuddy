@@ -49,7 +49,7 @@ let private frameOk (port: QueryHandlers.BudgetFramePort) (list: CategoryList.Ca
 
 let private hold (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection) (months: string list) =
     use conn = connect ()
-    Budgeting.Persistence.holdMonthWindowOn conn { Months = months; FetchedAt = now.AddHours -1.0 }
+    BudgetEventsFixture.holdMonthWindowOn conn { Months = months; FetchedAt = now.AddHours -1.0 }
 
 // ============================================
 // Rahmen lesen (eigene Datenbank je Fall)
@@ -108,7 +108,7 @@ let private liveTests =
                   FetchedAt = now }
             do
                 use conn = global.Persistence.getConnection ()
-                Budgeting.Persistence.holdMonthWindowOn conn window
+                BudgetEventsFixture.holdMonthWindowOn conn window
                 Budgeting.Persistence.saveCategoryOrderOn conn g [ b; a ] now
             Expect.equal (port.LoadMonthWindow () |> run) (Ok (Some window)) "der Port liest das Fenster"
             match port.LoadCategoryLayout () |> run with

@@ -586,7 +586,6 @@ let storedStateTests =
 let private chainDb () =
     let household, shop = Guid.NewGuid(), Guid.NewGuid()
     let anchorConn, connect = CategoryLayoutFixture.isolated ()
-    Budgeting.Persistence.createYnabReferenceSchemaOn anchorConn
     CategoryLayoutFixture.fillList connect [ { Id = household; Name = "Haushalt"; Categories = [ { Id = shop; Name = "Drogerie" } ] } ]
     Budgeting.Persistence.appendAnchorOn
         anchorConn

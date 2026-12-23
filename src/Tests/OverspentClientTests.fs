@@ -205,16 +205,16 @@ let private coverTests =
 // Lauf, Rückgängig, Antworten
 // ============================================
 
-let private report (month: string) (lines: (Guid * decimal * decimal * LineOutcome) list) : ApplyReport =
+let private report (month: string) (lines: (Guid * decimal * decimal) list) : ApplyReport =
     { ApplicationId = "app-1"
       Month = month
       Lines =
         lines
-        |> List.map (fun (id, oldA, newA, outcome) ->
-            { CategoryId = id; CategoryName = "K"; OldAssigned = eur oldA; NewAssigned = eur newA; Outcome = outcome })
+        |> List.map (fun (id, oldA, newA) ->
+            { CategoryId = id; CategoryName = "K"; OldAssigned = eur oldA; NewAssigned = eur newA })
       ActualToBeBudgeted = None }
 
-let private written = report december [ food.Id, 100m, 158m, Written; pocket.Id, 45m, 50m, Written ]
+let private written = report december [ food.Id, 100m, 158m; pocket.Id, 45m, 50m ]
 
 let private runTests =
     let opened = Some (openExplanation december)
@@ -239,7 +239,7 @@ let private runTests =
                 | Some undoing, [ SendUndo (2, run) ] ->
                     let month, undo = undoRequest (Guid.NewGuid()) run
                     Expect.equal (month, undo.Direction, undo.Lines) (december, ToToBeBudgeted, request.Lines) "Gegenrichtung, dieselben Zeilen"
-                    let undone = report december [ food.Id, 158m, 100m, Written; pocket.Id, 50m, 45m, Written ]
+                    let undone = report december [ food.Id, 158m, 100m; pocket.Id, 50m, 45m ]
                     match update (Some decemberBoth) 3 (UndoAnswered (2, Ok undone)) (Some undoing) with
                     | Some final, _ ->
                         Expect.equal (result final) (Some (CoverDone ("Zurückgenommen: 63,00 € aus 2 Kategorien", false))) "Rückgängig fertig"
@@ -377,7 +377,7 @@ let private standTests =
         Expect.equal (queued (run plus10 answered)) [ food.Id, expected ] $"{name}: vor dem Neu-Lesen"
         Expect.equal (queued (run (failedRead answered :: plus10) answered)) [ food.Id, expected ] $"{name}: Neu-Lesen gescheitert"
     let lines oldFood newFood oldPocket newPocket =
-        report december [ food.Id, oldFood, newFood, Written; pocket.Id, oldPocket, newPocket, Written ]
+        report december [ food.Id, oldFood, newFood; pocket.Id, oldPocket, newPocket ]
     let sending = run [ ToggleExplanation; ExplanationMsg Cover ] (loaded decemberBoth)
     let covered = ExplanationMsg (CoverAnswered (1, Ok (lines 0m 58m 0m 5m)))
     let shownInExplanation (model: Model) (external: ExternalMsg) =
@@ -497,7 +497,7 @@ type private Answer =
     | Lost
 
 let private answerMsg (kind: CallKind) (answer: Answer) (call: int) : Components.Budget.Types.Msg =
-    let undone = report december [ food.Id, 158m, 100m, Written; pocket.Id, 50m, 45m, Written ]
+    let undone = report december [ food.Id, 158m, 100m; pocket.Id, 50m, 45m ]
     match kind, answer with
     | CoverCall, Landed -> ExplanationMsg (CoverAnswered (call, Ok written))
     | CoverCall, Refused -> ExplanationMsg (CoverAnswered (call, Error "abgelehnt"))

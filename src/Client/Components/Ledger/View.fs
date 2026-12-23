@@ -3165,7 +3165,7 @@ let private entryList
         Card.emptyState
             (Icons.banknotes Icons.XL Icons.Default)
             "Noch kein Konto"
-            "Sobald ein Spiegel-Lauf gelaufen ist, stehen hier die Konten und ihre Buchungen."
+            "Hier stehen die Konten und ihre Buchungen, sobald es welche gibt."
             None
 
     | Loading when handyForm -> Loading.txListSkeleton 6
@@ -3341,7 +3341,6 @@ let private datePickerBody (dispatch: Msg -> unit) (model: Model) =
             Segmented.viewColumns
                 "date-quick"
                 "Schnellwahl"
-                Segmented.TwoColumns
                 [ for quick in [ ThisMonth; LastMonth; ThisYear; Last12Months ] -> dateQuickSegment dispatch model quick ]
             // Am schmalen Handy untereinander: nebeneinander schnitte das Feld den Platzhalter ab (infrastructure-nx14s).
             Html.div [

@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 19:57 -- Task verified and completed: infrastructure-pdp2v - "Toter Code und falsche Sätze nach dem YNAB-Ausbau, zweiter Teil"
+
+**Type:** Work / Task completion
+**Task:** infrastructure-pdp2v - "Toter Code und falsche Sätze nach dem YNAB-Ausbau, zweiter Teil"
+**Summary:** Der tote Code aus der Zeit mit YNAB ist aus Kassenbuch, Budget, Import und Steckbriefen entfernt, die fünf Sätze sagen, was Roman heute tun kann
+**Duration:** 44m
+**Verification:** PASS (iteration 1)
+**Files changed:** 102
+**Tests added:** 0
+**ADRs written:** none
+
+---
+
 ## 2026-12-23 19:13 -- Batch started: [infrastructure-pdp2v, design-system-b4k7r]
 
 **Type:** Work / Batch start

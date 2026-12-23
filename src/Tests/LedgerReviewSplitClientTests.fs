@@ -111,8 +111,8 @@ let linkTests =
 
         testCase "gesperrt mit genau dem Text aus dem Detail, ein Fall je Sperrgrund auf der Normalkarte" <| fun () ->
             let cases =
-                [ "in YNAB gelöscht", { entryOf 1 with Removal = Some RemovedInYnab }
-                  "in YNAB gelöscht, aufgeteilt", { splitEntry 1 with Removal = Some RemovedInYnab }
+                [ "gelöscht", { entryOf 1 with Removal = Some RemovedDeleted }
+                  "gelöscht, aufgeteilt", { splitEntry 1 with Removal = Some RemovedDeleted }
                   "Tracking-Konto", { entryOf 1 with SplitLockReason = Some tracking }
                   "Abgleich", { entryOf 1 with SplitLockReason = Some reconciled }
                   "Übertrag", { entryOf 1 with SplitLockReason = Some transfer }
@@ -125,7 +125,7 @@ let linkTests =
         testCase "auf der Duplikat-Karte versteckt, gleich welche Sperre" <| fun () ->
             let cases =
                 [ "wartend", held (entryOf 1)
-                  "wartend und gelöscht", held { entryOf 1 with Removal = Some RemovedInYnab }
+                  "wartend und gelöscht", held { entryOf 1 with Removal = Some RemovedDeleted }
                   "wartend auf Tracking-Konto", held { entryOf 1 with SplitLockReason = Some tracking }
                   "wartend, aufgeteilt", held (splitEntry 1) ]
             for name, entry in cases do
@@ -182,7 +182,7 @@ let openTests =
             let normal = reviewing [ entryOf 1; entryOf 2 ]
             let card = (entryOf 1).Id
             let cases =
-                [ "gelöscht", reviewing [ { entryOf 1 with Removal = Some RemovedInYnab } ]
+                [ "gelöscht", reviewing [ { entryOf 1 with Removal = Some RemovedDeleted } ]
                   "Tracking-Konto", reviewing [ { entryOf 1 with SplitLockReason = Some tracking } ]
                   "Abgleich, aufgeteilt", reviewing [ { splitEntry 1 with SplitLockReason = Some reconciled } ]
                   "Duplikat-Karte", reviewing [ held (entryOf 1) ]

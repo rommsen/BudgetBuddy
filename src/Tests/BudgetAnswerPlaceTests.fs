@@ -95,7 +95,7 @@ let private reportOf (lines: (Guid * string * decimal * decimal) list) : ApplyRe
       Lines =
         lines
         |> List.map (fun (id, name, before, after) ->
-            { CategoryId = id; CategoryName = name; OldAssigned = eur before; NewAssigned = eur after; Outcome = Written })
+            { CategoryId = id; CategoryName = name; OldAssigned = eur before; NewAssigned = eur after })
       ActualToBeBudgeted = None }
 
 let private calls : Call list =

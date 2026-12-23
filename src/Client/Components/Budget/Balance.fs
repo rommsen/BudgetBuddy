@@ -190,12 +190,8 @@ let openSheet (month: string) : BalanceSheet =
 let shownCandidates (month: BudgetMonth) (sheet: BalanceSheet) : BalanceRow list =
     sheet.Frozen |> Option.defaultWith (fun () -> candidates month)
 
-/// Bietet der Lauf „Rückgängig“ an? Nur wenn jede Zeile des Berichts geschrieben ist und nur einmal.
-let undoOffered (run: BalanceRun) : bool =
-    run.Undo.IsNone
-    && run.FollowUp.IsNone
-    && not run.Report.Lines.IsEmpty
-    && run.Report.Lines |> List.forall (fun l -> l.Outcome = Written)
+/// Bietet der Lauf „Rückgängig“ an? Nur einmal.
+let undoOffered (run: BalanceRun) : bool = run.Undo.IsNone && run.FollowUp.IsNone
 
 /// Der Auftrag des Rückgängig: dieselben Zeilen und Beträge in die Gegenrichtung, an den Monat des Laufs, mit der
 /// Befehls-Id dieser Absicht.
@@ -209,11 +205,7 @@ let undoRequest (commandId: Guid) (run: BalanceRun) : string * AssignManyRequest
 /// Was eine geschriebene Zeile nach Zu verteilen brachte (beim Rückgängig negativ).
 let private writtenSum (report: ApplyReport) : decimal =
     report.Lines
-    |> List.filter (fun l -> l.Outcome = Written)
     |> List.sumBy (fun l -> l.OldAssigned.Amount - l.NewAssigned.Amount)
-
-let private hasWritten (report: ApplyReport) =
-    report.Lines |> List.exists (fun l -> l.Outcome = Written)
 
 // ============================================
 // Status oben
@@ -235,7 +227,7 @@ let editingStatus (toBeBudgeted: Money) (sum: decimal) : BalanceStatus =
     else { Label = "Danach zu verteilen"; Amount = eur after; Tone = StatusNeutral }
 
 /// Der Status nach dem Lauf: Zu verteilen vorher plus die geschriebenen Zeilen (und ein geschriebenes Rückgängig).
-/// Bleibt es unter 0 (Teilfehler), steht wieder „Noch offen“, sonst „Zu verteilen jetzt“.
+/// Bleibt es unter 0, steht wieder „Noch offen“, sonst „Zu verteilen jetzt“.
 let runStatus (run: BalanceRun) : BalanceStatus =
     let undone = run.Undo |> Option.map writtenSum |> Option.defaultValue 0m
     let now = run.ToBeBudgetedBefore.Amount + writtenSum run.Report + undone
@@ -309,23 +301,12 @@ let steppedText (text: string) (delta: decimal) : string =
 type BalanceResult =
     /// Grün mit ✓, rechts „Rückgängig“, wenn angeboten.
     | ResultDone of text: string * undo: bool
-    /// Grüne Kopfzeile, darunter je gescheiterte Zeile „<Kategorie>: <Grund>“.
-    | ResultPartial of head: string * failures: (string * string) list
     /// Rot, ohne Aktion: abgelehnt, nichts geschrieben.
     | ResultRefused of text: string
     /// Gelb, ohne Aktion: der Aufruf brach ab, ob geschrieben wurde, ist unklar. Der Monat wird neu gelesen.
     | ResultUnclear of text: string
 
 let private categoriesText (n: int) = if n = 1 then "1 Kategorie" else $"{n} Kategorien"
-
-/// Seit budgeting-tehy1 liefert ein neuer Lauf nur `Written` (`CommandHandlers.reportWith`): die übrigen Fälle sind nicht
-/// erreichbar und fallen mit den Shared-Typen (ynab-sync-h9s8f).
-let private failureReason (outcome: LineOutcome) : string option =
-    match outcome with
-    | Written -> None
-    | Failed reason -> Some reason
-    | ChangedInYnab -> Some "in YNAB geändert"
-    | WithdrawnInBb -> Some "in BB zurückgezogen"
 
 /// Ein Aufruf ohne Bericht als Zeile: `refused` ist der Anfang bei einer Ablehnung, `unclear` das Verb im Satz
 /// „Unklar, ob <unclear> wurde“ bei einem Abbruch. Wie es um das Neu-Lesen steht, sagen im Sheet `submitHint`,
@@ -335,39 +316,18 @@ let private failureLine (refused: string) (unclear: string) (failure: CallFailur
     | CallRefused reason -> ResultRefused $"{refused}: {reason}"
     | CallBroken message -> ResultUnclear $"Unklar, ob {unclear} wurde: {message.TrimEnd '.'}."
 
-let private partial (head: string) (report: ApplyReport) : BalanceResult =
-    let failures =
-        report.Lines |> List.choose (fun l -> failureReason l.Outcome |> Option.map (fun r -> l.CategoryName, r))
-    ResultPartial (head, failures)
-
-let private allWritten (report: ApplyReport) =
-    not report.Lines.IsEmpty && report.Lines |> List.forall (fun l -> l.Outcome = Written)
-
-let private writtenCount (report: ApplyReport) =
-    report.Lines |> List.filter (fun l -> l.Outcome = Written) |> List.length
-
 /// Das Ergebnis eines Laufs nach Zu verteilen, allein aus seinem Bericht.
 let private runResult (report: ApplyReport) (undo: bool) : BalanceResult =
-    let n = report.Lines.Length
-    if allWritten report then
-        ResultDone ($"{moneyText (eur (writtenSum report))} aus {categoriesText n} zurückgenommen", undo)
-    else
-        partial $"{writtenCount report} von {n} zurückgenommen, {moneyText (eur (writtenSum report))}" report
+    ResultDone ($"{moneyText (eur (writtenSum report))} aus {categoriesText report.Lines.Length} zurückgenommen", undo)
 
 /// Das Ergebnis eines Rückgängig, allein aus seinem Bericht.
 let private undoResult (undo: ApplyReport) : BalanceResult =
-    if allWritten undo then
-        ResultDone ($"Rückgängig: {moneyText (eur -(writtenSum undo))} zurück in {categoriesText undo.Lines.Length}", false)
-    else
-        partial $"Rückgängig: {writtenCount undo} von {undo.Lines.Length} zurück, {moneyText (eur -(writtenSum undo))}" undo
+    ResultDone ($"Rückgängig: {moneyText (eur -(writtenSum undo))} zurück in {categoriesText undo.Lines.Length}", false)
 
 /// Das Ergebnis eines Rückgängig als Meldung ohne Sheet. Leiste und Toast teilen den Text am ersten „: “ (`FeedbackSlot`):
 /// oben stünde sonst nur „Rückgängig“, das liest sich wie der Knopf der Leiste (Styleguide §7.13).
 let private closedUndoResult (undo: ApplyReport) : BalanceResult =
-    if allWritten undo then
-        ResultDone ($"Zurückgeholt: {moneyText (eur -(writtenSum undo))} in {categoriesText undo.Lines.Length}", false)
-    else
-        partial $"{writtenCount undo} von {undo.Lines.Length} zurückgeholt, {moneyText (eur -(writtenSum undo))}" undo
+    ResultDone ($"Zurückgeholt: {moneyText (eur -(writtenSum undo))} in {categoriesText undo.Lines.Length}", false)
 
 /// Die Zeile über dem Knopf.
 let result (sheet: BalanceSheet) : BalanceResult option =
@@ -376,10 +336,11 @@ let result (sheet: BalanceSheet) : BalanceResult option =
     | Some run ->
         match run.Undo with
         | Some undo -> Some (undoResult undo)
-        // Alles geschrieben und danach ein Aufruf ohne Bericht: das kann nur das Rückgängig sein.
-        | None when allWritten run.Report && run.FollowUp.IsSome ->
-            run.FollowUp |> Option.map (failureLine "Nicht zurückgeholt" "zurückgeholt")
-        | None -> Some (runResult run.Report (undoOffered run))
+        | None ->
+            match run.FollowUp with
+            // Nach dem Lauf ein Aufruf ohne Bericht: das kann nur das Rückgängig sein.
+            | Some failure -> Some (failureLine "Nicht zurückgeholt" "zurückgeholt" failure)
+            | None -> Some (runResult run.Report (undoOffered run))
 
 [<Literal>]
 let RereadText = "Die Beträge sind jetzt neu geladen. Sie zeigen, ob es geklappt hat."
@@ -482,8 +443,8 @@ type BalanceContext = { Month: BudgetMonth option; Fresh: bool; Recent: Guid lis
 
 let private written (result: Result<ApplyReport, string>) =
     match result with
-    | Ok report when hasWritten report -> [ MonthStale ]
-    | _ -> []
+    | Ok _ -> [ MonthStale ]
+    | Error _ -> []
 
 /// Was eine Antwort meldet, deren Sheet zu ist: dieselben Texte wie im Sheet, allein aus Bericht oder Fehler, nur das
 /// Rückgängig mit eigenem Kopf („Zurückgeholt: …“, `closedUndoResult`). Ohne Sheet
@@ -517,7 +478,7 @@ let private editing (sheet: BalanceSheet) : BalanceSheet =
     match sheet.Run with
     | Some run ->
         let done' =
-            [ yield! run.Report.Lines |> List.filter (fun l -> l.Outcome = Written) |> List.map (fun l -> l.CategoryId)
+            [ yield! run.Report.Lines |> List.map (fun l -> l.CategoryId)
               match run.Undo with
               | Some _ -> yield! run.Request.Lines |> List.map (fun l -> l.CategoryId)
               | None -> () ]

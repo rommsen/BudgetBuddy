@@ -136,8 +136,8 @@ let keyTests =
             let noUsers = { modelWith (rows 2) with Users = noQuestionUsers; FocusedRow = Some (idOf 1) }
             Expect.equal (reasonOf noUsers) (Some questionUsersMissingReason) "Zeile ohne Nutzer"
             Expect.equal (reasonOf { noUsers with Selection = picked [ 1; 2 ] }) (Some questionUsersMissingReason) "Auswahl ohne Nutzer"
-            let deleted = modelWith [ { entry 1 -10m with Removal = Some RemovedInYnab } ]
-            Expect.equal (reasonOf { deleted with FocusedRow = Some (idOf 1) }) (Some (questionRemovedReason RemovedInYnab)) "in YNAB gelöscht"
+            let deleted = modelWith [ { entry 1 -10m with Removal = Some RemovedDeleted } ]
+            Expect.equal (reasonOf { deleted with FocusedRow = Some (idOf 1) }) (Some (questionRemovedReason RemovedDeleted)) "gelöscht"
             let _, _, fine = Components.Ledger.State.update AskKeyPressed { modelWith (rows 2) with FocusedRow = Some (idOf 1) }
             Expect.equal fine NoOp "frei keine Meldung"
 
@@ -350,8 +350,8 @@ let summaryTests =
                 "Zeilen statt Buchung"
             Expect.equal summary.Outflows -105m "Ausgaben je Buchung"
 
-        testCase "in YNAB gelöschte Buchungen zählen, gehen aber in keine Summe ein" <| fun () ->
-            let summary = selectionSummaryOf inBudget [ category 1 "Strom" -95m false; { category 2 "Strom" -10m false with Removal = Some RemovedInYnab } ]
+        testCase "gelöschte Buchungen zählen, gehen aber in keine Summe ein" <| fun () ->
+            let summary = selectionSummaryOf inBudget [ category 1 "Strom" -95m false; { category 2 "Strom" -10m false with Removal = Some RemovedDeleted } ]
             Expect.equal summary.Count 2 "Anzahl"
             Expect.equal summary.Sum -95m "Summe ohne die gelöschte"
 

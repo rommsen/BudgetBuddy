@@ -187,7 +187,7 @@ let private frameLoadTests =
         // Punkt 21: Der Client-Teil der Regel aus ADR 0076 Punkt 6, der Rest liegt in `windowMayHaveGrown`.
         test "Ein Bericht mit geschriebener Zeile im letzten Monat macht den Rahmen fällig" {
             let line : ApplyLineResult =
-                { CategoryId = categoryIdForFrame; CategoryName = "x"; OldAssigned = eur 0m; NewAssigned = eur 5m; Outcome = Written }
+                { CategoryId = categoryIdForFrame; CategoryName = "x"; OldAssigned = eur 0m; NewAssigned = eur 5m }
             let inMonth month : ApplyReport = { ApplicationId = "a"; Month = month; Lines = [ line ]; ActualToBeBudgeted = None }
             Expect.isTrue (frameDueAfterReport (inMonth "2026-11-01") framed) "letzter Monat"
             Expect.isFalse (frameDueAfterReport (inMonth "2026-10-01") framed) "davor"
@@ -978,24 +978,6 @@ let private targetStatusTests =
         }
         test "Ohne Fehlbetrag gibt es keinen Zusatz" {
             Expect.equal (targetStatusText (targetCategory target None false)) None "kein Zusatz"
-        }
-        test "Vorschau nennt Target, Zugewiesen und Fehlbetrag" {
-            let line : TargetLine =
-                { CategoryId = categoryId
-                  CategoryName = "Essen"
-                  GroupName = "Alltag"
-                  OldAssigned = eur 0m
-                  Underfunded = eur 1600m
-                  NewAssigned = eur 1600m
-                  Target = Some target }
-            Expect.equal
-                (previewDetailText line)
-                "Target 1.600,00 €/Monat, Zugewiesen 0,00 €, Fehlbetrag 1.600,00 €"
-                "mit Target"
-            Expect.equal
-                (previewDetailText { line with Target = None })
-                "Zugewiesen 0,00 €, Fehlbetrag 1.600,00 €"
-                "ohne Target"
         }
     ]
 

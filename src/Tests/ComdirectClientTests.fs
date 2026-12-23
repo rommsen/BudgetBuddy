@@ -11,60 +11,6 @@ open Shared.Domain
 // Test Data
 // ============================================
 
-let sampleTransactionJson = """
-{
-    "reference": "REF123456",
-    "bookingDate": "2025-11-29",
-    "amount": {
-        "value": -50.25,
-        "unit": "EUR"
-    },
-    "remitter": {
-        "holderName": "Amazon EU"
-    },
-    "remittanceInfo": "Order 123-456-789"
-}
-"""
-
-let sampleTransactionsListJson = """
-{
-    "values": [
-        {
-            "reference": "REF001",
-            "bookingDate": "2025-11-29",
-            "amount": {
-                "value": -25.50,
-                "unit": "EUR"
-            },
-            "remitter": {
-                "holderName": "Supermarket"
-            },
-            "remittanceInfo": "Weekly shopping"
-        },
-        {
-            "reference": "REF002",
-            "bookingDate": "2025-11-28",
-            "amount": {
-                "value": 1500.00,
-                "unit": "EUR"
-            },
-            "creditor": {
-                "holderName": "Employer Inc"
-            },
-            "remittanceInfo": "Salary November"
-        }
-    ]
-}
-"""
-
-let sampleTokensJson = """
-{
-    "access_token": "abc123xyz",
-    "refresh_token": "def456uvw",
-    "expires_in": 600
-}
-"""
-
 let sampleChallengeJson = """
 {
     "id": "challenge-123",

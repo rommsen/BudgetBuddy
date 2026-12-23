@@ -317,7 +317,7 @@ let private flowTests =
             let onlyA = previewWithLines shown (shown.Lines |> List.filter (fun l -> l.CategoryId = a))
             match applyIn liveLedgerActivityPort global.Persistence.getConnection f.Destination (romanAt now) current onlyA |> run with
             | Ok (Applied report) ->
-                Expect.equal (report.Lines |> List.map (fun l -> l.CategoryId, l.Outcome)) [ a, Written ] "nur A geschrieben"
+                Expect.equal (report.Lines |> List.map (fun l -> l.CategoryId)) [ a ] "nur A geschrieben"
             | other -> failtest $"Applied erwartet: {other}"
             use conn = global.Persistence.getConnection ()
             let skipped =

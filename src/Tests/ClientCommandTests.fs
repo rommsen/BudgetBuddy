@@ -171,15 +171,6 @@ let tests =
                 Expect.isFalse (Components.Settings.Types.connectionTestVisible { model with BankStatus = Success BankConnected }) "nichts zu testen"
             }
         ]
-        testList "Hinweis zur Bankverbindung" [
-            test "der Stand nennt den nächsten Sync, ein Lesefehler sagt nicht lesbar, beim Laden steht nichts" {
-                Expect.equal (Components.BankConnectionBadge.hintFor (Success BankDisconnected)) (Some "Nächster Abruf braucht eine TAN") "getrennt"
-                Expect.equal (Components.BankConnectionBadge.hintFor (Success BankConnected)) (Some "Nächster Abruf ohne TAN") "verbunden"
-                Expect.equal (Components.BankConnectionBadge.hintFor (Failure "500")) (Some "Stand der Bankverbindung nicht lesbar") "nicht lesbar"
-                Expect.equal (Components.BankConnectionBadge.hintFor Loading) None "lädt"
-                Expect.equal (Components.BankConnectionBadge.hintFor NotAsked) None "noch nicht gefragt"
-            }
-        ]
     ]
 
 // banking-import-t4raw (ADR 0093 Punkt 9): Schalter und Intervall „Automatisch abrufen“ in der Karte Comdirect.

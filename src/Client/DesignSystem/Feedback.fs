@@ -305,9 +305,9 @@ let bar (placement: BarPlacement) (message: Message option) (add: Add option) : 
             ]
         ]
 
-/// Der Kern von `sheetLine`, `sheetLineWrapping` und `sheetLineInBlock`. `wraps`: auch die Erfolgszeile bricht um,
+/// Der Kern von `sheetLine`, `sheetLineWrapping` und `sheetLineSlot`. `wraps`: auch die Erfolgszeile bricht um,
 /// statt gekürzt zu werden. `live`: die Zeile ist selbst die Live-Region (Fehler `role="alert"`, sonst `aria-live`);
-/// ohne steht sie in einem Block, der als Ganzes vorgelesen wird (`sheetBlock`), und wird nicht doppelt angesagt.
+/// ohne trägt der Platz sie (`sheetLineSlot`), und die Zeile wird nicht doppelt angesagt.
 let private sheetLineLockable (wraps: bool) (live: bool) (actLocked: bool) (message: Message) : ReactElement =
     let actButton color act = actButtonLockable None color false actLocked act
     let p = parts message
@@ -363,33 +363,15 @@ let private sheetLineLockable (wraps: bool) (live: bool) (actLocked: bool) (mess
             ]
         ]
 
-let private sheetLineWith (wraps: bool) (live: bool) (message: Message) : ReactElement =
-    sheetLineLockable wraps live false message
-
 /// Die Zeile im Sheet über dem Hauptknopf (Platz 2): eine Zeile, mindestens 36 px hoch, die Aktion halbfett und
 /// gekürzt (sie ist hier zugleich der Name, „50,00 € nach Reise“). Fehler und Warnung stehen auf getönter Fläche
 /// und brechen um, der Knopf dort in `text-primary`. Beide Formen tragen das Zeichen (✓ grün, ! gelb, ! rot).
-let sheetLine (message: Message) : ReactElement = sheetLineWith false true message
+let sheetLine (message: Message) : ReactElement = sheetLineLockable false true false message
 
 /// Wie `sheetLine`, aber die Aktion bricht auch bei Erfolg um, statt gekürzt zu werden (Sheet „Minus ausgleichen“,
 /// budgeting-q8m4z, Skizze: „✓ 182,90 € aus 3 Kategorien zurückgenommen“ steht ganz da). Fehler und Warnung wie
 /// `sheetLine`.
-let sheetLineWrapping (message: Message) : ReactElement = sheetLineWith true true message
-
-/// Wie `sheetLineWrapping`, aber ohne eigene Live-Region: eine Zeile in `sheetBlock`, die mit dem Block vorgelesen wird.
-let sheetLineInBlock (message: Message) : ReactElement = sheetLineWith true false message
-
-/// Eine Rückmeldung aus mehreren Zeilen über dem Hauptknopf (Platz 2), als eine Live-Region (`role="status"`): der
-/// Teilfehler im Sheet „Minus ausgleichen“ (budgeting-q8m4z), grüne Kopfzeile (`sheetLineInBlock`), darunter je
-/// gescheiterte Zeile der Grund (`sheetFailure`). Die Zeilen darin tragen keine eigene
-/// Live-Region, damit nichts doppelt angesagt wird.
-let sheetBlock (testId: string) (children: ReactElement list) : ReactElement =
-    Html.div [
-        prop.custom ("data-testid", testId)
-        prop.role "status"
-        prop.className "flex flex-col gap-0.5"
-        prop.children children
-    ]
+let sheetLineWrapping (message: Message) : ReactElement = sheetLineLockable true true false message
 
 /// Der feste Platz der Zeile über den Knöpfen eines Dialogs (Vorschau Targets anwenden, budgeting-z3we7): immer
 /// gerendert, mindestens 48 px hoch am Handy und 40 px ab md, damit die Knöpfe nicht springen, wenn eine Meldung kommt
@@ -434,10 +416,6 @@ let rowLost (text: string) : ReactElement =
         prop.className $"break-words {FontSizes.compact} {Colors.attention}"
         prop.text text
     ]
-
-/// Eine gescheiterte Zeile in `sheetBlock`: „<Name>: <Grund>“ 13 px in `error`, bricht um.
-let sheetFailure (text: string) : ReactElement =
-    Html.span [ prop.className $"break-words {FontSizes.compact} {Colors.error}"; prop.text text ]
 
 /// Die Zeile der letzten Aktion unter dem Hauptknopf (Durchgehen, ledger-pz5wv, Skizze ledger-vf5h6 `.ph-foot.last`):
 /// eine Zeile, 12 px. Zeichen (✓ `success`, ! `attention` bei Warnung, ! `error` bei Fehler), die Aktion halbfett und

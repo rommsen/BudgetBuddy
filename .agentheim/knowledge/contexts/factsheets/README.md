@@ -93,7 +93,7 @@ Die Steckbriefe hängen am Budget und am Kassenbuch und kommen ohne sie nicht au
   Code ist „Vertrag“ für JSON-Verträge belegt.
 - **Lesemodell der Steckbriefe**: `FactsheetApi.getFactsheetOverview` liefert alle Steckbriefe mit Name und Gruppe der Kategorie, dem Target der Kategorie im laufenden Monat (Betrag,
   Rhythmus, Monatswert über `monthlyValue`, ohne Target kein Betrag), dem Namen der Person, dem Kündigungstermin für
-  heute und der Zahl der Steckbriefe an derselben Kategorie, dazu die Kategorien ohne Steckbrief und die als „Keiner nötig“
+  heute, dazu die Kategorien ohne Steckbrief und die als „Keiner nötig“
   markierten, je mit dem Target der Kategorie (factsheets-n5b2z). Jeder Steckbrief
   trägt dort den Zustand seiner Kategorie (`AnchorState`: aktiv, in BB deaktiviert, in YNAB gelöscht, nicht in BBs
   Liste), und ohne Eintrag in BBs Liste fehlt der Name der Kategorie. In der Produktion lesen es die Seite Steckbriefe (factsheets-rxszj), die Karte

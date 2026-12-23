@@ -173,24 +173,8 @@ let private previewBody (order: System.Guid list) (model: Model) (shown: Preview
           (wideButton "Abbrechen" false (fun () -> dispatch CloseTargets))
           (wideButton "Anwenden" (not (canApplyPreview model shown)) (fun () -> dispatch ConfirmTargets)) ]
 
-/// Satz und Badge einer Zeile im Bericht je Stand (budgeting-my8p8). "in BB zurückgezogen" steht neutral und
-/// klein wie "in BB ersetzt": Roman muss nichts tun, die Gegenseite der Verschiebung trägt das gelbe "in YNAB
-/// geändert". Seit budgeting-tehy1 nicht erreichbar: `Failed`, `ChangedInYnab` und `WithdrawnInBb`. Ein neuer Lauf
-/// hält nur die Entscheidung fest, ohne Ergebnis-Ereignis meldet der Server `Written`
-/// (`CommandHandlers.reportWith`). Die Fälle fallen mit den Shared-Typen (ynab-sync-h9s8f).
-let outcomeLook (l: ApplyLineResult) : string * Badge.BadgeProps =
-    let badge variant size text = { Badge.defaultProps with Text = text; Variant = variant; Size = size }
-    match l.Outcome with
-    | Written -> $"{moneyText l.OldAssigned} auf {moneyText l.NewAssigned}", badge Badge.Success Badge.Medium "geschrieben"
-    | Failed reason -> reason, badge Badge.Error Badge.Medium "fehlgeschlagen"
-    | ChangedInYnab -> "YNAB steht anders als erwartet, nichts überschrieben", badge Badge.Warning Badge.Medium "in YNAB geändert"
-    | WithdrawnInBb ->
-        "Nicht gesendet, BB hat die Zeile zurückgezogen. YNAB blieb unverändert.",
-        badge Badge.Neutral Badge.Small "in BB zurückgezogen"
-
-let private outcomeLine (l: ApplyLineResult) =
-    let detail, look = outcomeLook l
-    let badge = Badge.view look
+/// Eine Zeile im Bericht nach dem Anwenden: Kategorie, „geschrieben“ und der alte und neue Betrag.
+let private reportLine (l: ApplyLineResult) =
     Html.div [
         prop.key (string l.CategoryId)
         prop.custom ("data-testid", "targets-result-line")
@@ -200,12 +184,12 @@ let private outcomeLine (l: ApplyLineResult) =
                 prop.className ListRoles.mobileLine1
                 prop.children [
                     Truncate.text ListRoles.primary l.CategoryName
-                    badge
+                    Badge.view { Badge.defaultProps with Text = "geschrieben"; Variant = Badge.Success; Size = Badge.Medium }
                 ]
             ]
             Html.div [
                 prop.className ListRoles.mobileLine2
-                prop.children [ Truncate.text ListRoles.muted detail ]
+                prop.children [ Truncate.text ListRoles.muted $"{moneyText l.OldAssigned} auf {moneyText l.NewAssigned}" ]
             ]
         ]
     ]
@@ -218,7 +202,7 @@ let private doneBody (preview: TargetPreview) (report: ApplyReport) =
               Html.p [
                   prop.custom ("data-testid", "targets-count")
                   prop.className "text-sm text-text-primary"
-                  prop.text $"{writtenCount report} von {total} angewendet"
+                  prop.text $"{total} von {total} angewendet"
               ]
               match report.ActualToBeBudgeted with
               | Some actual ->
@@ -254,7 +238,7 @@ let private doneBody (preview: TargetPreview) (report: ApplyReport) =
       ]
       Html.div [
           prop.className "flex flex-col min-h-0 overflow-y-auto"
-          prop.children (reportLines report |> List.map outcomeLine)
+          prop.children (report.Lines |> List.map reportLine)
       ] ]
 
 /// Die Karte des Dialogs wie die Skizze (Zeile 184): Titel "Targets anwenden", darunter der Inhalt, Fläche

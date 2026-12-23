@@ -28,7 +28,7 @@ let entryOf (n: int) (amount: decimal) (needsReview: bool) (deleted: bool) : Led
     SplitCategoryGroupNames = Map.empty
     Splits = []
     Origin = MirroredFromYnab
-    Removal = (if deleted then Some RemovedInYnab else None)
+    Removal = (if deleted then Some RemovedDeleted else None)
     NeedsReview = needsReview
     Flag = NoFlag
     OpenQuestion = None
@@ -74,7 +74,7 @@ let totalsTests =
             Expect.equal (countOf model) 2 "zwei Zeilen"
             Expect.equal (amountOf model) -40m "-10 und -30"
 
-        testCase "Picked: eine in YNAB gelöschte Buchung zählt nicht zur Summe, aber zur Anzahl" <| fun () ->
+        testCase "Picked: eine gelöschte Buchung zählt nicht zur Summe, aber zur Anzahl" <| fun () ->
             let rows' = [ entry 1; entryOf 2 -500m false true ]
             let model = { modelWith rows' 2 -10m with Selection = Picked (Set.ofList [ idOf 1; idOf 2 ]) }
             Expect.equal (countOf model) 2 "beide gewählt"

@@ -39,8 +39,8 @@ function buildEntries(accountId) {
   const entries = [
     buildEntryFixture(accountId, 1, { Payee: PAYEES.toReview, NeedsReview: true }),
     buildEntryFixture(accountId, 2, { Payee: PAYEES.reviewed, NeedsReview: false }),
-    // In YNAB gelöscht: der Server lehnt jeden Prüfvermerk ab, also keine Schaltfläche.
-    buildEntryFixture(accountId, 4, { Payee: PAYEES.deleted, NeedsReview: false, Removal: "RemovedInYnab" }),
+    // Gelöscht: der Server lehnt jeden Prüfvermerk ab, also keine Schaltfläche.
+    buildEntryFixture(accountId, 4, { Payee: PAYEES.deleted, NeedsReview: false, Removal: "RemovedDeleted" }),
   ];
   return {
     Entries: entries,

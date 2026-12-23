@@ -63,7 +63,7 @@ let private sheetOn (categoryId: Guid) (kind: FactsheetKind) (state: FactsheetSt
 
 let private viewWith (anchor: AnchorState) (deadline: Deadline) (f: Factsheet) : FactsheetView =
     { Factsheet = f; CategoryName = Some "Hausrat"; GroupName = Some "Versicherungen"; Anchor = anchor; Target = None
-      PersonName = None; Deadline = deadline; FactsheetsOnCategory = 1 }
+      PersonName = None; Deadline = deadline }
 
 let private empty: FactsheetOverview = { Factsheets = []; CategoriesWithoutFactsheet = []; NoFactsheetNeeded = [] }
 

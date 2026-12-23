@@ -212,7 +212,8 @@ let private takeoverTests =
             let written = BudgetEvent.TargetWrittenToYnab { DecisionEventId = Guid.NewGuid() }
             let failed = BudgetEvent.TargetWriteToYnabFailed ({ DecisionEventId = Guid.NewGuid() }, "HTTP 500")
             Expect.equal (ruleAt "2026-11" [ takeover; written; failed ]) (ruleAt "2026-11" [ takeover ]) "Regel gleich"
-            Expect.isFalse (List.exists (fun t -> List.contains t EventTypes.targetRules) EventTypes.targetWrites) "nicht in targetRules"
+            for event in [ written; failed ] do
+                Expect.isFalse (List.contains (eventTypeName event) EventTypes.targetRules) "nicht in targetRules"
         }
     ]
 
@@ -223,14 +224,12 @@ let private takeoverTests =
 let private current = "2026-11-01"
 let private now = DateTime(2026, 11, 4, 9, 0, 0, DateTimeKind.Utc)
 
-/// Die Ereignistypen im Target-Stream der Kategorie, ohne gespeicherte Ergebnisse des Schreibens nach YNAB.
+/// Die Ereignistypen im Target-Stream der Kategorie.
 let private streamTypes (k: Guid) : string list =
     use conn = global.Persistence.getConnection ()
     match Budgeting.Persistence.loadBudgetEventsOn conn (Budgeting.Persistence.InStream (streamIdOf (TargetStream k))) with
     | Ok events ->
-        events
-        |> List.map (fun e -> eventTypeName e.Event)
-        |> List.filter (fun t -> not (List.contains t EventTypes.targetWrites))
+        events |> List.map (fun e -> eventTypeName e.Event)
     | Error e -> failtest e
 
 /// Hängt eine Übernahme aus YNAB an den Target-Stream, wie sie bis budgeting-tehy1 entstand.

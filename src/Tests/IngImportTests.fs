@@ -571,7 +571,7 @@ let fetchTests =
 // ============================================
 
 let private bankBalanceOf (probe: Probe) (iban: string) =
-    Ledger.Persistence.loadBankBalance (probe.TargetOf iban).Ledger |> run
+    Ledger.Persistence.loadBankBalances () |> run |> Map.tryFind (probe.TargetOf iban).Ledger
 
 [<Tests>]
 let bankBalanceTests =
@@ -955,7 +955,7 @@ let depotFetchTests =
                     Value = Some (euro 296.28m); CostPrice = None } ]
                 "Positionen"
             Expect.equal snapshot.Observation.Total (Some { Amount = 1545.96m; Currency = "EUR" }) "Gesamtwert"
-            let balance = Expect.wantSome (Ledger.Persistence.loadBankBalance depot.CatchAllAccountId |> run) "Bankstand"
+            let balance = Expect.wantSome (Ledger.Persistence.loadBankBalances () |> run |> Map.tryFind depot.CatchAllAccountId) "Bankstand"
             Expect.equal balance.Amount { Amount = 1545.96m; Currency = "EUR" } "Summe der Positionswerte"
             // Stichtag 18.12.2026 12:00 Berliner Zeit, als UTC.
             Expect.equal balance.ObservedAt (DateTime(2026, 12, 18, 11, 0, 0, DateTimeKind.Utc)) "Datum ist der Stichtag"
@@ -1058,7 +1058,7 @@ let depotFetchTests =
             Expect.equal (expectDepots result) [ IngDepotFailed (DepotServiceFailed IngDepotNotFound) ] "Depot gescheitert"
             Expect.equal (ingBankOutcomeOf result) (BankRan (counts, Some (ingDepotFailureText (DepotServiceFailed IngDepotNotFound)))) "Problem im Ergebnis"
             Expect.isEmpty (Ledger.Persistence.loadDepotSnapshots depot.Id |> run) "kein Bestand"
-            Expect.isNone (Ledger.Persistence.loadBankBalance depot.CatchAllAccountId |> run) "kein Bankstand des Depots"
+            Expect.isNone (Ledger.Persistence.loadBankBalances () |> run |> Map.tryFind depot.CatchAllAccountId) "kein Bankstand des Depots"
 
         testCase "Scheitert ein Depot mit unlesbarem MT535, läuft das nächste Depot" <| fun () ->
             let calls = ref 0
@@ -1295,8 +1295,6 @@ let private freshTx (key: string) (day: DateTime) (amount: decimal) : SyncTransa
       ExternalLinks = []
       DuplicateStatus =
         NotDuplicate
-            { TransactionReference = ""; ReferenceFoundInYnab = false; ImportIdFoundInYnab = false
-              FuzzyMatchDate = None; FuzzyMatchAmount = None; FuzzyMatchPayee = None }
       Splits = None
       SuggestedByOrderId = None
       ReviewSteps = [] }

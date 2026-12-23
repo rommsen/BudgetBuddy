@@ -3,6 +3,7 @@
 /// arbeiten mit den zurückgegebenen Zeilen weiter.
 module BudgetEventsFixture
 
+open Dapper
 open Shared.Budgeting
 open Budgeting.Events
 open Budgeting.Persistence
@@ -72,6 +73,18 @@ let isolatedDb () : Microsoft.Data.Sqlite.SqliteConnection * (unit -> Microsoft.
     Budgeting.Persistence.createYnabMonthSnapshotSchemaOn anchor
     Budgeting.Persistence.createYnabFrameSchemaOn anchor
     anchor, (fun () -> new Microsoft.Data.Sqlite.SqliteConnection(connectionString))
+
+/// Das gehaltene Fenster aus der Zeit mit YNAB, wie es in `ynab_month_window` steht. BB schreibt es nicht mehr.
+let holdMonthWindowOn (conn: Microsoft.Data.Sqlite.SqliteConnection) (window: Server.Budgeting.Domain.YnabMonthWindow) : unit =
+    if conn.State <> System.Data.ConnectionState.Open then
+        conn.Open()
+    use tx = conn.BeginTransaction()
+    let fetchedAt = window.FetchedAt.ToString("o", System.Globalization.CultureInfo.InvariantCulture)
+    conn.Execute("INSERT OR REPLACE INTO ynab_month_window (id, fetched_at) VALUES (1, @at)", {| at = fetchedAt |}, tx) |> ignore
+    conn.Execute("DELETE FROM ynab_month_window_months", transaction = tx) |> ignore
+    for month in window.Months do
+        conn.Execute("INSERT INTO ynab_month_window_months (month) VALUES (@month)", {| month = month |}, tx) |> ignore
+    tx.Commit()
 
 /// Ein Rahmen-Port für Tests: `months` ist das gehaltene Fenster (leer heißt: keins gehalten), BBs Layout leer,
 /// nichts ausgeblendet. Die Platzierung kommt seit budgeting-tehy1 aus BBs Kategorienliste, nicht aus dem Port.

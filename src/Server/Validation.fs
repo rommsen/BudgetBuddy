@@ -817,7 +817,7 @@ let transferTargetNotBudgetText = "Das Zielkonto ist kein offenes Budget-Konto."
 /// Kein Übertrag über die Grenze des Budgets (Roman 2026-12-20, dauerhaft nach ADR 0117 Nachtrag 2026-12-20): Geld
 /// flösse sonst als Einnahme in „Zu verteilen“ oder als „ohne Kategorie“ hinaus. Ein Kauf ins Vermögen ist eine Ausgabe
 /// mit Kategorie, ein Verkauf eine Einnahme.
-let transferAccountNotBudgetText = "Ein Konto außerhalb des Budgets kann noch an keinem Übertrag teilnehmen."
+let transferAccountNotBudgetText = "Ein Konto außerhalb des Budgets kann an keinem Übertrag teilnehmen."
 
 /// Eine Kategorie auf einem Konto außerhalb des Budgets (ledger-hhgab, ADR 0117): dort gibt es keine. Gilt beim Setzen
 /// (`setEntryCategory`), beim Aufteilen und beim Erfassen. Der Stapel überspringt mit `SkipOutsideBudget`.

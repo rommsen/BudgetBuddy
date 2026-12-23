@@ -95,17 +95,6 @@ let chipWith (testId: string option) (user: string option) (count: int option) (
 /// Ein einzelner Chip.
 let chip (props: ChipProps) : ReactElement = chipWith None None None false props
 
-/// "Alle Filter löschen": Textknopf am Ende der Leiste (PC: `margin-left:auto`,
-/// Handy: letzter Chip in der scrollbaren Leiste, beides über dieselbe Klasse,
-/// `md:ml-auto` wirkt nur ab `md`).
-let clearAllButton (onClick: unit -> unit) : ReactElement =
-    Html.button [
-        prop.type' "button"
-        prop.className $"shrink-0 whitespace-nowrap md:ml-auto min-h-[44px] md:min-h-0 px-2 {Colors.accent} text-xs font-semibold"
-        prop.onClick (fun _ -> onClick ())
-        prop.text "Alle Filter löschen"
-    ]
-
 /// Ein kompakter Filter-Chip nach der Skizze der Steckbriefe (factsheets-rxszj): eine Pille mit Rand, 14 px normal am
 /// PC (13 px am Handy), 32 px hoch am PC und 48 px Trefferfläche am Handy, `count` in Mono dahinter in derselben Farbe.
 /// Aktiv mit Rand und Text im Akzent auf 10 % Akzent, sonst Rand `border` und Text `text-primary`. Ohne Entfernen.

@@ -1762,7 +1762,7 @@ let sourceNeutralPlanTests =
     testList "Abruf mit Buchen quellneutral: Planen nach dem Schema der Quelle" [
 
         // Kriterium 2: der Kassenbuch-Abgleich fragt mit der `import_id` des Schemas, nicht mit `generateImportId`.
-        for decision in [ Ledger.Domain.SkipKnownImport; Ledger.Domain.AlreadyLinkedImport; Ledger.Domain.SendImportAgain ] do
+        for decision in [ Ledger.Domain.SkipKnownImport; Ledger.Domain.AlreadyLinkedImport ] do
             testCase $"eine im Kassenbuch bekannte X:-Buchung wird nach ihrer Entscheidung eingeordnet und nicht neu gebucht (%A{decision})" <| fun () ->
                 let reference = uniqueRef "schema"
                 let txs = classified [ bankTransaction reference "Markt" "Karte" ]
@@ -1844,7 +1844,7 @@ let sourceNeutralTests =
             Expect.equal second (Some (Ok emptyFetchCounts)) "der zweite Abruf bucht nichts"
 
         // Kriterium 4: die ING hat zwei Zielkonten, die Duplikaterkennung sieht nur das Kassenbuch-Konto des übergebenen
-        // Ziels. Ziel A ist das Ziel der Ports: liest `bookFetched` statt des übergebenen Ziels das der Ports, zählt A.
+        // Ziels. Ziel A ist das Ziel der Ports: liest der Abruf statt des übergebenen Ziels das der Ports, zählt A.
         testCase "bucht der Abruf in Ziel B, liest die Duplikaterkennung nur das Kassenbuch-Konto von Ziel B" <| fun () ->
             let probe = Probe(connected)
             let built = probe.Build()
@@ -1853,7 +1853,12 @@ let sourceNeutralTests =
             let inB = { ledgerCandidate "Karte" -12.34m None with ImportIds = [ generateImportId (TransactionId reference) ] }
             probe.LoadCandidates <- fun account _ -> async.Return (if account = b.LedgerAccount then [ inB ] else [])
             let request = { AccountId = "konto-b"; DaysToFetch = 14; Now = now.UtcDateTime; Today = today }
-            let result = bookFetched built comdirectScheme b.Target noLedgerCheck request (fun () -> true) [ bankTransaction reference "Markt" "Karte" ] |> run
+            let source =
+                { Fetch = fun _ -> async.Return (Ok [ bankTransaction reference "Markt" "Karte" ])
+                  FetchBalance = None
+                  Scheme = comdirectScheme
+                  Target = b.Target }
+            let result = fetchAndBook built source request (fun () -> true) |> run
             Expect.equal result (Some (Ok { emptyFetchCounts with SafeDuplicatesSkipped = 1 })) "der Treffer aus Ziel B macht sie zum sicheren Duplikat"
             Expect.equal (probe.CandidateReads |> Seq.map fst |> List.ofSeq) [ b.LedgerAccount ] "nur Ziel B gelesen"
 
@@ -1887,7 +1892,7 @@ let private balanceOf (accountId: string) (amount: decimal) : ComdirectAccountBa
 let private importAccount = "konfiguriertes-konto"
 
 let private storedBalance (probe: Probe) : Ledger.Domain.BankBalance option =
-    Ledger.Persistence.loadBankBalance probe.LedgerAccount |> run
+    Ledger.Persistence.loadBankBalances () |> run |> Map.tryFind probe.LedgerAccount
 
 /// Ein neuer Umsatz ohne Regel, wie ihn `Probe.FetchAnswer` liefert.
 let private oneNewEntry = { emptyFetchCounts with NewEntries = 1; WithoutCategory = 1 }
@@ -1988,7 +1993,7 @@ let bankBalanceTests =
             Ledger.CommandHandlers.recordBankBalance other otherBalance |> run
             probe.BalanceAnswer <- Ok [ balanceOf importAccount 1.00m ]
             startSyncWith (probe.Build()) |> run |> expectFetched |> ignore
-            Expect.equal (Ledger.Persistence.loadBankBalance other |> run) (Some otherBalance) "das andere Konto behält seinen Stand"
+            Expect.equal (Ledger.Persistence.loadBankBalances () |> run |> Map.tryFind other) (Some otherBalance) "das andere Konto behält seinen Stand"
             Expect.equal (storedBalance probe |> Option.map (fun b -> b.Amount.Amount)) (Some 1.00m) "das Importkonto hat seinen"
 
         testCase "scheitert der Umsatzabruf, wird kein Saldo gefragt und keiner abgelegt" <| fun () ->

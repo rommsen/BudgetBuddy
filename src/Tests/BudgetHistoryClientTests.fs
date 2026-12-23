@@ -81,8 +81,7 @@ let private report : ApplyReport =
         [ { CategoryId = categoryA
             CategoryName = "Lebensmittel"
             OldAssigned = eur 100m
-            NewAssigned = eur 120m
-            Outcome = Written } ]
+            NewAssigned = eur 120m } ]
       ActualToBeBudgeted = None }
 
 /// Jede bestätigte Bewegung: Zuweisen (Schlange), Holen und Abgeben (Verschieben), Targets anwenden, dazu die

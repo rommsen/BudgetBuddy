@@ -671,9 +671,8 @@ let getSyncHistoryWith (read: int -> Async<SyncSession list>) (count: int) : Asy
 
 /// Das aufgelöste Ziel des Buchens zu einem Import-Konto als Text (gespeichert als YNAB-Konto-Id, ADR 0118 Punkt 3; ING
 /// je Importkonto): das Kassenbuch-Konto (seit banking-import-h71zn ohne Push, ADR 0119). `liveResolveTargetWith` liest
-/// das Konto über einen Settings-Schlüssel. `setting` liest seit ynab-sync-h9s8f nichts mehr (vorher das YNAB-Ziel); der
-/// Parameter bleibt, bis die Aufrufer ihn verlieren (Kann-Sammlung banking-import).
-let liveResolveTargetOfAccountWith (_setting: string -> Async<string option>) (accountIdOpt: string option) : Async<Result<BankImport.ResolvedTarget, string>> =
+/// das Konto über einen Settings-Schlüssel.
+let liveResolveTargetOfAccountWith (accountIdOpt: string option) : Async<Result<BankImport.ResolvedTarget, string>> =
     async {
         match! importTargetOfAccountWith accountIdOpt with
         | Error message -> return Error message
@@ -685,7 +684,7 @@ let liveResolveTargetOfAccountWith (_setting: string -> Async<string option>) (a
 let liveResolveTargetWith (setting: string -> Async<string option>) (ynabAccountSetting: string) : Async<Result<BankImport.ResolvedTarget, string>> =
     async {
         let! accountIdOpt = setting ynabAccountSetting
-        return! liveResolveTargetOfAccountWith setting accountIdOpt
+        return! liveResolveTargetOfAccountWith accountIdOpt
     }
 
 /// Das Ziel eines Abrufs zum Import-Konto unter `ynabAccountSetting`: das Kassenbuch-Konto. Comdirect bindet
@@ -697,11 +696,11 @@ let liveImportTargetWith (setting: string -> Async<string option>) (ynabAccountS
 
 /// Das Ziel eines ING-Importkontos (banking-import-t7adz, ADR 0102 Punkt 7): sein YNAB-Konto aus dem Importkonto, nicht
 /// aus einem Settings-Schlüssel.
-let liveIngImportTargetWith (setting: string -> Async<string option>) (account: IngImportAccount) : BankImport.ImportTarget =
+let liveIngImportTargetWith (account: IngImportAccount) : BankImport.ImportTarget =
     let (YnabAccountId accountGuid) = account.YnabAccountId
     let accountIdOpt = Some (accountGuid.ToString())
     { Name = "ING " + Server.Ing.IngImport.kindName account.Kind
-      Resolve = fun () -> liveResolveTargetOfAccountWith setting accountIdOpt }
+      Resolve = fun () -> liveResolveTargetOfAccountWith accountIdOpt }
 
 let private liveImportSessions : BankImport.SyncSessions = {
     Current = SyncSessionManager.getCurrentSession
@@ -746,7 +745,7 @@ let private liveImportPortsWithoutIng : BankImport.ImportPorts = {
 let internal liveIngImportPorts () : Server.Ing.IngImport.IngImportPorts = {
     Import = liveImportPortsWithoutIng
     Settings = Server.Ing.IngSettings.livePorts ()
-    TargetOf = liveIngImportTargetWith Persistence.Settings.getSetting
+    TargetOf = liveIngImportTargetWith
     BookedOf = fun account days -> Ledger.Persistence.loadIngBookedEntries account days.From days.To
     RecordDepotHoldings = Ledger.CommandHandlers.recordDepotHoldings liveBerlinZone.Value
 }

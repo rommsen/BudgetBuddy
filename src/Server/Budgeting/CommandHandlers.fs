@@ -359,10 +359,7 @@ let private reportWith
                         { CategoryId = s.Movement.CategoryId
                           CategoryName = s.Movement.CategoryName
                           OldAssigned = euroOfMilliunits s.Movement.OldAssigned
-                          NewAssigned = euroOfMilliunits s.Movement.NewAssigned
-                          // Ohne Ergebnis-Ereignis `Written` (budgeting-mz7gg): die Zeile ist mit der Entscheidung in BB
-                          // geschrieben, nichts bleibt offen.
-                          Outcome = s.Latest |> Option.defaultValue Written })
+                          NewAssigned = euroOfMilliunits s.Movement.NewAssigned })
                   ActualToBeBudgeted = actual })
     }
 

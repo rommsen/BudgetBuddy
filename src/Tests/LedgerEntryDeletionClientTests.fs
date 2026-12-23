@@ -65,7 +65,7 @@ let deleteVisibilityTests =
         testCase "nicht bei abgeglichen" <| fun () ->
             Expect.isFalse (Components.Ledger.View.detailDeleteVisible { entryOf 1 with Reconciled = true }) "abgeglichen"
         testCase "nicht bei gelöscht" <| fun () ->
-            Expect.isFalse (Components.Ledger.View.detailDeleteVisible { entryOf 1 with Removal = Some RemovedInYnab }) "gelöscht"
+            Expect.isFalse (Components.Ledger.View.detailDeleteVisible { entryOf 1 with Removal = Some RemovedDeleted }) "gelöscht"
     ]
 
 [<Tests>]
@@ -168,7 +168,7 @@ let deletedRowTests =
 
         testCase "mit „gelöschte zeigen“ bleibt es eine Zeile, keine zweite" <| fun () ->
             let row = deletedRowOf 2 1 (Some 3)
-            let stillThere = [ entryOf 1; { entryOf 2 with Removal = Some RemovedInYnab }; entryOf 3 ]
+            let stillThere = [ entryOf 1; { entryOf 2 with Removal = Some RemovedDeleted }; entryOf 3 ]
             let placed = Components.Ledger.State.withDeletedPlaced (Some row) stillThere
             Expect.equal (placed |> List.map (fun e -> e.Id)) [ idOf 1; idOf 2; idOf 3 ] "eine Zeile"
 

@@ -65,7 +65,6 @@ let tests =
             let memoOf removal = (memoActionFor (entryOf (Some removal))).DisabledReason
             Expect.equal (memoOf RemovedDeleted) (Some "Gelöscht, das Memo lässt sich nicht ändern") "gelöscht"
             Expect.equal (memoOf RemovedDiscarded) (Some "Verworfen, das Memo lässt sich nicht ändern") "verworfen"
-            Expect.equal (memoOf RemovedInYnab) (Some "In YNAB gelöscht, das Memo lässt sich nicht ändern") "in YNAB gelöscht"
             Expect.equal (memoOf RemovedTransferCleared) (Some "Übertrag aufgehoben, das Memo lässt sich nicht ändern") "Übertrag aufgehoben"
             Expect.equal
                 (splitLockReason (entryOf (Some RemovedDiscarded)))
@@ -91,10 +90,10 @@ let tests =
         testCase "der Toast nennt die Wörter in derselben Reihenfolge, egal wie der Server sie meldet" <| fun () ->
             let outcomeOf skipped : CategoryBatchOutcome = { Changed = []; UnchangedCount = 0; Skipped = skipped }
             let forward =
-                outcomeOf [ SkipRemoved RemovedMerged; SkipTransfer; SkipRemoved RemovedInYnab; SkipRemoved RemovedDeleted ]
+                outcomeOf [ SkipRemoved RemovedMerged; SkipTransfer; SkipRemoved RemovedDiscarded; SkipRemoved RemovedDeleted ]
             let backward =
-                outcomeOf [ SkipRemoved RemovedDeleted; SkipRemoved RemovedInYnab; SkipTransfer; SkipRemoved RemovedMerged ]
-            let expected = [ "Übertrag"; "gelöscht"; "zusammengelegt"; "in YNAB gelöscht" ]
+                outcomeOf [ SkipRemoved RemovedDeleted; SkipRemoved RemovedDiscarded; SkipTransfer; SkipRemoved RemovedMerged ]
+            let expected = [ "Übertrag"; "gelöscht"; "verworfen"; "zusammengelegt" ]
             Expect.equal (categoryBatchSkipReasons forward) expected "eine Reihenfolge des Servers"
             Expect.equal (categoryBatchSkipReasons backward) expected "die umgekehrte Reihenfolge"
     ]

@@ -93,10 +93,10 @@ export function buildEntryFixture(accountId, n, overrides = {}) {
 ///  3. "Zu prüfen" + Rückfrage an Lena nebeneinander (AC5: die eigentlich
 ///     überlaufgefährdete Kombination, die der Verifier von Iteration 1
 ///     bemängelt hat).
-///  4. "Zu prüfen" + "in YNAB gelöscht" nebeneinander (AC5, die von Iteration 1
+///  4. "Zu prüfen" + "gelöscht" nebeneinander (AC5, die von Iteration 1
 ///     schon geprüfte Kombination, als Stand-in für "nicht in YNAB verknüpft":
 ///     `LedgerEntryView` hat dafür noch kein eigenes Feld, siehe OUTCOME).
-///  5. nur "in YNAB gelöscht" (Ausnahme-Kennzeichen allein).
+///  5. nur "gelöscht" (Ausnahme-Kennzeichen allein).
 ///  6. Flag "Markiert" allein (die andere Flag-Variante, ohne "Zu prüfen").
 ///  7. "Zu prüfen" + Flag "Markiert" nebeneinander (AC5, Iteration 3: genau die
 ///     Kombination, die der Verifier von Iteration 2 als noch überlaufend
@@ -127,8 +127,8 @@ export function buildEntriesFixture(accountId, fillerCount = 40) {
     buildEntryFixture(accountId, 1, { Payee: SIX_CASE_PAYEES.baseline }),
     buildEntryFixture(accountId, 2, { Payee: SIX_CASE_PAYEES.needsReview, NeedsReview: true }),
     buildEntryFixture(accountId, 3, { Payee: SIX_CASE_PAYEES.needsReviewQuestion, NeedsReview: true, OpenQuestion: openQuestion("6f1e0c2a-5b7d-4e3f-9a10-0000000000f1", USERS[0], USERS[1]) }),
-    buildEntryFixture(accountId, 4, { Payee: SIX_CASE_PAYEES.needsReviewDeleted, NeedsReview: true, Removal: "RemovedInYnab" }),
-    buildEntryFixture(accountId, 5, { Payee: SIX_CASE_PAYEES.deletedOnly, Removal: "RemovedInYnab" }),
+    buildEntryFixture(accountId, 4, { Payee: SIX_CASE_PAYEES.needsReviewDeleted, NeedsReview: true, Removal: "RemovedDeleted" }),
+    buildEntryFixture(accountId, 5, { Payee: SIX_CASE_PAYEES.deletedOnly, Removal: "RemovedDeleted" }),
     buildEntryFixture(accountId, 6, { Payee: SIX_CASE_PAYEES.markedOnly, Flag: "Marked" }),
     buildEntryFixture(accountId, 7, { Payee: SIX_CASE_PAYEES.needsReviewMarked, NeedsReview: true, Flag: "Marked" }),
     ...Array.from({ length: fillerCount }, (_, i) => buildEntryFixture(accountId, 9 + i, { Payee: `Blindgänger ${9 + i}` })),

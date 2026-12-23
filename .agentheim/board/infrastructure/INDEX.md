@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 1
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 75
+- **Doing:** 0
+- **Done:** 76
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **infrastructure-pdp2v** — "Toter Code und falsche Sätze nach dem YNAB-Ausbau, zweiter Teil" (refactor) — `doing/infrastructure-pdp2v-toter-code-nach-dem-ynab-ausbau.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **infrastructure-pdp2v** — "Toter Code und falsche Sätze nach dem YNAB-Ausbau, zweiter Teil" (refactor) — `done/infrastructure-pdp2v-toter-code-nach-dem-ynab-ausbau.md`
 - **infrastructure-wk8wp** — "Ohne Verbindung zeigt BB einen englischen Text von Fable.Remoting, bei Serverfehlern den rohen Text der Ausnahme" (bug) — `done/infrastructure-wk8wp-fehlertexte-deutsch-statt-remoting.md`
 - **infrastructure-h9xj7** — "check:readme-delta Prüfung 9: Namen in den READMEs, die es im Code nicht mehr gibt" (feature) — `done/infrastructure-h9xj7-readme-gate-geloeschte-bezeichner.md`
 - **infrastructure-hndrc** — "„Wer bist du?“ je Gerät, Nutzer in den Einstellungen, Name in der Historie" (feature) — `done/infrastructure-hndrc-wer-bist-du-und-nutzer-in-den-einstellungen.md`
