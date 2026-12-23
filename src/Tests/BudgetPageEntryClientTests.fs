@@ -13,6 +13,8 @@ open Types
 open Components.Budget.Types
 open Components.Budget.Month
 
+module Overspent = Components.Budget.Overspent
+
 let private eur (amount: decimal) : Money = { Amount = amount; Currency = "EUR" }
 
 let private food : BudgetCategory =
@@ -162,6 +164,25 @@ let private coverTests =
                 Expect.equal (List.length after) 1 $"nach der Antwort eine Buchung ({label})"
     ]
 
+/// Der November mit zwei Kategorien im Minus, zusammen 22,54 € (budgeting-c6t9m).
+let private overspentNovember (toBeBudgeted: decimal) : BudgetMonth =
+    let overdrawn (id: string) (name: string) (available: decimal) = { food with Id = Guid.Parse id; Name = name; Available = eur available }
+    { monthWith november toBeBudgeted with
+        MonthOverspent = Some (eur -22.54m)
+        PreviousMonthOverspent = Some (eur 0m)
+        Groups =
+            [ { Name = "Alltag"
+                Categories =
+                  [ overdrawn "00000000-0000-0000-0000-0000000e5603" "Lotto" -6.40m
+                    food
+                    overdrawn "00000000-0000-0000-0000-0000000e5604" "Geschenke" -16.14m ] } ] }
+
+let private overspentLeft : Model = { leftOnNovember with Month = Success (overspentNovember 172.54m) }
+
+/// Der Text des Knopfs zum Decken, wenn er dasteht und frei ist.
+let private buttonOf (model: Model) : string option =
+    explanationCoverMonth model |> Option.bind Overspent.coverPlan |> Option.map Overspent.coverButtonText
+
 let private entryActionTests =
     testList "Eintrag aus „Zu tun“ beim Betreten mit geladenem Monat" [
         testCase "Minus ausgleichen öffnet erst nach der Antwort des stillen Nachlesens" <| fun () ->
@@ -186,6 +207,68 @@ let private entryActionTests =
             Expect.isNone failed.EntryAction "verfallen"
             let later = run [ Reloaded (failed.MonthGeneration, Ok (monthWith november -8m)) ] failed
             Expect.isNone later.Balance "auch ein späteres Lesen öffnet nichts"
+
+        // budgeting-c6t9m: „Zusammen decken“ aus „Zu tun“ öffnet die Erklärung zur Überziehung, gedeckt wird dort.
+        testCase "Zusammen decken öffnet die Erklärung erst nach der Antwort des stillen Nachlesens, ohne zu decken" <| fun () ->
+            for frameFirst in [ true; false ] do
+                let entered = run [ EnterWithAction CoverAllFromOverview; PageEntered ] overspentLeft
+                let beforeAnswer = if frameFirst then run [ FrameLoaded (Ok frame) ] entered else entered
+                Expect.equal (beforeAnswer.Explanation, beforeAnswer.EntryAction) (None, Some CoverAllFromOverview) $"zu, der Eintrag wartet (Rahmen zuerst: {frameFirst})"
+                let answered, cmd = update (Reloaded (entered.MonthGeneration, Ok (overspentNovember 172.54m))) beforeAnswer
+                Expect.equal answered.Explanation (Some (Overspent.openExplanation november)) $"offen, nichts gesendet (Rahmen zuerst: {frameFirst})"
+                Expect.isEmpty cmd $"kein Aufruf (Rahmen zuerst: {frameFirst})"
+                Expect.equal (answered.CoverCalls, answered.CoverPending, answered.EntryAction) (0, None, None) $"kein assignMany, verbraucht (Rahmen zuerst: {frameFirst})"
+                Expect.equal (buttonOf answered) (Some "22,54 € aus Zu verteilen decken") "der Knopf der Erklärung"
+                // Erst der Knopf in der Erklärung sendet.
+                let covering, send = update (ExplanationMsg Overspent.Cover) answered
+                Expect.equal (covering.CoverCalls, List.length send) (1, 1) "ein Auftrag nach dem Tipp auf den Knopf"
+                let closed = run [ CloseExplanation; Reloaded (answered.MonthGeneration, Ok (overspentNovember 172.54m)) ] answered
+                Expect.isNone closed.Explanation "geschlossen bleibt sie beim nächsten Lesen zu"
+
+        testCase "Zusammen decken aus einem anderen Monat öffnet die Erklärung im laufenden" <| fun () ->
+            let entered = run [ EnterWithAction CoverAllFromOverview; PageEntered; FrameLoaded (Ok frame) ] leftOnDecember
+            Expect.equal (entered.Month, entered.Explanation) (Loading, None) "der November lädt"
+            let answered, cmd = update (Loaded (entered.MonthGeneration, Ok (overspentNovember 172.54m))) entered
+            Expect.equal (answered.Explanation |> Option.map (fun e -> e.Month)) (Some november) "offen für den November"
+            Expect.isEmpty cmd "kein Aufruf"
+
+        testCase "Scheitert das Lesen oder verlässt man die Seite, verfällt Zusammen decken und springt später nicht auf" <| fun () ->
+            for name, start, failing in
+                [ "stilles Nachlesen", overspentLeft, fun (m: Model) -> Reloaded (m.MonthGeneration, Error "weg")
+                  "Laden", { overspentLeft with Month = NotAsked }, fun (m: Model) -> Loaded (m.MonthGeneration, Error "weg")
+                  "Rahmen ohne Monat", { overspentLeft with Month = NotAsked; Frame = NotAsked }, fun _ -> FrameLoaded (Error "weg")
+                  "Seite verlassen", overspentLeft, fun _ -> PageLeft ] do
+                let entered = run [ EnterWithAction CoverAllFromOverview; PageEntered ] start
+                let entered = if name = "Laden" then run [ FrameLoaded (Ok frame) ] entered else entered
+                let failed = run [ failing entered ] entered
+                Expect.equal (failed.Explanation, failed.EntryAction) (None, None) $"{name}: verfallen"
+                let again = run [ PageEntered; FrameLoaded (Ok frame) ] failed
+                let read message = run [ message (again.MonthGeneration, Ok (overspentNovember 172.54m)) ] again
+                for later in [ read Reloaded; read Loaded ] do
+                    Expect.equal (toBeBudgetedOf later, later.Freshness) (Some 172.54m, MonthRead) $"{name}: der Monat ist da"
+                    Expect.isNone later.Explanation $"{name}: später springt nichts auf"
+
+        testCase "Ist nach dem frischen Lesen im laufenden Monat nichts mehr überzogen, bleibt die Erklärung zu" <| fun () ->
+            let covered = { monthWith november 150m with MonthOverspent = Some (eur 0m); PreviousMonthOverspent = Some (eur 0m) }
+            for name, month in
+                [ "alles gedeckt", covered
+                  // Der Abzug aus dem Vormonat hat eine eigene Erklärung, die der Tipp nicht meint.
+                  "nur der Abzug aus dem Oktober", { covered with PreviousMonthOverspent = Some (eur -40m) } ] do
+                let entered = run [ EnterWithAction CoverAllFromOverview; PageEntered ] overspentLeft
+                let answered = run [ Reloaded (entered.MonthGeneration, Ok month) ] entered
+                Expect.equal (answered.Explanation, answered.EntryAction) (None, None) name
+
+        testCase "Reicht Zu verteilen nach dem frischen Lesen nicht mehr, steht die Erklärung mit den Ursachen, ohne Knopf zum Decken" <| fun () ->
+            let entered = run [ EnterWithAction CoverAllFromOverview; PageEntered; FrameLoaded (Ok frame) ] overspentLeft
+            let answered = run [ Reloaded (entered.MonthGeneration, Ok (overspentNovember 22.53m)) ] entered
+            Expect.isSome answered.Explanation "offen"
+            Expect.isNone (buttonOf answered) "kein Knopf"
+            Expect.equal
+                (Overspent.explanation november (overspentNovember 22.53m) |> List.collect (fun s -> s.Causes) |> List.map (fun c -> c.Name))
+                [ "Lotto"; "Geschenke" ]
+                "die Ursachen stehen da"
+            let tapped, cmd = update (ExplanationMsg Overspent.Cover) answered
+            Expect.equal (tapped.CoverCalls, List.length cmd) (0, 0) "auch ein Auftrag geht nicht hinaus"
     ]
 
 // ============================================

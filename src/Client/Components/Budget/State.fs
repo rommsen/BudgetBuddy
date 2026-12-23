@@ -615,8 +615,8 @@ let enterWithAction (action: EntryAction) (model: Model) : Model =
             TargetCheck = { model.TargetCheck with ReturnPending = false } }
 
 /// Der Eintrag aus „Zu tun“ (ledger-s1weh), sobald der Monat frisch gelesen ist: die Kategorie im Tab Geld mit
-/// Holen (die Vorbelegung ist das Minus) oder der Dialog Targets anwenden. Er wird einmal verbraucht und wirkt nur im
-/// laufenden Monat; zeigt die Seite einen anderen, verfällt er ohne Wirkung.
+/// Holen (die Vorbelegung ist das Minus), der Dialog Targets anwenden oder die Erklärung zur Überziehung. Er wird einmal
+/// verbraucht und wirkt nur im laufenden Monat; zeigt die Seite einen anderen, verfällt er ohne Wirkung.
 let takeEntryAction (model: Model) : Model * Cmd<Msg> =
     match model.EntryAction, model.Month with
     | Some action, Success _ when model.Freshness = MonthRead && not (monthChanging model) ->
@@ -634,6 +634,19 @@ let takeEntryAction (model: Model) : Model * Cmd<Msg> =
                 match openBalance cleared with
                 | opened, Some answer -> opened, recentCmd answer
                 | opened, None -> opened, Cmd.none
+            | CoverAllFromOverview ->
+                let case =
+                    RemoteData.toOption cleared.Month
+                    |> Option.bind (fun month -> Components.Budget.Overspent.overspentCase month.Month month)
+                match case, shownMonth cleared with
+                // Sie öffnet auch, wenn Zu verteilen inzwischen nicht mehr reicht: dann ohne „decken“. Der Inspektor
+                // schließt wie bei „Minus ausgleichen“, am Handy lägen sonst zwei Sheets übereinander.
+                | Some (Components.Budget.Overspent.OpenInCurrent _), Some month ->
+                    { cleared with
+                        Explanation = Some (Components.Budget.Overspent.openExplanation month)
+                        Selected = None },
+                    Cmd.none
+                | _ -> cleared, Cmd.none
             | ApplyTargetsFromOverview ->
                 match openTargets cleared, shownMonth cleared with
                 | (opened, true), Some month -> opened, previewCmd month opened.TargetsPreviewGeneration

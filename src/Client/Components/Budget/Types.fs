@@ -310,6 +310,9 @@ type EntryAction =
     | OpenFromFactsheet of categoryId: System.Guid
     /// Zu verteilen ist im Minus (budgeting-q8m4z): das Sheet „Minus ausgleichen“ im laufenden Monat.
     | BalanceFromOverview
+    /// Mehrere Kategorien sind im Minus (budgeting-c6t9m): die Erklärung zur Überziehung im laufenden Monat. Gedeckt wird
+    /// erst mit ihrem Knopf.
+    | CoverAllFromOverview
 
 /// Der Pin-Knopf im Kopf des Kategorie-Details (budgeting-w9yt4). Die Pins gehören der Übersicht, die Wurzel reicht
 /// Stand und Umschalten herein; `None`, solange sie nicht geladen sind (dann fehlt der Knopf).

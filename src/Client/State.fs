@@ -1431,6 +1431,7 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
         | Components.Overview.Types.TodoReview -> model, Cmd.ofMsg (NavigateTo Review)
         | Components.Overview.Types.TodoQuestions asked -> toLedger (Components.Ledger.Types.PresetQuestionFor asked)
         | Components.Overview.Types.TodoBalance _ -> toBudget Components.Budget.Types.BalanceFromOverview
+        | Components.Overview.Types.TodoCoverAll -> toBudget Components.Budget.Types.CoverAllFromOverview
         | Components.Overview.Types.TodoCover categoryId ->
             toBudget (Components.Budget.Types.CoverFromOverview categoryId)
         | Components.Overview.Types.TodoApplyTargets -> toBudget Components.Budget.Types.ApplyTargetsFromOverview
