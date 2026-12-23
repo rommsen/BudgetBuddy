@@ -35,6 +35,7 @@ Am 2026-12-23 am Code durchgesehen und neu geschrieben. Die früheren Einträge 
 11. Monat nach dem Ankermonat unverändert aus der Kette zeigen, `bbMonthOf` nur für den gespeicherten Stand.
 12. Target-Formular und Pause mit einer Nachricht samt Herkunft statt doppelt, nach Romans Antworten unten.
 13. `MovementState.Latest` liest in der Produktion niemand mehr, nur Tests zu gespeicherten Ergebnissen. Dann fallen `MovementState` und `stateOf` weg, und die Leser liefern `Movement list`; `loadApplication` rufen auch nur Tests. Die Prüfung des jüngsten Ergebnisses in `TargetsApplyTests` zieht zum Leser der Historie um (Worker und Review infrastructure-pdp2v).
+14. Am Handy ist die Zeile im Sheet verdeckt, solange „Target entfernen?“ oder die Auswahl der Gegenseite offen ist, und beide Antworten beenden sie ungesehen. In der Leiste steht die Meldung zu einer anderen Kategorie weiter, die eigene Zeile nicht (`lineOnTop` in `InspectorView.fs`, Review budgeting-v7e3k).
 
 ## Zu prüfen
 - **Kann Geld betreffen:** Ein Target „Zurücklegen“ mit Fälligkeit rechnet BB nicht, wenn seine Periode einen Monat bis November 2026 ohne Ereignis enthält (`NotComputed`). „Targets anwenden“ lässt es dann still weg. Ob es solche Targets gibt, zeigt nur eine Abfrage in einer Sicherung der Produktion. Bei Treffern wird es eine eigene Bug-Task, sonst streichen.

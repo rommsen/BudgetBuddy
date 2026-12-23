@@ -1266,8 +1266,8 @@ let private droppedEntryLine =
 // Zeile im Sheet (Regel R3, ADR 0098, budgeting-gtrgk)
 // ============================================
 
-/// Beendet die Nachricht die Zeilen im Sheet, die eigene und die zu einer anderen Kategorie? Die nächste Aktion im Sheet (ein Tipp auf einen Knopf, eine neue Eingabe),
-/// das Schließen und das Verlassen der Seite. Der Wechsel zwischen Zuweisen, Holen und Abgeben nicht, ebenso wenig der
+/// Beendet die Nachricht die Zeilen im Sheet, die eigene und die zu einer anderen Kategorie? Die nächste Aktion im Sheet
+/// (ein Tipp auf einen Knopf, eine neue Eingabe), das Schließen und das Verlassen der Seite. Der Wechsel zwischen Zuweisen, Holen und Abgeben nicht, ebenso wenig der
 /// Wechsel des Tabs: er zeigt nur, die Zeile steht dann oben im Tab. Kategorie- und Monatswechsel fängt zusätzlich
 /// `sheetKey` ab, gleich auf welchem Weg.
 let endsSheetLine (msg: Msg) : bool =
@@ -1344,19 +1344,20 @@ let private rememberNames (before: Model) (after: Model) : Model =
         { after with LeftNames = loadedNames before |> List.fold (fun names (id, name) -> Map.add id name names) after.LeftNames }
 
 /// Die Meldung zu einer Kategorie, die gerade nicht gezeigt wird: erst die Aktion, dann ihr Name und der Grund, „Nicht
-/// zugewiesen · Essen: <Grund>“. Am „ · “ teilt die Leiste ihre zwei Zeilen (Styleguide §7.13 Platz 3). Ohne „Rückgängig“:
-/// das gilt nur der gezeigten Kategorie.
-let private namedLine (categoryId: System.Guid) (model: Model) (line: SheetLine) : SheetLine =
-    match targetCategoryName model categoryId |> Option.orElse (model.LeftNames |> Map.tryFind categoryId) with
-    | Some name ->
+/// zugewiesen · Essen: <Grund>“. Am „ · “ teilt die Leiste ihre zwei Zeilen (Styleguide §7.13 Platz 3). `None` ohne
+/// bekannten Namen.
+let private namedLine (categoryId: System.Guid) (model: Model) (line: SheetLine) : SheetLine option =
+    targetCategoryName model categoryId
+    |> Option.orElse (model.LeftNames |> Map.tryFind categoryId)
+    |> Option.map (fun name ->
         match FeedbackSlot.splitText line.Text with
-        | action, Some reason -> { line with Text = $"{action} · {name}: {reason}"; Undo = None }
-        | action, None -> { line with Text = $"{action.TrimEnd '.'} · {name}"; Undo = None }
-    | None -> { line with Undo = None }
+        | action, Some reason -> { line with Text = $"{action} · {name}: {reason}" }
+        | action, None -> { line with Text = $"{action.TrimEnd '.'} · {name}" })
 
 /// Setzt die Meldung mit Ort an ihren Platz: bei offenem Sheet die Zeile, sonst die Leiste. Gilt sie einer Kategorie
 /// (`ShowCategoryLine`), steht sie in deren Sheet, sonst mit ihrem Namen in der Leiste und, weil ein offenes Sheet die
-/// Leiste deckt, zusätzlich im Sheet der gezeigten Kategorie (`OtherLine`, budgeting-v7e3k). Ein Erfolg bei verlassener
+/// Leiste deckt, zusätzlich im Sheet der gezeigten Kategorie (`OtherLine`, budgeting-v7e3k). Ohne bekannten Namen steht
+/// sie nur in der Leiste: im Sheet läse sie sich als Meldung zur gezeigten Kategorie. Ein Erfolg bei verlassener
 /// Seite, der in der Zeile gestanden hätte, meldet nichts. Eine Zeile, deren Kategorie oder Monat nicht mehr gezeigt
 /// wird, endet.
 let routeSheetLine (before: Model) (after: Model, external: ExternalMsg) : Model * ExternalMsg =
@@ -1369,8 +1370,9 @@ let routeSheetLine (before: Model) (after: Model, external: ExternalMsg) : Model
     | ShowCategoryLine (categoryId, line) when sheetOpen kept && kept.Selected |> Option.exists (fun s -> s.CategoryId = categoryId) ->
         { kept with SheetLine = Some line }, NoOp
     | ShowCategoryLine (categoryId, line) ->
-        let named = namedLine categoryId kept line
-        (if sheetOpen kept then { kept with OtherLine = Some named } else kept), lineToast named
+        match namedLine categoryId kept line with
+        | Some named -> (if sheetOpen kept then { kept with OtherLine = Some named } else kept), lineToast named
+        | None -> kept, lineToast line
     | other -> kept, other
 
 /// Das Sheet „Minus ausgleichen“ gilt nur dem gezeigten Monat (ADR 0104, budgeting-vk926). Rückt der gezeigte Monat

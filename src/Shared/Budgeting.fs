@@ -1777,8 +1777,8 @@ let checkBars (row: TargetCheckRow) : CheckBars =
 type ManagedCategory = { Id: Guid; Name: string; Active: bool }
 
 /// Eine Gruppe auf der Seite Kategorien mit ihren Kategorien in BBs Reihenfolge (budgeting-sn2sn, ADR 0088
-/// Punkt 3). YNAB bleibt die Quelle der Liste und der Namen (ADR 0088 Punkt 1). Ausgeblendete, gelöschte und
-/// interne Gruppen und Kategorien fehlen, deaktivierte stehen mit `Active = false` darin. `Active` der Gruppe ist BBs
+/// Punkt 3). Gelöschte und interne Gruppen und Kategorien fehlen, früher in YNAB ausgeblendete stehen darin wie jede
+/// andere (budgeting-tehy1), deaktivierte stehen mit `Active = false` darin. `Active` der Gruppe ist BBs
 /// eigener Zustand (budgeting-nyx75, Nachtrag ADR 0088 vom 2026-11-20); die Kategorien einer deaktivierten Gruppe
 /// tragen weiter ihren eigenen Zustand, damit Aktivieren den Stand davor zurückbringt.
 type ManagedCategoryGroup = { Id: Guid; Name: string; Active: bool; Categories: ManagedCategory list }

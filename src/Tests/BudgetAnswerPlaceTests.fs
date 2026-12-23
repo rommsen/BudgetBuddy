@@ -273,7 +273,8 @@ let private otherLineTests =
     testList "Zeile zu einer anderen Kategorie im offenen Sheet" [
         test "Sie endet mit der nächsten Aktion, anderer Kategorie, anderem Monat, Schließen und Verlassen, in jeder Folge davor" {
             // Was eine Zeile im Sheet nicht beendet (README „Zeile im Sheet“): Tab, Modus, Feld verlassen ohne Eingabe.
-            let keeps = [ SelectInspectorTab TargetTab; SelectInspectorTab HistoryTab; SelectInspectorTab EntriesTab; SwitchMoneyMode GiveMode; AssignFieldLeft ]
+            let keeps = [ SelectInspectorTab TargetTab; SelectInspectorTab HistoryTab; SelectInspectorTab EntriesTab; SwitchMoneyMode GiveMode; AssignFieldLeft
+                          PageKeyPressed (StepTab Next); Reloaded (refusedElsewhere.MonthGeneration, Ok month) ]
             let ends =
                 [ SelectCategory food; StepCategory Previous; CategoryRowClicked clothes; CloseInspector; PageLeft
                   SelectMonth "2026-10-01"; AssignTextChanged "7"; AssignStepped 10m; SetTargetPause PauseTarget
@@ -288,6 +289,21 @@ let private otherLineTests =
                         Expect.isNone model.OtherLine $"{first}, {second}, {ending}"
                         // Die Leiste gehört der App: nichts, was das Budget schickt, ersetzt dort die Meldung.
                         Expect.equal external NoOp $"{first}, {second}, {ending}: die Leiste bleibt unberührt"
+        }
+        // Der Monat rückt ohne Tipp weiter: das beendet keine Nachricht aus `endsSheetLine`, nur der Wechsel des Monats.
+        test "Rückt der Monat über den Monatsersten weiter, endet sie, das Sheet bleibt offen" {
+            let december = "2026-12-01"
+            let rolled = refusedElsewhere |> run [ FrameRefreshed (Ok { frame with CurrentMonth = december; Months = frame.Months @ [ december ] }) ]
+            Expect.isTrue (Components.Budget.State.sheetOpen rolled) "das Sheet bleibt offen"
+            Expect.isNone rolled.OtherLine "die Zeile ist weg"
+        }
+        // Ohne Namen läse sie sich im Sheet als Meldung zur gezeigten Kategorie.
+        test "Kennt BB den Namen der anderen Kategorie nicht, steht die Meldung nur im Platz" {
+            let waiting = running assigning |> run [ SelectCategory clothes ]
+            let nameless = { waiting with Month = Success (monthOf current [ category clothes "Kleidung" ]); LeftNames = Map.empty }
+            let model, external = step (fst assigning.Refused) nameless
+            Expect.equal (model.SheetLine, model.OtherLine) (None, None) "nichts im Sheet"
+            Expect.equal external (ShowToast ("Nicht zugewiesen: nein", ToastError)) "im Platz"
         }
         // Eine laufende Verschiebung hält den Inspektor fest. Von der Übersicht oder einem Steckbrief aus öffnet der Eintrag
         // (`takeEntryAction`) trotzdem eine andere Kategorie.

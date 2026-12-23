@@ -392,7 +392,8 @@ let sheetFooter (props: TargetFormProps) (onCancel: (unit -> unit) option) : Rea
             match onCancel with
             | None -> saveSection props
             | Some cancel ->
-                [ saveLine props
+                [ props.OtherLine
+                  saveLine props
                   Html.div [
                       prop.className "grid w-full grid-cols-2 items-start gap-3"
                       prop.children [
