@@ -51,7 +51,7 @@ let potHighlightMs = 1200
 let private loadOverviewCmd (ports: FactsheetPorts) (version: int) : Cmd<Msg> =
     let pending = ports.LoadOverview ()
     Cmd.OfAsync.either (fun () -> pending) () (fun r -> OverviewLoaded (version, r)) (fun ex ->
-        OverviewLoaded (version, Error ex.Message))
+        OverviewLoaded (version, Error (Client.Retry.failureText ex)))
 
 /// Liest das Lesemodell mit einer neuen Nummer; jede ältere Antwort ist damit überholt.
 let private reread (ports: FactsheetPorts) (model: Model) : Model * Cmd<Msg> =
@@ -60,7 +60,7 @@ let private reread (ports: FactsheetPorts) (model: Model) : Model * Cmd<Msg> =
 
 let private loadPersonsCmd (ports: FactsheetPorts) : Cmd<Msg> =
     let pending = ports.LoadPersons ()
-    Cmd.OfAsync.either (fun () -> pending) () PersonsLoaded (fun ex -> PersonsLoaded (Error ex.Message))
+    Cmd.OfAsync.either (fun () -> pending) () PersonsLoaded (fun ex -> PersonsLoaded (Error (Client.Retry.failureText ex)))
 
 let private withForm (model: Model) (f: FactsheetForm -> FactsheetForm) : Model =
     match model.Panel with
@@ -229,7 +229,7 @@ let updateWith (ports: FactsheetPorts) (msg: Msg) (model: Model) : Model * Cmd<M
         // Steht schon ein Stand da (stilles Nachlesen nach einem Schreiben), bleibt er; der Fehler steht unter dem Kopf.
         let model = { model with FirstReadVersion = None }
         match model.Overview with
-        | Success _ -> { model with RereadError = Some $"Der neue Stand ließ sich nicht laden. {message}" }, Cmd.none
+        | Success _ -> { model with RereadError = Some $"Der neue Stand ließ sich nicht laden. {Client.DesignSystem.ErrorDisplay.sentenceStart message}" }, Cmd.none
         | _ -> { model with Overview = Failure message }, Cmd.none
     | PersonsLoaded (Ok persons) -> { model with Persons = Success persons }, Cmd.none
     | PersonsLoaded (Error message) -> { model with Persons = Failure message }, Cmd.none

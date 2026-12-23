@@ -8,6 +8,15 @@ open Shared.Domain
 open Server.RulesEngine
 open Server.Validation
 
+/// Der Satz für den Client, wenn die Datenbank eine Regel nicht speichern konnte.
+let storageFailedText = "BB konnte die Regeln nicht speichern. Der Grund steht im Server-Log."
+
+/// Eine Ausnahme der Datenbank: ganz, mit Stack, ins Server-Log, an den Client geht nur `storageFailedText`
+/// (infrastructure-wk8wp).
+let storageFailed (operation: string) (ex: exn) : RulesError =
+    eprintfn "[Regeln] %s fehlgeschlagen: %O" operation ex
+    RulesError.DatabaseError (operation, storageFailedText)
+
 /// Eine Kategorie, die eine Regel tragen darf.
 type RuleCategory = { Id: YnabCategoryId; Name: string }
 
@@ -81,7 +90,7 @@ let createRule (source: CategorySource) (now: DateTime) (request: NewRule) : Asy
                         do! Persistence.Rules.insertRule rule
                         return Ok rule
                     with ex ->
-                        return Error (RulesError.DatabaseError ("create_rule", ex.Message))
+                        return Error (storageFailed "create_rule" ex)
     }
 
 let private applyPayeeOverride (change: PayeeOverrideChange) (current: string option) : string option =
@@ -134,7 +143,7 @@ let changeRule (source: CategorySource) (now: DateTime) (request: RuleChange) : 
                             do! Persistence.Rules.updateRule rule
                             return Ok rule
                         with ex ->
-                            return Error (RulesError.DatabaseError ("update_rule", ex.Message))
+                            return Error (storageFailed "update_rule" ex)
     }
 
 /// Legt eine gelöschte Regel an ihrer alten Stelle wieder an („Rückgängig“, categorization-n3sxw). Kategorie und
@@ -153,5 +162,5 @@ let restoreRule (request: RuleRestore) : Async<RulesResult<Rule list>> =
                     let! rules = Persistence.Rules.restoreRuleAt valid.Rule valid.Position
                     return Ok rules
                 with ex ->
-                    return Error (RulesError.DatabaseError ("restore_rule", ex.Message))
+                    return Error (storageFailed "restore_rule" ex)
     }

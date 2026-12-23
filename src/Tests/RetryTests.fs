@@ -225,3 +225,90 @@ let writingTests =
             Expect.equal (List.ofSeq seen) [ ids[0]; ids[0]; ids[1]; ids[1] ] "je Absicht eine Id, zweimal verwendet"
         }
     ]
+
+// infrastructure-wk8wp. Bug: Ohne Verbindung stand auf jeder Seite „Http error (0) from server occured while making request
+// to …“, bei Status 500 derselbe englische Satz statt des Satzes mit Kennung aus dem Rumpf.
+let private lostCall (status: int) (body: string) : exn =
+    ProxyRequestException(
+        { StatusCode = status; ResponseBody = body },
+        $"Http error ({status}) from server occured while making request to /api/X/y",
+        body)
+    :> exn
+
+let private serverSentence = "Interner Fehler im Server (Kennung 1a2b3c4d), Details stehen im Server-Log."
+
+[<Tests>]
+let failureTextTests =
+    testList "Der Grund eines gescheiterten Aufrufs auf Deutsch" [
+        for case, ex, expected in
+            [ "ohne Verbindung", lostCall 0 "", "keine Verbindung zum Server"
+              "der Satz mit Kennung aus dem Rumpf eines 500", lostCall 500 $"""{{"error":"{serverSentence}","ignored":false,"handled":true}}""", serverSentence
+              "502 vom Proxy mit HTML", lostCall 502 "<html>Bad Gateway</html>", "Der Server antwortet mit Fehler 502"
+              "500 ohne Rumpf", lostCall 500 "", "Der Server antwortet mit Fehler 500"
+              "Rumpf ohne Satz", lostCall 500 """{"error":{"code":1}}""", "Der Server antwortet mit Fehler 500"
+              "Rumpf mit leerem Satz", lostCall 500 """{"error":" "}""", "Der Server antwortet mit Fehler 500"
+              "eine Liste als Rumpf", lostCall 404 "[]", "Der Server antwortet mit Fehler 404"
+              "jede andere Ausnahme, etwa eine nicht lesbare Antwort", exn "Cannot convert {} to Option", "Die Antwort des Servers ließ sich nicht lesen. BB neu laden." ] do
+            test case { Expect.equal (Retry.failureText ex) expected "Grund" }
+
+        test "Kein Grund verschiebt die Teilung einer Meldung in Aktion und Grund" {
+            for ex in [ lostCall 0 ""; lostCall 500 $"""{{"error":"{serverSentence}"}}"""; lostCall 502 ""; exn "x" ] do
+                let reason = Retry.failureText ex
+                Expect.equal (Types.FeedbackSlot.splitText $"Nicht zugewiesen: {reason}") ("Nicht zugewiesen", Some reason) "oben die Aktion, darunter der ganze Grund"
+        }
+
+        test "Allein stehend beginnt der Grund groß" {
+            let start = Client.DesignSystem.ErrorDisplay.sentenceStart
+            Expect.equal (start (Retry.failureText (lostCall 0 ""))) "Keine Verbindung zum Server" "Satzanfang"
+            Expect.equal (start "") "" "leer"
+            Expect.equal
+                (Client.DesignSystem.CategoryPicker.noticeFor (Client.DesignSystem.CategoryPicker.PickerFailed (Some "keine Verbindung zum Server")) [])
+                (Some (Client.DesignSystem.CategoryPicker.FailedNotice "Keine Verbindung zum Server"))
+                "Hinweis statt der Kategorien"
+        }
+
+        // Je Satzbau, der selbst einen Punkt anhängt, der ganze Satz mit jedem Grund: kein doppelter Punkt.
+        test "Sätze, die nach dem Grund weitergehen, haben genau einen Punkt" {
+            let unreadable = Retry.failureText (exn "x")
+            let offline = Retry.failureText (lostCall 0 "")
+            let tails : (string * (string -> string) * (string -> string)) list =
+                [ let after (head: string) (tail: string) = fun (reason: string) -> $"{head}{reason}.{tail}"
+                  "Pause", Components.Budget.Pause.pauseCallLostText true, after "Ob die Pause gespeichert ist, ist unklar: " " Der Stand wird gleich neu gelesen."
+                  "Pause ohne Neulesen", Components.Budget.Pause.pauseCallLostText false, after "Ob die Pause gespeichert ist, ist unklar: " ""
+                  "Target", Components.Budget.TargetFormCore.targetCallLostText true, after "Ob das Target gespeichert ist, ist unklar: " " Der Stand wird gleich neu gelesen."
+                  "Aufheben", Components.Budget.TargetsPause.previewLiftLostText true, after "Ob die Pause aufgehoben ist, ist unklar: " " Der Stand wird gleich neu gelesen."
+                  "Ausblenden",
+                  (fun reason ->
+                      match Components.Budget.State.update (Components.Budget.Types.MonthStartHideLost reason) (Components.Budget.Types.init ()) with
+                      | _, _, Components.Budget.Types.ShowToast (text, _) -> text
+                      | _, _, other -> failtest $"Meldung erwartet, kam {other}"),
+                  after "Ob das Ausblenden gespeichert ist, ist unklar: " ""
+                  "Kategorien", Components.Budget.Categories.formFailureText << Components.Budget.Categories.SaveLost, after "Ob gespeichert wurde, ist unklar: " ""
+                  "Vorschau", Components.Budget.TargetsPause.previewPauseFailureText << Some, after "Nicht pausiert: " ""
+                  "Zuweisen",
+                  (fun reason ->
+                      match Components.Budget.Moves.applyAssignCallLost reason (Components.Budget.Types.init ()) with
+                      | _, Components.Budget.Types.ShowLine line, _ -> line.Text
+                      | other -> failtest $"Zeile erwartet, kam {other}"),
+                  after "Ob zugewiesen wurde, ist unklar: " " Der Stand wird gleich neu gelesen."
+                  "Verschieben",
+                  (fun reason ->
+                      match Components.Budget.Moves.applyMoveCallLost reason (Components.Budget.Types.init ()) with
+                      | _, Components.Budget.Types.ShowLine line -> line.Text
+                      | other -> failtest $"Zeile erwartet, kam {other}"),
+                  after "Ob verschoben wurde, ist unklar: " " Der Stand wird gleich neu gelesen."
+                  "Abruf", Components.Fetch.State.interruptedStartMessage, after "Der Abruf brach ab: " " Bitte neu abrufen."
+                  "Abruf nach der Frist",
+                  Components.Fetch.State.interruptedStartTimeoutMessage,
+                  after "Der Abruf brach ab: " $" Der Server hat auch nach {Components.Fetch.Types.interruptedStartLimitMinutes} Minuten kein Ergebnis. Bitte neu abrufen."
+                  "Stand vor dem Abruf",
+                  Components.Fetch.State.sessionReadFailedMessage,
+                  after "Der Stand des Abrufs ließ sich nicht lesen: " " Es wurde nichts abgerufen. Bitte neu abrufen."
+                  "Stand des laufenden Abrufs",
+                  Components.Fetch.State.runningSessionReadFailedMessage,
+                  after "Der Stand des laufenden Abrufs ließ sich nicht lesen: " " Öffne „Abrufen“ gleich noch einmal." ]
+            for name, sentence, expected in tails do
+                Expect.equal (sentence offline) (expected "keine Verbindung zum Server") $"{name}, ohne Verbindung"
+                Expect.equal (sentence unreadable) (expected "Die Antwort des Servers ließ sich nicht lesen. BB neu laden") $"{name}, nicht lesbar"
+        }
+    ]

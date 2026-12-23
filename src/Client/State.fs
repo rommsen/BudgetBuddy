@@ -1096,7 +1096,7 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
                         ()
                         (fun result -> RulesMsg (Components.Rules.Types.CategoriesLoaded (generation, result)))
                         (fun ex ->
-                            RulesMsg (Components.Rules.Types.CategoriesLoaded (generation, Error (YnabError.NetworkError ex.Message))))
+                            RulesMsg (Components.Rules.Types.CategoriesLoaded (generation, Error (YnabError.NetworkError (Retry.failureText ex)))))
                 let categories =
                     match model.Rules.Categories with
                     | Success _ -> model.Rules.Categories
@@ -1166,7 +1166,7 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
                     ()
                     (fun result ->
                         LedgerMsg (Components.Ledger.Types.CategoriesLoaded (generation, result |> Result.mapError ynabErrorText)))
-                    (fun ex -> LedgerMsg (Components.Ledger.Types.CategoriesLoaded (generation, Error ex.Message)))
+                    (fun ex -> LedgerMsg (Components.Ledger.Types.CategoriesLoaded (generation, Error (Retry.failureText ex))))
             // Ein vorhandener Stand bleibt sichtbar, bis der neue da ist (ledger-kwwxz).
             let categories =
                 match model.Ledger.Categories with
@@ -1273,12 +1273,16 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
         // Ein gescheitertes Speichern der Pins steht am Ort, nie als Toast (budgeting-p3sk0): bei offenem Kategorie-Detail
         // in dessen Zeile, sonst auf der Übersicht (`Overview.Types.pinErrorShown`).
         match Components.Overview.State.pinSaveNotice overviewMsg model.Overview with
-        | Some text when model.CurrentPage = Budget && Components.Budget.State.sheetOpen model.Budget ->
+        | Some fault when model.CurrentPage = Budget && Components.Budget.State.sheetOpen model.Budget ->
+            let tone =
+                match fault with
+                | Components.Overview.Types.PinsRefused _ -> Components.Budget.Types.LineError
+                | Components.Overview.Types.PinsLost _ -> Components.Budget.Types.LineWarning
             { model with
                 Overview = { overview' with PinError = None }
                 Budget =
                     { model.Budget with
-                        SheetLine = Some { Tone = Components.Budget.Types.LineError; Text = text; Undo = None } } },
+                        SheetLine = Some { Tone = tone; Text = Components.Overview.Types.pinFaultText fault; Undo = None } } },
             Cmd.map OverviewMsg cmd
         | _ ->
             // Die Hinweise der Depots brauchen die Wertpapierkonten (ledger-t0na2). `LoadBankComparison` lädt die
@@ -1385,7 +1389,7 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
                     FactsheetsToday = today
                     FactsheetsVersion = version } },
         Cmd.OfAsync.either (fun () -> pending) () (fun result -> InspectorFactsheetsLoaded (version, result)) (fun ex ->
-            InspectorFactsheetsLoaded (version, Error ex.Message))
+            InspectorFactsheetsLoaded (version, Error (Retry.failureText ex)))
 
     | InspectorFactsheetsLoaded (version, _) when version <> model.Linking.FactsheetsVersion -> model, Cmd.none
     | InspectorFactsheetsLoaded (_, result) ->

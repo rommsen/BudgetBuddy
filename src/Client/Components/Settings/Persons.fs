@@ -278,7 +278,7 @@ let livePorts: PersonsPorts = {
 // zählen die Aufrufe direkt nach `update`. Die Live-Ports berühren `Client.Api` erst beim Start des Async.
 let private loadCmd (ports: PersonsPorts) (version: int) : Cmd<Msg> =
     let pending = ports.LoadRows ()
-    Cmd.OfAsync.either (fun () -> pending) () (fun result -> Loaded (version, result)) (fun ex -> Loaded (version, Error ex.Message))
+    Cmd.OfAsync.either (fun () -> pending) () (fun result -> Loaded (version, result)) (fun ex -> Loaded (version, Error (Client.Retry.failureText ex)))
 
 /// Neu lesen mit der nächsten Nummer. Ältere Antworten gelten danach nicht mehr.
 let private reload (ports: PersonsPorts) (model: Model) : Model * Cmd<Msg> =

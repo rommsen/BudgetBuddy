@@ -678,7 +678,7 @@ let ingLostAnswerTests =
             let ports = lostIngPorts calls
             let testing, cmd, _ = SettingsState.updateWith ports TestIngConnection (loadedWith ingView)
             let answer = firstDispatched cmd
-            Expect.equal answer (IngTestAnswerLost "Http error (0)") "eigene Nachricht, kein Fehler des Servers"
+            Expect.equal answer (IngTestAnswerLost "Die Antwort des Servers ließ sich nicht lesen. BB neu laden.") "eigene Nachricht, kein Fehler des Servers"
             Expect.equal calls.Reloads 0 "vor der Antwort kein Neulesen"
             let model, _, _ = SettingsState.updateWith ports answer testing
             Expect.equal model.Feedback (Some (IngTestBlock, SettingsNote.Uncertain ingTestAnswerLostText)) "gelb am Platz des Testergebnisses"
@@ -696,7 +696,7 @@ let ingLostAnswerTests =
             let editing = loadedWith ingView |> runAll [ StartEditing IngSection; UpdateIngUserIdInput "1234567890"; UpdateIngPinInput "geheim1" ]
             let saving, cmd, _ = SettingsState.updateWith ports SaveIngCredentials editing
             let answer = firstDispatched cmd
-            Expect.equal answer (IngCredentialsSaved ({ UserId = "1234567890"; Pin = "geheim1" }, Error (SaveFailure.AnswerMissing "Http error (0)"))) "verlorene Antwort"
+            Expect.equal answer (IngCredentialsSaved ({ UserId = "1234567890"; Pin = "geheim1" }, Error (SaveFailure.AnswerMissing "Die Antwort des Servers ließ sich nicht lesen. BB neu laden."))) "verlorene Antwort"
             let model, _, _ = SettingsState.updateWith ports answer saving
             Expect.equal model.Feedback (Some (FormField IngSection, SettingsNote.Uncertain saveAnswerMissingText)) "gelb am Formular"
             Expect.isEmpty model.IngFaults "kein roter Fehler"

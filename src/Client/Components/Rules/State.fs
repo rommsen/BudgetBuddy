@@ -285,16 +285,16 @@ let private loadCmd (ports: RulesPorts) (version: int) : Cmd<Msg> =
         ports.GetAll
         ()
         (fun rules -> RulesLoaded (version, Ok rules))
-        (fun ex -> RulesLoaded (version, Error ex.Message))
+        (fun ex -> RulesLoaded (version, Error (Retry.failureText ex)))
 
 let private reorderCmd (ports: RulesPorts) (ids: RuleId list) : Cmd<Msg> =
     Cmd.OfAsync.either
         ports.Reorder
         ids
         (fun result -> RulesReordered (result |> Result.mapError rulesErrorToString))
-        (fun ex -> RulesReordered (Error ex.Message))
+        (fun ex -> RulesReordered (Error (Retry.failureText ex)))
 
-let private unreachable (operation: string) (ex: exn) = RulesError.DatabaseError (operation, ex.Message)
+let private unreachable (operation: string) (ex: exn) = RulesError.DatabaseError (operation, Retry.failureText ex)
 
 /// So lange leuchtet eine Regel (`Feedback.flash`, Keyframes `feedbackFlash` in styles.css, 0,7 s). Ohne Bewegung
 /// steht der Ring so lange.

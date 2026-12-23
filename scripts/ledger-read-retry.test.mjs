@@ -119,6 +119,8 @@ test("[fable] Abgebrochene Verbindung (Status 0): ein Abbruch wird still wiederh
   try {
     await visibleText(page, ERROR_TITLE).waitFor();
     assert.equal(calls.entries, 3, "ein Versuch und zwei Wiederholungen");
+    // infrastructure-wk8wp: der Grund auf Deutsch statt „Http error (0) from server occured …“.
+    await page.getByText("Keine Verbindung zum Server", { exact: true }).filter({ visible: true }).first().waitFor();
 
     online = true;
     await page.getByRole("button", { name: "Erneut versuchen" }).filter({ visible: true }).first().click();

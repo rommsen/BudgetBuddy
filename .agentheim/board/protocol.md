@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 18:44 -- Task verified and completed: infrastructure-wk8wp - "Ohne Verbindung zeigt BB einen englischen Text von Fable.Remoting, bei Serverfehlern den rohen Text der Ausnahme"
+
+**Type:** Work / Task completion
+**Task:** infrastructure-wk8wp - "Ohne Verbindung zeigt BB einen englischen Text von Fable.Remoting, bei Serverfehlern den rohen Text der Ausnahme"
+**Summary:** Scheitert ein Aufruf, zeigt BB auf jeder Seite einen deutschen Grund statt des englischen Satzes von Fable.Remoting, bei Serverfehlern mit Kennung
+**Duration:** 85m
+**Verification:** PASS (iteration 2)
+**Files changed:** 69
+**Tests added:** 23
+**ADRs written:** none
+
+---
+
 ## 2026-12-23 18:43 -- Verification failed: infrastructure-wk8wp (iteration 1)
 
 **Type:** Work / Verification failure

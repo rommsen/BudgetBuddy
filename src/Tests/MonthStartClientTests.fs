@@ -340,12 +340,12 @@ let private updateTests =
             let _, cmd, _ = update HideMonthStart december
             Expect.equal (List.length cmd) 1 "ein Aufruf an den Server"
         }
-        test "Ausblenden nicht gespeichert: Warnung, die Leiste bleibt auf dieser Seite ausgeblendet" {
+        test "Ausblenden abgelehnt: rot, abgebrochen: gelb, die Leiste bleibt auf dieser Seite ausgeblendet" {
             let hidden = step HideMonthStart page
             let after, cmd, external = update (MonthStartHideAnswered (Error "Ausblenden nicht gespeichert.")) hidden
-            Expect.equal external (ShowToast ("Ausblenden nicht gespeichert.", ToastWarning)) "Warnung mit dem Satz des Servers, ohne Doppelung"
-            let _, _, offline = update (MonthStartHideAnswered (Error "Netzwerk nicht erreichbar")) hidden
-            Expect.equal offline (ShowToast ("Ausblenden nicht gespeichert: Netzwerk nicht erreichbar", ToastWarning)) "ein Netzfehler bekommt den Zusammenhang"
+            Expect.equal external (ShowToast ("Ausblenden nicht gespeichert.", ToastError)) "der Satz des Servers"
+            let _, _, offline = update (MonthStartHideLost "keine Verbindung zum Server") hidden
+            Expect.equal offline (ShowToast ("Ob das Ausblenden gespeichert ist, ist unklar: keine Verbindung zum Server.", ToastWarning)) "der Ausgang ist offen"
             Expect.isEmpty cmd "kein neuer Aufruf"
             Expect.isNone (monthStartBar after) "bleibt ausgeblendet"
             Expect.equal after.MonthStartHidden (Set.ofList [ current ]) "der November"

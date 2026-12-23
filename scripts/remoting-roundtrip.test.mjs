@@ -569,3 +569,48 @@ test("[fable] Ein frischer Server kennt Roman und Lena, ein Schreibbefehl gilt e
     await closeRouted(page, context);
   }
 });
+
+// infrastructure-wk8wp. Bug: Statt des Satzes mit Kennung aus dem Rumpf eines 500 stand „Internal server error (500) while
+// making request to …“ auf der Seite. Der Server scheitert hier echt (Tabelle weg), sein Fehlerhandler schreibt den Rumpf.
+// Die übrigen Fälle laufen einmal mit, weil der Client den Rumpf im Kompilat anders liest als unter .NET (`Retry.fs`).
+test("[fable] Scheitert ein Aufruf im Server, steht der deutsche Satz mit Kennung auf der Seite, nie der Text von Fable.Remoting", async () => {
+  const renameRules = (from, to) => {
+    const db = new DatabaseSync(path.join(dataDir, "budgetbuddy.db"));
+    try {
+      db.exec(`ALTER TABLE ${from} RENAME TO ${to}`);
+    } finally {
+      db.close();
+    }
+  };
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await rememberUser(context);
+  const page = await context.newPage();
+  page.setDefaultTimeout(15000);
+  const logged = [];
+  page.on("console", (m) => logged.push(m.text()));
+  let instead = null;
+  await page.route("**/api/**", async (route) => {
+    const url = new URL(route.request().url());
+    if (instead && url.pathname === "/api/RulesApi/getAllRules") return route.fulfill(instead);
+    const response = await route.fetch({ url: `http://127.0.0.1:${backendPort}${url.pathname}` });
+    await route.fulfill({ response });
+  });
+  const card = page.getByRole("alert").filter({ hasText: "Regeln konnten nicht geladen werden" }).filter({ visible: true }).first();
+  renameRules("rules", "rules_away");
+  try {
+    await page.goto(`http://127.0.0.1:${frontendPort}/#/ledger/rules`, { waitUntil: "load" });
+    await card.getByText(/^Interner Fehler im Server \(Kennung [0-9a-f]{8}\), Details stehen im Server-Log\.$/).waitFor();
+    assert.ok(logged.some((line) => /Internal server error \(500\)/.test(line)), "der rohe Text steht in der Konsole");
+
+    instead = { status: 502, contentType: "text/html", body: "<html>Bad Gateway</html>" };
+    await card.getByRole("button", { name: "Erneut versuchen" }).click();
+    await card.getByText("Der Server antwortet mit Fehler 502", { exact: true }).waitFor();
+
+    instead = { status: 200, contentType: "text/html", body: "<html>BB</html>" };
+    await card.getByRole("button", { name: "Erneut versuchen" }).click();
+    await card.getByText("Die Antwort des Servers ließ sich nicht lesen. BB neu laden.", { exact: true }).waitFor();
+  } finally {
+    renameRules("rules_away", "rules");
+    await closeRouted(page, context);
+  }
+});

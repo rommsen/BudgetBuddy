@@ -350,17 +350,20 @@ let private saveHints (props: TargetFormProps) : ReactElement list =
               prop.children [ ErrorDisplay.notice (targetNoticeText TargetChangedMeanwhileNotice) ]
           ]
       | Some (TargetRejectedNotice _)
+      | Some (TargetLostNotice _)
       | None -> () ]
 
-/// Platz 2 aus §7.13: die eine Zeile über dem Hauptknopf, rot eine Absage (budgeting-kyxjj).
+/// Platz 2 aus §7.13: die eine Zeile über dem Hauptknopf, rot eine Absage (budgeting-kyxjj), gelb ein Abbruch.
 let private saveLine (props: TargetFormProps) : ReactElement =
-    match formSaveLine props.SheetLine.IsSome props.Form.Notice with
-    | SheetLineAbove -> props.SheetLine |> Option.defaultValue Html.none
-    | RejectionAbove text ->
+    let line (tone: Feedback.Tone) (text: string) =
         Html.div [
             prop.custom ("data-testid", "target-error")
-            prop.children [ Feedback.sheetLine { Tone = Feedback.Tone.Error; Action = text; Detail = None; Act = None } ]
+            prop.children [ Feedback.sheetLine { Tone = tone; Action = text; Detail = None; Act = None } ]
         ]
+    match formSaveLine props.SheetLine.IsSome props.Form.Notice with
+    | SheetLineAbove -> props.SheetLine |> Option.defaultValue Html.none
+    | RejectionAbove text -> line Feedback.Tone.Error text
+    | LostCallAbove text -> line Feedback.Tone.Warning text
     | NothingAbove -> Html.none
 
 /// Die Zeile über dem Hauptknopf, dann „Target speichern“ oder „Target anlegen“ mit seinen Hinweisen. Am PC im Fluss

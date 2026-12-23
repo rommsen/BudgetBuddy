@@ -169,7 +169,7 @@ let private reload (ports: UsersPorts) (model: Model) : Model * Cmd<Msg> =
     // Ein Port wird schon beim Bauen des Cmd aufgerufen, das Async startet erst mit dem Cmd (wie `PersonsPorts`).
     let pending = ports.LoadUsers ()
     { model with ReadVersion = version },
-    Cmd.OfAsync.either (fun () -> pending) () (fun result -> Loaded (version, result)) (fun ex -> Loaded (version, Error ex.Message))
+    Cmd.OfAsync.either (fun () -> pending) () (fun result -> Loaded (version, result)) (fun ex -> Loaded (version, Error (Client.Retry.failureText ex)))
 
 let private writeCmd (pending: Async<'r>) (answered: 'r -> Msg) (kind: WriteKind) : Cmd<Msg> =
     Cmd.OfAsync.either (fun () -> pending) () answered (fun _ -> WriteAnswerLost kind)

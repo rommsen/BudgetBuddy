@@ -169,7 +169,7 @@ let private confirmTests =
         test "Der Transportfehler des Aufrufs kommt als fehlende Antwort an" {
             let call (_: string) (_: TargetPreview) : Async<Result<ApplyResult, string>> = async { return failwith "Netz weg" }
             let msg, _ = Tests.CmdTiming.firstDispatchedAfter 3000 (Components.Budget.State.applyCmdWith call preview)
-            Expect.equal msg (TargetsApplyLost "Netz weg") "fehlende Antwort, keine Ablehnung"
+            Expect.equal msg (TargetsApplyLost "Die Antwort des Servers ließ sich nicht lesen. BB neu laden.") "fehlende Antwort, keine Ablehnung"
         }
         // budgeting-kyxjj: „Zu verteilen danach“ war in der Vorschau immer neutral, im Tab Geld im Minus rot (§2).
         test "Zu verteilen danach ist nur im Minus rot" {

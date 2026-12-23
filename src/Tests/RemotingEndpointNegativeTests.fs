@@ -267,8 +267,6 @@ let private rows : Row list = [
     // ---------------- RulesApi ----------------
     { Endpoint = "RulesApi.getAllRules"; Case = "Leerzustand ohne Absturz"
       Run = fun () -> rulesApi.getAllRules () |> run |> ignore }
-    { Endpoint = "RulesApi.getRule"; Case = "unbekannte Id: RuleNotFound"
-      Run = fun () -> rulesApi.getRule (RuleId (Guid.NewGuid())) |> run |> expectError "Regel" }
     { Endpoint = "RulesApi.createRule"; Case = "leerer Name und leeres Muster werden abgelehnt"
       Run = fun () ->
         rulesApi.createRule

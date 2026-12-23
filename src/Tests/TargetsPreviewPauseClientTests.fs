@@ -181,7 +181,7 @@ let private flowTests =
         test "Bricht Pausieren ab, steht der Text aus pauseCallLostText an der Zeile und der Monat wird still neu gelesen" {
             let running = opened |> step (PausePreviewLine clothes)
             let m, cmd, external = update (PreviewPauseCallLost (1, current, clothes, PauseTarget, "Verbindung verloren.")) running
-            Expect.equal (previewRowState m (shownOf m) clothes) (RowFailed (pauseCallLostText true "Verbindung verloren.")) "Text an der Zeile"
+            Expect.equal (previewRowState m (shownOf m) clothes) (RowLost (pauseCallLostText true "Verbindung verloren.")) "gelber Text an der Zeile"
             Expect.isNonEmpty cmd "liest neu"
             Expect.equal m.Freshness MonthStale "still, die Liste bleibt"
             Expect.equal external NoOp "kein Toast"
@@ -207,7 +207,15 @@ let private flowTests =
         test "Bricht Rückgängig ab, bleibt die Zeile verborgen und der Grund sagt, dass es unklar ist" {
             let lost = clothesPaused |> run [ UndoPreviewPause; PreviewPauseCallLost (1, current, clothes, LiftPause, "weg") ]
             Expect.equal (visibleIds lost) [ food; trip ] "verborgen"
-            Expect.equal ((previewPauseLine lost (shownOf lost)) |> Option.bind (fun l -> l.Detail)) (Some "Ob die Pause aufgehoben ist, ist unklar: weg. Der Stand wird gleich neu gelesen.") "Grund"
+            match previewPauseLine lost (shownOf lost) with
+            | Some line ->
+                Expect.equal
+                    (line.Tone, line.Action, line.Detail, line.Act)
+                    (Feedback.Tone.Warning, "Unklar, ob die Pause bei Kleidung aufgehoben ist:", Some "weg. Der Stand wird gleich neu gelesen.", RetryLiftAct)
+                    "gelb mit Erneut"
+            | None -> failtest "Zeile erwartet"
+            let checkedAgain = lost |> step (ToggleTargetLine food)
+            Expect.equal (shownOf checkedAgain).PauseCall PreviewPauseIdle "die nächste Aktion beendet sie"
         }
 
         test "Wird der Dialog während einer Pause geschlossen, setzt die Antwort die Pause im Monat, eine Ablehnung geht in die Leiste" {
@@ -218,7 +226,7 @@ let private flowTests =
             let _, _, rejected = update (PreviewPauseAnswered (1, current, clothes, PauseTarget, Error "nein")) closed
             Expect.equal rejected (ShowToast (Tests.MoveMoneyClientTests.namedText "Kleidung" (pauseRejectedText "nein"), ToastError)) "Ablehnung in der Leiste"
             let _, _, lost = update (PreviewPauseCallLost (1, current, clothes, PauseTarget, "weg")) closed
-            Expect.equal lost (ShowToast (Tests.MoveMoneyClientTests.namedText "Kleidung" (pauseCallLostText true "weg"), ToastError)) "Abbruch in der Leiste"
+            Expect.equal lost (ShowToast (Tests.MoveMoneyClientTests.namedText "Kleidung" (pauseCallLostText true "weg"), ToastWarning)) "Abbruch in der Leiste"
         }
 
         test "Eine Antwort einer früheren Öffnung ändert den Dialog nicht, bis dahin bleiben Pausieren und Anwenden gesperrt" {
@@ -303,7 +311,7 @@ let private reviewTests =
             let _, _, rejected = update (PreviewPauseAnswered (1, current, clothes, LiftPause, Error "nein")) closed
             Expect.equal rejected (ShowToast ("Pause nicht aufgehoben · Kleidung: nein", ToastError)) "Ablehnung nennt das Aufheben"
             let _, _, lost = update (PreviewPauseCallLost (1, current, clothes, LiftPause, "weg")) closed
-            Expect.equal lost (ShowToast (Tests.MoveMoneyClientTests.namedText "Kleidung" (previewLiftLostText true "weg"), ToastError)) "Abbruch nennt das Aufheben"
+            Expect.equal lost (ShowToast (Tests.MoveMoneyClientTests.namedText "Kleidung" (previewLiftLostText true "weg"), ToastWarning)) "Abbruch nennt das Aufheben"
         }
 
         test "„Rückgängig“ ist gesperrt, solange eine andere Pause läuft, aus dem Dialog oder aus dem Inspektor" {
@@ -317,7 +325,7 @@ let private reviewTests =
             let running = opened |> step (PausePreviewLine clothes)
             let elsewhere = { running with ChosenMonth = Some "2026-12-01" }
             let m, cmd, _ = update (PreviewPauseCallLost (1, current, clothes, PauseTarget, "weg")) elsewhere
-            Expect.equal (previewRowState m (shownOf m) clothes) (RowFailed (pauseCallLostText false "weg")) "Text ohne Neu-Lesen"
+            Expect.equal (previewRowState m (shownOf m) clothes) (RowLost (pauseCallLostText false "weg")) "Text ohne Neu-Lesen"
             Expect.isEmpty cmd "kein Neu-Lesen"
             Expect.equal m.Freshness elsewhere.Freshness "Frische unverändert"
         }

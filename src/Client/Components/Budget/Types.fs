@@ -19,6 +19,8 @@ type PreviewPauseCall =
     /// Der Aufruf scheiterte. `message` ist der Text, wie er steht: beim Pausieren der ganze Satz unter der Zeile,
     /// beim Aufheben der Grund in der Zeile über den Knöpfen.
     | PreviewPauseFailed of categoryId: System.Guid * intent: PauseIntent * message: string
+    /// Der Aufruf brach ab, der Ausgang ist offen (gelb). `message` wie bei `PreviewPauseFailed`.
+    | PreviewPauseLost of categoryId: System.Guid * intent: PauseIntent * message: string
 
 /// Die Vorschau im Dialog "Targets anwenden" mit der Auswahl (budgeting-m3x7f).
 type PreviewShown = {
@@ -42,8 +44,7 @@ type PreviewShown = {
 type ApplyFailure =
     /// Der Server lehnte ab, mit Grund. Er prüft vor dem Schreiben (`applyTargetsWith`).
     | ApplyRefused of message: string
-    /// Die Antwort fehlt (Transportfehler): ob etwas geschrieben wurde, ist unbekannt. Der Text der Ausnahme
-    /// (etwa „Http error (0) from server …“) steht nicht im Dialog, die Zeile nennt einen festen Grund (`ApplyLostText`).
+    /// Die Antwort fehlt: ob etwas geschrieben wurde, ist unbekannt. Die Zeile nennt einen festen Grund (`ApplyLostText`).
     | ApplyLost
 
 /// Ausgang einer Anwendung im Dialog (budgeting-m3x7f, vorher ein Tupel).
@@ -533,6 +534,8 @@ type Msg =
     | HideMonthStart
     /// Antwort auf das Speichern von "Ausblenden".
     | MonthStartHideAnswered of Result<unit, string>
+    /// Der Aufruf brach ab: ob das Ausblenden gespeichert ist, ist unbekannt.
+    | MonthStartHideLost of message: string
     /// Feld Überzogene decken: Filter Überzogen, am PC (`panel`) die erste überzogene Zeile mit Tab Geld.
     | CoverOverdrawn of panel: bool
     /// Antwort auf das Laden der Rohdaten für das Feld Targets prüfen, mit der Generation beim Start.

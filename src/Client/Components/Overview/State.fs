@@ -29,12 +29,12 @@ let private loadAccountsCmd (answers: AccountsAnswers) : Cmd<Msg> =
             (fun () -> async { return! Retry.reading Api.ledger.getLedgerAccounts () })
             ()
             (Ok >> answers.Accounts)
-            (fun ex -> answers.Accounts (Error ex.Message))
+            (fun ex -> answers.Accounts (Error (Retry.failureText ex)))
         Cmd.OfAsync.either
             (fun () -> async { return! Retry.reading Api.ledger.getLedgerAccountBalances () })
             ()
             (Ok >> answers.Balances)
-            (fun ex -> answers.Balances (Error ex.Message))
+            (fun ex -> answers.Balances (Error (Retry.failureText ex)))
     ]
 
 /// Die Buchungen mit offener Frage (ledger-g6jy5), als Anfrage `request`.
@@ -43,7 +43,7 @@ let private questionsCmd (request: int) : Cmd<Msg> =
         (fun () -> async { return! Retry.reading Api.ledger.getOpenQuestionEntries () })
         ()
         (fun entries -> QuestionsLoaded (request, Ok entries))
-        (fun ex -> QuestionsLoaded (request, Error ex.Message))
+        (fun ex -> QuestionsLoaded (request, Error (Retry.failureText ex)))
 
 /// Die neuesten Buchungen samt dem Zähler „zu prüfen“ über alle Konten, als Anfrage `request`.
 let private recentCmd (request: int) : Cmd<Msg> =
@@ -51,7 +51,7 @@ let private recentCmd (request: int) : Cmd<Msg> =
         (fun query -> async { return! Retry.reading Api.ledger.getLedgerEntriesPage query })
         recentQuery
         (fun page -> RecentLoaded (request, Ok page))
-        (fun ex -> RecentLoaded (request, Error ex.Message))
+        (fun ex -> RecentLoaded (request, Error (Retry.failureText ex)))
 
 /// Was „Zu tun“ außer Monat und Zählern braucht: den Stand des Imports und die Sperre der ING aus den
 /// Einstellungen. Die Sync-Historie bringt höchstens zehn Sitzungen. Beide tragen die Nummer der
@@ -62,13 +62,13 @@ let private todoSourcesCmd (todoSourcesRequest: int) : Cmd<Msg> =
             (fun count -> async { return! Retry.reading Api.sync.getSyncHistory count })
             10
             (fun sessions -> SyncHistoryLoaded (todoSourcesRequest, System.DateTime.UtcNow, Ok sessions))
-            (fun ex -> SyncHistoryLoaded (todoSourcesRequest, System.DateTime.UtcNow, Error ex.Message))
+            (fun ex -> SyncHistoryLoaded (todoSourcesRequest, System.DateTime.UtcNow, Error (Retry.failureText ex)))
         // Die Sperre der ING (banking-import-kxjj1): nach jedem Abruf neu, weil eine Ablehnung sie dort setzt.
         Cmd.OfAsync.either
             (fun () -> async { return! Retry.reading Api.settings.getSettings () })
             ()
             (fun settings -> IngSettingsLoaded (todoSourcesRequest, Ok settings))
-            (fun ex -> IngSettingsLoaded (todoSourcesRequest, Error ex.Message))
+            (fun ex -> IngSettingsLoaded (todoSourcesRequest, Error (Retry.failureText ex)))
     ]
 
 /// Die angepinnten Kategorien (budgeting-w9yt4), nur BBs Datenbank, als Lesen Nummer `read`.
@@ -77,7 +77,7 @@ let private pinsCmd (read: int) : Cmd<Msg> =
         (fun () -> async { return! Retry.reading Api.budget.getPinnedCategories () })
         ()
         (fun result -> PinsLoaded (read, result))
-        (fun ex -> PinsLoaded (read, Error ex.Message))
+        (fun ex -> PinsLoaded (read, Error (Retry.failureText ex)))
 
 /// Geladene Werte bleiben stehen, bis neue da sind: sonst flackern Seitenleiste und Monat beim Betreten.
 let private reloading (rd: RemoteData<'a>) : RemoteData<'a> =
@@ -233,7 +233,7 @@ let notePinsShown (model: Model) : Model =
                 else { Ids = ids; Count = model.PinFlash.Count + 1 } }
     | _ -> model
 
-/// Beendet die Nachricht den Satz „Nicht gespeichert: …“? Jede Aktion an den Pins: umschalten, ordnen, das Sheet öffnen
+/// Beendet die Nachricht den Satz zum gescheiterten Speichern? Jede Aktion an den Pins: umschalten, ordnen, das Sheet öffnen
 /// oder schließen, suchen. Die Pfeile der Markierung zeigen nur.
 let private endsPinError (msg: Msg) : bool =
     match msg with
@@ -264,11 +264,11 @@ let pinStep (msg: Msg) (model: Model) : Model * PinEffect =
         | Some sent ->
             match result with
             | Ok () -> saveShown { model with PinsConfirmed = sent; PinsSaving = None }
-            | Error reason when model.Pins = Success sent ->
+            | Error fault when model.Pins = Success sent ->
                 { model with
                     Pins = Success model.PinsConfirmed
                     PinsSaving = None
-                    PinError = Some (pinsNotSavedText reason) },
+                    PinError = Some fault },
                 NoPinEffect
             | Error _ -> saveShown { model with PinsSaving = None }
     // Jedes Öffnen liest BBs Reihenfolge neu (budgeting-rfa0h): eine unter „Kategorien verwalten“ geänderte Folge galt
@@ -300,29 +300,32 @@ let pinStep (msg: Msg) (model: Model) : Model * PinEffect =
     | PinFlashEnded _ -> model, NoPinEffect
     | _ -> applyAnswer msg model, NoPinEffect
 
-/// Der Satz zu einer Antwort auf das Speichern der Pins, gemessen am Modell vor der Antwort: ein Scheitern meldet sich,
+/// Das gescheiterte Speichern zu einer Antwort, gemessen am Modell vor der Antwort: ein Scheitern meldet sich,
 /// wenn die Anzeige zurückspringt. Wartet eine neuere Änderung, geht sie hinterher und meldet sich selbst. `pinStep`
-/// setzt ihn in `PinError`; die Wurzel liest ihn hier, um ihn bei offenem Kategorie-Detail dorthin zu setzen.
-let pinSaveNotice (msg: Msg) (model: Model) : string option =
+/// setzt es in `PinError`; die Wurzel liest es hier, um den Satz bei offenem Kategorie-Detail dorthin zu setzen.
+let pinSaveNotice (msg: Msg) (model: Model) : PinFault option =
     match msg, model.PinsSaving with
-    | PinsSaved (Error reason), Some sent when model.Pins = Success sent -> Some (pinsNotSavedText reason)
+    | PinsSaved (Error fault), Some sent when model.Pins = Success sent -> Some fault
     | _ -> None
+
+/// Speichert die ganze Liste. Ohne Wiederholung nach einem Abbruch, der Aufruf trägt keine Befehls-Id.
+let savePinsCmdWith (call: Guid list -> Async<Result<unit, string>>) (pins: Guid list) : Cmd<Msg> =
+    Cmd.OfAsync.either
+        call
+        pins
+        (Result.mapError PinsRefused >> PinsSaved)
+        (fun ex -> PinsSaved (Error (PinsLost (Retry.failureText ex))))
 
 let private pinEffectCmd (effect: PinEffect) : Cmd<Msg> =
     match effect with
     | NoPinEffect -> Cmd.none
-    | SavePins pins ->
-        Cmd.OfAsync.either
-            (fun ids -> Api.budget.setPinnedCategories ids)
-            pins
-            PinsSaved
-            (fun ex -> PinsSaved (Error ex.Message))
+    | SavePins pins -> savePinsCmdWith (fun ids -> Api.budget.setPinnedCategories ids) pins
     | LoadCategoryOrder read ->
         Cmd.OfAsync.either
             (Retry.reading Api.budget.getBudgetFrame)
             ()
             (fun result -> CategoryOrderLoaded (read, result))
-            (fun ex -> CategoryOrderLoaded (read, Error ex.Message))
+            (fun ex -> CategoryOrderLoaded (read, Error (Retry.failureText ex)))
 
 /// Wie lange neu angepinnte Zeilen leuchten: 0,7 s Animation (`.feedback-flash`), danach nimmt die App die Klasse ab.
 /// Mit `prefers-reduced-motion` steht der Ring so lange ohne Bewegung.
@@ -341,7 +344,7 @@ let private enterCmd (entered: Model) : Cmd<Msg> =
             (fun key -> async { return! Retry.reading Api.budget.getBudgetMonth key })
             (monthKey entered.Today)
             (fun result -> MonthLoaded (entered.MonthRequest, result))
-            (fun ex -> MonthLoaded (entered.MonthRequest, Error ex.Message))
+            (fun ex -> MonthLoaded (entered.MonthRequest, Error (Retry.failureText ex)))
         recentCmd entered.RecentRequest
         questionsCmd entered.QuestionsRequest
         todoSourcesCmd entered.TodoSourcesRequest

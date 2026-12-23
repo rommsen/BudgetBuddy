@@ -564,10 +564,10 @@ let applyAssignAnswered (result: Result<ApplyReport, string>) (model: Model) : M
     if List.isEmpty noted.AssignQueue then awaitFreshMonth noted, external, true
     else noted, external, false
 
-/// Der Aufruf brach ab. Der Wert lässt sich neu tippen, weil Zuweisen absolut ist.
+/// Der Aufruf brach ab, der Ausgang ist offen: gelb. Der Wert lässt sich neu tippen, weil Zuweisen absolut ist.
 let applyAssignCallLost (message: string) (model: Model) : Model * ExternalMsg * bool =
     let rest = dropRunning model
-    let external = lineOf LineError $"Ob zugewiesen wurde, ist unklar: {message}. Der Stand wird gleich neu gelesen."
+    let external = lineOf LineWarning $"Ob zugewiesen wurde, ist unklar: {message.TrimEnd '.'}. Der Stand wird gleich neu gelesen."
     if List.isEmpty rest.AssignQueue then awaitFreshMonth rest, external, true
     else rest, external, false
 
@@ -830,8 +830,8 @@ let applyMoveAnswered (result: Result<ApplyReport, string>) (model: Model) : Mod
         true
     | Error message -> finished, lineOf LineError (rejectedMoveText model.TabSend message), false
 
-/// Der Aufruf brach ab. Weil der Server relativ rechnet, wäre ein zweiter Versuch im Formular
+/// Der Aufruf brach ab, der Ausgang ist offen: gelb. Weil der Server relativ rechnet, wäre ein zweiter Versuch im Formular
 /// gefährlich: es wird zurückgesetzt, und der Monat wird neu gelesen.
 let applyMoveCallLost (message: string) (model: Model) : Model * ExternalMsg =
     awaitMonth (resetTransfer { model with TabSend = None }),
-    lineOf LineError $"Ob verschoben wurde, ist unklar: {message}. Der Stand wird gleich neu gelesen."
+    lineOf LineWarning $"Ob verschoben wurde, ist unklar: {message.TrimEnd '.'}. Der Stand wird gleich neu gelesen."

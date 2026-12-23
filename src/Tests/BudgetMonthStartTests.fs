@@ -112,6 +112,19 @@ let tests =
             Expect.isEmpty frame.MonthStartHidden "die Leiste steht dann einmal zu viel"
             Expect.equal frame.Months [ november; december ] "der Rahmen selbst kommt"
 
+        // infrastructure-wk8wp. Bug: Der Text der Ausnahme hing am Satz.
+        testCase "Lässt sich das Ausblenden nicht lesen, kommt ein fester Satz, die Ursache steht im Server-Log" <| fun () ->
+            Budgeting.Persistence.initializeBudgetingSchema ()
+            let rename (from: string) (target: string) =
+                use conn = global.Persistence.getConnection ()
+                Dapper.SqlMapper.Execute(conn, $"ALTER TABLE {from} RENAME TO {target}") |> ignore
+            rename "budget_month_start_hidden" "budget_month_start_hidden_away"
+            let answer, log =
+                try Tests.ServerLog.capture (fun () -> QueryHandlers.loadMonthStartHidden november |> run)
+                finally rename "budget_month_start_hidden_away" "budget_month_start_hidden"
+            Expect.equal answer (Error "Ausblenden der Leiste nicht lesbar") "ohne Text der Ausnahme"
+            Expect.stringContains log "no such table" "Ursache im Log"
+
         testCase "Das Schema entsteht beim Start und lässt sich wiederholen" <| fun () ->
             Budgeting.Persistence.initializeBudgetingSchema ()
             Budgeting.Persistence.initializeBudgetingSchema ()

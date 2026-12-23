@@ -15,7 +15,7 @@ let load (toMsg: Result<BankConnectionStatus, string> -> 'msg) : Cmd<'msg> =
         (Retry.reading Api.sync.getBankConnectionStatus)
         ()
         (Ok >> toMsg)
-        (fun ex -> Error ex.Message |> toMsg)
+        (fun ex -> Error (Retry.failureText ex) |> toMsg)
 
 let label (status: BankConnectionStatus) : string =
     match status with

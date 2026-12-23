@@ -1,6 +1,10 @@
 namespace Client
 
 open Fable.Remoting.Client
+#if FABLE_COMPILER
+open Fable.Core
+open Fable.Core.JsInterop
+#endif
 
 /// Wiederholt lesende Abfragen und Befehle mit Befehls-Id, wenn der Browser die Verbindung abbricht.
 /// Befund 2026-10-24 (Firefox, nach einem Deploy): "Http error (0)", obwohl der Server
@@ -19,6 +23,44 @@ module Retry =
         match ex with
         | :? ProxyRequestException as pre -> pre.StatusCode = 0
         | _ -> false
+
+    let private readError (body: string) : string option =
+#if FABLE_COMPILER
+        try
+            let error: obj = (JS.JSON.parse body)?error
+            if jsTypeof error = "string" then Some (unbox<string> error) else None
+        with _ ->
+            None
+#else
+        try
+            use json = System.Text.Json.JsonDocument.Parse body
+            match json.RootElement.TryGetProperty "error" with
+            | true, error when error.ValueKind = System.Text.Json.JsonValueKind.String -> Some (error.GetString ())
+            | _ -> None
+        with _ ->
+            None
+#endif
+
+    let private logRaw (ex: exn) : unit =
+#if FABLE_COMPILER
+        Browser.Dom.console.warn ("Aufruf des Servers gescheitert:", ex.Message, ex)
+#else
+        ignore ex
+#endif
+
+    /// Der Grund für Roman zu einem gescheiterten Aufruf (infrastructure-wk8wp). Der rohe Text der Ausnahme ist englisch
+    /// („Http error (0) from server occured …“) und geht nur in die Browser-Konsole. Ein Rumpf mit `error` ist der Satz
+    /// aus `Api.remotingErrorResult` samt Kennung. Hängt der Aufrufer selbst einen Punkt an, nimmt er den des Grunds
+    /// weg (`TrimEnd '.'`). Allein stehend beginnt der Grund groß (`ErrorDisplay.sentenceStart`).
+    let failureText (ex: exn) : string =
+        logRaw ex
+        match ex with
+        | :? ProxyRequestException as lost when lost.StatusCode = 0 -> "keine Verbindung zum Server"
+        | :? ProxyRequestException as answered ->
+            readError answered.ResponseText
+            |> Option.filter (fun sentence -> sentence.Trim() <> "")
+            |> Option.defaultValue $"Der Server antwortet mit Fehler {answered.StatusCode}"
+        | _ -> "Die Antwort des Servers ließ sich nicht lesen. BB neu laden."
 
     /// Führt `run` aus und wiederholt es nach jeder Pause aus `delaysMs`, solange der
     /// Fehler als Netzwerkfehler gilt. Ergebnisse (auch fachliche Error-Werte) kommen

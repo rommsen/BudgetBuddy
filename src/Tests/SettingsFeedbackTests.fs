@@ -99,7 +99,7 @@ let settingsFeedbackTests =
                 Expect.equal external NoOp "kein Toast"
                 Expect.equal saved.Settings (Success stored) "der neue Wert gilt, die übrigen bleiben"
                 let failed, _, external = run rejected (loaded ())
-                expectFeedback failed (Field field) (SettingsNote.Failed "Nicht gespeichert: Netzwerkfehler: weg")
+                expectFeedback failed (Field field) (SettingsNote.Failed "Nicht gespeichert: weg")
                 Expect.equal failed.Settings (loaded ()).Settings "das Feld zeigt wieder den gespeicherten Wert"
                 Expect.equal external NoOp "kein Toast"
             }

@@ -201,7 +201,7 @@ let accountsFailedText = "Übertrag-Ziele konnten nicht geladen werden"
 /// Welcher Hinweis die Liste ersetzt. Beim Nachladen mit vorhandener Liste keiner.
 let noticeFor (loadState: PickerLoadState) (categories: YnabCategory list) : PickerNotice option =
     match loadState with
-    | PickerFailed reason -> Some (FailedNotice (reason |> Option.defaultValue failedText))
+    | PickerFailed reason -> Some (FailedNotice (reason |> Option.defaultValue failedText |> ErrorDisplay.sentenceStart))
     | PickerLoading when List.isEmpty categories -> Some LoadingNotice
     | _ -> None
 
@@ -209,7 +209,7 @@ let noticeFor (loadState: PickerLoadState) (categories: YnabCategory list) : Pic
 /// `noticeFor`: Fehler immer, Laden nur ohne vorhandene Konten.
 let accountsNoticeFor (loadState: PickerLoadState) (accounts: PickerAccount list) : PickerNotice option =
     match loadState with
-    | PickerFailed reason -> Some (FailedNotice (reason |> Option.defaultValue accountsFailedText))
+    | PickerFailed reason -> Some (FailedNotice (reason |> Option.defaultValue accountsFailedText |> ErrorDisplay.sentenceStart))
     | PickerLoading when List.isEmpty accounts -> Some LoadingNotice
     | _ -> None
 

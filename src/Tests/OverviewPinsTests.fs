@@ -227,7 +227,7 @@ let saveOrderTests =
                     | NoPinEffect -> ()
                     | other -> failtestf "unerwartet: %A" other
                 let run msg =
-                    pinSaveNotice msg model |> Option.iter notices.Add
+                    pinSaveNotice msg model |> Option.iter (pinFaultText >> notices.Add)
                     let next, effect = step msg model
                     model <- next
                     send effect
@@ -245,7 +245,7 @@ let saveOrderTests =
                             inFlight <- None
                             if ok then server <- pins
                             elif not toggledSince then expectedNotices.Add "Nicht gespeichert: Platte voll"
-                            run (PinsSaved (if ok then Ok () else Error "Platte voll"))
+                            run (PinsSaved (if ok then Ok () else Error (PinsRefused "Platte voll")))
                             drain rest
                 drain script
                 // Was nach dem Ablauf noch gesendet wurde, beantwortet der Server mit Erfolg.
@@ -280,7 +280,7 @@ let lateReadTests =
             let fresh, _ = step (PinsLoaded (second.PinsRead, Ok [ kids ])) stale
             Expect.equal fresh.Pins (Success [ kids ]) "jüngstes Lesen"
             let saving, _ = step (PinToggled kids) fresh
-            let failed, _ = step (PinsSaved (Error "Platte voll")) saving
+            let failed, _ = step (PinsSaved (Error (PinsRefused "Platte voll"))) saving
             Expect.equal failed.Pins (Success [ kids ]) "der gelesene Stand ist der bestätigte"
     ]
 
@@ -550,18 +550,18 @@ let private savingKids (model: Model) : Model =
 let pinErrorTests =
     testList "Angepinnt: Speicherfehler am Ort" [
         testCase "Auf der Übersicht steht der Satz im Block „Angepinnt“, die Anzeige springt zurück" <| fun () ->
-            let model, _ = step (PinsSaved (Error "Platte voll")) (savingKids (loaded [ food ]))
+            let model, _ = step (PinsSaved (Error (PinsRefused "Platte voll"))) (savingKids (loaded [ food ]))
             Expect.equal model.Pins (Success [ food ]) "zurück"
-            Expect.equal (pinErrorShown model) (Some (PinErrorInBlock, "Nicht gespeichert: Platte voll")) "im Block"
+            Expect.equal (pinErrorShown model) (Some (PinErrorInBlock, PinsRefused "Platte voll")) "im Block"
 
         testCase "Bei offenem Sheet steht er im Sheet unter „Angepinnt (n)“" <| fun () ->
             let opened = { savingKids (loaded [ food ]) with PinSheet = Some { Query = ""; Marked = 0 } }
-            let model, _ = step (PinsSaved (Error "Platte voll")) opened
-            Expect.equal (pinErrorShown model) (Some (PinErrorInSheet, "Nicht gespeichert: Platte voll")) "im Sheet"
+            let model, _ = step (PinsSaved (Error (PinsRefused "Platte voll"))) opened
+            Expect.equal (pinErrorShown model) (Some (PinErrorInSheet, PinsRefused "Platte voll")) "im Sheet"
 
         testCase "Er bleibt bis zur nächsten Aktion an den Pins, die Pfeile der Markierung zählen nicht" <| fun () ->
             let opened = { savingKids (loaded [ food ]) with PinSheet = Some { Query = ""; Marked = 0 } }
-            let failed, _ = step (PinsSaved (Error "Platte voll")) opened
+            let failed, _ = step (PinsSaved (Error (PinsRefused "Platte voll"))) opened
             let marked, _ = step (PinMarkMoved 1) failed
             Expect.isSome (pinErrorShown marked) "Pfeil zeigt nur"
             for action in [ PinToggled kids; PinMovedUp food; PinMarkedToggled; PinSheetClosed; PinSheetOpened; PinSearchChanged "Ess" ] do
@@ -570,7 +570,7 @@ let pinErrorTests =
 
         testCase "Wartet eine neuere Änderung, steht kein Satz" <| fun () ->
             let pending = { savingKids (loaded [ food ]) with Pins = Success [ food; kids; restaurant ] }
-            let model, _ = step (PinsSaved (Error "Platte voll")) pending
+            let model, _ = step (PinsSaved (Error (PinsRefused "Platte voll"))) pending
             Expect.isNone model.PinError "die neuere Liste geht hinterher"
     ]
 
@@ -586,7 +586,7 @@ let pinErrorRootTests =
         testCase "Im offenen Kategorie-Detail steht der Satz rot in der Zeile, kein Toast" <| fun () ->
             let start = rootModel Budget
             let saving = { start with Overview = savingKids start.Overview; Budget = inspectorOpen start.Budget }
-            let model, cmd = State.update (State.OverviewMsg (PinsSaved (Error "Datenbank gesperrt"))) saving
+            let model, cmd = State.update (State.OverviewMsg (PinsSaved (Error (PinsRefused "Datenbank gesperrt")))) saving
             Expect.equal model.Overview.Pins (Success [ food ]) "zurück auf den vorigen Stand"
             Expect.equal
                 model.Budget.SheetLine
@@ -594,6 +594,25 @@ let pinErrorRootTests =
                 "in der Zeile"
             Expect.isNone model.Overview.PinError "nicht zusätzlich auf der Übersicht"
             Expect.isEmpty (toastsOf cmd) "kein Toast"
+
+        // infrastructure-wk8wp. Bug: Ein Abbruch stand rot als „Nicht gespeichert: …“, obwohl der Ausgang offen ist.
+        testCase "Bricht der Aufruf ab, steht der unklare Ausgang gelb in der Zeile" <| fun () ->
+            let start = rootModel Budget
+            let saving = { start with Overview = savingKids start.Overview; Budget = inspectorOpen start.Budget }
+            let model, _ = State.update (State.OverviewMsg (PinsSaved (Error (PinsLost "keine Verbindung zum Server")))) saving
+            Expect.equal
+                model.Budget.SheetLine
+                (Some
+                    { Tone = Components.Budget.Types.LineWarning
+                      Text = "Ob gespeichert wurde, ist unklar: keine Verbindung zum Server."
+                      Undo = None })
+                "in der Zeile"
+
+        testCase "Der Aufruf unterscheidet Ablehnung und Abbruch" <| fun () ->
+            let expectAnswer call expected = Tests.CmdTiming.expectAfter 0 expected (savePinsCmdWith call [ food ])
+            expectAnswer (fun _ -> async { return Error "Platte voll" }) (PinsSaved (Error (PinsRefused "Platte voll")))
+            let lost : exn = Fable.Remoting.Client.ProxyRequestException({ StatusCode = 0; ResponseBody = "" }, "Http error (0)", "")
+            expectAnswer (fun _ -> async { return raise lost }) (PinsSaved (Error (PinsLost "keine Verbindung zum Server")))
 
         testCase "Der nächste Tipp auf den Pin-Knopf beendet die Zeile" <| fun () ->
             let start = rootModel Budget
@@ -609,16 +628,16 @@ let pinErrorRootTests =
         testCase "Auf der Übersicht steht er im Bereich „Angepinnt“, kein Toast, auch am PC nicht" <| fun () ->
             let start = rootModel Overview
             let saving = { start with Overview = savingKids start.Overview }
-            let model, cmd = State.update (State.OverviewMsg (PinsSaved (Error "Datenbank gesperrt"))) saving
-            Expect.equal (pinErrorShown model.Overview) (Some (PinErrorInBlock, "Nicht gespeichert: Datenbank gesperrt")) "im Block"
+            let model, cmd = State.update (State.OverviewMsg (PinsSaved (Error (PinsRefused "Datenbank gesperrt")))) saving
+            Expect.equal (pinErrorShown model.Overview) (Some (PinErrorInBlock, PinsRefused "Datenbank gesperrt")) "im Block"
             Expect.isEmpty (toastsOf cmd) "kein Toast"
             Expect.isNone model.Feedback "der Meldungsplatz bleibt leer"
 
         testCase "Ist das Kategorie-Detail inzwischen zu, wartet er im Bereich „Angepinnt“ der Übersicht" <| fun () ->
             let start = rootModel Budget
             let saving = { start with Overview = savingKids start.Overview }
-            let model, cmd = State.update (State.OverviewMsg (PinsSaved (Error "Datenbank gesperrt"))) saving
+            let model, cmd = State.update (State.OverviewMsg (PinsSaved (Error (PinsRefused "Datenbank gesperrt")))) saving
             Expect.isNone model.Budget.SheetLine "keine Zeile ohne Sheet"
-            Expect.equal model.Overview.PinError (Some "Nicht gespeichert: Datenbank gesperrt") "auf der Übersicht"
+            Expect.equal model.Overview.PinError (Some (PinsRefused "Datenbank gesperrt")) "auf der Übersicht"
             Expect.isEmpty (toastsOf cmd) "kein Toast"
     ]

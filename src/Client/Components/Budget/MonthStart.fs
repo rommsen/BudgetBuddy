@@ -120,10 +120,10 @@ let monthStartFields (kind: MonthKind) (figures: MonthStartFigures) (active: Set
                 | HintsUnreadable _ -> "Targets prüfen, Zahl nicht bekannt"
             let title =
                 match hints with
-                | HintsUnreadable message -> $"{CurrentMonthHint}. {message}"
+                | HintsUnreadable message -> $"{CurrentMonthHint}. {Client.DesignSystem.ErrorDisplay.sentenceStart message}"
                 | _ -> CurrentMonthHint
             Some title, Some $"{spoken}, {CurrentMonthHint}"
-        | _, HintsUnreadable message -> Some message, None
+        | _, HintsUnreadable message -> Some (Client.DesignSystem.ErrorDisplay.sentenceStart message), None
         | _ -> None, None
     let amount = fieldAmountText figures.ApplyTotal
     [ { field CheckField $"{checkCount}Targets prüfen" $"{checkCount}Targets prüfen" "Targets geprüft" "geprüft" checkDone with

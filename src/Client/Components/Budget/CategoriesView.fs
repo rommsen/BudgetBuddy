@@ -46,6 +46,12 @@ let private markedRow (key: string) (lit: bool) (row: ReactElement) (below: Reac
         prop.children [ row; below ]
     ]
 
+/// Ein gescheitertes Speichern an seinem Ort: rot die Ablehnung, gelb der unklare Ausgang nach einem Abbruch.
+let private failureNote (text: SaveFailure -> string) (failure: SaveFailure) : ReactElement =
+    match failure with
+    | SaveRefused _ -> ErrorDisplay.inline' (text failure)
+    | SaveLost _ -> ErrorDisplay.inlineAttention (text failure)
+
 let private header (dispatch: Msg -> unit) =
     Html.div [
         prop.custom ("data-testid", "categories-head")
@@ -86,10 +92,10 @@ let private groupSection (model: Model) (group: ManagedCategoryGroup) (dispatch:
             match model.Mark with
             | Some (GroupLit id) when id = group.Id -> Revealed $"{group.Id}-{model.MarkCount}" head
             | _ -> head
-            // Scheiterte die Reihenfolge, steht der Grund rot unter dem Kopf, bis zur nächsten Aktion.
+            // Scheiterte die Reihenfolge, steht der Grund unter dem Kopf, bis zur nächsten Aktion.
             match model.Mark with
-            | Some (OrderFailed (groupId, message)) when groupId = group.Id ->
-                Html.div [ prop.custom ("data-testid", "categories-order-error"); prop.children [ ErrorDisplay.inline' message ] ]
+            | Some (OrderFailed (groupId, failure)) when groupId = group.Id ->
+                Html.div [ prop.custom ("data-testid", "categories-order-error"); prop.children [ failureNote orderFailureText failure ] ]
             | _ -> ()
             let active = activeCategories group
             if not active.IsEmpty then
@@ -206,12 +212,12 @@ let private inactiveSection (model: Model) (groups: ManagedCategoryGroup list) (
                                   model.MarkLit
                                   (Revealed $"{id}-{model.MarkCount}" row)
                                   Html.none
-                          | Some (ReactivateFailed (failed, message)) when failed = id ->
+                          | Some (ReactivateFailed (failed, failure)) when failed = id ->
                               markedRow
                                   (string id)
                                   false
                                   (Html.div [ prop.children [ row ] ])
-                                  (below (Html.div [ prop.custom ("data-testid", "categories-reactivate-error"); prop.children [ ErrorDisplay.inline' message ] ]))
+                                  (below (Html.div [ prop.custom ("data-testid", "categories-reactivate-error"); prop.children [ failureNote reactivateFailureText failure ] ]))
                           | _ -> row
                     ]
                 ]
@@ -289,11 +295,16 @@ let private formBody (model: Model) (groups: ManagedCategoryGroup list) (form: F
         prop.children [
             // Ein Fehler des Servers steht am Feld (Regel R3, `.claude/rules/task-ui-vorgaben.md`): Name und Gruppe am
             // Feld Name, das Deaktivieren am Schalter Aktiv.
-            let nameError =
+            let nameFailure =
                 match form.FailedCall with
                 | Some SavingActive
                 | Some SavingGroupActive -> None
                 | _ -> form.Error
+            let nameError =
+                match nameFailure with
+                | Some (SaveRefused message) -> Some message
+                | Some (SaveLost _)
+                | None -> None
             Input.groupWithError
                 "Name"
                 nameError
@@ -308,6 +319,10 @@ let private formBody (model: Model) (groups: ManagedCategoryGroup list) (form: F
                         // (`canSave`).
                         ReadOnly = form.IsSaving
                         OnKeyDown = Some (fun e -> if e.key = "Enter" then dispatch Save) })
+            match nameFailure with
+            | Some (SaveLost _ as failure) ->
+                Html.div [ prop.custom ("data-testid", "categories-form-error"); prop.children [ failureNote formFailureText failure ] ]
+            | _ -> ()
             match form.Editor with
             | EditingCategory editor ->
                 // Feld mit Pfeil wie im Prototyp (`ceGroupPick`), kein natives Select (G13).
@@ -339,8 +354,8 @@ let private formBody (model: Model) (groups: ManagedCategoryGroup list) (form: F
                         form.IsSaving
                         (fun active -> dispatch (ActiveToggled active))
                     match form.FailedCall, form.Error with
-                    | Some SavingActive, Some message ->
-                        Html.div [ prop.custom ("data-testid", "categories-form-error"); prop.children [ ErrorDisplay.inline' message ] ]
+                    | Some SavingActive, Some failure ->
+                        Html.div [ prop.custom ("data-testid", "categories-form-error"); prop.children [ failureNote formFailureText failure ] ]
                     | _ -> ()
             | EditingGroup editor ->
                 // Gruppe deaktivieren (budgeting-nyx75): Schalter wie bei der Kategorie, die Ablehnung steht am Schalter.
@@ -353,8 +368,8 @@ let private formBody (model: Model) (groups: ManagedCategoryGroup list) (form: F
                         form.IsSaving
                         (fun active -> dispatch (ActiveToggled active))
                     match form.FailedCall, form.Error with
-                    | Some SavingGroupActive, Some message ->
-                        Html.div [ prop.custom ("data-testid", "categories-form-error"); prop.children [ ErrorDisplay.inline' message ] ]
+                    | Some SavingGroupActive, Some failure ->
+                        Html.div [ prop.custom ("data-testid", "categories-form-error"); prop.children [ failureNote formFailureText failure ] ]
                     | _ -> ()
         ]
     ]

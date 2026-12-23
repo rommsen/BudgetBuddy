@@ -469,7 +469,7 @@ let private boundaryTests =
             Expect.equal (ynabErrorText (YnabError.BudgetNotFound "b1")) "Budget in YNAB nicht gefunden" "Budget ohne Id"
             Expect.equal (ynabErrorText (YnabError.AccountNotFound "k1")) "Konto in YNAB nicht gefunden" "Konto ohne Id"
             Expect.equal (ynabErrorText (YnabError.CategoryNotFound "c1")) "Kategorie in YNAB nicht gefunden" "Kategorie ohne Id"
-            Expect.equal (ynabErrorText (YnabError.NetworkError "weg")) "Netzwerkfehler: weg" "Netz"
+            Expect.equal (ynabErrorText (YnabError.NetworkError "weg")) "weg" "Netz"
             Expect.equal (ynabErrorText (YnabError.InvalidResponse "404")) "YNAB hat abgelehnt: 404" "Antwort"
     ]
 

@@ -86,10 +86,6 @@ type RulesApi = {
     /// Returns: Complete list (never fails - returns empty list if no rules).
     getAllRules: unit -> Async<Rule list>
 
-    /// Fetches a single rule by ID.
-    /// Returns: Rule or RulesError (RuleNotFound, DatabaseError).
-    getRule: RuleId -> Async<RulesResult<Rule>>
-
     /// Creates a new categorization rule after validation.
     /// Purpose: Validates pattern compiles and category exists before persistence.
     /// Returns: Created rule or RulesError (ValidationFailed, InvalidPattern, CategoryNotFound, CategoryLookupFailed).

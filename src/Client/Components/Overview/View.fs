@@ -466,11 +466,16 @@ let private pinSkeleton (rows: int) =
         ]
     ]
 
-/// Der Satz „Nicht gespeichert: …“ am Ort (budgeting-p3sk0): rot, bis zur nächsten Aktion an den Pins.
+/// Der Satz zum gescheiterten Speichern am Ort (budgeting-p3sk0): rot die Ablehnung, gelb der Abbruch, bis zur nächsten
+/// Aktion an den Pins.
 let private pinErrorLine (testId: string) (place: PinErrorPlace) (model: Model) =
     match pinErrorShown model with
-    | Some (shownAt, text) when shownAt = place ->
-        Html.div [ prop.custom ("data-testid", testId); prop.children [ ErrorDisplay.inline' text ] ]
+    | Some (shownAt, fault) when shownAt = place ->
+        let line =
+            match fault with
+            | PinsRefused _ -> ErrorDisplay.inline'
+            | PinsLost _ -> ErrorDisplay.inlineAttention
+        Html.div [ prop.custom ("data-testid", testId); prop.children [ line (pinFaultText fault) ] ]
     | _ -> Html.none
 
 let private pinBlock (actions: Actions) (model: Model) =

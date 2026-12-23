@@ -564,14 +564,20 @@ let frameWithoutYnab
             return! frameOf port today months placements
     }
 
-/// Die ausgeblendeten Monate aus der Datenbank der Anwendung. Ein Lesefehler wird zum `Error` mit Text.
+/// Die Meldung, wenn sich nicht lesen lässt, für welche Monate die Leiste Monatserster ausgeblendet ist.
+[<Literal>]
+let MonthStartHiddenUnreadableText = "Ausblenden der Leiste nicht lesbar"
+
+/// Die ausgeblendeten Monate aus der Datenbank der Anwendung. Ein Lesefehler steht im Server-Log und kommt als `Error`
+/// mit `MonthStartHiddenUnreadableText`.
 let loadMonthStartHidden (fromMonth: string) : Async<Result<string list, string>> =
     async {
         try
             use conn = global.Persistence.getConnection ()
             return Ok (Budgeting.Persistence.loadMonthStartHiddenOn conn fromMonth)
         with ex ->
-            return Error $"Ausblenden der Leiste nicht lesbar: {ex.Message}"
+            logReadFailure "Ausblenden der Leiste Monatserster lesen" ex
+            return Error MonthStartHiddenUnreadableText
     }
 
 /// Die Lese-Quellen der Historie (budgeting-dyn8g): die Bewegungen aus `events` (Kontext `budgeting`) und die
