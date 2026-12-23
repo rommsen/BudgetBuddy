@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 09:21 -- Modeling / Captured: ledger-xh9mz - "Rückfragen und Historie nach Romans Prüfung: ein Hauptknopf, Kasten beim Durchgehen, Kürzel nur mit Namen"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** todo
+**Summary:** Romans Antworten aus Gruppe 84 der Prüfliste: vier Änderungen an Rückfrage, Durchgehen und Historien-Kürzel, neun Punkte passen.
+
+---
+
 ## 2026-12-23 09:01 -- Batch started: [ledger-fkbqw]
 
 **Type:** Work / Batch start
