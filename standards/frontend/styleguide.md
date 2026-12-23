@@ -565,6 +565,8 @@ Das zentrale Mobile-Muster für **alle** Bottom Sheets / Overlays. Quelle:
    den Weg zurück über `BottomSheet.viewWithBack` an (Filter im Kassenbuch). Ohne offene Ebene geht Zurück im Verlauf
    zurück. Technik: eine Liste der offenen Ebenen und genau ein `CloseWatcher` des Browsers, kein Eintrag im Verlauf.
    Kennt der Browser `CloseWatcher` nicht, verlässt Zurück weiter die Seite. Ab 1024 px gibt es keinen.
+   Keine Ebene sind Popover, aufgeklappte Auswahlfelder und eine Rückfrage auf einer Karte außerhalb eines Sheets
+   („Bank trennen?“): Zurück schließt das Sheet, in dem sie stehen, ohne Sheet verlässt es die Seite.
 
 > Baust du ein neues Sheet/Overlay, baue es über `BottomSheet`/`Viewport` — erfinde den
 > Anker- und Commit-Mechanismus nicht neu. Begründung & Root-Causes: **ADR 0005**;
@@ -1011,7 +1013,8 @@ Skizze, damit der Dialog ruhig bleibt (Roman, Prüfliste `f05-anwenden-hauptakti
   (`TouchTargets.minSize`, §4).
 - Seitenrand 16 px.
 - Sheets haben einen sichtbaren Schließen-Knopf, Zurücktaste und Zurück-Geste schließen die oberste offene Ebene,
-  eine Stufe je Druck, und verlassen die Seite nicht (§7.1 Punkt 5). Sheets werden nicht gestapelt: eine Auswahl aus einem Sheet heraus ersetzt dessen Inhalt und führt nach der Wahl
+  eine Stufe je Druck, und verlassen die Seite nicht (§7.1 Punkt 5, dort auch, was keine Ebene ist). Sheets werden
+  nicht gestapelt: eine Auswahl aus einem Sheet heraus ersetzt dessen Inhalt und führt nach der Wahl
   dorthin zurück (`CategoryPicker.sheetContent`: Titel und Schließen stellt das Sheet). Einzige Ebene
   über einem Sheet ist die Rückfrage `Modal.confirmDangerWith` (`AboveSheet`, §7.1 Punkt 4).
 
