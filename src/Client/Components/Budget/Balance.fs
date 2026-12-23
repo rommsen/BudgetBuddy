@@ -254,15 +254,17 @@ let status (month: BudgetMonth) (sheet: BalanceSheet) : BalanceStatus =
 type SubmitButton = { Label: string; Enabled: bool; Finish: bool }
 
 /// Der Knopf unten: „<Summe> zurücknehmen“, „Zurücknehmen“ bei Summe 0. Gesperrt bei Summe 0, bei einem Fehler am
-/// Feld und während eines Aufrufs. Nach dem Lauf heißt er „Fertig“ und schließt.
-let submitButton (month: BudgetMonth) (sheet: BalanceSheet) : SubmitButton =
+/// Feld, während eines Aufrufs und solange der Monat nicht neu gelesen ist (`fresh`, wie `Moves.canCover`): nach einer
+/// verlorenen Antwort nähme ein zweiter Auftrag denselben Betrag noch einmal zurück (budgeting-wks7m). Nach dem Lauf
+/// heißt er „Fertig“ und schließt.
+let submitButton (fresh: bool) (month: BudgetMonth) (sheet: BalanceSheet) : SubmitButton =
     match sheet.Run with
     | Some _ -> { Label = "Fertig"; Enabled = sheet.Call = BalanceIdle; Finish = true }
     | None ->
         let all = shownCandidates month sheet
         let sum = total all sheet.Texts
         { Label = (if sum > 0m then $"{moneyText (eur sum)} zurücknehmen" else "Zurücknehmen")
-          Enabled = sum > 0m && not (anyFieldError all sheet.Texts) && sheet.Call = BalanceIdle
+          Enabled = fresh && sum > 0m && not (anyFieldError all sheet.Texts) && sheet.Call = BalanceIdle
           Finish = false }
 
 /// Felder, „Rest“ und Schritte sind gesperrt, solange ein Aufruf läuft: `update` verwirft dann jede Eingabe, die Felder
@@ -272,9 +274,17 @@ let inputsLocked (sheet: BalanceSheet) : bool = sheet.Call <> BalanceIdle
 /// Der Name des Knopfs Zu verteilen im Minus im Kopf der Budget-Seite: mit dem Betrag, den der Knopf zeigt.
 let toBeBudgetedButtonLabel (toBeBudgeted: Money) : string = $"Zu verteilen {moneyText toBeBudgeted}, ausgleichen"
 
-/// Der Hinweis über dem gesperrten Knopf, solange ein Feld einen Fehler hat (Skizze `Pc.dc.html`).
-let submitHint (month: BudgetMonth) (sheet: BalanceSheet) : string option =
-    if sheet.Run.IsNone && anyFieldError (shownCandidates month sheet) sheet.Texts then
+[<Literal>]
+let AwaitsReadText = "Zurücknehmen geht erst wieder, wenn die Beträge neu geladen sind."
+
+/// Der Hinweis über dem gesperrten Knopf: der Monat ist nicht neu gelesen (`fresh`), oder ein Feld hat einen Fehler
+/// (Skizze `Pc.dc.html`). Während des eigenen Aufrufs zeigt der Knopf, dass er läuft.
+let submitHint (fresh: bool) (month: BudgetMonth) (sheet: BalanceSheet) : string option =
+    if sheet.Run.IsSome then
+        None
+    elif not fresh && sheet.Call = BalanceIdle then
+        Some AwaitsReadText
+    elif anyFieldError (shownCandidates month sheet) sheet.Texts then
         Some "Fehler am Feld sperrt den Knopf, bis der Betrag passt."
     else
         None
@@ -454,9 +464,9 @@ type BalanceEffect =
     /// §7.13), ohne „Rückgängig“.
     | ReportAfterClose of BalanceResult
 
-/// Was `update` braucht: den geladenen Monat (ohne ihn wirken nur Antworten und Schließen), „Zuletzt verwendet“ und
-/// die Nummer für den nächsten Aufruf.
-type BalanceContext = { Month: BudgetMonth option; Recent: Guid list; NextCall: int }
+/// Was `update` braucht: den geladenen Monat (ohne ihn wirken nur Antworten und Schließen), ob er neu gelesen ist
+/// (sonst startet kein Zurücknehmen), „Zuletzt verwendet“ und die Nummer für den nächsten Aufruf.
+type BalanceContext = { Month: BudgetMonth option; Fresh: bool; Recent: Guid list; NextCall: int }
 
 let private written (result: Result<ApplyReport, string>) =
     match result with
@@ -561,7 +571,7 @@ let private input (ctx: BalanceContext) (month: BudgetMonth) (sheet: BalanceShee
     | Submit ->
         match sheet.Run with
         | Some _ -> None, []
-        | None when (submitButton month sheet).Enabled ->
+        | None when (submitButton ctx.Fresh month sheet).Enabled ->
             let request = runRequest month ctx.Recent sheet
             Some
                 { sheet with

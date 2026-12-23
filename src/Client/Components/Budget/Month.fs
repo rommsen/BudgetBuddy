@@ -353,6 +353,11 @@ let staleHint (model: Model) : StaleHint option =
           Reasons = [ model.StaleAmounts; model.StaleMonths ] |> List.choose (Option.map reasonOf) |> List.distinct
           Running = running model.StaleAmounts || running model.StaleMonths })
 
+/// Der Hinweis im Sheet „Minus ausgleichen“ (budgeting-wks7m): scheiterte das Neu-Lesen, ist Zurücknehmen gesperrt, und
+/// am Handy liegt der Hinweis der Seite unter dem Sheet. Nach dem Lauf („Fertig“) sperrt nichts.
+let balanceStaleHint (model: Model) : StaleHint option =
+    if model.StaleAmounts.IsSome && model.Balance |> Option.exists (fun s -> s.Run.IsNone) then staleHint model else None
+
 /// Der Hinweis oben im Tab Historie.
 let staleHistoryHint (model: Model) : StaleHint option =
     model.StaleHistory

@@ -112,7 +112,7 @@ let private restTests =
     ]
 
 let private submitTests =
-    let button (pairs: (BudgetCategory * string) list) = submitButton month { openSheet monthKey with Texts = texts pairs }
+    let button (pairs: (BudgetCategory * string) list) = submitButton true month { openSheet monthKey with Texts = texts pairs }
     testList "Knopf unten" [
         test "Gesperrt bei Summe 0, bei Betrag über Verfügbar und bei ungültiger Eingabe, sonst aktiv mit Summe" {
             Expect.equal (button []) { Label = "Zurücknehmen"; Enabled = false; Finish = false } "leer"
@@ -158,7 +158,7 @@ let private stepTests =
             Expect.equal (steppedText "" 20m) "20,00" "von leer"
             Expect.equal (steppedText "15" -20m) "" "nicht unter 0"
             Expect.equal (steppedText "abc" 10m) "10,00" "ungültig gilt als 0"
-            let ctx = { Month = Some month; Recent = []; NextCall = 1 }
+            let ctx = { Month = Some month; Fresh = true; Recent = []; NextCall = 1 }
             let sheet = { openSheet monthKey with Texts = texts [ food, "5"; restaurant, "10" ]; ActiveRow = Some restaurant.Id }
             match update ctx (Stepped 50m) (Some sheet) with
             | Some next, [] -> Expect.equal next.Texts (texts [ food, "5"; restaurant, "60,00" ]) "nur Restaurant"
@@ -227,7 +227,7 @@ let private undoTests =
 
 // Doktrin Punkt 20, Vorbild `moveWays`: Abläufe über mehrere Nachrichten als Aufzählung der Reihenfolgen durch das echte
 // `update`. Das Orakel zählt Wirkungen und liest Felder, es rechnet nichts nach.
-let private ctxAt (call: int) = { Month = Some month; Recent = [ restaurant.Id ]; NextCall = call }
+let private ctxAt (call: int) = { Month = Some month; Fresh = true; Recent = [ restaurant.Id ]; NextCall = call }
 let private ctx = ctxAt 1
 
 let private stepsWith (context: BalanceContext) (msgs: Msg list) (start: BalanceSheet option) : BalanceSheet option * BalanceEffect list =
@@ -274,13 +274,14 @@ let private flowTests =
         }
         // Review-Fund budgeting-q8m4z: der Abbruch stand als „Nicht zurückgenommen: Ob zurückgenommen wurde, ist
         // unklar …“ da, eine falsche Aussage über Geld.
-        test "Bricht das Senden ab, steht gelb, dass es unklar ist, die Felder bleiben, der Monat wird gelesen, der Knopf ist frei" {
+        test "Bricht das Senden ab, steht gelb, dass es unklar ist, die Felder bleiben, der Monat wird gelesen, der Knopf wartet darauf" {
             match steps [ Submit; CallLost (1, "Http error (0)") ] filled with
             | Some sheet, effects ->
                 Expect.equal (result sheet) (Some (ResultUnclear "Unklar, ob zurückgenommen wurde: Http error (0). Der Stand wird neu gelesen.")) "Ergebnis"
                 Expect.equal sheet.Texts filled.Value.Texts "Felder"
                 Expect.isTrue (stale effects) "neu lesen"
-                Expect.isTrue (submitButton month sheet).Enabled "Knopf frei"
+                Expect.isFalse (submitButton false month sheet).Enabled "gesperrt bis zum Neu-Lesen"
+                Expect.isTrue (submitButton true month sheet).Enabled "danach frei"
             | other -> failtestf "Sheet erwartet: %A" other
         }
         // Review-Fund budgeting-q8m4z: „Nicht zurückgeholt: Ob zurückgeholt wurde, ist unklar …“.
@@ -696,6 +697,79 @@ let private standTests =
         }
     ]
 
+// budgeting-wks7m (Geld): nach einem abgebrochenen Aufruf war der Knopf sofort frei. Ein zweiter Tipp vor dem Neu-Lesen ging
+// mit neuer Befehls-Id hinaus, der Server rechnet relativ und nahm denselben Betrag noch einmal zurück.
+let private lostAnswerTests =
+    let openMsg = Components.Budget.Types.OpenBalance
+    let bm m = Components.Budget.Types.BalanceMsg m
+    let typing = bm (TextChanged (restaurant.Id, "92"))
+    let retyped = bm (TextChanged (holiday.Id, "40"))
+    let sending = budgetRun [ openMsg; typing; bm Submit ] loaded
+    let undoing = budgetRun [ bm (Answered (1, Ok (reportOf [ restaurant, 92m, Written ]))); bm UndoRun ] sending
+    let failedRead (model: Components.Budget.Types.Model) = Components.Budget.Types.Reloaded (model.MonthGeneration, Error "weg")
+    /// Wie viele Aufrufe `msgs` ab `model` startet.
+    let callsAfter msgs (model: Components.Budget.Types.Model) = (budgetRun msgs model).BalanceCalls - model.BalanceCalls
+    /// Alle Wege zu einem zweiten Tipp auf Zurücknehmen nach einem Abbruch.
+    let secondTries =
+        [ "Zurücknehmen, sofort", sending, [ bm (CallLost (1, "weg")) ], []
+          "Zurücknehmen, nach neuer Eingabe", sending, [ bm (CallLost (1, "weg")) ], [ retyped ]
+          "Zurücknehmen, Sheet neu geöffnet", sending, [ bm (CallLost (1, "weg")) ], [ bm Close; openMsg; typing ]
+          "Zurücknehmen, Abbruch bei geschlossenem Sheet", sending, [ bm Close; bm (CallLost (1, "weg")) ], [ openMsg; typing ]
+          "Rückgängig, neue Eingabe", undoing, [ bm (UndoLost (2, "weg")) ], [ retyped ]
+          "Rückgängig, Sheet neu geöffnet", undoing, [ bm (UndoLost (2, "weg")) ], [ bm Close; openMsg; retyped ] ]
+    testList "Nach einer verlorenen Antwort" [
+        test "Vor dem Neu-Lesen und nach einem gescheiterten geht kein zweiter Auftrag hinaus" {
+            for name, before, lost, again in secondTries do
+                let unclear = budgetRun lost before
+                let tries = again @ [ bm Submit; bm Submit ]
+                Expect.equal (callsAfter tries unclear) 0 $"{name}: vor dem Neu-Lesen"
+                Expect.equal (callsAfter (failedRead unclear :: tries) unclear) 0 $"{name}: Neu-Lesen gescheitert"
+        }
+        test "Nach gelungenem Neu-Lesen geht wieder genau ein Auftrag hinaus" {
+            for name, before, lost, again in secondTries do
+                let unclear = budgetRun lost before
+                let read = budgetRun [ Components.Budget.Types.Reloaded (unclear.MonthGeneration, Ok month) ] unclear
+                Expect.equal (callsAfter (again @ [ bm Submit; bm Submit ]) read) 1 name
+        }
+        test "Das Sheet nennt die Sperre, bietet nach gescheitertem Neu-Lesen „Neu laden“ und zeigt danach den neuen Stand" {
+            // Der verlorene Auftrag hatte geschrieben: Restaurant ist leer, Zu verteilen steht bei -90,90 €.
+            let after = Components.Budget.Month.withAssigned restaurant.Id (eur 0m) month
+            let waiting = Some "Zurücknehmen geht erst wieder, wenn die Beträge neu geladen sind."
+            let hint (model: Components.Budget.Types.Model) =
+                match model.Month, model.Balance with
+                | Success m, Some sheet -> submitHint (model.Freshness = Components.Budget.Types.MonthRead) m sheet
+                | _ -> failtest "Sheet und Monat erwartet"
+            let reload (model: Components.Budget.Types.Model) =
+                Components.Budget.Month.balanceStaleHint model |> Option.map (fun h -> h.Text, h.Reasons, h.Running)
+            let staleText = "Beträge nicht neu gelesen, sie können veraltet sein."
+            let lost = budgetRun [ bm (CallLost (1, "weg")) ] sending
+            Expect.equal (hint sending) None "während des Aufrufs kein Hinweis"
+            Expect.equal (hint lost, reload lost) (waiting, None) "Neu-Lesen läuft"
+            let failed = budgetRun [ Components.Budget.Types.Reloaded (lost.MonthGeneration, Error "offline"); retyped ] lost
+            Expect.equal (hint failed, reload failed) (waiting, Some (staleText, [ "offline" ], false)) "gescheitert"
+            let again = budgetRun [ Components.Budget.Types.RereadStale ] failed
+            Expect.isSome again.Balance "das Sheet bleibt offen"
+            Expect.equal (hint again, reload again) (waiting, Some (staleText, [ "offline" ], true)) "„Neu laden“ läuft"
+            let read = budgetRun [ Components.Budget.Types.Reloaded (again.MonthGeneration, Ok after) ] again
+            Expect.equal (reload read) None "kein Hinweis mehr"
+            Expect.equal (read.Balance |> Option.map (shownCandidates after)) (Some (candidates after)) "Zeilen des neuen Stands"
+            Expect.isFalse (candidates after |> List.exists (fun r -> r.CategoryId = restaurant.Id)) "Restaurant ist leer"
+            Expect.equal (hint read) None "Sperre weg"
+            Expect.equal (read.Balance |> Option.map (fun s -> (submitButton true after s).Label)) (Some "40,00 € zurücknehmen") "nur was noch da ist"
+            Expect.equal (callsAfter [ bm Submit ] read) 1 "sendet"
+        }
+        test "Nach dem Lauf stehen weder Sperre noch „Neu laden“ im Sheet, „Fertig“ geht" {
+            let done' = budgetRun [ bm (Answered (1, Ok (reportOf [ restaurant, 92m, Written ]))) ] sending
+            let failed = budgetRun [ failedRead done' ] done'
+            Expect.equal (Components.Budget.Month.balanceStaleHint failed) None "kein Hinweis"
+            match failed.Balance with
+            | Some sheet ->
+                Expect.equal (submitHint false month sheet) None "keine Sperre"
+                Expect.isTrue (submitButton false month sheet).Enabled "Fertig"
+            | None -> failtest "Sheet erwartet"
+        }
+    ]
+
 let private gateTests =
     let openMsg = Components.Budget.Types.OpenBalance
     let bm m = Components.Budget.Types.BalanceMsg m
@@ -814,4 +888,4 @@ let private recentTests =
 
 [<Tests>]
 let tests =
-    testList "Minus ausgleichen" [ rowTests; statusTests; restTests; submitTests; stepTests; undoTests; flowTests; wayTests; pageTests; monthTests; closedAnswerTests; standTests; gateTests; recentTests ]
+    testList "Minus ausgleichen" [ rowTests; statusTests; restTests; submitTests; stepTests; undoTests; flowTests; wayTests; pageTests; monthTests; closedAnswerTests; standTests; lostAnswerTests; gateTests; recentTests ]

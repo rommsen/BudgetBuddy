@@ -417,7 +417,7 @@ type Model = {
     MoveInFlight: MoveCall
     /// Was dieser Aufruf ist, solange er läuft: eine Verschiebung mit ihrem Auftrag oder ein Rückgängig.
     TabSend: TabSend option
-    /// Sperrt den Fehlbetrag-Knopf, `MonthUnclear` auch das Feld Zugewiesen.
+    /// Sperrt den Fehlbetrag-Knopf, „decken“ und „Zurücknehmen“, `MonthUnclear` auch das Feld Zugewiesen.
     Freshness: MonthFreshness
     /// "Zuletzt verwendet" im Picker der Gegenseite.
     RecentCounterparts: RemoteData<System.Guid list>

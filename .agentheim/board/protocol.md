@@ -5,6 +5,41 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 13:32 -- Task verified and completed: budgeting-wks7m - "„Minus ausgleichen“ nimmt nach einem abgebrochenen Aufruf den Betrag ein zweites Mal zurück"
+
+**Type:** Work / Task completion
+**Task:** budgeting-wks7m - "„Minus ausgleichen“ nimmt nach einem abgebrochenen Aufruf den Betrag ein zweites Mal zurück"
+**Summary:** „Zurücknehmen“ im Sheet „Minus ausgleichen“ startet nach einer verlorenen Antwort erst wieder, wenn der Monat neu gelesen ist
+**Duration:** 25m
+**Verification:** PASS (iteration 2, mit der vom Verifier genannten README-Ergänzung)
+**Files changed:** 6
+**Tests added:** 4
+**ADRs written:** none
+
+---
+
+## 2026-12-23 13:32 -- Verification failed: budgeting-wks7m - Minus ausgleichen nimmt nach einem abgebrochenen Aufruf den Betrag ein zweites Mal zurück
+
+**Type:** Work / Verification failure
+**Task:** budgeting-wks7m
+**Iteration:** 2 of 3
+**Reasons:** README budgeting, Bullet „Zurücknehmen“: Sperrgründe unvollständig. Übriges in Ordnung.
+**Iteration hint:** likely-fixable
+**Next:** Conductor ergänzt die Klammer wörtlich nach Vorschlag, laut Verifier danach kein offener Punkt
+
+---
+
+## 2026-12-23 13:31 -- Verification failed: budgeting-wks7m - Minus ausgleichen nimmt nach einem abgebrochenen Aufruf den Betrag ein zweites Mal zurück
+
+**Type:** Work / Verification failure
+**Task:** budgeting-wks7m
+**Iteration:** 1 of 3
+**Reasons:** README budgeting, Bullet „Veralteter Monat“: „nur der Fehlbetrag-Knopf ist gesperrt“ widerspricht dem Diff. Code und Tests in Ordnung.
+**Iteration hint:** likely-fixable
+**Next:** Conductor behebt den Satz, Verifier prüft nur die Stelle
+
+---
+
 ## 2026-12-23 13:26 -- Task verified and completed: ledger-k5g7c - "Speichern einer Aufteilung überschreibt das eigene Memo der Gegenbuchung"
 
 **Type:** Work / Task completion

@@ -197,8 +197,9 @@ let private resultView (sheet: BalanceSheet) (dispatch: Msg -> unit) =
     | Some shown -> resultLine shown dispatch
 
 /// Ergebnis, Hinweis und Knopf unten, fest über dem Rand.
-let private footer (month: BudgetMonth) (sheet: BalanceSheet) (dispatch: Msg -> unit) =
-    let button = submitButton month sheet
+let private footer (model: Model) (month: BudgetMonth) (sheet: BalanceSheet) (dispatch: Msg -> unit) =
+    let fresh = (model.Freshness = MonthRead)
+    let button = submitButton fresh month sheet
     Html.div [
         prop.custom ("data-testid", "balance-footer")
         prop.className "flex min-w-0 flex-1 flex-col gap-2.5"
@@ -208,7 +209,16 @@ let private footer (month: BudgetMonth) (sheet: BalanceSheet) (dispatch: Msg -> 
             if sheet.StartBlocked then
                 Feedback.sheetLineWrapping { Tone = Feedback.Tone.Warning; Action = Components.Budget.Moves.moveBlockedText; Detail = None; Act = None }
             resultView sheet dispatch
-            match submitHint month sheet with
+            match Components.Budget.Month.balanceStaleHint model with
+            | Some hint ->
+                Feedback.stateHint
+                    "balance-stale"
+                    hint.Text
+                    hint.Reasons
+                    (Some { Label = "Neu laden"; OnClick = fun () -> dispatch RereadStale })
+                    hint.Running
+            | None -> ()
+            match submitHint fresh month sheet with
             | Some hint -> Html.p [ prop.className $"{FontSizes.xs} {Colors.textMuted}"; prop.text hint ]
             | None -> ()
             Html.div [
@@ -243,7 +253,7 @@ let balanceSheet (model: Model) (dispatch: Msg -> unit) =
     match model.Balance, model.Month with
     | Some sheet, Success month when month.Month = sheet.Month ->
         BottomSheet.tallInspector
-            { props true with Footer = Some [ footer month sheet dispatch ] }
+            { props true with Footer = Some [ footer model month sheet dispatch ] }
             []
             [ statusBox (status month sheet) ]
             [ Html.div [
@@ -288,7 +298,7 @@ let balancePanel (model: Model) (dispatch: Msg -> unit) =
             ]
             Html.div [
                 prop.className $"flex shrink-0 border-t {Borders.subtle} p-4"
-                prop.children [ footer month sheet dispatch ]
+                prop.children [ footer model month sheet dispatch ]
             ]
           ]
         | _ -> Html.none
