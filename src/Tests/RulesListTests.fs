@@ -847,7 +847,7 @@ let entryFormTests =
         test "Der Root öffnet das Formular aus dem Kassenbuch und lädt die Kategorien" {
             let model = rootModel Page.Ledger
             let ledgerEntry : LedgerEntryView =
-                { Id = entryId; AccountId = Guid.NewGuid(); Date = DateTime.Today; Amount = { Amount = -10m; Currency = "EUR" }
+                { UserName = None; Id = entryId; AccountId = Guid.NewGuid(); Date = DateTime.Today; Amount = { Amount = -10m; Currency = "EUR" }
                   Payee = Some "Rewe"; Memo = Some "Kartenzahlung"; CategoryName = None; CategoryId = None; CategoryGroupName = None
                   Reconciled = false; SplitCategoryGroupNames = Map.empty; Splits = []; Origin = MirroredFromYnab
                   Removal = None; NeedsReview = false; Flag = NoFlag; IsTransfer = false; TransferAccountId = None
@@ -872,7 +872,7 @@ let entryFormTests =
         // Anlegen oder Abbrechen ist es zu und dieselbe Karte steht da (Stelle, Schlange und Buchung unverändert).
         test "Auf der Karte des Durchgehens öffnet das Formular und führt danach zur selben Karte zurück" {
             let entryOf (n: int) : LedgerEntryView =
-                { Id = Guid.Parse $"0195f710-0000-7000-8000-{n:D12}"; AccountId = Guid.NewGuid(); Date = DateTime.Today
+                { UserName = None; Id = Guid.Parse $"0195f710-0000-7000-8000-{n:D12}"; AccountId = Guid.NewGuid(); Date = DateTime.Today
                   Amount = { Amount = -10m; Currency = "EUR" }; Payee = Some $"Payee {n}"; Memo = None
                   CategoryName = Some "Kategorie 1"; CategoryId = Some (let (YnabCategoryId g) = r1.CategoryId in g)
                   CategoryGroupName = Some "Alltag"

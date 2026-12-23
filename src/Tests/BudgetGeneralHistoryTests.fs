@@ -19,7 +19,7 @@ let private run (a: Async<'T>) = Async.RunSynchronously a
 let private at (hour: int) = DateTime(2026, 10, 3, hour, 0, 0, DateTimeKind.Utc)
 
 let private movement (group: Guid) origin (name: string) counterpart oldAssigned newAssigned latest : HistoryMovement =
-    { MovementId = Guid.NewGuid()
+    { UserName = None; MovementId = Guid.NewGuid()
       ApplicationId = group
       OccurredAt = at 9
       Origin = Decision origin
@@ -161,7 +161,7 @@ let runTests =
 /// Die Budget-Seite der Anwendung. Ein fehlendes Ergebnis heißt „geschrieben“ (budgeting-h4r7n); vorhandene Ergebnisse
 /// aus der Zeit mit YNAB bleiben, wie sie sind.
 let private budget =
-    Server.Api.budgetApiWith
+    Server.Api.budgetApiWith asRoman
         (fun _ -> failwith "die Historie plant keinen Befehl")
         (fun () -> DateTime.UtcNow)
         (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
@@ -222,7 +222,7 @@ let queryTests =
 
 let private pauseEntry (time: DateTime) (name: string) (lifted: bool) : HistoryEntry =
     let pause =
-        { EventId = Guid.NewGuid()
+        { UserName = None; EventId = Guid.NewGuid()
           OccurredAt = time
           Month = "2026-09-01"
           CategoryId = Guid.NewGuid()
@@ -230,7 +230,7 @@ let private pauseEntry (time: DateTime) (name: string) (lifted: bool) : HistoryE
     if lifted then PauseLifted pause else TargetPaused pause
 
 let private targetChange (time: DateTime) (name: string) kind before after : HistoryTargetChange =
-    { ChangeId = Guid.NewGuid()
+    { UserName = None; ChangeId = Guid.NewGuid()
       OccurredAt = time
       Month = "2026-11-01"
       CategoryId = Guid.NewGuid()

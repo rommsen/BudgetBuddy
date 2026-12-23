@@ -468,7 +468,10 @@ let private lastMonthTests =
         Server.Api.previewTargetsWith f.Destination today key |> run
     let applyVia (f: FakeMonth) key shown =
         Server.Api.applyTargetsWith f.Destination today (romanAt now) key shown |> run
-    testList "Targets anwenden in vergangenen Monaten (ADR 0074)" [
+    // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
+    // (`TestGroups.InMemoryDb`).
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Targets anwenden in vergangenen Monaten (ADR 0074)" [
         testCase "Die Vorschau lehnt einen vergangenen Monat ab, ohne den Monat zu lesen" <| fun () ->
             let f, _ = fake 500000L
             match previewVia f "2026-10-01" with
@@ -522,7 +525,7 @@ let private wiringTests =
         let destinationOf day =
             days.Add day
             f.Destination
-        Server.Api.budgetApiWith destinationOf (fun () -> lateUtc) berlin, days
+        Server.Api.budgetApiWith asRoman destinationOf (fun () -> lateUtc) berlin, days
     // Geteilt: die In-Memory-DB und das Server-Log (`budgetApiWith` schreibt je Lesen eine Zeile `Budget-Ladezeit:`,
     // die `BudgetReadTimingTests` über `Console.SetError` zählt, budgeting-j0n8b). Nacheinander in dieser Gruppe,
     // parallel zum Rest (`TestGroups.InMemoryDb`).
@@ -582,7 +585,7 @@ let private wiringTests =
         // Der Live-Anschluss von `assignMoney`: der Weg endet vor jedem Schreiben, weil 2098 außerhalb von BBs Fenster
         // liegt (budgeting-wjcqg).
         testCase "Der Live-Anschluss lehnt Zuweisen außerhalb von BBs Fenster ab" <| fun () ->
-            let api = Server.Api.budgetApi berlin
+            let api = Server.Api.budgetApi asRoman berlin
             let result = api.assignMoney "2098-03-01" { CategoryId = Guid.NewGuid(); Assigned = eur 1000L; CommandId = None } |> run
             Expect.equal result (Error "Monat nicht offen") "BBs Fenster"
     ]

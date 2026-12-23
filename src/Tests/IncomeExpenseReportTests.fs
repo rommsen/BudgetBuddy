@@ -487,7 +487,7 @@ let queryTests =
                     ([ { listedGroup groupId "Internal Master Category T5ke3" 999 with HiddenInYnab = true; DeletedInYnab = true } ],
                      [ { listed (Some groupId) inflowId InflowCategoryName CL.ReadyToAssign 0 with HiddenInYnab = true; DeletedInYnab = true } ])
             let api =
-                Server.Api.budgetApiWith
+                Server.Api.budgetApiWith asRoman
                     (fun _ -> failwith "der Report plant keinen Befehl")
                     (fun () -> DateTime(2051, 3, 31, 23, 30, 0, DateTimeKind.Utc))
                     (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")

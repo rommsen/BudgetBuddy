@@ -161,6 +161,8 @@
     <Compile Include="LedgerBookingCaptureTests.fs" />
     <Compile Include="DecisionUserTests.fs" />
     <Compile Include="DecisionCommandTests.fs" />
+    <Compile Include="RequestUserTests.fs" />
+    <Compile Include="UserStoreTests.fs" />
     <Compile Include="LedgerEntryDeletionTests.fs" />
     <Compile Include="LedgerYnabMergeTests.fs" />
     <Compile Include="LedgerIngImportTests.fs" />
@@ -179,6 +181,7 @@
     <Compile Include="SettingsComdirectLockTests.fs" />
     <Compile Include="SettingsIngCardTests.fs" />
     <Compile Include="SettingsPersonsTests.fs" />
+    <Compile Include="SettingsUsersTests.fs" />
     <Compile Include="LedgerVisibleColumnsTests.fs" />
     <Compile Include="LedgerFilterButtonTests.fs" />
     <Compile Include="LedgerPagingTests.fs" />

@@ -510,7 +510,10 @@ let payeeWriteGuardTests =
 
 [<Tests>]
 let historyTests =
-    testList "Payee: Historie" [
+    // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
+    // (`TestGroups.InMemoryDb`).
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Payee: Historie" [
 
         testCase "Änderung, Fehlschlag und Ankunft haben eigene Sätze" <| fun () ->
             Expect.equal (ReadModel.describe changedBody) $"Payee geändert auf Rewe, vorher {bankPayee}" "geändert"

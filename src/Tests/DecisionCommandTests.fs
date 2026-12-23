@@ -13,27 +13,27 @@ open Ledger.Persistence
 open Ledger.CommandHandlers
 open Server.Users
 
-let private eur (amount: decimal) = { Amount = amount; Currency = "EUR" }
+let eur (amount: decimal) = { Amount = amount; Currency = "EUR" }
 let private seededAt = DateTime(2026, 12, 20, 8, 0, 0, DateTimeKind.Utc)
 let private decidedAt = DateTime(2026, 12, 21, 9, 30, 0, DateTimeKind.Utc)
-let private day = DateTime(2026, 12, 19)
+let day = DateTime(2026, 12, 19)
 let private run work = Async.RunSynchronously work
 
-let private okOrFail (result: Result<'T, string>) : 'T =
+let okOrFail (result: Result<'T, string>) : 'T =
     match result with
     | Ok value -> value
     | Error message -> failtest $"Befehl sollte gelingen: {message}"
 
-let private guidOf (EntryId id) = id
+let guidOf (EntryId id) = id
 
-let private food : CategoryRef =
+let food : CategoryRef =
     { CategoryId = YnabCategoryId (Guid.Parse "0195c000-0000-7000-8000-0000000d7201"); CategoryName = "Lebensmittel" }
 
 [<CLIMutable>]
 type NewEventRow = { event_type: string; actor_kind: string; actor_ref: string; occurred_at: string }
 
 /// Führt den Befehl aus und liefert jede Zeile, die dabei neu in `events` steht, gleich an welcher Buchung.
-let private newRowsOf (command: unit -> unit) : NewEventRow list =
+let newRowsOf (command: unit -> unit) : NewEventRow list =
     use conn = global.Persistence.getConnection ()
     let last = conn.ExecuteScalar<int64> "SELECT COALESCE(MAX(position), 0) FROM events"
     command ()
@@ -57,7 +57,7 @@ let private expectAllFromLena (types: string list) (command: unit -> unit) =
 // ============================================
 
 /// Ein offenes BB-eigenes Konto im Budget.
-let private account (name: string) : LedgerAccountId =
+let account (name: string) : LedgerAccountId =
     let id = newLedgerAccountId ()
     saveMirroredAccount { Id = id; Name = name; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false } None None
     |> run
@@ -67,7 +67,7 @@ let private append (entryId: EntryId) (actor: Actor) (body: LedgerEventBody) : u
     appendAndApply [ { EntryId = entryId; OccurredAt = seededAt; Actor = actor; Body = body } ] |> run
 
 /// Eine von Roman erfasste Buchung mit Kategorie und Memo.
-let private cashIn (accountId: LedgerAccountId) (amount: decimal) : EntryId =
+let cashIn (accountId: LedgerAccountId) (amount: decimal) : EntryId =
     let id = newEntryId ()
     append id romanInBb (
         CashExpenseAdded {
@@ -75,32 +75,32 @@ let private cashIn (accountId: LedgerAccountId) (amount: decimal) : EntryId =
             Category = Some food; Cleared = Uncleared; Approved = false; ImportId = None })
     id
 
-let private cash () : EntryId = cashIn (account "Giro") -50m
+let cash () : EntryId = cashIn (account "Giro") -50m
 
 let private entryOf (entryId: EntryId) : Entry = loadEntry entryId |> run |> Option.get
 
 /// Ein Übertrag, dessen andere Seite BB angelegt hat.
-let private pair () : EntryId =
+let pair () : EntryId =
     let id = cash ()
     setEntryTransfer (romanAt seededAt) id (account "Tagesgeld") |> run |> okOrFail |> ignore
     id
 
 /// Ein Übertrag, den BB mit einer vorhandenen Buchung verbunden hat.
-let private linkedPair () : EntryId =
+let linkedPair () : EntryId =
     let target = account "Tagesgeld"
     cashIn target 50m |> ignore
     let id = cash ()
     setEntryTransfer (romanAt seededAt) id target |> run |> okOrFail |> ignore
     id
 
-let private categoryLine (amount: decimal) : TransactionSplit =
+let categoryLine (amount: decimal) : TransactionSplit =
     { Target = ToCategory (food.CategoryId, food.CategoryName); Amount = eur amount; Memo = None }
 
-let private transferLine (target: LedgerAccountId) (amount: decimal) : TransactionSplit =
+let transferLine (target: LedgerAccountId) (amount: decimal) : TransactionSplit =
     { Target = ToTransfer (target, "Bar"); Amount = eur amount; Memo = None }
 
 /// Eine Aufteilung mit einer Übertragszeile über 7 € und deren Gegenbuchung im Konto `Bar`.
-let private splitGroup () : EntryId * LedgerAccountId =
+let splitGroup () : EntryId * LedgerAccountId =
     let bar = account "Bar"
     let id = cash ()
     setEntrySplits (romanAt seededAt) id [ categoryLine -43m; transferLine bar -7m ] |> run |> okOrFail |> ignore
@@ -109,12 +109,12 @@ let private splitGroup () : EntryId * LedgerAccountId =
 let private counterpartOf (split: EntryId) : EntryId =
     (entryOf split).SplitTransferCounterparts |> Map.toList |> List.map snd |> List.exactlyOne
 
-let private deleted (entryId: EntryId) : EntryId =
+let deleted (entryId: EntryId) : EntryId =
     deleteEntry (romanAt seededAt) entryId |> run |> okOrFail
     entryId
 
 /// Ein Comdirect-Import, der als vielleicht doppelt wartet.
-let private held () : EntryId =
+let held () : EntryId =
     let id = newEntryId ()
     append id ComdirectImport (
         EntryImportedFromComdirect {
@@ -128,7 +128,7 @@ let private held () : EntryId =
     id
 
 /// Ein Comdirect-Import, der BBs Gegenbuchung eines Übertrags ersetzt hat.
-let private takenOver () : EntryId =
+let takenOver () : EntryId =
     let ing, comdirect = newLedgerAccountId (), newLedgerAccountId ()
     let ingYnab, comdirectYnab = YnabAccountId (Guid.NewGuid()), YnabAccountId (Guid.NewGuid())
     CounterpartTakeoverFixture.saveAccount ing ingYnab "ING"

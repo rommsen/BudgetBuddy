@@ -177,7 +177,7 @@ export async function mockDepotEntries(page) {
   const entriesOf = (accountId) => [
     buildEntryFixture(accountId, 1, {
       Date: day, Amount: eur(1009.33), Payee: "Bewertung Beispiel", CategoryName: null, CategoryGroupName: null,
-      CategoryId: null, Origin: "ValuedFromDepot", NeedsReview: true,
+      CategoryId: null, Origin: "ValuedFromDepot", UserName: null, NeedsReview: true,
     }),
   ];
   // „Alle im Budget“ fragt ohne Konto mit dem Umfang „nur Konten im Budget“ (ledger-k4d2r): nie das Direkt-Depot.

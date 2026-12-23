@@ -326,7 +326,7 @@ let textTests =
         test "Der Betrag einer Bewegungszeile trägt bei jeder Herkunft sein Vorzeichen, die Null keins" {
             let movement origin oldAssigned newAssigned : HistoryEntry =
                 Movement
-                    { MovementId = Guid.NewGuid()
+                    { UserName = None; MovementId = Guid.NewGuid()
                       ApplicationId = Guid.NewGuid()
                       OccurredAt = DateTime(2026, 10, 3, 9, 30, 0, DateTimeKind.Utc)
                       Origin = origin

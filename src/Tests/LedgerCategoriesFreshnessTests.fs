@@ -199,7 +199,7 @@ let private lebensmittelWith (amount: decimal) =
     [ category lebensmittelId "Alltag" "Lebensmittel" (Some (eur amount)) ]
 
 let private expense : LedgerEntryView =
-    { Id = Guid.Parse "0195f500-0000-7000-8000-00000000f001"
+    { UserName = None; Id = Guid.Parse "0195f500-0000-7000-8000-00000000f001"
       AccountId = Guid.Parse "0195e500-0000-7000-8000-000000000001"
       Date = DateTime.Today
       Amount = eur -30m

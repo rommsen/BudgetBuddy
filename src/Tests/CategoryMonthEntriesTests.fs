@@ -57,7 +57,7 @@ let private query (category: CategoryRef) (month: string) : CategoryMonthQuery =
     { CategoryId = id; Month = month }
 
 let private read (category: CategoryRef) (month: string) : CategoryMonthEntry list =
-    match Server.Api.ledgerApi.getCategoryMonthEntries (query category month) |> Async.RunSynchronously with
+    match (Server.Api.ledgerApi asRoman).getCategoryMonthEntries (query category month) |> Async.RunSynchronously with
     | Ok entries -> entries
     | Error message -> failtest message
 

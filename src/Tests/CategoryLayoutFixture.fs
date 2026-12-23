@@ -18,6 +18,7 @@ let isolated () : SqliteConnection * (unit -> SqliteConnection) =
     let anchor = new SqliteConnection(connectionString)
     anchor.Open()
     EventStore.createSchemaOn anchor
+    Server.UserStore.createSchemaOn anchor
     Budgeting.Persistence.createCategoryLayoutSchemaOn anchor
     // Der gespeicherte Stand eines Monats (Deaktivieren und Picker lesen Verfügbar daraus).
     Budgeting.Persistence.createYnabMonthSnapshotSchemaOn anchor

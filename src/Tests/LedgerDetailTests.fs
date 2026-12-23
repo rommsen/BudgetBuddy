@@ -50,7 +50,7 @@ let private okOutcome : ReviewMarkOutcome =
       Change = ReviewMarkChanged }
 
 let private historyLine (sequence: int) (origin: LedgerOrigin) (description: string) : LedgerHistoryLine =
-    { Sequence = sequence
+    { UserName = None; Sequence = sequence
       OccurredAt = DateTime(2026, 9, 10, 17, 50 + sequence, 0, DateTimeKind.Local)
       Origin = origin
       Description = description
@@ -435,11 +435,12 @@ let contentTests =
             Expect.isEmpty (splitLineTexts (entry 1)) "keine Zeilen"
 
         testCase "die Herkunft-Zeile zeigt für jede Art das Wort der Domäne" <| fun () ->
-            Expect.equal (originLabel ImportedFromComdirect) "Comdirect-Import" "Comdirect-Import"
-            Expect.equal (originLabel DecidedByRule) "Regel" "Regel"
-            Expect.equal (originLabel MirroredFromYnab) "YNAB-Spiegel" "YNAB-Spiegel"
-            // Das Wort kommt aus `originLabel` (Domäne): in BB entschieden heißt dort "Roman in BB".
-            Expect.equal (originLabel DecidedInBb) "Roman in BB" "In BB entschieden"
+            Expect.equal (originLabel None ImportedFromComdirect) "Comdirect-Import" "Comdirect-Import"
+            Expect.equal (originLabel None DecidedByRule) "Regel" "Regel"
+            Expect.equal (originLabel None MirroredFromYnab) "YNAB-Spiegel" "YNAB-Spiegel"
+            // Das Wort kommt aus `originLabel` (Domäne): in BB entschieden heißt dort „<Name> in BB“.
+            Expect.equal (originLabel (Some "Lena") DecidedInBb) "Lena in BB" "In BB entschieden, mit dem Namen des Nutzers"
+            Expect.equal (originLabel None DecidedInBb) "BB" "ohne Namen (älterer Server)"
 
         // ledger-zfj78: die Zeitleiste mit Punkten ist entfallen, die Historie folgt §7.11 (`historyItems`).
         testCase "die Historie erscheint neueste zuerst" <| fun () ->

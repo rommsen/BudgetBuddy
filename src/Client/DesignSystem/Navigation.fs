@@ -80,6 +80,9 @@ type Props = {
     /// Stehen die Einstellungen offen? Dann ist das Zahnrad in Rail und Seitenleiste markiert.
     SettingsActive: bool
     OnSettings: unit -> unit
+    /// Der Name des Nutzers dieses Geräts, rechts am Eintrag „Einstellungen“ der Seitenleiste (infrastructure-hndrc).
+    /// `None`, bis die Nutzer geladen sind.
+    UserName: string option
     OnBrand: unit -> unit
     Accounts: SidebarAccounts
     /// Die Zahl an der Übersicht in Rail und Seitenleiste: die zu prüfenden Buchungen (ledger-s1weh). Bei 0 steht
@@ -300,8 +303,19 @@ let private sideRowClass (active: bool) =
     + if active then $"{Backgrounds.surface} {Colors.accent}"
       else $"{Colors.textSecondary} hover:bg-surface-hover hover:text-text-primary"
 
-/// Eine Zeile der Seitenleiste: Ort oder Einstellungen, rechts der Zähler (ledger-s1weh, Mono 11 px, „braucht dich“).
-let private sideRow (active: bool) (label: string) (icon: IconSize -> IconColor -> ReactElement) (count: int option) (onClick: unit -> unit) =
+/// Der Name des Nutzers dieses Geräts am rechten Rand des Eintrags „Einstellungen“: 12 px `text-muted`, bei Platzmangel
+/// gekürzt (infrastructure-hndrc).
+let userName (name: string) =
+    Html.span [
+        prop.custom ("data-testid", "nav-user")
+        prop.className $"ml-auto min-w-0 truncate pl-2 {FontSizes.xs} {Colors.textMuted}"
+        prop.title name
+        prop.text name
+    ]
+
+/// Eine Zeile der Seitenleiste mit `trailing` am rechten Rand. Mit `labelStays` bleibt der Name des Eintrags bei
+/// Platzmangel ganz.
+let private sideRowWith (labelStays: bool) (active: bool) (label: string) (icon: IconSize -> IconColor -> ReactElement) (trailing: ReactElement) (onClick: unit -> unit) =
     Html.button [
         prop.type' "button"
         ariaCurrent active
@@ -309,12 +323,23 @@ let private sideRow (active: bool) (label: string) (icon: IconSize -> IconColor 
         prop.onClick (fun _ -> onClick ())
         prop.children [
             icon Side (if active then Accent else Default)
-            Html.span [ prop.className "truncate"; prop.text label ]
-            match count with
-            | Some n when n > 0 -> countBadge "ml-auto" n
-            | _ -> Html.none
+            Html.span [ prop.className (if labelStays then "shrink-0" else "truncate"); prop.text label ]
+            trailing
         ]
     ]
+
+/// Ein Ort der Seitenleiste, rechts der Zähler (ledger-s1weh, Mono 11 px, „braucht dich“).
+let private sideRow (active: bool) (label: string) (icon: IconSize -> IconColor -> ReactElement) (count: int option) (onClick: unit -> unit) =
+    let badge =
+        match count with
+        | Some n when n > 0 -> countBadge "ml-auto" n
+        | _ -> Html.none
+    sideRowWith false active label icon badge onClick
+
+/// Der Eintrag „Einstellungen“ unten in der Seitenleiste, rechts der Name des Nutzers dieses Geräts. Bei Platzmangel
+/// kürzt der Name, „Einstellungen“ bleibt ganz.
+let private settingsRow (props: Props) =
+    sideRowWith true props.SettingsActive "Einstellungen" gear (props.UserName |> Option.map userName |> Option.defaultValue Html.none) props.OnSettings
 
 let private accountValue (value: AccountValue) =
     match value with
@@ -427,7 +452,7 @@ let sidebar (props: Props) =
             sidebarGroupHead "Budget" None
             accountsSection props.Accounts
             Html.div [ prop.className "flex-1 min-h-4" ]
-            sideRow props.SettingsActive "Einstellungen" gear None props.OnSettings
+            settingsRow props
         ]
     ]
 
@@ -481,7 +506,7 @@ let sidebarPreview (props: Props) =
             sidebarGroupHead "Budget" None
             accountsSection props.Accounts
             Html.div [ prop.className "flex-1" ]
-            sideRow props.SettingsActive "Einstellungen" gear None props.OnSettings
+            settingsRow props
         ]
     ]
 

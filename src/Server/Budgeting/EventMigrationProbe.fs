@@ -124,6 +124,7 @@ let private legacyMovements (conn: SqliteConnection) (filter: MovementFilter) : 
             { MovementId = Guid.Parse r.id
               ApplicationId = Guid.Parse r.application_id
               OccurredAt = dateFromText r.occurred_at
+              UserName = None
               Origin = Decision origin
               Month = r.month
               CategoryId = Guid.Parse r.category_id
@@ -194,6 +195,7 @@ let private legacyPauseEvents (conn: SqliteConnection) (categoryId: Guid) (month
         let pause =
             { EventId = Guid.Parse r.id
               OccurredAt = dateFromText r.occurred_at
+              UserName = None
               Month = r.month
               CategoryId = Guid.Parse r.category_id
               CategoryName = r.category_name }
@@ -226,6 +228,7 @@ let private legacyTargetChanges (conn: SqliteConnection) (categoryId: Guid) (mon
         |> Result.map (fun kind ->
             { ChangeId = Guid.Parse r.id
               OccurredAt = dateFromText r.occurred_at
+              UserName = None
               Month = r.month
               CategoryId = Guid.Parse r.category_id
               CategoryName = r.category_name
@@ -351,13 +354,13 @@ let internal probeBudgetEventMigrationOn (conn: SqliteConnection) : BudgetEventM
     migrateBudgetEventsOn conn |> ignore
 
     let after =
-        { History = queryMovements conn { CategoryId = None; Month = None; Origin = None }
+        { History = queryMovements Map.empty conn { CategoryId = None; Month = None; Origin = None }
           CategoryHistories =
             categoryMonths
             |> List.map (fun (c, m) ->
-                queryMovements conn { CategoryId = Some c; Month = Some m; Origin = None },
-                queryPauseEvents conn c m,
-                queryTargetChanges conn c m)
+                queryMovements Map.empty conn { CategoryId = Some c; Month = Some m; Origin = None },
+                queryPauseEvents Map.empty conn c m,
+                queryTargetChanges Map.empty conn c m)
           Recent = queryRecentCategories conn MoneyMoved 10
           Paused = months |> List.map (queryPausedCategories conn)
           LastChanges = queryLastTargetChanges conn

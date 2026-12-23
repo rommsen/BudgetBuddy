@@ -16,7 +16,7 @@ let private eur (amount: decimal) : Money = { Amount = amount; Currency = "EUR" 
 let private at = DateTime(2026, 10, 3, 9, 5, 0, DateTimeKind.Utc)
 
 let private run origin (amount: decimal) (status: RunStatus) : HistoryRun =
-    { RunId = Guid.NewGuid()
+    { UserName = None; RunId = Guid.NewGuid()
       OccurredAt = at
       Origin = origin
       Month = "2026-10-01"
@@ -26,14 +26,14 @@ let private run origin (amount: decimal) (status: RunStatus) : HistoryRun =
       Lines = [] }
 
 let private targetRow (status: HistoryStatus option) : HistoryTargetRow =
-    { EntryId = Guid.NewGuid()
+    { UserName = None; EntryId = Guid.NewGuid()
       OccurredAt = at
       Month = "2026-11-01"
       Text = "Target pausiert, Urlaub"
       Status = status }
 
 let private movement origin (latest: LineOutcome option) : HistoryMovement =
-    { MovementId = Guid.NewGuid()
+    { UserName = None; MovementId = Guid.NewGuid()
       ApplicationId = Guid.NewGuid()
       OccurredAt = at
       Origin = origin
@@ -47,14 +47,14 @@ let private movement origin (latest: LineOutcome option) : HistoryMovement =
       ReplacedBy = None }
 
 let private pause : HistoryPause =
-    { EventId = Guid.NewGuid()
+    { UserName = None; EventId = Guid.NewGuid()
       OccurredAt = at
       Month = "2026-10-01"
       CategoryId = Guid.NewGuid()
       CategoryName = "Urlaub" }
 
 let private targetChange : HistoryTargetChange =
-    { ChangeId = Guid.NewGuid()
+    { UserName = None; ChangeId = Guid.NewGuid()
       OccurredAt = at
       Month = "2026-10-01"
       CategoryId = Guid.NewGuid()
@@ -73,7 +73,7 @@ let private targetChange : HistoryTargetChange =
 [<Tests>]
 let tests =
     testList "Budget-Historie: Zeilen nach §7.11" [
-        test "Das Kürzel: BB für Entscheidungen in BB, YNAB für Beobachtetes und Übernommenes" {
+        test "Das Kürzel: BB für Entscheidungen in BB ohne Namen, YNAB für Beobachtetes und Übernommenes" {
             for origin in [ MovementOrigin.TargetsApplied; MovementOrigin.MoneyMoved; MovementOrigin.MoneyAssigned ] do
                 Expect.equal (rowItem (RunRow (run (Decision origin) 20m RunWritten))).Who "BB" $"{origin}"
             Expect.equal (rowItem (RunRow (run ObservedInYnab 20m RunFromYnab))).Who "YNAB" "in YNAB zugewiesen"

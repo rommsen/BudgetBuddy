@@ -400,7 +400,7 @@ let handlerTests =
 
         // ledger-etfe2: der Client trägt den Stand aller Seiten ein, bevor die Liste nachlädt.
         testCase "Setzen, Wechseln, Lösen und Aufteilen nennen die Buchung und ihre anderen Seiten mit neuem Stand, eine reine Kategorie nicht" <| fun () ->
-            let api = Server.Api.ledgerApi
+            let api = Server.Api.ledgerApi asRoman
             let changed (command: Async<Result<CategoryChangeOutcome, string>>) =
                 match run command with
                 | Ok outcome -> outcome.ChangedEntries

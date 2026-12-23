@@ -20,7 +20,7 @@ let private account = Guid.Parse "0195e800-0000-7000-8000-0000000000aa"
 let private food = Guid.Parse "0195d800-0000-7000-8000-0000000000f1"
 
 let private entryOf (n: int) : LedgerEntryView =
-    { Id = Guid.Parse $"0195f810-0000-7000-8000-{n:D12}"
+    { UserName = None; Id = Guid.Parse $"0195f810-0000-7000-8000-{n:D12}"
       AccountId = account
       Date = DateTime(2026, 11, n)
       Amount = eur -10m

@@ -393,14 +393,14 @@ let historyLanguageTests =
         }
 
         test "Historien-Zeile traegt Nummer, Zeitpunkt und Herkunft" {
-            let line = ReadModel.toHistoryLine false (recorded 3 Actor.YnabMirror EntryDeletionObservedInYnab)
+            let line = ReadModel.toHistoryLine Map.empty false (recorded 3 Actor.YnabMirror EntryDeletionObservedInYnab)
             Expect.equal line.Sequence 3 "Die laufende Nummer kommt aus dem Log"
             Expect.equal
                 line.OccurredAt
                 (DateTime(2026, 3, 5, 7, 15, 0, DateTimeKind.Utc))
                 "Der Zeitpunkt kommt aus dem Umschlag"
             Expect.equal line.Origin MirroredFromYnab "Der Actor wird zur Herkunft"
-            Expect.equal (originLabel line.Origin) "YNAB-Spiegel" "So heisst die Herkunft im Kassenbuch"
+            Expect.equal (originLabel None line.Origin) "YNAB-Spiegel" "So heisst die Herkunft im Kassenbuch"
         }
 
         test "Jeder Actor hat eine Herkunft in der Sprache des Kassenbuchs" {
@@ -409,7 +409,7 @@ let historyLanguageTests =
             Expect.equal (ReadModel.originOf (Actor.Rule (RuleId (Guid.NewGuid())))) DecidedByRule "Regel"
             Expect.equal (ReadModel.originOf romanInBb) DecidedInBb "Mensch in BB"
             Expect.equal (ReadModel.originOf Actor.QuickAdd) AddedViaQuickAdd "Quick Add"
-            Expect.equal (originLabel ImportedFromComdirect) "Comdirect-Import" "Wortlaut aus dem README"
+            Expect.equal (originLabel None ImportedFromComdirect) "Comdirect-Import" "Wortlaut aus dem README"
         }
 
         test "Eine Kategorie aus dem Order-ID-Abgleich hat ihren eigenen Urheber in der Historie" {
@@ -418,9 +418,9 @@ let historyLanguageTests =
             // und nicht "Roman in BB".
             Expect.equal (ReadModel.originOf (Actor.OrderIdMatch "order-42")) MatchedByOrderId
                 "Order-ID-Abgleich ist eine eigene Herkunft"
-            Expect.equal (originLabel MatchedByOrderId) "Order-ID-Abgleich" "Wortlaut aus dem README"
+            Expect.equal (originLabel None MatchedByOrderId) "Order-ID-Abgleich" "Wortlaut aus dem README"
 
-            let line = ReadModel.toHistoryLine false (recorded 2 (Actor.OrderIdMatch "order-42") EntryDeletionObservedInYnab)
+            let line = ReadModel.toHistoryLine Map.empty false (recorded 2 (Actor.OrderIdMatch "order-42") EntryDeletionObservedInYnab)
             Expect.equal line.Origin MatchedByOrderId "die Historien-Zeile zeigt den Order-ID-Urheber"
         }
     ]
@@ -782,7 +782,7 @@ let reducerTests =
             let lines =
                 [ recorded 1 Actor.YnabMirror EntryDeletionObservedInYnab
                   recorded 2 Actor.YnabMirror EntryDeletionObservedInYnab ]
-                |> List.map (ReadModel.toHistoryLine false)
+                |> List.map (ReadModel.toHistoryLine Map.empty false)
             let opened, _, _ = Components.Ledger.State.update (OpenDetail (entryView 1 -42.5m false)) (freshModel ())
             let updated, _, _ = Components.Ledger.State.update (HistoryLoaded (entryGuid 1, 0, Ok lines)) opened
             match updated.History with

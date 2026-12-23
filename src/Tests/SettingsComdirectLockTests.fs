@@ -54,7 +54,8 @@ let private portsWith (calls: Calls) : SettingsState.SettingsPorts =
       SaveIngCredentials = fun _ -> failtest "keine ING-Zugangsdaten"
       TestIngConnection = fun () -> failtest "kein ING-Test"
       SaveIngImportAccounts = fun _ -> failtest "keine ING-Konten"
-      Persons = Components.Settings.Persons.livePorts }
+      Persons = Components.Settings.Persons.livePorts
+      Users = Components.Settings.Users.livePorts }
 
 /// Ein Aufruf, dessen Antwort ausbleibt (im Browser Status 0).
 let private lost (_: 'a) : Async<'b> = async { return failwith "Http error (0)" }
@@ -71,7 +72,8 @@ let private lostPorts : SettingsState.SettingsPorts =
       SaveIngCredentials = lost
       TestIngConnection = lost
       SaveIngImportAccounts = lost
-      Persons = Components.Settings.Persons.livePorts }
+      Persons = Components.Settings.Persons.livePorts
+      Users = Components.Settings.Users.livePorts }
 
 let private view : AppSettingsView =
     { Comdirect = Some { HasClientId = true; HasClientSecret = true; HasUsername = true; HasPassword = true; AccountId = Some "konto-a" }

@@ -69,7 +69,10 @@ let private eventCount (entryId: EntryId) = loadEventsForEntry entryId |> run |>
 
 [<Tests>]
 let domainTests =
-    testList "Wartende Buchung: Domäne" [
+    // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
+    // (`TestGroups.InMemoryDb`).
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Wartende Buchung: Domäne" [
 
         testCase "EntryHeldAsPossibleDuplicate trägt Typname, Schema-Version und übersteht die Codec-Rundreise" <| fun () ->
             let body = EntryHeldAsPossibleDuplicate heldPayload

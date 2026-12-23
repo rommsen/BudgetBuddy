@@ -27,7 +27,7 @@ let private categories =
     [ category 1 "Alltag" "Haushalt"; category 2 "Wohnen" "Möbel"; category 3 "Alltag" "Lebensmittel" ]
 
 let private entryOf (n: int) : LedgerEntryView =
-    { Id = Guid.Parse $"0195f6a1-0000-7000-8000-{n:D12}"
+    { UserName = None; Id = Guid.Parse $"0195f6a1-0000-7000-8000-{n:D12}"
       AccountId = Guid.Parse "0195f6a2-0000-7000-8000-000000000001"
       Date = DateTime.Today
       Amount = eur -81.90m

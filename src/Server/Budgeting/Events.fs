@@ -313,7 +313,7 @@ let schemaVersionOf (event: BudgetEvent) : int =
 
 /// Die Actor-Art einer Entscheidung in BB. Nur sie trägt einen Nutzer in `actor_ref` (ADR 0121).
 [<Literal>]
-let private UserDecisionKind = "UserInBb"
+let UserDecisionKind = "UserInBb"
 
 /// Die Actor-Art (ADR 0084 Punkt 2): Entscheidungen, Pausen und ungesendet geschlossene Ziele
 /// kommen von einem Nutzer (`toNewEvent` setzt seine Id), Rückschreib- und Schritt-Ergebnisse vom Spiegel.

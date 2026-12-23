@@ -60,6 +60,7 @@ let private withCapture (change: Components.Ledger.Capture.CaptureState -> Compo
     { m with Ledger = { m.Ledger with Capture = Some (change blankCapture) } }
 
 let private anEntry : Shared.Domain.LedgerEntryView = {
+    UserName = None
     Id = Guid.Parse "0195f900-0000-7000-8000-000000000001"
     AccountId = Guid.Parse "0195e900-0000-7000-8000-000000000001"
     Date = DateTime(2026, 10, 1)

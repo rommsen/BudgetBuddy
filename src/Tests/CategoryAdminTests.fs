@@ -94,7 +94,7 @@ let private storedCategory connect (id: Guid) =
 /// Die Seite Kategorien auf `connect` mit `ids` als Folge neuer Ids.
 let private apiWith (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection) (ids: Guid list) =
     let pending = Collections.Generic.Queue<Guid>(ids)
-    Server.Api.categoryApiWith
+    Server.Api.categoryApiWith asRoman
         connect
         { LoadMonthlyActivity = (fun _ _ -> async { return Map.empty }); LoadFirstEntryDate = (fun () -> async { return None }) }
         (fun () -> pending.Dequeue())
@@ -460,7 +460,7 @@ let apiTests =
 
         testCase "die Seite ohne lesbare Liste: Satz statt Ausnahme" <| fun () ->
             let api =
-                Server.Api.categoryApiWith
+                Server.Api.categoryApiWith asRoman
                     (fun () -> failwith "keine Datenbank")
                     { LoadMonthlyActivity = (fun _ _ -> failwith "kein Kassenbuch"); LoadFirstEntryDate = (fun () -> failwith "kein Kassenbuch") }
                     (fun () -> failwith "keine Id")
@@ -670,7 +670,7 @@ let withoutTakeoverTests =
                         }
                   LoadFirstEntryDate = fun () -> async { return Some (DateTime(2026, 1, 1)) } }
             let api =
-                Server.Api.categoryApiWith
+                Server.Api.categoryApiWith asRoman
                     connect
                     spent
                     Guid.NewGuid

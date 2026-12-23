@@ -14,7 +14,7 @@ open Components.Ledger.View
 let private eur (amount: decimal) : Money = { Amount = amount; Currency = "EUR" }
 
 let private entryOf (removal: EntryRemovalView option) : LedgerEntryView =
-    { Id = Guid.Parse "0195f700-0000-7000-8000-00000000c209"
+    { UserName = None; Id = Guid.Parse "0195f700-0000-7000-8000-00000000c209"
       AccountId = Guid.Parse "0195e700-0000-7000-8000-000000000001"
       Date = DateTime(2026, 12, 12)
       Amount = eur -10m

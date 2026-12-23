@@ -321,7 +321,10 @@ let private recategorized (oldSplits: TransactionSplit list) (newSplits: Transac
 
 [<Tests>]
 let historyTests =
-    testList "Memo und Aufteilen: Historie" [
+    // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
+    // (`TestGroups.InMemoryDb`).
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Memo und Aufteilen: Historie" [
 
         testCase "Memo gesetzt, geändert, entfernt" <| fun () ->
             let describe changed = ReadModel.describe (EntryMemoChangedInBb changed)

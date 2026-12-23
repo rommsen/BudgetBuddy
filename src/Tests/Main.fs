@@ -39,6 +39,8 @@ let main args =
     Environment.SetEnvironmentVariable("USE_MEMORY_DB", "true")
 
     installConsoleWithoutLock ()
+    // Die Sichten von Kassenbuch und Budget lesen die Namen der Nutzer; in der Produktion legt `Program.fs` die Tabelle an.
+    Server.UserStore.initializeUsersSchema ()
     // Markiert den Direktaufruf: `ConsoleDeadlockTests` verlangt dann die strenge Prüfung.
     AppContext.SetSwitch(ConsoleDeadlockTests.directRunSwitch, true)
 

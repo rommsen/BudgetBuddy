@@ -141,7 +141,7 @@ let endpointTests =
             |> Async.RunSynchronously
 
             let accounts =
-                match Server.Api.ledgerApi.getBudgetAccounts () |> Async.RunSynchronously with
+                match (Server.Api.ledgerApi asRoman).getBudgetAccounts () |> Async.RunSynchronously with
                 | Ok accounts -> accounts |> List.filter (fun x -> x.Name.StartsWith prefix)
                 | Error e -> failtest e
             let ynabOf (account: LedgerAccount) = match account.Link with YnabMirrored id -> id | BbOwned -> failwith "gespiegelt erwartet"
@@ -192,7 +192,7 @@ let transferTargetEndpointTests =
             |> Async.RunSynchronously
 
             let targets =
-                Server.Api.ledgerApi.getTransferTargets () |> Async.RunSynchronously
+                (Server.Api.ledgerApi asRoman).getTransferTargets () |> Async.RunSynchronously
                 |> List.filter (fun t -> t.Name.StartsWith prefix)
             Expect.equal
                 targets

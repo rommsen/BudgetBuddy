@@ -131,13 +131,13 @@ let rowItem (row: GeneralHistoryRow) : HistoryList.Item =
     | RunRow run ->
         { Key = string run.RunId
           When = historyTimeText run.OccurredAt
-          Who = originWho run.Origin
+          Who = originWho run.UserName run.Origin
           Text = run.Text
           Amount = Some (fst (runAmount run)) }
     | TargetRow target ->
         { Key = string target.EntryId
           When = historyTimeText target.OccurredAt
-          Who = WhoBb
+          Who = Shared.Domain.decidedInBbLabel target.UserName
           Text = target.Text
           Amount = None }
 

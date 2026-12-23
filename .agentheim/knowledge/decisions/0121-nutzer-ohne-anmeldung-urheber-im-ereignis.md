@@ -65,3 +65,7 @@ Das ist eine Zuordnung und keine Zugriffskontrolle: Wer BB im Tailnet erreicht, 
 - **401 bei fehlendem Nutzer:** verworfen. Beim Client kommt nur „Http error (401)“ an, der Satz ginge verloren.
 - **Personenliste der Steckbriefe mitbenutzen:** verworfen. Roman hat zwei Listen entschieden; Personen lassen sich
   löschen, Nutzer nicht.
+
+## Nachtrag
+
+**Nachtrag 2026-12-23 (infrastructure-hndrc):** Punkt 5 ist umgesetzt, `src/Server/Api.fs` setzt nicht mehr fest Roman. Die Ablehnung gilt für jeden schreibenden Endpoint von `LedgerApi`, `BudgetApi` und `CategoryApi`, auch für die, die nur Zustand schreiben. Einstellungen, Regeln, Abruf, Steckbriefe, `UsersApi` und `/bot/` brauchen keinen Header. Eine ungültige Referenz ist auch beim Lesen des Budgets ein Fehler. Schema und Saat der Nutzer liegen in `src/Server/UserStore.fs`, die festen Ids weiter in `src/Server/Users.fs`.

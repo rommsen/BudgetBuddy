@@ -112,7 +112,8 @@ let private routedEntry : LedgerEntryView =
       ExternalLinks = []
       PossibleDuplicate = None
       CategoryFromOrderId = false
-      ReplacedCounterpartDate = None }
+      ReplacedCounterpartDate = None
+      UserName = None }
 
 let private updateFull msg model = Components.Ledger.State.update msg model
 

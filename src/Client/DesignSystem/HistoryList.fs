@@ -8,7 +8,7 @@ module Client.DesignSystem.HistoryList
 open Feliz
 open Client.DesignSystem.Tokens
 
-/// Ein Eintrag der Historie, schon als Text: `When` etwa „06.11. 18:40“, `Who` das Kürzel wie „ROMAN“ (der
+/// Ein Eintrag der Historie, schon als Text: `When` etwa „06.11. 18:40“, `Who` das Kürzel wie „Roman in BB“ (der
 /// Baustein setzt es nur in Großbuchstaben), `Amount` der fertig formatierte Betrag oder `None`.
 type Item = {
     Key: string
@@ -23,7 +23,7 @@ let whoTag (who: string) : ReactElement =
     Html.span [
         prop.custom ("data-testid", "history-who")
         prop.className (
-            $"mr-1.5 inline-block whitespace-nowrap rounded border {Borders.default'} px-1 align-baseline " +
+            $"mr-1.5 inline-block max-w-full break-words rounded border {Borders.default'} px-1 align-baseline " +
             $"font-mono {FontSizes.micro} uppercase tracking-[0.06em] {Colors.textMuted}"
         )
         prop.text who

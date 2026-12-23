@@ -155,11 +155,14 @@ let private emptyPreview : Shared.Budgeting.TargetPreview =
 
 let private reviewState = { IsApproved = true; ClearedState = ReviewCleared }
 
-let private budget = budgetApi (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
+let private ledgerApi = ledgerApi asRoman
+
+let private budget = budgetApi asRoman (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
 
 /// Die Budget-Seite mit fester Uhr und dem Monat der Befehle aus `loadMonth` statt aus der geteilten Datenbank.
 let private budgetWith (loadMonth: string -> Async<YnabResult<Shared.Budgeting.YnabMonth>>) (now: DateTime) =
     budgetApiWith
+        asRoman
         (fun _ -> Server.Budgeting.CommandHandlers.OnlyInBb loadMonth)
         (fun () -> now)
         (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
@@ -172,7 +175,7 @@ let private emptyMonth (month: string) : Async<YnabResult<Shared.Budgeting.YnabM
 let private budgetFixed = budgetWith emptyMonth (DateTime(2026, 11, 5, 9, 0, 0, DateTimeKind.Utc))
 
 /// Die Seite Kategorien der laufenden App (budgeting-sn2sn: mit Berliner Monat).
-let private liveCategoryApi = categoryApi (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
+let private liveCategoryApi = categoryApi asRoman (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
 let private settings = settingsApi
 
 /// Das Kassenbuch der Seite Kategorien ohne Aktivität (Verfügbar beim Deaktivieren, budgeting-w6s2a).
@@ -182,6 +185,7 @@ let private emptyLedgerActivity : Server.Budgeting.CommandHandlers.LedgerActivit
 /// Die Seite Kategorien auf `connect`. Sie schreibt nur in BB (budgeting-w6s2a, budgeting-tehy1).
 let private unconfiguredCategoryApiOn (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection) =
     categoryApiWith
+        asRoman
         connect
         emptyLedgerActivity
         Guid.NewGuid
@@ -721,6 +725,7 @@ let private rows : Row list = [
           use _ = anchor
           let configured =
               categoryApiWith
+                  asRoman
                   connect
                   emptyLedgerActivity
                   Guid.NewGuid
@@ -852,6 +857,22 @@ let private rows : Row list = [
               Expect.equal (Server.Api.serverInfoApi.getServerVersion () |> run) (Some "2026-12-22T12:00:00Z") "nach einem Deploy"
           finally
               Environment.SetEnvironmentVariable (name, before) }
+
+    // ---------------- UsersApi (infrastructure-hndrc) ----------------
+    { Endpoint = "UsersApi.getUsers"; Case = "nicht lesbare Datenbank: Fehler statt Ausnahme, ohne deren Text"
+      Run = fun () ->
+          let broken = usersApiWith (fun () -> failwith "kaputt") Guid.NewGuid
+          Expect.equal (broken.getUsers () |> run) (Error Server.UserStore.usersUnreadableText) "Satz" }
+    { Endpoint = "UsersApi.addUser"; Case = "leerer und vergebener Name werden abgelehnt"
+      Run = fun () ->
+          Expect.equal (usersApi.addUser " " |> run) (Error [ Server.Validation.UserNameMissingText ]) "leer"
+          Expect.equal (usersApi.addUser "roman" |> run) (Error [ Server.Validation.UserNameTakenText ]) "vergeben" }
+    { Endpoint = "UsersApi.renameUser"; Case = "unbekannter Nutzer und leerer Name kommen zusammen"
+      Run = fun () ->
+          Expect.equal
+              (usersApi.renameUser (UserId (Guid.NewGuid ())) "" |> run)
+              (Error [ Server.UserStore.userUnknownText; Server.Validation.UserNameMissingText ])
+              "beide Gründe" }
 ]
 
 /// Endpoints aus der Reflection, als "Interface.methode".

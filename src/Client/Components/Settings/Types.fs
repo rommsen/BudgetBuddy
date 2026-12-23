@@ -216,6 +216,10 @@ type Model = {
 
     /// Karte „Personen“ für „läuft auf“ im Steckbrief (factsheets-pqk6h).
     Persons: Components.Settings.Persons.Model
+
+    /// Die Nutzer und wer dieses Gerät ist: Karte „Nutzer“, „Wer bist du?“ und der Name in der Seitenleiste
+    /// (infrastructure-hndrc).
+    Users: Components.Settings.Users.Model
 }
 
 /// Settings-specific messages
@@ -305,6 +309,8 @@ type Msg =
     | IngAccountsSaved of IngAccountDraft list * IngDepotDraft list * IngImportSelection * Result<unit, SaveFailure>
     // Karte „Personen“ (factsheets-pqk6h)
     | PersonsMsg of Components.Settings.Persons.Msg
+    // Karte „Nutzer“ und „Wer bist du?“ (infrastructure-hndrc)
+    | UsersMsg of Components.Settings.Users.Msg
 
 /// Nachricht an die Wurzel. Die Einstellungen melden alles am Ort (Regel R3, ADR 0098), deshalb gibt es nur `NoOp`.
 type ExternalMsg =
@@ -350,6 +356,7 @@ let isNextAction (msg: Msg) : bool =
     | SetIngDepotName _
     | SaveIngAccounts -> true
     | PersonsMsg personsMsg -> Components.Settings.Persons.isUserAction personsMsg
+    | UsersMsg usersMsg -> Components.Settings.Users.isUserAction usersMsg
     // Rollen ist keine Aktion: eine Rückmeldung bleibt stehen.
     | RevealIngCardRequested
     | RereadSettings

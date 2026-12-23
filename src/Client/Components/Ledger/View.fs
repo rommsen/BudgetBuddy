@@ -987,12 +987,12 @@ let dayTimeText (today: DateTime) (at: DateTime) : string =
 let historyLinesForDisplay (lines: LedgerHistoryLine list) : LedgerHistoryLine list = List.rev lines
 
 /// Das Kürzel der Herkunft in einer Zeile der Historie (§7.11, ledger-zfj78): wer den Eintrag schrieb, neutral und
-/// kurz. In BB entschieden und über Quick Add erfasst steht als BB, weil auch Lena in BB bucht (Roman, 2026-11-15);
+/// kurz. In BB entschieden und über Quick Add erfasst trägt den Namen des Nutzers („Lena in BB“, infrastructure-hndrc);
 /// der Order-ID-Abgleich steht als ABGLEICH, die Bewertungsbuchung aus dem Depotabruf als BEWERTUNG (ledger-nwd34).
-let historyWhoTag (origin: LedgerOrigin) : string =
+let historyWhoTag (userName: string option) (origin: LedgerOrigin) : string =
     match origin with
     | DecidedInBb
-    | AddedViaQuickAdd -> "BB"
+    | AddedViaQuickAdd -> decidedInBbLabel userName
     | AddedByBob -> "BOB"
     | MirroredFromYnab -> "YNAB"
     | DecidedByRule -> "REGEL"
@@ -1017,7 +1017,7 @@ let historyItems (lines: LedgerHistoryLine list) : HistoryList.Item list =
     |> List.map (fun line ->
         { Key = string line.Sequence
           When = historyWhenText line.OccurredAt
-          Who = historyWhoTag line.Origin
+          Who = historyWhoTag line.UserName line.Origin
           Text = line.Description
           Amount = historyAmountText line })
 
@@ -1897,7 +1897,7 @@ let private detailContent (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
           (fun () -> dispatch ToggleHistory)
           (historyView dispatch entry model.History)
 
-      Detail.originLine $"Herkunft: {originLabel entry.Origin}"
+      Detail.originLine $"Herkunft: {originLabel entry.UserName entry.Origin}"
 
       // Ganz unten wie im Prototyp (Version 17): "Buchung löschen" in Rot ohne Fläche, klein, volle Breite.
       if detailDeleteVisible entry then
@@ -6432,7 +6432,7 @@ let reviewCategoryValue (model: Model) (entry: LedgerEntryView) : ReviewCategory
 
 /// „<Tag> · <Konto> · <Herkunft>“ oben auf der Karte; der Tag wie in der Kassenbuch-Liste.
 let reviewMetaText (today: DateTime) (accountName: string) (entry: LedgerEntryView) : string =
-    $"{formatEntryDate today entry.Date} · {accountName} · {originLabel entry.Origin}"
+    $"{formatEntryDate today entry.Date} · {accountName} · {originLabel entry.UserName entry.Origin}"
 
 /// Die Vorschläge unter dem Feld: höchstens drei, ohne die aktuelle Kategorie, nur bekannte Kategorien. Auf einem Konto
 /// außerhalb des Budgets keine (ledger-hhgab).

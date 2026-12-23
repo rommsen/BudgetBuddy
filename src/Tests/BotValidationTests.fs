@@ -151,6 +151,6 @@ let botConfigTests =
 
         testCase "Bob ist eine eigene Herkunft mit Anzeigename Bob, nicht Quick Add" <| fun () ->
             Expect.equal (Ledger.QueryHandlers.ReadModel.originOf Bob) AddedByBob "Herkunft"
-            Expect.equal (originLabel AddedByBob) "Bob" "Anzeigename"
+            Expect.equal (originLabel None AddedByBob) "Bob" "Anzeigename"
             Expect.notEqual (Ledger.QueryHandlers.ReadModel.originOf Bob) (Ledger.QueryHandlers.ReadModel.originOf QuickAdd) "getrennt"
     ]

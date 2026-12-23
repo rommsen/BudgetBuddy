@@ -67,8 +67,8 @@ let pureTests =
         testCase "die Herkunft einer ING-Buchung heißt ING-Import, die Historie zeigt IMPORT" <| fun () ->
             let origin = Ledger.QueryHandlers.ReadModel.originOf IngImport
             Expect.equal origin ImportedFromIng "Herkunft aus dem Actor"
-            Expect.equal (originLabel origin) "ING-Import" "Name der Herkunft"
-            Expect.equal (Components.Ledger.View.historyWhoTag origin) "IMPORT" "Kürzel wie beim Comdirect-Import"
+            Expect.equal (originLabel None origin) "ING-Import" "Name der Herkunft"
+            Expect.equal (Components.Ledger.View.historyWhoTag None origin) "IMPORT" "Kürzel wie beim Comdirect-Import"
 
         testCase "EntryImportedFromIng stiftet die importid- und die ing-Verknüpfung mit dem Schlüssel" <| fun () ->
             let key = freshIngKey ()
@@ -141,14 +141,14 @@ let pureTests =
                 EventType = "EntryImportedFromIng"
                 SchemaVersion = 1
                 Event = ev (newEntryId ()) IngImport (EntryImportedFromIng (ingPayload (freshIngKey ()))) }
-            let line = Ledger.QueryHandlers.ReadModel.toHistoryLine false recorded
+            let line = Ledger.QueryHandlers.ReadModel.toHistoryLine Map.empty false recorded
             Expect.equal line.Description "ING-Import angelegt: Beispielmarkt, -23,45 EUR" "Satz"
             Expect.equal line.Amount (Some (eur -23.45m)) "Betrag"
             Expect.equal line.Origin ImportedFromIng "Herkunft der Zeile"
             let withoutPayee =
                 { recorded with Event = ev (newEntryId ()) IngImport (EntryImportedFromIng { ingPayload (freshIngKey ()) with Payee = None }) }
             Expect.equal
-                (Ledger.QueryHandlers.ReadModel.toHistoryLine false withoutPayee).Description
+                (Ledger.QueryHandlers.ReadModel.toHistoryLine Map.empty false withoutPayee).Description
                 "ING-Import angelegt: ohne Payee, -23,45 EUR"
                 "ohne Payee steht „ohne Payee“ an seiner Stelle"
     ]
@@ -248,6 +248,6 @@ let commandTests =
             match Ledger.QueryHandlers.getLedgerEntry guid |> Async.RunSynchronously with
             | Some view ->
                 Expect.equal view.Origin ImportedFromIng "Herkunft"
-                Expect.equal (originLabel view.Origin) "ING-Import" "Name im Detail"
+                Expect.equal (originLabel None view.Origin) "ING-Import" "Name im Detail"
             | None -> failtest "Buchung sollte lesbar sein"
     ]

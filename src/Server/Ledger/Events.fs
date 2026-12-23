@@ -2611,11 +2611,7 @@ let actorFromColumns (kind: string) (actorRef: string option) : Result<Actor, st
     | "Rule", Some id -> Ok (Rule (RuleId (Guid.Parse id)))
     | "Rule", None -> Error "Actor 'Rule' ohne RuleId gespeichert"
     // Bis infrastructure-dt2ta schrieb BB keine Referenz; alle diese Ereignisse sind von Roman.
-    | "UserInBb", None -> Ok (UserInBb romanUserId)
-    | "UserInBb", Some id ->
-        match Guid.TryParse id with
-        | true, guid -> Ok (UserInBb (UserId guid))
-        | false, _ -> Error $"Actor 'UserInBb' mit ungültiger Nutzer-Id gespeichert: '{id}'"
+    | "UserInBb", reference -> userOfReference reference |> Result.map UserInBb
     | "QuickAdd", _ -> Ok QuickAdd
     | "Bob", _ -> Ok Bob
     | "OrderIdMatch", Some orderId -> Ok (OrderIdMatch orderId)

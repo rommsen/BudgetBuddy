@@ -696,7 +696,10 @@ let private recentTests =
         match Budgeting.Persistence.queryRecentCategories conn MoneyMoved 10 with
         | Ok ids -> ids
         | Error message -> failtest message
-    testList "Zuletzt verwendet" [
+    // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
+    // (`TestGroups.InMemoryDb`).
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Zuletzt verwendet" [
         test "Ohne Ereignisse: leere Liste" {
             withDb (fun conn -> Expect.isEmpty (query conn) "leer")
         }
@@ -724,7 +727,11 @@ let private recentTests =
         testCase "Der Weg über die Abfrage liest die Bewegungen aus jedem Monat und keinen Monat" <| fun () ->
             Budgeting.Persistence.initializeBudgetingSchema ()
             let f, a, b = fake ()
-            let other = run (moveIn f "2031-05-01" (request (CategorySide a) (CategorySide b) 30000L))
+            // Weit nach jeder anderen Verschiebung im geteilten Log, auch denen mit der Uhr des Rechners
+            // (`RequestUserTests`): so sind diese beiden die jüngsten, gleich in welcher Folge die Listen laufen.
+            let latest = DateTime(2090, 1, 1, 9, 0, 0, DateTimeKind.Utc)
+            let other =
+                run (moveMoneyIn global.Persistence.getConnection f.Destination (romanAt latest) "2031-05-01" (request (CategorySide a) (CategorySide b) 30000L))
             Expect.isOk other "verschoben"
             let reads = f.Reads
             let recent = run (QueryHandlers.recentMoveCategories ()) |> Result.defaultValue []

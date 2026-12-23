@@ -267,6 +267,8 @@ let rec pageLoadCmd (page: Page) : Cmd<Msg> =
             Cmd.map SettingsMsg (Cmd.ofMsg Components.Settings.Types.LoadSettings)
             // Die Karte „Personen“ liest nur, wenn die Einstellungen offen sind, nicht beim Start der App (factsheets-pqk6h).
             Cmd.map SettingsMsg (Cmd.ofMsg (Components.Settings.Types.PersonsMsg Components.Settings.Persons.Load))
+            // Namen, die ein anderes Gerät geändert hat (infrastructure-hndrc). Beim Start der App läuft das Lesen schon.
+            Cmd.map SettingsMsg (Cmd.ofMsg (Components.Settings.Types.UsersMsg Components.Settings.Users.Load))
         ]
     | Styleguide ->
         // Presentational gallery — no data to load.

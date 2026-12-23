@@ -29,8 +29,11 @@ let roundHalfUp (value: decimal) : decimal =
 type TransactionId = TransactionId of string
 
 /// Ein Nutzer von BudgetBuddy (ohne Anmeldung und Passwort). Name und Reihenfolge stehen in der Tabelle `users`
-/// (`Server.Users`), in Ereignissen steht nur die Id.
+/// (`Server.UserStore`), in Ereignissen steht nur die Id.
 type UserId = UserId of Guid
+
+/// Ein Nutzer mit seinem heutigen Namen, in der Reihenfolge der Liste.
+type User = { Id: UserId; Name: string }
 
 // ============================================
 // Import-Ids (BBs eigene Dublettenerkennung)
@@ -957,16 +960,24 @@ type LedgerOrigin =
     /// Bewertungsbuchung aus dem Depotbestand des Bankabrufs (ADR 0117 Punkt 5, ledger-nwd34).
     | ValuedFromDepot
 
+/// Eine Entscheidung in BB in Historie und Herkunft: „<Name> in BB“, ohne bekannten Namen „BB“ (Antworten eines älteren
+/// Servers ohne `UserName`).
+let decidedInBbLabel (userName: string option) : string =
+    match userName with
+    | Some name -> $"{name} in BB"
+    | None -> "BB"
+
 /// Wie eine Herkunft im Kassenbuch heisst. Wortlaut aus dem Ubiquitous Language
-/// des Contexts; die Anzeige erfindet keine eigenen Worte.
-let originLabel (origin: LedgerOrigin) : string =
+/// des Contexts; die Anzeige erfindet keine eigenen Worte. `userName` ist der Name des Nutzers, der entschieden hat
+/// (`LedgerEntryView.UserName`), er zählt nur bei „in BB entschieden“ und bei Quick Add.
+let originLabel (userName: string option) (origin: LedgerOrigin) : string =
     match origin with
     | MirroredFromYnab -> "YNAB-Spiegel"
     | ImportedFromComdirect -> "Comdirect-Import"
     | ImportedFromIng -> "ING-Import"
     | DecidedByRule -> "Regel"
-    | DecidedInBb -> "Roman in BB"
-    | AddedViaQuickAdd -> "Quick Add"
+    | DecidedInBb
+    | AddedViaQuickAdd -> decidedInBbLabel userName
     | AddedByBob -> "Bob"
     | MatchedByOrderId -> "Order-ID-Abgleich"
     | ValuedFromDepot -> "Bewertung"
@@ -1124,6 +1135,9 @@ type LedgerEntryView = {
     Splits: TransactionSplit list
     /// Woher die Buchung stammt: der Actor ihres ersten Ereignisses.
     Origin: LedgerOrigin
+    /// Der heutige Name des Nutzers, der die Buchung in BB erfasst hat (Quick Add: Roman). `None` bei jeder anderen
+    /// Herkunft und für Antworten eines älteren Servers.
+    UserName: string option
     /// Warum die Buchung nicht mehr zählt (ledger-k2p9w), schon vom Server benannt; `None`, solange sie zählt. Die
     /// Buchung bleibt sichtbar und trägt das Wort des Grunds als Marke; sie zählt nicht mehr zum Kontostand (ADR 0013).
     Removal: EntryRemovalView option
@@ -1627,6 +1641,8 @@ type LedgerHistoryLine = {
     Sequence: int
     OccurredAt: DateTime
     Origin: LedgerOrigin
+    /// Der heutige Name des Nutzers, der in BB entschieden hat (Quick Add: Roman), sonst `None`.
+    UserName: string option
     /// Der sprechende Satz, z. B. "Kategorie in YNAB geändert: Lebensmittel → Restaurant".
     Description: string
     /// Der Betrag der Buchung, den der Eintrag setzt (ledger-zfj78, Styleguide §7.11): beim Anlegen (Spiegel,

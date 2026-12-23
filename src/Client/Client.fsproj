@@ -59,6 +59,7 @@
 
     <!-- Shared types -->
     <Compile Include="Types.fs" />
+    <Compile Include="DeviceUser.fs" />
     <Compile Include="Api.fs" />
     <Compile Include="RemotingProbe.fs" />
     <Compile Include="Pwa.fs" />
@@ -67,7 +68,10 @@
     <!-- Component: Settings -->
     <Compile Include="Components/BankConnectionBadge.fs" />
     <Compile Include="Components/Settings/Persons.fs" />
+    <Compile Include="Components/Settings/NameFields.fs" />
     <Compile Include="Components/Settings/PersonsView.fs" />
+    <Compile Include="Components/Settings/Users.fs" />
+    <Compile Include="Components/Settings/UsersView.fs" />
     <Compile Include="Components/Settings/Types.fs" />
     <Compile Include="Components/Settings/State.fs" />
     <Compile Include="Components/Settings/View.fs" />

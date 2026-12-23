@@ -16,6 +16,7 @@ let private eur (amount: decimal) : Money = { Amount = amount; Currency = "EUR" 
 let private accountId = Guid.Parse "0195e900-0000-7000-8000-000000000001"
 
 let private entryOn (n: int) (date: DateTime) (amount: decimal) : LedgerEntryView = {
+    UserName = None
     Id = Guid.Parse $"0195f900-0000-7000-8000-0000000000{n:D2}"
     AccountId = accountId
     Date = date

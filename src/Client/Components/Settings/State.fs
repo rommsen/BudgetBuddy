@@ -8,6 +8,7 @@ open Types
 open Shared.Domain
 
 module Persons = Components.Settings.Persons
+module Users = Components.Settings.Users
 
 module DateField = Client.DesignSystem.DateField
 
@@ -69,8 +70,10 @@ let init () : Model * Cmd<Msg> =
         IngYnabAccounts = NotAsked
         EditingSection = None
         Persons = Persons.init
+        Users = Users.initFor (DeviceUser.read ())
     }
-    model, Cmd.batch [ Cmd.ofMsg LoadSettings; Cmd.ofMsg LoadLenaFlagSettings ]
+    // Die Nutzer lädt schon der Start der App: „Wer bist du?“ steht vor jeder Seite.
+    model, Cmd.batch [ Cmd.ofMsg LoadSettings; Cmd.ofMsg LoadLenaFlagSettings; Cmd.ofMsg (UsersMsg Users.Load) ]
 
 /// "Bank trennen" schreibt und wird nie wiederholt. `call` ist der Remoting-Aufruf, unter .NET ein
 /// Ersatz. Geht die Antwort verloren, ist das `BankDisconnectAnswerLost`: ein eigener Fall, kein Text
@@ -101,6 +104,8 @@ type SettingsPorts = {
     SaveIngImportAccounts: IngImportSelection -> Async<SettingsResult<unit>>
     /// Karte „Personen“ (factsheets-pqk6h): Lesen, Anlegen, Umbenennen, Löschen und Fokus.
     Persons: Persons.PersonsPorts
+    /// Nutzer (infrastructure-hndrc): Lesen, Anlegen, Umbenennen, Merken und Fokus.
+    Users: Users.UsersPorts
 }
 
 let livePorts : SettingsPorts = {
@@ -115,6 +120,7 @@ let livePorts : SettingsPorts = {
     TestIngConnection = fun () -> async { return! Api.settings.testIngConnection () }
     SaveIngImportAccounts = fun choices -> async { return! Api.settings.saveIngImportAccounts choices }
     Persons = Persons.livePorts
+    Users = Users.livePorts
 }
 
 /// Die Antwort auf ein Speichern: die des Servers, oder `AnswerMissing`, wenn sie unterwegs verloren ging.
@@ -888,6 +894,10 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
     | PersonsMsg personsMsg ->
         let persons, cmd = Persons.updateWith ports.Persons personsMsg model.Persons
         { model with Persons = persons }, Cmd.map PersonsMsg cmd, NoOp
+
+    | UsersMsg usersMsg ->
+        let users, cmd = Users.updateWith ports.Users usersMsg model.Users
+        { model with Users = users }, Cmd.map UsersMsg cmd, NoOp
 
 /// Jede Aktion des Nutzers nimmt die Rückmeldung weg (R3), dann gilt die Nachricht.
 let updateWith (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =

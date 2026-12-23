@@ -29,18 +29,18 @@ let private step (msg: Msg) (model: Model) : Model =
     model'
 
 let private line (sequence: int) (origin: LedgerOrigin) (at: DateTime) (text: string) : LedgerHistoryLine =
-    { Sequence = sequence; OccurredAt = at; Origin = origin; Description = text; Amount = None; Removes = false }
+    { UserName = None; Sequence = sequence; OccurredAt = at; Origin = origin; Description = text; Amount = None; Removes = false }
 
 [<Tests>]
 let historyTests =
     testList "Detail: Historie nach §7.11" [
 
-        testCase "jeder Akteur hat sein Kürzel, in BB und über Quick Add ist es BB, auch wenn Lena bucht" <| fun () ->
+        testCase "jeder Akteur hat sein Kürzel, in BB und über Quick Add steht der Name des Nutzers" <| fun () ->
             let tags =
                 [ DecidedInBb; AddedViaQuickAdd; AddedByBob; MirroredFromYnab; DecidedByRule; ImportedFromComdirect; MatchedByOrderId
                   ValuedFromDepot ]
-                |> List.map historyWhoTag
-            Expect.equal tags [ "BB"; "BB"; "BOB"; "YNAB"; "REGEL"; "IMPORT"; "ABGLEICH"; "BEWERTUNG" ] "Kürzel je Herkunft"
+                |> List.map (historyWhoTag (Some "Lena"))
+            Expect.equal tags [ "Lena in BB"; "Lena in BB"; "BOB"; "YNAB"; "REGEL"; "IMPORT"; "ABGLEICH"; "BEWERTUNG" ] "Kürzel je Herkunft"
 
         testCase "der Zeitpunkt steht als TT.MM. HH:MM in Ortszeit" <| fun () ->
             Expect.equal (historyWhenText (DateTime(2026, 11, 6, 18, 40, 0, DateTimeKind.Local))) "06.11. 18:40" "Ortszeit"
