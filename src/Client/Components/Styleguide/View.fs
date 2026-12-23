@@ -3263,11 +3263,11 @@ let private chipBarSection =
                 // chipWith (ledger-cnaz3): Filterleiste am PC mit Zahl hinter dem Umschalter und Pfeil am Chip
                 // „Kategorie“, „Filter löschen“ als Chip und die Suche rechtsbündig (Prototyp Version 17).
                 ChipBar.bar None [
-                    ChipBar.chipWith (Some 4) false { Label = "Zu prüfen"; IsActive = true; OnClick = ignore; OnRemove = None }
-                    ChipBar.chipWith (Some 2) false { Label = "An dich"; IsActive = false; OnClick = ignore; OnRemove = None }
-                    ChipBar.chipWith (Some 1) false { Label = "Ohne Kategorie"; IsActive = false; OnClick = ignore; OnRemove = None }
-                    ChipBar.chipWith None true { Label = "Kategorie"; IsActive = false; OnClick = ignore; OnRemove = Some ignore }
-                    ChipBar.chipWith None true { Label = "Kategorie: Strom"; IsActive = true; OnClick = ignore; OnRemove = Some ignore }
+                    ChipBar.chipWith None None (Some 4) false { Label = "Zu prüfen"; IsActive = true; OnClick = ignore; OnRemove = None }
+                    ChipBar.chipWith None None (Some 2) false { Label = "An dich"; IsActive = false; OnClick = ignore; OnRemove = None }
+                    ChipBar.chipWith None None (Some 1) false { Label = "Ohne Kategorie"; IsActive = false; OnClick = ignore; OnRemove = None }
+                    ChipBar.chipWith None None None true { Label = "Kategorie"; IsActive = false; OnClick = ignore; OnRemove = Some ignore }
+                    ChipBar.chipWith None None None true { Label = "Kategorie: Strom"; IsActive = true; OnClick = ignore; OnRemove = Some ignore }
                     ChipBar.chip { Label = "Filter löschen"; IsActive = false; OnClick = ignore; OnRemove = None }
                     Input.searchFieldCompact "styleguide-search-compact" "Buchungen durchsuchen" "Suchen…" "" ignore
                 ]
@@ -3940,10 +3940,10 @@ let private barFrame (children: ReactElement list) =
 /// Die Leisten der Galerie in je einem Helfer: ändert sich die Signatur der Bausteine, ist hier
 /// die einzige Stelle zum Nachziehen.
 let private demoAsk () : MultiSelect.AskAction =
-    { Label = "Lena fragen"; IsBusy = false; IsLocked = false; Reason = None; OnClick = ignore; Menu = Html.none }
+    { Label = "Lena fragen"; IsBusy = false; IsLocked = false; Reason = None; OnClick = ignore; MenuOpen = None; Menu = Html.none }
 
 let private demoWithdraw () : MultiSelect.AskAction =
-    { Label = "Frage zurücknehmen"; IsBusy = false; IsLocked = false; Reason = None; OnClick = ignore; Menu = Html.none }
+    { Label = "Frage zurücknehmen"; IsBusy = false; IsLocked = false; Reason = None; OnClick = ignore; MenuOpen = None; Menu = Html.none }
 
 let private demoBarMobile (sum: Money) (category: MultiSelect.CategoryAction) =
     MultiSelect.barMobile "3 ausgewählt" sum "Alle 34" false ignore "Geprüft" false false ignore category (demoAsk ()) (demoWithdraw ()) "Auswahl aufheben" ignore

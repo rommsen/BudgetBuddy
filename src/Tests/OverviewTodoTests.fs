@@ -84,13 +84,13 @@ let todoTests =
             | [ todo ] ->
                 Expect.equal todo.Target (TodoQuestions lenaUser.Id) "Ziel"
                 Expect.equal todo.Title "2 Fragen an Lena offen" "Text"
-                Expect.equal todo.Detail "Lena sieht sie über den Filter" "Zeile 2"
+                Expect.equal todo.Detail "Lena sieht sie im Kassenbuch unter „An dich“" "Zeile 2"
             | other -> failtestf "ein Eintrag erwartet: %A" other
             Expect.equal (todos { inputs with Questions = countsOf [ lenaUser.Id, 1 ] }).Head.Title "1 Frage an Lena offen" "Einzahl"
 
         // Bis „Fragen an dich“ (ledger-g6jy5) die eigene Schlange bekommt, zeigt die Übersicht auch die Fragen an den Nutzer
         // dieses Geräts, sonst fände Lena ihre Fragen dort nicht mehr.
-        testCase "4: je Gefragtem ein Eintrag, der Nutzer dieses Geräts zuerst, ohne Nutzer keiner" <| fun () ->
+        testCase "4: je Gefragtem ein Eintrag, der Nutzer dieses Geräts zuerst" <| fun () ->
             let counts = countsOf [ maxUser.Id, 1; withLena.Me.Value, 3; lenaUser.Id, 2 ]
             let list = todos { inputs with Questions = counts; Users = withLenaAndMax }
             Expect.equal
@@ -99,7 +99,6 @@ let todoTests =
                   TodoQuestions lenaUser.Id, "2 Fragen an Lena offen"
                   TodoQuestions maxUser.Id, "1 Frage an Max offen" ]
                 "Einträge"
-            Expect.isEmpty (todos { inputs with Questions = counts; Users = { withLena with Me = None; Others = [] } }) "ohne geladene Nutzer keine Namen"
 
         testCase "6: Zu verteilen über null ohne Eintrag 3" <| fun () ->
             match todos { inputs with Month = Some (monthOf 120m [ category clothesId "Kleidung" 143m None ]) } with
@@ -235,6 +234,22 @@ let todoStateTests =
                 (todoState { loaded with Month = Failure "weg"; NeedsReviewCount = 2 } |> function TodosShown l -> targetsOf l | _ -> [])
                 [ TodoReview ]
                 "Monat fehlt, der Rest steht"
+
+        // Bug aus dem Review zu ledger-p2hd0: ohne die Liste der Nutzer fielen Fragen an andere weg, die Übersicht zeigte
+        // „Alles erledigt“.
+        testCase "Offene Fragen ohne Namen: beim Laden der Nutzer wartet der Block, nach einem Fehler steht der Eintrag ohne Namen" <| fun () ->
+            let me = { withLena with Others = [] }
+            let asking load counts = { loaded with Users = { me with Load = load }; QuestionCounts = countsOf counts }
+            Expect.equal (todoState (asking UsersPending [ lenaUser.Id, 2 ])) TodosLoading "Nutzer laden"
+            let titles model = match todoState model with TodosShown list -> list |> List.map (fun t -> t.Target, t.Title) | other -> failtestf "Einträge erwartet: %A" other
+            Expect.equal
+                (titles (asking UsersFailed [ lenaUser.Id, 2; withLena.Me.Value, 1; maxUser.Id, 1 ]))
+                [ TodoQuestions withLena.Me.Value, "1 Frage an dich offen"
+                  TodoQuestions lenaUser.Id, "2 Fragen offen"
+                  TodoQuestions maxUser.Id, "1 Frage offen" ]
+                "Ladefehler"
+            Expect.equal (titles (asking UsersPending [ withLena.Me.Value, 1 ])) [ TodoQuestions withLena.Me.Value, "1 Frage an dich offen" ] "der eigene Name fehlt nie"
+            Expect.equal (todoState (asking UsersPending [])) (TodosShown []) "ohne offene Frage wartet nichts auf die Nutzer"
 
         testCase "Die Antwort der neuesten Buchungen bringt die Zähler mit, die Zahl an der Übersicht folgt" <| fun () ->
             let page : LedgerEntryPage =

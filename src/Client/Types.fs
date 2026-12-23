@@ -25,11 +25,17 @@ type EntryRuleForm = {
 /// Meldung, wenn der Muster-Test den Server nicht erreicht hat. Das ist kein Urteil über das Muster.
 let ruleTestLostText = "Muster konnte nicht geprüft werden, keine Verbindung zum Server"
 
-/// Wer fragt und wen er fragen kann (ledger-p2hd0): der Nutzer dieses Geräts und alle anderen in ihrer Reihenfolge.
-/// `Others` ist leer, solange die Liste der Nutzer fehlt.
-type QuestionUsers = { Me: Shared.Domain.UserId option; Others: Shared.Domain.User list }
+/// Wie es um die Liste der Nutzer steht. Ein gescheitertes Neulesen behält die Liste und bleibt `UsersReady`.
+type UsersLoad =
+    | UsersPending
+    | UsersReady
+    | UsersFailed
 
-let noQuestionUsers : QuestionUsers = { Me = None; Others = [] }
+/// Wer fragt und wen er fragen kann (ledger-p2hd0): der Nutzer dieses Geräts und alle anderen in ihrer Reihenfolge.
+/// `Others` ist leer, solange die Liste der Nutzer fehlt; `Load` sagt, ob sie noch lädt oder scheiterte.
+type QuestionUsers = { Me: Shared.Domain.UserId option; Others: Shared.Domain.User list; Load: UsersLoad }
+
+let noQuestionUsers : QuestionUsers = { Me = None; Others = []; Load = UsersPending }
 
 /// „dich“ für den Nutzer dieses Geräts, sonst der Name; `None`, wenn BB den Nutzer (noch) nicht kennt.
 let askedName (users: QuestionUsers) (asked: Shared.Domain.UserId) : string option =

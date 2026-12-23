@@ -151,12 +151,14 @@ type CategoryAction = {
 /// Knopf zeigt den Spinner. `IsLocked`: irgendein Sammelaufruf läuft. `Reason`: der Grund, aus dem die Aktion nicht wirkt;
 /// der Knopf ist dann gesperrt und nennt ihn als Tooltip, am Handy zusätzlich als Zeile unter den Knöpfen. `Menu`: die offene
 /// Auswahl „Fragen“ ab drei Nutzern (`Detail.AskMenu`, in der Leiste am PC im Popover darüber), sonst `Html.none`.
+/// `MenuOpen`: der Knopf öffnet diese Auswahl, und steht sie offen (`Button.MenuOpen`)?
 type AskAction = {
     Label: string
     IsBusy: bool
     IsLocked: bool
     Reason: string option
     OnClick: unit -> unit
+    MenuOpen: bool option
     Menu: ReactElement
 }
 
@@ -204,6 +206,7 @@ let private askButtonWith (withFlag: bool) (action: AskAction) (size: Button.But
         Button.defaultProps with
             Text = action.Label
             Icon = (if withFlag then Some (Icons.flag Icons.SM Icons.Question) else None)
+            MenuOpen = action.MenuOpen
             Size = size
             OnClick = action.OnClick
             Variant = Button.Secondary

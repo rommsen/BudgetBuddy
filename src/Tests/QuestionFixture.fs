@@ -15,10 +15,10 @@ let private romanUser : User = { Id = romanUserId; Name = "Roman" }
 let knownUsers : UserNames = userNames [ romanUser; lenaUser; maxUser ]
 
 /// Zwei Nutzer: Roman am Gerät, Lena als einzige andere.
-let withLena : QuestionUsers = { Me = Some romanUserId; Others = [ lenaUser ] }
+let withLena : QuestionUsers = { Me = Some romanUserId; Others = [ lenaUser ]; Load = UsersReady }
 
 /// Drei Nutzer: Roman am Gerät, Lena und Max.
-let withLenaAndMax : QuestionUsers = { Me = Some romanUserId; Others = [ lenaUser; maxUser ] }
+let withLenaAndMax : QuestionUsers = { Me = Some romanUserId; Others = [ lenaUser; maxUser ]; Load = UsersReady }
 
 /// Eine offene Frage von `by` an `asked`. Die Id leitet sich aus der Buchung und dem Gefragten ab.
 let questionBetween (by: User) (asked: User) (entryId: Guid) : OpenQuestionView =

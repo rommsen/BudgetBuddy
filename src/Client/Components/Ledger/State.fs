@@ -888,6 +888,11 @@ let entryRefreshAnswer (model: Model) (entryId: Guid) : Result<LedgerEntryView o
     let basis = findEntry model entryId
     fun result -> EntryRefreshed (entryId, basis, result)
 
+/// Die Antwort des Neulesens nach einem gescheiterten Befehl zur Rückfrage, gebunden wie `entryRefreshAnswer`.
+let questionRereadAnswer (model: Model) (entryId: Guid) : Result<LedgerEntryView option, string> -> Msg =
+    let basis = findEntry model entryId
+    fun result -> QuestionReread (entryId, basis, result)
+
 /// Die Antwort einer Summen-Abfrage, gebunden an die Liste und an die Summen-Nummer beim Start der Abfrage
 /// (ledger-mmh7k).
 let totalsRefreshAnswer (model: Model) : Result<LedgerEntryPage, string> -> Msg =
@@ -1718,6 +1723,7 @@ let private keyboardBlocked (model: Model) : bool =
     || model.OpenPopover.IsSome
     || model.FilterSheetOpen
     || model.BatchCategoryPickerOpen
+    || model.AskMenu.IsSome
     || model.CategoryPickerFor.IsSome
     || model.SplitEditor.IsSome
     || model.MemoEdit.IsSome
@@ -2402,14 +2408,33 @@ let private questionFailedAt
         (PostFeedback (detailNoteBar note))
         model
 
-/// Liest die Buchung nach einem gescheiterten Befehl zur Rückfrage neu, dazu die Zähler je Nutzer und die Historie: es gilt
-/// der Stand am Server.
+/// Liest die Buchung nach einem gescheiterten Befehl zur Rückfrage neu, dazu die Historie: es gilt der Stand am Server. Die
+/// Zähler je Nutzer folgen nach der Antwort (`QuestionReread`).
 let private rereadQuestion (entryId: Guid) (model: Model) : Cmd<Msg> =
-    Cmd.batch [
-        Cmd.ofMsg (RunRefreshEntry entryId)
-        Cmd.ofMsg RunRefreshTotals
-        afterEntryChange entryId model
-    ]
+    Cmd.batch [ Cmd.ofMsg (RunRereadQuestion entryId); afterEntryChange entryId model ]
+
+/// Trägt die neu gelesene Buchung ein. Hat sich die Zeile seit dem Start der Abfrage geändert, ist die Antwort veraltet
+/// (`Retry.reading` verlängert das Fenster, infrastructure-r3tw7). Prüfvermerk und Rückfrage zählen dabei nicht: läuft ihr
+/// Aufruf, kennt die Antwort sein Ergebnis vielleicht schon oder noch nicht (`withMarksOf`). Die Rückfrage gilt aus der
+/// Antwort, wenn an ihr seit dem Start nichts lief: ein anderes Gerät kann umgefragt haben (ledger-p2hd0). Rein.
+let private applyEntryReread (entryId: Guid) (basis: LedgerEntryView option) (fresh: LedgerEntryView option) (model: Model) : Model =
+    match findEntry model entryId, basis, fresh with
+    // Summe und Filter wie bei einer Einzeländerung (ledger-mmh7k).
+    | Some shown, Some basis, Some view when withMarksOf shown basis = shown ->
+        let changed = changeEntry shown (withMarksOf shown view) model
+        let questionUntouched = shown.OpenQuestion = basis.OpenQuestion && not (rowBusy QuestionLock model entryId)
+        if questionUntouched then setQuestion entryId view.OpenQuestion changed else changed
+    | _ -> model
+
+/// Brachte das Neulesen einer Buchung eine andere Frage, liest BB die Zähler neu: der Zähler des Servers kannte sie
+/// vielleicht schon, dann hat `setQuestion` sie ein zweites Mal gezählt.
+let private recountAfterReread (before: Model) (after: Model) : Cmd<Msg> =
+    if before.QuestionCounts <> after.QuestionCounts then Cmd.ofMsg RunRefreshTotals else Cmd.none
+
+/// Läuft ein Befehl zur Rückfrage, einzeln oder für eine Auswahl? Ein Zähler vom Server kennt sein Ergebnis dann vielleicht
+/// schon, und die Antwort des Befehls zählte es noch einmal.
+let private questionRunning (model: Model) : bool =
+    model.BatchRunning = Some QuestionBatchRun || model.QuestionRows |> Map.exists (fun _ row -> row = QuestionSending)
 
 let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     match msg with
@@ -2848,6 +2873,9 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             NeedsReviewCount = entryPage.NeedsReviewCount
             QuestionCounts = entryPage.QuestionCounts
             WithoutCategoryCount = entryPage.WithoutCategoryCount
+            // Die geladenen Zeilen bleiben, die Zähler sind neu: läuft gerade ein Befehl zur Rückfrage, lesen sie danach noch
+            // einmal (`questionRunning`).
+            TotalsPending = model.TotalsPending || questionRunning model
             ListActivity = afterPage model.ListActivity },
         // Ein Nachladen, das auf diese Seite gewartet hat, holt jetzt den ganzen Ausschnitt (ledger-ct3cx).
         refreshAfterPage model,
@@ -3405,7 +3433,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 | _ -> Cmd.none
             // Die Sicht „Übertragsziele“ für den Abschnitt "Übertrag auf Konto" (ledger-qvjvs, ledger-fb961).
             let loadTargets = loadTransferTargets model
-            { model with CategoryPickerFor = Some entryId; CategorySuggestions = []; CategoryCard = None },
+            { model with CategoryPickerFor = Some entryId; CategorySuggestions = []; CategoryCard = None; AskMenu = None },
             // Der Aufruf je Öffnung lädt die Kategorien nur bei Stand über zwei Minuten nach
             // (ledger-kwwxz) und holt die Vorschläge zum Payee.
             Cmd.batch [ Cmd.ofMsg EnsureCategoriesFresh; suggestions; loadTargets ],
@@ -3597,7 +3625,13 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     // ============================================
 
     | ToggleAskMenu place ->
-        { model with AskMenu = (if model.AskMenu = Some place then None else Some place) }, Cmd.none, NoOp
+        // Offen steht höchstens eine Auswahl: „Fragen“ schließt den Kategorie-Picker und umgekehrt.
+        if model.AskMenu = Some place then
+            { model with AskMenu = None }, Cmd.none, NoOp
+        else
+            { model with AskMenu = Some place; BatchCategoryPickerOpen = false; CategoryPickerFor = None; CategorySuggestions = [] },
+            Cmd.none,
+            NoOp
 
     | CloseAskMenu -> { model with AskMenu = None }, Cmd.none, NoOp
 
@@ -3658,7 +3692,11 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             let returned, showCmd =
                 if reviewCardEditing settled then settled, Cmd.none else returnToReviewCard entryId settled
             let failed = { returned with QuestionRows = returned.QuestionRows |> Map.add entryId (QuestionFailed failure) }
-            let retry = Some (LastRetry (RetryQuestion (entryId, command)))
+            // Eine Ablehnung bliebe beim zweiten Mal dieselbe: „Erneut“ steht nur nach verlorener Antwort da.
+            let retry =
+                match failure with
+                | QuestionAnswerLost -> Some (LastRetry (RetryQuestion (entryId, command)))
+                | QuestionRejected _ -> None
             setReviewLast (Some (reviewLastFor failed entryId (LastQuestion command) (questionLastOutcome failure) retry)) failed,
             Cmd.batch [ showCmd; rereadQuestion entryId failed ],
             NoOp
@@ -4749,8 +4787,12 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             (LastUndone, RetryFieldUndo (UndoSplit (entryId, lines)))
             model
 
-    | RunRefreshEntry entryId ->
-        let answer = entryRefreshAnswer model entryId
+    | RunRefreshEntry entryId
+    | RunRereadQuestion entryId ->
+        let answer =
+            match msg with
+            | RunRereadQuestion _ -> questionRereadAnswer model entryId
+            | _ -> entryRefreshAnswer model entryId
         model,
         Cmd.OfAsync.either
             (Retry.reading Api.ledger.getLedgerEntry)
@@ -4759,19 +4801,18 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             (fun ex -> answer (Error ex.Message)),
         NoOp
 
-    // Hat sich die Zeile seit dem Start der Abfrage geändert, ist die Antwort veraltet
-    // (`Retry.reading` verlängert das Fenster, infrastructure-r3tw7). Prüfvermerk und Rückfrage zählen dabei nicht: läuft ihr
-    // Aufruf, kennt die Antwort sein Ergebnis vielleicht schon oder noch nicht (`withMarksOf`). Die Rückfrage gilt aus der
-    // Antwort, wenn an ihr seit dem Start nichts lief: ein anderes Gerät kann umgefragt haben (ledger-p2hd0).
-    | EntryRefreshed (entryId, Some basis, Ok (Some view)) ->
-        match findEntry model entryId with
-        // Summe und Filter wie bei einer Einzeländerung (ledger-mmh7k).
-        | Some shown when withMarksOf shown basis = shown ->
-            let changed = changeEntry shown (withMarksOf shown view) model
-            let questionUntouched = shown.OpenQuestion = basis.OpenQuestion && not (rowBusy QuestionLock model entryId)
-            (if questionUntouched then setQuestion entryId view.OpenQuestion changed else changed), Cmd.none, NoOp
-        | _ -> model, Cmd.none, NoOp
+    | EntryRefreshed (entryId, basis, Ok fresh) ->
+        let reread = applyEntryReread entryId basis fresh model
+        reread, recountAfterReread model reread, NoOp
     | EntryRefreshed _ -> model, Cmd.none, NoOp
+
+    // Die Summen lesen immer danach, auch wenn das Lesen der Buchung scheiterte: der Befehl kann gespeichert sein.
+    | QuestionReread (entryId, basis, result) ->
+        let reread =
+            match result with
+            | Ok fresh -> applyEntryReread entryId basis fresh model
+            | Error _ -> model
+        reread, Cmd.ofMsg RunRefreshTotals, NoOp
 
     // Sprung aus dem Kategorie-Detail (budgeting-m1bce).
     | OpenRouteEntry entryId ->
@@ -4889,6 +4930,12 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     // Nur die Antwort der zuletzt gestarteten Abfrage derselben Liste, und nur, wenn seitdem keine Einzeländerung
     // Treffer oder Summe fortgeschrieben hat (ledger-mmh7k). Auch ohne veraltete Reihenfolge: nach einer
     // Sammelaktion auf nicht geladenen Buchungen holt der Client die Summe still neu.
+    // Antwortet sie, während ein Befehl zur Rückfrage läuft, gilt sie nicht (`questionRunning`): die Abfrage bleibt offen,
+    // und `update` startet sie nach dem Befehl neu.
+    | TotalsRefreshed (generation, totals, _)
+        when generation = model.EntriesGeneration && totals = model.TotalsGeneration && questionRunning model ->
+        model, Cmd.none, NoOp
+
     | TotalsRefreshed (generation, totals, Ok page) when generation = model.EntriesGeneration && totals = model.TotalsGeneration ->
         // Nur Trefferzahl und Summe: die Zeilen bleiben, wie sie sind, bis "Neu laden".
         let refreshed =
@@ -5032,7 +5079,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             // die Kategorien bei Stand über zwei Minuten nach.
             match reviewMarkBatchSelection model with
             | Some _ when model.BatchRunning.IsNone && (selectionCategoryDisabledReason model).IsNone ->
-                { model with BatchCategoryPickerOpen = true; OpenPopover = None },
+                { model with BatchCategoryPickerOpen = true; OpenPopover = None; AskMenu = None },
                 Cmd.ofMsg EnsureCategoriesFresh,
                 NoOp
             | _ -> model, Cmd.none, NoOp
@@ -5289,14 +5336,18 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
 
     | AskKeyPressed ->
         // Wie der Knopf „<Name> fragen“: mit Auswahl für die Auswahl, sonst für die markierte Zeile. Ab drei Nutzern öffnet
-        // die Taste die Auswahl „Fragen“, an der Zeile im Detail. Steht schon eine Frage an jemand anderen, bleibt sie (die
-        // Taste nimmt keine zurück). Ist die Aktion gesperrt, nennt eine Rückmeldung denselben Grund wie der Knopf.
-        if keyboardBlocked model || model.SelectionMode then
+        // die Taste die Auswahl „Fragen“, an der Zeile im Detail, und schließt sie wieder. Steht schon eine Frage an jemand
+        // anderen, bleibt sie (die Taste nimmt keine zurück). Ist die Aktion gesperrt, nennt eine Rückmeldung denselben Grund wie der Knopf.
+        if model.AskMenu.IsSome then
+            updateCore CloseAskMenu model
+        elif keyboardBlocked model || model.SelectionMode then
             model, Cmd.none, NoOp
         elif hasSelection model then
             match askChoiceOf model.Users with
-            | NobodyToAsk -> model, Cmd.none, ShowToast (questionUsersMissingReason, ToastInfo)
+            | NobodyToAsk -> model, Cmd.none, ShowToast (nobodyToAskReason model.Users, ToastInfo)
             | AskOne user -> updateCore (StartQuestionBatch (BatchAsk user)) model
+            // Wie der Knopf: während eines Sammelaufrufs gesperrt.
+            | AskFromMenu _ when model.BatchRunning.IsSome -> model, Cmd.none, NoOp
             | AskFromMenu _ -> updateCore (ToggleAskMenu AskMenuInSelection) model
         else
             match model.FocusedRow |> Option.bind (findEntry model) with
@@ -5402,7 +5453,8 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 | Some before ->
                     let question = if rowBusy QuestionLock model entryId then before.OpenQuestion else entry.OpenQuestion
                     let changed = changeEntry before { entry with OpenQuestion = before.OpenQuestion } model
-                    setQuestion entryId question changed, Cmd.none, NoOp
+                    let reread = setQuestion entryId question changed
+                    reread, recountAfterReread model reread, NoOp
                 | None -> replaceEntry entry model, Cmd.none, NoOp
             | _ ->
                 let model', cmd = advanceReview model
@@ -5840,7 +5892,15 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             | RetryConfirm entryId -> onCard entryId ReviewConfirm model
             | RetryConfirmNew entryId -> onCard entryId ReviewConfirmNew model
             | RetryDiscard entryId -> onCard entryId ReviewDiscard model
-            | RetryQuestion (entryId, command) -> onCard entryId (ReviewQuestion command) (setReviewLast None model)
+            // Die Antwort ging verloren, die Buchung ist inzwischen neu gelesen: geht der Befehl an ihr nicht mehr, sagt die
+            // Zeile, ob sein Ziel schon erreicht ist, statt still zu bleiben (Review zu ledger-p2hd0).
+            | RetryQuestion (entryId, command) ->
+                match findEntry model entryId with
+                | Some entry when not (questionCommandAllowed model.Users entry command) ->
+                    let outcome =
+                        if questionReached entry command then LastDone else LastFailed questionChangedReason
+                    setReviewLast (Some (reviewLastFor model entryId (LastQuestion command) outcome None)) model, Cmd.none, NoOp
+                | _ -> onCard entryId (ReviewQuestion command) (setReviewLast None model)
             | RetryPayee (entryId, payee) when (model.PayeeRows |> Map.tryFind entryId) <> Some PayeeSending ->
                 let marked = model |> setReviewLast None |> awaitReview (AwaitPayee (entryId, payee))
                 { marked with PayeeRows = marked.PayeeRows |> Map.add entryId PayeeSending },
@@ -5949,13 +6009,17 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     // Die Zeile am Platz einer gelöschten Buchung bleibt bis zur nächsten Aktion (ledger-k68sd).
     let model = if model.DeletedRow.IsSome && endsDeletedRow msg then { model with DeletedRow = None } else model
     let model', cmd, external = updateCore msg model
-    // Hat eine Nachricht Trefferzahl oder Summe lokal fortgeschrieben, ist jede vorher gestartete Summenabfrage
-    // veraltet (ledger-mmh7k, Muster `CategoriesGeneration`). Die Antwort selbst zählt nicht. Ist eine Abfrage noch
+    // Hat eine Nachricht Trefferzahl, Summe oder die Zähler der Rückfragen lokal fortgeschrieben, ist jede vorher gestartete
+    // Summenabfrage veraltet (ledger-mmh7k, Muster `CategoriesGeneration`). Die Antwort selbst zählt nicht. Ist eine Abfrage noch
     // offen, startet sie neu: sie lief gerade für Anteile, die lokal fehlen, und ihre Antwort gilt sonst nie.
+    // Endet ein Befehl zur Rückfrage, gilt dasselbe: eine Antwort während seines Laufs zählte nicht (`questionRunning`).
     let model', cmd =
         match msg with
         | TotalsRefreshed _ -> model', cmd
-        | _ when model'.TotalCount <> model.TotalCount || model'.TotalAmount <> model.TotalAmount ->
+        | _ when model'.TotalCount <> model.TotalCount
+                 || model'.TotalAmount <> model.TotalAmount
+                 || model'.QuestionCounts <> model.QuestionCounts
+                 || (model'.TotalsPending && questionRunning model && not (questionRunning model')) ->
             let staled = { model' with TotalsGeneration = model'.TotalsGeneration + 1 }
             staled, (if staled.TotalsPending then Cmd.batch [ cmd; Cmd.ofMsg RunRefreshTotals ] else cmd)
         | _ -> model', cmd

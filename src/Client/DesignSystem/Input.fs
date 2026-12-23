@@ -1095,12 +1095,15 @@ let searchFieldCompact (testId: string) (ariaLabel: string) (placeholder: string
 /// Ein Schalter als ganze Zeile mit kurzer Bezeichnung und gedämpfter Anzahl dahinter (ledger-d9z3n,
 /// Prototyp `.kv` mit `.toggle`, Filter-Sheet im Kassenbuch: „Zu prüfen 4“). Wie `switchRow`, nur ohne
 /// Erklärsatz; `count = None` lässt die Zahl weg.
-let countSwitchRow (testId: string) (title: string) (count: int option) (isOn: bool) (onToggle: bool -> unit) =
+let private countSwitchRowWith (user: string option) (testId: string) (title: string) (count: int option) (isOn: bool) (onToggle: bool -> unit) =
     let track = if isOn then "bg-accent" else "bg-border-strong"
     let knob = if isOn then "translate-x-[18px] bg-on-accent" else "translate-x-0 bg-text-primary"
     Html.button [
         prop.type'.button
         prop.custom ("data-testid", testId)
+        match user with
+        | Some id -> prop.custom ("data-user", id)
+        | None -> ()
         prop.role "switch"
         prop.ariaLabel (match count with Some n -> $"{title} ({n})" | None -> title)
         prop.custom ("aria-checked", (if isOn then "true" else "false"))
@@ -1126,6 +1129,12 @@ let countSwitchRow (testId: string) (title: string) (count: int option) (isOn: b
             ]
         ]
     ]
+
+let countSwitchRow testId title count isOn onToggle : ReactElement = countSwitchRowWith None testId title count isOn onToggle
+
+/// `countSwitchRow` je Nutzer: mehrere Zeilen tragen dieselbe Kennung, `data-user` unterscheidet sie.
+let countSwitchRowFor (user: string) testId title count isOn onToggle : ReactElement =
+    countSwitchRowWith (Some user) testId title count isOn onToggle
 
 /// Eine Zeile mit Bezeichnung links und Wert rechts, die eine Auswahl öffnet (ledger-d9z3n, Prototyp `.kv`
 /// mit Pfeil, Filter-Sheet im Kassenbuch: „Kategorie  alle ›“). Ein gesetzter Wert steht im Akzent, sonst

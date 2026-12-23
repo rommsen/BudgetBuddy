@@ -384,17 +384,23 @@ let todos (inputs: TodoInputs) : Todo list =
             [ { Target = TodoApplyTargets; Title = "Targets anwenden"; Detail = $"{moneyText sum} für {count}" } ]
     // Je Gefragtem ein Eintrag, der Nutzer dieses Geräts zuerst. „Fragen an dich“ oben und eine nach der anderen kommt mit
     // ledger-g6jy5; bis dahin führt auch dieser Eintrag zum Filter.
+    // Fehlt der Name (die Nutzer ließen sich nicht laden, oder ein neuer steht noch nicht in der Liste), steht der Eintrag
+    // ohne ihn da: eine offene Frage fällt nie weg, sonst zeigte die Übersicht „Alles erledigt“.
     let questions =
-        Option.toList inputs.Users.Me @ (inputs.Users.Others |> List.map (fun user -> user.Id))
+        let known = Option.toList inputs.Users.Me @ (inputs.Users.Others |> List.map (fun user -> user.Id))
+        let unknown = inputs.Questions |> Map.toList |> List.map (fst >> UserId) |> List.except known
+        known @ unknown
         |> List.choose (fun (UserId id as asked) ->
-            match Map.tryFind id inputs.Questions, askedName inputs.Users asked with
-            | Some count, Some name when count > 0 ->
-                Some
-                    { Target = TodoQuestions asked
-                      Title = (if count = 1 then $"1 Frage an {name} offen" else $"{count} Fragen an {name} offen")
-                      Detail =
-                        (if inputs.Users.Me = Some asked then $"Im Kassenbuch mit dem Filter „An {name}“"
-                         else $"{name} sieht sie über den Filter") }
+            match Map.tryFind id inputs.Questions with
+            | Some count when count > 0 ->
+                let noun = if count = 1 then "1 Frage" else $"{count} Fragen"
+                let title, detail =
+                    match askedName inputs.Users asked with
+                    | Some name when inputs.Users.Me = Some asked ->
+                        $"{noun} an {name} offen", $"Im Kassenbuch mit dem Filter „An {name}“"
+                    | Some name -> $"{noun} an {name} offen", $"{name} sieht sie im Kassenbuch unter „An dich“"
+                    | None -> $"{noun} offen", "Im Kassenbuch mit dem Filter „Fragen“"
+                Some { Target = TodoQuestions asked; Title = title; Detail = detail }
             | _ -> None)
     let distribute =
         match inputs.Month with
@@ -458,10 +464,15 @@ let private answered (rd: RemoteData<'a>) =
     | NotAsked | Loading -> false
     | Success _ | Failure _ -> true
 
-/// „Zu tun“ aus dem Modell. Es steht erst, wenn Monat und neueste Buchungen geantwortet haben,
-/// damit die Liste nicht Eintrag für Eintrag wächst. Ohne Zähler gibt es kein „Alles erledigt“.
+/// Steht eine Frage offen, deren Namen erst die noch ladende Liste der Nutzer bringt?
+let private awaitsNames (model: Model) : bool =
+    model.Users.Load = UsersPending
+    && model.QuestionCounts |> Map.exists (fun id count -> count > 0 && (askedName model.Users (UserId id)).IsNone)
+
+/// „Zu tun“ aus dem Modell. Es steht erst, wenn Monat und neueste Buchungen geantwortet haben (bei offenen Fragen auch die
+/// Nutzer), damit die Liste nicht Eintrag für Eintrag wächst. Ohne Zähler gibt es kein „Alles erledigt“.
 let todoState (model: Model) : TodoState =
-    if not (answered model.Month && answered model.Recent) then
+    if not (answered model.Month && answered model.Recent) || awaitsNames model then
         TodosLoading
     else
         match model.Recent with

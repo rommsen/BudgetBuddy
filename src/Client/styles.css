@@ -352,6 +352,13 @@ button.filter-chip:focus-visible {
   outline-offset: -2px;
 }
 
+/* Eintrag der Auswahl „Fragen“ (DesignSystem/Detail.fs `AskMenu`, ledger-p2hd0): die Auswahl schneidet über
+   `overflow-hidden` ab, ein Ring außen wäre an den Seiten weg. Über die `data-testid`, damit der Eintrag die Klassen der
+   Skizze behält. Ungelayert wie oben. */
+[data-testid="ask-menu-user"]:focus-visible {
+  outline-offset: -2px;
+}
+
 /* Zeile der Kontowahl (DesignSystem/Money.fs `accountChoiceRow`): die Karte darum schneidet über `overflow-hidden` ab,
    ein Ring außen wäre weg (ledger-t0na2). Ungelayert wie oben. */
 .account-choice-row:focus-visible {

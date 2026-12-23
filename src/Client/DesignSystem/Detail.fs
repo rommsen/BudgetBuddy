@@ -6,6 +6,7 @@
 /// Darstellung ruhig nach ADR 0049: Farbe nur für das, was Aufmerksamkeit braucht (Hinweisleiste, Prüfstand).
 module Client.DesignSystem.Detail
 
+open Fable.Core.JsInterop
 open Feliz
 open Client.DesignSystem
 open Client.DesignSystem.Tokens
@@ -1369,7 +1370,7 @@ let rowActionWith
             match icon with
             | Some i -> Html.span [ prop.className "inline-flex shrink-0"; prop.ariaHidden true; prop.children [ i ] ]
             | None -> ()
-            // Ein langer Text bricht bei schmaler Breite um (320 px, „Rückfrage zurücknehmen“), statt abzuschneiden.
+            // Ein langer Text bricht bei schmaler Breite um (320 px, „Frage zurücknehmen“), statt abzuschneiden.
             Html.span [ prop.className "min-w-0 text-center leading-tight"; prop.text label ]
             if menuOpen.IsSome then Icons.chevronDown Icons.XS Icons.Default
         ]
@@ -1398,7 +1399,10 @@ let AskMenu (framed: bool) (takesFocus: bool) (items: AskMenuItem list) (onClose
         | None -> []
     React.useEffectOnce (fun () ->
         let opener = Browser.Dom.document.activeElement
-        if takesFocus then entries () |> List.tryHead |> Option.iter (fun first -> first.focus ())
+        if takesFocus then
+            entries () |> List.tryHead |> Option.iter (fun first -> first.focus ())
+            // In einem Scrollbereich rückt die ganze Auswahl ins Bild, nicht nur der erste Eintrag (`FilterPopover.viewRevealed`).
+            menu.current |> Option.iter (fun element -> element?scrollIntoView (createObj [ "block" ==> "nearest" ]) |> ignore)
         { new System.IDisposable with
             member _.Dispose() =
                 // Nur wenn der Fokus mit der Auswahl verschwand, nicht wenn er schon woanders steht.
@@ -1450,7 +1454,8 @@ let AskMenu (framed: bool) (takesFocus: bool) (items: AskMenuItem list) (onClose
     ]
 
 /// Die offene Frage an den Nutzer dieses Geräts oben im Detail (ledger-p2hd0): „Lena fragt dich“ mit Zeitpunkt, darunter
-/// „Erledigt“ über die ganze Breite. `busy`: ein Aufruf zur Frage läuft.
+/// „Erledigt“ über die ganze Breite. Der Zeitpunkt steht in `text-secondary`: `text-muted` hat auf der Tönung nur 4,00:1
+/// (Abweichung von der Skizze, Review zu ledger-p2hd0). `busy`: ein Aufruf zur Frage läuft.
 let question (text: string) (time: string) (doneLabel: string) (busy: bool) (onDone: unit -> unit) : ReactElement =
     Html.div [
         prop.className "px-4 detail-inset py-2"
@@ -1464,7 +1469,7 @@ let question (text: string) (time: string) (doneLabel: string) (busy: bool) (onD
                         prop.children [
                             Icons.flag Icons.XS Icons.Question
                             Html.span [ prop.text text ]
-                            Html.span [ prop.className $"{FontSizes.xs} font-normal {Colors.textMuted}"; prop.text time ]
+                            Html.span [ prop.className $"{FontSizes.xs} font-normal {Colors.textSecondary}"; prop.text time ]
                         ]
                     ]
                     Button.view {

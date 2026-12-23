@@ -41,6 +41,8 @@ type Model = {
 
 type Msg =
     | Load
+    /// Kassenbuch, Durchgehen und Übersicht brauchen die Nutzer für die Rückfragen: lesen, wenn die Liste fehlt.
+    | EnsureLoaded
     /// Die Antwort auf das Lesen mit dieser Nummer (`ReadVersion`).
     | Loaded of version: int * Result<User list, string>
     /// Dieses Gerät ist ab jetzt dieser Nutzer: merken und neu laden.
@@ -69,6 +71,7 @@ let isUserAction (msg: Msg) : bool =
     | SaveRename
     | CancelRename -> true
     | Load
+    | EnsureLoaded
     | Loaded _
     | DeviceNotRemembered
     | Added _
@@ -96,11 +99,13 @@ let deviceUser (model: Model) : User option =
 
 /// Der Nutzer dieses Geräts und alle anderen, für die Rückfragen (ledger-p2hd0).
 let questionUsers (model: Model) : QuestionUsers =
-    { Me = model.Device
-      Others =
+    let others, load =
         match model.Users with
-        | Success users -> users |> List.filter (fun user -> Some user.Id <> model.Device)
-        | _ -> [] }
+        | Success users -> users |> List.filter (fun user -> Some user.Id <> model.Device), UsersReady
+        | Failure _ -> [], UsersFailed
+        | NotAsked
+        | Loading -> [], UsersPending
+    { Me = model.Device; Others = others; Load = load }
 
 /// Fragt BB „Wer bist du?“? Erst mit geladener Liste (die Frage zeigt die Namen), dann ohne gemerkten Nutzer und bei
 /// einer Id, die BB nicht kennt. Lässt sich die Liste nicht laden, bleibt BB lesbar.
@@ -176,7 +181,7 @@ let private focusCmd (ports: UsersPorts) (rename: Rename option) : Cmd<Msg> =
 
 let private renameSaving (model: Model) = model.Rename |> Option.exists (fun r -> r.Saving)
 
-let updateWith (ports: UsersPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> =
+let rec updateWith (ports: UsersPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> =
     let model = if isUserAction msg then { model with AnswerMissing = false; DeviceNotRemembered = false } else model
     match msg with
     // Der Start der App und das Öffnen der Einstellungen fragen beide: ein laufendes Lesen reicht.
@@ -187,6 +192,11 @@ let updateWith (ports: UsersPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> 
             | Success _ -> model.Users
             | _ -> Loading
         reload ports { model with Users = users }
+
+    | EnsureLoaded ->
+        match model.Users with
+        | Success _ -> model, Cmd.none
+        | _ -> updateWith ports Load model
 
     | Loaded (version, _) when version <> model.ReadVersion -> model, Cmd.none
     | Loaded (_, Ok users) -> { model with Users = Success users; RereadFailed = false }, Cmd.none
