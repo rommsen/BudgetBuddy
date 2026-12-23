@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 04:26 -- Review-Lauf: ledger-p2hd0
+
+**Type:** Review / Review-Lauf
+**Bereich:** 3ceb1005..b687518d, ledger-p2hd0 („<Nutzer> fragen“ löst „Lena fragen“ ab)
+**Agents:** review-backend, review-frontend, review-design, review-tests, review-complexity
+**Funde:** behoben 33, verworfen 5, Rückfrage 2 (Prüfliste), Ticket 0, Kann-Sammlung 1
+**Commits:** 480410e0, 7e3dcdeb, 835c6286, ecbbd92f
+**Verworfen:** Parameter `newQuestionId` streichen (hält die Domäne ohne Zufall); Satz „bis Lena oder du sie prüft“ (freigegebener Wortlaut aus ledger-v6s7c); Variante ohne Rahmen im Styleguide; Einzel- und Sammelbefehl sperren einander nicht (Bestand, nichts geht verloren); dritter Chip bricht bei 1440 px um (erst ab drei Nutzern)
+**Kann-Sammlung:** Typ `QuestionId` statt zweier `Guid`
+**Rückfragen:** zwei Hauptknöpfe bei ungeprüfter Buchung mit Frage an dich; leise Zeile „… fragt dich“ im Durchgehen
+**Verifikation:** VERIFY: PASS (dotnet 7108, node 555), Sweeps 63 grün. Erster Sweep-Lauf rot: Auswahl-Leiste am Handy verdeckte die letzte Buchung bei offener Auswahl „Fragen“, in ecbbd92f behoben. Migration mit fünf eingebauten Fehlern gegengeprüft, alle erkannt.
+
+---
+
 ## 2026-12-23 03:25 -- Task verified and completed: ledger-p2hd0 - "„<Nutzer> fragen“ löst „Lena fragen“ ab"
 
 **Type:** Work / Task completion
