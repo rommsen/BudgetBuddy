@@ -61,7 +61,7 @@ Ohne Verbindung steht jetzt überall „keine Verbindung zum Server“, bei eine
 - Die abgelehnte Target-Änderung ist auch bei geschlossenem Tab rot. `feedbackWhereSeen` entfällt, die Frage „sieht man das Formular?“ beantwortet `formSeen`.
 - Im Dialog Targets anwenden steht der Abbruch einer Pause gelb (`PreviewPauseLost`, neu `Feedback.rowLost`, auch auf `/styleguide`).
 
-- Anpinnen (Conductor, nach Verifier-FAIL): Ein Abbruch steht gelb als „Ob gespeichert wurde, ist unklar: <Grund>.“, eine Ablehnung rot, im Budget-Panel, im Block und im Sheet „Angepinnt“ (`PinFault`). Zwei Tests in `OverviewPinsTests.fs`, vor dem Fix rot. Danach die 76 Tests „Angepinnt“, `npm run build` und beide Wächter grün, das volle Gate läuft am Endstand.
+- Anpinnen (Conductor, nach Verifier-FAIL): Ein Abbruch steht gelb als „Ob gespeichert wurde, ist unklar: <Grund>.“, eine Ablehnung rot, im Budget-Panel, im Block und im Sheet „Angepinnt“ (seit dem Review-Lauf `SaveFailure` aus `Budget/Categories.fs`). Zwei Tests in `OverviewPinsTests.fs`, vor dem Fix rot. Danach die 76 Tests „Angepinnt“, `npm run build` und beide Wächter grün, das volle Gate läuft am Endstand.
 
 **Server**
 - `Rules.CommandHandlers.storageFailed` schreibt die Ausnahme mit Stack ins Log („[Regeln] <Vorgang> fehlgeschlagen: …“). Der Client bekommt „BB konnte die Regeln nicht speichern. Der Grund steht im Server-Log.“ für `create_rule`, `update_rule`, `restore_rule`, `delete_rule` und `reorder_rules`.

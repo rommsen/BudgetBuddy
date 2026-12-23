@@ -367,12 +367,15 @@ let private rereadMonthStartCheck (model: Model) : Model * Cmd<Msg> =
     checking, monthStartCheckCmd checking.MonthStartCheckGeneration
 
 /// "Ausblenden" an der Leiste auf dem Server festhalten.
-let private hideMonthStartCmd (month: string) : Cmd<Msg> =
+let hideMonthStartCmdWith (call: string -> Async<Result<unit, string>>) (month: string) : Cmd<Msg> =
     Cmd.OfAsync.either
-        (fun key -> Api.budget.hideMonthStart key)
+        call
         month
         MonthStartHideAnswered
         (fun ex -> MonthStartHideLost (Retry.failureText ex))
+
+let private hideMonthStartCmd (month: string) : Cmd<Msg> =
+    hideMonthStartCmdWith (fun key -> Api.budget.hideMonthStart key) month
 
 /// Ein Übergang, der einen Target-Aufruf starten kann (Tab und Seite Targets prüfen): mit Auftrag geht er los.
 let private sendTargetChange (model: Model, request: (string * TargetChangeRequest) option) : Model * Cmd<Msg> * ExternalMsg =

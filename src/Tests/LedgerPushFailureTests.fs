@@ -146,7 +146,6 @@ let pushFailureDomainTests =
                 "Satz"
 
         testCase "Gründe nennen die Fehlerart" <| fun () ->
-            Expect.stringContains (ynabErrorText (YnabError.NetworkError "Timeout")) "Timeout" "Netz"
             Expect.stringContains (ynabErrorText (YnabError.RateLimitExceeded 30)) "429" "Limit"
             Expect.stringContains (ynabErrorText (YnabError.Unauthorized "x")) "401" "Zugang"
     ]

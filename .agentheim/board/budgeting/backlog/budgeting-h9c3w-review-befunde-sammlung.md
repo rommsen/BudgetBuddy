@@ -27,12 +27,13 @@ Am 2026-12-23 am Code durchgesehen und neu geschrieben. Die früheren Einträge 
 6. „Minus ausgleichen“ am PC: Nach einer verlorenen Antwort wird der Knopf gesperrt, der Tastaturfokus geht dabei vermutlich verloren (am Code gelesen). Der Fehlbetrag-Knopf hat dasselbe Muster.
 7. Scheitert auf dem Server nach dem Schreiben das Lesen des Berichts (`reportWith` in `recordPlan`), meldet „Minus ausgleichen“ „Nicht zurückgenommen“, obwohl geschrieben ist, und liest nicht neu. Setzt einen Lesefehler der lokalen Datenbank voraus.
 8. Kategorien verwalten: Kommt eine Ablehnung, während das Formular offen und die Seite verlassen ist, steht sie nur im Formular (`Categories.failedIn`). Aus budgeting-nv1td, am Code gelesen.
+9. Zwei Satzmuster für einen Abbruch: „Ob …, ist unklar: <Grund>“ fast überall, „Unklar, ob …: <Grund>“ bei „Minus ausgleichen“ (`Balance.fs`) und beim Aufheben einer Pause in der Vorschau (`TargetsPause.previewPauseLostAwayText` und Zeile). Aus dem Review von infrastructure-wk8wp.
 
 **Umbau, wenn die Stelle ohnehin angefasst wird**
 
-8. Ein gemeinsamer Lauf für „Minus ausgleichen“ und „decken“ (`Balance.fs`, `Overspent.fs`).
-9. Monat nach dem Ankermonat unverändert aus der Kette zeigen, `bbMonthOf` nur für den gespeicherten Stand.
-10. Target-Formular und Pause mit einer Nachricht samt Herkunft statt doppelt, nach Romans Antworten unten.
+10. Ein gemeinsamer Lauf für „Minus ausgleichen“ und „decken“ (`Balance.fs`, `Overspent.fs`).
+11. Monat nach dem Ankermonat unverändert aus der Kette zeigen, `bbMonthOf` nur für den gespeicherten Stand.
+12. Target-Formular und Pause mit einer Nachricht samt Herkunft statt doppelt, nach Romans Antworten unten.
 
 ## Zu prüfen
 - **Kann Geld betreffen:** Ein Target „Zurücklegen“ mit Fälligkeit rechnet BB nicht, wenn seine Periode einen Monat bis November 2026 ohne Ereignis enthält (`NotComputed`). „Targets anwenden“ lässt es dann still weg. Ob es solche Targets gibt, zeigt nur eine Abfrage in einer Sicherung der Produktion. Bei Treffern wird es eine eigene Bug-Task, sonst streichen.

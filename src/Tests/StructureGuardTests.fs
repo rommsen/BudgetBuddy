@@ -1604,7 +1604,7 @@ let private messageRecords = set [ "props"; "item" ]
 
 /// Stellen, die den Text einer Ausnahme verwenden statt `Retry.failureText`: `<name>.Message` an einem Wert, der kein
 /// Record aus `messageRecords` ist, `_.Message`, und eine als Text gesetzte Ausnahme `ex` (`string ex`, `ex.ToString()`,
-/// `$"{ex}"`, `%A`). Auch in den Löchern interpolierter Texte.
+/// `$"{ex}"`). Auch in den Löchern interpolierter Texte.
 let rawExceptionTexts (source: string) : string list =
     let code, literals = lex source
     let holes =

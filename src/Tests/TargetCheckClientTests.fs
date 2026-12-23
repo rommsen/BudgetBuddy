@@ -233,7 +233,7 @@ let private pageTests =
             Expect.isFalse (nothingToCheck (checkGroups checkData)) "mit Gruppen"
         }
         // budgeting-sx9v5 (Regel R3): kein Toast für eine Antwort mit Ort, am Handy und am PC gleich.
-        test "Der Ort einer Antwort: festgehalten von der Seite grün in der Zeile, aus dem Tab Target eine Ablehnung rot in der Zeile im Sheet, sonst offenes Formular nichts, von der Seite in der Zeile wie übernehmen, sonst gelb in der Zeile im Sheet" {
+        test "Der Ort einer Antwort: festgehalten von der Seite grün in der Zeile, aus dem Tab Target eine Ablehnung rot in der Zeile im Sheet, sonst offenes Formular nichts, von der Seite in der Zeile wie übernehmen, inzwischen geändert sonst gelb in der Zeile im Sheet" {
             let notWritten = [ Ok (TargetChangedMeanwhile None); Error "nein" ]
             for origin in [ Some FromCheckRow; Some FromCheckPanel ] do
                 for formOpen in [ true; false ] do

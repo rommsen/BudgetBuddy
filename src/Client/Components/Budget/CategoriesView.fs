@@ -47,7 +47,7 @@ let private markedRow (key: string) (lit: bool) (row: ReactElement) (below: Reac
     ]
 
 /// Ein gescheitertes Speichern an seinem Ort: rot die Ablehnung, gelb der unklare Ausgang nach einem Abbruch.
-let private failureNote (text: SaveFailure -> string) (failure: SaveFailure) : ReactElement =
+let failureNote (text: SaveFailure -> string) (failure: SaveFailure) : ReactElement =
     match failure with
     | SaveRefused _ -> ErrorDisplay.inline' (text failure)
     | SaveLost _ -> ErrorDisplay.inlineAttention (text failure)

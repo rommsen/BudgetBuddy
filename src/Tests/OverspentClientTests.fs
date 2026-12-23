@@ -513,7 +513,8 @@ let private toastOf (kind: CallKind) (answer: Answer) : ExternalMsg =
     | CoverCall, Refused -> ShowToast ("Nicht gedeckt: abgelehnt", ToastError)
     | UndoCall, Landed -> ShowToast ("Zurückgenommen: 63,00 € aus 2 Kategorien", ToastSuccess)
     | UndoCall, Refused -> ShowToast ("Nicht zurückgenommen: abgelehnt", ToastError)
-    | _, Lost -> ShowToast (CoverLostText, ToastWarning)
+    | CoverCall, Lost -> ShowToast ("Ob gedeckt wurde, ist unklar: keine Antwort vom Server. Der Monat wird neu gelesen.", ToastWarning)
+    | UndoCall, Lost -> ShowToast ("Ob zurückgenommen wurde, ist unklar: keine Antwort vom Server. Der Monat wird neu gelesen.", ToastWarning)
 
 /// Alle Ereignisse in diesem Zustand mit der Antwort, die sie tragen (`None` für Klicks und Neulesen).
 let private coverEvents (model: Model) (walk: CoverWalk) : (string * Components.Budget.Types.Msg * (int * CallKind * Answer * bool) option) list =

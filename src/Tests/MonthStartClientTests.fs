@@ -94,9 +94,9 @@ let private fieldTests =
                 { Field = CheckField; Text = "28 Targets prüfen"; ShortText = "28 Targets prüfen ›"; State = FieldOpen; Title = None; AriaLabel = None }
                 "offen"
             Expect.equal (shown (check (HintsKnown 0))) ("✓ Targets geprüft", "✓ geprüft", FieldDone) "erledigt"
-            let unreadable = check (HintsUnreadable "YNAB antwortet nicht")
+            let unreadable = check (HintsUnreadable "keine Verbindung zum Server")
             Expect.equal (shown unreadable) ("Targets prüfen", "Targets prüfen ›", FieldOpen) "nicht lesbar: offen ohne Zahl"
-            Expect.equal unreadable.Title (Some "YNAB antwortet nicht") "die Meldung als Tooltip"
+            Expect.equal unreadable.Title (Some "Keine Verbindung zum Server") "die Meldung als Tooltip"
             Expect.equal (shown (check HintsPending)) ("Targets prüfen", "Targets prüfen ›", FieldOpen) "lädt"
             Expect.isNone (check HintsPending).Title "lädt: kein Tooltip"
         }
@@ -111,9 +111,9 @@ let private fieldTests =
             let none = check (HintsKnown 0)
             Expect.equal none.State FieldDone "erledigt"
             Expect.equal none.AriaLabel (Some "Targets geprüft, Hinweise für den laufenden Monat") "aria-label erledigt"
-            let unreadable = check (HintsUnreadable "YNAB antwortet nicht")
+            let unreadable = check (HintsUnreadable "keine Verbindung zum Server")
             Expect.equal unreadable.Text "Targets prüfen" "nicht lesbar"
-            Expect.equal unreadable.Title (Some "Hinweise für den laufenden Monat. YNAB antwortet nicht") "Hinweis und Meldung"
+            Expect.equal unreadable.Title (Some "Hinweise für den laufenden Monat. Keine Verbindung zum Server") "Hinweis und Meldung"
             Expect.equal unreadable.AriaLabel (Some "Targets prüfen, Zahl nicht bekannt, Hinweise für den laufenden Monat") "aria-label ohne Zahl"
             let others = monthStartFields FutureMonth (figures (HintsKnown 3) 10m 1) Set.empty |> List.filter (fun f -> f.Field <> CheckField)
             Expect.isTrue (others |> List.forall (fun f -> f.Title.IsNone && f.AriaLabel.IsNone)) "die anderen Felder gelten dem gezeigten Monat"
@@ -349,6 +349,11 @@ let private updateTests =
             Expect.isEmpty cmd "kein neuer Aufruf"
             Expect.isNone (monthStartBar after) "bleibt ausgeblendet"
             Expect.equal after.MonthStartHidden (Set.ofList [ current ]) "der November"
+        }
+        test "Ausblenden: die Antwort des Servers und ein Abbruch kommen getrennt an" {
+            let expectAnswer call expected = Tests.CmdTiming.expectAfter 0 expected (Components.Budget.State.hideMonthStartCmdWith call current)
+            expectAnswer (fun _ -> async { return Error "nein" }) (MonthStartHideAnswered (Error "nein"))
+            expectAnswer (fun _ -> async { return failwith "raw" }) (MonthStartHideLost "Die Antwort des Servers ließ sich nicht lesen. BB neu laden.")
         }
         test "Überzogene decken leert die Suche, damit Zahl und Liste übereinstimmen" {
             // Mit der Suche "Drog" wäre Drogerie die erste überzogene Zeile, das Feld zählt aber zwei.

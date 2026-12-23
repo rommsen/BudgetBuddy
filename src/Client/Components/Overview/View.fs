@@ -471,11 +471,7 @@ let private pinSkeleton (rows: int) =
 let private pinErrorLine (testId: string) (place: PinErrorPlace) (model: Model) =
     match pinErrorShown model with
     | Some (shownAt, fault) when shownAt = place ->
-        let line =
-            match fault with
-            | PinsRefused _ -> ErrorDisplay.inline'
-            | PinsLost _ -> ErrorDisplay.inlineAttention
-        Html.div [ prop.custom ("data-testid", testId); prop.children [ line (pinFaultText fault) ] ]
+        Html.div [ prop.custom ("data-testid", testId); prop.children [ Components.Budget.CategoriesView.failureNote Components.Budget.Categories.notSavedText fault ] ]
     | _ -> Html.none
 
 let private pinBlock (actions: Actions) (model: Model) =

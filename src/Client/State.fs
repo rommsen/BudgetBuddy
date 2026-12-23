@@ -1276,13 +1276,13 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
         | Some fault when model.CurrentPage = Budget && Components.Budget.State.sheetOpen model.Budget ->
             let tone =
                 match fault with
-                | Components.Overview.Types.PinsRefused _ -> Components.Budget.Types.LineError
-                | Components.Overview.Types.PinsLost _ -> Components.Budget.Types.LineWarning
+                | Components.Budget.Categories.SaveRefused _ -> Components.Budget.Types.LineError
+                | Components.Budget.Categories.SaveLost _ -> Components.Budget.Types.LineWarning
             { model with
                 Overview = { overview' with PinError = None }
                 Budget =
                     { model.Budget with
-                        SheetLine = Some { Tone = tone; Text = Components.Overview.Types.pinFaultText fault; Undo = None } } },
+                        SheetLine = Some { Tone = tone; Text = Components.Budget.Categories.notSavedText fault; Undo = None } } },
             Cmd.map OverviewMsg cmd
         | _ ->
             // Die Hinweise der Depots brauchen die Wertpapierkonten (ledger-t0na2). `LoadBankComparison` lädt die

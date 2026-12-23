@@ -194,6 +194,8 @@ type PinEffect =
     | NoPinEffect
     /// Die ganze Liste speichern.
     | SavePins of pins: Guid list
+    /// Die Pins neu lesen, als Lesen Nummer `read`: nach einem Scheitern ist offen, was gespeichert ist.
+    | ReadPins of read: int
     /// BBs Reihenfolge der Kategorien holen (jedes Öffnen des Sheets), mit der Nummer des Lesens.
     | LoadCategoryOrder of read: int
 
@@ -246,8 +248,9 @@ let private endsPinError (msg: Msg) : bool =
     | _ -> false
 
 /// Der reine Teil der Pins: Anpinnen, Lösen, Ordnen, das Sheet und die Antworten. Scheitert das Speichern ohne neuere
-/// Änderung, springt die Anzeige auf den bestätigten Stand zurück. Kam inzwischen eine Änderung, geht sie als ganze
-/// Liste hinterher, ob das Speichern davor gelang oder nicht.
+/// Änderung, springt die Anzeige auf den bestätigten Stand zurück und liest die Pins neu. Kam inzwischen eine Änderung, geht sie als
+/// ganze Liste hinterher, nach einem Scheitern auch, wenn sie dem bestätigten Stand gleicht: Nach einem Abbruch kann der
+/// Server eine Liste haben, die BB nicht kennt.
 let pinStep (msg: Msg) (model: Model) : Model * PinEffect =
     let model = if endsPinError msg then { model with PinError = None } else model
     match msg with
@@ -265,12 +268,17 @@ let pinStep (msg: Msg) (model: Model) : Model * PinEffect =
             match result with
             | Ok () -> saveShown { model with PinsConfirmed = sent; PinsSaving = None }
             | Error fault when model.Pins = Success sent ->
+                let read = model.PinsRead + 1
                 { model with
                     Pins = Success model.PinsConfirmed
                     PinsSaving = None
-                    PinError = Some fault },
-                NoPinEffect
-            | Error _ -> saveShown { model with PinsSaving = None }
+                    PinError = Some fault
+                    PinsRead = read },
+                ReadPins read
+            | Error _ ->
+                match model.Pins with
+                | Success pins -> { model with PinsSaving = Some pins }, SavePins pins
+                | _ -> { model with PinsSaving = None }, NoPinEffect
     // Jedes Öffnen liest BBs Reihenfolge neu (budgeting-rfa0h): eine unter „Kategorien verwalten“ geänderte Folge galt
     // sonst erst nach dem Neuladen der App. Bis zur Antwort gilt die zuletzt gelesene. Jedes Lesen bekommt eine neue
     // Nummer, die Antwort eines älteren fällt weg.
@@ -303,23 +311,17 @@ let pinStep (msg: Msg) (model: Model) : Model * PinEffect =
 /// Das gescheiterte Speichern zu einer Antwort, gemessen am Modell vor der Antwort: ein Scheitern meldet sich,
 /// wenn die Anzeige zurückspringt. Wartet eine neuere Änderung, geht sie hinterher und meldet sich selbst. `pinStep`
 /// setzt es in `PinError`; die Wurzel liest es hier, um den Satz bei offenem Kategorie-Detail dorthin zu setzen.
-let pinSaveNotice (msg: Msg) (model: Model) : PinFault option =
+let pinSaveNotice (msg: Msg) (model: Model) : Components.Budget.Categories.SaveFailure option =
     match msg, model.PinsSaving with
     | PinsSaved (Error fault), Some sent when model.Pins = Success sent -> Some fault
     | _ -> None
 
-/// Speichert die ganze Liste. Ohne Wiederholung nach einem Abbruch, der Aufruf trägt keine Befehls-Id.
-let savePinsCmdWith (call: Guid list -> Async<Result<unit, string>>) (pins: Guid list) : Cmd<Msg> =
-    Cmd.OfAsync.either
-        call
-        pins
-        (Result.mapError PinsRefused >> PinsSaved)
-        (fun ex -> PinsSaved (Error (PinsLost (Retry.failureText ex))))
-
 let private pinEffectCmd (effect: PinEffect) : Cmd<Msg> =
     match effect with
     | NoPinEffect -> Cmd.none
-    | SavePins pins -> savePinsCmdWith (fun ids -> Api.budget.setPinnedCategories ids) pins
+    // Ohne Wiederholung nach einem Abbruch, der Aufruf trägt keine Befehls-Id.
+    | SavePins pins -> Components.Budget.Categories.saveCmdWith (fun ids -> Api.budget.setPinnedCategories ids) pins PinsSaved
+    | ReadPins read -> pinsCmd read
     | LoadCategoryOrder read ->
         Cmd.OfAsync.either
             (Retry.reading Api.budget.getBudgetFrame)
