@@ -204,7 +204,7 @@ let hasAnyFilter (f: Filters) : bool =
 
 /// Steht die Summenzeile über der Liste? Eigenes Prädikat neben `hasAnyFilter` (ledger-v9rq3):
 /// die Chips "Zu prüfen" und "Ohne Kategorie" zeigen Treffer und Summe wie die fünf
-/// Such-Filter, bleiben aber außerhalb von `hasAnyFilter`, weil "Alle Filter löschen" und der
+/// Such-Filter, bleiben aber außerhalb von `hasAnyFilter`, weil „Filter löschen“ und der
 /// Leerzustand "Kein Treffer" an dessen Bedeutung hängen.
 let hasSummaryFilter (onlyNeedsReview: bool) (f: Filters) : bool =
     hasAnyFilter f || onlyNeedsReview || f.WithoutCategory
