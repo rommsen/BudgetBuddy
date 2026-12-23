@@ -529,10 +529,14 @@ let targetNameTests =
             append anchor k [ time 8, set 50m ]
             Expect.equal (texts connect) [ "Target angelegt, 50,00 € monatlich, Haustier" ] "allgemeine Historie"
             Expect.equal (tabNames connect k) [ "Haustier" ] "Tab Historie"
-            let ungrouped = Guid.NewGuid()
-            listIn anchor None ungrouped "Lose"
-            append anchor ungrouped [ time 9, set 20m ]
-            Expect.equal (tabNames connect ungrouped) [ "Lose" ] "ohne Gruppe"
+        }
+        test "Auch eine Kategorie ohne Gruppe steht mit ihrem Namen da" {
+            let anchor, connect = BudgetEventsFixture.isolatedDb ()
+            use _ = anchor
+            let k = Guid.NewGuid()
+            listIn anchor None k "Lose"
+            append anchor k [ time 9, set 20m ]
+            Expect.equal (tabNames connect k) [ "Lose" ] "Tab Historie"
         }
         test "Nach dem Umbenennen steht an übernommenem Target und Altbestand der heutige Name" {
             let anchor, connect = BudgetEventsFixture.isolatedDb ()
