@@ -34,7 +34,7 @@ Am 2026-12-23 am Code durchgesehen und neu geschrieben. Die früheren Einträge 
 10. Ein gemeinsamer Lauf für „Minus ausgleichen“ und „decken“ (`Balance.fs`, `Overspent.fs`).
 11. Monat nach dem Ankermonat unverändert aus der Kette zeigen, `bbMonthOf` nur für den gespeicherten Stand.
 12. Target-Formular und Pause mit einer Nachricht samt Herkunft statt doppelt, nach Romans Antworten unten.
-13. `MovementState.Latest` liest in der Produktion niemand mehr, nur Tests zu gespeicherten Ergebnissen (Worker infrastructure-pdp2v).
+13. `MovementState.Latest` liest in der Produktion niemand mehr, nur Tests zu gespeicherten Ergebnissen. Dann fallen `MovementState` und `stateOf` weg, und die Leser liefern `Movement list`; `loadApplication` rufen auch nur Tests. Die Prüfung des jüngsten Ergebnisses in `TargetsApplyTests` zieht zum Leser der Historie um (Worker und Review infrastructure-pdp2v).
 
 ## Zu prüfen
 - **Kann Geld betreffen:** Ein Target „Zurücklegen“ mit Fälligkeit rechnet BB nicht, wenn seine Periode einen Monat bis November 2026 ohne Ereignis enthält (`NotComputed`). „Targets anwenden“ lässt es dann still weg. Ob es solche Targets gibt, zeigt nur eine Abfrage in einer Sicherung der Produktion. Bei Treffern wird es eine eigene Bug-Task, sonst streichen.

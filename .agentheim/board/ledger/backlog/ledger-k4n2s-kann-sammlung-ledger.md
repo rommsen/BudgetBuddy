@@ -62,6 +62,10 @@ Am 2026-12-23 am Code durchgesehen und neu geschrieben. Die früheren Einträge 
 
 23. `probeLedgerEventMigrationOn` und `LedgerEventMigrationProbe` (`src/Server/Ledger/Persistence.fs`) ruft in der Produktion niemand. Die Probe im Budget ist mit infrastructure-pdp2v entfallen (Worker infrastructure-pdp2v).
 
+**Vereinfachen**
+
+25. `KnownImportDecision` (`src/Server/Ledger/Domain.fs`) hat zwei Fälle mit derselben Wirkung, kein Ereignis. `planImport` fragt nur, ob die `import_id` bekannt ist. Der Typ und `knownImportDecision` können weg, `AlreadyImported` und `SkippedKnownImport` werden einer, `knownImports` liefert eine Menge (rund 20 Zeilen, sieben Testdateien). Bleiben muss: Eine nicht lesbare Buchung wird gemeldet statt übersprungen, und die Tests prüfen wartende, verworfene und zusammengelegte Buchungen weiter als bekannt (Review infrastructure-pdp2v).
+
 **Tasten**
 
 24. Am PC schließt Esc im Kassenbuch den Dialog „Abrufen“ nicht, weil die Seite die Taste nimmt (`KeyboardNavigation`). × und „Schließen“ gehen. Unter 1024 px ist es mit design-system-b4k7r behoben, `sheetOwnsEscape` müsste dafür „Abrufen“ auch ab 1024 px nennen (Conductor design-system-b4k7r, im Browser nachgestellt).

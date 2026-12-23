@@ -224,7 +224,7 @@ type MoveButton =
 
 /// Was der laufende Aufruf aus dem Tab ist (`Model.TabSend`).
 type TabSend =
-    /// Holen, Abgeben oder der Fehlbetrag-Knopf: ist danach jede Zeile geschrieben, bietet die Zeile „Rückgängig“ an.
+    /// Holen, Abgeben oder der Fehlbetrag-Knopf: nach dem Bericht bietet die Zeile „Rückgängig“ an.
     | ForwardMove of button: MoveButton * sent: SentMove
     /// Das Rückgängig dieser Verschiebung. Ein Rückgängig des Rückgängig gibt es nicht.
     | UndoingMove of SentMove

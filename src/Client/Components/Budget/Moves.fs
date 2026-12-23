@@ -453,10 +453,6 @@ let undoneLineText (perspective: System.Guid option) (report: ApplyReport) : str
     | Some (amount, direction, name) -> $"Rückgängig: {amount} zurück {direction} {name}"
     | None -> $"Rückgängig: {moveSummaryText report}"
 
-/// Die Zeile zu einem Bericht, aus Sicht der Kategorie `perspective`.
-let moveLine (perspective: System.Guid option) (report: ApplyReport) : ExternalMsg =
-    lineOf LineOk (moveLineText perspective report)
-
 // ============================================
 // Rückgängig (budgeting-y1kkr, ADR 0099)
 // ============================================
@@ -485,12 +481,11 @@ let undoOffer (send: TabSend option) : SentMove option =
 let undoneLine (perspective: System.Guid option) (report: ApplyReport) : ExternalMsg =
     lineOf LineOk (undoneLineText perspective report)
 
-/// Die Zeile zur Antwort auf einen Auftrag aus dem Tab: nach dem Rückgängig `undoneLine`, sonst `moveLine` mit dem Angebot.
+/// Die Zeile zur Antwort auf einen Auftrag aus dem Tab: nach dem Rückgängig `undoneLine`, sonst `moveLineText` mit dem Angebot.
 let private tabMoveLine (send: TabSend option) (perspective: System.Guid option) (report: ApplyReport) : ExternalMsg =
-    match send, moveLine perspective report with
-    | Some (UndoingMove _), _ -> undoneLine perspective report
-    | _, ShowLine line -> ShowLine { line with Undo = undoOffer send }
-    | _, other -> other
+    match send with
+    | Some (UndoingMove _) -> undoneLine perspective report
+    | _ -> ShowLine { Tone = LineOk; Text = moveLineText perspective report; Undo = undoOffer send }
 
 /// Die Aktion rechts in der Zeile, in Sheet und Panel gleich: „Rückgängig“ beim Angebot, sonst keine.
 let sheetLineAction (line: SheetLine) : (string * Msg) option =

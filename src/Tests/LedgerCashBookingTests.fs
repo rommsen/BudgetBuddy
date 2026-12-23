@@ -140,11 +140,11 @@ let quickAddAccountTests =
                 resolveQuickAddAccountWith (settingsFrom [ quickAddAccountSettingKey, "kein-konto" ]) |> Async.RunSynchronously
             Expect.equal result (Error "Das Quick-Add-Konto ist ungültig eingerichtet. Wähle es in den Einstellungen neu aus.") "ungültig, ohne „unter YNAB“ (ynab-sync-hvgyk)"
 
-        testCase "ohne gespiegeltes Kassenbuch-Konto: fester Satz" <| fun () ->
+        testCase "ohne Konto im Kassenbuch: fester Satz" <| fun () ->
             let setting = settingsFrom [ quickAddAccountSettingKey, Guid.NewGuid().ToString() ]
-            Expect.equal (resolveQuickAddAccountWith setting |> Async.RunSynchronously) (Error quickAddAccountUnknownText) "nicht gespiegelt"
+            Expect.equal (resolveQuickAddAccountWith setting |> Async.RunSynchronously) (Error quickAddAccountUnknownText) "nicht im Kassenbuch"
 
-        testCase "mit gespiegeltem Konto: Kassenbuch-Konto, YNAB-Konto und Name" <| fun () ->
+        testCase "mit Konto im Kassenbuch: Kassenbuch-Konto, YNAB-Konto und Name" <| fun () ->
             let account = mirroredAccount ()
             let (YnabAccountId guid) = ynabIdOf account
             let result = resolveQuickAddAccountWith (settingsFrom [ quickAddAccountSettingKey, guid.ToString() ]) |> Async.RunSynchronously
@@ -206,7 +206,7 @@ let adapterTests =
     // (`TestGroups.InMemoryDb`).
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Ledger Barbuchung (Adapter mit Ports)" [
-        testCase "Import-Push und erzwungener Import ohne gespiegeltes Kassenbuch-Konto: Fehler vor jedem Schreiben" <| fun () ->
+        testCase "Import-Push und erzwungener Import ohne Konto im Kassenbuch: Fehler vor jedem Schreiben" <| fun () ->
             let setting = settingsFrom [ "ynab_default_account_id", Guid.NewGuid().ToString() ]
             match resolveImportTarget setting "ynab_default_account_id" with
             | Error message ->
@@ -277,7 +277,7 @@ let adapterTests =
                 (Error "Kein Import-Konto eingerichtet. Wähle es in den Einstellungen aus.")
                 "eigener Satz ohne Token und Budget"
 
-        testCase "ungültige Konto-Id und fehlendes gespiegeltes Konto scheitern mit eigenem Satz" <| fun () ->
+        testCase "ungültige Konto-Id und ein Konto, das im Kassenbuch fehlt, scheitern mit eigenem Satz" <| fun () ->
             match resolveImportTarget (settingsFrom [ importAccountSettingKey, "keine-guid" ]) importAccountSettingKey with
             | Error message ->
                 Expect.equal message "Das Import-Konto ist ungültig eingerichtet. Wähle es in den Einstellungen neu aus." "ungültig, ohne „unter YNAB“ (ynab-sync-hvgyk)"

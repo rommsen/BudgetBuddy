@@ -447,7 +447,7 @@ let restoreDeletedEntryWith (by: Decision) (entryId: Guid) : Async<Result<unit, 
 /// Der Satz, wenn das Import-Konto fehlt (banking-import-m7b3z).
 let importAccountMissingText = "Kein Import-Konto eingerichtet. Wähle es in den Einstellungen aus."
 let importAccountInvalidText = "Das Import-Konto ist ungültig eingerichtet. Wähle es in den Einstellungen neu aus."
-let importAccountNotMirroredText =
+let importAccountUnknownText =
     "Zum Import-Konto gibt es kein Kassenbuch-Konto. Wähle es in den Einstellungen neu aus."
 
 /// Das Import-Ziel zur gespeicherten Konto-Id als Text (gespeichert als YNAB-Konto-Id, ADR 0118 Punkt 3; die ING nennt
@@ -464,7 +464,7 @@ let importTargetOfAccountWith
             | false, _ -> return Error importAccountInvalidText
             | true, accountGuid ->
                 match! Ledger.Persistence.findAccountByYnabAccountId (YnabAccountId accountGuid) with
-                | None -> return Error importAccountNotMirroredText
+                | None -> return Error importAccountUnknownText
                 | Some ledgerAccount -> return Ok ledgerAccount
     }
 
