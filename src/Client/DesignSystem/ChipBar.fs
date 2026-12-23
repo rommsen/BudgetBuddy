@@ -45,11 +45,14 @@ let private chipLabelClassName (isActive: bool) (hasRemove: bool) : string =
 /// Ein Chip mit Zusätzen (ledger-cnaz3, Prototyp Version 17 `.fbar .chip`): `count` steht klein in Mono hinter dem
 /// Text, gedämpft, im aktiven Chip im Akzent („Zu prüfen 4“); `chevron` setzt einen Pfeil ▾ dahinter, wenn der Chip
 /// eine Auswahl öffnet („Kategorie ▾“).
-/// `testId` steht an der Pille.
-let chipWithId (testId: string option) (count: int option) (chevron: bool) (props: ChipProps) : ReactElement =
+/// `testId` steht an der Pille, `user` als `data-user` daneben, wenn mehrere Chips dieselbe Kennung tragen.
+let chipWith (testId: string option) (user: string option) (count: int option) (chevron: bool) (props: ChipProps) : ReactElement =
     Html.div [
         match testId with
         | Some id -> prop.custom ("data-testid", id)
+        | None -> ()
+        match user with
+        | Some id -> prop.custom ("data-user", id)
         | None -> ()
         prop.className (chipContainerClassName props.IsActive)
         prop.children [
@@ -89,11 +92,8 @@ let chipWithId (testId: string option) (count: int option) (chevron: bool) (prop
         ]
     ]
 
-/// `chipWithId` ohne Kennung.
-let chipWith (count: int option) (chevron: bool) (props: ChipProps) : ReactElement = chipWithId None count chevron props
-
 /// Ein einzelner Chip.
-let chip (props: ChipProps) : ReactElement = chipWith None false props
+let chip (props: ChipProps) : ReactElement = chipWith None None None false props
 
 /// "Alle Filter löschen": Textknopf am Ende der Leiste (PC: `margin-left:auto`,
 /// Handy: letzter Chip in der scrollbaren Leiste, beides über dieselbe Klasse,

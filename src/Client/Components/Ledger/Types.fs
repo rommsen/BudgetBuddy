@@ -315,10 +315,13 @@ let questionFilterLabel (users: QuestionUsers) (asked: UserId) : string =
     | Some name -> $"An {name}"
     | None -> "Fragen"
 
-/// Für wen es einen Filter gibt: zuerst der Nutzer dieses Geräts, dann alle anderen. Leer, solange die Nutzer laden.
-let questionFilterUsers (users: QuestionUsers) : UserId list =
-    if List.isEmpty users.Others then []
-    else Option.toList users.Me @ (users.Others |> List.map (fun user -> user.Id))
+/// Für wen es einen Filter gibt: zuerst der Nutzer dieses Geräts, dann alle anderen. Solange die Nutzer fehlen, steht nur
+/// der gesetzte Filter (`selected`) da, damit man ihn sieht und ausschalten kann.
+let questionFilterUsers (users: QuestionUsers) (selected: UserId option) : UserId list =
+    let known =
+        if List.isEmpty users.Others then []
+        else Option.toList users.Me @ (users.Others |> List.map (fun user -> user.Id))
+    known @ (selected |> Option.filter (fun asked -> not (List.contains asked known)) |> Option.toList)
 
 /// Die gesetzten Filter als Chips (ledger-d9z3n), in fester Reihenfolge: „Zu prüfen“, „An <Name>“,
 /// „Ohne Kategorie“, Kategorie, Zeitraum, Betrag, Richtung, Sortierung, „mit Gelöschten“. `sortLabel` ist der
@@ -492,9 +495,9 @@ type FilterSheetView =
     | FilterSheetDate
     | FilterSheetSort
 
-let chipOrder (users: QuestionUsers) : ChipId list =
+let chipOrder (users: QuestionUsers) (questionFor: UserId option) : ChipId list =
     [ NeedsReviewChip
-      yield! questionFilterUsers users |> List.map QuestionChip
+      yield! questionFilterUsers users questionFor |> List.map QuestionChip
       WithoutCategoryChip
       CategoryChip
       DateChip
@@ -778,7 +781,7 @@ let questionHintFor (rowState: QuestionRowState option) : QuestionHint option =
 type AskChoice =
     | AskOne of User
     | AskFromMenu of User list
-    /// Die Nutzer sind (noch) nicht geladen.
+    /// Die Nutzer sind (noch) nicht geladen, den Grund nennt `nobodyToAskReason`.
     | NobodyToAsk
 
 let askChoiceOf (users: QuestionUsers) : AskChoice =
@@ -798,11 +801,19 @@ let askLabel (choice: AskChoice) : string =
 let withdrawQuestionLabel = "Frage zurücknehmen"
 let resolveQuestionLabel = "Erledigt"
 let questionUsersMissingReason = "Die Nutzer sind noch nicht geladen"
+let questionUsersFailedReason = "Die Nutzer konnten nicht geladen werden. Lade BB neu."
+
+/// Warum es niemanden zu fragen gibt: die Nutzer laden noch, oder das Laden scheiterte.
+let nobodyToAskReason (users: QuestionUsers) : string =
+    match users.Load with
+    | UsersFailed -> questionUsersFailedReason
+    | UsersPending
+    | UsersReady -> questionUsersMissingReason
 
 /// Warum „fragen“ gesperrt ist, oder `None`.
 let askBlockedReason (users: QuestionUsers) : string option =
     match askChoiceOf users with
-    | NobodyToAsk -> Some questionUsersMissingReason
+    | NobodyToAsk -> Some (nobodyToAskReason users)
     | AskOne _
     | AskFromMenu _ -> None
 
@@ -854,16 +865,22 @@ let questionCommandAllowed (users: QuestionUsers) (entry: LedgerEntryView) (comm
         | WithdrawQuestion _, None
         | ResolveQuestion _, None -> false)
 
-/// Der Name eines Nutzers im Satz über eine Frage: „dich“ bzw. „Du“ für den Nutzer dieses Geräts.
-let private subjectName (users: QuestionUsers) (id: UserId) (name: string) : string =
-    if users.Me = Some id then "Du" else name
+/// Hat die Buchung schon den Stand, den der Befehl herstellen soll?
+let questionReached (entry: LedgerEntryView) (command: QuestionCommand) : bool =
+    match command, entry.OpenQuestion with
+    | AskUser user, Some question -> question.AskedUserId = user.Id
+    | (WithdrawQuestion _ | ResolveQuestion _), None -> true
+    | AskUser _, None
+    | (WithdrawQuestion _ | ResolveQuestion _), Some _ -> false
+
+/// Warum „Erneut“ nichts mehr tut, wenn an der Buchung weder die alte Frage noch das Ziel steht.
+let questionChangedReason = "Die Frage an der Buchung ist inzwischen eine andere."
 
 /// Der Satz über der offenen Frage im Detail: „Lena fragt dich“, „Du hast Lena gefragt“, „Max hat Lena gefragt“.
 let questionText (users: QuestionUsers) (question: OpenQuestionView) : string =
-    let asker = subjectName users question.AskedByUserId question.AskedByUserName
     if asksMe users question then $"{question.AskedByUserName} fragt dich"
-    elif users.Me = Some question.AskedByUserId then $"{asker} hast {question.AskedUserName} gefragt"
-    else $"{asker} hat {question.AskedUserName} gefragt"
+    elif users.Me = Some question.AskedByUserId then $"Du hast {question.AskedUserName} gefragt"
+    else $"{question.AskedByUserName} hat {question.AskedUserName} gefragt"
 
 /// Die Marke in der Zeile: „an dich“ bzw. „an Lena“.
 let questionMarkText (users: QuestionUsers) (question: OpenQuestionView) : string =
@@ -3449,6 +3466,9 @@ type Msg =
     /// `basis` ist die Zeile beim Start der Abfrage. Hat sie sich seitdem geändert, ist die
     /// Antwort veraltet.
     | EntryRefreshed of Guid * basis: LedgerEntryView option * Result<LedgerEntryView option, string>
+    /// Liest die Buchung nach einem gescheiterten Befehl zur Rückfrage neu, erst nach der Antwort die Zähler (ledger-p2hd0).
+    | RunRereadQuestion of Guid
+    | QuestionReread of Guid * basis: LedgerEntryView option * Result<LedgerEntryView option, string>
     /// Die Route `#/ledger/entry/<id>` wurde betreten: Buchung holen, auch wenn sie nicht in der
     /// geladenen Liste steht (budgeting-m1bce).
     | OpenRouteEntry of Guid

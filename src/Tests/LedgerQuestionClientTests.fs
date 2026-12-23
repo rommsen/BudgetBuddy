@@ -61,6 +61,46 @@ let private step (msg: Msg) (model: Model) : Model =
 let private rowOf (n: int) (model: Model) =
     model.Entries |> RemoteData.withDefault [] |> List.find (fun e -> e.Id = idOf n)
 
+/// Eine wartende Buchung (ADR 0093).
+let private heldEntry (n: int) : LedgerEntryView =
+    { entryOf n with
+        PossibleDuplicate =
+            Some { Reason = "Gleicher Betrag, gleicher Tag."; MatchDate = DateTime(2026, 12, 1); MatchAmount = eur -10m
+                   MatchPayee = None; MatchCategoryName = None; MatchEntryId = None } }
+
+/// Was die Seite am Server zu diesen Buchungen meldet.
+let private pageOf (rows: LedgerEntryView list) : LedgerEntryPage =
+    { Entries = rows; TotalCount = List.length rows; TotalAmount = eur (rows |> List.sumBy (fun e -> e.Amount.Amount))
+      DeletedCount = 0; NeedsReviewCount = 0; WithoutCategoryCount = 0
+      QuestionCounts = rows |> List.choose (fun e -> e.OpenQuestion) |> List.countBy (fun q -> q.AskedUserId) |> countsOf }
+
+/// Startet die Lesebefehle aus `msgs` und liefert ihre Antworten mit dem Stand `server`.
+let private startReads (server: LedgerEntryView list) (model: Model) (msgs: Msg list) : Model * Msg list =
+    msgs
+    |> List.fold
+        (fun (m, answers) msg ->
+            match msg with
+            | RunRefreshEntry id ->
+                m, answers @ [ Components.Ledger.State.entryRefreshAnswer m id (Ok (server |> List.tryFind (fun e -> e.Id = id))) ]
+            | RunRereadQuestion id ->
+                m, answers @ [ Components.Ledger.State.questionRereadAnswer m id (Ok (server |> List.tryFind (fun e -> e.Id = id))) ]
+            | RunRefreshTotals ->
+                match Components.Ledger.State.totalsRequest m with
+                | Some (started, _, answer) -> started, answers @ [ answer (Ok (pageOf server)) ]
+                | None -> m, answers
+            | _ -> m, answers)
+        (model, [])
+
+/// Beantwortet alle offenen Lesebefehle samt denen, die daraus folgen. `next` wählt, welche Antwort als nächste ankommt.
+let rec private settle (next: Msg list -> Msg) (server: LedgerEntryView list) (model: Model, answers: Msg list) : Model =
+    match answers with
+    | [] -> model
+    | _ ->
+        let answer = next answers
+        let after, msgs, _ = run answer model
+        let started, more = startReads server after msgs
+        settle next server (started, (answers |> List.filter (fun a -> not (obj.ReferenceEquals (a, answer)))) @ more)
+
 let private rejected = Error (QuestionRejected "Inzwischen steht an der Buchung eine andere Frage.")
 
 [<Tests>]
@@ -109,10 +149,27 @@ let actionTests =
             | other -> failtest $"Kategorie zuerst, war {other}"
 
         testCase "Filter: ein Chip je Nutzer, der eigene zuerst, ohne geladene Nutzer keiner" <| fun () ->
-            let labels users = questionFilterUsers users |> List.map (questionFilterLabel users)
+            let labelsWith selected users = questionFilterUsers users selected |> List.map (questionFilterLabel users)
+            let labels = labelsWith None
             Expect.equal (labels withLena) [ "An dich"; "An Lena" ] "zwei"
             Expect.equal (labels withLenaAndMax) [ "An dich"; "An Lena"; "An Max" ] "drei"
-            Expect.isEmpty (labels { noQuestionUsers with Me = withLena.Me }) "Nutzer laden"
+            let me = { noQuestionUsers with Me = withLena.Me }
+            Expect.isEmpty (labels me) "Nutzer laden"
+            // Bug aus dem Review zu ledger-p2hd0: ein gesetzter Filter (aus der Übersicht) hatte ohne Nutzer am PC keinen Chip.
+            Expect.equal (labelsWith (Some lenaUser.Id) me) [ "Fragen" ] "der gesetzte Filter steht immer da"
+            Expect.equal (labelsWith withLena.Me me) [ "An dich" ] "auch der eigene"
+            Expect.equal (labelsWith (Some lenaUser.Id) withLena) [ "An dich"; "An Lena" ] "mit Nutzern nicht doppelt"
+
+        // Bug aus dem Review zu ledger-p2hd0: ein Ladefehler der Nutzer hieß „noch nicht geladen“, das Warten half nie.
+        testCase "scheiterte das Laden der Nutzer, nennen Knopf und Taste L den Fehler statt des Ladens" <| fun () ->
+            let failed = { noQuestionUsers with Me = withLena.Me; Load = UsersFailed }
+            Expect.equal questionUsersFailedReason "Die Nutzer konnten nicht geladen werden. Lade BB neu." "Text"
+            Expect.equal (questionActionFor failed (entryOf 1)).DisabledReason (Some questionUsersFailedReason) "Knopf"
+            Expect.equal (askBlockedReason failed) (Some questionUsersFailedReason) "Auswahl"
+            let model = { modelWith [ entryOf 1; entryOf 2 ] with Users = failed; FocusedRow = Some (idOf 1) }
+            for name, model in [ "Zeile", model; "Auswahl", { model with Selection = Picked (set [ idOf 1; idOf 2 ]) } ] do
+                let _, _, external = run AskKeyPressed model
+                Expect.equal external (ShowToast (questionUsersFailedReason, ToastInfo)) $"L, {name}"
     ]
 
 [<Tests>]
@@ -137,6 +194,7 @@ let reducerTests =
                   "eine Frage an andere erledigen", lenaQuestion 1, ResolveQuestion (question (lenaQuestion 1))
                   "die eigene zurücknehmen", myQuestion 1, WithdrawQuestion (question (myQuestion 1))
                   "eine andere Frage als die offene", lenaQuestion 1, WithdrawQuestion (Guid.NewGuid())
+                  "an einer wartenden Buchung", heldEntry 1, AskUser lenaUser
                   "an einer gelöschten Buchung", { entryOf 1 with Removal = Some RemovedDeleted }, AskUser lenaUser ] do
                 let after, msgs, _ = run (StartQuestion (idOf 1, command)) (modelWith [ row ])
                 Expect.isTrue (Map.isEmpty after.QuestionRows && List.isEmpty msgs) name
@@ -205,18 +263,96 @@ let reducerTests =
             Expect.equal (note.Field, note.Tone) (AtQuestion, FeedbackError) "rot am Block"
             Expect.stringContains note.Text "Inzwischen steht an der Buchung eine andere Frage." "Grund"
             Expect.isTrue (Map.isEmpty failed.QuestionRows) "Sperre frei"
-            Expect.containsAll msgs [ RunRefreshEntry (idOf 1); RunRefreshTotals ] "liest Buchung und Zähler neu"
-            let reread = Components.Ledger.State.entryRefreshAnswer failed (idOf 1) (Ok (Some (lenaQuestion 1)))
-            let fresh = failed |> step reread
+            Expect.contains msgs (RunRereadQuestion (idOf 1)) "liest die Buchung neu"
+            Expect.isFalse (msgs |> List.contains RunRefreshTotals) "die Zähler erst danach"
+            let reread = Components.Ledger.State.questionRereadAnswer failed (idOf 1)
+            let fresh, msgs, _ = run (reread (Ok (Some (lenaQuestion 1)))) failed
+            Expect.equal msgs [ RunRefreshTotals ] "dann die Zähler"
+            let _, msgs, _ = run (reread (Error "Netz")) failed
+            Expect.equal msgs [ RunRefreshTotals ] "auch wenn das Lesen scheitert"
             Expect.equal (rowOf 1 fresh).OpenQuestion (Some (toLena (idOf 1))) "die neue Frage"
             Expect.equal fresh.QuestionCounts (countsOf [ lenaUser.Id, 1 ]) "Zähler"
+
+        // Bug aus dem Review zu ledger-p2hd0: kamen die Summen vor der neu gelesenen Buchung an, zählte der Client die Frage
+        // noch einmal dazu, und „An Lena“ zeigte 2 statt 1.
+        testCase "die Zähler stimmen nach dem Neulesen, gleich ob Buchung oder Summen zuerst ankommen" <| fun () ->
+            let command = ResolveQuestion (toMe (idOf 1)).QuestionId
+            let server = [ lenaQuestion 1; entryOf 2 ]
+            for name, next in [ "ältere Antwort zuerst", List.head; "jüngere Antwort zuerst", List.last ] do
+                let sending =
+                    { modelWith [ myQuestion 1; entryOf 2 ] with SelectedFilter = Some AllAccounts } |> step (StartQuestion (idOf 1, command))
+                let failed, msgs, _ = run (QuestionAnswered (idOf 1, command, rejected)) sending
+                let settled = startReads server failed msgs |> settle next server
+                Expect.equal (rowOf 1 settled).OpenQuestion (Some (toLena (idOf 1))) name
+                Expect.equal settled.QuestionCounts (countsOf [ lenaUser.Id, 1 ]) $"{name}: Zähler"
+
+        // Derselbe Bug über das Neulesen nach einer Buchungsänderung: hier lief die Summenabfrage aus anderem Grund.
+        testCase "liest die Buchung nach den Summen eine fremde Frage, holt der Client die Summen noch einmal" <| fun () ->
+            let server = [ lenaQuestion 1 ]
+            let model = { modelWith [ entryOf 1 ] with SelectedFilter = Some AllAccounts }
+            let settled = startReads server model [ RunRefreshEntry (idOf 1); RunRefreshTotals ] |> settle List.last server
+            Expect.equal settled.QuestionCounts (countsOf [ lenaUser.Id, 1 ]) "Zähler"
+
+        // Zweiter Teil des Bugs: antwortet eine Summenabfrage, während der Befehl läuft, kennt sie dessen Frage vielleicht
+        // schon. Je Lesezeitpunkt am Server und Folge der Antworten muss danach dieselbe Zahl dastehen.
+        testCase "eine Summenabfrage während eines Befehls zählt die Frage nicht doppelt, einzeln und für eine Auswahl" <| fun () ->
+            let before, after = [ entryOf 1; entryOf 2 ], [ lenaQuestion 1; entryOf 2 ]
+            let batch : QuestionBatchOutcome =
+                { Changed = [ batchChange (lenaAsked (idOf 1)) ]; UnchangedCount = 0; FailedCount = 0; HeldCount = 0 }
+            let unchanged : QuestionOutcome = { Question = None; Undo = None }
+            for name, start, answer, final in
+                [ "einzeln", StartQuestion (idOf 1, AskUser lenaUser), QuestionAnswered (idOf 1, AskUser lenaUser, Ok (lenaAsked (idOf 1))), after
+                  "ohne Änderung", StartQuestion (idOf 1, AskUser lenaUser), QuestionAnswered (idOf 1, AskUser lenaUser, Ok unchanged), before
+                  "Auswahl", StartQuestionBatch (BatchAsk lenaUser), QuestionBatchDone (BatchAsk lenaUser, Ok batch), after ] do
+                for read, server in [ "vor dem Schreiben gelesen", before; "nach dem Schreiben gelesen", final ] do
+                    for totalsFirst in [ true; false ] do
+                        let model = { modelWith before with SelectedFilter = Some AllAccounts }
+                        let model = if name = "Auswahl" then selecting [ 1 ] model else model
+                        let started, answers = startReads server (step start model) [ RunRefreshTotals ]
+                        let order = if totalsFirst then answers @ [ answer ] else answer :: answers
+                        let settled =
+                            order
+                            |> List.fold
+                                (fun m msg ->
+                                    let next, msgs, _ = run msg m
+                                    startReads final next msgs |> settle List.head final)
+                                started
+                        let label = $"{name}, {read}, Summen zuerst: {totalsFirst}"
+                        Expect.equal settled.QuestionCounts (pageOf final).QuestionCounts label
+                        Expect.isFalse settled.TotalsPending $"{label}: keine Abfrage offen"
+
+        // Derselbe Bug über „Weitere laden“: die Seite bringt neue Zähler, die geladene Zeile bleibt alt.
+        testCase "lädt während eines Befehls eine weitere Seite, zählt die Frage danach nur einmal" <| fun () ->
+            let server = [ lenaQuestion 1; entryOf 2; entryOf 3 ]
+            let sending = { modelWith [ entryOf 1; entryOf 2 ] with SelectedFilter = Some AllAccounts } |> step (StartQuestion (idOf 1, AskUser lenaUser))
+            let page = Components.Ledger.State.entriesPageAnswer sending 1 (Ok { pageOf server with Entries = [ entryOf 3 ] })
+            let answered, msgs, _ = sending |> step page |> run (QuestionAnswered (idOf 1, AskUser lenaUser, Ok (lenaAsked (idOf 1))))
+            let settled = startReads server answered msgs |> settle List.head server
+            Expect.equal settled.QuestionCounts (countsOf [ lenaUser.Id, 1 ]) "Zähler"
+
+        // Bug aus dem Review zu ledger-p2hd0: beide Auswahlen standen übereinander.
+        testCase "die Auswahl „Fragen“ und der Kategorie-Picker schließen einander" <| fun () ->
+            let model = { modelWith [ entryOf 1; entryOf 2 ] with Users = withLenaAndMax }
+            let selection = model |> selecting [ 1; 2 ]
+            let picking = selection |> step ToggleBatchCategoryPicker
+            Expect.isTrue picking.BatchCategoryPickerOpen "Picker der Auswahl offen"
+            let asking = picking |> step (ToggleAskMenu AskMenuInSelection)
+            Expect.equal (asking.AskMenu, asking.BatchCategoryPickerOpen) (Some AskMenuInSelection, false) "Fragen schließt ihn"
+            let picking = asking |> step ToggleBatchCategoryPicker
+            Expect.equal (picking.AskMenu, picking.BatchCategoryPickerOpen) (None, true) "der Picker schließt Fragen"
+            let picking = model |> step (OpenCategoryPicker (idOf 1))
+            Expect.equal picking.CategoryPickerFor (Some (idOf 1)) "Picker im Detail offen"
+            let asking = picking |> step (ToggleAskMenu AskMenuInDetail)
+            Expect.equal (asking.AskMenu, asking.CategoryPickerFor) (Some AskMenuInDetail, None) "Fragen schließt ihn im Detail"
+            let picking = asking |> step (OpenCategoryPicker (idOf 1))
+            Expect.equal (picking.AskMenu, picking.CategoryPickerFor) (None, Some (idOf 1)) "und umgekehrt"
 
         // Unsicherer Ausgang steht gelb: die Frage kann gespeichert sein.
         testCase "ohne Antwort: gelb im Detail, sonst in der Leiste, und die Buchung liest neu" <| fun () ->
             let lost = QuestionAnswered (idOf 1, AskUser lenaUser, Error QuestionAnswerLost)
             let inDetail, msgs, external = run lost (modelWith [ entryOf 1 ])
             Expect.equal (inDetail.DetailNote |> Option.map (fun n -> n.Tone), external) (Some FeedbackWarning, NoOp) "gelb im Detail"
-            Expect.contains msgs (RunRefreshEntry (idOf 1)) "liest neu"
+            Expect.contains msgs (RunRereadQuestion (idOf 1)) "liest neu"
             match run lost (closed (modelWith [ entryOf 1 ])) with
             | model, _, PostFeedback note ->
                 Expect.equal (note.Tone, note.Action) (FeedbackWarning, "Keine Antwort vom Server") "gelb in der Leiste"
@@ -225,7 +361,7 @@ let reducerTests =
             let undoLost = run (QuestionUndone (undoLenaAsked (idOf 1), Error QuestionAnswerLost)) (modelWith [ lenaQuestion 1 ])
             let model, msgs, _ = undoLost
             Expect.equal model.DetailNote.Value.Tone FeedbackWarning "auch beim Rückgängig"
-            Expect.contains msgs (RunRefreshEntry (idOf 1)) "liest neu"
+            Expect.contains msgs (RunRereadQuestion (idOf 1)) "liest neu"
 
         testCase "Rückgängig abgelehnt steht rot im Detail, eine neue Aktion nimmt die Meldung weg" <| fun () ->
             let failed, _, external = run (QuestionUndone (undoLenaAsked (idOf 1), rejected)) (modelWith [ lenaQuestion 1 ])

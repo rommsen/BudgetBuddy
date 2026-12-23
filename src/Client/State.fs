@@ -249,6 +249,8 @@ let initialLoadsOverviewCount (initialPage: Page) : bool =
 /// dieselbe Seite schickte, lief der Gleichheits-Guard sofort ins `Cmd.none` und
 /// ein Direktaufruf lud nichts (Kassenbuch und Rules waren betroffen).
 let rec pageLoadCmd (page: Page) : Cmd<Msg> =
+    // Für die Rückfragen: scheiterte das Lesen beim Start der App, holt der nächste Besuch die Nutzer nach (ledger-p2hd0).
+    let ensureUsers = Cmd.map SettingsMsg (Cmd.ofMsg (Components.Settings.Types.UsersMsg Components.Settings.Users.EnsureLoaded))
     match page with
     | Overview ->
         // Monat, neueste Buchungen, Konten und Stände; „heute“ geht als Parameter in die reine Rechnung. Dazu der
@@ -256,6 +258,7 @@ let rec pageLoadCmd (page: Page) : Cmd<Msg> =
         Cmd.batch [
             Cmd.map OverviewMsg (Cmd.ofMsg (Components.Overview.Types.Entered (Components.Overview.State.berlinToday ())))
             Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.LoadBankComparison)
+            ensureUsers
         ]
     | LedgerRules ->
         Cmd.batch [
@@ -283,6 +286,7 @@ let rec pageLoadCmd (page: Page) : Cmd<Msg> =
             // Proxy-Aufruf wie `Rules`s `LoadCategories`, deshalb auch hier im
             // Haupt-`State.fs` abgefangen, nicht hinter dem Ledger-Proxy.
             Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.LoadCategories)
+            ensureUsers
         ]
     | LedgerEntry entryId ->
         Cmd.batch [
@@ -321,7 +325,7 @@ let rec pageLoadCmd (page: Page) : Cmd<Msg> =
         Cmd.map FactsheetsMsg (Cmd.ofMsg (Components.Factsheets.Types.Entered (Client.BerlinDate.today ())))
     | Review ->
         // Die Schlange wird bei jedem Betreten neu gelesen (ledger-v6s7c).
-        Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.ReviewOpened)
+        Cmd.batch [ Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.ReviewOpened); ensureUsers ]
 
 // ============================================
 // Route einer Buchung (budgeting-m1bce)

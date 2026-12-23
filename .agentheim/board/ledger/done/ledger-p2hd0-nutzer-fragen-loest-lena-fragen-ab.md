@@ -177,3 +177,9 @@ Dateien: `Shared/{Domain,Api}.fs`, `Server/Ledger/{Events,Domain,CommandHandlers
   NEU: Alle Einzelwege (Kategorie, Übertrag, Split, Split mit Betrag, Rückfrage, Memo,
 - ALT: außer eine Lena-Marke oder ein Zustandswort
   NEU: außer die Marke der Rückfrage oder ein Zustandswort
+
+### Nach dem Review-Lauf (2026-12-23)
+
+- Abweichung von der Skizze: Der Zeitpunkt im Block „<Name> fragt dich“ steht in `text-secondary` statt `text-muted`. Auf der getönten Fläche hatte `text-muted` nur 4,00:1. `npm run skizze:vergleich` meldet das nicht, der Zeitpunkt trägt keine `data-testid`.
+- Ab drei Nutzern trägt jeder Knopf „Fragen“ den Pfeil und den Menü-Zustand, nicht nur der im Detail.
+- Vor dem Deploy: Sicherung, dann den ganzen Serverstart auf einer Kopie der Datenbank laufen lassen. Er meldet die Zahl der geänderten Buchungen und offenen Fragen und bricht ab, wenn Log und Zustand nicht zusammenpassen.

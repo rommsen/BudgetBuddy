@@ -401,7 +401,7 @@ let clientTests =
 
         testCase "der Chip steht in chipOrder vor CategoryChip" <| fun () ->
             // Prototyp Version 17: die Umschalter zuerst, dann Kategorie (ledger-cnaz3).
-            let order = chipOrder withLenaAndMax
+            let order = chipOrder withLenaAndMax None
             Expect.equal (List.findIndex ((=) WithoutCategoryChip) order + 1) (List.findIndex ((=) CategoryChip) order) "direkt vor Kategorie"
 
         // ledger-d9z3n: „Filter löschen“ nimmt auch „Ohne Kategorie“ zurück.

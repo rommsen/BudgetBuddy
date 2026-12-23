@@ -3515,7 +3515,8 @@ let private chipTestId (users: QuestionUsers) (chip: ChipId) : string option =
 /// Ein Chip samt seiner Chrome (Sheet/Popover), wenn er eine eigene Auswahl hat.
 let private filterChip (dispatch: Msg -> unit) (model: Model) (categories: YnabCategory list) (chip: ChipId) : ReactElement =
     let chipElement =
-        ChipBar.chipWithId (chipTestId model.Users chip) (pcChipCount model chip) (chip = CategoryChip) {
+        let user = match chip with QuestionChip (UserId id) -> Some (string id) | _ -> None
+        ChipBar.chipWith (chipTestId model.Users chip) user (pcChipCount model chip) (chip = CategoryChip) {
             Label = pcChipLabel model (selectedCategoryNames categories model.Filters.CategoryIds) chip
             IsActive = isChipActive model chip
             OnClick = chipOnClick dispatch chip
@@ -3595,7 +3596,7 @@ let private filterChipBar
     // Suchfeld rechtsbündig am Ende (ledger-cnaz3). Die Leiste bricht um.
     ChipBar.bar
         elementRef
-        ((chipOrder model.Users |> List.map (filterChip dispatch model categories))
+        ((chipOrder model.Users model.Filters.QuestionFor |> List.map (filterChip dispatch model categories))
          @ (if showSortChip then [ sortChip dispatch model isAllAccounts ] else [])
          @ (if clearFiltersChipVisible model.OnlyNeedsReview model.Filters then
                 [ ChipBar.chip { Label = "Filter löschen"; IsActive = false; OnClick = (fun () -> dispatch ClearAllFilters); OnRemove = None } ]
@@ -4058,10 +4059,11 @@ let private filterSheet (dispatch: Msg -> unit) (model: Model) (categories: Ynab
                 prop.className "flex flex-col"
                 prop.children [
                     Input.countSwitchRow "filter-needs-review" "Zu prüfen" (Some model.NeedsReviewCount) model.OnlyNeedsReview (fun _ -> dispatch ToggleOnlyNeedsReview)
-                    for UserId id as asked in questionFilterUsers model.Users do
+                    for UserId id as asked in questionFilterUsers model.Users model.Filters.QuestionFor do
                         React.KeyedFragment (
                             string id,
-                            [ Input.countSwitchRow
+                            [ Input.countSwitchRowFor
+                                  (string id)
                                   (if model.Users.Me = Some asked then "filter-question-me" else "filter-question-other")
                                   (questionFilterLabel model.Users asked)
                                   (Some (questionCountOf model asked))
@@ -4743,12 +4745,14 @@ let private askActions (dispatch: Msg -> unit) (model: Model) (totals: Selection
             | AskOne user -> dispatch (StartQuestionBatch (BatchAsk user))
             | AskFromMenu _ -> dispatch (ToggleAskMenu AskMenuInSelection)
             | NobodyToAsk -> ())
+      MenuOpen = askMenuOpenAt model AskMenuInSelection (TargetAsk choice)
       Menu = menu },
     { Label = label withdrawQuestionLabel
       IsBusy = false
       IsLocked = run.Locked
       Reason = None
       OnClick = (fun () -> dispatch (StartQuestionBatch BatchWithdraw))
+      MenuOpen = None
       Menu = Html.none }
 
 /// „Kategorie setzen“ der Auswahl mit seinem Picker: `popover` am PC (über der Leiste oder im Panel), sonst das
@@ -6880,6 +6884,7 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
                         ClassName = Some "min-h-[52px] hyphens-auto"
                         FullWidth = true
                         Icon = Some (Icons.flag Icons.SM Icons.Question)
+                        MenuOpen = askMenuOpenAt model AskMenuOnCard ask.Target
                         IsDisabled = ask.DisabledReason.IsSome
                         Title = ask.DisabledReason
                         IsBusy = questionBusy model entry.Id

@@ -68,6 +68,9 @@ type ButtonProps = {
     AriaLabel: string option
     /// `aria-expanded` für einen Knopf, der ein Panel öffnet; `None` ohne Attribut.
     AriaExpanded: bool option
+    /// Der Knopf öffnet ein Menü, und steht es offen? Setzt den Pfeil ▾ hinter den Text, `aria-haspopup` und
+    /// `aria-expanded` (wie `Detail.rowActionWith`); `None` ohne Menü.
+    MenuOpen: bool option
     /// Der Knopf nimmt dem Feld daneben den Fokus nicht (`preventDefault` auf `mousedown`, ADR 0005
     /// Punkt 2): am Handy bleibt die Tastatur offen. Gewirkt wird weiter auf dem `click`.
     KeepsFocus: bool
@@ -95,6 +98,7 @@ let defaultProps = {
     Title = None
     AriaLabel = None
     AriaExpanded = None
+    MenuOpen = None
     KeepsFocus = false
     Glow = true
     TestId = None
@@ -211,6 +215,11 @@ let view (props: ButtonProps) =
         match props.AriaExpanded with
         | Some expanded -> prop.ariaExpanded expanded
         | None -> ()
+        match props.MenuOpen with
+        | Some isOpen ->
+            prop.custom ("aria-haspopup", "menu")
+            prop.ariaExpanded isOpen
+        | None -> ()
         prop.children [
             // Loading spinner
             if state.ShowsSpinner then
@@ -231,6 +240,7 @@ let view (props: ButtonProps) =
             match props.Icon, props.IconPosition with
             | Some icon, Right when not state.ShowsSpinner -> icon
             | _ -> ()
+            if props.MenuOpen.IsSome then Icons.chevronDown Icons.XS Icons.Default
         ]
     ]
 

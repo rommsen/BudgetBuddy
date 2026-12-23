@@ -171,7 +171,7 @@ let private readAnswers : Set<string> =
     set [ "AccountsLoaded"; "AccountsRefreshed"; "BalancesLoaded"; "BankComparisonLoaded"; "DepotViewsLoaded"
           "SecurityClassified"; "MonthFlowLoaded"; "SyncHistoryLoaded"; "EntriesPageLoaded"; "EntriesRefreshed"
           "PayeeChoicesLoaded"; "HistoryLoaded"; "CategoriesLoaded"; "CategorySuggestionsLoaded"; "CaptureDefaultsLoaded"
-          "CapturePayeeCategoryLoaded"; "TransferTargetsLoaded"; "EntryRefreshed"; "RouteEntryLoaded"
+          "CapturePayeeCategoryLoaded"; "TransferTargetsLoaded"; "EntryRefreshed"; "QuestionReread"; "RouteEntryLoaded"
           "RuleOfferChecked"; "TotalsRefreshed"; "ReviewQueueLoaded"; "ReviewEntryRefreshed"
           "ReviewSuggestionsLoaded"; "ReviewMatchLoaded" ]
 

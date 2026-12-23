@@ -189,6 +189,28 @@ let tests =
             SettingsState.updateWith { SettingsState.livePorts with Users = portsWith calls } (SettingsTypes.UsersMsg Load) settings |> ignore
             Expect.equal calls.Loads 1 "angeschlossen"
 
+        // Bug aus dem Review zu ledger-p2hd0: scheiterte das Lesen beim Start, blieb „fragen“ bis zum Besuch der Einstellungen
+        // gesperrt.
+        testCase "Kassenbuch, Durchgehen und Übersicht holen eine fehlende Liste nach, eine geladene lesen sie nicht neu" <| fun () ->
+            for page in [ Types.Page.Ledger; Types.Page.LedgerEntry (System.Guid.NewGuid()); Types.Page.Review; Types.Page.Overview ] do
+                let messages = ResizeArray ()
+                State.pageLoadCmd page |> List.iter (fun effect -> effect messages.Add)
+                Expect.contains messages (State.SettingsMsg (SettingsTypes.UsersMsg EnsureLoaded)) $"{page}"
+            for users, loads in [ NotAsked, 1; Failure "weg", 1; Loading, 0; Success [ roman; lena ], 0 ] do
+                let calls = newCalls ()
+                step calls { initFor None with Users = users } EnsureLoaded |> ignore
+                Expect.equal calls.Loads loads $"{users}"
+
+        testCase "für die Rückfragen heißt ein Ladefehler Fehler, ein gescheitertes Neulesen behält die Liste" <| fun () ->
+            let calls = newCalls ()
+            let load model = (questionUsers model).Load
+            let loading = step calls (initFor (Some roman.Id)) Load
+            Expect.equal (load loading) Types.UsersPending "lädt"
+            Expect.equal (load (step calls loading (Loaded (loading.ReadVersion, Error "weg")))) Types.UsersFailed "Fehler"
+            let ready = step calls (loadedFor (Some roman.Id)) Load
+            let kept = questionUsers (step calls ready (Loaded (ready.ReadVersion, Error "weg")))
+            Expect.equal (kept.Load, kept.Others) (Types.UsersReady, [ lena ]) "die Liste bleibt"
+
         testCase "die Liste wird beim Betreten der Einstellungen neu gelesen, eine Aktion nimmt deren Rückmeldung weg" <| fun () ->
             let messages = ResizeArray ()
             State.pageLoadCmd Types.Page.Settings |> List.iter (fun effect -> effect messages.Add)

@@ -893,7 +893,7 @@ let private lenaFailed (entryId: Guid) : Msg = QuestionAnswered (entryId, AskUse
 let lenaFailureTests =
     testList "Durchgehen: gescheitertes „Lena fragen“ (ledger-nc708)" [
 
-        // ledger-pz5wv: der Fehler steht rot in der Zeile mit „Erneut“ statt als Toast.
+        // ledger-pz5wv: der Fehler steht rot in der Zeile statt als Toast. Ohne „Erneut“: der Server hat entschieden.
         testCase "der Fehler holt Karte A zurück, Fehlerzeile an A und rot in der Zeile" <| fun () ->
             let asked = reviewing [ lenaA; lenaB ] |> step ReviewAsk
             Expect.equal (cardId asked) (Some (idOf lenaB)) "nach „Lena fragen“ steht B"
@@ -901,7 +901,7 @@ let lenaFailureTests =
             Expect.equal (cardId failed) (Some (idOf lenaA)) "Karte A ist wieder sichtbar"
             Expect.equal (failed.QuestionRows |> Map.tryFind (idOf lenaA)) (Some (QuestionFailed (QuestionRejected "Grund"))) "Fehler an A"
             Expect.equal external NoOp "kein Toast"
-            Expect.equal (lineOf failed) (Some (FeedbackError, "Frage nicht geändert", "Grund", Some "Erneut")) "Zeile"
+            Expect.equal (lineOf failed) (Some (FeedbackError, "Frage nicht geändert", "Grund", None)) "Zeile"
 
         // Regression Review a3f7eb1d..982bdf79 (ledger-nc708): der Sprung zurück lief über `closeDetail` und
         // verwarf das offene Memo auf Karte B samt Entwurf. Seit ledger-wg42w öffnet das Memo nur über „Details“.
@@ -918,7 +918,7 @@ let lenaFailureTests =
             Expect.equal (failed.QuestionRows |> Map.tryFind (idOf lenaA)) (Some (QuestionFailed (QuestionRejected "Grund"))) "Fehler an A"
             Expect.isFalse (msgs |> List.exists (function RunReviewRefresh _ -> true | _ -> false)) "kein Sprung zu Karte A"
             Expect.equal external NoOp "kein Toast"
-            Expect.equal (lineOf failed) (Some (FeedbackError, "Frage nicht geändert", "Grund", Some "Erneut")) "rot in der Zeile"
+            Expect.equal (lineOf failed) (Some (FeedbackError, "Frage nicht geändert", "Grund", None)) "rot in der Zeile"
 
         testCase "außerhalb des Durchgehens ändert der Fehler nur Zeile und Toast" <| fun () ->
             let model, _ = Components.Ledger.State.init ()
@@ -926,7 +926,7 @@ let lenaFailureTests =
             let sending = ledger |> step (StartQuestion (idOf lenaA, AskUser lenaUser))
             let failed, msgs, external = run (lenaFailed (idOf lenaA)) sending
             Expect.equal failed { sending with QuestionRows = sending.QuestionRows |> Map.add (idOf lenaA) (QuestionFailed (QuestionRejected "Grund")) } "nur die Zeile"
-            Expect.contains msgs (RunRefreshEntry (idOf lenaA)) "die Buchung liest neu"
+            Expect.contains msgs (RunRereadQuestion (idOf lenaA)) "die Buchung liest neu"
             match external with
             | PostFeedback note -> Expect.equal (note.Tone, note.Action, note.Detail) (FeedbackError, "Frage nicht geändert", Some "Grund") "Meldung"
             | other -> failtestf "Meldung erwartet: %A" other
@@ -1178,11 +1178,61 @@ let lastLineTests =
             let _, again, _ = run ReviewRetryLast failed
             Expect.contains again (RunUndoQuestion (undoLenaAsked (idOf lenaA))) "Erneut"
 
-        testCase "Erneut nach gescheitertem Lena fragen fragt für dieselbe Karte noch einmal" <| fun () ->
-            let failed = reviewing [ lenaA; lenaB ] |> step ReviewAsk |> step (lenaFailed (idOf lenaA))
-            let retried, msgs, _ = run ReviewRetryLast failed
+        // Bug aus dem Review zu ledger-p2hd0: „Erneut“ stand auch nach einer Ablehnung da und blieb ohne Wirkung, wenn der
+        // neu gelesene Stand den Befehl nicht mehr zuließ.
+        testCase "Erneut steht nur nach verlorener Antwort da und fragt für dieselbe Karte noch einmal" <| fun () ->
+            let asked = reviewing [ lenaA; lenaB ] |> step ReviewAsk
+            let rejected = asked |> step (lenaFailed (idOf lenaA))
+            Expect.isEmpty (let _, msgs, _ = run ReviewRetryLast rejected in msgs) "abgelehnt: nichts zu wiederholen"
+            let lost = asked |> step (QuestionAnswered (idOf lenaA, AskUser lenaUser, Error QuestionAnswerLost))
+            let retried, msgs, _ = run ReviewRetryLast lost
             Expect.contains msgs (RunQuestion (idOf lenaA, AskUser lenaUser)) "dieselbe Frage"
             Expect.equal (cardId retried) (Some (idOf lenaB)) "die Karte geht wieder weiter"
+
+        testCase "zeigt der neu gelesene Stand nach verlorener Antwort das Ziel, meldet Erneut es als erledigt, sonst den Grund" <| fun () ->
+            let id = idOf lenaA
+            let toMax = questionBetween { Id = withLena.Me.Value; Name = "Roman" } maxUser id
+            let withdraw = WithdrawQuestion (toLena id).QuestionId
+            let resolve = ResolveQuestion (toMe id).QuestionId
+            for name, before, command, reread, expected in
+                [ "gefragt", None, AskUser lenaUser, Some (toLena id), (FeedbackOk, "Lena gefragt", "Payee v6s7c 5", None)
+                  "zurückgenommen", Some (toLena id), withdraw, None, (FeedbackOk, "Frage zurückgenommen", "Payee v6s7c 5", None)
+                  "erledigt", Some (toMe id), resolve, None, (FeedbackOk, "Frage erledigt", "Payee v6s7c 5", None)
+                  "umgefragt", Some (toLena id), withdraw, Some toMax,
+                  (FeedbackError, "Frage nicht geändert", "Die Frage an der Buchung ist inzwischen eine andere.", None) ] do
+                let lost =
+                    reviewing [ { lenaA with OpenQuestion = before }; lenaB ]
+                    |> step (ReviewQuestion command)
+                    |> step (QuestionAnswered (id, command, Error QuestionAnswerLost))
+                let answer = Components.Ledger.State.entryRefreshAnswer lost id (Ok (Some { lenaA with OpenQuestion = reread }))
+                let retried, msgs, _ = lost |> step answer |> run ReviewRetryLast
+                Expect.equal (lineOf retried) (Some expected) name
+                Expect.isFalse (msgs |> List.exists (function RunQuestion _ -> true | _ -> false)) $"{name}: kein Aufruf"
+                Expect.equal (cardId retried) (Some id) $"{name}: die Karte steht da"
+
+        // ledger-p2hd0: ab drei Nutzern öffnet „Fragen“ auf der Karte erst die Auswahl.
+        testCase "ab drei Nutzern öffnet Fragen die Auswahl auf der Karte, erst die Wahl fragt und geht weiter" <| fun () ->
+            let model = { reviewing [ lenaA; lenaB ] with Users = withLenaAndMax }
+            let opened, msgs, _ = run ReviewAsk model
+            Expect.equal (opened.AskMenu, msgs, cardId opened) (Some AskMenuOnCard, [], Some (idOf lenaA)) "Auswahl offen, kein Aufruf, Karte bleibt"
+            let asked, msgs, _ = run (ReviewQuestion (AskUser maxUser)) opened
+            Expect.contains msgs (RunQuestion (idOf lenaA, AskUser maxUser)) "Aufruf"
+            Expect.equal (asked.AskMenu, cardId asked) (None, Some (idOf lenaB)) "Auswahl zu, nächste Karte"
+
+        // ledger-p2hd0: ein anderes Gerät hat umgefragt. Läuft hier gerade ein Befehl, zählt dessen Antwort.
+        testCase "das Neulesen der Karte bringt eine geänderte Frage samt Zähler, während eines Befehls bleibt der alte Stand" <| fun () ->
+            let id = idOf lenaA
+            let card = { lenaA with OpenQuestion = Some (toMe id) }
+            let model = { reviewing [ card; lenaB ] with QuestionCounts = countsOf [ withLena.Me.Value, 1 ] }
+            let fresh (m: Model) = ReviewEntryRefreshed (id, m.DetailFor, Ok (Some { card with OpenQuestion = Some (toLena id); Payee = Some "neu" }))
+            let questionOf (m: Model) = reviewCardOf m |> Option.bind (fun e -> e.OpenQuestion)
+            let reread, msgs, _ = run (fresh model) model
+            Expect.contains msgs RunRefreshTotals "die Summen lesen danach neu, sie können die Frage schon gezählt haben"
+            Expect.equal (questionOf reread, reread.QuestionCounts) (Some (toLena id), countsOf [ lenaUser.Id, 1 ]) "Frage und Zähler"
+            let sending = model |> step (ReviewQuestion (ResolveQuestion (toMe id).QuestionId))
+            let held = step (fresh sending) sending
+            Expect.equal (questionOf held, held.QuestionCounts) (Some (toMe id), model.QuestionCounts) "alter Stand"
+            Expect.equal (reviewCardOf held |> Option.bind (fun e -> e.Payee)) (Some "neu") "der Rest kommt an"
 
         // ledger-p2hd0: „Erledigt“ und „Frage zurücknehmen“ haben beide ein Rückgängig, auf der Karte in dieser Zeile.
         for name, question, command, text in
@@ -1216,7 +1266,7 @@ let lastLineTests =
                 (lineOf lost)
                 (Some (FeedbackWarning, "Keine Antwort vom Server", questionAnswerLostReason, Some "Erneut"))
                 "gelb"
-            Expect.contains msgs (RunRefreshEntry (idOf lenaA)) "liest neu"
+            Expect.contains msgs (RunRereadQuestion (idOf lenaA)) "liest neu"
 
         testCase "Verwerfen und Ist neu scheitern rot in der Zeile, Erneut schickt dieselbe Entscheidung" <| fun () ->
             let discardFailed = reviewing [ dupD; cardA ] |> step ReviewDiscard |> step (ReviewDiscarded (idOf dupD, Error "Netz"))

@@ -103,6 +103,26 @@ let keyTests =
             let asked = step (StartQuestionBatch (BatchAsk maxUser)) selecting
             Expect.equal (asked.AskMenu, asked.BatchRunning) (None, Some QuestionBatchRun) "die Wahl fragt und schließt"
 
+        // Bug aus dem Review zu ledger-p2hd0: mit offener Auswahl wanderte die Markierung dahinter weiter, G prüfte die Zeile.
+        testCase "die offene Auswahl „Fragen“ hält die Listentasten an, nur L schließt sie" <| fun () ->
+            let focused = { modelWith (rows 3) with Users = withLenaAndMax; FocusedRow = Some (idOf 2) } |> asPanel
+            for place, opened in
+                [ "Detail", step AskKeyPressed focused
+                  "Leiste", step AskKeyPressed { focused with Selection = picked [ 1; 3 ] } ] do
+                Expect.isSome opened.AskMenu place
+                for name, key in
+                    [ "J", MoveFocus 1; "K", MoveFocus -1; "G", ReviewKeyPressed Reviewed; "Enter", OpenFocusedDetail
+                      "Leertaste", ToggleFocusedSelected; "Umschalt-Pfeil", ExtendSelection 1 ] do
+                    Expect.equal (step key opened) opened $"{place}: {name}"
+                Expect.isNone (step AskKeyPressed opened).AskMenu $"{place}: L schließt"
+
+        // Bug aus dem Review zu ledger-p2hd0: der Knopf ist während eines Sammelaufrufs gesperrt, L öffnete trotzdem.
+        testCase "bei laufendem Sammelaufruf öffnet L die Auswahl nicht" <| fun () ->
+            let selecting = { modelWith (rows 3) with Users = withLenaAndMax; Selection = picked [ 1; 3 ] }
+            for run in [ CategoryBatchRun; QuestionBatchRun ] do
+                let running = { selecting with BatchRunning = Some run }
+                Expect.equal (step AskKeyPressed running) running $"{run}"
+
         // Bug aus dem Review zu ledger-cnaz3: ohne Lena-Farbe oder auf einer gesperrten Zeile verwarf L still. Der Knopf
         // nennt den Grund, die Taste jetzt auch, als Rückmeldung.
         testCase "L meldet den Grund, wenn „fragen“ gesperrt ist" <| fun () ->
@@ -437,7 +457,7 @@ let filterBarTests =
         testCase "Umschalter mit Zahl, Kategorie mit Namen" <| fun () ->
             let model = { modelWith (rows 1) with NeedsReviewCount = 4; QuestionCounts = countsOf [ withLena.Me.Value, 2; lenaUser.Id, 1 ]; WithoutCategoryCount = 1 }
             Expect.equal (pcChipLabel model [] NeedsReviewChip, pcChipCount model NeedsReviewChip) ("Zu prüfen", Some 4) "Zu prüfen 4"
-            let questionChips = chipOrder model.Users |> List.filter (function QuestionChip _ -> true | _ -> false)
+            let questionChips = chipOrder model.Users None |> List.filter (function QuestionChip _ -> true | _ -> false)
             Expect.equal
                 (questionChips |> List.map (fun chip -> pcChipLabel model [] chip, pcChipCount model chip))
                 [ "An dich", Some 2; "An Lena", Some 1 ]
