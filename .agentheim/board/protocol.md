@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 15:37 -- Modeling / Promoted: infrastructure-h9xj7 - "check:readme-delta Prüfung 9: Namen in den READMEs, die es im Code nicht mehr gibt"
+
+**Type:** Modeling / Promote
+**BC:** infrastructure
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-23 15:37 -- Modeling / Promoted: budgeting-nv1td - "Lehnt BB eine Zuweisung ab, nachdem Roman die Budget-Seite oder die Kategorie gewechselt hat, erfährt er es nicht"
 
 **Type:** Modeling / Promote
