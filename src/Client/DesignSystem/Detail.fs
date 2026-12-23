@@ -1169,6 +1169,8 @@ let memoEditor (props: MemoEditorProps) : ReactElement =
                 e.stopPropagation ()
                 save ()
             elif e.key = "Escape" then
+                // Auch für den Browser genommen: sonst schließt sein Watcher am Handy das Sheet mit (`CloseRequests`).
+                e.preventDefault ()
                 e.stopPropagation ()
                 if not props.Busy then props.OnCancel ())
         prop.children [

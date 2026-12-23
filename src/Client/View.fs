@@ -248,6 +248,7 @@ let private pages (model: Model) (dispatch: Msg -> unit) =
         { Active = active
           ShowBookings = fun () -> if not (isLedgerPage model.CurrentPage) then dispatch (NavigateTo Ledger)
           Fetch = fun () -> dispatch FetchFromBank
+          FetchOpen = model.Fetch.IsOpen
           OverviewReviewCount = Components.Overview.Types.reviewCount model.Overview
           StartReview = fun () -> dispatch (NavigateTo Review)
           ShowRules = fun () -> if model.CurrentPage <> LedgerRules then dispatch (NavigateTo LedgerRules) }

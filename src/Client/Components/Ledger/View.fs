@@ -2497,8 +2497,11 @@ let private scrollIntoViewNearest (element: Browser.Types.Element) : unit = jsNa
 /// Nachrichten. Ein Ereignis aus einem Eingabefeld oder mit Strg/Meta/Alt bleibt unberührt,
 /// ebenso eines, das schon jemand behandelt hat. Folgt der Fokus einer anderen Zeile, rollt
 /// die Liste sie ins Bild. Über einem offenen Regel-Formular gilt nur Esc, eine Stufe zurück (ledger-hg5m5).
+/// `leavesEscape`: Esc bleibt liegen, weil ein Sheet es braucht (`sheetOwnsEscape`).
 [<ReactComponent>]
-let private KeyboardNavigation (focusedRow: Guid option) (dispatch: Msg -> unit) (ruleForm: EntryRuleForm option) =
+let private KeyboardNavigation (focusedRow: Guid option) (dispatch: Msg -> unit) (ruleForm: EntryRuleForm option) (leavesEscape: bool) =
+    let leavesEscapeRef = React.useRef leavesEscape
+    leavesEscapeRef.current <- leavesEscape
     let dispatchRef = React.useRef dispatch
     dispatchRef.current <- dispatch
     let ruleFormRef = React.useRef ruleForm
@@ -2514,7 +2517,7 @@ let private KeyboardNavigation (focusedRow: Guid option) (dispatch: Msg -> unit)
                 // Aus der Suche wirken die Pfeile auf die Liste (ADR 0087 Punkt 18, ledger-cnaz3).
                 let inSearch =
                     not (isNull (box target)) && (target.closest ($"[data-testid='{ledgerSearchTestId}']")).IsSome
-                if not ke.defaultPrevented then
+                if not ke.defaultPrevented && not (ke.key = "Escape" && leavesEscapeRef.current) then
                     let form = ruleFormRef.current
                     match ledgerKeyFor form.IsSome tagName editable inSearch (ke.ctrlKey || ke.metaKey) ke.altKey ke.shiftKey ke.key with
                     | Some (PageAction msg) ->
@@ -4056,7 +4059,16 @@ let private filterSheet (dispatch: Msg -> unit) (model: Model) (categories: Ynab
             prop.custom ("data-testid", testId)
             prop.children [ filterSheetBack dispatch; body ]
         ]
-    BottomSheet.view
+    // × schließt aus einer Auswahl heraus das ganze Sheet (ledger-npqcb), die Zurücktaste führt erst zu den Filtern (§7.15).
+    let back =
+        match view with
+        | FilterSheetCategory
+        | FilterSheetDate
+        | FilterSheetSort -> Some (fun () -> dispatch BackToFilterSheet)
+        | FilterSheetClosed
+        | FilterSheetFilters -> None
+    BottomSheet.viewWithBack
+        back
         { IsOpen = view <> FilterSheetClosed
           OnClose = (fun () -> dispatch CloseFilterSheet)
           Title =
@@ -6262,6 +6274,8 @@ type LedgerTabs = {
     ShowRules: unit -> unit
     /// „Abrufen“ im Kopf (ledger-d9z3n): derselbe Abruf wie auf der Übersicht.
     Fetch: unit -> unit
+    /// Ist „Abrufen“ offen? Das Sheet liegt über der Seite, sein Zustand gehört nicht zum Kassenbuch.
+    FetchOpen: bool
     /// Die Zahl „Zu prüfen“ im ganzen Kassenbuch, wie die Übersicht sie kennt (ledger-cnaz3, „n durchgehen“).
     OverviewReviewCount: int
     /// „n durchgehen“ im Kopf (ledger-cnaz3): öffnet das Durchgehen.
@@ -6530,7 +6544,12 @@ let view (model: Model) (dispatch: Msg -> unit) (tabs: LedgerTabs) (ruleForm: En
             if Components.Ledger.State.positionsOpen model then
                 positionKeys model dispatch
             else
-                KeyboardNavigation model.FocusedRow dispatch (ruleForm (not (Viewport.isInspectorPanelViewport ())))
+                let panelViewport = Viewport.isInspectorPanelViewport ()
+                KeyboardNavigation
+                    model.FocusedRow
+                    dispatch
+                    (ruleForm (not panelViewport))
+                    (Components.Ledger.State.sheetOwnsEscape panelViewport tabs.FetchOpen model)
        ]
       ]
     ]

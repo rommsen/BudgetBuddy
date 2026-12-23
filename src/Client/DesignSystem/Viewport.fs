@@ -237,6 +237,11 @@ let isInspectorPanelViewport () =
     let mq: obj = window?matchMedia ("(min-width: 1024px)")
     unbox<bool> (mq?matches)
 
+/// Ruft `onChange`, sobald das Fenster die Schwelle von `isInspectorPanelViewport` über- oder unterschreitet.
+let onInspectorPanelChange (onChange: unit -> unit) =
+    let mq: obj = window?matchMedia ("(min-width: 1024px)")
+    mq?addEventListener ("change", fun (_: obj) -> onChange ())
+
 /// Die Breite des Fensters in CSS-Pixeln, wie sie die Media-Queries (`min-width`) messen. Einmal je Render gelesen wie
 /// `isInspectorPanelViewport`, für eine Seite mit eigener Schwelle (Reports ab 1280 px, budgeting-rp097).
 let viewportWidth () : float = window.innerWidth

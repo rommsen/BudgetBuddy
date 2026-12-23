@@ -190,13 +190,6 @@ type private ModalInternalProps = {
     Children: ReactElement list
 }
 
-/// Die Ids der offenen Dialoge. Esc gehört nur dem obersten, dem mit der größten Id (§7.8 Punkt 6): ohne die Liste
-/// schlösse der untere zuerst, weil sein Handler früher am Dokument hängt. Die Id kommt beim Rendern als offen, nicht
-/// im Effekt: React führt Effekte vom Kind zum Elternteil aus, gehen zwei verschachtelte Dialoge im selben Rendern
-/// auf, bekäme sonst der innere die kleinere.
-let mutable private openDialogs: int list = []
-let mutable private nextDialogId = 0
-
 /// Was Esc am Dokument bei einem offenen Dialog tut (design-system-m4e7q). Hat ein Baustein die Taste schon genommen
 /// (Picker im Dialog, `CaptureDialogEscape`, Tasten der Seite: `defaultPrevented`), tut der Dialog nichts, so schließt
 /// ein Druck genau eine Stufe. Ein Esc, das eine laufende IME-Eingabe abbricht, gehört der Eingabe. Sonst schließt er
@@ -217,7 +210,10 @@ let private ModalInternal (input: ModalInternalProps) =
     latestProps.current <- props
     let wasOpen = React.useRef false
     let returnTo: IRefValue<Browser.Types.HTMLElement option> = React.useRef None
-    let dialogId = React.useRef 0
+    // In der gemeinsamen Liste der offenen Ebenen (design-system-b4k7r): Esc gehört nur dem obersten Dialog (§7.8 Punkt 6),
+    // die Zurücktaste am Handy der obersten Ebene.
+    let kind = if props.AboveSheet then CloseRequests.DialogAboveSheet else CloseRequests.Dialog
+    let dialogId = CloseRequests.useLayer kind props.IsOpen props.OnClose
     // Ob das letzte Ereignis am offenen Dialog ein Esc am Dokument war, auch eins, das ein anderer Handler genommen
     // hat (`CaptureDialogEscape` schließt „Neue Buchung“ selbst, §7.8 Punkt 6 verlangt den Auslöser trotzdem). Das Merkmal verfällt bei jeder anderen Taste, bei
     // jedem Zeigerdruck und bei jedem Rendern mit offenem Dialog: ein Esc, das nur einen Picker oder ein Feld schließt
@@ -230,8 +226,6 @@ let private ModalInternal (input: ModalInternalProps) =
             returnTo.current <-
                 if isNull active || obj.ReferenceEquals (active, Browser.Dom.document.body) then None
                 else Some (active :?> Browser.Types.HTMLElement)
-            nextDialogId <- nextDialogId + 1
-            dialogId.current <- nextDialogId
     wasOpen.current <- props.IsOpen
 
     React.useEffect (
@@ -239,8 +233,6 @@ let private ModalInternal (input: ModalInternalProps) =
             if not props.IsOpen then
                 FsReact.createDisposable ignore
             else
-                let id = dialogId.current
-                openDialogs <- id :: openDialogs
                 // In der Capture-Phase, vor jedem anderen Handler: `CaptureDialogEscape` schließt „Neue Buchung“ schon
                 // in seinem Handler, und React baut den Dialog ab, bevor `onEscape` unten die Taste sieht.
                 let noteKey (e: Browser.Types.Event) = escapeSeen.current <- (e :?> Browser.Types.KeyboardEvent).key = "Escape"
@@ -248,7 +240,6 @@ let private ModalInternal (input: ModalInternalProps) =
                 Browser.Dom.document.addEventListener ("keydown", noteKey, true)
                 Browser.Dom.document.addEventListener ("pointerdown", forgetEscape, true)
                 FsReact.createDisposable (fun () ->
-                    openDialogs <- openDialogs |> List.filter ((<>) id)
                     Browser.Dom.document.removeEventListener ("keydown", noteKey, true)
                     Browser.Dom.document.removeEventListener ("pointerdown", forgetEscape, true)
                     // Zurück zum Auslöser nur nach Esc und nur, wenn der Fokus mit dem Dialog verloren ging (auf `body`):
@@ -270,8 +261,7 @@ let private ModalInternal (input: ModalInternalProps) =
     // Esc, das einer von ihnen schon genommen hat, als `defaultPrevented`.
     let onEscape (e: Browser.Types.KeyboardEvent) =
         let current = latestProps.current
-        let isTopmost = not openDialogs.IsEmpty && List.max openDialogs = dialogId.current
-        if closesOnEscape e.key (e?isComposing: bool) e.defaultPrevented current.CloseOnEscape isTopmost then
+        if closesOnEscape e.key (e?isComposing: bool) e.defaultPrevented current.CloseOnEscape (CloseRequests.ownsEscape dialogId.current) then
             e.preventDefault ()
             current.OnClose ()
 
@@ -354,7 +344,7 @@ let private ModalInternal (input: ModalInternalProps) =
                                             ]
 
                                     // Content
-                                    yield! children
+                                    CloseRequests.content true children
                                 ]
                             ]
                         ]

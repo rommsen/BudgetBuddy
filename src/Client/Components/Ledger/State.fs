@@ -1746,6 +1746,13 @@ let filterSheetView (model: Model) : FilterSheetView =
         | Some DateChip -> FilterSheetDate
         | _ -> FilterSheetFilters
 
+/// Gehört Esc unter 1024 px (`panelViewport = false`) dem offenen Sheet statt der Seite (design-system-b4k7r, §7.8
+/// Punkt 6)? „Konto“, die eigene Sortierung und „Abrufen“ kennt die Kette von `EscapePressed` nicht. Nähme die Seite die
+/// Taste, bliebe das Sheet offen, und sie träfe, was darunter liegt. Lässt sie sie liegen, schließt der Browser das Sheet.
+let sheetOwnsEscape (panelViewport: bool) (fetchOpen: bool) (model: Model) : bool =
+    not panelViewport
+    && (fetchOpen || model.AccountSheetOpen || (model.SortSheetOpen && not model.FilterSheetOpen))
+
 /// Sind die Tasten der Liste gerade aus? Ein offenes Filter-Popover, ein offenes Sheet und die Frage zur
 /// angefangenen Buchung gehören der Tastatur; ein offenes Seitenpanel nicht, es folgt der Markierung
 /// (ledger-q1hw2, ADR 0053 Punkt 5).

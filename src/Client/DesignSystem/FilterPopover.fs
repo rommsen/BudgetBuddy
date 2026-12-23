@@ -109,6 +109,8 @@ let private FilterPopoverInternal (props: FilterPopoverProps) (positionClass: st
             // Kassenbuch-Seite (ledger-q1hw2) und soll es nicht zugleich schließen.
             prop.onKeyDown (fun e ->
                 if e.key = "Escape" then
+                    // Auch für den Browser genommen: sonst schließt sein Watcher am Handy das Sheet mit (`CloseRequests`).
+                    e.preventDefault ()
                     e.stopPropagation ()
                     props.OnClose ())
             prop.children children

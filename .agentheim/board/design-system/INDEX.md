@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 1
 - **Todo:** 1
-- **Doing:** 1
-- **Done:** 62
+- **Doing:** 0
+- **Done:** 63
 <!-- task-counts:end -->
 
 ### Todo
@@ -23,11 +23,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **design-system-b4k7r** — "Die Zurücktaste am Handy schließt das offene Sheet, statt die Seite zu verlassen" (bug) — `doing/design-system-b4k7r-zuruecktaste-schliesst-sheet.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **design-system-b4k7r** — "Die Zurücktaste am Handy schließt das offene Sheet, statt die Seite zu verlassen" (bug) — `done/design-system-b4k7r-zuruecktaste-schliesst-sheet.md`
 - **design-system-bf7ry** — Buddy fliegt eine Runde, wenn der Zeiger auf seinem Kopf ruht und beim ersten Laden nach einem Deploy (nur am PC) (feature) — `done/design-system-bf7ry-buddy-fliegt-eine-runde.md`
 - **design-system-f7pe3** — Buddy-Marke ohne Akzentrand (feature) — `done/design-system-f7pe3-buddy-marke-mehr-luft.md`
 - **design-system-r7e1m** — Hover aus „Braucht dich“ für alle ganz klickbaren Zeilen ohne Hover (feature) — `done/design-system-r7e1m-hover-fuer-ganze-zeilen.md`

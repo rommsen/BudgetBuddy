@@ -33,7 +33,10 @@ let private periodRow (desktop: bool) (model: Model) (dispatch: Msg -> unit) : R
         // deshalb hört die Zeile in der Capture-Phase (wie der Kopf von „Einnahmen und Ausgaben“).
         prop.custom (
             "onKeyDownCapture",
-            fun (e: Browser.Types.KeyboardEvent) -> if e.key = "Escape" && model.MenuOpen then dispatch MenuDismissedByEscape
+            fun (e: Browser.Types.KeyboardEvent) ->
+                if e.key = "Escape" && model.MenuOpen then
+                    e.preventDefault ()
+                    dispatch MenuDismissedByEscape
         )
         prop.className "flex items-center gap-2 md:gap-1"
         prop.children [

@@ -48,6 +48,8 @@ type private BottomSheetInternalProps = {
     /// Das Sheet gilt nur unter 1024 px (`lg:hidden` an der Hülle), darüber steht ein Panel oder Dialog an seiner Stelle.
     /// Die Seite sperrt das Scrollen dann nur unter 1024 px.
     BelowLgOnly: bool
+    /// Was die Zurücktaste am Handy statt `OnClose` tut (`viewWithBack`), `None`: dasselbe wie Schließen.
+    OnBack: (unit -> unit) option
 }
 
 /// Eine Rückfrage im Sheet (budgeting-r3wq8): `confirmDanger` als Gegenstück zu `Modal.confirmDanger`,
@@ -148,6 +150,9 @@ let private BottomSheetInternal (input: BottomSheetInternalProps) =
     let activeClass = if props.IsOpen then " active" else ""
     let heightClass = if input.FixedHeight then (if input.Tall then " fixed-height tall" else " fixed-height") else ""
 
+    // Die Zurücktaste am Handy schließt das oberste Sheet (design-system-b4k7r).
+    CloseRequests.useLayer CloseRequests.Sheet props.IsOpen (input.OnBack |> Option.defaultValue props.OnClose) |> ignore
+
     useBodyScrollLock (props.IsOpen && not (input.BelowLgOnly && Viewport.isInspectorPanelViewport ()))
 
     renderToBody (
@@ -242,7 +247,7 @@ let private BottomSheetInternal (input: BottomSheetInternalProps) =
                             match input.BodyRef with
                             | Some bodyRef -> prop.ref bodyRef
                             | None -> ()
-                            prop.children children
+                            prop.children [ CloseRequests.content props.IsOpen children ]
                         ]
 
                         // Optional footer (outside sheet-body, stays fixed at bottom)
@@ -262,18 +267,23 @@ let private BottomSheetInternal (input: BottomSheetInternalProps) =
 /// Renders a bottom sheet with overlay, drag handle, header and scrollable body.
 /// The sheet and overlay are always in the DOM; visibility is toggled via the `.active` CSS class.
 let view (props: BottomSheetProps) (children: ReactElement list) : ReactElement =
-    BottomSheetInternal { Props = props; Children = children; FixedHeight = false; Held = false; HeaderActions = []; Pinned = []; BodyRef = None; Tall = false; Overline = None; CustomHead = None; TestId = None; BelowLgOnly = false }
+    BottomSheetInternal { Props = props; Children = children; FixedHeight = false; Held = false; HeaderActions = []; Pinned = []; BodyRef = None; Tall = false; Overline = None; CustomHead = None; TestId = None; BelowLgOnly = false; OnBack = None }
+
+/// Wie `view`, `onBack` ist der Weg der Zurücktaste am Handy, solange er gesetzt ist: für ein Sheet, dessen Schließen aus
+/// einer Auswahl heraus alles schließt, während „Zurück“ erst ins Sheet zurückführt (Filter im Kassenbuch, §7.15).
+let viewWithBack (onBack: (unit -> unit) option) (props: BottomSheetProps) (children: ReactElement list) : ReactElement =
+    BottomSheetInternal { Props = props; Children = children; FixedHeight = false; Held = false; HeaderActions = []; Pinned = []; BodyRef = None; Tall = false; Overline = None; CustomHead = None; TestId = None; BelowLgOnly = false; OnBack = onBack }
 
 /// Wie `view`, mit `data-testid` am offenen Sheet (`.bottom-sheet`), nur unter 1024 px (`lg:hidden` an der Hülle): ab
 /// 1024 px steht an seiner Stelle ein Panel oder Dialog. Detail einer Position und „Neues Papier im Depot“ im Kassenbuch
 /// (ledger-qj7tk).
 let viewBelowLg (testId: string) (props: BottomSheetProps) (children: ReactElement list) : ReactElement =
-    BottomSheetInternal { Props = props; Children = children; FixedHeight = false; Held = false; HeaderActions = []; Pinned = []; BodyRef = None; Tall = false; Overline = None; CustomHead = None; TestId = Some testId; BelowLgOnly = true }
+    BottomSheetInternal { Props = props; Children = children; FixedHeight = false; Held = false; HeaderActions = []; Pinned = []; BodyRef = None; Tall = false; Overline = None; CustomHead = None; TestId = Some testId; BelowLgOnly = true; OnBack = None }
 
 /// Wie `view`, `bodyRef` zeigt auf den scrollenden Inhalt (`.sheet-body`). Für ein Sheet, das seinen Inhalt wechselt
 /// und bei der Rückkehr die Stelle wieder setzt (Detail-Sheet im Kassenbuch, ledger-hme9k).
 let viewWithBody (bodyRef: IRefValue<Browser.Types.HTMLElement option>) (props: BottomSheetProps) (children: ReactElement list) : ReactElement =
-    BottomSheetInternal { Props = props; Children = children; FixedHeight = false; Held = false; HeaderActions = []; Pinned = []; BodyRef = Some bodyRef; Tall = false; Overline = None; CustomHead = None; TestId = None; BelowLgOnly = false }
+    BottomSheetInternal { Props = props; Children = children; FixedHeight = false; Held = false; HeaderActions = []; Pinned = []; BodyRef = Some bodyRef; Tall = false; Overline = None; CustomHead = None; TestId = None; BelowLgOnly = false; OnBack = None }
 
 type private HeldContent = {
     Overline: string option
@@ -322,7 +332,7 @@ let private HeldSheet (props: BottomSheetProps, fixedHeight: bool, overline: str
           BodyRef = None
           Tall = false
           Overline = shown.Overline
-          CustomHead = None; TestId = None; BelowLgOnly = false }
+          CustomHead = None; TestId = None; BelowLgOnly = false; OnBack = None }
 
 /// Das Sheet für den Inspektor (budgeting-g8s3w): feste Höhe, `headerActions` stehen im Kopf links
 /// neben Schließen, Titel und Unterzeile kürzen statt umzubrechen, `pinned` steht fest zwischen Kopf und
@@ -354,7 +364,7 @@ let tallInspector
           BodyRef = None
           Tall = true
           Overline = None
-          CustomHead = None; TestId = None; BelowLgOnly = false }
+          CustomHead = None; TestId = None; BelowLgOnly = false; OnBack = None }
 
 /// Wie `withHead`, `pinned` steht fest zwischen Kopf und scrollendem Inhalt (`.sheet-pinned`), etwa die Meldungen beim
 /// „Speichern“ im Kopf (factsheets-n5b2z): sie bleiben sichtbar, wo auch immer der Inhalt gerade steht.
@@ -370,7 +380,7 @@ let withHeadPinned (props: BottomSheetProps) (head: ReactElement list) (pinned: 
           BodyRef = None
           Tall = true
           Overline = None
-          CustomHead = Some head; TestId = None; BelowLgOnly = false }
+          CustomHead = Some head; TestId = None; BelowLgOnly = false; OnBack = None }
 
 /// Sheet mit eigenem Kopf (factsheets-rxszj, Skizze der Steckbriefe am Handy): statt Titel und Schließen steht oben
 /// `head`, eine Zeile 56 px mit Linie `border-subtle` darunter, etwa „‹ Übersicht“ links und „Bearbeiten“ rechts oder
@@ -471,6 +481,8 @@ let private ConfirmBlock (input: ConfirmBlockProps) =
     let titleId = $"confirm-title-{id}"
     let messageId = $"confirm-message-{id}"
     let returnFocus = props.ReturnFocus
+    // Eine eigene Ebene über dem Sheet: die Zurücktaste am Handy bricht zuerst die Rückfrage ab (design-system-b4k7r).
+    CloseRequests.useQuestionLayer props.OnCancel
     React.useEffect (
         (fun () ->
             // Beim Aushängen ist die Ref schon geleert: das Element hier festhalten.

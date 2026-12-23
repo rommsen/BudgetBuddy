@@ -5,6 +5,29 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 20:22 -- Task verified and completed: design-system-b4k7r - "Die Zurücktaste am Handy schließt das offene Sheet, statt die Seite zu verlassen"
+
+**Type:** Work / Task completion
+**Task:** design-system-b4k7r - "Die Zurücktaste am Handy schließt das offene Sheet, statt die Seite zu verlassen"
+**Summary:** Unter 1024 px schließt die Zurücktaste die oberste offene Ebene (Sheet, Dialog, Rückfrage) und verlässt die Seite nicht mehr
+**Duration:** 73m
+**Verification:** PASS (iteration 2)
+**Files changed:** 20
+**Tests added:** 12
+**ADRs written:** none
+
+---
+
+## 2026-12-23 20:19 -- Verification failed: design-system-b4k7r (iteration 1)
+
+**Type:** Work / Verification failure
+**Task:** design-system-b4k7r - "Die Zurücktaste am Handy schließt das offene Sheet, statt die Seite zu verlassen"
+**Verdict:** FAIL
+**Reasons:** Esc schließt im Kassenbuch unter 1024 px „Konto“, „Sortieren“ und „Abrufen“ nicht; OUTCOME und ADR 0125 sagten dazu Falsches; Testlücke
+**Next:** vom Conductor behoben (`sheetOwnsEscape`, Browser-Test vorher rot), Verifier prüft nur die geänderte Stelle
+
+---
+
 ## 2026-12-23 19:57 -- Task verified and completed: infrastructure-pdp2v - "Toter Code und falsche Sätze nach dem YNAB-Ausbau, zweiter Teil"
 
 **Type:** Work / Task completion

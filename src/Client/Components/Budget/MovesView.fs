@@ -31,6 +31,8 @@ let private fieldKeys (action: string -> FieldKeyAction) (dispatch: Msg -> unit)
         msg |> Option.iter dispatch
         leaveField ()
     | CancelField msg ->
+        // Auch für den Browser genommen: sonst schließt sein Watcher am Handy das Sheet mit (`CloseRequests`).
+        e.preventDefault ()
         e.stopPropagation ()
         dispatch msg
         leaveField ()

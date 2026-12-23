@@ -224,6 +224,7 @@
     <Compile Include="LedgerRowLockWaysTests.fs" />
     <Compile Include="LedgerEntryChangeWaysTests.fs" />
     <Compile Include="ListKeysTests.fs" />
+    <Compile Include="CloseRequestsTests.fs" />
     <Compile Include="LedgerKeyboardTests.fs" />
     <Compile Include="LedgerPcOrderTests.fs" />
     <Compile Include="LedgerQuestionClientTests.fs" />
