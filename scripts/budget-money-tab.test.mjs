@@ -159,7 +159,9 @@ test("[fokus] Der Wechsel in ein anderes Programm speichert nicht: das Feld blei
     assert.equal(calls.assign.length, 0, "nichts gesendet");
     await page.locator("h2, h1").first().evaluate(() => document.activeElement.blur());
     await page.locator('[data-testid="assign-field"] input[value="920,00"]').waitFor();
-    assert.equal(calls.assign.length, 1, "ein echtes Blur speichert");
+    // Das Feld zeigt den neuen Wert, bevor der Aufruf beim Mock ankommt.
+    await until(page, () => calls.assign.length > 0);
+    assert.equal(calls.assign.length, 1, "ein echtes Blur speichert, einmal");
   } finally {
     await context.close();
   }
