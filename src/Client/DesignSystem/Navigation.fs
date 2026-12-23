@@ -313,9 +313,8 @@ let userName (name: string) =
         prop.text name
     ]
 
-/// Eine Zeile der Seitenleiste mit `trailing` am rechten Rand. Mit `labelStays` bleibt der Name des Eintrags bei
-/// Platzmangel ganz.
-let private sideRowWith (labelStays: bool) (active: bool) (label: string) (icon: IconSize -> IconColor -> ReactElement) (trailing: ReactElement) (onClick: unit -> unit) =
+/// Eine Zeile der Seitenleiste mit `trailing` am rechten Rand. Der Name des Eintrags bleibt bei Platzmangel ganz.
+let private sideRowWith (active: bool) (label: string) (icon: IconSize -> IconColor -> ReactElement) (trailing: ReactElement) (onClick: unit -> unit) =
     Html.button [
         prop.type' "button"
         ariaCurrent active
@@ -323,7 +322,7 @@ let private sideRowWith (labelStays: bool) (active: bool) (label: string) (icon:
         prop.onClick (fun _ -> onClick ())
         prop.children [
             icon Side (if active then Accent else Default)
-            Html.span [ prop.className (if labelStays then "shrink-0" else "truncate"); prop.text label ]
+            Html.span [ prop.className "shrink-0"; prop.text label ]
             trailing
         ]
     ]
@@ -334,12 +333,12 @@ let private sideRow (active: bool) (label: string) (icon: IconSize -> IconColor 
         match count with
         | Some n when n > 0 -> countBadge "ml-auto" n
         | _ -> Html.none
-    sideRowWith false active label icon badge onClick
+    sideRowWith active label icon badge onClick
 
 /// Der Eintrag „Einstellungen“ unten in der Seitenleiste, rechts der Name des Nutzers dieses Geräts. Bei Platzmangel
 /// kürzt der Name, „Einstellungen“ bleibt ganz.
 let private settingsRow (props: Props) =
-    sideRowWith true props.SettingsActive "Einstellungen" gear (props.UserName |> Option.map userName |> Option.defaultValue Html.none) props.OnSettings
+    sideRowWith props.SettingsActive "Einstellungen" gear (props.UserName |> Option.map userName |> Option.defaultValue Html.none) props.OnSettings
 
 let private accountValue (value: AccountValue) =
     match value with

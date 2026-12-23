@@ -812,11 +812,11 @@ let choiceRow (key: string) (testId: string) (text: string) (onClick: unit -> un
         prop.custom ("data-testid", testId)
         prop.className (
             $"flex w-full min-h-14 items-center justify-between gap-3 rounded-lg border {Borders.strong} {Backgrounds.surface} px-4 py-2 "
-            + $"text-left text-base font-semibold {Colors.textPrimary} touch-manipulation hover:bg-surface-hover active:scale-[0.98]"
+            + $"text-left {FontSizes.emphasis} {FontWeights.semibold} {Colors.textPrimary} touch-manipulation hover:bg-surface-hover active:scale-[0.98]"
         )
         prop.onClick (fun _ -> onClick ())
         prop.children [
-            Html.span [ prop.className "min-w-0 truncate"; prop.text text ]
+            Truncate.text "" text
             Icons.chevronRight Icons.SM Icons.Default
         ]
     ]
