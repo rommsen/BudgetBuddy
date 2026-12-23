@@ -1125,9 +1125,9 @@ let private latestGoalSteps (events: RecordedBudgetEvent list) : Map<Guid * int,
     |> List.choose (fun e -> goalStepOf e.Event)
     |> List.fold (fun acc (r, outcome) -> Map.add (r.DecisionEventId, r.Step) outcome acc) Map.empty
 
-/// Der jüngste bekannte Name der Kategorie im Target-Stream: aus Übernahme oder Altbestand. Eine Änderung in BB
-/// trägt keinen Namen, weil Target ändern YNAB nicht liest (budgeting-eh8xe).
-let private categoryNameIn (events: RecordedBudgetEvent list) : string =
+/// Der jüngste gespeicherte Name der Kategorie im Target-Stream: aus Übernahme oder Altbestand, sonst leer. Eine
+/// Änderung in BB trägt keinen Namen. Gilt nur, wenn die Kategorie in BBs Liste fehlt (`targetChangesIn`).
+let private storedCategoryNameIn (events: RecordedBudgetEvent list) : string =
     events
     |> List.choose (fun e ->
         match e.Event with
@@ -1142,9 +1142,12 @@ let private categoryNameIn (events: RecordedBudgetEvent list) : string =
 /// vorher und nachher aus der vorigen Faltung (ADR 0084 Punkt 2). Die Übernahme ist keine Änderung, sie ist nur
 /// der Startstand der Faltung. `events` ist der Stream nach `stream_version`, mindestens Übernahme, Änderungen in
 /// BB, Altbestand und Schritt-Ergebnisse (budgeting-r5h2n, gemeinsam für Tab Historie und allgemeine Historie).
-let private targetChangesIn (names: UserNames) (categoryId: Guid) (events: RecordedBudgetEvent list) : HistoryTargetChange list =
+/// Jede Änderung trägt den heutigen Namen der Kategorie aus `categoryNames` (BBs Kategorienliste, budgeting-nnn6y),
+/// fehlt die Id dort, den gespeicherten.
+let private targetChangesIn (names: UserNames) (categoryNames: Map<Guid, string>) (categoryId: Guid) (events: RecordedBudgetEvent list) : HistoryTargetChange list =
     let steps = latestGoalSteps events
-    let name = categoryNameIn events
+    let currentName = Map.tryFind categoryId categoryNames
+    let name = currentName |> Option.defaultWith (fun () -> storedCategoryNameIn events)
     let states = events |> List.map (fun e -> e.Event) |> Server.Budgeting.TargetRules.withStates
     List.zip events states
     |> List.choose (fun (e, (_, before, after)) ->
@@ -1176,7 +1179,7 @@ let private targetChangesIn (names: UserNames) (categoryId: Guid) (events: Recor
                   UserName = userNameIn names e
                   Month = monthKeyOfId p.Month
                   CategoryId = categoryId
-                  CategoryName = p.CategoryName
+                  CategoryName = currentName |> Option.defaultValue p.CategoryName
                   ChangeKind = p.ChangeKind
                   GoalBefore = p.OldGoalTarget |> Option.map euroOfMilliunits
                   GoalAfter = p.NewGoalTarget |> Option.map euroOfMilliunits
@@ -1191,20 +1194,20 @@ let private targetChangesIn (names: UserNames) (categoryId: Guid) (events: Recor
 
 /// Die Target-Änderungen einer Kategorie im Monat für die Historie, neueste zuerst nach `stream_version`
 /// (`targetChangesIn`, gefiltert auf den Monat: `effectiveFrom` oder Monat des Altbestands).
-let queryTargetChanges (names: UserNames) (conn: SqliteConnection) (categoryId: Guid) (month: string) : Result<HistoryTargetChange list, string> =
+let queryTargetChanges (names: UserNames) (categoryNames: Map<Guid, string>) (conn: SqliteConnection) (categoryId: Guid) (month: string) : Result<HistoryTargetChange list, string> =
     match monthIdOf month with
     | Error _ -> Ok []
     | Ok monthId ->
         loadBudgetEventsOn conn (InStream (streamIdOf (TargetStream categoryId)))
         |> Result.map (fun events ->
-            targetChangesIn names categoryId events
+            targetChangesIn names categoryNames categoryId events
             |> List.filter (fun c -> c.Month = monthKeyOfId monthId)
             |> List.rev)
 
 /// Die Target-Änderungen aller Kategorien und Monate für die allgemeine Historie (budgeting-r5h2n): eine Abfrage
 /// über alle Target-Streams, die Übernahme mitgelesen als Startstand der Faltung, gruppiert nach Stream. Neueste
 /// zuerst nach `occurred_at`, bei gleichem Zeitpunkt die spätere im Stream vorn.
-let queryAllTargetChanges (names: UserNames) (conn: SqliteConnection) : Result<HistoryTargetChange list, string> =
+let queryAllTargetChanges (names: UserNames) (categoryNames: Map<Guid, string>) (conn: SqliteConnection) : Result<HistoryTargetChange list, string> =
     loadBudgetEventsOn conn (OfTypes (EventTypes.targetRules @ EventTypes.goalChanges))
     |> Result.map (fun events ->
         events
@@ -1212,7 +1215,7 @@ let queryAllTargetChanges (names: UserNames) (conn: SqliteConnection) : Result<H
         |> List.collect (fun (streamId, inStream) ->
             match categoryOfTargetStream streamId with
             | None -> []
-            | Some categoryId -> targetChangesIn names categoryId inStream |> List.rev)
+            | Some categoryId -> targetChangesIn names categoryNames categoryId inStream |> List.rev)
         |> List.sortByDescending (fun c -> c.OccurredAt))
 
 /// Die Meldung, wenn die Target-Änderungen für die Historie nicht lesbar sind.
@@ -1221,7 +1224,8 @@ let TargetChangesUnreadableText = "Target-Änderungen nicht lesbar"
 
 /// Die Target-Änderungen für die Historie über `connect`. Ein Lesefehler kommt als `Error` mit Text.
 let loadTargetChangesWith (connect: unit -> SqliteConnection) (categoryId: Guid) (month: string) : Async<Result<HistoryTargetChange list, string>> =
-    readWith connect "Target-Änderungen lesen" TargetChangesUnreadableText (fun conn -> queryTargetChanges (Server.UserStore.loadUserNamesOn conn) conn categoryId month)
+    readWith connect "Target-Änderungen lesen" TargetChangesUnreadableText (fun conn ->
+        queryTargetChanges (Server.UserStore.loadUserNamesOn conn) (Server.Budgeting.CategoryList.loadCategoryNamesOn conn) conn categoryId month)
 
 /// Die Target-Änderungen für die Historie. Liest nur die Datenbank, kein YNAB.
 let loadTargetChanges (categoryId: Guid) (month: string) : Async<Result<HistoryTargetChange list, string>> =
@@ -1229,7 +1233,8 @@ let loadTargetChanges (categoryId: Guid) (month: string) : Async<Result<HistoryT
 
 /// Die Target-Änderungen aller Kategorien über `connect`. Ein Lesefehler kommt als `Error` mit Text.
 let loadAllTargetChangesWith (connect: unit -> SqliteConnection) : Async<Result<HistoryTargetChange list, string>> =
-    readWith connect "Target-Änderungen lesen" TargetChangesUnreadableText (fun conn -> queryAllTargetChanges (Server.UserStore.loadUserNamesOn conn) conn)
+    readWith connect "Target-Änderungen lesen" TargetChangesUnreadableText (fun conn ->
+        queryAllTargetChanges (Server.UserStore.loadUserNamesOn conn) (Server.Budgeting.CategoryList.loadCategoryNamesOn conn) conn)
 
 /// Die Target-Änderungen aller Kategorien für die allgemeine Historie. Liest nur die Datenbank, kein YNAB.
 let loadAllTargetChanges () : Async<Result<HistoryTargetChange list, string>> =

@@ -360,7 +360,7 @@ let internal probeBudgetEventMigrationOn (conn: SqliteConnection) : BudgetEventM
             |> List.map (fun (c, m) ->
                 queryMovements Map.empty conn { CategoryId = Some c; Month = Some m; Origin = None },
                 queryPauseEvents Map.empty conn c m,
-                queryTargetChanges Map.empty conn c m)
+                queryTargetChanges Map.empty Map.empty conn c m)
           Recent = queryRecentCategories conn MoneyMoved 10
           Paused = months |> List.map (queryPausedCategories conn)
           LastChanges = queryLastTargetChanges conn

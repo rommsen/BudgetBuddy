@@ -66,6 +66,8 @@ let isolatedDb () : Microsoft.Data.Sqlite.SqliteConnection * (unit -> Microsoft.
     Server.UserStore.createSchemaOn anchor
     // Wie beim Start (`initializeBudgetingSchema`): Targets anwenden liest BBs Deaktivieren (budgeting-t7dka).
     Budgeting.Persistence.createCategoryLayoutSchemaOn anchor
+    // Target-Zeilen der Historie nehmen ihren Namen aus BBs Kategorienliste (budgeting-nnn6y).
+    Server.Budgeting.CategoryList.createSchemaOn anchor
     // Der gespeicherte YNAB-Stand (budgeting-m5pqn) und das gehaltene Fenster (budgeting-yx51n) bleiben lesbar.
     Budgeting.Persistence.createYnabMonthSnapshotSchemaOn anchor
     Budgeting.Persistence.createYnabFrameSchemaOn anchor
