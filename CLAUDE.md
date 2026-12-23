@@ -14,7 +14,8 @@ gebraucht wird, fliegt raus. Vision: `.agentheim/knowledge/vision.md`.
   Regeln aus `rules.yml` kategorisieren (`categorization`).
 - **Budget** (`budgeting`): Geld auf Kategorien verteilen und verschieben, die nächste große Fähigkeit.
 - **Rückfrage** („<Name> fragen“): ein Nutzer fragt einen anderen zu einer Buchung, der Gefragte tippt „Erledigt“. Eigene
-  Ereignisse, höchstens eine offene je Buchung (ADR 0122). Auf Wunsch meldet ntfy neue Fragen (ADR 0123).
+  Ereignisse, höchstens eine offene je Buchung (ADR 0122). Auf Wunsch meldet BB neue Fragen über Web-Push,
+  je Gerät eingeschaltet (ADR 0124).
 - **Bob**: externer Agent, legt über REST unter `/bot/` Barbuchungen auf dem Quick-Add-Konto an,
   zweistufig `preview` und `commit` (ADR 0066). Actor `Bob`, kein Lesezugriff aufs Kassenbuch.
 - **Ereignis oder Zustand**: Geht es um Geld (was passiert ist oder was entschieden wurde), sind es
@@ -31,8 +32,8 @@ gebraucht wird, fliegt raus. Vision: `.agentheim/knowledge/vision.md`.
   Diese Grenzen nicht lockern und nicht konfigurierbar machen.
 - Secrets gehen nie an den Client. `/api` hat keine eigene Anmeldung, Schutz nur über Tailscale.
   `getSettings` liefert `AppSettingsView` ohne Secrets, `AppSettings` bleibt auf dem Server.
-  Einzige Ausnahme (Roman, 2026-12-22, ledger-g47hp): das ntfy-Thema. Ein eigener Endpoint gibt es nur an den auf dem
-  Gerät gewählten Nutzer heraus, damit er es abonnieren kann; es steht nie im Log, in `AppSettingsView` oder der Nutzerliste.
+  Vom Schlüsselpaar für Web-Push geht nur der öffentliche Teil an den Client; Adresse und Schlüssel eines Geräte-Abos
+  stehen nie in Log oder Fehlertext (ADR 0124).
 - Live-Dienste (Comdirect, ING) nur in Integrationstests hinter `RUN_INTEGRATION_TESTS`.
   Ein normaler Testlauf ruft nie echte APIs auf und schreibt nie in eine echte Datenbank
   (`USE_MEMORY_DB` in `src/Tests/Main.fs`).

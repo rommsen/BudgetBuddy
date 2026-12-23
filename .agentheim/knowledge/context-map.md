@@ -138,7 +138,7 @@ Buchungen aus `ledger` und besitzen nur den Steckbrief.
   Oberfläche, keine Abhängigkeit des Modells.
 - **ledger → factsheets:** Customer-supplier, `factsheets` liest nur. Der Steckbrief springt zu den Buchungen
   seiner Kategorie. Buchungen sind der Beleg hinter dem Vertrag, der Steckbrief hängt nicht an ihnen.
-- **factsheets → ntfy, Paperless-ngx, Bob** (künftig): Erinnerung vor Fristende, Dokumente am Steckbrief,
+- **factsheets → Web-Push, Paperless-ngx, Bob** (künftig): Erinnerung vor Fristende (Kanal aus ADR 0124), Dokumente am Steckbrief,
   Abfrage über `/bot/`. Eine Abfrage durch Bob wäre der erste Leseweg dort (ADR 0068 kennt nur Schreiben).
 - **infrastructure** ist generic supporting für alle fachlichen Contexts.
 - **design-system → alle UI-tragenden BCs** (auch `ledger` und `budgeting`): Customer-Supplier.

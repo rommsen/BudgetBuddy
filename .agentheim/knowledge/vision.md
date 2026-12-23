@@ -2,8 +2,8 @@
 
 > **Revision 2026-12-22.** Mehrere Nutzer sind jetzt Ziel (Roman). Nutzer werden in den Einstellungen angelegt, jedes Gerät
 > merkt sich, wer es benutzt, und jede Entscheidung in Kassenbuch und Budget trägt ihren Urheber. „Lena fragen“ wird zu
-> „<Nutzer> fragen“, dazu kommt eine Nachricht über ntfy. Kein Login, keine Rechte, kein Konfliktmodell. Tasks:
-> infrastructure-dt2ta, infrastructure-hndrc, ledger-p2hd0, ledger-g6jy5, ledger-g47hp. Bis sie gebaut sind, beschreiben
+> „<Nutzer> fragen“, dazu kommt eine Nachricht von BB über Web-Push. Kein Login, keine Rechte, kein Konfliktmodell. Tasks:
+> infrastructure-dt2ta, infrastructure-hndrc, ledger-p2hd0, ledger-g6jy5, ledger-g47hp, ledger-fkbqw. Bis sie gebaut sind, beschreiben
 > die Sätze weiter unten das heutige Verhalten.
 >
 > **Revision 2026-12-20 (ADR 0119, ynab-sync-h9s8f).** YNAB ist ausgebaut: kein Code ruft YNAB, der Kontext `ynab-sync` ist stillgelegt, gespeicherte Ereignisse mit YNAB-Herkunft bleiben lesbar. Sätze weiter unten, die YNAB als Projektion, Spiegel, Fallback, Nachzieh-Ziel oder Ort für Reports nennen, beschreiben die Zeit bis Dezember 2026.
@@ -177,7 +177,7 @@ Target. Die Einordnung in den Fahrplan ist offen.
      außerhalb der Budget-Seite. Vorbild für das Bild im Kopf ist Wallos.
   4. Liste „Kategorien ohne Steckbrief“ als Eingangskorb.
   5. Sprung zwischen Steckbrief, Kategorie und Buchungen, in beide Richtungen.
-- **Danach, in dieser Reihenfolge gedacht:** Erinnerung vor Fristende per ntfy (Check24 leistet das heute), Schreibweg
+- **Danach, in dieser Reihenfolge gedacht:** Erinnerung vor Fristende per Web-Push (Check24 leistet das heute), Schreibweg
   für Agenten (ein Agent schlägt vor, Roman bestätigt), Abfrage durch Bob, Dokumente aus Paperless-ngx am Steckbrief,
   Daten aus Screenshots und Dokumenten auslesen, Dinge ohne Kategorie (Depots, Hauskredit).
 
@@ -215,7 +215,7 @@ dass Roman ein Portal oder Check24 öffnet.
   Übersicht und Budget sehen können, auch für den Fall, dass Roman ausfällt. Es ist Komfort und wächst Stück für
   Stück, nichts davon wird vor den Steckbriefen gebaut. Heute nutzt nur Roman die App. Gedachte Reihenfolge:
   1. Zugang: Tailscale auf Lenas Handy, BB auf dem Startbildschirm. Kein Code.
-  2. Nachricht bei einer Rückfrage (`ledger-g47hp`, hängt am Web-Push-Kanal `infrastructure-jsys4`). Geht ohne
+  2. Nachricht bei einer Rückfrage (`ledger-fkbqw`, über Web-Push). Geht ohne
      Identität, solange es genau eine Gefragte gibt.
   3. „Wer bin ich“ in den Einstellungen, ohne Login: Aktionen tragen einen Urheber, „fragen“ bekommt einen
      Empfänger zur Auswahl und löst „Lena fragen“ ab. Heute hält das Kassenbuch nur „ein Mensch in BB“ fest

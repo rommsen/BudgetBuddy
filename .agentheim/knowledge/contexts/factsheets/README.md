@@ -187,7 +187,7 @@ Im Vertrag `FactsheetApi` (factsheets-bzan0 und factsheets-aa7y2): `addPerson`, 
 - Keine zweite Pflege von Kosten und Rhythmus neben dem Target.
 
 ## Danach, in dieser Reihenfolge gedacht
-1. Erinnerung vor Fristende per ntfy (Check24 leistet das heute).
+1. Erinnerung vor Fristende per Web-Push (Kanal aus ADR 0124) (Check24 leistet das heute).
 2. Schreibweg für Agenten: ein Agent schlägt Steckbriefe vor, Roman bestätigt.
 3. Abfrage durch Bob („Welche Autoversicherung habe ich?“). Das wäre der erste Leseweg unter `/bot/` und braucht eine
    eigene Entscheidung neben ADR 0068.
