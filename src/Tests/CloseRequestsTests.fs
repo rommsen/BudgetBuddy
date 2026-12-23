@@ -38,7 +38,6 @@ type FakeBrowser() =
         | [] -> this.HistorySteps <- this.HistorySteps + 1
 
 let kinds = [ Sheet; Dialog; DialogAboveSheet; Question ]
-let idOf = function Sheet -> 0 | Dialog -> 1 | DialogAboveSheet -> 2 | Question -> 3
 
 /// Was offen ist (zuletzt geöffnet vorn) und wie oft es im Verlauf zurückging, von Hand nachgeschrieben.
 type Expected = { Open: LayerKind list; History: int; Wide: bool; Saving: bool }
@@ -122,10 +121,11 @@ let tests =
             Expect.sequenceEqual calls [ "Sheet"; "Rückfrage"; "Sheet" ] "je Druck eine Ebene"
             Expect.equal browser.Most 1 "nie zwei Watcher zugleich"
 
-        testCase "Ohne CloseWatcher im Browser bleiben die Ebenen, und kein Druck kommt an" <| fun () ->
+        testCase "Ohne CloseWatcher im Browser bleibt die Ebene offen, bis die Seite sie schließt" <| fun () ->
             let registry = Registry((fun () -> true), fun _ -> None)
-            registry.Open { Id = 1; Kind = Sheet; Close = fun () -> failtest "schließt nicht" }
+            registry.Open { Id = 1; Kind = Sheet; Close = ignore }
             registry.Sync()
+            Expect.equal (registry.Layers |> List.map (fun l -> l.Id)) [ 1 ] "offen"
             registry.Remove 1
             Expect.isEmpty registry.Layers "zu"
 

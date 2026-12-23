@@ -74,6 +74,9 @@ async function withPage(options, init, run) {
 
 const go = (page, route) => page.goto(`http://127.0.0.1:${port}/#${route}`, { waitUntil: "load" });
 const live = (page) => page.evaluate(() => window.watchers.live());
+/// Ein verbrauchter Watcher wird sofort ersetzt, solange eine Ebene gemeldet ist: Ob das Sheet den Druck abbekam, zeigt
+/// deshalb die Zahl der angelegten Watcher, nicht die der lebenden.
+const created = (page) => page.evaluate(() => window.watchers.created);
 const sheet = (page) => page.locator(".bottom-sheet.active");
 const closed = (page) => page.waitForFunction(() => !document.querySelector(".bottom-sheet.active") && window.watchers.live() === 0);
 const onlyOneWatcher = async (page) => assert.equal(await page.evaluate(() => window.watchers.most), 1, "nie mehr als ein Watcher zugleich");
@@ -195,8 +198,9 @@ test("[tastatur] Zurück am Handy schließt zuerst die Rückfrage über „Neue 
     await page.waitForURL(/#\/ledger$/);
     await closed(page);
     await back(page);
+    await page.waitForURL(/#\/ledger$/);
+    await page.getByText("Rewe Markt").locator("visible=true").first().waitFor();
     assert.equal(await sheet(page).count(), 0, "kein weiterer Druck öffnet das Detail wieder");
-    assert.doesNotMatch(page.url(), /entry/);
     await onlyOneWatcher(page);
   });
 });
@@ -255,10 +259,11 @@ test("[tastatur] Esc an einer Tastatur schließt unter 1024 px genau eine Ebene,
     ]) {
       await sheet(page).locator(`[data-testid="${open}"]`).tap();
       await sheet(page).locator(inside).focus();
+      const before = await created(page);
       await page.keyboard.press("Escape");
       await sheet(page).locator(inside).waitFor({ state: "detached" });
       await sheet(page).locator('[data-testid="detail-memo-action"]').waitFor();
-      assert.equal(await live(page), 1, `${open}: das Detail ist noch offen`);
+      assert.equal(await created(page), before, `${open}: der Druck kam nicht zugleich beim Sheet an`);
     }
     await page.keyboard.press("Escape");
     await closed(page);
@@ -271,12 +276,28 @@ test("[tastatur] Esc an einer Tastatur schließt unter 1024 px genau eine Ebene,
     await money.open(page, { width: 412, mobile: true });
     const field = sheet(page).locator('[data-testid="assign-field"] input');
     await field.fill("7");
+    const before = await created(page);
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => !document.activeElement?.closest('[data-testid="assign-field"]'));
-    assert.equal(await live(page), 1, "Esc verwirft die Eingabe, das Sheet bleibt");
+    assert.equal(await created(page), before, "Esc verwirft die Eingabe, das Sheet bleibt");
     assert.equal(await sheet(page).count(), 1);
   });
-  // Das Kassenbuch hört Esc am Dokument. Sheets, die seine Kette nicht kennt, überlässt es dem Browser.
+  await withPage({ viewport: { width: 1024, height: 900 } }, trackWatchers, async (page) => {
+    await openReview(page);
+    await page.locator('[data-testid="review-payee"]').first().click();
+    await page.locator('[data-layer="dialog"]').waitFor();
+    assert.equal(await page.evaluate(() => window.watchers.created), 0, "kein Watcher");
+    // Wird das Fenster schmaler oder das Tablet gedreht, gilt die Regel für die schon offene Ebene.
+    await page.setViewportSize({ width: 800, height: 900 });
+    await page.waitForFunction(() => window.watchers.live() === 1);
+    await page.setViewportSize({ width: 1024, height: 900 });
+    await page.waitForFunction(() => window.watchers.live() === 0);
+  });
+});
+
+// Verifier-Fund zu design-system-b4k7r: Das Kassenbuch hört Esc am Dokument und nahm jede Taste, auch über Sheets, die
+// seine Kette nicht kennt. Sie blieben offen.
+test("[tastatur] Esc an einer Tastatur schließt im Kassenbuch unter 1024 px „Konto“ und „Abrufen“", async () => {
   await withPage(HANDY, trackWatchers, async (page) => {
     await stateNamed("kassenbuch-erfassen-panel").mock(page);
     await go(page, "/ledger");
@@ -292,26 +313,21 @@ test("[tastatur] Esc an einer Tastatur schließt unter 1024 px genau eine Ebene,
       assert.match(page.url(), /#\/ledger$/);
     }
   });
-  await withPage({ viewport: { width: 1024, height: 900 } }, trackWatchers, async (page) => {
-    await openReview(page);
-    await page.locator('[data-testid="review-payee"]').first().click();
-    await page.locator('[data-layer="dialog"]').waitFor();
-    assert.equal(await page.evaluate(() => window.watchers.created), 0, "kein Watcher");
-    // Wird das Fenster schmaler oder das Tablet gedreht, gilt die Regel für die schon offene Ebene.
-    await page.setViewportSize({ width: 800, height: 900 });
-    await page.waitForFunction(() => window.watchers.live() === 1);
-    await page.setViewportSize({ width: 1024, height: 900 });
-    await page.waitForFunction(() => window.watchers.live() === 0);
-  });
 });
 
-test("[tastatur] Ohne CloseWatcher im Browser öffnet und schließt das Sheet wie bisher, ohne Fehler", async () => {
+test("[fable] Ohne CloseWatcher im Browser schließt × das Sheet, und Zurück geht wie bisher im Verlauf zurück, ohne Fehler in der Konsole", async () => {
   await withPage(HANDY, () => { delete window.CloseWatcher; }, async (page, errors) => {
+    // Meldungen des Browsers zur Testumgebung zählen nicht: 500er der nicht gemockten Aufrufe und der Service Worker, den es
+    // nur im Build gibt.
+    const fromSetup = (text) => text.startsWith("Failed to load resource") || text.includes("(404) was received when fetching the script");
+    page.on("console", (m) => { if (m.type() === "error" && !fromSetup(m.text())) errors.push(m.text()); });
     await openReview(page);
     await openDetails(page);
     await sheet(page).getByRole("button", { name: "Schließen" }).tap();
-    await sheet(page).waitFor({ state: "detached" }).catch(() => {});
-    assert.equal(await sheet(page).count(), 0);
+    await page.waitForFunction(() => !document.querySelector(".bottom-sheet.active"));
+    await openDetails(page);
+    await page.goBack();
+    await page.waitForURL(/#\/$/);
     assert.deepEqual(errors, []);
   });
 });
