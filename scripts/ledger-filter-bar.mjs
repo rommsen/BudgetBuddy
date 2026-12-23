@@ -95,17 +95,15 @@ export function buildCategoriesFixture() {
       Name: "Lebensmittel",
       GroupName: "Alltag",
       Available: { Amount: 120.5, Currency: "EUR" },
-      Hidden: false,
     },
-    { Id: { YnabCategoryId: CATEGORY_IDS.bahn }, Name: "Bahn", GroupName: "Mobilität", Available: null, Hidden: false },
+    { Id: { YnabCategoryId: CATEGORY_IDS.bahn }, Name: "Bahn", GroupName: "Mobilität", Available: null },
     {
       Id: { YnabCategoryId: CATEGORY_IDS.nebenkosten },
       Name: "Nebenkosten",
       GroupName: "Wohnen",
       Available: { Amount: -40, Currency: "EUR" },
-      Hidden: false,
     },
-    { Id: { YnabCategoryId: CATEGORY_IDS.apotheke }, Name: "Apotheke", GroupName: "Gesundheit", Available: null, Hidden: false },
+    { Id: { YnabCategoryId: CATEGORY_IDS.apotheke }, Name: "Apotheke", GroupName: "Gesundheit", Available: null },
   ];
 }
 

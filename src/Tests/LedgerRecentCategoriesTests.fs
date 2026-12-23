@@ -13,14 +13,13 @@ open Components.Ledger.Types
 let private guidOf (n: int) = Guid.Parse $"d4d4d4d4-0000-7000-8000-0000000004{n:D2}"
 let private idOf (n: int) = YnabCategoryId (guidOf n)
 
-let private cat (n: int) (hidden: bool) : YnabCategory =
+let private cat (n: int) : YnabCategory =
     { Id = idOf n
       Name = $"Kategorie {n}"
       GroupName = "Gruppe"
-      Available = None
-      Hidden = hidden }
+      Available = None }
 
-let private categories = [ for n in 1..8 -> cat n false ]
+let private categories = [ for n in 1..8 -> cat n ]
 
 [<Tests>]
 let tests =

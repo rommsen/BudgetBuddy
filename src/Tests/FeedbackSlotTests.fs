@@ -168,12 +168,9 @@ let rootTests =
             let after, _ = State.update (State.ShowFeedback message) (rootModel Page.Ledger)
             Expect.equal after.Feedback (Some message) "unverändert im Platz"
 
-        testCase "Läuft plant keinen Abgang des Toasts, Ok schon" <| fun () ->
-            let running = { plain idA "Abrufen läuft …" with Tone = FeedbackRunning }
-            let _, runningCmd = State.update (State.ShowFeedback running) (rootModel Page.Ledger)
-            Expect.isEmpty runningCmd "kein Zeitgeber"
-            let _, okCmd = State.update (State.ShowFeedback (plain idB "Abgerufen")) (rootModel Page.Ledger)
-            Expect.equal (List.length okCmd) 1 "Zeitgeber nach 5 s"
+        testCase "Eine Meldung plant den Abgang des Toasts" <| fun () ->
+            let _, cmd = State.update (State.ShowFeedback (plain idB "Abgerufen")) (rootModel Page.Ledger)
+            Expect.equal (List.length cmd) 1 "Zeitgeber nach 5 s"
 
         testCase "Der Abgang des Toasts am PC: ✕ markiert, nach 220 ms ausgeblendet, die Leiste behält die Meldung" <| fun () ->
             let model = rootModel Page.Ledger |> withFeedback (plain idA "Gespeichert")

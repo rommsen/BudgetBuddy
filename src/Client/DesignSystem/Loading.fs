@@ -104,22 +104,6 @@ let dots (size: SpinnerSize) (color: SpinnerColor) =
     ]
 
 // ============================================
-// Neon Pulse Spinner
-// ============================================
-
-/// Custom neon pulse spinner with glow effect
-let neonPulse (color: SpinnerColor) =
-    let colorClass = spinnerColorToClass color
-    let glowClass =
-        match color with
-        | Accent -> "shadow-glow-accent"
-        | Default -> ""
-
-    Html.div [
-        prop.className $"w-8 h-8 rounded-full border-2 border-current {colorClass} {glowClass} animate-neon-pulse"
-    ]
-
-// ============================================
 // Skeleton Components
 // ============================================
 
@@ -464,27 +448,6 @@ let centered (message: string) =
         ]
     ]
 
-/// Full page loading overlay
-let pageOverlay (message: string option) =
-    Html.div [
-        prop.className "fixed inset-0 bg-surface-app/80 backdrop-blur-sm flex items-center justify-center z-50"
-        prop.children [
-            Html.div [
-                prop.className "flex flex-col items-center gap-4"
-                prop.children [
-                    neonPulse Accent
-                    match message with
-                    | Some msg ->
-                        Html.p [
-                            prop.className "text-text-secondary text-sm animate-pulse"
-                            prop.text msg
-                        ]
-                    | None -> Html.none
-                ]
-            ]
-        ]
-    ]
-
 /// Card with loading state
 let cardLoading () =
     Html.div [
@@ -516,50 +479,6 @@ let buttonSpinner () =
 // ============================================
 // Progress Indicators
 // ============================================
-
-/// Progress bar with neon styling
-let progressBar (percent: int) (color: SpinnerColor) =
-    let colorClass =
-        match color with
-        | Accent -> "bg-accent"
-        | Default -> "bg-text-primary"
-
-    let glowClass =
-        match color with
-        | Accent -> "shadow-[0_0_10px_var(--color-accent)]"
-        | Default -> ""
-
-    Html.div [
-        prop.className "w-full h-2 bg-surface-elevated rounded-full overflow-hidden"
-        prop.children [
-            Html.div [
-                prop.className $"{colorClass} {glowClass} h-full rounded-full transition-all duration-300"
-                prop.style [ style.width (length.percent percent) ]
-            ]
-        ]
-    ]
-
-/// Progress bar with label
-let progressBarWithLabel (label: string) (percent: int) (color: SpinnerColor) =
-    Html.div [
-        prop.className "space-y-2"
-        prop.children [
-            Html.div [
-                prop.className "flex justify-between text-sm"
-                prop.children [
-                    Html.span [
-                        prop.className "text-text-secondary"
-                        prop.text label
-                    ]
-                    Html.span [
-                        prop.className "text-text-muted/70 font-mono"
-                        prop.text $"{percent}%%"
-                    ]
-                ]
-            ]
-            progressBar percent color
-        ]
-    ]
 
 /// Indeterminate progress bar (animated)
 let progressIndeterminate (color: SpinnerColor) =

@@ -21,7 +21,7 @@ let private catGuid (n: int) = Guid.Parse $"0195c29a-0000-7000-8000-{n:D12}"
 let private catId (n: int) = YnabCategoryId (catGuid n)
 
 let private category (n: int) (name: string) : YnabCategory =
-    { Id = catId n; Name = name; GroupName = "Alltag w29y6"; Available = Some (eur 100m); Hidden = false }
+    { Id = catId n; Name = name; GroupName = "Alltag w29y6"; Available = Some (eur 100m) }
 
 let private categories = [ category 1 "Lebensmittel w29y6"; category 2 "Drogerie w29y6"; category 3 "Freizeit w29y6" ]
 

@@ -39,7 +39,6 @@ type ModalProps = {
     IsOpen: bool
     OnClose: unit -> unit
     Size: ModalSize
-    CloseOnBackdropClick: bool
     CloseOnEscape: bool
     ShowCloseButton: bool
     Title: string option
@@ -48,8 +47,7 @@ type ModalProps = {
     TestId: string option
     /// Über einem offenen `BottomSheet` (`z-index` 60): eine Frage, die auch unter 1024 px als Dialog kommt (ledger-p2pgd).
     AboveSheet: bool
-    /// Ein Klick neben die Karte schließt. `CloseOnBackdropClick` erreicht das nicht: der zentrierende Behälter liegt über
-    /// der Abdunklung und nimmt den Klick. Eigener Schalter, damit Formulare im Dialog keinen Entwurf durch einen Klick
+    /// Ein Klick neben die Karte schließt. Vorgabe ist aus, damit Formulare im Dialog keinen Entwurf durch einen Klick
     /// daneben verlieren (ledger-p2pgd).
     CloseOnClickBeside: bool
     /// Eine Rückfrage, deren Knopf beim Öffnen den Fokus nimmt: `role "alertdialog"` mit `aria-modal`, Titel und Text,
@@ -61,7 +59,6 @@ let defaultProps = {
     IsOpen = false
     OnClose = fun () -> ()
     Size = Medium
-    CloseOnBackdropClick = true
     CloseOnEscape = true
     ShowCloseButton = true
     Title = None
@@ -93,15 +90,8 @@ let private sizeToMobileClass = function
 
 /// Modal backdrop (dark overlay with blur)
 /// Note: No animation on backdrop to prevent flicker - animation is on modal content only
-let private backdrop (onClick: unit -> unit) (closeOnClick: bool) =
-    Html.div [
-        prop.className "fixed inset-0 bg-black/70 backdrop-blur-sm z-40"
-        if closeOnClick then
-            prop.onClick (fun e ->
-                e.stopPropagation()
-                onClick()
-            )
-    ]
+let private backdrop () =
+    Html.div [ prop.className "fixed inset-0 bg-black/70 backdrop-blur-sm z-40" ]
 
 let private headerWithId (titleId: string option) (title: string) (subtitle: string option) (showClose: bool) (onClose: unit -> unit) =
     Html.div [
@@ -287,7 +277,7 @@ let private ModalInternal (input: ModalInternalProps) =
                 prop.children [
                     PageKeys.OnDocument onEscape
                     // Backdrop (no animation - prevents flicker)
-                    backdrop props.OnClose props.CloseOnBackdropClick
+                    backdrop ()
 
                     // Modal container (centered)
                     Html.div [

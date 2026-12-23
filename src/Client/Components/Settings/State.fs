@@ -185,9 +185,9 @@ let private autoFetchTrigger (model: Model) (sent: SyncSettings) : AutoFetchCont
     | Success settings when settings.Sync.AutoFetchEnabled <> sent.AutoFetchEnabled -> AutoFetchSwitch
     | _ -> AutoFetchIntervalField
 
-let private startAutoFetchSave (ports: SettingsPorts) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
+let private startAutoFetchSave (ports: SettingsPorts) (model: Model) : Model * Cmd<Msg> =
     let saving = { model with SyncSave = Some SavingAutoFetch }
-    saving, saveAutoFetchCmd ports.SaveSyncSettings (autoFetchSettingsToSave saving), NoOp
+    saving, saveAutoFetchCmd ports.SaveSyncSettings (autoFetchSettingsToSave saving)
 
 // ============================================
 // Karte ING (banking-import-n4z2a)
@@ -438,7 +438,7 @@ let private withAccountChoice
     | Success loaded -> Success (change loaded)
     | other -> other
 
-let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
+let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> =
     match msg with
     | LoadSettings
     | RereadSettings ->
@@ -448,11 +448,11 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
                 ()
                 (Ok >> SettingsLoaded)
                 (fun ex -> Error (Retry.failureText ex) |> SettingsLoaded)
-        { model with Settings = Loading }, Cmd.batch [ cmd; Cmd.ofMsg LoadBankStatus ], NoOp
+        { model with Settings = Loading }, Cmd.batch [ cmd; Cmd.ofMsg LoadBankStatus ]
 
-    | RevealIngCardRequested -> { model with RevealIngCard = true }, Cmd.none, NoOp
+    | RevealIngCardRequested -> { model with RevealIngCard = true }, Cmd.none
 
-    | IngCardRevealed -> { model with RevealIngCard = false }, Cmd.none, NoOp
+    | IngCardRevealed -> { model with RevealIngCard = false }, Cmd.none
 
     | SettingsLoaded (Ok settings) ->
         // Ein offenes Formular behält seine Eingabe: neu gelesen wird auch nach einer fehlenden Antwort auf
@@ -469,36 +469,35 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
         }
         // Die Karte „Konten“ braucht die Konten für ihre Auswahl, die Zeile „nach <Konto>“ der Karte ING ihre Namen.
         let loading, cmd = loadIngYnabAccounts ports updatedModel
-        loading, cmd, NoOp
+        loading, cmd
 
     | SettingsLoaded (Error err) ->
         // Kein Toast: die Seite zeigt „Einstellungen konnten nicht geladen werden“ mit „Erneut versuchen“.
-        { model with Settings = Failure err }, Cmd.none, NoOp
+        { model with Settings = Failure err }, Cmd.none
 
     | UpdateComdirectClientIdInput value ->
-        { model with ComdirectClientIdInput = value }, Cmd.none, NoOp
+        { model with ComdirectClientIdInput = value }, Cmd.none
 
     | UpdateComdirectClientSecretInput value ->
-        { model with ComdirectClientSecretInput = value }, Cmd.none, NoOp
+        { model with ComdirectClientSecretInput = value }, Cmd.none
 
     | UpdateComdirectUsernameInput value ->
-        { model with ComdirectUsernameInput = value }, Cmd.none, NoOp
+        { model with ComdirectUsernameInput = value }, Cmd.none
 
     | UpdateComdirectPasswordInput value ->
-        { model with ComdirectPasswordInput = value }, Cmd.none, NoOp
+        { model with ComdirectPasswordInput = value }, Cmd.none
 
     | UpdateComdirectAccountIdInput value ->
-        { model with ComdirectAccountIdInput = value }, Cmd.none, NoOp
+        { model with ComdirectAccountIdInput = value }, Cmd.none
 
     // Ein Doppeltipp speicherte zweimal und trennte die Bankverbindung zweimal (banking-import-bf3v9).
     | SaveComdirectCredentials when comdirectCredentialsSaveLocked model ->
-        model, Cmd.none, NoOp
+        model, Cmd.none
 
     | SaveComdirectCredentials ->
         let sent = comdirectCredentialsFromForm model
         { model with ComdirectCredentialsSave = Loading },
-        saveCmd (ports.SaveComdirectCredentials sent) (fun result -> ComdirectCredentialsSaved (sent, result)),
-        NoOp
+        saveCmd (ports.SaveComdirectCredentials sent) (fun result -> ComdirectCredentialsSaved (sent, result))
 
     | ComdirectCredentialsSaved (sent, Ok _) ->
         // Der lokale Stand merkt sich nur, dass die Zugangsdaten gesetzt sind; die Eingaben werden geleert.
@@ -528,25 +527,25 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
                     EditingSection = None }
         // Der Server trennt die Bankverbindung beim Speichern: die Plakette liest den neuen Stand gleich, nicht erst,
         // wenn die Seite wieder in den Vordergrund kommt (banking-import-fw53m).
-        saved, Cmd.batch [ cmd; Cmd.ofMsg LoadBankStatus ], NoOp
+        saved, Cmd.batch [ cmd; Cmd.ofMsg LoadBankStatus ]
 
     // Fehlt die Antwort, kann das Speichern angekommen sein und die Verbindung getrennt haben: die Plakette liest den
     // Stand neu, Formular und Eingaben bleiben. Eine Ablehnung hat nichts gespeichert.
     | ComdirectCredentialsSaved (_, Error (SaveFailure.AnswerMissing _ as failure)) ->
-        saveFault ComdirectSection failure { model with ComdirectCredentialsSave = NotAsked }, Cmd.ofMsg LoadBankStatus, NoOp
+        saveFault ComdirectSection failure { model with ComdirectCredentialsSave = NotAsked }, Cmd.ofMsg LoadBankStatus
 
     | ComdirectCredentialsSaved (_, Error failure) ->
-        saveFault ComdirectSection failure { model with ComdirectCredentialsSave = NotAsked }, Cmd.none, NoOp
+        saveFault ComdirectSection failure { model with ComdirectCredentialsSave = NotAsked }, Cmd.none
 
     | UpdateSyncDaysInput value ->
-        { model with SyncDaysInput = value }, Cmd.none, NoOp
+        { model with SyncDaysInput = value }, Cmd.none
 
     // Läuft das Speichern von „Automatisch abrufen“, überschriebe dieses Speichern es mit dem alten Stand.
     | SaveSyncSettings when syncSaveLocked model ->
-        model, Cmd.none, NoOp
+        model, Cmd.none
 
     | SaveSyncSettings ->
-        { model with SyncSave = Some SavingDays }, saveSyncDaysCmd ports.SaveSyncSettings (syncDaysSettingsToSave model), NoOp
+        { model with SyncSave = Some SavingDays }, saveSyncDaysCmd ports.SaveSyncSettings (syncDaysSettingsToSave model)
 
     | SyncSettingsSaved (sent, Ok _) ->
         // Die Tage aus dem gesendeten Stand: die Eingabe kann sich seit dem Speichern geändert haben.
@@ -556,13 +555,13 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
                 Success { settings with Sync = { settings.Sync with DaysToFetch = sent.DaysToFetch } }
             | other -> other
         let saved, cmd = savedForm SyncSection { model with Settings = updatedSettings; SyncSave = None; EditingSection = None }
-        saved, cmd, NoOp
+        saved, cmd
 
     | SyncSettingsSaved (_, Error failure) ->
-        saveFault SyncSection failure { model with SyncSave = None }, Cmd.none, NoOp
+        saveFault SyncSection failure { model with SyncSave = None }, Cmd.none
 
     | SetAutoFetchEnabled _
-    | SetAutoFetchInterval _ when autoFetchSwitchLocked model -> model, Cmd.none, NoOp
+    | SetAutoFetchInterval _ when autoFetchSwitchLocked model -> model, Cmd.none
 
     | SetAutoFetchEnabled enabled ->
         startAutoFetchSave ports { model with AutoFetchEnabledInput = enabled }
@@ -586,8 +585,7 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
             Settings = updatedSettings
             SyncSave = None
             Feedback = Some (Field (AutoFetchField trigger), SettingsNote.Done savedText) },
-        Cmd.none,
-        NoOp
+        Cmd.none
 
     // Abgelehnt: Schalter und Feld zeigen wieder, was gespeichert ist und gilt, die Meldung steht am Element,
     // das gespeichert hat (Review-Fund zu banking-import-t4raw: der Schalter blieb auf Aus, BB rief weiter ab).
@@ -607,8 +605,7 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
             AutoFetchIntervalInput = interval
             SyncSave = None
             Feedback = Some (Field (AutoFetchField (autoFetchTrigger model sent)), autoFetchNote err) },
-        reread,
-        NoOp
+        reread
 
     | SetDefaultAccount accountId ->
         let cmd =
@@ -617,15 +614,15 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
                 accountId
                 (fun result -> DefaultAccountSet (accountId, result))
                 (fun ex -> DefaultAccountSet (accountId, Error (YnabError.NetworkError (Retry.failureText ex))))
-        model, cmd, NoOp
+        model, cmd
 
     | DefaultAccountSet (accountId, Ok _) ->
         // Update local state with the new default account
         let updatedSettings = withAccountChoice (fun loaded -> { loaded with DefaultAccountId = Some accountId }) model.Settings
-        fieldNote DefaultAccountField (Ok ()) { model with Settings = updatedSettings }, Cmd.none, NoOp
+        fieldNote DefaultAccountField (Ok ()) { model with Settings = updatedSettings }, Cmd.none
 
     | DefaultAccountSet (_, Error err) ->
-        fieldNote DefaultAccountField (Error err) model, Cmd.none, NoOp
+        fieldNote DefaultAccountField (Error err) model, Cmd.none
 
     | SetQuickAddAccount accountId ->
         let cmd =
@@ -634,19 +631,19 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
                 accountId
                 (fun result -> QuickAddAccountSet (accountId, result))
                 (fun ex -> QuickAddAccountSet (accountId, Error (YnabError.NetworkError (Retry.failureText ex))))
-        model, cmd, NoOp
+        model, cmd
 
     | QuickAddAccountSet (accountId, Ok _) ->
         let updatedSettings = withAccountChoice (fun loaded -> { loaded with QuickAddAccountId = Some accountId }) model.Settings
-        fieldNote QuickAddAccountField (Ok ()) { model with Settings = updatedSettings }, Cmd.none, NoOp
+        fieldNote QuickAddAccountField (Ok ()) { model with Settings = updatedSettings }, Cmd.none
 
     | QuickAddAccountSet (_, Error err) ->
-        fieldNote QuickAddAccountField (Error err) model, Cmd.none, NoOp
+        fieldNote QuickAddAccountField (Error err) model, Cmd.none
 
     // Comdirect connection test
     // Ein zweiter Test während des ersten oder bei offener TAN entwertete die erste Push-TAN (banking-import-bf3v9).
     | TestComdirectConnection when comdirectTestLocked model ->
-        model, Cmd.none, NoOp
+        model, Cmd.none
 
     | TestComdirectConnection ->
         let pending = ports.TestComdirectConnection ()
@@ -656,18 +653,17 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
                 ()
                 ComdirectAuthStarted
                 (fun ex -> ComdirectTestAnswerLost (Retry.failureText ex))
-        { model with ComdirectConnectionValid = Loading }, cmd, NoOp
+        { model with ComdirectConnectionValid = Loading }, cmd
 
     | ComdirectAuthStarted (Ok BankConnectionActive) ->
         // Die Verbindung lebt, es gibt nichts zu bestätigen.
         // Die Plakette zeigt „Verbunden“, die Zeile leuchtet, sobald der Stand gelesen ist; kein Text.
         { model with ComdirectConnectionValid = Success (); ComdirectAuthPending = false; BankDisconnect = DisconnectReady None; BankFlashPending = true },
-        Cmd.ofMsg LoadBankStatus,
-        NoOp
+        Cmd.ofMsg LoadBankStatus
 
     | ComdirectAuthStarted (Ok (TanChallengeStarted _)) ->
         // Der gelbe Hinweis mit „Ich habe bestätigt“ steht im Abschnitt, mehr braucht es nicht.
-        { model with ComdirectAuthPending = true; ComdirectConnectionValid = NotAsked }, Cmd.ofMsg LoadBankStatus, NoOp
+        { model with ComdirectAuthPending = true; ComdirectConnectionValid = NotAsked }, Cmd.ofMsg LoadBankStatus
 
     // Früher rot „Verbindungstest gescheitert“ mit technischem Text, obwohl der Test eine Push-TAN angefordert haben
     // kann. Der neu gelesene Stand zeigt eine offene TAN mit „Ich habe bestätigt“.
@@ -676,16 +672,14 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
             ComdirectConnectionValid = NotAsked
             ComdirectAuthPending = false
             Feedback = Some (BankBlock, SettingsNote.Uncertain comdirectTestAnswerLostText) },
-        Cmd.ofMsg LoadBankStatus,
-        NoOp
+        Cmd.ofMsg LoadBankStatus
 
     | ComdirectAuthStarted (Error err) ->
         bankFault err { model with ComdirectConnectionValid = Failure (settingsErrorToString err); ComdirectAuthPending = false },
-        Cmd.ofMsg LoadBankStatus,
-        NoOp
+        Cmd.ofMsg LoadBankStatus
 
     | ConfirmComdirectTan when comdirectTanConfirmLocked model ->
-        model, Cmd.none, NoOp
+        model, Cmd.none
 
     | ConfirmComdirectTan ->
         let pending = ports.ConfirmComdirectTan ()
@@ -695,7 +689,7 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
                 ()
                 ComdirectTanConfirmed
                 (fun ex -> ComdirectTanAnswerLost (Retry.failureText ex))
-        { model with ComdirectTanConfirm = Loading }, cmd, NoOp
+        { model with ComdirectTanConfirm = Loading }, cmd
 
     | ComdirectTanConfirmed (Ok _) ->
         { model with
@@ -704,7 +698,7 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
             ComdirectAuthPending = false
             BankDisconnect = DisconnectReady None
             BankFlashPending = true
-        }, Cmd.ofMsg LoadBankStatus, NoOp
+        }, Cmd.ofMsg LoadBankStatus
 
     | ComdirectTanConfirmed (Error err) ->
         bankFault
@@ -713,8 +707,7 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
                 ComdirectTanConfirm = NotAsked
                 ComdirectConnectionValid = Failure (settingsErrorToString err)
                 ComdirectAuthPending = false },
-        Cmd.ofMsg LoadBankStatus,
-        NoOp
+        Cmd.ofMsg LoadBankStatus
 
     // Früher „Comdirect-Zugangsdaten ungültig“, obwohl die TAN gelungen sein kann. Der neu gelesene Stand zeigt, ob die
     // Verbindung steht oder die TAN noch offen ist (dann wieder mit „Ich habe bestätigt“).
@@ -723,49 +716,47 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
             ComdirectTanConfirm = NotAsked
             ComdirectAuthPending = false
             Feedback = Some (BankBlock, SettingsNote.Uncertain tanAnswerLostText) },
-        Cmd.ofMsg LoadBankStatus,
-        NoOp
+        Cmd.ofMsg LoadBankStatus
 
     | LoadBankStatus ->
         let reading = beginBankStatusRead model
         let version = reading.BankStatusReadVersion
-        reading, Components.BankConnectionBadge.load (fun answer -> BankStatusLoaded (version, answer)), NoOp
+        reading, Components.BankConnectionBadge.load (fun answer -> BankStatusLoaded (version, answer))
 
     | BankStatusLoaded (version, _) when version <> model.BankStatusReadVersion ->
-        model, Cmd.none, NoOp
+        model, Cmd.none
 
     // Nach Verbindungstest, TAN oder Trennen leuchtet die Zeile mit der neuen Plakette.
     | BankStatusLoaded (_, Ok status) when model.BankFlashPending ->
         let flashed, cmd = startFlash BankRow { model with BankStatus = Success status; BankFlashPending = false }
-        flashed, cmd, NoOp
+        flashed, cmd
 
     | BankStatusLoaded (_, Ok status) ->
-        { model with BankStatus = Success status }, Cmd.none, NoOp
+        { model with BankStatus = Success status }, Cmd.none
 
     // Kein Toast: die Seite zeigt den unbekannten Stand selbst.
     | BankStatusLoaded (_, Error reason) ->
-        { model with BankStatus = Failure reason; BankFlashPending = false }, Cmd.none, NoOp
+        { model with BankStatus = Failure reason; BankFlashPending = false }, Cmd.none
 
     // Die Rückfrage hat kein Zeitlimit (Styleguide §5 `confirmDanger`): sie schließt über Abbrechen, Escape,
     // „Bearbeiten“ oder „Trennen“. Früher fiel sie nach 3 s von selbst zurück. Während ein Anmeldeaufruf läuft, öffnet
     // sie nicht und „Trennen“ wird abgewiesen: das Trennen löschte die Verbindung, die der Aufruf gerade aufbaut.
     | RequestBankDisconnect when bankDisconnectLocked model ->
-        model, Cmd.none, NoOp
+        model, Cmd.none
 
     | RequestBankDisconnect ->
-        { model with ConfirmingBankDisconnect = true }, Cmd.none, NoOp
+        { model with ConfirmingBankDisconnect = true }, Cmd.none
 
     | AbortBankDisconnect ->
-        { model with ConfirmingBankDisconnect = false }, Cmd.none, NoOp
+        { model with ConfirmingBankDisconnect = false }, Cmd.none
 
     | ConfirmBankDisconnect when bankDisconnectLocked model ->
-        model, Cmd.none, NoOp
+        model, Cmd.none
 
     | ConfirmBankDisconnect ->
         let pending = ports.DisconnectBank ()
         { model with ConfirmingBankDisconnect = false; BankDisconnect = DisconnectRunning },
-        disconnectBankCmd (fun () -> pending),
-        NoOp
+        disconnectBankCmd (fun () -> pending)
 
     | BankDisconnectFinished (Ok ()) ->
         { model with
@@ -773,24 +764,22 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
             ComdirectAuthPending = false
             ComdirectConnectionValid = NotAsked
             BankFlashPending = true
-        }, Cmd.ofMsg LoadBankStatus, NoOp
+        }, Cmd.ofMsg LoadBankStatus
 
     // Der Grund steht im Block Bankverbindung (`BankDisconnect`), kein Toast.
     | BankDisconnectFinished (Error error) ->
         let reason = bankDisconnectErrorText error
         { model with BankDisconnect = DisconnectReady (Some (DisconnectFailure.Refused reason)) },
-        Cmd.ofMsg LoadBankStatus,
-        NoOp
+        Cmd.ofMsg LoadBankStatus
 
     | BankDisconnectAnswerLost ->
         { model with BankDisconnect = DisconnectReady (Some DisconnectFailure.AnswerMissing) },
-        Cmd.ofMsg LoadBankStatus,
-        NoOp
+        Cmd.ofMsg LoadBankStatus
 
     // Edit mode toggling
     // Läuft ein Aufruf der Karte ING, öffnet ihr Formular nicht: seine Antwort öffnete sonst die Kontenliste daneben.
     | StartEditing IngSection when model.IngCall.IsSome ->
-        model, Cmd.none, NoOp
+        model, Cmd.none
 
     | StartEditing section ->
         // „Bearbeiten“ der Karte ING rollt die Karte ins Bild wie der Sprung aus „Zu tun“ (`RevealIngCard`): mit den
@@ -801,8 +790,7 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
             IngPick = None
             IngDepotPick = []
             RevealIngCard = model.RevealIngCard || section = IngSection },
-        Cmd.none,
-        NoOp
+        Cmd.none
 
     | CancelEditing ->
         // Verworfene Zugangsdaten verschwinden ganz: blieben sie stehen, gingen sie beim nächsten Speichern mit.
@@ -816,14 +804,13 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
             IngPinInput = ""
             IngPick = None
             IngDepotPick = [] },
-        Cmd.none,
-        NoOp
+        Cmd.none
 
     | FlashEnded target when model.Flash = Some target ->
-        { model with Flash = None }, Cmd.none, NoOp
+        { model with Flash = None }, Cmd.none
 
     | FlashEnded _ ->
-        model, Cmd.none, NoOp
+        model, Cmd.none
 
     | UpdateIngUserIdInput _
     | UpdateIngPinInput _
@@ -843,24 +830,24 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
     | SaveIngAccounts
     | IngAccountsSaved _ ->
         let next, cmd = ingStep ports msg model
-        next, cmd, NoOp
+        next, cmd
 
     | PersonsMsg personsMsg ->
         let persons, cmd = Persons.updateWith ports.Persons personsMsg model.Persons
-        { model with Persons = persons }, Cmd.map PersonsMsg cmd, NoOp
+        { model with Persons = persons }, Cmd.map PersonsMsg cmd
 
     | UsersMsg usersMsg ->
         let users, cmd = Users.updateWith ports.Users usersMsg model.Users
-        { model with Users = users }, Cmd.map UsersMsg cmd, NoOp
+        { model with Users = users }, Cmd.map UsersMsg cmd
 
     | NotificationsMsg notificationsMsg ->
         let notifications, cmd = Notifications.updateWith ports.Notifications notificationsMsg model.Notifications
-        { model with Notifications = notifications }, Cmd.map NotificationsMsg cmd, NoOp
+        { model with Notifications = notifications }, Cmd.map NotificationsMsg cmd
 
 /// Jede Aktion des Nutzers nimmt die Rückmeldung weg (R3), dann gilt die Nachricht.
-let updateWith (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
+let updateWith (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> =
     let model = if isNextAction msg then { model with Feedback = None; IngFaults = [] } else model
     step ports msg model
 
-let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
+let update (msg: Msg) (model: Model) : Model * Cmd<Msg> =
     updateWith livePorts msg model

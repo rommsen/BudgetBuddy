@@ -16,8 +16,7 @@ let private category (n: int) (name: string) : YnabCategory =
     { Id = YnabCategoryId (Guid.Parse $"0195c200-0000-7000-8000-{n:D12}")
       Name = name
       GroupName = "Alltag"
-      Available = None
-      Hidden = false }
+      Available = None }
 
 let private essen = category 1 "Essen"
 let private lebensmittel = category 1 "Lebensmittel"

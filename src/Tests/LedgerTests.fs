@@ -1716,7 +1716,7 @@ let ledgerPersistenceTests =
             let categoryId = YnabCategoryId (Guid.NewGuid())
             let (YnabCategoryId rawId) = categoryId
             let category : YnabCategory =
-                { Id = categoryId; Name = "Lebensmittel"; GroupName = "Alltag"; Available = None; Hidden = false }
+                { Id = categoryId; Name = "Lebensmittel"; GroupName = "Alltag"; Available = None }
 
             upsertCategories [ category ] |> Async.RunSynchronously
 
@@ -1727,7 +1727,7 @@ let ledgerPersistenceTests =
             let categoryId = YnabCategoryId (Guid.NewGuid())
             let (YnabCategoryId rawId) = categoryId
             let erste : YnabCategory =
-                { Id = categoryId; Name = "Lebensmittel"; GroupName = "Alltag"; Available = None; Hidden = false }
+                { Id = categoryId; Name = "Lebensmittel"; GroupName = "Alltag"; Available = None }
             let zweite : YnabCategory = { erste with GroupName = "Haushalt" }
 
             upsertCategories [ erste ] |> Async.RunSynchronously
@@ -1750,9 +1750,9 @@ let ledgerPersistenceTests =
             let verschwindetId = YnabCategoryId (Guid.NewGuid())
             let (YnabCategoryId rawVerschwindetId) = verschwindetId
             let bleibt : YnabCategory =
-                { Id = bleibtId; Name = "Miete"; GroupName = "Wohnen"; Available = None; Hidden = false }
+                { Id = bleibtId; Name = "Miete"; GroupName = "Wohnen"; Available = None }
             let verschwindet : YnabCategory =
-                { Id = verschwindetId; Name = "Alte Kategorie"; GroupName = "Früher"; Available = None; Hidden = false }
+                { Id = verschwindetId; Name = "Alte Kategorie"; GroupName = "Früher"; Available = None }
 
             upsertCategories [ bleibt; verschwindet ] |> Async.RunSynchronously
             // Zweiter Lauf liefert nur noch "bleibt": "verschwindet" ist in YNAB gelöscht.
@@ -1774,7 +1774,7 @@ let ledgerPersistenceTests =
             let categoryId = YnabCategoryId (Guid.NewGuid())
             let (YnabCategoryId rawId) = categoryId
             let category : YnabCategory =
-                { Id = categoryId; Name = "Freizeit"; GroupName = "Alltag"; Available = None; Hidden = false }
+                { Id = categoryId; Name = "Freizeit"; GroupName = "Alltag"; Available = None }
 
             upsertCategories [ category ] |> Async.RunSynchronously
 

@@ -247,7 +247,7 @@ let handlerTests =
             global.Persistence.initializeDatabase ()
             upsertCategories [
                 for c in [ catBefore; catOwn ] ->
-                    { Id = c.CategoryId; Name = c.CategoryName; GroupName = "Alltag"; Available = None; Hidden = false } ]
+                    { Id = c.CategoryId; Name = c.CategoryName; GroupName = "Alltag"; Available = None } ]
             |> run
             body ())
     // Geteilt: die In-Memory-DB, nacheinander in `TestGroups.InMemoryDb`; jeder Testfall hat eigene Konten und Ids.

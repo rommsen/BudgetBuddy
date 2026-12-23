@@ -19,8 +19,8 @@ let private homeId = Guid.Parse "0195d8a0-0000-7000-8000-0000000000f2"
 let private food : CategoryChoice = { CategoryId = YnabCategoryId foodId; CategoryName = "Lebensmittel" }
 
 let private categories : YnabCategory list =
-    [ { Id = YnabCategoryId foodId; Name = "Lebensmittel"; GroupName = "Alltag"; Available = Some (eur 120m); Hidden = false }
-      { Id = YnabCategoryId homeId; Name = "Haushalt"; GroupName = "Alltag"; Available = Some (eur 50m); Hidden = false } ]
+    [ { Id = YnabCategoryId foodId; Name = "Lebensmittel"; GroupName = "Alltag"; Available = Some (eur 120m) }
+      { Id = YnabCategoryId homeId; Name = "Haushalt"; GroupName = "Alltag"; Available = Some (eur 50m) } ]
 
 let private entryOf (n: int) : LedgerEntryView =
     { UserName = None; Id = Guid.Parse $"0195f8a0-0000-7000-8000-{n:D12}"

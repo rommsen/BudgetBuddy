@@ -441,35 +441,6 @@ module ErrorDisplay =
             ]
         ]
 
-    /// Hinweis in Gelb wie `notice`, mit Aktion: braucht dich, kein Fehler (ADR 0087 Punkt 3).
-    /// Vorher `bg-warning`/`border-warning`/`text-warning`, ohne `--color-warning` in styles.css
-    /// definiert und damit wirkungslos (ADR 0031, design-system-thtpp).
-    let warning (message: string) (onAction: (unit -> unit) option) =
-        Html.div [
-            prop.className attentionBoxClass
-            prop.role "alert"
-            prop.children [
-                Icons.warning MD attentionIconColor
-                Html.div [
-                    prop.className "flex-1"
-                    prop.children [
-                        Html.p [
-                            prop.className "text-text-secondary text-sm"
-                            prop.text message
-                        ]
-                        match onAction with
-                        | Some action ->
-                            Html.button [
-                                prop.className "text-attention hover:text-attention/80 text-sm font-medium mt-2 underline"
-                                prop.onClick (fun _ -> action())
-                                prop.text "Dismiss"
-                            ]
-                        | None -> ()
-                    ]
-                ]
-            ]
-        ]
-
     /// Fläche, Rand und Aufbau der blauen Hinweise `infoWithLead` und `hintWithLink` (Hinweis, ADR 0087 Punkt 4), ohne
     /// Innenabstand: `infoWithLead` hat den von `noticeWithLead`, `hintWithLink` seinen eigenen.
     let private infoSurfaceClass = "rounded-lg bg-info/5 border border-info/20 flex items-start gap-3"

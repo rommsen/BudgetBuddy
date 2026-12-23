@@ -506,7 +506,7 @@ let todoTargetTests =
             let model, cmd = State.update (State.OpenOverviewTodo (TodoIngBlocked IngWrongPassword)) (rootModel Overview)
             Expect.isTrue model.Settings.RevealIngCard "Karte ING ins Bild"
             Expect.contains (dispatched cmd) (State.NavigateTo Settings) "in die Einstellungen"
-            let settings, _, _ = Components.Settings.State.update Components.Settings.Types.IngCardRevealed model.Settings
+            let settings, _ = Components.Settings.State.update Components.Settings.Types.IngCardRevealed model.Settings
             Expect.isFalse settings.RevealIngCard "einmal gerollt"
 
         testCase "Jetzt durchgehen im Sheet Abrufen führt ins Durchgehen" <| fun () ->

@@ -1313,7 +1313,6 @@ let private noteTone (tone: FeedbackTone) : Feedback.Tone =
     | FeedbackOk -> Feedback.Tone.Ok
     | FeedbackWarning -> Feedback.Tone.Warning
     | FeedbackError -> Feedback.Tone.Error
-    | FeedbackRunning -> Feedback.Tone.Running
     | FeedbackInfo -> Feedback.Tone.Info
 
 /// Das Feld als Wert von `data-note-field` an der Bestätigung.
@@ -6662,7 +6661,6 @@ let private reviewLineMessage (line: ReviewLastLine) : Feedback.Message =
          | FeedbackOk -> Feedback.Tone.Ok
          | FeedbackWarning -> Feedback.Tone.Warning
          | FeedbackError -> Feedback.Tone.Error
-         | FeedbackRunning -> Feedback.Tone.Running
          | FeedbackInfo -> Feedback.Tone.Info)
       Action = line.Action
       Detail = Some line.Detail

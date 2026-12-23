@@ -263,7 +263,7 @@ let entryTests =
 
         testCase "die Id von „Inflow: Ready to Assign“ kommt aus der Kategorienliste" <| fun () ->
             let category (id: Guid) (name: string) (group: string) : YnabCategory =
-                { Id = YnabCategoryId id; Name = name; GroupName = group; Available = None; Hidden = false }
+                { Id = YnabCategoryId id; Name = name; GroupName = group; Available = None }
             Expect.equal
                 (incomeCategoryOf [ category food "Lebensmittel" "Alltag"; category income readyToAssignCategoryName internalMasterGroupName ])
                 (Some income)

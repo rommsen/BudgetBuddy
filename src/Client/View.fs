@@ -72,21 +72,19 @@ let private sidebarAccounts (model: Model) (dispatch: Msg -> unit) : Navigation.
 // Rückmeldung (Regel R3, ADR 0098, design-system-gkded)
 // ============================================
 
-/// Der Ton der Meldung als Variante des Toasts am PC (Läuft als Info).
+/// Der Ton der Meldung als Variante des Toasts am PC.
 let private toToastVariant (tone: FeedbackTone) : Toast.ToastVariant =
     match tone with
     | FeedbackOk -> Toast.Success
     | FeedbackError -> Toast.Error
     | FeedbackWarning -> Toast.Warning
-    | FeedbackInfo
-    | FeedbackRunning -> Toast.Info
+    | FeedbackInfo -> Toast.Info
 
 let private toFeedbackTone (tone: FeedbackTone) : Feedback.Tone =
     match tone with
     | FeedbackOk -> Feedback.Tone.Ok
     | FeedbackWarning -> Feedback.Tone.Warning
     | FeedbackError -> Feedback.Tone.Error
-    | FeedbackRunning -> Feedback.Tone.Running
     | FeedbackInfo -> Feedback.Tone.Info
 
 /// Der Toast am PC aus dem einen Platz: keiner, wenn er nach 5 s oder ✕ ausgeblendet ist.

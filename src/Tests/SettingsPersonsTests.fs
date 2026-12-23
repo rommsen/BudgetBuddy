@@ -504,7 +504,7 @@ let tests =
             let withNote =
                 { settings with
                     Feedback = Some (SettingsTypes.CardHead SettingsTypes.SyncSection, SettingsTypes.SettingsNote.Done "Gespeichert") }
-            let next, _, _ =
+            let next, _ =
                 SettingsState.updateWith SettingsState.livePorts (SettingsTypes.PersonsMsg (NewNameTyped "D")) withNote
             Expect.equal next.Feedback None "weg"
             Expect.equal next.Persons.NewName "D" "an die Karte weitergereicht"

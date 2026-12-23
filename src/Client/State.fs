@@ -222,7 +222,7 @@ let private noticeClosed (model: Model) : Model =
     | _ -> model
 
 /// Setzt eine Meldung in den einen Platz (`FeedbackSlot.post`): sie ersetzt die alte oder fasst gleiche Wische
-/// zusammen. Der Toast am PC geht nach 5 s über denselben Weg wie ✕, außer bei „läuft“ und beim PWA-Hinweis.
+/// zusammen. Der Toast am PC geht nach 5 s über denselben Weg wie ✕, außer beim PWA-Hinweis.
 let private postFeedback (incoming: FeedbackMessage) (model: Model) : Model * Cmd<Msg> =
     let posted = FeedbackSlot.post model.Feedback incoming
     { noticeClosed model with Feedback = Some posted },
@@ -989,12 +989,7 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
     // Settings Component
     // ============================================
     | SettingsMsg settingsMsg ->
-        let settingsModel', settingsCmd, externalMsg = Components.Settings.State.update settingsMsg model.Settings
-
-        // Die Einstellungen melden alles am Ort (Regel R3, ADR 0098), an die Wurzel geht keine Meldung.
-        let externalCmd =
-            match externalMsg with
-            | Components.Settings.Types.NoOp -> Cmd.none
+        let settingsModel', settingsCmd = Components.Settings.State.update settingsMsg model.Settings
 
         // Sync categories to other components when settings change
         let syncCategoriesCmd =
@@ -1057,7 +1052,7 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
                 Settings = settingsModel'
                 Ledger = { ledgerAfterSettings with Users = users }
                 Overview = { model.Overview with Me = users.Me; UsersLoad = users.Load } }
-        model', Cmd.batch [ Cmd.map SettingsMsg settingsCmd; externalCmd; syncCategoriesCmd ]
+        model', Cmd.batch [ Cmd.map SettingsMsg settingsCmd; syncCategoriesCmd ]
 
     // ============================================
     // Sheet „Abrufen“ (banking-import-d0fey)

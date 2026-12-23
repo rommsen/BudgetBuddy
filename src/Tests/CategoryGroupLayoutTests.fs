@@ -341,7 +341,7 @@ let mirrorTests =
                 use conn = connect ()
                 Budgeting.Persistence.setCategoryGroupActiveOn conn groupId false now
             let mirrored : YnabCategory list =
-                [ { Id = YnabCategoryId categoryId; Name = "Neu"; GroupName = "G"; Available = None; Hidden = false } ]
+                [ { Id = YnabCategoryId categoryId; Name = "Neu"; GroupName = "G"; Available = None } ]
             Ledger.Persistence.upsertCategories mirrored |> run
             match Budgeting.Persistence.loadCategoryLayoutWith connect |> run with
             | Ok layout -> Expect.isTrue (layout.DeactivatedGroups.Contains groupId) "bleibt deaktiviert"

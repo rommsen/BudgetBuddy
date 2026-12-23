@@ -150,7 +150,7 @@ let tests =
             Expect.contains messages (State.SettingsMsg (SettingsTypes.NotificationsMsg Load)) "beim Öffnen"
             let calls = ResizeArray ()
             let settings, _ = SettingsState.init ()
-            let loading, _, _ =
+            let loading, _ =
                 SettingsState.updateWith { SettingsState.livePorts with Notifications = portsWith calls } (SettingsTypes.NotificationsMsg Load) settings
             Expect.equal (loading.Notifications.Device, List.ofSeq calls) (Loading, [ "lesen" ]) "über die Ports"
     ]

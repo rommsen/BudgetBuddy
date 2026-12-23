@@ -611,7 +611,7 @@ let private categoryPickerProps (form: FactsheetForm) (categories: CategoryWitho
     { Categories =
         categories
         |> List.map (fun c ->
-            ({ Id = Shared.Domain.YnabCategoryId c.CategoryId; Name = c.CategoryName; GroupName = c.GroupName; Available = None; Hidden = false }
+            ({ Id = Shared.Domain.YnabCategoryId c.CategoryId; Name = c.CategoryName; GroupName = c.GroupName; Available = None }
              : Shared.Domain.YnabCategory))
       Current = form.CategoryId |> Option.map Shared.Domain.YnabCategoryId
       Suggested = []

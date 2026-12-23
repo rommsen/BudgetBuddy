@@ -1881,8 +1881,7 @@ let flatCategoryOrder (layout: CategoryLayout) (placements: (Guid * Guid) list) 
 /// Die Optionen der Kategorie-Picker: ohne wirksam deaktivierte Kategorien (`deactivated` aus
 /// `effectiveDeactivated`, budgeting-nyx75), in BBs Reihenfolge (`order` aus
 /// `flatCategoryOrder`). Eine Kategorie ohne Rang behält ihre Stelle hinter den gereihten, die Gruppen bleiben
-/// beisammen, weil `order` Gruppe für Gruppe läuft. In YNAB ausgeblendete bleiben drin, der Picker zeigt sie unter
-/// "Versteckt".
+/// beisammen, weil `order` Gruppe für Gruppe läuft.
 let pickerCategories (deactivated: Set<Guid>) (order: Guid list) (categories: YnabCategory list) : YnabCategory list =
     let ranks = order |> List.mapi (fun index id -> id, index) |> Map.ofList
     let idOf (c: YnabCategory) =

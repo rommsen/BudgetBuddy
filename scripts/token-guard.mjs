@@ -11,7 +11,7 @@
 //   - überall unter src/Client/, auch im DesignSystem und ohne Ausnahme, die entfallenen Farben (ADR 0087):
 //     Pink, Orange, Lila und calm-violet (`neon-pink`, `neonPink`, `NeonPink`, `Stats.Pink`, `neon-orange`, …).
 //     Es gibt dafür keinen Token mehr; jede Farbe hat eine Bedeutung auf jeder Seite. Das deckt auch den Bug
-//     aus Fix 5850313: damals kam Pink als Warnung über `Badge.warning` und `ErrorDisplay.warning` auf die
+//     aus Fix 5850313: damals kam Pink als Warnung über zwei DS-Bausteine (etwa `Badge.warning`) auf die
 //     Budget-Seite, ohne dass deren Quelltext "pink" nannte. Heute ist Pink in keinem DS-Baustein erlaubt.
 //   - in src/Client/styles.css Farbliterale (Hex, rgb/rgba, hsl/hsla, oklch, oklab, lab, lch, hwb, color()
 //     und CSS-Farbnamen wie `orange`) außerhalb der Token-Definitionen `@theme { … }` und `:root { … }`

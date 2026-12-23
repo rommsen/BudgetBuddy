@@ -1182,15 +1182,12 @@ let reducerTests =
         // ============================================
 
         test "Geladene Kategorien stehen unverändert im Modell" {
-            let hidden : YnabCategory =
-                { Id = catId 9; Name = "Umzug 2023"; GroupName = "Alltag"; Available = None; Hidden = true }
-            let visible : YnabCategory =
-                { Id = catId 1; Name = "Lebensmittel"; GroupName = "Alltag"; Available = Some (eur -12.5m); Hidden = false }
-            let updated, _, _ = Components.Ledger.State.update (CategoriesLoaded (0, Ok [ hidden; visible ])) (freshModel ())
+            let categories : YnabCategory list =
+                [ { Id = catId 9; Name = "Umzug 2023"; GroupName = "Alltag"; Available = None }
+                  { Id = catId 1; Name = "Lebensmittel"; GroupName = "Alltag"; Available = Some (eur -12.5m) } ]
+            let updated, _, _ = Components.Ledger.State.update (CategoriesLoaded (0, Ok categories)) (freshModel ())
             match updated.Categories with
-            | Success cats ->
-                Expect.isTrue (cats |> List.find (fun c -> c.Name = "Umzug 2023") |> fun c -> c.Hidden) "Versteckt bleibt versteckt"
-                Expect.isFalse (cats |> List.find (fun c -> c.Name = "Lebensmittel") |> fun c -> c.Hidden) "Sichtbare Kategorie bleibt sichtbar"
+            | Success cats -> Expect.equal cats categories "gleiche Kategorien in gleicher Reihenfolge"
             | other -> failtestf "Erwartet Success, war %A" other
         }
     ]
@@ -2419,9 +2416,9 @@ let ledgerPagingTests =
             let splitCategory = Guid.Parse "0195d9a0-0000-7000-8000-000000000002"
             let otherCategory = Guid.Parse "0195d9a0-0000-7000-8000-000000000003"
             Ledger.Persistence.upsertCategories [
-                { Id = YnabCategoryId renamed; Name = "Zitronella neu"; GroupName = "Test"; Available = None; Hidden = false }
-                { Id = YnabCategoryId splitCategory; Name = "zitronella Split"; GroupName = "Test"; Available = None; Hidden = false }
-                { Id = YnabCategoryId otherCategory; Name = "Anderes"; GroupName = "Test"; Available = None; Hidden = false } ]
+                { Id = YnabCategoryId renamed; Name = "Zitronella neu"; GroupName = "Test"; Available = None }
+                { Id = YnabCategoryId splitCategory; Name = "zitronella Split"; GroupName = "Test"; Available = None }
+                { Id = YnabCategoryId otherCategory; Name = "Anderes"; GroupName = "Test"; Available = None } ]
             |> Async.RunSynchronously
             let day n = DateTime(2026, 6, n)
             seedEntryFull account 901 -1m (day 1) (Some "Zitronella Markt") None None |> Async.RunSynchronously
@@ -3276,7 +3273,7 @@ let categoryGroupLookupTests =
 
         testCase "getLedgerEntriesPage liefert den gespiegelten Gruppennamen für eine bekannte Kategorie" <| fun () ->
             let cat = category 90 "Lebensmittel"
-            upsertCategories [ { Id = cat.CategoryId; Name = "Lebensmittel"; GroupName = "Alltag"; Available = None; Hidden = false } ]
+            upsertCategories [ { Id = cat.CategoryId; Name = "Lebensmittel"; GroupName = "Alltag"; Available = None } ]
             |> Async.RunSynchronously
             seedEntryFull pageTestAccountAK 500 -12m (DateTime(2026, 5, 1)) (Some "Rewe") None (Some cat)
             |> Async.RunSynchronously
@@ -3308,7 +3305,7 @@ let categoryGroupLookupTests =
             let cat = category 92 "Streaming"
             seedEntryFull pageTestAccountAK 502 -9m (DateTime(2026, 5, 3)) (Some "Netflix") None (Some cat)
             |> Async.RunSynchronously
-            let ynabCat : YnabCategory = { Id = cat.CategoryId; Name = "Streaming"; GroupName = "Freizeit"; Available = None; Hidden = false }
+            let ynabCat : YnabCategory = { Id = cat.CategoryId; Name = "Streaming"; GroupName = "Freizeit"; Available = None }
             upsertCategories [ ynabCat ] |> Async.RunSynchronously
 
             let (LedgerAccountId rawAK) = pageTestAccountAK
@@ -3320,7 +3317,7 @@ let categoryGroupLookupTests =
 
             // Ein neuer Kategorie-Lauf ohne "Streaming": die Zeile bleibt trotzdem stehen.
             let andereKategorie = category 93 "Andere Kategorie"
-            upsertCategories [ { Id = andereKategorie.CategoryId; Name = "Andere Kategorie"; GroupName = "Sonstiges"; Available = None; Hidden = false } ]
+            upsertCategories [ { Id = andereKategorie.CategoryId; Name = "Andere Kategorie"; GroupName = "Sonstiges"; Available = None } ]
             |> Async.RunSynchronously
 
             let nachher = Ledger.QueryHandlers.getLedgerEntriesPage query |> Async.RunSynchronously
@@ -3377,7 +3374,7 @@ let categoryGroupLookupTests =
             let cat = category 94 "Alter Name"
             seedEntryFull pageTestAccountAK 504 -7m (DateTime(2026, 5, 4)) (Some "Edeka") None (Some cat)
             |> Async.RunSynchronously
-            upsertCategories [ { Id = cat.CategoryId; Name = "Neuer Name"; GroupName = "Alltag"; Available = None; Hidden = false } ]
+            upsertCategories [ { Id = cat.CategoryId; Name = "Neuer Name"; GroupName = "Alltag"; Available = None } ]
             |> Async.RunSynchronously
 
             let (LedgerAccountId rawAK) = pageTestAccountAK

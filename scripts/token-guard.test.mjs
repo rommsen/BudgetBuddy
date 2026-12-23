@@ -115,8 +115,8 @@ test("Ausnahmeliste ungültig: Exit 2 (der Wächter kann nicht urteilen)", () =>
 });
 
 // ADR 0087: die entfallenen Farben stehen nirgends unter src/Client/, auch nicht im DesignSystem und auch nicht
-// über die Ausnahmeliste. Regression für Fix 5850313 (Pink als Warnung auf der Budget-Seite über
-// `Badge.warning`/`ErrorDisplay.warning`): der Fall "DS-Baustein setzt Pink" ist die Zeile in DesignSystem/Badge.fs.
+// über die Ausnahmeliste. Regression für Fix 5850313 (Pink als Warnung auf der Budget-Seite, etwa über
+// `Badge.warning`): der Fall "DS-Baustein setzt Pink" ist die Zeile in DesignSystem/Badge.fs.
 // Gegenbeweis: dieselbe Zeile als Kommentar besteht.
 const REMOVED_COLOR_LINES = [
   "prop.className Tokens.Text.neonPink",

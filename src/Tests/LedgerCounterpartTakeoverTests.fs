@@ -249,7 +249,7 @@ let handlerTests =
             let s = scene ()
             let category : CategoryRef =
                 { CategoryId = YnabCategoryId (Guid.Parse "0195c000-0000-7000-8000-00000000b9a2"); CategoryName = "Umbuchung xbgv2" }
-            upsertCategories [ { Id = category.CategoryId; Name = category.CategoryName; GroupName = "Alltag"; Available = None; Hidden = false } ] |> run
+            upsertCategories [ { Id = category.CategoryId; Name = category.CategoryName; GroupName = "Alltag"; Available = None } ] |> run
             Expect.isOk (setEntryCategory (romanAt at) s.Pair.Partner (Some category.CategoryId) |> run) "aufgehoben"
             let import, partner = entryOf s.Imported, entryOf s.Pair.Partner
             Expect.equal partner.Category (Some category) "handelnde Seite mit der gewählten Kategorie"

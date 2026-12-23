@@ -18,7 +18,7 @@ let private food = Guid.Parse "0195e9d0-0000-7000-8000-000000000011"
 let private rent = Guid.Parse "0195e9d0-0000-7000-8000-000000000012"
 
 let private category (id: Guid) (name: string) : YnabCategory =
-    { Id = YnabCategoryId id; Name = name; GroupName = "Alltag"; Available = None; Hidden = false }
+    { Id = YnabCategoryId id; Name = name; GroupName = "Alltag"; Available = None }
 
 let private baseModel () : Model =
     let model, _ = init ()

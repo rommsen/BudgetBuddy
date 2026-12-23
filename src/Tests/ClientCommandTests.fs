@@ -111,7 +111,7 @@ let tests =
                 let msg = firstDispatched (Components.Settings.State.disconnectBankCmd lost)
                 Expect.equal msg Components.Settings.Types.BankDisconnectAnswerLost "eigene Nachricht"
                 let model, _ = Components.Settings.State.init ()
-                let settled, _, _ = Components.Settings.State.update msg { model with BankDisconnect = Components.Settings.Types.DisconnectRunning }
+                let settled, _ = Components.Settings.State.update msg { model with BankDisconnect = Components.Settings.Types.DisconnectRunning }
                 Expect.equal settled.BankDisconnect (Components.Settings.Types.DisconnectReady (Some Components.Settings.Types.DisconnectFailure.AnswerMissing)) "Fall im Typ"
                 Expect.equal
                     (Components.Settings.Types.bankDisconnectNote settled)
@@ -133,7 +133,7 @@ let tests =
             }
             test "die Rückfrage stellt scharf, ohne etwas zu senden" {
                 let model, _ = Components.Settings.State.init ()
-                let armed, _, _ = Components.Settings.State.update Components.Settings.Types.RequestBankDisconnect model
+                let armed, _ = Components.Settings.State.update Components.Settings.Types.RequestBankDisconnect model
                 Expect.isTrue armed.ConfirmingBankDisconnect "scharf"
                 Expect.equal armed.BankDisconnect (Components.Settings.Types.DisconnectReady None) "noch kein Aufruf"
             }
@@ -142,10 +142,10 @@ let tests =
             // „Bearbeiten“ oder „Trennen“.
             test "die Rückfrage startet keinen Zeitgeber und bleibt offen, bis der Nutzer sie schließt" {
                 let model, _ = Components.Settings.State.init ()
-                let armed, cmd, _ = Components.Settings.State.update Components.Settings.Types.RequestBankDisconnect model
+                let armed, cmd = Components.Settings.State.update Components.Settings.Types.RequestBankDisconnect model
                 Expect.isEmpty cmd "kein Zeitgeber, kein Aufruf"
                 Expect.isTrue armed.ConfirmingBankDisconnect "offen"
-                let closed, _, _ = Components.Settings.State.update Components.Settings.Types.AbortBankDisconnect armed
+                let closed, _ = Components.Settings.State.update Components.Settings.Types.AbortBankDisconnect armed
                 Expect.isFalse closed.ConfirmingBankDisconnect "Abbrechen schließt sie"
             }
         ]
@@ -176,9 +176,7 @@ let tests =
 // banking-import-t4raw (ADR 0093 Punkt 9): Schalter und Intervall „Automatisch abrufen“ in der Karte Comdirect.
 [<Tests>]
 let autoFetchSettingsClientTests =
-    let update msg model =
-        let next, _, external = Components.Settings.State.update msg model
-        next, external
+    let update msg model = Components.Settings.State.update msg model |> fst
     let loaded =
         let model, _ = Components.Settings.State.init ()
         let view : AppSettingsView =
@@ -186,7 +184,7 @@ let autoFetchSettingsClientTests =
               DefaultAccountId = None
               QuickAddAccountId = None
               Sync = { DaysToFetch = 14; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 120 }; Ing = None }
-        update (Components.Settings.Types.SettingsLoaded (Ok view)) model |> fst
+        update (Components.Settings.Types.SettingsLoaded (Ok view)) model
     testList "Einstellungen: automatisch abrufen" [
         test "geladen stehen Schalter und Intervall wie gespeichert, das Feld ist offen" {
             Expect.isTrue loaded.AutoFetchEnabledInput "an"
@@ -195,11 +193,11 @@ let autoFetchSettingsClientTests =
         }
 
         test "Schalter aus sperrt das Feld, behält seinen Wert und speichert beide Felder mit den Tagen" {
-            let off, _ = update (Components.Settings.Types.SetAutoFetchEnabled false) loaded
+            let off = update (Components.Settings.Types.SetAutoFetchEnabled false) loaded
             Expect.isFalse off.AutoFetchEnabledInput "aus"
             Expect.equal off.AutoFetchIntervalInput 120 "Wert bleibt"
             Expect.equal off.SyncSave (Some Components.Settings.Types.SavingAutoFetch) "speichert"
-            let saved, _ = update (Components.Settings.Types.AutoFetchSaved (Components.Settings.Types.autoFetchSettingsToSave off, Ok ())) off
+            let saved = update (Components.Settings.Types.AutoFetchSaved (Components.Settings.Types.autoFetchSettingsToSave off, Ok ())) off
             Expect.isTrue (Components.Settings.Types.autoFetchIntervalLocked saved) "gesperrt, auch nach dem Speichern"
             Expect.equal
                 (Components.Settings.Types.autoFetchSettingsToSave off)
@@ -208,9 +206,9 @@ let autoFetchSettingsClientTests =
         }
 
         test "ein anderes Intervall speichert es, nach der Antwort gilt es als gespeichert" {
-            let changed, _ = update (Components.Settings.Types.SetAutoFetchInterval 480) loaded
+            let changed = update (Components.Settings.Types.SetAutoFetchInterval 480) loaded
             Expect.equal (Components.Settings.Types.autoFetchSettingsToSave changed).AutoFetchIntervalMinutes 480 "das neue Intervall"
-            let saved, external = update (Components.Settings.Types.AutoFetchSaved (Components.Settings.Types.autoFetchSettingsToSave changed, Ok ())) changed
+            let saved = update (Components.Settings.Types.AutoFetchSaved (Components.Settings.Types.autoFetchSettingsToSave changed, Ok ())) changed
             Expect.isNone saved.SyncSave "fertig"
             match saved.Settings with
             | Success settings -> Expect.equal settings.Sync { DaysToFetch = 14; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 480 } "übernommen"
@@ -222,11 +220,10 @@ let autoFetchSettingsClientTests =
                     saved)
                 (Some "Gespeichert")
                 "unter „Alle“"
-            Expect.equal external Components.Settings.Types.NoOp "kein Toast"
         }
 
         test "eine Ablehnung des Servers steht als Feldfehler am Auswahlfeld, nicht als Toast" {
-            let changed, _ = update (Components.Settings.Types.SetAutoFetchInterval 480) loaded
+            let changed = update (Components.Settings.Types.SetAutoFetchInterval 480) loaded
             let toSave = Components.Settings.Types.autoFetchSettingsToSave changed
             let sent = ConcurrentQueue<SyncSettings>()
             let rejecting (settings: SyncSettings) = async {
@@ -234,7 +231,7 @@ let autoFetchSettingsClientTests =
                 return Error (SettingsError.DatabaseError ("validation", "Intervall muss zwischen 60 und 1440 Minuten liegen")) }
             let answer = Components.Settings.State.saveAutoFetchCmd rejecting toSave |> firstDispatched
             Expect.equal (List.ofSeq sent) [ toSave ] "geschickt, was gespeichert werden soll"
-            let rejected, external = update answer changed
+            let rejected = update answer changed
             Expect.equal
                 (Components.Settings.Types.autoFetchErrorAt Components.Settings.Types.AutoFetchIntervalField rejected)
                 (Some "Intervall muss zwischen 60 und 1440 Minuten liegen")
@@ -242,24 +239,23 @@ let autoFetchSettingsClientTests =
             Expect.isNone (Components.Settings.Types.autoFetchErrorAt Components.Settings.Types.AutoFetchSwitch rejected) "nicht am Schalter"
             Expect.equal rejected.AutoFetchIntervalInput 120 "das Feld zeigt wieder den gespeicherten Wert"
             Expect.isNone rejected.SyncSave "wieder bedienbar"
-            Expect.equal external Components.Settings.Types.NoOp "kein Toast"
-            let retried, _ = update (Components.Settings.Types.SetAutoFetchInterval 360) rejected
+            let retried = update (Components.Settings.Types.SetAutoFetchInterval 360) rejected
             Expect.isNone retried.Feedback "der nächste Versuch räumt die Meldung"
         }
 
         // Review-Fund zu banking-import-t4raw: nach einer Ablehnung blieb der Schalter auf Aus, BB rief aber weiter
         // ab, und die Meldung stand am Feld „Alle“.
         test "lehnt der Server den Schalter ab, steht er wieder an und die Meldung steht am Schalter" {
-            let off, _ = update (Components.Settings.Types.SetAutoFetchEnabled false) loaded
+            let off = update (Components.Settings.Types.SetAutoFetchEnabled false) loaded
             let sent = Components.Settings.Types.autoFetchSettingsToSave off
-            let rejected, _ = update (Components.Settings.Types.AutoFetchSaved (sent, Error (Components.Settings.Types.SaveFailure.Refused (SettingsError.DatabaseError ("save", "weg"))))) off
+            let rejected = update (Components.Settings.Types.AutoFetchSaved (sent, Error (Components.Settings.Types.SaveFailure.Refused (SettingsError.DatabaseError ("save", "weg"))))) off
             Expect.isTrue rejected.AutoFetchEnabledInput "wieder an, wie gespeichert"
             Expect.isSome (Components.Settings.Types.autoFetchErrorAt Components.Settings.Types.AutoFetchSwitch rejected) "am Schalter"
             Expect.isNone (Components.Settings.Types.autoFetchErrorAt Components.Settings.Types.AutoFetchIntervalField rejected) "nicht am Feld"
         }
 
         test "die Karte Sync-Einstellungen speichert die Tage und lässt Schalter und Intervall wie gespeichert" {
-            let edited, _ = update (Components.Settings.Types.UpdateSyncDaysInput 30) { loaded with AutoFetchEnabledInput = false }
+            let edited = update (Components.Settings.Types.UpdateSyncDaysInput 30) { loaded with AutoFetchEnabledInput = false }
             Expect.equal
                 (Components.Settings.Types.syncDaysSettingsToSave edited)
                 { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 120 }
@@ -285,14 +281,14 @@ let autoFetchSettingsClientTests =
                   DefaultAccountId = None
                   QuickAddAccountId = None
                   Sync = { DaysToFetch = 45; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 120 }; Ing = None }
-            let stored, _ = update (Components.Settings.Types.SettingsLoaded (Ok view)) model
-            let editing, _ = update (Components.Settings.Types.StartEditing Components.Settings.Types.SyncSection) stored
+            let stored = update (Components.Settings.Types.SettingsLoaded (Ok view)) model
+            let editing = update (Components.Settings.Types.StartEditing Components.Settings.Types.SyncSection) stored
             Expect.equal editing.SyncDaysInput 45 "das Feld zeigt den gespeicherten Wert"
             Expect.equal
                 (Components.Settings.Types.syncDaysOptions editing.SyncDaysInput)
                 [ 7, "7 Tage"; 14, "14 Tage"; 30, "30 Tage"; 45, "45 Tage"; 60, "60 Tage"; 90, "90 Tage" ]
                 "45 Tage zusätzlich, an seiner Stelle"
-            let chosen, _ = update (Components.Settings.Types.UpdateSyncDaysInput 30) editing
+            let chosen = update (Components.Settings.Types.UpdateSyncDaysInput 30) editing
             Expect.equal
                 (Components.Settings.Types.syncDaysOptions chosen.SyncDaysInput |> List.map fst)
                 [ 7; 14; 30; 60; 90 ]
@@ -341,7 +337,7 @@ let autoFetchSaveWalkTests =
     let start =
         let model, _ = Components.Settings.State.init ()
         let view : AppSettingsView = { Comdirect = None; DefaultAccountId = None; QuickAddAccountId = None; Sync = open'; Ing = None }
-        let loaded, _, _ = update (Components.Settings.Types.SettingsLoaded (Ok view)) model
+        let loaded, _ = update (Components.Settings.Types.SettingsLoaded (Ok view)) model
         loaded
     let rejection = Components.Settings.Types.SaveFailure.Refused (SettingsError.DatabaseError ("validation", "Intervall muss zwischen 60 und 1440 Minuten liegen"))
     /// Alle Ereignisse in diesem Zustand mit dem Stand danach. `bool` sagt, ob ein Aufruf erwartet wird.
@@ -396,7 +392,7 @@ let autoFetchSaveWalkTests =
             |> List.sumBy (fun (name, msg, after, callExpected) ->
                 let path' = name :: path
                 let before = calls.Value
-                let next, _, _ = update msg model
+                let next, _ = update msg model
                 let where = String.concat " > " (List.rev path')
                 Expect.equal (calls.Value - before) (if callExpected then 1 else 0) $"Aufruf: {where}"
                 if callExpected then

@@ -42,16 +42,17 @@ Environment.SetEnvironmentVariable("DATA_DIR", dataDir)
 let guid (kind: int) (n: int) = Guid.Parse $"7272{kind:D4}-0000-7000-8000-{n:D12}"
 let eur (a: decimal) : Money = { Amount = a; Currency = "EUR" }
 
+Server.UserStore.initializeUsersSchema ()
 Ledger.Persistence.initializeLedgerSchema ()
 let accounts = [ for i in 1..5 -> LedgerAccountId (guid 4 i) ]
 accounts
 |> List.iteri (fun i a ->
-    Ledger.Persistence.saveAccount { Id = a; Name = $"Konto {i}"; Kind = BankAccount; Link = BbOwned; Closed = false }
+    Ledger.Persistence.saveAccount { Id = a; Name = $"Konto {i}"; Kind = BankAccount; BudgetAxis = InBudget; Link = BbOwned; Closed = false }
     |> Async.RunSynchronously)
 
 let categories : YnabCategory list =
     [ for i in 1..60 ->
-          { Id = YnabCategoryId (guid 5 i); Name = $"Kategorie {i:D2}"; GroupName = $"Gruppe {i % 8}"; Available = None; Hidden = false } ]
+          { Id = YnabCategoryId (guid 5 i); Name = $"Kategorie {i:D2}"; GroupName = $"Gruppe {i % 8}"; Available = None } ]
 Ledger.Persistence.upsertCategories categories |> Async.RunSynchronously
 
 let rnd = Random 72
@@ -83,7 +84,7 @@ let events =
                       Splits =
                           (if isSplit then [ { Target = Uncategorized; Amount = eur amount; Memo = None } ] else [])
                       Cleared = Cleared
-                      TransferAccountId = (if isTransfer then Some (YnabAccountId (guid 3 1)) else None)
+                      TransferAccountId = (if isTransfer then Some accounts.[0] else None)
                       TransferYnabTransactionId = None
                       Approved = true
                       FlagColor = None

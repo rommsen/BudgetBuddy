@@ -86,7 +86,7 @@ let private view : AppSettingsView =
 
 let private loaded () : Model =
     let model, _ = SettingsState.init ()
-    let next, _, _ = SettingsState.update (SettingsLoaded (Ok view)) model
+    let next, _ = SettingsState.update (SettingsLoaded (Ok view)) model
     next
 
 /// Führt die Effekte eines Cmd aus und gibt die erste Nachricht zurück, höchstens nach 5 s.
@@ -209,7 +209,7 @@ let private check (path: string list) (walk: Walk) =
 /// Schickt eine Nachricht durch das echte `update` und gleicht die Aufrufe mit dem Orakel ab.
 let private apply (calls: Calls) (path: string list) (msg: Msg) (walk: Walk) : Walk =
     let tests, confirms, saves, disconnects = calls.Tests, calls.Confirms, calls.Saves, calls.Disconnects
-    let model, _, _ = SettingsState.updateWith (portsWith calls) msg walk.Model
+    let model, _ = SettingsState.updateWith (portsWith calls) msg walk.Model
     let walk' =
         if calls.Tests > tests then
             if walk.PendingTest then fail path "zweiter Verbindungstest, während der erste läuft"
@@ -311,11 +311,11 @@ let comdirectAnswerTests =
 
         // Früher „Comdirect-Zugangsdaten ungültig: Http error (0)“, obwohl die TAN gelungen sein kann.
         test "fehlt die Antwort auf „Ich habe bestätigt“, sagt die Karte, dass die TAN gelungen sein kann, und liest den Stand neu" {
-            let waiting, _, _ = SettingsState.update (ComdirectAuthStarted (Ok (TanChallengeStarted "c"))) (loaded ())
-            let confirming, cmd, _ = SettingsState.updateWith lostPorts ConfirmComdirectTan waiting
+            let waiting, _ = SettingsState.update (ComdirectAuthStarted (Ok (TanChallengeStarted "c"))) (loaded ())
+            let confirming, cmd = SettingsState.updateWith lostPorts ConfirmComdirectTan waiting
             let answer = firstDispatched cmd
             Expect.equal answer (ComdirectTanAnswerLost "Die Antwort des Servers ließ sich nicht lesen. BB neu laden.") "verlorene Antwort"
-            let model, next, _ = SettingsState.update answer confirming
+            let model, next = SettingsState.update answer confirming
             Expect.equal model.Feedback (Some (BankBlock, SettingsNote.Uncertain tanAnswerLostText)) "eigener Satz gelb im Block Bankverbindung"
             Expect.isFalse (comdirectTestLocked model) "Verbindung testen wieder frei"
             Expect.contains (dispatchedBy next) LoadBankStatus "der Stand wird neu gelesen"
@@ -323,10 +323,10 @@ let comdirectAnswerTests =
 
         test "fehlt die Antwort auf „Zugangsdaten speichern“, sagt das Formular, dass gespeichert sein kann, und behält die Eingaben" {
             let editing = { loaded () with EditingSection = Some ComdirectSection; ComdirectAccountIdInput = "konto-b" }
-            let saving, cmd, _ = SettingsState.updateWith lostPorts SaveComdirectCredentials editing
+            let saving, cmd = SettingsState.updateWith lostPorts SaveComdirectCredentials editing
             let answer = firstDispatched cmd
             Expect.equal answer (ComdirectCredentialsSaved (sentWith "konto-b", Error (SaveFailure.AnswerMissing "Die Antwort des Servers ließ sich nicht lesen. BB neu laden."))) "verlorene Antwort"
-            let model, next, _ = SettingsState.update answer saving
+            let model, next = SettingsState.update answer saving
             Expect.equal model.Feedback (Some (FormField ComdirectSection, SettingsNote.Uncertain saveAnswerMissingText)) "eigener Satz gelb, kein Datenbankfehler"
             Expect.isFalse (comdirectCredentialsSaveLocked model) "wieder frei"
             Expect.equal model.EditingSection (Some ComdirectSection) "das Formular bleibt offen"
@@ -341,16 +341,16 @@ let comdirectAnswerTests =
         test "lehnt der Server „Zugangsdaten speichern“ ab, liest die Karte den Bankstatus nicht" {
             let editing = { loaded () with EditingSection = Some ComdirectSection; ComdirectAccountIdInput = "konto-b" }
             let refused = SaveFailure.Refused (SettingsError.DatabaseError ("save", "weg"))
-            let _, next, _ = SettingsState.update (ComdirectCredentialsSaved (sentWith "konto-b", Error refused)) editing
+            let _, next = SettingsState.update (ComdirectCredentialsSaved (sentWith "konto-b", Error refused)) editing
             Expect.isEmpty (dispatchedBy next) "nichts gespeichert, nichts getrennt"
         }
 
         test "fehlt die Antwort auf „Einstellungen speichern“, sagt das Formular, dass gespeichert sein kann, und behält die Eingabe" {
             let editing = { loaded () with EditingSection = Some SyncSection; SyncDaysInput = 30 }
-            let saving, cmd, _ = SettingsState.updateWith lostPorts SaveSyncSettings editing
+            let saving, cmd = SettingsState.updateWith lostPorts SaveSyncSettings editing
             let answer = firstDispatched cmd
             Expect.equal answer (SyncSettingsSaved ({ view.Sync with DaysToFetch = 30 }, Error (SaveFailure.AnswerMissing "Die Antwort des Servers ließ sich nicht lesen. BB neu laden."))) "verlorene Antwort"
-            let model, next, _ = SettingsState.update answer saving
+            let model, next = SettingsState.update answer saving
             Expect.equal model.Feedback (Some (FormField SyncSection, SettingsNote.Uncertain saveAnswerMissingText)) "eigener Satz gelb, kein Datenbankfehler"
             Expect.isFalse (syncSaveLocked model) "wieder frei"
             Expect.equal model.SyncDaysInput 30 "die Eingabe bleibt"
@@ -361,9 +361,9 @@ let comdirectAnswerTests =
         // Stand zu prüfen, und der Schalter sprang auf den alten geladenen Stand, der auf dem Server womöglich nicht mehr galt.
         test "fehlt die Antwort auf „Automatisch abrufen“, steht der Satz am Schalter, BB liest neu und der Schalter zeigt den Stand des Servers" {
             let editing = { loaded () with EditingSection = Some SyncSection; SyncDaysInput = 30 }
-            let saving, cmd, _ = SettingsState.updateWith lostPorts (SetAutoFetchEnabled false) editing
+            let saving, cmd = SettingsState.updateWith lostPorts (SetAutoFetchEnabled false) editing
             let answer = firstDispatched cmd
-            let model, next, _ = SettingsState.update answer saving
+            let model, next = SettingsState.update answer saving
             Expect.equal (uncertainAt (Field (AutoFetchField AutoFetchSwitch)) model) (Some autoFetchAnswerMissingText) "eigener Satz gelb, kein Datenbankfehler"
             Expect.isNone (autoFetchErrorAt AutoFetchSwitch model) "kein roter Fehler"
             Expect.isFalse (autoFetchSwitchLocked model) "wieder frei"
@@ -374,17 +374,17 @@ let comdirectAnswerTests =
             let reading = { model with Settings = Loading }
             // Der Server hat gespeichert: der Schalter steht danach auf Aus, die Tage im offenen Formular bleiben.
             let server = { view with Sync = { view.Sync with AutoFetchEnabled = false } }
-            let reread, _, _ = SettingsState.update (SettingsLoaded (Ok server)) reading
+            let reread, _ = SettingsState.update (SettingsLoaded (Ok server)) reading
             Expect.isFalse reread.AutoFetchEnabledInput "der Schalter zeigt den Stand des Servers"
             Expect.equal reread.SyncDaysInput 30 "die Eingabe im offenen Formular bleibt"
             Expect.equal (uncertainAt (Field (AutoFetchField AutoFetchSwitch)) reread) (Some autoFetchAnswerMissingText) "der Satz bleibt stehen"
         }
 
         test "lehnt der Server „Automatisch abrufen“ ab, liest BB nicht neu" {
-            let saving, _, _ = SettingsState.updateWith (portsWithSync ()) (SetAutoFetchEnabled false) (loaded ())
+            let saving, _ = SettingsState.updateWith (portsWithSync ()) (SetAutoFetchEnabled false) (loaded ())
             let sent = { view.Sync with AutoFetchEnabled = false }
             let refused = SaveFailure.Refused (SettingsError.DatabaseError ("save", "weg"))
-            let model, next, _ = SettingsState.update (AutoFetchSaved (sent, Error refused)) saving
+            let model, next = SettingsState.update (AutoFetchSaved (sent, Error refused)) saving
             Expect.isEmpty (dispatchedBy next) "kein Neulesen"
             Expect.equal model.Feedback (Some (Field (AutoFetchField AutoFetchSwitch), SettingsNote.Failed "Datenbankfehler beim Speichern: weg")) "rot am Schalter"
         }
@@ -399,16 +399,16 @@ let comdirectAnswerTests =
               "Automatisch abrufen", Field (AutoFetchField AutoFetchSwitch),
               (fun failure -> AutoFetchSaved ({ view.Sync with AutoFetchEnabled = false }, Error failure)) ] do
             test $"„{name}“: eine Ablehnung steht rot, eine fehlende Antwort gelb" {
-                let refused, _, _ = SettingsState.update (answered (SaveFailure.Refused (SettingsError.DatabaseError ("save", "weg")))) (loaded ())
-                let lost, _, _ = SettingsState.update (answered (SaveFailure.AnswerMissing "Http error (0)")) (loaded ())
+                let refused, _ = SettingsState.update (answered (SaveFailure.Refused (SettingsError.DatabaseError ("save", "weg")))) (loaded ())
+                let lost, _ = SettingsState.update (answered (SaveFailure.AnswerMissing "Http error (0)")) (loaded ())
                 match feedbackAt place refused, feedbackAt place lost with
                 | Some (SettingsNote.Failed _), Some (SettingsNote.Uncertain _) -> ()
                 | other -> failtestf "rot und gelb erwartet: %A" other
             }
 
         test "„Ich habe bestätigt“: eine Ablehnung steht rot, eine fehlende Antwort gelb" {
-            let refused, _, _ = SettingsState.update (ComdirectTanConfirmed (Error (SettingsError.DatabaseError ("tan", "abgelehnt")))) (loaded ())
-            let lost, _, _ = SettingsState.update (ComdirectTanAnswerLost "Http error (0)") (loaded ())
+            let refused, _ = SettingsState.update (ComdirectTanConfirmed (Error (SettingsError.DatabaseError ("tan", "abgelehnt")))) (loaded ())
+            let lost, _ = SettingsState.update (ComdirectTanAnswerLost "Http error (0)") (loaded ())
             match feedbackAt BankBlock refused, feedbackAt BankBlock lost with
             | Some (SettingsNote.Failed _), Some (SettingsNote.Uncertain _) -> ()
             | other -> failtestf "rot und gelb erwartet: %A" other
@@ -416,8 +416,8 @@ let comdirectAnswerTests =
 
         test "„Bank trennen“: ein Fehler des Servers steht rot, eine fehlende Antwort gelb" {
             let lostCmd = SettingsState.disconnectBankCmd (fun () -> async { return failwith "Http error (0)" })
-            let lost, _, _ = SettingsState.update (firstDispatched lostCmd) { loaded () with BankDisconnect = DisconnectRunning }
-            let refused, _, _ =
+            let lost, _ = SettingsState.update (firstDispatched lostCmd) { loaded () with BankDisconnect = DisconnectRunning }
+            let refused, _ =
                 SettingsState.update
                     (BankDisconnectFinished (Error (SyncError.DatabaseError ("disconnect_bank", "Wert liegt noch"))))
                     { loaded () with BankDisconnect = DisconnectRunning }
@@ -431,26 +431,26 @@ let comdirectAnswerTests =
         test "Kaputt: nach gelungenem „Zugangsdaten speichern“ liest die Karte den Bankstatus und zeigt „Nicht verbunden“" {
             let calls = newCalls ()
             let connected = { loaded () with BankStatus = Success BankConnected; EditingSection = Some ComdirectSection }
-            let saving, _, _ = SettingsState.updateWith (portsWith calls) SaveComdirectCredentials connected
+            let saving, _ = SettingsState.updateWith (portsWith calls) SaveComdirectCredentials connected
             Expect.equal calls.Saves 1 "gespeichert wird einmal"
-            let saved, next, _ = SettingsState.updateWith (portsWith calls) (ComdirectCredentialsSaved (calls.LastSaved.Value, Ok ())) saving
+            let saved, next = SettingsState.updateWith (portsWith calls) (ComdirectCredentialsSaved (calls.LastSaved.Value, Ok ())) saving
             Expect.contains (dispatchedBy next) LoadBankStatus "der Bankstatus wird gelesen"
             // `LoadBankStatus` selbst liest über `Client.Api` (Doktrin Punkt 1); sein reiner Teil ist `beginBankStatusRead`.
             let reading = beginBankStatusRead saved
-            let shown, _, _ =
+            let shown, _ =
                 SettingsState.updateWith (portsWith calls) (BankStatusLoaded (reading.BankStatusReadVersion, Ok BankDisconnected)) reading
             Expect.equal shown.BankStatus (Success BankDisconnected) "die Plakette zeigt den Stand nach dem Trennen"
         }
 
         test "fehlt die Antwort auf „Verbindung testen“, steht der Satz gelb im Block Bankverbindung und der Bankstatus wird gelesen" {
-            let testing, cmd, _ = SettingsState.updateWith lostPorts TestComdirectConnection (loaded ())
+            let testing, cmd = SettingsState.updateWith lostPorts TestComdirectConnection (loaded ())
             let answer = firstDispatched cmd
             Expect.equal answer (ComdirectTestAnswerLost "Die Antwort des Servers ließ sich nicht lesen. BB neu laden.") "eigene Nachricht, kein Fehler des Servers"
-            let model, next, _ = SettingsState.updateWith lostPorts answer testing
+            let model, next = SettingsState.updateWith lostPorts answer testing
             Expect.equal model.Feedback (Some (BankBlock, SettingsNote.Uncertain comdirectTestAnswerLostText)) "gelb mit dem festen Satz"
             Expect.equal (dispatchedBy next) [ LoadBankStatus ] "der Bankstatus wird gelesen"
             Expect.isFalse (comdirectAuthCallRunning model) "kein Aufruf läuft mehr"
-            let refused, _, _ =
+            let refused, _ =
                 SettingsState.update (ComdirectAuthStarted (Error (SettingsError.ComdirectConnectionTestFailed "Comdirect antwortet nicht."))) testing
             Expect.equal
                 refused.Feedback
@@ -459,7 +459,7 @@ let comdirectAnswerTests =
         }
 
         test "„Ich habe bestätigt“ mit abgelehnter TAN zeigt den Satz zur TAN, nicht „Zugangsdaten ungültig“" {
-            let refused, _, _ = SettingsState.update (ComdirectTanConfirmed (Error SettingsError.ComdirectTanRejected)) (loaded ())
+            let refused, _ = SettingsState.update (ComdirectTanConfirmed (Error SettingsError.ComdirectTanRejected)) (loaded ())
             Expect.equal
                 refused.Feedback
                 (Some (BankBlock, SettingsNote.Failed "Die TAN wurde abgelehnt oder ist abgelaufen. Teste die Verbindung neu."))

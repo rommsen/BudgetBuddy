@@ -43,7 +43,7 @@ let private line (c: CategoryRef) (amount: decimal) : TransactionSplit =
 let private seedCategories () =
     upsertCategories [
         for c in [ catA; catB; catC ] ->
-            { Id = c.CategoryId; Name = c.CategoryName; GroupName = "Alltag"; Available = None; Hidden = false }
+            { Id = c.CategoryId; Name = c.CategoryName; GroupName = "Alltag"; Available = None }
     ]
     |> Async.RunSynchronously
 

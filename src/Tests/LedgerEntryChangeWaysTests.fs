@@ -23,8 +23,8 @@ let private food : CategoryChoice = { CategoryId = YnabCategoryId foodId; Catego
 let private home : CategoryChoice = { CategoryId = YnabCategoryId homeId; CategoryName = "Haushalt" }
 
 let private categories : YnabCategory list =
-    [ { Id = YnabCategoryId foodId; Name = "Lebensmittel"; GroupName = "Alltag"; Available = Some (eur 120m); Hidden = false }
-      { Id = YnabCategoryId homeId; Name = "Haushalt"; GroupName = "Alltag"; Available = Some (eur 50m); Hidden = false } ]
+    [ { Id = YnabCategoryId foodId; Name = "Lebensmittel"; GroupName = "Alltag"; Available = Some (eur 120m) }
+      { Id = YnabCategoryId homeId; Name = "Haushalt"; GroupName = "Alltag"; Available = Some (eur 50m) } ]
 
 /// Eine Buchung mit Kategorie, Payee "Rewe", Memo "Brot", einer offenen Frage an Lena, noch zu prüfen.
 let private entryOf (n: int) (amount: decimal) : LedgerEntryView =

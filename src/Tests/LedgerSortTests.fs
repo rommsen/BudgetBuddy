@@ -181,7 +181,7 @@ let private mixedSpecs =
 // Kategorie-Umbenennung und Gruppen (Fixture-Kategorien 11 bis 13)
 let private upsertFixtureCategories () =
     let cat n name group : YnabCategory =
-        { Id = YnabCategoryId (guid 2 n); Name = name; GroupName = group; Available = None; Hidden = false }
+        { Id = YnabCategoryId (guid 2 n); Name = name; GroupName = group; Available = None }
     upsertCategories [ cat 11 "Aaa neu" "Gruppe 2"; cat 13 "Bbb" "Zeta"; cat 14 "Ccc" "  " ]
     |> Async.RunSynchronously
 

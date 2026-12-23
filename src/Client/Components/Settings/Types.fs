@@ -288,10 +288,6 @@ type Msg =
     // Karte „Nachrichten an <Name>“ (ledger-g47hp)
     | NotificationsMsg of Components.Settings.Notifications.Msg
 
-/// Nachricht an die Wurzel. Die Einstellungen melden alles am Ort (Regel R3, ADR 0098), deshalb gibt es nur `NoOp`.
-type ExternalMsg =
-    | NoOp
-
 /// Was der Nutzer auf der Seite tut. Jede dieser Nachrichten nimmt die Rückmeldung weg (R3: bis zur nächsten
 /// Aktion). Antworten des Servers, Zeitgeber und das Lesen der Bankverbindung sind keine Aktion. `LoadSettings`
 /// zählt: der Knopf „Einstellungen aktualisieren“ und das Öffnen der Seite senden es, so ist die Rückmeldung nach
