@@ -1211,6 +1211,35 @@ let private afterCategoryChange (entryId: Guid) (outcome: CategoryChangeOutcome)
     | CategoryChanged, Some _ -> afterBookingChange MoneyMoved entryId model
     | CategoryChanged, None -> afterBookingChange OnlyThisEntry entryId model
 
+/// Kann diese Antwort die Zahl der zu prüfenden Buchungen geändert haben (ledger-q8a02)? Danach liest die Wurzel die Zahl
+/// der Seitenleiste neu, der Kopf nimmt sie im einzelnen Konto auch. Prüfvermerke zählen auch ohne Änderung: dann hat ein
+/// anderes Gerät geprüft, und die Zahl hier ist alt. Übertrag und Aufteilung können eine ungeprüfte Gegenbuchung anlegen
+/// oder wegnehmen. Eine neue Antwort ordnet die Tabelle in `LedgerChangeFollowUpsTests` ein. Rein.
+let changesReviewStand (msg: Msg) : bool =
+    match msg with
+    | ReviewMarkSet (_, _, Ok _)
+    | SwipeReviewedDone (_, _, Ok _)
+    | ReviewMarkRestored (_, _, Ok _)
+    | ReviewConfirmed (_, Ok _)
+    | ReviewMarkBatchDone (Ok _)
+    | ReviewMarkBatchRestored (_, Ok _)
+    | CaptureSubmitted (Ok _)
+    | CapturedDiscarded (_, Ok ())
+    | EntryDeleteFinished (_, Ok ())
+    | EntryRestoreFinished (_, Ok ())
+    | ReviewConfirmedNew (_, Ok ())
+    | ReviewDiscarded (_, Ok ())
+    | DiscardedDuplicateRestored (_, Ok ())
+    | CounterpartTakeoverRevoked (_, Ok ()) -> true
+    | EntryTransferSet (_, _, _, Ok outcome)
+    | SplitsSaved (_, _, Ok outcome)
+    | SplitsRestored (_, _, Ok outcome)
+    | SplitsWithAmountSaved (_, _, _, Ok outcome) -> outcome.Change = CategoryChanged
+    | EntryCategorySet (_, _, Ok outcome)
+    | EntryCategoryRestored (_, _, Ok outcome) ->
+        outcome.Change = CategoryChanged && outcome.PreviousTransferAccountId.IsSome
+    | _ -> false
+
 /// Trägt das Ergebnis von `setEntryAmount` in den Zustand ein (ADR 0092): die Zeile bekommt den
 /// Betrag, das Sheet dieser Buchung schließt. Summenzeile, Filter
 /// und Sortierung gehen über `applyEntryChange` mit (ledger-mmh7k). Hat der Server die Gegenbuchung

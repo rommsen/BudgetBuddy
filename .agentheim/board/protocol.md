@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 14:12 -- Task verified and completed: ledger-q8a02 - "Zahl „zu prüfen“ in der Seitenleiste und „n durchgehen“ im Kopf bleiben nach dem Prüfen stehen"
+
+**Type:** Work / Task completion
+**Task:** ledger-q8a02 - "Zahl „zu prüfen“ in der Seitenleiste und „n durchgehen“ im Kopf bleiben nach dem Prüfen stehen"
+**Summary:** Nach jeder gelungenen Änderung am Prüfstand liest die Wurzel die Zahl „zu prüfen“ neu, auf jeder Seite
+**Duration:** 18m
+**Verification:** PASS (iteration 1)
+**Files changed:** 4
+**Tests added:** 40
+**ADRs written:** none
+
+---
+
 ## 2026-12-23 13:57 -- Batch started: [ledger-q8a02]
 
 **Type:** Work / Batch start
