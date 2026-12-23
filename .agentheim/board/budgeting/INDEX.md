@@ -12,8 +12,8 @@ Catalog of this bounded context's tasks by status.
 <!-- task-counts:start -->
 - **Backlog:** 4
 - **Todo:** 0
-- **Doing:** 2
-- **Done:** 115
+- **Doing:** 1
+- **Done:** 116
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,12 +22,12 @@ Catalog of this bounded context's tasks by status.
 
 ### Doing
 <!-- doing-list:start -->
-- **budgeting-nnn6y** — "Budget-Historie nennt in BB angelegte Targets „unbekannte Kategorie“" (bug) — `doing/budgeting-nnn6y-historie-unbekannte-kategorie.md`
 - **budgeting-wks7m** — "„Minus ausgleichen“ nimmt nach einem abgebrochenen Aufruf den Betrag ein zweites Mal zurück" (bug) — `doing/budgeting-wks7m-minus-ausgleichen-nimmt-doppelt-zurueck.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **budgeting-nnn6y** — "Budget-Historie nennt in BB angelegte Targets „unbekannte Kategorie“" (bug) — `done/budgeting-nnn6y-historie-unbekannte-kategorie.md`
 - **budgeting-c0kty** — Ladezeit des Budgets auswerten und entscheiden, was sie senkt (Monat im Client aufheben, eine Anfrage, Readmodel) (spike) — `done/budgeting-c0kty-ladezeit-budget-auswerten.md`
 - **budgeting-tehy1** — "YNAB-Rückbau 4: Budget ohne YNAB. Zweig WithYnab, Rahmen und Monat aus YNAB, Vergleich mit YNAB, Targets nach YNAB, Übernahme- und Referenz-Dienst, Kategorie-Port nach YNAB und Filter „ausgeblendet“ entfernen; Stand, Monatsfenster und Anker bleiben lesbar" (refactor) — `done/budgeting-tehy1-budget-ohne-ynab.md`
 - **budgeting-wbvzn** — "Ein Übertrag über die Budget-Grenze wirkt im Budget: ins Konto außerhalb ist eine Ausgabe mit frei wählbarer Kategorie, zurück eine Einnahme nach „Zu verteilen“" (feature) — `done/budgeting-wbvzn-uebertrag-ueber-die-budget-grenze.md`

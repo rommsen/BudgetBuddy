@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 13:26 -- Task verified and completed: budgeting-nnn6y - "Budget-Historie nennt in BB angelegte Targets „unbekannte Kategorie“"
+
+**Type:** Work / Task completion
+**Task:** budgeting-nnn6y - "Budget-Historie nennt in BB angelegte Targets „unbekannte Kategorie“"
+**Summary:** Target-Änderungen in der Budget-Historie nennen die Kategorie mit ihrem heutigen Namen aus BBs Kategorienliste
+**Duration:** 17m
+**Verification:** PASS (iteration 1)
+**Files changed:** 6
+**Tests added:** 3
+**ADRs written:** none
+
+---
+
 ## 2026-12-23 13:12 -- Batch started: [budgeting-wks7m, budgeting-nnn6y, ledger-k5g7c]
 
 **Type:** Work / Batch start

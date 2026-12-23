@@ -486,3 +486,90 @@ let handlerTests =
             Expect.equal (generalWith port) (Ok [ Movement moved; paused; TargetChanged change ]) "Bewegung, Pause, Änderung"
         }
     ]
+
+// ---------------- Name der Kategorie an Target-Zeilen (budgeting-nnn6y) ----------------
+
+[<Tests>]
+let targetNameTests =
+    let time hour = DateTime(2026, 12, 5, hour, 0, 0, DateTimeKind.Utc)
+    let set goal = Budgeting.Events.BudgetEvent.TargetSet { Rule = takeoverTarget goal; EffectiveFrom = "2026-12" }
+    let append conn (k: Guid) events =
+        Budgeting.Persistence.appendOn conn (Budgeting.Events.TargetStream k) (events |> List.map (fun (at, event) -> romanAt at, event)) |> ignore
+    let listAs conn (k: Guid) (name: string) =
+        Server.Budgeting.CategoryList.upsertOn
+            conn
+            ([],
+             [ { Id = YnabCategoryId k
+                 GroupId = None
+                 Name = name
+                 Kind = Server.Budgeting.CategoryList.Normal
+                 Position = 0
+                 HiddenInYnab = false
+                 DeletedInYnab = false } ])
+    /// Die Texte der allgemeinen Historie.
+    let texts connect =
+        match generalWith { quietPort with LoadAllTargetChanges = fun () -> Budgeting.Persistence.loadAllTargetChangesWith connect } with
+        | Ok entries -> generalHistoryRows entries |> List.map (function TargetRow r -> r.Text | RunRow r -> r.Text)
+        | Error message -> failtest message
+    /// Die Namen der Einträge im Tab Historie.
+    let tabNames connect k =
+        match Budgeting.Persistence.loadTargetChangesWith connect k "2026-12-01" |> run with
+        | Ok changes -> changes |> List.map (fun c -> c.CategoryName)
+        | Error message -> failtest message
+
+    testList "Allgemeine Historie: Target-Zeilen nennen die Kategorie aus BBs Liste" [
+        test "Ein in BB angelegtes Target ohne Übernahme nennt die Kategorie beim Namen" {
+            let anchor, connect = BudgetEventsFixture.isolatedDb ()
+            use _ = anchor
+            let k = Guid.NewGuid()
+            listAs anchor k "Haustier"
+            append anchor k [ time 8, set 50m ]
+            Expect.equal (texts connect) [ "Target angelegt, 50,00 € monatlich, Haustier" ] "allgemeine Historie"
+            Expect.equal (tabNames connect k) [ "Haustier" ] "Tab Historie"
+        }
+        test "Nach dem Umbenennen steht an übernommenem Target und Altbestand der heutige Name" {
+            let anchor, connect = BudgetEventsFixture.isolatedDb ()
+            use _ = anchor
+            let k = Guid.NewGuid()
+            listAs anchor k "Reise"
+            BudgetEventsFixture.recordLegacyGoalChangeOn
+                anchor
+                k
+                (time 7)
+                { Month = "2026-12"
+                  CategoryName = "Reise"
+                  ChangeKind = TargetEdited
+                  OldGoalTarget = Some 40000L
+                  NewGoalTarget = Some 50000L
+                  OldDate = None
+                  NewDate = None }
+            |> ignore
+            append
+                anchor
+                k
+                [ time 8, Budgeting.Events.BudgetEvent.TargetTakenOverFromYnab { CategoryName = "Reise"; Rule = takeoverTarget 50m; YnabGoalType = "NEED" }
+                  time 9, set 60m ]
+            listAs anchor k "Urlaub"
+            Expect.equal
+                (texts connect)
+                [ "Target 50,00 € → 60,00 €, Urlaub"; "Target 40,00 € → 50,00 €, Urlaub" ]
+                "allgemeine Historie"
+            Expect.equal (tabNames connect k) [ "Urlaub"; "Urlaub" ] "Tab Historie"
+        }
+        test "Fehlt die Id in der Liste, steht der gespeicherte Name, ohne ihn „unbekannte Kategorie“" {
+            let anchor, connect = BudgetEventsFixture.isolatedDb ()
+            use _ = anchor
+            let known, unknown = Guid.NewGuid(), Guid.NewGuid()
+            listAs anchor (Guid.NewGuid()) "Andere"
+            append
+                anchor
+                known
+                [ time 7, Budgeting.Events.BudgetEvent.TargetTakenOverFromYnab { CategoryName = "Reise"; Rule = takeoverTarget 50m; YnabGoalType = "NEED" }
+                  time 9, set 60m ]
+            append anchor unknown [ time 8, set 50m ]
+            Expect.equal
+                (texts connect)
+                [ "Target 50,00 € → 60,00 €, Reise"; "Target angelegt, 50,00 € monatlich, unbekannte Kategorie" ]
+                "gespeicherter Name vor dem Ersatztext"
+        }
+    ]

@@ -253,6 +253,13 @@ let loadOn (conn: SqliteConnection) : CategoryList =
         categories
         |> List.filter (fun c -> c.GroupId |> Option.forall (fun id -> not (groupIds.Contains id))) }
 
+/// Die heutigen Namen aller Kategorien der Liste, auch deaktivierter, interner und in YNAB gelöschter.
+let loadCategoryNamesOn (conn: SqliteConnection) : Map<Guid, string> =
+    let list = loadOn conn
+    (list.Groups |> List.collect (fun g -> g.Categories)) @ list.Ungrouped
+    |> List.map (fun c -> (let (YnabCategoryId id) = c.Id in id), c.Name)
+    |> Map.ofList
+
 /// Die Meldung, wenn BBs Kategorienliste nicht lesbar ist. Die Ursache bleibt im Server-Log.
 [<Literal>]
 let CategoryListUnreadableText = "Kategorienliste nicht lesbar."
