@@ -43,3 +43,6 @@ Stand nach budgeting-nv1td (Ablehnung geht beim Verlassen verloren) samt Review:
 - `ApplyLostText` und `ruleTestLostText` haben schon einen festen deutschen Grund.
 
 Verfeinert am 2026-12-23, Fundstellen am Code geprüft. Aus der Backlog-Triage vom selben Tag, nicht im Browser nachgestellt. Berührt fast alle Client-Komponenten, deshalb allein in einer Welle.
+
+## Verifier note (iteration 1)
+FAIL: Der Pin-Knopf im Budget-Panel zeigte einen Abbruch rot als „Nicht gespeichert: …“ (Kriterium 4), weil `PinsSaved` Abbruch und Ablehnung nicht unterschied. Dazu passten zwei README-Sätze und ein Kommentar nicht. Vom Conductor behoben: `PinFault` trennt beide, der Abbruch steht gelb im Budget-Panel, im Block und im Sheet „Angepinnt“. Zwei Tests, vor dem Fix rot.
