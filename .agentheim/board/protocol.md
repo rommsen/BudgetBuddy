@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 02:03 -- Review-Lauf: infrastructure-hndrc
+
+**Type:** Review / Review-Lauf
+**Bereich:** e5ffaee0..7ef3e486, infrastructure-hndrc („Wer bist du?“ je Gerät)
+**Agents:** review-backend, review-frontend, review-design, review-tests, review-complexity
+**Funde:** behoben 18, verworfen 10, Rückfrage 2 (Prüfliste), Ticket 0
+**Commits:** 167a44f8, d8e40d76, e4f85628, 33e89f74
+**Verworfen:** Status 500 bei nicht lesbarer Tabelle `users` (nichts geschrieben, Kennung und Log sind da); Header vor dem Lesen parsen und Helfer `readWithNames` (kein Nutzen bei wenigen Zeilen); gemeinsamer Zustand und gemeinsames Modul für Personen und Nutzer (nur zwei Verwendungen); `localStorage.clear()` in einem anderen Tab (BB ruft es nicht auf); Grundlinie bei umbrechendem langem Namen; doppelter Fehlertext beim ersten Lesen (gleich wie Personen); „Wann nicht“ für `choiceRow`; Bühne für Buddys Flug auf „Wer bist du?“ (ohne sie eine Warnung in der Konsole); Parameter `newId` an `usersApiWith` (gleiche Form wie `categoryApiWith`)
+**Rückfragen:** Neuladen anderer Tabs verwirft laufende Eingaben; „<Name> in BB“ oder nur der Name in der Budget-Historie
+**Verifikation:** VERIFY: PASS (dotnet 7113, node 552), Sweeps 63 grün. Erster Lauf rot: `budget-money-tab.test.mjs` zählte einen Aufruf zu früh, in 33e89f74 behoben. Skizzen-Vergleich nur mit der leeren Live-Region `settings-users-hint` als Unterschied.
+
+---
+
 ## 2026-12-23 01:14 -- Task verified and completed: infrastructure-hndrc - "„Wer bist du?“ je Gerät, Nutzer in den Einstellungen, Name in der Historie"
 
 **Type:** Work / Task completion

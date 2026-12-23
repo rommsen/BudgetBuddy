@@ -118,3 +118,7 @@ Die Handänderungen stehen nur in den drei Dateien, weil `--hand` alle Paare auf
 ### Nachtrag ADR 0121
 
 **Nachtrag 2026-12-23 (infrastructure-hndrc):** Punkt 5 ist umgesetzt, `src/Server/Api.fs` setzt nicht mehr fest Roman. Die Ablehnung gilt für jeden schreibenden Endpoint von `LedgerApi`, `BudgetApi` und `CategoryApi`, auch für die, die nur Zustand schreiben. Einstellungen, Regeln, Abruf, Steckbriefe, `UsersApi` und `/bot/` brauchen keinen Header. Eine ungültige Referenz ist auch beim Lesen des Budgets ein Fehler. Schema und Saat der Nutzer liegen in `src/Server/UserStore.fs`, die festen Ids weiter in `src/Server/Users.fs`.
+
+### Nach dem Review-Lauf (2026-12-23)
+
+`npm run skizze:vergleich -- infrastructure-hndrc` meldet jetzt je Breite einen Unterschied: `settings-users-hint` gibt es nur in BB. Das ist die leere Live-Region des gelben Hinweises, wie in der Karte „Personen“. Leer nimmt sie keinen Platz ein, sichtbar ändert sich nichts.
