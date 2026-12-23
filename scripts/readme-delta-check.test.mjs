@@ -1268,6 +1268,14 @@ test("Prüfung 9: ohne --task kommt die eigene Task-Id aus Dateiname, Worktree o
   withNamesRepo({ budgeting: LIVE }, (dir) => {
     assert.match(runNames(dir).stdout, /eigene Task-Id unbekannt, --task <id> angeben/);
   });
+  // Durch das ganze Skript: die Id kommt aus dem Namen der Delta-Datei.
+  withNamesRepo({ budgeting: LIVE, ledger: "- **Liste:** gelesen erst mit ledger-ab12c." }, (dir) => {
+    const delta = path.join(dir, "ledger-ab12c.delta-budgeting.iter-1.json");
+    writeFileSync(delta, "[]");
+    const res = runNames(dir, ["--delta", delta]);
+    assert.equal(res.status, 1);
+    assert.match(res.stderr, /Prüfung 9 \(eigene Task-Id\) verletzt/);
+  });
 });
 
 test("findOwnTaskPromises findet die Id auch in Backticks, in einer Aufzählung und über einen Umbruch", () => {
