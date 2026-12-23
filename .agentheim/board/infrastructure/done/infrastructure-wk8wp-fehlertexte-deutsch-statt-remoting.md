@@ -61,6 +61,8 @@ Ohne Verbindung steht jetzt überall „keine Verbindung zum Server“, bei eine
 - Die abgelehnte Target-Änderung ist auch bei geschlossenem Tab rot. `feedbackWhereSeen` entfällt, die Frage „sieht man das Formular?“ beantwortet `formSeen`.
 - Im Dialog Targets anwenden steht der Abbruch einer Pause gelb (`PreviewPauseLost`, neu `Feedback.rowLost`, auch auf `/styleguide`).
 
+- Anpinnen (Conductor, nach Verifier-FAIL): Ein Abbruch steht gelb als „Ob gespeichert wurde, ist unklar: <Grund>.“, eine Ablehnung rot, im Budget-Panel, im Block und im Sheet „Angepinnt“ (`PinFault`). Zwei Tests in `OverviewPinsTests.fs`, vor dem Fix rot. Danach die 76 Tests „Angepinnt“, `npm run build` und beide Wächter grün, das volle Gate läuft am Endstand.
+
 **Server**
 - `Rules.CommandHandlers.storageFailed` schreibt die Ausnahme mit Stack ins Log („[Regeln] <Vorgang> fehlgeschlagen: …“). Der Client bekommt „BB konnte die Regeln nicht speichern. Der Grund steht im Server-Log.“ für `create_rule`, `update_rule`, `restore_rule`, `delete_rule` und `reorder_rules`.
 - `getRule` ist weg, samt Fall in `RemotingEndpointNegativeTests.fs`.
@@ -93,7 +95,7 @@ Ohne Verbindung steht jetzt überall „keine Verbindung zum Server“, bei eine
 - Sheet „Abrufen“: „Der Abruf brach ab: <Grund>. Bitte neu abrufen.“ statt „Die Verbindung zum Server brach ab (<Grund>). …“. Mit den neuen Gründen wäre der alte Satz doppelt oder bei einem Serverfehler falsch.
 - Vorschau Targets anwenden: Bricht „Rückgängig“ ab, heißt die Zeile „Unklar, ob die Pause bei Kleidung aufgehoben ist: …“ statt „Pause bei Kleidung nicht aufgehoben: …“.
 
-**Nicht geändert:** Außerhalb des Budgets bleibt ein Abbruch in der Farbe von heute, etwa im Kassenbuch und bei den Pins auf der Übersicht rot. Beim Muster-Test steht weiter für jeden gescheiterten Aufruf `ruleTestLostText`.
+**Nicht geändert:** Außerhalb des Budgets bleibt ein Abbruch in der Farbe von heute, etwa im Kassenbuch rot. Beim Muster-Test steht weiter für jeden gescheiterten Aufruf `ruleTestLostText`.
 
 **README:** Delta für infrastructure im Block, dazu `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/infrastructure-wk8wp.delta-budgeting.iter-1.json`, `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/infrastructure-wk8wp.delta-categorization.iter-1.json` und `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/infrastructure-wk8wp.delta-banking-import.iter-1.json`. Alle vier enden in `check:readme-delta` mit Exit 0, keine Einträge zum Nachlesen, budgeting mit `--hand`, die anderen mit `--also budgeting=<Delta>`, weil `feedbackWhereSeen` nur dort steht. ledger, factsheets, design-system und ynab-sync durchsucht (Http error, Netzfehler, Abbruch, getRule): kein Satz wird falsch, kein Delta. `standards/frontend/styleguide.md` ist im Diff nachgezogen.
 
@@ -105,4 +107,3 @@ Zwei Handänderungen für budgeting, weil der Anker „Rückgängig“ mehrfach 
   NEU: sonst mit ihrem Namen in der Leiste (`previewPauseAwayText`), der Abbruch gelb (`previewPauseLostAwayText`), die anderen rot.
 
 **Kann-Sammlung (ledger):** Beim Schreiben im Kassenbuch steht ein Abbruch rot als „Nicht geändert: keine Verbindung zum Server“, obwohl der Ausgang offen ist. Nur Fragen und „Neue Buchung“ behandeln das eigens.
-**Kann-Sammlung (budgeting):** Dasselbe beim Anpinnen auf der Übersicht („Nicht gespeichert: …“).
