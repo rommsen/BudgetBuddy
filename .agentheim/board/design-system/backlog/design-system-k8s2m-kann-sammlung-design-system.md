@@ -43,7 +43,7 @@ Am 2026-12-23 am Code durchgesehen und neu geschrieben. Die früheren Einträge 
 
 **Weitere Bausteine ohne Aufrufer**
 
-8. Ohne Aufrufer in Seiten und Galerie: `Loading.ring`, `dots`, `cardLoading`, `buttonSpinner`, `progressIndeterminate`, `withShimmerNeon`, `withShake`, `successMessage`, `Modal.alert`, `loading`, `fullScreen`, `custom`, `footerWithLeft`. `PageHeader.calm` steht nur in der Galerie. In `styles.css` nutzt keine F#-Datei `.progress-track`, `.progress-segment` samt Farben, `.tx-actions`, `.tx-payee-edit`, `.top-action-bar*` (Worker design-system-cz7w7).
+8. Ohne Aufrufer in Seiten und Galerie: `Loading.ring`, `dots`, `cardLoading`, `buttonSpinner`, `progressIndeterminate`, `withShimmerNeon`, `withShake`, `successMessage`, `statsGridSkeleton`, `Modal.alert`, `loading`, `fullScreen`, `custom`, `footerWithLeft`, `ErrorDisplay.hero`, `fullPage`, `forRemoteData`. Vier davon empfiehlt Styleguide §5 noch (`statsGridSkeleton`, `hero`, `fullPage`, `forRemoteData`). `PageHeader.calm` steht nur in der Galerie. In `styles.css` nutzt keine F#-Datei `.progress-track`, `.progress-segment` samt Farben, `.tx-actions`, `.tx-payee-edit`, `.top-action-bar*` (Worker und Review design-system-cz7w7). `.date-header` nutzt nur noch das Skeleton in `Loading.fs`, mit 52 px Abstand für eine Filterzeile, die es nicht mehr gibt.
 
 **Screenreader**
 

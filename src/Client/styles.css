@@ -1535,7 +1535,7 @@ body:has(.jump-back) .list-panel {
    ============================================================ */
 .date-header {
   position: sticky;
-  /* 52px für eine haftende Filterzeile darüber, oben steht keine Leiste mehr (design-system-k6kfw) */
+  /* 52px Abstand nach oben, nur noch vom Skeleton in `Loading.fs` genutzt (design-system-k6kfw) */
   top: calc(52px + env(safe-area-inset-top, 0px));
   z-index: 5;
   display: flex;
@@ -2453,7 +2453,7 @@ body:has(.jump-back) .list-panel {
   }
 }
 
-/* Date header top offset for desktop: nur unter den haftenden Filtern, oben steht keine Leiste mehr */
+/* Date header top offset for desktop, ohne den Abstand für die Statusleiste */
 @media (min-width: 768px) {
   .date-header { top: 52px; }
 }

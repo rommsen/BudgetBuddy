@@ -468,8 +468,7 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
                 AutoFetchIntervalInput = settings.Sync.AutoFetchIntervalMinutes
         }
         // Die Karte „Konten“ braucht die Konten für ihre Auswahl, die Zeile „nach <Konto>“ der Karte ING ihre Namen.
-        let loading, cmd = loadIngYnabAccounts ports updatedModel
-        loading, cmd
+        loadIngYnabAccounts ports updatedModel
 
     | SettingsLoaded (Error err) ->
         // Kein Toast: die Seite zeigt „Einstellungen konnten nicht geladen werden“ mit „Erneut versuchen“.
@@ -554,8 +553,7 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
             | Success settings ->
                 Success { settings with Sync = { settings.Sync with DaysToFetch = sent.DaysToFetch } }
             | other -> other
-        let saved, cmd = savedForm SyncSection { model with Settings = updatedSettings; SyncSave = None; EditingSection = None }
-        saved, cmd
+        savedForm SyncSection { model with Settings = updatedSettings; SyncSave = None; EditingSection = None }
 
     | SyncSettingsSaved (_, Error failure) ->
         saveFault SyncSection failure { model with SyncSave = None }, Cmd.none
@@ -728,8 +726,7 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
 
     // Nach Verbindungstest, TAN oder Trennen leuchtet die Zeile mit der neuen Plakette.
     | BankStatusLoaded (_, Ok status) when model.BankFlashPending ->
-        let flashed, cmd = startFlash BankRow { model with BankStatus = Success status; BankFlashPending = false }
-        flashed, cmd
+        startFlash BankRow { model with BankStatus = Success status; BankFlashPending = false }
 
     | BankStatusLoaded (_, Ok status) ->
         { model with BankStatus = Success status }, Cmd.none
@@ -829,8 +826,7 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
     | SetIngAccountStartDate _
     | SaveIngAccounts
     | IngAccountsSaved _ ->
-        let next, cmd = ingStep ports msg model
-        next, cmd
+        ingStep ports msg model
 
     | PersonsMsg personsMsg ->
         let persons, cmd = Persons.updateWith ports.Persons personsMsg model.Persons

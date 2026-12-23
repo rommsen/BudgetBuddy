@@ -1498,7 +1498,7 @@ let private loadingSection =
 
 let private errorSection =
     section "10. ErrorDisplay" [
-        note "Fehlerdarstellung — direkt und ehrlich, benennt was passiert ist. Kurzes Erfolgs-Feedback → Toast. styleguide.md §5/§8."
+        note "Fehlerdarstellung — direkt und ehrlich, benennt was passiert ist. Eine Rückmeldung nach einer Aktion → Feedback. styleguide.md §5, §7.13 und §8."
         // data-ds-card (s. cardSection) ist der Export-Marker für components-errordisplay.html.
         Html.div [
             prop.custom ("data-ds-card", "components-errordisplay")
@@ -2086,6 +2086,17 @@ let private FeedbackDemo () =
                                     "Nicht verschoben:"
                                     (Some "Der Monat ist nicht lesbar. Das Geld steht noch in Lebensmittel.")
                                     None)
+                        ]
+                    ]
+                ]
+                // budgeting-v7e3k: am Handy die Ablehnung zu einer anderen Kategorie mit deren Namen, darunter die eigene Zeile.
+                subTitle "Zwei Zeilen: oben eine andere Kategorie mit Namen, darunter die gezeigte"
+                preview [
+                    Html.div [
+                        prop.className "space-y-2"
+                        prop.children [
+                            Feedback.sheetLineSilent (msg Feedback.Tone.Error "Nicht zugewiesen · Essen: Der Monat ist nicht offen." None None)
+                            Feedback.sheetLine (msg Feedback.Tone.Ok "50,00 € nach Reise" None (Some undo))
                         ]
                     ]
                 ]
