@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 14:30 -- Review-Lauf: ledger-q8a02 und die Fixes aus dem ersten Lauf
+
+**Type:** Review / Review-Lauf
+**Bereich:** 3f50dba5..7cff51a9, dazu 798d1b8e, 544a2d9e, 562422e5
+**Agents:** review-frontend, review-tests
+**Funde:** behoben 8, verworfen 0, Rückfrage 0, Ticket 0
+**Commits:** e8d9f12e, f08e493a, 64cacfdd
+**Verworfen:** keine
+**Verifikation:** VERIFY: PASS (dotnet 7332, node 567), Sweeps 63/63 auf 64cacfdd
+
+---
+
 ## 2026-12-23 14:12 -- Task verified and completed: ledger-q8a02 - "Zahl „zu prüfen“ in der Seitenleiste und „n durchgehen“ im Kopf bleiben nach dem Prüfen stehen"
 
 **Type:** Work / Task completion
