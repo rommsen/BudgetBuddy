@@ -21,6 +21,9 @@ type Action =
 /// Wo die Rückmeldung steht (Regel R3: am Ort).
 type NotePlace =
     | AtSwitch
+    /// Unter dem Feld „Thema“, für „Kopieren“.
+    | AtCopy
+    /// Unter „Neues Thema erzeugen“.
     | AtTopic
     | AtTest
 
@@ -29,9 +32,11 @@ type NoteTone =
     | Refused
     /// Die Antwort fehlt, der Ausgang ist offen.
     | Uncertain
+    /// Wie `Uncertain`, das Neulesen läuft noch.
+    | Rereading
 
-/// Die Rückmeldung der letzten Aktion, bis zur nächsten.
-type Note = { Place: NotePlace; Tone: NoteTone; Text: string }
+/// Die Rückmeldung der letzten Aktion, bis zur nächsten. `Todo`: was danach noch zu tun ist (gelb).
+type Note = { Place: NotePlace; Tone: NoteTone; Text: string; Todo: string option }
 
 type Model = {
     Settings: RemoteData<NotificationSettings>
@@ -55,7 +60,8 @@ type Msg =
     | SendTest
     | Answered of Action * Result<NotificationSettings, Failure>
     | CopyTopic
-    | TopicCopied of succeeded: bool
+    /// Die Antwort der Zwischenablage zu diesem Thema.
+    | TopicCopied of topic: string * succeeded: bool
     /// „In ntfy abonnieren“: öffnet die App auf diesem Gerät.
     | OpenInNtfy
 
@@ -74,6 +80,7 @@ let isUserAction (msg: Msg) : bool =
     | Answered _
     | TopicCopied _ -> false
 
+let rereadingText = "Keine Antwort vom Server. Der Stand wird neu gelesen."
 let answerMissingText = "Keine Antwort vom Server. Der Stand ist neu gelesen, bitte prüfen."
 let testAnswerMissingText = "Keine Antwort. Ob die Testnachricht ankommt, ist offen."
 let copyFailedText = "Kopieren ging nicht. Bitte das Thema markieren und von Hand kopieren."
@@ -93,6 +100,15 @@ let switchOn (model: Model) (settings: NotificationSettings) : bool =
     | Some (Switching enabled) -> enabled
     | _ -> settings.Enabled
 
+/// Ist der Schalter gesperrt? Ohne Einrichtung und solange etwas anderes läuft. Beim eigenen Umschalten bleibt er frei,
+/// sonst verlöre er den Fokus; ein zweiter Tipp tut dann nichts (`updateWith`).
+let switchLocked (model: Model) (settings: NotificationSettings) : bool =
+    match model.Running with
+    | Some Renewing
+    | Some Testing -> true
+    | Some (Switching _)
+    | None -> not settings.Configured
+
 let noteAt (place: NotePlace) (model: Model) : Note option = model.Note |> Option.filter (fun note -> note.Place = place)
 
 let private placeOf (action: Action) : NotePlace =
@@ -104,8 +120,15 @@ let private placeOf (action: Action) : NotePlace =
 let private doneText (action: Action) : string =
     match action with
     | Switching _ -> "Gespeichert"
-    | Renewing -> "Neues Thema, bitte in ntfy neu abonnieren"
+    | Renewing -> "Neues Thema erzeugt"
     | Testing -> "Testnachricht gesendet"
+
+/// Was nach der Aktion noch zu tun ist: das alte Abo in ntfy bekommt nach einem neuen Thema nichts mehr.
+let private todoAfter (action: Action) : string option =
+    match action with
+    | Renewing -> Some "In ntfy neu abonnieren, sonst kommt nichts an."
+    | Switching _
+    | Testing -> None
 
 // ============================================
 // Update
@@ -158,10 +181,11 @@ let private testFailure (failure: TestMessageFailure) : Failure =
     | TestAnswerMissing -> AnswerMissing
 
 let updateWith (ports: NotificationsPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> =
-    let topic =
-        match model.Settings with
+    let topicOf (settings: RemoteData<NotificationSettings>) =
+        match settings with
         | Success settings -> settings.Topic
         | _ -> None
+    let topic = topicOf model.Settings
     match msg with
     | Load when model.Settings = Loading || model.Running.IsSome -> model, Cmd.none
     | Load ->
@@ -172,7 +196,14 @@ let updateWith (ports: NotificationsPorts) (msg: Msg) (model: Model) : Model * C
         reload ports { model with Settings = settings; Note = None }
 
     | Loaded (version, _) when version <> model.ReadVersion -> model, Cmd.none
-    | Loaded (_, Ok settings) -> { model with Settings = Success settings }, Cmd.none
+    | Loaded (_, Ok settings) ->
+        let note =
+            match model.Note with
+            | Some ({ Tone = Rereading } as note) -> Some { note with Tone = Uncertain; Text = answerMissingText }
+            // Ein anderes Gerät hat das Thema ersetzt: in der Zwischenablage liegt das alte.
+            | Some { Place = AtCopy } when settings.Topic <> topic -> None
+            | note -> note
+        { model with Settings = Success settings; Note = note }, Cmd.none
     // Auch über einen gezeigten Stand: ein veraltetes Thema sähe sonst gültig aus.
     | Loaded (_, Error reason) -> { model with Settings = Failure reason; Note = None }, Cmd.none
 
@@ -187,25 +218,28 @@ let updateWith (ports: NotificationsPorts) (msg: Msg) (model: Model) : Model * C
     | SendTest -> start Testing (ports.SendTest ()) testFailure model
 
     | Answered (action, result) ->
-        let note tone text = Some { Place = placeOf action; Tone = tone; Text = text }
-        // Ein Lesen, das während des Schreibens lief, kennt den neuen Stand nicht: seine Antwort gilt nicht mehr.
-        let answered = { model with Running = None; ReadVersion = model.ReadVersion + 1 }
+        let note tone text = Some { Place = placeOf action; Tone = tone; Text = text; Todo = None }
+        let answered = { model with Running = None }
         match result, action with
-        | Ok settings, _ -> { answered with Settings = Success settings; Note = note Done (doneText action) }, Cmd.none
+        // Ein Lesen, das während des Schreibens lief, kennt den neuen Stand nicht: seine Antwort gilt nicht mehr. Nach einer
+        // Ablehnung gilt sie, sonst bliebe ein Stand von vor einer verlorenen Antwort stehen.
+        | Ok settings, _ -> { answered with ReadVersion = model.ReadVersion + 1; Settings = Success settings; Note = note Done (doneText action) |> Option.map (fun done' -> { done' with Todo = todoAfter action }) }, Cmd.none
         | Error (NotDone reason), _ -> { answered with Note = note Refused reason }, Cmd.none
         | Error AnswerMissing, Testing -> { answered with Note = note Uncertain testAnswerMissingText }, Cmd.none
-        | Error AnswerMissing, _ -> reload ports { answered with Note = note Uncertain answerMissingText }
+        | Error AnswerMissing, _ -> reload ports { answered with Note = note Rereading rereadingText }
 
     | CopyTopic ->
         match topic with
         | Some text ->
             let pending = ports.CopyText text
             { model with Note = None },
-            Cmd.OfAsync.either (fun () -> pending) () (fun () -> TopicCopied true) (fun _ -> TopicCopied false)
+            Cmd.OfAsync.either (fun () -> pending) () (fun () -> TopicCopied (text, true)) (fun _ -> TopicCopied (text, false))
         | None -> model, Cmd.none
-    | TopicCopied succeeded ->
+    // Steht inzwischen ein anderes Thema da, liegt das alte in der Zwischenablage: „Kopiert“ wäre falsch.
+    | TopicCopied (copied, _) when topic <> Some copied -> model, Cmd.none
+    | TopicCopied (_, succeeded) ->
         let tone, text = if succeeded then Done, "Kopiert" else Refused, copyFailedText
-        { model with Note = Some { Place = AtTopic; Tone = tone; Text = text } }, Cmd.none
+        { model with Note = Some { Place = AtCopy; Tone = tone; Text = text; Todo = None } }, Cmd.none
 
     | OpenInNtfy ->
         match topic with

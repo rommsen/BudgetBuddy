@@ -6656,9 +6656,6 @@ let private reviewFoot (dispatch: Msg -> unit) (review: ReviewSession) (needsTar
 /// Der Weg, auf dem Knöpfe und Tasten die Karte am Handy hinausfliegen lassen (Skizze ledger-vf5h6 `leave`).
 type ReviewLeaveSlot = IRefValue<(ReviewCard.SwipeLeave -> (unit -> unit) -> unit) option>
 
-/// Ist das Durchgehen „Fragen an dich“ (ledger-g6jy5)?
-let private isQuestionWalk (model: Model) : bool = model.Review |> Option.exists (fun r -> r.Kind = QuestionWalk)
-
 /// Wie eine Taste die Karte verlässt: S nach links mit eingerasteter Fläche, L nach links ohne Fläche, nur wenn gefragt
 /// wird (nicht beim Zurücknehmen, nicht gesperrt, nicht beim Öffnen der Auswahl). S bleibt, solange die Karte festgehalten ist
 /// (`reviewCardHeld`, ledger-cyd1t). Enter fliegt über `Confirming`, alles andere bleibt. Rein.
@@ -6783,7 +6780,7 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
     let askText, askReason, noQuestion =
         match entry.OpenQuestion with
         | Some question when questions && asksMe model.Users question -> askBackLabel question, None, false
-        | _ when questions -> ask.Label, None, true
+        | _ when questions -> ask.Label, questionGoneReason model.Users (questionBusy model entry.Id) entry, true
         | _ -> ask.Label, ask.DisabledReason, false
     let askLeave = reviewLeaveOf model KeyAsk
     // Der offene Split-Editor (am PC im Panel daneben) oder eine laufende Kategorie hält die Karte fest (ledger-cyd1t).
@@ -6920,7 +6917,11 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
     React.Fragment [
         // Die Karte „Fragen an dich“ füllt auch am PC den Platz (Skizze ledger-g6jy5), gewischt wird nur am Handy.
         if desk && questions then
-            Html.div [ prop.className "relative flex min-h-0 flex-1 flex-col"; prop.children [ ReviewCard.cardFill false cardProps content ] ]
+            Html.div [
+                // An dieser Hülle misst die Auswahl der Kategorie ihre Höhe (`CategoryPicker.popoverRevealed`).
+                prop.className "relative flex min-h-0 flex-1 flex-col [container-type:size]"
+                prop.children [ ReviewCard.cardFill false cardProps content ]
+            ]
         elif desk then ReviewCard.card false cardProps content
         else
             ReviewCard.SwipeStage
@@ -7078,7 +7079,7 @@ let private reviewEditors (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
                 [ match payeeEdit with
                   | Some edit -> PayeePicker.view (payeePickerProps dispatch model entry edit (Viewport.isFinePointer ()))
                   | None -> () ]
-        if model.Review |> Option.exists (fun r -> r.Kind = QuestionWalk) then
+        if isQuestionWalk model then
             let memoEdit = memoEditFor model entry
             let editor =
                 [ match memoEdit with
@@ -7112,7 +7113,7 @@ let private questionEnd (model: Model) (review: ReviewSession) (count: int) (onB
             match questionsStillOpen model with
             | None -> Card.sheetMessageBusy "questions-end-message" "Einen Moment" "Die letzte Frage wird gespeichert."
             | Some stillOpen ->
-                let title, text, allAnswered = questionEndText count stillOpen
+                let title, text, allAnswered = questionEndText model.Users.Load count stillOpen
                 Card.sheetMessage "questions-end-message" allAnswered title text
             Button.view { Button.defaultProps with Text = "Zur Übersicht"; Variant = Button.Primary; OnClick = onBack }
             match reviewEndLine review with

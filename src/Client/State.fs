@@ -582,7 +582,7 @@ let init () : Model * Cmd<Msg> =
         Rules = rulesModel
         Ledger = { ledgerModel with Users = users }
         Budget = Components.Budget.State.init ()
-        Overview = { Components.Overview.Types.init with Me = users.Me }
+        Overview = { Components.Overview.Types.init with Me = users.Me; UsersLoad = users.Load }
         Reports = Components.Reports.Types.initAt (Client.BerlinDate.today ())
         Wealth = Components.Reports.WealthTypes.initAt (Client.BerlinDate.today ())
         Factsheets = Components.Factsheets.Types.initAt (Client.BerlinDate.today ())
@@ -1042,7 +1042,7 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
             { model with
                 Settings = settingsModel'
                 Ledger = { ledgerAfterSettings with Users = users }
-                Overview = { model.Overview with Me = users.Me } }
+                Overview = { model.Overview with Me = users.Me; UsersLoad = users.Load } }
         model', Cmd.batch [ Cmd.map SettingsMsg settingsCmd; externalCmd; syncCategoriesCmd ]
 
     // ============================================
@@ -1230,11 +1230,16 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
 
         // Nach dem Erfassen aus der Übersicht (ledger-s1weh) und nach seinem „Rückgängig“ bleibt man dort; „Zu tun“,
         // Zähler und neueste Buchungen ziehen nach. Auch nach einem Fehlschlag: ging nur die Antwort verloren, steht die
-        // Buchung im Kassenbuch (ledger-h5d5q).
+        // Buchung im Kassenbuch (ledger-h5d5q). Ebenso nach der späten Antwort eines Befehls zur Rückfrage, dessen Seite schon
+        // verlassen ist: sonst bliebe „1 Frage an dich“ stehen (ledger-g6jy5).
         let overviewCmd =
             match ledgerMsg with
             | Components.Ledger.Types.CaptureSubmitted _
-            | Components.Ledger.Types.CapturedDiscarded (_, Ok ()) when model.CurrentPage = Overview ->
+            | Components.Ledger.Types.CapturedDiscarded (_, Ok ())
+            | Components.Ledger.Types.QuestionAnswered _
+            | Components.Ledger.Types.QuestionUndone _
+            | Components.Ledger.Types.QuestionBatchDone _
+            | Components.Ledger.Types.QuestionBatchUndone _ when model.CurrentPage = Overview ->
                 Cmd.map OverviewMsg (Cmd.ofMsg Components.Overview.Types.ReloadRequested)
             | _ -> Cmd.none
 

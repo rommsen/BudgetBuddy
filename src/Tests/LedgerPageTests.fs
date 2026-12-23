@@ -1427,6 +1427,11 @@ let private routeTests =
             Expect.isFalse (State.hideBottomNav (selecting Types.Page.Budget)) "andere Seite"
             Expect.isFalse (State.hideBottomNav (rootModel Types.Page.Ledger)) "ohne Auswahl"
         }
+
+        test "Durchgehen und Fragen an dich stehen ohne Tab-Bar, die Übersicht mit" {
+            for page, hidden in [ Types.Page.Review, true; Types.Page.Questions, true; Types.Page.Overview, false ] do
+                Expect.equal (State.hideBottomNav (rootModel page)) hidden $"{page}"
+        }
     ]
 
 // ============================================

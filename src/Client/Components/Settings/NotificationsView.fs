@@ -10,20 +10,46 @@ open Components.Settings.Notifications
 
 let private noteLine (note: Note option) =
     match note with
-    | Some { Tone = Done; Text = text } -> Html.div [ Feedback.saved text ]
+    | Some { Tone = Done; Text = text; Todo = todo } ->
+        Html.div [
+            Feedback.saved text
+            match todo with
+            | Some todo -> ErrorDisplay.inlineAttention todo
+            | None -> ()
+        ]
     | Some { Tone = Refused; Text = text } -> ErrorDisplay.inline' text
-    | Some { Tone = Uncertain; Text = text } -> ErrorDisplay.inlineAttention text
+    | Some { Tone = Uncertain; Text = text }
+    | Some { Tone = Rereading; Text = text } -> ErrorDisplay.inlineAttention text
     | None -> Html.none
 
-/// Ein Knopf als Text (Skizze). Läuft gerade etwas, ist er blass und tut nichts, behält aber den Fokus.
-let private textButton (testId: string) (classes: string) (locked: bool) (text: string) (onClick: unit -> unit) =
+/// Der Platz unter dem Feld „Thema“ (Vorbild `Feedback.savedLine`): er steht auch ohne Text da, damit „Kopiert“ die Knöpfe
+/// darunter nicht verschiebt und vorgelesen wird.
+let private copyNote (model: Model) =
+    Html.div [
+        prop.custom ("data-testid", "notify-copy-note")
+        prop.role "status"
+        prop.className "flex min-h-4 items-center"
+        prop.children [
+            match noteAt AtCopy model with
+            | Some { Tone = Done; Text = text } -> Feedback.saved text
+            | note -> noteLine note
+        ]
+    ]
+
+/// Ein Knopf als Text (Skizze). Läuft gerade etwas, ist er blass und tut nichts, behält aber den Fokus. `running`: die
+/// eigene Aktion läuft, dann dreht ein Spinner davor.
+let private textButton (testId: string) (classes: string) (locked: bool) (running: bool) (text: string) (onClick: unit -> unit) =
     Html.button [
         prop.type'.button
         prop.custom ("data-testid", testId)
         prop.className (if locked then classes + " opacity-50" else classes)
         if locked then prop.ariaDisabled true
+        if running then prop.ariaBusy true
         prop.onClick (fun _ -> if not locked then onClick ())
-        prop.text text
+        prop.children [
+            if running then Html.span [ prop.className "mr-1.5 inline-flex shrink-0"; prop.children [ Icons.spinnerArc Icons.XS Icons.Inherit ] ]
+            Html.text text
+        ]
     ]
 
 let private topicBox (topic: string) (locked: bool) (dispatch: Msg -> unit) =
@@ -46,6 +72,7 @@ let private topicBox (topic: string) (locked: bool) (dispatch: Msg -> unit) =
                 "notify-copy"
                 $"inline-flex min-h-[48px] md:min-h-0 shrink-0 items-center px-1 {Tokens.FontSizes.xs} {Tokens.FontWeights.semibold} {Tokens.Colors.accent} touch-manipulation hover:underline"
                 locked
+                false
                 "Kopieren"
                 (fun () -> dispatch CopyTopic)
         ]
@@ -63,12 +90,13 @@ let private setup (model: Model) (settings: NotificationSettings) (dispatch: Msg
                 prop.text "Einmal je Handy: die App ntfy installieren, dann hier dein Thema abonnieren."
             ]
             match settings.Topic with
-            | Some topic -> topicBox topic busy dispatch
+            | Some topic -> Html.div [ prop.className "space-y-1.5"; prop.children [ topicBox topic busy dispatch; copyNote model ] ]
             | None -> ()
             textButton
                 "notify-new-topic"
                 $"inline-flex min-h-[48px] md:min-h-0 items-center px-1 -mx-1 {Tokens.FontSizes.xs} {Tokens.Colors.accent} touch-manipulation hover:underline"
                 busy
+                (model.Running = Some Renewing)
                 "Neues Thema erzeugen"
                 (fun () -> dispatch RenewTopic)
             noteLine (noteAt AtTopic model)
@@ -118,19 +146,12 @@ let body (model: Model) (dispatch: Msg -> unit) =
             | Failure reason ->
                 ErrorDisplay.cardCompact $"Nachrichten konnten nicht geladen werden: {reason}" (Some (fun () -> dispatch Load))
             | Success settings ->
-                // Beim eigenen Umschalten bleibt der Schalter frei, sonst verlöre er den Fokus; ein zweiter Tipp tut nichts.
-                let locked =
-                    match model.Running with
-                    | Some Renewing
-                    | Some Testing -> true
-                    | Some (Switching _)
-                    | None -> not settings.Configured
                 Input.switchRow
                     "notify-switch"
                     "Nachricht, wenn mich jemand fragt"
                     "Mehrere Fragen kommen zusammen, 5 Minuten nach der letzten. In der Nachricht stehen nur Name und Zahl."
                     (switchOn model settings)
-                    locked
+                    (switchLocked model settings)
                     (SetEnabled >> dispatch)
                 noteLine (noteAt AtSwitch model)
                 if not settings.Configured then

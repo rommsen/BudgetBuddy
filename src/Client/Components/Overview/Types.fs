@@ -34,6 +34,8 @@ type Model = {
     QuestionsRequest: int
     /// Der Nutzer dieses Geräts. Der Haupt-State hält ihn auf dem Stand der Einstellungen.
     Me: UserId option
+    /// Wie es um die Liste der Nutzer steht, aus derselben Quelle. Scheiterte sie, ist `Me` nicht geprüft (`knownMe`).
+    UsersLoad: UsersLoad
     /// Die Nummer der jüngsten Anfrage der neuesten Buchungen samt Zählern. Jede Auslösestelle zählt hoch, eine
     /// Antwort mit älterer Nummer wird verworfen: sonst setzte eine langsame alte Antwort den Stand zurück.
     RecentRequest: int
@@ -101,6 +103,7 @@ let init : Model =
       Questions = NotAsked
       QuestionsRequest = 0
       Me = None
+      UsersLoad = UsersPending
       RecentRequest = 0
       TodoSourcesRequest = 0
       MonthRequest = 0
@@ -485,6 +488,15 @@ let private answered (rd: RemoteData<'a>) =
     | NotAsked | Loading -> false
     | Success _ | Failure _ -> true
 
+/// Der Nutzer des Geräts, soweit BB ihn kennt: scheiterte die Liste der Nutzer und kommt er in keiner offenen Frage vor,
+/// ist die gemerkte Id nicht belegt. Dann zählt in „Zu tun“ jede Frage, statt dass „Alles erledigt“ dasteht. Rein.
+let private knownMe (model: Model) (questions: OpenQuestionView list) : UserId option =
+    let named (me: UserId) = questions |> List.exists (fun question -> question.AskedUserId = me || question.AskedByUserId = me)
+    match model.UsersLoad with
+    | UsersFailed -> model.Me |> Option.filter named
+    | UsersPending
+    | UsersReady -> model.Me
+
 /// „Zu tun“ aus dem Modell. Es steht erst, wenn Monat, neueste Buchungen und offene Fragen geantwortet haben, damit die
 /// Liste nicht Eintrag für Eintrag wächst. Ohne Zähler oder ohne Fragen steht der Fehler: kein „Alles erledigt“, und keine
 /// Liste, in der die Fragen still fehlen.
@@ -495,14 +507,14 @@ let todoState (model: Model) : TodoState =
         match model.Recent, model.Questions with
         | Failure message, _
         | _, Failure message -> TodosFailed message
-        | _, questions ->
+        | _, answer ->
+            let questions = answer |> RemoteData.toOption |> Option.defaultValue [] |> List.choose (fun entry -> entry.OpenQuestion)
             let list =
                 todos
                     { Month = (match model.Month with Success m -> Some m | _ -> None)
                       NeedsReview = model.NeedsReviewCount
-                      Questions =
-                        questions |> RemoteData.toOption |> Option.defaultValue [] |> List.choose (fun entry -> entry.OpenQuestion)
-                      Me = model.Me
+                      Questions = questions
+                      Me = knownMe model questions
                       Today = model.Today
                       ImportStand = model.ImportStand
                       IngLoginBlock = model.IngLoginBlock }
