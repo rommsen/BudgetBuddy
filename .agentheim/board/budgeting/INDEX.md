@@ -10,14 +10,15 @@ Catalog of this bounded context's tasks by status.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 3
-- **Todo:** 0
+- **Backlog:** 2
+- **Todo:** 1
 - **Doing:** 0
 - **Done:** 117
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **budgeting-nv1td** — "Lehnt BB eine Zuweisung ab, nachdem Roman die Budget-Seite oder die Kategorie gewechselt hat, erfährt er es nicht" (bug) — `todo/budgeting-nv1td-ablehnung-geht-beim-verlassen-verloren.md`
 <!-- todo-list:end -->
 
 ### Doing
@@ -81,7 +82,6 @@ prior-art matcher additionally checks `done-archive/` when present.
 
 ### Backlog
 <!-- backlog-list:start -->
-- **budgeting-nv1td** — "Lehnt BB eine Zuweisung ab, nachdem Roman die Budget-Seite oder die Kategorie gewechselt hat, erfährt er es nicht" (bug) — `backlog/budgeting-nv1td-ablehnung-geht-beim-verlassen-verloren.md`
 - **budgeting-wnkgj** — "Budget-Ansichten angleichen: Breite am PC, Köpfe, gewählte Zeile, Suche" (feature) — `backlog/budgeting-wnkgj-budget-angleichen.md`
 - **budgeting-h9c3w** — "Kann-Sammlung budgeting" (chore) — `backlog/budgeting-h9c3w-review-befunde-sammlung.md`
 <!-- backlog-list:end -->
