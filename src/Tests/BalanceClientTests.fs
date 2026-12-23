@@ -288,7 +288,7 @@ let private flowTests =
         test "Bricht das Rückgängig ab, steht gelb, dass es unklar ist, der Monat wird gelesen, ein zweites Rückgängig gibt es nicht" {
             match stepsWith (ctxAt 2) [ UndoRun; UndoLost (2, "Http error (0)"); UndoRun ] (fst (steps [ Submit; written ] filled)) with
             | Some sheet, effects ->
-                Expect.equal (result sheet) (Some (ResultUnclear "Unklar, ob zurückgeholt wurde: Http error (0). Der Stand wird neu gelesen.")) "Ergebnis"
+                Expect.equal (result sheet) (Some (ResultUnclear "Unklar, ob zurückgeholt wurde: Http error (0).")) "Ergebnis"
                 Expect.equal (sheet.Run |> Option.bind (fun r -> r.FollowUp)) (Some (CallBroken "Http error (0)")) "Grund am Lauf"
                 Expect.equal (undos effects) 1 "kein zweites Rückgängig"
                 Expect.isTrue (stale effects) "neu lesen"
@@ -718,7 +718,7 @@ let private lostAnswerTests =
           "Zurücknehmen, gleich nach einem geschriebenen Lauf", sending, [ bm (Answered (1, Ok (reportOf [ restaurant, 92m, Written ]))) ], [ bm Close; openMsg; retyped ]
           "Rückgängig, neue Eingabe", undoing, [ bm (UndoLost (2, "weg")) ], [ retyped ]
           "Rückgängig, Sheet neu geöffnet", undoing, [ bm (UndoLost (2, "weg")) ], [ bm Close; openMsg; retyped ] ]
-    testList "Nach einer verlorenen Antwort" [
+    testList "Vor und nach dem Neu-Lesen des Monats" [
         test "Vor dem Neu-Lesen und nach einem gescheiterten geht kein zweiter Auftrag hinaus" {
             for name, before, lost, again in secondTries do
                 let unclear = budgetRun lost before
@@ -769,7 +769,26 @@ let private lostAnswerTests =
                 Expect.isFalse (submitButton (Components.Budget.Month.monthIsFresh quiet) month sheet).Enabled "gesperrt"
                 Expect.equal (submitHint (Components.Budget.Month.balanceNamesLock quiet) month sheet) None "kein Satz"
                 Expect.equal (callsAfter [ bm Submit ] quiet) 0 "sendet nicht"
+                let failed = budgetRun [ failedRead quiet ] quiet
+                Expect.equal
+                    (submitHint (Components.Budget.Month.balanceNamesLock failed) month sheet)
+                    (Some "Zurücknehmen geht erst wieder, wenn die Beträge neu geladen sind.")
+                    "gescheitert: der Grund steht da"
             | None -> failtest "Sheet erwartet"
+        }
+        // Review-Fund budgeting-wks7m: „Der Stand wird neu gelesen.“ stand auch nach gescheitertem und gelungenem Neu-Lesen da.
+        test "Ein unklarer Ausgang sagt in jedem Stand, wie es um das Neu-Lesen steht, beim Zurücknehmen und beim Rückgängig" {
+            let note (model: Components.Budget.Types.Model) =
+                model.Balance |> Option.bind (rereadNote (Components.Budget.Month.monthIsFresh model))
+            for name, before, lost in [ "Zurücknehmen", sending, CallLost (1, "weg"); "Rückgängig", undoing, UndoLost (2, "weg") ] do
+                let unclear = budgetRun [ bm lost ] before
+                Expect.isNone (note unclear) $"{name}: noch nicht gelesen"
+                Expect.isNone (Components.Budget.Month.balanceStaleHint unclear) $"{name}: liest noch"
+                let failed = budgetRun [ failedRead unclear ] unclear
+                Expect.isSome (Components.Budget.Month.balanceStaleHint failed) $"{name}: gescheitert, „Neu laden“ im Sheet"
+                Expect.isNone (note failed) $"{name}: gescheitert, nicht als geladen gemeldet"
+                let read = budgetRun [ Components.Budget.Types.Reloaded (unclear.MonthGeneration, Ok month) ] unclear
+                Expect.equal (note read) (Some "Die Beträge sind jetzt neu geladen. Sie zeigen, ob es geklappt hat.") $"{name}: gelesen"
         }
         test "Nach dem Lauf stehen weder Sperre noch „Neu laden“ im Sheet, „Fertig“ geht" {
             let done' = budgetRun [ bm (Answered (1, Ok (reportOf [ restaurant, 92m, Written ]))) ] sending

@@ -362,9 +362,15 @@ let balanceNamesLock (model: Model) : bool =
     not (monthIsFresh model) && (model.Freshness = MonthUnclear || model.StaleAmounts.IsSome)
 
 /// Der Hinweis im Sheet „Minus ausgleichen“ (budgeting-wks7m): scheiterte das Neu-Lesen, ist Zurücknehmen gesperrt, und
-/// am Handy liegt der Hinweis der Seite unter dem Sheet. Solange er dort steht, lässt die Seite ihren weg (`pageStaleHint`). Nach dem Lauf („Fertig“) sperrt nichts.
+/// am Handy liegt der Hinweis der Seite unter dem Sheet. Solange er dort steht, lässt die Seite ihren weg
+/// (`pageStaleHint`). Nach dem Lauf („Fertig“) nur, wenn die Antwort auf das Rückgängig fehlt.
 let balanceStaleHint (model: Model) : StaleHint option =
-    if model.StaleAmounts.IsSome && model.Balance |> Option.exists (fun s -> s.Run.IsNone) then staleHint model else None
+    let waitsForRead (sheet: Components.Budget.Balance.BalanceSheet) =
+        match sheet.Run with
+        | None -> true
+        | Some { FollowUp = Some (Components.Budget.Balance.CallBroken _) } -> true
+        | Some _ -> false
+    if model.StaleAmounts.IsSome && model.Balance |> Option.exists waitsForRead then staleHint model else None
 
 /// Der Hinweis der Seite unter „Zu verteilen“: `staleHint`, außer das Sheet „Minus ausgleichen“ zeigt ihn schon. Am PC
 /// stünde er sonst doppelt und schöbe das Panel samt Knopf nach unten.
