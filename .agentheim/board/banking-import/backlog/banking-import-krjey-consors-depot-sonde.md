@@ -18,7 +18,9 @@ prior_art: [ledger-d3p7v]
 Laut Research verlangt die Consorsbank beim FinTS-Log-in eine TAN. Ob sie Depotbestand und Depotumsätze liefert, zeigt nur ein eigener Dialog (ADR 0117 Punkt 10). Bis dahin steht Consors nicht in BB (Roman 2026-12-18).
 
 ## What
-Mit Roman und der Consors-App ein Dialog-Init mit python-fints außerhalb des Repos, wie `banking-import-y7m4r` bei der ING: BPD und UPD lesen, HKWPD einmal, HIPINS und TAN-Häufigkeit notieren, keine Daten ins Repo.
+Mit Roman und der Consors-App ein Dialog-Init mit python-fints außerhalb des Repos, wie `banking-import-y7m4r` bei der ING: BPD und UPD lesen, HKWPD einmal, HIPINS und TAN-Häufigkeit notieren, keine Daten ins Repo. Ob die BPD HKWDU anbietet, nur notieren: python-fints hat dafür keine dokumentierte Methode.
+
+Voraussetzungen: Consorsbank-App statt SecurePlus, eigene Produktnummer (vorhanden). Die FinTS-Adresse stammt aus einer einzigen Quelle und ist ungeprüft.
 
 Stop-Loss: Zeigt sich mitten im Spike, dass die Lösung schon bekannt und günstig ist, wird sie festgehalten und der Spike endet. Verlangt schon der Log-in eine TAN je Dialog und gibt es kein entkoppeltes Verfahren, endet der Spike mit „kein automatischer Abruf“ und den Optionen (Abruf von Hand mit TAN, CSV-Import, Wert von Hand). Nach höchstens einer Sitzung mit Roman endet er in jedem Fall mit Befund.
 
@@ -29,3 +31,4 @@ Stop-Loss: Zeigt sich mitten im Spike, dass die Lösung schon bekannt und günst
 
 ## Notes
 Grundlage: ADR 0117 (Depots als Wertpapierkonten), Spike `ledger-d3p7v`. Keine echten Bestände, ISINs, Depotnummern oder Beträge in Code, Tests, Fixtures oder Doku (Repo öffentlich).
+Stand 2026-12-23: Depotabruf, MT535-Leser und Depot-Ansicht sind für die ING gebaut, eine zweite Bank kann darauf aufsetzen. Die Folge-Task prüft dann „dieselbe Depotnummer bei einer anderen Bank geht“ und „Konten gehören nur zur Bank ihres Depots“.

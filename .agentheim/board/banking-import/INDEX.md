@@ -62,9 +62,9 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
+- **banking-import-q3v8k** — "Kontowahl in den Einstellungen am Handy als Sheet statt Dropdown" (feature) — `backlog/banking-import-q3v8k-kontowahl-importkonto-am-handy-als-sheet.md`
+- **banking-import-h6m2w** — "Abruf bei geschlossenem Sheet: die Meldung nennt den Satz der Bank mit dem Problem" (feature) — `backlog/banking-import-h6m2w-satz-der-bank-in-der-meldung-nach-dem-abruf.md`
 - **banking-import-krjey** — "Spike: Consors-Depot-Sonde mit Roman und der Consors-App klärt, ob die Consorsbank HKWPD und HKWDU anbietet und wie oft eine TAN nötig ist" (spike) — `backlog/banking-import-krjey-consors-depot-sonde.md`
-- **banking-import-tjdjg** — "Recherche: Comdirect per FinTS statt REST-API? Liefert FinTS dieselbe Reference wie die REST-API, und wie oft verlangt Comdirect per FinTS eine TAN?" (spike) — `backlog/banking-import-tjdjg-comdirect-per-fints-recherche.md`
-- **banking-import-asr13** — "Kann-Sammlung banking-import" (chore) — `backlog/banking-import-asr13-kann-sammlung-banking-import.md`
 - **banking-import-r9tfx** — "Verlust der Bankverbindung per Web-Push melden" (feature) — `backlog/banking-import-r9tfx-verlust-der-bankverbindung-per-web-push-melden.md`
 <!-- backlog-list:end -->
 
