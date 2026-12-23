@@ -40,6 +40,21 @@ gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. 
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
 
+- **2026-12-23 vormittags (Web-Push statt ntfy, Romans Antworten umgesetzt, nicht deployt):** Auftrag Roman. ledger-fkbqw (Nachrichten
+  über Web-Push aus BB selbst, je Gerät eingeschaltet, ein Tipp öffnet „Fragen an dich“, cd2af0e5) löst ntfy ab, neuer ADR 0124 ersetzt
+  0123. ledger-xh9mz (vier Änderungen aus Gruppe 84 der Prüfliste: Kürzel nur mit Namen, ein Hauptknopf bei Rückfragen, Kasten beim
+  Durchgehen, a0397f8b). Verifier PASS in Iteration 1 und 2, Review-Lauf mit allen fünf Agents (1a3cba28, 6142330c). Endstand 6142330c:
+  VERIFY: PASS (dotnet 7261, node 567), Sweeps 63/63. Gruppe 84 ist beantwortet, neu ist Gruppe 85 mit fünf Punkten, davon zwei Fragen.
+  **Vor dem Deploy, in dieser Reihenfolge:** (1) `scripts/backup-db.sh backup`. Älterer Code liest die neuen Ereignisse nicht, zurück
+  geht es nur mit der Sicherung. (2) Den ganzen Serverstart einmal auf einer Kopie der Produktions-Datenbank laufen lassen, ohne
+  `BB_PUBLIC_URL`. Er meldet umgestellte Buchungen und offene Fragen und bricht ab, wenn Log und Zustand nicht zusammenpassen. (3) Auf
+  docker-host prüfen, dass `BUDGETBUDDY_ENCRYPTION_KEY` gesetzt ist, sonst gibt es keine Nachrichten. (4) Deploy. (5) Auf jedem Gerät BB
+  neu laden und „Wer bist du?“ beantworten, sonst lehnt BB das Speichern ab. (6) Auf den Handys die Nachrichten einschalten und testen
+  (Anleitung in Gruppe 85).
+  **Nächster Schritt:** Deploy auf Romans Auftrag, dazu die zwei Fragen in Gruppe 85. Danach ledger-qg85z (Kopf des Wertpapierkontos
+  kündigt einen falschen Betrag an) verfeinern und banking-import-r9tfx (Verlust der Bankverbindung melden, jetzt über Web-Push). In
+  `todo/` liegt nichts. `/architecture-review ledger` ist fällig (11 erledigte ledger-Tasks seit dem letzten Bestandsreview).
+
 - **2026-12-23 früh (Multi-User komplett gebaut, nicht deployt):** Auftrag Roman vom 22.12., vier Wellen über Nacht, alles auf
   `main`. infrastructure-dt2ta (Nutzer und Urheber, 22d39436), infrastructure-hndrc („Wer bist du?“ je Gerät, 7ef3e486),
   ledger-p2hd0 („<Nutzer> fragen“ löst „Lena fragen“ ab, mit Umstellung der alten Lena-Flags, b687518d), ledger-g47hp
@@ -2262,7 +2277,7 @@ jede Arbeit bremst.
   `budgeting-wbvzn`, `ledger-k4v9p`, `ledger-zjh7n`, dann `banking-import-h6qw5`, `banking-import-rrvwj`,
   `ledger-nwd34` (erledigt 2026-12-21), `ledger-qj7tk`, `ledger-tfcyr` (Glattziehen mit Roman, nach dem Einordnen in ledger-qj7tk) und `ledger-xk67j` (erledigt 2026-12-22). Consors erst
   nach der Sonde `banking-import-krjey`.
-- Benachrichtigungen: ✓ `ledger-g47hp` (Nachricht über ntfy, 2026-12-23), offen `banking-import-r9tfx` (Verlust der
-  Bankverbindung melden, jetzt über ntfy); `infrastructure-jsys4` (Web-Push) verworfen
+- Benachrichtigungen: ✓ `ledger-fkbqw` (neue Fragen über Web-Push, 2026-12-23, löst `ledger-g47hp` über ntfy ab), offen `banking-import-r9tfx` (Verlust der
+  Bankverbindung melden, über Web-Push)
 - `budgeting-bk6tq` Spike Vortrag ab dem ersten Tag
 - `infrastructure-phadg` Altlasten Test-Doktrin
