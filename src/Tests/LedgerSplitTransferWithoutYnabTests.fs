@@ -1055,7 +1055,7 @@ let private planTests =
         }
         test "das Memo folgt der Zeile, ohne Zeilen-Memo der Buchung; gleich ergibt kein Ereignis" {
             let k1, c1 = counterpart 1 ledgerB 7m (Some "Einkauf")
-            Expect.isEmpty (plan [ k1, c1 ] [ line ledgerB -7m None ]).Events "Memo der Buchung schon da"
+            Expect.isEmpty (planFrom [ line ledgerB -7m None ] [ k1, c1 ] [ line ledgerB -7m None ]).Events "Memo der Buchung schon da"
             Expect.equal
                 (planFrom [ line ledgerB -7m None ] [ k1, c1 ] [ line ledgerB -7m (Some "Pfand") ]).Events
                 [ { EntryId = c1.Id; OccurredAt = at; Actor = romanInBb
