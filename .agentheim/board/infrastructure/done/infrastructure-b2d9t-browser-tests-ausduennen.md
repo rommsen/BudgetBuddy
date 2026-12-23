@@ -11,7 +11,7 @@ blocks: []
 tags: [gate, playwright, laufzeit, flackern, doktrin]
 related_adrs: []
 related_research: []
-prior_art: [infrastructure-phadg, infrastructure-mshaf]
+prior_art: [infrastructure-mshaf]
 ---
 
 ## Why

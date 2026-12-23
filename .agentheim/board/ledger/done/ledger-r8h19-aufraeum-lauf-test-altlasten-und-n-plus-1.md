@@ -11,7 +11,7 @@ blocks: []
 tags: [ledger, tests, doktrin, aufraeumen, n-plus-1, query-safety, bestandsreview]
 related_adrs: [0050, 0055, 0014, 0058]
 related_research: []
-prior_art: [infrastructure-hdf7j, infrastructure-phadg]
+prior_art: [infrastructure-hdf7j]
 ---
 
 ## Why

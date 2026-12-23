@@ -5,6 +5,133 @@ Newest entries on top.
 
 ---
 
+## 2026-12-23 13:06 -- Backlog-Triage
+
+**Type:** Modeling / Triage
+**Summary:** Alle Kann-Sammlungen und Backlog-Tasks am Code geprüft (sieben Agents, nur lesend). Fünf Sammlungen neu geschrieben, zwei entfallen, vier Tasks verworfen, acht neu, sechs umgeschrieben (budgeting-wnkgj, budgeting-bk6tq, infrastructure-h9xj7, banking-import-h6m2w, banking-import-q3v8k, banking-import-r9tfx), banking-import-krjey ergänzt. INDEX von banking-import: h6m2w und q3v8k fehlten, nachgetragen.
+
+---
+
+## 2026-12-23 13:06 -- Modeling / Captured: design-system-cz7w7 - "Bausteine und CSS-Klassen ohne Aufrufer aus dem Design-System entfernen"
+
+**Type:** Modeling / Capture
+**BC:** design-system
+**Filed to:** backlog
+**Summary:** Aus der Triage: Bausteine und CSS ohne Aufrufer entfernen.
+
+---
+
+## 2026-12-23 13:06 -- Modeling / Captured: infrastructure-pdp2v - "Toter Code und falsche Sätze nach dem YNAB-Ausbau, zweiter Teil"
+
+**Type:** Modeling / Capture
+**BC:** infrastructure
+**Filed to:** backlog
+**Summary:** Aus der Triage: Reste nach ADR 0119 in allen Kontexten entfernen.
+
+---
+
+## 2026-12-23 13:06 -- Modeling / Captured: infrastructure-wk8wp - "Ohne Verbindung zeigt BB einen englischen Text von Fable.Remoting, bei Serverfehlern den rohen Text der Ausnahme"
+
+**Type:** Modeling / Capture
+**BC:** infrastructure
+**Filed to:** backlog
+**Summary:** Aus der Triage: deutsche Sätze statt Remoting-Text, Regel-Endpunkte loggen Ausnahmen.
+
+---
+
+## 2026-12-23 13:06 -- Modeling / Captured: ledger-q8a02 - "Zahl „zu prüfen“ in der Seitenleiste und „n durchgehen“ im Kopf bleiben nach dem Prüfen stehen"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Aus der Triage: Prüfzähler der Übersicht zieht im Kassenbuch nicht nach.
+
+---
+
+## 2026-12-23 13:06 -- Modeling / Captured: ledger-k5g7c - "Speichern einer Aufteilung überschreibt das eigene Memo der Gegenbuchung"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Aus der Triage: eigenes Memo der Gegenbuchung wird beim Speichern der Aufteilung überschrieben.
+
+---
+
+## 2026-12-23 13:06 -- Modeling / Captured: budgeting-nnn6y - "Budget-Historie nennt in BB angelegte Targets „unbekannte Kategorie“"
+
+**Type:** Modeling / Capture
+**BC:** budgeting
+**Filed to:** backlog
+**Summary:** Aus der Triage: Historie liest den Namen nur aus der YNAB-Übernahme.
+
+---
+
+## 2026-12-23 13:06 -- Modeling / Captured: budgeting-nv1td - "Lehnt BB eine Zuweisung ab, nachdem Roman die Budget-Seite oder die Kategorie gewechselt hat, erfährt er es nicht"
+
+**Type:** Modeling / Capture
+**BC:** budgeting
+**Filed to:** backlog
+**Summary:** Aus der Triage: Ablehnung nach Seiten- oder Kategoriewechsel bleibt unsichtbar.
+
+---
+
+## 2026-12-23 13:06 -- Modeling / Captured: budgeting-wks7m - "„Minus ausgleichen“ nimmt nach einem abgebrochenen Aufruf den Betrag ein zweites Mal zurück"
+
+**Type:** Modeling / Capture
+**BC:** budgeting
+**Filed to:** backlog
+**Summary:** Aus der Triage: zweiter Tipp nach verlorener Antwort nimmt den Betrag noch einmal zurück.
+
+---
+
+## 2026-12-23 13:06 -- Modeling / Dismissed: categorization-m5k2c
+
+**Type:** Modeling / Dismiss
+**Dismissed:**
+- categorization-m5k2c - "Kann-Sammlung categorization" (categorization)
+
+---
+
+## 2026-12-23 13:06 -- Modeling / Dismissed: banking-import-asr13
+
+**Type:** Modeling / Dismiss
+**Dismissed:**
+- banking-import-asr13 - "Kann-Sammlung banking-import" (banking-import)
+
+---
+
+## 2026-12-23 13:06 -- Modeling / Dismissed: banking-import-tjdjg
+
+**Type:** Modeling / Dismiss
+**Dismissed:**
+- banking-import-tjdjg - "Recherche: Comdirect per FinTS statt REST-API? Liefert FinTS dieselbe Reference wie die REST-API, und wie oft verlangt Comdirect per FinTS eine TAN?" (banking-import)
+
+---
+
+## 2026-12-23 13:06 -- Modeling / Dismissed: infrastructure-phadg
+
+**Type:** Modeling / Dismiss
+**Dismissed:**
+- infrastructure-phadg - "Altlasten nach der Test-Doktrin: nachgebaute Tests und Quelltext-Tests auf View-Verdrahtung ersetzen" (infrastructure)
+
+---
+
+## 2026-12-23 13:06 -- Modeling / Dismissed: infrastructure-p4wa4
+
+**Type:** Modeling / Dismiss
+**Dismissed:**
+- infrastructure-p4wa4 - README-Delta-Gate, Liste „ganz nachlesen“ über die ganze README (infrastructure)
+
+---
+
+## 2026-12-23 13:06 -- Modeling / Dismissed: infrastructure-p8pt8
+
+**Type:** Modeling / Dismiss
+**Dismissed:**
+- infrastructure-p8pt8 - "check:readme-delta Prüfung 9: Begriffe, die der Diff aus src entfernt, in der README melden" (infrastructure)
+
+---
+
 ## 2026-12-23 12:38 -- Work session ended
 
 **Type:** Work / Session end
