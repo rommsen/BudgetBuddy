@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-23 mittags (alles deployt). Zuletzt deployt am 2026-12-23 12:50 auf Romans Auftrag (Stand 92b0eb6f, über
+Zuletzt aktualisiert: 2026-12-23 nachmittags (vier Bugs seit dem Deploy vom Mittag noch nicht deployt). Zuletzt deployt am 2026-12-23 12:50 auf Romans Auftrag (Stand 92b0eb6f, über
 `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup vor-multiuser` nach
 `/home/roman/budgetbuddy-backups/20261223-124207-vor-multiuser.db`): Multi-User (infrastructure-dt2ta, infrastructure-hndrc,
 ledger-p2hd0, ledger-g47hp, ledger-g6jy5), Web-Push (ledger-fkbqw), ledger-xh9mz und ledger-qg85z samt Review-Fixes. Vorher den
@@ -45,6 +45,17 @@ ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestand
 gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. Sweeps grün (fail 0), alle Container
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
+
+- **2026-12-23 nachmittags (vier Bugs aus der Triage gebaut, nicht deployt):** Auftrag Roman, zwei Wellen, alles auf `main`.
+  budgeting-wks7m („Minus ausgleichen“ nimmt nach verlorener Antwort nicht mehr doppelt zurück, eaa1d29c), budgeting-nnn6y (Historie nennt
+  die Kategorie beim Namen, 1ed091c4), ledger-k5g7c (eigenes Memo der Gegenbuchung bleibt, 7a85b937), ledger-q8a02 (Zahl „zu prüfen“ zieht
+  auf jeder Seite nach, 7cff51a9). Verifier PASS in Iteration 1, budgeting-wks7m in Iteration 2 nach zwei README-Sätzen. Nach jeder Welle ein
+  Review-Lauf mit Fixes. Endstand 64cacfdd: VERIFY: PASS (dotnet 7332, node 567), Sweeps 63/63. Prüfliste: Gruppe 87 mit drei Punkten.
+  **Nächster Schritt:** budgeting-nv1td (Ablehnung geht beim Seitenwechsel verloren) promoten und bauen, danach infrastructure-wk8wp
+  (deutsche Fehlertexte) allein in einer Welle, dann infrastructure-pdp2v (toter Code nach YNAB) und design-system-cz7w7 (Bausteine ohne
+  Aufrufer). Danach `/architecture-review ledger` (fällig, 14 erledigte ledger-Tasks seit dem letzten Bestandsreview). Bereit zum Promoten
+  sind auch banking-import-r9tfx (Verlust der Bankverbindung melden) und budgeting-wnkgj (Budget-Ansichten). Offen bei Roman:
+  budgeting-bk6tq (Auffüllen am Monatswechsel). Deploy nur auf Auftrag. Vor dem 2. Februar von Hand: Export und Notizen aus YNAB sichern.
 
 - **2026-12-23 nachmittags (Backlog aufgeräumt):** Auftrag Roman. Alle Kann-Sammlungen und Backlog-Tasks am Code geprüft, rund 880 Einträge
   mit gut 1.000 Teilbefunden. Von 280 KB bleiben 42 KB in 20 Dateien. Die Sammlungen von ledger, budgeting, design-system, infrastructure und
