@@ -208,8 +208,13 @@ test("[layout] Gegenbeweis Invariante 5: ein Betrag, der über den Payee rückt,
 });
 
 test("[layout] Gegenbeweis Invariante 5: eine Liste, deren Ende unter der Auswahl-Leiste liegt, meldet das Verdecken", async () => {
-  // Ohne den Innenabstand von main reicht der Abstandshalter (h-52) nicht für die Leiste mit Grund.
-  const hits = await brokenFinds("kassenbuch-auswahl-handy", HANDY_WIDTH, 5, "main { padding-bottom: 0 !important; }");
+  // Der Abstandshalter ist so hoch wie die gemessene Leiste (ledger-p2hd0), ohne ihn und den Innenabstand von main fehlt der Platz.
+  const hits = await brokenFinds(
+    "kassenbuch-auswahl-handy",
+    HANDY_WIDTH,
+    5,
+    ":root { --ledger-mobile-bar-height: 0px !important; } main { padding-bottom: 0 !important; }"
+  );
   assert.ok(hits.some((v) => v.value.startsWith("am Ende gescrollt verdeckt") && v.value.includes("selection-bar")), hits.map(formatViolation).join("\n"));
 });
 
