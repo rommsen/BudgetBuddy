@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-23 nachmittags. Zuletzt deployt am 2026-12-23 15:43 auf Romans Auftrag (Stand d2f6063a, Code wie 64cacfdd, über
+Zuletzt aktualisiert: 2026-12-23 spät abends. Auf `main` liegen zehn Tasks, die nicht deployt sind (Eintrag „2026-12-23 spät abends“). Zuletzt deployt am 2026-12-23 15:43 auf Romans Auftrag (Stand d2f6063a, Code wie 64cacfdd, über
 `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup vor-triage-fixes` nach
 `/home/roman/budgetbuddy-backups/20261223-153052-vor-triage-fixes.db`): budgeting-wks7m, budgeting-nnn6y, ledger-k5g7c und ledger-q8a02 samt
 Review-Fixes. Keine Messzeilen im Log, alle Container healthy, Egress des Sidecars nur fints.ing.de:443, BB über Tailscale erreichbar, nicht nach
@@ -50,13 +50,28 @@ gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. 
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
 
+- **2026-12-23 spät abends (Backlog leer gebaut, nicht deployt, nicht gepusht):** Auftrag Roman, fünf Wellen, alles auf `main`:
+  infrastructure-h9xj7 (Prüfung 9 im README-Gate), budgeting-nv1td (Ablehnung geht beim Seitenwechsel nicht mehr verloren),
+  infrastructure-wk8wp (deutsche Fehlertexte, Abbruch im Budget gelb), infrastructure-pdp2v (toter Code nach YNAB entfernt),
+  design-system-b4k7r (Zurücktaste schließt das offene Sheet, ADR 0125), design-system-cz7w7 (Bausteine ohne Aufrufer entfernt),
+  budgeting-v7e3k (Ablehnung auch im offenen Sheet), budgeting-c6t9m (überzogene Kategorien zusammen decken aus „Zu tun“),
+  budgeting-wnkgj (Budget-Ansichten angeglichen, Unterseiten 860 px) und banking-import-r9tfx (Verlust der Bankverbindung per Web-Push,
+  Nachtrag zu ADR 0124). Nach jeder Welle ein Review-Lauf mit Fixes. Endstand 09e0f4da: VERIFY: PASS (dotnet 7466, node 591), Sweeps 64/64.
+  Prüfliste: Gruppe 88 mit 18 Punkten, davon vier offene Fragen: Abbruch im Kassenbuch rot oder gelb, „3 von 3“ bei Targets anwenden,
+  „im Minus“ oder „überzogen“ in „Zu tun“, Platz für den Namen in Targets prüfen.
+  **Beim Deploy:** Antworten des Servers und die Schnittstelle der Nachrichten haben sich geändert. Wer BB dabei offen hat, lädt danach neu,
+  sonst meldet BB nach einer Budget-Änderung vermutlich einen unklaren Ausgang, und die Karte „Nachrichten“ zeigt einen Fehler.
+  `push_subscriptions` bekommt beim Start zwei Spalten, `bank_connection_losses` ist neu. Danach schaltet Roman die Bankmeldung je Gerät ein.
+  **Nächster Schritt:** Deploy auf Romans Auftrag, dann `/architecture-review ledger` (fällig, 14 erledigte ledger-Tasks seit dem letzten
+  Bestandsreview). Im Backlog liegen nur die Kann-Sammlungen und banking-import-krjey (Consors-Depot-Sonde, braucht Roman). Vor dem
+  2. Februar von Hand: Export und Notizen aus YNAB sichern.
 - **2026-12-23 nachmittags (Backlog leer bis auf Kann-Sammlungen und Consors-Sonde):** Auftrag Roman. Die sieben übrigen Tasks sind am Code
   geprüft, verfeinert und in `todo/`. Verworfen ist banking-import-h6m2w (Satz der Bank in der Meldung, Roman).
   **Reihenfolge** (über `depends_on`): budgeting-nv1td (Ablehnung geht beim Seitenwechsel verloren) und infrastructure-h9xj7
   (Prüfung 9 im README-Gate), dann infrastructure-wk8wp (deutsche Fehlertexte) allein, dann infrastructure-pdp2v (toter Code nach YNAB),
   dann design-system-cz7w7 (Bausteine ohne Aufrufer), zuletzt budgeting-wnkgj (Budget-Ansichten angleichen) und banking-import-r9tfx
   (Verlust der Bankverbindung per Web-Push). Danach `/architecture-review ledger` (fällig).
-  Bau von Roman beauftragt (2026-12-23), läuft.
+  Bau von Roman beauftragt (2026-12-23), erledigt, siehe „2026-12-23 spät abends“.
 - **2026-12-23 nachmittags (vier Bugs aus der Triage gebaut, deployt um 15:43):** Auftrag Roman, zwei Wellen, alles auf `main`.
   budgeting-wks7m („Minus ausgleichen“ nimmt nach verlorener Antwort nicht mehr doppelt zurück, eaa1d29c), budgeting-nnn6y (Historie nennt
   die Kategorie beim Namen, 1ed091c4), ledger-k5g7c (eigenes Memo der Gegenbuchung bleibt, 7a85b937), ledger-q8a02 (Zahl „zu prüfen“ zieht
