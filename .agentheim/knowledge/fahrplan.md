@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-22 spätabends. Zuletzt deployt am 2026-12-22 20:42 auf Romans Auftrag (Stand fdbc0f17, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261222-203632.db`): design-system-bf7ry, ledger-agmkp und die sechs ledger-Tasks aus dem Bestandsreview, jeweils samt Review-Fixes; Messzeilen gesichert (`~/my_apps/budgetbuddy-messung/budget-ladezeit-20261222-2041.log`), alle Container healthy, Egress des Sidecars nur fints.ing.de:443, `getServerVersion` liefert die Version, nicht nach GitHub gepusht. Davor am 2026-12-22 13:53 auf Romans Auftrag (Stand 1fc80368, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261222-134244.db`): ledger-p2pgd und ledger-xk67j samt Review-Fixes; keine Messzeilen im Log, alle Container healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-22 11:23 auf Romans Auftrag (Stand 1ce17e7c, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261222-111428.db`): ledger-hhgab und ledger-k4d2r samt Review-Fixes; in der Sicherung nachgesehen, keine Buchung außerhalb des Budgets trägt eine Kategorie; Messzeilen gesichert (`~/my_apps/budgetbuddy-messung/budget-ladezeit-20261222-1119.log`), alle Container healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-21 19:19 auf Romans Auftrag (Stand db10af1b, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261221-191120.db`): ledger-nwd34, ledger-be7st und ledger-qj7tk samt Review-Fixes; Messzeilen gesichert (`~/my_apps/budgetbuddy-messung/budget-ladezeit-20261221-1915.log`), alle Container healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-21 12:43 auf Romans Auftrag (Stand 0683f557, über
+Zuletzt aktualisiert: 2026-12-23 früh (Multi-User gebaut, nicht deployt). Zuletzt deployt am 2026-12-22 20:42 auf Romans Auftrag (Stand fdbc0f17, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261222-203632.db`): design-system-bf7ry, ledger-agmkp und die sechs ledger-Tasks aus dem Bestandsreview, jeweils samt Review-Fixes; Messzeilen gesichert (`~/my_apps/budgetbuddy-messung/budget-ladezeit-20261222-2041.log`), alle Container healthy, Egress des Sidecars nur fints.ing.de:443, `getServerVersion` liefert die Version, nicht nach GitHub gepusht. Davor am 2026-12-22 13:53 auf Romans Auftrag (Stand 1fc80368, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261222-134244.db`): ledger-p2pgd und ledger-xk67j samt Review-Fixes; keine Messzeilen im Log, alle Container healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-22 11:23 auf Romans Auftrag (Stand 1ce17e7c, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261222-111428.db`): ledger-hhgab und ledger-k4d2r samt Review-Fixes; in der Sicherung nachgesehen, keine Buchung außerhalb des Budgets trägt eine Kategorie; Messzeilen gesichert (`~/my_apps/budgetbuddy-messung/budget-ladezeit-20261222-1119.log`), alle Container healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-21 19:19 auf Romans Auftrag (Stand db10af1b, über `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach `/home/roman/budgetbuddy-backups/20261221-191120.db`): ledger-nwd34, ledger-be7st und ledger-qj7tk samt Review-Fixes; Messzeilen gesichert (`~/my_apps/budgetbuddy-messung/budget-ladezeit-20261221-1915.log`), alle Container healthy, Egress des Sidecars nur fints.ing.de:443, nicht nach GitHub gepusht. Davor am 2026-12-21 12:43 auf Romans Auftrag (Stand 0683f557, über
 `scripts/deploy.sh`, Sweeps 63/63 grün, vorher `scripts/backup-db.sh backup` nach
 `/home/roman/budgetbuddy-backups/20261221-123826.db`): banking-import-h6qw5 und banking-import-rrvwj samt Review-Fixes;
 Messzeilen gesichert (24 Zeilen, `~/my_apps/budgetbuddy-messung/budget-ladezeit-20261221-1243.log`), alle Container
@@ -39,6 +39,26 @@ ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestand
 gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. Sweeps grün (fail 0), alle Container
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
+
+- **2026-12-23 früh (Multi-User komplett gebaut, nicht deployt):** Auftrag Roman vom 22.12., vier Wellen über Nacht, alles auf
+  `main`. infrastructure-dt2ta (Nutzer und Urheber, 22d39436), infrastructure-hndrc („Wer bist du?“ je Gerät, 7ef3e486),
+  ledger-p2hd0 („<Nutzer> fragen“ löst „Lena fragen“ ab, mit Umstellung der alten Lena-Flags, b687518d), ledger-g47hp
+  (Nachricht über ntfy, e2ca341e), ledger-g6jy5 („Fragen an dich“ in der Übersicht, b5ad5c09). Neue ADRs 0121 (Nutzer ohne
+  Anmeldung), 0122 (Rückfrage als Ereignis, löst 0056, 0061 und 0064 ab) und 0123 (ntfy, ersetzt 0071 Punkt 9). Verifier PASS
+  in Iteration 1 bei dt2ta und g47hp, sonst in Iteration 2. Nach jeder Welle ein Review-Lauf mit Fixes. Endstand 49f2d62e:
+  VERIFY: PASS (dotnet 7216, node 558), Sweeps 63/63. Prüfliste: Gruppe 84 mit 16 Punkten, davon 6 Fragen.
+  **Vor dem Deploy, in dieser Reihenfolge:** (1) `scripts/backup-db.sh backup`. Älterer Code liest die neuen Ereignisse nicht,
+  zurück geht es nur mit der Sicherung. (2) Den ganzen Serverstart einmal auf einer Kopie der Produktions-Datenbank laufen
+  lassen. Er meldet, wie viele Buchungen er umstellt und wie viele Fragen offen sind, und bricht ab, wenn Log und Zustand nicht
+  zusammenpassen. (3) Deploy. (4) Auf jedem Gerät BB neu laden und „Wer bist du?“ beantworten, sonst lehnt BB das Speichern ab.
+  (5) ntfy auf Romans und Lenas Handy einrichten (Anleitung in der Prüfliste).
+  **Offen bei Roman:** die sechs Fragen in Gruppe 84. `CLAUDE.md` ist an zwei Stellen überholt („Single-User“ oben und die Zeile
+  „Lena fragen“), `.claude/rules/semantic-messaging.md` nennt als Beispiel noch `restoreFlagBatch`. infrastructure-jsys4
+  (Web-Push-Kanal) ist durch ntfy überholt, banking-import-r9tfx (Verlust der Bankverbindung melden) hängt noch daran und müsste
+  auf ledger-g47hp umziehen, bevor jsys4 wegfällt.
+  **Nächster Schritt:** Mit Roman die Fragen klären, dann Deploy auf seinen Auftrag. Danach ledger-qg85z (Kopf des
+  Wertpapierkontos kündigt einen falschen Betrag an) verfeinern. In `todo/` liegt nichts. `/architecture-review ledger` ist bald
+  fällig (9 erledigte ledger-Tasks seit dem letzten Bestandsreview, Vorschlag ab 10).
 
 - **2026-12-22 spätabends (sechs Tasks aus dem Bestandsreview ledger gebaut):** Auftrag Roman, drei Wellen, alles auf `main`.
   Welle 1: ledger-eaab1 (Depotbewertung bucht in Randfällen falsche Beträge, a2676e56), ledger-t7ghn (YNAB-Reste streichen,
@@ -2243,6 +2263,7 @@ jede Arbeit bremst.
   `budgeting-wbvzn`, `ledger-k4v9p`, `ledger-zjh7n`, dann `banking-import-h6qw5`, `banking-import-rrvwj`,
   `ledger-nwd34` (erledigt 2026-12-21), `ledger-qj7tk`, `ledger-tfcyr` (Glattziehen mit Roman, nach dem Einordnen in ledger-qj7tk) und `ledger-xk67j` (erledigt 2026-12-22). Consors erst
   nach der Sonde `banking-import-krjey`.
-- Benachrichtigungen: `infrastructure-jsys4`, `banking-import-r9tfx`, `ledger-g47hp`
+- Benachrichtigungen: ✓ `ledger-g47hp` (Nachricht über ntfy, 2026-12-23), offen `banking-import-r9tfx` (Verlust der
+  Bankverbindung melden); `infrastructure-jsys4` (Web-Push) ist durch ntfy überholt, Entscheidung bei Roman
 - `budgeting-bk6tq` Spike Vortrag ab dem ersten Tag
 - `infrastructure-phadg` Altlasten Test-Doktrin
