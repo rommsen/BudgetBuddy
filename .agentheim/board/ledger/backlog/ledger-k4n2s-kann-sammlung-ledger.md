@@ -54,6 +54,10 @@ Am 2026-12-23 am Code durchgesehen und neu geschrieben. Die früheren Einträge 
 
 21. Wird im selben Speichern eine Übertragszeile entfernt und eine andere auf ein drittes Konto umgestellt, ordnet BB die freien Gegenbuchungen nach Reihenfolge zu. Dann kann die Gegenbuchung der umgestellten Zeile samt eigenem Memo wegfallen. Ebenso geht bei zwei Zeilen auf einem Konto der Betrag vor dem Zeilen-Memo: Tauschen zwei Zeilen ihre Beträge, hängt ein eigenes Memo danach an der anderen Zeile. Die Salden stimmen in beiden Fällen (Worker und Review ledger-k5g7c).
 
+**Rückmeldung**
+
+22. Bricht ein Schreibaufruf im Kassenbuch ab, steht rot „Nicht geändert: keine Verbindung zum Server“, obwohl der Ausgang offen ist. Im Budget steht das seit infrastructure-wk8wp gelb. Nur Fragen und „Neue Buchung“ behandeln es im Kassenbuch schon eigens (Worker infrastructure-wk8wp).
+
 ## Fragen an Roman
 - **Schreibweise eines Payees:** Aus „REWE“ lässt sich nicht „Rewe“ machen, die Auswahl schließt ohne Meldung. Früher ging das in YNAB. Stört es, wird es eine kleine Task.
 - **Abgeglichene andere Seite eines alten Übertrags:** Löschen, Aufheben und Zielwechsel nehmen sie mit, obwohl BB sie an ihrem eigenen Konto sperrt. Nur Altbestand aus YNAB, „Rückgängig“ holt sie zurück. Sperren oder so lassen? Vorher in einer Sicherung zählen, ob es solche Paare gibt.
