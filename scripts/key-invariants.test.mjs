@@ -195,7 +195,9 @@ test("[tastatur] Gegenbeweis T10: ein Esc, das den Fokus fallen lässt, und eine
       dropped.some((v) => v.list === popover.name && v.inv === "T10" && v.value.includes("steht der Fokus nicht auf dem Auslöser")),
       `${popover.name}: gemeldet\n${dropped.map(formatKeyViolation).join("\n")}`
     );
-  const unheard = await popoverFindings(stopBeforeDocument({ onlyEscape: true }));
+  // Ohne `CloseWatcher`: ein Sheet unter 1024 px schlösse der Browser sonst selbst (design-system-b4k7r).
+  const unheard = await popoverFindings(`${stopBeforeDocument({ onlyEscape: true })}
+  delete window.CloseWatcher;`);
   for (const popover of POPOVERS)
     assert.ok(
       unheard.some((v) => v.list === popover.name && v.inv === "T10" && v.value.endsWith("Esc schloss das Popover nicht")),
